@@ -139,10 +139,24 @@ function Edit-Text {
     }
 }
 
+# The texts of all files, in the order of their numbers in the debugger
+function Read-Texts([string]$File) {
+    $sFolder = Split-Path $File
+    $aNames = , (Split-Path $File -Leaf)
+    if ([IO.File]::ReadAllText($File) -match '(?m)^Import ') {
+        $sOutput = (Invoke-Program $sExe "debug --inline $aNames" $sFolder -InputText "file`r`n" -Timeout $Timeout).Output
+        $aNames = [regex]::Matches($sOutput, '(?m)^[* ] \d+  (.+)$') | ForEach-Object { $_.Groups[1].Value }
+    }
+    foreach ($sName in $aNames) {
+        $aLines = New-Object Collections.Generic.List[string]
+        $aLines.AddRange([string[]][IO.File]::ReadAllLines((Join-Path $sFolder $sName)))
+        , $aLines
+    }
+}
+
 function New-Session([string]$File, [int]$Number) {
     $script:oRandom = New-Object Random ($Seed * 100000 + $Number)
-    $script:aText = New-Object Collections.Generic.List[string]
-    $script:aText.AddRange([string[]][IO.File]::ReadAllLines($File))
+    $aTexts = @(Read-Texts $File)
     $script:aCommands = New-Object Collections.Generic.List[string]
     $script:lUnique = 0
     $lSteps = 1 + (Get-Random0 60)
@@ -150,7 +164,12 @@ function New-Session([string]$File, [int]$Number) {
         if ((Get-Random0 8) -eq 0) { $script:aCommands.Add('c 1') }
         for ($lStep = Get-Random0 $lSteps; $lStep -gt 0; $lStep--) { $script:aCommands.Add('sssssnno'[(Get-Random0 8)]) }
         $script:aCommands.Add('hold')
-        for ($lEdit = 1 + (Get-Random0 4); $lEdit -gt 0; $lEdit--) { Edit-Text }
+        for ($lEdit = 1 + (Get-Random0 4); $lEdit -gt 0; $lEdit--) {
+            $lFile = Get-Random0 $aTexts.Count
+            $script:aText = $aTexts[$lFile]
+            if ($aTexts.Count -gt 1) { $script:aCommands.Add("file $($lFile + 1)") }
+            Edit-Text
+        }
         $script:aCommands.Add('apply')
     }
     $script:aCommands.Add('c')
@@ -161,7 +180,7 @@ function New-Session([string]$File, [int]$Number) {
 function Get-ProgramOutput([string]$Text) {
     $sText = $Text.Replace("`r", '')
     $sText = $sText -replace '(?m)^> [^\n]*\n', ''
-    $sText = $sText -replace '[\w().]+( \[\w+\])?, (line \d+: ?[^\n]*|deleted line)\n', ''
+    $sText = $sText -replace '[\w().]+( \[\w+\])?, (\S+\.veb, )?(line \d+: ?[^\n]*|deleted line)\n', ''
     $sText = $sText -replace '\S+\.veb\(\d+,\d+\): error \d+: [^\n]*\n', ''
     $sText = $sText -replace '(Paused|The program is not running, r starts it|The program has ended with exit code \d+)\n', ''
     $sText -replace '> $', ''
