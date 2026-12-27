@@ -43,9 +43,24 @@ foreach ($oItem in $aProjects) {
 }
 
 if (-not $NoTest) {
-    Write-Host 'Tests'
-    & (Join-Path $sRoot 'test\run-tests.ps1')
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    #--- independent checks run at the same time, each in its own process
+    $sShell = (Get-Process -Id $PID).Path
+    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'build\convert-core.ps1', 'test\check-leaks.ps1') {
+        $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $sRoot $sScript)`""
+        $oStart.UseShellExecute = $false
+        $oStart.RedirectStandardOutput = $true
+        $oStart.WorkingDirectory = $sRoot
+        $oProcess = [Diagnostics.Process]::Start($oStart)
+        [pscustomobject]@{ Script = $sScript; Process = $oProcess; Output = $oProcess.StandardOutput.ReadToEndAsync() }
+    }
+    $lFailed = 0
+    foreach ($oCheck in $aChecks) {
+        $oCheck.Process.WaitForExit()
+        Write-Host $oCheck.Script
+        Write-Host $oCheck.Output.Result.TrimEnd()
+        if ($oCheck.Process.ExitCode -ne 0) { $lFailed++ }
+    }
+    if ($lFailed -ne 0) { exit 1 }
 }
 Write-Host 'Done'
 exit 0

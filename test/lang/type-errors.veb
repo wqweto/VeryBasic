@@ -1,0 +1,78 @@
+Option Explicit
+
+Type Point
+    X As Long
+    X As String
+    Inner As Point
+End Type
+
+Enum ColorKind
+    ckRed
+    ckRed
+End Enum
+
+Class Shape
+    Public Name As String
+    Public Property Get Size() As Long
+    End Property
+    Public Property Let Size(ByVal sValue As String)
+    End Property
+    Public Property Get OnlyRead() As Long
+    End Property
+    Public Property Let OnlyWrite(ByVal lValue As Long)
+    End Property
+    Private Sub Hide()
+    End Sub
+    Public Name As Long
+End Class
+
+Sub Take(uPoint As Point, aItems() As Long, oShape As Shape)
+End Sub
+
+Sub Main()
+    Dim uPoint As Point
+    Dim uOther As Missing
+    Dim oShape As Shape
+    Dim aItems(3) As Long
+    Dim aMore() As Long
+    Dim lValue As Long
+    Dim cItems As Collection
+
+    uPoint.Y = 1
+    uPoint = 5
+    lValue = uPoint
+    oShape = New Shape
+    Set oShape = uPoint
+    Set lValue = oShape
+    Set oShape = New Point
+    Set oShape = New Collection
+    oShape.OnlyRead = 1
+    lValue = oShape.OnlyWrite
+    oShape.Hide
+    oShape.Name.X = 1
+    aItems = 5
+    lValue = aItems
+    lValue = aItems(1, 2)
+    ReDim aItems(5)
+    ReDim aMore(5) As String
+    ReDim lValue(5)
+    Erase lValue
+    lValue(1) = 1
+    Take uPoint, uPoint, oShape
+    Take aItems, aItems, Nothing
+    For Each lValue In aItems
+    Next
+    For Each oShape In lValue
+    Next
+    With lValue
+        .X = 1
+    End With
+    .X = 1
+    cItems!Missing = 1
+    lValue = Me.Name
+    If oShape = Nothing Then lValue = 1
+    If oShape Is lValue Then lValue = 1
+    If TypeOf lValue Is Shape Then lValue = 1
+    Erase aItems
+    lValue = UBound(lValue)
+End Sub

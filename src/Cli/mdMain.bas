@@ -13,12 +13,25 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+Private Const PROCESS_HEAP_ENTRY_BUSY      As Long = 4
+
 Private Declare Function CommandLineToArgv Lib "shell32" Alias "CommandLineToArgvW" (ByVal lpCmdLine As LongPtr, pNumArgs As Long) As LongPtr
 Private Declare Function GetCommandLine Lib "kernel32" Alias "GetCommandLineW" () As LongPtr
+Private Declare Function GetProcessHeaps Lib "kernel32" (ByVal NumberOfHeaps As Long, ByVal lpProcessHeaps As LongPtr) As Long
+Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntry As PROCESS_HEAP_ENTRY) As Long
 Private Declare Function LocalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
+
+Private Type PROCESS_HEAP_ENTRY
+    lpData              As LongPtr
+    cbData              As Long
+    cbOverhead          As Byte
+    iRegionIndex        As Byte
+    wFlags              As Integer
+    dwReserved(0 To 3)  As Long
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -35,8 +48,11 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
                                                     "With debug --inline the program uses the same console as the debugger" & vbCrLf
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
+Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
 Private Const STR_ERR_UNKNOWN_COMMAND   As String = "error: unknown command '%1', see 'veb help'"
+
+Private Const LNG_LEAK_RUNS             As Long = 20
 
 Private Enum UcsExitCodeEnum
     ucsExtOk = 0
@@ -98,7 +114,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         If Not RunDebugHost(sFile) Then
             pvRunCommand = ucsExtFailed
         End If
-    Case "run", "check", "disasm"
+    Case "run", "check", "disasm", "leaks"
         pvRunCommand = pvProcessFile(sCommand, sFile)
     Case "help", "--help", "-h"
         WriteOutput STR_USAGE
@@ -147,7 +163,43 @@ Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCo
         pvProcessFile = pvRunProgram(uProgram)
     Case "disasm"
         WriteOutput FormatProgram(uProgram)
+    Case "leaks"
+        pvProcessFile = pvFindLeaks(uProgram)
     End Select
+End Function
+
+'--- for the tests. A program that releases everything leaves the same number of blocks after each run
+Private Function pvFindLeaks(uProgram As UcsProgram) As UcsExitCodeEnum
+    Dim lRun            As Long
+    Dim lBefore         As Long
+    Dim lAfter          As Long
+
+    For lRun = 1 To 2 * LNG_LEAK_RUNS
+        pvRunProgram uProgram
+        If lRun = LNG_LEAK_RUNS Then
+            lBefore = pvCountBlocks()
+        End If
+    Next
+    lAfter = pvCountBlocks()
+    If lAfter - lBefore >= LNG_LEAK_RUNS Then
+        WriteErrorOutput Replace(Replace(STR_LEAKS, "%1", lAfter - lBefore), "%2", LNG_LEAK_RUNS) & vbCrLf
+        pvFindLeaks = ucsExtFailed
+    End If
+End Function
+
+Private Function pvCountBlocks() As Long
+    Dim aHeaps(0 To 63) As Long
+    Dim lIdx            As Long
+    Dim uEntry          As PROCESS_HEAP_ENTRY
+
+    For lIdx = 0 To GetProcessHeaps(64, VarPtr(aHeaps(0))) - 1
+        uEntry.lpData = 0
+        Do While HeapWalk(aHeaps(lIdx), uEntry) <> 0
+            If (uEntry.wFlags And PROCESS_HEAP_ENTRY_BUSY) <> 0 Then
+                pvCountBlocks = pvCountBlocks + 1
+            End If
+        Loop
+    Next
 End Function
 
 Private Function pvRunProgram(uProgram As UcsProgram) As Long

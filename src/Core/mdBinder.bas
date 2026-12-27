@@ -612,7 +612,7 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
     ElseIf GetKind(eType) = ucsKndClass Then
         lSymbol = FindDefaultMember(eType)
         If lSymbol = 0 Then
-            ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
+            ReportError ucsErrNoDefault, lNode, Param:=FormatTypeName(g_uOutput.Types, eType)
         Else
             pvWrapDefault lNode, lSymbol
             pvBindDefault = pvBindClassMember(lNode, lNode, lSymbol, eMode)

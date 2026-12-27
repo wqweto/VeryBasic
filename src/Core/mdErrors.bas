@@ -77,6 +77,7 @@ Public Enum UcsErrorEnum
     ucsErrReadOnly = 1039
     ucsErrMustBeByRef = 1040
     ucsErrCodeInImport = 1041
+    ucsErrNoDefault = 1042
     '--- not an error of the program, objects wait to be released
     ucsErrPending = 9999
 End Enum
@@ -197,6 +198,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' must be ByRef"
     Case ucsErrCodeInImport
         GetErrorText = "An imported file cannot have code outside procedures"
+    Case ucsErrNoDefault
+        GetErrorText = "An object of class '%1' has no value, objects are assigned with Set"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select

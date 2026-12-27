@@ -397,6 +397,7 @@ End Function
 '--- the names in a file or in a class
 Private Sub pvDeclareItems(ByVal lParent As Long)
     Dim lNode           As Long
+    Dim eClass          As UcsDataTypeEnum
     Dim lMember         As Long
     Dim lLast           As Long
 
@@ -412,6 +413,11 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
                 pvDeclareProcedure lNode
             End If
         Case ucsNodEnum
+            '--- the constants of a public one are visible outside of its class
+            eClass = g_eClass
+            If pvIsPublic(lNode) Then
+                g_eClass = ucsTypNone
+            End If
             lLast = 0
             lMember = g_uTree.Nodes(lNode).FirstChild
             Do While lMember <> 0
@@ -423,6 +429,7 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
                 End If
                 lMember = g_uTree.Nodes(lMember).NextNode
             Loop
+            g_eClass = eClass
         Case ucsNodClass
             If g_uTree.Nodes(lNode).Symbol <> 0 Then
                 g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType

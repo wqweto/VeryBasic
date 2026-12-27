@@ -2389,6 +2389,7 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
     Dim lIdx            As Long
     Dim lArgs           As Long
     Dim eError          As UcsErrorEnum
+    Dim lPlaces         As Long
 
     lParams = m_aLoaded(lProcedure).ParamCount - 1
     lArgs = g_aLateCalls(lCall).ArgCount
@@ -2407,11 +2408,13 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
             Exit Function
         End If
     Next
+    lPlaces = lTop + LNG_SLOT
     With m_aLoaded(lProcedure)
         '--- arguments that are left out get a place too
         For lIdx = 1 To lParams
             If aHolders(lIdx) = 0 Then
                 If Not .Locals(lIdx).IsOptional Then
+                    pvReleaseVariants lPlaces, lTop
                     pvPushArguments = ucsErrNotOptional
                     Exit Function
                 End If
@@ -2432,12 +2435,30 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
             lTop = lTop + LNG_SLOT
             eError = pvPushArgument(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef, aHolders(lIdx), lTop)
             If eError <> ucsErrNone Then
-                pvPushArguments = eError
-                Exit Function
+                Exit For
             End If
         Next
+        If eError <> ucsErrNone Then
+            lTop = lTop - lIdx * LNG_SLOT
+            For lIdx = 1 To lIdx - 1
+                If Not .Locals(lIdx).IsByRef Then
+                    ReleaseValue GetSlotType(g_aTypes, .Locals(lIdx).DataType), lTop + lIdx * LNG_SLOT
+                End If
+            Next
+            ReleaseReference lpObject
+            pvReleaseVariants lPlaces, lTop - LNG_SLOT
+        End If
     End With
+    pvPushArguments = eError
 End Function
+
+Private Sub pvReleaseVariants(ByVal lFirst As Long, ByVal lLast As Long)
+    Dim lSlot           As Long
+
+    For lSlot = lFirst To lLast Step LNG_SLOT
+        ReleaseVariant lSlot
+    Next
+End Sub
 
 Private Function pvFindParameter(ByVal lProcedure As Long, sName As String, ByVal lHolder As Long, aHolders() As Long) As UcsErrorEnum
     Dim lIdx            As Long

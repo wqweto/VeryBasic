@@ -1,0 +1,40 @@
+args: check type-errors.veb
+vb6: no
+exit: 1
+--- error
+type-errors.veb(3,6): error 1034: Type 'Point' contains itself
+type-errors.veb(5,5): error 1011: 'X' is already declared
+type-errors.veb(11,5): error 1011: 'ckRed' is already declared
+type-errors.veb(26,12): error 1011: 'Name' is already declared
+type-errors.veb(34,19): error 1013: Unknown type 'Missing'
+type-errors.veb(41,12): error 1032: There is no member 'Y'
+type-errors.veb(42,14): error 1031: Type mismatch, 'Point' expected
+type-errors.veb(43,14): error 1031: Type mismatch, 'Long' expected
+type-errors.veb(44,5): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
+type-errors.veb(44,14): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
+type-errors.veb(45,18): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(46,9): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(47,22): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(49,12): error 1039: 'OnlyRead' cannot be assigned
+type-errors.veb(50,21): error 1018: 'OnlyWrite' does not return a value
+type-errors.veb(51,12): error 1032: There is no member 'Hide'
+type-errors.veb(52,17): error 1032: There is no member 'X'
+type-errors.veb(53,14): error 1031: Type mismatch, 'Long()' expected
+type-errors.veb(54,14): error 1031: Type mismatch, 'Long' expected
+type-errors.veb(55,14): error 1014: Wrong number of arguments for 'aItems'
+type-errors.veb(56,11): error 1038: 'aItems' has a fixed size
+type-errors.veb(57,23): error 1031: Type mismatch, 'Long' expected
+type-errors.veb(58,11): error 1037: 'lValue' is not an array
+type-errors.veb(59,11): error 1037: 'lValue' is not an array
+type-errors.veb(60,5): error 1037: 'lValue' is not an array
+type-errors.veb(61,18): error 1015: ByRef argument type mismatch, 'Long()' expected
+type-errors.veb(62,10): error 1015: ByRef argument type mismatch, 'Point' expected
+type-errors.veb(63,14): error 1031: Type mismatch, 'Variant' expected
+type-errors.veb(67,10): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(70,5): error 1033: A reference that starts with a dot is outside of With
+type-errors.veb(72,14): error 1035: 'Me' is valid only in a class
+type-errors.veb(73,8): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
+type-errors.veb(73,17): error 1031: Type mismatch, 'Variant' expected
+type-errors.veb(74,18): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(75,15): error 1031: Type mismatch, 'Object' expected
+type-errors.veb(77,21): error 1037: 'lValue' is not an array

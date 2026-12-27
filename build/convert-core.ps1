@@ -1,7 +1,6 @@
-# Converts the VB6 source of Core and Cli to .veb files in bin\core and checks them with veb
+# Converts the VB6 source of Core and Cli to .veb files in bin\core and checks them with veb as one program
 #
-# Until the compiler supports the whole language only errors of the scanner and the parser count,
-# unless -All is given
+# Declare is not supported yet, so errors about API functions do not count unless -All is given
 param(
     [switch]$All,
     [int]$Timeout = 60
@@ -14,7 +13,6 @@ $sVeb = Join-Path $sRoot 'bin\veb.exe'
 $sFolder = Join-Path $sRoot 'bin\core'
 New-Item -ItemType Directory -Force $sFolder | Out-Null
 Get-ChildItem $sFolder -Filter *.veb | Remove-Item
-$lFailed = 0
 $aFiles = @(Get-ChildItem (Join-Path $sRoot 'src\Core\*'), (Join-Path $sRoot 'src\Cli\*') -Include *.bas, *.cls)
 foreach ($oFile in $aFiles) {
     $sText = [IO.File]::ReadAllText($oFile.FullName)
@@ -26,18 +24,20 @@ foreach ($oFile in $aFiles) {
     }
     $sPath = Join-Path $sFolder "$($oFile.BaseName).veb"
     [IO.File]::WriteAllText($sPath, $sText, [Text.Encoding]::ASCII)
-    $oResult = Invoke-Program $sVeb "check `"$sPath`"" $sFolder -Timeout $Timeout
-    if ($oResult.Exit -notin '0', '1') {
-        "  FAILED $($oFile.Name): exit code $($oResult.Exit)"
-        $lFailed++
-        continue
-    }
-    $aErrors = @("$($oResult.Error)`n$($oResult.Output)" -split "`r?`n" | Where-Object { $_ -match 'error (\d+)' -and ($All -or $Matches[1] -in 1001..1006 + 1022, 1025) })
-    if ($aErrors.Count) {
-        "  FAILED $($oFile.Name): $($aErrors.Count) errors"
-        $aErrors | Select-Object -First 10 | ForEach-Object { "    $_" }
-        $lFailed++
-    }
 }
-"  $($aFiles.Count - $lFailed) passed, $lFailed failed"
-exit [int]($lFailed -ne 0)
+#--- the start file imports the others at its end, where they do not change line numbers
+$aImports = $aFiles.BaseName | Where-Object { $_ -ne 'mdMain' } | ForEach-Object { "Import `"$_.veb`"`r`n" }
+[IO.File]::AppendAllText((Join-Path $sFolder 'mdMain.veb'), -join $aImports)
+$oResult = Invoke-Program $sVeb 'check mdMain.veb' $sFolder -Timeout $Timeout
+if ($oResult.Exit -notin '0', '1') {
+    "  FAILED exit code $($oResult.Exit) $($oResult.Error)"
+    exit 1
+}
+$aErrors = @($oResult.Error -split "`r?`n" | Where-Object { $_ })
+$aDeclares = @([regex]::Matches($oResult.Error, "error 1007: '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
+if (-not $All) {
+    $aErrors = @($aErrors | Where-Object { -not ($_ -match "error (1007|1010): '(\w+)'" -and $Matches[2] -in $aDeclares) })
+}
+$aErrors | Select-Object -First 40 | ForEach-Object { "    $_" }
+"  $($aFiles.Count) files, $($aErrors.Count) errors"
+exit [int]($aErrors.Count -ne 0)
