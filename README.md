@@ -1,0 +1,140 @@
+# VeryBasic
+
+A language based on the VB6 core, with its own compiler, interpreter and debugger. Source files (`.veb`) are compiled to bytecode and run at once, or built into a single EXE or an ActiveX DLL.
+
+The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
+
+**Status:** the language, the debugger and the command line tools work. An IDE and native code are planned, see [PLAN.md](PLAN.md).
+
+## Example
+
+```vb
+Private WithEvents m_oAccount As cAccount
+
+Class cAccount
+    Event Changed(ByVal Balance As Currency)
+    Private m_cyBalance As Currency
+
+    Public Sub Deposit(ByVal Amount As Currency)
+        m_cyBalance = m_cyBalance + Amount
+        RaiseEvent Changed(m_cyBalance)
+    End Sub
+End Class
+
+Sub Main()
+    Dim nCount = 3
+    Dim lIdx As Long
+
+    Set m_oAccount = New cAccount
+    For lIdx = 1 To nCount
+        m_oAccount.Deposit 10 * lIdx
+    Next
+End Sub
+
+Private Sub m_oAccount_Changed(ByVal Balance As Currency)
+    Console.WriteLine "Balance: " & Balance
+End Sub
+```
+
+## Getting started
+
+There are no ready-made files yet, so VeryBasic has to be built from source. This needs Windows, Visual Basic 6.0 and PowerShell:
+
+```
+build\build.cmd -NoTest
+```
+
+The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`. With `bin` in the `PATH`:
+
+```
+veb new hello
+cd hello
+veb run
+veb test
+veb build
+```
+
+| Command | Does |
+|---|---|
+| `veb run [file] [args]` | Runs a program |
+| `veb debug [file] [args]` | Runs it in the console debugger, or in a window with `--window` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll` |
+| `veb repl [file]` | Runs statements and declarations while they are entered |
+| `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
+| `veb check [file]` | Reports errors and warnings without running |
+| `veb fmt [files]` | Fixes indentation and the case of names |
+| `veb new <name>` | Creates a folder with a new program |
+
+Without a file the commands use `main.veb` in the current folder. `veb help` shows the options.
+
+## Editing a paused program
+
+`Discount` below takes 1% instead of 10%. The session stops inside it, corrects the line and continues, without starting again:
+
+```
+> u 2
+Breakpoint
+Discount, line 2: Discount = Price * 0.01
+> l
+  Price As Double = 200
+  Discount As Double = 0
+> e 2     Discount = Price * 0.1
+Discount, line 2: Discount = Price * 0.1
+> ? Discount(50)
+5
+> c
+You pay 180
+The program has ended with exit code 0
+```
+
+The debugger also has:
+
+- breakpoints with a condition or a hit count, or that only log a message
+- data breakpoints, which stop when a variable changes
+- a stop at the line with an error, even under `On Error Resume Next`, with a list of errors to ignore
+- Set Next Statement, watches and an Immediate window that can call the functions of the program
+
+## Compared to VB6
+
+What works as in VB6: error handling, classes, events and `Implements`, `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+
+What is new:
+
+- any number of classes in a file, and `WithEvents` in modules
+- files joined with `Import` instead of a project file, and settings such as title and version in `Attribute App.*`
+- initial values, `Dim lCount As Long = 5`, and local variables that take their type from one, `Dim nCount = 5`
+- `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
+- `cdecl` callbacks
+- `Console` for Unicode input and output
+
+What is different:
+
+- Every variable has to be declared, with a type or, for a local one, with an initial value.
+- `Declare` passes Unicode strings. `Declare Ansi` does what VB6 does, and `Option Declare Ansi` sets it for a whole file.
+
+What is missing:
+
+- forms and ActiveX controls
+- the file statements, such as `Open` and `Print #`, and `GoSub`
+
+## Limits
+
+- Programs are 32-bit.
+- Built files need the VB6 runtime, which is part of Windows.
+- Windows XP is the oldest version aimed at, but no build has been tried on it yet.
+- Most benchmarks take 1.5 to 5 times as long as VB6 P-code. Array elements and `Variant` arithmetic are slower, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+
+## Working on VeryBasic
+
+`build\build.cmd` without options also runs all tests, on a separate desktop so that their windows do not get in the way.
+
+- [PLAN.md](PLAN.md) - the language, the design and what comes next
+- [PROJECT-MAP.md](PROJECT-MAP.md) - where things are in the source
+- [AGENTS.md](AGENTS.md) - coding style
+- [doc/LIBRARY.md](doc/LIBRARY.md) - built-in functions and constants
+- [doc/OPCODES.md](doc/OPCODES.md) - bytecode
+- [doc/DEBUG-PROTOCOL.md](doc/DEBUG-PROTOCOL.md) - messages between the debugger and the program
+
+## License
+
+[MIT](LICENSE)
