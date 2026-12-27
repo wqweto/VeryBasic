@@ -131,6 +131,10 @@ Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsData
         ConvertSlot = ConvertFromVariant(eTo, lTop)
     ElseIf eTo = ucsTypVar Then
         ConvertToVariant eFrom, lTop
+    ElseIf eTo = ucsTypArr Then
+        pvConvertToBytes lTop
+    ElseIf eFrom >= LNG_TYPE_FIRST Then
+        pvConvertFromBytes lTop
     ElseIf eFrom = ucsTypStr Then
         ConvertSlot = pvConvertFromString(eTo, lTop)
     ElseIf eTo = ucsTypStr Then
@@ -154,6 +158,13 @@ Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, B
         g_uMem.Strings(lTop) = g_uMem.Strings(lpValue \ 4)
     Case ucsTypVar
         LoadVariant lTop, lpValue
+    Case ucsTypObj
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
+        AddReference g_uMem.Longs(lTop)
+    Case ucsTypArr
+        g_uMem.Longs(lTop) = CopyArray(g_uMem.Longs(lpValue \ 4))
+    Case Is >= LNG_TYPE_FIRST
+        LoadValue GetSlotType(g_aTypes, eType), lpValue, lTop
     Case Else
         g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
         g_uMem.Longs(lTop + 1) = g_uMem.Longs(lpValue \ 4 + 1)
@@ -162,6 +173,8 @@ End Sub
 
 '--- moves the value out of the slot
 Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long) As UcsErrorEnum
+    Dim lpOld           As LongPtr
+
     Select Case eType
     Case ucsTypByte
         g_uMem.Bytes(lpValue) = g_uMem.Bytes(lTop * 4)
@@ -174,6 +187,17 @@ Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Long
         g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
     Case ucsTypVar
         StoreValue = StoreVariant(lpValue, lTop)
+    Case ucsTypObj, ucsTypArr
+        '--- first the new value, because the old one can lead to this variable
+        lpOld = g_uMem.Longs(lpValue \ 4)
+        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+        If eType = ucsTypObj Then
+            ReleaseReference lpOld
+        Else
+            ReleaseArray lpOld
+        End If
+    Case Is >= LNG_TYPE_FIRST
+        StoreValue = StoreValue(GetSlotType(g_aTypes, eType), lpValue, lTop)
     Case Else
         g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
         g_uMem.Longs(lpValue \ 4 + 1) = g_uMem.Longs(lTop + 1)
@@ -182,16 +206,37 @@ End Function
 
 '--- releases what a variable or a slot owns and leaves it empty
 Public Sub ReleaseValue(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
+    Dim lpValue         As LongPtr
+
     Select Case eType
     Case ucsTypStr
         g_uMem.Strings(lTop) = vbNullString
     Case ucsTypVar
         ReleaseVariant lTop
+    Case ucsTypObj
+        lpValue = g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop) = 0
+        ReleaseReference lpValue
+    Case ucsTypArr
+        lpValue = g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop) = 0
+        ReleaseArray lpValue
+    Case Is >= LNG_TYPE_FIRST
+        If GetSlotType(g_aTypes, eType) <> ucsTypRec Then
+            ReleaseValue GetSlotType(g_aTypes, eType), lTop
+        ElseIf g_uMem.Longs(lTop) <> 0 Then
+            lpValue = g_uMem.Longs(lTop)
+            g_uMem.Longs(lTop) = 0
+            If g_aTypes(eType).IsOwned Then
+                ReleaseMemory eType, lpValue
+            End If
+            FreeMemory lpValue
+        End If
     End Select
 End Sub
 
 Public Function HasOwnedValue(ByVal eType As UcsDataTypeEnum) As Boolean
-    HasOwnedValue = (eType = ucsTypStr Or eType = ucsTypVar)
+    HasOwnedValue = (eType = ucsTypStr Or eType = ucsTypVar Or eType = ucsTypObj Or eType >= LNG_TYPE_FIRST)
 End Function
 
 Public Function CalculateSlots(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
@@ -268,6 +313,36 @@ Public Function CompareSlots(ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long
     Case ucsTypStr
         CompareSlots = StrComp(g_uMem.Strings(lLeft), g_uMem.Strings(lRight), vbBinaryCompare)
     End Select
+End Function
+
+'--- Like, or a comparison that ignores case
+Public Function CompareTexts(ByVal eOpcode As UcsOpcodeEnum, lTop As Long) As UcsErrorEnum
+    Dim sLeft           As String
+    Dim sRight          As String
+    Dim lResult         As Long
+
+    On Error GoTo EH
+    sLeft = g_uMem.Strings(lTop - LNG_SLOT_SIZE \ 4)
+    sRight = g_uMem.Strings(lTop)
+    Select Case eOpcode
+    Case ucsOpcLike
+        lResult = (sLeft Like sRight)
+    Case ucsOpcLikeText
+        lResult = pvIsLikeText(sLeft, sRight)
+    Case Else
+        lResult = StrComp(sLeft, sRight, vbTextCompare)
+    End Select
+    g_uMem.Strings(lTop) = vbNullString
+    lTop = lTop - LNG_SLOT_SIZE \ 4
+    g_uMem.Strings(lTop) = vbNullString
+    g_uMem.Longs(lTop) = lResult
+    Exit Function
+EH:
+    CompareTexts = Err.Number
+End Function
+
+Private Function pvIsLikeText(sLeft As String, sRight As String) As Boolean
+    pvIsLikeText = (LCase$(sLeft) Like LCase$(sRight))
 End Function
 
 Private Sub pvMapArray(ByVal lIdx As Long, ByVal lSize As Long)
@@ -367,6 +442,30 @@ Private Sub pvConvertToString(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As Long
         sText = CStr(g_uMem.Dates(lTop \ 2))
     End Select
     '--- the slot holds a number, which must not be released as a string
+    g_uMem.Longs(lTop) = 0
+    g_uMem.Strings(lTop) = sText
+End Sub
+
+Private Sub pvConvertToBytes(ByVal lTop As Long)
+    Dim lpArray         As LongPtr
+
+    lpArray = CreateByteArray(g_uMem.Longs(lTop), LenB(g_uMem.Strings(lTop)))
+    g_uMem.Strings(lTop) = vbNullString
+    g_uMem.Longs(lTop) = lpArray
+End Sub
+
+Private Sub pvConvertFromBytes(ByVal lTop As Long)
+    Dim lpArray         As LongPtr
+    Dim lSize           As Long
+    Dim sText           As String
+
+    lpArray = g_uMem.Longs(lTop)
+    lSize = CountArrayElements(lpArray)
+    If lSize > 0 Then
+        sText = LeftB$(String$((lSize + 1) \ 2, 0), lSize)
+        Call CopyMemory(StrPtr(sText), GetItemAddress(lpArray, 0), lSize)
+    End If
+    ReleaseArray lpArray
     g_uMem.Longs(lTop) = 0
     g_uMem.Strings(lTop) = sText
 End Sub

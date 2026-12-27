@@ -36,6 +36,10 @@ Public Enum UcsBuiltinEnum
     ucsBltLeftB
     ucsBltLen
     ucsBltLenB
+    ucsBltLetLSet
+    ucsBltLetMid
+    ucsBltLetMidB
+    ucsBltLetRSet
     ucsBltLTrim
     ucsBltMid
     ucsBltMidB
@@ -90,6 +94,7 @@ Public Enum UcsBuiltinEnum
     ucsBltWeekdayName
     ucsBltYear
     ucsBltArray
+    ucsBltArrayFrom1Var
     ucsBltCDec
     ucsBltChoose
     ucsBltCVErr
@@ -210,6 +215,10 @@ Public Sub LoadBuiltins()
     AddBuiltin "LeftB", ucsTypStr, "Str,Long"
     AddBuiltin "Len", ucsTypLong, "Str"
     AddBuiltin "LenB", ucsTypLong, "Str"
+    AddBuiltin "Let:LSet", ucsTypNone, "Ref,Str"
+    AddBuiltin "Let:Mid", ucsTypNone, "Ref,Long,Long=2147483647,Str"
+    AddBuiltin "Let:MidB", ucsTypNone, "Ref,Long,Long=2147483647,Str"
+    AddBuiltin "Let:RSet", ucsTypNone, "Ref,Str"
     AddBuiltin "LTrim", ucsTypStr, "Str"
     AddBuiltin "Mid", ucsTypStr, "Str,Long,Long=2147483647"
     AddBuiltin "MidB", ucsTypStr, "Str,Long,Long=2147483647"
@@ -264,6 +273,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "WeekdayName", ucsTypStr, "Long,Bool=False,Long=0"
     AddBuiltin "Year", ucsTypInt, "Date"
     AddBuiltin "Array", ucsTypVar, "Arr"
+    AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
     AddBuiltin "CDec", ucsTypVar, "Var"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
     AddBuiltin "CVErr", ucsTypVar, "Long"
@@ -340,7 +350,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Console.WriteError", ucsTypNone, "Str="
     AddBuiltin "Console.WriteLine", ucsTypNone, "Str="
     AddBuiltin "Debug.Assert", ucsTypNone, "Bool"
-    AddBuiltin "Debug.Print", ucsTypNone, "Str="
+    AddBuiltin "Debug.Print", ucsTypNone, "Arr,Bool"
     AddBuiltin "Erl", ucsTypLong, ""
     AddBuiltin "Err.Clear", ucsTypNone, ""
     AddBuiltin "Err.Description", ucsTypStr, ""

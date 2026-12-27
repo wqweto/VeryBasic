@@ -19,7 +19,7 @@ Public Function FormatProgram(uProgram As UcsProgram) As String
 
     Set cLines = New Collection
     For lIdx = 0 To uProgram.GlobalCount - 1
-        cLines.Add "Variable " & uProgram.Globals(lIdx).Name & " As " & GetTypeText(uProgram.Globals(lIdx).DataType)
+        cLines.Add "Variable " & uProgram.Globals(lIdx).Name & " As " & FormatTypeName(uProgram.Types, uProgram.Globals(lIdx).DataType)
     Next
     For lIdx = 1 To uProgram.ProcedureCount
         If cLines.Count > 0 Then
@@ -44,7 +44,7 @@ Private Sub pvFormatProcedure(uProgram As UcsProgram, uProcedure As UcsProcedure
         ElseIf lIdx = uProcedure.ResultSlot Then
             sText = "Result "
         End If
-        sText = "  " & sText & pvGetSlotName(uProcedure, lIdx) & " As " & GetTypeText(uProcedure.Locals(lIdx).DataType)
+        sText = "  " & sText & pvGetSlotName(uProcedure, lIdx) & " As " & FormatTypeName(uProgram.Types, uProcedure.Locals(lIdx).DataType)
         If uProcedure.Locals(lIdx).IsByRef Then
             sText = sText & " ByRef"
         End If
@@ -87,7 +87,7 @@ Private Function pvFormatOperand(uProgram As UcsProgram, uProcedure As UcsProced
     Case ucsOpdBuiltin
         pvFormatOperand = GetBuiltinName(lValue)
     Case ucsOpdType
-        pvFormatOperand = GetTypeText(lValue)
+        pvFormatOperand = FormatTypeName(uProgram.Types, lValue)
     Case Else
         pvFormatOperand = CStr(lValue)
     End Select

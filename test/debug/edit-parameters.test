@@ -45,7 +45,6 @@ Square, line 4: m_lCount = m_lCount + 1
 Square, line 4: m_lCount = m_lCount + 1
 > e 8 Private Sub AddTo(ByVal lValue As Long, lTotal As Double, Extra As String)
 calls.veb(18,9): error 1014: Wrong number of arguments for 'AddTo'
-calls.veb(18,23): error 1015: ByRef argument type mismatch, 'Double' expected
 Square, line 4: m_lCount = m_lCount + 1
 > k
 * 0  Square, line 4: m_lCount = m_lCount + 1

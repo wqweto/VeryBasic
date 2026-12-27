@@ -133,7 +133,6 @@ Public Enum UcsNodeFlagEnum
     ucsFlgLeft = &H800000
     ucsFlgRight = &H1000000
     ucsFlgLibrary = &H2000000
-    ucsFlgBuiltin = &H4000000
 End Enum
 
 Public Type UcsToken
@@ -147,6 +146,7 @@ Public Type UcsToken
     Value               As Variant
 End Type
 
+'--- the binder fills Access, Index and Symbol
 Public Type UcsNode
     Kind                As UcsNodeEnum
     Token               As Long
@@ -158,6 +158,8 @@ Public Type UcsNode
     DataType            As UcsDataTypeEnum
     Operator            As UcsOperatorEnum
     Flags               As UcsNodeFlagEnum
+    Access              As UcsAccessEnum
+    Index               As Long
     Symbol              As Long
     TypeNode            As Long
     Bounds              As Long

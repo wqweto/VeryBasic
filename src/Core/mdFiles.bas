@@ -28,6 +28,7 @@ Private Const CP_UTF8                       As Long = 65001
 
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As LongPtr, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
 Private Declare Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
 Private Declare Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
@@ -62,6 +63,24 @@ Public Function ReadSourceFile(sFile As String, sText As String) As Boolean
     End If
     Call CloseHandle(hFile)
     ReadSourceFile = bResult
+End Function
+
+'--- a path that is relative to the folder of another file
+Public Function CombinePath(sBaseFile As String, sPath As String) As String
+    If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Then
+        CombinePath = sPath
+    Else
+        CombinePath = Left$(sBaseFile, InStrRev(sBaseFile, "\")) & sPath
+    End If
+End Function
+
+Public Function GetFullPath(sFile As String) As String
+    Dim lSize           As Long
+
+    lSize = GetFullPathName(StrPtr(sFile), 0, 0, 0)
+    GetFullPath = String$(lSize, 0)
+    lSize = GetFullPathName(StrPtr(sFile), lSize, StrPtr(GetFullPath), 0)
+    GetFullPath = Left$(GetFullPath, lSize)
 End Function
 
 Public Function DecodeText(ByVal lCodePage As Long, baBuffer() As Byte, ByVal lStart As Long, ByVal lSize As Long) As String

@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 2. Instructions: 332.
+Bytecode format: 2. Instructions: 331.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -78,7 +78,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 00A | PushParamRef |  | slot |  | Ref | Address held by a ByRef parameter, or by the slot of a UDT or a fixed-length string |
 | 210 | FieldRef |  | field | Ref | Ref | Address of a field of a UDT |
 | 211 | MeFieldRef |  | field |  | Ref | Address of a field of the object in slot 0 |
-| 212 | ObjectFieldRef |  | field | Ptr | Ref | Address of a field of an object; error 91 if there is none |
+| 212 | ObjectFieldRef |  | field | Ptr | Ref | Address of a field of an object, given without a reference; error 91 if there is none |
 | 213 | ElementRef |  | value | `*` | Ref | Address of an array element from the address of the array and an index for each of the operand dimensions; error 9 |
 | 214 | FixedRef |  | type | `*` | Ref | The same for an array inside a UDT, from the address of its data |
 | 215 | CheckRef |  |  | Ref | Ref | Error 91 if the address is 0; only when debugging |
@@ -118,9 +118,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 222 | Erase |  | type | Ref |  | Releases an array, or clears one with a fixed size |
 | 223 | MakeArray |  | value | `*` | Arr | Creates an array of Variant from the operand values |
 | 224 | ArrayView |  | type | Ref | Arr | Describes an array inside a UDT for a procedure that takes an array |
-| 225 | EachStart |  | slot | Var |  | Prepares the slot for going through an array or a collection |
+| 225 | EachStart |  | slot | Var |  | Prepares the slot for going through an array or a collection; the next slot is for the element |
 | 226 | EachNext |  | slot |  | Bool | Takes the next element; False if there is none |
-| 227 | EachItem |  |  |  | Var | The element that EachNext took |
 
 ## Objects
 
@@ -133,11 +132,12 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 234 | CastObject |  | type | Obj | Obj | Error 13 if the object has another class |
 | 235 | IsSame |  |  | Obj,Obj | Bool | Is |
 | 236 | TypeOf |  | type | Obj | Bool | TypeOf |
-| 237 | CallMethod |  | method | `*` | `*` | Calls a method of a class or an interface |
-| 238 | CallLate |  | const | `*` | `*` | Calls a member by name, see mdObjects |
+| 237 | CallMethod |  | method | `*` | `*` | Calls a method of a class; error 91 if there is no object |
+| 238 | CallLate |  | const | `*` | Var | Calls a member by name, see mdLateCalls |
 | 239 | LateIndex |  | const | `*` | Var | Element of an array in a Variant, or default member of an object |
 | 23A | LateStore |  | const | `*` |  | Writes such an element or member |
 | 23B | RefToVar |  | type | Ref | Var | A Variant that refers to a variable |
+| 23C | CastArray |  | type | Arr | Arr | Error 13 if the array has other elements |
 
 ## Arithmetic
 
@@ -186,7 +186,6 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 |---|---|---|---|---|---|---|
 | 00B | Concat |  |  | Str,Str | Str | Joins two strings |
 | 240 | ConcatVar |  |  | Var,Var | Var | Joins two values; Null if both are Null |
-| 241 | TextOf |  |  | Var | Str | Text for joining, empty for Null |
 | 242 | Like |  |  | Str,Str | Bool | Compares with a pattern |
 | 243 | LikeText |  |  | Str,Str | Bool | The same, ignoring case |
 | 244 | CompareText |  |  | Str,Str | Long | Compares ignoring case; -1, 0 or 1 |

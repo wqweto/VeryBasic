@@ -18,13 +18,25 @@ Public Enum UcsErrorEnum
     '--- run-time errors, numbered as in VB6
     ucsErrInvalidCall = 5
     ucsErrOverflow = 6
+    ucsErrOutOfMemory = 7
+    ucsErrSubscript = 9
+    ucsErrArrayLocked = 10
     ucsErrDivisionByZero = 11
     ucsErrTypeMismatch = 13
     ucsErrOutOfStack = 28
     ucsErrResumeWithoutError = 20
     ucsErrPastEndOfFile = 62
+    ucsErrObjectNotSet = 91
     ucsErrLoopNotStarted = 92
+    ucsErrInvalidPattern = 93
     ucsErrInvalidNull = 94
+    ucsErrObjectRequired = 424
+    ucsErrCannotCreate = 429
+    ucsErrNoMember = 438
+    ucsErrNoNamedArguments = 446
+    ucsErrNoSuchNamed = 448
+    ucsErrNotOptional = 449
+    ucsErrWrongArguments = 450
     '--- compile errors
     ucsErrInvalidCharacter = 1001
     ucsErrExpected = 1002
@@ -54,10 +66,25 @@ Public Enum UcsErrorEnum
     ucsErrCannotRead = 1028
     ucsErrNoLabel = 1029
     ucsErrNoSuchArgument = 1030
+    ucsErrWrongType = 1031
+    ucsErrNoField = 1032
+    ucsErrOutsideWith = 1033
+    ucsErrRecursiveType = 1034
+    ucsErrOutsideClass = 1035
+    ucsErrAmbiguousName = 1036
+    ucsErrNotArray = 1037
+    ucsErrMissingBounds = 1038
+    ucsErrReadOnly = 1039
+    ucsErrMustBeByRef = 1040
+    ucsErrCodeInImport = 1041
+    '--- not an error of the program, objects wait to be released
+    ucsErrPending = 9999
 End Enum
 
+'--- File is the number of the source file in the program
 Public Type UcsDiagnostic
     Number              As UcsErrorEnum
+    File                As Long
     Line                As Long
     Column              As Long
     Text                As String
@@ -148,6 +175,28 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Label '%1' is not defined"
     Case ucsErrNoSuchArgument
         GetErrorText = "There is no parameter '%1'"
+    Case ucsErrWrongType
+        GetErrorText = "Type mismatch, '%1' expected"
+    Case ucsErrNoField
+        GetErrorText = "There is no member '%1'"
+    Case ucsErrOutsideWith
+        GetErrorText = "A reference that starts with a dot is outside of With"
+    Case ucsErrRecursiveType
+        GetErrorText = "Type '%1' contains itself"
+    Case ucsErrOutsideClass
+        GetErrorText = "'%1' is valid only in a class"
+    Case ucsErrAmbiguousName
+        GetErrorText = "'%1' is declared in more than one file, add the name of the file in front"
+    Case ucsErrNotArray
+        GetErrorText = "'%1' is not an array"
+    Case ucsErrMissingBounds
+        GetErrorText = "'%1' has a fixed size"
+    Case ucsErrReadOnly
+        GetErrorText = "'%1' cannot be assigned"
+    Case ucsErrMustBeByRef
+        GetErrorText = "'%1' must be ByRef"
+    Case ucsErrCodeInImport
+        GetErrorText = "An imported file cannot have code outside procedures"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select
@@ -299,7 +348,7 @@ Public Sub SetError(ByVal lNumber As Long, ByVal lLine As Long)
     g_uErr.Line = lLine
 End Sub
 
-Public Sub AddDiagnostic(uDiags As UcsDiagnostics, ByVal eNumber As UcsErrorEnum, ByVal lLine As Long, ByVal lColumn As Long, Optional Param As String)
+Public Sub AddDiagnostic(uDiags As UcsDiagnostics, ByVal eNumber As UcsErrorEnum, ByVal lLine As Long, ByVal lColumn As Long, Optional Param As String, Optional ByVal File As Long = 1)
     If uDiags.Count = 0 Then
         ReDim uDiags.Items(1 To 16) As UcsDiagnostic
     ElseIf uDiags.Count = UBound(uDiags.Items) Then
@@ -308,13 +357,14 @@ Public Sub AddDiagnostic(uDiags As UcsDiagnostics, ByVal eNumber As UcsErrorEnum
     uDiags.Count = uDiags.Count + 1
     With uDiags.Items(uDiags.Count)
         .Number = eNumber
+        .File = File
         .Line = lLine
         .Column = lColumn
         .Text = Replace(GetErrorText(eNumber), "%1", Param)
     End With
 End Sub
 
-'--- by line and column, equal places keep their order
+'--- by file, line and column, equal places keep their order
 Public Sub SortDiagnostics(uDiags As UcsDiagnostics)
     Dim lIdx            As Long
     Dim uItem           As UcsDiagnostic
@@ -324,7 +374,7 @@ Public Sub SortDiagnostics(uDiags As UcsDiagnostics)
         uItem = uDiags.Items(lIdx)
         lJdx = lIdx - 1
         Do While lJdx > 0
-            If uDiags.Items(lJdx).Line < uItem.Line Or (uDiags.Items(lJdx).Line = uItem.Line And uDiags.Items(lJdx).Column <= uItem.Column) Then
+            If Not pvIsBefore(uItem, uDiags.Items(lJdx)) Then
                 Exit Do
             End If
             uDiags.Items(lJdx + 1) = uDiags.Items(lJdx)
@@ -333,6 +383,16 @@ Public Sub SortDiagnostics(uDiags As UcsDiagnostics)
         uDiags.Items(lJdx + 1) = uItem
     Next
 End Sub
+
+Private Function pvIsBefore(uLeft As UcsDiagnostic, uRight As UcsDiagnostic) As Boolean
+    If uLeft.File <> uRight.File Then
+        pvIsBefore = (uLeft.File < uRight.File)
+    ElseIf uLeft.Line <> uRight.Line Then
+        pvIsBefore = (uLeft.Line < uRight.Line)
+    Else
+        pvIsBefore = (uLeft.Column < uRight.Column)
+    End If
+End Function
 
 Public Function FormatError(sFile As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal eNumber As UcsErrorEnum, sText As String) As String
     FormatError = sFile & "(" & lLine & "," & lColumn & "): error " & eNumber & ": " & sText

@@ -15,6 +15,7 @@ DefObj A-Z
 '=========================================================================
 
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
+Private Const LNG_PRINT_ZONE            As Long = 14
 Private Const DBL_MAX_EXP               As Double = 709.782712893384
 
 '--- the result of the function that runs, in the variable for its type
@@ -25,7 +26,14 @@ Private Type UcsResultType
     Small               As Single
     Moment              As Date
     Mixed               As Variant
+    Address             As LongPtr
 End Type
+
+'--- set before the program starts
+Public g_sProgramFile               As String
+Public g_sCommand                   As String
+'--- what Debug.Print has written, taken by the debugger
+Public g_sPrinted                   As String
 
 '=========================================================================
 ' Functions
@@ -33,26 +41,7 @@ End Type
 
 '--- the rest cannot be compiled yet
 Public Function IsBuiltinReady(ByVal eBuiltin As UcsBuiltinEnum) As Boolean
-    Dim uBuiltin        As UcsBuiltinType
-    Dim lIdx            As Long
-
-    GetBuiltin eBuiltin, uBuiltin
-    For lIdx = 0 To uBuiltin.ParamCount - 1
-        If Not pvIsSimpleType(uBuiltin.Params(lIdx).DataType) Then
-            Exit Function
-        End If
-    Next
-    If Left$(uBuiltin.Name, 4) = "App." Or Left$(uBuiltin.Name, 6) = "Debug." Or eBuiltin = ucsBltCommand Then
-        Exit Function
-    End If
-    IsBuiltinReady = (uBuiltin.DataType = ucsTypNone Or uBuiltin.DataType = LNG_TYPE_SAME Or pvIsSimpleType(uBuiltin.DataType))
-End Function
-
-Private Function pvIsSimpleType(ByVal eType As UcsDataTypeEnum) As Boolean
-    Select Case eType
-    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur, ucsTypDate, ucsTypStr, ucsTypVar
-        pvIsSimpleType = True
-    End Select
+    IsBuiltinReady = (Left$(GetBuiltinName(eBuiltin), 6) <> "Debug.")
 End Function
 
 '--- after an error the arguments stay on the stack
@@ -71,7 +60,11 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
         Exit Function
     End If
     For lIdx = 0 To lCount - 1
-        ReleaseValue GetParamType(eBuiltin, lIdx), lArg + lIdx * LNG_SLOT
+        If GetParamType(eBuiltin, lIdx) = LNG_TYPE_ARGUMENTS Then
+            ReleaseValue ucsTypArr, lArg + lIdx * LNG_SLOT
+        Else
+            ReleaseValue GetParamType(eBuiltin, lIdx), lArg + lIdx * LNG_SLOT
+        End If
     Next
     lTop = lArg - LNG_SLOT
     If eType <> ucsTypNone Then
@@ -88,7 +81,9 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
             g_uMem.Dates(lTop \ 2) = uResult.Moment
         Case ucsTypVar
             g_uMem.Longs(lTop) = 0
-            g_uMem.Variants(lTop \ 4) = uResult.Mixed
+            LoadVariant lTop, VarPtr(uResult.Mixed)
+        Case ucsTypObj, ucsTypArr
+            g_uMem.Longs(lTop) = uResult.Address
         Case Else
             g_uMem.Longs(lTop) = uResult.Whole
         End Select
@@ -393,7 +388,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltString
             uResult.Text = String$(.Longs(lArg * 4), .Variants(lArg + 1))
         Case ucsBltTypeName
-            uResult.Text = TypeName(.Variants(lArg))
+            uResult.Text = GetVariantTypeName(lArg * 4)
         Case ucsBltVarType
             uResult.Whole = VarType(.Variants(lArg))
         Case Else
@@ -514,8 +509,7 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltShell
             uResult.Real = Shell(.Strings(lArg), .Longs(lArg + 4))
         Case Else
-            Debug.Assert False
-            pvCallSystem = ucsErrInvalidCall
+            pvCallSystem = pvCallArray(eBuiltin, lArg, uResult)
         End Select
     End With
 End Function
@@ -529,3 +523,186 @@ Private Sub pvDeleteSetting(sApp As String, sSection As String, sKey As String)
         DeleteSetting sApp
     End If
 End Sub
+
+'--- arrays and addresses
+
+Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+    With g_uMem
+        Select Case eBuiltin
+        Case ucsBltArray, ucsBltArrayFrom1Var
+            If eBuiltin = ucsBltArrayFrom1Var Then
+                .Longs(.Longs(lArg) \ 4 + 5) = 1
+            End If
+            SetVariantArray VarPtr(uResult.Mixed) \ 4, .Longs(lArg)
+            .Longs(lArg) = 0
+        Case ucsBltChoose
+            pvChooseItem .Longs(lArg + 4), CLng(.Doubles(lArg \ 2)) - 1, uResult
+        Case ucsBltFilter
+            uResult.Mixed = Filter(.Variants(lArg \ 4), .Strings(lArg + 4), .Ints(lArg * 2 + 16) <> 0, .Longs(lArg + 12))
+            uResult.Address = pvTakeArray(uResult.Mixed)
+        Case ucsBltJoin
+            uResult.Text = Join(.Variants(lArg \ 4), .Strings(lArg + 4))
+        Case ucsBltLBound, ucsBltUBound
+            pvCallArray = GetArrayBound(.Longs(.Longs(lArg) \ 4), .Longs(lArg + 4), eBuiltin = ucsBltUBound, uResult.Whole)
+        Case ucsBltLBoundVar, ucsBltUBoundVar
+            pvCallArray = pvGetVariantBound(.Longs(lArg), .Longs(lArg + 4), eBuiltin = ucsBltUBoundVar, uResult.Whole)
+        Case ucsBltObjPtr
+            uResult.Whole = .Longs(lArg)
+        Case ucsBltSplit
+            uResult.Mixed = Split(.Strings(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12))
+            uResult.Address = pvTakeArray(uResult.Mixed)
+        Case ucsBltStrPtr
+            uResult.Whole = .Longs(.Longs(lArg) \ 4)
+        Case ucsBltSwitch
+            pvCallArray = pvSwitchItem(.Longs(lArg), uResult)
+        Case ucsBltVarPtr
+            uResult.Whole = .Longs(lArg)
+        Case ucsBltLetLSet
+            LSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
+        Case ucsBltLetRSet
+            RSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
+        Case ucsBltLetMid
+            Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+        Case ucsBltLetMidB
+            MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+        Case Else
+            pvCallArray = pvCallProgram(eBuiltin, lArg, uResult)
+        End Select
+    End With
+End Function
+
+'--- the Variant is left without the array
+Private Function pvTakeArray(vArray As Variant) As LongPtr
+    Dim lpVariable      As LongPtr
+
+    If GetVariantArray(VarPtr(vArray) \ 4, lpVariable) Then
+        pvTakeArray = g_uMem.Longs(lpVariable \ 4)
+        g_uMem.Longs(VarPtr(vArray) \ 4) = 0
+    End If
+End Function
+
+Private Function pvGetVariantBound(ByVal lpVariant As LongPtr, ByVal lDimension As Long, ByVal bUpper As Boolean, lResult As Long) As UcsErrorEnum
+    Dim lpVariable      As LongPtr
+
+    If GetVariantArray(GetVariantTarget(lpVariant) \ 4, lpVariable) Then
+        pvGetVariantBound = GetArrayBound(g_uMem.Longs(lpVariable \ 4), lDimension, bUpper, lResult)
+    Else
+        pvGetVariantBound = ucsErrTypeMismatch
+    End If
+End Function
+
+Private Sub pvChooseItem(ByVal lpArray As LongPtr, ByVal lIndex As Long, uResult As UcsResultType)
+    uResult.Mixed = Null
+    If lIndex >= 0 And lIndex < CountArrayElements(lpArray) Then
+        LoadVariant VarPtr(uResult.Mixed) \ 4, GetItemAddress(lpArray, lIndex)
+    End If
+End Sub
+
+'--- pairs of a condition and a value
+Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType) As UcsErrorEnum
+    Dim lIdx            As Long
+
+    uResult.Mixed = Null
+    If CountArrayElements(lpArray) Mod 2 <> 0 Then
+        pvSwitchItem = ucsErrInvalidCall
+        Exit Function
+    End If
+    For lIdx = 0 To CountArrayElements(lpArray) - 1 Step 2
+        If CBool(g_uMem.Variants(GetItemAddress(lpArray, lIdx) \ 16)) Then
+            LoadVariant VarPtr(uResult.Mixed) \ 4, GetItemAddress(lpArray, lIdx + 1)
+            Exit For
+        End If
+    Next
+End Function
+
+'--- App, Debug and objects of other programs
+Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+    Dim oObject         As Object
+    Dim sName           As String
+
+    sName = Mid$(g_sProgramFile, InStrRev(g_sProgramFile, "\") + 1)
+    If InStrRev(sName, ".") > 1 Then
+        sName = Left$(sName, InStrRev(sName, ".") - 1)
+    End If
+    With g_uMem
+        Select Case eBuiltin
+        Case ucsBltAppComments, ucsBltAppCompanyName, ucsBltAppLegalCopyright, ucsBltAppProductName
+            uResult.Text = vbNullString
+        Case ucsBltAppEXEName, ucsBltAppTitle
+            uResult.Text = sName
+        Case ucsBltApphInstance
+            uResult.Whole = App.hInstance
+        Case ucsBltAppMajor, ucsBltAppMinor, ucsBltAppRevision
+            uResult.Whole = 0
+        Case ucsBltAppPath
+            uResult.Text = Left$(g_sProgramFile, InStrRev(g_sProgramFile, "\"))
+            If Len(uResult.Text) > 3 Then
+                uResult.Text = Left$(uResult.Text, Len(uResult.Text) - 1)
+            End If
+        Case ucsBltCommand
+            uResult.Text = g_sCommand
+        Case ucsBltCreateObject
+            If LenB(.Strings(lArg + 4)) = 0 Then
+                Set oObject = CreateObject(.Strings(lArg))
+            Else
+                Set oObject = CreateObject(.Strings(lArg), .Strings(lArg + 4))
+            End If
+            uResult.Address = pvKeepObject(oObject)
+        Case ucsBltGetObject
+            If IsMissingVariant(lArg + 4) Then
+                Set oObject = GetObject(.Variants(lArg \ 4))
+            ElseIf IsMissingVariant(lArg) Then
+                Set oObject = GetObject(, .Variants(lArg \ 4 + 1))
+            Else
+                Set oObject = GetObject(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1))
+            End If
+            uResult.Address = pvKeepObject(oObject)
+        Case ucsBltDebugPrint
+            g_sPrinted = g_sPrinted & pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0)
+        Case Else
+            Debug.Assert False
+            pvCallProgram = ucsErrInvalidCall
+        End Select
+    End With
+End Function
+
+Private Function pvKeepObject(oObject As Object) As LongPtr
+    pvKeepObject = ObjPtr(oObject)
+    AddReference pvKeepObject
+End Function
+
+'--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
+Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean) As String
+    Dim lIdx            As Long
+    Dim lItem           As Long
+    Dim lColumn         As Long
+
+    lColumn = Len(g_sPrinted) - InStrRev(g_sPrinted, vbLf)
+    For lIdx = 0 To CountArrayElements(lpArray) - 1
+        lItem = GetItemAddress(lpArray, lIdx) \ 4
+        If IsMissingVariant(lItem) Then
+            pvFormatPrint = pvFormatPrint & Space$(LNG_PRINT_ZONE - (lColumn + Len(pvFormatPrint)) Mod LNG_PRINT_ZONE)
+        Else
+            pvFormatPrint = pvFormatPrint & pvFormatItem(lItem)
+        End If
+    Next
+    If bNewLine Then
+        pvFormatPrint = pvFormatPrint & vbCrLf
+    End If
+End Function
+
+Private Function pvFormatItem(ByVal lItem As Long) As String
+    Select Case VarType(g_uMem.Variants(lItem \ 4))
+    Case vbByte, vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDecimal
+        pvFormatItem = g_uMem.Variants(lItem \ 4) & " "
+        If Left$(pvFormatItem, 1) <> "-" Then
+            pvFormatItem = " " & pvFormatItem
+        End If
+    Case vbNull
+        pvFormatItem = "Null"
+    Case vbError
+        pvFormatItem = "Error " & (g_uMem.Longs(lItem + 2) And &HFFFF&)
+    Case Else
+        pvFormatItem = g_uMem.Variants(lItem \ 4)
+    End Select
+End Function

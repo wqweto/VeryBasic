@@ -29,6 +29,10 @@ Left            Str     Str,Long
 LeftB           Str     Str,Long
 Len             Long    Str
 LenB            Long    Str
+Let:LSet        -       Ref,Str
+Let:Mid         -       Ref,Long,Long=2147483647,Str
+Let:MidB        -       Ref,Long,Long=2147483647,Str
+Let:RSet        -       Ref,Str
 LTrim           Str     Str
 Mid             Str     Str,Long,Long=2147483647
 MidB            Str     Str,Long,Long=2147483647
@@ -89,6 +93,7 @@ Year            Int     Date
 
 group Values
 Array           Var     Arr
+ArrayFrom1Var   Var     Arr
 CDec            Var     Var
 Choose          Var     Dbl,Arr
 CVErr           Var     Long
@@ -173,7 +178,7 @@ Console.Write       -       Str=""
 Console.WriteError  -       Str=""
 Console.WriteLine   -       Str=""
 Debug.Assert        -       Bool
-Debug.Print         -       Str=""
+Debug.Print         -       Arr,Bool
 Erl                 Long    -
 Err.Clear           -       -
 Err.Description     Str     -

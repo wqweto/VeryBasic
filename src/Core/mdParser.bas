@@ -200,6 +200,7 @@ Private Sub pvParseVariables(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagE
             If bModule Then
                 '--- the start code assigns the initial values of module variables
                 lAssign = pvAddNode(ucsNodAssign, m_uTree.Nodes(lNode).Token)
+                m_uTree.Nodes(lAssign).Flags = ucsFlgPrivate
                 lTarget = pvAddNode(ucsNodName, m_uTree.Nodes(lNode).Token)
                 m_uTree.Nodes(lTarget).NameId = m_uTree.Nodes(lNode).NameId
                 pvAddChild lAssign, lTarget

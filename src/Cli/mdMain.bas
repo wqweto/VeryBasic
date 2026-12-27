@@ -84,7 +84,10 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     sFile = STR_DEFAULT_FILE
     If cArgs.Count > 0 Then
         sFile = cArgs.Item(1)
+        cArgs.Remove 1
     End If
+    g_sProgramFile = GetFullPath(sFile)
+    g_sCommand = pvJoinArguments(cArgs)
     Select Case sCommand
     Case "debug"
         If Not RunDebugger(sFile, bInline, pvRunCommand) Then
@@ -110,13 +113,30 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     End Select
 End Function
 
+'--- what Command returns in the program
+Private Function pvJoinArguments(cArgs As Collection) As String
+    Dim vElem           As Variant
+    Dim sText           As String
+
+    For Each vElem In cArgs
+        sText = vElem
+        If InStr(sText, " ") <> 0 Or LenB(sText) = 0 Then
+            sText = """" & sText & """"
+        End If
+        If LenB(pvJoinArguments) <> 0 Then
+            sText = " " & sText
+        End If
+        pvJoinArguments = pvJoinArguments & sText
+    Next
+End Function
+
 Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCodeEnum
     Dim oCompiler       As cCompiler
     Dim uProgram        As UcsProgram
 
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile) Then
-        pvPrintDiagnostics oCompiler, sFile
+        pvPrintDiagnostics oCompiler
         pvProcessFile = ucsExtFailed
         Exit Function
     End If
@@ -140,20 +160,22 @@ Private Function pvRunProgram(uProgram As UcsProgram) As Long
     ElseIf uFault.Number <> ucsErrNone Then
         With uProgram.Procedures(uFault.Procedure)
             lStatement = FindStatement(uProgram.Procedures(uFault.Procedure), uFault.Position)
-            WriteErrorOutput FormatError(uProgram.FileName, .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, uFault.Text) & vbCrLf
+            WriteErrorOutput FormatError(uProgram.Files(.File), .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, uFault.Text) & vbCrLf
         End With
         pvRunProgram = ucsExtFailed
     End If
 End Function
 
-Private Sub pvPrintDiagnostics(oCompiler As cCompiler, sFile As String)
+Private Sub pvPrintDiagnostics(oCompiler As cCompiler)
+    Dim uProgram        As UcsProgram
     Dim uDiags          As UcsDiagnostics
     Dim lIdx            As Long
 
+    oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics uDiags
     For lIdx = 1 To uDiags.Count
         With uDiags.Items(lIdx)
-            WriteErrorOutput FormatError(sFile, .Line, .Column, .Number, .Text) & vbCrLf
+            WriteErrorOutput FormatError(uProgram.Files(.File), .Line, .Column, .Number, .Text) & vbCrLf
         End With
     Next
 End Sub

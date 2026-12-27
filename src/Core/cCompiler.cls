@@ -26,41 +26,15 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
-Private Enum UcsSymbolEnum
-    ucsSymGlobal = 1
-    ucsSymLocal
-    ucsSymConstant
-    ucsSymProcedure
-    ucsSymConversion
-    ucsSymModule
-    ucsSymBuiltin
-End Enum
-
-Private Enum UcsConstantStateEnum
-    ucsStaNew = 0
-    ucsStaBusy
-    ucsStaDone
-    ucsStaFailed
-End Enum
-
-'--- Index is the number of the slot, of the module variable or of the procedure
-Private Type UcsSymbolType
-    Kind                As UcsSymbolEnum
-    NameId              As Long
-    DataType            As UcsDataTypeEnum
-    Index               As Long
-    IsByRef             As Boolean
-    Node                As Long
-    State               As UcsConstantStateEnum
-    Value               As Variant
-End Type
+Private Const LNG_MAX_IMPORTS           As Long = 1000
+Private Const STR_FILE_EXTENSION        As String = ".veb"
 
 Private Type UcsLoopType
     NameId              As Long
     ExitLabel           As Long
 End Type
 
-'--- a label of the source; Label is its number in m_aLabels
+'--- a label of the source; Label is its number in mdEmitter
 Private Type UcsNamedLabelType
     NameId              As Long
     Label               As Long
@@ -68,57 +42,14 @@ Private Type UcsNamedLabelType
     IsPlaced            As Boolean
 End Type
 
-Private Type UcsFixupType
-    Position            As Long
-    Label               As Long
-End Type
-
-'--- values of UcsVariable.Role, the following ones are for temporary values
-Private Const LNG_ROLE_LIMIT            As Long = 1
-Private Const LNG_ROLE_STEP             As Long = 2
-Private Const LNG_ROLE_SELECT           As Long = 3
-Private Const LNG_ROLE_TEMP             As Long = 4
-Private Const LNG_NO_LINE               As Long = -1
-
-Private m_bDebug                    As Boolean
-Private m_uTree                     As UcsSyntaxTree
-Private m_uDiags                    As UcsDiagnostics
 Private m_uProgram                  As UcsProgram
-Private m_aSymbols()                As UcsSymbolType
-Private m_lSymbols                  As Long
-Private m_aModuleNames()            As Long
-Private m_aLocalNames()             As Long
-Private m_uProc                     As UcsProcedure
-Private m_lProcSymbol               As Long
-Private m_lResultSymbol             As Long
-Private m_lStack                    As Long
-Private m_aLabels()                 As Long
-Private m_lLabels                   As Long
-Private m_aFixups()                 As UcsFixupType
-Private m_lFixups                   As Long
+Private m_uDiags                    As UcsDiagnostics
 Private m_aLoops()                  As UcsLoopType
 Private m_lLoops                    As Long
 Private m_aNamedLabels()            As UcsNamedLabelType
 Private m_lNamedLabels              As Long
-Private m_lPendingLine              As Long
 Private m_bHasJumps                 As Boolean
-
-'=========================================================================
-' Error management
-'=========================================================================
-
-Private Sub pvFail(ByVal eNumber As UcsErrorEnum, ByVal lNode As Long, Optional Param As String)
-    Dim lToken          As Long
-
-    lToken = m_uTree.Nodes(lNode).Token
-    m_uProc.HasErrors = True
-    AddDiagnostic m_uDiags, eNumber, m_uTree.Tokens(lToken).Line, m_uTree.Tokens(lToken).Column, Param:=Param
-End Sub
-
-'--- for syntax that the parser knows but the compiler does not
-Private Sub pvFailSupport(ByVal lNode As Long)
-    pvFail ucsErrNotSupported, lNode, Param:=GetNameText(m_uTree.Tokens(m_uTree.Nodes(lNode).Token).NameId)
-End Sub
+Private m_bStaticLocals             As Boolean
 
 '=========================================================================
 ' Methods
@@ -130,17 +61,22 @@ Public Function CompileFile(sFile As String) As Boolean
     If ReadSourceFile(sFile, sText) Then
         CompileFile = CompileText(sFile, sText)
     Else
+        ReDim m_uProgram.Files(1 To 1) As String
+        m_uProgram.Files(1) = sFile
         AddDiagnostic m_uDiags, ucsErrCannotRead, 1, 1, Param:=sFile
     End If
 End Function
 
 '--- after errors the program is complete except for the procedures with HasErrors
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
-    m_bDebug = Debugging
-    ParseSource sText, m_uTree, m_uDiags
-    m_uProgram.FileName = sFile
-    pvCompileModule
-    SortDiagnostics m_uDiags
+    g_bDebug = Debugging
+    InitSymbols
+    pvLoadUnit sFile, sText
+    pvCompileProgram
+    SortDiagnostics g_uDiags
+    m_uProgram = g_uOutput
+    m_uDiags = g_uDiags
+    TerminateSymbols
     CompileText = (m_uDiags.Count = 0)
 End Function
 
@@ -152,43 +88,121 @@ Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
     uDiags = m_uDiags
 End Sub
 
-'--- module
+'--- files
 
-Private Sub pvCompileModule()
-    Dim lStart          As Long
+Private Function pvLoadUnit(sFile As String, sText As String) As Long
+    Dim uTree           As UcsSyntaxTree
+    Dim lFirst          As Long
+    Dim lUnit           As Long
     Dim lNode           As Long
 
-    ReDim m_aSymbols(1 To 256) As UcsSymbolType
-    pvAddBuiltins
-    ReDim m_aModuleNames(1 To GetNameCount()) As Long
-    ReDim m_aLocalNames(1 To GetNameCount()) As Long
-    For lNode = 1 To m_lSymbols
-        m_aModuleNames(m_aSymbols(lNode).NameId) = lNode
+    lFirst = g_uDiags.Count + 1
+    ParseSource sText, uTree, g_uDiags
+    lUnit = AddUnit(uTree, sFile)
+    ReDim Preserve g_uOutput.Files(1 To lUnit) As String
+    g_uOutput.Files(lUnit) = sFile
+    For lFirst = lFirst To g_uDiags.Count
+        g_uDiags.Items(lFirst).File = lUnit
     Next
-    ReDim m_uProgram.Procedures(1 To 64) As UcsProcedure
-    ReDim m_uProgram.Globals(0 To 63) As UcsVariable
-    lStart = m_uTree.Nodes(m_uTree.Root).FirstChild
-    lNode = m_uTree.Nodes(lStart).NextNode
+    g_aUnits(lUnit).NameId = InternName(pvGetUnitName(sFile))
+    g_aUnits(lUnit).IsShared = (lUnit = 1)
+    lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
     Do While lNode <> 0
-        pvDeclareModuleItem lNode
-        lNode = m_uTree.Nodes(lNode).NextNode
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodAttribute
+            If LCase$(GetNodeName(lNode)) = "vb_name" And g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
+                g_aUnits(lUnit).NameId = InternName(CStr(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value))
+            End If
+        Case ucsNodOption
+            If LCase$(GetNodeName(lNode)) = "base" Then
+                g_aUnits(lUnit).BaseIndex = g_uTree.Nodes(lNode).Value
+            ElseIf LCase$(GetNodeName(lNode)) = "compare" Then
+                g_aUnits(lUnit).IsTextCompare = g_uTree.Nodes(lNode).Value
+            End If
+        Case ucsNodImport
+            pvImportUnit lUnit, lNode
+        End Select
+        lNode = g_uTree.Nodes(lNode).NextNode
     Loop
-    pvFindStart lStart
-    '--- constants come first, because procedures need their values
-    lNode = m_uTree.Nodes(lStart).NextNode
-    Do While lNode <> 0
-        If m_uTree.Nodes(lNode).Kind = ucsNodConstant Then
-            pvEvaluateConstant m_uTree.Nodes(lNode).Symbol
+    pvLoadUnit = lUnit
+End Function
+
+Private Function pvGetUnitName(sFile As String) As String
+    pvGetUnitName = Mid$(sFile, InStrRev(sFile, "\") + 1)
+    If InStrRev(pvGetUnitName, ".") > 1 Then
+        pvGetUnitName = Left$(pvGetUnitName, InStrRev(pvGetUnitName, ".") - 1)
+    End If
+End Function
+
+'--- a file is loaded once. The node keeps the number of its unit
+Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
+    Dim sFile           As String
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
+        ReportError ucsErrNotSupported, lNode, Param:="Import Library"
+        Exit Sub
+    End If
+    sFile = CombinePath(g_aUnits(lUnit).FileName, CStr(g_uTree.Nodes(lNode).Value))
+    If InStr(Mid$(sFile, InStrRev(sFile, "\") + 1), ".") = 0 Then
+        sFile = sFile & STR_FILE_EXTENSION
+    End If
+    For lIdx = 1 To g_lUnits
+        If StrComp(GetFullPath(g_aUnits(lIdx).FileName), GetFullPath(sFile), vbTextCompare) = 0 Then
+            Exit For
         End If
-        lNode = m_uTree.Nodes(lNode).NextNode
-    Loop
-    lNode = lStart
-    Do While lNode <> 0
-        If m_uTree.Nodes(lNode).Kind = ucsNodProcedure And m_uTree.Nodes(lNode).Symbol <> 0 Then
-            pvCompileProcedure lNode
+    Next
+    If lIdx > g_lUnits Then
+        If g_lUnits >= LNG_MAX_IMPORTS Or Not ReadSourceFile(sFile, sText) Then
+            ReportError ucsErrCannotRead, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
+            Exit Sub
         End If
-        lNode = m_uTree.Nodes(lNode).NextNode
-    Loop
+        lIdx = pvLoadUnit(sFile, sText)
+    End If
+    g_uTree.Nodes(lNode).Index = lIdx
+    If g_uTree.Nodes(lNode).NameId = 0 Then
+        g_aUnits(lIdx).IsShared = True
+    End If
+End Sub
+
+'--- declarations
+
+Private Sub pvCompileProgram()
+    Dim lUnit           As Long
+    Dim lMain           As Long
+
+    InitNames
+    pvAddBuiltins
+    For lUnit = 1 To g_lUnits
+        g_lUnit = -1
+        LinkSymbol AddSymbol(ucsSymUnit, g_aUnits(lUnit).NameId, 0)
+        g_aSymbols(g_lSymbols).Index = lUnit
+    Next
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvDeclareTypes g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+    Next
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvDeclareItems g_aUnits(lUnit).Root
+    Next
+    CompleteTypes
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvResolveItems g_aUnits(lUnit).Root
+    Next
+    pvCompleteClasses
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvEvaluateConstants g_aUnits(lUnit).Root
+    Next
+    g_lUnit = 1
+    lMain = pvFindStart()
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvCompileItems g_aUnits(lUnit).Root, lMain
+    Next
     pvMarkErrors
 End Sub
 
@@ -198,20 +212,20 @@ Private Sub pvMarkErrors()
     Dim bFound          As Boolean
     Dim lJdx            As Long
 
-    For lIdx = 1 To m_uDiags.Count
+    For lIdx = 1 To g_uDiags.Count
         bFound = False
-        For lJdx = 1 To m_uProgram.ProcedureCount
-            With m_uProgram.Procedures(lJdx)
-                If m_uDiags.Items(lIdx).Line >= .StartLine And m_uDiags.Items(lIdx).Line <= .EndLine Then
+        For lJdx = 1 To g_uOutput.ProcedureCount
+            With g_uOutput.Procedures(lJdx)
+                If g_uDiags.Items(lIdx).File = .File And g_uDiags.Items(lIdx).Line >= .StartLine And g_uDiags.Items(lIdx).Line <= .EndLine Then
                     .HasErrors = True
                     bFound = True
                 End If
             End With
         Next
         '--- outside procedures it can be in a statement of the start code
-        If Not bFound And m_uProgram.StartProcedure <> 0 Then
-            If m_uProgram.Procedures(m_uProgram.StartProcedure).StartLine = 0 Then
-                m_uProgram.Procedures(m_uProgram.StartProcedure).HasErrors = True
+        If Not bFound And g_uOutput.StartProcedure <> 0 Then
+            If g_uOutput.Procedures(g_uOutput.StartProcedure).StartLine = 0 Then
+                g_uOutput.Procedures(g_uOutput.StartProcedure).HasErrors = True
             End If
         End If
     Next
@@ -237,413 +251,699 @@ Private Sub pvAddBuiltins()
     For lIdx = 1 To GetBuiltinCount()
         sName = GetBuiltinName(lIdx)
         lDot = InStr(sName, ".")
-        If lDot = 0 Then
-            pvAddSymbol ucsSymBuiltin, InternName(sName), 0
-            m_aSymbols(m_lSymbols).Index = lIdx
-        ElseIf Left$(sName, lDot - 1) <> sModule And InStr(sName, ":") = 0 Then
+        If InStr(sName, ":") <> 0 Then
+            '--- found by its full name
+        ElseIf lDot = 0 Then
+            pvAddBuiltin ucsSymBuiltin, sName
+            g_aSymbols(g_lSymbols).Index = lIdx
+        ElseIf Left$(sName, lDot - 1) <> sModule Then
             sModule = Left$(sName, lDot - 1)
-            pvAddSymbol ucsSymModule, InternName(sModule), 0
+            pvAddBuiltin ucsSymModule, sModule
         End If
     Next
     For lIdx = 1 To GetConstantCount()
         GetConstant lIdx, uConstant
-        pvAddSymbol ucsSymConstant, InternName(uConstant.Name), 0
-        m_aSymbols(m_lSymbols).DataType = uConstant.DataType
-        m_aSymbols(m_lSymbols).State = ucsStaDone
-        m_aSymbols(m_lSymbols).Value = uConstant.Value
+        pvAddBuiltinConstant uConstant.Name, uConstant.DataType, uConstant.Value
     Next
-    pvAddSymbol ucsSymConstant, InternName("Empty"), 0
-    m_aSymbols(m_lSymbols).DataType = ucsTypVar
-    m_aSymbols(m_lSymbols).State = ucsStaDone
-    pvAddSymbol ucsSymConstant, InternName("Null"), 0
-    m_aSymbols(m_lSymbols).DataType = ucsTypVar
-    m_aSymbols(m_lSymbols).State = ucsStaDone
-    m_aSymbols(m_lSymbols).Value = Null
+    pvAddBuiltinConstant "Empty", ucsTypVar, Empty
+    pvAddBuiltinConstant "Null", ucsTypVar, Null
+End Sub
+
+Private Sub pvAddBuiltin(ByVal eKind As UcsSymbolEnum, sName As String)
+    LinkSymbol AddSymbol(eKind, InternName(sName), 0)
+End Sub
+
+Private Sub pvAddBuiltinConstant(sName As String, ByVal eType As UcsDataTypeEnum, vValue As Variant)
+    pvAddBuiltin ucsSymConstant, sName
+    g_aSymbols(g_lSymbols).DataType = eType
+    g_aSymbols(g_lSymbols).State = ucsStaDone
+    g_aSymbols(g_lSymbols).Value = vValue
 End Sub
 
 Private Sub pvAddConversion(sName As String, ByVal eType As UcsDataTypeEnum)
-    pvAddSymbol ucsSymConversion, InternName(sName), 0
-    m_aSymbols(m_lSymbols).DataType = eType
+    pvAddBuiltin ucsSymConversion, sName
+    g_aSymbols(g_lSymbols).DataType = eType
 End Sub
 
-Private Sub pvDeclareModuleItem(ByVal lNode As Long)
+'--- everything is public unless written otherwise, variables and constants the other way round
+Private Function pvIsPublic(ByVal lNode As Long) As Boolean
+    Select Case g_uTree.Nodes(lNode).Kind
+    Case ucsNodVariable, ucsNodConstant
+        pvIsPublic = ((g_uTree.Nodes(lNode).Flags And ucsFlgPublic) <> 0)
+    Case Else
+        pvIsPublic = ((g_uTree.Nodes(lNode).Flags And ucsFlgPrivate) = 0)
+    End Select
+End Function
+
+'--- the names of UDTs, classes and enums come first, because everything else can use them
+Private Sub pvDeclareTypes(ByVal lNode As Long)
+    Dim lName           As Long
+    Dim lSymbol         As Long
+    Dim eType           As UcsDataTypeEnum
+
+    Do While lNode <> 0
+        lName = g_uTree.Nodes(lNode).NameId
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodType, ucsNodClass, ucsNodEnum
+            If lName = 0 Then
+                '--- already reported by the parser
+            ElseIf pvIsTypeDeclared(lName) Then
+                ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
+            Else
+                lSymbol = AddSymbol(IIf(g_uTree.Nodes(lNode).Kind = ucsNodEnum, ucsSymEnum, ucsSymType), lName, lNode)
+                g_aSymbols(lSymbol).IsPublic = pvIsPublic(lNode)
+                eType = ucsTypLong
+                If g_uTree.Nodes(lNode).Kind = ucsNodType Then
+                    eType = AddType(ucsKndRecord, GetNameText(lName))
+                ElseIf g_uTree.Nodes(lNode).Kind = ucsNodClass Then
+                    eType = AddType(ucsKndClass, GetNameText(lName))
+                End If
+                g_aSymbols(lSymbol).DataType = eType
+                LinkType lSymbol
+                If g_uTree.Nodes(lNode).Kind = ucsNodClass Then
+                    g_eClass = eType
+                    pvDeclareTypes g_uTree.Nodes(lNode).FirstChild
+                    g_eClass = ucsTypNone
+                End If
+            End If
+        End Select
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+Private Function pvIsTypeDeclared(ByVal lName As Long) As Boolean
+    Dim lSymbol         As Long
+
+    lSymbol = FindTypeSymbol(lName)
+    If lSymbol <> 0 Then
+        pvIsTypeDeclared = (g_aSymbols(lSymbol).Unit = g_lUnit)
+    End If
+End Function
+
+'--- the names in a file or in a class
+Private Sub pvDeclareItems(ByVal lParent As Long)
+    Dim lNode           As Long
+    Dim lMember         As Long
+    Dim lLast           As Long
+
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodVariable
+            pvDeclareItem lNode, IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField)
+        Case ucsNodConstant
+            pvDeclareItem lNode, ucsSymConstant
+        Case ucsNodProcedure
+            If g_uTree.Nodes(lNode).NameId <> 0 Then
+                pvDeclareProcedure lNode
+            End If
+        Case ucsNodEnum
+            lLast = 0
+            lMember = g_uTree.Nodes(lNode).FirstChild
+            Do While lMember <> 0
+                If pvDeclareItem(lMember, ucsSymConstant) Then
+                    g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
+                    g_aSymbols(g_lSymbols).DataType = ucsTypLong
+                    g_aSymbols(g_lSymbols).Index = lLast
+                    lLast = g_lSymbols
+                End If
+                lMember = g_uTree.Nodes(lMember).NextNode
+            Loop
+        Case ucsNodClass
+            If g_uTree.Nodes(lNode).Symbol <> 0 Then
+                g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
+                pvDeclareItems lNode
+                pvFindDefault lNode
+                g_eClass = ucsTypNone
+            End If
+        Case ucsNodImport
+            If g_uTree.Nodes(lNode).NameId <> 0 And g_uTree.Nodes(lNode).Index <> 0 Then
+                If pvDeclareItem(lNode, ucsSymUnit) Then
+                    g_aSymbols(g_lSymbols).Index = g_uTree.Nodes(lNode).Index
+                End If
+            End If
+        Case ucsNodType, ucsNodAttribute, ucsNodOption
+            '--- nothing to declare
+        Case Else
+            ReportUnsupported lNode
+        End Select
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+Private Function pvDeclareItem(ByVal lNode As Long, ByVal eKind As UcsSymbolEnum) As Boolean
     Dim lName           As Long
 
-    lName = m_uTree.Nodes(lNode).NameId
-    Select Case m_uTree.Nodes(lNode).Kind
-    Case ucsNodAttribute
-        Exit Sub
-    Case ucsNodVariable, ucsNodConstant, ucsNodProcedure
-        If lName = 0 Then
-            Exit Sub
-        End If
-    Case Else
-        pvFailSupport lNode
-        Exit Sub
-    End Select
-    If m_aModuleNames(lName) <> 0 Then
-        '--- a built-in name can be declared again, a name of the module cannot
-        If m_aSymbols(m_aModuleNames(lName)).Node <> 0 Then
-            pvFail ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
-            Exit Sub
-        End If
+    lName = g_uTree.Nodes(lNode).NameId
+    If lName = 0 Then
+        Exit Function
+    ElseIf FindDeclared(lName, g_lUnit, g_eClass) <> 0 Then
+        ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
+        Exit Function
     End If
-    Select Case m_uTree.Nodes(lNode).Kind
-    Case ucsNodVariable
-        pvCheckType lNode
-        pvAddSymbol ucsSymGlobal, lName, lNode
-        m_aSymbols(m_lSymbols).Index = m_uProgram.GlobalCount
-        If m_uProgram.GlobalCount > UBound(m_uProgram.Globals) Then
-            ReDim Preserve m_uProgram.Globals(0 To 2 * m_uProgram.GlobalCount - 1) As UcsVariable
-        End If
-        m_uProgram.Globals(m_uProgram.GlobalCount).Name = GetNameText(lName)
-        m_uProgram.Globals(m_uProgram.GlobalCount).DataType = m_uTree.Nodes(lNode).DataType
-        m_uProgram.GlobalCount = m_uProgram.GlobalCount + 1
-    Case ucsNodConstant
-        pvAddSymbol ucsSymConstant, lName, lNode
-    Case ucsNodProcedure
-        If (m_uTree.Nodes(lNode).Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet Or ucsFlgArray)) <> 0 Then
-            pvFailSupport lNode
-        End If
-        pvCheckType lNode
-        pvAddSymbol ucsSymProcedure, lName, lNode
-        m_aSymbols(m_lSymbols).Index = pvAddProcedure()
-    End Select
-    m_aModuleNames(lName) = m_lSymbols
-End Sub
+    LinkSymbol AddSymbol(eKind, lName, lNode)
+    g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
+    pvDeclareItem = True
+End Function
 
-'--- types that can be written but not compiled yet
-Private Sub pvCheckType(ByVal lNode As Long)
-    Dim lType           As Long
+'--- the procedures of a property share one symbol
+Private Sub pvDeclareProcedure(ByVal lNode As Long)
+    Dim eAccessor       As UcsNodeFlagEnum
+    Dim lSymbol         As Long
+    Dim bTaken          As Boolean
 
-    lType = m_uTree.Nodes(lNode).TypeNode
-    If (m_uTree.Nodes(lNode).Flags And ucsFlgArray) <> 0 Then
-        pvFail ucsErrNotSupported, lNode, Param:="Array"
-    ElseIf lType <> 0 Then
-        Select Case m_uTree.Nodes(lType).DataType
-        Case ucsTypObj
-            pvFail ucsErrNotSupported, lType, Param:=GetTypeText(m_uTree.Nodes(lType).DataType)
-        Case ucsTypNone
-            If m_uTree.Nodes(lType).NameId <> 0 Then
-                pvFail ucsErrUnknownType, lType, Param:=GetNameText(m_uTree.Nodes(lType).NameId)
-            Else
-                pvFail ucsErrNotSupported, lType, Param:="String *"
-            End If
-        Case Else
+    eAccessor = g_uTree.Nodes(lNode).Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)
+    lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
+    If lSymbol <> 0 Then
+        bTaken = True
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure And eAccessor <> 0 And (g_aSymbols(lSymbol).LetNode <> 0 Or g_aSymbols(lSymbol).SetNode <> 0 Or pvIsPropertyGet(g_aSymbols(lSymbol).Node)) Then
+            Select Case eAccessor
+            Case ucsFlgGet
+                bTaken = (g_aSymbols(lSymbol).Node <> 0)
+            Case ucsFlgLet
+                bTaken = (g_aSymbols(lSymbol).LetNode <> 0)
+            Case Else
+                bTaken = (g_aSymbols(lSymbol).SetNode <> 0)
+            End Select
+        End If
+        If bTaken Then
+            ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNodeName(lNode)
             Exit Sub
-        End Select
+        End If
     Else
-        Exit Sub
+        lSymbol = AddSymbol(ucsSymProcedure, g_uTree.Nodes(lNode).NameId, 0)
+        LinkSymbol lSymbol
     End If
-    m_uTree.Nodes(lNode).DataType = ucsTypNone
+    g_uTree.Nodes(lNode).Symbol = lSymbol
+    g_aSymbols(lSymbol).IsPublic = g_aSymbols(lSymbol).IsPublic Or pvIsPublic(lNode)
+    Select Case eAccessor
+    Case ucsFlgLet
+        g_aSymbols(lSymbol).LetNode = lNode
+        g_aSymbols(lSymbol).LetIndex = pvAddProcedure(lNode, ucsMbrLet)
+    Case ucsFlgSet
+        g_aSymbols(lSymbol).SetNode = lNode
+        g_aSymbols(lSymbol).SetIndex = pvAddProcedure(lNode, ucsMbrSet)
+    Case Else
+        g_aSymbols(lSymbol).Node = lNode
+        g_aSymbols(lSymbol).Index = pvAddProcedure(lNode, IIf(eAccessor = ucsFlgGet, ucsMbrGet, ucsMbrMethod))
+    End Select
 End Sub
 
-Private Function pvAddProcedure() As Long
-    If m_uProgram.ProcedureCount = UBound(m_uProgram.Procedures) Then
-        ReDim Preserve m_uProgram.Procedures(1 To 2 * m_uProgram.ProcedureCount) As UcsProcedure
-    End If
-    m_uProgram.ProcedureCount = m_uProgram.ProcedureCount + 1
-    pvAddProcedure = m_uProgram.ProcedureCount
+Private Function pvIsPropertyGet(ByVal lNode As Long) As Boolean
+    pvIsPropertyGet = ((g_uTree.Nodes(lNode).Flags And ucsFlgGet) <> 0)
 End Function
 
-Private Function pvAddSymbol(ByVal eKind As UcsSymbolEnum, ByVal lName As Long, ByVal lNode As Long) As Long
-    Dim uEmpty          As UcsSymbolType
+'--- returns the number of the procedure or of the method, the node keeps that of the procedure
+Private Function pvAddProcedure(ByVal lNode As Long, ByVal eKind As UcsMemberEnum) As Long
+    Dim lProcedure      As Long
+    Dim sName           As String
 
-    If m_lSymbols = UBound(m_aSymbols) Then
-        ReDim Preserve m_aSymbols(1 To 2 * m_lSymbols) As UcsSymbolType
+    If g_uOutput.ProcedureCount = UBound(g_uOutput.Procedures) Then
+        ReDim Preserve g_uOutput.Procedures(1 To 2 * g_uOutput.ProcedureCount) As UcsProcedure
     End If
-    m_lSymbols = m_lSymbols + 1
-    m_aSymbols(m_lSymbols) = uEmpty
-    m_aSymbols(m_lSymbols).Kind = eKind
-    m_aSymbols(m_lSymbols).NameId = lName
-    m_aSymbols(m_lSymbols).Node = lNode
-    m_aSymbols(m_lSymbols).DataType = ucsTypNone
-    If lNode <> 0 Then
-        m_aSymbols(m_lSymbols).DataType = m_uTree.Nodes(lNode).DataType
-        m_uTree.Nodes(lNode).Symbol = m_lSymbols
+    g_uOutput.ProcedureCount = g_uOutput.ProcedureCount + 1
+    lProcedure = g_uOutput.ProcedureCount
+    g_uTree.Nodes(lNode).Index = lProcedure
+    pvAddProcedure = lProcedure
+    If g_eClass <> ucsTypNone Then
+        sName = GetNodeName(lNode)
+        pvAddProcedure = AddMethod(g_eClass, sName, eKind, lProcedure, pvIsPublic(lNode))
+        If (g_uTree.Nodes(lNode).Flags And ucsFlgFriend) <> 0 Then
+            '--- not for calls by name
+            g_uOutput.Types(g_eClass).Methods(pvAddProcedure).IsPublic = False
+        End If
+        If LCase$(sName) = "class_initialize" Then
+            g_uOutput.Types(g_eClass).Initialize = lProcedure
+        ElseIf LCase$(sName) = "class_terminate" Then
+            g_uOutput.Types(g_eClass).Terminate = lProcedure
+        End If
     End If
-    pvAddSymbol = m_lSymbols
 End Function
 
-'--- the program starts in Main, or in the code outside procedures if there is any
-Private Sub pvFindStart(ByVal lStart As Long)
-    Dim lBlock          As Long
-    Dim lMain           As Long
+'--- looks for Attribute Name.VB_UserMemId = 0 in the class and in its procedures
+Private Sub pvFindDefault(ByVal lParent As Long)
+    Dim lNode           As Long
+    Dim lPath           As Long
+    Dim vValue          As Variant
+    Dim lSymbol         As Long
+    Dim lIdx            As Long
+
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodProcedure Then
+            If g_uTree.Nodes(lNode).LastChild <> 0 Then
+                pvFindDefault g_uTree.Nodes(lNode).LastChild
+            End If
+        ElseIf g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
+            lPath = g_uTree.Nodes(lNode).FirstChild
+            Select Case LCase$(GetNodeName(lNode))
+            Case "vb_usermemid", "vb_varusermemid"
+                lSymbol = FindDeclared(g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId, g_lUnit, g_eClass)
+                If lSymbol <> 0 Then
+                    If EvaluateNode(g_uTree.Nodes(lPath).NextNode, ucsTypLong, vValue) Then
+                        g_aSymbols(lSymbol).Value = vValue
+                        With g_uOutput.Types(g_eClass)
+                            For lIdx = 1 To .MethodCount
+                                If StrComp(.Methods(lIdx).Name, GetNameText(g_aSymbols(lSymbol).NameId), vbTextCompare) = 0 Then
+                                    .Methods(lIdx).IsDefault = (vValue = 0)
+                                End If
+                            Next
+                        End With
+                    End If
+                End If
+            End Select
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- the types of variables, parameters and results
+Private Sub pvResolveItems(ByVal lParent As Long)
+    Dim lNode           As Long
+    Dim lSymbol         As Long
+    Dim eType           As UcsDataTypeEnum
+
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        lSymbol = g_uTree.Nodes(lNode).Symbol
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodVariable
+            eType = ResolveDeclared(lNode)
+            If lSymbol <> 0 Then
+                pvCheckNew lNode
+                If g_eClass = ucsTypNone Then
+                    g_aSymbols(lSymbol).Index = pvAddGlobal(GetNodeName(lNode), eType)
+                Else
+                    g_aSymbols(lSymbol).Index = AddField(g_eClass, g_uTree.Nodes(lNode).NameId, GetNodeName(lNode), eType, g_aSymbols(lSymbol).IsPublic, pvIsNew(lNode))
+                End If
+                g_aSymbols(lSymbol).DataType = eType
+                g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
+                If (g_uTree.Nodes(lNode).Flags And ucsFlgWithEvents) <> 0 Then
+                    ReportError ucsErrNotSupported, lNode, Param:="WithEvents"
+                End If
+            End If
+        Case ucsNodConstant
+            If lSymbol <> 0 Then
+                g_aSymbols(lSymbol).DataType = pvResolveConstant(lNode)
+            End If
+        Case ucsNodProcedure
+            If lSymbol <> 0 Then
+                pvResolveSignature lNode
+                pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0
+            End If
+        Case ucsNodClass
+            If lSymbol <> 0 Then
+                g_eClass = g_aSymbols(lSymbol).DataType
+                pvResolveItems lNode
+                g_eClass = ucsTypNone
+            End If
+        End Select
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- a constant can be without a type
+Private Function pvResolveConstant(ByVal lNode As Long) As UcsDataTypeEnum
+    pvResolveConstant = g_uTree.Nodes(lNode).DataType
+    If g_uTree.Nodes(lNode).TypeNode <> 0 Then
+        pvResolveConstant = ResolveDeclared(lNode)
+        If pvResolveConstant >= LNG_TYPE_FIRST Or pvResolveConstant = ucsTypObj Then
+            ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:=GetTypeText(ucsTypVar)
+            pvResolveConstant = ucsTypNone
+        End If
+    End If
+End Function
+
+Private Function pvIsNew(ByVal lNode As Long) As Boolean
+    pvIsNew = ((g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0)
+End Function
+
+Private Sub pvCheckNew(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    If pvIsNew(lNode) Then
+        eType = g_uTree.Nodes(lNode).DataType
+        If GetKind(eType) = ucsKndArray Then
+            eType = GetElement(eType)
+        End If
+        If Not CheckCreatable(eType, g_uTree.Nodes(lNode).TypeNode) Then
+            g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags And Not ucsFlgNew
+        End If
+    End If
+End Sub
+
+Private Function pvAddGlobal(sName As String, ByVal eType As UcsDataTypeEnum) As Long
+    If g_uOutput.GlobalCount > UBound(g_uOutput.Globals) Then
+        ReDim Preserve g_uOutput.Globals(0 To 2 * g_uOutput.GlobalCount - 1) As UcsVariable
+    End If
+    g_uOutput.Globals(g_uOutput.GlobalCount).Name = sName
+    g_uOutput.Globals(g_uOutput.GlobalCount).DataType = eType
+    pvAddGlobal = g_uOutput.GlobalCount
+    g_uOutput.GlobalCount = g_uOutput.GlobalCount + 1
+End Function
+
+Private Sub pvResolveSignature(ByVal lNode As Long)
+    Dim lParam          As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim vValue          As Variant
+    Dim bOptional       As Boolean
+
+    If g_uTree.Nodes(lNode).DataType <> ucsTypNone Or g_uTree.Nodes(lNode).TypeNode <> 0 Then
+        ResolveDeclared lNode
+    End If
+    lParam = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
+            If g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind = ucsNodParameter And (g_uTree.Nodes(lNode).Flags And (ucsFlgLet Or ucsFlgSet)) = 0 Then
+                ReportError ucsErrExpected, g_uTree.Nodes(lParam).NextNode, Param:=")"
+            End If
+        End If
+        eType = ResolveDeclared(lParam)
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And (GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr) Then
+            ReportError ucsErrMustBeByRef, lParam, Param:=GetNodeName(lParam)
+        ElseIf GetKind(eType) = ucsKndFixedString Then
+            ReportError ucsErrWrongType, lParam, Param:=GetTypeText(ucsTypStr)
+        ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 And GetElement(eType) <> ucsTypVar Then
+            ReportError ucsErrWrongType, lParam, Param:="Variant()"
+        End If
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgOptional) <> 0 Then
+            bOptional = True
+        ElseIf bOptional And (g_uTree.Nodes(lNode).Flags And (ucsFlgLet Or ucsFlgSet)) = 0 Then
+            ReportError ucsErrExpected, lParam, Param:="Optional"
+        End If
+        If g_uTree.Nodes(lParam).FirstChild <> 0 And eType <> ucsTypNone Then
+            If EvaluateNode(g_uTree.Nodes(lParam).FirstChild, eType, vValue) Then
+                g_uTree.Nodes(lParam).Value = vValue
+            End If
+        End If
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+End Sub
+
+'--- Static variables live as long as the module or the object. The node keeps the symbol
+Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVal bAll As Boolean)
+    Dim eType           As UcsDataTypeEnum
+    Dim lSymbol         As Long
+    Dim sName           As String
+
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodVariable And g_uTree.Nodes(lNode).FirstChild = 0 Then
+            If bAll Or (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0 Then
+                eType = ResolveDeclared(lNode)
+                pvCheckNew lNode
+                sName = GetNodeName(lProcedure) & "." & GetNodeName(lNode)
+                lSymbol = AddSymbol(IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField), g_uTree.Nodes(lNode).NameId, lNode)
+                If g_eClass = ucsTypNone Then
+                    g_aSymbols(lSymbol).Index = pvAddGlobal(sName, eType)
+                Else
+                    g_aSymbols(lSymbol).Index = AddField(g_eClass, 0, sName, eType, False, pvIsNew(lNode))
+                End If
+                g_aSymbols(lSymbol).DataType = eType
+                g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
+            End If
+        ElseIf g_uTree.Nodes(lNode).FirstChild <> 0 Then
+            pvDeclareStatics lProcedure, g_uTree.Nodes(lNode).FirstChild, bAll
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+Private Sub pvCompleteClasses()
+    Dim lIdx            As Long
+
+    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
+        If g_uOutput.Types(lIdx).Kind = ucsKndClass Then
+            CalcLayout g_uOutput.Types, lIdx
+        End If
+    Next
+End Sub
+
+'--- constants come before procedures, because these need their values
+Private Sub pvEvaluateConstants(ByVal lParent As Long)
     Dim lNode           As Long
 
-    lBlock = m_uTree.Nodes(lStart).FirstChild
-    lMain = m_aModuleNames(pvInternName("Main"))
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodConstant
+            If g_uTree.Nodes(lNode).Symbol <> 0 Then
+                EvaluateConstant g_uTree.Nodes(lNode).Symbol
+            End If
+        Case ucsNodEnum, ucsNodClass
+            pvEvaluateConstants lNode
+        End Select
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- the program starts in Main, or in the code outside procedures. The initial values of module variables come
+'--- before both. Returns the node of Main if the start code has to call it
+Private Function pvFindStart() As Long
+    Dim lUnit           As Long
+    Dim lStart          As Long
+    Dim lNode           As Long
+    Dim lCode           As Long
+    Dim bValues         As Boolean
+    Dim lMain           As Long
+
+    For lUnit = 1 To g_lUnits
+        lStart = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+        lNode = g_uTree.Nodes(g_uTree.Nodes(lStart).FirstChild).FirstChild
+        Do While lNode <> 0
+            If pvIsInitialValue(lNode) Then
+                bValues = True
+            ElseIf lCode = 0 Then
+                lCode = lNode
+                If lUnit > 1 Then
+                    ReportError ucsErrCodeInImport, lNode
+                End If
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Next
+    lMain = FindDeclared(InternName("Main"), 1, ucsTypNone)
     If lMain <> 0 Then
-        If m_aSymbols(lMain).Kind <> ucsSymProcedure Then
+        If g_aSymbols(lMain).Kind = ucsSymProcedure Then
+            lMain = g_aSymbols(lMain).Node
+        Else
             lMain = 0
         End If
     End If
-    If m_uTree.Nodes(lBlock).FirstChild <> 0 Then
+    If lMain <> 0 Then
+        If g_uTree.Nodes(g_uTree.Nodes(lMain).FirstChild).Kind = ucsNodParameter Then
+            ReportError ucsErrMainArguments, lMain
+        ElseIf g_uTree.Nodes(lMain).DataType <> ucsTypNone And g_uTree.Nodes(lMain).DataType <> ucsTypLong Then
+            ReportError ucsErrMainArguments, lMain
+        End If
+        g_uOutput.StartProcedure = g_uTree.Nodes(lMain).Index
+        If lCode <> 0 Then
+            ReportError ucsErrMainAndCode, lCode
+        End If
+    ElseIf lCode = 0 And Not bValues Then
+        ReportError ucsErrNoMain, g_uTree.Root
+        Exit Function
+    End If
+    If lCode <> 0 Or bValues Then
+        lStart = g_uTree.Nodes(g_aUnits(1).Root).FirstChild
+        g_uTree.Nodes(lStart).Symbol = AddSymbol(ucsSymProcedure, 0, 0)
+        pvAddProcedure lStart, ucsMbrMethod
+        g_uOutput.StartProcedure = g_uTree.Nodes(lStart).Index
         If lMain <> 0 Then
-            pvFail ucsErrMainAndCode, m_uTree.Nodes(lBlock).FirstChild
+            g_uTree.Nodes(lStart).DataType = g_uTree.Nodes(lMain).DataType
+            pvFindStart = lMain
         End If
-        pvAddSymbol ucsSymProcedure, 0, lStart
-        m_aSymbols(m_lSymbols).Index = pvAddProcedure()
-        m_uProgram.StartProcedure = m_aSymbols(m_lSymbols).Index
-    ElseIf lMain <> 0 Then
-        m_uProgram.StartProcedure = m_aSymbols(lMain).Index
-        lNode = m_aSymbols(lMain).Node
-        If m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).Kind = ucsNodParameter Then
-            pvFail ucsErrMainArguments, lNode
-        ElseIf m_uTree.Nodes(lNode).DataType <> ucsTypNone And m_uTree.Nodes(lNode).DataType <> ucsTypLong Then
-            pvFail ucsErrMainArguments, lNode
-        End If
-    Else
-        pvFail ucsErrNoMain, m_uTree.Root
-    End If
-End Sub
-
-Private Function pvInternName(sName As String) As Long
-    pvInternName = InternName(sName)
-    If pvInternName > UBound(m_aModuleNames) Then
-        ReDim Preserve m_aModuleNames(1 To pvInternName) As Long
-        ReDim Preserve m_aLocalNames(1 To pvInternName) As Long
     End If
 End Function
 
-'--- constants
-
-Private Function pvEvaluateConstant(ByVal lSymbol As Long) As Boolean
-    Dim lExpr           As Long
-    Dim eType           As UcsDataTypeEnum
-    Dim vValue          As Variant
-    Dim eError          As UcsErrorEnum
-
-    Select Case m_aSymbols(lSymbol).State
-    Case ucsStaDone
-        pvEvaluateConstant = True
-        Exit Function
-    Case ucsStaFailed
-        m_uProc.HasErrors = True
-        Exit Function
-    Case ucsStaBusy
-        pvFail ucsErrNotConstant, m_aSymbols(lSymbol).Node
-        Exit Function
-    End Select
-    m_aSymbols(lSymbol).State = ucsStaBusy
-    lExpr = m_uTree.Nodes(m_aSymbols(lSymbol).Node).FirstChild
-    If lExpr <> 0 Then
-        If pvBindExpression(lExpr) Then
-            If pvIsConstantExpression(lExpr) Then
-                eType = m_aSymbols(lSymbol).DataType
-                If eType = ucsTypNone Then
-                    eType = m_uTree.Nodes(lExpr).DataType
-                End If
-                eError = pvEvaluateExpression(lExpr, eType, vValue)
-                If eError = ucsErrNone Then
-                    m_aSymbols(lSymbol).DataType = eType
-                    If eType = ucsTypVar Then
-                        m_aSymbols(lSymbol).DataType = GetVariantType(VarType(vValue))
-                    End If
-                    m_aSymbols(lSymbol).Value = vValue
-                    m_aSymbols(lSymbol).State = ucsStaDone
-                    pvEvaluateConstant = True
-                    Exit Function
-                End If
-                pvFail ucsErrConstantFailed, lExpr, Param:=GetErrorText(eError)
-            Else
-                pvFail ucsErrNotConstant, lExpr
-            End If
-        End If
-    End If
-    m_aSymbols(lSymbol).State = ucsStaFailed
-End Function
-
-Private Function pvIsConstantExpression(ByVal lNode As Long) As Boolean
-    Dim lChild          As Long
-
-    If (m_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
-        pvIsConstantExpression = True
-        Exit Function
-    End If
-    Select Case m_uTree.Nodes(lNode).Kind
-    Case ucsNodParen, ucsNodUnary, ucsNodBinary
-        lChild = m_uTree.Nodes(lNode).FirstChild
-        Do While lChild <> 0
-            If Not pvIsConstantExpression(lChild) Then
-                Exit Function
-            End If
-            lChild = m_uTree.Nodes(lChild).NextNode
-        Loop
-        pvIsConstantExpression = True
-    End Select
-End Function
-
-'--- runs the expression, so constants follow the same rules as the program
-Private Function pvEvaluateExpression(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum, vValue As Variant) As UcsErrorEnum
-    Dim uSaved          As UcsProcedure
-    Dim lStack          As Long
-    Dim lProcSymbol     As Long
-    Dim uProcedure      As UcsProcedure
-
-    uSaved = m_uProc
-    lStack = m_lStack
-    lProcSymbol = m_lProcSymbol
-    pvStartProcedure "Const"
-    m_uProc.ResultSlot = pvAddLocal(vbNullString, eType, IsByRef:=False)
-    pvEmitExpression lExpr, eType
-    pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, 0, -1
-    pvEmit ucsOpcRet
-    uProcedure = m_uProc
-    m_uProc = uSaved
-    m_lStack = lStack
-    m_lProcSymbol = lProcSymbol
-    pvEvaluateExpression = EvaluateProcedure(uProcedure, vValue)
+Private Function pvIsInitialValue(ByVal lNode As Long) As Boolean
+    pvIsInitialValue = (g_uTree.Nodes(lNode).Kind = ucsNodAssign And (g_uTree.Nodes(lNode).Flags And ucsFlgPrivate) <> 0)
 End Function
 
 '--- procedures
 
-Private Sub pvStartProcedure(sName As String)
-    Dim uEmpty          As UcsProcedure
+Private Sub pvCompileItems(ByVal lParent As Long, ByVal lMain As Long)
+    Dim lNode           As Long
 
-    m_uProc = uEmpty
-    m_uProc.Name = sName
-    m_uProc.ResultSlot = -1
-    ReDim m_uProc.Code(0 To 255) As Long
-    ReDim m_uProc.Statements(1 To 32) As UcsStatement
-    ReDim m_uProc.Constants(0 To 15) As Variant
-    ReDim m_uProc.Locals(0 To 15) As UcsVariable
-    m_lStack = 0
-    m_lPendingLine = LNG_NO_LINE
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Symbol <> 0 Then
+            Select Case g_uTree.Nodes(lNode).Kind
+            Case ucsNodProcedure
+                pvCompileProcedure lNode, lMain
+            Case ucsNodClass
+                g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
+                pvCompileItems lNode, 0
+                g_eClass = ucsTypNone
+            End Select
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
 End Sub
 
-Private Sub pvCompileProcedure(ByVal lNode As Long)
-    Dim lChild          As Long
+Private Function pvGetProcedureName(ByVal lNode As Long) As String
+    Dim eFlags          As UcsNodeFlagEnum
+
+    pvGetProcedureName = GetNodeName(lNode)
+    eFlags = g_uTree.Nodes(lNode).Flags
+    If LenB(pvGetProcedureName) = 0 Then
+        pvGetProcedureName = "(module)"
+    End If
+    If g_eClass <> ucsTypNone Then
+        pvGetProcedureName = g_uOutput.Types(g_eClass).Name & "." & pvGetProcedureName
+    End If
+    If (eFlags And ucsFlgGet) <> 0 Then
+        pvGetProcedureName = pvGetProcedureName & " [Get]"
+    ElseIf (eFlags And ucsFlgLet) <> 0 Then
+        pvGetProcedureName = pvGetProcedureName & " [Let]"
+    ElseIf (eFlags And ucsFlgSet) <> 0 Then
+        pvGetProcedureName = pvGetProcedureName & " [Set]"
+    End If
+End Function
+
+Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     Dim lFirstSymbol    As Long
     Dim eType           As UcsDataTypeEnum
+    Dim lChild          As Long
     Dim lIdx            As Long
 
-    m_lProcSymbol = m_uTree.Nodes(lNode).Symbol
-    eType = m_uTree.Nodes(lNode).DataType
-    If m_uTree.Nodes(lNode).NameId = 0 Then
-        pvStartProcedure "(module)"
-    Else
-        pvStartProcedure GetNameText(m_uTree.Nodes(lNode).NameId)
-        m_uProc.StartLine = m_uTree.Tokens(m_uTree.Nodes(lNode).Token).Line
-        m_uProc.EndLine = m_uTree.Tokens(m_uTree.Nodes(lNode).EndToken).Line
-    End If
-    lFirstSymbol = m_lSymbols + 1
-    m_lResultSymbol = 0
-    m_lLabels = 0
-    m_lFixups = 0
+    g_bModuleScope = False
+    g_bFailed = False
+    g_lProcSymbol = g_uTree.Nodes(lNode).Symbol
+    g_lResultSymbol = 0
+    g_lMeSymbol = 0
+    g_lWithSymbol = 0
     m_lLoops = 0
-    ReDim m_aLabels(1 To 64) As Long
-    ReDim m_aFixups(1 To 64) As UcsFixupType
     ReDim m_aLoops(1 To 16) As UcsLoopType
-    ReDim m_aNamedLabels(1 To 16) As UcsNamedLabelType
     m_lNamedLabels = 0
-    m_bHasJumps = pvHasJumps(m_uTree.Nodes(lNode).LastChild)
-    lChild = m_uTree.Nodes(lNode).FirstChild
-    Do While m_uTree.Nodes(lChild).Kind = ucsNodParameter
-        pvCheckType lChild
-        If (m_uTree.Nodes(lChild).Flags And (ucsFlgOptional Or ucsFlgParamArray)) <> 0 Then
-            pvFailSupport lChild
+    ReDim m_aNamedLabels(1 To 16) As UcsNamedLabelType
+    lFirstSymbol = g_lSymbols + 1
+    eType = g_uTree.Nodes(lNode).DataType
+    StartCode pvGetProcedureName(lNode)
+    g_uProc.File = g_lUnit
+    If g_uTree.Nodes(lNode).NameId <> 0 Then
+        g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
+        g_uProc.EndLine = g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line
+    End If
+    m_bHasJumps = pvHasJumps(g_uTree.Nodes(lNode).LastChild)
+    m_bStaticLocals = ((g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0)
+    If g_eClass <> ucsTypNone Then
+        g_lMeSymbol = AddSymbol(ucsSymLocal, 0, 0)
+        g_aSymbols(g_lMeSymbol).DataType = g_eClass
+        g_aSymbols(g_lMeSymbol).Index = AddLocal("Me", g_eClass)
+        g_uProc.ParamCount = 1
+    End If
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
+        pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        g_uProc.Locals(g_uProc.LocalCount - 1).IsOptional = ((g_uTree.Nodes(lChild).Flags And ucsFlgOptional) <> 0)
+        g_uProc.Locals(g_uProc.LocalCount - 1).Value = g_uTree.Nodes(lChild).Value
+        g_uProc.ParamCount = g_uProc.ParamCount + 1
+        If g_uTree.Nodes(lChild).DataType = ucsTypNone Then
+            g_bFailed = True
         End If
-        pvDeclareLocal lChild, IsByRef:=((m_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
-        m_uProc.ParamCount = m_uProc.ParamCount + 1
-        If m_uTree.Nodes(lChild).DataType = ucsTypNone Then
-            m_uProc.HasErrors = True
-        End If
-        lChild = m_uTree.Nodes(lChild).NextNode
+        lChild = g_uTree.Nodes(lChild).NextNode
     Loop
     If eType <> ucsTypNone Then
         '--- not in the local names, because the name also stands for the function
-        m_uProc.ResultSlot = pvAddLocal(m_uProc.Name, eType, IsByRef:=False)
-        m_lResultSymbol = pvAddSymbol(ucsSymLocal, m_uTree.Nodes(lNode).NameId, 0)
-        m_aSymbols(m_lResultSymbol).DataType = eType
-        m_aSymbols(m_lResultSymbol).Index = m_uProc.ResultSlot
+        g_lResultSymbol = AddSymbol(ucsSymLocal, 0, 0)
+        g_aSymbols(g_lResultSymbol).DataType = eType
+        g_aSymbols(g_lResultSymbol).Index = AddLocal(IIf(g_uTree.Nodes(lNode).NameId = 0, vbNullString, GetNodeName(lNode)), eType)
+        g_uProc.ResultSlot = g_aSymbols(g_lResultSymbol).Index
+    End If
+    If g_uTree.Nodes(lNode).NameId = 0 Then
+        pvCompileInitialValues
     End If
     pvCompileBlock lChild
-    pvStartStatement m_uTree.Nodes(lNode).EndToken
-    pvEmit ucsOpcRet
+    StartStatement g_uTree.Nodes(lNode).EndToken
+    If lMain <> 0 And g_uTree.Nodes(lNode).NameId = 0 Then
+        Emit ucsOpcCall, g_uTree.Nodes(lMain).Index, Abs(eType <> ucsTypNone)
+        If eType <> ucsTypNone Then
+            Emit ucsOpcStoreLocalBool + eType, g_uProc.ResultSlot, -1
+        End If
+    End If
+    Emit ucsOpcRet
     For lIdx = 1 To m_lNamedLabels
         If Not m_aNamedLabels(lIdx).IsPlaced Then
-            pvFail ucsErrNoLabel, m_aNamedLabels(lIdx).Node, Param:=GetNameText(m_aNamedLabels(lIdx).NameId)
+            ReportError ucsErrNoLabel, m_aNamedLabels(lIdx).Node, Param:=GetNameText(m_aNamedLabels(lIdx).NameId)
         End If
     Next
-    For lIdx = 1 To m_lFixups
-        m_uProc.Code(m_aFixups(lIdx).Position) = m_aLabels(m_aFixups(lIdx).Label)
+    FinishCode
+    g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
+    RemoveLocals lFirstSymbol
+    g_bModuleScope = True
+End Sub
+
+'--- those of the imported files, the ones of the main file are in its code outside procedures
+Private Sub pvCompileInitialValues()
+    Dim lUnit           As Long
+    Dim lNode           As Long
+
+    For lUnit = 2 To g_lUnits
+        g_lUnit = lUnit
+        lNode = g_uTree.Nodes(g_uTree.Nodes(g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild).FirstChild).FirstChild
+        Do While lNode <> 0
+            If pvIsInitialValue(lNode) Then
+                pvCompileAssign lNode
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
     Next
-    m_uProgram.Procedures(m_aSymbols(m_lProcSymbol).Index) = m_uProc
-    For lIdx = lFirstSymbol To m_lSymbols
-        If m_aSymbols(lIdx).NameId <> 0 Then
-            m_aLocalNames(m_aSymbols(lIdx).NameId) = 0
-        End If
-    Next
-    m_lSymbols = lFirstSymbol - 1
-    m_lResultSymbol = 0
+    g_lUnit = 1
 End Sub
 
 '--- code that can enter a loop without its first line needs the checks of the debugger
 Private Function pvHasJumps(ByVal lNode As Long) As Boolean
     Do While lNode <> 0
-        Select Case m_uTree.Nodes(lNode).Kind
+        Select Case g_uTree.Nodes(lNode).Kind
         Case ucsNodGoTo, ucsNodOnError, ucsNodResume
             pvHasJumps = True
         Case Else
-            If m_uTree.Nodes(lNode).FirstChild <> 0 Then
-                pvHasJumps = pvHasJumps(m_uTree.Nodes(lNode).FirstChild)
+            If g_uTree.Nodes(lNode).FirstChild <> 0 Then
+                pvHasJumps = pvHasJumps(g_uTree.Nodes(lNode).FirstChild)
             End If
         End Select
         If pvHasJumps Then
             Exit Do
         End If
-        lNode = m_uTree.Nodes(lNode).NextNode
+        lNode = g_uTree.Nodes(lNode).NextNode
     Loop
 End Function
 
-Private Sub pvDeclareLocal(ByVal lNode As Long, Optional IsByRef As Boolean)
+Private Sub pvDeclareLocal(ByVal lNode As Long, Optional ByVal IsByRef As Boolean)
     Dim lName           As Long
     Dim lSymbol         As Long
 
-    lName = m_uTree.Nodes(lNode).NameId
-    If m_aLocalNames(lName) <> 0 Or (m_lResultSymbol <> 0 And lName = m_uTree.Nodes(m_aSymbols(m_lProcSymbol).Node).NameId) Then
-        pvFail ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
+    lName = g_uTree.Nodes(lNode).NameId
+    If FindLocal(lName) <> 0 Or (g_lResultSymbol <> 0 And lName = g_aSymbols(g_lProcSymbol).NameId) Then
+        ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
         Exit Sub
     End If
-    If m_uTree.Nodes(lNode).Kind = ucsNodConstant Then
-        lSymbol = pvAddSymbol(ucsSymConstant, lName, lNode)
-        pvEvaluateConstant lSymbol
+    If g_uTree.Nodes(lNode).Kind = ucsNodConstant Then
+        lSymbol = AddSymbol(ucsSymConstant, lName, lNode)
+        g_aSymbols(lSymbol).DataType = pvResolveConstant(lNode)
+        LinkLocal lSymbol
+        EvaluateConstant lSymbol
     Else
-        lSymbol = pvAddSymbol(ucsSymLocal, lName, lNode)
-        m_aSymbols(lSymbol).IsByRef = IsByRef
-        m_aSymbols(lSymbol).Index = pvAddLocal(GetNameText(lName), m_uTree.Nodes(lNode).DataType, IsByRef:=IsByRef)
+        lSymbol = AddSymbol(ucsSymLocal, lName, lNode)
+        g_aSymbols(lSymbol).DataType = g_uTree.Nodes(lNode).DataType
+        g_aSymbols(lSymbol).IsByRef = IsByRef
+        g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
+        g_aSymbols(lSymbol).Index = AddLocal(GetNameText(lName), g_uTree.Nodes(lNode).DataType, IsByRef:=IsByRef)
+        LinkLocal lSymbol
     End If
-    m_aLocalNames(lName) = lSymbol
 End Sub
-
-Private Function pvAddLocal(sName As String, ByVal eType As UcsDataTypeEnum, Optional IsByRef As Boolean, Optional ByVal Role As Long) As Long
-    If m_uProc.LocalCount > UBound(m_uProc.Locals) Then
-        ReDim Preserve m_uProc.Locals(0 To 2 * m_uProc.LocalCount - 1) As UcsVariable
-    End If
-    m_uProc.Locals(m_uProc.LocalCount).Name = sName
-    m_uProc.Locals(m_uProc.LocalCount).DataType = eType
-    m_uProc.Locals(m_uProc.LocalCount).IsByRef = IsByRef
-    m_uProc.Locals(m_uProc.LocalCount).Role = Role
-    If Role <> 0 Then
-        m_uProc.Locals(m_uProc.LocalCount).Statement = m_uProc.StatementCount
-    End If
-    pvAddLocal = m_uProc.LocalCount
-    m_uProc.LocalCount = m_uProc.LocalCount + 1
-End Function
 
 '--- statements
 
 Private Sub pvCompileBlock(ByVal lBlock As Long)
     Dim lNode           As Long
 
-    lNode = m_uTree.Nodes(lBlock).FirstChild
+    lNode = g_uTree.Nodes(lBlock).FirstChild
     Do While lNode <> 0
-        Select Case m_uTree.Nodes(lNode).Kind
+        Select Case g_uTree.Nodes(lNode).Kind
         Case ucsNodVariable
             pvCompileVariable lNode
         Case ucsNodConstant
-            pvCheckType lNode
             pvDeclareLocal lNode
         Case ucsNodAttribute
             '--- for the procedure as a whole
@@ -655,74 +955,91 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             pvCompileIf lNode
         Case ucsNodFor
             pvCompileFor lNode
+        Case ucsNodForEach
+            pvCompileForEach lNode
         Case ucsNodDo
             pvCompileDo lNode
+        Case ucsNodWith
+            pvCompileWith lNode
         Case ucsNodExit
             pvCompileExit lNode
         Case ucsNodEnd
-            pvStartStatement m_uTree.Nodes(lNode).Token
-            pvEmit ucsOpcEnd
+            StartStatement g_uTree.Nodes(lNode).Token
+            Emit ucsOpcEnd
         Case ucsNodStop
-            pvStartStatement m_uTree.Nodes(lNode).Token
-            pvEmit ucsOpcStop
+            StartStatement g_uTree.Nodes(lNode).Token
+            Emit ucsOpcStop
         Case ucsNodSelect
             pvCompileSelect lNode
         Case ucsNodLabel
             pvCompileLabel lNode
         Case ucsNodGoTo, ucsNodOnError, ucsNodResume
             pvCompileJump lNode
+        Case ucsNodReDim
+            pvCompileReDim lNode
+        Case ucsNodErase
+            pvCompileErase lNode
         Case Else
-            pvStartStatement m_uTree.Nodes(lNode).Token
-            pvFailSupport lNode
+            StartStatement g_uTree.Nodes(lNode).Token
+            ReportUnsupported lNode
         End Select
-        lNode = m_uTree.Nodes(lNode).NextNode
+        lNode = g_uTree.Nodes(lNode).NextNode
     Loop
 End Sub
 
 '--- the initial value is assigned each time, and gives the type if there is none
 Private Sub pvCompileVariable(ByVal lNode As Long)
     Dim lExpr           As Long
-    Dim bBound          As Boolean
-    Dim lSymbol         As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lTarget         As Long
 
-    If (m_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0 Then
-        pvFailSupport lNode
-    End If
-    lExpr = m_uTree.Nodes(lNode).FirstChild
+    lExpr = g_uTree.Nodes(lNode).FirstChild
     If lExpr = 0 Then
-        pvCheckType lNode
-        pvDeclareLocal lNode
+        If m_bStaticLocals Or (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0 Then
+            If FindLocal(g_uTree.Nodes(lNode).NameId) <> 0 Then
+                ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNodeName(lNode)
+            Else
+                LinkLocal g_uTree.Nodes(lNode).Symbol
+            End If
+        Else
+            ResolveDeclared lNode
+            pvCheckNew lNode
+            pvDeclareLocal lNode
+        End If
         Exit Sub
     End If
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    bBound = pvBindExpression(lExpr)
-    If m_uTree.Nodes(lNode).TypeNode <> 0 Then
-        pvCheckType lNode
-    ElseIf m_uTree.Nodes(lNode).DataType = ucsTypNone And bBound Then
-        m_uTree.Nodes(lNode).DataType = m_uTree.Nodes(lExpr).DataType
+    StartStatement g_uTree.Nodes(lNode).Token
+    If g_uTree.Nodes(lNode).TypeNode <> 0 Or g_uTree.Nodes(lNode).DataType <> ucsTypNone Then
+        eType = ResolveDeclared(lNode)
+        If GetSlot(eType) = ucsTypObj Then
+            If BindExpression(lExpr) Then
+                If CheckConversion(lExpr, eType) Then
+                    lTarget = lExpr
+                End If
+            End If
+        ElseIf BindValue(lExpr) And eType <> ucsTypNone Then
+            If CheckConversion(lExpr, eType) Then
+                lTarget = lExpr
+            End If
+        End If
+    ElseIf BindExpression(lExpr) Then
+        eType = GetValueType(lExpr)
+        If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or eType = ucsTypVar Then
+            ReportError ucsErrMissingType, lNode, Param:=GetNodeName(lNode)
+            eType = ucsTypNone
+        Else
+            lTarget = lExpr
+        End If
+        g_uTree.Nodes(lNode).DataType = eType
     End If
     pvDeclareLocal lNode
-    lSymbol = m_aLocalNames(m_uTree.Nodes(lNode).NameId)
-    If bBound And m_uTree.Nodes(lNode).Symbol = lSymbol And m_uTree.Nodes(lNode).DataType <> ucsTypNone Then
-        pvEmitExpression lExpr, m_aSymbols(lSymbol).DataType
-        pvEmitStore lSymbol
-    End If
-End Sub
-
-Private Sub pvStartStatement(ByVal lToken As Long)
-    m_uProc.StatementCount = m_uProc.StatementCount + 1
-    If m_uProc.StatementCount > UBound(m_uProc.Statements) Then
-        ReDim Preserve m_uProc.Statements(1 To 2 * m_uProc.StatementCount) As UcsStatement
-    End If
-    With m_uProc.Statements(m_uProc.StatementCount)
-        .Position = m_uProc.CodeSize
-        .Line = m_uTree.Tokens(lToken).Line
-        .Column = m_uTree.Tokens(lToken).Column
-    End With
-    pvEmit ucsOpcStmt
-    If m_lPendingLine <> LNG_NO_LINE Then
-        pvEmit ucsOpcSetLine, m_lPendingLine
-        m_lPendingLine = LNG_NO_LINE
+    If lTarget <> 0 And FindLocal(g_uTree.Nodes(lNode).NameId) = g_uTree.Nodes(lNode).Symbol And g_uTree.Nodes(lNode).Symbol <> 0 Then
+        lTarget = AddNode(ucsNodName, lNode)
+        g_uTree.Nodes(lTarget).NameId = g_uTree.Nodes(lNode).NameId
+        If BindExpression(lTarget) Then
+            EmitAssign lTarget, lExpr, ucsMbrLet
+        End If
+        ClearTemps
     End If
 End Sub
 
@@ -730,18 +1047,18 @@ End Sub
 Private Sub pvCompileLabel(ByVal lNode As Long)
     Dim lIdx            As Long
 
-    lIdx = pvFindNamedLabel(m_uTree.Nodes(lNode).NameId, lNode)
+    lIdx = pvFindNamedLabel(g_uTree.Nodes(lNode).NameId, lNode)
     If m_aNamedLabels(lIdx).IsPlaced Then
-        pvFail ucsErrAlreadyDeclared, lNode, Param:=GetNameText(m_uTree.Nodes(lNode).NameId)
+        ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNodeName(lNode)
         Exit Sub
     End If
     m_aNamedLabels(lIdx).IsPlaced = True
-    pvPlaceLabel m_aNamedLabels(lIdx).Label
-    If m_uTree.Tokens(m_uTree.Nodes(lNode).Token).Kind = ucsTokLiteral Then
-        m_lPendingLine = m_uTree.Tokens(m_uTree.Nodes(lNode).Token).Value
+    PlaceLabel m_aNamedLabels(lIdx).Label
+    If g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Kind = ucsTokLiteral Then
+        SetPendingLine g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Value
     End If
-    If m_uTree.Nodes(lNode).NextNode = 0 Then
-        pvStartStatement m_uTree.Nodes(lNode).Token
+    If g_uTree.Nodes(lNode).NextNode = 0 Then
+        StartStatement g_uTree.Nodes(lNode).Token
     End If
 End Sub
 
@@ -759,7 +1076,7 @@ Private Function pvFindNamedLabel(ByVal lName As Long, ByVal lNode As Long) As L
         ReDim Preserve m_aNamedLabels(1 To 2 * m_lNamedLabels) As UcsNamedLabelType
     End If
     m_aNamedLabels(m_lNamedLabels).NameId = lName
-    m_aNamedLabels(m_lNamedLabels).Label = pvAddLabel()
+    m_aNamedLabels(m_lNamedLabels).Label = AddLabel()
     m_aNamedLabels(m_lNamedLabels).Node = lNode
     m_aNamedLabels(m_lNamedLabels).IsPlaced = False
     pvFindNamedLabel = m_lNamedLabels
@@ -771,7 +1088,7 @@ Private Sub pvCompileJump(ByVal lNode As Long)
     Dim eNext           As UcsOpcodeEnum
     Dim eOther          As UcsOpcodeEnum
 
-    Select Case m_uTree.Nodes(lNode).Kind
+    Select Case g_uTree.Nodes(lNode).Kind
     Case ucsNodGoTo
         eJump = ucsOpcJump
     Case ucsNodOnError
@@ -783,13 +1100,13 @@ Private Sub pvCompileJump(ByVal lNode As Long)
         eNext = ucsOpcResumeNext
         eOther = ucsOpcResume
     End Select
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    If (m_uTree.Nodes(lNode).Flags And ucsFlgNext) <> 0 Then
-        pvEmit eNext
-    ElseIf m_uTree.Nodes(lNode).NameId <> 0 Then
-        pvEmitJump eJump, m_aNamedLabels(pvFindNamedLabel(m_uTree.Nodes(lNode).NameId, lNode)).Label
+    StartStatement g_uTree.Nodes(lNode).Token
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgNext) <> 0 Then
+        Emit eNext
+    ElseIf g_uTree.Nodes(lNode).NameId <> 0 Then
+        EmitJump eJump, m_aNamedLabels(pvFindNamedLabel(g_uTree.Nodes(lNode).NameId, lNode)).Label
     Else
-        pvEmit eOther
+        Emit eOther
     End If
 End Sub
 
@@ -805,50 +1122,53 @@ Private Sub pvCompileSelect(ByVal lNode As Long)
     Dim lBody           As Long
     Dim lNext           As Long
 
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    lEnd = pvAddLabel()
+    StartStatement g_uTree.Nodes(lNode).Token
+    lEnd = AddLabel()
     lSlot = -1
-    lCase = m_uTree.Nodes(lNode).FirstChild
+    lCase = g_uTree.Nodes(lNode).FirstChild
     If lCase <> 0 Then
-        If m_uTree.Nodes(lCase).Kind <> ucsNodCase Then
+        If g_uTree.Nodes(lCase).Kind <> ucsNodCase Then
             lExpr = lCase
-            lCase = m_uTree.Nodes(lCase).NextNode
-            If pvBindExpression(lExpr) Then
-                eType = m_uTree.Nodes(lExpr).DataType
-                pvEmitExpression lExpr, eType
-                lSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_SELECT)
-                pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lSlot, -1
+            lCase = g_uTree.Nodes(lCase).NextNode
+            If BindValue(lExpr) Then
+                If CheckConversion(lExpr, ucsTypStr) Then
+                    eType = GetValueType(lExpr)
+                    EmitExpression lExpr, eType
+                    lSlot = AddLocal(vbNullString, eType, Role:=LNG_ROLE_SELECT)
+                    Emit ucsOpcStoreLocalBool + eType, lSlot, -1
+                    ClearTemps
+                End If
             End If
         End If
     End If
-    lFirst = m_uProc.StatementCount + 1
+    lFirst = g_uProc.StatementCount + 1
     Do While lCase <> 0
-        lStatement = m_uProc.StatementCount + 1
-        lItem = m_uTree.Nodes(lCase).FirstChild
-        lNext = pvAddLabel()
-        If m_uTree.Nodes(lItem).Kind = ucsNodCaseItem Then
-            lBody = pvAddLabel()
-            pvStartStatement m_uTree.Nodes(lCase).Token
-            Do While m_uTree.Nodes(lItem).Kind = ucsNodCaseItem
-                If m_uTree.Nodes(m_uTree.Nodes(lItem).NextNode).Kind = ucsNodCaseItem Then
+        lStatement = g_uProc.StatementCount + 1
+        lItem = g_uTree.Nodes(lCase).FirstChild
+        lNext = AddLabel()
+        If g_uTree.Nodes(lItem).Kind = ucsNodCaseItem Then
+            lBody = AddLabel()
+            StartStatement g_uTree.Nodes(lCase).Token
+            Do While g_uTree.Nodes(lItem).Kind = ucsNodCaseItem
+                If g_uTree.Nodes(g_uTree.Nodes(lItem).NextNode).Kind = ucsNodCaseItem Then
                     pvEmitCaseItem lItem, lSlot, eType, lBody, JumpIfTrue:=True
                 Else
                     pvEmitCaseItem lItem, lSlot, eType, lNext, JumpIfTrue:=False
                 End If
-                lItem = m_uTree.Nodes(lItem).NextNode
+                lItem = g_uTree.Nodes(lItem).NextNode
             Loop
-            pvPlaceLabel lBody
+            PlaceLabel lBody
         End If
         pvCompileBlock lItem
-        If m_uTree.Nodes(lCase).NextNode <> 0 Then
-            pvEmitJump ucsOpcJump, lEnd
+        If g_uTree.Nodes(lCase).NextNode <> 0 Then
+            EmitJump ucsOpcJump, lEnd
         End If
-        pvPlaceLabel lNext
+        PlaceLabel lNext
         pvMarkBranch lNode, lCase, lFirst, lStatement
-        lCase = m_uTree.Nodes(lCase).NextNode
+        lCase = g_uTree.Nodes(lCase).NextNode
     Loop
     pvFinishBranches lNode, lFirst
-    pvPlaceLabel lEnd
+    PlaceLabel lEnd
 End Sub
 
 Private Sub pvEmitCaseItem(ByVal lItem As Long, ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
@@ -856,133 +1176,184 @@ Private Sub pvEmitCaseItem(ByVal lItem As Long, ByVal lSlot As Long, ByVal eType
     Dim lHigh           As Long
     Dim bBound          As Boolean
 
-    lLow = m_uTree.Nodes(lItem).FirstChild
+    lLow = g_uTree.Nodes(lItem).FirstChild
     If lLow = 0 Then
         Exit Sub
     End If
-    lHigh = m_uTree.Nodes(lLow).NextNode
-    bBound = pvBindExpression(lLow)
+    lHigh = g_uTree.Nodes(lLow).NextNode
+    bBound = pvBindCaseValue(lLow)
     If lHigh <> 0 Then
-        bBound = pvBindExpression(lHigh) And bBound
+        bBound = pvBindCaseValue(lHigh) And bBound
     End If
     If Not bBound Or lSlot < 0 Then
         Exit Sub
     End If
     If lHigh = 0 Then
-        pvEmitSlotCompare lSlot, eType, m_uTree.Nodes(lItem).Operator, lLow
+        EmitSlotCompare lSlot, eType, g_uTree.Nodes(lItem).Operator, lLow
     Else
-        pvEmitSlotCompare lSlot, eType, ucsOprGe, lLow
-        pvEmitSlotCompare lSlot, eType, ucsOprLe, lHigh
-        pvEmit ucsOpcAndBool, , -1
+        EmitSlotCompare lSlot, eType, ucsOprGe, lLow
+        EmitSlotCompare lSlot, eType, ucsOprLe, lHigh
+        Emit ucsOpcAndBool, , -1
     End If
-    If JumpIfTrue Then
-        pvEmitJump ucsOpcJumpIf, lLabel, -1
-    Else
-        pvEmitJump ucsOpcJumpIfNot, lLabel, -1
-    End If
+    EmitConditionJump lLabel, JumpIfTrue
 End Sub
 
-Private Sub pvEmitSlotCompare(ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, ByVal eOperator As UcsOperatorEnum, ByVal lExpr As Long)
-    Dim eCalc           As UcsDataTypeEnum
-    Dim eResult         As UcsDataTypeEnum
-
-    GetBinaryTypes eOperator, eType, m_uTree.Nodes(lExpr).DataType, eCalc, eResult
-    pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lSlot, 1
-    pvEmitConversion eType, eCalc
-    pvEmitExpression lExpr, eCalc
-    pvEmitOperator eOperator, eCalc
-    pvEmitTest eResult
-End Sub
-
-'--- a comparison of Variants can be Null, which counts as False
-Private Sub pvEmitTest(ByVal eType As UcsDataTypeEnum)
-    If eType = ucsTypVar Then
-        pvEmit ucsOpcTestVar
+Private Function pvBindCaseValue(ByVal lExpr As Long) As Boolean
+    If BindValue(lExpr) Then
+        pvBindCaseValue = CheckConversion(lExpr, ucsTypStr)
     End If
-End Sub
+End Function
 
 '--- code that comes from above the line of a branch continues after the whole block, see UcsStatement
 Private Sub pvMarkBranch(ByVal lNode As Long, ByVal lBranch As Long, ByVal lFirst As Long, ByVal lStatement As Long)
-    If lStatement > lFirst And lStatement <= m_uProc.StatementCount Then
-        m_uProc.Statements(lStatement).Skip = -lNode
-        m_uProc.Statements(lStatement).SkipLine = m_uTree.Tokens(m_uTree.Nodes(lBranch).Token).Line
+    If lStatement > lFirst And lStatement <= g_uProc.StatementCount Then
+        g_uProc.Statements(lStatement).Skip = -lNode
+        g_uProc.Statements(lStatement).SkipLine = g_uTree.Tokens(g_uTree.Nodes(lBranch).Token).Line
     End If
 End Sub
 
 Private Sub pvFinishBranches(ByVal lNode As Long, ByVal lFirst As Long)
     Dim lIdx            As Long
 
-    For lIdx = lFirst To m_uProc.StatementCount
-        If m_uProc.Statements(lIdx).Skip = -lNode Then
-            m_uProc.Statements(lIdx).Skip = m_uProc.StatementCount + 1
+    For lIdx = lFirst To g_uProc.StatementCount
+        If g_uProc.Statements(lIdx).Skip = -lNode Then
+            g_uProc.Statements(lIdx).Skip = g_uProc.StatementCount + 1
         End If
     Next
 End Sub
 
+'--- Let and Set
 Private Sub pvCompileAssign(ByVal lNode As Long)
     Dim lTarget         As Long
     Dim lExpr           As Long
-    Dim lSymbol         As Long
-    Dim bBound          As Boolean
+    Dim eFlags          As UcsNodeFlagEnum
+    Dim bTarget         As Boolean
+    Dim eType           As UcsDataTypeEnum
 
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    lTarget = m_uTree.Nodes(lNode).FirstChild
-    lExpr = m_uTree.Nodes(lTarget).NextNode
-    If m_uTree.Nodes(lTarget).Kind = ucsNodCall Or (m_uTree.Nodes(lNode).Flags And Not ucsFlgLet) <> 0 Then
-        pvFailSupport lNode
+    StartStatement g_uTree.Nodes(lNode).Token
+    lTarget = g_uTree.Nodes(lNode).FirstChild
+    lExpr = g_uTree.Nodes(lTarget).NextNode
+    eFlags = g_uTree.Nodes(lNode).Flags
+    If (eFlags And (ucsFlgLeft Or ucsFlgRight)) <> 0 Then
+        pvCompileAlign lNode, lTarget, lExpr
         Exit Sub
     End If
-    If m_uTree.Nodes(lTarget).Kind = ucsNodMember Then
-        pvCompileBuiltinAssign lTarget, lExpr
-        Exit Sub
+    bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0, ucsBndSet, ucsBndLet))
+    eType = g_uTree.Nodes(lTarget).DataType
+    If (eFlags And ucsFlgSet) <> 0 Then
+        If BindExpression(lExpr) And bTarget Then
+            If GetSlot(eType) <> ucsTypObj And eType <> ucsTypVar Then
+                ReportError ucsErrWrongType, lTarget, Param:=GetTypeText(ucsTypObj)
+            ElseIf CheckConversion(lExpr, ucsTypObj) Then
+                If CheckConversion(lExpr, eType) Then
+                    If eType = ucsTypVar And HasAddress(lTarget) Then
+                        '--- only an object can be stored
+                        EmitExpression lExpr, ucsTypObj
+                        EmitConversion ucsTypObj, ucsTypVar
+                        EmitStore lTarget
+                    Else
+                        EmitAssign lTarget, lExpr, ucsMbrSet
+                    End If
+                End If
+            End If
+        End If
+    ElseIf BindValue(lExpr) And bTarget Then
+        If Not CheckConversion(lExpr, eType) Then
+            '--- reported
+        ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then
+            If g_uOutput.Types(eType).DimCount > 0 Then
+                ReportError ucsErrReadOnly, lTarget, Param:=GetNodeName(lTarget)
+            Else
+                EmitAssign lTarget, lExpr, ucsMbrLet
+            End If
+        Else
+            EmitAssign lTarget, lExpr, ucsMbrLet
+        End If
     End If
-    lSymbol = pvBindVariable(lTarget)
-    If lExpr <> 0 Then
-        bBound = pvBindExpression(lExpr)
-    End If
-    If lSymbol <> 0 And bBound Then
-        pvEmitExpression lExpr, m_aSymbols(lSymbol).DataType
-        pvEmitStore lSymbol
-    End If
+    ClearTemps
 End Sub
 
-Private Sub pvCompileBuiltinAssign(ByVal lTarget As Long, ByVal lExpr As Long)
-    Dim lModule         As Long
-    Dim eBuiltin        As UcsBuiltinEnum
-    Dim uBuiltin        As UcsBuiltinType
-
-    lModule = m_uTree.Nodes(lTarget).FirstChild
-    If m_uTree.Nodes(lModule).Kind = ucsNodName Then
-        If m_aLocalNames(m_uTree.Nodes(lModule).NameId) = 0 Then
-            eBuiltin = FindBuiltin("Let:" & GetNameText(m_uTree.Nodes(lModule).NameId) & "." & GetNameText(m_uTree.Nodes(lTarget).NameId))
+'--- LSet and RSet
+Private Sub pvCompileAlign(ByVal lNode As Long, ByVal lTarget As Long, ByVal lExpr As Long)
+    If BindExpression(lTarget) And BindValue(lExpr) Then
+        If GetValueType(lTarget) <> ucsTypStr Then
+            ReportUnsupported lNode
+        ElseIf Not HasAddress(lTarget) Then
+            ReportError ucsErrNotVariable, lTarget, Param:=GetNodeName(lTarget)
+        ElseIf CheckConversion(lExpr, ucsTypStr) Then
+            EmitAlign lTarget, lExpr, IIf((g_uTree.Nodes(lNode).Flags And ucsFlgLeft) <> 0, ucsBltLetLSet, ucsBltLetRSet)
         End If
     End If
-    If eBuiltin = ucsBltNone Then
-        pvFail ucsErrNotVariable, lTarget, Param:=GetNameText(m_uTree.Nodes(lTarget).NameId)
-    ElseIf lExpr <> 0 Then
-        If pvBindExpression(lExpr) Then
-            GetBuiltin eBuiltin, uBuiltin
-            pvEmitExpression lExpr, uBuiltin.Params(0).DataType
-            pvEmit ucsOpcCallBuiltin, eBuiltin, -1
-        End If
-    End If
+    ClearTemps
 End Sub
 
 Private Sub pvCompileCallStatement(ByVal lNode As Long)
     Dim lCall           As Long
-    Dim eType           As UcsDataTypeEnum
 
-    lCall = m_uTree.Nodes(lNode).FirstChild
+    lCall = g_uTree.Nodes(lNode).FirstChild
     If lCall = 0 Then
         Exit Sub
     End If
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    If pvBindCall(lCall) Then
-        pvEmitCall lCall
-        eType = m_uTree.Nodes(lCall).DataType
-        If eType <> ucsTypNone Then
-            pvEmit ucsOpcPopBool - ucsTypBool + eType, , -1
+    StartStatement g_uTree.Nodes(lNode).Token
+    If pvIsDebug(lCall, "assert") Then
+        lCall = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
+        If lCall <> 0 And g_bDebug Then
+            EmitAssert lCall
+        ElseIf BindValue(lCall) Then
+            '--- only checked
         End If
+    ElseIf pvIsDebug(lCall, "print") Then
+        pvCompilePrint lCall
+    ElseIf BindExpression(lCall, ucsBndCall) Then
+        EmitCallStatement lCall
+        ClearTemps
+    End If
+End Sub
+
+Private Function pvIsDebug(ByVal lCall As Long, sName As String) As Boolean
+    Dim lCallee         As Long
+    Dim lBase           As Long
+
+    lCallee = g_uTree.Nodes(lCall).FirstChild
+    lBase = g_uTree.Nodes(lCallee).FirstChild
+    If g_uTree.Nodes(lCall).Kind = ucsNodCall And g_uTree.Nodes(lCallee).Kind = ucsNodMember And g_uTree.Nodes(lBase).Kind = ucsNodName Then
+        If LCase$(GetNodeName(lCallee)) = sName Then
+            pvIsDebug = (LCase$(GetNodeName(lBase)) = "debug" And FindLocal(g_uTree.Nodes(lBase).NameId) = 0)
+        End If
+    End If
+End Function
+
+'--- the values go to the debugger, an omitted argument is a comma. Built programs do not calculate them
+Private Sub pvCompilePrint(ByVal lCall As Long)
+    Dim bBound          As Boolean
+    Dim lItem           As Long
+    Dim lCount          As Long
+    Dim bNewLine        As Boolean
+
+    bNewLine = ((g_uTree.Nodes(lCall).Flags And ucsFlgNoNewLine) = 0)
+    bBound = True
+    lItem = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
+    Do While lItem <> 0
+        If g_uTree.Nodes(lItem).Kind <> ucsNodOmitted Then
+            If Not BindValue(lItem) Then
+                bBound = False
+            ElseIf Not CheckConversion(lItem, ucsTypVar) Then
+                bBound = False
+            End If
+        End If
+        lItem = g_uTree.Nodes(lItem).NextNode
+    Loop
+    If bBound And g_bDebug Then
+        lItem = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
+        Do While lItem <> 0
+            EmitExpression lItem, ucsTypVar
+            lCount = lCount + 1
+            lItem = g_uTree.Nodes(lItem).NextNode
+        Loop
+        Emit ucsOpcMakeArray, lCount, 1 - lCount
+        EmitConstant bNewLine, ucsTypBool, ucsTypBool
+        Emit ucsOpcCallBuiltin, ucsBltDebugPrint, -2
+        ClearTemps
     End If
 End Sub
 
@@ -994,49 +1365,33 @@ Private Sub pvCompileIf(ByVal lNode As Long)
     Dim lFirst          As Long
     Dim lStatement      As Long
 
-    lFirst = m_uProc.StatementCount + 1
-    lEnd = pvAddLabel()
-    lBranch = m_uTree.Nodes(lNode).FirstChild
+    lFirst = g_uProc.StatementCount + 1
+    lEnd = AddLabel()
+    lBranch = g_uTree.Nodes(lNode).FirstChild
     Do While lBranch <> 0
-        lCondition = m_uTree.Nodes(lBranch).FirstChild
-        lStatement = m_uProc.StatementCount + 1
+        lCondition = g_uTree.Nodes(lBranch).FirstChild
+        lStatement = g_uProc.StatementCount + 1
         If lCondition <> 0 Then
-            If m_uTree.Nodes(lCondition).Kind = ucsNodBlock Then
+            If g_uTree.Nodes(lCondition).Kind = ucsNodBlock Then
                 pvCompileBlock lCondition
             Else
-                lNext = pvAddLabel()
-                pvStartStatement m_uTree.Nodes(lBranch).Token
-                pvEmitCondition lCondition, lNext, JumpIfTrue:=False
-                If m_uTree.Nodes(lCondition).NextNode <> 0 Then
-                    pvCompileBlock m_uTree.Nodes(lCondition).NextNode
+                lNext = AddLabel()
+                StartStatement g_uTree.Nodes(lBranch).Token
+                EmitCondition lCondition, lNext, JumpIfTrue:=False
+                If g_uTree.Nodes(lCondition).NextNode <> 0 Then
+                    pvCompileBlock g_uTree.Nodes(lCondition).NextNode
                 End If
-                If m_uTree.Nodes(lBranch).NextNode <> 0 Then
-                    pvEmitJump ucsOpcJump, lEnd
+                If g_uTree.Nodes(lBranch).NextNode <> 0 Then
+                    EmitJump ucsOpcJump, lEnd
                 End If
-                pvPlaceLabel lNext
+                PlaceLabel lNext
             End If
         End If
         pvMarkBranch lNode, lBranch, lFirst, lStatement
-        lBranch = m_uTree.Nodes(lBranch).NextNode
+        lBranch = g_uTree.Nodes(lBranch).NextNode
     Loop
     pvFinishBranches lNode, lFirst
-    pvPlaceLabel lEnd
-End Sub
-
-Private Sub pvEmitCondition(ByVal lExpr As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
-    If pvBindExpression(lExpr) Then
-        If m_uTree.Nodes(lExpr).DataType = ucsTypVar Then
-            pvEmitExpression lExpr, ucsTypVar
-            pvEmitTest ucsTypVar
-        Else
-            pvEmitExpression lExpr, ucsTypBool
-        End If
-        If JumpIfTrue Then
-            pvEmitJump ucsOpcJumpIf, lLabel, -1
-        Else
-            pvEmitJump ucsOpcJumpIfNot, lLabel, -1
-        End If
-    End If
+    PlaceLabel lEnd
 End Sub
 
 Private Sub pvCompileFor(ByVal lNode As Long)
@@ -1046,150 +1401,361 @@ Private Sub pvCompileFor(ByVal lNode As Long)
     Dim lLast           As Long
     Dim lStep           As Long
     Dim bBound          As Boolean
-    Dim lSymbol         As Long
+    Dim bVariable       As Boolean
     Dim eType           As UcsDataTypeEnum
     Dim lLimitSlot      As Long
     Dim lStepSlot       As Long
     Dim lStart          As Long
 
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    lVariable = m_uTree.Nodes(lNode).FirstChild
+    StartStatement g_uTree.Nodes(lNode).Token
+    lVariable = g_uTree.Nodes(lNode).FirstChild
     If lVariable = 0 Then
         Exit Sub
     End If
-    lBody = m_uTree.Nodes(lVariable).NextNode
-    lFirst = m_uTree.Nodes(lBody).NextNode
+    lBody = g_uTree.Nodes(lVariable).NextNode
+    lFirst = g_uTree.Nodes(lBody).NextNode
     If lFirst <> 0 Then
-        lLast = m_uTree.Nodes(lFirst).NextNode
+        lLast = g_uTree.Nodes(lFirst).NextNode
     End If
-    lSymbol = pvBindVariable(lVariable)
-    If lSymbol <> 0 Then
-        eType = m_aSymbols(lSymbol).DataType
-        If Not IsNumericType(eType) And eType <> ucsTypDate And eType <> ucsTypVar Then
-            pvFail ucsErrLoopVariable, lVariable
-            lSymbol = 0
+    bVariable = BindExpression(lVariable)
+    If bVariable Then
+        eType = g_uTree.Nodes(lVariable).DataType
+        If Not HasAddress(lVariable) Or (Not IsNumericType(eType) And eType <> ucsTypDate And eType <> ucsTypVar) Then
+            ReportError ucsErrLoopVariable, lVariable
+            bVariable = False
         End If
     End If
     If lFirst <> 0 And lLast <> 0 Then
-        bBound = pvBindExpression(lFirst)
-        bBound = pvBindExpression(lLast) And bBound
-        lStep = m_uTree.Nodes(lLast).NextNode
+        bBound = pvBindLoopValue(lFirst)
+        bBound = pvBindLoopValue(lLast) And bBound
+        lStep = g_uTree.Nodes(lLast).NextNode
         If lStep <> 0 Then
-            bBound = pvBindExpression(lStep) And bBound
+            bBound = pvBindLoopValue(lStep) And bBound
         End If
     End If
-    lStart = pvAddLabel()
-    m_lLoops = m_lLoops + 1
-    If m_lLoops > UBound(m_aLoops) Then
-        ReDim Preserve m_aLoops(1 To 2 * m_lLoops) As UcsLoopType
-    End If
-    m_aLoops(m_lLoops).NameId = ucsKwdFor
-    m_aLoops(m_lLoops).ExitLabel = pvAddLabel()
-    bBound = bBound And lSymbol <> 0
+    lStart = AddLabel()
+    pvStartLoop ucsKwdFor
+    bBound = bBound And bVariable
     If bBound Then
         '--- all values are calculated before the variable changes
-        pvEmitExpression lFirst, eType
-        pvEmitExpression lLast, eType
-        lLimitSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_LIMIT)
-        pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lLimitSlot, -1
+        EmitExpression lFirst, eType
+        EmitExpression lLast, eType
+        lLimitSlot = AddLocal(vbNullString, eType, Role:=LNG_ROLE_LIMIT)
+        Emit ucsOpcStoreLocalBool + eType, lLimitSlot, -1
         pvEmitLoopMark ucsOpcLoopStart, lLimitSlot
         lStepSlot = -1
         If lStep <> 0 Then
-            If (m_uTree.Nodes(lStep).Flags And ucsFlgConstant) = 0 Then
-                pvEmitExpression lStep, eType
-                lStepSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_STEP)
-                pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lStepSlot, -1
+            If (g_uTree.Nodes(lStep).Flags And ucsFlgConstant) = 0 Then
+                EmitExpression lStep, eType
+                lStepSlot = AddLocal(vbNullString, eType, Role:=LNG_ROLE_STEP)
+                Emit ucsOpcStoreLocalBool + eType, lStepSlot, -1
                 pvEmitLoopMark ucsOpcLoopStart, lStepSlot
             End If
         End If
-        pvEmitStore lSymbol
-        pvEmitLoopTest lSymbol, lLimitSlot, lStep, lStepSlot, m_aLoops(m_lLoops).ExitLabel, JumpIfTrue:=False
+        EmitStore lVariable
+        ClearTemps
+        pvEmitLoopTest lVariable, lLimitSlot, lStep, lStepSlot, m_aLoops(m_lLoops).ExitLabel, JumpIfTrue:=False
     End If
-    pvPlaceLabel lStart
+    PlaceLabel lStart
     pvCompileBlock lBody
-    pvStartStatement m_uTree.Nodes(lNode).EndToken
+    StartStatement g_uTree.Nodes(lNode).EndToken
     If bBound Then
         pvEmitLoopMark ucsOpcLoopCheck, lLimitSlot
         If lStepSlot >= 0 Then
             pvEmitLoopMark ucsOpcLoopCheck, lStepSlot
         End If
-        pvEmitLoad lSymbol
+        EmitLoad lVariable
         If lStepSlot >= 0 Then
-            pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lStepSlot, 1
+            Emit ucsOpcLoadLocalBool + eType, lStepSlot, 1
         ElseIf lStep <> 0 Then
-            pvEmitExpression lStep, eType
+            EmitExpression lStep, eType
         Else
-            pvEmitConstant 1, ucsTypInt, eType
+            EmitConstant 1, ucsTypInt, eType
         End If
         If eType = ucsTypDate Then
-            pvEmit ucsOpcAddDbl, , -1
-            pvEmit ucsOpcConvDate, ucsTypDbl
+            Emit ucsOpcAddDbl, , -1
+            Emit ucsOpcConvDate, ucsTypDbl
         Else
-            pvEmit ucsOpcAddByte - ucsTypByte + eType, , -1
+            Emit ucsOpcAddByte - ucsTypByte + eType, , -1
         End If
-        pvEmitStore lSymbol
-        pvEmitLoopTest lSymbol, lLimitSlot, lStep, lStepSlot, lStart, JumpIfTrue:=True
+        EmitStore lVariable
+        pvEmitLoopTest lVariable, lLimitSlot, lStep, lStepSlot, lStart, JumpIfTrue:=True
     End If
-    pvPlaceLabel m_aLoops(m_lLoops).ExitLabel
+    PlaceLabel m_aLoops(m_lLoops).ExitLabel
     m_lLoops = m_lLoops - 1
+End Sub
+
+Private Function pvBindLoopValue(ByVal lExpr As Long) As Boolean
+    If BindValue(lExpr) Then
+        pvBindLoopValue = CheckConversion(lExpr, ucsTypStr)
+    End If
+End Function
+
+Private Sub pvStartLoop(ByVal lKeyword As Long)
+    m_lLoops = m_lLoops + 1
+    If m_lLoops > UBound(m_aLoops) Then
+        ReDim Preserve m_aLoops(1 To 2 * m_lLoops) As UcsLoopType
+    End If
+    m_aLoops(m_lLoops).NameId = lKeyword
+    m_aLoops(m_lLoops).ExitLabel = AddLabel()
 End Sub
 
 '--- only an edit, the debugger or a jump can continue inside a loop that was never entered
 Private Sub pvEmitLoopMark(ByVal eOpcode As UcsOpcodeEnum, ByVal lSlot As Long)
-    If Not m_bDebug And Not m_bHasJumps Then
+    If Not g_bDebug And Not m_bHasJumps Then
         Exit Sub
     End If
-    If m_uProc.Locals(lSlot).DataType <> ucsTypVar Then
-        pvEmit eOpcode, lSlot
+    If g_uProc.Locals(lSlot).DataType <> ucsTypVar Then
+        Emit eOpcode, lSlot
     ElseIf eOpcode = ucsOpcLoopCheck Then
-        pvEmit ucsOpcLoopCheckVar, lSlot
+        Emit ucsOpcLoopCheckVar, lSlot
     End If
 End Sub
 
-Private Sub pvEmitLoopTest(ByVal lSymbol As Long, ByVal lLimitSlot As Long, ByVal lStep As Long, ByVal lStepSlot As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
+Private Sub pvEmitLoopTest(ByVal lVariable As Long, ByVal lLimitSlot As Long, ByVal lStep As Long, ByVal lStepSlot As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
     Dim eType           As UcsDataTypeEnum
     Dim eCompare        As UcsOpcodeEnum
     Dim lDown           As Long
     Dim lDone           As Long
 
-    eType = m_aSymbols(lSymbol).DataType
+    eType = g_uTree.Nodes(lVariable).DataType
     If lStepSlot < 0 Then
         eCompare = ucsOpcLeBool
         If lStep <> 0 Then
-            If m_uTree.Nodes(lStep).Value < 0 Then
+            If g_uTree.Nodes(lStep).Value < 0 Then
                 eCompare = ucsOpcGeBool
             End If
         End If
-        pvEmitLoad lSymbol
-        pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
-        pvEmit eCompare - ucsTypBool + eType, , -1
-        pvEmitTest eType
+        EmitLoad lVariable
+        Emit ucsOpcLoadLocalBool + eType, lLimitSlot, 1
+        Emit eCompare + eType, , -1
+        EmitTest eType
     Else
         '--- the sign of the step is not known until the program runs
-        lDown = pvAddLabel()
-        lDone = pvAddLabel()
-        pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lStepSlot, 1
-        pvEmitConstant 0, ucsTypInt, eType
-        pvEmit ucsOpcGeBool - ucsTypBool + eType, , -1
-        pvEmitTest eType
-        pvEmitJump ucsOpcJumpIfNot, lDown, -1
-        pvEmitLoad lSymbol
-        pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
-        pvEmit ucsOpcLeBool - ucsTypBool + eType, , -1
-        pvEmitTest eType
-        pvEmitJump ucsOpcJump, lDone, -1
-        pvPlaceLabel lDown
-        pvEmitLoad lSymbol
-        pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
-        pvEmit ucsOpcGeBool - ucsTypBool + eType, , -1
-        pvEmitTest eType
-        pvPlaceLabel lDone
+        lDown = AddLabel()
+        lDone = AddLabel()
+        Emit ucsOpcLoadLocalBool + eType, lStepSlot, 1
+        EmitConstant 0, ucsTypInt, eType
+        Emit ucsOpcGeBool + eType, , -1
+        EmitTest eType
+        EmitJump ucsOpcJumpIfNot, lDown, -1
+        EmitLoad lVariable
+        Emit ucsOpcLoadLocalBool + eType, lLimitSlot, 1
+        Emit ucsOpcLeBool + eType, , -1
+        EmitTest eType
+        EmitJump ucsOpcJump, lDone, -1
+        PlaceLabel lDown
+        EmitLoad lVariable
+        Emit ucsOpcLoadLocalBool + eType, lLimitSlot, 1
+        Emit ucsOpcGeBool + eType, , -1
+        EmitTest eType
+        PlaceLabel lDone
     End If
     If JumpIfTrue Then
-        pvEmitJump ucsOpcJumpIf, lLabel, -1
+        EmitJump ucsOpcJumpIf, lLabel, -1
     Else
-        pvEmitJump ucsOpcJumpIfNot, lLabel, -1
+        EmitJump ucsOpcJumpIfNot, lLabel, -1
     End If
+End Sub
+
+Private Sub pvCompileForEach(ByVal lNode As Long)
+    Dim lVariable       As Long
+    Dim lBody           As Long
+    Dim lExpr           As Long
+    Dim bBound          As Boolean
+    Dim eType           As UcsDataTypeEnum
+    Dim lSlot           As Long
+    Dim lStart          As Long
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lVariable = g_uTree.Nodes(lNode).FirstChild
+    If g_uTree.Nodes(lVariable).Kind = ucsNodBlock Then
+        Exit Sub
+    End If
+    lBody = g_uTree.Nodes(lVariable).NextNode
+    lExpr = g_uTree.Nodes(lBody).NextNode
+    bBound = BindExpression(lVariable)
+    If lExpr = 0 Then
+        bBound = False
+    ElseIf Not BindExpression(lExpr) Then
+        bBound = False
+    ElseIf Not CheckConversion(lExpr, ucsTypVar) Then
+        bBound = False
+    End If
+    If bBound Then
+        eType = g_uTree.Nodes(lVariable).DataType
+        If Not HasAddress(lVariable) Or (eType <> ucsTypVar And (GetSlot(eType) <> ucsTypObj Or GetSlot(g_uTree.Nodes(lExpr).DataType) = ucsTypArr)) Then
+            ReportError ucsErrWrongType, lVariable, Param:=GetTypeText(ucsTypVar)
+            bBound = False
+        End If
+    End If
+    lStart = AddLabel()
+    pvStartLoop ucsKwdFor
+    If bBound Then
+        '--- the second slot is for the element
+        lSlot = AddLocal(vbNullString, ucsTypVar, Role:=LNG_ROLE_EACH)
+        AddLocal vbNullString, ucsTypVar, Role:=LNG_ROLE_ITEM
+        EmitCollection lExpr
+        Emit ucsOpcEachStart, lSlot, -1
+        ClearTemps
+        pvEmitNextItem lVariable, lSlot
+    End If
+    PlaceLabel lStart
+    pvCompileBlock lBody
+    StartStatement g_uTree.Nodes(lNode).EndToken
+    If bBound Then
+        pvEmitNextItem lVariable, lSlot
+        EmitJump ucsOpcJump, lStart
+    End If
+    PlaceLabel m_aLoops(m_lLoops).ExitLabel
+    If bBound Then
+        Emit ucsOpcClearLocal, lSlot
+        Emit ucsOpcClearLocal, lSlot + 1
+    End If
+    m_lLoops = m_lLoops - 1
+End Sub
+
+Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long)
+    Emit ucsOpcEachNext, lSlot, 1
+    EmitJump ucsOpcJumpIfNot, m_aLoops(m_lLoops).ExitLabel, -1
+    Emit ucsOpcLoadLocalVar, lSlot + 1, 1
+    EmitConversion ucsTypVar, g_uTree.Nodes(lVariable).DataType
+    EmitStore lVariable
+End Sub
+
+Private Sub pvCompileWith(ByVal lNode As Long)
+    Dim lBody           As Long
+    Dim lExpr           As Long
+    Dim lOuter          As Long
+    Dim lSymbol         As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim bRecord         As Boolean
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lBody = g_uTree.Nodes(lNode).FirstChild
+    lExpr = g_uTree.Nodes(lBody).NextNode
+    lSymbol = AddSymbol(ucsSymLocal, 0, 0)
+    If BindExpression(lExpr) Then
+        eType = g_uTree.Nodes(lExpr).DataType
+        bRecord = (GetKind(eType) = ucsKndRecord)
+        If Not bRecord And GetSlot(eType) <> ucsTypObj And eType <> ucsTypVar Then
+            ReportError ucsErrWrongType, lExpr, Param:=GetTypeText(ucsTypObj)
+        Else
+            g_aSymbols(lSymbol).DataType = eType
+            g_aSymbols(lSymbol).IsByRef = bRecord
+            g_aSymbols(lSymbol).Index = AddLocal(vbNullString, eType, IsByRef:=bRecord, Role:=LNG_ROLE_WITH)
+            EmitWithTarget lExpr, g_aSymbols(lSymbol).Index
+            ClearTemps
+        End If
+    End If
+    lOuter = g_lWithSymbol
+    g_lWithSymbol = lSymbol
+    pvCompileBlock lBody
+    g_lWithSymbol = lOuter
+    StartStatement g_uTree.Nodes(lNode).EndToken
+    If g_aSymbols(lSymbol).DataType <> ucsTypNone And Not bRecord Then
+        Emit ucsOpcClearLocal, g_aSymbols(lSymbol).Index
+    End If
+End Sub
+
+Private Sub pvCompileReDim(ByVal lNode As Long)
+    Dim lItem           As Long
+    Dim eElement        As UcsDataTypeEnum
+    Dim lPath           As Long
+    Dim eType           As UcsDataTypeEnum
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lItem = g_uTree.Nodes(lNode).FirstChild
+    Do While lItem <> 0
+        eElement = ucsTypNone
+        If g_uTree.Nodes(lItem).TypeNode <> 0 Then
+            eElement = ResolveType(g_uTree.Nodes(lItem).TypeNode)
+        End If
+        lPath = g_uTree.Nodes(lItem).FirstChild
+        If g_uTree.Nodes(lPath).Kind = ucsNodName And eElement <> ucsTypNone Then
+            If FindSymbol(g_uTree.Nodes(lPath).NameId, 0) = 0 Then
+                '--- ReDim can declare a variable of the procedure
+                eType = GetDynamicArray(eElement)
+                LinkLocal AddSymbol(ucsSymLocal, g_uTree.Nodes(lPath).NameId, 0)
+                g_aSymbols(g_lSymbols).DataType = eType
+                g_aSymbols(g_lSymbols).Index = AddLocal(GetNodeName(lPath), eType)
+            End If
+        End If
+        If lPath <> 0 Then
+            If BindExpression(lPath) Then
+                pvEmitReDim lItem, lPath, eElement, (g_uTree.Nodes(lNode).Flags And ucsFlgPreserve) <> 0
+            End If
+        End If
+        lItem = g_uTree.Nodes(lItem).NextNode
+    Loop
+    ClearTemps
+End Sub
+
+Private Sub pvEmitReDim(ByVal lItem As Long, ByVal lPath As Long, ByVal eElement As UcsDataTypeEnum, ByVal bPreserve As Boolean)
+    Const LNG_FLAG_VARIANT  As Long = &H100
+    Dim eType           As UcsDataTypeEnum
+    Dim lFlag           As Long
+    Dim lLimit          As Long
+    Dim lDims           As Long
+
+    eType = g_uTree.Nodes(lPath).DataType
+    If eType = ucsTypVar Then
+        lFlag = LNG_FLAG_VARIANT
+        eType = GetDynamicArray(IIf(eElement = ucsTypNone, ucsTypVar, eElement))
+    ElseIf GetKind(eType) <> ucsKndArray Or Not HasAddress(lPath) Then
+        ReportError ucsErrNotArray, lPath, Param:=GetNodeName(lPath)
+        Exit Sub
+    ElseIf g_uOutput.Types(eType).DimCount > 0 Then
+        ReportError ucsErrMissingBounds, lPath, Param:=GetNodeName(lPath)
+        Exit Sub
+    ElseIf eElement <> ucsTypNone And eElement <> GetElement(eType) Then
+        ReportError ucsErrWrongType, g_uTree.Nodes(lItem).TypeNode, Param:=GetTypeTitle(GetElement(eType))
+        Exit Sub
+    End If
+    lLimit = g_uTree.Nodes(g_uTree.Nodes(lItem).Bounds).FirstChild
+    If lLimit = 0 Then
+        ReportError ucsErrExpected, lItem, Param:="bounds"
+        Exit Sub
+    End If
+    EmitAddress lPath
+    Do While lLimit <> 0
+        If g_uTree.Nodes(lLimit).FirstChild = g_uTree.Nodes(lLimit).LastChild Then
+            EmitConstant g_aUnits(g_lUnit).BaseIndex, ucsTypLong, ucsTypLong
+        Else
+            pvEmitBound g_uTree.Nodes(lLimit).FirstChild
+        End If
+        pvEmitBound g_uTree.Nodes(lLimit).LastChild
+        lDims = lDims + 1
+        lLimit = g_uTree.Nodes(lLimit).NextNode
+    Loop
+    Emit ucsOpcPushLong, lDims Or lFlag, 1
+    Emit IIf(bPreserve, ucsOpcReDimPreserve, ucsOpcReDim), eType, -2 * lDims - 2
+End Sub
+
+Private Sub pvEmitBound(ByVal lExpr As Long)
+    If BindValue(lExpr) Then
+        If CheckConversion(lExpr, ucsTypLong) Then
+            EmitExpression lExpr, ucsTypLong
+        End If
+    End If
+End Sub
+
+Private Sub pvCompileErase(ByVal lNode As Long)
+    Dim lPath           As Long
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lPath = g_uTree.Nodes(lNode).FirstChild
+    Do While lPath <> 0
+        If BindExpression(lPath) Then
+            If Not HasAddress(lPath) Or (g_uTree.Nodes(lPath).DataType <> ucsTypVar And GetKind(g_uTree.Nodes(lPath).DataType) <> ucsKndArray) Then
+                ReportError ucsErrNotArray, lPath, Param:=GetNodeName(lPath)
+            Else
+                EmitErase lPath
+            End If
+        End If
+        lPath = g_uTree.Nodes(lPath).NextNode
+    Loop
+    ClearTemps
 End Sub
 
 Private Sub pvCompileDo(ByVal lNode As Long)
@@ -1199,33 +1765,25 @@ Private Sub pvCompileDo(ByVal lNode As Long)
     Dim bTestAtEnd      As Boolean
     Dim lStart          As Long
 
-    lBody = m_uTree.Nodes(lNode).FirstChild
-    lCondition = m_uTree.Nodes(lBody).NextNode
-    bUntil = ((m_uTree.Nodes(lNode).Flags And ucsFlgUntil) <> 0)
-    bTestAtEnd = ((m_uTree.Nodes(lNode).Flags And ucsFlgTestAtEnd) <> 0)
-    lStart = pvAddLabel()
-    pvPlaceLabel lStart
-    m_lLoops = m_lLoops + 1
-    If m_lLoops > UBound(m_aLoops) Then
-        ReDim Preserve m_aLoops(1 To 2 * m_lLoops) As UcsLoopType
-    End If
-    m_aLoops(m_lLoops).NameId = ucsKwdDo
-    If m_uTree.Nodes(lNode).NameId <> 0 Then
-        m_aLoops(m_lLoops).NameId = m_uTree.Nodes(lNode).NameId
-    End If
-    m_aLoops(m_lLoops).ExitLabel = pvAddLabel()
-    pvStartStatement m_uTree.Nodes(lNode).Token
+    lBody = g_uTree.Nodes(lNode).FirstChild
+    lCondition = g_uTree.Nodes(lBody).NextNode
+    bUntil = ((g_uTree.Nodes(lNode).Flags And ucsFlgUntil) <> 0)
+    bTestAtEnd = ((g_uTree.Nodes(lNode).Flags And ucsFlgTestAtEnd) <> 0)
+    lStart = AddLabel()
+    PlaceLabel lStart
+    pvStartLoop IIf(g_uTree.Nodes(lNode).NameId <> 0, g_uTree.Nodes(lNode).NameId, ucsKwdDo)
+    StartStatement g_uTree.Nodes(lNode).Token
     If lCondition <> 0 And Not bTestAtEnd Then
-        pvEmitCondition lCondition, m_aLoops(m_lLoops).ExitLabel, JumpIfTrue:=bUntil
+        EmitCondition lCondition, m_aLoops(m_lLoops).ExitLabel, JumpIfTrue:=bUntil
     End If
     pvCompileBlock lBody
-    pvStartStatement m_uTree.Nodes(lNode).EndToken
+    StartStatement g_uTree.Nodes(lNode).EndToken
     If lCondition <> 0 And bTestAtEnd Then
-        pvEmitCondition lCondition, lStart, JumpIfTrue:=Not bUntil
+        EmitCondition lCondition, lStart, JumpIfTrue:=Not bUntil
     Else
-        pvEmitJump ucsOpcJump, lStart
+        EmitJump ucsOpcJump, lStart
     End If
-    pvPlaceLabel m_aLoops(m_lLoops).ExitLabel
+    PlaceLabel m_aLoops(m_lLoops).ExitLabel
     m_lLoops = m_lLoops - 1
 End Sub
 
@@ -1233,724 +1791,30 @@ Private Sub pvCompileExit(ByVal lNode As Long)
     Dim lKeyword        As Long
     Dim lIdx            As Long
 
-    pvStartStatement m_uTree.Nodes(lNode).Token
-    lKeyword = m_uTree.Nodes(lNode).NameId
+    StartStatement g_uTree.Nodes(lNode).Token
+    lKeyword = g_uTree.Nodes(lNode).NameId
     Select Case lKeyword
     Case ucsKwdFor, ucsKwdDo
         For lIdx = m_lLoops To 1 Step -1
             If m_aLoops(lIdx).NameId = lKeyword Then
-                pvEmitJump ucsOpcJump, m_aLoops(lIdx).ExitLabel
+                EmitJump ucsOpcJump, m_aLoops(lIdx).ExitLabel
                 Exit Sub
             End If
         Next
     Case Else
-        If m_aSymbols(m_lProcSymbol).NameId <> 0 And (lKeyword = ucsKwdFunction) = (m_uProc.ResultSlot >= 0) Then
-            pvEmit ucsOpcRet
+        If g_aSymbols(g_lProcSymbol).NameId <> 0 And lKeyword = pvGetProcedureKeyword() Then
+            Emit ucsOpcRet
             Exit Sub
         End If
     End Select
-    pvFail ucsErrExitOutside, lNode, Param:="Exit " & GetNameText(lKeyword)
+    ReportError ucsErrExitOutside, lNode, Param:="Exit " & GetNameText(lKeyword)
 End Sub
 
-'--- binding
-
-Private Function pvFindSymbol(ByVal lName As Long) As Long
-    pvFindSymbol = m_aLocalNames(lName)
-    If pvFindSymbol = 0 Then
-        pvFindSymbol = m_aModuleNames(lName)
+Private Function pvGetProcedureKeyword() As Long
+    pvGetProcedureKeyword = ucsKwdSub
+    If InStr(g_uProc.Name, " [") > 0 Then
+        pvGetProcedureKeyword = ucsKwdProperty
+    ElseIf g_uProc.ResultSlot >= 0 Then
+        pvGetProcedureKeyword = ucsKwdFunction
     End If
 End Function
-
-Private Function pvBindVariable(ByVal lNode As Long) As Long
-    Dim lName           As Long
-    Dim lSymbol         As Long
-
-    lName = m_uTree.Nodes(lNode).NameId
-    If m_uTree.Nodes(lNode).Kind <> ucsNodName Then
-        pvFail ucsErrNotVariable, lNode, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    lSymbol = pvFindSymbol(lName)
-    If lSymbol = 0 Then
-        pvFail ucsErrNotDeclared, lNode, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    If lSymbol = m_lProcSymbol And m_lResultSymbol <> 0 Then
-        lSymbol = m_lResultSymbol
-    End If
-    If m_aSymbols(lSymbol).Kind <> ucsSymLocal And m_aSymbols(lSymbol).Kind <> ucsSymGlobal Then
-        pvFail ucsErrNotVariable, lNode, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    If m_aSymbols(lSymbol).DataType = ucsTypNone Then
-        m_uProc.HasErrors = True
-        Exit Function
-    End If
-    m_uTree.Nodes(lNode).Symbol = lSymbol
-    m_uTree.Nodes(lNode).DataType = m_aSymbols(lSymbol).DataType
-    pvBindVariable = lSymbol
-End Function
-
-Private Function pvBindExpression(ByVal lNode As Long) As Boolean
-    Dim lLeft           As Long
-    Dim lRight          As Long
-    Dim eCalc           As UcsDataTypeEnum
-    Dim eResult         As UcsDataTypeEnum
-
-    lLeft = m_uTree.Nodes(lNode).FirstChild
-    Select Case m_uTree.Nodes(lNode).Kind
-    Case ucsNodLiteral
-        m_uTree.Nodes(lNode).Flags = ucsFlgConstant
-        pvBindExpression = True
-    Case ucsNodParen
-        If lLeft <> 0 Then
-            pvBindExpression = pvBindExpression(lLeft)
-            m_uTree.Nodes(lNode).DataType = m_uTree.Nodes(lLeft).DataType
-        End If
-    Case ucsNodUnary
-        If lLeft <> 0 Then
-            pvBindExpression = pvBindExpression(lLeft)
-            If pvBindExpression Then
-                pvBindUnary lNode, lLeft
-            End If
-        End If
-    Case ucsNodBinary
-        If lLeft <> 0 Then
-            lRight = m_uTree.Nodes(lLeft).NextNode
-        End If
-        If lRight <> 0 Then
-            pvBindExpression = pvBindExpression(lLeft)
-            pvBindExpression = pvBindExpression(lRight) And pvBindExpression
-            If m_uTree.Nodes(lNode).Operator = ucsOprLike Or m_uTree.Nodes(lNode).Operator = ucsOprIs Then
-                pvFailSupport lNode
-                pvBindExpression = False
-            End If
-            If pvBindExpression Then
-                GetBinaryTypes m_uTree.Nodes(lNode).Operator, m_uTree.Nodes(lLeft).DataType, m_uTree.Nodes(lRight).DataType, eCalc, eResult
-                m_uTree.Nodes(lNode).DataType = eResult
-            End If
-        End If
-    Case ucsNodName
-        pvBindExpression = pvBindName(lNode)
-    Case ucsNodCall, ucsNodMember
-        pvBindExpression = pvBindCall(lNode)
-        If pvBindExpression Then
-            pvBindExpression = pvCheckValue(lNode)
-        End If
-    Case Else
-        pvFailSupport lNode
-    End Select
-End Function
-
-Private Sub pvBindUnary(ByVal lNode As Long, ByVal lOperand As Long)
-    Dim eType           As UcsDataTypeEnum
-
-    eType = GetUnaryType(m_uTree.Nodes(lNode).Operator, m_uTree.Nodes(lOperand).DataType)
-    m_uTree.Nodes(lNode).DataType = eType
-    If m_uTree.Nodes(lNode).Operator <> ucsOprNeg Or (m_uTree.Nodes(lOperand).Flags And ucsFlgConstant) = 0 Then
-        Exit Sub
-    End If
-    '--- the lowest whole numbers have no positive counterpart
-    Select Case eType
-    Case ucsTypInt
-        If m_uTree.Nodes(lOperand).Value = -32768 Or m_uTree.Nodes(lOperand).DataType <> ucsTypInt Then
-            Exit Sub
-        End If
-    Case ucsTypLong
-        If m_uTree.Nodes(lOperand).Value = &H80000000 Then
-            Exit Sub
-        End If
-    Case ucsTypSng, ucsTypDbl
-        If m_uTree.Nodes(lOperand).DataType = ucsTypStr Then
-            Exit Sub
-        End If
-    Case Else
-        Exit Sub
-    End Select
-    m_uTree.Nodes(lNode).Value = -m_uTree.Nodes(lOperand).Value
-    m_uTree.Nodes(lNode).Flags = ucsFlgConstant
-End Sub
-
-Private Function pvBindName(ByVal lNode As Long) As Boolean
-    Dim lName           As Long
-    Dim lSymbol         As Long
-
-    lName = m_uTree.Nodes(lNode).NameId
-    lSymbol = pvFindSymbol(lName)
-    If lSymbol = 0 Then
-        pvFail ucsErrNotDeclared, lNode, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    Select Case m_aSymbols(lSymbol).Kind
-    Case ucsSymLocal, ucsSymGlobal
-        pvBindName = (pvBindVariable(lNode) <> 0)
-    Case ucsSymConstant
-        If pvEvaluateConstant(lSymbol) Then
-            m_uTree.Nodes(lNode).DataType = m_aSymbols(lSymbol).DataType
-            m_uTree.Nodes(lNode).Value = m_aSymbols(lSymbol).Value
-            m_uTree.Nodes(lNode).Flags = ucsFlgConstant
-            pvBindName = True
-        End If
-    Case ucsSymProcedure
-        If lSymbol = m_lProcSymbol And m_lResultSymbol <> 0 Then
-            pvBindName = (pvBindVariable(lNode) <> 0)
-        ElseIf pvBindCall(lNode) Then
-            pvBindName = pvCheckValue(lNode)
-        End If
-    Case ucsSymBuiltin
-        If pvBindCall(lNode) Then
-            pvBindName = pvCheckValue(lNode)
-        End If
-    Case ucsSymModule
-        '--- Err alone is its number
-        If FindBuiltin(GetNameText(lName) & ".Number") <> ucsBltNone Then
-            pvBindName = pvBindArgumentsOf(FindBuiltin(GetNameText(lName) & ".Number"), lNode, lNode, 0)
-        Else
-            pvFail ucsErrNotVariable, lNode, Param:=GetNameText(lName)
-        End If
-    Case ucsSymConversion
-        pvFail ucsErrArgumentCount, lNode, Param:=GetNameText(lName)
-    Case Else
-        pvFail ucsErrNotVariable, lNode, Param:=GetNameText(lName)
-    End Select
-End Function
-
-Private Function pvCheckValue(ByVal lNode As Long) As Boolean
-    Dim lCallee         As Long
-
-    If m_uTree.Nodes(lNode).DataType <> ucsTypNone Then
-        pvCheckValue = True
-    Else
-        lCallee = pvGetCallee(lNode)
-        pvFail ucsErrNoValue, lCallee, Param:=GetNameText(m_uTree.Nodes(lCallee).NameId)
-    End If
-End Function
-
-'--- a call without parentheses is only the name or member
-Private Function pvGetCallee(ByVal lNode As Long) As Long
-    pvGetCallee = lNode
-    If m_uTree.Nodes(lNode).Kind = ucsNodCall Then
-        pvGetCallee = m_uTree.Nodes(lNode).FirstChild
-    End If
-End Function
-
-Private Function pvGetArgument(ByVal lNode As Long) As Long
-    If m_uTree.Nodes(lNode).Kind = ucsNodCall Then
-        pvGetArgument = m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NextNode
-    End If
-End Function
-
-Private Function pvBindCall(ByVal lNode As Long) As Boolean
-    Dim lCallee         As Long
-    Dim lArg            As Long
-    Dim lName           As Long
-    Dim lSymbol         As Long
-
-    lCallee = pvGetCallee(lNode)
-    lArg = pvGetArgument(lNode)
-    lName = m_uTree.Nodes(lCallee).NameId
-    If m_uTree.Nodes(lCallee).Kind = ucsNodMember Then
-        pvBindCall = pvBindBuiltin(lNode, lCallee, lArg)
-        Exit Function
-    ElseIf m_uTree.Nodes(lCallee).Kind <> ucsNodName Then
-        pvFail ucsErrNotProcedure, lCallee, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    lSymbol = pvFindSymbol(lName)
-    If lSymbol = 0 Then
-        pvFail ucsErrNotDeclared, lCallee, Param:=GetNameText(lName)
-        Exit Function
-    End If
-    Select Case m_aSymbols(lSymbol).Kind
-    Case ucsSymProcedure
-        m_uTree.Nodes(lNode).DataType = m_aSymbols(lSymbol).DataType
-        pvBindCall = pvBindArguments(lCallee, lArg, m_uTree.Nodes(m_aSymbols(lSymbol).Node).FirstChild)
-    Case ucsSymBuiltin
-        pvBindCall = pvBindArgumentsOf(m_aSymbols(lSymbol).Index, lNode, lCallee, lArg)
-        Exit Function
-    Case ucsSymConversion
-        m_uTree.Nodes(lNode).DataType = m_aSymbols(lSymbol).DataType
-        If lArg = 0 Then
-            pvFail ucsErrArgumentCount, lCallee, Param:=GetNameText(lName)
-        ElseIf m_uTree.Nodes(lArg).NextNode <> 0 Then
-            pvFail ucsErrArgumentCount, lCallee, Param:=GetNameText(lName)
-        Else
-            pvBindCall = pvBindExpression(lArg)
-        End If
-    Case Else
-        pvFail ucsErrNotProcedure, lCallee, Param:=GetNameText(lName)
-        Exit Function
-    End Select
-    m_uTree.Nodes(lCallee).Symbol = lSymbol
-End Function
-
-Private Function pvBindArguments(ByVal lCallee As Long, ByVal lArg As Long, ByVal lParam As Long) As Boolean
-    Dim bResult         As Boolean
-
-    bResult = True
-    Do While lArg <> 0 And m_uTree.Nodes(lParam).Kind = ucsNodParameter
-        If Not pvBindExpression(lArg) Then
-            bResult = False
-        ElseIf pvIsPassedByRef(lArg, lParam) And m_uTree.Nodes(lArg).DataType <> m_uTree.Nodes(lParam).DataType And m_uTree.Nodes(lParam).DataType <> ucsTypVar Then
-            pvFail ucsErrByRefType, lArg, Param:=GetTypeText(m_uTree.Nodes(lParam).DataType)
-            bResult = False
-        End If
-        lArg = m_uTree.Nodes(lArg).NextNode
-        lParam = m_uTree.Nodes(lParam).NextNode
-    Loop
-    If lArg <> 0 Or m_uTree.Nodes(lParam).Kind = ucsNodParameter Then
-        pvFail ucsErrArgumentCount, lCallee, Param:=GetNameText(m_uTree.Nodes(lCallee).NameId)
-        bResult = False
-    End If
-    pvBindArguments = bResult
-End Function
-
-'--- only a variable is passed itself, the value of anything else goes to a temporary one
-Private Function pvIsPassedByRef(ByVal lArg As Long, ByVal lParam As Long) As Boolean
-    If (m_uTree.Nodes(lParam).Flags And ucsFlgByVal) = 0 Then
-        pvIsPassedByRef = pvIsVariableNode(lArg)
-    End If
-End Function
-
-Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal lArg As Long) As Boolean
-    Dim lModule         As Long
-    Dim sName           As String
-    Dim lSymbol         As Long
-    Dim eBuiltin        As UcsBuiltinEnum
-
-    lModule = m_uTree.Nodes(lCallee).FirstChild
-    sName = GetNameText(m_uTree.Nodes(lCallee).NameId)
-    If m_uTree.Nodes(lModule).Kind = ucsNodName Then
-        lSymbol = pvFindSymbol(m_uTree.Nodes(lModule).NameId)
-        If lSymbol = 0 Then
-            pvFail ucsErrNotDeclared, lModule, Param:=GetNameText(m_uTree.Nodes(lModule).NameId)
-            Exit Function
-        End If
-        If m_aSymbols(lSymbol).Kind = ucsSymModule Then
-            eBuiltin = FindBuiltin(GetNameText(m_uTree.Nodes(lModule).NameId) & "." & sName)
-        End If
-    End If
-    If eBuiltin = ucsBltNone Then
-        pvFail ucsErrNotDeclared, lCallee, Param:=sName
-        Exit Function
-    End If
-    pvBindBuiltin = pvBindArgumentsOf(eBuiltin, lNode, lCallee, lArg)
-End Function
-
-'--- the arguments of a built-in function. Its number replaces the symbol of the callee
-Private Function pvBindArgumentsOf(ByVal eBuiltin As UcsBuiltinEnum, ByVal lNode As Long, ByVal lCallee As Long, ByVal lArg As Long) As Boolean
-    Dim uBuiltin        As UcsBuiltinType
-    Dim lIdx            As Long
-    Dim bResult         As Boolean
-
-    GetBuiltin eBuiltin, uBuiltin
-    If Not IsBuiltinReady(eBuiltin) Then
-        pvFail ucsErrNotSupported, lCallee, Param:=uBuiltin.Name
-        Exit Function
-    End If
-    m_uTree.Nodes(lCallee).Symbol = eBuiltin
-    m_uTree.Nodes(lCallee).Flags = m_uTree.Nodes(lCallee).Flags Or ucsFlgBuiltin
-    m_uTree.Nodes(lNode).DataType = uBuiltin.DataType
-    bResult = True
-    For lIdx = pvGetFirstParam(eBuiltin, lArg) To uBuiltin.ParamCount - 1
-        If lArg = 0 Or m_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
-            If Not uBuiltin.Params(lIdx).IsOptional Then
-                Exit For
-            End If
-        ElseIf Not pvBindExpression(lArg) Then
-            bResult = False
-        End If
-        If lArg <> 0 Then
-            lArg = m_uTree.Nodes(lArg).NextNode
-        End If
-    Next
-    If lArg <> 0 Or lIdx < uBuiltin.ParamCount Then
-        pvFail ucsErrArgumentCount, lCallee, Param:=GetNameText(m_uTree.Nodes(lCallee).NameId)
-        bResult = False
-    ElseIf uBuiltin.DataType = LNG_TYPE_SAME Then
-        m_uTree.Nodes(lNode).DataType = GetSameType(m_uTree.Nodes(pvGetArgument(lNode)).DataType)
-    End If
-    pvBindArgumentsOf = bResult
-End Function
-
-'--- InStr alone has an optional parameter in front, the start, which is there only with three arguments
-Private Function pvGetFirstParam(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long) As Long
-    Dim lCount          As Long
-
-    If eBuiltin = ucsBltInStr Or eBuiltin = ucsBltInStrB Then
-        Do While lArg <> 0
-            lCount = lCount + 1
-            lArg = m_uTree.Nodes(lArg).NextNode
-        Loop
-        If lCount = 2 Then
-            pvGetFirstParam = 1
-        End If
-    End If
-End Function
-
-'--- emitting
-
-Private Sub pvEmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
-    Dim eType           As UcsDataTypeEnum
-    Dim lLeft           As Long
-
-    eType = m_uTree.Nodes(lNode).DataType
-    lLeft = m_uTree.Nodes(lNode).FirstChild
-    If (m_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
-        pvEmitConstant m_uTree.Nodes(lNode).Value, eType, eTarget
-        Exit Sub
-    End If
-    Select Case m_uTree.Nodes(lNode).Kind
-    Case ucsNodParen
-        pvEmitExpression lLeft, eTarget
-        Exit Sub
-    Case ucsNodUnary
-        pvEmitExpression lLeft, eType
-        If m_uTree.Nodes(lNode).Operator = ucsOprNot Then
-            pvEmit ucsOpcNotBool - ucsTypBool + eType
-        ElseIf eType = ucsTypDate Then
-            pvEmit ucsOpcConvDbl, ucsTypDate
-            pvEmit ucsOpcNegDbl
-            pvEmit ucsOpcConvDate, ucsTypDbl
-        Else
-            pvEmit ucsOpcNegInt - ucsTypInt + eType
-        End If
-    Case ucsNodBinary
-        pvEmitBinary lNode, lLeft, m_uTree.Nodes(lLeft).NextNode
-    Case ucsNodName
-        If pvIsVariableNode(lNode) Then
-            pvEmitLoad m_uTree.Nodes(lNode).Symbol
-        Else
-            pvEmitCall lNode
-        End If
-    Case ucsNodCall, ucsNodMember
-        pvEmitCall lNode
-    End Select
-    pvEmitConversion eType, eTarget
-End Sub
-
-Private Function pvIsVariableNode(ByVal lNode As Long) As Boolean
-    If m_uTree.Nodes(lNode).Kind = ucsNodName And m_uTree.Nodes(lNode).Symbol <> 0 And (m_uTree.Nodes(lNode).Flags And ucsFlgBuiltin) = 0 Then
-        Select Case m_aSymbols(m_uTree.Nodes(lNode).Symbol).Kind
-        Case ucsSymLocal, ucsSymGlobal
-            pvIsVariableNode = True
-        End Select
-    End If
-End Function
-
-Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight As Long)
-    Dim eCalc           As UcsDataTypeEnum
-    Dim eResult         As UcsDataTypeEnum
-
-    GetBinaryTypes m_uTree.Nodes(lNode).Operator, m_uTree.Nodes(lLeft).DataType, m_uTree.Nodes(lRight).DataType, eCalc, eResult
-    pvEmitExpression lLeft, eCalc
-    pvEmitExpression lRight, eCalc
-    pvEmitOperator m_uTree.Nodes(lNode).Operator, eCalc
-    If eResult = ucsTypDate Then
-        pvEmitConversion eCalc, eResult
-    End If
-End Sub
-
-Private Sub pvEmitOperator(ByVal eOperator As UcsOperatorEnum, ByVal eCalc As UcsDataTypeEnum)
-    Select Case eOperator
-    Case ucsOprAdd
-        If eCalc = ucsTypStr Then
-            pvEmit ucsOpcConcat, , -1
-        Else
-            pvEmit ucsOpcAddByte - ucsTypByte + eCalc, , -1
-        End If
-    Case ucsOprSub
-        pvEmit ucsOpcSubByte - ucsTypByte + eCalc, , -1
-    Case ucsOprMul
-        pvEmit ucsOpcMulByte - ucsTypByte + eCalc, , -1
-    Case ucsOprDiv
-        pvEmit ucsOpcDivSng - ucsTypSng + eCalc, , -1
-    Case ucsOprIDiv
-        pvEmit ucsOpcIDivByte - ucsTypByte + eCalc, , -1
-    Case ucsOprMod
-        pvEmit ucsOpcModByte - ucsTypByte + eCalc, , -1
-    Case ucsOprPow
-        pvEmit ucsOpcPowDbl - ucsTypDbl + eCalc, , -1
-    Case ucsOprConcat
-        If eCalc = ucsTypVar Then
-            pvEmit ucsOpcConcatVar, , -1
-        Else
-            pvEmit ucsOpcConcat, , -1
-        End If
-    Case ucsOprEq
-        pvEmit ucsOpcEqBool - ucsTypBool + eCalc, , -1
-    Case ucsOprNe
-        pvEmit ucsOpcNeBool - ucsTypBool + eCalc, , -1
-    Case ucsOprLt
-        pvEmit ucsOpcLtBool - ucsTypBool + eCalc, , -1
-    Case ucsOprLe
-        pvEmit ucsOpcLeBool - ucsTypBool + eCalc, , -1
-    Case ucsOprGt
-        pvEmit ucsOpcGtBool - ucsTypBool + eCalc, , -1
-    Case ucsOprGe
-        pvEmit ucsOpcGeBool - ucsTypBool + eCalc, , -1
-    Case ucsOprAnd
-        pvEmit ucsOpcAndBool - ucsTypBool + eCalc, , -1
-    Case ucsOprOr
-        pvEmit ucsOpcOrBool - ucsTypBool + eCalc, , -1
-    Case ucsOprXor
-        pvEmit ucsOpcXorBool - ucsTypBool + eCalc, , -1
-    Case ucsOprEqv
-        pvEmit ucsOpcEqvBool - ucsTypBool + eCalc, , -1
-    Case ucsOprImp
-        pvEmit ucsOpcImpBool - ucsTypBool + eCalc, , -1
-    End Select
-End Sub
-
-Private Sub pvEmitCall(ByVal lNode As Long)
-    Dim lCallee         As Long
-    Dim lArg            As Long
-    Dim lSymbol         As Long
-    Dim lParam          As Long
-    Dim lCount          As Long
-    Dim lResult         As Long
-
-    lCallee = pvGetCallee(lNode)
-    lArg = pvGetArgument(lNode)
-    lSymbol = m_uTree.Nodes(lCallee).Symbol
-    If m_uTree.Nodes(lNode).DataType <> ucsTypNone Then
-        lResult = 1
-    End If
-    If (m_uTree.Nodes(lCallee).Flags And ucsFlgBuiltin) <> 0 Then
-        pvEmitBuiltin lSymbol, lArg, lResult
-        If GetBuiltinType(lSymbol) = LNG_TYPE_SAME Then
-            pvEmitConversion ucsTypVar, m_uTree.Nodes(lNode).DataType
-        End If
-        Exit Sub
-    ElseIf m_aSymbols(lSymbol).Kind = ucsSymConversion Then
-        pvEmitExpression lArg, m_aSymbols(lSymbol).DataType
-        Exit Sub
-    End If
-    lParam = m_uTree.Nodes(m_aSymbols(lSymbol).Node).FirstChild
-    Do While lArg <> 0
-        pvEmitArgument lArg, lParam
-        lCount = lCount + 1
-        lArg = m_uTree.Nodes(lArg).NextNode
-        lParam = m_uTree.Nodes(lParam).NextNode
-    Loop
-    pvEmit ucsOpcCall, m_aSymbols(lSymbol).Index, lResult - lCount
-End Sub
-
-Private Sub pvEmitBuiltin(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, ByVal lResult As Long)
-    Dim uBuiltin        As UcsBuiltinType
-    Dim lFirst          As Long
-    Dim lIdx            As Long
-
-    GetBuiltin eBuiltin, uBuiltin
-    lFirst = pvGetFirstParam(eBuiltin, lArg)
-    If lFirst > 0 Then
-        pvEmitConstant 1, ucsTypInt, ucsTypLong
-    End If
-    For lIdx = lFirst To uBuiltin.ParamCount - 1
-        If m_uTree.Nodes(lArg).Kind = 0 Or m_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
-            If uBuiltin.Params(lIdx).IsMissing Then
-                pvEmit ucsOpcPushSpecial, 2, 1
-            Else
-                pvEmitConstant uBuiltin.Params(lIdx).Value, uBuiltin.Params(lIdx).DataType, uBuiltin.Params(lIdx).DataType
-            End If
-        Else
-            pvEmitExpression lArg, uBuiltin.Params(lIdx).DataType
-        End If
-        If lArg <> 0 Then
-            lArg = m_uTree.Nodes(lArg).NextNode
-        End If
-    Next
-    pvEmit ucsOpcCallBuiltin, eBuiltin, lResult - uBuiltin.ParamCount
-End Sub
-
-Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
-    Dim eType           As UcsDataTypeEnum
-    Dim lSymbol         As Long
-    Dim lSlot           As Long
-
-    eType = m_uTree.Nodes(lParam).DataType
-    If pvIsPassedByRef(lArg, lParam) Then
-        lSymbol = m_uTree.Nodes(lArg).Symbol
-        If m_aSymbols(lSymbol).Kind = ucsSymGlobal Then
-            pvEmit ucsOpcPushGlobalRef, m_aSymbols(lSymbol).Index, 1
-        ElseIf m_aSymbols(lSymbol).IsByRef Then
-            pvEmit ucsOpcPushParamRef, m_aSymbols(lSymbol).Index, 1
-        Else
-            pvEmit ucsOpcPushLocalRef, m_aSymbols(lSymbol).Index, 1
-        End If
-        If m_uTree.Nodes(lArg).DataType <> eType Then
-            pvEmit ucsOpcRefToVar, m_uTree.Nodes(lArg).DataType
-            lSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_TEMP + pvCountTemps())
-            '--- a Variant that still refers to a variable would pass the new value on to it
-            pvEmit ucsOpcClearLocal, lSlot
-            pvEmit ucsOpcStoreLocalVar, lSlot, -1
-            pvEmit ucsOpcPushLocalRef, lSlot, 1
-        End If
-        Exit Sub
-    End If
-    pvEmitExpression lArg, eType
-    If (m_uTree.Nodes(lParam).Flags And ucsFlgByVal) = 0 Then
-        lSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_TEMP + pvCountTemps())
-        pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lSlot, -1
-        pvEmit ucsOpcPushLocalRef, lSlot, 1
-    End If
-End Sub
-
-Private Function pvCountTemps() As Long
-    Dim lIdx            As Long
-
-    For lIdx = m_uProc.LocalCount - 1 To 0 Step -1
-        If m_uProc.Locals(lIdx).Statement = m_uProc.StatementCount And m_uProc.Locals(lIdx).Role >= LNG_ROLE_TEMP Then
-            pvCountTemps = pvCountTemps + 1
-        End If
-    Next
-End Function
-
-Private Sub pvEmitLoad(ByVal lSymbol As Long)
-    With m_aSymbols(lSymbol)
-        If .Kind = ucsSymGlobal Then
-            pvEmit ucsOpcLoadGlobalBool - ucsTypBool + .DataType, .Index, 1
-        ElseIf .IsByRef Then
-            pvEmit ucsOpcLoadRefBool - ucsTypBool + .DataType, .Index, 1
-        Else
-            pvEmit ucsOpcLoadLocalBool - ucsTypBool + .DataType, .Index, 1
-        End If
-    End With
-End Sub
-
-Private Sub pvEmitStore(ByVal lSymbol As Long)
-    With m_aSymbols(lSymbol)
-        If .Kind = ucsSymGlobal Then
-            pvEmit ucsOpcStoreGlobalBool - ucsTypBool + .DataType, .Index, -1
-        ElseIf .IsByRef Then
-            pvEmit ucsOpcStoreRefBool - ucsTypBool + .DataType, .Index, -1
-        Else
-            pvEmit ucsOpcStoreLocalBool - ucsTypBool + .DataType, .Index, -1
-        End If
-    End With
-End Sub
-
-Private Sub pvEmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum)
-    If eFrom <> eTo Then
-        pvEmit ucsOpcConvBool - ucsTypBool + eTo, eFrom
-    End If
-End Sub
-
-Private Sub pvEmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal eTarget As UcsDataTypeEnum)
-    Dim vTyped          As Variant
-
-    vTyped = vValue
-    If eType <> eTarget Then
-        If pvConvertConstant(vTyped, eType, eTarget) Then
-            eType = eTarget
-        End If
-    End If
-    Select Case eType
-    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong
-        pvEmit ucsOpcPushBool - ucsTypBool + eType, CLng(vTyped), 1
-    Case ucsTypVar
-        pvEmit ucsOpcPushSpecial, Abs(IsNull(vTyped)), 1
-    Case Else
-        pvEmit ucsOpcPushBool - ucsTypBool + eType, pvAddConstant(vTyped), 1
-    End Select
-    pvEmitConversion eType, eTarget
-End Sub
-
-'--- converts whole numbers and floating point literals that fit, the rest is left for run time
-Private Function pvConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum) As Boolean
-    Select Case eFrom
-    Case ucsTypByte, ucsTypInt, ucsTypLong
-        pvConvertConstant = True
-        Select Case eTo
-        Case ucsTypByte
-            pvConvertConstant = (vValue >= 0 And vValue <= 255)
-            If pvConvertConstant Then
-                vValue = CByte(vValue)
-            End If
-        Case ucsTypInt
-            pvConvertConstant = (vValue >= -32768 And vValue <= 32767)
-            If pvConvertConstant Then
-                vValue = CInt(vValue)
-            End If
-        Case ucsTypLong
-            vValue = CLng(vValue)
-        Case ucsTypSng
-            vValue = CSng(vValue)
-        Case ucsTypDbl
-            vValue = CDbl(vValue)
-        Case ucsTypCur
-            vValue = CCur(vValue)
-        Case Else
-            pvConvertConstant = False
-        End Select
-    Case ucsTypDbl
-        If eTo = ucsTypSng Then
-            pvConvertConstant = (Abs(vValue) < 3E+38)
-            If pvConvertConstant Then
-                vValue = CSng(vValue)
-            End If
-        ElseIf eTo = ucsTypCur Then
-            pvConvertConstant = (Abs(vValue) < 900000000000000#)
-            If pvConvertConstant Then
-                vValue = CCur(vValue)
-            End If
-        End If
-    End Select
-End Function
-
-Private Function pvAddConstant(vValue As Variant) As Long
-    Dim lIdx            As Long
-
-    For lIdx = 0 To m_uProc.ConstantCount - 1
-        If VarType(m_uProc.Constants(lIdx)) = VarType(vValue) Then
-            If m_uProc.Constants(lIdx) = vValue Then
-                pvAddConstant = lIdx
-                Exit Function
-            End If
-        End If
-    Next
-    If m_uProc.ConstantCount > UBound(m_uProc.Constants) Then
-        ReDim Preserve m_uProc.Constants(0 To 2 * m_uProc.ConstantCount - 1) As Variant
-    End If
-    m_uProc.Constants(m_uProc.ConstantCount) = vValue
-    pvAddConstant = m_uProc.ConstantCount
-    m_uProc.ConstantCount = m_uProc.ConstantCount + 1
-End Function
-
-Private Sub pvEmit(ByVal eOpcode As UcsOpcodeEnum, Optional ByVal Operand As Long, Optional ByVal StackChange As Long)
-    If m_uProc.CodeSize + 2 > UBound(m_uProc.Code) Then
-        ReDim Preserve m_uProc.Code(0 To 2 * UBound(m_uProc.Code) + 1) As Long
-    End If
-    m_uProc.Code(m_uProc.CodeSize) = eOpcode
-    m_uProc.CodeSize = m_uProc.CodeSize + 1
-    If GetOpcodeOperand(eOpcode) <> ucsOpdNone Then
-        m_uProc.Code(m_uProc.CodeSize) = Operand
-        m_uProc.CodeSize = m_uProc.CodeSize + 1
-    End If
-    m_lStack = m_lStack + StackChange
-    If m_lStack > m_uProc.MaxStack Then
-        m_uProc.MaxStack = m_lStack
-    End If
-End Sub
-
-Private Sub pvEmitJump(ByVal eOpcode As UcsOpcodeEnum, ByVal lLabel As Long, Optional ByVal StackChange As Long)
-    pvEmit eOpcode, , StackChange
-    m_lFixups = m_lFixups + 1
-    If m_lFixups > UBound(m_aFixups) Then
-        ReDim Preserve m_aFixups(1 To 2 * m_lFixups) As UcsFixupType
-    End If
-    m_aFixups(m_lFixups).Position = m_uProc.CodeSize - 1
-    m_aFixups(m_lFixups).Label = lLabel
-End Sub
-
-Private Function pvAddLabel() As Long
-    m_lLabels = m_lLabels + 1
-    If m_lLabels > UBound(m_aLabels) Then
-        ReDim Preserve m_aLabels(1 To 2 * m_lLabels) As Long
-    End If
-    pvAddLabel = m_lLabels
-End Function
-
-Private Sub pvPlaceLabel(ByVal lLabel As Long)
-    m_aLabels(lLabel) = m_uProc.CodeSize
-End Sub

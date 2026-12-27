@@ -190,7 +190,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `Console.WriteError` |  | String [""] |
 | `Console.WriteLine` |  | String [""] |
 | `Debug.Assert` |  | Boolean |
-| `Debug.Print` |  | String [""] |
+| `Debug.Print` |  | ParamArray, Boolean |
 | `Erl` | Long |  |
 | `Err.Clear` |  |  |
 | `Err.Description` | String |  |

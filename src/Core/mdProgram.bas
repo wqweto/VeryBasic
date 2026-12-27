@@ -20,6 +20,8 @@ Public Type UcsVariable
     IsByRef             As Boolean
     Statement           As Long
     Role                As Long
+    IsOptional          As Boolean
+    Value               As Variant
 End Type
 
 '--- Skip is set for the first statement after an Else or ElseIf on line SkipLine. It is the statement after
@@ -32,9 +34,64 @@ Public Type UcsStatement
     SkipLine            As Long
 End Type
 
+Public Enum UcsTypeKindEnum
+    ucsKndNone = 0
+    ucsKndRecord
+    ucsKndClass
+    ucsKndArray
+    ucsKndFixedString
+    ucsKndExternal
+End Enum
+
+'--- the values are those of IDispatch
+Public Enum UcsMemberEnum
+    ucsMbrMethod = 1
+    ucsMbrGet = 2
+    ucsMbrLet = 4
+    ucsMbrSet = 8
+End Enum
+
+'--- NameId is known only to the compiler
+Public Type UcsFieldType
+    Name                As String
+    NameId              As Long
+    DataType            As UcsDataTypeEnum
+    Offset              As Long
+    IsPublic            As Boolean
+    IsNew               As Boolean
+End Type
+
+Public Type UcsMethodType
+    Name                As String
+    Kind                As UcsMemberEnum
+    Procedure           As Long
+    IsPublic            As Boolean
+    IsDefault           As Boolean
+End Type
+
+'--- a type of the program. Bounds has the lower and upper bound of each dimension, none for a dynamic array
+Public Type UcsTypeInfo
+    Kind                As UcsTypeKindEnum
+    Name                As String
+    Size                As Long
+    Align               As Long
+    IsOwned             As Boolean
+    ElementType         As UcsDataTypeEnum
+    Bounds()            As Long
+    DimCount            As Long
+    Length              As Long
+    Fields()            As UcsFieldType
+    FieldCount          As Long
+    Methods()           As UcsMethodType
+    MethodCount         As Long
+    Initialize          As Long
+    Terminate           As Long
+End Type
+
 '--- slots are numbered from 0: parameters, then the result of a function, then other locals
 Public Type UcsProcedure
     Name                As String
+    File                As Long
     Code()              As Long
     CodeSize            As Long
     Statements()        As UcsStatement
@@ -52,12 +109,14 @@ Public Type UcsProcedure
 End Type
 
 Public Type UcsProgram
-    FileName            As String
+    Files()             As String
     Procedures()        As UcsProcedure
     ProcedureCount      As Long
     Globals()           As UcsVariable
     GlobalCount         As Long
     StartProcedure      As Long
+    Types()             As UcsTypeInfo
+    TypeCount           As Long
 End Type
 
 '--- IsMissing is set when a Variant without a value is passed for an argument that is left out
@@ -85,11 +144,14 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- numbers of the types in the table of the program
+Public Const LNG_TYPE_FIRST             As Long = 64
+Public Const LNG_TYPE_FACTOR            As Long = 65536
 '--- types that only built-in functions have: that of the argument, String(), an address, all other arguments
-Public Const LNG_TYPE_SAME              As Long = 100
-Public Const LNG_TYPE_STRINGS           As Long = 101
-Public Const LNG_TYPE_REF               As Long = 102
-Public Const LNG_TYPE_ARGUMENTS         As Long = 103
+Public Const LNG_TYPE_SAME              As Long = -2
+Public Const LNG_TYPE_STRINGS           As Long = -3
+Public Const LNG_TYPE_REF               As Long = -4
+Public Const LNG_TYPE_ARGUMENTS         As Long = -5
 
 Private m_aBuiltins()               As UcsBuiltinType
 Private m_lBuiltins                 As Long

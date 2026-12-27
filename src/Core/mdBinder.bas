@@ -1,0 +1,1232 @@
+Attribute VB_Name = "mdBinder"
+'=========================================================================
+'
+' VeryBasic
+'
+' Finds what the names in an expression stand for and the types of all its
+' parts. The nodes are changed to a form that is simple to emit
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+'--- what the result of an expression is for
+Public Enum UcsBindEnum
+    ucsBndValue = 0
+    ucsBndCall
+    ucsBndLet
+    ucsBndSet
+End Enum
+
+'--- how a node is reached, the first five have an address. Always a Call node from Procedure on
+Public Enum UcsAccessEnum
+    ucsAccNone = 0
+    ucsAccVariable
+    ucsAccOwnField
+    ucsAccField
+    ucsAccElement
+    ucsAccMember
+    ucsAccProcedure
+    ucsAccMethod
+    ucsAccBuiltin
+    ucsAccConversion
+    ucsAccLate
+    ucsAccLateIndex
+End Enum
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_MAX_DEFAULTS          As Long = 5
+
+'--- the procedure that is compiled now, its name also stands for the result
+Public g_lProcSymbol                As Long
+Public g_lResultSymbol              As Long
+Public g_lMeSymbol                  As Long
+Public g_lWithSymbol                As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- constants
+
+Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
+    Dim lUnit           As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim bScope          As Boolean
+    Dim lExpr           As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim vValue          As Variant
+
+    Select Case g_aSymbols(lSymbol).State
+    Case ucsStaDone
+        EvaluateConstant = True
+        Exit Function
+    Case ucsStaFailed
+        g_bFailed = True
+        Exit Function
+    Case ucsStaBusy
+        ReportError ucsErrNotConstant, g_aSymbols(lSymbol).Node
+        Exit Function
+    End Select
+    g_aSymbols(lSymbol).State = ucsStaBusy
+    lUnit = g_lUnit
+    eClass = g_eClass
+    bScope = g_bModuleScope
+    g_lUnit = g_aSymbols(lSymbol).Unit
+    g_eClass = g_aSymbols(lSymbol).Owner
+    '--- a constant of the module does not see the names of the procedure that uses it
+    g_bModuleScope = (FindLocal(g_aSymbols(lSymbol).NameId) <> lSymbol)
+    lExpr = g_uTree.Nodes(g_aSymbols(lSymbol).Node).FirstChild
+    eType = g_aSymbols(lSymbol).DataType
+    If lExpr <> 0 Then
+        EvaluateConstant = EvaluateNode(lExpr, eType, vValue)
+    ElseIf g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind = ucsNodConstant And eType = ucsTypLong Then
+        '--- a member of an enum, Index is the one before it
+        vValue = 0&
+        EvaluateConstant = True
+        If g_aSymbols(lSymbol).Index <> 0 Then
+            EvaluateConstant = EvaluateConstant(g_aSymbols(lSymbol).Index)
+            If EvaluateConstant Then
+                vValue = CLng(g_aSymbols(g_aSymbols(lSymbol).Index).Value) + 1
+            End If
+        End If
+    End If
+    If EvaluateConstant Then
+        If eType = ucsTypNone Or eType = ucsTypVar Then
+            eType = GetVariantType(VarType(vValue))
+        End If
+        g_aSymbols(lSymbol).DataType = eType
+        g_aSymbols(lSymbol).Value = vValue
+        g_aSymbols(lSymbol).State = ucsStaDone
+    Else
+        g_aSymbols(lSymbol).State = ucsStaFailed
+    End If
+    g_lUnit = lUnit
+    g_eClass = eClass
+    g_bModuleScope = bScope
+End Function
+
+'--- the value of a constant expression, with ucsTypNone it keeps its own type
+Public Function EvaluateNode(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum, vValue As Variant) As Boolean
+    Dim eError          As UcsErrorEnum
+
+    If lExpr = 0 Then
+        Exit Function
+    ElseIf Not BindValue(lExpr) Then
+        Exit Function
+    ElseIf Not IsConstantExpression(lExpr) Then
+        ReportError ucsErrNotConstant, lExpr
+        Exit Function
+    End If
+    If eType = ucsTypNone Then
+        eType = g_uTree.Nodes(lExpr).DataType
+    End If
+    eError = EvaluateExpression(lExpr, eType, vValue)
+    If eError = ucsErrNone Then
+        EvaluateNode = True
+    Else
+        ReportError ucsErrConstantFailed, lExpr, Param:=GetErrorText(eError)
+    End If
+End Function
+
+Public Function IsConstantExpression(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
+        IsConstantExpression = True
+        Exit Function
+    End If
+    Select Case g_uTree.Nodes(lNode).Kind
+    Case ucsNodParen, ucsNodUnary, ucsNodBinary
+        lChild = g_uTree.Nodes(lNode).FirstChild
+        Do While lChild <> 0
+            If Not IsConstantExpression(lChild) Then
+                Exit Function
+            End If
+            lChild = g_uTree.Nodes(lChild).NextNode
+        Loop
+        IsConstantExpression = True
+    End Select
+End Function
+
+'--- expressions
+
+'--- objects stay objects, see BindValue
+Public Function BindExpression(ByVal lNode As Long, Optional ByVal Mode As UcsBindEnum) As Boolean
+    Dim lChild          As Long
+
+    If lNode = 0 Then
+        Exit Function
+    End If
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Select Case g_uTree.Nodes(lNode).Kind
+    Case ucsNodLiteral
+        g_uTree.Nodes(lNode).Flags = ucsFlgConstant
+        BindExpression = True
+    Case ucsNodParen
+        BindExpression = BindValue(lChild)
+        If BindExpression Then
+            g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lChild).DataType
+        End If
+    Case ucsNodUnary
+        If pvBindScalar(lChild) Then
+            pvBindUnary lNode, lChild
+            BindExpression = True
+        End If
+    Case ucsNodBinary
+        BindExpression = pvBindBinary(lNode, lChild)
+    Case ucsNodName, ucsNodCall, ucsNodMember, ucsNodWithTarget, ucsNodMe
+        BindExpression = pvBindPath(lNode, Mode)
+    Case ucsNodNothing
+        g_uTree.Nodes(lNode).DataType = ucsTypObj
+        BindExpression = True
+    Case ucsNodNew
+        g_uTree.Nodes(lNode).DataType = ResolveType(g_uTree.Nodes(lNode).TypeNode)
+        BindExpression = CheckCreatable(g_uTree.Nodes(lNode).DataType, g_uTree.Nodes(lNode).TypeNode)
+    Case ucsNodTypeOf
+        If BindExpression(lChild) Then
+            If GetSlot(g_uTree.Nodes(lChild).DataType) <> ucsTypObj And g_uTree.Nodes(lChild).DataType <> ucsTypVar Then
+                ReportError ucsErrWrongType, lChild, Param:=GetTypeText(ucsTypObj)
+            ElseIf ResolveType(g_uTree.Nodes(lNode).TypeNode) <> ucsTypNone Then
+                g_uTree.Nodes(lNode).DataType = ucsTypBool
+                BindExpression = CheckClass(g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType, g_uTree.Nodes(lNode).TypeNode)
+            End If
+        End If
+    Case ucsNodAddressOf
+        ReportUnsupported lNode
+    Case Else
+        ReportError ucsErrExpected, lNode, Param:="expression"
+    End Select
+End Function
+
+'--- an object is replaced by its default member
+Public Function BindValue(ByVal lNode As Long) As Boolean
+    Dim lIdx            As Long
+
+    BindValue = BindExpression(lNode)
+    Do While BindValue And lIdx < LNG_MAX_DEFAULTS
+        If GetSlot(g_uTree.Nodes(lNode).DataType) <> ucsTypObj Then
+            Exit Do
+        End If
+        BindValue = pvBindDefault(lNode, ucsBndValue)
+        lIdx = lIdx + 1
+    Loop
+End Function
+
+'--- for operands: no arrays and UDTs
+Private Function pvBindScalar(ByVal lNode As Long) As Boolean
+    If BindValue(lNode) Then
+        Select Case GetSlot(g_uTree.Nodes(lNode).DataType)
+        Case ucsTypRec, ucsTypArr
+            If GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndFixedString Then
+                pvBindScalar = True
+            Else
+                ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
+            End If
+        Case Else
+            pvBindScalar = True
+        End Select
+    End If
+End Function
+
+Public Function CheckClass(ByVal eType As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
+    If eType <> ucsTypNone Then
+        CheckClass = (GetSlot(eType) = ucsTypObj)
+        If Not CheckClass Then
+            ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypObj)
+        End If
+    End If
+End Function
+
+Public Function CheckCreatable(ByVal eType As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
+    If CheckClass(eType, lNode) Then
+        CheckCreatable = (eType <> ucsTypObj)
+        If Not CheckCreatable Then
+            ReportError ucsErrWrongType, lNode, Param:="class"
+        End If
+    End If
+End Function
+
+Private Function pvBindBinary(ByVal lNode As Long, ByVal lLeft As Long) As Boolean
+    Dim lRight          As Long
+    Dim eOperator       As UcsOperatorEnum
+    Dim eCalc           As UcsDataTypeEnum
+    Dim eResult         As UcsDataTypeEnum
+    Dim bResult         As Boolean
+
+    If lLeft <> 0 Then
+        lRight = g_uTree.Nodes(lLeft).NextNode
+    End If
+    If lRight = 0 Then
+        Exit Function
+    End If
+    eOperator = g_uTree.Nodes(lNode).Operator
+    If eOperator = ucsOprIs Then
+        bResult = pvBindObject(lLeft)
+        bResult = pvBindObject(lRight) And bResult
+        g_uTree.Nodes(lNode).DataType = ucsTypBool
+    Else
+        bResult = pvBindScalar(lLeft)
+        bResult = pvBindScalar(lRight) And bResult
+        If eOperator = ucsOprLike Then
+            g_uTree.Nodes(lNode).DataType = ucsTypBool
+        ElseIf bResult Then
+            GetBinaryTypes eOperator, GetValueType(lLeft), GetValueType(lRight), eCalc, eResult
+            g_uTree.Nodes(lNode).DataType = eResult
+        End If
+    End If
+    pvBindBinary = bResult
+End Function
+
+Private Function pvBindObject(ByVal lNode As Long) As Boolean
+    If BindExpression(lNode) Then
+        pvBindObject = CheckConversion(lNode, ucsTypObj)
+    End If
+End Function
+
+'--- the type a value has on the stack
+Public Function GetValueType(ByVal lNode As Long) As UcsDataTypeEnum
+    GetValueType = g_uTree.Nodes(lNode).DataType
+    If GetKind(GetValueType) = ucsKndFixedString Then
+        GetValueType = ucsTypStr
+    End If
+End Function
+
+Private Sub pvBindUnary(ByVal lNode As Long, ByVal lOperand As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    eType = GetUnaryType(g_uTree.Nodes(lNode).Operator, GetValueType(lOperand))
+    g_uTree.Nodes(lNode).DataType = eType
+    If g_uTree.Nodes(lNode).Operator <> ucsOprNeg Or (g_uTree.Nodes(lOperand).Flags And ucsFlgConstant) = 0 Then
+        Exit Sub
+    End If
+    '--- the lowest whole numbers have no positive counterpart
+    Select Case eType
+    Case ucsTypInt
+        If g_uTree.Nodes(lOperand).Value = -32768 Or g_uTree.Nodes(lOperand).DataType <> ucsTypInt Then
+            Exit Sub
+        End If
+    Case ucsTypLong
+        If g_uTree.Nodes(lOperand).Value = &H80000000 Then
+            Exit Sub
+        End If
+    Case ucsTypSng, ucsTypDbl
+        If g_uTree.Nodes(lOperand).DataType = ucsTypStr Then
+            Exit Sub
+        End If
+    Case Else
+        Exit Sub
+    End Select
+    g_uTree.Nodes(lNode).Value = -g_uTree.Nodes(lOperand).Value
+    g_uTree.Nodes(lNode).Flags = ucsFlgConstant
+End Sub
+
+'--- False with an error if a value of the node can never have the type
+Public Function CheckConversion(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnum) As Boolean
+    CheckConversion = CanConvert(g_uTree.Nodes(lNode).DataType, eTo, lNode)
+    If Not CheckConversion Then
+        ReportError ucsErrWrongType, lNode, Param:=GetTypeTitle(eTo)
+    End If
+End Function
+
+Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
+    Dim eFromSlot       As UcsDataTypeEnum
+    Dim eToSlot         As UcsDataTypeEnum
+
+    If GetKind(eFrom) = ucsKndFixedString Then
+        eFrom = ucsTypStr
+    End If
+    If GetKind(eTo) = ucsKndFixedString Then
+        eTo = ucsTypStr
+    End If
+    eFromSlot = GetSlot(eFrom)
+    eToSlot = GetSlot(eTo)
+    If eFrom = eTo Then
+        CanConvert = True
+    ElseIf eFromSlot = ucsTypRec Or eToSlot = ucsTypRec Then
+        CanConvert = False
+    ElseIf eFromSlot = ucsTypVar Or eToSlot = ucsTypVar Then
+        CanConvert = pvHasVariant(eFrom) And pvHasVariant(eTo)
+    ElseIf eFromSlot = ucsTypObj And eToSlot = ucsTypObj Then
+        '--- two classes of the program have nothing in common
+        CanConvert = True
+        If GetKind(eFrom) = ucsKndClass And GetKind(eTo) = ucsKndClass Then
+            CanConvert = (g_uTree.Nodes(lNode).Kind = ucsNodNothing)
+        End If
+    ElseIf eFromSlot = ucsTypArr And eToSlot = ucsTypArr Then
+        CanConvert = (GetElement(eFrom) = GetElement(eTo))
+    ElseIf eFromSlot = ucsTypArr Then
+        CanConvert = (GetElement(eFrom) = ucsTypByte And eTo = ucsTypStr)
+    ElseIf eToSlot = ucsTypArr Then
+        CanConvert = (GetElement(eTo) = ucsTypByte And eFrom = ucsTypStr)
+    Else
+        CanConvert = (eFromSlot <> ucsTypObj And eToSlot <> ucsTypObj)
+    End If
+End Function
+
+'--- arrays of UDTs and of fixed-length strings do not fit in a Variant
+Private Function pvHasVariant(ByVal eType As UcsDataTypeEnum) As Boolean
+    pvHasVariant = True
+    If GetSlot(eType) = ucsTypArr Then
+        pvHasVariant = (GetSlot(GetElement(eType)) <> ucsTypRec)
+    End If
+End Function
+
+Public Function HasAddress(ByVal lNode As Long) As Boolean
+    HasAddress = (g_uTree.Nodes(lNode).Access >= ucsAccVariable And g_uTree.Nodes(lNode).Access <= ucsAccMember)
+End Function
+
+'--- fields of other objects are not passed themselves, as in VB6
+Public Function IsPassedByRef(ByVal lNode As Long) As Boolean
+    IsPassedByRef = (g_uTree.Nodes(lNode).Access >= ucsAccVariable And g_uTree.Nodes(lNode).Access <= ucsAccElement)
+    If IsPassedByRef And g_lMeSymbol <> 0 Then
+        IsPassedByRef = (g_uTree.Nodes(lNode).Symbol <> g_lMeSymbol)
+    End If
+End Function
+
+'--- names, members and calls
+
+'--- the node is the name, or a Call with the name first and the arguments behind it
+Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lCallee         As Long
+    Dim lSymbol         As Long
+
+    lCallee = lNode
+    If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
+        lCallee = g_uTree.Nodes(lNode).FirstChild
+    End If
+    Select Case g_uTree.Nodes(lCallee).Kind
+    Case ucsNodName
+        lSymbol = FindSymbol(g_uTree.Nodes(lCallee).NameId, lCallee)
+        If lSymbol <> 0 Then
+            pvBindPath = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+        End If
+    Case ucsNodMember
+        pvBindPath = pvBindMember(lNode, lCallee, eMode)
+    Case ucsNodMe
+        If g_lMeSymbol = 0 Then
+            ReportError ucsErrOutsideClass, lCallee, Param:="Me"
+        Else
+            pvBindPath = pvBindSymbol(lNode, lCallee, g_lMeSymbol, eMode)
+        End If
+    Case ucsNodWithTarget
+        If g_lWithSymbol = 0 Then
+            ReportError ucsErrOutsideWith, lCallee
+        ElseIf g_aSymbols(g_lWithSymbol).DataType = ucsTypNone Then
+            g_bFailed = True
+        Else
+            pvBindPath = pvBindSymbol(lNode, lCallee, g_lWithSymbol, eMode)
+        End If
+    Case Else
+        If BindExpression(lCallee) Then
+            pvBindPath = pvFinishPath(lNode, lCallee, eMode)
+        End If
+    End Select
+End Function
+
+Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim eBuiltin        As UcsBuiltinEnum
+    Dim sPrefix         As String
+
+    If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And (lNode = lCallee Or eMode = ucsBndLet) Then
+        lSymbol = g_lResultSymbol
+    End If
+    Select Case g_aSymbols(lSymbol).Kind
+    Case ucsSymLocal, ucsSymGlobal, ucsSymField
+        If g_aSymbols(lSymbol).DataType = ucsTypNone Then
+            g_bFailed = True
+            Exit Function
+        End If
+        g_uTree.Nodes(lCallee).Symbol = lSymbol
+        g_uTree.Nodes(lCallee).DataType = g_aSymbols(lSymbol).DataType
+        g_uTree.Nodes(lCallee).Access = ucsAccVariable
+        If g_aSymbols(lSymbol).Kind = ucsSymField Then
+            g_uTree.Nodes(lCallee).Access = ucsAccOwnField
+            g_uTree.Nodes(lCallee).Index = g_aSymbols(lSymbol).Owner * LNG_TYPE_FACTOR + g_aSymbols(lSymbol).Index
+        End If
+        If g_aSymbols(lSymbol).IsNew Then
+            g_uTree.Nodes(lCallee).Flags = g_uTree.Nodes(lCallee).Flags Or ucsFlgNew
+        End If
+        If (lSymbol = g_lMeSymbol Or lSymbol = g_lWithSymbol) And lNode = lCallee And eMode = ucsBndSet Then
+            ReportError ucsErrReadOnly, lCallee, Param:=GetNodeName(lCallee)
+        Else
+            pvBindSymbol = pvFinishPath(lNode, lCallee, eMode)
+        End If
+    Case ucsSymConstant
+        If lNode = lCallee And eMode >= ucsBndLet Then
+            ReportError ucsErrNotVariable, lCallee, Param:=GetNodeName(lCallee)
+        ElseIf EvaluateConstant(lSymbol) Then
+            g_uTree.Nodes(lCallee).DataType = g_aSymbols(lSymbol).DataType
+            g_uTree.Nodes(lCallee).Value = g_aSymbols(lSymbol).Value
+            g_uTree.Nodes(lCallee).Flags = ucsFlgConstant
+            pvBindSymbol = pvFinishPath(lNode, lCallee, eMode)
+        End If
+    Case ucsSymProcedure
+        pvBindSymbol = pvBindInvoke(lNode, lCallee, lSymbol, eMode)
+    Case ucsSymBuiltin
+        If eMode >= ucsBndLet And lNode <> lCallee Then
+            '--- the Mid statement
+            eBuiltin = FindBuiltin("Let:" & GetNodeName(lCallee))
+        ElseIf eMode < ucsBndLet Then
+            eBuiltin = g_aSymbols(lSymbol).Index
+        End If
+        pvBindSymbol = pvBindBuiltin(lNode, lCallee, eBuiltin, eMode)
+    Case ucsSymModule
+        '--- Err alone is its number
+        If eMode >= ucsBndLet Then
+            sPrefix = "Let:"
+        End If
+        eBuiltin = FindBuiltin(sPrefix & GetNodeName(lCallee) & ".Number")
+        pvBindSymbol = pvBindBuiltin(lNode, lCallee, eBuiltin, eMode)
+    Case ucsSymConversion
+        pvBindSymbol = pvBindConversion(lNode, lCallee, lSymbol, eMode)
+    Case Else
+        ReportError ucsErrNotVariable, lCallee, Param:=GetNodeName(lCallee)
+    End Select
+End Function
+
+Private Function pvBindConversion(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lArg            As Long
+
+    If lNode <> lCallee Then
+        lArg = g_uTree.Nodes(lCallee).NextNode
+    End If
+    If eMode >= ucsBndLet Then
+        ReportError ucsErrNotVariable, lCallee, Param:=GetNodeName(lCallee)
+    ElseIf lArg = 0 Then
+        ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+    ElseIf g_uTree.Nodes(lArg).NextNode <> 0 Then
+        ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+    ElseIf BindValue(lArg) Then
+        g_uTree.Nodes(lNode).Access = ucsAccConversion
+        g_uTree.Nodes(lNode).DataType = g_aSymbols(lSymbol).DataType
+        pvBindConversion = CheckConversion(lArg, g_aSymbols(lSymbol).DataType)
+    End If
+End Function
+
+'--- a value is known. Without a Call it is all there is, otherwise the arguments are its indexes
+Private Function pvFinishPath(ByVal lNode As Long, ByVal lCallee As Long, ByVal eMode As UcsBindEnum) As Boolean
+    If lNode <> lCallee Then
+        pvFinishPath = pvBindIndex(lNode, lCallee, eMode)
+    ElseIf eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
+        pvFinishPath = pvBindDefault(lNode, eMode)
+    ElseIf eMode = ucsBndCall Then
+        If g_uTree.Nodes(lNode).Access <= ucsAccMember Then
+            ReportError ucsErrNotProcedure, lNode, Param:=GetNodeName(lNode)
+        Else
+            pvFinishPath = True
+        End If
+    ElseIf eMode >= ucsBndLet And g_uTree.Nodes(lNode).Access = ucsAccNone Then
+        ReportError ucsErrNotVariable, lNode, Param:=GetNodeName(lNode)
+    Else
+        pvFinishPath = True
+    End If
+End Function
+
+Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim eType           As UcsDataTypeEnum
+    Dim lArg            As Long
+    Dim lCount          As Long
+    Dim lSymbol         As Long
+
+    eType = g_uTree.Nodes(lCallee).DataType
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    If eMode = ucsBndCall And (lArg = 0 Or GetSlot(eType) <> ucsTypObj) Then
+        ReportError IIf(GetSlot(eType) = ucsTypArr, ucsErrNotProcedure, IIf(eType = ucsTypVar, ucsErrNotProcedure, ucsErrNotArray)), lCallee, Param:=GetNodeName(lCallee)
+        Exit Function
+    End If
+    Select Case GetSlot(eType)
+    Case ucsTypArr
+        If lArg = 0 Then
+            '--- empty parentheses stand for the whole array
+            UnwrapNode lNode
+            pvBindIndex = True
+            Exit Function
+        End If
+        pvBindIndex = True
+        Do While lArg <> 0
+            If Not BindValue(lArg) Then
+                pvBindIndex = False
+            ElseIf Not CheckConversion(lArg, ucsTypLong) Then
+                pvBindIndex = False
+            End If
+            lCount = lCount + 1
+            lArg = g_uTree.Nodes(lArg).NextNode
+        Loop
+        If g_uOutput.Types(eType).DimCount > 0 And g_uOutput.Types(eType).DimCount <> lCount Then
+            ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+            pvBindIndex = False
+        End If
+        g_uTree.Nodes(lNode).Access = ucsAccElement
+        g_uTree.Nodes(lNode).Index = lCount
+        g_uTree.Nodes(lNode).DataType = GetElement(eType)
+        g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
+        g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or (g_uTree.Nodes(lCallee).Flags And ucsFlgNew)
+        If pvBindIndex And eMode = ucsBndLet And GetSlot(GetElement(eType)) = ucsTypObj Then
+            pvBindIndex = pvBindDefault(lNode, eMode)
+        End If
+    Case ucsTypVar
+        If lArg = 0 Then
+            UnwrapNode lNode
+            pvBindIndex = True
+        Else
+            pvBindIndex = pvBindLate(lNode, lCallee, ucsAccLateIndex)
+        End If
+    Case ucsTypObj
+        If GetKind(eType) = ucsKndClass Then
+            lSymbol = FindDefaultMember(eType)
+            If lSymbol = 0 Then
+                ReportError ucsErrNoField, lCallee, Param:="Item"
+            Else
+                lCallee = pvWrapDefault(lCallee, lSymbol)
+                pvBindIndex = pvBindClassMember(lNode, g_uTree.Nodes(lNode).FirstChild, lSymbol, eMode)
+            End If
+        Else
+            pvBindIndex = pvBindLate(lNode, lCallee, ucsAccLateIndex)
+        End If
+    Case Else
+        ReportError ucsErrNotArray, lCallee, Param:=GetNodeName(lCallee)
+    End Select
+End Function
+
+'--- the node becomes the default member of what it was
+Private Function pvWrapDefault(ByVal lNode As Long, ByVal lSymbol As Long) As Long
+    pvWrapDefault = WrapNode(lNode, ucsNodMember)
+    g_uTree.Nodes(lNode).NameId = g_aSymbols(lSymbol).NameId
+End Function
+
+Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim eType           As UcsDataTypeEnum
+    Dim lSymbol         As Long
+
+    eType = g_uTree.Nodes(lNode).DataType
+    If g_uTree.Nodes(lNode).Kind = ucsNodNothing Then
+        ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
+    ElseIf GetKind(eType) = ucsKndClass Then
+        lSymbol = FindDefaultMember(eType)
+        If lSymbol = 0 Then
+            ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
+        Else
+            pvWrapDefault lNode, lSymbol
+            pvBindDefault = pvBindClassMember(lNode, lNode, lSymbol, eMode)
+        End If
+    Else
+        pvBindDefault = pvBindLate(lNode, WrapNode(lNode, ucsNodCall), ucsAccLateIndex)
+    End If
+End Function
+
+'--- a member that is found when the program runs
+Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum) As Boolean
+    Dim lArg            As Long
+    Dim lValue          As Long
+    Dim bNamed          As Boolean
+
+    pvBindLate = True
+    If lNode = lCallee Then
+        lCallee = WrapNode(lNode, ucsNodCall)
+    End If
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    Do While lArg <> 0
+        lValue = lArg
+        If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+            g_uTree.Nodes(lArg).Kind = ucsNodParen
+        ElseIf g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+            lValue = g_uTree.Nodes(lArg).FirstChild
+            bNamed = True
+        ElseIf bNamed Then
+            ReportError ucsErrExpected, lArg, Param:="named argument"
+            pvBindLate = False
+        End If
+        If g_uTree.Nodes(lValue).Kind <> ucsNodOmitted Then
+            If Not BindExpression(lValue) Then
+                pvBindLate = False
+            ElseIf Not CheckConversion(lValue, ucsTypVar) Then
+                pvBindLate = False
+            End If
+        End If
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    g_uTree.Nodes(lNode).Access = eAccess
+    g_uTree.Nodes(lNode).DataType = ucsTypVar
+    g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
+End Function
+
+Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lBase           As Long
+    Dim lName           As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lSymbol         As Long
+
+    lBase = g_uTree.Nodes(lCallee).FirstChild
+    lName = g_uTree.Nodes(lCallee).NameId
+    If g_uTree.Nodes(lBase).Kind = ucsNodName Then
+        lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
+        If lSymbol = 0 Then
+            pvBindMember = pvBindQualified(lNode, lCallee, lBase, eMode)
+            Exit Function
+        ElseIf g_aSymbols(lSymbol).Kind = ucsSymModule Then
+            pvBindMember = pvBindBuiltin(lNode, lCallee, FindBuiltin(IIf(eMode >= ucsBndLet, "Let:", vbNullString) & GetNodeName(lBase) & "." & GetNameText(lName)), eMode)
+            Exit Function
+        ElseIf g_aSymbols(lSymbol).Kind = ucsSymUnit Then
+            pvBindMember = pvBindUnitMember(lNode, lCallee, g_aSymbols(lSymbol).Index, eMode)
+            Exit Function
+        End If
+    End If
+    If Not BindExpression(lBase) Then
+        Exit Function
+    End If
+    eType = g_uTree.Nodes(lBase).DataType
+    Select Case GetKind(eType)
+    Case ucsKndRecord
+        lSymbol = FindTypeField(eType, lName)
+        If lSymbol <> 0 Then
+            pvSetField lCallee, ucsAccField, eType, lSymbol
+            If g_uTree.Nodes(lCallee).DataType = ucsTypNone Then
+                g_bFailed = True
+            Else
+                pvBindMember = pvFinishPath(lNode, lCallee, eMode)
+            End If
+            Exit Function
+        End If
+    Case ucsKndClass
+        lSymbol = FindDeclared(lName, 0, eType)
+        If lSymbol <> 0 Then
+            If g_aSymbols(lSymbol).IsPublic And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure) Then
+                pvBindMember = pvBindClassMember(lNode, lCallee, lSymbol, eMode)
+                Exit Function
+            End If
+        End If
+    Case Else
+        If GetSlot(eType) = ucsTypObj Or eType = ucsTypVar Then
+            pvBindMember = pvBindLate(lNode, lCallee, ucsAccLate)
+            Exit Function
+        End If
+    End Select
+    ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
+End Function
+
+Private Sub pvSetField(ByVal lNode As Long, ByVal eAccess As UcsAccessEnum, ByVal eType As UcsDataTypeEnum, ByVal lField As Long)
+    g_uTree.Nodes(lNode).Access = eAccess
+    g_uTree.Nodes(lNode).Index = eType * LNG_TYPE_FACTOR + lField
+    g_uTree.Nodes(lNode).DataType = g_uOutput.Types(eType).Fields(lField).DataType
+    If g_uOutput.Types(eType).Fields(lField).IsNew Then
+        g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgNew
+    End If
+End Sub
+
+Private Function pvBindClassMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    If g_aSymbols(lSymbol).Kind = ucsSymField Then
+        pvSetField lCallee, ucsAccMember, g_aSymbols(lSymbol).Owner, g_aSymbols(lSymbol).Index
+        pvBindClassMember = pvFinishPath(lNode, lCallee, eMode)
+    Else
+        pvBindClassMember = pvBindInvoke(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- the name before the dot is not a variable: an enum, or VBA in front of a built-in name
+Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByVal lBase As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lType           As Long
+    Dim lSymbol         As Long
+
+    lType = FindTypeSymbol(g_uTree.Nodes(lBase).NameId)
+    If lType <> 0 Then
+        If g_aSymbols(lType).Kind = ucsSymEnum Then
+            lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_aSymbols(lType).Unit, g_aSymbols(lType).Owner)
+        End If
+    ElseIf LCase$(GetNodeName(lBase)) = "vba" Then
+        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
+    Else
+        ReportError ucsErrNotDeclared, lBase, Param:=GetNodeName(lBase)
+        Exit Function
+    End If
+    If lSymbol = 0 Then
+        ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
+    Else
+        pvBindQualified = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- the name of a file in front of one of its public names
+Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lUnit As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lSymbol         As Long
+
+    lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, lUnit, ucsTypNone)
+    If lSymbol <> 0 Then
+        If Not g_aSymbols(lSymbol).IsPublic And lUnit <> g_lUnit Then
+            lSymbol = 0
+        End If
+    End If
+    If lSymbol = 0 Then
+        ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
+    Else
+        '--- the name alone is enough from here on
+        g_uTree.Nodes(lCallee).Kind = ucsNodName
+        g_uTree.Nodes(lCallee).FirstChild = 0
+        pvBindUnitMember = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- calls
+
+'--- chooses one of the procedures of a property. The arguments are its own if it has parameters, otherwise
+'--- they are the indexes of its result
+Private Function pvBindInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim eChosen         As UcsBindEnum
+    Dim lProcedure      As Long
+    Dim lIndex          As Long
+    Dim bInner          As Boolean
+
+    eChosen = eMode
+    If eMode = ucsBndSet And g_aSymbols(lSymbol).SetNode <> 0 Then
+        lProcedure = g_aSymbols(lSymbol).SetNode
+        lIndex = g_aSymbols(lSymbol).SetIndex
+    ElseIf eMode = ucsBndLet And g_aSymbols(lSymbol).LetNode <> 0 Then
+        lProcedure = g_aSymbols(lSymbol).LetNode
+        lIndex = g_aSymbols(lSymbol).LetIndex
+    Else
+        eChosen = IIf(eMode >= ucsBndLet, ucsBndValue, eMode)
+        lProcedure = g_aSymbols(lSymbol).Node
+        lIndex = g_aSymbols(lSymbol).Index
+        If lProcedure = 0 Then
+            ReportError IIf(eMode >= ucsBndLet, ucsErrReadOnly, ucsErrNoValue), lCallee, Param:=GetNodeName(lCallee)
+            Exit Function
+        ElseIf eMode >= ucsBndLet Then
+            '--- only the result can take the value
+            Select Case GetSlot(g_uTree.Nodes(lProcedure).DataType)
+            Case ucsTypObj, ucsTypVar, ucsTypArr
+                bInner = (lNode <> lCallee)
+            Case Else
+                ReportError ucsErrReadOnly, lCallee, Param:=GetNodeName(lCallee)
+                Exit Function
+            End Select
+        End If
+    End If
+    If lNode <> lCallee And Not pvHasParameters(lProcedure, eChosen) Then
+        If g_uTree.Nodes(lCallee).NextNode <> 0 Then
+            Select Case GetSlot(g_uTree.Nodes(lProcedure).DataType)
+            Case ucsTypObj, ucsTypVar, ucsTypArr
+                bInner = True
+            End Select
+        End If
+    Else
+        bInner = False
+    End If
+    If bInner Then
+        '--- the call becomes the callee of the indexes
+        If pvFinishInvoke(lCallee, WrapNode(lCallee, ucsNodCall), lSymbol, lProcedure, lIndex, ucsBndValue) Then
+            pvBindInvoke = pvBindIndex(lNode, lCallee, eMode)
+        End If
+        Exit Function
+    End If
+    If lNode = lCallee Then
+        lCallee = WrapNode(lNode, ucsNodCall)
+    End If
+    pvBindInvoke = pvFinishInvoke(lNode, lCallee, lSymbol, lProcedure, lIndex, eChosen)
+    If pvBindInvoke And eMode >= ucsBndLet And eChosen = ucsBndValue Then
+        If eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
+            pvBindInvoke = pvBindDefault(lNode, eMode)
+        Else
+            ReportError ucsErrReadOnly, lNode, Param:=GetNodeName(lCallee)
+            pvBindInvoke = False
+        End If
+    End If
+End Function
+
+'--- True if there are any beside the value of an assignment
+Private Function pvHasParameters(ByVal lProcedure As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lParam          As Long
+
+    lParam = g_uTree.Nodes(lProcedure).FirstChild
+    If g_uTree.Nodes(lParam).Kind = ucsNodParameter Then
+        pvHasParameters = True
+        If eMode >= ucsBndLet Then
+            pvHasParameters = (g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind = ucsNodParameter)
+        End If
+    End If
+End Function
+
+Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal lProcedure As Long, ByVal lIndex As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lName           As Long
+    Dim lParam          As Long
+
+    lName = g_uTree.Nodes(lCallee).NameId
+    pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet)
+    g_uTree.Nodes(lNode).NameId = lName
+    g_uTree.Nodes(lNode).Symbol = lProcedure
+    g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lProcedure).DataType
+    g_uTree.Nodes(lNode).Access = ucsAccProcedure
+    g_uTree.Nodes(lNode).Index = lIndex
+    If g_aSymbols(lSymbol).Owner <> ucsTypNone Then
+        g_uTree.Nodes(lNode).Access = ucsAccMethod
+        g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Owner * LNG_TYPE_FACTOR + lIndex
+    End If
+    If eMode >= ucsBndLet Then
+        lParam = GetValueParameter(lProcedure)
+        If lParam = 0 Then
+            pvFinishInvoke = False
+        Else
+            g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lParam).DataType
+        End If
+    ElseIf eMode = ucsBndValue And g_uTree.Nodes(lNode).DataType = ucsTypNone Then
+        ReportError ucsErrNoValue, lCallee, Param:=GetNameText(lName)
+        pvFinishInvoke = False
+    End If
+End Function
+
+'--- the last parameter of Property Let and Set
+Public Function GetValueParameter(ByVal lProcedure As Long) As Long
+    Dim lParam          As Long
+
+    lParam = g_uTree.Nodes(lProcedure).FirstChild
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        GetValueParameter = lParam
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+End Function
+
+'--- puts the arguments in the order of the parameters, those that are left out become Omitted. The rest, for a
+'--- ParamArray, stay at the end
+Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, ByVal bHasValue As Boolean) As Boolean
+    Dim aParams()       As Long
+    Dim lParams         As Long
+    Dim lRest           As Long
+    Dim aArgs()         As Long
+    Dim lArg            As Long
+    Dim lIdx            As Long
+    Dim lNext           As Long
+    Dim bNamed          As Boolean
+    Dim lLast           As Long
+
+    ReDim aParams(0 To 0) As Long
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        If g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind <> ucsNodParameter And bHasValue Then
+            Exit Do
+        ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
+            lRest = lParam
+        Else
+            lParams = lParams + 1
+            ReDim Preserve aParams(0 To lParams) As Long
+            aParams(lParams) = lParam
+        End If
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+    ReDim aArgs(0 To lParams) As Long
+    pvBindArguments = True
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    lLast = 0
+    Do While lArg <> 0
+        lNext = g_uTree.Nodes(lArg).NextNode
+        If g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+            bNamed = True
+            For lIdx = 1 To lParams
+                If g_uTree.Nodes(aParams(lIdx)).NameId = g_uTree.Nodes(lArg).NameId Then
+                    Exit For
+                End If
+            Next
+            If lIdx > lParams Then
+                ReportError ucsErrNoSuchArgument, lArg, Param:=GetNodeName(lArg)
+                pvBindArguments = False
+                Exit Function
+            ElseIf aArgs(lIdx) <> 0 Or g_uTree.Nodes(lArg).FirstChild = 0 Then
+                ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+                pvBindArguments = False
+                Exit Function
+            End If
+            aArgs(lIdx) = g_uTree.Nodes(lArg).FirstChild
+        ElseIf bNamed Then
+            ReportError ucsErrExpected, lArg, Param:="named argument"
+            pvBindArguments = False
+            Exit Function
+        ElseIf lLast < lParams Then
+            lLast = lLast + 1
+            aArgs(lLast) = lArg
+        Else
+            Exit Do
+        End If
+        lArg = lNext
+    Loop
+    '--- lArg is the first one for the ParamArray
+    If lArg <> 0 And lRest = 0 Then
+        ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+        pvBindArguments = False
+        Exit Function
+    End If
+    lLast = lCallee
+    For lIdx = 1 To lParams
+        If aArgs(lIdx) = 0 Then
+            aArgs(lIdx) = AddNode(ucsNodOmitted, lCallee)
+        End If
+        If g_uTree.Nodes(aArgs(lIdx)).Kind = ucsNodOmitted Then
+            If (g_uTree.Nodes(aParams(lIdx)).Flags And ucsFlgOptional) = 0 Then
+                ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+                pvBindArguments = False
+                Exit Function
+            End If
+        End If
+        g_uTree.Nodes(lLast).NextNode = aArgs(lIdx)
+        lLast = aArgs(lIdx)
+    Next
+    g_uTree.Nodes(lLast).NextNode = lArg
+    For lIdx = 1 To lParams
+        If g_uTree.Nodes(aArgs(lIdx)).Kind <> ucsNodOmitted Then
+            If Not BindArgument(aArgs(lIdx), aParams(lIdx)) Then
+                pvBindArguments = False
+            End If
+        End If
+    Next
+    Do While lArg <> 0
+        If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+            g_uTree.Nodes(lArg).Kind = ucsNodParen
+        End If
+        If g_uTree.Nodes(lArg).Kind <> ucsNodOmitted Then
+            If Not BindExpression(lArg) Then
+                pvBindArguments = False
+            ElseIf Not CheckConversion(lArg, ucsTypVar) Then
+                pvBindArguments = False
+            End If
+        End If
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+End Function
+
+Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolean
+    Dim eType           As UcsDataTypeEnum
+    Dim bByRef          As Boolean
+    Dim eArg            As UcsDataTypeEnum
+
+    eType = g_uTree.Nodes(lParam).DataType
+    bByRef = ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) = 0)
+    If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+        '--- parentheses do the same
+        g_uTree.Nodes(lArg).Kind = ucsNodParen
+    End If
+    If eType = ucsTypNone Then
+        g_bFailed = True
+        Exit Function
+    End If
+    If eType = ucsTypVar Or eType >= LNG_TYPE_FIRST Or eType = ucsTypObj Then
+        BindArgument = BindExpression(lArg)
+    Else
+        BindArgument = BindValue(lArg)
+    End If
+    If Not BindArgument Then
+        Exit Function
+    End If
+    eArg = g_uTree.Nodes(lArg).DataType
+    If bByRef And eArg <> eType And eType <> ucsTypVar And IsPassedByRef(lArg) Then
+        BindArgument = False
+        If GetKind(eArg) = ucsKndFixedString And eType = ucsTypStr Then
+            BindArgument = True
+        ElseIf GetSlot(eArg) = ucsTypArr And GetSlot(eType) = ucsTypArr Then
+            BindArgument = (GetElement(eArg) = GetElement(eType))
+        End If
+        If Not BindArgument Then
+            ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
+        End If
+    ElseIf GetSlot(eType) = ucsTypArr And GetSlot(eArg) <> ucsTypArr Then
+        ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
+        BindArgument = False
+    Else
+        BindArgument = CheckConversion(lArg, eType)
+    End If
+End Function
+
+'--- built-in functions
+
+Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal eBuiltin As UcsBuiltinEnum, ByVal eMode As UcsBindEnum) As Boolean
+    Dim uBuiltin        As UcsBuiltinType
+    Dim lParams         As Long
+    Dim lArg            As Long
+    Dim lIdx            As Long
+    Dim eParam          As UcsDataTypeEnum
+    Dim lSize           As Long
+
+    If eBuiltin = ucsBltNone Then
+        ReportError IIf(eMode >= ucsBndLet, ucsErrNotVariable, ucsErrNotDeclared), lCallee, Param:=GetNodeName(lCallee)
+        Exit Function
+    End If
+    If Not IsBuiltinReady(eBuiltin) Then
+        ReportError ucsErrNotSupported, lCallee, Param:=GetBuiltinName(eBuiltin)
+        Exit Function
+    End If
+    GetBuiltin eBuiltin, uBuiltin
+    lParams = uBuiltin.ParamCount
+    If eMode >= ucsBndLet Then
+        lParams = lParams - 1
+    ElseIf lParams = 0 And lNode <> lCallee Then
+        If g_uTree.Nodes(lCallee).NextNode <> 0 Then
+            pvBindBuiltin = pvBindBuiltinIndex(lNode, lCallee, eBuiltin, eMode)
+            Exit Function
+        End If
+    End If
+    If lNode = lCallee Then
+        lCallee = WrapNode(lNode, ucsNodCall)
+    End If
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    g_uTree.Nodes(lNode).Access = ucsAccBuiltin
+    g_uTree.Nodes(lNode).Index = eBuiltin
+    g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
+    g_uTree.Nodes(lNode).DataType = uBuiltin.DataType
+    If eMode >= ucsBndLet Then
+        g_uTree.Nodes(lNode).DataType = uBuiltin.Params(lParams).DataType
+    ElseIf uBuiltin.DataType = LNG_TYPE_STRINGS Then
+        g_uTree.Nodes(lNode).DataType = GetDynamicArray(ucsTypStr)
+    End If
+    pvBindBuiltin = True
+    For lIdx = GetFirstParam(eBuiltin, lArg) To lParams - 1
+        eParam = uBuiltin.Params(lIdx).DataType
+        If eBuiltin = ucsBltLen Or eBuiltin = ucsBltLenB Then
+            '--- these take anything
+            eParam = ucsTypNone
+        End If
+        If eParam = LNG_TYPE_ARGUMENTS Then
+            Do While lArg <> 0
+                If Not pvBindBuiltinArgument(lArg, ucsTypVar) Then
+                    pvBindBuiltin = False
+                End If
+                lArg = g_uTree.Nodes(lArg).NextNode
+            Loop
+            lIdx = lIdx + 1
+            Exit For
+        ElseIf lArg = 0 Then
+            If Not uBuiltin.Params(lIdx).IsOptional Then
+                Exit For
+            End If
+        ElseIf g_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
+            If Not uBuiltin.Params(lIdx).IsOptional Then
+                Exit For
+            End If
+        ElseIf Not pvBindBuiltinArgument(lArg, eParam) Then
+            pvBindBuiltin = False
+        End If
+        If lArg <> 0 Then
+            lArg = g_uTree.Nodes(lArg).NextNode
+        End If
+    Next
+    If lArg <> 0 Or lIdx < lParams Then
+        ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
+        pvBindBuiltin = False
+    End If
+    If Not pvBindBuiltin Then
+        Exit Function
+    End If
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    Select Case eBuiltin
+    Case ucsBltLen, ucsBltLenB
+        lSize = pvGetLength(lArg, eBuiltin = ucsBltLenB)
+        If lSize >= 0 Then
+            g_uTree.Nodes(lNode).Kind = ucsNodLiteral
+            g_uTree.Nodes(lNode).Access = ucsAccNone
+            g_uTree.Nodes(lNode).Flags = ucsFlgConstant
+            g_uTree.Nodes(lNode).Value = lSize
+        Else
+            pvBindBuiltin = CheckConversion(lArg, ucsTypStr)
+        End If
+    Case ucsBltLBound, ucsBltUBound
+        If g_uTree.Nodes(lArg).DataType = ucsTypVar Then
+            g_uTree.Nodes(lNode).Index = IIf(eBuiltin = ucsBltLBound, ucsBltLBoundVar, ucsBltUBoundVar)
+        ElseIf GetSlot(g_uTree.Nodes(lArg).DataType) <> ucsTypArr Then
+            ReportError ucsErrNotArray, lArg, Param:=GetNodeName(lArg)
+            pvBindBuiltin = False
+        End If
+    Case ucsBltStrPtr
+        pvBindBuiltin = CheckConversion(lArg, ucsTypStr)
+    Case ucsBltArray
+        If g_aUnits(g_lUnit).BaseIndex <> 0 Then
+            g_uTree.Nodes(lNode).Index = ucsBltArrayFrom1Var
+        End If
+    Case Else
+        If uBuiltin.DataType = LNG_TYPE_SAME Then
+            g_uTree.Nodes(lNode).DataType = GetSameType(GetValueType(lArg))
+        End If
+    End Select
+    If pvBindBuiltin And eMode = ucsBndValue And g_uTree.Nodes(lNode).DataType = ucsTypNone Then
+        ReportError ucsErrNoValue, lCallee, Param:=GetNodeName(lCallee)
+        pvBindBuiltin = False
+    End If
+End Function
+
+'--- a function without parameters, the arguments are for its result
+Private Function pvBindBuiltinIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal eBuiltin As UcsBuiltinEnum, ByVal eMode As UcsBindEnum) As Boolean
+    If pvBindBuiltin(lCallee, lCallee, eBuiltin, ucsBndValue) Then
+        pvBindBuiltinIndex = pvBindIndex(lNode, lCallee, eMode)
+    End If
+End Function
+
+Private Function pvBindBuiltinArgument(ByVal lArg As Long, ByVal eParam As UcsDataTypeEnum) As Boolean
+    Select Case eParam
+    Case ucsTypVar, ucsTypObj
+        If BindExpression(lArg) Then
+            pvBindBuiltinArgument = CheckConversion(lArg, eParam)
+        End If
+    Case LNG_TYPE_REF
+        pvBindBuiltinArgument = BindExpression(lArg)
+    Case ucsTypNone
+        pvBindBuiltinArgument = BindValue(lArg)
+    Case Else
+        If BindValue(lArg) Then
+            pvBindBuiltinArgument = CheckConversion(lArg, eParam)
+        End If
+    End Select
+End Function
+
+'--- the size of a variable that is not a text, otherwise -1
+Private Function pvGetLength(ByVal lArg As Long, ByVal bBytes As Boolean) As Long
+    Dim eType           As UcsDataTypeEnum
+
+    pvGetLength = -1
+    eType = g_uTree.Nodes(lArg).DataType
+    If HasAddress(lArg) Then
+        If GetKind(eType) = ucsKndRecord Then
+            pvGetLength = g_uOutput.Types(eType).Size
+            If Not bBytes Then
+                pvGetLength = pvCountBytes(eType)
+            End If
+        ElseIf eType <> ucsTypStr And eType <> ucsTypVar And eType < LNG_TYPE_FIRST Then
+            pvGetLength = GetTypeSize(g_uOutput.Types, eType)
+        End If
+    End If
+End Function
+
+'--- Len of a UDT is its size in a file, without space between the fields
+Private Function pvCountBytes(ByVal eType As UcsDataTypeEnum) As Long
+    Dim lIdx            As Long
+
+    Select Case GetKind(eType)
+    Case ucsKndRecord
+        For lIdx = 1 To g_uOutput.Types(eType).FieldCount
+            pvCountBytes = pvCountBytes + pvCountBytes(g_uOutput.Types(eType).Fields(lIdx).DataType)
+        Next
+    Case ucsKndFixedString
+        pvCountBytes = g_uOutput.Types(eType).Length
+    Case ucsKndArray
+        pvCountBytes = 4
+        If g_uOutput.Types(eType).DimCount > 0 Then
+            pvCountBytes = CountElements(g_uOutput.Types, eType) * pvCountBytes(GetElement(eType))
+        End If
+    Case Else
+        pvCountBytes = GetTypeSize(g_uOutput.Types, eType)
+    End Select
+End Function
+
+'--- InStr alone has an optional parameter in front, the start, which is there only with three arguments
+Public Function GetFirstParam(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long) As Long
+    Dim lCount          As Long
+
+    If eBuiltin = ucsBltInStr Or eBuiltin = ucsBltInStrB Then
+        Do While lArg <> 0
+            lCount = lCount + 1
+            lArg = g_uTree.Nodes(lArg).NextNode
+        Loop
+        If lCount = 2 Then
+            GetFirstParam = 1
+        End If
+    End If
+End Function
