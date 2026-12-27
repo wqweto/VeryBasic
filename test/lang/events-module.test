@@ -1,0 +1,13 @@
+args: run events-module.veb
+vb6: no
+--- output
+changed 1 False
+changed 2 True
+will move 12 1 True
+at 1
+watcher terminated
+at 3, 8 moves
+False
+will move 15 1 True
+Error -2147217842: Operation was canceled.
+watcher terminated

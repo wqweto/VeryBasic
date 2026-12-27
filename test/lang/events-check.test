@@ -1,0 +1,21 @@
+args: check events-check.veb
+exit: 1
+--- error
+events-check.veb(5,7): error 1035: 'Event' is valid only in a class
+events-check.veb(6,20): error 1045: 'Scripting.Dictionary' has no events
+events-check.veb(7,20): error 1045: 'Long' has no events
+events-check.veb(8,20): error 1045: 'Object' has no events
+events-check.veb(10,20): error 1003: Unexpected 'New'
+events-check.veb(13,48): error 1003: Unexpected 'Optional'
+events-check.veb(16,11): error 1011: 'Third' is already declared
+events-check.veb(17,37): error 1003: Unexpected 'ParamArray'
+events-check.veb(23,20): error 1014: Wrong number of arguments for 'First'
+events-check.veb(24,27): error 1015: ByRef argument type mismatch, 'Long()' expected
+events-check.veb(26,20): error 1047: There is no event 'Nothing1' in this class
+events-check.veb(27,20): error 1047: There is no event 'Go' in this class
+events-check.veb(28,9): error 1017: 'Third' is not a procedure
+events-check.veb(29,12): error 1032: There is no member 'Third'
+events-check.veb(34,16): error 1047: There is no event 'Outside' in this class
+events-check.veb(35,12): error 1032: There is no member 'Third'
+events-check.veb(38,13): error 1046: The parameters of 'm_oOne_First' do not match the event
+events-check.veb(41,18): error 1046: The parameters of 'm_oOne_Third' do not match the event

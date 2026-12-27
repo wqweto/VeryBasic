@@ -36,6 +36,7 @@ Public Enum UcsErrorEnum
     ucsErrObjectRequired = 424
     ucsErrCannotCreate = 429
     ucsErrNoMember = 438
+    ucsErrNoEventSource = 459
     ucsErrNoNamedArguments = 446
     ucsErrNoSuchNamed = 448
     ucsErrNotOptional = 449
@@ -84,6 +85,9 @@ Public Enum UcsErrorEnum
     ucsErrNoDefault = 1042
     ucsErrNotLinked = 1043
     ucsErrNoLibrary = 1044
+    ucsErrNoEvents = 1045
+    ucsErrWrongHandler = 1046
+    ucsErrNoEvent = 1047
     '--- not an error of the program, objects wait to be released
     ucsErrPending = 9999
 End Enum
@@ -210,6 +214,12 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Cannot link %1"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
+    Case ucsErrNoEvents
+        GetErrorText = "'%1' has no events"
+    Case ucsErrWrongHandler
+        GetErrorText = "The parameters of '%1' do not match the event"
+    Case ucsErrNoEvent
+        GetErrorText = "There is no event '%1' in this class"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select

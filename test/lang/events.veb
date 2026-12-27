@@ -1,0 +1,115 @@
+Option Explicit
+
+Public g_oFeed As cFeed
+
+Class cFeed
+    Public Event PriceChanged(ByVal Symbol As String, Price As Currency)
+    Public Event Closed()
+    Event Data(Items() As Long, Info As Variant, ByVal Sender As cFeed)
+    Public Name As String
+
+    Public Function SetPrice(ByVal Symbol As String, ByVal Price As Currency) As Currency
+        RaiseEvent PriceChanged(Symbol & "!", Price)
+        SetPrice = Price
+    End Function
+
+    Public Sub CloseFeed()
+        On Error GoTo EH
+        RaiseEvent Closed
+        Console.WriteLine Name & " closed"
+        Exit Sub
+    EH:
+        Console.WriteLine "error in raiser " & Err.Number
+    End Sub
+
+    Public Sub SendData()
+        Dim aItems(1 To 3) As Long
+        Dim vInfo As Variant
+
+        aItems(2) = 5
+        vInfo = "info"
+        RaiseEvent Data(aItems, vInfo, Me)
+        Console.WriteLine aItems(2) & " " & vInfo
+    End Sub
+
+    Private Sub Class_Terminate()
+        RaiseEvent Closed
+        Console.WriteLine Name & " terminated"
+    End Sub
+End Class
+
+Class cWatcher
+    Private WithEvents m_oFeed As cFeed
+    Private WithEvents m_oOther As cFeed
+    Private m_sName As String
+
+    Public Sub Watch(Name As String, oFeed As cFeed, oOther As cFeed)
+        m_sName = Name
+        Set m_oFeed = oFeed
+        Set m_oOther = oOther
+    End Sub
+
+    Public Sub StopWatch()
+        Set m_oFeed = Nothing
+    End Sub
+
+    Public Property Get FeedName() As String
+        FeedName = m_oFeed.Name
+    End Property
+
+    Private Sub m_oFeed_PriceChanged(ByVal Symbol As String, Price As Currency)
+        Console.WriteLine m_sName & " feed " & Symbol & " " & Price
+        Symbol = Symbol & "changed"
+        Price = Price + 1
+        If Price > 100 Then
+            Set m_oFeed = Nothing
+        End If
+    End Sub
+
+    Private Sub m_oOther_PriceChanged(ByVal Symbol As String, Price As Currency)
+        Console.WriteLine m_sName & " other " & Symbol & " " & Price
+        Price = Price * 2
+    End Sub
+
+    Private Sub m_oFeed_Closed()
+        On Error Resume Next
+        Console.WriteLine m_sName & " sees close"
+        Err.Raise 5
+    End Sub
+
+    Private Sub m_oFeed_Data(Items() As Long, Info As Variant, ByVal Sender As cFeed)
+        Console.WriteLine m_sName & " data " & UBound(Items) & " " & Items(2) & " " & Info & " " & (Sender Is m_oFeed) & " " & Sender.Name
+        Items(2) = Items(2) + 1
+        Info = Info & "+"
+    End Sub
+End Class
+
+Public Sub Main()
+    Dim oFeed As cFeed
+    Dim oFirst As New cWatcher
+    Dim oSecond As cWatcher
+
+    Set oFeed = New cFeed
+    oFeed.Name = "one"
+    Console.WriteLine oFeed.SetPrice("none", 5)
+    oFirst.Watch "first", oFeed, Nothing
+    Console.WriteLine oFeed.SetPrice("ABC", 12.5)
+    Set oSecond = New cWatcher
+    oSecond.Watch "second", oFeed, oFeed
+    Console.WriteLine oFeed.SetPrice("DEF", 20)
+    oFeed.SendData
+    oFeed.CloseFeed
+    Console.WriteLine oFirst.FeedName
+    oFirst.StopWatch
+    Console.WriteLine oFeed.SetPrice("GHI", 30)
+    Console.WriteLine oFeed.SetPrice("JKL", 200)
+    Console.WriteLine oFeed.SetPrice("MNO", 200)
+    Set oSecond = Nothing
+    Console.WriteLine oFeed.SetPrice("PQR", 1)
+    oFirst.Watch "third", oFeed, oFeed
+    Set oFeed = Nothing
+    Console.WriteLine "released"
+    oFirst.StopWatch
+    oFirst.Watch "third", Nothing, Nothing
+    Console.WriteLine "end"
+End Sub

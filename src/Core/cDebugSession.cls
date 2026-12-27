@@ -1003,7 +1003,7 @@ Private Function pvMapType(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal e
         Exit Function
     End If
     uType = uProgram.Types(eType)
-    If uType.Kind = ucsKndArray Then
+    If uType.Kind = ucsKndArray Or uType.Kind = ucsKndSink Then
         uType.ElementType = pvMapType(uProgram, uMaps, uType.ElementType)
     End If
     eFound = pvFindType(uType)
@@ -1011,7 +1011,7 @@ Private Function pvMapType(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal e
         pvMapRecord uProgram, uMaps, uType, eFound
     End If
     If eFound = ucsTypNone Then
-        If uType.Kind = ucsKndClass Then
+        If uType.Kind = ucsKndClass Or uType.Kind = ucsKndSink Then
             '--- the fields come later, because they can have any type
             uType.FieldCount = 0
             uType.MethodCount = 0
@@ -1065,7 +1065,7 @@ Private Function pvFindType(uType As UcsTypeInfo) As UcsDataTypeEnum
                     pvFindType = eType
                 End If
             Case Else
-                If m_aTypes(eType).File = uType.File And StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 Then
+                If m_aTypes(eType).File = uType.File And StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 And (uType.Kind <> ucsKndSink Or m_aTypes(eType).ElementType = uType.ElementType) Then
                     pvFindType = eType
                 End If
             End Select
@@ -1245,12 +1245,15 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
     Dim lIdx            As Long
 
     For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
-        If uProgram.Types(eType).Kind = ucsKndClass Then
+        If uProgram.Types(eType).Kind = ucsKndClass Or uProgram.Types(eType).Kind = ucsKndSink Then
             With m_aTypes(uMaps.Types(eType))
                 .MethodCount = uProgram.Types(eType).MethodCount
                 .Methods = uProgram.Types(eType).Methods
                 For lIdx = 1 To .MethodCount
                     .Methods(lIdx).Procedure = uMaps.Procedures(.Methods(lIdx).Procedure)
+                    If LenB(.InterfaceId) = 0 Then
+                        .Methods(lIdx).Target = uMaps.Procedures(.Methods(lIdx).Target)
+                    End If
                 Next
                 .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)

@@ -260,6 +260,10 @@ Private Sub pvCompileProgram()
         g_lUnit = lUnit
         pvResolveItems g_aUnits(lUnit).Root
     Next
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
+        pvConnectEvents g_aUnits(lUnit).Root
+    Next
     pvCompleteClasses
     If HasObjectFiles() And Not m_bObjectFailed Then
         If Not LinkObjectFiles(m_sObjectDll, sText) Then
@@ -431,6 +435,12 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
             If g_uTree.Nodes(lNode).NameId <> 0 Then
                 pvDeclareProcedure lNode
             End If
+        Case ucsNodEvent
+            If g_eClass = ucsTypNone Then
+                ReportError ucsErrOutsideClass, lNode, Param:="Event"
+            ElseIf g_uTree.Nodes(lNode).NameId <> 0 Then
+                pvDeclareProcedure lNode
+            End If
         Case ucsNodEnum
             '--- the constants of a public one are visible outside of its class
             eClass = g_eClass
@@ -516,7 +526,7 @@ Private Sub pvDeclareProcedure(ByVal lNode As Long)
         LinkSymbol lSymbol
     End If
     g_uTree.Nodes(lNode).Symbol = lSymbol
-    g_aSymbols(lSymbol).IsPublic = g_aSymbols(lSymbol).IsPublic Or (pvIsPublic(lNode) And (g_eClass = ucsTypNone Or g_uTree.Nodes(lNode).Kind <> ucsNodDeclare))
+    g_aSymbols(lSymbol).IsPublic = g_aSymbols(lSymbol).IsPublic Or (pvIsPublic(lNode) And (g_eClass = ucsTypNone Or g_uTree.Nodes(lNode).Kind = ucsNodProcedure))
     Select Case eAccessor
     Case ucsFlgLet
         g_aSymbols(lSymbol).LetNode = lNode
@@ -549,7 +559,7 @@ Private Function pvAddProcedure(ByVal lNode As Long, ByVal eKind As UcsMemberEnu
     If g_eClass <> ucsTypNone And g_uTree.Nodes(lNode).Kind <> ucsNodDeclare Then
         sName = GetNodeName(lNode)
         pvAddProcedure = AddMethod(g_eClass, sName, eKind, lProcedure, pvIsPublic(lNode))
-        If (g_uTree.Nodes(lNode).Flags And ucsFlgFriend) <> 0 Then
+        If (g_uTree.Nodes(lNode).Flags And ucsFlgFriend) <> 0 Or g_uTree.Nodes(lNode).Kind = ucsNodEvent Then
             '--- not for calls by name
             g_uOutput.Types(g_eClass).Methods(pvAddProcedure).IsPublic = False
         End If
@@ -604,6 +614,7 @@ Private Sub pvResolveItems(ByVal lParent As Long)
     Dim lNode           As Long
     Dim lSymbol         As Long
     Dim eType           As UcsDataTypeEnum
+    Dim eSink           As UcsDataTypeEnum
 
     lNode = g_uTree.Nodes(lParent).FirstChild
     Do While lNode <> 0
@@ -613,20 +624,27 @@ Private Sub pvResolveItems(ByVal lParent As Long)
             eType = ResolveDeclared(lNode)
             If lSymbol <> 0 Then
                 pvCheckNew lNode
-                If g_eClass = ucsTypNone Then
-                    g_aSymbols(lSymbol).Index = pvAddGlobal(GetNodeName(lNode), eType)
-                Else
-                    g_aSymbols(lSymbol).Index = AddField(g_eClass, g_uTree.Nodes(lNode).NameId, GetNodeName(lNode), eType, g_aSymbols(lSymbol).IsPublic, pvIsNew(lNode))
+                eSink = 0
+                If (g_uTree.Nodes(lNode).Flags And ucsFlgWithEvents) <> 0 And eType <> ucsTypNone Then
+                    eSink = pvAddSink(lNode, eType)
                 End If
+                If g_eClass = ucsTypNone Then
+                    g_aSymbols(lSymbol).Index = pvAddGlobal(GetNodeName(lNode), IIf(eSink <> 0, eSink, eType))
+                Else
+                    g_aSymbols(lSymbol).Index = AddField(g_eClass, g_uTree.Nodes(lNode).NameId, GetNodeName(lNode), IIf(eSink <> 0, eSink, eType), g_aSymbols(lSymbol).IsPublic, pvIsNew(lNode))
+                End If
+                g_aSymbols(lSymbol).SinkType = eSink
                 g_aSymbols(lSymbol).DataType = eType
                 g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
-                If (g_uTree.Nodes(lNode).Flags And ucsFlgWithEvents) <> 0 Then
-                    ReportError ucsErrNotSupported, lNode, Param:="WithEvents"
-                End If
             End If
         Case ucsNodConstant
             If lSymbol <> 0 Then
                 g_aSymbols(lSymbol).DataType = pvResolveConstant(lNode)
+            End If
+        Case ucsNodEvent
+            If lSymbol <> 0 Then
+                pvResolveSignature lNode
+                pvCheckEvent lNode
             End If
         Case ucsNodProcedure
             If lSymbol <> 0 Then
@@ -648,6 +666,142 @@ Private Sub pvResolveItems(ByVal lParent As Long)
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
 End Sub
+
+'--- the type of a WithEvents variable, 0 if its object cannot have events
+Private Function pvAddSink(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    Dim lType           As Long
+    Dim uType           As UcsLibraryType
+
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0 Then
+        ReportError ucsErrUnexpected, lNode, Param:="New"
+        Exit Function
+    ElseIf GetKind(eType) = ucsKndExternal Then
+        lType = FindTypeByName(g_uOutput.Types(eType).Name)
+        If lType <> 0 Then
+            GetLibraryType lType, uType
+        End If
+    End If
+    If GetKind(eType) = ucsKndClass Or LenB(uType.EventId) <> 0 Then
+        pvAddSink = AddType(ucsKndSink, GetNodeName(lNode))
+        g_uOutput.Types(pvAddSink).ElementType = eType
+        g_uOutput.Types(pvAddSink).InterfaceId = uType.EventId
+    Else
+        ReportError ucsErrNoEvents, lNode, Param:=FormatTypeName(g_uOutput.Types, eType)
+    End If
+End Function
+
+Private Sub pvCheckEvent(ByVal lNode As Long)
+    Dim lParam          As Long
+
+    lParam = g_uTree.Nodes(lNode).FirstChild
+    Do While lParam <> 0
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgOptional) <> 0 Then
+            ReportError ucsErrUnexpected, lParam, Param:="Optional"
+        ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
+            ReportError ucsErrUnexpected, lParam, Param:="ParamArray"
+        End If
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+End Sub
+
+'--- the procedures for the events of WithEvents variables, after all signatures are known
+Private Sub pvConnectEvents(ByVal lParent As Long)
+    Dim lNode           As Long
+    Dim eSink           As UcsDataTypeEnum
+    Dim lType           As Long
+    Dim lIdx            As Long
+    Dim uMember         As UcsLibraryMember
+    Dim lEvent          As Long
+
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Symbol = 0 Then
+            '--- not declared because of an error
+        ElseIf g_uTree.Nodes(lNode).Kind = ucsNodClass Then
+            g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
+            pvConnectEvents lNode
+            g_eClass = ucsTypNone
+        ElseIf g_uTree.Nodes(lNode).Kind = ucsNodVariable Then
+            eSink = g_aSymbols(g_uTree.Nodes(lNode).Symbol).SinkType
+            If eSink = 0 Then
+                '--- without events
+            ElseIf LenB(g_uOutput.Types(eSink).InterfaceId) <> 0 Then
+                lType = FindEventType(FindTypeByName(g_uOutput.Types(g_uOutput.Types(eSink).ElementType).Name))
+                lIdx = 1
+                Do While GetLibraryMember(lType, lIdx, uMember)
+                    pvConnectEvent eSink, GetNodeName(lNode), uMember.Name, uMember.Id, 0, uMember.ParamCount
+                    lIdx = lIdx + 1
+                Loop
+            Else
+                lEvent = g_uTree.Nodes(FindClassNode(g_uOutput.Types(eSink).ElementType)).FirstChild
+                Do While lEvent <> 0
+                    If g_uTree.Nodes(lEvent).Kind = ucsNodEvent And g_uTree.Nodes(lEvent).Symbol <> 0 Then
+                        pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0
+                    End If
+                    lEvent = g_uTree.Nodes(lEvent).NextNode
+                Loop
+            End If
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- lEvent is the declaration of the event, for an event from a type library only the number of parameters is known
+Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, sEvent As String, ByVal lTarget As Long, ByVal lEvent As Long, ByVal lParams As Long)
+    Dim lSymbol         As Long
+    Dim lNode           As Long
+    Dim lCount          As Long
+    Dim lParam          As Long
+    Dim bFits           As Boolean
+
+    lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
+    If lSymbol = 0 Then
+        Exit Sub
+    ElseIf g_aSymbols(lSymbol).Kind <> ucsSymProcedure Then
+        Exit Sub
+    End If
+    lNode = g_aSymbols(lSymbol).Node
+    If g_uTree.Nodes(lNode).Kind <> ucsNodProcedure Then
+        Exit Sub
+    End If
+    If lEvent <> 0 Then
+        bFits = pvIsSameSignature(lNode, lEvent)
+    Else
+        lParam = g_uTree.Nodes(lNode).FirstChild
+        Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+            lCount = lCount + 1
+            lParam = g_uTree.Nodes(lParam).NextNode
+        Loop
+        bFits = (lCount = lParams And g_uTree.Nodes(lNode).DataType = ucsTypNone)
+    End If
+    If bFits Then
+        lCount = AddMethod(eSink, sEvent, ucsMbrMethod, g_uTree.Nodes(lNode).Index, False)
+        g_uOutput.Types(eSink).Methods(lCount).Target = lTarget
+    Else
+        ReportError ucsErrWrongHandler, lNode, Param:=GetNodeName(lNode)
+    End If
+End Sub
+
+Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long) As Boolean
+    Dim lLeft           As Long
+    Dim lRight          As Long
+
+    If g_uTree.Nodes(lFirst).DataType <> g_uTree.Nodes(lSecond).DataType Then
+        Exit Function
+    End If
+    lLeft = g_uTree.Nodes(lFirst).FirstChild
+    lRight = g_uTree.Nodes(lSecond).FirstChild
+    Do While g_uTree.Nodes(lLeft).Kind = ucsNodParameter And g_uTree.Nodes(lRight).Kind = ucsNodParameter
+        If g_uTree.Nodes(lLeft).DataType <> g_uTree.Nodes(lRight).DataType Then
+            Exit Function
+        ElseIf ((g_uTree.Nodes(lLeft).Flags Xor g_uTree.Nodes(lRight).Flags) And (ucsFlgByVal Or ucsFlgOptional Or ucsFlgParamArray)) <> 0 Then
+            Exit Function
+        End If
+        lLeft = g_uTree.Nodes(lLeft).NextNode
+        lRight = g_uTree.Nodes(lRight).NextNode
+    Loop
+    pvIsSameSignature = (g_uTree.Nodes(lLeft).Kind <> ucsNodParameter And g_uTree.Nodes(lRight).Kind <> ucsNodParameter)
+End Function
 
 '--- a constant can be without a type
 Private Function pvResolveConstant(ByVal lNode As Long) As UcsDataTypeEnum
@@ -966,6 +1120,8 @@ Private Sub pvCompileItems(ByVal lParent As Long, ByVal lMain As Long)
                 pvCompileProcedure lNode, lMain
             Case ucsNodDeclare
                 pvCompileDeclare lNode
+            Case ucsNodEvent
+                pvCompileEvent lNode
             Case ucsNodClass
                 g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
                 pvCompileItems lNode, 0
@@ -1083,6 +1239,34 @@ Private Function pvDeclareParameters(ByVal lNode As Long) As Long
     Loop
     pvDeclareParameters = lChild
 End Function
+
+'--- a procedure with a single instruction, which calls the procedures for the event. After the parameters it has the
+'--- numbers of the connection in use and of the last one
+Private Sub pvCompileEvent(ByVal lNode As Long)
+    Dim lFirstSymbol    As Long
+
+    g_bModuleScope = False
+    g_bFailed = False
+    g_lProcSymbol = g_uTree.Nodes(lNode).Symbol
+    g_lResultSymbol = 0
+    lFirstSymbol = g_lSymbols + 1
+    StartCode pvGetProcedureName(lNode)
+    g_uProc.File = g_lUnit
+    g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
+    g_uProc.EndLine = g_uProc.StartLine
+    AddLocal "Me", g_eClass
+    g_uProc.ParamCount = 1
+    pvDeclareParameters lNode
+    StartStatement g_uTree.Nodes(lNode).Token
+    AddLocal vbNullString, ucsTypLong, Role:=LNG_ROLE_EACH
+    AddLocal vbNullString, ucsTypLong, Role:=LNG_ROLE_LIMIT
+    Emit ucsOpcNextEvent
+    Emit ucsOpcRet
+    FinishCode
+    g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
+    RemoveLocals lFirstSymbol
+    g_bModuleScope = True
+End Sub
 
 '--- a procedure with a single instruction, which calls the function
 Private Sub pvCompileDeclare(ByVal lNode As Long)
@@ -1286,6 +1470,14 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             pvCompileAssign lNode
         Case ucsNodCallStatement
             pvCompileCallStatement lNode
+        Case ucsNodRaiseEvent
+            If g_uTree.Nodes(lNode).FirstChild <> 0 Then
+                StartStatement g_uTree.Nodes(lNode).Token
+                If BindEvent(g_uTree.Nodes(lNode).FirstChild) Then
+                    EmitCallStatement g_uTree.Nodes(lNode).FirstChild
+                    ClearTemps
+                End If
+            End If
         Case ucsNodIf
             pvCompileIf lNode
         Case ucsNodFor

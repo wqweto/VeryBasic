@@ -1,0 +1,42 @@
+Option Explicit
+
+Private WithEvents m_oFeed As cFeed
+Private m_oListener As cListener
+
+Class cFeed
+    Event Changed(ByVal Number As Long, Total As Long)
+
+    Sub Change(ByVal Number As Long)
+        Dim lTotal As Long
+
+        RaiseEvent Changed(Number, lTotal)
+        Console.WriteLine "total " & lTotal
+    End Sub
+End Class
+
+Class cListener
+    Private WithEvents m_oSource As cFeed
+
+    Sub Listen(oFeed As cFeed)
+        Set m_oSource = oFeed
+    End Sub
+
+    Private Sub m_oSource_Changed(ByVal Number As Long, Total As Long)
+        Total = Total + Number
+    End Sub
+End Class
+
+Public Sub Main()
+    Dim lIdx As Long
+
+    Set m_oFeed = New cFeed
+    Set m_oListener = New cListener
+    m_oListener.Listen m_oFeed
+    For lIdx = 1 To 3
+        m_oFeed.Change lIdx
+    Next
+End Sub
+
+Private Sub m_oFeed_Changed(ByVal Number As Long, Total As Long)
+    Total = 10
+End Sub

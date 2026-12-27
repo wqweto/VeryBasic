@@ -41,6 +41,7 @@ Public Type UcsSymbolType
     Kind                As UcsSymbolEnum
     NameId              As Long
     DataType            As UcsDataTypeEnum
+    SinkType            As UcsDataTypeEnum
     Index               As Long
     Node                As Long
     LetIndex            As Long
@@ -776,6 +777,11 @@ Public Function AddMethod(ByVal eType As UcsDataTypeEnum, sName As String, ByVal
         .Methods(.MethodCount).IsPublic = bPublic
         AddMethod = .MethodCount
     End With
+End Function
+
+'--- where a class is declared
+Public Function FindClassNode(ByVal eType As UcsDataTypeEnum) As Long
+    FindClassNode = m_aTypeData(eType).Node
 End Function
 
 Public Function FindTypeField(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Long

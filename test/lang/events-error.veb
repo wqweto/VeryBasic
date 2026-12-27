@@ -1,0 +1,41 @@
+Option Explicit
+
+Class cSource
+    Public Event Happened(ByVal Number As Long)
+
+    Public Sub Go(ByVal Number As Long)
+        On Error GoTo EH
+        RaiseEvent Happened(Number)
+        Console.WriteLine "after " & Number
+        Exit Sub
+    EH:
+        Console.WriteLine "raiser got " & Err.Number & " " & Err.Description
+    End Sub
+End Class
+
+Class cSink
+    Private WithEvents m_oSource As cSource
+
+    Public Sub Init(oSource As cSource)
+        Set m_oSource = oSource
+    End Sub
+
+    Private Sub m_oSource_Happened(ByVal Number As Long)
+        Console.WriteLine "handler " & Number
+        If Number = 2 Then
+            Err.Raise 5
+        End If
+    End Sub
+End Class
+
+Public Sub Main()
+    Dim oSource As New cSource
+    Dim oSink As New cSink
+    Dim oSink2 As New cSink
+
+    oSink.Init oSource
+    oSink2.Init oSource
+    oSource.Go 1
+    oSource.Go 2
+    oSource.Go 3
+End Sub

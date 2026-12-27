@@ -169,6 +169,7 @@ Private Sub pvPrepareLevel(ByVal lpObject As LongPtr, ByVal lLevel As Long, ByVa
                     eSource = g_aTypes(eType).Fields(.Source).DataType
                     ConvertVariable eSource, GetFieldAddress(lpObject, eType, .Source), .DataType, lpField
                     ReleaseMemory eSource, GetFieldAddress(lpObject, eType, .Source)
+                    RestoreSink .DataType, lpObject, lpField
                 End If
             End If
         End With
@@ -243,6 +244,9 @@ End Function
 Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
     Dim lpFound         As LongPtr
 
+    If g_aTypes(eType).Kind = ucsKndSink Then
+        eType = g_aTypes(eType).ElementType
+    End If
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
     ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 Then
@@ -441,13 +445,17 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
     If Not g_bMapped Then
         Exit Function
     End If
-    '--- IUnknown and IDispatch differ only in the first part
+    If IsDispatchId(lpIid) Then
+        AddReference lpThis
+        lpObject = lpThis
+        pvQueryInterface = S_OK
+    End If
+End Function
+
+'--- the address of the GUID of IUnknown or IDispatch, which differ only in the first part
+Public Function IsDispatchId(ByVal lpIid As LongPtr) As Boolean
     If g_uMem.Longs(lpIid \ 4) = 0 Or g_uMem.Longs(lpIid \ 4) = &H20400 Then
-        If g_uMem.Longs(lpIid \ 4 + 1) = 0 And g_uMem.Longs(lpIid \ 4 + 2) = &HC0& And g_uMem.Longs(lpIid \ 4 + 3) = &H46000000 Then
-            AddReference lpThis
-            lpObject = lpThis
-            pvQueryInterface = S_OK
-        End If
+        IsDispatchId = (g_uMem.Longs(lpIid \ 4 + 1) = 0 And g_uMem.Longs(lpIid \ 4 + 2) = &HC0& And g_uMem.Longs(lpIid \ 4 + 3) = &H46000000)
     End If
 End Function
 

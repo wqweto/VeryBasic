@@ -685,11 +685,16 @@ Public Sub EmitStore(ByVal lNode As Long)
     Dim eType           As UcsDataTypeEnum
     Dim eSlot           As UcsDataTypeEnum
     Dim lSymbol         As Long
+    Dim eSink           As UcsDataTypeEnum
 
     eType = g_uTree.Nodes(lNode).DataType
     eSlot = GetSlot(eType)
     lSymbol = g_uTree.Nodes(lNode).Symbol
-    If GetKind(eType) = ucsKndFixedString Then
+    eSink = GetSinkType(lNode)
+    If eSink <> 0 Then
+        pvEmitSink lNode
+        Emit ucsOpcStoreSink, eSink, -3
+    ElseIf GetKind(eType) = ucsKndFixedString Then
         EmitAddress lNode
         Emit ucsOpcStoreFixed, eType, -2
     ElseIf eSlot = ucsTypRec Then
@@ -705,6 +710,29 @@ Public Sub EmitStore(ByVal lNode As Long)
     Else
         Emit ucsOpcStoreLocalBool + eSlot, g_aSymbols(lSymbol).Index, -1
     End If
+End Sub
+
+'--- the object with the WithEvents variable, without a reference, and the address of the variable
+Private Sub pvEmitSink(ByVal lNode As Long)
+    Dim lBase           As Long
+    Dim lSlot           As Long
+
+    Select Case g_uTree.Nodes(lNode).Access
+    Case ucsAccOwnField
+        Emit ucsOpcLoadLocalPtr, 0, 1
+        EmitAddress lNode
+    Case ucsAccMember
+        lBase = g_uTree.Nodes(lNode).FirstChild
+        lSlot = pvAddTemp(g_uTree.Nodes(lBase).DataType)
+        EmitExpression lBase, g_uTree.Nodes(lBase).DataType
+        Emit ucsOpcStoreLocalObj, lSlot, -1
+        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        Emit ucsOpcObjectFieldRef, g_uTree.Nodes(lNode).Index
+    Case Else
+        Emit ucsOpcPushLong, 0, 1
+        EmitAddress lNode
+    End Select
 End Sub
 
 '--- the target is bound for Let or Set and the value can be converted to its type

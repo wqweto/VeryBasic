@@ -1,0 +1,45 @@
+Option Explicit
+
+Import Library "Microsoft Scripting Runtime"
+
+Event Outside()
+Private WithEvents m_oDict As Dictionary
+Private WithEvents m_oNumber As Long
+Private WithEvents m_oAny As Object
+Private WithEvents m_oOne As cOne
+Private WithEvents m_oNew As New cOne
+
+Class cOne
+    Event First(ByVal Number As Long, Optional Text As String)
+    Event Second(Items() As Long)
+    Event Third()
+    Event Third()
+    Private Event Fourth(ParamArray Items() As Variant)
+
+    Sub Go()
+        Dim aItems() As Long
+
+        RaiseEvent First("x", "y")
+        RaiseEvent First
+        RaiseEvent Second(5)
+        RaiseEvent Second(aItems)
+        RaiseEvent Nothing1
+        RaiseEvent Go
+        Third
+        Me.Third
+    End Sub
+End Class
+
+Public Sub Main()
+    RaiseEvent Outside
+    m_oOne.Third
+End Sub
+
+Private Sub m_oOne_First(ByVal Number As Integer, Text As String)
+End Sub
+
+Private Function m_oOne_Third() As Long
+End Function
+
+Private Sub m_oOne_Second(Items() As Long)
+End Sub

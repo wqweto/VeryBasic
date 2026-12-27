@@ -287,6 +287,15 @@ Public Function FindLibraryMember(ByVal lType As Long, sName As String, ByVal lK
     End With
 End Function
 
+'--- the members by numbers from 1, False after the last one
+Public Function GetLibraryMember(ByVal lType As Long, ByVal lIndex As Long, uMember As UcsLibraryMember) As Boolean
+    pvLoadMembers lType
+    If lIndex <= m_aTypes(lType).MemberCount Then
+        uMember = m_aTypes(lType).Members(lIndex)
+        GetLibraryMember = True
+    End If
+End Function
+
 '--- the events of a class as members of a type of their own, 0 if it has none
 Public Function FindEventType(ByVal lType As Long) As Long
     If m_aTypes(lType).EventInfo <> 0 Then

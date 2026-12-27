@@ -1,0 +1,10 @@
+args: run events-error.veb
+vb6: no
+exit: 1
+--- output
+handler 1
+handler 1
+after 1
+handler 2
+--- error
+events-error.veb(26,13): error 5: Invalid procedure call or argument

@@ -1,0 +1,37 @@
+args: debug --inline events-edit.veb
+--- input
+b 13
+c
+e 41     Total = 100
+e 3 Private m_oFeed As cFeed
+c
+e 3 Private WithEvents m_oFeed As cFeed
+e 24     Private Sub m_oSource_Nothing(ByVal Number As Long, Total As Long)
+c
+c
+--- output
+Main, line 32: Set m_oFeed = New cFeed
+> b 13
+> c
+Breakpoint
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> e 41     Total = 100
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> e 3 Private m_oFeed As cFeed
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> c
+total 11
+Breakpoint
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> e 3 Private WithEvents m_oFeed As cFeed
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> e 24     Private Sub m_oSource_Nothing(ByVal Number As Long, Total As Long)
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> c
+total 2
+Breakpoint
+cFeed.Change, line 13: Console.WriteLine "total " & lTotal
+> c
+total 100
+The program has ended with exit code 0
+> 

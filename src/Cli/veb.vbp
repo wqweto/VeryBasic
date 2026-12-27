@@ -14,6 +14,7 @@ Module=mdMemory; ..\Core\mdMemory.bas
 Module=mdArrays; ..\Core\mdArrays.bas
 Module=mdMigration; ..\Core\mdMigration.bas
 Module=mdObjects; ..\Core\mdObjects.bas
+Module=mdEvents; ..\Core\mdEvents.bas
 Module=mdLateCalls; ..\Core\mdLateCalls.bas
 Module=mdNative; ..\Core\mdNative.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas

@@ -1,0 +1,78 @@
+Option Explicit
+
+Import Library "Microsoft ActiveX Data Objects 6.1 Library"
+
+Private WithEvents m_oFeed As cFeed
+Public WithEvents g_oRecords As ADODB.Recordset
+Private m_oWatcher As cWatcher
+Private m_lCount As Long
+
+Class cFeed
+    Event Changed(ByVal Number As Long, Cancel As Boolean)
+
+    Sub Change(ByVal Number As Long)
+        Dim bCancel As Boolean
+
+        RaiseEvent Changed(Number, bCancel)
+        Console.WriteLine "changed " & Number & " " & bCancel
+    End Sub
+End Class
+
+Class cWatcher
+    Public WithEvents Records As ADODB.Recordset
+
+    Private Sub Records_WillMove(ByVal adReason As ADODB.EventReasonEnum, adStatus As ADODB.EventStatusEnum, ByVal pRecordset As ADODB.Recordset)
+        Console.WriteLine "will move " & adReason & " " & adStatus & " " & (pRecordset Is Records)
+        If adReason = adRsnMoveLast Then
+            adStatus = adStatusCancel
+        End If
+    End Sub
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "watcher terminated"
+    End Sub
+End Class
+
+Public Sub Main()
+    On Error GoTo EH
+    Set m_oFeed = New cFeed
+    m_oFeed.Change 1
+    m_oFeed.Change 2
+    Set m_oWatcher = New cWatcher
+    Set g_oRecords = New ADODB.Recordset
+    g_oRecords.CursorLocation = adUseClient
+    g_oRecords.Fields.Append "Id", adInteger
+    g_oRecords.Open
+    g_oRecords.AddNew "Id", 1
+    g_oRecords.AddNew "Id", 2
+    g_oRecords.AddNew "Id", 3
+    Set m_oWatcher.Records = g_oRecords
+    g_oRecords.MoveFirst
+    Console.WriteLine "at " & g_oRecords!Id
+    Set m_oWatcher.Records = Nothing
+    g_oRecords.MoveNext
+    Set m_oWatcher.Records = g_oRecords
+    Set m_oWatcher = Nothing
+    g_oRecords.MoveNext
+    Console.WriteLine "at " & g_oRecords!Id & ", " & m_lCount & " moves"
+    pvPass g_oRecords
+    Console.WriteLine g_oRecords Is Nothing
+    Set m_oWatcher = New cWatcher
+    Set m_oWatcher.Records = g_oRecords
+    g_oRecords.MoveLast
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub
+
+Private Sub pvPass(oRecords As ADODB.Recordset)
+    Set oRecords = Nothing
+End Sub
+
+Private Sub m_oFeed_Changed(ByVal Number As Long, Cancel As Boolean)
+    Cancel = (Number = 2)
+End Sub
+
+Private Sub g_oRecords_MoveComplete(ByVal Reason As Long, ByVal Failure As Object, Status As Long, ByVal Records As ADODB.Recordset)
+    m_lCount = m_lCount + 1
+End Sub

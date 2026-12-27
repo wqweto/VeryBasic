@@ -47,7 +47,7 @@ Public Function GetSlotType(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeE
     Select Case GetTypeKind(aTypes, eType)
     Case ucsKndNone
         GetSlotType = eType
-    Case ucsKndClass, ucsKndExternal
+    Case ucsKndClass, ucsKndExternal, ucsKndSink
         GetSlotType = ucsTypObj
     Case ucsKndArray
         GetSlotType = ucsTypArr
@@ -65,6 +65,8 @@ Public Function FormatTypeName(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTy
         FormatTypeName = FormatTypeName(aTypes, aTypes(eType).ElementType) & "()"
     Case ucsKndFixedString
         FormatTypeName = GetTypeText(ucsTypStr) & " * " & aTypes(eType).Length
+    Case ucsKndSink
+        FormatTypeName = FormatTypeName(aTypes, aTypes(eType).ElementType)
     Case Else
         FormatTypeName = aTypes(eType).Name
     End Select
@@ -247,6 +249,9 @@ Public Sub ReleaseMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPt
             Call FillMemory(lpValue, GetTypeSize(g_aTypes, eType), 0)
         End If
     Case ucsKndClass, ucsKndExternal
+        ReleaseValue eType, lpValue \ 4
+    Case ucsKndSink
+        DisconnectSink lpValue
         ReleaseValue eType, lpValue \ 4
     Case ucsKndArray
         If g_aTypes(eType).DimCount = 0 Or Not InRecord Then

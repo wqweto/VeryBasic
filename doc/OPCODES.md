@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 339.
+Bytecode format: 3. Instructions: 341.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -143,6 +143,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 23D | ValueVar |  |  | Var | Var | Replaces an object in a Variant by the value of its default member |
 | 23E | CallNative |  | const |  |  | Calls the function of a DLL with the parameters of this procedure, see mdNative |
 | 23F | ProcAddress |  | proc |  | Long | Address of a procedure for code outside the program |
+| 248 | StoreSink |  | type | Obj,Ptr,Ref |  | Writes a WithEvents variable of an object, 0 for a module, and connects its events; error 459 |
+| 249 | NextEvent |  |  |  |  | Calls the next procedure for the event of this procedure and comes back to the same place; goes on after the last one |
 
 ## Arithmetic
 

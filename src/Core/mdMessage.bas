@@ -159,6 +159,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddText uMessage, .Methods(lIdx).Name
             AddLong uMessage, .Methods(lIdx).Kind
             AddLong uMessage, .Methods(lIdx).Procedure
+            AddLong uMessage, .Methods(lIdx).Target
             AddLong uMessage, Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)
         Next
         AddLong uMessage, .Initialize
@@ -289,6 +290,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).Name = ReadText(uMessage)
             .Methods(lIdx).Kind = ReadLong(uMessage)
             .Methods(lIdx).Procedure = ReadLong(uMessage)
+            .Methods(lIdx).Target = ReadLong(uMessage)
             lFlags = ReadLong(uMessage)
             .Methods(lIdx).IsPublic = ((lFlags And 1) <> 0)
             .Methods(lIdx).IsDefault = ((lFlags And 2) <> 0)

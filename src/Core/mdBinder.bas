@@ -444,12 +444,55 @@ End Function
 '--- fields of other objects are not passed themselves, as in VB6
 Public Function IsPassedByRef(ByVal lNode As Long) As Boolean
     IsPassedByRef = (g_uTree.Nodes(lNode).Access >= ucsAccVariable And g_uTree.Nodes(lNode).Access <= ucsAccElement)
+    If IsPassedByRef Then
+        IsPassedByRef = (GetSinkType(lNode) = 0)
+    End If
     If IsPassedByRef And g_lMeSymbol <> 0 Then
         IsPassedByRef = (g_uTree.Nodes(lNode).Symbol <> g_lMeSymbol)
     End If
 End Function
 
+'--- the type with the procedures for the events of a WithEvents variable, 0 for anything else
+Public Function GetSinkType(ByVal lNode As Long) As UcsDataTypeEnum
+    Dim lIndex          As Long
+
+    Select Case g_uTree.Nodes(lNode).Access
+    Case ucsAccVariable
+        GetSinkType = g_aSymbols(g_uTree.Nodes(lNode).Symbol).SinkType
+    Case ucsAccOwnField, ucsAccMember
+        lIndex = g_uTree.Nodes(lNode).Index
+        GetSinkType = g_uOutput.Types(lIndex \ LNG_TYPE_FACTOR).Fields(lIndex Mod LNG_TYPE_FACTOR).DataType
+        If GetKind(GetSinkType) <> ucsKndSink Then
+            GetSinkType = 0
+        End If
+    End Select
+End Function
+
 '--- names, members and calls
+
+'--- for RaiseEvent, only an event of the current class can be raised
+Public Function BindEvent(ByVal lNode As Long) As Boolean
+    Dim lCallee         As Long
+    Dim lSymbol         As Long
+
+    lCallee = lNode
+    If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
+        lCallee = g_uTree.Nodes(lNode).FirstChild
+    End If
+    If g_uTree.Nodes(lCallee).Kind = ucsNodName And g_eClass <> ucsTypNone Then
+        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_lUnit, g_eClass)
+    End If
+    If lSymbol <> 0 Then
+        If g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind <> ucsNodEvent Then
+            lSymbol = 0
+        End If
+    End If
+    If lSymbol = 0 Then
+        ReportError ucsErrNoEvent, lCallee, Param:=GetNodeName(lCallee)
+    Else
+        BindEvent = pvBindInvoke(lNode, lCallee, lSymbol, ucsBndCall)
+    End If
+End Function
 
 '--- the node is the name, or a Call with the name first and the arguments behind it
 Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As Boolean
@@ -527,7 +570,11 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             pvBindSymbol = pvFinishPath(lNode, lCallee, eMode)
         End If
     Case ucsSymProcedure
-        pvBindSymbol = pvBindInvoke(lNode, lCallee, lSymbol, eMode)
+        If g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind = ucsNodEvent Then
+            ReportError ucsErrNotProcedure, lCallee, Param:=GetNodeName(lCallee)
+        Else
+            pvBindSymbol = pvBindInvoke(lNode, lCallee, lSymbol, eMode)
+        End If
     Case ucsSymBuiltin
         If eMode >= ucsBndLet And lNode <> lCallee Then
             '--- the Mid statement
@@ -905,6 +952,9 @@ Private Sub pvSetField(ByVal lNode As Long, ByVal eAccess As UcsAccessEnum, ByVa
     g_uTree.Nodes(lNode).Access = eAccess
     g_uTree.Nodes(lNode).Index = eType * LNG_TYPE_FACTOR + lField
     g_uTree.Nodes(lNode).DataType = g_uOutput.Types(eType).Fields(lField).DataType
+    If GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndSink Then
+        g_uTree.Nodes(lNode).DataType = g_uOutput.Types(g_uTree.Nodes(lNode).DataType).ElementType
+    End If
     If g_uOutput.Types(eType).Fields(lField).IsNew Then
         g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgNew
     End If

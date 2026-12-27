@@ -42,6 +42,7 @@ Public Enum UcsTypeKindEnum
     ucsKndArray
     ucsKndFixedString
     ucsKndExternal
+    ucsKndSink
 End Enum
 
 '--- the values are those of IDispatch
@@ -66,17 +67,20 @@ Public Type UcsFieldType
     IsDeleted           As Boolean
 End Type
 
+'--- in the type of a WithEvents variable Target is the procedure of the event, or its number in a type library
 Public Type UcsMethodType
     Name                As String
     Kind                As UcsMemberEnum
     Procedure           As Long
+    Target              As Long
     IsPublic            As Boolean
     IsDefault           As Boolean
     IsEnumerator        As Boolean
 End Type
 
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
-'--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library
+'--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
+'--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String

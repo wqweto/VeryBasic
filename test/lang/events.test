@@ -1,0 +1,28 @@
+args: run events.veb
+--- output
+5
+first feed ABC! 12.5
+13.5
+first feed DEF! 20
+second feed DEF! 21
+second other DEF! 22
+44
+first data 3 5 info True one
+second data 3 6 info+ True one
+7 info++
+first sees close
+second sees close
+one closed
+one
+second feed GHI! 30
+second other GHI! 31
+62
+second feed JKL! 200
+second other JKL! 201
+402
+second other MNO! 200
+400
+1
+released
+one terminated
+end

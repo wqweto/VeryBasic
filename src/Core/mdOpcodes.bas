@@ -240,6 +240,8 @@ Public Enum UcsOpcodeEnum
     ucsOpcCallNative = &H23E
     ucsOpcProcAddress = &H23F
     ucsOpcMoveDown = &H247
+    ucsOpcStoreSink = &H248
+    ucsOpcNextEvent = &H249
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -1086,6 +1088,10 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "VarAddress"
     Case ucsOpcMoveDown
         GetOpcodeName = "MoveDown"
+    Case ucsOpcStoreSink
+        GetOpcodeName = "StoreSink"
+    Case ucsOpcNextEvent
+        GetOpcodeName = "NextEvent"
     End Select
 End Function
 
@@ -1169,7 +1175,7 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcRefToVar, ucsOpcCastArray
+    Case ucsOpcRefToVar, ucsOpcCastArray, ucsOpcStoreSink
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcMeNewFieldRef
         GetOpcodeOperand = ucsOpdField
