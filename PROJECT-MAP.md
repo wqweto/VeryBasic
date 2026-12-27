@@ -18,7 +18,9 @@
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
 - Core source as `.veb` files, checked with veb - `build\convert-core.ps1` (`-All` shows every error), result in `bin\core`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
-- compiled program and built-in procedures - `src/Core/mdProgram.bas`
+- compiled program and registry of built-in functions - `src/Core/mdProgram.bas`
+- what built-in functions do - `src/Core/mdLibrary.bas`, `CallBuiltin`; which ones can be compiled so far - `IsBuiltinReady`
+- `On Error`, `Resume` and `Err` in the VM - `mdVm.pvHandleError`, `mdErrors.g_uErr`
 - interpreter loop, calls and frames - `src/Core/mdVm.bas`, `pvRun`
 - memory seen as arrays, conversions and checked arithmetic - `src/Core/mdRuntime.bas`, `g_uMem`
 - readable bytecode - `src/Core/mdDisasm.bas`

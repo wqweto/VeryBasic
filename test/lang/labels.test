@@ -1,0 +1,7 @@
+args: run labels.veb
+--- output
+none
+first
+two hundred
+count 5
+2 2

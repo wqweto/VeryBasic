@@ -54,10 +54,10 @@ The debugger sends one command at a time. The host answers every command except 
 | Number | Message | Fields |
 |---|---|---|
 | 101 | Hello | Protocol version, bytecode format |
-| 102 | Stopped | Reason, error number, number of all calls, List of (procedure, position in its code). The list starts with the current call and has at most 200 items |
+| 102 | Stopped | Reason, error number, error text as Text, number of all calls, List of (procedure, position in its code). The list starts with the current call and has at most 200 items |
 | 103 | Ended | Exit code |
 | 104 | Values | List of Text |
-| 105 | Evaluated | Reason, error number, result as Text. The reason is 1 if it succeeded |
+| 105 | Evaluated | Reason, error number, error text as Text, result as Text. The reason is 1 if it succeeded |
 
 Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the procedure has compile errors, 4 breakpoint, 5 step, 6 pause.
 
@@ -68,7 +68,7 @@ After a run-time error the call is back at the start of the failing statement, s
 | Field | Format |
 |---|---|
 | Code | List of Long, see `OPCODES.md` |
-| Statements | List of Long, position of each statement in the code. Statements are numbered from 1 |
+| Statements | List of (position in the code, statement to skip to). Statements are numbered from 1. The second number is 0, except for the first statement of an `Else` or `Case` branch, where it is the statement after the whole block |
 | Constants | List of Value |
 | Locals | List of (type, 1 if it holds a reference). Parameters come first |
 | Parameters | Long, how many of the locals are parameters |

@@ -1,0 +1,34 @@
+Option Explicit
+
+Private Sub Jump(ByVal lWhere As Long)
+    If lWhere = 1 Then GoTo First
+    If lWhere = 2 Then 200
+    Console.WriteLine "none"
+    Exit Sub
+First:
+    Console.WriteLine "first"
+    GoTo Done
+200 Console.WriteLine "two hundred"
+Done:
+End Sub
+
+Sub Main()
+    Dim lCount As Long
+    Dim lOuter As Long
+    Dim lInner As Long
+
+    Jump 0
+    Jump 1
+    Jump 2
+Again:
+    lCount = lCount + 1
+    If lCount < 5 Then GoTo Again
+    Console.WriteLine "count " & lCount
+    For lOuter = 1 To 3
+        For lInner = 1 To 3
+            If lOuter * lInner = 4 Then GoTo Found
+        Next
+    Next
+Found:
+    Console.WriteLine lOuter & " " & lInner
+End Sub

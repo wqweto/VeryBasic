@@ -339,7 +339,7 @@ Private Sub pvPrintStop()
         Case ucsStpPause
             WriteOutput "Paused" & vbCrLf
         Case ucsStpError
-            WriteOutput "Error " & m_oSession.ErrorNumber & ": " & GetErrorText(m_oSession.ErrorNumber) & vbCrLf
+            WriteOutput "Error " & m_oSession.ErrorNumber & ": " & m_oSession.ErrorText & vbCrLf
         Case ucsStpBroken
             WriteOutput "This procedure has errors, correct them to continue" & vbCrLf
         End Select

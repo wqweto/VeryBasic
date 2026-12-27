@@ -1,0 +1,29 @@
+Option Explicit
+
+Private m_lZero As Long
+
+Private Function Fail(ByVal lValue As Long) As Long
+    Stop
+    Fail = lValue \ m_lZero
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    For lIdx = 1 To 2
+        Console.WriteLine "value " & Fail(lIdx * 10)
+        Console.WriteLine "next"
+    Next
+    Select Case lIdx
+    Case 1
+        Console.WriteLine "one"
+    Case 3
+        Console.WriteLine "three"
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine "handler " & Err.Number
+    m_lZero = lIdx
+    Resume Next
+End Sub

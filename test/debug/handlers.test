@@ -1,0 +1,56 @@
+args: debug --inline handlers.veb
+vb6: no
+--- input
+s
+c
+k
+s
+c
+s
+s
+s
+? Err.Number
+s
+s
+s
+s
+c
+--- output
+Main, line 13: On Error GoTo EH
+> s
+Main, line 14: For lIdx = 1 To 2
+> c
+Breakpoint
+Fail, line 6: Stop
+> k
+* 0  Fail, line 6: Stop
+  1  Main, line 15: Console.WriteLine "value " & Fail(lIdx * 10)
+> s
+Fail, line 7: Fail = lValue \ m_lZero
+> c
+handler 11
+next
+Breakpoint
+Fail, line 6: Stop
+> s
+Fail, line 7: Fail = lValue \ m_lZero
+> s
+Fail, line 8: End Function
+> s
+value 20
+Main, line 16: Console.WriteLine "next"
+> ? Err.Number
+0
+> s
+next
+Main, line 17: Next
+> s
+Main, line 18: Select Case lIdx
+> s
+Main, line 19: Case 1
+> s
+Main, line 21: Case 3
+> c
+three
+The program has ended with exit code 0
+> 

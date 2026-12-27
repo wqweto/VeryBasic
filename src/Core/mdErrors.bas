@@ -21,6 +21,7 @@ Public Enum UcsErrorEnum
     ucsErrDivisionByZero = 11
     ucsErrTypeMismatch = 13
     ucsErrOutOfStack = 28
+    ucsErrResumeWithoutError = 20
     ucsErrPastEndOfFile = 62
     ucsErrLoopNotStarted = 92
     '--- compile errors
@@ -50,6 +51,7 @@ Public Enum UcsErrorEnum
     ucsErrLoopVariable = 1026
     ucsErrMainArguments = 1027
     ucsErrCannotRead = 1028
+    ucsErrNoLabel = 1029
 End Enum
 
 Public Type UcsDiagnostic
@@ -64,26 +66,30 @@ Public Type UcsDiagnostics
     Items()             As UcsDiagnostic
 End Type
 
+'--- what the program sees as Err and Erl. IsRaised is set when Err.Raise has already filled it
+Public Type UcsErrorState
+    Number              As Long
+    Source              As String
+    Description         As String
+    HelpFile            As String
+    HelpContext         As Long
+    LastDllError        As Long
+    Line                As Long
+    IsRaised            As Boolean
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Public g_uErr                       As UcsErrorState
+
 '=========================================================================
 ' Functions
 '=========================================================================
 
 Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
     Select Case eNumber
-    Case ucsErrInvalidCall
-        GetErrorText = "Invalid procedure call or argument"
-    Case ucsErrOverflow
-        GetErrorText = "Overflow"
-    Case ucsErrDivisionByZero
-        GetErrorText = "Division by zero"
-    Case ucsErrTypeMismatch
-        GetErrorText = "Type mismatch"
-    Case ucsErrOutOfStack
-        GetErrorText = "Out of stack space"
-    Case ucsErrPastEndOfFile
-        GetErrorText = "Input past end of file"
-    Case ucsErrLoopNotStarted
-        GetErrorText = "For loop not initialized"
     Case ucsErrInvalidCharacter
         GetErrorText = "Invalid character '%1'"
     Case ucsErrExpected
@@ -136,8 +142,158 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Main cannot have parameters and can only return Long"
     Case ucsErrCannotRead
         GetErrorText = "Cannot read '%1'"
+    Case ucsErrNoLabel
+        GetErrorText = "Label '%1' is not defined"
+    Case Else
+        GetErrorText = pvGetRunTimeText(eNumber)
     End Select
 End Function
+
+'--- the texts of VB6
+Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
+    Select Case lNumber
+    Case 0
+        pvGetRunTimeText = vbNullString
+    Case 3
+        pvGetRunTimeText = "Return without GoSub"
+    Case 5
+        pvGetRunTimeText = "Invalid procedure call or argument"
+    Case 6
+        pvGetRunTimeText = "Overflow"
+    Case 7
+        pvGetRunTimeText = "Out of memory"
+    Case 9
+        pvGetRunTimeText = "Subscript out of range"
+    Case 10
+        pvGetRunTimeText = "This array is fixed or temporarily locked"
+    Case 11
+        pvGetRunTimeText = "Division by zero"
+    Case 13
+        pvGetRunTimeText = "Type mismatch"
+    Case 14
+        pvGetRunTimeText = "Out of string space"
+    Case 16
+        pvGetRunTimeText = "Expression too complex"
+    Case 17
+        pvGetRunTimeText = "Can't perform requested operation"
+    Case 18
+        pvGetRunTimeText = "User interrupt occurred"
+    Case 20
+        pvGetRunTimeText = "Resume without error"
+    Case 28
+        pvGetRunTimeText = "Out of stack space"
+    Case 35
+        pvGetRunTimeText = "Sub or Function not defined"
+    Case 47
+        pvGetRunTimeText = "Too many DLL application clients"
+    Case 48
+        pvGetRunTimeText = "Error in loading DLL"
+    Case 49
+        pvGetRunTimeText = "Bad DLL calling convention"
+    Case 51
+        pvGetRunTimeText = "Internal error"
+    Case 52
+        pvGetRunTimeText = "Bad file name or number"
+    Case 53
+        pvGetRunTimeText = "File not found"
+    Case 54
+        pvGetRunTimeText = "Bad file mode"
+    Case 55
+        pvGetRunTimeText = "File already open"
+    Case 57
+        pvGetRunTimeText = "Device I/O error"
+    Case 58
+        pvGetRunTimeText = "File already exists"
+    Case 59
+        pvGetRunTimeText = "Bad record length"
+    Case 61
+        pvGetRunTimeText = "Disk full"
+    Case 62
+        pvGetRunTimeText = "Input past end of file"
+    Case 63
+        pvGetRunTimeText = "Bad record number"
+    Case 67
+        pvGetRunTimeText = "Too many files"
+    Case 68
+        pvGetRunTimeText = "Device unavailable"
+    Case 70
+        pvGetRunTimeText = "Permission denied"
+    Case 71
+        pvGetRunTimeText = "Disk not ready"
+    Case 74
+        pvGetRunTimeText = "Can't rename with different drive"
+    Case 75
+        pvGetRunTimeText = "Path/File access error"
+    Case 76
+        pvGetRunTimeText = "Path not found"
+    Case 91
+        pvGetRunTimeText = "Object variable or With block variable not set"
+    Case 92
+        pvGetRunTimeText = "For loop not initialized"
+    Case 93
+        pvGetRunTimeText = "Invalid pattern string"
+    Case 94
+        pvGetRunTimeText = "Invalid use of Null"
+    Case 97
+        pvGetRunTimeText = "Can not call friend procedure on an object which is not an instance of the defining class"
+    Case 424
+        pvGetRunTimeText = "Object required"
+    Case 429
+        pvGetRunTimeText = "ActiveX component can't create object"
+    Case 430
+        pvGetRunTimeText = "Class does not support Automation or does not support expected interface"
+    Case 432
+        pvGetRunTimeText = "File name or class name not found during Automation operation"
+    Case 438
+        pvGetRunTimeText = "Object doesn't support this property or method"
+    Case 440
+        pvGetRunTimeText = "Automation error"
+    Case 443
+        pvGetRunTimeText = "Automation object does not have a default value"
+    Case 445
+        pvGetRunTimeText = "Object doesn't support this action"
+    Case 446
+        pvGetRunTimeText = "Object doesn't support named arguments"
+    Case 447
+        pvGetRunTimeText = "Object doesn't support current locale setting"
+    Case 448
+        pvGetRunTimeText = "Named argument not found"
+    Case 449
+        pvGetRunTimeText = "Argument not optional"
+    Case 450
+        pvGetRunTimeText = "Wrong number of arguments or invalid property assignment"
+    Case 451
+        pvGetRunTimeText = "Property let procedure not defined and property get procedure did not return an object"
+    Case 453
+        pvGetRunTimeText = "Can't find DLL entry point %1 in %2"
+    Case 457
+        pvGetRunTimeText = "This key is already associated with an element of this collection"
+    Case 458
+        pvGetRunTimeText = "Variable uses an Automation type not supported in Visual Basic"
+    Case 459
+        pvGetRunTimeText = "Object or class does not support the set of events"
+    Case Else
+        pvGetRunTimeText = "Application-defined or object-defined error"
+    End Select
+End Function
+
+Public Sub ClearError()
+    Dim uEmpty          As UcsErrorState
+
+    uEmpty.LastDllError = g_uErr.LastDllError
+    uEmpty.Line = g_uErr.Line
+    g_uErr = uEmpty
+End Sub
+
+Public Sub SetError(ByVal lNumber As Long, ByVal lLine As Long)
+    If Not g_uErr.IsRaised Then
+        ClearError
+        g_uErr.Number = lNumber
+        g_uErr.Description = GetErrorText(lNumber)
+    End If
+    g_uErr.IsRaised = False
+    g_uErr.Line = lLine
+End Sub
 
 Public Sub AddDiagnostic(uDiags As UcsDiagnostics, ByVal eNumber As UcsErrorEnum, ByVal lLine As Long, ByVal lColumn As Long, Optional Param As String)
     If uDiags.Count = 0 Then

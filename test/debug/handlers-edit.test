@@ -1,0 +1,57 @@
+args: debug --inline handlers.veb
+vb6: no
+--- input
+b 27
+c
+c
+i 15 Console.WriteLine "added"
+i 9 
+? Err.Number
+! m_lZero = 1
+d 30
+i 30 Resume
+n
+n
+c
+c
+c
+--- output
+Main, line 13: On Error GoTo EH
+> b 27
+> c
+Breakpoint
+Fail, line 6: Stop
+> c
+handler 11
+Breakpoint
+Main, line 27: m_lZero = lIdx
+> i 15 Console.WriteLine "added"
+Main, line 28: m_lZero = lIdx
+> i 9 
+Main, line 29: m_lZero = lIdx
+> ? Err.Number
+11
+> ! m_lZero = 1
+> d 30
+Main, line 29: m_lZero = lIdx
+> i 30 Resume
+Main, line 29: m_lZero = lIdx
+> n
+Main, line 30: Resume
+> n
+Main, line 17: Console.WriteLine "value " & Fail(lIdx * 10)
+> c
+Breakpoint
+Fail, line 6: Stop
+> c
+value 10
+next
+added
+Breakpoint
+Fail, line 6: Stop
+> c
+value 20
+next
+three
+The program has ended with exit code 0
+> 

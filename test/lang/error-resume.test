@@ -1,0 +1,6 @@
+args: run error-resume.veb
+exit: 1
+--- output
+start
+--- error
+error-resume.veb(5,5): error 20: Resume without error

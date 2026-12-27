@@ -1,0 +1,126 @@
+Option Explicit
+
+Private m_lDivisor As Long
+
+Private Function Divide(ByVal lValue As Long) As Long
+    Dim sText As String
+
+    sText = "local " & lValue
+    Divide = Len(sText & "x") * lValue \ m_lDivisor
+End Function
+
+Private Sub ShowError(ByVal sWhere As String)
+    Console.WriteLine sWhere & ": " & Err.Number & " " & Err.Description & " line " & Erl
+End Sub
+
+Private Sub Simple()
+    On Error GoTo EH
+10  Console.WriteLine "before"
+20  Console.WriteLine "value " & Divide(5)
+30  Console.WriteLine "after"
+QH:
+    Console.WriteLine "cleanup, error " & Err.Number
+    Exit Sub
+EH:
+    ShowError "simple"
+    Resume QH
+End Sub
+
+Private Sub Retry()
+    Dim lTries As Long
+
+    On Error GoTo EH
+    m_lDivisor = 0
+    Console.WriteLine "result " & Divide(8)
+    Exit Sub
+EH:
+    lTries = lTries + 1
+    Console.WriteLine "try " & lTries & " error " & Err.Number
+    m_lDivisor = lTries - 1
+    Resume
+End Sub
+
+Private Sub NextStatement()
+    Dim nSmall As Integer
+    Dim lIdx As Long
+
+    On Error Resume Next
+    nSmall = 32767
+    nSmall = nSmall + 1
+    Console.WriteLine nSmall & " " & Err.Number
+    Err.Clear
+    Console.WriteLine "cleared " & Err.Number & "<" & Err.Description & ">"
+    If 1 \ (lIdx * 1) > 0 Then
+        Console.WriteLine "inside if"
+    Else
+        Console.WriteLine "inside else"
+    End If
+    Console.WriteLine "after if " & Err.Number
+    m_lDivisor = 0
+    lIdx = Divide(3)
+    Console.WriteLine "after call " & Err.Number & " " & lIdx
+    On Error GoTo 0
+    Console.WriteLine "off " & Err.Number
+End Sub
+
+Private Sub HandlerNext()
+    Dim lValue As Long
+
+    On Error GoTo EH
+    lValue = 1
+    lValue = lValue \ (lValue - 1)
+    Console.WriteLine "continued " & lValue & " " & Err.Number
+    Exit Sub
+EH:
+    Resume Next
+End Sub
+
+Private Sub ErrorInHandler()
+    Dim lZero As Long
+
+    On Error GoTo EH
+    lZero = 1 \ lZero
+    Exit Sub
+EH:
+    Console.WriteLine "first " & Err.Number
+    lZero = CLng("x")
+    Console.WriteLine "never"
+End Sub
+
+Private Sub Nested()
+    On Error GoTo EH
+    ErrorInHandler
+    Console.WriteLine "never"
+    Exit Sub
+EH:
+    Console.WriteLine "second " & Err.Number
+End Sub
+
+Private Sub Harmless()
+    Dim lIdx As Long
+
+    On Error Resume Next
+    lIdx = 1
+End Sub
+
+Sub Main()
+    Simple
+    Console.WriteLine "in start " & Err.Number
+    Retry
+    NextStatement
+    HandlerNext
+    Nested
+    On Error Resume Next
+    m_lDivisor = 0
+    m_lDivisor = 1 \ m_lDivisor
+    Console.WriteLine "kept " & Err.Number
+    ShowError "passed on"
+    Harmless
+    Console.WriteLine "after a call " & Err.Number
+    Err.Number = 13
+    Err.Description = "mine"
+    Console.WriteLine Err & " " & Err.Description
+    On Error GoTo 0
+    Console.WriteLine Asc("")
+    Console.WriteLine "never"
+End Sub

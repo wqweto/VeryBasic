@@ -42,7 +42,7 @@ Public Sub ParseSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDia
     m_uDiags = uDiags
     ScanSource sText, m_uTree, m_uDiags
     ApplyConditions m_uTree, m_uDiags
-    ReDim m_uTree.Nodes(1 To 1024) As UcsNode
+    ReDim m_uTree.Nodes(0 To 1024) As UcsNode
     m_lToken = 1
     m_bFailed = False
     m_bNotClosed = False
@@ -1699,7 +1699,7 @@ End Function
 
 Private Function pvAddNode(ByVal eKind As UcsNodeEnum, ByVal lToken As Long) As Long
     If m_uTree.NodeCount = UBound(m_uTree.Nodes) Then
-        ReDim Preserve m_uTree.Nodes(1 To 2 * m_uTree.NodeCount) As UcsNode
+        ReDim Preserve m_uTree.Nodes(0 To 2 * m_uTree.NodeCount) As UcsNode
     End If
     m_uTree.NodeCount = m_uTree.NodeCount + 1
     m_uTree.Nodes(m_uTree.NodeCount).Kind = eKind

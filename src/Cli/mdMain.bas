@@ -140,7 +140,7 @@ Private Function pvRunProgram(uProgram As UcsProgram) As Long
     ElseIf uFault.Number <> ucsErrNone Then
         With uProgram.Procedures(uFault.Procedure)
             lStatement = FindStatement(uProgram.Procedures(uFault.Procedure), uFault.Position)
-            WriteErrorOutput FormatError(uProgram.FileName, .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, GetErrorText(uFault.Number)) & vbCrLf
+            WriteErrorOutput FormatError(uProgram.FileName, .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, uFault.Text) & vbCrLf
         End With
         pvRunProgram = ucsExtFailed
     End If

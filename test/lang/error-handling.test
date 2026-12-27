@@ -1,0 +1,25 @@
+args: run error-handling.veb
+exit: 1
+--- output
+before
+simple: 11 Division by zero line 20
+cleanup, error 0
+in start 0
+try 1 error 11
+try 2 error 11
+result 64
+32767 6
+cleared 0<>
+inside if
+after if 11
+after call 11 0
+off 0
+continued 1 0
+first 11
+second 13
+kept 11
+passed on: 11 Division by zero line 0
+after a call 0
+13 mine
+--- error
+error-handling.veb(124,5): error 5: Invalid procedure call or argument

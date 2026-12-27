@@ -32,6 +32,7 @@ End Enum
 
 Public Type UcsFault
     Number              As UcsErrorEnum
+    Text                As String
     Procedure           As Long
     Position            As Long
 End Type
@@ -56,7 +57,8 @@ Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr,
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_STACK_SLOTS           As Long = 1048576
 Private Const LNG_CHUNK_SLOTS           As Long = 4096
-Private Const LNG_MAX_FRAMES           As Long = 262143
+Private Const LNG_MAX_FRAMES            As Long = 262143
+Private Const LNG_HANDLER_NEXT          As Long = -1
 
 '--- a procedure prepared to run. After an edit NewIndex is the procedure that takes over the frames of this one
 Private Type UcsLoadedType
@@ -70,6 +72,7 @@ Private Type UcsLoadedType
     StringCount         As Long
     Locals()            As UcsVariable
     Statements()        As Long
+    Skips()             As Long
     StatementCount      As Long
     IsBroken            As Boolean
     NewIndex            As Long
@@ -77,12 +80,17 @@ Private Type UcsLoadedType
     SlotMap()           As Long
 End Type
 
-'--- ResultType is what the caller expects, which can differ from the procedure after an edit
+'--- ResultType is what the caller expects, which can differ from the procedure after an edit. Handler is where
+'--- errors continue, LNG_HANDLER_NEXT for the next statement. ErrorPosition is the statement that Resume repeats
 Private Type UcsFrameType
     Procedure           As Long
     ReturnPosition      As Long
     Base                As Long
     ResultType          As UcsDataTypeEnum
+    Handler             As Long
+    IsHandling          As Boolean
+    ErrorPosition       As Long
+    Line                As Long
 End Type
 
 Private Type UcsGlobalType
@@ -112,6 +120,8 @@ Private m_bInStatement              As Boolean
 Private m_eError                    As UcsErrorEnum
 '--- debugging. Bytes at the address m_lFlags: pause requested, step, a frame needs its new procedure
 Private m_lFlags                    As Long
+Private m_bDebugging                As Boolean
+Private m_lStopPosition             As Long
 Private m_eRunMode                  As UcsRunModeEnum
 Private m_lRunFrame                 As Long
 Private m_bEvaluating               As Boolean
@@ -138,6 +148,7 @@ Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode
     eStop = ResumeVm(ucsRunFree)
     If eStop = ucsStpError Then
         uFault.Number = m_eError
+        uFault.Text = GetVmErrorText()
         GetFrame 0, uFault.Procedure, uFault.Position
     Else
         lExitCode = GetExitCode()
@@ -196,6 +207,11 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     m_lFloor = 0
     m_eError = ucsErrNone
     m_lFlags = Flags
+    m_bDebugging = (Flags <> 0)
+    m_lStopPosition = 0
+    g_uErr.Line = 0
+    g_uErr.IsRaised = False
+    ClearError
     If m_lFlags = 0 Then
         m_lFlags = pvAllocSlots(1)
     End If
@@ -259,6 +275,7 @@ Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
     If m_bInStatement Then
         m_lPos = m_lPos + 1
         m_eError = ucsErrNone
+        g_uErr.IsRaised = False
     End If
     ResumeVm = pvRun()
     m_bInStatement = True
@@ -275,6 +292,14 @@ End Function
 
 Public Function GetVmError() As UcsErrorEnum
     GetVmError = m_eError
+End Function
+
+Public Function GetVmErrorText() As String
+    If g_uErr.IsRaised Then
+        GetVmErrorText = g_uErr.Description
+    ElseIf m_eError <> ucsErrNone Then
+        GetVmErrorText = GetErrorText(m_eError)
+    End If
 End Function
 
 '--- the result of the procedure that has just ended
@@ -397,6 +422,7 @@ Public Sub AddBreakpoint(ByVal lProcedure As Long, ByVal lStatement As Long)
 End Sub
 
 Public Sub SetNextStatement(ByVal lStatement As Long)
+    m_lStopPosition = 0
     With m_aLoaded(m_aFrames(m_lFrame).Procedure)
         m_lPos = .CodeStart + .Statements(lStatement)
     End With
@@ -526,7 +552,9 @@ Public Sub LoadProcedure(ByVal lProcedure As Long, uProcedure As UcsProcedure)
         .StatementCount = uProcedure.StatementCount
         '--- constants are evaluated by procedures without statements
         ReDim .Statements(1 To .StatementCount + 1) As Long
+        ReDim .Skips(1 To .StatementCount + 1) As Long
         For lIdx = 1 To .StatementCount
+            .Skips(lIdx) = uProcedure.Statements(lIdx).Skip
             .Statements(lIdx) = uProcedure.Statements(lIdx).Position
         Next
         ReDim .StringSlots(0 To .LocalCount) As Long
@@ -599,6 +627,9 @@ Private Function pvEnterProcedure(ByVal lProcedure As Long, ByVal lReturn As Lon
         m_aFrames(m_lFrame).ReturnPosition = lReturn
         m_aFrames(m_lFrame).Base = lBase
         m_aFrames(m_lFrame).ResultType = .ResultType
+        m_aFrames(m_lFrame).Handler = 0
+        m_aFrames(m_lFrame).IsHandling = False
+        m_aFrames(m_lFrame).Line = 0
         lSlot = lTop + LNG_SLOT
         lTop = lEnd
         lBase = lSlot - .ParamCount * LNG_SLOT
@@ -631,6 +662,9 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
             pvFixResult .ResultType, m_aFrames(m_lFrame).ResultType, lTop
         End If
     End With
+    If m_aFrames(m_lFrame).IsHandling Then
+        ClearError
+    End If
     lPos = m_aFrames(m_lFrame).ReturnPosition
     lBase = m_aFrames(m_lFrame).Base
     m_lFrame = m_lFrame - 1
@@ -772,10 +806,23 @@ Private Sub pvMigrateFrame(lPos As Long, lBase As Long, lTop As Long)
             lPos = .CodeStart + .Statements(m_aLoaded(lOld).StatementMap(pvFindStatement(lOld, lPos)))
             lTop = lBase + (.LocalCount - 1) * LNG_SLOT
         End With
+        With m_aFrames(m_lFrame)
+            If .Handler > 0 Then
+                .Handler = pvMapPosition(lOld, lNew, .Handler)
+            End If
+            If .IsHandling Then
+                .ErrorPosition = pvMapPosition(lOld, lNew, .ErrorPosition)
+            End If
+        End With
+        m_lStopPosition = 0
         m_aFrames(m_lFrame).Procedure = lNew
     Loop
     g_uMem.Bytes(m_lFlags * 4 + 2) = 0
 End Sub
+
+Private Function pvMapPosition(ByVal lOld As Long, ByVal lNew As Long, ByVal lPos As Long) As Long
+    pvMapPosition = m_aLoaded(lNew).CodeStart + m_aLoaded(lNew).Statements(m_aLoaded(lOld).StatementMap(pvFindStatement(lOld, lPos)))
+End Function
 
 '--- for every new slot the map has an old slot, -1 for an empty value or -2 - N for a reference to the new slot N
 Private Sub pvMoveSlots(ByVal lOld As Long, ByVal lNew As Long, ByVal lBase As Long)
@@ -860,6 +907,103 @@ Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As 
         lPos = lPos + 1
     End If
 End Function
+
+'--- errors
+
+'--- continues in the nearest call that handles errors. The calls above it end
+Private Function pvHandleError(ByVal eError As UcsErrorEnum, lPos As Long, lBase As Long, lTop As Long) As Boolean
+    Dim lFrame          As Long
+    Dim lCallee         As Long
+
+    For lFrame = m_lFrame To m_lFloor + 1 Step -1
+        If m_aFrames(lFrame).Handler <> 0 And Not m_aFrames(lFrame).IsHandling Then
+            Exit For
+        End If
+    Next
+    If lFrame <= m_lFloor Then
+        Exit Function
+    End If
+    pvDropStack m_aFrames(m_lFrame).Procedure, lPos, lBase, m_lStackLimit
+    m_lBase = lBase
+    Do While m_lFrame > lFrame
+        lCallee = m_lBase
+        lPos = m_aFrames(m_lFrame).ReturnPosition - 2
+        pvUnwind m_lFrame - 1
+        pvDropStack m_aFrames(m_lFrame).Procedure, lPos, m_lBase, lCallee
+    Loop
+    lBase = m_lBase
+    SetError eError, m_aFrames(m_lFrame).Line
+    With m_aFrames(m_lFrame)
+        .ErrorPosition = m_aLoaded(.Procedure).CodeStart + m_aLoaded(.Procedure).Statements(pvFindStatement(.Procedure, lPos))
+        If .Handler = LNG_HANDLER_NEXT Then
+            lPos = pvGetNextPosition(.Procedure, .ErrorPosition)
+        Else
+            .IsHandling = True
+            lPos = .Handler
+        End If
+        lTop = lBase + (m_aLoaded(.Procedure).LocalCount - 1) * LNG_SLOT
+        If m_aLoaded(.Procedure).NewIndex <> 0 Then
+            g_uMem.Bytes(m_lFlags * 4 + 2) = 1
+        End If
+    End With
+    pvHandleError = True
+End Function
+
+'--- the first statement of an Else branch does not follow the last one of the branch before it
+Private Function pvGetNextPosition(ByVal lProcedure As Long, ByVal lPos As Long) As Long
+    Dim lIdx            As Long
+
+    lIdx = pvFindStatement(lProcedure, lPos) + 1
+    With m_aLoaded(lProcedure)
+        Do While lIdx <= .StatementCount
+            If .Skips(lIdx) = 0 Then
+                Exit Do
+            End If
+            lIdx = .Skips(lIdx)
+        Loop
+        If lIdx > .StatementCount Then
+            lIdx = .StatementCount
+        End If
+        pvGetNextPosition = .CodeStart + .Statements(lIdx)
+    End With
+End Function
+
+Private Function pvExecuteHandling(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As Long, lPos As Long) As UcsErrorEnum
+    With m_aFrames(m_lFrame)
+        Select Case eOpcode
+        Case ucsOpcOnError
+            .Handler = lOperand
+            ClearError
+            lPos = lPos + 2
+        Case ucsOpcOnErrorOff
+            .Handler = 0
+            ClearError
+            lPos = lPos + 1
+        Case ucsOpcOnErrorNext
+            .Handler = LNG_HANDLER_NEXT
+            ClearError
+            lPos = lPos + 1
+        Case ucsOpcSetLine
+            .Line = lOperand
+            lPos = lPos + 2
+        Case ucsOpcResume, ucsOpcResumeNext, ucsOpcResumeAt
+            If Not .IsHandling Then
+                pvExecuteHandling = ucsErrResumeWithoutError
+                Exit Function
+            End If
+            .IsHandling = False
+            ClearError
+            If eOpcode = ucsOpcResume Then
+                lPos = .ErrorPosition
+            ElseIf eOpcode = ucsOpcResumeNext Then
+                lPos = pvGetNextPosition(.Procedure, .ErrorPosition)
+            Else
+                lPos = lOperand
+            End If
+        End Select
+    End With
+End Function
+
 '--- the interpreter
 
 Private Function pvRun() As UcsStopEnum
@@ -878,7 +1022,13 @@ Private Function pvRun() As UcsStopEnum
     lBase = m_lBase
     lTop = m_lTop
     eError = m_eError
-    Do While eError = ucsErrNone
+    Do
+        If eError <> ucsErrNone Then
+            If Not pvHandleError(eError, lPos, lBase, lTop) Then
+                Exit Do
+            End If
+            eError = ucsErrNone
+        End If
         eOpcode = m_aCode(lPos)
         lOperand = m_aCode(lPos + 1)
         Select Case eOpcode
@@ -926,6 +1076,21 @@ Private Function pvRun() As UcsStopEnum
         Case ucsOpcEnd
             eStop = ucsStpEnded
             Exit Do
+        Case ucsOpcStop
+            If Not m_bDebugging Then
+                eStop = ucsStpEnded
+                Exit Do
+            ElseIf m_bEvaluating Or m_lStopPosition = lPos Then
+                m_lStopPosition = 0
+                lPos = lPos + 1
+            Else
+                eStop = ucsStpBreakpoint
+                m_lStopPosition = lPos
+                With m_aLoaded(m_aFrames(m_lFrame).Procedure)
+                    lPos = .CodeStart + .Statements(pvFindStatement(m_aFrames(m_lFrame).Procedure, lPos))
+                End With
+                Exit Do
+            End If
         Case ucsOpcLoopStart
             g_uMem.Longs(lBase + lOperand + 2) = 1
             lPos = lPos + 2
@@ -936,7 +1101,7 @@ Private Function pvRun() As UcsStopEnum
                 lPos = lPos + 2
             End If
         Case ucsOpcCallBuiltin
-            eError = pvCallBuiltin(lOperand, lTop)
+            eError = CallBuiltin(lOperand, lTop)
             If eError = ucsErrNone Then
                 lPos = lPos + 2
             End If
@@ -1163,6 +1328,8 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
     eFamily = eOpcode And &HFF0
     eType = eOpcode And &HF
     Select Case eFamily
+    Case ucsOpcOnError And &HFF0
+        eError = pvExecuteHandling(eOpcode, lOperand, lPos)
     Case ucsOpcPopLong And &HFF0
         lTop = lTop - LNG_SLOT
         lPos = lPos + 1
@@ -1280,30 +1447,3 @@ Private Sub pvStoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPt
         g_uMem.Longs(lpValue \ 4 + 1) = g_uMem.Longs(lTop + 1)
     End Select
 End Sub
-
-Private Function pvCallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As UcsErrorEnum
-    Dim sText           As String
-
-    Select Case eBuiltin
-    Case ucsBltConsoleReadLine
-        If Not ReadInputLine(sText) Then
-            pvCallBuiltin = ucsErrPastEndOfFile
-            Exit Function
-        End If
-        lTop = lTop + LNG_SLOT
-        g_uMem.Longs(lTop) = 0
-        g_uMem.Strings(lTop) = sText
-    Case Else
-        sText = g_uMem.Strings(lTop)
-        g_uMem.Strings(lTop) = vbNullString
-        lTop = lTop - LNG_SLOT
-        Select Case eBuiltin
-        Case ucsBltConsoleWrite
-            WriteOutput sText
-        Case ucsBltConsoleWriteLine
-            WriteOutput sText & vbCrLf
-        Case ucsBltConsoleWriteError
-            WriteErrorOutput sText & vbCrLf
-        End Select
-    End Select
-End Function

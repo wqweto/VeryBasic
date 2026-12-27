@@ -180,6 +180,7 @@ Private m_uPatch                    As UcsPatchType
 Private m_eState                    As UcsSessionStateEnum
 Private m_eReason                   As UcsStopEnum
 Private m_eError                    As UcsErrorEnum
+Private m_sErrorText                As String
 Private m_lExitCode                 As Long
 Private m_aFrames()                 As UcsFrameType
 Private m_lFrames                   As Long
@@ -205,6 +206,10 @@ End Property
 
 Property Get ErrorNumber() As UcsErrorEnum
     ErrorNumber = m_eError
+End Property
+
+Property Get ErrorText() As String
+    ErrorText = m_sErrorText
 End Property
 
 Property Get ExitCode() As Long
@@ -486,9 +491,11 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     Case ucsStpEnded
         lIdx = ReadLong(uMessage)
         Result = ReadText(uMessage)
+        Result = ReadText(uMessage)
         Evaluate = True
     Case ucsStpError
-        Result = GetErrorText(ReadLong(uMessage))
+        lIdx = ReadLong(uMessage)
+        Result = ReadText(uMessage)
     Case ucsStpBroken
         Result = "A called procedure has errors"
     Case Else
@@ -660,6 +667,7 @@ Private Sub pvReadStop(uMessage As UcsMessage)
         m_eReason = eReason
     End If
     m_eError = ReadLong(uMessage)
+    m_sErrorText = ReadText(uMessage)
     m_lFrameTotal = ReadLong(uMessage)
     m_lFrames = ReadLong(uMessage)
     ReDim m_aFrames(0 To m_lFrames) As UcsFrameType

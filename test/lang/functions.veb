@@ -1,0 +1,55 @@
+Option Explicit
+
+Private Sub ShowText(ByVal sText As String)
+    Console.WriteLine "[" & sText & "]"
+End Sub
+
+Sub Main()
+    Dim sText As String
+    Dim lIdx As Long
+    Dim dMoment As Date
+
+    sText = "  Hello, World  "
+    ShowText Trim$(sText)
+    ShowText LTrim$(sText) & "|" & RTrim$(sText)
+    sText = Trim(sText)
+    ShowText Left$(sText, 5) & "|" & Right$(sText, 5) & "|" & Mid$(sText, 8) & "|" & Mid$(sText, 3, 2) & "|" & Mid$(sText, 99)
+    ShowText UCase$(sText) & LCase$(sText) & StrReverse(sText)
+    ShowText InStr(sText, "o") & " " & InStr(6, sText, "o") & " " & InStr(sText, "xyz") & " " & InStr(1, sText, "WORLD") & " " & InStr(1, sText, "WORLD", vbTextCompare)
+    ShowText InStrRev(sText, "o") & " " & InStrRev(sText, "o", 6)
+    ShowText Replace(sText, "l", "L") & Replace(sText, "l", "", 1, 2) & Replace(sText, "L", "_", , , vbTextCompare)
+    ShowText Len(sText) & " " & LenB(sText) & " " & Asc("A") & " " & AscW("z") & " " & Chr$(65) & ChrW$(66) & Space$(3) & "x"
+    ShowText StrComp("a", "B") & " " & StrComp("a", "B", vbTextCompare) & " " & StrComp("a", "a")
+    ShowText StrConv("hello world", vbProperCase) & " " & Val("12.5abc") & " " & Val("&HFF")
+    ShowText Sqr(2) & " " & Sin(1) & " " & Cos(1) & " " & Tan(1) & " " & Atn(1) & " " & Exp(1) & " " & Log(10)
+    dMoment = DateSerial(2024, 2, 28) + TimeSerial(13, 5, 9)
+    ShowText Year(dMoment) & " " & Month(dMoment) & " " & Day(dMoment) & " " & Hour(dMoment) & " " & Minute(dMoment) & " " & Second(dMoment) & " " & Weekday(dMoment) & " " & Weekday(dMoment, vbMonday)
+    dMoment = DateAdd("d", 2, dMoment)
+    ShowText Month(dMoment) & " " & Day(dMoment) & " " & DatePart("y", dMoment) & " " & DateDiff("h", DateSerial(2024, 1, 1), dMoment)
+    ShowText RGB(1, 2, 3) & " " & QBColor(4) & " " & vbRed & " " & vbObjectError & " " & Len(vbCrLf & vbTab)
+    ShowText Rnd(-1) & " " & Rnd() & " " & Rnd(0)
+    ShowText Pmt(0.01, 12, 1000) & " " & SLN(1000, 100, 5)
+    On Error Resume Next
+    For lIdx = 1 To 8
+        Err.Clear
+        Select Case lIdx
+        Case 1
+            sText = Left$("abc", -1)
+        Case 2
+            sText = Mid$("abc", 0)
+        Case 3
+            sText = Chr$(256)
+        Case 4
+            sText = Sqr(-1)
+        Case 5
+            sText = Log(0)
+        Case 6
+            sText = Exp(1000)
+        Case 7
+            sText = DateAdd("x", 1, dMoment)
+        Case 8
+            sText = Space$(-1)
+        End Select
+        ShowText lIdx & " " & Err.Number
+    Next
+End Sub

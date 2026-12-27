@@ -1,0 +1,14 @@
+args: run select-case.veb
+--- output
+-1 negative
+0 other
+1 one
+2 two or three
+3 two or three
+4 other
+range range other range
+hundred hundreds
+a-f ? x or y empty ?
+middle
+flag
+end

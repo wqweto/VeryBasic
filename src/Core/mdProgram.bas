@@ -13,14 +13,6 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
-Public Enum UcsBuiltinEnum
-    ucsBltNone = 0
-    ucsBltConsoleWrite
-    ucsBltConsoleWriteLine
-    ucsBltConsoleWriteError
-    ucsBltConsoleReadLine
-End Enum
-
 '--- Role tells apart the variables without a name that belong to one statement
 Public Type UcsVariable
     Name                As String
@@ -68,47 +60,180 @@ Public Type UcsProgram
     StartProcedure      As Long
 End Type
 
+'--- IsMissing is set when a Variant without a value is passed for an argument that is left out
+Public Type UcsBuiltinParam
+    DataType            As UcsDataTypeEnum
+    IsOptional          As Boolean
+    IsMissing           As Boolean
+    Value               As Variant
+End Type
+
+Public Type UcsBuiltinType
+    Name                As String
+    DataType            As UcsDataTypeEnum
+    Params()            As UcsBuiltinParam
+    ParamCount          As Long
+End Type
+
+Public Type UcsConstantType
+    Name                As String
+    DataType            As UcsDataTypeEnum
+    Value               As Variant
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- types that only built-in functions have: that of the argument, String(), an address, all other arguments
+Public Const LNG_TYPE_SAME              As Long = 100
+Public Const LNG_TYPE_STRINGS           As Long = 101
+Public Const LNG_TYPE_REF               As Long = 102
+Public Const LNG_TYPE_ARGUMENTS         As Long = 103
+
+Private m_aBuiltins()               As UcsBuiltinType
+Private m_lBuiltins                 As Long
+Private m_aConstants()              As UcsConstantType
+Private m_lConstants                As Long
+
 '=========================================================================
 ' Functions
 '=========================================================================
 
-Public Function FindBuiltin(sModule As String, sName As String) As UcsBuiltinEnum
-    Select Case LCase$(sModule & "." & sName)
-    Case "console.write"
-        FindBuiltin = ucsBltConsoleWrite
-    Case "console.writeline"
-        FindBuiltin = ucsBltConsoleWriteLine
-    Case "console.writeerror"
-        FindBuiltin = ucsBltConsoleWriteError
-    Case "console.readline"
-        FindBuiltin = ucsBltConsoleReadLine
-    End Select
+Public Function GetBuiltinCount() As Long
+    If m_lBuiltins = 0 Then
+        ReDim m_aBuiltins(1 To ucsBltMax) As UcsBuiltinType
+        ReDim m_aConstants(1 To 256) As UcsConstantType
+        LoadBuiltins
+        LoadConstants
+        Debug.Assert m_lBuiltins = ucsBltMax - 1
+    End If
+    GetBuiltinCount = m_lBuiltins
 End Function
 
+Public Sub GetBuiltin(ByVal eBuiltin As UcsBuiltinEnum, uBuiltin As UcsBuiltinType)
+    If GetBuiltinCount() > 0 Then
+        uBuiltin = m_aBuiltins(eBuiltin)
+    End If
+End Sub
+
 Public Function GetBuiltinName(ByVal eBuiltin As UcsBuiltinEnum) As String
-    Select Case eBuiltin
-    Case ucsBltConsoleWrite
-        GetBuiltinName = "Console.Write"
-    Case ucsBltConsoleWriteLine
-        GetBuiltinName = "Console.WriteLine"
-    Case ucsBltConsoleWriteError
-        GetBuiltinName = "Console.WriteError"
-    Case ucsBltConsoleReadLine
-        GetBuiltinName = "Console.ReadLine"
-    End Select
+    If GetBuiltinCount() > 0 Then
+        GetBuiltinName = m_aBuiltins(eBuiltin).Name
+    End If
+End Function
+
+Public Function FindBuiltin(sName As String) As UcsBuiltinEnum
+    Dim lIdx            As Long
+
+    For lIdx = 1 To GetBuiltinCount()
+        If StrComp(m_aBuiltins(lIdx).Name, sName, vbTextCompare) = 0 Then
+            FindBuiltin = lIdx
+            Exit For
+        End If
+    Next
 End Function
 
 '--- values taken from the stack and the type of the one put there
 Public Sub GetBuiltinStack(ByVal eBuiltin As UcsBuiltinEnum, lPops As Long, ePush As UcsDataTypeEnum)
-    If eBuiltin = ucsBltConsoleReadLine Then
-        lPops = 0
-        ePush = ucsTypStr
-    Else
-        lPops = 1
-        ePush = ucsTypNone
+    If GetBuiltinCount() > 0 Then
+        lPops = m_aBuiltins(eBuiltin).ParamCount
+        ePush = m_aBuiltins(eBuiltin).DataType
+    End If
+    If ePush = LNG_TYPE_SAME Then
+        ePush = ucsTypVar
+    ElseIf ePush = LNG_TYPE_STRINGS Then
+        ePush = ucsTypArr
     End If
 End Sub
 
+Public Function IsStringParam(ByVal eBuiltin As UcsBuiltinEnum, ByVal lIndex As Long) As Boolean
+    IsStringParam = (m_aBuiltins(eBuiltin).Params(lIndex).DataType = ucsTypStr)
+End Function
+
+Public Function GetConstantCount() As Long
+    If GetBuiltinCount() > 0 Then
+        GetConstantCount = m_lConstants
+    End If
+End Function
+
+Public Sub GetConstant(ByVal lIndex As Long, uConstant As UcsConstantType)
+    uConstant = m_aConstants(lIndex)
+End Sub
+
+'--- the generated module calls these in the order of UcsBuiltinEnum. The format of sParams is described in builtins.txt
+Public Sub AddBuiltin(sName As String, ByVal eType As UcsDataTypeEnum, sParams As String)
+    Dim vElem           As Variant
+    Dim aParts()        As String
+
+    m_lBuiltins = m_lBuiltins + 1
+    With m_aBuiltins(m_lBuiltins)
+        .Name = sName
+        .DataType = eType
+        For Each vElem In Split(sParams, ",")
+            ReDim Preserve .Params(0 To .ParamCount) As UcsBuiltinParam
+            aParts = Split(vElem, "=")
+            .Params(.ParamCount).DataType = pvGetParamType(aParts(0))
+            If UBound(aParts) > 0 Then
+                .Params(.ParamCount).IsOptional = True
+                pvSetDefault .Params(.ParamCount), aParts(1)
+            End If
+            .ParamCount = .ParamCount + 1
+        Next
+    End With
+End Sub
+
+Public Sub AddConstant(sName As String, ByVal eType As UcsDataTypeEnum, vValue As Variant)
+    m_lConstants = m_lConstants + 1
+    m_aConstants(m_lConstants).Name = sName
+    m_aConstants(m_lConstants).DataType = eType
+    m_aConstants(m_lConstants).Value = vValue
+End Sub
+
+Private Sub pvSetDefault(uParam As UcsBuiltinParam, sValue As String)
+    Select Case uParam.DataType
+    Case ucsTypVar
+        uParam.IsMissing = True
+    Case ucsTypBool
+        uParam.Value = (sValue = "True")
+    Case ucsTypLong
+        uParam.Value = CLng(sValue)
+    Case ucsTypStr
+        uParam.Value = sValue
+    Case ucsTypSng
+        uParam.Value = CSng(Val(sValue))
+    Case Else
+        uParam.Value = Val(sValue)
+    End Select
+End Sub
+
+Private Function pvGetParamType(sName As String) As UcsDataTypeEnum
+    Select Case sName
+    Case "Bool"
+        pvGetParamType = ucsTypBool
+    Case "Int"
+        pvGetParamType = ucsTypInt
+    Case "Long"
+        pvGetParamType = ucsTypLong
+    Case "Sng"
+        pvGetParamType = ucsTypSng
+    Case "Dbl"
+        pvGetParamType = ucsTypDbl
+    Case "Date"
+        pvGetParamType = ucsTypDate
+    Case "Str"
+        pvGetParamType = ucsTypStr
+    Case "Obj"
+        pvGetParamType = ucsTypObj
+    Case "Var"
+        pvGetParamType = ucsTypVar
+    Case "Ref"
+        pvGetParamType = LNG_TYPE_REF
+    Case Else
+        pvGetParamType = LNG_TYPE_ARGUMENTS
+    End Select
+    Debug.Assert pvGetParamType <> LNG_TYPE_ARGUMENTS Or sName = "Arr"
+End Function
 Public Function GetResultType(uProcedure As UcsProcedure) As UcsDataTypeEnum
     GetResultType = ucsTypNone
     If uProcedure.ResultSlot >= 0 Then

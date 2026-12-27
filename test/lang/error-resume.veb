@@ -1,0 +1,6 @@
+Option Explicit
+
+Sub Main()
+    Console.WriteLine "start"
+    Resume Next
+End Sub

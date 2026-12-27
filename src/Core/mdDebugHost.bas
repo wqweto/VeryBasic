@@ -136,6 +136,7 @@ Private Sub pvAnswerStop(uMessage As UcsMessage, ByVal eStop As UcsStopEnum)
     StartMessage uMessage, ucsMsgStopped
     AddLong uMessage, eStop
     AddLong uMessage, GetVmError()
+    AddText uMessage, GetVmErrorText()
     AddLong uMessage, GetFrameCount()
     lCount = GetFrameCount()
     If lCount > LNG_MAX_FRAMES Then
@@ -215,5 +216,6 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     StartMessage uMessage, ucsMsgEvaluated
     AddLong uMessage, eStop
     AddLong uMessage, GetVmError()
+    AddText uMessage, GetVmErrorText()
     AddText uMessage, sResult
 End Sub

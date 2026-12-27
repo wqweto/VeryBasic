@@ -1,0 +1,69 @@
+Option Explicit
+
+Private Function Describe(ByVal lValue As Long) As String
+    Select Case lValue
+    Case 1
+        Describe = "one"
+    Case 2, 3
+        Describe = "two or three"
+    Case 10 To 20, 30
+        Describe = "range"
+    Case Is < 0
+        Describe = "negative"
+    Case Is >= 100
+        Select Case lValue \ 100
+        Case 1
+            Describe = "hundred"
+        Case Else
+            Describe = "hundreds"
+        End Select
+    Case Else
+        Describe = "other"
+    End Select
+End Function
+
+Private Function Kind(ByVal sText As String) As String
+    Select Case sText
+    Case "a" To "f"
+        Kind = "a-f"
+    Case "x", "y": Kind = "x or y"
+    Case ""
+        Kind = "empty"
+    Case Else
+        Kind = "?"
+    End Select
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+    Dim dblHalf As Double
+    Dim bFlag As Boolean
+
+    For lIdx = -1 To 4
+        Console.WriteLine lIdx & " " & Describe(lIdx)
+    Next
+    Console.WriteLine Describe(10) & " " & Describe(20) & " " & Describe(21) & " " & Describe(30)
+    Console.WriteLine Describe(150) & " " & Describe(1000)
+    Console.WriteLine Kind("b") & " " & Kind("fa") & " " & Kind("y") & " " & Kind("") & " " & Kind("z")
+    dblHalf = 0.5
+    Select Case dblHalf
+    Case 0, 1
+        Console.WriteLine "whole"
+    Case 0.25 To 0.75
+        Console.WriteLine "middle"
+    End Select
+    bFlag = True
+    Select Case True
+    Case dblHalf > 1
+        Console.WriteLine "big"
+    Case bFlag
+        Console.WriteLine "flag"
+    End Select
+    Select Case 5
+    End Select
+    Select Case 3
+    Case 1
+        Console.WriteLine "no"
+    End Select
+    Console.WriteLine "end"
+End Sub
