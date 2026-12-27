@@ -142,6 +142,7 @@ Public Type UcsProgram
     StartProcedure      As Long
     Types()             As UcsTypeInfo
     TypeCount           As Long
+    ResourceFile        As String
 End Type
 
 '--- IsMissing is set when a Variant without a value is passed for an argument that is left out

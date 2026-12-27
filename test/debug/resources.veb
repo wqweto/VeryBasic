@@ -1,0 +1,12 @@
+' The debugged program is another process, which gets the resource file too
+Attribute App.ResFile = "..\lang\res\sample.res"
+Option Explicit
+
+Sub Main()
+    Dim sText As String
+
+    sText = LoadResString(1)
+    Console.WriteLine sText
+    sText = LoadResString(15)
+    Console.WriteLine sText
+End Sub

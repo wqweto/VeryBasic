@@ -1,0 +1,4 @@
+args: check bad-resource-file.veb
+exit: 1
+--- error
+bad-resource-file.veb(1,1): error 1050: 'help.test' is not a 32-bit resource file

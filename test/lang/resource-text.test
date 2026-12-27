@@ -1,0 +1,5 @@
+args: run resource-text.veb
+vb6: no
+--- output
+Café Ω
+Café Ω

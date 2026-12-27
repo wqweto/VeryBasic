@@ -32,7 +32,7 @@ Private Const STR_REASON_FORM           As String = "there are no forms and cont
 Private Const STR_REASON_OCX            As String = "ActiveX controls are not supported"
 Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
-Private Const STR_REASON_RESOURCE       As String = "resource files are not supported"
+Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
 Private Const STR_REASON_STARTUP        As String = "the program needs another Sub Main"
 Private Const STR_ERR_NO_PROJECT        As String = "error: a project is missing, for example 'veb import shop.vbp'"
 Private Const STR_ERR_READ              As String = "error: cannot read %1"
@@ -48,6 +48,7 @@ Private Type UcsProjectType
     Notes               As Collection
     Names               As Collection
     Conditions          As String
+    ResourceFile        As String
     Imports             As String
     StartModule         As String
     IsLibrary           As Boolean
@@ -97,7 +98,9 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
             Exit Function
         End If
     Next
-    If Not pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
+    If Not pvImportResources(uProject) Then
+        Exit Function
+    ElseIf Not pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
         Exit Function
     End If
     WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION), "%2", uProject.Names.Count - 1) & vbCrLf
@@ -146,7 +149,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "object"
         pvAddNote uProject, Trim$(Mid$(sText, InStr(sText, ";") + 1)), STR_REASON_OCX
     Case "resfile32"
-        pvAddNote uProject, sText, STR_REASON_RESOURCE
+        uProject.ResourceFile = sText
     Case "reference"
         pvReadReference uProject, sText
     Case "startup"
@@ -213,6 +216,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "CompanyName", pvGetSetting(uProject, "versioncompanyname")
     pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
+    pvAddAttribute sText, "ResFile", uProject.ResourceFile
     If uProject.IsLibrary Then
         pvAddAttribute sText, "Type", "DLL"
     ElseIf Not uProject.IsConsole Then
@@ -234,6 +238,31 @@ Private Sub pvAddAttribute(sText As String, sName As String, sValue As String)
         sText = sText & "Attribute App." & sName & " = """ & Replace(sValue, """", """""") & """" & vbCrLf
     End If
 End Sub
+
+'--- the file is copied as it is. What cannot be used is left out of the start file
+Private Function pvImportResources(uProject As UcsProjectType) As Boolean
+    Dim sSource         As String
+    Dim baFile()        As Byte
+    Dim aItems()        As UcsResource
+    Dim lCount          As Long
+
+    pvImportResources = True
+    sSource = uProject.ResourceFile
+    uProject.ResourceFile = vbNullString
+    If LenB(sSource) = 0 Then
+        Exit Function
+    ElseIf Not ReadBinaryFile(CombinePath(uProject.File, sSource), baFile) Then
+        pvAddNote uProject, sSource, STR_REASON_READ
+    ElseIf Not ReadResourceFile(CombinePath(uProject.File, sSource), aItems, lCount) Then
+        pvAddNote uProject, sSource, STR_REASON_RESOURCE
+    Else
+        uProject.ResourceFile = Mid$(sSource, InStrRev(sSource, "\") + 1)
+        If Not WriteBinaryFile(uProject.Folder & "\" & uProject.ResourceFile, baFile, UBound(baFile) + 1) Then
+            WriteErrorOutput Replace(STR_ERR_WRITE, "%1", uProject.Folder & "\" & uProject.ResourceFile) & vbCrLf
+            pvImportResources = False
+        End If
+    End If
+End Function
 
 '--- source files
 

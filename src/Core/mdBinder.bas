@@ -1016,7 +1016,7 @@ Private Function pvBindInterfaceField(ByVal lNode As Long, ByVal lCallee As Long
     End If
 End Function
 
-'--- the name before the dot is not a variable: an enum, or VBA in front of a built-in name
+'--- the name before the dot is not a variable: an enum, or VBA or VB in front of a built-in name
 Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByVal lBase As Long, ByVal eMode As UcsBindEnum) As Boolean
     Dim lType           As Long
     Dim lSymbol         As Long
@@ -1036,7 +1036,7 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         If g_aSymbols(lType).Kind = ucsSymEnum Then
             lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_aSymbols(lType).Unit, g_aSymbols(lType).Owner)
         End If
-    ElseIf LCase$(GetNodeName(lBase)) = "vba" Then
+    ElseIf LCase$(GetNodeName(lBase)) = "vba" Or LCase$(GetNodeName(lBase)) = "vb" Then
         lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
     Else
         ReportError ucsErrNotDeclared, lBase, Param:=GetNodeName(lBase)

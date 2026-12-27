@@ -53,7 +53,7 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_PROTOCOL_VERSION       As Long = 6
+Public Const LNG_PROTOCOL_VERSION       As Long = 7
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 

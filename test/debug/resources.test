@@ -1,0 +1,24 @@
+args: debug --inline resources.veb
+--- input
+u 10
+? LoadResString(3)
+e 2 Attribute App.Title = "No resources"
+apply
+c
+q
+--- output
+Main, line 8: sText = LoadResString(1)
+> u 10
+First
+Breakpoint
+Main, line 10: sText = LoadResString(15)
+> ? LoadResString(3)
+Third
+> e 2 Attribute App.Title = "No resources"
+Main, line 10: sText = LoadResString(15)
+> apply
+Main, line 10: sText = LoadResString(15)
+> c
+Error 326: Resource with identifier '15' not found
+Main, line 10: sText = LoadResString(15)
+> q

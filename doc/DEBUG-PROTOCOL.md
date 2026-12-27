@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 6. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 7. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -119,12 +119,13 @@ Types of the program are numbered from 64, smaller numbers are the built-in ones
 
 Brings in the program at the start and every edit after that. All parts are applied together while the program is stopped, in this order:
 
-1. **New and changed types:** List of (number, Type).
-2. **New module variables:** List of (type, number of an old variable or -1). They get the next free numbers. The value of the old one is converted; if that is not possible the new one stays empty.
-3. **Versions to keep:** List of (procedure, new number). Its running calls now belong to the new number.
-4. **New code:** List of (number, Procedure).
-5. **Replaced versions:** List of (old number, new number, List of statements, List of slots).
-6. **Procedures with compile errors:** List of numbers. The program stops at their next statement.
+1. **Resource file:** Text, the full path of the file in `App.ResFile`, or empty.
+2. **New and changed types:** List of (number, Type).
+3. **New module variables:** List of (type, number of an old variable or -1). They get the next free numbers. The value of the old one is converted; if that is not possible the new one stays empty.
+4. **Versions to keep:** List of (procedure, new number). Its running calls now belong to the new number.
+5. **New code:** List of (number, Procedure).
+6. **Replaced versions:** List of (old number, new number, List of statements, List of slots).
+7. **Procedures with compile errors:** List of numbers. The program stops at their next statement.
 
 References to a variable that was converted are led to its new place, in all running calls. Breakpoints are removed by a patch and have to be sent again.
 

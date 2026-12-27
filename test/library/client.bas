@@ -48,6 +48,7 @@ Private Sub pvTestEarly()
     oBasket.Mark(2) = 5
     oBasket.Mark(3) = oBasket.Mark(2) + 1
     pvPrint oBasket.Mark(2) & oBasket.Mark(3)
+    pvPrint oBasket.GetText(1)
     pvPrint "alive " & oBasket.Items
     Set oBasket = Nothing
     Set oBasket = New cBasket

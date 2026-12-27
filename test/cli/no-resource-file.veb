@@ -1,0 +1,2 @@
+Attribute App.ResFile = "missing.res"
+Console.WriteLine 1

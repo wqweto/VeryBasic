@@ -13,12 +13,6 @@ DefObj A-Z
 ' API
 '=========================================================================
 
-'--- types of resources
-Public Const RT_ICON                        As Long = 3
-Public Const RT_RCDATA                      As Long = 10
-Public Const RT_GROUP_ICON                  As Long = 14
-Public Const RT_VERSION                     As Long = 16
-
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
 '=========================================================================
@@ -28,16 +22,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
 
-'--- a type can have a name instead of a number
-Private Type UcsResourceType
-    Kind                As Long
-    KindName            As String
-    Id                  As Long
-    Data()              As Byte
-    Size                As Long
-End Type
-
-Private m_aItems()                  As UcsResourceType
+Private m_aItems()                  As UcsResource
 Private m_lItems                    As Long
 Private m_uOutput                   As UcsMessage
 
@@ -47,80 +32,140 @@ Private m_uOutput                   As UcsMessage
 
 Public Sub InitResources()
     m_lItems = 0
-    ReDim m_aItems(1 To 16) As UcsResourceType
+    ReDim m_aItems(1 To 16) As UcsResource
 End Sub
 
-'--- keeps them in the order that the table needs: types with a name, then by type and number
 Public Sub AddResource(ByVal lKind As Long, ByVal lId As Long, baData() As Byte, ByVal lSize As Long, Optional KindName As String)
+    Dim uItem           As UcsResource
+
+    With uItem
+        .Kind = lKind
+        .KindName = KindName
+        .Id = lId
+        .Language = LNG_LANGUAGE
+        .Data = baData
+        .Size = lSize
+    End With
+    pvInsertItem uItem
+End Sub
+
+'--- all resources of a .res file, the version comes from App.Version. False if the same one is there twice
+Public Function AddResourceFile(sFile As String) As Boolean
+    Dim aItems()        As UcsResource
+    Dim lCount          As Long
     Dim lIdx            As Long
+
+    If ReadResourceFile(sFile, aItems, lCount) Then
+        AddResourceFile = True
+        For lIdx = 1 To lCount
+            If aItems(lIdx).Kind <> RT_VERSION Then
+                If Not pvInsertItem(aItems(lIdx)) Then
+                    AddResourceFile = False
+                End If
+            End If
+        Next
+    End If
+End Function
+
+Public Function HasResource(ByVal lKind As Long, ByVal lId As Long, Optional KindName As String) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lItems
+        If m_aItems(lIdx).Kind = lKind And m_aItems(lIdx).KindName = KindName And m_aItems(lIdx).Id = lId And LenB(m_aItems(lIdx).IdName) = 0 Then
+            HasResource = True
+            Exit For
+        End If
+    Next
+End Function
+
+'--- keeps them in the order that the table needs: by type, then by name and by language
+Private Function pvInsertItem(uItem As UcsResource) As Boolean
+    Dim lIdx            As Long
+    Dim lOrder          As Long
 
     m_lItems = m_lItems + 1
     If m_lItems > UBound(m_aItems) Then
-        ReDim Preserve m_aItems(1 To 2 * m_lItems) As UcsResourceType
+        ReDim Preserve m_aItems(1 To 2 * m_lItems) As UcsResource
     End If
+    pvInsertItem = True
     lIdx = m_lItems
     Do While lIdx > 1
-        If m_aItems(lIdx - 1).Kind < lKind Or (m_aItems(lIdx - 1).Kind = lKind And m_aItems(lIdx - 1).Id < lId) Then
+        lOrder = pvCompareNames(m_aItems(lIdx - 1).KindName, m_aItems(lIdx - 1).Kind, uItem.KindName, uItem.Kind)
+        If lOrder = 0 Then
+            lOrder = pvCompareNames(m_aItems(lIdx - 1).IdName, m_aItems(lIdx - 1).Id, uItem.IdName, uItem.Id)
+        End If
+        If lOrder = 0 Then
+            lOrder = m_aItems(lIdx - 1).Language - uItem.Language
+            pvInsertItem = pvInsertItem And lOrder <> 0
+        End If
+        If lOrder <= 0 Then
             Exit Do
         End If
         m_aItems(lIdx) = m_aItems(lIdx - 1)
         lIdx = lIdx - 1
     Loop
-    With m_aItems(lIdx)
-        .Kind = lKind
-        .KindName = KindName
-        .Id = lId
-        .Data = baData
-        .Size = lSize
-    End With
-End Sub
+    m_aItems(lIdx) = uItem
+End Function
+
+'--- names come before numbers
+Private Function pvCompareNames(sLeft As String, ByVal lLeft As Long, sRight As String, ByVal lRight As Long) As Long
+    If LenB(sLeft) <> 0 And LenB(sRight) <> 0 Then
+        pvCompareNames = StrComp(sLeft, sRight, vbBinaryCompare)
+    ElseIf LenB(sLeft) = 0 And LenB(sRight) = 0 Then
+        pvCompareNames = lLeft - lRight
+    Else
+        pvCompareNames = IIf(LenB(sLeft) <> 0, -1, 1)
+    End If
+End Function
 
 '--- the section with all resources, for its address in the image
 Public Sub WriteResources(ByVal lAddress As Long, baOutput() As Byte, lSize As Long)
     Dim lTypes          As Long
+    Dim lNamedTypes     As Long
+    Dim lNames          As Long
     Dim lNamed          As Long
     Dim lIdx            As Long
     Dim lTypePlace      As Long
-    Dim lItemPlace      As Long
+    Dim lNamePlace      As Long
     Dim lEntryPlace     As Long
     Dim lDataPlace      As Long
-    Dim lCount          As Long
 
+    pvCountNames 1, m_lItems, lNames, lNamed
     For lIdx = 1 To m_lItems
-        If pvIsFirst(lIdx) Then
+        If pvIsFirstOfType(lIdx) Then
             lTypes = lTypes + 1
-            lNamed = lNamed + Abs(LenB(m_aItems(lIdx).KindName) <> 0)
+            lNamedTypes = lNamedTypes + Abs(LenB(m_aItems(lIdx).KindName) <> 0)
         End If
     Next
     '--- three levels of directories, the last one is for languages, then the entries with sizes and the names
     lTypePlace = 16 + 8 * lTypes
-    lItemPlace = lTypePlace + 16 * lTypes + 8 * m_lItems
-    lEntryPlace = lItemPlace + 24 * m_lItems
+    lNamePlace = lTypePlace + 16 * lTypes + 8 * lNames
+    lEntryPlace = lNamePlace + 16 * lNames + 8 * m_lItems
     lDataPlace = lEntryPlace + 16 * m_lItems
     ClearMessage m_uOutput
-    pvAddDirectory lNamed, lTypes - lNamed
+    pvAddDirectory lNamedTypes, lTypes - lNamedTypes
     For lIdx = 1 To m_lItems
-        If pvIsFirst(lIdx) Then
-            If LenB(m_aItems(lIdx).KindName) <> 0 Then
-                AddLong m_uOutput, LNG_NAMED_FLAG Or lDataPlace
-                lDataPlace = lDataPlace + pvAlign(2 + LenB(m_aItems(lIdx).KindName))
-            Else
-                AddLong m_uOutput, m_aItems(lIdx).Kind
-            End If
-            AddLong m_uOutput, LNG_NAMED_FLAG Or lTypePlace
-            lTypePlace = lTypePlace + 16 + 8 * pvCountItems(lIdx)
+        If pvIsFirstOfType(lIdx) Then
+            pvAddNameEntry m_aItems(lIdx).KindName, m_aItems(lIdx).Kind, lTypePlace, lDataPlace
+            pvCountNames lIdx, pvFindLastOfType(lIdx), lNames, lNamed
+            lTypePlace = lTypePlace + 16 + 8 * lNames
         End If
     Next
     For lIdx = 1 To m_lItems
-        If pvIsFirst(lIdx) Then
-            pvAddDirectory 0, pvCountItems(lIdx)
+        If pvIsFirstOfType(lIdx) Then
+            pvCountNames lIdx, pvFindLastOfType(lIdx), lNames, lNamed
+            pvAddDirectory lNamed, lNames - lNamed
         End If
-        AddLong m_uOutput, m_aItems(lIdx).Id
-        AddLong m_uOutput, LNG_NAMED_FLAG Or (lItemPlace + (lIdx - 1) * 24)
+        If pvIsFirstOfName(lIdx) Then
+            pvAddNameEntry m_aItems(lIdx).IdName, m_aItems(lIdx).Id, lNamePlace, lDataPlace
+            lNamePlace = lNamePlace + 16 + 8 * (pvFindLastOfName(lIdx) - lIdx + 1)
+        End If
     Next
     For lIdx = 1 To m_lItems
-        pvAddDirectory 0, 1
-        AddLong m_uOutput, LNG_LANGUAGE
+        If pvIsFirstOfName(lIdx) Then
+            pvAddDirectory 0, pvFindLastOfName(lIdx) - lIdx + 1
+        End If
+        AddLong m_uOutput, m_aItems(lIdx).Language
         AddLong m_uOutput, lEntryPlace + (lIdx - 1) * 16
     Next
     For lIdx = 1 To m_lItems
@@ -131,39 +176,72 @@ Public Sub WriteResources(ByVal lAddress As Long, baOutput() As Byte, lSize As L
         lDataPlace = lDataPlace + pvAlign(m_aItems(lIdx).Size)
     Next
     For lIdx = 1 To m_lItems
-        If pvIsFirst(lIdx) And LenB(m_aItems(lIdx).KindName) <> 0 Then
-            AddWord m_uOutput, Len(m_aItems(lIdx).KindName)
-            AddBytes m_uOutput, StrPtr(m_aItems(lIdx).KindName), LenB(m_aItems(lIdx).KindName)
-            pvAlignOutput
+        If pvIsFirstOfType(lIdx) Then
+            pvAddName m_aItems(lIdx).KindName
         End If
     Next
     For lIdx = 1 To m_lItems
-        lCount = m_aItems(lIdx).Size
-        AddBytes m_uOutput, VarPtr(m_aItems(lIdx).Data(0)), lCount
-        pvAlignOutput
+        If pvIsFirstOfName(lIdx) Then
+            pvAddName m_aItems(lIdx).IdName
+        End If
+    Next
+    For lIdx = 1 To m_lItems
+        If m_aItems(lIdx).Size > 0 Then
+            AddBytes m_uOutput, VarPtr(m_aItems(lIdx).Data(0)), m_aItems(lIdx).Size
+            pvAlignOutput
+        End If
     Next
     baOutput = m_uOutput.Buffer
     lSize = m_uOutput.Size
 End Sub
 
-Private Function pvIsFirst(ByVal lItem As Long) As Boolean
-    pvIsFirst = True
+Private Function pvIsFirstOfType(ByVal lItem As Long) As Boolean
+    pvIsFirstOfType = True
     If lItem > 1 Then
-        pvIsFirst = (m_aItems(lItem).Kind <> m_aItems(lItem - 1).Kind)
+        pvIsFirstOfType = (pvCompareNames(m_aItems(lItem).KindName, m_aItems(lItem).Kind, m_aItems(lItem - 1).KindName, m_aItems(lItem - 1).Kind) <> 0)
     End If
 End Function
 
-'--- items of the same type from this one on
-Private Function pvCountItems(ByVal lFirst As Long) As Long
+Private Function pvFindLastOfType(ByVal lItem As Long) As Long
+    pvFindLastOfType = lItem
+    Do While pvFindLastOfType < m_lItems
+        If pvIsFirstOfType(pvFindLastOfType + 1) Then
+            Exit Do
+        End If
+        pvFindLastOfType = pvFindLastOfType + 1
+    Loop
+End Function
+
+Private Function pvIsFirstOfName(ByVal lItem As Long) As Boolean
+    pvIsFirstOfName = pvIsFirstOfType(lItem)
+    If Not pvIsFirstOfName Then
+        pvIsFirstOfName = (pvCompareNames(m_aItems(lItem).IdName, m_aItems(lItem).Id, m_aItems(lItem - 1).IdName, m_aItems(lItem - 1).Id) <> 0)
+    End If
+End Function
+
+Private Function pvFindLastOfName(ByVal lItem As Long) As Long
+    pvFindLastOfName = lItem
+    Do While pvFindLastOfName < m_lItems
+        If pvIsFirstOfName(pvFindLastOfName + 1) Then
+            Exit Do
+        End If
+        pvFindLastOfName = pvFindLastOfName + 1
+    Loop
+End Function
+
+'--- a resource in more than one language counts once. Named is a part of all
+Private Sub pvCountNames(ByVal lFirst As Long, ByVal lLast As Long, lNames As Long, lNamed As Long)
     Dim lIdx            As Long
 
-    For lIdx = lFirst To m_lItems
-        If m_aItems(lIdx).Kind <> m_aItems(lFirst).Kind Then
-            Exit For
+    lNames = 0
+    lNamed = 0
+    For lIdx = lFirst To lLast
+        If pvIsFirstOfName(lIdx) Then
+            lNames = lNames + 1
+            lNamed = lNamed + Abs(LenB(m_aItems(lIdx).IdName) <> 0)
         End If
-        pvCountItems = pvCountItems + 1
     Next
-End Function
+End Sub
 
 Private Sub pvAddDirectory(ByVal lNamed As Long, ByVal lNumbered As Long)
     AddLong m_uOutput, 0
@@ -173,6 +251,24 @@ Private Sub pvAddDirectory(ByVal lNamed As Long, ByVal lNumbered As Long)
     AddWord m_uOutput, lNumbered
 End Sub
 
+'--- lTextPlace is where its name will be, and moves behind it
+Private Sub pvAddNameEntry(sName As String, ByVal lNumber As Long, ByVal lDirectory As Long, lTextPlace As Long)
+    If LenB(sName) <> 0 Then
+        AddLong m_uOutput, LNG_NAMED_FLAG Or lTextPlace
+        lTextPlace = lTextPlace + pvAlign(2 + LenB(sName))
+    Else
+        AddLong m_uOutput, lNumber
+    End If
+    AddLong m_uOutput, LNG_NAMED_FLAG Or lDirectory
+End Sub
+
+Private Sub pvAddName(sName As String)
+    If LenB(sName) <> 0 Then
+        AddWord m_uOutput, Len(sName)
+        AddBytes m_uOutput, StrPtr(sName), LenB(sName)
+        pvAlignOutput
+    End If
+End Sub
 Private Function pvAlign(ByVal lSize As Long) As Long
     pvAlign = (lSize + 7) And Not 7
 End Function
@@ -185,12 +281,13 @@ End Sub
 
 '--- icon
 
-'--- all sizes of the icon in an .ico file. False if it is not one
+'--- all sizes of the icon in an .ico file, with numbers that are free. False if it is not one
 Public Function AddIconFile(sFile As String) As Boolean
     Dim baFile()        As Byte
     Dim lCount          As Long
     Dim uGroup          As UcsMessage
     Dim lIdx            As Long
+    Dim lId             As Long
     Dim lEntry          As Long
     Dim lSize           As Long
     Dim lStart          As Long
@@ -218,10 +315,13 @@ Public Function AddIconFile(sFile As String) As Boolean
         End If
         ReDim baImage(0 To lSize - 1) As Byte
         Call CopyMemory(VarPtr(baImage(0)), VarPtr(baFile(lStart)), lSize)
-        AddResource RT_ICON, lIdx, baImage, lSize
+        Do
+            lId = lId + 1
+        Loop While HasResource(RT_ICON, lId)
+        AddResource RT_ICON, lId, baImage, lSize
         '--- the entry has the number of the icon instead of its place in the file
         AddBytes uGroup, VarPtr(baFile(lEntry)), 12
-        AddWord uGroup, lIdx
+        AddWord uGroup, lId
     Next
     AddResource RT_GROUP_ICON, 1, uGroup.Buffer, uGroup.Size
     AddIconFile = True

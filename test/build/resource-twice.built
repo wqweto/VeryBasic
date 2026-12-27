@@ -1,0 +1,4 @@
+args: run resource-twice.veb
+exit: 1
+--- error
+error: the same resource is more than once in '..\lang\res\twice.res'

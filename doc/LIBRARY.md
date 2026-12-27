@@ -173,6 +173,10 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `GetObject` | Object | Variant [], Variant [] |
 | `GetSetting` | String | String, String, String, String [""] |
 | `InputBox` | String | String, String [""], String [""], Variant [], Variant [] |
+| `LoadPicture` | Object | Variant [], Variant [], Variant [], Variant [], Variant [] |
+| `LoadResData` | Variant | Variant, Variant |
+| `LoadResPicture` | Object | Variant, Integer |
+| `LoadResString` | String | Long |
 | `MsgBox` | Long | String, Long [0], Variant [], Variant [], Variant [] |
 | `QBColor` | Long | Integer |
 | `RGB` | Long | Integer, Integer, Integer |
@@ -344,6 +348,23 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbMagenta` | 16711935 |
 | `vbCyan` | 16776960 |
 | `vbWhite` | 16777215 |
+
+## Pictures
+
+| Constant | Value |
+|---|---|
+| `vbResBitmap` | 0 |
+| `vbResIcon` | 1 |
+| `vbResCursor` | 2 |
+| `vbLPSmall` | 0 |
+| `vbLPLarge` | 1 |
+| `vbLPSmallShell` | 2 |
+| `vbLPLargeShell` | 3 |
+| `vbLPCustom` | 4 |
+| `vbLPDefault` | 0 |
+| `vbLPMonochrome` | 1 |
+| `vbLPVGAColor` | 2 |
+| `vbLPColor` | 3 |
 
 ## Library files
 

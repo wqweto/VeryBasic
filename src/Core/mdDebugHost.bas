@@ -303,6 +303,7 @@ Private Sub pvApplyPatch(uMessage As UcsMessage)
     Dim aSlotMap()      As Long
 
     ClearBreakpoints
+    SetResourceFile ReadText(uMessage)
     pvReadTypes uMessage
     For lIdx = ReadLong(uMessage) To 1 Step -1
         AddGlobal ReadLong(uMessage)

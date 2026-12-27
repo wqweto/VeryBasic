@@ -1,0 +1,4 @@
+args: run no-resource-file.veb
+exit: 1
+--- error
+no-resource-file.veb(1,1): error 1028: Cannot read 'missing.res'

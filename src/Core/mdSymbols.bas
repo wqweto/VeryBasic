@@ -703,12 +703,14 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))
             End If
         End If
-        If ResolveType = ucsTypNone And lUnit = 0 And (lPrefix = 0 Or LCase$(GetNameText(lPrefix)) = "vba") Then
+        If ResolveType = ucsTypNone And lUnit = 0 And (lPrefix = 0 Or InStr(" vba vb ", " " & LCase$(GetNameText(lPrefix)) & " ") <> 0) Then
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
             Case "iunknown", "idispatch"
                 ResolveType = ucsTypObj
+            Case "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
+                ResolveType = ucsTypLong
             End Select
         End If
         If ResolveType = ucsTypNone And g_uDiags.Count = lErrors Then

@@ -43,7 +43,8 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- the resource with the package
+'--- the resource with the package, its type has a name of its own
+Public Const STR_PACKAGE_TYPE           As String = "VERYBASIC"
 Public Const LNG_PACKAGE_RESOURCE       As Long = 1
 '--- instead of a library, for functions that the linker has put in the file. Their name is a number
 Public Const STR_LINKED_LIBRARY         As String = "*"

@@ -18,7 +18,7 @@ $aResults = Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object
     $sInput = if ($sTest -match '(?m)^input: (.*)$') { $Matches[1].Replace('\n', "`r`n") } else { '' }
     $sText = ''
     try {
-        $sExe = Build-Vb6 $oFile.BaseName (Convert-ToVb6 ([IO.File]::ReadAllText($sSource))) -PCode
+        $sExe = Build-Vb6 $oFile.BaseName (Convert-ToVb6 ([IO.File]::ReadAllText($sSource))) -PCode -Folder $oFile.DirectoryName
         $oResult = Invoke-Program $sExe '' $oFile.DirectoryName $sInput
     } catch {
         return [pscustomobject]@{ Name = $oFile.BaseName; Text = "$($_.Exception.Message)`n" }

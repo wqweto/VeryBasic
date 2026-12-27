@@ -168,6 +168,10 @@ Public Enum UcsBuiltinEnum
     ucsBltGetObject
     ucsBltGetSetting
     ucsBltInputBox
+    ucsBltLoadPicture
+    ucsBltLoadResData
+    ucsBltLoadResPicture
+    ucsBltLoadResString
     ucsBltMsgBox
     ucsBltQBColor
     ucsBltRGB
@@ -351,6 +355,10 @@ Public Sub LoadBuiltins()
     AddBuiltin "GetObject", ucsTypObj, "Var=missing,Var=missing"
     AddBuiltin "GetSetting", ucsTypStr, "Str,Str,Str,Str="
     AddBuiltin "InputBox", ucsTypStr, "Str,Str=,Str=,Var=missing,Var=missing"
+    AddBuiltin "LoadPicture", ucsTypObj, "Var=missing,Var=missing,Var=missing,Var=missing,Var=missing"
+    AddBuiltin "LoadResData", ucsTypVar, "Var,Var"
+    AddBuiltin "LoadResPicture", ucsTypObj, "Var,Int"
+    AddBuiltin "LoadResString", ucsTypStr, "Long"
     AddBuiltin "MsgBox", ucsTypLong, "Str,Long=0,Var=missing,Var=missing,Var=missing"
     AddBuiltin "QBColor", ucsTypLong, "Int"
     AddBuiltin "RGB", ucsTypLong, "Int,Int,Int"
@@ -490,4 +498,16 @@ Public Sub LoadConstants()
     AddConstant "vbMagenta", ucsTypLong, 16711935&
     AddConstant "vbCyan", ucsTypLong, 16776960&
     AddConstant "vbWhite", ucsTypLong, 16777215&
+    AddConstant "vbResBitmap", ucsTypLong, 0&
+    AddConstant "vbResIcon", ucsTypLong, 1&
+    AddConstant "vbResCursor", ucsTypLong, 2&
+    AddConstant "vbLPSmall", ucsTypLong, 0&
+    AddConstant "vbLPLarge", ucsTypLong, 1&
+    AddConstant "vbLPSmallShell", ucsTypLong, 2&
+    AddConstant "vbLPLargeShell", ucsTypLong, 3&
+    AddConstant "vbLPCustom", ucsTypLong, 4&
+    AddConstant "vbLPDefault", ucsTypLong, 0&
+    AddConstant "vbLPMonochrome", ucsTypLong, 1&
+    AddConstant "vbLPVGAColor", ucsTypLong, 2&
+    AddConstant "vbLPColor", ucsTypLong, 3&
 End Sub

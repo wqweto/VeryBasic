@@ -1,0 +1,4 @@
+args: run icon-twice.veb
+exit: 1
+--- error
+error: '..\lang\res\icon.res' has a resource that the program needs for itself, icon 1

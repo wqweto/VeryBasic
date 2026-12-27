@@ -108,6 +108,7 @@ What is new:
 - `cdecl` callbacks
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
+- resource files, such as those of VB6 projects, named in `Attribute App.ResFile`. `LoadResString` keeps all Unicode characters
 
 What is different:
 

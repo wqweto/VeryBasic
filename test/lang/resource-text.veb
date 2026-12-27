@@ -1,0 +1,8 @@
+' VB6 reads the strings of a resource file as ANSI text, here all characters stay
+Attribute App.ResFile = "res\sample.res"
+Option Explicit
+
+Sub Main()
+    Console.WriteLine LoadResString(4)
+    Console.WriteLine LoadResData(4, 6)
+End Sub

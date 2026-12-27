@@ -1,0 +1,2 @@
+Attribute App.ResFile = "..\lang\res\twice.res"
+Console.WriteLine 1

@@ -192,7 +192,7 @@ Private Sub TestImportProject()
     sProject = App.Path & "\import\stock.vbp"
     pvAddTest "import", Environ$("TEMP"), "import """ & sProject & """ """ & sFolder & """", sFolder & "\main.veb created, source files: 3"
     Debug.Assert pvRunTests() = 0
-    pvAddTest "imported program", sFolder, "run", "2 4 6, Integer" & vbLf & "Nails 12 5" & vbLf & "3 Stock ""A"" 2.1.7" & vbLf & "1 item" & vbLf & "demo high"
+    pvAddTest "imported program", sFolder, "run", "2 4 6, Integer" & vbLf & "Nails 12 5" & vbLf & "3 Stock ""A"" 2.1.7" & vbLf & "First" & vbLf & "1 item" & vbLf & "demo high"
     pvAddTest "imported class", sFolder, "fmt --check cItem.veb", vbNullString
     pvAddTest "import again", Environ$("TEMP"), "import """ & sProject & """ """ & sFolder & """", vbNullString
     m_aTests(m_lTests).ExitCode = "1"
@@ -203,8 +203,8 @@ Private Sub TestImportProject()
     pvAddTest "import a form", App.Path & "\import", "import form.vbp """ & sFolder & """", sFolder & "\main.veb created, source files: 1" & vbLf & _
         "fShop.frm: not imported, there are no forms and controls in VeryBasic" & vbLf & _
         "comctl32.ocx: not imported, ActiveX controls are not supported" & vbLf & _
-        "shop.res: not imported, resource files are not supported" & vbLf & _
         "fShop: not imported, the program needs another Sub Main" & vbLf & _
+        "shop.res: not imported, the file cannot be read" & vbLf & _
         "Places to change: 2"
     m_aTests(m_lTests).ExitCode = "1"
     m_aTests(m_lTests).Error = sFolder & "\main.veb(1,1): error 1023: The program has no Main" & vbLf & _

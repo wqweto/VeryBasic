@@ -280,6 +280,7 @@ Private m_lpView                    As LongPtr
 Private m_hJob                      As LongPtr
 Private m_hProcess                  As LongPtr
 Private m_bInline                   As Boolean
+Private m_sResourceFile             As String
 Private m_bEchoPrinted              As Boolean
 Private m_bPausesByKey              As Boolean
 Private m_bWasEnded                 As Boolean
@@ -1479,6 +1480,7 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
     pvClearPatch
+    m_sResourceFile = uProgram.ResourceFile
     pvMapFiles oCompiler, uProgram, uMaps
     For lIdx = 1 To m_uDiags.Count
         m_uDiags.Items(lIdx).File = uMaps.Files(m_uDiags.Items(lIdx).File)
@@ -2126,6 +2128,7 @@ Private Sub pvSendPatch()
     Dim lIdx            As Long
 
     StartMessage uMessage, ucsMsgPatch
+    AddText uMessage, m_sResourceFile
     pvAddTypes uMessage
     With m_uPatch
         AddLong uMessage, .GlobalCount

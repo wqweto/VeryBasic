@@ -255,7 +255,9 @@ Parameters and results of callbacks:
 
 `Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
 
-`Attribute App.*` in the starting file sets what a project file would: title, version, icon, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
+`Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
+
+`Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`. A manifest works only in the built file.
 
 ### 4.8 Standard library
 
@@ -417,7 +419,7 @@ Tests are procedures without parameters, public or private, in the file and in w
 
 `veb fmt` indents by 4 spaces, with `Case` under `Select Case`, and labels and `#If` at the start of the line. A name gets the case of its declaration. Unlike in the VB6 IDE, a local variable has no effect outside its procedure. Files with syntax errors are not changed.
 
-`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. Forms, controls and resource files are only listed. The result is compiled, and every error is a place to change by hand.
+`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. The resource file is copied. Forms and controls are only listed. The result is compiled, and every error is a place to change by hand.
 
 `veb repl` is built on live editing: what is typed is added to a hidden module of a running session. A declaration replaces an older one with the same name, and variables and objects keep their values. A declaration with errors changes nothing. With a file its declarations can be used too. The program gets no console input.
 

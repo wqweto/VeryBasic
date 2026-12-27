@@ -13,8 +13,6 @@ DefObj A-Z
 ' API
 '=========================================================================
 
-Private Const RT_RCDATA                     As Long = 10
-
 Private Declare Function FindResource Lib "kernel32" Alias "FindResourceW" (ByVal hModule As LongPtr, ByVal lpName As LongPtr, ByVal lpType As LongPtr) As LongPtr
 Private Declare Function LoadResource Lib "kernel32" (ByVal hModule As LongPtr, ByVal hResInfo As LongPtr) As LongPtr
 Private Declare Function LockResource Lib "kernel32" (ByVal hResData As LongPtr) As LongPtr
@@ -30,7 +28,7 @@ Public Function LoadPackage(uPackage As UcsPackage) As Boolean
     Dim hResource       As LongPtr
     Dim uMessage        As UcsMessage
 
-    hResource = FindResource(App.hInstance, LNG_PACKAGE_RESOURCE, RT_RCDATA)
+    hResource = FindResource(App.hInstance, LNG_PACKAGE_RESOURCE, StrPtr(STR_PACKAGE_TYPE))
     If hResource = 0 Then
         Exit Function
     End If

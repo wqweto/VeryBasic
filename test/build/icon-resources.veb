@@ -1,0 +1,25 @@
+Attribute App.Icon = "sample.ico"
+Attribute App.ResFile = "..\lang\res\sample.res"
+Option Explicit
+
+Private Declare Function ExtractIconEx Lib "shell32" Alias "ExtractIconExW" (ByVal lpszFile As LongPtr, ByVal nIconIndex As Long, ByVal phiconLarge As LongPtr, ByVal phiconSmall As LongPtr, ByVal nIcons As Long) As Long
+Private Declare Function FindResource Lib "kernel32" Alias "FindResourceW" (ByVal hModule As LongPtr, ByVal lpName As LongPtr, ByVal lpType As LongPtr) As LongPtr
+Private Declare Function LoadString Lib "user32" Alias "LoadStringW" (ByVal hInstance As LongPtr, ByVal uID As Long, ByVal lpBuffer As LongPtr, ByVal nBufferMax As Long) As Long
+
+'--- the icon of the program and those of the resource file, seen by Windows
+Public Sub Main()
+    Dim sFile As String
+    Dim sText As String
+
+    On Error GoTo EH
+    sFile = App.Path & "\" & App.EXEName & ".exe"
+    Console.WriteLine ExtractIconEx(StrPtr(sFile), -1, 0, 0, 0)
+    Console.WriteLine FindResource(App.hInstance, StrPtr("cur_hand"), 12) <> 0
+    sText = Space$(100)
+    Console.WriteLine Left$(sText, LoadString(App.hInstance, 1001, StrPtr(sText), Len(sText)))
+    Console.WriteLine LoadResPicture(102, vbResIcon).Width & " " & LoadResPicture(1, vbResIcon).Width
+    Console.WriteLine UBound(LoadResData(1, 10))
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

@@ -53,4 +53,5 @@
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`
 - `veb build` - `src/Core/mdBuild.bas`, `BuildProgram`; the program inside a built file - `mdPackage.bas`; icon, version and other resources - `mdResources.bas`; type library of a DLL - `mdTypeLibWriter.bas`
 - stubs of built files - `src/Stub`: `mdStub.bas` for an EXE, `mdStubLibrary.bas` for a DLL, its classes as others see them - `mdSharedClasses.bas`, registration - `mdRegistration.bas`
+- resources: reading `.res` files, `LoadResString`, `LoadResData`, `LoadResPicture` - `src/Core/mdResourceFile.bas`; writing them in built files - `src/Core/mdResources.bas`; files for the tests - `test/lang/res/make-res.ps1`
 - tests of built files - `test\check-build.ps1`, extra ones in `test/build`; DLL used from VB6 - `test\check-library.ps1`, `test/library`

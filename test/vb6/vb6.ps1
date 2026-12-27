@@ -33,8 +33,8 @@ function Get-Reference([string]$Source) {
 }
 
 # Compiles the text of a standard module that has Public Function RunTest() As Long. Each Class ... End Class in it
-# becomes a class module with the options of the file
-function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
+# becomes a class module with the options of the file. Folder is where the path in Attribute App.ResFile starts
+function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode, [string]$Folder) {
     $sFolder = Join-Path $g_sTemp $Name
     New-Item -ItemType Directory -Force $sFolder | Out-Null
     $sExe = Join-Path $sFolder "$Name.exe"
@@ -46,6 +46,9 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
     $oImport = [regex]'(?im)^Import Library "([^"]+)"[ \t]*\n'
     $aReferences = @($oImport.Matches($sCode) | ForEach-Object { Get-Reference $_.Groups[1].Value })
     $sCode = $oImport.Replace($sCode, '')
+    $oResources = [regex]'(?im)^Attribute App\.ResFile = "([^"]+)"[ \t]*\n'
+    $aResources = @($oResources.Matches($sCode) | ForEach-Object { "ResFile32=`"$([IO.Path]::GetFullPath((Join-Path $Folder $_.Groups[1].Value)))`"" })
+    $sCode = $oResources.Replace($sCode, '')
     $aClasses = @()
     foreach ($oMatch in $oClass.Matches($sCode)) {
         $sClass = $oMatch.Groups[2].Value
@@ -58,7 +61,7 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
     $aProject = @('Type=Exe', 'Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation') + $aReferences
     foreach ($sModule in 'mdGlobals', 'mdConsole', 'mdFiles') { $aProject += "Module=$sModule; $sCore\$sModule.bas" }
     $aProject += "Module=mdReference; $PSScriptRoot\mdReference.bas", "Class=Console; $PSScriptRoot\Console.cls", 'Module=mdTest; mdTest.bas'
-    $aProject += $aClasses
+    $aProject += $aClasses + $aResources
     $aProject += 'Startup="Sub Main"', "ExeName32=`"$Name.exe`"", 'Name="Reference"', 'HelpContextID="0"', "CompilationType=$(if ($PCode) { -1 } else { 0 })"
     $aProject += 'OptimizationType=0', 'BoundsCheck=0', 'OverflowCheck=0', 'FlPointCheck=0', '', '[VBCompiler]', 'LinkSwitches=/SUBSYSTEM:CONSOLE'
     [IO.File]::WriteAllText("$sFolder\$Name.vbp", ($aProject -join "`r`n") + "`r`n", $oAnsi)

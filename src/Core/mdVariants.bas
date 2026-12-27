@@ -248,7 +248,12 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
             g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
         End If
     ElseIf eTo = ucsTypArr Then
-        If (lKind And VT_ARRAY) = 0 Then
+        If eType = ucsTypStr Then
+            '--- the characters become bytes, other arrays are refused after this
+            sText = g_uMem.Strings(lTop + 2)
+            ReleaseVariant lTop
+            g_uMem.Longs(lTop) = CreateByteArray(StrPtr(sText), LenB(sText))
+        ElseIf (lKind And VT_ARRAY) = 0 Then
             ReleaseVariant lTop
             ConvertFromVariant = ucsErrTypeMismatch
         Else

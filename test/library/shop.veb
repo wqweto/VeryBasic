@@ -1,6 +1,7 @@
 ' A DLL that uses most kinds of members. The clients are client.bas for VB6 and client.vbs
 Attribute App.Type = "DLL"
 Attribute App.Title = "VeryBasic test library"
+Attribute App.ResFile = "..\lang\res\sample.res"
 
 Private m_lItems As Long
 
@@ -50,6 +51,11 @@ Class cBasket
             Add.Tag = vTag
         End If
         m_cItems.Add Add, sName
+    End Function
+
+    '--- a DLL has resources of its own
+    Public Function GetText(ByVal lId As Long) As String
+        GetText = LoadResString(lId)
     End Function
 
     Public Property Get Item(ByVal vIndex As Variant) As cItem

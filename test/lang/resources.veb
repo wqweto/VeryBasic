@@ -1,0 +1,111 @@
+' What LoadResString, LoadResData, LoadResPicture and LoadPicture return and which errors they raise
+Attribute App.ResFile = "res\sample.res"
+Import Library "{00020430-0000-0000-C000-000000000046}"
+Option Explicit
+
+Private Sub ShowString(ByVal lId As Long)
+    On Error GoTo EH
+    Console.WriteLine "string " & lId & ": " & LoadResString(lId)
+    Exit Sub
+EH:
+    Console.WriteLine "string " & lId & ": error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub ShowData(vId As Variant, vFormat As Variant)
+    Dim vData           As Variant
+    Dim baData()        As Byte
+    Dim sText           As String
+    Dim lIdx            As Long
+
+    On Error GoTo EH
+    vData = LoadResData(vId, vFormat)
+    baData = vData
+    For lIdx = 0 To UBound(baData)
+        If lIdx < 16 Then
+            sText = sText & " " & Hex$(baData(lIdx))
+        End If
+    Next
+    Console.WriteLine "data " & vId & ", " & vFormat & ": " & TypeName(vData) & " " & UBound(baData) + 1 & sText
+    Exit Sub
+EH:
+    Console.WriteLine "data " & vId & ", " & vFormat & ": error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub ShowPicture(vId As Variant, ByVal nFormat As Integer)
+    Dim oPicture        As StdPicture
+
+    On Error GoTo EH
+    Set oPicture = LoadResPicture(vId, nFormat)
+    Console.WriteLine "picture " & vId & ", " & nFormat & ": " & TypeName(oPicture) & " " & oPicture.Type & " " & oPicture.Width & " x " & oPicture.Height & " " & (oPicture.Handle <> 0)
+    Exit Sub
+EH:
+    Console.WriteLine "picture " & vId & ", " & nFormat & ": error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub ShowFile(sFile As String)
+    Dim oPicture        As StdPicture
+
+    On Error GoTo EH
+    Set oPicture = LoadPicture(sFile)
+    Console.WriteLine "file " & sFile & ": " & TypeName(oPicture) & " " & oPicture.Type & " " & oPicture.Width & " x " & oPicture.Height & " " & (oPicture.Handle <> 0)
+    Exit Sub
+EH:
+    Console.WriteLine "file " & sFile & ": error " & Err.Number & " " & Err.Description
+End Sub
+
+Sub Main()
+    Dim vElem           As Variant
+    Dim oPicture        As StdPicture
+
+    For Each vElem In Array(1, 2, 3, 15, 16, 1001, 1002, 0, -1, -32768, -32769, 65535, 65536)
+        ShowString vElem
+    Next
+    ShowData 101, "CUSTOM"
+    ShowData "101", "CUSTOM"
+    ShowData "#101", "custom"
+    ShowData "readme", "Custom"
+    ShowData "READONLY", "CUSTOM"
+    ShowData 102, "CUSTOM"
+    ShowData 101, "OTHER"
+    ShowData 1, 10
+    ShowData 1.4, 10
+    ShowData 1, "10"
+    ShowData 1, "#10"
+    ShowData 5, 300
+    ShowData 101, vbResBitmap + 2
+    ShowData 1, 3
+    ShowData 3, 1
+    ShowData 102, 14
+    ShowData "CUR_HAND", 12
+    ShowData 1, 6
+    ShowData 15, 6
+    ShowData 2, 6
+    ShowData Null, 10
+    ShowData 1, Null
+    ShowData Empty, 10
+    ShowData 1, True
+    ShowData 65537, 10
+    ShowData "", 10
+    For Each vElem In Array(vbResBitmap, vbResIcon, vbResCursor, 3, -1)
+        ShowPicture 101, vElem
+        ShowPicture "pic_small", vElem
+        ShowPicture 102, vElem
+        ShowPicture "cur_hand", vElem
+    Next
+    ShowPicture "101", vbResBitmap
+    ShowPicture "#101", vbResBitmap
+    ShowPicture True, vbResBitmap
+    ShowPicture Null, vbResBitmap
+    Set oPicture = VB.LoadResPicture(101, vbResBitmap)
+    Console.WriteLine oPicture.Width
+    Console.WriteLine VBA.TypeName(VB.LoadResString(1))
+    ShowFile ""
+    ShowFile "..\build\sample.ico"
+    ShowFile "missing.bmp"
+    ShowFile "missing\picture.bmp"
+    ShowFile "res\sample.res"
+    Set oPicture = LoadPicture("..\build\sample.ico", vbLPLarge)
+    Console.WriteLine oPicture.Width & " x " & oPicture.Height
+    Set oPicture = LoadPicture()
+    Console.WriteLine oPicture.Handle
+End Sub

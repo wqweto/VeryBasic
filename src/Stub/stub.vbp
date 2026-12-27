@@ -18,6 +18,7 @@ Module=mdEvents; ..\Core\mdEvents.bas
 Module=mdLateCalls; ..\Core\mdLateCalls.bas
 Module=mdNative; ..\Core\mdNative.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas
+Module=mdResourceFile; ..\Core\mdResourceFile.bas
 Module=mdVm; ..\Core\mdVm.bas
 Module=mdMessage; ..\Core\mdMessage.bas
 Module=mdPackage; ..\Core\mdPackage.bas

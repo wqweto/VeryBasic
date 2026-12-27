@@ -1,0 +1,7 @@
+args: run icon-resources.veb
+--- output
+2
+True
+One thousand and one
+847 847
+2

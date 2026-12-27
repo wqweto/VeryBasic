@@ -18,6 +18,7 @@ Private Sub Main()
     Console.WriteLine RTrim$(sText) & ", " & TypeName(i)
     Console.WriteLine oItem.Name & " " & oItem & " " & g_lCount
     Console.WriteLine WindowsLength("abc") & " " & App.Title & " " & App.Major & "." & App.Minor & "." & App.Revision
+    Console.WriteLine LoadResString(1)
     Set oNames = New Scripting.Dictionary
     oNames.Add "a", Import(1)
     Console.WriteLine oNames.Count & " " & oItem.Class

@@ -173,6 +173,10 @@ Environ         Str     Var
 GetObject       Obj     Var=missing,Var=missing
 GetSetting      Str     Str,Str,Str,Str=""
 InputBox        Str     Str,Str="",Str="",Var=missing,Var=missing
+LoadPicture     Obj     Var=missing,Var=missing,Var=missing,Var=missing,Var=missing
+LoadResData     Var     Var,Var
+LoadResPicture  Obj     Var,Int
+LoadResString   Str     Long
 MsgBox          Long    Str,Long=0,Var=missing,Var=missing,Var=missing
 QBColor         Long    Int
 RGB             Long    Int,Int,Int
@@ -325,3 +329,17 @@ const vbBlue 16711680
 const vbMagenta 16711935
 const vbCyan 16776960
 const vbWhite 16777215
+
+group Pictures
+const vbResBitmap 0
+const vbResIcon 1
+const vbResCursor 2
+const vbLPSmall 0
+const vbLPLarge 1
+const vbLPSmallShell 2
+const vbLPLargeShell 3
+const vbLPCustom 4
+const vbLPDefault 0
+const vbLPMonochrome 1
+const vbLPVGAColor 2
+const vbLPColor 3

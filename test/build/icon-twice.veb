@@ -1,0 +1,3 @@
+Attribute App.Icon = "sample.ico"
+Attribute App.ResFile = "..\lang\res\icon.res"
+Console.WriteLine 1

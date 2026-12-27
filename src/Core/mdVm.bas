@@ -222,6 +222,9 @@ Public Sub LoadProgram(uProgram As UcsProgram)
         LoadProcedure lIdx, uProgram.Procedures(lIdx)
     Next
     pvKeepSources uProgram
+#If STUB = 0 Then
+    SetResourceFile uProgram.ResourceFile
+#End If
 End Sub
 
 Public Function RunStart(ByVal lProcedure As Long, uFault As UcsFault, lExitCode As Long) As Boolean

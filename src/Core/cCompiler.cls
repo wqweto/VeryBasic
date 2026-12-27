@@ -29,7 +29,7 @@ DefObj A-Z
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName Icon LegalCopyright ProductName Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName Icon LegalCopyright ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 
@@ -304,12 +304,33 @@ Private Sub pvCheckAttributes()
             If pvIsAppAttribute(lNode) Then
                 If InStr(1, STR_APP_ATTRIBUTES, " " & sName & " ", vbTextCompare) = 0 Then
                     ReportWarning ucsWrnAttribute, lNode, Param:="App." & sName
+                ElseIf LCase$(sName) = "resfile" Then
+                    pvCheckResourceFile lNode
                 End If
             ElseIf InStr(1, STR_ATTRIBUTES, " " & sName & " ", vbTextCompare) = 0 Then
                 ReportWarning ucsWrnAttribute, lNode, Param:=sName
             End If
         End If
     Next
+End Sub
+
+'--- the program gets the full path, the file is read when it is used
+Private Sub pvCheckResourceFile(ByVal lNode As Long)
+    Dim sFile           As String
+    Dim baFile()        As Byte
+    Dim aItems()        As UcsResource
+    Dim lCount          As Long
+
+    sFile = frGetSetting("ResFile")
+    If LenB(sFile) = 0 Then
+        Exit Sub
+    End If
+    g_uOutput.ResourceFile = GetFullPath(CombinePath(g_aUnits(1).FileName, sFile))
+    If Not ReadBinaryFile(g_uOutput.ResourceFile, baFile) Then
+        ReportError ucsErrCannotRead, lNode, Param:=sFile
+    ElseIf Not ReadResourceFile(g_uOutput.ResourceFile, aItems, lCount) Then
+        ReportError ucsErrNoResourceFile, lNode, Param:=sFile
+    End If
 End Sub
 
 '--- Attribute App.Name = value

@@ -39,6 +39,8 @@ Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
+Private Const STR_ERR_RESOURCES         As String = "error: the same resource is more than once in '%1'"
+Private Const STR_ERR_RESERVED          As String = "error: '%1' has a resource that the program needs for itself, %2"
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
@@ -79,6 +81,17 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         Exit Function
     End If
     InitResources
+    If LenB(uPackage.Program.ResourceFile) <> 0 Then
+        If Not AddResourceFile(uPackage.Program.ResourceFile) Then
+            sText = Replace(STR_ERR_RESOURCES, "%1", oCompiler.frGetSetting("ResFile"))
+            Exit Function
+        End If
+        sText = pvFindReserved(uOptions.IsLibrary, LenB(oCompiler.frGetSetting("Icon")) <> 0)
+        If LenB(sText) <> 0 Then
+            sText = Replace(Replace(STR_ERR_RESERVED, "%1", oCompiler.frGetSetting("ResFile")), "%2", sText)
+            Exit Function
+        End If
+    End If
     If LenB(oCompiler.frGetSetting("Icon")) <> 0 Then
         If Not AddIconFile(CombinePath(sSource, oCompiler.frGetSetting("Icon"))) Then
             sText = Replace(STR_ERR_ICON, "%1", oCompiler.frGetSetting("Icon"))
@@ -102,7 +115,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     End If
     WritePackage uMessage, uPackage
-    AddResource RT_RCDATA, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size
+    AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
     If Not LinkProgram(baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText) Then
         sText = Replace(STR_ERR_LINK, "%1", sText)
         Exit Function
@@ -121,6 +134,17 @@ Private Function pvReplaceExtension(sFile As String, sExtension As String) As St
         pvReplaceExtension = Left$(sFile, InStrRev(sFile, ".") - 1)
     End If
     pvReplaceExtension = pvReplaceExtension & sExtension
+End Function
+
+'--- a resource from the file of the user with a place that is taken
+Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean) As String
+    If HasResource(0, LNG_PACKAGE_RESOURCE, KindName:=STR_PACKAGE_TYPE) Then
+        pvFindReserved = STR_PACKAGE_TYPE
+    ElseIf bLibrary And HasResource(0, 1, KindName:=STR_TYPE_LIBRARY) Then
+        pvFindReserved = STR_TYPE_LIBRARY
+    ElseIf bIcon And HasResource(RT_GROUP_ICON, 1) Then
+        pvFindReserved = "icon 1"
+    End If
 End Function
 
 '--- beside veb.exe, or where it is when veb runs in another way
@@ -333,7 +357,7 @@ Private Function pvShareClasses(uPackage As UcsPackage, sLibrary As String, lMet
     If SaveTemporaryFile(baData, ".tlb", sFile) Then
         hResult = SaveTypeLibrary(uPackage, sFile)
         If hResult = 0 And ReadBinaryFile(sFile, baData) Then
-            AddResource -1, 1, baData, UBound(baData) + 1, KindName:=STR_TYPE_LIBRARY
+            AddResource 0, 1, baData, UBound(baData) + 1, KindName:=STR_TYPE_LIBRARY
             pvShareClasses = True
         End If
         DeleteTemporaryFile sFile

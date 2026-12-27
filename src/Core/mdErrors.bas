@@ -46,11 +46,14 @@ Public Enum UcsErrorEnum
     ucsErrLoopNotStarted = 92
     ucsErrInvalidPattern = 93
     ucsErrInvalidNull = 94
+    ucsErrNoResource = 326
     ucsErrObjectRequired = 424
     ucsErrCannotCreate = 429
     ucsErrNoMember = 438
     ucsErrInvalidVariable = 458
     ucsErrNoEventSource = 459
+    ucsErrInvalidPicture = 481
+    ucsErrInvalidPictureType = 485
     ucsErrNoNamedArguments = 446
     ucsErrNoSuchNamed = 448
     ucsErrNotOptional = 449
@@ -106,6 +109,7 @@ Public Enum UcsErrorEnum
     ucsErrNoEvent = 1047
     ucsErrNotImplemented = 1048
     ucsErrNoEnd = 1049
+    ucsErrNoResourceFile = 1050
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -240,6 +244,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Cannot link %1"
     Case ucsErrNoEnd
         GetErrorText = "End cannot be used in a DLL"
+    Case ucsErrNoResourceFile
+        GetErrorText = "'%1' is not a 32-bit resource file"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
     Case ucsErrNoEvents
@@ -352,6 +358,10 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
         pvGetRunTimeText = "Invalid use of Null"
     Case 97
         pvGetRunTimeText = "Can not call friend procedure on an object which is not an instance of the defining class"
+    Case 325
+        pvGetRunTimeText = "Invalid format in resource file"
+    Case 326
+        pvGetRunTimeText = "Resource with identifier '%1' not found"
     Case 424
         pvGetRunTimeText = "Object required"
     Case 429
@@ -388,6 +398,10 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
         pvGetRunTimeText = "Variable uses an Automation type not supported in Visual Basic"
     Case 459
         pvGetRunTimeText = "Object or class does not support the set of events"
+    Case 481
+        pvGetRunTimeText = "Invalid picture"
+    Case 485
+        pvGetRunTimeText = "Invalid picture type"
     Case Else
         pvGetRunTimeText = "Application-defined or object-defined error"
     End Select

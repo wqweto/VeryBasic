@@ -1,0 +1,3 @@
+'--- the icon of the resource file is the one of the program
+Attribute App.ResFile = "..\lang\res\icon.res"
+Console.WriteLine LoadResPicture(1, vbResIcon).Type

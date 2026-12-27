@@ -629,7 +629,7 @@ Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType
     Next
 End Function
 
-'--- Debug and objects of other programs
+'--- Debug, pictures and objects of other programs
 Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
     Dim oObject         As Object
 
@@ -653,6 +653,15 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
                 Set oObject = GetObject(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1))
             End If
             uResult.Address = pvKeepObject(oObject)
+        Case ucsBltLoadPicture
+            Set oObject = LoadPicture(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1), .Variants(lArg \ 4 + 2), .Variants(lArg \ 4 + 3), .Variants(lArg \ 4 + 4))
+            uResult.Address = pvKeepObject(oObject)
+        Case ucsBltLoadResData
+            pvCallProgram = GetResourceData(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1), uResult.Mixed)
+        Case ucsBltLoadResPicture
+            pvCallProgram = GetResourcePicture(.Variants(lArg \ 4), .Ints(lArg * 2 + 8), uResult.Address)
+        Case ucsBltLoadResString
+            pvCallProgram = GetResourceString(.Longs(lArg), uResult.Text)
         Case ucsBltDebugPrint
             pvPrint pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, Len(m_sPrinted))
         Case Else
