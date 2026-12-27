@@ -27,6 +27,8 @@ Public Enum UcsDataTypeEnum
     ucsTypStr = 9
     ucsTypObj = 10
     ucsTypVar = 11
+    ucsTypRec = 12
+    ucsTypArr = 13
 End Enum
 
 Public Enum UcsOperandEnum
@@ -39,6 +41,8 @@ Public Enum UcsOperandEnum
     ucsOpdProc = 6
     ucsOpdBuiltin = 7
     ucsOpdType = 8
+    ucsOpdField = 9
+    ucsOpdMethod = 10
 End Enum
 
 Public Enum UcsOpcodeEnum
@@ -56,10 +60,26 @@ Public Enum UcsOpcodeEnum
     ucsOpcBroken = &HE
     ucsOpcLoopStart = &HF
     ucsOpcLoopCheck = &H1E0
+    ucsOpcLoopCheckVar = &H1E1
+    ucsOpcStop = &H1E2
+    ucsOpcOnError = &H1E3
+    ucsOpcOnErrorOff = &H1E4
+    ucsOpcOnErrorNext = &H1E5
+    ucsOpcResume = &H1E6
+    ucsOpcResumeNext = &H1E7
+    ucsOpcResumeAt = &H1E8
+    ucsOpcSetLine = &H1E9
+    ucsOpcTestVar = &H1EA
     '--- addresses
     ucsOpcPushLocalRef = &H8
     ucsOpcPushGlobalRef = &H9
     ucsOpcPushParamRef = &HA
+    ucsOpcFieldRef = &H210
+    ucsOpcMeFieldRef = &H211
+    ucsOpcObjectFieldRef = &H212
+    ucsOpcElementRef = &H213
+    ucsOpcFixedRef = &H214
+    ucsOpcCheckRef = &H215
     '--- constants and stack
     ucsOpcPushBool = &H10
     ucsOpcPushByte = &H11
@@ -74,66 +94,147 @@ Public Enum UcsOpcodeEnum
     ucsOpcPopByte = &H21
     ucsOpcPopInt = &H22
     ucsOpcPopLong = &H23
+    ucsOpcPopPtr = &H24
     ucsOpcPopSng = &H25
     ucsOpcPopDbl = &H26
     ucsOpcPopCur = &H27
     ucsOpcPopDate = &H28
     ucsOpcPopStr = &H29
+    ucsOpcPopObj = &H2A
+    ucsOpcPopVar = &H2B
+    ucsOpcPopArr = &H2D
     '--- variables
     ucsOpcLoadLocalBool = &H30
     ucsOpcLoadLocalByte = &H31
     ucsOpcLoadLocalInt = &H32
     ucsOpcLoadLocalLong = &H33
+    ucsOpcLoadLocalPtr = &H34
     ucsOpcLoadLocalSng = &H35
     ucsOpcLoadLocalDbl = &H36
     ucsOpcLoadLocalCur = &H37
     ucsOpcLoadLocalDate = &H38
     ucsOpcLoadLocalStr = &H39
+    ucsOpcLoadLocalObj = &H3A
+    ucsOpcLoadLocalVar = &H3B
+    ucsOpcLoadLocalArr = &H3D
     ucsOpcStoreLocalBool = &H40
     ucsOpcStoreLocalByte = &H41
     ucsOpcStoreLocalInt = &H42
     ucsOpcStoreLocalLong = &H43
+    ucsOpcStoreLocalPtr = &H44
     ucsOpcStoreLocalSng = &H45
     ucsOpcStoreLocalDbl = &H46
     ucsOpcStoreLocalCur = &H47
     ucsOpcStoreLocalDate = &H48
     ucsOpcStoreLocalStr = &H49
+    ucsOpcStoreLocalObj = &H4A
+    ucsOpcStoreLocalVar = &H4B
+    ucsOpcStoreLocalArr = &H4D
     ucsOpcLoadGlobalBool = &H50
     ucsOpcLoadGlobalByte = &H51
     ucsOpcLoadGlobalInt = &H52
     ucsOpcLoadGlobalLong = &H53
+    ucsOpcLoadGlobalPtr = &H54
     ucsOpcLoadGlobalSng = &H55
     ucsOpcLoadGlobalDbl = &H56
     ucsOpcLoadGlobalCur = &H57
     ucsOpcLoadGlobalDate = &H58
     ucsOpcLoadGlobalStr = &H59
+    ucsOpcLoadGlobalObj = &H5A
+    ucsOpcLoadGlobalVar = &H5B
+    ucsOpcLoadGlobalArr = &H5D
     ucsOpcStoreGlobalBool = &H60
     ucsOpcStoreGlobalByte = &H61
     ucsOpcStoreGlobalInt = &H62
     ucsOpcStoreGlobalLong = &H63
+    ucsOpcStoreGlobalPtr = &H64
     ucsOpcStoreGlobalSng = &H65
     ucsOpcStoreGlobalDbl = &H66
     ucsOpcStoreGlobalCur = &H67
     ucsOpcStoreGlobalDate = &H68
     ucsOpcStoreGlobalStr = &H69
+    ucsOpcStoreGlobalObj = &H6A
+    ucsOpcStoreGlobalVar = &H6B
+    ucsOpcStoreGlobalArr = &H6D
     ucsOpcLoadRefBool = &H70
     ucsOpcLoadRefByte = &H71
     ucsOpcLoadRefInt = &H72
     ucsOpcLoadRefLong = &H73
+    ucsOpcLoadRefPtr = &H74
     ucsOpcLoadRefSng = &H75
     ucsOpcLoadRefDbl = &H76
     ucsOpcLoadRefCur = &H77
     ucsOpcLoadRefDate = &H78
     ucsOpcLoadRefStr = &H79
+    ucsOpcLoadRefObj = &H7A
+    ucsOpcLoadRefVar = &H7B
+    ucsOpcLoadRefArr = &H7D
     ucsOpcStoreRefBool = &H80
     ucsOpcStoreRefByte = &H81
     ucsOpcStoreRefInt = &H82
     ucsOpcStoreRefLong = &H83
+    ucsOpcStoreRefPtr = &H84
     ucsOpcStoreRefSng = &H85
     ucsOpcStoreRefDbl = &H86
     ucsOpcStoreRefCur = &H87
     ucsOpcStoreRefDate = &H88
     ucsOpcStoreRefStr = &H89
+    ucsOpcStoreRefObj = &H8A
+    ucsOpcStoreRefVar = &H8B
+    ucsOpcStoreRefArr = &H8D
+    ucsOpcLoadIndBool = &H1F0
+    ucsOpcLoadIndByte = &H1F1
+    ucsOpcLoadIndInt = &H1F2
+    ucsOpcLoadIndLong = &H1F3
+    ucsOpcLoadIndPtr = &H1F4
+    ucsOpcLoadIndSng = &H1F5
+    ucsOpcLoadIndDbl = &H1F6
+    ucsOpcLoadIndCur = &H1F7
+    ucsOpcLoadIndDate = &H1F8
+    ucsOpcLoadIndStr = &H1F9
+    ucsOpcLoadIndObj = &H1FA
+    ucsOpcLoadIndVar = &H1FB
+    ucsOpcLoadIndArr = &H1FD
+    ucsOpcStoreIndBool = &H200
+    ucsOpcStoreIndByte = &H201
+    ucsOpcStoreIndInt = &H202
+    ucsOpcStoreIndLong = &H203
+    ucsOpcStoreIndPtr = &H204
+    ucsOpcStoreIndSng = &H205
+    ucsOpcStoreIndDbl = &H206
+    ucsOpcStoreIndCur = &H207
+    ucsOpcStoreIndDate = &H208
+    ucsOpcStoreIndStr = &H209
+    ucsOpcStoreIndObj = &H20A
+    ucsOpcStoreIndVar = &H20B
+    ucsOpcStoreIndArr = &H20D
+    ucsOpcCopyRecord = &H216
+    ucsOpcLoadFixed = &H217
+    ucsOpcStoreFixed = &H218
+    ucsOpcClearLocal = &H219
+    ucsOpcStoreRecord = &H21A
+    '--- arrays
+    ucsOpcReDim = &H220
+    ucsOpcReDimPreserve = &H221
+    ucsOpcErase = &H222
+    ucsOpcMakeArray = &H223
+    ucsOpcArrayView = &H224
+    ucsOpcEachStart = &H225
+    ucsOpcEachNext = &H226
+    ucsOpcEachItem = &H227
+    '--- objects
+    ucsOpcPushNothing = &H230
+    ucsOpcPushSpecial = &H231
+    ucsOpcNewObject = &H232
+    ucsOpcEnsureObject = &H233
+    ucsOpcCastObject = &H234
+    ucsOpcIsSame = &H235
+    ucsOpcTypeOf = &H236
+    ucsOpcCallMethod = &H237
+    ucsOpcCallLate = &H238
+    ucsOpcLateIndex = &H239
+    ucsOpcLateStore = &H23A
+    ucsOpcRefToVar = &H23B
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -141,58 +242,72 @@ Public Enum UcsOpcodeEnum
     ucsOpcAddSng = &H95
     ucsOpcAddDbl = &H96
     ucsOpcAddCur = &H97
+    ucsOpcAddVar = &H9B
     ucsOpcSubByte = &HA1
     ucsOpcSubInt = &HA2
     ucsOpcSubLong = &HA3
     ucsOpcSubSng = &HA5
     ucsOpcSubDbl = &HA6
     ucsOpcSubCur = &HA7
+    ucsOpcSubVar = &HAB
     ucsOpcMulByte = &HB1
     ucsOpcMulInt = &HB2
     ucsOpcMulLong = &HB3
     ucsOpcMulSng = &HB5
     ucsOpcMulDbl = &HB6
     ucsOpcMulCur = &HB7
+    ucsOpcMulVar = &HBB
     ucsOpcDivSng = &HC5
     ucsOpcDivDbl = &HC6
+    ucsOpcDivVar = &HCB
     ucsOpcIDivByte = &HD1
     ucsOpcIDivInt = &HD2
     ucsOpcIDivLong = &HD3
+    ucsOpcIDivVar = &HDB
     ucsOpcModByte = &HE1
     ucsOpcModInt = &HE2
     ucsOpcModLong = &HE3
+    ucsOpcModVar = &HEB
     ucsOpcPowSng = &HF5
     ucsOpcPowDbl = &HF6
+    ucsOpcPowVar = &HFB
     ucsOpcNegInt = &H102
     ucsOpcNegLong = &H103
     ucsOpcNegSng = &H105
     ucsOpcNegDbl = &H106
     ucsOpcNegCur = &H107
+    ucsOpcNegVar = &H10B
     '--- logic
     ucsOpcNotBool = &H110
     ucsOpcNotByte = &H111
     ucsOpcNotInt = &H112
     ucsOpcNotLong = &H113
+    ucsOpcNotVar = &H11B
     ucsOpcAndBool = &H120
     ucsOpcAndByte = &H121
     ucsOpcAndInt = &H122
     ucsOpcAndLong = &H123
+    ucsOpcAndVar = &H12B
     ucsOpcOrBool = &H130
     ucsOpcOrByte = &H131
     ucsOpcOrInt = &H132
     ucsOpcOrLong = &H133
+    ucsOpcOrVar = &H13B
     ucsOpcXorBool = &H140
     ucsOpcXorByte = &H141
     ucsOpcXorInt = &H142
     ucsOpcXorLong = &H143
+    ucsOpcXorVar = &H14B
     ucsOpcEqvBool = &H150
     ucsOpcEqvByte = &H151
     ucsOpcEqvInt = &H152
     ucsOpcEqvLong = &H153
+    ucsOpcEqvVar = &H15B
     ucsOpcImpBool = &H160
     ucsOpcImpByte = &H161
     ucsOpcImpInt = &H162
     ucsOpcImpLong = &H163
+    ucsOpcImpVar = &H16B
     '--- comparison
     ucsOpcEqBool = &H170
     ucsOpcEqByte = &H171
@@ -203,6 +318,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcEqCur = &H177
     ucsOpcEqDate = &H178
     ucsOpcEqStr = &H179
+    ucsOpcEqVar = &H17B
     ucsOpcNeBool = &H180
     ucsOpcNeByte = &H181
     ucsOpcNeInt = &H182
@@ -212,6 +328,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcNeCur = &H187
     ucsOpcNeDate = &H188
     ucsOpcNeStr = &H189
+    ucsOpcNeVar = &H18B
     ucsOpcLtBool = &H190
     ucsOpcLtByte = &H191
     ucsOpcLtInt = &H192
@@ -221,6 +338,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcLtCur = &H197
     ucsOpcLtDate = &H198
     ucsOpcLtStr = &H199
+    ucsOpcLtVar = &H19B
     ucsOpcLeBool = &H1A0
     ucsOpcLeByte = &H1A1
     ucsOpcLeInt = &H1A2
@@ -230,6 +348,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcLeCur = &H1A7
     ucsOpcLeDate = &H1A8
     ucsOpcLeStr = &H1A9
+    ucsOpcLeVar = &H1AB
     ucsOpcGtBool = &H1B0
     ucsOpcGtByte = &H1B1
     ucsOpcGtInt = &H1B2
@@ -239,6 +358,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcGtCur = &H1B7
     ucsOpcGtDate = &H1B8
     ucsOpcGtStr = &H1B9
+    ucsOpcGtVar = &H1BB
     ucsOpcGeBool = &H1C0
     ucsOpcGeByte = &H1C1
     ucsOpcGeInt = &H1C2
@@ -248,6 +368,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcGeCur = &H1C7
     ucsOpcGeDate = &H1C8
     ucsOpcGeStr = &H1C9
+    ucsOpcGeVar = &H1CB
     '--- strings and conversion
     ucsOpcConcat = &HB
     ucsOpcConvBool = &H1D0
@@ -259,13 +380,21 @@ Public Enum UcsOpcodeEnum
     ucsOpcConvCur = &H1D7
     ucsOpcConvDate = &H1D8
     ucsOpcConvStr = &H1D9
+    ucsOpcConvObj = &H1DA
+    ucsOpcConvVar = &H1DB
+    ucsOpcConvArr = &H1DD
+    ucsOpcConcatVar = &H240
+    ucsOpcTextOf = &H241
+    ucsOpcLike = &H242
+    ucsOpcLikeText = &H243
+    ucsOpcCompareText = &H244
 End Enum
 
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_BYTECODE_FORMAT        As Long = 1
+Public Const LNG_BYTECODE_FORMAT        As Long = 2
 
 '=========================================================================
 ' Functions
@@ -331,6 +460,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "PopInt"
     Case ucsOpcPopLong
         GetOpcodeName = "PopLong"
+    Case ucsOpcPopPtr
+        GetOpcodeName = "PopPtr"
     Case ucsOpcPopSng
         GetOpcodeName = "PopSng"
     Case ucsOpcPopDbl
@@ -341,6 +472,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "PopDate"
     Case ucsOpcPopStr
         GetOpcodeName = "PopStr"
+    Case ucsOpcPopObj
+        GetOpcodeName = "PopObj"
+    Case ucsOpcPopVar
+        GetOpcodeName = "PopVar"
+    Case ucsOpcPopArr
+        GetOpcodeName = "PopArr"
     Case ucsOpcLoadLocalBool
         GetOpcodeName = "LoadLocalBool"
     Case ucsOpcLoadLocalByte
@@ -349,6 +486,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadLocalInt"
     Case ucsOpcLoadLocalLong
         GetOpcodeName = "LoadLocalLong"
+    Case ucsOpcLoadLocalPtr
+        GetOpcodeName = "LoadLocalPtr"
     Case ucsOpcLoadLocalSng
         GetOpcodeName = "LoadLocalSng"
     Case ucsOpcLoadLocalDbl
@@ -359,6 +498,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadLocalDate"
     Case ucsOpcLoadLocalStr
         GetOpcodeName = "LoadLocalStr"
+    Case ucsOpcLoadLocalObj
+        GetOpcodeName = "LoadLocalObj"
+    Case ucsOpcLoadLocalVar
+        GetOpcodeName = "LoadLocalVar"
+    Case ucsOpcLoadLocalArr
+        GetOpcodeName = "LoadLocalArr"
     Case ucsOpcStoreLocalBool
         GetOpcodeName = "StoreLocalBool"
     Case ucsOpcStoreLocalByte
@@ -367,6 +512,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreLocalInt"
     Case ucsOpcStoreLocalLong
         GetOpcodeName = "StoreLocalLong"
+    Case ucsOpcStoreLocalPtr
+        GetOpcodeName = "StoreLocalPtr"
     Case ucsOpcStoreLocalSng
         GetOpcodeName = "StoreLocalSng"
     Case ucsOpcStoreLocalDbl
@@ -377,6 +524,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreLocalDate"
     Case ucsOpcStoreLocalStr
         GetOpcodeName = "StoreLocalStr"
+    Case ucsOpcStoreLocalObj
+        GetOpcodeName = "StoreLocalObj"
+    Case ucsOpcStoreLocalVar
+        GetOpcodeName = "StoreLocalVar"
+    Case ucsOpcStoreLocalArr
+        GetOpcodeName = "StoreLocalArr"
     Case ucsOpcLoadGlobalBool
         GetOpcodeName = "LoadGlobalBool"
     Case ucsOpcLoadGlobalByte
@@ -385,6 +538,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadGlobalInt"
     Case ucsOpcLoadGlobalLong
         GetOpcodeName = "LoadGlobalLong"
+    Case ucsOpcLoadGlobalPtr
+        GetOpcodeName = "LoadGlobalPtr"
     Case ucsOpcLoadGlobalSng
         GetOpcodeName = "LoadGlobalSng"
     Case ucsOpcLoadGlobalDbl
@@ -395,6 +550,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadGlobalDate"
     Case ucsOpcLoadGlobalStr
         GetOpcodeName = "LoadGlobalStr"
+    Case ucsOpcLoadGlobalObj
+        GetOpcodeName = "LoadGlobalObj"
+    Case ucsOpcLoadGlobalVar
+        GetOpcodeName = "LoadGlobalVar"
+    Case ucsOpcLoadGlobalArr
+        GetOpcodeName = "LoadGlobalArr"
     Case ucsOpcStoreGlobalBool
         GetOpcodeName = "StoreGlobalBool"
     Case ucsOpcStoreGlobalByte
@@ -403,6 +564,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreGlobalInt"
     Case ucsOpcStoreGlobalLong
         GetOpcodeName = "StoreGlobalLong"
+    Case ucsOpcStoreGlobalPtr
+        GetOpcodeName = "StoreGlobalPtr"
     Case ucsOpcStoreGlobalSng
         GetOpcodeName = "StoreGlobalSng"
     Case ucsOpcStoreGlobalDbl
@@ -413,6 +576,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreGlobalDate"
     Case ucsOpcStoreGlobalStr
         GetOpcodeName = "StoreGlobalStr"
+    Case ucsOpcStoreGlobalObj
+        GetOpcodeName = "StoreGlobalObj"
+    Case ucsOpcStoreGlobalVar
+        GetOpcodeName = "StoreGlobalVar"
+    Case ucsOpcStoreGlobalArr
+        GetOpcodeName = "StoreGlobalArr"
     Case ucsOpcLoadRefBool
         GetOpcodeName = "LoadRefBool"
     Case ucsOpcLoadRefByte
@@ -421,6 +590,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadRefInt"
     Case ucsOpcLoadRefLong
         GetOpcodeName = "LoadRefLong"
+    Case ucsOpcLoadRefPtr
+        GetOpcodeName = "LoadRefPtr"
     Case ucsOpcLoadRefSng
         GetOpcodeName = "LoadRefSng"
     Case ucsOpcLoadRefDbl
@@ -431,6 +602,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LoadRefDate"
     Case ucsOpcLoadRefStr
         GetOpcodeName = "LoadRefStr"
+    Case ucsOpcLoadRefObj
+        GetOpcodeName = "LoadRefObj"
+    Case ucsOpcLoadRefVar
+        GetOpcodeName = "LoadRefVar"
+    Case ucsOpcLoadRefArr
+        GetOpcodeName = "LoadRefArr"
     Case ucsOpcStoreRefBool
         GetOpcodeName = "StoreRefBool"
     Case ucsOpcStoreRefByte
@@ -439,6 +616,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreRefInt"
     Case ucsOpcStoreRefLong
         GetOpcodeName = "StoreRefLong"
+    Case ucsOpcStoreRefPtr
+        GetOpcodeName = "StoreRefPtr"
     Case ucsOpcStoreRefSng
         GetOpcodeName = "StoreRefSng"
     Case ucsOpcStoreRefDbl
@@ -449,6 +628,12 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreRefDate"
     Case ucsOpcStoreRefStr
         GetOpcodeName = "StoreRefStr"
+    Case ucsOpcStoreRefObj
+        GetOpcodeName = "StoreRefObj"
+    Case ucsOpcStoreRefVar
+        GetOpcodeName = "StoreRefVar"
+    Case ucsOpcStoreRefArr
+        GetOpcodeName = "StoreRefArr"
     Case ucsOpcAddByte
         GetOpcodeName = "AddByte"
     Case ucsOpcAddInt
@@ -461,6 +646,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "AddDbl"
     Case ucsOpcAddCur
         GetOpcodeName = "AddCur"
+    Case ucsOpcAddVar
+        GetOpcodeName = "AddVar"
     Case ucsOpcSubByte
         GetOpcodeName = "SubByte"
     Case ucsOpcSubInt
@@ -473,6 +660,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "SubDbl"
     Case ucsOpcSubCur
         GetOpcodeName = "SubCur"
+    Case ucsOpcSubVar
+        GetOpcodeName = "SubVar"
     Case ucsOpcMulByte
         GetOpcodeName = "MulByte"
     Case ucsOpcMulInt
@@ -485,26 +674,36 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "MulDbl"
     Case ucsOpcMulCur
         GetOpcodeName = "MulCur"
+    Case ucsOpcMulVar
+        GetOpcodeName = "MulVar"
     Case ucsOpcDivSng
         GetOpcodeName = "DivSng"
     Case ucsOpcDivDbl
         GetOpcodeName = "DivDbl"
+    Case ucsOpcDivVar
+        GetOpcodeName = "DivVar"
     Case ucsOpcIDivByte
         GetOpcodeName = "IDivByte"
     Case ucsOpcIDivInt
         GetOpcodeName = "IDivInt"
     Case ucsOpcIDivLong
         GetOpcodeName = "IDivLong"
+    Case ucsOpcIDivVar
+        GetOpcodeName = "IDivVar"
     Case ucsOpcModByte
         GetOpcodeName = "ModByte"
     Case ucsOpcModInt
         GetOpcodeName = "ModInt"
     Case ucsOpcModLong
         GetOpcodeName = "ModLong"
+    Case ucsOpcModVar
+        GetOpcodeName = "ModVar"
     Case ucsOpcPowSng
         GetOpcodeName = "PowSng"
     Case ucsOpcPowDbl
         GetOpcodeName = "PowDbl"
+    Case ucsOpcPowVar
+        GetOpcodeName = "PowVar"
     Case ucsOpcNegInt
         GetOpcodeName = "NegInt"
     Case ucsOpcNegLong
@@ -515,6 +714,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "NegDbl"
     Case ucsOpcNegCur
         GetOpcodeName = "NegCur"
+    Case ucsOpcNegVar
+        GetOpcodeName = "NegVar"
     Case ucsOpcNotBool
         GetOpcodeName = "NotBool"
     Case ucsOpcNotByte
@@ -523,6 +724,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "NotInt"
     Case ucsOpcNotLong
         GetOpcodeName = "NotLong"
+    Case ucsOpcNotVar
+        GetOpcodeName = "NotVar"
     Case ucsOpcAndBool
         GetOpcodeName = "AndBool"
     Case ucsOpcAndByte
@@ -531,6 +734,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "AndInt"
     Case ucsOpcAndLong
         GetOpcodeName = "AndLong"
+    Case ucsOpcAndVar
+        GetOpcodeName = "AndVar"
     Case ucsOpcOrBool
         GetOpcodeName = "OrBool"
     Case ucsOpcOrByte
@@ -539,6 +744,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "OrInt"
     Case ucsOpcOrLong
         GetOpcodeName = "OrLong"
+    Case ucsOpcOrVar
+        GetOpcodeName = "OrVar"
     Case ucsOpcXorBool
         GetOpcodeName = "XorBool"
     Case ucsOpcXorByte
@@ -547,6 +754,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "XorInt"
     Case ucsOpcXorLong
         GetOpcodeName = "XorLong"
+    Case ucsOpcXorVar
+        GetOpcodeName = "XorVar"
     Case ucsOpcEqvBool
         GetOpcodeName = "EqvBool"
     Case ucsOpcEqvByte
@@ -555,6 +764,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "EqvInt"
     Case ucsOpcEqvLong
         GetOpcodeName = "EqvLong"
+    Case ucsOpcEqvVar
+        GetOpcodeName = "EqvVar"
     Case ucsOpcImpBool
         GetOpcodeName = "ImpBool"
     Case ucsOpcImpByte
@@ -563,6 +774,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "ImpInt"
     Case ucsOpcImpLong
         GetOpcodeName = "ImpLong"
+    Case ucsOpcImpVar
+        GetOpcodeName = "ImpVar"
     Case ucsOpcEqBool
         GetOpcodeName = "EqBool"
     Case ucsOpcEqByte
@@ -581,6 +794,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "EqDate"
     Case ucsOpcEqStr
         GetOpcodeName = "EqStr"
+    Case ucsOpcEqVar
+        GetOpcodeName = "EqVar"
     Case ucsOpcNeBool
         GetOpcodeName = "NeBool"
     Case ucsOpcNeByte
@@ -599,6 +814,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "NeDate"
     Case ucsOpcNeStr
         GetOpcodeName = "NeStr"
+    Case ucsOpcNeVar
+        GetOpcodeName = "NeVar"
     Case ucsOpcLtBool
         GetOpcodeName = "LtBool"
     Case ucsOpcLtByte
@@ -617,6 +834,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LtDate"
     Case ucsOpcLtStr
         GetOpcodeName = "LtStr"
+    Case ucsOpcLtVar
+        GetOpcodeName = "LtVar"
     Case ucsOpcLeBool
         GetOpcodeName = "LeBool"
     Case ucsOpcLeByte
@@ -635,6 +854,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LeDate"
     Case ucsOpcLeStr
         GetOpcodeName = "LeStr"
+    Case ucsOpcLeVar
+        GetOpcodeName = "LeVar"
     Case ucsOpcGtBool
         GetOpcodeName = "GtBool"
     Case ucsOpcGtByte
@@ -653,6 +874,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "GtDate"
     Case ucsOpcGtStr
         GetOpcodeName = "GtStr"
+    Case ucsOpcGtVar
+        GetOpcodeName = "GtVar"
     Case ucsOpcGeBool
         GetOpcodeName = "GeBool"
     Case ucsOpcGeByte
@@ -671,6 +894,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "GeDate"
     Case ucsOpcGeStr
         GetOpcodeName = "GeStr"
+    Case ucsOpcGeVar
+        GetOpcodeName = "GeVar"
     Case ucsOpcConvBool
         GetOpcodeName = "ConvBool"
     Case ucsOpcConvByte
@@ -689,8 +914,158 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "ConvDate"
     Case ucsOpcConvStr
         GetOpcodeName = "ConvStr"
+    Case ucsOpcConvObj
+        GetOpcodeName = "ConvObj"
+    Case ucsOpcConvVar
+        GetOpcodeName = "ConvVar"
+    Case ucsOpcConvArr
+        GetOpcodeName = "ConvArr"
     Case ucsOpcLoopCheck
         GetOpcodeName = "LoopCheck"
+    Case ucsOpcLoopCheckVar
+        GetOpcodeName = "LoopCheckVar"
+    Case ucsOpcStop
+        GetOpcodeName = "Stop"
+    Case ucsOpcOnError
+        GetOpcodeName = "OnError"
+    Case ucsOpcOnErrorOff
+        GetOpcodeName = "OnErrorOff"
+    Case ucsOpcOnErrorNext
+        GetOpcodeName = "OnErrorNext"
+    Case ucsOpcResume
+        GetOpcodeName = "Resume"
+    Case ucsOpcResumeNext
+        GetOpcodeName = "ResumeNext"
+    Case ucsOpcResumeAt
+        GetOpcodeName = "ResumeAt"
+    Case ucsOpcSetLine
+        GetOpcodeName = "SetLine"
+    Case ucsOpcTestVar
+        GetOpcodeName = "TestVar"
+    Case ucsOpcLoadIndBool
+        GetOpcodeName = "LoadIndBool"
+    Case ucsOpcLoadIndByte
+        GetOpcodeName = "LoadIndByte"
+    Case ucsOpcLoadIndInt
+        GetOpcodeName = "LoadIndInt"
+    Case ucsOpcLoadIndLong
+        GetOpcodeName = "LoadIndLong"
+    Case ucsOpcLoadIndPtr
+        GetOpcodeName = "LoadIndPtr"
+    Case ucsOpcLoadIndSng
+        GetOpcodeName = "LoadIndSng"
+    Case ucsOpcLoadIndDbl
+        GetOpcodeName = "LoadIndDbl"
+    Case ucsOpcLoadIndCur
+        GetOpcodeName = "LoadIndCur"
+    Case ucsOpcLoadIndDate
+        GetOpcodeName = "LoadIndDate"
+    Case ucsOpcLoadIndStr
+        GetOpcodeName = "LoadIndStr"
+    Case ucsOpcLoadIndObj
+        GetOpcodeName = "LoadIndObj"
+    Case ucsOpcLoadIndVar
+        GetOpcodeName = "LoadIndVar"
+    Case ucsOpcLoadIndArr
+        GetOpcodeName = "LoadIndArr"
+    Case ucsOpcStoreIndBool
+        GetOpcodeName = "StoreIndBool"
+    Case ucsOpcStoreIndByte
+        GetOpcodeName = "StoreIndByte"
+    Case ucsOpcStoreIndInt
+        GetOpcodeName = "StoreIndInt"
+    Case ucsOpcStoreIndLong
+        GetOpcodeName = "StoreIndLong"
+    Case ucsOpcStoreIndPtr
+        GetOpcodeName = "StoreIndPtr"
+    Case ucsOpcStoreIndSng
+        GetOpcodeName = "StoreIndSng"
+    Case ucsOpcStoreIndDbl
+        GetOpcodeName = "StoreIndDbl"
+    Case ucsOpcStoreIndCur
+        GetOpcodeName = "StoreIndCur"
+    Case ucsOpcStoreIndDate
+        GetOpcodeName = "StoreIndDate"
+    Case ucsOpcStoreIndStr
+        GetOpcodeName = "StoreIndStr"
+    Case ucsOpcStoreIndObj
+        GetOpcodeName = "StoreIndObj"
+    Case ucsOpcStoreIndVar
+        GetOpcodeName = "StoreIndVar"
+    Case ucsOpcStoreIndArr
+        GetOpcodeName = "StoreIndArr"
+    Case ucsOpcFieldRef
+        GetOpcodeName = "FieldRef"
+    Case ucsOpcMeFieldRef
+        GetOpcodeName = "MeFieldRef"
+    Case ucsOpcObjectFieldRef
+        GetOpcodeName = "ObjectFieldRef"
+    Case ucsOpcElementRef
+        GetOpcodeName = "ElementRef"
+    Case ucsOpcFixedRef
+        GetOpcodeName = "FixedRef"
+    Case ucsOpcCheckRef
+        GetOpcodeName = "CheckRef"
+    Case ucsOpcCopyRecord
+        GetOpcodeName = "CopyRecord"
+    Case ucsOpcLoadFixed
+        GetOpcodeName = "LoadFixed"
+    Case ucsOpcStoreFixed
+        GetOpcodeName = "StoreFixed"
+    Case ucsOpcClearLocal
+        GetOpcodeName = "ClearLocal"
+    Case ucsOpcStoreRecord
+        GetOpcodeName = "StoreRecord"
+    Case ucsOpcReDim
+        GetOpcodeName = "ReDim"
+    Case ucsOpcReDimPreserve
+        GetOpcodeName = "ReDimPreserve"
+    Case ucsOpcErase
+        GetOpcodeName = "Erase"
+    Case ucsOpcMakeArray
+        GetOpcodeName = "MakeArray"
+    Case ucsOpcArrayView
+        GetOpcodeName = "ArrayView"
+    Case ucsOpcEachStart
+        GetOpcodeName = "EachStart"
+    Case ucsOpcEachNext
+        GetOpcodeName = "EachNext"
+    Case ucsOpcEachItem
+        GetOpcodeName = "EachItem"
+    Case ucsOpcPushNothing
+        GetOpcodeName = "PushNothing"
+    Case ucsOpcPushSpecial
+        GetOpcodeName = "PushSpecial"
+    Case ucsOpcNewObject
+        GetOpcodeName = "NewObject"
+    Case ucsOpcEnsureObject
+        GetOpcodeName = "EnsureObject"
+    Case ucsOpcCastObject
+        GetOpcodeName = "CastObject"
+    Case ucsOpcIsSame
+        GetOpcodeName = "IsSame"
+    Case ucsOpcTypeOf
+        GetOpcodeName = "TypeOf"
+    Case ucsOpcCallMethod
+        GetOpcodeName = "CallMethod"
+    Case ucsOpcCallLate
+        GetOpcodeName = "CallLate"
+    Case ucsOpcLateIndex
+        GetOpcodeName = "LateIndex"
+    Case ucsOpcLateStore
+        GetOpcodeName = "LateStore"
+    Case ucsOpcRefToVar
+        GetOpcodeName = "RefToVar"
+    Case ucsOpcConcatVar
+        GetOpcodeName = "ConcatVar"
+    Case ucsOpcTextOf
+        GetOpcodeName = "TextOf"
+    Case ucsOpcLike
+        GetOpcodeName = "Like"
+    Case ucsOpcLikeText
+        GetOpcodeName = "LikeText"
+    Case ucsOpcCompareText
+        GetOpcodeName = "CompareText"
     End Select
 End Function
 
@@ -698,41 +1073,61 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
     Select Case eOpcode
     Case ucsOpcPushBool, ucsOpcPushByte, ucsOpcPushInt, ucsOpcPushLong
         GetOpcodeOperand = ucsOpdValue
+    Case ucsOpcSetLine, ucsOpcElementRef, ucsOpcMakeArray, ucsOpcPushSpecial
+        GetOpcodeOperand = ucsOpdValue
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         GetOpcodeOperand = ucsOpdConst
-    Case ucsOpcPushStr
+    Case ucsOpcPushStr, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore
         GetOpcodeOperand = ucsOpdConst
     Case ucsOpcPushLocalRef, ucsOpcPushParamRef, ucsOpcLoopStart, ucsOpcLoadLocalBool
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcLoadLocalByte, ucsOpcLoadLocalInt, ucsOpcLoadLocalLong, ucsOpcLoadLocalSng
+    Case ucsOpcLoadLocalByte, ucsOpcLoadLocalInt, ucsOpcLoadLocalLong, ucsOpcLoadLocalPtr
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcLoadLocalDbl, ucsOpcLoadLocalCur, ucsOpcLoadLocalDate, ucsOpcLoadLocalStr
+    Case ucsOpcLoadLocalSng, ucsOpcLoadLocalDbl, ucsOpcLoadLocalCur, ucsOpcLoadLocalDate
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcLoadLocalStr, ucsOpcLoadLocalObj, ucsOpcLoadLocalVar, ucsOpcLoadLocalArr
         GetOpcodeOperand = ucsOpdSlot
     Case ucsOpcStoreLocalBool, ucsOpcStoreLocalByte, ucsOpcStoreLocalInt, ucsOpcStoreLocalLong
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcStoreLocalSng, ucsOpcStoreLocalDbl, ucsOpcStoreLocalCur, ucsOpcStoreLocalDate
+    Case ucsOpcStoreLocalPtr, ucsOpcStoreLocalSng, ucsOpcStoreLocalDbl, ucsOpcStoreLocalCur
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcStoreLocalStr, ucsOpcLoadRefBool, ucsOpcLoadRefByte, ucsOpcLoadRefInt
+    Case ucsOpcStoreLocalDate, ucsOpcStoreLocalStr, ucsOpcStoreLocalObj, ucsOpcStoreLocalVar
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcLoadRefLong, ucsOpcLoadRefSng, ucsOpcLoadRefDbl, ucsOpcLoadRefCur
+    Case ucsOpcStoreLocalArr, ucsOpcLoadRefBool, ucsOpcLoadRefByte, ucsOpcLoadRefInt
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcLoadRefDate, ucsOpcLoadRefStr, ucsOpcStoreRefBool, ucsOpcStoreRefByte
+    Case ucsOpcLoadRefLong, ucsOpcLoadRefPtr, ucsOpcLoadRefSng, ucsOpcLoadRefDbl
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcStoreRefInt, ucsOpcStoreRefLong, ucsOpcStoreRefSng, ucsOpcStoreRefDbl
+    Case ucsOpcLoadRefCur, ucsOpcLoadRefDate, ucsOpcLoadRefStr, ucsOpcLoadRefObj
         GetOpcodeOperand = ucsOpdSlot
-    Case ucsOpcStoreRefCur, ucsOpcStoreRefDate, ucsOpcStoreRefStr, ucsOpcLoopCheck
+    Case ucsOpcLoadRefVar, ucsOpcLoadRefArr, ucsOpcStoreRefBool, ucsOpcStoreRefByte
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcStoreRefInt, ucsOpcStoreRefLong, ucsOpcStoreRefPtr, ucsOpcStoreRefSng
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcStoreRefDbl, ucsOpcStoreRefCur, ucsOpcStoreRefDate, ucsOpcStoreRefStr
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcStoreRefObj, ucsOpcStoreRefVar, ucsOpcStoreRefArr, ucsOpcLoopCheck
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcLoopCheckVar, ucsOpcClearLocal, ucsOpcStoreRecord, ucsOpcEachStart
+        GetOpcodeOperand = ucsOpdSlot
+    Case ucsOpcEachNext
         GetOpcodeOperand = ucsOpdSlot
     Case ucsOpcPushGlobalRef, ucsOpcLoadGlobalBool, ucsOpcLoadGlobalByte, ucsOpcLoadGlobalInt
         GetOpcodeOperand = ucsOpdGlobal
-    Case ucsOpcLoadGlobalLong, ucsOpcLoadGlobalSng, ucsOpcLoadGlobalDbl, ucsOpcLoadGlobalCur
+    Case ucsOpcLoadGlobalLong, ucsOpcLoadGlobalPtr, ucsOpcLoadGlobalSng, ucsOpcLoadGlobalDbl
         GetOpcodeOperand = ucsOpdGlobal
-    Case ucsOpcLoadGlobalDate, ucsOpcLoadGlobalStr, ucsOpcStoreGlobalBool, ucsOpcStoreGlobalByte
+    Case ucsOpcLoadGlobalCur, ucsOpcLoadGlobalDate, ucsOpcLoadGlobalStr, ucsOpcLoadGlobalObj
         GetOpcodeOperand = ucsOpdGlobal
-    Case ucsOpcStoreGlobalInt, ucsOpcStoreGlobalLong, ucsOpcStoreGlobalSng, ucsOpcStoreGlobalDbl
+    Case ucsOpcLoadGlobalVar, ucsOpcLoadGlobalArr, ucsOpcStoreGlobalBool, ucsOpcStoreGlobalByte
         GetOpcodeOperand = ucsOpdGlobal
-    Case ucsOpcStoreGlobalCur, ucsOpcStoreGlobalDate, ucsOpcStoreGlobalStr
+    Case ucsOpcStoreGlobalInt, ucsOpcStoreGlobalLong, ucsOpcStoreGlobalPtr, ucsOpcStoreGlobalSng
         GetOpcodeOperand = ucsOpdGlobal
-    Case ucsOpcJump, ucsOpcJumpIf, ucsOpcJumpIfNot
+    Case ucsOpcStoreGlobalDbl, ucsOpcStoreGlobalCur, ucsOpcStoreGlobalDate, ucsOpcStoreGlobalStr
+        GetOpcodeOperand = ucsOpdGlobal
+    Case ucsOpcStoreGlobalObj, ucsOpcStoreGlobalVar, ucsOpcStoreGlobalArr
+        GetOpcodeOperand = ucsOpdGlobal
+    Case ucsOpcJump, ucsOpcJumpIf, ucsOpcJumpIfNot, ucsOpcOnError
+        GetOpcodeOperand = ucsOpdTarget
+    Case ucsOpcResumeAt
         GetOpcodeOperand = ucsOpdTarget
     Case ucsOpcCall
         GetOpcodeOperand = ucsOpdProc
@@ -742,95 +1137,155 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcConvSng, ucsOpcConvDbl, ucsOpcConvCur, ucsOpcConvDate
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcConvStr
+    Case ucsOpcConvStr, ucsOpcConvObj, ucsOpcConvVar, ucsOpcConvArr
         GetOpcodeOperand = ucsOpdType
+    Case ucsOpcFixedRef, ucsOpcCopyRecord, ucsOpcLoadFixed, ucsOpcStoreFixed
+        GetOpcodeOperand = ucsOpdType
+    Case ucsOpcReDim, ucsOpcReDimPreserve, ucsOpcErase, ucsOpcArrayView
+        GetOpcodeOperand = ucsOpdType
+    Case ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf
+        GetOpcodeOperand = ucsOpdType
+    Case ucsOpcRefToVar
+        GetOpcodeOperand = ucsOpdType
+    Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef
+        GetOpcodeOperand = ucsOpdField
+    Case ucsOpcCallMethod
+        GetOpcodeOperand = ucsOpdMethod
     End Select
 End Function
 
-'--- number of values taken from the stack, -1 if it depends on the called procedure
+'--- number of values taken from the stack, -1 if it depends on the operand
 Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
     Select Case eOpcode
-    Case ucsOpcCall, ucsOpcCallBuiltin
+    Case ucsOpcCall, ucsOpcCallBuiltin, ucsOpcElementRef, ucsOpcFixedRef
+        GetOpcodePops = -1
+    Case ucsOpcReDim, ucsOpcReDimPreserve, ucsOpcMakeArray, ucsOpcCallMethod
+        GetOpcodePops = -1
+    Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore
         GetOpcodePops = -1
     Case ucsOpcJumpIf, ucsOpcJumpIfNot, ucsOpcPopBool, ucsOpcPopByte
         GetOpcodePops = 1
-    Case ucsOpcPopInt, ucsOpcPopLong, ucsOpcPopSng, ucsOpcPopDbl
+    Case ucsOpcPopInt, ucsOpcPopLong, ucsOpcPopPtr, ucsOpcPopSng
         GetOpcodePops = 1
-    Case ucsOpcPopCur, ucsOpcPopDate, ucsOpcPopStr, ucsOpcStoreLocalBool
+    Case ucsOpcPopDbl, ucsOpcPopCur, ucsOpcPopDate, ucsOpcPopStr
         GetOpcodePops = 1
-    Case ucsOpcStoreLocalByte, ucsOpcStoreLocalInt, ucsOpcStoreLocalLong, ucsOpcStoreLocalSng
+    Case ucsOpcPopObj, ucsOpcPopVar, ucsOpcPopArr, ucsOpcStoreLocalBool
         GetOpcodePops = 1
-    Case ucsOpcStoreLocalDbl, ucsOpcStoreLocalCur, ucsOpcStoreLocalDate, ucsOpcStoreLocalStr
+    Case ucsOpcStoreLocalByte, ucsOpcStoreLocalInt, ucsOpcStoreLocalLong, ucsOpcStoreLocalPtr
+        GetOpcodePops = 1
+    Case ucsOpcStoreLocalSng, ucsOpcStoreLocalDbl, ucsOpcStoreLocalCur, ucsOpcStoreLocalDate
+        GetOpcodePops = 1
+    Case ucsOpcStoreLocalStr, ucsOpcStoreLocalObj, ucsOpcStoreLocalVar, ucsOpcStoreLocalArr
         GetOpcodePops = 1
     Case ucsOpcStoreGlobalBool, ucsOpcStoreGlobalByte, ucsOpcStoreGlobalInt, ucsOpcStoreGlobalLong
         GetOpcodePops = 1
-    Case ucsOpcStoreGlobalSng, ucsOpcStoreGlobalDbl, ucsOpcStoreGlobalCur, ucsOpcStoreGlobalDate
+    Case ucsOpcStoreGlobalPtr, ucsOpcStoreGlobalSng, ucsOpcStoreGlobalDbl, ucsOpcStoreGlobalCur
         GetOpcodePops = 1
-    Case ucsOpcStoreGlobalStr, ucsOpcStoreRefBool, ucsOpcStoreRefByte, ucsOpcStoreRefInt
+    Case ucsOpcStoreGlobalDate, ucsOpcStoreGlobalStr, ucsOpcStoreGlobalObj, ucsOpcStoreGlobalVar
         GetOpcodePops = 1
-    Case ucsOpcStoreRefLong, ucsOpcStoreRefSng, ucsOpcStoreRefDbl, ucsOpcStoreRefCur
+    Case ucsOpcStoreGlobalArr, ucsOpcStoreRefBool, ucsOpcStoreRefByte, ucsOpcStoreRefInt
         GetOpcodePops = 1
-    Case ucsOpcStoreRefDate, ucsOpcStoreRefStr, ucsOpcNegInt, ucsOpcNegLong
+    Case ucsOpcStoreRefLong, ucsOpcStoreRefPtr, ucsOpcStoreRefSng, ucsOpcStoreRefDbl
         GetOpcodePops = 1
-    Case ucsOpcNegSng, ucsOpcNegDbl, ucsOpcNegCur, ucsOpcNotBool
+    Case ucsOpcStoreRefCur, ucsOpcStoreRefDate, ucsOpcStoreRefStr, ucsOpcStoreRefObj
         GetOpcodePops = 1
-    Case ucsOpcNotByte, ucsOpcNotInt, ucsOpcNotLong, ucsOpcConvBool
+    Case ucsOpcStoreRefVar, ucsOpcStoreRefArr, ucsOpcNegInt, ucsOpcNegLong
         GetOpcodePops = 1
-    Case ucsOpcConvByte, ucsOpcConvInt, ucsOpcConvLong, ucsOpcConvSng
+    Case ucsOpcNegSng, ucsOpcNegDbl, ucsOpcNegCur, ucsOpcNegVar
         GetOpcodePops = 1
-    Case ucsOpcConvDbl, ucsOpcConvCur, ucsOpcConvDate, ucsOpcConvStr
+    Case ucsOpcNotBool, ucsOpcNotByte, ucsOpcNotInt, ucsOpcNotLong
+        GetOpcodePops = 1
+    Case ucsOpcNotVar, ucsOpcConvBool, ucsOpcConvByte, ucsOpcConvInt
+        GetOpcodePops = 1
+    Case ucsOpcConvLong, ucsOpcConvSng, ucsOpcConvDbl, ucsOpcConvCur
+        GetOpcodePops = 1
+    Case ucsOpcConvDate, ucsOpcConvStr, ucsOpcConvObj, ucsOpcConvVar
+        GetOpcodePops = 1
+    Case ucsOpcConvArr, ucsOpcTestVar, ucsOpcLoadIndBool, ucsOpcLoadIndByte
+        GetOpcodePops = 1
+    Case ucsOpcLoadIndInt, ucsOpcLoadIndLong, ucsOpcLoadIndPtr, ucsOpcLoadIndSng
+        GetOpcodePops = 1
+    Case ucsOpcLoadIndDbl, ucsOpcLoadIndCur, ucsOpcLoadIndDate, ucsOpcLoadIndStr
+        GetOpcodePops = 1
+    Case ucsOpcLoadIndObj, ucsOpcLoadIndVar, ucsOpcLoadIndArr, ucsOpcFieldRef
+        GetOpcodePops = 1
+    Case ucsOpcObjectFieldRef, ucsOpcCheckRef, ucsOpcLoadFixed, ucsOpcStoreRecord
+        GetOpcodePops = 1
+    Case ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart, ucsOpcEnsureObject
+        GetOpcodePops = 1
+    Case ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar, ucsOpcTextOf
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
-    Case ucsOpcAddSng, ucsOpcAddDbl, ucsOpcAddCur, ucsOpcSubByte
+    Case ucsOpcAddSng, ucsOpcAddDbl, ucsOpcAddCur, ucsOpcAddVar
         GetOpcodePops = 2
-    Case ucsOpcSubInt, ucsOpcSubLong, ucsOpcSubSng, ucsOpcSubDbl
+    Case ucsOpcSubByte, ucsOpcSubInt, ucsOpcSubLong, ucsOpcSubSng
         GetOpcodePops = 2
-    Case ucsOpcSubCur, ucsOpcMulByte, ucsOpcMulInt, ucsOpcMulLong
+    Case ucsOpcSubDbl, ucsOpcSubCur, ucsOpcSubVar, ucsOpcMulByte
         GetOpcodePops = 2
-    Case ucsOpcMulSng, ucsOpcMulDbl, ucsOpcMulCur, ucsOpcDivSng
+    Case ucsOpcMulInt, ucsOpcMulLong, ucsOpcMulSng, ucsOpcMulDbl
         GetOpcodePops = 2
-    Case ucsOpcDivDbl, ucsOpcIDivByte, ucsOpcIDivInt, ucsOpcIDivLong
+    Case ucsOpcMulCur, ucsOpcMulVar, ucsOpcDivSng, ucsOpcDivDbl
         GetOpcodePops = 2
-    Case ucsOpcModByte, ucsOpcModInt, ucsOpcModLong, ucsOpcPowSng
+    Case ucsOpcDivVar, ucsOpcIDivByte, ucsOpcIDivInt, ucsOpcIDivLong
         GetOpcodePops = 2
-    Case ucsOpcPowDbl, ucsOpcAndBool, ucsOpcAndByte, ucsOpcAndInt
+    Case ucsOpcIDivVar, ucsOpcModByte, ucsOpcModInt, ucsOpcModLong
         GetOpcodePops = 2
-    Case ucsOpcAndLong, ucsOpcOrBool, ucsOpcOrByte, ucsOpcOrInt
+    Case ucsOpcModVar, ucsOpcPowSng, ucsOpcPowDbl, ucsOpcPowVar
         GetOpcodePops = 2
-    Case ucsOpcOrLong, ucsOpcXorBool, ucsOpcXorByte, ucsOpcXorInt
+    Case ucsOpcAndBool, ucsOpcAndByte, ucsOpcAndInt, ucsOpcAndLong
         GetOpcodePops = 2
-    Case ucsOpcXorLong, ucsOpcEqvBool, ucsOpcEqvByte, ucsOpcEqvInt
+    Case ucsOpcAndVar, ucsOpcOrBool, ucsOpcOrByte, ucsOpcOrInt
         GetOpcodePops = 2
-    Case ucsOpcEqvLong, ucsOpcImpBool, ucsOpcImpByte, ucsOpcImpInt
+    Case ucsOpcOrLong, ucsOpcOrVar, ucsOpcXorBool, ucsOpcXorByte
         GetOpcodePops = 2
-    Case ucsOpcImpLong, ucsOpcEqBool, ucsOpcEqByte, ucsOpcEqInt
+    Case ucsOpcXorInt, ucsOpcXorLong, ucsOpcXorVar, ucsOpcEqvBool
+        GetOpcodePops = 2
+    Case ucsOpcEqvByte, ucsOpcEqvInt, ucsOpcEqvLong, ucsOpcEqvVar
+        GetOpcodePops = 2
+    Case ucsOpcImpBool, ucsOpcImpByte, ucsOpcImpInt, ucsOpcImpLong
+        GetOpcodePops = 2
+    Case ucsOpcImpVar, ucsOpcEqBool, ucsOpcEqByte, ucsOpcEqInt
         GetOpcodePops = 2
     Case ucsOpcEqLong, ucsOpcEqSng, ucsOpcEqDbl, ucsOpcEqCur
         GetOpcodePops = 2
-    Case ucsOpcEqDate, ucsOpcEqStr, ucsOpcNeBool, ucsOpcNeByte
+    Case ucsOpcEqDate, ucsOpcEqStr, ucsOpcEqVar, ucsOpcNeBool
         GetOpcodePops = 2
-    Case ucsOpcNeInt, ucsOpcNeLong, ucsOpcNeSng, ucsOpcNeDbl
+    Case ucsOpcNeByte, ucsOpcNeInt, ucsOpcNeLong, ucsOpcNeSng
         GetOpcodePops = 2
-    Case ucsOpcNeCur, ucsOpcNeDate, ucsOpcNeStr, ucsOpcLtBool
+    Case ucsOpcNeDbl, ucsOpcNeCur, ucsOpcNeDate, ucsOpcNeStr
         GetOpcodePops = 2
-    Case ucsOpcLtByte, ucsOpcLtInt, ucsOpcLtLong, ucsOpcLtSng
+    Case ucsOpcNeVar, ucsOpcLtBool, ucsOpcLtByte, ucsOpcLtInt
         GetOpcodePops = 2
-    Case ucsOpcLtDbl, ucsOpcLtCur, ucsOpcLtDate, ucsOpcLtStr
+    Case ucsOpcLtLong, ucsOpcLtSng, ucsOpcLtDbl, ucsOpcLtCur
         GetOpcodePops = 2
-    Case ucsOpcLeBool, ucsOpcLeByte, ucsOpcLeInt, ucsOpcLeLong
+    Case ucsOpcLtDate, ucsOpcLtStr, ucsOpcLtVar, ucsOpcLeBool
         GetOpcodePops = 2
-    Case ucsOpcLeSng, ucsOpcLeDbl, ucsOpcLeCur, ucsOpcLeDate
+    Case ucsOpcLeByte, ucsOpcLeInt, ucsOpcLeLong, ucsOpcLeSng
         GetOpcodePops = 2
-    Case ucsOpcLeStr, ucsOpcGtBool, ucsOpcGtByte, ucsOpcGtInt
+    Case ucsOpcLeDbl, ucsOpcLeCur, ucsOpcLeDate, ucsOpcLeStr
+        GetOpcodePops = 2
+    Case ucsOpcLeVar, ucsOpcGtBool, ucsOpcGtByte, ucsOpcGtInt
         GetOpcodePops = 2
     Case ucsOpcGtLong, ucsOpcGtSng, ucsOpcGtDbl, ucsOpcGtCur
         GetOpcodePops = 2
-    Case ucsOpcGtDate, ucsOpcGtStr, ucsOpcGeBool, ucsOpcGeByte
+    Case ucsOpcGtDate, ucsOpcGtStr, ucsOpcGtVar, ucsOpcGeBool
         GetOpcodePops = 2
-    Case ucsOpcGeInt, ucsOpcGeLong, ucsOpcGeSng, ucsOpcGeDbl
+    Case ucsOpcGeByte, ucsOpcGeInt, ucsOpcGeLong, ucsOpcGeSng
         GetOpcodePops = 2
-    Case ucsOpcGeCur, ucsOpcGeDate, ucsOpcGeStr
+    Case ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate, ucsOpcGeStr
+        GetOpcodePops = 2
+    Case ucsOpcGeVar, ucsOpcStoreIndBool, ucsOpcStoreIndByte, ucsOpcStoreIndInt
+        GetOpcodePops = 2
+    Case ucsOpcStoreIndLong, ucsOpcStoreIndPtr, ucsOpcStoreIndSng, ucsOpcStoreIndDbl
+        GetOpcodePops = 2
+    Case ucsOpcStoreIndCur, ucsOpcStoreIndDate, ucsOpcStoreIndStr, ucsOpcStoreIndObj
+        GetOpcodePops = 2
+    Case ucsOpcStoreIndVar, ucsOpcStoreIndArr, ucsOpcCopyRecord, ucsOpcStoreFixed
+        GetOpcodePops = 2
+    Case ucsOpcIsSame, ucsOpcConcatVar, ucsOpcLike, ucsOpcLikeText
+        GetOpcodePops = 2
+    Case ucsOpcCompareText
         GetOpcodePops = 2
     End Select
 End Function
@@ -846,31 +1301,37 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypBool
     Case ucsOpcEqInt, ucsOpcEqLong, ucsOpcEqSng, ucsOpcEqDbl
         GetOpcodePush = ucsTypBool
-    Case ucsOpcEqCur, ucsOpcEqDate, ucsOpcEqStr, ucsOpcNeBool
+    Case ucsOpcEqCur, ucsOpcEqDate, ucsOpcEqStr, ucsOpcEqVar
         GetOpcodePush = ucsTypBool
-    Case ucsOpcNeByte, ucsOpcNeInt, ucsOpcNeLong, ucsOpcNeSng
+    Case ucsOpcNeBool, ucsOpcNeByte, ucsOpcNeInt, ucsOpcNeLong
         GetOpcodePush = ucsTypBool
-    Case ucsOpcNeDbl, ucsOpcNeCur, ucsOpcNeDate, ucsOpcNeStr
+    Case ucsOpcNeSng, ucsOpcNeDbl, ucsOpcNeCur, ucsOpcNeDate
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLtBool, ucsOpcLtByte, ucsOpcLtInt, ucsOpcLtLong
+    Case ucsOpcNeStr, ucsOpcNeVar, ucsOpcLtBool, ucsOpcLtByte
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLtSng, ucsOpcLtDbl, ucsOpcLtCur, ucsOpcLtDate
+    Case ucsOpcLtInt, ucsOpcLtLong, ucsOpcLtSng, ucsOpcLtDbl
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLtStr, ucsOpcLeBool, ucsOpcLeByte, ucsOpcLeInt
+    Case ucsOpcLtCur, ucsOpcLtDate, ucsOpcLtStr, ucsOpcLtVar
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLeLong, ucsOpcLeSng, ucsOpcLeDbl, ucsOpcLeCur
+    Case ucsOpcLeBool, ucsOpcLeByte, ucsOpcLeInt, ucsOpcLeLong
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLeDate, ucsOpcLeStr, ucsOpcGtBool, ucsOpcGtByte
+    Case ucsOpcLeSng, ucsOpcLeDbl, ucsOpcLeCur, ucsOpcLeDate
+        GetOpcodePush = ucsTypBool
+    Case ucsOpcLeStr, ucsOpcLeVar, ucsOpcGtBool, ucsOpcGtByte
         GetOpcodePush = ucsTypBool
     Case ucsOpcGtInt, ucsOpcGtLong, ucsOpcGtSng, ucsOpcGtDbl
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGtCur, ucsOpcGtDate, ucsOpcGtStr, ucsOpcGeBool
+    Case ucsOpcGtCur, ucsOpcGtDate, ucsOpcGtStr, ucsOpcGtVar
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGeByte, ucsOpcGeInt, ucsOpcGeLong, ucsOpcGeSng
+    Case ucsOpcGeBool, ucsOpcGeByte, ucsOpcGeInt, ucsOpcGeLong
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate, ucsOpcGeStr
+    Case ucsOpcGeSng, ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate
         GetOpcodePush = ucsTypBool
-    Case ucsOpcConvBool
+    Case ucsOpcGeStr, ucsOpcGeVar, ucsOpcConvBool, ucsOpcTestVar
+        GetOpcodePush = ucsTypBool
+    Case ucsOpcLoadIndBool, ucsOpcEachNext, ucsOpcIsSame, ucsOpcTypeOf
+        GetOpcodePush = ucsTypBool
+    Case ucsOpcLike, ucsOpcLikeText
         GetOpcodePush = ucsTypBool
     Case ucsOpcPushByte, ucsOpcLoadLocalByte, ucsOpcLoadGlobalByte, ucsOpcLoadRefByte
         GetOpcodePush = ucsTypByte
@@ -880,6 +1341,8 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypByte
     Case ucsOpcXorByte, ucsOpcEqvByte, ucsOpcImpByte, ucsOpcConvByte
         GetOpcodePush = ucsTypByte
+    Case ucsOpcLoadIndByte
+        GetOpcodePush = ucsTypByte
     Case ucsOpcPushInt, ucsOpcLoadLocalInt, ucsOpcLoadGlobalInt, ucsOpcLoadRefInt
         GetOpcodePush = ucsTypInt
     Case ucsOpcAddInt, ucsOpcSubInt, ucsOpcMulInt, ucsOpcIDivInt
@@ -888,7 +1351,7 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypInt
     Case ucsOpcOrInt, ucsOpcXorInt, ucsOpcEqvInt, ucsOpcImpInt
         GetOpcodePush = ucsTypInt
-    Case ucsOpcConvInt
+    Case ucsOpcConvInt, ucsOpcLoadIndInt
         GetOpcodePush = ucsTypInt
     Case ucsOpcPushLong, ucsOpcLoadLocalLong, ucsOpcLoadGlobalLong, ucsOpcLoadRefLong
         GetOpcodePush = ucsTypLong
@@ -898,36 +1361,64 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypLong
     Case ucsOpcOrLong, ucsOpcXorLong, ucsOpcEqvLong, ucsOpcImpLong
         GetOpcodePush = ucsTypLong
-    Case ucsOpcConvLong
+    Case ucsOpcConvLong, ucsOpcLoadIndLong, ucsOpcCompareText
         GetOpcodePush = ucsTypLong
-    Case ucsOpcPushLocalRef, ucsOpcPushGlobalRef, ucsOpcPushParamRef
+    Case ucsOpcPushLocalRef, ucsOpcPushGlobalRef, ucsOpcPushParamRef, ucsOpcLoadLocalPtr
+        GetOpcodePush = ucsTypPtr
+    Case ucsOpcLoadGlobalPtr, ucsOpcLoadRefPtr, ucsOpcLoadIndPtr, ucsOpcFieldRef
+        GetOpcodePush = ucsTypPtr
+    Case ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcElementRef, ucsOpcFixedRef
+        GetOpcodePush = ucsTypPtr
+    Case ucsOpcCheckRef, ucsOpcEnsureObject
         GetOpcodePush = ucsTypPtr
     Case ucsOpcPushSng, ucsOpcLoadLocalSng, ucsOpcLoadGlobalSng, ucsOpcLoadRefSng
         GetOpcodePush = ucsTypSng
     Case ucsOpcAddSng, ucsOpcSubSng, ucsOpcMulSng, ucsOpcDivSng
         GetOpcodePush = ucsTypSng
-    Case ucsOpcPowSng, ucsOpcNegSng, ucsOpcConvSng
+    Case ucsOpcPowSng, ucsOpcNegSng, ucsOpcConvSng, ucsOpcLoadIndSng
         GetOpcodePush = ucsTypSng
     Case ucsOpcPushDbl, ucsOpcLoadLocalDbl, ucsOpcLoadGlobalDbl, ucsOpcLoadRefDbl
         GetOpcodePush = ucsTypDbl
     Case ucsOpcAddDbl, ucsOpcSubDbl, ucsOpcMulDbl, ucsOpcDivDbl
         GetOpcodePush = ucsTypDbl
-    Case ucsOpcPowDbl, ucsOpcNegDbl, ucsOpcConvDbl
+    Case ucsOpcPowDbl, ucsOpcNegDbl, ucsOpcConvDbl, ucsOpcLoadIndDbl
         GetOpcodePush = ucsTypDbl
     Case ucsOpcPushCur, ucsOpcLoadLocalCur, ucsOpcLoadGlobalCur, ucsOpcLoadRefCur
         GetOpcodePush = ucsTypCur
     Case ucsOpcAddCur, ucsOpcSubCur, ucsOpcMulCur, ucsOpcNegCur
         GetOpcodePush = ucsTypCur
-    Case ucsOpcConvCur
+    Case ucsOpcConvCur, ucsOpcLoadIndCur
         GetOpcodePush = ucsTypCur
     Case ucsOpcPushDate, ucsOpcLoadLocalDate, ucsOpcLoadGlobalDate, ucsOpcLoadRefDate
         GetOpcodePush = ucsTypDate
-    Case ucsOpcConvDate
+    Case ucsOpcConvDate, ucsOpcLoadIndDate
         GetOpcodePush = ucsTypDate
     Case ucsOpcConcat, ucsOpcPushStr, ucsOpcLoadLocalStr, ucsOpcLoadGlobalStr
         GetOpcodePush = ucsTypStr
-    Case ucsOpcLoadRefStr, ucsOpcConvStr
+    Case ucsOpcLoadRefStr, ucsOpcConvStr, ucsOpcLoadIndStr, ucsOpcLoadFixed
         GetOpcodePush = ucsTypStr
+    Case ucsOpcTextOf
+        GetOpcodePush = ucsTypStr
+    Case ucsOpcLoadLocalObj, ucsOpcLoadGlobalObj, ucsOpcLoadRefObj, ucsOpcConvObj
+        GetOpcodePush = ucsTypObj
+    Case ucsOpcLoadIndObj, ucsOpcPushNothing, ucsOpcNewObject, ucsOpcCastObject
+        GetOpcodePush = ucsTypObj
+    Case ucsOpcLoadLocalVar, ucsOpcLoadGlobalVar, ucsOpcLoadRefVar, ucsOpcAddVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcSubVar, ucsOpcMulVar, ucsOpcDivVar, ucsOpcIDivVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcModVar, ucsOpcPowVar, ucsOpcNegVar, ucsOpcNotVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcAndVar, ucsOpcOrVar, ucsOpcXorVar, ucsOpcEqvVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcImpVar, ucsOpcConvVar, ucsOpcLoadIndVar, ucsOpcEachItem
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcPushSpecial, ucsOpcLateIndex, ucsOpcRefToVar, ucsOpcConcatVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcLoadLocalArr, ucsOpcLoadGlobalArr, ucsOpcLoadRefArr, ucsOpcConvArr
+        GetOpcodePush = ucsTypArr
+    Case ucsOpcLoadIndArr, ucsOpcMakeArray, ucsOpcArrayView
+        GetOpcodePush = ucsTypArr
     Case Else
         GetOpcodePush = ucsTypNone
     End Select

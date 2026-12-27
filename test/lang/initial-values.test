@@ -1,0 +1,10 @@
+args: run initial-values.veb
+vb6: no
+--- output
+5 7 abc 2
+11
+21
+31
+two
+extra
+VeryBasic

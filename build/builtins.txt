@@ -1,0 +1,318 @@
+# Built-in functions and constants. make-builtins.ps1 generates src/Core/mdBuiltins.bas and doc/LIBRARY.md from it
+#
+# Functions:   name  result  parameters
+#   result       - or a type, Same for the type of the first argument, StrArr for String()
+#   parameters   - or types separated by commas. =value makes one optional, =missing passes a missing Variant.
+#                Ref is the address of a variable, Arr takes all remaining arguments as an array of Variant
+#   A name that starts with Let: assigns a property
+# Constants:   const  name  value
+
+group Strings
+Asc             Int     Str
+AscB            Byte    Str
+AscW            Int     Str
+Chr             Str     Long
+ChrB            Str     Long
+ChrW            Str     Long
+Filter          StrArr  Var,Str,Bool=True,Long=0
+Format          Str     Var,Str="",Long=1,Long=1
+FormatCurrency  Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
+FormatDateTime  Str     Date,Long=0
+FormatNumber    Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
+FormatPercent   Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
+InStr           Long    Long,Str,Str,Long=0
+InStrB          Long    Long,Str,Str,Long=0
+InStrRev        Long    Str,Str,Long=-1,Long=0
+Join            Str     Var,Str=" "
+LCase           Str     Str
+Left            Str     Str,Long
+LeftB           Str     Str,Long
+Len             Long    Str
+LenB            Long    Str
+LTrim           Str     Str
+Mid             Str     Str,Long,Long=2147483647
+MidB            Str     Str,Long,Long=2147483647
+Replace         Str     Str,Str,Str,Long=1,Long=-1,Long=0
+Right           Str     Str,Long
+RightB          Str     Str,Long
+RTrim           Str     Str
+Space           Str     Long
+Split           StrArr  Str,Str=" ",Long=-1,Long=0
+Str             Str     Var
+StrComp         Int     Str,Str,Long=0
+StrConv         Str     Str,Long,Long=0
+String          Str     Long,Var
+StrReverse      Str     Str
+Trim            Str     Str
+UCase           Str     Str
+Val             Dbl     Str
+
+group Math
+Abs             Same    Var
+Atn             Dbl     Dbl
+Cos             Dbl     Dbl
+Exp             Dbl     Dbl
+Fix             Same    Var
+Hex             Str     Var
+Int             Same    Var
+Log             Dbl     Dbl
+Oct             Str     Var
+Randomize       -       Var=missing
+Rnd             Sng     Sng=1
+Round           Same    Var,Long=0
+Sgn             Int     Var
+Sin             Dbl     Dbl
+Sqr             Dbl     Dbl
+Tan             Dbl     Dbl
+
+group Dates
+Date            Date    -
+DateAdd         Date    Str,Dbl,Date
+DateDiff        Long    Str,Date,Date,Long=1,Long=1
+DatePart        Int     Str,Date,Long=1,Long=1
+DateSerial      Date    Int,Int,Int
+DateValue       Date    Str
+Day             Int     Date
+Hour            Int     Date
+Minute          Int     Date
+Month           Int     Date
+MonthName       Str     Long,Bool=False
+Now             Date    -
+Second          Int     Date
+Time            Date    -
+Timer           Sng     -
+TimeSerial      Date    Int,Int,Int
+TimeValue       Date    Str
+Weekday         Int     Date,Long=1
+WeekdayName     Str     Long,Bool=False,Long=0
+Year            Int     Date
+
+group Values
+Array           Var     Arr
+CDec            Var     Var
+Choose          Var     Dbl,Arr
+CVErr           Var     Long
+IIf             Var     Bool,Var,Var
+IsArray         Bool    Var
+IsDate          Bool    Var
+IsEmpty         Bool    Var
+IsError         Bool    Var
+IsMissing       Bool    Var
+IsNull          Bool    Var
+IsNumeric       Bool    Var
+IsObject        Bool    Var
+LBound          Long    Ref,Long=1
+LBoundVar       Long    Ref,Long=1
+ObjPtr          Long    Obj
+StrPtr          Long    Ref
+Switch          Var     Arr
+TypeName        Str     Var
+UBound          Long    Ref,Long=1
+UBoundVar       Long    Ref,Long=1
+VarPtr          Long    Ref
+VarType         Int     Var
+
+group Finance
+DDB             Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=2
+FV              Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
+IPmt            Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0
+NPer            Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
+Pmt             Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
+PPmt            Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0
+PV              Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
+Rate            Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0,Dbl=0.1
+SLN             Dbl     Dbl,Dbl,Dbl
+SYD             Dbl     Dbl,Dbl,Dbl,Dbl
+
+group Files
+ChDir           -       Str
+ChDrive         -       Str
+CurDir          Str     Str=""
+Dir             Str     Var=missing,Long=0
+FileCopy        -       Str,Str
+FileDateTime    Date    Str
+FileLen         Long    Str
+GetAttr         Long    Str
+Kill            -       Str
+MkDir           -       Str
+RmDir           -       Str
+SetAttr         -       Str,Long
+
+group System
+AppActivate     -       Str,Bool=False
+Beep            -       -
+Command         Str     -
+CreateObject    Obj     Str,Str=""
+DeleteSetting   -       Str,Str="",Str=""
+DoEvents        Int     -
+Environ         Str     Var
+GetObject       Obj     Var=missing,Var=missing
+GetSetting      Str     Str,Str,Str,Str=""
+InputBox        Str     Str,Str="",Str="",Var=missing,Var=missing
+MsgBox          Long    Str,Long=0,Var=missing,Var=missing,Var=missing
+QBColor         Long    Int
+RGB             Long    Int,Int,Int
+SaveSetting     -       Str,Str,Str,Str
+SendKeys        -       Str,Bool=False
+Shell           Dbl     Str,Long=2
+
+group Objects
+App.Comments        Str     -
+App.CompanyName     Str     -
+App.EXEName         Str     -
+App.hInstance       Long    -
+App.LegalCopyright  Str     -
+App.Major           Int     -
+App.Minor           Int     -
+App.Path            Str     -
+App.ProductName     Str     -
+App.Revision        Int     -
+App.Title           Str     -
+Console.ReadLine    Str     -
+Console.Write       -       Str=""
+Console.WriteError  -       Str=""
+Console.WriteLine   -       Str=""
+Debug.Assert        -       Bool
+Debug.Print         -       Str=""
+Erl                 Long    -
+Err.Clear           -       -
+Err.Description     Str     -
+Err.HelpContext     Long    -
+Err.HelpFile        Str     -
+Err.LastDllError    Long    -
+Err.Number          Long    -
+Err.Raise           -       Long,Var=missing,Var=missing,Var=missing,Var=missing
+Err.Source          Str     -
+Let:Err.Description -       Str
+Let:Err.HelpContext -       Long
+Let:Err.HelpFile    -       Str
+Let:Err.Number      -       Long
+Let:Err.Source      -       Str
+
+group Characters
+const vbBack "\b"
+const vbCr "\r"
+const vbCrLf "\r\n"
+const vbFormFeed "\f"
+const vbLf "\n"
+const vbNewLine "\r\n"
+const vbNullChar "\0"
+const vbNullString ""
+const vbTab "\t"
+const vbVerticalTab "\v"
+const vbObjectError -2147221504
+
+group Comparison and conversion
+const vbBinaryCompare 0
+const vbTextCompare 1
+const vbDatabaseCompare 2
+const vbUseCompareOption -1
+const vbUpperCase 1
+const vbLowerCase 2
+const vbProperCase 3
+const vbWide 4
+const vbNarrow 8
+const vbKatakana 16
+const vbHiragana 32
+const vbUnicode 64
+const vbFromUnicode 128
+const vbTrue -1
+const vbFalse 0
+const vbUseDefault -2
+const vbMethod 1
+const vbGet 2
+const vbLet 4
+const vbSet 8
+
+group Types
+const vbEmpty 0
+const vbNull 1
+const vbInteger 2
+const vbLong 3
+const vbSingle 4
+const vbDouble 5
+const vbCurrency 6
+const vbDate 7
+const vbString 8
+const vbObject 9
+const vbError 10
+const vbBoolean 11
+const vbVariant 12
+const vbDataObject 13
+const vbDecimal 14
+const vbByte 17
+const vbUserDefinedType 36
+const vbArray 8192
+
+group Dates and formats
+const vbUseSystem 0
+const vbUseSystemDayOfWeek 0
+const vbSunday 1
+const vbMonday 2
+const vbTuesday 3
+const vbWednesday 4
+const vbThursday 5
+const vbFriday 6
+const vbSaturday 7
+const vbFirstJan1 1
+const vbFirstFourDays 2
+const vbFirstFullWeek 3
+const vbGeneralDate 0
+const vbLongDate 1
+const vbShortDate 2
+const vbLongTime 3
+const vbShortTime 4
+
+group Message boxes
+const vbOKOnly 0
+const vbOKCancel 1
+const vbAbortRetryIgnore 2
+const vbYesNoCancel 3
+const vbYesNo 4
+const vbRetryCancel 5
+const vbCritical 16
+const vbQuestion 32
+const vbExclamation 48
+const vbInformation 64
+const vbDefaultButton1 0
+const vbDefaultButton2 256
+const vbDefaultButton3 512
+const vbDefaultButton4 768
+const vbApplicationModal 0
+const vbSystemModal 4096
+const vbMsgBoxHelpButton 16384
+const vbMsgBoxSetForeground 65536
+const vbMsgBoxRight 524288
+const vbMsgBoxRtlReading 1048576
+const vbOK 1
+const vbCancel 2
+const vbAbort 3
+const vbRetry 4
+const vbIgnore 5
+const vbYes 6
+const vbNo 7
+
+group Files and windows
+const vbNormal 0
+const vbReadOnly 1
+const vbHidden 2
+const vbSystem 4
+const vbVolume 8
+const vbDirectory 16
+const vbArchive 32
+const vbHide 0
+const vbNormalFocus 1
+const vbMinimizedFocus 2
+const vbMaximizedFocus 3
+const vbNormalNoFocus 4
+const vbMinimizedNoFocus 6
+
+group Colors
+const vbBlack 0
+const vbRed 255
+const vbGreen 65280
+const vbYellow 65535
+const vbBlue 16711680
+const vbMagenta 16711935
+const vbCyan 16776960
+const vbWhite 16777215

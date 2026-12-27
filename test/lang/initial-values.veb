@@ -1,0 +1,44 @@
+' Initial values, inferred types and conditional compilation
+#Const Level = 2
+#Const Extra = Level > 1 And Not Win64
+
+Private m_lCalls As Long
+
+Private Function NextCall() As Long
+    m_lCalls = m_lCalls + 1
+    NextCall = m_lCalls
+End Function
+
+Sub Main()
+    Dim lStart As Long = 5, nSmall = 7
+    Dim sText = "abc"
+    Dim dblHalf = 1 / 2
+    Dim lIdx As Long
+
+    Console.WriteLine lStart & " " & nSmall & " " & sText & " " & CStr(dblHalf * 4)
+    '--- assigned each time the line is reached
+    For lIdx = 1 To 3
+        Dim lCall = NextCall()
+        Dim lSum As Long = lCall * 10
+        lSum = lSum + 1
+        Console.WriteLine CStr(lSum)
+    Next
+#If Level = 1 Then
+    this is not @ code "
+#ElseIf Level = 2 Then
+    Console.WriteLine "two"
+    #If Extra Then
+    Console.WriteLine "extra"
+    #Else
+    Console.WriteLine "not extra"
+    #End If
+#Else
+    neither ? is this
+#End If
+#If Undefined Then
+    Console.WriteLine "undefined"
+#End If
+#If (VeryBasic Or Win64) And Win32 Then
+    Console.WriteLine "VeryBasic"
+#End If
+End Sub

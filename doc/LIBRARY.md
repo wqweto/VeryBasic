@@ -1,0 +1,351 @@
+# Built-in functions and constants
+
+Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in square brackets are used when an argument is left out.
+
+## Strings
+
+| Function | Result | Parameters |
+|---|---|---|
+| `Asc` | Integer | String |
+| `AscB` | Byte | String |
+| `AscW` | Integer | String |
+| `Chr` | String | Long |
+| `ChrB` | String | Long |
+| `ChrW` | String | Long |
+| `Filter` | String() | Variant, String, Boolean [True], Long [0] |
+| `Format` | String | Variant, String [""], Long [1], Long [1] |
+| `FormatCurrency` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
+| `FormatDateTime` | String | Date, Long [0] |
+| `FormatNumber` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
+| `FormatPercent` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
+| `InStr` | Long | Long, String, String, Long [0] |
+| `InStrB` | Long | Long, String, String, Long [0] |
+| `InStrRev` | Long | String, String, Long [-1], Long [0] |
+| `Join` | String | Variant, String [" "] |
+| `LCase` | String | String |
+| `Left` | String | String, Long |
+| `LeftB` | String | String, Long |
+| `Len` | Long | String |
+| `LenB` | Long | String |
+| `LTrim` | String | String |
+| `Mid` | String | String, Long, Long [2147483647] |
+| `MidB` | String | String, Long, Long [2147483647] |
+| `Replace` | String | String, String, String, Long [1], Long [-1], Long [0] |
+| `Right` | String | String, Long |
+| `RightB` | String | String, Long |
+| `RTrim` | String | String |
+| `Space` | String | Long |
+| `Split` | String() | String, String [" "], Long [-1], Long [0] |
+| `Str` | String | Variant |
+| `StrComp` | Integer | String, String, Long [0] |
+| `StrConv` | String | String, Long, Long [0] |
+| `String` | String | Long, Variant |
+| `StrReverse` | String | String |
+| `Trim` | String | String |
+| `UCase` | String | String |
+| `Val` | Double | String |
+
+## Math
+
+| Function | Result | Parameters |
+|---|---|---|
+| `Abs` | type of the argument | Variant |
+| `Atn` | Double | Double |
+| `Cos` | Double | Double |
+| `Exp` | Double | Double |
+| `Fix` | type of the argument | Variant |
+| `Hex` | String | Variant |
+| `Int` | type of the argument | Variant |
+| `Log` | Double | Double |
+| `Oct` | String | Variant |
+| `Randomize` |  | Variant [] |
+| `Rnd` | Single | Single [1] |
+| `Round` | type of the argument | Variant, Long [0] |
+| `Sgn` | Integer | Variant |
+| `Sin` | Double | Double |
+| `Sqr` | Double | Double |
+| `Tan` | Double | Double |
+
+## Dates
+
+| Function | Result | Parameters |
+|---|---|---|
+| `Date` | Date |  |
+| `DateAdd` | Date | String, Double, Date |
+| `DateDiff` | Long | String, Date, Date, Long [1], Long [1] |
+| `DatePart` | Integer | String, Date, Long [1], Long [1] |
+| `DateSerial` | Date | Integer, Integer, Integer |
+| `DateValue` | Date | String |
+| `Day` | Integer | Date |
+| `Hour` | Integer | Date |
+| `Minute` | Integer | Date |
+| `Month` | Integer | Date |
+| `MonthName` | String | Long, Boolean [False] |
+| `Now` | Date |  |
+| `Second` | Integer | Date |
+| `Time` | Date |  |
+| `Timer` | Single |  |
+| `TimeSerial` | Date | Integer, Integer, Integer |
+| `TimeValue` | Date | String |
+| `Weekday` | Integer | Date, Long [1] |
+| `WeekdayName` | String | Long, Boolean [False], Long [0] |
+| `Year` | Integer | Date |
+
+## Values
+
+| Function | Result | Parameters |
+|---|---|---|
+| `Array` | Variant | ParamArray |
+| `CDec` | Variant | Variant |
+| `Choose` | Variant | Double, ParamArray |
+| `CVErr` | Variant | Long |
+| `IIf` | Variant | Boolean, Variant, Variant |
+| `IsArray` | Boolean | Variant |
+| `IsDate` | Boolean | Variant |
+| `IsEmpty` | Boolean | Variant |
+| `IsError` | Boolean | Variant |
+| `IsMissing` | Boolean | Variant |
+| `IsNull` | Boolean | Variant |
+| `IsNumeric` | Boolean | Variant |
+| `IsObject` | Boolean | Variant |
+| `LBound` | Long | variable, Long [1] |
+| `ObjPtr` | Long | Object |
+| `StrPtr` | Long | variable |
+| `Switch` | Variant | ParamArray |
+| `TypeName` | String | Variant |
+| `UBound` | Long | variable, Long [1] |
+| `VarPtr` | Long | variable |
+| `VarType` | Integer | Variant |
+
+## Finance
+
+| Function | Result | Parameters |
+|---|---|---|
+| `DDB` | Double | Double, Double, Double, Double, Double [2] |
+| `FV` | Double | Double, Double, Double, Double [0], Long [0] |
+| `IPmt` | Double | Double, Double, Double, Double, Double [0], Long [0] |
+| `NPer` | Double | Double, Double, Double, Double [0], Long [0] |
+| `Pmt` | Double | Double, Double, Double, Double [0], Long [0] |
+| `PPmt` | Double | Double, Double, Double, Double, Double [0], Long [0] |
+| `PV` | Double | Double, Double, Double, Double [0], Long [0] |
+| `Rate` | Double | Double, Double, Double, Double [0], Long [0], Double [0.1] |
+| `SLN` | Double | Double, Double, Double |
+| `SYD` | Double | Double, Double, Double, Double |
+
+## Files
+
+| Function | Result | Parameters |
+|---|---|---|
+| `ChDir` |  | String |
+| `ChDrive` |  | String |
+| `CurDir` | String | String [""] |
+| `Dir` | String | Variant [], Long [0] |
+| `FileCopy` |  | String, String |
+| `FileDateTime` | Date | String |
+| `FileLen` | Long | String |
+| `GetAttr` | Long | String |
+| `Kill` |  | String |
+| `MkDir` |  | String |
+| `RmDir` |  | String |
+| `SetAttr` |  | String, Long |
+
+## System
+
+| Function | Result | Parameters |
+|---|---|---|
+| `AppActivate` |  | String, Boolean [False] |
+| `Beep` |  |  |
+| `Command` | String |  |
+| `CreateObject` | Object | String, String [""] |
+| `DeleteSetting` |  | String, String [""], String [""] |
+| `DoEvents` | Integer |  |
+| `Environ` | String | Variant |
+| `GetObject` | Object | Variant [], Variant [] |
+| `GetSetting` | String | String, String, String, String [""] |
+| `InputBox` | String | String, String [""], String [""], Variant [], Variant [] |
+| `MsgBox` | Long | String, Long [0], Variant [], Variant [], Variant [] |
+| `QBColor` | Long | Integer |
+| `RGB` | Long | Integer, Integer, Integer |
+| `SaveSetting` |  | String, String, String, String |
+| `SendKeys` |  | String, Boolean [False] |
+| `Shell` | Double | String, Long [2] |
+
+## Objects
+
+| Function | Result | Parameters |
+|---|---|---|
+| `App.Comments` | String |  |
+| `App.CompanyName` | String |  |
+| `App.EXEName` | String |  |
+| `App.hInstance` | Long |  |
+| `App.LegalCopyright` | String |  |
+| `App.Major` | Integer |  |
+| `App.Minor` | Integer |  |
+| `App.Path` | String |  |
+| `App.ProductName` | String |  |
+| `App.Revision` | Integer |  |
+| `App.Title` | String |  |
+| `Console.ReadLine` | String |  |
+| `Console.Write` |  | String [""] |
+| `Console.WriteError` |  | String [""] |
+| `Console.WriteLine` |  | String [""] |
+| `Debug.Assert` |  | Boolean |
+| `Debug.Print` |  | String [""] |
+| `Erl` | Long |  |
+| `Err.Clear` |  |  |
+| `Err.Description` | String |  |
+| `Err.HelpContext` | Long |  |
+| `Err.HelpFile` | String |  |
+| `Err.LastDllError` | Long |  |
+| `Err.Number` | Long |  |
+| `Err.Raise` |  | Long, Variant [], Variant [], Variant [], Variant [] |
+| `Err.Source` | String |  |
+
+## Characters
+
+| Constant | Value |
+|---|---|
+| `vbBack` | `\b` |
+| `vbCr` | `\r` |
+| `vbCrLf` | `\r\n` |
+| `vbFormFeed` | `\f` |
+| `vbLf` | `\n` |
+| `vbNewLine` | `\r\n` |
+| `vbNullChar` | `\0` |
+| `vbNullString` | empty string |
+| `vbTab` | `\t` |
+| `vbVerticalTab` | `\v` |
+| `vbObjectError` | -2147221504 |
+
+## Comparison and conversion
+
+| Constant | Value |
+|---|---|
+| `vbBinaryCompare` | 0 |
+| `vbTextCompare` | 1 |
+| `vbDatabaseCompare` | 2 |
+| `vbUseCompareOption` | -1 |
+| `vbUpperCase` | 1 |
+| `vbLowerCase` | 2 |
+| `vbProperCase` | 3 |
+| `vbWide` | 4 |
+| `vbNarrow` | 8 |
+| `vbKatakana` | 16 |
+| `vbHiragana` | 32 |
+| `vbUnicode` | 64 |
+| `vbFromUnicode` | 128 |
+| `vbTrue` | -1 |
+| `vbFalse` | 0 |
+| `vbUseDefault` | -2 |
+| `vbMethod` | 1 |
+| `vbGet` | 2 |
+| `vbLet` | 4 |
+| `vbSet` | 8 |
+
+## Types
+
+| Constant | Value |
+|---|---|
+| `vbEmpty` | 0 |
+| `vbNull` | 1 |
+| `vbInteger` | 2 |
+| `vbLong` | 3 |
+| `vbSingle` | 4 |
+| `vbDouble` | 5 |
+| `vbCurrency` | 6 |
+| `vbDate` | 7 |
+| `vbString` | 8 |
+| `vbObject` | 9 |
+| `vbError` | 10 |
+| `vbBoolean` | 11 |
+| `vbVariant` | 12 |
+| `vbDataObject` | 13 |
+| `vbDecimal` | 14 |
+| `vbByte` | 17 |
+| `vbUserDefinedType` | 36 |
+| `vbArray` | 8192 |
+
+## Dates and formats
+
+| Constant | Value |
+|---|---|
+| `vbUseSystem` | 0 |
+| `vbUseSystemDayOfWeek` | 0 |
+| `vbSunday` | 1 |
+| `vbMonday` | 2 |
+| `vbTuesday` | 3 |
+| `vbWednesday` | 4 |
+| `vbThursday` | 5 |
+| `vbFriday` | 6 |
+| `vbSaturday` | 7 |
+| `vbFirstJan1` | 1 |
+| `vbFirstFourDays` | 2 |
+| `vbFirstFullWeek` | 3 |
+| `vbGeneralDate` | 0 |
+| `vbLongDate` | 1 |
+| `vbShortDate` | 2 |
+| `vbLongTime` | 3 |
+| `vbShortTime` | 4 |
+
+## Message boxes
+
+| Constant | Value |
+|---|---|
+| `vbOKOnly` | 0 |
+| `vbOKCancel` | 1 |
+| `vbAbortRetryIgnore` | 2 |
+| `vbYesNoCancel` | 3 |
+| `vbYesNo` | 4 |
+| `vbRetryCancel` | 5 |
+| `vbCritical` | 16 |
+| `vbQuestion` | 32 |
+| `vbExclamation` | 48 |
+| `vbInformation` | 64 |
+| `vbDefaultButton1` | 0 |
+| `vbDefaultButton2` | 256 |
+| `vbDefaultButton3` | 512 |
+| `vbDefaultButton4` | 768 |
+| `vbApplicationModal` | 0 |
+| `vbSystemModal` | 4096 |
+| `vbMsgBoxHelpButton` | 16384 |
+| `vbMsgBoxSetForeground` | 65536 |
+| `vbMsgBoxRight` | 524288 |
+| `vbMsgBoxRtlReading` | 1048576 |
+| `vbOK` | 1 |
+| `vbCancel` | 2 |
+| `vbAbort` | 3 |
+| `vbRetry` | 4 |
+| `vbIgnore` | 5 |
+| `vbYes` | 6 |
+| `vbNo` | 7 |
+
+## Files and windows
+
+| Constant | Value |
+|---|---|
+| `vbNormal` | 0 |
+| `vbReadOnly` | 1 |
+| `vbHidden` | 2 |
+| `vbSystem` | 4 |
+| `vbVolume` | 8 |
+| `vbDirectory` | 16 |
+| `vbArchive` | 32 |
+| `vbHide` | 0 |
+| `vbNormalFocus` | 1 |
+| `vbMinimizedFocus` | 2 |
+| `vbMaximizedFocus` | 3 |
+| `vbNormalNoFocus` | 4 |
+| `vbMinimizedNoFocus` | 6 |
+
+## Colors
+
+| Constant | Value |
+|---|---|
+| `vbBlack` | 0 |
+| `vbRed` | 255 |
+| `vbGreen` | 65280 |
+| `vbYellow` | 65535 |
+| `vbBlue` | 16711680 |
+| `vbMagenta` | 16711935 |
+| `vbCyan` | 16776960 |
+| `vbWhite` | 16777215 |

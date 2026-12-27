@@ -38,6 +38,10 @@ Public Enum UcsTokenEnum
     ucsTokIntDivide
     ucsTokPower
     ucsTokConcat
+    ucsTokBang
+    ucsTokHash
+    ucsTokAssign
+    ucsTokSemicolon
 End Enum
 
 Public Enum UcsNodeEnum
@@ -47,6 +51,19 @@ Public Enum UcsNodeEnum
     ucsNodProcedure
     ucsNodParameter
     ucsNodBlock
+    ucsNodType
+    ucsNodField
+    ucsNodEnum
+    ucsNodClass
+    ucsNodEvent
+    ucsNodDeclare
+    ucsNodImplements
+    ucsNodImport
+    ucsNodOption
+    ucsNodAttribute
+    ucsNodTypeName
+    ucsNodBounds
+    ucsNodBound
     '--- statements
     ucsNodAssign
     ucsNodCallStatement
@@ -56,6 +73,20 @@ Public Enum UcsNodeEnum
     ucsNodDo
     ucsNodExit
     ucsNodEnd
+    ucsNodStop
+    ucsNodForEach
+    ucsNodSelect
+    ucsNodCase
+    ucsNodCaseItem
+    ucsNodWith
+    ucsNodOnError
+    ucsNodResume
+    ucsNodGoTo
+    ucsNodLabel
+    ucsNodReDim
+    ucsNodReDimItem
+    ucsNodErase
+    ucsNodRaiseEvent
     '--- expressions
     ucsNodLiteral
     ucsNodName
@@ -64,6 +95,15 @@ Public Enum UcsNodeEnum
     ucsNodParen
     ucsNodUnary
     ucsNodBinary
+    ucsNodNew
+    ucsNodTypeOf
+    ucsNodAddressOf
+    ucsNodNothing
+    ucsNodMe
+    ucsNodWithTarget
+    ucsNodNamedArgument
+    ucsNodOmitted
+    ucsNodByVal
 End Enum
 
 Public Enum UcsNodeFlagEnum
@@ -71,6 +111,28 @@ Public Enum UcsNodeFlagEnum
     ucsFlgUntil = 2
     ucsFlgTestAtEnd = 4
     ucsFlgConstant = 8
+    ucsFlgPublic = &H10
+    ucsFlgPrivate = &H20
+    ucsFlgFriend = &H40
+    ucsFlgStatic = &H80
+    ucsFlgOptional = &H100
+    ucsFlgParamArray = &H200
+    ucsFlgArray = &H400
+    ucsFlgNew = &H800
+    ucsFlgWithEvents = &H1000
+    ucsFlgGet = &H2000
+    ucsFlgLet = &H4000
+    ucsFlgSet = &H8000&
+    ucsFlgCDecl = &H10000
+    ucsFlgAnsi = &H20000
+    ucsFlgPreserve = &H40000
+    ucsFlgNext = &H80000
+    ucsFlgBang = &H100000
+    ucsFlgPrint = &H200000
+    ucsFlgNoNewLine = &H400000
+    ucsFlgLeft = &H800000
+    ucsFlgRight = &H1000000
+    ucsFlgLibrary = &H2000000
 End Enum
 
 Public Type UcsToken
@@ -96,6 +158,8 @@ Public Type UcsNode
     Operator            As UcsOperatorEnum
     Flags               As UcsNodeFlagEnum
     Symbol              As Long
+    TypeNode            As Long
+    Bounds              As Long
     Value               As Variant
 End Type
 
@@ -242,6 +306,11 @@ Private Sub pvScanToken(uToken As UcsToken, uDiags As UcsDiagnostics)
         pvScanRadixNumber uToken, uDiags
     ElseIf lChar = 34 Then
         pvScanString uToken, uDiags
+    ElseIf lChar = 91 Then
+        pvScanBracketName uToken, uDiags
+    ElseIf lChar = 35 And pvIsDirective() Then
+        uToken.Kind = ucsTokHash
+        m_lPos = m_lPos + 1
     ElseIf lChar = 35 Then
         pvScanDate uToken, uDiags
     Else
@@ -267,6 +336,35 @@ Private Sub pvScanName(uToken As UcsToken)
     End If
     uToken.DataType = pvScanTypeCharacter()
 End Sub
+
+'--- a name in brackets is never a reserved word
+Private Sub pvScanBracketName(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim lNext           As Long
+
+    lNext = m_lPos + 1
+    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> 93 And m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10
+        lNext = lNext + 1
+    Loop
+    If m_aChars(lNext) <> 93 Or lNext = m_lPos + 1 Then
+        pvScanSymbol uToken, uDiags
+        Exit Sub
+    End If
+    uToken.Kind = ucsTokName
+    uToken.NameId = InternName(Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1))
+    m_lPos = lNext + 1
+End Sub
+
+'--- # in front of a word is a directive when nothing precedes it on the line
+Private Function pvIsDirective() As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = m_lLineStart To m_lPos - 1
+        If m_aChars(lIdx) <> 32 And m_aChars(lIdx) <> 9 Then
+            Exit Function
+        End If
+    Next
+    pvIsDirective = pvIsNameStart(m_aChars(m_lPos + 1))
+End Function
 
 Private Function pvScanTypeCharacter() As UcsDataTypeEnum
     pvScanTypeCharacter = ucsTypNone
@@ -480,6 +578,13 @@ Private Sub pvScanSymbol(uToken As UcsToken, uDiags As UcsDiagnostics)
     Select Case lChar
     Case 58
         uToken.Kind = ucsTokColon
+        If lNext = 61 Then
+            uToken.Kind = ucsTokAssign
+        End If
+    Case 59
+        uToken.Kind = ucsTokSemicolon
+    Case 33
+        uToken.Kind = ucsTokBang
     Case 40
         uToken.Kind = ucsTokOpenParen
     Case 41
@@ -528,7 +633,7 @@ Private Sub pvScanSymbol(uToken As UcsToken, uDiags As UcsDiagnostics)
         AddDiagnostic uDiags, ucsErrInvalidCharacter, uToken.Line, uToken.Column, Param:=Mid$(m_sText, uToken.Position, 1)
     End Select
     Select Case uToken.Kind
-    Case ucsTokNotEqual, ucsTokLessEqual, ucsTokGreaterEqual
+    Case ucsTokNotEqual, ucsTokLessEqual, ucsTokGreaterEqual, ucsTokAssign
         m_lPos = m_lPos + 1
     End Select
 End Sub

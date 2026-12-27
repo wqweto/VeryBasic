@@ -1,0 +1,11 @@
+Sub Main()
+    Dim nSmall = 32767
+    Dim x
+    nSmall = nSmall + 1
+#If 1 Then
+    Dim lIdx As Long
+#If "a" Then
+#End If
+End Sub
+#Else
+#ElseIf 1 Then

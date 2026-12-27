@@ -14,7 +14,9 @@
 - keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match
 - result types of operators - `src/Core/mdTypes.bas`, `GetBinaryTypes`
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
-- parser - `src/Core/mdParser.bas`, `ParseSource`
+- parser - `src/Core/mdParser.bas`, `ParseSource`; `#If` - `src/Core/mdConditions.bas`, `ApplyConditions`
+- built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
+- Core source as `.veb` files, checked with veb - `build\convert-core.ps1` (`-All` shows every error), result in `bin\core`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
 - compiled program and built-in procedures - `src/Core/mdProgram.bas`
 - interpreter loop, calls and frames - `src/Core/mdVm.bas`, `pvRun`

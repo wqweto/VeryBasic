@@ -1,7 +1,7 @@
 args: debug --inline calls.veb
 --- input
 ? 1 / 0
-? nothing here
+? then here
 ? 
 ? lNone
 ! lIdx = 
@@ -20,7 +20,7 @@ u 7
 Main, line 17: For lIdx = 1 To 5
 > ? 1 / 0
 Error: Division by zero
-> ? nothing here
+> ? then here
 Error: Expected: expression
 > ? 
 Error: Unexpected ')'

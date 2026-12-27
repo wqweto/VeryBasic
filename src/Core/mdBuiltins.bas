@@ -1,0 +1,475 @@
+Attribute VB_Name = "mdBuiltins"
+'=========================================================================
+'
+' VeryBasic
+'
+' Built-in functions and constants. Generated from build/builtins.txt, do not edit
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsBuiltinEnum
+    ucsBltNone = 0
+    ucsBltAsc
+    ucsBltAscB
+    ucsBltAscW
+    ucsBltChr
+    ucsBltChrB
+    ucsBltChrW
+    ucsBltFilter
+    ucsBltFormat
+    ucsBltFormatCurrency
+    ucsBltFormatDateTime
+    ucsBltFormatNumber
+    ucsBltFormatPercent
+    ucsBltInStr
+    ucsBltInStrB
+    ucsBltInStrRev
+    ucsBltJoin
+    ucsBltLCase
+    ucsBltLeft
+    ucsBltLeftB
+    ucsBltLen
+    ucsBltLenB
+    ucsBltLTrim
+    ucsBltMid
+    ucsBltMidB
+    ucsBltReplace
+    ucsBltRight
+    ucsBltRightB
+    ucsBltRTrim
+    ucsBltSpace
+    ucsBltSplit
+    ucsBltStr
+    ucsBltStrComp
+    ucsBltStrConv
+    ucsBltString
+    ucsBltStrReverse
+    ucsBltTrim
+    ucsBltUCase
+    ucsBltVal
+    ucsBltAbs
+    ucsBltAtn
+    ucsBltCos
+    ucsBltExp
+    ucsBltFix
+    ucsBltHex
+    ucsBltInt
+    ucsBltLog
+    ucsBltOct
+    ucsBltRandomize
+    ucsBltRnd
+    ucsBltRound
+    ucsBltSgn
+    ucsBltSin
+    ucsBltSqr
+    ucsBltTan
+    ucsBltDate
+    ucsBltDateAdd
+    ucsBltDateDiff
+    ucsBltDatePart
+    ucsBltDateSerial
+    ucsBltDateValue
+    ucsBltDay
+    ucsBltHour
+    ucsBltMinute
+    ucsBltMonth
+    ucsBltMonthName
+    ucsBltNow
+    ucsBltSecond
+    ucsBltTime
+    ucsBltTimer
+    ucsBltTimeSerial
+    ucsBltTimeValue
+    ucsBltWeekday
+    ucsBltWeekdayName
+    ucsBltYear
+    ucsBltArray
+    ucsBltCDec
+    ucsBltChoose
+    ucsBltCVErr
+    ucsBltIIf
+    ucsBltIsArray
+    ucsBltIsDate
+    ucsBltIsEmpty
+    ucsBltIsError
+    ucsBltIsMissing
+    ucsBltIsNull
+    ucsBltIsNumeric
+    ucsBltIsObject
+    ucsBltLBound
+    ucsBltLBoundVar
+    ucsBltObjPtr
+    ucsBltStrPtr
+    ucsBltSwitch
+    ucsBltTypeName
+    ucsBltUBound
+    ucsBltUBoundVar
+    ucsBltVarPtr
+    ucsBltVarType
+    ucsBltDDB
+    ucsBltFV
+    ucsBltIPmt
+    ucsBltNPer
+    ucsBltPmt
+    ucsBltPPmt
+    ucsBltPV
+    ucsBltRate
+    ucsBltSLN
+    ucsBltSYD
+    ucsBltChDir
+    ucsBltChDrive
+    ucsBltCurDir
+    ucsBltDir
+    ucsBltFileCopy
+    ucsBltFileDateTime
+    ucsBltFileLen
+    ucsBltGetAttr
+    ucsBltKill
+    ucsBltMkDir
+    ucsBltRmDir
+    ucsBltSetAttr
+    ucsBltAppActivate
+    ucsBltBeep
+    ucsBltCommand
+    ucsBltCreateObject
+    ucsBltDeleteSetting
+    ucsBltDoEvents
+    ucsBltEnviron
+    ucsBltGetObject
+    ucsBltGetSetting
+    ucsBltInputBox
+    ucsBltMsgBox
+    ucsBltQBColor
+    ucsBltRGB
+    ucsBltSaveSetting
+    ucsBltSendKeys
+    ucsBltShell
+    ucsBltAppComments
+    ucsBltAppCompanyName
+    ucsBltAppEXEName
+    ucsBltApphInstance
+    ucsBltAppLegalCopyright
+    ucsBltAppMajor
+    ucsBltAppMinor
+    ucsBltAppPath
+    ucsBltAppProductName
+    ucsBltAppRevision
+    ucsBltAppTitle
+    ucsBltConsoleReadLine
+    ucsBltConsoleWrite
+    ucsBltConsoleWriteError
+    ucsBltConsoleWriteLine
+    ucsBltDebugAssert
+    ucsBltDebugPrint
+    ucsBltErl
+    ucsBltErrClear
+    ucsBltErrDescription
+    ucsBltErrHelpContext
+    ucsBltErrHelpFile
+    ucsBltErrLastDllError
+    ucsBltErrNumber
+    ucsBltErrRaise
+    ucsBltErrSource
+    ucsBltLetErrDescription
+    ucsBltLetErrHelpContext
+    ucsBltLetErrHelpFile
+    ucsBltLetErrNumber
+    ucsBltLetErrSource
+    ucsBltMax
+End Enum
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Sub LoadBuiltins()
+    AddBuiltin "Asc", ucsTypInt, "Str"
+    AddBuiltin "AscB", ucsTypByte, "Str"
+    AddBuiltin "AscW", ucsTypInt, "Str"
+    AddBuiltin "Chr", ucsTypStr, "Long"
+    AddBuiltin "ChrB", ucsTypStr, "Long"
+    AddBuiltin "ChrW", ucsTypStr, "Long"
+    AddBuiltin "Filter", LNG_TYPE_STRINGS, "Var,Str,Bool=True,Long=0"
+    AddBuiltin "Format", ucsTypStr, "Var,Str=,Long=1,Long=1"
+    AddBuiltin "FormatCurrency", ucsTypStr, "Var,Long=-1,Long=-2,Long=-2,Long=-2"
+    AddBuiltin "FormatDateTime", ucsTypStr, "Date,Long=0"
+    AddBuiltin "FormatNumber", ucsTypStr, "Var,Long=-1,Long=-2,Long=-2,Long=-2"
+    AddBuiltin "FormatPercent", ucsTypStr, "Var,Long=-1,Long=-2,Long=-2,Long=-2"
+    AddBuiltin "InStr", ucsTypLong, "Long,Str,Str,Long=0"
+    AddBuiltin "InStrB", ucsTypLong, "Long,Str,Str,Long=0"
+    AddBuiltin "InStrRev", ucsTypLong, "Str,Str,Long=-1,Long=0"
+    AddBuiltin "Join", ucsTypStr, "Var,Str= "
+    AddBuiltin "LCase", ucsTypStr, "Str"
+    AddBuiltin "Left", ucsTypStr, "Str,Long"
+    AddBuiltin "LeftB", ucsTypStr, "Str,Long"
+    AddBuiltin "Len", ucsTypLong, "Str"
+    AddBuiltin "LenB", ucsTypLong, "Str"
+    AddBuiltin "LTrim", ucsTypStr, "Str"
+    AddBuiltin "Mid", ucsTypStr, "Str,Long,Long=2147483647"
+    AddBuiltin "MidB", ucsTypStr, "Str,Long,Long=2147483647"
+    AddBuiltin "Replace", ucsTypStr, "Str,Str,Str,Long=1,Long=-1,Long=0"
+    AddBuiltin "Right", ucsTypStr, "Str,Long"
+    AddBuiltin "RightB", ucsTypStr, "Str,Long"
+    AddBuiltin "RTrim", ucsTypStr, "Str"
+    AddBuiltin "Space", ucsTypStr, "Long"
+    AddBuiltin "Split", LNG_TYPE_STRINGS, "Str,Str= ,Long=-1,Long=0"
+    AddBuiltin "Str", ucsTypStr, "Var"
+    AddBuiltin "StrComp", ucsTypInt, "Str,Str,Long=0"
+    AddBuiltin "StrConv", ucsTypStr, "Str,Long,Long=0"
+    AddBuiltin "String", ucsTypStr, "Long,Var"
+    AddBuiltin "StrReverse", ucsTypStr, "Str"
+    AddBuiltin "Trim", ucsTypStr, "Str"
+    AddBuiltin "UCase", ucsTypStr, "Str"
+    AddBuiltin "Val", ucsTypDbl, "Str"
+    AddBuiltin "Abs", LNG_TYPE_SAME, "Var"
+    AddBuiltin "Atn", ucsTypDbl, "Dbl"
+    AddBuiltin "Cos", ucsTypDbl, "Dbl"
+    AddBuiltin "Exp", ucsTypDbl, "Dbl"
+    AddBuiltin "Fix", LNG_TYPE_SAME, "Var"
+    AddBuiltin "Hex", ucsTypStr, "Var"
+    AddBuiltin "Int", LNG_TYPE_SAME, "Var"
+    AddBuiltin "Log", ucsTypDbl, "Dbl"
+    AddBuiltin "Oct", ucsTypStr, "Var"
+    AddBuiltin "Randomize", ucsTypNone, "Var=missing"
+    AddBuiltin "Rnd", ucsTypSng, "Sng=1"
+    AddBuiltin "Round", LNG_TYPE_SAME, "Var,Long=0"
+    AddBuiltin "Sgn", ucsTypInt, "Var"
+    AddBuiltin "Sin", ucsTypDbl, "Dbl"
+    AddBuiltin "Sqr", ucsTypDbl, "Dbl"
+    AddBuiltin "Tan", ucsTypDbl, "Dbl"
+    AddBuiltin "Date", ucsTypDate, ""
+    AddBuiltin "DateAdd", ucsTypDate, "Str,Dbl,Date"
+    AddBuiltin "DateDiff", ucsTypLong, "Str,Date,Date,Long=1,Long=1"
+    AddBuiltin "DatePart", ucsTypInt, "Str,Date,Long=1,Long=1"
+    AddBuiltin "DateSerial", ucsTypDate, "Int,Int,Int"
+    AddBuiltin "DateValue", ucsTypDate, "Str"
+    AddBuiltin "Day", ucsTypInt, "Date"
+    AddBuiltin "Hour", ucsTypInt, "Date"
+    AddBuiltin "Minute", ucsTypInt, "Date"
+    AddBuiltin "Month", ucsTypInt, "Date"
+    AddBuiltin "MonthName", ucsTypStr, "Long,Bool=False"
+    AddBuiltin "Now", ucsTypDate, ""
+    AddBuiltin "Second", ucsTypInt, "Date"
+    AddBuiltin "Time", ucsTypDate, ""
+    AddBuiltin "Timer", ucsTypSng, ""
+    AddBuiltin "TimeSerial", ucsTypDate, "Int,Int,Int"
+    AddBuiltin "TimeValue", ucsTypDate, "Str"
+    AddBuiltin "Weekday", ucsTypInt, "Date,Long=1"
+    AddBuiltin "WeekdayName", ucsTypStr, "Long,Bool=False,Long=0"
+    AddBuiltin "Year", ucsTypInt, "Date"
+    AddBuiltin "Array", ucsTypVar, "Arr"
+    AddBuiltin "CDec", ucsTypVar, "Var"
+    AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
+    AddBuiltin "CVErr", ucsTypVar, "Long"
+    AddBuiltin "IIf", ucsTypVar, "Bool,Var,Var"
+    AddBuiltin "IsArray", ucsTypBool, "Var"
+    AddBuiltin "IsDate", ucsTypBool, "Var"
+    AddBuiltin "IsEmpty", ucsTypBool, "Var"
+    AddBuiltin "IsError", ucsTypBool, "Var"
+    AddBuiltin "IsMissing", ucsTypBool, "Var"
+    AddBuiltin "IsNull", ucsTypBool, "Var"
+    AddBuiltin "IsNumeric", ucsTypBool, "Var"
+    AddBuiltin "IsObject", ucsTypBool, "Var"
+    AddBuiltin "LBound", ucsTypLong, "Ref,Long=1"
+    AddBuiltin "LBoundVar", ucsTypLong, "Ref,Long=1"
+    AddBuiltin "ObjPtr", ucsTypLong, "Obj"
+    AddBuiltin "StrPtr", ucsTypLong, "Ref"
+    AddBuiltin "Switch", ucsTypVar, "Arr"
+    AddBuiltin "TypeName", ucsTypStr, "Var"
+    AddBuiltin "UBound", ucsTypLong, "Ref,Long=1"
+    AddBuiltin "UBoundVar", ucsTypLong, "Ref,Long=1"
+    AddBuiltin "VarPtr", ucsTypLong, "Ref"
+    AddBuiltin "VarType", ucsTypInt, "Var"
+    AddBuiltin "DDB", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=2"
+    AddBuiltin "FV", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "IPmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "NPer", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "Pmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "PPmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "PV", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "Rate", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0,Dbl=0.1"
+    AddBuiltin "SLN", ucsTypDbl, "Dbl,Dbl,Dbl"
+    AddBuiltin "SYD", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl"
+    AddBuiltin "ChDir", ucsTypNone, "Str"
+    AddBuiltin "ChDrive", ucsTypNone, "Str"
+    AddBuiltin "CurDir", ucsTypStr, "Str="
+    AddBuiltin "Dir", ucsTypStr, "Var=missing,Long=0"
+    AddBuiltin "FileCopy", ucsTypNone, "Str,Str"
+    AddBuiltin "FileDateTime", ucsTypDate, "Str"
+    AddBuiltin "FileLen", ucsTypLong, "Str"
+    AddBuiltin "GetAttr", ucsTypLong, "Str"
+    AddBuiltin "Kill", ucsTypNone, "Str"
+    AddBuiltin "MkDir", ucsTypNone, "Str"
+    AddBuiltin "RmDir", ucsTypNone, "Str"
+    AddBuiltin "SetAttr", ucsTypNone, "Str,Long"
+    AddBuiltin "AppActivate", ucsTypNone, "Str,Bool=False"
+    AddBuiltin "Beep", ucsTypNone, ""
+    AddBuiltin "Command", ucsTypStr, ""
+    AddBuiltin "CreateObject", ucsTypObj, "Str,Str="
+    AddBuiltin "DeleteSetting", ucsTypNone, "Str,Str=,Str="
+    AddBuiltin "DoEvents", ucsTypInt, ""
+    AddBuiltin "Environ", ucsTypStr, "Var"
+    AddBuiltin "GetObject", ucsTypObj, "Var=missing,Var=missing"
+    AddBuiltin "GetSetting", ucsTypStr, "Str,Str,Str,Str="
+    AddBuiltin "InputBox", ucsTypStr, "Str,Str=,Str=,Var=missing,Var=missing"
+    AddBuiltin "MsgBox", ucsTypLong, "Str,Long=0,Var=missing,Var=missing,Var=missing"
+    AddBuiltin "QBColor", ucsTypLong, "Int"
+    AddBuiltin "RGB", ucsTypLong, "Int,Int,Int"
+    AddBuiltin "SaveSetting", ucsTypNone, "Str,Str,Str,Str"
+    AddBuiltin "SendKeys", ucsTypNone, "Str,Bool=False"
+    AddBuiltin "Shell", ucsTypDbl, "Str,Long=2"
+    AddBuiltin "App.Comments", ucsTypStr, ""
+    AddBuiltin "App.CompanyName", ucsTypStr, ""
+    AddBuiltin "App.EXEName", ucsTypStr, ""
+    AddBuiltin "App.hInstance", ucsTypLong, ""
+    AddBuiltin "App.LegalCopyright", ucsTypStr, ""
+    AddBuiltin "App.Major", ucsTypInt, ""
+    AddBuiltin "App.Minor", ucsTypInt, ""
+    AddBuiltin "App.Path", ucsTypStr, ""
+    AddBuiltin "App.ProductName", ucsTypStr, ""
+    AddBuiltin "App.Revision", ucsTypInt, ""
+    AddBuiltin "App.Title", ucsTypStr, ""
+    AddBuiltin "Console.ReadLine", ucsTypStr, ""
+    AddBuiltin "Console.Write", ucsTypNone, "Str="
+    AddBuiltin "Console.WriteError", ucsTypNone, "Str="
+    AddBuiltin "Console.WriteLine", ucsTypNone, "Str="
+    AddBuiltin "Debug.Assert", ucsTypNone, "Bool"
+    AddBuiltin "Debug.Print", ucsTypNone, "Str="
+    AddBuiltin "Erl", ucsTypLong, ""
+    AddBuiltin "Err.Clear", ucsTypNone, ""
+    AddBuiltin "Err.Description", ucsTypStr, ""
+    AddBuiltin "Err.HelpContext", ucsTypLong, ""
+    AddBuiltin "Err.HelpFile", ucsTypStr, ""
+    AddBuiltin "Err.LastDllError", ucsTypLong, ""
+    AddBuiltin "Err.Number", ucsTypLong, ""
+    AddBuiltin "Err.Raise", ucsTypNone, "Long,Var=missing,Var=missing,Var=missing,Var=missing"
+    AddBuiltin "Err.Source", ucsTypStr, ""
+    AddBuiltin "Let:Err.Description", ucsTypNone, "Str"
+    AddBuiltin "Let:Err.HelpContext", ucsTypNone, "Long"
+    AddBuiltin "Let:Err.HelpFile", ucsTypNone, "Str"
+    AddBuiltin "Let:Err.Number", ucsTypNone, "Long"
+    AddBuiltin "Let:Err.Source", ucsTypNone, "Str"
+End Sub
+
+Public Sub LoadConstants()
+    AddConstant "vbBack", ucsTypStr, Chr$(8)
+    AddConstant "vbCr", ucsTypStr, Chr$(13)
+    AddConstant "vbCrLf", ucsTypStr, Chr$(13) & Chr$(10)
+    AddConstant "vbFormFeed", ucsTypStr, Chr$(12)
+    AddConstant "vbLf", ucsTypStr, Chr$(10)
+    AddConstant "vbNewLine", ucsTypStr, Chr$(13) & Chr$(10)
+    AddConstant "vbNullChar", ucsTypStr, Chr$(0)
+    AddConstant "vbNullString", ucsTypStr, vbNullString
+    AddConstant "vbTab", ucsTypStr, Chr$(9)
+    AddConstant "vbVerticalTab", ucsTypStr, Chr$(11)
+    AddConstant "vbObjectError", ucsTypLong, -2147221504&
+    AddConstant "vbBinaryCompare", ucsTypLong, 0&
+    AddConstant "vbTextCompare", ucsTypLong, 1&
+    AddConstant "vbDatabaseCompare", ucsTypLong, 2&
+    AddConstant "vbUseCompareOption", ucsTypLong, -1&
+    AddConstant "vbUpperCase", ucsTypLong, 1&
+    AddConstant "vbLowerCase", ucsTypLong, 2&
+    AddConstant "vbProperCase", ucsTypLong, 3&
+    AddConstant "vbWide", ucsTypLong, 4&
+    AddConstant "vbNarrow", ucsTypLong, 8&
+    AddConstant "vbKatakana", ucsTypLong, 16&
+    AddConstant "vbHiragana", ucsTypLong, 32&
+    AddConstant "vbUnicode", ucsTypLong, 64&
+    AddConstant "vbFromUnicode", ucsTypLong, 128&
+    AddConstant "vbTrue", ucsTypLong, -1&
+    AddConstant "vbFalse", ucsTypLong, 0&
+    AddConstant "vbUseDefault", ucsTypLong, -2&
+    AddConstant "vbMethod", ucsTypLong, 1&
+    AddConstant "vbGet", ucsTypLong, 2&
+    AddConstant "vbLet", ucsTypLong, 4&
+    AddConstant "vbSet", ucsTypLong, 8&
+    AddConstant "vbEmpty", ucsTypLong, 0&
+    AddConstant "vbNull", ucsTypLong, 1&
+    AddConstant "vbInteger", ucsTypLong, 2&
+    AddConstant "vbLong", ucsTypLong, 3&
+    AddConstant "vbSingle", ucsTypLong, 4&
+    AddConstant "vbDouble", ucsTypLong, 5&
+    AddConstant "vbCurrency", ucsTypLong, 6&
+    AddConstant "vbDate", ucsTypLong, 7&
+    AddConstant "vbString", ucsTypLong, 8&
+    AddConstant "vbObject", ucsTypLong, 9&
+    AddConstant "vbError", ucsTypLong, 10&
+    AddConstant "vbBoolean", ucsTypLong, 11&
+    AddConstant "vbVariant", ucsTypLong, 12&
+    AddConstant "vbDataObject", ucsTypLong, 13&
+    AddConstant "vbDecimal", ucsTypLong, 14&
+    AddConstant "vbByte", ucsTypLong, 17&
+    AddConstant "vbUserDefinedType", ucsTypLong, 36&
+    AddConstant "vbArray", ucsTypLong, 8192&
+    AddConstant "vbUseSystem", ucsTypLong, 0&
+    AddConstant "vbUseSystemDayOfWeek", ucsTypLong, 0&
+    AddConstant "vbSunday", ucsTypLong, 1&
+    AddConstant "vbMonday", ucsTypLong, 2&
+    AddConstant "vbTuesday", ucsTypLong, 3&
+    AddConstant "vbWednesday", ucsTypLong, 4&
+    AddConstant "vbThursday", ucsTypLong, 5&
+    AddConstant "vbFriday", ucsTypLong, 6&
+    AddConstant "vbSaturday", ucsTypLong, 7&
+    AddConstant "vbFirstJan1", ucsTypLong, 1&
+    AddConstant "vbFirstFourDays", ucsTypLong, 2&
+    AddConstant "vbFirstFullWeek", ucsTypLong, 3&
+    AddConstant "vbGeneralDate", ucsTypLong, 0&
+    AddConstant "vbLongDate", ucsTypLong, 1&
+    AddConstant "vbShortDate", ucsTypLong, 2&
+    AddConstant "vbLongTime", ucsTypLong, 3&
+    AddConstant "vbShortTime", ucsTypLong, 4&
+    AddConstant "vbOKOnly", ucsTypLong, 0&
+    AddConstant "vbOKCancel", ucsTypLong, 1&
+    AddConstant "vbAbortRetryIgnore", ucsTypLong, 2&
+    AddConstant "vbYesNoCancel", ucsTypLong, 3&
+    AddConstant "vbYesNo", ucsTypLong, 4&
+    AddConstant "vbRetryCancel", ucsTypLong, 5&
+    AddConstant "vbCritical", ucsTypLong, 16&
+    AddConstant "vbQuestion", ucsTypLong, 32&
+    AddConstant "vbExclamation", ucsTypLong, 48&
+    AddConstant "vbInformation", ucsTypLong, 64&
+    AddConstant "vbDefaultButton1", ucsTypLong, 0&
+    AddConstant "vbDefaultButton2", ucsTypLong, 256&
+    AddConstant "vbDefaultButton3", ucsTypLong, 512&
+    AddConstant "vbDefaultButton4", ucsTypLong, 768&
+    AddConstant "vbApplicationModal", ucsTypLong, 0&
+    AddConstant "vbSystemModal", ucsTypLong, 4096&
+    AddConstant "vbMsgBoxHelpButton", ucsTypLong, 16384&
+    AddConstant "vbMsgBoxSetForeground", ucsTypLong, 65536&
+    AddConstant "vbMsgBoxRight", ucsTypLong, 524288&
+    AddConstant "vbMsgBoxRtlReading", ucsTypLong, 1048576&
+    AddConstant "vbOK", ucsTypLong, 1&
+    AddConstant "vbCancel", ucsTypLong, 2&
+    AddConstant "vbAbort", ucsTypLong, 3&
+    AddConstant "vbRetry", ucsTypLong, 4&
+    AddConstant "vbIgnore", ucsTypLong, 5&
+    AddConstant "vbYes", ucsTypLong, 6&
+    AddConstant "vbNo", ucsTypLong, 7&
+    AddConstant "vbNormal", ucsTypLong, 0&
+    AddConstant "vbReadOnly", ucsTypLong, 1&
+    AddConstant "vbHidden", ucsTypLong, 2&
+    AddConstant "vbSystem", ucsTypLong, 4&
+    AddConstant "vbVolume", ucsTypLong, 8&
+    AddConstant "vbDirectory", ucsTypLong, 16&
+    AddConstant "vbArchive", ucsTypLong, 32&
+    AddConstant "vbHide", ucsTypLong, 0&
+    AddConstant "vbNormalFocus", ucsTypLong, 1&
+    AddConstant "vbMinimizedFocus", ucsTypLong, 2&
+    AddConstant "vbMaximizedFocus", ucsTypLong, 3&
+    AddConstant "vbNormalNoFocus", ucsTypLong, 4&
+    AddConstant "vbMinimizedNoFocus", ucsTypLong, 6&
+    AddConstant "vbBlack", ucsTypLong, 0&
+    AddConstant "vbRed", ucsTypLong, 255&
+    AddConstant "vbGreen", ucsTypLong, 65280&
+    AddConstant "vbYellow", ucsTypLong, 65535&
+    AddConstant "vbBlue", ucsTypLong, 16711680&
+    AddConstant "vbMagenta", ucsTypLong, 16711935&
+    AddConstant "vbCyan", ucsTypLong, 16776960&
+    AddConstant "vbWhite", ucsTypLong, 16777215&
+End Sub

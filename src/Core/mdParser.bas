@@ -16,6 +16,13 @@ DefObj A-Z
 Private Const LNG_PRIORITY_NOT          As Long = 6
 Private Const LNG_PRIORITY_NEG          As Long = 13
 
+Private Enum UcsPathEnum
+    ucsPthValue
+    ucsPthTarget
+    ucsPthReDim
+    ucsPthName
+End Enum
+
 Private m_uTree                     As UcsSyntaxTree
 Private m_uDiags                    As UcsDiagnostics
 Private m_lToken                    As Long
@@ -34,6 +41,7 @@ Public Sub ParseSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDia
     m_uTree = uEmpty
     m_uDiags = uDiags
     ScanSource sText, m_uTree, m_uDiags
+    ApplyConditions m_uTree, m_uDiags
     ReDim m_uTree.Nodes(1 To 1024) As UcsNode
     m_lToken = 1
     m_bFailed = False
@@ -59,7 +67,7 @@ Private Sub pvParseModule()
     pvAddChild lStart, m_lStartBlock
     Do While Not pvIsToken(ucsTokEndOfFile)
         If Not pvSkipSeparator() Then
-            pvParseModuleStatement
+            pvParseModuleStatement m_uTree.Root
             pvDropPendingNext
             pvFinishStatement
         End If
@@ -67,74 +75,148 @@ Private Sub pvParseModule()
     m_uTree.Nodes(lStart).EndToken = m_lToken
 End Sub
 
-Private Sub pvParseModuleStatement()
-    If pvIsToken(ucsTokName) Then
-        Select Case LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId))
-        Case "attribute", "defobj"
-            If m_uTree.Tokens(m_lToken + 1).Kind = ucsTokName Then
-                pvSkipToEndOfLine
-                Exit Sub
-            End If
-        End Select
-    End If
-    If Not pvIsToken(ucsTokKeyword) Then
-        pvParseStatement m_lStartBlock
+Private Sub pvParseModuleStatement(ByVal lParent As Long)
+    Dim eFlags          As UcsNodeFlagEnum
+
+    If pvParseAttribute(lParent) Then
         Exit Sub
     End If
-    Select Case m_uTree.Tokens(m_lToken).NameId
-    Case ucsKwdOption
+    If pvIsKeyword(ucsKwdDim) Then
         m_lToken = m_lToken + 1
-        If LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId)) = "explicit" Then
-            m_lToken = m_lToken + 1
-        Else
-            pvFail ucsErrNotSupported, Param:="Option"
+        pvParseVariables lParent, ucsFlgPrivate
+        Exit Sub
+    End If
+    eFlags = pvParseModifiers()
+    If pvIsToken(ucsTokKeyword) Then
+        If pvParseDeclaration(lParent, eFlags) Then
+            Exit Sub
         End If
-    Case ucsKwdPublic, ucsKwdPrivate
-        m_lToken = m_lToken + 1
-        If Not pvParseDeclaration(m_uTree.Root) Then
-            pvParseVariables m_uTree.Root
-        End If
-    Case ucsKwdDim
-        m_lToken = m_lToken + 1
-        pvParseVariables m_uTree.Root
-    Case Else
-        If Not pvParseDeclaration(m_uTree.Root) Then
-            pvParseStatement m_lStartBlock
-        End If
-    End Select
+    End If
+    If eFlags <> 0 Then
+        pvParseVariables lParent, eFlags
+    ElseIf lParent = m_uTree.Root Then
+        pvParseStatement m_lStartBlock
+    Else
+        pvFailUnexpected
+    End If
 End Sub
 
-Private Function pvParseDeclaration(ByVal lParent As Long) As Boolean
-    pvParseDeclaration = True
-    If pvAcceptKeyword(ucsKwdConst) Then
-        pvParseConstants lParent
-    ElseIf pvIsKeyword(ucsKwdSub) Or pvIsKeyword(ucsKwdFunction) Then
-        pvParseProcedure lParent
-    Else
-        pvParseDeclaration = False
+Private Function pvParseAttribute(ByVal lParent As Long) As Boolean
+    Dim lNode           As Long
+    Dim lPath           As Long
+
+    If Not pvIsToken(ucsTokName) Or m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokName Then
+        Exit Function
     End If
+    Select Case LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId))
+    Case "defobj", "defbool", "defbyte", "defint", "deflng", "defcur", "defsng", "defdbl", "defdate", "defstr", "defvar"
+        pvSkipToEndOfLine
+        pvParseAttribute = True
+    Case "attribute"
+        lNode = pvAddNode(ucsNodAttribute, m_lToken)
+        m_lToken = m_lToken + 1
+        lPath = pvParsePath(ucsPthName)
+        m_uTree.Nodes(lNode).NameId = m_uTree.Nodes(lPath).NameId
+        pvAddChild lNode, lPath
+        If pvExpectToken(ucsTokEqual, "=") Then
+            Do
+                pvAddChild lNode, pvParseExpression(1)
+            Loop While pvAcceptToken(ucsTokComma)
+        End If
+        pvAddChild lParent, lNode
+        pvParseAttribute = True
+    End Select
 End Function
 
-Private Sub pvParseVariables(ByVal lParent As Long)
-    Dim lNode           As Long
+Private Function pvParseModifiers() As UcsNodeFlagEnum
+    Do While pvIsToken(ucsTokKeyword)
+        Select Case m_uTree.Tokens(m_lToken).NameId
+        Case ucsKwdPublic
+            pvParseModifiers = pvParseModifiers Or ucsFlgPublic
+        Case ucsKwdPrivate
+            pvParseModifiers = pvParseModifiers Or ucsFlgPrivate
+        Case ucsKwdFriend
+            pvParseModifiers = pvParseModifiers Or ucsFlgFriend
+        Case ucsKwdStatic
+            pvParseModifiers = pvParseModifiers Or ucsFlgStatic
+        Case Else
+            Exit Do
+        End Select
+        m_lToken = m_lToken + 1
+    Loop
+End Function
 
+Private Function pvParseDeclaration(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum) As Boolean
+    pvParseDeclaration = True
+    Select Case m_uTree.Tokens(m_lToken).NameId
+    Case ucsKwdConst
+        m_lToken = m_lToken + 1
+        pvParseConstants lParent, eFlags
+    Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty
+        pvParseProcedure lParent, eFlags
+    Case ucsKwdType
+        pvParseMembers lParent, eFlags, ucsNodType, ucsKwdType
+    Case ucsKwdEnum
+        pvParseMembers lParent, eFlags, ucsNodEnum, ucsKwdEnum
+    Case ucsKwdDeclare
+        pvParseDeclare lParent, eFlags
+    Case ucsKwdClass
+        If lParent <> m_uTree.Root Then
+            pvFailUnexpected
+        Else
+            pvParseClass lParent, eFlags
+        End If
+    Case ucsKwdEvent
+        pvParseEvent lParent
+    Case ucsKwdImplements
+        pvParseImplements lParent
+    Case ucsKwdImport
+        pvParseImport lParent
+    Case ucsKwdOption
+        pvParseOption lParent
+    Case Else
+        pvParseDeclaration = False
+    End Select
+End Function
+
+Private Sub pvParseVariables(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
+    Dim bModule         As Boolean
+    Dim lNode           As Long
+    Dim lAssign         As Long
+    Dim lTarget         As Long
+
+    bModule = (lParent = m_uTree.Root)
     Do
-        lNode = pvParseTypedName(ucsNodVariable)
+        lNode = pvParseTypedName(ucsNodVariable, eFlags)
         If lNode = 0 Then
             Exit Do
         End If
         pvAddChild lParent, lNode
-        If m_uTree.Nodes(lNode).DataType = ucsTypNone And Not m_bFailed Then
-            pvFail ucsErrMissingType, Param:=GetNameText(m_uTree.Nodes(lNode).NameId)
+        If Not pvIsToken(ucsTokEqual) Or bModule Then
+            pvCheckHasType lNode
+        End If
+        If pvIsToken(ucsTokEqual) And m_uTree.Nodes(lParent).Kind <> ucsNodClass And (m_uTree.Nodes(lNode).Flags And (ucsFlgArray Or ucsFlgStatic)) = 0 Then
+            m_lToken = m_lToken + 1
+            If bModule Then
+                '--- the start code assigns the initial values of module variables
+                lAssign = pvAddNode(ucsNodAssign, m_uTree.Nodes(lNode).Token)
+                lTarget = pvAddNode(ucsNodName, m_uTree.Nodes(lNode).Token)
+                m_uTree.Nodes(lTarget).NameId = m_uTree.Nodes(lNode).NameId
+                pvAddChild lAssign, lTarget
+                pvAddChild lAssign, pvParseExpression(1)
+                pvAddChild m_lStartBlock, lAssign
+            Else
+                pvAddChild lNode, pvParseExpression(1)
+            End If
         End If
     Loop While pvAcceptToken(ucsTokComma)
 End Sub
 
-Private Sub pvParseConstants(ByVal lParent As Long)
+Private Sub pvParseConstants(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
     Dim lNode           As Long
 
     Do
-        lNode = pvParseTypedName(ucsNodConstant)
+        lNode = pvParseTypedName(ucsNodConstant, eFlags)
         If lNode = 0 Then
             Exit Do
         End If
@@ -146,54 +228,112 @@ Private Sub pvParseConstants(ByVal lParent As Long)
     Loop While pvAcceptToken(ucsTokComma)
 End Sub
 
-Private Function pvParseTypedName(ByVal eKind As UcsNodeEnum) As Long
+Private Function pvParseTypedName(ByVal eKind As UcsNodeEnum, ByVal eFlags As UcsNodeFlagEnum) As Long
     Dim lNode           As Long
-    Dim eType           As UcsDataTypeEnum
 
-    If Not pvIsToken(ucsTokName) Then
+    If pvAcceptKeyword(ucsKwdWithEvents) Then
+        eFlags = eFlags Or ucsFlgWithEvents
+    End If
+    '--- fields are always written after a dot, so they can be reserved words
+    If Not pvIsToken(ucsTokName) And Not (eKind = ucsNodField And pvIsToken(ucsTokKeyword)) Then
         pvFail ucsErrExpected, Param:="name"
         Exit Function
     End If
     lNode = pvAddNode(eKind, m_lToken)
     m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
-    eType = m_uTree.Tokens(m_lToken).DataType
+    m_uTree.Nodes(lNode).DataType = m_uTree.Tokens(m_lToken).DataType
+    m_uTree.Nodes(lNode).Flags = eFlags
     m_lToken = m_lToken + 1
-    If pvIsToken(ucsTokOpenParen) Then
-        pvFail ucsErrNotSupported, Param:="Array"
-    ElseIf pvIsKeyword(ucsKwdAs) Then
-        If eType <> ucsTypNone Then
-            pvFail ucsErrUnexpected, Param:="As"
-        Else
-            m_lToken = m_lToken + 1
-            eType = pvParseType()
-        End If
+    If eKind <> ucsNodConstant And pvIsToken(ucsTokOpenParen) Then
+        m_uTree.Nodes(lNode).Flags = eFlags Or ucsFlgArray
+        m_uTree.Nodes(lNode).Bounds = pvParseBounds()
     End If
-    m_uTree.Nodes(lNode).DataType = eType
+    pvParseAsType lNode
     pvParseTypedName = lNode
 End Function
 
-Private Function pvParseType() As UcsDataTypeEnum
-    Dim eType           As UcsDataTypeEnum
+'--- the bounds of one dimension are the upper one, or the lower and the upper one
+Private Function pvParseBounds() As Long
+    Dim lNode           As Long
+    Dim lItem           As Long
 
-    eType = ucsTypNone
-    If pvIsToken(ucsTokKeyword) Then
-        eType = GetKeywordType(m_uTree.Tokens(m_lToken).NameId)
-        Select Case m_uTree.Tokens(m_lToken).NameId
-        Case ucsKwdObject, ucsKwdVariant, ucsKwdLongPtr, ucsKwdNew
-            pvFail ucsErrNotSupported, Param:=pvGetTokenText(m_lToken)
-        End Select
+    lNode = pvAddNode(ucsNodBounds, m_lToken)
+    m_lToken = m_lToken + 1
+    If Not pvAcceptToken(ucsTokCloseParen) Then
+        Do
+            lItem = pvAddNode(ucsNodBound, m_lToken)
+            pvAddChild lNode, lItem
+            pvAddChild lItem, pvParseExpression(1)
+            If pvAcceptKeyword(ucsKwdTo) Then
+                pvAddChild lItem, pvParseExpression(1)
+            End If
+        Loop While pvAcceptToken(ucsTokComma)
+        pvExpectToken ucsTokCloseParen, ")"
     End If
-    If eType <> ucsTypNone Then
-        m_lToken = m_lToken + 1
-    ElseIf pvIsToken(ucsTokName) Then
-        pvFail ucsErrUnknownType, Param:=pvGetTokenText(m_lToken)
-    Else
-        pvFail ucsErrExpected, Param:="type"
-    End If
-    pvParseType = eType
+    pvParseBounds = lNode
 End Function
 
-Private Sub pvParseProcedure(ByVal lParent As Long)
+Private Sub pvParseAsType(ByVal lNode As Long)
+    Dim lType           As Long
+
+    If Not pvIsKeyword(ucsKwdAs) Or m_bFailed Then
+        Exit Sub
+    End If
+    If m_uTree.Nodes(lNode).DataType <> ucsTypNone Then
+        pvFail ucsErrUnexpected, Param:="As"
+        Exit Sub
+    End If
+    m_lToken = m_lToken + 1
+    If pvAcceptKeyword(ucsKwdNew) Then
+        m_uTree.Nodes(lNode).Flags = m_uTree.Nodes(lNode).Flags Or ucsFlgNew
+    End If
+    lType = pvParseTypeName()
+    If lType <> 0 Then
+        m_uTree.Nodes(lNode).TypeNode = lType
+        m_uTree.Nodes(lNode).DataType = m_uTree.Nodes(lType).DataType
+    End If
+End Sub
+
+'--- built-in types have DataType, others NameId, and fixed-length strings the length as a child
+Private Function pvParseTypeName() As Long
+    Dim lNode           As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lPath           As Long
+
+    '--- no node after an error
+    lNode = pvAddNode(ucsNodTypeName, m_lToken)
+    eType = ucsTypNone
+    If pvIsToken(ucsTokName) Then
+        lPath = pvParsePath(ucsPthName)
+        m_uTree.Nodes(lNode).NameId = m_uTree.Nodes(lPath).NameId
+        pvAddChild lNode, lPath
+    Else
+        If pvIsToken(ucsTokKeyword) Then
+            eType = GetKeywordType(m_uTree.Tokens(m_lToken).NameId)
+        End If
+        If eType = ucsTypNone Then
+            pvFail ucsErrExpected, Param:="type"
+            Exit Function
+        End If
+        m_lToken = m_lToken + 1
+        If eType = ucsTypStr Then
+            If pvAcceptToken(ucsTokMultiply) Then
+                pvAddChild lNode, pvParsePrimary()
+                eType = ucsTypNone
+            End If
+        End If
+    End If
+    m_uTree.Nodes(lNode).DataType = eType
+    pvParseTypeName = lNode
+End Function
+
+Private Sub pvCheckHasType(ByVal lNode As Long)
+    If m_uTree.Nodes(lNode).DataType = ucsTypNone And m_uTree.Nodes(lNode).TypeNode = 0 Then
+        pvFail ucsErrMissingType, Param:=GetNameText(m_uTree.Nodes(lNode).NameId)
+    End If
+End Sub
+
+Private Sub pvParseProcedure(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
     Dim lStart          As Long
     Dim eKeyword        As UcsKeywordEnum
     Dim lNode           As Long
@@ -202,25 +342,23 @@ Private Sub pvParseProcedure(ByVal lParent As Long)
     lStart = m_lToken
     eKeyword = m_uTree.Tokens(m_lToken).NameId
     m_lToken = m_lToken + 1
+    If eKeyword = ucsKwdProperty Then
+        If pvAcceptKeyword(ucsKwdLet) Then
+            eFlags = eFlags Or ucsFlgLet
+        ElseIf pvAcceptKeyword(ucsKwdSet) Then
+            eFlags = eFlags Or ucsFlgSet
+        ElseIf pvAcceptWord("get") Then
+            eFlags = eFlags Or ucsFlgGet
+        Else
+            pvFail ucsErrExpected, Param:="Get, Let or Set"
+        End If
+    End If
     lNode = pvAddNode(ucsNodProcedure, lStart)
     m_uTree.Nodes(lNode).DataType = ucsTypNone
+    m_uTree.Nodes(lNode).Flags = eFlags
     pvAddChild lParent, lNode
     If pvIsToken(ucsTokName) Then
-        m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
-        m_uTree.Nodes(lNode).Token = m_lToken
-        m_uTree.Nodes(lNode).DataType = m_uTree.Tokens(m_lToken).DataType
-        m_lToken = m_lToken + 1
-        If pvAcceptToken(ucsTokOpenParen) Then
-            pvParseParameters lNode
-        End If
-        If eKeyword = ucsKwdFunction Then
-            If pvAcceptKeyword(ucsKwdAs) Then
-                m_uTree.Nodes(lNode).DataType = pvParseType()
-            End If
-            If m_uTree.Nodes(lNode).DataType = ucsTypNone Then
-                pvFail ucsErrMissingType, Param:=GetNameText(m_uTree.Nodes(lNode).NameId)
-            End If
-        End If
+        pvParseSignature lNode, eKeyword = ucsKwdFunction Or (eFlags And ucsFlgGet) <> 0
     Else
         pvFail ucsErrExpected, Param:="name"
     End If
@@ -237,35 +375,263 @@ Private Sub pvParseProcedure(ByVal lParent As Long)
     pvExpectEnd eKeyword, lStart
 End Sub
 
+Private Sub pvParseSignature(ByVal lNode As Long, ByVal bHasResult As Boolean)
+    m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+    m_uTree.Nodes(lNode).Token = m_lToken
+    m_uTree.Nodes(lNode).DataType = m_uTree.Tokens(m_lToken).DataType
+    m_lToken = m_lToken + 1
+    If pvAcceptWord("cdecl") Then
+        m_uTree.Nodes(lNode).Flags = m_uTree.Nodes(lNode).Flags Or ucsFlgCDecl
+    End If
+    If m_uTree.Nodes(lNode).Kind = ucsNodDeclare Then
+        If pvAcceptWord("lib") Then
+            pvAddChild lNode, pvParseLibraryName()
+        Else
+            pvFail ucsErrExpected, Param:="Lib"
+        End If
+        If pvAcceptWord("alias") Then
+            pvAddChild lNode, pvParseLibraryName()
+        End If
+    End If
+    If pvAcceptToken(ucsTokOpenParen) Then
+        pvParseParameters lNode
+    End If
+    If bHasResult Then
+        pvParseAsType lNode
+        If m_uTree.Nodes(lNode).TypeNode <> 0 And pvAcceptToken(ucsTokOpenParen) Then
+            pvExpectToken ucsTokCloseParen, ")"
+            m_uTree.Nodes(lNode).Flags = m_uTree.Nodes(lNode).Flags Or ucsFlgArray
+        End If
+        pvCheckHasType lNode
+    End If
+End Sub
+
+Private Function pvParseLibraryName() As Long
+    If pvIsToken(ucsTokName) Then
+        pvParseLibraryName = pvParsePath(ucsPthName)
+    ElseIf pvIsToken(ucsTokLiteral) Then
+        pvParseLibraryName = pvParsePrimary()
+    Else
+        pvFail ucsErrExpected, Param:="name of a file"
+    End If
+End Function
+
 Private Sub pvParseParameters(ByVal lParent As Long)
-    Dim bByVal          As Boolean
+    Dim eFlags          As UcsNodeFlagEnum
     Dim lNode           As Long
 
     If pvAcceptToken(ucsTokCloseParen) Then
         Exit Sub
     End If
     Do
-        If pvIsKeyword(ucsKwdOptional) Or pvIsKeyword(ucsKwdParamArray) Then
-            pvFail ucsErrNotSupported, Param:=pvGetTokenText(m_lToken)
-            Exit Sub
+        eFlags = 0
+        If pvAcceptKeyword(ucsKwdOptional) Then
+            eFlags = ucsFlgOptional
         End If
-        bByVal = pvAcceptKeyword(ucsKwdByVal)
-        If Not bByVal Then
-            pvAcceptKeyword ucsKwdByRef
+        If pvAcceptKeyword(ucsKwdByVal) Then
+            eFlags = eFlags Or ucsFlgByVal
+        ElseIf Not pvAcceptKeyword(ucsKwdByRef) Then
+            If pvAcceptKeyword(ucsKwdParamArray) Then
+                eFlags = eFlags Or ucsFlgParamArray
+            End If
         End If
-        lNode = pvParseTypedName(ucsNodParameter)
+        lNode = pvParseTypedName(ucsNodParameter, eFlags)
         If lNode = 0 Then
             Exit Sub
         End If
-        If bByVal Then
-            m_uTree.Nodes(lNode).Flags = ucsFlgByVal
-        End If
         pvAddChild lParent, lNode
-        If m_uTree.Nodes(lNode).DataType = ucsTypNone Then
-            pvFail ucsErrMissingType, Param:=GetNameText(m_uTree.Nodes(lNode).NameId)
+        pvCheckHasType lNode
+        If pvAcceptToken(ucsTokEqual) Then
+            If (eFlags And ucsFlgOptional) = 0 Then
+                pvFail ucsErrUnexpected, Param:="="
+            End If
+            pvAddChild lNode, pvParseExpression(1)
         End If
     Loop While pvAcceptToken(ucsTokComma)
     pvExpectToken ucsTokCloseParen, ")"
+End Sub
+
+'--- the children are the names of the library and of the function, then the parameters
+Private Sub pvParseDeclare(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
+    Dim lNode           As Long
+    Dim bHasResult      As Boolean
+
+    m_lToken = m_lToken + 1
+    Do
+        If pvAcceptWord("ansi") Then
+            eFlags = eFlags Or ucsFlgAnsi
+        ElseIf Not pvAcceptWord("ptrsafe") Then
+            Exit Do
+        End If
+    Loop
+    bHasResult = pvAcceptKeyword(ucsKwdFunction)
+    If Not bHasResult Then
+        pvExpectKeyword ucsKwdSub, "Function or Sub"
+    End If
+    If Not pvIsToken(ucsTokName) Then
+        pvFail ucsErrExpected, Param:="name"
+        Exit Sub
+    End If
+    lNode = pvAddNode(ucsNodDeclare, m_lToken)
+    m_uTree.Nodes(lNode).Flags = eFlags
+    pvAddChild lParent, lNode
+    pvParseSignature lNode, bHasResult
+End Sub
+
+'--- Type and Enum
+Private Sub pvParseMembers(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum, ByVal eKind As UcsNodeEnum, ByVal eKeyword As UcsKeywordEnum)
+    Dim lStart          As Long
+    Dim lNode           As Long
+    Dim lMember         As Long
+
+    lStart = m_lToken
+    m_lToken = m_lToken + 1
+    lNode = pvAddNode(eKind, m_lToken)
+    m_uTree.Nodes(lNode).Flags = eFlags
+    pvAddChild lParent, lNode
+    If pvIsToken(ucsTokName) Then
+        m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+        m_lToken = m_lToken + 1
+    Else
+        pvFail ucsErrExpected, Param:="name"
+    End If
+    pvFinishStatement
+    Do While Not pvIsKeyword(ucsKwdEnd) And Not pvIsToken(ucsTokEndOfFile)
+        If Not pvSkipSeparator() Then
+            If pvIsKeyword(ucsKwdPublic) Or pvIsKeyword(ucsKwdPrivate) Or pvIsKeyword(ucsKwdSub) Or pvIsKeyword(ucsKwdFunction) Then
+                Exit Do
+            End If
+            lMember = pvParseTypedName(IIf(eKind = ucsNodType, ucsNodField, ucsNodConstant), eFlags)
+            If lMember <> 0 Then
+                pvAddChild lNode, lMember
+                If eKind = ucsNodType Then
+                    pvCheckHasType lMember
+                Else
+                    m_uTree.Nodes(lMember).DataType = ucsTypLong
+                    If pvAcceptToken(ucsTokEqual) Then
+                        pvAddChild lMember, pvParseExpression(1)
+                    End If
+                End If
+            End If
+            pvFinishStatement
+        End If
+    Loop
+    m_uTree.Nodes(lNode).EndToken = m_lToken
+    pvExpectEnd eKeyword, lStart
+End Sub
+
+Private Sub pvParseClass(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
+    Dim lStart          As Long
+    Dim lNode           As Long
+
+    lStart = m_lToken
+    m_lToken = m_lToken + 1
+    lNode = pvAddNode(ucsNodClass, m_lToken)
+    m_uTree.Nodes(lNode).Flags = eFlags
+    pvAddChild lParent, lNode
+    If pvIsToken(ucsTokName) Then
+        m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+        m_lToken = m_lToken + 1
+    Else
+        pvFail ucsErrExpected, Param:="name"
+    End If
+    pvFinishStatement
+    Do While Not pvIsToken(ucsTokEndOfFile) And Not pvIsKeyword(ucsKwdClass)
+        If pvIsKeyword(ucsKwdEnd) And m_uTree.Tokens(m_lToken + 1).NameId = ucsKwdClass Then
+            Exit Do
+        ElseIf Not pvSkipSeparator() Then
+            pvParseModuleStatement lNode
+            pvDropPendingNext
+            pvFinishStatement
+        End If
+    Loop
+    m_uTree.Nodes(lNode).EndToken = m_lToken
+    pvExpectEnd ucsKwdClass, lStart
+End Sub
+
+Private Sub pvParseEvent(ByVal lParent As Long)
+    Dim lNode           As Long
+
+    m_lToken = m_lToken + 1
+    If Not pvIsToken(ucsTokName) Then
+        pvFail ucsErrExpected, Param:="name"
+        Exit Sub
+    End If
+    lNode = pvAddNode(ucsNodEvent, m_lToken)
+    pvAddChild lParent, lNode
+    pvParseSignature lNode, False
+End Sub
+
+Private Sub pvParseImplements(ByVal lParent As Long)
+    Dim lNode           As Long
+
+    lNode = pvAddNode(ucsNodImplements, m_lToken)
+    m_lToken = m_lToken + 1
+    m_uTree.Nodes(lNode).TypeNode = pvParseTypeName()
+    pvAddChild lParent, lNode
+End Sub
+
+Private Sub pvParseImport(ByVal lParent As Long)
+    Dim lNode           As Long
+
+    lNode = pvAddNode(ucsNodImport, m_lToken)
+    m_lToken = m_lToken + 1
+    If pvAcceptWord("library") Then
+        m_uTree.Nodes(lNode).Flags = ucsFlgLibrary
+    End If
+    If Not pvIsToken(ucsTokLiteral) Or m_uTree.Tokens(m_lToken).DataType <> ucsTypStr Then
+        pvFail ucsErrExpected, Param:="name of a file"
+        Exit Sub
+    End If
+    m_uTree.Nodes(lNode).Value = m_uTree.Tokens(m_lToken).Value
+    m_lToken = m_lToken + 1
+    If pvAcceptKeyword(ucsKwdAs) Then
+        If pvIsToken(ucsTokName) Then
+            m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+            m_lToken = m_lToken + 1
+        Else
+            pvFail ucsErrExpected, Param:="name"
+        End If
+    End If
+    pvAddChild lParent, lNode
+End Sub
+
+Private Sub pvParseOption(ByVal lParent As Long)
+    Dim lNode           As Long
+
+    m_lToken = m_lToken + 1
+    If pvAcceptWord("explicit") Then
+        Exit Sub
+    End If
+    lNode = pvAddNode(ucsNodOption, m_lToken)
+    m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+    If pvAcceptWord("base") Then
+        m_uTree.Nodes(lNode).Value = 0
+        If pvIsToken(ucsTokLiteral) Then
+            m_uTree.Nodes(lNode).Value = m_uTree.Tokens(m_lToken).Value
+        End If
+        If Not pvIsToken(ucsTokLiteral) Or (m_uTree.Nodes(lNode).Value <> 0 And m_uTree.Nodes(lNode).Value <> 1) Then
+            pvFail ucsErrExpected, Param:="0 or 1"
+            Exit Sub
+        End If
+        m_lToken = m_lToken + 1
+    ElseIf pvAcceptWord("compare") Then
+        m_uTree.Nodes(lNode).Value = pvIsWord("text")
+        If Not pvAcceptWord("text") And Not pvAcceptWord("binary") Then
+            pvFail ucsErrExpected, Param:="Binary or Text"
+        End If
+    ElseIf pvAcceptKeyword(ucsKwdDeclare) Then
+        If Not pvAcceptWord("ansi") Then
+            pvFail ucsErrExpected, Param:="Ansi"
+        End If
+    ElseIf pvAcceptKeyword(ucsKwdPrivate) Then
+        If Not pvAcceptWord("module") Then
+            pvFail ucsErrExpected, Param:="Module"
+        End If
+    Else
+        pvFail ucsErrExpected, Param:="Explicit, Base, Compare, Declare or Private"
+    End If
+    pvAddChild lParent, lNode
 End Sub
 
 '--- statements
@@ -284,7 +650,9 @@ Private Function pvIsBlockEnd() As Boolean
         pvIsBlockEnd = True
     ElseIf pvIsToken(ucsTokKeyword) Then
         Select Case m_uTree.Tokens(m_lToken).NameId
-        Case ucsKwdElse, ucsKwdElseIf, ucsKwdNext, ucsKwdLoop, ucsKwdWend, ucsKwdSub, ucsKwdFunction, ucsKwdPublic, ucsKwdPrivate
+        Case ucsKwdElse, ucsKwdElseIf, ucsKwdNext, ucsKwdLoop, ucsKwdWend, ucsKwdCase, ucsKwdSub, ucsKwdFunction, ucsKwdPublic, ucsKwdPrivate
+            pvIsBlockEnd = True
+        Case ucsKwdFriend, ucsKwdProperty, ucsKwdDeclare, ucsKwdType, ucsKwdEnum, ucsKwdClass, ucsKwdEvent, ucsKwdImplements, ucsKwdImport, ucsKwdOption
             pvIsBlockEnd = True
         Case ucsKwdEnd
             pvIsBlockEnd = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokKeyword)
@@ -295,8 +663,13 @@ End Function
 Private Sub pvParseStatement(ByVal lBlock As Long)
     Dim lNode           As Long
 
-    If pvIsToken(ucsTokName) Then
-        pvParseAssignOrCall lBlock
+    If pvParseLabel(lBlock) Or pvParseAttribute(lBlock) Then
+        Exit Sub
+    End If
+    If pvIsPathStart() Then
+        If Not pvParseWordStatement(lBlock) Then
+            pvParseAssignOrCall lBlock, 0
+        End If
         Exit Sub
     End If
     If Not pvIsToken(ucsTokKeyword) Then
@@ -306,62 +679,164 @@ Private Sub pvParseStatement(ByVal lBlock As Long)
     Select Case m_uTree.Tokens(m_lToken).NameId
     Case ucsKwdDim
         m_lToken = m_lToken + 1
-        pvParseVariables lBlock
+        pvParseVariables lBlock, 0
+    Case ucsKwdStatic
+        m_lToken = m_lToken + 1
+        pvParseVariables lBlock, ucsFlgStatic
     Case ucsKwdConst
         m_lToken = m_lToken + 1
-        pvParseConstants lBlock
+        pvParseConstants lBlock, 0
     Case ucsKwdLet
         m_lToken = m_lToken + 1
-        pvParseAssignOrCall lBlock
-    Case ucsKwdCall
+        pvParseAssignOrCall lBlock, ucsFlgLet
+    Case ucsKwdSet
         m_lToken = m_lToken + 1
-        lNode = pvAddNode(ucsNodCallStatement, m_lToken)
-        pvAddChild lNode, pvParsePrimary()
+        pvParseAssignOrCall lBlock, ucsFlgSet
+    Case ucsKwdCall, ucsKwdRaiseEvent
+        lNode = pvAddNode(IIf(pvIsKeyword(ucsKwdCall), ucsNodCallStatement, ucsNodRaiseEvent), m_lToken + 1)
+        m_lToken = m_lToken + 1
+        pvAddChild lNode, pvParsePath(ucsPthValue)
         pvAddChild lBlock, lNode
     Case ucsKwdIf
         pvParseIf lBlock
+    Case ucsKwdSelect
+        pvParseSelect lBlock
     Case ucsKwdFor
         pvParseFor lBlock
     Case ucsKwdDo
         pvParseDo lBlock
     Case ucsKwdWhile
         pvParseWhile lBlock
+    Case ucsKwdWith
+        pvParseWith lBlock
     Case ucsKwdExit
         pvParseExit lBlock
     Case ucsKwdEnd
         pvAddChild lBlock, pvAddNode(ucsNodEnd, m_lToken)
         m_lToken = m_lToken + 1
-    Case ucsKwdElse, ucsKwdElseIf, ucsKwdNext, ucsKwdLoop, ucsKwdWend
-        pvFailUnexpected
+    Case ucsKwdOn
+        pvParseOnError lBlock
+    Case ucsKwdResume, ucsKwdGoTo
+        pvParseJump lBlock
+    Case ucsKwdReDim
+        pvParseReDim lBlock
     Case Else
-        pvFail ucsErrNotSupported, Param:=pvGetTokenText(m_lToken)
+        pvFailUnexpected
     End Select
 End Sub
 
-Private Sub pvParseAssignOrCall(ByVal lBlock As Long)
+'--- a name with a colon or a number, only at the start of a line
+Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
+    Dim lNode           As Long
+
+    If m_lToken > 1 Then
+        If m_uTree.Tokens(m_lToken - 1).Kind <> ucsTokEndOfLine Then
+            Exit Function
+        End If
+    End If
+    If pvIsToken(ucsTokName) Then
+        If m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokColon Then
+            Exit Function
+        End If
+    ElseIf Not pvIsLineNumber() Then
+        Exit Function
+    End If
+    lNode = pvAddNode(ucsNodLabel, m_lToken)
+    m_uTree.Nodes(lNode).NameId = pvParseLabelName()
+    pvAddChild lBlock, lNode
+    If Not pvIsStatementEnd() Then
+        pvParseStatement lBlock
+    End If
+    pvParseLabel = True
+End Function
+
+Private Function pvIsLineNumber() As Boolean
+    If pvIsToken(ucsTokLiteral) Then
+        Select Case m_uTree.Tokens(m_lToken).DataType
+        Case ucsTypInt, ucsTypLong
+            pvIsLineNumber = True
+        End Select
+    End If
+End Function
+
+Private Function pvParseLabelName() As Long
+    If pvIsLineNumber() Then
+        pvParseLabelName = InternName(CStr(m_uTree.Tokens(m_lToken).Value))
+    ElseIf pvIsToken(ucsTokName) Then
+        pvParseLabelName = m_uTree.Tokens(m_lToken).NameId
+    Else
+        pvFail ucsErrExpected, Param:="label"
+        Exit Function
+    End If
+    m_lToken = m_lToken + 1
+End Function
+
+'--- statements that start with a word that is not reserved
+Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
+    Dim lNode           As Long
+
+    If Not pvIsToken(ucsTokName) Then
+        Exit Function
+    End If
+    If pvIsWord("stop") And m_uTree.Tokens(m_lToken + 1).Kind <= ucsTokColon Then
+        pvAddChild lBlock, pvAddNode(ucsNodStop, m_lToken)
+        m_lToken = m_lToken + 1
+        pvParseWordStatement = True
+        Exit Function
+    End If
+    Select Case m_uTree.Tokens(m_lToken + 1).Kind
+    Case ucsTokName, ucsTokKeyword
+        pvParseWordStatement = True
+    Case ucsTokDot, ucsTokBang
+        pvParseWordStatement = Not pvIsAttached(m_lToken + 1)
+    End Select
+    If Not pvParseWordStatement Then
+        Exit Function
+    End If
+    If pvIsWord("erase") Then
+        lNode = pvAddNode(ucsNodErase, m_lToken)
+        pvAddChild lBlock, lNode
+        m_lToken = m_lToken + 1
+        Do
+            pvAddChild lNode, pvParsePath(ucsPthValue)
+        Loop While pvAcceptToken(ucsTokComma)
+    ElseIf pvAcceptWord("lset") Then
+        pvParseAssignOrCall lBlock, ucsFlgLeft
+    ElseIf pvAcceptWord("rset") Then
+        pvParseAssignOrCall lBlock, ucsFlgRight
+    Else
+        pvParseWordStatement = False
+    End If
+End Function
+
+Private Sub pvParseAssignOrCall(ByVal lBlock As Long, ByVal eFlags As UcsNodeFlagEnum)
     Dim lStart          As Long
     Dim lTarget         As Long
     Dim lNode           As Long
 
     lStart = m_lToken
-    If Not pvIsToken(ucsTokName) Then
-        pvFail ucsErrExpected, Param:="name"
-        Exit Sub
-    End If
-    lTarget = pvParseNamePath()
-    If pvIsToken(ucsTokOpenParen) And pvIsIndexed(m_lToken) Then
-        pvFail ucsErrNotSupported, Param:="Array"
+    lTarget = pvParsePath(ucsPthTarget)
+    If lTarget = 0 Then
         Exit Sub
     End If
     If pvAcceptToken(ucsTokEqual) Then
         lNode = pvAddNode(ucsNodAssign, lStart)
+        m_uTree.Nodes(lNode).Flags = eFlags
         pvAddChild lNode, lTarget
         pvAddChild lNode, pvParseExpression(1)
+    ElseIf eFlags <> 0 Then
+        pvFail ucsErrExpected, Param:="="
+        Exit Sub
     Else
-        lNode = pvAddNode(ucsNodCall, lStart)
-        pvAddChild lNode, lTarget
-        If Not pvIsStatementEnd() Then
-            pvParseArguments lNode
+        lNode = lTarget
+        If m_uTree.Nodes(lTarget).Kind <> ucsNodCall Or Not pvIsStatementEnd() Then
+            lNode = pvAddNode(ucsNodCall, m_uTree.Nodes(lTarget).Token)
+            pvAddChild lNode, lTarget
+            If pvIsPrint(lTarget) Then
+                pvParsePrintItems lNode
+            ElseIf Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) Then
+                pvParseArguments lNode
+            End If
         End If
         lTarget = lNode
         lNode = pvAddNode(ucsNodCallStatement, lStart)
@@ -370,7 +845,33 @@ Private Sub pvParseAssignOrCall(ByVal lBlock As Long)
     pvAddChild lBlock, lNode
 End Sub
 
-Private Function pvIsIndexed(ByVal lToken As Long) As Boolean
+Private Function pvIsPrint(ByVal lNode As Long) As Boolean
+    If m_uTree.Nodes(lNode).Kind = ucsNodMember And LCase$(GetNameText(m_uTree.Nodes(lNode).NameId)) = "print" Then
+        pvIsPrint = (LCase$(GetNameText(m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId)) = "debug")
+    End If
+End Function
+
+'--- an omitted argument stands for a comma
+Private Sub pvParsePrintItems(ByVal lCall As Long)
+    Dim eFlags          As UcsNodeFlagEnum
+
+    Do While Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) And Not m_bFailed
+        If pvIsToken(ucsTokComma) Then
+            pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
+            m_lToken = m_lToken + 1
+            eFlags = ucsFlgNoNewLine
+        ElseIf pvAcceptToken(ucsTokSemicolon) Then
+            eFlags = ucsFlgNoNewLine
+        Else
+            pvAddChild lCall, pvParseExpression(1)
+            eFlags = 0
+        End If
+    Loop
+    m_uTree.Nodes(lCall).Flags = eFlags Or ucsFlgPrint
+End Sub
+
+'--- finds what follows the closing parenthesis
+Private Function pvGetTokenAfterParens(ByVal lToken As Long) As Long
     Dim lDepth          As Long
 
     Do
@@ -380,12 +881,168 @@ Private Function pvIsIndexed(ByVal lToken As Long) As Boolean
         Case ucsTokCloseParen
             lDepth = lDepth - 1
         Case ucsTokEndOfLine, ucsTokEndOfFile
+            pvGetTokenAfterParens = lToken
             Exit Function
         End Select
         lToken = lToken + 1
     Loop While lDepth > 0
-    pvIsIndexed = (m_uTree.Tokens(lToken).Kind = ucsTokEqual)
+    pvGetTokenAfterParens = lToken
 End Function
+
+Private Sub pvParseSelect(ByVal lBlock As Long)
+    Dim lStart          As Long
+    Dim lNode           As Long
+    Dim lCase           As Long
+    Dim lBody           As Long
+
+    lStart = m_lToken
+    lNode = pvAddNode(ucsNodSelect, lStart)
+    pvAddChild lBlock, lNode
+    m_lToken = m_lToken + 1
+    If pvExpectKeyword(ucsKwdCase, "Case") Then
+        pvAddChild lNode, pvParseExpression(1)
+    End If
+    pvFinishStatement
+    Do While Not pvIsToken(ucsTokEndOfFile) And Not m_bNextPending
+        If pvIsKeyword(ucsKwdCase) Then
+            '--- the children are the conditions, none for Case Else, and the block
+            lCase = pvAddNode(ucsNodCase, m_lToken)
+            pvAddChild lNode, lCase
+            m_lToken = m_lToken + 1
+            If Not pvAcceptKeyword(ucsKwdElse) Then
+                Do
+                    pvAddChild lCase, pvParseCaseItem()
+                Loop While pvAcceptToken(ucsTokComma)
+            End If
+            pvFinishStatement
+            lBody = pvAddNode(ucsNodBlock, m_lToken)
+            pvAddChild lCase, lBody
+            pvParseBlock lBody
+        ElseIf pvIsBlockEnd() Then
+            Exit Do
+        ElseIf Not pvSkipSeparator() Then
+            pvFail ucsErrExpected, Param:="Case"
+            pvFinishStatement
+        End If
+    Loop
+    m_uTree.Nodes(lNode).EndToken = m_lToken
+    pvExpectEnd ucsKwdSelect, lStart
+End Sub
+
+'--- the operator is Eq with one value or with the bounds of a range
+Private Function pvParseCaseItem() As Long
+    Dim lNode           As Long
+    Dim eOperator       As UcsOperatorEnum
+    Dim lPriority       As Long
+
+    lNode = pvAddNode(ucsNodCaseItem, m_lToken)
+    pvAcceptKeyword ucsKwdIs
+    eOperator = pvGetOperator(lPriority)
+    If eOperator >= ucsOprEq And eOperator <= ucsOprGe Then
+        m_lToken = m_lToken + 1
+        m_uTree.Nodes(lNode).Operator = eOperator
+        pvAddChild lNode, pvParseExpression(1)
+    Else
+        m_uTree.Nodes(lNode).Operator = ucsOprEq
+        pvAddChild lNode, pvParseExpression(1)
+        If pvAcceptKeyword(ucsKwdTo) Then
+            pvAddChild lNode, pvParseExpression(1)
+        End If
+    End If
+    pvParseCaseItem = lNode
+End Function
+
+Private Sub pvParseWith(ByVal lBlock As Long)
+    Dim lStart          As Long
+    Dim lNode           As Long
+    Dim lBody           As Long
+
+    lStart = m_lToken
+    lNode = pvAddNode(ucsNodWith, lStart)
+    pvAddChild lBlock, lNode
+    m_lToken = m_lToken + 1
+    '--- the block comes first, because the expression can be missing after an error
+    lBody = pvAddNode(ucsNodBlock, m_lToken)
+    pvAddChild lNode, lBody
+    pvAddChild lNode, pvParseExpression(1)
+    pvFinishStatement
+    pvParseBlock lBody
+    m_uTree.Nodes(lNode).EndToken = m_lToken
+    pvExpectEnd ucsKwdWith, lStart
+End Sub
+
+'--- without a label errors are not handled
+Private Sub pvParseOnError(ByVal lBlock As Long)
+    Dim lNode           As Long
+
+    lNode = pvAddNode(ucsNodOnError, m_lToken)
+    m_lToken = m_lToken + 1
+    If Not pvAcceptWord("error") Then
+        pvFail ucsErrExpected, Param:="Error"
+        Exit Sub
+    End If
+    If pvAcceptKeyword(ucsKwdResume) Then
+        pvExpectKeyword ucsKwdNext, "Next"
+        m_uTree.Nodes(lNode).Flags = ucsFlgNext
+    ElseIf pvExpectKeyword(ucsKwdGoTo, "GoTo or Resume Next") Then
+        pvAcceptToken ucsTokMinus
+        m_uTree.Nodes(lNode).NameId = pvParseLabelOrZero()
+    End If
+    pvAddChild lBlock, lNode
+End Sub
+
+Private Function pvParseLabelOrZero() As Long
+    If pvIsLineNumber() Then
+        If m_uTree.Tokens(m_lToken).Value = 0 Or m_uTree.Tokens(m_lToken - 1).Kind = ucsTokMinus Then
+            m_lToken = m_lToken + 1
+            Exit Function
+        End If
+    End If
+    pvParseLabelOrZero = pvParseLabelName()
+End Function
+
+'--- GoTo and Resume
+Private Sub pvParseJump(ByVal lBlock As Long)
+    Dim lNode           As Long
+
+    If pvAcceptKeyword(ucsKwdGoTo) Then
+        lNode = pvAddNode(ucsNodGoTo, m_lToken - 1)
+        m_uTree.Nodes(lNode).NameId = pvParseLabelName()
+    Else
+        lNode = pvAddNode(ucsNodResume, m_lToken)
+        m_lToken = m_lToken + 1
+        If pvAcceptKeyword(ucsKwdNext) Then
+            m_uTree.Nodes(lNode).Flags = ucsFlgNext
+        ElseIf Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) Then
+            m_uTree.Nodes(lNode).NameId = pvParseLabelOrZero()
+        End If
+    End If
+    pvAddChild lBlock, lNode
+End Sub
+
+Private Sub pvParseReDim(ByVal lBlock As Long)
+    Dim lNode           As Long
+    Dim lItem           As Long
+
+    lNode = pvAddNode(ucsNodReDim, m_lToken)
+    m_lToken = m_lToken + 1
+    If pvAcceptKeyword(ucsKwdPreserve) Then
+        m_uTree.Nodes(lNode).Flags = ucsFlgPreserve
+    End If
+    pvAddChild lBlock, lNode
+    Do
+        lItem = pvAddNode(ucsNodReDimItem, m_lToken)
+        m_uTree.Nodes(lItem).DataType = ucsTypNone
+        pvAddChild lNode, lItem
+        pvAddChild lItem, pvParsePath(ucsPthReDim)
+        If Not pvIsToken(ucsTokOpenParen) Then
+            pvFail ucsErrExpected, Param:="("
+            Exit Do
+        End If
+        m_uTree.Nodes(lItem).Bounds = pvParseBounds()
+        pvParseAsType lItem
+    Loop While pvAcceptToken(ucsTokComma)
+End Sub
 
 Private Sub pvParseIf(ByVal lBlock As Long)
     Dim lStart          As Long
@@ -447,6 +1104,7 @@ End Sub
 
 Private Sub pvParseInlineBlock(ByVal lBranch As Long)
     Dim lBlock          As Long
+    Dim lNode           As Long
 
     lBlock = pvAddNode(ucsNodBlock, m_lToken)
     pvAddChild lBranch, lBlock
@@ -454,7 +1112,12 @@ Private Sub pvParseInlineBlock(ByVal lBranch As Long)
         If pvIsToken(ucsTokEndOfLine) Or pvIsToken(ucsTokEndOfFile) Or pvIsKeyword(ucsKwdElse) Then
             Exit Do
         End If
-        If Not pvAcceptToken(ucsTokColon) Then
+        If pvIsLineNumber() Then
+            '--- a line number stands for GoTo
+            lNode = pvAddNode(ucsNodGoTo, m_lToken)
+            m_uTree.Nodes(lNode).NameId = pvParseLabelName()
+            pvAddChild lBlock, lNode
+        ElseIf Not pvAcceptToken(ucsTokColon) Then
             pvParseStatement lBlock
             If Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) Then
                 pvFail ucsErrExpected, Param:="end of statement"
@@ -474,7 +1137,7 @@ Private Sub pvParseFor(ByVal lBlock As Long)
     m_lToken = m_lToken + 1
     If pvIsToken(ucsTokName) Then
         '--- children are the variable, the block, start, end and optionally the step
-        pvAddChild lNode, pvParseNamePath()
+        pvAddChild lNode, pvParsePath(ucsPthName)
         lBody = pvAddNode(ucsNodBlock, m_lToken)
         pvAddChild lNode, lBody
         If pvExpectToken(ucsTokEqual, "=") Then
@@ -486,8 +1149,19 @@ Private Sub pvParseFor(ByVal lBlock As Long)
                 End If
             End If
         End If
-    ElseIf pvIsKeyword(ucsKwdEach) Then
-        pvFail ucsErrNotSupported, Param:="For Each"
+    ElseIf pvAcceptKeyword(ucsKwdEach) Then
+        '--- children are the variable, the block and the collection
+        m_uTree.Nodes(lNode).Kind = ucsNodForEach
+        If pvIsToken(ucsTokName) Then
+            pvAddChild lNode, pvParsePath(ucsPthName)
+        Else
+            pvFail ucsErrExpected, Param:="name"
+        End If
+        lBody = pvAddNode(ucsNodBlock, m_lToken)
+        pvAddChild lNode, lBody
+        If pvExpectKeyword(ucsKwdIn, "In") Then
+            pvAddChild lNode, pvParseExpression(1)
+        End If
     Else
         pvFail ucsErrExpected, Param:="name"
     End If
@@ -576,14 +1250,14 @@ Private Sub pvParseExit(ByVal lBlock As Long)
     m_lToken = m_lToken + 1
     If pvIsToken(ucsTokKeyword) Then
         Select Case m_uTree.Tokens(m_lToken).NameId
-        Case ucsKwdSub, ucsKwdFunction, ucsKwdFor, ucsKwdDo
+        Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty, ucsKwdFor, ucsKwdDo
             m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
             pvAddChild lBlock, lNode
             m_lToken = m_lToken + 1
             Exit Sub
         End Select
     End If
-    pvFail ucsErrExpected, Param:="Do, For, Function or Sub"
+    pvFail ucsErrExpected, Param:="Do, For, Function, Property or Sub"
 End Sub
 
 '--- expressions
@@ -627,36 +1301,46 @@ End Function
 
 Private Function pvParsePrimary() As Long
     Dim lNode           As Long
-    Dim lCall           As Long
 
     If pvIsToken(ucsTokLiteral) Then
         lNode = pvAddNode(ucsNodLiteral, m_lToken)
         m_uTree.Nodes(lNode).DataType = m_uTree.Tokens(m_lToken).DataType
         m_uTree.Nodes(lNode).Value = m_uTree.Tokens(m_lToken).Value
         m_lToken = m_lToken + 1
-    ElseIf pvIsKeyword(ucsKwdTrue) Or pvIsKeyword(ucsKwdFalse) Then
-        lNode = pvAddNode(ucsNodLiteral, m_lToken)
-        m_uTree.Nodes(lNode).DataType = ucsTypBool
-        m_uTree.Nodes(lNode).Value = pvIsKeyword(ucsKwdTrue)
-        m_lToken = m_lToken + 1
+    ElseIf pvIsPathStart() Then
+        lNode = pvParsePath(ucsPthValue)
     ElseIf pvIsToken(ucsTokOpenParen) Then
         lNode = pvAddNode(ucsNodParen, m_lToken)
         m_lToken = m_lToken + 1
         pvAddChild lNode, pvParseExpression(1)
         pvExpectToken ucsTokCloseParen, ")"
-    ElseIf pvIsToken(ucsTokName) Then
-        lNode = pvParseNamePath()
-        If pvIsToken(ucsTokOpenParen) Then
-            lCall = pvAddNode(ucsNodCall, m_uTree.Nodes(lNode).Token)
-            pvAddChild lCall, lNode
-            m_lToken = m_lToken + 1
-            If Not pvAcceptToken(ucsTokCloseParen) Then
-                pvParseArguments lCall
-                pvExpectToken ucsTokCloseParen, ")"
+    ElseIf pvIsToken(ucsTokKeyword) Then
+        lNode = pvAddNode(ucsNodLiteral, m_lToken)
+        m_uTree.Nodes(lNode).DataType = ucsTypNone
+        m_lToken = m_lToken + 1
+        Select Case m_uTree.Tokens(m_lToken - 1).NameId
+        Case ucsKwdTrue, ucsKwdFalse
+            m_uTree.Nodes(lNode).DataType = ucsTypBool
+            m_uTree.Nodes(lNode).Value = (m_uTree.Tokens(m_lToken - 1).NameId = ucsKwdTrue)
+        Case ucsKwdNothing
+            m_uTree.Nodes(lNode).Kind = ucsNodNothing
+        Case ucsKwdNew
+            m_uTree.Nodes(lNode).Kind = ucsNodNew
+            m_uTree.Nodes(lNode).TypeNode = pvParseTypeName()
+        Case ucsKwdTypeOf
+            m_uTree.Nodes(lNode).Kind = ucsNodTypeOf
+            pvAddChild lNode, pvParsePath(ucsPthValue)
+            If pvExpectKeyword(ucsKwdIs, "Is") Then
+                m_uTree.Nodes(lNode).TypeNode = pvParseTypeName()
             End If
-            lNode = lCall
-        End If
-    ElseIf pvIsStatementEnd() Or pvIsToken(ucsTokKeyword) Then
+        Case ucsKwdAddressOf
+            m_uTree.Nodes(lNode).Kind = ucsNodAddressOf
+            pvAddChild lNode, pvParsePath(ucsPthName)
+        Case Else
+            m_lToken = m_lToken - 1
+            pvFail ucsErrExpected, Param:="expression"
+        End Select
+    ElseIf pvIsStatementEnd() Then
         pvFail ucsErrExpected, Param:="expression"
     Else
         pvFailUnexpected
@@ -664,30 +1348,134 @@ Private Function pvParsePrimary() As Long
     pvParsePrimary = lNode
 End Function
 
-Private Function pvParseNamePath() As Long
-    Dim lNode           As Long
-    Dim lMember         As Long
+'--- Date and String are functions too, a dot or a ! alone belongs to With
+Private Function pvIsPathStart() As Boolean
+    Select Case m_uTree.Tokens(m_lToken).Kind
+    Case ucsTokName, ucsTokDot, ucsTokBang
+        pvIsPathStart = True
+    Case ucsTokKeyword
+        Select Case m_uTree.Tokens(m_lToken).NameId
+        Case ucsKwdMe, ucsKwdDate, ucsKwdString
+            pvIsPathStart = True
+        End Select
+    End Select
+End Function
 
-    lNode = pvAddNode(ucsNodName, m_lToken)
-    m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
-    m_lToken = m_lToken + 1
-    Do While pvAcceptToken(ucsTokDot)
-        If Not pvIsToken(ucsTokName) And Not pvIsToken(ucsTokKeyword) Then
-            pvFail ucsErrExpected, Param:="name"
-            Exit Do
-        End If
-        lMember = pvAddNode(ucsNodMember, m_lToken)
-        m_uTree.Nodes(lMember).NameId = m_uTree.Tokens(m_lToken).NameId
-        pvAddChild lMember, lNode
+Private Function pvIsAttached(ByVal lToken As Long) As Boolean
+    With m_uTree.Tokens(lToken - 1)
+        pvIsAttached = (.Position + .Size = m_uTree.Tokens(lToken).Position Or .Line <> m_uTree.Tokens(lToken).Line)
+    End With
+End Function
+
+'--- a name with everything attached to it: members, indexes and arguments in parentheses
+Private Function pvParsePath(ByVal ePath As UcsPathEnum) As Long
+    Dim lNode           As Long
+    Dim lStart          As Long
+    Dim lChild          As Long
+
+    If Not pvIsPathStart() Then
+        pvFail ucsErrExpected, Param:="name"
+        Exit Function
+    End If
+    lStart = m_lToken
+    If pvIsToken(ucsTokDot) Or pvIsToken(ucsTokBang) Then
+        lNode = pvAddNode(ucsNodWithTarget, m_lToken)
+        m_uTree.Nodes(lNode).DataType = ucsTypNone
+    Else
+        lNode = pvAddNode(IIf(pvIsKeyword(ucsKwdMe), ucsNodMe, ucsNodName), m_lToken)
+        m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+        m_uTree.Nodes(lNode).DataType = ucsTypNone
         m_lToken = m_lToken + 1
-        lNode = lMember
+    End If
+    Do While Not m_bFailed
+        Select Case m_uTree.Tokens(m_lToken).Kind
+        Case ucsTokDot, ucsTokBang
+            If m_lToken > lStart Then
+                If Not pvIsAttached(m_lToken) Then
+                    Exit Do
+                End If
+            End If
+            lChild = lNode
+            m_lToken = m_lToken + 1
+            If Not pvIsToken(ucsTokName) And Not pvIsToken(ucsTokKeyword) Then
+                pvFail ucsErrExpected, Param:="name"
+                Exit Do
+            End If
+            If m_uTree.Tokens(m_lToken - 1).Kind = ucsTokDot Then
+                lNode = pvAddNode(ucsNodMember, m_lToken)
+                m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+                pvAddChild lNode, lChild
+            Else
+                lNode = pvAddNode(ucsNodCall, m_lToken)
+                m_uTree.Nodes(lNode).Flags = ucsFlgBang
+                pvAddChild lNode, lChild
+                lChild = pvAddNode(ucsNodLiteral, m_lToken)
+                m_uTree.Nodes(lChild).DataType = ucsTypStr
+                m_uTree.Nodes(lChild).Value = GetNameText(m_uTree.Tokens(m_lToken).NameId)
+                pvAddChild lNode, lChild
+            End If
+            m_uTree.Nodes(lNode).DataType = ucsTypNone
+            m_lToken = m_lToken + 1
+        Case ucsTokOpenParen
+            If Not pvIsPathIndex(ePath) Then
+                Exit Do
+            End If
+            lChild = lNode
+            lNode = pvAddNode(ucsNodCall, m_uTree.Nodes(lChild).Token)
+            m_uTree.Nodes(lNode).DataType = ucsTypNone
+            pvAddChild lNode, lChild
+            m_lToken = m_lToken + 1
+            If Not pvAcceptToken(ucsTokCloseParen) Then
+                pvParseArguments lNode
+                pvExpectToken ucsTokCloseParen, ")"
+            End If
+        Case Else
+            Exit Do
+        End Select
     Loop
-    pvParseNamePath = lNode
+    pvParsePath = lNode
+End Function
+
+'--- at the start of a statement parentheses can also surround the first argument
+Private Function pvIsPathIndex(ByVal ePath As UcsPathEnum) As Boolean
+    Dim lNext           As Long
+
+    If ePath = ucsPthValue Then
+        pvIsPathIndex = True
+        Exit Function
+    ElseIf ePath = ucsPthName Then
+        Exit Function
+    End If
+    lNext = pvGetTokenAfterParens(m_lToken)
+    Select Case m_uTree.Tokens(lNext).Kind
+    Case ucsTokDot, ucsTokBang
+        pvIsPathIndex = pvIsAttached(lNext)
+    Case ucsTokOpenParen
+        pvIsPathIndex = True
+    Case ucsTokEqual
+        pvIsPathIndex = (ePath = ucsPthTarget)
+    End Select
 End Function
 
 Private Sub pvParseArguments(ByVal lCall As Long)
+    Dim lNode           As Long
+
     Do
-        pvAddChild lCall, pvParseExpression(1)
+        If pvIsToken(ucsTokComma) Or pvIsToken(ucsTokCloseParen) Or pvIsStatementEnd() Then
+            pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
+        ElseIf m_uTree.Tokens(m_lToken + 1).Kind = ucsTokAssign Then
+            lNode = pvAddNode(ucsNodNamedArgument, m_lToken)
+            m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+            m_lToken = m_lToken + 2
+            pvAddChild lNode, pvParseExpression(1)
+            pvAddChild lCall, lNode
+        ElseIf pvAcceptKeyword(ucsKwdByVal) Then
+            lNode = pvAddNode(ucsNodByVal, m_lToken - 1)
+            pvAddChild lNode, pvParseExpression(1)
+            pvAddChild lCall, lNode
+        Else
+            pvAddChild lCall, pvParseExpression(1)
+        End If
     Loop While pvAcceptToken(ucsTokComma)
 End Sub
 
@@ -747,6 +1535,10 @@ Private Function pvGetOperator(lPriority As Long) As UcsOperatorEnum
         Case ucsKwdMod
             lPriority = 10
             pvGetOperator = ucsOprMod
+        Case ucsKwdLike
+            pvGetOperator = ucsOprLike
+        Case ucsKwdIs
+            pvGetOperator = ucsOprIs
         End Select
     End Select
 End Function
@@ -760,6 +1552,19 @@ End Function
 Private Function pvIsKeyword(ByVal eKeyword As UcsKeywordEnum) As Boolean
     If m_uTree.Tokens(m_lToken).Kind = ucsTokKeyword Then
         pvIsKeyword = (m_uTree.Tokens(m_lToken).NameId = eKeyword)
+    End If
+End Function
+
+Private Function pvIsWord(sText As String) As Boolean
+    If m_uTree.Tokens(m_lToken).Kind = ucsTokName Then
+        pvIsWord = (LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId)) = sText)
+    End If
+End Function
+
+Private Function pvAcceptWord(sText As String) As Boolean
+    If pvIsWord(sText) And Not m_bFailed Then
+        m_lToken = m_lToken + 1
+        pvAcceptWord = True
     End If
 End Function
 
@@ -876,6 +1681,14 @@ Private Function pvGetTokenText(ByVal lToken As Long) As String
             pvGetTokenText = ","
         Case ucsTokDot
             pvGetTokenText = "."
+        Case ucsTokBang
+            pvGetTokenText = "!"
+        Case ucsTokHash
+            pvGetTokenText = "#"
+        Case ucsTokSemicolon
+            pvGetTokenText = ";"
+        Case ucsTokAssign
+            pvGetTokenText = ":="
         Case ucsTokEndOfLine, ucsTokEndOfFile
             pvGetTokenText = "end of line"
         Case Else

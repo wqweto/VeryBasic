@@ -36,6 +36,8 @@ Public Enum UcsOperatorEnum
     ucsOprImp
     ucsOprNot
     ucsOprNeg
+    ucsOprLike
+    ucsOprIs
 End Enum
 
 '=========================================================================
@@ -91,6 +93,12 @@ Public Function GetKeywordType(ByVal eKeyword As UcsKeywordEnum) As UcsDataTypeE
         GetKeywordType = ucsTypDate
     Case ucsKwdString
         GetKeywordType = ucsTypStr
+    Case ucsKwdLongPtr
+        GetKeywordType = ucsTypPtr
+    Case ucsKwdObject
+        GetKeywordType = ucsTypObj
+    Case ucsKwdVariant
+        GetKeywordType = ucsTypVar
     Case Else
         GetKeywordType = ucsTypNone
     End Select

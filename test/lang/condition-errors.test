@@ -1,0 +1,8 @@
+args: run condition-errors.veb
+vb6: no
+exit: 1
+--- error
+condition-errors.veb(3,10): error 1012: Type of 'x' is missing, add As
+condition-errors.veb(5,1): error 1022: '#End If' is missing
+condition-errors.veb(7,5): error 1002: Expected: expression
+condition-errors.veb(11,9): error 1003: Unexpected '#elseif'

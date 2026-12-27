@@ -11,7 +11,7 @@ if (-not $Table) { $Table = Join-Path $PSScriptRoot 'opcodes.txt' }
 if (-not $ModuleFile) { $ModuleFile = Join-Path $sRoot 'src\Core\mdOpcodes.bas' }
 if (-not $DocFile) { $DocFile = Join-Path $sRoot 'doc\OPCODES.md' }
 
-$aOperands = 'value', 'const', 'slot', 'global', 'target', 'proc', 'builtin', 'type'
+$aOperands = 'value', 'const', 'slot', 'global', 'target', 'proc', 'builtin', 'type', 'field', 'method'
 $lFormat = 0
 $aTypes = @()
 $oSets = @{}
@@ -81,7 +81,7 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
                 $lPops = 0
                 if ($aParts[3] -eq "*") { $lPops = -1 } elseif ($aParts[3] -ne "-") { $lPops = $aParts[3].Split(",").Count }
                 $sPush = $aParts[4]
-                if ($sPush -ceq "T") { $sPush = $sMember } elseif ($sPush -ceq "Ref") { $sPush = "Ptr" }
+                if ($sPush -ceq "T") { $sPush = $sMember } elseif ($sPush -ceq "Ref") { $sPush = "Ptr" } elseif ($sPush -ceq "*") { $sPush = "" }
                 $oByCode[$lCode] = [pscustomobject]@{ Code = $lCode; Name = $sFull; Operand = $aParts[2]; Group = $sGroup; Pops = $lPops; Push = $sPush }
                 $oByName[$sFull] = $lCode
             }
@@ -150,7 +150,7 @@ function Add-Cases($Items, [string]$Result) {
     }
 }
 
-$aOut += "'--- number of values taken from the stack, -1 if it depends on the called procedure"
+$aOut += "'--- number of values taken from the stack, -1 if it depends on the operand"
 $aOut += 'Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long', '    Select Case eOpcode'
 foreach ($lPops in -1, 1, 2) { $aOut += Add-Cases ($aOpcodes | Where-Object { $_.Pops -eq $lPops }) "GetOpcodePops = $lPops" }
 $aOut += '    End Select', 'End Function', ''
@@ -173,8 +173,9 @@ $aOut = @(
     '| Operand | Meaning |', '|---|---|'
     '| value | The value itself |', '| const | Index in the constant table |', '| slot | Local variable or parameter |'
     '| global | Module variable |', '| target | Position in the code of the procedure |', '| proc | Index in the procedure table |'
-    '| builtin | Number of a built-in function |', '| type | Number of a type |', ''
-    'In the stack columns `T` is the type of the instruction, `S` the type given by the operand, `Ref` the address of a variable, and `*` depends on the called procedure. The last one listed is on top of the stack.', ''
+    '| builtin | Number of a built-in function |', '| type | Number of a type, from 64 on in the type table of the program |'
+    '| field | Number of a type in the table times 65536 plus the number of the field |', '| method | The same for a method of a class |', ''
+    'In the stack columns `T` is the type of the instruction, `S` the type given by the operand, `Ref` the address of a variable, and `*` depends on the operand. The last one listed is on top of the stack.', ''
     '## Types', '', '| Number | Type |', '|---|---|'
 )
 for ($lIdx = 0; $lIdx -lt $aTypes.Count; $lIdx++) { $aOut += "| $lIdx | $($aTypes[$lIdx]) |" }
