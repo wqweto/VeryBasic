@@ -159,6 +159,7 @@ function New-Session([string]$File, [int]$Number) {
     $script:oRandom = New-Object Random ($Seed * 100000 + $Number)
     $aTexts = @(Read-Texts $File)
     $script:aCommands = New-Object Collections.Generic.List[string]
+    $script:aCommands.Add('x all')
     $script:lUnique = 0
     $lSteps = 1 + (Get-Random0 60)
     for ($lRound = 1 + (Get-Random0 6); $lRound -gt 0; $lRound--) {
@@ -183,6 +184,8 @@ function Get-ProgramOutput([string]$Text) {
     $sText = $sText -replace '(?m)^> [^\n]*\n', ''
     $sText = $sText -replace '[\w().]+( \[\w+\])?, (\S+\.veb, )?(line \d+: ?[^\n]*|deleted line)\n', ''
     $sText = $sText -replace '\S+\.veb\(\d+,\d+\): error \d+: [^\n]*\n', ''
+    $sText = $sText -replace 'The program does not stop at these errors when it handles them:\n  all\n', ''
+    $sText = $sText -replace '(?m)^Note: [^\n]*\n', ''
     $sText = $sText -replace '(Paused|The program is not running, r starts it|The program has ended with exit code \d+)\n', ''
     $sText -replace '> $', ''
 }
@@ -217,7 +220,7 @@ foreach ($oResult in $aResults | Sort-Object { $_.Session.Number }) {
         $sName = Join-Path $sTemp $oResult.Session.Number
         [IO.File]::WriteAllText("$sName.input.txt", $oResult.Session.Input)
         [IO.File]::WriteAllText("$sName.output.txt", $oResult.Output + $oResult.Error)
-        Write-Host "  FAILED session $($oResult.Session.Number), $($oResult.Session.File), exit $($oResult.Exit)"
+        if ($lFailed -le 10) { Write-Host "  FAILED session $($oResult.Session.Number), $($oResult.Session.File), exit $($oResult.Exit)" }
     }
 }
 Write-Host "  $(@($aFiles.Name | Select-Object -Unique).Count) programs, $($Sessions - $lFailed) sessions passed, $lFailed failed"

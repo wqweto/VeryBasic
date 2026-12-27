@@ -19,6 +19,7 @@ Module=mdLateCalls; ..\Core\mdLateCalls.bas
 Module=mdNative; ..\Core\mdNative.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas
 Module=mdLibraryFiles; ..\Core\mdLibraryFiles.bas
+Module=mdBreaks; ..\Core\mdBreaks.bas
 Module=mdVm; ..\Core\mdVm.bas
 Module=mdScanner; ..\Core\mdScanner.bas
 Module=mdConditions; ..\Core\mdConditions.bas

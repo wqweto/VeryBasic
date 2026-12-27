@@ -157,15 +157,55 @@ Private Type UcsFileType
     Lines()             As String
 End Type
 
+'--- code for the program and the slots of the variables it uses. The program gets the code only once
+Private Type UcsEvaluatorType
+    Index               As Long
+    Procedure           As UcsProcedure
+    Slots()             As Long
+    DataType            As UcsDataTypeEnum
+    IsSent              As Boolean
+End Type
+
+'--- the texts of Condition and Log are compiled when they are needed. Error is why that has failed
 Private Type UcsBreakType
     File                As Long
     Line                As Long
+    Id                  As Long
+    Condition           As String
+    Hits                As Long
+    Log                 As String
+    ConditionCode       As UcsEvaluatorType
+    LogCode             As UcsEvaluatorType
+    IsCompiled          As Boolean
+    Error               As String
+End Type
+
+'--- Call is the number of the call whose variables are used, counted from the first one, or 0
+Private Type UcsWatchType
+    Id                  As Long
+    Text                As String
+    Call                As Long
+    Address             As UcsEvaluatorType
+    Value               As UcsEvaluatorType
+    IsCompiled          As Boolean
+    Current             As String
+    Error               As String
+End Type
+
+Private Type UcsChangeType
+    Text                As String
+    IsGone              As Boolean
+    OldText             As String
+    NewText             As String
+    Version             As Long
+    Position            As Long
 End Type
 
 '--- IsOld for a UDT that was replaced by a type with other fields. Levels is explained at UcsFieldType
 Private Type UcsTypeStateType
     IsOld               As Boolean
     IsDirty             As Boolean
+    IsAddressed         As Boolean
     Levels              As Long
 End Type
 
@@ -206,6 +246,15 @@ Private m_aGlobals()                As UcsGlobalType
 Private m_lGlobals                  As Long
 Private m_aBreaks()                 As UcsBreakType
 Private m_lBreaks                   As Long
+Private m_aWatches()                As UcsWatchType
+Private m_lWatches                  As Long
+Private m_aChanges()                As UcsChangeType
+Private m_lChanges                  As Long
+Private m_lLastId                   As Long
+Private m_bIgnoreAll                As Boolean
+Private m_aIgnored()                As Long
+Private m_lIgnored                  As Long
+Private m_bHasHandler               As Boolean
 Private m_lEvaluateIndex            As Long
 Private m_uPatch                    As UcsPatchType
 Private m_eState                    As UcsSessionStateEnum
@@ -224,6 +273,7 @@ Private m_hProcess                  As LongPtr
 Private m_bInline                   As Boolean
 Private m_bEchoPrinted              As Boolean
 Private m_sPrinted                  As String
+Private m_cNotes                    As Collection
 
 '=========================================================================
 ' Properties
@@ -243,6 +293,11 @@ End Property
 
 Property Get ErrorText() As String
     ErrorText = m_sErrorText
+End Property
+
+'--- True if the program can go on after the error
+Property Get HasErrorHandler() As Boolean
+    HasErrorHandler = m_bHasHandler
 End Property
 
 Property Get ExitCode() As Long
@@ -312,6 +367,19 @@ Property Get FrameLine(ByVal lDepth As Long) As Long
     End If
 End Property
 
+'--- variables that have changed since the last stop
+Property Get ChangeCount() As Long
+    ChangeCount = m_lChanges
+End Property
+
+Property Get WatchCount() As Long
+    WatchCount = m_lWatches
+End Property
+
+Property Get IgnoresAllErrors() As Boolean
+    IgnoresAllErrors = m_bIgnoreAll
+End Property
+
 '=========================================================================
 ' Methods
 '=========================================================================
@@ -334,6 +402,7 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
     ReDim m_aRoutines(1 To 64) As UcsRoutineType
     ReDim m_aGlobals(0 To 63) As UcsGlobalType
     ReDim m_aFrames(0 To 0) As UcsFrameType
+    ReDim m_aIgnored(0 To 0) As Long
     If Not pvStartHost() Then
         m_eState = ucsSesLost
         Exit Function
@@ -420,7 +489,123 @@ Public Function SetNextLine(ByVal lLine As Long) As Boolean
     StartMessage uMessage, ucsMsgSetStatement
     AddLong uMessage, lStatement
     pvSendCommand uMessage
+    m_eReason = ucsStpStep
     SetNextLine = True
+End Function
+
+'--- after an error the program goes on in its handler and stops there. Without a handler it ends
+Public Sub HandleError()
+    If m_eState <> ucsSesStopped Or m_eReason <> ucsStpError Then
+        Exit Sub
+    End If
+    If m_bHasHandler Then
+        ContinueProgram ucsRunHandler
+    Else
+        EndSession
+        m_eState = ucsSesEnded
+        m_lExitCode = 1
+        m_lFrames = 0
+        m_lFrameTotal = 0
+    End If
+End Sub
+
+'--- the program does not stop at an ignored error that it handles
+Public Function ToggleIgnoredError(ByVal lNumber As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 0 To m_lIgnored - 1
+        If m_aIgnored(lIdx) = lNumber Then
+            m_aIgnored(lIdx) = m_aIgnored(m_lIgnored - 1)
+            m_lIgnored = m_lIgnored - 1
+            pvSendIgnored
+            Exit Function
+        End If
+    Next
+    m_lIgnored = m_lIgnored + 1
+    ReDim Preserve m_aIgnored(0 To m_lIgnored) As Long
+    m_aIgnored(m_lIgnored - 1) = lNumber
+    pvSendIgnored
+    ToggleIgnoredError = True
+End Function
+
+Public Sub IgnoreAllErrors(ByVal bIgnore As Boolean)
+    m_bIgnoreAll = bIgnore
+    pvSendIgnored
+End Sub
+
+'--- lines of text such as "13" or "all"
+Public Function GetIgnoredErrors() As Collection
+    Dim lIdx            As Long
+
+    Set GetIgnoredErrors = New Collection
+    If m_bIgnoreAll Then
+        GetIgnoredErrors.Add "all"
+    End If
+    For lIdx = 0 To m_lIgnored - 1
+        GetIgnoredErrors.Add m_aIgnored(lIdx) & "  " & GetErrorText(m_aIgnored(lIdx))
+    Next
+End Function
+
+'--- stops when the variable gets another value. The text is its value now or the error
+Public Function AddWatch(ByVal lDepth As Long, sText As String, Result As String) As Boolean
+    Dim uWatch          As UcsWatchType
+
+    m_lLastId = m_lLastId + 1
+    uWatch.Id = m_lLastId
+    uWatch.Text = sText
+    uWatch.Call = m_lFrameTotal - lDepth
+    pvCompileWatch uWatch
+    If uWatch.IsCompiled Then
+        m_lWatches = m_lWatches + 1
+        ReDim Preserve m_aWatches(1 To m_lWatches) As UcsWatchType
+        m_aWatches(m_lWatches) = uWatch
+        pvSendWatches
+        Result = m_aWatches(m_lWatches).Current
+        AddWatch = (LenB(m_aWatches(m_lWatches).Error) = 0)
+        If Not AddWatch Then
+            Result = m_aWatches(m_lWatches).Error
+            m_lWatches = m_lWatches - 1
+            pvSendWatches
+        End If
+    Else
+        Result = uWatch.Error
+    End If
+End Function
+
+Public Sub RemoveWatch(ByVal lIndex As Long)
+    pvDeleteWatch lIndex
+    pvSendWatches
+End Sub
+
+Public Function GetWatchText(ByVal lIndex As Long) As String
+    GetWatchText = m_aWatches(lIndex).Text
+End Function
+
+'--- such as "lTotal changed from 3 to 4 in Main, line 12: lTotal = lTotal + 1"
+Public Function GetChangeText(ByVal lIndex As Long) As String
+    Dim lLine           As Long
+    Dim lFile           As Long
+
+    With m_aChanges(lIndex)
+        If .IsGone Then
+            GetChangeText = .Text & " is gone, its last value was " & .OldText
+            Exit Function
+        End If
+        GetChangeText = .Text & " changed from " & .OldText & " to " & .NewText
+        If .Version > 0 And .Version <= m_lVersions Then
+            If m_aVersions(.Version).Routine <> 0 Then
+                lLine = m_aVersions(.Version).Lines(FindStatement(m_aVersions(.Version).Procedure, .Position))
+                lFile = m_aRoutines(m_aVersions(.Version).Routine).File
+                GetChangeText = GetChangeText & " in " & m_aRoutines(m_aVersions(.Version).Routine).Name
+                If lFile > 1 Then
+                    GetChangeText = GetChangeText & ", " & m_aFiles(lFile).Name
+                End If
+                If lLine > 0 Then
+                    GetChangeText = GetChangeText & ", line " & lLine & ": " & Trim$(LineText(lLine, File:=lFile))
+                End If
+            End If
+        End If
+    End With
 End Function
 
 Public Function HasBreakpoint(ByVal lLine As Long, Optional ByVal File As Long = 1) As Boolean
@@ -452,10 +637,116 @@ Public Function ToggleBreakpoint(ByVal lLine As Long, Optional ByVal File As Lon
     End If
     m_lBreaks = m_lBreaks + 1
     ReDim Preserve m_aBreaks(1 To m_lBreaks) As UcsBreakType
-    m_aBreaks(m_lBreaks).Line = lLine
-    m_aBreaks(m_lBreaks).File = File
+    pvInitBreakpoint m_aBreaks(m_lBreaks), File, lLine
     pvSendBreakpoints
     ToggleBreakpoint = True
+End Function
+
+'--- breakpoints with their rules and the ignored errors, for a program that starts again
+Friend Sub frCopySettings(oOld As cDebugSession)
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim uBreak          As UcsBreakType
+    Dim lFile           As Long
+
+    oOld.frGetIgnored m_bIgnoreAll, m_aIgnored, m_lIgnored
+    pvSendIgnored
+    lCount = oOld.frGetBreakCount()
+    For lIdx = 1 To lCount
+        oOld.frGetBreak lIdx, uBreak.Line, uBreak.File, uBreak.Condition, uBreak.Hits, uBreak.Log
+        For lFile = 1 To m_lFiles
+            If m_aFiles(lFile).Name = oOld.FileName(uBreak.File) Then
+                m_lBreaks = m_lBreaks + 1
+                ReDim Preserve m_aBreaks(1 To m_lBreaks) As UcsBreakType
+                pvInitBreakpoint m_aBreaks(m_lBreaks), lFile, uBreak.Line
+                m_aBreaks(m_lBreaks).Condition = uBreak.Condition
+                m_aBreaks(m_lBreaks).Hits = uBreak.Hits
+                m_aBreaks(m_lBreaks).Log = uBreak.Log
+            End If
+        Next
+    Next
+    pvSendBreakpoints
+End Sub
+
+Friend Sub frGetIgnored(bAll As Boolean, aNumbers() As Long, lCount As Long)
+    bAll = m_bIgnoreAll
+    aNumbers = m_aIgnored
+    lCount = m_lIgnored
+End Sub
+
+Friend Function frGetBreakCount() As Long
+    frGetBreakCount = m_lBreaks
+End Function
+
+Friend Sub frGetBreak(ByVal lIndex As Long, lLine As Long, lFile As Long, sCondition As String, lHits As Long, sLog As String)
+    With m_aBreaks(lIndex)
+        lLine = .Line
+        lFile = .File
+        sCondition = .Condition
+        lHits = .Hits
+        sLog = .Log
+    End With
+End Sub
+
+'--- a breakpoint that is there gets other rules. Hits is the number of the first hit that stops, and with Log the
+'--- program writes this text instead, which can have {expressions}. Returns the error
+Public Function SetBreakpoint(ByVal lLine As Long, Optional ByVal File As Long = 1, Optional Condition As String, Optional ByVal Hits As Long, Optional Log As String) As String
+    Dim lIdx            As Long
+    Dim uOld            As UcsBreakType
+
+    If Not HasStatement(lLine, File:=File) Then
+        SetBreakpoint = "No statement on this line"
+        Exit Function
+    End If
+    For lIdx = 1 To m_lBreaks
+        If m_aBreaks(lIdx).Line = lLine And m_aBreaks(lIdx).File = File Then
+            uOld = m_aBreaks(lIdx)
+            Exit For
+        End If
+    Next
+    If lIdx > m_lBreaks Then
+        m_lBreaks = lIdx
+        ReDim Preserve m_aBreaks(1 To lIdx) As UcsBreakType
+    End If
+    pvInitBreakpoint m_aBreaks(lIdx), File, lLine
+    m_aBreaks(lIdx).Condition = Condition
+    m_aBreaks(lIdx).Hits = Hits
+    m_aBreaks(lIdx).Log = Log
+    pvSendBreakpoints
+    SetBreakpoint = m_aBreaks(lIdx).Error
+    If LenB(SetBreakpoint) <> 0 Then
+        If uOld.Id <> 0 Then
+            m_aBreaks(lIdx) = uOld
+        Else
+            m_lBreaks = m_lBreaks - 1
+        End If
+        pvSendBreakpoints
+    End If
+End Function
+
+'--- the rules of a breakpoint as text, with the error of a condition that no longer fits
+Public Function GetBreakpointRules(ByVal lLine As Long, Optional ByVal File As Long = 1) As String
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lBreaks
+        With m_aBreaks(lIdx)
+            If .Line = lLine And .File = File Then
+                If .Hits > 0 Then
+                    GetBreakpointRules = GetBreakpointRules & " hits " & .Hits
+                End If
+                If LenB(.Condition) <> 0 Then
+                    GetBreakpointRules = GetBreakpointRules & " if " & .Condition
+                End If
+                If LenB(.Log) <> 0 Then
+                    GetBreakpointRules = GetBreakpointRules & " log " & .Log
+                End If
+                If LenB(.Error) <> 0 Then
+                    GetBreakpointRules = GetBreakpointRules & " (" & .Error & ")"
+                End If
+            End If
+        End With
+    Next
+    GetBreakpointRules = LTrim$(GetBreakpointRules)
 End Function
 
 Public Function HasStatement(ByVal lLine As Long, Optional ByVal File As Long = 1) As Boolean
@@ -533,36 +824,13 @@ End Function
 
 '--- an expression or a statement, with the variables of a frame. On failure the result is the error
 Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean) As Boolean
-    Dim oCompiler       As cCompiler
-    Dim lFile           As Long
-    Dim lLine           As Long
-    Dim uProgram        As UcsProgram
-    Dim uMaps           As UcsMapsType
-    Dim uProcedure      As UcsProcedure
-    Dim aSlots()        As Long
+    Dim uEvaluator      As UcsEvaluatorType
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
 
-    Set oCompiler = New cCompiler
-    pvAddTexts oCompiler, lDepth, sText, IsStatement, lFile, lLine
-    pvSetScope oCompiler, lDepth, sText
-    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
-    oCompiler.frGetProgram uProgram
-    For lIdx = 1 To uProgram.ProcedureCount
-        If Right$(uProgram.Procedures(lIdx).Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
-            uProcedure = uProgram.Procedures(lIdx)
-        End If
-    Next
-    If uProcedure.CodeSize = 0 Or uProcedure.HasErrors Then
-        Result = pvFindEvaluateError(oCompiler, uProgram, m_aFiles(lFile).Name, lLine)
+    If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement) Then
         Exit Function
     End If
-    pvMapFiles oCompiler, uProgram, uMaps
-    pvMapTypes uProgram, uMaps, False
-    pvMapGlobals uProgram, uMaps
-    pvMapProcedures uProgram, uMaps
-    pvRenumberLocals uProcedure, uMaps
-    pvRenumberCode uProcedure, uProgram, uMaps
     If m_lEvaluateIndex = 0 Then
         m_lEvaluateIndex = pvAddVersion()
     End If
@@ -570,12 +838,8 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     AddLong uMessage, lDepth
     AddLong uMessage, m_lEvaluateIndex
     pvAddTypes uMessage
-    AddProcedure uMessage, uProcedure
-    ReDim aSlots(0 To uProcedure.ParamCount) As Long
-    For lIdx = 0 To uProcedure.ParamCount - 1
-        aSlots(lIdx) = pvFindFrameSlot(lDepth, uProcedure.Locals(lIdx).Name)
-    Next
-    pvAddMap uMessage, aSlots, 0, uProcedure.ParamCount
+    AddProcedure uMessage, uEvaluator.Procedure
+    pvAddMap uMessage, uEvaluator.Slots, 0, uEvaluator.Procedure.ParamCount
     pvSetPauseFlag False
     If Not pvSendCommand(uMessage) Then
         Result = "The program has ended"
@@ -604,6 +868,12 @@ End Function
 Public Sub ApplyText(sText As String, Optional ByVal File As Long = 1)
     pvUpdateText File, sText
 End Sub
+
+'--- what the user has to know about the last edits, once
+Public Function GetNotes() As Collection
+    Set GetNotes = m_cNotes
+    Set m_cNotes = New Collection
+End Function
 
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
     uDiags = m_uDiags
@@ -788,6 +1058,7 @@ End Function
 Private Sub pvReadStop(uMessage As UcsMessage)
     Dim eReason         As UcsStopEnum
     Dim lIdx            As Long
+    Dim lLost           As Long
 
     eReason = ReadLong(uMessage)
     If eReason <> ucsStpNone Then
@@ -795,6 +1066,7 @@ Private Sub pvReadStop(uMessage As UcsMessage)
     End If
     m_eError = ReadLong(uMessage)
     m_sErrorText = ReadText(uMessage)
+    m_bHasHandler = (ReadLong(uMessage) <> 0)
     m_lFrameTotal = ReadLong(uMessage)
     m_lFrames = ReadLong(uMessage)
     ReDim m_aFrames(0 To m_lFrames) As UcsFrameType
@@ -802,10 +1074,242 @@ Private Sub pvReadStop(uMessage As UcsMessage)
         m_aFrames(lIdx).Version = ReadLong(uMessage)
         m_aFrames(lIdx).Position = ReadLong(uMessage)
     Next
+    pvReadChanges uMessage
+    lLost = ReadLong(uMessage)
+    If lLost > 0 Then
+        m_cNotes.Add lLost & IIf(lLost = 1, " value does", " values do") & " not fit in the new type, so the variable is empty now"
+    End If
+End Sub
+
+'--- variables that are gone are no longer watched
+Private Sub pvReadChanges(uMessage As UcsMessage)
+    Dim lIdx            As Long
+    Dim lId             As Long
+    Dim lWatch          As Long
+
+    m_lChanges = ReadLong(uMessage)
+    ReDim m_aChanges(0 To m_lChanges) As UcsChangeType
+    For lIdx = 1 To m_lChanges
+        With m_aChanges(lIdx)
+            lId = ReadLong(uMessage)
+            .IsGone = (ReadLong(uMessage) <> 0)
+            .OldText = ReadText(uMessage)
+            .NewText = ReadText(uMessage)
+            .Version = ReadLong(uMessage)
+            .Position = ReadLong(uMessage)
+            For lWatch = 1 To m_lWatches
+                If m_aWatches(lWatch).Id = lId Then
+                    .Text = m_aWatches(lWatch).Text
+                    If .IsGone Then
+                        pvDeleteWatch lWatch
+                    End If
+                    Exit For
+                End If
+            Next
+        End With
+    Next
+End Sub
+
+Private Sub pvDeleteWatch(ByVal lIndex As Long)
+    Dim lIdx            As Long
+
+    For lIdx = lIndex To m_lWatches - 1
+        m_aWatches(lIdx) = m_aWatches(lIdx + 1)
+    Next
+    m_lWatches = m_lWatches - 1
+End Sub
+
+Private Sub pvSendIgnored()
+    Dim uMessage        As UcsMessage
+
+    If m_eState = ucsSesStopped Then
+        StartMessage uMessage, ucsMsgSetIgnored
+        AddLong uMessage, Abs(m_bIgnoreAll)
+        pvAddMap uMessage, m_aIgnored, 0, m_lIgnored
+        If Not SendPipeMessage(m_hPipe, uMessage) Then
+            m_eState = ucsSesLost
+        End If
+    End If
+End Sub
+
+'--- all of them, with the variables where they are now
+Private Sub pvSendWatches()
+    Dim uMessage        As UcsMessage
+    Dim lIdx            As Long
+    Dim lCount          As Long
+
+    If m_eState <> ucsSesStopped Then
+        Exit Sub
+    End If
+    StartMessage uMessage, ucsMsgSetWatches
+    pvAddTypes uMessage
+    For lIdx = 1 To m_lWatches
+        lCount = lCount - m_aWatches(lIdx).IsCompiled
+    Next
+    AddLong uMessage, lCount
+    For lIdx = 1 To m_lWatches
+        With m_aWatches(lIdx)
+            If .IsCompiled Then
+                AddLong uMessage, .Id
+                AddLong uMessage, .Call
+                AddLong uMessage, .Address.DataType
+                pvAddEvaluator uMessage, .Address
+                pvAddEvaluator uMessage, .Value
+            End If
+        End With
+    Next
+    If pvSendCommand(uMessage) Then
+        lCount = ReadLong(uMessage)
+        For lIdx = 1 To m_lWatches
+            With m_aWatches(lIdx)
+                If .IsCompiled Then
+                    .Error = ReadText(uMessage)
+                    .Current = ReadText(uMessage)
+                    If LenB(.Error) <> 0 Then
+                        .Error = .Current
+                    End If
+                End If
+            End With
+        Next
+    End If
+End Sub
+
+'--- a variable is compared by its memory, other expressions are calculated after every statement
+Private Sub pvCompileWatch(uWatch As UcsWatchType)
+    Dim lDepth          As Long
+    Dim lVersion        As Long
+    Dim uEmpty          As UcsEvaluatorType
+
+    uWatch.IsCompiled = False
+    uWatch.Error = "Its call is not in the list"
+    uWatch.Address = uEmpty
+    uWatch.Address.DataType = ucsTypNone
+    uWatch.Value = uEmpty
+    lDepth = 0
+    If uWatch.Call > 0 Then
+        lDepth = m_lFrameTotal - uWatch.Call
+    End If
+    If lDepth < 0 Or lDepth >= m_lFrames Then
+        Exit Sub
+    End If
+    lVersion = m_aFrames(lDepth).Version
+    uWatch.IsCompiled = pvCompileEvaluator(lVersion, "VarPtr(" & uWatch.Text & ")", uWatch.Address, uWatch.Error)
+    If uWatch.Address.DataType = ucsTypNone Then
+        uWatch.Address = uEmpty
+        uWatch.Address.DataType = ucsTypNone
+        uWatch.IsCompiled = pvCompileEvaluator(lVersion, uWatch.Text, uWatch.Value, uWatch.Error)
+        If uWatch.IsCompiled Then
+            uWatch.Value.Index = pvAddVersion()
+            If Not pvUsesVariables(uWatch.Value) Then
+                uWatch.Call = 0
+            End If
+        End If
+    ElseIf uWatch.IsCompiled Then
+        uWatch.Address.Index = pvAddVersion()
+        If Not pvUsesVariables(uWatch.Address) Then
+            uWatch.Call = 0
+        End If
+    End If
+End Sub
+
+'--- False if the code needs no variables of the call. Then they are left out
+Private Function pvUsesVariables(uEvaluator As UcsEvaluatorType) As Boolean
+    Dim lPos            As Long
+    Dim lIdx            As Long
+
+    With uEvaluator.Procedure
+        Do While lPos < .CodeSize
+            Select Case GetOpcodeOperand(.Code(lPos))
+            Case ucsOpdNone
+                lPos = lPos - 1
+            Case ucsOpdSlot
+                If .Code(lPos + 1) < .ParamCount Then
+                    pvUsesVariables = True
+                    Exit Function
+                End If
+            End Select
+            lPos = lPos + 2
+        Loop
+        For lIdx = 0 To .ParamCount - 1
+            uEvaluator.Slots(lIdx) = -1
+        Next
+    End With
+End Function
+
+Private Sub pvAddEvaluator(uMessage As UcsMessage, uEvaluator As UcsEvaluatorType)
+    AddLong uMessage, uEvaluator.Index
+    If uEvaluator.Index <> 0 Then
+        AddLong uMessage, Abs(Not uEvaluator.IsSent)
+        If Not uEvaluator.IsSent Then
+            AddProcedure uMessage, uEvaluator.Procedure
+            uEvaluator.IsSent = True
+        End If
+        pvAddMap uMessage, uEvaluator.Slots, 0, uEvaluator.Procedure.ParamCount
+    End If
+End Sub
+
+Private Function pvGetLogExpression(sText As String) As String
+    Dim lPos            As Long
+    Dim lStart          As Long
+    Dim lEnd            As Long
+
+    lPos = 1
+    pvGetLogExpression = """"""
+    Do
+        lStart = InStr(lPos, sText, "{")
+        lEnd = 0
+        If lStart > 0 Then
+            lEnd = InStr(lStart, sText, "}")
+        End If
+        If lEnd = 0 Then
+            lStart = Len(sText) + 1
+        End If
+        If lStart > lPos Then
+            pvGetLogExpression = pvGetLogExpression & " & """ & Replace(Mid$(sText, lPos, lStart - lPos), """", """""") & """"
+        End If
+        If lEnd > 0 Then
+            pvGetLogExpression = pvGetLogExpression & " & CStr(" & Mid$(sText, lStart + 1, lEnd - lStart - 1) & ")"
+        End If
+        lPos = lEnd + 1
+    Loop While lEnd > 0
+End Function
+
+Private Sub pvInitBreakpoint(uBreak As UcsBreakType, ByVal lFile As Long, ByVal lLine As Long)
+    Dim uEmpty          As UcsBreakType
+
+    m_lLastId = m_lLastId + 1
+    uBreak = uEmpty
+    uBreak.Id = m_lLastId
+    uBreak.File = lFile
+    uBreak.Line = lLine
+End Sub
+
+'--- a condition that has an error always stops, and GetBreakpointRules shows the error
+Private Sub pvCompileBreakpoint(uBreak As UcsBreakType, ByVal lVersion As Long)
+    Dim uEmpty          As UcsEvaluatorType
+    Dim sError          As String
+
+    uBreak.IsCompiled = True
+    uBreak.Error = vbNullString
+    uBreak.ConditionCode = uEmpty
+    uBreak.LogCode = uEmpty
+    If LenB(uBreak.Condition) <> 0 Then
+        If pvCompileEvaluator(lVersion, uBreak.Condition, uBreak.ConditionCode, uBreak.Error) Then
+            uBreak.ConditionCode.Index = pvAddVersion()
+        End If
+    End If
+    If LenB(uBreak.Log) <> 0 Then
+        If pvCompileEvaluator(lVersion, pvGetLogExpression(uBreak.Log), uBreak.LogCode, sError) Then
+            uBreak.LogCode.Index = pvAddVersion()
+        Else
+            uBreak.Error = sError
+        End If
+    End If
 End Sub
 
 Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long, Optional ByVal UntilFile As Long)
     Dim uList           As UcsMessage
+    Dim uUntil          As UcsBreakType
     Dim lCount          As Long
     Dim lIdx            As Long
     Dim uMessage        As UcsMessage
@@ -814,13 +1318,16 @@ Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long, Optional ByVal U
         Exit Sub
     End If
     ClearMessage uList
-    For lIdx = 1 To m_lBreaks
-        pvAddBreakpoint uList, lCount, m_aBreaks(lIdx).File, m_aBreaks(lIdx).Line
-    Next
+    '--- the first one for a line is used, and this one has no rules
     If UntilLine <> 0 Then
-        pvAddBreakpoint uList, lCount, UntilFile, UntilLine
+        pvInitBreakpoint uUntil, UntilFile, UntilLine
+        pvAddBreakpoint uList, lCount, uUntil
     End If
+    For lIdx = 1 To m_lBreaks
+        pvAddBreakpoint uList, lCount, m_aBreaks(lIdx)
+    Next
     StartMessage uMessage, ucsMsgSetBreakpoints
+    pvAddTypes uMessage
     AddLong uMessage, lCount
     AddMessage uMessage, uList
     If Not SendPipeMessage(m_hPipe, uMessage) Then
@@ -828,16 +1335,23 @@ Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long, Optional ByVal U
     End If
 End Sub
 
-Private Sub pvAddBreakpoint(uList As UcsMessage, lCount As Long, ByVal lFile As Long, ByVal lLine As Long)
+Private Sub pvAddBreakpoint(uList As UcsMessage, lCount As Long, uBreak As UcsBreakType)
     Dim lIdx            As Long
     Dim lStatement      As Long
 
     For lIdx = 1 To m_lRoutines
-        If Not m_aRoutines(lIdx).IsDeleted And Not m_aRoutines(lIdx).HasErrors And m_aRoutines(lIdx).Index <> 0 And m_aRoutines(lIdx).File = lFile Then
-            lStatement = pvFindLine(m_aRoutines(lIdx).Index, lLine)
+        If Not m_aRoutines(lIdx).IsDeleted And Not m_aRoutines(lIdx).HasErrors And m_aRoutines(lIdx).Index <> 0 And m_aRoutines(lIdx).File = uBreak.File Then
+            lStatement = pvFindLine(m_aRoutines(lIdx).Index, uBreak.Line)
             If lStatement <> 0 Then
+                If Not uBreak.IsCompiled Then
+                    pvCompileBreakpoint uBreak, m_aRoutines(lIdx).Index
+                End If
                 AddLong uList, m_aRoutines(lIdx).Index
                 AddLong uList, lStatement
+                AddLong uList, uBreak.Id
+                AddLong uList, uBreak.Hits
+                pvAddEvaluator uList, uBreak.ConditionCode
+                pvAddEvaluator uList, uBreak.LogCode
                 lCount = lCount + 1
             End If
         End If
@@ -1019,6 +1533,7 @@ Private Function pvMapType(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal e
         End If
         eFound = pvAddType(uType)
     End If
+    m_aTypeStates(eFound).IsAddressed = m_aTypeStates(eFound).IsAddressed Or uType.IsAddressed
     uMaps.Types(eType) = eFound
     pvMapType = eFound
 End Function
@@ -1032,6 +1547,7 @@ Private Function pvAddType(uType As UcsTypeInfo) As UcsDataTypeEnum
     m_lTypes = m_lTypes + 1
     m_aTypes(pvAddType) = uType
     m_aTypeStates(pvAddType).IsOld = False
+    m_aTypeStates(pvAddType).IsAddressed = False
     m_aTypeStates(pvAddType).IsDirty = True
     m_aTypeStates(pvAddType).Levels = 0
 End Function
@@ -1123,6 +1639,9 @@ Private Sub pvMapRecord(uProgram As UcsProgram, uMaps As UcsMapsType, uType As U
     CalcLayout m_aTypes, eNew
     If eFound <> ucsTypNone Then
         m_aTypeStates(eFound).IsOld = True
+        If m_aTypeStates(eFound).IsAddressed Then
+            m_cNotes.Add "The program uses the address of '" & uType.Name & "' values. An address taken before this edit is no longer valid"
+        End If
     End If
     eFound = eNew
 End Sub
@@ -1354,8 +1873,52 @@ Private Function pvMapField(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal 
     pvMapField = uMaps.Types(eType) * LNG_TYPE_FACTOR + pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name)
 End Function
 
+'--- compiles an expression or a statement with the variables of a version of a procedure
+Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean) As Boolean
+    Dim oCompiler       As cCompiler
+    Dim lFile           As Long
+    Dim lLine           As Long
+    Dim uProgram        As UcsProgram
+    Dim uMaps           As UcsMapsType
+    Dim lIdx            As Long
+
+    Set oCompiler = New cCompiler
+    pvAddTexts oCompiler, lVersion, sText, IsStatement, lFile, lLine
+    pvSetScope oCompiler, lVersion, sText
+    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
+    oCompiler.frGetProgram uProgram
+    For lIdx = 1 To uProgram.ProcedureCount
+        If Right$(uProgram.Procedures(lIdx).Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
+            uEvaluator.Procedure = uProgram.Procedures(lIdx)
+        End If
+    Next
+    With uEvaluator
+        .DataType = ucsTypNone
+        If .Procedure.CodeSize = 0 Or .Procedure.HasErrors Then
+            sError = pvFindEvaluateError(oCompiler, uProgram, m_aFiles(lFile).Name, lLine)
+            Exit Function
+        End If
+        sError = vbNullString
+        pvMapFiles oCompiler, uProgram, uMaps
+        pvMapTypes uProgram, uMaps, False
+        pvMapGlobals uProgram, uMaps
+        pvMapProcedures uProgram, uMaps
+        pvRenumberLocals .Procedure, uMaps
+        pvRenumberCode .Procedure, uProgram, uMaps
+        .DataType = oCompiler.frGetAddressType()
+        If .DataType >= LNG_TYPE_FIRST Then
+            .DataType = uMaps.Types(.DataType)
+        End If
+        ReDim .Slots(0 To .Procedure.ParamCount) As Long
+        For lIdx = 0 To .Procedure.ParamCount - 1
+            .Slots(lIdx) = pvFindVersionSlot(lVersion, .Procedure.Locals(lIdx).Name)
+        Next
+    End With
+    pvCompileEvaluator = True
+End Function
+
 '--- the text of the files, with a procedure for Evaluate in one of them. In a class it stands before the end
-Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lDepth As Long, sText As String, ByVal bStatement As Boolean, lFile As Long, lLine As Long)
+Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lVersion As Long, sText As String, ByVal bStatement As Boolean, lFile As Long, lLine As Long)
     Dim sSource         As String
     Dim lIdx            As Long
     Dim aLines()        As String
@@ -1364,11 +1927,11 @@ Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lDepth As Long, sText As St
     If bStatement Then
         sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
     End If
-    With m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine)
+    With m_aRoutines(m_aVersions(lVersion).Routine)
         lFile = .File
         aLines = m_aFiles(lFile).Lines
         lLine = UBound(aLines) + 1
-        If Not .IsDeleted And pvHasMe(lDepth) Then
+        If Not .IsDeleted And pvHasMe(lVersion) Then
             For lIdx = .StartLine To UBound(aLines)
                 If LCase$(Trim$(aLines(lIdx))) Like "end class*" Then
                     aLines(lIdx) = sSource & vbCrLf & aLines(lIdx)
@@ -1391,8 +1954,8 @@ Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lDepth As Long, sText As St
     Next
 End Sub
 
-Private Function pvHasMe(ByVal lDepth As Long) As Boolean
-    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+Private Function pvHasMe(ByVal lVersion As Long) As Boolean
+    With m_aVersions(lVersion).Procedure
         If .ParamCount > 0 Then
             pvHasMe = (.Locals(0).Name = STR_ME)
         End If
@@ -1400,13 +1963,13 @@ Private Function pvHasMe(ByVal lDepth As Long) As Boolean
 End Function
 
 '--- the variables of the frame. Those of a UDT that was replaced can be used after the call has moved to new code
-Private Sub pvSetScope(oCompiler As cCompiler, ByVal lDepth As Long, sText As String)
+Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As String)
     Dim aLocals()       As UcsVariable
     Dim lIdx            As Long
     Dim lCount          As Long
     Dim aNames()        As String
 
-    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+    With m_aVersions(lVersion).Procedure
         ReDim aLocals(0 To .LocalCount) As UcsVariable
         For lIdx = 0 To .LocalCount - 1
             '--- in a call of the function itself its name is not the result
@@ -1425,13 +1988,13 @@ Private Sub pvSetScope(oCompiler As cCompiler, ByVal lDepth As Long, sText As St
     oCompiler.frSetScope m_aTypes, aNames, aLocals, lCount
 End Sub
 
-Private Function pvFindFrameSlot(ByVal lDepth As Long, sName As String) As Long
+Private Function pvFindVersionSlot(ByVal lVersion As Long, sName As String) As Long
     Dim lIdx            As Long
 
-    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+    With m_aVersions(lVersion).Procedure
         For lIdx = 0 To .LocalCount - 1
             If StrComp(.Locals(lIdx).Name, sName, vbTextCompare) = 0 Then
-                pvFindFrameSlot = lIdx
+                pvFindVersionSlot = lIdx
                 Exit For
             End If
         Next
@@ -1482,6 +2045,7 @@ End Sub
 
 Private Sub pvSendPatch()
     Dim uMessage        As UcsMessage
+    Dim lIdx            As Long
 
     StartMessage uMessage, ucsMsgPatch
     pvAddTypes uMessage
@@ -1497,8 +2061,15 @@ Private Sub pvSendPatch()
         AddLong uMessage, .BrokenCount
         AddMessage uMessage, .Broken
     End With
-    pvSendCommand uMessage
-    pvSendBreakpoints
+    If pvSendCommand(uMessage) Then
+        pvSendBreakpoints
+        For lIdx = 1 To m_lWatches
+            pvCompileWatch m_aWatches(lIdx)
+        Next
+        If m_lWatches > 0 Then
+            pvSendWatches
+        End If
+    End If
 End Sub
 
 '--- finds the procedures of the old text in the new one, by name or by the line where a renamed one starts
@@ -1705,6 +2276,9 @@ Private Sub pvMoveLines(aMap() As Long)
         End If
     Next
     m_lBreaks = lCount
+    For lIdx = 1 To m_lBreaks
+        m_aBreaks(lIdx).IsCompiled = False
+    Next
 End Sub
 
 '--- False for a deleted procedure, for one of another file and for the number that Evaluate uses
@@ -2190,6 +2764,10 @@ End Sub
 '=========================================================================
 ' Base class events
 '=========================================================================
+
+Private Sub Class_Initialize()
+    Set m_cNotes = New Collection
+End Sub
 
 Private Sub Class_Terminate()
     EndSession

@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 5. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 6. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -20,7 +20,7 @@ The host looks at this Long before every statement, and only a value other than 
 | 0 | Debugger | Pause as soon as possible. The program stops at its next statement |
 | 1 | Host | A step is in progress |
 | 2 | Host | A running call may have to move to a new version of its procedure |
-| 3 | | Not used |
+| 3 | Host | Variables are watched |
 
 ## Messages
 
@@ -33,7 +33,7 @@ A message is a Long with the size of what follows, then a Long with the number o
 | List of X | Long with the number of items, then the items |
 | Value | Long with the `VarType`, then 4 bytes for Single, 8 bytes for Double, Currency and Date, or a Text for String |
 
-The debugger sends one command at a time. The host answers every command except **SetBreakpoints** and **Quit**.
+The debugger sends one command at a time. The host answers every command except **SetBreakpoints**, **SetIgnored** and **Quit**.
 
 ### From the debugger
 
@@ -41,35 +41,46 @@ The debugger sends one command at a time. The host answers every command except 
 |---|---|---|---|
 | 1 | Patch | See below | Stopped |
 | 2 | Start | Procedure. It stops at the first statement | Stopped, Ended |
-| 3 | Resume | Mode: 0 run, 1 step into, 2 step over, 3 step out | Stopped, Ended |
-| 4 | SetBreakpoints | List of (procedure, statement). Replaces all earlier ones | |
+| 3 | Resume | Mode: 0 run, 1 step into, 2 step over, 3 step out, 4 go on to the handler of the error and stop at its first statement | Stopped, Ended |
+| 4 | SetBreakpoints | List of (type number, Type), List of (procedure, statement, id, hits, condition as Evaluator, log as Evaluator). Replaces all earlier ones | |
 | 5 | SetStatement | Statement of the current call that runs next | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
 | 8 | Evaluate | Depth of the call, procedure number, List of (type number, Type), Procedure, List of slots | Evaluated, Ended |
 | 9 | Quit | | |
+| 10 | SetWatches | List of (type number, Type), List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
+| 11 | SetIgnored | 1 to ignore every error that is handled, List of error numbers | |
 
 ### From the host
 
 | Number | Message | Fields |
 |---|---|---|
 | 101 | Hello | Protocol version, bytecode format |
-| 102 | Stopped | Reason, error number, error text as Text, number of all calls, List of (procedure, position in its code). The list starts with the current call and has at most 200 items |
+| 102 | Stopped | Reason, error number, error text as Text, 1 if the program handles the error, number of all calls, List of (procedure, position in its code), List of changes, number of lost values. The list of calls starts with the current one and has at most 200 items |
 | 103 | Ended | Exit code |
 | 104 | Values | List of Text |
 | 105 | Evaluated | Reason, error number, error text as Text, result as Text. The reason is 1 if it succeeded |
 | 106 | Printed | Text that `Debug.Print` writes. It can come before any answer. The debugger sends an empty **Printed** back when it has shown the text, and the program waits for that |
 
-Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the procedure has compile errors, 4 breakpoint, 5 step, 6 pause.
+Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the procedure has compile errors, 4 breakpoint, 5 step, 6 pause, 7 a watched variable has changed.
 
-After a run-time error the call is back at the start of the failing statement, so **Resume** runs it again.
+After a run-time error the call is back at the start of the failing statement, so **Resume** runs it again. The program stops before any `On Error` of it sees the error, unless the error is ignored. An error that nothing handles always stops it.
+
+**Changes** has an item for each watched variable that is different since the last stop: id, 1 if the variable is gone, old value as Text, new value as Text, and procedure and position of the statement that did it. **Lost values** is the number of values that a patch could not convert to their new type. They are empty now.
 
 ### Stops in calls from outside
 
 A member of a class can be called by code outside the program, such as a COM object, while an instruction of the program runs. When the program stops in such a call, the host answers **Stopped** as usual and handles commands from there. Everything works as in an ordinary stop. Execution of the outer procedures goes on only after the call has returned to the outside code. If the program ends there, the host process ends without returning to it.
 
-## Procedure
+## Breakpoints and watches
 
+An **Evaluator** is code that the debugger compiled for a place in the program: procedure number or 0 if there is none, 1 if its Procedure follows, the Procedure, List of slots as for **Evaluate**. Its Procedure is sent only the first time.
+
+A breakpoint with a condition stops when the result is not `False` or 0. It also stops when the condition itself fails, with that error. **Hits** is the number of the first time it stops, counted after the condition; the host counts them by id, so they go on after a patch. A breakpoint with a log prints the text and does not stop.
+
+A watch is for a variable of a running call, or for a module variable when call is 0. The host compares the memory at its address before every statement. The address itself is found again when something in the path to it has changed, such as the object in `oItem.Next.Value`. When a type has no memory to compare, the result of the value code is compared as text. For each watch **Values** has an error, or an empty Text and the current value.
+
+## Procedure
 | Field | Format |
 |---|---|
 | Code | List of Long, see `OPCODES.md` |

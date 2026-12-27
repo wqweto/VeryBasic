@@ -18,7 +18,14 @@ Private Const STR_HELP                  As String = "c [ms]         Continue, at
                                                     "u <line>       Run until the line" & vbCrLf & _
                                                     "g <line>       Set the next statement, without running" & vbCrLf & _
                                                     "b [line]       Set or remove a breakpoint, list all" & vbCrLf & _
-                                                    "k              Call stack" & vbCrLf & _
+                                                    "b <line> [hits <number>] [if <condition>] [log <text>]" & vbCrLf & _
+                                                    "               Stop from this hit on, when the condition is true, or only" & vbCrLf & _
+                                                    "               write the text, which can have {expressions}" & vbCrLf & _
+                                                    "w [variable]   Stop when it changes, list all. With a number remove one" & vbCrLf & _
+                                                    "x              After an error, go on to its handler" & vbCrLf & _
+                                                    "x <number>     Do not stop at this error when it is handled, or stop again." & vbCrLf & _
+                                                    "               all for every error, list shows them" & vbCrLf
+Private Const STR_HELP_MORE             As String = "k              Call stack" & vbCrLf & _
                                                     "f <number>     Select a call of the stack for l, ? and !" & vbCrLf & _
                                                     "l, v           Local variables, module variables" & vbCrLf & _
                                                     "? <expression> Print a value" & vbCrLf & _
@@ -124,7 +131,6 @@ Private Sub pvRestartProgram()
     Dim oOld            As cDebugSession
     Dim lOld            As Long
     Dim lFile           As Long
-    Dim lIdx            As Long
 
     Set oOld = m_oSession
     oOld.EndSession
@@ -136,14 +142,10 @@ Private Sub pvRestartProgram()
                     m_oSession.ApplyText oOld.SourceText(File:=lOld), File:=lFile
                     SplitLines oOld.SourceText(File:=lOld), m_aTexts(lFile).Lines
                 End If
-                For lIdx = 1 To oOld.LineCount(File:=lOld)
-                    If oOld.HasBreakpoint(lIdx, File:=lOld) Then
-                        m_oSession.ToggleBreakpoint lIdx, File:=lFile, Force:=True
-                    End If
-                Next
             End If
         Next
     Next
+    m_oSession.frCopySettings oOld
 End Sub
 
 Private Sub pvRunCommand(sLine As String)
@@ -167,7 +169,7 @@ Private Sub pvRunCommand(sLine As String)
     sCommand = LCase$(sCommand)
     Select Case sCommand
     Case "h", "help"
-        WriteOutput STR_HELP
+        WriteOutput STR_HELP & STR_HELP_MORE
     Case "p"
         lFirst = pvReadNumber(sArgs)
         pvPrintSource lFirst, pvReadNumber(sArgs)
@@ -178,11 +180,13 @@ Private Sub pvRunCommand(sLine As String)
     Case "r"
         pvRestartProgram
     Case "b"
-        pvToggleBreakpoint pvReadNumber(sArgs)
+        pvSetBreakpoint sArgs
     Case "k"
         '--- the last known calls stay visible when the process is gone
         pvPrintStack
-    Case "c", "s", "n", "o", "u", "g", "f", "l", "v", "?", "!"
+    Case "x"
+        pvHandleError LCase$(Trim$(sArgs))
+    Case "c", "s", "n", "o", "u", "g", "f", "l", "v", "w", "?", "!"
         If m_oSession.State = ucsSesStopped Then
             pvRunLiveCommand sCommand, sArgs
         Else
@@ -238,9 +242,62 @@ Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
         pvPrintList m_oSession.GetLocals(m_lDepth)
     Case "v"
         pvPrintList m_oSession.GetGlobals()
+    Case "w"
+        pvSetWatch sArgs
     Case "?", "!"
         pvEvaluate sArgs, sCommand = "!"
     End Select
+End Sub
+
+'--- continues after an error, or selects the errors at which the program does not stop
+Private Sub pvHandleError(sArgs As String)
+    If sArgs = "all" Then
+        m_oSession.IgnoreAllErrors Not m_oSession.IgnoresAllErrors
+        pvPrintIgnored
+    ElseIf sArgs = "list" Then
+        pvPrintIgnored
+    ElseIf LenB(sArgs) <> 0 Then
+        m_oSession.ToggleIgnoredError pvReadNumber(sArgs)
+        pvPrintIgnored
+    ElseIf m_oSession.State <> ucsSesStopped Then
+        WriteOutput "The program is not running, r starts it" & vbCrLf
+    ElseIf m_oSession.Reason <> ucsStpError Then
+        WriteOutput "The program has not stopped at an error" & vbCrLf
+    Else
+        m_oSession.HandleError
+        pvPrintStop
+    End If
+End Sub
+
+Private Sub pvPrintIgnored()
+    WriteOutput "The program does not stop at these errors when it handles them:" & vbCrLf
+    pvPrintList m_oSession.GetIgnoredErrors()
+End Sub
+
+'--- a number alone removes one, no text lists all
+Private Sub pvSetWatch(sArgs As String)
+    Dim lIdx            As Long
+    Dim sResult         As String
+
+    If LenB(Trim$(sArgs)) = 0 Then
+        For lIdx = 1 To m_oSession.WatchCount
+            WriteOutput "  " & lIdx & "  " & m_oSession.GetWatchText(lIdx) & vbCrLf
+        Next
+        If m_oSession.WatchCount = 0 Then
+            WriteOutput "  none" & vbCrLf
+        End If
+    ElseIf Not Trim$(sArgs) Like "*[!0-9]*" Then
+        lIdx = pvReadNumber(sArgs)
+        If lIdx >= 1 And lIdx <= m_oSession.WatchCount Then
+            m_oSession.RemoveWatch lIdx
+        Else
+            WriteOutput "No such watch" & vbCrLf
+        End If
+    ElseIf m_oSession.AddWatch(m_lDepth, Trim$(sArgs), sResult) Then
+        WriteOutput Trim$(sArgs) & " = " & sResult & vbCrLf
+    Else
+        WriteOutput "Error: " & sResult & vbCrLf
+    End If
 End Sub
 
 Private Sub pvEvaluate(sText As String, ByVal bStatement As Boolean)
@@ -352,6 +409,7 @@ Private Sub pvApplyEdit()
     Next
     pvLoadTexts
     pvPrintErrors
+    pvPrintNotes
     m_lDepth = 0
     If m_oSession.State = ucsSesStopped Then
         pvPrintPlace
@@ -374,6 +432,14 @@ Private Sub pvPrintErrors()
     Next
 End Sub
 
+Private Sub pvPrintNotes()
+    Dim vElem           As Variant
+
+    For Each vElem In m_oSession.GetNotes()
+        WriteOutput "Note: " & vElem & vbCrLf
+    Next
+End Sub
+
 '--- lists all without a number
 Private Sub pvSelectFile(ByVal lFile As Long)
     Dim lIdx            As Long
@@ -392,6 +458,8 @@ Private Sub pvSelectFile(ByVal lFile As Long)
 End Sub
 
 Private Sub pvPrintStop()
+    Dim lIdx            As Long
+
     m_lDepth = 0
     If m_oSession.FrameCount > 0 Then
         m_lFile = m_oSession.FrameFile(0)
@@ -407,6 +475,10 @@ Private Sub pvPrintStop()
         End If
         WriteOutput "It was last seen here:" & vbCrLf
     Case Else
+        pvPrintNotes
+        For lIdx = 1 To m_oSession.ChangeCount
+            WriteOutput m_oSession.GetChangeText(lIdx) & vbCrLf
+        Next
         Select Case m_oSession.Reason
         Case ucsStpBreakpoint
             WriteOutput "Breakpoint" & vbCrLf
@@ -492,13 +564,41 @@ Private Sub pvPrintSource(ByVal lFirst As Long, ByVal lLast As Long)
     End With
 End Sub
 
-Private Sub pvToggleBreakpoint(ByVal lLine As Long)
+'--- a line, then any of: hits <number>, if <condition>, log <text with {expressions}>
+Private Sub pvSetBreakpoint(sArgs As String)
+    Dim lLine           As Long
+    Dim lPos            As Long
+    Dim sLog            As String
+    Dim lHits           As Long
+    Dim sError          As String
     Dim lFile           As Long
     Dim lIdx            As Long
 
-    If lLine > 0 Then
+    lLine = pvReadNumber(sArgs)
+    If lLine > 0 And LenB(Trim$(sArgs)) = 0 Then
         If Not m_oSession.ToggleBreakpoint(lLine, File:=m_lFile) Then
             WriteOutput "No statement on this line" & vbCrLf
+        End If
+        Exit Sub
+    ElseIf lLine > 0 Then
+        lPos = InStr(1, " " & sArgs, " log ", vbTextCompare)
+        If lPos > 0 Then
+            sLog = Mid$(sArgs, lPos + 4)
+            sArgs = Left$(sArgs, lPos - 1)
+        End If
+        If LCase$(Left$(sArgs, 5)) = "hits " Then
+            sArgs = Mid$(sArgs, 6)
+            lHits = pvReadNumber(sArgs)
+        End If
+        If LCase$(Left$(sArgs, 3)) = "if " Then
+            sArgs = Mid$(sArgs, 4)
+        ElseIf LenB(Trim$(sArgs)) <> 0 Then
+            WriteOutput "Expected: b <line> [hits <number>] [if <condition>] [log <text>]" & vbCrLf
+            Exit Sub
+        End If
+        sError = m_oSession.SetBreakpoint(lLine, File:=m_lFile, Condition:=Trim$(sArgs), Hits:=lHits, Log:=sLog)
+        If LenB(sError) <> 0 Then
+            WriteOutput "Error: " & sError & vbCrLf
         End If
         Exit Sub
     End If
@@ -506,6 +606,9 @@ Private Sub pvToggleBreakpoint(ByVal lLine As Long)
         For lIdx = 1 To m_oSession.LineCount(File:=lFile)
             If m_oSession.HasBreakpoint(lIdx, File:=lFile) Then
                 WriteOutput "  " & IIf(lFile > 1, m_oSession.FileName(lFile) & ", ", vbNullString) & "line " & lIdx & ": " & Trim$(m_oSession.LineText(lIdx, File:=lFile)) & vbCrLf
+                If LenB(m_oSession.GetBreakpointRules(lIdx, File:=lFile)) <> 0 Then
+                    WriteOutput "    " & m_oSession.GetBreakpointRules(lIdx, File:=lFile) & vbCrLf
+                End If
             End If
         Next
     Next

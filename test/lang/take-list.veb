@@ -1,0 +1,18 @@
+Private m_cItems As Collection
+
+Private Function TakeItems() As Collection
+    Set TakeItems = m_cItems
+    Set m_cItems = New Collection
+End Function
+
+Sub Main()
+    Dim vElem           As Variant
+
+    Set m_cItems = New Collection
+    m_cItems.Add "one"
+    m_cItems.Add "two" & Len("abc")
+    For Each vElem In TakeItems()
+        Console.WriteLine vElem
+    Next
+    Console.WriteLine m_cItems.Count
+End Sub

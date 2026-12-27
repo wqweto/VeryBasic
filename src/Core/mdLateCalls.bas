@@ -312,6 +312,7 @@ Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEn
     Dim lpObject        As LongPtr
 
     ReleaseVariant lSlot
+    ReleaseVariant lSlot + 2 * LNG_SLOT
     If GetVariantArray(GetVariantTarget(lTop * 4) \ 4, lpVariable) Then
         If g_uMem.Longs(lpVariable \ 4) = 0 Then
             StartEach = ucsErrLoopNotStarted
@@ -332,6 +333,8 @@ Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEn
             StartEach = pvGetEnumerator(lpObject, lSlot)
         End If
         If StartEach = ucsErrNone Then
+            '--- an enumerator does not always keep its collection
+            LoadVariant lSlot + 2 * LNG_SLOT, GetVariantTarget(lTop * 4)
             ReleaseVariant lTop
         End If
     Else

@@ -1,0 +1,95 @@
+args: debug --inline error-next.veb
+--- input
+s
+x
+c
+x
+x 13
+c
+k
+x
+? Err.Description
+c
+x 11
+x 11
+g 12
+c
+? Err.Number
+x
+c
+x
+r
+x list
+x all
+c
+q
+--- output
+Main, line 8: On Error Resume Next
+> s
+Main, line 9: lValue = 1 \ lZero
+> x
+The program has not stopped at an error
+> c
+Error 11: Division by zero
+Main, line 9: lValue = 1 \ lZero
+> x
+Main, line 10: Console.WriteLine "number " & Err.Number
+> x 13
+The program does not stop at these errors when it handles them:
+  13  Type mismatch
+> c
+number 11
+number 13
+Error 5013: in Convert
+Convert, line 29: Err.Raise 5000 + Err.Number, , "in Convert"
+> k
+* 0  Convert, line 29: Err.Raise 5000 + Err.Number, , "in Convert"
+  1  Main, line 13: lValue = Convert("def")
+> x
+Main, line 14: Console.WriteLine "number " & Err.Number
+> ? Err.Description
+in Convert
+> c
+number 5013
+Error 11: Division by zero
+Main, line 15: lValue = 2 \ lZero
+> x 11
+The program does not stop at these errors when it handles them:
+  13  Type mismatch
+  11  Division by zero
+> x 11
+The program does not stop at these errors when it handles them:
+  13  Type mismatch
+> g 12
+Main, line 12: Console.WriteLine "number " & Err.Number
+> c
+number 5013
+Error 5013: in Convert
+Convert, line 29: Err.Raise 5000 + Err.Number, , "in Convert"
+> ? Err.Number
+5013
+> x
+Main, line 14: Console.WriteLine "number " & Err.Number
+> c
+number 5013
+Error 11: Division by zero
+Main, line 15: lValue = 2 \ lZero
+> x
+Main, line 16: Err.Raise 1234, , "own text"
+> r
+Main, line 8: On Error Resume Next
+> x list
+The program does not stop at these errors when it handles them:
+  13  Type mismatch
+> x all
+The program does not stop at these errors when it handles them:
+  all
+  13  Type mismatch
+> c
+number 11
+number 13
+number 5013
+text own text
+Error 9: Subscript out of range
+Main, line 20: lValue = vItem(5)
+> q

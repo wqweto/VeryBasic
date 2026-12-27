@@ -1,6 +1,7 @@
 args: debug --inline handlers.veb
 vb6: no
 --- input
+x all
 b 27
 c
 c
@@ -17,6 +18,9 @@ c
 c
 --- output
 Main, line 13: On Error GoTo EH
+> x all
+The program does not stop at these errors when it handles them:
+  all
 > b 27
 > c
 Breakpoint

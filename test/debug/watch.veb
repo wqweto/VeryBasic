@@ -1,0 +1,45 @@
+Option Explicit
+
+Private Type UcsPoint
+    X As Long
+    Name As String
+End Type
+
+Private Class cBox
+    Public Total As Long
+    Public Property Get Twice() As Long
+        Twice = Total * 2
+    End Property
+    Public Sub Add(ByVal lValue As Long)
+        Total = Total + lValue
+    End Sub
+End Class
+
+Private m_lCount As Long
+Private m_oBox As cBox
+Private m_aItems(0 To 3) As Double
+
+Public Sub Main()
+    Dim lIdx As Long
+    Dim uPoint As UcsPoint
+
+    Set m_oBox = New cBox
+    For lIdx = 0 To 3
+        m_aItems(lIdx) = lIdx / 2
+    Next
+    m_oBox.Add 5
+    uPoint.Name = "a"
+    m_lCount = Increase(3)
+    m_oBox.Add 0
+    uPoint.X = m_lCount
+    Set m_oBox = Nothing
+    Console.WriteLine uPoint.X
+End Sub
+
+Private Function Increase(ByVal lValue As Long) As Long
+    Dim lLocal As Long
+
+    lLocal = lValue
+    lLocal = lLocal + 1
+    Increase = lLocal
+End Function

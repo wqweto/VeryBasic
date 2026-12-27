@@ -1,0 +1,28 @@
+Private Type UcsPoint
+    X           As Long
+    Name        As String
+End Type
+
+Private Type UcsOther
+    X           As Long
+End Type
+
+Private g_uPoint As UcsPoint
+Private g_uOther As UcsOther
+Private g_sText As String
+
+Private Sub ShowAll()
+    Debug.Print g_uPoint.X; g_uPoint.Name; g_uOther.X; g_sText
+End Sub
+
+Sub Main()
+    Dim lpPoint         As LongPtr
+
+    g_uPoint.X = 5
+    g_uPoint.Name = "abc"
+    g_uOther.X = 6
+    g_sText = "xyz"
+    lpPoint = VarPtr(g_uPoint.X)
+    ShowAll
+    ShowAll
+End Sub

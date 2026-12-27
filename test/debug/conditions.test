@@ -1,0 +1,114 @@
+args: debug --inline calls.veb
+--- input
+b 5 if lValue = 3
+b 9 log total {lTotal}, value {lValue}
+b 18 hits 2
+b
+c
+? lValue
+c
+i 1 Private m_lAdded As Long
+b
+c
+r
+b 6 if lValue > 1
+b 6 if lNoName > 1
+b 6 while 1
+b 2
+b 10
+b 19 if m_lCount = 3 And lIdx = 4
+b
+c
+d 1
+b 18
+e 14     Dim lOther As Long
+b 18 if lTotal > 0
+b 18
+b 18 if lOther = 0
+b
+c
+e 14     Dim lThird As Long
+b
+q
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 5 if lValue = 3
+> b 9 log total {lTotal}, value {lValue}
+> b 18 hits 2
+> b
+  line 5: Square = lValue * lValue
+    if lValue = 3
+  line 9: lTotal = lTotal + Square(lValue)
+    log total {lTotal}, value {lValue}
+  line 18: AddTo lTotal, lIdx
+    hits 2
+> c
+total 0, value 1
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> ? lValue
+Error: 'lValue' is not declared
+> c
+total 1, value 2
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> i 1 Private m_lAdded As Long
+Main, line 19: AddTo lTotal, lIdx
+> b
+  line 6: Square = lValue * lValue
+    if lValue = 3
+  line 10: lTotal = lTotal + Square(lValue)
+    log total {lTotal}, value {lValue}
+  line 19: AddTo lTotal, lIdx
+    hits 2
+> c
+total 5, value 3
+Breakpoint
+Square, line 6: Square = lValue * lValue
+> r
+Main, line 18: For lIdx = 1 To 5
+> b 6 if lValue > 1
+> b 6 if lNoName > 1
+Error: 'lNoName' is not declared
+> b 6 while 1
+Expected: b <line> [hits <number>] [if <condition>] [log <text>]
+> b 2
+No statement on this line
+> b 10
+> b 19 if m_lCount = 3 And lIdx = 4
+> b
+  line 6: Square = lValue * lValue
+    if lValue > 1
+  line 19: AddTo lTotal, lIdx
+    if m_lCount = 3 And lIdx = 4
+> c
+Breakpoint
+Square, line 6: Square = lValue * lValue
+> d 1
+Square, line 5: Square = lValue * lValue
+> b 18
+> e 14     Dim lOther As Long
+calls.veb(18,15): error 1010: 'lTotal' is not declared
+calls.veb(19,25): error 1010: 'lTotal' is not declared
+Square, line 5: Square = lValue * lValue
+> b 18 if lTotal > 0
+> b 18
+> b 18 if lOther = 0
+> b
+  line 5: Square = lValue * lValue
+    if lValue > 1
+  line 18: AddTo lTotal, lIdx
+    if lOther = 0
+> c
+This procedure has errors, correct them to continue
+Main, line 19: sText = sText & lTotal & ";"
+> e 14     Dim lThird As Long
+calls.veb(18,15): error 1010: 'lTotal' is not declared
+calls.veb(19,25): error 1010: 'lTotal' is not declared
+Main, line 19: sText = sText & lTotal & ";"
+> b
+  line 5: Square = lValue * lValue
+    if lValue > 1
+  line 18: AddTo lTotal, lIdx
+    if lOther = 0
+> q

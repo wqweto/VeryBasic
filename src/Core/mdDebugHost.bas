@@ -130,8 +130,9 @@ End Function
 
 '--- the message is replaced with the answer, which is empty for some of them
 Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolean) As Boolean
-    Dim lIdx            As Long
     Dim lDepth          As Long
+    Dim aNumbers()      As Long
+    Dim lIdx            As Long
 
     pvHandleMessage = True
     Select Case ReadLong(uMessage)
@@ -149,11 +150,14 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
             pvAnswerStop uMessage, ResumeVm(ReadLong(uMessage))
         End If
     Case ucsMsgSetBreakpoints
-        ClearBreakpoints
-        For lIdx = ReadLong(uMessage) To 1 Step -1
-            lDepth = ReadLong(uMessage)
-            AddBreakpoint lDepth, ReadLong(uMessage)
-        Next
+        pvSetBreakpoints uMessage
+        ClearMessage uMessage
+    Case ucsMsgSetWatches
+        pvSetWatches uMessage
+    Case ucsMsgSetIgnored
+        lDepth = ReadLong(uMessage)
+        pvReadMap uMessage, aNumbers, 0
+        SetIgnoredErrors lDepth <> 0, aNumbers, UBound(aNumbers)
         ClearMessage uMessage
     Case ucsMsgSetStatement
         SetNextStatement ReadLong(uMessage)
@@ -179,11 +183,81 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
     End Select
 End Function
 
+Private Sub pvSetBreakpoints(uMessage As UcsMessage)
+    Dim lIdx            As Long
+    Dim lProcedure      As Long
+    Dim lStatement      As Long
+    Dim lId             As Long
+    Dim lHits           As Long
+    Dim uCondition      As UcsEvaluatorType
+    Dim uLog            As UcsEvaluatorType
+
+    ClearBreakpoints
+    pvReadTypes uMessage
+    For lIdx = ReadLong(uMessage) To 1 Step -1
+        lProcedure = ReadLong(uMessage)
+        lStatement = ReadLong(uMessage)
+        lId = ReadLong(uMessage)
+        lHits = ReadLong(uMessage)
+        pvReadEvaluator uMessage, uCondition
+        pvReadEvaluator uMessage, uLog
+        AddBreakpoint lProcedure, lStatement, lId, lHits, uCondition, uLog
+    Next
+End Sub
+
+'--- the answer has the value of each variable or an error
+Private Sub pvSetWatches(uMessage As UcsMessage)
+    Dim uAnswer         As UcsMessage
+    Dim lIdx            As Long
+    Dim lId             As Long
+    Dim lFrame          As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim uAddress        As UcsEvaluatorType
+    Dim uValue          As UcsEvaluatorType
+    Dim sText           As String
+
+    ClearWatches
+    pvReadTypes uMessage
+    lIdx = ReadLong(uMessage)
+    StartMessage uAnswer, ucsMsgValues
+    AddLong uAnswer, lIdx * 2
+    For lIdx = lIdx To 1 Step -1
+        lId = ReadLong(uMessage)
+        lFrame = ReadLong(uMessage)
+        eType = ReadLong(uMessage)
+        pvReadEvaluator uMessage, uAddress
+        pvReadEvaluator uMessage, uValue
+        If AddWatch(lId, lFrame, eType, uAddress, uValue, sText) Then
+            AddText uAnswer, vbNullString
+        Else
+            AddText uAnswer, "Error"
+        End If
+        AddText uAnswer, sText
+    Next
+    UpdateWatchFlag
+    uMessage = uAnswer
+End Sub
+
+'--- the code comes only the first time
+Private Sub pvReadEvaluator(uMessage As UcsMessage, uEvaluator As UcsEvaluatorType)
+    Dim uProcedure      As UcsProcedure
+
+    uEvaluator.Procedure = ReadLong(uMessage)
+    If uEvaluator.Procedure <> 0 Then
+        If ReadLong(uMessage) <> 0 Then
+            ReadProcedure uMessage, uProcedure
+            LoadProcedure uEvaluator.Procedure, uProcedure
+        End If
+        pvReadMap uMessage, uEvaluator.Slots, 0
+    End If
+End Sub
+
 Private Sub pvAnswerStop(uMessage As UcsMessage, ByVal eStop As UcsStopEnum)
     Dim lIdx            As Long
     Dim lCount          As Long
     Dim lProcedure      As Long
     Dim lPosition       As Long
+    Dim uChange         As UcsChangeType
 
     If eStop = ucsStpEnded Then
         StartMessage uMessage, ucsMsgEnded
@@ -194,6 +268,7 @@ Private Sub pvAnswerStop(uMessage As UcsMessage, ByVal eStop As UcsStopEnum)
     AddLong uMessage, eStop
     AddLong uMessage, GetVmError()
     AddText uMessage, GetVmErrorText()
+    AddLong uMessage, Abs(HasErrorHandler())
     AddLong uMessage, GetFrameCount()
     lCount = GetFrameCount()
     If lCount > LNG_MAX_FRAMES Then
@@ -205,6 +280,18 @@ Private Sub pvAnswerStop(uMessage As UcsMessage, ByVal eStop As UcsStopEnum)
         AddLong uMessage, lProcedure
         AddLong uMessage, lPosition
     Next
+    AddLong uMessage, GetChangeCount()
+    For lIdx = 1 To GetChangeCount()
+        GetChange lIdx, uChange
+        AddLong uMessage, uChange.Id
+        AddLong uMessage, Abs(uChange.IsGone)
+        AddText uMessage, uChange.OldText
+        AddText uMessage, uChange.NewText
+        AddLong uMessage, uChange.Procedure
+        AddLong uMessage, uChange.Position
+    Next
+    ClearChanges
+    AddLong uMessage, TakeLostCount()
 End Sub
 
 Private Sub pvApplyPatch(uMessage As UcsMessage)

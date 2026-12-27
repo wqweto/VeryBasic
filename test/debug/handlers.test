@@ -1,6 +1,7 @@
 args: debug --inline handlers.veb
 vb6: no
 --- input
+x all
 s
 c
 k
@@ -17,6 +18,9 @@ s
 c
 --- output
 Main, line 13: On Error GoTo EH
+> x all
+The program does not stop at these errors when it handles them:
+  all
 > s
 Main, line 14: For lIdx = 1 To 2
 > c

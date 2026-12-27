@@ -33,6 +33,7 @@ End Type
 Private m_aForwards()               As UcsForwardType
 Private m_lForwards                 As Long
 Private m_lCopies                   As Long
+Private m_lLost                     As Long
 
 '=========================================================================
 ' Functions
@@ -227,8 +228,16 @@ Public Sub ConvertVariable(ByVal eOld As UcsDataTypeEnum, ByVal lpOld As LongPtr
         End If
     ElseIf eOldKind <> ucsKndRecord And eNewKind <> ucsKndRecord Then
         pvConvertSimple eOld, lpOld, eNew, lpNew, InRecord
+    Else
+        m_lLost = m_lLost + 1
     End If
 End Sub
+
+'--- how many values could not be converted since the last call
+Public Function TakeLostCount() As Long
+    TakeLostCount = m_lLost
+    m_lLost = 0
+End Function
 
 Private Function pvFindField(ByVal eType As UcsDataTypeEnum, sName As String) As Long
     Dim lIdx            As Long
@@ -272,9 +281,11 @@ End Sub
 
 '--- for values that fit in a slot. What cannot be converted becomes empty
 Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum, ByVal lTop As Long)
+    Dim bHasValue       As Boolean
     Dim bFailed         As Boolean
     Dim lIdx            As Long
 
+    bHasValue = (g_uMem.Longs(lTop) <> 0 Or g_uMem.Longs(lTop + 1) <> 0)
     If eOld = eNew Then
         Exit Sub
     ElseIf GetSlotType(g_aTypes, eOld) = ucsTypObj And GetSlotType(g_aTypes, eNew) = ucsTypObj Then
@@ -291,6 +302,9 @@ Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTy
         bFailed = True
     End If
     If bFailed Then
+        If bHasValue Then
+            m_lLost = m_lLost + 1
+        End If
         ReleaseValue eOld, lTop
         For lIdx = 0 To LNG_SLOT - 1
             g_uMem.Longs(lTop + lIdx) = 0

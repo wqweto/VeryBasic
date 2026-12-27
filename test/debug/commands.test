@@ -37,7 +37,7 @@ Error: Expected: expression
 64
 > b 4
 > x
-Unknown command, h shows all of them
+The program has not stopped at an error
 > f 9
 No such call
 > g 99

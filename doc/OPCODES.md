@@ -119,7 +119,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 222 | Erase |  | type | Ref |  | Releases an array, or clears one with a fixed size |
 | 223 | MakeArray |  | value | `*` | Arr | Creates an array of Variant from the operand values |
 | 224 | ArrayView |  | type | Ref | Arr | Describes an array inside a UDT for a procedure that takes an array |
-| 225 | EachStart |  | slot | Var |  | Prepares the slot for going through an array or a collection; the next slot is for the element |
+| 225 | EachStart |  | slot | Var |  | Prepares the slot for going through an array or a collection; the next slots are for the element and the collection |
 | 226 | EachNext |  | slot |  | Bool | Takes the next element; False if there is none |
 
 ## Objects

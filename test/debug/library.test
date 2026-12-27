@@ -1,5 +1,6 @@
 args: debug --inline library.veb
 --- input
+x all
 b 7
 b 9
 file 2
@@ -25,6 +26,9 @@ v
 q
 --- output
 Main, line 6: On Error GoTo EH
+> x all
+The program does not stop at these errors when it handles them:
+  all
 > b 7
 > b 9
 > file 2

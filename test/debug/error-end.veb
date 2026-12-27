@@ -1,0 +1,18 @@
+Option Explicit
+
+Class Item
+    Public Function Divide(ByVal lValue As Long) As Long
+        Divide = 10 \ lValue
+    End Function
+End Class
+
+Sub Main()
+    Dim oItem As Item
+
+    Set oItem = New Item
+    On Error Resume Next
+    Console.WriteLine CallByName(oItem, "Divide", vbMethod, 0)
+    Console.WriteLine "number " & Err.Number
+    On Error GoTo 0
+    Console.WriteLine oItem.Divide(0)
+End Sub

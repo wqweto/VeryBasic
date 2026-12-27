@@ -1,0 +1,39 @@
+args: debug --inline handlers.veb
+--- input
+b 6
+b 6
+d 6
+c
+x list
+? lValue
+! m_lZero = 5
+s
+s
+c
+--- output
+Main, line 13: On Error GoTo EH
+> b 6
+> b 6
+> d 6
+Main, line 12: On Error GoTo EH
+> c
+Error 11: Division by zero
+Fail, line 6: Fail = lValue \ m_lZero
+> x list
+The program does not stop at these errors when it handles them:
+  none
+> ? lValue
+10
+> ! m_lZero = 5
+> s
+Fail, line 7: End Function
+> s
+value 2
+Main, line 15: Console.WriteLine "next"
+> c
+next
+value 4
+next
+three
+The program has ended with exit code 0
+> 

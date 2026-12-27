@@ -49,6 +49,7 @@ Public g_lProcSymbol                As Long
 Public g_lResultSymbol              As Long
 Public g_lMeSymbol                  As Long
 Public g_lWithSymbol                As Long
+Public g_eAddressType               As UcsDataTypeEnum
 
 '=========================================================================
 ' Functions
@@ -1384,6 +1385,27 @@ End Function
 
 '--- built-in functions
 
+'--- the UDTs that have a part at this address. Outside code can keep it, so an edit of them needs a warning
+Private Sub pvMarkAddressed(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    Do While lNode <> 0
+        eType = g_uTree.Nodes(lNode).DataType
+        If GetKind(eType) = ucsKndArray Then
+            eType = g_uOutput.Types(eType).ElementType
+        End If
+        If GetKind(eType) = ucsKndRecord Then
+            g_uOutput.Types(eType).IsAddressed = True
+        End If
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodMember, ucsNodCall
+            lNode = g_uTree.Nodes(lNode).FirstChild
+        Case Else
+            lNode = 0
+        End Select
+    Loop
+End Sub
+
 Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal eBuiltin As UcsBuiltinEnum, ByVal eMode As UcsBindEnum) As Boolean
     Dim uBuiltin        As UcsBuiltinType
     Dim lParams         As Long
@@ -1463,6 +1485,12 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     End If
     lArg = g_uTree.Nodes(lCallee).NextNode
     Select Case eBuiltin
+    Case ucsBltVarPtr
+        If HasAddress(lArg) And Right$(g_uProc.Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
+            g_eAddressType = g_uTree.Nodes(lArg).DataType
+        Else
+            pvMarkAddressed lArg
+        End If
     Case ucsBltLen, ucsBltLenB
         lSize = pvGetLength(lArg, eBuiltin = ucsBltLenB)
         If lSize >= 0 Then

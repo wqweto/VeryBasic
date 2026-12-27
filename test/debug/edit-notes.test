@@ -1,0 +1,35 @@
+args: debug --inline edit-notes.veb
+--- input
+b 25
+c
+e 7 X           As Double
+s
+n
+e 3 Name        As Long
+e 12 Private g_sText As Double
+c
+q
+--- output
+Main, line 21: g_uPoint.X = 5
+> b 25
+> c
+Breakpoint
+Main, line 25: lpPoint = VarPtr(g_uPoint.X)
+> e 7 X           As Double
+Main, line 25: lpPoint = VarPtr(g_uPoint.X)
+> s
+Main, line 26: ShowAll
+> n
+ 5 abc 6 xyz
+Main, line 27: ShowAll
+> e 3 Name        As Long
+Note: The program uses the address of 'UcsPoint' values. An address taken before this edit is no longer valid
+Note: 1 value does not fit in the new type, so the variable is empty now
+Main, line 27: ShowAll
+> e 12 Private g_sText As Double
+Note: 1 value does not fit in the new type, so the variable is empty now
+Main, line 27: ShowAll
+> c
+ 5  0  6  0 
+The program has ended with exit code 0
+> q

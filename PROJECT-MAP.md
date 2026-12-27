@@ -42,5 +42,6 @@
 - console debugger commands - `src/Cli/mdDebugger.bas`, `pvRunCommand`
 - debug client, live editing, versions of procedures - `src/Core/cDebugSession.cls`, `ApplyText`
 - which line is which after an edit - `src/Core/mdLineMap.bas`, `MapLines`; where a paused statement continues - `cDebugSession.pvMapStatement`
+- breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`

@@ -21,6 +21,7 @@ Public Enum UcsStopEnum
     ucsStpBreakpoint
     ucsStpStep
     ucsStpPause
+    ucsStpData
 End Enum
 
 Public Enum UcsRunModeEnum
@@ -28,6 +29,7 @@ Public Enum UcsRunModeEnum
     ucsRunInto
     ucsRunOver
     ucsRunOut
+    ucsRunHandler
 End Enum
 
 Public Type UcsFault
@@ -154,7 +156,8 @@ Private m_lTop                      As Long
 Private m_bInStatement              As Boolean
 Private m_bReleased                 As Boolean
 Private m_eError                    As UcsErrorEnum
-'--- debugging. Bytes at the address m_lFlags: pause requested, step, a frame needs its new procedure
+'--- debugging. Bytes at the address m_lFlags: pause requested, step, a frame needs its new procedure, variables are
+'--- watched
 Private m_lFlags                    As Long
 Private m_bDebugging                As Boolean
 Private m_lStopPosition             As Long
@@ -163,6 +166,12 @@ Private m_lRunFrame                 As Long
 Private m_bRunLibrary               As Boolean
 Private m_bEvaluating               As Boolean
 Private m_bHasOld                   As Boolean
+Private m_lLastProcedure            As Long
+Private m_lLastPosition             As Long
+'--- an error on its way to its handler
+Private m_bErrorStop                As Boolean
+Private m_bRaising                  As Boolean
+Private m_bMustHandle               As Boolean
 Private m_aBreaks()                 As Long
 Private m_lBreaks                   As Long
 Private m_aFiles()                  As String
@@ -293,6 +302,10 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     End If
     m_bHasOld = False
     m_lBreaks = 0
+    InitBreaks
+    m_bErrorStop = False
+    m_bRaising = False
+    m_bMustHandle = False
 End Sub
 
 Public Sub TerminateVm()
@@ -356,6 +369,13 @@ End Sub
 
 '--- a statement where the program has stopped runs from its start
 Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
+    If Not m_bEvaluating Then
+        m_bRaising = (eMode = ucsRunHandler And m_eError <> ucsErrNone)
+    End If
+    If eMode = ucsRunHandler Then
+        '--- stops at the first statement of the handler
+        eMode = ucsRunInto
+    End If
     m_eRunMode = eMode
     m_lRunFrame = m_lFrame
     m_bRunLibrary = m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary
@@ -366,13 +386,23 @@ Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
     End If
     If m_bInStatement Then
         m_lPos = m_lPos + 1
-        m_eError = ucsErrNone
-        g_uErr.IsRaised = False
-        If g_lPending > g_lPendingFloor Then
+        If Not m_bRaising Then
+            m_eError = ucsErrNone
+            g_uErr.IsRaised = False
+        End If
+        If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating Then
+            RefreshWatches
+            m_lLastProcedure = m_aFrames(m_lFrame).Procedure
+            m_lLastPosition = m_lPos
+        End If
+        If m_bRaising Then
+            '--- objects released by an edit wait for the handler
+        ElseIf g_lPending > g_lPendingFloor Then
             '--- objects released by an edit
             m_eError = ucsErrPending
         End If
     End If
+    m_bErrorStop = False
     ResumeVm = pvRun()
     pvSettle ResumeVm
 End Function
@@ -400,6 +430,11 @@ Private Sub pvSettle(ByVal eStop As UcsStopEnum)
         End With
     End If
 End Sub
+
+'--- True if the program goes on after the error, in its handler or in the code outside that has called it
+Public Function HasErrorHandler() As Boolean
+    HasErrorHandler = m_bErrorStop
+End Function
 
 Public Function GetVmError() As UcsErrorEnum
     GetVmError = m_eError
@@ -439,7 +474,7 @@ Public Function GetGlobalCount() As Long
 End Function
 
 Public Function GetGlobalText(ByVal lIndex As Long) As String
-    GetGlobalText = pvFormatValue(m_aGlobals(lIndex).DataType, m_aGlobals(lIndex).Address * 4)
+    GetGlobalText = FormatMemory(m_aGlobals(lIndex).DataType, m_aGlobals(lIndex).Address * 4)
 End Function
 
 Public Function GetLocalCount(ByVal lDepth As Long) As Long
@@ -452,11 +487,11 @@ Public Function GetLocalText(ByVal lDepth As Long, ByVal lSlot As Long) As Strin
     lSlotAddress = pvGetFrameBase(lDepth) + lSlot * LNG_SLOT
     With m_aLoaded(m_aFrames(m_lFrame - lDepth).Procedure).Locals(lSlot)
         If .IsByRef Then
-            GetLocalText = pvFormatValue(.DataType, g_uMem.Longs(lSlotAddress))
+            GetLocalText = FormatMemory(.DataType, g_uMem.Longs(lSlotAddress))
         ElseIf GetSlotType(g_aTypes, .DataType) = ucsTypRec Then
-            GetLocalText = pvFormatValue(.DataType, g_uMem.Longs(lSlotAddress))
+            GetLocalText = FormatMemory(.DataType, g_uMem.Longs(lSlotAddress))
         Else
-            GetLocalText = pvFormatValue(.DataType, lSlotAddress * 4)
+            GetLocalText = FormatMemory(.DataType, lSlotAddress * 4)
         End If
     End With
 End Function
@@ -544,9 +579,10 @@ Public Sub ClearBreakpoints()
         End If
     Next
     m_lBreaks = 0
+    ClearRules
 End Sub
 
-Public Sub AddBreakpoint(ByVal lProcedure As Long, ByVal lStatement As Long)
+Public Sub AddBreakpoint(ByVal lProcedure As Long, ByVal lStatement As Long, ByVal lId As Long, ByVal lHits As Long, uCondition As UcsEvaluatorType, uLog As UcsEvaluatorType)
     Dim lPos            As Long
 
     lPos = m_aLoaded(lProcedure).CodeStart + m_aLoaded(lProcedure).Statements(lStatement)
@@ -555,11 +591,21 @@ Public Sub AddBreakpoint(ByVal lProcedure As Long, ByVal lStatement As Long)
         m_lBreaks = m_lBreaks + 1
         ReDim Preserve m_aBreaks(1 To m_lBreaks) As Long
         m_aBreaks(m_lBreaks) = lPos
+        If lId <> 0 Then
+            AddRule lPos, lId, lHits, uCondition, uLog
+        End If
     End If
+End Sub
+
+'--- after the watches have been set
+Public Sub UpdateWatchFlag()
+    g_uMem.Bytes(m_lFlags * 4 + 3) = Abs(HasWatches())
 End Sub
 
 Public Sub SetNextStatement(ByVal lStatement As Long)
     m_lStopPosition = 0
+    m_eError = ucsErrNone
+    m_bErrorStop = False
     With m_aLoaded(m_aFrames(m_lFrame).Procedure)
         m_lPos = .CodeStart + .Statements(lStatement)
     End With
@@ -576,7 +622,11 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     Dim lIdx            As Long
     Dim lSlot           As Long
     Dim bAddress        As Boolean
+    Dim uErr            As UcsErrorState
+    Dim bErrorStop      As Boolean
 
+    uErr = g_uErr
+    bErrorStop = m_bErrorStop
     lPos = m_lPos
     lBase = m_lBase
     lTop = m_lTop
@@ -586,10 +636,15 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     For lIdx = 0 To m_aLoaded(lProcedure).ParamCount - 1
         lSlot = lFrameBase + aSlots(lIdx) * LNG_SLOT
         m_lTop = m_lTop + LNG_SLOT
-        With m_aLoaded(m_aFrames(m_lFrame - lDepth).Procedure).Locals(aSlots(lIdx))
-            bAddress = (.IsByRef Or GetSlotType(g_aTypes, .DataType) = ucsTypRec)
-        End With
-        If Not m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then
+        If aSlots(lIdx) >= 0 Then
+            With m_aLoaded(m_aFrames(m_lFrame - lDepth).Procedure).Locals(aSlots(lIdx))
+                bAddress = (.IsByRef Or GetSlotType(g_aTypes, .DataType) = ucsTypRec)
+            End With
+        End If
+        If aSlots(lIdx) < 0 Then
+            '--- not used
+            g_uMem.Longs(m_lTop) = 0
+        ElseIf Not m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then
             LoadValue m_aLoaded(lProcedure).Locals(lIdx).DataType, lSlot * 4, m_lTop
         ElseIf bAddress Then
             g_uMem.Longs(m_lTop) = g_uMem.Longs(lSlot)
@@ -623,6 +678,47 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     If EvaluateInFrame <> ucsStpError Then
         m_eError = eError
     End If
+    If eError <> ucsErrNone Then
+        '--- the error at which the program has stopped goes on to its handler later
+        g_uErr = uErr
+    End If
+    m_bErrorStop = bErrorStop
+End Function
+
+'--- while the program runs, between two statements. lFrame is the number of a call or 0 for the current one
+Public Function EvaluateNow(ByVal lFrame As Long, uEvaluator As UcsEvaluatorType, sResult As String) As Boolean
+    Dim eRunMode        As UcsRunModeEnum
+    Dim lRunFrame       As Long
+    Dim bRunLibrary     As Boolean
+    Dim bInStatement    As Boolean
+    Dim eError          As UcsErrorEnum
+    Dim uErr            As UcsErrorState
+    Dim lDepth          As Long
+    Dim eStop           As UcsStopEnum
+
+    eRunMode = m_eRunMode
+    lRunFrame = m_lRunFrame
+    bRunLibrary = m_bRunLibrary
+    bInStatement = m_bInStatement
+    eError = m_eError
+    uErr = g_uErr
+    If lFrame > 0 Then
+        lDepth = m_lFrame - lFrame
+    End If
+    eStop = EvaluateInFrame(lDepth, uEvaluator.Procedure, uEvaluator.Slots, sResult)
+    EvaluateNow = (eStop = ucsStpEnded)
+    If eStop = ucsStpPause Then
+        g_uMem.Bytes(m_lFlags * 4) = 1
+    ElseIf Not EvaluateNow Then
+        sResult = GetVmErrorText()
+    End If
+    m_eRunMode = eRunMode
+    m_lRunFrame = lRunFrame
+    m_bRunLibrary = bRunLibrary
+    m_bInStatement = bInStatement
+    m_eError = eError
+    g_uErr = uErr
+    g_uMem.Bytes(m_lFlags * 4 + 1) = Abs(eRunMode <> ucsRunFree)
 End Function
 
 '--- a member of an object, called by code that is not in the program. lpParams is the address of DISPPARAMS
@@ -787,11 +883,15 @@ End Sub
 
 '--- runs the call that was just started. An error ends it, and with MustHandle also the program
 Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEnum
+    Dim bMustHandle     As Boolean
     Dim eStop           As UcsStopEnum
 
+    bMustHandle = m_bMustHandle
+    m_bMustHandle = MustHandle
+    m_bErrorStop = False
     g_lPendingFloor = g_lPending
     eStop = pvRun()
-    Do While eStop > ucsStpError Or (eStop = ucsStpError And MustHandle)
+    Do While eStop > ucsStpError Or (eStop = ucsStpError And (MustHandle Or m_bErrorStop))
         If eStop = ucsStpError And Not m_bDebugging Then
             pvSettle eStop
             WriteErrorOutput pvFormatFault() & vbCrLf
@@ -800,6 +900,7 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
         pvSettle eStop
         eStop = ResumeVm(WaitForDebugger(eStop))
     Loop
+    m_bMustHandle = bMustHandle
     If eStop = ucsStpEnded And m_lFrame > m_lFloor Then
         '--- the code that has called back cannot be left in another way
         EndDebugHost
@@ -1087,6 +1188,9 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
     Dim lResult         As Long
 
     m_lPos = lPos
+    If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating Then
+        pvTrackReturn lPos, lBase, lTop
+    End If
     With m_aLoaded(m_aFrames(m_lFrame).Procedure)
         For lIdx = 0 To .OwnedCount - 1
             ReleaseValue .OwnedTypes(lIdx), lBase + .OwnedSlots(lIdx)
@@ -1130,6 +1234,24 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
     End If
 End Sub
 
+'--- the rest of the statement that has called belongs to the caller
+Private Sub pvTrackReturn(ByVal lPos As Long, ByVal lBase As Long, ByVal lTop As Long)
+    pvTrackChanges lPos, lBase, lTop
+    EndWatches m_lFrame
+    If m_lFrame > 1 Then
+        m_lLastProcedure = m_aFrames(m_lFrame - 1).Procedure
+        m_lLastPosition = m_aFrames(m_lFrame).ReturnPosition - 1
+    End If
+End Sub
+
+'--- looks at the watched variables after the statement that was the last one to run
+Private Sub pvTrackChanges(ByVal lPos As Long, ByVal lBase As Long, ByVal lTop As Long)
+    m_lPos = lPos
+    m_lBase = lBase
+    m_lTop = lTop
+    CheckWatches m_lLastProcedure, m_lLastPosition - m_aLoaded(m_lLastProcedure).CodeStart
+End Sub
+
 '--- the caller was compiled for another type of result
 Private Sub pvFixResult(ByVal eType As UcsDataTypeEnum, ByVal eExpected As UcsDataTypeEnum, lTop As Long)
     If eExpected = ucsTypNone Then
@@ -1154,6 +1276,9 @@ Private Sub pvUnwind(ByVal lFloor As Long)
     Dim lCallee         As Long
     Dim lReturn         As Long
 
+    If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating And m_lFrame > lFloor Then
+        EndWatches lFloor + 1
+    End If
     Do While m_lFrame > lFloor
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
             For lIdx = 0 To .OwnedCount - 1
@@ -1239,26 +1364,26 @@ Private Function pvGetFrameBase(ByVal lDepth As Long) As Long
     pvGetFrameBase = m_aFrames(m_lFrame - lDepth).Start
 End Function
 
-Private Function pvFormatValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
+Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
     Dim lTop            As Long
 
     If eType = ucsTypNone Then
         Exit Function
     End If
     If eType >= LNG_TYPE_FIRST Or eType = ucsTypObj Then
-        pvFormatValue = pvFormatComplex(eType, lpValue)
+        FormatMemory = pvFormatComplex(eType, lpValue)
         Exit Function
     End If
     lTop = m_lTop + LNG_SLOT
     LoadValue eType, lpValue, lTop
     If eType = ucsTypVar Then
         DescribeVariant lTop
-        pvFormatValue = g_uMem.Strings(lTop)
+        FormatMemory = g_uMem.Strings(lTop)
     ElseIf eType = ucsTypStr Then
-        pvFormatValue = """" & Replace(g_uMem.Strings(lTop), """", """""") & """"
+        FormatMemory = """" & Replace(g_uMem.Strings(lTop), """", """""") & """"
     Else
         If ConvertSlot(eType, ucsTypStr, lTop) = ucsErrNone Then
-            pvFormatValue = g_uMem.Strings(lTop)
+            FormatMemory = g_uMem.Strings(lTop)
         End If
     End If
     g_uMem.Strings(lTop) = vbNullString
@@ -1304,7 +1429,7 @@ Private Function pvFormatField(ByVal eType As UcsDataTypeEnum, ByVal lpValue As 
             Exit Function
         End If
     End If
-    pvFormatField = pvFormatValue(eType, lpValue)
+    pvFormatField = FormatMemory(eType, lpValue)
 End Function
 
 Private Function pvFormatObject(ByVal lpObject As LongPtr) As String
@@ -1340,7 +1465,7 @@ Private Function pvFormatArray(ByVal lpArray As LongPtr) As String
             sText = sText & " ..."
             Exit For
         End If
-        sText = sText & " " & pvFormatValue(GetElementType(lpArray), GetItemAddress(lpArray, lIdx))
+        sText = sText & " " & FormatMemory(GetElementType(lpArray), GetItemAddress(lpArray, lIdx))
     Next
     pvFormatArray = sText
 End Function
@@ -1372,6 +1497,12 @@ Private Sub pvMigrateFrame(lPos As Long, lBase As Long, lTop As Long)
         End With
         m_lStopPosition = 0
         m_aFrames(m_lFrame).Procedure = lNew
+        If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 Then
+            m_lPos = lPos
+            m_lBase = lBase
+            m_lTop = lTop
+            MoveWatches m_lFrame, m_aLoaded(lOld).SlotMap
+        End If
     Loop
     g_uMem.Bytes(m_lFlags * 4 + 2) = 0
 End Sub
@@ -1475,19 +1606,39 @@ End Sub
 
 '--- called for statements only while there is something to check. Moves on if the program does not stop
 Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As UcsStopEnum
+    Dim bHidden         As Boolean
+
     If g_uMem.Bytes(m_lFlags * 4 + 2) <> 0 Then
         If m_aLoaded(m_aFrames(m_lFrame).Procedure).NewIndex <> 0 Then
             pvMigrateFrame lPos, lBase, lTop
         End If
     End If
+    '--- only a breakpoint stops in the standard library, from there it can be stepped through
+    bHidden = (m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary And Not m_bRunLibrary)
+    If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating Then
+        pvTrackChanges lPos, lBase, lTop
+        If Not m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Then
+            m_lLastProcedure = m_aFrames(m_lFrame).Procedure
+            m_lLastPosition = lPos
+            If HasNews() And Not bHidden Then
+                pvCheckStatement = ucsStpData
+            End If
+        End If
+    End If
     If m_aCode(lPos) = ucsOpcBroken Then
         pvCheckStatement = ucsStpBroken
-    ElseIf g_uMem.Bytes(m_lFlags * 4) <> 0 Then
+    ElseIf g_uMem.Bytes(m_lFlags * 4) <> 0 And (Not bHidden Or m_bEvaluating) Then
         pvCheckStatement = ucsStpPause
-    ElseIf Not m_bEvaluating Then
+    ElseIf Not m_bEvaluating And pvCheckStatement = ucsStpNone Then
         If m_aCode(lPos) = ucsOpcBreak Then
-            pvCheckStatement = ucsStpBreakpoint
-        Else
+            m_lPos = lPos
+            m_lBase = lBase
+            m_lTop = lTop
+            If CheckRule(lPos) Then
+                pvCheckStatement = ucsStpBreakpoint
+            End If
+        End If
+        If pvCheckStatement = ucsStpNone And Not bHidden Then
             Select Case m_eRunMode
             Case ucsRunInto
                 If Not m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Then
@@ -1502,10 +1653,6 @@ Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As 
                     pvCheckStatement = ucsStpStep
                 End If
             End Select
-            If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary And Not m_bRunLibrary Then
-                '--- only a breakpoint stops in the standard library, from there it can be stepped through
-                pvCheckStatement = ucsStpNone
-            End If
         End If
     End If
     If pvCheckStatement = ucsStpNone Then
@@ -1515,20 +1662,49 @@ End Function
 
 '--- errors
 
+'--- the number of the nearest call that handles errors, 0 if there is none
+Private Function pvFindHandler() As Long
+    Dim lFrame          As Long
+
+    For lFrame = m_lFrame To m_lFloor + 1 Step -1
+        If m_aLoaded(m_aFrames(lFrame).Procedure).IsEvent And lFrame < m_lFrame Then
+            '--- as in VB6, the one who raises the event does not get the errors of those who handle it
+            Exit For
+        ElseIf m_aFrames(lFrame).Handler <> 0 And Not m_aFrames(lFrame).IsHandling Then
+            pvFindHandler = lFrame
+            Exit For
+        End If
+    Next
+End Function
+
+'--- the debugger shows an error before the program handles it
+Private Function pvStopsAtError(ByVal eError As UcsErrorEnum) As Boolean
+    Dim lFrame          As Long
+
+    If Not m_bDebugging Or m_bEvaluating Then
+        Exit Function
+    ElseIf m_bRaising Then
+        m_bRaising = False
+        Exit Function
+    ElseIf IsErrorIgnored(eError) Then
+        Exit Function
+    End If
+    lFrame = pvFindHandler()
+    If lFrame > 0 Then
+        pvStopsAtError = Not m_aLoaded(m_aFrames(lFrame).Procedure).IsLibrary
+    Else
+        pvStopsAtError = (m_lFloor > 0 And Not m_bMustHandle)
+    End If
+    m_bErrorStop = pvStopsAtError
+End Function
+
 '--- continues in the nearest call that handles errors. The calls above it end
 Private Function pvHandleError(ByVal eError As UcsErrorEnum, lPos As Long, lBase As Long, lTop As Long) As Boolean
     Dim lFrame          As Long
     Dim lCallee         As Long
 
-    For lFrame = m_lFrame To m_lFloor + 1 Step -1
-        If m_aLoaded(m_aFrames(lFrame).Procedure).IsEvent And lFrame < m_lFrame Then
-            '--- as in VB6, the one who raises the event does not get the errors of those who handle it
-            Exit Function
-        ElseIf m_aFrames(lFrame).Handler <> 0 And Not m_aFrames(lFrame).IsHandling Then
-            Exit For
-        End If
-    Next
-    If lFrame <= m_lFloor Then
+    lFrame = pvFindHandler()
+    If lFrame = 0 Then
         Exit Function
     End If
     pvDropStack m_aFrames(m_lFrame).Procedure, lPos, lBase, m_lStackLimit
@@ -1647,6 +1823,9 @@ Private Function pvRun() As UcsStopEnum
     Do
         If eError <> ucsErrNone Then
             If eError <> ucsErrPending Then
+                If pvStopsAtError(eError) Then
+                    Exit Do
+                End If
                 If Not pvHandleError(eError, lPos, lBase, lTop) Then
                     Exit Do
                 End If

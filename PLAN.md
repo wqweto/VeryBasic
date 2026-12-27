@@ -335,6 +335,8 @@ VB6 output suits this. The EXE files examined have a fixed load address and no r
 | Variable changes unexpectedly | Watch, slow | Data breakpoint showing old value, new value and line |
 | Error under `On Error Resume Next` | All-or-nothing setting | Stop at the failing line, filtered by error number |
 
+A data breakpoint compares the memory of the variable before every statement, so the program runs slower while one is set. It follows the path to the variable when an object in it is replaced, stays through edits, and ends when the variable is gone. When a field is watched and its object is freed, this may go unnoticed.
+
 Also included: step into/over/out, run to cursor, Set Next Statement, call stack, locals, watches, changing values, and an Immediate window that can call the program's own functions. Breakpoints in functions called this way are ignored.
 
 ### 6.2 Editing while paused
@@ -363,7 +365,7 @@ When the cursor leaves an edited line, the procedure is recompiled and sent as a
 
 **Classes** accept any change. Fields with the same name keep their value, new fields are empty, and retyped fields are converted. If a value cannot be converted, the field is reset and the debugger reports it. When a class is deleted, existing instances live on until released.
 
-**UDTs** accept any change too. Existing variables, arrays and class fields holding the UDT get the new layout at once. Fields are matched by name and converted if their type is different, array elements are matched by index. References to them, such as `ByRef` parameters and `With`, follow. If the program has passed the address of such a value to outside code, that address is no longer valid, so the debugger warns first.
+**UDTs** accept any change too. Existing variables, arrays and class fields holding the UDT get the new layout at once. Fields are matched by name and converted if their type is different, array elements are matched by index. References to them, such as `ByRef` parameters and `With`, follow. If the program has passed the address of such a value to outside code, that address is no longer valid, so the debugger prints a note after such an edit. It also notes how many values the new type could not hold.
 
 ### 6.4 Errors
 
@@ -371,7 +373,9 @@ On a run-time error the debugger stops at the failing line, before any `On Error
 
 - fix the code or a value and run the line again from its start; what the line already did, such as a call that succeeded, is not undone
 - continue into the handler
-- ignore that error number from then on
+- ignore that error number, or all errors that are handled, from then on
+
+Errors that library code handles itself never stop the program. An error that nothing handles always does.
 
 ### 6.5 Protocol and front ends
 

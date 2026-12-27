@@ -1,0 +1,74 @@
+args: debug --inline watch.veb
+--- input
+u 31
+w m_oBox.Total
+w uPoint.X
+w m_lCount
+w lIdx
+e 18 Private m_lCount As Currency
+i 22     Dim sNew As String
+e 4     X As Double
+u 43
+w lValue
+w lLocal
+i 41     Dim dblOther As Double
+c
+s
+s
+c
+w
+c
+c
+--- output
+Main, line 26: Set m_oBox = New cBox
+> u 31
+Breakpoint
+Main, line 31: uPoint.Name = "a"
+> w m_oBox.Total
+m_oBox.Total = 5
+> w uPoint.X
+uPoint.X = 0
+> w m_lCount
+m_lCount = 0
+> w lIdx
+lIdx = 4
+> e 18 Private m_lCount As Currency
+Main, line 31: uPoint.Name = "a"
+> i 22     Dim sNew As String
+Main, line 32: uPoint.Name = "a"
+> e 4     X As Double
+Main, line 32: uPoint.Name = "a"
+> u 43
+Breakpoint
+Increase, line 43: lLocal = lValue
+> w lValue
+lValue = 3
+> w lLocal
+lLocal = 0
+> i 41     Dim dblOther As Double
+Increase, line 44: lLocal = lValue
+> c
+lLocal changed from 0 to 3 in Increase, line 44: lLocal = lValue
+Increase, line 45: lLocal = lLocal + 1
+> s
+lLocal changed from 3 to 4 in Increase, line 45: lLocal = lLocal + 1
+Increase, line 46: Increase = lLocal
+> s
+Increase, line 47: End Function
+> c
+lValue is gone, its last value was 3
+lLocal is gone, its last value was 4
+m_lCount changed from 0 to 4 in Main, line 33: m_lCount = Increase(3)
+Main, line 34: m_oBox.Add 0
+> w
+  1  m_oBox.Total
+  2  uPoint.X
+  3  m_lCount
+  4  lIdx
+> c
+uPoint.X changed from 0 to 4 in Main, line 35: uPoint.X = m_lCount
+Main, line 36: Set m_oBox = Nothing
+> c
+4
+The program has ended with exit code 0
+> 

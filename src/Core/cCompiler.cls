@@ -99,6 +99,7 @@ End Function
 '--- after errors the program is complete except for the procedures with HasErrors
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
     g_bDebug = Debugging
+    g_eAddressType = ucsTypNone
     InitSymbols
     InitTypeLibs
     Set m_cSettings = New Collection
@@ -143,6 +144,11 @@ End Sub
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
     uDiags = m_uDiags
 End Sub
+
+'--- the type of the variable in STR_EVALUATE whose address is taken with VarPtr
+Friend Function frGetAddressType() As UcsDataTypeEnum
+    frGetAddressType = g_eAddressType
+End Function
 
 Friend Sub frGetWarnings(uDiags As UcsDiagnostics)
     uDiags = m_uWarnings
@@ -2347,9 +2353,10 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     lStart = AddLabel()
     pvStartLoop ucsKwdFor
     If bBound Then
-        '--- the second slot is for the element
+        '--- the second slot is for the element, the third one for the collection
         lSlot = AddLocal(vbNullString, ucsTypVar, Role:=LNG_ROLE_EACH)
         AddLocal vbNullString, ucsTypVar, Role:=LNG_ROLE_ITEM
+        AddLocal vbNullString, ucsTypVar, Role:=LNG_ROLE_SOURCE
         EmitCollection lExpr
         Emit ucsOpcEachStart, lSlot, -1
         ClearTemps
@@ -2366,6 +2373,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     If bBound Then
         Emit ucsOpcClearLocal, lSlot
         Emit ucsOpcClearLocal, lSlot + 1
+        Emit ucsOpcClearLocal, lSlot + 2
     End If
     m_lLoops = m_lLoops - 1
 End Sub

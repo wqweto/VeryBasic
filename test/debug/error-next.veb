@@ -1,0 +1,30 @@
+Option Explicit
+
+Public Sub Main()
+    Dim lZero As Long
+    Dim lValue As Long
+    Dim vItem As Variant
+
+    On Error Resume Next
+    lValue = 1 \ lZero
+    Console.WriteLine "number " & Err.Number
+    lValue = CLng("abc")
+    Console.WriteLine "number " & Err.Number
+    lValue = Convert("def")
+    Console.WriteLine "number " & Err.Number
+    lValue = 2 \ lZero
+    Err.Raise 1234, , "own text"
+    Console.WriteLine "text " & Err.Description
+    On Error GoTo 0
+    vItem = Array(1, 2)
+    lValue = vItem(5)
+    Console.WriteLine "not reached"
+End Sub
+
+Private Function Convert(ByVal sText As String) As Long
+    On Error GoTo EH
+    Convert = CLng(sText)
+    Exit Function
+EH:
+    Err.Raise 5000 + Err.Number, , "in Convert"
+End Function

@@ -1,0 +1,88 @@
+args: debug --inline watch.veb
+--- input
+w m_oBox.Total
+s
+s
+w m_oBox.Total
+w m_aItems(3)
+w uPoint
+w m_lCount
+w noName
+w
+c
+w 2
+c
+c
+w
+u 42
+w lLocal
+c
+c
+c
+w m_oBox.Twice
+c
+c
+c
+--- output
+Main, line 26: Set m_oBox = New cBox
+> w m_oBox.Total
+Error: Object variable or With block variable not set
+> s
+Main, line 27: For lIdx = 0 To 3
+> s
+Main, line 28: m_aItems(lIdx) = lIdx / 2
+> w m_oBox.Total
+m_oBox.Total = 0
+> w m_aItems(3)
+m_aItems(3) = 0
+> w uPoint
+uPoint = {X=0, Name=""}
+> w m_lCount
+m_lCount = 0
+> w noName
+Error: 'noName' is not declared
+> w
+  1  m_oBox.Total
+  2  m_aItems(3)
+  3  uPoint
+  4  m_lCount
+> c
+m_aItems(3) changed from 0 to 1.5 in Main, line 28: m_aItems(lIdx) = lIdx / 2
+Main, line 29: Next
+> w 2
+> c
+m_oBox.Total changed from 0 to 5 in cBox.Add, line 14: Total = Total + lValue
+cBox.Add, line 15: End Sub
+> c
+uPoint changed from {X=0, Name=""} to {X=0, Name="a"} in Main, line 31: uPoint.Name = "a"
+Main, line 32: m_lCount = Increase(3)
+> w
+  1  m_oBox.Total
+  2  uPoint
+  3  m_lCount
+> u 42
+Breakpoint
+Increase, line 42: lLocal = lValue
+> w lLocal
+lLocal = 0
+> c
+lLocal changed from 0 to 3 in Increase, line 42: lLocal = lValue
+Increase, line 43: lLocal = lLocal + 1
+> c
+lLocal changed from 3 to 4 in Increase, line 43: lLocal = lLocal + 1
+Increase, line 44: Increase = lLocal
+> c
+lLocal is gone, its last value was 4
+m_lCount changed from 0 to 4 in Main, line 32: m_lCount = Increase(3)
+Main, line 33: m_oBox.Add 0
+> w m_oBox.Twice
+m_oBox.Twice = 10
+> c
+uPoint changed from {X=0, Name="a"} to {X=4, Name="a"} in Main, line 34: uPoint.X = m_lCount
+Main, line 35: Set m_oBox = Nothing
+> c
+4
+The program has ended with exit code 0
+> c
+The program is not running, r starts it
+> 

@@ -1,0 +1,5 @@
+args: run take-list.veb
+--- output
+one
+two3
+0

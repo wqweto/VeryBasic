@@ -1,0 +1,38 @@
+args: debug --inline error-end.veb
+exit: 1
+--- input
+c
+x
+x
+c
+g 13
+x
+c
+x
+k
+q
+--- output
+Main, line 12: Set oItem = New Item
+> c
+Error 11: Division by zero
+Item.Divide, line 5: Divide = 10 \ lValue
+> x
+Error 11: Division by zero
+Main, line 14: Console.WriteLine CallByName(oItem, "Divide", vbMethod, 0)
+> x
+Main, line 15: Console.WriteLine "number " & Err.Number
+> c
+number 11
+Error 11: Division by zero
+Item.Divide, line 5: Divide = 10 \ lValue
+> g 13
+No statement of the current procedure on this line
+> x
+The program has ended with exit code 1
+> c
+The program is not running, r starts it
+> x
+The program is not running, r starts it
+> k
+The program is not running, r starts it
+> q
