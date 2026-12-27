@@ -64,6 +64,12 @@ Private Type UcsFixupType
     Label               As Long
 End Type
 
+'--- values of UcsVariable.Role, the following ones are for temporary values
+Private Const LNG_ROLE_LIMIT            As Long = 1
+Private Const LNG_ROLE_STEP             As Long = 2
+Private Const LNG_ROLE_TEMP             As Long = 3
+
+Private m_bDebug                    As Boolean
 Private m_uTree                     As UcsSyntaxTree
 Private m_uDiags                    As UcsDiagnostics
 Private m_uProgram                  As UcsProgram
@@ -90,6 +96,7 @@ Private Sub pvFail(ByVal eNumber As UcsErrorEnum, ByVal lNode As Long, Optional 
     Dim lToken          As Long
 
     lToken = m_uTree.Nodes(lNode).Token
+    m_uProc.HasErrors = True
     AddDiagnostic m_uDiags, eNumber, m_uTree.Tokens(lToken).Line, m_uTree.Tokens(lToken).Column, Param:=Param
 End Sub
 
@@ -101,14 +108,20 @@ Public Function CompileFile(sFile As String) As Boolean
     Dim sText           As String
 
     If ReadSourceFile(sFile, sText) Then
-        ParseSource sText, m_uTree, m_uDiags
-        m_uProgram.FileName = sFile
-        pvCompileModule
+        CompileFile = CompileText(sFile, sText)
     Else
         AddDiagnostic m_uDiags, ucsErrCannotRead, 1, 1, Param:=sFile
     End If
+End Function
+
+'--- after errors the program is complete except for the procedures with HasErrors
+Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
+    m_bDebug = Debugging
+    ParseSource sText, m_uTree, m_uDiags
+    m_uProgram.FileName = sFile
+    pvCompileModule
     SortDiagnostics m_uDiags
-    CompileFile = (m_uDiags.Count = 0)
+    CompileText = (m_uDiags.Count = 0)
 End Function
 
 Friend Sub frGetProgram(uProgram As UcsProgram)
@@ -156,6 +169,32 @@ Private Sub pvCompileModule()
         End If
         lNode = m_uTree.Nodes(lNode).NextNode
     Loop
+    pvMarkErrors
+End Sub
+
+'--- the errors of the parser are known only by their lines
+Private Sub pvMarkErrors()
+    Dim lIdx            As Long
+    Dim bFound          As Boolean
+    Dim lJdx            As Long
+
+    For lIdx = 1 To m_uDiags.Count
+        bFound = False
+        For lJdx = 1 To m_uProgram.ProcedureCount
+            With m_uProgram.Procedures(lJdx)
+                If m_uDiags.Items(lIdx).Line >= .StartLine And m_uDiags.Items(lIdx).Line <= .EndLine Then
+                    .HasErrors = True
+                    bFound = True
+                End If
+            End With
+        Next
+        '--- outside procedures it can be in a statement of the start code
+        If Not bFound And m_uProgram.StartProcedure <> 0 Then
+            If m_uProgram.Procedures(m_uProgram.StartProcedure).StartLine = 0 Then
+                m_uProgram.Procedures(m_uProgram.StartProcedure).HasErrors = True
+            End If
+        End If
+    Next
 End Sub
 
 Private Sub pvAddBuiltins()
@@ -303,6 +342,7 @@ Private Function pvEvaluateConstant(ByVal lSymbol As Long) As Boolean
         pvEvaluateConstant = True
         Exit Function
     Case ucsStaFailed
+        m_uProc.HasErrors = True
         Exit Function
     Case ucsStaBusy
         pvFail ucsErrNotConstant, m_aSymbols(lSymbol).Node
@@ -403,6 +443,8 @@ Private Sub pvCompileProcedure(ByVal lNode As Long)
         pvStartProcedure "(module)"
     Else
         pvStartProcedure GetNameText(m_uTree.Nodes(lNode).NameId)
+        m_uProc.StartLine = m_uTree.Tokens(m_uTree.Nodes(lNode).Token).Line
+        m_uProc.EndLine = m_uTree.Tokens(m_uTree.Nodes(lNode).EndToken).Line
     End If
     lFirstSymbol = m_lSymbols + 1
     m_lResultSymbol = 0
@@ -416,6 +458,9 @@ Private Sub pvCompileProcedure(ByVal lNode As Long)
     Do While m_uTree.Nodes(lChild).Kind = ucsNodParameter
         pvDeclareLocal lChild, IsByRef:=((m_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
         m_uProc.ParamCount = m_uProc.ParamCount + 1
+        If m_uTree.Nodes(lChild).DataType = ucsTypNone Then
+            m_uProc.HasErrors = True
+        End If
         lChild = m_uTree.Nodes(lChild).NextNode
     Loop
     If eType <> ucsTypNone Then
@@ -461,13 +506,17 @@ Private Sub pvDeclareLocal(ByVal lNode As Long, Optional IsByRef As Boolean)
     m_aLocalNames(lName) = lSymbol
 End Sub
 
-Private Function pvAddLocal(sName As String, ByVal eType As UcsDataTypeEnum, Optional IsByRef As Boolean) As Long
+Private Function pvAddLocal(sName As String, ByVal eType As UcsDataTypeEnum, Optional IsByRef As Boolean, Optional ByVal Role As Long) As Long
     If m_uProc.LocalCount > UBound(m_uProc.Locals) Then
         ReDim Preserve m_uProc.Locals(0 To 2 * m_uProc.LocalCount - 1) As UcsVariable
     End If
     m_uProc.Locals(m_uProc.LocalCount).Name = sName
     m_uProc.Locals(m_uProc.LocalCount).DataType = eType
     m_uProc.Locals(m_uProc.LocalCount).IsByRef = IsByRef
+    m_uProc.Locals(m_uProc.LocalCount).Role = Role
+    If Role <> 0 Then
+        m_uProc.Locals(m_uProc.LocalCount).Statement = m_uProc.StatementCount
+    End If
     pvAddLocal = m_uProc.LocalCount
     m_uProc.LocalCount = m_uProc.LocalCount + 1
 End Function
@@ -645,14 +694,16 @@ Private Sub pvCompileFor(ByVal lNode As Long)
         '--- all values are calculated before the variable changes
         pvEmitExpression lFirst, eType
         pvEmitExpression lLast, eType
-        lLimitSlot = pvAddLocal(vbNullString, eType)
+        lLimitSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_LIMIT)
         pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lLimitSlot, -1
+        pvEmitLoopMark ucsOpcLoopStart, lLimitSlot
         lStepSlot = -1
         If lStep <> 0 Then
             If (m_uTree.Nodes(lStep).Flags And ucsFlgConstant) = 0 Then
                 pvEmitExpression lStep, eType
-                lStepSlot = pvAddLocal(vbNullString, eType)
+                lStepSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_STEP)
                 pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lStepSlot, -1
+                pvEmitLoopMark ucsOpcLoopStart, lStepSlot
             End If
         End If
         pvEmitStore lSymbol
@@ -662,6 +713,10 @@ Private Sub pvCompileFor(ByVal lNode As Long)
     pvCompileBlock lBody
     pvStartStatement m_uTree.Nodes(lNode).EndToken
     If bBound Then
+        pvEmitLoopMark ucsOpcLoopCheck, lLimitSlot
+        If lStepSlot >= 0 Then
+            pvEmitLoopMark ucsOpcLoopCheck, lStepSlot
+        End If
         pvEmitLoad lSymbol
         If lStepSlot >= 0 Then
             pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lStepSlot, 1
@@ -681,6 +736,13 @@ Private Sub pvCompileFor(ByVal lNode As Long)
     End If
     pvPlaceLabel m_aLoops(m_lLoops).ExitLabel
     m_lLoops = m_lLoops - 1
+End Sub
+
+'--- only an edit or the debugger can continue inside a loop that was never entered
+Private Sub pvEmitLoopMark(ByVal eOpcode As UcsOpcodeEnum, ByVal lSlot As Long)
+    If m_bDebug Then
+        pvEmit eOpcode, lSlot
+    End If
 End Sub
 
 Private Sub pvEmitLoopTest(ByVal lSymbol As Long, ByVal lLimitSlot As Long, ByVal lStep As Long, ByVal lStepSlot As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
@@ -816,6 +878,7 @@ Private Function pvBindVariable(ByVal lNode As Long) As Long
         Exit Function
     End If
     If m_aSymbols(lSymbol).DataType = ucsTypNone Then
+        m_uProc.HasErrors = True
         Exit Function
     End If
     m_uTree.Nodes(lNode).Symbol = lSymbol
@@ -1227,11 +1290,21 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     End If
     pvEmitExpression lArg, eType
     If (m_uTree.Nodes(lParam).Flags And ucsFlgByVal) = 0 Then
-        lSlot = pvAddLocal(vbNullString, eType)
+        lSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_TEMP + pvCountTemps())
         pvEmit ucsOpcStoreLocalBool - ucsTypBool + eType, lSlot, -1
         pvEmit ucsOpcPushLocalRef, lSlot, 1
     End If
 End Sub
+
+Private Function pvCountTemps() As Long
+    Dim lIdx            As Long
+
+    For lIdx = m_uProc.LocalCount - 1 To 0 Step -1
+        If m_uProc.Locals(lIdx).Statement = m_uProc.StatementCount And m_uProc.Locals(lIdx).Role >= LNG_ROLE_TEMP Then
+            pvCountTemps = pvCountTemps + 1
+        End If
+    Next
+End Function
 
 Private Sub pvEmitLoad(ByVal lSymbol As Long)
     With m_aSymbols(lSymbol)

@@ -27,11 +27,13 @@ Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 Private Const STR_USAGE                 As String = "Usage: veb <command> [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
                                                     "  run       Runs a program" & vbCrLf & _
+                                                    "  debug     Runs a program in the debugger" & vbCrLf & _
                                                     "  check     Reports errors without running" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
-                                                    "Without a file the commands use main.veb in the current folder" & vbCrLf
+                                                    "Without a file the commands use main.veb in the current folder" & vbCrLf & _
+                                                    "With debug --inline the program uses the same console as the debugger" & vbCrLf
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
 Private Const STR_ERR_UNKNOWN_COMMAND   As String = "error: unknown command '%1', see 'veb help'"
@@ -64,18 +66,35 @@ EH:
     Resume QH
 End Sub
 
-Private Function pvRunCommand(cArgs As Collection) As UcsExitCodeEnum
+Private Function pvRunCommand(cArgs As Collection) As Long
     Dim sCommand        As String
+    Dim bInline         As Boolean
     Dim sFile           As String
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
+        cArgs.Remove 1
+    End If
+    If cArgs.Count > 0 And sCommand = "debug" Then
+        If cArgs.Item(1) = "--inline" Then
+            bInline = True
+            cArgs.Remove 1
+        End If
     End If
     sFile = STR_DEFAULT_FILE
-    If cArgs.Count > 1 Then
-        sFile = cArgs.Item(2)
+    If cArgs.Count > 0 Then
+        sFile = cArgs.Item(1)
     End If
     Select Case sCommand
+    Case "debug"
+        If Not RunDebugger(sFile, bInline, pvRunCommand) Then
+            pvRunCommand = ucsExtFailed
+        End If
+    Case "host"
+        '--- started by the debugger
+        If Not RunDebugHost(sFile) Then
+            pvRunCommand = ucsExtFailed
+        End If
     Case "run", "check", "disasm"
         pvRunCommand = pvProcessFile(sCommand, sFile)
     Case "help", "--help", "-h"

@@ -3,7 +3,7 @@
 # A test is a UTF-8 text file. The command runs in the folder of the test:
 #   args: arguments for veb.exe
 #   exit: expected exit code, 0 if missing
-#   input: text for the standard input, \n starts a new line
+#   input: text for the standard input, \n starts a new line. A longer one follows after --- input
 #   vb6: no, if compare-programs.ps1 has to skip the test
 #   --- output
 #   expected standard output
@@ -26,8 +26,10 @@ function Read-Test([string]$Path) {
     $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
-        if ($sLine -match '^--- (output|error)$') {
+        if ($sLine -match '^--- (input|output|error)$') {
             $sSection = $Matches[1]
+        } elseif ($sSection -eq 'input') {
+            $oTest.input += $sLine + '\n'
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
         } elseif ($sLine -match '^(args|exit|input|vb6):\s*(.*)$') {
@@ -61,6 +63,9 @@ foreach ($oFile in @(Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Whe
     if ($aProblems.Count -ne 0 -and $Update) {
         $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6):" })
         if ($oResult.Exit -ne "0") { $aLines += "exit: $($oResult.Exit)" }
+        if ($oTest.input -ne '' -and -not ($aLines -match '^input:')) {
+            $aLines += @('--- input') + ($oTest.input -replace '(\\n)+$', '').Replace('\n', "`n").Split("`n")
+        }
         foreach ($sPart in "output", "error") {
             $sActual = Format-Output $oResult[$sPart]
             if ($sActual -ne "") { $aLines += @("--- $sPart") + $sActual.Split("`n") }

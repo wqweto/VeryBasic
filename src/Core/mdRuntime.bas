@@ -278,6 +278,10 @@ Private Function pvConvertFromString(ByVal eTo As UcsDataTypeEnum, ByVal lTop As
             eError = pvConvertNumber(ucsTypDbl, eTo, lTop)
         End If
     End Select
+    If eError <> ucsErrNone Then
+        g_uMem.Longs(lTop) = 0
+        g_uMem.Longs(lTop + 1) = 0
+    End If
     pvConvertFromString = eError
 End Function
 

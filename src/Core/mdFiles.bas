@@ -3,7 +3,7 @@ Attribute VB_Name = "mdFiles"
 '
 ' VeryBasic
 '
-' Reads source files through API calls
+' Reads and writes source files through API calls
 '
 '=========================================================================
 Option Explicit
@@ -16,8 +16,10 @@ DefObj A-Z
 '--- for CreateFile
 Private Const FILE_SHARE_READ               As Long = &H1
 Private Const FILE_SHARE_WRITE              As Long = &H2
+Private Const CREATE_ALWAYS                 As Long = 2
 Private Const OPEN_EXISTING                 As Long = 3
 Private Const FILE_ATTRIBUTE_NORMAL         As Long = &H80
+Private Const GENERIC_WRITE                 As Long = &H40000000
 Private Const GENERIC_READ                  As Long = &H80000000
 Private Const INVALID_HANDLE_VALUE          As Long = -1
 '--- for MultiByteToWideChar
@@ -29,6 +31,8 @@ Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lp
 Private Declare Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
 Private Declare Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
+Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
+Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
 
 '=========================================================================
 ' Functions
@@ -71,6 +75,39 @@ Public Function DecodeText(ByVal lCodePage As Long, baBuffer() As Byte, ByVal lS
     sText = String$(lChars, 0)
     Call MultiByteToWideChar(lCodePage, 0, VarPtr(baBuffer(lStart)), lSize, StrPtr(sText), lChars)
     DecodeText = sText
+End Function
+
+'--- UTF-8 with BOM, or without one if all characters are ASCII
+Public Function WriteSourceFile(sFile As String, sText As String) As Boolean
+    Dim lStart          As Long
+    Dim lSize           As Long
+    Dim baBuffer()      As Byte
+    Dim hFile           As LongPtr
+    Dim lWritten        As Long
+    Dim bResult         As Boolean
+
+    lStart = 3
+    lSize = WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
+    If lSize = Len(sText) Then
+        lStart = 0
+    End If
+    ReDim baBuffer(0 To lStart + lSize) As Byte
+    If lStart > 0 Then
+        baBuffer(0) = &HEF
+        baBuffer(1) = &HBB
+        baBuffer(2) = &HBF
+    End If
+    If lSize > 0 Then
+        Call WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baBuffer(lStart)), lSize, 0, 0)
+    End If
+    hFile = CreateFile(StrPtr(sFile), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    If hFile = INVALID_HANDLE_VALUE Then
+        Exit Function
+    End If
+    lSize = lStart + lSize
+    bResult = (WriteFile(hFile, VarPtr(baBuffer(0)), lSize, lWritten, 0) <> 0)
+    Call CloseHandle(hFile)
+    WriteSourceFile = (bResult And lWritten = lSize)
 End Function
 
 Private Function pvDecodeSource(baBuffer() As Byte, ByVal lSize As Long) As String

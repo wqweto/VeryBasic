@@ -20,10 +20,12 @@ Private Const STD_INPUT_HANDLE              As Long = -10
 '--- for WideCharToMultiByte
 Private Const CP_UTF8                       As Long = 65001
 
+Private Declare Function FlushConsoleInputBuffer Lib "kernel32" (ByVal hConsoleInput As LongPtr) As Long
 Private Declare Function GetConsoleCP Lib "kernel32" () As Long
 Private Declare Function GetConsoleMode Lib "kernel32" (ByVal hConsoleHandle As LongPtr, lpMode As Long) As Long
 Private Declare Function GetConsoleOutputCP Lib "kernel32" () As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
+Private Declare Function PeekConsoleInput Lib "kernel32" Alias "PeekConsoleInputW" (ByVal hConsoleInput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nLength As Long, lpNumberOfEventsRead As Long) As Long
 Private Declare Function ReadConsole Lib "kernel32" Alias "ReadConsoleW" (ByVal hConsoleInput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfCharsToRead As Long, lpNumberOfCharsRead As Long, ByVal pInputControl As LongPtr) As Long
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
 Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
@@ -64,6 +66,34 @@ Public Function ReadInputLine(sText As String) As Boolean
     Else
         ReadInputLine = pvReadFileLine(hInput, sText)
     End If
+End Function
+
+'--- True if a key was pressed since the last call. Always False when the input is redirected
+Public Function HasConsoleKey() As Boolean
+    Dim hInput          As LongPtr
+    Dim aRecords(0 To 319) As Long
+    Dim lRead           As Long
+    Dim lIdx            As Long
+
+    hInput = GetStdHandle(STD_INPUT_HANDLE)
+    If PeekConsoleInput(hInput, VarPtr(aRecords(0)), 64, lRead) = 0 Then
+        Exit Function
+    End If
+    For lIdx = 0 To lRead - 1
+        '--- the first two fields of an INPUT_RECORD for a key that goes down
+        If (aRecords(lIdx * 5) And &HFFFF&) = 1 And aRecords(lIdx * 5 + 1) <> 0 Then
+            HasConsoleKey = True
+        End If
+    Next
+    If lRead > 0 Then
+        Call FlushConsoleInputBuffer(hInput)
+    End If
+End Function
+
+Public Function IsInputRedirected() As Boolean
+    Dim lMode           As Long
+
+    IsInputRedirected = (GetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), lMode) = 0)
 End Function
 
 Private Function pvReadConsoleLine(ByVal hInput As LongPtr, sText As String) As Boolean

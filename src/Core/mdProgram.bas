@@ -21,10 +21,13 @@ Public Enum UcsBuiltinEnum
     ucsBltConsoleReadLine
 End Enum
 
+'--- Role tells apart the variables without a name that belong to one statement
 Public Type UcsVariable
     Name                As String
     DataType            As UcsDataTypeEnum
     IsByRef             As Boolean
+    Statement           As Long
+    Role                As Long
 End Type
 
 Public Type UcsStatement
@@ -47,6 +50,9 @@ Public Type UcsProcedure
     ParamCount          As Long
     ResultSlot          As Long
     MaxStack            As Long
+    StartLine           As Long
+    EndLine             As Long
+    HasErrors           As Boolean
 End Type
 
 Public Type UcsProgram
@@ -86,6 +92,24 @@ Public Function GetBuiltinName(ByVal eBuiltin As UcsBuiltinEnum) As String
     Case ucsBltConsoleReadLine
         GetBuiltinName = "Console.ReadLine"
     End Select
+End Function
+
+'--- values taken from the stack and the type of the one put there
+Public Sub GetBuiltinStack(ByVal eBuiltin As UcsBuiltinEnum, lPops As Long, ePush As UcsDataTypeEnum)
+    If eBuiltin = ucsBltConsoleReadLine Then
+        lPops = 0
+        ePush = ucsTypStr
+    Else
+        lPops = 1
+        ePush = ucsTypNone
+    End If
+End Sub
+
+Public Function GetResultType(uProcedure As UcsProcedure) As UcsDataTypeEnum
+    GetResultType = ucsTypNone
+    If uProcedure.ResultSlot >= 0 Then
+        GetResultType = uProcedure.Locals(uProcedure.ResultSlot).DataType
+    End If
 End Function
 
 Public Function FindStatement(uProcedure As UcsProcedure, ByVal lPosition As Long) As Long

@@ -22,6 +22,7 @@ Public Enum UcsErrorEnum
     ucsErrTypeMismatch = 13
     ucsErrOutOfStack = 28
     ucsErrPastEndOfFile = 62
+    ucsErrLoopNotStarted = 92
     '--- compile errors
     ucsErrInvalidCharacter = 1001
     ucsErrExpected = 1002
@@ -81,6 +82,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Out of stack space"
     Case ucsErrPastEndOfFile
         GetErrorText = "Input past end of file"
+    Case ucsErrLoopNotStarted
+        GetErrorText = "For loop not initialized"
     Case ucsErrInvalidCharacter
         GetErrorText = "Invalid character '%1'"
     Case ucsErrExpected

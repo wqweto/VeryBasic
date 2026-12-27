@@ -78,7 +78,11 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
                 $sFull = $sName + $sMember
                 if ($oByCode.ContainsKey($lCode)) { Stop-Table ('{0} has the same code {1:X3} as {2}' -f $sFull, $lCode, $oByCode[$lCode].Name) }
                 if ($oByName.ContainsKey($sFull)) { Stop-Table "Duplicate name '$sFull'" }
-                $oByCode[$lCode] = [pscustomobject]@{ Code = $lCode; Name = $sFull; Operand = $aParts[2]; Group = $sGroup }
+                $lPops = 0
+                if ($aParts[3] -eq "*") { $lPops = -1 } elseif ($aParts[3] -ne "-") { $lPops = $aParts[3].Split(",").Count }
+                $sPush = $aParts[4]
+                if ($sPush -ceq "T") { $sPush = $sMember } elseif ($sPush -ceq "Ref") { $sPush = "Ptr" }
+                $oByCode[$lCode] = [pscustomobject]@{ Code = $lCode; Name = $sFull; Operand = $aParts[2]; Group = $sGroup; Pops = $lPops; Push = $sPush }
                 $oByName[$sFull] = $lCode
             }
             $aFamilies += [pscustomobject]@{ Code = $lBase; Name = $sName; Types = ($aMembers -join ' '); Operand = $aParts[2]
@@ -137,6 +141,26 @@ foreach ($sOperand in $aOperands) {
     }
 }
 $aOut += '    End Select', 'End Function', ''
+
+function Add-Cases($Items, [string]$Result) {
+    $aNames = @($Items | ForEach-Object { "ucsOpc$($_.Name)" })
+    for ($lIdx = 0; $lIdx -lt $aNames.Count; $lIdx += 4) {
+        '    Case ' + ($aNames[$lIdx..([Math]::Min($lIdx + 3, $aNames.Count - 1))] -join ', ')
+        "        $Result"
+    }
+}
+
+$aOut += "'--- number of values taken from the stack, -1 if it depends on the called procedure"
+$aOut += 'Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long', '    Select Case eOpcode'
+foreach ($lPops in -1, 1, 2) { $aOut += Add-Cases ($aOpcodes | Where-Object { $_.Pops -eq $lPops }) "GetOpcodePops = $lPops" }
+$aOut += '    End Select', 'End Function', ''
+$aOut += "'--- type of the value put on the stack, ucsTypPtr for the address of a variable"
+$aOut += 'Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum', '    Select Case eOpcode'
+foreach ($sType in $aTypes) {
+    $aItems = @($aOpcodes | Where-Object { $_.Push -ceq $sType })
+    if ($aItems.Count -gt 0) { $aOut += Add-Cases $aItems "GetOpcodePush = ucsTyp$sType" }
+}
+$aOut += '    Case Else', '        GetOpcodePush = ucsTypNone', '    End Select', 'End Function', ''
 Write-Changed $ModuleFile ($aOut -join "`r`n")
 
 #--- reference
