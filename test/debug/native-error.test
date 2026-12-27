@@ -1,0 +1,39 @@
+args: debug --inline native.veb
+--- input
+u 28
+e 29     Compare = lDiff / 0
+n
+n
+k
+e 29     Compare = lDiff
+n
+n
+c
+--- output
+Main, line 11: m_lWay = 1
+> u 28
+Breakpoint
+Compare, line 28: lDiff = lLeft - lRight
+> e 29     Compare = lDiff / 0
+Compare, line 28: lDiff = lLeft - lRight
+> n
+Compare, line 29: Compare = lDiff / 0
+> n
+Error 11: Division by zero
+Compare, line 29: Compare = lDiff / 0
+> k
+* 0  Compare, line 29: Compare = lDiff / 0
+  1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  3  Main, line 16: Sort aItems, AddressOf Compare
+> e 29     Compare = lDiff
+Compare, line 29: Compare = lDiff
+> n
+Compare, line 30: End Function
+> n
+Compare, line 28: lDiff = lLeft - lRight
+> c
+10 20 30
+10 20 30
+The program has ended with exit code 0
+> 

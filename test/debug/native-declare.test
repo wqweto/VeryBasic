@@ -1,0 +1,40 @@
+args: debug --inline native.veb
+--- input
+u 22
+e 3 Private Declare Sub qsort CDecl Lib "msvcrt" Alias "memset" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+n
+n
+n
+e 3 Private Declare Sub qsort CDecl Lib "nothing" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+u 22
+n
+e 3 Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+c
+--- output
+Main, line 11: m_lWay = 1
+> u 22
+Breakpoint
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> e 3 Private Declare Sub qsort CDecl Lib "msvcrt" Alias "memset" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> n
+Sort, line 23: End Sub
+> n
+Main, line 17: Debug.Print aItems(0) & " " & aItems(1) & " " & aItems(2)
+> n
+50529027 30 10
+Main, line 18: Next
+> e 3 Private Declare Sub qsort CDecl Lib "nothing" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+Main, line 18: Next
+> u 22
+Breakpoint
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> n
+Error 53: File not found: nothing
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> e 3 Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> c
+10 20 30
+The program has ended with exit code 0
+> 

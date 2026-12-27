@@ -1,0 +1,87 @@
+args: debug --inline native.veb
+--- input
+u 22
+s
+k
+l
+s
+? lLeft & " " & lRight
+e 29     Compare = -lDiff * m_lWay
+s
+s
+s
+k
+o
+n
+k
+b 3
+c
+k
+s
+k
+o
+b 3
+c
+--- output
+Main, line 11: m_lWay = 1
+> u 22
+Breakpoint
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> s
+Compare, line 28: lDiff = lLeft - lRight
+> k
+* 0  Compare, line 28: lDiff = lLeft - lRight
+  1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  3  Main, line 16: Sort aItems, AddressOf Compare
+> l
+  lLeft As Long = 30
+  lRight As Long = 20
+  Compare As Long = 0
+  lDiff As Long = 0
+> s
+Compare, line 29: Compare = lDiff * m_lWay
+> ? lLeft & " " & lRight
+30 20
+> e 29     Compare = -lDiff * m_lWay
+Compare, line 29: Compare = -lDiff * m_lWay
+> s
+Compare, line 30: End Function
+> s
+Compare, line 28: lDiff = lLeft - lRight
+> s
+Compare, line 29: Compare = -lDiff * m_lWay
+> k
+* 0  Compare, line 29: Compare = -lDiff * m_lWay
+  1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  3  Main, line 16: Sort aItems, AddressOf Compare
+> o
+Sort, line 23: End Sub
+> n
+Main, line 17: Debug.Print aItems(0) & " " & aItems(1) & " " & aItems(2)
+> k
+* 0  Main, line 17: Debug.Print aItems(0) & " " & aItems(1) & " " & aItems(2)
+> b 3
+> c
+30 20 10
+Breakpoint
+qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+> k
+* 0  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  1  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  2  Main, line 16: Sort aItems, AddressOf Compare
+> s
+Compare, line 28: lDiff = lLeft - lRight
+> k
+* 0  Compare, line 28: lDiff = lLeft - lRight
+  1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  3  Main, line 16: Sort aItems, AddressOf Compare
+> o
+Sort, line 23: End Sub
+> b 3
+> c
+30 20 10
+The program has ended with exit code 0
+> 

@@ -1,0 +1,136 @@
+Option Explicit
+
+Private Type WNDCLASS
+    Style As Long
+    WndProc As Long
+    ClsExtra As Long
+    WndExtra As Long
+    hInstance As Long
+    hIcon As Long
+    hCursor As Long
+    hbrBackground As Long
+    MenuName As Long
+    ClassName As Long
+End Type
+
+Private Type MSG
+    hWnd As Long
+    Message As Long
+    wParam As Long
+    lParam As Long
+    Time As Long
+    X As Long
+    Y As Long
+End Type
+
+Private Type CREATESTRUCT
+    CreateParams As Long
+    hInstance As Long
+    hMenu As Long
+    hWndParent As Long
+    cy As Long
+    cx As Long
+    Y As Long
+    X As Long
+End Type
+
+Private Const WM_CREATE As Long = &H1
+Private Const WM_DESTROY As Long = &H2
+Private Const WM_TIMER As Long = &H113
+Private Const WM_APP As Long = &H8000&
+Private Const WS_POPUP As Long = &H80000000
+
+Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
+Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As Long, ByVal hInstance As Long) As Long
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As Long, ByVal lpWindowName As Long, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As Long, ByVal hMenu As Long, ByVal hInstance As Long, ByVal lpParam As Long) As Long
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As Long) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (uMsg As MSG, ByVal hWnd As Long, ByVal lMin As Long, ByVal lMax As Long) As Long
+Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (uMsg As MSG) As Long
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As Long, ByVal lId As Long, ByVal lElapse As Long, ByVal lpProc As Long) As Long
+Private Declare Function KillTimer Lib "user32" (ByVal hWnd As Long, ByVal lId As Long) As Long
+Private Declare Sub PostQuitMessage Lib "user32" (ByVal lExitCode As Long)
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpName As Long) As Long
+Private Declare Function EnumChildWindows Lib "user32" (ByVal hWndParent As Long, ByVal lpEnumFunc As Long, ByVal lParam As Long) As Long
+
+Private m_lTicks As Long
+Private m_lDepth As Long
+Private m_lChildren As Long
+
+Sub Main()
+    Dim uClass As WNDCLASS
+    Dim uMsg As MSG
+    Dim hWnd As Long
+    Dim lIdx As Long
+    Dim sClass As String
+
+    On Error GoTo EH
+    sClass = "VeryBasicTest"
+    uClass.WndProc = GetAddress(AddressOf WindowProc)
+    uClass.hInstance = GetModuleHandle(0)
+    uClass.ClassName = StrPtr(sClass)
+    Console.WriteLine RegisterClass(uClass) <> 0
+    hWnd = CreateWindowEx(0, StrPtr(sClass), 0, WS_POPUP, 1, 2, 30, 40, 0, 0, uClass.hInstance, 99)
+    Console.WriteLine hWnd <> 0
+    For lIdx = 1 To 3
+        CreateWindowEx 0, StrPtr("STATIC"), 0, &H40000000, 0, 0, 5, 5, hWnd, 0, uClass.hInstance, 0
+    Next
+    EnumChildWindows hWnd, AddressOf EnumProc, 7
+    Console.WriteLine m_lChildren
+    Console.WriteLine SendMessage(hWnd, WM_APP, 5, 1)
+    SetTimer hWnd, 1, 10, 0
+    SetTimer 0, 0, 10, AddressOf TimerProc
+    Do While GetMessage(uMsg, 0, 0, 0) > 0
+        DispatchMessage uMsg
+    Loop
+    Console.WriteLine "quit " & uMsg.wParam
+    Console.WriteLine UnregisterClass(StrPtr(sClass), uClass.hInstance) <> 0
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Function GetAddress(ByVal lpProc As Long) As Long
+    GetAddress = lpProc
+End Function
+
+Public Function EnumProc(ByVal hWnd As Long, ByVal lParam As Long) As Long
+    m_lChildren = m_lChildren + lParam
+    EnumProc = 1
+End Function
+
+Public Sub TimerProc(ByVal hWnd As Long, ByVal wMsg As Long, ByVal lId As Long, ByVal lTime As Long)
+    KillTimer hWnd, lId
+    Console.WriteLine "timer procedure " & (wMsg = WM_TIMER)
+End Sub
+
+Public Function WindowProc(ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+    On Error GoTo EH
+    Select Case wMsg
+    Case WM_CREATE
+        Console.WriteLine "create"
+    Case WM_TIMER
+        m_lTicks = m_lTicks + 1
+        If m_lTicks = 5 Then
+            KillTimer hWnd, wParam
+            DestroyWindow hWnd
+        End If
+        Exit Function
+    Case WM_DESTROY
+        Console.WriteLine "destroy"
+        PostQuitMessage 3
+    Case WM_APP
+        '--- a factorial with a message for each step
+        If wParam > 1 Then
+            WindowProc = SendMessage(hWnd, WM_APP, wParam - 1, lParam * wParam)
+        Else
+            WindowProc = lParam \ (wParam - 1 + lParam \ lParam)
+        End If
+        Exit Function
+    End Select
+    WindowProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
+    Exit Function
+EH:
+    Console.WriteLine "Error " & Err.Description
+End Function

@@ -1,0 +1,11 @@
+args: run callback-window.veb
+--- output
+True
+create
+True
+21
+120
+timer procedure True
+destroy
+quit 3
+True

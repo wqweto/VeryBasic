@@ -1,0 +1,12 @@
+args: run callback-c.veb
+vb6: no
+--- output
+0 wrong, True
+3:4.5 1:3.5 4:2.5 2:1.5
+1 2 0
+5 1.5
+18 200 text variant A
+5 plain
+16 -1 ansi 1.50 2.3
+49 Bad DLL calling convention
+Error 51 A callback was called on another thread

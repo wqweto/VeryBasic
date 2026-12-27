@@ -1,0 +1,30 @@
+args: debug --inline native.veb
+--- input
+u 28
+e 25 Public Function Compare CDecl(lLeft As Long, lRight As Long, ByVal lMore As Long) As Long
+e 29     Compare = -lDiff * m_lWay
+k
+u 17
+c
+--- output
+Main, line 11: m_lWay = 1
+> u 28
+Breakpoint
+Compare, line 28: lDiff = lLeft - lRight
+> e 25 Public Function Compare CDecl(lLeft As Long, lRight As Long, ByVal lMore As Long) As Long
+Compare, line 28: lDiff = lLeft - lRight
+> e 29     Compare = -lDiff * m_lWay
+Compare, line 28: lDiff = lLeft - lRight
+> k
+* 0  Compare, line 28: lDiff = lLeft - lRight
+  1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+  2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+  3  Main, line 16: Sort aItems, AddressOf Compare
+> u 17
+Breakpoint
+Main, line 17: Debug.Print aItems(0) & " " & aItems(1) & " " & aItems(2)
+> c
+10 30 20
+30 20 10
+The program has ended with exit code 0
+> 

@@ -1,0 +1,143 @@
+Option Explicit
+
+Private Type POINT
+    X As Long
+    Y As Double
+End Type
+
+Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+Private Declare Function abs_ CDecl Lib "msvcrt" Alias "abs" (ByVal Value As Long) As Long
+Private Declare Function sqrt CDecl Lib "msvcrt" (ByVal Value As Double) As Double
+Private Declare Function abs_wrong Lib "msvcrt" Alias "abs" (ByVal Value As Long) As Long
+Private Declare Function wsprintf CDecl Lib "user32" Alias "wsprintfW" (ByVal Buffer As String, ByVal Template As String, ParamArray Args() As Variant) As Long
+Private Declare Ansi Function sprintf CDecl Lib "msvcrt" (ByVal Buffer As String, ByVal Template As String, ParamArray Args() As Variant) As Long
+Private Declare Function CreateThread Lib "kernel32" (ByVal Attributes As LongPtr, ByVal StackSize As Long, ByVal StartAddress As LongPtr, ByVal Parameter As LongPtr, ByVal Flags As Long, ThreadId As Long) As LongPtr
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal Milliseconds As Long) As Long
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+
+Private m_lCalls As Long
+Private m_lDepth As Long
+
+Sub Main()
+    On Error GoTo EH
+    TestSort
+    TestRecords
+    TestNested
+    TestArguments
+    TestErrors
+    TestThread
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Public Function CompareLongs CDecl(lLeft As Long, lRight As Long) As Long
+    m_lCalls = m_lCalls + 1
+    CompareLongs = Sgn(lLeft - lRight)
+End Function
+
+Public Function ComparePoints CDecl(uLeft As POINT, uRight As POINT) As Long
+    ComparePoints = Sgn(uRight.Y - uLeft.Y)
+End Function
+
+Public Function CompareNested CDecl(lLeft As Long, lRight As Long) As Long
+    Dim aItems(0 To 4) As Long
+    Dim lIdx As Long
+
+    If m_lDepth < 3 Then
+        m_lDepth = m_lDepth + 1
+        For lIdx = 0 To 4
+            aItems(lIdx) = 10 - lIdx
+        Next
+        qsort aItems(0), 5, 4, AddressOf CompareNested
+        m_lDepth = m_lDepth - 1
+        If aItems(0) <> 6 Or aItems(4) <> 10 Then
+            Console.WriteLine "Not sorted"
+        End If
+    End If
+    CompareNested = lLeft - lRight
+End Function
+
+Public Function ThreadProc(ByVal lParam As Long) As Long
+    ThreadProc = 5
+End Function
+
+Private Sub TestSort()
+    Dim aItems(0 To 999) As Long
+    Dim lIdx As Long
+    Dim lWrong As Long
+
+    aItems(0) = 7
+    For lIdx = 1 To 999
+        aItems(lIdx) = (aItems(lIdx - 1) * 171 + 11) Mod 30269
+    Next
+    qsort aItems(0), 1000, 4, AddressOf CompareLongs
+    For lIdx = 1 To 999
+        If aItems(lIdx - 1) > aItems(lIdx) Then
+            lWrong = lWrong + 1
+        End If
+    Next
+    Console.WriteLine lWrong & " wrong, " & (m_lCalls > 1000)
+End Sub
+
+Private Sub TestRecords()
+    Dim aPoints(1 To 4) As POINT
+    Dim lIdx As Long
+    Dim sText As String
+
+    For lIdx = 1 To 4
+        aPoints(lIdx).X = lIdx
+        aPoints(lIdx).Y = (lIdx * 3) Mod 5 + 0.5
+    Next
+    qsort aPoints(1), 4, LenB(aPoints(1)), AddressOf ComparePoints
+    For lIdx = 1 To 4
+        sText = sText & aPoints(lIdx).X & ":" & aPoints(lIdx).Y & " "
+    Next
+    Console.WriteLine Trim$(sText)
+End Sub
+
+Private Sub TestNested()
+    Dim aItems(0 To 1) As Long
+
+    aItems(0) = 2
+    aItems(1) = 1
+    qsort aItems(0), 2, 4, AddressOf CompareNested
+    Console.WriteLine aItems(0) & " " & aItems(1) & " " & m_lDepth
+End Sub
+
+Private Sub TestArguments()
+    Dim sBuffer As String
+    Dim lLen As Long
+    Dim vText As Variant
+    Dim baItem As Byte
+
+    Console.WriteLine abs_(-5) & " " & sqrt(2.25)
+    sBuffer = String$(100, 0)
+    vText = "variant"
+    baItem = 200
+    lLen = wsprintf(sBuffer, "%d %s %s %c", baItem, "text", vText, 65)
+    Console.WriteLine lLen & " " & Left$(sBuffer, lLen)
+    lLen = wsprintf(sBuffer, "plain")
+    Console.WriteLine lLen & " " & Left$(sBuffer, lLen)
+    lLen = sprintf(sBuffer, "%d %s %.2f %.1f", True, "ansi", 1.5!, 2.25)
+    Console.WriteLine lLen & " " & Left$(sBuffer, lLen)
+End Sub
+
+Private Sub TestErrors()
+    On Error Resume Next
+    Console.WriteLine abs_wrong(-3)
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+
+Private Sub TestThread()
+    Dim hThread As LongPtr
+    Dim lThread As Long
+
+    On Error GoTo EH
+    hThread = CreateThread(0, 0, AddressOf ThreadProc, 0, 0, lThread)
+    Console.WriteLine "Wait " & WaitForSingleObject(hThread, 5000)
+    CloseHandle hThread
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

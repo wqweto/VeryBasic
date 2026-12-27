@@ -1,0 +1,30 @@
+Option Explicit
+
+Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+
+Private m_lWay As Long
+
+Sub Main()
+    Dim aItems(0 To 2) As Long
+    Dim lRound As Long
+
+    m_lWay = 1
+    For lRound = 1 To 2
+        aItems(0) = 20
+        aItems(1) = 30
+        aItems(2) = 10
+        Sort aItems, AddressOf Compare
+        Debug.Print aItems(0) & " " & aItems(1) & " " & aItems(2)
+    Next
+End Sub
+
+Private Sub Sort(aItems() As Long, ByVal lpCompare As LongPtr)
+    qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+End Sub
+
+Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
+    Dim lDiff As Long
+
+    lDiff = lLeft - lRight
+    Compare = lDiff * m_lWay
+End Function

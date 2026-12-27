@@ -79,6 +79,7 @@ A member of a class can be called by code outside the program, such as a COM obj
 | Parameters | Long, how many of the locals are parameters |
 | Result | Long, slot of the result or -1 |
 | Stack | Long, largest number of values on the stack |
+| CDecl | Long, 1 when outside code calls it by the C convention |
 
 ## Type
 

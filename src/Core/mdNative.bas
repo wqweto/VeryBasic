@@ -144,7 +144,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
     Dim aTexts()        As String
     Dim lIdx            As Long
     Dim lSlot           As Long
-    Dim vItems          As Variant
+    Dim aItems()        As Variant
     Dim hResult         As Long
 
     If m_aNatives(lCall).Address = 0 Then
@@ -197,7 +197,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
             CopyAnsiRecord aTypes(lIdx), g_uMem.Longs(lSlot), StrPtr(aTexts(lIdx)), True
             aValues(lIdx * LNG_SLOT + 2) = StrPtr(aTexts(lIdx))
         Case "P"
-            pvAddVarArgs g_uMem.Longs(g_uMem.Longs(lSlot) \ 4), uCall.IsAnsi, aValues, aKinds, lCount, vItems
+            pvAddVarArgs g_uMem.Longs(g_uMem.Longs(lSlot) \ 4), uCall.IsAnsi, aValues, aKinds, lCount, aItems
             Exit For
         End Select
     Next
@@ -290,9 +290,8 @@ Private Sub pvTakeResult(sKind As String, ByVal bAnsi As Boolean, aValues() As L
 End Sub
 
 '--- the values of a ParamArray as C expects them. Items keeps the strings until the end of the call
-Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValues() As Long, aKinds() As Integer, lCount As Long, vItems As Variant)
+Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValues() As Long, aKinds() As Integer, lCount As Long, aItems() As Variant)
     Dim lItems          As Long
-    Dim aItems()        As Variant
     Dim lIdx            As Long
     Dim lPlace          As Long
     Dim dblValue        As Double
@@ -311,7 +310,7 @@ Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValu
             If bAnsi Then
                 aItems(lIdx) = StrConv(aItems(lIdx), vbFromUnicode)
             End If
-            aValues(lPlace) = StrPtr(aItems(lIdx))
+            aValues(lPlace) = g_uMem.Longs(VarPtr(aItems(lIdx)) \ 4 + 2)
         Case vbSingle, vbDouble
             dblValue = aItems(lIdx)
             aKinds(lCount) = VT_CY
@@ -326,7 +325,6 @@ Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValu
         End Select
         lCount = lCount + 1
     Next
-    vItems = aItems
 End Sub
 
 '--- finding the function
