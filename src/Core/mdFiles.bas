@@ -42,6 +42,12 @@ Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As L
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
 
 '=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Public Const STR_LIBRARY_FOLDER         As String = "std\"
+
+'=========================================================================
 ' Functions
 '=========================================================================
 
@@ -111,9 +117,14 @@ Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFil
     Next
 End Function
 
+'--- a file of the standard library, which is not on the disk
+Public Function IsLibraryFile(sFile As String) As Boolean
+    IsLibraryFile = (LCase$(Left$(sFile, Len(STR_LIBRARY_FOLDER))) = STR_LIBRARY_FOLDER)
+End Function
+
 '--- a path that is relative to the folder of another file
 Public Function CombinePath(sBaseFile As String, sPath As String) As String
-    If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Then
+    If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Or IsLibraryFile(sPath) Then
         CombinePath = sPath
     Else
         CombinePath = Left$(sBaseFile, InStrRev(sBaseFile, "\")) & sPath

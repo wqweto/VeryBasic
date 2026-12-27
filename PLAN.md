@@ -264,6 +264,8 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `Console` has `Write`, `WriteLine`, `ReadLine` and `WriteError`. It handles Unicode and redirected input and output.
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
+- When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
+- An error inside the library belongs to the statement of the program that called it.
 - `Debug.Print` writes to the debugger and is removed from built files.
 
 ## 5. Bytecode and VM

@@ -1,0 +1,15 @@
+Attribute VB_Name = "mdApp"
+Attribute App.Title = "Stock ""watch"""
+Attribute App.Version = "2.13.7"
+Attribute App.CompanyName = "Unicontsoft"
+Option Explicit
+
+Private Const TEXT_VERSION As Long = App.Major * 100 + App.Minor
+
+Import "std\Console"
+
+Public Sub Main()
+    Console.WriteLine App.Title & ", " & App.Major & "." & App.Minor & "." & App.Revision & ", " & TEXT_VERSION
+    Console.WriteLine App.CompanyName & "|" & App.ProductName & "|" & App.Comments & "|" & App.LegalCopyright
+    Console.WriteLine App.EXEName & " " & Mid$(App.Path, InStrRev(App.Path, "\") + 1) & " " & (App.hInstance <> 0)
+End Sub

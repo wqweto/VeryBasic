@@ -13,19 +13,24 @@ DefObj A-Z
 ' Functions
 '=========================================================================
 
+'--- without the standard library
 Public Function FormatProgram(uProgram As UcsProgram) As String
     Dim cLines          As Collection
     Dim lIdx            As Long
 
     Set cLines = New Collection
     For lIdx = 0 To uProgram.GlobalCount - 1
-        cLines.Add "Variable " & uProgram.Globals(lIdx).Name & " As " & FormatTypeName(uProgram.Types, uProgram.Globals(lIdx).DataType)
+        If Not IsLibraryFile(uProgram.Files(uProgram.Globals(lIdx).File)) Then
+            cLines.Add "Variable " & uProgram.Globals(lIdx).Name & " As " & FormatTypeName(uProgram.Types, uProgram.Globals(lIdx).DataType)
+        End If
     Next
     For lIdx = 1 To uProgram.ProcedureCount
-        If cLines.Count > 0 Then
-            cLines.Add vbNullString
+        If Not uProgram.Procedures(lIdx).IsLibrary Then
+            If cLines.Count > 0 Then
+                cLines.Add vbNullString
+            End If
+            pvFormatProcedure uProgram, uProgram.Procedures(lIdx), cLines
         End If
-        pvFormatProcedure uProgram, uProgram.Procedures(lIdx), cLines
     Next
     FormatProgram = pvJoinLines(cLines)
 End Function

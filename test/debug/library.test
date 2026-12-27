@@ -1,0 +1,82 @@
+args: debug --inline library.veb
+--- input
+b 7
+b 9
+file 2
+b 55
+file
+v
+c
+c
+l
+k
+v
+s
+l
+o
+s
+b 55
+s
+c
+s
+s
+s
+v
+q
+--- output
+Main, line 6: On Error GoTo EH
+> b 7
+> b 9
+> file 2
+> b 55
+> file
+  1  library.veb
+* 2  std\Console.veb
+  3  std\App.veb
+> v
+  none
+> c
+Breakpoint
+Main, line 7: Console.WriteLine "one"
+> c
+Breakpoint
+WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+> l
+  Text As String = "one"
+> k
+* 0  WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+  1  Main, line 7: Console.WriteLine "one"
+> v
+  none
+> s
+pvWriteText, std\Console.veb, line 151: If LenB(sText) = 0 Then
+> l
+  lStdHandle As Long = -11
+  sText As String = "one
+"
+  hOutput As Long = 0
+  lMode As Long = 0
+> o
+one
+WriteLine, std\Console.veb, line 56: End Sub
+> s
+Main, line 8: Console.WriteLine "two"
+> b 55
+No statement on this line
+> s
+Breakpoint
+WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+> c
+two
+Breakpoint
+Main, line 9: sText = App.EXEName
+> s
+Main, line 10: sText = Console.ReadLine()
+> s
+Main, line 13: Console.WriteLine Err.Number & ": " & Err.Description
+> s
+Breakpoint
+WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+> v
+  none
+> q

@@ -58,7 +58,7 @@ Procedure Main
   line 13
     0053  Stmt
     0054  LoadGlobalStr m_sText
-    0056  CallBuiltin Console.WriteLine
+    0056  Call WriteLine
   line 14
     0058  Stmt
     0059  Ret

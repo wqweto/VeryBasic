@@ -175,21 +175,6 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 
 | Function | Result | Parameters |
 |---|---|---|
-| `App.Comments` | String |  |
-| `App.CompanyName` | String |  |
-| `App.EXEName` | String |  |
-| `App.hInstance` | Long |  |
-| `App.LegalCopyright` | String |  |
-| `App.Major` | Integer |  |
-| `App.Minor` | Integer |  |
-| `App.Path` | String |  |
-| `App.ProductName` | String |  |
-| `App.Revision` | Integer |  |
-| `App.Title` | String |  |
-| `Console.ReadLine` | String |  |
-| `Console.Write` |  | String [""] |
-| `Console.WriteError` |  | String [""] |
-| `Console.WriteLine` |  | String [""] |
 | `Debug.Assert` |  | Boolean |
 | `Debug.Print` |  | ParamArray, Boolean |
 | `Erl` | Long |  |
@@ -350,3 +335,25 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbMagenta` | 16711935 |
 | `vbCyan` | 16776960 |
 | `vbWhite` | 16777215 |
+
+## Library files
+
+Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used with the prefix, such as `Console.WriteLine`.
+
+| Name | Declaration |
+|---|---|
+| `App.Comments` | `Const Comments As String` |
+| `App.CompanyName` | `Const CompanyName As String` |
+| `App.LegalCopyright` | `Const LegalCopyright As String` |
+| `App.Major` | `Const Major As Integer` |
+| `App.Minor` | `Const Minor As Integer` |
+| `App.ProductName` | `Const ProductName As String` |
+| `App.Revision` | `Const Revision As Integer` |
+| `App.Path` | `Property Get Path() As String` |
+| `App.EXEName` | `Property Get EXEName() As String` |
+| `App.Title` | `Property Get Title() As String` |
+| `App.hInstance` | `Property Get hInstance() As LongPtr` |
+| `Console.Write` | `Sub Write(Optional ByVal Text As String)` |
+| `Console.WriteLine` | `Sub WriteLine(Optional ByVal Text As String)` |
+| `Console.WriteError` | `Sub WriteError(Optional ByVal Text As String)` |
+| `Console.ReadLine` | `Function ReadLine() As String` |

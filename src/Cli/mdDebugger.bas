@@ -270,7 +270,9 @@ Private Sub pvEditSource(sCommand As String, sArgs As String)
         m_bHold = False
         pvApplyEdit
     Case "save"
-        If Not WriteSourceFile(m_oSession.FileName(m_lFile), Join(m_aTexts(m_lFile).Lines, vbCrLf)) Then
+        If IsLibraryFile(m_oSession.FileName(m_lFile)) Then
+            WriteOutput "The standard library is part of veb and cannot be written" & vbCrLf
+        ElseIf Not WriteSourceFile(m_oSession.FileName(m_lFile), Join(m_aTexts(m_lFile).Lines, vbCrLf)) Then
             WriteOutput "Cannot write the file" & vbCrLf
         End If
     Case "reload"

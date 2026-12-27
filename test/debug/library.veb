@@ -1,0 +1,14 @@
+Option Explicit
+
+Public Sub Main()
+    Dim sText           As String
+
+    On Error GoTo EH
+    Console.WriteLine "one"
+    Console.WriteLine "two"
+    sText = App.EXEName
+    sText = Console.ReadLine()
+    Exit Sub
+EH:
+    Console.WriteLine Err.Number & ": " & Err.Description
+End Sub

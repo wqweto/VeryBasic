@@ -58,7 +58,7 @@ Public Type UcsSymbolType
     NextSame            As Long
 End Type
 
-'--- a source file. IsShared is set when it is imported without a prefix
+'--- a source file. IsShared is set when it is imported without a prefix, IsPrefix when all files can use its name
 Public Type UcsUnitType
     FileName            As String
     NameId              As Long
@@ -66,6 +66,8 @@ Public Type UcsUnitType
     LastToken           As Long
     LastNode            As Long
     IsShared            As Boolean
+    IsLibrary           As Boolean
+    IsPrefix            As Boolean
     BaseIndex           As Long
     IsTextCompare       As Boolean
     IsAnsi              As Boolean
@@ -414,7 +416,7 @@ End Function
 Private Function pvFindUnit(ByVal lName As Long) As Long
     pvFindUnit = FindDeclared(lName, -1, ucsTypNone)
     If pvFindUnit <> 0 Then
-        If Not g_aUnits(g_aSymbols(pvFindUnit).Index).IsShared Then
+        If Not g_aUnits(g_aSymbols(pvFindUnit).Index).IsShared And Not g_aUnits(g_aSymbols(pvFindUnit).Index).IsPrefix Then
             pvFindUnit = 0
         End If
     End If

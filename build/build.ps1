@@ -24,6 +24,8 @@ Write-Host 'Opcodes'
 & (Join-Path $PSScriptRoot 'make-opcodes.ps1')
 Write-Host 'Built-in functions'
 & (Join-Path $PSScriptRoot 'make-builtins.ps1')
+Write-Host 'Standard library'
+& (Join-Path $PSScriptRoot 'make-library.ps1')
 
 foreach ($oItem in $aProjects) {
     Write-Host "Compile $($oItem.Project)"

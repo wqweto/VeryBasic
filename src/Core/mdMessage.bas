@@ -126,6 +126,7 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         AddLong uMessage, .ResultSlot
         AddLong uMessage, .MaxStack
         AddLong uMessage, Abs(.IsCDecl)
+        AddLong uMessage, Abs(.IsLibrary)
     End With
 End Sub
 
@@ -258,6 +259,7 @@ Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         .ResultSlot = ReadLong(uMessage)
         .MaxStack = ReadLong(uMessage)
         .IsCDecl = (ReadLong(uMessage) <> 0)
+        .IsLibrary = (ReadLong(uMessage) <> 0)
     End With
 End Sub
 

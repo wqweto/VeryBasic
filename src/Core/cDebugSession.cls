@@ -524,7 +524,7 @@ Public Function GetGlobals() As Collection
     Next
     For lIdx = 0 To lCount - 1
         With m_aGlobals(aSorted(lIdx))
-            If Not .IsDeleted Then
+            If Not .IsDeleted And Not IsLibraryFile(m_aFiles(.File).Name) Then
                 GetGlobals.Add pvGetUnitPrefix(.File) & .Name & " As " & FormatTypeName(m_aTypes, .DataType) & " = " & aValues(aSorted(lIdx))
             End If
         End With

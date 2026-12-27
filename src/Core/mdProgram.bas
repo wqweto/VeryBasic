@@ -126,6 +126,7 @@ Public Type UcsProcedure
     EndLine             As Long
     HasErrors           As Boolean
     IsCDecl             As Boolean
+    IsLibrary           As Boolean
 End Type
 
 Public Type UcsProgram

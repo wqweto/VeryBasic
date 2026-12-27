@@ -28,6 +28,7 @@ DefObj A-Z
 
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
+Private Const STR_AUTO_IMPORTS          As String = "Console App"
 Private Const STR_OBJECT_FILE           As String = ".obj"
 
 Private Type UcsLoopType
@@ -73,6 +74,8 @@ Private m_sObjectDll                As String
 Private m_lObjectNode               As Long
 Private m_bObjectFailed             As Boolean
 Private m_uScope                    As UcsScopeType
+'--- names and values of Attribute App.*, one after the other
+Private m_cSettings                 As Collection
 
 '=========================================================================
 ' Methods
@@ -95,7 +98,9 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     g_bDebug = Debugging
     InitSymbols
     InitTypeLibs
+    Set m_cSettings = New Collection
     pvLoadUnit sFile, sText
+    pvLoadLibraries
     pvCompileProgram
     SortDiagnostics g_uDiags
     m_uProgram = g_uOutput
@@ -145,7 +150,63 @@ Private Function pvReadText(sFile As String, sText As String) As Boolean
             Exit Function
         End If
     Next
-    pvReadText = ReadSourceFile(sFile, sText)
+    If IsLibraryFile(sFile) Then
+        pvReadText = GetLibraryText(pvGetUnitName(sFile), sText)
+        sText = pvFillSettings(sText)
+    Else
+        pvReadText = ReadSourceFile(sFile, sText)
+    End If
+End Function
+
+'--- the parts of the standard library that need no Import
+Private Sub pvLoadLibraries()
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+    Dim sFile           As String
+    Dim sText           As String
+
+    For Each vElem In Split(STR_AUTO_IMPORTS, " ")
+        '--- when debugging each of them can be needed later
+        If g_bDebug Or HasName(CStr(vElem)) Then
+            For lIdx = 1 To g_lUnits
+                If g_aUnits(lIdx).NameId = InternName(CStr(vElem)) Then
+                    Exit For
+                End If
+            Next
+            If lIdx > g_lUnits Then
+                sFile = STR_LIBRARY_FOLDER & vElem & STR_FILE_EXTENSION
+                If pvReadText(sFile, sText) Then
+                    lIdx = pvLoadUnit(sFile, sText)
+                    g_aUnits(lIdx).IsPrefix = True
+                End If
+            End If
+        End If
+    Next
+End Sub
+
+'--- the values that are known only to the compiler stand between @ signs in the text
+Private Function pvFillSettings(sText As String) As String
+    Dim vElem           As Variant
+    Dim aVersion()      As String
+
+    pvFillSettings = Replace(sText, "@File@", GetFullPath(g_aUnits(1).FileName))
+    For Each vElem In Array("Comments", "CompanyName", "LegalCopyright", "ProductName", "Title")
+        pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(pvGetSetting(CStr(vElem)), """", """"""))
+    Next
+    aVersion = Split(pvGetSetting("Version") & "...", ".")
+    pvFillSettings = Replace(pvFillSettings, "@Major@", CStr(Val(aVersion(0))))
+    pvFillSettings = Replace(pvFillSettings, "@Minor@", CStr(Val(aVersion(1))))
+    pvFillSettings = Replace(pvFillSettings, "@Revision@", CStr(Val(aVersion(2))))
+End Function
+
+Private Function pvGetSetting(sName As String) As String
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_cSettings.Count Step 2
+        If StrComp(m_cSettings(lIdx), sName, vbTextCompare) = 0 Then
+            pvGetSetting = m_cSettings(lIdx + 1)
+        End If
+    Next
 End Function
 
 Private Function pvLoadUnit(sFile As String, sText As String) As Long
@@ -166,12 +227,16 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
     Next
     g_aUnits(lUnit).NameId = InternName(pvGetUnitName(sFile))
     g_aUnits(lUnit).IsShared = (lUnit = 1)
+    g_aUnits(lUnit).IsLibrary = IsLibraryFile(sFile)
     lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
     Do While lNode <> 0
         Select Case g_uTree.Nodes(lNode).Kind
         Case ucsNodAttribute
             If LCase$(GetNodeName(lNode)) = "vb_name" And g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
                 g_aUnits(lUnit).NameId = InternName(CStr(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value))
+            ElseIf lUnit = 1 And pvIsAppAttribute(lNode) Then
+                m_cSettings.Add GetNodeName(lNode)
+                m_cSettings.Add CStr(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value)
             End If
         Case ucsNodOption
             If LCase$(GetNodeName(lNode)) = "base" Then
@@ -187,6 +252,16 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
     pvLoadUnit = lUnit
+End Function
+
+'--- Attribute App.Name = value
+Private Function pvIsAppAttribute(ByVal lNode As Long) As Boolean
+    Dim lPath           As Long
+
+    lPath = g_uTree.Nodes(lNode).FirstChild
+    If g_uTree.Nodes(lPath).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
+        pvIsAppAttribute = (LCase$(GetNodeName(g_uTree.Nodes(lPath).FirstChild)) = "app")
+    End If
 End Function
 
 Private Function pvGetUnitName(sFile As String) As String
@@ -1283,6 +1358,7 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     eType = g_uTree.Nodes(lNode).DataType
     StartCode pvGetProcedureName(lNode)
     g_uProc.File = g_lUnit
+    g_uProc.IsLibrary = g_aUnits(g_lUnit).IsLibrary
     g_uProc.IsCDecl = ((g_uTree.Nodes(lNode).Flags And ucsFlgCDecl) <> 0)
     If g_uProc.IsCDecl And g_eClass <> ucsTypNone Then
         ReportError ucsErrUnexpected, lNode, Param:="CDecl"
@@ -1363,6 +1439,7 @@ Private Sub pvCompileEvent(ByVal lNode As Long)
     lFirstSymbol = g_lSymbols + 1
     StartCode pvGetProcedureName(lNode)
     g_uProc.File = g_lUnit
+    g_uProc.IsLibrary = g_aUnits(g_lUnit).IsLibrary
     g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
     g_uProc.EndLine = g_uProc.StartLine
     AddLocal "Me", g_eClass
@@ -1395,6 +1472,7 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
     eType = g_uTree.Nodes(lNode).DataType
     StartCode pvGetProcedureName(lNode)
     g_uProc.File = g_lUnit
+    g_uProc.IsLibrary = g_aUnits(g_lUnit).IsLibrary
     g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
     g_uProc.EndLine = g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line
     pvDeclareParameters lNode

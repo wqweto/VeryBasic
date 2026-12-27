@@ -156,21 +156,6 @@ Public Enum UcsBuiltinEnum
     ucsBltSaveSetting
     ucsBltSendKeys
     ucsBltShell
-    ucsBltAppComments
-    ucsBltAppCompanyName
-    ucsBltAppEXEName
-    ucsBltApphInstance
-    ucsBltAppLegalCopyright
-    ucsBltAppMajor
-    ucsBltAppMinor
-    ucsBltAppPath
-    ucsBltAppProductName
-    ucsBltAppRevision
-    ucsBltAppTitle
-    ucsBltConsoleReadLine
-    ucsBltConsoleWrite
-    ucsBltConsoleWriteError
-    ucsBltConsoleWriteLine
     ucsBltDebugAssert
     ucsBltDebugPrint
     ucsBltErl
@@ -336,21 +321,6 @@ Public Sub LoadBuiltins()
     AddBuiltin "SaveSetting", ucsTypNone, "Str,Str,Str,Str"
     AddBuiltin "SendKeys", ucsTypNone, "Str,Bool=False"
     AddBuiltin "Shell", ucsTypDbl, "Str,Long=2"
-    AddBuiltin "App.Comments", ucsTypStr, ""
-    AddBuiltin "App.CompanyName", ucsTypStr, ""
-    AddBuiltin "App.EXEName", ucsTypStr, ""
-    AddBuiltin "App.hInstance", ucsTypLong, ""
-    AddBuiltin "App.LegalCopyright", ucsTypStr, ""
-    AddBuiltin "App.Major", ucsTypInt, ""
-    AddBuiltin "App.Minor", ucsTypInt, ""
-    AddBuiltin "App.Path", ucsTypStr, ""
-    AddBuiltin "App.ProductName", ucsTypStr, ""
-    AddBuiltin "App.Revision", ucsTypInt, ""
-    AddBuiltin "App.Title", ucsTypStr, ""
-    AddBuiltin "Console.ReadLine", ucsTypStr, ""
-    AddBuiltin "Console.Write", ucsTypNone, "Str="
-    AddBuiltin "Console.WriteError", ucsTypNone, "Str="
-    AddBuiltin "Console.WriteLine", ucsTypNone, "Str="
     AddBuiltin "Debug.Assert", ucsTypNone, "Bool"
     AddBuiltin "Debug.Print", ucsTypNone, "Arr,Bool"
     AddBuiltin "Erl", ucsTypLong, ""

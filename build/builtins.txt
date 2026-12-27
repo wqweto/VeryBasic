@@ -163,21 +163,6 @@ SendKeys        -       Str,Bool=False
 Shell           Dbl     Str,Long=2
 
 group Objects
-App.Comments        Str     -
-App.CompanyName     Str     -
-App.EXEName         Str     -
-App.hInstance       Long    -
-App.LegalCopyright  Str     -
-App.Major           Int     -
-App.Minor           Int     -
-App.Path            Str     -
-App.ProductName     Str     -
-App.Revision        Int     -
-App.Title           Str     -
-Console.ReadLine    Str     -
-Console.Write       -       Str=""
-Console.WriteError  -       Str=""
-Console.WriteLine   -       Str=""
 Debug.Assert        -       Bool
 Debug.Print         -       Arr,Bool
 Erl                 Long    -

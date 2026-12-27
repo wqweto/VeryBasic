@@ -1,0 +1,77 @@
+Attribute VB_Name = "App"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' The program itself. The compiler puts the values of Attribute App.* and
+' the file that runs in the places between @ signs, a built program has no
+' file there and asks Windows
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpModuleName As LongPtr) As LongPtr
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Public Const Comments               As String = "@Comments@"
+Public Const CompanyName            As String = "@CompanyName@"
+Public Const LegalCopyright         As String = "@LegalCopyright@"
+Public Const Major                  As Integer = @Major@
+Public Const Minor                  As Integer = @Minor@
+Public Const ProductName            As String = "@ProductName@"
+Public Const Revision               As Integer = @Revision@
+
+Private Const STR_FILE              As String = "@File@"
+Private Const STR_TITLE             As String = "@Title@"
+Private Const LNG_MAX_PATH          As Long = 32768
+
+'=========================================================================
+' Properties
+'=========================================================================
+
+'--- without a backslash at the end, except for the root of a drive
+Public Property Get Path() As String
+    Path = Left$(pvGetFile(), InStrRev(pvGetFile(), "\"))
+    If Len(Path) > 3 Then
+        Path = Left$(Path, Len(Path) - 1)
+    End If
+End Property
+
+Public Property Get EXEName() As String
+    EXEName = Mid$(pvGetFile(), InStrRev(pvGetFile(), "\") + 1)
+    If InStrRev(EXEName, ".") > 1 Then
+        EXEName = Left$(EXEName, InStrRev(EXEName, ".") - 1)
+    End If
+End Property
+
+Public Property Get Title() As String
+    Title = STR_TITLE
+    If LenB(Title) = 0 Then
+        Title = EXEName
+    End If
+End Property
+
+Public Property Get hInstance() As LongPtr
+    hInstance = GetModuleHandle(0)
+End Property
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvGetFile() As String
+    pvGetFile = STR_FILE
+    If LenB(pvGetFile) = 0 Then
+        pvGetFile = String$(LNG_MAX_PATH, 0)
+        pvGetFile = Left$(pvGetFile, GetModuleFileName(hInstance, StrPtr(pvGetFile), LNG_MAX_PATH))
+    End If
+End Function

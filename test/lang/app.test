@@ -1,0 +1,5 @@
+args: run app.veb
+--- output
+Stock "watch", 2.13.7, 213
+Unicontsoft|||
+app lang True

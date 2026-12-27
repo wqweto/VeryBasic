@@ -80,6 +80,7 @@ A member of a class can be called by code outside the program, such as a COM obj
 | Result | Long, slot of the result or -1 |
 | Stack | Long, largest number of values on the stack |
 | CDecl | Long, 1 when outside code calls it by the C convention |
+| Library | Long, 1 for a procedure of the standard library. Its errors belong to the statement that calls it |
 
 ## Type
 

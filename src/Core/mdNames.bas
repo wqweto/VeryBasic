@@ -138,6 +138,14 @@ Public Function InternName(sText As String) As Long
     InternName = pvAddName(sText)
 End Function
 
+'--- True if some text has the name
+Public Function HasName(sText As String) As Boolean
+    Dim lCount          As Long
+
+    lCount = m_lCount
+    HasName = (InternName(sText) <= lCount)
+End Function
+
 Public Function GetNameText(ByVal lName As Long) As String
     If lName > 0 And lName <= m_lCount Then
         GetNameText = m_aNames(lName).Text

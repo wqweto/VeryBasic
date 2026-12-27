@@ -298,20 +298,10 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
     End With
 End Function
 
-'--- Console, Err and Erl
+'--- Err and Erl
 Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
-        Case ucsBltConsoleReadLine
-            If Not ReadInputLine(uResult.Text) Then
-                pvCallObject = ucsErrPastEndOfFile
-            End If
-        Case ucsBltConsoleWrite
-            WriteOutput .Strings(lArg)
-        Case ucsBltConsoleWriteLine
-            WriteOutput .Strings(lArg) & vbCrLf
-        Case ucsBltConsoleWriteError
-            WriteErrorOutput .Strings(lArg) & vbCrLf
         Case ucsBltErl
             uResult.Whole = g_uErr.Line
         Case ucsBltErrClear
@@ -635,30 +625,12 @@ Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType
     Next
 End Function
 
-'--- App, Debug and objects of other programs
+'--- Debug and objects of other programs
 Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
     Dim oObject         As Object
-    Dim sName           As String
 
-    sName = Mid$(g_sProgramFile, InStrRev(g_sProgramFile, "\") + 1)
-    If InStrRev(sName, ".") > 1 Then
-        sName = Left$(sName, InStrRev(sName, ".") - 1)
-    End If
     With g_uMem
         Select Case eBuiltin
-        Case ucsBltAppComments, ucsBltAppCompanyName, ucsBltAppLegalCopyright, ucsBltAppProductName
-            uResult.Text = vbNullString
-        Case ucsBltAppEXEName, ucsBltAppTitle
-            uResult.Text = sName
-        Case ucsBltApphInstance
-            uResult.Whole = App.hInstance
-        Case ucsBltAppMajor, ucsBltAppMinor, ucsBltAppRevision
-            uResult.Whole = 0
-        Case ucsBltAppPath
-            uResult.Text = Left$(g_sProgramFile, InStrRev(g_sProgramFile, "\"))
-            If Len(uResult.Text) > 3 Then
-                uResult.Text = Left$(uResult.Text, Len(uResult.Text) - 1)
-            End If
         Case ucsBltCommand
             uResult.Text = g_sCommand
         Case ucsBltCreateObject

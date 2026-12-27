@@ -33,6 +33,8 @@ Main, line 11: Set m_oBox = New Box
 * 1  files.veb
   2  files-library.veb
   3  files-other.veb
+  4  std\Console.veb
+  5  std\App.veb
 > file 2
 > p 5 10
       5  Class Box
@@ -52,6 +54,8 @@ Box.Fill, files-library.veb, line 9: Total = Total + lValue
   1  files.veb
 * 2  files-library.veb
   3  files-other.veb
+  4  std\Console.veb
+  5  std\App.veb
 > l
   Me As Box = {Box}
   lValue As Long = 1

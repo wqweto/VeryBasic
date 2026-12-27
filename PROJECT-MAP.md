@@ -17,6 +17,7 @@
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
 - parser - `src/Core/mdParser.bas`, `ParseSource`; `#If` - `src/Core/mdConditions.bas`, `ApplyConditions`
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
+- standard library (`Console`, `App`) - `src/Std`, `build/make-library.ps1` puts it in `src/Core/mdLibraryFiles.bas`; loading it and `Attribute App.*` - `cCompiler.pvLoadLibraries`, `pvFillSettings`
 - Core source as one `.veb` program, checked with veb - `build\convert-core.ps1`, result in `bin\core`, start file `mdMain.veb`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
 - compiled program and registry of built-in functions - `src/Core/mdProgram.bas`

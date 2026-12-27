@@ -83,6 +83,14 @@ foreach ($oItem in $aFunctions) {
 $aOut += 'End Sub', '', 'Public Sub LoadConstants()'
 $aOut += $aConstants
 $aOut += 'End Sub', ''
+$aDoc += '', '## Library files', '', 'Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used with the prefix, such as `Console.WriteLine`.', '', '| Name | Declaration |', '|---|---|'
+foreach ($oFile in Get-ChildItem (Join-Path (Split-Path $PSScriptRoot) 'src\Std') -Filter *.veb | Sort-Object Name) {
+    foreach ($sLine in [IO.File]::ReadAllLines($oFile.FullName)) {
+        if ($sLine -match '^Public (?:Sub|Function|Property Get|Const) (\w+)(.*)$') {
+            $aDoc += "| ``$($oFile.BaseName).$($Matches[1])`` | ``$($sLine.Substring(7) -replace '\s+As\b', ' As' -replace '\s*=.*$')`` |"
+        }
+    }
+}
 Write-Changed $ModuleFile ($aOut -join "`r`n")
 Write-Changed $DocFile (($aDoc -join "`r`n") + "`r`n")
 Write-Host "  $($aFunctions.Count) functions, $($aConstants.Count) constants"

@@ -75,6 +75,7 @@ Private Type UcsLoadedType
     ResultType          As UcsDataTypeEnum
     IsCDecl             As Boolean
     IsNative            As Boolean
+    IsLibrary           As Boolean
     IsEvent             As Boolean
     MaxStack            As Long
     OwnedSlots()        As Long
@@ -159,6 +160,7 @@ Private m_bDebugging                As Boolean
 Private m_lStopPosition             As Long
 Private m_eRunMode                  As UcsRunModeEnum
 Private m_lRunFrame                 As Long
+Private m_bRunLibrary               As Boolean
 Private m_bEvaluating               As Boolean
 Private m_bHasOld                   As Boolean
 Private m_aBreaks()                 As Long
@@ -356,6 +358,7 @@ End Sub
 Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
     m_eRunMode = eMode
     m_lRunFrame = m_lFrame
+    m_bRunLibrary = m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary
     g_uMem.Bytes(m_lFlags * 4 + 1) = Abs(eMode <> ucsRunFree)
     If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsBroken Then
         ResumeVm = ucsStpBroken
@@ -382,12 +385,13 @@ Private Sub pvSettle(ByVal eStop As UcsStopEnum)
     g_uMem.Bytes(m_lFlags * 4) = 0
     If eStop = ucsStpError Then
         lEnd = m_lStackLimit
-        If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Then
-            '--- an error in a DLL belongs to the statement that calls it
+        Do While m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Or m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary
+            '--- an error in a DLL or in the standard library belongs to the statement that calls it
+            pvDropStack m_aFrames(m_lFrame).Procedure, m_lPos, m_lBase, lEnd
             lEnd = m_lBase
             m_lPos = m_aFrames(m_lFrame).CallPosition
             pvUnwind m_lFrame - 1
-        End If
+        Loop
         '--- leaves the statement ready to run again
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
             pvDropStack m_aFrames(m_lFrame).Procedure, m_lPos, m_lBase, lEnd
@@ -892,6 +896,7 @@ Public Sub LoadProcedure(ByVal lProcedure As Long, uProcedure As UcsProcedure)
         .ResultSlot = uProcedure.ResultSlot
         .ResultType = GetResultType(uProcedure)
         .IsCDecl = uProcedure.IsCDecl
+        .IsLibrary = uProcedure.IsLibrary
         .MaxStack = uProcedure.MaxStack
         .Locals = uProcedure.Locals
         .StatementCount = uProcedure.StatementCount
@@ -1497,6 +1502,10 @@ Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As 
                     pvCheckStatement = ucsStpStep
                 End If
             End Select
+            If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary And Not m_bRunLibrary Then
+                '--- only a breakpoint stops in the standard library, from there it can be stepped through
+                pvCheckStatement = ucsStpNone
+            End If
         End If
     End If
     If pvCheckStatement = ucsStpNone Then
