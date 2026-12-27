@@ -1,0 +1,462 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Its own tests, written in VeryBasic: veb test run-tests.veb
+' Runs the *.test files, whose format is described in run-tests.ps1, with
+' the veb.exe in bin. Each program gets a time limit and runs on a desktop
+' of its own, where its windows disturb nobody
+'
+'=========================================================================
+Attribute App.Title = "VeryBasic tests"
+Option Explicit
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const INVALID_HANDLE_VALUE          As Long = -1
+Private Const WAIT_OBJECT_0                 As Long = 0
+Private Const CP_UTF8                       As Long = 65001
+'--- for CreateFile
+Private Const GENERIC_READ                  As Long = &H80000000
+Private Const GENERIC_WRITE                 As Long = &H40000000
+Private Const FILE_SHARE_ALL                As Long = 7
+Private Const CREATE_ALWAYS                 As Long = 2
+Private Const OPEN_EXISTING                 As Long = 3
+'--- for CreateProcess
+Private Const CREATE_SUSPENDED              As Long = &H4
+Private Const STARTF_USESTDHANDLES          As Long = &H100
+Private Const CREATE_NO_WINDOW              As Long = &H8000000
+'--- for CreateDesktop
+Private Const GENERIC_ALL                   As Long = &H10000000
+
+Private Declare PtrSafe Function AssignProcessToJobObject Lib "kernel32" (ByVal hJob As LongPtr, ByVal hProcess As LongPtr) As Long
+Private Declare PtrSafe Function CloseDesktop Lib "user32" (ByVal hDesktop As LongPtr) As Long
+Private Declare PtrSafe Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare PtrSafe Function CreateDesktop Lib "user32" Alias "CreateDesktopW" (ByVal lpszDesktop As String, ByVal lpszDevice As LongPtr, ByVal pDevmode As LongPtr, ByVal dwFlags As Long, ByVal dwDesiredAccess As Long, ByVal lpsa As LongPtr) As LongPtr
+Private Declare PtrSafe Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As String, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare PtrSafe Function CreateJobObject Lib "kernel32" Alias "CreateJobObjectW" (ByVal lpJobAttributes As LongPtr, ByVal lpName As LongPtr) As LongPtr
+Private Declare PtrSafe Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As String, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As String, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
+Private Declare PtrSafe Function GetCurrentProcessId Lib "kernel32" () As Long
+Private Declare PtrSafe Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
+Private Declare PtrSafe Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
+Private Declare PtrSafe Function GetTickCount Lib "kernel32" () As Long
+Private Declare PtrSafe Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
+Private Declare PtrSafe Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
+Private Declare PtrSafe Function ResumeThread Lib "kernel32" (ByVal hThread As LongPtr) As Long
+Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+Private Declare PtrSafe Function TerminateJobObject Lib "kernel32" (ByVal hJob As LongPtr, ByVal uExitCode As Long) As Long
+Private Declare PtrSafe Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
+Private Declare PtrSafe Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
+Private Declare PtrSafe Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
+
+Private Type SECURITY_ATTRIBUTES
+    nLength             As Long
+    lpSecurityDescriptor As LongPtr
+    bInheritHandle      As Long
+End Type
+
+Private Type STARTUPINFO
+    cb                  As Long
+    lpReserved          As LongPtr
+    lpDesktop           As LongPtr
+    lpTitle             As LongPtr
+    dwX                 As Long
+    dwY                 As Long
+    dwXSize             As Long
+    dwYSize             As Long
+    dwXCountChars       As Long
+    dwYCountChars       As Long
+    dwFillAttribute     As Long
+    dwFlags             As Long
+    wShowWindow         As Integer
+    cbReserved2         As Integer
+    lpReserved2         As LongPtr
+    hStdInput           As LongPtr
+    hStdOutput          As LongPtr
+    hStdError           As LongPtr
+End Type
+
+Private Type PROCESS_INFORMATION
+    hProcess            As LongPtr
+    hThread             As LongPtr
+    dwProcessId         As Long
+    dwThreadId          As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_DESKTOP               As String = "VeryBasicOwnTests"
+Private Const LNG_PARALLEL              As Long = 4
+Private Const LNG_TIMEOUT               As Long = 20000
+
+Private Type UcsTest
+    Name                As String
+    Folder              As String
+    Arguments           As String
+    ExitCode            As String
+    Input               As String
+    Output              As String
+    Error               As String
+End Type
+
+'--- a program that runs. Its input and output are files that start with Path
+Private Type UcsRun
+    Test                As Long
+    Process             As LongPtr
+    Job                 As LongPtr
+    Start               As Long
+    Path                As String
+End Type
+
+Private m_hDesktop                  As LongPtr
+Private m_aTests()                  As UcsTest
+Private m_lTests                    As Long
+
+'=========================================================================
+' Tests
+'=========================================================================
+
+Private Sub TestLanguage()
+    On Error GoTo EH
+    Debug.Assert pvRunFolder("lang") = 0
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+Private Sub TestCommands()
+    On Error GoTo EH
+    Debug.Assert pvRunFolder("cli") = 0
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+Private Sub TestDebugger()
+    On Error GoTo EH
+    Debug.Assert pvRunFolder("debug") = 0
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+'--- what veb new creates can be run, tested, formatted and built
+Private Sub TestNewProgram()
+    Dim sFolder         As String
+
+    On Error GoTo EH
+    sFolder = pvGetTempPath() & "new"
+    pvAddTest sFolder & " program", Environ$("TEMP"), "new """ & sFolder & """", sFolder & "\main.veb created"
+    pvRunTests
+    pvAddTest "run", sFolder, "run", "Hello, world!"
+    pvAddTest "test", sFolder, "test", "TestGetGreeting ok" & vbLf & "1 passed, 0 failed"
+    pvAddTest "fmt", sFolder, "fmt --check", vbNullString
+    pvAddTest "build", sFolder, "build", sFolder & "\main.exe"
+    Debug.Assert pvRunTests() = 0
+    Kill sFolder & "\*.*"
+    RmDir sFolder
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+Private Sub TestNewLibrary()
+    Dim sFolder         As String
+
+    On Error GoTo EH
+    sFolder = pvGetTempPath() & "dll"
+    pvAddTest sFolder & " library", Environ$("TEMP"), "new --dll """ & sFolder & """", sFolder & "\main.veb created"
+    pvRunTests
+    pvAddTest "test", sFolder, "test", "TestGetGreeting ok" & vbLf & "1 passed, 0 failed"
+    pvAddTest "fmt", sFolder, "fmt --check", vbNullString
+    pvAddTest "build", sFolder, "build", sFolder & "\main.dll"
+    Debug.Assert pvRunTests() = 0
+    Kill sFolder & "\*.*"
+    RmDir sFolder
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+'--- veb fmt changes the file only when there is something to fix
+Private Sub TestFormatFile()
+    Dim sFile           As String
+
+    On Error GoTo EH
+    sFile = pvGetTempPath() & "format.veb"
+    pvWriteText sFile, "sub main()" & vbCrLf & "beep" & vbCrLf & "end sub"
+    pvAddTest "fmt", Environ$("TEMP"), "fmt """ & sFile & """", sFile & " formatted"
+    Debug.Assert pvRunTests() = 0
+    Debug.Assert pvReadText(sFile) = "Sub main()" & vbLf & "    Beep" & vbLf & "End Sub"
+    pvAddTest "fmt again", Environ$("TEMP"), "fmt """ & sFile & """", vbNullString
+    Debug.Assert pvRunTests() = 0
+    Kill sFile
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- in a handler, so that veb test reports the error
+Private Sub pvFail()
+    Dim lNumber         As Long
+    Dim sDescription    As String
+
+    lNumber = Err.Number
+    sDescription = Err.Description
+    On Error GoTo 0
+    Err.Raise lNumber, , sDescription
+End Sub
+
+Private Function pvGetTempPath() As String
+    pvGetTempPath = Environ$("TEMP") & "\VeryBasicTest-" & GetCurrentProcessId() & "-"
+End Function
+
+'--- returns how many tests have failed
+Private Function pvRunFolder(sFolder As String) As Long
+    Dim sFile           As String
+
+    sFile = Dir$(App.Path & "\" & sFolder & "\*.test")
+    Do While LenB(sFile) <> 0
+        pvReadTest App.Path & "\" & sFolder, sFile
+        sFile = Dir$()
+    Loop
+    Debug.Assert m_lTests > 0
+    pvRunFolder = pvRunTests()
+End Function
+
+Private Sub pvAddTest(sName As String, sFolder As String, sArguments As String, sOutput As String)
+    m_lTests = m_lTests + 1
+    ReDim Preserve m_aTests(1 To m_lTests) As UcsTest
+    With m_aTests(m_lTests)
+        .Name = sName
+        .Folder = sFolder
+        .Arguments = sArguments
+        .ExitCode = "0"
+        .Output = sOutput
+        .Error = vbNullString
+        .Input = vbNullString
+    End With
+End Sub
+
+Private Sub pvReadTest(sFolder As String, sFile As String)
+    Dim vElem           As Variant
+    Dim sLine           As String
+    Dim sSection        As String
+    Dim lPos            As Long
+
+    pvAddTest sFile, sFolder, vbNullString, vbNullString
+    With m_aTests(m_lTests)
+        For Each vElem In Split(pvReadText(sFolder & "\" & sFile), vbLf)
+            sLine = vElem
+            Select Case sLine
+            Case "--- input", "--- output", "--- error"
+                sSection = Mid$(sLine, 5)
+            Case Else
+                Select Case sSection
+                Case "input"
+                    .Input = .Input & sLine & vbCrLf
+                Case "output"
+                    .Output = .Output & sLine & vbLf
+                Case "error"
+                    .Error = .Error & sLine & vbLf
+                Case Else
+                    lPos = InStr(sLine, ":")
+                    If lPos > 0 Then
+                        pvSetOption m_aTests(m_lTests), Left$(sLine, lPos - 1), LTrim$(Mid$(sLine, lPos + 1))
+                    End If
+                End Select
+            End Select
+        Next
+        .Output = pvTrimLines(.Output)
+        .Error = pvTrimLines(.Error)
+    End With
+End Sub
+
+Private Sub pvSetOption(uTest As UcsTest, sName As String, sValue As String)
+    Select Case sName
+    Case "args"
+        uTest.Arguments = sValue
+    Case "exit"
+        uTest.ExitCode = sValue
+    Case "input"
+        uTest.Input = Replace(sValue, "\n", vbCrLf)
+    End Select
+End Sub
+
+Private Function pvTrimLines(sText As String) As String
+    pvTrimLines = Replace(sText, vbCr, vbNullString)
+    Do While Right$(pvTrimLines, 1) = vbLf
+        pvTrimLines = Left$(pvTrimLines, Len(pvTrimLines) - 1)
+    Loop
+End Function
+
+'--- runs all tests that were added, several at a time
+Private Function pvRunTests() As Long
+    Dim aRuns(1 To LNG_PARALLEL) As UcsRun
+    Dim lNext           As Long
+    Dim lActive         As Long
+    Dim lIdx            As Long
+
+    If m_hDesktop = 0 Then
+        m_hDesktop = CreateDesktop(STR_DESKTOP, 0, 0, 0, GENERIC_ALL, 0)
+        Debug.Assert m_hDesktop <> 0
+    End If
+    lNext = 1
+    Do
+        For lIdx = 1 To LNG_PARALLEL
+            If aRuns(lIdx).Process <> 0 Then
+                If pvIsFinished(aRuns(lIdx)) Then
+                    If Not pvCheckRun(aRuns(lIdx)) Then
+                        pvRunTests = pvRunTests + 1
+                    End If
+                    lActive = lActive - 1
+                End If
+            End If
+            If aRuns(lIdx).Process = 0 And lNext <= m_lTests Then
+                pvStartRun aRuns(lIdx), lNext, pvGetTempPath() & lIdx
+                lNext = lNext + 1
+                lActive = lActive + 1
+            End If
+        Next
+        Sleep 2
+    Loop While lActive > 0
+    m_lTests = 0
+End Function
+
+Private Sub pvStartRun(uRun As UcsRun, ByVal lTest As Long, sPath As String)
+    Dim uStartup        As STARTUPINFO
+    Dim sDesktop        As String
+    Dim sCommand        As String
+    Dim uProcess        As PROCESS_INFORMATION
+    Dim lResult         As Long
+
+    uRun.Test = lTest
+    uRun.Path = sPath
+    pvWriteText sPath & ".in", m_aTests(lTest).Input
+    sDesktop = STR_DESKTOP
+    uStartup.cb = LenB(uStartup)
+    uStartup.lpDesktop = StrPtr(sDesktop)
+    uStartup.dwFlags = STARTF_USESTDHANDLES
+    uStartup.hStdInput = pvOpenFile(sPath & ".in", GENERIC_READ, OPEN_EXISTING)
+    uStartup.hStdOutput = pvOpenFile(sPath & ".out", GENERIC_WRITE, CREATE_ALWAYS)
+    uStartup.hStdError = pvOpenFile(sPath & ".err", GENERIC_WRITE, CREATE_ALWAYS)
+    '--- the code page makes redirected output UTF-8
+    sCommand = "cmd /d /s /c ""chcp 65001>nul<nul & """ & App.Path & "\..\bin\veb.exe"" " & m_aTests(lTest).Arguments & """"
+    uRun.Job = CreateJobObject(0, 0)
+    lResult = CreateProcess(0, sCommand, 0, 0, 1, CREATE_SUSPENDED Or CREATE_NO_WINDOW, 0, m_aTests(lTest).Folder, uStartup, uProcess)
+    CloseHandle uStartup.hStdInput
+    CloseHandle uStartup.hStdOutput
+    CloseHandle uStartup.hStdError
+    Debug.Assert lResult <> 0
+    AssignProcessToJobObject uRun.Job, uProcess.hProcess
+    ResumeThread uProcess.hThread
+    CloseHandle uProcess.hThread
+    uRun.Process = uProcess.hProcess
+    uRun.Start = GetTickCount()
+End Sub
+
+Private Function pvIsFinished(uRun As UcsRun) As Boolean
+    pvIsFinished = (WaitForSingleObject(uRun.Process, 0) = WAIT_OBJECT_0)
+    If Not pvIsFinished And GetTickCount() - uRun.Start > LNG_TIMEOUT Then
+        TerminateJobObject uRun.Job, 1
+        WaitForSingleObject uRun.Process, LNG_TIMEOUT
+        Console.WriteLine "    " & m_aTests(uRun.Test).Name & ": stopped after " & LNG_TIMEOUT \ 1000 & " s"
+        pvIsFinished = True
+    End If
+End Function
+
+'--- True if the output and the exit code are the expected ones
+Private Function pvCheckRun(uRun As UcsRun) As Boolean
+    Dim lExitCode       As Long
+
+    GetExitCodeProcess uRun.Process, lExitCode
+    CloseHandle uRun.Process
+    '--- nothing that the program has started stays behind
+    TerminateJobObject uRun.Job, 1
+    CloseHandle uRun.Job
+    uRun.Process = 0
+    With m_aTests(uRun.Test)
+        pvCheckRun = pvIsSame(.Name, "exit", .ExitCode, CStr(lExitCode))
+        pvCheckRun = pvIsSame(.Name, "output", .Output, pvTrimLines(pvReadText(uRun.Path & ".out"))) And pvCheckRun
+        pvCheckRun = pvIsSame(.Name, "error", .Error, pvTrimLines(pvReadText(uRun.Path & ".err"))) And pvCheckRun
+    End With
+    Kill uRun.Path & ".*"
+End Function
+
+'--- the first line that differs is enough to find the reason
+Private Function pvIsSame(sName As String, sPart As String, sExpected As String, sActual As String) As Boolean
+    Dim aExpected()     As String
+    Dim aActual()       As String
+    Dim lIdx            As Long
+
+    pvIsSame = (sExpected = sActual)
+    If pvIsSame Then
+        Exit Function
+    End If
+    aExpected = Split(sExpected & vbLf, vbLf)
+    aActual = Split(sActual & vbLf, vbLf)
+    Do While lIdx < UBound(aExpected) And lIdx < UBound(aActual)
+        If aExpected(lIdx) <> aActual(lIdx) Then
+            Exit Do
+        End If
+        lIdx = lIdx + 1
+    Loop
+    Console.WriteLine "    " & sName & ": " & sPart & ", line " & lIdx + 1
+    Console.WriteLine "        expected: " & aExpected(lIdx)
+    Console.WriteLine "        actual:   " & aActual(lIdx)
+End Function
+
+'--- files
+
+Private Function pvOpenFile(sFile As String, ByVal lAccess As Long, ByVal lDisposition As Long) As LongPtr
+    Dim uSecurity       As SECURITY_ATTRIBUTES
+
+    uSecurity.nLength = LenB(uSecurity)
+    uSecurity.bInheritHandle = 1
+    pvOpenFile = CreateFile(sFile, lAccess, FILE_SHARE_ALL, uSecurity, lDisposition, 0, 0)
+    If pvOpenFile = INVALID_HANDLE_VALUE Then
+        Err.Raise vbObjectError, , "Cannot open " & sFile
+    End If
+End Function
+
+'--- UTF-8, lines end only with vbLf
+Private Function pvReadText(sFile As String) As String
+    Dim hFile           As LongPtr
+    Dim lSize           As Long
+    Dim baBuffer()      As Byte
+    Dim sText           As String
+
+    hFile = pvOpenFile(sFile, GENERIC_READ, OPEN_EXISTING)
+    lSize = GetFileSize(hFile, 0)
+    If lSize > 0 Then
+        ReDim baBuffer(0 To lSize - 1) As Byte
+        ReadFile hFile, VarPtr(baBuffer(0)), lSize, lSize, 0
+        sText = String$(MultiByteToWideChar(CP_UTF8, 0, VarPtr(baBuffer(0)), lSize, 0, 0), 0)
+        MultiByteToWideChar CP_UTF8, 0, VarPtr(baBuffer(0)), lSize, StrPtr(sText), Len(sText)
+        pvReadText = Replace(sText, vbCrLf, vbLf)
+    End If
+    CloseHandle hFile
+End Function
+
+Private Sub pvWriteText(sFile As String, sText As String)
+    Dim hFile           As LongPtr
+    Dim lSize           As Long
+    Dim baBuffer()      As Byte
+
+    hFile = pvOpenFile(sFile, GENERIC_WRITE, CREATE_ALWAYS)
+    lSize = WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
+    If lSize > 0 Then
+        ReDim baBuffer(0 To lSize - 1) As Byte
+        WideCharToMultiByte CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baBuffer(0)), lSize, 0, 0
+        WriteFile hFile, VarPtr(baBuffer(0)), lSize, lSize, 0
+    End If
+    CloseHandle hFile
+End Sub

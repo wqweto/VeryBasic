@@ -1,0 +1,25 @@
+'--- the same calls through a variable As Object
+Class cCounter
+    Private m_lCount As Long
+
+    Public Property Get Count() As Long
+        Count = m_lCount
+    End Property
+
+    Public Sub Add(ByVal lValue As Long)
+        m_lCount = m_lCount + lValue
+    End Sub
+End Class
+
+Sub Main()
+    Dim oCounter As Object
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    Set oCounter = New cCounter
+    For lIdx = 1 To 100000
+        oCounter.Add lIdx And 7
+        lSum = lSum + (oCounter.Count And 3)
+    Next
+    Console.WriteLine lSum
+End Sub

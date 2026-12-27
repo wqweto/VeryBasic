@@ -1,0 +1,79 @@
+attribute app.title = "format"
+option explicit
+defobj a-z
+#if verybasic then
+private declare ptrsafe function gettickcount lib "kernel32" () as long
+#else
+private declare function gettickcount lib "kernel32" () as long
+#end if
+#const MAX_ITEMS = 3
+private const LNG_MAX as long = &hff&
+'--- a comment of a type
+public type UcsItem
+Name as string
+Next as long
+end type
+        public enum UcsColorEnum
+        ucsClrRed
+        ucsClrGreen = 3
+        end enum
+'--- a class
+class cList
+private m_lCount as long
+public property get Count() as long
+count = m_lcount
+end property
+public sub Add(oItem as cList, optional byval Text$, optional lLast as long = lng_max)
+m_lCOUNT = m_lcount + 1: if ltrim$(TEXT) = vbnullstring then debug.print "empty" else beep
+end sub
+end class
+private sub Other(lcase as string)
+LCASE = ucase$(LCASE)
+other LCase:=""
+end sub
+sub main()
+const LNG_Local = 1
+      dim aItems(1 to 3) as ucsitem, lIdx as long, lJdx as long
+      dim cItems as new collection
+
+      '--- moves with the code under it
+      for lidx = 1 to 3
+      for ljdx = 1 to 2
+aitems(LIDX).name = "Text With   spaces: lidx" & chr$(65)
+aitems(lidx).next = ljdx
+      next ljdx, lidx
+'      this.code is.commented(out)
+      select case aitems(1).name
+        '--- before a case
+      case "x"
+      console.writeline "a", _
+         "b"
+      case else
+           on error goto EH
+      err.raise vbobjecterror, , ucscolorenum.UCSCLRRED
+      end select
+   if lidx > 3 then
+if ljdx = 1 then exit sub
+      do while lidx > 0
+        lidx = lidx - 1   
+      loop
+      elseif lidx = 2 then
+      with aitems(2)
+.NAME = .name & "x"
+      end with
+      else
+#if verybasic then
+         while lidx < 0: lidx = lidx + 1: wend
+#else
+lidx = 1
+#end if
+      end if
+	do: lidx = lidx + 1: loop until lidx > 5
+      for each vElem in call_1: next
+      citems.ADD velem, key:="x"
+   print_1 lcase$("X"), LNG_local
+   exit sub
+   EH:
+      resume next
+   	' the end
+end sub

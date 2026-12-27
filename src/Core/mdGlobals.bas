@@ -13,7 +13,7 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
-#If VERYBASIC = 0 Then
+#If VeryBasic = 0 Then
 Public Enum LongPtr
     [_]
 End Enum

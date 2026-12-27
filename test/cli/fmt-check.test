@@ -1,0 +1,6 @@
+args: fmt --check format.veb test.veb build-end.veb missing.veb
+exit: 1
+--- output
+format.veb is not formatted
+--- error
+missing.veb(1,1): error 1028: Cannot read 'missing.veb'

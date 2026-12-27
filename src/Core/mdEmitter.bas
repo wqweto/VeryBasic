@@ -44,6 +44,7 @@ Private Const LNG_SPECIAL_MISSING       As Long = 2
 
 Public g_uProc                      As UcsProcedure
 Public g_bDebug                     As Boolean
+Public g_bTesting                   As Boolean
 Private m_lStack                    As Long
 Private m_aLabels()                 As Long
 Private m_lLabels                   As Long
@@ -743,6 +744,11 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
     If HasAddress(lTarget) Then
         If GetKind(g_uTree.Nodes(lTarget).DataType) = ucsKndFixedString Then
             EmitExpression lExpr, ucsTypStr
+        ElseIf pvIsAppend(lTarget, lExpr) Then
+            pvEmitAppended lExpr
+            EmitAddress lTarget
+            Emit ucsOpcAppend, , -2
+            Exit Sub
         Else
             EmitExpression lExpr, g_uTree.Nodes(lTarget).DataType
             If eKind = ucsMbrLet And g_uTree.Nodes(lTarget).DataType = ucsTypVar And g_uTree.Nodes(lExpr).DataType = ucsTypVar Then
@@ -776,6 +782,79 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
         pvEmitCallOpcode lTarget, -lParams - 1
     End Select
     pvEmitCopies lCopies
+End Sub
+
+'--- text = text & something, where nothing else can change the variable in the meantime
+Private Function pvIsAppend(ByVal lTarget As Long, ByVal lExpr As Long) As Boolean
+    Dim lLeft           As Long
+
+    If g_uTree.Nodes(lTarget).Kind <> ucsNodName Or g_uTree.Nodes(lTarget).DataType <> ucsTypStr Then
+        Exit Function
+    ElseIf g_uTree.Nodes(lTarget).Access <> ucsAccVariable And g_uTree.Nodes(lTarget).Access <> ucsAccOwnField Then
+        Exit Function
+    ElseIf g_uTree.Nodes(lExpr).Kind <> ucsNodBinary Then
+        Exit Function
+    End If
+    lLeft = lExpr
+    Do While g_uTree.Nodes(lLeft).Kind = ucsNodBinary
+        If g_uTree.Nodes(lLeft).Operator <> ucsOprConcat Or g_uTree.Nodes(lLeft).DataType <> ucsTypStr Then
+            Exit Function
+        End If
+        lLeft = g_uTree.Nodes(lLeft).FirstChild
+        If Not pvHasOnlyValues(g_uTree.Nodes(lLeft).NextNode) Then
+            Exit Function
+        End If
+    Loop
+    If g_uTree.Nodes(lLeft).Kind = ucsNodName And g_uTree.Nodes(lLeft).NameId = g_uTree.Nodes(lTarget).NameId Then
+        pvIsAppend = (g_uTree.Nodes(lLeft).Access = g_uTree.Nodes(lTarget).Access And g_uTree.Nodes(lLeft).Symbol = g_uTree.Nodes(lTarget).Symbol)
+    End If
+End Function
+
+'--- True if no procedure runs and no object ends while the expression is calculated
+Private Function pvHasOnlyValues(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    If g_uTree.Nodes(lNode).DataType >= ucsTypObj Then
+        Exit Function
+    End If
+    Select Case g_uTree.Nodes(lNode).Kind
+    Case ucsNodLiteral
+        pvHasOnlyValues = True
+        Exit Function
+    Case ucsNodName
+        pvHasOnlyValues = (g_uTree.Nodes(lNode).Access <= ucsAccOwnField Or g_uTree.Nodes(lNode).Access = ucsAccBuiltin)
+        Exit Function
+    Case ucsNodCall
+        If g_uTree.Nodes(lNode).Access <> ucsAccBuiltin And g_uTree.Nodes(lNode).Access <> ucsAccConversion Then
+            Exit Function
+        End If
+        lChild = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    Case ucsNodParen, ucsNodUnary, ucsNodBinary
+        lChild = g_uTree.Nodes(lNode).FirstChild
+    Case Else
+        Exit Function
+    End Select
+    Do While lChild <> 0
+        If Not pvHasOnlyValues(lChild) Then
+            Exit Function
+        End If
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    pvHasOnlyValues = True
+End Function
+
+'--- everything after the variable, joined
+Private Sub pvEmitAppended(ByVal lNode As Long)
+    Dim lLeft           As Long
+
+    lLeft = g_uTree.Nodes(lNode).FirstChild
+    If g_uTree.Nodes(lLeft).Kind = ucsNodBinary Then
+        pvEmitAppended lLeft
+        EmitExpression g_uTree.Nodes(lLeft).NextNode, ucsTypStr
+        Emit ucsOpcConcat, , -1
+    Else
+        EmitExpression g_uTree.Nodes(lLeft).NextNode, ucsTypStr
+    End If
 End Sub
 
 Public Sub EmitErase(ByVal lNode As Long)
@@ -1324,7 +1403,7 @@ Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long)
     End If
 End Sub
 
-'--- the condition of Debug.Assert, only when debugging
+'--- the condition of Debug.Assert, only when debugging and in tests
 Public Sub EmitAssert(ByVal lExpr As Long)
     Dim lLabel          As Long
 
@@ -1332,6 +1411,8 @@ Public Sub EmitAssert(ByVal lExpr As Long)
     EmitCondition lExpr, lLabel, JumpIfTrue:=True
     If g_bDebug Then
         Emit ucsOpcStop
+    Else
+        Emit ucsOpcFail
     End If
     PlaceLabel lLabel
 End Sub

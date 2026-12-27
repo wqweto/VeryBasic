@@ -1,0 +1,10 @@
+args: repl test.veb
+--- input
+? Add(2, 3)
+End
+? "not reached"
+--- output
+VeryBasic, help shows what can be entered
+> ? Add(2, 3)
+5
+> End

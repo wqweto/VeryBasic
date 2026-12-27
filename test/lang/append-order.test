@@ -1,0 +1,4 @@
+args: run append-order.veb
+vb6: no
+--- output
+b<b!>b!

@@ -1,0 +1,4 @@
+args: repl missing.veb
+exit: 1
+--- output
+Error: Cannot read 'missing.veb'

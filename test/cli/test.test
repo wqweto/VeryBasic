@@ -1,0 +1,14 @@
+args: test test.veb
+exit: 1
+--- output
+TestInitialValues ok
+testNewValues ok
+TestAssert FAILED
+    test.veb(20,5): error 1000: Debug.Assert found False
+    Debug.Assert _
+TestError FAILED
+    test.veb(28,5): error 9: Subscript out of range
+    aItems(Add(2, 2)) = 1
+before End
+TestEnd ok
+3 passed, 2 failed

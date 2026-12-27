@@ -1,0 +1,5 @@
+args: fmt ..\lang\compile-errors.veb
+exit: 1
+--- error
+..\lang\compile-errors.veb(26,17): error 1002: Expected: expression
+..\lang\compile-errors.veb(28,5): error 1022: 'End If' is missing

@@ -1,0 +1,4 @@
+args: new ..\cli
+exit: 1
+--- error
+error: cannot create ..\cli

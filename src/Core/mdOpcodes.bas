@@ -69,6 +69,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcResumeAt = &H1E8
     ucsOpcSetLine = &H1E9
     ucsOpcTestVar = &H1EA
+    ucsOpcFail = &H1EB
     '--- addresses
     ucsOpcPushLocalRef = &H8
     ucsOpcPushGlobalRef = &H9
@@ -391,6 +392,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcConvObj = &H1DA
     ucsOpcConvVar = &H1DB
     ucsOpcConvArr = &H1DD
+    ucsOpcAppend = &H1EC
     ucsOpcConcatVar = &H240
     ucsOpcLike = &H242
     ucsOpcLikeText = &H243
@@ -951,6 +953,10 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "SetLine"
     Case ucsOpcTestVar
         GetOpcodeName = "TestVar"
+    Case ucsOpcFail
+        GetOpcodeName = "Fail"
+    Case ucsOpcAppend
+        GetOpcodeName = "Append"
     Case ucsOpcLoadIndBool
         GetOpcodeName = "LoadIndBool"
     Case ucsOpcLoadIndByte
@@ -1312,17 +1318,17 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 2
     Case ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate, ucsOpcGeStr
         GetOpcodePops = 2
-    Case ucsOpcGeVar, ucsOpcStoreIndBool, ucsOpcStoreIndByte, ucsOpcStoreIndInt
+    Case ucsOpcGeVar, ucsOpcAppend, ucsOpcStoreIndBool, ucsOpcStoreIndByte
         GetOpcodePops = 2
-    Case ucsOpcStoreIndLong, ucsOpcStoreIndPtr, ucsOpcStoreIndSng, ucsOpcStoreIndDbl
+    Case ucsOpcStoreIndInt, ucsOpcStoreIndLong, ucsOpcStoreIndPtr, ucsOpcStoreIndSng
         GetOpcodePops = 2
-    Case ucsOpcStoreIndCur, ucsOpcStoreIndDate, ucsOpcStoreIndStr, ucsOpcStoreIndObj
+    Case ucsOpcStoreIndDbl, ucsOpcStoreIndCur, ucsOpcStoreIndDate, ucsOpcStoreIndStr
         GetOpcodePops = 2
-    Case ucsOpcStoreIndVar, ucsOpcStoreIndArr, ucsOpcCopyRecord, ucsOpcStoreFixed
+    Case ucsOpcStoreIndObj, ucsOpcStoreIndVar, ucsOpcStoreIndArr, ucsOpcCopyRecord
         GetOpcodePops = 2
-    Case ucsOpcIsSame, ucsOpcConcatVar, ucsOpcLike, ucsOpcLikeText
+    Case ucsOpcStoreFixed, ucsOpcIsSame, ucsOpcConcatVar, ucsOpcLike
         GetOpcodePops = 2
-    Case ucsOpcCompareText
+    Case ucsOpcLikeText, ucsOpcCompareText
         GetOpcodePops = 2
     End Select
 End Function

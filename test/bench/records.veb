@@ -1,0 +1,29 @@
+'--- fields of UDTs in an array
+Private Type UcsPoint
+    X As Double
+    Y As Double
+    Hits As Long
+End Type
+
+Sub Main()
+    Dim aPoints(0 To 999) As UcsPoint
+    Dim lRound As Long
+    Dim lIdx As Long
+    Dim lHits As Long
+
+    For lRound = 1 To 500
+        For lIdx = 0 To 999
+            With aPoints(lIdx)
+                .X = .X + lIdx
+                .Y = .Y + 0.5
+                If .X > .Y Then
+                    .Hits = .Hits + 1
+                End If
+            End With
+        Next
+    Next
+    For lIdx = 0 To 999
+        lHits = lHits + aPoints(lIdx).Hits
+    Next
+    Console.WriteLine lHits
+End Sub

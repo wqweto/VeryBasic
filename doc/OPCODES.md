@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 342.
+Bytecode format: 3. Instructions: 344.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -66,6 +66,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 1E7 | ResumeNext |  |  |  |  | Continues after the statement with the error |
 | 1E8 | ResumeAt |  | target |  |  | Ends the handling of an error and continues at the target |
 | 1E9 | SetLine |  | value |  |  | Sets the line number for Erl |
+| 1EB | Fail |  |  |  |  | Ends a test because of Debug.Assert, no handler gets the error; only in veb test |
 | 1EA | TestVar |  |  | Var | Bool | Condition of an If or a loop, where Null counts as False |
 
 ## Addresses
@@ -193,6 +194,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
 | 00B | Concat |  |  | Str,Str | Str | Joins two strings |
+| 1EC | Append |  |  | Str,Ref |  | Adds a string at the end of a variable |
 | 240 | ConcatVar |  |  | Var,Var | Var | Joins two values; Null if both are Null |
 | 242 | Like |  |  | Str,Str | Bool | Compares with a pattern |
 | 243 | LikeText |  |  | Str,Str | Bool | The same, ignoring case |

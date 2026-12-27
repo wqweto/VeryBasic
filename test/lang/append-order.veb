@@ -1,0 +1,13 @@
+'--- the variable is read before the function that changes it runs. VB6 reads memory that is no longer in use here
+Private m_sText As String
+
+Private Function pvChange() As String
+    m_sText = m_sText & "!"
+    pvChange = "<" & m_sText & ">"
+End Function
+
+Sub Main()
+    m_sText = "b"
+    m_sText = m_sText & pvChange() & m_sText
+    Console.WriteLine m_sText
+End Sub

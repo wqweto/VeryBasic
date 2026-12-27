@@ -1,0 +1,17 @@
+'--- arithmetic and comparison without declared types
+Sub Main()
+    Dim vIdx As Variant
+    Dim vSum As Variant
+    Dim vCount As Variant
+
+    vSum = 0
+    vCount = 0
+    For vIdx = 1 To 500000
+        vSum = vSum + vIdx / 2
+        If vSum > 1000000 Then
+            vSum = vSum - 1000000
+            vCount = vCount + 1
+        End If
+    Next
+    Console.WriteLine CLng(vSum) & " " & vCount
+End Sub

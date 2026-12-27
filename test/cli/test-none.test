@@ -1,0 +1,4 @@
+args: test build-no-classes.veb
+exit: 1
+--- error
+error: no tests, they are procedures without parameters like Sub TestName()

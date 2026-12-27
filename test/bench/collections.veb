@@ -1,0 +1,22 @@
+'--- adding, finding by key and For Each
+Sub Main()
+    Dim cItems As Collection
+    Dim vElem As Variant
+    Dim lIdx As Long
+    Dim lRound As Long
+    Dim lSum As Long
+
+    Set cItems = New Collection
+    For lIdx = 1 To 20000
+        cItems.Add lIdx, "K" & lIdx
+    Next
+    For lIdx = 1 To 20000
+        lSum = lSum + cItems("K" & lIdx) Mod 10
+    Next
+    For lRound = 1 To 10
+        For Each vElem In cItems
+            lSum = lSum + (vElem And 1)
+        Next
+    Next
+    Console.WriteLine lSum
+End Sub

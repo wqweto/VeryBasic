@@ -6,12 +6,17 @@ Commands:
   run       Runs a program
   debug     Runs a program in the debugger
   build     Makes an EXE or a DLL
+  repl      Runs statements and declarations while they are entered
+  test      Runs the tests, which are procedures like Sub TestName()
   check     Reports errors and warnings without running
+  fmt       Fixes indentation and the case of names, --check only reports
+  new       Creates a folder with a new program, --dll with a new ActiveX DLL
   disasm    Shows the bytecode
   help      Shows this text
   version   Shows the version
 
 Without a file the commands use main.veb in the current folder
+fmt can have several files, with --print it writes the result to the console
 build --windowed is for a program without a console, --dll for an ActiveX DLL,
 -o sets the name of the new file
 debug --window opens the window of the debugger, with --inline the program

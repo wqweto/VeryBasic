@@ -42,11 +42,16 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "  run       Runs a program" & vbCrLf & _
                                                     "  debug     Runs a program in the debugger" & vbCrLf & _
                                                     "  build     Makes an EXE or a DLL" & vbCrLf & _
+                                                    "  repl      Runs statements and declarations while they are entered" & vbCrLf & _
+                                                    "  test      Runs the tests, which are procedures like Sub TestName()" & vbCrLf & _
                                                     "  check     Reports errors and warnings without running" & vbCrLf & _
+                                                    "  fmt       Fixes indentation and the case of names, --check only reports" & vbCrLf & _
+                                                    "  new       Creates a folder with a new program, --dll with a new ActiveX DLL" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
+                                                    "fmt can have several files, with --print it writes the result to the console" & vbCrLf & _
                                                     "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
                                                     "-o sets the name of the new file" & vbCrLf & _
                                                     "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
@@ -94,6 +99,8 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Dim bWindow         As Boolean
     Dim sFile           As String
     Dim uOptions        As UcsBuildOptions
+    Dim bOption         As Boolean
+    Dim bPrint          As Boolean
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
@@ -115,7 +122,27 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             Exit Function
         End If
     End If
-    sFile = STR_DEFAULT_FILE
+    If sCommand = "fmt" Then
+        bOption = pvTakeOption(cArgs, "--check")
+        bPrint = pvTakeOption(cArgs, "--print")
+        If cArgs.Count = 0 Then
+            cArgs.Add STR_DEFAULT_FILE
+        End If
+        If Not FormatFiles(cArgs, CheckOnly:=bOption, PrintOnly:=bPrint) Then
+            pvRunCommand = ucsExtFailed
+        End If
+        Exit Function
+    ElseIf sCommand = "new" Then
+        bOption = pvTakeOption(cArgs, "--dll")
+        If cArgs.Count = 0 Then
+            cArgs.Add vbNullString
+        End If
+        If Not CreateSource(cArgs.Item(1), IsLibrary:=bOption) Then
+            pvRunCommand = ucsExtFailed
+        End If
+        Exit Function
+    End If
+    sFile = IIf(sCommand = "repl", vbNullString, STR_DEFAULT_FILE)
     If cArgs.Count > 0 Then
         sFile = cArgs.Item(1)
         cArgs.Remove 1
@@ -145,6 +172,12 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         End If
     Case "build"
         pvRunCommand = pvBuildFile(sFile, uOptions)
+    Case "repl"
+        pvRunCommand = RunRepl(sFile)
+    Case "test"
+        If Not RunTests(sFile, Name:=g_sCommand) Then
+            pvRunCommand = ucsExtFailed
+        End If
     Case "run", "check", "disasm", "leaks"
         pvRunCommand = pvProcessFile(sCommand, sFile)
     Case "help", "--help", "-h"
@@ -158,6 +191,17 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_COMMAND, "%1", sCommand) & vbCrLf
         pvRunCommand = ucsExtUsage
     End Select
+End Function
+
+Private Function pvTakeOption(cArgs As Collection, sOption As String) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = cArgs.Count To 1 Step -1
+        If cArgs.Item(lIdx) = sOption Then
+            cArgs.Remove lIdx
+            pvTakeOption = True
+        End If
+    Next
 End Function
 
 '--- takes the options out of the arguments, they can be on both sides of the file
@@ -203,7 +247,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary) Then
         oCompiler.frGetDiagnostics uDiags
-        pvPrintDiagnostics oCompiler, uDiags
+        PrintDiagnostics oCompiler, uDiags
         pvBuildFile = ucsExtFailed
         Exit Function
     End If
@@ -242,13 +286,13 @@ Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCo
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile) Then
         oCompiler.frGetDiagnostics uDiags
-        pvPrintDiagnostics oCompiler, uDiags
+        PrintDiagnostics oCompiler, uDiags
         pvProcessFile = ucsExtFailed
         Exit Function
     End If
     If sCommand = "check" Then
         oCompiler.frGetWarnings uDiags
-        pvPrintDiagnostics oCompiler, uDiags
+        PrintDiagnostics oCompiler, uDiags
     End If
     oCompiler.frGetProgram uProgram
     Set oCompiler = Nothing
@@ -308,7 +352,7 @@ Private Function pvRunProgram(uProgram As UcsProgram) As Long
     End If
 End Function
 
-Private Sub pvPrintDiagnostics(oCompiler As cCompiler, uDiags As UcsDiagnostics)
+Public Sub PrintDiagnostics(oCompiler As cCompiler, uDiags As UcsDiagnostics)
     Dim uProgram        As UcsProgram
     Dim lIdx            As Long
 

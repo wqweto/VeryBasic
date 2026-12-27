@@ -35,6 +35,8 @@ End Enum
 Public Type UcsFault
     Number              As UcsErrorEnum
     Text                As String
+    File                As String
+    Line                As Long
 End Type
 
 '=========================================================================
@@ -192,6 +194,22 @@ Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode
     TerminateVm
 End Function
 
+#If STUB = 0 Then
+'--- the program is compiled with Testing, its start code has only the initial values of module variables
+Public Function RunTest(uProgram As UcsProgram, ByVal lTest As Long, uFault As UcsFault) As Boolean
+    Dim lExitCode       As Long
+
+    LoadProgram uProgram
+    '--- keeps the module variables after the start code
+    m_bReleased = True
+    If RunStart(uProgram.StartProcedure, uFault, lExitCode) Then
+        m_bReleased = False
+        RunTest = RunStart(lTest, uFault, lExitCode)
+    End If
+    TerminateVm
+End Function
+#End If
+
 Public Sub LoadProgram(uProgram As UcsProgram)
     Dim lIdx            As Long
 
@@ -212,8 +230,7 @@ Public Function RunStart(ByVal lProcedure As Long, uFault As UcsFault, lExitCode
     StartVm lProcedure
     eStop = ResumeVm(ucsRunFree)
     If eStop = ucsStpError Then
-        uFault.Number = m_eError
-        uFault.Text = pvFormatFault()
+        pvGetFault uFault
     Else
         lExitCode = GetExitCode()
     End If
@@ -233,16 +250,19 @@ Private Sub pvKeepSources(uProgram As UcsProgram)
 End Sub
 
 '--- the error that has just stopped the program and its place
-Private Function pvFormatFault() As String
+Private Sub pvGetFault(uFault As UcsFault)
     Dim lProcedure      As Long
     Dim lStatement      As Long
 
     lProcedure = m_aFrames(m_lFrame).Procedure
     lStatement = pvFindStatement(lProcedure, m_lPos)
     With m_aSources(lProcedure)
-        pvFormatFault = FormatError(m_aFiles(.File), .Statements(lStatement).Line, .Statements(lStatement).Column, m_eError, GetVmErrorText())
+        uFault.Number = m_eError
+        uFault.File = m_aFiles(.File)
+        uFault.Line = .Statements(lStatement).Line
+        uFault.Text = FormatError(uFault.File, uFault.Line, .Statements(lStatement).Column, m_eError, GetVmErrorText())
     End With
-End Function
+End Sub
 
 '--- runs a procedure without parameters that uses nothing but constants
 Public Function EvaluateProcedure(uProcedure As UcsProcedure, vResult As Variant) As UcsErrorEnum
@@ -955,6 +975,7 @@ End Function
 Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEnum
     Dim bMustHandle     As Boolean
     Dim eStop           As UcsStopEnum
+    Dim uFault          As UcsFault
 
     bMustHandle = m_bMustHandle
     m_bMustHandle = MustHandle
@@ -964,7 +985,8 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
     Do While eStop > ucsStpError Or (eStop = ucsStpError And (MustHandle Or m_bErrorStop))
         If eStop = ucsStpError And Not m_bDebugging Then
             pvSettle eStop
-            ReportFault pvFormatFault()
+            pvGetFault uFault
+            ReportFault uFault.Text
             Call ExitProcess(1)
         End If
         pvSettle eStop
@@ -2012,6 +2034,12 @@ Private Function pvRun() As UcsStopEnum
                 End With
                 Exit Do
             End If
+#If STUB = 0 Then
+        Case ucsOpcFail
+            g_uErr.IsRaised = False
+            eError = ucsErrAssertion
+            Exit Do
+#End If
         Case ucsOpcLoopStart
             g_uMem.Longs(lBase + lOperand + 2) = 1
             lPos = lPos + 2
@@ -2176,6 +2204,14 @@ Private Function pvRun() As UcsStopEnum
             lTop = lTop - LNG_SLOT
             g_uMem.Strings(lTop) = g_uMem.Strings(lTop) & g_uMem.Strings(lTop + LNG_SLOT)
             g_uMem.Strings(lTop + LNG_SLOT) = vbNullString
+            lPos = lPos + 1
+        Case ucsOpcAppend
+            '--- the variable is not copied first, so it can grow at the same place
+            lLeft = g_uMem.Longs(lTop) \ 4
+            lTop = lTop - LNG_SLOT
+            g_uMem.Strings(lLeft) = g_uMem.Strings(lLeft) & g_uMem.Strings(lTop)
+            g_uMem.Strings(lTop) = vbNullString
+            lTop = lTop - LNG_SLOT
             lPos = lPos + 1
         '--- Long
         Case ucsOpcAddLong

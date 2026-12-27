@@ -3,14 +3,17 @@
 - plan, decisions and milestones - `PLAN.md`
 - build everything and run the tests - `build\build.cmd` (`-NoTest` skips the tests), result in `bin`
 - run the tests with Core on its own VM - `test\run-tests.ps1 -Self`; to find an error there, debug `bin\core\mdMain.veb` with the arguments of the test
-- run the tests only - `test\run-tests.ps1` (`-Filter name*`), format of `.test` files at its top
+- run the tests only - `test\run-tests.ps1` (`-Filter name*`, `-Update`), format of `.test` files at its top; the build runs them with `veb test` instead, `test/run-tests.veb` through `test\check-own.ps1`
 - instruction set - `build/opcodes.txt`
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`
 - veb commands and argument parsing - `src/Cli/mdMain.bas`, `pvRunCommand`
 - questions waiting for an answer - `QUESTIONS.md`
 - run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`
 - compare with VB6 - `test\compare-operators.ps1` (all operators and conversions), `test\compare-programs.ps1` (test programs), shared code in `test/vb6`
-- benchmarks against VB6 - `test\bench\run-bench.ps1`
+- benchmarks against VB6 - `test\bench\run-bench.ps1`, results in `doc/BENCHMARKS.md`
+- `veb test` - `src/Cli/mdTestRunner.bas`; which procedures are tests - `cCompiler.pvFindTests`; running one - `mdVm.RunTest`
+- `veb fmt` - `src/Core/mdFormat.bas`, `FormatSource`; `veb fmt` and `veb new` commands - `src/Cli/mdSourceTools.bas`
+- `veb repl` - `src/Cli/mdRepl.bas`, `RunRepl`
 - error numbers and texts - `src/Core/mdErrors.bas`
 - keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match
 - result types of operators - `src/Core/mdTypes.bas`, `GetBinaryTypes`

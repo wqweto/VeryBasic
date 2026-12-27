@@ -1,0 +1,13 @@
+args: run append.veb
+--- output
+a12.5True3(a)
+bbc
+bbcdbbcDbbcdbbcD
+a12.5True3(a)a12.5True3(a)a12.5True3(a)A12.5TRUE3(A)a12.5True3(a)a12.5True3(a)a12.5True3(a)A12.5TRUE3(A)
+x1;y2;.
+ababab
+12   |
+fg
+no
+vw
+no 5

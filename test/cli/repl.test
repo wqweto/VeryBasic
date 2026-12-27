@@ -1,0 +1,204 @@
+args: repl
+--- input
+? 2 + 3
+Dim lCount As Long
+lCount = 5: lCount = lCount * 2
+? lCount
+Dim sName As String = "a" & "b", aItems(1 To 3) As Long, dblValue As Double = Sqr(16)
+? sName & "!"
+? dblValue
+Function Twice(ByVal lValue As Long) As Long
+    Twice = lValue + lValue
+
+End Function
+? Twice(lCount)
+For lCount = 1 To 3
+    aItems(lCount) = Twice(lCount)
+    Console.WriteLine lCount & " " & _
+        aItems(lCount)
+Next
+? aItems
+Function Twice(ByVal lValue As Long) As Long
+    Twice = 2 * lValue + 1
+End Function
+? Twice(lCount)
+Class cPoint
+    Public X As Long
+    Public Y As Long
+    Property Get Sum() As Long
+        Sum = X + Y
+    End Property
+End Class
+Dim oPoint As New cPoint
+oPoint.X = 3: oPoint.Y = 4
+? oPoint.Sum
+? oPoint
+Class cPoint
+    Public X As Long
+    Public Y As Long
+    Property Get Sum() As Long
+        Sum = 100 * X + Y
+    End Property
+End Class
+? oPoint.Sum
+Const LNG_MAX = 7
+? LNG_MAX
+Private Property Get Level() As Long
+    Level = lCount
+End Property
+Private Property Let Level(ByVal lValue As Long)
+    lCount = lValue
+End Property
+Level = 12
+? Level
+? 1 / 0
+? missing
+missing = 5
+Function Broken() As Long
+    Broken = lMissing
+End Function
+Dim lCount As String
+? lCount
+Sub Forgotten()
+cancel
+'--- only a comment
+Declare Function GetTickCount Lib "kernel32" () As Long
+? GetTickCount() <> 0
+Err.Raise 5
+Debug.Print "printed"; 5
+Dim lLast As Long: lLast = 8
+? lLast
+help
+list
+exit
+--- output
+VeryBasic, help shows what can be entered
+> ? 2 + 3
+5
+> Dim lCount As Long
+> lCount = 5: lCount = lCount * 2
+> ? lCount
+10
+> Dim sName As String = "a" & "b", aItems(1 To 3) As Long, dblValue As Double = Sqr(16)
+> ? sName & "!"
+ab!
+> ? dblValue
+4
+> Function Twice(ByVal lValue As Long) As Long
+...     Twice = lValue + lValue
+... 
+... End Function
+> ? Twice(lCount)
+20
+> For lCount = 1 To 3
+...     aItems(lCount) = Twice(lCount)
+...     Console.WriteLine lCount & " " & _
+...         aItems(lCount)
+... Next
+1 2
+2 4
+3 6
+> ? aItems
+(1 To 3) 2 4 6
+> Function Twice(ByVal lValue As Long) As Long
+...     Twice = 2 * lValue + 1
+... End Function
+> ? Twice(lCount)
+9
+> Class cPoint
+...     Public X As Long
+...     Public Y As Long
+...     Property Get Sum() As Long
+...         Sum = X + Y
+...     End Property
+... End Class
+> Dim oPoint As New cPoint
+> oPoint.X = 3: oPoint.Y = 4
+> ? oPoint.Sum
+7
+> ? oPoint
+{cPoint}
+> Class cPoint
+...     Public X As Long
+...     Public Y As Long
+...     Property Get Sum() As Long
+...         Sum = 100 * X + Y
+...     End Property
+... End Class
+> ? oPoint.Sum
+304
+> Const LNG_MAX = 7
+> ? LNG_MAX
+7
+> Private Property Get Level() As Long
+...     Level = lCount
+... End Property
+> Private Property Let Level(ByVal lValue As Long)
+...     lCount = lValue
+... End Property
+> Level = 12
+> ? Level
+12
+> ? 1 / 0
+Error: Division by zero
+> ? missing
+Error: 'missing' is not declared
+> missing = 5
+Error: 'missing' is not declared
+> Function Broken() As Long
+...     Broken = lMissing
+... End Function
+Error: 'lMissing' is not declared
+    Broken = lMissing
+    in Function Broken() As Long
+> Dim lCount As String
+> ? lCount
+12
+> Sub Forgotten()
+... cancel
+> '--- only a comment
+> Declare Function GetTickCount Lib "kernel32" () As Long
+> ? GetTickCount() <> 0
+True
+> Err.Raise 5
+Error: Invalid procedure call or argument
+> Debug.Print "printed"; 5
+printed 5 
+> Dim lLast As Long: lLast = 8
+> ? lLast
+8
+> help
+? <expression>  Prints a value
+<statement>     Runs it, such as x = 5 or Beep. For, If and other blocks can
+                have many lines
+<declaration>   Dim, Const, Sub, Function, Property, Type, Enum, Class, Declare
+                and Import. One with the same name replaces the old one
+list            Shows all declarations
+cancel          Drops a block that is not finished
+exit            Ends the program
+> list
+Dim sName As String
+Dim aItems(1 To 3) As Long
+Dim dblValue As Double
+Function Twice(ByVal lValue As Long) As Long
+    Twice = 2 * lValue + 1
+End Function
+Dim oPoint As New cPoint
+Class cPoint
+    Public X As Long
+    Public Y As Long
+    Property Get Sum() As Long
+        Sum = 100 * X + Y
+    End Property
+End Class
+Const LNG_MAX = 7
+Private Property Get Level() As Long
+    Level = lCount
+End Property
+Private Property Let Level(ByVal lValue As Long)
+    lCount = lValue
+End Property
+Dim lCount As String
+Declare Function GetTickCount Lib "kernel32" () As Long
+Dim lLast As Long
+> exit

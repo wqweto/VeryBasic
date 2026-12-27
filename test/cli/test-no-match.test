@@ -1,0 +1,4 @@
+args: test test.veb Other
+exit: 1
+--- error
+error: no test is named 'Other'

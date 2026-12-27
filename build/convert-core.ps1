@@ -34,5 +34,12 @@ if ($oResult.Exit -notin '0', '1') {
 }
 $aErrors = @($oResult.Error -split "`r?`n" | Where-Object { $_ })
 $aErrors | Select-Object -First 40 | ForEach-Object { "    $_" }
+#--- modules must also be as veb fmt writes them, classes have no indentation for their new Class
+$sNames = ($aFiles | Where-Object { $_.Extension -eq '.bas' } | ForEach-Object { "$($_.BaseName).veb" }) -join ' '
+$oResult = Invoke-Program $sVeb "fmt --check $sNames" $sFolder -Timeout $Timeout
+if ($oResult.Exit -ne '0') {
+    $aErrors += @(($oResult.Output + $oResult.Error) -split "`r?`n" | Where-Object { $_ })
+    $aErrors | Select-Object -Last 10 | ForEach-Object { "    $_" }
+}
 "  $($aFiles.Count) files, $($aErrors.Count) errors"
 exit [int]($aErrors.Count -ne 0)

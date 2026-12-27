@@ -393,10 +393,10 @@ The window has the source text on the left, where it can be edited while the pro
 | `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
 | `veb check [file]` | Reports errors and warnings only |
-| `veb test [file]` | Runs every `Sub` whose name starts with `Test` and reports failures |
-| `veb fmt [file]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports |
-| `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or a DLL |
-| `veb repl` | Immediate window in the console; declarations and functions can be entered too |
+| `veb test [file] [name]` | Runs every `Sub` whose name starts with `Test` and reports failures; the name can be a pattern of `Like` |
+| `veb fmt [files]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports, `--print` writes the result to the console |
+| `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or with `--dll` for a DLL |
+| `veb repl [file]` | Immediate window in the console; declarations and functions can be entered too |
 | `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
 
 Without a file name the commands use `main.veb` in the current folder. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure. Run-time errors have the numbers of VB6, compile errors start at 1001.
@@ -405,7 +405,11 @@ Redirected output uses the code page of the console, so that `veb run x.veb | fi
 
 Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler.
 
-`veb repl` is built on live editing: what is typed is added to a hidden module of a running session.
+Tests are procedures without parameters, public or private, in the file and in what it imports. `Main` and code outside procedures do not run. Each test starts with new module variables that have their initial values. It fails at a run-time error or at a `Debug.Assert` that is False, which no error handler gets.
+
+`veb fmt` indents by 4 spaces, with `Case` under `Select Case`, and labels and `#If` at the start of the line. A name gets the case of its declaration. Unlike in the VB6 IDE, a local variable has no effect outside its procedure. Files with syntax errors are not changed.
+
+`veb repl` is built on live editing: what is typed is added to a hidden module of a running session. A declaration replaces an older one with the same name, and variables and objects keep their values. A declaration with errors changes nothing. With a file its declarations can be used too. The program gets no console input.
 
 ### Build outputs
 
@@ -526,7 +530,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 | Risk | Answer |
 |---|---|
 | Live editing does not fit the VM and is patched in late | It is built in M2, before the language grows |
-| The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs 2 to 5 times the time of VB6 P-code; heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
+| The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs mostly 2 to 5 times the time of VB6 P-code, more for array elements and `Variant` arithmetic (`doc/BENCHMARKS.md`); heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
 | ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | A trial in M4 showed the way: the first call of `DllGetClassObject` of a VB6 DLL starts the runtime and runs its `Sub Main`, and from then on procedures of the DLL can be called through their address. The linker adds exports that do this and then call the stub |
 | Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
 | Five C compilers multiply the testing | Two support levels, one header for all differences |

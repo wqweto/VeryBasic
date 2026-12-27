@@ -1,0 +1,4 @@
+args: new --dll
+exit: 1
+--- error
+error: a name is missing, for example 'veb new shop'

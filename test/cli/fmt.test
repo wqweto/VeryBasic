@@ -1,0 +1,81 @@
+args: fmt format.veb --print
+--- output
+Attribute App.Title = "format"
+Option Explicit
+DefObj A-Z
+#If VeryBasic Then
+Private Declare PtrSafe Function gettickcount Lib "kernel32" () As Long
+#Else
+Private Declare Function gettickcount Lib "kernel32" () As Long
+#End If
+#Const MAX_ITEMS = 3
+Private Const LNG_MAX As Long = &HFF&
+'--- a comment of a type
+Public Type UcsItem
+    Name As String
+    Next As Long
+End Type
+Public Enum UcsColorEnum
+    ucsClrRed
+    ucsClrGreen = 3
+End Enum
+'--- a class
+Class cList
+    Private m_lCount As Long
+    Public Property Get Count() As Long
+        Count = m_lCount
+    End Property
+    Public Sub Add(oItem As cList, Optional ByVal Text$, Optional lLast As Long = LNG_MAX)
+        m_lCount = m_lCount + 1: If LTrim$(Text) = vbNullString Then Debug.Print "empty" Else Beep
+    End Sub
+End Class
+Private Sub Other(lcase As String)
+    lcase = UCase$(lcase)
+    Other lcase:=""
+End Sub
+Sub main()
+    Const LNG_Local = 1
+    Dim aItems(1 To 3) As UcsItem, lIdx As Long, lJdx As Long
+    Dim cItems As New Collection
+
+    '--- moves with the code under it
+    For lIdx = 1 To 3
+        For lJdx = 1 To 2
+            aItems(lIdx).Name = "Text With   spaces: lidx" & Chr$(65)
+            aItems(lIdx).Next = lJdx
+    Next lJdx, lIdx
+'      this.code is.commented(out)
+    Select Case aItems(1).Name
+        '--- before a case
+    Case "x"
+        Console.WriteLine "a", _
+           "b"
+    Case Else
+        On Error GoTo EH
+        Err.Raise vbObjectError, , UcsColorEnum.ucsClrRed
+    End Select
+    If lIdx > 3 Then
+        If lJdx = 1 Then Exit Sub
+        Do While lIdx > 0
+            lIdx = lIdx - 1
+        Loop
+    ElseIf lIdx = 2 Then
+        With aItems(2)
+            .Name = .Name & "x"
+        End With
+    Else
+#If VeryBasic Then
+        While lIdx < 0: lIdx = lIdx + 1: Wend
+#Else
+        lIdx = 1
+#End If
+    End If
+    Do: lIdx = lIdx + 1: Loop Until lIdx > 5
+    For Each vElem In call_1: Next
+    cItems.Add velem, key:="x"
+    print_1 LCase$("X"), LNG_Local
+    Exit Sub
+EH:
+    Resume Next
+    ' the end
+End Sub

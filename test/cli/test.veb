@@ -1,0 +1,56 @@
+'--- several tests, some of which fail
+Private m_lCount As Long = 5
+Private m_sText As String
+
+Sub TestInitialValues()
+    Debug.Assert m_lCount = 5
+    m_lCount = 6
+    m_sText = "changed"
+End Sub
+
+'--- does not see the changes of the first one
+Private Sub testNewValues()
+    Debug.Assert m_lCount = 5
+    Debug.Assert LenB(m_sText) = 0
+End Sub
+
+Sub TestAssert()
+    On Error Resume Next
+    Err.Raise 5
+    Debug.Assert _
+        Add(2, 2) = 5
+    Console.WriteLine "not reached"
+End Sub
+
+Sub TestError()
+    Dim aItems(1 To 3) As Long
+
+    aItems(Add(2, 2)) = 1
+End Sub
+
+Sub TestEnd()
+    Console.WriteLine "before End"
+    End
+End Sub
+
+Sub TestWithArgument(lValue As Long)
+    Debug.Assert False
+End Sub
+
+Function TestFunction() As Long
+    Debug.Assert False
+End Function
+
+Class cTests
+    Sub TestMethod()
+        Debug.Assert False
+    End Sub
+End Class
+
+Function Add(ByVal lLeft As Long, ByVal lRight As Long) As Long
+    Add = lLeft + lRight
+End Function
+
+Sub Main()
+    Console.WriteLine "not reached"
+End Sub

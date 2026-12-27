@@ -79,6 +79,8 @@ Private m_bObjectFailed             As Boolean
 '--- for a built file: object files become part of it, and the program asks Windows for its path
 Private m_bBuilding                 As Boolean
 Private m_bIsLibrary                As Boolean
+Private m_bTesting                  As Boolean
+Private m_cTests                    As Collection
 Private m_uScope                    As UcsScopeType
 '--- names and values of Attribute App.*, one after the other
 Private m_cSettings                 As Collection
@@ -87,11 +89,12 @@ Private m_cSettings                 As Collection
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
     m_bIsLibrary = IsLibrary
+    m_bTesting = Testing
     If pvReadText(sFile, sText) Then
         CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
@@ -104,6 +107,7 @@ End Function
 '--- after errors the program is complete except for the procedures with HasErrors
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
     g_bDebug = Debugging
+    g_bTesting = m_bTesting
     g_eAddressType = ucsTypNone
     InitSymbols
     InitTypeLibs
@@ -164,6 +168,11 @@ End Sub
 Friend Property Get frIsLibrary() As Boolean
     frIsLibrary = m_bIsLibrary
 End Property
+
+'--- after CompileFile with Testing the numbers of the procedures that are tests, in the order of the source
+Friend Function frGetTests() As Collection
+    Set frGetTests = m_cTests
+End Function
 
 '--- the value of Attribute App.Name
 Friend Function frGetSetting(sName As String) As String
@@ -406,7 +415,12 @@ Private Sub pvCompileProgram()
         pvEvaluateConstants g_aUnits(lUnit).Root
     Next
     g_lUnit = 1
-    lMain = pvFindStart()
+    If m_bTesting Then
+        pvFindTests
+        pvAddStart
+    Else
+        lMain = pvFindStart()
+    End If
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvCompileItems g_aUnits(lUnit).Root, lMain
@@ -1342,15 +1356,49 @@ Private Function pvFindStart() As Long
         Exit Function
     End If
     If lCode <> 0 Or bValues Or lMain = 0 Then
-        lStart = g_uTree.Nodes(g_aUnits(1).Root).FirstChild
-        g_uTree.Nodes(lStart).Symbol = AddSymbol(ucsSymProcedure, 0, 0)
-        pvAddProcedure lStart, ucsMbrMethod
-        g_uOutput.StartProcedure = g_uTree.Nodes(lStart).Index
+        lStart = pvAddStart()
         If lMain <> 0 Then
             g_uTree.Nodes(lStart).DataType = g_uTree.Nodes(lMain).DataType
             pvFindStart = lMain
         End If
     End If
+End Function
+
+Private Function pvAddStart() As Long
+    pvAddStart = g_uTree.Nodes(g_aUnits(1).Root).FirstChild
+    g_uTree.Nodes(pvAddStart).Symbol = AddSymbol(ucsSymProcedure, 0, 0)
+    pvAddProcedure pvAddStart, ucsMbrMethod
+    g_uOutput.StartProcedure = g_uTree.Nodes(pvAddStart).Index
+End Function
+
+'--- each Sub outside classes that has no parameters and a name that starts with Test
+Private Sub pvFindTests()
+    Dim lUnit           As Long
+    Dim lNode           As Long
+
+    Set m_cTests = New Collection
+    For lUnit = 1 To g_lUnits
+        lNode = 0
+        If Not g_aUnits(lUnit).IsLibrary Then
+            lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+        End If
+        Do While lNode <> 0
+            If pvIsTest(lNode) Then
+                m_cTests.Add g_uTree.Nodes(lNode).Index
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Next
+End Sub
+
+Private Function pvIsTest(ByVal lNode As Long) As Boolean
+    With g_uTree.Nodes(lNode)
+        If .Kind = ucsNodProcedure And .Symbol <> 0 And .DataType = ucsTypNone And (.Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)) = 0 Then
+            If LCase$(Left$(GetNodeName(lNode), 4)) = "test" Then
+                pvIsTest = (g_uTree.Nodes(.FirstChild).Kind <> ucsNodParameter)
+            End If
+        End If
+    End With
 End Function
 
 Private Function pvIsInitialValue(ByVal lNode As Long) As Boolean
@@ -1451,9 +1499,16 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_uProc.ResultSlot = g_aSymbols(g_lResultSymbol).Index
     End If
     If g_uTree.Nodes(lNode).NameId = 0 Then
-        pvCompileInitialValues
+        For lIdx = 2 To g_lUnits
+            pvCompileInitialValues lIdx
+        Next
     End If
-    pvCompileBlock lChild
+    If g_uTree.Nodes(lNode).NameId = 0 And m_bTesting Then
+        pvCompileInitialValues 1
+    Else
+        '--- the initial values of the main file are among its code outside procedures
+        pvCompileBlock lChild
+    End If
     StartStatement g_uTree.Nodes(lNode).EndToken
     If lMain <> 0 And g_uTree.Nodes(lNode).NameId = 0 Then
         Emit ucsOpcCall, g_uTree.Nodes(lMain).Index, Abs(eType <> ucsTypNone)
@@ -1604,21 +1659,18 @@ Private Function pvGetNativeKind(ByVal lParam As Long, ByVal eDeclare As UcsNode
     End If
 End Function
 
-'--- those of the imported files, the ones of the main file are in its code outside procedures
-Private Sub pvCompileInitialValues()
-    Dim lUnit           As Long
+'--- those of the module variables of a file
+Private Sub pvCompileInitialValues(ByVal lUnit As Long)
     Dim lNode           As Long
 
-    For lUnit = 2 To g_lUnits
-        g_lUnit = lUnit
-        lNode = g_uTree.Nodes(g_uTree.Nodes(g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild).FirstChild).FirstChild
-        Do While lNode <> 0
-            If pvIsInitialValue(lNode) Then
-                pvCompileAssign lNode
-            End If
-            lNode = g_uTree.Nodes(lNode).NextNode
-        Loop
-    Next
+    g_lUnit = lUnit
+    lNode = g_uTree.Nodes(g_uTree.Nodes(g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild).FirstChild).FirstChild
+    Do While lNode <> 0
+        If pvIsInitialValue(lNode) Then
+            pvCompileAssign lNode
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
     g_lUnit = 1
 End Sub
 
@@ -2091,7 +2143,7 @@ Private Sub pvCompileCallStatement(ByVal lNode As Long)
     StartStatement g_uTree.Nodes(lNode).Token
     If pvIsDebug(lCall, "assert") Then
         lCall = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
-        If lCall <> 0 And g_bDebug Then
+        If lCall <> 0 And (g_bDebug Or g_bTesting) Then
             EmitAssert lCall
         ElseIf BindValue(lCall) Then
             '--- only checked

@@ -1,0 +1,5 @@
+args: test test.veb test*values
+--- output
+TestInitialValues ok
+testNewValues ok
+2 passed, 0 failed

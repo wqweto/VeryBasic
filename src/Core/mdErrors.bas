@@ -43,6 +43,7 @@ Public Enum UcsErrorEnum
     ucsErrWrongArguments = 450
     ucsErrNoObjectResult = 451
     ucsErrNoEntryPoint = 453
+    ucsErrAssertion = 1000
     '--- compile errors
     ucsErrInvalidCharacter = 1001
     ucsErrExpected = 1002
@@ -138,6 +139,8 @@ Public g_uErr                       As UcsErrorState
 
 Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
     Select Case eNumber
+    Case ucsErrAssertion
+        GetErrorText = "Debug.Assert found False"
     Case ucsErrInvalidCharacter
         GetErrorText = "Invalid character '%1'"
     Case ucsErrExpected

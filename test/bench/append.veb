@@ -1,0 +1,10 @@
+'--- a long text that grows
+Sub Main()
+    Dim sText As String
+    Dim lIdx As Long
+
+    For lIdx = 1 To 60000
+        sText = sText & "x"
+    Next
+    Console.WriteLine Len(sText)
+End Sub

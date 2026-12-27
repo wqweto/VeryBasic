@@ -1,0 +1,72 @@
+'--- a variable that a text is added to, in all places where it can be
+Private m_sText As String
+
+Private Type UcsItem
+    Text As String
+End Type
+
+Private Class cWriter
+    Private m_sLine As String
+
+    Public Sub Add(sText As String, ByVal lNumber As Long)
+        m_sLine = m_sLine & sText & lNumber & ";"
+    End Sub
+
+    Public Property Get Line() As String
+        Line = Line & m_sLine
+        Line = Line & "."
+    End Property
+End Class
+
+Private Sub pvAddTo(sText As String, sMore As String)
+    sText = sText & sMore & sText & UCase$(sMore)
+    sText = sText & sText
+End Sub
+
+Private Function pvRepeat(sText As String, ByVal lCount As Long) As String
+    Dim lIdx As Long
+
+    For lIdx = 1 To lCount
+        pvRepeat = pvRepeat & sText
+    Next
+End Function
+
+Sub Main()
+    Dim sText As String
+    Dim sFixed As String * 5
+    Dim uItem As UcsItem
+    Dim oWriter As New cWriter
+    Dim vNull As Variant
+    Dim vText As Variant
+
+    sText = sText & "a"
+    sText = sText & 1 & 2.5 & True & CStr(3) & ("(" & sText & ")")
+    Console.WriteLine sText
+    m_sText = "b"
+    m_sText = m_sText & m_sText & "c"
+    Console.WriteLine m_sText
+    pvAddTo m_sText, "d"
+    Console.WriteLine m_sText
+    pvAddTo sText, sText
+    Console.WriteLine sText
+    oWriter.Add "x", 1
+    oWriter.Add "y", 2
+    Console.WriteLine oWriter.Line
+    Console.WriteLine pvRepeat("ab", 3)
+    sFixed = "12"
+    sFixed = sFixed & "3"
+    Console.WriteLine sFixed & "|"
+    uItem.Text = uItem.Text & "f"
+    uItem.Text = uItem.Text & "g"
+    Console.WriteLine uItem.Text
+    vNull = Null
+    sText = "n"
+    sText = sText & vNull & "o"
+    Console.WriteLine sText
+    vText = "v"
+    vText = vText & "w"
+    Console.WriteLine vText
+    On Error Resume Next
+    sText = sText & Mid$("abc", 0)
+    Console.WriteLine sText & " " & Err.Number
+End Sub

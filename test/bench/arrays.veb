@@ -1,0 +1,19 @@
+'--- a table of prime numbers
+Private Const LNG_MAX As Long = 1000000
+
+Sub Main()
+    Dim baComposite(2 To LNG_MAX) As Byte
+    Dim lIdx As Long
+    Dim lJdx As Long
+    Dim lCount As Long
+
+    For lIdx = 2 To LNG_MAX
+        If baComposite(lIdx) = 0 Then
+            lCount = lCount + 1
+            For lJdx = 2 * lIdx To LNG_MAX Step lIdx
+                baComposite(lJdx) = 1
+            Next
+        End If
+    Next
+    Console.WriteLine lCount
+End Sub
