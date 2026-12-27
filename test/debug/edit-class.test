@@ -1,0 +1,59 @@
+args: debug --inline types.veb
+--- input
+b 17
+c
+l
+? Me.Total
+e 13     Public Total As Double
+i 14     Private m_lCalls As Long
+e 18         Total = Total + lValue + 0.5: m_lCalls = m_lCalls + 1
+l
+? Me.Total & " " & m_lCalls
+s
+? Me.Total & " " & m_lCalls
+c
+? m_lCalls
+b 18
+b 17
+c
+--- output
+Main, line 43: oCounter.Name = "first"
+> b 17
+> c
+Breakpoint
+Counter.Add, line 17: Total = Total + lValue
+> l
+  Me As Counter = {Counter}
+  lValue As Long = 1
+> ? Me.Total
+0
+> e 13     Public Total As Double
+Counter.Add, line 17: Total = Total + lValue
+> i 14     Private m_lCalls As Long
+Counter.Add, line 18: Total = Total + lValue
+> e 18         Total = Total + lValue + 0.5: m_lCalls = m_lCalls + 1
+Counter.Add, line 18: Total = Total + lValue + 0.5: m_lCalls = m_lCalls + 1
+> l
+  Me As Counter = {Counter}
+  lValue As Long = 1
+> ? Me.Total & " " & m_lCalls
+0 0
+> s
+Counter.Add, line 18: Total = Total + lValue + 0.5: m_lCalls = m_lCalls + 1
+> ? Me.Total & " " & m_lCalls
+1.5 0
+> c
+Breakpoint
+Counter.Add, line 18: Total = Total + lValue + 0.5: m_lCalls = m_lCalls + 1
+> ? m_lCalls
+1
+> b 18
+> b 17
+No statement on this line
+> c
+first 7.5
+local 60 -60 22
+module 6 -6
+600 -600
+The program has ended with exit code 0
+> 

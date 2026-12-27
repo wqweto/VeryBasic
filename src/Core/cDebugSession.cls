@@ -143,6 +143,7 @@ Private Type UcsGlobalType
     Name                As String
     File                As Long
     DataType            As UcsDataTypeEnum
+    Order               As Long
     IsDeleted           As Boolean
 End Type
 
@@ -496,19 +497,37 @@ End Function
 
 Public Function GetGlobals() As Collection
     Dim uMessage        As UcsMessage
+    Dim aValues()       As String
+    Dim aSorted()       As Long
     Dim lIdx            As Long
-    Dim sValue          As String
+    Dim lJdx            As Long
+    Dim lCount          As Long
 
     Set GetGlobals = New Collection
     StartMessage uMessage, ucsMsgGetGlobals
     If Not pvSendCommand(uMessage) Then
         Exit Function
     End If
-    For lIdx = 0 To ReadLong(uMessage) - 1
-        sValue = ReadText(uMessage)
-        If Not m_aGlobals(lIdx).IsDeleted Then
-            GetGlobals.Add pvGetUnitPrefix(m_aGlobals(lIdx).File) & m_aGlobals(lIdx).Name & " As " & FormatTypeName(m_aTypes, m_aGlobals(lIdx).DataType) & " = " & sValue
-        End If
+    lCount = ReadLong(uMessage)
+    ReDim aValues(0 To lCount) As String
+    ReDim aSorted(0 To lCount) As Long
+    '--- a variable with a changed type is last in the program but stays at its place in the list
+    For lIdx = 0 To lCount - 1
+        aValues(lIdx) = ReadText(uMessage)
+        For lJdx = lIdx To 1 Step -1
+            If m_aGlobals(aSorted(lJdx - 1)).Order <= m_aGlobals(lIdx).Order Then
+                Exit For
+            End If
+            aSorted(lJdx) = aSorted(lJdx - 1)
+        Next
+        aSorted(lJdx) = lIdx
+    Next
+    For lIdx = 0 To lCount - 1
+        With m_aGlobals(aSorted(lIdx))
+            If Not .IsDeleted Then
+                GetGlobals.Add pvGetUnitPrefix(.File) & .Name & " As " & FormatTypeName(m_aTypes, .DataType) & " = " & aValues(aSorted(lIdx))
+            End If
+        End With
     Next
 End Function
 
@@ -1705,6 +1724,10 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
             AddLong m_uPatch.Globals, uProgram.Globals(lFresh).DataType
             AddLong m_uPatch.Globals, lOld
             m_uPatch.GlobalCount = m_uPatch.GlobalCount + 1
+        End If
+        lOld = pvFindGlobal(uProgram.Globals(lFresh).Name, uProgram.Globals(lFresh).File)
+        If lOld >= 0 Then
+            m_aGlobals(lOld).Order = lFresh
         End If
     Next
     '--- with an error in the text a declaration may only seem to be missing

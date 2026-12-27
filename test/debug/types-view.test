@@ -1,0 +1,69 @@
+args: debug --inline types.veb
+--- input
+b 35
+c
+l
+k
+? uPoint.X + 1
+o
+s
+l
+v
+? Me.Total
+f 1
+l
+? uLocal.Sizes(2)
+? oCounter.Name
+! uLocal.Sizes(3) = 5
+? uLocal.Sizes(3)
+b 35
+c
+--- output
+Main, line 43: oCounter.Name = "first"
+> b 35
+> c
+Breakpoint
+Move, line 35: uPoint.Y = uPoint.Y - lStep
+> l
+  uPoint As Point = {X=1, Y=0}
+  lStep As Long = 1
+> k
+* 0  Move, line 35: uPoint.Y = uPoint.Y - lStep
+  1  Counter.Add, line 18: Move g_uShape.Corner, lValue
+  2  Main, line 48: oCounter.Add lIdx
+> ? uPoint.X + 1
+2
+> o
+Counter.Add, line 19: End Sub
+> s
+Main, line 49: Move uLocal.Corner, lIdx * 10
+> l
+  oCounter As Counter = {Counter}
+  uLocal As Shape = {Name="local", Corner={X=0, Y=0}, Sizes=(1 To 3) 0 22 0}
+  lIdx As Long = 1
+> v
+  g_uShape As Shape = {Name="module", Corner={X=1, Y=-1}, Sizes=(1 To 3) 0 0 0}
+  g_aPoints As Point() = (0 To 1) {X=0, Y=0} {X=0, Y=0}
+> ? Me.Total
+Error: 'Me' is valid only in a class
+> f 1
+No such call
+> l
+  oCounter As Counter = {Counter}
+  uLocal As Shape = {Name="local", Corner={X=0, Y=0}, Sizes=(1 To 3) 0 22 0}
+  lIdx As Long = 1
+> ? uLocal.Sizes(2)
+22
+> ? oCounter.Name
+first
+> ! uLocal.Sizes(3) = 5
+> ? uLocal.Sizes(3)
+5
+> b 35
+> c
+first 6
+local 60 -60 22
+module 6 -6
+600 -600
+The program has ended with exit code 0
+> 

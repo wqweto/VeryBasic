@@ -1,0 +1,56 @@
+Type Point
+    X As Long
+    Y As Long
+End Type
+
+Type Shape
+    Name As String
+    Corner As Point
+    Sizes(1 To 3) As Long
+End Type
+
+Class Counter
+    Public Total As Long
+    Private m_sName As String
+
+    Public Sub Add(ByVal lValue As Long)
+        Total = Total + lValue
+        Move g_uShape.Corner, lValue
+    End Sub
+
+    Property Get Name() As String
+        Name = m_sName
+    End Property
+
+    Property Let Name(sValue As String)
+        m_sName = sValue
+    End Property
+End Class
+
+Private g_uShape As Shape
+Private g_aPoints(0 To 1) As Point
+
+Sub Move(uPoint As Point, ByVal lStep As Long)
+    uPoint.X = uPoint.X + lStep
+    uPoint.Y = uPoint.Y - lStep
+End Sub
+
+Sub Main()
+    Dim oCounter As New Counter
+    Dim uLocal As Shape
+    Dim lIdx As Long
+
+    oCounter.Name = "first"
+    uLocal.Name = "local"
+    uLocal.Sizes(2) = 22
+    g_uShape.Name = "module"
+    For lIdx = 1 To 3
+        oCounter.Add lIdx
+        Move uLocal.Corner, lIdx * 10
+        Move g_aPoints(1), lIdx * 100
+    Next
+    Console.WriteLine oCounter.Name & " " & oCounter.Total
+    Console.WriteLine uLocal.Name & " " & uLocal.Corner.X & " " & uLocal.Corner.Y & " " & uLocal.Sizes(2)
+    Console.WriteLine g_uShape.Name & " " & g_uShape.Corner.X & " " & g_uShape.Corner.Y
+    Console.WriteLine g_aPoints(1).X & " " & g_aPoints(1).Y
+End Sub

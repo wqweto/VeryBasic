@@ -28,14 +28,14 @@ Main, line 20: sText = sText & lTotal & ";"
 > e 1 Private m_lCount As String
 Main, line 20: sText = sText & lTotal & ";"
 > v
-  m_sNew As String = ""
   m_lCount As String = "1"
+  m_sNew As String = ""
 > e 1 Private m_lCount As Lng
 calls.veb(1,21): error 1013: Unknown type 'Lng'
 Main, line 20: sText = sText & lTotal & ";"
 > v
-  m_sNew As String = ""
   m_lCount As String = "1"
+  m_sNew As String = ""
 > n
 This procedure has errors, correct them to continue
 Main, line 20: sText = sText & lTotal & ";"

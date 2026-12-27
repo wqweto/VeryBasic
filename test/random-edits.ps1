@@ -105,10 +105,17 @@ function Edit-Text {
         }
     }
     6 {
-        #--- a procedure moves to the end
+        #--- a procedure moves to the end of the text or of its class
         $aLines = $script:aText.GetRange($oProcedure.Start - 1, $oProcedure.End - $oProcedure.Start + 1).ToArray()
         foreach ($sLine in $aLines) { Remove-Line $oProcedure.Start }
-        foreach ($sLine in $aLines) { Add-Line ($script:aText.Count + 1) $sLine }
+        $lAt = $script:aText.Count + 1
+        for ($lIdx = $oProcedure.Start; $lIdx -le $script:aText.Count; $lIdx++) {
+            if ($script:aText[$lIdx - 1] -match '^(End )?Class\b') {
+                if ($Matches[1]) { $lAt = $lIdx }
+                break
+            }
+        }
+        foreach ($sLine in $aLines) { Add-Line $lAt $sLine; $lAt++ }
     }
     7 { Add-Line 1 "Private m_vRnd$lId As String" }
     8 {
@@ -154,7 +161,7 @@ function New-Session([string]$File, [int]$Number) {
 function Get-ProgramOutput([string]$Text) {
     $sText = $Text.Replace("`r", '')
     $sText = $sText -replace '(?m)^> [^\n]*\n', ''
-    $sText = $sText -replace '[\w()]+, (line \d+: ?[^\n]*|deleted line)\n', ''
+    $sText = $sText -replace '[\w().]+( \[\w+\])?, (line \d+: ?[^\n]*|deleted line)\n', ''
     $sText = $sText -replace '\S+\.veb\(\d+,\d+\): error \d+: [^\n]*\n', ''
     $sText = $sText -replace '(Paused|The program is not running, r starts it|The program has ended with exit code \d+)\n', ''
     $sText -replace '> $', ''
