@@ -1,0 +1,88 @@
+program: debugger.veb
+> show title
+steps.veb - VeryBasic [stopped]
+> show stack
+* Main, line 26
+> show marks
+current 26
+> gutter 10
+> show marks
+breakpoint 10 current 26
+> menu Continue
+> show status
+Breakpoint
+> show locals
+  lValue As Long = 1
+  AddSquare As Long = 0
+> show stack
+* AddSquare, line 10
+  Main, line 27
+> pick stack 1
+> show marks
+breakpoint 10 current 27
+> show locals
+  lIdx As Long = 1
+  sText As String = ""
+> pick stack 0
+> gutter 10
+> menu Step Out
+> show marks
+current 28
+> menu Step Over
+> menu Step Over
+> show marks
+current 28
+> key F8
+> show marks
+current 27
+> goto 29
+> menu Run to Cursor
+> show marks
+current 29
+> show globals
+  m_lTotal As Long = 55
+  m_uPoint As UcsPoint = {X=0, Y=0}
+> goto 26
+> menu Set Next Statement
+> show marks
+current 26
+> goto 11
+> menu Set Next Statement
+> show status
+No statement of the current procedure on this line
+> immediate ? AddSquare(2)
+> immediate lIdx = 5
+> immediate ? 1 / 0
+> immediate Debug.Print lIdx * 2
+> show immediate
+? AddSquare(2)
+59
+lIdx = 5
+? 1 / 0
+Error: Division by zero
+Debug.Print lIdx * 2
+ 10 
+
+> double globals 0
+> show immediate
+? AddSquare(2)
+59
+lIdx = 5
+? 1 / 0
+Error: Division by zero
+Debug.Print lIdx * 2
+ 10 
+m_lTotal = 59
+> menu Start Again
+> show marks
+current 26
+> show globals
+* m_lTotal As Long = 0
+  m_uPoint As UcsPoint = {X=0, Y=0}
+> menu End Program
+> show title
+steps.veb - VeryBasic [ended]
+> show stack
+> key F8
+> show marks
+current 26

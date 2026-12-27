@@ -1,0 +1,34 @@
+args: debug --inline watch.veb
+--- input
+? m_oBox
+u 32
+? uPoint
+? m_aItems
+? m_oBox
+? m_aItems(1)
+? uPoint.Name & "x"
+? Nothing
+? UcsPoint
+q
+--- output
+Main, line 26: Set m_oBox = New cBox
+> ? m_oBox
+Nothing
+> u 32
+Breakpoint
+Main, line 32: m_lCount = Increase(3)
+> ? uPoint
+{X=0, Name="a"}
+> ? m_aItems
+(0 To 3) 0 0.5 1 1.5
+> ? m_oBox
+{cBox}
+> ? m_aItems(1)
+0.5
+> ? uPoint.Name & "x"
+ax
+> ? Nothing
+Error: Type mismatch, 'Variant' expected
+> ? UcsPoint
+Error: 'UcsPoint' is not declared
+> q

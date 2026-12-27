@@ -1,0 +1,22 @@
+program: debugger.veb
+> post Add Watch...
+> dialog m_lTotal
+> menu Stop When It Changes
+> goto 31
+> menu Continue
+> menu Start Again
+> show watches
+* [stop] m_lTotal = 0
+> menu Remove Watch
+> goto 31
+> menu Run to Cursor
+> goto 29 6
+> show tip
+none
+> menu Show Value at Cursor
+> show tip
+m_uPoint = {X=3, Y=0}
+> goto 10 18
+> menu Show Value at Cursor
+> show tip
+m_lTotal = 55

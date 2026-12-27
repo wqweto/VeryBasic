@@ -1,0 +1,13 @@
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+Private Sub WriteAt(ByVal lpAddress As LongPtr)
+    CopyMemory lpAddress, VarPtr(lpAddress), 4
+End Sub
+
+Sub Main()
+    Dim lCount          As Long
+
+    lCount = 7
+    WriteAt 16
+    Debug.Print lCount
+End Sub

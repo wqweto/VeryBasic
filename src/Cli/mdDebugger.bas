@@ -100,10 +100,18 @@ Public Function RunDebugger(sFile As String, ByVal bInline As Boolean, lExitCode
     RunDebugger = True
 End Function
 
-Private Function pvStartProgram() As Boolean
+'--- Old is a session with the same program. Its breakpoints stay
+Private Function pvStartProgram(Optional ByVal Old As cDebugSession) As Boolean
+    Dim sText           As String
+
+    sText = Join(m_aTexts(1).Lines, vbCrLf)
     Set m_oSession = New cDebugSession
     m_oSession.EchoPrinted = True
-    pvStartProgram = m_oSession.StartSession(m_sFile, Join(m_aTexts(1).Lines, vbCrLf), Inline:=m_bInline)
+    If Old Is Nothing Then
+        pvStartProgram = m_oSession.StartSession(m_sFile, sText, Inline:=m_bInline)
+    Else
+        pvStartProgram = m_oSession.StartAgain(Old, sText, Inline:=m_bInline)
+    End If
     pvLoadTexts
     pvPrintErrors
     If pvStartProgram Then
@@ -125,29 +133,6 @@ Private Sub pvLoadTexts()
         m_lTexts = m_oSession.FileCount
     End If
 End Sub
-
-'--- breakpoints stay
-Private Sub pvRestartProgram()
-    Dim oOld            As cDebugSession
-    Dim lOld            As Long
-    Dim lFile           As Long
-
-    Set oOld = m_oSession
-    oOld.EndSession
-    pvStartProgram
-    For lOld = 1 To oOld.FileCount
-        For lFile = 1 To m_oSession.FileCount
-            If m_oSession.FileName(lFile) = oOld.FileName(lOld) Then
-                If lFile > 1 Then
-                    m_oSession.ApplyText oOld.SourceText(File:=lOld), File:=lFile
-                    SplitLines oOld.SourceText(File:=lOld), m_aTexts(lFile).Lines
-                End If
-            End If
-        Next
-    Next
-    m_oSession.frCopySettings oOld
-End Sub
-
 Private Sub pvRunCommand(sLine As String)
     Dim sCommand        As String
     Dim lPos            As Long
@@ -178,7 +163,7 @@ Private Sub pvRunCommand(sLine As String)
     Case "e", "i", "d", "hold", "apply", "reload", "save"
         pvEditSource sCommand, sArgs
     Case "r"
-        pvRestartProgram
+        pvStartProgram Old:=m_oSession
     Case "b"
         pvSetBreakpoint sArgs
     Case "k"

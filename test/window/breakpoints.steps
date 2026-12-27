@@ -1,0 +1,38 @@
+program: debugger.veb
+> goto 10
+> post Breakpoint Condition...
+> dialog lValue = 3
+> menu Continue
+> show status
+Breakpoint
+> show locals
+  lValue As Long = 3
+  AddSquare As Long = 0
+> goto 10
+> post Breakpoint Condition...
+> dialog |2
+> menu Start Again
+> menu Continue
+> show locals
+  lValue As Long = 2
+  AddSquare As Long = 0
+> goto 10
+> post Breakpoint Condition...
+> dialog lValue > 1||square of {lValue} at {m_lTotal}
+> show marks
+breakpoint 10 current 10
+> gutter 29
+> menu Start Again
+> menu Continue
+> show marks
+breakpoint 10 breakpoint 29 current 29
+> show immediate
+square of 2 at 1
+square of 3 at 5
+square of 4 at 14
+square of 5 at 30
+
+> goto 5
+> menu Toggle Breakpoint
+> show status
+No statement on this line

@@ -1,4 +1,5 @@
 Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#..\..\..\..\..\..\Windows\SysWOW64\stdole2.tlb#OLE Automation
 Module=mdGlobals; ..\Core\mdGlobals.bas
 Module=mdOpcodes; ..\Core\mdOpcodes.bas
 Module=mdErrors; ..\Core\mdErrors.bas
@@ -36,6 +37,10 @@ Module=mdLineMap; ..\Core\mdLineMap.bas
 Module=mdDebugHost; ..\Core\mdDebugHost.bas
 Class=cDebugSession; ..\Core\cDebugSession.cls
 Module=mdDebugger; mdDebugger.bas
+Module=mdDebugWindow; ..\Debugger\mdDebugWindow.bas
+Class=cCodeEdit; ..\Debugger\cCodeEdit.cls
+Form=..\Debugger\frmDebugger.frm
+Form=..\Debugger\frmBreakpoint.frm
 Module=mdMain; mdMain.bas
 Startup="Sub Main"
 HelpFile=""

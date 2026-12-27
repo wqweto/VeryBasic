@@ -1,0 +1,14 @@
+Private m_lCount        As Long
+
+Private Sub AddOne()
+    m_lCount = m_lCount + 1
+End Sub
+
+Sub Main()
+    Dim bStop           As Boolean
+
+    Do Until bStop
+        AddOne
+    Loop
+    Debug.Print "end"
+End Sub

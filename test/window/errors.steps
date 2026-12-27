@@ -1,0 +1,72 @@
+program: debugger.veb
+> menu Continue
+> show notice
+Error 13: Type mismatch
+Correct it and go on to run this line again
+> show marks
+current 16
+> button Go to Handler
+> show notice
+none
+> show marks
+current 19
+> menu Continue
+> show notice
+Error 13: Type mismatch
+Correct it and go on to run this line again
+> show marks
+current 34
+> button Ignore From Now On
+> show title
+errors.veb - VeryBasic [ended]
+> show immediate
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0
+
+> menu Start Again
+> menu Continue
+> show title
+errors.veb - VeryBasic [ended]
+> show immediate
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0
+
+> post Ignored Errors...
+> dialog 13
+> menu Start Again
+> menu Continue
+> show notice
+Error 13: Type mismatch
+Correct it and go on to run this line again
+> immediate sText = "44"
+> menu Continue
+> show notice
+none
+> menu Stop at Handled Errors
+> menu Continue
+> show immediate
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0
+sText = "44"
+ 44 
+ 12 
+done 0 
+The program has ended with exit code 0
+-1 
+ 12 
+done 13 
+The program has ended with exit code 0

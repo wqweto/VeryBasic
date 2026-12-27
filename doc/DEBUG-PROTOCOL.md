@@ -46,7 +46,7 @@ The debugger sends one command at a time. The host answers every command except 
 | 5 | SetStatement | Statement of the current call that runs next | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
-| 8 | Evaluate | Depth of the call, procedure number, List of (type number, Type), Procedure, List of slots | Evaluated, Ended |
+| 8 | Evaluate | Depth of the call, procedure number, List of (type number, Type), Procedure, List of slots, type | Evaluated, Ended |
 | 9 | Quit | | |
 | 10 | SetWatches | List of (type number, Type), List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
 | 11 | SetIgnored | 1 to ignore every error that is handled, List of error numbers | |
@@ -144,4 +144,4 @@ The current call moves to the new version at once. Each of the others moves when
 
 ## Evaluate
 
-The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. In a class it is a method, so that `Me` and private members can be used. The result of an expression is always text. Breakpoints are ignored while it runs. The answer is **Ended** if the text ends the program.
+The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. In a class it is a method, so that `Me` and private members can be used. The result of an expression is always text. A UDT or an array has no text of its own, so for them the code returns the address of the variable and **type** is its type; otherwise it is -1. Breakpoints are ignored while it runs. The answer is **Ended** if the text ends the program.

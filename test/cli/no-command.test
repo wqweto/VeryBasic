@@ -12,4 +12,5 @@ Commands:
   version   Shows the version
 
 Without a file the commands use main.veb in the current folder
-With debug --inline the program uses the same console as the debugger
+debug --window opens the window of the debugger, with --inline the program
+uses the same console as the debugger

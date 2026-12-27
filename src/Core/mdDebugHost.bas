@@ -367,6 +367,7 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     Dim lProcedure      As Long
     Dim uProcedure      As UcsProcedure
     Dim aSlots()        As Long
+    Dim eType           As UcsDataTypeEnum
     Dim eStop           As UcsStopEnum
     Dim sResult         As String
 
@@ -376,7 +377,11 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     ReadProcedure uMessage, uProcedure
     pvReadMap uMessage, aSlots, 0
     LoadProcedure lProcedure, uProcedure
+    eType = ReadLong(uMessage)
     eStop = EvaluateInFrame(lDepth, lProcedure, aSlots, sResult)
+    If eStop = ucsStpEnded And eType <> ucsTypNone Then
+        sResult = FormatMemory(eType, CLng(sResult))
+    End If
     If eStop = ucsStpNone Then
         StartMessage uMessage, ucsMsgEnded
         AddLong uMessage, 0

@@ -31,7 +31,15 @@ Public Enum UcsSessionStateEnum
     ucsSesStopped
     ucsSesEnded
     ucsSesLost
+    ucsSesRunning
 End Enum
+
+'=========================================================================
+' Public events
+'=========================================================================
+
+'--- comes often while the program runs, so that the windows of the debugger can go on
+Public Event Waiting()
 
 '=========================================================================
 ' API
@@ -71,6 +79,7 @@ Private Declare Function PeekNamedPipe Lib "kernel32" (ByVal hNamedPipe As LongP
 Private Declare Function QueryPerformanceCounter Lib "kernel32" (lpPerformanceCount As Currency) As Long
 Private Declare Function QueryPerformanceFrequency Lib "kernel32" (lpFrequency As Currency) As Long
 Private Declare Function ResumeThread Lib "kernel32" (ByVal hThread As LongPtr) As Long
+Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
 Private Declare Function SetInformationJobObject Lib "kernel32" (ByVal hJob As LongPtr, ByVal JobObjectInfoClass As Long, ByVal lpJobObjectInfo As LongPtr, ByVal cbJobObjectInfoLength As Long) As Long
 Private Declare Function UnmapViewOfFile Lib "kernel32" (ByVal lpBaseAddress As LongPtr) As Long
 Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
@@ -272,6 +281,8 @@ Private m_hJob                      As LongPtr
 Private m_hProcess                  As LongPtr
 Private m_bInline                   As Boolean
 Private m_bEchoPrinted              As Boolean
+Private m_bPausesByKey              As Boolean
+Private m_bWasEnded                 As Boolean
 Private m_sPrinted                  As String
 Private m_cNotes                    As Collection
 
@@ -330,6 +341,11 @@ End Property
 '--- what Debug.Print writes goes to the console at once
 Property Let EchoPrinted(ByVal bValue As Boolean)
     m_bEchoPrinted = bValue
+End Property
+
+'--- a key in the console of the debugger pauses the program. Not used when both have the same one
+Property Let PausesByKey(ByVal bValue As Boolean)
+    m_bPausesByKey = bValue
 End Property
 
 '--- what Debug.Print has written since the last call
@@ -424,6 +440,28 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
     End If
 End Function
 
+'--- starts the program of another session again, with its breakpoints, watches and the files as they are now
+Public Function StartAgain(oOld As cDebugSession, sText As String, Optional ByVal Inline As Boolean) As Boolean
+    Dim lOld            As Long
+    Dim lFile           As Long
+    Dim sResult         As String
+
+    oOld.EndSession
+    StartAgain = StartSession(oOld.FileName(1), sText, Inline:=Inline)
+    For lOld = 2 To oOld.FileCount
+        For lFile = 2 To m_lFiles
+            If m_aFiles(lFile).Name = oOld.FileName(lOld) And SourceText(File:=lFile) <> oOld.SourceText(File:=lOld) Then
+                ApplyText oOld.SourceText(File:=lOld), File:=lFile
+            End If
+        Next
+    Next
+    frCopySettings oOld
+    '--- only variables that exist at the start can be watched again
+    For lOld = 1 To oOld.WatchCount
+        AddWatch 0, oOld.GetWatchText(lOld), sResult
+    Next
+End Function
+
 Public Sub EndSession()
     Dim uMessage        As UcsMessage
 
@@ -502,11 +540,32 @@ Public Sub HandleError()
         ContinueProgram ucsRunHandler
     Else
         EndSession
-        m_eState = ucsSesEnded
-        m_lExitCode = 1
-        m_lFrames = 0
-        m_lFrameTotal = 0
+        pvSetEnded
     End If
+End Sub
+
+'--- while it runs. It stops at its next statement
+Public Sub PauseProgram()
+    pvSetPauseFlag True
+End Sub
+
+'--- ends it without running anything more of it, also from the Waiting event
+Public Sub EndProgram()
+    If m_eState = ucsSesRunning Then
+        m_bWasEnded = True
+        Call TerminateProcess(m_hProcess, 1)
+    ElseIf m_eState = ucsSesStopped Then
+        EndSession
+        pvSetEnded
+    End If
+End Sub
+
+Private Sub pvSetEnded()
+    m_bWasEnded = False
+    m_eState = ucsSesEnded
+    m_lExitCode = 1
+    m_lFrames = 0
+    m_lFrameTotal = 0
 End Sub
 
 '--- the program does not stop at an ignored error that it handles
@@ -825,11 +884,20 @@ End Function
 '--- an expression or a statement, with the variables of a frame. On failure the result is the error
 Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
+    Dim sError          As String
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
 
     If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement) Then
-        Exit Function
+        '--- a UDT or an array has no text of its own, but its variable can be shown
+        If Not IsStatement Then
+            pvCompileEvaluator m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError
+        End If
+        If uEvaluator.DataType = ucsTypNone Then
+            Exit Function
+        End If
+    Else
+        uEvaluator.DataType = ucsTypNone
     End If
     If m_lEvaluateIndex = 0 Then
         m_lEvaluateIndex = pvAddVersion()
@@ -840,6 +908,7 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     pvAddTypes uMessage
     AddProcedure uMessage, uEvaluator.Procedure
     pvAddMap uMessage, uEvaluator.Slots, 0, uEvaluator.Procedure.ParamCount
+    AddLong uMessage, uEvaluator.DataType
     pvSetPauseFlag False
     If Not pvSendCommand(uMessage) Then
         Result = "The program has ended"
@@ -893,6 +962,7 @@ Private Function pvStartHost() As Boolean
     Dim lType           As Long
     Dim lVersion        As Long
 
+    m_eState = ucsSesRunning
     Call QueryPerformanceCounter(cyNow)
     sName = "VeryBasic-" & Hex$(GetCurrentProcessId()) & "-" & Replace(Replace(CStr(cyNow), ".", vbNullString), ",", vbNullString)
     m_hPipe = CreateNamedPipe(StrPtr(STR_PIPE_PREFIX & sName), PIPE_ACCESS_DUPLEX Or FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 65536, 65536, 0, 0)
@@ -984,10 +1054,13 @@ Private Function pvWaitMessage(ByVal lTimeout As Long, Optional ByVal PauseByKey
                 Exit Do
             End If
         End If
-        If PauseByKey And lSpins > 100 Then
-            If HasConsoleKey() Then
-                pvSetPauseFlag True
+        If lSpins > 100 Then
+            If PauseByKey Then
+                If HasConsoleKey() Then
+                    pvSetPauseFlag True
+                End If
             End If
+            RaiseEvent Waiting
         End If
     Loop
 End Function
@@ -999,6 +1072,7 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
     If m_eState <> ucsSesStopped Then
         Exit Function
     End If
+    m_eState = ucsSesRunning
     If SendPipeMessage(m_hPipe, uMessage) Then
         If Timeout > 0 Then
             bReady = pvWaitMessage(Timeout)
@@ -1007,7 +1081,7 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
             End If
         End If
         If Not bReady Then
-            bReady = pvWaitMessage(0, PauseByKey:=Not m_bInline)
+            bReady = pvWaitMessage(0, PauseByKey:=m_bPausesByKey And Not m_bInline)
         End If
         If bReady Then
             bReady = pvReceiveAnswer(uMessage)
@@ -1015,8 +1089,12 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
     End If
     If Not bReady Then
         m_eState = ucsSesLost
+        If m_bWasEnded Then
+            pvSetEnded
+        End If
         Exit Function
     End If
+    m_eState = ucsSesStopped
     pvSendCommand = True
     Select Case ReadLong(uMessage)
     Case ucsMsgStopped
@@ -1052,7 +1130,7 @@ Private Function pvReceiveAnswer(uMessage As UcsMessage) As Boolean
         If Not SendPipeMessage(m_hPipe, uMessage) Then
             Exit Function
         End If
-    Loop While pvWaitMessage(0, PauseByKey:=Not m_bInline)
+    Loop While pvWaitMessage(0, PauseByKey:=m_bPausesByKey And Not m_bInline)
 End Function
 
 Private Sub pvReadStop(uMessage As UcsMessage)
@@ -2767,6 +2845,7 @@ End Sub
 
 Private Sub Class_Initialize()
     Set m_cNotes = New Collection
+    m_bPausesByKey = True
 End Sub
 
 Private Sub Class_Terminate()

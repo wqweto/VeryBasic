@@ -46,7 +46,8 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
-                                                    "With debug --inline the program uses the same console as the debugger" & vbCrLf
+                                                    "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
+                                                    "uses the same console as the debugger" & vbCrLf
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
@@ -85,6 +86,7 @@ End Sub
 Private Function pvRunCommand(cArgs As Collection) As Long
     Dim sCommand        As String
     Dim bInline         As Boolean
+    Dim bWindow         As Boolean
     Dim sFile           As String
 
     If cArgs.Count > 0 Then
@@ -92,10 +94,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         cArgs.Remove 1
     End If
     If cArgs.Count > 0 And sCommand = "debug" Then
-        If cArgs.Item(1) = "--inline" Then
+        Select Case cArgs.Item(1)
+        Case "--inline"
             bInline = True
             cArgs.Remove 1
-        End If
+        Case "--window"
+            bWindow = True
+            cArgs.Remove 1
+        End Select
     End If
     sFile = STR_DEFAULT_FILE
     If cArgs.Count > 0 Then
@@ -111,7 +117,13 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     g_sCommand = pvJoinArguments(cArgs)
     Select Case sCommand
     Case "debug"
-        If Not RunDebugger(sFile, bInline, pvRunCommand) Then
+        If bWindow Then
+#If VeryBasic = 0 Then
+            If Not RunDebugWindow(sFile, pvRunCommand) Then
+                pvRunCommand = ucsExtFailed
+            End If
+#End If
+        ElseIf Not RunDebugger(sFile, bInline, pvRunCommand) Then
             pvRunCommand = ucsExtFailed
         End If
     Case "host"

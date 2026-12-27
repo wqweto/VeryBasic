@@ -383,6 +383,8 @@ Binary messages with a length prefix and a protocol version, described in `doc/D
 
 The console debugger, the window and later the IDE share the same debug client in Core. In `veb debug` the program gets its own console window, so its input and output do not mix with debugger commands. With `--inline` it writes to the console of the debugger and gets no input, which the tests use.
 
+The window has the source text on the left, where it can be edited while the program is stopped or even runs, and calls, variables, watches and an Immediate window around it. It uses the rich edit control of Windows, so it needs no other files. Its tests press menus, buttons and keys on a separate desktop and read what the window shows.
+
 ## 7. Command line
 
 | Command | Does |

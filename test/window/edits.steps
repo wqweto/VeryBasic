@@ -1,0 +1,90 @@
+program: edits.veb
+> gutter 21
+> menu Continue
+> show marks
+breakpoint 21 current 21
+> insert 20     lNext = lNext * 2
+> show marks
+breakpoint 22 current 22
+> goto 20
+> menu Set Next Statement
+> menu Continue
+> show locals
+  lValue As Long = 10
+  lNext As Long = 22
+> insert 18     Dim sNew As String
+> insert 20     sNew = "new"
+> show marks
+breakpoint 24 current 24
+> goto 20
+> menu Set Next Statement
+> menu Continue
+> show locals
+  lValue As Long = 10
+  lNext As Long = 22
+  sNew As String = "new"
+> insert 11     Label As String
+> insert 2     Public Count As Long
+> show locals
+  lValue As Long = 10
+  lNext As Long = 22
+  sNew As String = "new"
+> show globals
+  m_uPoint As UcsPoint = {X=22, Label=""}
+  m_oItem As cItem = {cItem}
+> show status
+Breakpoint
+> show line 6
+        Describe = Name & "!"
+> line 6         Describe = Name & "?" & AddUp(Count)
+> show status
+1 error, the first one in edits.veb, line 6: 'AddUp' is not declared
+> goto 6
+> show status
+Error 1010: 'AddUp' is not declared
+> insert 18 End Function
+> insert 18     AddUp = lValue + 100
+> insert 18 Private Function AddUp(ByVal lValue As Long) As Long
+> show status
+Breakpoint
+> immediate m_oItem.Count = 5
+> show marks
+> menu Step Over
+> show immediate
+m_oItem.Count = 5
+one?105 22 
+
+> line 11     X           As Boolean
+> show globals
+  m_uPoint As UcsPoint = {X=True, Label=""}
+  m_oItem As cItem = {cItem}
+> line 11     X           As String
+> line 11     X           As Date
+> show globals
+  m_uPoint As UcsPoint = {X=0:00:00, Label=""}
+  m_oItem As cItem = {cItem}
+> menu Continue
+> show immediate
+m_oItem.Count = 5
+one?105 22 
+
+> line 5     Garbage here
+> show status
+4 errors, the first one in edits.veb, line 5: Unexpected 'Garbage'
+> menu Continue
+> show notice
+This procedure has errors, correct them to continue
+> show title
+edits.veb - VeryBasic [stopped]
+> line 5     Public Function Describe() As String
+> show status
+Stopped
+> menu Continue
+> show immediate
+m_oItem.Count = 5
+one?105 22 
+one?105 42 
+The program has ended with exit code 0
+
+> show title
+edits.veb - VeryBasic [ended]

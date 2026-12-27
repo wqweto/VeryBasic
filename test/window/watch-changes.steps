@@ -1,0 +1,38 @@
+program: debugger.veb
+> post Add Watch...
+> dialog m_lTotal
+> post Add Watch...
+> dialog m_uPoint.X * 2
+> show watches
+  m_lTotal = 0
+* m_uPoint.X * 2 = 0
+> pick watches 0
+> menu Stop When It Changes
+> show watches
+* [stop] m_lTotal = 0
+  m_uPoint.X * 2 = 0
+> menu Continue
+> show notice
+m_lTotal changed from 0 to 1 in AddSquare, line 10: m_lTotal = m_lTotal + lValue * lValue
+> show status
+A watched variable has changed
+> show marks
+current 11
+> show watches
+* [stop] m_lTotal = 1
+  m_uPoint.X * 2 = 0
+> menu Continue
+> show notice
+m_lTotal changed from 1 to 5 in AddSquare, line 10: m_lTotal = m_lTotal + lValue * lValue
+> menu Stop When It Changes
+> pick watches 1
+> menu Stop When It Changes
+> show watches
+  m_lTotal = 5
+* [stop] m_uPoint.X * 2 = 0
+> menu Continue
+> show notice
+m_uPoint.X * 2 changed from 0 to 0 in AddSquare, line 10: m_lTotal = m_lTotal + lValue * lValue
+> menu Remove Watch
+> show watches
+  m_lTotal = 14
