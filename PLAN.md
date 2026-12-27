@@ -41,7 +41,7 @@ License: MIT.
 | Debugged program | Runs in its own process, controlled over a named pipe |
 | Source of truth | Plain text; bytecode is regenerated per changed procedure |
 | Edit while paused | As in VB6: edit any line, including the current one, and carry on |
-| Live objects after an edit | Class instances are migrated; UDTs only accept new fields |
+| Live objects after an edit | Class instances and UDT values are migrated |
 | Phase 1 debugger UI | Console debugger plus a simple VB6 window |
 | IDE user interface | Windows API windows and standard controls; own editor control drawn with GDI |
 | Files | `.veb` only, joined by `Import`; no project file |
@@ -361,9 +361,7 @@ When the cursor leaves an edited line, the procedure is recompiled and sent as a
 
 **Classes** accept any change. Fields with the same name keep their value, new fields are empty, and retyped fields are converted. If a value cannot be converted, the field is reset and the debugger reports it. When a class is deleted, existing instances live on until released.
 
-**UDTs** accept new fields at the end, and new UDTs can be added at any time. Existing variables, arrays and class fields holding the UDT are enlarged. If the program has passed the address of such a value to outside code, the debugger warns first.
-
-Deleting, reordering or retyping UDT fields does not end the session. The change stays in the text, marked as pending, and the session keeps the old layout until the next run.
+**UDTs** accept any change too. Existing variables, arrays and class fields holding the UDT get the new layout at once. Fields are matched by name and converted if their type is different, array elements are matched by index. References to them, such as `ByRef` parameters and `With`, follow. If the program has passed the address of such a value to outside code, that address is no longer valid, so the debugger warns first.
 
 ### 6.4 Errors
 
@@ -433,7 +431,7 @@ Written in VeryBasic. It gets its own plan after M5, when live editing can be tr
 
 - Editor that recompiles as you type, with completion, parameter hints, go to definition, find all references and rename
 - Tree of imported files and classes, several files side by side, search across the program
-- All debugger features of section 6, with values shown next to the code and markers for pending UDT changes
+- All debugger features of section 6, with values shown next to the code
 - Immediate window with completion and history, usable without a running program
 
 The IDE runs on the VB6 VM, which is slow for heavy work. `veb.exe` therefore offers the compiler and the debug client to the IDE as native objects, and the IDE itself contains mostly user interface code.

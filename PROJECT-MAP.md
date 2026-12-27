@@ -16,12 +16,17 @@
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
 - parser - `src/Core/mdParser.bas`, `ParseSource`; `#If` - `src/Core/mdConditions.bas`, `ApplyConditions`
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
-- Core source as `.veb` files, checked with veb - `build\convert-core.ps1` (`-All` shows every error), result in `bin\core`
+- Core source as one `.veb` program, checked with veb - `build\convert-core.ps1`, result in `bin\core`, start file `mdMain.veb`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
 - compiled program and registry of built-in functions - `src/Core/mdProgram.bas`
 - what built-in functions do - `src/Core/mdLibrary.bas`, `CallBuiltin`; which ones can be compiled so far - `IsBuiltinReady`
 - `On Error`, `Resume` and `Err` in the VM - `mdVm.pvHandleError`, `mdErrors.g_uErr`
 - interpreter loop, calls and frames - `src/Core/mdVm.bas`, `pvRun`
+- names, scopes, types and layout of UDTs and classes in the compiler - `src/Core/mdSymbols.bas`; meaning of expressions - `src/Core/mdBinder.bas`, `BindExpression`; code for them - `src/Core/mdEmitter.bas`
+- Variants - `src/Core/mdVariants.bas`; UDT values and their release - `src/Core/mdMemory.bas`; arrays - `src/Core/mdArrays.bas`; objects of program classes, their COM interface - `src/Core/mdObjects.bas`
+- late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`
+- values and references after a type changes while the program runs - `src/Core/mdMigration.bas`
+- memory left behind by programs - `test\check-leaks.ps1`, uses the hidden command `veb leaks`
 - memory seen as arrays, conversions and checked arithmetic - `src/Core/mdRuntime.bas`, `g_uMem`
 - readable bytecode - `src/Core/mdDisasm.bas`
 - console input, output and code pages - `src/Core/mdConsole.bas`

@@ -1,8 +1,8 @@
 # Debug protocol
 
-Version 1. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 3. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
-The debugger has the source text, the compiler and all names. The host knows only procedures by number, statements by number and variables by slot, so nothing in this protocol refers to lines or names.
+The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
 ## Connection
 
@@ -46,7 +46,7 @@ The debugger sends one command at a time. The host answers every command except 
 | 5 | SetStatement | Statement of the current call that runs next | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
-| 8 | Evaluate | Depth of the call, procedure number, Procedure, List of slots | Evaluated |
+| 8 | Evaluate | Depth of the call, procedure number, List of (type number, Type), Procedure, List of slots | Evaluated, Ended |
 | 9 | Quit | | |
 
 ### From the host
@@ -58,10 +58,15 @@ The debugger sends one command at a time. The host answers every command except 
 | 103 | Ended | Exit code |
 | 104 | Values | List of Text |
 | 105 | Evaluated | Reason, error number, error text as Text, result as Text. The reason is 1 if it succeeded |
+| 106 | Printed | Text that `Debug.Print` writes. It can come before any answer. The debugger sends an empty **Printed** back when it has shown the text, and the program waits for that |
 
 Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the procedure has compile errors, 4 breakpoint, 5 step, 6 pause.
 
 After a run-time error the call is back at the start of the failing statement, so **Resume** runs it again.
+
+### Stops in calls from outside
+
+A member of a class can be called by code outside the program, such as a COM object, while an instruction of the program runs. When the program stops in such a call, the host answers **Stopped** as usual and handles commands from there. Everything works as in an ordinary stop. Execution of the outer procedures goes on only after the call has returned to the outside code. If the program ends there, the host process ends without returning to it.
 
 ## Procedure
 
@@ -70,22 +75,43 @@ After a run-time error the call is back at the start of the failing statement, s
 | Code | List of Long, see `OPCODES.md` |
 | Statements | List of (position in the code, statement to skip to). Statements are numbered from 1. The second number is 0, except for the first statement of an `Else` or `Case` branch, where it is the statement after the whole block |
 | Constants | List of Value |
-| Locals | List of (type, 1 if it holds a reference). Parameters come first |
+| Locals | List of (name as Text, type, flags, role, statement, Value). Parameters come first. Flags: 1 it holds a reference, 2 the parameter is optional and Value is its default. Role is 0 for ordinary variables; the others are values that a statement or a block keeps, see `LNG_ROLE_` in `src/Core/mdProgram.bas` |
 | Parameters | Long, how many of the locals are parameters |
 | Result | Long, slot of the result or -1 |
 | Stack | Long, largest number of values on the stack |
+
+## Type
+
+Types of the program are numbered from 64, smaller numbers are the built-in ones of `UcsDataTypeEnum`. A number is never reused.
+
+| Field | Format |
+|---|---|
+| Kind | Long, see `UcsTypeKindEnum` |
+| Name | Text |
+| Size, alignment | Two Longs, in bytes |
+| Owned | 1 if values of the type hold strings, objects or arrays |
+| Element type, length | Two Longs, for arrays and fixed-length strings |
+| Bounds | List of (lower bound, upper bound), empty for a dynamic array |
+| Fields | List of (name as Text, type, offset, level, source, 1 if public). A deleted field of a class has no name |
+| Methods | List of (name as Text, kind, procedure, flags). Flags: 1 public, 2 default member, 4 enumerator |
+| `Class_Initialize`, `Class_Terminate` | Two procedure numbers or 0 |
+
+**Fields of a class** keep their place while the program runs. A new field goes to an extra block of memory that existing objects get, one block for each edit; level is the number of the block and 0 stands for the object itself. A field with a new type is a new field too, and source is the number of the field whose value it takes over.
+
+**A UDT with other fields** is a new type. Every variable that uses it is converted: fields are matched by name and array elements by index.
 
 ## Patch
 
 Brings in the program at the start and every edit after that. All parts are applied together while the program is stopped, in this order:
 
-1. **New module variables:** List of (type, number of an old variable or -1). They get the next free numbers. The value of the old one is converted; if that is not possible the new one stays empty.
-2. **Versions to keep:** List of (procedure, new number). Its running calls now belong to the new number.
-3. **New code:** List of (number, Procedure).
-4. **Replaced versions:** List of (old number, new number, List of statements, List of slots).
-5. **Procedures with compile errors:** List of numbers. The program stops at their next statement.
+1. **New and changed types:** List of (number, Type).
+2. **New module variables:** List of (type, number of an old variable or -1). They get the next free numbers. The value of the old one is converted; if that is not possible the new one stays empty.
+3. **Versions to keep:** List of (procedure, new number). Its running calls now belong to the new number.
+4. **New code:** List of (number, Procedure).
+5. **Replaced versions:** List of (old number, new number, List of statements, List of slots).
+6. **Procedures with compile errors:** List of numbers. The program stops at their next statement.
 
-Breakpoints are removed by a patch and have to be sent again.
+References to a variable that was converted are led to its new place, in all running calls. Breakpoints are removed by a patch and have to be sent again.
 
 ### Replaced versions
 
@@ -103,4 +129,4 @@ The current call moves to the new version at once. Each of the others moves when
 
 ## Evaluate
 
-The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. The result of an expression is always text. Breakpoints are ignored while it runs.
+The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. In a class it is a method, so that `Me` and private members can be used. The result of an expression is always text. Breakpoints are ignored while it runs. The answer is **Ended** if the text ends the program.
