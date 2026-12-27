@@ -194,6 +194,14 @@ Public Sub FreeMemory(ByVal lpMemory As LongPtr)
     End If
 End Sub
 
+'--- a new type or a new state of one, after an edit
+Public Sub SetType(ByVal eType As UcsDataTypeEnum, uType As UcsTypeInfo)
+    If eType > UBound(g_aTypes) Then
+        ReDim Preserve g_aTypes(LNG_TYPE_FIRST To 2 * eType) As UcsTypeInfo
+    End If
+    g_aTypes(eType) = uType
+End Sub
+
 '--- a slot holds only the address of a UDT, a fixed-length string and an array
 Public Function NeedsMemory(ByVal eType As UcsDataTypeEnum) As Boolean
     Select Case GetTypeKind(g_aTypes, eType)

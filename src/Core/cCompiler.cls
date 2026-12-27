@@ -34,6 +34,20 @@ Private Type UcsLoopType
     ExitLabel           As Long
 End Type
 
+'--- a text that is used instead of the one on the disk
+Private Type UcsTextType
+    File                As String
+    Text                As String
+End Type
+
+'--- the variables that the procedure STR_EVALUATE can use, with the types and files of the debugger
+Private Type UcsScopeType
+    Types()             As UcsTypeInfo
+    Files()             As String
+    Locals()            As UcsVariable
+    LocalCount          As Long
+End Type
+
 '--- a label of the source; Label is its number in mdEmitter
 Private Type UcsNamedLabelType
     NameId              As Long
@@ -50,16 +64,20 @@ Private m_aNamedLabels()            As UcsNamedLabelType
 Private m_lNamedLabels              As Long
 Private m_bHasJumps                 As Boolean
 Private m_bStaticLocals             As Boolean
+Private m_aTexts()                  As UcsTextType
+Private m_lTexts                    As Long
+Private m_aUnitTexts()              As String
+Private m_uScope                    As UcsScopeType
 
 '=========================================================================
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean) As Boolean
     Dim sText           As String
 
-    If ReadSourceFile(sFile, sText) Then
-        CompileFile = CompileText(sFile, sText)
+    If pvReadText(sFile, sText) Then
+        CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
         ReDim m_uProgram.Files(1 To 1) As String
         m_uProgram.Files(1) = sFile
@@ -80,6 +98,27 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     CompileText = (m_uDiags.Count = 0)
 End Function
 
+'--- the text of a file that is not saved yet, before compiling
+Friend Sub frAddText(sFile As String, sText As String)
+    m_lTexts = m_lTexts + 1
+    ReDim Preserve m_aTexts(1 To m_lTexts) As UcsTextType
+    m_aTexts(m_lTexts).File = GetFullPath(sFile)
+    m_aTexts(m_lTexts).Text = sText
+End Sub
+
+'--- the text that was compiled, by the number of the file in the program
+Friend Function frGetText(ByVal lFile As Long) As String
+    frGetText = m_aUnitTexts(lFile)
+End Function
+
+'--- variables that become ByRef parameters of the procedure STR_EVALUATE
+Friend Sub frSetScope(aTypes() As UcsTypeInfo, aFiles() As String, aLocals() As UcsVariable, ByVal lCount As Long)
+    m_uScope.Types = aTypes
+    m_uScope.Files = aFiles
+    m_uScope.Locals = aLocals
+    m_uScope.LocalCount = lCount
+End Sub
+
 Friend Sub frGetProgram(uProgram As UcsProgram)
     uProgram = m_uProgram
 End Sub
@@ -89,6 +128,19 @@ Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
 End Sub
 
 '--- files
+
+Private Function pvReadText(sFile As String, sText As String) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lTexts
+        If StrComp(m_aTexts(lIdx).File, GetFullPath(sFile), vbTextCompare) = 0 Then
+            sText = m_aTexts(lIdx).Text
+            pvReadText = True
+            Exit Function
+        End If
+    Next
+    pvReadText = ReadSourceFile(sFile, sText)
+End Function
 
 Private Function pvLoadUnit(sFile As String, sText As String) As Long
     Dim uTree           As UcsSyntaxTree
@@ -101,6 +153,8 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
     lUnit = AddUnit(uTree, sFile)
     ReDim Preserve g_uOutput.Files(1 To lUnit) As String
     g_uOutput.Files(lUnit) = sFile
+    ReDim Preserve m_aUnitTexts(1 To lUnit) As String
+    m_aUnitTexts(lUnit) = sText
     For lFirst = lFirst To g_uDiags.Count
         g_uDiags.Items(lFirst).File = lUnit
     Next
@@ -154,7 +208,7 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
         End If
     Next
     If lIdx > g_lUnits Then
-        If g_lUnits >= LNG_MAX_IMPORTS Or Not ReadSourceFile(sFile, sText) Then
+        If g_lUnits >= LNG_MAX_IMPORTS Or Not pvReadText(sFile, sText) Then
             ReportError ucsErrCannotRead, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
             Exit Sub
         End If
@@ -598,6 +652,7 @@ Private Function pvAddGlobal(sName As String, ByVal eType As UcsDataTypeEnum) As
         ReDim Preserve g_uOutput.Globals(0 To 2 * g_uOutput.GlobalCount - 1) As UcsVariable
     End If
     g_uOutput.Globals(g_uOutput.GlobalCount).Name = sName
+    g_uOutput.Globals(g_uOutput.GlobalCount).File = g_lUnit
     g_uOutput.Globals(g_uOutput.GlobalCount).DataType = eType
     pvAddGlobal = g_uOutput.GlobalCount
     g_uOutput.GlobalCount = g_uOutput.GlobalCount + 1
@@ -652,7 +707,7 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
             If bAll Or (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0 Then
                 eType = ResolveDeclared(lNode)
                 pvCheckNew lNode
-                sName = GetNodeName(lProcedure) & "." & GetNodeName(lNode)
+                sName = pvGetProcedureName(lProcedure) & "." & GetNodeName(lNode)
                 lSymbol = AddSymbol(IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField), g_uTree.Nodes(lNode).NameId, lNode)
                 If g_eClass = ucsTypNone Then
                     g_aSymbols(lSymbol).Index = pvAddGlobal(sName, eType)
@@ -844,6 +899,9 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         End If
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
+    If GetNodeName(lNode) = STR_EVALUATE Then
+        pvDeclareScope
+    End If
     If eType <> ucsTypNone Then
         '--- not in the local names, because the name also stands for the function
         g_lResultSymbol = AddSymbol(ucsSymLocal, 0, 0)
@@ -933,6 +991,58 @@ Private Sub pvDeclareLocal(ByVal lNode As Long, Optional ByVal IsByRef As Boolea
         LinkLocal lSymbol
     End If
 End Sub
+
+'--- the variables of the procedure where the debugger evaluates something
+Private Sub pvDeclareScope()
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lName           As Long
+    Dim lSymbol         As Long
+
+    For lIdx = 0 To m_uScope.LocalCount - 1
+        eType = pvFindScopeType(m_uScope.Locals(lIdx).DataType)
+        lName = InternName(m_uScope.Locals(lIdx).Name)
+        If eType <> ucsTypNone And FindLocal(lName) = 0 Then
+            lSymbol = AddSymbol(ucsSymLocal, lName, 0)
+            g_aSymbols(lSymbol).DataType = eType
+            g_aSymbols(lSymbol).IsByRef = True
+            g_aSymbols(lSymbol).Index = AddLocal(m_uScope.Locals(lIdx).Name, eType, IsByRef:=True)
+            LinkLocal lSymbol
+            g_uProc.ParamCount = g_uProc.ParamCount + 1
+        End If
+    Next
+End Sub
+
+'--- the type of the program that is the same as one of the debugger, ucsTypNone if there is no such type now
+Private Function pvFindScopeType(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    Dim eElement        As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    Select Case GetTypeKind(m_uScope.Types, eType)
+    Case ucsKndNone
+        pvFindScopeType = eType
+    Case ucsKndExternal
+        pvFindScopeType = GetExternalType(m_uScope.Types(eType).Name)
+    Case ucsKndFixedString
+        pvFindScopeType = GetFixedType(m_uScope.Types(eType).Length)
+    Case ucsKndArray
+        pvFindScopeType = ucsTypNone
+        eElement = pvFindScopeType(m_uScope.Types(eType).ElementType)
+        If eElement <> ucsTypNone Then
+            pvFindScopeType = GetArrayType(eElement, m_uScope.Types(eType).Bounds, m_uScope.Types(eType).DimCount)
+        End If
+    Case Else
+        pvFindScopeType = ucsTypNone
+        For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
+            If g_uOutput.Types(lIdx).Kind = m_uScope.Types(eType).Kind And StrComp(g_uOutput.Types(lIdx).Path, m_uScope.Types(eType).Path, vbTextCompare) = 0 Then
+                If StrComp(g_uOutput.Files(g_uOutput.Types(lIdx).File), m_uScope.Files(m_uScope.Types(eType).File), vbTextCompare) = 0 Then
+                    pvFindScopeType = lIdx
+                    Exit For
+                End If
+            End If
+        Next
+    End Select
+End Function
 
 '--- statements
 

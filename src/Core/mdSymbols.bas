@@ -433,6 +433,11 @@ Public Function AddType(ByVal eKind As UcsTypeKindEnum, sName As String) As UcsD
     With g_uOutput.Types(AddType)
         .Kind = eKind
         .Name = sName
+        .File = g_lUnit
+        .Path = sName
+        If g_eClass <> ucsTypNone Then
+            .Path = g_uOutput.Types(g_eClass).Name & "." & sName
+        End If
         .ElementType = ucsTypNone
         ReDim .Bounds(0 To 1) As Long
         ReDim .Fields(1 To 8) As UcsFieldType
@@ -474,30 +479,30 @@ Public Function GetDynamicArray(ByVal eElement As UcsDataTypeEnum) As UcsDataTyp
     GetDynamicArray = GetArrayType(eElement, aBounds, 0)
 End Function
 
-Private Function pvGetFixedString(ByVal lLength As Long) As UcsDataTypeEnum
+Public Function GetFixedType(ByVal lLength As Long) As UcsDataTypeEnum
     Dim lIdx            As Long
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndFixedString And g_uOutput.Types(lIdx).Length = lLength Then
-            pvGetFixedString = lIdx
+            GetFixedType = lIdx
             Exit Function
         End If
     Next
-    pvGetFixedString = AddType(ucsKndFixedString, vbNullString)
-    g_uOutput.Types(pvGetFixedString).Length = lLength
-    g_uOutput.Types(pvGetFixedString).Size = 2 * lLength
+    GetFixedType = AddType(ucsKndFixedString, vbNullString)
+    g_uOutput.Types(GetFixedType).Length = lLength
+    g_uOutput.Types(GetFixedType).Size = 2 * lLength
 End Function
 
-Private Function pvGetExternal(sName As String) As UcsDataTypeEnum
+Public Function GetExternalType(sName As String) As UcsDataTypeEnum
     Dim lIdx            As Long
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndExternal And g_uOutput.Types(lIdx).Name = sName Then
-            pvGetExternal = lIdx
+            GetExternalType = lIdx
             Exit Function
         End If
     Next
-    pvGetExternal = AddType(ucsKndExternal, sName)
+    GetExternalType = AddType(ucsKndExternal, sName)
 End Function
 
 '--- a UDT, a class or an enum
@@ -557,7 +562,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             If vLength < 1 Or vLength > 65535 Then
                 ReportError ucsErrConstantFailed, lPath, Param:=GetErrorText(ucsErrOverflow)
             Else
-                ResolveType = pvGetFixedString(vLength)
+                ResolveType = GetFixedType(vLength)
             End If
         End If
     Else
@@ -579,7 +584,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
         ElseIf lUnit = 0 Then
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
-                ResolveType = pvGetExternal("Collection")
+                ResolveType = GetExternalType("Collection")
             Case "iunknown", "idispatch"
                 ResolveType = ucsTypObj
             End Select

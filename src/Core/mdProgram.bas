@@ -16,6 +16,7 @@ DefObj A-Z
 '--- Role tells apart the variables without a name that belong to one statement
 Public Type UcsVariable
     Name                As String
+    File                As Long
     DataType            As UcsDataTypeEnum
     IsByRef             As Boolean
     Statement           As Long
@@ -51,14 +52,18 @@ Public Enum UcsMemberEnum
     ucsMbrSet = 8
 End Enum
 
-'--- NameId is known only to the compiler
+'--- NameId is known only to the compiler, Level and Source only to the debugger. An object gets the fields of a
+'--- level above 0 when the class changes while it runs. Source is the field whose value a retyped one takes over
 Public Type UcsFieldType
     Name                As String
     NameId              As Long
     DataType            As UcsDataTypeEnum
     Offset              As Long
+    Level               As Long
+    Source              As Long
     IsPublic            As Boolean
     IsNew               As Boolean
+    IsDeleted           As Boolean
 End Type
 
 Public Type UcsMethodType
@@ -70,10 +75,12 @@ Public Type UcsMethodType
     IsEnumerator        As Boolean
 End Type
 
-'--- a type of the program. Bounds has the lower and upper bound of each dimension, none for a dynamic array
+'--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound of each dimension, none for a dynamic array
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
+    Path                As String
+    File                As Long
     Size                As Long
     Align               As Long
     IsOwned             As Boolean
@@ -156,6 +163,9 @@ Public Const LNG_ROLE_WITH              As Long = 4
 Public Const LNG_ROLE_EACH              As Long = 5
 Public Const LNG_ROLE_ITEM              As Long = 6
 Public Const LNG_ROLE_TEMP              As Long = 7
+'--- the procedure that the debugger adds to calculate something
+Public Const STR_EVALUATE               As String = "Veb__Immediate"
+Public Const STR_ME                     As String = "Me"
 '--- types that only built-in functions have: that of the argument, String(), an address, all other arguments
 Public Const LNG_TYPE_SAME              As Long = -2
 Public Const LNG_TYPE_STRINGS           As Long = -3

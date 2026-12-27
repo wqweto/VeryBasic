@@ -33,7 +33,7 @@ End Type
 Public g_sProgramFile               As String
 Public g_sCommand                   As String
 '--- what Debug.Print has written, taken by the debugger
-Public g_sPrinted                   As String
+Private m_sPrinted                  As String
 
 '=========================================================================
 ' Functions
@@ -678,7 +678,7 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
             End If
             uResult.Address = pvKeepObject(oObject)
         Case ucsBltDebugPrint
-            g_sPrinted = g_sPrinted & pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0)
+            pvPrint pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0)
         Case Else
             Debug.Assert False
             pvCallProgram = ucsErrInvalidCall
@@ -691,13 +691,20 @@ Private Function pvKeepObject(oObject As Object) As LongPtr
     AddReference pvKeepObject
 End Function
 
+'--- keeps the last line, because the zones start from its beginning
+Private Sub pvPrint(sText As String)
+    m_sPrinted = m_sPrinted & sText
+    m_sPrinted = Mid$(m_sPrinted, InStrRev(m_sPrinted, vbLf) + 1)
+    SendPrintedText sText
+End Sub
+
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
 Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean) As String
     Dim lIdx            As Long
     Dim lItem           As Long
     Dim lColumn         As Long
 
-    lColumn = Len(g_sPrinted) - InStrRev(g_sPrinted, vbLf)
+    lColumn = Len(m_sPrinted)
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         lItem = GetItemAddress(lpArray, lIdx) \ 4
         If IsMissingVariant(lItem) Then

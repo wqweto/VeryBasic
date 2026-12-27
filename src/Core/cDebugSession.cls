@@ -107,7 +107,6 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_EVALUATE              As String = "Veb__Immediate"
 Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const LNG_START_TIMEOUT         As Long = 15000
 
@@ -128,6 +127,7 @@ End Type
 '--- Text has the lines of a deleted one, which continues from there if it comes back
 Private Type UcsRoutineType
     Name                As String
+    File                As Long
     Index               As Long
     Source              As Long
     StartLine           As Long
@@ -141,6 +141,7 @@ End Type
 
 Private Type UcsGlobalType
     Name                As String
+    File                As Long
     DataType            As UcsDataTypeEnum
     IsDeleted           As Boolean
 End Type
@@ -148,6 +149,31 @@ End Type
 Private Type UcsFrameType
     Version             As Long
     Position            As Long
+End Type
+
+Private Type UcsFileType
+    Name                As String
+    Lines()             As String
+End Type
+
+Private Type UcsBreakType
+    File                As Long
+    Line                As Long
+End Type
+
+'--- IsOld for a UDT that was replaced by a type with other fields. Levels is explained at UcsFieldType
+Private Type UcsTypeStateType
+    IsOld               As Boolean
+    IsDirty             As Boolean
+    Levels              As Long
+End Type
+
+'--- the numbers of the session for those of a program that was just compiled
+Private Type UcsMapsType
+    Files()             As Long
+    Types()             As Long
+    Procedures()        As Long
+    Globals()           As Long
 End Type
 
 '--- lists of a patch that is being built
@@ -164,8 +190,12 @@ Private Type UcsPatchType
     BrokenCount         As Long
 End Type
 
-Private m_sFile                     As String
-Private m_aLines()                  As String
+Private m_aFiles()                  As UcsFileType
+Private m_lFiles                    As Long
+Private m_lEdited                   As Long
+Private m_aTypes()                  As UcsTypeInfo
+Private m_aTypeStates()             As UcsTypeStateType
+Private m_lTypes                    As Long
 Private m_uDiags                    As UcsDiagnostics
 Private m_aVersions()               As UcsVersionType
 Private m_lVersions                 As Long
@@ -173,7 +203,7 @@ Private m_aRoutines()               As UcsRoutineType
 Private m_lRoutines                 As Long
 Private m_aGlobals()                As UcsGlobalType
 Private m_lGlobals                  As Long
-Private m_aBreaks()                 As Long
+Private m_aBreaks()                 As UcsBreakType
 Private m_lBreaks                   As Long
 Private m_lEvaluateIndex            As Long
 Private m_uPatch                    As UcsPatchType
@@ -191,6 +221,8 @@ Private m_lpView                    As LongPtr
 Private m_hJob                      As LongPtr
 Private m_hProcess                  As LongPtr
 Private m_bInline                   As Boolean
+Private m_bEchoPrinted              As Boolean
+Private m_sPrinted                  As String
 
 '=========================================================================
 ' Properties
@@ -216,18 +248,38 @@ Property Get ExitCode() As Long
     ExitCode = m_lExitCode
 End Property
 
-Property Get LineCount() As Long
-    LineCount = UBound(m_aLines)
+'--- the first one is where the program starts, the others are those it imports
+Property Get FileCount() As Long
+    FileCount = m_lFiles
 End Property
 
-Property Get LineText(ByVal lLine As Long) As String
-    If lLine >= 1 And lLine <= UBound(m_aLines) Then
-        LineText = m_aLines(lLine)
+Property Get FileName(ByVal lFile As Long) As String
+    FileName = m_aFiles(lFile).Name
+End Property
+
+Property Get LineCount(Optional ByVal File As Long = 1) As Long
+    LineCount = UBound(m_aFiles(File).Lines)
+End Property
+
+Property Get LineText(ByVal lLine As Long, Optional ByVal File As Long = 1) As String
+    If lLine >= 1 And lLine <= UBound(m_aFiles(File).Lines) Then
+        LineText = m_aFiles(File).Lines(lLine)
     End If
 End Property
 
-Property Get SourceText() As String
-    SourceText = Join(m_aLines, vbCrLf)
+Property Get SourceText(Optional ByVal File As Long = 1) As String
+    SourceText = Join(m_aFiles(File).Lines, vbCrLf)
+End Property
+
+'--- what Debug.Print writes goes to the console at once
+Property Let EchoPrinted(ByVal bValue As Boolean)
+    m_bEchoPrinted = bValue
+End Property
+
+'--- what Debug.Print has written since the last call
+Property Get PrintedText() As String
+    PrintedText = m_sPrinted
+    m_sPrinted = vbNullString
 End Property
 
 '--- can be more than the frames that are available
@@ -241,6 +293,10 @@ End Property
 
 Property Get FrameName(ByVal lDepth As Long) As String
     FrameName = m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).Name
+End Property
+
+Property Get FrameFile(ByVal lDepth As Long) As Long
+    FrameFile = m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).File
 End Property
 
 '--- 0 if the line is no longer in the text
@@ -265,9 +321,14 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
     Dim lStart          As Long
     Dim lIdx            As Long
 
-    m_sFile = sFile
     m_bInline = Inline
-    ReDim m_aLines(1 To 1) As String
+    m_lFiles = 1
+    ReDim m_aFiles(1 To 1) As UcsFileType
+    m_aFiles(1).Name = sFile
+    ReDim m_aFiles(1).Lines(1 To 1) As String
+    m_lTypes = 0
+    ReDim m_aTypes(LNG_TYPE_FIRST To LNG_TYPE_FIRST + 31) As UcsTypeInfo
+    ReDim m_aTypeStates(LNG_TYPE_FIRST To LNG_TYPE_FIRST + 31) As UcsTypeStateType
     ReDim m_aVersions(1 To 64) As UcsVersionType
     ReDim m_aRoutines(1 To 64) As UcsRoutineType
     ReDim m_aGlobals(0 To 63) As UcsGlobalType
@@ -276,7 +337,7 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
         m_eState = ucsSesLost
         Exit Function
     End If
-    lStart = pvUpdateText(sText)
+    lStart = pvUpdateText(1, sText)
     If lStart <> 0 And m_eState = ucsSesStopped Then
         For lIdx = 1 To m_lRoutines
             If m_aRoutines(lIdx).Fresh = lStart Then
@@ -326,14 +387,14 @@ Public Sub EndSession()
 End Sub
 
 '--- UntilLine stops there once. Timeout in milliseconds pauses the program, as does a key
-Public Sub ContinueProgram(ByVal eMode As UcsRunModeEnum, Optional ByVal UntilLine As Long, Optional ByVal Timeout As Long)
+Public Sub ContinueProgram(ByVal eMode As UcsRunModeEnum, Optional ByVal UntilLine As Long, Optional ByVal UntilFile As Long = 1, Optional ByVal Timeout As Long)
     Dim uMessage        As UcsMessage
 
     If m_eState <> ucsSesStopped Then
         Exit Sub
     End If
     If UntilLine <> 0 Then
-        pvSendBreakpoints UntilLine:=UntilLine
+        pvSendBreakpoints UntilLine:=UntilLine, UntilFile:=UntilFile
     End If
     pvSetPauseFlag False
     StartMessage uMessage, ucsMsgResume
@@ -361,11 +422,11 @@ Public Function SetNextLine(ByVal lLine As Long) As Boolean
     SetNextLine = True
 End Function
 
-Public Function HasBreakpoint(ByVal lLine As Long) As Boolean
+Public Function HasBreakpoint(ByVal lLine As Long, Optional ByVal File As Long = 1) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lBreaks
-        If m_aBreaks(lIdx) = lLine Then
+        If m_aBreaks(lIdx).Line = lLine And m_aBreaks(lIdx).File = File Then
             HasBreakpoint = True
             Exit Function
         End If
@@ -373,11 +434,11 @@ Public Function HasBreakpoint(ByVal lLine As Long) As Boolean
 End Function
 
 '--- returns False if there is no statement on the line, unless Force is used
-Public Function ToggleBreakpoint(ByVal lLine As Long, Optional ByVal Force As Boolean) As Boolean
+Public Function ToggleBreakpoint(ByVal lLine As Long, Optional ByVal File As Long = 1, Optional ByVal Force As Boolean) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lBreaks
-        If m_aBreaks(lIdx) = lLine Then
+        If m_aBreaks(lIdx).Line = lLine And m_aBreaks(lIdx).File = File Then
             m_aBreaks(lIdx) = m_aBreaks(m_lBreaks)
             m_lBreaks = m_lBreaks - 1
             pvSendBreakpoints
@@ -385,21 +446,22 @@ Public Function ToggleBreakpoint(ByVal lLine As Long, Optional ByVal Force As Bo
             Exit Function
         End If
     Next
-    If Not HasStatement(lLine) And Not Force Then
+    If Not HasStatement(lLine, File:=File) And Not Force Then
         Exit Function
     End If
     m_lBreaks = m_lBreaks + 1
-    ReDim Preserve m_aBreaks(1 To m_lBreaks) As Long
-    m_aBreaks(m_lBreaks) = lLine
+    ReDim Preserve m_aBreaks(1 To m_lBreaks) As UcsBreakType
+    m_aBreaks(m_lBreaks).Line = lLine
+    m_aBreaks(m_lBreaks).File = File
     pvSendBreakpoints
     ToggleBreakpoint = True
 End Function
 
-Public Function HasStatement(ByVal lLine As Long) As Boolean
+Public Function HasStatement(ByVal lLine As Long, Optional ByVal File As Long = 1) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lRoutines
-        If Not m_aRoutines(lIdx).IsDeleted Then
+        If Not m_aRoutines(lIdx).IsDeleted And m_aRoutines(lIdx).File = File Then
             If m_aRoutines(lIdx).Source <> 0 Then
                 If pvFindLine(m_aRoutines(lIdx).Source, lLine) <> 0 Then
                     HasStatement = True
@@ -426,7 +488,7 @@ Public Function GetLocals(ByVal lDepth As Long) As Collection
         For lIdx = 0 To ReadLong(uMessage) - 1
             sValue = ReadText(uMessage)
             If LenB(.Locals(lIdx).Name) <> 0 Then
-                GetLocals.Add .Locals(lIdx).Name & " As " & GetTypeText(.Locals(lIdx).DataType) & " = " & sValue
+                GetLocals.Add .Locals(lIdx).Name & " As " & FormatTypeName(m_aTypes, .Locals(lIdx).DataType) & " = " & sValue
             End If
         Next
     End With
@@ -445,7 +507,7 @@ Public Function GetGlobals() As Collection
     For lIdx = 0 To ReadLong(uMessage) - 1
         sValue = ReadText(uMessage)
         If Not m_aGlobals(lIdx).IsDeleted Then
-            GetGlobals.Add m_aGlobals(lIdx).Name & " As " & GetTypeText(m_aGlobals(lIdx).DataType) & " = " & sValue
+            GetGlobals.Add pvGetUnitPrefix(m_aGlobals(lIdx).File) & m_aGlobals(lIdx).Name & " As " & FormatTypeName(m_aTypes, m_aGlobals(lIdx).DataType) & " = " & sValue
         End If
     Next
 End Function
@@ -453,34 +515,47 @@ End Function
 '--- an expression or a statement, with the variables of a frame. On failure the result is the error
 Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean) As Boolean
     Dim oCompiler       As cCompiler
-    Dim aSlots()        As Long
-    Dim sSource         As String
+    Dim lFile           As Long
+    Dim lLine           As Long
     Dim uProgram        As UcsProgram
+    Dim uMaps           As UcsMapsType
     Dim uProcedure      As UcsProcedure
+    Dim aSlots()        As Long
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
 
-    sSource = pvBuildEvaluate(lDepth, sText, IsStatement, aSlots)
     Set oCompiler = New cCompiler
-    oCompiler.CompileText m_sFile, SourceText & vbCrLf & sSource, Debugging:=True
+    pvAddTexts oCompiler, lDepth, sText, IsStatement, lFile, lLine
+    pvSetScope oCompiler, lDepth, sText
+    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
     oCompiler.frGetProgram uProgram
     For lIdx = 1 To uProgram.ProcedureCount
-        If uProgram.Procedures(lIdx).Name = STR_EVALUATE Then
+        If Right$(uProgram.Procedures(lIdx).Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
             uProcedure = uProgram.Procedures(lIdx)
         End If
     Next
     If uProcedure.CodeSize = 0 Or uProcedure.HasErrors Then
-        Result = pvFindEvaluateError(oCompiler)
+        Result = pvFindEvaluateError(oCompiler, uProgram, m_aFiles(lFile).Name, lLine)
         Exit Function
     End If
-    pvRenumberCalls uProcedure, uProgram
+    pvMapFiles oCompiler, uProgram, uMaps
+    pvMapTypes uProgram, uMaps, False
+    pvMapGlobals uProgram, uMaps
+    pvMapProcedures uProgram, uMaps
+    pvRenumberLocals uProcedure, uMaps
+    pvRenumberCode uProcedure, uProgram, uMaps
     If m_lEvaluateIndex = 0 Then
         m_lEvaluateIndex = pvAddVersion()
     End If
     StartMessage uMessage, ucsMsgEvaluate
     AddLong uMessage, lDepth
     AddLong uMessage, m_lEvaluateIndex
+    pvAddTypes uMessage
     AddProcedure uMessage, uProcedure
+    ReDim aSlots(0 To uProcedure.ParamCount) As Long
+    For lIdx = 0 To uProcedure.ParamCount - 1
+        aSlots(lIdx) = pvFindFrameSlot(lDepth, uProcedure.Locals(lIdx).Name)
+    Next
     pvAddMap uMessage, aSlots, 0, uProcedure.ParamCount
     pvSetPauseFlag False
     If Not pvSendCommand(uMessage) Then
@@ -502,10 +577,9 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
         Result = "Interrupted"
     End Select
 End Function
-
 '--- brings a new text into the program. Errors are in frGetDiagnostics, the program keeps running without them
-Public Sub ApplyText(sText As String)
-    pvUpdateText sText
+Public Sub ApplyText(sText As String, Optional ByVal File As Long = 1)
+    pvUpdateText File, sText
 End Sub
 
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
@@ -639,7 +713,7 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
             bReady = pvWaitMessage(0, PauseByKey:=Not m_bInline)
         End If
         If bReady Then
-            bReady = ReceivePipeMessage(m_hPipe, uMessage)
+            bReady = pvReceiveAnswer(uMessage)
         End If
     End If
     If Not bReady Then
@@ -656,6 +730,29 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
         m_lFrames = 0
         m_lFrameTotal = 0
     End Select
+End Function
+
+'--- takes what Debug.Print writes in the meantime. The program waits until it is shown
+Private Function pvReceiveAnswer(uMessage As UcsMessage) As Boolean
+    Dim sText           As String
+
+    Do
+        If Not ReceivePipeMessage(m_hPipe, uMessage) Then
+            Exit Function
+        End If
+        If ReadLong(uMessage) <> ucsMsgPrinted Then
+            uMessage.Position = 0
+            pvReceiveAnswer = True
+            Exit Function
+        End If
+        sText = ReadText(uMessage)
+        If m_bEchoPrinted Then
+            WriteOutput sText
+        Else
+            m_sPrinted = m_sPrinted & sText
+        End If
+        StartMessage uMessage, ucsMsgPrinted
+    Loop While SendPipeMessage(m_hPipe, uMessage) And pvWaitMessage(0, PauseByKey:=Not m_bInline)
 End Function
 
 Private Sub pvReadStop(uMessage As UcsMessage)
@@ -677,7 +774,7 @@ Private Sub pvReadStop(uMessage As UcsMessage)
     Next
 End Sub
 
-Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long)
+Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long, Optional ByVal UntilFile As Long)
     Dim uList           As UcsMessage
     Dim lCount          As Long
     Dim lIdx            As Long
@@ -688,10 +785,10 @@ Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long)
     End If
     ClearMessage uList
     For lIdx = 1 To m_lBreaks
-        pvAddBreakpoint uList, lCount, m_aBreaks(lIdx)
+        pvAddBreakpoint uList, lCount, m_aBreaks(lIdx).File, m_aBreaks(lIdx).Line
     Next
     If UntilLine <> 0 Then
-        pvAddBreakpoint uList, lCount, UntilLine
+        pvAddBreakpoint uList, lCount, UntilFile, UntilLine
     End If
     StartMessage uMessage, ucsMsgSetBreakpoints
     AddLong uMessage, lCount
@@ -701,12 +798,12 @@ Private Sub pvSendBreakpoints(Optional ByVal UntilLine As Long)
     End If
 End Sub
 
-Private Sub pvAddBreakpoint(uList As UcsMessage, lCount As Long, ByVal lLine As Long)
+Private Sub pvAddBreakpoint(uList As UcsMessage, lCount As Long, ByVal lFile As Long, ByVal lLine As Long)
     Dim lIdx            As Long
     Dim lStatement      As Long
 
     For lIdx = 1 To m_lRoutines
-        If Not m_aRoutines(lIdx).IsDeleted And Not m_aRoutines(lIdx).HasErrors And m_aRoutines(lIdx).Index <> 0 Then
+        If Not m_aRoutines(lIdx).IsDeleted And Not m_aRoutines(lIdx).HasErrors And m_aRoutines(lIdx).Index <> 0 And m_aRoutines(lIdx).File = lFile Then
             lStatement = pvFindLine(m_aRoutines(lIdx).Index, lLine)
             If lStatement <> 0 Then
                 AddLong uList, m_aRoutines(lIdx).Index
@@ -736,43 +833,60 @@ End Function
 '--- live editing
 
 '--- returns the number of the start procedure in the compiled program
-Private Function pvUpdateText(sText As String) As Long
+Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     Dim aNew()          As String
     Dim aWeights()      As Long
     Dim aMap()          As Long
     Dim oCompiler       As cCompiler
-    Dim uProgram        As UcsProgram
-    Dim aGood()         As Boolean
     Dim lIdx            As Long
+    Dim uProgram        As UcsProgram
+    Dim uMaps           As UcsMapsType
+    Dim aGood()         As Boolean
 
+    m_lEdited = lFile
     SplitLines sText, aNew
-    ReDim aMap(0 To UBound(m_aLines)) As Long
+    ReDim aMap(0 To UBound(m_aFiles(lFile).Lines)) As Long
     pvGetWeights aWeights
-    MapLines m_aLines, 1, UBound(m_aLines), aNew, 1, UBound(aNew), aWeights, aMap
+    MapLines m_aFiles(lFile).Lines, 1, UBound(m_aFiles(lFile).Lines), aNew, 1, UBound(aNew), aWeights, aMap
     Set oCompiler = New cCompiler
-    oCompiler.CompileText m_sFile, Join(aNew, vbCrLf), Debugging:=True
+    For lIdx = 1 To m_lFiles
+        oCompiler.frAddText m_aFiles(lIdx).Name, IIf(lIdx = lFile, Join(aNew, vbCrLf), SourceText(File:=lIdx))
+    Next
+    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
     oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
     pvClearPatch
+    pvMapFiles oCompiler, uProgram, uMaps
+    For lIdx = 1 To m_uDiags.Count
+        m_uDiags.Items(lIdx).File = uMaps.Files(m_uDiags.Items(lIdx).File)
+    Next
+    pvMapTypes uProgram, uMaps, True
+    For lIdx = 1 To uProgram.ProcedureCount
+        pvRenumberLocals uProgram.Procedures(lIdx), uMaps
+    Next
     pvMatchRoutines uProgram, aNew, aWeights, aMap
-    m_aLines = aNew
+    m_aFiles(lFile).Lines = aNew
     pvMoveLines aMap
     pvReviveRoutines uProgram
     pvUpdateGlobals uProgram
+    pvMapGlobals uProgram, uMaps
     '--- all procedures get their numbers before the calls to them are changed
     ReDim aGood(0 To m_lRoutines) As Boolean
+    ReDim uMaps.Procedures(0 To uProgram.ProcedureCount) As Long
     For lIdx = 1 To m_lRoutines
         If m_aRoutines(lIdx).Fresh <> 0 Then
             aGood(lIdx) = pvAssignVersion(lIdx, uProgram.Procedures(m_aRoutines(lIdx).Fresh))
+            uMaps.Procedures(m_aRoutines(lIdx).Fresh) = m_aRoutines(lIdx).Index
         End If
     Next
+    pvUpdateMethods uProgram, uMaps
     For lIdx = 1 To m_lRoutines
         If m_aRoutines(lIdx).Fresh <> 0 Then
             If uProgram.Procedures(m_aRoutines(lIdx).Fresh).HasErrors Then
                 pvBreakRoutine lIdx, uProgram.Procedures(m_aRoutines(lIdx).Fresh), aGood(lIdx)
             Else
-                pvRenumberCalls uProgram.Procedures(m_aRoutines(lIdx).Fresh), uProgram
+                pvRenumberCode uProgram.Procedures(m_aRoutines(lIdx).Fresh), uProgram, uMaps
                 pvReplaceRoutine lIdx, uProgram.Procedures(m_aRoutines(lIdx).Fresh), aGood(lIdx)
             End If
         ElseIf m_aRoutines(lIdx).HasErrors And Not m_aRoutines(lIdx).IsDeleted Then
@@ -782,16 +896,538 @@ Private Function pvUpdateText(sText As String) As Long
     pvSendPatch
 End Function
 
+'--- numbers
+
+'--- files that are new in the program are added
+Private Sub pvMapFiles(oCompiler As cCompiler, uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim lIdx            As Long
+    Dim lFile           As Long
+
+    ReDim uMaps.Files(0 To UBound(uProgram.Files)) As Long
+    For lIdx = 1 To UBound(uProgram.Files)
+        For lFile = 1 To m_lFiles
+            If StrComp(m_aFiles(lFile).Name, uProgram.Files(lIdx), vbTextCompare) = 0 Then
+                Exit For
+            End If
+        Next
+        If lFile > m_lFiles Then
+            m_lFiles = lFile
+            ReDim Preserve m_aFiles(1 To m_lFiles) As UcsFileType
+            m_aFiles(lFile).Name = uProgram.Files(lIdx)
+            SplitLines oCompiler.frGetText(lIdx), m_aFiles(lFile).Lines
+        End If
+        uMaps.Files(lIdx) = lFile
+    Next
+    For lIdx = 1 To uProgram.ProcedureCount
+        uProgram.Procedures(lIdx).File = uMaps.Files(uProgram.Procedures(lIdx).File)
+    Next
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        uProgram.Globals(lIdx).File = uMaps.Files(uProgram.Globals(lIdx).File)
+    Next
+    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
+        uProgram.Types(lIdx).File = uMaps.Files(uProgram.Types(lIdx).File)
+    Next
+End Sub
+
+'--- how a variable of another file is written, if it has the usual prefix
+Private Function pvGetUnitPrefix(ByVal lFile As Long) As String
+    If lFile > 1 Then
+        pvGetUnitPrefix = Mid$(m_aFiles(lFile).Name, InStrRev(m_aFiles(lFile).Name, "\") + 1)
+        If InStrRev(pvGetUnitPrefix, ".") > 1 Then
+            pvGetUnitPrefix = Left$(pvGetUnitPrefix, InStrRev(pvGetUnitPrefix, ".") - 1)
+        End If
+        pvGetUnitPrefix = pvGetUnitPrefix & "."
+    End If
+End Function
+
+'--- bUpdate changes the classes too, otherwise they are only found
+Private Sub pvMapTypes(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal bUpdate As Boolean)
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    ReDim uMaps.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount) As Long
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
+        pvMapType uProgram, uMaps, eType
+    Next
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        uProgram.Globals(lIdx).DataType = pvMapType(uProgram, uMaps, uProgram.Globals(lIdx).DataType)
+    Next
+    If bUpdate Then
+        For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
+            If uProgram.Types(eType).Kind = ucsKndClass Then
+                pvUpdateClass uProgram, uMaps, eType
+            End If
+        Next
+    End If
+End Sub
+
+Private Function pvMapType(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    Dim uType           As UcsTypeInfo
+    Dim eFound          As UcsDataTypeEnum
+
+    pvMapType = eType
+    If eType < LNG_TYPE_FIRST Then
+        Exit Function
+    ElseIf uMaps.Types(eType) <> 0 Then
+        pvMapType = uMaps.Types(eType)
+        Exit Function
+    End If
+    uType = uProgram.Types(eType)
+    If uType.Kind = ucsKndArray Then
+        uType.ElementType = pvMapType(uProgram, uMaps, uType.ElementType)
+    End If
+    eFound = pvFindType(uType)
+    If uType.Kind = ucsKndRecord Then
+        pvMapRecord uProgram, uMaps, uType, eFound
+    End If
+    If eFound = ucsTypNone Then
+        If uType.Kind = ucsKndClass Then
+            '--- the fields come later, because they can have any type
+            uType.FieldCount = 0
+            uType.MethodCount = 0
+            uType.Size = 0
+        End If
+        eFound = pvAddType(uType)
+    End If
+    uMaps.Types(eType) = eFound
+    pvMapType = eFound
+End Function
+
+Private Function pvAddType(uType As UcsTypeInfo) As UcsDataTypeEnum
+    pvAddType = LNG_TYPE_FIRST + m_lTypes
+    If pvAddType > UBound(m_aTypes) Then
+        ReDim Preserve m_aTypes(LNG_TYPE_FIRST To LNG_TYPE_FIRST + 2 * m_lTypes) As UcsTypeInfo
+        ReDim Preserve m_aTypeStates(LNG_TYPE_FIRST To LNG_TYPE_FIRST + 2 * m_lTypes) As UcsTypeStateType
+    End If
+    m_lTypes = m_lTypes + 1
+    m_aTypes(pvAddType) = uType
+    m_aTypeStates(pvAddType).IsOld = False
+    m_aTypeStates(pvAddType).IsDirty = True
+    m_aTypeStates(pvAddType).Levels = 0
+End Function
+
+'--- a UDT or a class is found by its name, others by what they are
+Private Function pvFindType(uType As UcsTypeInfo) As UcsDataTypeEnum
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    pvFindType = ucsTypNone
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_lTypes - 1
+        If m_aTypes(eType).Kind = uType.Kind And Not m_aTypeStates(eType).IsOld Then
+            Select Case uType.Kind
+            Case ucsKndArray
+                If m_aTypes(eType).ElementType = uType.ElementType And m_aTypes(eType).DimCount = uType.DimCount Then
+                    For lIdx = 0 To 2 * uType.DimCount - 1
+                        If m_aTypes(eType).Bounds(lIdx) <> uType.Bounds(lIdx) Then
+                            Exit For
+                        End If
+                    Next
+                    If lIdx = 2 * uType.DimCount Then
+                        pvFindType = eType
+                    End If
+                End If
+            Case ucsKndFixedString
+                If m_aTypes(eType).Length = uType.Length Then
+                    pvFindType = eType
+                End If
+            Case ucsKndExternal
+                If m_aTypes(eType).Name = uType.Name Then
+                    pvFindType = eType
+                End If
+            Case Else
+                If m_aTypes(eType).File = uType.File And StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 Then
+                    pvFindType = eType
+                End If
+            End Select
+            If pvFindType <> ucsTypNone Then
+                Exit Function
+            End If
+        End If
+    Next
+End Function
+
+'--- a UDT with other fields becomes a new type, and the values are moved to it. While the text has errors the
+'--- fields that seem to be missing are kept
+Private Sub pvMapRecord(uProgram As UcsProgram, uMaps As UcsMapsType, uType As UcsTypeInfo, eFound As UcsDataTypeEnum)
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim eNew            As UcsDataTypeEnum
+    Dim lField          As Long
+
+    For lIdx = 1 To uType.FieldCount
+        uType.Fields(lIdx).DataType = pvMapType(uProgram, uMaps, uType.Fields(lIdx).DataType)
+        If uType.Fields(lIdx).DataType <> ucsTypNone Then
+            lCount = lCount + 1
+            uType.Fields(lCount) = uType.Fields(lIdx)
+        End If
+    Next
+    uType.FieldCount = lCount
+    If eFound <> ucsTypNone And m_uDiags.Count > 0 Then
+        For lIdx = 1 To m_aTypes(eFound).FieldCount
+            If pvFindField(uType, m_aTypes(eFound).Fields(lIdx).Name) = 0 And Not pvIsOldType(m_aTypes(eFound).Fields(lIdx).DataType) Then
+                uType.FieldCount = uType.FieldCount + 1
+                ReDim Preserve uType.Fields(1 To uType.FieldCount) As UcsFieldType
+                uType.Fields(uType.FieldCount) = m_aTypes(eFound).Fields(lIdx)
+            End If
+        Next
+    End If
+    If eFound <> ucsTypNone Then
+        If uType.FieldCount = m_aTypes(eFound).FieldCount Then
+            For lIdx = 1 To uType.FieldCount
+                lField = lIdx
+                If m_uDiags.Count > 0 Then
+                    lField = pvFindField(m_aTypes(eFound), uType.Fields(lIdx).Name)
+                End If
+                If lField = 0 Then
+                    Exit For
+                ElseIf uType.Fields(lIdx).DataType <> m_aTypes(eFound).Fields(lField).DataType Or StrComp(uType.Fields(lIdx).Name, m_aTypes(eFound).Fields(lField).Name, vbTextCompare) <> 0 Then
+                    Exit For
+                End If
+            Next
+            If lIdx > uType.FieldCount Then
+                Exit Sub
+            End If
+        End If
+    End If
+    eNew = pvAddType(uType)
+    CalcLayout m_aTypes, eNew
+    If eFound <> ucsTypNone Then
+        m_aTypeStates(eFound).IsOld = True
+    End If
+    eFound = eNew
+End Sub
+
+Private Function pvIsOldType(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetTypeKind(m_aTypes, eType) = ucsKndArray Then
+        pvIsOldType = pvIsOldType(m_aTypes(eType).ElementType)
+    ElseIf eType >= LNG_TYPE_FIRST Then
+        pvIsOldType = m_aTypeStates(eType).IsOld
+    End If
+End Function
+
+'--- True for a UDT that was replaced by the other one, or for arrays of them
+Private Function pvIsSuccessor(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum) As Boolean
+    If eOld = eNew Then
+        pvIsSuccessor = True
+    ElseIf GetTypeKind(m_aTypes, eOld) = ucsKndRecord And GetTypeKind(m_aTypes, eNew) = ucsKndRecord Then
+        pvIsSuccessor = (m_aTypes(eOld).File = m_aTypes(eNew).File And StrComp(m_aTypes(eOld).Path, m_aTypes(eNew).Path, vbTextCompare) = 0)
+    ElseIf GetTypeKind(m_aTypes, eOld) = ucsKndArray And GetTypeKind(m_aTypes, eNew) = ucsKndArray Then
+        pvIsSuccessor = pvIsSuccessor(m_aTypes(eOld).ElementType, m_aTypes(eNew).ElementType)
+    End If
+End Function
+
+'--- the last one, because a deleted field can have the same name as a new one
+Private Function pvFindField(uType As UcsTypeInfo, sName As String) As Long
+    Dim lIdx            As Long
+
+    For lIdx = uType.FieldCount To 1 Step -1
+        If StrComp(uType.Fields(lIdx).Name, sName, vbTextCompare) = 0 Then
+            pvFindField = lIdx
+            If Not uType.Fields(lIdx).IsDeleted Then
+                Exit For
+            End If
+        End If
+    Next
+End Function
+
+'--- the fields of a class keep their places. New and retyped ones follow in a separate block, so that objects that
+'--- exist already can get it
+Private Sub pvUpdateClass(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal eType As UcsDataTypeEnum)
+    Dim eClass          As UcsDataTypeEnum
+    Dim bFirst          As Boolean
+    Dim aKeep()         As Boolean
+    Dim lIdx            As Long
+    Dim uField          As UcsFieldType
+    Dim lField          As Long
+    Dim lOffset         As Long
+
+    eClass = uMaps.Types(eType)
+    With m_aTypes(eClass)
+        bFirst = (m_aTypeStates(eClass).Levels = 0 And .FieldCount = 0)
+        ReDim Preserve .Fields(1 To .FieldCount + uProgram.Types(eType).FieldCount + 1) As UcsFieldType
+        ReDim aKeep(1 To UBound(.Fields)) As Boolean
+        For lIdx = 1 To uProgram.Types(eType).FieldCount
+            uField = uProgram.Types(eType).Fields(lIdx)
+            uField.DataType = pvMapType(uProgram, uMaps, uField.DataType)
+            lField = pvFindClassField(m_aTypes(eClass), uField)
+            If uField.DataType = ucsTypNone Then
+                '--- an error, the old field stays as it is
+                lField = pvFindField(m_aTypes(eClass), uField.Name)
+            ElseIf lField = 0 Then
+                If Not bFirst Then
+                    uField.Level = m_aTypeStates(eClass).Levels + 1
+                    uField.Source = pvFindField(m_aTypes(eClass), uField.Name)
+                    uField.Offset = lOffset
+                End If
+                lOffset = uField.Offset + 4
+                If GetTypeKind(m_aTypes, uField.DataType) <> ucsKndArray Then
+                    lOffset = uField.Offset + ((GetTypeSize(m_aTypes, uField.DataType) + 3) \ 4) * 4
+                End If
+                .FieldCount = .FieldCount + 1
+                lField = .FieldCount
+                .Fields(lField) = uField
+            End If
+            If lField <> 0 Then
+                aKeep(lField) = True
+                .Fields(lField).IsPublic = uField.IsPublic
+                .Fields(lField).IsDeleted = False
+            End If
+        Next
+        For lIdx = 1 To .FieldCount
+            If Not aKeep(lIdx) And (m_uDiags.Count = 0 Or pvIsReplaced(m_aTypes(eClass), lIdx)) Then
+                .Fields(lIdx).IsDeleted = True
+            End If
+        Next
+        If bFirst Then
+            .Size = lOffset
+        ElseIf lOffset > 0 Then
+            m_aTypeStates(eClass).Levels = m_aTypeStates(eClass).Levels + 1
+        End If
+    End With
+End Sub
+
+'--- a field with the same name and type, also one that was deleted earlier
+Private Function pvFindClassField(uType As UcsTypeInfo, uField As UcsFieldType) As Long
+    Dim lIdx            As Long
+
+    For lIdx = uType.FieldCount To 1 Step -1
+        If uType.Fields(lIdx).DataType = uField.DataType And StrComp(uType.Fields(lIdx).Name, uField.Name, vbTextCompare) = 0 Then
+            pvFindClassField = lIdx
+            Exit For
+        End If
+    Next
+End Function
+
+Private Function pvIsReplaced(uType As UcsTypeInfo, ByVal lField As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = lField + 1 To uType.FieldCount
+        If uType.Fields(lIdx).Source = lField Then
+            pvIsReplaced = True
+            Exit For
+        End If
+    Next
+End Function
+
+'--- the procedures of the classes, after all of them have their numbers
+Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
+        If uProgram.Types(eType).Kind = ucsKndClass Then
+            With m_aTypes(uMaps.Types(eType))
+                .MethodCount = uProgram.Types(eType).MethodCount
+                .Methods = uProgram.Types(eType).Methods
+                For lIdx = 1 To .MethodCount
+                    .Methods(lIdx).Procedure = uMaps.Procedures(.Methods(lIdx).Procedure)
+                Next
+                .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
+                .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)
+            End With
+            m_aTypeStates(uMaps.Types(eType)).IsDirty = True
+        End If
+    Next
+End Sub
+
+'--- the types that the program does not have yet
+Private Sub pvAddTypes(uMessage As UcsMessage)
+    Dim eType           As UcsDataTypeEnum
+    Dim lCount          As Long
+
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_lTypes - 1
+        lCount = lCount - m_aTypeStates(eType).IsDirty
+    Next
+    AddLong uMessage, lCount
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_lTypes - 1
+        If m_aTypeStates(eType).IsDirty Then
+            AddLong uMessage, eType
+            AddTypeInfo uMessage, m_aTypes(eType)
+            m_aTypeStates(eType).IsDirty = False
+        End If
+    Next
+End Sub
+
+Private Sub pvMapGlobals(uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim lIdx            As Long
+
+    ReDim uMaps.Globals(0 To uProgram.GlobalCount) As Long
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        uMaps.Globals(lIdx) = pvFindGlobal(uProgram.Globals(lIdx).Name, uProgram.Globals(lIdx).File)
+    Next
+End Sub
+
+Private Sub pvMapProcedures(uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim lIdx            As Long
+    Dim lRoutine        As Long
+    Dim lCount          As Long
+
+    ReDim uMaps.Procedures(0 To uProgram.ProcedureCount) As Long
+    For lIdx = 1 To uProgram.ProcedureCount
+        '--- they are in almost the same order
+        For lCount = 1 To m_lRoutines
+            lRoutine = lRoutine Mod m_lRoutines + 1
+            If Not m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Name = uProgram.Procedures(lIdx).Name And m_aRoutines(lRoutine).File = uProgram.Procedures(lIdx).File Then
+                uMaps.Procedures(lIdx) = m_aRoutines(lRoutine).Index
+                Exit For
+            End If
+        Next
+    Next
+End Sub
+
+Private Sub pvRenumberLocals(uProcedure As UcsProcedure, uMaps As UcsMapsType)
+    Dim lIdx            As Long
+
+    For lIdx = 0 To uProcedure.LocalCount - 1
+        If uProcedure.Locals(lIdx).DataType >= LNG_TYPE_FIRST Then
+            uProcedure.Locals(lIdx).DataType = uMaps.Types(uProcedure.Locals(lIdx).DataType)
+        End If
+    Next
+End Sub
+
+'--- from the numbers of the compiled program to those of the session
+Private Sub pvRenumberCode(uProcedure As UcsProcedure, uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim lPos            As Long
+    Dim lValue          As Long
+
+    With uProcedure
+        Do While lPos < .CodeSize
+            lValue = .Code(lPos + 1)
+            Select Case GetOpcodeOperand(.Code(lPos))
+            Case ucsOpdNone
+                lPos = lPos - 1
+            Case ucsOpdGlobal
+                .Code(lPos + 1) = uMaps.Globals(lValue)
+            Case ucsOpdProc
+                .Code(lPos + 1) = uMaps.Procedures(lValue)
+            Case ucsOpdType
+                If lValue >= LNG_TYPE_FIRST Then
+                    .Code(lPos + 1) = uMaps.Types(lValue)
+                End If
+            Case ucsOpdField
+                .Code(lPos + 1) = pvMapField(uProgram, uMaps, lValue \ LNG_TYPE_FACTOR, lValue Mod LNG_TYPE_FACTOR)
+            End Select
+            lPos = lPos + 2
+        Loop
+    End With
+End Sub
+
+Private Function pvMapField(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal eType As UcsDataTypeEnum, ByVal lField As Long) As Long
+    pvMapField = uMaps.Types(eType) * LNG_TYPE_FACTOR + pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name)
+End Function
+
+'--- the text of the files, with a procedure for Evaluate in one of them. In a class it stands before the end
+Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lDepth As Long, sText As String, ByVal bStatement As Boolean, lFile As Long, lLine As Long)
+    Dim sSource         As String
+    Dim lIdx            As Long
+    Dim aLines()        As String
+
+    sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
+    If bStatement Then
+        sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
+    End If
+    With m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine)
+        lFile = .File
+        aLines = m_aFiles(lFile).Lines
+        lLine = UBound(aLines) + 1
+        If Not .IsDeleted And pvHasMe(lDepth) Then
+            For lIdx = .StartLine To UBound(aLines)
+                If LCase$(Trim$(aLines(lIdx))) Like "end class*" Then
+                    aLines(lIdx) = sSource & vbCrLf & aLines(lIdx)
+                    lLine = lIdx
+                    Exit For
+                End If
+            Next
+        End If
+    End With
+    If lLine > UBound(aLines) Then
+        ReDim Preserve aLines(1 To lLine) As String
+        aLines(lLine) = sSource
+    End If
+    For lIdx = 1 To m_lFiles
+        If lIdx = lFile Then
+            oCompiler.frAddText m_aFiles(lIdx).Name, Join(aLines, vbCrLf)
+        Else
+            oCompiler.frAddText m_aFiles(lIdx).Name, SourceText(File:=lIdx)
+        End If
+    Next
+End Sub
+
+Private Function pvHasMe(ByVal lDepth As Long) As Boolean
+    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+        If .ParamCount > 0 Then
+            pvHasMe = (.Locals(0).Name = STR_ME)
+        End If
+    End With
+End Function
+
+'--- the variables of the frame. Those of a UDT that was replaced can be used after the call has moved to new code
+Private Sub pvSetScope(oCompiler As cCompiler, ByVal lDepth As Long, sText As String)
+    Dim aLocals()       As UcsVariable
+    Dim lIdx            As Long
+    Dim lCount          As Long
+    Dim aNames()        As String
+
+    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+        ReDim aLocals(0 To .LocalCount) As UcsVariable
+        For lIdx = 0 To .LocalCount - 1
+            '--- in a call of the function itself its name is not the result
+            If LenB(.Locals(lIdx).Name) <> 0 And .Locals(lIdx).Name <> STR_ME And (lIdx <> .ResultSlot Or InStr(1, sText, .Locals(lIdx).Name & "(", vbTextCompare) = 0) Then
+                If Not pvIsOldType(.Locals(lIdx).DataType) Then
+                    aLocals(lCount) = .Locals(lIdx)
+                    lCount = lCount + 1
+                End If
+            End If
+        Next
+    End With
+    ReDim aNames(0 To m_lFiles) As String
+    For lIdx = 1 To m_lFiles
+        aNames(lIdx) = m_aFiles(lIdx).Name
+    Next
+    oCompiler.frSetScope m_aTypes, aNames, aLocals, lCount
+End Sub
+
+Private Function pvFindFrameSlot(ByVal lDepth As Long, sName As String) As Long
+    Dim lIdx            As Long
+
+    With m_aVersions(m_aFrames(lDepth).Version).Procedure
+        For lIdx = 0 To .LocalCount - 1
+            If StrComp(.Locals(lIdx).Name, sName, vbTextCompare) = 0 Then
+                pvFindFrameSlot = lIdx
+                Exit For
+            End If
+        Next
+    End With
+End Function
+
+Private Function pvFindEvaluateError(oCompiler As cCompiler, uProgram As UcsProgram, sFile As String, ByVal lLine As Long) As String
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+
+    pvFindEvaluateError = "Cannot be calculated here"
+    oCompiler.frGetDiagnostics uDiags
+    For lIdx = uDiags.Count To 1 Step -1
+        If uDiags.Items(lIdx).Line >= lLine And uDiags.Items(lIdx).Line <= lLine + 2 And uProgram.Files(uDiags.Items(lIdx).File) = sFile Then
+            pvFindEvaluateError = uDiags.Items(lIdx).Text
+        End If
+    Next
+End Function
+
+'--- matching procedures and variables
 '--- lines that matter more when it is not clear which one was kept
 Private Sub pvGetWeights(aWeights() As Long)
     Dim lIdx            As Long
 
-    ReDim aWeights(0 To UBound(m_aLines)) As Long
+    ReDim aWeights(0 To UBound(m_aFiles(m_lEdited).Lines)) As Long
     For lIdx = 1 To m_lBreaks
-        aWeights(m_aBreaks(lIdx)) = 1
+        If m_aBreaks(lIdx).File = m_lEdited Then
+            aWeights(m_aBreaks(lIdx).Line) = 1
+        End If
     Next
     For lIdx = m_lFrames - 1 To 0 Step -1
-        aWeights(FrameLine(lIdx)) = 2 + Abs(lIdx = 0)
+        If FrameFile(lIdx) = m_lEdited Then
+            aWeights(FrameLine(lIdx)) = 2 + Abs(lIdx = 0)
+        End If
     Next
 End Sub
 
@@ -810,6 +1446,7 @@ Private Sub pvSendPatch()
     Dim uMessage        As UcsMessage
 
     StartMessage uMessage, ucsMsgPatch
+    pvAddTypes uMessage
     With m_uPatch
         AddLong uMessage, .GlobalCount
         AddMessage uMessage, .Globals
@@ -837,20 +1474,21 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
     For lRoutine = 1 To m_lRoutines
         m_aRoutines(lRoutine).Fresh = 0
         If Not m_aRoutines(lRoutine).IsDeleted Then
-            For lFresh = 1 To uProgram.ProcedureCount
-                If LCase$(uProgram.Procedures(lFresh).Name) = LCase$(m_aRoutines(lRoutine).Name) Then
-                    m_aRoutines(lRoutine).Fresh = lFresh
-                    aFound(lFresh) = True
-                    Exit For
-                End If
-            Next
+            lFresh = pvFindProcedure(uProgram, m_aRoutines(lRoutine), lFresh)
+            If lFresh <> 0 Then
+                m_aRoutines(lRoutine).Fresh = lFresh
+                aFound(lFresh) = True
+            End If
         End If
     Next
     For lRoutine = 1 To m_lRoutines
         If Not m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Fresh = 0 Then
-            lLine = aMap(m_aRoutines(lRoutine).StartLine)
+            lLine = m_aRoutines(lRoutine).StartLine
+            If m_aRoutines(lRoutine).File = m_lEdited Then
+                lLine = aMap(lLine)
+            End If
             For lFresh = 1 To uProgram.ProcedureCount
-                If Not aFound(lFresh) And lLine <> 0 And uProgram.Procedures(lFresh).StartLine = lLine Then
+                If Not aFound(lFresh) And lLine <> 0 And uProgram.Procedures(lFresh).StartLine = lLine And uProgram.Procedures(lFresh).File = m_aRoutines(lRoutine).File Then
                     m_aRoutines(lRoutine).Fresh = lFresh
                     aFound(lFresh) = True
                     Exit For
@@ -858,10 +1496,12 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
             Next
             If m_aRoutines(lRoutine).Fresh = 0 Then
                 '--- an error in its first line is not a reason to lose a procedure
-                If pvHasErrorOnLine(lLine) Then
+                If pvHasErrorOnLine(lLine, m_aRoutines(lRoutine).File) Then
                     m_aRoutines(lRoutine).HasErrors = True
                     m_aRoutines(lRoutine).StartLine = lLine
-                    m_aRoutines(lRoutine).EndLine = aMap(m_aRoutines(lRoutine).EndLine)
+                    If m_aRoutines(lRoutine).File = m_lEdited Then
+                        m_aRoutines(lRoutine).EndLine = aMap(m_aRoutines(lRoutine).EndLine)
+                    End If
                 Else
                     pvDeleteRoutine lRoutine
                 End If
@@ -871,13 +1511,13 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
     '--- the latest one of the same name comes back
     For lRoutine = m_lRoutines To 1 Step -1
         If m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Fresh = 0 Then
-            For lFresh = 1 To uProgram.ProcedureCount
-                If Not aFound(lFresh) And LCase$(uProgram.Procedures(lFresh).Name) = LCase$(m_aRoutines(lRoutine).Name) Then
+            lFresh = pvFindProcedure(uProgram, m_aRoutines(lRoutine), 0)
+            If lFresh <> 0 Then
+                If Not aFound(lFresh) Then
                     m_aRoutines(lRoutine).Fresh = lFresh
                     aFound(lFresh) = True
-                    Exit For
                 End If
-            Next
+            End If
         End If
     Next
     For lFresh = 1 To uProgram.ProcedureCount
@@ -896,14 +1536,30 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
     Next
 End Sub
 
+'--- the search starts after lStart, because most of them are in the same order
+Private Function pvFindProcedure(uProgram As UcsProgram, uRoutine As UcsRoutineType, ByVal lStart As Long) As Long
+    Dim lCount          As Long
+
+    For lCount = 1 To uProgram.ProcedureCount
+        lStart = lStart Mod uProgram.ProcedureCount + 1
+        If uProgram.Procedures(lStart).File = uRoutine.File Then
+            If StrComp(uProgram.Procedures(lStart).Name, uRoutine.Name, vbTextCompare) = 0 Then
+                pvFindProcedure = lStart
+                Exit For
+            End If
+        End If
+    Next
+End Function
+
 Private Sub pvUpdateRoutine(uRoutine As UcsRoutineType, uProcedure As UcsProcedure, aNew() As String, aWeights() As Long, aMap() As Long)
-    If uRoutine.StartLine > 0 And uRoutine.EndLine >= uRoutine.StartLine And Not uRoutine.IsDeleted Then
+    If uRoutine.File = m_lEdited And uRoutine.StartLine > 0 And uRoutine.EndLine >= uRoutine.StartLine And Not uRoutine.IsDeleted Then
         '--- a procedure that was moved keeps its lines
         If aMap(uRoutine.StartLine) <> uProcedure.StartLine Then
-            MapLines m_aLines, uRoutine.StartLine, uRoutine.EndLine, aNew, uProcedure.StartLine, uProcedure.EndLine, aWeights, aMap
+            MapLines m_aFiles(m_lEdited).Lines, uRoutine.StartLine, uRoutine.EndLine, aNew, uProcedure.StartLine, uProcedure.EndLine, aWeights, aMap
         End If
     End If
     uRoutine.Name = uProcedure.Name
+    uRoutine.File = uProcedure.File
     uRoutine.StartLine = uProcedure.StartLine
     uRoutine.EndLine = uProcedure.EndLine
 End Sub
@@ -928,7 +1584,7 @@ Private Sub pvDeleteRoutine(ByVal lRoutine As Long)
         End If
         ReDim .Text(0 To lCount) As String
         For lIdx = 1 To lCount
-            .Text(lIdx) = m_aLines(lOffset + lIdx)
+            .Text(lIdx) = m_aFiles(.File).Lines(lOffset + lIdx)
         Next
     End With
     For lIdx = 1 To m_lVersions
@@ -962,7 +1618,7 @@ Private Sub pvReviveRoutines(uProgram As UcsProgram)
                 ReDim aWeights(0 To UBound(.Text)) As Long
                 ReDim aMap(0 To UBound(.Text)) As Long
                 aMap(0) = .StartLine
-                MapLines .Text, 1, UBound(.Text), m_aLines, .StartLine, .EndLine, aWeights, aMap
+                MapLines .Text, 1, UBound(.Text), m_aFiles(.File).Lines, .StartLine, .EndLine, aWeights, aMap
                 MarkDeletedLines aMap
                 aMap(0) = -.StartLine
             End With
@@ -977,11 +1633,11 @@ Private Sub pvReviveRoutines(uProgram As UcsProgram)
     Next
 End Sub
 
-Private Function pvHasErrorOnLine(ByVal lLine As Long) As Boolean
+Private Function pvHasErrorOnLine(ByVal lLine As Long, ByVal lFile As Long) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_uDiags.Count
-        If m_uDiags.Items(lIdx).Line = lLine Then
+        If m_uDiags.Items(lIdx).Line = lLine And m_uDiags.Items(lIdx).File = lFile Then
             pvHasErrorOnLine = True
         End If
     Next
@@ -1001,18 +1657,24 @@ Private Sub pvMoveLines(aMap() As Long)
         End If
     Next
     For lIdx = 1 To m_lBreaks
-        If aMap(m_aBreaks(lIdx)) > 0 Then
+        If m_aBreaks(lIdx).File <> m_lEdited Then
             lCount = lCount + 1
-            m_aBreaks(lCount) = aMap(m_aBreaks(lIdx))
+            m_aBreaks(lCount) = m_aBreaks(lIdx)
+        ElseIf aMap(m_aBreaks(lIdx).Line) > 0 Then
+            lCount = lCount + 1
+            m_aBreaks(lCount) = m_aBreaks(lIdx)
+            m_aBreaks(lCount).Line = aMap(m_aBreaks(lIdx).Line)
         End If
     Next
     m_lBreaks = lCount
 End Sub
 
-'--- False for a deleted procedure and for the number that Evaluate uses
+'--- False for a deleted procedure, for one of another file and for the number that Evaluate uses
 Private Function pvHasLines(ByVal lVersion As Long) As Boolean
     If m_aVersions(lVersion).Routine <> 0 Then
-        pvHasLines = Not m_aRoutines(m_aVersions(lVersion).Routine).IsDeleted
+        With m_aRoutines(m_aVersions(lVersion).Routine)
+            pvHasLines = (Not .IsDeleted And .File = m_lEdited)
+        End With
     End If
 End Function
 
@@ -1023,7 +1685,7 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
 
     ReDim aKeep(0 To m_lGlobals + uProgram.GlobalCount) As Boolean
     For lFresh = 0 To uProgram.GlobalCount - 1
-        lOld = pvFindGlobal(uProgram.Globals(lFresh).Name)
+        lOld = pvFindGlobal(uProgram.Globals(lFresh).Name, uProgram.Globals(lFresh).File)
         If lOld >= 0 Then
             If uProgram.Globals(lFresh).DataType = m_aGlobals(lOld).DataType Or uProgram.Globals(lFresh).DataType = ucsTypNone Then
                 aKeep(lOld) = True
@@ -1036,6 +1698,7 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
                 ReDim Preserve m_aGlobals(0 To 2 * m_lGlobals - 1) As UcsGlobalType
             End If
             m_aGlobals(m_lGlobals).Name = uProgram.Globals(lFresh).Name
+            m_aGlobals(m_lGlobals).File = uProgram.Globals(lFresh).File
             m_aGlobals(m_lGlobals).DataType = uProgram.Globals(lFresh).DataType
             aKeep(m_lGlobals) = True
             m_lGlobals = m_lGlobals + 1
@@ -1054,14 +1717,16 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
     End If
 End Sub
 
-Private Function pvFindGlobal(sName As String) As Long
+Private Function pvFindGlobal(sName As String, ByVal lFile As Long) As Long
     Dim lIdx            As Long
 
     pvFindGlobal = -1
     For lIdx = 0 To m_lGlobals - 1
-        If Not m_aGlobals(lIdx).IsDeleted And LCase$(m_aGlobals(lIdx).Name) = LCase$(sName) Then
-            pvFindGlobal = lIdx
-            Exit Function
+        If Not m_aGlobals(lIdx).IsDeleted And m_aGlobals(lIdx).File = lFile Then
+            If StrComp(m_aGlobals(lIdx).Name, sName, vbTextCompare) = 0 Then
+                pvFindGlobal = lIdx
+                Exit Function
+            End If
         End If
     Next
 End Function
@@ -1099,31 +1764,6 @@ Private Function pvIsSameSignature(uOld As UcsProcedure, uNew As UcsProcedure) A
     Next
     pvIsSameSignature = True
 End Function
-
-'--- from the numbers of the compiled program to those of the session
-Private Sub pvRenumberCalls(uProcedure As UcsProcedure, uProgram As UcsProgram)
-    Dim lPos            As Long
-    Dim lIdx            As Long
-
-    With uProcedure
-        Do While lPos < .CodeSize
-            Select Case GetOpcodeOperand(.Code(lPos))
-            Case ucsOpdNone
-                lPos = lPos - 1
-            Case ucsOpdGlobal
-                .Code(lPos + 1) = pvFindGlobal(uProgram.Globals(.Code(lPos + 1)).Name)
-            Case ucsOpdProc
-                For lIdx = 1 To m_lRoutines
-                    If Not m_aRoutines(lIdx).IsDeleted And m_aRoutines(lIdx).Name = uProgram.Procedures(.Code(lPos + 1)).Name Then
-                        .Code(lPos + 1) = m_aRoutines(lIdx).Index
-                        Exit For
-                    End If
-                Next
-            End Select
-            lPos = lPos + 2
-        Loop
-    End With
-End Sub
 
 Private Sub pvReplaceRoutine(ByVal lRoutine As Long, uProcedure As UcsProcedure, ByVal bSameNumber As Boolean)
     Dim lIndex          As Long
@@ -1246,10 +1886,7 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
         End If
     Next
     For lIdx = 0 To uNew.ConstantCount - 1
-        If VarType(uOld.Constants(lIdx)) <> VarType(uNew.Constants(lIdx)) Then
-            Exit Function
-        End If
-        If uOld.Constants(lIdx) <> uNew.Constants(lIdx) Then
+        If Not pvIsSameValue(uOld.Constants(lIdx), uNew.Constants(lIdx)) Then
             Exit Function
         End If
     Next
@@ -1261,8 +1898,22 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
         If lIdx <> uNew.ResultSlot And LCase$(uOld.Locals(lIdx).Name) <> LCase$(uNew.Locals(lIdx).Name) Then
             Exit Function
         End If
+        If lIdx < uNew.ParamCount Then
+            If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or Not pvIsSameValue(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then
+                Exit Function
+            End If
+        End If
     Next
     pvIsSameCode = True
+End Function
+
+Private Function pvIsSameValue(vLeft As Variant, vRight As Variant) As Boolean
+    If VarType(vLeft) = VarType(vRight) Then
+        pvIsSameValue = True
+        If Not IsEmpty(vLeft) And Not IsNull(vLeft) Then
+            pvIsSameValue = (vLeft = vRight)
+        End If
+    End If
 End Function
 
 '--- statements
@@ -1459,9 +2110,11 @@ Private Function pvMapSlot(ByVal lOld As Long, ByVal lNew As Long, ByVal lSlot A
         Exit Function
     End If
     If pvMapSlot >= 0 Then
-        If m_aVersions(lOld).Procedure.Locals(pvMapSlot).IsByRef And m_aVersions(lOld).Procedure.Locals(pvMapSlot).DataType = uSlot.DataType Then
-            Exit Function
-        End If
+        With m_aVersions(lOld).Procedure.Locals(pvMapSlot)
+            If .IsByRef And pvIsSuccessor(.DataType, uSlot.DataType) Then
+                Exit Function
+            End If
+        End With
     End If
     '--- there is nothing to refer to, so the value gets a slot of its own
     With m_aVersions(lNew).Procedure
@@ -1490,48 +2143,6 @@ Private Sub pvAddMap(uMessage As UcsMessage, aMap() As Long, ByVal lFirst As Lon
         AddLong uMessage, aMap(lIdx)
     Next
 End Sub
-
-'--- immediate commands
-
-'--- a procedure with the variables of the frame as parameters
-Private Function pvBuildEvaluate(ByVal lDepth As Long, sText As String, ByVal bStatement As Boolean, aSlots() As Long) As String
-    Dim lIdx            As Long
-    Dim lCount          As Long
-    Dim sParams         As String
-
-    With m_aVersions(m_aFrames(lDepth).Version).Procedure
-        ReDim aSlots(0 To .LocalCount) As Long
-        For lIdx = 0 To .LocalCount - 1
-            '--- in a call of the function itself its name is not the result
-            If LenB(.Locals(lIdx).Name) <> 0 And (lIdx <> .ResultSlot Or InStr(1, sText, .Name & "(", vbTextCompare) = 0) Then
-                If lCount > 0 Then
-                    sParams = sParams & ", "
-                End If
-                sParams = sParams & .Locals(lIdx).Name & " As " & GetTypeText(.Locals(lIdx).DataType)
-                aSlots(lCount) = lIdx
-                lCount = lCount + 1
-            End If
-        Next
-    End With
-    If bStatement Then
-        pvBuildEvaluate = "Private Sub " & STR_EVALUATE & "(" & sParams & ")" & vbCrLf & sText & vbCrLf & "End Sub"
-    Else
-        pvBuildEvaluate = "Private Function " & STR_EVALUATE & "(" & sParams & ") As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
-    End If
-End Function
-
-Private Function pvFindEvaluateError(oCompiler As cCompiler) As String
-    Dim uDiags          As UcsDiagnostics
-    Dim lIdx            As Long
-
-    pvFindEvaluateError = "Cannot be calculated here"
-    oCompiler.frGetDiagnostics uDiags
-    For lIdx = uDiags.Count To 1 Step -1
-        If uDiags.Items(lIdx).Line > UBound(m_aLines) Then
-            pvFindEvaluateError = uDiags.Items(lIdx).Text
-        End If
-    Next
-End Function
 
 '=========================================================================
 ' Base class events

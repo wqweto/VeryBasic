@@ -193,7 +193,7 @@ Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
         End If
         Exit Function
     End If
-    pvGetBounds lpArray, aBounds
+    GetArrayBounds lpArray, aBounds
     If CreateArray(eElement, aBounds, g_uMem.Ints(lpArray \ 2), CopyArray) = ucsErrNone Then
         For lIdx = 0 To CountArrayElements(lpArray) - 1
             CopyItem eElement, GetItemAddress(lpArray, lIdx), GetItemAddress(CopyArray, lIdx)
@@ -201,7 +201,7 @@ Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
     End If
 End Function
 
-Private Sub pvGetBounds(ByVal lpArray As LongPtr, aBounds() As Long)
+Public Sub GetArrayBounds(ByVal lpArray As LongPtr, aBounds() As Long)
     Dim lDims           As Long
     Dim lIdx            As Long
     Dim lItem           As Long
@@ -360,7 +360,7 @@ Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDi
     If g_uMem.Ints(lpArray \ 2) <> lDims Then
         Exit Function
     End If
-    pvGetBounds lpArray, aOld
+    GetArrayBounds lpArray, aOld
     For lIdx = 0 To 2 * lDims - 2
         If aOld(lIdx) <> aBounds(lIdx) Then
             Exit Function

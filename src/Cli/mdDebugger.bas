@@ -24,6 +24,7 @@ Private Const STR_HELP                  As String = "c [ms]         Continue, at
                                                     "? <expression> Print a value" & vbCrLf & _
                                                     "! <statement>  Run a statement, such as x = 5" & vbCrLf & _
                                                     "p [from] [to]  Show the source text" & vbCrLf & _
+                                                    "file [number]  Select a file for p, b, u and the edits, list all" & vbCrLf & _
                                                     "e <line> text  Change a line" & vbCrLf & _
                                                     "i <line> text  Insert a line before this one" & vbCrLf & _
                                                     "d <line> [to]  Delete lines" & vbCrLf & _
@@ -32,9 +33,17 @@ Private Const STR_HELP                  As String = "c [ms]         Continue, at
                                                     "r              Start the program again, with the text as it is now" & vbCrLf & _
                                                     "q              End the program and the debugger" & vbCrLf
 
+'--- the text of the user, which the program gets when it is applied
+Private Type UcsTextType
+    Lines()             As String
+    IsChanged           As Boolean
+End Type
+
 Private m_oSession                  As cDebugSession
 Private m_sFile                     As String
-Private m_aLines()                  As String
+Private m_aTexts()                  As UcsTextType
+Private m_lTexts                    As Long
+Private m_lFile                     As Long
 Private m_bInline                   As Boolean
 Private m_bHold                     As Boolean
 Private m_lDepth                    As Long
@@ -56,7 +65,10 @@ Public Function RunDebugger(sFile As String, ByVal bInline As Boolean, lExitCode
     m_sFile = sFile
     m_bInline = bInline
     m_bHold = False
-    SplitLines sText, m_aLines
+    m_lTexts = 1
+    m_lFile = 1
+    ReDim m_aTexts(1 To 1) As UcsTextType
+    SplitLines sText, m_aTexts(1).Lines
     If Not pvStartProgram() Then
         Set m_oSession = Nothing
         Exit Function
@@ -83,7 +95,9 @@ End Function
 
 Private Function pvStartProgram() As Boolean
     Set m_oSession = New cDebugSession
-    pvStartProgram = m_oSession.StartSession(m_sFile, Join(m_aLines, vbCrLf), Inline:=m_bInline)
+    m_oSession.EchoPrinted = True
+    pvStartProgram = m_oSession.StartSession(m_sFile, Join(m_aTexts(1).Lines, vbCrLf), Inline:=m_bInline)
+    pvLoadTexts
     pvPrintErrors
     If pvStartProgram Then
         pvPrintStop
@@ -92,22 +106,43 @@ Private Function pvStartProgram() As Boolean
     End If
 End Function
 
+'--- the files that the program has imported since the last time
+Private Sub pvLoadTexts()
+    Dim lIdx            As Long
+
+    If m_oSession.FileCount > m_lTexts Then
+        ReDim Preserve m_aTexts(1 To m_oSession.FileCount) As UcsTextType
+        For lIdx = m_lTexts + 1 To m_oSession.FileCount
+            SplitLines m_oSession.SourceText(File:=lIdx), m_aTexts(lIdx).Lines
+        Next
+        m_lTexts = m_oSession.FileCount
+    End If
+End Sub
+
 '--- breakpoints stay
 Private Sub pvRestartProgram()
-    Dim cBreaks         As Collection
+    Dim oOld            As cDebugSession
+    Dim lOld            As Long
+    Dim lFile           As Long
     Dim lIdx            As Long
-    Dim vElem           As Variant
 
-    Set cBreaks = New Collection
-    For lIdx = 1 To UBound(m_aLines)
-        If m_oSession.HasBreakpoint(lIdx) Then
-            cBreaks.Add lIdx
-        End If
-    Next
-    m_oSession.EndSession
+    Set oOld = m_oSession
+    oOld.EndSession
     pvStartProgram
-    For Each vElem In cBreaks
-        m_oSession.ToggleBreakpoint vElem, Force:=True
+    For lOld = 1 To oOld.FileCount
+        For lFile = 1 To m_oSession.FileCount
+            If m_oSession.FileName(lFile) = oOld.FileName(lOld) Then
+                If lFile > 1 Then
+                    m_oSession.ApplyText oOld.SourceText(File:=lOld), File:=lFile
+                    SplitLines oOld.SourceText(File:=lOld), m_aTexts(lFile).Lines
+                End If
+                For lIdx = 1 To oOld.LineCount(File:=lOld)
+                    If oOld.HasBreakpoint(lIdx, File:=lOld) Then
+                        m_oSession.ToggleBreakpoint lIdx, File:=lFile, Force:=True
+                    End If
+                Next
+            End If
+        Next
     Next
 End Sub
 
@@ -136,6 +171,8 @@ Private Sub pvRunCommand(sLine As String)
     Case "p"
         lFirst = pvReadNumber(sArgs)
         pvPrintSource lFirst, pvReadNumber(sArgs)
+    Case "file"
+        pvSelectFile pvReadNumber(sArgs)
     Case "e", "i", "d", "hold", "apply", "reload", "save"
         pvEditSource sCommand, sArgs
     Case "r"
@@ -175,8 +212,8 @@ Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
         pvPrintStop
     Case "u"
         lNumber = pvReadNumber(sArgs)
-        If m_oSession.HasStatement(lNumber) Then
-            m_oSession.ContinueProgram ucsRunFree, UntilLine:=lNumber
+        If m_oSession.HasStatement(lNumber, File:=m_lFile) Then
+            m_oSession.ContinueProgram ucsRunFree, UntilLine:=lNumber, UntilFile:=m_lFile
             pvPrintStop
         Else
             WriteOutput "No statement on this line" & vbCrLf
@@ -192,6 +229,7 @@ Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
         lNumber = pvReadNumber(sArgs)
         If lNumber < m_oSession.FrameCount Then
             m_lDepth = lNumber
+            m_lFile = m_oSession.FrameFile(m_lDepth)
             pvPrintPlace
         Else
             WriteOutput "No such call" & vbCrLf
@@ -229,12 +267,13 @@ Private Sub pvEditSource(sCommand As String, sArgs As String)
         m_bHold = False
         pvApplyEdit
     Case "save"
-        If Not WriteSourceFile(m_sFile, Join(m_aLines, vbCrLf)) Then
+        If Not WriteSourceFile(m_oSession.FileName(m_lFile), Join(m_aTexts(m_lFile).Lines, vbCrLf)) Then
             WriteOutput "Cannot write the file" & vbCrLf
         End If
     Case "reload"
-        If ReadSourceFile(m_sFile, sText) Then
-            SplitLines sText, m_aLines
+        If ReadSourceFile(m_oSession.FileName(m_lFile), sText) Then
+            SplitLines sText, m_aTexts(m_lFile).Lines
+            m_aTexts(m_lFile).IsChanged = True
             pvApplyEdit
         Else
             WriteOutput "Cannot read the file" & vbCrLf
@@ -253,50 +292,59 @@ Private Function pvEditLine(sCommand As String, sArgs As String) As Boolean
     Dim lIdx            As Long
 
     lLine = pvReadNumber(sArgs)
-    If lLine < 1 Or lLine > UBound(m_aLines) + Abs(sCommand = "i") Then
-        Exit Function
-    End If
-    Select Case sCommand
-    Case "e"
-        m_aLines(lLine) = sArgs
-    Case "i"
-        ReDim Preserve m_aLines(1 To UBound(m_aLines) + 1) As String
-        For lIdx = UBound(m_aLines) To lLine + 1 Step -1
-            m_aLines(lIdx) = m_aLines(lIdx - 1)
-        Next
-        m_aLines(lLine) = sArgs
-    Case "d"
-        pvDeleteLines lLine, pvReadNumber(sArgs)
-    End Select
+    With m_aTexts(m_lFile)
+        If lLine < 1 Or lLine > UBound(.Lines) + Abs(sCommand = "i") Then
+            Exit Function
+        End If
+        .IsChanged = True
+        Select Case sCommand
+        Case "e"
+            .Lines(lLine) = sArgs
+        Case "i"
+            ReDim Preserve .Lines(1 To UBound(.Lines) + 1) As String
+            For lIdx = UBound(.Lines) To lLine + 1 Step -1
+                .Lines(lIdx) = .Lines(lIdx - 1)
+            Next
+            .Lines(lLine) = sArgs
+        Case "d"
+            pvDeleteLines m_aTexts(m_lFile).Lines, lLine, pvReadNumber(sArgs)
+        End Select
+    End With
     pvEditLine = True
 End Function
 
-Private Sub pvDeleteLines(ByVal lFirst As Long, ByVal lLast As Long)
+Private Sub pvDeleteLines(aLines() As String, ByVal lFirst As Long, ByVal lLast As Long)
     Dim lCount          As Long
     Dim lIdx            As Long
 
     If lLast < lFirst Then
         lLast = lFirst
     End If
-    If lLast > UBound(m_aLines) Then
-        lLast = UBound(m_aLines)
+    If lLast > UBound(aLines) Then
+        lLast = UBound(aLines)
     End If
     lCount = lLast - lFirst + 1
-    If lCount = UBound(m_aLines) Then
-        ReDim m_aLines(1 To 1) As String
+    If lCount = UBound(aLines) Then
+        ReDim aLines(1 To 1) As String
         Exit Sub
     End If
-    For lIdx = lFirst To UBound(m_aLines) - lCount
-        m_aLines(lIdx) = m_aLines(lIdx + lCount)
+    For lIdx = lFirst To UBound(aLines) - lCount
+        aLines(lIdx) = aLines(lIdx + lCount)
     Next
-    ReDim Preserve m_aLines(1 To UBound(m_aLines) - lCount) As String
+    ReDim Preserve aLines(1 To UBound(aLines) - lCount) As String
 End Sub
-
 Private Sub pvApplyEdit()
     Dim bRunning        As Boolean
+    Dim lIdx            As Long
 
     bRunning = (m_oSession.State = ucsSesStopped)
-    m_oSession.ApplyText Join(m_aLines, vbCrLf)
+    For lIdx = 1 To m_lTexts
+        If m_aTexts(lIdx).IsChanged Or m_lTexts = 1 Then
+            m_aTexts(lIdx).IsChanged = False
+            m_oSession.ApplyText Join(m_aTexts(lIdx).Lines, vbCrLf), File:=lIdx
+        End If
+    Next
+    pvLoadTexts
     pvPrintErrors
     m_lDepth = 0
     If m_oSession.State = ucsSesStopped Then
@@ -315,13 +363,33 @@ Private Sub pvPrintErrors()
     m_oSession.frGetDiagnostics uDiags
     For lIdx = 1 To uDiags.Count
         With uDiags.Items(lIdx)
-            WriteOutput FormatError(m_sFile, .Line, .Column, .Number, .Text) & vbCrLf
+            WriteOutput FormatError(m_oSession.FileName(.File), .Line, .Column, .Number, .Text) & vbCrLf
         End With
+    Next
+End Sub
+
+'--- lists all without a number
+Private Sub pvSelectFile(ByVal lFile As Long)
+    Dim lIdx            As Long
+
+    If lFile > 0 Then
+        If lFile > m_lTexts Then
+            WriteOutput "No such file" & vbCrLf
+        Else
+            m_lFile = lFile
+        End If
+        Exit Sub
+    End If
+    For lIdx = 1 To m_lTexts
+        WriteOutput IIf(lIdx = m_lFile, "* ", "  ") & lIdx & "  " & m_oSession.FileName(lIdx) & vbCrLf
     Next
 End Sub
 
 Private Sub pvPrintStop()
     m_lDepth = 0
+    If m_oSession.FrameCount > 0 Then
+        m_lFile = m_oSession.FrameFile(0)
+    End If
     Select Case m_oSession.State
     Case ucsSesEnded
         WriteOutput "The program has ended with exit code " & m_oSession.ExitCode & vbCrLf
@@ -353,12 +421,18 @@ End Sub
 
 Private Function pvGetPlace(ByVal lDepth As Long) As String
     Dim lLine           As Long
+    Dim lFile           As Long
 
     lLine = m_oSession.FrameLine(lDepth)
+    lFile = m_oSession.FrameFile(lDepth)
+    pvGetPlace = m_oSession.FrameName(lDepth) & ", "
+    If lFile > 1 Then
+        pvGetPlace = pvGetPlace & m_oSession.FileName(lFile) & ", "
+    End If
     If lLine = 0 Then
-        pvGetPlace = m_oSession.FrameName(lDepth) & ", deleted line"
+        pvGetPlace = pvGetPlace & "deleted line"
     Else
-        pvGetPlace = m_oSession.FrameName(lDepth) & ", line " & lLine & ": " & Trim$(m_oSession.LineText(lLine))
+        pvGetPlace = pvGetPlace & "line " & lLine & ": " & Trim$(m_oSession.LineText(lLine, File:=lFile))
     End If
 End Function
 
@@ -392,35 +466,42 @@ Private Sub pvPrintSource(ByVal lFirst As Long, ByVal lLast As Long)
     Dim lIdx            As Long
 
     If m_oSession.State = ucsSesStopped Then
-        lCurrent = m_oSession.FrameLine(m_lDepth)
+        If m_oSession.FrameFile(m_lDepth) = m_lFile Then
+            lCurrent = m_oSession.FrameLine(m_lDepth)
+        End If
     End If
-    If lFirst < 1 Then
-        lFirst = 1
-        lLast = UBound(m_aLines)
-    ElseIf lLast < lFirst Then
-        lLast = lFirst
-    End If
-    If lLast > UBound(m_aLines) Then
-        lLast = UBound(m_aLines)
-    End If
-    For lIdx = lFirst To lLast
-        WriteOutput IIf(lIdx = lCurrent, ">", " ") & IIf(m_oSession.HasBreakpoint(lIdx), "*", " ") & Right$("    " & lIdx, 5) & "  " & m_aLines(lIdx) & vbCrLf
-    Next
+    With m_aTexts(m_lFile)
+        If lFirst < 1 Then
+            lFirst = 1
+            lLast = UBound(.Lines)
+        ElseIf lLast < lFirst Then
+            lLast = lFirst
+        End If
+        If lLast > UBound(.Lines) Then
+            lLast = UBound(.Lines)
+        End If
+        For lIdx = lFirst To lLast
+            WriteOutput IIf(lIdx = lCurrent, ">", " ") & IIf(m_oSession.HasBreakpoint(lIdx, File:=m_lFile), "*", " ") & Right$("    " & lIdx, 5) & "  " & .Lines(lIdx) & vbCrLf
+        Next
+    End With
 End Sub
 
 Private Sub pvToggleBreakpoint(ByVal lLine As Long)
+    Dim lFile           As Long
     Dim lIdx            As Long
 
     If lLine > 0 Then
-        If Not m_oSession.ToggleBreakpoint(lLine) Then
+        If Not m_oSession.ToggleBreakpoint(lLine, File:=m_lFile) Then
             WriteOutput "No statement on this line" & vbCrLf
         End If
         Exit Sub
     End If
-    For lIdx = 1 To m_oSession.LineCount
-        If m_oSession.HasBreakpoint(lIdx) Then
-            WriteOutput "  line " & lIdx & ": " & Trim$(m_oSession.LineText(lIdx)) & vbCrLf
-        End If
+    For lFile = 1 To m_oSession.FileCount
+        For lIdx = 1 To m_oSession.LineCount(File:=lFile)
+            If m_oSession.HasBreakpoint(lIdx, File:=lFile) Then
+                WriteOutput "  " & IIf(lFile > 1, m_oSession.FileName(lFile) & ", ", vbNullString) & "line " & lIdx & ": " & Trim$(m_oSession.LineText(lIdx, File:=lFile)) & vbCrLf
+            End If
+        Next
     Next
 End Sub
 

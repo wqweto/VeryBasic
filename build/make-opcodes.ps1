@@ -11,7 +11,7 @@ if (-not $Table) { $Table = Join-Path $PSScriptRoot 'opcodes.txt' }
 if (-not $ModuleFile) { $ModuleFile = Join-Path $sRoot 'src\Core\mdOpcodes.bas' }
 if (-not $DocFile) { $DocFile = Join-Path $sRoot 'doc\OPCODES.md' }
 
-$aOperands = 'value', 'const', 'slot', 'global', 'target', 'proc', 'builtin', 'type', 'field', 'method'
+$aOperands = 'value', 'const', 'slot', 'global', 'target', 'proc', 'builtin', 'type', 'field'
 $lFormat = 0
 $aTypes = @()
 $oSets = @{}
@@ -174,7 +174,7 @@ $aOut = @(
     '| value | The value itself |', '| const | Index in the constant table |', '| slot | Local variable or parameter |'
     '| global | Module variable |', '| target | Position in the code of the procedure |', '| proc | Index in the procedure table |'
     '| builtin | Number of a built-in function |', '| type | Number of a type, from 64 on in the type table of the program |'
-    '| field | Number of a type in the table times 65536 plus the number of the field |', '| method | The same for a method of a class |', ''
+    '| field | Number of a type in the table times 65536 plus the number of the field |', ''
     'In the stack columns `T` is the type of the instruction, `S` the type given by the operand, `Ref` the address of a variable, and `*` depends on the operand. The last one listed is on top of the stack.', ''
     '## Types', '', '| Number | Type |', '|---|---|'
 )

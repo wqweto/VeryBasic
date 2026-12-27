@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 2. Instructions: 332.
+Bytecode format: 3. Instructions: 334.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -18,7 +18,6 @@ For an instruction with several types, the code is the base code plus the number
 | builtin | Number of a built-in function |
 | type | Number of a type, from 64 on in the type table of the program |
 | field | Number of a type in the table times 65536 plus the number of the field |
-| method | The same for a method of a class |
 
 In the stack columns `T` is the type of the instruction, `S` the type given by the operand, `Ref` the address of a variable, and `*` depends on the operand. The last one listed is on top of the stack.
 
@@ -82,6 +81,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 213 | ElementRef |  | value | `*` | Ref | Address of an array element from the address of the array and an index for each of the operand dimensions; error 9 |
 | 214 | FixedRef |  | type | `*` | Ref | The same for an array inside a UDT, from the address of its data |
 | 215 | CheckRef |  |  | Ref | Ref | Error 91 if the address is 0; only when debugging |
+| 21B | MeNewFieldRef |  | field |  | Ref | MeFieldRef for a field that the class got after an edit; generated when the code is loaded |
+| 21C | ObjectNewFieldRef |  | field | Ptr | Ref | ObjectFieldRef for such a field |
 
 ## Constants and stack
 
@@ -132,7 +133,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 234 | CastObject |  | type | Obj | Obj | Error 13 if the object has another class |
 | 235 | IsSame |  |  | Obj,Obj | Bool | Is |
 | 236 | TypeOf |  | type | Obj | Bool | TypeOf |
-| 237 | CallMethod |  | method | `*` | `*` | Calls a method of a class; error 91 if there is no object |
+| 237 | CallMethod |  | proc | `*` | `*` | Calls a method of a class; error 91 if there is no object |
 | 238 | CallLate |  | const | `*` | Var | Calls a member by name, see mdLateCalls |
 | 239 | LateIndex |  | const | `*` | Var | Element of an array in a Variant, or default member of an object |
 | 23A | LateStore |  | const | `*` |  | Writes such an element or member |

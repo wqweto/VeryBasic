@@ -42,7 +42,6 @@ Public Enum UcsOperandEnum
     ucsOpdBuiltin = 7
     ucsOpdType = 8
     ucsOpdField = 9
-    ucsOpdMethod = 10
 End Enum
 
 Public Enum UcsOpcodeEnum
@@ -80,6 +79,8 @@ Public Enum UcsOpcodeEnum
     ucsOpcElementRef = &H213
     ucsOpcFixedRef = &H214
     ucsOpcCheckRef = &H215
+    ucsOpcMeNewFieldRef = &H21B
+    ucsOpcObjectNewFieldRef = &H21C
     '--- constants and stack
     ucsOpcPushBool = &H10
     ucsOpcPushByte = &H11
@@ -394,7 +395,7 @@ End Enum
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_BYTECODE_FORMAT        As Long = 2
+Public Const LNG_BYTECODE_FORMAT        As Long = 3
 
 '=========================================================================
 ' Functions
@@ -1016,6 +1017,10 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "ClearLocal"
     Case ucsOpcStoreRecord
         GetOpcodeName = "StoreRecord"
+    Case ucsOpcMeNewFieldRef
+        GetOpcodeName = "MeNewFieldRef"
+    Case ucsOpcObjectNewFieldRef
+        GetOpcodeName = "ObjectNewFieldRef"
     Case ucsOpcReDim
         GetOpcodeName = "ReDim"
     Case ucsOpcReDimPreserve
@@ -1129,7 +1134,7 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdTarget
     Case ucsOpcResumeAt
         GetOpcodeOperand = ucsOpdTarget
-    Case ucsOpcCall
+    Case ucsOpcCall, ucsOpcCallMethod
         GetOpcodeOperand = ucsOpdProc
     Case ucsOpcCallBuiltin
         GetOpcodeOperand = ucsOpdBuiltin
@@ -1147,10 +1152,10 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcRefToVar, ucsOpcCastArray
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef
+    Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcMeNewFieldRef
         GetOpcodeOperand = ucsOpdField
-    Case ucsOpcCallMethod
-        GetOpcodeOperand = ucsOpdMethod
+    Case ucsOpcObjectNewFieldRef
+        GetOpcodeOperand = ucsOpdField
     End Select
 End Function
 
@@ -1211,11 +1216,11 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 1
     Case ucsOpcObjectFieldRef, ucsOpcCheckRef, ucsOpcLoadFixed, ucsOpcStoreRecord
         GetOpcodePops = 1
-    Case ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart, ucsOpcEnsureObject
+    Case ucsOpcObjectNewFieldRef, ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart
         GetOpcodePops = 1
-    Case ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar, ucsOpcCastArray
+    Case ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar
         GetOpcodePops = 1
-    Case ucsOpcValueVar
+    Case ucsOpcCastArray, ucsOpcValueVar
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
@@ -1367,7 +1372,7 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypPtr
     Case ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcElementRef, ucsOpcFixedRef
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcCheckRef, ucsOpcEnsureObject
+    Case ucsOpcCheckRef, ucsOpcMeNewFieldRef, ucsOpcObjectNewFieldRef, ucsOpcEnsureObject
         GetOpcodePush = ucsTypPtr
     Case ucsOpcPushSng, ucsOpcLoadLocalSng, ucsOpcLoadGlobalSng, ucsOpcLoadRefSng
         GetOpcodePush = ucsTypSng

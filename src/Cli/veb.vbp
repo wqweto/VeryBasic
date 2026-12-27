@@ -12,6 +12,7 @@ Module=mdRuntime; ..\Core\mdRuntime.bas
 Module=mdVariants; ..\Core\mdVariants.bas
 Module=mdMemory; ..\Core\mdMemory.bas
 Module=mdArrays; ..\Core\mdArrays.bas
+Module=mdMigration; ..\Core\mdMigration.bas
 Module=mdObjects; ..\Core\mdObjects.bas
 Module=mdLateCalls; ..\Core\mdLateCalls.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas

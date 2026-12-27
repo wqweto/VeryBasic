@@ -4,7 +4,9 @@ Attribute VB_Name = "mdObjects"
 ' VeryBasic
 '
 ' Objects of the classes of the program. In memory they are the address of
-' the methods for COM, references, type, state and then the fields
+' the methods for COM, references, type, state and then the fields. The
+' state is the address of the first extension, plus 1 after Class_Terminate.
+' An extension has the address of the next one and the fields of one level
 '
 '=========================================================================
 Option Explicit
@@ -23,8 +25,28 @@ Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_EXCEPTION              As Long = &H80020009
 Private Const DISP_E_UNKNOWNNAME            As Long = &H80020006
 
+'--- for HeapWalk
+Private Const PROCESS_HEAP_ENTRY_BUSY       As Long = &H4
+Private Const HEAP_ZERO_MEMORY              As Long = &H8
+
+Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
+Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As Long, ByVal dwMaximumSize As Long) As LongPtr
+Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
+Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntry As PROCESS_HEAP_ENTRY) As Long
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+Private Type PROCESS_HEAP_ENTRY
+    lpData              As LongPtr
+    cbData              As Long
+    cbOverhead          As Byte
+    iRegionIndex        As Byte
+    wFlags              As Integer
+    dwCommittedSize     As Long
+    dwUnCommittedSize   As Long
+    lpFirstBlock        As LongPtr
+    lpLastBlock         As LongPtr
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -34,9 +56,11 @@ Public Const LNG_OBJECT_HEADER          As Long = 16
 '--- numbers of members for COM. A method has its place in the table of the type, a field comes after this one
 Private Const LNG_FIELD_ID              As Long = &H10000
 Private Const LNG_ENUMERATOR_ID         As Long = -4
+Private Const LNG_EXTENSION_HEADER      As Long = 8
 
 Private m_aMethods(0 To 6)          As Long
 Private m_lpMethods                 As LongPtr
+Private m_hHeap                     As LongPtr
 '--- objects without references, that wait for the end of the instruction. The first ones, up to the floor, wait
 '--- for the end of the Class_Terminate that runs
 Public g_lPending                   As Long
@@ -59,6 +83,7 @@ Public Sub InitObjects()
         m_aMethods(5) = pvGetAddress(AddressOf pvGetIDsOfNames)
         m_aMethods(6) = pvGetAddress(AddressOf pvInvoke)
         m_lpMethods = VarPtr(m_aMethods(0))
+        m_hHeap = HeapCreate(0, 0, 0)
     End If
     ReDim m_aPending(1 To 16) As Long
     g_lPending = 0
@@ -70,29 +95,131 @@ End Sub
 Public Function CreateInstance(ByVal eType As UcsDataTypeEnum) As LongPtr
     Dim lIdx            As Long
 
-    CreateInstance = AllocMemory(LNG_OBJECT_HEADER + g_aTypes(eType).Size)
+    CreateInstance = HeapAlloc(m_hHeap, HEAP_ZERO_MEMORY, LNG_OBJECT_HEADER + g_aTypes(eType).Size)
     g_uMem.Longs(CreateInstance \ 4) = m_lpMethods
     g_uMem.Longs(CreateInstance \ 4 + 1) = 1
     g_uMem.Longs(CreateInstance \ 4 + 2) = eType
     For lIdx = 1 To g_aTypes(eType).FieldCount
         With g_aTypes(eType).Fields(lIdx)
-            PrepareMemory .DataType, CreateInstance + LNG_OBJECT_HEADER + .Offset
+            If .Level = 0 Then
+                PrepareMemory .DataType, CreateInstance + LNG_OBJECT_HEADER + .Offset
+            End If
         End With
     Next
+    ExtendInstance CreateInstance, False
+End Function
+
+'--- adds the fields that the class got while the program runs. bConvert for the values of fields that were retyped
+Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
+    Dim eType           As UcsDataTypeEnum
+    Dim lLevels         As Long
+    Dim lIdx            As Long
+    Dim lSize           As Long
+    Dim lLast           As Long
+    Dim lLevel          As Long
+    Dim lpExtension     As LongPtr
+
+    eType = GetObjectType(lpObject)
+    For lIdx = 1 To g_aTypes(eType).FieldCount
+        If g_aTypes(eType).Fields(lIdx).Level > lLevels Then
+            lLevels = g_aTypes(eType).Fields(lIdx).Level
+        End If
+    Next
+    lLast = lpObject \ 4 + 3
+    For lLevel = 1 To lLevels
+        lpExtension = g_uMem.Longs(lLast) And Not 1
+        If lpExtension = 0 Then
+            lSize = LNG_EXTENSION_HEADER
+            For lIdx = 1 To g_aTypes(eType).FieldCount
+                With g_aTypes(eType).Fields(lIdx)
+                    If .Level = lLevel And LNG_EXTENSION_HEADER + .Offset + GetTypeSize(g_aTypes, .DataType) > lSize Then
+                        lSize = LNG_EXTENSION_HEADER + .Offset + GetTypeSize(g_aTypes, .DataType)
+                    End If
+                End With
+            Next
+            lpExtension = AllocMemory(lSize)
+            g_uMem.Longs(lLast) = g_uMem.Longs(lLast) Or lpExtension
+            pvPrepareLevel lpObject, lLevel, bConvert
+        End If
+        lLast = lpExtension \ 4
+    Next
+End Sub
+
+Private Sub pvPrepareLevel(ByVal lpObject As LongPtr, ByVal lLevel As Long, ByVal bConvert As Boolean)
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim lpField         As LongPtr
+    Dim eSource         As UcsDataTypeEnum
+
+    eType = GetObjectType(lpObject)
+    For lIdx = 1 To g_aTypes(eType).FieldCount
+        With g_aTypes(eType).Fields(lIdx)
+            If .Level = lLevel Then
+                lpField = GetFieldAddress(lpObject, eType, lIdx)
+                PrepareMemory .DataType, lpField
+                If bConvert And .Source <> 0 Then
+                    eSource = g_aTypes(eType).Fields(.Source).DataType
+                    ConvertVariable eSource, GetFieldAddress(lpObject, eType, .Source), .DataType, lpField
+                    ReleaseMemory eSource, GetFieldAddress(lpObject, eType, .Source)
+                End If
+            End If
+        End With
+    Next
+End Sub
+
+'--- all objects of the program get the new fields of their classes
+Public Sub ExtendInstances()
+    Dim uEntry          As PROCESS_HEAP_ENTRY
+    Dim cObjects        As Collection
+    Dim vElem           As Variant
+
+    Set cObjects = New Collection
+    Do While HeapWalk(m_hHeap, uEntry) <> 0
+        If (uEntry.wFlags And PROCESS_HEAP_ENTRY_BUSY) <> 0 And uEntry.cbData >= LNG_OBJECT_HEADER Then
+            If IsOwnObject(uEntry.lpData) Then
+                cObjects.Add CLng(uEntry.lpData)
+            End If
+        End If
+    Loop
+    For Each vElem In cObjects
+        ExtendInstance vElem, True
+    Next
+End Sub
+
+Public Function GetFieldAddress(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum, ByVal lField As Long) As LongPtr
+    Dim lIdx            As Long
+
+    With g_aTypes(eType).Fields(lField)
+        If .Level = 0 Then
+            GetFieldAddress = lpObject + LNG_OBJECT_HEADER + .Offset
+        Else
+            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + 3) And Not 1
+            For lIdx = 2 To .Level
+                GetFieldAddress = g_uMem.Longs(GetFieldAddress \ 4)
+            Next
+            GetFieldAddress = GetFieldAddress + LNG_EXTENSION_HEADER + .Offset
+        End If
+    End With
 End Function
 
 Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     Dim eType           As UcsDataTypeEnum
     Dim lIdx            As Long
+    Dim lpExtension     As LongPtr
+    Dim lpNext          As LongPtr
 
     eType = GetObjectType(lpObject)
     For lIdx = 1 To g_aTypes(eType).FieldCount
-        With g_aTypes(eType).Fields(lIdx)
-            ReleaseMemory .DataType, lpObject + LNG_OBJECT_HEADER + .Offset
-        End With
+        ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
     Next
+    lpExtension = g_uMem.Longs(lpObject \ 4 + 3) And Not 1
+    Do While lpExtension <> 0
+        lpNext = g_uMem.Longs(lpExtension \ 4)
+        FreeMemory lpExtension
+        lpExtension = lpNext
+    Loop
     g_uMem.Longs(lpObject \ 4) = 0
-    FreeMemory lpObject
+    Call HeapFree(m_hHeap, 0, lpObject)
 End Sub
 
 Public Function IsOwnObject(ByVal lpObject As LongPtr) As Boolean
@@ -103,6 +230,14 @@ End Function
 
 Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
     GetObjectType = g_uMem.Longs(lpObject \ 4 + 2)
+End Function
+
+Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    If IsOwnObject(lpObject) Then
+        IsInstance = (GetObjectType(lpObject) = eType)
+    ElseIf g_aTypes(eType).Kind = ucsKndExternal Then
+        IsInstance = (StrComp(TypeName(GetObjectAt(lpObject)), g_aTypes(eType).Name, vbTextCompare) = 0)
+    End If
 End Function
 
 Public Sub AddReference(ByVal lpObject As LongPtr)
@@ -179,10 +314,10 @@ Public Function TakePendingObject() As LongPtr
     m_lSorted = g_lPending
 End Function
 
-'--- calls Class_Terminate only once, the state is 1 from then on
+'--- calls Class_Terminate only once
 Public Function StartTerminate(ByVal lpObject As LongPtr) As Boolean
-    If g_uMem.Longs(lpObject \ 4 + 3) = 0 Then
-        g_uMem.Longs(lpObject \ 4 + 3) = 1
+    If (g_uMem.Longs(lpObject \ 4 + 3) And 1) = 0 Then
+        g_uMem.Longs(lpObject \ 4 + 3) = g_uMem.Longs(lpObject \ 4 + 3) Or 1
         StartTerminate = True
     End If
 End Function

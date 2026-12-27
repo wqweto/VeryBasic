@@ -30,6 +30,7 @@ Public Enum UcsMessageEnum
     ucsMsgEnded
     ucsMsgValues
     ucsMsgEvaluated
+    ucsMsgPrinted
 End Enum
 
 Public Type UcsMessage
@@ -50,7 +51,7 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_PROTOCOL_VERSION       As Long = 2
+Public Const LNG_PROTOCOL_VERSION       As Long = 3
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 
@@ -82,10 +83,12 @@ Public Sub AddMessage(uMessage As UcsMessage, uPart As UcsMessage)
     pvAddBytes uMessage, VarPtr(uPart.Buffer(0)), uPart.Size
 End Sub
 
-'--- numbers of up to 4 bytes are never in the constant table
+'--- Empty is for a value that is missing
 Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
     AddLong uMessage, VarType(vValue)
     Select Case VarType(vValue)
+    Case vbInteger, vbLong, vbBoolean, vbByte
+        AddLong uMessage, CLng(vValue)
     Case vbSingle
         pvAddBytes uMessage, VarPtr(vValue) + 8, 4
     Case vbDouble, vbCurrency, vbDate
@@ -112,12 +115,53 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         Next
         AddLong uMessage, .LocalCount
         For lIdx = 0 To .LocalCount - 1
+            AddText uMessage, .Locals(lIdx).Name
             AddLong uMessage, .Locals(lIdx).DataType
-            AddLong uMessage, Abs(.Locals(lIdx).IsByRef)
+            AddLong uMessage, Abs(.Locals(lIdx).IsByRef) + 2 * Abs(.Locals(lIdx).IsOptional)
+            AddLong uMessage, .Locals(lIdx).Role
+            AddLong uMessage, .Locals(lIdx).Statement
+            AddValue uMessage, .Locals(lIdx).Value
         Next
         AddLong uMessage, .ParamCount
         AddLong uMessage, .ResultSlot
         AddLong uMessage, .MaxStack
+    End With
+End Sub
+
+'--- the layout of a type comes from the compiler
+Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
+    Dim lIdx            As Long
+
+    With uType
+        AddLong uMessage, .Kind
+        AddText uMessage, .Name
+        AddLong uMessage, .Size
+        AddLong uMessage, .Align
+        AddLong uMessage, Abs(.IsOwned)
+        AddLong uMessage, .ElementType
+        AddLong uMessage, .Length
+        AddLong uMessage, .DimCount
+        For lIdx = 0 To 2 * .DimCount - 1
+            AddLong uMessage, .Bounds(lIdx)
+        Next
+        AddLong uMessage, .FieldCount
+        For lIdx = 1 To .FieldCount
+            AddText uMessage, IIf(.Fields(lIdx).IsDeleted, vbNullString, .Fields(lIdx).Name)
+            AddLong uMessage, .Fields(lIdx).DataType
+            AddLong uMessage, .Fields(lIdx).Offset
+            AddLong uMessage, .Fields(lIdx).Level
+            AddLong uMessage, .Fields(lIdx).Source
+            AddLong uMessage, Abs(.Fields(lIdx).IsPublic)
+        Next
+        AddLong uMessage, .MethodCount
+        For lIdx = 1 To .MethodCount
+            AddText uMessage, .Methods(lIdx).Name
+            AddLong uMessage, .Methods(lIdx).Kind
+            AddLong uMessage, .Methods(lIdx).Procedure
+            AddLong uMessage, Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)
+        Next
+        AddLong uMessage, .Initialize
+        AddLong uMessage, .Terminate
     End With
 End Sub
 
@@ -144,6 +188,16 @@ Public Function ReadValue(uMessage As UcsMessage) As Variant
     Dim dValue          As Date
 
     Select Case ReadLong(uMessage)
+    Case vbInteger
+        ReadValue = CInt(ReadLong(uMessage))
+    Case vbLong
+        ReadValue = ReadLong(uMessage)
+    Case vbBoolean
+        ReadValue = CBool(ReadLong(uMessage))
+    Case vbByte
+        ReadValue = CByte(ReadLong(uMessage))
+    Case vbNull
+        ReadValue = Null
     Case vbSingle
         pvReadBytes uMessage, VarPtr(sngValue), 4
         ReadValue = sngValue
@@ -163,6 +217,7 @@ End Function
 
 Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
     Dim lIdx            As Long
+    Dim lFlags          As Long
 
     With uProcedure
         .CodeSize = ReadLong(uMessage)
@@ -182,12 +237,61 @@ Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         .LocalCount = ReadLong(uMessage)
         ReDim .Locals(0 To .LocalCount) As UcsVariable
         For lIdx = 0 To .LocalCount - 1
+            .Locals(lIdx).Name = ReadText(uMessage)
             .Locals(lIdx).DataType = ReadLong(uMessage)
-            .Locals(lIdx).IsByRef = (ReadLong(uMessage) <> 0)
+            lFlags = ReadLong(uMessage)
+            .Locals(lIdx).IsByRef = ((lFlags And 1) <> 0)
+            .Locals(lIdx).IsOptional = ((lFlags And 2) <> 0)
+            .Locals(lIdx).Role = ReadLong(uMessage)
+            .Locals(lIdx).Statement = ReadLong(uMessage)
+            .Locals(lIdx).Value = ReadValue(uMessage)
         Next
         .ParamCount = ReadLong(uMessage)
         .ResultSlot = ReadLong(uMessage)
         .MaxStack = ReadLong(uMessage)
+    End With
+End Sub
+
+Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
+    Dim lIdx            As Long
+    Dim lFlags          As Long
+
+    With uType
+        .Kind = ReadLong(uMessage)
+        .Name = ReadText(uMessage)
+        .Size = ReadLong(uMessage)
+        .Align = ReadLong(uMessage)
+        .IsOwned = (ReadLong(uMessage) <> 0)
+        .ElementType = ReadLong(uMessage)
+        .Length = ReadLong(uMessage)
+        .DimCount = ReadLong(uMessage)
+        ReDim .Bounds(0 To 2 * .DimCount) As Long
+        For lIdx = 0 To 2 * .DimCount - 1
+            .Bounds(lIdx) = ReadLong(uMessage)
+        Next
+        .FieldCount = ReadLong(uMessage)
+        ReDim .Fields(1 To .FieldCount + 1) As UcsFieldType
+        For lIdx = 1 To .FieldCount
+            .Fields(lIdx).Name = ReadText(uMessage)
+            .Fields(lIdx).DataType = ReadLong(uMessage)
+            .Fields(lIdx).Offset = ReadLong(uMessage)
+            .Fields(lIdx).Level = ReadLong(uMessage)
+            .Fields(lIdx).Source = ReadLong(uMessage)
+            .Fields(lIdx).IsPublic = (ReadLong(uMessage) <> 0)
+        Next
+        .MethodCount = ReadLong(uMessage)
+        ReDim .Methods(1 To .MethodCount + 1) As UcsMethodType
+        For lIdx = 1 To .MethodCount
+            .Methods(lIdx).Name = ReadText(uMessage)
+            .Methods(lIdx).Kind = ReadLong(uMessage)
+            .Methods(lIdx).Procedure = ReadLong(uMessage)
+            lFlags = ReadLong(uMessage)
+            .Methods(lIdx).IsPublic = ((lFlags And 1) <> 0)
+            .Methods(lIdx).IsDefault = ((lFlags And 2) <> 0)
+            .Methods(lIdx).IsEnumerator = ((lFlags And 4) <> 0)
+        Next
+        .Initialize = ReadLong(uMessage)
+        .Terminate = ReadLong(uMessage)
     End With
 End Sub
 
