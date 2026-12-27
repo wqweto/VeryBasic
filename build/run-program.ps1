@@ -31,6 +31,20 @@ namespace VeryBasic
         static readonly object s_lock = new object();
         static IntPtr s_desktop;
 
+        // the desktop of the tests, kept until the end
+        public static IntPtr GetDesktop()
+        {
+            lock (s_lock)
+            {
+                if (s_desktop == IntPtr.Zero)
+                {
+                    s_desktop = CreateDesktop(DesktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+                    if (s_desktop == IntPtr.Zero) throw new Win32Exception();
+                }
+                return s_desktop;
+            }
+        }
+
         public static RunResult Run(string exe, string arguments, string folder, byte[] input, int timeout)
         {
             RunResult result = new RunResult();
@@ -47,11 +61,7 @@ namespace VeryBasic
                 // one at a time, so that a program does not inherit the pipes of another one
                 lock (s_lock)
                 {
-                    if (s_desktop == IntPtr.Zero)
-                    {
-                        s_desktop = CreateDesktop(DesktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-                        if (s_desktop == IntPtr.Zero) throw new Win32Exception();
-                    }
+                    GetDesktop();
                     stdin = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
                     stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
                     stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);

@@ -40,7 +40,7 @@ namespace VeryBasic
         public WindowDriver(string title) { m_title = title; }
 
         // performs all steps on a thread of the other desktop
-        public static string[] Run(string title, string[] steps, int timeout)
+        public static string[] Run(IntPtr desktop, string title, string[] steps, int timeout)
         {
             string[] result = null;
             Exception error = null;
@@ -48,8 +48,7 @@ namespace VeryBasic
             {
                 try
                 {
-                    IntPtr desktop = CreateDesktop("VeryBasicTests", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-                    if (desktop == IntPtr.Zero || !SetThreadDesktop(desktop)) throw new Exception("No desktop");
+                    if (!SetThreadDesktop(desktop)) throw new Exception("No desktop");
                     result = new WindowDriver(title).Perform(steps, timeout);
                 }
                 catch (Exception ex) { error = ex; }
@@ -363,7 +362,6 @@ namespace VeryBasic
         delegate bool EnumProc(IntPtr window, IntPtr data);
         [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
 
-        [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr security);
         [DllImport("user32")] static extern bool SetThreadDesktop(IntPtr desktop);
         [DllImport("user32")] static extern bool EnumWindows(EnumProc proc, IntPtr data);
         [DllImport("user32")] static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr data);
@@ -395,12 +393,13 @@ function Invoke-DebugWindow([string]$Exe, [string]$File, [string]$Name, [string[
     $sFolder = Join-Path ([IO.Path]::GetTempPath()) "veb-window-$PID-$Name"
     New-Item -ItemType Directory -Force $sFolder | Out-Null
     Copy-Item $File (Join-Path $sFolder "$Name.veb")
+    $hDesktop = [VeryBasic.Runner]::GetDesktop()
     $oRunner = Start-ThreadJob -ArgumentList $PSScriptRoot, $Exe, $Name, $sFolder, $Timeout {
         param($sRoot, $sExe, $sName, $sFolder, $lTimeout)
         . (Join-Path (Split-Path $sRoot) 'build\run-program.ps1')
         Invoke-Program $sExe "debug --window $sName.veb" $sFolder -Timeout $lTimeout
     }
-    $aOutput = [VeryBasic.WindowDriver]::Run("$Name.veb", $Steps, 1000 * $Timeout / 2)
+    $aOutput = [VeryBasic.WindowDriver]::Run($hDesktop, "$Name.veb", $Steps, 1000 * $Timeout / 2)
     $oResult = $oRunner | Receive-Job -Wait -AutoRemoveJob
     Remove-Item -Recurse $sFolder
     [pscustomobject]@{ Output = ($aOutput -join "`n"); Exit = $oResult.Exit; Error = $oResult.Error; Windows = $oResult.Windows }
