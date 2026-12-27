@@ -1,0 +1,71 @@
+args: run variants.veb
+--- output
+start Empty 0 []
+Integer 5
+Double 6.5
+String 12
+Double 13
+String 121
+String 123
+Double 24
+Byte 200
+Integer 300
+Double 32779
+Long 32768
+Double 2147483648
+Date 3.1.2003
+Double 1
+Currency 3.75
+Currency -1.25
+Long -2
+Boolean True
+Integer 0
+Integer 1
+Boolean False
+Null
+Null
+String x
+Null
+Null
+Null
+null is false
+Integer 1
+String x
+Boolean True
+Boolean True
+Boolean True
+Boolean True
+Boolean True
+Double 2.5
+Integer 2
+Integer 2
+Double 100
+Integer 2
+Integer 15
+Integer 9
+Integer -10
+Integer -9
+Integer 5
+Integer 7
+Integer 3
+1010
+1
+1.5
+2
+Integer3
+Integer2
+Integer1
+twelve
+Integer 77
+Long 77
+String 77
+Integer 77
+String 7777
+4455
+13
+13
+94 Invalid use of Null
+6
+Byte
+Integer1000
+77

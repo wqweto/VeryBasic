@@ -147,8 +147,12 @@ Public Sub GetBuiltinStack(ByVal eBuiltin As UcsBuiltinEnum, lPops As Long, ePus
     End If
 End Sub
 
-Public Function IsStringParam(ByVal eBuiltin As UcsBuiltinEnum, ByVal lIndex As Long) As Boolean
-    IsStringParam = (m_aBuiltins(eBuiltin).Params(lIndex).DataType = ucsTypStr)
+Public Function GetBuiltinType(ByVal eBuiltin As UcsBuiltinEnum) As UcsDataTypeEnum
+    GetBuiltinType = m_aBuiltins(eBuiltin).DataType
+End Function
+
+Public Function GetParamType(ByVal eBuiltin As UcsBuiltinEnum, ByVal lIndex As Long) As UcsDataTypeEnum
+    GetParamType = m_aBuiltins(eBuiltin).Params(lIndex).DataType
 End Function
 
 Public Function GetConstantCount() As Long
@@ -234,6 +238,7 @@ Private Function pvGetParamType(sName As String) As UcsDataTypeEnum
     End Select
     Debug.Assert pvGetParamType <> LNG_TYPE_ARGUMENTS Or sName = "Arr"
 End Function
+
 Public Function GetResultType(uProcedure As UcsProcedure) As UcsDataTypeEnum
     GetResultType = ucsTypNone
     If uProcedure.ResultSlot >= 0 Then

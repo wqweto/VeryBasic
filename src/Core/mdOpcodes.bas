@@ -1301,37 +1301,33 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypBool
     Case ucsOpcEqInt, ucsOpcEqLong, ucsOpcEqSng, ucsOpcEqDbl
         GetOpcodePush = ucsTypBool
-    Case ucsOpcEqCur, ucsOpcEqDate, ucsOpcEqStr, ucsOpcEqVar
+    Case ucsOpcEqCur, ucsOpcEqDate, ucsOpcEqStr, ucsOpcNeBool
         GetOpcodePush = ucsTypBool
-    Case ucsOpcNeBool, ucsOpcNeByte, ucsOpcNeInt, ucsOpcNeLong
+    Case ucsOpcNeByte, ucsOpcNeInt, ucsOpcNeLong, ucsOpcNeSng
         GetOpcodePush = ucsTypBool
-    Case ucsOpcNeSng, ucsOpcNeDbl, ucsOpcNeCur, ucsOpcNeDate
+    Case ucsOpcNeDbl, ucsOpcNeCur, ucsOpcNeDate, ucsOpcNeStr
         GetOpcodePush = ucsTypBool
-    Case ucsOpcNeStr, ucsOpcNeVar, ucsOpcLtBool, ucsOpcLtByte
+    Case ucsOpcLtBool, ucsOpcLtByte, ucsOpcLtInt, ucsOpcLtLong
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLtInt, ucsOpcLtLong, ucsOpcLtSng, ucsOpcLtDbl
+    Case ucsOpcLtSng, ucsOpcLtDbl, ucsOpcLtCur, ucsOpcLtDate
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLtCur, ucsOpcLtDate, ucsOpcLtStr, ucsOpcLtVar
+    Case ucsOpcLtStr, ucsOpcLeBool, ucsOpcLeByte, ucsOpcLeInt
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLeBool, ucsOpcLeByte, ucsOpcLeInt, ucsOpcLeLong
+    Case ucsOpcLeLong, ucsOpcLeSng, ucsOpcLeDbl, ucsOpcLeCur
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLeSng, ucsOpcLeDbl, ucsOpcLeCur, ucsOpcLeDate
-        GetOpcodePush = ucsTypBool
-    Case ucsOpcLeStr, ucsOpcLeVar, ucsOpcGtBool, ucsOpcGtByte
+    Case ucsOpcLeDate, ucsOpcLeStr, ucsOpcGtBool, ucsOpcGtByte
         GetOpcodePush = ucsTypBool
     Case ucsOpcGtInt, ucsOpcGtLong, ucsOpcGtSng, ucsOpcGtDbl
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGtCur, ucsOpcGtDate, ucsOpcGtStr, ucsOpcGtVar
+    Case ucsOpcGtCur, ucsOpcGtDate, ucsOpcGtStr, ucsOpcGeBool
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGeBool, ucsOpcGeByte, ucsOpcGeInt, ucsOpcGeLong
+    Case ucsOpcGeByte, ucsOpcGeInt, ucsOpcGeLong, ucsOpcGeSng
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGeSng, ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate
+    Case ucsOpcGeDbl, ucsOpcGeCur, ucsOpcGeDate, ucsOpcGeStr
         GetOpcodePush = ucsTypBool
-    Case ucsOpcGeStr, ucsOpcGeVar, ucsOpcConvBool, ucsOpcTestVar
+    Case ucsOpcConvBool, ucsOpcTestVar, ucsOpcLoadIndBool, ucsOpcEachNext
         GetOpcodePush = ucsTypBool
-    Case ucsOpcLoadIndBool, ucsOpcEachNext, ucsOpcIsSame, ucsOpcTypeOf
-        GetOpcodePush = ucsTypBool
-    Case ucsOpcLike, ucsOpcLikeText
+    Case ucsOpcIsSame, ucsOpcTypeOf, ucsOpcLike, ucsOpcLikeText
         GetOpcodePush = ucsTypBool
     Case ucsOpcPushByte, ucsOpcLoadLocalByte, ucsOpcLoadGlobalByte, ucsOpcLoadRefByte
         GetOpcodePush = ucsTypByte
@@ -1411,9 +1407,13 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypVar
     Case ucsOpcAndVar, ucsOpcOrVar, ucsOpcXorVar, ucsOpcEqvVar
         GetOpcodePush = ucsTypVar
-    Case ucsOpcImpVar, ucsOpcConvVar, ucsOpcLoadIndVar, ucsOpcEachItem
+    Case ucsOpcImpVar, ucsOpcEqVar, ucsOpcNeVar, ucsOpcLtVar
         GetOpcodePush = ucsTypVar
-    Case ucsOpcPushSpecial, ucsOpcLateIndex, ucsOpcRefToVar, ucsOpcConcatVar
+    Case ucsOpcLeVar, ucsOpcGtVar, ucsOpcGeVar, ucsOpcConvVar
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcLoadIndVar, ucsOpcEachItem, ucsOpcPushSpecial, ucsOpcLateIndex
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcRefToVar, ucsOpcConcatVar
         GetOpcodePush = ucsTypVar
     Case ucsOpcLoadLocalArr, ucsOpcLoadGlobalArr, ucsOpcLoadRefArr, ucsOpcConvArr
         GetOpcodePush = ucsTypArr

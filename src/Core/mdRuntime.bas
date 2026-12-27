@@ -72,11 +72,12 @@ Public Type UcsMemoryType
     Currencies()        As Currency
     Dates()             As Date
     Strings()           As String
+    Variants()          As Variant
 End Type
 
 Public g_uMem                       As UcsMemoryType
 
-Private m_aHeaders(0 To 7)          As SAFEARRAY1D
+Private m_aHeaders(0 To 8)          As SAFEARRAY1D
 Private m_bMapped                   As Boolean
 
 '=========================================================================
@@ -96,6 +97,7 @@ Public Sub MapMemory()
     pvMapArray 5, 8
     pvMapArray 6, 8
     pvMapArray 7, 4
+    pvMapArray 8, 16
 End Sub
 
 Public Sub UnmapMemory()
@@ -105,7 +107,7 @@ Public Sub UnmapMemory()
     If Not m_bMapped Then
         Exit Sub
     End If
-    For lIdx = 0 To 7
+    For lIdx = 0 To 8
         Call CopyMemory(VarPtr(g_uMem) + lIdx * LenB(lpNull), VarPtr(lpNull), LenB(lpNull))
     Next
     m_bMapped = False
@@ -125,13 +127,71 @@ Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsData
     If eFrom = eTo Then
         Exit Function
     End If
-    If eFrom = ucsTypStr Then
+    If eFrom = ucsTypVar Then
+        ConvertSlot = ConvertFromVariant(eTo, lTop)
+    ElseIf eTo = ucsTypVar Then
+        ConvertToVariant eFrom, lTop
+    ElseIf eFrom = ucsTypStr Then
         ConvertSlot = pvConvertFromString(eTo, lTop)
     ElseIf eTo = ucsTypStr Then
         pvConvertToString eFrom, lTop
     Else
         ConvertSlot = pvConvertNumber(eFrom, eTo, lTop)
     End If
+End Function
+
+'--- lTop is a free slot
+Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long)
+    Select Case eType
+    Case ucsTypByte
+        g_uMem.Bytes(lTop * 4) = g_uMem.Bytes(lpValue)
+    Case ucsTypBool, ucsTypInt
+        g_uMem.Ints(lTop * 2) = g_uMem.Ints(lpValue \ 2)
+    Case ucsTypLong, ucsTypSng
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
+    Case ucsTypStr
+        g_uMem.Longs(lTop) = 0
+        g_uMem.Strings(lTop) = g_uMem.Strings(lpValue \ 4)
+    Case ucsTypVar
+        LoadVariant lTop, lpValue
+    Case Else
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lpValue \ 4 + 1)
+    End Select
+End Sub
+
+'--- moves the value out of the slot
+Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long) As UcsErrorEnum
+    Select Case eType
+    Case ucsTypByte
+        g_uMem.Bytes(lpValue) = g_uMem.Bytes(lTop * 4)
+    Case ucsTypBool, ucsTypInt
+        g_uMem.Ints(lpValue \ 2) = g_uMem.Ints(lTop * 2)
+    Case ucsTypLong, ucsTypSng
+        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+    Case ucsTypStr
+        g_uMem.Strings(lpValue \ 4) = vbNullString
+        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+    Case ucsTypVar
+        StoreValue = StoreVariant(lpValue, lTop)
+    Case Else
+        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+        g_uMem.Longs(lpValue \ 4 + 1) = g_uMem.Longs(lTop + 1)
+    End Select
+End Function
+
+'--- releases what a variable or a slot owns and leaves it empty
+Public Sub ReleaseValue(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
+    Select Case eType
+    Case ucsTypStr
+        g_uMem.Strings(lTop) = vbNullString
+    Case ucsTypVar
+        ReleaseVariant lTop
+    End Select
+End Sub
+
+Public Function HasOwnedValue(ByVal eType As UcsDataTypeEnum) As Boolean
+    HasOwnedValue = (eType = ucsTypStr Or eType = ucsTypVar)
 End Function
 
 Public Function CalculateSlots(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum

@@ -233,6 +233,7 @@ Private Sub pvAddBuiltins()
     pvAddConversion "CCur", ucsTypCur
     pvAddConversion "CDate", ucsTypDate
     pvAddConversion "CStr", ucsTypStr
+    pvAddConversion "CVar", ucsTypVar
     For lIdx = 1 To GetBuiltinCount()
         sName = GetBuiltinName(lIdx)
         lDot = InStr(sName, ".")
@@ -251,7 +252,15 @@ Private Sub pvAddBuiltins()
         m_aSymbols(m_lSymbols).State = ucsStaDone
         m_aSymbols(m_lSymbols).Value = uConstant.Value
     Next
+    pvAddSymbol ucsSymConstant, InternName("Empty"), 0
+    m_aSymbols(m_lSymbols).DataType = ucsTypVar
+    m_aSymbols(m_lSymbols).State = ucsStaDone
+    pvAddSymbol ucsSymConstant, InternName("Null"), 0
+    m_aSymbols(m_lSymbols).DataType = ucsTypVar
+    m_aSymbols(m_lSymbols).State = ucsStaDone
+    m_aSymbols(m_lSymbols).Value = Null
 End Sub
+
 Private Sub pvAddConversion(sName As String, ByVal eType As UcsDataTypeEnum)
     pvAddSymbol ucsSymConversion, InternName(sName), 0
     m_aSymbols(m_lSymbols).DataType = eType
@@ -312,7 +321,7 @@ Private Sub pvCheckType(ByVal lNode As Long)
         pvFail ucsErrNotSupported, lNode, Param:="Array"
     ElseIf lType <> 0 Then
         Select Case m_uTree.Nodes(lType).DataType
-        Case ucsTypPtr, ucsTypObj, ucsTypVar
+        Case ucsTypObj
             pvFail ucsErrNotSupported, lType, Param:=GetTypeText(m_uTree.Nodes(lType).DataType)
         Case ucsTypNone
             If m_uTree.Nodes(lType).NameId <> 0 Then
@@ -428,6 +437,9 @@ Private Function pvEvaluateConstant(ByVal lSymbol As Long) As Boolean
                 eError = pvEvaluateExpression(lExpr, eType, vValue)
                 If eError = ucsErrNone Then
                     m_aSymbols(lSymbol).DataType = eType
+                    If eType = ucsTypVar Then
+                        m_aSymbols(lSymbol).DataType = GetVariantType(VarType(vValue))
+                    End If
                     m_aSymbols(lSymbol).Value = vValue
                     m_aSymbols(lSymbol).State = ucsStaDone
                     pvEvaluateConstant = True
@@ -879,6 +891,14 @@ Private Sub pvEmitSlotCompare(ByVal lSlot As Long, ByVal eType As UcsDataTypeEnu
     pvEmitConversion eType, eCalc
     pvEmitExpression lExpr, eCalc
     pvEmitOperator eOperator, eCalc
+    pvEmitTest eResult
+End Sub
+
+'--- a comparison of Variants can be Null, which counts as False
+Private Sub pvEmitTest(ByVal eType As UcsDataTypeEnum)
+    If eType = ucsTypVar Then
+        pvEmit ucsOpcTestVar
+    End If
 End Sub
 
 '--- code that comes from above the line of a branch continues after the whole block, see UcsStatement
@@ -1005,7 +1025,12 @@ End Sub
 
 Private Sub pvEmitCondition(ByVal lExpr As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
     If pvBindExpression(lExpr) Then
-        pvEmitExpression lExpr, ucsTypBool
+        If m_uTree.Nodes(lExpr).DataType = ucsTypVar Then
+            pvEmitExpression lExpr, ucsTypVar
+            pvEmitTest ucsTypVar
+        Else
+            pvEmitExpression lExpr, ucsTypBool
+        End If
         If JumpIfTrue Then
             pvEmitJump ucsOpcJumpIf, lLabel, -1
         Else
@@ -1040,7 +1065,7 @@ Private Sub pvCompileFor(ByVal lNode As Long)
     lSymbol = pvBindVariable(lVariable)
     If lSymbol <> 0 Then
         eType = m_aSymbols(lSymbol).DataType
-        If Not IsNumericType(eType) And eType <> ucsTypDate Then
+        If Not IsNumericType(eType) And eType <> ucsTypDate And eType <> ucsTypVar Then
             pvFail ucsErrLoopVariable, lVariable
             lSymbol = 0
         End If
@@ -1111,8 +1136,13 @@ End Sub
 
 '--- only an edit, the debugger or a jump can continue inside a loop that was never entered
 Private Sub pvEmitLoopMark(ByVal eOpcode As UcsOpcodeEnum, ByVal lSlot As Long)
-    If m_bDebug Or m_bHasJumps Then
+    If Not m_bDebug And Not m_bHasJumps Then
+        Exit Sub
+    End If
+    If m_uProc.Locals(lSlot).DataType <> ucsTypVar Then
         pvEmit eOpcode, lSlot
+    ElseIf eOpcode = ucsOpcLoopCheck Then
+        pvEmit ucsOpcLoopCheckVar, lSlot
     End If
 End Sub
 
@@ -1133,6 +1163,7 @@ Private Sub pvEmitLoopTest(ByVal lSymbol As Long, ByVal lLimitSlot As Long, ByVa
         pvEmitLoad lSymbol
         pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
         pvEmit eCompare - ucsTypBool + eType, , -1
+        pvEmitTest eType
     Else
         '--- the sign of the step is not known until the program runs
         lDown = pvAddLabel()
@@ -1140,15 +1171,18 @@ Private Sub pvEmitLoopTest(ByVal lSymbol As Long, ByVal lLimitSlot As Long, ByVa
         pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lStepSlot, 1
         pvEmitConstant 0, ucsTypInt, eType
         pvEmit ucsOpcGeBool - ucsTypBool + eType, , -1
+        pvEmitTest eType
         pvEmitJump ucsOpcJumpIfNot, lDown, -1
         pvEmitLoad lSymbol
         pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
         pvEmit ucsOpcLeBool - ucsTypBool + eType, , -1
+        pvEmitTest eType
         pvEmitJump ucsOpcJump, lDone, -1
         pvPlaceLabel lDown
         pvEmitLoad lSymbol
         pvEmit ucsOpcLoadLocalBool - ucsTypBool + eType, lLimitSlot, 1
         pvEmit ucsOpcGeBool - ucsTypBool + eType, , -1
+        pvEmitTest eType
         pvPlaceLabel lDone
     End If
     If JumpIfTrue Then
@@ -1457,7 +1491,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lArg As Long, ByVa
     Do While lArg <> 0 And m_uTree.Nodes(lParam).Kind = ucsNodParameter
         If Not pvBindExpression(lArg) Then
             bResult = False
-        ElseIf pvIsPassedByRef(lArg, lParam) And m_uTree.Nodes(lArg).DataType <> m_uTree.Nodes(lParam).DataType Then
+        ElseIf pvIsPassedByRef(lArg, lParam) And m_uTree.Nodes(lArg).DataType <> m_uTree.Nodes(lParam).DataType And m_uTree.Nodes(lParam).DataType <> ucsTypVar Then
             pvFail ucsErrByRefType, lArg, Param:=GetTypeText(m_uTree.Nodes(lParam).DataType)
             bResult = False
         End If
@@ -1533,6 +1567,8 @@ Private Function pvBindArgumentsOf(ByVal eBuiltin As UcsBuiltinEnum, ByVal lNode
     If lArg <> 0 Or lIdx < uBuiltin.ParamCount Then
         pvFail ucsErrArgumentCount, lCallee, Param:=GetNameText(m_uTree.Nodes(lCallee).NameId)
         bResult = False
+    ElseIf uBuiltin.DataType = LNG_TYPE_SAME Then
+        m_uTree.Nodes(lNode).DataType = GetSameType(m_uTree.Nodes(pvGetArgument(lNode)).DataType)
     End If
     pvBindArgumentsOf = bResult
 End Function
@@ -1551,6 +1587,7 @@ Private Function pvGetFirstParam(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As
         End If
     End If
 End Function
+
 '--- emitting
 
 Private Sub pvEmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
@@ -1633,9 +1670,13 @@ Private Sub pvEmitOperator(ByVal eOperator As UcsOperatorEnum, ByVal eCalc As Uc
     Case ucsOprMod
         pvEmit ucsOpcModByte - ucsTypByte + eCalc, , -1
     Case ucsOprPow
-        pvEmit ucsOpcPowDbl, , -1
+        pvEmit ucsOpcPowDbl - ucsTypDbl + eCalc, , -1
     Case ucsOprConcat
-        pvEmit ucsOpcConcat, , -1
+        If eCalc = ucsTypVar Then
+            pvEmit ucsOpcConcatVar, , -1
+        Else
+            pvEmit ucsOpcConcat, , -1
+        End If
     Case ucsOprEq
         pvEmit ucsOpcEqBool - ucsTypBool + eCalc, , -1
     Case ucsOprNe
@@ -1677,6 +1718,9 @@ Private Sub pvEmitCall(ByVal lNode As Long)
     End If
     If (m_uTree.Nodes(lCallee).Flags And ucsFlgBuiltin) <> 0 Then
         pvEmitBuiltin lSymbol, lArg, lResult
+        If GetBuiltinType(lSymbol) = LNG_TYPE_SAME Then
+            pvEmitConversion ucsTypVar, m_uTree.Nodes(lNode).DataType
+        End If
         Exit Sub
     ElseIf m_aSymbols(lSymbol).Kind = ucsSymConversion Then
         pvEmitExpression lArg, m_aSymbols(lSymbol).DataType
@@ -1704,7 +1748,11 @@ Private Sub pvEmitBuiltin(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, 
     End If
     For lIdx = lFirst To uBuiltin.ParamCount - 1
         If m_uTree.Nodes(lArg).Kind = 0 Or m_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
-            pvEmitConstant uBuiltin.Params(lIdx).Value, uBuiltin.Params(lIdx).DataType, uBuiltin.Params(lIdx).DataType
+            If uBuiltin.Params(lIdx).IsMissing Then
+                pvEmit ucsOpcPushSpecial, 2, 1
+            Else
+                pvEmitConstant uBuiltin.Params(lIdx).Value, uBuiltin.Params(lIdx).DataType, uBuiltin.Params(lIdx).DataType
+            End If
         Else
             pvEmitExpression lArg, uBuiltin.Params(lIdx).DataType
         End If
@@ -1729,6 +1777,14 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
             pvEmit ucsOpcPushParamRef, m_aSymbols(lSymbol).Index, 1
         Else
             pvEmit ucsOpcPushLocalRef, m_aSymbols(lSymbol).Index, 1
+        End If
+        If m_uTree.Nodes(lArg).DataType <> eType Then
+            pvEmit ucsOpcRefToVar, m_uTree.Nodes(lArg).DataType
+            lSlot = pvAddLocal(vbNullString, eType, Role:=LNG_ROLE_TEMP + pvCountTemps())
+            '--- a Variant that still refers to a variable would pass the new value on to it
+            pvEmit ucsOpcClearLocal, lSlot
+            pvEmit ucsOpcStoreLocalVar, lSlot, -1
+            pvEmit ucsOpcPushLocalRef, lSlot, 1
         End If
         Exit Sub
     End If
@@ -1792,6 +1848,8 @@ Private Sub pvEmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, By
     Select Case eType
     Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong
         pvEmit ucsOpcPushBool - ucsTypBool + eType, CLng(vTyped), 1
+    Case ucsTypVar
+        pvEmit ucsOpcPushSpecial, Abs(IsNull(vTyped)), 1
     Case Else
         pvEmit ucsOpcPushBool - ucsTypBool + eType, pvAddConstant(vTyped), 1
     End Select

@@ -24,6 +24,7 @@ Private Type UcsResultType
     Real                As Double
     Small               As Single
     Moment              As Date
+    Mixed               As Variant
 End Type
 
 '=========================================================================
@@ -44,12 +45,12 @@ Public Function IsBuiltinReady(ByVal eBuiltin As UcsBuiltinEnum) As Boolean
     If Left$(uBuiltin.Name, 4) = "App." Or Left$(uBuiltin.Name, 6) = "Debug." Or eBuiltin = ucsBltCommand Then
         Exit Function
     End If
-    IsBuiltinReady = (uBuiltin.DataType = ucsTypNone Or pvIsSimpleType(uBuiltin.DataType))
+    IsBuiltinReady = (uBuiltin.DataType = ucsTypNone Or uBuiltin.DataType = LNG_TYPE_SAME Or pvIsSimpleType(uBuiltin.DataType))
 End Function
 
 Private Function pvIsSimpleType(ByVal eType As UcsDataTypeEnum) As Boolean
     Select Case eType
-    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur, ucsTypDate, ucsTypStr
+    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur, ucsTypDate, ucsTypStr, ucsTypVar
         pvIsSimpleType = True
     End Select
 End Function
@@ -70,9 +71,7 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
         Exit Function
     End If
     For lIdx = 0 To lCount - 1
-        If IsStringParam(eBuiltin, lIdx) Then
-            g_uMem.Strings(lArg + lIdx * LNG_SLOT) = vbNullString
-        End If
+        ReleaseValue GetParamType(eBuiltin, lIdx), lArg + lIdx * LNG_SLOT
     Next
     lTop = lArg - LNG_SLOT
     If eType <> ucsTypNone Then
@@ -87,6 +86,9 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
             g_uMem.Singles(lTop) = uResult.Small
         Case ucsTypDate
             g_uMem.Dates(lTop \ 2) = uResult.Moment
+        Case ucsTypVar
+            g_uMem.Longs(lTop) = 0
+            g_uMem.Variants(lTop \ 4) = uResult.Mixed
         Case Else
             g_uMem.Longs(lTop) = uResult.Whole
         End Select
@@ -335,9 +337,135 @@ Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltLetErrSource
             g_uErr.Source = .Strings(lArg)
         Case Else
-            pvCallObject = pvCallSystem(eBuiltin, lArg, uResult)
+            pvCallObject = pvCallVariant(eBuiltin, lArg \ 4, uResult)
         End Select
     End With
+End Function
+
+'--- lArg is an address divided by 16
+Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+    With g_uMem
+        Select Case eBuiltin
+        Case ucsBltAbs
+            uResult.Mixed = Abs(.Variants(lArg))
+        Case ucsBltCDec
+            uResult.Mixed = CDec(.Variants(lArg))
+        Case ucsBltCVErr
+            uResult.Mixed = CVErr(.Longs(lArg * 4))
+        Case ucsBltFix
+            uResult.Mixed = Fix(.Variants(lArg))
+        Case ucsBltHex
+            uResult.Text = Hex$(.Variants(lArg))
+        Case ucsBltIIf
+            uResult.Mixed = .Variants(lArg + IIf(.Ints(lArg * 8) <> 0, 1, 2))
+        Case ucsBltInt
+            uResult.Mixed = Int(.Variants(lArg))
+        Case ucsBltIsArray
+            uResult.Whole = IsArray(.Variants(lArg))
+        Case ucsBltIsDate
+            uResult.Whole = IsDate(.Variants(lArg))
+        Case ucsBltIsEmpty
+            uResult.Whole = IsEmpty(.Variants(lArg))
+        Case ucsBltIsError
+            uResult.Whole = IsError(.Variants(lArg))
+        Case ucsBltIsMissing
+            uResult.Whole = IsMissingVariant(lArg * 4)
+        Case ucsBltIsNull
+            uResult.Whole = IsNull(.Variants(lArg))
+        Case ucsBltIsNumeric
+            uResult.Whole = IsNumeric(.Variants(lArg))
+        Case ucsBltIsObject
+            uResult.Whole = IsObject(.Variants(lArg))
+        Case ucsBltOct
+            uResult.Text = Oct$(.Variants(lArg))
+        Case ucsBltRandomize
+            If IsMissingVariant(lArg * 4) Then
+                Randomize
+            Else
+                Randomize .Variants(lArg)
+            End If
+        Case ucsBltRound
+            uResult.Mixed = Round(.Variants(lArg), .Longs(lArg * 4 + 4))
+        Case ucsBltSgn
+            uResult.Whole = Sgn(.Variants(lArg))
+        Case ucsBltStr
+            uResult.Text = Str$(.Variants(lArg))
+        Case ucsBltString
+            uResult.Text = String$(.Longs(lArg * 4), .Variants(lArg + 1))
+        Case ucsBltTypeName
+            uResult.Text = TypeName(.Variants(lArg))
+        Case ucsBltVarType
+            uResult.Whole = VarType(.Variants(lArg))
+        Case Else
+            pvCallVariant = pvCallText(eBuiltin, lArg, uResult)
+        End Select
+    End With
+End Function
+
+Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+    With g_uMem
+        Select Case eBuiltin
+        Case ucsBltDir
+            '--- continues the list if there is no argument
+            If IsMissingVariant(lArg * 4) Then
+                uResult.Text = Dir$
+            Else
+                uResult.Text = Dir$(.Variants(lArg), .Longs(lArg * 4 + 4))
+            End If
+        Case ucsBltEnviron
+            uResult.Text = Environ$(.Variants(lArg))
+        Case ucsBltErrRaise
+            pvCallText = pvRaiseError(lArg)
+        Case ucsBltFormat
+            uResult.Text = Format$(.Variants(lArg), .Strings(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12))
+        Case ucsBltFormatCurrency
+            uResult.Text = FormatCurrency(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+        Case ucsBltFormatNumber
+            uResult.Text = FormatNumber(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+        Case ucsBltFormatPercent
+            uResult.Text = FormatPercent(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+        Case ucsBltInputBox
+            uResult.Text = InputBox(.Strings(lArg * 4), .Strings(lArg * 4 + 4), .Strings(lArg * 4 + 8), .Variants(lArg + 3), .Variants(lArg + 4))
+        Case ucsBltMsgBox
+            uResult.Whole = MsgBox(.Strings(lArg * 4), .Longs(lArg * 4 + 4), .Variants(lArg + 2), .Variants(lArg + 3), .Variants(lArg + 4))
+        Case Else
+            pvCallText = pvCallSystem(eBuiltin, lArg * 4, uResult)
+        End Select
+    End With
+End Function
+
+'--- what is left out keeps its value if this is the same error again
+Private Function pvRaiseError(ByVal lArg As Long) As UcsErrorEnum
+    Dim lNumber         As Long
+    Dim uError          As UcsErrorState
+
+    lNumber = g_uMem.Longs(lArg * 4)
+    If lNumber = 0 Then
+        pvRaiseError = ucsErrInvalidCall
+        Exit Function
+    End If
+    uError.LastDllError = g_uErr.LastDllError
+    If lNumber = g_uErr.Number Then
+        uError = g_uErr
+    End If
+    uError.Number = lNumber
+    If Not IsMissingVariant(lArg * 4 + 4) Then
+        uError.Source = g_uMem.Variants(lArg + 1)
+    End If
+    If Not IsMissingVariant(lArg * 4 + 8) Then
+        uError.Description = g_uMem.Variants(lArg + 2)
+    ElseIf LenB(uError.Description) = 0 Then
+        uError.Description = GetErrorText(lNumber)
+    End If
+    If Not IsMissingVariant(lArg * 4 + 12) Then
+        uError.HelpFile = g_uMem.Variants(lArg + 3)
+    End If
+    If Not IsMissingVariant(lArg * 4 + 16) Then
+        uError.HelpContext = g_uMem.Variants(lArg + 4)
+    End If
+    uError.IsRaised = True
+    g_uErr = uError
+    pvRaiseError = lNumber
 End Function
 
 Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum

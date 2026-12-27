@@ -167,12 +167,18 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
-| 170 | Eq | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Equal |
-| 180 | Ne | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Not equal |
-| 190 | Lt | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Less than |
-| 1A0 | Le | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Less than or equal |
-| 1B0 | Gt | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Greater than |
-| 1C0 | Ge | Bool Byte Int Long Sng Dbl Cur Date Str Var |  | T,T | Bool | Greater than or equal |
+| 170 | Eq | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Equal |
+| 170 | Eq | Var |  | T,T | T | Equal; Null if one of them is Null |
+| 180 | Ne | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Not equal |
+| 180 | Ne | Var |  | T,T | T | Not equal; Null if one of them is Null |
+| 190 | Lt | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Less than |
+| 190 | Lt | Var |  | T,T | T | Less than; Null if one of them is Null |
+| 1A0 | Le | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Less than or equal |
+| 1A0 | Le | Var |  | T,T | T | Less than or equal; Null if one of them is Null |
+| 1B0 | Gt | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Greater than |
+| 1B0 | Gt | Var |  | T,T | T | Greater than; Null if one of them is Null |
+| 1C0 | Ge | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Greater than or equal |
+| 1C0 | Ge | Var |  | T,T | T | Greater than or equal; Null if one of them is Null |
 
 ## Strings and conversion
 

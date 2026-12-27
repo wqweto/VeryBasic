@@ -1,0 +1,33 @@
+' Built-in functions with arguments of type Variant
+Option Explicit
+
+Sub Main()
+    Dim vValue As Variant
+
+    Console.WriteLine TypeName(Abs(-5)) & Abs(-5) & TypeName(Abs(-5.5)) & TypeName(Abs(True)) & TypeName(Abs("-3"))
+    Console.WriteLine Int(-5.5) & " " & Fix(-5.5) & " " & TypeName(Int(2.5!)) & " " & Sgn(-3) & Sgn(0) & Sgn("2")
+    Console.WriteLine Round(2.5) & " " & Round(3.14159, 2) & " " & TypeName(Round(2.5)) & " " & TypeName(Round(3))
+    Console.WriteLine Hex(255) & " " & Hex(-1) & " " & Hex$(CByte(17)) & " " & Oct(64) & " " & Hex(-1&) & " " & Hex(65536)
+    Console.WriteLine "[" & Str(5) & "][" & Str(-5.5) & "][" & String(3, "ab") & "][" & String(2, 65) & "]"
+    Console.WriteLine Format(1234.5, "0.00") & " " & Format(#1/2/2003#, "yyyy-mm-dd") & " " & Format("abc", ">") & " " & Format(5) & " " & Format$(0.5, "0%")
+    Console.WriteLine IsNumeric("12") & IsNumeric("x") & IsDate("1/2/2003") & IsEmpty(vValue) & IsNull(Null) & IsArray(vValue) & IsObject(vValue)
+    Console.WriteLine IIf(True, 1, "b") & IIf(False, 1, "b") & TypeName(IIf(True, 1, "b"))
+    vValue = CDec("12345678901234567890")
+    Console.WriteLine TypeName(vValue) & " " & vValue & " " & vValue + 1
+    vValue = CVErr(2042)
+    Console.WriteLine TypeName(vValue) & IsError(vValue) & " " & VarType(vValue)
+    Console.WriteLine Environ("windir") = Environ$("WINDIR")
+    Rnd -1
+    Randomize 5
+    Console.WriteLine Int(Rnd * 1000)
+    On Error GoTo EH
+    Err.Raise 1000, "Here", "Text of it"
+    Exit Sub
+EH:
+    Console.WriteLine Err.Number & " " & Err.Source & " " & Err.Description
+    Select Case Err.Number
+    Case 1000
+        Err.Raise 5
+        Exit Sub
+    End Select
+End Sub

@@ -24,6 +24,7 @@ Public Enum UcsErrorEnum
     ucsErrResumeWithoutError = 20
     ucsErrPastEndOfFile = 62
     ucsErrLoopNotStarted = 92
+    ucsErrInvalidNull = 94
     '--- compile errors
     ucsErrInvalidCharacter = 1001
     ucsErrExpected = 1002
@@ -52,6 +53,7 @@ Public Enum UcsErrorEnum
     ucsErrMainArguments = 1027
     ucsErrCannotRead = 1028
     ucsErrNoLabel = 1029
+    ucsErrNoSuchArgument = 1030
 End Enum
 
 Public Type UcsDiagnostic
@@ -144,6 +146,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "Cannot read '%1'"
     Case ucsErrNoLabel
         GetErrorText = "Label '%1' is not defined"
+    Case ucsErrNoSuchArgument
+        GetErrorText = "There is no parameter '%1'"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select

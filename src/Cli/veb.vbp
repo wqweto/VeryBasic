@@ -9,6 +9,7 @@ Module=mdFiles; ..\Core\mdFiles.bas
 Module=mdProgram; ..\Core\mdProgram.bas
 Module=mdBuiltins; ..\Core\mdBuiltins.bas
 Module=mdRuntime; ..\Core\mdRuntime.bas
+Module=mdVariants; ..\Core\mdVariants.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas
 Module=mdVm; ..\Core\mdVm.bas
 Module=mdScanner; ..\Core\mdScanner.bas

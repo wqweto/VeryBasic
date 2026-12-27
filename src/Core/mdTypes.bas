@@ -94,7 +94,8 @@ Public Function GetKeywordType(ByVal eKeyword As UcsKeywordEnum) As UcsDataTypeE
     Case ucsKwdString
         GetKeywordType = ucsTypStr
     Case ucsKwdLongPtr
-        GetKeywordType = ucsTypPtr
+        '--- programs are compiled for x86 until phase 3
+        GetKeywordType = ucsTypLong
     Case ucsKwdObject
         GetKeywordType = ucsTypObj
     Case ucsKwdVariant
@@ -113,6 +114,11 @@ End Function
 
 '--- both operands are converted to eCalc and the outcome of the operation to eResult
 Public Sub GetBinaryTypes(ByVal eOperator As UcsOperatorEnum, ByVal eLeft As UcsDataTypeEnum, ByVal eRight As UcsDataTypeEnum, eCalc As UcsDataTypeEnum, eResult As UcsDataTypeEnum)
+    If eLeft = ucsTypVar Or eRight = ucsTypVar Then
+        eCalc = ucsTypVar
+        eResult = ucsTypVar
+        Exit Sub
+    End If
     Select Case eOperator
     Case ucsOprAdd, ucsOprSub, ucsOprMul
         eResult = pvGetArithmeticType(eOperator, eLeft, eRight)
@@ -151,7 +157,7 @@ End Sub
 Public Function GetUnaryType(ByVal eOperator As UcsOperatorEnum, ByVal eOperand As UcsDataTypeEnum) As UcsDataTypeEnum
     If eOperator = ucsOprNot Then
         Select Case eOperand
-        Case ucsTypBool, ucsTypByte, ucsTypInt
+        Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypVar
             GetUnaryType = eOperand
         Case Else
             GetUnaryType = ucsTypLong
@@ -166,6 +172,18 @@ Public Function GetUnaryType(ByVal eOperator As UcsOperatorEnum, ByVal eOperand 
             GetUnaryType = eOperand
         End Select
     End If
+End Function
+
+'--- Abs, Int, Fix and Round
+Public Function GetSameType(ByVal eArgument As UcsDataTypeEnum) As UcsDataTypeEnum
+    Select Case eArgument
+    Case ucsTypBool
+        GetSameType = ucsTypInt
+    Case ucsTypStr
+        GetSameType = ucsTypDbl
+    Case Else
+        GetSameType = eArgument
+    End Select
 End Function
 
 Private Function pvGetArithmeticType(ByVal eOperator As UcsOperatorEnum, ByVal eLeft As UcsDataTypeEnum, ByVal eRight As UcsDataTypeEnum) As UcsDataTypeEnum

@@ -21,7 +21,8 @@ types Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Rec Arr
 
 set Value  Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr
 set Conv   Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr
-set Order  Bool Byte Int Long Sng Dbl Cur Date Str Var
+set Order  Bool Byte Int Long Sng Dbl Cur Date Str
+set Mixed  Var
 set Small  Bool Byte Int Long
 set Pooled Sng Dbl Cur Date Str
 set Num    Byte Int Long Sng Dbl Cur Var
@@ -131,11 +132,17 @@ group Logic
 
 group Comparison
 170  Eq{Order}          -        T,T    Bool  Equal
+170  Eq{Mixed}           -        T,T    T     Equal; Null if one of them is Null
 180  Ne{Order}          -        T,T    Bool  Not equal
+180  Ne{Mixed}           -        T,T    T     Not equal; Null if one of them is Null
 190  Lt{Order}          -        T,T    Bool  Less than
+190  Lt{Mixed}           -        T,T    T     Less than; Null if one of them is Null
 1A0  Le{Order}          -        T,T    Bool  Less than or equal
+1A0  Le{Mixed}           -        T,T    T     Less than or equal; Null if one of them is Null
 1B0  Gt{Order}          -        T,T    Bool  Greater than
+1B0  Gt{Mixed}           -        T,T    T     Greater than; Null if one of them is Null
 1C0  Ge{Order}          -        T,T    Bool  Greater than or equal
+1C0  Ge{Mixed}           -        T,T    T     Greater than or equal; Null if one of them is Null
 
 group Strings and conversion
 00B  Concat              -        Str,Str Str  Joins two strings

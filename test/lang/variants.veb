@@ -1,0 +1,150 @@
+' Variables of type Variant: conversions, operators, conditions, arguments
+Option Explicit
+
+Private g_vShared As Variant
+
+Sub Main()
+    Dim vValue As Variant
+    Dim vOther As Variant
+    Dim lCount As Long
+    Dim sText As String
+    Const VALUE = 5
+    Const TYPED As Variant = 7
+
+    Console.WriteLine "start " & TypeName(vValue) & " " & VarType(vValue) & " [" & vValue & "]"
+    vValue = 5
+    Show vValue
+    vValue = vValue + 1.5
+    Show vValue
+    vValue = "12"
+    Show vValue
+    Show vValue + 1
+    Show vValue & 1
+    Show vValue + "3"
+    Show vValue * 2
+    vOther = vValue
+    vValue = CByte(200)
+    Show vValue
+    Show vValue + CByte(100)
+    Show CInt(32767) + vOther
+    vValue = 32767
+    Show vValue + 1
+    vValue = 2147483647
+    Show vValue + 1
+    vValue = #1/2/2003#
+    Show vValue + 1
+    Show vValue - #1/1/2003#
+    vValue = CCur(1.25)
+    Show vValue * 3
+    Show -vValue
+    Show Not vValue
+    vValue = True
+    Show vValue
+    Show vValue + 1
+    Show -vValue
+    Show Not vValue
+    vValue = Null
+    Show vValue
+    Show vValue + 1
+    Show vValue & "x"
+    Show vValue & Null
+    Show vValue = 1
+    Show Not vValue
+    If vValue = 1 Then
+        Console.WriteLine "null is true"
+    Else
+        Console.WriteLine "null is false"
+    End If
+    vValue = Empty
+    Show vValue + 1
+    Show vValue & "x"
+    Show vValue = 0
+    Show vValue = ""
+    vValue = "abc"
+    Show vValue < "abd"
+    Show vValue > 5
+    Show "5" = 5
+    vValue = 10
+    Show vValue / 4
+    Show vValue \ 4
+    Show vValue Mod 4
+    Show vValue ^ 2
+    Show vValue And 6
+    Show vValue Or 5
+    Show vValue Xor 3
+    Show vValue Eqv 3
+    Show vValue Imp 3
+    Show VALUE
+    Show TYPED
+    Show CVar(3)
+    lCount = vValue
+    sText = vValue
+    Console.WriteLine lCount & sText
+    For vValue = 1 To 2 Step 0.5
+        Console.WriteLine vValue
+    Next
+    For vValue = 3 To 1 Step -1
+        Console.WriteLine TypeName(vValue) & vValue
+    Next
+    Select Case vOther
+    Case 1 To 5
+        Console.WriteLine "small"
+    Case "12"
+        Console.WriteLine "twelve"
+    End Select
+    Change vValue
+    Show vValue
+    Change lCount
+    Show lCount
+    Change sText
+    Show sText
+    Change g_vShared
+    Show g_vShared
+    Change 5
+    g_vShared = Twice(g_vShared)
+    Show g_vShared
+    Console.WriteLine Twice(4) + Twice("5")
+    On Error Resume Next
+    vValue = "abc"
+    lCount = vValue
+    Console.WriteLine Err.Number
+    vValue = vValue * 2
+    Console.WriteLine Err.Number
+    vValue = Null
+    Err.Clear
+    lCount = vValue
+    Console.WriteLine Err.Number & " " & Err.Description
+    vValue = 1
+    vValue = vValue / 0
+    Console.WriteLine Err.Number
+    vValue = 300
+    ChangeByte CByte(1)
+    Change lCount
+    Console.WriteLine lCount
+End Sub
+
+Private Sub Show(ByVal vValue As Variant)
+    If IsNull(vValue) Then
+        Console.WriteLine "Null"
+    Else
+        Console.WriteLine TypeName(vValue) & " " & vValue
+    End If
+End Sub
+
+Private Sub Change(vValue As Variant)
+    vValue = 77
+End Sub
+
+Private Sub ChangeByte(vValue As Variant)
+    On Error GoTo EH
+    Console.WriteLine TypeName(vValue)
+    vValue = 1000
+    Console.WriteLine TypeName(vValue) & vValue
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub
+
+Private Function Twice(ByVal vValue As Variant) As Variant
+    Twice = vValue & vValue
+End Function
