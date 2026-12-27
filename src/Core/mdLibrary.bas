@@ -488,7 +488,11 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltGetSetting
             uResult.Text = GetSetting(.Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Strings(lArg + 12))
         Case ucsBltKill
-            Kill .Strings(lArg)
+            If IsFileOpen(.Strings(lArg)) Then
+                pvCallSystem = ucsErrFileOpen
+            Else
+                Kill .Strings(lArg)
+            End If
         Case ucsBltMkDir
             MkDir .Strings(lArg)
         Case ucsBltQBColor
@@ -650,14 +654,52 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
             End If
             uResult.Address = pvKeepObject(oObject)
         Case ucsBltDebugPrint
-            pvPrint pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0)
+            pvPrint pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, Len(m_sPrinted))
         Case Else
-            Debug.Assert False
-            pvCallProgram = ucsErrInvalidCall
+            pvCallProgram = pvCallFile(eBuiltin, lArg, uResult)
         End Select
     End With
 End Function
 
+Private Function pvCallFile(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+    With g_uMem
+        Select Case eBuiltin
+        Case ucsBltEOF, ucsBltLoc, ucsBltLOF, ucsBltSeek
+            pvCallFile = GetFileState(eBuiltin, .Longs(lArg), 1, uResult.Whole)
+        Case ucsBltFileAttr
+            pvCallFile = GetFileState(eBuiltin, .Longs(lArg), .Longs(lArg + 4), uResult.Whole)
+        Case ucsBltFreeFile
+            pvCallFile = GetFreeFile(.Longs(lArg), uResult.Whole)
+        Case ucsBltInput
+            pvCallFile = ReadCharacters(.Longs(lArg + 4), .Longs(lArg), False, uResult.Text)
+        Case ucsBltInputB
+            pvCallFile = ReadCharacters(.Longs(lArg + 4), .Longs(lArg), True, uResult.Text)
+        Case ucsBltReset
+            CloseAllFiles
+        Case ucsBltFileClose
+            pvCallFile = CloseFiles(.Longs(lArg))
+        Case ucsBltFileInput
+            pvCallFile = ReadItem(.Longs(lArg), .Longs(lArg + 4), uResult.Mixed)
+        Case ucsBltFileLineInput
+            pvCallFile = ReadTextLine(.Longs(lArg), uResult.Text)
+        Case ucsBltFileLock
+            pvCallFile = LockRange(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, .Longs(lArg + 8), .Longs(lArg + 12))
+        Case ucsBltFileOpen
+            pvCallFile = OpenFile(.Strings(lArg), .Longs(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), .Longs(lArg + 16), .Longs(lArg + 20))
+        Case ucsBltFilePrint
+            pvCallFile = PrintText(.Longs(lArg), pvFormatPrint(.Longs(lArg + 8), .Ints(lArg * 2 + 8) <> 0, GetPrintColumn(.Longs(lArg))))
+        Case ucsBltFileRename
+            pvCallFile = RenameFile(.Strings(lArg), .Strings(lArg + 4))
+        Case ucsBltFileSeek
+            pvCallFile = SeekFile(.Longs(lArg), .Longs(lArg + 4))
+        Case ucsBltFileWrite
+            pvCallFile = PrintText(.Longs(lArg), FormatWrite(.Longs(lArg + 8), .Ints(lArg * 2 + 8) <> 0))
+        Case Else
+            Debug.Assert False
+            pvCallFile = ucsErrInvalidCall
+        End Select
+    End With
+End Function
 Private Function pvKeepObject(oObject As Object) As LongPtr
     pvKeepObject = ObjPtr(oObject)
     AddReference pvKeepObject
@@ -673,12 +715,10 @@ Private Sub pvPrint(sText As String)
 End Sub
 
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
-Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean) As String
+Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean, ByVal lColumn As Long) As String
     Dim lIdx            As Long
     Dim lItem           As Long
-    Dim lColumn         As Long
 
-    lColumn = Len(m_sPrinted)
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         lItem = GetItemAddress(lpArray, lIdx) \ 4
         If IsMissingVariant(lItem) Then
@@ -702,6 +742,8 @@ Private Function pvFormatItem(ByVal lItem As Long) As String
         If Left$(pvFormatItem, 1) <> "-" Then
             pvFormatItem = " " & pvFormatItem
         End If
+    Case vbDate
+        pvFormatItem = vItem & " "
     Case vbNull
         pvFormatItem = "Null"
     Case vbError

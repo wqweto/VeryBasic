@@ -17,6 +17,8 @@ DefObj A-Z
 Private Const LNG_INDENT                As Long = 4
 Private Const STR_OPTION_WORDS          As String = "Explicit Base Compare Text Binary Ansi Module"
 Private Const STR_DECLARE_WORDS         As String = "Ansi PtrSafe CDecl Lib Alias"
+Private Const STR_FILE_WORDS            As String = "Open Close Get Put Seek Print Write Input Line Name Lock Unlock"
+Private Const STR_OPEN_WORDS            As String = "Input Output Append Binary Random Access Read Write Lock Shared Len"
 Private Const STR_STATEMENT_WORDS       As String = "Attribute Erase LSet RSet DefBool DefByte DefCur DefDate DefDbl DefInt DefLng DefObj DefSng DefStr DefVar"
 Private Const STR_KNOWN_NAMES           As String = "CBool CByte CCur CDate CDbl CInt CLng CSng CStr CVar Collection Debug Empty Err Null VBA7 VeryBasic Win32 Win64"
 Private Const STR_LIBRARY_MODULES       As String = "App Console"
@@ -476,6 +478,7 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
         If lToken > lStart Then
             pvDeclareList lToken, lEnd
         ElseIf m_uTree.Tokens(lToken).Kind = ucsTokName Then
+            pvFixFileWords lToken, lEnd
             If lToken + 1 = lEnd Then
                 pvFixWords "Stop", lToken, lToken
             ElseIf m_uTree.Tokens(lToken + 1).Kind = ucsTokName Or m_uTree.Tokens(lToken + 1).Kind = ucsTokKeyword Then
@@ -494,6 +497,37 @@ Private Function pvGetKeyword(ByVal lToken As Long) As Long
         pvGetKeyword = m_uTree.Tokens(lToken).NameId
     End If
 End Function
+
+'--- the statements for files, which are found by the # or the As in them
+Private Sub pvFixFileWords(ByVal lFirst As Long, ByVal lEnd As Long)
+    Dim lToken          As Long
+    Dim lFor            As Long
+    Dim lAs             As Long
+    Dim bFile           As Boolean
+
+    For lToken = lFirst + 1 To lEnd - 1
+        If m_uTree.Tokens(lToken).Kind = ucsTokFileNumber Then
+            bFile = True
+        ElseIf pvGetKeyword(lToken) = ucsKwdFor Then
+            lFor = lToken
+        ElseIf pvGetKeyword(lToken) = ucsKwdAs Then
+            bFile = True
+            lAs = lToken
+        End If
+    Next
+    If bFile Then
+        pvFixWords STR_FILE_WORDS, lFirst, lFirst
+        If m_uTree.Tokens(lFirst + 1).Kind = ucsTokName And m_uTree.Tokens(lFirst + 2).Kind = ucsTokFileNumber Then
+            pvFixWords STR_FILE_WORDS, lFirst + 1, lFirst + 1
+        End If
+        If lFor > 0 And lFor < lAs Then
+            pvFixWords STR_OPEN_WORDS, lFor + 1, lAs - 1
+        End If
+        If lAs > 0 And lEnd > lAs + 3 Then
+            pvFixWords "Len", lAs + 2, lEnd - 1
+        End If
+    End If
+End Sub
 
 '--- the ranges of DefObj and the others like it
 Private Sub pvFixLetters(ByVal lFirst As Long, ByVal lLast As Long)

@@ -43,8 +43,8 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
     $aParts = $sText -split '\s+', 3
     if ($aParts.Count -ne 3) { throw "$Table($lLine): Expected: name result parameters" }
     if (-not $bHeader) { $aDoc += '| Function | Result | Parameters |', '|---|---|---|'; $bHeader = $true }
-    $aFunctions += [pscustomobject]@{ Name = $aParts[0]; Enum = $aParts[0].Replace('.', '').Replace('Let:', 'Let'); Result = $aParts[1]; Params = $aParts[2] }
-    if ($aParts[0] -notmatch '^Let:|Var$') {
+    $aFunctions += [pscustomobject]@{ Name = $aParts[0]; Enum = $aParts[0].Replace('.', '').Replace(':', ''); Result = $aParts[1]; Params = $aParts[2] }
+    if ($aParts[0] -notmatch '^Let:|^File:|Var$') {
         $sParams = ''
         if ($aParts[2] -ne '-') {
             $sParams = @($aParts[2].Split(',') | ForEach-Object {

@@ -360,6 +360,7 @@ Public Sub TerminateVm()
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
     Set m_cChunks = Nothing
+    CloseAllFiles
     TerminateNative
     Call VirtualFree(m_lpStack, 0, MEM_RELEASE)
     m_lpStack = 0
@@ -2519,6 +2520,15 @@ Private Function pvExecuteMemory(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand 
     Case ucsOpcErase
         EraseArray lOperand, lpValue
         lTop = lTop - LNG_SLOT
+    Case ucsOpcFileGet, ucsOpcFilePut
+        If eOpcode = ucsOpcFileGet Then
+            eError = GetValue(g_uMem.Longs(lTop - 2 * LNG_SLOT), g_uMem.Longs(lTop - LNG_SLOT), lOperand, lpValue)
+        Else
+            eError = PutValue(g_uMem.Longs(lTop - 2 * LNG_SLOT), g_uMem.Longs(lTop - LNG_SLOT), lOperand, lpValue)
+        End If
+        If eError = ucsErrNone Then
+            lTop = lTop - 3 * LNG_SLOT
+        End If
     Case ucsOpcMakeArray
         lpValue = CreateVariantArray(lOperand, lTop)
         lTop = lTop - (lOperand - 1) * LNG_SLOT

@@ -1,0 +1,76 @@
+args: run files-text.veb
+--- output
+at 106 105 True
+--print
+first.1.-2..3.5.|
+a.............b..............5.|
+|
+no.line.end|
+zone..........next|
+TrueNull2.1.2000.|
+<
+--append
+first.1.-2..3.5.|
+a.............b..............5.|
+|
+no.line.end|
+zone..........next|
+TrueNull2.1.2000.|
+added|
+<
+--write
+"text",1,-2.5,#TRUE#,#NULL#,#2000-01-02#,#2000-01-02.15:04:05#,#1899-12-30.15:04:05#|
+"it.""is""",,#ERROR.5#,1E+20|
+1,2|
+|
+<
+String
+Integer
+Currency
+Boolean
+Null
+Date
+Date
+Date
+String
+it 
+[quoted, text]
+[plain text]
+[007]
+12 2.5 True 2000-01-02 15:04:05
+1 2 3
+Integer
+Long
+Currency
+String
+String
+Null
+Boolean
+Empty
+Date
+0 5 False
+Double [1500]
+Double [3000000000]
+Decimal [0.12345]
+Currency [0.1234]
+Integer [255]
+Double [100000]
+Integer [7]
+Integer [12]
+Integer [1]
+Decimal [99999999999999999]
+Integer [1]
+Integer [2]
+String [x y]
+Long [-32769]
+1.5E-3 a"b"
+[one] 5 1
+[two\nstill two] 20 1
+[] 22 1
+[  four, "x"] 33 1
+one+1+tw+4 11
+ne
+/file2
+2 2 256 4 32
+1 256
+1 256

@@ -1,0 +1,22 @@
+Option Explicit
+
+Private Sub Main()
+    Dim oItem           As Object
+    Dim sText           As String
+
+    Open "a" For Reading As #1
+    Open "a" For Input Access As #1
+    Open "a" For Input As #1 Len
+    Get #1, sText
+    Get #1, , 5
+    Put #1, , oItem
+    Put #1, , Nothing
+    Close #"a", oItem
+    Line Input #1
+    Line #1, sText
+    Input #1, 5
+    Print #1 sText
+    Seek #1
+    Name "a" As
+    Input #1, oItem
+End Sub

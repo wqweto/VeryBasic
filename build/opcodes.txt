@@ -99,6 +99,8 @@ group Arrays
 224  ArrayView           type     Ref    Arr   Describes an array inside a UDT for a procedure that takes an array
 225  EachStart           slot     Var    -     Prepares the slot for going through an array or a collection; the next slots are for the element and the collection
 226  EachNext            slot     -      Bool  Takes the next element; False if there is none
+227  FileGet             type     Long,Long,Ref -  Reads a value from a file: its number, the record or the first byte, and the address of the variable
+228  FilePut             type     Long,Long,Ref -  Writes a value to a file, from its address
 
 group Objects
 230  PushNothing         -        -      Obj   No object

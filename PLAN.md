@@ -25,7 +25,7 @@ License: MIT.
 ### Not in scope
 
 - VBScript compatibility: `Eval`, `Execute`, `GetRef`, `WScript`, `.vbs` files, use as a Windows script engine
-- VB6 file statements (`Open`, `Print #`, `Input #`) and `GoSub`
+- `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 - Forms, the form designer and ActiveX controls
 - Stepping backwards in the debugger
 - Attaching the debugger to an already running EXE
@@ -187,7 +187,7 @@ The reference for all results is VB6 P-code, which is also what the VB6 IDE runs
 - `[...]` can hold any characters except `]` and a line end, for example `[First Name]`, `[_x]` or `[Next]`. `[MyVar]` is the same name as `MyVar`. A type character can follow, as in `[First Name]$`.
 - `Stop`, `Open`, `Close`, `Get` and other words of statements are not reserved, so `sTop` can be a variable. `Stop` alone is always the statement, a procedure with that name is called with `[Stop]` or `Me.Stop`, and `veb check` warns where both are possible. `Stop:` is a label.
 - Methods, properties and events of a class can have reserved words as names without brackets: `Public Sub Next()`, then `oItem.Next`. Inside the class it is `Me.Next`, and the result is set with `[Next] = 5`.
-- The file statements will follow the same rule when they are added: `Close 1` is the statement and `[Close] 1` calls a procedure.
+- The file statements follow the same rule: `Close 1` is the statement and `[Close] 1` calls a procedure.
 
 ### 4.6 API declares
 

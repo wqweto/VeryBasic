@@ -1,0 +1,12 @@
+args: run files-names.veb
+--- output
+Open a 5
+8
+Close
+Put 1 2
+Close
+Put 1 2
+Write text
+Open text
+name345line6 2000
+else

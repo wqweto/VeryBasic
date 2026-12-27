@@ -1,0 +1,41 @@
+args: run files-errors.veb
+--- output
+input 53 File not found
+binary read 0 
+file3
+folder 76 Path not found
+empty 75 Path/File access error
+star 52 Bad file name or number
+directory 75 Path/File access error
+number 0 52 Bad file name or number
+number 513 52 Bad file name or number
+length 5 Invalid procedure call or argument
+same number 55 File already open
+same file 55 File already open
+not open 52 Bad file name or number
+read output 54 Bad file mode
+get output 54 Bad file mode
+close twice 0 
+close 600 52 Bad file name or number
+close 0 0 
+print input 54 Bad file mode
+value 0 
+past end 62 Input past end of file
+line past end 62 Input past end of file
+characters past end 62 Input past end of file
+kill open 55 File already open
+rename open 55 File already open
+put read 75 Path/File access error
+record 0 63 Bad record number
+seek 0 63 Bad record number
+after end 0 
+0 True
+long record 59 Bad record length
+long read 59 Bad record length
+short record 0 
+eof 52 Bad file name or number
+rename 53 File not found
+rename same 0 
+overflow 6 Overflow
+word 0 
+60000 0

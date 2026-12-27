@@ -7,6 +7,7 @@ Module=mdNames; ..\Core\mdNames.bas
 Module=mdTypes; ..\Core\mdTypes.bas
 Module=mdConsole; ..\Core\mdConsole.bas
 Module=mdFiles; ..\Core\mdFiles.bas
+Module=mdFileNumbers; ..\Core\mdFileNumbers.bas
 Module=mdProgram; ..\Core\mdProgram.bas
 Module=mdBuiltins; ..\Core\mdBuiltins.bas
 Module=mdRuntime; ..\Core\mdRuntime.bas

@@ -1,0 +1,225 @@
+Option Explicit
+DefObj A-Z
+
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+
+Private m_sFile                     As String
+
+Private Type UcsInner
+    Small               As Byte
+    Number              As Long
+    Fixed               As String * 3
+End Type
+
+Private Type UcsRecord
+    Flag                As Boolean
+    Text                As String
+    Inner               As UcsInner
+    Numbers(1 To 2)     As Integer
+    List()              As Long
+    Mixed               As Variant
+End Type
+
+Private Sub ShowBytes(sTitle As String)
+    Dim hFile           As Integer
+    Dim baData()        As Byte
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    hFile = FreeFile
+    Open m_sFile For Binary Access Read As #hFile
+    If LOF(hFile) > 0 Then
+        ReDim baData(0 To LOF(hFile) - 1) As Byte
+        Get #hFile, , baData
+        For lIdx = 0 To UBound(baData)
+            sText = sText & Right$("0" & Hex$(baData(lIdx)), 2)
+        Next
+    End If
+    Close #hFile
+    Console.WriteLine sTitle & " " & sText
+    Kill m_sFile
+End Sub
+
+Private Sub TestScalars()
+    Dim bytValue        As Byte
+    Dim nValue          As Integer
+    Dim lValue          As Long
+    Dim bValue          As Boolean
+    Dim dblValue        As Double
+    Dim cyValue         As Currency
+    Dim sText           As String
+    Dim sFixed          As String * 5
+    Dim lIdx            As Long
+
+    bytValue = 7
+    nValue = -2
+    lValue = &H12345678
+    bValue = True
+    dblValue = 1.5
+    cyValue = 2.25
+    sText = "abc"
+    sFixed = "xy"
+    Open m_sFile For Binary As #1
+    Put #1, , bytValue
+    Put #1, , nValue
+    Put #1, , lValue
+    Put #1, , bValue
+    Put #1, , dblValue
+    Put #1, , cyValue
+    Put #1, , sText
+    Put #1, , sFixed
+    Put #1, 40, bytValue
+    Console.WriteLine "at " & Seek(1) & " " & Loc(1) & " " & LOF(1) & " " & EOF(1)
+    bytValue = 0
+    nValue = 0
+    lValue = 0
+    bValue = False
+    dblValue = 0
+    cyValue = 0
+    sText = "12"
+    sFixed = vbNullString
+    Get #1, 1, bytValue
+    Get #1, , nValue
+    Get 1, , lValue
+    Get #1, , bValue
+    Get #1, , dblValue
+    Get #1, , cyValue
+    Get #1, , sText
+    Get #1, , sFixed
+    Console.WriteLine bytValue & " " & nValue & " " & Hex$(lValue) & " " & bValue & " " & dblValue & " " & cyValue & " [" & sText & "] [" & sFixed & "]"
+    Seek #1, 40
+    For lIdx = 1 To 3
+        nValue = 99
+        Get #1, , nValue
+        Console.WriteLine nValue & " " & EOF(1) & " " & Seek(1)
+    Next
+    Close #1
+    ShowBytes "scalars"
+End Sub
+
+Private Sub FillRecord(uValue As UcsRecord)
+    uValue.Flag = True
+    uValue.Text = "text"
+    uValue.Inner.Small = 9
+    uValue.Inner.Number = 1000
+    uValue.Inner.Fixed = "ab"
+    uValue.Numbers(1) = 1
+    uValue.Numbers(2) = 2
+    ReDim uValue.List(1 To 3) As Long
+    uValue.List(2) = 22
+    uValue.Mixed = "var"
+End Sub
+
+Private Sub TestRecords()
+    Dim uValue          As UcsRecord
+    Dim uOther          As UcsRecord
+
+    FillRecord uValue
+    Open m_sFile For Binary As #1
+    Put #1, , uValue
+    Get #1, 1, uOther
+    Close
+    Console.WriteLine uOther.Flag & " " & uOther.Text & " " & uOther.Inner.Small & " " & uOther.Inner.Number & " " & uOther.Inner.Fixed & "| " & uOther.Numbers(2) & " " & LBound(uOther.List) & " " & UBound(uOther.List) & " " & uOther.List(2) & " " & uOther.Mixed
+    ShowBytes "record"
+End Sub
+
+Private Sub TestArrays()
+    Dim aFixed(0 To 2)  As Integer
+    Dim aGrid(1 To 2, 1 To 2) As Byte
+    Dim aTexts()        As String
+    Dim aCopy()         As Integer
+    Dim lIdx            As Long
+
+    ReDim aTexts(0 To 1) As String
+    ReDim aCopy(0 To 1) As Integer
+    aTexts(0) = "one"
+    aTexts(1) = "three"
+    For lIdx = 0 To 2
+        aFixed(lIdx) = lIdx + 1
+    Next
+    aGrid(1, 1) = 11
+    aGrid(2, 1) = 21
+    aGrid(1, 2) = 12
+    aGrid(2, 2) = 22
+    Open m_sFile For Binary As #1
+    Put #1, , aFixed
+    Put #1, , aGrid
+    Put #1, , aTexts
+    Put #1, , aFixed(2)
+    Get #1, 3, aCopy
+    Close #1
+    Console.WriteLine aCopy(0) & " " & aCopy(1)
+    ShowBytes "arrays"
+End Sub
+
+Private Sub TestVariants()
+    Dim aItems          As Variant
+    Dim vItem           As Variant
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    aItems = Array(Empty, Null, CByte(1), 2, 3&, 4!, 5#, CCur(6), #1/2/2000#, "seven", True)
+    Open m_sFile For Binary As #1
+    For Each vItem In aItems
+        Put #1, , vItem
+    Next
+    Put #1, , 5
+    Put #1, , "literal"
+    Put #1, , CLng(6) + 1
+    Seek #1, 1
+    For lIdx = 0 To UBound(aItems)
+        Get #1, , vItem
+        sText = sText & TypeName(vItem) & " "
+    Next
+    Close #1
+    Console.WriteLine sText
+    ShowBytes "variants"
+End Sub
+
+Private Sub TestRandom()
+    Dim uValue          As UcsInner
+    Dim lIdx            As Long
+    Dim sText           As String
+    Dim aList()         As Integer
+
+    Open m_sFile For Random As #1 Len = Len(uValue)
+    For lIdx = 1 To 3
+        uValue.Small = lIdx
+        uValue.Number = lIdx * 10
+        uValue.Fixed = "r" & lIdx
+        Put #1, lIdx, uValue
+    Next
+    Console.WriteLine "random " & LOF(1) \ Len(uValue) & " " & Seek(1) & " " & Loc(1)
+    Get #1, 2, uValue
+    Console.WriteLine uValue.Small & " " & uValue.Number & " " & uValue.Fixed & " " & Seek(1) & " " & Loc(1) & " " & EOF(1)
+    Get #1, , uValue
+    Console.WriteLine uValue.Small & " " & EOF(1)
+    Get #1, , uValue
+    Console.WriteLine uValue.Small & " " & EOF(1)
+    Close #1
+    ShowBytes "random"
+    Open m_sFile For Random As #1 Len = 12
+    sText = "abc"
+    Put #1, 1, sText
+    sText = "z"
+    Put #1, 2, sText
+    ReDim aList(5 To 5) As Integer
+    aList(5) = 55
+    Put #1, 3, aList
+    sText = "longer text"
+    Get #1, 1, sText
+    Erase aList
+    Get #1, 3, aList
+    Console.WriteLine sText & " " & LBound(aList) & " " & aList(5)
+    Close #1
+    ShowBytes "texts"
+End Sub
+
+Private Sub Main()
+    m_sFile = "files-binary-" & GetCurrentProcessId() & ".tmp"
+    TestScalars
+    TestRecords
+    TestArrays
+    TestVariants
+    TestRandom
+End Sub

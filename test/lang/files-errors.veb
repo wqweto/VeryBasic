@@ -1,0 +1,118 @@
+Option Explicit
+DefObj A-Z
+
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+
+Private m_sFile                     As String
+
+Private Sub Show(sTitle As String)
+    Console.WriteLine sTitle & " " & Err.Number & " " & Err.Description
+    Err.Clear
+End Sub
+
+Private Sub Main()
+    Dim lValue          As Long
+    Dim nValue          As Integer
+    Dim sText           As String
+    Dim lUser           As Long
+
+    m_sFile = "files-errors-" & GetCurrentProcessId() & ".tmp"
+    lUser = 3
+    On Error Resume Next
+    Open m_sFile & "3" For Input As #1
+    Show "input"
+    Open m_sFile & "3" For Binary Access Read As #1
+    Show "binary read"
+    Close #1
+    Console.WriteLine Replace(Dir$(m_sFile & "3"), m_sFile, "file")
+    Kill m_sFile & "3"
+    Open "no folder\missing.tmp" For Output As #1
+    Show "folder"
+    Open "" For Output As #1
+    Show "empty"
+    Open "a*b" For Output As #1
+    Show "star"
+    Open "." For Input As #1
+    Show "directory"
+    Open m_sFile For Output As #0
+    Show "number 0"
+    Open m_sFile For Output As #513
+    Show "number 513"
+    Open m_sFile For Random As #1 Len = 0
+    Show "length"
+    Open m_sFile For Output As #1
+    Open m_sFile For Output As #1
+    Show "same number"
+    Open m_sFile For Input As #2
+    Show "same file"
+    Print #2, "x"
+    Show "not open"
+    Line Input #1, sText
+    Show "read output"
+    Get #1, , lValue
+    Show "get output"
+    Print #1, "12"
+    Close #1
+    Close #1
+    Show "close twice"
+    Close #600
+    Show "close 600"
+    Close #0
+    Show "close 0"
+    Open m_sFile For Input As #1
+    Print #1, "x"
+    Show "print input"
+    Input #1, lValue
+    Show "value"
+    Input #1, lValue
+    Show "past end"
+    Line Input #1, sText
+    Show "line past end"
+    sText = Input(1, #1)
+    Show "characters past end"
+    Kill m_sFile
+    Show "kill open"
+    Name m_sFile As m_sFile & "2"
+    Show "rename open"
+    Close
+    Open m_sFile For Binary Access Read As #1
+    Put #1, , lValue
+    Show "put read"
+    Get #1, 0, lValue
+    Show "record 0"
+    Seek #1, 0
+    Show "seek 0"
+    Seek #1, 100
+    Get #1, , lValue
+    Show "after end"
+    Console.WriteLine lValue & " " & EOF(1)
+    Close #1
+    Open m_sFile For Random As #1 Len = 3
+    Put #1, 1, lUser
+    Show "long record"
+    Get #1, 1, lUser
+    Show "long read"
+    Put #1, 1, nValue
+    Show "short record"
+    Close #1
+    Console.WriteLine EOF(5) & "?"
+    Show "eof"
+    Name m_sFile & "3" As m_sFile & "4"
+    Show "rename"
+    Open m_sFile For Output As #1
+    Print #1, "60000"
+    Print #1, "word"
+    Close #1
+    Name m_sFile As m_sFile
+    Show "rename same"
+    Open m_sFile For Input As #1
+    Input #1, nValue
+    Show "overflow"
+    Close #1
+    Open m_sFile For Input As #1
+    Input #1, lValue, nValue
+    Show "word"
+    Console.WriteLine lValue & " " & nValue
+    Close #1
+    Kill m_sFile
+End Sub

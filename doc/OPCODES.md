@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 344.
+Bytecode format: 3. Instructions: 346.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -122,6 +122,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 224 | ArrayView |  | type | Ref | Arr | Describes an array inside a UDT for a procedure that takes an array |
 | 225 | EachStart |  | slot | Var |  | Prepares the slot for going through an array or a collection; the next slots are for the element and the collection |
 | 226 | EachNext |  | slot |  | Bool | Takes the next element; False if there is none |
+| 227 | FileGet |  | type | Long,Long,Ref |  | Reads a value from a file: its number, the record or the first byte, and the address of the variable |
+| 228 | FilePut |  | type | Long,Long,Ref |  | Writes a value to a file, from its address |
 
 ## Objects
 

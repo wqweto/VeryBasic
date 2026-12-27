@@ -4,7 +4,7 @@
 #   result       - or a type, Same for the type of the first argument, StrArr for String()
 #   parameters   - or types separated by commas. =value makes one optional, =missing passes a missing Variant.
 #                Ref is the address of a variable, Arr takes all remaining arguments as an array of Variant
-#   A name that starts with Let: assigns a property
+#   A name that starts with Let: assigns a property, one that starts with File: is used by a statement
 # Constants:   const  name  value
 
 group Strings
@@ -135,14 +135,32 @@ ChDir           -       Str
 ChDrive         -       Str
 CurDir          Str     Str=""
 Dir             Str     Var=missing,Long=0
+EOF             Bool    Long
+FileAttr        Long    Long,Long=1
 FileCopy        -       Str,Str
 FileDateTime    Date    Str
 FileLen         Long    Str
+FreeFile        Int     Long=0
 GetAttr         Long    Str
+Input           Str     Long,Long
+InputB          Str     Long,Long
 Kill            -       Str
+Loc             Long    Long
+LOF             Long    Long
 MkDir           -       Str
+Reset           -       -
 RmDir           -       Str
+Seek            Long    Long
 SetAttr         -       Str,Long
+File:Close      -       Arr
+File:Input      Var     Long,Long
+File:LineInput  Str     Long
+File:Lock       -       Long,Bool,Long=-2147483648,Long=-2147483648
+File:Open       -       Str,Long,Long,Long,Long,Long=-2147483648
+File:Print      -       Long,Bool,Arr
+File:Rename     -       Str,Str
+File:Seek       -       Long,Long
+File:Write      -       Long,Bool,Arr
 
 group System
 AppActivate     -       Str,Bool=False

@@ -117,7 +117,7 @@ What is different:
 What is missing:
 
 - forms and ActiveX controls
-- the file statements, such as `Open` and `Print #`, and `GoSub`
+- `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits
 

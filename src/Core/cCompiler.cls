@@ -473,7 +473,7 @@ Private Sub pvAddBuiltins()
     For lIdx = 1 To GetBuiltinCount()
         sName = GetBuiltinName(lIdx)
         lDot = InStr(sName, ".")
-        If InStr(sName, ":") <> 0 Then
+        If Left$(sName, 4) = "Let:" Then
             '--- found by its full name
         ElseIf lDot = 0 Then
             pvAddBuiltin ucsSymBuiltin, sName
@@ -1813,7 +1813,7 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcEnd
         Case ucsNodStop
-            pvCheckStop lNode
+            pvCheckWord lNode
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcStop
         Case ucsNodSelect
@@ -1826,6 +1826,10 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             pvCompileReDim lNode
         Case ucsNodErase
             pvCompileErase lNode
+        Case ucsNodFileData
+            pvCompileFileData lNode
+        Case ucsNodFileInput
+            pvCompileFileInput lNode
         Case Else
             StartStatement g_uTree.Nodes(lNode).Token
             ReportUnsupported lNode
@@ -1835,11 +1839,19 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
 End Sub
 
 '--- a procedure with the same name was probably meant
-Private Sub pvCheckStop(ByVal lNode As Long)
+Private Sub pvCheckWord(ByVal lNode As Long)
     Dim lName           As Long
     Dim lSymbol         As Long
 
     lName = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).NameId
+    If g_uTree.Tokens(g_uTree.Nodes(lNode).Token + 1).Kind = ucsTokFileNumber Then
+        Exit Sub
+    End If
+    Select Case LCase$(GetNameText(lName))
+    Case "open", "name"
+        '--- the As in them makes them clear
+        Exit Sub
+    End Select
     lSymbol = FindSymbol(lName, 0)
     If lSymbol <> 0 Then
         If g_aSymbols(lSymbol).Kind = ucsSymProcedure Then
@@ -2166,10 +2178,19 @@ Private Sub pvCompileCallStatement(ByVal lNode As Long)
     ElseIf pvIsDebug(lCall, "print") Then
         pvCompilePrint lCall
     ElseIf BindExpression(lCall, ucsBndCall) Then
+        If pvIsFileCall(lCall) Then
+            pvCheckWord lNode
+        End If
         EmitCallStatement lCall
         ClearTemps
     End If
 End Sub
+
+Private Function pvIsFileCall(ByVal lCall As Long) As Boolean
+    If g_uTree.Nodes(lCall).Access = ucsAccBuiltin Then
+        pvIsFileCall = (Left$(GetBuiltinName(g_uTree.Nodes(lCall).Index), 5) = "File:")
+    End If
+End Function
 
 Private Function pvIsDebug(ByVal lCall As Long, sName As String) As Boolean
     Dim lCallee         As Long
@@ -2621,6 +2642,105 @@ Private Sub pvCompileErase(ByVal lNode As Long)
     Loop
     ClearTemps
 End Sub
+
+'--- Get and Put
+Private Sub pvCompileFileData(ByVal lNode As Long)
+    Dim bGet            As Boolean
+    Dim lNumber         As Long
+    Dim lRecord         As Long
+    Dim lValue          As Long
+    Dim bBound          As Boolean
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    pvCheckWord lNode
+    bGet = ((g_uTree.Nodes(lNode).Flags And ucsFlgGet) <> 0)
+    lNumber = g_uTree.Nodes(lNode).FirstChild
+    lRecord = g_uTree.Nodes(lNumber).NextNode
+    lValue = g_uTree.Nodes(lRecord).NextNode
+    If lNumber = 0 Or lRecord = 0 Or lValue = 0 Then
+        Exit Sub
+    End If
+    bBound = pvBindLong(lNumber)
+    If g_uTree.Nodes(lRecord).Kind <> ucsNodOmitted Then
+        bBound = pvBindLong(lRecord) And bBound
+    End If
+    If bGet Then
+        If Not BindExpression(lValue) Then
+            bBound = False
+        ElseIf Not HasAddress(lValue) Then
+            ReportError ucsErrExpected, lValue, Param:="variable"
+            bBound = False
+        End If
+    ElseIf Not BindValue(lValue) Then
+        bBound = False
+    End If
+    If bBound Then
+        If GetSlot(g_uTree.Nodes(lValue).DataType) = ucsTypObj Or g_uTree.Nodes(lValue).DataType = ucsTypNone Then
+            ReportError ucsErrWrongType, lValue, Param:=GetTypeText(ucsTypVar)
+        Else
+            EmitExpression lNumber, ucsTypLong
+            If g_uTree.Nodes(lRecord).Kind = ucsNodOmitted Then
+                EmitConstant LNG_FILE_OMITTED, ucsTypLong, ucsTypLong
+            Else
+                EmitExpression lRecord, ucsTypLong
+            End If
+            EmitFileData lValue, bGet
+        End If
+    End If
+    ClearTemps
+End Sub
+
+Private Function pvBindLong(ByVal lExpr As Long) As Boolean
+    If BindValue(lExpr) Then
+        pvBindLong = CheckConversion(lExpr, ucsTypLong)
+    End If
+End Function
+
+'--- each variable is assigned the next item of the file. Its type decides how the item is read
+Private Sub pvCompileFileInput(ByVal lNode As Long)
+    Dim lNumber         As Long
+    Dim lTarget         As Long
+    Dim lCall           As Long
+    Dim lChild          As Long
+    Dim eType           As UcsDataTypeEnum
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lNumber = g_uTree.Nodes(lNode).FirstChild
+    If lNumber = 0 Then
+        Exit Sub
+    End If
+    lTarget = g_uTree.Nodes(lNumber).NextNode
+    Do While lTarget <> 0
+        If BindExpression(lTarget, ucsBndLet) Then
+            eType = g_uTree.Nodes(lTarget).DataType
+            lCall = AddNode(ucsNodCall, lNode)
+            lChild = AddNode(ucsNodName, lNode)
+            g_uTree.Nodes(lChild).NameId = InternName("File:Input")
+            g_uTree.Nodes(lCall).FirstChild = lChild
+            If lNumber <> 0 Then
+                g_uTree.Nodes(lNumber).NextNode = 0
+            Else
+                lNumber = pvAddLong(lNode, 0)
+            End If
+            g_uTree.Nodes(lChild).NextNode = lNumber
+            g_uTree.Nodes(lNumber).NextNode = pvAddLong(lNode, IIf(GetValueType(lTarget) = ucsTypStr, 1, IIf(eType = ucsTypVar, 2, 0)))
+            If BindValue(lCall) Then
+                If CheckConversion(lCall, eType) Then
+                    EmitAssign lTarget, lCall, ucsMbrLet
+                End If
+            End If
+            ClearTemps
+            lNumber = 0
+        End If
+        lTarget = g_uTree.Nodes(lTarget).NextNode
+    Loop
+End Sub
+
+Private Function pvAddLong(ByVal lNode As Long, ByVal lValue As Long) As Long
+    pvAddLong = AddNode(ucsNodLiteral, lNode)
+    g_uTree.Nodes(pvAddLong).DataType = ucsTypLong
+    g_uTree.Nodes(pvAddLong).Value = lValue
+End Function
 
 Private Sub pvCompileDo(ByVal lNode As Long)
     Dim lBody           As Long

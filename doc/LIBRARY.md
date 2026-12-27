@@ -141,13 +141,22 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `ChDrive` |  | String |
 | `CurDir` | String | String [""] |
 | `Dir` | String | Variant [], Long [0] |
+| `EOF` | Boolean | Long |
+| `FileAttr` | Long | Long, Long [1] |
 | `FileCopy` |  | String, String |
 | `FileDateTime` | Date | String |
 | `FileLen` | Long | String |
+| `FreeFile` | Integer | Long [0] |
 | `GetAttr` | Long | String |
+| `Input` | String | Long, Long |
+| `InputB` | String | Long, Long |
 | `Kill` |  | String |
+| `Loc` | Long | Long |
+| `LOF` | Long | Long |
 | `MkDir` |  | String |
+| `Reset` |  |  |
 | `RmDir` |  | String |
+| `Seek` | Long | Long |
 | `SetAttr` |  | String, Long |
 
 ## System

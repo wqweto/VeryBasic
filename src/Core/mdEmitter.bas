@@ -869,6 +869,18 @@ Public Sub EmitErase(ByVal lNode As Long)
     Emit ucsOpcErase, g_uTree.Nodes(lNode).DataType, -1
 End Sub
 
+'--- Get and Put, under the address are the file number and the record. The value of a Put can have no address
+Public Sub EmitFileData(ByVal lNode As Long, ByVal bGet As Boolean)
+    Dim eType           As UcsDataTypeEnum
+
+    eType = GetValueType(lNode)
+    If HasAddress(lNode) Then
+        eType = g_uTree.Nodes(lNode).DataType
+    End If
+    pvEmitReference lNode, ucsBltNone
+    Emit IIf(bGet, ucsOpcFileGet, ucsOpcFilePut), eType, -3
+End Sub
+
 '--- LSet and RSet
 Public Sub EmitAlign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eBuiltin As UcsBuiltinEnum)
     Dim lCopies         As Long

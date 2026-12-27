@@ -223,6 +223,8 @@ Public Enum UcsOpcodeEnum
     ucsOpcArrayView = &H224
     ucsOpcEachStart = &H225
     ucsOpcEachNext = &H226
+    ucsOpcFileGet = &H227
+    ucsOpcFilePut = &H228
     '--- objects
     ucsOpcPushNothing = &H230
     ucsOpcPushSpecial = &H231
@@ -1049,6 +1051,10 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "EachStart"
     Case ucsOpcEachNext
         GetOpcodeName = "EachNext"
+    Case ucsOpcFileGet
+        GetOpcodeName = "FileGet"
+    Case ucsOpcFilePut
+        GetOpcodeName = "FilePut"
     Case ucsOpcPushNothing
         GetOpcodeName = "PushNothing"
     Case ucsOpcPushSpecial
@@ -1182,9 +1188,11 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcReDim, ucsOpcReDimPreserve, ucsOpcErase, ucsOpcArrayView
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf
+    Case ucsOpcFileGet, ucsOpcFilePut, ucsOpcNewObject, ucsOpcEnsureObject
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcRefToVar, ucsOpcCastArray, ucsOpcStoreSink
+    Case ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar, ucsOpcCastArray
+        GetOpcodeOperand = ucsOpdType
+    Case ucsOpcStoreSink
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcMeNewFieldRef
         GetOpcodeOperand = ucsOpdField

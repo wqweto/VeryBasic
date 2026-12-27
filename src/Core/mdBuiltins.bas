@@ -132,14 +132,32 @@ Public Enum UcsBuiltinEnum
     ucsBltChDrive
     ucsBltCurDir
     ucsBltDir
+    ucsBltEOF
+    ucsBltFileAttr
     ucsBltFileCopy
     ucsBltFileDateTime
     ucsBltFileLen
+    ucsBltFreeFile
     ucsBltGetAttr
+    ucsBltInput
+    ucsBltInputB
     ucsBltKill
+    ucsBltLoc
+    ucsBltLOF
     ucsBltMkDir
+    ucsBltReset
     ucsBltRmDir
+    ucsBltSeek
     ucsBltSetAttr
+    ucsBltFileClose
+    ucsBltFileInput
+    ucsBltFileLineInput
+    ucsBltFileLock
+    ucsBltFileOpen
+    ucsBltFilePrint
+    ucsBltFileRename
+    ucsBltFileSeek
+    ucsBltFileWrite
     ucsBltAppActivate
     ucsBltBeep
     ucsBltCommand
@@ -297,14 +315,32 @@ Public Sub LoadBuiltins()
     AddBuiltin "ChDrive", ucsTypNone, "Str"
     AddBuiltin "CurDir", ucsTypStr, "Str="
     AddBuiltin "Dir", ucsTypStr, "Var=missing,Long=0"
+    AddBuiltin "EOF", ucsTypBool, "Long"
+    AddBuiltin "FileAttr", ucsTypLong, "Long,Long=1"
     AddBuiltin "FileCopy", ucsTypNone, "Str,Str"
     AddBuiltin "FileDateTime", ucsTypDate, "Str"
     AddBuiltin "FileLen", ucsTypLong, "Str"
+    AddBuiltin "FreeFile", ucsTypInt, "Long=0"
     AddBuiltin "GetAttr", ucsTypLong, "Str"
+    AddBuiltin "Input", ucsTypStr, "Long,Long"
+    AddBuiltin "InputB", ucsTypStr, "Long,Long"
     AddBuiltin "Kill", ucsTypNone, "Str"
+    AddBuiltin "Loc", ucsTypLong, "Long"
+    AddBuiltin "LOF", ucsTypLong, "Long"
     AddBuiltin "MkDir", ucsTypNone, "Str"
+    AddBuiltin "Reset", ucsTypNone, ""
     AddBuiltin "RmDir", ucsTypNone, "Str"
+    AddBuiltin "Seek", ucsTypLong, "Long"
     AddBuiltin "SetAttr", ucsTypNone, "Str,Long"
+    AddBuiltin "File:Close", ucsTypNone, "Arr"
+    AddBuiltin "File:Input", ucsTypVar, "Long,Long"
+    AddBuiltin "File:LineInput", ucsTypStr, "Long"
+    AddBuiltin "File:Lock", ucsTypNone, "Long,Bool,Long=-2147483648,Long=-2147483648"
+    AddBuiltin "File:Open", ucsTypNone, "Str,Long,Long,Long,Long,Long=-2147483648"
+    AddBuiltin "File:Print", ucsTypNone, "Long,Bool,Arr"
+    AddBuiltin "File:Rename", ucsTypNone, "Str,Str"
+    AddBuiltin "File:Seek", ucsTypNone, "Long,Long"
+    AddBuiltin "File:Write", ucsTypNone, "Long,Bool,Arr"
     AddBuiltin "AppActivate", ucsTypNone, "Str,Bool=False"
     AddBuiltin "Beep", ucsTypNone, ""
     AddBuiltin "Command", ucsTypStr, ""

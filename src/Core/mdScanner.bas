@@ -42,6 +42,7 @@ Public Enum UcsTokenEnum
     ucsTokHash
     ucsTokAssign
     ucsTokSemicolon
+    ucsTokFileNumber
 End Enum
 
 Public Enum UcsNodeEnum
@@ -87,6 +88,8 @@ Public Enum UcsNodeEnum
     ucsNodReDimItem
     ucsNodErase
     ucsNodRaiseEvent
+    ucsNodFileData
+    ucsNodFileInput
     '--- expressions
     ucsNodLiteral
     ucsNodName
@@ -218,7 +221,11 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
             ReDim Preserve uTree.Tokens(1 To 2 * uTree.TokenCount) As UcsToken
         End If
         uTree.TokenCount = uTree.TokenCount + 1
-        pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
+        If m_aChars(m_lPos) = 35 And pvIsFileNumber(uTree) Then
+            pvScanFileNumber uTree.Tokens(uTree.TokenCount)
+        Else
+            pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
+        End If
         If pvIsRemark(uTree) Then
             pvSkipLine
             uTree.TokenCount = uTree.TokenCount - 1
@@ -323,6 +330,72 @@ Private Sub pvScanToken(uToken As UcsToken, uDiags As UcsDiagnostics)
         pvScanSymbol uToken, uDiags
     End If
     uToken.Size = m_lPos - uToken.Position
+End Sub
+
+'--- # in front of the number of an open file, which would be the start of a date anywhere else
+Private Function pvIsFileNumber(uTree As UcsSyntaxTree) As Boolean
+    Dim lToken          As Long
+    Dim lDepth          As Long
+
+    lToken = uTree.TokenCount - 1
+    If lToken < 1 Then
+        Exit Function
+    End If
+    Select Case uTree.Tokens(lToken).Kind
+    Case ucsTokKeyword
+        pvIsFileNumber = (uTree.Tokens(lToken).NameId = ucsKwdAs)
+    Case ucsTokName
+        pvIsFileNumber = pvIsFileWord(uTree, lToken)
+    Case ucsTokComma
+        '--- Close #1, #2 and Input(5, #1)
+        Do While lToken > 0 And lDepth >= 0
+            Select Case uTree.Tokens(lToken).Kind
+            Case ucsTokEndOfLine, ucsTokColon
+                Exit Function
+            Case ucsTokCloseParen
+                lDepth = lDepth + 1
+            Case ucsTokOpenParen
+                lDepth = lDepth - 1
+            Case ucsTokName
+                If lDepth = 0 And pvIsFileWord(uTree, lToken) Then
+                    pvIsFileNumber = (StrComp(GetNameText(uTree.Tokens(lToken).NameId), "Close", vbTextCompare) = 0)
+                    Exit Function
+                End If
+            End Select
+            lToken = lToken - 1
+        Loop
+        If lToken > 0 Then
+            If uTree.Tokens(lToken).Kind = ucsTokName Then
+                pvIsFileNumber = (LCase$(GetNameText(uTree.Tokens(lToken).NameId)) Like "input*")
+            End If
+        End If
+    End Select
+End Function
+
+Private Function pvIsFileWord(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    If uTree.Tokens(lToken).IsBracketed Then
+        Exit Function
+    ElseIf lToken > 1 Then
+        If uTree.Tokens(lToken - 1).Kind = ucsTokDot Then
+            Exit Function
+        End If
+    End If
+    Select Case LCase$(GetNameText(uTree.Tokens(lToken).NameId))
+    Case "close", "get", "put", "seek", "print", "write", "input", "lock", "unlock"
+        pvIsFileWord = True
+    End Select
+End Function
+
+Private Sub pvScanFileNumber(uToken As UcsToken)
+    uToken.Line = m_lLine
+    uToken.Column = m_lPos - m_lLineStart + 1
+    uToken.Position = m_lPos
+    uToken.DataType = ucsTypNone
+    uToken.NameId = 0
+    uToken.IsBracketed = False
+    uToken.Kind = ucsTokFileNumber
+    uToken.Size = 1
+    m_lPos = m_lPos + 1
 End Sub
 
 Private Sub pvScanName(uToken As UcsToken)

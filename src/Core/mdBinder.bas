@@ -1454,7 +1454,9 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
         End If
         If eParam = LNG_TYPE_ARGUMENTS Then
             Do While lArg <> 0
-                If Not pvBindBuiltinArgument(lArg, ucsTypVar) Then
+                If g_uTree.Nodes(lArg).Kind = ucsNodOmitted And eBuiltin = ucsBltFilePrint Then
+                    '--- a comma goes to the next zone
+                ElseIf Not pvBindBuiltinArgument(lArg, ucsTypVar) Then
                     pvBindBuiltin = False
                 End If
                 lArg = g_uTree.Nodes(lArg).NextNode

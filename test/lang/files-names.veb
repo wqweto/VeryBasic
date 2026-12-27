@@ -1,0 +1,68 @@
+Option Explicit
+DefObj A-Z
+
+'--- the words of the file statements are still names everywhere else
+Private Type UcsFile
+    Name                As String
+    Input               As Long
+End Type
+
+Private Class cFile
+    Public Sub Open(sName As String, Optional ByVal Mode As Long)
+        Console.WriteLine "Open " & sName & " " & Mode
+    End Sub
+
+    Public Function Get(ByVal lIndex As Long) As Long
+        Get = lIndex * 2
+    End Function
+
+    Public Sub Close()
+        Console.WriteLine "Close"
+        [Put] 1, 2
+    End Sub
+
+    Public Sub Put(ByVal lIndex As Long, ByVal lValue As Long)
+        Console.WriteLine "Put " & lIndex & " " & lValue
+    End Sub
+
+    Public Sub Finish()
+        [Close]
+        Close
+        Me.Close
+    End Sub
+End Class
+
+Private Sub Write(sText As String)
+    Console.WriteLine "Write " & sText
+End Sub
+
+Private Sub Open(sText As String)
+    Console.WriteLine "Open " & sText
+End Sub
+
+Private Sub Main()
+    Dim oFile           As cFile
+    Dim uFile           As UcsFile
+    Dim Lock(0 To 1)    As Long
+    Dim Seek            As Long
+    Dim Line            As String
+    Dim Print           As Long
+    Dim dNow            As Date
+
+    Set oFile = New cFile
+    oFile.Open "a", 5
+    Console.WriteLine oFile.Get(4)
+    oFile.Finish
+    Write "text"
+    Open "text"
+    uFile.Name = "name"
+    uFile.Input = 3
+    Lock(1) = 4
+    Seek = 5
+    Line = "line"
+    Print = 6
+    dNow = #1/2/2000#
+    Console.WriteLine uFile.Name & uFile.Input & Lock(1) & Seek & Line & Print & " " & Year(dNow)
+    If Seek = 5 Then Close Else Close #1, #2: Console.WriteLine "after"
+    If Seek = 6 Then Close #1 Else Console.WriteLine "else"
+End Sub

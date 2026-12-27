@@ -1,0 +1,150 @@
+Option Explicit
+DefObj A-Z
+
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+
+Private m_sFile                     As String
+
+Private Sub ShowFile(sTitle As String)
+    Dim sText           As String
+
+    Open m_sFile For Binary Access Read As #9
+    sText = Input(LOF(9), #9)
+    Close #9
+    Console.WriteLine "--" & sTitle
+    Console.Write Replace(Replace(sText, " ", "."), vbCrLf, "|" & vbCrLf)
+    Console.WriteLine "<"
+End Sub
+
+Private Sub TestPrint()
+    Open m_sFile For Output As #1
+    Print #1, "first"; 1; -2; 3.5
+    Print #1, "a", "b", 5
+    Print #1,
+    Print #1, "no line ";
+    Print #1, "end"
+    Print #1, "zone",
+    Print #1, "next"
+    Print #1, True; Null; #1/2/2000#
+    Console.WriteLine "at " & Seek(1) & " " & LOF(1) & " " & EOF(1)
+    Close #1
+    ShowFile "print"
+    Open m_sFile For Append As #1
+    Print #1, "added"
+    Close #1
+    ShowFile "append"
+End Sub
+
+Private Sub TestWrite()
+    Dim vNothing        As Variant
+    Dim lIdx            As Long
+
+    Open m_sFile For Output As #1
+    Write #1, "text", 1, -2.5, True, Null, #1/2/2000#, #1/2/2000 3:04:05 PM#, #3:04:05 PM#
+    Write #1, "it ""is""", vNothing, CVErr(5); 1E+20
+    Write #1, 1,
+    Write #1, 2
+    Write #1,
+    Close #1
+    ShowFile "write"
+    Open m_sFile For Input As #1
+    For lIdx = 1 To 9
+        Input #1, vNothing
+        Console.WriteLine TypeName(vNothing)
+    Next
+    Console.WriteLine vNothing
+    Close #1
+End Sub
+
+Private Sub TestInput()
+    Dim sText           As String
+    Dim nValue          As Integer
+    Dim dblValue        As Double
+    Dim bValue          As Boolean
+    Dim dValue          As Date
+    Dim vValue          As Variant
+    Dim aItems(0 To 2)  As Long
+    Dim lIdx            As Long
+
+    Open m_sFile For Output As #1
+    Print #1, """quoted, text"",  plain text  , 007"
+    Print #1, "12, 2.5, #TRUE#, #2000-01-02 15:04:05#"
+    Print #1, "1 2 3"
+    Print #1, "42,99999,1.5,word,""5"",#NULL#,#FALSE#,,#2000-01-02#"
+    Print #1, "abc,,5"
+    Print #1, "1.5E3,3000000000,0.12345,0.1234,&HFF,1E5,+7,12abc,1.0,99999999999999999,1 2, x y ,-32769,1.5E-3"
+    Print #1, "a""b"",c"
+    Close #1
+    Open m_sFile For Input As #1
+    Input #1, sText
+    Console.WriteLine "[" & sText & "]"
+    Input #1, sText
+    Console.WriteLine "[" & sText & "]"
+    Input #1, sText
+    Console.WriteLine "[" & sText & "]"
+    Input #1, nValue, dblValue, bValue, dValue
+    Console.WriteLine nValue & " " & dblValue & " " & bValue & " " & Format$(dValue, "yyyy-mm-dd hh:nn:ss")
+    Input #1, aItems(0), aItems(1), aItems(2)
+    Console.WriteLine aItems(0) & " " & aItems(1) & " " & aItems(2)
+    For lIdx = 1 To 9
+        Input #1, vValue
+        Console.WriteLine TypeName(vValue)
+    Next
+    Input #1, nValue, nValue, dblValue
+    Console.WriteLine nValue & " " & dblValue & " " & EOF(1)
+    For lIdx = 1 To 14
+        Input #1, vValue
+        Console.WriteLine TypeName(vValue) & " [" & vValue & "]"
+    Next
+    Input #1, sText, vValue
+    Console.WriteLine sText & " " & vValue
+    Close #1
+End Sub
+
+Private Sub TestLines()
+    Dim sText           As String
+
+    Open m_sFile For Output As #1
+    Print #1, "one" & vbCr & "two" & vbLf & "still two" & vbCrLf & vbCrLf & "  four, ""x""";
+    Close #1
+    Open m_sFile For Input As #1
+    Do While Not EOF(1)
+        Line Input #1, sText
+        Console.WriteLine "[" & Replace(sText, vbLf, "\n") & "] " & Seek(1) & " " & Loc(1)
+    Loop
+    Close #1
+    Open m_sFile For Input As #1
+    Console.WriteLine Input(3, 1) & "+" & Len(Input$(1, #1)) & "+" & Input$(2, #1) & "+" & LenB(InputB(4, #1)) & " " & Seek(1)
+    Seek #1, 2
+    Console.WriteLine Input(2, #1)
+    Close #1
+End Sub
+
+Private Sub TestNames()
+    Name m_sFile As m_sFile & "2"
+    Console.WriteLine Replace(Dir$(m_sFile), m_sFile, "file") & "/" & Replace(Dir$(m_sFile & "2"), m_sFile, "file")
+    Name m_sFile & "2" As m_sFile
+    Open m_sFile For Input As #1
+    Open m_sFile For Input Access Read Shared As #2
+    Close #2
+    Close #1
+    Open m_sFile For Binary Access Read Write Lock Write As #300
+    Open m_sFile For Random Access Read Shared As #1
+    Console.WriteLine FreeFile & " " & FreeFile(0) & " " & FreeFile(1) & " " & FileAttr(1) & " " & FileAttr(300, 1)
+    Lock #300, 1 To 5
+    Unlock #300, 1 To 5
+    Close #1, #2
+    Console.WriteLine FreeFile & " " & FreeFile(1)
+    Reset
+    Console.WriteLine FreeFile & " " & FreeFile(1)
+    Kill m_sFile
+End Sub
+
+Private Sub Main()
+    m_sFile = "files-text-" & GetCurrentProcessId() & ".tmp"
+    TestPrint
+    TestWrite
+    TestInput
+    TestLines
+    TestNames
+End Sub

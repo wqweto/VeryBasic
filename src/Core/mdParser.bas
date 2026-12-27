@@ -831,9 +831,12 @@ Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
     If Not pvIsToken(ucsTokName) Then
         Exit Function
     End If
-    If pvIsWord("stop") And m_uTree.Tokens(m_lToken + 1).Kind <= ucsTokColon Then
+    If pvIsWord("stop") And pvIsWordAlone() Then
         pvAddChild lBlock, pvAddNode(ucsNodStop, m_lToken)
         m_lToken = m_lToken + 1
+        pvParseWordStatement = True
+        Exit Function
+    ElseIf pvParseFileStatement(lBlock) Then
         pvParseWordStatement = True
         Exit Function
     End If
@@ -861,6 +864,305 @@ Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
         pvParseWordStatement = False
     End If
 End Function
+
+'--- also in front of the Else of an If on one line
+Private Function pvIsWordAlone() As Boolean
+    pvIsWordAlone = (m_uTree.Tokens(m_lToken + 1).Kind <= ucsTokColon)
+    If m_uTree.Tokens(m_lToken + 1).Kind = ucsTokKeyword Then
+        pvIsWordAlone = (m_uTree.Tokens(m_lToken + 1).NameId = ucsKwdElse)
+    End If
+End Function
+
+'--- Print, Write and Input need a # after them, Open and Name an As. The others are statements unless they are
+'--- assigned to, have a member or stand alone
+Private Function pvParseFileStatement(ByVal lBlock As Long) As Boolean
+    Dim sWord           As String
+    Dim lToken          As Long
+    Dim lLast           As Long
+
+    If m_uTree.Tokens(m_lToken).IsBracketed Then
+        Exit Function
+    End If
+    sWord = LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId))
+    Select Case sWord
+    Case "print", "write", "input"
+        pvParseFileStatement = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokFileNumber)
+    Case "line"
+        If m_uTree.Tokens(m_lToken + 1).Kind = ucsTokName Then
+            pvParseFileStatement = (m_uTree.Tokens(m_lToken + 2).Kind = ucsTokFileNumber)
+        End If
+    Case "open", "name"
+        lToken = m_lToken + 1
+        Do While m_uTree.Tokens(lToken).Kind > ucsTokColon And Not pvParseFileStatement
+            If m_uTree.Tokens(lToken).Kind = ucsTokKeyword Then
+                pvParseFileStatement = (m_uTree.Tokens(lToken).NameId = ucsKwdAs)
+            End If
+            lToken = lToken + 1
+        Loop
+    Case "close", "get", "put", "seek", "lock", "unlock"
+        If pvIsWordAlone() Then
+            pvParseFileStatement = (sWord = "close")
+        Else
+            pvParseFileStatement = pvHasOperand()
+        End If
+    End Select
+    If pvParseFileStatement Then
+        lLast = m_uTree.Nodes(lBlock).LastChild
+        Select Case sWord
+        Case "open"
+            pvParseOpen lBlock
+        Case "close"
+            pvParseClose lBlock
+        Case "get", "put"
+            pvParseGetPut lBlock, sWord = "get"
+        Case "print", "write"
+            pvParsePrintFile lBlock, sWord = "print"
+        Case "input"
+            pvParseInput lBlock
+        Case "line"
+            pvParseLineInput lBlock
+        Case Else
+            pvParseFileAction lBlock, sWord
+        End Select
+        If m_bFailed Then
+            '--- half of a statement would only give more errors
+            m_uTree.Nodes(lBlock).LastChild = lLast
+            m_uTree.Nodes(lLast).NextNode = 0
+            If lLast = 0 Then
+                m_uTree.Nodes(lBlock).FirstChild = 0
+            End If
+        End If
+    End If
+End Function
+
+Private Function pvHasOperand() As Boolean
+    Dim lToken          As Long
+
+    lToken = m_lToken + 1
+    pvHasOperand = True
+    If m_uTree.Tokens(lToken).Kind = ucsTokOpenParen Then
+        lToken = pvGetTokenAfterParens(lToken)
+    End If
+    Select Case m_uTree.Tokens(lToken).Kind
+    Case ucsTokEqual
+        pvHasOperand = False
+    Case ucsTokDot, ucsTokBang
+        pvHasOperand = Not pvIsAttached(lToken)
+    End Select
+End Function
+
+'--- a call of a built-in function that has no name in the language
+Private Function pvAddFileCall(ByVal lBlock As Long, sName As String) As Long
+    Dim lNode           As Long
+
+    pvAddFileCall = pvAddNode(ucsNodCall, m_lToken)
+    m_uTree.Nodes(pvAddFileCall).DataType = ucsTypNone
+    lNode = pvAddNode(ucsNodName, m_lToken)
+    m_uTree.Nodes(lNode).NameId = InternName("File:" & sName)
+    m_uTree.Nodes(lNode).DataType = ucsTypNone
+    pvAddChild pvAddFileCall, lNode
+    If lBlock <> 0 Then
+        lNode = pvAddNode(ucsNodCallStatement, m_lToken)
+        pvAddChild lNode, pvAddFileCall
+        pvAddChild lBlock, lNode
+    End If
+End Function
+
+Private Function pvAddNumber(ByVal lParent As Long, ByVal lValue As Long) As Long
+    pvAddNumber = pvAddNode(ucsNodLiteral, m_lToken)
+    m_uTree.Nodes(pvAddNumber).DataType = ucsTypLong
+    m_uTree.Nodes(pvAddNumber).Value = lValue
+    pvAddChild lParent, pvAddNumber
+End Function
+
+Private Sub pvAddFileNumber(ByVal lParent As Long)
+    pvAcceptToken ucsTokFileNumber
+    pvAddChild lParent, pvParseExpression(1)
+End Sub
+
+'--- the numbers of the modes are those of FileAttr
+Private Sub pvParseOpen(ByVal lBlock As Long)
+    Dim lCall           As Long
+    Dim lMode           As Long
+    Dim lAccess         As Long
+    Dim lLock           As Long
+
+    lCall = pvAddFileCall(lBlock, "Open")
+    m_lToken = m_lToken + 1
+    pvAddChild lCall, pvParseExpression(1)
+    lMode = 4
+    If pvAcceptKeyword(ucsKwdFor) Then
+        If pvAcceptWord("input") Then
+            lMode = 1
+        ElseIf pvAcceptWord("output") Then
+            lMode = 2
+        ElseIf pvAcceptWord("append") Then
+            lMode = 8
+        ElseIf pvAcceptWord("binary") Then
+            lMode = 32
+        ElseIf Not pvAcceptWord("random") Then
+            pvFail ucsErrExpected, Param:="Input, Output, Append, Binary or Random"
+        End If
+    End If
+    If pvAcceptWord("access") Then
+        lAccess = pvParseReadWrite()
+    End If
+    If pvAcceptWord("lock") Then
+        lLock = pvParseReadWrite()
+    Else
+        pvAcceptWord "shared"
+    End If
+    pvAddNumber lCall, lMode
+    pvAddNumber lCall, lAccess
+    pvAddNumber lCall, lLock
+    If pvExpectKeyword(ucsKwdAs, "As") Then
+        pvAddFileNumber lCall
+        If pvAcceptWord("len") Then
+            pvExpectToken ucsTokEqual, "="
+            pvAddChild lCall, pvParseExpression(1)
+        End If
+    End If
+End Sub
+
+'--- 1 for Read, 2 for Write, 3 for both
+Private Function pvParseReadWrite() As Long
+    If pvAcceptWord("read") Then
+        pvParseReadWrite = 1
+    End If
+    If pvAcceptWord("write") Then
+        pvParseReadWrite = pvParseReadWrite + 2
+    End If
+    If pvParseReadWrite = 0 Then
+        pvFail ucsErrExpected, Param:="Read or Write"
+    End If
+End Function
+
+Private Sub pvParseClose(ByVal lBlock As Long)
+    Dim lCall           As Long
+
+    lCall = pvAddFileCall(lBlock, "Close")
+    m_lToken = m_lToken + 1
+    If Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) Then
+        Do
+            pvAddFileNumber lCall
+        Loop While pvAcceptToken(ucsTokComma)
+    End If
+End Sub
+
+'--- the children are the file number, the record and the variable or the value
+Private Sub pvParseGetPut(ByVal lBlock As Long, ByVal bGet As Boolean)
+    Dim lNode           As Long
+
+    lNode = pvAddNode(ucsNodFileData, m_lToken)
+    m_uTree.Nodes(lNode).Flags = IIf(bGet, ucsFlgGet, ucsFlgLet)
+    pvAddChild lBlock, lNode
+    m_lToken = m_lToken + 1
+    pvAddFileNumber lNode
+    pvExpectToken ucsTokComma, ","
+    If pvIsToken(ucsTokComma) Then
+        pvAddChild lNode, pvAddNode(ucsNodOmitted, m_lToken)
+    Else
+        pvAddChild lNode, pvParseExpression(1)
+    End If
+    If pvExpectToken(ucsTokComma, ",") Then
+        pvAddChild lNode, pvParseExpression(1)
+    End If
+End Sub
+
+Private Sub pvParsePrintFile(ByVal lBlock As Long, ByVal bPrint As Boolean)
+    Dim lCall           As Long
+    Dim lNewLine        As Long
+    Dim bNewLine        As Boolean
+
+    lCall = pvAddFileCall(lBlock, IIf(bPrint, "Print", "Write"))
+    m_lToken = m_lToken + 1
+    pvAddFileNumber lCall
+    lNewLine = pvAddNumber(lCall, 0)
+    bNewLine = True
+    If pvAcceptToken(ucsTokComma) Then
+        If bPrint Then
+            pvParsePrintItems lCall
+            bNewLine = ((m_uTree.Nodes(lCall).Flags And ucsFlgNoNewLine) = 0)
+            m_uTree.Nodes(lCall).Flags = 0
+        Else
+            Do While Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) And Not m_bFailed
+                pvAddChild lCall, pvParseExpression(1)
+                bNewLine = Not (pvAcceptToken(ucsTokComma) Or pvAcceptToken(ucsTokSemicolon))
+                If bNewLine Then
+                    Exit Do
+                End If
+            Loop
+        End If
+    End If
+    m_uTree.Nodes(lNewLine).DataType = ucsTypBool
+    m_uTree.Nodes(lNewLine).Value = bNewLine
+End Sub
+
+'--- the first child is the file number
+Private Sub pvParseInput(ByVal lBlock As Long)
+    Dim lNode           As Long
+
+    lNode = pvAddNode(ucsNodFileInput, m_lToken)
+    pvAddChild lBlock, lNode
+    m_lToken = m_lToken + 1
+    pvAddFileNumber lNode
+    pvExpectToken ucsTokComma, ","
+    Do
+        pvAddChild lNode, pvParsePath(ucsPthValue)
+    Loop While pvAcceptToken(ucsTokComma)
+End Sub
+
+Private Sub pvParseLineInput(ByVal lBlock As Long)
+    Dim lNode           As Long
+    Dim lCall           As Long
+
+    lNode = pvAddNode(ucsNodAssign, m_lToken)
+    m_uTree.Nodes(lNode).Flags = ucsFlgLet
+    lCall = pvAddFileCall(0, "LineInput")
+    m_lToken = m_lToken + 1
+    If Not pvAcceptWord("input") Then
+        pvFail ucsErrExpected, Param:="Input"
+    End If
+    pvAddFileNumber lCall
+    If pvExpectToken(ucsTokComma, ",") Then
+        pvAddChild lNode, pvParsePath(ucsPthValue)
+        pvAddChild lNode, lCall
+        pvAddChild lBlock, lNode
+    End If
+End Sub
+
+'--- Name, Seek, Lock and Unlock
+Private Sub pvParseFileAction(ByVal lBlock As Long, sWord As String)
+    Dim lCall           As Long
+
+    Select Case sWord
+    Case "name"
+        lCall = pvAddFileCall(lBlock, "Rename")
+        m_lToken = m_lToken + 1
+        pvAddChild lCall, pvParseExpression(1)
+        If pvExpectKeyword(ucsKwdAs, "As") Then
+            pvAddChild lCall, pvParseExpression(1)
+        End If
+    Case "seek"
+        lCall = pvAddFileCall(lBlock, "Seek")
+        m_lToken = m_lToken + 1
+        pvAddFileNumber lCall
+        If pvExpectToken(ucsTokComma, ",") Then
+            pvAddChild lCall, pvParseExpression(1)
+        End If
+    Case Else
+        lCall = pvAddFileCall(lBlock, "Lock")
+        m_lToken = m_lToken + 1
+        pvAddFileNumber lCall
+        m_uTree.Nodes(pvAddNumber(lCall, IIf(sWord = "lock", True, False))).DataType = ucsTypLong
+        If pvAcceptToken(ucsTokComma) Then
+            pvAddChild lCall, pvParseExpression(1)
+            If pvAcceptKeyword(ucsKwdTo) Then
+                pvAddChild lCall, pvParseExpression(1)
+            End If
+        End If
+    End Select
+End Sub
 
 Private Sub pvParseAssignOrCall(ByVal lBlock As Long, ByVal eFlags As UcsNodeFlagEnum)
     Dim lStart          As Long
@@ -1514,6 +1816,8 @@ Private Sub pvParseArguments(ByVal lCall As Long)
     Dim lNode           As Long
 
     Do
+        '--- Input(5, #1), the scanner finds it only there
+        pvAcceptToken ucsTokFileNumber
         If pvIsToken(ucsTokComma) Or pvIsToken(ucsTokCloseParen) Or pvIsStatementEnd() Then
             pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
         ElseIf m_uTree.Tokens(m_lToken + 1).Kind = ucsTokAssign Then
@@ -1736,7 +2040,7 @@ Private Function pvGetTokenText(ByVal lToken As Long) As String
             pvGetTokenText = "."
         Case ucsTokBang
             pvGetTokenText = "!"
-        Case ucsTokHash
+        Case ucsTokHash, ucsTokFileNumber
             pvGetTokenText = "#"
         Case ucsTokSemicolon
             pvGetTokenText = ";"
