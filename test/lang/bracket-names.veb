@@ -1,0 +1,116 @@
+Option Explicit
+
+Private Type [My Type]
+    [First Name] As String
+    [_x] As Long
+End Type
+
+Private Enum [My Enum]
+    [_First] = 3
+    [End]
+End Enum
+
+Private Const [Max Size] As Long = 7
+
+Private WithEvents m_oTimer As cTimer
+
+Class cTimer
+    Public Event [On Done](ByVal [How Many] As Long)
+    Public Event End()
+
+    Private m_lCount As Long
+
+    Public Sub Open()
+        Console.WriteLine "open"
+    End Sub
+
+    Public Sub Stop()
+        Console.WriteLine "stop"
+    End Sub
+
+    Public Sub Run()
+        [Stop]
+        Me.Stop
+        RaiseEvent [On Done](m_lCount)
+        RaiseEvent [End]
+    End Sub
+
+    Public Property Get Next() As Long
+        m_lCount = m_lCount + 1
+        [Next] = m_lCount
+    End Property
+
+    Public Property Let Next(ByVal Value As Long)
+        m_lCount = Value
+    End Property
+
+    Public Function If(ByVal [Then] As Boolean) As String
+        [If] = IIf([Then], "yes", "no")
+    End Function
+End Class
+
+Sub Main()
+    Dim [MyVar] As Long
+    Dim [my value] As Long
+    Dim [_z] As Long
+    Dim [Rem] As Long
+    Dim [a b]$
+    Dim [c]%
+    Dim sTop As String
+    Dim uItem As [My Type]
+    Dim oObject As Object
+
+    On Error GoTo EH
+    MyVar = 1
+    [myvar] = MyVar + 1
+    [My Value] = 4
+    [_z] = 8
+    [Rem] = 9
+    [a b] = "text"
+    [c] = 5
+    sTop = "s"
+    uItem.[First Name] = "name"
+    uItem.[_x] = 2
+    Console.WriteLine MyVar & [my value] & [_z] & [Rem] & " " & [a b]$ & [c]&[_z] & sTop
+    Console.WriteLine uItem.[First Name] & uItem.[_x] & [Max Size] & [My Enum].[_First] & [End] & TypeName([c])
+    [Print It] [The Text]:="argument"
+    [Erase] 1
+    [Attribute] 2
+    Set m_oTimer = New cTimer
+    m_oTimer.Open
+    m_oTimer.Next = 10
+    If m_oTimer.If(True) = "yes" Then Console.WriteLine m_oTimer.Next
+    m_oTimer.Run
+    m_oTimer.Stop
+    Set oObject = m_oTimer
+    Console.WriteLine oObject.Next & " " & CallByName(oObject, "If", vbMethod, False)
+    GoTo Stop
+    Console.WriteLine "skipped"
+Stop:
+    GoTo [the end]
+    Console.WriteLine "skipped"
+[The End]:
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub [Print It]([The Text] As String)
+    Console.WriteLine [The Text]
+End Sub
+
+Private Sub [Erase](ByVal Value As Long)
+    Console.WriteLine "erase " & Value
+End Sub
+
+Private Sub [Attribute](ByVal Value As Long)
+    Console.WriteLine "attribute " & Value
+End Sub
+
+Private Sub [m_oTimer_On Done](ByVal [How Many] As Long)
+    Console.WriteLine "done " & [How Many]
+End Sub
+
+Private Sub m_oTimer_End()
+    Console.WriteLine "end"
+End Sub

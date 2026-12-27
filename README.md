@@ -106,6 +106,7 @@ What is new:
 - initial values, `Dim lCount As Long = 5`, and local variables that take their type from one, `Dim nCount = 5`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks
+- names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
 
 What is different:

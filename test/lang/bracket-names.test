@@ -1,0 +1,16 @@
+args: run bracket-names.veb
+vb6: no
+--- output
+2489 text58s
+name2734Integer
+argument
+erase 1
+attribute 2
+open
+11
+stop
+stop
+done 11
+end
+stop
+12 no

@@ -1,0 +1,4 @@
+args: check stop-warning.veb
+vb6: no
+--- error
+stop-warning.veb(3,9): warning 2005: 'Stop' is the statement here, write [Stop] for the procedure

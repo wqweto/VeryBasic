@@ -1,0 +1,11 @@
+args: check bracket-errors.veb
+vb6: no
+exit: 1
+--- error
+bracket-errors.veb(8,5): error 1002: Expected: name
+bracket-errors.veb(12,9): error 1001: Invalid character '['
+bracket-errors.veb(12,10): error 1001: Invalid character ']'
+bracket-errors.veb(13,9): error 1001: Invalid character '['
+bracket-errors.veb(13,11): error 1001: Invalid character ']'
+bracket-errors.veb(14,9): error 1001: Invalid character '['
+bracket-errors.veb(15,9): error 1002: Expected: name

@@ -107,7 +107,7 @@ Private Function pvParseAttribute(ByVal lParent As Long) As Boolean
     Dim lNode           As Long
     Dim lPath           As Long
 
-    If Not pvIsToken(ucsTokName) Or m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokName Then
+    If Not pvIsToken(ucsTokName) Or m_uTree.Tokens(m_lToken).IsBracketed Or m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokName Then
         Exit Function
     End If
     Select Case LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId))
@@ -360,7 +360,7 @@ Private Sub pvParseProcedure(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagE
     m_uTree.Nodes(lNode).DataType = ucsTypNone
     m_uTree.Nodes(lNode).Flags = eFlags
     pvAddChild lParent, lNode
-    If pvIsToken(ucsTokName) Then
+    If pvIsMemberName(lParent) Then
         pvParseSignature lNode, eKeyword = ucsKwdFunction Or (eFlags And ucsFlgGet) <> 0
     Else
         pvFail ucsErrExpected, Param:="name"
@@ -377,6 +377,11 @@ Private Sub pvParseProcedure(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagE
     m_uTree.Nodes(lNode).EndToken = m_lToken
     pvExpectEnd eKeyword, lStart
 End Sub
+
+'--- members of a class can be reserved words, because outside of it they are written after a dot
+Private Function pvIsMemberName(ByVal lParent As Long) As Boolean
+    pvIsMemberName = pvIsToken(ucsTokName) Or (m_uTree.Nodes(lParent).Kind = ucsNodClass And pvIsToken(ucsTokKeyword))
+End Function
 
 Private Sub pvParseSignature(ByVal lNode As Long, ByVal bHasResult As Boolean)
     m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
@@ -601,7 +606,7 @@ Private Sub pvParseEvent(ByVal lParent As Long)
     Dim lNode           As Long
 
     m_lToken = m_lToken + 1
-    If Not pvIsToken(ucsTokName) Then
+    If Not pvIsMemberName(lParent) Then
         pvFail ucsErrExpected, Param:="name"
         Exit Sub
     End If
@@ -1604,7 +1609,7 @@ Private Function pvIsKeyword(ByVal eKeyword As UcsKeywordEnum) As Boolean
 End Function
 
 Private Function pvIsWord(sText As String) As Boolean
-    If m_uTree.Tokens(m_lToken).Kind = ucsTokName Then
+    If m_uTree.Tokens(m_lToken).Kind = ucsTokName And Not m_uTree.Tokens(m_lToken).IsBracketed Then
         pvIsWord = (LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId)) = sText)
     End If
 End Function

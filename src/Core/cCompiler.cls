@@ -1813,6 +1813,7 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcEnd
         Case ucsNodStop
+            pvCheckStop lNode
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcStop
         Case ucsNodSelect
@@ -1831,6 +1832,20 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
         End Select
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
+End Sub
+
+'--- a procedure with the same name was probably meant
+Private Sub pvCheckStop(ByVal lNode As Long)
+    Dim lName           As Long
+    Dim lSymbol         As Long
+
+    lName = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).NameId
+    lSymbol = FindSymbol(lName, 0)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure Then
+            ReportWarning ucsWrnStatement, lNode, Param:=GetNameText(lName)
+        End If
+    End If
 End Sub
 
 '--- the initial value is assigned each time, and gives the type if there is none

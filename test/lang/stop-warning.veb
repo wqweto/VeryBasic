@@ -1,0 +1,10 @@
+Class cItem
+    Public Sub Stop()
+        Stop
+        [Stop]
+    End Sub
+End Class
+
+Sub Main()
+    Stop
+End Sub

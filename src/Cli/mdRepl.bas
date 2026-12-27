@@ -261,7 +261,7 @@ Private Function pvEnterList(sText As String, uTree As UcsSyntaxTree, ByVal lSta
         lEnd = lNext
         If lEqual > 0 Then
             lEnd = lEqual
-            sAssign = sAssign & GetNameText(uTree.Tokens(lName).NameId) & " " & pvCutTokens(sText, uTree, lEqual, lNext) & vbCrLf
+            sAssign = sAssign & "[" & GetNameText(uTree.Tokens(lName).NameId) & "] " & pvCutTokens(sText, uTree, lEqual, lNext) & vbCrLf
         End If
         pvAddDeclaration uModule, LCase$(GetNameText(uTree.Tokens(lName).NameId)), GetNameText(uTree.Tokens(lName).NameId), sPrefix & pvCutTokens(sText, uTree, lToken, lEnd)
         lToken = lNext + 1

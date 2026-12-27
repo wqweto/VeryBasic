@@ -145,6 +145,7 @@ Public Type UcsToken
     Column              As Long
     Position            As Long
     Size                As Long
+    IsBracketed         As Boolean
     Value               As Variant
 End Type
 
@@ -230,7 +231,7 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
 End Sub
 
 Private Function pvIsRemark(uTree As UcsSyntaxTree) As Boolean
-    If uTree.Tokens(uTree.TokenCount).NameId <> m_lRemName Then
+    If uTree.Tokens(uTree.TokenCount).NameId <> m_lRemName Or uTree.Tokens(uTree.TokenCount).IsBracketed Then
         Exit Function
     End If
     If uTree.TokenCount > 1 Then
@@ -333,16 +334,10 @@ Private Sub pvScanName(uToken As UcsToken)
     If uToken.NameId < ucsKwdMax Then
         uToken.Kind = ucsTokKeyword
     End If
-    '--- a type character counts only if nothing that could be an operand is attached to it
-    If pvIsNameStart(m_aChars(m_lPos + 1)) Or pvIsDigit(m_aChars(m_lPos + 1)) Or m_aChars(m_lPos + 1) = 34 Then
-        If m_aChars(m_lPos) <> 36 Then
-            Exit Sub
-        End If
-    End If
-    uToken.DataType = pvScanTypeCharacter()
+    uToken.DataType = pvScanNameCharacter()
 End Sub
 
-'--- a name in brackets is never a reserved word
+'--- a name in brackets can have any characters and is never a reserved word or a statement
 Private Sub pvScanBracketName(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim lNext           As Long
 
@@ -350,13 +345,15 @@ Private Sub pvScanBracketName(uToken As UcsToken, uDiags As UcsDiagnostics)
     Do While lNext <= Len(m_sText) And m_aChars(lNext) <> 93 And m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10
         lNext = lNext + 1
     Loop
-    If m_aChars(lNext) <> 93 Or lNext = m_lPos + 1 Then
+    If m_aChars(lNext) <> 93 Or LenB(Trim$(Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1))) = 0 Then
         pvScanSymbol uToken, uDiags
         Exit Sub
     End If
     uToken.Kind = ucsTokName
+    uToken.IsBracketed = True
     uToken.NameId = InternName(Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1))
     m_lPos = lNext + 1
+    uToken.DataType = pvScanNameCharacter()
 End Sub
 
 '--- # in front of a word is a directive when nothing precedes it on the line
@@ -369,6 +366,17 @@ Private Function pvIsDirective() As Boolean
         End If
     Next
     pvIsDirective = pvIsNameStart(m_aChars(m_lPos + 1))
+End Function
+
+'--- of a name, where it counts only if nothing that could be an operand is attached to it
+Private Function pvScanNameCharacter() As UcsDataTypeEnum
+    pvScanNameCharacter = ucsTypNone
+    If pvIsNameStart(m_aChars(m_lPos + 1)) Or pvIsDigit(m_aChars(m_lPos + 1)) Or m_aChars(m_lPos + 1) = 34 Or m_aChars(m_lPos + 1) = 91 Then
+        If m_aChars(m_lPos) <> 36 Then
+            Exit Function
+        End If
+    End If
+    pvScanNameCharacter = pvScanTypeCharacter()
 End Function
 
 Private Function pvScanTypeCharacter() As UcsDataTypeEnum

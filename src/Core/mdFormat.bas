@@ -358,13 +358,16 @@ Private Sub pvReadCodeLine(lToken As Long, lLevel As Long)
         bFirst = False
     End If
     Do While m_uTree.Tokens(lToken).Kind > ucsTokEndOfLine
-        bCondition = (m_uTree.Tokens(lToken).NameId = ucsKwdIf)
+        bCondition = (pvGetKeyword(lToken) = ucsKwdIf)
         lEnd = lToken
         Do While m_uTree.Tokens(lEnd).Kind > ucsTokColon
-            If bCondition And m_uTree.Tokens(lEnd).NameId = ucsKwdThen Then
+            If bCondition And pvGetKeyword(lEnd) = ucsKwdThen Then
                 Exit Do
-            ElseIf bInline And m_uTree.Tokens(lEnd).NameId = ucsKwdElse Then
+            ElseIf bInline And pvGetKeyword(lEnd) = ucsKwdElse Then
                 Exit Do
+            ElseIf m_uTree.Tokens(lEnd).Kind = ucsTokDot And m_uTree.Tokens(lEnd + 1).Kind = ucsTokKeyword Then
+                '--- a member
+                lEnd = lEnd + 1
             End If
             lEnd = lEnd + 1
         Loop
@@ -374,7 +377,7 @@ Private Sub pvReadCodeLine(lToken As Long, lLevel As Long)
             Else
                 pvReadStatement lToken, lEnd, lDummy
             End If
-        ElseIf m_uTree.Tokens(lEnd).NameId = ucsKwdThen And m_uTree.Tokens(lEnd + 1).Kind <= ucsTokEndOfLine Then
+        ElseIf pvGetKeyword(lEnd) = ucsKwdThen And m_uTree.Tokens(lEnd + 1).Kind <= ucsTokEndOfLine Then
             pvOpenBlock STR_BLOCK_OTHER
         Else
             bInline = True
@@ -403,7 +406,7 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
         Exit Sub
     End If
     If pvIsInside(STR_BLOCK_TYPE) Or pvIsInside(STR_BLOCK_ENUM) Then
-        If m_uTree.Tokens(lToken).NameId <> ucsKwdEnd Or m_uTree.Tokens(lToken + 1).Kind <> ucsTokKeyword Or m_uTree.Tokens(lToken + 1).NameId = ucsKwdAs Then
+        If pvGetKeyword(lToken) <> ucsKwdEnd Or m_uTree.Tokens(lToken + 1).Kind <> ucsTokKeyword Or m_uTree.Tokens(lToken + 1).NameId = ucsKwdAs Then
             pvDeclareName lToken, Role:=ucsRolMember
             Exit Sub
         End If
@@ -414,7 +417,7 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
     Loop
     Select Case pvGetKeyword(lToken)
     Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty
-        If m_uTree.Tokens(lToken).NameId = ucsKwdProperty Then
+        If pvGetKeyword(lToken) = ucsKwdProperty Then
             lToken = lToken + 1
             pvFixWords "Get", lToken, lToken
         End If
@@ -485,7 +488,7 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
     End Select
 End Sub
 
-'--- 0 for a name in brackets such as [Class]
+'--- 0 for a name, also for one in brackets such as [Class]
 Private Function pvGetKeyword(ByVal lToken As Long) As Long
     If m_uTree.Tokens(lToken).Kind = ucsTokKeyword Then
         pvGetKeyword = m_uTree.Tokens(lToken).NameId
@@ -618,6 +621,9 @@ Private Sub pvDeclareName(ByVal lToken As Long, Optional ByVal Role As UcsRoleEn
         m_aRoles(lToken) = Role
         If Role <> ucsRolLocal And LenB(m_aDeclared(lName)) = 0 And m_uTree.Tokens(lToken).Kind <> ucsTokLiteral Then
             m_aDeclared(lName) = pvGetTokenName(lToken)
+            If m_uTree.Tokens(lToken).Kind = ucsTokKeyword Then
+                m_aDeclared(lName) = GetNameText(lName)
+            End If
         End If
     End If
 End Sub
@@ -667,7 +673,7 @@ Private Sub pvFixWords(sWords As String, ByVal lFirst As Long, ByVal lLast As Lo
         lLast = m_uTree.TokenCount
     End If
     For lToken = lFirst To lLast
-        If m_uTree.Tokens(lToken).Kind = ucsTokName Then
+        If m_uTree.Tokens(lToken).Kind = ucsTokName And Not m_uTree.Tokens(lToken).IsBracketed Then
             sName = GetNameText(m_uTree.Tokens(lToken).NameId)
             lPos = InStr(1, " " & sWords & " ", " " & sName & " ", vbTextCompare)
             If lPos > 0 Then

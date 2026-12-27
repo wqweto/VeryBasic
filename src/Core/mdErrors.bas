@@ -97,6 +97,7 @@ Public Enum UcsErrorEnum
     ucsWrnConvention = 2002
     ucsWrnCallbackText = 2003
     ucsWrnAttribute = 2004
+    ucsWrnStatement = 2005
     '--- not an error of the program, objects wait to be released
     ucsErrPending = 9999
 End Enum
@@ -243,6 +244,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' has a String parameter. Code outside the program passes the address of its text, which is a LongPtr"
     Case ucsWrnAttribute
         GetErrorText = "Attribute '%1' is not known"
+    Case ucsWrnStatement
+        GetErrorText = "'%1' is the statement here, write [%1] for the procedure"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select

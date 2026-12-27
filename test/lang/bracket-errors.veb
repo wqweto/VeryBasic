@@ -1,0 +1,16 @@
+Class cItem
+    Public Sub Stop()
+        Stop
+        [Stop]
+    End Sub
+End Class
+
+Sub Next()
+End Sub
+
+Sub Main()
+    Dim [] As Long
+    Dim [ ] As Long
+    Dim [open As Long
+    Dim Next As Long
+End Sub
