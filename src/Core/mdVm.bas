@@ -1994,7 +1994,7 @@ Private Function pvRun() As UcsStopEnum
             Else
                 eError = pvExecuteOther(eOpcode, lOperand, lBase, lTop, lPos)
             End If
-        Case ucsOpcCallMethod, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcCallNative, ucsOpcStoreSink, ucsOpcNextEvent
+        Case ucsOpcCallMethod, ucsOpcCallVirtual, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcCallNative, ucsOpcStoreSink, ucsOpcNextEvent
             m_lPos = lPos
             eError = pvExecuteCall(eOpcode, lOperand, lPos, lBase, lTop)
         Case Else
@@ -2306,6 +2306,18 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
             pvExecuteCall = ucsErrObjectNotSet
         Else
             pvExecuteCall = pvEnterProcedure(lOperand, lPos + 2, lPos, lBase, lTop)
+        End If
+    Case ucsOpcCallVirtual
+        lpObject = g_uMem.Longs(lTop - (m_aLoaded(lOperand).ParamCount - 1) * LNG_SLOT)
+        If lpObject = 0 Then
+            pvExecuteCall = ucsErrObjectNotSet
+        Else
+            lOperand = FindVirtual(GetObjectType(lpObject), lOperand)
+            If lOperand = 0 Then
+                pvExecuteCall = ucsErrNoMember
+            Else
+                pvExecuteCall = pvEnterProcedure(lOperand, lPos + 2, lPos, lBase, lTop)
+            End If
         End If
     Case ucsOpcNewObject
         pvExecuteCall = pvCreateObject(lOperand, lpObject, lProcedure)
@@ -2681,7 +2693,10 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     If eOpcode <> ucsOpcLateStore Then
         lKinds = ucsMbrMethod Or ucsMbrGet
     End If
-    If LenB(g_aLateCalls(lCall).Name) <> 0 Then
+    If LenB(g_aLateCalls(lCall).Interface) <> 0 Then
+        lMethod = FindImplementation(eType, g_aLateCalls(lCall).Interface, g_aLateCalls(lCall).Name, lKinds)
+    End If
+    If LenB(g_aLateCalls(lCall).Name) <> 0 And lMethod = 0 Then
         lField = FindField(eType, g_aLateCalls(lCall).Name)
     End If
     If lField <> 0 Then
@@ -2709,7 +2724,12 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
         pvCallMember = eError
         Exit Function
     End If
-    lMethod = FindMethod(eType, g_aLateCalls(lCall).Name, lKinds)
+    If lMethod = 0 Then
+        lMethod = FindMethod(eType, g_aLateCalls(lCall).Name, lKinds)
+    End If
+    If lMethod = 0 Then
+        lMethod = FindImplementation(eType, vbNullString, g_aLateCalls(lCall).Name, lKinds)
+    End If
     If lMethod = 0 Then
         pvCallMember = ucsErrNoMember
         Exit Function

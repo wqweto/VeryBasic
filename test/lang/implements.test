@@ -1,0 +1,22 @@
+args: run implements.veb
+--- output
+circle 2: 12, 4, cCircle
+circle 2: 12, 4, cCircle
+scaled none
+scaled half
+named x
+5
+cCircle
+circle 10: 300, 12, cCircle
+309
+True False True True True
+10
+default print
+11
+plain: 0, 0, IShape
+square: 9, 3, cSquare
+9
+square 3
+Error 9
+Error 13
+circle terminated

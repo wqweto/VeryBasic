@@ -95,6 +95,7 @@ Types of the program are numbered from 64, smaller numbers are the built-in ones
 | Bounds | List of (lower bound, upper bound), empty for a dynamic array |
 | Fields | List of (name as Text, type, offset, level, source, 1 if public). A deleted field of a class has no name |
 | Methods | List of (name as Text, kind, procedure, target, flags). Flags: 1 public, 2 default member, 4 enumerator. In the type of a `WithEvents` variable these are the procedures for its events, target is the procedure number of the event or its number in a type library |
+| Interfaces | List of the types that a class implements. Target of its methods is the procedure they stand for |
 | `Class_Initialize`, `Class_Terminate` | Two procedure numbers or 0 |
 | Class id, interface id | Two Texts, GUIDs of a type from a type library or empty |
 

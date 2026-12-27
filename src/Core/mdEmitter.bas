@@ -850,7 +850,7 @@ End Sub
 Private Sub pvEmitCallOpcode(ByVal lNode As Long, ByVal lStackChange As Long)
     If g_uTree.Nodes(lNode).Access = ucsAccMethod Then
         With g_uOutput.Types(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR)
-            Emit ucsOpcCallMethod, .Methods(g_uTree.Nodes(lNode).Index Mod LNG_TYPE_FACTOR).Procedure, lStackChange
+            Emit IIf(IsInterface(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR), ucsOpcCallVirtual, ucsOpcCallMethod), .Methods(g_uTree.Nodes(lNode).Index Mod LNG_TYPE_FACTOR).Procedure, lStackChange
         End With
     Else
         Emit ucsOpcCall, g_uTree.Nodes(lNode).Index, lStackChange

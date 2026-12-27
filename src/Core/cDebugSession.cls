@@ -1255,6 +1255,11 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                         .Methods(lIdx).Target = uMaps.Procedures(.Methods(lIdx).Target)
                     End If
                 Next
+                .InterfaceCount = uProgram.Types(eType).InterfaceCount
+                .Interfaces = uProgram.Types(eType).Interfaces
+                For lIdx = 1 To .InterfaceCount
+                    .Interfaces(lIdx) = uMaps.Types(.Interfaces(lIdx))
+                Next
                 .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)
             End With

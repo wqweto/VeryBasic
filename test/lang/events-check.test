@@ -17,5 +17,5 @@ events-check.veb(28,9): error 1017: 'Third' is not a procedure
 events-check.veb(29,12): error 1032: There is no member 'Third'
 events-check.veb(34,16): error 1047: There is no event 'Outside' in this class
 events-check.veb(35,12): error 1032: There is no member 'Third'
-events-check.veb(38,13): error 1046: The parameters of 'm_oOne_First' do not match the event
-events-check.veb(41,18): error 1046: The parameters of 'm_oOne_Third' do not match the event
+events-check.veb(38,13): error 1046: The parameters of 'm_oOne_First' do not match what it stands for
+events-check.veb(41,18): error 1046: The parameters of 'm_oOne_Third' do not match what it stands for

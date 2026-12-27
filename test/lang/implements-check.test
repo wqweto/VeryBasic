@@ -1,0 +1,15 @@
+args: check implements-check.veb
+exit: 1
+--- error
+implements-check.veb(3,1): error 1035: 'Implements' is valid only in a class
+implements-check.veb(19,5): error 1048: Procedure 'Property Let IShape_Name' is missing
+implements-check.veb(19,5): error 1048: Procedure 'Property Get IShape_Side' is missing
+implements-check.veb(19,5): error 1048: Procedure 'Property Let IShape_Side' is missing
+implements-check.veb(20,16): error 1003: Unexpected 'IShape'
+implements-check.veb(21,16): error 1003: Unexpected 'cOne'
+implements-check.veb(22,16): error 1031: Type mismatch, 'class of the program' expected
+implements-check.veb(23,16): error 1013: Unknown type 'INothing'
+implements-check.veb(25,22): error 1046: The parameters of 'IShape_Area' do not match what it stands for
+implements-check.veb(28,26): error 1046: The parameters of 'IShape_Name' do not match what it stands for
+implements-check.veb(39,16): error 1031: Type mismatch, 'cTwo' expected
+implements-check.veb(43,5): error 1048: Procedure 'Property Let IShape_Side' is missing

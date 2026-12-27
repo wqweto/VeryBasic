@@ -162,6 +162,10 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Methods(lIdx).Target
             AddLong uMessage, Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)
         Next
+        AddLong uMessage, .InterfaceCount
+        For lIdx = 1 To .InterfaceCount
+            AddLong uMessage, .Interfaces(lIdx)
+        Next
         AddLong uMessage, .Initialize
         AddLong uMessage, .Terminate
         AddText uMessage, .ClassId
@@ -295,6 +299,11 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).IsPublic = ((lFlags And 1) <> 0)
             .Methods(lIdx).IsDefault = ((lFlags And 2) <> 0)
             .Methods(lIdx).IsEnumerator = ((lFlags And 4) <> 0)
+        Next
+        .InterfaceCount = ReadLong(uMessage)
+        ReDim .Interfaces(1 To .InterfaceCount + 1) As Long
+        For lIdx = 1 To .InterfaceCount
+            .Interfaces(lIdx) = ReadLong(uMessage)
         Next
         .Initialize = ReadLong(uMessage)
         .Terminate = ReadLong(uMessage)

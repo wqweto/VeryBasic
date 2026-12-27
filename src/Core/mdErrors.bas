@@ -88,6 +88,7 @@ Public Enum UcsErrorEnum
     ucsErrNoEvents = 1045
     ucsErrWrongHandler = 1046
     ucsErrNoEvent = 1047
+    ucsErrNotImplemented = 1048
     '--- not an error of the program, objects wait to be released
     ucsErrPending = 9999
 End Enum
@@ -217,9 +218,11 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
     Case ucsErrNoEvents
         GetErrorText = "'%1' has no events"
     Case ucsErrWrongHandler
-        GetErrorText = "The parameters of '%1' do not match the event"
+        GetErrorText = "The parameters of '%1' do not match what it stands for"
     Case ucsErrNoEvent
         GetErrorText = "There is no event '%1' in this class"
+    Case ucsErrNotImplemented
+        GetErrorText = "Procedure '%1' is missing"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select

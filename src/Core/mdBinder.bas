@@ -416,7 +416,7 @@ Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataT
         '--- two classes of the program have nothing in common
         CanConvert = True
         If GetKind(eFrom) = ucsKndClass And GetKind(eTo) = ucsKndClass Then
-            CanConvert = (g_uTree.Nodes(lNode).Kind = ucsNodNothing)
+            CanConvert = (g_uTree.Nodes(lNode).Kind = ucsNodNothing Or IsInterface(eFrom) Or IsInterface(eTo))
         End If
     ElseIf eFromSlot = ucsTypArr And eToSlot = ucsTypArr Then
         CanConvert = (GetElement(eFrom) = GetElement(eTo))
@@ -961,11 +961,32 @@ Private Sub pvSetField(ByVal lNode As Long, ByVal eAccess As UcsAccessEnum, ByVa
 End Sub
 
 Private Function pvBindClassMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
-    If g_aSymbols(lSymbol).Kind = ucsSymField Then
+    If g_aSymbols(lSymbol).Kind = ucsSymField And IsInterface(g_aSymbols(lSymbol).Owner) And g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).Kind <> ucsNodMe Then
+        pvBindClassMember = pvBindInterfaceField(lNode, lCallee, lSymbol, eMode)
+    ElseIf g_aSymbols(lSymbol).Kind = ucsSymField Then
         pvSetField lCallee, ucsAccMember, g_aSymbols(lSymbol).Owner, g_aSymbols(lSymbol).Index
         pvBindClassMember = pvFinishPath(lNode, lCallee, eMode)
     Else
         pvBindClassMember = pvBindInvoke(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- the object can have a property in place of the field, so this is a late call with the name of the class in front
+Private Function pvBindInterfaceField(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lMember         As Long
+    Dim lName           As Long
+
+    If GetSlot(g_aSymbols(lSymbol).DataType) = ucsTypRec Then
+        ReportError ucsErrNotSupported, lCallee, Param:=GetNodeName(lCallee)
+        Exit Function
+    End If
+    lName = g_uTree.Nodes(lCallee).NameId
+    lMember = WrapNode(lCallee, ucsNodCall)
+    g_uTree.Nodes(lMember).NameId = InternName(g_uOutput.Types(g_aSymbols(lSymbol).Owner).Name & "." & GetNameText(lName))
+    If pvBindLate(lCallee, lMember, ucsAccLate) Then
+        g_uTree.Nodes(lCallee).NameId = lName
+        g_uTree.Nodes(lCallee).DataType = g_aSymbols(lSymbol).DataType
+        pvBindInterfaceField = pvFinishPath(lNode, lCallee, eMode)
     End If
 End Function
 

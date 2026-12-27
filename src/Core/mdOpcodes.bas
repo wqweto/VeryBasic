@@ -242,6 +242,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcMoveDown = &H247
     ucsOpcStoreSink = &H248
     ucsOpcNextEvent = &H249
+    ucsOpcCallVirtual = &H24A
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -1092,6 +1093,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreSink"
     Case ucsOpcNextEvent
         GetOpcodeName = "NextEvent"
+    Case ucsOpcCallVirtual
+        GetOpcodeName = "CallVirtual"
     End Select
 End Function
 
@@ -1159,7 +1162,7 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdTarget
     Case ucsOpcResumeAt
         GetOpcodeOperand = ucsOpdTarget
-    Case ucsOpcCall, ucsOpcCallMethod, ucsOpcProcAddress
+    Case ucsOpcCall, ucsOpcCallMethod, ucsOpcProcAddress, ucsOpcCallVirtual
         GetOpcodeOperand = ucsOpdProc
     Case ucsOpcCallBuiltin
         GetOpcodeOperand = ucsOpdBuiltin
@@ -1193,7 +1196,7 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = -1
     Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore, ucsOpcLateRef
         GetOpcodePops = -1
-    Case ucsOpcMoveDown
+    Case ucsOpcMoveDown, ucsOpcCallVirtual
         GetOpcodePops = -1
     Case ucsOpcJumpIf, ucsOpcJumpIfNot, ucsOpcPopBool, ucsOpcPopByte
         GetOpcodePops = 1

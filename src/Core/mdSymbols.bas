@@ -79,6 +79,7 @@ Private Type UcsTypeDataType
     Node                As Long
     Symbol              As Long
     State               As UcsStateEnum
+    IsInterface         As Boolean
 End Type
 
 Public g_uTree                      As UcsSyntaxTree
@@ -481,6 +482,7 @@ Public Function AddType(ByVal eKind As UcsTypeKindEnum, sName As String) As UcsD
         ReDim .Bounds(0 To 1) As Long
         ReDim .Fields(1 To 8) As UcsFieldType
         ReDim .Methods(1 To 8) As UcsMethodType
+        ReDim .Interfaces(1 To 1) As Long
     End With
 End Function
 
@@ -777,6 +779,31 @@ Public Function AddMethod(ByVal eType As UcsDataTypeEnum, sName As String, ByVal
         .Methods(.MethodCount).IsPublic = bPublic
         AddMethod = .MethodCount
     End With
+End Function
+
+'--- False if the class has it already
+Public Function AddInterface(ByVal eType As UcsDataTypeEnum, ByVal eInterface As UcsDataTypeEnum) As Boolean
+    Dim lIdx            As Long
+
+    With g_uOutput.Types(eType)
+        For lIdx = 1 To .InterfaceCount
+            If .Interfaces(lIdx) = eInterface Then
+                Exit Function
+            End If
+        Next
+        .InterfaceCount = .InterfaceCount + 1
+        ReDim Preserve .Interfaces(1 To .InterfaceCount) As Long
+        .Interfaces(.InterfaceCount) = eInterface
+    End With
+    m_aTypeData(eInterface).IsInterface = True
+    AddInterface = True
+End Function
+
+'--- True for a class that others implement
+Public Function IsInterface(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetKind(eType) = ucsKndClass Then
+        IsInterface = m_aTypeData(eType).IsInterface
+    End If
 End Function
 
 '--- where a class is declared

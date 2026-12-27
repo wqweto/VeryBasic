@@ -242,6 +242,7 @@ Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
 End Function
 
 Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lIdx            As Long
     Dim lpFound         As LongPtr
 
     If g_aTypes(eType).Kind = ucsKndSink Then
@@ -249,6 +250,13 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
     End If
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
+        With g_aTypes(GetObjectType(lpObject))
+            For lIdx = 1 To .InterfaceCount
+                If .Interfaces(lIdx) = eType Then
+                    IsInstance = True
+                End If
+            Next
+        End With
     ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 Then
         lpFound = QueryObject(lpObject, g_aTypes(eType).InterfaceId)
         ReleaseReference lpFound
@@ -395,6 +403,43 @@ Public Function StartTerminate(ByVal lpObject As LongPtr) As Boolean
         g_uMem.Longs(lpObject \ 4 + 3) = g_uMem.Longs(lpObject \ 4 + 3) Or 1
         StartTerminate = True
     End If
+End Function
+
+'--- the procedure of a class for a method of another one that it implements, 0 if there is none
+Public Function FindVirtual(ByVal eType As UcsDataTypeEnum, ByVal lProcedure As Long) As Long
+    Dim lIdx            As Long
+
+    With g_aTypes(eType)
+        For lIdx = 1 To .MethodCount
+            If .Methods(lIdx).Target = lProcedure Or .Methods(lIdx).Procedure = lProcedure Then
+                FindVirtual = .Methods(lIdx).Procedure
+                Exit For
+            End If
+        Next
+    End With
+End Function
+
+'--- a method that stands for the one of an implemented class. Without sInterface all of these are searched
+Public Function FindImplementation(ByVal eType As UcsDataTypeEnum, sInterface As String, sName As String, ByVal lKinds As Long) As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+    Dim sFull           As String
+
+    With g_aTypes(eType)
+        For lIdx = 1 To .InterfaceCount
+            sFull = g_aTypes(.Interfaces(lIdx)).Name & "_" & sName
+            If LenB(sInterface) = 0 Or StrComp(g_aTypes(.Interfaces(lIdx)).Name & ".", sInterface, vbTextCompare) = 0 Then
+                For lJdx = 1 To .MethodCount
+                    If (.Methods(lJdx).Kind And lKinds) <> 0 Then
+                        If StrComp(.Methods(lJdx).Name, sFull, vbTextCompare) = 0 Then
+                            FindImplementation = lJdx
+                            Exit Function
+                        End If
+                    End If
+                Next
+            End If
+        Next
+    End With
 End Function
 
 '--- index of a method or a property, 0 if there is none

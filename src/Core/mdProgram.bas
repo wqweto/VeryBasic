@@ -67,7 +67,8 @@ Public Type UcsFieldType
     IsDeleted           As Boolean
 End Type
 
-'--- in the type of a WithEvents variable Target is the procedure of the event, or its number in a type library
+'--- Target is the procedure of the class that this one implements. In the type of a WithEvents variable it is the
+'--- procedure of the event, or its number in a type library
 Public Type UcsMethodType
     Name                As String
     Kind                As UcsMemberEnum
@@ -80,7 +81,8 @@ End Type
 
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
 '--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
-'--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared
+'--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared.
+'--- Interfaces has the types that a class implements
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -97,6 +99,8 @@ Public Type UcsTypeInfo
     FieldCount          As Long
     Methods()           As UcsMethodType
     MethodCount         As Long
+    Interfaces()        As Long
+    InterfaceCount      As Long
     Initialize          As Long
     Terminate           As Long
     ClassId             As String

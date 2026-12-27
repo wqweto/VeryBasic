@@ -1,0 +1,56 @@
+Option Explicit
+
+Implements IShape
+
+Class IShape
+    Public Name As String
+
+    Public Function Area(ByVal Unit As Long) As Double
+    End Function
+
+    Public Property Get Side() As Long
+    End Property
+
+    Public Property Let Side(ByVal Value As Long)
+    End Property
+End Class
+
+Class cOne
+    Implements IShape
+    Implements IShape
+    Implements cOne
+    Implements Collection
+    Implements INothing
+
+    Private Function IShape_Area(Unit As Long) As Double
+    End Function
+
+    Private Property Get IShape_Name() As Long
+    End Property
+
+    Private Sub IShape_Side()
+    End Sub
+End Class
+
+Public Sub Main()
+    Dim oOne As New cOne
+    Dim oTwo As cTwo
+
+    Set oTwo = oOne
+End Sub
+
+Class cTwo
+    Implements IShape
+
+    Private Function IShape_Area(ByVal lUnit As Long) As Double
+    End Function
+
+    Private Property Get IShape_Name() As String
+    End Property
+
+    Private Property Let IShape_Name(ByVal RHS As String)
+    End Property
+
+    Private Property Get IShape_Side() As Long
+    End Property
+End Class

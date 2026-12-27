@@ -1,0 +1,192 @@
+Option Explicit
+
+Class IShape
+    Public Name As String
+    Public Tag As Variant
+
+    Public Function Area() As Double
+    End Function
+
+    Public Sub Scale2(ByVal Factor As Double, Optional ByVal Text As String = "none")
+    End Sub
+
+    Public Property Get Side(ByVal Index As Long) As Double
+    End Property
+
+    Public Property Let Side(ByVal Index As Long, ByVal Value As Double)
+    End Property
+
+    Friend Sub Hidden()
+    End Sub
+End Class
+
+Class IPrintable
+    Public Sub PrintOut(Lines As Long)
+        Lines = Lines + 1
+        Console.WriteLine "default print"
+    End Sub
+End Class
+
+Class cCircle
+    Implements IShape
+    Implements IPrintable
+    Private m_dblRadius As Double
+    Private m_vTag As Variant
+
+    Public Property Let Radius(ByVal Value As Double)
+        m_dblRadius = Value
+    End Property
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "circle terminated"
+    End Sub
+
+    Private Function IShape_Area() As Double
+        IShape_Area = 3 * m_dblRadius * m_dblRadius
+    End Function
+
+    Private Sub IShape_Scale2(ByVal Factor As Double, Optional ByVal Text As String = "none")
+        m_dblRadius = m_dblRadius * Factor
+        Console.WriteLine "scaled " & Text
+    End Sub
+
+    Private Property Get IShape_Side(ByVal Index As Long) As Double
+        IShape_Side = m_dblRadius + Index
+    End Property
+
+    Private Property Let IShape_Side(ByVal Index As Long, ByVal RHS As Double)
+        m_dblRadius = RHS - Index
+    End Property
+
+    Private Property Get IShape_Name() As String
+        IShape_Name = "circle " & m_dblRadius
+    End Property
+
+    Private Property Let IShape_Name(ByVal RHS As String)
+        Console.WriteLine "named " & RHS
+    End Property
+
+    Private Property Get IShape_Tag() As Variant
+        IShape_Tag = m_vTag
+    End Property
+
+    Private Property Let IShape_Tag(RHS As Variant)
+        m_vTag = RHS
+    End Property
+
+    Private Property Set IShape_Tag(RHS As Variant)
+        m_vTag = TypeName(RHS)
+    End Property
+
+    Private Sub IPrintable_PrintOut(Lines As Long)
+        Lines = Lines + 10
+    End Sub
+End Class
+
+Class cSquare
+    Implements IShape
+    Public Size As Double
+
+    Private Function IShape_Area() As Double
+        IShape_Area = Size * Size
+    End Function
+
+    Private Sub IShape_Scale2(ByVal Factor As Double, Optional ByVal Text As String = "none")
+        Size = Size * Factor
+    End Sub
+
+    Private Property Get IShape_Side(ByVal Index As Long) As Double
+        If Index = 9 Then
+            Err.Raise 9
+        End If
+        IShape_Side = Size
+    End Property
+
+    Private Property Let IShape_Side(ByVal Index As Long, ByVal RHS As Double)
+        Size = RHS
+    End Property
+
+    Private Property Get IShape_Name() As String
+        IShape_Name = "square"
+    End Property
+
+    Private Property Let IShape_Name(ByVal RHS As String)
+    End Property
+
+    Private Property Get IShape_Tag() As Variant
+    End Property
+
+    Private Property Let IShape_Tag(RHS As Variant)
+    End Property
+
+    Private Property Set IShape_Tag(RHS As Variant)
+    End Property
+End Class
+
+Private Function pvTotal(cShapes As Collection) As Double
+    Dim oShape As IShape
+
+    For Each oShape In cShapes
+        pvTotal = pvTotal + oShape.Area()
+    Next
+End Function
+
+Private Sub pvShow(ByVal oShape As IShape)
+    Console.WriteLine oShape.Name & ": " & oShape.Area & ", " & oShape.Side(2) & ", " & TypeName(oShape)
+End Sub
+
+Public Sub Main()
+    Dim oCircle As New cCircle
+    Dim oSquare As cSquare
+    Dim oShape As IShape
+    Dim oPrint As IPrintable
+    Dim oAny As Object
+    Dim cShapes As New Collection
+    Dim lLines As Long
+
+    On Error GoTo EH
+    oCircle.Radius = 2
+    Set oShape = oCircle
+    pvShow oShape
+    pvShow oCircle
+    oShape.Scale2 2
+    oShape.Scale2 0.5, "half"
+    oShape.Side(1) = 11
+    oShape.Name = "x"
+    oShape.Tag = 5
+    Console.WriteLine oShape.Tag
+    Set oShape.Tag = oCircle
+    Console.WriteLine oShape.Tag
+    pvShow oShape
+    Set oSquare = New cSquare
+    oSquare.Size = 3
+    cShapes.Add oCircle
+    cShapes.Add oSquare
+    Console.WriteLine pvTotal(cShapes)
+    Console.WriteLine (TypeOf oCircle Is IShape) & " " & (TypeOf oSquare Is IPrintable) & " " & (TypeOf oShape Is cCircle) & " " & (TypeOf oShape Is IPrintable) & " " & (oShape Is oCircle)
+    Set oPrint = oShape
+    oPrint.PrintOut lLines
+    Console.WriteLine lLines
+    Set oPrint = New IPrintable
+    oPrint.PrintOut lLines
+    Console.WriteLine lLines
+    Set oShape = New IShape
+    oShape.Name = "plain"
+    pvShow oShape
+    Set oShape = oSquare
+    pvShow oShape
+    Set oAny = oShape
+    Console.WriteLine oAny.Area
+    With oShape
+        Console.WriteLine .Name & " " & .Side(1)
+    End With
+    Console.WriteLine oShape.Side(9)
+Wrong:
+    Set oCircle = oShape
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number
+    If Err.Number = 9 Then
+        Resume Wrong
+    End If
+End Sub

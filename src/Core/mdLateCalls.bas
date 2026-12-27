@@ -15,11 +15,13 @@ DefObj A-Z
 '=========================================================================
 
 '--- ArgCount includes the value of an assignment. Without Name it is the default member or an array element.
-'--- The first one, with number 0, is for calls that come from outside
+'--- The first one, with number 0, is for calls that come from outside. Interface is the class with the member, if the
+'--- object has its own version of it
 Public Type UcsLateCallType
     Kind                As UcsMemberEnum
     ArgCount            As Long
     Name                As String
+    Interface           As String
     Named()             As String
     NamedCount          As Long
 End Type
@@ -100,7 +102,8 @@ Public Function AddLateCall(sText As String) As Long
     With g_aLateCalls(m_lLateCalls)
         .Kind = CLng(aParts(0))
         .ArgCount = CLng(aParts(1))
-        .Name = aParts(2)
+        .Name = Mid$(aParts(2), InStr(aParts(2), ".") + 1)
+        .Interface = Left$(aParts(2), Len(aParts(2)) - Len(.Name))
         .NamedCount = UBound(aParts) - 2
         ReDim .Named(0 To .NamedCount) As String
         For lIdx = 0 To .NamedCount - 1
