@@ -26,6 +26,19 @@ Private Type UcsCopyType
     IsAnsi              As Boolean
 End Type
 
+'--- an argument that is calculated after the others. Position is its place on the stack
+Private Type UcsDelayedType
+    Node                As Long
+    Kind                As Long
+    Param               As Long
+    Position            As Long
+End Type
+
+'--- how a delayed argument is passed
+Private Const LNG_DELAYED_VALUE         As Long = 0
+Private Const LNG_DELAYED_PARAM         As Long = 1
+Private Const LNG_DELAYED_VARIANT       As Long = 2
+Private Const LNG_DELAYED_REFERENCE     As Long = 3
 '--- operands of PushSpecial
 Private Const LNG_SPECIAL_MISSING       As Long = 2
 
@@ -39,6 +52,8 @@ Private m_lFixups                   As Long
 Private m_lPendingLine              As Long
 Private m_aCopies()                 As UcsCopyType
 Private m_lCopies                   As Long
+Private m_aDelayed()                As UcsDelayedType
+Private m_lDelayed                  As Long
 Private m_aTemps()                  As Long
 Private m_lTemps                    As Long
 
@@ -65,10 +80,12 @@ Public Sub StartCode(sName As String)
     m_lLabels = 0
     m_lFixups = 0
     m_lCopies = 0
+    m_lDelayed = 0
     m_lTemps = 0
     ReDim m_aLabels(1 To 64) As Long
     ReDim m_aFixups(1 To 64) As UcsFixupType
     ReDim m_aCopies(1 To 8) As UcsCopyType
+    ReDim m_aDelayed(1 To 8) As UcsDelayedType
     ReDim m_aTemps(1 To 8) As Long
 End Sub
 
@@ -817,8 +834,10 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
     Dim lArg            As Long
     Dim lParam          As Long
     Dim lCount          As Long
+    Dim lDelayed        As Long
     Dim lSlot           As Long
 
+    lDelayed = m_lDelayed
     lCallee = g_uTree.Nodes(lNode).FirstChild
     If g_uTree.Nodes(lNode).Access = ucsAccMethod Then
         If g_uTree.Nodes(lCallee).Kind = ucsNodMember Then
@@ -833,23 +852,99 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
     Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
         If (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
             Do While lArg <> 0
-                pvEmitVariantRef lArg
+                If Not pvDelayArgument(lArg, LNG_DELAYED_VARIANT) Then
+                    pvEmitVariantRef lArg
+                End If
                 lCount = lCount + 1
                 lArg = g_uTree.Nodes(lArg).NextNode
             Loop
+            pvEmitDelayed lDelayed
             lSlot = pvAddTemp(g_uTree.Nodes(lParam).DataType)
             Emit ucsOpcMakeArray, lCount, 1 - lCount
             Emit ucsOpcStoreLocalArr, lSlot, -1
             Emit ucsOpcPushLocalRef, lSlot, 1
             pvEmitArguments = pvEmitArguments + 1
         ElseIf lArg <> 0 Then
-            pvEmitArgument lArg, lParam
+            If Not pvDelayArgument(lArg, LNG_DELAYED_PARAM, Param:=lParam) Then
+                pvEmitArgument lArg, lParam
+            End If
             lArg = g_uTree.Nodes(lArg).NextNode
             pvEmitArguments = pvEmitArguments + 1
         End If
         lParam = g_uTree.Nodes(lParam).NextNode
     Loop
+    pvEmitDelayed lDelayed
 End Function
+
+'--- in VB6 the arguments with calls come first, after them the others see what the calls have changed
+Private Function pvDelayArgument(ByVal lArg As Long, ByVal lKind As Long, Optional ByVal Param As Long) As Boolean
+    Dim lNext           As Long
+
+    If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Or IsConstantExpression(lArg) Then
+        Exit Function
+    End If
+    lNext = g_uTree.Nodes(lArg).NextNode
+    Do While lNext <> 0
+        If pvHasCall(lNext) Then
+            Exit Do
+        End If
+        lNext = g_uTree.Nodes(lNext).NextNode
+    Loop
+    If lNext = 0 Then
+        Exit Function
+    ElseIf pvHasCall(lArg) Then
+        Exit Function
+    End If
+    Emit ucsOpcPushNothing, , 1
+    m_lDelayed = m_lDelayed + 1
+    If m_lDelayed > UBound(m_aDelayed) Then
+        ReDim Preserve m_aDelayed(1 To 2 * m_lDelayed) As UcsDelayedType
+    End If
+    With m_aDelayed(m_lDelayed)
+        .Node = lArg
+        .Kind = lKind
+        .Param = Param
+        .Position = m_lStack
+    End With
+    pvDelayArgument = True
+End Function
+
+Private Function pvHasCall(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    Select Case g_uTree.Nodes(lNode).Access
+    Case ucsAccProcedure, ucsAccMethod, ucsAccLate
+        pvHasCall = True
+        Exit Function
+    End Select
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0 And Not pvHasCall
+        pvHasCall = pvHasCall(lChild)
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+End Function
+
+'--- the arguments that wait since lFirst
+Private Sub pvEmitDelayed(ByVal lFirst As Long)
+    Dim lIdx            As Long
+    Dim uDelayed        As UcsDelayedType
+
+    For lIdx = lFirst + 1 To m_lDelayed
+        uDelayed = m_aDelayed(lIdx)
+        Select Case uDelayed.Kind
+        Case LNG_DELAYED_PARAM
+            pvEmitArgument uDelayed.Node, uDelayed.Param
+        Case LNG_DELAYED_VARIANT
+            pvEmitVariantRef uDelayed.Node
+        Case LNG_DELAYED_REFERENCE
+            pvEmitReference uDelayed.Node, uDelayed.Param
+        Case Else
+            EmitExpression uDelayed.Node, uDelayed.Param
+        End Select
+        Emit ucsOpcMoveDown, m_lStack - uDelayed.Position, -1
+    Next
+    m_lDelayed = lFirst
+End Sub
 
 Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     Dim eType           As UcsDataTypeEnum
@@ -1011,6 +1106,7 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
     Dim uBuiltin        As UcsBuiltinType
     Dim lArg            As Long
     Dim lFirst          As Long
+    Dim lDelayed        As Long
     Dim lIdx            As Long
     Dim lCount          As Long
 
@@ -1022,6 +1118,7 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
         EmitConstant 1, ucsTypInt, ucsTypLong
         pvEmitBuiltinArguments = 1
     End If
+    lDelayed = m_lDelayed
     For lIdx = lFirst To uBuiltin.ParamCount - 1
         If lIdx = uBuiltin.ParamCount - 1 And Left$(uBuiltin.Name, 4) = "Let:" Then
             '--- the value of the assignment
@@ -1029,10 +1126,13 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
         ElseIf uBuiltin.Params(lIdx).DataType = LNG_TYPE_ARGUMENTS Then
             lCount = 0
             Do While lArg <> 0
-                EmitExpression lArg, ucsTypVar
+                If Not pvDelayArgument(lArg, LNG_DELAYED_VALUE, Param:=ucsTypVar) Then
+                    EmitExpression lArg, ucsTypVar
+                End If
                 lCount = lCount + 1
                 lArg = g_uTree.Nodes(lArg).NextNode
             Loop
+            pvEmitDelayed lDelayed
             Emit ucsOpcMakeArray, lCount, 1 - lCount
         ElseIf g_uTree.Nodes(lArg).Kind = 0 Or g_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
             If uBuiltin.Params(lIdx).IsMissing Then
@@ -1043,8 +1143,10 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
                 EmitConstant uBuiltin.Params(lIdx).Value, uBuiltin.Params(lIdx).DataType, uBuiltin.Params(lIdx).DataType
             End If
         ElseIf uBuiltin.Params(lIdx).DataType = LNG_TYPE_REF Then
-            pvEmitReference lArg, eBuiltin
-        Else
+            If Not pvDelayArgument(lArg, LNG_DELAYED_REFERENCE, Param:=eBuiltin) Then
+                pvEmitReference lArg, eBuiltin
+            End If
+        ElseIf Not pvDelayArgument(lArg, LNG_DELAYED_VALUE, Param:=uBuiltin.Params(lIdx).DataType) Then
             EmitExpression lArg, uBuiltin.Params(lIdx).DataType
         End If
         If lArg <> 0 Then
@@ -1052,6 +1154,7 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
         End If
         pvEmitBuiltinArguments = pvEmitBuiltinArguments + 1
     Next
+    pvEmitDelayed lDelayed
 End Function
 
 '--- the last parameter is the way to compare, which depends on Option Compare
@@ -1114,6 +1217,8 @@ End Sub
 Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
     Dim lCallee         As Long
     Dim lArg            As Long
+    Dim lDelayed        As Long
+    Dim lValue          As Long
 
     lCallee = g_uTree.Nodes(lNode).FirstChild
     lArg = g_uTree.Nodes(lCallee).NextNode
@@ -1128,15 +1233,19 @@ Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
     Else
         EmitExpression lCallee, ucsTypVar
     End If
+    lDelayed = m_lDelayed
     Do While lArg <> 0
+        lValue = lArg
         If g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
-            pvEmitVariantRef g_uTree.Nodes(lArg).FirstChild
-        Else
-            pvEmitVariantRef lArg
+            lValue = g_uTree.Nodes(lArg).FirstChild
+        End If
+        If Not pvDelayArgument(lValue, LNG_DELAYED_VARIANT) Then
+            pvEmitVariantRef lValue
         End If
         pvEmitLateArguments = pvEmitLateArguments + 1
         lArg = g_uTree.Nodes(lArg).NextNode
     Loop
+    pvEmitDelayed lDelayed
 End Function
 
 '--- the text is explained in mdNative

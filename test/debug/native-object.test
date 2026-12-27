@@ -1,0 +1,31 @@
+args: debug --inline native.veb
+--- input
+u 22
+hold
+i 4 Private Declare Function choose_ Lib "..\lang\obj\sample.obj" Alias "choose" (ByVal x As Long) As Long
+i 4 Private Declare Function other Lib "..\lang\obj\other.obj" (ByVal x As Long) As Long
+i 4 Private Declare Function lstrlenW Lib "kernel32" (ByVal p As LongPtr) As Long
+apply
+? choose_(3)
+e 25     qsort aItems(0), choose_(0) - 8, 4, lpCompare
+c
+--- output
+Main, line 11: m_lWay = 1
+> u 22
+Breakpoint
+Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> hold
+> i 4 Private Declare Function choose_ Lib "..\lang\obj\sample.obj" Alias "choose" (ByVal x As Long) As Long
+> i 4 Private Declare Function other Lib "..\lang\obj\other.obj" (ByVal x As Long) As Long
+> i 4 Private Declare Function lstrlenW Lib "kernel32" (ByVal p As LongPtr) As Long
+> apply
+Sort, line 25: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
+> ? choose_(3)
+44
+> e 25     qsort aItems(0), choose_(0) - 8, 4, lpCompare
+Sort, line 25: qsort aItems(0), choose_(0) - 8, 4, lpCompare
+> c
+10 20 30
+10 20 30
+The program has ended with exit code 0
+> 

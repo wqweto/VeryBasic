@@ -1,0 +1,61 @@
+Option Explicit
+
+#If Win64 = 0 Then
+    Private Const LIB_SAMPLE As String = "obj\sample.obj"
+#End If
+
+Private Declare Function add Lib LIB_SAMPLE (ByVal a As Long, ByVal b As Long) As Long
+Private Declare PtrSafe Function add2 CDecl Lib LIB_SAMPLE Alias "add" (ByVal a As Long, ByVal b As Long) As Long
+Private Declare Function subtract Lib LIB_SAMPLE Alias "sub" (ByVal a As Long, ByVal b As Long) As Long
+Private Declare Function scale_ Lib LIB_SAMPLE Alias "scale" (ByVal x As Double, ByVal y As Single) As Double
+Private Declare Function mul64 Lib LIB_SAMPLE (ByVal a As Currency, ByVal b As Long, ByVal d As Long) As Currency
+Private Declare Function next_ Lib LIB_SAMPLE Alias "next" () As Long
+Private Declare Function hash Lib LIB_SAMPLE (p As Any, ByVal n As Long) As Long
+Private Declare Function format_ Lib LIB_SAMPLE Alias "format" (ByVal Buffer As String, ByVal value As Long) As Long
+Private Declare Sub sort Lib LIB_SAMPLE (p As Long, ByVal n As Long, ByVal Compare As LongPtr)
+Private Declare Function use_other Lib LIB_SAMPLE (ByVal x As Long) As Long
+Private Declare Function other Lib "obj\other.obj" (ByVal x As Long) As Long
+Private Declare Function text_length Lib LIB_SAMPLE (ByVal p As String) As Long
+Private Declare Function round_down Lib LIB_SAMPLE (ByVal x As Double) As Long
+Private Declare Function choose_ Lib LIB_SAMPLE Alias "choose" (ByVal x As Long) As Long
+'--- the object file needs it
+Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As LongPtr) As Long
+
+Sub Main()
+    Dim sBuffer As String
+    Dim baData(0 To 3) As Byte
+    Dim aItems(0 To 4) As Long
+    Dim lIdx As Long
+    Dim sText As String
+
+    On Error GoTo EH
+    Console.WriteLine add(2, 3) & " " & add2(4, 5) & " " & subtract(10, 4)
+    Console.WriteLine scale_(4, 2.5!)
+    Console.WriteLine mul64(12345678901.2345@, 7, 3)
+    Console.WriteLine next_() & " " & next_()
+    baData(0) = 1
+    baData(1) = 2
+    baData(3) = 1
+    Console.WriteLine hash(baData(0), 4)
+    sBuffer = String$(50, "x")
+    lIdx = format_(sBuffer, -120)
+    Console.WriteLine Left$(sBuffer, lIdx + 1)
+    For lIdx = 0 To 4
+        aItems(lIdx) = (lIdx * 3 + 2) Mod 5
+    Next
+    sort aItems(0), 5, AddressOf CompareLongs
+    For lIdx = 0 To 4
+        sText = sText & aItems(lIdx) & " "
+    Next
+    Console.WriteLine sText & "|"
+    Console.WriteLine other(1) & " " & use_other(20) & " " & other(1)
+    Console.WriteLine text_length("four") & " " & round_down(-3.9)
+    Console.WriteLine choose_(0) & " " & choose_(3) & " " & choose_(9)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Public Function CompareLongs CDecl(lLeft As Long, lRight As Long) As Long
+    CompareLongs = lLeft - lRight
+End Function

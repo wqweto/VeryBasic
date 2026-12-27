@@ -1,3 +1,4 @@
 args: version
+self: no
 --- output
 veb 0.1.0

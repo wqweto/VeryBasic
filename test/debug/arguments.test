@@ -1,0 +1,12 @@
+args: debug --inline arguments.veb first "second one"
+--- input
+? Command$
+c
+--- output
+(module), line 1: Console.WriteLine "<" & Command$ & ">"
+> ? Command$
+first "second one"
+> c
+<first "second one">
+The program has ended with exit code 0
+> 

@@ -1,0 +1,48 @@
+Option Explicit
+
+Private Type ITEM
+    Kind As Long
+    Text As String
+End Type
+
+Private Type HOLDER
+    Items() As ITEM
+    Longs() As Long
+    Texts() As String
+End Type
+
+Private g_u As HOLDER
+Sub Fill(n As Long)
+    Dim i As Long
+    ReDim g_u.Items(0 To n) As ITEM
+    ReDim g_u.Longs(1 To n) As Long
+    ReDim g_u.Texts(1 To n) As String
+    For i = 1 To n
+        g_u.Items(i).Kind = i
+        g_u.Items(i).Text = "t" & i
+        g_u.Longs(i) = i
+        g_u.Texts(i) = "x" & i
+    Next
+End Sub
+
+Sub Show(s As String)
+    Console.WriteLine s & " " & g_u.Items(1).Kind & g_u.Items(1).Text & " " & g_u.Longs(1) & " " & g_u.Texts(1) & " " & g_u.Texts(2)
+End Sub
+
+Sub Main()
+    Fill 10
+    ReDim Preserve g_u.Items(0 To 3) As ITEM
+    ReDim Preserve g_u.Longs(1 To 3) As Long
+    ReDim Preserve g_u.Texts(1 To 3) As String
+    Show "small"
+    Fill 10
+    ReDim Preserve g_u.Items(0 To 9) As ITEM
+    Show "one"
+    Fill 1024
+    ReDim Preserve g_u.Items(0 To 24) As ITEM
+    ReDim Preserve g_u.Longs(1 To 24) As Long
+    ReDim Preserve g_u.Texts(1 To 24) As String
+    Show "large"
+    ReDim Preserve g_u.Items(0 To 30) As ITEM
+    Console.WriteLine g_u.Items(24).Text & "|" & g_u.Items(25).Text & "|" & g_u.Items(30).Kind & " " & UBound(g_u.Items)
+End Sub

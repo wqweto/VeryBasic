@@ -45,8 +45,8 @@ foreach ($oItem in $aProjects) {
 if (-not $NoTest) {
     #--- independent checks run at the same time, each in its own process
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'build\convert-core.ps1', 'test\check-leaks.ps1') {
-        $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $sRoot $sScript)`""
+    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1') {
+        $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true
         $oStart.WorkingDirectory = $sRoot

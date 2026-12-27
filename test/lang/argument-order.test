@@ -1,0 +1,44 @@
+args: run argument-order.veb
+--- output
+Mid$: abc
+Left$: ab
+InStr: abc
+Replace: abc
+Array: abc
+Three: abc
+ThreeRef: abc
+element: cab
+operators: abc
+texts: abc
+method: ab
+IIf: abc
+abc
+cha
+original3
+2
+21
+21 1
+a
+9
+10
+-9
+cha
+cha
+changed3
+93
+changed3
+93
+9
+cha
+11
+21
+9
+9
+7
+changed
+11
+21
+cha
+changed3
+3 1
+o?????????

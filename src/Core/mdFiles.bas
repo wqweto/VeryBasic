@@ -3,7 +3,7 @@ Attribute VB_Name = "mdFiles"
 '
 ' VeryBasic
 '
-' Reads and writes source files through API calls
+' Reads and writes files through API calls
 '
 '=========================================================================
 Option Explicit
@@ -27,11 +27,17 @@ Private Const CP_ACP                        As Long = 0
 Private Const CP_UTF8                       As Long = 65001
 
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW" (ByVal lpPathName As LongPtr, ByVal lpSecurityAttributes As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare Function DeleteFile Lib "kernel32" Alias "DeleteFileW" (ByVal lpFileName As LongPtr) As Long
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
 Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As LongPtr, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
 Private Declare Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
+Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr) As Long
+Private Declare Function MoveFile Lib "kernel32" Alias "MoveFileW" (ByVal lpExistingFileName As LongPtr, ByVal lpNewFileName As LongPtr) As Long
 Private Declare Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
+Private Declare Function RtlComputeCrc32 Lib "ntdll" (ByVal dwInitial As Long, ByVal lpData As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
 
@@ -40,13 +46,23 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 '=========================================================================
 
 Public Function ReadSourceFile(sFile As String, sText As String) As Boolean
-    Dim hFile           As LongPtr
-    Dim lSize           As Long
     Dim baBuffer()      As Byte
-    Dim lRead           As Long
-    Dim bResult         As Boolean
 
     sText = vbNullString
+    If ReadBinaryFile(sFile, baBuffer) Then
+        If UBound(baBuffer) >= 0 Then
+            sText = pvDecodeSource(baBuffer, UBound(baBuffer) + 1)
+        End If
+        ReadSourceFile = True
+    End If
+End Function
+
+'--- an empty file gives an array with an upper bound of -1
+Public Function ReadBinaryFile(sFile As String, baBuffer() As Byte) As Boolean
+    Dim hFile           As LongPtr
+    Dim lSize           As Long
+    Dim lRead           As Long
+
     hFile = CreateFile(StrPtr(sFile), GENERIC_READ, FILE_SHARE_READ Or FILE_SHARE_WRITE, 0, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0)
     If hFile = INVALID_HANDLE_VALUE Then
         Exit Function
@@ -54,15 +70,45 @@ Public Function ReadSourceFile(sFile As String, sText As String) As Boolean
     lSize = GetFileSize(hFile, 0)
     If lSize > 0 Then
         ReDim baBuffer(0 To lSize - 1) As Byte
-        bResult = (ReadFile(hFile, VarPtr(baBuffer(0)), lSize, lRead, 0) <> 0)
-        If bResult And lRead > 0 Then
-            sText = pvDecodeSource(baBuffer, lRead)
-        End If
+        ReadBinaryFile = (ReadFile(hFile, VarPtr(baBuffer(0)), lSize, lRead, 0) <> 0 And lRead = lSize)
     Else
-        bResult = (lSize = 0)
+        baBuffer = vbNullString
+        ReadBinaryFile = (lSize = 0)
     End If
     Call CloseHandle(hFile)
-    ReadSourceFile = bResult
+End Function
+
+'--- the content decides the name, so a file that is already there and has the same content is used again
+Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFile As String) As Boolean
+    Dim sFolder         As String
+    Dim sName           As String
+    Dim lIdx            As Long
+    Dim sPartial        As String
+
+    sFolder = String$(260, 0)
+    sFolder = Left$(sFolder, GetTempPath(Len(sFolder), StrPtr(sFolder))) & "VeryBasic\"
+    Call CreateDirectory(StrPtr(sFolder), 0)
+    sName = sFolder & Hex$(RtlComputeCrc32(0, VarPtr(baBuffer(0)), UBound(baBuffer) + 1)) & "-" & (UBound(baBuffer) + 1)
+    For lIdx = 0 To 9
+        sFile = sName & IIf(lIdx = 0, vbNullString, "-" & lIdx) & sExtension
+        If pvHasContent(sFile, baBuffer) Then
+            SaveTemporaryFile = True
+            Exit Function
+        End If
+        '--- another process can need the same file now, so it appears at once with all of its content
+        sPartial = sName & "-" & Hex$(GetCurrentProcessId()) & ".tmp"
+        If WriteBinaryFile(sPartial, baBuffer, UBound(baBuffer) + 1) Then
+            If MoveFile(StrPtr(sPartial), StrPtr(sFile)) <> 0 Then
+                SaveTemporaryFile = True
+                Exit Function
+            End If
+            Call DeleteFile(StrPtr(sPartial))
+        End If
+        If pvHasContent(sFile, baBuffer) Then
+            SaveTemporaryFile = True
+            Exit Function
+        End If
+    Next
 End Function
 
 '--- a path that is relative to the folder of another file
@@ -101,9 +147,6 @@ Public Function WriteSourceFile(sFile As String, sText As String) As Boolean
     Dim lStart          As Long
     Dim lSize           As Long
     Dim baBuffer()      As Byte
-    Dim hFile           As LongPtr
-    Dim lWritten        As Long
-    Dim bResult         As Boolean
 
     lStart = 3
     lSize = WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
@@ -119,14 +162,24 @@ Public Function WriteSourceFile(sFile As String, sText As String) As Boolean
     If lSize > 0 Then
         Call WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baBuffer(lStart)), lSize, 0, 0)
     End If
+    WriteSourceFile = WriteBinaryFile(sFile, baBuffer, lStart + lSize)
+End Function
+
+Public Function WriteBinaryFile(sFile As String, baBuffer() As Byte, ByVal lSize As Long) As Boolean
+    Dim hFile           As LongPtr
+    Dim lWritten        As Long
+    Dim bResult         As Boolean
+
     hFile = CreateFile(StrPtr(sFile), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
     If hFile = INVALID_HANDLE_VALUE Then
         Exit Function
     End If
-    lSize = lStart + lSize
-    bResult = (WriteFile(hFile, VarPtr(baBuffer(0)), lSize, lWritten, 0) <> 0)
+    bResult = True
+    If lSize > 0 Then
+        bResult = (WriteFile(hFile, VarPtr(baBuffer(0)), lSize, lWritten, 0) <> 0)
+    End If
     Call CloseHandle(hFile)
-    WriteSourceFile = (bResult And lWritten = lSize)
+    WriteBinaryFile = (bResult And lWritten = lSize)
 End Function
 
 Private Function pvDecodeSource(baBuffer() As Byte, ByVal lSize As Long) As String
@@ -137,4 +190,14 @@ Private Function pvDecodeSource(baBuffer() As Byte, ByVal lSize As Long) As Stri
         End If
     End If
     pvDecodeSource = DecodeText(CP_ACP, baBuffer, 0, lSize)
+End Function
+
+Private Function pvHasContent(sFile As String, baBuffer() As Byte) As Boolean
+    Dim baOther()       As Byte
+
+    If ReadBinaryFile(sFile, baOther) Then
+        If UBound(baOther) = UBound(baBuffer) Then
+            pvHasContent = (InStrB(1, baOther, baBuffer, vbBinaryCompare) = 1)
+        End If
+    End If
 End Function

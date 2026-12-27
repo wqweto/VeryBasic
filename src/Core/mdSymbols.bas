@@ -107,8 +107,13 @@ Private m_aTypeData()               As UcsTypeDataType
 Public Sub ReportError(ByVal eNumber As UcsErrorEnum, ByVal lNode As Long, Optional Param As String)
     Dim lToken          As Long
 
-    lToken = g_uTree.Nodes(lNode).Token
     g_bFailed = True
+    lToken = g_uTree.Nodes(lNode).Token
+    If lToken = 0 Then
+        '--- something is missing in the whole file
+        AddDiagnostic g_uDiags, eNumber, 1, 1, Param:=Param, File:=pvGetRootUnit(lNode)
+        Exit Sub
+    End If
     AddDiagnostic g_uDiags, eNumber, g_uTree.Tokens(lToken).Line, g_uTree.Tokens(lToken).Column, Param:=Param, File:=GetTokenUnit(lToken)
 End Sub
 
@@ -216,6 +221,13 @@ Public Function GetTokenUnit(ByVal lToken As Long) As Long
             Exit Do
         End If
         GetTokenUnit = GetTokenUnit + 1
+    Loop
+End Function
+
+Private Function pvGetRootUnit(ByVal lNode As Long) As Long
+    pvGetRootUnit = 1
+    Do While pvGetRootUnit < g_lUnits And g_aUnits(pvGetRootUnit).Root <> lNode
+        pvGetRootUnit = pvGetRootUnit + 1
     Loop
 End Function
 

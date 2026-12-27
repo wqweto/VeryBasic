@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 338.
+Bytecode format: 3. Instructions: 339.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -127,6 +127,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
 | 230 | PushNothing |  |  |  | Obj | No object |
+| 247 | MoveDown |  | value | `*` |  | Moves the last value under the operand values before it, to the place of a PushNothing |
 | 231 | PushSpecial |  | value |  | Var | 0 Empty, 1 Null, 2 missing argument |
 | 232 | NewObject |  | type |  | Obj | Creates an object |
 | 233 | EnsureObject |  | type | Ref | Ref | Creates an object if the variable at the address has none |

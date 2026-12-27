@@ -1,0 +1,1184 @@
+Attribute VB_Name = "mdLinker"
+'=========================================================================
+'
+' VeryBasic
+'
+' Joins COFF object files into a DLL
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- machines
+Private Const IMAGE_FILE_MACHINE_I386       As Long = &H14C
+'--- sections
+Private Const IMAGE_SCN_CNT_CODE            As Long = &H20
+Private Const IMAGE_SCN_CNT_INITIALIZED_DATA As Long = &H40
+Private Const IMAGE_SCN_CNT_UNINITIALIZED_DATA As Long = &H80
+Private Const IMAGE_SCN_LNK_INFO            As Long = &H200
+Private Const IMAGE_SCN_LNK_REMOVE          As Long = &H800
+Private Const IMAGE_SCN_ALIGN_MASK          As Long = &HF00000
+Private Const IMAGE_SCN_LNK_NRELOC_OVFL     As Long = &H1000000
+Private Const IMAGE_SCN_MEM_DISCARDABLE     As Long = &H2000000
+Private Const IMAGE_SCN_MEM_EXECUTE         As Long = &H20000000
+Private Const IMAGE_SCN_MEM_READ            As Long = &H40000000
+Private Const IMAGE_SCN_MEM_WRITE           As Long = &H80000000
+'--- classes of symbols
+Private Const IMAGE_SYM_CLASS_EXTERNAL      As Long = 2
+Private Const IMAGE_SYM_CLASS_STATIC        As Long = 3
+Private Const IMAGE_SYM_CLASS_WEAK_EXTERNAL As Long = 105
+'--- relocations
+Private Const IMAGE_REL_I386_ABSOLUTE       As Long = 0
+Private Const IMAGE_REL_I386_DIR32          As Long = 6
+Private Const IMAGE_REL_I386_DIR32NB        As Long = 7
+Private Const IMAGE_REL_I386_SECTION        As Long = 10
+Private Const IMAGE_REL_I386_SECREL         As Long = 11
+Private Const IMAGE_REL_I386_REL32          As Long = 20
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_IMAGE_BASE            As Long = &H10000000
+Private Const LNG_PAGE_SIZE             As Long = &H1000
+Private Const LNG_FILE_ALIGN            As Long = &H200
+Private Const LNG_HEADER_SIZE           As Long = &H400
+Private Const LNG_BUCKETS               As Long = 1024
+'--- parts of the DLL
+Private Const LNG_PART_CODE             As Long = 0
+Private Const LNG_PART_CONST            As Long = 1
+Private Const LNG_PART_DATA             As Long = 2
+Private Const LNG_PART_RELOC            As Long = 3
+'--- instead of the section of a symbol
+Private Const LNG_SECTION_NONE          As Long = 0
+Private Const LNG_SECTION_ABSOLUTE      As Long = -1
+Private Const LNG_SECTION_IMPORT        As Long = -2
+'--- the object with the code that the linker adds
+Private Const LNG_OBJECT_EXTRA          As Long = 0
+
+Private Type UcsBufferType
+    Data()              As Byte
+    Size                As Long
+End Type
+
+'--- the numbers of sections and symbols of a file are counted from First
+Private Type UcsObjectType
+    File                As String
+    Buffer              As UcsBufferType
+    FirstSection        As Long
+    FirstSymbol         As Long
+End Type
+
+'--- Start is a place in the file, 0 when there is no data
+Private Type UcsSectionType
+    Object              As Long
+    Flags               As Long
+    Part                As Long
+    Start               As Long
+    Size                As Long
+    Align               As Long
+    RelocStart          As Long
+    RelocCount          As Long
+    Selection           As Long
+    IsDropped           As Boolean
+    IsUsed              As Boolean
+    Address             As Long
+End Type
+
+'--- Target is the symbol to use instead of this one, NextSymbol the next one with the same hash
+Private Type UcsLinkSymbolType
+    Name                As String
+    Object              As Long
+    Section             As Long
+    Value               As Long
+    Class               As Long
+    Target              As Long
+    NextSymbol          As Long
+End Type
+
+Private Type UcsFixupType
+    Section             As Long
+    Offset              As Long
+    Kind                As Long
+    Symbol              As Long
+End Type
+
+Private Type UcsImportType
+    Library             As String
+    Name                As String
+    Address             As Long
+End Type
+
+Private Type UcsPartType
+    Buffer              As UcsBufferType
+    Address             As Long
+    Size                As Long
+End Type
+
+Private m_aObjects()                As UcsObjectType
+Private m_lObjects                  As Long
+Private m_aSections()               As UcsSectionType
+Private m_lSections                 As Long
+Private m_aSymbols()                As UcsLinkSymbolType
+Private m_lSymbols                  As Long
+Private m_aBuckets()                As Long
+Private m_aFixups()                 As UcsFixupType
+Private m_lFixups                   As Long
+Private m_aWaiting()                As Long
+Private m_lWaiting                  As Long
+'--- functions of the Declare statements, and the ones that object files need
+Private m_aKnown()                  As UcsImportType
+Private m_lKnown                    As Long
+Private m_aImports()                As UcsImportType
+Private m_lImports                  As Long
+Private m_aParts(0 To 3)            As UcsPartType
+'--- places in the image
+Private m_lImportTable              As Long
+Private m_lImportSize               As Long
+Private m_lExportTable              As Long
+Private m_lExportSize               As Long
+Private m_sError                    As String
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Sub InitLinker()
+    Dim uEmpty          As UcsBufferType
+
+    m_lObjects = 0
+    ReDim m_aObjects(0 To 4) As UcsObjectType
+    m_aObjects(LNG_OBJECT_EXTRA).Buffer = uEmpty
+    m_lSections = 0
+    ReDim m_aSections(1 To 32) As UcsSectionType
+    m_lSymbols = 0
+    ReDim m_aSymbols(1 To 128) As UcsLinkSymbolType
+    ReDim m_aBuckets(0 To LNG_BUCKETS - 1) As Long
+    m_lFixups = 0
+    ReDim m_aFixups(1 To 128) As UcsFixupType
+    m_lWaiting = 0
+    ReDim m_aWaiting(1 To 32) As Long
+    m_lKnown = 0
+    ReDim m_aKnown(1 To 16) As UcsImportType
+    m_lImports = 0
+    ReDim m_aImports(1 To 16) As UcsImportType
+    m_sError = vbNullString
+End Sub
+
+Public Function HasObjectFiles() As Boolean
+    HasObjectFiles = (m_lObjects > 0)
+End Function
+
+'--- Text says what is wrong when the result is False
+Public Function AddObjectFile(sFile As String, sText As String) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lObjects
+        If StrComp(m_aObjects(lIdx).File, sFile, vbTextCompare) = 0 Then
+            AddObjectFile = True
+            Exit Function
+        End If
+    Next
+    m_sError = vbNullString
+    m_lObjects = m_lObjects + 1
+    If m_lObjects > UBound(m_aObjects) Then
+        ReDim Preserve m_aObjects(0 To 2 * m_lObjects) As UcsObjectType
+    End If
+    With m_aObjects(m_lObjects)
+        .File = sFile
+        .Buffer.Size = 0
+        .FirstSection = m_lSections
+        .FirstSymbol = m_lSymbols
+        If Not ReadBinaryFile(sFile, .Buffer.Data) Then
+            m_sError = "the file cannot be read"
+        Else
+            .Buffer.Size = UBound(.Buffer.Data) + 1
+        End If
+    End With
+    If LenB(m_sError) = 0 Then
+        pvReadHeader m_lObjects
+    End If
+    If LenB(m_sError) <> 0 Then
+        sText = pvGetFileName(sFile) & ": " & m_sError
+        m_lObjects = m_lObjects - 1
+        Exit Function
+    End If
+    AddObjectFile = True
+End Function
+
+'--- a function that object files can use, from a Declare statement
+Public Sub AddKnownFunction(sLibrary As String, sName As String)
+    m_lKnown = m_lKnown + 1
+    If m_lKnown > UBound(m_aKnown) Then
+        ReDim Preserve m_aKnown(1 To 2 * m_lKnown) As UcsImportType
+    End If
+    m_aKnown(m_lKnown).Library = sLibrary
+    m_aKnown(m_lKnown).Name = sName
+End Sub
+
+'--- the name as it is in the object file: _name for CDecl and _name@8 for the others
+Public Function FindObjectFunction(sFile As String, sName As String) As String
+    Dim lObject         As Long
+    Dim lIdx            As Long
+    Dim lLast           As Long
+    Dim sSymbol         As String
+
+    For lObject = 1 To m_lObjects
+        If StrComp(m_aObjects(lObject).File, sFile, vbTextCompare) = 0 Then
+            Exit For
+        End If
+    Next
+    If lObject > m_lObjects Then
+        Exit Function
+    End If
+    lLast = m_lSymbols
+    If lObject < m_lObjects Then
+        lLast = m_aObjects(lObject + 1).FirstSymbol
+    End If
+    For lIdx = m_aObjects(lObject).FirstSymbol + 1 To lLast
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
+            sSymbol = m_aSymbols(lIdx).Name
+            If sSymbol = sName Or sSymbol = "_" & sName Or Left$(sSymbol, Len(sName) + 2) = "_" & sName & "@" Then
+                FindObjectFunction = sSymbol
+                Exit Function
+            End If
+        End If
+    Next
+End Function
+
+'--- makes the DLL from all files, File gets its name. Text says what is wrong when the result is False
+Public Function LinkObjectFiles(sFile As String, sText As String) As Boolean
+    Dim lIdx            As Long
+    Dim uImage          As UcsBufferType
+
+    m_sError = vbNullString
+    pvDefineSymbols
+    For lIdx = 1 To m_lSymbols
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
+            pvUseSection m_aSymbols(lIdx).Section
+        End If
+    Next
+    lIdx = 1
+    Do While lIdx <= m_lWaiting And LenB(m_sError) = 0
+        pvReadRelocations m_aWaiting(lIdx)
+        lIdx = lIdx + 1
+    Loop
+    If LenB(m_sError) = 0 Then
+        pvPlaceSections
+        pvApplyFixups
+    End If
+    If LenB(m_sError) = 0 Then
+        pvWriteImage uImage
+        If Not pvSaveImage(uImage, sFile) Then
+            m_sError = "a file cannot be written in the folder for temporary files"
+        End If
+    End If
+    sText = m_sError
+    LinkObjectFiles = (LenB(m_sError) = 0)
+End Function
+
+'--- reading object files
+
+Private Sub pvReadHeader(ByVal lObject As Long)
+    Dim lMachine        As Long
+    Dim lSections       As Long
+    Dim lSymbols        As Long
+    Dim lTable          As Long
+
+    With m_aObjects(lObject).Buffer
+        If .Size < 20 Then
+            m_sError = "it is not an object file"
+            Exit Sub
+        End If
+        lMachine = pvGetWord(m_aObjects(lObject).Buffer, 0)
+        lSections = pvGetWord(m_aObjects(lObject).Buffer, 2)
+        If lMachine = 0 And lSections = &HFFFF& Then
+            m_sError = "object files made with /GL or /bigobj are not supported"
+            Exit Sub
+        ElseIf lMachine <> IMAGE_FILE_MACHINE_I386 Then
+            m_sError = "it is not an object file for x86"
+            Exit Sub
+        End If
+        lTable = pvGetLong(m_aObjects(lObject).Buffer, 8)
+        lSymbols = pvGetLong(m_aObjects(lObject).Buffer, 12)
+        If lTable < 0 Or lSymbols < 0 Or lSymbols > .Size \ 18 Or 20 + lSections * 40 > .Size Or lTable + lSymbols * 18 > .Size Then
+            m_sError = "the file is damaged"
+            Exit Sub
+        End If
+    End With
+    pvReadSections lObject, 20 + pvGetWord(m_aObjects(lObject).Buffer, 16), lSections, lTable + lSymbols * 18
+    pvReadSymbols lObject, lTable, lSymbols
+End Sub
+
+Private Sub pvReadSections(ByVal lObject As Long, ByVal lStart As Long, ByVal lCount As Long, ByVal lTexts As Long)
+    Dim lIdx            As Long
+    Dim sName           As String
+    Dim lAlign          As Long
+
+    For lIdx = 1 To lCount
+        pvAddSection lObject
+        sName = pvGetName(m_aObjects(lObject).Buffer, lStart, lTexts, True)
+        With m_aSections(m_lSections)
+            .Size = pvGetLong(m_aObjects(lObject).Buffer, lStart + 16)
+            .Start = pvGetLong(m_aObjects(lObject).Buffer, lStart + 20)
+            .RelocStart = pvGetLong(m_aObjects(lObject).Buffer, lStart + 24)
+            .RelocCount = pvGetWord(m_aObjects(lObject).Buffer, lStart + 32)
+            .Flags = pvGetLong(m_aObjects(lObject).Buffer, lStart + 36)
+            If (.Flags And IMAGE_SCN_LNK_NRELOC_OVFL) <> 0 Then
+                '--- the first one holds the real count
+                .RelocCount = pvGetLong(m_aObjects(lObject).Buffer, .RelocStart) - 1
+                .RelocStart = .RelocStart + 10
+            End If
+            lAlign = (.Flags And IMAGE_SCN_ALIGN_MASK) \ &H100000
+            .Align = 16
+            If lAlign > 0 Then
+                .Align = 2 ^ (lAlign - 1)
+            End If
+            If (.Flags And IMAGE_SCN_MEM_EXECUTE) <> 0 Then
+                .Part = LNG_PART_CODE
+            ElseIf (.Flags And IMAGE_SCN_MEM_WRITE) <> 0 Then
+                .Part = LNG_PART_DATA
+            Else
+                .Part = LNG_PART_CONST
+            End If
+            If (.Flags And IMAGE_SCN_CNT_UNINITIALIZED_DATA) <> 0 Then
+                .Start = 0
+            ElseIf .Start < 0 Or .Size < 0 Or .Start + .Size > m_aObjects(lObject).Buffer.Size Or .RelocCount < 0 Or .RelocStart < 0 Or .RelocStart + .RelocCount * 10 > m_aObjects(lObject).Buffer.Size Then
+                m_sError = "the file is damaged"
+                Exit Sub
+            End If
+            .IsDropped = ((.Flags And (IMAGE_SCN_LNK_INFO Or IMAGE_SCN_LNK_REMOVE Or IMAGE_SCN_MEM_DISCARDABLE)) <> 0)
+        End With
+        If Left$(sName, 4) = ".tls" Then
+            m_sError = "thread-local variables are not supported"
+        ElseIf Left$(sName, 5) = ".CRT$" Or Left$(sName, 6) = ".ctors" Then
+            m_sError = "code that runs before the program starts is not supported"
+        End If
+        lStart = lStart + 40
+    Next
+End Sub
+
+Private Sub pvAddSection(ByVal lObject As Long)
+    Dim uEmpty          As UcsSectionType
+
+    m_lSections = m_lSections + 1
+    If m_lSections > UBound(m_aSections) Then
+        ReDim Preserve m_aSections(1 To 2 * m_lSections) As UcsSectionType
+    End If
+    m_aSections(m_lSections) = uEmpty
+    m_aSections(m_lSections).Object = lObject
+End Sub
+
+Private Sub pvReadSymbols(ByVal lObject As Long, ByVal lTable As Long, ByVal lCount As Long)
+    Dim lTexts          As Long
+    Dim lIdx            As Long
+    Dim lSkip           As Long
+    Dim lPos            As Long
+    Dim lSection        As Long
+
+    lTexts = lTable + lCount * 18
+    For lIdx = 0 To lCount - 1
+        lPos = lTable + lIdx * 18
+        '--- the numbers of symbols count the additional records too
+        pvAddSymbol vbNullString, lObject, LNG_SECTION_NONE, 0, 0
+        If lSkip > 0 Then
+            lSkip = lSkip - 1
+        Else
+            lSkip = m_aObjects(lObject).Buffer.Data(lPos + 17)
+            With m_aSymbols(m_lSymbols)
+                .Name = pvGetName(m_aObjects(lObject).Buffer, lPos, lTexts, False)
+                .Value = pvGetLong(m_aObjects(lObject).Buffer, lPos + 8)
+                .Class = m_aObjects(lObject).Buffer.Data(lPos + 16)
+                lSection = pvGetWord(m_aObjects(lObject).Buffer, lPos + 12)
+                If lSection >= &H8000& Then
+                    .Section = LNG_SECTION_ABSOLUTE
+                ElseIf lSection > 0 Then
+                    .Section = m_aObjects(lObject).FirstSection + lSection
+                End If
+                If .Class = IMAGE_SYM_CLASS_WEAK_EXTERNAL And lSkip > 0 Then
+                    '--- the symbol to use when no other file has this one
+                    .Target = m_aObjects(lObject).FirstSymbol + pvGetLong(m_aObjects(lObject).Buffer, lPos + 18) + 1
+                ElseIf .Class = IMAGE_SYM_CLASS_STATIC And .Value = 0 And .Section > 0 And lSkip > 0 Then
+                    m_aSections(.Section).Selection = m_aObjects(lObject).Buffer.Data(lPos + 18 + 14)
+                End If
+                If Left$(.Name, 15) = "___CxxFrameHand" Or .Name = "__CxxThrowException@8" Then
+                    m_sError = "C++ exceptions are not supported"
+                End If
+            End With
+        End If
+    Next
+End Sub
+
+Private Function pvAddSymbol(sName As String, ByVal lObject As Long, ByVal lSection As Long, ByVal lValue As Long, ByVal lClass As Long) As Long
+    Dim uEmpty          As UcsLinkSymbolType
+
+    m_lSymbols = m_lSymbols + 1
+    If m_lSymbols > UBound(m_aSymbols) Then
+        ReDim Preserve m_aSymbols(1 To 2 * m_lSymbols) As UcsLinkSymbolType
+    End If
+    m_aSymbols(m_lSymbols) = uEmpty
+    With m_aSymbols(m_lSymbols)
+        .Name = sName
+        .Object = lObject
+        .Section = lSection
+        .Value = lValue
+        .Class = lClass
+    End With
+    pvAddSymbol = m_lSymbols
+End Function
+
+'--- a short name is in place, a long one in the table at lTexts. For a section its position is text after a slash
+Private Function pvGetName(uBuffer As UcsBufferType, ByVal lPos As Long, ByVal lTexts As Long, ByVal bSection As Boolean) As String
+    Dim lSize           As Long
+
+    lSize = 8
+    If Not bSection And pvGetLong(uBuffer, lPos) = 0 Then
+        lPos = lTexts + pvGetLong(uBuffer, lPos + 4)
+        lSize = uBuffer.Size - lPos
+    ElseIf bSection And uBuffer.Data(lPos) = 47 Then
+        lPos = lTexts + Val(Mid$(pvGetText(uBuffer, lPos, 8), 2))
+        lSize = uBuffer.Size - lPos
+    End If
+    If lPos >= 0 And lSize > 0 Then
+        pvGetName = pvGetText(uBuffer, lPos, lSize)
+    End If
+End Function
+
+Private Function pvGetText(uBuffer As UcsBufferType, ByVal lPos As Long, ByVal lSize As Long) As String
+    Dim lIdx            As Long
+
+    Do While lIdx < lSize
+        If uBuffer.Data(lPos + lIdx) = 0 Then
+            Exit Do
+        End If
+        lIdx = lIdx + 1
+    Loop
+    pvGetText = DecodeText(0, uBuffer.Data, lPos, lIdx)
+End Function
+
+Private Function pvGetFileName(sFile As String) As String
+    pvGetFileName = Mid$(sFile, InStrRev(sFile, "\") + 1)
+End Function
+
+'--- names
+
+Private Function pvGetBucket(sName As String) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To Len(sName)
+        pvGetBucket = (pvGetBucket * 31 + Asc(Mid$(sName, lIdx, 1))) Mod LNG_BUCKETS
+    Next
+End Function
+
+Private Sub pvLinkName(ByVal lSymbol As Long)
+    Dim lBucket         As Long
+
+    lBucket = pvGetBucket(m_aSymbols(lSymbol).Name)
+    m_aSymbols(lSymbol).NextSymbol = m_aBuckets(lBucket)
+    m_aBuckets(lBucket) = lSymbol
+End Sub
+
+Private Function pvFindName(sName As String) As Long
+    pvFindName = m_aBuckets(pvGetBucket(sName))
+    Do While pvFindName <> 0
+        If m_aSymbols(pvFindName).Name = sName Then
+            Exit Do
+        End If
+        pvFindName = m_aSymbols(pvFindName).NextSymbol
+    Loop
+End Function
+
+Private Sub pvDefineSymbols()
+    Dim lIdx            As Long
+    Dim lOther          As Long
+    Dim lLast           As Long
+
+    lLast = m_lSymbols
+    For lIdx = 1 To lLast
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section <> LNG_SECTION_NONE Then
+            lOther = pvFindName(m_aSymbols(lIdx).Name)
+            If lOther = 0 Then
+                pvLinkName lIdx
+            ElseIf m_aSymbols(lIdx).Section > 0 Then
+                '--- the same inline function or constant can be in several files
+                If m_aSections(m_aSymbols(lIdx).Section).Selection > 1 Then
+                    m_aSections(m_aSymbols(lIdx).Section).IsDropped = True
+                Else
+                    m_sError = "'" & pvGetPlainName(m_aSymbols(lIdx).Name) & "' is in both " & pvGetFileName(m_aObjects(m_aSymbols(lOther).Object).File) & " and " & pvGetFileName(m_aObjects(m_aSymbols(lIdx).Object).File)
+                End If
+            End If
+        End If
+    Next
+    For lIdx = 1 To lLast
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section = LNG_SECTION_NONE And m_aSymbols(lIdx).Value > 0 Then
+            pvDefineCommon lIdx
+        End If
+    Next
+End Sub
+
+'--- a variable without an initial value can be in several files, the largest one counts
+Private Sub pvDefineCommon(ByVal lSymbol As Long)
+    Dim sName           As String
+    Dim lOther          As Long
+
+    sName = m_aSymbols(lSymbol).Name
+    lOther = pvFindName(sName)
+    If lOther = 0 Then
+        pvAddSection LNG_OBJECT_EXTRA
+        m_aSections(m_lSections).Part = LNG_PART_DATA
+        m_aSections(m_lSections).Align = 16
+        m_aSections(m_lSections).Flags = IMAGE_SCN_CNT_UNINITIALIZED_DATA
+        lOther = pvAddSymbol(sName, m_aSymbols(lSymbol).Object, m_lSections, 0, IMAGE_SYM_CLASS_STATIC)
+        pvLinkName lOther
+    End If
+    If m_aSymbols(lOther).Class = IMAGE_SYM_CLASS_STATIC And m_aSymbols(lOther).Section > 0 Then
+        With m_aSections(m_aSymbols(lOther).Section)
+            If .Object = LNG_OBJECT_EXTRA And .Size < m_aSymbols(lSymbol).Value Then
+                .Size = m_aSymbols(lSymbol).Value
+            End If
+        End With
+    End If
+End Sub
+
+'--- without the decoration of its calling convention
+Private Function pvGetPlainName(sName As String) As String
+    Dim lPos            As Long
+
+    pvGetPlainName = sName
+    If Left$(sName, 1) = "_" Then
+        pvGetPlainName = Mid$(sName, 2)
+        lPos = InStrRev(pvGetPlainName, "@")
+        If lPos > 1 Then
+            If IsNumeric(Mid$(pvGetPlainName, lPos + 1)) Then
+                pvGetPlainName = Left$(pvGetPlainName, lPos - 1)
+            End If
+        End If
+    End If
+End Function
+
+'--- the symbol that has the address, 0 when there is none
+Private Function pvResolveSymbol(ByVal lSymbol As Long) As Long
+    Dim lTarget         As Long
+    Dim sName           As String
+
+    With m_aSymbols(lSymbol)
+        If .Class <> IMAGE_SYM_CLASS_EXTERNAL And .Class <> IMAGE_SYM_CLASS_WEAK_EXTERNAL Then
+            pvResolveSymbol = lSymbol
+            Exit Function
+        End If
+        lTarget = .Target
+        If lTarget <> 0 And .Class = IMAGE_SYM_CLASS_EXTERNAL Then
+            pvResolveSymbol = lTarget
+            Exit Function
+        End If
+    End With
+    sName = m_aSymbols(lSymbol).Name
+    pvResolveSymbol = pvFindName(sName)
+    If pvResolveSymbol = 0 And lTarget <> 0 Then
+        pvResolveSymbol = pvResolveSymbol(lTarget)
+    End If
+    If pvResolveSymbol = 0 Then
+        pvResolveSymbol = pvAddHelper(sName)
+    End If
+    If pvResolveSymbol = 0 Then
+        pvResolveSymbol = pvAddImportSymbol(sName)
+    End If
+    If m_aSymbols(lSymbol).Class = IMAGE_SYM_CLASS_EXTERNAL Then
+        m_aSymbols(lSymbol).Target = pvResolveSymbol
+    End If
+End Function
+
+'--- what Visual C++ expects from its library besides ordinary functions
+Private Function pvAddHelper(sName As String) As Long
+    Select Case sName
+    Case "__fltused", "@feat.00"
+        pvAddHelper = pvAddSymbol(sName, LNG_OBJECT_EXTRA, LNG_SECTION_ABSOLUTE, 0, IMAGE_SYM_CLASS_STATIC)
+    Case "___security_cookie"
+        pvAddHelper = pvAddExtraSection(sName, LNG_PART_DATA, "4EE640BB")
+    Case "@__security_check_cookie@4"
+        '--- cmp ecx, [cookie]: jne $+3: ret: int 3
+        pvAddHelper = pvAddExtraSection(sName, LNG_PART_CODE, "3B0D000000007501C3CC")
+        pvAddFixup m_aSymbols(pvAddHelper).Section, 2, IMAGE_REL_I386_DIR32, pvAddSymbol("___security_cookie", LNG_OBJECT_EXTRA, LNG_SECTION_NONE, 0, IMAGE_SYM_CLASS_EXTERNAL)
+    End Select
+    If pvAddHelper <> 0 Then
+        pvLinkName pvAddHelper
+    End If
+End Function
+
+Private Function pvAddExtraSection(sName As String, ByVal lPart As Long, sBytes As String) As Long
+    Dim lIdx            As Long
+
+    pvAddSection LNG_OBJECT_EXTRA
+    With m_aSections(m_lSections)
+        .Part = lPart
+        .Align = 4
+        .Size = Len(sBytes) \ 2
+        '--- a start of 0 means that there is no data
+        If m_aObjects(LNG_OBJECT_EXTRA).Buffer.Size = 0 Then
+            pvAddLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, 0
+        End If
+        .Start = m_aObjects(LNG_OBJECT_EXTRA).Buffer.Size
+    End With
+    For lIdx = 1 To Len(sBytes) Step 2
+        pvAddByte m_aObjects(LNG_OBJECT_EXTRA).Buffer, CByte("&H" & Mid$(sBytes, lIdx, 2))
+    Next
+    pvAddExtraSection = pvAddSymbol(sName, LNG_OBJECT_EXTRA, m_lSections, 0, IMAGE_SYM_CLASS_STATIC)
+End Function
+
+'--- a function in a DLL: from the Declare statements of the program, or from msvcrt.dll
+Private Function pvAddImportSymbol(sName As String) As Long
+    Dim sPlain          As String
+    Dim sPointer        As String
+    Dim lIdx            As Long
+    Dim sLibrary        As String
+
+    If Left$(sName, 6) = "__imp_" Then
+        sPointer = sName
+        sPlain = pvGetPlainName(Mid$(sName, 7))
+    Else
+        sPointer = "__imp_" & sName
+        sPlain = pvGetPlainName(sName)
+        lIdx = pvFindName(sPointer)
+        If lIdx <> 0 Then
+            pvAddImportSymbol = pvAddThunk(sName, lIdx)
+            Exit Function
+        End If
+    End If
+    For lIdx = 1 To m_lKnown
+        If m_aKnown(lIdx).Name = sPlain Then
+            sLibrary = m_aKnown(lIdx).Library
+            Exit For
+        End If
+    Next
+    If LenB(sLibrary) = 0 Then
+        If FindLibraryFunction("msvcrt.dll", sPlain) <> 0 Then
+            sLibrary = "msvcrt.dll"
+        ElseIf sPlain Like "_all*" Or sPlain Like "_aull*" Or sPlain = "_chkstk" Then
+            '--- arithmetic with 64-bit integers and large local variables
+            If FindLibraryFunction("ntdll.dll", sPlain) <> 0 Then
+                sLibrary = "ntdll.dll"
+            End If
+        End If
+    End If
+    If LenB(sLibrary) = 0 Then
+        m_sError = "'" & sPlain & "' is not in the object files, msvcrt.dll or a Declare statement"
+        Exit Function
+    End If
+    If InStr(sLibrary, ".") = 0 Then
+        sLibrary = sLibrary & ".dll"
+    End If
+    m_lImports = m_lImports + 1
+    If m_lImports > UBound(m_aImports) Then
+        ReDim Preserve m_aImports(1 To 2 * m_lImports) As UcsImportType
+    End If
+    m_aImports(m_lImports).Library = sLibrary
+    m_aImports(m_lImports).Name = sPlain
+    lIdx = pvAddSymbol(sPointer, LNG_OBJECT_EXTRA, LNG_SECTION_IMPORT, m_lImports, IMAGE_SYM_CLASS_STATIC)
+    pvLinkName lIdx
+    If sPointer <> sName Then
+        lIdx = pvAddThunk(sName, lIdx)
+    End If
+    pvAddImportSymbol = lIdx
+End Function
+
+'--- jmp [pointer]
+Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
+    pvAddThunk = pvAddExtraSection(sName, LNG_PART_CODE, "FF2500000000")
+    pvLinkName pvAddThunk
+    pvAddFixup m_aSymbols(pvAddThunk).Section, 2, IMAGE_REL_I386_DIR32, lPointer
+End Function
+
+'--- sections that are needed
+
+Private Sub pvUseSection(ByVal lSection As Long)
+    If m_aSections(lSection).IsUsed Or m_aSections(lSection).IsDropped Then
+        Exit Sub
+    End If
+    m_aSections(lSection).IsUsed = True
+    m_lWaiting = m_lWaiting + 1
+    If m_lWaiting > UBound(m_aWaiting) Then
+        ReDim Preserve m_aWaiting(1 To 2 * m_lWaiting) As Long
+    End If
+    m_aWaiting(m_lWaiting) = lSection
+End Sub
+
+Private Sub pvReadRelocations(ByVal lSection As Long)
+    Dim lIdx            As Long
+    Dim lPos            As Long
+    Dim lObject         As Long
+    Dim lSymbol         As Long
+
+    lObject = m_aSections(lSection).Object
+    lPos = m_aSections(lSection).RelocStart
+    For lIdx = 1 To m_aSections(lSection).RelocCount
+        lSymbol = m_aObjects(lObject).FirstSymbol + pvGetLong(m_aObjects(lObject).Buffer, lPos + 4) + 1
+        If lSymbol <= m_aObjects(lObject).FirstSymbol Or lSymbol > m_lSymbols Then
+            m_sError = pvGetFileName(m_aObjects(lObject).File) & ": the file is damaged"
+            Exit Sub
+        End If
+        pvAddFixup lSection, pvGetLong(m_aObjects(lObject).Buffer, lPos), pvGetWord(m_aObjects(lObject).Buffer, lPos + 8), lSymbol
+        If LenB(m_sError) <> 0 Then
+            m_sError = pvGetFileName(m_aObjects(lObject).File) & ": " & m_sError
+            Exit Sub
+        End If
+        lPos = lPos + 10
+    Next
+End Sub
+
+Private Sub pvAddFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lKind As Long, ByVal lSymbol As Long)
+    Dim lTarget         As Long
+
+    If lKind = IMAGE_REL_I386_ABSOLUTE Then
+        Exit Sub
+    End If
+    lTarget = pvResolveSymbol(lSymbol)
+    If lTarget = 0 Then
+        Exit Sub
+    End If
+    m_lFixups = m_lFixups + 1
+    If m_lFixups > UBound(m_aFixups) Then
+        ReDim Preserve m_aFixups(1 To 2 * m_lFixups) As UcsFixupType
+    End If
+    With m_aFixups(m_lFixups)
+        .Section = lSection
+        .Offset = lOffset
+        .Kind = lKind
+        .Symbol = lTarget
+    End With
+    If m_aSymbols(lTarget).Section > 0 Then
+        pvUseSection m_aSymbols(lTarget).Section
+    End If
+End Sub
+
+'--- addresses, all of them are counted from the start of the image
+
+Private Sub pvPlaceSections()
+    Dim lIdx            As Long
+    Dim uEmpty          As UcsPartType
+
+    For lIdx = 0 To UBound(m_aParts)
+        m_aParts(lIdx) = uEmpty
+    Next
+    m_aParts(LNG_PART_CODE).Address = LNG_PAGE_SIZE
+    pvPlacePart LNG_PART_CODE, Uninitialized:=False
+    pvFinishPart LNG_PART_CODE
+    m_aParts(LNG_PART_CONST).Address = pvAlign(LNG_PAGE_SIZE + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
+    pvPlacePart LNG_PART_CONST, Uninitialized:=False
+    pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+    pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+    pvFinishPart LNG_PART_CONST
+    m_aParts(LNG_PART_DATA).Address = pvAlign(m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Size, LNG_PAGE_SIZE)
+    pvPlacePart LNG_PART_DATA, Uninitialized:=False
+    pvFinishPart LNG_PART_DATA
+    '--- variables without initial values take no place in the file
+    pvPlacePart LNG_PART_DATA, Uninitialized:=True
+    m_aParts(LNG_PART_RELOC).Address = pvAlign(m_aParts(LNG_PART_DATA).Address + m_aParts(LNG_PART_DATA).Size, LNG_PAGE_SIZE)
+End Sub
+
+Private Sub pvPlacePart(ByVal lPart As Long, ByVal Uninitialized As Boolean)
+    Dim lIdx            As Long
+    Dim lOffset         As Long
+
+    For lIdx = 1 To m_lSections
+        With m_aSections(lIdx)
+            If .IsUsed And .Part = lPart And (.Start = 0) = Uninitialized Then
+                If Uninitialized Then
+                    lOffset = pvAlign(m_aParts(lPart).Size, .Align)
+                    m_aParts(lPart).Size = lOffset + .Size
+                Else
+                    pvAlignBuffer m_aParts(lPart).Buffer, .Align
+                    lOffset = m_aParts(lPart).Buffer.Size
+                    pvAddData m_aParts(lPart).Buffer, m_aObjects(.Object).Buffer, .Start, .Size
+                End If
+                .Address = m_aParts(lPart).Address + lOffset
+            End If
+        End With
+    Next
+End Sub
+
+Private Sub pvFinishPart(ByVal lPart As Long)
+    m_aParts(lPart).Size = m_aParts(lPart).Buffer.Size
+End Sub
+
+Private Function pvGetSymbolAddress(ByVal lSymbol As Long) As Long
+    With m_aSymbols(lSymbol)
+        If .Section > 0 Then
+            pvGetSymbolAddress = m_aSections(.Section).Address + .Value
+        ElseIf .Section = LNG_SECTION_IMPORT Then
+            pvGetSymbolAddress = m_aImports(.Value).Address
+        End If
+    End With
+End Function
+
+Private Sub pvApplyFixups()
+    Dim lIdx            As Long
+    Dim lPart           As Long
+    Dim lPos            As Long
+    Dim lValue          As Long
+    Dim lTarget         As Long
+    Dim aPlaces()       As Long
+    Dim lPlaces         As Long
+
+    ReDim aPlaces(0 To m_lFixups) As Long
+    For lIdx = 1 To m_lFixups
+        lPart = m_aSections(m_aFixups(lIdx).Section).Part
+        lPos = m_aSections(m_aFixups(lIdx).Section).Address - m_aParts(lPart).Address + m_aFixups(lIdx).Offset
+        lValue = pvGetLong(m_aParts(lPart).Buffer, lPos)
+        lTarget = pvGetSymbolAddress(m_aFixups(lIdx).Symbol)
+        Select Case m_aFixups(lIdx).Kind
+        Case IMAGE_REL_I386_DIR32
+            If m_aSymbols(m_aFixups(lIdx).Symbol).Section = LNG_SECTION_ABSOLUTE Then
+                pvSetLong m_aParts(lPart).Buffer, lPos, lValue + m_aSymbols(m_aFixups(lIdx).Symbol).Value
+            Else
+                pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget + LNG_IMAGE_BASE
+                aPlaces(lPlaces) = m_aParts(lPart).Address + lPos
+                lPlaces = lPlaces + 1
+            End If
+        Case IMAGE_REL_I386_DIR32NB
+            pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget
+        Case IMAGE_REL_I386_REL32
+            pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget - (m_aParts(lPart).Address + lPos + 4)
+        Case IMAGE_REL_I386_SECTION, IMAGE_REL_I386_SECREL
+            '--- only debug information uses them
+        Case Else
+            m_sError = pvGetFileName(m_aObjects(m_aSections(m_aFixups(lIdx).Section).Object).File) & ": relocation " & m_aFixups(lIdx).Kind & " is not supported"
+        End Select
+    Next
+    pvAddRelocations aPlaces, lPlaces
+End Sub
+
+'--- places that change when the DLL is loaded at another address, in blocks for each page
+Private Sub pvAddRelocations(aPlaces() As Long, ByVal lCount As Long)
+    Dim lPages          As Long
+    Dim aFirst()        As Long
+    Dim aNext()         As Long
+    Dim lIdx            As Long
+    Dim lPage           As Long
+    Dim lSize           As Long
+    Dim lStart          As Long
+
+    lPages = m_aParts(LNG_PART_RELOC).Address \ LNG_PAGE_SIZE
+    ReDim aFirst(0 To lPages) As Long
+    ReDim aNext(0 To lCount) As Long
+    For lIdx = 1 To lCount
+        lPage = aPlaces(lIdx - 1) \ LNG_PAGE_SIZE
+        aNext(lIdx) = aFirst(lPage)
+        aFirst(lPage) = lIdx
+    Next
+    With m_aParts(LNG_PART_RELOC)
+        For lPage = 0 To lPages
+            If aFirst(lPage) <> 0 Then
+                lStart = .Buffer.Size
+                pvAddLong .Buffer, lPage * LNG_PAGE_SIZE
+                pvAddLong .Buffer, 0
+                lIdx = aFirst(lPage)
+                Do While lIdx <> 0
+                    pvAddWord .Buffer, &H3000& + (aPlaces(lIdx - 1) And (LNG_PAGE_SIZE - 1))
+                    lIdx = aNext(lIdx)
+                Loop
+                pvAlignBuffer .Buffer, 4
+                lSize = .Buffer.Size - lStart
+                pvSetLong .Buffer, lStart + 4, lSize
+            End If
+        Next
+        If .Buffer.Size = 0 Then
+            pvAddLong .Buffer, 0
+            pvAddLong .Buffer, 8
+        End If
+        .Size = .Buffer.Size
+    End With
+End Sub
+
+'--- tables
+
+Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
+    Dim cLibraries      As Collection
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+    Dim lTable          As Long
+    Dim lCount          As Long
+    Dim lNames          As Long
+
+    m_lImportTable = 0
+    If m_lImports = 0 Then
+        Exit Sub
+    End If
+    Set cLibraries = New Collection
+    For lIdx = 1 To m_lImports
+        If Not pvHasText(cLibraries, m_aImports(lIdx).Library) Then
+            cLibraries.Add m_aImports(lIdx).Library
+        End If
+    Next
+    pvAlignBuffer uBuffer, 4
+    lTable = uBuffer.Size
+    m_lImportTable = lBase + lTable
+    m_lImportSize = (cLibraries.Count + 1) * 20
+    pvAddZeros uBuffer, m_lImportSize
+    For Each vElem In cLibraries
+        lCount = 0
+        For lIdx = 1 To m_lImports
+            If StrComp(m_aImports(lIdx).Library, vElem, vbTextCompare) = 0 Then
+                lCount = lCount + 1
+            End If
+        Next
+        '--- two equal lists of names, the loader puts addresses in the second one
+        lNames = uBuffer.Size
+        pvAddZeros uBuffer, 2 * (lCount + 1) * 4
+        pvSetLong uBuffer, lTable, lBase + lNames
+        pvSetLong uBuffer, lTable + 12, lBase + uBuffer.Size
+        pvSetLong uBuffer, lTable + 16, lBase + lNames + (lCount + 1) * 4
+        pvAddText uBuffer, CStr(vElem)
+        For lIdx = 1 To m_lImports
+            If StrComp(m_aImports(lIdx).Library, vElem, vbTextCompare) = 0 Then
+                pvAlignBuffer uBuffer, 2
+                pvSetLong uBuffer, lNames, lBase + uBuffer.Size
+                pvSetLong uBuffer, lNames + (lCount + 1) * 4, lBase + uBuffer.Size
+                m_aImports(lIdx).Address = lBase + lNames + (lCount + 1) * 4
+                pvAddWord uBuffer, 0
+                pvAddText uBuffer, m_aImports(lIdx).Name
+                lNames = lNames + 4
+            End If
+        Next
+        pvAlignBuffer uBuffer, 4
+        lTable = lTable + 20
+    Next
+End Sub
+
+Private Function pvHasText(cTexts As Collection, sText As String) As Boolean
+    Dim vElem           As Variant
+
+    For Each vElem In cTexts
+        If StrComp(vElem, sText, vbTextCompare) = 0 Then
+            pvHasText = True
+            Exit Function
+        End If
+    Next
+End Function
+
+'--- all public functions and variables, so the DLL is the same whichever of them are declared
+Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
+    Dim aNames()        As String
+    Dim aAddresses()    As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lTable          As Long
+
+    ReDim aNames(0 To m_lSymbols) As String
+    ReDim aAddresses(0 To m_lSymbols) As Long
+    For lIdx = 1 To m_lSymbols
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
+            If m_aSections(m_aSymbols(lIdx).Section).IsUsed And m_aSections(m_aSymbols(lIdx).Section).Part = LNG_PART_CODE Then
+                pvInsertName aNames, aAddresses, lCount, m_aSymbols(lIdx).Name, pvGetSymbolAddress(lIdx)
+                lCount = lCount + 1
+            End If
+        End If
+    Next
+    pvAlignBuffer uBuffer, 4
+    lTable = uBuffer.Size
+    m_lExportTable = lBase + lTable
+    pvAddZeros uBuffer, 40 + lCount * 10
+    pvSetLong uBuffer, lTable + 12, lBase + uBuffer.Size
+    pvAddText uBuffer, "objects.dll"
+    pvSetLong uBuffer, lTable + 16, 1
+    pvSetLong uBuffer, lTable + 20, lCount
+    pvSetLong uBuffer, lTable + 24, lCount
+    pvSetLong uBuffer, lTable + 28, lBase + lTable + 40
+    pvSetLong uBuffer, lTable + 32, lBase + lTable + 40 + lCount * 4
+    pvSetLong uBuffer, lTable + 36, lBase + lTable + 40 + lCount * 8
+    For lIdx = 0 To lCount - 1
+        pvSetLong uBuffer, lTable + 40 + lIdx * 4, aAddresses(lIdx)
+        pvSetLong uBuffer, lTable + 40 + lCount * 4 + lIdx * 4, lBase + uBuffer.Size
+        Call CopyMemory(VarPtr(uBuffer.Data(lTable + 40 + lCount * 8 + lIdx * 2)), VarPtr(lIdx), 2)
+        pvAddText uBuffer, aNames(lIdx)
+    Next
+    m_lExportSize = uBuffer.Size - lTable
+End Sub
+
+'--- the loader looks for names with a binary search
+Private Sub pvInsertName(aNames() As String, aAddresses() As Long, ByVal lCount As Long, sName As String, ByVal lAddress As Long)
+    Dim lIdx            As Long
+
+    lIdx = lCount
+    Do While lIdx > 0
+        If StrComp(aNames(lIdx - 1), sName, vbBinaryCompare) <= 0 Then
+            Exit Do
+        End If
+        aNames(lIdx) = aNames(lIdx - 1)
+        aAddresses(lIdx) = aAddresses(lIdx - 1)
+        lIdx = lIdx - 1
+    Loop
+    aNames(lIdx) = sName
+    aAddresses(lIdx) = lAddress
+End Sub
+
+'--- the file
+
+Private Sub pvWriteImage(uImage As UcsBufferType)
+    Dim lIdx            As Long
+    Dim lCount          As Long
+    Dim lStart          As Long
+
+    For lIdx = 0 To UBound(m_aParts)
+        If m_aParts(lIdx).Size > 0 Then
+            lCount = lCount + 1
+        End If
+    Next
+    '--- the header for DOS
+    pvAddWord uImage, &H5A4D&
+    pvAddZeros uImage, 58
+    pvAddLong uImage, &H40
+    pvAddLong uImage, &H4550&
+    pvAddWord uImage, IMAGE_FILE_MACHINE_I386
+    pvAddWord uImage, lCount
+    pvAddZeros uImage, 12
+    pvAddWord uImage, &HE0
+    pvAddWord uImage, &H2102&
+    '--- the optional header
+    pvAddWord uImage, &H10B
+    pvAddWord uImage, 6
+    pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CODE).Size, LNG_FILE_ALIGN)
+    pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CONST).Size, LNG_FILE_ALIGN) + pvAlign(m_aParts(LNG_PART_DATA).Size, LNG_FILE_ALIGN)
+    pvAddZeros uImage, 8
+    pvAddLong uImage, m_aParts(LNG_PART_CODE).Address
+    pvAddLong uImage, m_aParts(LNG_PART_CONST).Address
+    pvAddLong uImage, LNG_IMAGE_BASE
+    pvAddLong uImage, LNG_PAGE_SIZE
+    pvAddLong uImage, LNG_FILE_ALIGN
+    pvAddLong uImage, 4
+    pvAddLong uImage, 0
+    pvAddLong uImage, 4
+    pvAddLong uImage, 0
+    pvAddLong uImage, pvAlign(m_aParts(LNG_PART_RELOC).Address + m_aParts(LNG_PART_RELOC).Size, LNG_PAGE_SIZE)
+    pvAddLong uImage, LNG_HEADER_SIZE
+    pvAddLong uImage, 0
+    '--- a program with windows that can be loaded anywhere, its data is not executable
+    pvAddWord uImage, 2
+    pvAddWord uImage, &H140
+    pvAddLong uImage, &H100000
+    pvAddLong uImage, &H1000
+    pvAddLong uImage, &H100000
+    pvAddLong uImage, &H1000
+    pvAddLong uImage, 0
+    pvAddLong uImage, 16
+    '--- data directories: exports, imports and relocations
+    lStart = uImage.Size
+    pvAddZeros uImage, 16 * 8
+    pvSetLong uImage, lStart, m_lExportTable
+    pvSetLong uImage, lStart + 4, m_lExportSize
+    If m_lImportTable <> 0 Then
+        pvSetLong uImage, lStart + 8, m_lImportTable
+        pvSetLong uImage, lStart + 12, m_lImportSize
+    End If
+    pvSetLong uImage, lStart + 40, m_aParts(LNG_PART_RELOC).Address
+    pvSetLong uImage, lStart + 44, m_aParts(LNG_PART_RELOC).Size
+    '--- sections
+    lStart = LNG_HEADER_SIZE
+    pvAddSectionHeader uImage, ".text", LNG_PART_CODE, IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE Or IMAGE_SCN_MEM_READ, lStart
+    pvAddSectionHeader uImage, ".rdata", LNG_PART_CONST, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ, lStart
+    pvAddSectionHeader uImage, ".data", LNG_PART_DATA, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_WRITE, lStart
+    pvAddSectionHeader uImage, ".reloc", LNG_PART_RELOC, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_DISCARDABLE, lStart
+    pvAddZeros uImage, LNG_HEADER_SIZE - uImage.Size
+    For lIdx = 0 To UBound(m_aParts)
+        pvAddData uImage, m_aParts(lIdx).Buffer, 0, m_aParts(lIdx).Buffer.Size
+        pvAlignBuffer uImage, LNG_FILE_ALIGN
+    Next
+End Sub
+
+Private Sub pvAddSectionHeader(uImage As UcsBufferType, sName As String, ByVal lPart As Long, ByVal lFlags As Long, lStart As Long)
+    Dim lFileSize       As Long
+
+    If m_aParts(lPart).Size = 0 Then
+        Exit Sub
+    End If
+    lFileSize = pvAlign(m_aParts(lPart).Buffer.Size, LNG_FILE_ALIGN)
+    pvAddText uImage, sName
+    pvAddZeros uImage, 7 - Len(sName)
+    pvAddLong uImage, m_aParts(lPart).Size
+    pvAddLong uImage, m_aParts(lPart).Address
+    pvAddLong uImage, lFileSize
+    pvAddLong uImage, IIf(lFileSize = 0, 0, lStart)
+    pvAddZeros uImage, 12
+    pvAddLong uImage, lFlags
+    lStart = lStart + lFileSize
+End Sub
+
+'--- a DLL with the same content is used again, so the name depends on it
+Private Function pvSaveImage(uImage As UcsBufferType, sFile As String) As Boolean
+    ReDim Preserve uImage.Data(0 To uImage.Size - 1) As Byte
+    pvSaveImage = SaveTemporaryFile(uImage.Data, ".dll", sFile)
+End Function
+
+'--- bytes
+
+Private Function pvAlign(ByVal lSize As Long, ByVal lAlign As Long) As Long
+    pvAlign = ((lSize + lAlign - 1) \ lAlign) * lAlign
+End Function
+
+Private Function pvGetWord(uBuffer As UcsBufferType, ByVal lPos As Long) As Long
+    pvGetWord = uBuffer.Data(lPos) + uBuffer.Data(lPos + 1) * &H100&
+End Function
+
+Private Function pvGetLong(uBuffer As UcsBufferType, ByVal lPos As Long) As Long
+    Dim lValue          As Long
+
+    Call CopyMemory(VarPtr(lValue), VarPtr(uBuffer.Data(lPos)), 4)
+    pvGetLong = lValue
+End Function
+
+Private Sub pvSetLong(uBuffer As UcsBufferType, ByVal lPos As Long, ByVal lValue As Long)
+    Call CopyMemory(VarPtr(uBuffer.Data(lPos)), VarPtr(lValue), 4)
+End Sub
+
+Private Sub pvAddZeros(uBuffer As UcsBufferType, ByVal lSize As Long)
+    With uBuffer
+        If .Size = 0 Then
+            ReDim .Data(0 To 255 + lSize) As Byte
+        ElseIf .Size + lSize > UBound(.Data) Then
+            ReDim Preserve .Data(0 To 2 * (.Size + lSize)) As Byte
+        End If
+        .Size = .Size + lSize
+    End With
+End Sub
+
+Private Sub pvAlignBuffer(uBuffer As UcsBufferType, ByVal lAlign As Long)
+    pvAddZeros uBuffer, pvAlign(uBuffer.Size, lAlign) - uBuffer.Size
+End Sub
+
+Private Sub pvAddByte(uBuffer As UcsBufferType, ByVal bytValue As Byte)
+    pvAddZeros uBuffer, 1
+    uBuffer.Data(uBuffer.Size - 1) = bytValue
+End Sub
+
+Private Sub pvAddWord(uBuffer As UcsBufferType, ByVal lValue As Long)
+    pvAddZeros uBuffer, 2
+    Call CopyMemory(VarPtr(uBuffer.Data(uBuffer.Size - 2)), VarPtr(lValue), 2)
+End Sub
+
+Private Sub pvAddLong(uBuffer As UcsBufferType, ByVal lValue As Long)
+    pvAddZeros uBuffer, 4
+    pvSetLong uBuffer, uBuffer.Size - 4, lValue
+End Sub
+
+'--- with a zero at the end
+Private Sub pvAddText(uBuffer As UcsBufferType, sText As String)
+    Dim baText()        As Byte
+    Dim lSize           As Long
+
+    baText = StrConv(sText, vbFromUnicode)
+    lSize = UBound(baText) + 1
+    pvAddZeros uBuffer, lSize + 1
+    Call CopyMemory(VarPtr(uBuffer.Data(uBuffer.Size - lSize - 1)), VarPtr(baText(0)), lSize)
+End Sub
+
+Private Sub pvAddData(uBuffer As UcsBufferType, uFrom As UcsBufferType, ByVal lStart As Long, ByVal lSize As Long)
+    If lSize > 0 Then
+        pvAddZeros uBuffer, lSize
+        Call CopyMemory(VarPtr(uBuffer.Data(uBuffer.Size - lSize)), VarPtr(uFrom.Data(lStart)), lSize)
+    End If
+End Sub

@@ -28,6 +28,7 @@ DefObj A-Z
 
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
+Private Const STR_OBJECT_FILE           As String = ".obj"
 
 Private Type UcsLoopType
     NameId              As Long
@@ -67,6 +68,10 @@ Private m_bStaticLocals             As Boolean
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
 Private m_aUnitTexts()              As String
+'--- the DLL made from object files, and the first Declare that uses one
+Private m_sObjectDll                As String
+Private m_lObjectNode               As Long
+Private m_bObjectFailed             As Boolean
 Private m_uScope                    As UcsScopeType
 
 '=========================================================================
@@ -226,9 +231,13 @@ End Sub
 
 Private Sub pvCompileProgram()
     Dim lUnit           As Long
+    Dim sText           As String
     Dim lMain           As Long
 
     InitNames
+    InitLinker
+    m_lObjectNode = 0
+    m_bObjectFailed = False
     pvAddBuiltins
     For lUnit = 1 To g_lUnits
         g_lUnit = -1
@@ -249,6 +258,11 @@ Private Sub pvCompileProgram()
         pvResolveItems g_aUnits(lUnit).Root
     Next
     pvCompleteClasses
+    If HasObjectFiles() And Not m_bObjectFailed Then
+        If Not LinkObjectFiles(m_sObjectDll, sText) Then
+            ReportError ucsErrNotLinked, m_lObjectNode, Param:=sText
+        End If
+    End If
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvEvaluateConstants g_aUnits(lUnit).Root
@@ -740,11 +754,48 @@ Private Sub pvResolveDeclare(ByVal lNode As Long)
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
     g_uTree.Nodes(lNode).FirstChild = lChild
-    g_uTree.Nodes(lNode).Value = vAlias & "|" & vLibrary
+    If LCase$(Right$(vLibrary, Len(STR_OBJECT_FILE))) = STR_OBJECT_FILE Then
+        pvResolveObjectFunction lNode, GetFullPath(CombinePath(g_aUnits(g_lUnit).FileName, CStr(vLibrary))), CStr(vAlias)
+        eFlags = g_uTree.Nodes(lNode).Flags
+    Else
+        AddKnownFunction CStr(vLibrary), CStr(vAlias)
+        g_uTree.Nodes(lNode).Value = vAlias & "|" & vLibrary
+    End If
     Do While lChild <> 0
         pvResolveDeclareParameter lChild, eFlags
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
+End Sub
+
+'--- the name in the object file says which calling convention the function has
+Private Sub pvResolveObjectFunction(ByVal lNode As Long, sFile As String, sName As String)
+    Dim sText           As String
+    Dim sSymbol         As String
+    Dim bIsCDecl        As Boolean
+
+    If m_lObjectNode = 0 Then
+        m_lObjectNode = lNode
+    End If
+    If Not AddObjectFile(sFile, sText) Then
+        m_bObjectFailed = True
+        ReportError ucsErrNotLinked, lNode, Param:=sText
+        Exit Sub
+    End If
+    sSymbol = FindObjectFunction(sFile, sName)
+    If LenB(sSymbol) = 0 Then
+        ReportError ucsErrNotLinked, lNode, Param:=Mid$(sFile, InStrRev(sFile, "\") + 1) & ": there is no function '" & sName & "'"
+        Exit Sub
+    End If
+    bIsCDecl = (g_uTree.Nodes(lNode).Flags And ucsFlgCDecl) <> 0
+    If InStr(2, sSymbol, "@") > 0 Then
+        If bIsCDecl Then
+            ReportError ucsErrNotLinked, lNode, Param:=Mid$(sFile, InStrRev(sFile, "\") + 1) & ": '" & sName & "' is not CDecl"
+            Exit Sub
+        End If
+    ElseIf Left$(sSymbol, 1) = "_" Then
+        g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgCDecl
+    End If
+    g_uTree.Nodes(lNode).Value = sSymbol & "|" & STR_OBJECT_FILE
 End Sub
 
 '--- a function can write in a String that is passed ByVal, so the procedure takes the variable itself
@@ -880,7 +931,7 @@ Private Function pvFindStart() As Long
             ReportError ucsErrMainAndCode, lCode
         End If
     ElseIf lCode = 0 And Not bValues Then
-        ReportError ucsErrNoMain, g_uTree.Root
+        ReportError ucsErrNoMain, g_aUnits(1).Root
         Exit Function
     End If
     If lCode <> 0 Or bValues Then
@@ -1071,7 +1122,7 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         sOptions = sOptions & "C"
     End If
     StartStatement g_uTree.Nodes(lNode).Token
-    EmitNativeCall sOptions & "|" & sKinds & "|" & g_uTree.Nodes(lNode).Value
+    EmitNativeCall sOptions & "|" & sKinds & "|" & Replace(g_uTree.Nodes(lNode).Value, "|" & STR_OBJECT_FILE, "|" & m_sObjectDll)
     Emit ucsOpcRet
     FinishCode
     g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc

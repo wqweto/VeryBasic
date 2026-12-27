@@ -158,7 +158,6 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
     lCount = Len(uCall.Kinds) - 1
     ReDim aValues(0 To (lCount + 1) * LNG_SLOT) As Long
     ReDim aKinds(0 To lCount) As Integer
-    ReDim aPointers(0 To lCount) As Long
     ReDim aTexts(0 To lCount) As String
     For lIdx = 0 To lCount - 1
         lSlot = lBase + lIdx * LNG_SLOT
@@ -201,6 +200,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
             Exit For
         End Select
     Next
+    ReDim aPointers(0 To lCount) As Long
     For lIdx = 0 To lCount - 1
         aPointers(lIdx) = VarPtr(aValues(lIdx * LNG_SLOT))
         If aKinds(lIdx) = VT_VARIANT Then
@@ -328,6 +328,15 @@ Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValu
 End Sub
 
 '--- finding the function
+
+Public Function FindLibraryFunction(sLibrary As String, sName As String) As LongPtr
+    Dim hModule         As LongPtr
+
+    hModule = pvLoadLibrary(sLibrary)
+    If hModule <> 0 Then
+        FindLibraryFunction = pvGetFunction(hModule, sName)
+    End If
+End Function
 
 Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
     Dim hModule         As LongPtr

@@ -103,6 +103,11 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         cArgs.Remove 1
     End If
     g_sProgramFile = GetFullPath(sFile)
+    If cArgs.Count > 0 And sCommand = "host" Then
+        '--- its first argument is a name for the connection
+        g_sProgramFile = cArgs.Item(1)
+        cArgs.Remove 1
+    End If
     g_sCommand = pvJoinArguments(cArgs)
     Select Case sCommand
     Case "debug"

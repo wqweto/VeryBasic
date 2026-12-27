@@ -1,0 +1,190 @@
+Option Explicit
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpTo As Long, ByVal lpFrom As Long, ByVal cbLength As Long)
+
+Private Type PAIR
+    Value As Long
+    Text As String
+End Type
+
+Private m_lValue As Long
+Private m_sText As String
+Private m_sLog As String
+
+Private Function T(sName As String, ByVal sValue As String) As String
+    m_sLog = m_sLog & sName
+    T = sValue
+End Function
+
+Private Function N(sName As String, ByVal lValue As Long) As Long
+    m_sLog = m_sLog & sName
+    N = lValue
+End Function
+
+Private Function SetAll() As Long
+    m_lValue = 9
+    m_sText = "changed"
+    SetAll = 3
+End Function
+
+Private Function SetPair(uPair As PAIR) As Long
+    uPair.Value = 9
+    uPair.Text = "changed"
+    SetPair = 3
+End Function
+
+Private Function Two(ByVal sText As String, ByVal lValue As Long) As String
+    Two = sText & lValue
+End Function
+
+Private Function TwoValues(ByVal vText As Variant, ByVal vValue As Variant) As String
+    TwoValues = vText & vValue
+End Function
+
+Private Sub Reset()
+    m_lValue = 1
+    m_sText = "original"
+End Sub
+
+Private Sub TestLate()
+    Dim uPair As PAIR
+    Dim aItems(0 To 3) As Long
+    Dim cItems As Collection
+    Dim lIdx As Long
+    Dim lValue As Long
+    Dim vValue As Variant
+
+    Reset
+    Console.WriteLine Three(m_lValue, SetAll(), 1)
+    Reset
+    Console.WriteLine Three(m_lValue + 1, SetAll(), 1)
+    Reset
+    Console.WriteLine Three(-m_lValue, SetAll(), 1)
+    Reset
+    Console.WriteLine Left$(m_sText, SetAll())
+    Reset
+    Console.WriteLine Left$(m_sText & "x", SetAll())
+    Reset
+    Console.WriteLine Two(m_sText, SetAll())
+    Reset
+    Console.WriteLine Two(m_lValue, SetAll())
+    Reset
+    Console.WriteLine TwoValues(m_sText, SetAll())
+    Reset
+    Console.WriteLine TwoValues(m_lValue, SetAll())
+    uPair.Value = 1
+    uPair.Text = "original"
+    Console.WriteLine Three(uPair.Value, SetPair(uPair), 1)
+    uPair.Text = "original"
+    Console.WriteLine Left$(uPair.Text, SetPair(uPair))
+    aItems(1) = 1
+    aItems(2) = 2
+    lIdx = 1
+    Console.WriteLine Three(aItems(1), SetLong(aItems(1)), 1)
+    Console.WriteLine Three(aItems(lIdx), SetLong(aItems(lIdx)), 1)
+    Console.WriteLine Three(Abs(m_lValue), SetAll(), 1)
+    Reset
+    Console.WriteLine Three(Abs(m_lValue), SetAll(), 1)
+    Reset
+    Console.WriteLine Three(Len(m_sText), SetAll(), 1)
+    Reset
+    Set cItems = New Collection
+    cItems.Add m_sText, CStr(SetAll())
+    Console.WriteLine cItems.Item(1)
+    lValue = 1
+    Console.WriteLine ThreeRef(lValue, SetLong(lValue), 1)
+    Console.WriteLine ThreeRef((lValue), SetLong(lValue), 1)
+    vValue = "original"
+    Console.WriteLine Left$(vValue, SetVariant(vValue))
+    vValue = "original"
+    Console.WriteLine TwoValues(vValue, SetVariant(vValue))
+    Reset
+    Console.WriteLine Three(SetAll(), m_lValue, 1) & " " & Three(1, SetAll(), m_lValue)
+    Reset
+    Console.WriteLine String$(m_lValue, m_sText) & String$(m_lValue, Chr$(60 + SetAll()))
+End Sub
+
+Private Function SetVariant(vValue As Variant) As Long
+    vValue = "changed"
+    SetVariant = 3
+End Function
+
+Private Function Three(ByVal a As Long, ByVal b As Long, ByVal c As Long) As Long
+    Three = a
+End Function
+
+Private Function ThreeRef(a As Long, b As Long, c As Long) As Long
+    ThreeRef = a
+End Function
+
+Private Function FillText(ByVal lpText As Long, ByVal lSize As Long) As Long
+    CopyMemory lpText, StrPtr("abc"), 6
+    FillText = 3
+End Function
+
+Private Function SetText(sText As String) As Long
+    sText = "changed"
+    SetText = 3
+End Function
+
+Private Function SetLong(lValue As Long) As Long
+    lValue = lValue + 10
+    SetLong = 1
+End Function
+
+Private Sub Show(sName As String)
+    Console.WriteLine sName & ": " & m_sLog
+    m_sLog = ""
+End Sub
+
+Sub Main()
+    Dim sText As String
+    Dim lValue As Long
+    Dim vValue As Variant
+    Dim aItems(0 To 3, 0 To 3) As Long
+    Dim cItems As Collection
+
+    On Error GoTo EH
+    sText = Mid$(T("a", "text"), N("b", 1), N("c", 2))
+    Show "Mid$"
+    sText = Left$(T("a", "text"), N("b", 1))
+    Show "Left$"
+    lValue = InStr(N("a", 1), T("b", "text"), T("c", "t"))
+    Show "InStr"
+    sText = Replace(T("a", "text"), T("b", "t"), T("c", "x"))
+    Show "Replace"
+    vValue = Array(N("a", 1), N("b", 2), N("c", 3))
+    Show "Array"
+    lValue = Three(N("a", 1), N("b", 2), N("c", 3))
+    Show "Three"
+    lValue = ThreeRef(N("a", 1), N("b", 2), N("c", 3))
+    Show "ThreeRef"
+    aItems(N("a", 1), N("b", 2)) = N("c", 3)
+    Show "element"
+    lValue = N("a", 1) + N("b", 2) * N("c", 3)
+    Show "operators"
+    sText = T("a", "1") & T("b", "2") & T("c", "3")
+    Show "texts"
+    Set cItems = New Collection
+    cItems.Add T("a", "1"), T("b", "2")
+    Show "method"
+    vValue = IIf(N("a", 1), N("b", 2), N("c", 3))
+    Show "IIf"
+    sText = String$(5, 0)
+    sText = Left$(sText, FillText(StrPtr(sText), 5))
+    Console.WriteLine sText
+    sText = "original"
+    Console.WriteLine Left$(sText, SetText(sText))
+    sText = "original"
+    Console.WriteLine sText & SetText(sText)
+    lValue = 1
+    Console.WriteLine lValue + SetLong(lValue)
+    Console.WriteLine Three(lValue, SetLong(lValue), 1)
+    Console.WriteLine lValue & " " & SetLong(lValue)
+    lValue = 1
+    Console.WriteLine Mid$("0123456789abcdefghijklmnopqrstuvwxyz", lValue, SetLong(lValue))
+    TestLate
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

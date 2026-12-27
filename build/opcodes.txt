@@ -101,6 +101,7 @@ group Arrays
 
 group Objects
 230  PushNothing         -        -      Obj   No object
+247  MoveDown            value    *      -     Moves the last value under the operand values before it, to the place of a PushNothing
 231  PushSpecial         value    -      Var   0 Empty, 1 Null, 2 missing argument
 232  NewObject           type     -      Obj   Creates an object
 233  EnsureObject        type     Ref    Ref   Creates an object if the variable at the address has none

@@ -2,6 +2,7 @@
 
 - plan, decisions and milestones - `PLAN.md`
 - build everything and run the tests - `build\build.cmd` (`-NoTest` skips the tests), result in `bin`
+- run the tests with Core on its own VM - `test\run-tests.ps1 -Self`; to find an error there, debug `bin\core\mdMain.veb` with the arguments of the test
 - run the tests only - `test\run-tests.ps1` (`-Filter name*`), format of `.test` files at its top
 - instruction set - `build/opcodes.txt`
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`
@@ -26,6 +27,7 @@
 - Variants - `src/Core/mdVariants.bas`; UDT values and their release - `src/Core/mdMemory.bas`; arrays - `src/Core/mdArrays.bas`; objects of program classes, their COM interface - `src/Core/mdObjects.bas`
 - late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`
 - `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`; the procedure a callback runs - `mdVm.HandleCallback`
+- linker for `.obj` files - `src/Core/mdLinker.bas`, `LinkObjectFiles`; test objects - `test/lang/obj`, `make-obj.cmd`
 - values and references after a type changes while the program runs - `src/Core/mdMigration.bas`
 - memory left behind by programs - `test\check-leaks.ps1`, uses the hidden command `veb leaks`
 - memory seen as arrays, conversions and checked arithmetic - `src/Core/mdRuntime.bas`, `g_uMem`

@@ -239,6 +239,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcValueVar = &H23D
     ucsOpcCallNative = &H23E
     ucsOpcProcAddress = &H23F
+    ucsOpcMoveDown = &H247
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -1083,6 +1084,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "LateRef"
     Case ucsOpcVarAddress
         GetOpcodeName = "VarAddress"
+    Case ucsOpcMoveDown
+        GetOpcodeName = "MoveDown"
     End Select
 End Function
 
@@ -1091,6 +1094,8 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
     Case ucsOpcPushBool, ucsOpcPushByte, ucsOpcPushInt, ucsOpcPushLong
         GetOpcodeOperand = ucsOpdValue
     Case ucsOpcSetLine, ucsOpcElementRef, ucsOpcMakeArray, ucsOpcPushSpecial
+        GetOpcodeOperand = ucsOpdValue
+    Case ucsOpcMoveDown
         GetOpcodeOperand = ucsOpdValue
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         GetOpcodeOperand = ucsOpdConst
@@ -1181,6 +1186,8 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
     Case ucsOpcReDim, ucsOpcReDimPreserve, ucsOpcMakeArray, ucsOpcCallMethod
         GetOpcodePops = -1
     Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore, ucsOpcLateRef
+        GetOpcodePops = -1
+    Case ucsOpcMoveDown
         GetOpcodePops = -1
     Case ucsOpcJumpIf, ucsOpcJumpIfNot, ucsOpcPopBool, ucsOpcPopByte
         GetOpcodePops = 1

@@ -1158,6 +1158,10 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
         Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore
             lPops = g_aLateCalls(m_aCode(lIdx + 1)).ArgCount + 1
             ePush = IIf(m_aCode(lIdx) = ucsOpcLateStore, ucsTypNone, ucsTypVar)
+        Case ucsOpcMoveDown
+            aTypes(lCount - 1 - m_aCode(lIdx + 1)) = aTypes(lCount - 1)
+            lPops = 1
+            ePush = ucsTypNone
         Case Else
             lPops = GetOpcodePops(m_aCode(lIdx))
             ePush = GetOpcodePush(m_aCode(lIdx))
@@ -2172,6 +2176,11 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         lTop = lTop + LNG_SLOT
         g_uMem.Longs(lTop) = 0
         lPos = lPos + 1
+    Case ucsOpcMoveDown
+        g_uMem.Currencies((lTop - lOperand * LNG_SLOT) \ 2) = g_uMem.Currencies(lTop \ 2)
+        g_uMem.Currencies((lTop - lOperand * LNG_SLOT) \ 2 + 1) = g_uMem.Currencies(lTop \ 2 + 1)
+        lTop = lTop - LNG_SLOT
+        lPos = lPos + 2
     Case ucsOpcPushSpecial
         lTop = lTop + LNG_SLOT
         PushSpecialVariant lOperand, lTop

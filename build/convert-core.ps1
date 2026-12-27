@@ -19,6 +19,8 @@ foreach ($oFile in $aFiles) {
         $sText = [regex]::Replace($sText, '(?m)^Option Explicit\r\n', '')
         $sText = "Class $($oFile.BaseName)`r`n$($sText.TrimEnd())`r`nEnd Class`r`n"
     }
+    #--- when Core runs on its own VM, the command line of the process belongs to the outer one
+    $sText = $sText.Replace('lpCommandLine = GetCommandLine()', 'sCommandLine = "veb " & Command$: lpCommandLine = StrPtr(sCommandLine)')
     $sPath = Join-Path $sFolder "$($oFile.BaseName).veb"
     [IO.File]::WriteAllText($sPath, $sText, [Text.Encoding]::ASCII)
 }

@@ -1,0 +1,8 @@
+args: check object-errors.veb
+vb6: no
+exit: 1
+--- error
+object-errors.veb(1,26): error 1043: Cannot link nothing.obj: the file cannot be read
+object-errors.veb(2,26): error 1043: Cannot link whole.obj: object files made with /GL or /bigobj are not supported
+object-errors.veb(4,26): error 1043: Cannot link sample.obj: there is no function 'Add'
+object-errors.veb(5,26): error 1043: Cannot link sample.obj: 'sub' is not CDecl

@@ -372,7 +372,7 @@ Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDi
         Exit Function
     End If
     If aNew(0) < g_uMem.Longs(lpArray \ 4 + 4) Then
-        lCount = CountArrayElements(lpArray) \ g_uMem.Longs(lpArray \ 4 + 4) * aNew(0)
+        lCount = (CountArrayElements(lpArray) \ g_uMem.Longs(lpArray \ 4 + 4)) * aNew(0)
         pvReleaseElements lpArray, lCount
     End If
     pvResize = ucsErrNone

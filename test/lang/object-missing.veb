@@ -1,0 +1,5 @@
+Private Declare Function call_missing Lib "obj\bad.obj" (ByVal x As Long) As Long
+
+Sub Main()
+    Console.WriteLine call_missing(1)
+End Sub

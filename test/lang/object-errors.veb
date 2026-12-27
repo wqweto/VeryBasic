@@ -1,0 +1,8 @@
+Private Declare Function a Lib "obj\nothing.obj" (ByVal x As Long) As Long
+Private Declare Function b Lib "obj\whole.obj" (ByVal x As Long) As Long
+Private Declare Function c Lib "obj\sample.c" (ByVal x As Long) As Long
+Private Declare Function Add Lib "obj\sample.obj" (ByVal x As Long) As Long
+Private Declare Function subtract CDecl Lib "obj\sample.obj" Alias "sub" (ByVal x As Long) As Long
+
+Sub Main()
+End Sub

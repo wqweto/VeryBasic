@@ -620,6 +620,8 @@ Private Function pvStartHost() As Boolean
     Dim uProcess        As PROCESS_INFORMATION
     Dim lFlags          As Long
     Dim uMessage        As UcsMessage
+    Dim lType           As Long
+    Dim lVersion        As Long
 
     Call QueryPerformanceCounter(cyNow)
     sName = "VeryBasic-" & Hex$(GetCurrentProcessId()) & "-" & Replace(Replace(CStr(cyNow), ".", vbNullString), ",", vbNullString)
@@ -632,7 +634,7 @@ Private Function pvStartHost() As Boolean
     m_lpView = MapViewOfFile(m_hMapping, FILE_MAP_WRITE, 0, 0, 4)
     sExe = String$(1024, 0)
     sExe = Left$(sExe, GetModuleFileName(0, StrPtr(sExe), Len(sExe)))
-    sCommand = """" & sExe & """ host " & sName
+    sCommand = """" & sExe & """ host " & sName & " """ & g_sProgramFile & """ " & g_sCommand
     uStartup.cb = LenB(uStartup)
     lFlags = CREATE_SUSPENDED Or CREATE_NEW_CONSOLE
     If m_bInline Then
@@ -651,7 +653,9 @@ Private Function pvStartHost() As Boolean
     Call CloseHandle(uProcess.hThread)
     If pvWaitMessage(LNG_START_TIMEOUT) Then
         If ReceivePipeMessage(m_hPipe, uMessage) Then
-            If ReadLong(uMessage) = ucsMsgHello And ReadLong(uMessage) = LNG_PROTOCOL_VERSION Then
+            lType = ReadLong(uMessage)
+            lVersion = ReadLong(uMessage)
+            If lType = ucsMsgHello And lVersion = LNG_PROTOCOL_VERSION Then
                 pvStartHost = (ReadLong(uMessage) = LNG_BYTECODE_FORMAT)
             End If
         End If

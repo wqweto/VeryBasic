@@ -1,0 +1,6 @@
+args: run redim-smaller.veb
+--- output
+small 1t1 1 x1 x2
+one 1t1 1 x1 x2
+large 1t1 1 x1 x2
+t24||0 30
