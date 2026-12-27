@@ -17,6 +17,9 @@ DefObj A-Z
 
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpModuleName As LongPtr) As LongPtr
+#If @Library@ Then
+Private Declare Function GetModuleHandleEx Lib "kernel32" Alias "GetModuleHandleExW" (ByVal dwFlags As Long, ByVal lpModuleName As LongPtr, phModule As LongPtr) As Long
+#End If
 
 '=========================================================================
 ' Constants and member variables
@@ -61,7 +64,12 @@ Public Property Get Title() As String
 End Property
 
 Public Property Get hInstance() As LongPtr
+#If @Library@ Then
+    '--- the module of an address, without a reference
+    GetModuleHandleEx 6, AddressOf pvGetFile, hInstance
+#Else
     hInstance = GetModuleHandle(0)
+#End If
 End Property
 
 '=========================================================================

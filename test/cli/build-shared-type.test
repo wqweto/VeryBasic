@@ -1,0 +1,4 @@
+args: build build-shared-type.veb
+exit: 1
+--- error
+error: 'cPlane.Move' uses a type that other programs cannot use, 'UcsPoint'

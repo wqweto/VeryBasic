@@ -1,0 +1,79 @@
+' Arguments after a member that gives an object or an array go to its default member or its elements
+Option Explicit
+
+Class cHolder
+    Public Owner As Object
+    Public List As Variant
+    Private m_cItems As Collection
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+        m_cItems.Add "first"
+        m_cItems.Add "second"
+    End Sub
+
+    Public Property Get Items() As Collection
+        Set Items = m_cItems
+    End Property
+
+    Public Function Numbers() As Variant
+        Numbers = Array(5, 6, 7)
+    End Function
+
+    Public Function Nothings() As Object
+    End Function
+
+    Public Property Get Values() As Variant
+        Values = Array(8, 9)
+    End Property
+
+    Public Function Plain() As Long
+        Plain = 3
+    End Function
+End Class
+
+Sub Main()
+    Dim oHolder As Object
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    Set oHolder = New cHolder
+    Set oHolder.Owner = oHolder.Items
+    oHolder.List = Array(1, 2, 3)
+    For lIdx = 1 To 10
+        pvTry oHolder, lIdx
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub pvTry(oHolder As Object, ByVal lCase As Long)
+    On Error GoTo EH
+    Select Case lCase
+    Case 1
+        Console.WriteLine oHolder.Owner(2)
+    Case 2
+        Console.WriteLine oHolder.List(1)
+    Case 3
+        Console.WriteLine oHolder.Items(1)
+    Case 4
+        Console.WriteLine oHolder.Numbers(2)
+    Case 5
+        Console.WriteLine oHolder.Items.Item(2)
+    Case 6
+        Console.WriteLine oHolder.Nothings(1)
+    Case 7
+        Console.WriteLine oHolder.Plain(1)
+    Case 8
+        Console.WriteLine oHolder.Items(1, 2)
+    Case 9
+        Console.WriteLine oHolder.Values(1)
+    Case 10
+        oHolder.Values(1) = 5
+        Console.WriteLine oHolder.Values()(1)
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine lCase & " error " & Err.Number
+End Sub

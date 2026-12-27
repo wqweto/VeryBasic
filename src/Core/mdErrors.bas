@@ -41,6 +41,7 @@ Public Enum UcsErrorEnum
     ucsErrNoSuchNamed = 448
     ucsErrNotOptional = 449
     ucsErrWrongArguments = 450
+    ucsErrNoObjectResult = 451
     ucsErrNoEntryPoint = 453
     '--- compile errors
     ucsErrInvalidCharacter = 1001
@@ -89,6 +90,7 @@ Public Enum UcsErrorEnum
     ucsErrWrongHandler = 1046
     ucsErrNoEvent = 1047
     ucsErrNotImplemented = 1048
+    ucsErrNoEnd = 1049
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -218,6 +220,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "An object of class '%1' has no value, objects are assigned with Set"
     Case ucsErrNotLinked
         GetErrorText = "Cannot link %1"
+    Case ucsErrNoEnd
+        GetErrorText = "End cannot be used in a DLL"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
     Case ucsErrNoEvents

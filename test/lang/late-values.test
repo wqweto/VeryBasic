@@ -1,0 +1,12 @@
+args: run late-values.veb
+--- output
+second
+2 error 451
+first
+4 error 451
+second
+6 error 438
+7 error 451
+8 error 450
+9 error 451
+10 error 451

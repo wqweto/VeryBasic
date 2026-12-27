@@ -1,0 +1,4 @@
+args: build build-no-classes.veb --dll
+exit: 1
+--- error
+error: a DLL needs a class with Attribute VB_Exposed = True

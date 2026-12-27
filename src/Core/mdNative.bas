@@ -60,13 +60,17 @@ Private Const LNG_PAGE_SIZE             As Long = 4096
 Private Const LNG_PAGE_ENTRIES          As Long = 128
 Public Const LNG_ENTRY_SIZE             As Long = 16
 '--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
-'--- from other threads. The last two are only for linked code: its address and the number of functions
+'--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
+'--- and for a DLL whether it has started and the four functions that Windows calls
 Public Const LNG_NATIVE_THREAD          As Long = 0
 Public Const LNG_NATIVE_ENTRY           As Long = 1
 Public Const LNG_NATIVE_REFUSED         As Long = 2
 Public Const LNG_NATIVE_CODE            As Long = 3
 Public Const LNG_NATIVE_FUNCTIONS       As Long = 4
-Public Const LNG_NATIVE_HEADER          As Long = 8
+Public Const LNG_NATIVE_CALLBACKS       As Long = 5
+Public Const LNG_NATIVE_STARTED         As Long = 6
+Public Const LNG_NATIVE_HANDLERS        As Long = 8
+Public Const LNG_NATIVE_HEADER          As Long = 12
 Private Const STR_PAD                   As String = "00000000"
 
 '--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
@@ -604,6 +608,28 @@ End Function
 Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
     pvGetEntryData = (m_lNative + LNG_NATIVE_HEADER + g_uMem.Longs(m_lNative + LNG_NATIVE_FUNCTIONS)) * 4 + lIndex * LNG_ENTRY_SIZE
 End Function
+
+#If STUB_DLL Then
+'--- the functions of the DLL, in the order that the linker knows
+Public Sub SetLibraryHandlers(ParamArray Handlers() As Variant)
+    Dim lIdx            As Long
+
+    For lIdx = 0 To UBound(Handlers)
+        g_uMem.Longs(m_lNative + LNG_NATIVE_HANDLERS + lIdx) = Handlers(lIdx)
+    Next
+End Sub
+
+'--- the methods of shared classes are callbacks with negative numbers, after those of the program
+Public Function AddMethodEntry(ByVal lSlot As Long) As LongPtr
+    g_uMem.Longs(pvGetEntryData(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot) \ 4) = -1 - lSlot
+    AddMethodEntry = pvGetEntryCode(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot)
+End Function
+
+'--- classes use the same entries for methods with different arguments, so this is set before each return
+Public Sub SetMethodSize(ByVal lSlot As Long, ByVal lArgSize As Long)
+    g_uMem.Longs(pvGetEntryData(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot) \ 4 + 1) = lArgSize
+End Sub
+#End If
 #Else
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
     pvGetEntryCode = m_cPages.Item(lIndex \ LNG_PAGE_ENTRIES + 1) + (lIndex Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
@@ -656,6 +682,7 @@ Public Function GetCommonCode(ByVal lpHeader As LongPtr) As String
     sCode = sCode & "8B4B04 FF7504 8F440D04 8D4C0D04 8B5DFC 8B6D00 8BE1 C3"
     GetCommonCode = Replace(sCode, " ", vbNullString)
 End Function
+
 '--- four bytes, the lowest one first
 Private Function pvFormatLong(ByVal lValue As Long) As String
     Dim sText           As String

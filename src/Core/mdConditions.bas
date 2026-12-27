@@ -38,7 +38,8 @@ Private m_bFailed                   As Boolean
 ' Functions
 '=========================================================================
 
-Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics)
+'--- the errors before lFirst are from other files
+Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics, ByVal lFirst As Long)
     Dim lIdx            As Long
     Dim uEmpty          As UcsSyntaxTree
 
@@ -58,13 +59,13 @@ Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics)
     pvAddConstant InternName("Win64"), 0
     pvAddConstant InternName("VBA7"), -1
     pvAddConstant InternName("VeryBasic"), -1
-    pvFilterTokens
+    pvFilterTokens lFirst
     uTree = m_uTree
     uDiags = m_uDiags
     m_uTree = uEmpty
 End Sub
 
-Private Sub pvFilterTokens()
+Private Sub pvFilterTokens(ByVal lFirst As Long)
     Dim aStack()        As UcsConditionType
     Dim baHidden()      As Byte
     Dim bActive         As Boolean
@@ -94,7 +95,7 @@ Private Sub pvFilterTokens()
     If lDepth > 0 Then
         AddDiagnostic m_uDiags, ucsErrNotClosed, aStack(lDepth).Line, 1, Param:="#End If"
     End If
-    pvRemoveHiddenErrors baHidden
+    pvRemoveHiddenErrors baHidden, lFirst
 End Sub
 
 '--- leaves the position at the end of the line, so that statements stay apart
@@ -165,11 +166,12 @@ Private Function pvCheckBranch(uCondition As UcsConditionType) As Boolean
     uCondition.WasActive = pvCheckBranch
 End Function
 
-Private Sub pvRemoveHiddenErrors(baHidden() As Byte)
+Private Sub pvRemoveHiddenErrors(baHidden() As Byte, ByVal lFirst As Long)
     Dim lIdx            As Long
     Dim lCount          As Long
 
-    For lIdx = 1 To m_uDiags.Count
+    lCount = lFirst - 1
+    For lIdx = lFirst To m_uDiags.Count
         If baHidden(m_uDiags.Items(lIdx).Line) = 0 Then
             lCount = lCount + 1
             If lCount <> lIdx Then

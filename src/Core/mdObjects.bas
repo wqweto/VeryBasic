@@ -58,13 +58,12 @@ End Type
 '=========================================================================
 
 Public Const LNG_OBJECT_HEADER          As Long = 16
-'--- numbers of members for COM. A method has its place in the table of the type, a field comes after this one
-Private Const LNG_FIELD_ID              As Long = &H10000
+'--- the number of the member that gives an enumerator
 Private Const LNG_ENUMERATOR_ID         As Long = -4
 Private Const LNG_EXTENSION_HEADER      As Long = 8
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 
-Private m_aMethods(0 To 6)          As Long
+Private m_aMethods()                As Long
 Private m_lpMethods                 As LongPtr
 Private m_hHeap                     As LongPtr
 '--- objects without references, that wait for the end of the instruction. The first ones, up to the floor, wait
@@ -83,6 +82,7 @@ Private m_aInterface(0 To 3)        As Long
 
 Public Sub InitObjects()
     If m_lpMethods = 0 Then
+        ReDim m_aMethods(0 To 6) As Long
         m_aMethods(0) = pvGetAddress(AddressOf pvQueryInterface)
         m_aMethods(1) = pvGetAddress(AddressOf pvAddRef)
         m_aMethods(2) = pvGetAddress(AddressOf pvRelease)
@@ -99,6 +99,19 @@ Public Sub InitObjects()
     m_lSorted = 0
 End Sub
 
+#If STUB_DLL Then
+'--- the methods of all shared classes come after those of IDispatch, before there are any objects
+Public Sub AddObjectMethods(aAddresses() As Long, ByVal lCount As Long)
+    Dim lIdx            As Long
+
+    ReDim Preserve m_aMethods(0 To 6 + lCount) As Long
+    For lIdx = 0 To lCount - 1
+        m_aMethods(7 + lIdx) = aAddresses(lIdx)
+    Next
+    m_lpMethods = VarPtr(m_aMethods(0))
+End Sub
+
+#End If
 '--- with one reference
 Public Function CreateInstance(ByVal eType As UcsDataTypeEnum) As LongPtr
     Dim lIdx            As Long
@@ -496,6 +509,10 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
         AddReference lpThis
         lpObject = lpThis
         pvQueryInterface = S_OK
+#If STUB_DLL Then
+    ElseIf FindSharedInterface(lpThis, lpIid, lpObject) Then
+        pvQueryInterface = S_OK
+#End If
     End If
 End Function
 
@@ -517,15 +534,27 @@ Private Function pvRelease(ByVal lpThis As LongPtr) As Long
     If g_bMapped Then
         pvRelease = g_uMem.Longs(lpThis \ 4 + 1) - 1
         ReleaseReference lpThis
+#If STUB_DLL Then
+        FinishPending
+#End If
     End If
 End Function
 
 Private Function pvGetTypeInfoCount(ByVal lpThis As LongPtr, lCount As Long) As Long
+#If STUB_DLL Then
+    lCount = 1
+#Else
     lCount = 0
+#End If
 End Function
 
 Private Function pvGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
     pvGetTypeInfo = E_NOTIMPL
+#If STUB_DLL Then
+    If g_bMapped Then
+        pvGetTypeInfo = GetSharedTypeInfo(lpThis, lpInfo)
+    End If
+#End If
 End Function
 
 '--- the first name is the member, the rest are its parameters

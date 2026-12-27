@@ -14,10 +14,29 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
+'--- a class of a DLL that other programs can use. Each method in its interface has a number for COM in Members, which
+'--- only the type library needs, the number of the method or field in Targets, and what it does with it in Kinds
+Public Type UcsSharedClassType
+    DataType            As UcsDataTypeEnum
+    Name                As String
+    ClassId             As String
+    InterfaceId         As String
+    IsCreatable         As Boolean
+    Members()           As Long
+    Targets()           As Long
+    Kinds()             As UcsMemberEnum
+    MemberCount         As Long
+End Type
+
+'--- LibraryName and what follows it are for a DLL
 Public Type UcsPackage
     Title               As String
     IsWindowed          As Boolean
     Program             As UcsProgram
+    LibraryName         As String
+    LibraryId           As String
+    Classes()           As UcsSharedClassType
+    ClassCount          As Long
 End Type
 
 '=========================================================================
@@ -31,6 +50,9 @@ Public Const STR_LINKED_LIBRARY         As String = "*"
 '--- the section with the data of the linked code. It starts with a header, see mdNative, then come the addresses of
 '--- the functions and the data of the callbacks
 Public Const STR_NATIVE_SECTION         As String = ".vebd"
+
+'--- the first number of a member that is a field, methods come before it
+Public Const LNG_FIELD_ID               As Long = &H10000
 
 Private Const LNG_PACKAGE_VERSION       As Long = 1
 
@@ -65,6 +87,12 @@ Public Sub WritePackage(uMessage As UcsMessage, uPackage As UcsPackage)
         Next
         AddLong uMessage, .StartProcedure
     End With
+    AddText uMessage, uPackage.LibraryName
+    AddText uMessage, uPackage.LibraryId
+    AddLong uMessage, uPackage.ClassCount
+    For lIdx = 1 To uPackage.ClassCount
+        pvAddClass uMessage, uPackage.Classes(lIdx)
+    Next
 End Sub
 
 '--- False if it was made by another version
@@ -102,8 +130,66 @@ Public Function ReadPackage(uMessage As UcsMessage, uPackage As UcsPackage) As B
         Next
         .StartProcedure = ReadLong(uMessage)
     End With
+    uPackage.LibraryName = ReadText(uMessage)
+    uPackage.LibraryId = ReadText(uMessage)
+    uPackage.ClassCount = ReadLong(uMessage)
+    ReDim uPackage.Classes(0 To uPackage.ClassCount) As UcsSharedClassType
+    For lIdx = 1 To uPackage.ClassCount
+        pvReadClass uMessage, uPackage.Classes(lIdx)
+    Next
     ReadPackage = True
 End Function
+
+'--- its number among the classes that other programs can use, 0 if it is not there
+Public Function FindSharedClass(uPackage As UcsPackage, ByVal eType As UcsDataTypeEnum) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To uPackage.ClassCount
+        If uPackage.Classes(lIdx).DataType = eType Then
+            FindSharedClass = lIdx
+            Exit For
+        End If
+    Next
+End Function
+
+'--- a procedure without code that has the name, the parameters without Me, and the result of a method or a field
+Public Sub GetSharedMember(uPackage As UcsPackage, ByVal lClass As Long, ByVal lSlot As Long, uMember As UcsProcedure)
+    Dim eType           As UcsDataTypeEnum
+    Dim lTarget         As Long
+    Dim uField          As UcsFieldType
+    Dim lProcedure      As Long
+    Dim lIdx            As Long
+
+    eType = uPackage.Classes(lClass).DataType
+    lTarget = uPackage.Classes(lClass).Targets(lSlot)
+    uMember.ParamCount = 0
+    uMember.ResultSlot = -1
+    If lTarget > LNG_FIELD_ID Then
+        uField = uPackage.Program.Types(eType).Fields(lTarget - LNG_FIELD_ID)
+        uMember.Name = uField.Name
+        ReDim uMember.Locals(0 To 0) As UcsVariable
+        uMember.Locals(0).DataType = uField.DataType
+        If uPackage.Classes(lClass).Kinds(lSlot) = ucsMbrGet Then
+            uMember.ResultSlot = 0
+        Else
+            uMember.ParamCount = 1
+        End If
+        Exit Sub
+    End If
+    uMember.Name = uPackage.Program.Types(eType).Methods(lTarget).Name
+    lProcedure = uPackage.Program.Types(eType).Methods(lTarget).Procedure
+    With uPackage.Program.Procedures(lProcedure)
+        uMember.ParamCount = .ParamCount - 1
+        ReDim uMember.Locals(0 To uMember.ParamCount) As UcsVariable
+        For lIdx = 0 To uMember.ParamCount - 1
+            uMember.Locals(lIdx) = .Locals(lIdx + 1)
+        Next
+        If .ResultSlot >= 0 Then
+            uMember.ResultSlot = uMember.ParamCount
+            uMember.Locals(uMember.ParamCount).DataType = .Locals(.ResultSlot).DataType
+        End If
+    End With
+End Sub
 
 '--- a procedure and the places of its statements in the source, for error messages
 Private Sub pvAddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
@@ -125,5 +211,37 @@ Private Sub pvReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
     For lIdx = 1 To uProcedure.StatementCount
         uProcedure.Statements(lIdx).Line = ReadLong(uMessage)
         uProcedure.Statements(lIdx).Column = ReadLong(uMessage)
+    Next
+End Sub
+
+Private Sub pvAddClass(uMessage As UcsMessage, uClass As UcsSharedClassType)
+    Dim lIdx            As Long
+
+    AddLong uMessage, uClass.DataType
+    AddText uMessage, uClass.Name
+    AddText uMessage, uClass.ClassId
+    AddText uMessage, uClass.InterfaceId
+    AddLong uMessage, Abs(uClass.IsCreatable)
+    AddLong uMessage, uClass.MemberCount
+    For lIdx = 0 To uClass.MemberCount - 1
+        AddLong uMessage, uClass.Targets(lIdx)
+        AddLong uMessage, uClass.Kinds(lIdx)
+    Next
+End Sub
+
+Private Sub pvReadClass(uMessage As UcsMessage, uClass As UcsSharedClassType)
+    Dim lIdx            As Long
+
+    uClass.DataType = ReadLong(uMessage)
+    uClass.Name = ReadText(uMessage)
+    uClass.ClassId = ReadText(uMessage)
+    uClass.InterfaceId = ReadText(uMessage)
+    uClass.IsCreatable = (ReadLong(uMessage) <> 0)
+    uClass.MemberCount = ReadLong(uMessage)
+    ReDim uClass.Targets(0 To uClass.MemberCount) As Long
+    ReDim uClass.Kinds(0 To uClass.MemberCount) As UcsMemberEnum
+    For lIdx = 0 To uClass.MemberCount - 1
+        uClass.Targets(lIdx) = ReadLong(uMessage)
+        uClass.Kinds(lIdx) = ReadLong(uMessage)
     Next
 End Sub

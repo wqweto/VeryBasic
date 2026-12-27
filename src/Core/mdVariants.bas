@@ -257,7 +257,15 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
     ElseIf eType = ucsTypObj Then
         ConvertFromVariant = pvConvertObject(eTo, lTop)
     ElseIf eType <> ucsTypVar Then
-        g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+        '--- other languages can leave anything in the rest of a small value
+        Select Case eType
+        Case ucsTypBool, ucsTypInt
+            g_uMem.Longs(lTop) = g_uMem.Ints(lTop * 2 + 4)
+        Case ucsTypByte
+            g_uMem.Longs(lTop) = g_uMem.Bytes(lTop * 4 + 8)
+        Case Else
+            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+        End Select
         g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 3)
         ConvertFromVariant = ConvertSlot(eType, eTo, lTop)
     ElseIf lKind = VT_EMPTY Then

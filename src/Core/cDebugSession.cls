@@ -2593,7 +2593,7 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
             Exit Function
         End If
         If lIdx < uNew.ParamCount Then
-            If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or Not pvIsSameValue(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then
+            If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or uOld.Locals(lIdx).IsParamArray <> uNew.Locals(lIdx).IsParamArray Or Not pvIsSameValue(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then
                 Exit Function
             End If
         End If

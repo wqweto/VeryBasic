@@ -154,7 +154,12 @@ Private m_lPos                      As Long
 Private m_lBase                     As Long
 Private m_lTop                      As Long
 Private m_bInStatement              As Boolean
+'--- arguments up to here are in use while a call for one of them runs
+Private m_lReserved                 As Long
 Private m_bReleased                 As Boolean
+#If STUB_DLL Then
+Private m_bFinishing                As Boolean
+#End If
 Private m_eError                    As UcsErrorEnum
 '--- debugging. Bytes at the address m_lFlags: pause requested, step, a frame needs its new procedure, variables are
 '--- watched
@@ -182,8 +187,13 @@ Private m_aSources()                As UcsSourceType
 '=========================================================================
 
 Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode As Long) As Boolean
+    LoadProgram uProgram
+    RunProgram = RunStart(uProgram.StartProcedure, uFault, lExitCode)
+    TerminateVm
+End Function
+
+Public Sub LoadProgram(uProgram As UcsProgram)
     Dim lIdx            As Long
-    Dim eStop           As UcsStopEnum
 
     InitVm
     g_aTypes = uProgram.Types
@@ -194,7 +204,12 @@ Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode
         LoadProcedure lIdx, uProgram.Procedures(lIdx)
     Next
     pvKeepSources uProgram
-    StartVm uProgram.StartProcedure
+End Sub
+
+Public Function RunStart(ByVal lProcedure As Long, uFault As UcsFault, lExitCode As Long) As Boolean
+    Dim eStop           As UcsStopEnum
+
+    StartVm lProcedure
     eStop = ResumeVm(ucsRunFree)
     If eStop = ucsStpError Then
         uFault.Number = m_eError
@@ -202,8 +217,7 @@ Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode
     Else
         lExitCode = GetExitCode()
     End If
-    RunProgram = (eStop = ucsStpEnded)
-    TerminateVm
+    RunStart = (eStop = ucsStpEnded)
 End Function
 
 '--- what an error message needs when there is no debugger
@@ -877,6 +891,10 @@ Private Sub pvSaveState(uState As UcsStateType)
             m_lTop = m_aFrames(m_lFrame).Start + (.LocalCount + .MaxStack + LNG_SPARE_SLOTS) * LNG_SLOT
         End With
     End If
+    If m_lTop < m_lReserved Then
+        m_lTop = m_lReserved
+    End If
+    m_lReserved = 0
     m_lBase = m_lTop
 End Sub
 
@@ -887,7 +905,51 @@ Private Sub pvRestoreState(uState As UcsStateType)
     m_lFloor = uState.Floor
     m_bInStatement = uState.InStatement
     m_eError = uState.Error
+#If STUB_DLL Then
+    FinishPending
+#End If
 End Sub
+
+#If STUB_DLL Then
+'--- objects that were released while no code of the DLL runs
+Public Sub FinishPending()
+    Dim uState          As UcsStateType
+
+    If m_lFrame > 0 Or m_bFinishing Or g_lPending = 0 Then
+        Exit Sub
+    End If
+    m_bFinishing = True
+    pvSaveState uState
+    g_lPendingFloor = 0
+    m_eError = pvReleasePending(m_lPos, m_lBase, m_lTop)
+    If m_lFrame > 0 Then
+        '--- an error in Class_Terminate has nowhere to go
+        pvRunNested
+    End If
+    pvRestoreState uState
+    m_bFinishing = False
+End Sub
+
+'--- an object of the program with one reference, after its Class_Initialize
+Public Function CreateSharedObject(ByVal eType As UcsDataTypeEnum, lpObject As LongPtr) As UcsErrorEnum
+    Dim uState          As UcsStateType
+
+    lpObject = CreateInstance(eType)
+    If g_aTypes(eType).Initialize <> 0 Then
+        pvSaveState uState
+        CreateSharedObject = pvInjectCall(g_aTypes(eType).Initialize, lpObject, m_lPos, m_lBase, m_lTop)
+        If CreateSharedObject = ucsErrNone Then
+            CreateSharedObject = pvRunNested()
+        End If
+        If CreateSharedObject <> ucsErrNone Then
+            SetError CreateSharedObject, g_uErr.Line
+            ReleaseReference lpObject
+            lpObject = 0
+        End If
+        pvRestoreState uState
+    End If
+End Function
+#End If
 
 '--- runs the call that was just started. An error ends it, and with MustHandle also the program
 Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEnum
@@ -1191,10 +1253,12 @@ End Function
 '--- the last call has ended. Module variables are released before the program ends
 Private Function pvFinish(lPos As Long, lBase As Long, lTop As Long) As UcsErrorEnum
     pvFinish = pvReleasePending(lPos, lBase, lTop)
+#If STUB_DLL = 0 Then
     If m_lFrame = 0 And Not m_bReleased Then
         pvReleaseGlobals
         pvFinish = pvReleasePending(lPos, lBase, lTop)
     End If
+#End If
 End Function
 
 Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
@@ -2692,7 +2756,7 @@ Private Function pvGetCallback(ByVal lProcedure As Long) As LongPtr
     With m_aLoaded(lProcedure)
         If Not .IsCDecl Then
             For lIdx = 0 To .ParamCount - 1
-                lSize = lSize + pvGetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
+                lSize = lSize + GetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
             Next
         End If
         bReal = (.ResultType = ucsTypSng Or .ResultType = ucsTypDbl Or .ResultType = ucsTypDate)
@@ -2701,14 +2765,14 @@ Private Function pvGetCallback(ByVal lProcedure As Long) As LongPtr
 End Function
 
 '--- in the stack of the processor
-Private Function pvGetArgumentSize(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean) As Long
-    pvGetArgumentSize = 4
+Public Function GetArgumentSize(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean) As Long
+    GetArgumentSize = 4
     If Not bByRef Then
         Select Case eType
         Case ucsTypDbl, ucsTypCur, ucsTypDate
-            pvGetArgumentSize = 8
+            GetArgumentSize = 8
         Case ucsTypVar
-            pvGetArgumentSize = 16
+            GetArgumentSize = 16
         End Select
     End If
 End Function
@@ -2725,6 +2789,12 @@ Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr
     If m_lpStack = 0 Then
         Exit Function
     End If
+#If STUB_DLL Then
+    If lProcedure < 0 Then
+        HandleSharedMethod -1 - lProcedure, lpArgs, lpResult
+        Exit Function
+    End If
+#End If
     pvSaveState uState
     lCount = m_aLoaded(lProcedure).ParamCount
     lSpare = m_lTop + LNG_SLOT
@@ -2735,7 +2805,7 @@ Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr
         bByRef = m_aLoaded(lProcedure).Locals(lIdx).IsByRef
         m_lTop = m_lTop + LNG_SLOT
         pvLoadCallbackArgument eType, bByRef, lpArgs, m_lTop, lSpare + lIdx * LNG_SLOT
-        lpArgs = lpArgs + pvGetArgumentSize(eType, bByRef)
+        lpArgs = lpArgs + GetArgumentSize(eType, bByRef)
     Next
     m_eError = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
     If m_eError <> ucsErrNone Then
@@ -2787,7 +2857,6 @@ Private Sub pvLoadCallbackArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef 
         g_uMem.Longs(lTop) = g_uMem.Longs(lpArg \ 4)
     End Select
 End Sub
-
 
 Private Sub pvStoreCallbackResult(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long, ByVal lpResult As LongPtr)
     Dim dblValue        As Double
@@ -2938,7 +3007,10 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     If lField <> 0 Then
         lpField = GetFieldAddress(lpObject, eType, lField)
         eType = g_aTypes(eType).Fields(lField).DataType
-        If GetSlotType(g_aTypes, eType) = ucsTypRec Or g_aLateCalls(lCall).ArgCount <> Abs(eOpcode = ucsOpcLateStore) Then
+        If GetSlotType(g_aTypes, eType) <> ucsTypRec And g_aLateCalls(lCall).ArgCount <> Abs(eOpcode = ucsOpcLateStore) Then
+            pvCallMember = pvUseResult(eOpcode, lCall, lpObject, lFirst, lPos, lBase, lTop)
+            Exit Function
+        ElseIf GetSlotType(g_aTypes, eType) = ucsTypRec Then
             eError = ucsErrWrongArguments
         ElseIf eOpcode = ucsOpcLateStore Then
             eError = ConvertFromVariant(GetSlotType(g_aTypes, eType), lTop)
@@ -2968,9 +3040,16 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     End If
     If lMethod = 0 Then
         pvCallMember = ucsErrNoMember
+        If eOpcode = ucsOpcLateStore And g_aLateCalls(lCall).ArgCount > 1 Then
+            pvCallMember = pvUseResult(eOpcode, lCall, lpObject, lFirst, lPos, lBase, lTop)
+        End If
         Exit Function
     End If
     lProcedure = g_aTypes(eType).Methods(lMethod).Procedure
+    If m_aLoaded(lProcedure).ParamCount = 1 + Abs(eOpcode = ucsOpcLateStore) And g_aLateCalls(lCall).ArgCount >= m_aLoaded(lProcedure).ParamCount Then
+        pvCallMember = pvUseResult(eOpcode, lCall, lpObject, lFirst, lPos, lBase, lTop)
+        Exit Function
+    End If
     lOldTop = lTop
     eError = pvPushArguments(lProcedure, lCall, lpObject, lFirst, lTop)
     If eError = ucsErrNone Then
@@ -2986,12 +3065,59 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     pvCallMember = eError
 End Function
 
+'--- the member has no parameters, so the arguments are for the default member of the object that it gives
+Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As Long, lPos As Long, lBase As Long, lTop As Long) As UcsErrorEnum
+    Dim uCall           As UcsLateCallType
+    Dim eType           As UcsDataTypeEnum
+    Dim lMember         As Long
+    Dim aParams(0 To 3) As Long
+    Dim vResult         As Variant
+    Dim eError          As UcsErrorEnum
+
+    uCall = g_aLateCalls(lCall)
+    eType = GetObjectType(lpObject)
+    lMember = FindField(eType, uCall.Name)
+    If lMember <> 0 Then
+        lMember = lMember + LNG_FIELD_ID
+    Else
+        lMember = FindMethod(eType, uCall.Name, ucsMbrMethod Or ucsMbrGet)
+        If lMember = 0 Then
+            pvUseResult = ucsErrNoMember
+            Exit Function
+        ElseIf LenB(uCall.Name) = 0 Or uCall.NamedCount > 0 Or m_aLoaded(g_aTypes(eType).Methods(lMember).Procedure).ResultType = ucsTypNone Then
+            pvUseResult = ucsErrWrongArguments
+            Exit Function
+        End If
+    End If
+    m_lReserved = lTop
+    eError = InvokeMember(lpObject, lMember, ucsMbrMethod Or ucsMbrGet, VarPtr(aParams(0)), VarPtr(vResult))
+    m_lReserved = 0
+    If eError <> ucsErrNone Then
+        g_uErr.IsRaised = True
+    ElseIf Not IsVariantObject(VarPtr(vResult) \ 4) Then
+        eError = ucsErrNoObjectResult
+    ElseIf GetVariantObject(VarPtr(vResult) \ 4) = 0 Then
+        eError = ucsErrNoMember
+    Else
+        ReleaseVariant lFirst
+        MoveVariant lFirst, VarPtr(vResult) \ 4
+        g_uMem.Longs(VarPtr(vResult) \ 4) = 0
+        uCall.Name = vbNullString
+        uCall.Interface = vbNullString
+        g_aLateCalls(0) = uCall
+        eError = pvCallLate(eOpcode, 0, lPos, lBase, lTop)
+    End If
+    pvUseResult = eError
+End Function
+
 Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As Long, lTop As Long) As UcsErrorEnum
     Dim lShift          As Long
     Dim lParams         As Long
+    Dim lArgs           As Long
+    Dim lRest           As Long
+    Dim lValues         As Long
     Dim aHolders()      As Long
     Dim lIdx            As Long
-    Dim lArgs           As Long
     Dim eError          As UcsErrorEnum
     Dim lPlaces         As Long
 
@@ -2999,13 +3125,28 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
     lShift = IIf(lpObject = 0, -1, 0)
     lParams = m_aLoaded(lProcedure).ParamCount - 1 - lShift
     lArgs = g_aLateCalls(lCall).ArgCount
-    If lArgs > lParams Then
+    lRest = pvFindParamArray(lProcedure)
+    If lRest <> 0 Then
+        lRest = lRest - lShift
+        If g_aLateCalls(lCall).NamedCount > 0 Then
+            pvPushArguments = ucsErrNoNamedArguments
+            Exit Function
+        End If
+    ElseIf lArgs > lParams Then
         pvPushArguments = ucsErrWrongArguments
         Exit Function
     End If
+    If (g_aLateCalls(lCall).Kind And (ucsMbrLet Or ucsMbrSet)) <> 0 And lArgs > 0 Then
+        '--- the value of a property is always the last one
+        lValues = 1
+    End If
     ReDim aHolders(0 To lParams) As Long
     For lIdx = 1 To lArgs - g_aLateCalls(lCall).NamedCount
-        aHolders(lIdx) = lFirst + lIdx * LNG_SLOT
+        If lIdx > lArgs - lValues Then
+            aHolders(lParams) = lFirst + lIdx * LNG_SLOT
+        ElseIf (lRest = 0 Or lIdx < lRest) And Not IsMissingVariant(lFirst + lIdx * LNG_SLOT) Then
+            aHolders(lIdx) = lFirst + lIdx * LNG_SLOT
+        End If
     Next
     For lIdx = lIdx To lArgs
         eError = pvFindParameter(lProcedure, g_aLateCalls(lCall).Named(lIdx - lArgs + g_aLateCalls(lCall).NamedCount - 1), lFirst + lIdx * LNG_SLOT, aHolders)
@@ -3015,6 +3156,11 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
         End If
     Next
     lPlaces = lTop + LNG_SLOT
+    If lRest <> 0 Then
+        lTop = lTop + LNG_SLOT
+        pvPackArguments lFirst + lRest * LNG_SLOT, lArgs - lValues - lRest + 1, lTop
+        aHolders(lRest) = lTop
+    End If
     With m_aLoaded(lProcedure)
         '--- arguments that are left out get a place too
         For lIdx = 1 To lParams
@@ -3060,6 +3206,36 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
     pvPushArguments = eError
 End Function
 
+'--- its place among the locals, 0 if there is none. The value of a property can come after it
+Private Function pvFindParamArray(ByVal lProcedure As Long) As Long
+    Dim lIdx            As Long
+
+    With m_aLoaded(lProcedure)
+        For lIdx = .ParamCount - 1 To 1 Step -1
+            If .Locals(lIdx).IsParamArray Then
+                pvFindParamArray = lIdx
+                Exit For
+            End If
+        Next
+    End With
+End Function
+
+'--- the arguments for a ParamArray become an array in a Variant at lTop, and their places Empty
+Private Sub pvPackArguments(ByVal lFirst As Long, ByVal lCount As Long, ByVal lTop As Long)
+    Dim lpArray         As LongPtr
+    Dim lIdx            As Long
+
+    If lCount < 0 Then
+        lCount = 0
+    End If
+    lpArray = CreateVariantArray(lCount, lFirst + (lCount - 1) * LNG_SLOT)
+    For lIdx = 0 To lCount - 1
+        g_uMem.Longs(lFirst + lIdx * LNG_SLOT) = 0
+    Next
+    g_uMem.Longs(lTop) = 0
+    SetVariantArray lTop, lpArray
+End Sub
+
 Private Sub pvReleaseVariants(ByVal lFirst As Long, ByVal lLast As Long)
     Dim lSlot           As Long
 
@@ -3104,11 +3280,17 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
     ElseIf Not bByRef Then
         LoadVariant lTop, lHolder * 4
         eError = ConvertFromVariant(eSlot, lTop)
+        If eError = ucsErrNone Then
+            eError = pvCastArgument(eType, lTop)
+        End If
     ElseIf eSlot = ucsTypVar Then
         g_uMem.Longs(lTop) = GetVariantTarget(lHolder * 4)
-    ElseIf Not IsVariantRef(lHolder, eSlot) Then
+    ElseIf Not IsVariantRef(lHolder, eSlot) Or pvNeedsCast(eType, lHolder) Then
         LoadVariant lTop, lHolder * 4
         eError = ConvertFromVariant(eSlot, lTop)
+        If eError = ucsErrNone Then
+            eError = pvCastArgument(eType, lTop)
+        End If
         If eError = ucsErrNone Then
             ConvertToVariant eSlot, lTop
             ReleaseVariant lHolder
@@ -3122,6 +3304,33 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
         g_uMem.Longs(lTop) = 0
     End If
     pvPushArgument = eError
+End Function
+
+'--- True if the Variant refers to an object that does not have the interface of the type at the same address
+Private Function pvNeedsCast(ByVal eType As UcsDataTypeEnum, ByVal lHolder As Long) As Boolean
+    Dim lpObject        As LongPtr
+    Dim lpFound         As LongPtr
+
+    If GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+        lpObject = g_uMem.Longs(g_uMem.Longs(lHolder + 2) \ 4)
+        If lpObject <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+            lpFound = QueryObject(lpObject, g_aTypes(eType).InterfaceId)
+            ReleaseReference lpFound
+            pvNeedsCast = (lpFound <> lpObject)
+        End If
+    End If
+End Function
+
+'--- an object that comes as IDispatch
+Private Function pvCastArgument(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+    If GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+        If g_uMem.Longs(lTop) <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+            pvCastArgument = CastExternal(eType, lTop)
+            If pvCastArgument <> ucsErrNone Then
+                ReleaseReference g_uMem.Longs(lTop)
+            End If
+        End If
+    End If
 End Function
 
 Private Sub pvCompare(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, lTop As Long)

@@ -41,14 +41,14 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "Commands:" & vbCrLf & _
                                                     "  run       Runs a program" & vbCrLf & _
                                                     "  debug     Runs a program in the debugger" & vbCrLf & _
-                                                    "  build     Makes an EXE" & vbCrLf & _
+                                                    "  build     Makes an EXE or a DLL" & vbCrLf & _
                                                     "  check     Reports errors and warnings without running" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
-                                                    "build --windowed is for a program without a console, -o sets the name of the" & vbCrLf & _
-                                                    "new file" & vbCrLf & _
+                                                    "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
+                                                    "-o sets the name of the new file" & vbCrLf & _
                                                     "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
@@ -172,6 +172,8 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
             Select Case cArgs.Item(lIdx)
             Case "--windowed"
                 uOptions.IsWindowed = True
+            Case "--dll"
+                uOptions.IsLibrary = True
             Case "-o"
                 If lIdx = cArgs.Count Then
                     WriteErrorOutput Replace(STR_ERR_NO_VALUE, "%1", cArgs.Item(lIdx)) & vbCrLf
@@ -199,12 +201,13 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim sText           As String
 
     Set oCompiler = New cCompiler
-    If Not oCompiler.CompileFile(sFile, Building:=True) Then
+    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary) Then
         oCompiler.frGetDiagnostics uDiags
         pvPrintDiagnostics oCompiler, uDiags
         pvBuildFile = ucsExtFailed
         Exit Function
     End If
+    uOptions.IsLibrary = oCompiler.frIsLibrary
     uOptions.IsWindowed = uOptions.IsWindowed Or (oCompiler.frGetSetting("Windowed") = CStr(True))
     If BuildProgram(oCompiler, uOptions, sText) Then
         WriteOutput sText & vbCrLf

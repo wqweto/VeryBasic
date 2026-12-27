@@ -248,7 +248,7 @@ Parameters and results of callbacks:
 
 `Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
 
-`Attribute App.*` in the starting file sets what a project file would: title, version, icon, EXE or DLL, console or windowed.
+`Attribute App.*` in the starting file sets what a project file would: title, version, icon, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
 
 ### 4.8 Standard library
 
@@ -412,6 +412,12 @@ Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C 
 - **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included.
 - **ActiveX DLL:** the DLL stub plus bytecode and a generated type library. Classes marked with `VB_Exposed` are usable from VB6 and other languages, through both vtable and `IDispatch`.
 
+More about DLL files:
+
+- The library is named after the file. The ids of the library and its classes are calculated from their names, so a new build keeps them. The id of an interface also depends on its methods, so a program compiled with an older version gets an error instead of calling the wrong method.
+- `regsvr32` registers the DLL for all users, or only for the current one without the rights for that. `regsvr32 /n /i:user` always chooses the current user.
+- Public methods with UDT parameters are reported when building.
+- Other programs do not get the events of the classes, cannot implement them, and do not see the enums. The DLL stays loaded until the process ends.
 ## 8. Phase 1 milestones
 
 Debugging starts in M2, on a tiny language, because it shapes the VM the most. Each later milestone includes debugger support for what it adds.

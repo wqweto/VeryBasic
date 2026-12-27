@@ -1,0 +1,13 @@
+' A UDT in a public method of a DLL
+Attribute App.Type = "DLL"
+
+Public Type UcsPoint
+    X As Long
+End Type
+
+Class cPlane
+    Attribute VB_Exposed = True
+
+    Public Sub Move(uPoint As UcsPoint)
+    End Sub
+End Class

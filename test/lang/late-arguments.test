@@ -1,0 +1,18 @@
+args: run late-arguments.veb
+--- output
+7x5True
+7q5True
+1x3True
+7x5False
+7x9True
+2/1.5
+1:
+2:Long,String,77text
+3:String,77
+4:-,cTarget,Double,
+5:Long,
+Let -1 none
+Let 1 two
+1 error 449
+2 error 449
+3 error 446

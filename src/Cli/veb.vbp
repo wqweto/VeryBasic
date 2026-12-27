@@ -35,6 +35,7 @@ Class=cCompiler; ..\Core\cCompiler.cls
 Module=mdMessage; ..\Core\mdMessage.bas
 Module=mdPackage; ..\Core\mdPackage.bas
 Module=mdResources; ..\Core\mdResources.bas
+Module=mdTypeLibWriter; ..\Core\mdTypeLibWriter.bas
 Module=mdBuild; ..\Core\mdBuild.bas
 Module=mdLineMap; ..\Core\mdLineMap.bas
 Module=mdDebugHost; ..\Core\mdDebugHost.bas

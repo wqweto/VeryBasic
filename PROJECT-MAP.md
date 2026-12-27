@@ -30,7 +30,7 @@
 - `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`; the procedure a callback runs - `mdVm.HandleCallback`
 - type libraries (`Import Library`) - `src/Core/mdTypeLibs.bas`, `ImportTypeLibrary`, `FindLibraryMember`; their members in expressions - `mdBinder.pvBindLibraryMember`
 - events: connections and sinks for COM objects - `src/Core/mdEvents.bas`; calling the handlers - `mdVm.pvCallEvent`, `HandleEvent`; matching handlers to events - `cCompiler.pvConnectEvents`
-- linker for `.obj` files - `src/Core/mdLinker.bas`, `LinkObjectFiles`; test objects - `test/lang/obj`, `make-obj.cmd`
+- linker for `.obj` files - `src/Core/mdLinker.bas`, `LinkObjectFiles`, and for built files, `LinkProgram`; test objects - `test/lang/obj`, `make-obj.cmd`
 - values and references after a type changes while the program runs - `src/Core/mdMigration.bas`
 - memory left behind by programs - `test\check-leaks.ps1`, uses the hidden command `veb leaks`
 - memory seen as arrays, conversions and checked arithmetic - `src/Core/mdRuntime.bas`, `g_uMem`
@@ -46,3 +46,6 @@
 - breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`
+- `veb build` - `src/Core/mdBuild.bas`, `BuildProgram`; the program inside a built file - `mdPackage.bas`; icon, version and other resources - `mdResources.bas`; type library of a DLL - `mdTypeLibWriter.bas`
+- stubs of built files - `src/Stub`: `mdStub.bas` for an EXE, `mdStubLibrary.bas` for a DLL, its classes as others see them - `mdSharedClasses.bas`, registration - `mdRegistration.bas`
+- tests of built files - `test\check-build.ps1`, extra ones in `test/build`; DLL used from VB6 - `test\check-library.ps1`, `test/library`

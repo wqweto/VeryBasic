@@ -22,6 +22,7 @@ Public Type UcsVariable
     Statement           As Long
     Role                As Long
     IsOptional          As Boolean
+    IsParamArray        As Boolean
     Value               As Variant
 End Type
 
@@ -82,7 +83,7 @@ End Type
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
 '--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
 '--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared.
-'--- Interfaces has the types that a class implements
+'--- Interfaces has the types that a class implements. IsExposed and IsNotCreatable are for the classes of a DLL
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -92,6 +93,8 @@ Public Type UcsTypeInfo
     Align               As Long
     IsOwned             As Boolean
     IsAddressed         As Boolean
+    IsExposed           As Boolean
+    IsNotCreatable      As Boolean
     ElementType         As UcsDataTypeEnum
     Bounds()            As Long
     DimCount            As Long

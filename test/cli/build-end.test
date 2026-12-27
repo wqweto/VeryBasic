@@ -1,0 +1,4 @@
+args: build build-end.veb
+exit: 1
+--- error
+build-end.veb(8,9): error 1049: End cannot be used in a DLL

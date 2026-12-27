@@ -78,6 +78,7 @@ Private m_lObjectNode               As Long
 Private m_bObjectFailed             As Boolean
 '--- for a built file: object files become part of it, and the program asks Windows for its path
 Private m_bBuilding                 As Boolean
+Private m_bIsLibrary                As Boolean
 Private m_uScope                    As UcsScopeType
 '--- names and values of Attribute App.*, one after the other
 Private m_cSettings                 As Collection
@@ -86,10 +87,11 @@ Private m_cSettings                 As Collection
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
+    m_bIsLibrary = IsLibrary
     If pvReadText(sFile, sText) Then
         CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
@@ -107,6 +109,7 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     InitTypeLibs
     Set m_cSettings = New Collection
     pvLoadUnit sFile, sText
+    m_bIsLibrary = m_bIsLibrary Or (UCase$(frGetSetting("Type")) = "DLL")
     pvLoadLibraries
     pvCompileProgram
     pvCheckAttributes
@@ -156,6 +159,11 @@ End Function
 Friend Sub frGetWarnings(uDiags As UcsDiagnostics)
     uDiags = m_uWarnings
 End Sub
+
+'--- True for a DLL, which needs no Main
+Friend Property Get frIsLibrary() As Boolean
+    frIsLibrary = m_bIsLibrary
+End Property
 
 '--- the value of Attribute App.Name
 Friend Function frGetSetting(sName As String) As String
@@ -224,6 +232,7 @@ Private Function pvFillSettings(sText As String) As String
         pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(frGetSetting(CStr(vElem)), """", """"""))
     Next
     aVersion = Split(frGetSetting("Version") & "...", ".")
+    pvFillSettings = Replace(pvFillSettings, "@Library@", CStr(CLng(m_bBuilding And m_bIsLibrary)))
     pvFillSettings = Replace(pvFillSettings, "@Major@", CStr(Val(aVersion(0))))
     pvFillSettings = Replace(pvFillSettings, "@Minor@", CStr(Val(aVersion(1))))
     pvFillSettings = Replace(pvFillSettings, "@Revision@", CStr(Val(aVersion(2))))
@@ -718,7 +727,7 @@ Private Function pvAddProcedure(ByVal lNode As Long, ByVal eKind As UcsMemberEnu
     End If
 End Function
 
-'--- looks for Attribute Name.VB_UserMemId = 0 in the class and in its procedures
+'--- the attributes of the class, and Attribute Name.VB_UserMemId = 0 in it and in its procedures
 Private Sub pvFindDefault(ByVal lParent As Long)
     Dim lNode           As Long
     Dim lPath           As Long
@@ -735,6 +744,14 @@ Private Sub pvFindDefault(ByVal lParent As Long)
         ElseIf g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
             lPath = g_uTree.Nodes(lNode).FirstChild
             Select Case LCase$(GetNodeName(lNode))
+            Case "vb_exposed"
+                If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypBool, vValue) Then
+                    g_uOutput.Types(g_eClass).IsExposed = vValue
+                End If
+            Case "vb_creatable"
+                If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypBool, vValue) Then
+                    g_uOutput.Types(g_eClass).IsNotCreatable = Not vValue
+                End If
             Case "vb_usermemid", "vb_varusermemid"
                 lSymbol = FindDeclared(g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId, g_lUnit, g_eClass)
                 If lSymbol <> 0 Then
@@ -1320,11 +1337,11 @@ Private Function pvFindStart() As Long
         If lCode <> 0 Then
             ReportError ucsErrMainAndCode, lCode
         End If
-    ElseIf lCode = 0 And Not bValues Then
+    ElseIf lCode = 0 And Not bValues And Not m_bIsLibrary Then
         ReportError ucsErrNoMain, g_aUnits(1).Root
         Exit Function
     End If
-    If lCode <> 0 Or bValues Then
+    If lCode <> 0 Or bValues Or lMain = 0 Then
         lStart = g_uTree.Nodes(g_aUnits(1).Root).FirstChild
         g_uTree.Nodes(lStart).Symbol = AddSymbol(ucsSymProcedure, 0, 0)
         pvAddProcedure lStart, ucsMbrMethod
@@ -1464,6 +1481,7 @@ Private Function pvDeclareParameters(ByVal lNode As Long) As Long
     Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
         pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
         g_uProc.Locals(g_uProc.LocalCount - 1).IsOptional = ((g_uTree.Nodes(lChild).Flags And ucsFlgOptional) <> 0)
+        g_uProc.Locals(g_uProc.LocalCount - 1).IsParamArray = ((g_uTree.Nodes(lChild).Flags And ucsFlgParamArray) <> 0)
         g_uProc.Locals(g_uProc.LocalCount - 1).Value = g_uTree.Nodes(lChild).Value
         g_uProc.ParamCount = g_uProc.ParamCount + 1
         If g_uTree.Nodes(lChild).DataType = ucsTypNone Then
@@ -1737,6 +1755,9 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
         Case ucsNodExit
             pvCompileExit lNode
         Case ucsNodEnd
+            If m_bIsLibrary Then
+                ReportError ucsErrNoEnd, lNode
+            End If
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcEnd
         Case ucsNodStop

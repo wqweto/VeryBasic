@@ -1,0 +1,10 @@
+' End would stop the program that uses the DLL
+Attribute App.Type = "DLL"
+
+Class cStop
+    Attribute VB_Exposed = True
+
+    Public Sub Leave()
+        End
+    End Sub
+End Class

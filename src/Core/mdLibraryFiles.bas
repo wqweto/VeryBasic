@@ -48,6 +48,9 @@ Private Sub pvAddApp1(sText As String)
     sText = sText & vbCrLf
     sText = sText & "Private Declare Function GetModuleFileName Lib ""kernel32"" Alias ""GetModuleFileNameW"" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long" & vbCrLf
     sText = sText & "Private Declare Function GetModuleHandle Lib ""kernel32"" Alias ""GetModuleHandleW"" (ByVal lpModuleName As LongPtr) As LongPtr" & vbCrLf
+    sText = sText & "#If @Library@ Then" & vbCrLf
+    sText = sText & "Private Declare Function GetModuleHandleEx Lib ""kernel32"" Alias ""GetModuleHandleExW"" (ByVal dwFlags As Long, ByVal lpModuleName As LongPtr, phModule As LongPtr) As Long" & vbCrLf
+    sText = sText & "#End If" & vbCrLf
     sText = sText & vbCrLf
     sText = sText & "'=========================================================================" & vbCrLf
     sText = sText & "' Constants and member variables" & vbCrLf
@@ -92,7 +95,12 @@ Private Sub pvAddApp1(sText As String)
     sText = sText & "End Property" & vbCrLf
     sText = sText & vbCrLf
     sText = sText & "Public Property Get hInstance() As LongPtr" & vbCrLf
+    sText = sText & "#If @Library@ Then" & vbCrLf
+    sText = sText & "    '--- the module of an address, without a reference" & vbCrLf
+    sText = sText & "    GetModuleHandleEx 6, AddressOf pvGetFile, hInstance" & vbCrLf
+    sText = sText & "#Else" & vbCrLf
     sText = sText & "    hInstance = GetModuleHandle(0)" & vbCrLf
+    sText = sText & "#End If" & vbCrLf
     sText = sText & "End Property" & vbCrLf
     sText = sText & vbCrLf
     sText = sText & "'=========================================================================" & vbCrLf

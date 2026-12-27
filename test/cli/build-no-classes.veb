@@ -1,0 +1,4 @@
+' A class that other programs cannot use
+Class cHidden
+    Public Name As String
+End Class

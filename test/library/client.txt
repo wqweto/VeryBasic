@@ -1,0 +1,28 @@
+exit 0
+milk 2.5 7 True
+milk cItem cBasket
+each tea no tag
+each milk 
+milk2.5 2
+56
+alive 2
+alive 0
+bin\library|VeryBasic test library|shop
+True 255 -1234 -140000 0.75 2.5E+99 10 2000 text! Double first
+30 10 0 4 -1
+0 -139993.5
+1cItem0
+1234 Shop Failed on purpose
+-2147221499 Failed on purpose
+9 Subscript out of range
+5 Invalid procedure call or argument
+create 429
+late 2.5 named
+each changed
+9 changed 3
+80 -1
+1234 Shop Failed on purpose
+438
+1 2 two
+4 bin\library|VeryBasic test library|depot
+Done

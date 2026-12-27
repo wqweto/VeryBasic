@@ -1,0 +1,131 @@
+' A DLL that uses most kinds of members. The clients are client.bas for VB6 and client.vbs
+Attribute App.Type = "DLL"
+Attribute App.Title = "VeryBasic test library"
+
+Private m_lItems As Long
+
+Public Function CountItems() As Long
+    CountItems = m_lItems
+End Function
+
+Private Function pvCompare CDecl(ByVal lLeft As Long, ByVal lRight As Long) As Long
+    pvCompare = lRight - lLeft
+End Function
+
+' Only objects of cBasket create it
+Class cItem
+    Attribute VB_Exposed = True
+    Attribute VB_Creatable = False
+    Public Name As String
+    Public Price As Currency
+    Public Tag As Variant
+    Public Owner As Object
+
+    Private Sub Class_Initialize()
+        m_lItems = m_lItems + 1
+    End Sub
+
+    Private Sub Class_Terminate()
+        m_lItems = m_lItems - 1
+    End Sub
+End Class
+
+Class cBasket
+    Attribute VB_Exposed = True
+    Private Declare Sub SortNumbers CDecl Lib "msvcrt" Alias "qsort" (lpBase As Any, ByVal lCount As Long, ByVal lSize As Long, ByVal lpCompare As LongPtr)
+    Private m_cItems As Collection
+    Private m_aMarks(0 To 3) As Integer
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+
+    Public Function Add(sName As String, Optional ByVal cyPrice As Currency = 2.5, Optional vTag As Variant) As cItem
+        Set Add = New cItem
+        Add.Name = sName
+        Add.Price = cyPrice
+        If IsMissing(vTag) Then
+            Add.Tag = "no tag"
+        Else
+            Add.Tag = vTag
+        End If
+        m_cItems.Add Add, sName
+    End Function
+
+    Public Property Get Item(ByVal vIndex As Variant) As cItem
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems(vIndex)
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get Mark(ByVal nIndex As Integer) As Integer
+        Mark = m_aMarks(nIndex)
+    End Property
+
+    Public Property Let Mark(ByVal nIndex As Integer, ByVal nValue As Integer)
+        m_aMarks(nIndex) = nValue
+    End Property
+
+    Public Sub Change(bFlag As Boolean, bytSmall As Byte, nShort As Integer, lLong As Long, sngSingle As Single, dblDouble As Double, cyMoney As Currency, dDate As Date, sText As String, vAny As Variant, oItem As cItem)
+        bFlag = Not bFlag
+        bytSmall = bytSmall + 1
+        nShort = -nShort
+        lLong = lLong * 2
+        sngSingle = sngSingle / 2
+        dblDouble = dblDouble / 4
+        cyMoney = cyMoney + 0.0001
+        dDate = DateAdd("d", 1, dDate)
+        sText = sText & "!"
+        vAny = TypeName(vAny)
+        Set oItem = m_cItems(1)
+    End Sub
+
+    Public Function Join(ByVal bFlag As Boolean, ByVal bytSmall As Byte, ByVal nShort As Integer, ByVal lLong As Long, ByVal sngSingle As Single, ByVal dblDouble As Double, ByVal cyMoney As Currency, ByVal dDate As Date, ByVal sText As String, ByVal vAny As Variant, ByVal oItem As cItem) As String
+        Join = bFlag & " " & bytSmall & " " & nShort & " " & lLong & " " & sngSingle & " " & dblDouble & " " & cyMoney & " " & Year(dDate) & " " & sText & " " & vAny & " " & oItem.Name
+    End Function
+
+    Public Function Sort(aNumbers() As Long) As Long()
+        Dim aCopy() As Long
+
+        aCopy = aNumbers
+        SortNumbers aCopy(0), UBound(aCopy) + 1, 4, AddressOf pvCompare
+        aNumbers(0) = -1
+        Sort = aCopy
+    End Function
+
+    Public Function Sum(ParamArray aValues() As Variant) As Double
+        Dim vElem As Variant
+
+        For Each vElem In aValues
+            Sum = Sum + vElem
+        Next
+    End Function
+
+    Public Sub Fail(ByVal lNumber As Long)
+        If lNumber = 0 Then
+            Mark(7) = 1
+        End If
+        Err.Raise lNumber, "Shop", "Failed on purpose"
+    End Sub
+
+    Public Function Measure(cList As Collection, ByVal oOther As Object) As String
+        Measure = cList.Count & TypeName(oOther)
+        Set cList = New Collection
+    End Function
+
+    Public Property Get Items() As Long
+        Items = CountItems()
+    End Property
+
+    Public Property Get Path() As String
+        Path = Right$(App.Path, 11) & "|" & App.Title & "|" & App.EXEName
+    End Property
+End Class

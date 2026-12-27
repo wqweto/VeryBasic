@@ -1,0 +1,80 @@
+' Arguments that are left out and ParamArray in calls that are found when the program runs
+Option Explicit
+
+Class cTarget
+    Public Function Both(Optional a As Long = 7, Optional b As String = "x", Optional c As Variant = 5, Optional d As Variant) As String
+        Both = a & b & c & IsMissing(d)
+    End Function
+
+    Public Function Need(a As Long, Optional ByVal b As Double = 1.5) As String
+        Need = a & "/" & b
+    End Function
+
+    Public Function Many(ByVal lFactor As Long, ParamArray aRest() As Variant) As String
+        Dim lIdx As Long
+
+        Many = lFactor & ":"
+        For lIdx = 0 To UBound(aRest)
+            If IsMissing(aRest(lIdx)) Then
+                Many = Many & "-,"
+            Else
+                Many = Many & TypeName(aRest(lIdx)) & ","
+            End If
+        Next
+        If UBound(aRest) >= 0 Then
+            If Not IsMissing(aRest(0)) Then
+                aRest(0) = 77
+            End If
+        End If
+    End Function
+
+    Public Property Let Slot(ParamArray aKeys() As Variant, ByVal sValue As String)
+        Console.WriteLine "Let " & UBound(aKeys) & " " & sValue
+    End Property
+End Class
+
+Sub Main()
+    Dim oTarget As Object
+    Dim lValue As Long
+    Dim vValue As Variant
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    Set oTarget = New cTarget
+    Console.WriteLine oTarget.Both()
+    Console.WriteLine oTarget.Both(, "q")
+    Console.WriteLine oTarget.Both(1, , 3)
+    Console.WriteLine oTarget.Both(, , , 4)
+    Console.WriteLine oTarget.Both(c:=9)
+    Console.WriteLine oTarget.Need(2)
+    Console.WriteLine oTarget.Many(1)
+    lValue = 3
+    vValue = "text"
+    Console.WriteLine oTarget.Many(2, lValue, vValue) & lValue & vValue
+    Console.WriteLine oTarget.Many(3, vValue) & vValue
+    Console.WriteLine oTarget.Many(4, , oTarget, 5#)
+    Console.WriteLine oTarget.Many(5, lValue + 1)
+    oTarget.Slot = "none"
+    oTarget.Slot(1, "b") = "two"
+    For lIdx = 1 To 3
+        pvFail oTarget, lIdx
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub pvFail(oTarget As Object, ByVal lCase As Long)
+    On Error GoTo EH
+    Select Case lCase
+    Case 1
+        Console.WriteLine oTarget.Need(, 2)
+    Case 2
+        Console.WriteLine oTarget.Need()
+    Case 3
+        Console.WriteLine oTarget.Many(lFactor:=1)
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine lCase & " error " & Err.Number
+End Sub

@@ -134,7 +134,7 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         For lIdx = 0 To .LocalCount - 1
             AddText uMessage, .Locals(lIdx).Name
             AddLong uMessage, .Locals(lIdx).DataType
-            AddLong uMessage, Abs(.Locals(lIdx).IsByRef) + 2 * Abs(.Locals(lIdx).IsOptional)
+            AddLong uMessage, Abs(.Locals(lIdx).IsByRef) + 2 * Abs(.Locals(lIdx).IsOptional) + 4 * Abs(.Locals(lIdx).IsParamArray)
             AddLong uMessage, .Locals(lIdx).Role
             AddLong uMessage, .Locals(lIdx).Statement
             AddValue uMessage, .Locals(lIdx).Value
@@ -268,6 +268,7 @@ Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
             lFlags = ReadLong(uMessage)
             .Locals(lIdx).IsByRef = ((lFlags And 1) <> 0)
             .Locals(lIdx).IsOptional = ((lFlags And 2) <> 0)
+            .Locals(lIdx).IsParamArray = ((lFlags And 4) <> 0)
             .Locals(lIdx).Role = ReadLong(uMessage)
             .Locals(lIdx).Statement = ReadLong(uMessage)
             .Locals(lIdx).Value = ReadValue(uMessage)

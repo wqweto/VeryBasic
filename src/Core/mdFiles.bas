@@ -117,6 +117,10 @@ Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFil
     Next
 End Function
 
+Public Sub DeleteTemporaryFile(sFile As String)
+    Call DeleteFile(StrPtr(sFile))
+End Sub
+
 '--- a file of the standard library, which is not on the disk
 Public Function IsLibraryFile(sFile As String) As Boolean
     IsLibraryFile = (LCase$(Left$(sFile, Len(STR_LIBRARY_FOLDER))) = STR_LIBRARY_FOLDER)

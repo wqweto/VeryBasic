@@ -3,7 +3,7 @@ Attribute VB_Name = "mdBuild"
 '
 ' VeryBasic
 '
-' Makes an EXE from a compiled program and a stub
+' Makes an EXE or a DLL from a compiled program and a stub
 '
 '=========================================================================
 Option Explicit
@@ -21,15 +21,29 @@ Public Type UcsBuildOptions
 End Type
 
 '=========================================================================
+' API
+'=========================================================================
+
+Private Declare Sub MD5Final Lib "advapi32" (ByVal lpContext As LongPtr)
+Private Declare Sub MD5Init Lib "advapi32" (ByVal lpContext As LongPtr)
+Private Declare Sub MD5Update Lib "advapi32" (ByVal lpContext As LongPtr, ByVal lpInput As LongPtr, ByVal lSize As Long)
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
 Private Const STR_PROGRAM_STUB          As String = "stub.exe"
 Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
+Private Const STR_LIBRARY_STUB          As String = "stub.dll"
+Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
+Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
+Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
+Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
+Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
 
 '=========================================================================
 ' Functions
@@ -41,21 +55,27 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     Dim cFunctions      As Collection
     Dim lCallbacks      As Long
     Dim sSource         As String
+    Dim sExtension      As String
+    Dim sStub           As String
     Dim sOutput         As String
     Dim baStub()        As Byte
+    Dim sLibrary        As String
+    Dim lMethods        As Long
     Dim uMessage        As UcsMessage
     Dim baImage()       As Byte
 
     oCompiler.frGetProgram uPackage.Program
     sSource = GetFullPath(uPackage.Program.Files(1))
+    sExtension = IIf(uOptions.IsLibrary, STR_LIBRARY_EXTENSION, STR_PROGRAM_EXTENSION)
+    sStub = IIf(uOptions.IsLibrary, STR_LIBRARY_STUB, STR_PROGRAM_STUB)
     sOutput = uOptions.Output
     If LenB(sOutput) = 0 Then
-        sOutput = pvReplaceExtension(sSource, STR_PROGRAM_EXTENSION)
+        sOutput = pvReplaceExtension(sSource, sExtension)
     ElseIf InStr(Mid$(sOutput, InStrRev(sOutput, "\") + 1), ".") = 0 Then
-        sOutput = sOutput & STR_PROGRAM_EXTENSION
+        sOutput = sOutput & sExtension
     End If
-    If Not pvReadStub(STR_PROGRAM_STUB, baStub) Then
-        sText = Replace(STR_ERR_NO_STUB, "%1", STR_PROGRAM_STUB)
+    If Not pvReadStub(sStub, baStub) Then
+        sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
         Exit Function
     End If
     InitResources
@@ -75,9 +95,15 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     pvRemoveUnused uPackage.Program
     Set cFunctions = New Collection
     pvCollectNative uPackage.Program, cFunctions, lCallbacks
+    If uOptions.IsLibrary Then
+        sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
+        If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
+            Exit Function
+        End If
+    End If
     WritePackage uMessage, uPackage
     AddResource RT_RCDATA, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size
-    If Not LinkProgram(baStub, cFunctions, lCallbacks, uOptions.IsWindowed, baImage, sText) Then
+    If Not LinkProgram(baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText) Then
         sText = Replace(STR_ERR_LINK, "%1", sText)
         Exit Function
     End If
@@ -271,4 +297,180 @@ Private Function pvNumberFunction(sCall As String, cFunctions As Collection) As 
         aParts(2) = lIdx
     End If
     pvNumberFunction = Join(aParts, "|")
+End Function
+
+'--- the classes that other programs can use, and a type library with them. Methods is the largest number of methods
+'--- in a class
+Private Function pvShareClasses(uPackage As UcsPackage, sLibrary As String, lMethods As Long, sText As String) As Boolean
+    Dim lIdx            As Long
+    Dim sFile           As String
+    Dim baData()        As Byte
+    Dim hResult         As Long
+
+    uPackage.LibraryName = pvGetLibraryName(pvReplaceExtension(sLibrary, vbNullString))
+    uPackage.LibraryId = pvMakeGuid(uPackage.LibraryName)
+    ReDim uPackage.Classes(0 To UBound(uPackage.Program.Types)) As UcsSharedClassType
+    For lIdx = LNG_TYPE_FIRST To UBound(uPackage.Program.Types)
+        If uPackage.Program.Types(lIdx).Kind = ucsKndClass And uPackage.Program.Types(lIdx).IsExposed Then
+            uPackage.ClassCount = uPackage.ClassCount + 1
+            pvAddSharedClass uPackage, uPackage.Classes(uPackage.ClassCount), lIdx
+            If uPackage.Classes(uPackage.ClassCount).MemberCount > lMethods Then
+                lMethods = uPackage.Classes(uPackage.ClassCount).MemberCount
+            End If
+        End If
+    Next
+    If uPackage.ClassCount = 0 Then
+        sText = STR_ERR_NO_CLASSES
+        Exit Function
+    End If
+    For lIdx = 1 To uPackage.ClassCount
+        If Not pvDescribeClass(uPackage, lIdx, sText) Then
+            Exit Function
+        End If
+    Next
+    '--- the name of the output keeps two builds at the same time apart
+    baData = sLibrary & uPackage.LibraryId & Timer
+    If SaveTemporaryFile(baData, ".tlb", sFile) Then
+        hResult = SaveTypeLibrary(uPackage, sFile)
+        If hResult = 0 And ReadBinaryFile(sFile, baData) Then
+            AddResource -1, 1, baData, UBound(baData) + 1, KindName:=STR_TYPE_LIBRARY
+            pvShareClasses = True
+        End If
+        DeleteTemporaryFile sFile
+    End If
+    If Not pvShareClasses Then
+        sText = Replace(STR_ERR_TYPE_LIBRARY, "%1", Hex$(hResult))
+    End If
+End Function
+
+'--- the name of a library follows the same rules as other names
+Private Function pvGetLibraryName(sName As String) As String
+    Dim lIdx            As Long
+
+    pvGetLibraryName = sName
+    For lIdx = 1 To Len(sName)
+        If Not Mid$(sName, lIdx, 1) Like "[0-9A-Za-z_]" Then
+            Mid$(pvGetLibraryName, lIdx, 1) = "_"
+        End If
+    Next
+    If Not pvGetLibraryName Like "[A-Za-z]*" Then
+        pvGetLibraryName = "Lib" & pvGetLibraryName
+    End If
+End Function
+
+Private Sub pvAddSharedClass(uPackage As UcsPackage, uClass As UcsSharedClassType, ByVal lType As Long)
+    Dim lIdx            As Long
+    Dim lMember         As Long
+    Dim lFirst          As Long
+    Dim eSlot           As UcsDataTypeEnum
+
+    With uPackage.Program.Types(lType)
+        uClass.DataType = lType
+        uClass.Name = .Name
+        uClass.IsCreatable = Not .IsNotCreatable
+        uClass.ClassId = pvMakeGuid(uPackage.LibraryName & "." & .Name)
+        For lIdx = 1 To .MethodCount
+            If .Methods(lIdx).IsPublic Then
+                '--- both parts of a property have the same number
+                For lFirst = 1 To lIdx - 1
+                    If .Methods(lFirst).IsPublic And StrComp(.Methods(lFirst).Name, .Methods(lIdx).Name, vbTextCompare) = 0 Then
+                        Exit For
+                    End If
+                Next
+                lMember = lFirst
+                If .Methods(lIdx).IsEnumerator Then
+                    lMember = -4
+                ElseIf .Methods(lIdx).IsDefault Or .Methods(lFirst).IsDefault Then
+                    lMember = 0
+                End If
+                pvAddSharedMember uClass, lMember, lIdx, .Methods(lIdx).Kind
+            End If
+        Next
+        For lIdx = 1 To .FieldCount
+            If .Fields(lIdx).IsPublic Then
+                lMember = LNG_FIELD_ID + lIdx
+                eSlot = GetSlotType(uPackage.Program.Types, .Fields(lIdx).DataType)
+                pvAddSharedMember uClass, lMember, lMember, ucsMbrGet
+                If eSlot <> ucsTypObj Then
+                    pvAddSharedMember uClass, lMember, lMember, ucsMbrLet
+                End If
+                If eSlot = ucsTypObj Or eSlot = ucsTypVar Then
+                    pvAddSharedMember uClass, lMember, lMember, ucsMbrSet
+                End If
+            End If
+        Next
+    End With
+End Sub
+
+Private Sub pvAddSharedMember(uClass As UcsSharedClassType, ByVal lMember As Long, ByVal lTarget As Long, ByVal eKind As UcsMemberEnum)
+    ReDim Preserve uClass.Members(0 To uClass.MemberCount) As Long
+    ReDim Preserve uClass.Targets(0 To uClass.MemberCount) As Long
+    ReDim Preserve uClass.Kinds(0 To uClass.MemberCount) As UcsMemberEnum
+    uClass.Members(uClass.MemberCount) = lMember
+    uClass.Targets(uClass.MemberCount) = lTarget
+    uClass.Kinds(uClass.MemberCount) = eKind
+    uClass.MemberCount = uClass.MemberCount + 1
+End Sub
+
+'--- the id of its interface changes with any change of the methods, so programs that were compiled with the old ones
+'--- do not call the wrong method
+Private Function pvDescribeClass(uPackage As UcsPackage, ByVal lClass As Long, sText As String) As Boolean
+    Dim sMembers        As String
+    Dim lSlot           As Long
+    Dim uMember         As UcsProcedure
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+
+    sMembers = uPackage.LibraryName & "." & uPackage.Classes(lClass).Name
+    For lSlot = 0 To uPackage.Classes(lClass).MemberCount - 1
+        GetSharedMember uPackage, lClass, lSlot, uMember
+        sMembers = sMembers & "|" & uPackage.Classes(lClass).Members(lSlot) & " " & uPackage.Classes(lClass).Kinds(lSlot) & " " & uMember.Name
+        For lIdx = 0 To UBound(uMember.Locals)
+            eType = uMember.Locals(lIdx).DataType
+            If lIdx < uMember.ParamCount Or lIdx = uMember.ResultSlot Then
+                If Not pvIsSharedType(uPackage, eType) Then
+                    sText = Replace(Replace(STR_ERR_SHARED_TYPE, "%1", uPackage.Classes(lClass).Name & "." & uMember.Name), "%2", FormatTypeName(uPackage.Program.Types, eType))
+                    Exit Function
+                End If
+                sMembers = sMembers & "," & FormatTypeName(uPackage.Program.Types, eType) & Abs(uMember.Locals(lIdx).IsByRef) & Abs(uMember.Locals(lIdx).IsOptional) & Abs(uMember.Locals(lIdx).IsParamArray)
+            End If
+        Next
+    Next
+    uPackage.Classes(lClass).InterfaceId = pvMakeGuid(sMembers)
+    pvDescribeClass = True
+End Function
+
+Private Function pvIsSharedType(uPackage As UcsPackage, ByVal eType As UcsDataTypeEnum) As Boolean
+    Select Case GetSlotType(uPackage.Program.Types, eType)
+    Case ucsTypRec
+        pvIsSharedType = False
+    Case ucsTypArr
+        pvIsSharedType = (uPackage.Program.Types(eType).DimCount = 0)
+        If pvIsSharedType Then
+            pvIsSharedType = pvIsSharedType(uPackage, uPackage.Program.Types(eType).ElementType)
+        End If
+    Case Else
+        pvIsSharedType = True
+    End Select
+End Function
+
+'--- the same text gives the same GUID on any computer
+Private Function pvMakeGuid(sText As String) As String
+    Dim baContext(0 To 103) As Byte
+    Dim sUpper          As String
+    Dim lIdx            As Long
+    Dim sHex            As String
+
+    sUpper = UCase$(sText)
+    Call MD5Init(VarPtr(baContext(0)))
+    Call MD5Update(VarPtr(baContext(0)), StrPtr(sUpper), LenB(sUpper))
+    Call MD5Final(VarPtr(baContext(0)))
+    '--- the result is after a state of 88 bytes
+    For lIdx = 88 To 103
+        sHex = sHex & Right$("0" & Hex$(baContext(lIdx)), 2)
+    Next
+    '--- the version and the variant of a GUID made from a name
+    Mid$(sHex, 13, 1) = "3"
+    Mid$(sHex, 17, 1) = Mid$("89AB", (baContext(96) And 3) + 1, 1)
+    pvMakeGuid = "{" & Left$(sHex, 8) & "-" & Mid$(sHex, 9, 4) & "-" & Mid$(sHex, 13, 4) & "-" & Mid$(sHex, 17, 4) & "-" & Mid$(sHex, 21) & "}"
 End Function

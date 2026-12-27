@@ -37,11 +37,13 @@ Private m_lStartBlock               As Long
 
 Public Sub ParseSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiagnostics)
     Dim uEmpty          As UcsSyntaxTree
+    Dim lFirst          As Long
 
     m_uTree = uEmpty
     m_uDiags = uDiags
+    lFirst = m_uDiags.Count + 1
     ScanSource sText, m_uTree, m_uDiags
-    ApplyConditions m_uTree, m_uDiags
+    ApplyConditions m_uTree, m_uDiags, lFirst
     ReDim m_uTree.Nodes(0 To 1024) As UcsNode
     m_lToken = 1
     m_bFailed = False

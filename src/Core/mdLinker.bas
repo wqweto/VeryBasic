@@ -59,6 +59,7 @@ Private Const LNG_PART_RELOC            As Long = 3
 Private Const LNG_SECTION_NONE          As Long = 0
 Private Const LNG_SECTION_ABSOLUTE      As Long = -1
 Private Const LNG_SECTION_IMPORT        As Long = -2
+Private Const LNG_SECTION_STUB          As Long = -3
 '--- the object with the code that the linker adds
 Private Const LNG_OBJECT_EXTRA          As Long = 0
 
@@ -144,8 +145,10 @@ Private m_lImportSize               As Long
 Private m_lExportTable              As Long
 Private m_lExportSize               As Long
 Private m_sError                    As String
-'--- for a program: its stub, the resources that come first, the section that has to be the first one of its part
+'--- for a program: its stub, the resources that come first, the section that has to be the first one of its part.
+'--- A DLL has a name for its table of exports
 Private m_bProgram                  As Boolean
+Private m_sLibrary                  As String
 Private m_uStub                     As UcsBufferType
 Private m_lImageBase                As Long
 Private m_lStubEnd                  As Long
@@ -302,8 +305,8 @@ Public Function ResolveObjectFiles(sText As String) As Boolean
 End Function
 
 '--- the bytes of a program from a stub, whose resources are replaced, and from the object files. Functions has the
-'--- names of the ones that the program calls, in the order of their numbers
-Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lCallbacks As Long, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
+'--- names of the ones that the program calls, in the order of their numbers. Library is the name of a DLL
+Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lCallbacks As Long, ByVal lMethods As Long, ByVal IsWindowed As Boolean, sLibrary As String, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
     Dim uResources      As UcsBufferType
 
@@ -315,8 +318,9 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_lImageBase = pvGetLong(m_uStub, pvGetStubHeader() + 52)
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + 12)
     WriteResources m_lStart, uResources.Data, uResources.Size
-    If cFunctions.Count > 0 Or lCallbacks > 0 Then
-        pvAddNativeSections cFunctions, lCallbacks
+    m_sLibrary = sLibrary
+    If cFunctions.Count > 0 Or lCallbacks > 0 Or LenB(sLibrary) <> 0 Then
+        pvAddNativeSections cFunctions, lCallbacks, lCallbacks + lMethods
     End If
     m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)
     pvPlaceSections
@@ -740,7 +744,7 @@ Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
 End Function
 
 '--- the data that mdNative expects in a built file, and the code of the callbacks
-Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long)
+Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long, ByVal lCount As Long)
     Dim lData           As Long
     Dim lCode           As Long
     Dim lIdx            As Long
@@ -748,30 +752,83 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
     Dim lEntries        As Long
     Dim vElem           As Variant
 
-    lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * (LNG_NATIVE_HEADER + cFunctions.Count + 4 * lCallbacks) * 4, "0"))
+    lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * (LNG_NATIVE_HEADER + cFunctions.Count + 4 * lCount) * 4, "0"))
     m_lHeadSection = m_aSymbols(lData).Section
     pvUseSection m_lHeadSection
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * 4, cFunctions.Count
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * 4, lCallbacks
     lIdx = LNG_NATIVE_HEADER
     For Each vElem In cFunctions
         pvAddFixup m_lHeadSection, lIdx * 4, IMAGE_REL_I386_DIR32, pvFindName(CStr(vElem))
         lIdx = lIdx + 1
     Next
-    If lCallbacks = 0 Then
+    If LenB(m_sLibrary) <> 0 Then
+        pvAddLibraryCode lData
+    End If
+    If lCount = 0 Then
         Exit Sub
     End If
-    lEntries = lCallbacks * LNG_ENTRY_SIZE
-    For lIdx = 0 To lCallbacks - 1
+    lEntries = lCount * LNG_ENTRY_SIZE
+    For lIdx = 0 To lCount - 1
         sCode = sCode & GetEntryCode((LNG_NATIVE_HEADER + cFunctions.Count) * 4 + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
     Next
     lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode(0))
     pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * 4, IMAGE_REL_I386_DIR32, lCode
-    For lIdx = 0 To lCallbacks - 1
+    For lIdx = 0 To lCount - 1
         pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 1, IMAGE_REL_I386_DIR32, lData
     Next
     For Each vElem In Array(14, 35, 60)
         pvAddFixup m_aSymbols(lCode).Section, lEntries + vElem, IMAGE_REL_I386_DIR32, lData
     Next
+End Sub
+
+'--- the functions that Windows calls in a DLL. The first call starts the stub with its own DllGetClassObject, which
+'--- needs no real class for that. Then the stub sets the addresses that these functions jump to
+Private Sub pvAddLibraryCode(ByVal lData As Long)
+    Dim sCode           As String
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+    Dim lOffset         As Long
+    Dim lCode           As Long
+    Dim lSection        As Long
+    Dim lGuid           As Long
+
+    '--- mov [started], 1 / push 0 / push esp / push guid / push guid / call original / pop eax / ret
+    sCode = "C70500000000010000006A005468000000006800000000E80000000058C3CCCC"
+    '--- mov eax, E_UNEXPECTED / ret, until the stub has set its own addresses
+    For Each vElem In Array("0C", "08", "00", "00")
+        sCode = sCode & "B8FFFF0080C2" & vElem & "00"
+    Next
+    '--- cmp [started], 0 / jne ready / call start / ready: jmp [handler]
+    For lIdx = 0 To 3
+        sCode = sCode & "833D00000000007505E8" & Right$("0" & Hex$(256 - (14 + 64 + lIdx * 24)), 2) & "FFFFFFFF2500000000CCCCCCCC"
+    Next
+    '--- mov eax, [started] / ret
+    sCode = sCode & "A100000000C3"
+    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode)
+    lSection = m_aSymbols(lCode).Section
+    pvUseSection lSection
+    lGuid = pvAddExtraSection(vbNullString, LNG_PART_CONST, "0000000000000000C000000000000046")
+    lOffset = LNG_NATIVE_STARTED * 4
+    pvAddPlaceFixup lSection, 2, lOffset, lData
+    pvAddPlaceFixup lSection, 14, 0, lGuid
+    pvAddPlaceFixup lSection, 19, 0, lGuid
+    pvAddFixup lSection, 24, IMAGE_REL_I386_REL32, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport("DllGetClassObject"), IMAGE_SYM_CLASS_STATIC)
+    For lIdx = 0 To 3
+        pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + (LNG_NATIVE_HANDLERS + lIdx) * 4, 32 + lIdx * 8
+        pvAddFixup m_lHeadSection, (LNG_NATIVE_HANDLERS + lIdx) * 4, IMAGE_REL_I386_DIR32, lCode
+        pvAddPlaceFixup lSection, 64 + lIdx * 24 + 2, lOffset, lData
+        pvAddPlaceFixup lSection, 64 + lIdx * 24 + 16, (LNG_NATIVE_HANDLERS + lIdx) * 4, lData
+        pvAddSymbol CStr(Split("DllGetClassObject DllInstall DllRegisterServer DllUnregisterServer")(lIdx)), LNG_OBJECT_EXTRA, lSection, 64 + lIdx * 24, IMAGE_SYM_CLASS_EXTERNAL
+    Next
+    pvAddPlaceFixup lSection, 161, lOffset, lData
+    pvAddSymbol "DllCanUnloadNow", LNG_OBJECT_EXTRA, lSection, 160, IMAGE_SYM_CLASS_EXTERNAL
+End Sub
+
+'--- the address of a place in the section of the symbol
+Private Sub pvAddPlaceFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lPlace As Long, ByVal lSymbol As Long)
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(lSection).Start + lOffset, lPlace
+    pvAddFixup lSection, lOffset, IMAGE_REL_I386_DIR32, lSymbol
 End Sub
 
 '--- sections that are needed
@@ -852,6 +909,8 @@ Private Sub pvPlaceSections()
     pvPlacePart LNG_PART_CONST, Uninitialized:=False
     If Not m_bProgram Then
         pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+    End If
+    If Not m_bProgram Or LenB(m_sLibrary) <> 0 Then
         pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
     pvFinishPart LNG_PART_CONST
@@ -907,6 +966,8 @@ Private Function pvGetSymbolAddress(ByVal lSymbol As Long) As Long
             pvGetSymbolAddress = m_aSections(.Section).Address + .Value
         ElseIf .Section = LNG_SECTION_IMPORT Then
             pvGetSymbolAddress = m_aImports(.Value).Address
+        ElseIf .Section = LNG_SECTION_STUB Then
+            pvGetSymbolAddress = .Value
         End If
     End With
 End Function
@@ -946,6 +1007,10 @@ Private Sub pvApplyFixups()
         End Select
     Next
     If Not m_bProgram Then
+        pvAddRelocations aPlaces, lPlaces
+    ElseIf pvGetLong(m_uStub, pvGetStubHeader() + 160) <> 0 Then
+        '--- the ones of the stub, then those of the new sections
+        pvAddData m_aParts(LNG_PART_RELOC).Buffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + 160)), pvGetLong(m_uStub, pvGetStubHeader() + 164)
         pvAddRelocations aPlaces, lPlaces
     End If
 End Sub
@@ -1065,7 +1130,7 @@ Private Function pvHasText(cTexts As Collection, sText As String) As Boolean
     Next
 End Function
 
-'--- all public functions and variables, so the DLL is the same whichever of them are declared
+'--- all public functions, so the DLL is the same whichever of them are declared. A program exports only its own
 Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     Dim aNames()        As String
     Dim aAddresses()    As Long
@@ -1076,7 +1141,7 @@ Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     ReDim aNames(0 To m_lSymbols) As String
     ReDim aAddresses(0 To m_lSymbols) As Long
     For lIdx = 1 To m_lSymbols
-        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 And (Not m_bProgram Or m_aSymbols(lIdx).Object = LNG_OBJECT_EXTRA) Then
             If m_aSections(m_aSymbols(lIdx).Section).IsUsed And m_aSections(m_aSymbols(lIdx).Section).Part = LNG_PART_CODE Then
                 pvInsertName aNames, aAddresses, lCount, m_aSymbols(lIdx).Name, pvGetSymbolAddress(lIdx)
                 lCount = lCount + 1
@@ -1088,7 +1153,7 @@ Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     m_lExportTable = lBase + lTable
     pvAddZeros uBuffer, 40 + lCount * 10
     pvSetLong uBuffer, lTable + 12, lBase + uBuffer.Size
-    pvAddText uBuffer, "objects.dll"
+    pvAddText uBuffer, IIf(m_bProgram, m_sLibrary, "objects.dll")
     pvSetLong uBuffer, lTable + 16, 1
     pvSetLong uBuffer, lTable + 20, lCount
     pvSetLong uBuffer, lTable + 24, lCount
@@ -1245,6 +1310,16 @@ Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boole
         pvSetLong uImage, lHeader + 128, m_lImportTable
         pvSetLong uImage, lHeader + 132, m_lImportSize
     End If
+    If m_aParts(LNG_PART_RELOC).Size > 0 Then
+        pvAddProgramSection uImage, lPlace, ".reloc", m_aParts(LNG_PART_RELOC).Buffer, m_aParts(LNG_PART_RELOC).Address, m_aParts(LNG_PART_RELOC).Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_DISCARDABLE
+        pvSetLong uImage, lHeader + 160, m_aParts(LNG_PART_RELOC).Address
+        pvSetLong uImage, lHeader + 164, m_aParts(LNG_PART_RELOC).Size
+    End If
+    If LenB(m_sLibrary) <> 0 Then
+        pvSetLong uImage, lHeader + 120, m_lExportTable
+        pvSetLong uImage, lHeader + 124, m_lExportSize
+        bWindowed = True
+    End If
     '--- the times of the DLLs on the computer where the stub was made
     pvSetLong uImage, lHeader + 208, 0
     pvSetLong uImage, lHeader + 212, 0
@@ -1315,6 +1390,23 @@ Private Function pvFindStubPlace(ByVal lAddress As Long) As Long
             Exit For
         End If
         lSection = lSection + 40
+    Next
+End Function
+
+Private Function pvFindStubExport(sName As String) As Long
+    Dim lTable          As Long
+    Dim lNames          As Long
+    Dim lIdx            As Long
+    Dim lOrdinal        As Long
+
+    lTable = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + 120))
+    lNames = pvFindStubPlace(pvGetLong(m_uStub, lTable + 32))
+    For lIdx = 0 To pvGetLong(m_uStub, lTable + 24) - 1
+        If pvGetText(m_uStub, pvFindStubPlace(pvGetLong(m_uStub, lNames + lIdx * 4)), Len(sName) + 1) = sName Then
+            lOrdinal = pvGetWord(m_uStub, pvFindStubPlace(pvGetLong(m_uStub, lTable + 36)) + lIdx * 2)
+            pvFindStubExport = pvGetLong(m_uStub, pvFindStubPlace(pvGetLong(m_uStub, lTable + 28)) + lOrdinal * 4)
+            Exit For
+        End If
     Next
 End Function
 

@@ -8,9 +8,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'run-program.ps1')
 $sRoot = Split-Path $PSScriptRoot
 $sBin = Join-Path $sRoot 'bin'
+$sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
+if (-not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
 $aProjects = @(
     @{ Project = 'src\Cli\veb.vbp'; Output = 'veb.exe'; Subsystem = 3 }
     @{ Project = 'src\Stub\stub.vbp'; Output = 'stub.exe'; Subsystem = 3 }
+    @{ Project = 'src\Stub\library.vbp'; Output = 'stub.dll'; Subsystem = 2 }
 )
 
 function Get-Subsystem([string]$Path) {
@@ -43,12 +46,17 @@ foreach ($oItem in $aProjects) {
         throw "Compile failed: $($oItem.Project)"
     }
     if ((Get-Subsystem $sOutput) -ne $oItem.Subsystem) { throw "Wrong subsystem: $sOutput" }
+    if ($sOutput -like '*.dll') {
+        #--- VB6 registers each DLL that it makes, but nobody uses the class of the stub
+        $oResult = Invoke-Program $sRegister "/u /s `"$sOutput`"" $sBin
+        if ($oResult.Exit -ne '0') { Write-Host "Cannot remove the registration of $sOutput" }
+    }
 }
 
 if (-not $NoTest) {
     #--- independent checks run at the same time, each in its own process
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1', 'test\check-build.ps1') {
+    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1', 'test\check-build.ps1', "test\check-library.ps1 -Vb6 '$Vb6'") {
         $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true
