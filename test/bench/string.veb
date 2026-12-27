@@ -1,0 +1,17 @@
+'--- short strings
+Private Function GetText(sText As String, ByVal lIndex As Long) As String
+    GetText = sText & lIndex
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lCount As Long
+    Dim sText As String
+
+    For lIdx = 1 To 1000000
+        sText = GetText("Item ", lIdx)
+        If sText = "Item 77" Then lCount = lCount + 1
+        If sText < "Item 5" Then lCount = lCount + 1
+    Next
+    Console.WriteLine lCount
+End Sub

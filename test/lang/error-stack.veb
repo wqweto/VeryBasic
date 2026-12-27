@@ -1,0 +1,10 @@
+Private m_lDepth As Long
+
+Private Sub Recurse()
+    m_lDepth = m_lDepth + 1
+    Recurse
+End Sub
+
+Sub Main()
+    Recurse
+End Sub

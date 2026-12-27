@@ -1,0 +1,6 @@
+args: run error-overflow.veb
+exit: 1
+--- output
+count 256
+--- error
+error-overflow.veb(8,5): error 6: Overflow

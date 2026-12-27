@@ -1,0 +1,8 @@
+Sub Main()
+    Dim lValue As Long
+    Dim sText As String
+
+    sText = "12a"
+    Console.WriteLine "before"
+    If lValue = 0 Then lValue = sText
+End Sub

@@ -3,7 +3,7 @@ Attribute VB_Name = "mdConsole"
 '
 ' VeryBasic
 '
-' Unicode output to the console, or to a file or pipe when redirected
+' Unicode input and output, for the console or for files and pipes
 '
 '=========================================================================
 Option Explicit
@@ -16,12 +16,16 @@ DefObj A-Z
 '--- for GetStdHandle
 Private Const STD_ERROR_HANDLE              As Long = -12
 Private Const STD_OUTPUT_HANDLE             As Long = -11
+Private Const STD_INPUT_HANDLE              As Long = -10
 '--- for WideCharToMultiByte
 Private Const CP_UTF8                       As Long = 65001
 
+Private Declare Function GetConsoleCP Lib "kernel32" () As Long
 Private Declare Function GetConsoleMode Lib "kernel32" (ByVal hConsoleHandle As LongPtr, lpMode As Long) As Long
 Private Declare Function GetConsoleOutputCP Lib "kernel32" () As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
+Private Declare Function ReadConsole Lib "kernel32" Alias "ReadConsoleW" (ByVal hConsoleInput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfCharsToRead As Long, lpNumberOfCharsRead As Long, ByVal pInputControl As LongPtr) As Long
+Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
 Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
 Private Declare Function WriteConsole Lib "kernel32" Alias "WriteConsoleW" (ByVal hConsoleOutput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfCharsToWrite As Long, lpNumberOfCharsWritten As Long, ByVal lpReserved As LongPtr) As Long
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
@@ -31,6 +35,11 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 '=========================================================================
 
 Private Const LNG_CONSOLE_CHUNK         As Long = 8000
+Private Const LNG_INPUT_CHUNK           As Long = 4096
+
+Private m_baInput()                 As Byte
+Private m_lInputPos                 As Long
+Private m_lInputSize                As Long
 
 '=========================================================================
 ' Functions
@@ -43,6 +52,83 @@ End Sub
 Public Sub WriteErrorOutput(sText As String)
     pvWriteText STD_ERROR_HANDLE, sText
 End Sub
+
+'--- returns False at the end of the input
+Public Function ReadInputLine(sText As String) As Boolean
+    Dim hInput          As LongPtr
+    Dim lMode           As Long
+
+    hInput = GetStdHandle(STD_INPUT_HANDLE)
+    If GetConsoleMode(hInput, lMode) <> 0 Then
+        ReadInputLine = pvReadConsoleLine(hInput, sText)
+    Else
+        ReadInputLine = pvReadFileLine(hInput, sText)
+    End If
+End Function
+
+Private Function pvReadConsoleLine(ByVal hInput As LongPtr, sText As String) As Boolean
+    Dim sBuffer         As String
+    Dim lRead           As Long
+
+    sText = vbNullString
+    Do
+        sBuffer = String$(LNG_INPUT_CHUNK, 0)
+        If ReadConsole(hInput, StrPtr(sBuffer), Len(sBuffer), lRead, 0) = 0 Or lRead = 0 Then
+            Exit Do
+        End If
+        pvReadConsoleLine = True
+        sText = sText & Left$(sBuffer, lRead)
+    Loop While Right$(sText, 1) <> vbLf
+    '--- Ctrl+Z at the start of a line ends the input
+    If Left$(sText, 1) = ChrW$(26) Then
+        pvReadConsoleLine = False
+    End If
+    sText = pvTrimLineBreak(sText)
+End Function
+
+Private Function pvReadFileLine(ByVal hInput As LongPtr, sText As String) As Boolean
+    Dim baLine()        As Byte
+    Dim lSize           As Long
+    Dim lCodePage       As Long
+
+    ReDim baLine(0 To LNG_INPUT_CHUNK - 1) As Byte
+    Do
+        If m_lInputPos = m_lInputSize Then
+            If m_lInputSize = 0 Then
+                ReDim m_baInput(0 To LNG_INPUT_CHUNK - 1) As Byte
+            End If
+            m_lInputPos = 0
+            If ReadFile(hInput, VarPtr(m_baInput(0)), LNG_INPUT_CHUNK, m_lInputSize, 0) = 0 Then
+                m_lInputSize = 0
+            End If
+            If m_lInputSize = 0 Then
+                Exit Do
+            End If
+        End If
+        If lSize > UBound(baLine) Then
+            ReDim Preserve baLine(0 To 2 * lSize - 1) As Byte
+        End If
+        baLine(lSize) = m_baInput(m_lInputPos)
+        lSize = lSize + 1
+        m_lInputPos = m_lInputPos + 1
+    Loop While baLine(lSize - 1) <> 10
+    lCodePage = GetConsoleCP()
+    If lCodePage = 0 Then
+        lCodePage = CP_UTF8
+    End If
+    sText = pvTrimLineBreak(DecodeText(lCodePage, baLine, 0, lSize))
+    pvReadFileLine = (lSize > 0)
+End Function
+
+Private Function pvTrimLineBreak(sText As String) As String
+    pvTrimLineBreak = sText
+    If Right$(pvTrimLineBreak, 1) = vbLf Then
+        pvTrimLineBreak = Left$(pvTrimLineBreak, Len(pvTrimLineBreak) - 1)
+    End If
+    If Right$(pvTrimLineBreak, 1) = vbCr Then
+        pvTrimLineBreak = Left$(pvTrimLineBreak, Len(pvTrimLineBreak) - 1)
+    End If
+End Function
 
 Private Sub pvWriteText(ByVal lStdHandle As Long, sText As String)
     Dim hOutput         As LongPtr

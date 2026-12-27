@@ -1,0 +1,4 @@
+Console.WriteLine "Outside"
+
+Sub Main()
+End Sub

@@ -108,6 +108,7 @@ $aOut = @(
     'Option Explicit', 'DefObj A-Z', ''
     $sBar, "' Public enums", $sBar, ''
     'Public Enum UcsDataTypeEnum'
+    '    ucsTypNone = -1'
 )
 for ($lIdx = 0; $lIdx -lt $aTypes.Count; $lIdx++) { $aOut += "    ucsTyp$($aTypes[$lIdx]) = $lIdx" }
 $aOut += 'End Enum', '', 'Public Enum UcsOperandEnum', '    ucsOpdNone = 0'

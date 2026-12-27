@@ -1,0 +1,29 @@
+Private m_lValue As Long
+Private m_lValue As Long
+Private Const LOOP_A = LOOP_B
+Private Const LOOP_B = LOOP_A
+Private Const TOO_BIG As Integer = 40000
+
+Private Sub Change(lValue As Long)
+End Sub
+
+Sub Main()
+    Dim nValue As Integer
+    Dim sText As String
+
+    Change nValue
+    Change
+    Change 1, 2
+    lMissing = 1
+    sText = Change(1)
+    Missing 5
+    Exit For
+    Exit Function
+    TOO_BIG = 5
+    For sText = 1 To 2
+    Next
+    Console.Print "x"
+    nValue = 1 +
+    nValue = nValue(1)
+    If nValue Then
+End Sub

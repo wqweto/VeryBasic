@@ -1,0 +1,60 @@
+'--- precedence, conversions in expressions, constants
+Option Explicit
+
+Private Const SIZE As Long = 10
+Private Const LAST = SIZE * 2 - 1
+Private Const TITLE As String = "Value" & " of " & LAST
+Private Const MASK = &HFF
+Private Const BIG_MASK = &H8000
+Private Const LONG_MASK = &H8000&
+Private Const FLAG As Boolean = Not False
+Private Const LOWEST As Long = -2147483648#
+Private Const LATE = 41
+Private Const EARLY = LATE + 1
+
+Private Function Say(sName As String, ByVal bResult As Boolean) As Boolean
+    Console.Write sName & " "
+    Say = bResult
+End Function
+
+Sub Main()
+    Const LOCAL_SIZE As Integer = SIZE \ 3
+    Dim lA As Long
+    Dim lB As Long
+    Dim nValue As Integer
+    Dim sText As String
+    Dim bValue As Boolean
+
+    Console.WriteLine 2 + 3 * 4 - 10 \ 3 & " " & -2 ^ 2 & " " & 2 ^ 3 ^ 2 & " " & 17 Mod 5 * 2
+    Console.WriteLine 100 / 10 / 5 & " " & 7 \ 2 * 2 & " " & -7 \ 2 & " " & -7 Mod 3 & " " & 2 ^ -1 * 4
+    Console.WriteLine 1 + 2 & 3 + 4 & " " & (1 < 2) & " " & (3 = 3 = True) & " " & ("a" & "b" = "ab")
+    Console.WriteLine (Not 5 = 6) & " " & (True Or False And False) & " " & (True Xor True Or True) & " " & (1 Or 2 Xor 3 And 6)
+    Console.WriteLine (5 Eqv 3) & " " & (5 Imp 3) & " " & (Not 0) & " " & (6 And 3) & " " & (-1 And &HFF&)
+    Console.WriteLine SIZE & " " & LAST & " " & TITLE & " " & MASK & " " & BIG_MASK & " " & LONG_MASK & " " & FLAG & " " & LOWEST & " " & EARLY & " " & LOCAL_SIZE
+    lA = 2.5
+    lB = 3.5
+    nValue = "42"
+    Console.WriteLine lA & " " & lB & " " & nValue & " " & CInt(-2.5) & " " & CLng("&H10") & " " & CByte(True) & " " & CInt(True)
+    Console.WriteLine "1" + "2" & " " & "1" + 2 & " " & 3 * "4" & " " & ("10" < "9") & " " & (10 < "9") & " " & ("a" < "B")
+    '--- both sides are always calculated
+    bValue = Say("left", False) And Say("right", True)
+    bValue = Say("left", True) Or Say("right", True)
+    Console.WriteLine bValue
+    If lA Then sText = "not zero" Else sText = "zero"
+    Console.WriteLine sText
+    If lA = 1 Then
+        Console.WriteLine "one"
+    ElseIf lA = 2 Then
+        Console.WriteLine "two"
+    ElseIf Say("never", True) Then
+        Console.WriteLine "three"
+    Else
+        Console.WriteLine "more"
+    End If
+    If lA = 0 Then Console.WriteLine "a" Else If lB = 4 Then Console.WriteLine "b": Console.WriteLine "c" Else Console.WriteLine "d"
+    sText = "He said ""yes""" & _
+        " twice"
+    Console.WriteLine sText: Console.WriteLine "Tab" & vbTab & "ulator"
+    Console.WriteLine 1E3 & " " & 1.5E+3 * 2 & " " & &O17 & " " & 100000 & " " & 5% + 5& + 5! + 5# + 5@
+    Console.WriteLine CLng(#12/27/2026#) & " " & (#1/1/2024# < #1/2/2024#) & " " & CLng(#3/1/2024# - #2/1/2024#)
+End Sub

@@ -1,0 +1,21 @@
+args: run compile-errors.veb
+vb6: no
+exit: 1
+--- error
+compile-errors.veb(2,9): error 1011: 'm_lValue' is already declared
+compile-errors.veb(3,15): error 1019: Constant expression required
+compile-errors.veb(5,36): error 1020: Constant expression failed: Overflow
+compile-errors.veb(14,12): error 1015: ByRef argument type mismatch, 'Long' expected
+compile-errors.veb(15,5): error 1014: Wrong number of arguments for 'Change'
+compile-errors.veb(16,5): error 1014: Wrong number of arguments for 'Change'
+compile-errors.veb(17,5): error 1010: 'lMissing' is not declared
+compile-errors.veb(18,13): error 1018: 'Change' does not return a value
+compile-errors.veb(19,5): error 1010: 'Missing' is not declared
+compile-errors.veb(20,5): error 1021: 'Exit For' is outside of its block
+compile-errors.veb(21,5): error 1021: 'Exit Function' is outside of its block
+compile-errors.veb(22,5): error 1016: 'TOO_BIG' is not a variable
+compile-errors.veb(23,9): error 1026: For needs a numeric variable
+compile-errors.veb(25,13): error 1010: 'Print' is not declared
+compile-errors.veb(26,17): error 1002: Expected: expression
+compile-errors.veb(27,14): error 1017: 'nValue' is not a procedure
+compile-errors.veb(28,5): error 1022: 'End If' is missing

@@ -1,0 +1,560 @@
+Attribute VB_Name = "mdScanner"
+'=========================================================================
+'
+' VeryBasic
+'
+' Splits source text into tokens. Defines the syntax tree they belong to
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsTokenEnum
+    ucsTokEndOfFile = 0
+    ucsTokEndOfLine
+    ucsTokColon
+    ucsTokName
+    ucsTokKeyword
+    ucsTokLiteral
+    ucsTokInvalid
+    ucsTokOpenParen
+    ucsTokCloseParen
+    ucsTokComma
+    ucsTokDot
+    ucsTokEqual
+    ucsTokNotEqual
+    ucsTokLess
+    ucsTokLessEqual
+    ucsTokGreater
+    ucsTokGreaterEqual
+    ucsTokPlus
+    ucsTokMinus
+    ucsTokMultiply
+    ucsTokDivide
+    ucsTokIntDivide
+    ucsTokPower
+    ucsTokConcat
+End Enum
+
+Public Enum UcsNodeEnum
+    ucsNodModule = 1
+    ucsNodVariable
+    ucsNodConstant
+    ucsNodProcedure
+    ucsNodParameter
+    ucsNodBlock
+    '--- statements
+    ucsNodAssign
+    ucsNodCallStatement
+    ucsNodIf
+    ucsNodBranch
+    ucsNodFor
+    ucsNodDo
+    ucsNodExit
+    ucsNodEnd
+    '--- expressions
+    ucsNodLiteral
+    ucsNodName
+    ucsNodMember
+    ucsNodCall
+    ucsNodParen
+    ucsNodUnary
+    ucsNodBinary
+End Enum
+
+Public Enum UcsNodeFlagEnum
+    ucsFlgByVal = 1
+    ucsFlgUntil = 2
+    ucsFlgTestAtEnd = 4
+    ucsFlgConstant = 8
+End Enum
+
+Public Type UcsToken
+    Kind                As UcsTokenEnum
+    DataType            As UcsDataTypeEnum
+    NameId              As Long
+    Line                As Long
+    Column              As Long
+    Position            As Long
+    Size                As Long
+    Value               As Variant
+End Type
+
+Public Type UcsNode
+    Kind                As UcsNodeEnum
+    Token               As Long
+    EndToken            As Long
+    FirstChild          As Long
+    LastChild           As Long
+    NextNode            As Long
+    NameId              As Long
+    DataType            As UcsDataTypeEnum
+    Operator            As UcsOperatorEnum
+    Flags               As UcsNodeFlagEnum
+    Symbol              As Long
+    Value               As Variant
+End Type
+
+Public Type UcsSyntaxTree
+    Tokens()            As UcsToken
+    TokenCount          As Long
+    Nodes()             As UcsNode
+    NodeCount           As Long
+    Root                As Long
+End Type
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LCID_ENGLISH              As Long = &H409
+
+Private m_sText                     As String
+Private m_aChars()                  As Integer
+Private m_lPos                      As Long
+Private m_lLine                     As Long
+Private m_lLineStart                As Long
+Private m_lRemName                  As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiagnostics)
+    m_sText = sText
+    ReDim m_aChars(1 To Len(sText) + 3) As Integer
+    If LenB(sText) <> 0 Then
+        Call CopyMemory(VarPtr(m_aChars(1)), StrPtr(sText), LenB(sText))
+    End If
+    m_lPos = 1
+    m_lLine = 1
+    m_lLineStart = 1
+    m_lRemName = InternName("Rem")
+    uTree.TokenCount = 0
+    ReDim uTree.Tokens(1 To 1024) As UcsToken
+    Do
+        pvSkipSpace
+        If uTree.TokenCount = UBound(uTree.Tokens) Then
+            ReDim Preserve uTree.Tokens(1 To 2 * uTree.TokenCount) As UcsToken
+        End If
+        uTree.TokenCount = uTree.TokenCount + 1
+        pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
+        If pvIsRemark(uTree) Then
+            pvSkipLine
+            uTree.TokenCount = uTree.TokenCount - 1
+        ElseIf uTree.Tokens(uTree.TokenCount).Kind = ucsTokEndOfFile Then
+            Exit Do
+        End If
+    Loop
+    m_sText = vbNullString
+    Erase m_aChars
+End Sub
+
+Private Function pvIsRemark(uTree As UcsSyntaxTree) As Boolean
+    If uTree.Tokens(uTree.TokenCount).NameId <> m_lRemName Then
+        Exit Function
+    End If
+    If uTree.TokenCount > 1 Then
+        If uTree.Tokens(uTree.TokenCount - 1).Kind > ucsTokColon Then
+            Exit Function
+        End If
+    End If
+    pvIsRemark = True
+End Function
+
+Private Sub pvSkipSpace()
+    Dim lNext           As Long
+
+    Do
+        Select Case m_aChars(m_lPos)
+        Case 9, 32, 160
+            m_lPos = m_lPos + 1
+        Case 39
+            pvSkipLine
+        Case 95
+            '--- line continuation is an underscore after a space with nothing behind it
+            If m_lPos = m_lLineStart Then
+                Exit Do
+            End If
+            If m_aChars(m_lPos - 1) <> 32 And m_aChars(m_lPos - 1) <> 9 Then
+                Exit Do
+            End If
+            lNext = m_lPos + 1
+            Do While m_aChars(lNext) = 32 Or m_aChars(lNext) = 9
+                lNext = lNext + 1
+            Loop
+            If m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10 Then
+                Exit Do
+            End If
+            m_lPos = lNext
+            pvSkipLineBreak
+        Case Else
+            Exit Do
+        End Select
+    Loop
+End Sub
+
+Private Sub pvSkipLine()
+    Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
+        m_lPos = m_lPos + 1
+    Loop
+End Sub
+
+Private Sub pvSkipLineBreak()
+    If m_aChars(m_lPos) = 13 And m_aChars(m_lPos + 1) = 10 Then
+        m_lPos = m_lPos + 2
+    Else
+        m_lPos = m_lPos + 1
+    End If
+    m_lLine = m_lLine + 1
+    m_lLineStart = m_lPos
+End Sub
+
+Private Sub pvScanToken(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim lChar           As Long
+
+    uToken.Line = m_lLine
+    uToken.Column = m_lPos - m_lLineStart + 1
+    uToken.Position = m_lPos
+    uToken.DataType = ucsTypNone
+    uToken.NameId = 0
+    lChar = m_aChars(m_lPos)
+    If m_lPos > Len(m_sText) Then
+        uToken.Kind = ucsTokEndOfFile
+    ElseIf lChar = 13 Or lChar = 10 Then
+        uToken.Kind = ucsTokEndOfLine
+        pvSkipLineBreak
+    ElseIf pvIsNameStart(lChar) Then
+        pvScanName uToken
+    ElseIf pvIsDigit(lChar) Or (lChar = 46 And pvIsDigit(m_aChars(m_lPos + 1))) Then
+        pvScanNumber uToken, uDiags
+    ElseIf lChar = 38 And pvIsRadixPrefix(m_aChars(m_lPos + 1)) Then
+        pvScanRadixNumber uToken, uDiags
+    ElseIf lChar = 34 Then
+        pvScanString uToken, uDiags
+    ElseIf lChar = 35 Then
+        pvScanDate uToken, uDiags
+    Else
+        pvScanSymbol uToken, uDiags
+    End If
+    uToken.Size = m_lPos - uToken.Position
+End Sub
+
+Private Sub pvScanName(uToken As UcsToken)
+    Do While pvIsNameStart(m_aChars(m_lPos)) Or pvIsDigit(m_aChars(m_lPos)) Or m_aChars(m_lPos) = 95
+        m_lPos = m_lPos + 1
+    Loop
+    uToken.NameId = InternName(Mid$(m_sText, uToken.Position, m_lPos - uToken.Position))
+    uToken.Kind = ucsTokName
+    If uToken.NameId < ucsKwdMax Then
+        uToken.Kind = ucsTokKeyword
+    End If
+    '--- a type character counts only if nothing that could be an operand is attached to it
+    If pvIsNameStart(m_aChars(m_lPos + 1)) Or pvIsDigit(m_aChars(m_lPos + 1)) Or m_aChars(m_lPos + 1) = 34 Then
+        If m_aChars(m_lPos) <> 36 Then
+            Exit Sub
+        End If
+    End If
+    uToken.DataType = pvScanTypeCharacter()
+End Sub
+
+Private Function pvScanTypeCharacter() As UcsDataTypeEnum
+    pvScanTypeCharacter = ucsTypNone
+    Select Case m_aChars(m_lPos)
+    Case 37
+        pvScanTypeCharacter = ucsTypInt
+    Case 38
+        pvScanTypeCharacter = ucsTypLong
+    Case 33
+        pvScanTypeCharacter = ucsTypSng
+    Case 35
+        pvScanTypeCharacter = ucsTypDbl
+    Case 64
+        pvScanTypeCharacter = ucsTypCur
+    Case 36
+        pvScanTypeCharacter = ucsTypStr
+    End Select
+    If pvScanTypeCharacter <> ucsTypNone Then
+        m_lPos = m_lPos + 1
+    End If
+End Function
+
+Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim bWhole          As Boolean
+    Dim lNext           As Long
+    Dim sNumber         As String
+    Dim dblValue        As Double
+    Dim eType           As UcsDataTypeEnum
+    Dim bValid          As Boolean
+
+    bWhole = True
+    pvSkipDigits
+    If m_aChars(m_lPos) = 46 Then
+        bWhole = False
+        m_lPos = m_lPos + 1
+        pvSkipDigits
+    End If
+    Select Case m_aChars(m_lPos)
+    Case 68, 69, 100, 101
+        lNext = m_lPos + 1
+        If m_aChars(lNext) = 43 Or m_aChars(lNext) = 45 Then
+            lNext = lNext + 1
+        End If
+        If pvIsDigit(m_aChars(lNext)) Then
+            bWhole = False
+            m_lPos = lNext
+            pvSkipDigits
+        End If
+    End Select
+    sNumber = Replace(UCase$(Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)), "D", "E")
+    eType = pvScanTypeCharacter()
+    bValid = (ParseNumber(sNumber, LCID_ENGLISH, dblValue) = ucsErrNone)
+    uToken.Kind = ucsTokLiteral
+    If eType = ucsTypNone Then
+        eType = ucsTypDbl
+        If bWhole And dblValue <= 32767 Then
+            eType = ucsTypInt
+        ElseIf bWhole And dblValue <= 2147483647# Then
+            eType = ucsTypLong
+        End If
+    End If
+    uToken.DataType = eType
+    uToken.Value = 0
+    If bValid Then
+        Select Case eType
+        Case ucsTypInt
+            bValid = (dblValue < 32767.5)
+            If bValid Then
+                uToken.Value = CInt(dblValue)
+            End If
+        Case ucsTypLong
+            bValid = (dblValue < 2147483647.5)
+            If bValid Then
+                uToken.Value = CLng(dblValue)
+            End If
+        Case ucsTypSng
+            bValid = (dblValue < 3.402823E+38)
+            If bValid Then
+                uToken.Value = CSng(dblValue)
+            End If
+        Case ucsTypCur
+            bValid = (dblValue < 922337203685477#)
+            If bValid Then
+                uToken.Value = CCur(dblValue)
+            End If
+        Case ucsTypDbl
+            uToken.Value = dblValue
+        Case Else
+            bValid = False
+        End Select
+    End If
+    If Not bValid Then
+        AddDiagnostic uDiags, ucsErrInvalidNumber, uToken.Line, uToken.Column, Param:=Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)
+    End If
+End Sub
+
+Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim lRadix          As Long
+    Dim lDigit          As Long
+    Dim dblValue        As Double
+    Dim lDigits         As Long
+    Dim eType           As UcsDataTypeEnum
+
+    lRadix = 8
+    If m_aChars(m_lPos + 1) = 72 Or m_aChars(m_lPos + 1) = 104 Then
+        lRadix = 16
+    End If
+    m_lPos = m_lPos + 2
+    Do
+        Select Case m_aChars(m_lPos)
+        Case 48 To 57
+            lDigit = m_aChars(m_lPos) - 48
+        Case 65 To 70
+            lDigit = m_aChars(m_lPos) - 55
+        Case 97 To 102
+            lDigit = m_aChars(m_lPos) - 87
+        Case Else
+            lDigit = lRadix
+        End Select
+        If lDigit >= lRadix Then
+            Exit Do
+        End If
+        If dblValue <= 4294967295# Then
+            dblValue = dblValue * lRadix + lDigit
+        End If
+        lDigits = lDigits + 1
+        m_lPos = m_lPos + 1
+    Loop
+    eType = pvScanTypeCharacter()
+    uToken.Kind = ucsTokLiteral
+    uToken.Value = 0
+    uToken.DataType = eType
+    If lDigits = 0 Or dblValue > 4294967295# Or (eType <> ucsTypNone And eType <> ucsTypInt And eType <> ucsTypLong) Or (eType = ucsTypInt And dblValue > 65535#) Then
+        uToken.DataType = ucsTypLong
+        AddDiagnostic uDiags, ucsErrInvalidNumber, uToken.Line, uToken.Column, Param:=Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)
+        Exit Sub
+    End If
+    If eType = ucsTypNone Then
+        uToken.DataType = ucsTypLong
+        If dblValue <= 65535# Then
+            uToken.DataType = ucsTypInt
+        End If
+    End If
+    If uToken.DataType = ucsTypInt Then
+        If dblValue > 32767 Then
+            dblValue = dblValue - 65536#
+        End If
+        uToken.Value = CInt(dblValue)
+    Else
+        If dblValue > 2147483647# Then
+            dblValue = dblValue - 4294967296#
+        End If
+        uToken.Value = CLng(dblValue)
+    End If
+End Sub
+
+Private Sub pvScanString(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim bClosed         As Boolean
+
+    m_lPos = m_lPos + 1
+    Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
+        If m_aChars(m_lPos) = 34 Then
+            If m_aChars(m_lPos + 1) <> 34 Then
+                bClosed = True
+                Exit Do
+            End If
+            m_lPos = m_lPos + 1
+        End If
+        m_lPos = m_lPos + 1
+    Loop
+    uToken.Kind = ucsTokLiteral
+    uToken.DataType = ucsTypStr
+    uToken.Value = Replace(Mid$(m_sText, uToken.Position + 1, m_lPos - uToken.Position - 1), """""", """")
+    If bClosed Then
+        m_lPos = m_lPos + 1
+    Else
+        AddDiagnostic uDiags, ucsErrOpenString, uToken.Line, uToken.Column
+    End If
+End Sub
+
+Private Sub pvScanDate(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim lNext           As Long
+    Dim sDate           As String
+    Dim dValue          As Date
+
+    lNext = m_lPos + 1
+    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> 35 And m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10
+        lNext = lNext + 1
+    Loop
+    If m_aChars(lNext) <> 35 Then
+        pvScanSymbol uToken, uDiags
+        Exit Sub
+    End If
+    sDate = Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1)
+    m_lPos = lNext + 1
+    If ParseDate(sDate, LCID_ENGLISH, dValue) <> ucsErrNone Then
+        AddDiagnostic uDiags, ucsErrInvalidDate, uToken.Line, uToken.Column, Param:=sDate
+    End If
+    uToken.Kind = ucsTokLiteral
+    uToken.DataType = ucsTypDate
+    uToken.Value = dValue
+End Sub
+
+Private Sub pvScanSymbol(uToken As UcsToken, uDiags As UcsDiagnostics)
+    Dim lChar           As Long
+    Dim lNext           As Long
+
+    lChar = m_aChars(m_lPos)
+    lNext = m_aChars(m_lPos + 1)
+    m_lPos = m_lPos + 1
+    Select Case lChar
+    Case 58
+        uToken.Kind = ucsTokColon
+    Case 40
+        uToken.Kind = ucsTokOpenParen
+    Case 41
+        uToken.Kind = ucsTokCloseParen
+    Case 44
+        uToken.Kind = ucsTokComma
+    Case 46
+        uToken.Kind = ucsTokDot
+    Case 43
+        uToken.Kind = ucsTokPlus
+    Case 45
+        uToken.Kind = ucsTokMinus
+    Case 42
+        uToken.Kind = ucsTokMultiply
+    Case 47
+        uToken.Kind = ucsTokDivide
+    Case 92
+        uToken.Kind = ucsTokIntDivide
+    Case 94
+        uToken.Kind = ucsTokPower
+    Case 38
+        uToken.Kind = ucsTokConcat
+    Case 61
+        uToken.Kind = ucsTokEqual
+        If lNext = 60 Then
+            uToken.Kind = ucsTokLessEqual
+        ElseIf lNext = 62 Then
+            uToken.Kind = ucsTokGreaterEqual
+        End If
+    Case 60
+        uToken.Kind = ucsTokLess
+        If lNext = 61 Then
+            uToken.Kind = ucsTokLessEqual
+        ElseIf lNext = 62 Then
+            uToken.Kind = ucsTokNotEqual
+        End If
+    Case 62
+        uToken.Kind = ucsTokGreater
+        If lNext = 61 Then
+            uToken.Kind = ucsTokGreaterEqual
+        ElseIf lNext = 60 Then
+            uToken.Kind = ucsTokNotEqual
+        End If
+    Case Else
+        uToken.Kind = ucsTokInvalid
+        AddDiagnostic uDiags, ucsErrInvalidCharacter, uToken.Line, uToken.Column, Param:=Mid$(m_sText, uToken.Position, 1)
+    End Select
+    Select Case uToken.Kind
+    Case ucsTokNotEqual, ucsTokLessEqual, ucsTokGreaterEqual
+        m_lPos = m_lPos + 1
+    End Select
+End Sub
+
+Private Sub pvSkipDigits()
+    Do While pvIsDigit(m_aChars(m_lPos))
+        m_lPos = m_lPos + 1
+    Loop
+End Sub
+
+Private Function pvIsDigit(ByVal lChar As Long) As Boolean
+    pvIsDigit = (lChar >= 48 And lChar <= 57)
+End Function
+
+Private Function pvIsNameStart(ByVal lChar As Long) As Boolean
+    Select Case lChar
+    Case 65 To 90, 97 To 122
+        pvIsNameStart = True
+    Case Is < 0, Is > 191
+        pvIsNameStart = True
+    End Select
+End Function
+
+Private Function pvIsRadixPrefix(ByVal lChar As Long) As Boolean
+    Select Case lChar
+    Case 72, 104, 79, 111
+        pvIsRadixPrefix = True
+    End Select
+End Function

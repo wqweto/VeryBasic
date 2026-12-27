@@ -1,0 +1,9 @@
+args: run error-in-call.veb
+exit: 1
+--- output
+Divide 10
+3
+Divide 1
+Divide 5
+--- error
+error-in-call.veb(6,5): error 11: Division by zero

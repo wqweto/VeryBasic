@@ -1,0 +1,12 @@
+'--- recursive calls
+Private Function Fibonacci(ByVal lIndex As Long) As Long
+    If lIndex < 2 Then
+        Fibonacci = lIndex
+    Else
+        Fibonacci = Fibonacci(lIndex - 1) + Fibonacci(lIndex - 2)
+    End If
+End Function
+
+Sub Main()
+    Console.WriteLine Fibonacci(31)
+End Sub

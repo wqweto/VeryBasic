@@ -1,0 +1,13 @@
+args: run procedures.veb
+--- output
+by reference 4
+a value 4
+104text!;11234!;4
+two one
+two 104text!;11234!;
+fibonacci 610 calls 1973
+ababab[]
+True False
+12-17
+calls 8
+False 11 14 14 6 18 -9 45324 zzzz

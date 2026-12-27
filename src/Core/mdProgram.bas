@@ -1,0 +1,100 @@
+Attribute VB_Name = "mdProgram"
+'=========================================================================
+'
+' VeryBasic
+'
+' Compiled program, the output of the compiler and the input of the VM
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsBuiltinEnum
+    ucsBltNone = 0
+    ucsBltConsoleWrite
+    ucsBltConsoleWriteLine
+    ucsBltConsoleWriteError
+    ucsBltConsoleReadLine
+End Enum
+
+Public Type UcsVariable
+    Name                As String
+    DataType            As UcsDataTypeEnum
+    IsByRef             As Boolean
+End Type
+
+Public Type UcsStatement
+    Position            As Long
+    Line                As Long
+    Column              As Long
+End Type
+
+'--- slots are numbered from 0: parameters, then the result of a function, then other locals
+Public Type UcsProcedure
+    Name                As String
+    Code()              As Long
+    CodeSize            As Long
+    Statements()        As UcsStatement
+    StatementCount      As Long
+    Constants()         As Variant
+    ConstantCount       As Long
+    Locals()            As UcsVariable
+    LocalCount          As Long
+    ParamCount          As Long
+    ResultSlot          As Long
+    MaxStack            As Long
+End Type
+
+Public Type UcsProgram
+    FileName            As String
+    Procedures()        As UcsProcedure
+    ProcedureCount      As Long
+    Globals()           As UcsVariable
+    GlobalCount         As Long
+    StartProcedure      As Long
+End Type
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Function FindBuiltin(sModule As String, sName As String) As UcsBuiltinEnum
+    Select Case LCase$(sModule & "." & sName)
+    Case "console.write"
+        FindBuiltin = ucsBltConsoleWrite
+    Case "console.writeline"
+        FindBuiltin = ucsBltConsoleWriteLine
+    Case "console.writeerror"
+        FindBuiltin = ucsBltConsoleWriteError
+    Case "console.readline"
+        FindBuiltin = ucsBltConsoleReadLine
+    End Select
+End Function
+
+Public Function GetBuiltinName(ByVal eBuiltin As UcsBuiltinEnum) As String
+    Select Case eBuiltin
+    Case ucsBltConsoleWrite
+        GetBuiltinName = "Console.Write"
+    Case ucsBltConsoleWriteLine
+        GetBuiltinName = "Console.WriteLine"
+    Case ucsBltConsoleWriteError
+        GetBuiltinName = "Console.WriteError"
+    Case ucsBltConsoleReadLine
+        GetBuiltinName = "Console.ReadLine"
+    End Select
+End Function
+
+Public Function FindStatement(uProcedure As UcsProcedure, ByVal lPosition As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = uProcedure.StatementCount To 1 Step -1
+        If uProcedure.Statements(lIdx).Position <= lPosition Then
+            FindStatement = lIdx
+            Exit Function
+        End If
+    Next
+End Function

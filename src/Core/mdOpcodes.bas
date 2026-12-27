@@ -14,6 +14,7 @@ DefObj A-Z
 '=========================================================================
 
 Public Enum UcsDataTypeEnum
+    ucsTypNone = -1
     ucsTypBool = 0
     ucsTypByte = 1
     ucsTypInt = 2
@@ -50,6 +51,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcCall = &H5
     ucsOpcCallBuiltin = &H6
     ucsOpcRet = &H7
+    ucsOpcEnd = &HC
     '--- addresses
     ucsOpcPushLocalRef = &H8
     ucsOpcPushGlobalRef = &H9
@@ -291,6 +293,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "PushParamRef"
     Case ucsOpcConcat
         GetOpcodeName = "Concat"
+    Case ucsOpcEnd
+        GetOpcodeName = "End"
     Case ucsOpcPushBool
         GetOpcodeName = "PushBool"
     Case ucsOpcPushByte

@@ -1,0 +1,126 @@
+'--- parameters, results, recursion and module variables
+Option Explicit
+
+Private m_lCalls As Long
+Private m_sLog As String
+Public g_nCount As Integer
+
+Private Sub AddOne(lValue As Long)
+    lValue = lValue + 1
+End Sub
+
+Private Sub AddTwice(lValue As Long)
+    AddOne lValue
+    Call AddOne(lValue)
+End Sub
+
+Private Sub KeepValue(ByVal lValue As Long, ByVal sText As String)
+    lValue = lValue + 100
+    sText = sText & "!"
+    m_sLog = m_sLog & lValue & sText & ";"
+End Sub
+
+Private Sub Swap(sLeft As String, sRight As String)
+    Dim sTemp As String
+
+    sTemp = sLeft
+    sLeft = sRight
+    sRight = sTemp
+End Sub
+
+Private Function Fibonacci(ByVal lIndex As Long) As Long
+    m_lCalls = m_lCalls + 1
+    If lIndex < 2 Then
+        Fibonacci = lIndex
+        Exit Function
+    End If
+    Fibonacci = Fibonacci(lIndex - 1) + Fibonacci(lIndex - 2)
+End Function
+
+Private Function Repeat(sText As String, ByVal lCount As Long) As String
+    Dim lIdx As Long
+
+    For lIdx = 1 To lCount
+        Repeat = Repeat & sText
+    Next
+End Function
+
+Private Function IsEven(ByVal lValue As Long) As Boolean
+    If lValue = 0 Then
+        IsEven = True
+    Else
+        IsEven = IsOdd(lValue - 1)
+    End If
+End Function
+
+Private Function IsOdd(ByVal lValue As Long) As Boolean
+    If lValue = 0 Then
+        IsOdd = False
+    Else
+        IsOdd = IsEven(lValue - 1)
+    End If
+End Function
+
+Private Function GetNothing() As String
+End Function
+
+Private Function NextCall() As Long
+    m_lCalls = m_lCalls + 1
+    NextCall = m_lCalls
+End Function
+
+Private Sub ChangeAll(bValue As Boolean, bytValue As Byte, nValue As Integer, sngValue As Single, dblValue As Double, cyValue As Currency, dValue As Date, sValue As String)
+    bValue = Not bValue
+    bytValue = bytValue + 1
+    nValue = nValue * 2
+    sngValue = sngValue + 1
+    dblValue = dblValue * 3
+    cyValue = cyValue - 5
+    dValue = dValue + 1
+    sValue = sValue & sValue
+End Sub
+
+Sub Main()
+    Dim lValue As Long
+    Dim sFirst As String
+    Dim sSecond As String
+    Dim b As Boolean, byt As Byte, n As Integer, sng As Single, dbl As Double, cy As Currency, d As Date, s As String
+
+    lValue = 1
+    AddOne lValue
+    AddTwice lValue
+    Console.WriteLine "by reference " & lValue
+    AddOne (lValue)
+    AddOne lValue + 0
+    AddOne 5
+    Console.WriteLine "a value " & lValue
+    KeepValue lValue, "text"
+    KeepValue "12", 34
+    Console.WriteLine m_sLog & lValue
+    sFirst = "one"
+    sSecond = "two"
+    Swap sFirst, sSecond
+    Console.WriteLine sFirst & " " & sSecond
+    Swap m_sLog, sFirst
+    Console.WriteLine m_sLog & " " & sFirst
+    Console.WriteLine "fibonacci " & Fibonacci(15) & " calls " & m_lCalls
+    Console.WriteLine Repeat("ab", 3) & Repeat("-", 0) & "[" & GetNothing & "]" & GetNothing()
+    Console.WriteLine IsEven(10) & " " & IsOdd(10)
+    m_lCalls = 0
+    Console.WriteLine NextCall & NextCall() & NextCall - NextCall * NextCall
+    NextCall
+    Call NextCall
+    Fibonacci 1
+    Console.WriteLine "calls " & m_lCalls
+    g_nCount = 7
+    n = g_nCount
+    byt = 9
+    sng = 4
+    dbl = 2
+    cy = 1
+    d = #1/31/2024#
+    s = "z"
+    ChangeAll b, byt, n, sng, dbl, cy, d, s
+    ChangeAll b, byt, g_nCount, sng, dbl, cy, d, s
+    Console.WriteLine b & " " & byt & " " & n & " " & g_nCount & " " & sng & " " & dbl & " " & cy & " " & CLng(d) & " " & s
+End Sub

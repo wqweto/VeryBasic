@@ -5,6 +5,7 @@ param(
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'run-program.ps1')
 $sRoot = Split-Path $PSScriptRoot
 $sBin = Join-Path $sRoot 'bin'
 $aProjects = @(
@@ -30,8 +31,9 @@ foreach ($oItem in $aProjects) {
     foreach ($sFile in $sOutput, $sLog) {
         if (Test-Path $sFile) { Remove-Item $sFile }
     }
-    $oProcess = Start-Process $Vb6 -ArgumentList "/make `"$sProject`" /out `"$sLog`" /outdir `"$sBin`"" -PassThru -Wait
-    if ($oProcess.ExitCode -ne 0 -or -not (Test-Path $sOutput)) {
+    $oResult = Invoke-Program $Vb6 "/make `"$sProject`" /out `"$sLog`" /outdir `"$sBin`"" $sRoot -Timeout 120
+    if ($oResult.Exit -ne '0' -or -not (Test-Path $sOutput)) {
+        $oResult.Error | Write-Host
         if (Test-Path $sLog) { Get-Content $sLog | Write-Host }
         throw "Compile failed: $($oItem.Project)"
     }

@@ -1,0 +1,10 @@
+Sub Main()
+    Dim bytIdx As Byte
+    Dim lCount As Long
+
+    For bytIdx = 0 To 255
+        lCount = lCount + 1
+        If bytIdx = 255 Then Console.WriteLine "count " & lCount
+    Next
+    Console.WriteLine "Never"
+End Sub

@@ -1,0 +1,5 @@
+args: run error-stack.veb
+vb6: no
+exit: 1
+--- error
+error-stack.veb(5,5): error 28: Out of stack space

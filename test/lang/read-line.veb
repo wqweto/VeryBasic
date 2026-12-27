@@ -1,0 +1,11 @@
+Sub Main()
+    Dim sName As String
+    Dim lAge As Long
+
+    Console.Write "Name: "
+    sName = Console.ReadLine
+    lAge = Console.ReadLine()
+    Console.WriteLine "Hello " & sName & ", next year " & lAge + 1
+    Console.WriteLine "[" & Console.ReadLine & "]"
+    Console.WriteLine Console.ReadLine
+End Sub

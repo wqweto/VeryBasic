@@ -1,0 +1,16 @@
+'--- a program can also be only statements
+Dim lIdx As Long
+
+Private m_lTotal As Long
+Private Const EARLY = LATE + 1
+Private Const LATE = 41
+
+For lIdx = 1 To 4
+    AddValue lIdx
+Next
+
+Private Sub AddValue(ByVal lValue As Long)
+    m_lTotal = m_lTotal + lValue
+End Sub
+
+Console.WriteLine "Total " & m_lTotal & ", constant " & EARLY

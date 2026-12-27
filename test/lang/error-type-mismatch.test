@@ -1,0 +1,6 @@
+args: run error-type-mismatch.veb
+exit: 1
+--- output
+before
+--- error
+error-type-mismatch.veb(7,24): error 13: Type mismatch

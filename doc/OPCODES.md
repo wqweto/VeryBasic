@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 1. Instructions: 204.
+Bytecode format: 1. Instructions: 205.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -49,6 +49,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 005 | Call |  | proc | `*` | `*` | Calls a procedure through the procedure table |
 | 006 | CallBuiltin |  | builtin | `*` | `*` | Calls a built-in function |
 | 007 | Ret |  |  |  |  | Returns to the caller |
+| 00C | End |  |  |  |  | Ends the program |
 
 ## Addresses
 

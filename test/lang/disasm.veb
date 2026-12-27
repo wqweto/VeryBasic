@@ -1,0 +1,14 @@
+Private m_sText As String
+
+Private Function Add(lLeft As Long, ByVal dblRight As Double) As Double
+    Add = lLeft + dblRight
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+
+    For lIdx = 1 To 2
+        If lIdx > 1 Then m_sText = m_sText & Add(lIdx, 3)
+    Next
+    Console.WriteLine m_sText
+End Sub

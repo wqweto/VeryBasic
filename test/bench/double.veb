@@ -1,0 +1,13 @@
+'--- floating point
+Sub Main()
+    Dim lIdx As Long
+    Dim dblSum As Double
+    Dim dblSign As Double
+
+    dblSign = 1
+    For lIdx = 0 To 5000000
+        dblSum = dblSum + dblSign / (2 * lIdx + 1)
+        dblSign = -dblSign
+    Next
+    Console.WriteLine CLng(dblSum * 4000000)
+End Sub

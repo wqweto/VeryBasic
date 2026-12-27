@@ -1,0 +1,4 @@
+args: run exit-code.veb
+exit: 7
+--- output
+Returns seven

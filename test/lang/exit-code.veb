@@ -1,0 +1,6 @@
+Function Main() As Long
+    Console.WriteLine "Returns seven"
+    Main = 7
+    Exit Function
+    Console.WriteLine "Never"
+End Function

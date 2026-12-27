@@ -1,0 +1,4 @@
+args: run no-main.veb
+vb6: no
+--- output
+Total 10, constant 42

@@ -1,0 +1,5 @@
+args: run missing.veb
+vb6: no
+exit: 1
+--- error
+missing.veb(1,1): error 1028: Cannot read 'missing.veb'

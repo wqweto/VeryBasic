@@ -1,0 +1,13 @@
+'--- arithmetic with local Long variables
+Sub Main()
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    For lIdx = 1 To 10000000
+        lSum = (lSum + lIdx * 3) And &HFFFFF
+        If lSum > 1000000 Then
+            lSum = lSum - 7
+        End If
+    Next
+    Console.WriteLine lSum
+End Sub

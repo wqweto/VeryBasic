@@ -1,7 +1,12 @@
 args: help
 --- output
-Usage: veb <command>
+Usage: veb <command> [file]
 
 Commands:
+  run       Runs a program
+  check     Reports errors without running
+  disasm    Shows the bytecode
   help      Shows this text
   version   Shows the version
+
+Without a file the commands use main.veb in the current folder

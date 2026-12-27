@@ -24,15 +24,23 @@ Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_USAGE                 As String = "Usage: veb <command>" & vbCrLf & vbCrLf & _
+Private Const STR_USAGE                 As String = "Usage: veb <command> [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
+                                                    "  run       Runs a program" & vbCrLf & _
+                                                    "  check     Reports errors without running" & vbCrLf & _
+                                                    "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
-                                                    "  version   Shows the version" & vbCrLf
+                                                    "  version   Shows the version" & vbCrLf & vbCrLf & _
+                                                    "Without a file the commands use main.veb in the current folder" & vbCrLf
+Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
+Private Const STR_DEFAULT_FILE          As String = "main.veb"
 Private Const STR_ERR_UNKNOWN_COMMAND   As String = "error: unknown command '%1', see 'veb help'"
 
 Private Enum UcsExitCodeEnum
     ucsExtOk = 0
+    ucsExtFailed = 1
     ucsExtUsage = 2
+    ucsExtInternal = 3
 End Enum
 
 '=========================================================================
@@ -43,19 +51,33 @@ Private Sub Main()
     Dim eExitCode       As UcsExitCodeEnum
     Dim bInIde          As Boolean: Debug.Assert SetTrue(bInIde)
 
+    On Error GoTo EH
     eExitCode = pvRunCommand(pvGetArguments())
+QH:
     If Not bInIde Then
         Call ExitProcess(eExitCode)
     End If
+    Exit Sub
+EH:
+    WriteErrorOutput Replace(Replace(STR_ERR_INTERNAL, "%1", Err.Number), "%2", Err.Description) & vbCrLf
+    eExitCode = ucsExtInternal
+    Resume QH
 End Sub
 
 Private Function pvRunCommand(cArgs As Collection) As UcsExitCodeEnum
     Dim sCommand        As String
+    Dim sFile           As String
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
     End If
+    sFile = STR_DEFAULT_FILE
+    If cArgs.Count > 1 Then
+        sFile = cArgs.Item(2)
+    End If
     Select Case sCommand
+    Case "run", "check", "disasm"
+        pvRunCommand = pvProcessFile(sCommand, sFile)
     Case "help", "--help", "-h"
         WriteOutput STR_USAGE
     Case "version", "--version"
@@ -69,6 +91,54 @@ Private Function pvRunCommand(cArgs As Collection) As UcsExitCodeEnum
     End Select
 End Function
 
+Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCodeEnum
+    Dim oCompiler       As cCompiler
+    Dim uProgram        As UcsProgram
+
+    Set oCompiler = New cCompiler
+    If Not oCompiler.CompileFile(sFile) Then
+        pvPrintDiagnostics oCompiler, sFile
+        pvProcessFile = ucsExtFailed
+        Exit Function
+    End If
+    oCompiler.frGetProgram uProgram
+    Set oCompiler = Nothing
+    Select Case sCommand
+    Case "run"
+        pvProcessFile = pvRunProgram(uProgram)
+    Case "disasm"
+        WriteOutput FormatProgram(uProgram)
+    End Select
+End Function
+
+Private Function pvRunProgram(uProgram As UcsProgram) As Long
+    Dim uFault          As UcsFault
+    Dim lExitCode       As Long
+    Dim lStatement      As Long
+
+    If RunProgram(uProgram, uFault, lExitCode) Then
+        pvRunProgram = lExitCode
+    ElseIf uFault.Number <> ucsErrNone Then
+        With uProgram.Procedures(uFault.Procedure)
+            lStatement = FindStatement(uProgram.Procedures(uFault.Procedure), uFault.Position)
+            WriteErrorOutput FormatError(uProgram.FileName, .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, GetErrorText(uFault.Number)) & vbCrLf
+        End With
+        pvRunProgram = ucsExtFailed
+    End If
+End Function
+
+Private Sub pvPrintDiagnostics(oCompiler As cCompiler, sFile As String)
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+
+    oCompiler.frGetDiagnostics uDiags
+    For lIdx = 1 To uDiags.Count
+        With uDiags.Items(lIdx)
+            WriteErrorOutput FormatError(sFile, .Line, .Column, .Number, .Text) & vbCrLf
+        End With
+    Next
+End Sub
+
 Private Function pvGetArguments() As Collection
     Dim sCommandLine    As String
     Dim lpCommandLine   As LongPtr
@@ -77,9 +147,10 @@ Private Function pvGetArguments() As Collection
     Dim lIdx            As Long
     Dim lpText          As LongPtr
     Dim sText           As String
+    Dim bInIde          As Boolean: Debug.Assert SetTrue(bInIde)
 
     Set pvGetArguments = New Collection
-    If pvIsInIde() Then
+    If bInIde Then
         sCommandLine = "veb " & Command$
         lpCommandLine = StrPtr(sCommandLine)
     Else

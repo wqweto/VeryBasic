@@ -3,29 +3,34 @@
 # A test is a UTF-8 text file. The command runs in the folder of the test:
 #   args: arguments for veb.exe
 #   exit: expected exit code, 0 if missing
+#   input: text for the standard input, \n starts a new line
+#   vb6: no, if compare-programs.ps1 has to skip the test
 #   --- output
 #   expected standard output
 #   --- error
 #   expected standard error, empty if missing
+# With -Update the actual results are written in the tests that fail, check them after that
 param(
     [string]$Filter = '*',
     [string]$Exe,
-    [int]$Timeout = 20
+    [int]$Timeout = 20,
+    [switch]$Update
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot) "build\run-program.ps1")
 if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) 'bin\veb.exe' }
 if (-not (Test-Path $Exe)) { throw "Not found: $Exe. Run build\build.cmd first." }
 
 function Read-Test([string]$Path) {
-    $oTest = @{ args = ''; exit = '0'; output = @(); error = @() }
+    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
         if ($sLine -match '^--- (output|error)$') {
             $sSection = $Matches[1]
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
-        } elseif ($sLine -match '^(args|exit):\s*(.*)$') {
+        } elseif ($sLine -match '^(args|exit|input|vb6):\s*(.*)$') {
             $oTest[$Matches[1]] = $Matches[2]
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"
@@ -38,42 +43,32 @@ function Format-Output([string[]]$Lines) {
     ($Lines -join "`n").Replace("`r", '').TrimEnd("`n")
 }
 
-function Invoke-Veb([string]$Arguments, [string]$Folder) {
-    $oInfo = New-Object Diagnostics.ProcessStartInfo
-    $oInfo.FileName = $env:ComSpec
-    #--- the code page makes redirected output UTF-8
-    $oInfo.Arguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $Arguments`""
-    $oInfo.WorkingDirectory = $Folder
-    $oInfo.UseShellExecute = $false
-    $oInfo.CreateNoWindow = $true
-    $oInfo.RedirectStandardOutput = $true
-    $oInfo.RedirectStandardError = $true
-    $oInfo.StandardOutputEncoding = New-Object Text.UTF8Encoding $false
-    $oInfo.StandardErrorEncoding = New-Object Text.UTF8Encoding $false
-    $oProcess = [Diagnostics.Process]::Start($oInfo)
-    $oOutput = $oProcess.StandardOutput.ReadToEndAsync()
-    $oError = $oProcess.StandardError.ReadToEndAsync()
-    if (-not $oProcess.WaitForExit($Timeout * 1000)) {
-        & taskkill.exe /f /t /pid $oProcess.Id | Out-Null
-        return @{ exit = 'timeout'; output = ''; error = '' }
-    }
-    $oProcess.WaitForExit()
-    @{ exit = [string]$oProcess.ExitCode; output = Format-Output $oOutput.Result; error = Format-Output $oError.Result }
-}
-
 $lPassed = 0
 $lFailed = 0
 foreach ($oFile in @(Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName)) {
     $oTest = Read-Test $oFile.FullName
-    $oResult = Invoke-Veb $oTest.args $oFile.DirectoryName
+    #--- the code page makes redirected output UTF-8
+    $sArguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $($oTest.args)`""
+    $oResult = Invoke-Program $env:ComSpec $sArguments $oFile.DirectoryName -InputText $oTest.input.Replace("\n", "`r`n") -Timeout $Timeout
     $aProblems = @()
     foreach ($sPart in 'exit', 'output', 'error') {
         $sExpected = Format-Output $oTest[$sPart]
-        if ($oResult[$sPart] -cne $sExpected) {
-            $aProblems += "    $sPart expected:", $sExpected, "    $sPart actual:", $oResult[$sPart]
+        $sActual = Format-Output $oResult[$sPart]
+        if ($sActual -cne $sExpected) {
+            $aProblems += "    $sPart expected:", $sExpected, "    $sPart actual:", $sActual
         }
     }
-    if ($aProblems.Count -eq 0) {
+    if ($aProblems.Count -ne 0 -and $Update) {
+        $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6):" })
+        if ($oResult.Exit -ne "0") { $aLines += "exit: $($oResult.Exit)" }
+        foreach ($sPart in "output", "error") {
+            $sActual = Format-Output $oResult[$sPart]
+            if ($sActual -ne "") { $aLines += @("--- $sPart") + $sActual.Split("`n") }
+        }
+        [IO.File]::WriteAllText($oFile.FullName, ($aLines -join "`r`n") + "`r`n")
+        Write-Host "  UPDATED $($oFile.FullName.Substring($PSScriptRoot.Length + 1))"
+        $lPassed++
+    } elseif ($aProblems.Count -eq 0) {
         $lPassed++
     } else {
         $lFailed++

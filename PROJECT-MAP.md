@@ -6,5 +6,19 @@
 - instruction set - `build/opcodes.txt`
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`
 - veb commands and argument parsing - `src/Cli/mdMain.bas`, `pvRunCommand`
-- console output and code pages - `src/Core/mdConsole.bas`
+- questions waiting for an answer - `QUESTIONS.md`
+- run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`
+- compare with VB6 - `test\compare-operators.ps1` (all operators and conversions), `test\compare-programs.ps1` (test programs), shared code in `test/vb6`
+- benchmarks against VB6 - `test\bench\run-bench.ps1`
+- error numbers and texts - `src/Core/mdErrors.bas`
+- keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match
+- result types of operators - `src/Core/mdTypes.bas`, `GetBinaryTypes`
+- tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
+- parser - `src/Core/mdParser.bas`, `ParseSource`
+- names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
+- compiled program and built-in procedures - `src/Core/mdProgram.bas`
+- interpreter loop, calls and frames - `src/Core/mdVm.bas`, `pvRun`
+- memory seen as arrays, conversions and checked arithmetic - `src/Core/mdRuntime.bas`, `g_uMem`
+- readable bytecode - `src/Core/mdDisasm.bas`
+- console input, output and code pages - `src/Core/mdConsole.bas`
 - `LongPtr` for VB6 - `src/Core/mdGlobals.bas`

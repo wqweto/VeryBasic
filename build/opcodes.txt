@@ -36,6 +36,7 @@ group Flow
 005  Call                proc     *      *     Calls a procedure through the procedure table
 006  CallBuiltin         builtin  *      *     Calls a built-in function
 007  Ret                 -        -      -     Returns to the caller
+00C  End                 -        -      -     Ends the program
 
 group Addresses
 008  PushLocalRef        slot     -      Ref   Address of a local variable

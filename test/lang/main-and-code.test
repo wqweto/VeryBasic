@@ -1,0 +1,5 @@
+args: run main-and-code.veb
+vb6: no
+exit: 1
+--- error
+main-and-code.veb(1,1): error 1024: Code outside procedures cannot be combined with Main

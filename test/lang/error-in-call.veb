@@ -1,0 +1,14 @@
+Private Function Divide(ByVal lLeft As Long, ByVal lRight As Long) As Long
+    Dim sText As String
+
+    sText = "Divide " & lLeft
+    Console.WriteLine sText
+    Divide = lLeft _
+        \ lRight
+End Function
+
+Sub Main()
+    Console.WriteLine Divide(10, 3)
+    Console.WriteLine "Sum " & Divide(1, 1) + _
+        Divide(5, 0)
+End Sub

@@ -1,0 +1,64 @@
+args: disasm disasm.veb
+--- output
+Variable m_sText As String
+
+Procedure Add
+  Param lLeft As Long ByRef
+  Param dblRight As Double
+  Result Add As Double
+  line 4
+    0000  Stmt
+    0001  LoadRefLong lLeft
+    0003  ConvDbl Long
+    0005  LoadLocalDbl dblRight
+    0007  AddDbl
+    0008  StoreLocalDbl Add
+  line 5
+    0010  Stmt
+    0011  Ret
+
+Procedure Main
+  Local lIdx As Long
+  Local #1 As Long
+  line 10
+    0000  Stmt
+    0001  PushLong 1
+    0003  PushLong 2
+    0005  StoreLocalLong #1
+    0007  StoreLocalLong lIdx
+    0009  LoadLocalLong lIdx
+    0011  LoadLocalLong #1
+    0013  LeLong
+    0014  JumpIfNot 0053
+  line 11
+    0016  Stmt
+    0017  LoadLocalLong lIdx
+    0019  PushLong 1
+    0021  GtLong
+    0022  JumpIfNot 0038
+  line 11
+    0024  Stmt
+    0025  LoadGlobalStr m_sText
+    0027  PushLocalRef lIdx
+    0029  PushDbl 3
+    0031  Call Add
+    0033  ConvStr Double
+    0035  Concat
+    0036  StoreGlobalStr m_sText
+  line 12
+    0038  Stmt
+    0039  LoadLocalLong lIdx
+    0041  PushLong 1
+    0043  AddLong
+    0044  StoreLocalLong lIdx
+    0046  LoadLocalLong lIdx
+    0048  LoadLocalLong #1
+    0050  LeLong
+    0051  JumpIf 0016
+  line 13
+    0053  Stmt
+    0054  LoadGlobalStr m_sText
+    0056  CallBuiltin Console.WriteLine
+  line 14
+    0058  Stmt
+    0059  Ret

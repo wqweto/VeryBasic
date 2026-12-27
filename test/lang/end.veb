@@ -1,0 +1,13 @@
+Sub Main()
+    Stop1 3
+    Console.WriteLine "Never"
+End Sub
+
+Private Sub Stop1(ByVal lDepth As Long)
+    Dim sText As String
+
+    sText = "Depth " & lDepth
+    Console.WriteLine sText
+    If lDepth = 0 Then End
+    Stop1 lDepth - 1
+End Sub

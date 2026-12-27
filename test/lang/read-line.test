@@ -1,0 +1,8 @@
+args: run read-line.veb
+input: Ana\n41\n\n
+exit: 1
+--- output
+Name: Hello Ana, next year 42
+[]
+--- error
+read-line.veb(10,5): error 62: Input past end of file
