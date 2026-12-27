@@ -1,0 +1,4 @@
+args: "проба 漢"
+exit: 2
+--- error
+error: unknown command 'проба 漢', see 'veb help'

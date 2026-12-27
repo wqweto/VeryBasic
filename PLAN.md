@@ -1,0 +1,470 @@
+# VeryBasic - Plan
+
+VeryBasic is a language based on the VB6 core, with its own compiler, interpreter and debugger. Source files (`.veb`) are compiled to bytecode, which is run by an interpreter (VM). A standalone EXE is the interpreter plus the bytecode. In phase 3 programs can also be compiled to native code.
+
+The debugger is the most important feature. It has to be better than the one in the VB6 IDE, and every design choice below gives way to it when they conflict.
+
+License: MIT.
+
+## 1. Goals
+
+1. Code can be edited while paused, including adding, changing and deleting functions and classes, and the debug session is never lost because of an edit.
+2. A crash in the debugged program never takes down the debugger or the IDE.
+3. One command line tool, `veb`, does everything: run, debug, build, test.
+4. A program builds to a single-file EXE that runs on Windows XP and later. This needs no other tools; only native builds need a C compiler.
+5. VeryBasic can eventually compile and run itself.
+
+### Phases
+
+| Phase | Result | Written in |
+|---|---|---|
+| 1 | Language, VM, debugger, `veb` command line, EXE and DLL output | VB6 |
+| 2 | IDE | VeryBasic, running on the phase 1 VM |
+| 3 | Native code through C, x64, self-hosting | VeryBasic, with a little C |
+
+### Not in scope
+
+- VBScript compatibility: `Eval`, `Execute`, `GetRef`, `WScript`, `.vbs` files, use as a Windows script engine
+- VB6 file statements (`Open`, `Print #`, `Input #`) and `GoSub`
+- Forms, the form designer and ActiveX controls
+- Stepping backwards in the debugger
+- Attaching the debugger to an already running EXE
+- Generics, lambdas, class inheritance, `Try/Catch`
+
+## 2. Decisions
+
+| Topic | Decision |
+|---|---|
+| Compiler and VM | Written in VB6, later compiled by VeryBasic itself |
+| Native code | Phase 3: VeryBasic generates C, compiled by TCC, Pelles C, Visual Studio, GCC or Clang |
+| Structure | `Core` and command line are separate, sharing source files; no DLL to register |
+| Debugged program | Runs in its own process, controlled over a named pipe |
+| Source of truth | Plain text; bytecode is regenerated per changed procedure |
+| Edit while paused | As in VB6: edit any line, including the current one, and carry on |
+| Live objects after an edit | Class instances are migrated; UDTs only accept new fields |
+| Phase 1 debugger UI | Console debugger plus a simple VB6 window |
+| IDE user interface | Windows API windows and standard controls; own editor control drawn with GDI |
+| Files | `.veb` only, joined by `Import`; no project file |
+| Types | Always known: written with `As` or inferred from an initial value |
+| Attributes | VB6 `Attribute` syntax, visible and editable |
+| API declares | Unicode by default, ANSI on request; DLL and OBJ files |
+| Standard library | Written in VeryBasic, part of `veb.exe`; starts with `Console` and `App` |
+| Oldest Windows | XP |
+| Bitness | x86; the bytecode does not depend on it, and x64 comes with native code |
+
+## 3. Structure
+
+| Folder | Content |
+|---|---|
+| `src/Core` | Lexer, parser, binder, code generator, VM, built-in functions, debug client and debug agent |
+| `src/Std` | Standard library, in `.veb` files |
+| `src/Cli` | `veb.exe`: commands and console debugger |
+| `src/Debugger` | Simple debugger window for phase 1 |
+| `src/Stub` | EXE and DLL stubs: the VM part of Core, without compiler and debugger |
+| `build` | PowerShell scripts, opcode table |
+| `test` | Test programs, debugger sessions, expected outputs |
+| `doc` | Language, bytecode and debug protocol reference |
+
+When debugging, `veb.exe` starts a second copy of itself as the host of the program:
+
+```
+ veb.exe / debugger window / IDE               veb.exe as host
+ +--------------------------------+            +---------------------+
+ | source text                    |   named    | debug agent         |
+ | compiler, symbols, breakpoints | <--pipe--> | VM + bytecode       |
+ +--------------------------------+            | user's program      |
+                                               +---------------------+
+```
+
+The compiler and all symbol information stay on the debugger side. The host receives bytecode and patches, so a future x64 host can be used without changing the debugger.
+
+### Rules for Core source
+
+Core must compile with VB6 now and with VeryBasic later:
+
+- It uses only what both languages support: no file statements, no `GoSub`, no inferred types. Files are read and written through API calls.
+- Its `Declare` lines have no `As String` parameters and pass `StrPtr` instead, because the two languages convert strings differently (see 4.6).
+- It stays in `.bas` and `.cls` files so that it can be developed in the VB6 IDE. A script converts them to `.veb`.
+- From M3 on, the build runs `veb check` over the converted source, so gaps show up early.
+
+## 4. Language
+
+### 4.1 A .veb file
+
+A `.veb` file is an extended `.bas` module. It is UTF-8 with BOM, or in the system code page without one.
+
+```vb
+Attribute VB_Name = "mdMain"
+Attribute App.Title = "Stock watch"
+Attribute App.Version = "1.0.0"
+
+Import "lib\mdFormat.veb"
+Import "lib\mdTools.veb" As Tools
+Import Library "Microsoft ActiveX Data Objects 2.8 Library"
+
+Private WithEvents m_oFeed As cFeed
+
+Class cFeed
+    Event PriceChanged(ByVal Symbol As String, ByVal Price As Currency)
+
+    Property Get Name() As String
+    Attribute Name.VB_UserMemId = 0
+        Name = "Feed"
+    End Property
+
+    Sub SetPrice(ByVal Symbol As String, ByVal Price As Currency)
+        RaiseEvent PriceChanged(Symbol, Price)
+    End Sub
+End Class
+
+Sub Main()
+    Dim nCount = 5
+    Dim sTitle As String = Tools.GetTitle()
+
+    Set m_oFeed = New cFeed
+    m_oFeed.SetPrice "ABC", 12.5
+    Console.WriteLine sTitle & " " & nCount
+End Sub
+
+Private Sub m_oFeed_PriceChanged(ByVal Symbol As String, ByVal Price As Currency)
+    Console.WriteLine Symbol & ": " & Price
+End Sub
+```
+
+What is new compared to a `.bas` file:
+
+| Feature | Rule |
+|---|---|
+| `Class ... End Class` | Any number per file, `Public` or `Private`, with everything a `.cls` can do |
+| `WithEvents` in a module | Allowed; handlers are named `Variable_Event` as in a class |
+| `Import` | See 4.2 |
+| Initial values | `Dim x As Long = 5`, assigned each time the line is reached |
+| Inferred types | See 4.3 |
+| Code outside procedures | See 4.4 |
+
+### 4.2 Import
+
+- `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`.
+- `Import "file.veb" As Tools` makes them visible only through the prefix, and only in the importing file.
+- Paths are relative to the importing file. A file is loaded once, however many times it is imported, and two files may import each other.
+- `Import Library` references a COM type library by name, path or GUID.
+- Paths starting with `std\` refer to the standard library inside `veb.exe`.
+
+### 4.3 Types
+
+- **Always declared.** `Option Explicit` is always on. A missing `As` is an error for variables, parameters, return values and fields, unless a local variable has an initial value.
+- **Variant is a choice.** `Variant` and `Object` work as in VB6 but have to be written out. An initial value of type `Variant` does not infer a type.
+- **Literals are as in VB6.** `Dim n = 5` is an `Integer`, `Dim l = 5&` is a `Long`, and `32767 + 1` overflows.
+- **Available types:** `Boolean`, `Byte`, `Integer`, `Long`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, `String`, `String * N`, `Object`, `Variant`, enums, UDTs, classes, arrays with any lower bound.
+- `DefObj A-Z` and similar are accepted, so that existing modules load.
+
+### 4.4 Where a program starts
+
+At `Main`, a `Sub` or a `Function ... As Long` that returns the exit code. A file without `Main` runs its code outside procedures from top to bottom. Having both is an error, and imported files cannot contain such code.
+
+Variables declared outside procedures are module variables. The code itself is compiled as a hidden procedure, so it can be debugged and edited like any other.
+
+### 4.5 The VB6 core
+
+- Error handling with `On Error GoTo`, `On Error Resume Next`, `Resume`, `Err`, `Erl`
+- `Optional`, `ParamArray`, `Property` procedures, `Friend`, `Static`, `Implements`, events
+- `Declare` (see 4.6), `AddressOf`, `VarPtr`, `StrPtr`, `ObjPtr`
+- `#If`, `Option Base`, `Option Compare`, labels and line numbers
+- COM objects, early bound through type libraries or late bound
+- The VB6 function library: strings, math, dates, `Format`, `Collection`, `MsgBox`, `Command$` and so on
+
+Strings, arrays, variants and UDTs have the same memory layout as in VB6, so existing pointer techniques keep working.
+
+### 4.6 API declares
+
+```vb
+#If Win64 Then
+    Private Const LIB_HASH As String = "lib\hash64.obj"
+#Else
+    Private Const LIB_HASH As String = "lib\hash32.obj"
+#End If
+
+Private Declare Function MessageBox Lib "user32" Alias "MessageBoxW" (ByVal hWnd As LongPtr, ByVal Text As String, ByVal Caption As String, ByVal Flags As Long) As Long
+Private Declare Ansi Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal ProcName As String) As LongPtr
+Private Declare Function CalcHash Lib LIB_HASH (Data As Byte, ByVal Size As Long) As Long
+```
+
+**Strings are Unicode by default.** `As String` passes the string as it is, including strings inside UDTs. This differs from VB6, which converts to ANSI and back. There are two ways to get the VB6 behavior:
+
+- `Declare Ansi` for one function
+- `Option Declare Ansi` at the top of a file, for modules brought over from VB6
+
+`veb check` warns about a Unicode declare with string parameters whose real name ends in `A`, such as `MessageBoxA`. That is what a forgotten conversion looks like.
+
+**`Lib` accepts a constant** as well as a literal. It can be any `String` constant known at compile time, including one from an imported file.
+
+**`Lib` accepts an OBJ file**, recognized by its `.obj` extension, with a path relative to the source file. A small linker, part of Core, turns it into normal executable code (see section 5):
+
+- `veb build` links it into the EXE or DLL, so the output stays a single file. `veb run` and `veb debug` link it into a temporary DLL and load that.
+- Whether a function is `stdcall` or `cdecl` is read from its decorated name in the OBJ. For DLLs, `cdecl` is written out: `Declare Function qsort CDecl Lib "msvcrt" ...`.
+- Functions the OBJ itself needs are looked up in the program's other OBJ files, then among its DLL declares, then in `msvcrt.dll`. A name that cannot be found is a compile error.
+- Plain C and assembly code are supported. C++ exceptions, thread-local variables and link-time code generation (`/GL`) are not, and are reported as errors.
+
+### 4.7 Attributes
+
+`Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown `VB_` attributes give a warning.
+
+`Attribute App.*` in the starting file sets what a project file would: title, version, icon, EXE or DLL, console or windowed.
+
+### 4.8 Standard library
+
+The standard library is a set of `.veb` files inside `veb.exe`. It can be stepped into and read like any other code, and built files contain only the parts that are used.
+
+| Part | Where | Why |
+|---|---|---|
+| `Err`, `Erl`, `Debug` | Language | Tied to error handling and to the debugger |
+| `Left$`, `Format`, `Collection`, `MsgBox` and so on | Language | Run natively for speed; same as in VB6 |
+| `Console`, `App` | Library, always available | Ordinary code over API calls |
+| Regular expressions, dictionary, files | Library, later, through `Import "std\..."` | Not needed by every program |
+
+- `Console` has `Write`, `WriteLine`, `ReadLine` and `WriteError`. It handles Unicode and redirected input and output.
+- `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
+- `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
+- `Debug.Print` writes to the debugger and is removed from built files.
+
+## 5. Bytecode and VM
+
+These rules exist so that live editing, native code and x64 stay possible. They are expensive to add later.
+
+1. **Stack machine, one statement at a time.** The evaluation stack is empty between statements, and nothing is optimized across statements.
+2. **Position is (statement, offset in statement).** An unchanged statement always compiles to the same code, so a paused position survives edits around it.
+3. **Stable variable slots.** An edit never renumbers existing locals. New ones go at the end, deleted ones leave a hole.
+4. **Calls go through a procedure table.** Replacing a procedure means replacing one table entry.
+5. **Frames belong to the VM.** A VeryBasic call does not use the native stack, so any frame can be inspected and changed.
+6. **One path for all writes.** Every store to a variable, field or array element goes through the same few routines. Data breakpoints hook in there.
+7. **Typed instructions and a typed stack.** `Long` arithmetic never passes through a `Variant`, and the type of every stack entry is known when compiling. Native code generation depends on this.
+8. **No sizes or offsets in the bytecode.** UDT fields are referenced by index, and the loader computes offsets for the current bitness.
+9. **Program errors are values, not VB6 errors.** Operations that can fail return a result code. The VM never needs `On Error` to run a program, which also keeps it usable in the VB6 IDE with "Break on All Errors".
+10. **Error handling is explicit.** `On Error` only sets a value in the frame that names the active handler. Tables list where each handler starts and where `Resume` can continue, so native code can use the same information.
+11. **The interpreter loop stays thin.** Anything beyond moving values and simple arithmetic is a separate function outside the loop, which native code can call too.
+12. **No debug cost in built files.** The stubs are compiled without the debug hooks, using `#If`.
+
+The opcode table is a single text file. A PowerShell script generates the VB6 module and the reference from it. The bytecode carries a format version, which the loader checks.
+
+API and COM calls go through `DispCallFunc`. Calls from outside into a program (`AddressOf`, `Implements`, events, DLL classes) go through small machine code stubs. These and the linker sit together, since they are the only parts tied to x86.
+
+### The linker
+
+It does only what is needed to join OBJ files with a ready-made stub, not what a general linker does.
+
+1. Reads the sections, symbols and relocations of the OBJ files and drops unused and duplicate sections.
+2. Finds every external name, or reports it as an error (see 4.6).
+3. Appends the code and data to the stub as ordinary sections, with code marked as executable but not writable.
+4. Extends the import table with the DLL functions the OBJ files use, and for DLL output the export and relocation tables.
+
+VB6 output suits this. The EXE files examined have a fixed load address and no relocation table, and both EXE and DLL files have room for more section headers.
+
+**Built files never create code at run time.** The machine code stubs for `AddressOf`, `Implements`, events and DLL classes are known when building, so the linker writes them as normal code too. Code created in memory is one of the things antivirus programs look for. Only `veb run` and `veb debug` create stubs at run time, because live editing needs new ones.
+
+## 6. Debugger
+
+### 6.1 Compared to the VB6 IDE
+
+| | VB6 IDE | VeryBasic |
+|---|---|---|
+| Program crashes | IDE goes down with it | Only the host process ends; the last known state stays visible |
+| Edits that force a reset | Several kinds | None |
+| Breakpoints | Line only | Condition, hit count, log a message without stopping |
+| Variable changes unexpectedly | Watch, slow | Data breakpoint showing old value, new value and line |
+| Error under `On Error Resume Next` | All-or-nothing setting | Stop at the failing line, filtered by error number |
+
+Also included: step into/over/out, run to cursor, Set Next Statement, call stack, locals, watches, changing values, and an Immediate window that can call the program's own functions.
+
+### 6.2 Editing while paused
+
+When the cursor leaves an edited line, the procedure is recompiled and sent as a patch. All parts of a patch are applied together or not at all.
+
+| Edit | Result |
+|---|---|
+| Current line changed | The new version of the line runs next |
+| Current line deleted | Execution continues from the next remaining line |
+| Lines added or deleted elsewhere | Position and variables are kept |
+| Line that is waiting for a call to return | The call finishes with the old line, then the new code takes over |
+| Line moved into a new `For` or `With` | Error 92 or 91 if the block was never entered |
+| Local variable added, deleted, retyped | Added: empty. Deleted: dropped. Retyped: converted |
+| Function added | Can be called at once, also from the Immediate window |
+| Function deleted | Running calls finish; lines still calling it are marked as errors |
+| Function parameters changed | Every caller is recompiled; those that no longer fit are marked as errors |
+| `Import` added | The file is loaded and its names can be used at once |
+| `Declare` or its `Lib` constant changed | The next call uses the new library or function |
+| Syntax error | The line turns red and the session stays. Execution stops when it reaches the broken procedure, which can be fixed there |
+
+### 6.3 Classes and UDTs while paused
+
+**Classes** accept any change. Fields with the same name keep their value, new fields are empty, and retyped fields are converted. If a value cannot be converted, the field is reset and the debugger reports it. When a class is deleted, existing instances live on until released.
+
+**UDTs** accept new fields at the end, and new UDTs can be added at any time. Existing variables, arrays and class fields holding the UDT are enlarged. If the program has passed the address of such a value to outside code, the debugger warns first.
+
+Deleting, reordering or retyping UDT fields does not end the session. The change stays in the text, marked as pending, and the session keeps the old layout until the next run.
+
+### 6.4 Errors
+
+On a run-time error the debugger stops at the failing line, before any `On Error` handler sees it. The user can:
+
+- fix the code or a value and run the line again from its start; what the line already did, such as a call that succeeded, is not undone
+- continue into the handler
+- ignore that error number from then on
+
+### 6.5 Protocol and front ends
+
+Binary messages with a length prefix and a protocol version, described in `doc/DEBUG-PROTOCOL.md`. Conditions, watches and Immediate commands are compiled on the debugger side and sent as bytecode.
+
+The console debugger, the window and later the IDE share the same debug client in Core. In `veb debug` the program gets its own console window, so its input and output do not mix with debugger commands.
+
+## 7. Command line
+
+| Command | Does |
+|---|---|
+| `veb run [file] [args]` | Compiles in memory and runs |
+| `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window |
+| `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
+| `veb check [file]` | Reports errors and warnings only |
+| `veb test [file]` | Runs every `Sub` whose name starts with `Test` and reports failures |
+| `veb fmt [file]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports |
+| `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or a DLL |
+| `veb repl` | Immediate window in the console; declarations and functions can be entered too |
+| `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
+
+Without a file name the commands use `main.veb` in the current folder. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure.
+
+Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler.
+
+`veb repl` is built on live editing: what is typed is added to a hidden module of a running session.
+
+### Build outputs
+
+- **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included.
+- **ActiveX DLL:** the DLL stub plus bytecode and a generated type library. Classes marked with `VB_Exposed` are usable from VB6 and other languages, through both vtable and `IDispatch`.
+
+## 8. Phase 1 milestones
+
+Debugging starts in M2, on a tiny language, because it shapes the VM the most. Each later milestone includes debugger support for what it adds.
+
+| | Content | Done when |
+|---|---|---|
+| **M0** Foundations | Build scripts, opcode generator, test runner, `PROJECT-MAP.md`, `LICENSE` | One command builds everything and runs the tests |
+| **M1** First slice | Typed variables, arithmetic, `If`, loops, procedures, `Console`; `run`, `check`, `disasm` | Small programs give the same output as when compiled with VB6 |
+| **M2** Debug core | Host process, pipe, breakpoints, stepping, stack, locals, console debugger, live editing | Scripted sessions cover every row of 6.2 that applies, without a restart |
+| **M3** Full language | All types, arrays, UDTs, enums, classes, error handling, `Import`, inferred types, function library | The language tests match the VB6 results |
+| **M4** COM and API | `Declare` for DLL and OBJ files, `AddressOf`, linker with DLL output, type libraries, `Implements`, events in classes and modules, standard library | Events arrive from an external COM object; callback samples run; a C function from an OBJ file is called; `Console` is library code |
+| **M5** Full debugger | Class migration, UDT growth, conditions, data breakpoints, error handling from 6.4, VB6 window | Every row of 6.1 is demonstrated in the window and covered by a test |
+| **M6** Outputs | EXE and ActiveX DLL, linking into the stubs | A built EXE with an OBJ file runs on a clean Windows XP and creates no code at run time; VB6 uses a built DLL |
+| **M7** Tools | `test`, `fmt`, `new`, `repl`, benchmark set | VeryBasic's own language tests run with `veb test`; Core source passes `veb check` |
+
+`Console` is needed from M1 but depends on `Declare`, so it starts as native code and moves to the library in M4.
+
+A short trial for the DLL stub is done in M4, because it is the least certain output (see section 11).
+
+## 9. Later phases
+
+### Phase 2 - IDE
+
+Written in VeryBasic. It gets its own plan after M5, when live editing can be tried in practice. Expected content:
+
+- Editor that recompiles as you type, with completion, parameter hints, go to definition, find all references and rename
+- Tree of imported files and classes, several files side by side, search across the program
+- All debugger features of section 6, with values shown next to the code and markers for pending UDT changes
+- Immediate window with completion and history, usable without a running program
+
+The IDE runs on the VB6 VM, which is slow for heavy work. `veb.exe` therefore offers the compiler and the debug client to the IDE as native objects, and the IDE itself contains mostly user interface code.
+
+**User interface.** Plain Windows API windows, created from VeryBasic through `Declare`, with no extra graphics library:
+
+- Menus, toolbars, trees, lists, tabs and dialogs are the standard Windows controls.
+- The code editor is an own control, drawn with GDI. It needs colored text, breakpoint and error markers, and values next to the code, which no standard control offers.
+- A small set of `.veb` classes wraps windows and controls and turns their messages into events, so the rest of the IDE does not deal with window procedures.
+- The IDE runs on Windows XP and later, like the programs built with it. Functions of newer versions, such as those for high-resolution screens, are used only when present.
+
+Phase 2 starts with a trial: the editor control scrolling a large file smoothly on the VB6 VM.
+
+To avoid rework, the phase 1 parser must keep going after syntax errors, keep comments, and keep exact positions for every name.
+
+### Phase 3 - Native code, x64 and self-hosting
+
+This is the direction only. The detailed plan follows after M7, when the bytecode is stable and there are speed measurements.
+
+```
+ .veb --> bytecode --> C source --> OBJ --> linker (section 5) --> EXE or DLL
+                       VeryBasic    any supported C compiler
+```
+
+**Why through C.** An optimizing compiler does the hard part, for x86 and x64 alike. VeryBasic does not depend on any one of them. The generated C can be read and debugged, and linking C OBJ files is already part of phase 1.
+
+**What gets faster.** Number loops, byte arrays and parsing gain a lot. Code that spends its time in strings, `Variant`, COM or API calls gains little.
+
+**C compilers.** Five are supported:
+
+| Compiler | Good for | Support level |
+|---|---|---|
+| Visual Studio | Best optimization with fast compiling | Full |
+| Pelles C | Small optimizing compiler | Full |
+| TCC | Almost instant builds, no optimization | Full |
+| GCC | Free optimizing compiler | Basic |
+| Clang | Free optimizing compiler | Basic |
+
+- **Full** means every test runs with it on each change. **Basic** means the tests run before a release.
+- The generated C is plain C99. Differences such as calling conventions and overflow checks are in one header file, and command lines are in one small table, so another compiler can be added without changing the generator.
+- Only compiling to OBJ is left to the C compiler. Linking is always done by VeryBasic, so outputs have the same structure.
+- C compilers silently call helper functions of their own, for example for 64-bit division. VeryBasic provides these under the names each compiler expects.
+- TCC writes ELF object files on Windows, while the others are expected to write COFF. The linker therefore gets a small ELF reader. This was seen in a trial with TCC 0.9.27; Visual Studio and Clang wrote COFF.
+- Without `--cc`, the first one found is used, in the order of the table, and its name is printed.
+
+To be checked at the start of phase 3: whether Pelles C output runs on Windows XP, how good its code is, and whether TCC can be shipped with `veb` so that `--native` works without installing anything.
+
+Steps:
+
+1. **Native x86 on the VB6 stub.** All procedures become native code. Strings, `Variant`, COM and similar work is done by the functions the stub already has.
+2. **Own runtime.** Those functions are rewritten in VeryBasic, with C where needed, so the VB6 runtime is no longer used. The linker learns to write a complete EXE or DLL without a stub.
+3. **x64.** Native calls, callbacks and linking for x64.
+4. **Self-hosting.** Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic. It is reached when the compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built.
+
+What needs care:
+
+- **Same behavior as the VM.** VeryBasic rules are written out in the C code, such as error 6 on overflow, which plain C leaves undefined. The VM remains the only way to debug, so a program must not behave differently once it is native.
+- **Floating point.** Compilers and bitness can differ in the last digits of `Single` and `Double` results. Compiler options are chosen to keep to the VM's results where possible, and the remaining differences are documented.
+- **Errors.** `On Error` and `Resume`, including the release of strings and objects on the way out, follow the tables from section 5.
+- **Windows XP.** A trial build with Visual Studio 2026 showed that its linker accepts XP as the target, but the standard C library pulls in functions XP does not have. Generated code therefore does not use that library.
+
+### Possible later: own native code generator
+
+If depending on C compilers becomes a burden, VeryBasic can generate machine code itself, with simple optimizations. The bytecode would not change, and the C output would serve as the reference. Not decided.
+
+## 10. Testing
+
+- **VB6 as the reference.** Tests that are also valid VB6 are compiled and run with VB6 once, and the output is stored with the test. New syntax has hand-written expected output.
+- **Debugger sessions.** Text scripts for the console debugger: run to a line, edit, step, compare variables and position.
+- **Random edits.** A program is paused at random points, random valid edits are applied, and the result is compared with a fresh run of the edited program where the two should agree.
+- **Native builds.** From phase 3 on, every language test runs both on the VM and as native code, and the results must match.
+- **Leaks.** After each test the VM checks that all strings, arrays and objects were released.
+- **Speed.** A small benchmark set is recorded from M1 on, with VB6 P-code as the comparison.
+- **Windows XP.** Built EXEs are tried on a real XP installation or virtual machine from M6 on.
+
+## 11. Risks
+
+| Risk | Answer |
+|---|---|
+| Live editing does not fit the VM and is patched in late | It is built in M2, before the language grows |
+| The VB6 VM is too slow for the IDE | Benchmarks from M1; heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
+| ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | The linker can add the exports and entry code; starting the VB6 runtime correctly is the open part. Trial in M4. If it fails, DLL output moves to step 2 of phase 3, which needs no VB6 stub |
+| Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
+| Five C compilers multiply the testing | Two support levels, one header for all differences |
+| Native code behaves differently from the VM | Generated from the same bytecode, one written specification, every test runs both ways |
+| VB6 code with ANSI declares is pasted in and passes the wrong kind of string | Warning in `veb check`, `Option Declare Ansi` |
+| An OBJ file relies on something the linker does not support | Reported when compiling, not when running |
+| Core uses something VeryBasic does not support | Checked by the build from M3 on |
+| Antivirus false alarms on built EXEs | OBJ code and stubs are normal sections, bytecode is a normal resource, no code is created at run time, and files can be signed after the build. Unsigned new files can still be flagged |
+
+## 12. Open questions
+
+Work can start with the proposed answers. The last column shows when each one becomes hard to change.
+
+| | Question | Proposed | Needed by |
+|---|---|---|---|
+| 1 | Can programs use the IDE's window and control classes | Yes, as a later addition to the standard library | Phase 2 |
+| 2 | Can one `veb build` produce several outputs, or is there a file that lists them | No, one file per build | M6 |
+| 3 | Can overflow and array bounds checks be switched off in native builds, as in VB6 | Yes, but they are on by default | Phase 3 |

@@ -1,0 +1,7 @@
+args: help
+--- output
+Usage: veb <command>
+
+Commands:
+  help      Shows this text
+  version   Shows the version

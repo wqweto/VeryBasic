@@ -1,0 +1,86 @@
+# VeryBasic opcode table. make-opcodes.ps1 generates src/Core/mdOpcodes.bas and doc/OPCODES.md from it.
+#
+# types    all data types; the position of a type is its number and must never change, so add new ones at the end
+# set      a named list of types
+# group    title for the instructions that follow
+#
+# Instructions:  code  name  operand  pops  pushes  description
+#   code         hex; for a family (a name with {Set}) the code of each member is this plus the number of its type
+#   operand      - value const slot global target proc builtin type
+#   pops/pushes  - or types separated by commas, the last one on top of the stack
+#                T    the type of the family member
+#                S    the type given by the operand
+#                Ref  the address of a variable
+#                *    depends on the called procedure
+#
+# Increase the format number when an existing instruction changes or is removed.
+
+format 1
+
+types Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var
+
+set Scalar Bool Byte Int Long Sng Dbl Cur Date Str
+set Small  Bool Byte Int Long
+set Pooled Sng Dbl Cur Date Str
+set Num    Byte Int Long Sng Dbl Cur
+set Signed Int Long Sng Dbl Cur
+set Whole  Byte Int Long
+set Real   Sng Dbl
+
+group Flow
+000  Nop                 -        -      -     Does nothing
+001  Stmt                -        -      -     Starts a statement; the stack is empty here
+002  Jump                target   -      -     Continues at the target
+003  JumpIf              target   Bool   -     Continues at the target if True
+004  JumpIfNot           target   Bool   -     Continues at the target if False
+005  Call                proc     *      *     Calls a procedure through the procedure table
+006  CallBuiltin         builtin  *      *     Calls a built-in function
+007  Ret                 -        -      -     Returns to the caller
+
+group Addresses
+008  PushLocalRef        slot     -      Ref   Address of a local variable
+009  PushGlobalRef       global   -      Ref   Address of a module variable
+00A  PushParamRef        slot     -      Ref   Address held by a ByRef parameter
+
+group Constants and stack
+010  Push{Small}         value    -      T     Pushes the operand itself
+010  Push{Pooled}        const    -      T     Pushes an entry of the constant table
+020  Pop{Scalar}         -        T      -     Discards the top of the stack
+
+group Variables
+030  LoadLocal{Scalar}   slot     -      T     Reads a local variable or ByVal parameter
+040  StoreLocal{Scalar}  slot     T      -     Writes a local variable or ByVal parameter
+050  LoadGlobal{Scalar}  global   -      T     Reads a module variable
+060  StoreGlobal{Scalar} global   T      -     Writes a module variable
+070  LoadRef{Scalar}     slot     -      T     Reads the variable a ByRef parameter refers to
+080  StoreRef{Scalar}    slot     T      -     Writes the variable a ByRef parameter refers to
+
+group Arithmetic
+090  Add{Num}            -        T,T    T     Addition; error 6 on overflow
+0A0  Sub{Num}            -        T,T    T     Subtraction; error 6 on overflow
+0B0  Mul{Num}            -        T,T    T     Multiplication; error 6 on overflow
+0C0  Div{Real}           -        T,T    T     Division; error 11 when dividing by zero
+0D0  IDiv{Whole}         -        T,T    T     Integer division; error 11 when dividing by zero
+0E0  Mod{Whole}          -        T,T    T     Remainder; error 11 when dividing by zero
+0F0  Pow{Real}           -        T,T    T     Power
+100  Neg{Signed}         -        T      T     Changes the sign; error 6 on overflow
+
+group Logic
+110  Not{Small}          -        T      T     Bitwise Not
+120  And{Small}          -        T,T    T     Bitwise And
+130  Or{Small}           -        T,T    T     Bitwise Or
+140  Xor{Small}          -        T,T    T     Bitwise Xor
+150  Eqv{Small}          -        T,T    T     Bitwise Eqv
+160  Imp{Small}          -        T,T    T     Bitwise Imp
+
+group Comparison
+170  Eq{Scalar}          -        T,T    Bool  Equal
+180  Ne{Scalar}          -        T,T    Bool  Not equal
+190  Lt{Scalar}          -        T,T    Bool  Less than
+1A0  Le{Scalar}          -        T,T    Bool  Less than or equal
+1B0  Gt{Scalar}          -        T,T    Bool  Greater than
+1C0  Ge{Scalar}          -        T,T    Bool  Greater than or equal
+
+group Strings and conversion
+00B  Concat              -        Str,Str Str  Joins two strings
+1D0  Conv{Scalar}        type     S      T     Converts from the operand type; error 6 or 13 on failure
