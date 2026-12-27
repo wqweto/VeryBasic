@@ -1,0 +1,61 @@
+Option Explicit
+DefObj A-Z
+
+Public Class cView
+    Public Event Resize(ByVal Width As Long)
+    Public Event Scroll()
+
+    Private m_lWidth                    As Long
+
+    Public Function Scroll(ByVal lOffset As Long) As Boolean
+        Attribute Scroll.VB_UserMemId = 0
+        Scroll = (lOffset > 0)
+        If Scroll Then
+            RaiseEvent Scroll
+        End If
+    End Function
+
+    Public Property Get Width() As Long
+        Width = m_lWidth
+    End Property
+
+    '--- an event and a method can have the same name, as in VB6
+    Public Sub Resize(ByVal lWidth As Long)
+        m_lWidth = lWidth
+        RaiseEvent Resize(lWidth)
+    End Sub
+
+    Public Event Width()
+End Class
+
+Public Class cOwner
+    Private WithEvents m_oView          As cView
+
+    Public Sub Test()
+        Dim eAnswer         As VbMsgBoxResult
+        Dim oObject         As Object
+
+        Set m_oView = New cView
+        m_oView.Resize 5
+        Console.WriteLine m_oView.Scroll(1) & " " & m_oView.Scroll(0) & " " & m_oView(2)
+        Set oObject = m_oView
+        oObject.Resize 6
+        Console.WriteLine oObject.Scroll(3) & " " & oObject.Width
+        eAnswer = vbYes
+        Console.WriteLine eAnswer
+    End Sub
+
+    Private Sub m_oView_Resize(ByVal Width As Long)
+        Console.WriteLine "resized to " & Width & " " & m_oView.Width
+    End Sub
+
+    Private Sub m_oView_Scroll()
+        Console.WriteLine "scrolled"
+    End Sub
+End Class
+
+Sub Main()
+    Dim oOwner          As New cOwner
+
+    oOwner.Test
+End Sub

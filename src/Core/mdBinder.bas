@@ -506,10 +506,10 @@ Public Function BindEvent(ByVal lNode As Long) As Boolean
         lCallee = g_uTree.Nodes(lNode).FirstChild
     End If
     If g_uTree.Nodes(lCallee).Kind = ucsNodName And g_eClass <> ucsTypNone Then
-        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_lUnit, g_eClass)
+        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_lUnit, g_eClass, IsEvent:=True)
     End If
     If lSymbol <> 0 Then
-        If g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind <> ucsNodEvent Then
+        If Not g_aSymbols(lSymbol).IsEvent Then
             lSymbol = 0
         End If
     End If
@@ -596,7 +596,7 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             pvBindSymbol = pvFinishPath(lNode, lCallee, eMode)
         End If
     Case ucsSymProcedure
-        If g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind = ucsNodEvent Then
+        If g_aSymbols(lSymbol).IsEvent Then
             ReportError ucsErrNotProcedure, lCallee, Param:=GetNodeName(lCallee)
         Else
             pvBindSymbol = pvBindInvoke(lNode, lCallee, lSymbol, eMode)

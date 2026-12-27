@@ -54,6 +54,7 @@ Public Type UcsSymbolType
     IsPublic            As Boolean
     IsByRef             As Boolean
     IsNew               As Boolean
+    IsEvent             As Boolean
     State               As UcsStateEnum
     Value               As Variant
     NextSame            As Long
@@ -360,18 +361,27 @@ Public Function FindLocal(ByVal lName As Long) As Long
     End If
 End Function
 
-'--- a member of a class, or with eClass = ucsTypNone a name of a file
-Public Function FindDeclared(ByVal lName As Long, ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum) As Long
+'--- a member of a class, or with eClass = ucsTypNone a name of a file. An event can have the name of another
+'--- member, it is found only when there is no other or with IsEvent
+Public Function FindDeclared(ByVal lName As Long, ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, Optional ByVal IsEvent As Boolean) As Long
+    Dim lOther          As Long
+
     If lName > 0 And lName <= UBound(m_aModuleNames) Then
         FindDeclared = m_aModuleNames(lName)
         Do While FindDeclared <> 0
             If g_aSymbols(FindDeclared).Owner = eClass Then
                 If eClass <> ucsTypNone Or g_aSymbols(FindDeclared).Unit = lUnit Then
-                    Exit Do
+                    If g_aSymbols(FindDeclared).IsEvent = IsEvent Then
+                        Exit Do
+                    End If
+                    lOther = FindDeclared
                 End If
             End If
             FindDeclared = g_aSymbols(FindDeclared).NextSame
         Loop
+        If FindDeclared = 0 Then
+            FindDeclared = lOther
+        End If
     End If
 End Function
 

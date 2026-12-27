@@ -1,0 +1,10 @@
+args: run event-names.veb
+--- output
+resized to 5 5
+scrolled
+scrolled
+True False True
+resized to 6 6
+scrolled
+True 6
+6

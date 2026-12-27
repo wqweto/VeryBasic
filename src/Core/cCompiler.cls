@@ -655,27 +655,39 @@ End Sub
 
 Private Function pvDeclareItem(ByVal lNode As Long, ByVal eKind As UcsSymbolEnum) As Boolean
     Dim lName           As Long
+    Dim lSymbol         As Long
 
     lName = g_uTree.Nodes(lNode).NameId
     If lName = 0 Then
         Exit Function
-    ElseIf FindDeclared(lName, g_lUnit, g_eClass) <> 0 Then
-        ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
-        Exit Function
+    End If
+    lSymbol = FindDeclared(lName, g_lUnit, g_eClass)
+    If lSymbol <> 0 Then
+        If Not g_aSymbols(lSymbol).IsEvent Then
+            ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
+            Exit Function
+        End If
     End If
     LinkSymbol AddSymbol(eKind, lName, lNode)
     g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
     pvDeclareItem = True
 End Function
 
-'--- the procedures of a property share one symbol
+'--- the procedures of a property share one symbol. Events have names of their own
 Private Sub pvDeclareProcedure(ByVal lNode As Long)
+    Dim bEvent          As Boolean
     Dim eAccessor       As UcsNodeFlagEnum
     Dim lSymbol         As Long
     Dim bTaken          As Boolean
 
+    bEvent = (g_uTree.Nodes(lNode).Kind = ucsNodEvent)
     eAccessor = g_uTree.Nodes(lNode).Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)
-    lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
+    lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass, IsEvent:=bEvent)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).IsEvent <> bEvent Then
+            lSymbol = 0
+        End If
+    End If
     If lSymbol <> 0 Then
         bTaken = True
         If g_aSymbols(lSymbol).Kind = ucsSymProcedure And eAccessor <> 0 And (g_aSymbols(lSymbol).LetNode <> 0 Or g_aSymbols(lSymbol).SetNode <> 0 Or pvIsPropertyGet(g_aSymbols(lSymbol).Node)) Then
@@ -694,6 +706,7 @@ Private Sub pvDeclareProcedure(ByVal lNode As Long)
         End If
     Else
         lSymbol = AddSymbol(ucsSymProcedure, g_uTree.Nodes(lNode).NameId, 0)
+        g_aSymbols(lSymbol).IsEvent = bEvent
         LinkSymbol lSymbol
     End If
     g_uTree.Nodes(lNode).Symbol = lSymbol
@@ -1449,6 +1462,8 @@ Private Function pvGetProcedureName(ByVal lNode As Long) As String
         pvGetProcedureName = pvGetProcedureName & " [Let]"
     ElseIf (eFlags And ucsFlgSet) <> 0 Then
         pvGetProcedureName = pvGetProcedureName & " [Set]"
+    ElseIf g_uTree.Nodes(lNode).Kind = ucsNodEvent Then
+        pvGetProcedureName = pvGetProcedureName & " [Event]"
     End If
 End Function
 

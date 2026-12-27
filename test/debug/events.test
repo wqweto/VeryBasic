@@ -35,7 +35,7 @@ cFeed.Change, line 12: RaiseEvent Changed(Number, lTotal)
 m_oFeed_Changed, line 41: Total = 10
 > k
 * 0  m_oFeed_Changed, line 41: Total = 10
-  1  cFeed.Changed, line 7: Event Changed(ByVal Number As Long, Total As Long)
+  1  cFeed.Changed [Event], line 7: Event Changed(ByVal Number As Long, Total As Long)
   2  cFeed.Change, line 12: RaiseEvent Changed(Number, lTotal)
   3  Main, line 36: m_oFeed.Change lIdx
 > l
@@ -71,7 +71,7 @@ m_oFeed_Changed, line 41: Total = 10
 m_oFeed_Changed, line 41: Total = 10: Console.WriteLine "<" & Text & ">"
 > k
 * 0  m_oFeed_Changed, line 41: Total = 10: Console.WriteLine "<" & Text & ">"
-  1  cFeed.Changed, line 7: Event Changed(ByVal Number As Long, Total As Long, ByVal Text As String)
+  1  cFeed.Changed [Event], line 7: Event Changed(ByVal Number As Long, Total As Long, ByVal Text As String)
   2  cFeed.Change, line 12: RaiseEvent Changed(Number, lTotal, "x")
   3  Main, line 36: m_oFeed.Change lIdx
 > u 13
