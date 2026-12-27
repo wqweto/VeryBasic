@@ -224,11 +224,19 @@ End Sub
 '--- after an error the slot is Empty
 Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
     Dim lKind           As Long
+    Dim vValue          As Variant
     Dim eType           As UcsDataTypeEnum
     Dim dblValue        As Double
     Dim sText           As String
 
     lKind = g_uMem.Ints(lTop * 2)
+    If (lKind And VT_BYREF) <> 0 And eTo <> ucsTypVar Then
+        '--- the value of the variable it refers to
+        LoadVariant VarPtr(vValue) \ 4, lTop * 4
+        MoveVariant lTop, VarPtr(vValue) \ 4
+        g_uMem.Longs(VarPtr(vValue) \ 4) = VT_EMPTY
+        lKind = g_uMem.Ints(lTop * 2)
+    End If
     eType = GetVariantType(lKind)
     If eTo = ucsTypVar Then
         Exit Function
@@ -326,6 +334,10 @@ Public Sub ReferVariant(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
         g_uMem.Longs(lTop) = GetVariantKind(GetSlotType(g_aTypes, eType)) Or VT_BYREF
     End If
 End Sub
+
+Public Function IsReference(ByVal lTop As Long) As Boolean
+    IsReference = ((g_uMem.Ints(lTop * 2) And VT_BYREF) <> 0)
+End Function
 
 Public Function GetVariantTypeName(ByVal lTop As Long) As String
     Dim lpObject        As LongPtr

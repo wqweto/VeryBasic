@@ -238,7 +238,7 @@ Parameters and results of callbacks:
 | Type | Rule |
 |---|---|
 | `Byte`, `Boolean`, `Integer` | Only the bytes of the type are read; C leaves the rest undefined |
-| `ByRef` | The address that was passed, used directly. Error 91 if it is 0 and the parameter is used |
+| `ByRef` | The address that was passed, used directly. If it is 0, the parameter is an empty variable that nobody else sees |
 | `String` | A COM string, as in VB6. `veb check` warns when `AddressOf` is used on such a procedure; C text is received as `ByVal ... As LongPtr` |
 | Result `Single`, `Double`, `Date` | Returned as C returns floating-point numbers |
 | Result `Currency` | Returned as a 64-bit integer; this is also how a `Declare` receives one |
@@ -352,7 +352,7 @@ When the cursor leaves an edited line, the procedure is recompiled and sent as a
 | Function deleted | Running calls finish; lines still calling it are marked as errors. If it is put back, running calls continue in it |
 | Function parameters changed | Every caller is recompiled; those that no longer fit are marked as errors |
 | Procedure used as a callback changed | Outside code keeps the same address and reaches the new version |
-| Its parameters, result or `CDecl` changed, or it is deleted | The next `AddressOf` gives a new address. If outside code calls the old one, the debugger stops and reports it, and the call returns 0 |
+| Its parameters, result or `CDecl` changed, or it is deleted | The next `AddressOf` gives a new address. Outside code that still calls the old one runs the old version, because its arguments fit only that one |
 | `Import` added | The file is loaded and its names can be used at once |
 | `Declare` or its `Lib` constant changed | The next call uses the new library or function |
 | Syntax error | The line turns red and the session stays. Execution stops when it reaches the broken procedure, which can be fixed there |

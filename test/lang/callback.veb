@@ -1,0 +1,156 @@
+Option Explicit
+
+Private Declare Function EnumWindows Lib "user32" (ByVal lpEnumFunc As Long, ByVal lParam As Long) As Long
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As Long, ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Private Declare Function CallProc Lib "oleaut32" Alias "DispCallFunc" (ByVal pvInstance As Long, ByVal oVft As Long, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+
+Private m_lCount As Long
+Private m_cItems As Collection
+
+Sub Main()
+    On Error GoTo EH
+    TestWindows
+    TestTypes
+    TestNested
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub TestWindows()
+    Console.WriteLine EnumWindows(AddressOf CountWindow, 5) <> 0
+    Console.WriteLine m_lCount
+    Console.WriteLine CallWindowProc(AddressOf WindowProc, 1, 2, 3, 4)
+End Sub
+
+Public Function CountWindow(ByVal hWnd As Long, ByVal lParam As Long) As Long
+    m_lCount = m_lCount + lParam
+    CountWindow = 1
+    If m_lCount >= 10 Then
+        CountWindow = 0
+        m_lCount = 1000
+    End If
+End Function
+
+Public Function WindowProc(ByVal hWnd As Long, ByVal lMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+    WindowProc = hWnd * 1000 + lMsg * 100 + wParam * 10 + lParam
+End Function
+
+Private Function GetAddress(ByVal lpProc As Long) As Long
+    GetAddress = lpProc
+End Function
+
+Private Function CallAddress(ByVal lpProc As Long, ByVal nResult As Integer, ParamArray aArgs() As Variant) As Variant
+    Dim aTypes(0 To 9) As Integer
+    Dim aPointers(0 To 9) As Long
+    Dim vArgs As Variant
+    Dim lIdx As Long
+
+    vArgs = aArgs
+    For lIdx = 0 To UBound(vArgs)
+        aTypes(lIdx) = VarType(vArgs(lIdx))
+        aPointers(lIdx) = VarPtr(vArgs(lIdx))
+    Next
+    lIdx = CallProc(0, lpProc, 4, nResult, UBound(vArgs) + 1, aTypes(0), aPointers(0), CallAddress)
+    If lIdx <> 0 Then
+        Console.WriteLine "Failed " & Hex$(lIdx)
+    End If
+End Function
+
+'--- the whole Variant is an argument
+Private Function CallVariant(ByVal lpProc As Long, ByVal vValue As Variant) As Variant
+    Dim nType As Integer
+    Dim lpValue As Long
+
+    nType = vbVariant
+    lpValue = VarPtr(vValue)
+    CallProc 0, lpProc, 4, vbLong, 1, nType, lpValue, CallVariant
+End Function
+
+Private Sub TestTypes()
+    Dim lValue As Long
+    Dim sText As String
+
+    Console.WriteLine CallAddress(GetAddress(AddressOf AddDouble), vbDouble, 1.5, 2)
+    Console.WriteLine CallAddress(GetAddress(AddressOf AddSingle), vbSingle, 0.25!, 2)
+    Console.WriteLine CallAddress(GetAddress(AddressOf AddCurrency), vbCurrency, 922337203685477@, 0.5807@)
+    Console.WriteLine Year(CallAddress(GetAddress(AddressOf NextDay), vbDate, #12/31/2009#))
+    Console.WriteLine CallAddress(GetAddress(AddressOf JoinText), vbString, "left", "right")
+    Console.WriteLine CallAddress(GetAddress(AddressOf TakeSmall), vbLong, CByte(200), CInt(-3), True)
+    lValue = 5
+    sText = "changed"
+    CallAddress GetAddress(AddressOf ChangeValues), vbEmpty, VarPtr(lValue), VarPtr(sText)
+    Console.WriteLine lValue & " " & sText
+    Console.WriteLine CallVariant(GetAddress(AddressOf TakeVariant), "12")
+    Set m_cItems = New Collection
+    m_cItems.Add 1
+    Console.WriteLine CallAddress(GetAddress(AddressOf CountItems), vbLong, m_cItems)
+End Sub
+
+Public Function AddDouble(ByVal dblLeft As Double, ByVal nRight As Integer) As Double
+    AddDouble = dblLeft + nRight
+End Function
+
+Public Function AddSingle(ByVal sngLeft As Single, ByVal nRight As Integer) As Single
+    AddSingle = sngLeft + nRight
+End Function
+
+Public Function AddCurrency(ByVal cyLeft As Currency, ByVal cyRight As Currency) As Currency
+    AddCurrency = cyLeft + cyRight
+End Function
+
+Public Function NextDay(ByVal dValue As Date) As Date
+    NextDay = dValue + 1
+End Function
+
+Public Function JoinText(ByVal sLeft As String, ByVal sRight As String) As String
+    sLeft = sLeft & "+"
+    JoinText = sLeft & sRight
+End Function
+
+Public Function TakeSmall(ByVal bytValue As Byte, ByVal nValue As Integer, ByVal bValue As Boolean) As Long
+    Console.WriteLine bytValue & " " & nValue & " " & bValue
+    TakeSmall = CLng(bytValue) + nValue
+End Function
+
+Public Sub ChangeValues(lValue As Long, sText As String)
+    lValue = lValue * 2
+    sText = sText & " " & Len(sText)
+End Sub
+
+Public Function TakeVariant(ByVal vText As Variant) As Long
+    TakeVariant = vText + 1
+End Function
+
+Public Function CountItems(ByVal oItems As Object) As Long
+    CountItems = oItems.Count
+End Function
+
+'--- a callback that uses another one, and an error that is handled inside
+Private Sub TestNested()
+    m_lCount = 0
+    Console.WriteLine CallWindowProc(AddressOf OuterProc, 0, 1, 2, 3)
+    Console.WriteLine m_lCount
+End Sub
+
+Public Function OuterProc(ByVal hWnd As Long, ByVal lMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+    If hWnd < 5 Then
+        OuterProc = CallWindowProc(GetOuterProc(), hWnd + 1, lMsg, wParam, lParam) + lMsg
+    End If
+    OuterProc = OuterProc + FailInside(hWnd)
+End Function
+
+'--- in VB6 the name of a function inside it is always its result
+Private Function GetOuterProc() As Long
+    GetOuterProc = GetAddress(AddressOf OuterProc)
+End Function
+
+Private Function FailInside(ByVal lValue As Long) As Long
+    On Error GoTo EH
+    m_lCount = m_lCount + 1
+    lValue = lValue \ (lValue - 3)
+    FailInside = lValue
+    Exit Function
+EH:
+    FailInside = Err.Number * 100
+End Function

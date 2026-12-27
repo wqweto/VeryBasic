@@ -33,8 +33,6 @@ End Enum
 Public Type UcsFault
     Number              As UcsErrorEnum
     Text                As String
-    Procedure           As Long
-    Position            As Long
 End Type
 
 '=========================================================================
@@ -50,6 +48,7 @@ Private Const MEM_RELEASE                   As Long = &H8000&
 '--- for Variants
 Private Const VT_BYREF                      As Long = &H4000
 
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
 Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal dwFreeType As Long) As Long
@@ -74,6 +73,8 @@ Private Type UcsLoadedType
     LocalCount          As Long
     ResultSlot          As Long
     ResultType          As UcsDataTypeEnum
+    IsCDecl             As Boolean
+    IsNative            As Boolean
     MaxStack            As Long
     OwnedSlots()        As Long
     OwnedTypes()        As UcsDataTypeEnum
@@ -124,6 +125,11 @@ Private Type UcsGlobalType
     DataType            As UcsDataTypeEnum
 End Type
 
+Private Type UcsSourceType
+    File                As Long
+    Statements()        As UcsStatement
+End Type
+
 Private m_aCode()                   As Long
 Private m_lCodeSize                 As Long
 Private m_aLoaded()                 As UcsLoadedType
@@ -133,6 +139,7 @@ Private m_aFrames()                 As UcsFrameType
 Private m_lFrame                    As Long
 Private m_lFloor                    As Long
 Private m_lpStack                   As LongPtr
+Private m_lStackStart               As Long
 Private m_lStackLimit               As Long
 Private m_cChunks                   As Collection
 Private m_cStrings                  As Collection
@@ -155,6 +162,8 @@ Private m_bEvaluating               As Boolean
 Private m_bHasOld                   As Boolean
 Private m_aBreaks()                 As Long
 Private m_lBreaks                   As Long
+Private m_aFiles()                  As String
+Private m_aSources()                As UcsSourceType
 
 '=========================================================================
 ' Functions
@@ -172,17 +181,41 @@ Public Function RunProgram(uProgram As UcsProgram, uFault As UcsFault, lExitCode
     For lIdx = 1 To uProgram.ProcedureCount
         LoadProcedure lIdx, uProgram.Procedures(lIdx)
     Next
+    pvKeepSources uProgram
     StartVm uProgram.StartProcedure
     eStop = ResumeVm(ucsRunFree)
     If eStop = ucsStpError Then
         uFault.Number = m_eError
-        uFault.Text = GetVmErrorText()
-        GetFrame 0, uFault.Procedure, uFault.Position
+        uFault.Text = pvFormatFault()
     Else
         lExitCode = GetExitCode()
     End If
     RunProgram = (eStop = ucsStpEnded)
     TerminateVm
+End Function
+
+'--- what an error message needs when there is no debugger
+Private Sub pvKeepSources(uProgram As UcsProgram)
+    Dim lIdx            As Long
+
+    m_aFiles = uProgram.Files
+    ReDim m_aSources(0 To uProgram.ProcedureCount) As UcsSourceType
+    For lIdx = 1 To uProgram.ProcedureCount
+        m_aSources(lIdx).File = uProgram.Procedures(lIdx).File
+        m_aSources(lIdx).Statements = uProgram.Procedures(lIdx).Statements
+    Next
+End Sub
+
+'--- the error that has just stopped the program and its place
+Private Function pvFormatFault() As String
+    Dim lProcedure      As Long
+    Dim lStatement      As Long
+
+    lProcedure = m_aFrames(m_lFrame).Procedure
+    lStatement = pvFindStatement(lProcedure, m_lPos)
+    With m_aSources(lProcedure)
+        pvFormatFault = FormatError(m_aFiles(.File), .Statements(lStatement).Line, .Statements(lStatement).Column, m_eError, GetVmErrorText())
+    End With
 End Function
 
 '--- runs a procedure without parameters that uses nothing but constants
@@ -224,6 +257,8 @@ End Function
 Public Sub InitVm(Optional ByVal Flags As Long)
     MapMemory
     m_lpStack = VirtualAlloc(0, LNG_STACK_SLOTS * LNG_SLOT_SIZE, MEM_COMMIT Or MEM_RESERVE, PAGE_READWRITE)
+    '--- an instruction can look at the slot under an empty stack
+    m_lStackStart = m_lpStack \ 4 + LNG_SLOT
     m_lStackLimit = m_lpStack \ 4 + LNG_STACK_SLOTS * LNG_SLOT
     Set m_cChunks = New Collection
     Set m_cStrings = New Collection
@@ -242,6 +277,7 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     InitObjects
     InitMigration
     InitLateCalls
+    InitNative pvGetAddress(AddressOf HandleCallback)
     m_lFlags = Flags
     m_bDebugging = (Flags <> 0)
     m_lStopPosition = 0
@@ -271,6 +307,7 @@ Public Sub TerminateVm()
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
     Set m_cChunks = Nothing
+    TerminateNative
     Call VirtualFree(m_lpStack, 0, MEM_RELEASE)
     m_lpStack = 0
     Erase m_aCode
@@ -307,7 +344,7 @@ End Sub
 
 Public Sub StartVm(ByVal lProcedure As Long)
     m_lPos = 0
-    m_lTop = m_lpStack \ 4 - LNG_SLOT
+    m_lTop = m_lStackStart - LNG_SLOT
     m_lBase = m_lTop
     m_eError = pvEnterProcedure(lProcedure, 0, m_lPos, m_lBase, m_lTop)
     m_bInStatement = False
@@ -337,12 +374,21 @@ End Function
 
 '--- after a stop
 Private Sub pvSettle(ByVal eStop As UcsStopEnum)
+    Dim lEnd            As Long
+
     m_bInStatement = True
     g_uMem.Bytes(m_lFlags * 4) = 0
     If eStop = ucsStpError Then
+        lEnd = m_lStackLimit
+        If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Then
+            '--- an error in a DLL belongs to the statement that calls it
+            lEnd = m_lBase
+            m_lPos = m_aFrames(m_lFrame).CallPosition
+            pvUnwind m_lFrame - 1
+        End If
         '--- leaves the statement ready to run again
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
-            pvDropStack m_aFrames(m_lFrame).Procedure, m_lPos, m_lBase, m_lStackLimit
+            pvDropStack m_aFrames(m_lFrame).Procedure, m_lPos, m_lBase, lEnd
             m_lPos = .CodeStart + .Statements(pvFindStatement(m_aFrames(m_lFrame).Procedure, m_lPos))
             m_lTop = m_lBase + (.LocalCount - 1) * LNG_SLOT
         End With
@@ -363,7 +409,7 @@ End Function
 
 '--- the result of the procedure that has just ended
 Public Function GetExitCode() As Long
-    If m_lFrame = 0 And m_lTop = m_lpStack \ 4 Then
+    If m_lFrame = 0 And m_lTop = m_lStackStart Then
         GetExitCode = g_uMem.Longs(m_lTop)
     End If
 End Function
@@ -676,7 +722,7 @@ Private Sub pvSaveState(uState As UcsStateType)
     uState.InStatement = m_bInStatement
     uState.Error = m_eError
     m_lFloor = m_lFrame
-    m_lTop = m_lpStack \ 4 - LNG_SLOT
+    m_lTop = m_lStackStart - LNG_SLOT
     If m_lFrame > 0 Then
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
             m_lTop = m_aFrames(m_lFrame).Start + (.LocalCount + .MaxStack + LNG_SPARE_SLOTS) * LNG_SLOT
@@ -694,13 +740,18 @@ Private Sub pvRestoreState(uState As UcsStateType)
     m_eError = uState.Error
 End Sub
 
-'--- runs the call that was just started. An error ends it
-Private Function pvRunNested() As UcsErrorEnum
+'--- runs the call that was just started. An error ends it, and with MustHandle also the program
+Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEnum
     Dim eStop           As UcsStopEnum
 
     g_lPendingFloor = g_lPending
     eStop = pvRun()
-    Do While eStop > ucsStpError
+    Do While eStop > ucsStpError Or (eStop = ucsStpError And MustHandle)
+        If eStop = ucsStpError And Not m_bDebugging Then
+            pvSettle eStop
+            WriteErrorOutput pvFormatFault() & vbCrLf
+            Call ExitProcess(1)
+        End If
         pvSettle eStop
         eStop = ResumeVm(WaitForDebugger(eStop))
     Loop
@@ -769,8 +820,11 @@ Public Sub LoadProcedure(ByVal lProcedure As Long, uProcedure As UcsProcedure)
         Case ucsOpdConst
             m_aCode(lStart + lIdx + 1) = lConstants + uProcedure.Code(lIdx + 1) * LNG_SLOT
             Select Case uProcedure.Code(lIdx)
-            Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore
+            Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore
                 m_aCode(lStart + lIdx + 1) = AddLateCall(CStr(uProcedure.Constants(uProcedure.Code(lIdx + 1))))
+            Case ucsOpcCallNative
+                m_aCode(lStart + lIdx + 1) = AddNativeCall(CStr(uProcedure.Constants(uProcedure.Code(lIdx + 1))))
+                m_aLoaded(lProcedure).IsNative = True
             End Select
         Case ucsOpdField
             pvLoadField lStart + lIdx, uProcedure.Code(lIdx + 1)
@@ -792,6 +846,7 @@ Public Sub LoadProcedure(ByVal lProcedure As Long, uProcedure As UcsProcedure)
         .LocalCount = uProcedure.LocalCount
         .ResultSlot = uProcedure.ResultSlot
         .ResultType = GetResultType(uProcedure)
+        .IsCDecl = uProcedure.IsCDecl
         .MaxStack = uProcedure.MaxStack
         .Locals = uProcedure.Locals
         .StatementCount = uProcedure.StatementCount
@@ -1100,7 +1155,7 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
         Case ucsOpcMakeArray
             lPops = m_aCode(lIdx + 1)
             ePush = ucsTypArr
-        Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore
+        Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore
             lPops = g_aLateCalls(m_aCode(lIdx + 1)).ArgCount + 1
             ePush = IIf(m_aCode(lIdx) = ucsOpcLateStore, ucsTypNone, ucsTypVar)
         Case Else
@@ -1381,7 +1436,9 @@ Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As 
         Else
             Select Case m_eRunMode
             Case ucsRunInto
-                pvCheckStatement = ucsStpStep
+                If Not m_aLoaded(m_aFrames(m_lFrame).Procedure).IsNative Then
+                    pvCheckStatement = ucsStpStep
+                End If
             Case ucsRunOver
                 If m_lFrame <= m_lRunFrame Then
                     pvCheckStatement = ucsStpStep
@@ -1885,7 +1942,7 @@ Private Function pvRun() As UcsStopEnum
             Else
                 eError = pvExecuteOther(eOpcode, lOperand, lBase, lTop, lPos)
             End If
-        Case ucsOpcCallMethod, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore, ucsOpcValueVar
+        Case ucsOpcCallMethod, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcCallNative
             m_lPos = lPos
             eError = pvExecuteCall(eOpcode, lOperand, lPos, lBase, lTop)
         Case Else
@@ -2152,6 +2209,14 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
             g_uMem.Longs(lTop) = bResult
             lPos = lPos + 2
         End If
+    Case ucsOpcProcAddress
+        lTop = lTop + LNG_SLOT
+        g_uMem.Longs(lTop) = pvGetCallback(lOperand)
+        lPos = lPos + 2
+    Case ucsOpcVarAddress
+        lTop = lTop + LNG_SLOT
+        g_uMem.Longs(lTop) = GetVariantTarget((lBase + lOperand) * 4)
+        lPos = lPos + 2
     Case ucsOpcConcatVar
         eError = CalculateVariants(eOpcode, lTop)
         If eError = ucsErrNone Then
@@ -2207,6 +2272,11 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
         If pvExecuteCall = ucsErrNone Then
             lPos = lPos + 1
         End If
+    Case ucsOpcCallNative
+        pvExecuteCall = pvCallNative(lOperand, lBase)
+        If pvExecuteCall = ucsErrNone Then
+            lPos = lPos + 2
+        End If
     Case Else
         pvExecuteCall = pvCallLate(eOpcode, lOperand, lPos, lBase, lTop)
     End Select
@@ -2217,6 +2287,152 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
         pvExecuteCall = ucsErrPending
     End If
 End Function
+
+'--- the parameters of the current procedure are the arguments
+Private Function pvCallNative(ByVal lCall As Long, ByVal lBase As Long) As UcsErrorEnum
+    Dim lProcedure      As Long
+    Dim aTypes()        As Long
+    Dim lIdx            As Long
+    Dim lResult         As Long
+
+    lProcedure = m_aFrames(m_lFrame).Procedure
+    ReDim aTypes(0 To m_aLoaded(lProcedure).ParamCount) As Long
+    For lIdx = 0 To m_aLoaded(lProcedure).ParamCount - 1
+        aTypes(lIdx) = m_aLoaded(lProcedure).Locals(lIdx).DataType
+    Next
+    lResult = lBase + m_aLoaded(lProcedure).ResultSlot * LNG_SLOT
+    pvCallNative = CallNative(lCall, lBase, aTypes, lResult)
+End Function
+
+'--- callbacks
+
+Private Function pvGetAddress(ByVal lpAddress As LongPtr) As LongPtr
+    pvGetAddress = lpAddress
+End Function
+
+Private Function pvGetCallback(ByVal lProcedure As Long) As LongPtr
+    Dim lIdx            As Long
+    Dim lSize           As Long
+    Dim bReal           As Boolean
+
+    With m_aLoaded(lProcedure)
+        If Not .IsCDecl Then
+            For lIdx = 0 To .ParamCount - 1
+                lSize = lSize + pvGetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
+            Next
+        End If
+        bReal = (.ResultType = ucsTypSng Or .ResultType = ucsTypDbl Or .ResultType = ucsTypDate)
+    End With
+    pvGetCallback = GetCallbackAddress(lProcedure, lSize, bReal)
+End Function
+
+'--- in the stack of the processor
+Private Function pvGetArgumentSize(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean) As Long
+    pvGetArgumentSize = 4
+    If Not bByRef Then
+        Select Case eType
+        Case ucsTypDbl, ucsTypCur, ucsTypDate
+            pvGetArgumentSize = 8
+        Case ucsTypVar
+            pvGetArgumentSize = 16
+        End Select
+    End If
+End Function
+
+'--- a procedure is called by its address. lpResult has 8 bytes
+Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr, ByVal lpResult As LongPtr) As Long
+    Dim uState          As UcsStateType
+    Dim lCount          As Long
+    Dim lSpare          As Long
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim bByRef          As Boolean
+
+    If m_lpStack = 0 Then
+        Exit Function
+    End If
+    pvSaveState uState
+    lCount = m_aLoaded(lProcedure).ParamCount
+    lSpare = m_lTop + LNG_SLOT
+    m_lTop = m_lTop + lCount * LNG_SLOT
+    m_lBase = m_lTop
+    For lIdx = 0 To lCount - 1
+        eType = m_aLoaded(lProcedure).Locals(lIdx).DataType
+        bByRef = m_aLoaded(lProcedure).Locals(lIdx).IsByRef
+        m_lTop = m_lTop + LNG_SLOT
+        pvLoadCallbackArgument eType, bByRef, lpArgs, m_lTop, lSpare + lIdx * LNG_SLOT
+        lpArgs = lpArgs + pvGetArgumentSize(eType, bByRef)
+    Next
+    m_eError = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
+    If m_eError <> ucsErrNone Then
+        '--- reported by the statement that has called the DLL
+        For lIdx = 0 To lCount - 1
+            If Not m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then
+                ReleaseValue m_aLoaded(lProcedure).Locals(lIdx).DataType, m_lTop - (lCount - 1 - lIdx) * LNG_SLOT
+            End If
+        Next
+        g_eCallbackError = m_eError
+    Else
+        m_eError = pvRunNested(MustHandle:=True)
+        pvStoreCallbackResult m_aLoaded(lProcedure).ResultType, m_lTop, lpResult
+    End If
+    For lIdx = 0 To lCount - 1
+        If m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then
+            ReleaseValue m_aLoaded(lProcedure).Locals(lIdx).DataType, lSpare + lIdx * LNG_SLOT
+        End If
+    Next
+    pvRestoreState uState
+End Function
+
+'--- outside code keeps what it passes. A variable that it leaves out is replaced with an empty one
+Private Sub pvLoadCallbackArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean, ByVal lpArg As LongPtr, ByVal lTop As Long, ByVal lSpare As Long)
+    g_uMem.Longs(lTop) = 0
+    g_uMem.Longs(lTop + 1) = 0
+    g_uMem.Longs(lSpare) = 0
+    g_uMem.Longs(lSpare + 1) = 0
+    g_uMem.Longs(lSpare + 2) = 0
+    g_uMem.Longs(lSpare + 3) = 0
+    If bByRef Then
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpArg \ 4)
+        If g_uMem.Longs(lTop) = 0 And GetSlotType(g_aTypes, eType) <> ucsTypRec Then
+            g_uMem.Longs(lTop) = lSpare * 4
+        End If
+        Exit Sub
+    End If
+    Select Case GetSlotType(g_aTypes, eType)
+    Case ucsTypBool, ucsTypInt
+        g_uMem.Longs(lTop) = g_uMem.Ints(lpArg \ 2)
+    Case ucsTypByte
+        g_uMem.Longs(lTop) = g_uMem.Bytes(lpArg)
+    Case ucsTypDbl, ucsTypCur, ucsTypDate
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpArg \ 4)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lpArg \ 4 + 1)
+    Case ucsTypStr, ucsTypObj, ucsTypVar
+        LoadValue GetSlotType(g_aTypes, eType), lpArg, lTop
+    Case Else
+        g_uMem.Longs(lTop) = g_uMem.Longs(lpArg \ 4)
+    End Select
+End Sub
+
+
+Private Sub pvStoreCallbackResult(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long, ByVal lpResult As LongPtr)
+    Dim dblValue        As Double
+
+    Select Case GetSlotType(g_aTypes, eType)
+    Case ucsTypNone
+        '--- nothing
+    Case ucsTypBool, ucsTypInt
+        g_uMem.Longs(lpResult \ 4) = g_uMem.Ints(lTop * 2)
+    Case ucsTypByte
+        g_uMem.Longs(lpResult \ 4) = g_uMem.Bytes(lTop * 4)
+    Case ucsTypSng
+        dblValue = g_uMem.Singles(lTop)
+        Call CopyMemory(lpResult, VarPtr(dblValue), 8)
+    Case Else
+        g_uMem.Longs(lpResult \ 4) = g_uMem.Longs(lTop)
+        g_uMem.Longs(lpResult \ 4 + 1) = g_uMem.Longs(lTop + 1)
+    End Select
+End Sub
 
 '--- lProcedure is Class_Initialize if there is one
 Private Function pvCreateObject(ByVal eType As UcsDataTypeEnum, lpObject As LongPtr, lProcedure As Long) As UcsErrorEnum
@@ -2245,7 +2461,7 @@ Private Function pvCallLate(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long,
     lpObject = GetVariantObject(lFirst)
     If lpObject = 0 Then
         If LenB(g_aLateCalls(lCall).Name) = 0 And GetVariantArray(GetVariantTarget(lFirst * 4) \ 4, lpVariable) Then
-            eError = pvUseElement(eOpcode = ucsOpcLateStore, lpVariable, lFirst, lTop)
+            eError = pvUseElement(eOpcode, lpVariable, lFirst, lTop)
         ElseIf IsVariantObject(lFirst) Then
             eError = ucsErrObjectNotSet
         ElseIf LenB(g_aLateCalls(lCall).Name) = 0 Then
@@ -2274,7 +2490,7 @@ Private Function pvCallLate(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long,
 End Function
 
 '--- an element of an array in a Variant. The value to store comes after the indexes
-Private Function pvUseElement(ByVal bStore As Boolean, ByVal lpVariable As LongPtr, ByVal lFirst As Long, ByVal lTop As Long) As UcsErrorEnum
+Private Function pvUseElement(ByVal eOpcode As UcsOpcodeEnum, ByVal lpVariable As LongPtr, ByVal lFirst As Long, ByVal lTop As Long) As UcsErrorEnum
     Dim lLast           As Long
     Dim lIdx            As Long
     Dim eError          As UcsErrorEnum
@@ -2282,7 +2498,7 @@ Private Function pvUseElement(ByVal bStore As Boolean, ByVal lpVariable As LongP
     Dim eElement        As UcsDataTypeEnum
 
     lLast = lTop
-    If bStore Then
+    If eOpcode = ucsOpcLateStore Then
         lLast = lTop - LNG_SLOT
     End If
     '--- the indexes stay Variants for the stack, their values are moved to the front
@@ -2300,12 +2516,15 @@ Private Function pvUseElement(ByVal bStore As Boolean, ByVal lpVariable As LongP
         Exit Function
     End If
     eElement = GetElementType(g_uMem.Longs(lpVariable \ 4))
-    If bStore Then
+    If eOpcode = ucsOpcLateStore Then
         eError = ConvertFromVariant(eElement, lTop)
         If eError = ucsErrNone Then
             eError = StoreValue(eElement, lpElement, lTop)
             g_uMem.Longs(lTop) = 0
         End If
+    ElseIf eOpcode = ucsOpcLateRef And IsReference(lFirst) Then
+        g_uMem.Longs(lFirst) = lpElement
+        ReferVariant eElement, lFirst
     Else
         '--- the element is read before the array can be released
         LoadValue eElement, lpElement, lTop + LNG_SLOT

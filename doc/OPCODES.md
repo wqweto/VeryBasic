@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 334.
+Bytecode format: 3. Instructions: 338.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -140,6 +140,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 23B | RefToVar |  | type | Ref | Var | A Variant that refers to a variable |
 | 23C | CastArray |  | type | Arr | Arr | Error 13 if the array has other elements |
 | 23D | ValueVar |  |  | Var | Var | Replaces an object in a Variant by the value of its default member |
+| 23E | CallNative |  | const |  |  | Calls the function of a DLL with the parameters of this procedure, see mdNative |
+| 23F | ProcAddress |  | proc |  | Long | Address of a procedure for code outside the program |
 
 ## Arithmetic
 
@@ -191,4 +193,6 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 242 | Like |  |  | Str,Str | Bool | Compares with a pattern |
 | 243 | LikeText |  |  | Str,Str | Bool | The same, ignoring case |
 | 244 | CompareText |  |  | Str,Str | Long | Compares ignoring case; -1, 0 or 1 |
+| 245 | LateRef |  | const | `*` | Var | LateIndex that gives a Variant that refers to the element, if there is one |
+| 246 | VarAddress |  | slot |  | Ref | Address of what a Variant in a local variable refers to, or of the variable itself |
 | 1D0 | Conv | Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure |

@@ -1,8 +1,5 @@
 # Converts the VB6 source of Core and Cli to .veb files in bin\core and checks them with veb as one program
-#
-# Declare is not supported yet, so errors about API functions do not count unless -All is given
 param(
-    [switch]$All,
     [int]$Timeout = 60
 )
 Set-StrictMode -Version 2
@@ -34,10 +31,6 @@ if ($oResult.Exit -notin '0', '1') {
     exit 1
 }
 $aErrors = @($oResult.Error -split "`r?`n" | Where-Object { $_ })
-$aDeclares = @([regex]::Matches($oResult.Error, "error 1007: '(\w+)'") | ForEach-Object { $_.Groups[1].Value })
-if (-not $All) {
-    $aErrors = @($aErrors | Where-Object { -not ($_ -match "error (1007|1010): '(\w+)'" -and $Matches[2] -in $aDeclares) })
-}
 $aErrors | Select-Object -First 40 | ForEach-Object { "    $_" }
 "  $($aFiles.Count) files, $($aErrors.Count) errors"
 exit [int]($aErrors.Count -ne 0)

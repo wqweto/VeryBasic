@@ -51,7 +51,7 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_PROTOCOL_VERSION       As Long = 3
+Public Const LNG_PROTOCOL_VERSION       As Long = 4
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 
@@ -125,6 +125,7 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         AddLong uMessage, .ParamCount
         AddLong uMessage, .ResultSlot
         AddLong uMessage, .MaxStack
+        AddLong uMessage, Abs(.IsCDecl)
     End With
 End Sub
 
@@ -249,6 +250,7 @@ Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         .ParamCount = ReadLong(uMessage)
         .ResultSlot = ReadLong(uMessage)
         .MaxStack = ReadLong(uMessage)
+        .IsCDecl = (ReadLong(uMessage) <> 0)
     End With
 End Sub
 

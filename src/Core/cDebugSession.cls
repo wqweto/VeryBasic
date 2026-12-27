@@ -1784,7 +1784,7 @@ End Function
 Private Function pvIsSameSignature(uOld As UcsProcedure, uNew As UcsProcedure) As Boolean
     Dim lIdx            As Long
 
-    If uOld.ParamCount <> uNew.ParamCount Or GetResultType(uOld) <> GetResultType(uNew) Then
+    If uOld.ParamCount <> uNew.ParamCount Or uOld.IsCDecl <> uNew.IsCDecl Or GetResultType(uOld) <> GetResultType(uNew) Then
         Exit Function
     End If
     For lIdx = 0 To uNew.ParamCount - 1

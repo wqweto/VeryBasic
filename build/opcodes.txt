@@ -114,6 +114,8 @@ group Objects
 23B  RefToVar            type     Ref    Var   A Variant that refers to a variable
 23C  CastArray           type     Arr    Arr   Error 13 if the array has other elements
 23D  ValueVar            -        Var    Var   Replaces an object in a Variant by the value of its default member
+23E  CallNative          const    -      -     Calls the function of a DLL with the parameters of this procedure, see mdNative
+23F  ProcAddress         proc     -      Long  Address of a procedure for code outside the program
 
 group Arithmetic
 090  Add{Num}            -        T,T    T     Addition; error 6 on overflow
@@ -153,4 +155,6 @@ group Strings and conversion
 242  Like                -        Str,Str Bool Compares with a pattern
 243  LikeText            -        Str,Str Bool The same, ignoring case
 244  CompareText         -        Str,Str Long Compares ignoring case; -1, 0 or 1
+245  LateRef             const    *      Var   LateIndex that gives a Variant that refers to the element, if there is one
+246  VarAddress          slot     -      Ref   Address of what a Variant in a local variable refers to, or of the variable itself
 1D0  Conv{Conv}         type     S      T     Converts from the operand type; error 6 or 13 on failure

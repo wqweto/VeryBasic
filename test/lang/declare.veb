@@ -1,0 +1,119 @@
+Option Explicit
+
+Private Const STR_KERNEL As String = "kernel32"
+
+Private Type POINTAPI
+    X As Long
+    Y As Long
+End Type
+
+Private Type RECT
+    Left As Long
+    Top As Long
+    Right As Long
+    Bottom As Long
+End Type
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+Private Declare Sub SetLastError Lib "kernel32" (ByVal dwErrCode As Long)
+Private Declare Function MulDiv Lib "kernel32" (ByVal nNumber As Long, ByVal nNumerator As Long, ByVal nDenominator As Long) As Long
+Private Declare Function SetRect Lib "user32" (lpRect As RECT, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As Long
+Private Declare Function OffsetRect Lib "user32" (lpRect As RECT, ByVal X As Long, ByVal Y As Long) As Long
+Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As Long) As Long
+Private Declare Function VarI4FromR8 Lib "oleaut32" (ByVal dblIn As Double, plOut As Long) As Long
+Private Declare Function VarR8FromCy Lib "oleaut32" (ByVal cyIn As Currency, pdblOut As Double) As Long
+Private Declare Function VarR4FromI2 Lib "oleaut32" (ByVal sIn As Integer, psngOut As Single) As Long
+Private Declare Function VarBstrFromBool Lib "oleaut32" (ByVal boolIn As Boolean, ByVal lcid As Long, ByVal dwFlags As Long, pbstrOut As Long) As Long
+Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstr As Long)
+Private Declare Function NoSuchFunction Lib "kernel32" () As Long
+Private Declare Function NoSuchLibrary Lib "no-such-library.dll" () As Long
+Private Declare Function CtlNumber Lib "comctl32" Alias "#17" () As Long
+
+Private m_uPoint As POINTAPI
+
+Sub Main()
+    On Error GoTo EH
+    TestValues
+    TestAny
+    TestErrors
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub TestValues()
+    Dim uRect As RECT
+    Dim lValue As Long
+    Dim dblValue As Double
+    Dim sngValue As Single
+    Dim sText As String
+
+    Console.WriteLine MulDiv(10, 20, 3)
+    Console.WriteLine SetRect(uRect, 1, 2, 30, 40)
+    OffsetRect uRect, 100, -5
+    Console.WriteLine uRect.Left & " " & uRect.Top & " " & uRect.Right & " " & uRect.Bottom
+    sText = "abcdef"
+    Console.WriteLine lstrlenW(StrPtr(sText))
+    Console.WriteLine VarI4FromR8(12345.6, lValue) & " " & lValue
+    Console.WriteLine VarR8FromCy(-98.7654@, dblValue) & " " & dblValue
+    Console.WriteLine VarR4FromI2(-7, sngValue) & " " & sngValue
+    Console.WriteLine VarBstrFromBool(True, 0, 16, lValue)
+    Console.WriteLine lstrlenW(lValue)
+    SysFreeString lValue
+    SetLastError 1234
+    Console.WriteLine Err.LastDllError
+    '--- arguments are converted as for any other procedure
+    Console.WriteLine MulDiv("10", 20.4, 2)
+End Sub
+
+Private Sub TestAny()
+    Dim aFrom(0 To 3) As Long
+    Dim aTo(0 To 3) As Long
+    Dim baData(0 To 7) As Byte
+    Dim lIdx As Long
+    Dim dblValue As Double
+    Dim uPoint As POINTAPI
+    Dim lpValue As Long
+    Dim oFirst As Collection
+    Dim oSecond As Object
+    Dim nValue As Integer
+
+    For lIdx = 0 To 3
+        aFrom(lIdx) = lIdx * lIdx + 1
+    Next
+    CopyMemory aTo(0), aFrom(0), 16
+    Console.WriteLine aTo(0) & " " & aTo(1) & " " & aTo(2) & " " & aTo(3)
+    dblValue = 1
+    CopyMemory baData(0), dblValue, 8
+    Console.WriteLine baData(6) & " " & baData(7)
+    CopyMemory uPoint, aFrom(2), 8
+    Console.WriteLine uPoint.X & " " & uPoint.Y
+    CopyMemory m_uPoint.Y, uPoint, 4
+    Console.WriteLine m_uPoint.X & " " & m_uPoint.Y
+    lpValue = VarPtr(aFrom(1))
+    CopyMemory lIdx, ByVal lpValue, 4
+    Console.WriteLine lIdx
+    CopyMemory ByVal lpValue, 77&, 4
+    Console.WriteLine aFrom(1)
+    '--- a second reference that is not counted, so it is removed in the same way
+    Set oFirst = New Collection
+    oFirst.Add "in the collection"
+    CopyMemory oSecond, ObjPtr(oFirst), 4
+    Console.WriteLine oSecond.Item(1)
+    CopyMemory oSecond, 0&, 4
+    Console.WriteLine oSecond Is Nothing
+    CopyMemory nValue, &H12345, 2
+    Console.WriteLine nValue
+End Sub
+
+Private Sub TestErrors()
+    On Error Resume Next
+    Console.WriteLine NoSuchFunction()
+    Console.WriteLine Err.Number
+    Err.Clear
+    Console.WriteLine NoSuchLibrary()
+    Console.WriteLine Err.Number
+    Err.Clear
+    Console.WriteLine CtlNumber() >= -1
+    Console.WriteLine Err.Number
+End Sub

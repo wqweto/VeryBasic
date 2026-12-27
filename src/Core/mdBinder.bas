@@ -200,10 +200,65 @@ Public Function BindExpression(ByVal lNode As Long, Optional ByVal Mode As UcsBi
             End If
         End If
     Case ucsNodAddressOf
-        ReportUnsupported lNode
+        BindExpression = pvBindAddress(lNode, lChild)
     Case Else
         ReportError ucsErrExpected, lNode, Param:="expression"
     End Select
+End Function
+
+'--- only a procedure outside of classes has an address, and a Declare is not one of them
+Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim lUnit           As Long
+    Dim lProcedure      As Long
+    Dim eType           As UcsDataTypeEnum
+
+    If lPath = 0 Then
+        Exit Function
+    ElseIf g_uTree.Nodes(lPath).Kind = ucsNodMember Then
+        lSymbol = FindSymbol(g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId, g_uTree.Nodes(lPath).FirstChild)
+        If lSymbol = 0 Then
+            Exit Function
+        ElseIf g_aSymbols(lSymbol).Kind = ucsSymUnit Then
+            lUnit = g_aSymbols(lSymbol).Index
+            lSymbol = FindDeclared(g_uTree.Nodes(lPath).NameId, lUnit, ucsTypNone)
+            If lSymbol <> 0 And lUnit <> g_lUnit Then
+                If Not g_aSymbols(lSymbol).IsPublic Then
+                    lSymbol = 0
+                End If
+            End If
+        Else
+            lSymbol = 0
+        End If
+    Else
+        lSymbol = FindSymbol(g_uTree.Nodes(lPath).NameId, lPath)
+        If lSymbol = 0 Then
+            Exit Function
+        End If
+    End If
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone Then
+            lProcedure = g_aSymbols(lSymbol).Node
+        End If
+    End If
+    If lProcedure <> 0 Then
+        If g_uTree.Nodes(lProcedure).Kind <> ucsNodProcedure Then
+            lProcedure = 0
+        End If
+    End If
+    If lProcedure = 0 Then
+        ReportError ucsErrNotProcedure, lPath, Param:=GetNodeName(lPath)
+        Exit Function
+    End If
+    eType = g_uTree.Nodes(lProcedure).DataType
+    If eType = ucsTypVar Or GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr Then
+        '--- outside code gets the result in a register
+        ReportError ucsErrWrongType, lProcedure, Param:=GetTypeText(ucsTypLong)
+        Exit Function
+    End If
+    g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Index
+    g_uTree.Nodes(lNode).DataType = ucsTypLong
+    pvBindAddress = True
 End Function
 
 '--- an object is replaced by its default member
@@ -863,7 +918,7 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
     g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lProcedure).DataType
     g_uTree.Nodes(lNode).Access = ucsAccProcedure
     g_uTree.Nodes(lNode).Index = lIndex
-    If g_aSymbols(lSymbol).Owner <> ucsTypNone Then
+    If g_aSymbols(lSymbol).Owner <> ucsTypNone And g_uTree.Nodes(lProcedure).Kind <> ucsNodDeclare Then
         g_uTree.Nodes(lNode).Access = ucsAccMethod
         g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Owner * LNG_TYPE_FACTOR + lIndex
     End If
@@ -1002,8 +1057,11 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
     Dim eArg            As UcsDataTypeEnum
 
     eType = g_uTree.Nodes(lParam).DataType
-    bByRef = ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) = 0)
-    If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+    bByRef = ((g_uTree.Nodes(lParam).Flags And (ucsFlgByVal Or ucsFlgBuffer)) = 0)
+    If (g_uTree.Nodes(lParam).Flags And ucsFlgAny) <> 0 Then
+        BindArgument = pvBindAnyArgument(lArg, lParam)
+        Exit Function
+    ElseIf g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
         '--- parentheses do the same
         g_uTree.Nodes(lArg).Kind = ucsNodParen
     End If
@@ -1035,6 +1093,38 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
         BindArgument = False
     Else
         BindArgument = CheckConversion(lArg, eType)
+    End If
+End Function
+
+'--- As Any: the address of the argument, or with ByVal its value
+Private Function pvBindAnyArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolean
+    Dim lExpr           As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim bAnsi           As Boolean
+
+    bAnsi = ((g_uTree.Nodes(lParam).Flags And ucsFlgAnsi) <> 0)
+    If (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) <> 0 And g_uTree.Nodes(lArg).Kind <> ucsNodByVal Then
+        lExpr = WrapNode(lArg, ucsNodByVal)
+    End If
+    lExpr = lArg
+    If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+        lExpr = g_uTree.Nodes(lArg).FirstChild
+    End If
+    If Not BindExpression(lExpr) Then
+        Exit Function
+    End If
+    eType = GetValueType(lExpr)
+    If g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+        g_uTree.Nodes(lArg).DataType = eType
+        Select Case GetSlot(eType)
+        Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypPtr, ucsTypStr, ucsTypObj
+            pvBindAnyArgument = True
+        End Select
+    Else
+        pvBindAnyArgument = Not bAnsi Or eType = ucsTypStr Or Not HasText(eType)
+    End If
+    If Not pvBindAnyArgument Then
+        ReportError ucsErrWrongType, lArg, Param:=GetTypeText(ucsTypLong)
     End If
 End Function
 

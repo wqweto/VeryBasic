@@ -67,6 +67,7 @@ Public Type UcsUnitType
     IsShared            As Boolean
     BaseIndex           As Long
     IsTextCompare       As Boolean
+    IsAnsi              As Boolean
 End Type
 
 '=========================================================================
@@ -421,6 +422,28 @@ End Function
 
 Public Function GetTypeTitle(ByVal eType As UcsDataTypeEnum) As String
     GetTypeTitle = FormatTypeName(g_uOutput.Types, eType)
+End Function
+
+'--- True if a value has text inside, which an ANSI function gets in another form
+Public Function HasText(ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lIdx            As Long
+
+    Select Case GetKind(eType)
+    Case ucsKndNone
+        HasText = (eType = ucsTypStr)
+    Case ucsKndFixedString
+        HasText = True
+    Case ucsKndRecord
+        For lIdx = 1 To g_uOutput.Types(eType).FieldCount
+            If HasText(g_uOutput.Types(eType).Fields(lIdx).DataType) Then
+                HasText = True
+            End If
+        Next
+    Case ucsKndArray
+        If g_uOutput.Types(eType).DimCount > 0 Then
+            HasText = HasText(GetElement(eType))
+        End If
+    End Select
 End Function
 
 Public Function AddType(ByVal eKind As UcsTypeKindEnum, sName As String) As UcsDataTypeEnum

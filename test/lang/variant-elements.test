@@ -1,0 +1,14 @@
+args: run variant-elements.veb
+--- output
+two 3.5
+changed,22,3.5
+arg0,22,arg1
+first 20 inner
+5 8 7
+1234
+16
+kept
+first
+20
+inner
+Error 9 Subscript out of range

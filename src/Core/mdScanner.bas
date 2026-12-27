@@ -133,6 +133,8 @@ Public Enum UcsNodeFlagEnum
     ucsFlgLeft = &H800000
     ucsFlgRight = &H1000000
     ucsFlgLibrary = &H2000000
+    ucsFlgBuffer = &H4000000
+    ucsFlgAny = &H8000000
 End Enum
 
 Public Type UcsToken
@@ -397,6 +399,7 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim dblValue        As Double
     Dim eType           As UcsDataTypeEnum
     Dim bValid          As Boolean
+    Dim cyValue         As Currency
 
     bWhole = True
     pvSkipDigits
@@ -449,10 +452,8 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
                 uToken.Value = CSng(dblValue)
             End If
         Case ucsTypCur
-            bValid = (dblValue < 922337203685477#)
-            If bValid Then
-                uToken.Value = CCur(dblValue)
-            End If
+            bValid = (ParseCurrency(sNumber, LCID_ENGLISH, cyValue) = ucsErrNone)
+            uToken.Value = cyValue
         Case ucsTypDbl
             uToken.Value = dblValue
         Case Else

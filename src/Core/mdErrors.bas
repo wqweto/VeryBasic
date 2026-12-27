@@ -25,6 +25,9 @@ Public Enum UcsErrorEnum
     ucsErrTypeMismatch = 13
     ucsErrOutOfStack = 28
     ucsErrResumeWithoutError = 20
+    ucsErrBadConvention = 49
+    ucsErrOtherThread = 51
+    ucsErrFileNotFound = 53
     ucsErrPastEndOfFile = 62
     ucsErrObjectNotSet = 91
     ucsErrLoopNotStarted = 92
@@ -37,6 +40,7 @@ Public Enum UcsErrorEnum
     ucsErrNoSuchNamed = 448
     ucsErrNotOptional = 449
     ucsErrWrongArguments = 450
+    ucsErrNoEntryPoint = 453
     '--- compile errors
     ucsErrInvalidCharacter = 1001
     ucsErrExpected = 1002
@@ -247,7 +251,7 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
     Case 49
         pvGetRunTimeText = "Bad DLL calling convention"
     Case 51
-        pvGetRunTimeText = "Internal error"
+        pvGetRunTimeText = "A callback was called on another thread"
     Case 52
         pvGetRunTimeText = "Bad file name or number"
     Case 53

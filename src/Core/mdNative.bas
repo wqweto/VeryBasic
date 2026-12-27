@@ -1,0 +1,613 @@
+Attribute VB_Name = "mdNative"
+'=========================================================================
+'
+' VeryBasic
+'
+' Calls to functions in a DLL, and addresses that code outside the program
+' can call
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- calling conventions
+Private Const CC_CDECL                      As Long = 1
+Private Const CC_STDCALL                    As Long = 4
+'--- types of a Variant
+Private Const VT_EMPTY                      As Long = 0
+Private Const VT_I2                         As Long = 2
+Private Const VT_I4                         As Long = 3
+Private Const VT_R4                         As Long = 4
+Private Const VT_R8                         As Long = 5
+Private Const VT_CY                         As Long = 6
+Private Const VT_DATE                       As Long = 7
+Private Const VT_BSTR                       As Long = 8
+Private Const VT_DISPATCH                   As Long = 9
+Private Const VT_BOOL                       As Long = 11
+Private Const VT_VARIANT                    As Long = 12
+Private Const VT_UI1                        As Long = 17
+'--- HRESULT
+Private Const DISP_E_BADCALLEE              As Long = &H80020010
+'--- memory
+Private Const PAGE_READWRITE                As Long = 4
+Private Const PAGE_EXECUTE_READ             As Long = &H20
+Private Const MEM_COMMIT                    As Long = &H1000
+Private Const MEM_RESERVE                   As Long = &H2000
+Private Const MEM_RELEASE                   As Long = &H8000&
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, ByVal pvargResult As LongPtr) As Long
+Private Declare Function FlushInstructionCache Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal dwSize As Long) As Long
+Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
+Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
+Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
+Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
+Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal dwFreeType As Long) As Long
+Private Declare Function VirtualProtect Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flNewProtect As Long, lpflOldProtect As Long) As Long
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
+Private Const LNG_PAGE_SIZE             As Long = 4096
+'--- entry points in a page of code, and the size of each one and of its data
+Private Const LNG_PAGE_ENTRIES          As Long = 128
+Private Const LNG_ENTRY_SIZE            As Long = 16
+Private Const STR_PAD                   As String = "00000000"
+
+'--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
+Private Type UcsNativeType
+    Library             As String
+    Name                As String
+    IsAnsi              As Boolean
+    IsCDecl             As Boolean
+    Kinds               As String
+    Address             As LongPtr
+End Type
+
+Public g_eCallbackError             As UcsErrorEnum
+
+Private m_aNatives()                As UcsNativeType
+Private m_lNatives                  As Long
+'--- callbacks. A page of code has LNG_PAGE_ENTRIES entry points, their data is in a page after it
+Private m_aCallbacks()              As Long
+Private m_lCallbacks                As Long
+Private m_cPages                    As Collection
+Private m_lpEntry                   As LongPtr
+Private m_lpRefused                 As LongPtr
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- Entry is the function that all callbacks reach: procedure, address of the arguments, address of the result
+Public Sub InitNative(ByVal lpEntry As LongPtr)
+    m_lNatives = 0
+    ReDim m_aNatives(1 To 16) As UcsNativeType
+    m_lCallbacks = 0
+    ReDim m_aCallbacks(0 To LNG_PAGE_ENTRIES - 1) As Long
+    Set m_cPages = New Collection
+    m_lpEntry = lpEntry
+    g_eCallbackError = ucsErrNone
+End Sub
+
+Public Sub TerminateNative()
+    Dim vElem           As Variant
+
+    For Each vElem In m_cPages
+        Call VirtualFree(vElem, 0, MEM_RELEASE)
+    Next
+    Set m_cPages = Nothing
+    m_lpRefused = 0
+    Erase m_aNatives
+    Erase m_aCallbacks
+End Sub
+
+'--- the letter in the description of a call, by the type of the parameter
+Public Function GetNativeKind(ByVal eSlot As UcsDataTypeEnum) As String
+    GetNativeKind = Mid$("OBILLSRCDTJVEL", eSlot + 1, 1)
+End Function
+
+'--- the text is made by the compiler: options, kinds, name, library
+Public Function AddNativeCall(sText As String) As Long
+    Dim aParts()        As String
+
+    aParts = Split(sText, "|")
+    m_lNatives = m_lNatives + 1
+    If m_lNatives > UBound(m_aNatives) Then
+        ReDim Preserve m_aNatives(1 To 2 * m_lNatives) As UcsNativeType
+    End If
+    With m_aNatives(m_lNatives)
+        .IsAnsi = (InStr(aParts(0), "A") <> 0)
+        .IsCDecl = (InStr(aParts(0), "C") <> 0)
+        .Kinds = aParts(1)
+        .Name = aParts(2)
+        .Library = aParts(3)
+        .Address = 0
+    End With
+    AddNativeCall = m_lNatives
+End Function
+
+'--- the parameters are in slots from lBase on, the types of UDTs in aTypes. The result goes to the slot lResult
+Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As Long, ByVal lResult As Long) As UcsErrorEnum
+    Dim uCall           As UcsNativeType
+    Dim lCount          As Long
+    Dim aValues()       As Long
+    Dim aKinds()        As Integer
+    Dim aPointers()     As Long
+    Dim aTexts()        As String
+    Dim lIdx            As Long
+    Dim lSlot           As Long
+    Dim vItems          As Variant
+    Dim hResult         As Long
+
+    If m_aNatives(lCall).Address = 0 Then
+        CallNative = pvFindFunction(m_aNatives(lCall))
+        If CallNative <> ucsErrNone Then
+            Exit Function
+        End If
+    End If
+    '--- a copy, because a callback can add to the list
+    uCall = m_aNatives(lCall)
+    lCount = Len(uCall.Kinds) - 1
+    ReDim aValues(0 To (lCount + 1) * LNG_SLOT) As Long
+    ReDim aKinds(0 To lCount) As Integer
+    ReDim aPointers(0 To lCount) As Long
+    ReDim aTexts(0 To lCount) As String
+    For lIdx = 0 To lCount - 1
+        lSlot = lBase + lIdx * LNG_SLOT
+        aValues(lIdx * LNG_SLOT + 2) = g_uMem.Longs(lSlot)
+        aKinds(lIdx) = VT_I4
+        Select Case Mid$(uCall.Kinds, lIdx + 1, 1)
+        Case "O"
+            aValues(lIdx * LNG_SLOT + 2) = g_uMem.Ints(lSlot * 2)
+        Case "I"
+            aValues(lIdx * LNG_SLOT + 2) = g_uMem.Ints(lSlot * 2)
+        Case "B"
+            aValues(lIdx * LNG_SLOT + 2) = g_uMem.Bytes(lSlot * 4)
+        Case "S"
+            aKinds(lIdx) = VT_R4
+        Case "R", "C", "D"
+            aKinds(lIdx) = VT_CY
+            aValues(lIdx * LNG_SLOT + 3) = g_uMem.Longs(lSlot + 1)
+        Case "V"
+            '--- four values, the same as a Variant on the stack
+            aKinds(lIdx) = VT_VARIANT
+        Case "T"
+            aValues(lIdx * LNG_SLOT + 2) = g_uMem.Longs(g_uMem.Longs(lSlot) \ 4)
+            If uCall.IsAnsi And aValues(lIdx * LNG_SLOT + 2) <> 0 Then
+                aTexts(lIdx) = StrConv(g_uMem.Strings(g_uMem.Longs(lSlot) \ 4), vbFromUnicode)
+                aValues(lIdx * LNG_SLOT + 2) = StrPtr(aTexts(lIdx))
+            End If
+        Case "U"
+            If uCall.IsAnsi Then
+                If g_uMem.Longs(g_uMem.Longs(lSlot) \ 4) <> 0 Then
+                    aTexts(lIdx) = StrConv(g_uMem.Strings(g_uMem.Longs(lSlot) \ 4), vbFromUnicode)
+                End If
+                aValues(lIdx * LNG_SLOT + 2) = VarPtr(aTexts(lIdx))
+            End If
+        Case "E"
+            aTexts(lIdx) = String$(GetAnsiSize(aTypes(lIdx)) \ 2 + 1, 0)
+            CopyAnsiRecord aTypes(lIdx), g_uMem.Longs(lSlot), StrPtr(aTexts(lIdx)), True
+            aValues(lIdx * LNG_SLOT + 2) = StrPtr(aTexts(lIdx))
+        Case "P"
+            pvAddVarArgs g_uMem.Longs(g_uMem.Longs(lSlot) \ 4), uCall.IsAnsi, aValues, aKinds, lCount, vItems
+            Exit For
+        End Select
+    Next
+    For lIdx = 0 To lCount - 1
+        aPointers(lIdx) = VarPtr(aValues(lIdx * LNG_SLOT))
+        If aKinds(lIdx) = VT_VARIANT Then
+            aPointers(lIdx) = (lBase + lIdx * LNG_SLOT) * 4
+        End If
+    Next
+    hResult = DispCallFunc(0, uCall.Address, IIf(uCall.IsCDecl, CC_CDECL, CC_STDCALL), pvGetResultKind(Right$(uCall.Kinds, 1)), lCount, VarPtr(aKinds(0)), VarPtr(aPointers(0)), VarPtr(aValues(lCount * LNG_SLOT)))
+    g_uErr.LastDllError = Err.LastDllError
+    If hResult = DISP_E_BADCALLEE Then
+        CallNative = ucsErrBadConvention
+        Exit Function
+    ElseIf hResult <> 0 Then
+        CallNative = GetAutomationError(hResult)
+        Exit Function
+    End If
+    If uCall.IsAnsi Then
+        For lIdx = 0 To Len(uCall.Kinds) - 2
+            lSlot = lBase + lIdx * LNG_SLOT
+            Select Case Mid$(uCall.Kinds, lIdx + 1, 1)
+            Case "T", "U"
+                If StrPtr(aTexts(lIdx)) <> 0 Or Mid$(uCall.Kinds, lIdx + 1, 1) = "U" Then
+                    g_uMem.Strings(g_uMem.Longs(lSlot) \ 4) = StrConv(aTexts(lIdx), vbUnicode)
+                End If
+            Case "E"
+                CopyAnsiRecord aTypes(lIdx), StrPtr(aTexts(lIdx)), g_uMem.Longs(lSlot), False
+            End Select
+        Next
+    End If
+    If Right$(uCall.Kinds, 1) <> "-" Then
+        pvTakeResult Right$(uCall.Kinds, 1), uCall.IsAnsi, aValues, lCount * LNG_SLOT, lResult
+    End If
+    If g_eCallbackError <> ucsErrNone Then
+        CallNative = g_eCallbackError
+        g_eCallbackError = ucsErrNone
+    ElseIf m_lpRefused <> 0 Then
+        If g_uMem.Longs(m_lpRefused \ 4) <> 0 Then
+            g_uMem.Longs(m_lpRefused \ 4) = 0
+            CallNative = ucsErrOtherThread
+        End If
+    End If
+End Function
+
+Private Function pvGetResultKind(sKind As String) As Integer
+    Select Case sKind
+    Case "-"
+        pvGetResultKind = VT_EMPTY
+    Case "O"
+        pvGetResultKind = VT_BOOL
+    Case "B"
+        pvGetResultKind = VT_UI1
+    Case "I"
+        pvGetResultKind = VT_I2
+    Case "S"
+        pvGetResultKind = VT_R4
+    Case "R"
+        pvGetResultKind = VT_R8
+    Case "C"
+        pvGetResultKind = VT_CY
+    Case "D"
+        pvGetResultKind = VT_DATE
+    Case "T"
+        pvGetResultKind = VT_BSTR
+    Case "J"
+        pvGetResultKind = VT_DISPATCH
+    Case "V"
+        pvGetResultKind = VT_VARIANT
+    Case Else
+        pvGetResultKind = VT_I4
+    End Select
+End Function
+
+Private Sub pvTakeResult(sKind As String, ByVal bAnsi As Boolean, aValues() As Long, ByVal lFrom As Long, ByVal lResult As Long)
+    If sKind = "V" Then
+        ReleaseVariant lResult
+        Call CopyMemory(lResult * 4, VarPtr(aValues(lFrom)), 16)
+        Exit Sub
+    ElseIf sKind = "T" Then
+        ReleaseValue ucsTypStr, lResult
+    ElseIf sKind = "J" Then
+        ReleaseValue ucsTypObj, lResult
+    End If
+    g_uMem.Longs(lResult) = aValues(lFrom + 2)
+    g_uMem.Longs(lResult + 1) = aValues(lFrom + 3)
+    If sKind = "T" And bAnsi And aValues(lFrom + 2) <> 0 Then
+        g_uMem.Strings(lResult) = StrConv(g_uMem.Strings(lResult), vbUnicode)
+    End If
+End Sub
+
+'--- the values of a ParamArray as C expects them. Items keeps the strings until the end of the call
+Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValues() As Long, aKinds() As Integer, lCount As Long, vItems As Variant)
+    Dim lItems          As Long
+    Dim aItems()        As Variant
+    Dim lIdx            As Long
+    Dim lPlace          As Long
+    Dim dblValue        As Double
+
+    lItems = CountArrayElements(lpArray)
+    ReDim aItems(0 To lItems) As Variant
+    ReDim Preserve aValues(0 To (lCount + lItems) * LNG_SLOT) As Long
+    ReDim Preserve aKinds(0 To lCount + lItems) As Integer
+    lCount = lCount - 1
+    For lIdx = 0 To lItems - 1
+        LoadVariant VarPtr(aItems(lIdx)) \ 4, GetItemAddress(lpArray, lIdx)
+        lPlace = lCount * LNG_SLOT + 2
+        aKinds(lCount) = VT_I4
+        Select Case VarType(aItems(lIdx))
+        Case vbString
+            If bAnsi Then
+                aItems(lIdx) = StrConv(aItems(lIdx), vbFromUnicode)
+            End If
+            aValues(lPlace) = StrPtr(aItems(lIdx))
+        Case vbSingle, vbDouble
+            dblValue = aItems(lIdx)
+            aKinds(lCount) = VT_CY
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(dblValue), 8)
+        Case vbCurrency, vbDate
+            aKinds(lCount) = VT_CY
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + 8, 8)
+        Case vbObject, vbDataObject, vbLong
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + 8, 4)
+        Case vbByte, vbInteger, vbBoolean
+            aValues(lPlace) = aItems(lIdx)
+        End Select
+        lCount = lCount + 1
+    Next
+    vItems = aItems
+End Sub
+
+'--- finding the function
+
+Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
+    Dim hModule         As LongPtr
+
+    If InStr(uCall.Library, "\") = 0 And LenB(g_sProgramFile) <> 0 Then
+        '--- first beside the program
+        hModule = pvLoadLibrary(CombinePath(g_sProgramFile, uCall.Library))
+    End If
+    If hModule = 0 Then
+        hModule = pvLoadLibrary(uCall.Library)
+    End If
+    If hModule = 0 Then
+        SetError ucsErrFileNotFound, g_uErr.Line
+        g_uErr.Description = g_uErr.Description & ": " & uCall.Library
+        g_uErr.IsRaised = True
+        pvFindFunction = ucsErrFileNotFound
+        Exit Function
+    End If
+    If Left$(uCall.Name, 1) = "#" Then
+        uCall.Address = GetProcAddress(hModule, Val(Mid$(uCall.Name, 2)))
+    Else
+        uCall.Address = pvGetFunction(hModule, uCall.Name)
+    End If
+    If uCall.Address = 0 Then
+        SetError ucsErrNoEntryPoint, g_uErr.Line
+        g_uErr.Description = Replace(Replace(g_uErr.Description, "%1", uCall.Name), "%2", uCall.Library) & pvFindSimilar(hModule, uCall)
+        g_uErr.IsRaised = True
+        pvFindFunction = ucsErrNoEntryPoint
+    End If
+End Function
+
+Private Function pvLoadLibrary(sFile As String) As LongPtr
+    pvLoadLibrary = LoadLibrary(StrPtr(sFile))
+End Function
+
+Private Function pvGetFunction(ByVal hModule As LongPtr, sName As String) As LongPtr
+    Dim baName()        As Byte
+
+    baName = StrConv(sName & vbNullChar, vbFromUnicode)
+    pvGetFunction = GetProcAddress(hModule, VarPtr(baName(0)))
+End Function
+
+'--- the name that was probably meant
+Private Function pvFindSimilar(ByVal hModule As LongPtr, uCall As UcsNativeType) As String
+    Dim sName           As String
+    Dim lSize           As Long
+
+    sName = uCall.Name & IIf(uCall.IsAnsi, "A", "W")
+    If pvGetFunction(hModule, sName) = 0 Then
+        sName = "_" & uCall.Name
+        For lSize = 0 To 64 Step 4
+            If pvGetFunction(hModule, sName) <> 0 Then
+                Exit For
+            End If
+            sName = "_" & uCall.Name & "@" & lSize
+        Next
+        If lSize > 64 Then
+            Exit Function
+        End If
+    End If
+    pvFindSimilar = ", but there is " & sName
+End Function
+
+'--- UDTs for functions with ANSI strings
+
+'--- a fixed-length string has one byte for each character
+Private Function pvGetAnsiFieldSize(ByVal eType As UcsDataTypeEnum) As Long
+    Select Case GetTypeKind(g_aTypes, eType)
+    Case ucsKndFixedString
+        pvGetAnsiFieldSize = g_aTypes(eType).Length
+    Case ucsKndRecord
+        pvGetAnsiFieldSize = GetAnsiSize(eType)
+    Case ucsKndArray
+        pvGetAnsiFieldSize = 4
+        If g_aTypes(eType).DimCount > 0 Then
+            pvGetAnsiFieldSize = CountElements(g_aTypes, eType) * pvGetAnsiFieldSize(g_aTypes(eType).ElementType)
+        End If
+    Case Else
+        pvGetAnsiFieldSize = GetTypeSize(g_aTypes, eType)
+    End Select
+End Function
+
+Private Function pvGetAnsiAlign(ByVal eType As UcsDataTypeEnum) As Long
+    Dim lIdx            As Long
+    Dim lAlign          As Long
+
+    pvGetAnsiAlign = 1
+    Select Case GetTypeKind(g_aTypes, eType)
+    Case ucsKndFixedString
+        '--- characters are not aligned
+    Case ucsKndRecord
+        For lIdx = 1 To g_aTypes(eType).FieldCount
+            lAlign = pvGetAnsiAlign(g_aTypes(eType).Fields(lIdx).DataType)
+            If lAlign > pvGetAnsiAlign Then
+                pvGetAnsiAlign = lAlign
+            End If
+        Next
+    Case ucsKndArray
+        pvGetAnsiAlign = 4
+        If g_aTypes(eType).DimCount > 0 Then
+            pvGetAnsiAlign = pvGetAnsiAlign(g_aTypes(eType).ElementType)
+        End If
+    Case Else
+        pvGetAnsiAlign = GetTypeSize(g_aTypes, eType)
+        If pvGetAnsiAlign > 4 Then
+            pvGetAnsiAlign = 4
+        End If
+    End Select
+End Function
+
+Public Function GetAnsiSize(ByVal eType As UcsDataTypeEnum) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To g_aTypes(eType).FieldCount
+        GetAnsiSize = pvAlign(GetAnsiSize, pvGetAnsiAlign(g_aTypes(eType).Fields(lIdx).DataType)) + pvGetAnsiFieldSize(g_aTypes(eType).Fields(lIdx).DataType)
+    Next
+    GetAnsiSize = pvAlign(GetAnsiSize, pvGetAnsiAlign(eType))
+End Function
+
+Private Function pvAlign(ByVal lOffset As Long, ByVal lAlign As Long) As Long
+    pvAlign = ((lOffset + lAlign - 1) \ lAlign) * lAlign
+End Function
+
+'--- between a UDT and its form with ANSI strings, which owns copies of them
+Public Sub CopyAnsiRecord(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByVal lpTo As LongPtr, ByVal bToAnsi As Boolean)
+    Dim lIdx            As Long
+    Dim lOffset         As Long
+    Dim eField          As UcsDataTypeEnum
+
+    For lIdx = 1 To g_aTypes(eType).FieldCount
+        eField = g_aTypes(eType).Fields(lIdx).DataType
+        lOffset = pvAlign(lOffset, pvGetAnsiAlign(eField))
+        If bToAnsi Then
+            pvCopyAnsiField eField, lpFrom + g_aTypes(eType).Fields(lIdx).Offset, lpTo + lOffset, bToAnsi
+        Else
+            pvCopyAnsiField eField, lpFrom + lOffset, lpTo + g_aTypes(eType).Fields(lIdx).Offset, bToAnsi
+        End If
+        lOffset = lOffset + pvGetAnsiFieldSize(eField)
+    Next
+End Sub
+
+Private Sub pvCopyAnsiField(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByVal lpTo As LongPtr, ByVal bToAnsi As Boolean)
+    Dim eElement        As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim sText           As String
+    Dim lpText          As LongPtr
+    Dim baText()        As Byte
+
+    Select Case GetTypeKind(g_aTypes, eType)
+    Case ucsKndRecord
+        CopyAnsiRecord eType, lpFrom, lpTo, bToAnsi
+    Case ucsKndFixedString
+        If bToAnsi Then
+            baText = StrConv(GetFixedString(eType, lpFrom), vbFromUnicode)
+            '--- a character can need two bytes, the ones that do not fit are lost
+            Call CopyMemory(lpTo, VarPtr(baText(0)), g_aTypes(eType).Length)
+        Else
+            ReDim baText(0 To g_aTypes(eType).Length - 1) As Byte
+            Call CopyMemory(VarPtr(baText(0)), lpFrom, g_aTypes(eType).Length)
+            SetFixedString eType, lpTo, StrConv(baText, vbUnicode)
+        End If
+    Case ucsKndArray
+        If g_aTypes(eType).DimCount = 0 Then
+            Call CopyMemory(lpTo, lpFrom, 4)
+            Exit Sub
+        End If
+        eElement = g_aTypes(eType).ElementType
+        For lIdx = 0 To CountElements(g_aTypes, eType) - 1
+            If bToAnsi Then
+                pvCopyAnsiField eElement, lpFrom + lIdx * GetTypeSize(g_aTypes, eElement), lpTo + lIdx * pvGetAnsiFieldSize(eElement), bToAnsi
+            Else
+                pvCopyAnsiField eElement, lpFrom + lIdx * pvGetAnsiFieldSize(eElement), lpTo + lIdx * GetTypeSize(g_aTypes, eElement), bToAnsi
+            End If
+        Next
+    Case Else
+        If eType <> ucsTypStr Then
+            Call CopyMemory(lpTo, lpFrom, GetTypeSize(g_aTypes, eType))
+            Exit Sub
+        End If
+        Call CopyMemory(VarPtr(lpText), lpFrom, 4)
+        If bToAnsi Then
+            If lpText <> 0 Then
+                sText = StrConv(g_uMem.Strings(lpFrom \ 4), vbFromUnicode)
+            End If
+        Else
+            '--- takes the copy back
+            Call CopyMemory(VarPtr(sText), VarPtr(lpText), 4)
+            If lpText <> 0 Then
+                sText = StrConv(sText, vbUnicode)
+            End If
+            g_uMem.Strings(lpTo \ 4) = vbNullString
+        End If
+        lpText = StrPtr(sText)
+        Call CopyMemory(lpTo, VarPtr(lpText), 4)
+        lpText = 0
+        Call CopyMemory(VarPtr(sText), VarPtr(lpText), 4)
+    End Select
+End Sub
+
+'--- callbacks
+
+'--- the address for outside code, the same one for each call with this procedure. ArgSize is what the callee
+'--- removes from the stack
+Public Function GetCallbackAddress(ByVal lProcedure As Long, ByVal lArgSize As Long, ByVal bReal As Boolean) As LongPtr
+    Dim lIdx            As Long
+    Dim lpData          As LongPtr
+
+    For lIdx = 0 To m_lCallbacks - 1
+        If m_aCallbacks(lIdx) = lProcedure Then
+            Exit For
+        End If
+    Next
+    If lIdx = m_lCallbacks Then
+        If lIdx Mod LNG_PAGE_ENTRIES = 0 Then
+            pvAddPage
+            ReDim Preserve m_aCallbacks(0 To lIdx + LNG_PAGE_ENTRIES - 1) As Long
+        End If
+        m_lCallbacks = m_lCallbacks + 1
+        m_aCallbacks(lIdx) = lProcedure
+        lpData = m_cPages.Item(lIdx \ LNG_PAGE_ENTRIES + 1) + LNG_PAGE_SIZE + (lIdx Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+        g_uMem.Longs(lpData \ 4) = lProcedure
+        g_uMem.Longs(lpData \ 4 + 1) = lArgSize
+        g_uMem.Longs(lpData \ 4 + 2) = Abs(bReal)
+    End If
+    GetCallbackAddress = m_cPages.Item(lIdx \ LNG_PAGE_ENTRIES + 1) + (lIdx Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+End Function
+
+'--- the code is written once and never changes, so the page is executable but not writable from then on
+Private Sub pvAddPage()
+    Dim lpPage          As LongPtr
+    Dim lpCommon        As LongPtr
+    Dim sCode           As String
+    Dim lIdx            As Long
+    Dim lpEntry         As LongPtr
+    Dim lProtect        As Long
+
+    lpPage = VirtualAlloc(0, 2 * LNG_PAGE_SIZE, MEM_COMMIT Or MEM_RESERVE, PAGE_READWRITE)
+    m_cPages.Add CLng(lpPage)
+    If m_lpRefused = 0 Then
+        '--- the last place of the first page of data counts the calls from other threads
+        m_lpRefused = lpPage + 2 * LNG_PAGE_SIZE - 4
+    End If
+    lpCommon = lpPage + LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE
+    For lIdx = 0 To LNG_PAGE_ENTRIES - 1
+        lpEntry = lpPage + lIdx * LNG_ENTRY_SIZE
+        '--- mov eax, address of the data / jmp common
+        sCode = "B8" & pvFormatLong(lpPage + LNG_PAGE_SIZE + lIdx * LNG_ENTRY_SIZE) & "E9" & pvFormatLong(lpCommon - lpEntry - 10)
+        pvWriteCode lpEntry, sCode
+    Next
+    '--- push ebp / mov ebp, esp / push ebx / mov ebx, eax / mov eax, fs:[24h] / cmp eax, thread / jne refused
+    sCode = "55 8BEC 53 8BD8 64A124000000 3D" & pvFormatLong(GetCurrentThreadId()) & "7526"
+    '--- push 0 / push 0 / mov eax, esp / push eax / lea eax, [ebp+8] / push eax / push [ebx] / mov eax, entry / call eax
+    sCode = sCode & "6A00 6A00 8BC4 50 8D4508 50 FF33 B8" & pvFormatLong(m_lpEntry) & "FFD0"
+    '--- cmp dword [ebx+8], 0 / jne real / pop eax / pop edx / jmp done / real: fld qword [esp] / add esp, 8 / jmp done
+    sCode = sCode & "837B0800 7504 58 5A EB1B DD0424 83C408 EB13"
+    '--- refused: lock inc [counter] / xor eax, eax / xor edx, edx / cmp dword [ebx+8], 0 / je done / fldz
+    sCode = sCode & "F0FF05" & pvFormatLong(m_lpRefused) & "33C0 33D2 837B0800 7402 D9EE"
+    '--- done: mov ecx, [ebx+4] / push [ebp+4] / pop [ebp+ecx+4] / lea ecx, [ebp+ecx+4] / mov ebx, [ebp-4] / mov ebp, [ebp] / mov esp, ecx / ret
+    sCode = sCode & "8B4B04 FF7504 8F440D04 8D4C0D04 8B5DFC 8B6D00 8BE1 C3"
+    pvWriteCode lpCommon, sCode
+    Call VirtualProtect(lpPage, LNG_PAGE_SIZE, PAGE_EXECUTE_READ, lProtect)
+    Call FlushInstructionCache(GetCurrentProcess(), lpPage, LNG_PAGE_SIZE)
+End Sub
+
+'--- four bytes, the lowest one first
+Private Function pvFormatLong(ByVal lValue As Long) As String
+    Dim sText           As String
+
+    sText = Right$(STR_PAD & Hex$(lValue), 8)
+    pvFormatLong = Mid$(sText, 7, 2) & Mid$(sText, 5, 2) & Mid$(sText, 3, 2) & Mid$(sText, 1, 2)
+End Function
+
+Private Sub pvWriteCode(ByVal lpAddress As LongPtr, sCode As String)
+    Dim sText           As String
+    Dim lIdx            As Long
+
+    sText = Replace(sCode, " ", vbNullString)
+    For lIdx = 0 To Len(sText) \ 2 - 1
+        g_uMem.Bytes(lpAddress + lIdx) = CByte("&H" & Mid$(sText, 2 * lIdx + 1, 2))
+    Next
+End Sub

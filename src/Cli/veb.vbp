@@ -15,6 +15,7 @@ Module=mdArrays; ..\Core\mdArrays.bas
 Module=mdMigration; ..\Core\mdMigration.bas
 Module=mdObjects; ..\Core\mdObjects.bas
 Module=mdLateCalls; ..\Core\mdLateCalls.bas
+Module=mdNative; ..\Core\mdNative.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas
 Module=mdVm; ..\Core\mdVm.bas
 Module=mdScanner; ..\Core\mdScanner.bas

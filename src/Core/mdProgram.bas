@@ -114,6 +114,7 @@ Public Type UcsProcedure
     StartLine           As Long
     EndLine             As Long
     HasErrors           As Boolean
+    IsCDecl             As Boolean
 End Type
 
 Public Type UcsProgram

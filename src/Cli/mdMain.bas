@@ -205,15 +205,11 @@ End Function
 Private Function pvRunProgram(uProgram As UcsProgram) As Long
     Dim uFault          As UcsFault
     Dim lExitCode       As Long
-    Dim lStatement      As Long
 
     If RunProgram(uProgram, uFault, lExitCode) Then
         pvRunProgram = lExitCode
     ElseIf uFault.Number <> ucsErrNone Then
-        With uProgram.Procedures(uFault.Procedure)
-            lStatement = FindStatement(uProgram.Procedures(uFault.Procedure), uFault.Position)
-            WriteErrorOutput FormatError(uProgram.Files(.File), .Statements(lStatement).Line, .Statements(lStatement).Column, uFault.Number, uFault.Text) & vbCrLf
-        End With
+        WriteErrorOutput uFault.Text & vbCrLf
         pvRunProgram = ucsExtFailed
     End If
 End Function

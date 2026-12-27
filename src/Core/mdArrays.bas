@@ -187,7 +187,7 @@ Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
         Exit Function
     End If
     eElement = GetElementType(lpArray)
-    If eElement < LNG_TYPE_FIRST Then
+    If eElement < LNG_TYPE_FIRST And eElement <> ucsTypVar Then
         If SafeArrayCopy(lpArray, CopyArray) = 0 Then
             g_uMem.Ints(CopyArray \ 2 + 1) = g_uMem.Ints(CopyArray \ 2 + 1) And Not (FADF_FIXEDSIZE Or FADF_AUTO)
         End If

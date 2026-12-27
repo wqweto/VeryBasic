@@ -19,7 +19,7 @@ Private Const HEAP_ZERO_MEMORY              As Long = 8
 Private Declare Function GetProcessHeap Lib "kernel32" () As LongPtr
 Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
-Private Declare Function VariantCopy Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
+Private Declare Function VariantCopyInd Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDestination As LongPtr, ByVal cbLength As Long, ByVal bytFill As Byte)
 
@@ -289,7 +289,8 @@ Public Sub CopyItem(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByV
         If eType = ucsTypStr Then
             g_uMem.Strings(lpTo \ 4) = g_uMem.Strings(lpFrom \ 4)
         ElseIf eType = ucsTypVar Then
-            Call VariantCopy(lpTo, lpFrom)
+            '--- the elements of a ParamArray refer to variables
+            Call VariantCopyInd(lpTo, lpFrom)
         Else
             pvCopyObject lpFrom \ 4, lpTo \ 4
         End If

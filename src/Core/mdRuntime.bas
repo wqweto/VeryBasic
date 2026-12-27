@@ -117,6 +117,10 @@ Public Function ParseNumber(sText As String, ByVal lLocale As Long, dblResult As
     ParseNumber = pvGetError(VarR8FromStr(StrPtr(sText), lLocale, 0, dblResult))
 End Function
 
+Public Function ParseCurrency(sText As String, ByVal lLocale As Long, cyResult As Currency) As UcsErrorEnum
+    ParseCurrency = pvGetError(VarCyFromStr(StrPtr(sText), lLocale, 0, cyResult))
+End Function
+
 Public Function ParseDate(sText As String, ByVal lLocale As Long, dResult As Date) As UcsErrorEnum
     ParseDate = pvGetError(VarDateFromStr(StrPtr(sText), lLocale, 0, dResult))
 End Function

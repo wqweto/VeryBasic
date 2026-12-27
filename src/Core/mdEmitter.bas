@@ -23,6 +23,7 @@ End Type
 Private Type UcsCopyType
     Slot                As Long
     Node                As Long
+    IsAnsi              As Boolean
 End Type
 
 '--- operands of PushSpecial
@@ -298,6 +299,8 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Case ucsNodTypeOf
         EmitExpression lLeft, ucsTypObj
         Emit ucsOpcTypeOf, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
+    Case ucsNodAddressOf
+        Emit ucsOpcProcAddress, g_uTree.Nodes(lNode).Index, 1
     Case ucsNodOmitted
         Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
         eType = ucsTypVar
@@ -494,7 +497,7 @@ Private Function pvAddConstant(vValue As Variant) As Long
 
     For lIdx = 0 To g_uProc.ConstantCount - 1
         If VarType(g_uProc.Constants(lIdx)) = VarType(vValue) Then
-            If g_uProc.Constants(lIdx) = vValue Then
+            If g_uProc.Constants(lIdx) = vValue And pvIsNullText(g_uProc.Constants(lIdx)) = pvIsNullText(vValue) Then
                 pvAddConstant = lIdx
                 Exit Function
             End If
@@ -506,6 +509,13 @@ Private Function pvAddConstant(vValue As Variant) As Long
     g_uProc.Constants(g_uProc.ConstantCount) = vValue
     pvAddConstant = g_uProc.ConstantCount
     g_uProc.ConstantCount = g_uProc.ConstantCount + 1
+End Function
+
+'--- vbNullString is not the same as an empty text for an API function
+Private Function pvIsNullText(vValue As Variant) As Boolean
+    If VarType(vValue) = vbString Then
+        pvIsNullText = (StrPtr(vValue) = 0)
+    End If
 End Function
 
 '--- variables, fields and elements
@@ -850,6 +860,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     eArg = g_uTree.Nodes(lArg).DataType
     If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
         pvEmitDefault lParam
+    ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgAny) <> 0 Then
+        pvEmitAnyArgument lArg, (g_uTree.Nodes(lParam).Flags And ucsFlgAnsi) <> 0
+        Exit Sub
     ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 Then
         EmitExpression lArg, eType
         Exit Sub
@@ -868,6 +881,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         Emit ucsOpcStoreLocalVar, lSlot, -1
         Emit ucsOpcPushLocalRef, lSlot, 1
         Exit Sub
+    ElseIf eType = ucsTypVar And g_uTree.Nodes(lArg).Access = ucsAccLateIndex Then
+        pvEmitElementRef lArg
+        Exit Sub
     ElseIf IsPassedByRef(lArg) And (eArg = eType Or GetSlot(eArg) = ucsTypArr) And Not pvIsInPlace(lArg) Then
         EmitAddress lArg
         Exit Sub
@@ -884,6 +900,63 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     If GetKind(eArg) = ucsKndFixedString And IsPassedByRef(lArg) And eType = ucsTypStr Then
         pvAddCopy lSlot, lArg
     End If
+End Sub
+
+'--- leaves an address on the stack, or with ByVal the value in 4 bytes
+Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
+    Dim bByVal          As Boolean
+    Dim eType           As UcsDataTypeEnum
+    Dim lSlot           As Long
+
+    bByVal = (g_uTree.Nodes(lArg).Kind = ucsNodByVal)
+    If bByVal Then
+        lArg = g_uTree.Nodes(lArg).FirstChild
+    End If
+    eType = GetValueType(lArg)
+    If bByVal And GetSlot(eType) <> ucsTypStr And GetSlot(eType) <> ucsTypObj Then
+        EmitExpression lArg, ucsTypLong
+        Exit Sub
+    ElseIf GetSlot(eType) = ucsTypRec Then
+        pvEmitRecord lArg
+    ElseIf pvIsInPlace(lArg) Then
+        Emit ucsOpcPushLocalRef, pvEmitView(lArg), 1
+    ElseIf IsPassedByRef(lArg) And g_uTree.Nodes(lArg).DataType = eType And Not (bAnsi And eType = ucsTypStr) Then
+        EmitAddress lArg
+    Else
+        EmitExpression lArg, eType
+        If bAnsi And eType = ucsTypStr Then
+            pvEmitAnsi vbFromUnicode
+        End If
+        lSlot = pvAddTemp(eType)
+        Emit ucsOpcStoreLocalBool + GetSlot(eType), lSlot, -1
+        Emit ucsOpcPushLocalRef, lSlot, 1
+        If eType = ucsTypStr And IsPassedByRef(lArg) Then
+            pvAddCopy lSlot, lArg
+            m_aCopies(m_lCopies).IsAnsi = bAnsi
+        End If
+    End If
+    If bByVal Then
+        Emit ucsOpcLoadIndPtr
+    End If
+End Sub
+
+'--- converts the text on the stack
+Private Sub pvEmitAnsi(ByVal lConversion As Long)
+    EmitConstant lConversion, ucsTypLong, ucsTypLong
+    EmitConstant 0&, ucsTypLong, ucsTypLong
+    Emit ucsOpcCallBuiltin, ucsBltStrConv, -2
+End Sub
+
+'--- the address of an element of an array in a Variant
+Private Sub pvEmitElementRef(ByVal lNode As Long)
+    Dim lSlot           As Long
+
+    pvEmitVariantRef lNode
+    lSlot = pvAddTemp(ucsTypVar)
+    '--- it can still refer to the element of the last time
+    Emit ucsOpcClearLocal, lSlot
+    Emit ucsOpcStoreLocalVar, lSlot, -1
+    Emit ucsOpcVarAddress, lSlot, 1
 End Sub
 
 Private Sub pvEmitDefault(ByVal lParam As Long)
@@ -913,6 +986,7 @@ Private Sub pvAddCopy(ByVal lSlot As Long, ByVal lNode As Long)
     m_lCopies = m_lCopies + 1
     m_aCopies(m_lCopies).Slot = lSlot
     m_aCopies(m_lCopies).Node = lNode
+    m_aCopies(m_lCopies).IsAnsi = False
 End Sub
 
 Private Sub pvEmitCopies(ByVal lFirst As Long)
@@ -922,6 +996,9 @@ Private Sub pvEmitCopies(ByVal lFirst As Long)
         lCopy = m_aCopies(m_lCopies)
         m_lCopies = m_lCopies - 1
         Emit ucsOpcLoadLocalStr, lCopy.Slot, 1
+        If lCopy.IsAnsi Then
+            pvEmitAnsi vbUnicode
+        End If
         EmitConversion ucsTypStr, GetValueType(lCopy.Node)
         EmitStore lCopy.Node
     Loop
@@ -998,6 +1075,8 @@ Private Sub pvEmitReference(ByVal lArg As Long, ByVal eBuiltin As UcsBuiltinEnum
         Emit ucsOpcPushLocalRef, pvEmitView(lArg), 1
     ElseIf GetKind(eType) = ucsKndRecord Then
         pvEmitRecord lArg
+    ElseIf g_uTree.Nodes(lArg).Access = ucsAccLateIndex And Not bText Then
+        pvEmitElementRef lArg
     ElseIf HasAddress(lArg) And (Not bText Or g_uTree.Nodes(lArg).DataType = ucsTypStr) Then
         EmitAddress lArg
     Else
@@ -1018,9 +1097,14 @@ End Sub
 
 '--- a Variant that refers to the variable, or has the value of anything else
 Private Sub pvEmitVariantRef(ByVal lNode As Long)
+    Dim lCount          As Long
+
     If IsPassedByRef(lNode) And GetSlot(g_uTree.Nodes(lNode).DataType) <> ucsTypRec And Not pvIsInPlace(lNode) Then
         EmitAddress lNode
         Emit ucsOpcRefToVar, g_uTree.Nodes(lNode).DataType
+    ElseIf g_uTree.Nodes(lNode).Access = ucsAccLateIndex Then
+        lCount = pvEmitLateArguments(lNode)
+        Emit ucsOpcLateRef, pvAddLateCall(lNode, ucsMbrMethod, lCount), -lCount
     Else
         EmitExpression lNode, ucsTypVar
     End If
@@ -1039,6 +1123,8 @@ Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
     If HasAddress(lCallee) And GetSlot(g_uTree.Nodes(lCallee).DataType) <> ucsTypRec Then
         EmitAddress lCallee
         Emit ucsOpcRefToVar, g_uTree.Nodes(lCallee).DataType
+    ElseIf g_uTree.Nodes(lCallee).Access = ucsAccLateIndex Then
+        pvEmitVariantRef lCallee
     Else
         EmitExpression lCallee, ucsTypVar
     End If
@@ -1052,6 +1138,11 @@ Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
         lArg = g_uTree.Nodes(lArg).NextNode
     Loop
 End Function
+
+'--- the text is explained in mdNative
+Public Sub EmitNativeCall(sText As String)
+    Emit ucsOpcCallNative, pvAddConstant(sText)
+End Sub
 
 '--- the constant that describes the call, see UcsLateCallType
 Private Function pvAddLateCall(ByVal lNode As Long, ByVal eKind As UcsMemberEnum, ByVal lCount As Long) As Long

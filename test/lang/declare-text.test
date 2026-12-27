@@ -1,0 +1,22 @@
+args: run declare-text.veb
+vb6: no
+--- output
+4 0 0
+5 A VARiable
+FIXed  |
+FIELD
+variant
+True 260 :\
+1 other text
+result
+property
+property
+abc 5
+4 0
+5 A VARiable
+98 115 0
+bytes 10
+1 2 3 C r 32
+a z
+1 2 3 CAurier  |  | xyz
+1

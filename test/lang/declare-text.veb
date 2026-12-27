@@ -1,0 +1,120 @@
+Option Explicit
+
+Private Const STR_KERNEL As String = "kernel" & "32"
+
+Private Type LOGFONT
+    Height As Long
+    Weight As Integer
+    CharSet As Byte
+    FaceName As String * 8
+    Title As String
+    Names(0 To 1) As String * 3
+End Type
+
+Private Declare Function lstrlen Lib STR_KERNEL Alias "lstrlenW" (ByVal lpString As String) As Long
+Private Declare Function CharUpperBuff Lib "user32" Alias "CharUpperBuffW" (ByVal lpText As String, ByVal cchLength As Long) As Long
+Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal nBufferLength As Long, ByVal lpBuffer As String) As Long
+Private Declare Function SysReAllocString Lib "oleaut32" (Text As String, ByVal psz As LongPtr) As Long
+Private Declare Function CopyText Lib "oleaut32" Alias "SysAllocString" (ByVal psz As String) As String
+Private Declare Ansi Function lstrlenA Lib "kernel32" (ByVal lpString As String) As Long
+Private Declare Ansi Function CharUpperBuffA Lib "user32" (ByVal lpText As String, ByVal cchLength As Long) As Long
+Private Declare Ansi Function lstrcpyA Lib "kernel32" (Destination As Any, Source As Any) As Long
+Private Declare Ansi Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, uFont As LOGFONT, ByVal Length As Long)
+Private Declare Ansi Sub FillFont Lib "kernel32" Alias "RtlMoveMemory" (uFont As LOGFONT, Source As Any, ByVal Length As Long)
+Private Declare Function lstrcpy Lib "kernel32" Alias "lstrcpyW" (Destination As Any, Source As Any) As Long
+Private Declare Function lstrlenx Lib "kernel32" Alias "lstrlen" (ByVal lpString As String) As Long
+
+Private Type HOLDER
+    Text As String
+End Type
+
+Private Class cHolder
+    Public Text As String
+    Private Declare Function CharLowerBuff Lib "user32" Alias "CharLowerBuffW" (ByVal lpText As String, ByVal cchLength As Long) As Long
+    Public Sub Lower()
+        CharLowerBuff Text, Len(Text)
+    End Sub
+End Class
+
+Sub Main()
+    On Error GoTo EH
+    TestUnicode
+    TestAnsi
+    TestRecord
+    Console.WriteLine lstrlenx("abc")
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub TestUnicode()
+    Dim sText As String
+    Dim sFixed As String * 6
+    Dim uHolder As HOLDER
+    Dim oHolder As cHolder
+    Dim vText As Variant
+
+    Console.WriteLine lstrlen("four") & " " & lstrlen(vbNullString) & " " & lstrlen("")
+    sText = "a variable"
+    Console.WriteLine CharUpperBuff(sText, 5) & " " & sText
+    sFixed = "fixed"
+    CharUpperBuff sFixed, 3
+    Console.WriteLine sFixed & " " & "|"
+    uHolder.Text = "field"
+    CharUpperBuff uHolder.Text, 5
+    Console.WriteLine uHolder.Text
+    vText = "variant"
+    CharUpperBuff vText, 5
+    Console.WriteLine vText
+    sText = String$(260, 0)
+    Console.WriteLine (GetTempPath(260, sText) > 3) & " " & Len(sText) & " " & Mid$(sText, 2, 2)
+    Console.WriteLine SysReAllocString(sText, StrPtr("other text")) & " " & sText
+    Console.WriteLine CopyText("result")
+    Set oHolder = New cHolder
+    oHolder.Text = "PROPERTY"
+    oHolder.Lower
+    Console.WriteLine oHolder.Text
+    CharUpperBuff oHolder.Text, 3
+    Console.WriteLine oHolder.Text
+    sText = "12345"
+    lstrcpy ByVal sText, ByVal "abc"
+    Console.WriteLine Left$(sText, 3) & " " & Len(sText)
+End Sub
+
+Private Sub TestAnsi()
+    Dim sText As String
+    Dim baText(0 To 9) As Byte
+
+    Console.WriteLine lstrlenA("four") & " " & lstrlenA(vbNullString)
+    sText = "a variable"
+    Console.WriteLine CharUpperBuffA(sText, 5) & " " & sText
+    lstrcpyA baText(0), ByVal "bytes"
+    Console.WriteLine baText(0) & " " & baText(4) & " " & baText(5)
+    lstrcpyA ByVal sText, baText(0)
+    Console.WriteLine Left$(sText, 5) & " " & Len(sText)
+End Sub
+
+Private Sub TestRecord()
+    Dim uFont As LOGFONT
+    Dim baData(0 To 31) As Byte
+    Dim uOther As LOGFONT
+
+    uFont.Height = 1
+    uFont.Weight = 2
+    uFont.CharSet = 3
+    uFont.FaceName = "Courier"
+    uFont.Title = "title"
+    uFont.Names(0) = "abc"
+    uFont.Names(1) = "xyz"
+    CopyMemory baData(0), uFont, 26
+    Console.WriteLine baData(0) & " " & baData(4) & " " & baData(6) & " " & Chr$(baData(7)) & " " & Chr$(baData(13)) & " " & baData(14)
+    Console.WriteLine Chr$(baData(20)) & " " & Chr$(baData(25))
+    '--- the strings of the first one are replaced
+    baData(16) = 0
+    baData(17) = 0
+    baData(18) = 0
+    baData(19) = 0
+    baData(8) = 65
+    FillFont uOther, baData(0), 26
+    Console.WriteLine uOther.Height & " " & uOther.Weight & " " & uOther.CharSet & " " & uOther.FaceName & " " & "|" & " " & uOther.Title & " " & "|" & " " & uOther.Names(1)
+End Sub

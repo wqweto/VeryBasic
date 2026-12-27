@@ -477,6 +477,7 @@ Private Sub pvParseDeclare(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnu
     m_uTree.Nodes(lNode).Flags = eFlags
     pvAddChild lParent, lNode
     pvParseSignature lNode, bHasResult
+    m_uTree.Nodes(lNode).EndToken = m_lToken - 1
 End Sub
 
 '--- Type and Enum

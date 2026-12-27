@@ -1,0 +1,67 @@
+Option Explicit
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+
+Sub Main()
+    Dim vItems As Variant
+    Dim aLongs(0 To 2) As Long
+    Dim lIdx As Long
+    Dim vIndex As Variant
+    Dim vItem As Variant
+    Dim lValue As Long
+
+    On Error GoTo EH
+    vItems = Array(1, "two", 3.5)
+    lIdx = 1
+    vIndex = 2
+    Console.WriteLine vItems(lIdx) & " " & vItems(vIndex)
+    '--- elements are passed themselves
+    Change vItems(0), "changed"
+    Change vItems(lIdx), 22
+    Console.WriteLine Join(vItems, ",")
+    ChangeAll vItems(0), vItems(2)
+    Console.WriteLine Join(vItems, ",")
+    '--- arrays in arrays
+    vItems(1) = Array(10, 20, 30)
+    vItems(1)(2) = "inner"
+    Change vItems(1)(0), "first"
+    Console.WriteLine vItems(1)(0) & " " & vItems(1)(1) & " " & vItems(1)(2)
+    '--- an array with a type
+    aLongs(1) = 7
+    vItems(2) = aLongs
+    vItems(2)(lIdx) = 8
+    Change vItems(2)(0), 5
+    Console.WriteLine vItems(2)(0) & " " & vItems(2)(1) & " " & aLongs(1)
+    '--- the address of an element
+    vItems(0) = 1234&
+    CopyMemory lValue, ByVal VarPtr(vItems(0)) + 8, 4
+    Console.WriteLine lValue
+    lValue = VarPtr(vItems(1)) - VarPtr(vItems(0))
+    Console.WriteLine lValue
+    '--- a function has no variable to change
+    Change MakeArray()(1), "lost"
+    Console.WriteLine MakeArray()(1)
+    For Each vItem In vItems(1)
+        Console.WriteLine vItem
+    Next
+    Change vItems(5), 1
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Function MakeArray() As Variant
+    MakeArray = Array(1, "kept")
+End Function
+
+Private Sub Change(vTarget As Variant, ByVal vValue As Variant)
+    vTarget = vValue
+End Sub
+
+Private Sub ChangeAll(ParamArray aArgs() As Variant)
+    Dim lIdx As Long
+
+    For lIdx = 0 To UBound(aArgs)
+        aArgs(lIdx) = "arg" & lIdx
+    Next
+End Sub

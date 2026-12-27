@@ -172,6 +172,8 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
                 g_aUnits(lUnit).BaseIndex = g_uTree.Nodes(lNode).Value
             ElseIf LCase$(GetNodeName(lNode)) = "compare" Then
                 g_aUnits(lUnit).IsTextCompare = g_uTree.Nodes(lNode).Value
+            ElseIf LCase$(GetNodeName(lNode)) = "declare" Then
+                g_aUnits(lUnit).IsAnsi = True
             End If
         Case ucsNodImport
             pvImportUnit lUnit, lNode
@@ -408,7 +410,7 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
             pvDeclareItem lNode, IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField)
         Case ucsNodConstant
             pvDeclareItem lNode, ucsSymConstant
-        Case ucsNodProcedure
+        Case ucsNodProcedure, ucsNodDeclare
             If g_uTree.Nodes(lNode).NameId <> 0 Then
                 pvDeclareProcedure lNode
             End If
@@ -497,7 +499,7 @@ Private Sub pvDeclareProcedure(ByVal lNode As Long)
         LinkSymbol lSymbol
     End If
     g_uTree.Nodes(lNode).Symbol = lSymbol
-    g_aSymbols(lSymbol).IsPublic = g_aSymbols(lSymbol).IsPublic Or pvIsPublic(lNode)
+    g_aSymbols(lSymbol).IsPublic = g_aSymbols(lSymbol).IsPublic Or (pvIsPublic(lNode) And (g_eClass = ucsTypNone Or g_uTree.Nodes(lNode).Kind <> ucsNodDeclare))
     Select Case eAccessor
     Case ucsFlgLet
         g_aSymbols(lSymbol).LetNode = lNode
@@ -527,7 +529,7 @@ Private Function pvAddProcedure(ByVal lNode As Long, ByVal eKind As UcsMemberEnu
     lProcedure = g_uOutput.ProcedureCount
     g_uTree.Nodes(lNode).Index = lProcedure
     pvAddProcedure = lProcedure
-    If g_eClass <> ucsTypNone Then
+    If g_eClass <> ucsTypNone And g_uTree.Nodes(lNode).Kind <> ucsNodDeclare Then
         sName = GetNodeName(lNode)
         pvAddProcedure = AddMethod(g_eClass, sName, eKind, lProcedure, pvIsPublic(lNode))
         If (g_uTree.Nodes(lNode).Flags And ucsFlgFriend) <> 0 Then
@@ -613,6 +615,11 @@ Private Sub pvResolveItems(ByVal lParent As Long)
             If lSymbol <> 0 Then
                 pvResolveSignature lNode
                 pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0
+            End If
+        Case ucsNodDeclare
+            If lSymbol <> 0 Then
+                pvResolveDeclare lNode
+                pvResolveSignature lNode
             End If
         Case ucsNodClass
             If lSymbol <> 0 Then
@@ -702,6 +709,75 @@ Private Sub pvResolveSignature(ByVal lNode As Long)
         End If
         lParam = g_uTree.Nodes(lParam).NextNode
     Loop
+End Sub
+
+'--- leaves only the parameters under the node and keeps the names of the function and the library in its value
+Private Sub pvResolveDeclare(ByVal lNode As Long)
+    Dim eFlags          As UcsNodeFlagEnum
+    Dim lChild          As Long
+    Dim vLibrary        As Variant
+    Dim vAlias          As Variant
+
+    eFlags = g_uTree.Nodes(lNode).Flags
+    If g_aUnits(g_lUnit).IsAnsi Then
+        eFlags = eFlags Or ucsFlgAnsi
+        g_uTree.Nodes(lNode).Flags = eFlags
+    End If
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    With g_uTree.Tokens(g_uTree.Nodes(lNode).Token)
+        '--- the names of functions are case-sensitive
+        vAlias = Mid$(m_aUnitTexts(g_lUnit), .Position, .Size)
+    End With
+    If EvaluateNode(lChild, ucsTypStr, vLibrary) Then
+        lChild = g_uTree.Nodes(lChild).NextNode
+        If lChild <> 0 And g_uTree.Nodes(lChild).Kind <> ucsNodParameter Then
+            If EvaluateNode(lChild, ucsTypStr, vAlias) Then
+                lChild = g_uTree.Nodes(lChild).NextNode
+            End If
+        End If
+    End If
+    Do While lChild <> 0 And g_uTree.Nodes(lChild).Kind <> ucsNodParameter
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    g_uTree.Nodes(lNode).FirstChild = lChild
+    g_uTree.Nodes(lNode).Value = vAlias & "|" & vLibrary
+    Do While lChild <> 0
+        pvResolveDeclareParameter lChild, eFlags
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+End Sub
+
+'--- a function can write in a String that is passed ByVal, so the procedure takes the variable itself
+Private Sub pvResolveDeclareParameter(ByVal lParam As Long, ByVal eDeclare As UcsNodeFlagEnum)
+    Dim eFlags          As UcsNodeFlagEnum
+    Dim lType           As Long
+
+    eFlags = g_uTree.Nodes(lParam).Flags
+    lType = g_uTree.Nodes(lParam).TypeNode
+    If (eFlags And ucsFlgParamArray) <> 0 And (eDeclare And ucsFlgCDecl) = 0 Then
+        ReportError ucsErrExpected, lParam, Param:="CDecl"
+    End If
+    If lType <> 0 Then
+        If LCase$(GetNodeName(lType)) = "any" And FindTypeSymbol(g_uTree.Nodes(lType).NameId) = 0 Then
+            If (eFlags And ucsFlgByVal) <> 0 Then
+                eFlags = eFlags Or ucsFlgBuffer
+            End If
+            eFlags = eFlags Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
+            g_uTree.Nodes(lParam).TypeNode = 0
+            g_uTree.Nodes(lParam).DataType = ucsTypLong
+            lType = 0
+        End If
+    End If
+    If (eFlags And (ucsFlgByVal Or ucsFlgAny Or ucsFlgArray)) = ucsFlgByVal Then
+        If lType <> 0 Then
+            If g_uTree.Nodes(lType).DataType = ucsTypStr Then
+                eFlags = (eFlags And Not ucsFlgByVal) Or ucsFlgBuffer
+            End If
+        ElseIf g_uTree.Nodes(lParam).DataType = ucsTypStr Then
+            eFlags = (eFlags And Not ucsFlgByVal) Or ucsFlgBuffer
+        End If
+    End If
+    g_uTree.Nodes(lParam).Flags = eFlags
 End Sub
 
 '--- Static variables live as long as the module or the object. The node keeps the symbol
@@ -834,6 +910,8 @@ Private Sub pvCompileItems(ByVal lParent As Long, ByVal lMain As Long)
             Select Case g_uTree.Nodes(lNode).Kind
             Case ucsNodProcedure
                 pvCompileProcedure lNode, lMain
+            Case ucsNodDeclare
+                pvCompileDeclare lNode
             Case ucsNodClass
                 g_eClass = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
                 pvCompileItems lNode, 0
@@ -884,6 +962,10 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     eType = g_uTree.Nodes(lNode).DataType
     StartCode pvGetProcedureName(lNode)
     g_uProc.File = g_lUnit
+    g_uProc.IsCDecl = ((g_uTree.Nodes(lNode).Flags And ucsFlgCDecl) <> 0)
+    If g_uProc.IsCDecl And g_eClass <> ucsTypNone Then
+        ReportError ucsErrUnexpected, lNode, Param:="CDecl"
+    End If
     If g_uTree.Nodes(lNode).NameId <> 0 Then
         g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
         g_uProc.EndLine = g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line
@@ -896,17 +978,7 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_aSymbols(g_lMeSymbol).Index = AddLocal("Me", g_eClass)
         g_uProc.ParamCount = 1
     End If
-    lChild = g_uTree.Nodes(lNode).FirstChild
-    Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
-        pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
-        g_uProc.Locals(g_uProc.LocalCount - 1).IsOptional = ((g_uTree.Nodes(lChild).Flags And ucsFlgOptional) <> 0)
-        g_uProc.Locals(g_uProc.LocalCount - 1).Value = g_uTree.Nodes(lChild).Value
-        g_uProc.ParamCount = g_uProc.ParamCount + 1
-        If g_uTree.Nodes(lChild).DataType = ucsTypNone Then
-            g_bFailed = True
-        End If
-        lChild = g_uTree.Nodes(lChild).NextNode
-    Loop
+    lChild = pvDeclareParameters(lNode)
     If GetNodeName(lNode) = STR_EVALUATE Then
         pvDeclareScope
     End If
@@ -939,6 +1011,96 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     RemoveLocals lFirstSymbol
     g_bModuleScope = True
 End Sub
+
+'--- returns the node after the last one
+Private Function pvDeclareParameters(ByVal lNode As Long) As Long
+    Dim lChild          As Long
+
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
+        pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        g_uProc.Locals(g_uProc.LocalCount - 1).IsOptional = ((g_uTree.Nodes(lChild).Flags And ucsFlgOptional) <> 0)
+        g_uProc.Locals(g_uProc.LocalCount - 1).Value = g_uTree.Nodes(lChild).Value
+        g_uProc.ParamCount = g_uProc.ParamCount + 1
+        If g_uTree.Nodes(lChild).DataType = ucsTypNone Then
+            g_bFailed = True
+        End If
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    pvDeclareParameters = lChild
+End Function
+
+'--- a procedure with a single instruction, which calls the function
+Private Sub pvCompileDeclare(ByVal lNode As Long)
+    Dim lFirstSymbol    As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lChild          As Long
+    Dim sKinds          As String
+    Dim sOptions        As String
+
+    g_bModuleScope = False
+    g_bFailed = False
+    g_lProcSymbol = g_uTree.Nodes(lNode).Symbol
+    g_lResultSymbol = 0
+    lFirstSymbol = g_lSymbols + 1
+    eType = g_uTree.Nodes(lNode).DataType
+    StartCode pvGetProcedureName(lNode)
+    g_uProc.File = g_lUnit
+    g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
+    g_uProc.EndLine = g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line
+    pvDeclareParameters lNode
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0
+        sKinds = sKinds & pvGetNativeKind(lChild, g_uTree.Nodes(lNode).Flags)
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    If eType = ucsTypNone Then
+        sKinds = sKinds & "-"
+        '--- a type that is not known is already reported
+        g_bFailed = g_bFailed Or g_uTree.Nodes(lNode).TypeNode <> 0
+    ElseIf GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr Then
+        ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypLong)
+    Else
+        sKinds = sKinds & GetNativeKind(GetSlot(eType))
+        g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
+    End If
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgAnsi) <> 0 Then
+        sOptions = sOptions & "A"
+    End If
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgCDecl) <> 0 Then
+        sOptions = sOptions & "C"
+    End If
+    StartStatement g_uTree.Nodes(lNode).Token
+    EmitNativeCall sOptions & "|" & sKinds & "|" & g_uTree.Nodes(lNode).Value
+    Emit ucsOpcRet
+    FinishCode
+    g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
+    RemoveLocals lFirstSymbol
+    g_bModuleScope = True
+End Sub
+
+'--- the letters are explained in mdNative
+Private Function pvGetNativeKind(ByVal lParam As Long, ByVal eDeclare As UcsNodeFlagEnum) As String
+    Dim eFlags          As UcsNodeFlagEnum
+    Dim eType           As UcsDataTypeEnum
+
+    eFlags = g_uTree.Nodes(lParam).Flags
+    eType = g_uTree.Nodes(lParam).DataType
+    pvGetNativeKind = "L"
+    If eType = ucsTypNone Then
+        Exit Function
+    ElseIf (eFlags And ucsFlgParamArray) <> 0 Then
+        pvGetNativeKind = "P"
+    ElseIf (eFlags And ucsFlgBuffer) <> 0 And (eFlags And ucsFlgAny) = 0 Then
+        pvGetNativeKind = "T"
+    ElseIf (eFlags And ucsFlgByVal) <> 0 Then
+        pvGetNativeKind = GetNativeKind(GetSlot(eType))
+    ElseIf eType = ucsTypStr Then
+        pvGetNativeKind = "U"
+    ElseIf (eDeclare And ucsFlgAnsi) <> 0 And HasText(eType) Then
+        pvGetNativeKind = "E"
+    End If
+End Function
 
 '--- those of the imported files, the ones of the main file are in its code outside procedures
 Private Sub pvCompileInitialValues()
