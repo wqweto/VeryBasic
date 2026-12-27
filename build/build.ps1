@@ -62,6 +62,8 @@ if (-not $NoTest) {
         $oStart.RedirectStandardOutput = $true
         $oStart.WorkingDirectory = $sRoot
         $oProcess = [Diagnostics.Process]::Start($oStart)
+        $oProcess.ProcessorAffinity = [VeryBasic.Runner]::GetProcessorMask()
+        $oProcess.PriorityClass = 'BelowNormal'
         [pscustomobject]@{ Script = $sScript; Process = $oProcess; Output = $oProcess.StandardOutput.ReadToEndAsync() }
     }
     $lFailed = 0

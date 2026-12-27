@@ -2,6 +2,8 @@
 #
 # Its windows and message boxes do not appear on the desktop of the user. At the time limit
 # the program is ended with everything it has started, and the text of its windows is returned
+#
+# All programs together use at most 8 processors, the same ones, with a lower priority
 if (-not ('VeryBasic.Runner' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
@@ -28,8 +30,15 @@ namespace VeryBasic
     public static class Runner
     {
         const string DesktopName = "VeryBasicTests";
+        const int MaxProcessors = 8;
         static readonly object s_lock = new object();
         static IntPtr s_desktop;
+
+        // a bit for each processor that the tests can use
+        public static int GetProcessorMask()
+        {
+            return (1 << Math.Min(MaxProcessors, Environment.ProcessorCount)) - 1;
+        }
 
         // the desktop of the tests, kept until the end
         public static IntPtr GetDesktop()
@@ -56,7 +65,10 @@ namespace VeryBasic
             try
             {
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-                limits.LimitFlags = 0x2000;
+                // ends with the job, processors, priority below normal
+                limits.LimitFlags = 0x2000 | 0x10 | 0x20;
+                limits.Affinity = new UIntPtr((uint)GetProcessorMask());
+                limits.PriorityClass = 0x4000;
                 if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
                 // one at a time, so that a program does not inherit the pipes of another one
                 lock (s_lock)
