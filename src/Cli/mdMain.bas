@@ -41,17 +41,22 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "Commands:" & vbCrLf & _
                                                     "  run       Runs a program" & vbCrLf & _
                                                     "  debug     Runs a program in the debugger" & vbCrLf & _
+                                                    "  build     Makes an EXE" & vbCrLf & _
                                                     "  check     Reports errors and warnings without running" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
+                                                    "build --windowed is for a program without a console, -o sets the name of the" & vbCrLf & _
+                                                    "new file" & vbCrLf & _
                                                     "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
 Private Const STR_ERR_UNKNOWN_COMMAND   As String = "error: unknown command '%1', see 'veb help'"
+Private Const STR_ERR_UNKNOWN_OPTION    As String = "error: unexpected '%1', see 'veb help'"
+Private Const STR_ERR_NO_VALUE          As String = "error: a value is missing after '%1'"
 
 Private Const LNG_LEAK_RUNS             As Long = 20
 
@@ -88,6 +93,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Dim bInline         As Boolean
     Dim bWindow         As Boolean
     Dim sFile           As String
+    Dim uOptions        As UcsBuildOptions
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
@@ -102,6 +108,12 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             bWindow = True
             cArgs.Remove 1
         End Select
+    End If
+    If sCommand = "build" Then
+        If Not pvReadBuildOptions(cArgs, uOptions) Then
+            pvRunCommand = ucsExtUsage
+            Exit Function
+        End If
     End If
     sFile = STR_DEFAULT_FILE
     If cArgs.Count > 0 Then
@@ -131,6 +143,8 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         If Not RunDebugHost(sFile) Then
             pvRunCommand = ucsExtFailed
         End If
+    Case "build"
+        pvRunCommand = pvBuildFile(sFile, uOptions)
     Case "run", "check", "disasm", "leaks"
         pvRunCommand = pvProcessFile(sCommand, sFile)
     Case "help", "--help", "-h"
@@ -144,6 +158,60 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_COMMAND, "%1", sCommand) & vbCrLf
         pvRunCommand = ucsExtUsage
     End Select
+End Function
+
+'--- takes the options out of the arguments, they can be on both sides of the file
+Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOptions) As Boolean
+    Dim lIdx            As Long
+
+    lIdx = 1
+    Do While lIdx <= cArgs.Count
+        If Left$(cArgs.Item(lIdx), 1) <> "-" Then
+            lIdx = lIdx + 1
+        Else
+            Select Case cArgs.Item(lIdx)
+            Case "--windowed"
+                uOptions.IsWindowed = True
+            Case "-o"
+                If lIdx = cArgs.Count Then
+                    WriteErrorOutput Replace(STR_ERR_NO_VALUE, "%1", cArgs.Item(lIdx)) & vbCrLf
+                    Exit Function
+                End If
+                uOptions.Output = GetFullPath(cArgs.Item(lIdx + 1))
+                cArgs.Remove lIdx + 1
+            Case Else
+                WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(lIdx)) & vbCrLf
+                Exit Function
+            End Select
+            cArgs.Remove lIdx
+        End If
+    Loop
+    If cArgs.Count > 1 Then
+        WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(2)) & vbCrLf
+        Exit Function
+    End If
+    pvReadBuildOptions = True
+End Function
+
+Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As UcsExitCodeEnum
+    Dim oCompiler       As cCompiler
+    Dim uDiags          As UcsDiagnostics
+    Dim sText           As String
+
+    Set oCompiler = New cCompiler
+    If Not oCompiler.CompileFile(sFile, Building:=True) Then
+        oCompiler.frGetDiagnostics uDiags
+        pvPrintDiagnostics oCompiler, uDiags
+        pvBuildFile = ucsExtFailed
+        Exit Function
+    End If
+    uOptions.IsWindowed = uOptions.IsWindowed Or (oCompiler.frGetSetting("Windowed") = CStr(True))
+    If BuildProgram(oCompiler, uOptions, sText) Then
+        WriteOutput sText & vbCrLf
+    Else
+        WriteErrorOutput sText & vbCrLf
+        pvBuildFile = ucsExtFailed
+    End If
 End Function
 
 '--- what Command returns in the program

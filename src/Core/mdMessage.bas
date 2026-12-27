@@ -72,17 +72,32 @@ Public Sub ClearMessage(uMessage As UcsMessage)
     uMessage.Position = 0
 End Sub
 
+Public Sub AddBytes(uMessage As UcsMessage, ByVal lpData As LongPtr, ByVal lSize As Long)
+    If lSize <= 0 Then
+        Exit Sub
+    End If
+    If uMessage.Size + lSize > UBound(uMessage.Buffer) + 1 Then
+        ReDim Preserve uMessage.Buffer(0 To 2 * (uMessage.Size + lSize) - 1) As Byte
+    End If
+    Call CopyMemory(VarPtr(uMessage.Buffer(uMessage.Size)), lpData, lSize)
+    uMessage.Size = uMessage.Size + lSize
+End Sub
+
+Public Sub AddWord(uMessage As UcsMessage, ByVal lValue As Long)
+    AddBytes uMessage, VarPtr(lValue), 2
+End Sub
+
 Public Sub AddLong(uMessage As UcsMessage, ByVal lValue As Long)
-    pvAddBytes uMessage, VarPtr(lValue), 4
+    AddBytes uMessage, VarPtr(lValue), 4
 End Sub
 
 Public Sub AddText(uMessage As UcsMessage, sValue As String)
     AddLong uMessage, Len(sValue)
-    pvAddBytes uMessage, StrPtr(sValue), LenB(sValue)
+    AddBytes uMessage, StrPtr(sValue), LenB(sValue)
 End Sub
 
 Public Sub AddMessage(uMessage As UcsMessage, uPart As UcsMessage)
-    pvAddBytes uMessage, VarPtr(uPart.Buffer(0)), uPart.Size
+    AddBytes uMessage, VarPtr(uPart.Buffer(0)), uPart.Size
 End Sub
 
 '--- Empty is for a value that is missing
@@ -92,9 +107,9 @@ Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
     Case vbInteger, vbLong, vbBoolean, vbByte
         AddLong uMessage, CLng(vValue)
     Case vbSingle
-        pvAddBytes uMessage, VarPtr(vValue) + 8, 4
+        AddBytes uMessage, VarPtr(vValue) + 8, 4
     Case vbDouble, vbCurrency, vbDate
-        pvAddBytes uMessage, VarPtr(vValue) + 8, 8
+        AddBytes uMessage, VarPtr(vValue) + 8, 8
     Case vbString
         AddText uMessage, CStr(vValue)
     End Select
@@ -105,7 +120,7 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
 
     With uProcedure
         AddLong uMessage, .CodeSize
-        pvAddBytes uMessage, VarPtr(.Code(0)), .CodeSize * 4
+        AddBytes uMessage, VarPtr(.Code(0)), .CodeSize * 4
         AddLong uMessage, .StatementCount
         For lIdx = 1 To .StatementCount
             AddLong uMessage, .Statements(lIdx).Position
@@ -352,17 +367,6 @@ Private Function pvReadPipe(ByVal hPipe As LongPtr, ByVal lpBuffer As LongPtr, B
     Loop
     pvReadPipe = True
 End Function
-
-Private Sub pvAddBytes(uMessage As UcsMessage, ByVal lpData As LongPtr, ByVal lSize As Long)
-    If lSize <= 0 Then
-        Exit Sub
-    End If
-    If uMessage.Size + lSize > UBound(uMessage.Buffer) + 1 Then
-        ReDim Preserve uMessage.Buffer(0 To 2 * (uMessage.Size + lSize) - 1) As Byte
-    End If
-    Call CopyMemory(VarPtr(uMessage.Buffer(uMessage.Size)), lpData, lSize)
-    uMessage.Size = uMessage.Size + lSize
-End Sub
 
 '--- what is missing at the end of a message stays zero
 Private Sub pvReadBytes(uMessage As UcsMessage, ByVal lpData As LongPtr, ByVal lSize As Long)

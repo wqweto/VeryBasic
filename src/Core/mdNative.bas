@@ -58,7 +58,15 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_PAGE_SIZE             As Long = 4096
 '--- entry points in a page of code, and the size of each one and of its data
 Private Const LNG_PAGE_ENTRIES          As Long = 128
-Private Const LNG_ENTRY_SIZE            As Long = 16
+Public Const LNG_ENTRY_SIZE             As Long = 16
+'--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
+'--- from other threads. The last two are only for linked code: its address and the number of functions
+Public Const LNG_NATIVE_THREAD          As Long = 0
+Public Const LNG_NATIVE_ENTRY           As Long = 1
+Public Const LNG_NATIVE_REFUSED         As Long = 2
+Public Const LNG_NATIVE_CODE            As Long = 3
+Public Const LNG_NATIVE_FUNCTIONS       As Long = 4
+Public Const LNG_NATIVE_HEADER          As Long = 8
 Private Const STR_PAD                   As String = "00000000"
 
 '--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
@@ -75,12 +83,13 @@ Public g_eCallbackError             As UcsErrorEnum
 
 Private m_aNatives()                As UcsNativeType
 Private m_lNatives                  As Long
-'--- callbacks. A page of code has LNG_PAGE_ENTRIES entry points, their data is in a page after it
+'--- callbacks. A page of code has LNG_PAGE_ENTRIES entry points, their data is in a page after it. In a built file
+'--- both are sections of the file
 Private m_aCallbacks()              As Long
 Private m_lCallbacks                As Long
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
-Private m_lpRefused                 As LongPtr
+Private m_lNative                   As Long
 
 '=========================================================================
 ' Functions
@@ -95,6 +104,12 @@ Public Sub InitNative(ByVal lpEntry As LongPtr)
     Set m_cPages = New Collection
     m_lpEntry = lpEntry
     g_eCallbackError = ucsErrNone
+#If STUB Then
+    m_lNative = FindFileSection(STR_NATIVE_SECTION) \ 4
+    If m_lNative <> 0 Then
+        pvInitHeader
+    End If
+#End If
 End Sub
 
 Public Sub TerminateNative()
@@ -104,7 +119,7 @@ Public Sub TerminateNative()
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
     Set m_cPages = Nothing
-    m_lpRefused = 0
+    m_lNative = 0
     Erase m_aNatives
     Erase m_aCallbacks
 End Sub
@@ -235,9 +250,9 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
     If g_eCallbackError <> ucsErrNone Then
         CallNative = g_eCallbackError
         g_eCallbackError = ucsErrNone
-    ElseIf m_lpRefused <> 0 Then
-        If g_uMem.Longs(m_lpRefused \ 4) <> 0 Then
-            g_uMem.Longs(m_lpRefused \ 4) = 0
+    ElseIf m_lNative <> 0 Then
+        If g_uMem.Longs(m_lNative + LNG_NATIVE_REFUSED) <> 0 Then
+            g_uMem.Longs(m_lNative + LNG_NATIVE_REFUSED) = 0
             CallNative = ucsErrOtherThread
         End If
     End If
@@ -341,6 +356,12 @@ End Function
 Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
     Dim hModule         As LongPtr
 
+#If STUB Then
+    If uCall.Library = STR_LINKED_LIBRARY Then
+        uCall.Address = g_uMem.Longs(m_lNative + LNG_NATIVE_HEADER + Val(uCall.Name))
+        Exit Function
+    End If
+#End If
     If InStr(uCall.Library, "\") = 0 And LenB(g_sProgramFile) <> 0 Then
         '--- first beside the program
         hModule = pvLoadLibrary(CombinePath(g_sProgramFile, uCall.Library))
@@ -550,57 +571,91 @@ Public Function GetCallbackAddress(ByVal lProcedure As Long, ByVal lArgSize As L
         End If
     Next
     If lIdx = m_lCallbacks Then
+#If STUB = 0 Then
         If lIdx Mod LNG_PAGE_ENTRIES = 0 Then
             pvAddPage
+        End If
+#End If
+        If lIdx > UBound(m_aCallbacks) Then
             ReDim Preserve m_aCallbacks(0 To lIdx + LNG_PAGE_ENTRIES - 1) As Long
         End If
         m_lCallbacks = m_lCallbacks + 1
         m_aCallbacks(lIdx) = lProcedure
-        lpData = m_cPages.Item(lIdx \ LNG_PAGE_ENTRIES + 1) + LNG_PAGE_SIZE + (lIdx Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+        lpData = pvGetEntryData(lIdx)
         g_uMem.Longs(lpData \ 4) = lProcedure
         g_uMem.Longs(lpData \ 4 + 1) = lArgSize
         g_uMem.Longs(lpData \ 4 + 2) = Abs(bReal)
     End If
-    GetCallbackAddress = m_cPages.Item(lIdx \ LNG_PAGE_ENTRIES + 1) + (lIdx Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+    GetCallbackAddress = pvGetEntryCode(lIdx)
+End Function
+
+Private Sub pvInitHeader()
+    g_uMem.Longs(m_lNative + LNG_NATIVE_THREAD) = GetCurrentThreadId()
+    g_uMem.Longs(m_lNative + LNG_NATIVE_ENTRY) = m_lpEntry
+    g_uMem.Longs(m_lNative + LNG_NATIVE_REFUSED) = 0
+End Sub
+
+#If STUB Then
+'--- the linker has made as many of them as the program can need
+Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
+    pvGetEntryCode = g_uMem.Longs(m_lNative + LNG_NATIVE_CODE) + lIndex * LNG_ENTRY_SIZE
+End Function
+
+Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
+    pvGetEntryData = (m_lNative + LNG_NATIVE_HEADER + g_uMem.Longs(m_lNative + LNG_NATIVE_FUNCTIONS)) * 4 + lIndex * LNG_ENTRY_SIZE
+End Function
+#Else
+Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
+    pvGetEntryCode = m_cPages.Item(lIndex \ LNG_PAGE_ENTRIES + 1) + (lIndex Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+End Function
+
+Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
+    pvGetEntryData = pvGetEntryCode(lIndex) + LNG_PAGE_SIZE + LNG_NATIVE_HEADER * 4
 End Function
 
 '--- the code is written once and never changes, so the page is executable but not writable from then on
 Private Sub pvAddPage()
     Dim lpPage          As LongPtr
-    Dim lpCommon        As LongPtr
-    Dim sCode           As String
     Dim lIdx            As Long
-    Dim lpEntry         As LongPtr
     Dim lProtect        As Long
 
     lpPage = VirtualAlloc(0, 2 * LNG_PAGE_SIZE, MEM_COMMIT Or MEM_RESERVE, PAGE_READWRITE)
     m_cPages.Add CLng(lpPage)
-    If m_lpRefused = 0 Then
-        '--- the last place of the first page of data counts the calls from other threads
-        m_lpRefused = lpPage + 2 * LNG_PAGE_SIZE - 4
+    If m_lNative = 0 Then
+        '--- all pages use the header of the first one
+        m_lNative = (lpPage + LNG_PAGE_SIZE) \ 4
+        pvInitHeader
     End If
-    lpCommon = lpPage + LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE
     For lIdx = 0 To LNG_PAGE_ENTRIES - 1
-        lpEntry = lpPage + lIdx * LNG_ENTRY_SIZE
-        '--- mov eax, address of the data / jmp common
-        sCode = "B8" & pvFormatLong(lpPage + LNG_PAGE_SIZE + lIdx * LNG_ENTRY_SIZE) & "E9" & pvFormatLong(lpCommon - lpEntry - 10)
-        pvWriteCode lpEntry, sCode
+        pvWriteCode lpPage + lIdx * LNG_ENTRY_SIZE, GetEntryCode(lpPage + LNG_PAGE_SIZE + (LNG_NATIVE_HEADER + lIdx * 4) * 4, (LNG_PAGE_ENTRIES - lIdx) * LNG_ENTRY_SIZE)
     Next
-    '--- push ebp / mov ebp, esp / push ebx / mov ebx, eax / mov eax, fs:[24h] / cmp eax, thread / jne refused
-    sCode = "55 8BEC 53 8BD8 64A124000000 3D" & pvFormatLong(GetCurrentThreadId()) & "7526"
-    '--- push 0 / push 0 / mov eax, esp / push eax / lea eax, [ebp+8] / push eax / push [ebx] / mov eax, entry / call eax
-    sCode = sCode & "6A00 6A00 8BC4 50 8D4508 50 FF33 B8" & pvFormatLong(m_lpEntry) & "FFD0"
-    '--- cmp dword [ebx+8], 0 / jne real / pop eax / pop edx / jmp done / real: fld qword [esp] / add esp, 8 / jmp done
-    sCode = sCode & "837B0800 7504 58 5A EB1B DD0424 83C408 EB13"
-    '--- refused: lock inc [counter] / xor eax, eax / xor edx, edx / cmp dword [ebx+8], 0 / je done / fldz
-    sCode = sCode & "F0FF05" & pvFormatLong(m_lpRefused) & "33C0 33D2 837B0800 7402 D9EE"
-    '--- done: mov ecx, [ebx+4] / push [ebp+4] / pop [ebp+ecx+4] / lea ecx, [ebp+ecx+4] / mov ebx, [ebp-4] / mov ebp, [ebp] / mov esp, ecx / ret
-    sCode = sCode & "8B4B04 FF7504 8F440D04 8D4C0D04 8B5DFC 8B6D00 8BE1 C3"
-    pvWriteCode lpCommon, sCode
+    pvWriteCode lpPage + LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE, GetCommonCode(m_lNative * 4)
     Call VirtualProtect(lpPage, LNG_PAGE_SIZE, PAGE_EXECUTE_READ, lProtect)
     Call FlushInstructionCache(GetCurrentProcess(), lpPage, LNG_PAGE_SIZE)
 End Sub
 
+'--- code as hexadecimal text. An address stands after the first byte
+Public Function GetEntryCode(ByVal lpData As LongPtr, ByVal lDistance As Long) As String
+    '--- mov eax, address of the data / jmp common
+    GetEntryCode = "B8" & pvFormatLong(lpData) & "E9" & pvFormatLong(lDistance - 10) & "CCCCCCCCCCCC"
+End Function
+
+'--- the addresses in the header stand after the bytes 14, 35 and 60
+Public Function GetCommonCode(ByVal lpHeader As LongPtr) As String
+    Dim sCode           As String
+
+    '--- push ebp / mov ebp, esp / push ebx / mov ebx, eax / mov eax, fs:[24h] / cmp eax, [thread] / jne refused
+    sCode = "55 8BEC 53 8BD8 64A124000000 3B05" & pvFormatLong(lpHeader + LNG_NATIVE_THREAD * 4) & "7525"
+    '--- push 0 / push 0 / mov eax, esp / push eax / lea eax, [ebp+8] / push eax / push [ebx] / call [entry]
+    sCode = sCode & "6A00 6A00 8BC4 50 8D4508 50 FF33 FF15" & pvFormatLong(lpHeader + LNG_NATIVE_ENTRY * 4)
+    '--- cmp dword [ebx+8], 0 / jne real / pop eax / pop edx / jmp done / real: fld qword [esp] / add esp, 8 / jmp done
+    sCode = sCode & "837B0800 7504 58 5A EB1B DD0424 83C408 EB13"
+    '--- refused: lock inc [counter] / xor eax, eax / xor edx, edx / cmp dword [ebx+8], 0 / je done / fldz
+    sCode = sCode & "F0FF05" & pvFormatLong(lpHeader + LNG_NATIVE_REFUSED * 4) & "33C0 33D2 837B0800 7402 D9EE"
+    '--- done: mov ecx, [ebx+4] / push [ebp+4] / pop [ebp+ecx+4] / lea ecx, [ebp+ecx+4] / mov ebx, [ebp-4] / mov ebp, [ebp] / mov esp, ecx / ret
+    sCode = sCode & "8B4B04 FF7504 8F440D04 8D4C0D04 8B5DFC 8B6D00 8BE1 C3"
+    GetCommonCode = Replace(sCode, " ", vbNullString)
+End Function
 '--- four bytes, the lowest one first
 Private Function pvFormatLong(ByVal lValue As Long) As String
     Dim sText           As String
@@ -610,11 +665,10 @@ Private Function pvFormatLong(ByVal lValue As Long) As String
 End Function
 
 Private Sub pvWriteCode(ByVal lpAddress As LongPtr, sCode As String)
-    Dim sText           As String
     Dim lIdx            As Long
 
-    sText = Replace(sCode, " ", vbNullString)
-    For lIdx = 0 To Len(sText) \ 2 - 1
-        g_uMem.Bytes(lpAddress + lIdx) = CByte("&H" & Mid$(sText, 2 * lIdx + 1, 2))
+    For lIdx = 0 To Len(sCode) \ 2 - 1
+        g_uMem.Bytes(lpAddress + lIdx) = CByte("&H" & Mid$(sCode, 2 * lIdx + 1, 2))
     Next
 End Sub
+#End If

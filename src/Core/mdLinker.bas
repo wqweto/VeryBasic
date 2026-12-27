@@ -3,7 +3,7 @@ Attribute VB_Name = "mdLinker"
 '
 ' VeryBasic
 '
-' Joins COFF object files into a DLL
+' Joins COFF object files into a DLL, or with a stub into a program
 '
 '=========================================================================
 Option Explicit
@@ -144,6 +144,13 @@ Private m_lImportSize               As Long
 Private m_lExportTable              As Long
 Private m_lExportSize               As Long
 Private m_sError                    As String
+'--- for a program: its stub, the resources that come first, the section that has to be the first one of its part
+Private m_bProgram                  As Boolean
+Private m_uStub                     As UcsBufferType
+Private m_lImageBase                As Long
+Private m_lStubEnd                  As Long
+Private m_lStart                    As Long
+Private m_lHeadSection              As Long
 
 '=========================================================================
 ' Functions
@@ -169,6 +176,10 @@ Public Sub InitLinker()
     m_lImports = 0
     ReDim m_aImports(1 To 16) As UcsImportType
     m_sError = vbNullString
+    m_bProgram = False
+    m_lImageBase = LNG_IMAGE_BASE
+    m_lStart = LNG_PAGE_SIZE
+    m_lHeadSection = 0
 End Sub
 
 Public Function HasObjectFiles() As Boolean
@@ -254,8 +265,25 @@ End Function
 
 '--- makes the DLL from all files, File gets its name. Text says what is wrong when the result is False
 Public Function LinkObjectFiles(sFile As String, sText As String) As Boolean
-    Dim lIdx            As Long
     Dim uImage          As UcsBufferType
+
+    If ResolveObjectFiles(sText) Then
+        pvPlaceSections
+        pvApplyFixups
+        If LenB(m_sError) = 0 Then
+            pvWriteImage uImage
+            If Not pvSaveImage(uImage, sFile) Then
+                m_sError = "a file cannot be written in the folder for temporary files"
+            End If
+        End If
+    End If
+    sText = m_sError
+    LinkObjectFiles = (LenB(m_sError) = 0)
+End Function
+
+'--- finds everything that the files need. For a program the rest is done by LinkProgram
+Public Function ResolveObjectFiles(sText As String) As Boolean
+    Dim lIdx            As Long
 
     m_sError = vbNullString
     pvDefineSymbols
@@ -269,18 +297,35 @@ Public Function LinkObjectFiles(sFile As String, sText As String) As Boolean
         pvReadRelocations m_aWaiting(lIdx)
         lIdx = lIdx + 1
     Loop
-    If LenB(m_sError) = 0 Then
-        pvPlaceSections
-        pvApplyFixups
-    End If
-    If LenB(m_sError) = 0 Then
-        pvWriteImage uImage
-        If Not pvSaveImage(uImage, sFile) Then
-            m_sError = "a file cannot be written in the folder for temporary files"
-        End If
-    End If
     sText = m_sError
-    LinkObjectFiles = (LenB(m_sError) = 0)
+    ResolveObjectFiles = (LenB(m_sError) = 0)
+End Function
+
+'--- the bytes of a program from a stub, whose resources are replaced, and from the object files. Functions has the
+'--- names of the ones that the program calls, in the order of their numbers
+Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lCallbacks As Long, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
+    Dim uImage          As UcsBufferType
+    Dim uResources      As UcsBufferType
+
+    m_sError = vbNullString
+    m_bProgram = True
+    m_uStub.Data = baStub
+    m_uStub.Size = UBound(baStub) + 1
+    m_lStubEnd = pvFindStubSection(".rsrc")
+    m_lImageBase = pvGetLong(m_uStub, pvGetStubHeader() + 52)
+    m_lStart = pvGetLong(m_uStub, m_lStubEnd + 12)
+    WriteResources m_lStart, uResources.Data, uResources.Size
+    If cFunctions.Count > 0 Or lCallbacks > 0 Then
+        pvAddNativeSections cFunctions, lCallbacks
+    End If
+    m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)
+    pvPlaceSections
+    pvApplyFixups
+    pvWriteProgram uResources, IsWindowed, uImage
+    ReDim baImage(0 To uImage.Size - 1) As Byte
+    Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
+    sText = m_sError
+    LinkProgram = (LenB(m_sError) = 0)
 End Function
 
 '--- reading object files
@@ -694,6 +739,41 @@ Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
     pvAddFixup m_aSymbols(pvAddThunk).Section, 2, IMAGE_REL_I386_DIR32, lPointer
 End Function
 
+'--- the data that mdNative expects in a built file, and the code of the callbacks
+Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long)
+    Dim lData           As Long
+    Dim lCode           As Long
+    Dim lIdx            As Long
+    Dim sCode           As String
+    Dim lEntries        As Long
+    Dim vElem           As Variant
+
+    lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * (LNG_NATIVE_HEADER + cFunctions.Count + 4 * lCallbacks) * 4, "0"))
+    m_lHeadSection = m_aSymbols(lData).Section
+    pvUseSection m_lHeadSection
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * 4, cFunctions.Count
+    lIdx = LNG_NATIVE_HEADER
+    For Each vElem In cFunctions
+        pvAddFixup m_lHeadSection, lIdx * 4, IMAGE_REL_I386_DIR32, pvFindName(CStr(vElem))
+        lIdx = lIdx + 1
+    Next
+    If lCallbacks = 0 Then
+        Exit Sub
+    End If
+    lEntries = lCallbacks * LNG_ENTRY_SIZE
+    For lIdx = 0 To lCallbacks - 1
+        sCode = sCode & GetEntryCode((LNG_NATIVE_HEADER + cFunctions.Count) * 4 + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
+    Next
+    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode(0))
+    pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * 4, IMAGE_REL_I386_DIR32, lCode
+    For lIdx = 0 To lCallbacks - 1
+        pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 1, IMAGE_REL_I386_DIR32, lData
+    Next
+    For Each vElem In Array(14, 35, 60)
+        pvAddFixup m_aSymbols(lCode).Section, lEntries + vElem, IMAGE_REL_I386_DIR32, lData
+    Next
+End Sub
+
 '--- sections that are needed
 
 Private Sub pvUseSection(ByVal lSection As Long)
@@ -765,16 +845,22 @@ Private Sub pvPlaceSections()
     For lIdx = 0 To UBound(m_aParts)
         m_aParts(lIdx) = uEmpty
     Next
-    m_aParts(LNG_PART_CODE).Address = LNG_PAGE_SIZE
+    m_aParts(LNG_PART_CODE).Address = m_lStart
     pvPlacePart LNG_PART_CODE, Uninitialized:=False
     pvFinishPart LNG_PART_CODE
-    m_aParts(LNG_PART_CONST).Address = pvAlign(LNG_PAGE_SIZE + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
+    m_aParts(LNG_PART_CONST).Address = pvAlign(m_lStart + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_CONST, Uninitialized:=False
-    pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
-    pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+    If Not m_bProgram Then
+        pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+        pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
+    End If
     pvFinishPart LNG_PART_CONST
     m_aParts(LNG_PART_DATA).Address = pvAlign(m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_DATA, Uninitialized:=False
+    If m_bProgram Then
+        '--- Windows XP writes the addresses without making a section writable that the stub does not have
+        pvAddImportTable m_aParts(LNG_PART_DATA).Buffer, m_aParts(LNG_PART_DATA).Address
+    End If
     pvFinishPart LNG_PART_DATA
     '--- variables without initial values take no place in the file
     pvPlacePart LNG_PART_DATA, Uninitialized:=True
@@ -783,25 +869,34 @@ End Sub
 
 Private Sub pvPlacePart(ByVal lPart As Long, ByVal Uninitialized As Boolean)
     Dim lIdx            As Long
-    Dim lOffset         As Long
 
+    If m_lHeadSection <> 0 Then
+        pvPlaceSection m_lHeadSection, lPart, Uninitialized
+    End If
     For lIdx = 1 To m_lSections
-        With m_aSections(lIdx)
-            If .IsUsed And .Part = lPart And (.Start = 0) = Uninitialized Then
-                If Uninitialized Then
-                    lOffset = pvAlign(m_aParts(lPart).Size, .Align)
-                    m_aParts(lPart).Size = lOffset + .Size
-                Else
-                    pvAlignBuffer m_aParts(lPart).Buffer, .Align
-                    lOffset = m_aParts(lPart).Buffer.Size
-                    pvAddData m_aParts(lPart).Buffer, m_aObjects(.Object).Buffer, .Start, .Size
-                End If
-                .Address = m_aParts(lPart).Address + lOffset
-            End If
-        End With
+        If lIdx <> m_lHeadSection Then
+            pvPlaceSection lIdx, lPart, Uninitialized
+        End If
     Next
 End Sub
 
+Private Sub pvPlaceSection(ByVal lSection As Long, ByVal lPart As Long, ByVal bUninitialized As Boolean)
+    Dim lOffset         As Long
+
+    With m_aSections(lSection)
+        If .IsUsed And .Part = lPart And (.Start = 0) = bUninitialized Then
+            If bUninitialized Then
+                lOffset = pvAlign(m_aParts(lPart).Size, .Align)
+                m_aParts(lPart).Size = lOffset + .Size
+            Else
+                pvAlignBuffer m_aParts(lPart).Buffer, .Align
+                lOffset = m_aParts(lPart).Buffer.Size
+                pvAddData m_aParts(lPart).Buffer, m_aObjects(.Object).Buffer, .Start, .Size
+            End If
+            .Address = m_aParts(lPart).Address + lOffset
+        End If
+    End With
+End Sub
 Private Sub pvFinishPart(ByVal lPart As Long)
     m_aParts(lPart).Size = m_aParts(lPart).Buffer.Size
 End Sub
@@ -836,7 +931,7 @@ Private Sub pvApplyFixups()
             If m_aSymbols(m_aFixups(lIdx).Symbol).Section = LNG_SECTION_ABSOLUTE Then
                 pvSetLong m_aParts(lPart).Buffer, lPos, lValue + m_aSymbols(m_aFixups(lIdx).Symbol).Value
             Else
-                pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget + LNG_IMAGE_BASE
+                pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget + m_lImageBase
                 aPlaces(lPlaces) = m_aParts(lPart).Address + lPos
                 lPlaces = lPlaces + 1
             End If
@@ -850,7 +945,9 @@ Private Sub pvApplyFixups()
             m_sError = pvGetFileName(m_aObjects(m_aSections(m_aFixups(lIdx).Section).Object).File) & ": relocation " & m_aFixups(lIdx).Kind & " is not supported"
         End Select
     Next
-    pvAddRelocations aPlaces, lPlaces
+    If Not m_bProgram Then
+        pvAddRelocations aPlaces, lPlaces
+    End If
 End Sub
 
 '--- places that change when the DLL is loaded at another address, in blocks for each page
@@ -904,6 +1001,7 @@ Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     Dim lTable          As Long
     Dim lCount          As Long
     Dim lNames          As Long
+    Dim lOld            As Long
 
     m_lImportTable = 0
     If m_lImports = 0 Then
@@ -918,8 +1016,14 @@ Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     pvAlignBuffer uBuffer, 4
     lTable = uBuffer.Size
     m_lImportTable = lBase + lTable
-    m_lImportSize = (cLibraries.Count + 1) * 20
-    pvAddZeros uBuffer, m_lImportSize
+    If m_bProgram Then
+        '--- the ones of the stub stay first
+        lOld = pvCountStubImports()
+        pvAddData uBuffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + 128)), lOld * 20
+        lTable = uBuffer.Size
+    End If
+    m_lImportSize = (lOld + cLibraries.Count + 1) * 20
+    pvAddZeros uBuffer, (cLibraries.Count + 1) * 20
     For Each vElem In cLibraries
         lCount = 0
         For lIdx = 1 To m_lImports
@@ -1108,10 +1212,120 @@ Private Sub pvAddSectionHeader(uImage As UcsBufferType, sName As String, ByVal l
     lStart = lStart + lFileSize
 End Sub
 
+'--- the stub up to its resources, then the new sections
+Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boolean, uImage As UcsBufferType)
+    Dim lHeader         As Long
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+    Dim lPlace          As Long
+
+    lHeader = pvGetStubHeader()
+    pvAddData uImage, m_uStub, 0, pvGetLong(m_uStub, m_lStubEnd + 20)
+    lPlace = m_lStubEnd
+    '--- the headers that the stub has after this one are cleared
+    For lIdx = lPlace To pvGetLong(uImage, lHeader + 84) - 1
+        uImage.Data(lIdx) = 0
+    Next
+    pvAddProgramSection uImage, lPlace, ".rsrc", uResources, pvGetLong(m_uStub, m_lStubEnd + 12), uResources.Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ
+    pvSetLong uImage, lHeader + 136, pvGetLong(m_uStub, m_lStubEnd + 12)
+    pvSetLong uImage, lHeader + 140, uResources.Size
+    For Each vElem In Array(LNG_PART_CODE, LNG_PART_CONST, LNG_PART_DATA)
+        If m_aParts(vElem).Size > 0 Then
+            Select Case vElem
+            Case LNG_PART_CODE
+                pvAddProgramSection uImage, lPlace, ".vebc", m_aParts(vElem).Buffer, m_aParts(vElem).Address, m_aParts(vElem).Size, IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE Or IMAGE_SCN_MEM_READ
+            Case LNG_PART_CONST
+                pvAddProgramSection uImage, lPlace, ".vebr", m_aParts(vElem).Buffer, m_aParts(vElem).Address, m_aParts(vElem).Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ
+            Case LNG_PART_DATA
+                pvAddProgramSection uImage, lPlace, STR_NATIVE_SECTION, m_aParts(vElem).Buffer, m_aParts(vElem).Address, m_aParts(vElem).Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_WRITE
+            End Select
+        End If
+    Next
+    If m_lImportTable <> 0 Then
+        pvSetLong uImage, lHeader + 128, m_lImportTable
+        pvSetLong uImage, lHeader + 132, m_lImportSize
+    End If
+    '--- the times of the DLLs on the computer where the stub was made
+    pvSetLong uImage, lHeader + 208, 0
+    pvSetLong uImage, lHeader + 212, 0
+    uImage.Data(lHeader + 92) = IIf(bWindowed, 2, 3)
+End Sub
+
+'--- lPlace is where the header of the section goes
+Private Sub pvAddProgramSection(uImage As UcsBufferType, lPlace As Long, sName As String, uData As UcsBufferType, ByVal lAddress As Long, ByVal lSize As Long, ByVal lFlags As Long)
+    Dim lHeader         As Long
+    Dim baName()        As Byte
+    Dim lFileAlign      As Long
+
+    lHeader = pvGetStubHeader()
+    lFileAlign = pvGetLong(uImage, lHeader + 60)
+    If lPlace + 40 > pvGetLong(uImage, lHeader + 84) Then
+        m_sError = "the stub has no place for another section"
+        Exit Sub
+    End If
+    baName = StrConv(sName, vbFromUnicode)
+    Call CopyMemory(VarPtr(uImage.Data(lPlace)), VarPtr(baName(0)), UBound(baName) + 1)
+    pvSetLong uImage, lPlace + 8, lSize
+    pvSetLong uImage, lPlace + 12, lAddress
+    pvSetLong uImage, lPlace + 16, pvAlign(uData.Size, lFileAlign)
+    pvSetLong uImage, lPlace + 20, IIf(uData.Size > 0, uImage.Size, 0)
+    pvSetLong uImage, lPlace + 36, lFlags
+    pvAddData uImage, uData, 0, uData.Size
+    pvAlignBuffer uImage, lFileAlign
+    lPlace = lPlace + 40
+    '--- the number of sections and the size in memory
+    uImage.Data(lHeader + 6) = (lPlace - lHeader - 24 - pvGetWord(uImage, lHeader + 20)) \ 40
+    pvSetLong uImage, lHeader + 80, pvAlign(lAddress + lSize, LNG_PAGE_SIZE)
+End Sub
+
 '--- a DLL with the same content is used again, so the name depends on it
 Private Function pvSaveImage(uImage As UcsBufferType, sFile As String) As Boolean
     ReDim Preserve uImage.Data(0 To uImage.Size - 1) As Byte
     pvSaveImage = SaveTemporaryFile(uImage.Data, ".dll", sFile)
+End Function
+
+'--- reading the stub
+
+Private Function pvGetStubHeader() As Long
+    pvGetStubHeader = pvGetLong(m_uStub, &H3C)
+End Function
+
+'--- the place of its header in the file
+Private Function pvFindStubSection(sName As String) As Long
+    Dim lIdx            As Long
+
+    pvFindStubSection = pvGetStubHeader() + 24 + pvGetWord(m_uStub, pvGetStubHeader() + 20)
+    For lIdx = 1 To pvGetWord(m_uStub, pvGetStubHeader() + 6)
+        If pvGetText(m_uStub, pvFindStubSection, 8) = sName Then
+            Exit For
+        End If
+        pvFindStubSection = pvFindStubSection + 40
+    Next
+End Function
+
+'--- the place in the file of an address in the image
+Private Function pvFindStubPlace(ByVal lAddress As Long) As Long
+    Dim lSection        As Long
+    Dim lIdx            As Long
+
+    lSection = pvGetStubHeader() + 24 + pvGetWord(m_uStub, pvGetStubHeader() + 20)
+    For lIdx = 1 To pvGetWord(m_uStub, pvGetStubHeader() + 6)
+        If lAddress >= pvGetLong(m_uStub, lSection + 12) And lAddress < pvGetLong(m_uStub, lSection + 12) + pvGetLong(m_uStub, lSection + 16) Then
+            pvFindStubPlace = lAddress - pvGetLong(m_uStub, lSection + 12) + pvGetLong(m_uStub, lSection + 20)
+            Exit For
+        End If
+        lSection = lSection + 40
+    Next
+End Function
+
+Private Function pvCountStubImports() As Long
+    Dim lPlace          As Long
+
+    lPlace = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + 128))
+    Do While pvGetLong(m_uStub, lPlace + 12) <> 0
+        pvCountStubImports = pvCountStubImports + 1
+        lPlace = lPlace + 20
+    Loop
 End Function
 
 '--- bytes

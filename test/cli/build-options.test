@@ -1,0 +1,4 @@
+args: build --fast x.veb
+exit: 2
+--- error
+error: unexpected '--fast', see 'veb help'

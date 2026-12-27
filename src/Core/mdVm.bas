@@ -288,7 +288,10 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     ReDim g_aTypes(LNG_TYPE_FIRST To LNG_TYPE_FIRST) As UcsTypeInfo
     InitObjects
     InitEvents
+#If STUB = 0 Then
     InitMigration
+    InitBreaks
+#End If
     InitLateCalls
     InitNative pvGetAddress(AddressOf HandleCallback)
     m_lFlags = Flags
@@ -302,7 +305,6 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     End If
     m_bHasOld = False
     m_lBreaks = 0
-    InitBreaks
     m_bErrorStop = False
     m_bRaising = False
     m_bMustHandle = False
@@ -380,6 +382,7 @@ Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
     m_lRunFrame = m_lFrame
     m_bRunLibrary = m_aLoaded(m_aFrames(m_lFrame).Procedure).IsLibrary
     g_uMem.Bytes(m_lFlags * 4 + 1) = Abs(eMode <> ucsRunFree)
+#If STUB = 0 Then
     If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsBroken Then
         ResumeVm = ucsStpBroken
         Exit Function
@@ -402,6 +405,7 @@ Public Function ResumeVm(ByVal eMode As UcsRunModeEnum) As UcsStopEnum
             m_eError = ucsErrPending
         End If
     End If
+#End If
     m_bErrorStop = False
     ResumeVm = pvRun()
     pvSettle ResumeVm
@@ -431,6 +435,7 @@ Private Sub pvSettle(ByVal eStop As UcsStopEnum)
     End If
 End Sub
 
+#If STUB = 0 Then
 '--- True if the program goes on after the error, in its handler or in the code outside that has called it
 Public Function HasErrorHandler() As Boolean
     HasErrorHandler = m_bErrorStop
@@ -439,6 +444,7 @@ End Function
 Public Function GetVmError() As UcsErrorEnum
     GetVmError = m_eError
 End Function
+#End If
 
 Public Function GetVmErrorText() As String
     If g_uErr.IsRaised Then
@@ -455,6 +461,7 @@ Public Function GetExitCode() As Long
     End If
 End Function
 
+#If STUB = 0 Then
 Public Function GetFrameCount() As Long
     GetFrameCount = m_lFrame
 End Function
@@ -720,6 +727,7 @@ Public Function EvaluateNow(ByVal lFrame As Long, uEvaluator As UcsEvaluatorType
     g_uErr = uErr
     g_uMem.Bytes(m_lFlags * 4 + 1) = Abs(eRunMode <> ucsRunFree)
 End Function
+#End If
 
 '--- a member of an object, called by code that is not in the program. lpParams is the address of DISPPARAMS
 Public Function InvokeMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr) As UcsErrorEnum
@@ -894,16 +902,20 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
     Do While eStop > ucsStpError Or (eStop = ucsStpError And (MustHandle Or m_bErrorStop))
         If eStop = ucsStpError And Not m_bDebugging Then
             pvSettle eStop
-            WriteErrorOutput pvFormatFault() & vbCrLf
+            ReportFault pvFormatFault()
             Call ExitProcess(1)
         End If
         pvSettle eStop
+#If STUB = 0 Then
         eStop = ResumeVm(WaitForDebugger(eStop))
+#End If
     Loop
     m_bMustHandle = bMustHandle
     If eStop = ucsStpEnded And m_lFrame > m_lFloor Then
         '--- the code that has called back cannot be left in another way
+#If STUB = 0 Then
         EndDebugHost
+#End If
         Call ExitProcess(0)
     End If
     If eStop = ucsStpError Then
@@ -1070,6 +1082,7 @@ Private Sub pvStoreConstant(ByVal lTop As Long, vValue As Variant)
     End Select
 End Sub
 
+#If STUB = 0 Then
 Private Sub pvSetStatements(ByVal lProcedure As Long, ByVal eOpcode As UcsOpcodeEnum)
     Dim lIdx            As Long
 
@@ -1079,6 +1092,7 @@ Private Sub pvSetStatements(ByVal lProcedure As Long, ByVal eOpcode As UcsOpcode
         Next
     End With
 End Sub
+#End If
 
 Private Function pvFindStatement(ByVal lProcedure As Long, ByVal lPos As Long) As Long
     Dim lIdx            As Long
@@ -1188,9 +1202,11 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
     Dim lResult         As Long
 
     m_lPos = lPos
+#If STUB = 0 Then
     If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating Then
         pvTrackReturn lPos, lBase, lTop
     End If
+#End If
     With m_aLoaded(m_aFrames(m_lFrame).Procedure)
         For lIdx = 0 To .OwnedCount - 1
             ReleaseValue .OwnedTypes(lIdx), lBase + .OwnedSlots(lIdx)
@@ -1227,13 +1243,16 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
     lBase = m_aFrames(m_lFrame).Base
     g_lPendingFloor = m_aFrames(m_lFrame).PendingFloor
     m_lFrame = m_lFrame - 1
+#If STUB = 0 Then
     If m_bHasOld And m_lFrame > 0 Then
         If m_aLoaded(m_aFrames(m_lFrame).Procedure).NewIndex <> 0 Then
             g_uMem.Bytes(m_lFlags * 4 + 2) = 1
         End If
     End If
+#End If
 End Sub
 
+#If STUB = 0 Then
 '--- the rest of the statement that has called belongs to the caller
 Private Sub pvTrackReturn(ByVal lPos As Long, ByVal lBase As Long, ByVal lTop As Long)
     pvTrackChanges lPos, lBase, lTop
@@ -1251,8 +1270,9 @@ Private Sub pvTrackChanges(ByVal lPos As Long, ByVal lBase As Long, ByVal lTop A
     m_lTop = lTop
     CheckWatches m_lLastProcedure, m_lLastPosition - m_aLoaded(m_lLastProcedure).CodeStart
 End Sub
+#End If
 
-'--- the caller was compiled for another type of result
+'--- a call by name takes any type as a Variant, and after an edit the caller can expect another type
 Private Sub pvFixResult(ByVal eType As UcsDataTypeEnum, ByVal eExpected As UcsDataTypeEnum, lTop As Long)
     If eExpected = ucsTypNone Then
         ReleaseValue eType, lTop
@@ -1265,8 +1285,19 @@ Private Sub pvFixResult(ByVal eType As UcsDataTypeEnum, ByVal eExpected As UcsDa
             g_uMem.Longs(lTop) = AllocValue(eExpected)
         End If
     Else
+#If STUB = 0 Then
         ConvertOwnedSlot eType, eExpected, lTop
         DropForwards
+#Else
+        If GetSlotType(g_aTypes, eType) = ucsTypRec Then
+            '--- a Variant cannot hold a UDT
+            ReleaseValue eType, lTop
+            g_uMem.Longs(lTop) = 0
+            g_uMem.Longs(lTop + 1) = 0
+        Else
+            ConvertToVariant eType, lTop
+        End If
+#End If
     End If
 End Sub
 
@@ -1276,9 +1307,11 @@ Private Sub pvUnwind(ByVal lFloor As Long)
     Dim lCallee         As Long
     Dim lReturn         As Long
 
+#If STUB = 0 Then
     If g_uMem.Bytes(m_lFlags * 4 + 3) <> 0 And Not m_bEvaluating And m_lFrame > lFloor Then
         EndWatches lFloor + 1
     End If
+#End If
     Do While m_lFrame > lFloor
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
             For lIdx = 0 To .OwnedCount - 1
@@ -1360,6 +1393,7 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
     Next
 End Sub
 
+#If STUB = 0 Then
 Private Function pvGetFrameBase(ByVal lDepth As Long) As Long
     pvGetFrameBase = m_aFrames(m_lFrame - lDepth).Start
 End Function
@@ -1659,6 +1693,7 @@ Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As 
         lPos = lPos + 1
     End If
 End Function
+#End If
 
 '--- errors
 
@@ -1677,6 +1712,7 @@ Private Function pvFindHandler() As Long
     Next
 End Function
 
+#If STUB = 0 Then
 '--- the debugger shows an error before the program handles it
 Private Function pvStopsAtError(ByVal eError As UcsErrorEnum) As Boolean
     Dim lFrame          As Long
@@ -1697,6 +1733,7 @@ Private Function pvStopsAtError(ByVal eError As UcsErrorEnum) As Boolean
     End If
     m_bErrorStop = pvStopsAtError
 End Function
+#End If
 
 '--- continues in the nearest call that handles errors. The calls above it end
 Private Function pvHandleError(ByVal eError As UcsErrorEnum, lPos As Long, lBase As Long, lTop As Long) As Boolean
@@ -1727,9 +1764,11 @@ Private Function pvHandleError(ByVal eError As UcsErrorEnum, lPos As Long, lBase
             lPos = .Handler
         End If
         lTop = lBase + (m_aLoaded(.Procedure).LocalCount - 1) * LNG_SLOT
+#If STUB = 0 Then
         If m_aLoaded(.Procedure).NewIndex <> 0 Then
             g_uMem.Bytes(m_lFlags * 4 + 2) = 1
         End If
+#End If
     End With
     pvHandleError = True
 End Function
@@ -1823,9 +1862,11 @@ Private Function pvRun() As UcsStopEnum
     Do
         If eError <> ucsErrNone Then
             If eError <> ucsErrPending Then
+#If STUB = 0 Then
                 If pvStopsAtError(eError) Then
                     Exit Do
                 End If
+#End If
                 If Not pvHandleError(eError, lPos, lBase, lTop) Then
                     Exit Do
                 End If
@@ -1839,6 +1880,10 @@ Private Function pvRun() As UcsStopEnum
         lOperand = m_aCode(lPos + 1)
         Select Case eOpcode
         '--- flow
+#If STUB Then
+        Case ucsOpcStmt
+            lPos = lPos + 1
+#Else
         Case ucsOpcStmt
             If g_uMem.Longs(m_lFlags) = 0 Then
                 lPos = lPos + 1
@@ -1853,6 +1898,7 @@ Private Function pvRun() As UcsStopEnum
             If eStop <> ucsStpNone Then
                 Exit Do
             End If
+#End If
         Case ucsOpcNop
             lPos = lPos + 1
         Case ucsOpcJump
@@ -2566,11 +2612,13 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
     Dim lOldTop         As Long
 
     lEvent = m_aFrames(m_lFrame).Procedure
+#If STUB = 0 Then
     If m_aLoaded(lEvent).NewIndex <> 0 Then
         '--- the event was edited, its new version goes on from the same connection
         pvMigrateFrame lPos, lBase, lTop
         Exit Function
     End If
+#End If
     lState = lBase + m_aLoaded(lEvent).ParamCount * LNG_SLOT
     If g_uMem.Longs(lState + LNG_SLOT) = 0 Then
         g_uMem.Longs(lState + LNG_SLOT) = GetLastSerial()

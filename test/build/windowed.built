@@ -1,0 +1,7 @@
+args: run windowed.veb one "two three"
+exit: timeout
+timeout: 2
+--- output
+[one "two three"]
+--- error
+windows: Windowed test | OK | windowed.veb(10,5): error 11: Division by zero | Windowed test

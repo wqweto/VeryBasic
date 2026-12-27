@@ -1,0 +1,4 @@
+args: build x.veb -o
+exit: 2
+--- error
+error: a value is missing after '-o'

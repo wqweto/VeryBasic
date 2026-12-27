@@ -1,0 +1,48 @@
+Attribute VB_Name = "mdNoCode"
+Attribute App.Version = "1.2.3.4"
+Attribute App.Title = "No code"
+Attribute App.CompanyName = "VeryBasic"
+Option Explicit
+
+'--- a built program has all of its code in the file: callbacks and an object file add no executable memory
+Private Declare Function VirtualQuery Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal dwLength As Long) As Long
+Private Declare Function EnumSystemLocales Lib "kernel32" Alias "EnumSystemLocalesW" (ByVal lpLocaleEnumProc As LongPtr, ByVal dwFlags As Long) As Long
+
+Private Declare Function add Lib "..\lang\obj\sample.obj" (ByVal a As Long, ByVal b As Long) As Long
+Private Declare Function other Lib "..\lang\obj\other.obj" (ByVal x As Long) As Long
+'--- the object file needs it
+Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As LongPtr) As Long
+
+Private Const MEM_COMMIT As Long = &H1000
+Private Const MEM_PRIVATE As Long = &H20000
+
+Private m_lCalls As Long
+
+Private Function pvAddLocale(ByVal lpText As LongPtr) As Long
+    m_lCalls = m_lCalls + 1
+End Function
+
+Private Function pvCountPages() As Long
+    Dim aInfo(0 To 6) As Long
+    Dim dblAddress As Double
+
+    Do While dblAddress < 2147483648#
+        If VirtualQuery(CLng(dblAddress), VarPtr(aInfo(0)), 28) = 0 Then Exit Do
+        If aInfo(4) = MEM_COMMIT And aInfo(6) = MEM_PRIVATE And (aInfo(5) And &HF0) <> 0 Then
+            pvCountPages = pvCountPages + 1
+        End If
+        dblAddress = dblAddress + aInfo(3)
+    Loop
+End Function
+
+Public Sub Main()
+    Dim lBefore As Long
+
+    On Error GoTo EH
+    lBefore = pvCountPages()
+    EnumSystemLocales AddressOf pvAddLocale, 1
+    Console.WriteLine m_lCalls & " " & add(2, 3) & " " & (pvCountPages() - lBefore)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

@@ -667,7 +667,9 @@ End Function
 Private Sub pvPrint(sText As String)
     m_sPrinted = m_sPrinted & sText
     m_sPrinted = Mid$(m_sPrinted, InStrRev(m_sPrinted, vbLf) + 1)
+#If STUB = 0 Then
     SendPrintedText sText
+#End If
 End Sub
 
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone

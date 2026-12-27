@@ -1,0 +1,11 @@
+Attribute App.Title = "Windowed test"
+Attribute App.Windowed = True
+Option Explicit
+
+'--- without a console the error is shown in a window. The output works when it is redirected
+Public Sub Main()
+    Dim lZero As Long
+
+    Console.WriteLine "[" & Command$ & "]"
+    lZero = 1 \ lZero
+End Sub

@@ -1,0 +1,16 @@
+Attribute App.Icon = "sample.ico"
+Option Explicit
+
+Private Declare Function ExtractIconEx Lib "shell32" Alias "ExtractIconExW" (ByVal lpszFile As LongPtr, ByVal nIconIndex As Long, ByVal phiconLarge As LongPtr, ByVal phiconSmall As LongPtr, ByVal nIcons As Long) As Long
+
+'--- how many icons Windows sees in the file
+Public Sub Main()
+    Dim sFile As String
+
+    On Error GoTo EH
+    sFile = App.Path & "\" & App.EXEName & ".exe"
+    Console.WriteLine ExtractIconEx(StrPtr(sFile), -1, 0, 0, 0)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

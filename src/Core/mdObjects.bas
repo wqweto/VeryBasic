@@ -165,12 +165,14 @@ Private Sub pvPrepareLevel(ByVal lpObject As LongPtr, ByVal lLevel As Long, ByVa
             If .Level = lLevel Then
                 lpField = GetFieldAddress(lpObject, eType, lIdx)
                 PrepareMemory .DataType, lpField
+#If STUB = 0 Then
                 If bConvert And .Source <> 0 Then
                     eSource = g_aTypes(eType).Fields(.Source).DataType
                     ConvertVariable eSource, GetFieldAddress(lpObject, eType, .Source), .DataType, lpField
                     ReleaseMemory eSource, GetFieldAddress(lpObject, eType, .Source)
                     RestoreSink .DataType, lpObject, lpField
                 End If
+#End If
             End If
         End With
     Next

@@ -73,38 +73,6 @@ Public Function GetTypeText(ByVal eType As UcsDataTypeEnum) As String
     End Select
 End Function
 
-Public Function GetKeywordType(ByVal eKeyword As UcsKeywordEnum) As UcsDataTypeEnum
-    Select Case eKeyword
-    Case ucsKwdBoolean
-        GetKeywordType = ucsTypBool
-    Case ucsKwdByte
-        GetKeywordType = ucsTypByte
-    Case ucsKwdInteger
-        GetKeywordType = ucsTypInt
-    Case ucsKwdLong
-        GetKeywordType = ucsTypLong
-    Case ucsKwdSingle
-        GetKeywordType = ucsTypSng
-    Case ucsKwdDouble
-        GetKeywordType = ucsTypDbl
-    Case ucsKwdCurrency
-        GetKeywordType = ucsTypCur
-    Case ucsKwdDate
-        GetKeywordType = ucsTypDate
-    Case ucsKwdString
-        GetKeywordType = ucsTypStr
-    Case ucsKwdLongPtr
-        '--- programs are compiled for x86 until phase 3
-        GetKeywordType = ucsTypLong
-    Case ucsKwdObject
-        GetKeywordType = ucsTypObj
-    Case ucsKwdVariant
-        GetKeywordType = ucsTypVar
-    Case Else
-        GetKeywordType = ucsTypNone
-    End Select
-End Function
-
 Public Function IsNumericType(ByVal eType As UcsDataTypeEnum) As Boolean
     Select Case eType
     Case ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur

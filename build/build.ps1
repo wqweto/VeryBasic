@@ -10,6 +10,7 @@ $sRoot = Split-Path $PSScriptRoot
 $sBin = Join-Path $sRoot 'bin'
 $aProjects = @(
     @{ Project = 'src\Cli\veb.vbp'; Output = 'veb.exe'; Subsystem = 3 }
+    @{ Project = 'src\Stub\stub.vbp'; Output = 'stub.exe'; Subsystem = 3 }
 )
 
 function Get-Subsystem([string]$Path) {
@@ -47,7 +48,7 @@ foreach ($oItem in $aProjects) {
 if (-not $NoTest) {
     #--- independent checks run at the same time, each in its own process
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1') {
+    $aChecks = foreach ($sScript in 'test\run-tests.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1', 'test\check-build.ps1') {
         $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true

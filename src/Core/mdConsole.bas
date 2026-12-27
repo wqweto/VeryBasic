@@ -39,6 +39,9 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 Private Const LNG_CONSOLE_CHUNK         As Long = 8000
 Private Const LNG_INPUT_CHUNK           As Long = 4096
 
+'--- set by a built program that has no console
+Public g_bWindowed                  As Boolean
+
 Private m_baInput()                 As Byte
 Private m_lInputPos                 As Long
 Private m_lInputSize                As Long
@@ -53,6 +56,15 @@ End Sub
 
 Public Sub WriteErrorOutput(sText As String)
     pvWriteText STD_ERROR_HANDLE, sText
+End Sub
+
+'--- an error that ends the program
+Public Sub ReportFault(sText As String)
+    If g_bWindowed Then
+        MsgBox sText, vbCritical
+    Else
+        WriteErrorOutput sText & vbCrLf
+    End If
 End Sub
 
 '--- returns False at the end of the input

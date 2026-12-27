@@ -76,6 +76,8 @@ Private m_aUnitTexts()              As String
 Private m_sObjectDll                As String
 Private m_lObjectNode               As Long
 Private m_bObjectFailed             As Boolean
+'--- for a built file: object files become part of it, and the program asks Windows for its path
+Private m_bBuilding                 As Boolean
 Private m_uScope                    As UcsScopeType
 '--- names and values of Attribute App.*, one after the other
 Private m_cSettings                 As Collection
@@ -84,9 +86,10 @@ Private m_cSettings                 As Collection
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean) As Boolean
     Dim sText           As String
 
+    m_bBuilding = Building
     If pvReadText(sFile, sText) Then
         CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
@@ -154,6 +157,17 @@ Friend Sub frGetWarnings(uDiags As UcsDiagnostics)
     uDiags = m_uWarnings
 End Sub
 
+'--- the value of Attribute App.Name
+Friend Function frGetSetting(sName As String) As String
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_cSettings.Count Step 2
+        If StrComp(m_cSettings(lIdx), sName, vbTextCompare) = 0 Then
+            frGetSetting = m_cSettings(lIdx + 1)
+        End If
+    Next
+End Function
+
 '--- files
 
 Private Function pvReadText(sFile As String, sText As String) As Boolean
@@ -205,25 +219,16 @@ Private Function pvFillSettings(sText As String) As String
     Dim vElem           As Variant
     Dim aVersion()      As String
 
-    pvFillSettings = Replace(sText, "@File@", GetFullPath(g_aUnits(1).FileName))
+    pvFillSettings = Replace(sText, "@File@", IIf(m_bBuilding, vbNullString, GetFullPath(g_aUnits(1).FileName)))
     For Each vElem In Array("Comments", "CompanyName", "LegalCopyright", "ProductName", "Title")
-        pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(pvGetSetting(CStr(vElem)), """", """"""))
+        pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(frGetSetting(CStr(vElem)), """", """"""))
     Next
-    aVersion = Split(pvGetSetting("Version") & "...", ".")
+    aVersion = Split(frGetSetting("Version") & "...", ".")
     pvFillSettings = Replace(pvFillSettings, "@Major@", CStr(Val(aVersion(0))))
     pvFillSettings = Replace(pvFillSettings, "@Minor@", CStr(Val(aVersion(1))))
     pvFillSettings = Replace(pvFillSettings, "@Revision@", CStr(Val(aVersion(2))))
 End Function
 
-Private Function pvGetSetting(sName As String) As String
-    Dim lIdx            As Long
-
-    For lIdx = 1 To m_cSettings.Count Step 2
-        If StrComp(m_cSettings(lIdx), sName, vbTextCompare) = 0 Then
-            pvGetSetting = m_cSettings(lIdx + 1)
-        End If
-    Next
-End Function
 
 Private Function pvLoadUnit(sFile As String, sText As String) As Long
     Dim uTree           As UcsSyntaxTree
@@ -344,6 +349,7 @@ End Sub
 
 Private Sub pvCompileProgram()
     Dim lUnit           As Long
+    Dim bLinked         As Boolean
     Dim sText           As String
     Dim lMain           As Long
 
@@ -376,7 +382,13 @@ Private Sub pvCompileProgram()
     Next
     pvCompleteClasses
     If HasObjectFiles() And Not m_bObjectFailed Then
-        If Not LinkObjectFiles(m_sObjectDll, sText) Then
+        If m_bBuilding Then
+            m_sObjectDll = STR_LINKED_LIBRARY
+            bLinked = ResolveObjectFiles(sText)
+        Else
+            bLinked = LinkObjectFiles(m_sObjectDll, sText)
+        End If
+        If Not bLinked Then
             ReportError ucsErrNotLinked, m_lObjectNode, Param:=sText
         End If
     End If
