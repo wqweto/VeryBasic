@@ -1,0 +1,121 @@
+' Enums, UDTs, fixed-length strings and With
+Option Explicit
+
+Private Const NAME_SIZE = 5
+
+Private Enum UcsColorEnum
+    ucsClrRed = 1
+    ucsClrGreen
+    ucsClrBlue = ucsClrRed * 8
+    ucsClrWhite
+End Enum
+
+Private Type UcsPoint
+    X As Integer
+    Y As Long
+End Type
+
+Private Type UcsItem
+    Code As Byte
+    Name As String
+    Fixed As String * NAME_SIZE
+    Where As UcsPoint
+    Path(1 To 3) As UcsPoint
+    Values() As Double
+    Extra As Variant
+    Color As UcsColorEnum
+End Type
+
+Private g_uItem As UcsItem
+Private g_uPoint As UcsPoint
+Private g_sFixed As String * 4
+
+Sub Main()
+    Dim uItem As UcsItem
+    Dim uCopy As UcsItem
+    Dim aPoints(0 To 2) As UcsPoint
+    Dim lIdx As Long
+    Dim sFixed As String * 3
+
+    On Error GoTo EH
+    Console.WriteLine ucsClrRed & " " & ucsClrGreen & " " & ucsClrBlue & " " & UcsColorEnum.ucsClrWhite
+    Console.WriteLine Len(uItem.Where) & " " & LenB(uItem.Where) & " " & Len(uItem) & " " & LenB(uItem)
+    Console.WriteLine "[" & uItem.Name & "] " & Len(uItem.Fixed) & " " & LenB(uItem.Fixed) & " " & Asc(uItem.Fixed)
+    uItem.Code = 7
+    uItem.Name = "first"
+    uItem.Fixed = "abcdefgh"
+    uItem.Where.X = 10
+    uItem.Where.Y = -20
+    uItem.Path(2).X = 5
+    uItem.Path(3) = uItem.Where
+    uItem.Extra = Array(1, "two")
+    uItem.Color = ucsClrBlue
+    ReDim uItem.Values(0 To 1) As Double
+    uItem.Values(1) = 1.5
+    uCopy = uItem
+    uItem.Name = "changed"
+    uItem.Fixed = "xy"
+    uItem.Values(1) = 2.5
+    uItem.Path(3).Y = 99
+    ShowItem uItem
+    ShowItem uCopy
+    g_uItem = uCopy
+    g_uItem.Where = GetPoint(3, 4)
+    MovePoint g_uItem.Where, 10
+    MovePoint uCopy.Path(1), 1
+    ShowItem g_uItem
+    ShowItem uCopy
+    Console.WriteLine GetPoint(6, 7).Y & " " & GetPoint(8, 9).X
+    For lIdx = LBound(aPoints) To UBound(aPoints)
+        With aPoints(lIdx)
+            .X = lIdx
+            .Y = .X * 2 + 1
+        End With
+        MovePoint aPoints(lIdx), 100
+    Next
+    For lIdx = 0 To 2
+        Console.WriteLine aPoints(lIdx).X & "," & aPoints(lIdx).Y
+    Next
+    With uCopy
+        .Name = "with"
+        With .Path(2)
+            .X = 77
+            uCopy.Name = uCopy.Name & .X
+        End With
+        .Where.X = .Where.X + 1
+        ChangeText .Name
+        ChangeText .Fixed
+    End With
+    ShowItem uCopy
+    sFixed = "1"
+    Console.WriteLine "[" & sFixed & "]" & Len(sFixed) & (sFixed = "1  ") & (sFixed = "1")
+    sFixed = 12345
+    Console.WriteLine sFixed + 1
+    g_sFixed = "abc"
+    ChangeText g_sFixed
+    Console.WriteLine "[" & g_sFixed & "]"
+    g_uPoint.X = 40000
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & g_uPoint.X
+End Sub
+
+Private Sub ShowItem(uItem As UcsItem)
+    With uItem
+        Console.WriteLine .Code & " " & .Name & " [" & .Fixed & "] " & .Where.X & "," & .Where.Y & " " & .Path(1).X & "," & .Path(2).X & "," & .Path(3).Y & " " & .Values(1) & " " & .Extra(1) & " " & .Color
+    End With
+End Sub
+
+Private Function GetPoint(ByVal X As Long, ByVal Y As Long) As UcsPoint
+    GetPoint.X = X
+    GetPoint.Y = Y
+End Function
+
+Private Sub MovePoint(uPoint As UcsPoint, ByVal lDistance As Long)
+    uPoint.X = uPoint.X + lDistance
+    uPoint.Y = uPoint.Y + lDistance
+End Sub
+
+Private Sub ChangeText(sText As String)
+    sText = "<" & sText & ">"
+End Sub

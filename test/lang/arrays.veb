@@ -1,0 +1,146 @@
+' Arrays with a fixed size and dynamic ones, in variables and in Variants
+Option Explicit
+
+Private Const MAX_ITEM = 2
+
+Private m_aFixed(1 To MAX_ITEM, -1 To 1) As Long
+Private m_aNames() As String
+
+Sub Main()
+    Dim aSmall(3) As Integer
+    Dim aGrid() As Double
+    Dim aBytes() As Byte
+    Dim aCopy() As String
+    Dim vArray As Variant
+    Dim vItem As Variant
+    Dim lIdx As Long
+    Dim lJdx As Long
+    Dim sText As String
+
+    On Error GoTo EH
+    Console.WriteLine LBound(aSmall) & " " & UBound(aSmall) & " " & LBound(m_aFixed, 2) & " " & UBound(m_aFixed, 1)
+    For lIdx = 1 To 2
+        For lJdx = -1 To 1
+            m_aFixed(lIdx, lJdx) = lIdx * 10 + lJdx
+        Next
+    Next
+    For Each vItem In m_aFixed
+        sText = sText & vItem & " "
+    Next
+    Console.WriteLine sText
+    ReDim aGrid(1 To 2, 0 To 1)
+    aGrid(2, 1) = 2.5
+    ReDim Preserve aGrid(1 To 2, 0 To 3)
+    aGrid(1, 3) = 4
+    Console.WriteLine aGrid(2, 1) & " " & aGrid(1, 3) & " " & UBound(aGrid, 2)
+    ReDim aGrid(0 To 0, 0 To 0)
+    Console.WriteLine aGrid(0, 0)
+    For lIdx = 0 To 3
+        ReDim Preserve m_aNames(0 To lIdx)
+        m_aNames(lIdx) = "n" & lIdx
+    Next
+    Console.WriteLine Join(m_aNames, ",")
+    aCopy = m_aNames
+    aCopy(0) = "copy"
+    ReDim Preserve m_aNames(0 To 1)
+    Console.WriteLine Join(m_aNames) & " " & Join(aCopy, "-") & " " & CountItems(m_aNames) & CountItems(aCopy)
+    AddItem m_aNames, "added"
+    Console.WriteLine Join(m_aNames)
+    aBytes = StrConv("abc", vbFromUnicode)
+    Console.WriteLine UBound(aBytes) & " " & aBytes(1)
+    sText = StrConv(aBytes, vbUnicode)
+    Console.WriteLine sText
+    aBytes = "xy"
+    Console.WriteLine UBound(aBytes) & " " & aBytes(2)
+    aBytes(2) = 65
+    sText = aBytes
+    Console.WriteLine sText
+    vArray = Array(1, "b", 2.5, Array(10, 20))
+    Console.WriteLine TypeName(vArray) & " " & VarType(vArray) & " " & UBound(vArray) & " " & vArray(3)(1) & " " & IsArray(vArray(3))
+    vArray(1) = "changed"
+    vItem = vArray
+    vItem(0) = 100
+    Console.WriteLine vArray(0) & " " & vItem(0) & " " & vItem(1)
+    vArray = Split("a,b,c", ",")
+    Console.WriteLine TypeName(vArray) & " " & UBound(vArray) & " " & vArray(2)
+    m_aNames = Split("one two two three", " ")
+    m_aNames = Filter(m_aNames, "t")
+    Console.WriteLine Join(m_aNames, "|")
+    sText = vbNullString
+    For Each vItem In Array(3, 1, 2)
+        If vItem = 2 Then
+            Exit For
+        End If
+        sText = sText & vItem & ";"
+    Next
+    Console.WriteLine sText
+    ReDim vArray(1 To 3) As Integer
+    vArray(2) = "12"
+    Console.WriteLine TypeName(vArray) & " " & TypeName(vArray(2)) & " " & vArray(2) + 1
+    ReDim Preserve vArray(1 To 5)
+    Console.WriteLine UBound(vArray) & " " & vArray(2)
+    vArray = aSmall
+    Console.WriteLine TypeName(vArray) & UBound(vArray)
+    aSmall(1) = 5
+    ChangeItem aSmall(1)
+    Console.WriteLine aSmall(1)
+    Erase aSmall
+    Console.WriteLine aSmall(1)
+    Erase m_aNames
+    Console.WriteLine Choose(2, "x", "y") & Switch(1 > 2, "no", 2 > 1, "yes") & IsNull(Choose(5, 1)) & Choose(1.6, "p", "q")
+    ShowErrors
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub ShowErrors()
+    Dim aItems() As Long
+    Dim aFixed(1 To 2) As Long
+    Dim vValue As Variant
+    Dim lIdx As Long
+
+    On Error Resume Next
+    lIdx = UBound(aItems)
+    Console.WriteLine "bounds " & Err.Number
+    Err.Clear
+    aItems(0) = 1
+    Console.WriteLine "empty " & Err.Number
+    Err.Clear
+    lIdx = 3
+    aFixed(lIdx) = 1
+    Console.WriteLine "index " & Err.Number
+    Err.Clear
+    ReDim aItems(1 To 2)
+    ReDim Preserve aItems(0 To 2)
+    Console.WriteLine "lower " & Err.Number
+    Err.Clear
+    ReDim aItems(1 To 2, 1 To 2)
+    Console.WriteLine "dimensions " & Err.Number & " " & UBound(aItems, 2)
+    Err.Clear
+    ReDim aItems(5 To 2)
+    Console.WriteLine "negative " & Err.Number
+    Err.Clear
+    vValue = 5
+    Console.WriteLine vValue(1)
+    Console.WriteLine "not an array " & Err.Number
+    Err.Clear
+    lIdx = UBound(vValue)
+    Console.WriteLine "variant " & Err.Number
+    Err.Clear
+    Console.WriteLine UBound(aFixed, 2)
+    Console.WriteLine "dimension " & Err.Number
+End Sub
+
+Private Function CountItems(aItems() As String) As Long
+    CountItems = UBound(aItems) - LBound(aItems) + 1
+End Function
+
+Private Sub AddItem(aItems() As String, sItem As String)
+    ReDim Preserve aItems(LBound(aItems) To UBound(aItems) + 1) As String
+    aItems(UBound(aItems)) = sItem
+End Sub
+
+Private Sub ChangeItem(nValue As Integer)
+    nValue = nValue * 2
+End Sub

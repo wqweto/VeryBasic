@@ -14,7 +14,8 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
-'--- ArgCount includes the value of an assignment. Without Name it is the default member or an array element
+'--- ArgCount includes the value of an assignment. Without Name it is the default member or an array element.
+'--- The first one, with number 0, is for calls that come from outside
 Public Type UcsLateCallType
     Kind                As UcsMemberEnum
     ArgCount            As Long
@@ -71,7 +72,7 @@ End Type
 '=========================================================================
 
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
-Private Const STR_NEWENUM               As String = "_NewEnum"
+Public Const STR_NEWENUM               As String = "_NewEnum"
 
 Public g_aLateCalls()               As UcsLateCallType
 
@@ -82,7 +83,7 @@ Private m_lLateCalls                As Long
 '=========================================================================
 
 Public Sub InitLateCalls()
-    ReDim g_aLateCalls(1 To 16) As UcsLateCallType
+    ReDim g_aLateCalls(0 To 16) As UcsLateCallType
     m_lLateCalls = 0
 End Sub
 
@@ -94,7 +95,7 @@ Public Function AddLateCall(sText As String) As Long
     aParts = Split(sText, ",")
     m_lLateCalls = m_lLateCalls + 1
     If m_lLateCalls > UBound(g_aLateCalls) Then
-        ReDim Preserve g_aLateCalls(1 To 2 * m_lLateCalls) As UcsLateCallType
+        ReDim Preserve g_aLateCalls(0 To 2 * m_lLateCalls) As UcsLateCallType
     End If
     With g_aLateCalls(m_lLateCalls)
         .Kind = CLng(aParts(0))
@@ -150,6 +151,54 @@ Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsEr
         MoveVariant lFirst, VarPtr(vResult) \ 4
         g_uMem.Longs(VarPtr(vResult) \ 4) = 0
     End If
+End Function
+
+'--- an object is replaced by the value of its default member
+Public Function TakeDefaultValue(ByVal lTop As Long) As UcsErrorEnum
+    Dim oObject         As Object
+    Dim aArgs(0 To 0)   As Variant
+    Dim aIds(0 To 0)    As Long
+    Dim vResult         As Variant
+
+    Set oObject = GetObjectAt(GetVariantObject(lTop))
+    If oObject Is Nothing Then
+        TakeDefaultValue = ucsErrObjectNotSet
+    Else
+        TakeDefaultValue = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
+        If TakeDefaultValue = ucsErrNone Then
+            ReleaseVariant lTop
+            LoadVariant lTop, VarPtr(vResult)
+        End If
+    End If
+End Function
+
+'--- CallByName. The arguments are Variants in an array
+Public Function InvokeByName(ByVal lpObject As LongPtr, sName As String, ByVal eKind As UcsMemberEnum, ByVal lpArray As LongPtr, vResult As Variant) As UcsErrorEnum
+    Dim oObject         As Object
+    Dim aNames(0 To 0)  As Long
+    Dim aIds(0 To 0)    As Long
+    Dim hResult         As Long
+    Dim lCount          As Long
+    Dim aArgs()         As Variant
+    Dim lIdx            As Long
+
+    If lpObject = 0 Then
+        InvokeByName = ucsErrObjectNotSet
+        Exit Function
+    End If
+    Set oObject = GetObjectAt(lpObject)
+    aNames(0) = StrPtr(sName)
+    hResult = pvGetMemberIds(oObject, aNames, 1, aIds)
+    If hResult <> 0 Then
+        InvokeByName = GetAutomationError(hResult)
+        Exit Function
+    End If
+    lCount = CountArrayElements(lpArray)
+    ReDim aArgs(0 To lCount) As Variant
+    For lIdx = 0 To lCount - 1
+        LoadVariant VarPtr(aArgs(lCount - 1 - lIdx)) \ 4, GetItemAddress(lpArray, lIdx)
+    Next
+    InvokeByName = pvInvoke(oObject, eKind, aArgs, lCount, aIds, 0, vResult)
 End Function
 
 Private Function pvGetMemberIds(oObject As Object, aNames() As Long, ByVal lCount As Long, aIds() As Long) As Long

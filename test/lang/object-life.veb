@@ -1,0 +1,109 @@
+' When objects are released: parts of expressions, errors, cycles, module variables, arrays and UDTs with objects
+Option Explicit
+
+Private Type UcsHolder
+    Item As cNode
+    Items(1 To 2) As cNode
+    More() As cNode
+End Type
+
+Private g_oLast As cNode
+Private g_uHolder As UcsHolder
+
+Class cNode
+    Public Name As String
+    Public Child As cNode
+
+    Public Function Init(ByVal sName As String) As cNode
+        Name = sName
+        Set Init = Me
+    End Function
+
+    Public Function Fail() As Long
+        Dim oLocal As cNode
+
+        Set oLocal = NewNode("local of Fail")
+        Err.Raise 5
+    End Function
+
+    Private Sub Class_Terminate()
+        Log "end of " & Name
+        If Name = "resurrect" Then
+            Dim oTemp As cNode
+            Set oTemp = NewNode("made in Terminate")
+        End If
+    End Sub
+End Class
+
+Sub Main()
+    Dim aNodes(0 To 1) As cNode
+    Dim vNode As Variant
+    Dim uCopy As UcsHolder
+    Dim oNode As cNode
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    Log NewNode("temporary").Name
+    Log "after temporary"
+    Set oNode = NewNode("parent")
+    Set oNode.Child = NewNode("child")
+    Set oNode.Child.Child = NewNode("grandchild")
+    Set oNode = Nothing
+    Log "after chain"
+    Set aNodes(0) = NewNode("array 0")
+    Set aNodes(1) = aNodes(0)
+    Set aNodes(0) = NewNode("array 0 new")
+    Erase aNodes
+    Log "after erase"
+    Set g_uHolder.Item = NewNode("field")
+    Set g_uHolder.Items(2) = NewNode("fixed element")
+    ReDim g_uHolder.More(0 To 1)
+    Set g_uHolder.More(1) = NewNode("dynamic element")
+    uCopy = g_uHolder
+    g_uHolder.Item.Name = "field changed"
+    Set g_uHolder.Item = Nothing
+    Log uCopy.Item.Name
+    Set uCopy.Item = Nothing
+    ReDim g_uHolder.More(0 To 1)
+    Log "after ReDim"
+    uCopy = g_uHolder
+    Log "after copy"
+    Set vNode = NewNode("in Variant")
+    vNode = 5
+    Log "after Variant"
+    Set oNode = NewNode("replaced")
+    Set oNode = NewNode("last value")
+    TakeNode NewNode("argument")
+    Log "after argument"
+    Set oNode = NewNode("resurrect")
+    Set oNode = Nothing
+    Log "before error"
+    For lIdx = 1 To 2
+        On Error Resume Next
+        Log NewNode("broken").Fail
+        Log "error " & Err.Number
+    Next
+    On Error GoTo EH
+    Set g_oLast = NewNode("module")
+    Set oNode = NewNode("end")
+    Log NewNode("in failed statement").Child.Name
+    Exit Sub
+EH:
+    Log "handler " & Err.Number
+End Sub
+
+Private Sub TakeNode(oNode As cNode)
+    Log "taking " & oNode.Name
+    Set oNode = NewNode("other")
+End Sub
+
+Public Function NewNode(ByVal sName As String) As cNode
+    Dim oNew As cNode
+
+    Set oNew = New cNode
+    Set NewNode = oNew.Init(sName)
+End Function
+
+Public Sub Log(ByVal sText As String)
+    Console.WriteLine sText
+End Sub

@@ -1,0 +1,17 @@
+args: run texts.veb
+--- output
+TrueTrueTrueTrueTrue1
+20 --- 2
+TrueTrueTrueTrueTrue
+13
+125
+same
+[12    ]
+[    34]
+[too lo]
+tXYZlo
+tXYZ12
+[    ab]
+[--  ab]
+ItemTrueTrue4
+error 93

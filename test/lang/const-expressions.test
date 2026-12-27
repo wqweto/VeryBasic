@@ -1,0 +1,6 @@
+args: run const-expressions.veb
+--- output
+275 276 3 ab True 0.5 2003
+12 Long Long Long Double -1
+6Byte()
+1011

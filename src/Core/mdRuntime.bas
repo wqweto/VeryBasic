@@ -76,19 +76,19 @@ Public Type UcsMemoryType
 End Type
 
 Public g_uMem                       As UcsMemoryType
+Public g_bMapped                    As Boolean
 
 Private m_aHeaders(0 To 8)          As SAFEARRAY1D
-Private m_bMapped                   As Boolean
 
 '=========================================================================
 ' Functions
 '=========================================================================
 
 Public Sub MapMemory()
-    If m_bMapped Then
+    If g_bMapped Then
         Exit Sub
     End If
-    m_bMapped = True
+    g_bMapped = True
     pvMapArray 0, 1
     pvMapArray 1, 2
     pvMapArray 2, 4
@@ -104,13 +104,13 @@ Public Sub UnmapMemory()
     Dim lIdx            As Long
     Dim lpNull          As LongPtr
 
-    If Not m_bMapped Then
+    If Not g_bMapped Then
         Exit Sub
     End If
     For lIdx = 0 To 8
         Call CopyMemory(VarPtr(g_uMem) + lIdx * LenB(lpNull), VarPtr(lpNull), LenB(lpNull))
     Next
-    m_bMapped = False
+    g_bMapped = False
 End Sub
 
 Public Function ParseNumber(sText As String, ByVal lLocale As Long, dblResult As Double) As UcsErrorEnum

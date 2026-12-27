@@ -1,0 +1,33 @@
+args: run arrays.veb
+--- output
+0 3 -1 2
+9 19 10 20 11 21 
+2.5 4 3
+0
+n0,n1,n2,n3
+n0 n1 copy-n1-n2-n3 24
+n0 n1 added
+2 98
+abc
+3 121
+xA
+Variant() 8204 3 20 True
+1 100 changed
+String() 2 c
+two|two|three
+3;1;
+Integer() Integer 13
+5 12
+Integer()3
+10
+0
+yyesTruep
+bounds 9
+empty 9
+index 9
+lower 9
+dimensions 0 2
+negative 9
+not an array 13
+variant 13
+dimension 9

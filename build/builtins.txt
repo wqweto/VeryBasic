@@ -95,6 +95,7 @@ group Values
 Array           Var     Arr
 ArrayFrom1Var   Var     Arr
 CDec            Var     Var
+CallByName      Var     Obj,Str,Long,Arr
 Choose          Var     Dbl,Arr
 CVErr           Var     Long
 IIf             Var     Bool,Var,Var

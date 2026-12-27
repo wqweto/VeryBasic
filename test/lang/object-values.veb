@@ -1,0 +1,62 @@
+' Default members, enumerators and calls that come from COM
+Option Explicit
+
+Class cItems
+    Private m_cItems As New Collection
+    Public Name As String
+
+    Public Sub Add(vItem As Variant)
+        m_cItems.Add vItem
+    End Sub
+
+    Public Property Get Text() As String
+    Attribute Text.VB_UserMemId = 0
+        Text = "<" & Name & ">"
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+    Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    Public Function Fail(ByVal lNumber As Long) As Long
+        Err.Raise lNumber, , "own text"
+    End Function
+End Class
+
+Sub Main()
+    Dim oItems As cItems
+    Dim oObject As Object
+    Dim v As Variant
+    Dim w As Variant
+    Dim cList As New Collection
+
+    On Error GoTo EH
+    Set oItems = New cItems
+    oItems.Name = "text"
+    oItems.Add 1
+    oItems.Add "two"
+    Set v = oItems
+    Console.WriteLine v & "!"
+    Console.WriteLine "=" & v
+    w = v
+    Console.WriteLine TypeName(w) & w
+    Console.WriteLine (v = "<text>") & Len(v) & UCase$(v)
+    For Each w In oItems
+        Console.WriteLine w
+    Next
+    Set oObject = oItems
+    For Each w In oObject
+        Console.WriteLine w
+    Next
+    cList.Add 5, oItems
+    Console.WriteLine cList("<text>")
+    Console.WriteLine CallByName(oItems, "Text", VbGet)
+    On Error Resume Next
+    oObject.Fail 513
+    Console.WriteLine Err.Number & Err.Description
+    Err.Clear
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

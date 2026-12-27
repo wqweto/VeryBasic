@@ -506,6 +506,7 @@ Private Sub pvFindDefault(ByVal lParent As Long)
                             For lIdx = 1 To .MethodCount
                                 If StrComp(.Methods(lIdx).Name, GetNameText(g_aSymbols(lSymbol).NameId), vbTextCompare) = 0 Then
                                     .Methods(lIdx).IsDefault = (vValue = 0)
+                                    .Methods(lIdx).IsEnumerator = (vValue = -4)
                                 End If
                             Next
                         End With
@@ -1693,6 +1694,7 @@ End Sub
 
 Private Sub pvEmitReDim(ByVal lItem As Long, ByVal lPath As Long, ByVal eElement As UcsDataTypeEnum, ByVal bPreserve As Boolean)
     Const LNG_FLAG_VARIANT  As Long = &H100
+    Const LNG_FLAG_TYPED    As Long = &H200
     Dim eType           As UcsDataTypeEnum
     Dim lFlag           As Long
     Dim lLimit          As Long
@@ -1700,7 +1702,7 @@ Private Sub pvEmitReDim(ByVal lItem As Long, ByVal lPath As Long, ByVal eElement
 
     eType = g_uTree.Nodes(lPath).DataType
     If eType = ucsTypVar Then
-        lFlag = LNG_FLAG_VARIANT
+        lFlag = LNG_FLAG_VARIANT Or IIf(eElement = ucsTypNone, 0, LNG_FLAG_TYPED)
         eType = GetDynamicArray(IIf(eElement = ucsTypNone, ucsTypVar, eElement))
     ElseIf GetKind(eType) <> ucsKndArray Or Not HasAddress(lPath) Then
         ReportError ucsErrNotArray, lPath, Param:=GetNodeName(lPath)

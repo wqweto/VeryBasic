@@ -1,0 +1,34 @@
+' Constants, inferred by their values, and the types of enum members
+Option Explicit
+
+Public Const BASE_VALUE As Long = 10
+Private Const NAMES As String = "a" & "b"
+Private Const SUM_VALUE = BASE_VALUE * 2 + 255
+Private Const FLAG As Boolean = Not False
+Private Const HALF = 1 / 2
+Private Const DAY_ONE = #1/2/2003#
+
+Private Enum UcsOptionEnum
+    ucsOptFirst = BASE_VALUE + 1
+    ucsOptNext
+    ucsOptLast = &HFF
+    [ucsOpt Special] = -1
+End Enum
+
+Sub Main()
+    Const LOCAL_VALUE = SUM_VALUE + 1
+    Const BASE_VALUE As Integer = 3
+    Dim eOption As UcsOptionEnum
+    Dim aItems(0 To LOCAL_VALUE - 270) As Byte
+
+    On Error GoTo EH
+    Console.WriteLine SUM_VALUE & " " & LOCAL_VALUE & " " & BASE_VALUE & " " & NAMES & " " & FLAG & " " & HALF & " " & Year(DAY_ONE)
+    eOption = ucsOptNext
+    Console.WriteLine eOption & " " & TypeName(eOption) & " " & TypeName(SUM_VALUE) & " " & TypeName(LOCAL_VALUE) & " " & TypeName(HALF) & " " & [ucsOpt Special]
+    Console.WriteLine UBound(aItems) & TypeName(aItems)
+    eOption = 1000
+    Console.WriteLine eOption + ucsOptFirst
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub

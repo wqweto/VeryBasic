@@ -15,21 +15,34 @@ function Get-Vb6 {
     throw 'VB6.EXE not found'
 }
 
-# Compiles the text of a standard module that has Public Function RunTest() As Long
+# Compiles the text of a standard module that has Public Function RunTest() As Long. Each Class ... End Class in it
+# becomes a class module with the options of the file
 function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
     $sFolder = Join-Path $g_sTemp $Name
     New-Item -ItemType Directory -Force $sFolder | Out-Null
     $sExe = Join-Path $sFolder "$Name.exe"
     if (Test-Path $sExe) { Remove-Item $sExe }
+    $oAnsi = [Text.Encoding]::ASCII
+    $sCode = $Code.Replace("`r", '')
+    $oClass = [regex]'(?ims)^[ \t]*(Public |Private )?Class (\w+)[ \t]*(''[^\n]*)?\n(.*?)^[ \t]*End Class[ \t]*(\n|\z)'
+    $sOptions = @([regex]::Matches($sCode, '(?im)^Option (Explicit|Base|Compare)[^\n]*') | ForEach-Object Value) -join "`n"
+    $aClasses = @()
+    foreach ($oMatch in $oClass.Matches($sCode)) {
+        $sClass = $oMatch.Groups[2].Value
+        $aClasses += "Class=$sClass; $sClass.cls"
+        $sHead = "VERSION 1.0 CLASS`nBEGIN`n  MultiUse = -1`nEND`nAttribute VB_Name = `"$sClass`"`nAttribute VB_GlobalNameSpace = False`nAttribute VB_Creatable = True`nAttribute VB_PredeclaredId = False`nAttribute VB_Exposed = False`n"
+        [IO.File]::WriteAllText("$sFolder\$sClass.cls", "$sHead$sOptions`n$($oMatch.Groups[4].Value)".Replace("`n", "`r`n"), $oAnsi)
+    }
+    if ($aClasses.Count) { $sCode = $oClass.Replace($sCode, '') -replace '(?im)^Private (?=Const|Enum|Type|Sub|Function|g_|m_)', 'Public ' }
     $sCore = Join-Path $g_sRoot 'src\Core'
-    $aProject = @('Type=Exe')
+    $aProject = @('Type=Exe', 'Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation')
     foreach ($sModule in 'mdGlobals', 'mdConsole', 'mdFiles') { $aProject += "Module=$sModule; $sCore\$sModule.bas" }
     $aProject += "Module=mdReference; $PSScriptRoot\mdReference.bas", "Class=Console; $PSScriptRoot\Console.cls", 'Module=mdTest; mdTest.bas'
+    $aProject += $aClasses
     $aProject += 'Startup="Sub Main"', "ExeName32=`"$Name.exe`"", 'Name="Reference"', 'HelpContextID="0"', "CompilationType=$(if ($PCode) { -1 } else { 0 })"
     $aProject += 'OptimizationType=0', 'BoundsCheck=0', 'OverflowCheck=0', 'FlPointCheck=0', '', '[VBCompiler]', 'LinkSwitches=/SUBSYSTEM:CONSOLE'
-    $oAnsi = [Text.Encoding]::ASCII
     [IO.File]::WriteAllText("$sFolder\$Name.vbp", ($aProject -join "`r`n") + "`r`n", $oAnsi)
-    [IO.File]::WriteAllText("$sFolder\mdTest.bas", ("Attribute VB_Name = `"mdTest`"`n" + $Code).Replace("`r", '').Replace("`n", "`r`n"), $oAnsi)
+    [IO.File]::WriteAllText("$sFolder\mdTest.bas", ("Attribute VB_Name = `"mdTest`"`n" + $sCode).Replace("`n", "`r`n"), $oAnsi)
     $sLog = "$sFolder\build.log"
     if (Test-Path $sLog) { Remove-Item $sLog }
     $oResult = Invoke-Program (Get-Vb6) "/make `"$sFolder\$Name.vbp`" /out `"$sLog`" /outdir `"$sFolder`"" $sFolder -Timeout 60

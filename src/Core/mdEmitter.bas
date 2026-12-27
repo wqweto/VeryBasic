@@ -25,14 +25,6 @@ Private Type UcsCopyType
     Node                As Long
 End Type
 
-'--- values of UcsVariable.Role, the following ones are for temporary values
-Public Const LNG_ROLE_LIMIT             As Long = 1
-Public Const LNG_ROLE_STEP              As Long = 2
-Public Const LNG_ROLE_SELECT            As Long = 3
-Public Const LNG_ROLE_WITH              As Long = 4
-Public Const LNG_ROLE_EACH              As Long = 5
-Public Const LNG_ROLE_ITEM              As Long = 6
-Private Const LNG_ROLE_TEMP             As Long = 7
 '--- operands of PushSpecial
 Private Const LNG_SPECIAL_MISSING       As Long = 2
 
@@ -698,6 +690,12 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
             EmitExpression lExpr, ucsTypStr
         Else
             EmitExpression lExpr, g_uTree.Nodes(lTarget).DataType
+            If eKind = ucsMbrLet And g_uTree.Nodes(lTarget).DataType = ucsTypVar And g_uTree.Nodes(lExpr).DataType = ucsTypVar Then
+                Select Case g_uTree.Nodes(lExpr).Kind
+                Case ucsNodName, ucsNodMember, ucsNodCall
+                    Emit ucsOpcValueVar
+                End Select
+            End If
         End If
         EmitStore lTarget
         Exit Sub

@@ -111,6 +111,7 @@ group Objects
 23A  LateStore           const    *      -     Writes such an element or member
 23B  RefToVar            type     Ref    Var   A Variant that refers to a variable
 23C  CastArray           type     Arr    Arr   Error 13 if the array has other elements
+23D  ValueVar            -        Var    Var   Replaces an object in a Variant by the value of its default member
 
 group Arithmetic
 090  Add{Num}            -        T,T    T     Addition; error 6 on overflow

@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 2. Instructions: 331.
+Bytecode format: 2. Instructions: 332.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -138,6 +138,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 23A | LateStore |  | const | `*` |  | Writes such an element or member |
 | 23B | RefToVar |  | type | Ref | Var | A Variant that refers to a variable |
 | 23C | CastArray |  | type | Arr | Arr | Error 13 if the array has other elements |
+| 23D | ValueVar |  |  | Var | Var | Replaces an object in a Variant by the value of its default member |
 
 ## Arithmetic
 

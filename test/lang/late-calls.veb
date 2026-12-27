@@ -1,0 +1,126 @@
+' Calls that are found when the program runs
+Option Explicit
+
+Class cItem
+    Public Value As Variant
+    Private m_sText As String
+
+    Public Function Describe(ByVal lCount As Long, Optional ByVal sText As String = "none") As String
+        Describe = lCount & sText
+    End Function
+
+    Public Sub Change(vFirst As Variant, lSecond As Long)
+        vFirst = "changed"
+        lSecond = lSecond + 1
+    End Sub
+
+    Public Property Get Text() As String
+    Attribute Text.VB_UserMemId = 0
+        Text = "<" & m_sText & ">"
+    End Property
+
+    Public Property Let Text(sValue As String)
+        m_sText = sValue
+    End Property
+
+    Private Sub Secret()
+        m_sText = vbNullString
+    End Sub
+End Class
+
+Sub Main()
+    Dim oItem As Object
+    Dim oDictionary As Object
+    Dim vKey As Variant
+    Dim vObject As Variant
+    Dim vFirst As Variant
+    Dim lSecond As Long
+    Dim cList As Collection
+    Dim sText As String
+
+    On Error GoTo EH
+    Set oItem = New cItem
+    oItem.Value = 5
+    oItem.Text = "abc"
+    Console.WriteLine oItem.Value & oItem.Text & " " & oItem.Describe(1) & " " & oItem.Describe(2, "x") & " " & oItem.Describe(sText:="named", lCount:=3)
+    Console.WriteLine oItem & " " & Len(oItem)
+    sText = oItem
+    oItem = "default"
+    Console.WriteLine sText & oItem
+    lSecond = 1
+    oItem.Change vFirst, lSecond
+    Console.WriteLine vFirst & lSecond
+    Set vObject = oItem
+    Console.WriteLine vObject.Value & " " & vObject & " " & IsObject(vObject) & (vObject Is oItem)
+    Set oItem.Value = oItem
+    Console.WriteLine TypeName(oItem.Value) & oItem.Value.Value.Describe(7)
+    Set oItem.Value = Nothing
+    Set oDictionary = CreateObject("Scripting.Dictionary")
+    oDictionary.CompareMode = 1
+    oDictionary("one") = 1
+    oDictionary.Item("two") = 2
+    oDictionary.Add "three", Array(3, 33)
+    oDictionary!four = 4
+    Console.WriteLine oDictionary.Count & oDictionary("ONE") & oDictionary!Two & oDictionary("three")(1) & oDictionary.Exists("four") & oDictionary.Exists("five")
+    For Each vKey In oDictionary
+        Console.Write vKey & " "
+    Next
+    For Each vKey In oDictionary.Items
+        Console.Write TypeName(vKey) & " "
+    Next
+    Console.WriteLine TypeName(oDictionary)
+    oDictionary.Remove "one"
+    Console.WriteLine oDictionary.Count
+    Set cList = New Collection
+    cList.Add 1
+    cList.Add "b", "key"
+    cList.Add Item:=3, Before:=1
+    Console.WriteLine cList(1) & cList("key") & cList.Item(2) & cList.Count
+    cList.Remove 1
+    For Each vKey In cList
+        Console.WriteLine vKey
+    Next
+    ShowErrors oItem, cList
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub ShowErrors(oItem As Object, cList As Collection)
+    Dim oNothing As Object
+    Dim cNothing As Collection
+    Dim vEmpty As Variant
+
+    On Error Resume Next
+    oItem.Missing
+    ShowError
+    oItem.Secret
+    ShowError
+    oItem.Describe
+    ShowError
+    oItem.Describe 1, 2, 3
+    ShowError
+    oItem.Describe "x"
+    ShowError
+    oItem.Describe 1, wrong:=5
+    ShowError
+    oNothing.Missing
+    ShowError
+    cNothing.Add 1
+    ShowError
+    vEmpty.Missing
+    ShowError
+    Console.WriteLine cList("none")
+    ShowError
+    Console.WriteLine cList(10)
+    ShowError
+    Set oNothing = CreateObject("No.Such.Class")
+    ShowError
+    Set oNothing = vEmpty
+    ShowError
+End Sub
+
+Private Sub ShowError()
+    Console.WriteLine Err.Number
+    Err.Clear
+End Sub

@@ -25,7 +25,10 @@ Private Sub Main()
     On Error GoTo EH
     lExitCode = RunTest()
 QH:
-    Call ExitProcess(lExitCode)
+    '--- otherwise the objects of the program are not released
+    If lExitCode <> 0 Then
+        Call ExitProcess(lExitCode)
+    End If
     Exit Sub
 EH:
     WriteErrorOutput "error " & Err.Number & vbCrLf

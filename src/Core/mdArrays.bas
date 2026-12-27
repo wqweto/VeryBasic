@@ -17,6 +17,9 @@ DefObj A-Z
 '--- for SafeArray features
 Private Const FADF_AUTO                     As Long = &H1
 Private Const FADF_FIXEDSIZE                As Long = &H10
+Private Const FADF_BSTR                     As Long = &H100
+Private Const FADF_DISPATCH                 As Long = &H400
+Private Const FADF_VARIANT                  As Long = &H800
 
 Private Declare Function SafeArrayAllocData Lib "oleaut32" (ByVal psa As LongPtr) As Long
 Private Declare Function SafeArrayAllocDescriptor Lib "oleaut32" (ByVal cDims As Long, ppsaOut As LongPtr) As Long
@@ -35,6 +38,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_MAX_BYTES             As Double = 2147483647
 Private Const LNG_FLAG_VARIANT          As Long = &H100
+Private Const LNG_FLAG_TYPED            As Long = &H200
 
 '=========================================================================
 ' Functions
@@ -86,9 +90,16 @@ Private Function pvAllocDescriptor(ByVal eElement As UcsDataTypeEnum, aBounds() 
     If pvAllocDescriptor <> 0 Then
         Exit Function
     End If
-    If eSlot = ucsTypRec Then
+    Select Case eSlot
+    Case ucsTypRec
         g_uMem.Longs(lpArray \ 4 - 1) = eElement
-    End If
+    Case ucsTypStr
+        pvAddFeature lpArray, FADF_BSTR
+    Case ucsTypObj
+        pvAddFeature lpArray, FADF_DISPATCH
+    Case ucsTypVar
+        pvAddFeature lpArray, FADF_VARIANT
+    End Select
     g_uMem.Longs(lpArray \ 4 + 1) = GetTypeSize(g_aTypes, eElement)
     '--- the descriptor starts with the last dimension
     lBound0 = lpArray \ 4 + 4
@@ -98,15 +109,19 @@ Private Function pvAllocDescriptor(ByVal eElement As UcsDataTypeEnum, aBounds() 
     Next
 End Function
 
+Private Sub pvAddFeature(ByVal lpArray As LongPtr, ByVal lFeature As Long)
+    g_uMem.Ints(lpArray \ 2 + 1) = g_uMem.Ints(lpArray \ 2 + 1) Or lFeature
+End Sub
+
 Public Sub SetFixedSize(ByVal lpArray As LongPtr)
-    g_uMem.Ints(lpArray \ 2 + 1) = g_uMem.Ints(lpArray \ 2 + 1) Or FADF_FIXEDSIZE
+    pvAddFeature lpArray, FADF_FIXEDSIZE
 End Sub
 
 '--- describes the elements of an array inside a UDT, without owning them
 Public Function CreateArrayView(ByVal eType As UcsDataTypeEnum, ByVal lpData As LongPtr) As LongPtr
     If pvAllocDescriptor(g_aTypes(eType).ElementType, g_aTypes(eType).Bounds, g_aTypes(eType).DimCount, CreateArrayView) = 0 Then
         g_uMem.Longs(CreateArrayView \ 4 + 3) = lpData
-        g_uMem.Ints(CreateArrayView \ 2 + 1) = g_uMem.Ints(CreateArrayView \ 2 + 1) Or FADF_AUTO Or FADF_FIXEDSIZE
+        pvAddFeature CreateArrayView, FADF_AUTO Or FADF_FIXEDSIZE
     End If
 End Function
 
@@ -269,6 +284,7 @@ End Function
 Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Boolean, lTop As Long) As UcsErrorEnum
     Dim lDims           As Long
     Dim bVariant        As Boolean
+    Dim bTyped          As Boolean
     Dim lFirst          As Long
     Dim aBounds()       As Long
     Dim lIdx            As Long
@@ -279,6 +295,7 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
 
     lDims = g_uMem.Longs(lTop) And (LNG_FLAG_VARIANT - 1)
     bVariant = ((g_uMem.Longs(lTop) And LNG_FLAG_VARIANT) <> 0)
+    bTyped = ((g_uMem.Longs(lTop) And LNG_FLAG_TYPED) <> 0)
     lFirst = lTop - 2 * lDims * LNG_SLOT
     ReDim aBounds(0 To 2 * lDims - 1) As Long
     For lIdx = 0 To 2 * lDims - 1
@@ -289,8 +306,17 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
     If bVariant Then
         lpVariable = GetVariantTarget(lpVariable)
         If GetVariantArray(lpVariable \ 4, lpVariable) Then
-            eElement = GetElementType(g_uMem.Longs(lpVariable \ 4))
-            bVariant = False
+            If Not bTyped Then
+                eElement = GetElementType(g_uMem.Longs(lpVariable \ 4))
+                bVariant = False
+            ElseIf eElement = GetElementType(g_uMem.Longs(lpVariable \ 4)) Then
+                bVariant = False
+            ElseIf bPreserve Then
+                RedimArray = ucsErrTypeMismatch
+                Exit Function
+            Else
+                lpVariable = GetVariantTarget(g_uMem.Longs(lFirst - LNG_SLOT))
+            End If
         ElseIf bPreserve Then
             RedimArray = ucsErrTypeMismatch
             Exit Function

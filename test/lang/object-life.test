@@ -1,0 +1,39 @@
+args: run object-life.veb
+--- output
+temporary
+end of temporary
+after temporary
+end of parent
+end of child
+end of grandchild
+after chain
+end of array 0 new
+end of array 0
+after erase
+field changed
+end of field changed
+after ReDim
+end of dynamic element
+after copy
+end of in Variant
+after Variant
+end of replaced
+taking argument
+end of argument
+end of other
+after argument
+end of last value
+end of resurrect
+end of made in Terminate
+before error
+end of local of Fail
+end of broken
+error 5
+end of local of Fail
+end of broken
+error 5
+end of in failed statement
+handler 91
+end of end
+end of module
+end of fixed element

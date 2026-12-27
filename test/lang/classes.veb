@@ -1,0 +1,177 @@
+' Classes: fields, methods, properties, default members, life of the objects
+Option Explicit
+
+Private g_lCount As Long
+Private g_oShared As cPoint
+
+Class cPoint
+    Public X As Long
+    Public Name As String
+    Private m_lHidden As Long
+    Private m_aItems(1 To 3) As Long
+    Private m_oNext As cPoint
+
+    Private Sub Class_Initialize()
+        g_lCount = g_lCount + 1
+        X = -1
+    End Sub
+
+    Private Sub Class_Terminate()
+        g_lCount = g_lCount - 1
+        Log "terminate " & Name
+    End Sub
+
+    Public Property Get Hidden() As Long
+        Hidden = m_lHidden
+    End Property
+
+    Public Property Let Hidden(ByVal lValue As Long)
+        m_lHidden = lValue * 2
+    End Property
+
+    Public Property Get Item(ByVal lIndex As Long) As Long
+    Attribute Item.VB_UserMemId = 0
+        Item = m_aItems(lIndex)
+    End Property
+
+    Public Property Let Item(ByVal lIndex As Long, ByVal lValue As Long)
+        m_aItems(lIndex) = lValue
+    End Property
+
+    Public Property Get NextPoint() As cPoint
+        Set NextPoint = m_oNext
+    End Property
+
+    Public Property Set NextPoint(oValue As cPoint)
+        Set m_oNext = oValue
+    End Property
+
+    Public Function Move(ByVal lDistance As Long) As cPoint
+        X = X + lDistance
+        Me.Name = Me.Name & "'"
+        Set Move = Me
+    End Function
+
+    Public Function GetSum() As Long
+        Dim lIdx As Long
+
+        For lIdx = 1 To 3
+            GetSum = GetSum + Item(lIdx) + Me(lIdx)
+        Next
+    End Function
+
+    Friend Sub frReset()
+        Erase m_aItems
+        Static lCalls As Long
+        lCalls = lCalls + 1
+        Log "reset " & lCalls
+    End Sub
+End Class
+
+Class cList
+    Private m_cItems As New Collection
+    Public Title As String
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Sub Add(oItem As cPoint, Optional sKey As String)
+        If LenB(sKey) = 0 Then
+            m_cItems.Add oItem
+        Else
+            m_cItems.Add oItem, sKey
+        End If
+    End Sub
+
+    Public Property Get Items() As Collection
+        Set Items = m_cItems
+    End Property
+End Class
+
+Sub Main()
+    Dim oPoint As cPoint
+    Dim oOther As cPoint
+    Dim oAuto As New cPoint
+    Dim oList As cList
+    Dim oObject As Object
+
+    On Error GoTo EH
+    Log (oPoint Is Nothing) & " " & g_lCount
+    Set oPoint = New cPoint
+    oPoint.Name = "first"
+    oPoint.Hidden = 5
+    oPoint.Hidden = oPoint.Hidden + 1
+    oPoint(1) = 10
+    oPoint.Item(2) = oPoint(1) + 5
+    Log oPoint.X & " " & oPoint.Hidden & " " & oPoint(2) & " " & oPoint.GetSum() & " " & g_lCount
+    Set oOther = oPoint
+    Log (oOther Is oPoint) & " " & oOther.Move(3).Move(4).Name & " " & oPoint.X
+    Set oOther.NextPoint = New cPoint
+    oOther.NextPoint.Name = "second"
+    With oOther.NextPoint
+        .X = 5
+        .Move 1
+        Log .Name & .X
+    End With
+    oAuto.X = 100
+    Log oAuto.X & " " & g_lCount
+    Set oAuto = Nothing
+    Log g_lCount & " " & oAuto.X
+    oAuto.Name = "auto"
+    oPoint.frReset
+    oOther.frReset
+    Log oPoint.GetSum()
+    Set oList = New cList
+    oList.Add oPoint
+    oList.Add oPoint.NextPoint, "key"
+    oList.Add New cPoint
+    Log oList.Count & " " & oList.Items("key").Name & " " & oList.Items(1).X
+    ShowItems oList.Items
+    Set oList = Nothing
+    Log "list released"
+    Set oObject = oPoint
+    Log TypeName(oObject) & " " & oObject.X & " " & oObject.GetSum & " " & oObject.Item(1) & " " & (TypeOf oObject Is cList)
+    oObject.X = 3
+    oObject.Item(3) = 33
+    Log oPoint.X & " " & oPoint(3) & " " & oObject.Move(2).X
+    Set oOther = Nothing
+    Set oObject = Nothing
+    Set oPoint = Nothing
+    Log "objects " & g_lCount
+    MakeLocal
+    Set g_oShared = New cPoint
+    g_oShared.Name = "shared"
+    Set g_oShared.NextPoint = New cPoint
+    Set g_oShared = Nothing
+    Log oPoint.X
+    Exit Sub
+EH:
+    Log "error " & Err.Number & " " & g_lCount
+End Sub
+
+Private Sub ShowItems(cItems As Collection)
+    Dim oItem As cPoint
+    Dim vItem As Variant
+
+    For Each oItem In cItems
+        oItem.X = oItem.X + 1000
+    Next
+    For Each vItem In cItems
+        Log TypeName(vItem) & " " & vItem.X & " " & (TypeOf vItem Is cPoint)
+    Next
+End Sub
+
+Private Sub MakeLocal()
+    Dim oLocal As New cPoint
+    Dim oSecond As cPoint
+
+    oLocal.Name = "local"
+    Set oSecond = New cPoint
+    oSecond.Name = "local two"
+    Log "leaving"
+End Sub
+
+Public Sub Log(ByVal sText As String)
+    Console.WriteLine sText
+End Sub

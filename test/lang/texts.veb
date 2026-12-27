@@ -1,0 +1,51 @@
+' Like, Option Compare Text, LSet, RSet, Mid as a statement, addresses
+Option Explicit
+Option Compare Text
+Option Base 1
+
+Private Type UcsRow
+    Name As String * 6
+End Type
+
+Sub Main()
+    Dim sText As String
+    Dim uRow As UcsRow
+    Dim aItems(3) As String
+    Dim vItems As Variant
+
+    On Error GoTo EH
+    Console.WriteLine ("abc" = "ABC") & ("a" < "B") & ("b" > "A") & ("abc" Like "A*") & (StrComp("a", "A") = 0) & StrComp("a", "A", vbBinaryCompare)
+    Console.WriteLine InStr("xAy", "a") & InStr(1, "xAy", "a", vbBinaryCompare) & " " & Replace("aAa", "a", "-") & " " & UBound(Split("1x2X3", "x"))
+    Console.WriteLine ("a5" Like "[a-c]#") & ("d5" Like "[!a-c]#") & ("abc" Like "?b?") & ("" Like "*") & ("a]" Like "a]")
+    Console.WriteLine LBound(aItems) & UBound(aItems)
+    vItems = Array(5, 6)
+    Console.WriteLine LBound(vItems) & UBound(vItems) & vItems(1)
+    Select Case "HELLO"
+    Case "hello"
+        Console.WriteLine "same"
+    Case Else
+        Console.WriteLine "different"
+    End Select
+    sText = "abcdef"
+    LSet sText = "12"
+    Console.WriteLine "[" & sText & "]"
+    RSet sText = "34"
+    Console.WriteLine "[" & sText & "]"
+    LSet sText = "too long for it"
+    Console.WriteLine "[" & sText & "]"
+    Mid(sText, 2, 3) = "XYZW"
+    Console.WriteLine sText
+    Mid$(sText, 5) = "1234567"
+    Console.WriteLine sText
+    RSet uRow.Name = "ab"
+    Console.WriteLine "[" & uRow.Name & "]"
+    Mid$(uRow.Name, 1, 2) = "--"
+    Console.WriteLine "[" & uRow.Name & "]"
+    aItems(2) = "item"
+    Mid$(aItems(2), 1, 1) = "I"
+    Console.WriteLine aItems(2) & (StrPtr(aItems(2)) <> 0) & (StrPtr(aItems(1)) = 0) & (VarPtr(aItems(2)) - VarPtr(aItems(1)))
+    Console.WriteLine ("a" Like "[a")
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub

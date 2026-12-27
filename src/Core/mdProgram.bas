@@ -67,6 +67,7 @@ Public Type UcsMethodType
     Procedure           As Long
     IsPublic            As Boolean
     IsDefault           As Boolean
+    IsEnumerator        As Boolean
 End Type
 
 '--- a type of the program. Bounds has the lower and upper bound of each dimension, none for a dynamic array
@@ -147,6 +148,14 @@ End Type
 '--- numbers of the types in the table of the program
 Public Const LNG_TYPE_FIRST             As Long = 64
 Public Const LNG_TYPE_FACTOR            As Long = 65536
+'--- values of UcsVariable.Role, the following ones are for temporary values
+Public Const LNG_ROLE_LIMIT             As Long = 1
+Public Const LNG_ROLE_STEP              As Long = 2
+Public Const LNG_ROLE_SELECT            As Long = 3
+Public Const LNG_ROLE_WITH              As Long = 4
+Public Const LNG_ROLE_EACH              As Long = 5
+Public Const LNG_ROLE_ITEM              As Long = 6
+Public Const LNG_ROLE_TEMP              As Long = 7
 '--- types that only built-in functions have: that of the argument, String(), an address, all other arguments
 Public Const LNG_TYPE_SAME              As Long = -2
 Public Const LNG_TYPE_STRINGS           As Long = -3

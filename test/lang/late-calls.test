@@ -1,0 +1,27 @@
+args: run late-calls.veb
+--- output
+5<abc> 1none 2x 3named
+<abc> 5
+<abc><default>
+changed2
+5 <default> TrueTrue
+cItem7none
+41233TrueFalse
+one two three four Integer Integer Variant() Integer Dictionary
+3
+3b13
+1
+b
+438
+438
+449
+450
+13
+448
+91
+91
+424
+5
+9
+429
+424

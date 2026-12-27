@@ -1,0 +1,134 @@
+' Optional, named and ParamArray arguments, what is passed ByRef, Static variables
+Option Explicit
+
+Private Type UcsPair
+    First As Long
+    Second As String
+End Type
+
+Sub Main()
+    Dim uPair As UcsPair
+    Dim aItems(0 To 2) As Long
+    Dim vValue As Variant
+    Dim lValue As Long
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    ShowOptional 1
+    ShowOptional 1, 2
+    ShowOptional 1, , "x"
+    ShowOptional 1, Third:="y", Second:=5
+    ShowOptional First:=9
+    ShowVariant
+    ShowVariant 5
+    ShowVariant Value:=Null
+    Console.WriteLine JoinAll("-") & "|" & JoinAll("-", 1) & "|" & JoinAll("-", 1, "b", 2.5)
+    uPair.First = 1
+    AddOne uPair.First
+    aItems(1) = 10
+    AddOne aItems(1)
+    AddOne (aItems(1))
+    lValue = 5
+    AddOne lValue
+    AddOne (lValue)
+    AddOne lValue + 1
+    Call AddOne(lValue)
+    Console.WriteLine uPair.First & " " & aItems(1) & " " & lValue
+    vValue = 7
+    AddOneVariant vValue
+    AddOneVariant lValue
+    AddOneVariant aItems(1)
+    uPair.Second = "5"
+    AddOneVariant uPair.Second
+    Console.WriteLine vValue & " " & lValue & " " & aItems(1) & " [" & uPair.Second & "]"
+    ChangeAll lValue, vValue, uPair.Second
+    Console.WriteLine vValue & " " & lValue & " " & uPair.Second
+    For lIdx = 1 To 3
+        Console.WriteLine CountCalls() & " " & CountStatic(lIdx)
+    Next
+    Console.WriteLine Factorial(10) & " " & Fibonacci(15)
+    lValue = 1
+    Swap lValue, aItems(2)
+    Console.WriteLine lValue & aItems(2)
+    AddOneVariant "text"
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub
+
+Private Sub ShowOptional(ByVal First As Long, Optional ByVal Second As Integer = 3, Optional Third As String = "def")
+    Console.WriteLine First & " " & Second & " " & Third
+End Sub
+
+Private Sub ShowVariant(Optional Value As Variant)
+    If IsMissing(Value) Then
+        Console.WriteLine "missing"
+    Else
+        Console.WriteLine TypeName(Value)
+    End If
+End Sub
+
+Private Function JoinAll(sSeparator As String, ParamArray Items() As Variant) As String
+    Dim lIdx As Long
+
+    For lIdx = LBound(Items) To UBound(Items)
+        If lIdx > 0 Then
+            JoinAll = JoinAll & sSeparator
+        End If
+        JoinAll = JoinAll & Items(lIdx)
+    Next
+    JoinAll = JoinAll & "(" & LBound(Items) & UBound(Items) & ")"
+End Function
+
+Private Sub AddOne(lValue As Long)
+    lValue = lValue + 1
+End Sub
+
+Private Sub AddOneVariant(vValue As Variant)
+    vValue = vValue + 1
+End Sub
+
+Private Sub ChangeAll(ParamArray Items() As Variant)
+    Dim lIdx As Long
+
+    For lIdx = 0 To UBound(Items)
+        Items(lIdx) = lIdx * 100
+    Next
+End Sub
+
+Private Function CountCalls() As Long
+    Static lCalls As Long
+
+    lCalls = lCalls + 1
+    CountCalls = lCalls
+End Function
+
+Private Static Function CountStatic(ByVal lStep As Long) As Long
+    Dim lTotal As Long
+
+    lTotal = lTotal + lStep
+    CountStatic = lTotal
+End Function
+
+Private Function Factorial(ByVal lValue As Long) As Double
+    Factorial = 1
+    If lValue > 1 Then
+        Factorial = lValue * Factorial(lValue - 1)
+    End If
+End Function
+
+Private Function Fibonacci(ByVal lValue As Long) As Long
+    If lValue < 2 Then
+        Fibonacci = lValue
+    Else
+        Fibonacci = Fibonacci(lValue - 1) + Fibonacci(lValue - 2)
+    End If
+End Function
+
+Private Sub Swap(lLeft As Long, lRight As Long)
+    Dim lTemp As Long
+
+    lTemp = lLeft
+    lLeft = lRight
+    lRight = lTemp
+End Sub

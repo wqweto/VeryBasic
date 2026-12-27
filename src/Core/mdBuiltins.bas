@@ -96,6 +96,7 @@ Public Enum UcsBuiltinEnum
     ucsBltArray
     ucsBltArrayFrom1Var
     ucsBltCDec
+    ucsBltCallByName
     ucsBltChoose
     ucsBltCVErr
     ucsBltIIf
@@ -275,6 +276,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Array", ucsTypVar, "Arr"
     AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
     AddBuiltin "CDec", ucsTypVar, "Var"
+    AddBuiltin "CallByName", ucsTypVar, "Obj,Str,Long,Arr"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
     AddBuiltin "CVErr", ucsTypVar, "Long"
     AddBuiltin "IIf", ucsTypVar, "Bool,Var,Var"

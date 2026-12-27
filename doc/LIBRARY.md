@@ -97,6 +97,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 |---|---|---|
 | `Array` | Variant | ParamArray |
 | `CDec` | Variant | Variant |
+| `CallByName` | Variant | Object, String, Long, ParamArray |
 | `Choose` | Variant | Double, ParamArray |
 | `CVErr` | Variant | Long |
 | `IIf` | Variant | Boolean, Variant, Variant |

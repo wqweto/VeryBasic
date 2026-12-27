@@ -235,6 +235,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcLateStore = &H23A
     ucsOpcRefToVar = &H23B
     ucsOpcCastArray = &H23C
+    ucsOpcValueVar = &H23D
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -1055,6 +1056,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "RefToVar"
     Case ucsOpcCastArray
         GetOpcodeName = "CastArray"
+    Case ucsOpcValueVar
+        GetOpcodeName = "ValueVar"
     Case ucsOpcConcatVar
         GetOpcodeName = "ConcatVar"
     Case ucsOpcLike
@@ -1211,6 +1214,8 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
     Case ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart, ucsOpcEnsureObject
         GetOpcodePops = 1
     Case ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar, ucsOpcCastArray
+        GetOpcodePops = 1
+    Case ucsOpcValueVar
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
@@ -1408,7 +1413,7 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypVar
     Case ucsOpcLoadIndVar, ucsOpcPushSpecial, ucsOpcCallLate, ucsOpcLateIndex
         GetOpcodePush = ucsTypVar
-    Case ucsOpcRefToVar, ucsOpcConcatVar
+    Case ucsOpcRefToVar, ucsOpcValueVar, ucsOpcConcatVar
         GetOpcodePush = ucsTypVar
     Case ucsOpcLoadLocalArr, ucsOpcLoadGlobalArr, ucsOpcLoadRefArr, ucsOpcConvArr
         GetOpcodePush = ucsTypArr

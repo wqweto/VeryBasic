@@ -91,6 +91,13 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
     Exit Function
 EH:
     CallBuiltin = Err.Number
+    If Err.Description <> GetErrorText(Err.Number) And Not g_uErr.IsRaised Then
+        '--- the text of another program is kept
+        SetError Err.Number, g_uErr.Line
+        g_uErr.Description = Err.Description
+        g_uErr.Source = Err.Source
+        g_uErr.IsRaised = True
+    End If
 End Function
 
 Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
@@ -535,8 +542,10 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             End If
             SetVariantArray VarPtr(uResult.Mixed) \ 4, .Longs(lArg)
             .Longs(lArg) = 0
+        Case ucsBltCallByName
+            pvCallArray = InvokeByName(.Longs(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), uResult.Mixed)
         Case ucsBltChoose
-            pvChooseItem .Longs(lArg + 4), CLng(.Doubles(lArg \ 2)) - 1, uResult
+            pvChooseItem .Longs(lArg + 4), Int(.Doubles(lArg \ 2)) - 1, uResult
         Case ucsBltFilter
             uResult.Mixed = Filter(.Variants(lArg \ 4), .Strings(lArg + 4), .Ints(lArg * 2 + 16) <> 0, .Longs(lArg + 12))
             uResult.Address = pvTakeArray(uResult.Mixed)
@@ -562,9 +571,17 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
         Case ucsBltLetRSet
             RSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
         Case ucsBltLetMid
-            Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+            If .Longs(lArg + 8) = &H7FFFFFFF Then
+                Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4)) = .Strings(lArg + 12)
+            Else
+                Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+            End If
         Case ucsBltLetMidB
-            MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+            If .Longs(lArg + 8) = &H7FFFFFFF Then
+                MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4)) = .Strings(lArg + 12)
+            Else
+                MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+            End If
         Case Else
             pvCallArray = pvCallProgram(eBuiltin, lArg, uResult)
         End Select
@@ -601,6 +618,7 @@ End Sub
 '--- pairs of a condition and a value
 Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     Dim lIdx            As Long
+    Dim vCondition      As Variant
 
     uResult.Mixed = Null
     If CountArrayElements(lpArray) Mod 2 <> 0 Then
@@ -608,7 +626,9 @@ Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType
         Exit Function
     End If
     For lIdx = 0 To CountArrayElements(lpArray) - 1 Step 2
-        If CBool(g_uMem.Variants(GetItemAddress(lpArray, lIdx) \ 16)) Then
+        vCondition = Empty
+        LoadVariant VarPtr(vCondition) \ 4, GetItemAddress(lpArray, lIdx)
+        If CBool(vCondition) Then
             LoadVariant VarPtr(uResult.Mixed) \ 4, GetItemAddress(lpArray, lIdx + 1)
             Exit For
         End If
@@ -692,9 +712,12 @@ Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boole
 End Function
 
 Private Function pvFormatItem(ByVal lItem As Long) As String
-    Select Case VarType(g_uMem.Variants(lItem \ 4))
+    Dim vItem           As Variant
+
+    LoadVariant VarPtr(vItem) \ 4, lItem * 4
+    Select Case VarType(vItem)
     Case vbByte, vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDecimal
-        pvFormatItem = g_uMem.Variants(lItem \ 4) & " "
+        pvFormatItem = vItem & " "
         If Left$(pvFormatItem, 1) <> "-" Then
             pvFormatItem = " " & pvFormatItem
         End If
@@ -703,6 +726,6 @@ Private Function pvFormatItem(ByVal lItem As Long) As String
     Case vbError
         pvFormatItem = "Error " & (g_uMem.Longs(lItem + 2) And &HFFFF&)
     Case Else
-        pvFormatItem = g_uMem.Variants(lItem \ 4)
+        pvFormatItem = vItem
     End Select
 End Function
