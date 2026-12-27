@@ -94,6 +94,7 @@ End Function
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
     g_bDebug = Debugging
     InitSymbols
+    InitTypeLibs
     pvLoadUnit sFile, sText
     pvCompileProgram
     SortDiagnostics g_uDiags
@@ -202,7 +203,9 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     Dim sText           As String
 
     If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
-        ReportError ucsErrNotSupported, lNode, Param:="Import Library"
+        If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode)) Then
+            ReportError ucsErrNoLibrary, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
+        End If
         Exit Sub
     End If
     sFile = CombinePath(g_aUnits(lUnit).FileName, CStr(g_uTree.Nodes(lNode).Value))

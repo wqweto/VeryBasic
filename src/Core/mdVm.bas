@@ -2190,7 +2190,9 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         lPos = lPos + 2
     Case ucsOpcCastObject
         If lpObject <> 0 Then
-            If Not IsInstance(lpObject, lOperand) Then
+            If LenB(g_aTypes(lOperand).InterfaceId) <> 0 And Not IsOwnObject(lpObject) Then
+                eError = CastExternal(lOperand, lTop)
+            ElseIf Not IsInstance(lpObject, lOperand) Then
                 eError = ucsErrTypeMismatch
             End If
         End If
@@ -2203,7 +2205,7 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         End If
         lPos = lPos + IIf(eError = ucsErrNone, 2, 0)
     Case ucsOpcIsSame
-        bResult = (g_uMem.Longs(lTop) = g_uMem.Longs(lTop - LNG_SLOT))
+        bResult = IsSameObject(g_uMem.Longs(lTop), g_uMem.Longs(lTop - LNG_SLOT))
         ReleaseValue ucsTypObj, lTop
         lTop = lTop - LNG_SLOT
         ReleaseValue ucsTypObj, lTop
@@ -2454,7 +2456,9 @@ Private Function pvCreateObject(ByVal eType As UcsDataTypeEnum, lpObject As Long
         Set oObject = New Collection
         lpObject = ObjPtr(oObject)
         AddReference lpObject
-    Else
+    ElseIf LenB(g_aTypes(eType).ClassId) = 0 Then
+        pvCreateObject = ucsErrCannotCreate
+    ElseIf CreateExternal(eType, lpObject) <> 0 Then
         pvCreateObject = ucsErrCannotCreate
     End If
 End Function

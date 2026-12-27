@@ -303,6 +303,9 @@ End Function
 Public Function CheckCreatable(ByVal eType As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
     If CheckClass(eType, lNode) Then
         CheckCreatable = (eType <> ucsTypObj)
+        If FindTypeByName(g_uOutput.Types(eType).Name) <> 0 Then
+            CheckCreatable = (LenB(g_uOutput.Types(eType).ClassId) <> 0)
+        End If
         If Not CheckCreatable Then
             ReportError ucsErrWrongType, lNode, Param:="class"
         End If
@@ -643,6 +646,8 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
                 lCallee = pvWrapDefault(lCallee, lSymbol)
                 pvBindIndex = pvBindClassMember(lNode, g_uTree.Nodes(lNode).FirstChild, lSymbol, eMode)
             End If
+        ElseIf pvFindLibraryType(eType) <> 0 Then
+            pvBindIndex = pvBindLibraryMember(lNode, lCallee, pvFindLibraryType(eType), vbNullString, eMode)
         Else
             pvBindIndex = pvBindLate(lNode, lCallee, ucsAccLateIndex)
         End If
@@ -672,6 +677,8 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
             pvWrapDefault lNode, lSymbol
             pvBindDefault = pvBindClassMember(lNode, lNode, lSymbol, eMode)
         End If
+    ElseIf pvFindLibraryType(eType) <> 0 Then
+        pvBindDefault = pvBindLibraryMember(lNode, WrapNode(lNode, ucsNodCall), pvFindLibraryType(eType), vbNullString, eMode)
     Else
         pvBindDefault = pvBindLate(lNode, WrapNode(lNode, ucsNodCall), ucsAccLateIndex)
     End If
@@ -713,14 +720,138 @@ Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eA
     g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
 End Function
 
+'--- the number of a type from a type library, 0 for any other
+Private Function pvFindLibraryType(ByVal eType As UcsDataTypeEnum) As Long
+    If GetKind(eType) = ucsKndExternal Then
+        pvFindLibraryType = FindTypeByName(g_uOutput.Types(eType).Name)
+    End If
+End Function
+
+'--- like a late call, but the member is checked and the type of the result is known. An empty name is for the
+'--- default member
+Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lType As Long, sName As String, ByVal eMode As UcsBindEnum) As Boolean
+    Dim eAccess         As UcsAccessEnum
+    Dim eChosen         As UcsBindEnum
+    Dim bFound          As Boolean
+    Dim uMember         As UcsLibraryMember
+    Dim uType           As UcsLibraryType
+
+    eAccess = IIf(LenB(sName) = 0, ucsAccLateIndex, ucsAccLate)
+    eChosen = eMode
+    If eMode = ucsBndSet Then
+        bFound = FindLibraryMember(lType, sName, ucsMbrSet, uMember)
+    End If
+    If eMode >= ucsBndLet And Not bFound Then
+        bFound = FindLibraryMember(lType, sName, ucsMbrLet, uMember)
+    End If
+    If Not bFound Then
+        If eMode >= ucsBndLet Then
+            eChosen = ucsBndValue
+        End If
+        bFound = FindLibraryMember(lType, sName, ucsMbrMethod Or ucsMbrGet, uMember)
+    End If
+    If Not bFound Then
+        GetLibraryType lType, uType
+        If uType.IsOpen Then
+            pvBindLibraryMember = pvBindLate(lNode, lCallee, eAccess)
+        Else
+            ReportError ucsErrNoField, lCallee, Param:=IIf(LenB(sName) = 0, "Item", sName)
+        End If
+        Exit Function
+    End If
+    If lNode <> lCallee And eChosen < ucsBndLet And uMember.ParamCount = 0 And Not uMember.HasParamArray And (uMember.DataType = ucsTypObj Or uMember.DataType = ucsTypVar) Then
+        If g_uTree.Nodes(lCallee).NextNode <> 0 Then
+            '--- the arguments are the indexes of the result
+            If pvFinishLibraryMember(lCallee, WrapNode(lCallee, ucsNodCall), eAccess, uMember, ucsBndValue) Then
+                pvBindLibraryMember = pvBindIndex(lNode, lCallee, eMode)
+            End If
+            Exit Function
+        End If
+    End If
+    pvBindLibraryMember = pvFinishLibraryMember(lNode, lCallee, eAccess, uMember, eChosen)
+    If pvBindLibraryMember And eMode >= ucsBndLet And eChosen = ucsBndValue Then
+        If eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
+            pvBindLibraryMember = pvBindDefault(lNode, eMode)
+        Else
+            ReportError ucsErrReadOnly, lNode, Param:=uMember.Name
+            pvBindLibraryMember = False
+        End If
+    End If
+End Function
+
+Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum, uMember As UcsLibraryMember, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lArg            As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim bNamed          As Boolean
+
+    If Not pvBindLate(lNode, lCallee, eAccess) Then
+        Exit Function
+    End If
+    pvFinishLibraryMember = True
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    Do While lArg <> 0
+        lIdx = lCount
+        If g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+            bNamed = True
+            For lIdx = 0 To uMember.ParamCount - 1
+                If StrComp(uMember.ParamNames(lIdx), GetNodeName(lArg), vbTextCompare) = 0 Then
+                    Exit For
+                End If
+            Next
+            If lIdx = uMember.ParamCount Then
+                ReportError ucsErrNoSuchArgument, lArg, Param:=GetNodeName(lArg)
+                pvFinishLibraryMember = False
+            End If
+        ElseIf g_uTree.Nodes(lArg).Kind <> ucsNodOmitted And lIdx < uMember.ParamCount And Not uMember.HasParamArray Then
+            If Not uMember.ParamIsByRef(lIdx) And HasAddress(lArg) And GetSlot(g_uTree.Nodes(lArg).DataType) <> ucsTypObj Then
+                '--- the value is enough, so it can have another type
+                pvWrapValue lArg
+            End If
+        End If
+        lCount = lCount + 1
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    If (lCount > uMember.ParamCount And Not uMember.HasParamArray) Or (lCount < uMember.RequiredCount And Not bNamed) Then
+        ReportError ucsErrArgumentCount, lNode, Param:=uMember.Name
+        pvFinishLibraryMember = False
+    End If
+    If eMode = ucsBndValue Then
+        If uMember.DataType = ucsTypNone Then
+            ReportError ucsErrNoValue, lNode, Param:=uMember.Name
+            pvFinishLibraryMember = False
+        ElseIf LenB(uMember.TypeName) <> 0 Then
+            g_uTree.Nodes(lNode).DataType = GetExternalType(uMember.TypeName)
+        Else
+            g_uTree.Nodes(lNode).DataType = uMember.DataType
+        End If
+    End If
+End Function
+
+Private Sub pvWrapValue(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    eType = g_uTree.Nodes(lNode).DataType
+    WrapNode lNode, ucsNodParen
+    g_uTree.Nodes(lNode).DataType = eType
+End Sub
+
 Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal eMode As UcsBindEnum) As Boolean
     Dim lBase           As Long
     Dim lName           As Long
+    Dim lLibrary        As Long
     Dim eType           As UcsDataTypeEnum
     Dim lSymbol         As Long
 
     lBase = g_uTree.Nodes(lCallee).FirstChild
     lName = g_uTree.Nodes(lCallee).NameId
+    If g_uTree.Nodes(lBase).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).Kind = ucsNodName Then
+        lLibrary = FindTypeLibrary(GetNodeName(g_uTree.Nodes(lBase).FirstChild))
+        If lLibrary <> 0 And FindSymbol(g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).NameId, 0) = 0 Then
+            pvBindMember = pvBindLibraryName(lNode, lCallee, lLibrary, GetNodeName(lBase), eMode)
+            Exit Function
+        End If
+    End If
     If g_uTree.Nodes(lBase).Kind = ucsNodName Then
         lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
         If lSymbol = 0 Then
@@ -759,7 +890,10 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             End If
         End If
     Case Else
-        If GetSlot(eType) = ucsTypObj Or eType = ucsTypVar Then
+        If pvFindLibraryType(eType) <> 0 Then
+            pvBindMember = pvBindLibraryMember(lNode, lCallee, pvFindLibraryType(eType), GetNameText(lName), eMode)
+            Exit Function
+        ElseIf GetSlot(eType) = ucsTypObj Or eType = ucsTypVar Then
             pvBindMember = pvBindLate(lNode, lCallee, ucsAccLate)
             Exit Function
         End If
@@ -790,7 +924,17 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
     Dim lType           As Long
     Dim lSymbol         As Long
 
+    If FindTypeLibrary(GetNodeName(lBase)) <> 0 Then
+        pvBindQualified = pvBindLibraryName(lNode, lCallee, FindTypeLibrary(GetNodeName(lBase)), vbNullString, eMode)
+        Exit Function
+    End If
     lType = FindTypeSymbol(g_uTree.Nodes(lBase).NameId)
+    If lType = 0 Then
+        If FindLibraryType(0, GetNodeName(lBase)) <> 0 Then
+            pvBindQualified = pvBindLibraryName(lNode, lCallee, 0, GetNodeName(lBase), eMode)
+            Exit Function
+        End If
+    End If
     If lType <> 0 Then
         If g_aSymbols(lType).Kind = ucsSymEnum Then
             lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_aSymbols(lType).Unit, g_aSymbols(lType).Owner)
@@ -805,6 +949,17 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
     Else
         pvBindQualified = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- a constant behind the name of a type library or of an enum
+Private Function pvBindLibraryName(ByVal lNode As Long, ByVal lCallee As Long, ByVal lLibrary As Long, sEnum As String, ByVal eMode As UcsBindEnum) As Boolean
+    Dim vValue          As Variant
+
+    If FindLibraryConstant(lLibrary, sEnum, GetNodeName(lCallee), vValue) Then
+        pvBindLibraryName = pvBindSymbol(lNode, lCallee, AddLibraryConstant(g_uTree.Nodes(lCallee).NameId, vValue), eMode)
+    Else
+        ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
     End If
 End Function
 

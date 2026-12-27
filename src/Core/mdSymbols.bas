@@ -400,6 +400,9 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     If FindSymbol = 0 Then
         FindSymbol = FindDeclared(lName, 0, ucsTypNone)
     End If
+    If FindSymbol = 0 Then
+        FindSymbol = pvFindLibrarySymbol(lName)
+    End If
     If FindSymbol = 0 And lNode <> 0 Then
         ReportError ucsErrNotDeclared, lNode, Param:=GetNameText(lName)
     End If
@@ -530,6 +533,8 @@ End Function
 
 Public Function GetExternalType(sName As String) As UcsDataTypeEnum
     Dim lIdx            As Long
+    Dim lType           As Long
+    Dim uType           As UcsLibraryType
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndExternal And g_uOutput.Types(lIdx).Name = sName Then
@@ -538,6 +543,51 @@ Public Function GetExternalType(sName As String) As UcsDataTypeEnum
         End If
     Next
     GetExternalType = AddType(ucsKndExternal, sName)
+    lType = FindTypeByName(sName)
+    If lType <> 0 Then
+        GetLibraryType lType, uType
+        g_uOutput.Types(GetExternalType).ClassId = uType.ClassId
+        g_uOutput.Types(GetExternalType).InterfaceId = uType.InterfaceId
+    End If
+End Function
+
+'--- the type of the program for one from a type library
+Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Long, sName As String) As UcsDataTypeEnum
+    Dim lType           As Long
+    Dim uType           As UcsLibraryType
+
+    pvResolveLibraryType = ucsTypNone
+    lType = FindLibraryType(lLibrary, sName)
+    If lType <> 0 Then
+        GetLibraryType lType, uType
+        If uType.IsObject Then
+            pvResolveLibraryType = GetExternalType(uType.Name)
+        ElseIf uType.DataType <> ucsTypNone Then
+            pvResolveLibraryType = uType.DataType
+        Else
+            ReportError ucsErrNotSupported, lNode, Param:=uType.Name
+        End If
+    End If
+End Function
+
+'--- constants of type libraries become symbols when they are used for the first time
+Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
+    Dim vValue          As Variant
+
+    If FindLibraryConstant(0, vbNullString, GetNameText(lName), vValue) Then
+        pvFindLibrarySymbol = AddLibraryConstant(lName, vValue)
+        g_aSymbols(pvFindLibrarySymbol).Unit = 0
+        g_aSymbols(pvFindLibrarySymbol).Owner = ucsTypNone
+        LinkSymbol pvFindLibrarySymbol
+    End If
+End Function
+
+'--- a constant with a value that is already known
+Public Function AddLibraryConstant(ByVal lName As Long, vValue As Variant) As Long
+    AddLibraryConstant = AddSymbol(ucsSymConstant, lName, 0)
+    g_aSymbols(AddLibraryConstant).DataType = GetVariantType(VarType(vValue))
+    g_aSymbols(AddLibraryConstant).State = ucsStaDone
+    g_aSymbols(AddLibraryConstant).Value = vValue
 End Function
 
 '--- a UDT, a class or an enum
@@ -585,7 +635,10 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
     Dim lPrefix         As Long
     Dim lUnit           As Long
     Dim lSymbol         As Long
+    Dim lLibrary        As Long
+    Dim lErrors         As Long
 
+    lErrors = g_uDiags.Count
     ResolveType = g_uTree.Nodes(lNode).DataType
     lPath = g_uTree.Nodes(lNode).FirstChild
     If ResolveType <> ucsTypNone Or g_uTree.Nodes(lNode).Symbol < 0 Then
@@ -617,6 +670,14 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
         If lSymbol <> 0 Then
             ResolveType = g_aSymbols(lSymbol).DataType
         ElseIf lUnit = 0 Then
+            If lPrefix <> 0 Then
+                lLibrary = FindTypeLibrary(GetNameText(lPrefix))
+            End If
+            If lPrefix = 0 Or lLibrary <> 0 Then
+                ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))
+            End If
+        End If
+        If ResolveType = ucsTypNone And lUnit = 0 And (lPrefix = 0 Or LCase$(GetNameText(lPrefix)) = "vba") Then
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
@@ -624,7 +685,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 ResolveType = ucsTypObj
             End Select
         End If
-        If ResolveType = ucsTypNone Then
+        If ResolveType = ucsTypNone And g_uDiags.Count = lErrors Then
             ReportError ucsErrUnknownType, lNode, Param:=GetNodeName(lNode)
         End If
     End If

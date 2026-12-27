@@ -15,6 +15,23 @@ function Get-Vb6 {
     throw 'VB6.EXE not found'
 }
 
+# The reference of a project for a type library with this GUID or this description
+function Get-Reference([string]$Source) {
+    $oRoot = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey('TypeLib')
+    foreach ($sId in $(if ($Source[0] -eq '{') { $Source } else { $oRoot.GetSubKeyNames() })) {
+        $oKey = $oRoot.OpenSubKey($sId)
+        if (-not $oKey) { continue }
+        $aVersions = $oKey.GetSubKeyNames() | Where-Object { $_ -match '^[0-9a-f]+\.[0-9a-f]+$' }
+        foreach ($sVersion in $aVersions | Sort-Object { [Convert]::ToInt32($_.Split('.')[0], 16) * 65536 + [Convert]::ToInt32($_.Split('.')[1], 16) } -Descending) {
+            $sTitle = $oKey.OpenSubKey($sVersion).GetValue('')
+            if ($Source[0] -ne '{' -and $sTitle -ne $Source) { continue }
+            $sFile = $oKey.OpenSubKey("$sVersion\0\win32").GetValue('')
+            return "Reference=*\G$sId#$sVersion#0#$sFile#$sTitle"
+        }
+    }
+    throw "No type library: $Source"
+}
+
 # Compiles the text of a standard module that has Public Function RunTest() As Long. Each Class ... End Class in it
 # becomes a class module with the options of the file
 function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
@@ -26,6 +43,9 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
     $sCode = $Code.Replace("`r", '')
     $oClass = [regex]'(?ims)^[ \t]*(Public |Private )?Class (\w+)[ \t]*(''[^\n]*)?\n(.*?)^[ \t]*End Class[ \t]*(\n|\z)'
     $sOptions = @([regex]::Matches($sCode, '(?im)^Option (Explicit|Base|Compare)[^\n]*') | ForEach-Object Value) -join "`n"
+    $oImport = [regex]'(?im)^Import Library "([^"]+)"[ \t]*\n'
+    $aReferences = @($oImport.Matches($sCode) | ForEach-Object { Get-Reference $_.Groups[1].Value })
+    $sCode = $oImport.Replace($sCode, '')
     $aClasses = @()
     foreach ($oMatch in $oClass.Matches($sCode)) {
         $sClass = $oMatch.Groups[2].Value
@@ -35,7 +55,7 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode) {
     }
     if ($aClasses.Count) { $sCode = $oClass.Replace($sCode, '') -replace '(?im)^Private (?=Const|Enum|Type|Sub|Function|g_|m_)', 'Public ' }
     $sCore = Join-Path $g_sRoot 'src\Core'
-    $aProject = @('Type=Exe', 'Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation')
+    $aProject = @('Type=Exe', 'Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation') + $aReferences
     foreach ($sModule in 'mdGlobals', 'mdConsole', 'mdFiles') { $aProject += "Module=$sModule; $sCore\$sModule.bas" }
     $aProject += "Module=mdReference; $PSScriptRoot\mdReference.bas", "Class=Console; $PSScriptRoot\Console.cls", 'Module=mdTest; mdTest.bas'
     $aProject += $aClasses

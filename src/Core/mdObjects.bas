@@ -21,14 +21,19 @@ Private Const S_OK                          As Long = 0
 Private Const E_NOTIMPL                     As Long = &H80004001
 Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const E_FAIL                        As Long = &H80004005
+Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_EXCEPTION              As Long = &H80020009
 Private Const DISP_E_UNKNOWNNAME            As Long = &H80020006
 
+'--- for CoCreateInstance
+Private Const CLSCTX_SERVER                 As Long = 5
 '--- for HeapWalk
 Private Const PROCESS_HEAP_ENTRY_BUSY       As Long = &H4
 Private Const HEAP_ZERO_MEMORY              As Long = &H8
 
+Private Declare Function CoCreateInstance Lib "ole32" (ByVal rclsid As LongPtr, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, ByVal riid As LongPtr, lpObject As LongPtr) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
 Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
 Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As Long, ByVal dwMaximumSize As Long) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
@@ -57,6 +62,7 @@ Public Const LNG_OBJECT_HEADER          As Long = 16
 Private Const LNG_FIELD_ID              As Long = &H10000
 Private Const LNG_ENUMERATOR_ID         As Long = -4
 Private Const LNG_EXTENSION_HEADER      As Long = 8
+Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 
 Private m_aMethods(0 To 6)          As Long
 Private m_lpMethods                 As LongPtr
@@ -68,6 +74,8 @@ Public g_lPendingFloor              As Long
 
 Private m_aPending()                As Long
 Private m_lSorted                   As Long
+Private m_sInterface                As String
+Private m_aInterface(0 To 3)        As Long
 
 '=========================================================================
 ' Functions
@@ -233,12 +241,75 @@ Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
 End Function
 
 Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lpFound         As LongPtr
+
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
+    ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+        lpFound = QueryObject(lpObject, g_aTypes(eType).InterfaceId)
+        ReleaseReference lpFound
+        IsInstance = (lpFound <> 0)
     ElseIf g_aTypes(eType).Kind = ucsKndExternal Then
         IsInstance = (StrComp(TypeName(GetObjectAt(lpObject)), g_aTypes(eType).Name, vbTextCompare) = 0)
     End If
 End Function
+
+'--- another interface of an external object, with a reference of its own. 0 if there is none
+Public Function QueryObject(ByVal lpObject As LongPtr, sInterfaceId As String) As LongPtr
+    Dim lpFound         As LongPtr
+
+    pvPrepareInterface sInterfaceId
+    If CallInterface(lpObject, 0, VarPtr(m_aInterface(0)), VarPtr(lpFound)) = S_OK Then
+        QueryObject = lpFound
+    End If
+End Function
+
+'--- the interface of the type is on the stack after it
+Public Function CastExternal(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+    Dim lpFound         As LongPtr
+
+    lpFound = QueryObject(g_uMem.Longs(lTop), g_aTypes(eType).InterfaceId)
+    If lpFound = 0 Then
+        CastExternal = ucsErrTypeMismatch
+    Else
+        ReleaseReference g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop) = lpFound
+    End If
+End Function
+
+'--- objects can have many interfaces, but IUnknown is the same for all of them
+Public Function IsSameObject(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr) As Boolean
+    Dim lpLeft          As LongPtr
+    Dim lpRight         As LongPtr
+
+    If lpFirst = lpSecond Then
+        IsSameObject = True
+    ElseIf lpFirst <> 0 And lpSecond <> 0 And Not IsOwnObject(lpFirst) And Not IsOwnObject(lpSecond) Then
+        lpLeft = QueryObject(lpFirst, STR_IID_IUNKNOWN)
+        lpRight = QueryObject(lpSecond, STR_IID_IUNKNOWN)
+        ReleaseReference lpLeft
+        ReleaseReference lpRight
+        IsSameObject = (lpLeft = lpRight)
+    End If
+End Function
+
+'--- a new object of a class from a type library. The result is an HRESULT
+Public Function CreateExternal(ByVal eType As UcsDataTypeEnum, lpObject As LongPtr) As Long
+    Dim aClass(0 To 3)  As Long
+
+    CreateExternal = CLASS_E_CLASSNOTAVAILABLE
+    If CLSIDFromString(StrPtr(g_aTypes(eType).ClassId), VarPtr(aClass(0))) = S_OK Then
+        pvPrepareInterface g_aTypes(eType).InterfaceId
+        CreateExternal = CoCreateInstance(VarPtr(aClass(0)), 0, CLSCTX_SERVER, VarPtr(m_aInterface(0)), lpObject)
+    End If
+End Function
+
+Private Sub pvPrepareInterface(sInterfaceId As String)
+    If m_sInterface <> sInterfaceId Then
+        m_sInterface = sInterfaceId
+        Call CLSIDFromString(StrPtr(sInterfaceId), VarPtr(m_aInterface(0)))
+    End If
+End Sub
 
 Public Sub AddReference(ByVal lpObject As LongPtr)
     Dim oObject         As Object

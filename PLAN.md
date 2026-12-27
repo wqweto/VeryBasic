@@ -147,7 +147,7 @@ What is new compared to a `.bas` file:
 - `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`.
 - `Import "file.veb" As Tools` makes them visible only through the prefix, and only in the importing file.
 - Paths are relative to the importing file. A file is loaded once, however many times it is imported, and two files may import each other.
-- `Import Library` references a COM type library by name, path or GUID.
+- `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants, the calls themselves go through `IDispatch`. Interfaces without `IDispatch` and UDTs from type libraries are not supported.
 - Paths starting with `std\` refer to the standard library inside `veb.exe`.
 
 ### 4.3 Types

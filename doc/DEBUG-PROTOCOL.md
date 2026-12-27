@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 3. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 5. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -96,6 +96,7 @@ Types of the program are numbered from 64, smaller numbers are the built-in ones
 | Fields | List of (name as Text, type, offset, level, source, 1 if public). A deleted field of a class has no name |
 | Methods | List of (name as Text, kind, procedure, flags). Flags: 1 public, 2 default member, 4 enumerator |
 | `Class_Initialize`, `Class_Terminate` | Two procedure numbers or 0 |
+| Class id, interface id | Two Texts, GUIDs of a type from a type library or empty |
 
 **Fields of a class** keep their place while the program runs. A new field goes to an extra block of memory that existing objects get, one block for each edit; level is the number of the block and 0 stands for the object itself. A field with a new type is a new field too, and source is the number of the field whose value it takes over.
 

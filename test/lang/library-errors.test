@@ -1,0 +1,15 @@
+args: check library-errors.veb
+vb6: no
+exit: 1
+--- error
+library-errors.veb(4,1): error 1044: Type library 'There is no such library' is not found
+library-errors.veb(8,18): error 1013: Unknown type 'Nothing1'
+library-errors.veb(9,19): error 1013: Unknown type 'Dictionary'
+library-errors.veb(10,24): error 1031: Type mismatch, 'class' expected
+library-errors.veb(14,11): error 1014: Wrong number of arguments for 'Add'
+library-errors.veb(15,11): error 1014: Wrong number of arguments for 'Add'
+library-errors.veb(16,15): error 1030: There is no parameter 'Kei'
+library-errors.veb(17,20): error 1018: 'Add' does not return a value
+library-errors.veb(19,11): error 1039: 'Count' cannot be assigned
+library-errors.veb(20,18): error 1032: There is no member 'NoConstant'
+library-errors.veb(21,32): error 1032: There is no member 'NoCompare'

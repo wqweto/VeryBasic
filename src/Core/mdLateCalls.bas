@@ -201,10 +201,32 @@ Public Function InvokeByName(ByVal lpObject As LongPtr, sName As String, ByVal e
     InvokeByName = pvInvoke(oObject, eKind, aArgs, lCount, aIds, 0, vResult)
 End Function
 
+'--- calls a method by its place in the table of the interface. The arguments are integers or addresses
+Public Function CallInterface(ByVal lpObject As LongPtr, ByVal lIndex As Long, ParamArray Args() As Variant) As Long
+    Dim aValues()       As Variant
+    Dim aTypes()        As Integer
+    Dim aPointers()     As Long
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+
+    ReDim aValues(0 To UBound(Args) + 1) As Variant
+    ReDim aTypes(0 To UBound(Args) + 1) As Integer
+    ReDim aPointers(0 To UBound(Args) + 1) As Long
+    For lIdx = 0 To UBound(Args)
+        aValues(lIdx) = CLng(Args(lIdx))
+        aTypes(lIdx) = VT_I4
+        aPointers(lIdx) = VarPtr(aValues(lIdx))
+    Next
+    CallInterface = DispCallFunc(lpObject, lIndex * 4, CC_STDCALL, VT_I4, UBound(Args) + 1, VarPtr(aTypes(0)), VarPtr(aPointers(0)), vResult)
+    If CallInterface = 0 Then
+        CallInterface = vResult
+    End If
+End Function
+
 Private Function pvGetMemberIds(oObject As Object, aNames() As Long, ByVal lCount As Long, aIds() As Long) As Long
     Dim aIid(0 To 3)    As Long
 
-    pvGetMemberIds = pvCallMethod(oObject, 5, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
+    pvGetMemberIds = CallInterface(ObjPtr(oObject), 5, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
 End Function
 
 Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs() As Variant, ByVal lCount As Long, aIds() As Long, ByVal lNamed As Long, vResult As Variant) As UcsErrorEnum
@@ -232,7 +254,7 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
     ElseIf eKind = ucsMbrMethod Then
         eKind = ucsMbrMethod Or ucsMbrGet
     End If
-    hResult = pvCallMethod(oObject, 6, aIds(0), VarPtr(aIid(0)), GetUserDefaultLCID(), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo), VarPtr(lArgument))
+    hResult = CallInterface(ObjPtr(oObject), 6, aIds(0), VarPtr(aIid(0)), GetUserDefaultLCID(), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo), VarPtr(lArgument))
     If hResult = DISP_E_EXCEPTION Then
         g_uErr.IsRaised = False
         SetError pvGetExceptionNumber(uInfo), g_uErr.Line
@@ -278,29 +300,6 @@ Public Function GetAutomationError(ByVal hResult As Long) As Long
             GetAutomationError = hResult And &HFFFF&
         End If
     End Select
-End Function
-
-'--- calls a method by its place in the table of the object
-Private Function pvCallMethod(oObject As Object, ByVal lIndex As Long, ParamArray Args() As Variant) As Long
-    Dim aValues()       As Variant
-    Dim aTypes()        As Integer
-    Dim aPointers()     As Long
-    Dim lIdx            As Long
-    Dim vResult         As Variant
-    Dim hResult         As Long
-
-    aValues = Args
-    ReDim aTypes(0 To UBound(aValues)) As Integer
-    ReDim aPointers(0 To UBound(aValues)) As Long
-    For lIdx = 0 To UBound(aValues)
-        aTypes(lIdx) = VT_I4
-        aPointers(lIdx) = VarPtr(aValues(lIdx))
-    Next
-    hResult = DispCallFunc(ObjPtr(oObject), lIndex * 4, CC_STDCALL, VT_I4, UBound(aValues) + 1, VarPtr(aTypes(0)), VarPtr(aPointers(0)), vResult)
-    If hResult = 0 Then
-        hResult = vResult
-    End If
-    pvCallMethod = hResult
 End Function
 
 '--- For Each. The slot holds an array by reference and the index of the next element, or an enumerator
@@ -350,7 +349,7 @@ Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long)
     aIid(3) = &H46000000
     Set oObject = GetObjectAt(lpObject)
     '--- the object can be the enumerator itself
-    If pvCallMethod(oObject, 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+    If CallInterface(ObjPtr(oObject), 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
         ReDim aArgs(0 To 0) As Variant
         aIds(0) = DISPID_NEWENUM
         pvGetEnumerator = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
@@ -362,7 +361,7 @@ Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long)
             pvGetEnumerator = ucsErrNoMember
             Exit Function
         End If
-        If pvCallUnknown(lpObject, 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+        If CallInterface(lpObject, 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
             pvGetEnumerator = ucsErrNoMember
             Exit Function
         End If
@@ -390,31 +389,8 @@ Public Function TakeNextItem(ByVal lSlot As Long, bFound As Boolean) As UcsError
             g_uMem.Longs(lSlot + 3) = g_uMem.Longs(lSlot + 3) + 1
         End If
     ElseIf GetVariantObject(lSlot) <> 0 Then
-        bFound = (pvCallUnknown(GetVariantObject(lSlot), 3, 1&, (lSlot + LNG_SLOT) * 4, VarPtr(lFetched)) = 0)
+        bFound = (CallInterface(GetVariantObject(lSlot), 3, 1, (lSlot + LNG_SLOT) * 4, VarPtr(lFetched)) = 0)
     Else
         TakeNextItem = ucsErrLoopNotStarted
     End If
-End Function
-
-Private Function pvCallUnknown(ByVal lpObject As LongPtr, ByVal lIndex As Long, ByVal lArg1 As Long, ByVal lArg2 As Long, Optional ByVal lArg3 As Long) As Long
-    Dim aValues(0 To 2) As Variant
-    Dim aTypes(0 To 2)  As Integer
-    Dim aPointers(0 To 2) As Long
-    Dim lIdx            As Long
-    Dim vResult         As Variant
-    Dim hResult         As Long
-
-    aValues(0) = lArg1
-    aValues(1) = lArg2
-    aValues(2) = lArg3
-    For lIdx = 0 To 2
-        aTypes(lIdx) = VT_I4
-        aPointers(lIdx) = VarPtr(aValues(lIdx))
-    Next
-    '--- QueryInterface has one argument less
-    hResult = DispCallFunc(lpObject, lIndex * 4, CC_STDCALL, VT_I4, IIf(lIndex = 0, 2, 3), VarPtr(aTypes(0)), VarPtr(aPointers(0)), vResult)
-    If hResult = 0 Then
-        hResult = vResult
-    End If
-    pvCallUnknown = hResult
 End Function

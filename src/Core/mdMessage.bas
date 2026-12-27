@@ -51,7 +51,7 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_PROTOCOL_VERSION       As Long = 4
+Public Const LNG_PROTOCOL_VERSION       As Long = 5
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 
@@ -163,6 +163,8 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         Next
         AddLong uMessage, .Initialize
         AddLong uMessage, .Terminate
+        AddText uMessage, .ClassId
+        AddText uMessage, .InterfaceId
     End With
 End Sub
 
@@ -294,6 +296,8 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         Next
         .Initialize = ReadLong(uMessage)
         .Terminate = ReadLong(uMessage)
+        .ClassId = ReadText(uMessage)
+        .InterfaceId = ReadText(uMessage)
     End With
 End Sub
 

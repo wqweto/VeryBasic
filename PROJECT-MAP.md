@@ -27,6 +27,7 @@
 - Variants - `src/Core/mdVariants.bas`; UDT values and their release - `src/Core/mdMemory.bas`; arrays - `src/Core/mdArrays.bas`; objects of program classes, their COM interface - `src/Core/mdObjects.bas`
 - late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`
 - `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`; the procedure a callback runs - `mdVm.HandleCallback`
+- type libraries (`Import Library`) - `src/Core/mdTypeLibs.bas`, `ImportTypeLibrary`, `FindLibraryMember`; their members in expressions - `mdBinder.pvBindLibraryMember`
 - linker for `.obj` files - `src/Core/mdLinker.bas`, `LinkObjectFiles`; test objects - `test/lang/obj`, `make-obj.cmd`
 - values and references after a type changes while the program runs - `src/Core/mdMigration.bas`
 - memory left behind by programs - `test\check-leaks.ps1`, uses the hidden command `veb leaks`

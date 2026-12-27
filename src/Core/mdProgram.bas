@@ -75,7 +75,8 @@ Public Type UcsMethodType
     IsEnumerator        As Boolean
 End Type
 
-'--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound of each dimension, none for a dynamic array
+'--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
+'--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -94,6 +95,8 @@ Public Type UcsTypeInfo
     MethodCount         As Long
     Initialize          As Long
     Terminate           As Long
+    ClassId             As String
+    InterfaceId         As String
 End Type
 
 '--- slots are numbered from 0: parameters, then the result of a function, then other locals

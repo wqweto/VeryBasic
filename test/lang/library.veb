@@ -1,0 +1,71 @@
+Option Explicit
+
+Import Library "Microsoft Scripting Runtime"
+Import Library "{00000201-0000-0010-8000-00AA006D2EA4}"
+
+Private m_oModule As New Scripting.Dictionary
+
+Public Sub Main()
+    Dim oDict As Scripting.Dictionary
+    Dim oFso As New FileSystemObject
+    Dim oFolder As Folder
+    Dim oFile As Scripting.File
+    Dim oField As ADODB.Field
+    Dim oRecords As ADODB.Recordset
+    Dim vKey As Variant
+    Dim oObject As Object
+    Dim lCount As Long
+    Dim eCompare As CompareMethod
+
+    On Error GoTo EH
+    Set oDict = New Scripting.Dictionary
+    eCompare = TextCompare
+    oDict.CompareMode = eCompare
+    oDict.Add "One", 1
+    oDict.Add Key:="Two", Item:="2"
+    oDict("Three") = 3
+    oDict.Item("Four") = 4.5
+    Console.WriteLine oDict.Count & " " & oDict("ONE") & " " & oDict.Item("two") & " " & oDict!Three
+    For Each vKey In oDict.Keys
+        Console.WriteLine vKey & "=" & oDict(vKey)
+    Next
+    Console.WriteLine oDict.Exists("four") & " " & oDict.Exists("five")
+    oDict.Remove "One"
+    m_oModule("x") = 5
+    Console.WriteLine oDict.Count & " " & m_oModule.Count
+    Set oObject = oDict
+    Console.WriteLine TypeName(oObject) & " " & (oObject Is oDict) & " " & (TypeOf oObject Is Scripting.Dictionary) & " " & (TypeOf oObject Is FileSystemObject)
+    Console.WriteLine oFso.GetFileName("C:\Folder\name.txt") & " " & oFso.FolderExists("C:\Nothing here")
+    Set oFolder = oFso.GetSpecialFolder(WindowsFolder)
+    lCount = 0
+    For Each oFile In oFolder.Files
+        If LCase$(oFile.Name) = "explorer.exe" Then
+            lCount = lCount + 1
+        End If
+    Next
+    Console.WriteLine lCount & " " & Scripting.ForReading & " " & CompareMethod.BinaryCompare & " " & Scripting.Tristate.TristateTrue
+    Set oRecords = New ADODB.Recordset
+    oRecords.Fields.Append "Id", ADODB.adInteger
+    oRecords.Fields.Append "Name", ADODB.adVarWChar, 50
+    oRecords.CursorLocation = ADODB.adUseClient
+    oRecords.Open
+    oRecords.AddNew
+    oRecords!Id = 1
+    oRecords.Fields("Name") = "first"
+    oRecords.Update
+    oRecords.AddNew
+    oRecords.Fields("Id").Value = 2
+    oRecords("Name").Value = "second"
+    oRecords.Update
+    oRecords.MoveFirst
+    Do While Not oRecords.EOF
+        For Each oField In oRecords.Fields
+            Console.WriteLine oField.Name & "=" & oField.Value & " " & oField.Type
+        Next
+        oRecords.MoveNext
+    Loop
+    Set oFile = oObject
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

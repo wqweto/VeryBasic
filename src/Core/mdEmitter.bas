@@ -811,6 +811,7 @@ Private Sub pvEmitCall(ByVal lNode As Long)
     Case ucsAccLate, ucsAccLateIndex
         lCount = pvEmitLateArguments(lNode)
         Emit IIf(g_uTree.Nodes(lNode).Access = ucsAccLate, ucsOpcCallLate, ucsOpcLateIndex), pvAddLateCall(lNode, ucsMbrMethod, lCount), -lCount
+        EmitConversion ucsTypVar, g_uTree.Nodes(lNode).DataType
     Case Else
         lCount = pvEmitArguments(lNode)
         pvEmitCallOpcode lNode, lResult - lCount

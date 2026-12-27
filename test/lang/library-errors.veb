@@ -1,0 +1,23 @@
+Option Explicit
+
+Import Library "Microsoft Scripting Runtime" As Scr
+Import Library "There is no such library"
+
+Public Sub Main()
+    Dim oDict As New Scr.Dictionary
+    Dim oItem As Scr.Nothing1
+    Dim oOther As Dictionary
+    Dim oFolder As New Scr.Folder
+    Dim oEncoder As Scr.Encoder
+    Dim lCount As Long
+
+    oDict.Add 1
+    oDict.Add 1, 2, 3
+    oDict.Add Kei:=1, Item:=2
+    lCount = oDict.Add(1, 2)
+    lCount = oDict.Cuont
+    oDict.Count = 5
+    lCount = Scr.NoConstant
+    lCount = Scr.CompareMethod.NoCompare
+    lCount = Scr.CompareMethod.TextCompare
+End Sub
