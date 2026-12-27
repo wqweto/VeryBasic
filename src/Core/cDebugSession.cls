@@ -1591,8 +1591,8 @@ End Function
 
 Private Sub pvUpdateRoutine(uRoutine As UcsRoutineType, uProcedure As UcsProcedure, aNew() As String, aWeights() As Long, aMap() As Long)
     If uRoutine.File = m_lEdited And uRoutine.StartLine > 0 And uRoutine.EndLine >= uRoutine.StartLine And Not uRoutine.IsDeleted Then
-        '--- a procedure that was moved keeps its lines
-        If aMap(uRoutine.StartLine) <> uProcedure.StartLine Then
+        '--- a procedure keeps its lines when it is moved or when the same lines were added after it
+        If aMap(uRoutine.StartLine) <> uProcedure.StartLine Or aMap(uRoutine.EndLine) <> uProcedure.EndLine Then
             MapLines m_aFiles(m_lEdited).Lines, uRoutine.StartLine, uRoutine.EndLine, aNew, uProcedure.StartLine, uProcedure.EndLine, aWeights, aMap
         End If
     End If

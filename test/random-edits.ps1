@@ -145,7 +145,8 @@ function Read-Texts([string]$File) {
     $aNames = , (Split-Path $File -Leaf)
     if ([IO.File]::ReadAllText($File) -match '(?m)^Import ') {
         $sOutput = (Invoke-Program $sExe "debug --inline $aNames" $sFolder -InputText "file`r`n" -Timeout $Timeout).Output
-        $aNames = [regex]::Matches($sOutput, '(?m)^[* ] \d+  (.+)$') | ForEach-Object { $_.Groups[1].Value }
+        #--- the files of the standard library are the last ones
+        $aNames = [regex]::Matches($sOutput, '(?m)^[* ] \d+  (?!std\\)(.+)$') | ForEach-Object { $_.Groups[1].Value }
     }
     foreach ($sName in $aNames) {
         $aLines = New-Object Collections.Generic.List[string]

@@ -1,0 +1,40 @@
+Option Explicit
+
+Private Class cSettings
+    Attribute VB_PredeclaredId = True
+    Public Count As Long
+    Private m_sName As String
+
+    Public Property Get Name() As String
+    Attribute Name.VB_UserMemId = 0
+        Name = m_sName & Count
+    End Property
+
+    Public Property Let Name(ByVal sValue As String)
+        m_sName = sValue
+        Count = Count + 1
+    End Property
+
+    Private Sub Class_Initialize()
+        Console.WriteLine "start"
+    End Sub
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end " & Count
+    End Sub
+End Class
+
+Public Sub Main()
+    Dim oOther          As cSettings
+
+    Console.WriteLine "begin"
+    cSettings.Name = "first"
+    cSettings = "second"
+    Console.WriteLine cSettings
+    Set oOther = New cSettings
+    oOther = "other"
+    Console.WriteLine oOther & " " & cSettings.Count & " " & (oOther Is cSettings)
+    Set oOther = cSettings
+    oOther.Count = 10
+    Console.WriteLine cSettings.Count & " " & (oOther Is cSettings)
+End Sub

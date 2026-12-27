@@ -86,6 +86,7 @@ End Type
 
 Public g_uTree                      As UcsSyntaxTree
 Public g_uDiags                     As UcsDiagnostics
+Public g_uWarnings                  As UcsDiagnostics
 Public g_uOutput                    As UcsProgram
 Public g_aUnits()                   As UcsUnitType
 Public g_lUnits                     As Long
@@ -121,6 +122,13 @@ Public Sub ReportError(ByVal eNumber As UcsErrorEnum, ByVal lNode As Long, Optio
     AddDiagnostic g_uDiags, eNumber, g_uTree.Tokens(lToken).Line, g_uTree.Tokens(lToken).Column, Param:=Param, File:=GetTokenUnit(lToken)
 End Sub
 
+Public Sub ReportWarning(ByVal eNumber As UcsErrorEnum, ByVal lNode As Long, Param As String)
+    Dim lToken          As Long
+
+    lToken = g_uTree.Nodes(lNode).Token
+    AddDiagnostic g_uWarnings, eNumber, g_uTree.Tokens(lToken).Line, g_uTree.Tokens(lToken).Column, Param:=Param, File:=GetTokenUnit(lToken)
+End Sub
+
 '--- for syntax that the parser knows but the compiler does not
 Public Sub ReportUnsupported(ByVal lNode As Long)
     ReportError ucsErrNotSupported, lNode, Param:=GetNameText(g_uTree.Tokens(g_uTree.Nodes(lNode).Token).NameId)
@@ -139,6 +147,7 @@ Public Sub InitSymbols()
     ReDim g_uTree.Tokens(1 To 1) As UcsToken
     ReDim g_uTree.Nodes(0 To 0) As UcsNode
     g_uDiags = uDiags
+    g_uWarnings = uDiags
     g_uOutput = uProgram
     ReDim g_uOutput.Procedures(1 To 64) As UcsProcedure
     ReDim g_uOutput.Globals(0 To 63) As UcsVariable
@@ -399,10 +408,10 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         Next
     End If
     If FindSymbol = 0 Then
-        FindSymbol = pvFindUnit(lName)
+        FindSymbol = FindDeclared(lName, 0, ucsTypNone)
     End If
     If FindSymbol = 0 Then
-        FindSymbol = FindDeclared(lName, 0, ucsTypNone)
+        FindSymbol = pvFindUnit(lName)
     End If
     If FindSymbol = 0 Then
         FindSymbol = pvFindLibrarySymbol(lName)

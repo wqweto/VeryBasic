@@ -549,6 +549,50 @@ Private Sub pvParseClass(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
     Loop
     m_uTree.Nodes(lNode).EndToken = m_lToken
     pvExpectEnd ucsKwdClass, lStart
+    If pvIsPredeclared(lNode) Then
+        pvAddPredeclared lParent, lNode
+    End If
+End Sub
+
+'--- Attribute VB_PredeclaredId = True
+Private Function pvIsPredeclared(ByVal lClass As Long) As Boolean
+    Dim lNode           As Long
+    Dim lValue          As Long
+
+    lNode = m_uTree.Nodes(lClass).FirstChild
+    Do While lNode <> 0
+        If m_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
+            If LCase$(GetNameText(m_uTree.Nodes(lNode).NameId)) = "vb_predeclaredid" Then
+                lValue = m_uTree.Nodes(lNode).LastChild
+                If m_uTree.Nodes(lValue).Kind = ucsNodLiteral Then
+                    pvIsPredeclared = CBool(m_uTree.Nodes(lValue).Value)
+                End If
+            End If
+        End If
+        lNode = m_uTree.Nodes(lNode).NextNode
+    Loop
+End Function
+
+'--- the class name is also a variable, as if by Dim Name As New Name
+Private Sub pvAddPredeclared(ByVal lParent As Long, ByVal lClass As Long)
+    Dim lNode           As Long
+    Dim lType           As Long
+    Dim lPath           As Long
+
+    lNode = pvAddNode(ucsNodVariable, m_uTree.Nodes(lClass).Token)
+    m_uTree.Nodes(lNode).NameId = m_uTree.Nodes(lClass).NameId
+    m_uTree.Nodes(lNode).Flags = ucsFlgNew Or IIf((m_uTree.Nodes(lClass).Flags And ucsFlgPrivate) <> 0, ucsFlgPrivate, ucsFlgPublic)
+    m_uTree.Nodes(lNode).DataType = ucsTypNone
+    m_uTree.Nodes(lNode).EndToken = m_uTree.Nodes(lClass).Token
+    lType = pvAddNode(ucsNodTypeName, m_uTree.Nodes(lClass).Token)
+    m_uTree.Nodes(lType).NameId = m_uTree.Nodes(lClass).NameId
+    m_uTree.Nodes(lType).DataType = ucsTypNone
+    lPath = pvAddNode(ucsNodName, m_uTree.Nodes(lClass).Token)
+    m_uTree.Nodes(lPath).NameId = m_uTree.Nodes(lClass).NameId
+    m_uTree.Nodes(lPath).DataType = ucsTypNone
+    pvAddChild lType, lPath
+    m_uTree.Nodes(lNode).TypeNode = lType
+    pvAddChild lParent, lNode
 End Sub
 
 Private Sub pvParseEvent(ByVal lParent As Long)

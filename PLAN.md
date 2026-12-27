@@ -147,7 +147,7 @@ What is new compared to a `.bas` file:
 - `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`.
 - `Import "file.veb" As Tools` makes them visible only through the prefix, and only in the importing file.
 - Paths are relative to the importing file. A file is loaded once, however many times it is imported, and two files may import each other.
-- `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants, the calls themselves go through `IDispatch`. Interfaces without `IDispatch` and UDTs from type libraries are not supported.
+- `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants, the calls themselves go through `IDispatch`. Interfaces without `IDispatch` and UDTs from type libraries are not supported, and `Implements` accepts only classes of the program.
 - Paths starting with `std\` refer to the standard library inside `veb.exe`.
 
 ### 4.3 Types
@@ -246,7 +246,7 @@ Parameters and results of callbacks:
 
 ### 4.7 Attributes
 
-`Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown `VB_` attributes give a warning.
+`Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
 
 `Attribute App.*` in the starting file sets what a project file would: title, version, icon, EXE or DLL, console or windowed.
 
@@ -423,7 +423,7 @@ Debugging starts in M2, on a tiny language, because it shapes the VM the most. E
 
 `Console` is needed from M1 but depends on `Declare`, so it starts as native code and moves to the library in M4.
 
-A short trial for the DLL stub is done in M4, because it is the least certain output (see section 11).
+A short trial for the DLL stub was done in M4, because it is the least certain output (see section 11).
 
 ## 9. Later phases
 
@@ -515,7 +515,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 |---|---|
 | Live editing does not fit the VM and is patched in late | It is built in M2, before the language grows |
 | The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs 2 to 5 times the time of VB6 P-code; heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
-| ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | The linker can add the exports and entry code; starting the VB6 runtime correctly is the open part. Trial in M4. If it fails, DLL output moves to step 2 of phase 3, which needs no VB6 stub |
+| ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | A trial in M4 showed the way: the first call of `DllGetClassObject` of a VB6 DLL starts the runtime and runs its `Sub Main`, and from then on procedures of the DLL can be called through their address. The linker adds exports that do this and then call the stub |
 | Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
 | Five C compilers multiply the testing | Two support levels, one header for all differences |
 | Native code behaves differently from the VM | Generated from the same bytecode, one written specification, every test runs both ways |

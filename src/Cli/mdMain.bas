@@ -41,7 +41,7 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "Commands:" & vbCrLf & _
                                                     "  run       Runs a program" & vbCrLf & _
                                                     "  debug     Runs a program in the debugger" & vbCrLf & _
-                                                    "  check     Reports errors without running" & vbCrLf & _
+                                                    "  check     Reports errors and warnings without running" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
@@ -153,13 +153,19 @@ End Function
 
 Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCodeEnum
     Dim oCompiler       As cCompiler
+    Dim uDiags          As UcsDiagnostics
     Dim uProgram        As UcsProgram
 
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile) Then
-        pvPrintDiagnostics oCompiler
+        oCompiler.frGetDiagnostics uDiags
+        pvPrintDiagnostics oCompiler, uDiags
         pvProcessFile = ucsExtFailed
         Exit Function
+    End If
+    If sCommand = "check" Then
+        oCompiler.frGetWarnings uDiags
+        pvPrintDiagnostics oCompiler, uDiags
     End If
     oCompiler.frGetProgram uProgram
     Set oCompiler = Nothing
@@ -219,13 +225,11 @@ Private Function pvRunProgram(uProgram As UcsProgram) As Long
     End If
 End Function
 
-Private Sub pvPrintDiagnostics(oCompiler As cCompiler)
+Private Sub pvPrintDiagnostics(oCompiler As cCompiler, uDiags As UcsDiagnostics)
     Dim uProgram        As UcsProgram
-    Dim uDiags          As UcsDiagnostics
     Dim lIdx            As Long
 
     oCompiler.frGetProgram uProgram
-    oCompiler.frGetDiagnostics uDiags
     For lIdx = 1 To uDiags.Count
         With uDiags.Items(lIdx)
             WriteErrorOutput FormatError(uProgram.Files(.File), .Line, .Column, .Number, .Text) & vbCrLf

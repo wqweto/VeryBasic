@@ -1,0 +1,11 @@
+args: check warnings.veb
+vb6: no
+--- error
+warnings.veb(2,1): warning 2004: Attribute 'VB_Nme' is not known
+warnings.veb(3,1): warning 2004: Attribute 'App.Titel' is not known
+warnings.veb(7,26): warning 2001: 'MessageBoxA' takes ANSI text but gets Unicode. Use the function that ends in W or Declare Ansi
+warnings.veb(16,5): warning 2004: Attribute 'VB_Descr' is not known
+warnings.veb(21,5): warning 2004: Attribute 'VB_UserMem' is not known
+warnings.veb(30,37): warning 2002: 'HandleWindow' is passed to a function with the other calling convention
+warnings.veb(32,27): warning 2002: 'CompareLongs' is passed to a function with the other calling convention
+warnings.veb(33,27): warning 2003: 'HandleText' has a String parameter. Code outside the program passes the address of its text, which is a LongPtr

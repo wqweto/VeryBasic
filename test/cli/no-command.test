@@ -6,7 +6,7 @@ Usage: veb <command> [file]
 Commands:
   run       Runs a program
   debug     Runs a program in the debugger
-  check     Reports errors without running
+  check     Reports errors and warnings without running
   disasm    Shows the bytecode
   help      Shows this text
   version   Shows the version

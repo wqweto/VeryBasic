@@ -1,0 +1,43 @@
+Attribute VB_Name = "mdWarnings"
+Attribute VB_Nme = "mdWarnings"
+Attribute App.Titel = "Test"
+Attribute App.Title = "Test"
+Option Explicit
+
+Private Declare Function MessageBox Lib "user32" Alias "MessageBoxA" (ByVal hWnd As LongPtr, ByVal Text As String, ByVal Caption As String, ByVal Flags As Long) As Long
+Private Declare Function GetWindowTextA Lib "user32" (ByVal hWnd As LongPtr, ByVal lpText As LongPtr, ByVal nSize As Long) As Long
+Private Declare Ansi Function lstrlenA Lib "kernel32" (ByVal Text As String) As Long
+Private Declare Function lstrcmpi Lib "kernel32" Alias "lstrcmpiW" (ByVal Text1 As String, ByVal Text2 As String) As Long
+Private Declare Function EnumWindows Lib "user32" (ByVal lpEnumFunc As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+
+Private Class cItem
+    Attribute VB_Description = "One item"
+    Attribute VB_Descr = "One item"
+    Public Value As Long
+
+    Public Property Get Text() As String
+    Attribute Text.VB_UserMemId = 0
+    Attribute Text.VB_UserMem = 0
+        Text = CStr(Value)
+    End Property
+End Class
+
+Public Sub Main()
+    Dim aData(0 To 1)   As Long
+
+    qsort aData(0), 2, 4, AddressOf CompareLongs
+    qsort aData(0), 2, 4, AddressOf HandleWindow
+    EnumWindows AddressOf HandleWindow, 0
+    EnumWindows AddressOf CompareLongs, 0
+    EnumWindows AddressOf HandleText, 0
+End Sub
+
+Private Function CompareLongs CDecl(Left As Long, Right As Long) As Long
+End Function
+
+Private Function HandleWindow(ByVal hWnd As LongPtr, ByVal lParam As LongPtr) As Long
+End Function
+
+Private Function HandleText(ByVal Text As String, ByVal lParam As LongPtr) As Long
+End Function

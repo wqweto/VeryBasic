@@ -1,0 +1,35 @@
+args: debug --inline byref.veb
+--- input
+u 28
+n
+hold
+i 30 End Sub
+i 30     lValue = lValue + 1
+i 30 Private Sub Added(lValue As Long)
+i 28     lNumber = 6
+apply
+l
+s
+--- output
+Main, line 23: sName = "x"
+> u 28
+xa6 6
+xa6xa6 used
+Breakpoint
+Main, line 28: Console.WriteLine Count(4)
+> n
+4
+Main, line 29: End Sub
+> hold
+> i 30 End Sub
+> i 30     lValue = lValue + 1
+> i 30 Private Sub Added(lValue As Long)
+> i 28     lNumber = 6
+> apply
+Main, line 30: End Sub
+> l
+  sName As String = "used"
+  lNumber As Long = 6
+> s
+The program has ended with exit code 0
+> 

@@ -89,6 +89,11 @@ Public Enum UcsErrorEnum
     ucsErrWrongHandler = 1046
     ucsErrNoEvent = 1047
     ucsErrNotImplemented = 1048
+    ucsWrnFirst = 2000
+    ucsWrnAnsiFunction = 2001
+    ucsWrnConvention = 2002
+    ucsWrnCallbackText = 2003
+    ucsWrnAttribute = 2004
     '--- not an error of the program, objects wait to be released
     ucsErrPending = 9999
 End Enum
@@ -223,6 +228,14 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "There is no event '%1' in this class"
     Case ucsErrNotImplemented
         GetErrorText = "Procedure '%1' is missing"
+    Case ucsWrnAnsiFunction
+        GetErrorText = "'%1' takes ANSI text but gets Unicode. Use the function that ends in W or Declare Ansi"
+    Case ucsWrnConvention
+        GetErrorText = "'%1' is passed to a function with the other calling convention"
+    Case ucsWrnCallbackText
+        GetErrorText = "'%1' has a String parameter. Code outside the program passes the address of its text, which is a LongPtr"
+    Case ucsWrnAttribute
+        GetErrorText = "Attribute '%1' is not known"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select
@@ -421,5 +434,5 @@ Private Function pvIsBefore(uLeft As UcsDiagnostic, uRight As UcsDiagnostic) As 
 End Function
 
 Public Function FormatError(sFile As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal eNumber As UcsErrorEnum, sText As String) As String
-    FormatError = sFile & "(" & lLine & "," & lColumn & "): error " & eNumber & ": " & sText
+    FormatError = sFile & "(" & lLine & "," & lColumn & "): " & IIf(eNumber > ucsWrnFirst And eNumber < ucsErrPending, "warning ", "error ") & eNumber & ": " & sText
 End Function

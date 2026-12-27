@@ -29,6 +29,8 @@ DefObj A-Z
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName Icon LegalCopyright ProductName Title Type Version Windowed "
+Private Const STR_ATTRIBUTES            As String = " VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 
 Private Type UcsLoopType
@@ -60,6 +62,7 @@ End Type
 
 Private m_uProgram                  As UcsProgram
 Private m_uDiags                    As UcsDiagnostics
+Private m_uWarnings                 As UcsDiagnostics
 Private m_aLoops()                  As UcsLoopType
 Private m_lLoops                    As Long
 Private m_aNamedLabels()            As UcsNamedLabelType
@@ -102,9 +105,12 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     pvLoadUnit sFile, sText
     pvLoadLibraries
     pvCompileProgram
+    pvCheckAttributes
     SortDiagnostics g_uDiags
+    SortDiagnostics g_uWarnings
     m_uProgram = g_uOutput
     m_uDiags = g_uDiags
+    m_uWarnings = g_uWarnings
     TerminateSymbols
     CompileText = (m_uDiags.Count = 0)
 End Function
@@ -136,6 +142,10 @@ End Sub
 
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
     uDiags = m_uDiags
+End Sub
+
+Friend Sub frGetWarnings(uDiags As UcsDiagnostics)
+    uDiags = m_uWarnings
 End Sub
 
 '--- files
@@ -253,6 +263,25 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
     Loop
     pvLoadUnit = lUnit
 End Function
+
+'--- attributes in all files, those of VB6 that are about forms are accepted too
+Private Sub pvCheckAttributes()
+    Dim lNode           As Long
+    Dim sName           As String
+
+    For lNode = 1 To g_uTree.NodeCount
+        If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
+            sName = GetNodeName(lNode)
+            If pvIsAppAttribute(lNode) Then
+                If InStr(1, STR_APP_ATTRIBUTES, " " & sName & " ", vbTextCompare) = 0 Then
+                    ReportWarning ucsWrnAttribute, lNode, Param:="App." & sName
+                End If
+            ElseIf InStr(1, STR_ATTRIBUTES, " " & sName & " ", vbTextCompare) = 0 Then
+                ReportWarning ucsWrnAttribute, lNode, Param:=sName
+            End If
+        End If
+    Next
+End Sub
 
 '--- Attribute App.Name = value
 Private Function pvIsAppAttribute(ByVal lNode As Long) As Boolean
@@ -1462,6 +1491,8 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
     Dim eType           As UcsDataTypeEnum
     Dim lChild          As Long
     Dim sKinds          As String
+    Dim bHasText        As Boolean
+    Dim sName           As String
     Dim sOptions        As String
 
     g_bModuleScope = False
@@ -1479,8 +1510,16 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
     lChild = g_uTree.Nodes(lNode).FirstChild
     Do While lChild <> 0
         sKinds = sKinds & pvGetNativeKind(lChild, g_uTree.Nodes(lNode).Flags)
+        bHasText = bHasText Or g_uTree.Nodes(lChild).DataType = ucsTypStr
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
+    sName = g_uTree.Nodes(lNode).Value
+    If InStr(sName, "|") > 0 Then
+        sName = Left$(sName, InStr(sName, "|") - 1)
+    End If
+    If bHasText And (g_uTree.Nodes(lNode).Flags And ucsFlgAnsi) = 0 And sName Like "*[a-z0-9]A" Then
+        ReportWarning ucsWrnAnsiFunction, lNode, Param:=sName
+    End If
     If eType = ucsTypNone Then
         sKinds = sKinds & "-"
         '--- a type that is not known is already reported

@@ -1,0 +1,10 @@
+args: run predeclared.veb
+--- output
+begin
+start
+second2
+start
+other1 2 False
+end 1
+10 True
+end 10

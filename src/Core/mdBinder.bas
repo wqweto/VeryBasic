@@ -212,6 +212,7 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
     Dim lUnit           As Long
     Dim lProcedure      As Long
     Dim eType           As UcsDataTypeEnum
+    Dim lParam          As Long
 
     If lPath = 0 Then
         Exit Function
@@ -258,8 +259,32 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
     End If
     g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Index
     g_uTree.Nodes(lNode).DataType = ucsTypLong
+    g_uTree.Nodes(lNode).Symbol = lProcedure
+    lParam = g_uTree.Nodes(lProcedure).FirstChild
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        If g_uTree.Nodes(lParam).DataType = ucsTypStr Then
+            ReportWarning ucsWrnCallbackText, lPath, Param:=GetNodeName(lPath)
+            Exit Do
+        End If
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
     pvBindAddress = True
 End Function
+
+'--- AddressOf among the arguments of a Declare. Its Symbol is the procedure
+Private Sub pvCheckConventions(ByVal lCallee As Long, ByVal lDeclare As Long)
+    Dim lArg            As Long
+
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    Do While lArg <> 0
+        If g_uTree.Nodes(lArg).Kind = ucsNodAddressOf Then
+            If ((g_uTree.Nodes(g_uTree.Nodes(lArg).Symbol).Flags Xor g_uTree.Nodes(lDeclare).Flags) And ucsFlgCDecl) <> 0 Then
+                ReportWarning ucsWrnConvention, g_uTree.Nodes(lArg).FirstChild, Param:=GetNodeName(g_uTree.Nodes(lArg).FirstChild)
+            End If
+        End If
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+End Sub
 
 '--- an object is replaced by its default member
 Public Function BindValue(ByVal lNode As Long) As Boolean
@@ -1139,6 +1164,9 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
 
     lName = g_uTree.Nodes(lCallee).NameId
     pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet)
+    If pvFinishInvoke And g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare Then
+        pvCheckConventions lCallee, lProcedure
+    End If
     g_uTree.Nodes(lNode).NameId = lName
     g_uTree.Nodes(lNode).Symbol = lProcedure
     g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lProcedure).DataType
