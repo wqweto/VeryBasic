@@ -36,7 +36,7 @@ Public Enum UcsStateEnum
 End Enum
 
 '--- Index is the number of the slot, the module variable, the field, the procedure, or in a class the method.
-'--- A property has one for each of its procedures. Owner is the class, NextSame another symbol with this name
+'--- A property has one for each of its procedures. Owner is the class, Scope the one whose names a constant can use
 Public Type UcsSymbolType
     Kind                As UcsSymbolEnum
     NameId              As Long
@@ -50,6 +50,7 @@ Public Type UcsSymbolType
     SetNode             As Long
     Unit                As Long
     Owner               As UcsDataTypeEnum
+    Scope               As UcsDataTypeEnum
     IsPublic            As Boolean
     IsByRef             As Boolean
     IsNew               As Boolean
@@ -301,6 +302,7 @@ Public Function AddSymbol(ByVal eKind As UcsSymbolEnum, ByVal lName As Long, ByV
     g_aSymbols(g_lSymbols).DataType = ucsTypNone
     g_aSymbols(g_lSymbols).Unit = g_lUnit
     g_aSymbols(g_lSymbols).Owner = g_eClass
+    g_aSymbols(g_lSymbols).Scope = g_eClass
     If lNode <> 0 Then
         g_uTree.Nodes(lNode).Symbol = g_lSymbols
     End If

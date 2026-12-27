@@ -1,0 +1,41 @@
+Option Explicit
+Option Declare Ansi
+DefObj A-Z
+
+Private Declare Function VarPtrArray Lib "msvbvm60" Alias "VarPtr" (Ptr() As Any) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As Long)
+
+Private Type SAFEARRAY1D
+    cDims               As Integer
+    fFeatures           As Integer
+    cbElements          As Long
+    cLocks              As Long
+    pvData              As Long
+    cElements           As Long
+    lLbound             As Long
+End Type
+
+'--- the usual way to see memory as an array
+Sub Main()
+    Dim aSource(0 To 3) As Long
+    Dim aBytes()        As Byte
+    Dim uArray          As SAFEARRAY1D
+    Dim lIdx            As Long
+
+    aSource(1) = &H1020304
+    With uArray
+        .cDims = 1
+        .cbElements = 1
+        .pvData = VarPtr(aSource(0))
+        .cElements = 16
+    End With
+    Console.WriteLine VarPtrArray(aBytes()) = VarPtr(aBytes())
+    Call CopyMemory(ByVal VarPtrArray(aBytes()), VarPtr(uArray), 4)
+    For lIdx = 4 To 7
+        Console.Write aBytes(lIdx) & " "
+    Next
+    aBytes(8) = 255
+    Console.WriteLine aSource(2) & " " & UBound(aBytes)
+    Call CopyMemory(ByVal VarPtrArray(aBytes()), 0&, 4)
+    Console.WriteLine VarPtrArray(aBytes()) <> 0
+End Sub

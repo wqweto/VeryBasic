@@ -1,0 +1,34 @@
+Option Explicit
+DefObj A-Z
+
+Public Class cBox
+    Private Const LNG_FIRST             As Long = 3
+
+    Public Enum UcsBoxEnum
+        ucsBoxOne = LNG_FIRST
+        ucsBoxTwo
+    End Enum
+
+    Public Function GetKind(Optional ByVal Kind As UcsBoxEnum = ucsBoxTwo) As UcsBoxEnum
+        GetKind = Kind
+    End Function
+End Class
+
+Public Class cOther
+    Private Const LNG_FIRST             As Long = 10
+
+    Private Enum UcsOtherEnum
+        ucsOthOne = LNG_FIRST + ucsBoxTwo
+    End Enum
+
+    Public Function GetKind() As Long
+        GetKind = ucsOthOne
+    End Function
+End Class
+
+Sub Main()
+    Dim oBox            As New cBox
+    Dim oOther          As New cOther
+
+    Console.WriteLine ucsBoxOne & " " & ucsBoxTwo & " " & oBox.GetKind() & " " & oOther.GetKind()
+End Sub

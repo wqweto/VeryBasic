@@ -597,6 +597,7 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
             Do While lMember <> 0
                 If pvDeclareItem(lMember, ucsSymConstant) Then
                     g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
+                    g_aSymbols(g_lSymbols).Scope = eClass
                     g_aSymbols(g_lSymbols).DataType = ucsTypLong
                     g_aSymbols(g_lSymbols).Index = lLast
                     lLast = g_lSymbols
@@ -1219,7 +1220,8 @@ Private Sub pvResolveObjectFunction(ByVal lNode As Long, sFile As String, sName 
     g_uTree.Nodes(lNode).Value = sSymbol & "|" & STR_OBJECT_FILE
 End Sub
 
-'--- a function can write in a String that is passed ByVal, so the procedure takes the variable itself
+'--- a function can write in a String that is passed ByVal, so the procedure takes the variable itself.
+'--- Name() As Any is the address of an array variable, as for a single value
 Private Sub pvResolveDeclareParameter(ByVal lParam As Long, ByVal eDeclare As UcsNodeFlagEnum)
     Dim eFlags          As UcsNodeFlagEnum
     Dim lType           As Long
@@ -1234,7 +1236,7 @@ Private Sub pvResolveDeclareParameter(ByVal lParam As Long, ByVal eDeclare As Uc
             If (eFlags And ucsFlgByVal) <> 0 Then
                 eFlags = eFlags Or ucsFlgBuffer
             End If
-            eFlags = eFlags Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
+            eFlags = (eFlags And Not ucsFlgArray) Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
             g_uTree.Nodes(lParam).TypeNode = 0
             g_uTree.Nodes(lParam).DataType = ucsTypLong
             lType = 0

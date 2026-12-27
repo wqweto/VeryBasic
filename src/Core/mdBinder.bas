@@ -81,7 +81,7 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     eClass = g_eClass
     bScope = g_bModuleScope
     g_lUnit = g_aSymbols(lSymbol).Unit
-    g_eClass = g_aSymbols(lSymbol).Owner
+    g_eClass = g_aSymbols(lSymbol).Scope
     '--- a constant of the module does not see the names of the procedure that uses it
     g_bModuleScope = (FindLocal(g_aSymbols(lSymbol).NameId) <> lSymbol)
     lExpr = g_uTree.Nodes(g_aSymbols(lSymbol).Node).FirstChild

@@ -1,0 +1,5 @@
+args: run declare-array.veb
+--- output
+True
+4 3 2 1 255 15
+True
