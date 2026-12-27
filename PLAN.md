@@ -208,9 +208,41 @@ Private Declare Function CalcHash Lib LIB_HASH (Data As Byte, ByVal Size As Long
 **`Lib` accepts an OBJ file**, recognized by its `.obj` extension, with a path relative to the source file. A small linker, part of Core, turns it into normal executable code (see section 5):
 
 - `veb build` links it into the EXE or DLL, so the output stays a single file. `veb run` and `veb debug` link it into a temporary DLL and load that.
-- Whether a function is `stdcall` or `cdecl` is read from its decorated name in the OBJ. For DLLs, `cdecl` is written out: `Declare Function qsort CDecl Lib "msvcrt" ...`.
+- Whether a function is `stdcall` or `cdecl` is read from its decorated name in the OBJ: `_add` is `cdecl`, `_add@8` is `stdcall`. `CDecl` can still be written, and is an error if the name says otherwise.
 - Functions the OBJ itself needs are looked up in the program's other OBJ files, then among its DLL declares, then in `msvcrt.dll`. A name that cannot be found is a compile error.
 - Plain C and assembly code are supported. C++ exceptions, thread-local variables and link-time code generation (`/GL`) are not, and are reported as errors.
+
+**`CDecl` functions and callbacks.** The word follows the name, both in a `Declare` and in a procedure that outside code calls through `AddressOf`:
+
+```vb
+Private Declare PtrSafe Function add CDecl Lib MATHLIB (ByVal a As Long, ByVal b As Long) As Long
+Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+
+Private Function CompareLongs CDecl(Left As Long, Right As Long) As Long
+    CompareLongs = Sgn(CDbl(Left) - Right)
+End Function
+
+qsort aData(0), 1000, 4, AddressOf CompareLongs
+```
+
+- Without `CDecl` both are `stdcall`, as in VB6. x64 has only one convention, so there `CDecl` is accepted and has no effect.
+- `PtrSafe` is accepted and has no effect, so VBA declares can be used unchanged. `PtrSafe`, `Ansi`, `CDecl`, `Lib` and `Alias` are ordinary names everywhere else.
+- `CDecl` is allowed on any `Sub` or `Function` in a module, but not in a class, where COM requires `stdcall`. Calls from VeryBasic code are not affected by it.
+- A `CDecl` declare can end in `ParamArray Args() As Variant` for C functions such as `printf`. Values are passed as C expects them: `Byte`, `Integer` and `Boolean` as `Long`, `Single` as `Double`, strings as a pointer to their text.
+- A `cdecl` function declared without `CDecl` gives error 49 (Bad DLL calling convention). The opposite mistake does no harm.
+- Outside code that gets a callback with the wrong convention usually crashes, and this cannot be caught at run time. `veb check` therefore warns when `AddressOf` is passed directly to a declare with the other convention.
+- If a DLL does not have the function but has a decorated one, such as `_add@8`, the error message names it.
+
+Parameters and results of callbacks:
+
+| Type | Rule |
+|---|---|
+| `Byte`, `Boolean`, `Integer` | Only the bytes of the type are read; C leaves the rest undefined |
+| `ByRef` | The address that was passed, used directly. Error 91 if it is 0 and the parameter is used |
+| `String` | A COM string, as in VB6. `veb check` warns when `AddressOf` is used on such a procedure; C text is received as `ByVal ... As LongPtr` |
+| Result `Single`, `Double`, `Date` | Returned as C returns floating-point numbers |
+| Result `Currency` | Returned as a 64-bit integer; this is also how a `Declare` receives one |
+| UDT by value, UDT as a result | Not supported, as in VB6 |
 
 ### 4.7 Attributes
 
@@ -254,7 +286,27 @@ These rules exist so that live editing, native code and x64 stay possible. They 
 
 The opcode table is a single text file. A PowerShell script generates the VB6 module and the reference from it. The bytecode carries a format version, which the loader checks.
 
-API and COM calls go through `DispCallFunc`. Calls from outside into a program (`AddressOf`, `Implements`, events, DLL classes) go through small machine code stubs. These and the linker sit together, since they are the only parts tied to x86.
+API and COM calls go through `DispCallFunc`, which handles both `stdcall` and `cdecl`. Calls from outside into a program (`AddressOf`, `Implements`, events, DLL classes) go through small machine code stubs. These and the linker sit together, since they are the only parts tied to x86.
+
+### Callbacks on x86
+
+Each procedure used with `AddressOf` gets one stub of about 60 bytes. It keeps its address for the whole run, so code such as `UnhookWindowsHookEx` or `RemoveWindowSubclass` always finds what was registered.
+
+1. The stub compares the current thread with the one the program runs on.
+2. It calls one fixed VB6 function with the number of the procedure, the address of the arguments and a place for the result.
+3. That function copies the arguments to the VM stack, by the types of the parameters, and runs the procedure until it returns.
+4. The stub loads the result into `EDX:EAX`, or into the floating-point register for `Single`, `Double` and `Date`.
+5. It returns. This is the only difference between the conventions: a `stdcall` stub removes the arguments from the stack, a `cdecl` stub leaves them.
+
+Rules for the VM:
+
+- **Nested runs.** The VM can be entered again while an API call is in progress. The new frames go on the same VM stack above a marker, so the call stack shows the callback, the API call and its caller together.
+- **Errors stay inside.** An error cannot pass through C code. If the callback does not handle it, the program ends with the error message, as in VB6. `On Error` in the procedure that made the API call does not see it. The debugger still stops at the failing line first.
+- **`End` in a callback** ends the process at once, because the C code in between cannot be unwound.
+- **Other threads.** The VM runs on one thread. On any other the stub returns 0 without entering the VM and counts the call. The program gets an error after its current API call returns, instead of crashing as in VB6.
+- **Memory.** `veb run` and `veb debug` create stubs in memory that is never writable and executable at the same time. In built files the linker writes them, and they reach the VB6 function and the thread number through two variables that are set at the start.
+
+A trial from VB6, both P-code and native, confirmed this design. `qsort` from `msvcrt` sorted 1000 numbers through a `cdecl` stub, and a call from another thread was refused. `DispCallFunc` reported a `cdecl` function called as `stdcall`, and called a `stdcall` function correctly as `cdecl`. A callback with the wrong convention crashed the process.
 
 ### The linker
 
@@ -281,7 +333,7 @@ VB6 output suits this. The EXE files examined have a fixed load address and no r
 | Variable changes unexpectedly | Watch, slow | Data breakpoint showing old value, new value and line |
 | Error under `On Error Resume Next` | All-or-nothing setting | Stop at the failing line, filtered by error number |
 
-Also included: step into/over/out, run to cursor, Set Next Statement, call stack, locals, watches, changing values, and an Immediate window that can call the program's own functions.
+Also included: step into/over/out, run to cursor, Set Next Statement, call stack, locals, watches, changing values, and an Immediate window that can call the program's own functions. Breakpoints in functions called this way are ignored.
 
 ### 6.2 Editing while paused
 
@@ -294,10 +346,13 @@ When the cursor leaves an edited line, the procedure is recompiled and sent as a
 | Lines added or deleted elsewhere | Position and variables are kept |
 | Line that is waiting for a call to return | The call finishes with the old line, then the new code takes over. Until then the waiting procedure shows its old variables |
 | Line moved into a new `For` or `With` | Error 92 or 91 if the block was never entered |
-| Local variable added, deleted, retyped | Added: empty. Deleted: dropped. Retyped: converted |
+| Local variable added, deleted, retyped | Added: empty. Deleted: dropped. Retyped: converted. A `ByRef` parameter with a new type becomes a copy, so later changes do not reach the caller |
+| Current line moved | The debugger follows it when two lines change places. When it moves further, execution stays at the place |
 | Function added | Can be called at once, also from the Immediate window |
 | Function deleted | Running calls finish; lines still calling it are marked as errors. If it is put back, running calls continue in it |
 | Function parameters changed | Every caller is recompiled; those that no longer fit are marked as errors |
+| Procedure used as a callback changed | Outside code keeps the same address and reaches the new version |
+| Its parameters, result or `CDecl` changed, or it is deleted | The next `AddressOf` gives a new address. If outside code calls the old one, the debugger stops and reports it, and the call returns 0 |
 | `Import` added | The file is loaded and its names can be used at once |
 | `Declare` or its `Lib` constant changed | The next call uses the new library or function |
 | Syntax error | The line turns red and the session stays. Execution stops when it reaches the broken procedure, which can be fixed there |
@@ -361,7 +416,7 @@ Debugging starts in M2, on a tiny language, because it shapes the VM the most. E
 | **M1** First slice | Typed variables, arithmetic, `If`, loops, procedures, `Console`; `run`, `check`, `disasm` | Small programs give the same output as when compiled with VB6 |
 | **M2** Debug core | Host process, pipe, breakpoints, stepping, stack, locals, console debugger, live editing | Scripted sessions cover every row of 6.2 that applies, without a restart |
 | **M3** Full language | All types, arrays, UDTs, enums, classes, error handling, `Import`, inferred types, function library | The language tests match the VB6 results |
-| **M4** COM and API | `Declare` for DLL and OBJ files, `AddressOf`, linker with DLL output, type libraries, `Implements`, events in classes and modules, standard library | Events arrive from an external COM object; callback samples run; a C function from an OBJ file is called; `Console` is library code |
+| **M4** COM and API | `Declare` for DLL and OBJ files, `AddressOf`, linker with DLL output, type libraries, `Implements`, events in classes and modules, standard library | Events arrive from an external COM object; callback samples run, with `stdcall` (`EnumWindows`, a window procedure) and `cdecl` (`qsort`), also while being edited; `CDecl` functions are called from a DLL and from an OBJ file; `Console` is library code |
 | **M5** Full debugger | Class migration, UDT growth, conditions, data breakpoints, error handling from 6.4, VB6 window | Every row of 6.1 is demonstrated in the window and covered by a test |
 | **M6** Outputs | EXE and ActiveX DLL, linking into the stubs | A built EXE with an OBJ file runs on a clean Windows XP and creates no code at run time; VB6 uses a built DLL |
 | **M7** Tools | `test`, `fmt`, `new`, `repl`, benchmark set | VeryBasic's own language tests run with `veb test`; Core source passes `veb check` |
@@ -465,6 +520,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 | Five C compilers multiply the testing | Two support levels, one header for all differences |
 | Native code behaves differently from the VM | Generated from the same bytecode, one written specification, every test runs both ways |
 | VB6 code with ANSI declares is pasted in and passes the wrong kind of string | Warning in `veb check`, `Option Declare Ansi` |
+| A callback has the wrong calling convention and crashes the program | Warning in `veb check`; in the debugger only the host process ends |
 | An OBJ file relies on something the linker does not support | Reported when compiling, not when running |
 | Core uses something VeryBasic does not support | Checked by the build from M3 on |
 | Antivirus false alarms on built EXEs | OBJ code and stubs are normal sections, bytecode is a normal resource, no code is created at run time, and files can be signed after the build. Unsigned new files can still be flagged |
