@@ -64,6 +64,7 @@ veb build
 | `veb check [file]` | Reports errors and warnings without running |
 | `veb fmt [files]` | Fixes indentation and the case of names |
 | `veb new <name>` | Creates a folder with a new program |
+| `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project and lists what has to be changed by hand |
 
 Without a file the commands use `main.veb` in the current folder. `veb help` shows the options.
 

@@ -47,6 +47,7 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "  check     Reports errors and warnings without running" & vbCrLf & _
                                                     "  fmt       Fixes indentation and the case of names, --check only reports" & vbCrLf & _
                                                     "  new       Creates a folder with a new program, --dll with a new ActiveX DLL" & vbCrLf & _
+                                                    "  import    Makes .veb files from a VB6 project" & vbCrLf & _
                                                     "  disasm    Shows the bytecode" & vbCrLf & _
                                                     "  help      Shows this text" & vbCrLf & _
                                                     "  version   Shows the version" & vbCrLf & vbCrLf & _
@@ -138,6 +139,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             cArgs.Add vbNullString
         End If
         If Not CreateSource(cArgs.Item(1), IsLibrary:=bOption) Then
+            pvRunCommand = ucsExtFailed
+        End If
+        Exit Function
+    ElseIf sCommand = "import" Then
+        Do While cArgs.Count < 2
+            cArgs.Add vbNullString
+        Loop
+        If Not ImportProject(cArgs.Item(1), cArgs.Item(2)) Then
             pvRunCommand = ucsExtFailed
         End If
         Exit Function

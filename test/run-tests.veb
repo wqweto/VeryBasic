@@ -182,6 +182,41 @@ EH:
     pvFail
 End Sub
 
+'--- a VB6 project becomes a program that runs, another one gets a list of what to change
+Private Sub TestImportProject()
+    Dim sFolder         As String
+    Dim sProject        As String
+
+    On Error GoTo EH
+    sFolder = pvGetTempPath() & "import"
+    sProject = App.Path & "\import\stock.vbp"
+    pvAddTest "import", Environ$("TEMP"), "import """ & sProject & """ """ & sFolder & """", sFolder & "\main.veb created, source files: 3"
+    Debug.Assert pvRunTests() = 0
+    pvAddTest "imported program", sFolder, "run", "2 4 6, Integer" & vbLf & "Nails 12 5" & vbLf & "3 Stock ""A"" 2.1.7" & vbLf & "1 item" & vbLf & "demo high"
+    pvAddTest "imported class", sFolder, "fmt --check cItem.veb", vbNullString
+    pvAddTest "import again", Environ$("TEMP"), "import """ & sProject & """ """ & sFolder & """", vbNullString
+    m_aTests(m_lTests).ExitCode = "1"
+    m_aTests(m_lTests).Error = "error: cannot create " & sFolder
+    Debug.Assert pvRunTests() = 0
+    Kill sFolder & "\*.*"
+    RmDir sFolder
+    pvAddTest "import a form", App.Path & "\import", "import form.vbp """ & sFolder & """", sFolder & "\main.veb created, source files: 1" & vbLf & _
+        "fShop.frm: not imported, there are no forms and controls in VeryBasic" & vbLf & _
+        "comctl32.ocx: not imported, ActiveX controls are not supported" & vbLf & _
+        "shop.res: not imported, resource files are not supported" & vbLf & _
+        "fShop: not imported, the program needs another Sub Main" & vbLf & _
+        "Places to change: 2"
+    m_aTests(m_lTests).ExitCode = "1"
+    m_aTests(m_lTests).Error = sFolder & "\main.veb(1,1): error 1023: The program has no Main" & vbLf & _
+        sFolder & "\mdOrder.veb(5,5): error 1010: 'fShop' is not declared"
+    Debug.Assert pvRunTests() = 0
+    Kill sFolder & "\*.*"
+    RmDir sFolder
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
 '--- veb fmt changes the file only when there is something to fix
 Private Sub TestFormatFile()
     Dim sFile           As String

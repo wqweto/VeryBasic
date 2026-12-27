@@ -1,0 +1,593 @@
+Attribute VB_Name = "mdProjectImport"
+'=========================================================================
+'
+' VeryBasic
+'
+' veb import: makes .veb files from a VB6 project. What cannot be converted
+' is listed, the rest is found by compiling the result
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW" (ByVal lpPathName As LongPtr, ByVal lpSecurityAttributes As LongPtr) As Long
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_START_FILE            As String = "main"
+Private Const STR_EXTENSION             As String = ".veb"
+Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
+Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
+Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
+Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
+Private Const STR_PROBLEMS              As String = "Places to change: %1"
+Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
+Private Const STR_REASON_FORM           As String = "there are no forms and controls in VeryBasic"
+Private Const STR_REASON_OCX            As String = "ActiveX controls are not supported"
+Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
+Private Const STR_REASON_READ           As String = "the file cannot be read"
+Private Const STR_REASON_RESOURCE       As String = "resource files are not supported"
+Private Const STR_REASON_STARTUP        As String = "the program needs another Sub Main"
+Private Const STR_ERR_NO_PROJECT        As String = "error: a project is missing, for example 'veb import shop.vbp'"
+Private Const STR_ERR_READ              As String = "error: cannot read %1"
+Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
+Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
+
+Private Type UcsProjectType
+    File                As String
+    Folder              As String
+    Settings            As Collection
+    Sources             As Collection
+    Libraries           As Collection
+    Notes               As Collection
+    Names               As Collection
+    Conditions          As String
+    Imports             As String
+    StartModule         As String
+    IsLibrary           As Boolean
+    IsConsole           As Boolean
+End Type
+
+'--- a part of the source that is replaced, with Size 0 the text is only added
+Private Type UcsEditType
+    Position            As Long
+    Size                As Long
+    Text                As String
+End Type
+
+Private m_aEdits()                  As UcsEditType
+Private m_lEdits                    As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- True if the new program compiles. Without a folder it gets the name of the project
+Public Function ImportProject(sProject As String, sFolder As String) As Boolean
+    Dim uProject        As UcsProjectType
+    Dim sText           As String
+    Dim vElem           As Variant
+
+    If LenB(sProject) = 0 Then
+        WriteErrorOutput STR_ERR_NO_PROJECT & vbCrLf
+        Exit Function
+    End If
+    uProject.File = GetFullPath(sProject)
+    If Not ReadSourceFile(uProject.File, sText) Then
+        WriteErrorOutput Replace(STR_ERR_READ, "%1", sProject) & vbCrLf
+        Exit Function
+    End If
+    uProject.Folder = sFolder
+    If LenB(sFolder) = 0 Then
+        uProject.Folder = pvGetBaseName(sProject)
+    End If
+    pvReadProject uProject, sText
+    If CreateDirectory(StrPtr(GetFullPath(uProject.Folder)), 0) = 0 Then
+        WriteErrorOutput Replace(STR_ERR_CREATE, "%1", uProject.Folder) & vbCrLf
+        Exit Function
+    End If
+    For Each vElem In uProject.Sources
+        If Not pvImportSource(uProject, CStr(vElem)) Then
+            Exit Function
+        End If
+    Next
+    If Not pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
+        Exit Function
+    End If
+    WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION), "%2", uProject.Names.Count - 1) & vbCrLf
+    For Each vElem In uProject.Notes
+        WriteOutput vElem & vbCrLf
+    Next
+    ImportProject = pvCheckResult(uProject)
+End Function
+
+'--- project file
+
+Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
+    Dim vElem           As Variant
+    Dim sLine           As String
+    Dim lPos            As Long
+
+    Set uProject.Settings = New Collection
+    Set uProject.Sources = New Collection
+    Set uProject.Libraries = New Collection
+    Set uProject.Notes = New Collection
+    Set uProject.Names = New Collection
+    uProject.Names.Add STR_START_FILE
+    For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
+        sLine = vElem
+        lPos = InStr(sLine, "=")
+        If lPos > 0 Then
+            pvReadSetting uProject, Trim$(Left$(sLine, lPos - 1)), Trim$(Mid$(sLine, lPos + 1))
+        End If
+    Next
+End Sub
+
+Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As String)
+    Dim sText           As String
+
+    sText = sValue
+    If Len(sText) >= 2 And Left$(sText, 1) = """" And Right$(sText, 1) = """" Then
+        sText = Mid$(sText, 2, Len(sText) - 2)
+    End If
+    Select Case LCase$(sName)
+    Case "type"
+        uProject.IsLibrary = (LCase$(sText) = "oledll" Or LCase$(sText) = "control")
+    Case "module", "class"
+        uProject.Sources.Add Trim$(Mid$(sText, InStr(sText, ";") + 1))
+    Case "form", "usercontrol", "propertypage", "userdocument", "designer"
+        pvAddNote uProject, sText, STR_REASON_FORM
+    Case "object"
+        pvAddNote uProject, Trim$(Mid$(sText, InStr(sText, ";") + 1)), STR_REASON_OCX
+    Case "resfile32"
+        pvAddNote uProject, sText, STR_REASON_RESOURCE
+    Case "reference"
+        pvReadReference uProject, sText
+    Case "startup"
+        If LCase$(sText) <> "sub main" And Left$(sText, 1) <> "(" And LenB(sText) <> 0 Then
+            pvAddNote uProject, sText, STR_REASON_STARTUP
+        End If
+    Case "condcomp"
+        uProject.Conditions = pvGetConditions(sText)
+    Case "linkswitches"
+        uProject.IsConsole = InStr(1, sText, "/SUBSYSTEM:CONSOLE", vbTextCompare) <> 0
+    Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname"
+        uProject.Settings.Add Array(LCase$(sName), Replace(sText, """""", """"))
+    End Select
+End Sub
+
+'--- *\G{id}#version#language#file#name is a type library, *\Afile a project
+Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
+    Dim aParts()        As String
+    Dim sId             As String
+
+    If UCase$(Left$(sText, 3)) <> "*\G" Then
+        pvAddNote uProject, Mid$(sText, 4), STR_REASON_PROJECT
+        Exit Sub
+    End If
+    aParts = Split(Mid$(sText, 4) & "####", "#")
+    sId = aParts(0)
+    If UCase$(sId) <> STR_STDOLE Then
+        uProject.Libraries.Add "'--- " & aParts(4) & vbCrLf & "Import Library """ & sId & """"
+    End If
+End Sub
+
+'--- "DEMO = 1 : LEVEL = 2" becomes a line for each constant
+Private Function pvGetConditions(sText As String) As String
+    Dim vElem           As Variant
+
+    For Each vElem In Split(sText, ":")
+        If InStr(vElem, "=") <> 0 Then
+            pvGetConditions = pvGetConditions & "#Const " & Trim$(vElem) & vbCrLf
+        End If
+    Next
+End Function
+
+Private Sub pvAddNote(uProject As UcsProjectType, sName As String, sReason As String)
+    uProject.Notes.Add Replace(Replace(STR_NOT_IMPORTED, "%1", sName), "%2", sReason)
+End Sub
+
+Private Function pvGetSetting(uProject As UcsProjectType, sName As String) As String
+    Dim vElem           As Variant
+
+    For Each vElem In uProject.Settings
+        If vElem(0) = sName Then
+            pvGetSetting = vElem(1)
+        End If
+    Next
+End Function
+
+Private Function pvGetStartText(uProject As UcsProjectType) As String
+    Dim sText           As String
+    Dim vElem           As Variant
+
+    pvAddAttribute sText, "Title", pvGetSetting(uProject, "title")
+    pvAddAttribute sText, "Version", Val(pvGetSetting(uProject, "majorver")) & "." & Val(pvGetSetting(uProject, "minorver")) & "." & Val(pvGetSetting(uProject, "revisionver"))
+    pvAddAttribute sText, "Comments", pvGetSetting(uProject, "versioncomments")
+    pvAddAttribute sText, "CompanyName", pvGetSetting(uProject, "versioncompanyname")
+    pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
+    pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
+    If uProject.IsLibrary Then
+        pvAddAttribute sText, "Type", "DLL"
+    ElseIf Not uProject.IsConsole Then
+        sText = sText & "Attribute App.Windowed = True" & vbCrLf
+    End If
+    sText = sText & vbCrLf
+    For Each vElem In uProject.Libraries
+        sText = sText & vElem & vbCrLf
+    Next
+    sText = sText & uProject.Imports
+    If LenB(uProject.StartModule) <> 0 Then
+        sText = sText & vbCrLf & uProject.StartModule & ".Main" & vbCrLf
+    End If
+    pvGetStartText = sText
+End Function
+
+Private Sub pvAddAttribute(sText As String, sName As String, sValue As String)
+    If LenB(sValue) <> 0 Then
+        sText = sText & "Attribute App." & sName & " = """ & Replace(sValue, """", """""") & """" & vbCrLf
+    End If
+End Sub
+
+'--- source files
+
+Private Function pvImportSource(uProject As UcsProjectType, sSource As String) As Boolean
+    Dim sText           As String
+    Dim sClass          As String
+    Dim sName           As String
+    Dim sHeader         As String
+    Dim lPos            As Long
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+
+    If Not ReadSourceFile(CombinePath(uProject.File, sSource), sText) Then
+        pvAddNote uProject, sSource, STR_REASON_READ
+        pvImportSource = True
+        Exit Function
+    End If
+    sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
+    sClass = pvRemoveHeader(sText)
+    pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
+    If LenB(sClass) <> 0 Then
+        If Right$(sText, 2) <> vbCrLf And LenB(sText) <> 0 Then
+            sText = sText & vbCrLf
+        End If
+        sText = "Class " & sClass & vbCrLf & sText & "End Class" & vbCrLf
+    End If
+    sHeader = sHeader & uProject.Conditions
+    If LCase$(Left$(sText, 17)) = "attribute vb_name" Then
+        lPos = InStr(sText, vbCrLf) + 1
+    End If
+    sText = Left$(sText, lPos) & sHeader & Mid$(sText, lPos + 1)
+    pvAddTypes sText
+    If LenB(sClass) <> 0 Then
+        ParseSource sText, uTree, uDiags
+        If uDiags.Count = 0 Then
+            sText = FormatSource(sText)
+        End If
+    Else
+        pvFindMain uProject, sText, sName
+    End If
+    uProject.Imports = uProject.Imports & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
+    pvImportSource = pvWriteFile(uProject, sName, sText)
+End Function
+
+'--- the lines before the attributes of a class. Returns its name, or nothing for a module
+Private Function pvRemoveHeader(sText As String) As String
+    Dim lPos            As Long
+    Dim lEnd            As Long
+
+    If UCase$(Left$(sText, 8)) <> "VERSION " Then
+        Exit Function
+    End If
+    lPos = InStr(1, sText, "Attribute VB_Name", vbTextCompare)
+    If lPos = 0 Then
+        Exit Function
+    End If
+    sText = Mid$(sText, lPos)
+    lPos = InStr(sText, """")
+    lEnd = InStr(lPos + 1, sText, """")
+    pvRemoveHeader = Mid$(sText, lPos + 1, lEnd - lPos - 1)
+End Function
+
+'--- words that mean something else in VeryBasic. In a class the options move before it
+Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As String, ByVal IsClass As Boolean)
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+    Dim bFirst          As Boolean
+    Dim bDeclares       As Boolean
+    Dim lGlobal         As Long
+    Dim lEnd            As Long
+
+    ScanSource sText, uTree, uDiags
+    lGlobal = InternName("Global")
+    m_lEdits = 0
+    bFirst = True
+    For lIdx = 1 To uTree.TokenCount
+        With uTree.Tokens(lIdx)
+            If .Kind = ucsTokKeyword Then
+                Select Case .NameId
+                Case ucsKwdClass, ucsKwdImport
+                    '--- ordinary names in VB6
+                    pvAddEdit .Position, .Size, "[" & Mid$(sText, .Position, .Size) & "]"
+                Case ucsKwdDeclare
+                    bDeclares = True
+                Case ucsKwdOption
+                    If bFirst And IsClass Then
+                        lEnd = pvFindEndOfLine(uTree, lIdx)
+                        sHeader = sHeader & Mid$(sText, .Position, uTree.Tokens(lEnd).Position - .Position) & vbCrLf
+                        pvAddEdit .Position, uTree.Tokens(lEnd).Position + uTree.Tokens(lEnd).Size - .Position, vbNullString
+                    End If
+                End Select
+            ElseIf .NameId = lGlobal And bFirst Then
+                pvAddEdit .Position, .Size, "Public"
+            End If
+            bFirst = (.Kind = ucsTokEndOfLine Or .Kind = ucsTokColon)
+        End With
+    Next
+    sText = pvApplyEdits(sText)
+    If bDeclares Then
+        sHeader = sHeader & "Option Declare Ansi" & vbCrLf
+    End If
+End Sub
+
+Private Function pvFindEndOfLine(uTree As UcsSyntaxTree, ByVal lToken As Long) As Long
+    pvFindEndOfLine = lToken
+    Do While uTree.Tokens(pvFindEndOfLine).Kind <> ucsTokEndOfLine And uTree.Tokens(pvFindEndOfLine).Kind <> ucsTokEndOfFile
+        pvFindEndOfLine = pvFindEndOfLine + 1
+    Loop
+End Function
+
+'--- adds the types that VB6 takes from DefInt and the others, or Variant. The parser finds one in each line at a time
+Private Sub pvAddTypes(sText As String)
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim uEmpty          As UcsDiagnostics
+    Dim aTypes()        As String
+    Dim lToken          As Long
+    Dim lIdx            As Long
+    Dim sPrefix         As String
+    Dim sName           As String
+
+    sPrefix = Left$(GetErrorText(ucsErrMissingType), InStr(GetErrorText(ucsErrMissingType), "%1") - 1)
+    aTypes = pvGetDefaultTypes(sText)
+    Do
+        uDiags = uEmpty
+        ParseSource sText, uTree, uDiags
+        SortDiagnostics uDiags
+        m_lEdits = 0
+        lToken = 1
+        For lIdx = 1 To uDiags.Count
+            If uDiags.Items(lIdx).Number = ucsErrMissingType Then
+                Do While pvIsTokenBefore(uTree.Tokens(lToken), uDiags.Items(lIdx))
+                    lToken = lToken + 1
+                Loop
+                sName = Mid$(uDiags.Items(lIdx).Text, Len(sPrefix) + 1)
+                With uTree.Tokens(lToken - 1)
+                    pvAddEdit .Position + .Size, 0, " As " & pvGetDefaultType(aTypes, sName)
+                End With
+            End If
+        Next
+        If m_lEdits = 0 Then
+            Exit Do
+        End If
+        sText = pvApplyEdits(sText)
+    Loop
+End Sub
+
+Private Function pvIsTokenBefore(uToken As UcsToken, uDiag As UcsDiagnostic) As Boolean
+    pvIsTokenBefore = uToken.Line < uDiag.Line Or (uToken.Line = uDiag.Line And uToken.Column < uDiag.Column)
+End Function
+
+'--- the type for each first letter, from A
+Private Function pvGetDefaultTypes(sText As String) As String()
+    Dim aTypes(0 To 25) As String
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+    Dim lKind           As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+
+    For lIdx = 0 To 25
+        aTypes(lIdx) = "Variant"
+    Next
+    ScanSource sText, uTree, uDiags
+    lKind = -1
+    For lIdx = 1 To uTree.TokenCount
+        With uTree.Tokens(lIdx)
+            Select Case .Kind
+            Case ucsTokEndOfLine, ucsTokColon
+                lKind = -1
+            Case ucsTokName
+                If lKind < 0 Then
+                    lKind = pvFindWord(STR_DEF_WORDS, LCase$(GetNameText(.NameId)))
+                    If lKind < 0 Then
+                        lIdx = pvFindEndOfLine(uTree, lIdx)
+                    End If
+                Else
+                    lLast = Asc(UCase$(GetNameText(.NameId))) - 65
+                    lFirst = lLast
+                    If uTree.Tokens(lIdx - 1).Kind = ucsTokMinus Then
+                        lFirst = Asc(UCase$(GetNameText(uTree.Tokens(lIdx - 2).NameId))) - 65
+                    End If
+                    For lFirst = lFirst To lLast
+                        If lFirst >= 0 And lFirst <= 25 Then
+                            aTypes(lFirst) = Split(STR_DEF_TYPES, " ")(lKind)
+                        End If
+                    Next
+                End If
+            Case Else
+                If lKind < 0 Then
+                    lIdx = pvFindEndOfLine(uTree, lIdx)
+                End If
+            End Select
+        End With
+    Next
+    pvGetDefaultTypes = aTypes
+End Function
+
+Private Function pvFindWord(sWords As String, sWord As String) As Long
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+
+    pvFindWord = -1
+    For Each vElem In Split(sWords, " ")
+        If vElem = sWord Then
+            pvFindWord = lIdx
+            Exit Function
+        End If
+        lIdx = lIdx + 1
+    Next
+End Function
+
+Private Function pvGetDefaultType(aTypes() As String, sName As String) As String
+    pvGetDefaultType = "Variant"
+    If UCase$(sName) Like "[A-Z]*" Then
+        pvGetDefaultType = aTypes(Asc(UCase$(sName)) - 65)
+    End If
+End Function
+
+'--- Main is called from the start file, so it cannot be private
+Private Sub pvFindMain(uProject As UcsProjectType, sText As String, sName As String)
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lNode           As Long
+    Dim lToken          As Long
+
+    ParseSource sText, uTree, uDiags
+    lNode = uTree.Nodes(uTree.Root).FirstChild
+    Do While lNode <> 0
+        If uTree.Nodes(lNode).Kind = ucsNodProcedure And uTree.Nodes(lNode).NameId = InternName("Main") Then
+            uProject.StartModule = pvGetModuleName(uTree, sName)
+            lToken = uTree.Nodes(lNode).Token
+            m_lEdits = 0
+            Do While lToken > 1
+                lToken = lToken - 1
+                With uTree.Tokens(lToken)
+                    If .Kind <> ucsTokKeyword Then
+                        Exit Do
+                    ElseIf .NameId = ucsKwdPrivate Then
+                        pvAddEdit .Position, .Size, "Public"
+                    End If
+                End With
+            Loop
+            sText = pvApplyEdits(sText)
+            Exit Do
+        End If
+        lNode = uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- from Attribute VB_Name, which can differ from the name of the file
+Private Function pvGetModuleName(uTree As UcsSyntaxTree, sName As String) As String
+    Dim lNode           As Long
+
+    pvGetModuleName = sName
+    lNode = uTree.Nodes(uTree.Root).FirstChild
+    Do While lNode <> 0
+        If uTree.Nodes(lNode).Kind = ucsNodAttribute Then
+            If LCase$(GetNameText(uTree.Nodes(lNode).NameId)) = "vb_name" Then
+                pvGetModuleName = uTree.Nodes(uTree.Nodes(lNode).LastChild).Value
+                Exit Function
+            End If
+        End If
+        lNode = uTree.Nodes(lNode).NextNode
+    Loop
+End Function
+
+'--- edits are added in the order of the source
+
+Private Sub pvAddEdit(ByVal lPosition As Long, ByVal lSize As Long, sText As String)
+    m_lEdits = m_lEdits + 1
+    If m_lEdits = 1 Then
+        ReDim m_aEdits(1 To 16) As UcsEditType
+    ElseIf m_lEdits > UBound(m_aEdits) Then
+        ReDim Preserve m_aEdits(1 To 2 * m_lEdits) As UcsEditType
+    End If
+    m_aEdits(m_lEdits).Position = lPosition
+    m_aEdits(m_lEdits).Size = lSize
+    m_aEdits(m_lEdits).Text = sText
+End Sub
+
+Private Function pvApplyEdits(sText As String) As String
+    Dim aParts()        As String
+    Dim lIdx            As Long
+    Dim lPos            As Long
+
+    ReDim aParts(0 To 2 * m_lEdits) As String
+    lPos = 1
+    For lIdx = 1 To m_lEdits
+        With m_aEdits(lIdx)
+            aParts(2 * lIdx - 2) = Mid$(sText, lPos, .Position - lPos)
+            aParts(2 * lIdx - 1) = .Text
+            lPos = .Position + .Size
+        End With
+    Next
+    aParts(2 * m_lEdits) = Mid$(sText, lPos)
+    pvApplyEdits = Join(aParts, vbNullString)
+    m_lEdits = 0
+End Function
+
+'--- files
+
+Private Function pvWriteFile(uProject As UcsProjectType, sName As String, sText As String) As Boolean
+    Dim sFile           As String
+
+    sFile = uProject.Folder & "\" & sName & STR_EXTENSION
+    pvWriteFile = WriteSourceFile(GetFullPath(sFile), sText)
+    If Not pvWriteFile Then
+        WriteErrorOutput Replace(STR_ERR_WRITE, "%1", sFile) & vbCrLf
+    End If
+End Function
+
+Private Function pvGetBaseName(sFile As String) As String
+    pvGetBaseName = Mid$(sFile, InStrRev(sFile, "\") + 1)
+    If InStrRev(pvGetBaseName, ".") > 1 Then
+        pvGetBaseName = Left$(pvGetBaseName, InStrRev(pvGetBaseName, ".") - 1)
+    End If
+End Function
+
+'--- all new files are in one folder
+Private Function pvGetUniqueName(uProject As UcsProjectType, sName As String) As String
+    Dim lCount          As Long
+
+    lCount = 1
+    pvGetUniqueName = sName
+    Do While pvHasName(uProject.Names, pvGetUniqueName)
+        lCount = lCount + 1
+        pvGetUniqueName = sName & lCount
+    Loop
+    uProject.Names.Add pvGetUniqueName
+End Function
+
+Private Function pvHasName(cNames As Collection, sName As String) As Boolean
+    Dim vElem           As Variant
+
+    For Each vElem In cNames
+        If StrComp(vElem, sName, vbTextCompare) = 0 Then
+            pvHasName = True
+            Exit Function
+        End If
+    Next
+End Function
+
+Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
+    Dim oCompiler       As cCompiler
+    Dim uDiags          As UcsDiagnostics
+
+    Set oCompiler = New cCompiler
+    pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
+    If Not pvCheckResult Then
+        oCompiler.frGetDiagnostics uDiags
+        PrintDiagnostics oCompiler, uDiags
+        WriteOutput Replace(STR_PROBLEMS, "%1", uDiags.Count) & vbCrLf
+    End If
+End Function

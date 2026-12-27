@@ -11,6 +11,7 @@ Commands:
   check     Reports errors and warnings without running
   fmt       Fixes indentation and the case of names, --check only reports
   new       Creates a folder with a new program, --dll with a new ActiveX DLL
+  import    Makes .veb files from a VB6 project
   disasm    Shows the bytecode
   help      Shows this text
   version   Shows the version

@@ -1,0 +1,4 @@
+args: import
+exit: 1
+--- error
+error: a project is missing, for example 'veb import shop.vbp'

@@ -14,6 +14,7 @@
 - `veb test` - `src/Cli/mdTestRunner.bas`; which procedures are tests - `cCompiler.pvFindTests`; running one - `mdVm.RunTest`
 - `veb fmt` - `src/Core/mdFormat.bas`, `FormatSource`; `veb fmt` and `veb new` commands - `src/Cli/mdSourceTools.bas`
 - `veb repl` - `src/Cli/mdRepl.bas`, `RunRepl`
+- `veb import` for VB6 projects - `src/Cli/mdProjectImport.bas`, `ImportProject`; projects for its tests - `test/import`
 - error numbers and texts - `src/Core/mdErrors.bas`
 - keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match
 - result types of operators - `src/Core/mdTypes.bas`, `GetBinaryTypes`

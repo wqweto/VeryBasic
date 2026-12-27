@@ -45,6 +45,7 @@ Module=mdDebugger; mdDebugger.bas
 Module=mdRepl; mdRepl.bas
 Module=mdTestRunner; mdTestRunner.bas
 Module=mdSourceTools; mdSourceTools.bas
+Module=mdProjectImport; mdProjectImport.bas
 Module=mdDebugWindow; ..\Debugger\mdDebugWindow.bas
 Class=cCodeEdit; ..\Debugger\cCodeEdit.cls
 Form=..\Debugger\frmDebugger.frm

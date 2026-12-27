@@ -1,0 +1,19 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\Windows\SysWOW64\stdole2.tlb#OLE Automation
+Reference=*\G{420B2830-E718-11CF-893D-00A0C9054228}#1.0#0#C:\Windows\SysWOW64\scrrun.dll#Microsoft Scripting Runtime
+Module=mdStart; main.bas
+Module=mdTools; lib\mdTools.bas
+Class=cItem; cItem.cls
+Startup="Sub Main"
+Title="Stock ""A"""
+ExeName32="stock.exe"
+Name="Stock"
+MajorVer=2
+MinorVer=1
+RevisionVer=7
+VersionComments="A project for the tests"
+VersionProductName="Stock"
+CondComp="DEMO = 1 : LEVEL = 3"
+
+[VBCompiler]
+LinkSwitches=/SUBSYSTEM:CONSOLE

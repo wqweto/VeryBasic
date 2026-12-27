@@ -396,6 +396,7 @@ The window has the source text on the left, where it can be edited while the pro
 | `veb test [file] [name]` | Runs every `Sub` whose name starts with `Test` and reports failures; the name can be a pattern of `Like` |
 | `veb fmt [files]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports, `--print` writes the result to the console |
 | `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or with `--dll` for a DLL |
+| `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, in a new folder with the name of the project |
 | `veb repl [file]` | Immediate window in the console; declarations and functions can be entered too |
 | `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
 
@@ -408,6 +409,8 @@ Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C 
 Tests are procedures without parameters, public or private, in the file and in what it imports. `Main` and code outside procedures do not run. Each test starts with new module variables that have their initial values. It fails at a run-time error or at a `Debug.Assert` that is False, which no error handler gets.
 
 `veb fmt` indents by 4 spaces, with `Case` under `Select Case`, and labels and `#If` at the start of the line. A name gets the case of its declaration. Unlike in the VB6 IDE, a local variable has no effect outside its procedure. Files with syntax errors are not changed.
+
+`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. Forms, controls and resource files are only listed. The result is compiled, and every error is a place to change by hand.
 
 `veb repl` is built on live editing: what is typed is added to a hidden module of a running session. A declaration replaces an older one with the same name, and variables and objects keep their values. A declaration with errors changes nothing. With a file its declarations can be used too. The program gets no console input.
 

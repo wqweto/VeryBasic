@@ -29,6 +29,9 @@ Class cList
         m_lCount = m_lCount + 1: If LTrim$(Text) = vbNullString Then Debug.Print "empty" Else Beep
     End Sub
 End Class
+Private Function [Class]() As Long
+    [Class] = 1
+End Function
 Private Sub Other(lcase As String)
     lcase = UCase$(lcase)
     Other lcase:=""

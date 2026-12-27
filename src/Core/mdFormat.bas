@@ -409,10 +409,10 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
         End If
     End If
     lStart = lToken
-    Do While pvIsModifier(m_uTree.Tokens(lToken).NameId) And lToken < lEnd
+    Do While pvIsModifier(pvGetKeyword(lToken)) And lToken < lEnd
         lToken = lToken + 1
     Loop
-    Select Case m_uTree.Tokens(lToken).NameId
+    Select Case pvGetKeyword(lToken)
     Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty
         If m_uTree.Tokens(lToken).NameId = ucsKwdProperty Then
             lToken = lToken + 1
@@ -484,6 +484,13 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
         End If
     End Select
 End Sub
+
+'--- 0 for a name in brackets such as [Class]
+Private Function pvGetKeyword(ByVal lToken As Long) As Long
+    If m_uTree.Tokens(lToken).Kind = ucsTokKeyword Then
+        pvGetKeyword = m_uTree.Tokens(lToken).NameId
+    End If
+End Function
 
 '--- the ranges of DefObj and the others like it
 Private Sub pvFixLetters(ByVal lFirst As Long, ByVal lLast As Long)

@@ -1,0 +1,4 @@
+args: import nothing.vbp
+exit: 1
+--- error
+error: cannot read nothing.vbp

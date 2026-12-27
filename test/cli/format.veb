@@ -27,6 +27,9 @@ public sub Add(oItem as cList, optional byval Text$, optional lLast as long = ln
 m_lCOUNT = m_lcount + 1: if ltrim$(TEXT) = vbnullstring then debug.print "empty" else beep
 end sub
 end class
+private function [Class]() as long
+[class] = 1
+end function
 private sub Other(lcase as string)
 LCASE = ucase$(LCASE)
 other LCase:=""
