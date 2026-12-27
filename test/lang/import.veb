@@ -1,0 +1,37 @@
+' Names of other files
+Option Explicit
+Import "import\shapes.veb"
+Import "import\tools.veb" As Tools
+Import "import\more.veb"
+
+Private Function Same() As String
+    Same = "main"
+End Function
+
+Public Function TwiceInMain(ByVal lValue As Long) As Long
+    TwiceInMain = lValue * 2
+End Function
+
+Sub Main()
+    Dim oShape As Shape
+    Dim uSize As Size
+    Dim eKind As shapes.ShapeKind
+
+    Set oShape = MakeShape(skSquare)
+    uSize.Width = 4
+    uSize.Height = 5
+    oShape.Extent = uSize
+    Console.WriteLine oShape.Describe()
+    eKind = shapes.skRound
+    Set oShape = shapes.MakeShape(eKind)
+    Console.WriteLine oShape.Describe() & " " & g_lShapes & " " & shapes.g_lShapes
+    Console.WriteLine Same() & " " & GetSame()
+    Console.WriteLine Tools.Join2("a", "b") & Tools.SEPARATOR
+    Console.WriteLine Tools.IsSame("abc", "ABC") & " " & ("abc" = "ABC")
+    Console.WriteLine Tools.CallBack(21)
+    Console.WriteLine CountBase()
+    Console.WriteLine shapes.Both() & " " & more.Both()
+    g_lShapes = 7
+    shapes.g_lShapes = shapes.g_lShapes + 1
+    Console.WriteLine g_lShapes
+End Sub

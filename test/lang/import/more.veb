@@ -1,0 +1,3 @@
+Public Function Both() As String
+    Both = "more.Both"
+End Function

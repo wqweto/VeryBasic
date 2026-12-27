@@ -1,0 +1,14 @@
+args: check import-errors.veb
+vb6: no
+exit: 1
+--- error
+import-errors.veb(3,1): error 1028: Cannot read 'import\no-such-file.veb'
+import-errors.veb(12,13): error 1036: 'Both' is declared in more than one file, add the name of the file in front
+import-errors.veb(13,13): error 1010: 'Same' is not declared
+import-errors.veb(14,13): error 1010: 'Join2' is not declared
+import-errors.veb(15,19): error 1032: There is no member 'Same'
+import-errors.veb(16,20): error 1032: There is no member 'Missing2'
+import-errors.veb(17,11): error 1016: 'SEPARATOR' is not a variable
+import-errors.veb(18,5): error 1010: 'Helper' is not declared
+import\bad-code.veb(2,1): error 1041: An imported file cannot have code outside procedures
+import\bad-code.veb(5,12): error 1010: 'Missing1' is not declared

@@ -1,0 +1,33 @@
+' Stops in calls that come from outside
+Option Explicit
+
+Class Item
+    Public Name As String
+    Private m_lCalls As Long
+    Public Function Measure(ByVal lValue As Long) As Long
+        m_lCalls = m_lCalls + 1
+        Debug.Print "measure"; lValue, m_lCalls;
+        Debug.Print " end"
+        Measure = lValue * 2
+    End Function
+    Private Sub Class_Terminate()
+        Debug.Print "terminate " & Name
+    End Sub
+End Class
+
+Sub Main()
+    Dim oItem As Item
+    Dim oDictionary As Object
+
+    Set oItem = New Item
+    oItem.Name = "first"
+    Console.WriteLine CallByName(oItem, "Measure", vbMethod, 5)
+    Set oDictionary = CreateObject("Scripting.Dictionary")
+    Set oDictionary("one") = oItem
+    Set oItem = Nothing
+    oDictionary.RemoveAll
+    Set oItem = New Item
+    oItem.Name = "second"
+    Console.WriteLine CallByName(oItem, "Measure", vbMethod, 6)
+    Console.WriteLine "last"
+End Sub

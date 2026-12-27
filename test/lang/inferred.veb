@@ -1,0 +1,41 @@
+' Local variables with a type taken from their first value
+Option Explicit
+
+Enum ColorKind
+    ckRed = 1
+End Enum
+
+Type Point
+    X As Long
+End Type
+
+Class Item
+    Public Name As String
+End Class
+
+Function MakeItem(ByVal sName As String) As Item
+    Set MakeItem = New Item
+    MakeItem.Name = sName
+End Function
+
+Sub Main()
+    Dim lCount = 5
+    Dim sText = "abc" & lCount
+    Dim dblHalf = lCount / 2
+    Dim oItem = MakeItem("first")
+    Dim oNew = New Item
+    Dim bFound = lCount > 3
+    Dim cyPrice = CCur(1.5)
+    Dim eColor = ckRed
+    Dim nSmall = CInt(4)
+
+    Console.WriteLine TypeName(lCount) & " " & TypeName(sText) & " " & TypeName(dblHalf) & " " & TypeName(oItem) & " " & TypeName(oNew)
+    Console.WriteLine TypeName(bFound) & " " & TypeName(cyPrice) & " " & TypeName(eColor) & " " & TypeName(nSmall)
+    Console.WriteLine oItem.Name & sText & dblHalf & bFound & cyPrice
+    Dim lIdx As Long
+
+    For lIdx = 1 To 2
+        Dim lTwice = lIdx * 2
+        Console.WriteLine lTwice
+    Next
+End Sub

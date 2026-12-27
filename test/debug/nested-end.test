@@ -1,0 +1,31 @@
+args: debug --inline nested.veb
+--- input
+b 8
+c
+! End
+k
+r
+c
+e 11         End
+c
+--- output
+Main, line 22: Set oItem = New Item
+> b 8
+> c
+Breakpoint
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> ! End
+The program has ended with exit code 0
+> k
+The program is not running, r starts it
+> r
+Main, line 22: Set oItem = New Item
+> c
+Breakpoint
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> e 11         End
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> c
+measure 5      1  end
+The program has ended with exit code 0
+> 

@@ -1,0 +1,10 @@
+Option Explicit
+Dim m_lModule = 5
+Sub Main()
+    Dim vValue As Variant
+    Dim vFirst = vValue
+    Dim oNothing = Nothing
+    Dim aItems = Array(1, 2)
+    Dim lSelf = lSelf + 1
+    Dim lUnknown = Missing(1)
+End Sub

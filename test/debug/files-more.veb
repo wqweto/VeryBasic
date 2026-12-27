@@ -1,0 +1,3 @@
+Public Function More() As String
+    More = " and more"
+End Function

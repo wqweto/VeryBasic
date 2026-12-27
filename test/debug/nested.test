@@ -1,0 +1,88 @@
+args: debug --inline nested.veb
+--- input
+b 8
+b 14
+c
+k
+l
+? Me.Name & lValue
+e 11         Measure = lValue * 3 + Extra(1)
+i 17 Private Function Extra(ByVal lAdd As Long) As Long
+i 18     Extra = lAdd
+i 19 End Function
+s
+s
+o
+c
+k
+i 14         Debug.Print "changed"
+c
+k
+f 1
+l
+b 8
+c
+--- output
+Main, line 22: Set oItem = New Item
+> b 8
+> b 14
+> c
+Breakpoint
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> k
+* 0  Item.Measure, line 8: m_lCalls = m_lCalls + 1
+  1  Main, line 24: Console.WriteLine CallByName(oItem, "Measure", vbMethod, 5)
+> l
+  Me As Item = {Item}
+  lValue As Long = 5
+  Measure As Long = 0
+> ? Me.Name & lValue
+first5
+> e 11         Measure = lValue * 3 + Extra(1)
+nested.veb(11,32): error 1010: 'Extra' is not declared
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> i 17 Private Function Extra(ByVal lAdd As Long) As Long
+nested.veb(17,9): error 1022: 'End Function' is missing
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> i 18     Extra = lAdd
+nested.veb(17,9): error 1022: 'End Function' is missing
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> i 19 End Function
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> s
+Item.Measure, line 9: Debug.Print "measure"; lValue, m_lCalls;
+> s
+measure 5      1 Item.Measure, line 10: Debug.Print " end"
+> o
+ end
+16
+Main, line 28: Set oDictionary = CreateObject("Scripting.Dictionary")
+> c
+Breakpoint
+Item.Class_Terminate, line 14: Debug.Print "terminate " & Name
+> k
+* 0  Item.Class_Terminate, line 14: Debug.Print "terminate " & Name
+  1  Main, line 31: oDictionary.RemoveAll
+> i 14         Debug.Print "changed"
+Item.Class_Terminate, line 15: Debug.Print "terminate " & Name
+> c
+terminate first
+Breakpoint
+Item.Measure, line 8: m_lCalls = m_lCalls + 1
+> k
+* 0  Item.Measure, line 8: m_lCalls = m_lCalls + 1
+  1  Main, line 35: Console.WriteLine CallByName(oItem, "Measure", vbMethod, 6)
+> f 1
+Main, line 35: Console.WriteLine CallByName(oItem, "Measure", vbMethod, 6)
+> l
+  oItem As Item = {Item}
+  oDictionary As Object = {Dictionary}
+> b 8
+> c
+measure 6      1  end
+19
+last
+changed
+Breakpoint
+Item.Class_Terminate, line 15: Debug.Print "terminate " & Name
+> 

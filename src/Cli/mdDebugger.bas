@@ -247,11 +247,14 @@ Private Sub pvEvaluate(sText As String, ByVal bStatement As Boolean)
     Dim sResult         As String
 
     If m_oSession.Evaluate(m_lDepth, sText, sResult, IsStatement:=bStatement) Then
-        If Not bStatement Then
+        If Not bStatement And m_oSession.State = ucsSesStopped Then
             WriteOutput sResult & vbCrLf
         End If
     Else
         WriteOutput "Error: " & sResult & vbCrLf
+    End If
+    If m_oSession.State <> ucsSesStopped Then
+        pvPrintStop
     End If
 End Sub
 
@@ -333,6 +336,7 @@ Private Sub pvDeleteLines(aLines() As String, ByVal lFirst As Long, ByVal lLast 
     Next
     ReDim Preserve aLines(1 To UBound(aLines) - lCount) As String
 End Sub
+
 Private Sub pvApplyEdit()
     Dim bRunning        As Boolean
     Dim lIdx            As Long

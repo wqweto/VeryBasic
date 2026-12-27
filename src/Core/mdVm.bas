@@ -512,12 +512,13 @@ Public Sub SetNextStatement(ByVal lStatement As Long)
     End With
 End Sub
 
-'--- runs a procedure whose parameters are references to the slots of a frame
+'--- runs a procedure whose parameters are references to the slots of a frame. ucsStpNone if it ends the program
 Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, aSlots() As Long, sResult As String) As UcsStopEnum
     Dim lPos            As Long
     Dim lBase           As Long
     Dim lTop            As Long
     Dim eError          As UcsErrorEnum
+    Dim lFloor          As Long
     Dim lFrameBase      As Long
     Dim lIdx            As Long
     Dim lSlot           As Long
@@ -527,6 +528,7 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     lBase = m_lBase
     lTop = m_lTop
     eError = m_eError
+    lFloor = m_lFloor
     lFrameBase = pvGetFrameBase(lDepth)
     For lIdx = 0 To m_aLoaded(lProcedure).ParamCount - 1
         lSlot = lFrameBase + aSlots(lIdx) * LNG_SLOT
@@ -551,13 +553,16 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
         EvaluateInFrame = ResumeVm(ucsRunFree)
         If m_lFrame > m_lFloor Then
             pvUnwind m_lFloor
+            If EvaluateInFrame = ucsStpEnded Then
+                EvaluateInFrame = ucsStpNone
+            End If
         ElseIf m_aLoaded(lProcedure).ResultType = ucsTypStr Then
             sResult = g_uMem.Strings(m_lTop)
             g_uMem.Strings(m_lTop) = vbNullString
         End If
     End If
     m_bEvaluating = False
-    m_lFloor = 0
+    m_lFloor = lFloor
     m_bInStatement = True
     m_lPos = lPos
     m_lBase = lBase
@@ -976,6 +981,7 @@ Private Sub pvLeaveProcedure(lPos As Long, lBase As Long, lTop As Long)
     Dim lIdx            As Long
     Dim lResult         As Long
 
+    m_lPos = lPos
     With m_aLoaded(m_aFrames(m_lFrame).Procedure)
         For lIdx = 0 To .OwnedCount - 1
             ReleaseValue .OwnedTypes(lIdx), lBase + .OwnedSlots(lIdx)
@@ -1121,10 +1127,7 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
 End Sub
 
 Private Function pvGetFrameBase(ByVal lDepth As Long) As Long
-    pvGetFrameBase = m_lBase
-    If lDepth > 0 Then
-        pvGetFrameBase = m_aFrames(m_lFrame - lDepth + 1).Base
-    End If
+    pvGetFrameBase = m_aFrames(m_lFrame - lDepth).Start
 End Function
 
 Private Function pvFormatValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
@@ -1360,6 +1363,7 @@ Private Sub pvMoveReference(ByVal lOld As Long, ByVal lNew As Long, ByVal lSlot 
     End If
     g_uMem.Longs(lBase + lSlot * LNG_SLOT) = lpValue
 End Sub
+
 '--- called for statements only while there is something to check. Moves on if the program does not stop
 Private Function pvCheckStatement(lPos As Long, lBase As Long, lTop As Long) As UcsStopEnum
     If g_uMem.Bytes(m_lFlags * 4 + 2) <> 0 Then
@@ -1622,6 +1626,7 @@ Private Function pvRun() As UcsStopEnum
                 lPos = lPos + 1
             End If
         Case ucsOpcCallBuiltin
+            m_lPos = lPos
             eError = CallBuiltin(lOperand, lTop)
             If eError = ucsErrNone Then
                 lPos = lPos + 2
@@ -1881,6 +1886,7 @@ Private Function pvRun() As UcsStopEnum
                 eError = pvExecuteOther(eOpcode, lOperand, lBase, lTop, lPos)
             End If
         Case ucsOpcCallMethod, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore, ucsOpcValueVar
+            m_lPos = lPos
             eError = pvExecuteCall(eOpcode, lOperand, lPos, lBase, lTop)
         Case Else
             eError = pvExecuteOther(eOpcode, lOperand, lBase, lTop, lPos)
@@ -1903,6 +1909,7 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
     Dim eError          As UcsErrorEnum
     Dim lpAddress       As LongPtr
 
+    m_lPos = lPos
     eFamily = eOpcode And &HFF0
     eType = eOpcode And &HF
     If eType = ucsTypVar And eFamily >= (ucsOpcAddVar And &HFF0) And eFamily <= (ucsOpcGeVar And &HFF0) Then
@@ -2487,6 +2494,7 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
     End If
     pvPushArgument = eError
 End Function
+
 Private Sub pvCompare(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, lTop As Long)
     Dim lOrder          As Long
     Dim bResult         As Boolean

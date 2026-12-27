@@ -1,0 +1,19 @@
+Option Explicit
+Import "import\bad-code.veb"
+Import "import\no-such-file.veb"
+Import "import\shapes.veb"
+Import "import\more.veb"
+Import "import\tools.veb" As Tools
+
+Sub Main()
+    Dim uSize As Size
+    Dim sText As String
+
+    sText = Both()
+    sText = Same()
+    sText = Join2(1, 2)
+    sText = Tools.Same()
+    sText = shapes.Missing2
+    Tools.SEPARATOR = "y"
+    Helper.Join2 1, 2
+End Sub

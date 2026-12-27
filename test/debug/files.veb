@@ -1,0 +1,17 @@
+' Imports files-library.veb
+Option Explicit
+Import "files-library.veb"
+Import "files-other.veb" As Other
+
+Private m_oBox As Box
+
+Sub Main()
+    Dim lIdx As Long
+
+    Set m_oBox = New Box
+    For lIdx = 1 To 3
+        m_oBox.Fill lIdx
+        Debug.Print "step " & lIdx
+    Next
+    Console.WriteLine m_oBox.Total & " " & CountCalls() & " " & Other.Name
+End Sub

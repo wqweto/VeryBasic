@@ -1,0 +1,12 @@
+args: run import.veb
+vb6: no
+--- output
+shape 4 4x5#1 10
+shape 3 0x0#2 20 2 2
+main shapes
+axb#3x
+True False
+42
+1
+shapes.Both more.Both
+8

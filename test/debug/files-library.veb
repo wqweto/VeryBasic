@@ -1,0 +1,15 @@
+Option Explicit
+
+Private m_lCalls As Long
+
+Class Box
+    Public Total As Long
+    Public Sub Fill(ByVal lValue As Long)
+        m_lCalls = m_lCalls + 1
+        Total = Total + lValue
+    End Sub
+End Class
+
+Public Function CountCalls() As Long
+    CountCalls = m_lCalls
+End Function

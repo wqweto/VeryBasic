@@ -290,6 +290,11 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     pvReadMap uMessage, aSlots, 0
     LoadProcedure lProcedure, uProcedure
     eStop = EvaluateInFrame(lDepth, lProcedure, aSlots, sResult)
+    If eStop = ucsStpNone Then
+        StartMessage uMessage, ucsMsgEnded
+        AddLong uMessage, 0
+        Exit Sub
+    End If
     StartMessage uMessage, ucsMsgEvaluated
     AddLong uMessage, eStop
     AddLong uMessage, GetVmError()

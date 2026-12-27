@@ -126,7 +126,7 @@ Public Sub InitSymbols()
     Dim uProgram        As UcsProgram
 
     g_uTree = uTree
-    ReDim g_uTree.Tokens(0 To 0) As UcsToken
+    ReDim g_uTree.Tokens(1 To 1) As UcsToken
     ReDim g_uTree.Nodes(0 To 0) As UcsNode
     g_uDiags = uDiags
     g_uOutput = uProgram
@@ -173,7 +173,7 @@ Public Function AddUnit(uTree As UcsSyntaxTree, sFile As String) As Long
     If g_lUnits = 1 Then
         g_uTree = uTree
     Else
-        ReDim Preserve g_uTree.Tokens(0 To lTokens + uTree.TokenCount) As UcsToken
+        ReDim Preserve g_uTree.Tokens(1 To lTokens + uTree.TokenCount) As UcsToken
         ReDim Preserve g_uTree.Nodes(0 To lNodes + uTree.NodeCount) As UcsNode
         For lIdx = 1 To uTree.TokenCount
             g_uTree.Tokens(lTokens + lIdx) = uTree.Tokens(lIdx)

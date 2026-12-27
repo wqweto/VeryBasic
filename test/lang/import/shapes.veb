@@ -1,0 +1,53 @@
+' Imported by ..\import.veb, imports it back through tools.veb
+Option Explicit
+Option Base 1
+Import "tools" As Helper
+
+Public Type Size
+    Width As Long
+    Height As Long
+End Type
+
+Public Enum ShapeKind
+    skRound = 3
+    skSquare
+End Enum
+
+Public Const SHAPE_NAME As String = "shape"
+Public g_lShapes As Long
+Private m_lHidden As Long
+
+Class Shape
+    Public Kind As ShapeKind
+    Public Extent As Size
+    Private Sub Class_Initialize()
+        g_lShapes = g_lShapes + 1
+        m_lHidden = m_lHidden + 10
+    End Sub
+    Public Function Describe() As String
+        Describe = SHAPE_NAME & " " & Kind & " " & Helper.Join2(Extent.Width, Extent.Height) & " " & m_lHidden
+    End Function
+End Class
+
+Public Function MakeShape(ByVal eKind As ShapeKind) As Shape
+    Set MakeShape = New Shape
+    MakeShape.Kind = eKind
+End Function
+
+Public Function CountBase() As Long
+    Dim aItems(3) As Long
+
+    CountBase = LBound(aItems)
+End Function
+
+Private Function Same() As String
+    Same = "shapes"
+End Function
+
+Public Function GetSame() As String
+    GetSame = Same()
+End Function
+
+Public Function Both() As String
+    Both = "shapes.Both"
+End Function

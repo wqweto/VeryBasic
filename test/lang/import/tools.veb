@@ -1,0 +1,23 @@
+Option Explicit
+Option Compare Text
+Import "..\import.veb"
+
+Public Const SEPARATOR As String = "x"
+Private m_lCalls As Long
+
+Public Function Join2(ByVal vFirst As Variant, ByVal vSecond As Variant) As String
+    m_lCalls = m_lCalls + 1
+    Join2 = vFirst & SEPARATOR & vSecond & "#" & m_lCalls
+End Function
+
+Public Function IsSame(sFirst As String, sSecond As String) As Boolean
+    IsSame = (sFirst = sSecond)
+End Function
+
+Public Function CallBack(ByVal lValue As Long) As Long
+    CallBack = TwiceInMain(lValue)
+End Function
+
+Private Function Same() As String
+    Same = "tools"
+End Function

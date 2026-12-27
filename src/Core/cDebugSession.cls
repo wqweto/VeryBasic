@@ -580,6 +580,9 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     If Not pvSendCommand(uMessage) Then
         Result = "The program has ended"
         Exit Function
+    ElseIf m_eState = ucsSesEnded Then
+        Evaluate = True
+        Exit Function
     End If
     Select Case ReadLong(uMessage)
     Case ucsStpEnded
@@ -596,6 +599,7 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
         Result = "Interrupted"
     End Select
 End Function
+
 '--- brings a new text into the program. Errors are in frGetDiagnostics, the program keeps running without them
 Public Sub ApplyText(sText As String, Optional ByVal File As Long = 1)
     pvUpdateText File, sText
@@ -771,7 +775,10 @@ Private Function pvReceiveAnswer(uMessage As UcsMessage) As Boolean
             m_sPrinted = m_sPrinted & sText
         End If
         StartMessage uMessage, ucsMsgPrinted
-    Loop While SendPipeMessage(m_hPipe, uMessage) And pvWaitMessage(0, PauseByKey:=Not m_bInline)
+        If Not SendPipeMessage(m_hPipe, uMessage) Then
+            Exit Function
+        End If
+    Loop While pvWaitMessage(0, PauseByKey:=Not m_bInline)
 End Function
 
 Private Sub pvReadStop(uMessage As UcsMessage)
@@ -1985,6 +1992,7 @@ Private Function pvMapStatement(ByVal lOld As Long, ByVal lStatement As Long, uN
     End If
     pvMapStatement = lIdx
 End Function
+
 '--- slots
 
 '--- the old slot with the value of a variable, -1 if there is none

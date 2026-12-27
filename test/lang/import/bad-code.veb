@@ -1,0 +1,6 @@
+Public g_lValue As Long
+g_lValue = 1
+Public Sub Broken()
+    Dim lIdx As Long
+    lIdx = Missing1
+End Sub

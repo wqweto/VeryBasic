@@ -1,0 +1,103 @@
+args: debug --inline files.veb
+--- input
+file
+file 2
+p 5 10
+b 9
+c
+k
+file
+l
+v
+? Total + m_lCalls
+i 10         If lValue = 2 Then Total = Total + Twice(50)
+i 17 Private Function Twice(ByVal lValue As Long) As Long
+i 18     Twice = lValue * 2
+i 19 End Function
+f 1
+file 1
+? m_oBox.Total
+i 5 Import "files-more.veb"
+e 17     Console.WriteLine m_oBox.Total & " " & CountCalls() & " " & Other.Name & More()
+file 2
+b 9
+e 9         Total = Total + lValue + Nothing1
+b 14
+e 9         Total = Total + lValue
+c
+o
+c
+--- output
+Main, line 11: Set m_oBox = New Box
+> file
+* 1  files.veb
+  2  files-library.veb
+  3  files-other.veb
+> file 2
+> p 5 10
+      5  Class Box
+      6      Public Total As Long
+      7      Public Sub Fill(ByVal lValue As Long)
+      8          m_lCalls = m_lCalls + 1
+      9          Total = Total + lValue
+     10      End Sub
+> b 9
+> c
+Breakpoint
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> k
+* 0  Box.Fill, files-library.veb, line 9: Total = Total + lValue
+  1  Main, line 13: m_oBox.Fill lIdx
+> file
+  1  files.veb
+* 2  files-library.veb
+  3  files-other.veb
+> l
+  Me As Box = {Box}
+  lValue As Long = 1
+> v
+  m_oBox As Box = {Box}
+  files-library.m_lCalls As Long = 1
+  files-other.m_lCalls As Long = 0
+> ? Total + m_lCalls
+1
+> i 10         If lValue = 2 Then Total = Total + Twice(50)
+files-library.veb(10,44): error 1010: 'Twice' is not declared
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> i 17 Private Function Twice(ByVal lValue As Long) As Long
+files-library.veb(17,9): error 1022: 'End Function' is missing
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> i 18     Twice = lValue * 2
+files-library.veb(17,9): error 1022: 'End Function' is missing
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> i 19 End Function
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> f 1
+Main, line 13: m_oBox.Fill lIdx
+> file 1
+> ? m_oBox.Total
+0
+> i 5 Import "files-more.veb"
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> e 17     Console.WriteLine m_oBox.Total & " " & CountCalls() & " " & Other.Name & More()
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> file 2
+> b 9
+> e 9         Total = Total + lValue + Nothing1
+files-library.veb(9,34): error 1010: 'Nothing1' is not declared
+Box.Fill, files-library.veb, line 9: Total = Total + lValue + Nothing1
+> b 14
+No statement on this line
+> e 9         Total = Total + lValue
+Box.Fill, files-library.veb, line 9: Total = Total + lValue
+> c
+step 1
+step 2
+step 3
+106 3 other and more
+The program has ended with exit code 0
+> o
+The program is not running, r starts it
+> c
+The program is not running, r starts it
+> 

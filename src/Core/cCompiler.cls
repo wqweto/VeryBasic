@@ -433,6 +433,7 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
         Case ucsNodImport
             If g_uTree.Nodes(lNode).NameId <> 0 And g_uTree.Nodes(lNode).Index <> 0 Then
                 If pvDeclareItem(lNode, ucsSymUnit) Then
+                    g_aSymbols(g_lSymbols).IsPublic = False
                     g_aSymbols(g_lSymbols).Index = g_uTree.Nodes(lNode).Index
                 End If
             End If
@@ -768,11 +769,11 @@ Private Function pvFindStart() As Long
         Do While lNode <> 0
             If pvIsInitialValue(lNode) Then
                 bValues = True
+            ElseIf lUnit > 1 Then
+                ReportError ucsErrCodeInImport, lNode
+                Exit Do
             ElseIf lCode = 0 Then
                 lCode = lNode
-                If lUnit > 1 Then
-                    ReportError ucsErrCodeInImport, lNode
-                End If
             End If
             lNode = g_uTree.Nodes(lNode).NextNode
         Loop

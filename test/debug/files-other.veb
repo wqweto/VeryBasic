@@ -1,0 +1,2 @@
+Public Const Name As String = "other"
+Private m_lCalls As Long

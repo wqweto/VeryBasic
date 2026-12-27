@@ -1,0 +1,8 @@
+args: run inferred.veb
+vb6: no
+--- output
+Integer String Double Item Item
+Boolean Currency Long Integer
+firstabc52.5True1.5
+2
+4
