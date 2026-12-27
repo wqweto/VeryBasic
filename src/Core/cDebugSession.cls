@@ -111,18 +111,21 @@ Private Const STR_EVALUATE              As String = "Veb__Immediate"
 Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const LNG_START_TIMEOUT         As Long = 15000
 
-'--- one compiled form of a procedure. Lines says where its statements are in the current text, 0 if deleted
+'--- one compiled form of a procedure. Lines says where its statements are in the current text, negative with
+'--- the line before it for a deleted one. TextLines says where they were in UcsRoutineType.Text
 Private Type UcsVersionType
     Procedure           As UcsProcedure
     Routine             As Long
     Lines()             As Long
     Ordinals()          As Long
+    TextLines()         As Long
     IsStub              As Boolean
     IsBroken            As Boolean
     NewIndex            As Long
 End Type
 
-'--- a procedure of the source text. Callers use the version Index, Source is the last one without errors
+'--- a procedure of the source text. Callers use the version Index, Source is the last one without errors.
+'--- Text has the lines of a deleted one, which continues from there if it comes back
 Private Type UcsRoutineType
     Name                As String
     Index               As Long
@@ -131,7 +134,9 @@ Private Type UcsRoutineType
     EndLine             As Long
     HasErrors           As Boolean
     IsDeleted           As Boolean
+    IsReturning         As Boolean
     Fresh               As Long
+    Text()              As String
 End Type
 
 Private Type UcsGlobalType
@@ -236,8 +241,13 @@ End Property
 '--- 0 if the line is no longer in the text
 Property Get FrameLine(ByVal lDepth As Long) As Long
     With m_aVersions(m_aFrames(lDepth).Version)
-        FrameLine = .Lines(FindStatement(.Procedure, m_aFrames(lDepth).Position))
+        If Not m_aRoutines(.Routine).IsDeleted Then
+            FrameLine = .Lines(FindStatement(.Procedure, m_aFrames(lDepth).Position))
+        End If
     End With
+    If FrameLine < 0 Then
+        FrameLine = 0
+    End If
 End Property
 
 '=========================================================================
@@ -272,6 +282,9 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
                 Exit Function
             End If
         Next
+    End If
+    If m_eState = ucsSesStopped Then
+        EndSession
     End If
 End Function
 
@@ -354,8 +367,8 @@ Public Function HasBreakpoint(ByVal lLine As Long) As Boolean
     Next
 End Function
 
-'--- returns False if there is no statement on the line
-Public Function ToggleBreakpoint(ByVal lLine As Long) As Boolean
+'--- returns False if there is no statement on the line, unless Force is used
+Public Function ToggleBreakpoint(ByVal lLine As Long, Optional ByVal Force As Boolean) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lBreaks
@@ -367,7 +380,7 @@ Public Function ToggleBreakpoint(ByVal lLine As Long) As Boolean
             Exit Function
         End If
     Next
-    If Not HasStatement(lLine) Then
+    If Not HasStatement(lLine) And Not Force Then
         Exit Function
     End If
     m_lBreaks = m_lBreaks + 1
@@ -717,6 +730,7 @@ End Function
 '--- returns the number of the start procedure in the compiled program
 Private Function pvUpdateText(sText As String) As Long
     Dim aNew()          As String
+    Dim aWeights()      As Long
     Dim aMap()          As Long
     Dim oCompiler       As cCompiler
     Dim uProgram        As UcsProgram
@@ -725,16 +739,18 @@ Private Function pvUpdateText(sText As String) As Long
 
     SplitLines sText, aNew
     ReDim aMap(0 To UBound(m_aLines)) As Long
-    MapLines m_aLines, 1, UBound(m_aLines), aNew, 1, UBound(aNew), aMap
+    pvGetWeights aWeights
+    MapLines m_aLines, 1, UBound(m_aLines), aNew, 1, UBound(aNew), aWeights, aMap
     Set oCompiler = New cCompiler
     oCompiler.CompileText m_sFile, Join(aNew, vbCrLf), Debugging:=True
     oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
     pvClearPatch
-    pvMatchRoutines uProgram, aNew, aMap
+    pvMatchRoutines uProgram, aNew, aWeights, aMap
     m_aLines = aNew
     pvMoveLines aMap
+    pvReviveRoutines uProgram
     pvUpdateGlobals uProgram
     '--- all procedures get their numbers before the calls to them are changed
     ReDim aGood(0 To m_lRoutines) As Boolean
@@ -757,6 +773,19 @@ Private Function pvUpdateText(sText As String) As Long
     Next
     pvSendPatch
 End Function
+
+'--- lines that matter more when it is not clear which one was kept
+Private Sub pvGetWeights(aWeights() As Long)
+    Dim lIdx            As Long
+
+    ReDim aWeights(0 To UBound(m_aLines)) As Long
+    For lIdx = 1 To m_lBreaks
+        aWeights(m_aBreaks(lIdx)) = 1
+    Next
+    For lIdx = m_lFrames - 1 To 0 Step -1
+        aWeights(FrameLine(lIdx)) = 2 + Abs(lIdx = 0)
+    Next
+End Sub
 
 Private Sub pvClearPatch()
     Dim uEmpty          As UcsPatchType
@@ -790,7 +819,7 @@ Private Sub pvSendPatch()
 End Sub
 
 '--- finds the procedures of the old text in the new one, by name or by the line where a renamed one starts
-Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aMap() As Long)
+Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights() As Long, aMap() As Long)
     Dim aFound()        As Boolean
     Dim lRoutine        As Long
     Dim lFresh          As Long
@@ -821,11 +850,26 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aMap() As 
             Next
             If m_aRoutines(lRoutine).Fresh = 0 Then
                 '--- an error in its first line is not a reason to lose a procedure
-                m_aRoutines(lRoutine).HasErrors = pvHasErrorOnLine(lLine)
-                m_aRoutines(lRoutine).IsDeleted = Not m_aRoutines(lRoutine).HasErrors
-                m_aRoutines(lRoutine).StartLine = lLine
-                m_aRoutines(lRoutine).EndLine = aMap(m_aRoutines(lRoutine).EndLine)
+                If pvHasErrorOnLine(lLine) Then
+                    m_aRoutines(lRoutine).HasErrors = True
+                    m_aRoutines(lRoutine).StartLine = lLine
+                    m_aRoutines(lRoutine).EndLine = aMap(m_aRoutines(lRoutine).EndLine)
+                Else
+                    pvDeleteRoutine lRoutine
+                End If
             End If
+        End If
+    Next
+    '--- the latest one of the same name comes back
+    For lRoutine = m_lRoutines To 1 Step -1
+        If m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Fresh = 0 Then
+            For lFresh = 1 To uProgram.ProcedureCount
+                If Not aFound(lFresh) And LCase$(uProgram.Procedures(lFresh).Name) = LCase$(m_aRoutines(lRoutine).Name) Then
+                    m_aRoutines(lRoutine).Fresh = lFresh
+                    aFound(lFresh) = True
+                    Exit For
+                End If
+            Next
         End If
     Next
     For lFresh = 1 To uProgram.ProcedureCount
@@ -839,21 +883,90 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aMap() As 
     Next
     For lRoutine = 1 To m_lRoutines
         If m_aRoutines(lRoutine).Fresh <> 0 Then
-            pvUpdateRoutine m_aRoutines(lRoutine), uProgram.Procedures(m_aRoutines(lRoutine).Fresh), aNew, aMap
+            pvUpdateRoutine m_aRoutines(lRoutine), uProgram.Procedures(m_aRoutines(lRoutine).Fresh), aNew, aWeights, aMap
         End If
     Next
 End Sub
 
-Private Sub pvUpdateRoutine(uRoutine As UcsRoutineType, uProcedure As UcsProcedure, aNew() As String, aMap() As Long)
-    If uRoutine.StartLine > 0 And uRoutine.EndLine >= uRoutine.StartLine Then
+Private Sub pvUpdateRoutine(uRoutine As UcsRoutineType, uProcedure As UcsProcedure, aNew() As String, aWeights() As Long, aMap() As Long)
+    If uRoutine.StartLine > 0 And uRoutine.EndLine >= uRoutine.StartLine And Not uRoutine.IsDeleted Then
         '--- a procedure that was moved keeps its lines
         If aMap(uRoutine.StartLine) <> uProcedure.StartLine Then
-            MapLines m_aLines, uRoutine.StartLine, uRoutine.EndLine, aNew, uProcedure.StartLine, uProcedure.EndLine, aMap
+            MapLines m_aLines, uRoutine.StartLine, uRoutine.EndLine, aNew, uProcedure.StartLine, uProcedure.EndLine, aWeights, aMap
         End If
     End If
     uRoutine.Name = uProcedure.Name
     uRoutine.StartLine = uProcedure.StartLine
     uRoutine.EndLine = uProcedure.EndLine
+End Sub
+
+'--- keeps the text, unless this is the end of an attempt to bring the procedure back
+Private Sub pvDeleteRoutine(ByVal lRoutine As Long)
+    Dim lOffset         As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+    Dim lLine           As Long
+
+    With m_aRoutines(lRoutine)
+        .IsDeleted = True
+        If .IsReturning Then
+            Exit Sub
+        End If
+        lOffset = .StartLine - 1
+        lCount = .EndLine - lOffset
+        If lOffset < 0 Or lCount < 0 Then
+            lCount = 0
+        End If
+        ReDim .Text(0 To lCount) As String
+        For lIdx = 1 To lCount
+            .Text(lIdx) = m_aLines(lOffset + lIdx)
+        Next
+    End With
+    For lIdx = 1 To m_lVersions
+        If m_aVersions(lIdx).Routine = lRoutine Then
+            m_aVersions(lIdx).TextLines = m_aVersions(lIdx).Lines
+            For lJdx = 1 To m_aVersions(lIdx).Procedure.StatementCount
+                lLine = Abs(m_aVersions(lIdx).Lines(lJdx)) - lOffset
+                If lLine < 0 Or lLine > lCount Then
+                    lLine = 0
+                End If
+                m_aVersions(lIdx).TextLines(lJdx) = lLine * Sgn(m_aVersions(lIdx).Lines(lJdx))
+            Next
+        End If
+    Next
+End Sub
+
+'--- running calls of a deleted procedure go on in the one that took its name. While it has errors, such
+'--- as the missing end when it is typed again, the lines of the old text are looked for after each edit
+Private Sub pvReviveRoutines(uProgram As UcsProgram)
+    Dim lRoutine        As Long
+    Dim aWeights()      As Long
+    Dim aMap()          As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+
+    For lRoutine = 1 To m_lRoutines
+        If (m_aRoutines(lRoutine).IsDeleted Or m_aRoutines(lRoutine).IsReturning) And m_aRoutines(lRoutine).Fresh <> 0 Then
+            With m_aRoutines(lRoutine)
+                .IsDeleted = False
+                .IsReturning = uProgram.Procedures(.Fresh).HasErrors
+                ReDim aWeights(0 To UBound(.Text)) As Long
+                ReDim aMap(0 To UBound(.Text)) As Long
+                aMap(0) = .StartLine
+                MapLines .Text, 1, UBound(.Text), m_aLines, .StartLine, .EndLine, aWeights, aMap
+                MarkDeletedLines aMap
+                aMap(0) = -.StartLine
+            End With
+            For lIdx = 1 To m_lVersions
+                If m_aVersions(lIdx).Routine = lRoutine And Not m_aVersions(lIdx).IsStub Then
+                    For lJdx = 1 To m_aVersions(lIdx).Procedure.StatementCount
+                        m_aVersions(lIdx).Lines(lJdx) = GetMappedLine(aMap, m_aVersions(lIdx).TextLines(lJdx))
+                    Next
+                End If
+            Next
+        End If
+    Next
 End Sub
 
 Private Function pvHasErrorOnLine(ByVal lLine As Long) As Boolean
@@ -871,19 +984,29 @@ Private Sub pvMoveLines(aMap() As Long)
     Dim lJdx            As Long
     Dim lCount          As Long
 
+    MarkDeletedLines aMap
     For lIdx = 1 To m_lVersions
-        For lJdx = 1 To m_aVersions(lIdx).Procedure.StatementCount
-            m_aVersions(lIdx).Lines(lJdx) = aMap(m_aVersions(lIdx).Lines(lJdx))
-        Next
+        If pvHasLines(lIdx) Then
+            For lJdx = 1 To m_aVersions(lIdx).Procedure.StatementCount
+                m_aVersions(lIdx).Lines(lJdx) = GetMappedLine(aMap, m_aVersions(lIdx).Lines(lJdx))
+            Next
+        End If
     Next
     For lIdx = 1 To m_lBreaks
-        If aMap(m_aBreaks(lIdx)) <> 0 Then
+        If aMap(m_aBreaks(lIdx)) > 0 Then
             lCount = lCount + 1
             m_aBreaks(lCount) = aMap(m_aBreaks(lIdx))
         End If
     Next
     m_lBreaks = lCount
 End Sub
+
+'--- False for a deleted procedure and for the number that Evaluate uses
+Private Function pvHasLines(ByVal lVersion As Long) As Boolean
+    If m_aVersions(lVersion).Routine <> 0 Then
+        pvHasLines = Not m_aRoutines(m_aVersions(lVersion).Routine).IsDeleted
+    End If
+End Function
 
 Private Sub pvUpdateGlobals(uProgram As UcsProgram)
     Dim aKeep()         As Boolean
@@ -1147,35 +1270,39 @@ Private Function pvMapStatement(ByVal lOld As Long, ByVal lStatement As Long, uN
     If m_aVersions(lOld).IsStub Then
         Exit Function
     End If
-    With m_aVersions(lOld)
-        lOrdinal = .Ordinals(lStatement)
-        For lIdx = lStatement To .Procedure.StatementCount
-            lLine = .Lines(lIdx)
-            If lLine <> 0 Then
-                Exit For
-            End If
-            lOrdinal = 0
-        Next
-    End With
-    pvMapStatement = uNew.StatementCount
-    If lLine = 0 Then
-        Exit Function
-    End If
+    lLine = m_aVersions(lOld).Lines(lStatement)
+    lOrdinal = m_aVersions(lOld).Ordinals(lStatement)
     For lIdx = 1 To uNew.StatementCount
         If uNew.Statements(lIdx).Line = lLine Then
             If lOrdinal = 0 Then
                 pvMapStatement = lIdx
-                Exact = (m_aVersions(lOld).Lines(lStatement) <> 0)
+                Exact = True
                 Exit Function
             End If
             lOrdinal = lOrdinal - 1
-        ElseIf uNew.Statements(lIdx).Line > lLine Then
-            pvMapStatement = lIdx
-            Exit Function
         End If
     Next
+    lLine = Abs(lLine)
+    If uNew.StartLine <> 0 And (lLine < uNew.StartLine Or lLine > uNew.EndLine) Then
+        lLine = uNew.StartLine
+    End If
+    '--- the first one after the line, but not in the next branch of an If
+    For lIdx = 1 To uNew.StatementCount
+        If uNew.Statements(lIdx).Line > lLine Then
+            Exit For
+        End If
+    Next
+    Do While lIdx < uNew.StatementCount
+        If uNew.Statements(lIdx).Skip = 0 Or uNew.Statements(lIdx).SkipLine <= lLine Then
+            Exit Do
+        End If
+        lIdx = uNew.Statements(lIdx).Skip
+    Loop
+    If lIdx > uNew.StatementCount Then
+        lIdx = uNew.StatementCount
+    End If
+    pvMapStatement = lIdx
 End Function
-
 '--- slots
 
 '--- the old slot with the value of a variable, -1 if there is none
@@ -1381,7 +1508,7 @@ Private Function pvBuildEvaluate(ByVal lDepth As Long, sText As String, ByVal bS
     If bStatement Then
         pvBuildEvaluate = "Private Sub " & STR_EVALUATE & "(" & sParams & ")" & vbCrLf & sText & vbCrLf & "End Sub"
     Else
-        pvBuildEvaluate = "Private Function " & STR_EVALUATE & "(" & sParams & ") As String" & vbCrLf & STR_EVALUATE & " = CStr(" & sText & ")" & vbCrLf & "End Function"
+        pvBuildEvaluate = "Private Function " & STR_EVALUATE & "(" & sParams & ") As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
     End If
 End Function
 

@@ -1,0 +1,34 @@
+args: debug --inline calls.veb
+--- input
+u 19
+d 19
+n
+l
+u 18
+d 18
+n
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 19
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> d 19
+Main, line 19: Next
+> n
+Main, line 18: AddTo lTotal, lIdx
+> l
+  lIdx As Long = 2
+  lTotal As Long = 1
+  sText As String = ""
+> u 18
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> d 18
+Main, line 18: Next
+> n
+Main, line 18: Next
+> c
+ calls 2
+The program has ended with exit code 0
+> 

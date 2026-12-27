@@ -29,11 +29,13 @@ Private Const STR_HELP                  As String = "c [ms]         Continue, at
                                                     "d <line> [to]  Delete lines" & vbCrLf & _
                                                     "hold, apply    Collect several edits and apply them together" & vbCrLf & _
                                                     "reload, save   Read the source file again, write it" & vbCrLf & _
+                                                    "r              Start the program again, with the text as it is now" & vbCrLf & _
                                                     "q              End the program and the debugger" & vbCrLf
 
 Private m_oSession                  As cDebugSession
 Private m_sFile                     As String
 Private m_aLines()                  As String
+Private m_bInline                   As Boolean
 Private m_bHold                     As Boolean
 Private m_lDepth                    As Long
 
@@ -52,19 +54,13 @@ Public Function RunDebugger(sFile As String, ByVal bInline As Boolean, lExitCode
         Exit Function
     End If
     m_sFile = sFile
+    m_bInline = bInline
     m_bHold = False
     SplitLines sText, m_aLines
-    Set m_oSession = New cDebugSession
-    If Not m_oSession.StartSession(sFile, sText, Inline:=bInline) Then
-        pvPrintErrors
-        If m_oSession.State = ucsSesLost Then
-            WriteErrorOutput "Cannot start the program" & vbCrLf
-        End If
+    If Not pvStartProgram() Then
         Set m_oSession = Nothing
         Exit Function
     End If
-    pvPrintErrors
-    pvPrintStop
     bEcho = IsInputRedirected()
     Do
         WriteOutput "> "
@@ -84,6 +80,36 @@ Public Function RunDebugger(sFile As String, ByVal bInline As Boolean, lExitCode
     Set m_oSession = Nothing
     RunDebugger = True
 End Function
+
+Private Function pvStartProgram() As Boolean
+    Set m_oSession = New cDebugSession
+    pvStartProgram = m_oSession.StartSession(m_sFile, Join(m_aLines, vbCrLf), Inline:=m_bInline)
+    pvPrintErrors
+    If pvStartProgram Then
+        pvPrintStop
+    ElseIf m_oSession.State = ucsSesLost Then
+        WriteErrorOutput "Cannot start the program" & vbCrLf
+    End If
+End Function
+
+'--- breakpoints stay
+Private Sub pvRestartProgram()
+    Dim cBreaks         As Collection
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+
+    Set cBreaks = New Collection
+    For lIdx = 1 To UBound(m_aLines)
+        If m_oSession.HasBreakpoint(lIdx) Then
+            cBreaks.Add lIdx
+        End If
+    Next
+    m_oSession.EndSession
+    pvStartProgram
+    For Each vElem In cBreaks
+        m_oSession.ToggleBreakpoint vElem, Force:=True
+    Next
+End Sub
 
 Private Sub pvRunCommand(sLine As String)
     Dim sCommand        As String
@@ -112,13 +138,18 @@ Private Sub pvRunCommand(sLine As String)
         pvPrintSource lFirst, pvReadNumber(sArgs)
     Case "e", "i", "d", "hold", "apply", "reload", "save"
         pvEditSource sCommand, sArgs
+    Case "r"
+        pvRestartProgram
     Case "b"
         pvToggleBreakpoint pvReadNumber(sArgs)
-    Case "c", "s", "n", "o", "u", "g", "k", "f", "l", "v", "?", "!"
+    Case "k"
+        '--- the last known calls stay visible when the process is gone
+        pvPrintStack
+    Case "c", "s", "n", "o", "u", "g", "f", "l", "v", "?", "!"
         If m_oSession.State = ucsSesStopped Then
             pvRunLiveCommand sCommand, sArgs
         Else
-            WriteOutput "The program has ended" & vbCrLf
+            WriteOutput "The program is not running, r starts it" & vbCrLf
         End If
     Case Else
         WriteOutput "Unknown command, h shows all of them" & vbCrLf
@@ -157,8 +188,6 @@ Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
         Else
             WriteOutput "No statement of the current procedure on this line" & vbCrLf
         End If
-    Case "k"
-        pvPrintStack
     Case "f"
         lNumber = pvReadNumber(sArgs)
         If lNumber < m_oSession.FrameCount Then
@@ -264,16 +293,15 @@ Private Sub pvDeleteLines(ByVal lFirst As Long, ByVal lLast As Long)
 End Sub
 
 Private Sub pvApplyEdit()
-    If m_oSession.State <> ucsSesStopped Then
-        WriteOutput "The program has ended, the edit is for the next run" & vbCrLf
-        Exit Sub
-    End If
+    Dim bRunning        As Boolean
+
+    bRunning = (m_oSession.State = ucsSesStopped)
     m_oSession.ApplyText Join(m_aLines, vbCrLf)
     pvPrintErrors
     m_lDepth = 0
     If m_oSession.State = ucsSesStopped Then
         pvPrintPlace
-    Else
+    ElseIf bRunning Then
         pvPrintStop
     End If
 End Sub
@@ -337,6 +365,9 @@ End Function
 Private Sub pvPrintStack()
     Dim lIdx            As Long
 
+    If m_oSession.FrameCount = 0 Then
+        WriteOutput "The program is not running, r starts it" & vbCrLf
+    End If
     For lIdx = 0 To m_oSession.FrameCount - 1
         WriteOutput IIf(lIdx = m_lDepth, "* ", "  ") & lIdx & "  " & pvGetPlace(lIdx) & vbCrLf
     Next

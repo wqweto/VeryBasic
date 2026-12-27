@@ -1,0 +1,26 @@
+args: debug --inline endless.veb
+--- input
+u 6
+c 100
+hold
+e 6     Do Until bStop Or m_dblCount > 5: m_dblCount = 6: Loop
+e 7     Console.WriteLine "Edited " & (m_dblCount > 5)
+apply
+c 3000
+--- output
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> u 6
+Breakpoint
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> c 100
+Paused
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> hold
+> e 6     Do Until bStop Or m_dblCount > 5: m_dblCount = 6: Loop
+> e 7     Console.WriteLine "Edited " & (m_dblCount > 5)
+> apply
+Main, line 6: Do Until bStop Or m_dblCount > 5: m_dblCount = 6: Loop
+> c 3000
+Edited True
+The program has ended with exit code 0
+> 

@@ -1,0 +1,51 @@
+args: debug --inline calls.veb
+--- input
+? 1 / 0
+? nothing here
+? 
+? lNone
+! lIdx = 
+? Square(7)
+v
+b 4
+? Square(8)
+b 4
+x
+f 9
+g 99
+g 5
+b 1
+u 7
+--- output
+Main, line 17: For lIdx = 1 To 5
+> ? 1 / 0
+Error: Division by zero
+> ? nothing here
+Error: Expected: expression
+> ? 
+Error: Unexpected ')'
+> ? lNone
+Error: 'lNone' is not declared
+> ! lIdx = 
+Error: Expected: expression
+> ? Square(7)
+49
+> v
+  m_lCount As Long = 1
+> b 4
+> ? Square(8)
+64
+> b 4
+> x
+Unknown command, h shows all of them
+> f 9
+No such call
+> g 99
+No statement of the current procedure on this line
+> g 5
+No statement of the current procedure on this line
+> b 1
+No statement on this line
+> u 7
+No statement on this line
+> 

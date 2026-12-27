@@ -606,11 +606,16 @@ Private Sub pvCompileIf(ByVal lNode As Long)
     Dim lBranch         As Long
     Dim lCondition      As Long
     Dim lNext           As Long
+    Dim lFirst          As Long
+    Dim lStatement      As Long
+    Dim lIdx            As Long
 
+    lFirst = m_uProc.StatementCount + 1
     lEnd = pvAddLabel()
     lBranch = m_uTree.Nodes(lNode).FirstChild
     Do While lBranch <> 0
         lCondition = m_uTree.Nodes(lBranch).FirstChild
+        lStatement = m_uProc.StatementCount + 1
         If lCondition <> 0 Then
             If m_uTree.Nodes(lCondition).Kind = ucsNodBlock Then
                 pvCompileBlock lCondition
@@ -627,8 +632,17 @@ Private Sub pvCompileIf(ByVal lNode As Long)
                 pvPlaceLabel lNext
             End If
         End If
+        If lStatement > lFirst And lStatement <= m_uProc.StatementCount Then
+            m_uProc.Statements(lStatement).Skip = -lNode
+            m_uProc.Statements(lStatement).SkipLine = m_uTree.Tokens(m_uTree.Nodes(lBranch).Token).Line
+        End If
         lBranch = m_uTree.Nodes(lBranch).NextNode
     Loop
+    For lIdx = lFirst To m_uProc.StatementCount
+        If m_uProc.Statements(lIdx).Skip = -lNode Then
+            m_uProc.Statements(lIdx).Skip = m_uProc.StatementCount + 1
+        End If
+    Next
     pvPlaceLabel lEnd
 End Sub
 

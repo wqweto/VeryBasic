@@ -22,3 +22,10 @@
 - readable bytecode - `src/Core/mdDisasm.bas`
 - console input, output and code pages - `src/Core/mdConsole.bas`
 - `LongPtr` for VB6 - `src/Core/mdGlobals.bas`
+- debugger sessions as tests - `test/debug`, commands after `--- input`; new ones get their output with `run-tests.ps1 -Update`
+- random edits of paused programs - `test\random-edits.ps1` (`-Seed`, `-Sessions`)
+- console debugger commands - `src/Cli/mdDebugger.bas`, `pvRunCommand`
+- debug client, live editing, versions of procedures - `src/Core/cDebugSession.cls`, `ApplyText`
+- which line is which after an edit - `src/Core/mdLineMap.bas`, `MapLines`; where a paused statement continues - `cDebugSession.pvMapStatement`
+- debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
+- messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`

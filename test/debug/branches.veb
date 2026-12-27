@@ -1,0 +1,23 @@
+Private Sub Check(ByVal lValue As Long, ByVal lOther As Long)
+    If lValue = 1 Then
+        If lOther = 1 Then
+            Console.WriteLine "both"
+        Else
+            Console.WriteLine "first"
+        End If
+    ElseIf lValue = 2 Then
+        Console.WriteLine "two"
+    Else
+        '--- comment
+        Console.WriteLine "other"
+        Console.WriteLine "end of other"
+    End If
+    Console.WriteLine "after"
+End Sub
+
+Sub Main()
+    Check 1, 1
+    Check 1, 2
+    Check 2, 0
+    Check 3, 0
+End Sub

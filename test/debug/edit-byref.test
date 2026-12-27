@@ -1,0 +1,34 @@
+args: debug --inline byref.veb
+--- input
+u 3
+e 1 Private Sub Change(sText As String, ByVal lValue As Long, dblValue As Double)
+l
+n
+n
+l
+c
+--- output
+Main, line 23: sName = "x"
+> u 3
+Breakpoint
+Change, line 3: lValue = lValue + 1
+> e 1 Private Sub Change(sText As String, ByVal lValue As Long, dblValue As Double)
+Change, line 3: lValue = lValue + 1
+> l
+  sText As String = "xa"
+  lValue As Long = 5
+  dblValue As Double = 1.5
+> n
+Change, line 4: dblValue = dblValue * 2
+> n
+Change, line 5: sText = sText & lValue
+> l
+  sText As String = "xa"
+  lValue As Long = 6
+  dblValue As Double = 3
+> c
+xa6 5
+xa6xa6 used
+4
+The program has ended with exit code 0
+> 

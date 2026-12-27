@@ -1,0 +1,77 @@
+args: debug --inline calls.veb
+--- input
+u 18
+i 16     Dim dblNew As Double
+? dblNew
+! dblNew = 2
+e 14     Dim lTotal As String
+e 19         AddTo CLng(lTotal), lIdx
+l
+e 13     Dim lIdx As Double
+e 19         AddTo CLng(lTotal), CLng(lIdx)
+l
+n
+n
+l
+d 16
+l
+e 13     Dim lIdx As Byte
+e 14     Dim lTotal As Currency
+l
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 18
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> i 16     Dim dblNew As Double
+Main, line 19: AddTo lTotal, lIdx
+> ? dblNew
+0
+> ! dblNew = 2
+> e 14     Dim lTotal As String
+calls.veb(19,15): error 1015: ByRef argument type mismatch, 'Long' expected
+Main, line 19: AddTo lTotal, lIdx
+> e 19         AddTo CLng(lTotal), lIdx
+Main, line 19: AddTo CLng(lTotal), lIdx
+> l
+  lIdx As Long = 1
+  sText As String = ""
+  dblNew As Double = 2
+  lTotal As String = "0"
+> e 13     Dim lIdx As Double
+Main, line 19: AddTo CLng(lTotal), lIdx
+> e 19         AddTo CLng(lTotal), CLng(lIdx)
+Main, line 19: AddTo CLng(lTotal), CLng(lIdx)
+> l
+  sText As String = ""
+  dblNew As Double = 2
+  lTotal As String = "0"
+  lIdx As Double = 1
+> n
+Main, line 20: sText = sText & lTotal & ";"
+> n
+Main, line 21: Next
+> l
+  sText As String = "0;"
+  dblNew As Double = 2
+  lTotal As String = "0"
+  lIdx As Double = 1
+> d 16
+Main, line 20: Next
+> l
+  sText As String = "0;"
+  lTotal As String = "0"
+  lIdx As Double = 1
+> e 13     Dim lIdx As Byte
+Main, line 20: Next
+> e 14     Dim lTotal As Currency
+Main, line 20: Next
+> l
+  sText As String = "0;"
+  lIdx As Byte = 1
+  lTotal As Currency = 0
+> c
+0;0;0;0;0; calls 5
+The program has ended with exit code 0
+> 

@@ -1,0 +1,30 @@
+args: debug --inline calls.veb
+--- input
+u 19
+i 12 Private Function Cube(ByVal lValue As Long) As Long
+i 13     Cube = lValue * lValue * lValue
+i 14 End Function
+? Cube(3)
+e 22         sText = sText & Cube(lIdx) & ";"
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 19
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> i 12 Private Function Cube(ByVal lValue As Long) As Long
+calls.veb(12,9): error 1022: 'End Function' is missing
+Main, line 20: sText = sText & lTotal & ";"
+> i 13     Cube = lValue * lValue * lValue
+calls.veb(12,9): error 1022: 'End Function' is missing
+Main, line 21: sText = sText & lTotal & ";"
+> i 14 End Function
+Main, line 22: sText = sText & lTotal & ";"
+> ? Cube(3)
+27
+> e 22         sText = sText & Cube(lIdx) & ";"
+Main, line 22: sText = sText & Cube(lIdx) & ";"
+> c
+1;8;27;64;125; calls 5
+The program has ended with exit code 0
+> 

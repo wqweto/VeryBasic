@@ -1,0 +1,29 @@
+Private m_lDivisor As Long
+
+Private Function Divide(ByVal lValue As Long) As Long
+    Dim sText As String
+
+    sText = "value " & lValue
+    Divide = CLng(lValue & "1") \ m_lDivisor
+    sText = sText & "?"
+End Function
+
+Private Sub Fill(sTarget As String, ByVal lCount As Long)
+    Dim lIdx As Long
+
+    For lIdx = 1 To lCount
+        sTarget = sTarget & lIdx * 11
+    Next
+End Sub
+
+Sub Main()
+    Dim sResult As String
+    Dim nSmall As Integer
+
+    Console.WriteLine "Divide " & Divide(5)
+    Fill sResult, 3
+    Console.WriteLine sResult
+    nSmall = 32767
+    nSmall = nSmall + 1
+    Console.WriteLine nSmall
+End Sub

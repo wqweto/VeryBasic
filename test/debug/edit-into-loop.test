@@ -1,0 +1,45 @@
+args: debug --inline calls.veb
+--- input
+u 21
+i 22     Next
+i 21     For lIdx = 1 To 3
+k
+g 22
+n
+n
+g 21
+n
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 21
+Breakpoint
+Main, line 21: Console.WriteLine sText & " calls " & m_lCount
+> i 22     Next
+calls.veb(12,1): error 1022: 'End Sub' is missing
+calls.veb(22,5): error 1003: Unexpected 'Next'
+calls.veb(23,1): error 1024: Code outside procedures cannot be combined with Main
+calls.veb(23,5): error 1002: Expected: end of statement
+Main, line 21: Console.WriteLine sText & " calls " & m_lCount
+> i 21     For lIdx = 1 To 3
+Main, line 22: Console.WriteLine sText & " calls " & m_lCount
+> k
+* 0  Main, line 22: Console.WriteLine sText & " calls " & m_lCount
+> g 22
+Main, line 22: Console.WriteLine sText & " calls " & m_lCount
+> n
+1;5;14;30;55; calls 5
+Main, line 23: Next
+> n
+Error 92: For loop not initialized
+Main, line 23: Next
+> g 21
+Main, line 21: For lIdx = 1 To 3
+> n
+Main, line 22: Console.WriteLine sText & " calls " & m_lCount
+> c
+1;5;14;30;55; calls 5
+1;5;14;30;55; calls 5
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

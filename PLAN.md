@@ -175,6 +175,13 @@ Variables declared outside procedures are module variables. The code itself is c
 
 Strings, arrays, variants and UDTs have the same memory layout as in VB6, so existing pointer techniques keep working.
 
+The reference for all results is VB6 P-code, which is also what the VB6 IDE runs. Native code of VB6 differs in a few cases, such as `Byte` multiplication without an overflow check. As in VB6, `CStr` follows the regional settings. The known differences are:
+
+- `True \ "12"` and `True Mod "12"` convert the string to a number, not to `Boolean`.
+- A date that gets out of range is error 6 (Overflow), not 5.
+- The last digit of a division by `Currency` can differ, because VB6 keeps more precision.
+- `a&b` without spaces joins strings, where VB6 reports an error.
+
 ### 4.6 API declares
 
 ```vb
@@ -243,6 +250,7 @@ These rules exist so that live editing, native code and x64 stay possible. They 
 10. **Error handling is explicit.** `On Error` only sets a value in the frame that names the active handler. Tables list where each handler starts and where `Resume` can continue, so native code can use the same information.
 11. **The interpreter loop stays thin.** Anything beyond moving values and simple arithmetic is a separate function outside the loop, which native code can call too.
 12. **No debug cost in built files.** The stubs are compiled without the debug hooks, using `#If`.
+13. **Frames move to new code one at a time.** A running call keeps the version of the procedure it started with. After an edit it moves to the new version when it is on top of the stack and reaches its next statement, so nothing on the stack below it has to be corrected.
 
 The opcode table is a single text file. A PowerShell script generates the VB6 module and the reference from it. The bytecode carries a format version, which the loader checks.
 
@@ -282,13 +290,13 @@ When the cursor leaves an edited line, the procedure is recompiled and sent as a
 | Edit | Result |
 |---|---|
 | Current line changed | The new version of the line runs next |
-| Current line deleted | Execution continues from the next remaining line |
+| Current line deleted | Execution continues from the next remaining line, or after `End If` when that line is in another branch |
 | Lines added or deleted elsewhere | Position and variables are kept |
-| Line that is waiting for a call to return | The call finishes with the old line, then the new code takes over |
+| Line that is waiting for a call to return | The call finishes with the old line, then the new code takes over. Until then the waiting procedure shows its old variables |
 | Line moved into a new `For` or `With` | Error 92 or 91 if the block was never entered |
 | Local variable added, deleted, retyped | Added: empty. Deleted: dropped. Retyped: converted |
 | Function added | Can be called at once, also from the Immediate window |
-| Function deleted | Running calls finish; lines still calling it are marked as errors |
+| Function deleted | Running calls finish; lines still calling it are marked as errors. If it is put back, running calls continue in it |
 | Function parameters changed | Every caller is recompiled; those that no longer fit are marked as errors |
 | `Import` added | The file is loaded and its names can be used at once |
 | `Declare` or its `Lib` constant changed | The next call uses the new library or function |
@@ -314,14 +322,14 @@ On a run-time error the debugger stops at the failing line, before any `On Error
 
 Binary messages with a length prefix and a protocol version, described in `doc/DEBUG-PROTOCOL.md`. Conditions, watches and Immediate commands are compiled on the debugger side and sent as bytecode.
 
-The console debugger, the window and later the IDE share the same debug client in Core. In `veb debug` the program gets its own console window, so its input and output do not mix with debugger commands.
+The console debugger, the window and later the IDE share the same debug client in Core. In `veb debug` the program gets its own console window, so its input and output do not mix with debugger commands. With `--inline` it writes to the console of the debugger and gets no input, which the tests use.
 
 ## 7. Command line
 
 | Command | Does |
 |---|---|
 | `veb run [file] [args]` | Compiles in memory and runs |
-| `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window |
+| `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
 | `veb check [file]` | Reports errors and warnings only |
 | `veb test [file]` | Runs every `Sub` whose name starts with `Test` and reports failures |
@@ -330,7 +338,9 @@ The console debugger, the window and later the IDE share the same debug client i
 | `veb repl` | Immediate window in the console; declarations and functions can be entered too |
 | `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
 
-Without a file name the commands use `main.veb` in the current folder. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure.
+Without a file name the commands use `main.veb` in the current folder. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure. Run-time errors have the numbers of VB6, compile errors start at 1001.
+
+Redirected output uses the code page of the console, so that `veb run x.veb | find "..."` works in cmd, and UTF-8 when there is no console.
 
 Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler.
 
@@ -438,7 +448,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 
 - **VB6 as the reference.** Tests that are also valid VB6 are compiled and run with VB6 once, and the output is stored with the test. New syntax has hand-written expected output.
 - **Debugger sessions.** Text scripts for the console debugger: run to a line, edit, step, compare variables and position.
-- **Random edits.** A program is paused at random points, random valid edits are applied, and the result is compared with a fresh run of the edited program where the two should agree.
+- **Random edits.** Programs are paused at random points, edits that do not change what they do are applied, such as moved procedures and new variables, blocks and calls, and the output is compared with an ordinary run.
 - **Native builds.** From phase 3 on, every language test runs both on the VM and as native code, and the results must match.
 - **Leaks.** After each test the VM checks that all strings, arrays and objects were released.
 - **Speed.** A small benchmark set is recorded from M1 on, with VB6 P-code as the comparison.
@@ -449,7 +459,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 | Risk | Answer |
 |---|---|
 | Live editing does not fit the VM and is patched in late | It is built in M2, before the language grows |
-| The VB6 VM is too slow for the IDE | Benchmarks from M1; heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
+| The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs 2 to 5 times the time of VB6 P-code; heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
 | ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | The linker can add the exports and entry code; starting the VB6 runtime correctly is the open part. Trial in M4. If it fails, DLL output moves to step 2 of phase 3, which needs no VB6 stub |
 | Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
 | Five C compilers multiply the testing | Two support levels, one header for all differences |

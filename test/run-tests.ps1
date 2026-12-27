@@ -9,11 +9,13 @@
 #   expected standard output
 #   --- error
 #   expected standard error, empty if missing
+# Several tests run at once, in Windows PowerShell only one
 # With -Update the actual results are written in the tests that fail, check them after that
 param(
     [string]$Filter = '*',
     [string]$Exe,
     [int]$Timeout = 20,
+    [int]$Parallel = 4,
     [switch]$Update
 )
 Set-StrictMode -Version 2
@@ -47,11 +49,29 @@ function Format-Output([string[]]$Lines) {
 
 $lPassed = 0
 $lFailed = 0
-foreach ($oFile in @(Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName)) {
+$aTests = @(foreach ($oFile in Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName) {
     $oTest = Read-Test $oFile.FullName
     #--- the code page makes redirected output UTF-8
     $sArguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $($oTest.args)`""
-    $oResult = Invoke-Program $env:ComSpec $sArguments $oFile.DirectoryName -InputText $oTest.input.Replace("\n", "`r`n") -Timeout $Timeout
+    [pscustomobject]@{ File = $oFile; Test = $oTest; Arguments = $sArguments; Input = $oTest.input.Replace("\n", "`r`n") }
+})
+$sLibrary = Join-Path (Split-Path $PSScriptRoot) "build\run-program.ps1"
+if ($PSVersionTable.PSVersion.Major -ge 7) {
+    $aRuns = @($aTests | ForEach-Object -ThrottleLimit $Parallel -Parallel {
+        . $using:sLibrary
+        $oResult = Invoke-Program $env:ComSpec $_.Arguments $_.File.DirectoryName -InputText $_.Input -Timeout $using:Timeout
+        [pscustomobject]@{ File = $_.File; Test = $_.Test; Result = $oResult }
+    } | Sort-Object { $_.File.FullName })
+} else {
+    $aRuns = @(foreach ($oItem in $aTests) {
+        $oResult = Invoke-Program $env:ComSpec $oItem.Arguments $oItem.File.DirectoryName -InputText $oItem.Input -Timeout $Timeout
+        [pscustomobject]@{ File = $oItem.File; Test = $oItem.Test; Result = $oResult }
+    })
+}
+foreach ($oRun in $aRuns) {
+    $oFile = $oRun.File
+    $oTest = $oRun.Test
+    $oResult = $oRun.Result
     $aProblems = @()
     foreach ($sPart in 'exit', 'output', 'error') {
         $sExpected = Format-Output $oTest[$sPart]

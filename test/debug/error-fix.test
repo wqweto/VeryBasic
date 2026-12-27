@@ -1,0 +1,41 @@
+args: debug --inline errors.veb
+--- input
+c
+l
+k
+c
+! m_lDivisor = 2
+c
+l
+e 26     nSmall = nSmall - 1
+c
+--- output
+Main, line 23: Console.WriteLine "Divide " & Divide(5)
+> c
+Error 11: Division by zero
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> l
+  lValue As Long = 5
+  Divide As Long = 0
+  sText As String = "value 5"
+> k
+* 0  Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+  1  Main, line 23: Console.WriteLine "Divide " & Divide(5)
+> c
+Error 11: Division by zero
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> ! m_lDivisor = 2
+> c
+Divide 25
+112233
+Error 6: Overflow
+Main, line 27: nSmall = nSmall + 1
+> l
+  sResult As String = "112233"
+  nSmall As Integer = 32767
+> e 26     nSmall = nSmall - 1
+Main, line 27: nSmall = nSmall + 1
+> c
+Error 6: Overflow
+Main, line 27: nSmall = nSmall + 1
+> 

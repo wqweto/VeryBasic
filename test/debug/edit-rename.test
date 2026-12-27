@@ -1,0 +1,41 @@
+args: debug --inline byref.veb
+--- input
+u 3
+e 1 Private Sub Modify(sText As String, lNumber As Long, ByVal dblValue As Double)
+hold
+e 3     lNumber = lNumber + 1
+e 5     sText = sText & lNumber
+e 24     Modify sName, lNumber, 1.5
+apply
+k
+l
+c
+--- output
+Main, line 23: sName = "x"
+> u 3
+Breakpoint
+Change, line 3: lValue = lValue + 1
+> e 1 Private Sub Modify(sText As String, lNumber As Long, ByVal dblValue As Double)
+byref.veb(3,5): error 1010: 'lValue' is not declared
+byref.veb(3,14): error 1010: 'lValue' is not declared
+byref.veb(5,21): error 1010: 'lValue' is not declared
+byref.veb(25,5): error 1010: 'Change' is not declared
+Modify, line 3: lValue = lValue + 1
+> hold
+> e 3     lNumber = lNumber + 1
+> e 5     sText = sText & lNumber
+> e 24     Modify sName, lNumber, 1.5
+> apply
+byref.veb(25,5): error 1010: 'Change' is not declared
+Modify, line 3: lNumber = lNumber + 1
+> k
+* 0  Modify, line 3: lNumber = lNumber + 1
+  1  Main, line 25: Change sName, lNumber, 1.5
+> l
+  sText As String = "xa"
+  lNumber As Long = 5
+  dblValue As Double = 1.5
+> c
+This procedure has errors, correct them to continue
+Main, line 26: Console.WriteLine sName & " " & lNumber
+> 

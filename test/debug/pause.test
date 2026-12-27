@@ -1,0 +1,25 @@
+args: debug --inline endless.veb
+--- input
+u 6
+c 200
+? m_dblCount > 0
+l
+! bStop = True
+c 3000
+--- output
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> u 6
+Breakpoint
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> c 200
+Paused
+Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+> ? m_dblCount > 0
+True
+> l
+  bStop As Boolean = False
+> ! bStop = True
+> c 3000
+Done
+The program has ended with exit code 0
+> 

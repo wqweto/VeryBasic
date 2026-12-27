@@ -1,0 +1,62 @@
+args: debug --inline calls.veb
+--- input
+b 5
+c
+b 5
+hold
+d 3 6
+i 5     lTotal = lTotal + 1
+d 6
+apply
+k
+i 1 Private Function Square(ByVal lValue As Long) As Long
+i 2     m_lCount = m_lCount + 1
+i 3     Dim lTwice As Long
+i 4     Square = lValue * lValue + lTwice
+i 5 End Function
+k
+l
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 5
+> c
+Breakpoint
+Square, line 5: Square = lValue * lValue
+> b 5
+> hold
+> d 3 6
+> i 5     lTotal = lTotal + 1
+> d 6
+> apply
+Square, deleted line
+> k
+* 0  Square, deleted line
+  1  AddTo, line 5: lTotal = lTotal + 1
+  2  Main, line 14: AddTo lTotal, lIdx
+> i 1 Private Function Square(ByVal lValue As Long) As Long
+calls.veb(1,9): error 1022: 'End Function' is missing
+Square, deleted line
+> i 2     m_lCount = m_lCount + 1
+calls.veb(1,9): error 1022: 'End Function' is missing
+Square, line 3: Private m_lCount As Long
+> i 3     Dim lTwice As Long
+calls.veb(1,9): error 1022: 'End Function' is missing
+Square, line 3: Dim lTwice As Long
+> i 4     Square = lValue * lValue + lTwice
+calls.veb(1,9): error 1022: 'End Function' is missing
+Square, line 4: Square = lValue * lValue + lTwice
+> i 5 End Function
+Square, line 4: Square = lValue * lValue + lTwice
+> k
+* 0  Square, line 4: Square = lValue * lValue + lTwice
+  1  AddTo, line 10: lTotal = lTotal + 1
+  2  Main, line 19: AddTo lTotal, lIdx
+> l
+  lValue As Long = 1
+  Square As Long = 0
+  lTwice As Long = 0
+> c
+1;2;3;4;5; calls 1
+The program has ended with exit code 0
+> 

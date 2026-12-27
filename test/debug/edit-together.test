@@ -1,0 +1,46 @@
+args: debug --inline calls.veb
+--- input
+u 18
+hold
+i 18         If lIdx > 2 Then
+i 20         End If
+apply
+n
+n
+l
+e 12 Sub Start()
+k
+n
+e 12 Sub Main()
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 18
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> hold
+> i 18         If lIdx > 2 Then
+> i 20         End If
+> apply
+Main, line 19: AddTo lTotal, lIdx
+> n
+Main, line 21: sText = sText & lTotal & ";"
+> n
+Main, line 22: Next
+> l
+  lIdx As Long = 1
+  lTotal As Long = 1
+  sText As String = "1;"
+> e 12 Sub Start()
+calls.veb(1,1): error 1023: The program has no Main
+Start, line 22: Next
+> k
+* 0  Start, line 22: Next
+> n
+Start, line 18: If lIdx > 2 Then
+> e 12 Sub Main()
+Main, line 18: If lIdx > 2 Then
+> c
+1;1;10;26;51; calls 4
+The program has ended with exit code 0
+> 

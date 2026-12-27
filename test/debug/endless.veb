@@ -1,0 +1,8 @@
+Private m_dblCount As Double
+
+Sub Main()
+    Dim bStop As Boolean
+
+    Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+    Console.WriteLine "Done"
+End Sub

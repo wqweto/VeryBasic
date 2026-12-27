@@ -1,0 +1,50 @@
+args: debug --inline calls.veb
+--- input
+u 19
+i 17     '--- a comment
+i 13 
+i 21         lTotal = lTotal + 100
+p 13 24
+l
+n
+n
+d 21
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 19
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> i 17     '--- a comment
+Main, line 20: sText = sText & lTotal & ";"
+> i 13 
+Main, line 21: sText = sText & lTotal & ";"
+> i 21         lTotal = lTotal + 100
+Main, line 22: sText = sText & lTotal & ";"
+> p 13 24
+     13  
+     14      Dim lIdx As Long
+     15      Dim lTotal As Long
+     16      Dim sText As String
+     17  
+     18      '--- a comment
+     19      For lIdx = 1 To 5
+     20          AddTo lTotal, lIdx
+     21          lTotal = lTotal + 100
+>    22          sText = sText & lTotal & ";"
+     23      Next
+     24      Console.WriteLine sText & " calls " & m_lCount
+> l
+  lIdx As Long = 1
+  lTotal As Long = 1
+  sText As String = ""
+> n
+Main, line 23: Next
+> n
+Main, line 20: AddTo lTotal, lIdx
+> d 21
+Main, line 20: AddTo lTotal, lIdx
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

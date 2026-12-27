@@ -1,0 +1,70 @@
+args: debug --inline calls.veb
+--- input
+u 9
+e 9     lTotal = lTotal + (
+l
+n
+e 9     lTotal = lTotal + 1
+n
+e 3 Private Fnction Square(ByVal lValue As Long) As Long
+e 9     lTotal = lTotal + Square(2)
+e 3 Private Function Square(ByVal lValue As Long) As Long
+g 9
+s
+e 4     m_lCount = 
+c
+e 4     m_lCount = m_lCount + 10
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 9
+Breakpoint
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> e 9     lTotal = lTotal + (
+calls.veb(9,24): error 1002: Expected: expression
+AddTo, line 9: lTotal = lTotal + (
+> l
+  lTotal As Long = 0
+  lValue As Long = 1
+> n
+This procedure has errors, correct them to continue
+AddTo, line 9: lTotal = lTotal + (
+> e 9     lTotal = lTotal + 1
+AddTo, line 9: lTotal = lTotal + 1
+> n
+AddTo, line 10: End Sub
+> e 3 Private Fnction Square(ByVal lValue As Long) As Long
+calls.veb(3,17): error 1012: Type of 'Fnction' is missing, add As
+calls.veb(4,5): error 1024: Code outside procedures cannot be combined with Main
+calls.veb(5,5): error 1010: 'Square' is not declared
+calls.veb(5,14): error 1010: 'lValue' is not declared
+calls.veb(5,23): error 1010: 'lValue' is not declared
+calls.veb(6,5): error 1002: Expected: end of statement
+AddTo, line 10: End Sub
+> e 9     lTotal = lTotal + Square(2)
+calls.veb(3,17): error 1012: Type of 'Fnction' is missing, add As
+calls.veb(4,5): error 1024: Code outside procedures cannot be combined with Main
+calls.veb(5,5): error 1010: 'Square' is not declared
+calls.veb(5,14): error 1010: 'lValue' is not declared
+calls.veb(5,23): error 1010: 'lValue' is not declared
+calls.veb(6,5): error 1002: Expected: end of statement
+calls.veb(9,23): error 1010: 'Square' is not declared
+AddTo, line 10: End Sub
+> e 3 Private Function Square(ByVal lValue As Long) As Long
+AddTo, line 10: End Sub
+> g 9
+AddTo, line 9: lTotal = lTotal + Square(2)
+> s
+Square, line 4: m_lCount = m_lCount + 1
+> e 4     m_lCount = 
+calls.veb(4,16): error 1002: Expected: expression
+Square, line 4: m_lCount =
+> c
+This procedure has errors, correct them to continue
+Square, line 4: m_lCount =
+> e 4     m_lCount = m_lCount + 10
+Square, line 4: m_lCount = m_lCount + 10
+> c
+5;9;13;17;21; calls 50
+The program has ended with exit code 0
+> 

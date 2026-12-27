@@ -1,0 +1,70 @@
+args: debug --inline calls.veb
+--- input
+b 19
+c
+r
+c
+b 19
+c
+b 19
+i 16     '--- moves the breakpoint
+e 21     Next garbage
+r
+b
+e 21     Next
+c
+b 20
+c
+e 12 Sub Start()
+r
+k
+e 12 Sub Main()
+r
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 19
+> c
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> r
+Main, line 17: For lIdx = 1 To 5
+> c
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> b 19
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> b 19
+> i 16     '--- moves the breakpoint
+> e 21     Next garbage
+calls.veb(21,10): error 1025: Next does not match For, 'lIdx' expected
+> r
+calls.veb(21,10): error 1025: Next does not match For, 'lIdx' expected
+This procedure has errors, correct them to continue
+Main, line 12: Sub Main()
+> b
+  line 20: sText = sText & lTotal & ";"
+> e 21     Next
+Main, line 18: For lIdx = 1 To 5
+> c
+Breakpoint
+Main, line 20: sText = sText & lTotal & ";"
+> b 20
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> e 12 Sub Start()
+calls.veb(1,1): error 1023: The program has no Main
+> r
+calls.veb(1,1): error 1023: The program has no Main
+> k
+The program is not running, r starts it
+> e 12 Sub Main()
+> r
+Main, line 18: For lIdx = 1 To 5
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

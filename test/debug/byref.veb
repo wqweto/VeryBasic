@@ -1,0 +1,29 @@
+Private Sub Change(sText As String, lValue As Long, ByVal dblValue As Double)
+    sText = sText & "a"
+    lValue = lValue + 1
+    dblValue = dblValue * 2
+    sText = sText & lValue
+End Sub
+
+Private Function Twice(sText As String) As String
+    Twice = sText & sText
+    sText = "used"
+End Function
+
+Private Function Count(ByVal lLevel As Long) As Long
+    If lLevel > 0 Then
+        Count = Count(lLevel - 1) + 1
+    End If
+End Function
+
+Sub Main()
+    Dim sName As String
+    Dim lNumber As Long
+
+    sName = "x"
+    lNumber = 5
+    Change sName, lNumber, 1.5
+    Console.WriteLine sName & " " & lNumber
+    Console.WriteLine Twice(sName) & " " & sName
+    Console.WriteLine Count(4)
+End Sub

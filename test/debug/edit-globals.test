@@ -1,0 +1,51 @@
+args: debug --inline calls.veb
+--- input
+u 19
+i 2 Private m_sNew As String
+v
+? m_sNew & "?"
+e 1 Private m_lCount As String
+v
+e 1 Private m_lCount As Lng
+v
+n
+e 1 Private m_lCount As Double
+d 2
+v
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 19
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> i 2 Private m_sNew As String
+Main, line 20: sText = sText & lTotal & ";"
+> v
+  m_lCount As Long = 1
+  m_sNew As String = ""
+> ? m_sNew & "?"
+?
+> e 1 Private m_lCount As String
+Main, line 20: sText = sText & lTotal & ";"
+> v
+  m_sNew As String = ""
+  m_lCount As String = "1"
+> e 1 Private m_lCount As Lng
+calls.veb(1,21): error 1013: Unknown type 'Lng'
+Main, line 20: sText = sText & lTotal & ";"
+> v
+  m_sNew As String = ""
+  m_lCount As String = "1"
+> n
+This procedure has errors, correct them to continue
+Main, line 20: sText = sText & lTotal & ";"
+> e 1 Private m_lCount As Double
+Main, line 20: sText = sText & lTotal & ";"
+> d 2
+Main, line 19: sText = sText & lTotal & ";"
+> v
+  m_lCount As Double = 1
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

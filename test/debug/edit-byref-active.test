@@ -1,0 +1,50 @@
+args: debug --inline byref.veb
+--- input
+u 3
+e 1 Private Sub Change(sText As String, lValue As Double, ByVal dblValue As Double)
+k
+l
+n
+n
+n
+l
+e 1 Private Sub Change(sText As String, lValue As Long, ByVal dblValue As Double)
+l
+c
+--- output
+Main, line 23: sName = "x"
+> u 3
+Breakpoint
+Change, line 3: lValue = lValue + 1
+> e 1 Private Sub Change(sText As String, lValue As Double, ByVal dblValue As Double)
+byref.veb(25,19): error 1015: ByRef argument type mismatch, 'Double' expected
+Change, line 3: lValue = lValue + 1
+> k
+* 0  Change, line 3: lValue = lValue + 1
+  1  Main, line 25: Change sName, lNumber, 1.5
+> l
+  sText As String = "xa"
+  lValue As Double = 5
+  dblValue As Double = 1.5
+> n
+Change, line 4: dblValue = dblValue * 2
+> n
+Change, line 5: sText = sText & lValue
+> n
+Change, line 6: End Sub
+> l
+  sText As String = "xa6"
+  lValue As Double = 6
+  dblValue As Double = 3
+> e 1 Private Sub Change(sText As String, lValue As Long, ByVal dblValue As Double)
+Change, line 6: End Sub
+> l
+  sText As String = "xa6"
+  lValue As Long = 6
+  dblValue As Double = 3
+> c
+xa6 5
+xa6xa6 used
+4
+The program has ended with exit code 0
+> 

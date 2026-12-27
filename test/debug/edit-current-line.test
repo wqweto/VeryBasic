@@ -1,0 +1,29 @@
+args: debug --inline calls.veb
+--- input
+u 18
+e 18         sText = sText & "[" & lTotal & "]"
+n
+l
+e 18         sText = sText & "<" & lTotal & ">"
+c
+e 18         sText = ""
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 18
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> e 18         sText = sText & "[" & lTotal & "]"
+Main, line 18: sText = sText & "[" & lTotal & "]"
+> n
+Main, line 19: sText = sText & lTotal & ";"
+> l
+  lIdx As Long = 1
+  lTotal As Long = 0
+  sText As String = "[0]"
+> e 18         sText = sText & "<" & lTotal & ">"
+Main, line 19: sText = sText & lTotal & ";"
+> c
+[0]0;<0>0;<0>0;<0>0;<0>0; calls 0
+The program has ended with exit code 0
+> e 18         sText = ""
+> 

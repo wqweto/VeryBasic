@@ -1,0 +1,47 @@
+args: debug --inline errors.veb
+--- input
+u 25
+i 1 Dim x As
+i 1 garbage (((
+k
+? sResult
+d 1 2
+! m_lDivisor = 1
+d 22 30
+c
+i 22 End Sub
+c
+--- output
+Main, line 23: Console.WriteLine "Divide " & Divide(5)
+> u 25
+Error 11: Division by zero
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> i 1 Dim x As
+errors.veb(1,9): error 1002: Expected: type
+Divide, line 8: Divide = CLng(lValue & "1") \ m_lDivisor
+> i 1 garbage (((
+errors.veb(1,1): error 1024: Code outside procedures cannot be combined with Main
+errors.veb(1,1): error 1010: 'garbage' is not declared
+errors.veb(1,12): error 1002: Expected: expression
+errors.veb(2,9): error 1002: Expected: type
+Divide, line 9: Divide = CLng(lValue & "1") \ m_lDivisor
+> k
+* 0  Divide, line 9: Divide = CLng(lValue & "1") \ m_lDivisor
+  1  Main, line 25: Console.WriteLine "Divide " & Divide(5)
+> ? sResult
+Error: 'sResult' is not declared
+> d 1 2
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> ! m_lDivisor = 1
+> d 22 30
+errors.veb(19,1): error 1022: 'End Sub' is missing
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> c
+Divide 51
+This procedure has errors, correct them to continue
+Main, deleted line
+> i 22 End Sub
+Main, line 22: End Sub
+> c
+The program has ended with exit code 0
+> 

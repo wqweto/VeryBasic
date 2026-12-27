@@ -1,0 +1,48 @@
+args: debug --inline byref.veb
+--- input
+u 9
+hold
+e 8 Private Sub Twice(sText As String)
+e 9     sText = sText & sText
+e 11 End Sub
+apply
+k
+n
+n
+n
+n
+e 27     Twice sName
+c
+--- output
+Main, line 23: sName = "x"
+> u 9
+xa6 6
+Breakpoint
+Twice, line 9: Twice = sText & sText
+> hold
+> e 8 Private Sub Twice(sText As String)
+> e 9     sText = sText & sText
+> e 11 End Sub
+> apply
+byref.veb(27,23): error 1018: 'Twice' does not return a value
+Twice, line 9: sText = sText & sText
+> k
+* 0  Twice, line 9: sText = sText & sText
+  1  Main, line 27: Console.WriteLine Twice(sName) & " " & sName
+> n
+Twice, line 10: sText = "used"
+> n
+Twice, line 11: End Sub
+> n
+ used
+This procedure has errors, correct them to continue
+Main, line 28: Console.WriteLine Count(4)
+> n
+This procedure has errors, correct them to continue
+Main, line 28: Console.WriteLine Count(4)
+> e 27     Twice sName
+Main, line 28: Console.WriteLine Count(4)
+> c
+4
+The program has ended with exit code 0
+> 

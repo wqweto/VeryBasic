@@ -1,0 +1,82 @@
+Private m_lCalls As Long
+Private m_sLog As String
+Private Const MAX_LEVEL As Long = 3
+
+Private Function Power(ByVal dblBase As Double, ByVal lExponent As Long) As Double
+    m_lCalls = m_lCalls + 1
+    If lExponent = 0 Then
+        Power = 1
+    Else
+        Power = dblBase * Power(dblBase, lExponent - 1)
+    End If
+End Function
+
+Private Sub Tree(sText As String, ByVal lLevel As Long, lNodes As Long)
+    Dim lIdx As Long
+
+    lNodes = lNodes + 1
+    sText = sText & lLevel
+    If lLevel < MAX_LEVEL Then
+        For lIdx = 1 To 2
+            Tree sText, lLevel + 1, lNodes
+        Next
+    End If
+    sText = sText & "."
+End Sub
+
+Private Function Describe(ByVal vNumber As Long) As String
+    Dim sResult As String
+
+    If vNumber Mod 4 = 0 Then
+        sResult = "zero"
+    ElseIf vNumber Mod 4 < 3 Then
+        sResult = "small"
+        Swap sResult, "low"
+    Else
+        sResult = "big"
+    End If
+    Describe = sResult & vNumber
+End Function
+
+Private Sub Swap(sTarget As String, ByVal sValue As String)
+    Dim sOld As String
+
+    sOld = sTarget
+    sTarget = sValue & "/" & sOld
+End Sub
+
+Private Function CountDown(ByVal cyStart As Currency) As Long
+    Do While cyStart > 0
+        cyStart = cyStart - 1.25
+        CountDown = CountDown + 1
+        If CountDown > 6 Then
+            Exit Do
+        End If
+    Loop
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lJdx As Long
+    Dim lNodes As Long
+    Dim sText As String
+    Dim dblSum As Double
+
+    For lIdx = 1 To 4
+        dblSum = dblSum + Power(lIdx, 3) * 2 + Power(2, lIdx)
+        m_sLog = m_sLog & Describe(lIdx) & ";"
+        For lJdx = 3 To 1 Step -1
+            If lJdx = 2 Then
+                Swap m_sLog, Describe(lJdx + lIdx) & CountDown(lJdx)
+            End If
+        Next
+    Next
+    Tree sText, 1, lNodes
+    Console.WriteLine sText & " " & lNodes
+    Console.WriteLine m_sLog
+    Do
+        lNodes = lNodes - CountDown(lNodes) + 2
+        Console.WriteLine "Nodes " & lNodes
+    Loop Until lNodes < 3
+    Console.WriteLine dblSum & " " & m_lCalls & " " & CountDown(100)
+End Sub

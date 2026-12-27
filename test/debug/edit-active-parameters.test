@@ -1,0 +1,61 @@
+args: debug --inline calls.veb
+--- input
+b 4
+c
+b 4
+e 3 Private Function Square(ByVal sPrefix As String, ByVal lValue As Double) As String
+l
+k
+e 9     lTotal = lTotal + Square("1", lValue)
+n
+n
+l
+o
+l
+u 18
+l
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 4
+> c
+Breakpoint
+Square, line 4: m_lCount = m_lCount + 1
+> b 4
+> e 3 Private Function Square(ByVal sPrefix As String, ByVal lValue As Double) As String
+calls.veb(9,23): error 1014: Wrong number of arguments for 'Square'
+Square, line 4: m_lCount = m_lCount + 1
+> l
+  sPrefix As String = ""
+  lValue As Double = 1
+  Square As String = "0"
+> k
+* 0  Square, line 4: m_lCount = m_lCount + 1
+  1  AddTo, line 9: lTotal = lTotal + Square(lValue)
+  2  Main, line 18: AddTo lTotal, lIdx
+> e 9     lTotal = lTotal + Square("1", lValue)
+Square, line 4: m_lCount = m_lCount + 1
+> n
+Square, line 5: Square = lValue * lValue
+> n
+Square, line 6: End Function
+> l
+  sPrefix As String = ""
+  lValue As Double = 1
+  Square As String = "1"
+> o
+AddTo, line 10: End Sub
+> l
+  lTotal As Long = 1
+  lValue As Long = 1
+> u 18
+Breakpoint
+Main, line 18: AddTo lTotal, lIdx
+> l
+  lIdx As Long = 2
+  lTotal As Long = 1
+  sText As String = "1;"
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

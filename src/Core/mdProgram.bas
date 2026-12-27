@@ -30,10 +30,14 @@ Public Type UcsVariable
     Role                As Long
 End Type
 
+'--- Skip is set for the first statement after an Else or ElseIf on line SkipLine. It is the statement after
+'--- End If, where code from above that line continues
 Public Type UcsStatement
     Position            As Long
     Line                As Long
     Column              As Long
+    Skip                As Long
+    SkipLine            As Long
 End Type
 
 '--- slots are numbered from 0: parameters, then the result of a function, then other locals

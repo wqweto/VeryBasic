@@ -1,0 +1,95 @@
+args: debug --inline calls.veb
+--- input
+k
+n
+s
+s
+s
+k
+l
+f 1
+l
+? lTotal + 1
+f 2
+! sText = "x"
+l
+v
+o
+n
+b 19
+b
+c
+l
+c
+b 19
+u 21
+g 18
+n
+c
+k
+--- output
+Main, line 17: For lIdx = 1 To 5
+> k
+* 0  Main, line 17: For lIdx = 1 To 5
+> n
+Main, line 18: AddTo lTotal, lIdx
+> s
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> s
+Square, line 4: m_lCount = m_lCount + 1
+> s
+Square, line 5: Square = lValue * lValue
+> k
+* 0  Square, line 5: Square = lValue * lValue
+  1  AddTo, line 9: lTotal = lTotal + Square(lValue)
+  2  Main, line 18: AddTo lTotal, lIdx
+> l
+  lValue As Long = 1
+  Square As Long = 0
+> f 1
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> l
+  lTotal As Long = 0
+  lValue As Long = 1
+> ? lTotal + 1
+1
+> f 2
+Main, line 18: AddTo lTotal, lIdx
+> ! sText = "x"
+> l
+  lIdx As Long = 1
+  lTotal As Long = 0
+  sText As String = "x"
+> v
+  m_lCount As Long = 1
+> o
+AddTo, line 10: End Sub
+> n
+Main, line 19: sText = sText & lTotal & ";"
+> b 19
+> b
+  line 19: sText = sText & lTotal & ";"
+> c
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> l
+  lIdx As Long = 2
+  lTotal As Long = 5
+  sText As String = "x1;"
+> c
+Breakpoint
+Main, line 19: sText = sText & lTotal & ";"
+> b 19
+> u 21
+Breakpoint
+Main, line 21: Console.WriteLine sText & " calls " & m_lCount
+> g 18
+Main, line 18: AddTo lTotal, lIdx
+> n
+Main, line 19: sText = sText & lTotal & ";"
+> c
+x1;5;14;30;55;91; calls 6
+The program has ended with exit code 0
+> k
+The program is not running, r starts it
+> 

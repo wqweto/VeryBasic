@@ -1,0 +1,44 @@
+args: debug --inline calls.veb
+--- input
+b 5
+c
+b 5
+d 3 6
+k
+n
+n
+i 3 Private Function Square(ByVal lValue As Long) As Long
+i 4     Square = -lValue
+i 5 End Function
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 5
+> c
+Breakpoint
+Square, line 5: Square = lValue * lValue
+> b 5
+> d 3 6
+calls.veb(5,23): error 1010: 'Square' is not declared
+Square, deleted line
+> k
+* 0  Square, deleted line
+  1  AddTo, line 5: lTotal = lTotal + Square(lValue)
+  2  Main, line 14: AddTo lTotal, lIdx
+> n
+Square, deleted line
+> n
+This procedure has errors, correct them to continue
+AddTo, line 6: End Sub
+> i 3 Private Function Square(ByVal lValue As Long) As Long
+calls.veb(3,9): error 1022: 'End Function' is missing
+AddTo, line 7: End Sub
+> i 4     Square = -lValue
+calls.veb(3,9): error 1022: 'End Function' is missing
+AddTo, line 8: End Sub
+> i 5 End Function
+AddTo, line 9: End Sub
+> c
+1;-1;-4;-8;-13; calls 1
+The program has ended with exit code 0
+> 

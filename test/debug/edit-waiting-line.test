@@ -1,0 +1,51 @@
+args: debug --inline calls.veb
+--- input
+b 5
+c
+b 5
+e 9     lTotal = lTotal + Square(lValue) * 1000
+k
+n
+n
+n
+l
+e 18         AddTo lTotal, lIdx + 10
+o
+n
+n
+l
+--- output
+Main, line 17: For lIdx = 1 To 5
+> b 5
+> c
+Breakpoint
+Square, line 5: Square = lValue * lValue
+> b 5
+> e 9     lTotal = lTotal + Square(lValue) * 1000
+Square, line 5: Square = lValue * lValue
+> k
+* 0  Square, line 5: Square = lValue * lValue
+  1  AddTo, line 9: lTotal = lTotal + Square(lValue) * 1000
+  2  Main, line 18: AddTo lTotal, lIdx
+> n
+Square, line 6: End Function
+> n
+AddTo, line 10: End Sub
+> n
+Main, line 19: sText = sText & lTotal & ";"
+> l
+  lIdx As Long = 1
+  lTotal As Long = 1
+  sText As String = ""
+> e 18         AddTo lTotal, lIdx + 10
+Main, line 19: sText = sText & lTotal & ";"
+> o
+1;144001;313001;509001;734001; calls 5
+The program has ended with exit code 0
+> n
+The program is not running, r starts it
+> n
+The program is not running, r starts it
+> l
+The program is not running, r starts it
+> 

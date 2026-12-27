@@ -1,0 +1,75 @@
+args: debug --inline calls.veb
+--- input
+u 9
+e 3 Private Function Square(ByVal lValue As Long, ByVal lFactor As Long) As Long
+k
+n
+e 9     lTotal = lTotal + Square(lValue, 2)
+s
+l
+e 5     Square = lValue * lValue * lFactor
+e 8 Private Sub AddTo(ByVal lValue As Long, lTotal As Double, Extra As String)
+k
+o
+k
+l
+hold
+e 14     Dim lTotal As Double
+e 18         AddTo lIdx, lTotal, sText
+apply
+l
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 9
+Breakpoint
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> e 3 Private Function Square(ByVal lValue As Long, ByVal lFactor As Long) As Long
+calls.veb(9,23): error 1014: Wrong number of arguments for 'Square'
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> k
+* 0  AddTo, line 9: lTotal = lTotal + Square(lValue)
+  1  Main, line 18: AddTo lTotal, lIdx
+> n
+This procedure has errors, correct them to continue
+AddTo, line 9: lTotal = lTotal + Square(lValue)
+> e 9     lTotal = lTotal + Square(lValue, 2)
+AddTo, line 9: lTotal = lTotal + Square(lValue, 2)
+> s
+Square, line 4: m_lCount = m_lCount + 1
+> l
+  lValue As Long = 1
+  lFactor As Long = 2
+  Square As Long = 0
+> e 5     Square = lValue * lValue * lFactor
+Square, line 4: m_lCount = m_lCount + 1
+> e 8 Private Sub AddTo(ByVal lValue As Long, lTotal As Double, Extra As String)
+calls.veb(18,9): error 1014: Wrong number of arguments for 'AddTo'
+calls.veb(18,23): error 1015: ByRef argument type mismatch, 'Double' expected
+Square, line 4: m_lCount = m_lCount + 1
+> k
+* 0  Square, line 4: m_lCount = m_lCount + 1
+  1  AddTo, line 9: lTotal = lTotal + Square(lValue, 2)
+  2  Main, line 18: AddTo lTotal, lIdx
+> o
+AddTo, line 10: End Sub
+> k
+* 0  AddTo, line 10: End Sub
+  1  Main, line 18: AddTo lTotal, lIdx
+> l
+  lValue As Long = 1
+  lTotal As Double = 2
+  Extra As String = ""
+> hold
+> e 14     Dim lTotal As Double
+> e 18         AddTo lIdx, lTotal, sText
+> apply
+AddTo, line 10: End Sub
+> l
+  lValue As Long = 1
+  lTotal As Double = 2
+  Extra As String = ""
+> c
+2;10;28;60;110; calls 5
+The program has ended with exit code 0
+> 

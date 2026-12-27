@@ -1,0 +1,66 @@
+args: debug --inline errors.veb
+--- input
+c
+i 6     m_lDivisor = 3
+n
+g 6
+n
+o
+b 16
+c
+l
+f 1
+l
+e 13     Dim lIdx As Integer
+l
+b 16
+c
+e 22     Dim nSmall As Long
+c
+--- output
+Main, line 23: Console.WriteLine "Divide " & Divide(5)
+> c
+Error 11: Division by zero
+Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor
+> i 6     m_lDivisor = 3
+Divide, line 8: Divide = CLng(lValue & "1") \ m_lDivisor
+> n
+Error 11: Division by zero
+Divide, line 8: Divide = CLng(lValue & "1") \ m_lDivisor
+> g 6
+Divide, line 6: m_lDivisor = 3
+> n
+Divide, line 7: sText = "value " & lValue
+> o
+Divide 17
+Main, line 25: Fill sResult, 3
+> b 16
+> c
+Breakpoint
+Fill, line 16: sTarget = sTarget & lIdx * 11
+> l
+  sTarget As String = ""
+  lCount As Long = 3
+  lIdx As Long = 1
+> f 1
+Main, line 25: Fill sResult, 3
+> l
+  sResult As String = ""
+  nSmall As Integer = 0
+> e 13     Dim lIdx As Integer
+Fill, line 16: sTarget = sTarget & lIdx * 11
+> l
+  sTarget As String = ""
+  lCount As Long = 3
+  lIdx As Integer = 1
+> b 16
+> c
+112233
+Error 6: Overflow
+Main, line 28: nSmall = nSmall + 1
+> e 22     Dim nSmall As Long
+Main, line 28: nSmall = nSmall + 1
+> c
+32768
+The program has ended with exit code 0
+> 

@@ -1,0 +1,47 @@
+args: debug --inline byref.veb
+--- input
+u 4
+hold
+e 1 Private Function Change(sText As String, lValue As Long, ByVal dblValue As Double) As String
+e 6 End Function
+i 6     Change = "result"
+apply
+l
+n
+n
+n
+n
+n
+c
+--- output
+Main, line 23: sName = "x"
+> u 4
+Breakpoint
+Change, line 4: dblValue = dblValue * 2
+> hold
+> e 1 Private Function Change(sText As String, lValue As Long, ByVal dblValue As Double) As String
+> e 6 End Function
+> i 6     Change = "result"
+> apply
+Change, line 4: dblValue = dblValue * 2
+> l
+  sText As String = "xa"
+  lValue As Long = 6
+  dblValue As Double = 1.5
+  Change As String = ""
+> n
+Change, line 5: sText = sText & lValue
+> n
+Change, line 6: Change = "result"
+> n
+Change, line 7: End Function
+> n
+Main, line 27: Console.WriteLine sName & " " & lNumber
+> n
+xa6 6
+Main, line 28: Console.WriteLine Twice(sName) & " " & sName
+> c
+xa6xa6 used
+4
+The program has ended with exit code 0
+> 

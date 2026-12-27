@@ -1,0 +1,77 @@
+args: debug --inline byref.veb
+--- input
+b 10
+u 10
+hold
+d 8 11
+i 8 
+i 28 Private Function Twice(sText As String) As String
+i 29     Twice = sText & sText
+i 30     sText = "used"
+i 31 End Function
+apply
+k
+b
+p
+n
+c
+--- output
+Main, line 23: sName = "x"
+> b 10
+> u 10
+xa6 6
+Breakpoint
+Twice, line 10: sText = "used"
+> hold
+> d 8 11
+> i 8 
+> i 28 Private Function Twice(sText As String) As String
+> i 29     Twice = sText & sText
+> i 30     sText = "used"
+> i 31 End Function
+> apply
+Twice, line 30: sText = "used"
+> k
+* 0  Twice, line 30: sText = "used"
+  1  Main, line 24: Console.WriteLine Twice(sName) & " " & sName
+> b
+  line 30: sText = "used"
+> p
+      1  Private Sub Change(sText As String, lValue As Long, ByVal dblValue As Double)
+      2      sText = sText & "a"
+      3      lValue = lValue + 1
+      4      dblValue = dblValue * 2
+      5      sText = sText & lValue
+      6  End Sub
+      7  
+      8  
+      9  
+     10  Private Function Count(ByVal lLevel As Long) As Long
+     11      If lLevel > 0 Then
+     12          Count = Count(lLevel - 1) + 1
+     13      End If
+     14  End Function
+     15  
+     16  Sub Main()
+     17      Dim sName As String
+     18      Dim lNumber As Long
+     19  
+     20      sName = "x"
+     21      lNumber = 5
+     22      Change sName, lNumber, 1.5
+     23      Console.WriteLine sName & " " & lNumber
+     24      Console.WriteLine Twice(sName) & " " & sName
+     25      Console.WriteLine Count(4)
+     26  End Sub
+     27  
+     28  Private Function Twice(sText As String) As String
+     29      Twice = sText & sText
+>*   30      sText = "used"
+     31  End Function
+> n
+Twice, line 31: End Function
+> c
+xa6xa6 used
+4
+The program has ended with exit code 0
+> 

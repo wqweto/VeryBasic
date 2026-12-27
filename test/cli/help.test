@@ -4,9 +4,11 @@ Usage: veb <command> [file]
 
 Commands:
   run       Runs a program
+  debug     Runs a program in the debugger
   check     Reports errors without running
   disasm    Shows the bytecode
   help      Shows this text
   version   Shows the version
 
 Without a file the commands use main.veb in the current folder
+With debug --inline the program uses the same console as the debugger

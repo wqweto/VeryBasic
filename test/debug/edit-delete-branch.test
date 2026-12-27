@@ -1,0 +1,51 @@
+args: debug --inline branches.veb
+--- input
+u 4
+d 4
+u 5
+e 5             '--- nothing
+u 8
+hold
+d 8
+i 8         Console.WriteLine "new two"
+apply
+n
+u 11
+d 11
+c
+--- output
+Main, line 19: Check 1, 1
+> u 4
+Breakpoint
+Check, line 4: Console.WriteLine "both"
+> d 4
+Check, line 14: Console.WriteLine "after"
+> u 5
+after
+Breakpoint
+Check, line 5: Console.WriteLine "first"
+> e 5             '--- nothing
+Check, line 14: Console.WriteLine "after"
+> u 8
+after
+Breakpoint
+Check, line 8: Console.WriteLine "two"
+> hold
+> d 8
+> i 8         Console.WriteLine "new two"
+> apply
+Check, line 8: Console.WriteLine "new two"
+> n
+new two
+Check, line 14: Console.WriteLine "after"
+> u 11
+after
+Breakpoint
+Check, line 11: Console.WriteLine "other"
+> d 11
+Check, line 11: Console.WriteLine "end of other"
+> c
+end of other
+after
+The program has ended with exit code 0
+> 

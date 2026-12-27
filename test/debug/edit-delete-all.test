@@ -1,0 +1,28 @@
+args: debug --inline calls.veb
+--- input
+u 5
+d 1 999
+k
+v
+n
+c
+--- output
+Main, line 17: For lIdx = 1 To 5
+> u 5
+Breakpoint
+Square, line 5: Square = lValue * lValue
+> d 1 999
+calls.veb(1,1): error 1023: The program has no Main
+Square, deleted line
+> k
+* 0  Square, deleted line
+  1  AddTo, deleted line
+  2  Main, deleted line
+> v
+  m_lCount As Long = 1
+> n
+Square, deleted line
+> c
+1;5;14;30;55; calls 5
+The program has ended with exit code 0
+> 

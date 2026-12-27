@@ -1,0 +1,37 @@
+args: debug --inline branches.veb
+--- input
+u 13
+hold
+d 13
+i 12         Console.WriteLine "end of other"
+apply
+n
+d 12
+c
+--- output
+Main, line 19: Check 1, 1
+> u 13
+both
+after
+first
+after
+two
+after
+other
+Breakpoint
+Check, line 13: Console.WriteLine "end of other"
+> hold
+> d 13
+> i 12         Console.WriteLine "end of other"
+> apply
+Check, line 12: Console.WriteLine "end of other"
+> n
+end of other
+Check, line 13: Console.WriteLine "other"
+> d 12
+Check, line 12: Console.WriteLine "other"
+> c
+other
+after
+The program has ended with exit code 0
+> 
