@@ -1195,8 +1195,16 @@ Private Function pvGetClassName(vValue As Variant) As String
         Exit Function
     End If
 #End If
-    pvGetClassName = "Object"
     lpObject = ObjPtr(oObject)
+    '--- a Variant can have an object without IDispatch
+    pvSetId uObject, &H20400, 0, &HC0, &H46000000
+    If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(uObject), VarPtr(lpProvide)) < 0 Or lpProvide = 0 Then
+        pvGetClassName = "Unknown"
+        Exit Function
+    End If
+    CallInterface lpProvide, IDX_RELEASE
+    lpProvide = 0
+    pvGetClassName = "Object"
     '--- IProvideClassInfo
     pvSetId uObject, &HB196B283, &H101ABAB4, &HAA009CB6, &H71D3400
     If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(uObject), VarPtr(lpProvide)) >= 0 And lpProvide <> 0 Then
