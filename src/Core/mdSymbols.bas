@@ -411,12 +411,19 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                         lFound = 0
                     End If
                 End If
-                If lFound <> 0 Then
-                    If FindSymbol <> 0 And lNode <> 0 Then
+                If lFound <> 0 And FindSymbol <> 0 Then
+                    '--- a name of the library comes after those of the program
+                    If g_aUnits(lIdx).IsLibrary And Not g_aUnits(g_aSymbols(FindSymbol).Unit).IsLibrary Then
+                        lFound = 0
+                    ElseIf Not g_aUnits(lIdx).IsLibrary And g_aUnits(g_aSymbols(FindSymbol).Unit).IsLibrary Then
+                        FindSymbol = 0
+                    ElseIf lNode <> 0 Then
                         ReportError ucsErrAmbiguousName, lNode, Param:=GetNameText(lName)
                         FindSymbol = 0
                         Exit Function
                     End If
+                End If
+                If lFound <> 0 Then
                     FindSymbol = lFound
                 End If
             End If
@@ -645,12 +652,13 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
                 lRank = 1
             End If
         ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
-            lRank = 2
+            lRank = 3
         ElseIf g_eClass <> ucsTypNone And g_aSymbols(lSymbol).Owner = g_eClass Then
             '--- in another part of the class
-            lRank = 2
+            lRank = 3
         ElseIf g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared Then
-            lRank = 1
+            '--- the library comes after the files of the program
+            lRank = IIf(g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary, 1, 2)
         End If
         If lRank > lBest Then
             FindTypeSymbol = lSymbol
@@ -701,6 +709,9 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
         End If
         If lSymbol <> 0 Then
             ResolveType = g_aSymbols(lSymbol).DataType
+            If IsObjectAlias(ResolveType) Then
+                ResolveType = ucsTypObj
+            End If
         ElseIf lUnit = 0 Then
             If lPrefix <> 0 Then
                 lLibrary = FindTypeLibrary(GetNameText(lPrefix))
@@ -895,6 +906,45 @@ Public Function HasBaseType(ByVal eType As UcsDataTypeEnum, ByVal eBase As UcsDa
         HasBaseType = (eType = eBase)
         lIdx = lIdx + 1
     Loop
+End Function
+
+'--- True if Attribute VB_Base is "Object". Variables of this class are for all objects, with members found at run time
+Public Function IsObjectAlias(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetKind(eType) = ucsKndClass Then
+        If m_aTypeData(eType).BaseName <> 0 Then
+            IsObjectAlias = (LCase$(GetNameText(m_aTypeData(eType).BaseName)) = "object")
+        End If
+    End If
+End Function
+
+'--- the nodes of the events of a class and of the objects that VB_Base names. One name is there only once
+Public Function GetClassEvents(ByVal eType As UcsDataTypeEnum) As Collection
+    Dim lIdx            As Long
+    Dim sNames          As String
+    Dim cMembers        As Collection
+    Dim vElem           As Variant
+    Dim lNode           As Long
+    Dim lSymbol         As Long
+
+    Set GetClassEvents = New Collection
+    sNames = " "
+    For lIdx = 0 To LNG_MAX_BASES
+        Set cMembers = GetClassMembers(eType)
+        For Each vElem In cMembers
+            lNode = vElem
+            If g_uTree.Nodes(lNode).Kind = ucsNodEvent And g_uTree.Nodes(lNode).Symbol <> 0 Then
+                If InStr(sNames, " " & g_uTree.Nodes(lNode).NameId & " ") = 0 Then
+                    sNames = sNames & g_uTree.Nodes(lNode).NameId & " "
+                    GetClassEvents.Add lNode
+                End If
+            End If
+        Next
+        lSymbol = FindBaseField(eType)
+        If lSymbol = 0 Then
+            Exit For
+        End If
+        eType = g_aSymbols(lSymbol).DataType
+    Next
 End Function
 
 '--- the nodes in all parts of a class

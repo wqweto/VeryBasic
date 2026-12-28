@@ -1859,6 +1859,10 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                 For lIdx = 1 To .InterfaceCount
                     .Interfaces(lIdx) = uMaps.Types(.Interfaces(lIdx))
                 Next
+                .BaseField = 0
+                If uProgram.Types(eType).BaseField <> 0 Then
+                    .BaseField = pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(uProgram.Types(eType).BaseField).Name)
+                End If
                 .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)
             End With

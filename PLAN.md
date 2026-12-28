@@ -147,7 +147,7 @@ What is new compared to a `.bas` file:
 
 ### 4.2 Import
 
-- `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`.
+- `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`. A name of the program comes before the same name in the standard library.
 - `Import "file.veb" As Tools` makes them visible only through the prefix, and only in the importing file.
 - Paths are relative to the importing file. A file is loaded once, however many times it is imported, and two files may import each other.
 - `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants, the calls themselves go through `IDispatch`. Interfaces without `IDispatch` and UDTs from type libraries are not supported, and `Implements` accepts only classes of the program.
@@ -259,7 +259,7 @@ Parameters and results of callbacks:
 
 `Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
 
-`Attribute VB_Base = "Form"` in a class names a variable of the class that holds an object of the program. The members of that object can then be used like those of the class: `Caption` alone means `Form.Caption`, `oEdit.Caption` works from outside, and the object can be passed where the type of the variable is expected. Names of the class itself come first. This is how a form gets the members that every form has, without inheritance.
+`Attribute VB_Base = "Form"` in a class names a variable of the class that holds an object of the program. The members of that object can then be used like those of the class: `Caption` alone means `Form.Caption`, `oEdit.Caption` works from outside, and the object can be passed where the type of the variable is expected. Names of the class itself come first. The events of the object are also those of the class, and late calls find its members too. This is how a form gets the members that every form has, without inheritance. `Attribute VB_Base = "Object"` makes the class another name for `Object`, as `Control` is in VB6.
 
 `Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
 

@@ -2604,8 +2604,8 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         If lpObject <> 0 Then
             If LenB(g_aTypes(lOperand).InterfaceId) <> 0 And Not IsOwnObject(lpObject) Then
                 eError = CastExternal(lOperand, lTop)
-            ElseIf Not IsInstance(lpObject, lOperand) Then
-                eError = ucsErrTypeMismatch
+            Else
+                eError = CastInstance(lOperand, lTop)
             End If
         End If
         lPos = lPos + IIf(eError = ucsErrNone, 2, 0)
@@ -3078,11 +3078,12 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     Dim eError          As UcsErrorEnum
     Dim lOldTop         As Long
 
-    eType = GetObjectType(lpObject)
     lKinds = g_aLateCalls(lCall).Kind
     If eOpcode <> ucsOpcLateStore Then
         lKinds = ucsMbrMethod Or ucsMbrGet
     End If
+    lpObject = pvFindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
+    eType = GetObjectType(lpObject)
     If LenB(g_aLateCalls(lCall).Interface) <> 0 Then
         lMethod = FindImplementation(eType, g_aLateCalls(lCall).Interface, g_aLateCalls(lCall).Name, lKinds)
     End If
@@ -3148,6 +3149,29 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
         lTop = lOldTop
     End If
     pvCallMember = eError
+End Function
+
+'--- the object that has the member, this one or one that VB_Base names
+Private Function pvFindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKinds As Long) As LongPtr
+    Dim lpFound         As LongPtr
+    Dim eType           As UcsDataTypeEnum
+
+    pvFindOwner = lpObject
+    lpFound = lpObject
+    Do While lpFound <> 0
+        eType = GetObjectType(lpFound)
+        If LenB(sName) <> 0 Then
+            If FindField(eType, sName) <> 0 Then
+                pvFindOwner = lpFound
+                Exit Do
+            End If
+        End If
+        If FindMethod(eType, sName, lKinds) <> 0 Then
+            pvFindOwner = lpFound
+            Exit Do
+        End If
+        lpFound = GetBaseObject(lpFound)
+    Loop
 End Function
 
 '--- the member has no parameters, so the arguments are for the default member of the object that it gives
@@ -3403,12 +3427,24 @@ Private Function pvNeedsCast(ByVal eType As UcsDataTypeEnum, ByVal lHolder As Lo
             ReleaseReference lpFound
             pvNeedsCast = (lpFound <> lpObject)
         End If
+    ElseIf GetTypeKind(g_aTypes, eType) = ucsKndClass Then
+        lpObject = g_uMem.Longs(g_uMem.Longs(lHolder + 2) \ 4)
+        If lpObject <> 0 Then
+            pvNeedsCast = Not IsInstance(lpObject, eType)
+        End If
     End If
 End Function
 
 '--- an object that comes as IDispatch
 Private Function pvCastArgument(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
-    If GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+    If GetTypeKind(g_aTypes, eType) = ucsKndClass Then
+        If g_uMem.Longs(lTop) <> 0 Then
+            pvCastArgument = CastInstance(eType, lTop)
+            If pvCastArgument <> ucsErrNone Then
+                ReleaseReference g_uMem.Longs(lTop)
+            End If
+        End If
+    ElseIf GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
         If g_uMem.Longs(lTop) <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
             pvCastArgument = CastExternal(eType, lTop)
             If pvCastArgument <> ucsErrNone Then

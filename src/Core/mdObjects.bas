@@ -281,6 +281,38 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
     End If
 End Function
 
+'--- the object in the field that Attribute VB_Base names, 0 if there is none
+Public Function GetBaseObject(ByVal lpObject As LongPtr) As LongPtr
+    Dim eType           As UcsDataTypeEnum
+
+    If IsOwnObject(lpObject) Then
+        eType = GetObjectType(lpObject)
+        If g_aTypes(eType).BaseField <> 0 Then
+            GetBaseObject = g_uMem.Longs(GetFieldAddress(lpObject, eType, g_aTypes(eType).BaseField) \ 4)
+        End If
+    End If
+End Function
+
+'--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names
+Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+    Dim lpFound         As LongPtr
+
+    lpFound = g_uMem.Longs(lTop)
+    Do While lpFound <> 0
+        If IsInstance(lpFound, eType) Then
+            Exit Do
+        End If
+        lpFound = GetBaseObject(lpFound)
+    Loop
+    If lpFound = 0 Then
+        CastInstance = ucsErrTypeMismatch
+    ElseIf lpFound <> g_uMem.Longs(lTop) Then
+        AddReference lpFound
+        ReleaseReference g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop) = lpFound
+    End If
+End Function
+
 '--- another interface of an external object, with a reference of its own. 0 if there is none
 Public Function QueryObject(ByVal lpObject As LongPtr, sInterfaceId As String) As LongPtr
     Dim lpFound         As LongPtr

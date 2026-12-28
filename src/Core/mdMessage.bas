@@ -201,6 +201,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         For lIdx = 1 To .InterfaceCount
             AddLong uMessage, .Interfaces(lIdx)
         Next
+        AddLong uMessage, .BaseField
         AddLong uMessage, .Initialize
         AddLong uMessage, .Terminate
         AddText uMessage, .ClassId
@@ -368,6 +369,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         For lIdx = 1 To .InterfaceCount
             .Interfaces(lIdx) = ReadLong(uMessage)
         Next
+        .BaseField = ReadLong(uMessage)
         .Initialize = ReadLong(uMessage)
         .Terminate = ReadLong(uMessage)
         .ClassId = ReadText(uMessage)

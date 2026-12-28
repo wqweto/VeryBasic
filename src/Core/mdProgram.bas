@@ -83,7 +83,8 @@ End Type
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
 '--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
 '--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared.
-'--- Interfaces has the types that a class implements. IsExposed and IsNotCreatable are for the classes of a DLL
+'--- Interfaces has the types that a class implements, BaseField is the field that Attribute VB_Base names. IsExposed
+'--- and IsNotCreatable are for the classes of a DLL
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -105,6 +106,7 @@ Public Type UcsTypeInfo
     MethodCount         As Long
     Interfaces()        As Long
     InterfaceCount      As Long
+    BaseField           As Long
     Initialize          As Long
     Terminate           As Long
     ClassId             As String

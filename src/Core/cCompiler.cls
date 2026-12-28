@@ -1117,12 +1117,10 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
                     lIdx = lIdx + 1
                 Loop
             Else
-                Set cMembers = GetClassMembers(g_uOutput.Types(eSink).ElementType)
+                Set cMembers = GetClassEvents(g_uOutput.Types(eSink).ElementType)
                 For Each vElem In cMembers
                     lEvent = vElem
-                    If g_uTree.Nodes(lEvent).Kind = ucsNodEvent And g_uTree.Nodes(lEvent).Symbol <> 0 Then
-                        pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
-                    End If
+                    pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
                 Next
             End If
         End If
@@ -1433,7 +1431,7 @@ Private Sub pvCheckBases()
     For lNode = 1 To g_uTree.NodeCount
         If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
             If LCase$(GetNodeName(lNode)) = "vb_base" And g_uTree.Nodes(lNode).DataType >= LNG_TYPE_FIRST Then
-                If FindBaseField(g_uTree.Nodes(lNode).DataType) = 0 Then
+                If FindBaseField(g_uTree.Nodes(lNode).DataType) = 0 And Not IsObjectAlias(g_uTree.Nodes(lNode).DataType) Then
                     ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object of the program"
                 End If
             End If
@@ -1443,10 +1441,15 @@ End Sub
 
 Private Sub pvCompleteClasses()
     Dim lIdx            As Long
+    Dim lSymbol         As Long
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndClass Then
             CalcLayout g_uOutput.Types, lIdx
+            lSymbol = FindBaseField(lIdx)
+            If lSymbol <> 0 Then
+                g_uOutput.Types(lIdx).BaseField = g_aSymbols(lSymbol).Index
+            End If
         End If
     Next
 End Sub

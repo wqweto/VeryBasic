@@ -1,0 +1,123 @@
+'--- events, late calls and conversions reach the object that Attribute VB_Base names
+Option Explicit
+
+'--- a variable of this type is for any object
+Public Class Control
+    Attribute VB_Base = "Object"
+End Class
+
+Public Class cBase
+    Public Name As String
+
+    Public Event Click()
+    Public Event Move(ByVal X As Long)
+    Public Event Change()
+
+    Public Sub Hit(ByVal X As Long)
+        RaiseEvent Click
+        RaiseEvent Move(X)
+        RaiseEvent Change
+    End Sub
+
+    Public Property Get Twice(ByVal X As Long) As Long
+        Twice = 2 * X
+    End Property
+End Class
+
+Public Class cMiddle
+    Private WithEvents Base As cBase
+    Attribute VB_Base = "Base"
+
+    Public Event Done()
+
+    Private Sub Class_Initialize()
+        Set Base = New cBase
+    End Sub
+
+    Private Sub Base_Click()
+        RaiseEvent Done
+    End Sub
+End Class
+
+Public Class cBox
+    Private Middle As cMiddle
+    Attribute VB_Base = "Middle"
+
+    Public Event Change(Text As String)
+    Public Text As String
+
+    Public Sub Enter(sText As String)
+        Text = sText
+        RaiseEvent Change(sText)
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set Middle = New cMiddle
+    End Sub
+End Class
+
+Private WithEvents m_oBox As cBox
+Private WithEvents m_oItems() As cBox
+
+Private Sub m_oBox_Click()
+    Console.WriteLine "click"
+End Sub
+
+Private Sub m_oBox_Done()
+    Console.WriteLine "done"
+End Sub
+
+Private Sub m_oBox_Move(ByVal X As Long)
+    Console.WriteLine "move " & X
+End Sub
+
+'--- the event of the box, not the one of its base
+Private Sub m_oBox_Change(Text As String)
+    Console.WriteLine "change " & Text
+End Sub
+
+Private Sub m_oItems_Click(Index As Integer)
+    Console.WriteLine "item " & Index & " " & m_oItems(Index).Name
+End Sub
+
+Private Sub Rename(ByVal oBase As cBase, ByVal sName As String)
+    oBase.Name = sName
+End Sub
+
+Sub Main()
+    Dim lIdx            As Long
+    Dim oControl        As Control
+    Dim cItems            As New Collection
+    Dim oBase           As cBase
+    Dim oAny            As Object
+
+    Set m_oBox = New cBox
+    m_oBox.Hit 5
+    m_oBox.Enter "abc"
+    ReDim m_oItems(1 To 2) As cBox
+    For lIdx = 1 To 2
+        Set m_oItems(lIdx) = New cBox
+        cItems.Add m_oItems(lIdx)
+    Next
+    cItems.Add New cMiddle
+    lIdx = 0
+    For Each oControl In cItems
+        lIdx = lIdx + 1
+        oControl.Name = "n" & lIdx
+        Console.WriteLine oControl.Name & " " & TypeName(oControl) & " " & (TypeOf oControl Is cBox) & " " & oControl.Twice(lIdx)
+        oControl.Hit lIdx
+    Next
+    Set oAny = m_oItems(2)
+    Rename oAny, "renamed"
+    Set oBase = oAny
+    Console.WriteLine oBase.Name & " " & m_oItems(2).Name
+    Set oControl = oBase
+    Console.WriteLine TypeName(oControl)
+    On Error Resume Next
+    Set oAny = cItems
+    Set oBase = oAny
+    Console.WriteLine Err.Number
+    Err.Clear
+    oControl.Missing
+    Console.WriteLine Err.Number
+End Sub

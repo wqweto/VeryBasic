@@ -1,0 +1,15 @@
+args: run base-events.veb
+--- output
+done
+click
+move 5
+change abc
+n1 cBox True 2
+item 1 n1
+n2 cBox True 4
+item 2 n2
+n3 cMiddle False 6
+renamed renamed
+cBase
+13
+438

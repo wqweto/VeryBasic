@@ -225,8 +225,13 @@ Public Function FindEventHandler(ByVal lpSource As LongPtr, ByVal lEvent As Long
     For lIdx = 1 To m_lConnections
         If m_aConnections(lIdx).Serial > lLimit Then
             Exit For
-        ElseIf m_aConnections(lIdx).Serial > lSerial And m_aConnections(lIdx).Source = lpSource Then
+        ElseIf m_aConnections(lIdx).Serial > lSerial And (m_aConnections(lIdx).Source = lpSource Or pvHasBase(m_aConnections(lIdx).DataType)) Then
             lMethod = pvFindMethod(m_aConnections(lIdx).DataType, lEvent)
+            If lMethod <> 0 And m_aConnections(lIdx).Source <> lpSource Then
+                If Not pvIsBaseOf(m_aConnections(lIdx).Source, lpSource) Then
+                    lMethod = 0
+                End If
+            End If
             If lMethod <> 0 Then
                 lSerial = m_aConnections(lIdx).Serial
                 lProcedure = g_aTypes(m_aConnections(lIdx).DataType).Methods(lMethod).Procedure
@@ -238,6 +243,20 @@ Public Function FindEventHandler(ByVal lpSource As LongPtr, ByVal lEvent As Long
             End If
         End If
     Next
+End Function
+
+Private Function pvHasBase(ByVal eType As UcsDataTypeEnum) As Boolean
+    If g_aTypes(eType).ElementType >= LNG_TYPE_FIRST Then
+        pvHasBase = (g_aTypes(g_aTypes(eType).ElementType).BaseField <> 0)
+    End If
+End Function
+
+'--- the events of the object that VB_Base names are also those of the one that has it
+Private Function pvIsBaseOf(ByVal lpObject As LongPtr, ByVal lpBase As LongPtr) As Boolean
+    Do While lpObject <> 0 And Not pvIsBaseOf
+        lpObject = GetBaseObject(lpObject)
+        pvIsBaseOf = (lpObject = lpBase)
+    Loop
 End Function
 
 Private Function pvFindMethod(ByVal eType As UcsDataTypeEnum, ByVal lEvent As Long) As Long
