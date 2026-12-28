@@ -24,7 +24,7 @@ Private Const SELFREG_E_CLASS               As Long = &H80040201
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function SHDeleteKey Lib "shlwapi" Alias "SHDeleteKeyW" (ByVal hKey As LongPtr, ByVal pszSubKey As LongPtr) As Long
 Private Declare Function SHSetValue Lib "shlwapi" Alias "SHSetValueW" (ByVal hKey As LongPtr, ByVal pszSubKey As LongPtr, ByVal pszValue As LongPtr, ByVal dwType As Long, ByVal pvData As LongPtr, ByVal cbData As Long) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables

@@ -46,6 +46,12 @@ End Type
 
 Private Const CC_STDCALL                    As Long = 4
 Private Const VT_I4                         As Integer = 3
+'--- an argument, which is a number or an address
+#If Win64 Then
+Private Const VT_ARGUMENT                   As Integer = 20
+#Else
+Private Const VT_ARGUMENT                   As Integer = VT_I4
+#End If
 '--- places in the tables of interfaces
 Public Const IDX_QUERY_INTERFACE            As Long = 0
 Public Const IDX_ADD_REF                    As Long = 1
@@ -92,7 +98,7 @@ Private Const IDX_GET_DESCRIPTION           As Long = 5
 Private Const IDX_GET_HELP_FILE             As Long = 6
 Private Const IDX_GET_HELP_CONTEXT          As Long = 7
 
-Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As Long, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, pvargResult As Variant) As Long
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, pvargResult As Variant) As Long
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpszCLSID As LongPtr, ByVal lpclsid As LongPtr) As Long
 Private Declare Function GetErrorInfo Lib "oleaut32" (ByVal dwReserved As Long, lpError As LongPtr) As Long
 Private Declare Function GetUserDefaultLCID Lib "kernel32" () As Long
@@ -130,8 +136,8 @@ Public g_aLateCalls()               As UcsLateCallType
 Private m_lLateCalls                As Long
 Private m_lpCollection              As LongPtr
 Private m_aNextTypes(0 To 2)        As Integer
-Private m_aNextValues(0 To 11)      As Long
-Private m_aNextPointers(0 To 2)     As Long
+Private m_aNextValues(0 To 2)       As Variant
+Private m_aNextPointers(0 To 2)     As LongPtr
 
 '=========================================================================
 ' Functions
@@ -144,10 +150,10 @@ Public Sub InitLateCalls()
     ReDim g_aLateCalls(0 To 16) As UcsLateCallType
     m_lLateCalls = 0
     Set cEmpty = New Collection
-    m_lpCollection = g_uMem.Longs(ObjPtr(cEmpty) \ 4)
+    m_lpCollection = g_uMem.Pointers(ObjPtr(cEmpty) \ 4)
     For lIdx = 0 To UBound(m_aNextTypes)
-        m_aNextTypes(lIdx) = VT_I4
-        m_aNextPointers(lIdx) = VarPtr(m_aNextValues(LNG_SLOT * lIdx))
+        m_aNextTypes(lIdx) = VT_ARGUMENT
+        m_aNextPointers(lIdx) = VarPtr(m_aNextValues(lIdx))
     Next
 End Sub
 
@@ -211,11 +217,11 @@ Public Function GetCollectionTable() As LongPtr
 End Function
 
 '--- the most used object from outside. A call that does not look for names is several times faster
-Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsCollectionEnum, ByVal lCount As Long, ByVal lFirst As Long) As UcsErrorEnum
+Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsCollectionEnum, ByVal lCount As Long, ByVal lFirst As LongPtr) As UcsErrorEnum
     Const VT_BYREF      As Long = &H4000
     Dim vResult         As Variant
-    Dim lIdx            As Long
-    Dim lTarget         As Long
+    Dim lIdx            As LongPtr
+    Dim lTarget         As LongPtr
 
     On Error GoTo EH
     '--- an argument that is left out or refers to a variable has to come itself, not in a Variant that refers to it
@@ -230,7 +236,7 @@ Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsColl
         End If
     Next
     With g_uMem
-        lIdx = lFirst \ 4 + 1
+        lIdx = lFirst \ LNG_SLOT + 1
         Select Case eMember
         Case ucsColItem
             pvTakeVariant vResult, cItems.Item(.Variants(lIdx))
@@ -252,7 +258,7 @@ Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsColl
         End Select
     End With
     ReleaseVariant lFirst
-    pvTakeVariant g_uMem.Variants(lFirst \ 4), vResult
+    pvTakeVariant g_uMem.Variants(lFirst \ LNG_SLOT), vResult
     Exit Function
 EH:
     pvCallCollection = Err.Number
@@ -265,12 +271,12 @@ Private Sub pvTakeVariant(vTarget As Variant, vValue As Variant)
 End Sub
 
 '--- the object is in the slot lFirst, the arguments behind it. The result replaces the object
-Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsErrorEnum
+Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As LongPtr) As UcsErrorEnum
     Dim oObject         As Object
     Dim lIdx            As Long
     Dim vResult         As Variant
     Dim aArgs()         As Variant
-    Dim aNames()        As Long
+    Dim aNames()        As LongPtr
     Dim aIds()          As Long
     Dim hResult         As Long
 
@@ -279,12 +285,12 @@ Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsEr
         InvokeObject = ucsErrObjectRequired
         Exit Function
     End If
-    If g_aLateCalls(lCall).Collection <> 0 And g_uMem.Longs(ObjPtr(oObject) \ 4) = m_lpCollection Then
+    If g_aLateCalls(lCall).Collection <> 0 And g_uMem.Pointers(ObjPtr(oObject) \ 4) = m_lpCollection Then
         InvokeObject = pvCallCollection(oObject, g_aLateCalls(lCall).Collection, g_aLateCalls(lCall).ArgCount, lFirst)
         Exit Function
     End If
     With g_aLateCalls(lCall)
-        ReDim aNames(0 To .NamedCount) As Long
+        ReDim aNames(0 To .NamedCount) As LongPtr
         ReDim aIds(0 To .NamedCount) As Long
         aNames(0) = StrPtr(.Name)
         For lIdx = 1 To .NamedCount
@@ -322,7 +328,7 @@ Private Function pvHasDispatch(ByVal lpObject As LongPtr) As Boolean
 End Function
 
 '--- the object of a Variant, Nothing if it is without IDispatch
-Private Function pvGetDispatch(ByVal lTop As Long) As Object
+Private Function pvGetDispatch(ByVal lTop As LongPtr) As Object
     Dim lpFound         As LongPtr
 
     If IsVariantUnknown(lTop) Then
@@ -335,7 +341,7 @@ Private Function pvGetDispatch(ByVal lTop As Long) As Object
 End Function
 
 '--- an object is replaced by the value of its default member. One without IDispatch stays
-Public Function TakeDefaultValue(ByVal lTop As Long) As UcsErrorEnum
+Public Function TakeDefaultValue(ByVal lTop As LongPtr) As UcsErrorEnum
     Dim oObject         As Object
     Dim aArgs(0 To 0)   As Variant
     Dim aIds(0 To 0)    As Long
@@ -357,7 +363,7 @@ End Function
 '--- CallByName. The arguments are Variants in an array
 Public Function InvokeByName(ByVal lpObject As LongPtr, sName As String, ByVal eKind As UcsMemberEnum, ByVal lpArray As LongPtr, vResult As Variant) As UcsErrorEnum
     Dim oObject         As Object
-    Dim aNames(0 To 0)  As Long
+    Dim aNames(0 To 0)  As LongPtr
     Dim aIds(0 To 0)    As Long
     Dim hResult         As Long
     Dim lCount          As Long
@@ -392,25 +398,27 @@ End Function
 Public Function CallInterface(ByVal lpObject As LongPtr, ByVal lIndex As Long, ParamArray Args() As Variant) As Long
     Dim aValues()       As Variant
     Dim aTypes()        As Integer
-    Dim aPointers()     As Long
+    Dim aPointers()     As LongPtr
     Dim lIdx            As Long
+    Dim lpValue         As LongPtr
     Dim vResult         As Variant
 
     ReDim aValues(0 To UBound(Args) + 1) As Variant
     ReDim aTypes(0 To UBound(Args) + 1) As Integer
-    ReDim aPointers(0 To UBound(Args) + 1) As Long
+    ReDim aPointers(0 To UBound(Args) + 1) As LongPtr
     For lIdx = 0 To UBound(Args)
-        aValues(lIdx) = CLng(Args(lIdx))
-        aTypes(lIdx) = VT_I4
+        lpValue = Args(lIdx)
+        aValues(lIdx) = lpValue
+        aTypes(lIdx) = VT_ARGUMENT
         aPointers(lIdx) = VarPtr(aValues(lIdx))
     Next
-    CallInterface = DispCallFunc(lpObject, lIndex * 4, CC_STDCALL, VT_I4, UBound(Args) + 1, VarPtr(aTypes(0)), VarPtr(aPointers(0)), vResult)
+    CallInterface = DispCallFunc(lpObject, lIndex * LenB(lpObject), CC_STDCALL, VT_I4, UBound(Args) + 1, VarPtr(aTypes(0)), VarPtr(aPointers(0)), vResult)
     If CallInterface = 0 Then
         CallInterface = vResult
     End If
 End Function
 
-Private Function pvGetMemberIds(oObject As Object, aNames() As Long, ByVal lCount As Long, aIds() As Long) As Long
+Private Function pvGetMemberIds(oObject As Object, aNames() As LongPtr, ByVal lCount As Long, aIds() As Long) As Long
     Dim aIid(0 To 3)    As Long
 
     pvGetMemberIds = CallInterface(ObjPtr(oObject), IDX_GET_IDS_OF_NAMES, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
@@ -560,14 +568,14 @@ End Function
 
 '--- For Each. The slot holds an array by reference and the index of the next element, or an enumerator
 
-Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEnum
+Public Function StartEach(ByVal lSlot As LongPtr, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpVariable      As LongPtr
     Dim lpObject        As LongPtr
 
     ReleaseVariant lSlot
     ReleaseVariant lSlot + 2 * LNG_SLOT
     If GetVariantArray(GetVariantTarget(lTop * 4) \ 4, lpVariable) Then
-        If g_uMem.Longs(lpVariable \ 4) = 0 Then
+        If g_uMem.Pointers(lpVariable \ 4) = 0 Then
             StartEach = ucsErrLoopNotStarted
         ElseIf lpVariable = (lTop + LNG_VARIANT_DATA) * 4 Then
             '--- the array belongs to the loop
@@ -600,15 +608,15 @@ Private Function pvFetchItem(ByVal lpEnum As LongPtr, ByVal lpItem As LongPtr) A
     Dim lFetched        As Long
     Dim vResult         As Variant
 
-    m_aNextValues(LNG_VARIANT_DATA) = 1
-    m_aNextValues(LNG_SLOT + LNG_VARIANT_DATA) = lpItem
-    m_aNextValues(2 * LNG_SLOT + LNG_VARIANT_DATA) = VarPtr(lFetched)
-    If DispCallFunc(lpEnum, IDX_NEXT * 4, CC_STDCALL, VT_I4, 3, VarPtr(m_aNextTypes(0)), VarPtr(m_aNextPointers(0)), vResult) = 0 Then
+    m_aNextValues(0) = 1
+    m_aNextValues(1) = lpItem
+    m_aNextValues(2) = VarPtr(lFetched)
+    If DispCallFunc(lpEnum, IDX_NEXT * LenB(lpEnum), CC_STDCALL, VT_I4, 3, VarPtr(m_aNextTypes(0)), VarPtr(m_aNextPointers(0)), vResult) = 0 Then
         pvFetchItem = (vResult = 0)
     End If
 End Function
 
-Private Function pvGetEnumerator(ByVal lTop As Long, ByVal lSlot As Long) As UcsErrorEnum
+Private Function pvGetEnumerator(ByVal lTop As LongPtr, ByVal lSlot As LongPtr) As UcsErrorEnum
     Dim aIid(0 To 3)    As Long
     Dim lpEnum          As LongPtr
     Dim oObject         As Object
@@ -647,14 +655,14 @@ Private Function pvGetEnumerator(ByVal lTop As Long, ByVal lSlot As Long) As Ucs
 End Function
 
 '--- the item goes to the slot after the one of the loop
-Public Function TakeNextItem(ByVal lSlot As Long, bFound As Boolean) As UcsErrorEnum
+Public Function TakeNextItem(ByVal lSlot As LongPtr, bFound As Boolean) As UcsErrorEnum
     Dim lpVariable      As LongPtr
     Dim lpArray         As LongPtr
     Dim eElement        As UcsDataTypeEnum
 
     ReleaseVariant lSlot + LNG_SLOT
     If GetVariantArray(lSlot, lpVariable) Then
-        lpArray = g_uMem.Longs(lpVariable \ 4)
+        lpArray = g_uMem.Pointers(lpVariable \ 4)
         bFound = (g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) < CountArrayElements(lpArray))
         If bFound Then
             eElement = GetElementType(lpArray)

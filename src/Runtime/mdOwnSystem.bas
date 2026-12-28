@@ -86,7 +86,7 @@ Private Const VT_ERROR                      As Long = 10
 Private Const SM_CXICON                     As Long = 11
 Private Const SM_CXSMICON                   As Long = 49
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CLSIDFromProgID Lib "ole32" (ByVal lpszProgID As LongPtr, lpclsid As UUID) As Long
 Private Declare Function CoCreateInstance Lib "ole32" (rclsid As UUID, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As UUID, lplpv As Object) As Long
@@ -1138,14 +1138,14 @@ End Function
 #End If
 
 Public Function OwnCVErr(ByVal lNumber As Long) As Variant
-    Dim aSlot(0 To 3)   As Long
+    Dim aSlot(0 To 5)   As Long
 
     pvCheckArgument lNumber >= 0 And lNumber <= LNG_MAX_ERROR
     aSlot(0) = VT_ERROR
     If lNumber <> 0 Then
         aSlot(LNG_VARIANT_DATA) = LNG_FACILITY_VB Or lNumber
     End If
-    Call CopyMemory(VarPtr(OwnCVErr), VarPtr(aSlot(0)), LNG_SLOT_SIZE)
+    Call CopyMemory(VarPtr(OwnCVErr), VarPtr(aSlot(0)), LNG_VARIANT_SIZE)
 End Function
 
 Public Function OwnTypeName(vValue As Variant) As String

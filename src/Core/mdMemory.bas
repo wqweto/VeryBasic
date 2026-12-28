@@ -17,13 +17,13 @@ DefObj A-Z
 Private Const HEAP_ZERO_MEMORY              As Long = 8
 
 Private Declare Function GetProcessHeap Lib "kernel32" () As LongPtr
-Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
+Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
 Private Declare Function VariantCopyInd Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
 Private Declare Function SysAllocStringByteLen Lib "oleaut32" (ByVal lpText As LongPtr, ByVal cbLength As Long) As LongPtr
 Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstrText As LongPtr)
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
-Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDestination As LongPtr, ByVal cbLength As Long, ByVal bytFill As Byte)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDestination As LongPtr, ByVal cbLength As LongPtr, ByVal bytFill As Byte)
 
 '=========================================================================
 ' Constants and member variables
@@ -268,7 +268,7 @@ End Function
 Public Sub PrepareMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr)
     If GetTypeKind(g_aTypes, eType) = ucsKndArray Then
         If g_aTypes(eType).DimCount > 0 Then
-            g_uMem.Longs(lpValue \ 4) = AllocValue(eType)
+            g_uMem.Pointers(lpValue \ 4) = AllocValue(eType)
         End If
     End If
 End Sub
@@ -385,15 +385,15 @@ End Sub
 
 Private Sub pvReleaseOwned(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr)
     Dim lIdx            As Long
-    Dim lPlace          As Long
+    Dim lPlace          As LongPtr
 
     For lIdx = 1 To m_aOwned(eType).Count
         lPlace = (lpValue + m_aOwned(eType).Offsets(lIdx)) \ 4
-        If g_uMem.Longs(lPlace) = 0 Then
+        If g_uMem.Pointers(lPlace) = 0 Then
             '--- nothing
         ElseIf m_aOwned(eType).Types(lIdx) = ucsTypStr Then
-            Call SysFreeString(g_uMem.Longs(lPlace))
-            g_uMem.Longs(lPlace) = 0
+            Call SysFreeString(g_uMem.Pointers(lPlace))
+            g_uMem.Pointers(lPlace) = 0
         Else
             ReleaseValue m_aOwned(eType).Types(lIdx), lPlace
         End If
@@ -406,7 +406,7 @@ Public Sub CopyElements(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr,
     Dim lIdx            As Long
     Dim lpTarget        As LongPtr
     Dim lOwned          As Long
-    Dim lPlace          As Long
+    Dim lPlace          As LongPtr
 
     lSize = GetTypeSize(g_aTypes, eType)
     If GetTypeKind(g_aTypes, eType) = ucsKndRecord Then
@@ -416,17 +416,17 @@ Public Sub CopyElements(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr,
             For lIdx = 1 To lCount
                 For lOwned = 1 To m_aOwned(eType).Count
                     lPlace = (lpTarget + m_aOwned(eType).Offsets(lOwned)) \ 4
-                    If g_uMem.Longs(lPlace) <> 0 Then
+                    If g_uMem.Pointers(lPlace) <> 0 Then
                         Select Case m_aOwned(eType).Types(lOwned)
                         Case ucsTypStr
-                            g_uMem.Longs(lPlace) = SysAllocStringByteLen(g_uMem.Longs(lPlace), g_uMem.Longs(g_uMem.Longs(lPlace) \ 4 - 1))
+                            g_uMem.Pointers(lPlace) = SysAllocStringByteLen(g_uMem.Pointers(lPlace), g_uMem.Longs(g_uMem.Pointers(lPlace) \ 4 - 1))
                         Case ucsTypVar
-                            g_uMem.Longs(lPlace) = 0
+                            g_uMem.Pointers(lPlace) = 0
                             Call VariantCopyInd(lPlace * 4, lpFrom + lPlace * 4 - lpTo)
                         Case ucsTypObj
-                            AddReference g_uMem.Longs(lPlace)
+                            AddReference g_uMem.Pointers(lPlace)
                         Case Else
-                            g_uMem.Longs(lPlace) = CopyArray(g_uMem.Longs(lPlace))
+                            g_uMem.Pointers(lPlace) = CopyArray(g_uMem.Pointers(lPlace))
                         End Select
                     End If
                 Next
@@ -483,9 +483,9 @@ Public Sub CopyItem(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByV
         pvCopyObject lpFrom \ 4, lpTo \ 4
     Case ucsKndArray
         If g_aTypes(eType).DimCount = 0 Then
-            lpArray = CopyArray(g_uMem.Longs(lpFrom \ 4))
-            ReleaseArray g_uMem.Longs(lpTo \ 4)
-            g_uMem.Longs(lpTo \ 4) = lpArray
+            lpArray = CopyArray(g_uMem.Pointers(lpFrom \ 4))
+            ReleaseArray g_uMem.Pointers(lpTo \ 4)
+            g_uMem.Pointers(lpTo \ 4) = lpArray
         Else
             lSize = GetTypeSize(g_aTypes, g_aTypes(eType).ElementType)
             For lIdx = 0 To CountElements(g_aTypes, eType) - 1
@@ -505,12 +505,12 @@ Public Sub CopyItem(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByV
     End Select
 End Sub
 
-Private Sub pvCopyObject(ByVal lFrom As Long, ByVal lTo As Long)
+Private Sub pvCopyObject(ByVal lFrom As LongPtr, ByVal lTo As LongPtr)
     Dim lpOld           As LongPtr
 
-    lpOld = g_uMem.Longs(lTo)
-    AddReference g_uMem.Longs(lFrom)
-    g_uMem.Longs(lTo) = g_uMem.Longs(lFrom)
+    lpOld = g_uMem.Pointers(lTo)
+    AddReference g_uMem.Pointers(lFrom)
+    g_uMem.Pointers(lTo) = g_uMem.Pointers(lFrom)
     ReleaseReference lpOld
 End Sub
 

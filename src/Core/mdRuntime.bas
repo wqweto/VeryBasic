@@ -32,12 +32,16 @@ Private Declare Function VarCyMul Lib "oleaut32" (ByVal cyLeft As Currency, ByVa
 Private Declare Function VarCySub Lib "oleaut32" (ByVal cyLeft As Currency, ByVal cyRight As Currency, pcyResult As Currency) As Long
 Private Declare Function VarDateFromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, pdateOut As Date) As Long
 Private Declare Function VarI4FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, plOut As Long) As Long
+#If Win64 Then
+Private Declare Function VarI8FromR8 Lib "oleaut32" (ByVal dblIn As Double, plOut As LongPtr) As Long
+Private Declare Function VarI8FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, plOut As LongPtr) As Long
+#End If
 Private Declare Function VarR8FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, pdblOut As Double) As Long
 Private Declare Function VarR8Pow Lib "oleaut32" (ByVal dblLeft As Double, ByVal dblRight As Double, pdblResult As Double) As Long
 Private Declare Function VarMul Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
 Private Declare Function VarDiv Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
 Private Declare Function VarAdd Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 Private Type SAFEARRAY1D
     cDims               As Integer
@@ -53,9 +57,16 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+#If Win64 Then
+Public Const LNG_SLOT_SIZE              As Long = 32
+Public Const LNG_VARIANT_SIZE           As Long = 24
+Public Const LNG_VARIANT_HIGH           As Long = 4
+#Else
 Public Const LNG_SLOT_SIZE              As Long = 16
-Public Const LNG_VARIANT_DATA           As Long = 2
+Public Const LNG_VARIANT_SIZE           As Long = 16
 Public Const LNG_VARIANT_HIGH           As Long = 3
+#End If
+Public Const LNG_VARIANT_DATA           As Long = 2
 Public Const LNG_MIN_LONG               As Long = &H80000000
 Public Const LNG_MAX_LONG               As Long = &H7FFFFFFF
 Private Const LNG_EXPONENT_MASK         As Long = &H7FF00000
@@ -78,12 +89,13 @@ Public Type UcsMemoryType
     Dates()             As Date
     Strings()           As String
     Variants()          As Variant
+    Pointers()          As LongPtr
 End Type
 
 Public g_uMem                       As UcsMemoryType
 Public g_bMapped                    As Boolean
 
-Private m_aHeaders(0 To 8)          As SAFEARRAY1D
+Private m_aHeaders(0 To 9)          As SAFEARRAY1D
 
 '=========================================================================
 ' Functions
@@ -103,6 +115,7 @@ Public Sub MapMemory()
     pvMapArray 6, 8
     pvMapArray 7, 4
     pvMapArray 8, 16
+    pvMapArray 9, 4
 End Sub
 
 Public Sub UnmapMemory()
@@ -112,7 +125,7 @@ Public Sub UnmapMemory()
     If Not g_bMapped Then
         Exit Sub
     End If
-    For lIdx = 0 To 8
+    For lIdx = 0 To UBound(m_aHeaders)
         Call CopyMemory(VarPtr(g_uMem) + lIdx * LenB(lpNull), VarPtr(lpNull), LenB(lpNull))
     Next
     g_bMapped = False
@@ -132,10 +145,16 @@ End Function
 
 '--- a value is in the slot at lTop, which is an address divided by 4
 
-Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     If eFrom = eTo Then
         Exit Function
     End If
+#If Win64 Then
+    If (eFrom = ucsTypPtr And eTo <> ucsTypVar) Or (eTo = ucsTypPtr And eFrom <> ucsTypVar) Then
+        ConvertSlot = pvConvertPointer(eFrom, eTo, lTop)
+        Exit Function
+    End If
+#End If
     If eFrom = ucsTypVar Then
         ConvertSlot = ConvertFromVariant(eTo, lTop)
     ElseIf eTo = ucsTypVar Then
@@ -154,24 +173,24 @@ Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsData
 End Function
 
 '--- the slot has a byte array, which is released
-Public Sub ConvertBytesToString(ByVal lTop As Long)
+Public Sub ConvertBytesToString(ByVal lTop As LongPtr)
     Dim lpArray         As LongPtr
     Dim lSize           As Long
     Dim sText           As String
 
-    lpArray = g_uMem.Longs(lTop)
+    lpArray = g_uMem.Pointers(lTop)
     lSize = CountArrayElements(lpArray)
     If lSize > 0 Then
         sText = LeftB$(String$((lSize + 1) \ 2, 0), lSize)
         Call CopyMemory(StrPtr(sText), GetItemAddress(lpArray, 0), lSize)
     End If
     ReleaseArray lpArray
-    g_uMem.Longs(lTop) = 0
+    g_uMem.Pointers(lTop) = 0
     g_uMem.Strings(lTop) = sText
 End Sub
 
 '--- lTop is a free slot
-Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long)
+Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As LongPtr)
     Select Case eType
     Case ucsTypByte
         g_uMem.Bytes(lTop * 4) = g_uMem.Bytes(lpValue)
@@ -180,15 +199,15 @@ Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, B
     Case ucsTypLong, ucsTypSng
         g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
     Case ucsTypStr
-        g_uMem.Longs(lTop) = 0
+        g_uMem.Pointers(lTop) = 0
         g_uMem.Strings(lTop) = g_uMem.Strings(lpValue \ 4)
     Case ucsTypVar
         LoadVariant lTop, lpValue
     Case ucsTypObj
-        g_uMem.Longs(lTop) = g_uMem.Longs(lpValue \ 4)
-        AddReference g_uMem.Longs(lTop)
+        g_uMem.Pointers(lTop) = g_uMem.Pointers(lpValue \ 4)
+        AddReference g_uMem.Pointers(lTop)
     Case ucsTypArr
-        g_uMem.Longs(lTop) = CopyArray(g_uMem.Longs(lpValue \ 4))
+        g_uMem.Pointers(lTop) = CopyArray(g_uMem.Pointers(lpValue \ 4))
     Case Is >= LNG_TYPE_FIRST
         LoadValue GetSlotType(g_aTypes, eType), lpValue, lTop
     Case Else
@@ -198,7 +217,7 @@ Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, B
 End Sub
 
 '--- moves the value out of the slot
-Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long) As UcsErrorEnum
+Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpOld           As LongPtr
 
     Select Case eType
@@ -210,13 +229,13 @@ Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Long
         g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
     Case ucsTypStr
         g_uMem.Strings(lpValue \ 4) = vbNullString
-        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+        g_uMem.Pointers(lpValue \ 4) = g_uMem.Pointers(lTop)
     Case ucsTypVar
         StoreValue = StoreVariant(lpValue, lTop)
     Case ucsTypObj, ucsTypArr
         '--- first the new value, because the old one can lead to this variable
-        lpOld = g_uMem.Longs(lpValue \ 4)
-        g_uMem.Longs(lpValue \ 4) = g_uMem.Longs(lTop)
+        lpOld = g_uMem.Pointers(lpValue \ 4)
+        g_uMem.Pointers(lpValue \ 4) = g_uMem.Pointers(lTop)
         If eType = ucsTypObj Then
             ReleaseReference lpOld
         Else
@@ -231,7 +250,7 @@ Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Long
 End Function
 
 '--- releases what a variable or a slot owns and leaves it empty
-Public Sub ReleaseValue(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
+Public Sub ReleaseValue(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr)
     Dim lpValue         As LongPtr
 
     Select Case eType
@@ -240,19 +259,19 @@ Public Sub ReleaseValue(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
     Case ucsTypVar
         ReleaseVariant lTop
     Case ucsTypObj
-        lpValue = g_uMem.Longs(lTop)
-        g_uMem.Longs(lTop) = 0
+        lpValue = g_uMem.Pointers(lTop)
+        g_uMem.Pointers(lTop) = 0
         ReleaseReference lpValue
     Case ucsTypArr
-        lpValue = g_uMem.Longs(lTop)
-        g_uMem.Longs(lTop) = 0
+        lpValue = g_uMem.Pointers(lTop)
+        g_uMem.Pointers(lTop) = 0
         ReleaseArray lpValue
     Case Is >= LNG_TYPE_FIRST
         If GetSlotType(g_aTypes, eType) <> ucsTypRec Then
             ReleaseValue GetSlotType(g_aTypes, eType), lTop
-        ElseIf g_uMem.Longs(lTop) <> 0 Then
-            lpValue = g_uMem.Longs(lTop)
-            g_uMem.Longs(lTop) = 0
+        ElseIf g_uMem.Pointers(lTop) <> 0 Then
+            lpValue = g_uMem.Pointers(lTop)
+            g_uMem.Pointers(lTop) = 0
             If g_aTypes(eType).IsOwned Then
                 ReleaseMemory eType, lpValue
             End If
@@ -265,7 +284,7 @@ Public Function HasOwnedValue(ByVal eType As UcsDataTypeEnum) As Boolean
     HasOwnedValue = (eType = ucsTypStr Or eType = ucsTypVar Or eType = ucsTypObj Or eType >= LNG_TYPE_FIRST)
 End Function
 
-Public Function CalculateSlots(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Public Function CalculateSlots(ByVal eFamily As UcsOpcodeEnum, ByVal eType As UcsDataTypeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Select Case eType
     Case ucsTypDbl
         CalculateSlots = pvCalculateDouble(eFamily, lLeft, lRight)
@@ -279,10 +298,14 @@ Public Function CalculateSlots(ByVal eFamily As UcsOpcodeEnum, ByVal eType As Uc
         CalculateSlots = pvCalculateInteger(eFamily, lLeft, lRight)
     Case ucsTypLong
         CalculateSlots = pvCalculateLong(eFamily, lLeft, lRight)
+#If Win64 Then
+    Case ucsTypPtr
+        CalculateSlots = pvCalculatePointer(eFamily, lLeft, lRight)
+#End If
     End Select
 End Function
 
-Public Function NegateSlot(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Public Function NegateSlot(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Select Case eType
     Case ucsTypInt
         If g_uMem.Ints(lTop * 2) = &H8000 Then
@@ -296,6 +319,10 @@ Public Function NegateSlot(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) A
         Else
             g_uMem.Longs(lTop) = -g_uMem.Longs(lTop)
         End If
+#If Win64 Then
+    Case ucsTypPtr
+        NegateSlot = pvCalculatePointer(ucsOpcNegPtr And LNG_OPCODE_FAMILY, lTop, lTop)
+#End If
     Case ucsTypSng
         g_uMem.Singles(lTop) = -g_uMem.Singles(lTop)
     Case ucsTypDbl, ucsTypDate
@@ -306,7 +333,7 @@ Public Function NegateSlot(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) A
 End Function
 
 '--- negative, zero or positive as the left is less than, equal to or greater than the right
-Public Function CompareSlots(ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long, ByVal lRight As Long) As Long
+Public Function CompareSlots(ByVal eType As UcsDataTypeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As Long
     Select Case eType
     Case ucsTypByte
         CompareSlots = Sgn(CLng(g_uMem.Bytes(lLeft * 4)) - g_uMem.Bytes(lRight * 4))
@@ -318,6 +345,14 @@ Public Function CompareSlots(ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long
         ElseIf g_uMem.Longs(lLeft) > g_uMem.Longs(lRight) Then
             CompareSlots = 1
         End If
+#If Win64 Then
+    Case ucsTypPtr
+        If g_uMem.Pointers(lLeft) < g_uMem.Pointers(lRight) Then
+            CompareSlots = -1
+        ElseIf g_uMem.Pointers(lLeft) > g_uMem.Pointers(lRight) Then
+            CompareSlots = 1
+        End If
+#End If
     Case ucsTypSng
         If g_uMem.Singles(lLeft) < g_uMem.Singles(lRight) Then
             CompareSlots = -1
@@ -342,7 +377,7 @@ Public Function CompareSlots(ByVal eType As UcsDataTypeEnum, ByVal lLeft As Long
 End Function
 
 '--- Like, or a comparison that ignores case
-Public Function CompareTexts(ByVal eOpcode As UcsOpcodeEnum, lTop As Long) As UcsErrorEnum
+Public Function CompareTexts(ByVal eOpcode As UcsOpcodeEnum, lTop As LongPtr) As UcsErrorEnum
     Dim sLeft           As String
     Dim sRight          As String
     Dim lResult         As Long
@@ -399,7 +434,7 @@ Private Function pvGetError(ByVal hResult As Long) As UcsErrorEnum
     End Select
 End Function
 
-Private Function pvConvertFromString(ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Private Function pvConvertFromString(ByVal eTo As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim sText           As String
     Dim eError          As UcsErrorEnum
     Dim bValue          As Boolean
@@ -446,7 +481,7 @@ Private Function pvConvertFromString(ByVal eTo As UcsDataTypeEnum, ByVal lTop As
     pvConvertFromString = eError
 End Function
 
-Private Sub pvConvertToString(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As Long)
+Private Sub pvConvertToString(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As LongPtr)
     Dim sText           As String
 
     Select Case eFrom
@@ -468,19 +503,19 @@ Private Sub pvConvertToString(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As Long
         sText = CStr(g_uMem.Dates(lTop \ 2))
     End Select
     '--- the slot holds a number, which must not be released as a string
-    g_uMem.Longs(lTop) = 0
+    g_uMem.Pointers(lTop) = 0
     g_uMem.Strings(lTop) = sText
 End Sub
 
-Private Sub pvConvertToBytes(ByVal lTop As Long)
+Private Sub pvConvertToBytes(ByVal lTop As LongPtr)
     Dim lpArray         As LongPtr
 
-    lpArray = CreateByteArray(g_uMem.Longs(lTop), LenB(g_uMem.Strings(lTop)))
+    lpArray = CreateByteArray(g_uMem.Pointers(lTop), LenB(g_uMem.Strings(lTop)))
     g_uMem.Strings(lTop) = vbNullString
-    g_uMem.Longs(lTop) = lpArray
+    g_uMem.Pointers(lTop) = lpArray
 End Sub
 
-Private Function pvConvertNumber(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Private Function pvConvertNumber(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim dblValue        As Double
 
     Select Case eFrom
@@ -539,7 +574,7 @@ Private Function pvConvertNumber(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As Uc
     pvConvertNumber = ucsErrNone
 End Function
 
-Private Function pvCalculateDouble(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateDouble(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim dblLeft         As Double
     Dim dblRight        As Double
     Dim vLeft           As Variant
@@ -605,7 +640,7 @@ Private Function pvIsInfinite(dblValue As Double) As Boolean
     pvIsInfinite = ((lHigh And LNG_EXPONENT_MASK) = LNG_EXPONENT_MASK)
 End Function
 
-Private Function pvCalculateSingle(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateSingle(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim dblLeft         As Double
     Dim dblRight        As Double
     Dim dblResult       As Double
@@ -636,7 +671,7 @@ Private Function pvCalculateSingle(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft A
     End If
 End Function
 
-Private Function pvCalculateCurrency(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateCurrency(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim cyLeft          As Currency
     Dim cyRight         As Currency
     Dim cyResult        As Currency
@@ -658,7 +693,7 @@ Private Function pvCalculateCurrency(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft
     End If
 End Function
 
-Private Function pvCalculateByte(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateByte(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim lResult         As Long
 
     pvCalculateByte = pvCalculateSmall(eFamily, g_uMem.Bytes(lLeft * 4), g_uMem.Bytes(lRight * 4), lResult)
@@ -671,7 +706,7 @@ Private Function pvCalculateByte(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As 
     End If
 End Function
 
-Private Function pvCalculateInteger(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateInteger(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim lResult         As Long
 
     pvCalculateInteger = pvCalculateSmall(eFamily, g_uMem.Ints(lLeft * 2), g_uMem.Ints(lRight * 2), lResult)
@@ -704,7 +739,7 @@ Private Function pvCalculateSmall(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As
     End Select
 End Function
 
-Private Function pvCalculateLong(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
+Private Function pvCalculateLong(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
     Dim lDivisor        As Long
 
     lDivisor = g_uMem.Longs(lRight)
@@ -722,3 +757,77 @@ Private Function pvCalculateLong(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As 
         g_uMem.Longs(lLeft) = g_uMem.Longs(lLeft) Mod lDivisor
     End If
 End Function
+
+#If Win64 Then
+'--- a LongPtr has more digits than a Double
+Private Function pvConvertPointer(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
+    Dim sText           As String
+    Dim lValue          As LongPtr
+
+    If eTo = ucsTypPtr Then
+        Select Case eFrom
+        Case ucsTypBool, ucsTypInt
+            lValue = g_uMem.Ints(lTop * 2)
+        Case ucsTypByte
+            lValue = g_uMem.Bytes(lTop * 4)
+        Case ucsTypLong
+            lValue = g_uMem.Longs(lTop)
+        Case ucsTypStr
+            sText = g_uMem.Strings(lTop)
+            g_uMem.Strings(lTop) = vbNullString
+            pvConvertPointer = pvGetError(VarI8FromStr(StrPtr(sText), LOCALE_USER_DEFAULT, 0, lValue))
+        Case Else
+            pvConvertPointer = pvConvertNumber(eFrom, ucsTypDbl, lTop)
+            If pvConvertPointer = ucsErrNone Then
+                pvConvertPointer = pvGetError(VarI8FromR8(g_uMem.Doubles(lTop \ 2), lValue))
+            End If
+        End Select
+        g_uMem.Pointers(lTop) = lValue
+        Exit Function
+    End If
+    lValue = g_uMem.Pointers(lTop)
+    Select Case eTo
+    Case ucsTypBool
+        g_uMem.Ints(lTop * 2) = (lValue <> 0)
+    Case ucsTypStr
+        g_uMem.Pointers(lTop) = 0
+        g_uMem.Strings(lTop) = CStr(lValue)
+    Case ucsTypByte, ucsTypInt, ucsTypLong
+        If lValue < LNG_MIN_LONG Or lValue > LNG_MAX_LONG Then
+            pvConvertPointer = ucsErrOverflow
+        Else
+            pvConvertPointer = pvConvertNumber(ucsTypLong, eTo, lTop)
+        End If
+    Case Else
+        g_uMem.Doubles(lTop \ 2) = lValue
+        pvConvertPointer = pvConvertNumber(ucsTypDbl, eTo, lTop)
+    End Select
+End Function
+
+Private Function pvCalculatePointer(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As LongPtr, ByVal lRight As LongPtr) As UcsErrorEnum
+    Dim lValue          As LongPtr
+    Dim lOther          As LongPtr
+
+    On Error GoTo EH
+    lValue = g_uMem.Pointers(lLeft)
+    lOther = g_uMem.Pointers(lRight)
+    Select Case eFamily
+    Case ucsOpcAddPtr And LNG_OPCODE_FAMILY
+        lValue = lValue + lOther
+    Case ucsOpcSubPtr And LNG_OPCODE_FAMILY
+        lValue = lValue - lOther
+    Case ucsOpcMulPtr And LNG_OPCODE_FAMILY
+        lValue = lValue * lOther
+    Case ucsOpcIDivPtr And LNG_OPCODE_FAMILY
+        lValue = lValue \ lOther
+    Case ucsOpcModPtr And LNG_OPCODE_FAMILY
+        lValue = lValue Mod lOther
+    Case ucsOpcNegPtr And LNG_OPCODE_FAMILY
+        lValue = 0 - lValue
+    End Select
+    g_uMem.Pointers(lLeft) = lValue
+    Exit Function
+EH:
+    pvCalculatePointer = Err.Number
+End Function
+#End If

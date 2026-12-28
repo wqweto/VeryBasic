@@ -22,7 +22,7 @@ Private Const VT_DECIMAL                    As Long = 14
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
 Private Const DISP_E_OVERFLOW               As Long = &H8002000A
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function MathAtn CDecl Lib "msvcrt" Alias "atan" (ByVal dblValue As Double) As Double
 Private Declare Function MathCos CDecl Lib "msvcrt" Alias "cos" (ByVal dblValue As Double) As Double
 Private Declare Function MathExp CDecl Lib "msvcrt" Alias "exp" (ByVal dblValue As Double) As Double

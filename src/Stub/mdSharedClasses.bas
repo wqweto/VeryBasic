@@ -39,7 +39,7 @@ Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByV
 Private Declare Function CreateErrorInfo Lib "oleaut32" (lpError As LongPtr) As Long
 Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, ByVal regkind As Long, lpTypeLib As LongPtr) As Long
 Private Declare Function SetErrorInfo Lib "oleaut32" (ByVal dwReserved As Long, ByVal lpError As LongPtr) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables
@@ -66,9 +66,9 @@ Public g_uPackage                   As UcsPackage
 
 Private m_aClasses()                As UcsClassType
 Private m_aFactories()              As UcsFactoryType
-Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As Long
+Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As LongPtr
 Private m_uErrorSupport             As UcsFactoryType
-Private m_aSupportMethods(0 To IDX_SUPPORTS_ERROR_INFO) As Long
+Private m_aSupportMethods(0 To IDX_SUPPORTS_ERROR_INFO) As LongPtr
 Private m_aSupportId(0 To 3)        As Long
 Private m_lpTypeLibrary             As LongPtr
 
@@ -81,7 +81,7 @@ Public Sub ShareClasses(uPackage As UcsPackage)
     Dim lClass          As Long
     Dim lSlot           As Long
     Dim lCount          As Long
-    Dim aMethods()      As Long
+    Dim aMethods()      As LongPtr
 
     g_uPackage = uPackage
     m_aFactoryMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryFactory)
@@ -113,7 +113,7 @@ Public Sub ShareClasses(uPackage As UcsPackage)
         End If
     Next
     '--- all classes use one table, the entry finds the method by the class of the object
-    ReDim aMethods(0 To lCount) As Long
+    ReDim aMethods(0 To lCount) As LongPtr
     For lSlot = 0 To lCount - 1
         aMethods(lSlot) = AddMethodEntry(lSlot)
     Next
@@ -133,9 +133,9 @@ Public Sub HandleSharedMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVa
     Dim hResult         As Long
 
     On Error GoTo EH
-    lSize = 4
+    lSize = LenB(lpThis)
     hResult = E_NOTIMPL
-    lpThis = g_uMem.Longs(lpArgs \ 4)
+    lpThis = g_uMem.Pointers(lpArgs \ 4)
     lClass = FindSharedClass(g_uPackage, GetObjectType(lpThis))
     If lClass <> 0 Then
         If lSlot < g_uPackage.Classes(lClass).MemberCount Then
@@ -144,13 +144,13 @@ Public Sub HandleSharedMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVa
                 For lIdx = 0 To .ParamCount - 1
                     If .Locals(lIdx).IsParamArray Then
                         '--- the caller has packed these arguments, and InvokeMember takes them one by one
-                        lpArray = g_uMem.Longs(g_uMem.Longs((lpArgs + lSize) \ 4) \ 4)
+                        lpArray = g_uMem.Pointers(g_uMem.Pointers((lpArgs + lSize) \ 4) \ 4)
                         lCount = lCount + CountArrayElements(lpArray) - 1
                     End If
                     lSize = lSize + GetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
                 Next
                 ReDim aArgs(0 To lCount) As Variant
-                lSize = 4
+                lSize = LenB(lpThis)
                 For lIdx = 0 To .ParamCount - 1
                     If .Locals(lIdx).IsParamArray Then
                         For lJdx = 0 To CountArrayElements(lpArray) - 1
@@ -159,13 +159,17 @@ Public Sub HandleSharedMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVa
                         Next
                     Else
                         lCount = lCount - 1
+#If Win64 Then
+                        pvBorrowArgument .Locals(lIdx).DataType, .Locals(lIdx).IsByRef, GetArgumentPlace(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef, lpArgs + lSize, lIdx + 1), VarPtr(aArgs(lCount)) \ 4
+#Else
                         pvBorrowArgument .Locals(lIdx).DataType, .Locals(lIdx).IsByRef, lpArgs + lSize, VarPtr(aArgs(lCount)) \ 4
+#End If
                     End If
                     lSize = lSize + GetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
                 Next
                 If .ResultSlot >= 0 Then
-                    lSize = lSize + 4
-                    hResult = pvCallMember(lpThis, lClass, lSlot, aArgs, .Locals(.ResultSlot).DataType, g_uMem.Longs((lpArgs + lSize) \ 4 - 1))
+                    lSize = lSize + LenB(lpThis)
+                    hResult = pvCallMember(lpThis, lClass, lSlot, aArgs, .Locals(.ResultSlot).DataType, g_uMem.Pointers((lpArgs + lSize - LenB(lpThis)) \ 4))
                 Else
                     hResult = pvCallMember(lpThis, lClass, lSlot, aArgs, ucsTypNone, 0)
                 End If
@@ -173,7 +177,7 @@ Public Sub HandleSharedMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVa
         End If
     End If
 QH:
-    If lSize > 4 Then
+    If lSize > LenB(lpThis) Then
         For lIdx = 0 To UBound(aArgs)
             g_uMem.Longs(VarPtr(aArgs(lIdx)) \ 4) = VT_EMPTY
         Next
@@ -187,37 +191,39 @@ EH:
 End Sub
 
 '--- a Variant that uses the value on the stack or refers to the variable, without a copy
-Private Sub pvBorrowArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean, ByVal lpArg As LongPtr, ByVal lTarget As Long)
+Private Sub pvBorrowArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As Boolean, ByVal lpArg As LongPtr, ByVal lTarget As LongPtr)
     If bByRef Then
-        g_uMem.Longs(lTarget) = g_uMem.Longs(lpArg \ 4)
+        g_uMem.Pointers(lTarget) = g_uMem.Pointers(lpArg \ 4)
         ReferVariant eType, lTarget
     ElseIf eType = ucsTypVar Then
         MoveVariant lTarget, lpArg \ 4
     Else
-        g_uMem.Longs(lTarget) = g_uMem.Longs(lpArg \ 4)
+        g_uMem.Pointers(lTarget) = g_uMem.Pointers(lpArg \ 4)
+#If Win64 = 0 Then
         If GetArgumentSize(eType, bByRef) = 8 Then
             g_uMem.Longs(lTarget + 1) = g_uMem.Longs(lpArg \ 4 + 1)
         End If
+#End If
         ConvertToVariant eType, lTarget
     End If
 End Sub
 
 '--- an element can itself refer to a variable of the caller
-Private Sub pvBorrowElement(ByVal lpElement As LongPtr, ByVal lTarget As Long)
+Private Sub pvBorrowElement(ByVal lpElement As LongPtr, ByVal lTarget As LongPtr)
     If IsReference(lpElement \ 4) Then
         MoveVariant lTarget, lpElement \ 4
     Else
-        g_uMem.Longs(lTarget) = lpElement
+        g_uMem.Pointers(lTarget) = lpElement
         ReferVariant ucsTypVar, lTarget
     End If
 End Sub
 
 Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByVal lSlot As Long, aArgs() As Variant, ByVal eResult As UcsDataTypeEnum, ByVal lpTarget As LongPtr) As Long
-    Dim aParams(0 To 3) As Long
+    Dim aParams(0 To 3) As LongPtr
     Dim vResult         As Variant
     Dim eError          As UcsErrorEnum
     Dim eSlot           As UcsDataTypeEnum
-    Dim lSource         As Long
+    Dim lSource         As LongPtr
     Dim lpObject        As LongPtr
 
     aParams(0) = VarPtr(aArgs(0))
@@ -235,12 +241,12 @@ Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByV
     If eSlot = ucsTypVar Then
         MoveVariant lpTarget \ 4, lSource
     Else
-        If eSlot = ucsTypObj And GetTypeKind(g_aTypes, eResult) = ucsKndExternal And g_uMem.Longs(lSource + LNG_VARIANT_DATA) <> 0 Then
+        If eSlot = ucsTypObj And GetTypeKind(g_aTypes, eResult) = ucsKndExternal And g_uMem.Pointers(lSource + LNG_VARIANT_DATA) <> 0 Then
             '--- the type library says IDispatch, only an enumerator does not have it
-            lpObject = QueryObject(g_uMem.Longs(lSource + LNG_VARIANT_DATA), STR_IID_IDISPATCH)
+            lpObject = QueryObject(g_uMem.Pointers(lSource + LNG_VARIANT_DATA), STR_IID_IDISPATCH)
             If lpObject <> 0 Then
-                ReleaseReference g_uMem.Longs(lSource + LNG_VARIANT_DATA)
-                g_uMem.Longs(lSource + LNG_VARIANT_DATA) = lpObject
+                ReleaseReference g_uMem.Pointers(lSource + LNG_VARIANT_DATA)
+                g_uMem.Pointers(lSource + LNG_VARIANT_DATA) = lpObject
             End If
         End If
         Call CopyMemory(lpTarget, (lSource + LNG_VARIANT_DATA) * 4, GetTypeSize(g_aTypes, eSlot))
@@ -357,7 +363,7 @@ Private Function pvCreateInstance(ByVal lpThis As LongPtr, ByVal lpOuter As Long
         pvCreateInstance = CLASS_E_NOAGGREGATION
         Exit Function
     End If
-    lClass = g_uMem.Longs(lpThis \ 4 + 1)
+    lClass = g_uMem.Longs((lpThis + LenB(lpThis)) \ 4)
     eError = CreateSharedObject(g_uPackage.Classes(lClass).DataType, lpNew)
     If eError <> ucsErrNone Then
         pvCreateInstance = ReportError(eError)

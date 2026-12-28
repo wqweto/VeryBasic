@@ -34,12 +34,12 @@ Private Const HEAP_ZERO_MEMORY              As Long = &H8
 
 Private Declare Function CoCreateInstance Lib "ole32" (ByVal rclsid As LongPtr, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, ByVal riid As LongPtr, lpObject As LongPtr) As Long
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
-Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
-Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As Long, ByVal dwMaximumSize As Long) As LongPtr
+Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
+Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As LongPtr, ByVal dwMaximumSize As LongPtr) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
 Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntry As PROCESS_HEAP_ENTRY) As Long
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 Private Type PROCESS_HEAP_ENTRY
     lpData              As LongPtr
@@ -57,7 +57,11 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+#If Win64 Then
+Public Const LNG_OBJECT_HEADER          As Long = 24
+#Else
 Public Const LNG_OBJECT_HEADER          As Long = 16
+#End If
 Private Const LNG_EXTENSION_HEADER      As Long = 8
 Private Const LNG_TERMINATED            As Long = 1
 Private Const LNG_BOUND                 As Long = 2
@@ -66,20 +70,34 @@ Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-00
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 
 Private Enum UcsObjectPartEnum
+#If Win64 Then
+    ucsObpReferences = 2
+    ucsObpType = 3
+    ucsObpExtension = 4
+#Else
     ucsObpReferences = 1
     ucsObpType = 2
     ucsObpExtension = 3
+#End If
 End Enum
 
 Private Enum UcsExceptionPartEnum
+#If Win64 Then
+    ucsExiSource = 2
+    ucsExiDescription = 4
+    ucsExiHelpFile = 6
+    ucsExiHelpContext = 8
+    ucsExiResult = 14
+#Else
     ucsExiSource = 1
     ucsExiDescription = 2
     ucsExiHelpFile = 3
     ucsExiHelpContext = 4
     ucsExiResult = 7
+#End If
 End Enum
 
-Private m_aMethods()                As Long
+Private m_aMethods()                As LongPtr
 Private m_lpMethods                 As LongPtr
 Private m_hHeap                     As LongPtr
 '--- objects without references, that wait for the end of the instruction. The first ones, up to the floor, wait
@@ -87,7 +105,7 @@ Private m_hHeap                     As LongPtr
 Public g_lPending                   As Long
 Public g_lPendingFloor              As Long
 
-Private m_aPending()                As Long
+Private m_aPending()                As LongPtr
 Private m_lSorted                   As Long
 Private m_sInterface                As String
 Private m_aInterface(0 To 3)        As Long
@@ -98,7 +116,7 @@ Private m_aInterface(0 To 3)        As Long
 
 Public Sub InitObjects()
     If m_lpMethods = 0 Then
-        ReDim m_aMethods(0 To IDX_INVOKE) As Long
+        ReDim m_aMethods(0 To IDX_INVOKE) As LongPtr
         m_aMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryInterface)
         m_aMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvAddRef)
         m_aMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvRelease)
@@ -109,7 +127,7 @@ Public Sub InitObjects()
         m_lpMethods = VarPtr(m_aMethods(0))
         m_hHeap = HeapCreate(0, 0, 0)
     End If
-    ReDim m_aPending(1 To 16) As Long
+    ReDim m_aPending(1 To 16) As LongPtr
     g_lPending = 0
     g_lPendingFloor = 0
     m_lSorted = 0
@@ -117,10 +135,10 @@ End Sub
 
 #If STUB_DLL Then
 '--- the methods of all shared classes come after those of IDispatch, before there are any objects
-Public Sub AddObjectMethods(aAddresses() As Long, ByVal lCount As Long)
+Public Sub AddObjectMethods(aAddresses() As LongPtr, ByVal lCount As Long)
     Dim lIdx            As Long
 
-    ReDim Preserve m_aMethods(0 To IDX_INVOKE + lCount) As Long
+    ReDim Preserve m_aMethods(0 To IDX_INVOKE + lCount) As LongPtr
     For lIdx = 0 To lCount - 1
         m_aMethods(IDX_INVOKE + 1 + lIdx) = aAddresses(lIdx)
     Next
@@ -133,7 +151,7 @@ Public Function CreateInstance(ByVal eType As UcsDataTypeEnum) As LongPtr
     Dim lIdx            As Long
 
     CreateInstance = HeapAlloc(m_hHeap, HEAP_ZERO_MEMORY, LNG_OBJECT_HEADER + g_aTypes(eType).Size)
-    g_uMem.Longs(CreateInstance \ 4) = m_lpMethods
+    g_uMem.Pointers(CreateInstance \ 4) = m_lpMethods
     g_uMem.Longs(CreateInstance \ 4 + ucsObpReferences) = 1
     g_uMem.Longs(CreateInstance \ 4 + ucsObpType) = eType
     For lIdx = 1 To g_aTypes(eType).FieldCount
@@ -152,7 +170,7 @@ Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
     Dim lLevels         As Long
     Dim lIdx            As Long
     Dim lSize           As Long
-    Dim lLast           As Long
+    Dim lLast           As LongPtr
     Dim lLevel          As Long
     Dim lpExtension     As LongPtr
 
@@ -164,7 +182,7 @@ Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
     Next
     lLast = lpObject \ 4 + ucsObpExtension
     For lLevel = 1 To lLevels
-        lpExtension = g_uMem.Longs(lLast) And LNG_EXTENSION_MASK
+        lpExtension = g_uMem.Pointers(lLast) And LNG_EXTENSION_MASK
         If lpExtension = 0 Then
             lSize = LNG_EXTENSION_HEADER
             For lIdx = 1 To g_aTypes(eType).FieldCount
@@ -175,7 +193,7 @@ Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
                 End With
             Next
             lpExtension = AllocMemory(lSize)
-            g_uMem.Longs(lLast) = g_uMem.Longs(lLast) Or lpExtension
+            g_uMem.Pointers(lLast) = g_uMem.Pointers(lLast) Or lpExtension
             pvPrepareLevel lpObject, lLevel, bConvert
         End If
         lLast = lpExtension \ 4
@@ -217,7 +235,7 @@ Public Sub ExtendInstances()
     Do While HeapWalk(m_hHeap, uEntry) <> 0
         If (uEntry.wFlags And PROCESS_HEAP_ENTRY_BUSY) <> 0 And uEntry.cbData >= LNG_OBJECT_HEADER Then
             If IsOwnObject(uEntry.lpData) Then
-                cObjects.Add CLng(uEntry.lpData)
+                cObjects.Add uEntry.lpData
             End If
         End If
     Loop
@@ -233,9 +251,9 @@ Public Function GetFieldAddress(ByVal lpObject As LongPtr, ByVal eType As UcsDat
         If .Level = 0 Then
             GetFieldAddress = lpObject + LNG_OBJECT_HEADER + .Offset
         Else
-            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
+            GetFieldAddress = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
             For lIdx = 2 To .Level
-                GetFieldAddress = g_uMem.Longs(GetFieldAddress \ 4)
+                GetFieldAddress = g_uMem.Pointers(GetFieldAddress \ 4)
             Next
             GetFieldAddress = GetFieldAddress + LNG_EXTENSION_HEADER + .Offset
         End If
@@ -255,19 +273,19 @@ Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     For lIdx = 1 To g_aTypes(eType).FieldCount
         ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
     Next
-    lpExtension = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
+    lpExtension = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
     Do While lpExtension <> 0
-        lpNext = g_uMem.Longs(lpExtension \ 4)
+        lpNext = g_uMem.Pointers(lpExtension \ 4)
         FreeMemory lpExtension
         lpExtension = lpNext
     Loop
-    g_uMem.Longs(lpObject \ 4) = 0
+    g_uMem.Pointers(lpObject \ 4) = 0
     Call HeapFree(m_hHeap, 0, lpObject)
 End Sub
 
 Public Function IsOwnObject(ByVal lpObject As LongPtr) As Boolean
     If lpObject <> 0 Then
-        IsOwnObject = (g_uMem.Longs(lpObject \ 4) = m_lpMethods)
+        IsOwnObject = (g_uMem.Pointers(lpObject \ 4) = m_lpMethods)
     End If
 End Function
 
@@ -278,11 +296,11 @@ End Function
 
 '--- True if AddressOf has given addresses of its methods, see mdNative.GetMethodAddress
 Public Function IsBoundObject(ByVal lpObject As LongPtr) As Boolean
-    IsBoundObject = (g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_BOUND) <> 0
+    IsBoundObject = (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_BOUND) <> 0
 End Function
 
 Public Sub MarkBoundObject(ByVal lpObject As LongPtr)
-    g_uMem.Longs(lpObject \ 4 + ucsObpExtension) = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) Or LNG_BOUND
+    g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) Or LNG_BOUND
 End Sub
 
 Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
@@ -333,7 +351,7 @@ Public Function GetBaseObject(ByVal lpObject As LongPtr) As LongPtr
     If IsOwnObject(lpObject) Then
         eType = GetObjectType(lpObject)
         If g_aTypes(eType).BaseField <> 0 Then
-            GetBaseObject = g_uMem.Longs(GetFieldAddress(lpObject, eType, g_aTypes(eType).BaseField) \ 4)
+            GetBaseObject = g_uMem.Pointers(GetFieldAddress(lpObject, eType, g_aTypes(eType).BaseField) \ 4)
         End If
     End If
 End Function
@@ -364,10 +382,10 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
 End Function
 
 '--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names
-Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpFound         As LongPtr
 
-    lpFound = g_uMem.Longs(lTop)
+    lpFound = g_uMem.Pointers(lTop)
     Do While lpFound <> 0
         If IsInstance(lpFound, eType) Then
             Exit Do
@@ -376,10 +394,10 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
     Loop
     If lpFound = 0 Then
         CastInstance = ucsErrTypeMismatch
-    ElseIf lpFound <> g_uMem.Longs(lTop) Then
+    ElseIf lpFound <> g_uMem.Pointers(lTop) Then
         AddReference lpFound
-        ReleaseReference g_uMem.Longs(lTop)
-        g_uMem.Longs(lTop) = lpFound
+        ReleaseReference g_uMem.Pointers(lTop)
+        g_uMem.Pointers(lTop) = lpFound
     End If
 End Function
 
@@ -394,15 +412,15 @@ Public Function QueryObject(ByVal lpObject As LongPtr, sInterfaceId As String) A
 End Function
 
 '--- the interface of the type is on the stack after it
-Public Function CastExternal(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Public Function CastExternal(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpFound         As LongPtr
 
-    lpFound = QueryObject(g_uMem.Longs(lTop), g_aTypes(eType).InterfaceId)
+    lpFound = QueryObject(g_uMem.Pointers(lTop), g_aTypes(eType).InterfaceId)
     If lpFound = 0 Then
         CastExternal = ucsErrTypeMismatch
     Else
-        ReleaseReference g_uMem.Longs(lTop)
-        g_uMem.Longs(lTop) = lpFound
+        ReleaseReference g_uMem.Pointers(lTop)
+        g_uMem.Pointers(lTop) = lpFound
     End If
 End Function
 
@@ -412,25 +430,25 @@ Public Function QueryDispatch(ByVal lpObject As LongPtr) As LongPtr
 End Function
 
 '--- the object on the stack has an interface without IDispatch and becomes an Object
-Public Function CastDispatch(ByVal lTop As Long) As UcsErrorEnum
+Public Function CastDispatch(ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpFound         As LongPtr
 
-    lpFound = QueryDispatch(g_uMem.Longs(lTop))
+    lpFound = QueryDispatch(g_uMem.Pointers(lTop))
     If lpFound = 0 Then
         CastDispatch = ucsErrTypeMismatch
     Else
-        ReleaseReference g_uMem.Longs(lTop)
-        g_uMem.Longs(lTop) = lpFound
+        ReleaseReference g_uMem.Pointers(lTop)
+        g_uMem.Pointers(lTop) = lpFound
     End If
 End Function
 
 '--- the object on the stack for a variable of the type
-Public Function CastObject(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+Public Function CastObject(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     If eType = ucsTypObj Then
-        If Not IsOwnObject(g_uMem.Longs(lTop)) Then
+        If Not IsOwnObject(g_uMem.Pointers(lTop)) Then
             CastObject = CastDispatch(lTop)
         End If
-    ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 And Not IsOwnObject(g_uMem.Longs(lTop)) Then
+    ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 And Not IsOwnObject(g_uMem.Pointers(lTop)) Then
         CastObject = CastExternal(eType, lTop)
     Else
         CastObject = CastInstance(eType, lTop)
@@ -488,15 +506,16 @@ End Function
 
 Public Sub AddReference(ByVal lpObject As LongPtr)
     Dim oObject         As Object
+    Dim lpNull          As LongPtr
 
     If lpObject = 0 Then
         Exit Sub
-    ElseIf g_uMem.Longs(lpObject \ 4) = m_lpMethods Then
+    ElseIf g_uMem.Pointers(lpObject \ 4) = m_lpMethods Then
         g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) + 1
     Else
         '--- the copy that is not released stands for the new reference
         Set oObject = pvGetObject(lpObject)
-        Call CopyMemory(VarPtr(oObject), VarPtr(0&), 4)
+        Call CopyMemory(VarPtr(oObject), VarPtr(lpNull), LenB(lpNull))
     End If
 End Sub
 
@@ -505,23 +524,24 @@ Public Sub ReleaseReference(ByVal lpObject As LongPtr)
 
     If lpObject = 0 Then
         Exit Sub
-    ElseIf g_uMem.Longs(lpObject \ 4) = m_lpMethods Then
+    ElseIf g_uMem.Pointers(lpObject \ 4) = m_lpMethods Then
         g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) - 1
         If g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = 0 Then
             pvAddPending lpObject
         End If
     Else
-        Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), 4)
+        Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), LenB(lpObject))
         Set oObject = Nothing
     End If
 End Sub
 
 Private Function pvGetObject(ByVal lpObject As LongPtr) As Object
     Dim oObject         As Object
+    Dim lpNull          As LongPtr
 
-    Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), 4)
+    Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), LenB(lpObject))
     Set pvGetObject = oObject
-    Call CopyMemory(VarPtr(oObject), VarPtr(0&), 4)
+    Call CopyMemory(VarPtr(oObject), VarPtr(lpNull), LenB(lpNull))
 End Function
 
 Public Function GetObjectAt(ByVal lpObject As LongPtr) As Object
@@ -532,7 +552,7 @@ End Function
 
 Private Sub pvAddPending(ByVal lpObject As LongPtr)
     If g_lPending = UBound(m_aPending) Then
-        ReDim Preserve m_aPending(1 To 2 * g_lPending) As Long
+        ReDim Preserve m_aPending(1 To 2 * g_lPending) As LongPtr
     End If
     g_lPending = g_lPending + 1
     m_aPending(g_lPending) = lpObject
@@ -562,8 +582,8 @@ End Function
 
 '--- calls Class_Terminate only once
 Public Function StartTerminate(ByVal lpObject As LongPtr) As Boolean
-    If (g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_TERMINATED) = 0 Then
-        g_uMem.Longs(lpObject \ 4 + ucsObpExtension) = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) Or LNG_TERMINATED
+    If (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_TERMINATED) = 0 Then
+        g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) Or LNG_TERMINATED
         StartTerminate = True
     End If
 End Function
@@ -717,9 +737,9 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     End If
     eType = GetObjectType(lpThis)
     pvGetIDsOfNames = DISP_E_UNKNOWNNAME
-    lId = FindMethod(eType, pvGetText(g_uMem.Longs(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
+    lId = FindMethod(eType, pvGetText(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
     If lId = 0 Then
-        lId = FindField(eType, pvGetText(g_uMem.Longs(lpNames \ 4)))
+        lId = FindField(eType, pvGetText(g_uMem.Pointers(lpNames \ 4)))
         If lId = 0 Or lCount > 1 Then
             Exit Function
         End If
@@ -727,7 +747,7 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     End If
     g_uMem.Longs(lpIds \ 4) = lId
     For lIdx = 1 To lCount - 1
-        lId = FindProcedureParameter(g_aTypes(eType).Methods(g_uMem.Longs(lpIds \ 4)).Procedure, pvGetText(g_uMem.Longs(lpNames \ 4 + lIdx)))
+        lId = FindProcedureParameter(g_aTypes(eType).Methods(g_uMem.Longs(lpIds \ 4)).Procedure, pvGetText(g_uMem.Pointers(lpNames \ 4 + lIdx * (LenB(lpNames) \ 4))))
         If lId = 0 Then
             Exit Function
         End If
@@ -790,7 +810,7 @@ Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal 
 End Function
 
 '--- lInfo is the address of EXCEPINFO divided by 4
-Private Sub pvFillException(ByVal lInfo As Long, ByVal eError As UcsErrorEnum)
+Private Sub pvFillException(ByVal lInfo As LongPtr, ByVal eError As UcsErrorEnum)
     Dim lIdx            As Long
 
     For lIdx = 0 To ucsExiResult

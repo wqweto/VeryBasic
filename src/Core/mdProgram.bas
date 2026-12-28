@@ -244,7 +244,9 @@ Public Sub GetBuiltinStack(ByVal eBuiltin As UcsBuiltinEnum, lPops As Long, ePus
         lPops = m_aBuiltins(eBuiltin).ParamCount
         ePush = m_aBuiltins(eBuiltin).DataType
     End If
-    If ePush = LNG_TYPE_SAME Then
+    If eBuiltin = ucsBltObjPtr Or eBuiltin = ucsBltStrPtr Or eBuiltin = ucsBltVarPtr Then
+        ePush = GetPointerType()
+    ElseIf ePush = LNG_TYPE_SAME Then
         ePush = ucsTypVar
     ElseIf ePush = LNG_TYPE_STRINGS Then
         ePush = ucsTypArr

@@ -49,7 +49,7 @@ Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal 
 Private Declare Function SetFilePointer Lib "kernel32" (ByVal hFile As LongPtr, ByVal lDistanceToMove As Long, ByVal lpDistanceToMoveHigh As LongPtr, ByVal dwMoveMethod As Long) As Long
 Private Declare Function UnlockFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal dwFileOffsetLow As Long, ByVal dwFileOffsetHigh As Long, ByVal nNumberOfBytesToUnlockLow As Long, ByVal nNumberOfBytesToUnlockHigh As Long) As Long
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables
@@ -457,7 +457,7 @@ Public Function FormatWrite(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean)
     FormatWrite = FormatWrite & IIf(bNewLine, vbCrLf, ",")
 End Function
 
-Private Function pvFormatWriteItem(ByVal lItem As Long) As String
+Private Function pvFormatWriteItem(ByVal lItem As LongPtr) As String
     Dim vItem           As Variant
 
     LoadVariant VarPtr(vItem) \ 4, lItem * 4
@@ -792,7 +792,7 @@ End Function
 '--- the array of a variable is somewhere else, that of a UDT is in place
 Private Function pvCollectVariable(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal bDescribed As Boolean) As UcsErrorEnum
     If GetTypeKind(g_aTypes, eType) = ucsKndArray Then
-        pvCollectVariable = pvCollectArray(g_uMem.Longs(lpValue \ 4), bDescribed And g_aTypes(eType).DimCount = 0)
+        pvCollectVariable = pvCollectArray(g_uMem.Pointers(lpValue \ 4), bDescribed And g_aTypes(eType).DimCount = 0)
     Else
         pvCollectVariable = pvCollectValue(eType, lpValue, bDescribed)
     End If
@@ -865,7 +865,7 @@ Private Function pvCollectValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As
         Next
     Case ucsKndArray
         If g_aTypes(eType).DimCount = 0 Then
-            pvCollectValue = pvCollectArray(g_uMem.Longs(lpValue \ 4), True)
+            pvCollectValue = pvCollectArray(g_uMem.Pointers(lpValue \ 4), True)
         Else
             pvCollectValue = pvCollectItems(g_aTypes(eType).ElementType, lpValue, CountElements(g_aTypes, eType))
         End If
@@ -975,9 +975,9 @@ Private Function pvReadArray(ByVal lNumber As Long, ByVal eType As UcsDataTypeEn
         If pvReadArray <> ucsErrNone Then
             Exit Function
         End If
-        g_uMem.Longs(lpValue \ 4) = lpArray
+        g_uMem.Pointers(lpValue \ 4) = lpArray
     End If
-    lpArray = g_uMem.Longs(lpValue \ 4)
+    lpArray = g_uMem.Pointers(lpValue \ 4)
     If lpArray <> 0 Then
         pvReadArray = pvReadItems(lNumber, GetElementType(lpArray), GetItemAddress(lpArray, 0), CountArrayElements(lpArray))
     End If
@@ -1076,7 +1076,7 @@ Private Function pvReadVariant(ByVal lNumber As Long, ByVal lpValue As LongPtr) 
     If pvReadVariant <> ucsErrNone Then
         Exit Function
     End If
-    lOffset = 8
+    lOffset = LNG_VARIANT_DATA * 4
     Select Case nKind
     Case vbEmpty, vbNull
         lSize = 0

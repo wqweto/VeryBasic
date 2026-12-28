@@ -53,11 +53,11 @@ Private Const ICON_FORMAT_VERSION           As Long = &H30000
 '--- for PICTDESC
 Private Const PICTYPE_ICON                  As Long = 3
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function CreateIconFromResourceEx Lib "user32" (ByVal presbits As LongPtr, ByVal dwResSize As Long, ByVal fIcon As Long, ByVal dwVer As Long, ByVal cxDesired As Long, ByVal cyDesired As Long, ByVal Flags As Long) As LongPtr
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As LongPtr) As Long
 Private Declare Function DestroyIcon Lib "user32" (ByVal hIcon As LongPtr) As Long
-Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As Long) As LongPtr
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long

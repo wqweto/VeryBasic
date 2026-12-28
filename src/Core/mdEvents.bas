@@ -34,10 +34,17 @@ Private Const LNG_FIND_CONNECTION_POINT As Long = 4
 Private Const LNG_ADVISE                As Long = 5
 Private Const LNG_UNADVISE              As Long = 6
 '--- places in a sink: the address of its methods, references, type of the variable or 0 when it is disconnected, owner
+#If Win64 Then
+Private Const LNG_SINK_REFERENCES       As Long = 2
+Private Const LNG_SINK_TYPE             As Long = 3
+Private Const LNG_SINK_OWNER            As Long = 4
+Private Const LNG_SINK_SIZE             As Long = 24
+#Else
 Private Const LNG_SINK_REFERENCES       As Long = 1
 Private Const LNG_SINK_TYPE             As Long = 2
 Private Const LNG_SINK_OWNER            As Long = 3
 Private Const LNG_SINK_SIZE             As Long = 16
+#End If
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
 '--- Owner is the object with the variable or 0. Index is for an element of an array, which Variable has. Sink, Point
@@ -58,7 +65,7 @@ End Type
 Private m_aConnections()            As UcsConnectionType
 Private m_lConnections              As Long
 Private m_lSerial                   As Long
-Private m_aMethods(0 To IDX_INVOKE) As Long
+Private m_aMethods(0 To IDX_INVOKE) As LongPtr
 Private m_lpMethods                 As LongPtr
 
 '=========================================================================
@@ -82,41 +89,41 @@ Public Sub InitEvents()
 End Sub
 
 '--- on the stack are the object, the owner of the variable and the address of the variable
-Public Function StoreSink(ByVal eType As UcsDataTypeEnum, lTop As Long) As UcsErrorEnum
+Public Function StoreSink(ByVal eType As UcsDataTypeEnum, lTop As LongPtr) As UcsErrorEnum
     Dim lpVariable      As LongPtr
     Dim lpObject        As LongPtr
 
-    lpVariable = g_uMem.Longs(lTop)
-    lpObject = g_uMem.Longs(lTop - 2 * LNG_SLOT)
+    lpVariable = g_uMem.Pointers(lTop)
+    lpObject = g_uMem.Pointers(lTop - 2 * LNG_SLOT)
     ReleaseMemory eType, lpVariable
     If lpObject <> 0 Then
-        StoreSink = ConnectSink(eType, g_uMem.Longs(lTop - LNG_SLOT), lpVariable, lpObject)
+        StoreSink = ConnectSink(eType, g_uMem.Pointers(lTop - LNG_SLOT), lpVariable, lpObject)
     End If
     If StoreSink = ucsErrNone Then
-        g_uMem.Longs(lpVariable \ 4) = lpObject
+        g_uMem.Pointers(lpVariable \ 4) = lpObject
         lTop = lTop - 3 * LNG_SLOT
     End If
 End Function
 
 '--- the same with an index on top. The array can move later, so an element is known by the variable and its index
-Public Function StoreSinkElement(ByVal eType As UcsDataTypeEnum, lTop As Long) As UcsErrorEnum
+Public Function StoreSinkElement(ByVal eType As UcsDataTypeEnum, lTop As LongPtr) As UcsErrorEnum
     Dim lpVariable      As LongPtr
     Dim lpObject        As LongPtr
     Dim lpElement       As LongPtr
     Dim lpOld           As LongPtr
 
-    lpVariable = g_uMem.Longs(lTop - LNG_SLOT)
-    lpObject = g_uMem.Longs(lTop - 3 * LNG_SLOT)
-    StoreSinkElement = GetElementAddress(g_uMem.Longs(lpVariable \ 4), lTop, 1, lpElement)
+    lpVariable = g_uMem.Pointers(lTop - LNG_SLOT)
+    lpObject = g_uMem.Pointers(lTop - 3 * LNG_SLOT)
+    StoreSinkElement = GetElementAddress(g_uMem.Pointers(lpVariable \ 4), lTop, 1, lpElement)
     If StoreSinkElement <> ucsErrNone Then
         Exit Function
     End If
     DisconnectElements lpVariable, g_uMem.Longs(lTop), g_uMem.Longs(lTop)
     If lpObject <> 0 Then
-        ConnectSink eType, g_uMem.Longs(lTop - 2 * LNG_SLOT), lpVariable, lpObject, IsElement:=True, Index:=g_uMem.Longs(lTop)
+        ConnectSink eType, g_uMem.Pointers(lTop - 2 * LNG_SLOT), lpVariable, lpObject, IsElement:=True, Index:=g_uMem.Longs(lTop)
     End If
-    lpOld = g_uMem.Longs(lpElement \ 4)
-    g_uMem.Longs(lpElement \ 4) = lpObject
+    lpOld = g_uMem.Pointers(lpElement \ 4)
+    g_uMem.Pointers(lpElement \ 4) = lpObject
     lTop = lTop - 4 * LNG_SLOT
     ReleaseReference lpOld
 End Function
@@ -153,14 +160,14 @@ Public Sub RestoreSink(ByVal eType As UcsDataTypeEnum, ByVal lpOwner As LongPtr,
     Dim lpObject        As LongPtr
 
     If GetTypeKind(g_aTypes, eType) = ucsKndSink Then
-        If g_uMem.Longs(lpVariable \ 4) <> 0 Then
-            ConnectSink eType, lpOwner, lpVariable, g_uMem.Longs(lpVariable \ 4)
+        If g_uMem.Pointers(lpVariable \ 4) <> 0 Then
+            ConnectSink eType, lpOwner, lpVariable, g_uMem.Pointers(lpVariable \ 4)
         End If
     ElseIf IsSinkArray(eType) Then
-        lpArray = g_uMem.Longs(lpVariable \ 4)
+        lpArray = g_uMem.Pointers(lpVariable \ 4)
         If GetArrayBound(lpArray, 1, False, lFirst) = ucsErrNone Then
             For lIdx = 0 To CountArrayElements(lpArray) - 1
-                lpObject = g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4)
+                lpObject = g_uMem.Pointers(GetItemAddress(lpArray, lIdx) \ 4)
                 If lpObject <> 0 Then
                     ConnectSink g_aTypes(eType).ElementType, lpOwner, lpVariable, lpObject, IsElement:=True, Index:=lFirst + lIdx
                 End If
@@ -290,10 +297,10 @@ Private Function pvAdvise(uConnection As UcsConnectionType) As Boolean
     CallInterface lpContainer, IDX_RELEASE
     If uConnection.Point <> 0 Then
         uConnection.Sink = AllocMemory(LNG_SINK_SIZE)
-        g_uMem.Longs(uConnection.Sink \ 4) = m_lpMethods
+        g_uMem.Pointers(uConnection.Sink \ 4) = m_lpMethods
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_REFERENCES) = 1
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_TYPE) = uConnection.DataType
-        g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_OWNER) = uConnection.Owner
+        g_uMem.Pointers(uConnection.Sink \ 4 + LNG_SINK_OWNER) = uConnection.Owner
         pvAdvise = (CallInterface(uConnection.Point, LNG_ADVISE, uConnection.Sink, VarPtr(uConnection.Cookie)) = S_OK)
         If Not pvAdvise Then
             CallInterface uConnection.Point, IDX_RELEASE
@@ -375,7 +382,7 @@ Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal 
     End If
     If lMethod = 0 Then
         pvInvoke = DISP_E_MEMBERNOTFOUND
-    ElseIf HandleEvent(g_aTypes(eType).Methods(lMethod).Procedure, g_uMem.Longs(lpThis \ 4 + LNG_SINK_OWNER), lpParams) <> ucsErrNone Then
+    ElseIf HandleEvent(g_aTypes(eType).Methods(lMethod).Procedure, g_uMem.Pointers(lpThis \ 4 + LNG_SINK_OWNER), lpParams) <> ucsErrNone Then
         pvInvoke = E_FAIL
     End If
 End Function

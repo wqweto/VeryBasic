@@ -21,11 +21,11 @@ DefObj A-Z
 Private Const FDINT_COPY_FILE               As Long = 2
 Private Const FDINT_CLOSE_FILE_INFO         As Long = 3
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function FDICopy CDecl Lib "cabinet" (ByVal hfdi As LongPtr, ByVal pszCabinet As LongPtr, ByVal pszCabPath As LongPtr, ByVal Flags As Long, ByVal pfnfdin As LongPtr, ByVal pfnfdid As LongPtr, ByVal pvUser As LongPtr) As Long
 Private Declare Function FDICreate CDecl Lib "cabinet" (ByVal pfnalloc As LongPtr, ByVal pfnfree As LongPtr, ByVal pfnopen As LongPtr, ByVal pfnread As LongPtr, ByVal pfnwrite As LongPtr, ByVal pfnclose As LongPtr, ByVal pfnseek As LongPtr, ByVal cpuType As Long, ByVal perf As LongPtr) As LongPtr
 Private Declare Function FDIDestroy CDecl Lib "cabinet" (ByVal hfdi As LongPtr) As Long
-Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As Long) As LongPtr
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 
 #End If

@@ -18,9 +18,15 @@ Public Enum UcsArrayPartEnum
     ucsArpRecordType = -1
     ucsArpFeatures = 1
     ucsArpItemSize = 1
+#If Win64 Then
+    ucsArpData = 4
+    ucsArpCount = 6
+    ucsArpLower = 7
+#Else
     ucsArpData = 3
     ucsArpCount = 4
     ucsArpLower = 5
+#End If
 End Enum
 
 '=========================================================================
@@ -42,7 +48,7 @@ Private Declare Function SafeArrayDestroy Lib "oleaut32" (ByVal psa As LongPtr) 
 Private Declare Function SafeArrayDestroyDescriptor Lib "oleaut32" (ByVal psa As LongPtr) As Long
 Private Declare Function SafeArrayGetVartype Lib "oleaut32" (ByVal psa As LongPtr, pvt As Integer) As Long
 Private Declare Function SafeArrayRedim Lib "oleaut32" (ByVal psa As LongPtr, ByVal psaboundNew As LongPtr) As Long
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables
@@ -92,7 +98,7 @@ End Function
 Private Function pvAllocDescriptor(ByVal eElement As UcsDataTypeEnum, aBounds() As Long, ByVal lDims As Long, lpArray As LongPtr) As Long
     Dim eSlot           As UcsDataTypeEnum
     Dim lIdx            As Long
-    Dim lBound0         As Long
+    Dim lBound0         As LongPtr
 
     eSlot = GetSlotType(g_aTypes, eElement)
     If eSlot = ucsTypRec Then
@@ -133,7 +139,7 @@ End Sub
 '--- describes the elements of an array inside a UDT, without owning them
 Public Function CreateArrayView(ByVal eType As UcsDataTypeEnum, ByVal lpData As LongPtr) As LongPtr
     If pvAllocDescriptor(g_aTypes(eType).ElementType, g_aTypes(eType).Bounds, g_aTypes(eType).DimCount, CreateArrayView) = 0 Then
-        g_uMem.Longs(CreateArrayView \ 4 + ucsArpData) = lpData
+        g_uMem.Pointers(CreateArrayView \ 4 + ucsArpData) = lpData
         pvAddFeature CreateArrayView, FADF_AUTO Or FADF_FIXEDSIZE
     End If
 End Function
@@ -188,7 +194,7 @@ Public Function CountArrayElements(ByVal lpArray As LongPtr) As Long
 End Function
 
 Public Function GetItemAddress(ByVal lpArray As LongPtr, ByVal lIndex As Long) As LongPtr
-    GetItemAddress = g_uMem.Longs(lpArray \ 4 + ucsArpData) + lIndex * g_uMem.Longs(lpArray \ 4 + ucsArpItemSize)
+    GetItemAddress = g_uMem.Pointers(lpArray \ 4 + ucsArpData) + lIndex * g_uMem.Longs(lpArray \ 4 + ucsArpItemSize)
 End Function
 
 Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
@@ -214,7 +220,7 @@ End Function
 Public Sub GetArrayBounds(ByVal lpArray As LongPtr, aBounds() As Long)
     Dim lDims           As Long
     Dim lIdx            As Long
-    Dim lItem           As Long
+    Dim lItem           As LongPtr
 
     lDims = g_uMem.Ints(lpArray \ 2)
     ReDim aBounds(0 To 2 * lDims - 1) As Long
@@ -228,7 +234,7 @@ End Sub
 '--- lDimension starts from 1
 Public Function GetArrayBound(ByVal lpArray As LongPtr, ByVal lDimension As Long, ByVal bUpper As Boolean, lResult As Long) As UcsErrorEnum
     Dim lDims           As Long
-    Dim lItem           As Long
+    Dim lItem           As LongPtr
 
     GetArrayBound = ucsErrSubscript
     If lpArray <> 0 Then
@@ -245,9 +251,9 @@ Public Function GetArrayBound(ByVal lpArray As LongPtr, ByVal lDimension As Long
 End Function
 
 '--- the indexes are Longs in the slots from lFirst on
-Public Function GetElementAddress(ByVal lpArray As LongPtr, ByVal lFirst As Long, ByVal lDims As Long, lpElement As LongPtr) As UcsErrorEnum
+Public Function GetElementAddress(ByVal lpArray As LongPtr, ByVal lFirst As LongPtr, ByVal lDims As Long, lpElement As LongPtr) As UcsErrorEnum
     Dim lIdx            As Long
-    Dim lItem           As Long
+    Dim lItem           As LongPtr
     Dim lIndex          As Long
     Dim lOffset         As Long
 
@@ -272,7 +278,7 @@ Public Function GetElementAddress(ByVal lpArray As LongPtr, ByVal lFirst As Long
 End Function
 
 '--- the same for the data of an array inside a UDT
-Public Function GetFixedAddress(ByVal eType As UcsDataTypeEnum, ByVal lpData As LongPtr, ByVal lFirst As Long, lpElement As LongPtr) As UcsErrorEnum
+Public Function GetFixedAddress(ByVal eType As UcsDataTypeEnum, ByVal lpData As LongPtr, ByVal lFirst As LongPtr, lpElement As LongPtr) As UcsErrorEnum
     Dim lIdx            As Long
     Dim lIndex          As Long
     Dim lOffset         As Long
@@ -291,11 +297,11 @@ Public Function GetFixedAddress(ByVal eType As UcsDataTypeEnum, ByVal lpData As 
 End Function
 
 '--- on the stack are the address of the variable, the bounds and the number of dimensions, see opcodes.txt
-Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Boolean, lTop As Long) As UcsErrorEnum
+Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Boolean, lTop As LongPtr) As UcsErrorEnum
     Dim lDims           As Long
     Dim bVariant        As Boolean
     Dim bTyped          As Boolean
-    Dim lFirst          As Long
+    Dim lFirst          As LongPtr
     Dim aBounds()       As Long
     Dim lIdx            As Long
     Dim lpVariable      As LongPtr
@@ -311,21 +317,21 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
     For lIdx = 0 To 2 * lDims - 1
         aBounds(lIdx) = g_uMem.Longs(lFirst + lIdx * LNG_SLOT)
     Next
-    lpVariable = g_uMem.Longs(lFirst - LNG_SLOT)
+    lpVariable = g_uMem.Pointers(lFirst - LNG_SLOT)
     eElement = g_aTypes(eType).ElementType
     If bVariant Then
         lpVariable = GetVariantTarget(lpVariable)
         If GetVariantArray(lpVariable \ 4, lpVariable) Then
             If Not bTyped Then
-                eElement = GetElementType(g_uMem.Longs(lpVariable \ 4))
+                eElement = GetElementType(g_uMem.Pointers(lpVariable \ 4))
                 bVariant = False
-            ElseIf eElement = GetElementType(g_uMem.Longs(lpVariable \ 4)) Then
+            ElseIf eElement = GetElementType(g_uMem.Pointers(lpVariable \ 4)) Then
                 bVariant = False
             ElseIf bPreserve Then
                 RedimArray = ucsErrTypeMismatch
                 Exit Function
             Else
-                lpVariable = GetVariantTarget(g_uMem.Longs(lFirst - LNG_SLOT))
+                lpVariable = GetVariantTarget(g_uMem.Pointers(lFirst - LNG_SLOT))
             End If
         ElseIf bPreserve Then
             RedimArray = ucsErrTypeMismatch
@@ -333,7 +339,7 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
         End If
     End If
     If Not bVariant Then
-        lpOld = g_uMem.Longs(lpVariable \ 4)
+        lpOld = g_uMem.Pointers(lpVariable \ 4)
     End If
     If lpOld <> 0 Then
         If (g_uMem.Ints(lpOld \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) <> 0 Then
@@ -359,7 +365,7 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
                 SetVariantArray lpVariable \ 4, lpArray
             Else
                 ReleaseArray lpOld
-                g_uMem.Longs(lpVariable \ 4) = lpArray
+                g_uMem.Pointers(lpVariable \ 4) = lpArray
             End If
         End If
     End If
@@ -384,10 +390,10 @@ Private Sub pvExtendDown(ByVal lpArray As LongPtr, ByVal lFirst As Long)
     aNew(0) = lCount + lAdded
     aNew(1) = lFirst
     If SafeArrayRedim(lpArray, VarPtr(aNew(0))) = 0 Then
-        lData = g_uMem.Longs(lpArray \ 4 + ucsArpData) \ 4
+        lData = g_uMem.Pointers(lpArray \ 4 + ucsArpData) \ 4
         For lIdx = lCount - 1 To 0 Step -1
-            g_uMem.Longs(lData + lIdx + lAdded) = g_uMem.Longs(lData + lIdx)
-            g_uMem.Longs(lData + lIdx) = 0
+            g_uMem.Pointers(lData + lIdx + lAdded) = g_uMem.Pointers(lData + lIdx)
+            g_uMem.Pointers(lData + lIdx) = 0
         Next
     End If
 End Sub
@@ -441,11 +447,11 @@ Public Sub EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPt
     If IsSinkArray(eType) Then
         DisconnectElements lpVariable, LNG_MIN_LONG
     End If
-    lpArray = g_uMem.Longs(lpVariable \ 4)
+    lpArray = g_uMem.Pointers(lpVariable \ 4)
     If lpArray = 0 Then
         Exit Sub
     ElseIf (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) = 0 Then
-        g_uMem.Longs(lpVariable \ 4) = 0
+        g_uMem.Pointers(lpVariable \ 4) = 0
         ReleaseArray lpArray
         Exit Sub
     End If
@@ -456,7 +462,7 @@ Public Sub EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPt
 End Sub
 
 '--- takes the Variants in the lCount slots that end at lTop
-Public Function CreateVariantArray(ByVal lCount As Long, ByVal lTop As Long) As LongPtr
+Public Function CreateVariantArray(ByVal lCount As Long, ByVal lTop As LongPtr) As LongPtr
     Dim aBounds(0 To 1) As Long
     Dim eError          As UcsErrorEnum
     Dim lIdx            As Long

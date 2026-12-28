@@ -14,7 +14,7 @@ DefObj A-Z
 ' API
 '=========================================================================
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables
@@ -51,11 +51,11 @@ Public Function IsBuiltinReady(ByVal eBuiltin As UcsBuiltinEnum) As Boolean
 End Function
 
 '--- after an error the arguments stay on the stack
-Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As UcsErrorEnum
+Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As LongPtr) As UcsErrorEnum
     Dim uResult         As UcsResultType
     Dim lCount          As Long
     Dim eType           As UcsDataTypeEnum
-    Dim lArg            As Long
+    Dim lArg            As LongPtr
     Dim lIdx            As Long
 
     On Error GoTo EH
@@ -77,7 +77,7 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
         lTop = lArg
         Select Case eType
         Case ucsTypStr
-            g_uMem.Longs(lTop) = 0
+            g_uMem.Pointers(lTop) = 0
             g_uMem.Strings(lTop) = uResult.Text
         Case ucsTypDbl
             g_uMem.Doubles(lTop \ 2) = uResult.Real
@@ -88,8 +88,8 @@ Public Function CallBuiltin(ByVal eBuiltin As UcsBuiltinEnum, lTop As Long) As U
         Case ucsTypVar
             g_uMem.Longs(lTop) = 0
             LoadVariant lTop, VarPtr(uResult.Mixed)
-        Case ucsTypObj, ucsTypArr
-            g_uMem.Longs(lTop) = uResult.Address
+        Case ucsTypObj, ucsTypArr, ucsTypPtr
+            g_uMem.Pointers(lTop) = uResult.Address
         Case Else
             g_uMem.Longs(lTop) = uResult.Whole
         End Select
@@ -106,7 +106,7 @@ EH:
     End If
 End Function
 
-Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltAsc
@@ -122,17 +122,17 @@ Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltChrW
             uResult.Text = ChrW$(.Longs(lArg))
         Case ucsBltInStr
-            uResult.Whole = InStr(.Longs(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Longs(lArg + 12))
+            uResult.Whole = InStr(.Longs(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltInStrB
-            uResult.Whole = InStrB(.Longs(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Longs(lArg + 12))
+            uResult.Whole = InStrB(.Longs(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltInStrRev
-            uResult.Whole = InStrRev(.Strings(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12))
+            uResult.Whole = InStrRev(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltLCase
             uResult.Text = LCase$(.Strings(lArg))
         Case ucsBltLeft
-            uResult.Text = Left$(.Strings(lArg), .Longs(lArg + 4))
+            uResult.Text = Left$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
         Case ucsBltLeftB
-            uResult.Text = LeftB$(.Strings(lArg), .Longs(lArg + 4))
+            uResult.Text = LeftB$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
         Case ucsBltLen
             uResult.Whole = Len(.Strings(lArg))
         Case ucsBltLenB
@@ -140,34 +140,34 @@ Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltLTrim
             uResult.Text = LTrim$(.Strings(lArg))
         Case ucsBltMid
-            If .Longs(lArg + 8) = &H7FFFFFFF Then
-                uResult.Text = Mid$(.Strings(lArg), .Longs(lArg + 4))
+            If .Longs(lArg + 2 * LNG_SLOT) = &H7FFFFFFF Then
+                uResult.Text = Mid$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
             Else
-                uResult.Text = Mid$(.Strings(lArg), .Longs(lArg + 4), .Longs(lArg + 8))
+                uResult.Text = Mid$(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
             End If
         Case ucsBltMidB
-            If .Longs(lArg + 8) = &H7FFFFFFF Then
-                uResult.Text = MidB$(.Strings(lArg), .Longs(lArg + 4))
+            If .Longs(lArg + 2 * LNG_SLOT) = &H7FFFFFFF Then
+                uResult.Text = MidB$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
             Else
-                uResult.Text = MidB$(.Strings(lArg), .Longs(lArg + 4), .Longs(lArg + 8))
+                uResult.Text = MidB$(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
             End If
         Case ucsBltReplace
-            uResult.Text = Replace(.Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Longs(lArg + 12), .Longs(lArg + 16), .Longs(lArg + 20))
+            uResult.Text = Replace(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT), .Longs(lArg + 4 * LNG_SLOT), .Longs(lArg + 5 * LNG_SLOT))
         Case ucsBltRight
-            uResult.Text = Right$(.Strings(lArg), .Longs(lArg + 4))
+            uResult.Text = Right$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
         Case ucsBltRightB
-            uResult.Text = RightB$(.Strings(lArg), .Longs(lArg + 4))
+            uResult.Text = RightB$(.Strings(lArg), .Longs(lArg + LNG_SLOT))
         Case ucsBltRTrim
             uResult.Text = RTrim$(.Strings(lArg))
         Case ucsBltSpace
             uResult.Text = Space$(.Longs(lArg))
         Case ucsBltStrComp
-            uResult.Whole = StrComp(.Strings(lArg), .Strings(lArg + 4), .Longs(lArg + 8))
+            uResult.Whole = StrComp(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
         Case ucsBltStrConv
-            If .Longs(lArg + 8) = 0 Then
-                uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + 4))
+            If .Longs(lArg + 2 * LNG_SLOT) = 0 Then
+                uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + LNG_SLOT))
             Else
-                uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + 4), .Longs(lArg + 8))
+                uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
             End If
         Case ucsBltStrReverse
             uResult.Text = StrReverse(.Strings(lArg))
@@ -183,7 +183,7 @@ Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
     End With
 End Function
 
-Private Function pvCallMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     Dim dblArg          As Double
 
     With g_uMem
@@ -210,25 +210,25 @@ Private Function pvCallMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltTan
             uResult.Real = Tan(dblArg)
         Case ucsBltDDB
-            uResult.Real = DDB(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Doubles(lArg \ 2 + 8))
+            uResult.Real = DDB(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Doubles((lArg + 4 * LNG_SLOT) \ 2))
         Case ucsBltFV
-            uResult.Real = FV(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Longs(lArg + 16))
+            uResult.Real = FV(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltIPmt
-            uResult.Real = IPmt(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Doubles(lArg \ 2 + 8), .Longs(lArg + 20))
+            uResult.Real = IPmt(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Doubles((lArg + 4 * LNG_SLOT) \ 2), .Longs(lArg + 5 * LNG_SLOT))
         Case ucsBltNPer
-            uResult.Real = NPer(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Longs(lArg + 16))
+            uResult.Real = NPer(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltPmt
-            uResult.Real = Pmt(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Longs(lArg + 16))
+            uResult.Real = Pmt(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltPPmt
-            uResult.Real = PPmt(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Doubles(lArg \ 2 + 8), .Longs(lArg + 20))
+            uResult.Real = PPmt(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Doubles((lArg + 4 * LNG_SLOT) \ 2), .Longs(lArg + 5 * LNG_SLOT))
         Case ucsBltPV
-            uResult.Real = PV(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Longs(lArg + 16))
+            uResult.Real = PV(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltRate
-            uResult.Real = Rate(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6), .Longs(lArg + 16), .Doubles(lArg \ 2 + 10))
+            uResult.Real = Rate(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT), .Doubles((lArg + 5 * LNG_SLOT) \ 2))
         Case ucsBltSLN
-            uResult.Real = SLN(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4))
+            uResult.Real = SLN(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2))
         Case ucsBltSYD
-            uResult.Real = SYD(dblArg, .Doubles(lArg \ 2 + 2), .Doubles(lArg \ 2 + 4), .Doubles(lArg \ 2 + 6))
+            uResult.Real = SYD(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2))
         Case Else
             pvCallMath = pvCallDate(eBuiltin, lArg, uResult)
         End Select
@@ -253,19 +253,19 @@ Private Function pvCheckMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal dblArg As D
     End Select
 End Function
 
-Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltDate
             uResult.Moment = Date
         Case ucsBltDateAdd
-            uResult.Moment = DateAdd(.Strings(lArg), .Doubles(lArg \ 2 + 2), .Dates(lArg \ 2 + 4))
+            uResult.Moment = DateAdd(.Strings(lArg), .Doubles((lArg + LNG_SLOT) \ 2), .Dates((lArg + 2 * LNG_SLOT) \ 2))
         Case ucsBltDateDiff
-            uResult.Whole = DateDiff(.Strings(lArg), .Dates(lArg \ 2 + 2), .Dates(lArg \ 2 + 4), .Longs(lArg + 12), .Longs(lArg + 16))
+            uResult.Whole = DateDiff(.Strings(lArg), .Dates((lArg + LNG_SLOT) \ 2), .Dates((lArg + 2 * LNG_SLOT) \ 2), .Longs(lArg + 3 * LNG_SLOT), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltDatePart
-            uResult.Whole = DatePart(.Strings(lArg), .Dates(lArg \ 2 + 2), .Longs(lArg + 8), .Longs(lArg + 12))
+            uResult.Whole = DatePart(.Strings(lArg), .Dates((lArg + LNG_SLOT) \ 2), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltDateSerial
-            uResult.Moment = DateSerial(.Ints(lArg * 2), .Ints(lArg * 2 + 8), .Ints(lArg * 2 + 16))
+            uResult.Moment = DateSerial(.Ints(lArg * 2), .Ints((lArg + LNG_SLOT) * 2), .Ints((lArg + 2 * LNG_SLOT) * 2))
         Case ucsBltDateValue
             uResult.Moment = DateValue(.Strings(lArg))
         Case ucsBltDay
@@ -277,7 +277,7 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltMonth
             uResult.Whole = Month(.Dates(lArg \ 2))
         Case ucsBltMonthName
-            uResult.Text = MonthName(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0)
+            uResult.Text = MonthName(.Longs(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0)
         Case ucsBltNow
             uResult.Moment = Now
         Case ucsBltSecond
@@ -287,17 +287,17 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltTimer
             uResult.Small = Timer
         Case ucsBltTimeSerial
-            uResult.Moment = TimeSerial(.Ints(lArg * 2), .Ints(lArg * 2 + 8), .Ints(lArg * 2 + 16))
+            uResult.Moment = TimeSerial(.Ints(lArg * 2), .Ints((lArg + LNG_SLOT) * 2), .Ints((lArg + 2 * LNG_SLOT) * 2))
         Case ucsBltTimeValue
             uResult.Moment = TimeValue(.Strings(lArg))
         Case ucsBltWeekday
-            uResult.Whole = Weekday(.Dates(lArg \ 2), .Longs(lArg + 4))
+            uResult.Whole = Weekday(.Dates(lArg \ 2), .Longs(lArg + LNG_SLOT))
         Case ucsBltWeekdayName
-            uResult.Text = WeekdayName(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, .Longs(lArg + 8))
+            uResult.Text = WeekdayName(.Longs(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0, .Longs(lArg + 2 * LNG_SLOT))
         Case ucsBltYear
             uResult.Whole = Year(.Dates(lArg \ 2))
         Case ucsBltFormatDateTime
-            uResult.Text = FormatDateTime(.Dates(lArg \ 2), .Longs(lArg + 4))
+            uResult.Text = FormatDateTime(.Dates(lArg \ 2), .Longs(lArg + LNG_SLOT))
         Case Else
             pvCallDate = pvCallObject(eBuiltin, lArg, uResult)
         End Select
@@ -305,7 +305,7 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
 End Function
 
 '--- Err and Erl
-Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltErl
@@ -313,10 +313,10 @@ Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltErrClear
             ClearError
         Case ucsBltError
-            If IsError(.Variants(lArg \ 4)) Then
+            If IsError(.Variants(lArg \ LNG_SLOT)) Then
                 uResult.Text = g_uErr.Description
             Else
-                uResult.Text = Error$(.Variants(lArg \ 4))
+                uResult.Text = Error$(.Variants(lArg \ LNG_SLOT))
             End If
         Case ucsBltErrDescription
             uResult.Text = g_uErr.Description
@@ -341,13 +341,13 @@ Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltLetErrSource
             g_uErr.Source = .Strings(lArg)
         Case Else
-            pvCallObject = pvCallVariant(eBuiltin, lArg \ 4, uResult)
+            pvCallObject = pvCallVariant(eBuiltin, lArg \ LNG_SLOT, uResult)
         End Select
     End With
 End Function
 
-'--- lArg is an address divided by 16
-Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+'--- lArg is the address of the first argument divided by the size of a slot
+Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltAbs
@@ -355,13 +355,13 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltCDec
             uResult.Mixed = CDec(.Variants(lArg))
         Case ucsBltCVErr
-            uResult.Mixed = CVErr(.Longs(lArg * 4))
+            uResult.Mixed = CVErr(.Longs(lArg * LNG_SLOT))
         Case ucsBltFix
             uResult.Mixed = Fix(.Variants(lArg))
         Case ucsBltHex
             uResult.Text = Hex$(.Variants(lArg))
         Case ucsBltIIf
-            LoadVariant VarPtr(uResult.Mixed) \ 4, (lArg + IIf(.Ints(lArg * 8) <> 0, 1, 2)) * 16
+            LoadVariant VarPtr(uResult.Mixed) \ 4, (lArg + IIf(.Ints(lArg * LNG_SLOT * 2) <> 0, 1, 2)) * LNG_SLOT_SIZE
         Case ucsBltInt
             uResult.Mixed = Int(.Variants(lArg))
         Case ucsBltIsArray
@@ -373,7 +373,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltIsError
             uResult.Whole = IsError(.Variants(lArg))
         Case ucsBltIsMissing
-            uResult.Whole = IsMissingVariant(lArg * 4)
+            uResult.Whole = IsMissingVariant(lArg * LNG_SLOT)
         Case ucsBltIsNull
             uResult.Whole = IsNull(.Variants(lArg))
         Case ucsBltIsNumeric
@@ -383,21 +383,21 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltOct
             uResult.Text = Oct$(.Variants(lArg))
         Case ucsBltRandomize
-            If IsMissingVariant(lArg * 4) Then
+            If IsMissingVariant(lArg * LNG_SLOT) Then
                 Randomize
             Else
                 Randomize .Variants(lArg)
             End If
         Case ucsBltRound
-            uResult.Mixed = Round(.Variants(lArg), .Longs(lArg * 4 + 4))
+            uResult.Mixed = Round(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT))
         Case ucsBltSgn
             uResult.Whole = Sgn(.Variants(lArg))
         Case ucsBltStr
             uResult.Text = Str$(.Variants(lArg))
         Case ucsBltString
-            uResult.Text = String$(.Longs(lArg * 4), .Variants(lArg + 1))
+            uResult.Text = String$(.Longs(lArg * LNG_SLOT), .Variants(lArg + 1))
         Case ucsBltTypeName
-            uResult.Text = GetVariantTypeName(lArg * 4)
+            uResult.Text = GetVariantTypeName(lArg * LNG_SLOT)
         Case ucsBltVarType
             uResult.Whole = VarType(.Variants(lArg))
         Case Else
@@ -406,44 +406,44 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
     End With
 End Function
 
-Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltDir
             '--- continues the list if there is no argument
-            If IsMissingVariant(lArg * 4) Then
+            If IsMissingVariant(lArg * LNG_SLOT) Then
                 uResult.Text = Dir$
             Else
-                uResult.Text = Dir$(.Variants(lArg), .Longs(lArg * 4 + 4))
+                uResult.Text = Dir$(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT))
             End If
         Case ucsBltEnviron
             uResult.Text = Environ$(.Variants(lArg))
         Case ucsBltErrRaise
             pvCallText = pvRaiseError(lArg)
         Case ucsBltFormat
-            uResult.Text = Format$(.Variants(lArg), .Strings(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12))
+            uResult.Text = Format$(.Variants(lArg), .Strings((lArg + 1) * LNG_SLOT), .Longs((lArg + 2) * LNG_SLOT), .Longs((lArg + 3) * LNG_SLOT))
         Case ucsBltFormatCurrency
-            uResult.Text = FormatCurrency(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+            uResult.Text = FormatCurrency(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT), .Longs((lArg + 2) * LNG_SLOT), .Longs((lArg + 3) * LNG_SLOT), .Longs((lArg + 4) * LNG_SLOT))
         Case ucsBltFormatNumber
-            uResult.Text = FormatNumber(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+            uResult.Text = FormatNumber(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT), .Longs((lArg + 2) * LNG_SLOT), .Longs((lArg + 3) * LNG_SLOT), .Longs((lArg + 4) * LNG_SLOT))
         Case ucsBltFormatPercent
-            uResult.Text = FormatPercent(.Variants(lArg), .Longs(lArg * 4 + 4), .Longs(lArg * 4 + 8), .Longs(lArg * 4 + 12), .Longs(lArg * 4 + 16))
+            uResult.Text = FormatPercent(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT), .Longs((lArg + 2) * LNG_SLOT), .Longs((lArg + 3) * LNG_SLOT), .Longs((lArg + 4) * LNG_SLOT))
         Case ucsBltInputBox
-            uResult.Text = InputBox(.Strings(lArg * 4), .Strings(lArg * 4 + 4), .Strings(lArg * 4 + 8), .Variants(lArg + 3), .Variants(lArg + 4))
+            uResult.Text = InputBox(.Strings(lArg * LNG_SLOT), .Strings((lArg + 1) * LNG_SLOT), .Strings((lArg + 2) * LNG_SLOT), .Variants(lArg + 3), .Variants(lArg + 4))
         Case ucsBltMsgBox
-            uResult.Whole = MsgBox(.Strings(lArg * 4), .Longs(lArg * 4 + 4), .Variants(lArg + 2), .Variants(lArg + 3), .Variants(lArg + 4))
+            uResult.Whole = MsgBox(.Strings(lArg * LNG_SLOT), .Longs((lArg + 1) * LNG_SLOT), .Variants(lArg + 2), .Variants(lArg + 3), .Variants(lArg + 4))
         Case Else
-            pvCallText = pvCallSystem(eBuiltin, lArg * 4, uResult)
+            pvCallText = pvCallSystem(eBuiltin, lArg * LNG_SLOT, uResult)
         End Select
     End With
 End Function
 
 '--- what is left out keeps its value if this is the same error again
-Private Function pvRaiseError(ByVal lArg As Long) As UcsErrorEnum
+Private Function pvRaiseError(ByVal lArg As LongPtr) As UcsErrorEnum
     Dim lNumber         As Long
     Dim uError          As UcsErrorState
 
-    lNumber = g_uMem.Longs(lArg * 4)
+    lNumber = g_uMem.Longs(lArg * LNG_SLOT)
     If lNumber = 0 Then
         pvRaiseError = ucsErrInvalidCall
         Exit Function
@@ -453,18 +453,18 @@ Private Function pvRaiseError(ByVal lArg As Long) As UcsErrorEnum
         uError = g_uErr
     End If
     uError.Number = lNumber
-    If Not IsMissingVariant(lArg * 4 + 4) Then
+    If Not IsMissingVariant((lArg + 1) * LNG_SLOT) Then
         uError.Source = g_uMem.Variants(lArg + 1)
     End If
-    If Not IsMissingVariant(lArg * 4 + 8) Then
+    If Not IsMissingVariant((lArg + 2) * LNG_SLOT) Then
         uError.Description = g_uMem.Variants(lArg + 2)
     ElseIf LenB(uError.Description) = 0 Then
         uError.Description = GetErrorText(lNumber)
     End If
-    If Not IsMissingVariant(lArg * 4 + 12) Then
+    If Not IsMissingVariant((lArg + 3) * LNG_SLOT) Then
         uError.HelpFile = g_uMem.Variants(lArg + 3)
     End If
-    If Not IsMissingVariant(lArg * 4 + 16) Then
+    If Not IsMissingVariant((lArg + 4) * LNG_SLOT) Then
         uError.HelpContext = g_uMem.Variants(lArg + 4)
     End If
     uError.IsRaised = True
@@ -472,11 +472,11 @@ Private Function pvRaiseError(ByVal lArg As Long) As UcsErrorEnum
     pvRaiseError = lNumber
 End Function
 
-Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltAppActivate
-            AppActivate .Strings(lArg), .Ints(lArg * 2 + 8) <> 0
+            AppActivate .Strings(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0
         Case ucsBltBeep
             Beep
         Case ucsBltChDir
@@ -486,11 +486,11 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltCurDir
             uResult.Text = CurDir$(.Strings(lArg))
         Case ucsBltDeleteSetting
-            pvDeleteSetting .Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8)
+            pvDeleteSetting .Strings(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT)
         Case ucsBltDoEvents
             uResult.Whole = DoEvents()
         Case ucsBltFileCopy
-            FileCopy .Strings(lArg), .Strings(lArg + 4)
+            FileCopy .Strings(lArg), .Strings(lArg + LNG_SLOT)
         Case ucsBltFileDateTime
             uResult.Moment = FileDateTime(.Strings(lArg))
         Case ucsBltFileLen
@@ -498,7 +498,7 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltGetAttr
             uResult.Whole = GetAttr(.Strings(lArg))
         Case ucsBltGetSetting
-            uResult.Text = GetSetting(.Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Strings(lArg + 12))
+            uResult.Text = GetSetting(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Strings(lArg + 3 * LNG_SLOT))
         Case ucsBltKill
             If IsFileOpen(.Strings(lArg)) Then
                 pvCallSystem = ucsErrFileOpen
@@ -510,19 +510,19 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltQBColor
             uResult.Whole = QBColor(.Ints(lArg * 2))
         Case ucsBltRGB
-            uResult.Whole = RGB(.Ints(lArg * 2), .Ints(lArg * 2 + 8), .Ints(lArg * 2 + 16))
+            uResult.Whole = RGB(.Ints(lArg * 2), .Ints((lArg + LNG_SLOT) * 2), .Ints((lArg + 2 * LNG_SLOT) * 2))
         Case ucsBltRmDir
             RmDir .Strings(lArg)
         Case ucsBltSavePicture
-            SavePicture GetObjectAt(.Longs(lArg)), .Strings(lArg + 4)
+            SavePicture GetObjectAt(.Pointers(lArg)), .Strings(lArg + LNG_SLOT)
         Case ucsBltSaveSetting
-            SaveSetting .Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Strings(lArg + 12)
+            SaveSetting .Strings(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Strings(lArg + 3 * LNG_SLOT)
         Case ucsBltSendKeys
-            SendKeys .Strings(lArg), .Ints(lArg * 2 + 8) <> 0
+            SendKeys .Strings(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0
         Case ucsBltSetAttr
-            SetAttr .Strings(lArg), .Longs(lArg + 4)
+            SetAttr .Strings(lArg), .Longs(lArg + LNG_SLOT)
         Case ucsBltShell
-            uResult.Real = Shell(.Strings(lArg), .Longs(lArg + 4))
+            uResult.Real = Shell(.Strings(lArg), .Longs(lArg + LNG_SLOT))
         Case Else
             pvCallSystem = pvCallArray(eBuiltin, lArg, uResult)
         End Select
@@ -541,62 +541,64 @@ End Sub
 
 '--- arrays and addresses
 
-Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltArray, ucsBltArrayFrom1Var
             If eBuiltin = ucsBltArrayFrom1Var Then
-                .Longs(.Longs(lArg) \ 4 + 5) = 1
+                .Longs(.Pointers(lArg) \ 4 + ucsArpLower) = 1
             End If
-            SetVariantArray VarPtr(uResult.Mixed) \ 4, .Longs(lArg)
-            .Longs(lArg) = 0
+            SetVariantArray VarPtr(uResult.Mixed) \ 4, .Pointers(lArg)
+            .Pointers(lArg) = 0
         Case ucsBltArrayCountVar
-            uResult.Whole = pvCountObjects(.Longs(.Longs(lArg) \ 4))
+            uResult.Whole = pvCountObjects(.Pointers(.Pointers(lArg) \ 4))
         Case ucsBltArrayFirstVar, ucsBltArrayLastVar, ucsBltArrayTrimVar
-            pvCallArray = pvGetControlBound(eBuiltin, .Longs(.Longs(lArg) \ 4), .Longs(lArg + 4), uResult.Whole)
+            pvCallArray = pvGetControlBound(eBuiltin, .Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), uResult.Whole)
         Case ucsBltArrayItemVar
-            uResult.Address = pvGetFirstObject(.Longs(.Longs(lArg) \ 4))
+            uResult.Address = pvGetFirstObject(.Pointers(.Pointers(lArg) \ 4))
         Case ucsBltCallByName
-            pvCallArray = InvokeByName(.Longs(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), uResult.Mixed)
+            pvCallArray = InvokeByName(.Pointers(lArg), .Strings(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Pointers(lArg + 3 * LNG_SLOT), uResult.Mixed)
         Case ucsBltChoose
-            pvChooseItem .Longs(lArg + 4), Int(.Doubles(lArg \ 2)) - 1, uResult
+            pvChooseItem .Pointers(lArg + LNG_SLOT), Int(.Doubles(lArg \ 2)) - 1, uResult
         Case ucsBltFilter
-            uResult.Mixed = Filter(.Variants(lArg \ 4), .Strings(lArg + 4), .Ints(lArg * 2 + 16) <> 0, .Longs(lArg + 12))
+            uResult.Mixed = Filter(.Variants(lArg \ LNG_SLOT), .Strings(lArg + LNG_SLOT), .Ints((lArg + 2 * LNG_SLOT) * 2) <> 0, .Longs(lArg + 3 * LNG_SLOT))
             uResult.Address = pvTakeArray(uResult.Mixed)
         Case ucsBltJoin
-            uResult.Text = Join(.Variants(lArg \ 4), .Strings(lArg + 4))
+            uResult.Text = Join(.Variants(lArg \ LNG_SLOT), .Strings(lArg + LNG_SLOT))
         Case ucsBltLBound, ucsBltUBound
-            pvCallArray = GetArrayBound(.Longs(.Longs(lArg) \ 4), .Longs(lArg + 4), eBuiltin = ucsBltUBound, uResult.Whole)
+            pvCallArray = GetArrayBound(.Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), eBuiltin = ucsBltUBound, uResult.Whole)
         Case ucsBltLBoundVar, ucsBltUBoundVar
-            pvCallArray = pvGetVariantBound(.Longs(lArg), .Longs(lArg + 4), eBuiltin = ucsBltUBoundVar, uResult.Whole)
-        Case ucsBltObjPtr
-            uResult.Whole = .Longs(lArg)
+            pvCallArray = pvGetVariantBound(.Pointers(lArg), .Longs(lArg + LNG_SLOT), eBuiltin = ucsBltUBoundVar, uResult.Whole)
+        Case ucsBltObjPtr, ucsBltStrPtr, ucsBltVarPtr
+            uResult.Address = .Pointers(lArg)
+            If eBuiltin = ucsBltStrPtr Then
+                uResult.Address = .Pointers(uResult.Address \ 4)
+            End If
+#If Win64 = 0 Then
+            uResult.Whole = uResult.Address
+#End If
         Case ucsBltSplit
-            uResult.Mixed = Split(.Strings(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12))
+            uResult.Mixed = Split(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
             uResult.Address = pvTakeArray(uResult.Mixed)
-        Case ucsBltStrPtr
-            uResult.Whole = .Longs(.Longs(lArg) \ 4)
         Case ucsBltSwitch
-            pvCallArray = pvSwitchItem(.Longs(lArg), uResult)
-        Case ucsBltVarPtr
-            uResult.Whole = .Longs(lArg)
+            pvCallArray = pvSwitchItem(.Pointers(lArg), uResult)
         Case ucsBltLetLSet
-            LSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
+            LSet .Strings(.Pointers(lArg) \ 4) = .Strings(lArg + LNG_SLOT)
         Case ucsBltLetRSet
-            RSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
+            RSet .Strings(.Pointers(lArg) \ 4) = .Strings(lArg + LNG_SLOT)
         Case ucsBltLetBytes
-            Call CopyMemory(.Longs(lArg), .Longs(lArg + 4), .Longs(lArg + 8))
+            Call CopyMemory(.Pointers(lArg), .Pointers(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
         Case ucsBltLetMid
-            If .Longs(lArg + 8) = &H7FFFFFFF Then
-                Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4)) = .Strings(lArg + 12)
+            If .Longs(lArg + 2 * LNG_SLOT) = &H7FFFFFFF Then
+                Mid$(.Strings(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT)) = .Strings(lArg + 3 * LNG_SLOT)
             Else
-                Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+                Mid$(.Strings(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT)) = .Strings(lArg + 3 * LNG_SLOT)
             End If
         Case ucsBltLetMidB
-            If .Longs(lArg + 8) = &H7FFFFFFF Then
-                MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4)) = .Strings(lArg + 12)
+            If .Longs(lArg + 2 * LNG_SLOT) = &H7FFFFFFF Then
+                MidB$(.Strings(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT)) = .Strings(lArg + 3 * LNG_SLOT)
             Else
-                MidB$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4), .Longs(lArg + 8)) = .Strings(lArg + 12)
+                MidB$(.Strings(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT)) = .Strings(lArg + 3 * LNG_SLOT)
             End If
         Case Else
             pvCallArray = pvCallProgram(eBuiltin, lArg, uResult)
@@ -609,7 +611,7 @@ Private Function pvTakeArray(vArray As Variant) As LongPtr
     Dim lpVariable      As LongPtr
 
     If GetVariantArray(VarPtr(vArray) \ 4, lpVariable) Then
-        pvTakeArray = g_uMem.Longs(lpVariable \ 4)
+        pvTakeArray = g_uMem.Pointers(lpVariable \ 4)
         g_uMem.Longs(VarPtr(vArray) \ 4) = 0
     End If
 End Function
@@ -618,7 +620,7 @@ Private Function pvGetVariantBound(ByVal lpVariant As LongPtr, ByVal lDimension 
     Dim lpVariable      As LongPtr
 
     If GetVariantArray(GetVariantTarget(lpVariant) \ 4, lpVariable) Then
-        pvGetVariantBound = GetArrayBound(g_uMem.Longs(lpVariable \ 4), lDimension, bUpper, lResult)
+        pvGetVariantBound = GetArrayBound(g_uMem.Pointers(lpVariable \ 4), lDimension, bUpper, lResult)
     Else
         pvGetVariantBound = ucsErrTypeMismatch
     End If
@@ -629,7 +631,7 @@ Private Function pvCountObjects(ByVal lpArray As LongPtr) As Long
     Dim lIdx            As Long
 
     For lIdx = 0 To CountArrayElements(lpArray) - 1
-        If g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4) <> 0 Then
+        If g_uMem.Pointers(GetItemAddress(lpArray, lIdx) \ 4) <> 0 Then
             pvCountObjects = pvCountObjects + 1
         End If
     Next
@@ -657,14 +659,14 @@ Private Function pvGetControlBound(ByVal eBuiltin As UcsBuiltinEnum, ByVal lpArr
         If lIndex < 0 Then
             pvGetControlBound = ERR_INDEX
         ElseIf lIndex >= lFirst And lIndex <= lLast Then
-            If g_uMem.Longs(GetItemAddress(lpArray, lIndex - lFirst) \ 4) <> 0 Then
+            If g_uMem.Pointers(GetItemAddress(lpArray, lIndex - lFirst) \ 4) <> 0 Then
                 pvGetControlBound = ucsErrAlreadyLoaded
             End If
         End If
     Case Else
         lResult = lFirst
         For lIdx = lFirst To lLast
-            If g_uMem.Longs(GetItemAddress(lpArray, lIdx - lFirst) \ 4) <> 0 Then
+            If g_uMem.Pointers(GetItemAddress(lpArray, lIdx - lFirst) \ 4) <> 0 Then
                 lResult = lIdx
             End If
         Next
@@ -675,7 +677,7 @@ Private Function pvGetFirstObject(ByVal lpArray As LongPtr) As LongPtr
     Dim lIdx            As Long
 
     For lIdx = 0 To CountArrayElements(lpArray) - 1
-        pvGetFirstObject = g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4)
+        pvGetFirstObject = g_uMem.Pointers(GetItemAddress(lpArray, lIdx) \ 4)
         If pvGetFirstObject <> 0 Then
             AddReference pvGetFirstObject
             Exit For
@@ -711,7 +713,7 @@ Private Function pvSwitchItem(ByVal lpArray As LongPtr, uResult As UcsResultType
 End Function
 
 '--- Debug, pictures and objects of other programs
-Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     Dim oObject         As Object
 
     With g_uMem
@@ -719,71 +721,71 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltCommand
             uResult.Text = g_sCommand
         Case ucsBltCreateObject
-            If LenB(.Strings(lArg + 4)) = 0 Then
+            If LenB(.Strings(lArg + LNG_SLOT)) = 0 Then
                 Set oObject = CreateObject(.Strings(lArg))
             Else
-                Set oObject = CreateObject(.Strings(lArg), .Strings(lArg + 4))
+                Set oObject = CreateObject(.Strings(lArg), .Strings(lArg + LNG_SLOT))
             End If
             uResult.Address = pvKeepObject(oObject)
         Case ucsBltGetObject
-            If IsMissingVariant(lArg + 4) Then
-                Set oObject = GetObject(.Variants(lArg \ 4))
+            If IsMissingVariant(lArg + LNG_SLOT) Then
+                Set oObject = GetObject(.Variants(lArg \ LNG_SLOT))
             ElseIf IsMissingVariant(lArg) Then
-                Set oObject = GetObject(, .Variants(lArg \ 4 + 1))
+                Set oObject = GetObject(, .Variants(lArg \ LNG_SLOT + 1))
             Else
-                Set oObject = GetObject(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1))
+                Set oObject = GetObject(.Variants(lArg \ LNG_SLOT), .Variants(lArg \ LNG_SLOT + 1))
             End If
             uResult.Address = pvKeepObject(oObject)
         Case ucsBltLoadPicture
-            Set oObject = LoadPicture(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1), .Variants(lArg \ 4 + 2), .Variants(lArg \ 4 + 3), .Variants(lArg \ 4 + 4))
+            Set oObject = LoadPicture(.Variants(lArg \ LNG_SLOT), .Variants(lArg \ LNG_SLOT + 1), .Variants(lArg \ LNG_SLOT + 2), .Variants(lArg \ LNG_SLOT + 3), .Variants(lArg \ LNG_SLOT + 4))
             uResult.Address = pvKeepObject(oObject)
         Case ucsBltLoadResData
-            pvCallProgram = GetResourceData(.Variants(lArg \ 4), .Variants(lArg \ 4 + 1), uResult.Mixed)
+            pvCallProgram = GetResourceData(.Variants(lArg \ LNG_SLOT), .Variants(lArg \ LNG_SLOT + 1), uResult.Mixed)
         Case ucsBltLoadResPicture
-            pvCallProgram = GetResourcePicture(.Variants(lArg \ 4), .Ints(lArg * 2 + 8), uResult.Address)
+            pvCallProgram = GetResourcePicture(.Variants(lArg \ LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2), uResult.Address)
         Case ucsBltLoadResString
             pvCallProgram = GetResourceString(.Longs(lArg), uResult.Text)
         Case ucsBltDebugPrint
-            pvPrint pvFormatPrint(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, Len(m_sPrinted))
+            pvPrint pvFormatPrint(.Pointers(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0, Len(m_sPrinted))
         Case Else
             pvCallProgram = pvCallFile(eBuiltin, lArg, uResult)
         End Select
     End With
 End Function
 
-Private Function pvCallFile(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long, uResult As UcsResultType) As UcsErrorEnum
+Private Function pvCallFile(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
         Case ucsBltEOF, ucsBltLoc, ucsBltLOF, ucsBltSeek
             pvCallFile = GetFileState(eBuiltin, .Longs(lArg), 1, uResult.Whole)
         Case ucsBltFileAttr
-            pvCallFile = GetFileState(eBuiltin, .Longs(lArg), .Longs(lArg + 4), uResult.Whole)
+            pvCallFile = GetFileState(eBuiltin, .Longs(lArg), .Longs(lArg + LNG_SLOT), uResult.Whole)
         Case ucsBltFreeFile
             pvCallFile = GetFreeFile(.Longs(lArg), uResult.Whole)
         Case ucsBltInput
-            pvCallFile = ReadCharacters(.Longs(lArg + 4), .Longs(lArg), False, uResult.Text)
+            pvCallFile = ReadCharacters(.Longs(lArg + LNG_SLOT), .Longs(lArg), False, uResult.Text)
         Case ucsBltInputB
-            pvCallFile = ReadCharacters(.Longs(lArg + 4), .Longs(lArg), True, uResult.Text)
+            pvCallFile = ReadCharacters(.Longs(lArg + LNG_SLOT), .Longs(lArg), True, uResult.Text)
         Case ucsBltReset
             CloseAllFiles
         Case ucsBltFileClose
-            pvCallFile = CloseFiles(.Longs(lArg))
+            pvCallFile = CloseFiles(.Pointers(lArg))
         Case ucsBltFileInput
-            pvCallFile = ReadItem(.Longs(lArg), .Longs(lArg + 4), uResult.Mixed)
+            pvCallFile = ReadItem(.Longs(lArg), .Longs(lArg + LNG_SLOT), uResult.Mixed)
         Case ucsBltFileLineInput
             pvCallFile = ReadTextLine(.Longs(lArg), uResult.Text)
         Case ucsBltFileLock
-            pvCallFile = LockRange(.Longs(lArg), .Ints(lArg * 2 + 8) <> 0, .Longs(lArg + 8), .Longs(lArg + 12))
+            pvCallFile = LockRange(.Longs(lArg), .Ints((lArg + LNG_SLOT) * 2) <> 0, .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltFileOpen
-            pvCallFile = OpenFile(.Strings(lArg), .Longs(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), .Longs(lArg + 16), .Longs(lArg + 20))
+            pvCallFile = OpenFile(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT), .Longs(lArg + 4 * LNG_SLOT), .Longs(lArg + 5 * LNG_SLOT))
         Case ucsBltFilePrint
-            pvCallFile = PrintText(.Longs(lArg), pvFormatPrint(.Longs(lArg + 8), .Ints(lArg * 2 + 8) <> 0, GetPrintColumn(.Longs(lArg))))
+            pvCallFile = PrintText(.Longs(lArg), pvFormatPrint(.Pointers(lArg + 2 * LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2) <> 0, GetPrintColumn(.Longs(lArg))))
         Case ucsBltFileRename
-            pvCallFile = RenameFile(.Strings(lArg), .Strings(lArg + 4))
+            pvCallFile = RenameFile(.Strings(lArg), .Strings(lArg + LNG_SLOT))
         Case ucsBltFileSeek
-            pvCallFile = SeekFile(.Longs(lArg), .Longs(lArg + 4))
+            pvCallFile = SeekFile(.Longs(lArg), .Longs(lArg + LNG_SLOT))
         Case ucsBltFileWrite
-            pvCallFile = PrintText(.Longs(lArg), FormatWrite(.Longs(lArg + 8), .Ints(lArg * 2 + 8) <> 0))
+            pvCallFile = PrintText(.Longs(lArg), FormatWrite(.Pointers(lArg + 2 * LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2) <> 0))
         Case Else
             Debug.Assert False
             pvCallFile = ucsErrInvalidCall
@@ -807,7 +809,7 @@ End Sub
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
 Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean, ByVal lColumn As Long) As String
     Dim lIdx            As Long
-    Dim lItem           As Long
+    Dim lItem           As LongPtr
 
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         lItem = GetItemAddress(lpArray, lIdx) \ 4
@@ -822,7 +824,7 @@ Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boole
     End If
 End Function
 
-Private Function pvFormatItem(ByVal lItem As Long) As String
+Private Function pvFormatItem(ByVal lItem As LongPtr) As String
     Dim vItem           As Variant
 
     LoadVariant VarPtr(vItem) \ 4, lItem * 4
