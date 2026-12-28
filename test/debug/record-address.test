@@ -1,0 +1,46 @@
+args: debug --inline record-address.veb
+--- input
+b 29
+c
+l
+c
+l
+c
+l
+? uFirst
+c
+l
+c
+q
+--- output
+Main, line 15: Sub Main()
+> b 29
+> c
+Breakpoint
+Show, line 29: Console.WriteLine "shown"
+> l
+  uFirst As UcsFirst = <invalid address>
+> c
+shown
+Breakpoint
+Show, line 29: Console.WriteLine "shown"
+> l
+  uFirst As UcsFirst = <invalid address>
+> c
+shown
+Breakpoint
+Show, line 29: Console.WriteLine "shown"
+> l
+  uFirst As UcsFirst = {Low=13824, Text=<invalid address>, Item=<invalid address>, Values=<invalid address>, Any=<invalid address>}
+> ? uFirst
+{Low=13824, Text=<invalid address>, Item=<invalid address>, Values=<invalid address>, Any=<invalid address>}
+> c
+shown
+Breakpoint
+Show, line 29: Console.WriteLine "shown"
+> l
+  uFirst As UcsFirst = {Low=13824, Text=<invalid address>, Item=<invalid address>, Values=<invalid address>, Any=Empty}
+> c
+shown
+The program has ended with exit code 0
+> q

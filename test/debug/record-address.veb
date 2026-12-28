@@ -1,0 +1,30 @@
+' A UDT parameter with an address that is not valid
+Private Class cItem
+    Public Value As Long
+End Class
+Private Type UcsFirst
+    Low As Integer
+    Text As String
+    Item As cItem
+    Values() As Long
+    Any As Variant
+End Type
+Private Type UcsRaw
+    Data(0 To 9) As Long
+End Type
+Sub Main()
+    Dim uRaw As UcsRaw
+    Dim lIdx As Long
+    For lIdx = 0 To 9
+        uRaw.Data(lIdx) = -1000000000 + lIdx
+    Next
+    Show ByVal 0
+    Show ByVal 16
+    Show ByVal VarPtr(uRaw)
+    uRaw.Data(4) = 12
+    uRaw.Data(6) = -2147483647
+    Show ByVal VarPtr(uRaw)
+End Sub
+Sub Show(uFirst As UcsFirst)
+    Console.WriteLine "shown"
+End Sub

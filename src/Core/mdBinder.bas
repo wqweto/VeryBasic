@@ -1916,6 +1916,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
     If (g_uTree.Nodes(lParam).Flags And ucsFlgAny) <> 0 Then
         BindArgument = pvBindAnyArgument(lArg, lParam)
         Exit Function
+    ElseIf g_uTree.Nodes(lArg).Kind = ucsNodByVal And GetSlot(eType) = ucsTypRec Then
+        BindArgument = pvBindRecordAddress(lArg, eType)
+        Exit Function
     ElseIf g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
         '--- parentheses do the same
         g_uTree.Nodes(lArg).Kind = ucsNodParen
@@ -1961,6 +1964,26 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
     Else
         BindArgument = CheckConversion(lArg, eType)
     End If
+End Function
+
+'--- a number after ByVal is the address of the UDT, so memory with another type can be passed. Before a UDT ByVal
+'--- does the same as parentheses
+Private Function pvBindRecordAddress(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lExpr           As Long
+
+    lExpr = g_uTree.Nodes(lArg).FirstChild
+    If Not BindValue(lExpr) Then
+        Exit Function
+    End If
+    Select Case GetSlot(g_uTree.Nodes(lExpr).DataType)
+    Case ucsTypInt, ucsTypLong, ucsTypPtr
+        g_uTree.Nodes(lArg).DataType = ucsTypPtr
+        pvBindRecordAddress = CheckConversion(lExpr, ucsTypPtr)
+    Case Else
+        g_uTree.Nodes(lArg).Kind = ucsNodParen
+        g_uTree.Nodes(lArg).DataType = g_uTree.Nodes(lExpr).DataType
+        pvBindRecordAddress = CheckConversion(lArg, eType)
+    End Select
 End Function
 
 '--- As Any: the address of the argument, or with ByVal its value

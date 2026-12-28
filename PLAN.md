@@ -224,6 +224,15 @@ Private Declare Function CalcHash Lib LIB_HASH (Data As Byte, ByVal Size As Long
 
 **`Lib` accepts a constant** as well as a literal. It can be any `String` constant known at compile time, including one from an imported file.
 
+**A UDT at an address.** Where a parameter is a UDT, `ByVal` before a number passes it as the address, both to a `Declare` and to procedures and methods of the program:
+
+```vb
+ShowFirst ByVal VarPtr(uSecond)
+hEvent = CreateEvent(ByVal 0, 1, 0, 0)
+```
+
+The procedure reads and writes that memory with its own type, so nothing is copied or converted. As with `CopyMemory`, the address is not checked, and a wrong one can end the program. Without `ByVal` a UDT of another type is still a compile error. The debugger shows `<invalid address>` for what it cannot read.
+
 **`Lib` accepts an OBJ file**, recognized by its `.obj` extension, with a path relative to the source file. A small linker, part of Core, turns it into normal executable code (see section 5):
 
 - `veb build` links it into the EXE or DLL, so the output stays a single file. `veb run` and `veb debug` link it into a temporary DLL and load that.

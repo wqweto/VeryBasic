@@ -354,18 +354,18 @@ Private Function pvReadKey(ByVal eType As UcsDataTypeEnum, ByVal lpAddress As Lo
     Dim lSize           As Long
 
     If eType = ucsTypStr Then
-        If pvReadBytes(lpAddress, VarPtr(lpText), LenB(lpText)) Then
+        If ReadBytes(lpAddress, VarPtr(lpText), LenB(lpText)) Then
             pvReadKey = "=" & pvReadText(lpText)
         End If
         Exit Function
     End If
     lSize = GetTypeSize(g_aTypes, eType)
     pvReadKey = String$((lSize + 1) \ 2, 0)
-    If Not pvReadBytes(lpAddress, StrPtr(pvReadKey), lSize) Then
+    If Not ReadBytes(lpAddress, StrPtr(pvReadKey), lSize) Then
         pvReadKey = vbNullString
     ElseIf eType = ucsTypVar Then
         If AscW(pvReadKey) = vbString Then
-            If pvReadBytes(lpAddress + 8, VarPtr(lpText), LenB(lpText)) Then
+            If ReadBytes(lpAddress + 8, VarPtr(lpText), LenB(lpText)) Then
                 pvReadKey = "=" & pvReadText(lpText)
             End If
         End If
@@ -376,24 +376,25 @@ Private Function pvReadText(ByVal lpText As LongPtr) As String
     Dim lSize           As Long
 
     If lpText <> 0 Then
-        If pvReadBytes(lpText - 4, VarPtr(lSize), 4) Then
+        If ReadBytes(lpText - 4, VarPtr(lSize), 4) Then
             If lSize > LNG_MAX_KEY Or lSize < 0 Then
                 lSize = LNG_MAX_KEY
             End If
             pvReadText = String$((lSize + 1) \ 2, 0)
-            If Not pvReadBytes(lpText, StrPtr(pvReadText), lSize) Then
+            If Not ReadBytes(lpText, StrPtr(pvReadText), lSize) Then
                 pvReadText = vbNullString
             End If
         End If
     End If
 End Function
 
-Private Function pvReadBytes(ByVal lpAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long) As Boolean
+'--- False when there is no memory at this address
+Public Function ReadBytes(ByVal lpAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long) As Boolean
     Dim lRead           As Long
 
     If lSize = 0 Then
-        pvReadBytes = True
+        ReadBytes = True
     Else
-        pvReadBytes = (ReadProcessMemory(LNG_THIS_PROCESS, lpAddress, lpBuffer, lSize, lRead) <> 0)
+        ReadBytes = (ReadProcessMemory(LNG_THIS_PROCESS, lpAddress, lpBuffer, lSize, lRead) <> 0)
     End If
 End Function

@@ -36,6 +36,7 @@ End Type
 '=========================================================================
 
 Private Const LNG_PAGE                  As Long = 100
+Private Const LNG_FIRST_ADDRESS         As Long = 65536
 
 '--- copies of the items of collections. They are kept while the program is stopped
 Private m_aHeld()                   As Variant
@@ -59,6 +60,9 @@ Public Sub ListItems(uParent As UcsInspectItem, ByVal lFirst As Long, uList As U
     uList.Count = 0
     uList.Total = 0
     ReDim uList.Items(1 To LNG_PAGE) As UcsInspectItem
+    If Not HasValidMemory(uParent.DataType, uParent.Address, IsInPlace:=uParent.IsInPlace) Then
+        Exit Sub
+    End If
     lpValue = pvFindContent(uParent, lpObject)
     If uParent.IsInPlace Then
         pvListFixedArray uParent, lFirst, uList
@@ -85,6 +89,10 @@ Public Sub DescribeItem(uItem As UcsInspectItem)
         Exit Sub
     End If
     uItem.Text = FormatMemory(uItem.DataType, uItem.Address)
+    If Not HasValidMemory(uItem.DataType, uItem.Address) Then
+        uItem.HasItems = False
+        Exit Sub
+    End If
     lpValue = pvFindContent(uItem, lpObject)
     If lpObject <> 0 Then
         uItem.HasItems = (pvCountItems(lpObject) > 0)
@@ -94,6 +102,121 @@ Public Sub DescribeItem(uItem As UcsInspectItem)
         uItem.HasItems = (CountArrayElements(lpValue) > 0)
     End If
 End Sub
+
+'--- a UDT can be at any address that the program has passed for it, and what is there can be of another type.
+'--- Values inside a UDT and an array are checked on their own
+Public Function HasValidMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, Optional ByVal IsInPlace As Boolean) As Boolean
+    Dim eSlot           As UcsDataTypeEnum
+    Dim lSize           As Long
+    Dim lpContent       As LongPtr
+
+    If eType = ucsTypNone Then
+        HasValidMemory = True
+        Exit Function
+    End If
+    eSlot = GetSlotType(g_aTypes, eType)
+    lSize = GetTypeSize(g_aTypes, eType)
+    If IsInPlace Then
+        HasValidMemory = pvIsReadable(lpValue, 1)
+    ElseIf eSlot = ucsTypVar Then
+        HasValidMemory = pvHasValidVariant(lpValue)
+    ElseIf eSlot = ucsTypStr Or eSlot = ucsTypObj Or eSlot = ucsTypArr Then
+        If ReadBytes(lpValue, VarPtr(lpContent), LenB(lpContent)) Then
+            HasValidMemory = pvHasValidContent(eSlot, lpContent)
+        End If
+    Else
+        HasValidMemory = pvIsReadable(lpValue, lSize)
+    End If
+End Function
+
+Private Function pvIsReadable(ByVal lpValue As LongPtr, ByVal lSize As Long) As Boolean
+    Dim bytFirst        As Byte
+
+    If lpValue >= LNG_FIRST_ADDRESS And lSize > 0 Then
+        If lSize <= LNG_MAX_LONG - lpValue Then
+            If ReadBytes(lpValue, VarPtr(bytFirst), 1) Then
+                pvIsReadable = ReadBytes(lpValue + lSize - 1, VarPtr(bytFirst), 1)
+            End If
+        End If
+    End If
+End Function
+
+'--- the string, object or array that a variable refers to
+Private Function pvHasValidContent(ByVal eSlot As UcsDataTypeEnum, ByVal lpContent As LongPtr) As Boolean
+    Const LNG_MAX_DIMS  As Long = 60
+    Dim lSize           As Long
+    Dim lpMethods       As LongPtr
+    Dim aHead(0 To 3)   As Long
+
+    If lpContent = 0 Then
+        pvHasValidContent = True
+    ElseIf lpContent < LNG_FIRST_ADDRESS Then
+        Exit Function
+    ElseIf eSlot = ucsTypStr Then
+        If ReadBytes(lpContent - LenB(lSize), VarPtr(lSize), LenB(lSize)) Then
+            If lSize = 0 Then
+                pvHasValidContent = True
+            Else
+                pvHasValidContent = pvIsReadable(lpContent, lSize)
+            End If
+        End If
+    ElseIf eSlot = ucsTypObj Then
+        If ReadBytes(lpContent, VarPtr(lpMethods), LenB(lpMethods)) Then
+            If pvIsReadable(lpMethods, LenB(lpMethods)) Then
+                If ReadBytes(lpMethods, VarPtr(lpMethods), LenB(lpMethods)) Then
+                    pvHasValidContent = pvIsReadable(lpMethods, 1)
+                End If
+            End If
+        End If
+    ElseIf ReadBytes(lpContent, VarPtr(aHead(0)), (UBound(aHead) + 1) * LenB(aHead(0))) Then
+        lSize = aHead(0) And &HFFFF&
+        If lSize > 0 And lSize <= LNG_MAX_DIMS Then
+            pvHasValidContent = (aHead(ucsArpData) = 0 Or pvIsReadable(aHead(ucsArpData), 1))
+        End If
+    End If
+End Function
+
+Private Function pvHasValidVariant(ByVal lpValue As LongPtr) As Boolean
+    Const VT_BSTR                           As Long = 8
+    Const VT_DISPATCH                       As Long = 9
+    Const VT_VARIANT                        As Long = 12
+    Const VT_UNKNOWN                        As Long = 13
+    Const VT_UINT                           As Long = 23
+    Const VT_ARRAY                          As Long = &H2000
+    Const VT_BYREF                          As Long = &H4000
+    Dim aValue(0 To 3)  As Long
+    Dim lSize           As Long
+    Dim lKind           As Long
+    Dim lpContent       As LongPtr
+
+    lSize = (UBound(aValue) + 1) * LenB(aValue(0))
+    If Not ReadBytes(lpValue, VarPtr(aValue(0)), lSize) Then
+        Exit Function
+    End If
+    If (aValue(0) And &HFFFF&) = (VT_VARIANT Or VT_BYREF) Then
+        If Not ReadBytes(aValue(LNG_VARIANT_DATA), VarPtr(aValue(0)), lSize) Then
+            Exit Function
+        End If
+    End If
+    lKind = aValue(0) And &HFFFF&
+    lpContent = aValue(LNG_VARIANT_DATA)
+    If (lKind And VT_BYREF) <> 0 Then
+        If Not ReadBytes(lpContent, VarPtr(lpContent), LenB(lpContent)) Then
+            Exit Function
+        End If
+        lKind = lKind And Not VT_BYREF
+    End If
+    Select Case lKind
+    Case VT_BSTR
+        pvHasValidVariant = pvHasValidContent(ucsTypStr, lpContent)
+    Case VT_DISPATCH, VT_UNKNOWN
+        pvHasValidVariant = pvHasValidContent(ucsTypObj, lpContent)
+    Case VT_ARRAY To VT_ARRAY + VT_UINT
+        pvHasValidVariant = pvHasValidContent(ucsTypArr, lpContent)
+    Case 0 To VT_UINT
+        pvHasValidVariant = True
+    End Select
+End Function
 
 '--- returns the array or lpObject, 0 for other values
 Private Function pvFindContent(uItem As UcsInspectItem, lpObject As LongPtr) As LongPtr

@@ -1233,6 +1233,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 Then
         EmitExpression lArg, eType
         Exit Sub
+    ElseIf g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
+        EmitExpression g_uTree.Nodes(lArg).FirstChild, GetPointerType()
+        Exit Sub
     ElseIf GetSlot(eType) = ucsTypRec Then
         pvEmitRecord lArg
         Exit Sub

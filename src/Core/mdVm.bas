@@ -74,6 +74,7 @@ Private Const LNG_CHUNK_SLOTS           As Long = 4096
 Private Const LNG_MAX_FRAMES            As Long = 262143
 Private Const LNG_HANDLER_NEXT          As Long = -1
 Private Const LNG_SPARE_SLOTS           As Long = 256
+Private Const STR_BAD_ADDRESS           As String = "<invalid address>"
 Private Const LNG_MAX_ITEMS             As Long = 10
 Private Const LNG_MAX_TEXT              As Long = 200
 Private Const LNG_MAX_ARGUMENTS         As Long = 63
@@ -1695,6 +1696,9 @@ Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Lo
     Dim lpVariable      As LongPtr
 
     If eType = ucsTypNone Then
+        Exit Function
+    ElseIf Not HasValidMemory(eType, lpValue) Then
+        FormatMemory = STR_BAD_ADDRESS
         Exit Function
     End If
     If eType >= LNG_TYPE_FIRST Or eType = ucsTypObj Then

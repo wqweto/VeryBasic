@@ -1,0 +1,114 @@
+' ByVal with an address in place of a UDT: the procedure sees the memory with its own type
+Option Explicit
+
+Private Type UcsFirst
+    Low As Integer
+    High As Integer
+    Text As String
+End Type
+
+Private Type UcsSecond
+    Value As Long
+    Name As String
+End Type
+
+Private Class cReader
+    Public Function GetHigh(ByVal lFactor As Long, uFirst As UcsFirst) As Long
+        GetHigh = uFirst.High * lFactor
+    End Function
+End Class
+
+Private Declare Function OffsetRect Lib "user32" (uRect As UcsRect, ByVal lX As Long, ByVal lY As Long) As Long
+Private Declare Function CreateEvent Lib "kernel32" Alias "CreateEventW" (uAttributes As UcsRect, ByVal bManual As Long, ByVal bInitial As Long, ByVal lName As LongPtr) As LongPtr
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+
+Private Type UcsRect
+    Left As Long
+    Top As Long
+    Right As Long
+    Bottom As Long
+End Type
+
+Private g_lCalls As Long
+
+Sub Main()
+    Dim uSecond As UcsSecond
+    Dim uFirst As UcsFirst
+    Dim aItems(0 To 2) As UcsSecond
+    Dim aValues(0 To 3) As Long
+    Dim oReader As cReader
+    Dim lPtr As LongPtr
+    Dim lIdx As Long
+    Dim hEvent As LongPtr
+
+    On Error GoTo EH
+    uSecond.Value = &H20001
+    uSecond.Name = "second"
+    Show ByVal VarPtr(uSecond)
+    Change ByVal VarPtr(uSecond), "changed"
+    Console.WriteLine Hex$(uSecond.Value) & " " & uSecond.Name
+    '--- a variable, and more than one argument with calls
+    lPtr = VarPtr(uSecond)
+    Show ByVal lPtr
+    Call Change(ByVal lPtr, GetText())
+    Console.WriteLine uSecond.Name & " " & g_lCalls
+    Change ByVal GetPointer(uSecond), GetText()
+    Console.WriteLine uSecond.Name & " " & g_lCalls
+    '--- elements of an array
+    For lIdx = 0 To 2
+        aItems(lIdx).Value = lIdx * &H10001
+        aItems(lIdx).Name = "item " & lIdx
+    Next
+    For lIdx = 0 To 2
+        Show ByVal VarPtr(aItems(0)) + lIdx * LenB(aItems(0))
+    Next
+    '--- through one more procedure, and a method
+    PassOn ByVal VarPtr(uSecond)
+    Set oReader = New cReader
+    Console.WriteLine oReader.GetHigh(10, ByVal VarPtr(uSecond))
+    '--- a function of a DLL
+    aValues(0) = 1
+    aValues(3) = 4
+    Console.WriteLine OffsetRect(ByVal VarPtr(aValues(0)), 10, 20)
+    Console.WriteLine aValues(0) & " " & aValues(1) & " " & aValues(2) & " " & aValues(3)
+    hEvent = CreateEvent(ByVal 0, 0, 0, 0)
+    Console.WriteLine hEvent <> 0
+    CloseHandle hEvent
+    '--- no address
+    Console.WriteLine IsMissingFirst(ByVal 0) & " " & IsMissingFirst(ByVal 0&) & " " & IsMissingFirst(uFirst)
+    '--- the usual way
+    uFirst.Low = 5
+    uFirst.Text = "first"
+    Show uFirst
+    Show ByVal uFirst
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub
+
+Private Sub Show(uFirst As UcsFirst)
+    Console.WriteLine uFirst.Low & " " & uFirst.High & " " & uFirst.Text
+End Sub
+
+Private Sub Change(uFirst As UcsFirst, ByVal sText As String)
+    uFirst.High = uFirst.High + 1
+    uFirst.Text = sText
+End Sub
+
+Private Sub PassOn(uFirst As UcsFirst)
+    Show uFirst
+    Show ByVal VarPtr(uFirst)
+End Sub
+
+Private Function IsMissingFirst(uFirst As UcsFirst) As Boolean
+    IsMissingFirst = (VarPtr(uFirst) = 0)
+End Function
+
+Private Function GetPointer(uSecond As UcsSecond) As LongPtr
+    GetPointer = VarPtr(uSecond)
+End Function
+
+Private Function GetText() As String
+    g_lCalls = g_lCalls + 1
+    GetText = "call " & g_lCalls
+End Function

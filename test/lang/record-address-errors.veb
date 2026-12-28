@@ -1,0 +1,29 @@
+Option Explicit
+
+Private Type UcsFirst
+    Value As Long
+End Type
+
+Private Type UcsSecond
+    Value As Long
+End Type
+
+Sub Main()
+    Dim uSecond As UcsSecond
+    Dim lPtr As LongPtr
+    Dim vPtr As Variant
+    Dim sText As String
+
+    Show ByVal lPtr
+    Show lPtr
+    Show VarPtr(uSecond)
+    Show uSecond
+    Show ByVal uSecond
+    Show ByVal vPtr
+    Show ByVal sText
+    Show ByVal 1.5
+    Show ByVal Missing
+End Sub
+
+Private Sub Show(uFirst As UcsFirst)
+End Sub

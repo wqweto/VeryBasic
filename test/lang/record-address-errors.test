@@ -1,0 +1,12 @@
+args: check record-address-errors.veb
+vb6: no
+exit: 1
+--- error
+record-address-errors.veb(18,10): error 1015: ByRef argument type mismatch, 'UcsFirst' expected
+record-address-errors.veb(19,10): error 1031: Type mismatch, 'UcsFirst' expected
+record-address-errors.veb(20,10): error 1015: ByRef argument type mismatch, 'UcsFirst' expected
+record-address-errors.veb(21,10): error 1031: Type mismatch, 'UcsFirst' expected
+record-address-errors.veb(22,10): error 1031: Type mismatch, 'UcsFirst' expected
+record-address-errors.veb(23,10): error 1031: Type mismatch, 'UcsFirst' expected
+record-address-errors.veb(24,10): error 1031: Type mismatch, 'UcsFirst' expected
+record-address-errors.veb(25,16): error 1010: 'Missing' is not declared
