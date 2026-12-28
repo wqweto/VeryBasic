@@ -25,6 +25,7 @@ Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As In
 Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long) As Long
 Private Declare Function PeekMessage Lib "user32" Alias "PeekMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long, ByVal wRemoveMsg As Long) As Long
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SetKeyboardState Lib "user32" (lpKeyState As Byte) As Long
 Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 
@@ -119,6 +120,7 @@ Public Sub RunSteps(oMain As fMain, sFile As String)
 End Sub
 
 Private Sub pvDoStep(oMain As fMain, sStep As String)
+    Dim baKeys()        As Byte
     Dim sCommand        As String
     Dim sRest           As String
     Dim sngStart        As Single
@@ -127,6 +129,9 @@ Private Sub pvDoStep(oMain As fMain, sStep As String)
 
     sCommand = Split(sStep & " ", " ")(0)
     sRest = Mid$(sStep, Len(sCommand) + 2)
+    '--- the program can see keys that are held for another window
+    ReDim baKeys(0 To 255) As Byte
+    Call SetKeyboardState(baKeys(0))
     Select Case sCommand
     Case "answer"
         AddAnswer sRest
