@@ -447,6 +447,7 @@ Partial Class fMain
         grdErrors.Clear
         tabInfo.Tabs(3).Caption = "Errors"
         pvShowTitle
+        pvShowTools
     End Sub
 
     Private Function pvGetTargetFolder(ByVal lRow As Long) As String

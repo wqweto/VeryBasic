@@ -46,20 +46,26 @@ Private m_cIcons                    As Collection
 ' Functions
 '=========================================================================
 
-'--- in pixels. There are 3 sizes, others would not be sharp
-Public Function GetIconSize() As Long
-    Select Case InPixels(16)
+'--- in pixels. There are only some sizes, others would not be sharp. The large ones are for the toolbar
+Public Function GetIconSize(Optional ByVal IsLarge As Boolean) As Long
+    Dim lSize           As Long
+
+    lSize = InPixels(IIf(IsLarge, 24, 16))
+    Select Case lSize
     Case Is < 24
         GetIconSize = 16
     Case Is < 32
         GetIconSize = 24
     Case Else
-        GetIconSize = 32
+        GetIconSize = IIf(IsLarge And lSize >= 48, 48, 32)
     End Select
 End Function
 
-Public Sub DrawIcon(ByVal hDC As LongPtr, sName As String, ByVal lX As Long, ByVal lY As Long, Optional ByVal IsGray As Boolean)
-    Call DrawIconEx(hDC, lX, lY, pvGetIcon(sName, IsGray), GetIconSize(), GetIconSize(), 0, 0, DI_NORMAL)
+Public Sub DrawIcon(ByVal hDC As LongPtr, sName As String, ByVal lX As Long, ByVal lY As Long, Optional ByVal IsGray As Boolean, Optional ByVal IsLarge As Boolean)
+    Dim lSize           As Long
+
+    lSize = GetIconSize(IsLarge:=IsLarge)
+    Call DrawIconEx(hDC, lX, lY, pvGetIcon(sName, lSize, bGray:=IsGray), lSize, lSize, 0, 0, DI_NORMAL)
 End Sub
 
 Public Function GetFileIcon(sFile As String) As String
@@ -109,22 +115,22 @@ Private Function pvGetPicture(sName As String) As StdPicture
     aPictureId(3) = &HAB0C3000
     uPicture.cbSizeofstruct = LenB(uPicture)
     uPicture.picType = vbPicTypeIcon
-    uPicture.hPicture = pvGetIcon(sName, bGray:=False)
+    uPicture.hPicture = pvGetIcon(sName, GetIconSize(), bGray:=False)
     Call OleCreatePictureIndirect(uPicture, aPictureId(0), 0, pvGetPicture)
 End Function
 
-Private Function pvGetIcon(sName As String, ByVal bGray As Boolean) As LongPtr
+Private Function pvGetIcon(sName As String, ByVal lSize As Long, ByVal bGray As Boolean) As LongPtr
     Dim sKey            As String
     Dim baIcon()        As Byte
 
     If m_cIcons Is Nothing Then
         Set m_cIcons = New Collection
     End If
-    sKey = sName & IIf(bGray, "-", vbNullString)
+    sKey = sName & lSize & IIf(bGray, "-", vbNullString)
     If Not ContainsKey(m_cIcons, sKey) Then
-        baIcon = LoadResData(UCase$(sName) & GetIconSize(), RT_RCDATA)
+        baIcon = LoadResData(UCase$(sName) & lSize, RT_RCDATA)
         If bGray Then
-            pvMakeGray baIcon
+            pvMakeGray baIcon, lSize
         End If
         m_cIcons.Add CreateIconFromResourceEx(VarPtr(baIcon(0)), UBound(baIcon) + 1, 1, ICON_FORMAT_VERSION, 0, 0, 0), sKey
     End If
@@ -132,11 +138,11 @@ Private Function pvGetIcon(sName As String, ByVal bGray As Boolean) As LongPtr
 End Function
 
 '--- for what cannot be used now: light and half transparent
-Private Sub pvMakeGray(baIcon() As Byte)
+Private Sub pvMakeGray(baIcon() As Byte, ByVal lSize As Long)
     Dim lIdx            As Long
     Dim lGray           As Long
 
-    For lIdx = LNG_HEADER To LNG_HEADER + 4 * GetIconSize() * GetIconSize() - 1 Step 4
+    For lIdx = LNG_HEADER To LNG_HEADER + 4 * lSize * lSize - 1 Step 4
         lGray = (baIcon(lIdx) * 11& + baIcon(lIdx + 1) * 59& + baIcon(lIdx + 2) * 30&) \ 100
         baIcon(lIdx) = lGray
         baIcon(lIdx + 1) = lGray

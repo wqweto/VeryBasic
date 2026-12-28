@@ -60,7 +60,7 @@ Class fMain
     Private Const STR_NEW_TEXT          As String = "Sub Main()" & vbCrLf & "    Console.WriteLine ""Hello""" & vbCrLf & "End Sub" & vbCrLf
     '--- buttons of the toolbar, a space for a gap
     Private Const STR_TOOLS             As String = "new open openfolder save saveall | undo redo | run break end restart | into over out | toggle"
-    Private Const LNG_TOOL              As Long = 26
+    Private Const LNG_TOOL              As Long = 32
     Private Const LNG_GAP               As Long = 5
     Private Const LNG_STATUS            As Long = 22
     Private Const LNG_MAX_RECENT        As Long = 6
@@ -313,6 +313,7 @@ Class fMain
         m_oService.Post "check", "open", sFile
         pvSendTexts
         pvShowTitle
+        pvShowTools
     End Sub
 
     '--- documents
@@ -793,7 +794,9 @@ Class fMain
         Dim vElem           As Variant
         Dim lX              As Long
         Dim lIdx            As Long
+        Dim lBorder         As Long
 
+        lBorder = (InPixels(LNG_TOOL) - GetIconSize(IsLarge:=True)) \ 2
         picTools.Cls
         lX = 4
         For Each vElem In Split(STR_TOOLS, " ")
@@ -806,7 +809,7 @@ Class fMain
                     picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), IIf(m_bPressed, &HE0C8A8, &HF8E8D8), BF
                     picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), &HD8A060, B
                 End If
-                DrawIcon picTools.hDC, CStr(vElem), InPixels(lX) + (InPixels(LNG_TOOL) - GetIconSize()) \ 2, InPixels(2) + (InPixels(LNG_TOOL) - GetIconSize()) \ 2, IsGray:=Not IsReady(CStr(vElem))
+                DrawIcon picTools.hDC, CStr(vElem), InPixels(lX) + lBorder, InPixels(2) + lBorder, IsGray:=Not IsReady(CStr(vElem)), IsLarge:=True
                 lX = lX + LNG_TOOL
             End If
         Next

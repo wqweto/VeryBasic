@@ -55,7 +55,7 @@
 - fields and elements of variables for the debugger - `src/Core/mdInspect.bas`, `ListItems`
 - compiler and debugger for the IDE, `veb serve` - `src/Cli/cService.cls`, described in `doc/SERVICE-PROTOCOL.md`, tests in `test/service`
 - IDE, `ide.exe` - `src/Ide`: main window - `fMain.veb`, running and values - `fMainDebug.veb`, explorer with the open folder - `fMainExplorer.veb`, files and folders on the disk - `Folders.veb`, list of names, uses and renaming - `fMainNames.veb`, find, build, tests, import and format - `fMainFind.veb`, settings - `fSettings.veb`, sizes on high-resolution screens and the font of everything but code - `Screens.veb`, `GetIconFont`, a question with one line - `fQuestion.veb`, controls - `fMain.designer.veb`, menus and keys - `Commands.veb`, editor - `CodeEdit.veb`, lists with columns - `ListGrid.veb`, open files - `Documents.veb`, connection to `veb serve` - `Service.veb`
-- icons of the IDE - `build/make-icons.ps1` makes `src/Ide/ide.res` from `third_party/fugue-icons`, drawn by `src/Ide/Icons.veb`, on the tabs - `FillImages`, for a file - `GetFileIcon`
+- icons of the IDE - `build/make-icons.ps1` makes `src/Ide/ide.res` from `third_party/fugue-icons`, the large ones of the toolbar partly drawn by its `Draw-Shape`, shown by `src/Ide/Icons.veb`, on the tabs - `FillImages`, for a file - `GetFileIcon`
 - tests of the IDE - `test/ide/*.steps`, `test/check-ide.ps1` (`-Update`), steps - `src/Ide/Steps.veb` and `fMainSteps.veb`
 - outline of a source text for editors, names that fit at a place, declarations and uses - `src/Core/mdLanguage.bas`, `StartQuery`, filled in while the compiler binds names with `NoteName` and `NoteNode`
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`
