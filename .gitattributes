@@ -8,5 +8,9 @@
 *.txt text eol=lf
 *.test text eol=lf
 *.veb text eol=lf
+# these are inside veb.exe as they are
+src/Std/*.veb text eol=crlf
+src/Native/*.h text eol=crlf
+*.res binary
 third_party/tinycc/** -text
 *.c text eol=lf

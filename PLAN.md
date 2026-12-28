@@ -267,6 +267,25 @@ Parameters and results of callbacks:
 
 `Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`. A manifest works only in the built file.
 
+`veb res shop-res.veb` makes such a file, `shop-res.res`, from a source file that has only `Attribute Res.*` lines. VB6 projects can use it too:
+
+```vb
+Attribute Res.Icon(1) = "shop.ico"
+Attribute Res.Cursor("HAND") = "hand.cur"
+Attribute Res.Bitmap(101) = "logo.bmp"
+Attribute Res.String(1) = "First line" & vbCrLf & "Second line"
+Attribute Res.Data("PRICES") = "prices.csv"
+Attribute Res.Data("README", "CUSTOM") = "readme.txt"
+Attribute Res.Language = 1026
+Attribute Res.String(1) = "..."
+```
+
+- The arguments are those of the function that reads the resource, so `Res.Data(Id, Format)` belongs to `LoadResData(Id, Format)`. Without a format it is 10, `RCDATA`. An argument is a number or a name.
+- Paths are relative to the source file. The files are read when `veb res` runs, not when the program is built.
+- `Res.Language` is for the lines after it. It starts with 1033, English.
+- `#If` works in it. Values can be joined with `&` and use the constants of the language.
+
+The texts of the standard library are in `veb.exe` in this way, see `src/Core/library.veb`.
 ### 4.8 Forms
 
 A form is a class in two files. `fMain.veb` has the code, as the visible part of a `.frm` in VB6. `fMain.designer.veb` has the controls and their properties as a `Partial Class` that a designer can rewrite:
@@ -461,6 +480,7 @@ Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 | `veb fmt [files]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports, `--print` writes the result to the console |
 | `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or with `--dll` for a DLL |
 | `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, in a new folder with the name of the project |
+| `veb res <file>` | Makes a `.res` file from a list of icons, texts and other data; `-o` for the output name |
 | `veb repl [file]` | Immediate window in the console; declarations and functions can be entered too |
 | `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
 
@@ -528,7 +548,7 @@ windows, editor                       compiler and debug client                 
 | Part | Content |
 |---|---|
 | Middle | Source files in tabs. Values of the variables of a stopped procedure stand in gray after the lines that use them |
-| Left | Files of the program with their classes and procedures |
+| Left | Explorer: the open folder with its files, their classes and procedures, and the files of the program that are elsewhere |
 | Right | Calls, variables as a tree that opens objects, UDTs and arrays, watches |
 | Bottom | Immediate, errors, search results, output of `Debug.Print` |
 

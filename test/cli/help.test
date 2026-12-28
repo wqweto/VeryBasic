@@ -5,7 +5,7 @@ Usage: veb <command> [options] [file]
 Commands:
   run [file] [args]          Runs a program
   debug [file] [args]        Runs a program in the debugger
-  ide [file]                 Opens a program in the IDE
+  ide [file or folder]       Opens a program or a folder in the IDE
   build [file]               Makes an EXE or a DLL
   repl [file]                Runs statements while they are entered
   test [file] [name]         Runs the tests, procedures like Sub TestAdd()
@@ -13,6 +13,7 @@ Commands:
   fmt [files]                Fixes indentation and the case of names
   new <name>                 Creates a folder with a new program
   import <project> [folder]  Makes .veb files from a VB6 project
+  res <file>                 Makes a .res file from a list of icons, texts and data
   disasm [file]              Shows the bytecode
   help                       Shows this text
   version                    Shows the version
@@ -44,3 +45,6 @@ Options of fmt:
 
 Options of new:
   --dll            Creates an ActiveX DLL
+
+Options of res:
+  -o <file>        Sets the name of the new file

@@ -1,0 +1,16 @@
+Attribute Res.Icon(1) = "missing.ico"
+Attribute Res.Icon(2) = "help.test"
+Attribute Res.Bitmap(2) = "help.test"
+Attribute Res.Movie(2) = "help.test"
+Attribute Res.String(1) = "First"
+Attribute Res.String(1) = "Second"
+Attribute Res.String("A") = "Third"
+Attribute Res.String(lId) = "Fourth"
+Attribute Res.Data(1, 2, 3) = "help.test"
+Attribute Res.Data(70000) = "help.test"
+Attribute Res.Data("A") = "help.test"
+Attribute Res.Data("a") = "help.test"
+Attribute App.Title = "Shop"
+
+Sub Main()
+End Sub

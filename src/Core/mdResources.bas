@@ -3,7 +3,8 @@ Attribute VB_Name = "mdResources"
 '
 ' VeryBasic
 '
-' Resources of a built file: the program, icon and version information
+' Resources of a built file: the program, icon and version information. The
+' same list can be written as a .res file
 '
 '=========================================================================
 Option Explicit
@@ -21,6 +22,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
+Private Const LNG_MEMORY_FLAGS          As Long = &H1030
 
 Private m_aItems()                  As UcsResource
 Private m_lItems                    As Long
@@ -67,6 +69,11 @@ Public Function AddResourceFile(sFile As String) As Boolean
     End If
 End Function
 
+'--- a resource with all of its fields. False if the same one is there already
+Public Function AddResourceItem(uItem As UcsResource) As Boolean
+    AddResourceItem = pvInsertItem(uItem)
+End Function
+
 Public Function HasResource(ByVal lKind As Long, ByVal lId As Long, Optional KindName As String) As Boolean
     Dim lIdx            As Long
 
@@ -77,6 +84,56 @@ Public Function HasResource(ByVal lKind As Long, ByVal lId As Long, Optional Kin
         End If
     Next
 End Function
+
+'--- all resources as a 32-bit resource file
+Public Function WriteResourceFile(sFile As String) As Boolean
+    Dim uFile           As UcsMessage
+    Dim lIdx            As Long
+    Dim uHeader         As UcsMessage
+
+    ClearMessage uFile
+    '--- it starts with an empty resource
+    AddLong uFile, 0
+    AddLong uFile, 32
+    AddLong uFile, &HFFFF&
+    AddLong uFile, &HFFFF&
+    For lIdx = 1 To 4
+        AddLong uFile, 0
+    Next
+    For lIdx = 1 To m_lItems
+        ClearMessage uHeader
+        pvAddIdentifier uHeader, m_aItems(lIdx).KindName, m_aItems(lIdx).Kind
+        pvAddIdentifier uHeader, m_aItems(lIdx).IdName, m_aItems(lIdx).Id
+        If uHeader.Size Mod 4 <> 0 Then
+            AddWord uHeader, 0
+        End If
+        AddLong uHeader, 0
+        AddWord uHeader, LNG_MEMORY_FLAGS
+        AddWord uHeader, m_aItems(lIdx).Language
+        AddLong uHeader, 0
+        AddLong uHeader, 0
+        AddLong uFile, m_aItems(lIdx).Size
+        AddLong uFile, uHeader.Size + 8
+        AddMessage uFile, uHeader
+        If m_aItems(lIdx).Size > 0 Then
+            AddBytes uFile, VarPtr(m_aItems(lIdx).Data(0)), m_aItems(lIdx).Size
+            Do While uFile.Size Mod 4 <> 0
+                AddBytes uFile, StrPtr(vbNullChar), 1
+            Loop
+        End If
+    Next
+    WriteResourceFile = WriteBinaryFile(sFile, uFile.Buffer, uFile.Size)
+End Function
+
+'--- a name that ends with a zero, or a number after &HFFFF
+Private Sub pvAddIdentifier(uMessage As UcsMessage, sName As String, ByVal lId As Long)
+    If LenB(sName) <> 0 Then
+        AddBytes uMessage, StrPtr(sName), LenB(sName) + 2
+    Else
+        AddWord uMessage, &HFFFF&
+        AddWord uMessage, lId
+    End If
+End Sub
 
 '--- keeps them in the order that the table needs: by type, then by name and by language
 Private Function pvInsertItem(uItem As UcsResource) As Boolean
@@ -281,31 +338,46 @@ End Sub
 
 '--- icon
 
-'--- all sizes of the icon in an .ico file, with numbers that are free. False if it is not one
+'--- the icon of the program
 Public Function AddIconFile(sFile As String) As Boolean
+    Dim uGroup          As UcsResource
+
+    uGroup.Kind = RT_GROUP_ICON
+    uGroup.Id = 1
+    uGroup.Language = LNG_LANGUAGE
+    AddIconFile = ReadPictureFile(sFile, uGroup)
+    If AddIconFile Then
+        pvInsertItem uGroup
+    End If
+End Function
+
+'--- adds all sizes in an .ico or a .cur file, with numbers that are free, and fills the data of the group. False if it is not one
+Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boolean
     Dim baFile()        As Byte
+    Dim bCursor         As Boolean
     Dim lCount          As Long
-    Dim uGroup          As UcsMessage
+    Dim uData           As UcsMessage
     Dim lIdx            As Long
     Dim lId             As Long
     Dim lEntry          As Long
     Dim lSize           As Long
     Dim lStart          As Long
-    Dim baImage()       As Byte
+    Dim uImage          As UcsMessage
 
+    bCursor = (uGroup.Kind = RT_GROUP_CURSOR)
     If Not ReadBinaryFile(sFile, baFile) Then
         Exit Function
     ElseIf UBound(baFile) < 21 Then
         Exit Function
-    ElseIf baFile(0) <> 0 Or baFile(1) <> 0 Or baFile(2) <> 1 Or baFile(3) <> 0 Then
+    ElseIf baFile(0) <> 0 Or baFile(1) <> 0 Or baFile(2) <> IIf(bCursor, 2, 1) Or baFile(3) <> 0 Then
         Exit Function
     End If
     lCount = baFile(4) + baFile(5) * &H100&
     If lCount = 0 Or 6 + lCount * 16 > UBound(baFile) + 1 Then
         Exit Function
     End If
-    ClearMessage uGroup
-    AddBytes uGroup, VarPtr(baFile(0)), 6
+    ClearMessage uData
+    AddBytes uData, VarPtr(baFile(0)), 6
     For lIdx = 1 To lCount
         lEntry = 6 + (lIdx - 1) * 16
         Call CopyMemory(VarPtr(lSize), VarPtr(baFile(lEntry + 8)), 4)
@@ -313,19 +385,40 @@ Public Function AddIconFile(sFile As String) As Boolean
         If lSize <= 0 Or lStart < 0 Or lSize > UBound(baFile) + 1 Or lStart > UBound(baFile) + 1 - lSize Then
             Exit Function
         End If
-        ReDim baImage(0 To lSize - 1) As Byte
-        Call CopyMemory(VarPtr(baImage(0)), VarPtr(baFile(lStart)), lSize)
         Do
             lId = lId + 1
-        Loop While HasResource(RT_ICON, lId)
-        AddResource RT_ICON, lId, baImage, lSize
-        '--- the entry has the number of the icon instead of its place in the file
-        AddBytes uGroup, VarPtr(baFile(lEntry)), 12
-        AddWord uGroup, lId
+        Loop While HasResource(IIf(bCursor, RT_CURSOR, RT_ICON), lId)
+        ClearMessage uImage
+        If bCursor Then
+            '--- the point of a cursor is in front of its picture
+            AddBytes uImage, VarPtr(baFile(lEntry + 4)), 4
+            pvAddCursorEntry uData, baFile, lEntry, lStart, lSize
+        Else
+            AddBytes uData, VarPtr(baFile(lEntry)), 12
+        End If
+        AddBytes uImage, VarPtr(baFile(lStart)), lSize
+        AddResource IIf(bCursor, RT_CURSOR, RT_ICON), lId, uImage.Buffer, uImage.Size
+        '--- the entry has the number of the picture instead of its place in the file
+        AddWord uData, lId
     Next
-    AddResource RT_GROUP_ICON, 1, uGroup.Buffer, uGroup.Size
-    AddIconFile = True
+    uGroup.Data = uData.Buffer
+    uGroup.Size = uData.Size
+    ReadPictureFile = True
 End Function
+
+'--- a file has bytes for the size, where 0 is 256, a resource words, with the height of the picture and its mask
+Private Sub pvAddCursorEntry(uGroup As UcsMessage, baFile() As Byte, ByVal lEntry As Long, ByVal lStart As Long, ByVal lSize As Long)
+    AddWord uGroup, IIf(baFile(lEntry) = 0, 256, baFile(lEntry))
+    AddWord uGroup, 2 * IIf(baFile(lEntry + 1) = 0, 256, baFile(lEntry + 1))
+    If lSize >= 16 And baFile(lStart) = 40 Then
+        '--- planes and bits of the DIB
+        AddBytes uGroup, VarPtr(baFile(lStart + 12)), 4
+    Else
+        AddWord uGroup, 1
+        AddWord uGroup, 32
+    End If
+    AddLong uGroup, lSize + 4
+End Sub
 
 '--- version
 

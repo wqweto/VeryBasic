@@ -138,7 +138,7 @@ Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsData
     ElseIf eTo = ucsTypArr Then
         pvConvertToBytes lTop
     ElseIf eFrom >= LNG_TYPE_FIRST Then
-        pvConvertFromBytes lTop
+        ConvertBytesToString lTop
     ElseIf eFrom = ucsTypStr Then
         ConvertSlot = pvConvertFromString(eTo, lTop)
     ElseIf eTo = ucsTypStr Then
@@ -147,6 +147,23 @@ Public Function ConvertSlot(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsData
         ConvertSlot = pvConvertNumber(eFrom, eTo, lTop)
     End If
 End Function
+
+'--- the slot has a byte array, which is released
+Public Sub ConvertBytesToString(ByVal lTop As Long)
+    Dim lpArray         As LongPtr
+    Dim lSize           As Long
+    Dim sText           As String
+
+    lpArray = g_uMem.Longs(lTop)
+    lSize = CountArrayElements(lpArray)
+    If lSize > 0 Then
+        sText = LeftB$(String$((lSize + 1) \ 2, 0), lSize)
+        Call CopyMemory(StrPtr(sText), GetItemAddress(lpArray, 0), lSize)
+    End If
+    ReleaseArray lpArray
+    g_uMem.Longs(lTop) = 0
+    g_uMem.Strings(lTop) = sText
+End Sub
 
 '--- lTop is a free slot
 Public Sub LoadValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr, ByVal lTop As Long)
@@ -456,22 +473,6 @@ Private Sub pvConvertToBytes(ByVal lTop As Long)
     lpArray = CreateByteArray(g_uMem.Longs(lTop), LenB(g_uMem.Strings(lTop)))
     g_uMem.Strings(lTop) = vbNullString
     g_uMem.Longs(lTop) = lpArray
-End Sub
-
-Private Sub pvConvertFromBytes(ByVal lTop As Long)
-    Dim lpArray         As LongPtr
-    Dim lSize           As Long
-    Dim sText           As String
-
-    lpArray = g_uMem.Longs(lTop)
-    lSize = CountArrayElements(lpArray)
-    If lSize > 0 Then
-        sText = LeftB$(String$((lSize + 1) \ 2, 0), lSize)
-        Call CopyMemory(StrPtr(sText), GetItemAddress(lpArray, 0), lSize)
-    End If
-    ReleaseArray lpArray
-    g_uMem.Longs(lTop) = 0
-    g_uMem.Strings(lTop) = sText
 End Sub
 
 Private Function pvConvertNumber(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum

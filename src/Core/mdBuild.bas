@@ -80,7 +80,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     sStub = IIf(uOptions.IsLibrary, STR_LIBRARY_STUB, STR_PROGRAM_STUB)
     sOutput = uOptions.Output
     If LenB(sOutput) = 0 Then
-        sOutput = pvReplaceExtension(sSource, sExtension)
+        sOutput = ReplaceExtension(sSource, sExtension)
     ElseIf InStr(Mid$(sOutput, InStrRev(sOutput, "\") + 1), ".") = 0 Then
         sOutput = sOutput & sExtension
     End If
@@ -111,7 +111,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     AddVersionInfo oCompiler.frGetSetting("Version"), uOptions.IsLibrary, pvGetVersionTexts(oCompiler, sOutput)
     uPackage.Title = oCompiler.frGetSetting("Title")
     If LenB(uPackage.Title) = 0 Then
-        uPackage.Title = pvReplaceExtension(Mid$(sOutput, InStrRev(sOutput, "\") + 1), vbNullString)
+        uPackage.Title = ReplaceExtension(Mid$(sOutput, InStrRev(sOutput, "\") + 1), vbNullString)
     End If
     uPackage.IsWindowed = uOptions.IsWindowed
     pvShortenFiles uPackage.Program
@@ -155,6 +155,14 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     BuildProgram = True
 End Function
 
+Public Function ReplaceExtension(sFile As String, sExtension As String) As String
+    ReplaceExtension = sFile
+    If InStrRev(sFile, ".") > InStrRev(sFile, "\") + 1 Then
+        ReplaceExtension = Left$(sFile, InStrRev(sFile, ".") - 1)
+    End If
+    ReplaceExtension = ReplaceExtension & sExtension
+End Function
+
 '--- C code for the program, which a compiler turns into an object file for the linker
 Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOptions, sText As String) As Boolean
     Dim cLines          As Collection
@@ -184,14 +192,6 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
     End If
 End Function
 
-Private Function pvReplaceExtension(sFile As String, sExtension As String) As String
-    pvReplaceExtension = sFile
-    If InStrRev(sFile, ".") > InStrRev(sFile, "\") + 1 Then
-        pvReplaceExtension = Left$(sFile, InStrRev(sFile, ".") - 1)
-    End If
-    pvReplaceExtension = pvReplaceExtension & sExtension
-End Function
-
 '--- a resource from the file of the user with a place that is taken
 Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean) As String
     If HasResource(0, LNG_PACKAGE_RESOURCE, KindName:=STR_PACKAGE_TYPE) Then
@@ -219,7 +219,7 @@ Private Function pvGetVersionTexts(oCompiler As cCompiler, sOutput As String) As
         Case "FileVersion", "ProductVersion"
             sValue = oCompiler.frGetSetting("Version")
         Case "InternalName"
-            sValue = pvReplaceExtension(Mid$(sOutput, InStrRev(sOutput, "\") + 1), vbNullString)
+            sValue = ReplaceExtension(Mid$(sOutput, InStrRev(sOutput, "\") + 1), vbNullString)
         Case "OriginalFilename"
             sValue = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
         Case Else
@@ -378,7 +378,7 @@ Private Function pvShareClasses(uPackage As UcsPackage, sLibrary As String, lMet
     Dim baData()        As Byte
     Dim hResult         As Long
 
-    uPackage.LibraryName = pvGetLibraryName(pvReplaceExtension(sLibrary, vbNullString))
+    uPackage.LibraryName = pvGetLibraryName(ReplaceExtension(sLibrary, vbNullString))
     uPackage.LibraryId = pvMakeGuid(uPackage.LibraryName)
     ReDim uPackage.Classes(0 To UBound(uPackage.Program.Types)) As UcsSharedClassType
     For lIdx = LNG_TYPE_FIRST To UBound(uPackage.Program.Types)

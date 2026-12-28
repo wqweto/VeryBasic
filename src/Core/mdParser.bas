@@ -118,8 +118,12 @@ Private Function pvParseAttribute(ByVal lParent As Long) As Boolean
     Case "attribute"
         lNode = pvAddNode(ucsNodAttribute, m_lToken)
         m_lToken = m_lToken + 1
-        lPath = pvParsePath(ucsPthName)
+        lPath = pvParsePath(ucsPthValue)
         m_uTree.Nodes(lNode).NameId = m_uTree.Nodes(lPath).NameId
+        If m_uTree.Nodes(lPath).Kind = ucsNodCall Then
+            '--- Attribute Res.Icon(1) = "shop.ico"
+            m_uTree.Nodes(lNode).NameId = m_uTree.Nodes(m_uTree.Nodes(lPath).FirstChild).NameId
+        End If
         pvAddChild lNode, lPath
         If pvExpectToken(ucsTokEqual, "=") Then
             Do

@@ -1,0 +1,15 @@
+args: res res-errors.veb
+exit: 1
+--- error
+res-errors.veb(1,1): error 1028: Cannot read 'missing.ico'
+res-errors.veb(2,1): error 1052: 'help.test' does not have a picture of this type
+res-errors.veb(3,1): error 1052: 'help.test' does not have a picture of this type
+res-errors.veb(4,15): error 1032: There is no member 'Movie'
+res-errors.veb(6,1): error 1011: '1' is already declared
+res-errors.veb(7,1): error 1005: Number 'A' is invalid or out of range
+res-errors.veb(8,22): error 1019: Constant expression required
+res-errors.veb(9,1): error 1014: Wrong number of arguments for 'Res.Data'
+res-errors.veb(10,1): error 1005: Number '70000' is invalid or out of range
+res-errors.veb(12,1): error 1011: 'a' is already declared
+res-errors.veb(13,1): error 1053: Only attributes of Res can be in a file with resources
+res-errors.veb(15,5): error 1053: Only attributes of Res can be in a file with resources

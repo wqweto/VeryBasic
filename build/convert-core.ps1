@@ -27,7 +27,7 @@ foreach ($oFile in $aFiles) {
 }
 #--- the start file imports the others at its end, where they do not change line numbers
 $aImports = $aFiles.BaseName | Where-Object { $_ -ne 'mdMain' } | ForEach-Object { "Import `"$_.veb`"`r`n" }
-[IO.File]::AppendAllText((Join-Path $sFolder 'mdMain.veb'), -join $aImports)
+[IO.File]::AppendAllText((Join-Path $sFolder 'mdMain.veb'), "Attribute App.ResFile = `"$(Join-Path $sRoot 'src\Core\library.res')`"`r`n$(-join $aImports)")
 $oResult = Invoke-Program $sVeb 'check mdMain.veb' $sFolder -Timeout $Timeout
 if ($oResult.Exit -notin '0', '1') {
     "  FAILED exit code $($oResult.Exit) $($oResult.Error)"

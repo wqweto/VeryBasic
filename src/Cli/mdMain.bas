@@ -42,7 +42,7 @@ Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [optio
                                                     "Commands:" & vbCrLf & _
                                                     "  run [file] [args]          Runs a program" & vbCrLf & _
                                                     "  debug [file] [args]        Runs a program in the debugger" & vbCrLf & _
-                                                    "  ide [file]                 Opens a program in the IDE" & vbCrLf & _
+                                                    "  ide [file or folder]       Opens a program or a folder in the IDE" & vbCrLf & _
                                                     "  build [file]               Makes an EXE or a DLL" & vbCrLf & _
                                                     "  repl [file]                Runs statements while they are entered" & vbCrLf & _
                                                     "  test [file] [name]         Runs the tests, procedures like Sub TestAdd()" & vbCrLf & _
@@ -50,6 +50,7 @@ Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [optio
                                                     "  fmt [files]                Fixes indentation and the case of names" & vbCrLf & _
                                                     "  new <name>                 Creates a folder with a new program" & vbCrLf & _
                                                     "  import <project> [folder]  Makes .veb files from a VB6 project" & vbCrLf & _
+                                                    "  res <file>                 Makes a .res file from a list of icons, texts and data" & vbCrLf & _
                                                     "  disasm [file]              Shows the bytecode" & vbCrLf & _
                                                     "  help                       Shows this text" & vbCrLf & _
                                                     "  version                    Shows the version" & vbCrLf & vbCrLf & _
@@ -74,7 +75,9 @@ Private Const STR_USAGE_OPTIONS         As String = "Options of debug, before th
                                                     "  --check          Only reports the files that would change" & vbCrLf & _
                                                     "  --print          Writes the result to the console and changes no files" & vbCrLf & vbCrLf & _
                                                     "Options of new:" & vbCrLf & _
-                                                    "  --dll            Creates an ActiveX DLL" & vbCrLf
+                                                    "  --dll            Creates an ActiveX DLL" & vbCrLf & vbCrLf & _
+                                                    "Options of res:" & vbCrLf & _
+                                                    "  -o <file>        Sets the name of the new file" & vbCrLf
 Private Const STR_USAGE                 As String = STR_USAGE_COMMANDS & STR_USAGE_BUILD & STR_USAGE_OPTIONS
 Private Const STR_IDE                   As String = "ide.exe"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
@@ -139,8 +142,8 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             cArgs.Remove 1
         End Select
     End If
-    If sCommand = "build" Then
-        If Not pvReadBuildOptions(cArgs, uOptions) Then
+    If sCommand = "build" Or sCommand = "res" Then
+        If Not pvReadBuildOptions(cArgs, uOptions, OnlyOutput:=(sCommand = "res")) Then
             pvRunCommand = ucsExtUsage
             Exit Function
         End If
@@ -169,6 +172,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             cArgs.Add vbNullString
         End If
         If Not CreateSource(cArgs.Item(1), IsLibrary:=bOption) Then
+            pvRunCommand = ucsExtFailed
+        End If
+        Exit Function
+    ElseIf sCommand = "res" Then
+        If cArgs.Count = 0 Then
+            cArgs.Add vbNullString
+        End If
+        If Not CompileResources(cArgs.Item(1), uOptions.Output) Then
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
@@ -268,13 +279,16 @@ Private Function pvTakeOption(cArgs As Collection, sOption As String) As Boolean
 End Function
 
 '--- takes the options out of the arguments, they can be on both sides of the file
-Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOptions) As Boolean
+Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOptions, ByVal OnlyOutput As Boolean) As Boolean
     Dim lIdx            As Long
 
     lIdx = 1
     Do While lIdx <= cArgs.Count
         If Left$(cArgs.Item(lIdx), 1) <> "-" Then
             lIdx = lIdx + 1
+        ElseIf OnlyOutput And cArgs.Item(lIdx) <> "-o" Then
+            WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(lIdx)) & vbCrLf
+            Exit Function
         Else
             Select Case cArgs.Item(lIdx)
             Case "--windowed"

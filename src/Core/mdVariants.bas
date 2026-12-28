@@ -293,6 +293,9 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
     ElseIf lKind = VT_EMPTY Then
         g_uMem.Longs(lTop) = 0
         g_uMem.Longs(lTop + 1) = 0
+    ElseIf lKind = (VT_ARRAY Or VT_UI1) And eTo = ucsTypStr Then
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+        ConvertBytesToString lTop
     ElseIf lKind = VT_DECIMAL And eTo = ucsTypStr Then
         sText = g_uMem.Variants(lTop \ 4)
         g_uMem.Longs(lTop) = 0
@@ -428,6 +431,9 @@ Public Sub DescribeVariant(ByVal lTop As Long)
         End If
     Case VT_BSTR
         sText = """" & Replace(g_uMem.Strings(lTop + 2), """", """""") & """"
+    Case VT_ARRAY Or VT_UI1, VT_ARRAY Or VT_UI1 Or VT_BYREF
+        '--- its bytes are not a text to show
+        sText = "Byte()"
     Case Else
         If ConvertFromVariant(ucsTypStr, lTop) = ucsErrNone Then
             Exit Sub

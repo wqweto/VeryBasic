@@ -322,6 +322,8 @@ Private Sub pvCheckAttributes()
                 ElseIf LCase$(sName) = "resfile" Then
                     pvCheckResourceFile lNode
                 End If
+            ElseIf pvIsResourceAttribute(lNode) Then
+                ReportWarning ucsWrnResource, lNode, Param:="Res." & sName
             ElseIf InStr(1, STR_ATTRIBUTES, " " & sName & " ", vbTextCompare) = 0 Then
                 ReportWarning ucsWrnAttribute, lNode, Param:=sName
             End If
@@ -355,6 +357,19 @@ Private Function pvIsAppAttribute(ByVal lNode As Long) As Boolean
     lPath = g_uTree.Nodes(lNode).FirstChild
     If g_uTree.Nodes(lPath).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
         pvIsAppAttribute = (LCase$(GetNodeName(g_uTree.Nodes(lPath).FirstChild)) = "app")
+    End If
+End Function
+
+'--- Attribute Res.Name = value, or with arguments after the name
+Private Function pvIsResourceAttribute(ByVal lNode As Long) As Boolean
+    Dim lPath           As Long
+
+    lPath = g_uTree.Nodes(lNode).FirstChild
+    If g_uTree.Nodes(lPath).Kind = ucsNodCall Then
+        lPath = g_uTree.Nodes(lPath).FirstChild
+    End If
+    If g_uTree.Nodes(lPath).Kind = ucsNodMember Then
+        pvIsResourceAttribute = (LCase$(GetNodeName(g_uTree.Nodes(lPath).FirstChild)) = "res")
     End If
 End Function
 

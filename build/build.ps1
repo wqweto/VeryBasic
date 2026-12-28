@@ -28,11 +28,7 @@ Write-Host 'Opcodes'
 & (Join-Path $PSScriptRoot 'make-opcodes.ps1')
 Write-Host 'Built-in functions'
 & (Join-Path $PSScriptRoot 'make-builtins.ps1')
-Write-Host 'Standard library'
-& (Join-Path $PSScriptRoot 'make-library.ps1')
-
-foreach ($oItem in $aProjects) {
-    Write-Host "Compile $($oItem.Project)"
+function Invoke-Vb6($oItem) {
     $sProject = Join-Path $sRoot $oItem.Project
     $sOutput = Join-Path $sBin $oItem.Output
     $sLog = [IO.Path]::ChangeExtension($sOutput, '.log')
@@ -53,6 +49,29 @@ foreach ($oItem in $aProjects) {
     }
 }
 
+#--- the standard library, made by the program that has it inside. The hash tells if it is another one now
+function Update-Library {
+    $oResult = Invoke-Program (Join-Path $sBin 'veb.exe') 'res library.veb' (Join-Path $sRoot 'src\Core')
+    if ($oResult.Exit -ne '0') { throw "Cannot make library.res: $($oResult.Error)" }
+    (Get-FileHash (Join-Path $sRoot 'src\Core\library.res')).Hash
+}
+
+foreach ($oItem in $aProjects) {
+    Write-Host "Compile $($oItem.Project)"
+    $sLibrary = Join-Path $sRoot 'src\Core\library.res'
+    $sHash = $(if (Test-Path $sLibrary) { (Get-FileHash $sLibrary).Hash })
+    Invoke-Vb6 $oItem
+    if ($oItem.Output -eq 'veb.exe') {
+        if ((Update-Library) -ne $sHash) {
+            Write-Host "Compile $($oItem.Project) with the new standard library"
+            Invoke-Vb6 $oItem
+        }
+    }
+}
+
+Write-Host 'Icons'
+& (Join-Path $PSScriptRoot 'make-icons.ps1')
+
 Write-Host 'Compile src\Ide\main.veb'
 $oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'ide.exe')`"" $sRoot -Timeout 60
 if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
@@ -68,7 +87,7 @@ if (-not $NoTest) {
     $lMaximum = 8
     $sShell = (Get-Process -Id $PID).Path
     $cStarted = New-Object Collections.ArrayList
-    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-self.ps1 -Exe bin\own\veb.exe', 'test\check-leaks.ps1 -Timeout 90', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler tcc', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc', 'test\check-self.ps1 -Compiler tcc', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }") {
+    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-self.ps1 -Exe bin\own\veb.exe', 'test\check-leaks.ps1 -Timeout 90', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler tcc', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc', 'test\check-self.ps1 -Compiler tcc', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-res.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-res.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe }", "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }") {
         while ($true) {
             $aRunning = @($cStarted | Where-Object { -not $_.HasExited })
             if ($aRunning.Count -lt $lMaximum) { break }

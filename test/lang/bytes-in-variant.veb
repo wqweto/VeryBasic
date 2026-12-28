@@ -1,0 +1,27 @@
+'--- a byte array in a Variant is a text wherever a String is needed, as in VB6
+Sub Main()
+    Dim baData()        As Byte
+    Dim aNumbers(0 To 1) As Long
+    Dim vData           As Variant
+    Dim sText           As String
+
+    baData = StrConv("abcd", vbFromUnicode)
+    vData = baData
+    sText = vData
+    Console.WriteLine LenB(sText) & " " & LenB(CStr(vData)) & " " & LenB(Mid$(vData, 2)) & " " & InStr(vData, ChrW$(&H6463))
+    Console.WriteLine StrConv(vData, vbUnicode)
+    Console.WriteLine StrConv(GetBytes("Read me"), vbUnicode)
+    Console.WriteLine GetSize((vData)) & " " & VarType(vData)
+    vData = aNumbers
+    On Error Resume Next
+    sText = vData
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+
+Private Function GetBytes(sText As String) As Variant
+    GetBytes = StrConv(sText, vbFromUnicode)
+End Function
+
+Private Function GetSize(sText As String) As Long
+    GetSize = LenB(sText)
+End Function

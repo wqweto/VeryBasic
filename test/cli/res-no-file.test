@@ -1,0 +1,4 @@
+args: res
+exit: 1
+--- error
+error: a file is missing, for example 'veb res resources.veb'

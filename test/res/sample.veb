@@ -1,0 +1,14 @@
+﻿'--- one of each kind, main.veb shows what is in them
+Attribute Res.String(1) = "First"
+Attribute Res.String(15) = "Two" & vbCrLf & "lines"
+Attribute Res.String(16) = "Ωmega"
+Attribute Res.String(65535) = "Last"
+Attribute Res.Icon(1) = "sample.ico"
+Attribute Res.Icon("SMALL") = "sample.ico"
+Attribute Res.Cursor(1) = "sample.cur"
+Attribute Res.Bitmap("Logo") = "sample.bmp"
+Attribute Res.Data("Readme.txt") = "readme.txt"
+Attribute Res.Data(5, "CUSTOM") = "readme.txt"
+Attribute Res.Data(5, 300) = "empty.txt"
+Attribute Res.Language = 1036
+Attribute Res.String(2) = "Deuxi" & "eme"

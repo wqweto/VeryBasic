@@ -58,7 +58,7 @@ veb build
 |---|---|
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
-| `veb ide [file]` | Opens a program in the IDE, `ide.exe`, where it is edited and debugged |
+| `veb ide [file or folder]` | Opens a program or a folder in the IDE, `ide.exe`, where it is edited and debugged |
 | `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
@@ -66,6 +66,7 @@ veb build
 | `veb fmt [files]` | Fixes indentation and the case of names |
 | `veb new <name>` | Creates a folder with a new program |
 | `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, also from its forms and user controls, and lists what has to be changed by hand |
+| `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
 
 Without a file the commands use `main.veb` in the current folder. `veb help` shows the options.
 
@@ -100,6 +101,7 @@ The debugger also has:
 
 `veb ide` opens an editor with the debugger in the same window. It is written in VeryBasic, in [src/Ide](src/Ide), and has:
 
+- an explorer with the files of the open folder, and the classes and procedures in them
 - the keys of VB6 for running, steps and breakpoints, those of newer tools work too
 - edits while the program is stopped or runs, with the values of variables next to the lines that use them
 - names, parameters and declarations while typing, all uses of a name, and renaming
@@ -122,7 +124,7 @@ What is new:
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
 - forms are ordinary code: `fMain.veb` has the code of a form, and `fMain.designer.veb` its controls with their properties
-- resource files, such as those of VB6 projects, named in `Attribute App.ResFile`. `LoadResString` keeps all Unicode characters
+- resource files, such as those of VB6 projects, named in `Attribute App.ResFile` or made with `veb res`. `LoadResString` keeps all Unicode characters
 
 What is different:
 
@@ -158,3 +160,5 @@ What is missing:
 [MIT](LICENSE)
 
 `vebtcc-x86.dll` contains [TinyCC](third_party/README.md), which has the license LGPL 2.1. It comes with `vebtcc-license.txt`, its source is in `third_party/tinycc`. Built programs contain nothing of it.
+
+The icons of the IDE are from [Fugue Icons](third_party/README.md) by Yusuke Kamiyamane, licensed under a [Creative Commons Attribution 3.0 License](https://creativecommons.org/licenses/by/3.0/).

@@ -1,0 +1,4 @@
+args: res --dll res-errors.veb
+exit: 2
+--- error
+error: unexpected '--dll', see 'veb help'

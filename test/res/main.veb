@@ -1,0 +1,19 @@
+Attribute App.ResFile = "sample.res"
+
+Sub Main()
+    Dim vId             As Variant
+
+    For Each vId In Array(1, 15, 65535)
+        Console.WriteLine vId & ": " & Replace(LoadResString(vId), vbCrLf, "|")
+    Next
+    Console.WriteLine "16: " & AscW(LoadResString(16)) & " " & Mid$(LoadResString(16), 2)
+    Console.WriteLine "icon " & GetSize(LoadResPicture(1, vbResIcon)) & ", " & GetSize(LoadResPicture("small", vbResIcon))
+    Console.WriteLine "cursor " & (LoadResPicture(1, vbResCursor).Handle <> 0)
+    Console.WriteLine "bitmap " & GetSize(LoadResPicture("logo", vbResBitmap))
+    Console.WriteLine StrConv(LoadResData("readme.txt", 10), vbUnicode)
+    Console.WriteLine StrConv(LoadResData(5, "custom"), vbUnicode)
+End Sub
+
+Private Function GetSize(oPicture As Object) As String
+    GetSize = oPicture.Type & " " & Sgn(oPicture.Width) & " " & Sgn(oPicture.Height)
+End Function

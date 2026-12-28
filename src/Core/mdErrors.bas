@@ -111,6 +111,8 @@ Public Enum UcsErrorEnum
     ucsErrNoEnd = 1049
     ucsErrNoResourceFile = 1050
     ucsErrNoClassPart = 1051
+    ucsErrNoPictureFile = 1052
+    ucsErrOnlyResources = 1053
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -118,6 +120,7 @@ Public Enum UcsErrorEnum
     ucsWrnAttribute = 2004
     ucsWrnStatement = 2005
     ucsWrnPointer = 2006
+    ucsWrnResource = 2007
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -251,6 +254,10 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' is not a 32-bit resource file"
     Case ucsErrNoClassPart
         GetErrorText = "There is no class '%1' in this file or in a file that imports it"
+    Case ucsErrNoPictureFile
+        GetErrorText = "'%1' does not have a picture of this type"
+    Case ucsErrOnlyResources
+        GetErrorText = "Only attributes of Res can be in a file with resources"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
     Case ucsErrNoEvents
@@ -273,6 +280,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' is the statement here, write [%1] for the procedure"
     Case ucsWrnPointer
         GetErrorText = "A LongPtr has 64 bits in an x64 program, too many for %1"
+    Case ucsWrnResource
+        GetErrorText = "'%1' does nothing here, it belongs in a file for veb res"
     Case Else
         GetErrorText = pvGetRunTimeText(eNumber)
     End Select
