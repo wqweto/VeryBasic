@@ -110,6 +110,14 @@ Partial Class fMain
         End Select
     End Function
 
+    Private Function pvGetToolPlace(ByVal lNumber As Long) As Long
+        Dim sName           As String
+
+        Do While pvFindTool(pvGetToolPlace, sName) <> lNumber And pvGetToolPlace < ScaleWidth
+            pvGetToolPlace = pvGetToolPlace + 1
+        Loop
+    End Function
+
     Private Function pvGetShown(sPart As String, ByVal lNumber As Long) As String
         Dim lIdx            As Long
 
@@ -143,6 +151,10 @@ Partial Class fMain
             pvGetShown = pvGetMarks()
         Case "tip"
             pvGetShown = m_oTip.Text
+        Case "tool"
+            '--- the text of a button of the toolbar
+            picTools_MouseMove 0, 0, pvGetToolPlace(lNumber), 1
+            pvGetShown = picTools.ToolTipText
         Case "selected"
             pvGetShown = m_oDoc.Edit.Line & ": " & m_oDoc.Edit.SelectedText
         Case "breaks"

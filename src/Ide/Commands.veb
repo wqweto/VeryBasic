@@ -112,6 +112,9 @@ Private Const STR_COMMANDS          As String = _
     ".-" & vbLf & _
     ".Set &Next Statement|Ctrl+F9|next" & vbLf & _
     ".S&how Next Statement||shownext" & vbLf & _
+    ".-" & vbLf & _
+    ".Break on &All Errors||breakall" & vbLf & _
+    ".Break on Unhan&dled Errors||breakunhandled" & vbLf & _
     "&Help" & vbLf & _
     ".&About VeryBasic||about" & vbLf
 '--- the menu of the explorer

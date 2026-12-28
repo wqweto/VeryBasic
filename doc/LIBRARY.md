@@ -390,6 +390,8 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 
 | Name | Declaration |
 |---|---|
+| `ActiveX.Licenses` | `Property Get Licenses() As LicensesCollection` |
+| `ActiveX.CreateActiveXControl` | `Function CreateActiveXControl(sClass As String) As Object` |
 | `App.Comments` | `Const Comments As String` |
 | `App.CompanyName` | `Const CompanyName As String` |
 | `App.FileDescription` | `Const FileDescription As String` |
@@ -431,3 +433,4 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.MakeFont` | `Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont` |
 | `Forms.MakePicture` | `Function MakePicture(baImage() As Byte) As StdPicture` |
 | `Forms.RunForms` | `Sub RunForms()` |
+| `Forms.TrackHostFocus` | `Sub TrackHostFocus()` |

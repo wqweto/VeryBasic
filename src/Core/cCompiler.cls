@@ -31,7 +31,7 @@ Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
-Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
+Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
@@ -934,6 +934,15 @@ Private Sub pvFindDefault(ByVal lParent As Long)
                 If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypStr, vValue) Then
                     SetBaseName g_eClass, InternName(CStr(vValue))
                     g_uTree.Nodes(lNode).DataType = g_eClass
+                    g_uTree.Nodes(lNode).Symbol = InternName(CStr(vValue))
+                End If
+            Case "vb_customizable"
+                If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypBool, vValue) Then
+                    SetOpenClass g_eClass, CBool(vValue)
+                End If
+            Case "vb_interfaceid"
+                If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypStr, vValue) Then
+                    SetClassId g_eClass, CStr(vValue)
                 End If
             Case "vb_exposed"
                 If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypBool, vValue) Then
@@ -954,6 +963,9 @@ Private Sub pvFindDefault(ByVal lParent As Long)
                                 If StrComp(.Methods(lIdx).Name, GetNameText(g_aSymbols(lSymbol).NameId), vbTextCompare) = 0 Then
                                     .Methods(lIdx).IsDefault = (vValue = 0)
                                     .Methods(lIdx).IsEnumerator = (vValue = DISPID_NEWENUM)
+                                    If vValue < 0 Then
+                                        .Methods(lIdx).MemberId = vValue
+                                    End If
                                 End If
                             Next
                         End With
@@ -1081,7 +1093,7 @@ Private Sub pvCheckEvent(ByVal lNode As Long)
 End Sub
 
 '--- finds the procedures of the current class for all public members of the one that it implements
-Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum)
+Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, Optional Prefix As String)
     Dim cMembers        As Collection
     Dim vElem           As Variant
     Dim lMember         As Long
@@ -1091,6 +1103,8 @@ Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEn
     If GetKind(eType) = ucsKndExternal Then
         pvConnectLibrary lNode, eType
         Exit Sub
+    ElseIf LenB(Prefix) = 0 Then
+        Prefix = g_uOutput.Types(eType).Name
     End If
     Set cMembers = GetClassMembers(eType)
     For Each vElem In cMembers
@@ -1104,26 +1118,26 @@ Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEn
             Case "class_initialize", "class_terminate"
                 '--- each class has its own
             Case Else
-                pvConnectMember lNode, eType, lMember, eAccessor
+                pvConnectMember lNode, eType, Prefix, lMember, eAccessor
             End Select
         ElseIf g_uTree.Nodes(lMember).Kind = ucsNodVariable And pvIsPublic(lMember) Then
-            pvConnectMember lNode, eType, lMember, ucsFlgGet
+            pvConnectMember lNode, eType, Prefix, lMember, ucsFlgGet
             If GetSlot(g_uTree.Nodes(lMember).DataType) <> ucsTypObj Then
-                pvConnectMember lNode, eType, lMember, ucsFlgLet
+                pvConnectMember lNode, eType, Prefix, lMember, ucsFlgLet
             End If
             If GetSlot(g_uTree.Nodes(lMember).DataType) = ucsTypObj Or g_uTree.Nodes(lMember).DataType = ucsTypVar Then
-                pvConnectMember lNode, eType, lMember, ucsFlgSet
+                pvConnectMember lNode, eType, Prefix, lMember, ucsFlgSet
             End If
         End If
     Next
 End Sub
 
-Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, ByVal lMember As Long, ByVal eAccessor As UcsNodeFlagEnum)
+Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, sPrefix As String, ByVal lMember As Long, ByVal eAccessor As UcsNodeFlagEnum)
     Dim sName           As String
     Dim lProcedure      As Long
     Dim lIdx            As Long
 
-    sName = g_uOutput.Types(eType).Name & "_" & GetNodeName(lMember)
+    sName = sPrefix & "_" & GetNodeName(lMember)
     lProcedure = pvFindImplementation(lNode, sName, eAccessor)
     If lProcedure = 0 Then
         '--- reported
@@ -1134,8 +1148,8 @@ Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum,
     ElseIf Not pvIsSameSignature(lProcedure, lMember) Then
         ReportError ucsErrWrongHandler, lProcedure, Param:=sName
     Else
-        NotePart lProcedure, 0, Len(g_uOutput.Types(eType).Name), GetTypeNode(eType)
-        NotePart lProcedure, Len(g_uOutput.Types(eType).Name) + 1, Len(GetNodeName(lMember)), lMember
+        NotePart lProcedure, 0, Len(sPrefix), GetTypeNode(eType)
+        NotePart lProcedure, Len(sPrefix) + 1, Len(GetNodeName(lMember)), lMember
         With g_uOutput.Types(g_eClass)
             For lIdx = 1 To .MethodCount
                 If .Methods(lIdx).Procedure = g_uTree.Nodes(lProcedure).Index Then
@@ -1155,6 +1169,7 @@ Private Sub pvConnectLibrary(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum
     Dim eAccessor       As UcsNodeFlagEnum
     Dim sName           As String
     Dim lProcedure      As Long
+    Dim eClass          As UcsDataTypeEnum
 
     lType = FindTypeByName(g_uOutput.Types(eType).Name)
     lIndex = 1
@@ -1185,6 +1200,13 @@ Private Sub pvConnectLibrary(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum
         End If
         lIndex = lIndex + 1
     Loop
+    '--- a class of the program can stand for the same interface, as PropertyBag does for that of VB6
+    eClass = FindClassById(g_uOutput.Types(eType).InterfaceId)
+    If eClass <> ucsTypNone And eClass <> g_eClass Then
+        If AddInterface(g_eClass, eClass) Then
+            pvConnectInterface lNode, eClass, Prefix:=GetShortName(g_uOutput.Types(eType).Name)
+        End If
+    End If
 End Sub
 
 Private Function pvIsKnownMember(uMember As UcsLibraryMember) As Boolean
@@ -1275,9 +1297,6 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
     Dim lType           As Long
     Dim lIdx            As Long
     Dim uMember         As UcsLibraryMember
-    Dim cMembers        As Collection
-    Dim vElem           As Variant
-    Dim lEvent          As Long
 
     lNode = g_uTree.Nodes(lParent).FirstChild
     Do While lNode <> 0
@@ -1307,15 +1326,71 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
                     lIdx = lIdx + 1
                 Loop
             Else
-                Set cMembers = GetClassEvents(g_uOutput.Types(eSink).ElementType)
-                For Each vElem In cMembers
-                    lEvent = vElem
-                    pvConnectEvent eSink, lNode, GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
-                Next
+                pvConnectClassEvents eSink, lNode, bElement
             End If
         End If
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
+End Sub
+
+'--- an object from a type library that the class adds to its own members has a sink too. Its events come after those of
+'--- the class and of its base, and before the others, as the members do
+Private Sub pvConnectClassEvents(ByVal eSink As UcsDataTypeEnum, ByVal lNode As Long, ByVal bElement As Boolean)
+    Dim eType           As UcsDataTypeEnum
+    Dim lField          As Long
+    Dim lType           As Long
+    Dim eBase           As UcsDataTypeEnum
+    Dim cEvents         As Collection
+    Dim sNames          As String
+    Dim vElem           As Variant
+    Dim lEvent          As Long
+    Dim eOuter          As UcsDataTypeEnum
+    Dim uType           As UcsLibraryType
+    Dim lIdx            As Long
+    Dim uMember         As UcsLibraryMember
+
+    eType = g_uOutput.Types(eSink).ElementType
+    lField = FindObjectField(eType)
+    If lField <> 0 Then
+        If g_aSymbols(lField).DataType = ucsTypObj Then
+            lField = 0
+        End If
+    End If
+    If lField <> 0 Then
+        lType = FindTypeByName(g_uOutput.Types(g_aSymbols(lField).DataType).Name)
+        GetLibraryType lType, uType
+        lType = FindEventType(lType)
+        If FindBaseField(eType) <> 0 Then
+            eBase = g_aSymbols(FindBaseField(eType)).DataType
+        End If
+    End If
+    Set cEvents = GetClassEvents(eType)
+    sNames = "|"
+    If lType <> 0 Then
+        For Each vElem In cEvents
+            If g_aSymbols(g_uTree.Nodes(vElem).Symbol).Owner = eType Or g_aSymbols(g_uTree.Nodes(vElem).Symbol).Owner = eBase Then
+                sNames = sNames & LCase$(GetNodeName(vElem)) & "|"
+            End If
+        Next
+        eOuter = AddType(ucsKndSink, GetNodeName(lNode))
+        g_uOutput.Types(eOuter).ElementType = g_aSymbols(lField).DataType
+        g_uOutput.Types(eOuter).InterfaceId = uType.EventId
+        g_uOutput.Types(eSink).BaseField = eOuter
+        lIdx = 1
+        Do While GetLibraryMember(lType, lIdx, uMember)
+            If InStr(sNames, "|" & LCase$(uMember.Name) & "|") = 0 Then
+                pvConnectEvent eOuter, lNode, uMember.Name, uMember.Id, 0, uMember.ParamCount, bElement
+                sNames = sNames & "-" & LCase$(uMember.Name) & "|"
+            End If
+            lIdx = lIdx + 1
+        Loop
+    End If
+    For Each vElem In cEvents
+        lEvent = vElem
+        If InStr(sNames, "|-" & LCase$(GetNodeName(lEvent)) & "|") = 0 Then
+            pvConnectEvent eSink, lNode, GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
+        End If
+    Next
 End Sub
 
 '--- lEvent is the declaration of the event, for an event from a type library only the number of parameters is known
@@ -1346,7 +1421,7 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
             lCount = lCount + 1
             lParam = g_uTree.Nodes(lParam).NextNode
         Loop
-        bFits = (lCount = lParams And g_uTree.Nodes(lNode).DataType = ucsTypNone)
+        bFits = (lCount = lParams + Abs(bElement) And g_uTree.Nodes(lNode).DataType = ucsTypNone)
     End If
     NotePart lNode, 0, Len(sVariable), lVariable
     If lEvent <> 0 Then
@@ -1629,20 +1704,35 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
     Loop
 End Sub
 
-'--- each Attribute VB_Base has to name a field of the class whose type is another class
+'--- each Attribute VB_Base has to name a field of the class whose type is another class, of the program or of a library
 Private Sub pvCheckBases()
     Dim lNode           As Long
+    Dim eType           As UcsDataTypeEnum
 
     For lNode = 1 To g_uTree.NodeCount
         If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
-            If LCase$(GetNodeName(lNode)) = "vb_base" And g_uTree.Nodes(lNode).DataType >= LNG_TYPE_FIRST Then
-                If FindBaseField(g_uTree.Nodes(lNode).DataType) = 0 And Not IsObjectAlias(g_uTree.Nodes(lNode).DataType) Then
-                    ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object of the program"
+            eType = g_uTree.Nodes(lNode).DataType
+            If LCase$(GetNodeName(lNode)) = "vb_base" And eType >= LNG_TYPE_FIRST Then
+                If Not pvIsBaseName(eType, g_uTree.Nodes(lNode).Symbol) And Not IsObjectAlias(eType) And FindClassAlias(eType) = 0 Then
+                    ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object"
                 End If
             End If
         End If
     Next
 End Sub
+
+Private Function pvIsBaseName(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Boolean
+    Dim lSymbol         As Long
+
+    lSymbol = FindBaseField(eType)
+    If lSymbol <> 0 Then
+        pvIsBaseName = (g_aSymbols(lSymbol).NameId = lName)
+    End If
+    lSymbol = FindObjectField(eType)
+    If lSymbol <> 0 And Not pvIsBaseName Then
+        pvIsBaseName = (g_aSymbols(lSymbol).NameId = lName)
+    End If
+End Function
 
 Private Sub pvCompleteClasses()
     Dim lIdx            As Long
@@ -1654,6 +1744,10 @@ Private Sub pvCompleteClasses()
             lSymbol = FindBaseField(lIdx)
             If lSymbol <> 0 Then
                 g_uOutput.Types(lIdx).BaseField = g_aSymbols(lSymbol).Index
+            End If
+            lSymbol = FindObjectField(lIdx)
+            If lSymbol <> 0 Then
+                g_uOutput.Types(lIdx).ObjectField = g_aSymbols(lSymbol).Index
             End If
         End If
     Next
@@ -2000,7 +2094,7 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         sKinds = sKinds & "-"
         '--- a type that is not known is already reported
         g_bFailed = g_bFailed Or g_uTree.Nodes(lNode).TypeNode <> 0
-    ElseIf GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr Then
+    ElseIf GetSlot(eType) = ucsTypRec Then
         ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypLong)
     Else
         sKinds = sKinds & GetNativeKind(GetSlot(eType))
@@ -2577,7 +2671,7 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
                 End If
             End If
         End If
-    ElseIf pvBindAssigned(lExpr, IIf(bTarget, eType, ucsTypNone)) And bTarget Then
+    ElseIf pvBindAssigned(lExpr, IIf(bTarget, IIf(eType = ucsTypVar And Not HasAddress(lTarget) And IsLateMember(lTarget), ucsTypObj, eType), ucsTypNone)) And bTarget Then
         If Not CheckConversion(lExpr, eType) Then
             '--- reported
         ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then

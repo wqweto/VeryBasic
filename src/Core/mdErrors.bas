@@ -147,6 +147,7 @@ Public Enum UcsErrorEnum
     ucsWrnStatement = 2005
     ucsWrnPointer = 2006
     ucsWrnResource = 2007
+    ucsWrnReadOnly = 2008
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -312,6 +313,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' is the statement here, write [%1] for the procedure"
     Case ucsWrnPointer
         GetErrorText = "A LongPtr has 64 bits in an x64 program, too many for %1"
+    Case ucsWrnReadOnly
+        GetErrorText = "'%1' cannot be assigned, this will be error 438 when the program runs"
     Case ucsWrnResource
         GetErrorText = "'%1' does nothing here, it belongs in a file for veb res"
     Case Else

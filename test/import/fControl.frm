@@ -9,6 +9,13 @@ Begin VB.Form fControl
    LinkTopic       =   "Form1"
    ScaleHeight     =   2400
    ScaleWidth      =   3600
+   Begin VB.TextBox txtOne 
+      Height          =   300
+      Left            =   120
+      TabIndex        =   1
+      Top             =   1800
+      Width           =   1200
+   End
    Begin SHDocVwCtl.WebBrowser webPage 
       Height          =   1212
       Left            =   120
@@ -28,5 +35,7 @@ Private Sub Form_Load()
     Dim oPage           As SHDocVwCtl.WebBrowser
 
     Log "nothing " & (oPage Is Nothing) & " " & SHDocVwCtl.READYSTATE_COMPLETE & " " & OLECMDID_ZOOM
+    Set oPage = webPage
+    Log webPage.Name & " " & webPage.Left & " " & webPage.Offline & " " & TypeName(webPage) & " " & (oPage Is webPage) & " " & oPage.TabIndex 
     Unload Me
 End Sub

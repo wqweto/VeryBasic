@@ -34,6 +34,7 @@ Private Const PROCESS_HEAP_ENTRY_BUSY       As Long = &H4
 Private Const HEAP_ZERO_MEMORY              As Long = &H8
 
 Private Declare Function CoCreateInstance Lib "ole32" (ByVal rclsid As LongPtr, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, ByVal riid As LongPtr, lpObject As LongPtr) As Long
+Private Declare Function StringFromGUID2 Lib "ole32" (ByVal rguid As LongPtr, ByVal lpsz As LongPtr, ByVal cchMax As Long) As Long
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
 Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As LongPtr, ByVal dwMaximumSize As LongPtr) As LongPtr
@@ -65,6 +66,15 @@ Public Const LNG_OBJECT_HEADER          As Long = 24
 #End If
 Private Const LNG_EXTENSION_HEADER      As Long = 8
 Private Const LNG_TERMINATED            As Long = 1
+'--- see pvGetIDsOfNames
+Private Const LNG_LEVEL_ID              As Long = &H1000000
+Private Const LNG_EXTERNAL_ID           As Long = &H40000000
+Private Const LNG_GROW_IDS              As Long = 32
+Public Const LNG_DEFAULT_METHODS        As Long = 226
+'--- the interfaces of forms and user controls in VB6, with the places in their tables and the sizes that are not 8
+Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
+Private Const STR_FORM_SIZES            As String = " 168=4 169=56 170=4 171=20 172=36 173=4 174=4 175=72 176=36 177=4 178=28 179=128 180=16 181=20 182=72 183=44 184=44 185=12 186=12 187=4 188=4 189=4 "
+Private Const STR_CONTROL_SIZES         As String = " 174=12 175=12 206=4 208=4 213=72 214=36 215=4 216=28 217=128 218=16 219=20 220=72 221=44 222=44 223=12 224=12 226=4 227=4 228=20 229=12 230=12 231=44 232=20 "
 Private Const LNG_BOUND                 As Long = 2
 Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
@@ -112,6 +122,9 @@ Private m_aPending()                As LongPtr
 Private m_lSorted                   As Long
 Private m_sInterface                As String
 Private m_aInterface(0 To 3)        As Long
+Private m_bHasDefaults              As Boolean
+Private m_aExternalIds()            As Long
+Private m_lExternalIds              As Long
 
 '=========================================================================
 ' Functions
@@ -119,7 +132,7 @@ Private m_aInterface(0 To 3)        As Long
 
 Public Sub InitObjects()
     If m_lpMethods = 0 Then
-        ReDim m_aMethods(0 To IDX_INVOKE) As LongPtr
+        ReDim m_aMethods(0 To IDX_INVOKE + LNG_DEFAULT_METHODS) As LongPtr
         m_aMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryInterface)
         m_aMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvAddRef)
         m_aMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvRelease)
@@ -136,12 +149,54 @@ Public Sub InitObjects()
     m_lSorted = 0
 End Sub
 
+'--- controls that VB6 has compiled call the methods of a form or of a user control by their places in its table. There is
+'--- a method for each of them that returns an error, for programs that use such controls
+Public Sub AddDefaultMethods()
+    Dim lIdx            As Long
+
+    For lIdx = LNG_TYPE_FIRST To UBound(g_aTypes)
+        If g_aTypes(lIdx).ObjectField <> 0 Then
+            Exit For
+        End If
+    Next
+    m_bHasDefaults = (lIdx <= UBound(g_aTypes))
+    If m_bHasDefaults Then
+
+        For lIdx = 0 To LNG_DEFAULT_METHODS - 1
+            m_aMethods(IDX_INVOKE + 1 + lIdx) = AddMethodEntry(lIdx)
+        Next
+    End If
+End Sub
+
+'--- what such a method removes from the stack on x86. Most have the object and one argument
+Public Function GetDefaultMethodSize(ByVal lpObject As LongPtr, ByVal lSlot As Long) As Long
+    Dim sSizes          As String
+    Dim lPos            As Long
+
+    sSizes = IIf(HasClassId(lpObject, STR_IID_FORM), STR_FORM_SIZES, STR_CONTROL_SIZES)
+    lPos = InStr(sSizes, " " & (IDX_INVOKE + 1 + lSlot) & "=")
+    GetDefaultMethodSize = 8
+    If lPos <> 0 Then
+        GetDefaultMethodSize = Val(Mid$(sSizes, InStr(lPos, sSizes, "=") + 1))
+    End If
+End Function
+
+'--- the class of an object or of one that it takes members from stands for this interface
+Public Function HasClassId(ByVal lpObject As LongPtr, sId As String) As Boolean
+    Do While lpObject <> 0 And Not HasClassId
+        HasClassId = (g_aTypes(GetObjectType(lpObject)).ClassId = sId)
+        lpObject = GetBaseObject(lpObject)
+    Loop
+End Function
+
 #If STUB_DLL Then
 '--- the methods of all shared classes come after those of IDispatch, before there are any objects
 Public Sub AddObjectMethods(aAddresses() As LongPtr, ByVal lCount As Long)
     Dim lIdx            As Long
 
-    ReDim Preserve m_aMethods(0 To IDX_INVOKE + lCount) As LongPtr
+    If IDX_INVOKE + lCount > UBound(m_aMethods) Then
+        ReDim Preserve m_aMethods(0 To IDX_INVOKE + lCount) As LongPtr
+    End If
     For lIdx = 0 To lCount - 1
         m_aMethods(IDX_INVOKE + 1 + lIdx) = aAddresses(lIdx)
     Next
@@ -326,7 +381,7 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
         If g_aTypes(eType).Kind = ucsKndExternal Then
-            IsInstance = (g_aTypes(eType).InterfaceId = STR_IID_IUNKNOWN)
+            IsInstance = (g_aTypes(eType).InterfaceId = STR_IID_IUNKNOWN Or g_aTypes(eType).InterfaceId = STR_IID_IDISPATCH)
         End If
         If Not IsInstance Then
             IsInstance = (FindClassInterface(GetObjectType(lpObject), eType) <> ucsTypNone)
@@ -342,12 +397,18 @@ End Function
 
 '--- TypeOf, a form of the program is also a Form
 Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lpOther         As LongPtr
+
     lpObject = GetViewObject(lpObject)
+    lpOther = GetLibraryObject(lpObject)
     IsKindOf = (eType = ucsTypObj)
     Do While lpObject <> 0 And Not IsKindOf
         IsKindOf = IsInstance(lpObject, eType)
         lpObject = GetBaseObject(lpObject)
     Loop
+    If lpOther <> 0 And Not IsKindOf Then
+        IsKindOf = IsInstance(lpOther, eType)
+    End If
 End Function
 
 '--- the object in the field that Attribute VB_Base names, 0 if there is none
@@ -362,16 +423,39 @@ Public Function GetBaseObject(ByVal lpObject As LongPtr) As LongPtr
     End If
 End Function
 
-'--- the object that has the member, this one or one that VB_Base names
+'--- the one from a type library that the class adds to its own members, 0 if there is none
+Public Function GetLibraryObject(ByVal lpObject As LongPtr) As LongPtr
+    Dim eType           As UcsDataTypeEnum
+
+    If IsOwnObject(lpObject) Then
+        eType = GetObjectType(lpObject)
+        If g_aTypes(eType).ObjectField <> 0 Then
+            GetLibraryObject = g_uMem.Pointers(GetFieldAddress(lpObject, eType, g_aTypes(eType).ObjectField) \ 4)
+        End If
+    End If
+End Function
+
+'--- the object that has the member, this one or one that VB_Base names. The members of one from a type library come after
+'--- those of the object itself and of its base
 Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKinds As Long) As LongPtr
     Dim lpFound         As LongPtr
+    Dim lpOther         As LongPtr
+    Dim lLevel          As Long
     Dim eType           As UcsDataTypeEnum
 
     FindOwner = lpObject
     If IsOwnObject(lpObject) Then
         lpFound = lpObject
+        lpOther = GetLibraryObject(lpObject)
     End If
     Do While lpFound <> 0
+        lLevel = lLevel + 1
+        If lLevel = 3 And lpOther <> 0 Then
+            If HasExternalMember(lpOther, sName) Then
+                FindOwner = lpOther
+                Exit Do
+            End If
+        End If
         eType = GetObjectType(lpFound)
         If LenB(sName) <> 0 Then
             If FindField(eType, sName) <> 0 Then
@@ -385,6 +469,11 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
         End If
         lpFound = GetBaseObject(lpFound)
     Loop
+    If lpFound = 0 And lLevel < 3 And lpOther <> 0 Then
+        If HasExternalMember(lpOther, sName) Then
+            FindOwner = lpOther
+        End If
+    End If
 End Function
 
 '--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names, or its
@@ -400,7 +489,17 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
         End If
         lpFound = GetBaseObject(lpFound)
     Loop
-    If IsOwnObject(lpFound) And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+    If lpFound = 0 And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+        lpFound = GetLibraryObject(GetViewObject(g_uMem.Pointers(lTop)))
+        If lpFound <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+            AddReference lpFound
+            ReleaseReference g_uMem.Pointers(lTop)
+            g_uMem.Pointers(lTop) = lpFound
+            CastInstance = CastExternal(eType, lTop)
+            Exit Function
+        End If
+        lpFound = 0
+    ElseIf IsOwnObject(lpFound) And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
         lpView = FindView(lpFound, eType)
         If lpView <> 0 Then
             lpFound = lpView
@@ -712,11 +811,27 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
         If lpObject <> 0 Then
             AddReference lpObject
             pvQueryInterface = S_OK
+        ElseIf GetLibraryObject(lpThis) <> 0 Then
+            pvQueryInterface = CallInterface(GetLibraryObject(lpThis), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
+        ElseIf m_bHasDefaults Then
+            If HasClassId(lpThis, GetIdText(lpIid)) Then
+                AddReference lpThis
+                lpObject = lpThis
+                pvQueryInterface = S_OK
+            End If
         End If
     End If
 End Function
 
 '--- the address of the GUID of IUnknown or IDispatch, which differ only in the first part
+Public Function GetIdText(ByVal lpIid As LongPtr) As String
+    Const LNG_ID_TEXT   As Long = 38
+
+    GetIdText = String$(LNG_ID_TEXT + 1, 0)
+    Call StringFromGUID2(lpIid, StrPtr(GetIdText), Len(GetIdText))
+    GetIdText = Left$(GetIdText, LNG_ID_TEXT)
+End Function
+
 Public Function IsDispatchId(ByVal lpIid As LongPtr) As Boolean
     If g_uMem.Longs(lpIid \ 4) = 0 Or g_uMem.Longs(lpIid \ 4) = &H20400 Then
         IsDispatchId = (g_uMem.Longs(lpIid \ 4 + 1) = 0 And g_uMem.Longs(lpIid \ 4 + 2) = &HC0& And g_uMem.Longs(lpIid \ 4 + 3) = &H46000000)
@@ -757,8 +872,11 @@ Private Function pvGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, By
 #End If
 End Function
 
-'--- the first name is the member, the rest are its parameters
+'--- the first name is the member, the rest are its parameters. A member of an object that VB_Base names has its number and
+'--- the level of that object, one from a type library has a number from a list
 Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, ByVal lpNames As LongPtr, ByVal lCount As Long, ByVal lLocale As Long, ByVal lpIds As LongPtr) As Long
+    Dim lpOwner         As LongPtr
+    Dim lLevel          As Long
     Dim eType           As UcsDataTypeEnum
     Dim lId             As Long
     Dim lIdx            As Long
@@ -767,6 +885,18 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     If Not g_bMapped Or lCount < 1 Then
         Exit Function
     End If
+    lpOwner = FindOwner(lpThis, GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
+    If Not IsOwnObject(lpOwner) Then
+        pvGetIDsOfNames = CallInterface(lpOwner, IDX_GET_IDS_OF_NAMES, lpIid, lpNames, lCount, lLocale, lpIds)
+        If pvGetIDsOfNames = S_OK Then
+            g_uMem.Longs(lpIds \ 4) = pvAddExternalId(g_uMem.Longs(lpIds \ 4))
+        End If
+        Exit Function
+    End If
+    Do While lpThis <> lpOwner
+        lLevel = lLevel + 1
+        lpThis = GetBaseObject(lpThis)
+    Loop
     eType = GetObjectType(lpThis)
     pvGetIDsOfNames = DISP_E_UNKNOWNNAME
     lId = FindMethod(eType, GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
@@ -785,7 +915,27 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
         End If
         g_uMem.Longs(lpIds \ 4 + lIdx) = lId
     Next
+    g_uMem.Longs(lpIds \ 4) = g_uMem.Longs(lpIds \ 4) + lLevel * LNG_LEVEL_ID
     pvGetIDsOfNames = S_OK
+End Function
+
+'--- the numbers of others can be any
+Private Function pvAddExternalId(ByVal lId As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lExternalIds
+        If m_aExternalIds(lIdx) = lId Then
+            Exit For
+        End If
+    Next
+    If lIdx > m_lExternalIds Then
+        m_lExternalIds = lIdx
+        If lIdx Mod LNG_GROW_IDS = 1 Then
+            ReDim Preserve m_aExternalIds(1 To lIdx + LNG_GROW_IDS - 1) As Long
+        End If
+        m_aExternalIds(lIdx) = lId
+    End If
+    pvAddExternalId = LNG_EXTERNAL_ID + lIdx
 End Function
 
 '--- a text of outside code that ends with a zero
@@ -811,7 +961,15 @@ Public Function GetMemberName(ByVal eType As UcsDataTypeEnum, ByVal lId As Long,
                 Exit Function
             End If
         End If
-        If lId = 0 Then
+        If lId < 0 Then
+            For lIdx = 1 To .MethodCount
+                If .Methods(lIdx).MemberId = lId Then
+                    sName = .Methods(lIdx).Name
+                    GetMemberName = True
+                    Exit For
+                End If
+            Next
+        ElseIf lId = 0 Then
             sName = vbNullString
             GetMemberName = True
         ElseIf lId > LNG_FIELD_ID And lId <= LNG_FIELD_ID + .FieldCount Then
@@ -825,9 +983,30 @@ Public Function GetMemberName(ByVal eType As UcsDataTypeEnum, ByVal lId As Long,
 End Function
 
 Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpIid As LongPtr, ByVal lLocale As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
+    Dim lpOwner         As LongPtr
+
     pvInvoke = E_FAIL
-    If g_bMapped Then
-        pvInvoke = CallMember(lpThis, lMember, lFlags, lpParams, lpResult, lpInfo)
+    If Not g_bMapped Then
+        Exit Function
+    End If
+    lpOwner = lpThis
+    If lMember = 0 And GetLibraryObject(lpThis) <> 0 Then
+        lpOwner = FindOwner(lpThis, vbNullString, ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
+    ElseIf lMember > LNG_EXTERNAL_ID Then
+        lpOwner = GetLibraryObject(lpThis)
+        lMember = m_aExternalIds(lMember - LNG_EXTERNAL_ID)
+    Else
+        Do While lMember > LNG_LEVEL_ID
+            lpOwner = GetBaseObject(lpOwner)
+            lMember = lMember - LNG_LEVEL_ID
+        Loop
+    End If
+    If lpOwner = 0 Then
+        pvInvoke = DISP_E_MEMBERNOTFOUND
+    ElseIf IsOwnObject(lpOwner) Then
+        pvInvoke = CallMember(lpOwner, lMember, lFlags, lpParams, lpResult, lpInfo)
+    Else
+        pvInvoke = CallInterface(lpOwner, IDX_INVOKE, lMember, lpIid, lLocale, lFlags, lpParams, lpResult, lpInfo, lpArgument)
     End If
 End Function
 

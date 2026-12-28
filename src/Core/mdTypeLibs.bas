@@ -258,6 +258,37 @@ Private Function pvHasControlName(ByVal pLibrary As ITypeLib) As Boolean
     Next
 End Function
 
+'--- the ActiveX controls of a library with a GUID: their names and the text of their ids. Name is that of the library as
+'--- forms of VB6 use it
+Public Function GetLibraryControls(sSource As String, sFile As String, sName As String, cNames As Collection, cIds As Collection) As Boolean
+    Dim pLibrary        As ITypeLib
+    Dim lIdx            As Long
+    Dim pInfo           As ITypeInfo
+    Dim uAttr           As TYPEATTR
+
+    Set pLibrary = pvOpenLibrary(sSource, sFile)
+    If pLibrary Is Nothing Then
+        Exit Function
+    End If
+    pLibrary.GetDocumentation -1, sName, 0, 0, 0
+    If pvHasControlName(pLibrary) Then
+        sName = sName & STR_CONTROL_SUFFIX
+    End If
+    Set cNames = New Collection
+    Set cIds = New Collection
+    For lIdx = 0 To pLibrary.GetTypeInfoCount - 1
+        If pLibrary.GetTypeInfoType(lIdx) = TKIND_COCLASS Then
+            Set pInfo = pLibrary.GetTypeInfo(lIdx)
+            pvGetAttributes pInfo, uAttr
+            If (uAttr.wTypeFlags And TYPEFLAG_FCONTROL) <> 0 Or pvIsControl(pvGetId(uAttr)) Then
+                cNames.Add pvGetName(pInfo)
+                cIds.Add pvGetId(uAttr)
+            End If
+        End If
+    Next
+    GetLibraryControls = (cNames.Count > 0)
+End Function
+
 Private Function pvIsControl(sId As String) As Boolean
     Dim vElem           As Variant
     Dim hKey            As LongPtr
@@ -791,7 +822,7 @@ Private Function pvAddType(ByVal pInfo As ITypeInfo) As Long
     uType.DataType = ucsTypNone
     ReDim uType.Members(1 To 1) As UcsLibraryMember
     pvGetAttributes pInfo, uAttr
-    If pvGetId(uAttr) = STR_IID_IUNKNOWN Then
+    If pvGetId(uAttr) = STR_IID_IUNKNOWN And Not pvHasOpenMethods(pInfo) Then
         pvAddType = FindTypeByName(STR_IUNKNOWN)
         Exit Function
     End If
@@ -831,7 +862,7 @@ Private Function pvAddType(ByVal pInfo As ITypeInfo) As Long
             uType.EventId = pvGetId(uAttr)
         End If
     Case TKIND_INTERFACE, TKIND_DISPATCH
-        If pvGetId(uAttr) = STR_IID_IDISPATCH Then
+        If pvGetId(uAttr) = STR_IID_IDISPATCH And Not pvHasOpenMethods(pInfo) Then
             uType.DataType = ucsTypObj
         Else
             pvSetInterface uType, pInfo
@@ -843,6 +874,22 @@ Private Function pvAddType(ByVal pInfo As ITypeInfo) As Long
     End If
     m_aTypes(m_lTypes) = uType
     pvAddType = m_lTypes
+End Function
+
+'--- another description of IDispatch, whose methods a program can call
+Private Function pvHasOpenMethods(ByVal pInfo As ITypeInfo) As Boolean
+    Dim uAttr           As TYPEATTR
+    Dim lpDesc          As LongPtr
+    Dim uDesc           As FUNCDESC
+
+    pvGetAttributes pInfo, uAttr
+    If uAttr.typekind = TKIND_INTERFACE And uAttr.cFuncs > 0 Then
+        If pInfo.GetFuncDesc(0, lpDesc) = 0 Then
+            Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+            pvHasOpenMethods = ((uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) = 0)
+            pInfo.ReleaseFuncDesc lpDesc
+        End If
+    End If
 End Function
 
 Private Function pvGetInterface(ByVal pInfo As ITypeInfo, ByVal lIndex As Long) As ITypeInfo
@@ -1029,10 +1076,8 @@ Private Sub pvAddDirectMembers(uType As UcsLibraryType, ByVal pInfo As ITypeInfo
     Dim uAttr           As TYPEATTR
     Dim lIdx            As Long
 
+    '--- those of IUnknown and IDispatch are there too when the library shows them
     pvGetAttributes pInfo, uAttr
-    If pvGetId(uAttr) = STR_IID_IUNKNOWN Or pvGetId(uAttr) = STR_IID_IDISPATCH Then
-        Exit Sub
-    End If
     ReDim Preserve uType.Members(1 To uType.MemberCount + uAttr.cFuncs + 1) As UcsLibraryMember
     For lIdx = 0 To uAttr.cFuncs - 1
         pvAddDirectFunction uType, pInfo, lIdx

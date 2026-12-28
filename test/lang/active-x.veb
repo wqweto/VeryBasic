@@ -1,0 +1,125 @@
+' A control of Windows on a form, with a class as veb import writes it, and the same one added when the program runs
+Option Explicit
+
+Import "std\Forms.veb"
+Import Library "{EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}" As Raw
+
+Public Class WebBrowser
+    Private Host        As ActiveXHost
+    Attribute VB_Base = "Host"
+    Public Object       As Raw.WebBrowser
+    Attribute VB_Base = "Object"
+
+    Private Sub Class_Initialize()
+        Set Host = New ActiveXHost
+        Set Object = Host.CreateControl("{8856F961-340A-11D0-A96B-00C04FD705A2}")
+    End Sub
+End Class
+
+Class fTest
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents web As WebBrowser
+    Public WithEvents txt As TextBox
+    Public WithEvents tmr As Timer
+    Private WithEvents m_oExt As VBControlExtender
+    Private m_sEvents   As String
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set txt = Form.AddControl(New TextBox, "txt")
+        txt.Move 0, 0, 3000, 300
+        Set web = Form.AddControl(New WebBrowser, "web")
+        web.StoreProperty "ExtentX", 100
+        web.Move 0, 400, 3000, 2000
+        Set tmr = Form.AddControl(New Timer, "tmr")
+        tmr.Interval = 10000
+    End Sub
+
+    Private Sub Form_Load()
+        Dim oControl    As Object
+
+        For Each oControl In Controls
+            Console.WriteLine oControl.Name & " " & TypeName(oControl)
+        Next
+        Console.WriteLine web.Name & " " & web.Width & " " & web.Visible & " " & web.CausesValidation & " " & (web.Parent Is Me)
+        web.Navigate2 "about:blank"
+    End Sub
+
+    Private Sub web_DocumentComplete(ByVal pDisp As Object, URL As Variant)
+        Dim oAny        As Object
+        Dim oExt        As VBControlExtender
+
+        If web.Tag = "done" Then
+            Exit Sub
+        End If
+        web.Tag = "done"
+        Console.WriteLine "complete " & URL & " " & web.ReadyState
+        web.Document.body.innerHTML = "<input id=a>test"
+        Set oAny = web
+        Set oExt = web
+        Console.WriteLine oAny.Document.body.innerText & " " & oAny.Left & " " & oExt.Name & " " & TypeName(oExt.Object) & " " & (oExt.Object Is web.Object)
+        web.SetFocus
+        web.Width = 2505
+        Console.WriteLine web.Width & " " & (ActiveControl Is web)
+        txt.SetFocus
+        Set m_oExt = Controls.Add("Shell.Explorer.2", "webNew")
+        Console.WriteLine m_oExt.Name & " " & m_oExt.Visible & " " & TypeName(m_oExt.Object)
+        m_oExt.Move 0, 2500, 1500, 1500
+        m_oExt.Visible = True
+        m_oExt.Object.Navigate2 "about:blank"
+    End Sub
+
+    Private Sub m_oExt_ObjectEvent(Info As EventInfo)
+        If InStr(m_sEvents, Info.Name) = 0 Then
+            m_sEvents = m_sEvents & Info.Name & " "
+        End If
+        If Info.Name = "DocumentComplete" Then
+            Console.WriteLine "event " & Info.EventParameters.Count & " " & Info.EventParameters(2).Name & " " & Info.EventParameters("URL").Value
+            Console.WriteLine InStr(m_sEvents, "BeforeNavigate2 ") > 0
+            Unload Me
+        End If
+    End Sub
+
+    Private Sub web_GotFocus()
+        Console.WriteLine "got"
+    End Sub
+
+    Private Sub web_LostFocus()
+        Console.WriteLine "lost"
+    End Sub
+
+    Private Sub web_Validate(Cancel As Boolean)
+        Console.WriteLine "web validate"
+    End Sub
+
+    Private Sub txt_Validate(Cancel As Boolean)
+        Console.WriteLine "txt validate"
+    End Sub
+
+    Private Sub tmr_Timer()
+        Console.WriteLine "timeout"
+        Unload Me
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As fTest
+
+    Set oForm = New fTest
+    oForm.Show
+    RunForms
+    Set oForm = Nothing
+    Console.WriteLine "end"
+    On Error Resume Next
+    CreateActiveXControl "No.Such"
+    Console.WriteLine Hex$(Err.Number)
+End Sub

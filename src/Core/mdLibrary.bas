@@ -727,6 +727,8 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
                 Set oObject = CreateObject(.Strings(lArg), .Strings(lArg + LNG_SLOT))
             End If
             uResult.Address = pvKeepObject(oObject)
+        Case ucsBltCreateClassVar
+            uResult.Address = pvCreateClass(.Strings(lArg))
         Case ucsBltGetObject
             If IsMissingVariant(lArg + LNG_SLOT) Then
                 Set oObject = GetObject(.Variants(lArg \ LNG_SLOT))
@@ -753,6 +755,26 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
     End With
 End Function
 
+'--- an object of a class of the program by its name, for Forms.Add
+Private Function pvCreateClass(sName As String) As LongPtr
+    Dim eType           As UcsDataTypeEnum
+    Dim eError          As UcsErrorEnum
+
+    For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
+        If g_aTypes(eType).Kind = ucsKndClass And StrComp(g_aTypes(eType).Name, sName, vbTextCompare) = 0 Then
+            Exit For
+        End If
+    Next
+    If eType > UBound(g_aTypes) Then
+        On Error GoTo 0
+        Err.Raise ucsErrCannotCreate
+    End If
+    eError = CreateSharedObject(eType, pvCreateClass)
+    If eError <> ucsErrNone Then
+        On Error GoTo 0
+        Err.Raise eError, , g_uErr.Description
+    End If
+End Function
 Private Function pvCallFile(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin

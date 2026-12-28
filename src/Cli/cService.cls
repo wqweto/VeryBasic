@@ -815,7 +815,11 @@ Private Sub pvHandleValues()
     Case "ignore"
         If Not m_oSession Is Nothing Then
             If m_aFields(2) = "all" Then
-                m_oSession.IgnoreAllErrors Not m_oSession.IgnoresAllErrors
+                If LenB(m_aFields(3)) <> 0 Then
+                    m_oSession.IgnoreAllErrors m_aFields(3) = "on"
+                Else
+                    m_oSession.IgnoreAllErrors Not m_oSession.IgnoresAllErrors
+                End If
             Else
                 m_oSession.ToggleIgnoredError lDepth
             End If

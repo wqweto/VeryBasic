@@ -1,0 +1,24 @@
+args: run validate.veb
+vb6: no
+--- output
+one got
+one validate True
+active txtOne
+one lost
+help got
+active cmdHelp
+one got
+one validate False
+one lost
+two got
+active txtTwo
+two validate
+one got
+one validate True
+380
+one validate False
+tip first
+tip 
+tip label
+2 fOther
+373

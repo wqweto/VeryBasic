@@ -2027,8 +2027,16 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                     .Interfaces(lIdx) = uMaps.Types(.Interfaces(lIdx))
                 Next
                 .BaseField = 0
-                If uProgram.Types(eType).BaseField <> 0 Then
+                .ObjectField = 0
+                If uProgram.Types(eType).Kind = ucsKndSink Then
+                    If uProgram.Types(eType).BaseField <> 0 Then
+                        .BaseField = uMaps.Types(uProgram.Types(eType).BaseField)
+                    End If
+                ElseIf uProgram.Types(eType).BaseField <> 0 Then
                     .BaseField = pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(uProgram.Types(eType).BaseField).Name)
+                End If
+                If uProgram.Types(eType).ObjectField <> 0 Then
+                    .ObjectField = pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(uProgram.Types(eType).ObjectField).Name)
                 End If
                 .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)

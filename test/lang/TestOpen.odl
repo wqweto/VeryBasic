@@ -1,0 +1,51 @@
+/* Other descriptions of known interfaces, for library-open.veb. In a file of its own, because mktyplib takes the one with
+   the id of IDispatch for the base of a dispinterface. build\make-typelib.ps1 -Name test\lang\TestOpen makes TestOpen.tlb */
+
+[
+    uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B21),
+    version(1.0),
+    helpstring("VeryBasic Open Test Types")
+]
+library TestOpen
+{
+    importlib("stdole2.tlb");
+
+    typedef [public] long LONG_PTR;
+
+    typedef struct UUID {
+        long Data1;
+        short Data2;
+        short Data3;
+        unsigned char Data4[8];
+    } UUID;
+
+    /* the interface of PropertyBag in VB6 */
+
+    [odl, dual, uuid(4495AD01-C993-11D1-A3E4-00A0C90AEA82)]
+    interface ITestBag : IDispatch {
+        [id(1)]
+        HRESULT ReadProperty([in] BSTR Name, [in, optional] VARIANT DefaultValue, [out, retval] VARIANT* Result);
+        [id(2)]
+        HRESULT WriteProperty([in] BSTR Name, [in] VARIANT Value, [in, optional] VARIANT DefaultValue);
+        [id(3), propget]
+        HRESULT Contents([out, retval] VARIANT* Result);
+        [id(3), propput]
+        HRESULT Contents([in] VARIANT Value);
+    };
+
+    /* IUnknown and IDispatch with methods that a program can call */
+
+    [odl, uuid(00000000-0000-0000-C000-000000000046)]
+    interface ITestUnknown {
+        long QueryInterface([in] UUID* Id, [in] LONG_PTR* Result);
+        long AddRef();
+        long Release();
+    };
+
+    [odl, uuid(00020400-0000-0000-C000-000000000046)]
+    interface ITestDispatch : ITestUnknown {
+        long GetTypeInfoCount([in] long* Count);
+        long GetTypeInfo([in] long Index, [in] long Locale, [in] LONG_PTR* Info);
+        long GetIDsOfNames([in] void* Id, [in] LONG_PTR* Names, [in] long Count, [in] long Locale, [in] long* Result);
+    };
+};

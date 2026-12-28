@@ -1,0 +1,1706 @@
+Attribute VB_Name = "ActiveX"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' Controls from ActiveX files on forms. A class for such a control names an
+' ActiveXHost and the object of the control in its attributes VB_Base, so it
+' has the members of both. veb import writes these classes
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Import "std\Forms.veb"
+Import Library "ComTypes" As OleTypes
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- HRESULT
+Private Const S_OK                          As Long = 0
+Private Const S_FALSE                       As Long = 1
+Private Const E_NOTIMPL                     As Long = &H80004001
+Private Const E_NOINTERFACE                 As Long = &H80004002
+Private Const INPLACE_E_NOTOOLSPACE         As Long = &H800401A1
+Private Const E_INVALIDARG                  As Long = &H80070057
+'--- OLEMISC
+Private Const OLEMISC_INVISIBLEATRUNTIME    As Long = &H400
+Private Const OLEMISC_NOUIACTIVATE          As Long = &H4000
+'--- verbs of a control
+Private Const OLEIVERB_INPLACEACTIVATE      As Long = -5
+Private Const OLEIVERB_UIACTIVATE           As Long = -4
+'--- controls that IVBGetControl is asked for
+Private Const GC_WCH_SIBLING                As Long = 1
+Private Const GC_WCH_CONTAINER              As Long = 2
+Private Const GC_WCH_CONTAINED              As Long = 3
+Private Const GC_WCH_ALL                    As Long = 4
+Private Const GC_WCH_MASK                   As Long = &HF
+'--- others
+Private Const DVASPECT_CONTENT              As Long = 1
+Private Const OLECLOSE_NOSAVE               As Long = 1
+Private Const CLSCTX_SERVER                 As Long = 5
+Private Const XFORMCOORDS_SIZE              As Long = 2
+Private Const XFORMCOORDS_TOCONTAINER       As Long = 4
+Private Const WM_PAINT                      As Long = &HF
+Private Const WM_KEYDOWN                    As Long = &H100
+Private Const HWND_BOTTOM                   As Long = 1
+Private Const SWP_NOSIZE                    As Long = 1
+Private Const SWP_NOMOVE                    As Long = 2
+Private Const SWP_NOACTIVATE                As Long = &H10
+Private Const GMEM_MOVEABLE                 As Long = 2
+Private Const VT_BOOL                       As Long = 11
+Private Const VT_VARIANT                    As Long = 12
+Private Const VT_UI1                        As Long = 17
+Private Const VT_BYREF                      As Long = &H4000
+Private Const IMPLTYPEFLAG_EVENTS           As Long = 3
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
+Private Declare Function CLSIDFromProgID Lib "ole32" (ByVal lpszProgID As LongPtr, pclsid As OleTypes.UUID) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, pclsid As OleTypes.UUID) As Long
+Private Declare Function CoCreateInstance Lib "ole32" (rclsid As OleTypes.UUID, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As OleTypes.UUID, ppv As LongPtr) As Long
+Private Declare Function CoGetClassObject Lib "ole32" (rclsid As OleTypes.UUID, ByVal dwClsContext As Long, ByVal pvReserved As LongPtr, riid As OleTypes.UUID, ppv As LongPtr) As Long
+Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As LongPtr) As Long
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetFocus Lib "user32" () As LongPtr
+Private Declare Function GetUserDefaultLCID Lib "kernel32" () As Long
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal uFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
+Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SetFocusTo Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
+Private Declare Function VariantCopyInd Lib "oleaut32" (vDst As Variant, ByVal lpSrc As LongPtr) As Long
+Private Declare Function VariantChangeType Lib "oleaut32" (ByVal lpDst As LongPtr, vSrc As Variant, ByVal wFlags As Integer, ByVal vt As Integer) As Long
+Private Declare Function VariantCopy Lib "oleaut32" (ByVal lpDst As LongPtr, vSrc As Variant) As Long
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type MSG
+    hWnd                As LongPtr
+    Message             As Long
+    wParam              As LongPtr
+    lParam              As LongPtr
+    Time                As Long
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type OLEINPLACEFRAMEINFO
+    cb                  As Long
+    fMDIApp             As Long
+    hwndFrame           As LongPtr
+    haccel              As LongPtr
+    cAccelEntries       As Long
+End Type
+
+'--- the start of a DISPPARAMS
+Private Type DISPPARAMS
+    rgvarg              As LongPtr
+    rgdispidNamedArgs   As LongPtr
+    cArgs               As Long
+    cNamedArgs          As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
+Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+Private Const STR_IID_ICLASSFACTORY2    As String = "{B196B28F-BAB4-101A-B69C-00AA00341D07}"
+'--- in the files of VB6 it stands for an array
+Private Const STR_CLSID_ARRAY           As String = "{B1E87400-01F9-11D0-B3DE-00A0C90F2731}"
+Private Const LNG_RECORD_HEADER         As Long = 20
+#If Win64 Then
+Private Const LNG_VARIANT_SIZE          As Long = 24
+#Else
+Private Const LNG_VARIANT_SIZE          As Long = 16
+#End If
+Private Const LNG_ARRAY_HEADER          As Long = 12
+Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
+Private Const LOGPIXELSX                As Long = 88
+Private Const ERR_CANNOT_CREATE         As Long = 429
+Private Const ERR_NO_CLASS              As Long = &H800401F3
+
+Private m_oLicenses                     As LicensesCollection
+
+'--- a sink is an object of COM that gets all events of a control. Host is the address of its ActiveXHost, 0 at the end
+Private Type UcsSinkType
+    Table               As LongPtr
+    References          As Long
+    Host                As LongPtr
+    EventId             As OleTypes.UUID
+End Type
+
+Private Enum UcsSinkMethodEnum
+    ucsSnkQueryInterface
+    ucsSnkAddRef
+    ucsSnkRelease
+    ucsSnkGetTypeInfoCount
+    ucsSnkGetTypeInfo
+    ucsSnkGetIDsOfNames
+    ucsSnkInvoke
+End Enum
+
+Private m_aSinkTable(0 To ucsSnkInvoke) As LongPtr
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- a class name or the text of a GUID
+Private Function pvGetClassId(sClass As String, uId As OleTypes.UUID) As Boolean
+    If Left$(sClass, 1) = "{" Then
+        pvGetClassId = (CLSIDFromString(StrPtr(sClass), uId) = S_OK)
+    Else
+        pvGetClassId = (CLSIDFromProgID(StrPtr(sClass), uId) = S_OK)
+    End If
+End Function
+
+'--- the only reference of a pointer that a function has returned
+Private Function pvTakeObject(lpObject As LongPtr) As IUnknown
+    Call CopyMemory(pvTakeObject, lpObject, LenB(lpObject))
+    lpObject = 0
+End Function
+
+'--- a new reference at an address of the caller
+Private Sub pvPutObject(ByVal lpTarget As LongPtr, ByVal lpObject As LongPtr)
+    Dim pObject         As IUnknown
+    Dim pCopy           As IUnknown
+    Dim lpNull          As LongPtr
+
+    Call CopyMemory(ByVal lpTarget, lpObject, LenB(lpObject))
+    If lpObject <> 0 Then
+        '--- the first one was never counted and the second one is not released
+        Call CopyMemory(pObject, lpObject, LenB(lpObject))
+        Set pCopy = pObject
+        Call CopyMemory(pObject, lpNull, LenB(lpNull))
+        Call CopyMemory(pCopy, lpNull, LenB(lpNull))
+    End If
+End Sub
+
+Private Function pvGetTextAt(ByVal lpText As LongPtr) As String
+    pvGetTextAt = String$(lstrlen(lpText), 0)
+    Call CopyMemory(ByVal StrPtr(pvGetTextAt), ByVal lpText, LenB(pvGetTextAt))
+End Function
+
+Private Function pvGetDpi() As Long
+    Dim hDC             As LongPtr
+
+    hDC = GetDC(0)
+    pvGetDpi = GetDeviceCaps(hDC, LOGPIXELSX)
+    Call ReleaseDC(0, hDC)
+End Function
+
+'--- the key is empty when the control does not need one, or when it is registered for this computer
+Private Function pvCreateControl(sClass As String, ByVal sKey As String) As Object
+    Dim uClass          As OleTypes.UUID
+    Dim uFactory        As OleTypes.UUID
+    Dim uUnknown        As OleTypes.UUID
+    Dim lpObject        As LongPtr
+    Dim pFactory        As OleTypes.IClassFactory2
+    Dim hResult         As Long
+
+    If Not pvGetClassId(sClass, uClass) Then
+        On Error GoTo 0
+        Err.Raise ERR_NO_CLASS, , "Invalid class string: " & sClass
+    End If
+    Call CLSIDFromString(StrPtr(STR_IID_IUNKNOWN), uUnknown)
+    Call CLSIDFromString(StrPtr(STR_IID_ICLASSFACTORY2), uFactory)
+    If LenB(sKey) <> 0 Then
+        hResult = CoGetClassObject(uClass, CLSCTX_SERVER, 0, uFactory, lpObject)
+        If hResult = S_OK Then
+            Set pFactory = pvTakeObject(lpObject)
+            hResult = pFactory.CreateInstanceLic(0, 0, uUnknown, sKey, VarPtr(lpObject))
+        End If
+    End If
+    If lpObject = 0 Then
+        hResult = CoCreateInstance(uClass, 0, CLSCTX_SERVER, uUnknown, lpObject)
+    End If
+    If hResult <> S_OK Then
+        On Error GoTo 0
+        Err.Raise ERR_CANNOT_CREATE, , "ActiveX component can't create object " & sClass & " (" & Hex$(hResult) & ")"
+    End If
+    Set pvCreateControl = pvTakeObject(lpObject)
+End Function
+
+'--- the keys that the program has for controls that it adds itself
+Public Property Get Licenses() As LicensesCollection
+    If m_oLicenses Is Nothing Then
+        Set m_oLicenses = New LicensesCollection
+    End If
+    Set Licenses = m_oLicenses
+End Property
+
+'--- the object that gets the events, with one reference
+Private Function pvCreateSink(oHost As ActiveXHost, uEventId As OleTypes.UUID) As LongPtr
+    Dim uSink           As UcsSinkType
+
+    If m_aSinkTable(0) = 0 Then
+        m_aSinkTable(ucsSnkQueryInterface) = AddressOf pvSinkQueryInterface
+        m_aSinkTable(ucsSnkAddRef) = AddressOf pvSinkAddRef
+        m_aSinkTable(ucsSnkRelease) = AddressOf pvSinkRelease
+        m_aSinkTable(ucsSnkGetTypeInfoCount) = AddressOf pvSinkGetTypeInfoCount
+        m_aSinkTable(ucsSnkGetTypeInfo) = AddressOf pvSinkGetTypeInfo
+        m_aSinkTable(ucsSnkGetIDsOfNames) = AddressOf pvSinkGetIDsOfNames
+        m_aSinkTable(ucsSnkInvoke) = AddressOf pvSinkInvoke
+    End If
+    uSink.Table = VarPtr(m_aSinkTable(0))
+    uSink.References = 1
+    uSink.Host = ObjPtr(oHost)
+    uSink.EventId = uEventId
+    pvCreateSink = GlobalAlloc(0, LenB(uSink))
+    Call CopyMemory(ByVal pvCreateSink, uSink, LenB(uSink))
+End Function
+
+'--- the control can keep the sink longer than the form lives
+Private Sub pvReleaseSink(ByVal lpSink As LongPtr)
+    Dim uSink           As UcsSinkType
+
+    Call CopyMemory(uSink, ByVal lpSink, LenB(uSink))
+    uSink.Host = 0
+    Call CopyMemory(ByVal lpSink, uSink, LenB(uSink))
+    pvSinkRelease lpSink
+End Sub
+
+Private Function pvIsSameId(uFirst As OleTypes.UUID, sSecond As String) As Boolean
+    Dim uSecond         As OleTypes.UUID
+    Dim aFirst(0 To 1)  As Currency
+    Dim aSecond(0 To 1) As Currency
+
+    Call CLSIDFromString(StrPtr(sSecond), uSecond)
+    Call CopyMemory(aFirst(0), uFirst, LenB(uFirst))
+    Call CopyMemory(aSecond(0), uSecond, LenB(uSecond))
+    pvIsSameId = (aFirst(0) = aSecond(0) And aFirst(1) = aSecond(1))
+End Function
+
+Private Function pvSinkQueryInterface(ByVal lpThis As LongPtr, uId As OleTypes.UUID, lpObject As LongPtr) As Long
+    Dim uSink           As UcsSinkType
+    Dim aFirst(0 To 1)  As Currency
+    Dim aSecond(0 To 1) As Currency
+
+    Call CopyMemory(uSink, ByVal lpThis, LenB(uSink))
+    Call CopyMemory(aFirst(0), uId, LenB(uId))
+    Call CopyMemory(aSecond(0), uSink.EventId, LenB(uId))
+    lpObject = 0
+    pvSinkQueryInterface = E_NOINTERFACE
+    If (aFirst(0) = aSecond(0) And aFirst(1) = aSecond(1)) Or pvIsSameId(uId, STR_IID_IDISPATCH) Or pvIsSameId(uId, STR_IID_IUNKNOWN) Then
+        pvSinkAddRef lpThis
+        lpObject = lpThis
+        pvSinkQueryInterface = S_OK
+    End If
+End Function
+
+Private Function pvSinkAddRef(ByVal lpThis As LongPtr) As Long
+    Dim uSink           As UcsSinkType
+
+    Call CopyMemory(uSink, ByVal lpThis, LenB(uSink))
+    uSink.References = uSink.References + 1
+    Call CopyMemory(ByVal lpThis, uSink, LenB(uSink))
+    pvSinkAddRef = uSink.References
+End Function
+
+Private Function pvSinkRelease(ByVal lpThis As LongPtr) As Long
+    Dim uSink           As UcsSinkType
+
+    Call CopyMemory(uSink, ByVal lpThis, LenB(uSink))
+    uSink.References = uSink.References - 1
+    Call CopyMemory(ByVal lpThis, uSink, LenB(uSink))
+    pvSinkRelease = uSink.References
+    If uSink.References = 0 Then
+        Call GlobalFree(lpThis)
+    End If
+End Function
+
+Private Function pvSinkGetTypeInfoCount(ByVal lpThis As LongPtr, lCount As Long) As Long
+    lCount = 0
+End Function
+
+Private Function pvSinkGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
+    pvSinkGetTypeInfo = E_NOTIMPL
+End Function
+
+Private Function pvSinkGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, ByVal lpNames As LongPtr, ByVal lCount As Long, ByVal lLocale As Long, ByVal lpIds As LongPtr) As Long
+    pvSinkGetIDsOfNames = E_NOTIMPL
+End Function
+
+Private Function pvSinkInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpIid As LongPtr, ByVal lLocale As Long, ByVal nFlags As Integer, uParams As DISPPARAMS, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
+    Dim uSink           As UcsSinkType
+    Dim oHost           As ActiveXHost
+    Dim oCopy           As ActiveXHost
+    Dim lpNull          As LongPtr
+
+    Call CopyMemory(uSink, ByVal lpThis, LenB(uSink))
+    If uSink.Host <> 0 Then
+        Call CopyMemory(oCopy, uSink.Host, LenB(uSink.Host))
+        Set oHost = oCopy
+        Call CopyMemory(oCopy, lpNull, LenB(lpNull))
+        oHost.frRaiseObjectEvent lMember, uParams
+    End If
+End Function
+
+'--- for Controls.Add with a name that is not of a class of the library
+Public Function CreateActiveXControl(sClass As String) As Object
+    Dim oControl        As ActiveXControl
+
+    Set oControl = New ActiveXControl
+    oControl.frCreate sClass, Licenses.frGetKey(sClass)
+    Set CreateActiveXControl = oControl
+End Function
+
+'--- a control that is known only when the program runs
+Public Class ActiveXControl
+    Private Host        As ActiveXHost
+    Attribute VB_Base = "Host"
+    Public Object       As Object
+    Attribute VB_Base = "Object"
+
+    Friend Sub frCreate(sClass As String, sLicense As String)
+        Set Host = New ActiveXHost
+        Set Object = Host.CreateControl(sClass, sLicense)
+        Host.frConnect
+    End Sub
+End Class
+'--- one of the keys in Licenses
+Public Class LicenseInfo
+    Public ProgId       As String
+    Public LicenseKey   As String
+End Class
+
+Public Class LicensesCollection
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const ERR_EXISTS            As Long = 732
+    Private Const ERR_NO_KEY            As Long = 731
+
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get Item(ByVal Index As Variant) As LicenseInfo
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems.Item(Index)
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- without a key the one of this computer is asked for, which works where the control has a license for design
+    Public Function Add(ByVal ProgId As String, Optional ByVal LicenseKey As String) As String
+        Dim oInfo           As LicenseInfo
+
+        If LenB(frGetKey(ProgId)) <> 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_EXISTS, , "License information for this component already exists"
+        End If
+        Set oInfo = New LicenseInfo
+        oInfo.ProgId = ProgId
+        oInfo.LicenseKey = LicenseKey
+        If LenB(LicenseKey) = 0 Then
+            oInfo.LicenseKey = pvRequestKey(ProgId)
+        End If
+        If LenB(oInfo.LicenseKey) = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_KEY, , "License information for this component not found"
+        End If
+        m_cItems.Add oInfo, ProgId
+        Add = oInfo.LicenseKey
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        m_cItems.Remove Index
+    End Sub
+
+    Public Sub Clear()
+        Set m_cItems = New Collection
+    End Sub
+
+    Friend Function frGetKey(sClass As String) As String
+        Dim oInfo           As LicenseInfo
+
+        For Each oInfo In m_cItems
+            If StrComp(oInfo.ProgId, sClass, vbTextCompare) = 0 Then
+                frGetKey = oInfo.LicenseKey
+                Exit For
+            End If
+        Next
+    End Function
+
+    Private Function pvRequestKey(sClass As String) As String
+        Dim uClass          As OleTypes.UUID
+        Dim uFactory        As OleTypes.UUID
+        Dim lpObject        As LongPtr
+        Dim pFactory        As OleTypes.IClassFactory2
+
+        Call CLSIDFromString(StrPtr(STR_IID_ICLASSFACTORY2), uFactory)
+        If pvGetClassId(sClass, uClass) Then
+            If CoGetClassObject(uClass, CLSCTX_SERVER, 0, uFactory, lpObject) = S_OK Then
+                Set pFactory = pvTakeObject(lpObject)
+                Call pFactory.RequestLicKey(0, pvRequestKey)
+            End If
+        End If
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class
+
+'--- what the event ObjectEvent gets
+Public Class EventInfo
+    Public Name         As String
+    Public EventParameters As EventParameters
+End Class
+
+Public Class EventParameter
+    Public Name         As String
+    Private m_vValue    As Variant
+    '--- the address of a variable that the event can change, and its type
+    Private m_lpTarget  As LongPtr
+    Private m_nType     As Integer
+
+    Public Property Get Value() As Variant
+        Attribute Value.VB_UserMemId = 0
+        If IsObject(m_vValue) Then
+            Set Value = m_vValue
+        Else
+            Value = m_vValue
+        End If
+    End Property
+
+    Public Property Let Value(ByVal vValue As Variant)
+        Dim vCopy           As Variant
+
+        m_vValue = vValue
+        If m_lpTarget = 0 Then
+            Exit Property
+        ElseIf m_nType = VT_VARIANT Then
+            Call VariantCopy(m_lpTarget, vValue)
+        ElseIf m_nType <> vbString Then
+            Call VariantChangeType(VarPtr(vCopy), vValue, 0, m_nType)
+            Call CopyMemory(ByVal m_lpTarget, ByVal VarPtr(vCopy) + 8, pvGetSize())
+        End If
+    End Property
+
+    Private Function pvGetSize() As Long
+        Select Case m_nType
+        Case vbInteger, VT_BOOL
+            pvGetSize = 2
+        Case vbByte
+            pvGetSize = 1
+        Case vbCurrency, vbDouble, vbDate
+            pvGetSize = 8
+        Case vbLong, vbSingle
+            pvGetSize = 4
+        End Select
+    End Function
+
+    Friend Sub frInit(sName As String, ByVal lpVariant As LongPtr)
+        Dim nType           As Integer
+
+        Name = sName
+        Call VariantCopyInd(m_vValue, lpVariant)
+        Call CopyMemory(nType, ByVal lpVariant, LenB(nType))
+        If (nType And VT_BYREF) <> 0 Then
+            m_nType = nType And Not VT_BYREF
+            Call CopyMemory(m_lpTarget, ByVal lpVariant + 8, LenB(m_lpTarget))
+        End If
+    End Sub
+End Class
+
+Public Class EventParameters
+    Private m_cItems    As Collection
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get Item(ByVal Index As Variant) As EventParameter
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems.Item(Index)
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    Friend Sub frAdd(sName As String, ByVal lpVariant As LongPtr)
+        Dim oParameter      As EventParameter
+
+        Set oParameter = New EventParameter
+        oParameter.frInit sName, lpVariant
+        m_cItems.Add oParameter, sName
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class
+
+'--- the place of a control on a form, with what VB6 forms add to each control. The control itself comes after these
+'--- members and before those of ControlBase, such as BackColor and Font
+Public Class ActiveXHost
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event DragDrop(Source As Control, X As Single, Y As Single)
+    Public Event DragOver(Source As Control, X As Single, Y As Single, State As Integer)
+    Public Event GotFocus()
+    Public Event LostFocus()
+    Public Event Validate(Cancel As Boolean)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oSite                     As cControlSite
+    Private m_oBag                      As cControlBag
+    Private m_oControl                  As IUnknown
+    Private m_pObject                   As OleTypes.IOleObject
+    Private m_pInPlace                  As OleTypes.IOleInPlaceObject
+    Private m_bHidden                   As Boolean
+    Private m_bLoaded                   As Boolean
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    '--- for ObjectEvent
+    Private m_pEvents                   As OleTypes.ITypeInfo
+    Private m_pPoint                    As OleTypes.IConnectionPoint
+    Private m_lpSink                    As LongPtr
+    Private m_lCookie                   As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Name() As String
+        Name = Base.Name
+    End Property
+
+    Public Property Get Index() As Integer
+        Index = Base.Index
+    End Property
+
+    Public Property Get Tag() As String
+        Tag = Base.Tag
+    End Property
+
+    Public Property Let Tag(ByVal sValue As String)
+        Base.Tag = sValue
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = Base.ToolTipText
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        Base.ToolTipText = sValue
+    End Property
+
+    Public Property Get Parent() As Object
+        Set Parent = Base.Parent
+    End Property
+
+    Public Property Get Container() As Object
+        Set Container = Base.Container
+    End Property
+
+    Public Property Set Container(ByVal oValue As Object)
+        Set Base.Container = oValue
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.Left
+    End Property
+
+    Public Property Let Left(ByVal sngValue As Single)
+        Base.Left = sngValue
+    End Property
+
+    Public Property Get Top() As Single
+        Top = Base.Top
+    End Property
+
+    Public Property Let Top(ByVal sngValue As Single)
+        Base.Top = sngValue
+    End Property
+
+    Public Property Get Width() As Single
+        Width = Base.Width
+    End Property
+
+    Public Property Let Width(ByVal sngValue As Single)
+        Base.Width = sngValue
+    End Property
+
+    Public Property Get Height() As Single
+        Height = Base.Height
+    End Property
+
+    Public Property Let Height(ByVal sngValue As Single)
+        Base.Height = sngValue
+    End Property
+
+    Public Property Get Visible() As Boolean
+        Visible = Base.Visible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        Base.Visible = bValue
+    End Property
+
+    Public Property Get TabIndex() As Integer
+        TabIndex = Base.TabIndex
+    End Property
+
+    Public Property Let TabIndex(ByVal nValue As Integer)
+        Base.TabIndex = nValue
+    End Property
+
+    Public Property Get TabStop() As Boolean
+        TabStop = Base.TabStop
+    End Property
+
+    Public Property Let TabStop(ByVal bValue As Boolean)
+        Base.TabStop = bValue
+    End Property
+
+    Public Property Get Align() As AlignConstants
+        Align = Base.Align
+    End Property
+
+    Public Property Let Align(ByVal eValue As AlignConstants)
+        Base.Align = eValue
+    End Property
+
+    Public Property Get CausesValidation() As Boolean
+        CausesValidation = Base.CausesValidation
+    End Property
+
+    Public Property Let CausesValidation(ByVal bValue As Boolean)
+        Base.CausesValidation = bValue
+    End Property
+
+    Public Property Get HelpContextID() As Long
+        HelpContextID = Base.HelpContextID
+    End Property
+
+    Public Property Let HelpContextID(ByVal lValue As Long)
+        Base.HelpContextID = lValue
+    End Property
+
+    Public Property Get WhatsThisHelpID() As Long
+        WhatsThisHelpID = Base.WhatsThisHelpID
+    End Property
+
+    Public Property Let WhatsThisHelpID(ByVal lValue As Long)
+        Base.WhatsThisHelpID = lValue
+    End Property
+
+    Public Property Get DragIcon() As StdPicture
+        Set DragIcon = Base.DragIcon
+    End Property
+
+    Public Property Set DragIcon(ByVal oValue As StdPicture)
+        Set Base.DragIcon = oValue
+    End Property
+
+    Public Property Get DragMode() As DragModeConstants
+        DragMode = Base.DragMode
+    End Property
+
+    Public Property Let DragMode(ByVal eValue As DragModeConstants)
+        Base.DragMode = eValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Drag(Optional ByVal Action As DragConstants = vbBeginDrag)
+        Base.Drag Action
+    End Sub
+
+    Public Sub Move(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
+        Base.Move Left, Top, Width, Height
+    End Sub
+
+    Public Sub SetFocus()
+        Base.SetFocus
+    End Sub
+
+    Public Sub ZOrder(Optional ByVal Position As ZOrderConstants = vbBringToFront)
+        Base.ZOrder Position
+    End Sub
+
+    '--- called by the class of the control. The name is that of a class or the text of its GUID, the key is for a control
+    '--- that asks for a license
+    Public Function CreateControl(ByVal ClassName As String, Optional ByVal LicenseKey As String) As Object
+        Dim lStatus         As Long
+        Dim aSize(0 To 1)   As Long
+
+        Set CreateControl = pvCreateControl(ClassName, LicenseKey)
+        Set m_oControl = CreateControl
+        m_bHidden = True
+        If TypeOf m_oControl Is OleTypes.IOleObject Then
+            Set m_pObject = m_oControl
+            Call m_pObject.GetMiscStatus(DVASPECT_CONTENT, lStatus)
+            m_bHidden = ((lStatus And OLEMISC_INVISIBLEATRUNTIME) <> 0)
+            If m_pObject.GetExtent(DVASPECT_CONTENT, VarPtr(aSize(0))) = S_OK Then
+                Base.frSetSize aSize(0) * pvGetDpi() / LNG_HIMETRIC_PER_INCH, aSize(1) * pvGetDpi() / LNG_HIMETRIC_PER_INCH
+            End If
+        End If
+        Base.frInit IIf(m_bHidden, ucsCtkHidden, ucsCtkWindow), vbButtonFace, vbButtonText, CanGetFocus:=(Not m_bHidden And (lStatus And OLEMISC_NOUIACTIVATE) = 0)
+        Base.frSetHost CreateControl
+    End Function
+
+    '--- a property from the designer that the control reads itself
+    Public Sub StoreProperty(ByVal Name As String, ByVal Value As Variant)
+        pvGetBag().frAdd Name, Value
+    End Sub
+
+    '--- the same for the data of a .frx file: its size, the class and what an object of the class has written
+    Public Sub StoreData(ByVal Name As String, Data() As Byte)
+        pvGetBag().frAddData Name, Data
+    End Sub
+
+    Private Function pvGetBag() As cControlBag
+        If m_oBag Is Nothing Then
+            Set m_oBag = New cControlBag
+        End If
+        Set pvGetBag = m_oBag
+    End Function
+
+    '--- the events of the class of the control, which only the control itself describes
+    Friend Sub frConnect()
+        Dim pProvide        As OleTypes.IProvideClassInfo
+        Dim lpInfo          As LongPtr
+        Dim pInfo           As OleTypes.ITypeInfo
+        Dim lIdx            As Long
+        Dim lReference      As Long
+        Dim uAttr           As OleTypes.TYPEATTR
+        Dim uId             As OleTypes.UUID
+        Dim pContainer      As OleTypes.IConnectionPointContainer
+        Dim lpPoint         As LongPtr
+
+        If Not TypeOf m_oControl Is OleTypes.IProvideClassInfo Or Not TypeOf m_oControl Is OleTypes.IConnectionPointContainer Then
+            Exit Sub
+        End If
+        Set pProvide = m_oControl
+        If pProvide.GetClassInfo(VarPtr(lpInfo)) <> S_OK Then
+            Exit Sub
+        End If
+        Set pInfo = pvTakeObject(lpInfo)
+        uAttr = pvGetAttributes(pInfo)
+        For lIdx = 0 To uAttr.cImplTypes - 1
+            If pInfo.GetImplTypeFlags(lIdx) = IMPLTYPEFLAG_EVENTS Then
+                If pInfo.GetRefTypeOfImplType(lIdx, lReference) = S_OK Then
+                    Call pInfo.GetRefTypeInfo(lReference, m_pEvents)
+                End If
+            End If
+        Next
+        If m_pEvents Is Nothing Then
+            Exit Sub
+        End If
+        uAttr = pvGetAttributes(m_pEvents)
+        Call CopyMemory(uId, uAttr, LenB(uId))
+        Set pContainer = m_oControl
+        If pContainer.FindConnectionPoint(uId, VarPtr(lpPoint)) = S_OK Then
+            Set m_pPoint = pvTakeObject(lpPoint)
+            m_lpSink = pvCreateSink(Me, uId)
+            Call m_pPoint.Advise(m_lpSink, m_lCookie)
+        End If
+    End Sub
+
+    Private Function pvGetAttributes(ByVal pInfo As OleTypes.ITypeInfo) As OleTypes.TYPEATTR
+        Dim lpAttr          As LongPtr
+
+        lpAttr = pInfo.GetTypeAttr()
+        Call CopyMemory(pvGetAttributes, ByVal lpAttr, LenB(pvGetAttributes))
+        pInfo.ReleaseTypeAttr lpAttr
+    End Function
+
+    '--- the last parameter comes first
+    Friend Sub frRaiseObjectEvent(ByVal lMember As Long, uParams As DISPPARAMS)
+        Const MAX_NAMES     As Long = 32
+        Dim aNames(0 To MAX_NAMES - 1) As String
+        Dim lNames          As Long
+        Dim oInfo           As EventInfo
+        Dim lIdx            As Long
+        Dim sName           As String
+
+        lNames = m_pEvents.GetNames(lMember, aNames(0), MAX_NAMES)
+        Set oInfo = New EventInfo
+        oInfo.Name = aNames(0)
+        Set oInfo.EventParameters = New EventParameters
+        For lIdx = 1 To uParams.cArgs
+            sName = "Parameter" & lIdx
+            If lIdx < lNames Then
+                sName = aNames(lIdx)
+            End If
+            oInfo.EventParameters.frAdd sName, uParams.rgvarg + (uParams.cArgs - lIdx) * LNG_VARIANT_SIZE
+        Next
+        Base.frRaiseObjectEvent oInfo
+    End Sub
+
+    Friend Property Get frBase() As ControlBase
+        Set frBase = Base
+    End Property
+
+    '--- a control without a window of its own uses the one of its container
+    Friend Function frGetWindow() As LongPtr
+        If Not m_bHidden Then
+            frGetWindow = Base.hWnd
+        ElseIf Not Base.frContainer Is Nothing Then
+            frGetWindow = Base.frContainer.hWnd
+        End If
+    End Function
+
+    Friend Function frIsControlWindow(ByVal hWnd As LongPtr) As Boolean
+        If Not m_pInPlace Is Nothing Then
+            frIsControlWindow = (m_pInPlace.GetWindow() = hWnd)
+        End If
+    End Function
+
+    '--- the control asks for another size
+    Friend Sub frResize(uRect As RECT)
+        Base.frSetSize uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
+        pvPlaceControl
+    End Sub
+
+    Private Sub pvLoad()
+        Dim pBag            As OleTypes.IPersistPropertyBag
+        Dim pStream         As OleTypes.IPersistStreamInit
+
+        m_bLoaded = True
+        If m_pObject Is Nothing Then
+            Exit Sub
+        End If
+        Set m_oSite = New cControlSite
+        m_oSite.frInit Me
+        m_pObject.SetClientSite m_oSite
+        If TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
+            Set pBag = m_oControl
+            If Base.frIsElement And m_oBag Is Nothing Then
+                Call pBag.InitNew()
+            Else
+                Call pBag.Load(pvGetBag(), 0)
+            End If
+        ElseIf TypeOf m_oControl Is OleTypes.IPersistStreamInit Then
+            Set pStream = m_oControl
+            Call pStream.InitNew()
+        End If
+    End Sub
+
+    Private Sub pvPlaceControl()
+        Dim uRect           As RECT
+        Dim aSize(0 To 1)   As Long
+
+        If m_pInPlace Is Nothing Then
+            Exit Sub
+        ElseIf Base.frWidth <> m_lWidth Or Base.frHeight <> m_lHeight Then
+            m_lWidth = Base.frWidth
+            m_lHeight = Base.frHeight
+            uRect.Right = m_lWidth
+            uRect.Bottom = m_lHeight
+            aSize(0) = CLng(m_lWidth * LNG_HIMETRIC_PER_INCH / pvGetDpi())
+            aSize(1) = CLng(m_lHeight * LNG_HIMETRIC_PER_INCH / pvGetDpi())
+            Call m_pObject.SetExtent(DVASPECT_CONTENT, VarPtr(aSize(0)))
+            If Not m_pInPlace Is Nothing Then
+                Call m_pInPlace.SetObjectRects(VarPtr(uRect), VarPtr(uRect))
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseStart()
+        If Not m_bLoaded Then
+            pvLoad
+        End If
+    End Sub
+
+    '--- the window is there, the control makes its own inside
+    Private Sub Base_BaseReady()
+        Dim uRect           As RECT
+
+        If m_pObject Is Nothing Or m_bHidden Then
+            Exit Sub
+        ElseIf Not m_bLoaded Then
+            pvLoad
+        End If
+        uRect.Right = Base.frWidth
+        uRect.Bottom = Base.frHeight
+        Call m_pObject.DoVerb(OLEIVERB_INPLACEACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+        If TypeOf m_oControl Is OleTypes.IOleInPlaceObject Then
+            Set m_pInPlace = m_oControl
+        End If
+        m_lWidth = -1
+        pvPlaceControl
+    End Sub
+
+    '--- the controls of the form that are inside this one are in front of it
+    Private Sub Base_BaseFilled()
+        If Not m_pInPlace Is Nothing Then
+            Call SetWindowPos(m_pInPlace.GetWindow(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE)
+        End If
+    End Sub
+
+    Private Sub Base_BaseChange()
+        pvPlaceControl
+    End Sub
+
+    Private Sub Base_BaseActivate()
+        Dim uRect           As RECT
+
+        If Not m_pInPlace Is Nothing Then
+            uRect.Right = Base.frWidth
+            uRect.Bottom = Base.frHeight
+            Call m_pObject.DoVerb(OLEIVERB_UIACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            If GetFocus() = Base.hWnd Then
+                Call SetFocusTo(m_pInPlace.GetWindow())
+            End If
+            TrackHostFocus
+        End If
+    End Sub
+
+    Private Sub Base_BaseTranslate(ByVal lpMessage As LongPtr, Handled As Boolean)
+        Dim pActive         As OleTypes.IOleInPlaceActiveObject
+
+        If Not m_pInPlace Is Nothing Then
+            If TypeOf m_oControl Is OleTypes.IOleInPlaceActiveObject Then
+                Set pActive = m_oControl
+                Handled = (pActive.TranslateAccelerator(lpMessage) = S_OK)
+            End If
+        End If
+    End Sub
+
+    Private Sub Base_BaseRelease()
+        Dim pInPlace        As OleTypes.IOleInPlaceObject
+        Dim pObject         As OleTypes.IOleObject
+
+        Set pInPlace = m_pInPlace
+        Set pObject = m_pObject
+        Set m_pInPlace = Nothing
+        Set m_pObject = Nothing
+        If m_lpSink <> 0 Then
+            Call m_pPoint.Unadvise(m_lCookie)
+            pvReleaseSink m_lpSink
+            m_lpSink = 0
+            Set m_pPoint = Nothing
+        End If
+        If Not pInPlace Is Nothing Then
+            Call pInPlace.InPlaceDeactivate()
+        End If
+        If Not pObject Is Nothing Then
+            Call pObject.Close(OLECLOSE_NOSAVE)
+            pObject.SetClientSite Nothing
+        End If
+        Set m_oControl = Nothing
+        Set m_oSite = Nothing
+    End Sub
+
+    Private Sub Base_DragDrop(Source As Control, X As Single, Y As Single)
+        RaiseEvent DragDrop(Source, X, Y)
+    End Sub
+
+    Private Sub Base_DragOver(Source As Control, X As Single, Y As Single, State As Integer)
+        RaiseEvent DragOver(Source, X, Y, State)
+    End Sub
+
+    Private Sub Base_GotFocus()
+        RaiseEvent GotFocus
+    End Sub
+
+    Private Sub Base_LostFocus()
+        RaiseEvent LostFocus
+    End Sub
+
+    Private Sub Base_Validate(Cancel As Boolean)
+        RaiseEvent Validate(Cancel)
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+    End Sub
+End Class
+
+'--- what a control sees of the form. The numbers in the attributes are those of the ambient properties of COM
+Private Class cControlSite
+    Implements OleTypes.IOleClientSite
+    Implements OleTypes.IOleInPlaceSite
+    Implements OleTypes.IOleControlSite
+    Implements OleTypes.ISimpleFrameSite
+    Implements OleTypes.IVBGetControl
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_lpHost                    As LongPtr
+    Private m_oFrame                    As cControlFrame
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get BackColor() As Long
+        Attribute BackColor.VB_UserMemId = -701
+        BackColor = pvBase.frContainer.BackColor
+    End Property
+
+    Public Property Get DisplayName() As String
+        Attribute DisplayName.VB_UserMemId = -702
+        DisplayName = pvBase.Name
+    End Property
+
+    Public Property Get Font() As StdFont
+        Attribute Font.VB_UserMemId = -703
+        Set Font = pvBase.frContainer.Font
+    End Property
+
+    Public Property Get ForeColor() As Long
+        Attribute ForeColor.VB_UserMemId = -704
+        ForeColor = pvBase.frContainer.ForeColor
+    End Property
+
+    Public Property Get LocaleID() As Long
+        Attribute LocaleID.VB_UserMemId = -705
+        LocaleID = GetUserDefaultLCID()
+    End Property
+
+    Public Property Get MessageReflect() As Boolean
+        Attribute MessageReflect.VB_UserMemId = -706
+    End Property
+
+    Public Property Get ScaleUnits() As String
+        Attribute ScaleUnits.VB_UserMemId = -707
+        ScaleUnits = "Twip"
+    End Property
+
+    Public Property Get TextAlign() As Integer
+        Attribute TextAlign.VB_UserMemId = -708
+    End Property
+
+    Public Property Get UserMode() As Boolean
+        Attribute UserMode.VB_UserMemId = -709
+        UserMode = True
+    End Property
+
+    Public Property Get UIDead() As Boolean
+        Attribute UIDead.VB_UserMemId = -710
+    End Property
+
+    Public Property Get ShowGrabHandles() As Boolean
+        Attribute ShowGrabHandles.VB_UserMemId = -711
+    End Property
+
+    Public Property Get ShowHatching() As Boolean
+        Attribute ShowHatching.VB_UserMemId = -712
+    End Property
+
+    Public Property Get DisplayAsDefault() As Boolean
+        Attribute DisplayAsDefault.VB_UserMemId = -713
+        DisplayAsDefault = pvBase.Default
+    End Property
+
+    Public Property Get SupportsMnemonics() As Boolean
+        Attribute SupportsMnemonics.VB_UserMemId = -714
+        SupportsMnemonics = True
+    End Property
+
+    Public Property Get RightToLeft() As Boolean
+        Attribute RightToLeft.VB_UserMemId = -732
+        RightToLeft = pvBase.frContainer.RightToLeft
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the control has this object, so the host is not kept by it
+    Friend Sub frInit(oHost As ActiveXHost)
+        m_lpHost = ObjPtr(oHost)
+        Set m_oFrame = New cControlFrame
+        m_oFrame.frInit oHost
+    End Sub
+
+    Private Function pvHost() As ActiveXHost
+        Dim oHost           As ActiveXHost
+        Dim lpNull          As LongPtr
+
+        Call CopyMemory(oHost, m_lpHost, LenB(m_lpHost))
+        Set pvHost = oHost
+        Call CopyMemory(oHost, lpNull, LenB(lpNull))
+    End Function
+
+    Private Function pvBase() As ControlBase
+        Set pvBase = pvHost.frBase
+    End Function
+
+    '=========================================================================
+    ' Interface IOleClientSite
+    '=========================================================================
+
+    Private Function IOleClientSite_SaveObject() As Long
+        IOleClientSite_SaveObject = E_NOTIMPL
+    End Function
+
+    Private Function IOleClientSite_GetMoniker(ByVal dwAssign As Long, ByVal dwWhichMoniker As Long, ByVal ppmk As LongPtr) As Long
+        IOleClientSite_GetMoniker = E_NOTIMPL
+    End Function
+
+    Private Function IOleClientSite_GetContainer(ByVal ppContainer As LongPtr) As Long
+        If ppContainer <> 0 Then
+            pvPutObject ppContainer, 0
+        End If
+        IOleClientSite_GetContainer = E_NOINTERFACE
+    End Function
+
+    Private Function IOleClientSite_ShowObject() As Long
+    End Function
+
+    Private Function IOleClientSite_OnShowWindow(ByVal fShow As Long) As Long
+    End Function
+
+    Private Function IOleClientSite_RequestNewObjectLayout() As Long
+        IOleClientSite_RequestNewObjectLayout = E_NOTIMPL
+    End Function
+
+    '=========================================================================
+    ' Interface IOleInPlaceSite
+    '=========================================================================
+
+    Private Function IOleInPlaceSite_GetWindow(ByVal phwnd As LongPtr) As Long
+        Dim hWnd            As LongPtr
+
+        hWnd = pvHost.frGetWindow()
+        Call CopyMemory(ByVal phwnd, hWnd, LenB(hWnd))
+    End Function
+
+    Private Function IOleInPlaceSite_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+        IOleInPlaceSite_ContextSensitiveHelp = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceSite_CanInPlaceActivate() As Long
+    End Function
+
+    Private Function IOleInPlaceSite_OnInPlaceActivate() As Long
+    End Function
+
+    Private Function IOleInPlaceSite_OnUIActivate() As Long
+        TrackHostFocus
+    End Function
+
+    Private Function IOleInPlaceSite_GetWindowContext(ByVal ppFrame As LongPtr, ByVal ppDoc As LongPtr, ByVal lprcPosRect As LongPtr, ByVal lprcClipRect As LongPtr, ByVal lpFrameInfo As LongPtr) As Long
+        Dim pFrame          As OleTypes.IOleInPlaceFrame
+        Dim uRect           As RECT
+        Dim uInfo           As OLEINPLACEFRAMEINFO
+
+        Set pFrame = m_oFrame
+        pvPutObject ppFrame, ObjPtr(pFrame)
+        pvPutObject ppDoc, 0
+        uRect.Right = pvBase.frWidth
+        uRect.Bottom = pvBase.frHeight
+        Call CopyMemory(ByVal lprcPosRect, uRect, LenB(uRect))
+        Call CopyMemory(ByVal lprcClipRect, uRect, LenB(uRect))
+        uInfo.cb = LenB(uInfo)
+        uInfo.hwndFrame = pvBase.frGetForm().hWnd
+        Call CopyMemory(ByVal lpFrameInfo, uInfo, LenB(uInfo))
+    End Function
+
+    Private Function IOleInPlaceSite_Scroll(ByVal scrollExtant As Currency) As Long
+        IOleInPlaceSite_Scroll = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceSite_OnUIDeactivate(ByVal fUndoable As Long) As Long
+        TrackHostFocus
+    End Function
+
+    Private Function IOleInPlaceSite_OnInPlaceDeactivate() As Long
+    End Function
+
+    Private Function IOleInPlaceSite_DiscardUndoState() As Long
+        IOleInPlaceSite_DiscardUndoState = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceSite_DeactivateAndUndo() As Long
+        IOleInPlaceSite_DeactivateAndUndo = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceSite_OnPosRectChange(ByVal lprcPosRect As LongPtr) As Long
+        Dim uRect           As RECT
+
+        Call CopyMemory(uRect, ByVal lprcPosRect, LenB(uRect))
+        pvHost.frResize uRect
+    End Function
+
+    '=========================================================================
+    ' Interface IOleControlSite
+    '=========================================================================
+
+    Private Function IOleControlSite_OnControlInfoChanged() As Long
+    End Function
+
+    Private Function IOleControlSite_LockInPlaceActive(ByVal fLock As Long) As Long
+    End Function
+
+    Private Function IOleControlSite_GetExtendedControl(ByVal ppDisp As LongPtr) As Long
+        pvPutObject ppDisp, ObjPtr(pvBase.frGetOwner())
+    End Function
+
+    Private Function IOleControlSite_TransformCoords(ByVal pPtlHimetric As LongPtr, ByVal pPtfContainer As LongPtr, ByVal dwFlags As Long) As Long
+        Dim aHimetric(0 To 1) As Long
+        Dim aContainer(0 To 1) As Single
+        Dim dblFactor       As Double
+
+        dblFactor = pvGetDpi() / LNG_HIMETRIC_PER_INCH
+        If (dwFlags And XFORMCOORDS_TOCONTAINER) <> 0 Then
+            Call CopyMemory(aHimetric(0), ByVal pPtlHimetric, 2 * LenB(aHimetric(0)))
+            aContainer(0) = pvBase.frToUnitsX(aHimetric(0) * dblFactor)
+            aContainer(1) = pvBase.frToUnitsY(aHimetric(1) * dblFactor)
+            Call CopyMemory(ByVal pPtfContainer, aContainer(0), 2 * LenB(aContainer(0)))
+        Else
+            Call CopyMemory(aContainer(0), ByVal pPtfContainer, 2 * LenB(aContainer(0)))
+            aHimetric(0) = pvBase.frFromUnitsX(aContainer(0)) / dblFactor
+            aHimetric(1) = pvBase.frFromUnitsY(aContainer(1)) / dblFactor
+            Call CopyMemory(ByVal pPtlHimetric, aHimetric(0), 2 * LenB(aHimetric(0)))
+        End If
+    End Function
+
+    '--- the control does not use the key itself, Tab goes to the next control
+    Private Function IOleControlSite_TranslateAccelerator(ByVal pMsg As LongPtr, ByVal grfModifiers As Long) As Long
+        Dim uMsg            As MSG
+        Dim nKey            As Integer
+
+        IOleControlSite_TranslateAccelerator = S_FALSE
+        Call CopyMemory(uMsg, ByVal pMsg, LenB(uMsg))
+        If uMsg.Message = WM_KEYDOWN And uMsg.wParam = vbKeyTab Then
+            nKey = vbKeyTab
+            If pvBase.frGetForm().frHandleKey(pvBase, uMsg.Message, vbNullString, nKey, CInt(grfModifiers)) Then
+                IOleControlSite_TranslateAccelerator = S_OK
+            End If
+        End If
+    End Function
+
+    Private Function IOleControlSite_OnFocus(ByVal fGotFocus As Long) As Long
+        TrackHostFocus
+    End Function
+
+    Private Function IOleControlSite_ShowPropertyFrame() As Long
+        IOleControlSite_ShowPropertyFrame = E_NOTIMPL
+    End Function
+
+    '=========================================================================
+    ' Interface IVBGetControl
+    '=========================================================================
+
+    '--- the controls around the control, in the same container, on it, or all
+    Private Function IVBGetControl_EnumControls(ByVal dwOleContF As Long, ByVal dwWhich As Long, ByVal ppenumUnk As LongPtr) As Long
+        Dim oList           As cControlList
+        Dim oControl        As ControlBase
+        Dim oElem           As ControlBase
+        Dim pEnum           As OleTypes.IEnumUnknown
+
+        Set oList = New cControlList
+        Set oControl = pvBase
+        Select Case dwWhich And GC_WCH_MASK
+        Case GC_WCH_SIBLING
+            For Each oElem In oControl.frContainer.frChildren
+                oList.frAdd oElem.frGetOwner()
+            Next
+        Case GC_WCH_CONTAINER
+            oList.frAdd oControl.frContainer.frGetOwner()
+        Case GC_WCH_CONTAINED
+            For Each oElem In oControl.frChildren
+                oList.frAdd oElem.frGetOwner()
+            Next
+        Case GC_WCH_ALL
+            For Each oElem In oControl.frTop.Controls
+                oList.frAdd oElem.frGetOwner()
+            Next
+        End Select
+        Set pEnum = oList
+        pvPutObject ppenumUnk, ObjPtr(pEnum)
+    End Function
+
+    '=========================================================================
+    ' Interface ISimpleFrameSite
+    '=========================================================================
+
+    Private Function ISimpleFrameSite_PreMessageFilter(ByVal hWnd As LongPtr, ByVal msg As Long, ByVal wp As LongPtr, ByVal lp As LongPtr, ByVal plResult As LongPtr, ByVal pdwCookie As LongPtr) As Long
+    End Function
+
+    '--- the labels and images on the control are drawn over it
+    Private Function ISimpleFrameSite_PostMessageFilter(ByVal hWnd As LongPtr, ByVal msg As Long, ByVal wp As LongPtr, ByVal lp As LongPtr, ByVal plResult As LongPtr, ByVal dwCookie As Long) As Long
+        Dim hDC             As LongPtr
+
+        If msg = WM_PAINT Then
+            If pvHost.frIsControlWindow(hWnd) Then
+                hDC = GetDC(hWnd)
+                pvBase.frDrawChildren hDC
+                Call ReleaseDC(hWnd, hDC)
+            End If
+        End If
+    End Function
+End Class
+
+'--- controls for a control that asks for them
+Private Class cControlList
+    Implements OleTypes.IEnumUnknown
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_cItems                    As Collection
+    Private m_lNext                     As Long
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frAdd(oControl As Object)
+        m_cItems.Add oControl
+    End Sub
+
+    Friend Sub frInit(cItems As Collection, ByVal lNext As Long)
+        Set m_cItems = cItems
+        m_lNext = lNext
+    End Sub
+
+    '=========================================================================
+    ' Interface IEnumUnknown
+    '=========================================================================
+
+    Private Function IEnumUnknown_Next(ByVal celt As Long, ByVal rgelt As LongPtr, ByVal pceltFetched As LongPtr) As Long
+        Dim lCount          As Long
+        Dim oControl        As Object
+
+        Do While lCount < celt And m_lNext <= m_cItems.Count
+            Set oControl = m_cItems.Item(m_lNext)
+            pvPutObject rgelt + lCount * LenB(rgelt), ObjPtr(oControl)
+            lCount = lCount + 1
+            m_lNext = m_lNext + 1
+        Loop
+        If pceltFetched <> 0 Then
+            Call CopyMemory(ByVal pceltFetched, lCount, LenB(lCount))
+        End If
+        IEnumUnknown_Next = IIf(lCount = celt, S_OK, S_FALSE)
+    End Function
+
+    Private Function IEnumUnknown_Skip(ByVal celt As Long) As Long
+        m_lNext = m_lNext + celt
+        IEnumUnknown_Skip = IIf(m_lNext <= m_cItems.Count + 1, S_OK, S_FALSE)
+    End Function
+
+    Private Function IEnumUnknown_Reset() As Long
+        m_lNext = 1
+    End Function
+
+    Private Function IEnumUnknown_Clone(ByVal ppenum As LongPtr) As Long
+        Dim oCopy           As cControlList
+        Dim pEnum           As OleTypes.IEnumUnknown
+
+        Set oCopy = New cControlList
+        oCopy.frInit m_cItems, m_lNext
+        Set pEnum = oCopy
+        pvPutObject ppenum, ObjPtr(pEnum)
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+        m_lNext = 1
+    End Sub
+End Class
+
+'--- the window of the form, a control can ask it for place for toolbars and menus, but gets none
+Private Class cControlFrame
+    Implements OleTypes.IOleInPlaceFrame
+    Implements OleTypes.IOleInPlaceUIWindow
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_lpBase                    As LongPtr
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(oHost As ActiveXHost)
+        m_lpBase = ObjPtr(oHost.frBase)
+    End Sub
+
+    Private Sub pvPutWindow(ByVal phwnd As LongPtr)
+        Dim oBase           As ControlBase
+        Dim lpNull          As LongPtr
+        Dim hWnd            As LongPtr
+
+        Call CopyMemory(oBase, m_lpBase, LenB(m_lpBase))
+        hWnd = oBase.frGetForm().hWnd
+        Call CopyMemory(oBase, lpNull, LenB(lpNull))
+        Call CopyMemory(ByVal phwnd, hWnd, LenB(hWnd))
+    End Sub
+
+    '=========================================================================
+    ' Interface IOleInPlaceFrame
+    '=========================================================================
+
+    Private Function IOleInPlaceFrame_GetWindow(ByVal phwnd As LongPtr) As Long
+        pvPutWindow phwnd
+    End Function
+
+    Private Function IOleInPlaceFrame_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+        IOleInPlaceFrame_ContextSensitiveHelp = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceFrame_GetBorder(ByVal lprectBorder As LongPtr) As Long
+        IOleInPlaceFrame_GetBorder = INPLACE_E_NOTOOLSPACE
+    End Function
+
+    Private Function IOleInPlaceFrame_RequestBorderSpace(ByVal pborderwidths As LongPtr) As Long
+        IOleInPlaceFrame_RequestBorderSpace = INPLACE_E_NOTOOLSPACE
+    End Function
+
+    Private Function IOleInPlaceFrame_SetBorderSpace(ByVal pborderwidths As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceFrame_SetActiveObject(ByVal pActiveObject As OleTypes.IOleInPlaceActiveObject, ByVal pszObjName As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceFrame_InsertMenus(ByVal hmenuShared As LongPtr, ByVal lpMenuWidths As LongPtr) As Long
+        IOleInPlaceFrame_InsertMenus = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceFrame_SetMenu(ByVal hmenuShared As LongPtr, ByVal holemenu As LongPtr, ByVal hwndActiveObject As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceFrame_RemoveMenus(ByVal hmenuShared As LongPtr) As Long
+        IOleInPlaceFrame_RemoveMenus = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceFrame_SetStatusText(ByVal pszStatusText As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceFrame_EnableModeless(ByVal fEnable As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceFrame_TranslateAccelerator(ByVal lpmsg As LongPtr, ByVal wID As Integer) As Long
+        IOleInPlaceFrame_TranslateAccelerator = S_FALSE
+    End Function
+
+    '=========================================================================
+    ' Interface IOleInPlaceUIWindow
+    '=========================================================================
+
+    Private Function IOleInPlaceUIWindow_GetWindow(ByVal phwnd As LongPtr) As Long
+        pvPutWindow phwnd
+    End Function
+
+    Private Function IOleInPlaceUIWindow_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+        IOleInPlaceUIWindow_ContextSensitiveHelp = E_NOTIMPL
+    End Function
+
+    Private Function IOleInPlaceUIWindow_GetBorder(ByVal lprectBorder As LongPtr) As Long
+        IOleInPlaceUIWindow_GetBorder = INPLACE_E_NOTOOLSPACE
+    End Function
+
+    Private Function IOleInPlaceUIWindow_RequestBorderSpace(ByVal pborderwidths As LongPtr) As Long
+        IOleInPlaceUIWindow_RequestBorderSpace = INPLACE_E_NOTOOLSPACE
+    End Function
+
+    Private Function IOleInPlaceUIWindow_SetBorderSpace(ByVal pborderwidths As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_SetActiveObject(ByVal pActiveObject As OleTypes.IOleInPlaceActiveObject, ByVal pszObjName As LongPtr) As Long
+    End Function
+End Class
+
+'--- the properties of a control from the designer part of a form
+Private Class cControlBag
+    Implements OleTypes.IPropertyBag
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- arrays of a name, a value and True for data
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frAdd(sName As String, vValue As Variant)
+        m_cItems.Add Array(sName, vValue, False)
+    End Sub
+
+    Friend Sub frAddData(sName As String, baData() As Byte)
+        m_cItems.Add Array(sName, baData, True)
+    End Sub
+
+    '--- an object that the control has given reads its data itself, for others one of their class is made
+    Private Function pvReadObject(baData() As Byte, ByVal lpValue As LongPtr) As Long
+        Dim uClass          As OleTypes.UUID
+        Dim uArray          As OleTypes.UUID
+        Dim uUnknown        As OleTypes.UUID
+        Dim nType           As Integer
+        Dim lpObject        As LongPtr
+        Dim oObject         As IUnknown
+        Dim lpNull          As LongPtr
+        Dim oResult         As Object
+
+        Call CopyMemory(uClass, baData(4), LenB(uClass))
+        Call CLSIDFromString(StrPtr(STR_CLSID_ARRAY), uArray)
+        Call CLSIDFromString(StrPtr(STR_IID_IUNKNOWN), uUnknown)
+        If uClass.Data1 = uArray.Data1 And uClass.Data2 = uArray.Data2 And uClass.Data3 = uArray.Data3 Then
+            pvReadObject = pvReadArray(baData, lpValue)
+            Exit Function
+        End If
+        Call CopyMemory(nType, ByVal lpValue, LenB(nType))
+        If nType = vbObject Or nType = vbDataObject Then
+            Call CopyMemory(lpObject, ByVal lpValue + 8, LenB(lpObject))
+        End If
+        If lpObject <> 0 Then
+            Call CopyMemory(oObject, lpObject, LenB(lpObject))
+            pvReadObject = pvLoadObject(oObject, baData)
+            Call CopyMemory(oObject, lpNull, LenB(lpNull))
+            Exit Function
+        End If
+        pvReadObject = CoCreateInstance(uClass, 0, CLSCTX_SERVER, uUnknown, lpObject)
+        If pvReadObject = S_OK Then
+            Set oObject = pvTakeObject(lpObject)
+            pvReadObject = pvLoadObject(oObject, baData)
+            Set oResult = oObject
+            If pvReadObject = S_OK Then
+                pvReadObject = VariantCopy(lpValue, oResult)
+            End If
+        End If
+    End Function
+
+    Private Function pvLoadObject(oObject As IUnknown, baData() As Byte) As Long
+        Dim lSize           As Long
+        Dim hMemory         As LongPtr
+        Dim lpStream        As LongPtr
+        Dim oStream         As IUnknown
+        Dim pStream         As OleTypes.IPersistStream
+        Dim pInit           As OleTypes.IPersistStreamInit
+
+        lSize = UBound(baData) + 1 - LNG_RECORD_HEADER
+        hMemory = GlobalAlloc(GMEM_MOVEABLE, lSize)
+        Call CopyMemory(ByVal GlobalLock(hMemory), baData(LNG_RECORD_HEADER), lSize)
+        Call GlobalUnlock(hMemory)
+        '--- the stream frees the memory
+        Call CreateStreamOnHGlobal(hMemory, 1, lpStream)
+        Set oStream = pvTakeObject(lpStream)
+        pvLoadObject = E_NOINTERFACE
+        If TypeOf oObject Is OleTypes.IPersistStream Then
+            Set pStream = oObject
+            pvLoadObject = pStream.Load(oStream)
+        ElseIf TypeOf oObject Is OleTypes.IPersistStreamInit Then
+            Set pInit = oObject
+            pvLoadObject = pInit.Load(oStream)
+        End If
+    End Function
+
+    '--- the type of the elements, the number of dimensions, then the size and the first index of each. Only bytes
+    Private Function pvReadArray(baData() As Byte, ByVal lpValue As LongPtr) As Long
+        Dim nType           As Integer
+        Dim lSize           As Long
+        Dim baValue()       As Byte
+
+        Call CopyMemory(nType, baData(LNG_RECORD_HEADER), LenB(nType))
+        Call CopyMemory(lSize, baData(LNG_RECORD_HEADER + 4), LenB(lSize))
+        pvReadArray = E_INVALIDARG
+        If nType = VT_UI1 And lSize > 0 And LNG_RECORD_HEADER + LNG_ARRAY_HEADER + lSize <= UBound(baData) + 1 Then
+            ReDim baValue(0 To lSize - 1) As Byte
+            Call CopyMemory(baValue(0), baData(LNG_RECORD_HEADER + LNG_ARRAY_HEADER), lSize)
+            pvReadArray = VariantCopy(lpValue, baValue)
+        End If
+    End Function
+
+    '=========================================================================
+    ' Interface IPropertyBag
+    '=========================================================================
+
+    '--- the type of the variable says what the control wants
+    Private Function IPropertyBag_Read(ByVal pszPropName As LongPtr, ByVal pVar As LongPtr, ByVal pErrorLog As LongPtr) As Long
+        Dim sName           As String
+        Dim vElem           As Variant
+        Dim baData()        As Byte
+        Dim nType           As Integer
+
+        IPropertyBag_Read = E_INVALIDARG
+        sName = pvGetTextAt(pszPropName)
+        For Each vElem In m_cItems
+            If StrComp(vElem(0), sName, vbTextCompare) = 0 Then
+                If vElem(2) Then
+                    baData = vElem(1)
+                    IPropertyBag_Read = pvReadObject(baData, pVar)
+                Else
+                    Call CopyMemory(nType, ByVal pVar, LenB(nType))
+                    If nType = vbEmpty Or nType = VarType(vElem(1)) Or IsObject(vElem(1)) Then
+                        IPropertyBag_Read = VariantCopy(pVar, vElem(1))
+                    Else
+                        IPropertyBag_Read = VariantChangeType(pVar, vElem(1), 0, nType)
+                    End If
+                End If
+                Exit For
+            End If
+        Next
+    End Function
+
+    Private Function IPropertyBag_Write(ByVal pszPropName As LongPtr, ByVal pVar As LongPtr) As Long
+        IPropertyBag_Write = E_NOTIMPL
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class

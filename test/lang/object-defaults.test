@@ -1,0 +1,12 @@
+args: run object-defaults.veb
+--- output
+set 438 Object doesn't support this property or method
+iif 438 Object doesn't support this property or method
+let cD
+late 0 
+let cN
+late2 0 
+default called
+late3 0  Empty
+default called
+var 0  Empty

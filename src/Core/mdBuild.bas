@@ -34,6 +34,11 @@ End Type
 ' API
 '=========================================================================
 
+Private Declare Function FindResource Lib "kernel32" Alias "FindResourceW" (ByVal hModule As LongPtr, ByVal lpName As LongPtr, ByVal lpType As LongPtr) As LongPtr
+Private Declare Function LoadResource Lib "kernel32" (ByVal hModule As LongPtr, ByVal hResInfo As LongPtr) As LongPtr
+Private Declare Function LockResource Lib "kernel32" (ByVal hResData As LongPtr) As LongPtr
+Private Declare Function SizeofResource Lib "kernel32" (ByVal hModule As LongPtr, ByVal hResInfo As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub MD5Final Lib "advapi32" (ByVal lpContext As LongPtr)
 Private Declare Sub MD5Init Lib "advapi32" (ByVal lpContext As LongPtr)
 Private Declare Sub MD5Update Lib "advapi32" (ByVal lpContext As LongPtr, ByVal lpInput As LongPtr, ByVal lSize As Long)
@@ -49,6 +54,8 @@ Private Const STR_PROGRAM_STUB64        As String = "stub-x64.exe"
 Private Const STR_LIBRARY_STUB64        As String = "stub-x64.dll"
 Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
+Private Const STR_COMPILER             As String = "COMPILER"
+Private Const STR_COMPILER_MARK         As String = "@compiler:"
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
 Private Const STR_ERR_MANIFEST          As String = "error: cannot use '%1' as a manifest"
@@ -193,6 +200,20 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     BuildProgram = True
 End Function
 
+'--- what has compiled this program, for veb version
+Public Function GetCompilerName() As String
+    Dim hResource       As LongPtr
+    Dim baName()        As Byte
+
+    GetCompilerName = "Visual Basic 6.0"
+    hResource = FindResource(App.hInstance, 1, StrPtr(STR_COMPILER))
+    If hResource <> 0 Then
+        ReDim baName(0 To SizeofResource(App.hInstance, hResource) - 1) As Byte
+        Call CopyMemory(VarPtr(baName(0)), LockResource(LoadResource(App.hInstance, hResource)), UBound(baName) + 1)
+        GetCompilerName = StrConv(baName, vbUnicode)
+    End If
+End Function
+
 Public Function ReplaceExtension(sFile As String, sExtension As String) As String
     ReplaceExtension = sFile
     If InStrRev(sFile, ".") > InStrRev(sFile, "\") + 1 Then
@@ -220,6 +241,7 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
         AddKnownFunction "kernel32", "LoadLibraryA"
     End If
     If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
+        pvAddCompilerName sObject
         pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
         DeleteTemporaryFile sObject
         If Not pvCompileNative Then
@@ -229,6 +251,34 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
         sText = Replace(STR_ERR_COMPILER, "%1", sText)
     End If
 End Function
+
+'--- the text of native.h with the name and the version, as a resource. Two of the versions are one number
+Private Sub pvAddCompilerName(sObject As String)
+    Dim baObject()      As Byte
+    Dim lPos            As Long
+    Dim sName           As String
+    Dim aParts()        As String
+
+    If Not ReadBinaryFile(sObject, baObject) Then
+        Exit Sub
+    End If
+    lPos = InStrB(baObject, StrConv(STR_COMPILER_MARK, vbFromUnicode))
+    If lPos = 0 Then
+        Exit Sub
+    End If
+    lPos = lPos + Len(STR_COMPILER_MARK)
+    sName = StrConv(MidB$(baObject, lPos, InStrB(lPos, baObject, ChrB$(0)) - lPos), vbUnicode)
+    aParts = Split(sName, " ")
+    If sName Like "Visual C++ #########*" Then
+        sName = "Visual C++ " & Left$(aParts(2), 2) & "." & Mid$(aParts(2), 3, 2) & "." & Mid$(aParts(2), 5)
+    ElseIf sName Like "TinyCC ###" Then
+        sName = "TinyCC 0." & Mid$(sName, 8, 1) & "." & Mid$(sName, 9)
+    End If
+    baObject = StrConv(sName, vbFromUnicode)
+    If Not HasResource(0, 1, KindName:=STR_COMPILER) Then
+        AddResource 0, 1, baObject, UBound(baObject) + 1, KindName:=STR_COMPILER
+    End If
+End Sub
 
 '--- a resource from the file of the user with a place that is taken
 Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean, ByVal bManifest As Boolean) As String
@@ -406,6 +456,10 @@ Private Function pvCountMethods(uProgram As UcsProgram) As Long
     Dim lIdx            As Long
 
     For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(lIdx).ObjectField <> 0 And pvCountMethods < LNG_DEFAULT_METHODS Then
+            '--- see AddDefaultMethods
+            pvCountMethods = LNG_DEFAULT_METHODS
+        End If
         If uProgram.Types(lIdx).FirstMethod <> 0 And uProgram.Types(lIdx).MethodCount > pvCountMethods Then
             pvCountMethods = uProgram.Types(lIdx).MethodCount
         End If

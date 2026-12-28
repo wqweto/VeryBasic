@@ -38,7 +38,7 @@ Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
-Private Const STR_REASON_OCX            As String = "ActiveX controls are not supported"
+Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
 Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
 Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
@@ -64,6 +64,8 @@ Private Type UcsProjectType
     HasForms            As Boolean
     UsesForms           As Boolean
     Controls            As String
+    ControlLibraries    As String
+    ControlFiles        As Collection
     IsLibrary           As Boolean
     IsConsole           As Boolean
 End Type
@@ -106,6 +108,11 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
         WriteErrorOutput Replace(STR_ERR_CREATE, "%1", uProject.Folder) & vbCrLf
         Exit Function
     End If
+    For Each vElem In uProject.ControlFiles
+        If Not pvWriteFile(uProject, CStr(vElem(0)), CStr(vElem(1))) Then
+            Exit Function
+        End If
+    Next
     For Each vElem In uProject.Sources
         If Not pvImportSource(uProject, CStr(vElem)) Then
             Exit Function
@@ -135,6 +142,8 @@ Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
     Set uProject.Libraries = New Collection
     Set uProject.Notes = New Collection
     Set uProject.Names = New Collection
+    Set uProject.ControlFiles = New Collection
+    uProject.ControlLibraries = "|"
     uProject.Names.Add STR_START_FILE
     For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
         sLine = vElem
@@ -186,15 +195,29 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     End Select
 End Sub
 
-'--- a file of the standard library that stands for an OCX. From another one only the types can be used
+'--- a file of the standard library that stands for an OCX, or a file with classes that use the OCX itself
 Private Sub pvAddControls(uProject As UcsProjectType, sId As String, sFile As String, sLibrary As String)
+    Dim sName           As String
+    Dim sText           As String
     Dim sImport         As String
 
     If LenB(sLibrary) = 0 Then
-        If sId Like "{*}" Then
-            pvAddLibrary uProject, sId, sFile
+        If Not sId Like "{*}" Then
+            pvAddNote uProject, sFile, STR_REASON_OCX
+            Exit Sub
         End If
-        pvAddNote uProject, sFile, STR_REASON_OCX
+        pvAddLibrary uProject, sId, sFile
+        If Not ImportControls(sId, sFile, uProject.File, sName, sText) Then
+            pvAddNote uProject, sFile, STR_REASON_OCX
+            Exit Sub
+        End If
+        uProject.ControlFiles.Add Array(pvGetUniqueName(uProject, sName), sText)
+        '--- forms can have the name of the library with Ctl and without it
+        uProject.ControlLibraries = uProject.ControlLibraries & LCase$(sName) & "=" & sName & "|"
+        If LCase$(Right$(sName, 3)) = "ctl" Then
+            uProject.ControlLibraries = uProject.ControlLibraries & LCase$(Left$(sName, Len(sName) - 3)) & "=" & sName & "|"
+        End If
+        uProject.Controls = uProject.Controls & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
         Exit Sub
     End If
     sImport = Replace(STR_CONTROLS, "%1", sLibrary) & vbCrLf
@@ -346,7 +369,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
     If LenB(sStart) <> 0 Then
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.Notes)
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Notes)
     End If
     pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
     If LenB(sClass) <> 0 Then
@@ -439,7 +462,7 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
                         pvAddEdit .Position, uTree.Tokens(lEnd).Position + uTree.Tokens(lEnd).Size - .Position, vbNullString
                     End If
                 End Select
-            ElseIf .NameId = lGlobal And bFirst Then
+            ElseIf .NameId = lGlobal And bFirst And Not pvIsField(uTree, lIdx) Then
                 pvAddEdit .Position, .Size, "Public"
             ElseIf LenB(sLibrary) <> 0 And pvIsQualified(uTree, lIdx, lDataObject) Then
                 '--- the same type as for the other controls
@@ -470,6 +493,15 @@ Private Function pvIsQualified(uTree As UcsSyntaxTree, ByVal lToken As Long, ByV
         If uTree.Tokens(lToken + 1).Kind = ucsTokDot And uTree.Tokens(lToken + 2).Kind = ucsTokName Then
             pvIsQualified = (lName = 0 Or uTree.Tokens(lToken + 2).NameId = lName)
         End If
+    End If
+End Function
+
+'--- a name with a type after it, in a UDT
+Private Function pvIsField(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    If uTree.Tokens(lToken + 1).Kind = ucsTokKeyword Then
+        pvIsField = (uTree.Tokens(lToken + 1).NameId = ucsKwdAs)
+    Else
+        pvIsField = (uTree.Tokens(lToken + 1).Kind = ucsTokOpenParen)
     End If
 End Function
 

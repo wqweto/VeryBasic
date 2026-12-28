@@ -1,0 +1,110 @@
+' A second VB_Base adds the members of an object from a type library
+Option Explicit
+
+Import Library "OLE Automation"
+
+Class cDeep
+    Public Event Hidden()
+    Public Name         As String
+    Public Deep         As String
+
+    Public Sub Hide()
+        RaiseEvent Hidden
+    End Sub
+End Class
+
+Class cHost
+    Public Event FontNoted()
+    Private WithEvents Base As cDeep
+    Attribute VB_Base = "Base"
+    Public Bold         As String
+
+    Public Sub Note()
+        RaiseEvent FontNoted
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set Base = New cDeep
+        Base.Name = "deep name"
+        Base.Deep = "deep"
+        Bold = "own bold"
+    End Sub
+End Class
+
+Class cFont
+    Private Host        As cHost
+    Attribute VB_Base = "Host"
+    Public Object       As StdFont
+    Attribute VB_Base = "Object"
+    Public Tag          As String
+
+    Private Sub Class_Initialize()
+        Set Host = New cHost
+        Set Object = New StdFont
+        Object.Name = "Tahoma"
+    End Sub
+End Class
+
+Class cForm
+    Public WithEvents oFont As cFont
+    Public WithEvents aFonts() As cFont
+
+    Private Sub oFont_FontChanged(ByVal PropertyName As String)
+        Console.WriteLine "changed " & PropertyName
+    End Sub
+
+    Private Sub oFont_FontNoted()
+        Console.WriteLine "noted"
+    End Sub
+
+    Private Sub oFont_Hidden()
+        Console.WriteLine "hidden"
+    End Sub
+
+    Private Sub aFonts_FontChanged(Index As Integer, ByVal PropertyName As String)
+        Console.WriteLine "changed " & Index & " " & PropertyName
+    End Sub
+
+    Public Sub Test()
+        Dim oAny        As Object
+        Dim oOther      As cFont
+        Dim oStd        As StdFont
+
+        Set oFont = New cFont
+        oFont.Tag = "tag"
+        oFont.Size = 12
+        Console.WriteLine oFont.Name & " " & oFont.Size & " " & oFont.Bold & " " & oFont.Deep & " " & oFont.Tag
+        oFont.Note
+        oFont.Hide
+        Set oAny = oFont
+        oAny.Italic = True
+        Console.WriteLine oAny.Name & " " & oAny.Italic & " " & oAny.Bold & " " & oAny.Deep & " " & oAny.Tag & " " & TypeName(oAny)
+        oAny.Note
+        Console.WriteLine CallByName(oAny, "Name", vbGet) & " " & CallByName(oAny, "Deep", vbGet)
+        Set oStd = oFont
+        Console.WriteLine oStd.Size & " " & TypeName(oStd) & " " & (TypeOf oAny Is StdFont) & " " & (TypeOf oAny Is cHost) & " " & (TypeOf oAny Is cForm)
+        Set oStd = oAny
+        Console.WriteLine oFont & " " & oAny
+        Set oOther = oFont
+        Set oFont = Nothing
+        oOther.Size = 14
+        ReDim aFonts(1 To 2) As cFont
+        Set aFonts(2) = oOther
+        aFonts(2).Underline = True
+        Set aFonts(2) = Nothing
+        oOther.Size = 15
+        On Error Resume Next
+        oAny.Missing = 5
+        Console.WriteLine Err.Number
+        Err.Clear
+        Set oStd = New cForm
+        Console.WriteLine Err.Number
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As cForm
+
+    Set oForm = New cForm
+    oForm.Test
+End Sub

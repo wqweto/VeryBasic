@@ -163,6 +163,208 @@ library ComTypes
         HRESULT DUnadvise([in] long dwConnection);
         HRESULT EnumDAdvise([out, retval] IUnknown **ppenumAdvise);
     }
+    /* a control and the form where it is. The methods of a form return a long, because many answers are not mistakes */
+
+    interface IOleClientSite;
+    interface IOleInPlaceUIWindow;
+    interface IPropertyBag;
+
+    [odl, uuid(00000112-0000-0000-C000-000000000046)]
+    interface IOleObject : IUnknown {
+        HRESULT SetClientSite([in] IOleClientSite *pClientSite);
+        HRESULT GetClientSite([out, retval] IOleClientSite **ppClientSite);
+        HRESULT SetHostNames([in] LPWSTR szContainerApp, [in] LPWSTR szContainerObj);
+        long Close([in] long dwSaveOption);
+        HRESULT SetMoniker([in] long dwWhichMoniker, [in] LONG_PTR pmk);
+        HRESULT GetMoniker([in] long dwAssign, [in] long dwWhichMoniker, [out, retval] LONG_PTR *ppmk);
+        HRESULT InitFromData([in] LONG_PTR pDataObject, [in] long fCreation, [in] long dwReserved);
+        HRESULT GetClipboardData([in] long dwReserved, [out, retval] LONG_PTR *ppDataObject);
+        long DoVerb([in] long iVerb, [in] LONG_PTR lpmsg, [in] IOleClientSite *pActiveSite, [in] long lindex, [in] LONG_PTR hwndParent, [in] LONG_PTR lprcPosRect);
+        HRESULT EnumVerbs([out, retval] LONG_PTR *ppEnumOleVerb);
+        HRESULT Update();
+        long IsUpToDate();
+        HRESULT GetUserClassID([out, retval] UUID *pClsid);
+        HRESULT GetUserType([in] long dwFormOfType, [out, retval] LONG_PTR *pszUserType);
+        long SetExtent([in] long dwDrawAspect, [in] LONG_PTR psizel);
+        long GetExtent([in] long dwDrawAspect, [in] LONG_PTR psizel);
+        HRESULT Advise([in] LONG_PTR pAdvSink, [out, retval] long *pdwConnection);
+        HRESULT Unadvise([in] long dwConnection);
+        HRESULT EnumAdvise([out, retval] LONG_PTR *ppenumAdvise);
+        long GetMiscStatus([in] long dwAspect, [in, out] long *pdwStatus);
+        HRESULT SetColorScheme([in] LONG_PTR pLogpal);
+    }
+
+    [odl, uuid(00000118-0000-0000-C000-000000000046)]
+    interface IOleClientSite : IUnknown {
+        long SaveObject();
+        long GetMoniker([in] long dwAssign, [in] long dwWhichMoniker, [in] LONG_PTR ppmk);
+        long GetContainer([in] LONG_PTR ppContainer);
+        long ShowObject();
+        long OnShowWindow([in] long fShow);
+        long RequestNewObjectLayout();
+    }
+
+    [odl, uuid(00000119-0000-0000-C000-000000000046)]
+    interface IOleInPlaceSite : IUnknown {
+        long GetWindow([in] LONG_PTR phwnd);
+        long ContextSensitiveHelp([in] long fEnterMode);
+        long CanInPlaceActivate();
+        long OnInPlaceActivate();
+        long OnUIActivate();
+        long GetWindowContext([in] LONG_PTR ppFrame, [in] LONG_PTR ppDoc, [in] LONG_PTR lprcPosRect, [in] LONG_PTR lprcClipRect, [in] LONG_PTR lpFrameInfo);
+        long Scroll([in] CURRENCY scrollExtant);
+        long OnUIDeactivate([in] long fUndoable);
+        long OnInPlaceDeactivate();
+        long DiscardUndoState();
+        long DeactivateAndUndo();
+        long OnPosRectChange([in] LONG_PTR lprcPosRect);
+    }
+
+    [odl, uuid(B196B289-BAB4-101A-B69C-00AA00341D07)]
+    interface IOleControlSite : IUnknown {
+        long OnControlInfoChanged();
+        long LockInPlaceActive([in] long fLock);
+        long GetExtendedControl([in] LONG_PTR ppDisp);
+        long TransformCoords([in] LONG_PTR pPtlHimetric, [in] LONG_PTR pPtfContainer, [in] long dwFlags);
+        long TranslateAccelerator([in] LONG_PTR pMsg, [in] long grfModifiers);
+        long OnFocus([in] long fGotFocus);
+        long ShowPropertyFrame();
+    }
+
+    [odl, uuid(00000100-0000-0000-C000-000000000046)]
+    interface IEnumUnknown : IUnknown {
+        long Next([in] long celt, [in] LONG_PTR rgelt, [in] LONG_PTR pceltFetched);
+        long Skip([in] long celt);
+        long Reset();
+        long Clone([in] LONG_PTR ppenum);
+    }
+
+    /* what the forms of VB6 have for their controls */
+
+    [odl, uuid(40A050A0-3C31-101B-A82E-08002B2B2337)]
+    interface IVBGetControl : IUnknown {
+        long EnumControls([in] long dwOleContF, [in] long dwWhich, [in] LONG_PTR ppenumUnk);
+    }
+
+    [odl, uuid(742B0E01-14E6-101B-914E-00AA00300CAB)]
+    interface ISimpleFrameSite : IUnknown {
+        long PreMessageFilter([in] LONG_PTR hWnd, [in] long msg, [in] LONG_PTR wp, [in] LONG_PTR lp, [in] LONG_PTR plResult, [in] LONG_PTR pdwCookie);
+        long PostMessageFilter([in] LONG_PTR hWnd, [in] long msg, [in] LONG_PTR wp, [in] LONG_PTR lp, [in] LONG_PTR plResult, [in] long dwCookie);
+    }
+
+    [odl, uuid(00000117-0000-0000-C000-000000000046)]
+    interface IOleInPlaceActiveObject : IOleWindow {
+        long TranslateAccelerator([in] LONG_PTR lpmsg);
+        long OnFrameWindowActivate([in] long fActivate);
+        long OnDocWindowActivate([in] long fActivate);
+        long ResizeBorder([in] LONG_PTR prcBorder, [in] LONG_PTR pUIWindow, [in] long fFrameWindow);
+        long EnableModeless([in] long fEnable);
+    }
+
+    [odl, uuid(00000115-0000-0000-C000-000000000046)]
+    interface IOleInPlaceUIWindow : IUnknown {
+        long GetWindow([in] LONG_PTR phwnd);
+        long ContextSensitiveHelp([in] long fEnterMode);
+        long GetBorder([in] LONG_PTR lprectBorder);
+        long RequestBorderSpace([in] LONG_PTR pborderwidths);
+        long SetBorderSpace([in] LONG_PTR pborderwidths);
+        long SetActiveObject([in] IOleInPlaceActiveObject *pActiveObject, [in] LONG_PTR pszObjName);
+    }
+
+    [odl, uuid(00000116-0000-0000-C000-000000000046)]
+    interface IOleInPlaceFrame : IOleInPlaceUIWindow {
+        long InsertMenus([in] LONG_PTR hmenuShared, [in] LONG_PTR lpMenuWidths);
+        long SetMenu([in] LONG_PTR hmenuShared, [in] LONG_PTR holemenu, [in] LONG_PTR hwndActiveObject);
+        long RemoveMenus([in] LONG_PTR hmenuShared);
+        long SetStatusText([in] LONG_PTR pszStatusText);
+        long EnableModeless([in] long fEnable);
+        long TranslateAccelerator([in] LONG_PTR lpmsg, [in] short wID);
+    }
+
+    [odl, uuid(00000113-0000-0000-C000-000000000046)]
+    interface IOleInPlaceObject : IOleWindow {
+        long InPlaceDeactivate();
+        long UIDeactivate();
+        long SetObjectRects([in] LONG_PTR lprcPosRect, [in] LONG_PTR lprcClipRect);
+        long ReactivateAndUndo();
+    }
+
+    [odl, uuid(B196B288-BAB4-101A-B69C-00AA00341D07)]
+    interface IOleControl : IUnknown {
+        long GetControlInfo([in] LONG_PTR pCI);
+        long OnMnemonic([in] LONG_PTR pMsg);
+        long OnAmbientPropertyChange([in] long dispID);
+        long FreezeEvents([in] long bFreeze);
+    }
+
+    [odl, uuid(0000010C-0000-0000-C000-000000000046)]
+    interface IPersist : IUnknown {
+        HRESULT GetClassID([out, retval] UUID *pClassID);
+    }
+
+    [odl, uuid(00000109-0000-0000-C000-000000000046)]
+    interface IPersistStream : IPersist {
+        long IsDirty();
+        long Load([in] IUnknown *pStm);
+        long Save([in] IUnknown *pStm, [in] long fClearDirty);
+        long GetSizeMax([in] LONG_PTR pcbSize);
+    }
+
+    [odl, uuid(7FD52380-4E07-101B-AE2D-08002B2EC713)]
+    interface IPersistStreamInit : IPersist {
+        long IsDirty();
+        long Load([in] IUnknown *pStm);
+        long Save([in] IUnknown *pStm, [in] long fClearDirty);
+        long GetSizeMax([in] LONG_PTR pcbSize);
+        long InitNew();
+    }
+
+    [odl, uuid(37D84F60-42CB-11CE-8135-00AA004BB851)]
+    interface IPersistPropertyBag : IPersist {
+        long InitNew();
+        long Load([in] IPropertyBag *pPropBag, [in] LONG_PTR pErrorLog);
+        long Save([in] IPropertyBag *pPropBag, [in] long fClearDirty, [in] long fSaveAllProperties);
+    }
+
+    [odl, uuid(55272A00-42CB-11CE-8135-00AA004BB851)]
+    interface IPropertyBag : IUnknown {
+        long Read([in] LONG_PTR pszPropName, [in] LONG_PTR pVar, [in] LONG_PTR pErrorLog);
+        long Write([in] LONG_PTR pszPropName, [in] LONG_PTR pVar);
+    }
+
+    [odl, uuid(B196B283-BAB4-101A-B69C-00AA00341D07)]
+    interface IProvideClassInfo : IUnknown {
+        long GetClassInfo([in] LONG_PTR ppTI);
+    }
+
+    [odl, uuid(B196B284-BAB4-101A-B69C-00AA00341D07)]
+    interface IConnectionPointContainer : IUnknown {
+        long EnumConnectionPoints([in] LONG_PTR ppEnum);
+        long FindConnectionPoint([in] UUID *riid, [in] LONG_PTR ppCP);
+    }
+
+    [odl, uuid(B196B286-BAB4-101A-B69C-00AA00341D07)]
+    interface IConnectionPoint : IUnknown {
+        long GetConnectionInterface([in] LONG_PTR pIID);
+        long GetConnectionPointContainer([in] LONG_PTR ppCPC);
+        long Advise([in] LONG_PTR pUnkSink, [in, out] long *pdwCookie);
+        long Unadvise([in] long dwCookie);
+        long EnumConnections([in] LONG_PTR ppEnum);
+    }
+
+    [odl, uuid(00000001-0000-0000-C000-000000000046)]
+    interface IClassFactory : IUnknown {
+        long CreateInstance([in] LONG_PTR pUnkOuter, [in] UUID *riid, [in] LONG_PTR ppvObject);
+        long LockServer([in] long fLock);
+    }
+
+    [odl, uuid(B196B28F-BAB4-101A-B69C-00AA00341D07)]
+    interface IClassFactory2 : IClassFactory {
+        long GetLicInfo([in] LONG_PTR pLicInfo);
+        long RequestLicKey([in] long dwReserved, [in, out] BSTR *pBstrKey);
+        long CreateInstanceLic([in] LONG_PTR pUnkOuter, [in] LONG_PTR pUnkReserved, [in] UUID *riid, [in] BSTR bstrKey, [in] LONG_PTR ppvObj);
+    }
+
     /* reading a type library */
 
     typedef enum TYPEKIND {

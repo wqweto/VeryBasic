@@ -776,6 +776,9 @@ Public Sub ListTypeMembers(ByVal eType As UcsDataTypeEnum)
             End If
             eType = g_aSymbols(lSymbol).DataType
         Next
+        If FindObjectField(eOuter) <> 0 Then
+            ListTypeMembers g_aSymbols(FindObjectField(eOuter)).DataType
+        End If
     Case ucsKndArray
         ListWords "property", STR_ARRAY_MEMBERS
     Case ucsKndExternal

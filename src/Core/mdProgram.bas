@@ -71,7 +71,7 @@ End Type
 '--- Target is the procedure of the class that this one implements. In the type of a WithEvents variable it is the
 '--- procedure of the event, or its number in a type library. An interface that a class implements has all its methods in
 '--- the order of its table: Target is the number, ParamNames has commas, ArgSize is for x86, with HasStatus the result
-'--- is an HRESULT
+'--- is an HRESULT. MemberId is a negative number from VB_UserMemId, by which COM knows the member
 Public Type UcsMethodType
     Name                As String
     Kind                As UcsMemberEnum
@@ -80,6 +80,7 @@ Public Type UcsMethodType
     IsPublic            As Boolean
     IsDefault           As Boolean
     IsEnumerator        As Boolean
+    MemberId            As Long
     HasStatus           As Boolean
     ArgSize             As Long
     ParamNames          As String
@@ -88,9 +89,11 @@ End Type
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
 '--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
 '--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared.
-'--- Interfaces has the types that a class implements, BaseField is the field that Attribute VB_Base names. IsExposed
-'--- and IsNotCreatable are for the classes of a DLL. IsDirect is set for an interface without IDispatch, FirstMethod is
-'--- the place in its table after the methods that all interfaces have, 0 if no class implements it
+'--- Interfaces has the types that a class implements, BaseField is the field that Attribute VB_Base names, ObjectField
+'--- the one with an object from a type library. In the type of a WithEvents variable BaseField is a type like it, for the
+'--- events of that object. IsExposed and IsNotCreatable are for the classes of a DLL. IsDirect is set for an interface
+'--- without IDispatch, FirstMethod is the place in its table after the methods that all interfaces have, 0 if no class
+'--- implements it
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -113,6 +116,7 @@ Public Type UcsTypeInfo
     Interfaces()        As Long
     InterfaceCount      As Long
     BaseField           As Long
+    ObjectField         As Long
     Initialize          As Long
     Terminate           As Long
     ClassId             As String

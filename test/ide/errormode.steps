@@ -1,0 +1,22 @@
+> open errormode.veb
+> show tool 1
+  New (Ctrl+N)
+> show tool 2
+  Open Folder (Ctrl+Shift+O)
+> show tool 3
+  Import VB6 Project
+> show tool 4
+  Save (Ctrl+S)
+> do run
+> show notice
+  Error 11: Division by zero [handler]
+> do breakunhandled
+> do run
+> show notice
+  Error 11: Division by zero
+> do end
+> do breakall
+> do run
+> show notice
+  Error 11: Division by zero [handler]
+> do end

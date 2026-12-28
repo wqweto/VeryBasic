@@ -110,7 +110,7 @@ Partial Class fMain
         labNotice.Font = Font
         labNotice.BackStyle = vbTransparent
         labNotice.UseMnemonic = False
-        labNotice.Move 8, 6, 100, 16
+        labNotice.Move 8, 5, 100, 22
         For Each vElem In Array("Continue", "Go to Handler", "Ignore This Error")
             Set cmdNotice(lIdx) = AddControl(New CommandButton, "cmdNotice", picNotice, Index:=lIdx)
             cmdNotice(lIdx).Caption = vElem

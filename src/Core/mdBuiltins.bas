@@ -168,6 +168,7 @@ Public Enum UcsBuiltinEnum
     ucsBltBeep
     ucsBltCommand
     ucsBltCreateObject
+    ucsBltCreateClassVar
     ucsBltDeleteSetting
     ucsBltDoEvents
     ucsBltEnviron
@@ -363,6 +364,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Beep", ucsTypNone, ""
     AddBuiltin "Command", ucsTypStr, ""
     AddBuiltin "CreateObject", ucsTypObj, "Class:Str,ServerName:Str="
+    AddBuiltin "CreateClassVar", ucsTypObj, "Str"
     AddBuiltin "DeleteSetting", ucsTypNone, "AppName:Str,Section:Str=,Key:Str="
     AddBuiltin "DoEvents", ucsTypInt, ""
     AddBuiltin "Environ", ucsTypStr, "Var"

@@ -94,7 +94,7 @@ The debugger also has:
 
 - breakpoints with a condition or a hit count, or that only log a message
 - data breakpoints, which stop when a variable changes
-- a stop at the line with an error, even under `On Error Resume Next`, with a list of errors to ignore
+- a stop at the line with an error, even under `On Error Resume Next`, or only at errors that the program does not handle, with a list of errors to ignore
 - Set Next Statement, watches and an Immediate window that can call the functions of the program
 
 ## The IDE
@@ -110,7 +110,7 @@ The debugger also has:
 
 ## Compared to VB6
 
-What works as in VB6: error handling, classes, events and `Implements`, also of interfaces from type libraries, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `RichTextBox` (`Import "std\RichTextLib.veb"`), `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar` (`Import "std\MSComCtl2.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+What works as in VB6: error handling, classes, events and `Implements`, also of interfaces from type libraries, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `RichTextBox` (`Import "std\RichTextLib.veb"`), `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar` (`Import "std\MSComCtl2.veb"`), controls from other OCX files (`Import "std\ActiveX.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
 
 What is new:
 

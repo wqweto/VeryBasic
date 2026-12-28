@@ -1,0 +1,74 @@
+' Methods of IUnknown and IDispatch that a library shows, and a class that takes the place of PropertyBag
+Option Explicit
+
+Import "std\Forms.veb"
+Import Library "TestOpen.tlb"
+
+Private Declare Function MakeNumbers Lib "oleaut32" Alias "SafeArrayCreateVector" (ByVal Kind As Integer, ByVal First As Long, ByVal Count As Long) As Long()
+
+Class cBag
+    Implements ITestBag
+    Private m_sNames    As String
+
+    Private Function ITestBag_ReadProperty(ByVal Name As String, Optional ByVal DefaultValue As Variant) As Variant
+        ITestBag_ReadProperty = "own " & Name & " " & IsMissing(DefaultValue)
+    End Function
+
+    Private Sub ITestBag_WriteProperty(ByVal Name As String, ByVal Value As Variant, Optional ByVal DefaultValue As Variant)
+        m_sNames = m_sNames & Name & "=" & Value & ";"
+    End Sub
+
+    Private Property Get ITestBag_Contents() As Variant
+        ITestBag_Contents = m_sNames
+    End Property
+
+    Private Property Let ITestBag_Contents(ByVal RHS As Variant)
+        m_sNames = RHS
+    End Property
+End Class
+
+Class cItem
+    Public Name         As String
+
+    Public Sub Go()
+    End Sub
+End Class
+
+Private Function pvMakeBag() As PropertyBag
+    Set pvMakeBag = New cBag
+End Function
+
+Sub Main()
+    Dim oItem           As cItem
+    Dim pUnknown        As ITestUnknown
+    Dim pDispatch       As ITestDispatch
+    Dim lCount          As Long
+    Dim sName           As String
+    Dim lpName          As LongPtr
+    Dim aId(0 To 3)     As Long
+    Dim oBag            As PropertyBag
+    Dim aNumbers()      As Long
+
+    Set oItem = New cItem
+    Set pUnknown = oItem
+    lCount = pUnknown.AddRef
+    Console.WriteLine lCount - pUnknown.Release
+    Set pDispatch = oItem
+    sName = "Go"
+    lpName = StrPtr(sName)
+    Console.WriteLine pDispatch.GetIDsOfNames(aId(0), lpName, 1, 0, lCount) & " " & (lCount > 0)
+    sName = "Missing"
+    lpName = StrPtr(sName)
+    Console.WriteLine Hex$(pDispatch.GetIDsOfNames(aId(0), lpName, 1, 0, lCount))
+    Set oBag = pvMakeBag()
+    Console.WriteLine oBag.ReadProperty("one") & " " & oBag.ReadProperty("two", 5) & " " & TypeName(oBag)
+    oBag.WriteProperty "a", 1
+    oBag.WriteProperty "b", 2, 3
+    Console.WriteLine oBag.Contents
+    Set oBag = New PropertyBag
+    oBag.WriteProperty "a", 1
+    Console.WriteLine oBag.ReadProperty("a") & " " & TypeName(oBag)
+    aNumbers = MakeNumbers(vbLong, 2, 3)
+    aNumbers(4) = 7
+    Console.WriteLine LBound(aNumbers) & " " & UBound(aNumbers) & " " & aNumbers(4)
+End Sub

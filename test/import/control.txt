@@ -1,5 +1,4 @@
-control\main.veb created, source files: 2
-ieframe.dll: not imported, ActiveX controls are not supported
-fControl.frm(12): SHDocVwCtl.WebBrowser is not supported, the control webPage is left out
+control\main.veb created, source files: 3
 nothing True 4 19
+webPage 120 False WebBrowser True 0
 exit 0

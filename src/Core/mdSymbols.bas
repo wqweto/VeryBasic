@@ -90,6 +90,8 @@ Private Type UcsTypeDataType
     State               As UcsStateEnum
     IsInterface         As Boolean
     BaseName            As Long
+    ObjectName          As Long
+    IsOpen              As Boolean
 End Type
 
 Public g_uTree                      As UcsSyntaxTree
@@ -1033,12 +1035,14 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             ResolveType = g_aSymbols(lSymbol).DataType
             If IsObjectAlias(ResolveType) Then
                 ResolveType = ucsTypObj
+            ElseIf FindClassAlias(ResolveType) <> 0 Then
+                ResolveType = FindClassAlias(ResolveType)
             End If
-        ElseIf lUnit = 0 Then
+        ElseIf lUnit = 0 Or FindTypeLibrary(GetNameText(lPrefix)) <> 0 Then
             If lPrefix <> 0 Then
                 lLibrary = FindTypeLibrary(GetNameText(lPrefix))
             End If
-            If LCase$(GetNodeName(lNode)) = "iunknown" Then
+            If LCase$(GetNodeName(lNode)) = "iunknown" And lLibrary = 0 Then
                 ResolveType = GetExternalType(STR_IUNKNOWN)
             ElseIf LCase$(GetNodeName(lNode)) = "idispatch" Then
                 ResolveType = ucsTypObj
@@ -1232,26 +1236,100 @@ Public Function IsInterface(ByVal eType As UcsDataTypeEnum) As Boolean
     End If
 End Function
 
-'--- Attribute VB_Base has the name of the field with the object that adds its members to those of the class
+'--- Attribute VB_Base has the name of the field with the object that adds its members to those of the class. A second one
+'--- is for an object from a type library
 Public Sub SetBaseName(ByVal eType As UcsDataTypeEnum, ByVal lName As Long)
-    m_aTypeData(eType).BaseName = lName
+    If m_aTypeData(eType).BaseName = 0 Then
+        m_aTypeData(eType).BaseName = lName
+    Else
+        m_aTypeData(eType).ObjectName = lName
+    End If
 End Sub
+
+'--- the interface of COM that a class stands for, from its Attribute VB_InterfaceId
+Public Sub SetClassId(ByVal eType As UcsDataTypeEnum, sId As String)
+    g_uOutput.Types(eType).ClassId = UCase$(sId)
+End Sub
+
+'--- a class can have more members than those that are declared, they are searched when the program runs
+Public Sub SetOpenClass(ByVal eType As UcsDataTypeEnum, ByVal bValue As Boolean)
+    m_aTypeData(eType).IsOpen = bValue
+End Sub
+
+Public Function IsOpenClass(ByVal eType As UcsDataTypeEnum) As Boolean
+    IsOpenClass = m_aTypeData(eType).IsOpen
+End Function
+
+Public Function FindClassById(sId As String) As UcsDataTypeEnum
+    Dim eType           As UcsDataTypeEnum
+
+    FindClassById = ucsTypNone
+    For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
+        If g_uOutput.Types(eType).Kind = ucsKndClass Then
+            If LenB(sId) <> 0 And g_uOutput.Types(eType).ClassId = UCase$(sId) Then
+                FindClassById = eType
+                Exit For
+            End If
+        End If
+    Next
+End Function
 
 '--- the symbol of this field, 0 if there is none. Before the types of fields are known there is none too
 Public Function FindBaseField(ByVal eType As UcsDataTypeEnum) As Long
+    FindBaseField = pvFindBase(eType, ucsKndClass)
+End Function
+
+'--- the same for the one with an object from a type library
+Public Function FindObjectField(ByVal eType As UcsDataTypeEnum) As Long
+    FindObjectField = pvFindBase(eType, ucsKndExternal)
+End Function
+
+Private Function pvFindBase(ByVal eType As UcsDataTypeEnum, ByVal eKind As UcsTypeKindEnum) As Long
+    Dim lIdx            As Long
+    Dim lName           As Long
     Dim lSymbol         As Long
 
     If GetKind(eType) <> ucsKndClass Then
         Exit Function
-    ElseIf m_aTypeData(eType).BaseName = 0 Then
+    End If
+    For lIdx = 0 To 1
+        lName = IIf(lIdx = 0, m_aTypeData(eType).BaseName, m_aTypeData(eType).ObjectName)
+        If lName = 0 Then
+            Exit For
+        End If
+        lSymbol = FindDeclared(lName, 0, eType)
+        If lSymbol <> 0 Then
+            If g_aSymbols(lSymbol).Kind = ucsSymField And (GetKind(g_aSymbols(lSymbol).DataType) = eKind Or (eKind = ucsKndExternal And g_aSymbols(lSymbol).DataType = ucsTypObj)) And g_aSymbols(lSymbol).DataType <> eType Then
+                pvFindBase = lSymbol
+                Exit For
+            End If
+        End If
+    Next
+End Function
+
+'--- the object from a type library of a class has the member. Names of the class and of its base come before it, those
+'--- that this base takes from others come after it
+Public Function HasObjectMember(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Boolean
+    Dim lField          As Long
+    Dim lBase           As Long
+    Dim uMember         As UcsLibraryMember
+
+    lField = FindObjectField(eType)
+    If lField = 0 Then
+        Exit Function
+    ElseIf g_aSymbols(lField).DataType = ucsTypObj Then
+        '--- known only at run time
+        Exit Function
+    ElseIf IsPublicMember(FindDeclared(lName, 0, eType)) Then
         Exit Function
     End If
-    lSymbol = FindDeclared(m_aTypeData(eType).BaseName, 0, eType)
-    If lSymbol <> 0 Then
-        If g_aSymbols(lSymbol).Kind = ucsSymField And GetKind(g_aSymbols(lSymbol).DataType) = ucsKndClass And g_aSymbols(lSymbol).DataType <> eType Then
-            FindBaseField = lSymbol
+    lBase = FindBaseField(eType)
+    If lBase <> 0 Then
+        If IsBaseMember(FindDeclared(lName, 0, g_aSymbols(lBase).DataType), eType) Then
+            Exit Function
         End If
     End If
+    HasObjectMember = FindLibraryMember(FindTypeByName(g_uOutput.Types(g_aSymbols(lField).DataType).Name), GetNameText(lName), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet, uMember)
 End Function
 
 '--- a public member with the name in the object of this field, or in the one of its own. 0 if there is none
@@ -1319,6 +1397,22 @@ Public Function IsObjectAlias(ByVal eType As UcsDataTypeEnum) As Boolean
     If GetKind(eType) = ucsKndClass Then
         If m_aTypeData(eType).BaseName <> 0 Then
             IsObjectAlias = (LCase$(GetNameText(m_aTypeData(eType).BaseName)) = "object")
+        End If
+    End If
+End Function
+
+'--- the class of the same file that Attribute VB_Base names, for a class that is only another name for it. 0 for others
+Public Function FindClassAlias(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    Dim lSymbol         As Long
+
+    If GetKind(eType) = ucsKndClass Then
+        If m_aTypeData(eType).BaseName <> 0 Then
+            If FindDeclared(m_aTypeData(eType).BaseName, 0, eType) = 0 Then
+                lSymbol = FindTypeSymbol(m_aTypeData(eType).BaseName, Unit:=g_aSymbols(m_aTypeData(eType).Symbol).Unit)
+                If lSymbol <> 0 Then
+                    FindClassAlias = g_aSymbols(lSymbol).DataType
+                End If
+            End If
         End If
     End If
 End Function

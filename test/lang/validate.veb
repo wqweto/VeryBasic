@@ -1,0 +1,133 @@
+' Validate comes before LostFocus, and a control can keep the focus. A tip belongs to the control under the mouse
+Option Explicit
+
+Import "std\Forms.veb"
+
+Private Const WM_MOUSEMOVE As Long = &H200
+
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Class fTest
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents txtOne As TextBox
+    Public WithEvents txtTwo As TextBox
+    Public WithEvents cmdHelp As CommandButton
+    Public lab          As Label
+    Public WithEvents tmr As Timer
+    Private m_bEnds     As Boolean
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set txtOne = Form.AddControl(New TextBox, "txtOne")
+        txtOne.Move 0, 0, 1500, 300
+        txtOne.ToolTipText = "first"
+        Set txtTwo = Form.AddControl(New TextBox, "txtTwo")
+        txtTwo.Move 0, 400, 1500, 300
+        Set cmdHelp = Form.AddControl(New CommandButton, "cmdHelp")
+        cmdHelp.Move 0, 800, 1500, 300
+        cmdHelp.CausesValidation = False
+        Set lab = Form.AddControl(New Label, "lab")
+        lab.Move 0, 1200, 1500, 300
+        lab.ToolTipText = "label"
+        Set tmr = Form.AddControl(New Timer, "tmr")
+        tmr.Interval = 100
+    End Sub
+
+    Private Sub tmr_Timer()
+        tmr.Interval = 0
+        txtTwo.SetFocus
+        Console.WriteLine "active " & ActiveControl.Name
+        cmdHelp.SetFocus
+        Console.WriteLine "active " & ActiveControl.Name
+        txtOne.SetFocus
+        txtOne.Text = "ok"
+        txtTwo.SetFocus
+        Console.WriteLine "active " & ActiveControl.Name
+        txtOne.SetFocus
+        txtOne.Text = vbNullString
+        On Error Resume Next
+        ValidateControls
+        Console.WriteLine Err.Number
+        On Error GoTo 0
+        txtOne.Text = "ok"
+        ValidateControls
+        Call SendMessage(txtOne.hWnd, WM_MOUSEMOVE, 0, &H20002)
+        Console.WriteLine "tip " & GetToolTip()
+        Call SendMessage(txtTwo.hWnd, WM_MOUSEMOVE, 0, &H20002)
+        Console.WriteLine "tip " & GetToolTip()
+        Call SendMessage(hWnd, WM_MOUSEMOVE, 0, (1300 \ Screen.TwipsPerPixelY) * &H10000 + 5)
+        Console.WriteLine "tip " & GetToolTip()
+        m_bEnds = True
+        Forms.Add("fOther").Show
+        Console.WriteLine Forms.Count & " " & Forms(1).Name
+        On Error Resume Next
+        Forms.Add "cNone"
+        Console.WriteLine Err.Number
+        Unload Forms(1)
+        Unload Me
+    End Sub
+
+    Private Sub txtOne_Validate(Cancel As Boolean)
+        Cancel = (LenB(txtOne.Text) = 0)
+        Console.WriteLine "one validate " & Cancel
+    End Sub
+
+    Private Sub txtOne_GotFocus()
+        If Not m_bEnds Then
+            Console.WriteLine "one got"
+        End If
+    End Sub
+
+    Private Sub txtOne_LostFocus()
+        If Not m_bEnds Then
+            Console.WriteLine "one lost"
+        End If
+    End Sub
+
+    Private Sub txtTwo_Validate(Cancel As Boolean)
+        Console.WriteLine "two validate"
+    End Sub
+
+    Private Sub txtTwo_GotFocus()
+        Console.WriteLine "two got"
+    End Sub
+
+    Private Sub cmdHelp_GotFocus()
+        Console.WriteLine "help got"
+    End Sub
+End Class
+
+Class fOther
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
+Class cNone
+    Public X            As Long
+End Class
+
+Sub Main()
+    Dim oForm           As fTest
+
+    Set oForm = New fTest
+    oForm.Show
+    RunForms
+End Sub

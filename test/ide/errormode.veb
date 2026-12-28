@@ -1,0 +1,9 @@
+Sub Main()
+    Dim lZero           As Long
+
+    On Error Resume Next
+    Console.WriteLine 1 \ lZero
+    Console.WriteLine 2 \ lZero
+    On Error GoTo 0
+    Console.WriteLine 3 \ lZero
+End Sub

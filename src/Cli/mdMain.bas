@@ -40,6 +40,11 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+#If Win64 Then
+Private Const STR_PLATFORM              As String = "x64"
+#Else
+Private Const STR_PLATFORM              As String = "x86"
+#End If
 Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [options] [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
                                                     "  run [file] [args]          Runs a program" & vbCrLf & _
@@ -257,7 +262,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Case "help", "--help", "-h"
         WriteOutput STR_USAGE
     Case "version", "--version"
-        WriteOutput "veb " & App.Major & "." & App.Minor & "." & App.Revision & vbCrLf
+        WriteOutput "veb " & App.Major & "." & App.Minor & "." & App.Revision & ", " & STR_PLATFORM & ", " & GetCompilerName() & vbCrLf
     Case vbNullString
         WriteErrorOutput STR_USAGE
         pvRunCommand = ucsExtUsage

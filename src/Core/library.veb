@@ -1,6 +1,7 @@
 '--- The files that veb.exe has inside: the standard library, the headers of the C code and the types of COM. veb res makes library.res from it
 Attribute Res.Icon("VEB") = "..\Cli\veb.ico"
-Attribute Res.String(1) = "App ComctlLib Console ErrObject Forms MSComCtl2 MSComDlg RichTextLib native.h own.h"
+Attribute Res.String(1) = "ActiveX App ComctlLib Console ErrObject Forms MSComCtl2 MSComDlg RichTextLib native.h own.h"
+Attribute Res.CompressedData("ActiveX") = "..\Std\ActiveX.veb"
 Attribute Res.CompressedData("App") = "..\Std\App.veb"
 Attribute Res.CompressedData("ComctlLib") = "..\Std\ComctlLib.veb"
 Attribute Res.CompressedData("Console") = "..\Std\Console.veb"

@@ -1,0 +1,57 @@
+' What VB6 does with objects where a value is expected, and with a property that cannot be set
+Option Explicit
+Class cA
+    Friend Property Get A() As Object
+        Set A = Me
+    End Property
+    Public Sub B()
+        Set A = Me
+    End Sub
+End Class
+Class cN
+    Public X As Long
+End Class
+Class cD
+    Public Sub Default()
+        Attribute Default.VB_UserMemId = 0
+        Console.WriteLine "default called"
+    End Sub
+End Class
+Class cHolder
+    Public Prop As Variant
+    Public Property Let Item(ByVal v As Variant)
+        Console.WriteLine "let " & TypeName(v)
+    End Property
+    Public Property Set Item(ByVal v As Variant)
+        Console.WriteLine "set " & TypeName(v)
+    End Property
+End Class
+Sub Main()
+    Dim o As cA
+    Dim n As cN
+    Dim d As cD
+    Dim h As Object
+    Dim v As Variant
+    Set o = New cA
+    Set n = New cN
+    Set d = New cD
+    Set h = New cHolder
+    On Error Resume Next
+    o.B
+    Console.WriteLine "set " & Err.Number & " " & Err.Description
+    Err.Clear
+    v = IIf(n, 1, 2)
+    Console.WriteLine "iif " & Err.Number & " " & Err.Description
+    Err.Clear
+    h.Item = d
+    Console.WriteLine "late " & Err.Number & " " & Err.Description
+    Err.Clear
+    h.Item = n
+    Console.WriteLine "late2 " & Err.Number & " " & Err.Description
+    Err.Clear
+    h.Prop = d
+    Console.WriteLine "late3 " & Err.Number & " " & Err.Description & " " & TypeName(h.Prop)
+    Err.Clear
+    v = d
+    Console.WriteLine "var " & Err.Number & " " & Err.Description & " " & TypeName(v)
+End Sub

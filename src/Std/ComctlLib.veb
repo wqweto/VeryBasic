@@ -19,6 +19,10 @@ Import Library "stdole2.tlb"
 '=========================================================================
 
 Public Enum ComctlConstants
+    ccOLEDragManual = 0
+    ccOLEDragAutomatic = 1
+    ccOLEDropNone = 0
+    ccOLEDropManual = 1
     ccNone = 0
     ccFlat = 0
     ccFixedSingle = 1
@@ -1809,7 +1813,9 @@ Public Class ImageList
     End Sub
 End Class
 
+'--- VB6 lets a program use members that a tab does not have, which is an error when it runs
 Public Class Tab
+    Attribute VB_Customizable = True
     '=========================================================================
     ' Constants and member variables
     '=========================================================================

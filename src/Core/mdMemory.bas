@@ -235,6 +235,9 @@ Public Sub SetType(ByVal eType As UcsDataTypeEnum, uType As UcsTypeInfo)
         ReDim Preserve g_aTypes(LNG_TYPE_FIRST To 2 * eType) As UcsTypeInfo
     End If
     g_aTypes(eType) = uType
+    If uType.ObjectField <> 0 Then
+        AddDefaultMethods
+    End If
     g_lTypesSerial = g_lTypesSerial + 1
 End Sub
 

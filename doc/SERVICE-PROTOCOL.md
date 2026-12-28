@@ -47,7 +47,7 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `eval` | Depth, expression | Its value as text |
 | `exec` | Depth, statement | |
 | `stopat` | Depth, variable, anything to remove it | The program stops when the variable changes. Its value now |
-| `ignore` | Error number or `all` | Turns it on and off for errors that the program handles |
+| `ignore` | Error number or `all`, for `all` also `on` or `off` | Turns it on and off for errors that the program handles, or sets it |
 | `quit` | | The service ends together with the program |
 
 **Variables** are the number of all of them and a list of (name, type, value, number). The number is for `items`, 0 if there is nothing inside. It is valid until the program goes on or its text changes.

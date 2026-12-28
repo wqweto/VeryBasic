@@ -1,0 +1,16 @@
+args: run base-library.veb
+vb6: no
+--- output
+changed Size
+Tahoma 12 own bold deep tag
+noted
+hidden
+changed Italic
+Tahoma True own bold deep tag cFont
+noted
+Tahoma deep
+12 Font True True False
+Tahoma Tahoma
+changed 2 Underline
+438
+13

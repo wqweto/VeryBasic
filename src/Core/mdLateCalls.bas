@@ -419,6 +419,23 @@ Public Function CallInterface(ByVal lpObject As LongPtr, ByVal lIndex As Long, P
     End If
 End Function
 
+'--- an object from outside knows the name, or it has a default member
+Public Function HasExternalMember(ByVal lpObject As LongPtr, sName As String) As Boolean
+    Dim lpDispatch      As LongPtr
+    Dim aNames(0 To 0)  As LongPtr
+    Dim aIds(0 To 0)    As Long
+
+    HasExternalMember = (LenB(sName) = 0 Or sName = STR_NEWENUM)
+    If Not HasExternalMember Then
+        lpDispatch = QueryDispatch(lpObject)
+        If lpDispatch <> 0 Then
+            aNames(0) = StrPtr(sName)
+            HasExternalMember = (pvGetMemberIds(GetObjectAt(lpDispatch), aNames, 1, aIds) = 0)
+            ReleaseReference lpDispatch
+        End If
+    End If
+End Function
+
 Private Function pvGetMemberIds(oObject As Object, aNames() As LongPtr, ByVal lCount As Long, aIds() As Long) As Long
     Dim aIid(0 To 3)    As Long
 

@@ -79,7 +79,7 @@ Class fMain
     Private Const STR_SECTION           As String = "Ide"
     Private Const STR_NEW_TEXT          As String = "Sub Main()" & vbCrLf & "    Console.WriteLine ""Hello""" & vbCrLf & "End Sub" & vbCrLf
     '--- buttons of the toolbar, a space for a gap
-    Private Const STR_TOOLS             As String = "new open openfolder save saveall | undo redo | run break end restart | into over out | toggle"
+    Private Const STR_TOOLS             As String = "new openfolder import save saveall | undo redo | run break end restart | into over out | toggle"
     Private Const LNG_TOOL              As Long = 32
     Private Const LNG_TOOL_GAP          As Long = 4
     Private Const LNG_TOOL_SEPARATOR    As Long = 9
@@ -130,6 +130,8 @@ Class fMain
     Private m_cPlaces                   As Collection
     Private m_uSettings                 As UcsSettings
     Private m_bX64                      As Boolean
+    '--- the program does not stop at errors that it handles
+    Private m_bUnhandled                As Boolean
 
     '=========================================================================
     ' Properties
@@ -922,6 +924,7 @@ Class fMain
         End If
         m_uSettings = UnpackSettings(GetSetting(STR_APP, STR_SECTION, "Settings", vbNullString))
         m_bX64 = (GetSetting(STR_APP, STR_SECTION, "X64", vbNullString) = "1" And LenB(GetRunnerPath()) <> 0)
+        m_bUnhandled = (GetSetting(STR_APP, STR_SECTION, "Unhandled", vbNullString) = "1")
         pvUnpackBreaks GetSetting(STR_APP, STR_SECTION, "Breakpoints", vbNullString)
         For lIdx = 1 To LNG_MAX_RECENT
             sFile = GetSetting(STR_APP, STR_SECTION, "File" & lIdx, vbNullString)
@@ -966,6 +969,7 @@ Class fMain
         SaveSetting STR_APP, STR_SECTION, "Settings", PackSettings(m_uSettings)
         SaveSetting STR_APP, STR_SECTION, "Breakpoints", pvPackBreaks()
         SaveSetting STR_APP, STR_SECTION, "X64", CStr(Abs(m_bX64))
+        SaveSetting STR_APP, STR_SECTION, "Unhandled", CStr(Abs(m_bUnhandled))
         lMaximized = Abs(WindowState = vbMaximized)
         If WindowState <> vbNormal Then
             WindowState = vbNormal
@@ -1077,7 +1081,7 @@ Class fMain
                     End If
                 ElseIf LenB(sName) <> 0 Then
                     mnuItem(lIdx).Enabled = IsReady(sName)
-                    mnuItem(lIdx).Checked = (sName = "x64" And m_bX64)
+                    mnuItem(lIdx).Checked = ((sName = "x64" And m_bX64) Or (sName = "breakall" And Not m_bUnhandled) Or (sName = "breakunhandled" And m_bUnhandled))
                     If sName = "run" Then
                         mnuItem(lIdx).Caption = IIf(m_eState = ucsSteStopped, "&Continue", "&Start") & vbTab & "F5"
                     End If

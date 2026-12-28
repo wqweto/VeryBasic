@@ -36,9 +36,9 @@ Private Const STR_NO_CONTROL            As String = "%1 is not supported, the co
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
 '--- have no meaning here, or are not needed to show the control
-Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hasdc helpcontextid hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hasdc hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowlist windowless "
 '--- what a form gives to each control, everything else belongs to the user control itself
-Private Const STR_EXTENDER              As String = " align cancel default tabindex tabstop tag tooltiptext visible "
+Private Const STR_EXTENDER              As String = " align cancel causesvalidation default helpcontextid tabindex tabstop tag tooltiptext visible whatsthishelpid "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
 Private Const LNG_BYTES_IN_LINE         As Long = 40
 Private Const LNG_TEXT_IN_LINE          As Long = 200
@@ -83,10 +83,12 @@ Private Type UcsControlType
     Parent              As Long
     Index               As Long
     IsUser              As Boolean
+    IsHosted            As Boolean
     IsMissing           As Boolean
 End Type
 
-'--- Value is as in the file. Group is the path of the property that it is a part of
+'--- Value is as in the file. Group is the path of the property that it is a part of. IsOwn is for a property of the control
+'--- with the same name as one that the form gives
 Private Type UcsPropertyType
     Control             As Long
     Group               As String
@@ -94,6 +96,7 @@ Private Type UcsPropertyType
     Name                As String
     Value               As String
     Comment             As String
+    IsOwn               As Boolean
     Line                As Long
 End Type
 
@@ -106,6 +109,7 @@ Private m_cConstants                As Collection
 Private m_cNotes                    As Collection
 Private m_sFile                     As String
 Private m_sProject                  As String
+Private m_sControls                 As String
 Private m_sDataFile                 As String
 Private m_baData()                  As Byte
 Private m_sBase                     As String
@@ -116,8 +120,9 @@ Private m_sMembers                  As String
 ' Functions
 '=========================================================================
 
-'--- sHeader is the file up to its first Attribute. Returns the text of the designer part, empty for other files
-Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, cNotes As Collection) As String
+'--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair.
+'--- Returns the text of the designer part, empty for other files
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, cNotes As Collection) As String
     pvParseHeader sHeader
     If m_lControls = 0 Then
         Exit Function
@@ -131,6 +136,7 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     End If
     pvReadLibrary
     m_sProject = LCase$(sProject)
+    m_sControls = sControls
     m_sDataFile = vbNullString
     Set m_cCode = New Collection
     Set m_cConstants = New Collection
@@ -315,6 +321,7 @@ Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As 
         .Group = sGroup
         .GroupId = sGroupId
         .Name = Replace(sName, "Object.", vbNullString)
+        .IsOwn = (.Name <> sName)
         .Value = RTrim$(Left$(sValue, lEnd - 1))
         .Comment = Trim$(Mid$(sValue, lEnd + 1))
         .Line = lLine
@@ -330,7 +337,11 @@ Private Sub pvFindMissing()
 
     For lIdx = 2 To m_lControls
         With m_aControls(lIdx)
-            .IsUser = (LCase$(.Library) = m_sProject)
+            .IsHosted = (LenB(FindPair(m_sControls, .Library)) <> 0)
+            .IsUser = (LCase$(.Library) = m_sProject Or .IsHosted)
+            If .IsHosted Then
+                .ClassName = FindPair(m_sControls, .Library) & "." & .ClassName
+            End If
             If m_aControls(.Parent).IsMissing Then
                 .IsMissing = True
             ElseIf Not .IsUser And InStr(m_sMembers, "|" & LCase$(.ClassName) & ".library=" & FindPair(STR_LIBRARIES, .Library) & "|") = 0 Then
@@ -684,8 +695,10 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
     End If
     sName = " " & LCase$(m_aProperties(lProperty).Name) & " "
     sClass = LCase$(m_aControls(lControl).ClassName)
-    If InStr(" index left top width height ", sName) <> 0 And lControl <> 1 Then
+    If InStr(" index left top width height ", sName) <> 0 And lControl <> 1 And Not m_aProperties(lProperty).IsOwn Then
         '--- written with the control
+    ElseIf m_aControls(lControl).IsHosted And (InStr(STR_EXTENDER, sName) = 0 Or m_aProperties(lProperty).IsOwn) Then
+        pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
     ElseIf InStr(STR_SCALE, sName) <> 0 And (lControl = 1 Or sClass = "picturebox") Then
         '--- written after the controls on it
     ElseIf lControl = 1 And m_sBase = "UserControl" And InStr(" clientleft clienttop ", sName) <> 0 Then
@@ -732,6 +745,14 @@ Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional By
                 '--- a text whose size has 4 bytes
                 If pvDecodeText(lOffset + 4, pvReadNumber(lOffset, 4), sText) Then
                     pvAddCode Indent, sTarget & pvGetTextConstant(sText)
+                Else
+                    pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
+                End If
+            ElseIf m_aControls(.Control).IsHosted Then
+                '--- the control reads it itself, the size is in front
+                lSize = pvReadNumber(lOffset, 4)
+                If lOffset + 4 + lSize <= UBound(m_baData) + 1 Then
+                    pvAddCode Indent, Replace(sTarget, ".StoreProperty ", ".StoreData ") & pvAddBytes(lProperty, lOffset, 4 + lSize)
                 Else
                     pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
                 End If
@@ -1001,7 +1022,7 @@ Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVa
     Dim lByte           As Long
 
     With m_aControls(m_aProperties(lProperty).Control)
-        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & m_aProperties(lProperty).Name
+        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & Replace(Replace(m_aProperties(lProperty).Name, "(", "_"), ")", vbNullString)
     End With
     Set cLines = New Collection
     cLines.Add STR_INDENT & "Private Const " & pvAddBytes & "() As Byte = Array( _"

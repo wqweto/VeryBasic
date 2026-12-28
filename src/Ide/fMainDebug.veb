@@ -104,6 +104,12 @@ Partial Class fMain
             pvSetNext
         Case "shownext"
             pvShowCall 0
+        Case "breakall", "breakunhandled"
+            m_bUnhandled = (sName = "breakunhandled")
+            If m_eState <> ucsSteEdit Then
+                pvSendErrorMode
+            End If
+            pvShowStatus "The program stops at " & IIf(m_bUnhandled, "errors that it does not handle", "all errors")
         End Select
     End Sub
 
@@ -152,6 +158,10 @@ Partial Class fMain
         pvShowStatus "Programs run with " & IIf(m_bX64, "64", "32") & " bits"
     End Sub
 
+    Private Sub pvSendErrorMode()
+        m_oService.Post vbNullString, "ignore", "all", IIf(m_bUnhandled, "on", "off")
+    End Sub
+
     '--- the new one gets everything again
     Private Sub pvStartService()
         Dim oDoc            As Document
@@ -183,6 +193,7 @@ Partial Class fMain
         lField = pvReadCalls(Fields, 5)
         If m_eState = ucsSteStarting Then
             pvSendAllBreaks
+            pvSendErrorMode
             If LenB(m_sAfterStart) <> 0 Then
                 m_oService.Post "go", "go", m_sAfterStart, m_sAfterFile, m_lAfterLine, "first"
                 Exit Sub

@@ -1,0 +1,20 @@
+args: run active-x.veb
+vb6: no
+leaks: no
+--- output
+txt TextBox
+web WebBrowser
+tmr Timer
+web 3000 True True True
+complete about:blank 4
+test 0 web WebBrowser True
+txt validate
+got
+2505 True
+web validate
+lost
+webNew False WebBrowser
+event 2 URL about:blank
+True
+end
+800401F3

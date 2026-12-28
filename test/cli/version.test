@@ -1,5 +1,6 @@
 args: version
 self: no
 native: no
+x64: no
 --- output
-veb 0.1.0
+veb 0.1.0, x86, Visual Basic 6.0

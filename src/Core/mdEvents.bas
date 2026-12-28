@@ -33,17 +33,22 @@ Private Const STR_IID_CONTAINER         As String = "{B196B284-BAB4-101A-B69C-00
 Private Const LNG_FIND_CONNECTION_POINT As Long = 4
 Private Const LNG_ADVISE                As Long = 5
 Private Const LNG_UNADVISE              As Long = 6
-'--- places in a sink: the address of its methods, references, type of the variable or 0 when it is disconnected, owner
+'--- places in a sink: the address of its methods, references, type of the variable or 0 when it is disconnected, owner,
+'--- 1 for an element of an array and its index
 #If Win64 Then
 Private Const LNG_SINK_REFERENCES       As Long = 2
 Private Const LNG_SINK_TYPE             As Long = 3
 Private Const LNG_SINK_OWNER            As Long = 4
-Private Const LNG_SINK_SIZE             As Long = 24
+Private Const LNG_SINK_ELEMENT          As Long = 6
+Private Const LNG_SINK_INDEX            As Long = 7
+Private Const LNG_SINK_SIZE             As Long = 32
 #Else
 Private Const LNG_SINK_REFERENCES       As Long = 1
 Private Const LNG_SINK_TYPE             As Long = 2
 Private Const LNG_SINK_OWNER            As Long = 3
-Private Const LNG_SINK_SIZE             As Long = 16
+Private Const LNG_SINK_ELEMENT          As Long = 4
+Private Const LNG_SINK_INDEX            As Long = 5
+Private Const LNG_SINK_SIZE             As Long = 24
 #End If
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
@@ -150,6 +155,12 @@ Public Function ConnectSink(ByVal eType As UcsDataTypeEnum, ByVal lpOwner As Lon
         ReDim Preserve m_aConnections(1 To 2 * m_lConnections) As UcsConnectionType
     End If
     m_aConnections(m_lConnections) = uConnection
+    If LenB(g_aTypes(eType).InterfaceId) = 0 And g_aTypes(eType).BaseField <> 0 Then
+        '--- the events of an object from a type library that the class adds to its own
+        If GetLibraryObject(lpObject) <> 0 Then
+            ConnectSink = ConnectSink(g_aTypes(eType).BaseField, lpOwner, lpVariable, GetLibraryObject(lpObject), IsElement:=IsElement, Index:=Index)
+        End If
+    End If
 End Function
 
 '--- after an edit a variable with another type has the value of the old one
@@ -185,10 +196,9 @@ End Function
 Public Sub DisconnectSink(ByVal lpVariable As LongPtr)
     Dim lIdx            As Long
 
-    For lIdx = 1 To m_lConnections
+    For lIdx = m_lConnections To 1 Step -1
         If m_aConnections(lIdx).Variable = lpVariable Then
             pvDisconnect lIdx
-            Exit For
         End If
     Next
 End Sub
@@ -301,6 +311,8 @@ Private Function pvAdvise(uConnection As UcsConnectionType) As Boolean
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_REFERENCES) = 1
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_TYPE) = uConnection.DataType
         g_uMem.Pointers(uConnection.Sink \ 4 + LNG_SINK_OWNER) = uConnection.Owner
+        g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_ELEMENT) = Abs(uConnection.IsElement)
+        g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_INDEX) = uConnection.Index
         pvAdvise = (CallInterface(uConnection.Point, LNG_ADVISE, uConnection.Sink, VarPtr(uConnection.Cookie)) = S_OK)
         If Not pvAdvise Then
             CallInterface uConnection.Point, IDX_RELEASE
@@ -382,7 +394,7 @@ Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal 
     End If
     If lMethod = 0 Then
         pvInvoke = DISP_E_MEMBERNOTFOUND
-    ElseIf HandleEvent(g_aTypes(eType).Methods(lMethod).Procedure, g_uMem.Pointers(lpThis \ 4 + LNG_SINK_OWNER), lpParams) <> ucsErrNone Then
+    ElseIf HandleEvent(g_aTypes(eType).Methods(lMethod).Procedure, g_uMem.Pointers(lpThis \ 4 + LNG_SINK_OWNER), lpParams, HasIndex:=(g_uMem.Longs(lpThis \ 4 + LNG_SINK_ELEMENT) <> 0), Index:=g_uMem.Longs(lpThis \ 4 + LNG_SINK_INDEX)) <> ucsErrNone Then
         pvInvoke = E_FAIL
     End If
 End Function

@@ -47,6 +47,22 @@ typedef vb_u4 vb_uptr;
 #define VB_SLOT 16
 #define VB_VARIANT 16
 #endif
+/* the compiler tells its version, veb build finds this text in the object file. See mdBuild.pvAddCompilerName */
+#define VB_TEXT2(x) #x
+#define VB_TEXT(x) VB_TEXT2(x)
+#if defined(__TINYC__)
+#define VB_COMPILER "TinyCC " VB_TEXT(__TINYC__)
+#elif defined(__clang__)
+#define VB_COMPILER "Clang " VB_TEXT(__clang_major__) "." VB_TEXT(__clang_minor__) "." VB_TEXT(__clang_patchlevel__)
+#elif defined(__GNUC__)
+#define VB_COMPILER "GCC " VB_TEXT(__GNUC__) "." VB_TEXT(__GNUC_MINOR__) "." VB_TEXT(__GNUC_PATCHLEVEL__)
+#elif defined(__POCC__)
+#define VB_COMPILER "Pelles C " VB_TEXT(__POCC__)
+#else
+#define VB_COMPILER "Visual C++ " VB_TEXT(_MSC_FULL_VER)
+#endif
+extern const char vb_compiler[];
+const char vb_compiler[] = "@compiler:" VB_COMPILER;
 #define VB_NEXT -1
 #define VB_ERR_OVERFLOW 6
 #define VB_ERR_SUBSCRIPT 9

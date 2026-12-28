@@ -12,6 +12,7 @@ Attribute VB_Name = "VB"
 Option Explicit
 DefObj A-Z
 
+Import "std\ActiveX.veb"
 Import Library "stdole2.tlb"
 
 '=========================================================================
@@ -406,6 +407,13 @@ Public Enum StartUpPositionConstants
     vbStartUpWindowsDefault = 3
 End Enum
 
+Public Enum HitResultConstants
+    vbHitResultOutside = 0
+    vbHitResultTransparent = 1
+    vbHitResultClose = 2
+    vbHitResultHit = 3
+End Enum
+
 Public Enum PaletteModeConstants
     vbPaletteModeHalftone = 0
     vbPaletteModeUseZOrder = 1
@@ -570,6 +578,7 @@ Private Const WS_CLIPSIBLINGS               As Long = &H4000000
 Private Const WS_VISIBLE                    As Long = &H10000000
 Private Const WS_CHILD                      As Long = &H40000000
 Private Const WS_POPUP                      As Long = &H80000000
+Private Const WS_EX_TOPMOST                 As Long = &H8
 '--- extended window styles
 Private Const WS_EX_DLGMODALFRAME           As Long = &H1
 Private Const WS_EX_TOOLWINDOW              As Long = &H80
@@ -595,6 +604,15 @@ Private Const SWP_NOMOVE                    As Long = &H2
 Private Const SWP_NOZORDER                  As Long = &H4
 Private Const SWP_NOACTIVATE                As Long = &H10
 Private Const SWP_FRAMECHANGED              As Long = &H20
+'--- parents of windows
+Private Const GA_PARENT                     As Long = 1
+'--- messages and styles of a window for tips
+Private Const TTS_ALWAYSTIP                 As Long = &H1
+Private Const TTS_NOPREFIX                  As Long = &H2
+Private Const TTM_RELAYEVENT                As Long = &H407
+Private Const TTM_POP                       As Long = &H41C
+Private Const TTM_ADDTOOL                   As Long = &H432
+Private Const TTM_DELTOOL                   As Long = &H433
 '--- places in the order of windows
 Private Const HWND_TOP                      As Long = 0
 Private Const HWND_BOTTOM                   As Long = 1
@@ -602,6 +620,7 @@ Private Const HWND_BOTTOM                   As Long = 1
 Private Const WM_SIZE                       As Long = &H5
 Private Const WM_ACTIVATE                   As Long = &H6
 Private Const WM_SETFOCUS                   As Long = &H7
+Private Const WM_DESTROY                    As Long = &H2
 Private Const WM_KILLFOCUS                  As Long = &H8
 Private Const WM_PAINT                      As Long = &HF
 Private Const WM_CLOSE                      As Long = &H10
@@ -611,6 +630,7 @@ Private Const WM_SETFONT                    As Long = &H30
 Private Const WM_DRAWITEM                   As Long = &H2B
 Private Const WM_NOTIFY                     As Long = &H4E
 Private Const WM_SETICON                    As Long = &H80
+Private Const WM_NCHITTEST                  As Long = &H84
 Private Const WM_NCDESTROY                  As Long = &H82
 Private Const WM_KEYDOWN                    As Long = &H100
 Private Const WM_KEYUP                      As Long = &H101
@@ -618,6 +638,7 @@ Private Const WM_CHAR                       As Long = &H102
 Private Const WM_SYSKEYDOWN                 As Long = &H104
 Private Const WM_SYSKEYUP                   As Long = &H105
 Private Const WM_SYSCHAR                    As Long = &H106
+Private Const WM_KEYLAST                    As Long = &H109
 Private Const WM_COMMAND                    As Long = &H111
 Private Const WM_TIMER                      As Long = &H113
 Private Const WM_HSCROLL                    As Long = &H114
@@ -641,6 +662,7 @@ Private Const WM_MBUTTONDBLCLK              As Long = &H209
 Private Const WM_CAPTURECHANGED             As Long = &H215
 Private Const WM_DROPFILES                  As Long = &H233
 '--- parts of a window
+Private Const HTTRANSPARENT                 As Long = -1
 Private Const HTCLIENT                      As Long = 1
 '--- mouse keys
 Private Const MK_LBUTTON                    As Long = &H1
@@ -913,6 +935,7 @@ Private Declare Function FindClose Lib "kernel32" (ByVal hFindFile As LongPtr) A
 Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (ByVal lpFileName As String, lpFindFileData As WIN32_FIND_DATA) As LongPtr
 Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, lpFindFileData As WIN32_FIND_DATA) As Long
 Private Declare Function GetActiveWindow Lib "user32" () As LongPtr
+Private Declare Function GetAncestor Lib "user32" (ByVal hWnd As LongPtr, ByVal gaFlags As Long) As LongPtr
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetClipboardData Lib "user32" (ByVal wFormat As Long) As LongPtr
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
@@ -969,6 +992,7 @@ Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hD
 Private Declare Function RemoveProp Lib "user32" Alias "RemovePropW" (ByVal hWnd As LongPtr, ByVal lpString As String) As LongPtr
 Private Declare Function RoundRect Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long) As Long
 Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function SendMessageText Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As String) As LongPtr
 Private Declare Function SetBkColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
@@ -1089,6 +1113,16 @@ Private Type PICTDESC
     Reserved            As Long
 End Type
 
+Private Type TOOLINFO
+    cbSize              As Long
+    uFlags              As Long
+    hWnd                As LongPtr
+    uId                 As LongPtr
+    Rect                As RECT
+    hInst               As LongPtr
+    lpszText            As LongPtr
+End Type
+
 Private Type NMHDR
     hWndFrom            As LongPtr
     idFrom              As LongPtr
@@ -1165,8 +1199,8 @@ Private Const ERR_READ_ONLY         As Long = 383
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
 Private Const ERR_NO_DEVICE         As Long = 68
-Private Const ERR_NO_CLASS          As Long = &H800401F3
 Private Const ERR_DESIGN_TIME       As Long = 362
+Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
@@ -1215,6 +1249,17 @@ Private m_lModals                   As Long
 '--- the key that moved the focus, its WM_CHAR and WM_KEYUP are not for the control
 Private m_lSkipChar                 As Long
 Private m_lSkipKey                  As Long
+'--- the control of another library that has the focus
+Private m_oFocusHost                As ControlBase
+Private m_hHostFocus                As LongPtr
+'--- the control that did not let the focus go, until it has it again
+Private m_oKeeper                   As ControlBase
+Private m_bKeepsFocus               As Boolean
+'--- the window with the text for the control under the mouse
+Private m_hTip                      As LongPtr
+Private m_uTip                      As TOOLINFO
+Private m_oTipControl               As ControlBase
+Private m_sTipText                  As String
 '--- the scale of controls that are not on a form yet
 Private m_oTwips                    As ControlBase
 
@@ -1435,8 +1480,90 @@ Public Sub RunForms()
 End Sub
 
 Private Sub pvHandleMessage(uMsg As MSG)
+    If uMsg.Message >= WM_KEYDOWN And uMsg.Message <= WM_KEYLAST Then
+        If pvTranslateHost(uMsg) Then
+            Exit Sub
+        End If
+    End If
     Call TranslateMessage(uMsg)
     Call DispatchMessage(uMsg)
+    pvTrackHost
+End Sub
+
+'--- a key for a control of another library. It can use the key itself, the form gets the others as from its own controls
+Private Function pvTranslateHost(uMsg As MSG) As Boolean
+    Dim oHost           As ControlBase
+    Dim nKey            As Integer
+
+    Set oHost = pvFindOuter(uMsg.hWnd)
+    If oHost Is Nothing Then
+        Exit Function
+    ElseIf Not oHost.frIsHost Then
+        Exit Function
+    End If
+    pvTranslateHost = oHost.frTranslate(VarPtr(uMsg))
+    If Not pvTranslateHost And (uMsg.Message = WM_KEYDOWN Or uMsg.Message = WM_SYSKEYDOWN Or uMsg.Message = WM_KEYUP) Then
+        nKey = CInt(uMsg.wParam)
+        pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, vbNullString, nKey, pvGetShift()) Or nKey = 0
+    ElseIf Not pvTranslateHost And uMsg.Message = WM_SYSCHAR Then
+        pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, UCase$(ChrW$(CLng(uMsg.wParam))), 0, 0)
+    End If
+End Function
+
+'--- the control around a window that can belong to another library, Nothing if there is none
+Private Function pvFindOuter(ByVal hWnd As LongPtr) As ControlBase
+    Do While hWnd <> 0
+        Set pvFindOuter = pvFindControl(hWnd)
+        If Not pvFindOuter Is Nothing Then
+            Exit Do
+        End If
+        hWnd = GetAncestor(hWnd, GA_PARENT)
+    Loop
+End Function
+
+'--- a control of another library does not always tell about the focus
+Public Sub TrackHostFocus()
+    pvTrackHost
+End Sub
+
+Private Sub pvTrackHost()
+    Dim oHost           As ControlBase
+    Dim oOld            As ControlBase
+
+    Set oHost = pvFindOuter(GetFocus())
+    If Not oHost Is Nothing Then
+        If Not oHost.frIsHost Then
+            Set oHost = Nothing
+        End If
+    End If
+    If Not oHost Is m_oFocusHost Then
+        Set oOld = m_oFocusHost
+        If Not oOld Is Nothing Then
+            If Not oOld.frLetGo(GetFocus()) Then
+                m_bKeepsFocus = True
+                Call SetFocusTo(m_hHostFocus)
+                m_bKeepsFocus = False
+                Exit Sub
+            End If
+        End If
+        Set m_oFocusHost = oHost
+        If Not oOld Is Nothing Then
+            oOld.frRaiseHostFocus False
+        End If
+        If Not oHost Is Nothing Then
+            oHost.frRaiseHostFocus True
+        End If
+    End If
+    If Not oHost Is Nothing Then
+        m_hHostFocus = GetFocus()
+    End If
+End Sub
+
+Private Sub pvKeepFocus()
+    m_bKeepsFocus = True
+    Call SetFocusTo(m_oKeeper.hWnd)
+    m_bKeepsFocus = False
+    Set m_oKeeper = Nothing
 End Sub
 
 Private Function pvGetForms() As Collection
@@ -1466,11 +1593,77 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
         Exit Function
     End If
     m_lDepth = m_lDepth + 1
+    If wMsg >= WM_MOUSEMOVE And wMsg <= WM_MBUTTONUP Then
+        pvTrackTip oControl, hWnd, wMsg, wParam, lParam
+    End If
     pvWindowProc = oControl.frHandleMessage(hWnd, wMsg, wParam, lParam)
     m_lDepth = m_lDepth - 1
     If m_lDepth = 0 Then
         Set m_cUnloaded = Nothing
     End If
+End Function
+
+'--- there is one window for the texts of ToolTipText, which knows only the control under the mouse
+Private Sub pvTrackTip(oControl As ControlBase, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr)
+    Dim oTarget         As ControlBase
+    Dim uMsg            As MSG
+
+    Set oTarget = oControl.frFindAt(pvGetLow(lParam), pvGetHigh(lParam))
+    If oTarget.ToolTipText <> m_sTipText Or m_uTip.hWnd <> hWnd Or Not oTarget Is m_oTipControl Then
+        pvSetTip oTarget, hWnd
+    End If
+    If LenB(m_sTipText) <> 0 Then
+        uMsg.hWnd = hWnd
+        uMsg.Message = wMsg
+        uMsg.wParam = wParam
+        uMsg.lParam = lParam
+        Call SendMessage(m_hTip, TTM_RELAYEVENT, 0, VarPtr(uMsg))
+    End If
+End Sub
+
+Private Sub pvSetTip(oTarget As ControlBase, ByVal hWnd As LongPtr)
+    Dim uRect           As RECT
+
+    If m_hTip = 0 And LenB(oTarget.ToolTipText) = 0 Then
+        Exit Sub
+    ElseIf m_hTip <> 0 Then
+        Call SendMessage(m_hTip, TTM_POP, 0, 0)
+        Call SendMessage(m_hTip, TTM_DELTOOL, 0, VarPtr(m_uTip))
+    Else
+        m_hTip = CreateWindowEx(WS_EX_TOPMOST, "tooltips_class32", vbNullString, WS_POPUP Or TTS_ALWAYSTIP Or TTS_NOPREFIX, 0, 0, 0, 0, 0, 0, App.hInstance, 0)
+    End If
+    Set m_oTipControl = oTarget
+    m_sTipText = oTarget.ToolTipText
+    Call GetClientRect(hWnd, uRect)
+    If oTarget.frKind = ucsCtkGraphic Then
+        uRect.Left = oTarget.frLeft
+        uRect.Top = oTarget.frTopEdge
+        uRect.Right = uRect.Left + oTarget.frWidth
+        uRect.Bottom = uRect.Top + oTarget.frHeight
+    End If
+    '--- without a field that older versions of Windows do not know
+    m_uTip.cbSize = LenB(m_uTip)
+    m_uTip.hWnd = hWnd
+    m_uTip.uId = 1
+    m_uTip.Rect = uRect
+    m_uTip.lpszText = StrPtr(m_sTipText)
+    If LenB(m_sTipText) <> 0 Then
+        Call SendMessage(m_hTip, TTM_ADDTOOL, 0, VarPtr(m_uTip))
+    End If
+End Sub
+
+Private Sub pvRemoveTip()
+    Set m_oTipControl = Nothing
+    m_sTipText = vbNullString
+    If m_hTip <> 0 Then
+        Call DestroyWindow(m_hTip)
+        m_hTip = 0
+    End If
+End Sub
+
+'--- the text that is shown when the mouse rests here, for tests
+Public Function GetToolTip() As String
+    GetToolTip = m_sTipText
 End Function
 
 '--- a control that was made in the hidden window still thinks that it is there
@@ -1509,6 +1702,9 @@ Private Sub pvRemoveSlot(lSlot As Long)
         Set m_aSlots(lSlot) = Nothing
         lSlot = 0
         m_lSlots = m_lSlots - 1
+        If m_lSlots = 0 Then
+            pvRemoveTip
+        End If
         If m_lSlots = 0 And m_hParking <> 0 Then
             Call DestroyWindow(m_hParking)
             m_hParking = 0
@@ -1954,9 +2150,13 @@ Public Class ControlBase
     Public Event KeyPress(KeyAscii As Integer)
     Public Event KeyUp(KeyCode As Integer, Shift As Integer)
     Public Event LostFocus()
+    '--- before the focus goes to a control with CausesValidation, Cancel keeps it
+    Public Event Validate(Cancel As Boolean)
     Public Event MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    '--- any event of a control of another library that the program has added when it runs
+    Public Event ObjectEvent(Info As EventInfo)
     Public Event DragDrop(Source As Control, X As Single, Y As Single)
     Public Event DragOver(Source As Control, X As Single, Y As Single, State As Integer)
     Public Event OLEDragDrop(Data As DataObject, Effect As Long, Button As Integer, Shift As Integer, X As Single, Y As Single)
@@ -1980,6 +2180,10 @@ Public Class ControlBase
     '--- what a control tells its container
     Public Event BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
     Public Event BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
+    '--- for a control of another library: its window is going to be destroyed, it can use a key, it gets the focus
+    Public Event BaseRelease()
+    Public Event BaseTranslate(ByVal lpMessage As LongPtr, Handled As Boolean)
+    Public Event BaseActivate()
     '--- the background of a window with bErase, then the rest. For a control without a window Left and Top are its place
     Public Event BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
 
@@ -2006,6 +2210,11 @@ Public Class ControlBase
     Private m_lIndex                    As Long
     Private m_bIsElement                As Boolean
     Private m_bIsDefault                As Boolean
+    Private m_bIsCancel                 As Boolean
+    Private m_bValidates                As Boolean
+    '--- the control inside the window is from another library
+    Private m_bIsHost                   As Boolean
+    Private m_oObject                   As Object
     Private m_eDropMode                 As OLEDropConstants
     Private m_eDragMode                 As OLEDragConstants
     Private m_eDragStart                As DragModeConstants
@@ -2239,6 +2448,40 @@ Public Class ControlBase
 
     Public Property Let TabStop(ByVal bValue As Boolean)
         m_bTabStop = bValue
+    End Property
+
+    '--- Enter and Escape use it from other controls
+    Public Property Get Default() As Boolean
+        Default = m_bIsDefault
+    End Property
+
+    Public Property Let Default(ByVal bValue As Boolean)
+        m_bIsDefault = bValue
+    End Property
+
+    Public Property Get Cancel() As Boolean
+        Cancel = m_bIsCancel
+    End Property
+
+    Public Property Let Cancel(ByVal bValue As Boolean)
+        m_bIsCancel = bValue
+    End Property
+
+    '--- the control that loses the focus to this one gets the event Validate
+    Public Property Get CausesValidation() As Boolean
+        CausesValidation = m_bValidates
+    End Property
+
+    Public Property Let CausesValidation(ByVal bValue As Boolean)
+        m_bValidates = bValue
+    End Property
+
+    '--- the control without what the form gives to it
+    Public Property Get Object() As Object
+        Set Object = m_oObject
+        If m_oObject Is Nothing Then
+            Set Object = frGetOwner()
+        End If
     End Property
 
     Public Property Get BackColor() As Long
@@ -2745,13 +2988,35 @@ Public Class ControlBase
         frSlot = m_lSlot
     End Property
 
-    Friend Property Get frIsDefault() As Boolean
-        frIsDefault = m_bIsDefault
+    '--- a control of another library is in the window of this one
+    Friend Sub frSetHost(oObject As Object)
+        m_bIsHost = True
+        Set m_oObject = oObject
+    End Sub
+
+    Friend Property Get frIsHost() As Boolean
+        frIsHost = m_bIsHost
     End Property
 
-    Friend Property Let frIsDefault(ByVal bValue As Boolean)
-        m_bIsDefault = bValue
-    End Property
+    Friend Sub frRaiseObjectEvent(oInfo As EventInfo)
+        RaiseEvent ObjectEvent(oInfo)
+    End Sub
+
+    Friend Function frTranslate(ByVal lpMessage As LongPtr) As Boolean
+        RaiseEvent BaseTranslate(lpMessage, frTranslate)
+    End Function
+
+    '--- the focus is on a window inside
+    Friend Sub frRaiseHostFocus(ByVal bSet As Boolean)
+        If bSet Then
+            frMakeActive
+            frRaiseFocus True, 0
+            RaiseEvent GotFocus
+        Else
+            RaiseEvent LostFocus
+            frRaiseFocus False, 0
+        End If
+    End Sub
 
     Friend Property Get frIsReady() As Boolean
         frIsReady = m_bReady
@@ -2797,6 +3062,8 @@ Public Class ControlBase
 
         If m_hWnd <> 0 Then
             Call DestroyWindow(m_hWnd)
+        ElseIf m_bIsHost Then
+            RaiseEvent BaseRelease
         End If
         For Each oChild In m_cChildren
             oChild.frClear
@@ -2810,6 +3077,7 @@ Public Class ControlBase
         Set m_oTop = Nothing
         Set m_oActive = Nothing
         Set m_oCapture = Nothing
+        Set m_oObject = Nothing
         m_bReady = False
         m_bStarted = False
         m_bNeedsLoad = False
@@ -3261,7 +3529,11 @@ Public Class ControlBase
                 pvPaint
                 bHandled = True
             End If
-        Case WM_SIZE, WM_CLOSE, WM_ACTIVATE, WM_INITMENUPOPUP
+        Case WM_DESTROY
+            If m_bIsHost Then
+                RaiseEvent BaseRelease
+            End If
+        Case WM_SIZE, WM_CLOSE, WM_ACTIVATE, WM_INITMENUPOPUP, WM_NCHITTEST
             If m_bReady Then
                 RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
                 '--- the event Resize still finds the controls at their old place
@@ -3523,6 +3795,13 @@ Public Class ControlBase
         Next
     End Function
 
+    Friend Function frFindAt(ByVal lX As Long, ByVal lY As Long) As ControlBase
+        Set frFindAt = Me
+        If m_eKind <> ucsCtkNative Then
+            Set frFindAt = pvFindAt(lX, lY)
+        End If
+    End Function
+
     Friend Function frIsAt(ByVal lX As Long, ByVal lY As Long) As Boolean
         If m_eKind = ucsCtkGraphic And m_bHitTest And m_bVisible And m_bEnabled Then
             frIsAt = (lX >= frLeft And lX < frLeft + frWidth And lY >= frTopEdge And lY < frTopEdge + frHeight)
@@ -3746,6 +4025,26 @@ Public Class ControlBase
     End Sub
 
     Private Sub pvHandleFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
+        If m_bKeepsFocus Then
+            '--- it goes back to the control that has refused to lose it
+            Exit Sub
+        ElseIf m_bIsHost Then
+            If bSet Then
+                RaiseEvent BaseActivate
+            End If
+            Exit Sub
+        ElseIf bSet Then
+            pvTrackHost
+            If Not m_oKeeper Is Nothing Then
+                pvKeepFocus
+                Exit Sub
+            ElseIf GetFocus() <> m_hWnd Then
+                Exit Sub
+            End If
+        ElseIf Not pvValidate(hOther) Then
+            Set m_oKeeper = Me
+            Exit Sub
+        End If
         If bSet Then
             If m_eKind <> ucsCtkForm Then
                 frMakeActive
@@ -3757,6 +4056,56 @@ Public Class ControlBase
             frRaiseFocus False, hOther
         End If
     End Sub
+
+    '--- the focus goes to another control of the same form. The user controls around this one are asked too
+    Private Function pvValidate(ByVal hOther As LongPtr) As Boolean
+        Dim oOther          As ControlBase
+        Dim oLevel          As ControlBase
+
+        pvValidate = True
+        Set oOther = pvFindOuter(hOther)
+        If oOther Is Nothing Then
+            Exit Function
+        ElseIf Not oOther.CausesValidation Or Not oOther.frGetForm() Is frGetForm() Then
+            Exit Function
+        End If
+        Set oLevel = Me
+        Do While pvValidate And Not oLevel.frTop Is Nothing
+            If oLevel.frHasInside(oOther) Then
+                Exit Do
+            End If
+            pvValidate = oLevel.frValidate()
+            Set oLevel = oLevel.frTop
+        Loop
+    End Function
+
+    Friend Function frLetGo(ByVal hOther As LongPtr) As Boolean
+        frLetGo = pvValidate(hOther)
+    End Function
+
+    Friend Function frHasInside(ByVal oControl As ControlBase) As Boolean
+        Do While Not oControl Is Nothing And Not frHasInside
+            frHasInside = (oControl Is Me)
+            Set oControl = oControl.frTop
+        Loop
+    End Function
+
+    Friend Sub frValidateActive()
+        If Not m_oActive Is Nothing Then
+            If Not m_oActive.frValidate() Then
+                On Error GoTo 0
+                Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
+            End If
+        End If
+    End Sub
+
+    '--- False when the control does not let the focus go
+    Friend Function frValidate() As Boolean
+        Dim bCancel         As Boolean
+
+        RaiseEvent Validate(bCancel)
+        frValidate = Not bCancel
+    End Function
 
     Friend Sub frSetActive(oControl As ControlBase)
         Set m_oActive = oControl
@@ -3898,9 +4247,15 @@ Public Class ControlBase
         m_lIndex = LNG_NO_INDEX
         m_bVisible = True
         m_bEnabled = True
+        m_bValidates = True
         m_lAppearance = vb3D
         frScaleMode = vbTwips
     End Sub
+End Class
+
+'--- what a form gives to each control, with its name in VB6
+Public Class VBControlExtender
+    Attribute VB_Base = "ControlBase"
 End Class
 
 '--- of a form, by name or by number
@@ -3997,8 +4352,7 @@ Public Class ControlsCollection
         Case "vb.vscrollbar"
             Set Add = New VScrollBar
         Case Else
-            On Error GoTo 0
-            Err.Raise ERR_NO_CLASS, , "Invalid class string: " & ProgID
+            Set Add = CreateActiveXControl(ProgID)
         End Select
         Set oTop = pvGetObject(m_lpTop)
         oTop.frAddNew Add, Name, Container
@@ -4869,6 +5223,9 @@ Public Class Surface
 End Class
 
 Public Class Form
+    '--- controls that VB6 has compiled know a form by this interface
+    Attribute VB_InterfaceId = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
+
     '=========================================================================
     ' Public events
     '=========================================================================
@@ -4898,6 +5255,7 @@ Public Class Form
     Private m_lInTaskbar                As Long
     Private m_eStartUp                  As StartUpPositionConstants
     Private m_ePaletteMode              As PaletteModeConstants
+    Private m_oPalette                  As StdPicture
     Private m_eWindowState              As FormWindowStateConstants
     Private m_oIcon                     As StdPicture
     '--- the size of the inside, until there is a window
@@ -4974,6 +5332,14 @@ Public Class Form
     End Property
 
     '--- only kept, there are no screens with a palette
+    Public Property Get Palette() As StdPicture
+        Set Palette = m_oPalette
+    End Property
+
+    Public Property Set Palette(ByVal oValue As StdPicture)
+        Set m_oPalette = oValue
+    End Property
+
     Public Property Get PaletteMode() As PaletteModeConstants
         PaletteMode = m_ePaletteMode
     End Property
@@ -5593,6 +5959,11 @@ Public Class Form
         Next
     End Function
 
+    '--- the active control gets the event Validate
+    Public Sub ValidateControls()
+        pvBase.frValidateActive
+    End Sub
+
     '--- Tab, the arrows for option buttons, Enter and Escape for the buttons with Default and Cancel
     Private Function pvMoveFocus(oControl As ControlBase, ByVal nKey As Integer, ByVal nShift As Integer) As Boolean
         Dim oOwner          As Object
@@ -5637,7 +6008,7 @@ Public Class Form
                 ElseIf TypeOf vElem Is UserControl Then
                     Set oUser = vElem
                     Set oElem = vElem
-                    If oElem.Enabled And oElem.Visible And IIf(nKey = vbKeyReturn, oUser.Default, oUser.Cancel) Then
+                    If oElem.Enabled And oElem.Visible And IIf(nKey = vbKeyReturn, oElem.Default, oElem.Cancel) Then
                         oUser.frPressAccessKey nKey
                         pvMoveFocus = True
                         Exit For
@@ -5982,6 +6353,19 @@ Public Class FormsCollection
         Attribute NewEnum.VB_UserMemId = -4
         Set NewEnum = pvGetForms().[_NewEnum]
     End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a new form of a class of the program, which is not loaded yet
+    Public Function Add(ByVal Name As String) As Object
+        Set Add = CreateClassVar(Name)
+        If Not TypeOf Add Is Form Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_FORM, , "Invalid form name: " & Name
+        End If
+    End Function
 End Class
 
 Public Class ScreenObject
@@ -6827,6 +7211,9 @@ Public Class AsyncProperty
 End Class
 
 Public Class PropertyBag
+    '--- a class that implements the interface of VB6 can take its place
+    Attribute VB_InterfaceId = "{4495AD01-C993-11D1-A3E4-00A0C90AEA82}"
+
     '=========================================================================
     ' Constants and member variables
     '=========================================================================
@@ -6987,7 +7374,7 @@ Public Class AmbientProperties
     End Property
 
     Public Property Get DisplayAsDefault() As Boolean
-        DisplayAsDefault = m_oControl.frIsDefault
+        DisplayAsDefault = m_oControl.Default
     End Property
 
     Public Property Get DisplayName() As String
@@ -7052,6 +7439,8 @@ Public Class AmbientProperties
 End Class
 
 Public Class UserControl
+    Attribute VB_InterfaceId = "{33AD5011-6699-11CF-B70C-00AA0060D393}"
+
     '=========================================================================
     ' Public events
     '=========================================================================
@@ -7064,6 +7453,8 @@ Public Class UserControl
     Public Event AsyncReadProgress(AsyncProp As AsyncProperty)
     Public Event EnterFocus()
     Public Event ExitFocus()
+    '--- of a control with a transparent background
+    Public Event HitTest(X As Single, Y As Single, HitResult As Integer)
     Public Event Initialize()
     Public Event InitProperties()
     Public Event ReadProperties(PropBag As PropertyBag)
@@ -7082,11 +7473,10 @@ Public Class UserControl
     Private m_bKeyPreview               As Boolean
     Private m_bStarted                  As Boolean
     Private m_sAccessKeys               As String
-    Private m_bDefault                  As Boolean
-    Private m_bCancel                   As Boolean
     Private WithEvents m_oTimer         As Timer
     Private m_cReads                    As Collection
     Private m_ePaletteMode              As PaletteModeConstants
+    Private m_oPalette                  As StdPicture
     Private m_eBackStyle                As BackFillStyleConstants
     Private m_oMaskPicture              As StdPicture
     Private m_clrMask                   As Long
@@ -7133,6 +7523,14 @@ Public Class UserControl
     End Property
 
     '--- only kept, there are no screens with a palette
+    Public Property Get Palette() As StdPicture
+        Set Palette = m_oPalette
+    End Property
+
+    Public Property Set Palette(ByVal oValue As StdPicture)
+        Set m_oPalette = oValue
+    End Property
+
     Public Property Get PaletteMode() As PaletteModeConstants
         PaletteMode = m_ePaletteMode
     End Property
@@ -7150,23 +7548,6 @@ Public Class UserControl
         m_sAccessKeys = sValue
     End Property
 
-    '--- Enter and Escape give the same event
-    Public Property Get Default() As Boolean
-        Default = m_bDefault
-    End Property
-
-    Public Property Let Default(ByVal bValue As Boolean)
-        m_bDefault = bValue
-        pvBase.frIsDefault = bValue
-    End Property
-
-    Public Property Get Cancel() As Boolean
-        Cancel = m_bCancel
-    End Property
-
-    Public Property Let Cancel(ByVal bValue As Boolean)
-        m_bCancel = bValue
-    End Property
 
     Public Property Get ContainerHwnd() As LongPtr
         ContainerHwnd = pvBase.frContainer.hWnd
@@ -7266,6 +7647,11 @@ Public Class UserControl
     Public Sub Detach()
         RaiseEvent Terminate
         pvBase.frClear
+    End Sub
+
+    '--- the active control gets the event Validate
+    Public Sub ValidateControls()
+        pvBase.frValidateActive
     End Sub
 
     '--- a value from the designer for ReadProperties
@@ -7397,6 +7783,28 @@ Public Class UserControl
 
     Private Sub Surface_BaseReady()
         pvUpdateMask
+    End Sub
+
+    '--- the mouse belongs to what is behind the control when the event does not say that it is hit
+    Private Sub Surface_BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
+        Dim uPoint          As POINTAPI
+        Dim sngX            As Single
+        Dim sngY            As Single
+        Dim nHit            As Integer
+
+        If Message = WM_NCHITTEST And m_eBackStyle = vbTransparent Then
+            uPoint.X = pvGetLow(lParam)
+            uPoint.Y = pvGetHigh(lParam)
+            Call ScreenToClient(pvBase.hWnd, uPoint)
+            sngX = pvBase.frFromPixelsX(uPoint.X)
+            sngY = pvBase.frFromPixelsY(uPoint.Y)
+            nHit = vbHitResultHit
+            RaiseEvent HitTest(sngX, sngY, nHit)
+            If nHit = vbHitResultOutside Or nHit = vbHitResultTransparent Then
+                Result = HTTRANSPARENT
+                Handled = True
+            End If
+        End If
     End Sub
 
     Private Sub Surface_BaseStart()
@@ -8748,8 +9156,6 @@ Public Class CommandButton
     Private WithEvents Base             As ButtonBase
     Attribute VB_Base = "Base"
     Private m_sCaption                  As String
-    Private m_bDefault                  As Boolean
-    Private m_bCancel                   As Boolean
 
     '=========================================================================
     ' Properties
@@ -8766,23 +9172,6 @@ Public Class CommandButton
         Base.frSetText sValue
     End Property
 
-    '--- Enter clicks it from other controls
-    Public Property Get Default() As Boolean
-        Default = m_bDefault
-    End Property
-
-    Public Property Let Default(ByVal bValue As Boolean)
-        m_bDefault = bValue
-    End Property
-
-    '--- Escape clicks it
-    Public Property Get Cancel() As Boolean
-        Cancel = m_bCancel
-    End Property
-
-    Public Property Let Cancel(ByVal bValue As Boolean)
-        m_bCancel = bValue
-    End Property
 
     Public Property Get Value() As Boolean
         Attribute Value.VB_UserMemId = 0
@@ -8810,7 +9199,7 @@ Public Class CommandButton
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "BUTTON"
-        Style = Style Or Base.frGetStyle(IIf(m_bDefault, BS_DEFPUSHBUTTON, BS_PUSHBUTTON))
+        Style = Style Or Base.frGetStyle(IIf(Base.Default, BS_DEFPUSHBUTTON, BS_PUSHBUTTON))
     End Sub
 
     Private Sub Base_BaseReady()

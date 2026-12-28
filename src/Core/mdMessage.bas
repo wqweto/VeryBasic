@@ -216,6 +216,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Methods(lIdx).Kind
             AddLong uMessage, .Methods(lIdx).Procedure
             AddLong uMessage, .Methods(lIdx).Target
+            AddLong uMessage, .Methods(lIdx).MemberId
             AddLong uMessage, ucsMfgPublic * Abs(.Methods(lIdx).IsPublic) + ucsMfgDefault * Abs(.Methods(lIdx).IsDefault) + ucsMfgEnumerator * Abs(.Methods(lIdx).IsEnumerator) + ucsMfgStatus * Abs(.Methods(lIdx).HasStatus)
             If .FirstMethod <> 0 Then
                 AddLong uMessage, .Methods(lIdx).ArgSize
@@ -227,6 +228,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Interfaces(lIdx)
         Next
         AddLong uMessage, .BaseField
+        AddLong uMessage, .ObjectField
         AddLong uMessage, .Initialize
         AddLong uMessage, .Terminate
         AddText uMessage, .ClassId
@@ -392,6 +394,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).Kind = ReadLong(uMessage)
             .Methods(lIdx).Procedure = ReadLong(uMessage)
             .Methods(lIdx).Target = ReadLong(uMessage)
+            .Methods(lIdx).MemberId = ReadLong(uMessage)
             lFlags = ReadLong(uMessage)
             .Methods(lIdx).IsPublic = ((lFlags And ucsMfgPublic) <> 0)
             .Methods(lIdx).IsDefault = ((lFlags And ucsMfgDefault) <> 0)
@@ -408,6 +411,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Interfaces(lIdx) = ReadLong(uMessage)
         Next
         .BaseField = ReadLong(uMessage)
+        .ObjectField = ReadLong(uMessage)
         .Initialize = ReadLong(uMessage)
         .Terminate = ReadLong(uMessage)
         .ClassId = ReadText(uMessage)
