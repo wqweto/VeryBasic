@@ -1,4 +1,5 @@
 args: debug --inline library.veb
+x64: no
 --- input
 x all
 b 7

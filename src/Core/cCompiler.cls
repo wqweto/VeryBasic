@@ -113,7 +113,12 @@ End Function
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
     g_bDebug = Debugging
     g_bTesting = m_bTesting
+#If Win64 Then
+    '--- it runs programs in its own process
+    g_bX64 = True
+#Else
     g_bX64 = m_bX64
+#End If
     g_eAddressType = ucsTypNone
     InitSymbols
     InitTypeLibs

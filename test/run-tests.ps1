@@ -5,7 +5,7 @@
 #   exit: expected exit code, 0 if missing
 #   input: text for the standard input, \n starts a new line. A longer one follows after --- input
 #   vb6: no, if compare-programs.ps1 has to skip the test
-#   x64: no, if check-build.ps1 -X64 has to skip it
+#   x64: no, if -X64 and check-build.ps1 -X64 have to skip it
 #   self: no, if -Self has to skip it
 #   leaks: no, if check-leaks.ps1 has to skip it
 #   native: no, if check-self.ps1 has to skip it
@@ -15,6 +15,7 @@
 #   expected standard error, empty if missing
 # Several tests run at once, in Windows PowerShell only one
 # With -Self Core is compiled by itself and the tests run on this second VM, which runs on the first one
+# With -X64 the tests run on veb-x64.exe
 # With -Folder only the tests below this folder
 # With -Update the actual results are written in the tests that fail, check them after that
 param(
@@ -24,13 +25,14 @@ param(
     [int]$Timeout = 20,
     [int]$Parallel = 8,
     [switch]$Self,
+    [switch]$X64,
     [switch]$Native,
     [switch]$Update
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 . (Join-Path (Split-Path $PSScriptRoot) "build\run-program.ps1")
-if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) 'bin\veb.exe' }
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) $(if ($X64) { 'bin\veb-x64.exe' } else { 'bin\veb.exe' }) }
 if (-not (Test-Path $Exe)) { throw "Not found: $Exe. Run build\build.cmd first." }
 
 $sSelf = $(if ($Self) { "run `"$(Join-Path (Split-Path $PSScriptRoot) 'bin\core\mdMain.veb')`" " })
@@ -68,6 +70,7 @@ $lFailed = 0
 $aTests = @(foreach ($oFile in Get-ChildItem (Join-Path $PSScriptRoot $Folder) -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName) {
     $oTest = Read-Test $oFile.FullName
     if ($Self -and $oTest.self -eq "no") { continue }
+    if ($X64 -and $oTest.x64 -eq "no") { continue }
     if ($Native -and $oTest.native -eq "no") { continue }
     #--- the code page makes redirected output UTF-8
     $sArguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $sSelf$($oTest.args)`""

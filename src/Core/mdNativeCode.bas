@@ -102,7 +102,7 @@ Private m_aDrops()                  As String
 '=========================================================================
 
 '--- the C code for a program that is ready to be built, line by line. The result is the number of its functions
-Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean, Optional ByVal IsLibrary As Boolean) As Long
+Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean) As Long
     Dim sText           As String
     Dim lIdx            As Long
     Dim lSize           As Long
@@ -125,7 +125,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         m_aOffsets(lIdx) = lSize
         lSize = lSize + GetGlobalSlots(uProgram.Types, uProgram.Globals(lIdx).DataType) * m_lSlotSize
     Next
-    pvReadMemory uProgram
+    pvReadMemory uProgram, IsRuntime Or HasMemory
     cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
     cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
     cLines.Add vbNullString
@@ -2316,13 +2316,13 @@ End Sub
 '--- the runtime itself, which has no VM
 
 '--- the arrays of g_uMem start at the address 0, so an index is an address divided by the size of an element
-Private Sub pvReadMemory(uProgram As UcsProgram)
+Private Sub pvReadMemory(uProgram As UcsProgram, ByVal bHasMemory As Boolean)
     Dim lIdx            As Long
     Dim lField          As Long
 
     Set m_cMemory = New Collection
     m_sMemory = vbNullString
-    If m_bOwn Then
+    If bHasMemory Then
         For lIdx = 0 To uProgram.GlobalCount - 1
             If uProgram.Globals(lIdx).Name = STR_MEMORY Then
                 m_eMemory = uProgram.Globals(lIdx).DataType

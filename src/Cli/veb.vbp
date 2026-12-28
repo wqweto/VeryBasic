@@ -59,6 +59,7 @@ Module=mdSourceTools; mdSourceTools.bas
 Module=mdProjectImport; mdProjectImport.bas
 Module=mdFormImport; mdFormImport.bas
 Module=mdResourceCompiler; mdResourceCompiler.bas
+Module=mdPlatform; mdPlatform.bas
 Module=mdMain; mdMain.bas
 Startup="Sub Main"
 HelpFile=""

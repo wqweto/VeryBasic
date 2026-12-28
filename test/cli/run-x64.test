@@ -1,0 +1,12 @@
+args: run --x64 run-x64.veb one "two words"
+input: a line\n
+self: no
+native: no
+exit: 1
+--- output
+8 bytes in a LongPtr
+<one "two words">
+read a line
+--- error
+to the errors
+run-x64.veb(10,5): error 5: Invalid procedure call or argument

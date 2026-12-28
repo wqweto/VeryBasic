@@ -1,0 +1,17 @@
+' veb run --x64 starts veb-x64.exe, which gets the arguments and the input and returns its exit code
+
+Sub Main()
+    Dim lpValue         As LongPtr
+
+    Console.WriteLine LenB(lpValue) & " bytes in a LongPtr"
+    Console.WriteLine "<" & Command$ & ">"
+    Console.WriteLine "read " & Console.ReadLine()
+    Console.WriteError "to the errors"
+    Err.Raise 5
+End Sub
+
+Public Sub TestPointer()
+    Dim lpValue         As LongPtr
+
+    Debug.Assert LenB(lpValue) = 8
+End Sub

@@ -1,5 +1,6 @@
 args: check object-missing.veb
 vb6: no
 exit: 1
+x64: no
 --- error
 object-missing.veb(1,26): error 1043: Cannot link bad.obj: 'missing_function' is not in the object files, msvcrt.dll or a Declare statement

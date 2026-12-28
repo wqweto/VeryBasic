@@ -319,7 +319,7 @@ Public Function GetLibraryField(ByVal lType As Long, ByVal lIndex As Long, uFiel
     pvSetValueType uField, lDepth
     pInfo.GetNames uDesc.memid, sName, 1
     uField.Name = sName
-    uField.Offset = uDesc.lpvarValue
+    uField.Offset = pvGetNumber(uDesc.lpvarValue)
     If uDesc.varkind <> VAR_PERINSTANCE Then
         uField.IsKnown = False
     End If
@@ -619,6 +619,11 @@ Private Sub pvSetInterface(uType As UcsLibraryType, ByVal pInfo As ITypeInfo)
     uType.DataType = ucsTypObj
 End Sub
 
+'--- a union has a number of 32 bits in the place of an address
+Private Function pvGetNumber(ByVal lpValue As LongPtr) As Long
+    Call CopyMemory(VarPtr(pvGetNumber), VarPtr(lpValue), 4)
+End Function
+
 '--- the type of the program for a type of the library, sName is set for a class or an interface of a library
 Private Function pvGetDataType(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, sName As String) As UcsDataTypeEnum
     Dim pOther          As ITypeInfo
@@ -630,7 +635,7 @@ Private Function pvGetDataType(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, sNam
         pvGetDataType = pvGetDataType(pInfo, pvReadType(uDesc.lptdesc), sName)
     Case VT_USERDEFINED
         pvGetDataType = ucsTypVar
-        If pInfo.GetRefTypeInfo(uDesc.lptdesc, pOther) = 0 Then
+        If pInfo.GetRefTypeInfo(pvGetNumber(uDesc.lptdesc), pOther) = 0 Then
             lType = pvAddType(pOther)
             If lType <> 0 Then
                 If m_aTypes(lType).IsObject Then
@@ -916,7 +921,7 @@ Private Sub pvResolveParam(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, uParam A
         lDepth = lDepth + 1
         pvResolveParam pInfo, pvReadType(uDesc.lptdesc), uParam, lDepth
     Case VT_USERDEFINED
-        pvResolveUserType pInfo, uDesc.lptdesc, uParam, lDepth
+        pvResolveUserType pInfo, pvGetNumber(uDesc.lptdesc), uParam, lDepth
     Case VT_SAFEARRAY
         pvResolveElement pInfo, uDesc.lptdesc, uParam
     Case VT_CARRAY

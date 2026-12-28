@@ -44,7 +44,7 @@ There are no ready-made files yet, so VeryBasic has to be built from source. Thi
 build\build.cmd -NoTest
 ```
 
-The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`, and `vebtcc-x86.dll` for `--native`. `stub-x64.exe`, `stub-x64.dll` and `vebtcc-x64.dll` are the same for `--x64`. With `bin` in the `PATH`:
+The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`, and `vebtcc-x86.dll` for `--native`. `stub-x64.exe`, `stub-x64.dll` and `vebtcc-x64.dll` are the same for `--x64`, and `veb-x64.exe` runs and debugs programs of 64 bits. With `bin` in the `PATH`:
 
 ```
 veb new hello
@@ -68,7 +68,7 @@ veb build
 | `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, also from its forms and user controls, and lists what has to be changed by hand |
 | `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
 
-Without a file the commands use `main.veb` in the current folder. `veb help` shows the options.
+Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. `veb help` shows the options.
 
 ## Editing a paused program
 

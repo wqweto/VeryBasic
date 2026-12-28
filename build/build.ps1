@@ -1,6 +1,6 @@
 # Generates the opcode files, compiles all VB6 projects into bin and runs the short tests: the language, the IDE and built files
 #
-# With -AllTests it runs all of them, also with Core on its own VM, native code, other compilers, leaks and VB6 programs
+# With -AllTests it runs all of them, also with Core on its own VM, veb-x64.exe, native code, other compilers, leaks and VB6 programs
 param(
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
     [switch]$NoTest,
@@ -84,8 +84,14 @@ if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 Write-Host 'Compile the C compiler'
 & (Join-Path $PSScriptRoot 'make-tcc.ps1')
 
-Write-Host 'Compile the stubs without msvbvm60.dll, for x86 and x64'
+Write-Host 'Compile the stubs without msvbvm60.dll, for x86 and x64, and veb-x64.exe'
+$oStart = New-Object Diagnostics.ProcessStartInfo (Get-Process -Id $PID).Path, "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'make-x64.ps1')`""
+$oStart.UseShellExecute = $false
+$oStart.WorkingDirectory = $sRoot
+$oProgram = [Diagnostics.Process]::Start($oStart)
 & (Join-Path $PSScriptRoot 'make-runtime.ps1')
+$oProgram.WaitForExit()
+if ($oProgram.ExitCode -ne 0) { throw 'Compile failed: veb-x64.exe' }
 
 if (-not $NoTest) {
     #--- four checks run at the same time, each in its own process with at most two programs
@@ -94,7 +100,7 @@ if (-not $NoTest) {
     $cStarted = New-Object Collections.ArrayList
     $aScripts = 'test\check-own.ps1', 'test\check-ide.ps1 -Parallel 2', 'test\check-build.ps1 -Extra -Parallel 2', 'test\check-build.ps1 -Extra -X64 -Parallel 2'
     if ($AllTests) {
-        $aScripts = 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60 -Parallel 2', 'test\check-self.ps1 -Parallel 2', 'test\check-self.ps1 -Exe bin\own\veb.exe -Parallel 2', 'test\check-leaks.ps1 -Timeout 90 -Parallel 2', 'test\check-ide.ps1 -Parallel 2', 'test\check-build.ps1 -Parallel 2', 'test\check-build.ps1 -Compiler tcc -Parallel 2', 'test\check-build.ps1 -X64 -Parallel 2', 'test\check-build.ps1 -X64 -Compiler tcc -Parallel 2', 'test\check-build.ps1 -X64 -Compiler vs -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc -Parallel 2', 'test\check-self.ps1 -Compiler tcc -Parallel 2', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs -Parallel 2', 'test\check-import.ps1 -Parallel 2', "test\check-res.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-res.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe }", "test\check-library.ps1 -X64; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -X64 -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -X64 -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }"
+        $aScripts = 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60 -Parallel 2', 'test\run-tests.ps1 -X64 -Parallel 2', 'test\check-self.ps1 -Parallel 2', 'test\check-self.ps1 -Exe bin\own\veb.exe -Parallel 2', 'test\check-leaks.ps1 -Timeout 90 -Parallel 2', 'test\check-ide.ps1 -Parallel 2', 'test\check-build.ps1 -Parallel 2', 'test\check-build.ps1 -Compiler tcc -Parallel 2', 'test\check-build.ps1 -X64 -Parallel 2', 'test\check-build.ps1 -X64 -Compiler tcc -Parallel 2', 'test\check-build.ps1 -X64 -Compiler vs -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc -Parallel 2', 'test\check-self.ps1 -Compiler tcc -Parallel 2', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Parallel 2', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs -Parallel 2', 'test\check-import.ps1 -Parallel 2', "test\check-res.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-res.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe }", "test\check-library.ps1 -X64; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -X64 -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -X64 -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }"
     }
     $aChecks = foreach ($sScript in $aScripts) {
         while ($true) {

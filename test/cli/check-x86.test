@@ -1,2 +1,3 @@
 args: check check-x64.veb
+x64: no
 --- output

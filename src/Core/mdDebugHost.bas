@@ -24,7 +24,7 @@ Private Const FILE_MAP_WRITE                As Long = 2
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
-Private Declare Function MapViewOfFile Lib "kernel32" (ByVal hFileMappingObject As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwFileOffsetHigh As Long, ByVal dwFileOffsetLow As Long, ByVal dwNumberOfBytesToMap As Long) As LongPtr
+Private Declare Function MapViewOfFile Lib "kernel32" (ByVal hFileMappingObject As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwFileOffsetHigh As Long, ByVal dwFileOffsetLow As Long, ByVal dwNumberOfBytesToMap As LongPtr) As LongPtr
 Private Declare Function OpenFileMapping Lib "kernel32" Alias "OpenFileMappingW" (ByVal dwDesiredAccess As Long, ByVal bInheritHandle As Long, ByVal lpName As LongPtr) As LongPtr
 Private Declare Function UnmapViewOfFile Lib "kernel32" (ByVal lpBaseAddress As LongPtr) As Long
 
@@ -60,6 +60,9 @@ Public Function RunDebugHost(sName As String) As Boolean
     If lpView = 0 Then
         Exit Function
     End If
+#If Win64 Then
+    g_bX64 = True
+#End If
     InitVm Flags:=lpView \ 4
     StartMessage uMessage, ucsMsgHello
     AddLong uMessage, LNG_PROTOCOL_VERSION
@@ -227,7 +230,7 @@ Private Sub pvAnswerItems(uMessage As UcsMessage)
     Dim uList           As UcsInspectList
 
     uParent.DataType = ReadLong(uMessage)
-    uParent.Address = ReadLong(uMessage)
+    uParent.Address = ReadPointer(uMessage)
     uParent.IsInPlace = (ReadLong(uMessage) <> 0)
     lFirst = ReadLong(uMessage)
     If lFirst < 0 Then
@@ -256,7 +259,7 @@ Private Sub pvAddItems(uMessage As UcsMessage, uList As UcsInspectList)
             AddText uMessage, .Text
             AddLong uMessage, Abs(.HasItems)
             AddLong uMessage, .DataType
-            AddLong uMessage, .Address
+            AddPointer uMessage, .Address
             AddLong uMessage, Abs(.IsInPlace)
         End With
     Next
@@ -457,6 +460,7 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     Dim eType           As UcsDataTypeEnum
     Dim eStop           As UcsStopEnum
     Dim sResult         As String
+    Dim lpValue         As LongPtr
 
     lDepth = ReadLong(uMessage)
     lProcedure = ReadLong(uMessage)
@@ -467,7 +471,8 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     eType = ReadLong(uMessage)
     eStop = EvaluateInFrame(lDepth, lProcedure, aSlots, sResult)
     If eStop = ucsStpEnded And eType <> ucsTypNone Then
-        sResult = FormatMemory(eType, CLng(sResult))
+        lpValue = sResult
+        sResult = FormatMemory(eType, lpValue)
     End If
     If eStop = ucsStpNone Then
         StartMessage uMessage, ucsMsgEnded

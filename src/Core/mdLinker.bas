@@ -1126,43 +1126,25 @@ Private Sub pvAddLibraryCode64(ByVal lData As Long)
     pvAddSymbol "DllCanUnloadNow", LNG_OBJECT_EXTRA, lSection, LNG_UNLOAD, IMAGE_SYM_CLASS_EXTERNAL
 End Sub
 
-'--- the code of the callbacks for x64. mdVm.HandleCallback gets the place where the caller has its arguments, with the
-'--- real ones 56 bytes before it
+'--- the code of the callbacks for x64, see mdNative.GetCommonCode64
 Private Sub pvAddEntryCode64(ByVal lData As Long, ByVal lEntryData As Long, ByVal lCount As Long)
-    Const LNG_COMMON_SIZE As Long = 116
     Dim lEntries        As Long
     Dim sCode           As String
     Dim lIdx            As Long
     Dim lCode           As Long
     Dim lSection        As Long
-    Dim lStart          As Long
 
     lEntries = lCount * LNG_ENTRY_SIZE
     sCode = String$(2 * lEntries, "0")
     For lIdx = 0 To lCount - 1
-        '--- lea rax, [data] / jmp common
-        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = "488D0500000000E900000000CCCCCCCC"
+        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = GetEntryCode64(0, lEntries - lIdx * LNG_ENTRY_SIZE)
     Next
-    '--- mov [rsp+8], rcx / mov [rsp+10h], rdx / mov [rsp+18h], r8 / mov [rsp+20h], r9 / sub rsp, 58h
-    sCode = sCode & "48894C2408 4889542410 4C89442418 4C894C2420 4883EC58"
-    '--- mov qword [rsp+20h], 0 / mov ecx, gs:[48h] / cmp ecx, [thread] / jne refused
-    sCode = sCode & "48C744242000000000 658B0C2548000000 3B0D00000000 753A"
-    '--- movsd [rsp+28h], xmm0 / movsd [rsp+30h], xmm1 / movsd [rsp+38h], xmm2 / movsd [rsp+40h], xmm3
-    sCode = sCode & "F20F11442428 F20F114C2430 F20F11542438 F20F115C2440"
-    '--- mov ecx, [rax] / lea rdx, [rsp+60h] / lea r8, [rsp+20h] / call [entry]
-    sCode = sCode & "8B08 488D542460 4C8D442420 FF1500000000"
-    '--- done: mov rax, [rsp+20h] / movsd xmm0, [rsp+20h] / add rsp, 58h / ret
-    sCode = sCode & "488B442420 F20F10442420 4883C458 C3"
-    '--- refused: lock inc [counter] / jmp done
-    sCode = sCode & "F0FF0500000000 EBE7"
-    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, Replace(sCode, " ", vbNullString))
+    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode64(0))
     lSection = m_aSymbols(lCode).Section
-    lStart = m_aSections(lSection).Start
     pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * GetPointerSize(), ucsFixAddress, lCode
-    pvAddUnwindInfo lCode, lEntries, LNG_COMMON_SIZE, "0118010018A20000"
+    pvAddUnwindInfo lCode, lEntries, LNG_COMMON_SIZE64, STR_COMMON_UNWIND64
     For lIdx = 0 To lCount - 1
         pvAddPlaceFixup lSection, lIdx * LNG_ENTRY_SIZE + 3, lEntryData + lIdx * LNG_ENTRY_SIZE, lData
-        pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, lStart + lIdx * LNG_ENTRY_SIZE + 8, lEntries - lIdx * LNG_ENTRY_SIZE - 12
     Next
     pvAddPlaceFixup lSection, lEntries + 43, LNG_NATIVE_THREAD * GetPointerSize(), lData
     pvAddPlaceFixup lSection, lEntries + 87, LNG_NATIVE_ENTRY * GetPointerSize(), lData

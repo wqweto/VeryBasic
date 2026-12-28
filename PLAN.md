@@ -518,7 +518,7 @@ Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 | `veb repl [file]` | Immediate window in the console; declarations and functions can be entered too |
 | `veb disasm [file]` | Shows the bytecode, for work on VeryBasic itself |
 
-Without a file name the commands use `main.veb` in the current folder. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure. Run-time errors have the numbers of VB6, compile errors start at 1001.
+Without a file name the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file. Errors are printed as `file(line,column): error N: text`, and the exit code is not 0 on failure. Run-time errors have the numbers of VB6, compile errors start at 1001.
 
 Redirected output uses the code page of the console, so that `veb run x.veb | find "..."` works in cmd, and UTF-8 when there is no console.
 
@@ -691,7 +691,8 @@ N5, programs for x64, is `veb build --x64`:
 - **Layouts.** A `Variant` has 24 bytes and a slot 32. In the source of the VM addresses are in `g_uMem.Pointers` and numbers in `g_uMem.Longs`; structures of Windows are described once, with `#If Win64`. Structures and methods of type libraries, which are made for x86, get their places from the compiler.
 - **C code.** `vb_ptr` is for addresses and `vb_i4` for numbers.
 - **Linker.** PE32+, relocations for AMD64, and one table of all functions for exceptions.
-- **Tests.** `test/check-build.ps1 -X64` builds and runs the language tests, as bytecode and with `-Compiler tcc` or `vs`. `veb run`, the debugger and the IDE still run a program with 32 bits.
+- **Tests.** `test/check-build.ps1 -X64` builds and runs the language tests, as bytecode and with `-Compiler tcc` or `vs`.
+- **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. The IDE still runs a program with 32 bits.
 - **Differences of Windows.** `x / 0` with Variants is error 11 there, and 6 in x86.
 
 Clang and Pelles C are in the table but not tried yet.

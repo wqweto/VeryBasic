@@ -22,6 +22,7 @@ Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntr
 Private Declare Function ImmDisableIME Lib "imm32" (ByVal idThread As Long) As Long
 Private Declare Function LocalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function PathGetArgs Lib "shlwapi" Alias "PathGetArgsW" (ByVal pszPath As LongPtr) As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 
@@ -31,7 +32,8 @@ Private Type PROCESS_HEAP_ENTRY
     cbOverhead          As Byte
     iRegionIndex        As Byte
     wFlags              As Integer
-    dwReserved(0 To 3)  As Long
+    hMem                As LongPtr
+    dwReserved(0 To 2)  As Long
 End Type
 
 '=========================================================================
@@ -68,7 +70,9 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
                                                     "                   and for the indexes of arrays" & vbCrLf & _
                                                     "  --uncompressed   Leaves the bytecode in the new file as it is" & vbCrLf & vbCrLf
-Private Const STR_USAGE_OPTIONS         As String = "Options of debug, before the file:" & vbCrLf & _
+Private Const STR_USAGE_OPTIONS         As String = "Options of run, debug, repl and test, before the file:" & vbCrLf & _
+                                                    "  --x64            Runs it as a program for 64-bit Windows" & vbCrLf & vbCrLf & _
+                                                    "Options of debug, before the file:" & vbCrLf & _
                                                     "  --inline         Uses one console for the program and the debugger" & vbCrLf & _
                                                     "  --window         Opens the IDE, which stops at the first statement" & vbCrLf & vbCrLf & _
                                                     "Options of check and disasm:" & vbCrLf & _
@@ -134,6 +138,19 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         sCommand = cArgs.Item(1)
         cArgs.Remove 1
     End If
+    Select Case sCommand
+    Case "run", "debug", "repl", "test"
+        If pvIsFirst(cArgs, "--x64") Then
+#If Win64 Then
+            cArgs.Remove 1
+#Else
+            If Not RunOnX64(pvGetCommandLine(), pvRunCommand) Then
+                pvRunCommand = ucsExtFailed
+            End If
+            Exit Function
+#End If
+        End If
+    End Select
     If cArgs.Count > 0 And sCommand = "debug" Then
         Select Case cArgs.Item(1)
         Case "--inline"
@@ -269,6 +286,12 @@ Private Function pvStartIde(sFile As String, ByVal IsDebug As Boolean) As Boolea
     pvStartIde = True
 End Function
 
+Private Function pvIsFirst(cArgs As Collection, sOption As String) As Boolean
+    If cArgs.Count > 0 Then
+        pvIsFirst = (cArgs.Item(1) = sOption)
+    End If
+End Function
+
 Private Function pvTakeOption(cArgs As Collection, sOption As String) As Boolean
     Dim lIdx            As Long
 
@@ -307,6 +330,10 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 '--- how stub.exe is made without VB6, see build\make-runtime.ps1
                 uOptions.IsRuntime = True
                 uOptions.IsNative = True
+            Case "--memory"
+                '--- how veb.exe is made for x64, the arrays of g_uMem take addresses as indexes
+                uOptions.HasMemory = True
+                uOptions.IsNative = True
             Case "--unchecked"
                 uOptions.IsUnchecked = True
                 uOptions.IsNative = True
@@ -336,6 +363,9 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(2)) & vbCrLf
         Exit Function
     End If
+#If Win64 Then
+    uOptions.IsX64 = True
+#End If
     pvReadBuildOptions = True
 End Function
 
@@ -433,7 +463,7 @@ Private Function pvFindLeaks(uProgram As UcsProgram) As UcsExitCodeEnum
 End Function
 
 Private Function pvCountBlocks() As Long
-    Dim aHeaps(0 To 63) As Long
+    Dim aHeaps(0 To 63) As LongPtr
     Dim lIdx            As Long
     Dim uEntry          As PROCESS_HEAP_ENTRY
 
@@ -500,6 +530,20 @@ Private Function pvGetArguments() As Collection
         pvGetArguments.Add sText
     Next
     Call LocalFree(lpArgs)
+End Function
+
+'--- without the name of the program
+Private Function pvGetCommandLine() As String
+    Dim lpText          As LongPtr
+    Dim bInIde          As Boolean: Debug.Assert SetTrue(bInIde)
+
+    If bInIde Then
+        pvGetCommandLine = Command$
+    Else
+        lpText = PathGetArgs(GetCommandLine())
+        pvGetCommandLine = String$(lstrlen(lpText), 0)
+        Call CopyMemory(StrPtr(pvGetCommandLine), lpText, LenB(pvGetCommandLine))
+    End If
 End Function
 
 Public Function SetTrue(bValue As Boolean) As Boolean

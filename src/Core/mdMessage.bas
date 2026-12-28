@@ -106,6 +106,10 @@ Public Sub AddLong(uMessage As UcsMessage, ByVal lValue As Long)
     AddBytes uMessage, VarPtr(lValue), 4
 End Sub
 
+Public Sub AddPointer(uMessage As UcsMessage, ByVal lpValue As LongPtr)
+    AddBytes uMessage, VarPtr(lpValue), LenB(lpValue)
+End Sub
+
 Public Sub AddText(uMessage As UcsMessage, sValue As String)
     AddLong uMessage, Len(sValue)
     AddBytes uMessage, StrPtr(sValue), LenB(sValue)
@@ -227,6 +231,10 @@ End Sub
 
 Public Function ReadLong(uMessage As UcsMessage) As Long
     pvReadBytes uMessage, VarPtr(ReadLong), 4
+End Function
+
+Public Function ReadPointer(uMessage As UcsMessage) As LongPtr
+    pvReadBytes uMessage, VarPtr(ReadPointer), LenB(ReadPointer)
 End Function
 
 Public Function ReadText(uMessage As UcsMessage) As String

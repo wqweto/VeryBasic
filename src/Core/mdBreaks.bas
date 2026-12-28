@@ -34,7 +34,7 @@ End Type
 ' API
 '=========================================================================
 
-Private Declare Function ReadProcessMemory Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal nSize As Long, lpNumberOfBytesRead As Long) As Long
+Private Declare Function ReadProcessMemory Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal nSize As LongPtr, lpNumberOfBytesRead As LongPtr) As Long
 
 '=========================================================================
 ' Constants and member variables
@@ -338,7 +338,7 @@ Private Function pvReadWatch(ByVal lWatch As Long, sText As String) As Boolean
     uEvaluator = m_aWatches(lWatch).Address
     If EvaluateNow(m_aWatches(lWatch).Frame, uEvaluator, sText) Then
         With m_aWatches(lWatch)
-            .Location = CLng(sText)
+            .Location = sText
             If .Location <> 0 Then
                 .Key = pvReadKey(.DataType, .Location)
                 sText = FormatMemory(.DataType, .Location)
@@ -390,7 +390,7 @@ End Function
 
 '--- False when there is no memory at this address
 Public Function ReadBytes(ByVal lpAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long) As Boolean
-    Dim lRead           As Long
+    Dim lRead           As LongPtr
 
     If lSize = 0 Then
         ReadBytes = True

@@ -34,6 +34,9 @@ Options of build:
                    and for the indexes of arrays
   --uncompressed   Leaves the bytecode in the new file as it is
 
+Options of run, debug, repl and test, before the file:
+  --x64            Runs it as a program for 64-bit Windows
+
 Options of debug, before the file:
   --inline         Uses one console for the program and the debugger
   --window         Opens the IDE, which stops at the first statement

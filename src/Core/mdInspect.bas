@@ -133,7 +133,7 @@ Private Function pvIsReadable(ByVal lpValue As LongPtr, ByVal lSize As Long) As 
     Dim bytFirst        As Byte
 
     If lpValue >= LNG_FIRST_ADDRESS And lSize > 0 Then
-        If lSize <= LNG_MAX_LONG - lpValue Then
+        If LenB(lpValue) > 4 Or lSize <= LNG_MAX_LONG - lpValue Then
             If ReadBytes(lpValue, VarPtr(bytFirst), 1) Then
                 pvIsReadable = ReadBytes(lpValue + lSize - 1, VarPtr(bytFirst), 1)
             End If
@@ -146,7 +146,8 @@ Private Function pvHasValidContent(ByVal eSlot As UcsDataTypeEnum, ByVal lpConte
     Const LNG_MAX_DIMS  As Long = 60
     Dim lSize           As Long
     Dim lpMethods       As LongPtr
-    Dim aHead(0 To 3)   As Long
+    Dim aHead(0 To ucsArpData + 1) As Long
+    Dim lpData          As LongPtr
 
     If lpContent = 0 Then
         pvHasValidContent = True
@@ -171,7 +172,8 @@ Private Function pvHasValidContent(ByVal eSlot As UcsDataTypeEnum, ByVal lpConte
     ElseIf ReadBytes(lpContent, VarPtr(aHead(0)), (UBound(aHead) + 1) * LenB(aHead(0))) Then
         lSize = aHead(0) And &HFFFF&
         If lSize > 0 And lSize <= LNG_MAX_DIMS Then
-            pvHasValidContent = (aHead(ucsArpData) = 0 Or pvIsReadable(aHead(ucsArpData), 1))
+            lpData = g_uMem.Pointers(VarPtr(aHead(0)) \ 4 + ucsArpData)
+            pvHasValidContent = (lpData = 0 Or pvIsReadable(lpData, 1))
         End If
     End If
 End Function
@@ -194,12 +196,12 @@ Private Function pvHasValidVariant(ByVal lpValue As LongPtr) As Boolean
         Exit Function
     End If
     If (aValue(0) And &HFFFF&) = (VT_VARIANT Or VT_BYREF) Then
-        If Not ReadBytes(aValue(LNG_VARIANT_DATA), VarPtr(aValue(0)), lSize) Then
+        If Not ReadBytes(g_uMem.Pointers(VarPtr(aValue(0)) \ 4 + LNG_VARIANT_DATA), VarPtr(aValue(0)), lSize) Then
             Exit Function
         End If
     End If
     lKind = aValue(0) And &HFFFF&
-    lpContent = aValue(LNG_VARIANT_DATA)
+    lpContent = g_uMem.Pointers(VarPtr(aValue(0)) \ 4 + LNG_VARIANT_DATA)
     If (lKind And VT_BYREF) <> 0 Then
         If Not ReadBytes(lpContent, VarPtr(lpContent), LenB(lpContent)) Then
             Exit Function
@@ -220,7 +222,7 @@ End Function
 
 '--- returns the array or lpObject, 0 for other values
 Private Function pvFindContent(uItem As UcsInspectItem, lpObject As LongPtr) As LongPtr
-    Dim lTop            As Long
+    Dim lTop            As LongPtr
     Dim lpVariable      As LongPtr
 
     lpObject = 0
@@ -230,16 +232,16 @@ Private Function pvFindContent(uItem As UcsInspectItem, lpObject As LongPtr) As 
     If uItem.DataType = ucsTypVar Then
         lTop = GetVariantTarget(uItem.Address) \ 4
         If GetVariantArray(lTop, lpVariable) Then
-            pvFindContent = g_uMem.Longs(lpVariable \ 4)
+            pvFindContent = g_uMem.Pointers(lpVariable \ 4)
         Else
             lpObject = GetVariantObject(lTop)
         End If
     ElseIf uItem.DataType <> ucsTypNone Then
         Select Case GetSlotType(g_aTypes, uItem.DataType)
         Case ucsTypObj
-            lpObject = g_uMem.Longs(uItem.Address \ 4)
+            lpObject = g_uMem.Pointers(uItem.Address \ 4)
         Case ucsTypArr
-            pvFindContent = g_uMem.Longs(uItem.Address \ 4)
+            pvFindContent = g_uMem.Pointers(uItem.Address \ 4)
         End Select
     End If
 End Function
@@ -291,7 +293,7 @@ Private Function pvHoldItem(cItems As Collection, ByVal lIndex As Long) As LongP
     m_lHeld = m_lHeld + 1
     ReDim Preserve m_aHeld(1 To m_lHeld) As Variant
     m_aHeld(m_lHeld) = aHolder
-    pvHoldItem = g_uMem.Longs(g_uMem.Longs(VarPtr(m_aHeld(m_lHeld)) \ 4 + LNG_VARIANT_DATA) \ 4 + ucsArpData)
+    pvHoldItem = g_uMem.Pointers(g_uMem.Pointers(VarPtr(m_aHeld(m_lHeld)) \ 4 + LNG_VARIANT_DATA) \ 4 + ucsArpData)
 End Function
 
 '--- of the UDT at lpValue or of lpObject

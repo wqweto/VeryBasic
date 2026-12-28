@@ -1,0 +1,20 @@
+args: debug --x64 --inline run-x64.veb one "two words"
+self: no
+native: no
+--- input
+s
+l
+? LenB(lpValue)
+? Command$
+q
+--- output
+Main, line 3: Sub Main()
+> s
+Main, line 6: Console.WriteLine LenB(lpValue) & " bytes in a LongPtr"
+> l
+  lpValue As LongPtr = 0
+> ? LenB(lpValue)
+8
+> ? Command$
+one "two words"
+> q

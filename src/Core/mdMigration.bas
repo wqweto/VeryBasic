@@ -19,10 +19,10 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 '--- where values have moved. IsKept is for variables whose old place is not used again, IsCopy for a reference
 '--- to a variable that has not moved yet, which takes the value back when it does
 Private Type UcsForwardType
-    OldStart            As Long
+    OldStart            As LongPtr
     OldSize             As Long
     OldType             As UcsDataTypeEnum
-    NewStart            As Long
+    NewStart            As LongPtr
     NewSize             As Long
     NewType             As UcsDataTypeEnum
     Count               As Long
@@ -77,8 +77,8 @@ Public Function ForwardAddress(lpValue As LongPtr, eType As UcsDataTypeEnum) As 
     For lIdx = m_lForwards To 1 Step -1
         With m_aForwards(lIdx)
             If lpValue >= .OldStart And lpValue < .OldStart + .OldSize * .Count And (Not .IsCopy Or (lpValue = .OldStart And eType = .OldType)) Then
-                lItem = (lpValue - .OldStart) \ .OldSize
-                lOffset = pvMapOffset(.OldType, .NewType, (lpValue - .OldStart) Mod .OldSize, eType, eNewType)
+                lItem = CLng((lpValue - .OldStart) \ .OldSize)
+                lOffset = pvMapOffset(.OldType, .NewType, CLng((lpValue - .OldStart) Mod .OldSize), eType, eNewType)
                 If lOffset >= 0 Then
                     lpValue = .NewStart + lItem * .NewSize + lOffset
                     eType = eNewType
@@ -167,7 +167,7 @@ End Sub
 
 '--- outside a UDT an array is only its address
 Private Function pvGetItemSize(ByVal eType As UcsDataTypeEnum) As Long
-    pvGetItemSize = 4
+    pvGetItemSize = GetPointerSize()
     If GetSlotType(g_aTypes, eType) <> ucsTypArr Then
         pvGetItemSize = GetTypeSize(g_aTypes, eType)
     End If
@@ -251,11 +251,11 @@ Private Function pvFindField(ByVal eType As UcsDataTypeEnum, sName As String) As
 End Function
 
 Private Sub pvConvertSimple(ByVal eOld As UcsDataTypeEnum, ByVal lpOld As LongPtr, ByVal eNew As UcsDataTypeEnum, ByVal lpNew As LongPtr, ByVal bInRecord As Boolean)
-    Dim aSlots(0 To 7)  As Long
-    Dim lTop            As Long
+    Dim aSlots(0 To 2 * LNG_SLOT - 1) As Long
+    Dim lTop            As LongPtr
     Dim lpArray         As LongPtr
 
-    '--- values are converted at addresses that can be divided by 16
+    '--- values are converted at the start of a whole slot
     lTop = ((VarPtr(aSlots(0)) + LNG_SLOT_SIZE - 1) \ LNG_SLOT_SIZE) * LNG_SLOT
     If GetTypeKind(g_aTypes, eOld) = ucsKndFixedString Then
         g_uMem.Strings(lTop) = GetFixedString(eOld, lpOld)
@@ -280,7 +280,7 @@ Private Sub pvConvertSimple(ByVal eOld As UcsDataTypeEnum, ByVal lpOld As LongPt
 End Sub
 
 '--- for values that fit in a slot. What cannot be converted becomes empty
-Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum, ByVal lTop As Long)
+Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum, ByVal lTop As LongPtr)
     Dim bHasValue       As Boolean
     Dim bFailed         As Boolean
     Dim lIdx            As Long
@@ -289,7 +289,7 @@ Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTy
     If eOld = eNew Then
         Exit Sub
     ElseIf GetSlotType(g_aTypes, eOld) = ucsTypObj And GetSlotType(g_aTypes, eNew) = ucsTypObj Then
-        If g_uMem.Longs(lTop) <> 0 Then
+        If g_uMem.Pointers(lTop) <> 0 Then
             bFailed = (CastObject(eNew, lTop) <> ucsErrNone)
         End If
     ElseIf eNew = ucsTypVar Then
@@ -333,7 +333,7 @@ Private Sub pvConvertArray(ByVal eOld As UcsDataTypeEnum, ByVal lpOld As LongPtr
         GetArrayBounds lpOldArray, aOld
         If g_aTypes(eNew).DimCount = 0 Then
             If CreateArray(eNewElement, aOld, lDims, lpNewArray) = ucsErrNone Then
-                g_uMem.Longs(lpNew \ 4) = lpNewArray
+                g_uMem.Pointers(lpNew \ 4) = lpNewArray
             End If
         End If
     End If
@@ -366,7 +366,7 @@ Private Function pvGetArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As 
     If bInRecord And NeedsMemory(eType) Then
         pvGetArray = CreateArrayView(eType, lpVariable)
     Else
-        pvGetArray = g_uMem.Longs(lpVariable \ 4)
+        pvGetArray = g_uMem.Pointers(lpVariable \ 4)
     End If
 End Function
 
@@ -390,9 +390,9 @@ Private Function pvMapElement(aNew() As Long, aOld() As Long, ByVal lDims As Lon
 End Function
 
 '--- the same for a slot of the stack, where UDTs and arrays are only an address. Original is where it was before
-Public Sub ConvertOwnedSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum, ByVal lTop As Long, Optional ByVal Original As LongPtr)
-    Dim aSlots(0 To 3)  As Long
-    Dim lOld            As Long
+Public Sub ConvertOwnedSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTypeEnum, ByVal lTop As LongPtr, Optional ByVal Original As LongPtr)
+    Dim aSlots(0 To LNG_SLOT - 1) As Long
+    Dim lOld            As LongPtr
     Dim lpOld           As LongPtr
     Dim lpNew           As LongPtr
 
@@ -407,18 +407,18 @@ Public Sub ConvertOwnedSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsData
     MoveVariant lOld, lTop
     g_uMem.Longs(lTop) = 0
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = 0
+    g_uMem.Pointers(lTop + LNG_VARIANT_DATA) = 0
     If NeedsMemory(eNew) Then
-        g_uMem.Longs(lTop) = AllocValue(eNew)
+        g_uMem.Pointers(lTop) = AllocValue(eNew)
     End If
     lpOld = lOld * 4
     If GetSlotType(g_aTypes, eOld) = ucsTypRec Then
-        lpOld = g_uMem.Longs(lOld)
+        lpOld = g_uMem.Pointers(lOld)
         Original = lpOld
     End If
     lpNew = lTop * 4
     If GetSlotType(g_aTypes, eNew) = ucsTypRec Then
-        lpNew = g_uMem.Longs(lTop)
+        lpNew = g_uMem.Pointers(lTop)
     End If
     ConvertVariable eOld, lpOld, eNew, lpNew, Original:=Original
     ReleaseValue eOld, lOld

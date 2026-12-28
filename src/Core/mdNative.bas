@@ -57,6 +57,10 @@ Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
 Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
 Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
+#If Win64 And STUB = 0 Then
+Private Declare Function RtlAddFunctionTable Lib "kernel32" (ByVal lpTable As LongPtr, ByVal lCount As Long, ByVal lpBase As LongPtr) As Long
+Private Declare Function RtlDeleteFunctionTable Lib "kernel32" (ByVal lpTable As LongPtr) As Long
+#End If
 Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
 Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal dwFreeType As Long) As Long
 Private Declare Function VirtualProtect Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal flNewProtect As Long, lpflOldProtect As Long) As Long
@@ -77,10 +81,16 @@ Private Const LNG_VALUE_SIZE            As Long = 4
 Private Const LNG_PAGE_SIZE             As Long = 4096
 '--- entry points in a page of code, and the size of each one and of its data
 Private Const LNG_PAGE_ENTRIES          As Long = 128
+#If Win64 Then
+Private Const LNG_RESERVED_PAGES        As Long = 65536
+Private Const LNG_UNWIND_TABLE          As Long = 3072
+#End If
 Private Const LNG_SIMPLE_ARGUMENTS      As Long = 16
 Public Const LNG_FIRST_BINDING          As Long = &H40000000
 Private Const LNG_WAITING_BINDINGS      As Long = 1024
 Public Const LNG_ENTRY_SIZE             As Long = 16
+Public Const LNG_COMMON_SIZE64          As Long = 116
+Public Const STR_COMMON_UNWIND64        As String = "0118010018A20000"
 '--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
 '--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
 '--- for a DLL whether it has started, the start of compiled code, and for a DLL the four functions that Windows calls
@@ -181,8 +191,17 @@ Public Sub TerminateNative()
     Dim vElem           As Variant
 
     For Each vElem In m_cPages
+#If Win64 And STUB = 0 Then
+        '--- all pages are parts of the first one
+        Call RtlDeleteFunctionTable(vElem + LNG_PAGE_SIZE + LNG_UNWIND_TABLE)
+    Next
+    If m_cPages.Count > 0 Then
+        Call VirtualFree(m_cPages.Item(1), 0, MEM_RELEASE)
+    End If
+#Else
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
+#End If
     Set m_cPages = Nothing
     Set m_cBoundObjects = Nothing
     m_lNative = 0
@@ -1040,26 +1059,53 @@ Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
 End Function
 
 Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
-    pvGetEntryData = pvGetEntryCode(lIndex) + LNG_PAGE_SIZE + LNG_NATIVE_HEADER * 4
+    pvGetEntryData = pvGetEntryCode(lIndex) + LNG_PAGE_SIZE + LNG_NATIVE_HEADER * LNG_PLACE * 4
 End Function
 
 '--- the code is written once and never changes, so the page is executable but not writable from then on
 Private Sub pvAddPage()
     Dim lpPage          As LongPtr
     Dim lIdx            As Long
+#If Win64 Then
+    Dim lpTable         As LongPtr
+#End If
     Dim lProtect        As Long
 
+#If Win64 Then
+    '--- the code reaches the header of the first page only when all pages are near each other
+    If m_cPages.Count = 0 Then
+        lpPage = VirtualAlloc(0, LNG_RESERVED_PAGES * LNG_PAGE_SIZE, MEM_RESERVE, PAGE_READWRITE)
+    Else
+        lpPage = m_cPages.Item(1) + m_cPages.Count * 2 * LNG_PAGE_SIZE
+    End If
+    lpPage = VirtualAlloc(lpPage, 2 * LNG_PAGE_SIZE, MEM_COMMIT, PAGE_READWRITE)
+#Else
     lpPage = VirtualAlloc(0, 2 * LNG_PAGE_SIZE, MEM_COMMIT Or MEM_RESERVE, PAGE_READWRITE)
+#End If
     m_cPages.Add lpPage
     If m_lNative = 0 Then
         '--- all pages use the header of the first one
         m_lNative = (lpPage + LNG_PAGE_SIZE) \ 4
         pvInitHeader
     End If
+#If Win64 Then
+    For lIdx = 0 To LNG_PAGE_ENTRIES - 1
+        pvWriteCode lpPage + lIdx * LNG_ENTRY_SIZE, GetEntryCode64(LNG_PAGE_SIZE + LNG_NATIVE_HEADER * LNG_PLACE * 4, (LNG_PAGE_ENTRIES - lIdx) * LNG_ENTRY_SIZE)
+    Next
+    pvWriteCode lpPage + LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE, GetCommonCode64(CLng(m_lNative * 4 - lpPage) - LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE)
+    '--- what Windows needs to find the caller: start, end and description of the common code
+    lpTable = lpPage + LNG_PAGE_SIZE + LNG_UNWIND_TABLE
+    g_uMem.Longs(lpTable \ 4) = LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE
+    g_uMem.Longs(lpTable \ 4 + 1) = LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE + LNG_COMMON_SIZE64
+    g_uMem.Longs(lpTable \ 4 + 2) = LNG_PAGE_SIZE + LNG_UNWIND_TABLE + 12
+    pvWriteCode lpTable + 12, STR_COMMON_UNWIND64
+    Call RtlAddFunctionTable(lpTable, 1, lpPage)
+#Else
     For lIdx = 0 To LNG_PAGE_ENTRIES - 1
         pvWriteCode lpPage + lIdx * LNG_ENTRY_SIZE, GetEntryCode(lpPage + LNG_PAGE_SIZE + (LNG_NATIVE_HEADER + lIdx * 4) * 4, (LNG_PAGE_ENTRIES - lIdx) * LNG_ENTRY_SIZE)
     Next
     pvWriteCode lpPage + LNG_PAGE_ENTRIES * LNG_ENTRY_SIZE, GetCommonCode(m_lNative * 4)
+#End If
     Call VirtualProtect(lpPage, LNG_PAGE_SIZE, PAGE_EXECUTE_READ, lProtect)
     Call FlushInstructionCache(GetCurrentProcess(), lpPage, LNG_PAGE_SIZE)
 End Sub
@@ -1085,6 +1131,32 @@ Public Function GetCommonCode(ByVal lpHeader As LongPtr) As String
     '--- done: mov ecx, [ebx+4] / push [ebp+4] / pop [ebp+ecx+4] / lea ecx, [ebp+ecx+4] / mov ebx, [ebp-4] / mov ebp, [ebp] / mov esp, ecx / ret
     sCode = sCode & "8B4B04 FF7504 8F440D04 8D4C0D04 8B5DFC 8B6D00 8BE1 C3"
     GetCommonCode = Replace(sCode, " ", vbNullString)
+End Function
+
+'--- the same for x64, where the distances are from the entry to its data and to the common code
+Public Function GetEntryCode64(ByVal lData As Long, ByVal lDistance As Long) As String
+    '--- lea rax, [data] / jmp common
+    GetEntryCode64 = "488D05" & pvFormatLong(lData - 7) & "E9" & pvFormatLong(lDistance - 12) & "CCCCCCCC"
+End Function
+
+'--- the distances to the header stand after the bytes 43, 87 and 110. mdVm.HandleCallback gets the place where the
+'--- caller has its arguments, with the real ones 56 bytes before it
+Public Function GetCommonCode64(ByVal lHeader As Long) As String
+    Dim sCode           As String
+
+    '--- mov [rsp+8], rcx / mov [rsp+10h], rdx / mov [rsp+18h], r8 / mov [rsp+20h], r9 / sub rsp, 58h
+    sCode = "48894C2408 4889542410 4C89442418 4C894C2420 4883EC58"
+    '--- mov qword [rsp+20h], 0 / mov ecx, gs:[48h] / cmp ecx, [thread] / jne refused
+    sCode = sCode & "48C744242000000000 658B0C2548000000 3B0D" & pvFormatLong(lHeader + LNG_NATIVE_THREAD * 8 - 47) & "753A"
+    '--- movsd [rsp+28h], xmm0 / movsd [rsp+30h], xmm1 / movsd [rsp+38h], xmm2 / movsd [rsp+40h], xmm3
+    sCode = sCode & "F20F11442428 F20F114C2430 F20F11542438 F20F115C2440"
+    '--- mov ecx, [rax] / lea rdx, [rsp+60h] / lea r8, [rsp+20h] / call [entry]
+    sCode = sCode & "8B08 488D542460 4C8D442420 FF15" & pvFormatLong(lHeader + LNG_NATIVE_ENTRY * 8 - 91)
+    '--- done: mov rax, [rsp+20h] / movsd xmm0, [rsp+20h] / add rsp, 58h / ret
+    sCode = sCode & "488B442420 F20F10442420 4883C458 C3"
+    '--- refused: lock inc [counter] / jmp done
+    sCode = sCode & "F0FF05" & pvFormatLong(lHeader + LNG_NATIVE_REFUSED * 8 - 114) & "EBE7"
+    GetCommonCode64 = Replace(sCode, " ", vbNullString)
 End Function
 
 '--- four bytes, the lowest one first

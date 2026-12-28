@@ -1,0 +1,13 @@
+args: repl --x64
+self: no
+native: no
+--- input
+Dim lpValue As LongPtr
+? LenB(lpValue)
+exit
+--- output
+VeryBasic, help shows what can be entered
+> Dim lpValue As LongPtr
+> ? LenB(lpValue)
+8
+> exit

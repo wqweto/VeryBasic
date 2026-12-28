@@ -1,4 +1,5 @@
 args: debug --inline native.veb
+x64: no
 --- input
 u 22
 hold

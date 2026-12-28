@@ -1917,24 +1917,24 @@ Private Sub pvMoveSlot(ByVal lOld As Long, ByVal lNew As Long, ByVal lSlot As Lo
     If lFrom >= 0 Then
         If Not m_aLoaded(lOld).Locals(lFrom).IsByRef Then
             MoveVariant lTop, VarPtr(aOld(lFrom * LNG_SLOT)) \ 4
-            aOld(lFrom * LNG_SLOT) = 0
+            g_uMem.Pointers(VarPtr(aOld(lFrom * LNG_SLOT)) \ 4) = 0
             ConvertOwnedSlot m_aLoaded(lOld).Locals(lFrom).DataType, eNew, lTop, Original:=(lBase + lFrom * LNG_SLOT) * 4
             Exit Sub
         End If
     End If
     g_uMem.Longs(lTop) = 0
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = 0
+    g_uMem.Pointers(lTop + LNG_VARIANT_DATA) = 0
     If NeedsMemory(eNew) Then
-        g_uMem.Longs(lTop) = AllocValue(eNew)
+        g_uMem.Pointers(lTop) = AllocValue(eNew)
     End If
     If lFrom >= 0 Then
         '--- a value of its own instead of a reference
         lpValue = lTop * 4
         If GetSlotType(g_aTypes, eNew) = ucsTypRec Then
-            lpValue = g_uMem.Longs(lTop)
+            lpValue = g_uMem.Pointers(lTop)
         End If
-        ConvertVariable m_aLoaded(lOld).Locals(lFrom).DataType, aOld(lFrom * LNG_SLOT), eNew, lpValue, InRecord:=True
+        ConvertVariable m_aLoaded(lOld).Locals(lFrom).DataType, g_uMem.Pointers(VarPtr(aOld(lFrom * LNG_SLOT)) \ 4), eNew, lpValue, InRecord:=True
     End If
 End Sub
 
@@ -1947,11 +1947,11 @@ Private Sub pvMoveReference(ByVal lOld As Long, ByVal lNew As Long, ByVal lSlot 
     If lFrom <= -2 Then
         lpValue = (lBase + (-2 - lFrom) * LNG_SLOT) * 4
         If GetSlotType(g_aTypes, eNew) = ucsTypRec Then
-            lpValue = g_uMem.Longs(lpValue \ 4)
+            lpValue = g_uMem.Pointers(lpValue \ 4)
         End If
     ElseIf lFrom >= 0 Then
-        If m_aLoaded(lOld).Locals(lFrom).IsByRef And aOld(lFrom * LNG_SLOT) <> 0 Then
-            lpValue = aOld(lFrom * LNG_SLOT)
+        If m_aLoaded(lOld).Locals(lFrom).IsByRef And g_uMem.Pointers(VarPtr(aOld(lFrom * LNG_SLOT)) \ 4) <> 0 Then
+            lpValue = g_uMem.Pointers(VarPtr(aOld(lFrom * LNG_SLOT)) \ 4)
             eOld = m_aLoaded(lOld).Locals(lFrom).DataType
             If eOld <> eNew Then
                 lpValue = ForwardReference(lpValue, eOld, eNew)
@@ -1960,7 +1960,7 @@ Private Sub pvMoveReference(ByVal lOld As Long, ByVal lNew As Long, ByVal lSlot 
             End If
         End If
     End If
-    g_uMem.Longs(lBase + lSlot * LNG_SLOT) = lpValue
+    g_uMem.Pointers(lBase + lSlot * LNG_SLOT) = lpValue
 End Sub
 
 '--- called for statements only while there is something to check. Moves on if the program does not stop

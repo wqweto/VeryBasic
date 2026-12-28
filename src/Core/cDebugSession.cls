@@ -75,7 +75,7 @@ Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (By
 Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
-Private Declare Function MapViewOfFile Lib "kernel32" (ByVal hFileMappingObject As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwFileOffsetHigh As Long, ByVal dwFileOffsetLow As Long, ByVal dwNumberOfBytesToMap As Long) As LongPtr
+Private Declare Function MapViewOfFile Lib "kernel32" (ByVal hFileMappingObject As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwFileOffsetHigh As Long, ByVal dwFileOffsetLow As Long, ByVal dwNumberOfBytesToMap As LongPtr) As LongPtr
 Private Declare Function PeekNamedPipe Lib "kernel32" (ByVal hNamedPipe As LongPtr, ByVal lpBuffer As LongPtr, ByVal nBufferSize As Long, ByVal lpBytesRead As LongPtr, lpTotalBytesAvail As Long, ByVal lpBytesLeftThisMessage As LongPtr) As Long
 Private Declare Function QueryPerformanceCounter Lib "kernel32" (lpPerformanceCount As Currency) As Long
 Private Declare Function QueryPerformanceFrequency Lib "kernel32" (lpFrequency As Currency) As Long
@@ -978,7 +978,7 @@ Friend Sub frListItems(uParent As UcsInspectItem, uList As UcsInspectList, Optio
 
     StartMessage uMessage, ucsMsgListItems
     AddLong uMessage, uParent.DataType
-    AddLong uMessage, uParent.Address
+    AddPointer uMessage, uParent.Address
     AddLong uMessage, Abs(uParent.IsInPlace)
     AddLong uMessage, First
     pvReceiveItems uMessage, uList
@@ -1003,7 +1003,7 @@ Private Sub pvReceiveItems(uMessage As UcsMessage, uList As UcsInspectList)
             .Text = ReadText(uMessage)
             .HasItems = (ReadLong(uMessage) <> 0)
             .DataType = ReadLong(uMessage)
-            .Address = ReadLong(uMessage)
+            .Address = ReadPointer(uMessage)
             .IsInPlace = (ReadLong(uMessage) <> 0)
         End With
     Next
@@ -1018,7 +1018,7 @@ Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As U
     If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError) And uEvaluator.DataType <> ucsTypNone Then
         If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult) Then
             uItem.DataType = uEvaluator.DataType
-            uItem.Address = CLng(sResult)
+            uItem.Address = sResult
             frFindVariable = True
         End If
     End If
@@ -1157,7 +1157,11 @@ End Function
 '--- the program ends together with the debugger. Before Windows 8 this can fail inside another job
 Private Sub pvAssignJob()
     Const LNG_LIMIT_FLAGS As Long = 4
+#If Win64 Then
+    Dim aLimits(0 To 35) As Long
+#Else
     Dim aLimits(0 To 27) As Long
+#End If
 
     m_hJob = CreateJobObject(0, 0)
     If m_hJob <> 0 Then

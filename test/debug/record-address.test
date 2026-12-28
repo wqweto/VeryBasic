@@ -1,4 +1,5 @@
 args: debug --inline record-address.veb
+x64: no
 --- input
 b 29
 c
