@@ -1,0 +1,2 @@
+'--- The icon of stub.exe. VB6 replaces number 1 with its own icon, so it has a name
+Attribute Res.Icon("VEB") = "..\Cli\veb.ico"

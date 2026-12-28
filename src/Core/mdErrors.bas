@@ -46,6 +46,7 @@ Public Enum UcsErrorEnum
     ucsErrLoopNotStarted = 92
     ucsErrInvalidPattern = 93
     ucsErrInvalidNull = 94
+    ucsErrBadResource = 325
     ucsErrNoResource = 326
     ucsErrObjectRequired = 424
     ucsErrCannotCreate = 429
@@ -113,6 +114,7 @@ Public Enum UcsErrorEnum
     ucsErrNoClassPart = 1051
     ucsErrNoPictureFile = 1052
     ucsErrOnlyResources = 1053
+    ucsErrNotCompressed = 1054
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -258,6 +260,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' does not have a picture of this type"
     Case ucsErrOnlyResources
         GetErrorText = "Only attributes of Res can be in a file with resources"
+    Case ucsErrNotCompressed
+        GetErrorText = "Cannot compress %1"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
     Case ucsErrNoEvents

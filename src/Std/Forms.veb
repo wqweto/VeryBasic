@@ -919,6 +919,7 @@ Private Declare Function IsZoomed Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
 Private Declare Function LineTo Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
+Private Declare Function LoadIcon Lib "user32" Alias "LoadIconW" (ByVal hInstance As LongPtr, ByVal lpIconName As LongPtr) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function MoveToEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpPoint As LongPtr) As Long
 Private Declare Function OleLoadPicture Lib "oleaut32" (ByVal lpstream As Object, ByVal lSize As Long, ByVal fRunmode As Long, riid As Any, lplpvObj As Any) As Long
@@ -1491,6 +1492,11 @@ Private Sub pvInitClass()
     uClass.Style = CS_DBLCLKS Or CS_OWNDC
     uClass.WndProc = pvGetAddress(AddressOf pvWindowProc)
     uClass.hInstance = App.hInstance
+    '--- veb.exe has its icon with a name, a program has number 1
+    uClass.hIcon = LoadIcon(App.hInstance, StrPtr("VEB"))
+    If uClass.hIcon = 0 Then
+        uClass.hIcon = LoadIcon(App.hInstance, 1)
+    End If
     uClass.ClassName = StrPtr(sClass)
     '--- a program that has run before in the same process can leave it behind
     Call UnregisterClass(sClass, uClass.hInstance)

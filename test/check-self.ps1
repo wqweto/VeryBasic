@@ -47,5 +47,10 @@ if ($Exe) {
     Compare-Code '..\runtime\library\mdStubLibrary.veb --runtime --dll' 'stub-dll'
 }
 Write-Host '  the same C code'
+if ($Exe) {
+    #--- this one compresses with cabinet.dll
+    & (Join-Path $PSScriptRoot 'check-res.ps1') -Exe $sSelf -Vb6 'none'
+    if ($LASTEXITCODE -ne 0) { exit 1 }
+}
 & (Join-Path $PSScriptRoot 'run-tests.ps1') -Exe $sSelf -Native -Parallel $Parallel
 exit $LASTEXITCODE

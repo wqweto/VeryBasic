@@ -126,7 +126,7 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, sObject As St
     End If
     sObject = Left$(sFile, InStrRev(sFile, ".")) & aCompilers(lCompiler).Name & ".obj"
     DeleteTemporaryFile sObject
-    CompileCode = pvRunCompiler(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject), sObject, sText)
+    CompileCode = RunTool(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject), sObject, sText)
     DeleteTemporaryFile sFile
 End Function
 
@@ -145,6 +145,58 @@ Public Function FindProgramFile(sName As String) As String
             Exit Function
         End If
     Next
+End Function
+
+'--- without a window, its messages go to a file. True if it has written Result
+Public Function RunTool(sExe As String, sArguments As String, sResult As String, sText As String) As Boolean
+    Dim sLog            As String
+    Dim uSecurity       As SECURITY_ATTRIBUTES
+    Dim hLog            As LongPtr
+    Dim uStartup        As STARTUPINFO
+    Dim uProcess        As PROCESS_INFORMATION
+    Dim sPath           As String
+    Dim sCommand        As String
+    Dim lExitCode       As Long
+    Dim baLog()         As Byte
+
+    sLog = sResult & ".log"
+    uSecurity.nLength = LenB(uSecurity)
+    uSecurity.bInheritHandle = 1
+    hLog = CreateFile(StrPtr(sLog), GENERIC_WRITE, FILE_SHARE_READ, uSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    If hLog = INVALID_HANDLE_VALUE Then
+        sText = STR_ERR_TEMPORARY
+        Exit Function
+    End If
+    uStartup.cb = LenB(uStartup)
+    uStartup.dwFlags = STARTF_USESTDHANDLES
+    uStartup.hStdOutput = hLog
+    uStartup.hStdError = hLog
+    sCommand = """" & sExe & """ " & sArguments
+    '--- parts of GCC are in other folders, but their libraries are only here
+    sPath = Environ$("PATH")
+    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(Left$(sExe, InStrRev(sExe, "\") - 1) & ";" & sPath))
+    lExitCode = -1
+    If CreateProcess(StrPtr(sExe), StrPtr(sCommand), 0, 0, 1, CREATE_NO_WINDOW, 0, StrPtr(Left$(sResult, InStrRev(sResult, "\"))), uStartup, uProcess) <> 0 Then
+        If WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT) = WAIT_OBJECT_0 Then
+            Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
+        Else
+            Call TerminateProcess(uProcess.hProcess, 1)
+        End If
+        Call CloseHandle(uProcess.hThread)
+        Call CloseHandle(uProcess.hProcess)
+    End If
+    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(sPath))
+    Call CloseHandle(hLog)
+    RunTool = (lExitCode = 0 And pvIsFile(sResult))
+    If Not RunTool Then
+        sText = Replace(STR_ERR_FAILED, "%1", sExe)
+        If ReadBinaryFile(sLog, baLog) Then
+            If UBound(baLog) >= 0 Then
+                sText = sText & vbCrLf & DecodeText(0, baLog, 0, UBound(baLog) + 1)
+            End If
+        End If
+    End If
+    DeleteTemporaryFile sLog
 End Function
 
 '--- in this process, only the object file is written on the disk
@@ -339,55 +391,3 @@ Private Sub pvFindFolders(sPattern As String, cFolders As Collection)
     Loop While FindNextFile(hFind, VarPtr(baData(0))) <> 0
     Call FindClose(hFind)
 End Sub
-
-'--- without a window, its messages go to a file
-Private Function pvRunCompiler(sExe As String, sArguments As String, sObject As String, sText As String) As Boolean
-    Dim sLog            As String
-    Dim uSecurity       As SECURITY_ATTRIBUTES
-    Dim hLog            As LongPtr
-    Dim uStartup        As STARTUPINFO
-    Dim uProcess        As PROCESS_INFORMATION
-    Dim sPath           As String
-    Dim sCommand        As String
-    Dim lExitCode       As Long
-    Dim baLog()         As Byte
-
-    sLog = sObject & ".log"
-    uSecurity.nLength = LenB(uSecurity)
-    uSecurity.bInheritHandle = 1
-    hLog = CreateFile(StrPtr(sLog), GENERIC_WRITE, FILE_SHARE_READ, uSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
-    If hLog = INVALID_HANDLE_VALUE Then
-        sText = STR_ERR_TEMPORARY
-        Exit Function
-    End If
-    uStartup.cb = LenB(uStartup)
-    uStartup.dwFlags = STARTF_USESTDHANDLES
-    uStartup.hStdOutput = hLog
-    uStartup.hStdError = hLog
-    sCommand = """" & sExe & """ " & sArguments
-    '--- parts of GCC are in other folders, but their libraries are only here
-    sPath = Environ$("PATH")
-    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(Left$(sExe, InStrRev(sExe, "\") - 1) & ";" & sPath))
-    lExitCode = -1
-    If CreateProcess(StrPtr(sExe), StrPtr(sCommand), 0, 0, 1, CREATE_NO_WINDOW, 0, StrPtr(Left$(sObject, InStrRev(sObject, "\"))), uStartup, uProcess) <> 0 Then
-        If WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT) = WAIT_OBJECT_0 Then
-            Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
-        Else
-            Call TerminateProcess(uProcess.hProcess, 1)
-        End If
-        Call CloseHandle(uProcess.hThread)
-        Call CloseHandle(uProcess.hProcess)
-    End If
-    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(sPath))
-    Call CloseHandle(hLog)
-    pvRunCompiler = (lExitCode = 0 And pvIsFile(sObject))
-    If Not pvRunCompiler Then
-        sText = Replace(STR_ERR_FAILED, "%1", sExe)
-        If ReadBinaryFile(sLog, baLog) Then
-            If UBound(baLog) >= 0 Then
-                sText = sText & vbCrLf & DecodeText(0, baLog, 0, UBound(baLog) + 1)
-            End If
-        End If
-    End If
-    DeleteTemporaryFile sLog
-End Function

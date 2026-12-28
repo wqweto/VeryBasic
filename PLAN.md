@@ -263,7 +263,7 @@ Parameters and results of callbacks:
 
 `Attribute VB_Base = "Form"` in a class names a variable of the class that holds an object of the program. The members of that object can then be used like those of the class: `Caption` alone means `Form.Caption`, `oEdit.Caption` works from outside, and the object can be passed where the type of the variable is expected. Names of the class itself come first. The events of the object are also those of the class, and late calls find its members too. This is how a form gets the members that every form has, without inheritance. `Attribute VB_Base = "Object"` makes the class another name for `Object`, as `Control` is in VB6.
 
-`Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
+`Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. An EXE without `Attribute App.Icon` has the icon of `veb.exe`, unless its resource file has another one. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
 
 `Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`. A manifest works only in the built file.
 
@@ -274,18 +274,20 @@ Attribute Res.Icon(1) = "shop.ico"
 Attribute Res.Cursor("HAND") = "hand.cur"
 Attribute Res.Bitmap(101) = "logo.bmp"
 Attribute Res.String(1) = "First line" & vbCrLf & "Second line"
-Attribute Res.Data("PRICES") = "prices.csv"
+Attribute Res.CompressedData("PRICES") = "prices.csv"
 Attribute Res.Data("README", "CUSTOM") = "readme.txt"
 Attribute Res.Language = 1026
 Attribute Res.String(1) = "..."
 ```
 
 - The arguments are those of the function that reads the resource, so `Res.Data(Id, Format)` belongs to `LoadResData(Id, Format)`. Without a format it is 10, `RCDATA`. An argument is a number or a name.
-- Paths are relative to the source file. The files are read when `veb res` runs, not when the program is built.
+- `Res.CompressedData` has the same arguments. The data is a cabinet file (MSZIP) with a mark in its header, and `LoadResData` returns what it was made from. Without the mark data is returned as it is, so a `.cab` file in `Res.Data` stays one. `LoadResData` of VB6 returns the cabinet file.
+- Paths are relative to the source file. The files are read when `veb res` runs, not when the program is built. A `.res` file with the same resources is not written again.
 - `Res.Language` is for the lines after it. It starts with 1033, English.
 - `#If` works in it. Values can be joined with `&` and use the constants of the language.
 
 The texts of the standard library are in `veb.exe` in this way, see `src/Core/library.veb`.
+
 ### 4.8 Forms
 
 A form is a class in two files. `fMain.veb` has the code, as the visible part of a `.frm` in VB6. `fMain.designer.veb` has the controls and their properties as a `Partial Class` that a designer can rewrite:
@@ -474,7 +476,7 @@ Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 | `veb run [file] [args]` | Compiles in memory and runs |
 | `veb ide [file]` | Opens a program in the IDE, `ide.exe` in the same folder |
 | `veb debug [file] [args]` | Starts the console debugger; `--window` opens the IDE at the first statement, `--inline` runs the program in the same console |
-| `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
+| `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name, `--uncompressed` for bytecode that is not compressed |
 | `veb check [file]` | Reports errors and warnings only. With `--x64` also where a `LongPtr` goes to a type that is too small for it |
 | `veb test [file] [name]` | Runs every `Sub` whose name starts with `Test` and reports failures; the name can be a pattern of `Like` |
 | `veb fmt [files]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports, `--print` writes the result to the console |
@@ -500,7 +502,7 @@ Tests are procedures without parameters, public or private, in the file and in w
 
 ### Build outputs
 
-- **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included.
+- **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included. Bytecode of 16 KB or more is compressed in the same way as `Res.CompressedData`, which makes `ide.exe` 1.1 MB smaller. Both directions use `cabinet.dll`, with files in memory. It needs `cdecl` callbacks, so what VB6 compiles runs `makecab.exe` instead and has code of its own to read the data back. The compressed bytes are the same.
 - **ActiveX DLL:** the DLL stub plus bytecode and a generated type library. Classes marked with `VB_Exposed` are usable from VB6 and other languages, through both vtable and `IDispatch`.
 
 More about DLL files:

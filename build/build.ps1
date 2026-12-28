@@ -66,6 +66,8 @@ foreach ($oItem in $aProjects) {
             Write-Host "Compile $($oItem.Project) with the new standard library"
             Invoke-Vb6 $oItem
         }
+        $oResult = Invoke-Program (Join-Path $sBin 'veb.exe') 'res stub.veb' (Join-Path $sRoot 'src\Stub')
+        if ($oResult.Exit -ne '0') { throw "Cannot make stub.res: $($oResult.Error)" }
     }
 }
 

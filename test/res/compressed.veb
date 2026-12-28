@@ -1,0 +1,14 @@
+Attribute App.ResFile = "packed.res"
+
+Sub Main()
+    Dim sText           As String
+    Dim vData           As Variant
+
+    sText = StrConv(LoadResData("LONG", 10), vbUnicode)
+    Console.WriteLine Len(sText) & " " & Left$(sText, 9) & Right$(sText, 9)
+    Console.WriteLine StrConv(LoadResData("SHORT", "CUSTOM"), vbUnicode)
+    Console.WriteLine Left$(StrConv(LoadResData("CABINET", 10), vbUnicode), 4)
+    On Error Resume Next
+    vData = LoadResData("DAMAGED", 10)
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub

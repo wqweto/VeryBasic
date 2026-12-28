@@ -1,0 +1,6 @@
+'--- compressed data, a cabinet file that nobody has to open and one that is damaged. compressed.veb reads them
+Attribute Res.CompressedData("LONG") = "long.txt"
+Attribute Res.CompressedData("SHORT", "CUSTOM") = "readme.txt"
+Attribute Res.CompressedData(7) = "empty.txt"
+Attribute Res.Data("CABINET") = "long.cab"
+Attribute Res.Data("DAMAGED") = "damaged.cab"

@@ -6,6 +6,7 @@
 '
 '=========================================================================
 Attribute App.Title = "VeryBasic"
+Attribute App.Icon = "ide.ico"
 Attribute App.Windowed = True
 Attribute App.ResFile = "ide.res"
 Import "std\Forms.veb"

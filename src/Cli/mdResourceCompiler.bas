@@ -88,9 +88,11 @@ Public Function CompileResources(sFile As String, sOutput As String) As Boolean
     If LenB(sResult) = 0 Then
         sResult = ReplaceExtension(m_sFile, STR_EXTENSION)
     End If
-    If Not WriteResourceFile(sResult) Then
-        WriteErrorOutput Replace(STR_ERR_WRITE, "%1", sResult) & vbCrLf
-        Exit Function
+    If Not HasSameResources(sResult) Then
+        If Not WriteResourceFile(sResult) Then
+            WriteErrorOutput Replace(STR_ERR_WRITE, "%1", sResult) & vbCrLf
+            Exit Function
+        End If
     End If
     WriteOutput sResult & vbCrLf
     CompileResources = True
@@ -153,9 +155,9 @@ Private Sub pvReadResource(ByVal lNode As Long)
     Case "bitmap", "cursor", "icon"
         If pvCheckCount(lNode, lCount, Minimum:=1, Maximum:=1) Then
             uItem.Kind = Switch(LCase$(sName) = "bitmap", RT_BITMAP, LCase$(sName) = "cursor", RT_GROUP_CURSOR, True, RT_GROUP_ICON)
-            pvAddFile lNode, uItem, vId, CStr(vValue)
+            pvAddFile lNode, uItem, vId, CStr(vValue), IsCompressed:=False
         End If
-    Case "data"
+    Case "data", "compresseddata"
         If pvCheckCount(lNode, lCount, Minimum:=1, Maximum:=2) Then
             uItem.Kind = RT_RCDATA
             If lCount = 2 Then
@@ -163,7 +165,7 @@ Private Sub pvReadResource(ByVal lNode As Long)
                     Exit Sub
                 End If
             End If
-            pvAddFile lNode, uItem, vId, CStr(vValue)
+            pvAddFile lNode, uItem, vId, CStr(vValue), IsCompressed:=(LCase$(sName) = "compresseddata")
         End If
     Case Else
         pvReport ucsErrNoField, lPath, Param:=sName
@@ -171,9 +173,10 @@ Private Sub pvReadResource(ByVal lNode As Long)
 End Sub
 
 '--- the type of the resource decides what is taken from the file
-Private Sub pvAddFile(ByVal lNode As Long, uItem As UcsResource, vId As Variant, sValue As String)
+Private Sub pvAddFile(ByVal lNode As Long, uItem As UcsResource, vId As Variant, sValue As String, ByVal IsCompressed As Boolean)
     Dim sPath           As String
     Dim baFile()        As Byte
+    Dim sText           As String
     Dim uData           As UcsMessage
     Dim bResult         As Boolean
 
@@ -184,6 +187,12 @@ Private Sub pvAddFile(ByVal lNode As Long, uItem As UcsResource, vId As Variant,
     If Not ReadBinaryFile(sPath, baFile) Then
         pvReport ucsErrCannotRead, lNode, Param:=sValue
         Exit Sub
+    End If
+    If IsCompressed Then
+        If Not CompressData(baFile, sText) Then
+            pvReport ucsErrNotCompressed, lNode, Param:="'" & sValue & "', " & sText
+            Exit Sub
+        End If
     End If
     Select Case IIf(LenB(uItem.KindName) = 0, uItem.Kind, 0)
     Case RT_GROUP_ICON, RT_GROUP_CURSOR

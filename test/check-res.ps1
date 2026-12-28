@@ -64,5 +64,47 @@ foreach ($sName in $aResults.Keys) {
         $lFailed++
     }
 }
-Write-Host "  $($aResults.Count) programs, $lFailed failed"
+#--- compressed data. The file with it is written again only when something in it has changed
+function Assert([string]$Name, [bool]$Result) {
+    if (-not $Result) {
+        Write-Host "  FAILED $Name"
+        $script:lFailed++
+    }
+}
+
+$sLong = -join (1..20000 | ForEach-Object { "{0:D5} x`r`n" -f (($_ * 7919) % 100003 % 100000) })
+[IO.File]::WriteAllText((Join-Path $sFolder 'long.txt'), $sLong)
+Push-Location $sFolder
+makecab.exe /D CompressionType=MSZIP long.txt long.cab | Out-Null
+Pop-Location
+$sPacked = Join-Path $sFolder 'packed.res'
+[IO.File]::WriteAllText((Join-Path $sFolder 'damaged.cab'), 'nothing')
+[void](Invoke-Checked $Exe 'res packed.veb')
+$sBytes = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($sPacked))
+$lStart = $sBytes.IndexOf("L`0O`0N`0G`0")
+$lStart = $sBytes.IndexOf('MSCF', $lStart)
+$baDamaged = [Text.Encoding]::Latin1.GetBytes($sBytes.Substring($lStart, [BitConverter]::ToInt32([Text.Encoding]::Latin1.GetBytes($sBytes.Substring($lStart + 8, 4)), 0)))
+Assert 'smaller data' ($baDamaged.Length -lt $sLong.Length / 2)
+#--- somewhere in the second block
+$lPlace = [int]($baDamaged.Length / 2)
+$baDamaged[$lPlace] = $baDamaged[$lPlace] -bxor 0x55
+[IO.File]::WriteAllBytes((Join-Path $sFolder 'damaged.cab'), $baDamaged)
+[void](Invoke-Checked $Exe 'res packed.veb')
+Assert 'a changed file is written' ((Get-Item $sPacked).Length -gt $sBytes.Length)
+(Get-Item $sPacked).LastWriteTime = '2020-01-02'
+[void](Invoke-Checked $Exe 'res packed.veb')
+Assert 'the same file is not written' ((Get-Item $sPacked).LastWriteTime.Year -eq 2020)
+#--- a program that is large enough to be compressed itself
+$sSource = [IO.File]::ReadAllText((Join-Path $sFolder 'compressed.veb'))
+$sSource += -join (1..60 | ForEach-Object { "`r`nSub Unused$_()`r`n" + (-join (1..20 | ForEach-Object { "    Console.WriteLine `"Line `" & $_`r`n" })) + "End Sub`r`n" })
+[IO.File]::WriteAllText((Join-Path $sFolder 'compressed.veb'), $sSource)
+$sExpected = "$($sLong.Length) $($sLong.Substring(0, 9))$($sLong.Substring($sLong.Length - 9))`nRead me`nMSCF`n325 Invalid format in resource file`n".Replace("`r", '')
+[void](Invoke-Checked $Exe 'build compressed.veb -o small.exe')
+[void](Invoke-Checked $Exe 'build compressed.veb -o large.exe --uncompressed')
+Assert 'a smaller program' ((Get-Item (Join-Path $sFolder 'small.exe')).Length -lt (Get-Item (Join-Path $sFolder 'large.exe')).Length)
+foreach ($aProgram in @($Exe, 'run compressed.veb'), @((Join-Path $sFolder 'small.exe'), ''), @((Join-Path $sFolder 'large.exe'), '')) {
+    $sActual = Invoke-Checked $aProgram[0] $aProgram[1]
+    Assert "$aProgram, expected:`n$sExpected`nactual:`n$sActual" ($sActual -ceq $sExpected)
+}
+Write-Host "  $($aResults.Count) programs and compressed data, $lFailed failed"
 exit [int]($lFailed -ne 0)

@@ -131,7 +131,7 @@ Public Function GetResourceString(ByVal lId As Long, sResult As String) As UcsEr
     GetResourceString = pvReportMissing(CStr(lId))
 End Function
 
-'--- LoadResData: a String for strings, otherwise an array of Byte
+'--- LoadResData: a String for strings, otherwise an array of Byte. What veb res has compressed comes as it was before
 Public Function GetResourceData(vId As Variant, vKind As Variant, vResult As Variant) As UcsErrorEnum
     Dim lId             As Long
     Dim sId             As String
@@ -156,6 +156,10 @@ Public Function GetResourceData(vId As Variant, vKind As Variant, vResult As Var
         If lSize > 0 Then
             ReDim baData(0 To lSize - 1) As Byte
             Call CopyMemory(VarPtr(baData(0)), lpData, lSize)
+            If Not ExpandData(baData) Then
+                GetResourceData = ucsErrBadResource
+                Exit Function
+            End If
         Else
             baData = vbNullString
         End If

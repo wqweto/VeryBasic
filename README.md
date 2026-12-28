@@ -59,7 +59,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -124,7 +124,7 @@ What is new:
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
 - forms are ordinary code: `fMain.veb` has the code of a form, and `fMain.designer.veb` its controls with their properties
-- resource files, such as those of VB6 projects, named in `Attribute App.ResFile` or made with `veb res`. `LoadResString` keeps all Unicode characters
+- resource files, such as those of VB6 projects, named in `Attribute App.ResFile` or made with `veb res`, which can compress the data. `LoadResString` keeps all Unicode characters
 
 What is different:
 

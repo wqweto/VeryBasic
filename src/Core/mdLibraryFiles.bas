@@ -28,8 +28,9 @@ Public Function GetLibraryText(sName As String, sText As String) As Boolean
     sText = vbNullString
     If InStr(1, " " & LoadResString(LNG_FILE_NAMES) & " ", " " & sName & " ", vbTextCompare) <> 0 Then
         baFile = LoadResData(UCase$(sName), LNG_RCDATA)
+        '--- LoadResData of VB6 does not do this
+        GetLibraryText = ExpandData(baFile)
         '--- VB6 fills the size up to 4 bytes with zeros
         sText = Split(StrConv(baFile, vbUnicode), vbNullChar)(0)
-        GetLibraryText = True
     End If
 End Function

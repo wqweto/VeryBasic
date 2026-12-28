@@ -23,6 +23,7 @@ Public Type UcsBuildOptions
     IsNative            As Boolean
     IsUnchecked         As Boolean
     IsRuntime           As Boolean
+    IsUncompressed      As Boolean
     Compiler            As String
     CodeFile            As String
 End Type
@@ -54,6 +55,7 @@ Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
 Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
+Private Const LNG_COMPRESSED_SIZE       As Long = 16384
 
 '=========================================================================
 ' Functions
@@ -107,6 +109,8 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             sText = Replace(STR_ERR_ICON, "%1", oCompiler.frGetSetting("Icon"))
             Exit Function
         End If
+    ElseIf Not uOptions.IsLibrary And Not HasResourceKind(RT_GROUP_ICON) Then
+        AddDefaultIcon
     End If
     AddVersionInfo oCompiler.frGetSetting("Version"), uOptions.IsLibrary, pvGetVersionTexts(oCompiler, sOutput)
     uPackage.Title = oCompiler.frGetSetting("Title")
@@ -128,6 +132,13 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     End If
     If Not uOptions.IsRuntime Then
         WritePackage uMessage, uPackage
+        If Not uOptions.IsUncompressed And uMessage.Size >= LNG_COMPRESSED_SIZE Then
+            ReDim Preserve uMessage.Buffer(0 To uMessage.Size - 1) As Byte
+            '--- when it fails the program is as good without it
+            CompressData uMessage.Buffer, sText
+            sText = vbNullString
+            uMessage.Size = UBound(uMessage.Buffer) + 1
+        End If
         AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
     End If
     If uOptions.IsNative Then

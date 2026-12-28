@@ -36,7 +36,10 @@ Public Function LoadPackage(uPackage As UcsPackage) As Boolean
     If uMessage.Size > 0 Then
         ReDim uMessage.Buffer(0 To uMessage.Size - 1) As Byte
         Call CopyMemory(VarPtr(uMessage.Buffer(0)), LockResource(LoadResource(App.hInstance, hResource)), uMessage.Size)
-        LoadPackage = ReadPackage(uMessage, uPackage)
+        If ExpandData(uMessage.Buffer) Then
+            uMessage.Size = UBound(uMessage.Buffer) + 1
+            LoadPackage = ReadPackage(uMessage, uPackage)
+        End If
     End If
 End Function
 

@@ -20,6 +20,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+Private Const STR_DEFAULT_ICON          As String = "VEB"
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
 Private Const LNG_MEMORY_FLAGS          As Long = &H1030
@@ -83,6 +84,66 @@ Public Function HasResource(ByVal lKind As Long, ByVal lId As Long, Optional Kin
             Exit For
         End If
     Next
+End Function
+
+Public Function HasResourceKind(ByVal lKind As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lItems
+        If m_aItems(lIdx).Kind = lKind And LenB(m_aItems(lIdx).KindName) = 0 Then
+            HasResourceKind = True
+            Exit For
+        End If
+    Next
+End Function
+
+'--- True if a .res file has the same resources. Another version of Windows can compress the same data to other bytes
+Public Function HasSameResources(sFile As String) As Boolean
+    Dim aItems()        As UcsResource
+    Dim lCount          As Long
+    Dim lIdx            As Long
+
+    If Not ReadResourceFile(sFile, aItems, lCount) Then
+        Exit Function
+    ElseIf lCount <> m_lItems Then
+        Exit Function
+    End If
+    For lIdx = 1 To lCount
+        If Not pvIsSameItem(aItems(lIdx), m_aItems(lIdx)) Then
+            Exit Function
+        End If
+    Next
+    HasSameResources = True
+End Function
+
+Private Function pvIsSameItem(uLeft As UcsResource, uRight As UcsResource) As Boolean
+    Dim baLeft()        As Byte
+    Dim baRight()       As Byte
+
+    If pvCompareNames(uLeft.KindName, uLeft.Kind, uRight.KindName, uRight.Kind) <> 0 Then
+        Exit Function
+    ElseIf pvCompareNames(uLeft.IdName, uLeft.Id, uRight.IdName, uRight.Id) <> 0 Or uLeft.Language <> uRight.Language Then
+        Exit Function
+    ElseIf uLeft.Size = 0 Or uRight.Size = 0 Then
+        pvIsSameItem = (uLeft.Size = uRight.Size)
+        Exit Function
+    End If
+    baLeft = uLeft.Data
+    ReDim Preserve baLeft(0 To uLeft.Size - 1) As Byte
+    baRight = uRight.Data
+    ReDim Preserve baRight(0 To uRight.Size - 1) As Byte
+    pvIsSameItem = pvIsSameData(baLeft, baRight)
+    If Not pvIsSameItem And IsCompressedData(baLeft) And IsCompressedData(baRight) Then
+        If ExpandData(baLeft) And ExpandData(baRight) Then
+            pvIsSameItem = pvIsSameData(baLeft, baRight)
+        End If
+    End If
+End Function
+
+Private Function pvIsSameData(baLeft() As Byte, baRight() As Byte) As Boolean
+    If UBound(baLeft) = UBound(baRight) Then
+        pvIsSameData = (InStrB(1, baLeft, baRight, vbBinaryCompare) = 1)
+    End If
 End Function
 
 '--- all resources as a 32-bit resource file
@@ -351,6 +412,27 @@ Public Function AddIconFile(sFile As String) As Boolean
     End If
 End Function
 
+'--- the icon of veb.exe, for a program that has no other
+Public Sub AddDefaultIcon()
+    Dim baGroup()       As Byte
+    Dim lIdx            As Long
+    Dim lEntry          As Long
+    Dim baImage()       As Byte
+    Dim lSize           As Long
+    Dim lId             As Long
+
+    baGroup = LoadResData(STR_DEFAULT_ICON, RT_GROUP_ICON)
+    For lIdx = 1 To baGroup(4)
+        lEntry = 6 + (lIdx - 1) * 14
+        baImage = LoadResData(baGroup(lEntry + 12) + baGroup(lEntry + 13) * &H100&, RT_ICON)
+        Call CopyMemory(VarPtr(lSize), VarPtr(baGroup(lEntry + 8)), 4)
+        lId = pvFindFreeId(RT_ICON, lId)
+        AddResource RT_ICON, lId, baImage, lSize
+        Call CopyMemory(VarPtr(baGroup(lEntry + 12)), VarPtr(lId), 2)
+    Next
+    AddResource RT_GROUP_ICON, 1, baGroup, 6 + baGroup(4) * 14
+End Sub
+
 '--- adds all sizes in an .ico or a .cur file, with numbers that are free, and fills the data of the group. False if it is not one
 Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boolean
     Dim baFile()        As Byte
@@ -385,9 +467,7 @@ Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boole
         If lSize <= 0 Or lStart < 0 Or lSize > UBound(baFile) + 1 Or lStart > UBound(baFile) + 1 - lSize Then
             Exit Function
         End If
-        Do
-            lId = lId + 1
-        Loop While HasResource(IIf(bCursor, RT_CURSOR, RT_ICON), lId)
+        lId = pvFindFreeId(IIf(bCursor, RT_CURSOR, RT_ICON), lId)
         ClearMessage uImage
         If bCursor Then
             '--- the point of a cursor is in front of its picture
@@ -404,6 +484,14 @@ Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boole
     uGroup.Data = uData.Buffer
     uGroup.Size = uData.Size
     ReadPictureFile = True
+End Function
+
+'--- the next number that no resource of this type has
+Private Function pvFindFreeId(ByVal lKind As Long, ByVal lLast As Long) As Long
+    pvFindFreeId = lLast + 1
+    Do While HasResource(lKind, pvFindFreeId)
+        pvFindFreeId = pvFindFreeId + 1
+    Loop
 End Function
 
 '--- a file has bytes for the size, where 0 is 256, a resource words, with the height of the picture and its mask

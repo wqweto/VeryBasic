@@ -32,6 +32,7 @@ Options of build:
   --emit-c <file>  Saves the C code of the machine code and makes no program
   --unchecked      Makes machine code without checks for the range of a Long
                    and for the indexes of arrays
+  --uncompressed   Leaves the bytecode in the new file as it is
 
 Options of debug, before the file:
   --inline         Uses one console for the program and the debugger

@@ -65,7 +65,8 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "                   programs: vs, gcc, clang, pelles or a path" & vbCrLf & _
                                                     "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
                                                     "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
-                                                    "                   and for the indexes of arrays" & vbCrLf & vbCrLf
+                                                    "                   and for the indexes of arrays" & vbCrLf & _
+                                                    "  --uncompressed   Leaves the bytecode in the new file as it is" & vbCrLf & vbCrLf
 Private Const STR_USAGE_OPTIONS         As String = "Options of debug, before the file:" & vbCrLf & _
                                                     "  --inline         Uses one console for the program and the debugger" & vbCrLf & _
                                                     "  --window         Opens the IDE, which stops at the first statement" & vbCrLf & vbCrLf & _
@@ -297,6 +298,8 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsLibrary = True
             Case "--native"
                 uOptions.IsNative = True
+            Case "--uncompressed"
+                uOptions.IsUncompressed = True
             Case "--runtime"
                 '--- how stub.exe is made without VB6, see build\make-runtime.ps1
                 uOptions.IsRuntime = True
