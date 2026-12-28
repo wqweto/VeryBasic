@@ -268,6 +268,10 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsLibrary = True
             Case "--native"
                 uOptions.IsNative = True
+            Case "--runtime"
+                '--- how stub.exe is made without VB6, see build\make-runtime.ps1
+                uOptions.IsRuntime = True
+                uOptions.IsNative = True
             Case "--unchecked"
                 uOptions.IsUnchecked = True
                 uOptions.IsNative = True

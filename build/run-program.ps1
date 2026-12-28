@@ -189,7 +189,10 @@ namespace VeryBasic
                     IsProcessInJob(process, job, out inJob);
                     CloseHandle(process);
                 }
-                if (inJob && IsWindowVisible(window))
+                //--- a program made with VB6 has an empty window that nobody sees
+                StringBuilder name = new StringBuilder(64);
+                GetClassName(window, name, name.Capacity);
+                if (inJob && IsWindowVisible(window) && name.ToString() != "ThunderRT6Main")
                 {
                     add(window, param);
                     EnumChildWindows(window, add, param);
@@ -254,6 +257,8 @@ namespace VeryBasic
         static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32", CharSet = CharSet.Unicode)]
         static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassName(IntPtr window, StringBuilder text, int size);
         [DllImport("user32")]
         static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]

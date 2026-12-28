@@ -5,18 +5,20 @@
 #   timeout: seconds, for a program that stays open. Its exit code is timeout, and --- error has the text of its windows
 #   version: what Windows shows as file version, product version and description
 # With -Compiler, a name or a path for veb build --cc, the programs become machine code
+# With -Exe another veb.exe builds them, with the stub in its folder
 param(
     [string]$Filter = '*',
     [int]$Timeout = 20,
     [int]$Parallel = 4,
-    [string]$Compiler
+    [string]$Compiler,
+    [string]$Exe
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
-$sVeb = Join-Path $sRoot 'bin\veb.exe'
-$sBuilt = Join-Path $sRoot "bin\built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
+$sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
+$sBuilt = Join-Path (Split-Path $sVeb) "built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
 $sNative = $(if ($Compiler) { "--cc `"$Compiler`"" })
 New-Item -ItemType Directory -Force $sBuilt | Out-Null
 if ($Compiler) {

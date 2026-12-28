@@ -123,7 +123,7 @@ Private Declare Function MapVirtualKey Lib "user32" Alias "MapVirtualKeyW" (ByVa
 Private Declare Function MessageBeep Lib "user32" (ByVal uType As Long) As Long
 Private Declare Function MessageBox Lib "user32" Alias "MessageBoxW" (ByVal hWnd As LongPtr, ByVal lpText As LongPtr, ByVal lpCaption As LongPtr, ByVal uType As Long) As Long
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As UUID, ByVal fOwn As Long, lplpvObj As Object) As Long
-Private Declare Function OleLoadPictureFileEx Lib "oleaut32" (ByVal varFileName As Variant, ByVal xSizeDesired As Long, ByVal ySizeDesired As Long, ByVal dwFlags As Long, lplpdispPicture As Object) As Long
+Private Declare Function OleLoadPictureFileEx Lib "oleaut32" (ByVal lKind As Long, ByVal lUnused As Long, ByVal lpFileName As LongPtr, ByVal lUnused2 As Long, ByVal xSizeDesired As Long, ByVal ySizeDesired As Long, ByVal dwFlags As Long, lplpdispPicture As Object) As Long
 Private Declare Function OleSavePictureFile Lib "oleaut32" (ByVal lpdispPicture As LongPtr, ByVal bstrFileName As LongPtr) As Long
 Private Declare Function PeekMessage Lib "user32" Alias "PeekMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long, ByVal wRemoveMsg As Long) As Long
 Private Declare Sub PostQuitMessage Lib "user32" (ByVal nExitCode As Long)
@@ -147,6 +147,11 @@ Private Declare Function SystemParametersInfo Lib "user32" Alias "SystemParamete
 Private Declare Function SystemTimeToVariantTime Lib "oleaut32" (lpSystemTime As Any, pvtime As Date) As Long
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function VkKeyScan Lib "user32" Alias "VkKeyScanW" (ByVal ch As Integer) As Integer
+#If OWN Then
+Private Declare Sub CopyErrorText Lib "own" Alias "vb_copy_error" (ByVal lpVariable As LongPtr)
+Private Declare Function GetErrorNumber Lib "own" Alias "vb_error_number" () As Long
+Private Declare Function IsOwnCollection Lib "own" Alias "own_is_collection" (ByVal lpObject As LongPtr) As Long
+#End If
 
 Private Type FILETIME
     Low                 As Long
@@ -278,26 +283,29 @@ End Sub
 
 '--- what VB6 reports after a function of Windows
 Private Sub pvCheckFile(ByVal lResult As Long)
-    If lResult <> 0 Then
-        Exit Sub
+    If lResult = 0 Then
+        pvRaise pvGetFileError()
     End If
+End Sub
+
+Private Function pvGetFileError() As Long
     Select Case Err.LastDllError
     Case ERROR_FILE_NOT_FOUND
-        pvRaise ucsErrFileNotFound
+        pvGetFileError = ucsErrFileNotFound
     Case ERROR_PATH_NOT_FOUND, ERROR_INVALID_NAME, ERROR_DIRECTORY
-        pvRaise ucsErrPathNotFound
+        pvGetFileError = ucsErrPathNotFound
     Case ERROR_INVALID_DRIVE
-        pvRaise ucsSerNoDevice
+        pvGetFileError = ucsSerNoDevice
     Case ERROR_NOT_READY
-        pvRaise ucsSerNotReady
+        pvGetFileError = ucsSerNotReady
     Case ERROR_SHARING_VIOLATION
-        pvRaise ucsErrPermissionDenied
+        pvGetFileError = ucsErrPermissionDenied
     Case ERROR_DISK_FULL
-        pvRaise ucsErrDiskFull
+        pvGetFileError = ucsErrDiskFull
     Case Else
-        pvRaise ucsErrPathAccess
+        pvGetFileError = ucsErrPathAccess
     End Select
-End Sub
+End Function
 
 '--- a folder that is not found is a path
 Private Sub pvCheckFolder(ByVal lResult As Long)
@@ -1017,6 +1025,7 @@ Public Function OwnLoadPicture(vFile As Variant, vSize As Variant, vColors As Va
     Dim uPicture        As PICTDESC
     Dim uObject         As UUID
     Dim sFile           As String
+    Dim lError          As Long
 
     If Not IsMissing(vFile) Then
         If VarType(vFile) = vbObject Then
@@ -1033,16 +1042,18 @@ Public Function OwnLoadPicture(vFile As Variant, vSize As Variant, vColors As Va
         Call OleCreatePictureIndirect(uPicture, uObject, 1, OwnLoadPicture)
         Exit Function
     End If
-    pvCheckFile GetFileAttributes(StrPtr(sFile)) <> -1
+    If GetFileAttributes(StrPtr(sFile)) = -1 Then
+        lError = pvGetFileError()
+        On Error GoTo 0
+        Err.Raise lError, , GetErrorText(lError) & ": '" & sFile & "'"
+    End If
     pvCheckArgument pvGetNumber(vColors) >= vbLPDefault And pvGetNumber(vColors) <= vbLPColor
     pvLoadFile sFile, pvGetPictureSize(vSize, vX), pvGetPictureSize(vSize, vY), pvGetNumber(vColors), OwnLoadPicture
 End Function
 
+'--- the name of the file is a Variant by value, which takes four places
 Private Sub pvLoadFile(sFile As String, ByVal lWidth As Long, ByVal lHeight As Long, ByVal lColors As Long, oPicture As Object)
-    Dim vFile           As Variant
-
-    vFile = sFile
-    If OleLoadPictureFileEx(vFile, lWidth, lHeight, lColors, oPicture) < 0 Then
+    If OleLoadPictureFileEx(vbString, 0, StrPtr(sFile), 0, lWidth, lHeight, lColors, oPicture) < 0 Then
         pvRaise ucsErrInvalidPicture
     End If
 End Sub
@@ -1108,6 +1119,16 @@ Public Function OwnError(vNumber As Variant) As String
     End If
 End Function
 
+#If OWN Then
+'--- Err is part of own.h, which has no texts
+Public Function OwnErrDescription() As String
+    Call CopyErrorText(VarPtr(OwnErrDescription))
+    If LenB(OwnErrDescription) = 0 And GetErrorNumber() <> 0 Then
+        OwnErrDescription = OwnError(GetErrorNumber())
+    End If
+End Function
+#End If
+
 Public Function OwnCVErr(ByVal lNumber As Long) As Variant
     Dim aSlot(0 To 3)   As Long
 
@@ -1157,6 +1178,12 @@ Private Function pvGetClassName(vValue As Variant) As String
         pvGetClassName = "Nothing"
         Exit Function
     End If
+#If OWN Then
+    If IsOwnCollection(ObjPtr(oObject)) <> 0 Then
+        pvGetClassName = "Collection"
+        Exit Function
+    End If
+#End If
     pvGetClassName = "Object"
     lpObject = ObjPtr(oObject)
     '--- IProvideClassInfo

@@ -40,6 +40,9 @@ Private Const MEM_RESERVE                   As Long = &H2000
 Private Const MEM_RELEASE                   As Long = &H8000&
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+#If OWN Then
+Private Declare Function CallFunction Lib "own" Alias "vb_call" (ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
+#End If
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, ByVal pvargResult As LongPtr) As Long
 Private Declare Function FlushInstructionCache Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal dwSize As Long) As Long
 Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
@@ -101,7 +104,7 @@ Private m_lCallbacks                As Long
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
 Private m_lNative                   As Long
-#If STUB Then
+#If STUB And OWN = 0 Then
 Private m_pCompiled                 As cCompiled
 #End If
 
@@ -698,6 +701,15 @@ Public Function GetCompiledStart() As LongPtr
     End If
 End Function
 
+#If OWN Then
+Public Sub SetCompiledObject(ByVal lpObject As LongPtr)
+    '--- only a stub that is made with VB6 needs it
+End Sub
+
+Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
+    CallCompiled = CallFunction(lpFunction, lParam)
+End Function
+#Else
 '--- the object is in the code of the program, so it does not count its references
 Public Sub SetCompiledObject(ByVal lpObject As LongPtr)
     Dim pCompiled       As cCompiled
@@ -710,6 +722,7 @@ End Sub
 Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
     CallCompiled = m_pCompiled.CallProcedure(lpFunction, lParam)
 End Function
+#End If
 
 '--- the same before there is an object
 Public Function StartCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long

@@ -327,12 +327,19 @@ Public Function OwnInStrRev(sText As String, sFind As String, ByVal lStart As Lo
 End Function
 
 Public Function OwnStrComp(sLeft As String, sRight As String, ByVal lCompare As Long) As Integer
+    Dim lpLeft          As LongPtr
+    Dim lpRight         As LongPtr
+    Dim lEmpty          As Long
+
     If lCompare = vbBinaryCompare Then
         If sLeft <> sRight Then
             OwnStrComp = IIf(sLeft < sRight, -1, 1)
         End If
     Else
-        OwnStrComp = CompareString(GetCompareLocale(lCompare), NORM_IGNORECASE Or NORM_IGNOREKANATYPE Or NORM_IGNOREWIDTH, StrPtr(sLeft), Len(sLeft), StrPtr(sRight), Len(sRight)) - 2
+        '--- Windows does not take 0 for an empty text
+        lpLeft = IIf(StrPtr(sLeft) = 0, VarPtr(lEmpty), StrPtr(sLeft))
+        lpRight = IIf(StrPtr(sRight) = 0, VarPtr(lEmpty), StrPtr(sRight))
+        OwnStrComp = CompareString(GetCompareLocale(lCompare), NORM_IGNORECASE Or NORM_IGNOREKANATYPE Or NORM_IGNOREWIDTH, lpLeft, Len(sLeft), lpRight, Len(sRight)) - 2
         If OwnStrComp = -2 Then
             On Error GoTo 0
             Err.Raise ucsErrInvalidCall

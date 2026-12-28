@@ -1,0 +1,1854 @@
+/* What the C code of the runtime itself needs. The program that is made with this header has no VM behind it and does not
+   use msvbvm60.dll, only functions of Windows. native.h comes before it */
+
+#define VB_ERR_MEMORY 7
+#define VB_ERR_LOCKED 10
+#define VB_ERR_TYPE 13
+#define VB_ERR_LOOP 92
+#define VB_ERR_PATTERN 93
+#define VB_ERR_NULL 94
+#define VB_ERR_CREATE 429
+#define VB_ERR_MEMBER 438
+#define VB_ERR_OBJECT 424
+#define VB_LOCALE 0x400
+#define VB_FIRST_TYPE 64
+
+#define T_BOOL 0
+#define T_BYTE 1
+#define T_INT 2
+#define T_LONG 3
+#define T_PTR 4
+#define T_SNG 5
+#define T_DBL 6
+#define T_CUR 7
+#define T_DATE 8
+#define T_STR 9
+#define T_OBJ 10
+#define T_VAR 11
+#define T_REC 12
+#define T_ARR 13
+
+/* a type of the program. The list has the type and the offset of each field of a UDT, or the bounds of an array */
+#define K_RECORD 1
+#define K_TEXT 2
+#define K_ARRAY 3
+#define K_FIXED 4
+#define K_OBJECT 5
+typedef struct {
+    vb_i4 kind;
+    vb_i4 size;
+    vb_i4 owned;
+    vb_i4 element;
+    vb_i4 count;
+    const vb_i4 *list;
+} vb_type;
+static const vb_type *vb_types;
+#define TYPE(t) (vb_types[(t) - VB_FIRST_TYPE])
+#define KIND(t) ((t) < VB_FIRST_TYPE ? 0 : TYPE(t).kind)
+
+/* functions of Windows. They are found at the start, so the file imports only two of them */
+#define VB_IMPORTS(X, Y) \
+    X(kernel32, vb_ptr, GetProcessHeap, (void)) \
+    X(kernel32, vb_ptr, HeapAlloc, (vb_ptr, vb_u4, vb_u4)) \
+    X(kernel32, vb_i4, HeapFree, (vb_ptr, vb_u4, vb_ptr)) \
+    X(kernel32, vb_ptr, VirtualAlloc, (vb_ptr, vb_u4, vb_u4, vb_u4)) \
+    X(kernel32, vb_u4, VirtualQuery, (vb_ptr, vb_ptr, vb_u4)) \
+    X(kernel32, vb_i4, GetLastError, (void)) \
+    X(kernel32, void, SetLastError, (vb_i4)) \
+    X(kernel32, vb_ptr, GetModuleHandleW, (vb_ptr)) \
+    X(kernel32, vb_i4, LCMapStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
+    X(kernel32, void, ExitProcess, (vb_u4)) \
+    X(ole32, vb_i4, OleInitialize, (vb_ptr)) \
+    X(oleaut32, vb_ptr, SysAllocStringByteLen, (vb_ptr, vb_u4)) \
+    X(oleaut32, void, SysFreeString, (vb_ptr)) \
+    X(oleaut32, vb_i4, SysReAllocStringLen, (vb_ptr, vb_ptr, vb_u4)) \
+    X(oleaut32, vb_i4, VariantClear, (vb_ptr)) \
+    X(oleaut32, vb_i4, VariantCopy, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VariantCopyInd, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VariantChangeTypeEx, (vb_ptr, vb_ptr, vb_u4, vb_i4, vb_i4)) \
+    X(oleaut32, vb_i4, VarCyMul, (vb_i8, vb_i8, vb_ptr)) \
+    X(oleaut32, vb_i4, VarAdd, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarSub, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarMul, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarDiv, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarIdiv, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarMod, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarPow, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarAnd, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarOr, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarXor, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarEqv, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarImp, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarCat, (vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarCmp, (vb_ptr, vb_ptr, vb_u4, vb_u4)) \
+    X(oleaut32, vb_i4, VarNeg, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, VarNot, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayAllocData, (vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayAllocDescriptor, (vb_u4, vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayAllocDescriptorEx, (vb_i4, vb_u4, vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayCopy, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayDestroy, (vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayDestroyDescriptor, (vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayGetVartype, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, SafeArrayRedim, (vb_ptr, vb_ptr)) \
+    Y(msvcrt, vb_r8, pow, (vb_r8, vb_r8))
+#define VB_DECLARE(dll, type, name, params) static type (VB_CALL *f_##name)params;
+#define VB_DECLARE_C(dll, type, name, params) static type (VB_CDECL *f_##name)params;
+VB_IMPORTS(VB_DECLARE, VB_DECLARE_C)
+
+vb_ptr VB_CALL LoadLibraryA(const char *name);
+vb_ptr VB_CALL GetProcAddress(vb_ptr library, const char *name);
+
+/* the current error. The runtime has its texts */
+static struct {
+    vb_i4 number;
+    vb_ptr source;
+    vb_ptr description;
+    vb_ptr help_file;
+    vb_i4 help_context;
+    vb_i4 raised;
+} vb_err;
+static vb_i4 vb_dll_error;
+
+/* the function of a Declare. An error that is not 0 is returned with the name still unknown */
+static vb_i4 own_find(vb_ptr *f, const char *library, const char *name)
+{
+    vb_ptr h = LoadLibraryA(library);
+    if (h == 0) return 48;
+    *f = GetProcAddress(h, name);
+    return *f == 0 ? 453 : 0;
+}
+
+/* set CL=/DVB_TRACE writes the line of each error in the C code, from the inner function to the outer ones */
+#ifdef VB_TRACE
+static void own_trace(vb_i4 line, vb_i4 e)
+{
+    vb_ptr h = LoadLibraryA("kernel32"), out;
+    char s[24];
+    vb_i4 i = 24, n = e;
+    s[--i] = '\n';
+    do { s[--i] = (char)('0' + (vb_u4)n % 10); n = (vb_u4)n / 10; } while (n != 0);
+    s[--i] = ' ';
+    do { s[--i] = (char)('0' + line % 10); line /= 10; } while (line != 0);
+    out = ((vb_ptr (VB_CALL *)(vb_i4))GetProcAddress(h, "GetStdHandle"))(-12);
+    ((vb_i4 (VB_CALL *)(vb_ptr, vb_ptr, vb_i4, vb_ptr, vb_ptr))GetProcAddress(h, "WriteFile"))(out, (vb_ptr)s + i, 24 - i, (vb_ptr)&n, 0);
+}
+#undef FAIL
+#undef CHECK
+#define FAIL(n, code) { p = n; e = code; own_trace(__LINE__, e); goto fail; }
+#define CHECK(n, call) { if ((e = (call)) != 0) { p = n; own_trace(__LINE__, e); goto fail; } }
+#endif
+
+/* memory, filled with zeros */
+static vb_ptr own_heap;
+#define NEW(size) f_HeapAlloc(own_heap, 8, size)
+#define FREE(p) f_HeapFree(own_heap, 0, p)
+
+static void own_zero(vb_ptr p, vb_i4 n)
+{
+    for (; n > 3; n -= 4, p += 4) I4(p) = 0;
+    for (; n > 0; n--, p++) U1(p) = 0;
+}
+
+/* for new_text and free_text, which are used directly */
+static void VB_CALL own_add_reference(vb_ptr o)
+{
+    if (o != 0) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[1](o);
+}
+
+static void VB_CALL own_release_reference(vb_ptr o)
+{
+    if (o != 0) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[2](o);
+}
+
+static vb_i4 own_error(vb_i4 h)
+{
+    if (h >= 0) return 0;
+    switch ((vb_u4)h) {
+    case 0x80020005u: case 0x80020008u: return VB_ERR_TYPE;
+    case 0x8002000Au: return VB_ERR_OVERFLOW;
+    case 0x80020012u: return VB_ERR_ZERO;
+    case 0x80020003u: case 0x80020006u: return VB_ERR_MEMBER;
+    case 0x8002000Bu: return VB_ERR_SUBSCRIPT;
+    case 0x8007000Eu: return VB_ERR_MEMORY;
+    case 0x80070057u: return VB_ERR_CALL;
+    }
+    return ((vb_u4)h >> 16) == 0x800A ? h & 0xFFFF : h;
+}
+
+/* types */
+static vb_i4 own_size(vb_i4 t)
+{
+    static const vb_u1 sizes[14] = {2, 1, 2, 4, 4, 4, 8, 8, 8, 4, 4, 16, 4, 4};
+    return t < VB_FIRST_TYPE ? sizes[t] : TYPE(t).size;
+}
+
+/* the type of the instructions for a value */
+static vb_i4 own_slot(vb_i4 t)
+{
+    switch (KIND(t)) {
+    case 0: return t;
+    case K_OBJECT: return T_OBJ;
+    case K_ARRAY: case K_FIXED: return T_ARR;
+    }
+    return T_REC;
+}
+
+static vb_i4 own_is_owned(vb_i4 t)
+{
+    return t < VB_FIRST_TYPE ? t == T_STR || t == T_OBJ || t == T_VAR : TYPE(t).owned;
+}
+
+static vb_i4 own_kind(vb_i4 t)
+{
+    static const vb_u1 kinds[14] = {11, 17, 2, 3, 3, 4, 5, 6, 7, 8, 9, 12, 12, 12};
+    return kinds[own_slot(t)];
+}
+
+static vb_i4 own_type(vb_i4 vt)
+{
+    switch (vt) {
+    case 2: return T_INT;
+    case 3: return T_LONG;
+    case 4: return T_SNG;
+    case 5: return T_DBL;
+    case 6: return T_CUR;
+    case 7: return T_DATE;
+    case 8: return T_STR;
+    case 9: case 13: return T_OBJ;
+    case 11: return T_BOOL;
+    case 17: return T_BYTE;
+    }
+    return T_VAR;
+}
+
+/* arrays are those of Windows. The type of an element that is a UDT is in front of the descriptor */
+#define A_DIMS(v) VT(v)
+#define A_FLAGS(v) VT((v) + 2)
+#define A_SIZE(v) I4((v) + 4)
+#define A_DATA(v) I4((v) + 12)
+#define A_COUNT(v, i) I4((v) + 16 + 8 * (i))
+#define A_FIRST(v, i) I4((v) + 20 + 8 * (i))
+
+static void own_clear(vb_i4 t, vb_ptr p);
+
+static vb_i4 own_element(vb_ptr v)
+{
+    vb_i4 n = 0;
+    if (f_SafeArrayGetVartype(v, (vb_ptr)&n) == 0 && (n & 0xFFFF) != 0) return own_type(n & 0xFFFF);
+    return I4(v - 4);
+}
+
+static vb_i4 own_count(vb_ptr v)
+{
+    vb_i4 i, n = 1;
+    if (v == 0) return 0;
+    for (i = 0; i < A_DIMS(v); i++) n *= A_COUNT(v, i);
+    return n;
+}
+
+static vb_i4 own_new_descriptor(vb_i4 t, const vb_i4 *bounds, vb_i4 dims, vb_ptr *r)
+{
+    vb_i4 s = own_slot(t), h, i;
+    vb_ptr v;
+    *r = 0;
+    h = s == T_REC ? f_SafeArrayAllocDescriptor(dims, (vb_ptr)r) : f_SafeArrayAllocDescriptorEx(own_kind(t), dims, (vb_ptr)r);
+    if (h != 0) return VB_ERR_MEMORY;
+    v = *r;
+    if (s == T_REC) I4(v - 4) = t;
+    A_FLAGS(v) |= s == T_STR ? 0x100 : s == T_OBJ ? 0x400 : s == T_VAR ? 0x800 : 0;
+    A_SIZE(v) = own_size(t);
+    for (i = 0; i < dims; i++) {
+        A_COUNT(v, dims - 1 - i) = bounds[2 * i + 1] - bounds[2 * i] + 1;
+        A_FIRST(v, dims - 1 - i) = bounds[2 * i];
+    }
+    return 0;
+}
+
+static vb_i4 own_new_array(vb_i4 t, const vb_i4 *bounds, vb_i4 dims, vb_ptr *r)
+{
+    vb_i4 i;
+    vb_r8 n = own_size(t);
+    *r = 0;
+    for (i = 0; i < dims; i++) {
+        if (bounds[2 * i + 1] < bounds[2 * i] - 1) return VB_ERR_SUBSCRIPT;
+        n *= (vb_r8)bounds[2 * i + 1] - bounds[2 * i] + 1;
+    }
+    if (n > 2147483647.0 || own_new_descriptor(t, bounds, dims, r) != 0) return VB_ERR_MEMORY;
+    if (f_SafeArrayAllocData(*r) != 0) {
+        f_SafeArrayDestroyDescriptor(*r);
+        *r = 0;
+        return VB_ERR_MEMORY;
+    }
+    return 0;
+}
+
+static void own_clear_elements(vb_ptr v, vb_i4 first)
+{
+    vb_i4 t = own_element(v), n, i;
+    if (t < VB_FIRST_TYPE || !own_is_owned(t)) return;
+    n = own_count(v);
+    for (i = first; i < n; i++) own_clear(t, A_DATA(v) + i * A_SIZE(v));
+}
+
+static void own_release_array(vb_ptr v)
+{
+    if (v == 0) return;
+    if (A_FLAGS(v) & 1) {
+        f_SafeArrayDestroyDescriptor(v);
+        return;
+    }
+    own_clear_elements(v, 0);
+    A_FLAGS(v) &= ~0x10;
+    f_SafeArrayDestroy(v);
+}
+
+/* what a variable or a slot owns, which is empty after that */
+static void VB_CALL own_release(vb_i4 t, vb_i4 top)
+{
+    vb_ptr a = top << 2, v = I4(a);
+    switch (own_slot(t)) {
+    case T_STR:
+        I4(a) = 0;
+        if (v != 0) f_SysFreeString(v);
+        break;
+    case T_VAR:
+        if (!VB_PLAIN(VT(a))) f_VariantClear(a);
+        I4(a) = 0;
+        break;
+    case T_OBJ:
+        I4(a) = 0;
+        own_release_reference(v);
+        break;
+    case T_ARR:
+        I4(a) = 0;
+        own_release_array(v);
+        break;
+    case T_REC:
+        I4(a) = 0;
+        if (v != 0) {
+            if (own_is_owned(t)) own_clear(t, v);
+            FREE(v);
+        }
+        break;
+    }
+}
+#define OWN_RELEASE(t, a) own_release(t, VB_TOP(a))
+
+/* the same for a value inside a UDT or an array */
+static void own_clear(vb_i4 t, vb_ptr p)
+{
+    vb_i4 i;
+    if (!own_is_owned(t)) {
+        own_zero(p, own_size(t));
+        return;
+    }
+    switch (KIND(t)) {
+    case K_RECORD:
+        for (i = 0; i < TYPE(t).count; i++) own_clear(TYPE(t).list[2 * i], p + TYPE(t).list[2 * i + 1]);
+        break;
+    case K_FIXED:
+        for (i = 0; i < TYPE(t).size; i += own_size(TYPE(t).element)) own_clear(TYPE(t).element, p + i);
+        break;
+    default:
+        OWN_RELEASE(t, p);
+    }
+}
+
+/* memory for a UDT, a fixed-length String or an array with bounds */
+static vb_ptr VB_CALL own_allocate(vb_i4 t)
+{
+    vb_ptr v = 0;
+    if (KIND(t) != K_FIXED) return NEW(TYPE(t).size);
+    if (own_new_array(TYPE(t).element, TYPE(t).list, TYPE(t).count, &v) == 0) A_FLAGS(v) |= 0x10;
+    return v;
+}
+
+static void own_load_var(vb_ptr a, vb_ptr from);
+
+/* copies a value to memory that has none yet */
+static vb_ptr own_copy_array(vb_ptr v);
+static void own_copy(vb_i4 t, vb_ptr from, vb_ptr to)
+{
+    vb_i4 i;
+    if (!own_is_owned(t)) {
+        COPY_BYTES(to, from, own_size(t));
+        return;
+    }
+    switch (KIND(t)) {
+    case K_RECORD:
+        COPY_BYTES(to, from, TYPE(t).size);
+        for (i = 0; i < TYPE(t).count; i++) {
+            vb_i4 f = TYPE(t).list[2 * i], n = TYPE(t).list[2 * i + 1];
+            if (own_is_owned(f)) own_copy(f, from + n, to + n);
+        }
+        return;
+    case K_FIXED:
+        for (i = 0; i < TYPE(t).size; i += own_size(TYPE(t).element)) own_copy(TYPE(t).element, from + i, to + i);
+        return;
+    }
+    switch (own_slot(t)) {
+    case T_STR:
+        I4(to) = vb_copy(I4(from));
+        break;
+    case T_VAR:
+        own_load_var(to, from);
+        break;
+    case T_OBJ:
+        I4(to) = I4(from);
+        own_add_reference(I4(to));
+        break;
+    case T_ARR:
+        I4(to) = own_copy_array(I4(from));
+        break;
+    }
+}
+
+static vb_ptr own_copy_array(vb_ptr v)
+{
+    vb_i4 t, i, n, bounds[2 * 60];
+    vb_ptr r = 0;
+    if (v == 0) return 0;
+    t = own_element(v);
+    if (t < VB_FIRST_TYPE && t != T_VAR) {
+        if (f_SafeArrayCopy(v, (vb_ptr)&r) == 0) A_FLAGS(r) &= ~0x11;
+        return r;
+    }
+    n = A_DIMS(v);
+    for (i = 0; i < n; i++) {
+        bounds[2 * i] = A_FIRST(v, n - 1 - i);
+        bounds[2 * i + 1] = bounds[2 * i] + A_COUNT(v, n - 1 - i) - 1;
+    }
+    if (own_new_array(t, bounds, n, &r) == 0) {
+        n = own_count(v);
+        for (i = 0; i < n; i++) own_copy(t, A_DATA(v) + i * A_SIZE(v), A_DATA(r) + i * A_SIZE(r));
+    }
+    return r;
+}
+
+/* the old value goes after the copy, because the new one can be a part of it */
+static vb_i4 x_copy_record(vb_ptr a, vb_i4 t)
+{
+    vb_i4 buffer[64];
+    vb_ptr from = I4(a), to = I4(a + 16), v = (vb_ptr)buffer;
+    if (from == to) return 0;
+    if (TYPE(t).size > (vb_i4)sizeof(buffer) && (v = NEW(TYPE(t).size)) == 0) return VB_ERR_MEMORY;
+    own_copy(t, from, v);
+    own_clear(t, to);
+    COPY_BYTES(to, v, TYPE(t).size);
+    if (v != (vb_ptr)buffer) FREE(v);
+    return 0;
+}
+
+/* Variants. A text that is 0 stays so, Windows would make an empty one of it */
+static void own_load_var(vb_ptr a, vb_ptr from)
+{
+    vb_u4 t;
+    from = vb_target(from);
+    t = VT(from);
+    I4(a) = 0;
+    I4(a + 4) = 0;
+    if (t == 8 && I4(from + 8) == 0 || t == 0x4008 && I4(I4(from + 8)) == 0) {
+        I4(a) = 8;
+        I4(a + 8) = 0;
+    } else if (t & 0x4000) {
+        f_VariantCopyInd(a, from);
+    } else if (t & 0x2000) {
+        I4(a) = t;
+        I4(a + 8) = own_copy_array(I4(from + 8));
+    } else {
+        f_VariantCopy(a, from);
+    }
+}
+
+static vb_i4 x_load_var(vb_ptr a, vb_ptr from)
+{
+    own_load_var(a, from);
+    return 0;
+}
+
+static vb_i4 x_conv(vb_ptr a, vb_i4 from, vb_i4 to);
+
+static void own_release_var(vb_ptr a)
+{
+    if (VT(a) & 0x2000 && !(VT(a) & 0x4000)) own_release_array(I4(a + 8));
+    else if (!VB_PLAIN(VT(a))) f_VariantClear(a);
+    I4(a) = 0;
+}
+
+/* the slot at a is empty after that */
+static vb_i4 x_store_var(vb_ptr to, vb_ptr a)
+{
+    if (VT(to) & 0x4000) {
+        vb_i4 t = own_type(VT(to) & 0xBFFF), e;
+        vb_ptr p = I4(to + 8);
+        if (t == T_VAR) return x_store_var(p, a);
+        if ((e = x_conv(a, T_VAR, t)) != 0) return e;
+        if (t == T_STR || t == T_OBJ) {
+            OWN_RELEASE(t, p);
+            I4(p) = I4(a);
+        } else {
+            COPY_BYTES(p, a, own_size(t));
+        }
+        return 0;
+    }
+    own_release_var(to);
+    MOVE(to, a)
+    return 0;
+}
+
+static vb_i4 x_load_array(vb_ptr a, vb_ptr from)
+{
+    I4(a) = own_copy_array(I4(from));
+    return 0;
+}
+
+static vb_i4 x_store_array(vb_ptr to, vb_ptr a)
+{
+    vb_ptr v = I4(to);
+    I4(to) = I4(a);
+    own_release_array(v);
+    return 0;
+}
+
+static vb_i4 x_pop_array(vb_ptr a)
+{
+    own_release_array(I4(a));
+    return 0;
+}
+
+/* the default member of the object in a Variant */
+typedef struct {
+    vb_ptr args;
+    vb_ptr named;
+    vb_i4 count;
+    vb_i4 named_count;
+} vb_params;
+
+static vb_i4 own_value(vb_ptr a)
+{
+    static const vb_i4 dispatch[4] = {0x20400, 0, 0xC0, 0x46000000}, none[4] = {0, 0, 0, 0};
+    vb_i4 r[4], info[8], h;
+    vb_params params;
+    vb_ptr o;
+    if (VT(a) & 0x4000) {
+        r[0] = 0;
+        own_load_var((vb_ptr)r, a);
+        MOVE(a, (vb_ptr)r)
+    }
+    if (VT(a) != 9 && VT(a) != 13) return 0;
+    if (I4(a + 8) == 0) return VB_ERR_NOTHING;
+    if (VB_METHOD(I4(a + 8), 0, (vb_ptr, vb_ptr, vb_ptr))(I4(a + 8), (vb_ptr)dispatch, (vb_ptr)&o) < 0) return VB_ERR_MEMBER;
+    own_zero((vb_ptr)&params, sizeof(params));
+    own_zero((vb_ptr)info, sizeof(info));
+    r[0] = 0;
+    h = VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, 0, (vb_ptr)none, VB_LOCALE, 3, (vb_ptr)&params, (vb_ptr)r, (vb_ptr)info, 0);
+    own_release_reference(o);
+    if (h < 0) {
+        if (info[1] != 0) f_SysFreeString(info[1]);
+        if (info[2] != 0) f_SysFreeString(info[2]);
+        if (info[3] != 0) f_SysFreeString(info[3]);
+        if ((vb_u4)h == 0x80020009u) h = info[7] != 0 ? info[7] : (vb_i4)0x800A0000 | (info[0] & 0xFFFF);
+        return own_error(h);
+    }
+    own_release_var(a);
+    MOVE(a, (vb_ptr)r)
+    return VT(a) == 9 || VT(a) == 13 || VT(a) & 0x4000 ? own_value(a) : 0;
+}
+
+static vb_i4 x_value_var(vb_ptr a)
+{
+    return VB_VALUE(VT(vb_target(a))) ? 0 : own_value(a);
+}
+
+/* conversions. A Boolean has a name and is not a number as text */
+static vb_ptr own_bytes(vb_ptr data, vb_i4 n)
+{
+    vb_i4 bounds[2];
+    vb_ptr v;
+    bounds[0] = 0;
+    bounds[1] = n - 1;
+    if (own_new_array(T_BYTE, bounds, 1, &v) != 0) return 0;
+    if (n > 0) COPY_BYTES(A_DATA(v), data, n);
+    return v;
+}
+
+static vb_i4 own_change(vb_ptr v, vb_i4 to, vb_ptr a)
+{
+    VB_ALIGN vb_i4 r[4];
+    vb_i4 h;
+    r[0] = 0;
+    h = f_VariantChangeTypeEx((vb_ptr)r, v, VB_LOCALE, 2, own_kind(to));
+    if (h < 0) return own_error(h);
+    switch (to) {
+    case T_BOOL: case T_INT:
+        I4(a) = I2(r + 2);
+        break;
+    case T_BYTE:
+        I4(a) = U1(r + 2);
+        break;
+    default:
+        I8(a) = I8(r + 2);
+    }
+    return 0;
+}
+
+static vb_i4 own_conv_var(vb_ptr a, vb_i4 to)
+{
+    VB_ALIGN vb_i4 v[4];
+    vb_i4 t, e;
+    if (VT(a) & 0x4000) {
+        own_load_var((vb_ptr)v, a);
+        MOVE(a, (vb_ptr)v)
+    }
+    t = VT(a);
+    if (to == T_OBJ) {
+        if (t != 9 && t != 13) e = VB_ERR_OBJECT;
+        else {
+            I4(a) = I4(a + 8);
+            return 0;
+        }
+    } else if (to == T_ARR) {
+        if (t == 8) {
+            vb_ptr s = I4(a + 8);
+            I4(a) = own_bytes(s, VB_SIZE(s));
+            if (s != 0) f_SysFreeString(s);
+            return 0;
+        }
+        if (t & 0x2000) {
+            I4(a) = I4(a + 8);
+            return 0;
+        }
+        e = VB_ERR_TYPE;
+    } else {
+        if ((t == 9 || t == 13) && (e = own_value(a)) != 0) {
+            own_release_var(a);
+            return e;
+        }
+        t = VT(a);
+        MOVE((vb_ptr)v, a)
+        if (t == 0) {
+            I4(a) = 0;
+            I4(a + 4) = 0;
+            return 0;
+        }
+        if (t == own_kind(to) && to == T_STR) {
+            I4(a) = I4(a + 8);
+            return 0;
+        }
+        if (t == 0x2011 && to == T_STR) {
+            I4(a) = f_SysAllocStringByteLen(A_DATA(v[2]), own_count(v[2]));
+            own_release_array(v[2]);
+            return 0;
+        }
+        e = t == 1 ? VB_ERR_NULL : t == 10 || t & 0x2000 ? VB_ERR_TYPE : own_change((vb_ptr)v, to, a);
+        if (e == 0) {
+            own_release_var((vb_ptr)v);
+            return 0;
+        }
+        MOVE(a, (vb_ptr)v)
+    }
+    own_release_var(a);
+    return e;
+}
+
+static vb_i4 x_conv(vb_ptr a, vb_i4 from, vb_i4 to)
+{
+    VB_ALIGN vb_i4 v[4];
+    vb_i4 e;
+    if (from == to) return 0;
+    if (from == T_VAR) return own_conv_var(a, own_slot(to));
+    if (to == T_VAR) {
+        I8(a + 8) = I8(a);
+        I4(a) = own_slot(from) == T_ARR ? 0x2000 | own_kind(TYPE(from).element) : own_kind(from);
+        I4(a + 4) = 0;
+        return 0;
+    }
+    v[0] = own_kind(from);
+    v[1] = 0;
+    I8(v + 2) = I8(a);
+    if (own_slot(to) == T_ARR) {
+        I4(a) = own_bytes(v[2], VB_SIZE(v[2]));
+        e = 0;
+    } else if (own_slot(from) == T_ARR) {
+        I4(a) = v[2] == 0 ? 0 : f_SysAllocStringByteLen(A_DATA(v[2]), own_count(v[2]));
+        own_release_array(v[2]);
+        return 0;
+    } else {
+        e = own_change((vb_ptr)v, to, a);
+    }
+    if (from == T_STR) {
+        if (v[2] != 0) f_SysFreeString(v[2]);
+        if (e != 0) I4(a) = 0;
+    }
+    return e;
+}
+
+static vb_i4 VB_CALL own_convert(vb_i4 from, vb_i4 to, vb_i4 top)
+{
+    return x_conv(top << 2, from, to);
+}
+
+/* a Null in a condition is False */
+static vb_i4 x_test_var(vb_ptr a)
+{
+    if (VT(vb_target(a)) == 1) {
+        I4(a) = 0;
+        return 0;
+    }
+    return own_conv_var(a, T_BOOL);
+}
+
+/* CLng and CStr of a value that CVErr has made */
+static vb_i4 x_error_value(vb_ptr a, vb_i4 text)
+{
+    static const vb_u2 name[] = {'E', 'r', 'r', 'o', 'r', ' '};
+    vb_short t;
+    vb_i4 n;
+    if (VT(a) != 10 || ((vb_u4)I4(a + 8) >> 16) != 0x800A) return 0;
+    n = I4(a + 8) & 0xFFFF;
+    VAR_I4(a, n)
+    if (text) {
+        vb_format_i4(&t, n);
+        I4(a) = 8;
+        I4(a + 8) = f_SysAllocStringByteLen(0, 12 + t.n);
+        COPY_BYTES(I4(a + 8), name, 12);
+        COPY_BYTES(I4(a + 8) + 12, t.s, t.n);
+    }
+    return 0;
+}
+
+static vb_i4 own_is_whole(vb_r8 x)
+{
+    volatile vb_r8 z = x + 6755399441055744.0;
+    return x > 2251799813685248.0 || x < -2251799813685248.0 || z - 6755399441055744.0 == x;
+}
+
+/* calculations that the C code leaves to the VM. The codes are those of the instructions */
+static vb_i4 VB_CALL own_calculate(vb_i4 family, vb_i4 type, vb_i4 left, vb_i4 right)
+{
+    vb_ptr a = left << 2, b = right << 2;
+    if (type == T_CUR) return own_error(f_VarCyMul(I8(a), I8(b), a));
+    if (family == 0xC0) return R8(b) == 0 && R8(a) != 0 ? VB_ERR_ZERO : VB_ERR_OVERFLOW;
+    if (family == 0xF0) {
+        vb_r8 x = R8(a), y = R8(b);
+        if (x == 0 && y < 0) return VB_ERR_CALL;
+        if (x < 0 && !own_is_whole(y)) return VB_ERR_CALL;
+        x = f_pow(x, y);
+        if (!VB_FINITE(x)) return VB_ERR_OVERFLOW;
+        R8(a) = x;
+        return 0;
+    }
+    return VB_ERR_OVERFLOW;
+}
+
+typedef vb_i4 (VB_CALL *vb_operator)(vb_ptr, vb_ptr, vb_ptr);
+/* the result replaces the left operand. After an error both are still there */
+static vb_i4 own_calculate_var(vb_ptr a, vb_operator f)
+{
+    VB_ALIGN vb_i4 r[4];
+    vb_ptr b = a + VB_SLOT;
+    vb_i4 h;
+    if (!VB_VALUE(VT(a)) && (h = own_value(a)) != 0) return h;
+    if (!VB_VALUE(VT(b)) && (h = own_value(b)) != 0) return h;
+    r[0] = 0;
+    h = f(a, b, (vb_ptr)r);
+    if (h < 0) return own_error(h);
+    own_release_var(a);
+    own_release_var(b);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+#define X_VAR(name, f) static vb_i4 x_##name##_var(vb_ptr a) { return own_calculate_var(a, f_##f); }
+X_VAR(add, VarAdd)
+X_VAR(sub, VarSub)
+X_VAR(mul, VarMul)
+X_VAR(div, VarDiv)
+X_VAR(idiv, VarIdiv)
+X_VAR(mod, VarMod)
+X_VAR(pow, VarPow)
+X_VAR(and, VarAnd)
+X_VAR(or, VarOr)
+X_VAR(xor, VarXor)
+X_VAR(eqv, VarEqv)
+X_VAR(imp, VarImp)
+X_VAR(concat, VarCat)
+
+static vb_i4 own_change_var(vb_ptr a, vb_i4 (VB_CALL *f)(vb_ptr, vb_ptr))
+{
+    VB_ALIGN vb_i4 r[4];
+    vb_i4 h;
+    if (!VB_VALUE(VT(a)) && (h = own_value(a)) != 0) return h;
+    r[0] = 0;
+    h = f(a, (vb_ptr)r);
+    if (h < 0) return own_error(h);
+    own_release_var(a);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+static vb_i4 x_neg_var(vb_ptr a) { return own_change_var(a, f_VarNeg); }
+static vb_i4 x_not_var(vb_ptr a) { return own_change_var(a, f_VarNot); }
+
+/* mask has 1 for less, 2 for equal and 4 for more */
+static vb_i4 own_compare_var(vb_ptr a, vb_i4 mask)
+{
+    vb_ptr b = a + VB_SLOT;
+    vb_i4 h;
+    if (!VB_VALUE(VT(a)) && (h = own_value(a)) != 0) return h;
+    if (!VB_VALUE(VT(b)) && (h = own_value(b)) != 0) return h;
+    if (VT(a) == 8 && VT(b) == 8) {
+        h = vb_compare(I4(a + 8), I4(b + 8));
+        h = h < 0 ? 0 : h == 0 ? 1 : 2;
+    } else {
+        h = f_VarCmp(a, b, VB_LOCALE, 0);
+        if (h < 0) return own_error(h);
+    }
+    own_release_var(a);
+    own_release_var(b);
+    if (h == 3) I4(a) = 1;
+    else VAR_BOOL(a, -((mask >> h) & 1))
+    return 0;
+}
+static vb_i4 x_eq_var(vb_ptr a) { return own_compare_var(a, 2); }
+static vb_i4 x_ne_var(vb_ptr a) { return own_compare_var(a, 5); }
+static vb_i4 x_lt_var(vb_ptr a) { return own_compare_var(a, 1); }
+static vb_i4 x_le_var(vb_ptr a) { return own_compare_var(a, 3); }
+static vb_i4 x_gt_var(vb_ptr a) { return own_compare_var(a, 4); }
+static vb_i4 x_ge_var(vb_ptr a) { return own_compare_var(a, 6); }
+
+/* Like with a pattern of ? * # [list] [!list] */
+static vb_i4 own_like(vb_ptr s, vb_i4 n, vb_ptr p, vb_i4 m)
+{
+    vb_i4 i, r, no, found;
+    while (m > 0) {
+        vb_i4 c = VT(p);
+        if (c == '*') {
+            while (m > 0 && VT(p) == '*') { p += 2; m--; }
+            if (m == 0) return 1;
+            for (i = 0; i <= n; i++) {
+                if ((r = own_like(s + i * 2, n - i, p, m)) != 0) return r;
+            }
+            return 0;
+        }
+        if (c == '[') {
+            for (i = 1; i < m && VT(p + i * 2) != ']'; i++) { }
+            if (i == m) return -1;
+            if (i == 1) {
+                /* [] is nothing */
+                p += 4;
+                m -= 2;
+                continue;
+            }
+            no = VT(p + 2) == '!' && i > 2;
+            found = 0;
+            {
+                vb_i4 k = no ? 2 : 1, d = n > 0 ? VT(s) : -1;
+                while (k < i) {
+                    vb_i4 x = VT(p + k * 2), y = x;
+                    if (k + 2 < i && VT(p + k * 2 + 2) == '-') {
+                        y = VT(p + k * 2 + 4);
+                        if (y < x) return -1;
+                        k += 2;
+                    }
+                    if (d >= x && d <= y) found = 1;
+                    k++;
+                }
+            }
+            if (n == 0 || found == no) return 0;
+            p += (i + 1) * 2;
+            m -= i + 1;
+        } else {
+            if (n == 0) return 0;
+            if (c == '#') {
+                if (VT(s) < '0' || VT(s) > '9') return 0;
+            } else if (c != '?' && c != VT(s)) return 0;
+            p += 2;
+            m--;
+        }
+        s += 2;
+        n--;
+    }
+    return n == 0;
+}
+
+static vb_i4 x_like(vb_ptr a)
+{
+    vb_ptr s = I4(a), p = I4(a + VB_SLOT);
+    vb_i4 r = own_like(s, VB_SIZE(s) >> 1, p, VB_SIZE(p) >> 1);
+    if (r < 0) return VB_ERR_PATTERN;
+    if (s != 0) f_SysFreeString(s);
+    if (p != 0) f_SysFreeString(p);
+    I4(a + VB_SLOT) = 0;
+    I4(a) = -r;
+    return 0;
+}
+
+/* arrays: the address of the variable, the bounds and the number of dimensions */
+static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
+{
+    vb_i4 bounds[2 * 60], i, e, n = dims & 0xFF, element = TYPE(t).element, r[2];
+    vb_ptr p = I4(a), v, w;
+    for (i = 0; i < 2 * n; i++) bounds[i] = I4(a + VB_SLOT + i * VB_SLOT);
+    for (i = 0; i < n; i++) if (bounds[2 * i + 1] < bounds[2 * i]) return VB_ERR_SUBSCRIPT;
+    if (dims & 0x100) {
+        /* the array in a Variant */
+        p = vb_target(p);
+        if (!(VT(p) & 0x2000) || (preserve && dims & 0x200 && own_element(I4(p + 8)) != element)) {
+            if (preserve) return VB_ERR_TYPE;
+            e = own_new_array(element, bounds, n, &w);
+            if (e != 0) return e;
+            own_release_var(p);
+            I4(p) = 0x2000 | own_kind(element);
+            I4(p + 4) = 0;
+            I4(p + 8) = w;
+            return 0;
+        }
+        v = VT(p) & 0x4000 ? I4(I4(p + 8)) : I4(p + 8);
+        if (!(dims & 0x200)) element = own_element(v);
+        I4(p) = (VT(p) & 0x4000) | 0x2000 | own_kind(element);
+        p = VT(p) & 0x4000 ? I4(p + 8) : p + 8;
+    }
+    v = I4(p);
+    if (v != 0 && A_FLAGS(v) & 0x10) return VB_ERR_LOCKED;
+    if (preserve && v != 0) {
+        /* only the last upper bound can change */
+        if (A_DIMS(v) != n) return VB_ERR_SUBSCRIPT;
+        for (i = 0; i < n; i++) {
+            if (A_FIRST(v, n - 1 - i) != bounds[2 * i]) return VB_ERR_SUBSCRIPT;
+            if (i < n - 1 && A_COUNT(v, n - 1 - i) != bounds[2 * i + 1] - bounds[2 * i] + 1) return VB_ERR_SUBSCRIPT;
+        }
+        r[0] = bounds[2 * n - 1] - bounds[2 * n - 2] + 1;
+        r[1] = bounds[2 * n - 2];
+        if (r[0] < A_COUNT(v, 0)) own_clear_elements(v, own_count(v) / A_COUNT(v, 0) * r[0]);
+        return f_SafeArrayRedim(v, (vb_ptr)r) == 0 ? 0 : VB_ERR_MEMORY;
+    }
+    e = own_new_array(element, bounds, n, &w);
+    if (e != 0) return e;
+    I4(p) = w;
+    own_release_array(v);
+    return 0;
+}
+
+static vb_i4 x_erase(vb_ptr a, vb_i4 t)
+{
+    vb_ptr p = I4(a), v;
+    vb_i4 i, n;
+    if (t == T_VAR) {
+        p = vb_target(p);
+        if (VT(p) & 0x2000) own_release_var(p);
+        return 0;
+    }
+    v = I4(p);
+    if (v == 0) return 0;
+    if (!(A_FLAGS(v) & 0x10)) {
+        I4(p) = 0;
+        own_release_array(v);
+        return 0;
+    }
+    n = own_count(v);
+    t = own_element(v);
+    for (i = 0; i < n; i++) own_clear(t, A_DATA(v) + i * A_SIZE(v));
+    return 0;
+}
+
+/* an array of the Variants in n slots */
+static vb_i4 x_make_array(vb_ptr a, vb_i4 n)
+{
+    vb_i4 bounds[2], i;
+    vb_ptr v;
+    bounds[0] = 0;
+    bounds[1] = n - 1;
+    if ((i = own_new_array(T_VAR, bounds, 1, &v)) != 0) return i;
+    for (i = 0; i < n; i++) MOVE(A_DATA(v) + i * VB_SLOT, a + i * VB_SLOT)
+    I4(a) = v;
+    return 0;
+}
+
+/* t is the array that is expected */
+static vb_i4 x_cast_array(vb_ptr a, vb_i4 t)
+{
+    return I4(a) != 0 && own_element(I4(a)) != own_slot(TYPE(t).element) ? VB_ERR_TYPE : 0;
+}
+
+/* an element of the array in a Variant, or an item of an object that is a Collection */
+static vb_i4 own_find_element(vb_ptr a, vb_i4 n, vb_ptr *element, vb_i4 *t)
+{
+    vb_ptr p = vb_target(a), v;
+    vb_i4 i, k = 0, e;
+    if (!(VT(p) & 0x2000)) return VB_ERR_TYPE;
+    v = VT(p) & 0x4000 ? I4(I4(p + 8)) : I4(p + 8);
+    if (v == 0 || A_DIMS(v) != n) return VB_ERR_SUBSCRIPT;
+    for (i = 0; i < n; i++) {
+        vb_ptr x = a + (n - i) * VB_SLOT;
+        vb_u4 m;
+        if ((e = own_conv_var(x, T_LONG)) != 0) return e;
+        m = (vb_u4)I4(x) - (vb_u4)A_FIRST(v, i);
+        I4(x) = 0;
+        if (m >= (vb_u4)A_COUNT(v, i)) return VB_ERR_SUBSCRIPT;
+        k = k * A_COUNT(v, i) + m;
+    }
+    *element = A_DATA(v) + k * A_SIZE(v);
+    *t = own_element(v);
+    return 0;
+}
+
+static vb_i4 x_late_index(vb_ptr a, vb_i4 n)
+{
+    VB_ALIGN vb_i4 r[4];
+    vb_ptr p;
+    vb_i4 t, e;
+    if (n == 1 && vb_collection(a, 7, 1)) return 0;
+    if ((e = own_find_element(a, n, &p, &t)) != 0) return e;
+    r[0] = r[1] = 0;
+    if (t == T_VAR) {
+        own_load_var((vb_ptr)r, p);
+    } else {
+        own_copy(t, p, (vb_ptr)r);
+        x_conv((vb_ptr)r, t, T_VAR);
+    }
+    own_release_var(a);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+
+/* the value is in the last slot */
+static vb_i4 x_late_store(vb_ptr a, vb_i4 n)
+{
+    vb_ptr p, v = a + n * VB_SLOT;
+    vb_i4 t, e;
+    if ((e = own_find_element(a, n - 1, &p, &t)) != 0) return e;
+    if (t == T_VAR) {
+        e = x_store_var(p, v);
+    } else if ((e = own_conv_var(v, t)) == 0) {
+        if (own_is_owned(t)) OWN_RELEASE(t, p);
+        COPY_BYTES(p, v, own_size(t));
+    }
+    if (e == 0) own_release_var(a);
+    return e;
+}
+
+/* For Each with an array or a Collection. The slot has the array and the next index, or an enumerator */
+static vb_i4 x_each_start(vb_ptr s, vb_ptr a)
+{
+    static const vb_i4 enumerator[4] = {0x20404, 0, 0xC0, 0x46000000};
+    vb_ptr p = vb_target(a), o, r = 0;
+    own_release_var(s);
+    own_release_var(s + 2 * VB_SLOT);
+    if (VT(p) & 0x2000) {
+        if ((VT(p) & 0x4000 ? I4(I4(p + 8)) : I4(p + 8)) == 0) return VB_ERR_LOOP;
+        if (p == a) {
+            MOVE(s, a)
+        } else {
+            I4(s) = VT(p) | 0x4000;
+            I4(s + 8) = VT(p) & 0x4000 ? I4(p + 8) : p + 8;
+        }
+        I4(s + 12) = 0;
+        return 0;
+    }
+    if ((VT(p) & 0xBFFF) != 9) return VB_ERR_TYPE;
+    o = VT(p) & 0x4000 ? I4(I4(p + 8)) : I4(p + 8);
+    if (o == 0) return VB_ERR_NOTHING;
+    if (I4(o) != vm.collection) return VB_ERR_MEMBER;
+    if (VB_METHOD(o, 11, (vb_ptr, vb_ptr))(o, (vb_ptr)&r) < 0) return VB_ERR_MEMORY;
+    I4(s) = 13;
+    I4(s + 4) = 0;
+    I4(s + 8) = r;
+    I4(s + 2 * VB_SLOT) = 9;
+    I4(s + 2 * VB_SLOT + 4) = 0;
+    I4(s + 2 * VB_SLOT + 8) = o;
+    own_add_reference(o);
+    own_release_var(a);
+    return 0;
+}
+
+static vb_i4 x_each_next(vb_ptr s, vb_ptr a)
+{
+    vb_ptr v, item = s + VB_SLOT;
+    vb_i4 i;
+    if (!(VT(s) & 0x2000)) return VB_ERR_LOOP;
+    v = VT(s) & 0x4000 ? I4(I4(s + 8)) : I4(s + 8);
+    i = I4(s + 12);
+    own_release_var(item);
+    I4(a) = 0;
+    if (i < own_count(v)) {
+        vb_i4 t = own_element(v);
+        if (t == T_VAR) {
+            own_load_var(item, A_DATA(v) + i * A_SIZE(v));
+        } else {
+            I4(item) = I4(item + 4) = 0;
+            own_copy(t, A_DATA(v) + i * A_SIZE(v), item);
+            x_conv(item, t, T_VAR);
+        }
+        I4(s + 12) = i + 1;
+        I4(a) = -1;
+    }
+    return 0;
+}
+
+static vb_i4 x_is_same(vb_ptr a)
+{
+    static const vb_i4 unknown[4] = {0, 0, 0xC0, 0x46000000};
+    vb_ptr x = I4(a), y = I4(a + VB_SLOT), v = 0, w = 0;
+    vb_i4 r = x == y;
+    if (!r && x != 0 && y != 0) {
+        VB_METHOD(x, 0, (vb_ptr, vb_ptr, vb_ptr))(x, (vb_ptr)unknown, (vb_ptr)&v);
+        VB_METHOD(y, 0, (vb_ptr, vb_ptr, vb_ptr))(y, (vb_ptr)unknown, (vb_ptr)&w);
+        r = v == w;
+        own_release_reference(v);
+        own_release_reference(w);
+    }
+    own_release_reference(x);
+    own_release_reference(y);
+    I4(a + VB_SLOT) = 0;
+    I4(a) = -r;
+    return 0;
+}
+
+/* errors */
+static void own_clear_error(void)
+{
+    if (vb_err.source != 0) f_SysFreeString(vb_err.source);
+    if (vb_err.description != 0) f_SysFreeString(vb_err.description);
+    if (vb_err.help_file != 0) f_SysFreeString(vb_err.help_file);
+    own_zero((vb_ptr)&vb_err, sizeof(vb_err));
+}
+
+static void VB_CALL own_forget(void)
+{
+    own_clear_error();
+}
+
+/* the statement with the position p */
+static vb_i4 own_handle(const vb_i4 *s, vb_i4 p, vb_i4 e)
+{
+    if (!vb_err.raised) {
+        own_clear_error();
+        vb_err.number = e;
+    }
+    vb_err.raised = 0;
+    vb_drop = -1;
+    for (; s[2] >= 0 && s[2] <= p; s += 2) { }
+    return s[0];
+}
+
+/* and the one that comes after it */
+static vb_i4 own_next(const vb_i4 *s, vb_i4 p)
+{
+    for (; s[2] >= 0 && s[2] <= p; s += 2) { }
+    return s[1];
+}
+
+/* the values of a statement that was interrupted, one character for each slot from a on */
+static void own_drop(vb_ptr a, const char *types)
+{
+    for (; *types != 0; types++, a += VB_SLOT) {
+        if ((vb_u4)a >= (vb_u4)vb_drop) break;
+        if (*types == 's') OWN_RELEASE(T_STR, a);
+        else if (*types == 'o') OWN_RELEASE(T_OBJ, a);
+        else if (*types == 'v') own_release_var(a);
+        else if (*types == 'a') OWN_RELEASE(T_ARR, a);
+    }
+}
+
+static vb_i4 VB_CALL own_nothing(void)
+{
+    return 0;
+}
+
+static vb_i4 x_err_raise(vb_ptr a)
+{
+    vb_i4 i, e, n = I4(a);
+    vb_ptr s;
+    if (n == 0) return VB_ERR_CALL;
+    if (vb_err.number != n) own_clear_error();
+    for (i = 1; i < 5; i++) {
+        s = a + i * VB_SLOT;
+        if (VT(s) == 10) continue;
+        if ((e = own_conv_var(s, i == 4 ? T_LONG : T_STR)) != 0) return e;
+        if (i == 4) {
+            vb_err.help_context = I4(s);
+        } else {
+            vb_ptr *t = i == 1 ? &vb_err.source : i == 2 ? &vb_err.description : &vb_err.help_file;
+            if (*t != 0) f_SysFreeString(*t);
+            *t = I4(s);
+        }
+        I4(s) = 0;
+    }
+    vb_err.number = n;
+    vb_err.raised = 1;
+    return n;
+}
+static vb_i4 x_err_clear(vb_ptr a) { own_clear_error(); return 0; }
+static vb_i4 x_err_number(vb_ptr a) { I4(a) = vb_err.number; return 0; }
+static vb_i4 x_err_lastdllerror(vb_ptr a) { I4(a) = vb_dll_error; return 0; }
+static vb_i4 x_err_source(vb_ptr a) { I4(a) = vb_copy(vb_err.source); return 0; }
+/* for the functions of the runtime */
+static vb_i4 vb_error_number(void) { return vb_err.number; }
+static void vb_copy_error(vb_ptr a) { vb_store_text(a, vb_err.description); }
+
+/* functions with arguments in slots */
+static vb_i4 x_iif(vb_ptr a)
+{
+    vb_ptr yes = a + VB_SLOT, no = yes + VB_SLOT;
+    if (I4(a) != 0) {
+        own_release_var(no);
+        MOVE(a, yes)
+    } else {
+        own_release_var(yes);
+        MOVE(a, no)
+    }
+    return 0;
+}
+
+static vb_i4 x_array(vb_ptr a)
+{
+    vb_ptr v = I4(a);
+    I4(a) = 0x200C;
+    I4(a + 4) = 0;
+    I4(a + 8) = v;
+    return 0;
+}
+
+static vb_i4 x_choose(vb_ptr a)
+{
+    VB_ALIGN vb_i4 r[4];
+    vb_ptr v = I4(a + VB_SLOT);
+    vb_r8 x = R8(a);
+    vb_i4 n = A_COUNT(v, 0), i = x >= 1 && x < n + 1.0 ? (vb_i4)x : 0;
+    r[0] = 1;
+    if (i > 0) own_load_var((vb_ptr)r, A_DATA(v) + (i - 1) * VB_SLOT);
+    own_release_array(v);
+    I4(a + VB_SLOT) = 0;
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+
+static vb_i4 x_vartype(vb_ptr a)
+{
+    vb_i4 t = VT(vb_target(a)) & 0xBFFF;
+    if (t == 9 || t == 13) {
+        if (own_value(a) == 0) t = VT(a);
+    }
+    own_release_var(a);
+    I4(a) = t;
+    return 0;
+}
+
+#define X_TEST(name, condition) static vb_i4 x_##name(vb_ptr a) { vb_ptr v = vb_target(a); vb_i4 t = VT(v) & 0xBFFF, r = condition; own_release_var(a); I4(a) = -r; return 0; }
+X_TEST(isnull, t == 1)
+X_TEST(isempty, t == 0)
+X_TEST(isarray, (t & 0x2000) != 0)
+X_TEST(iserror, t == 10)
+X_TEST(isobject, t == 9 || t == 13)
+X_TEST(ismissing, t == 10 && I4(v + 8) == (vb_i4)0x80020004)
+
+static vb_i4 x_objptr(vb_ptr a)
+{
+    own_release_reference(I4(a));
+    return 0;
+}
+
+static vb_i4 own_bound_var(vb_ptr a, vb_i4 upper)
+{
+    vb_ptr p = vb_target(I4(a)), v;
+    vb_i4 n = I4(a + VB_SLOT);
+    if (!(VT(p) & 0x2000)) return VB_ERR_TYPE;
+    v = VT(p) & 0x4000 ? I4(I4(p + 8)) : I4(p + 8);
+    if (v == 0 || n < 1 || n > A_DIMS(v)) return VB_ERR_SUBSCRIPT;
+    I4(a) = A_FIRST(v, A_DIMS(v) - n) + (upper ? A_COUNT(v, A_DIMS(v) - n) - 1 : 0);
+    return 0;
+}
+static vb_i4 x_lboundvar(vb_ptr a) { return own_bound_var(a, 0); }
+static vb_i4 x_uboundvar(vb_ptr a) { return own_bound_var(a, 1); }
+
+/* an empty text has no first character */
+static vb_i4 x_ascw(vb_ptr a)
+{
+    vb_ptr s = I4(a);
+    if (VB_SIZE(s) < 2) return VB_ERR_CALL;
+    I4(a) = I2(s);
+    f_SysFreeString(s);
+    return 0;
+}
+
+/* bytes in a text */
+static vb_i4 x_instrb(vb_ptr a)
+{
+    vb_ptr x = I4(a + VB_SLOT), y = I4(a + 2 * VB_SLOT);
+    vb_i4 i = I4(a), n = VB_SIZE(x), m = VB_SIZE(y), j, r = 0;
+    if (i < 1) return VB_ERR_CALL;
+    if (n != 0 && m == 0) r = i <= n ? i : 0;
+    for (i--; m != 0 && r == 0 && i <= n - m; i++) {
+        for (j = 0; j < m && U1(x + i + j) == U1(y + j); j++) { }
+        if (j == m) r = i + 1;
+    }
+    RELEASE_TEXT(a + VB_SLOT)
+    RELEASE_TEXT(a + 2 * VB_SLOT)
+    I4(a + VB_SLOT) = I4(a + 2 * VB_SLOT) = 0;
+    I4(a) = r;
+    return 0;
+}
+
+/* Mid(..) = and MidB(..) = with sizes in bytes */
+static vb_i4 own_let_mid(vb_ptr a, vb_i4 size)
+{
+    vb_ptr s = I4(I4(a)), v = I4(a + 3 * VB_SLOT);
+    vb_i4 i = I4(a + VB_SLOT), m = I4(a + 2 * VB_SLOT), n = VB_SIZE(s) / size, k = VB_SIZE(v) / size;
+    if (i < 1 || m < 0 || i > n) return VB_ERR_CALL;
+    if (m > k) m = k;
+    if (m > n - i + 1) m = n - i + 1;
+    COPY_BYTES(s + (i - 1) * size, v, m * size);
+    if (v != 0) f_SysFreeString(v);
+    I4(a + 3 * VB_SLOT) = 0;
+    return 0;
+}
+static vb_i4 x_letmid(vb_ptr a) { return own_let_mid(a, 2); }
+static vb_i4 x_letmidb(vb_ptr a) { return own_let_mid(a, 1); }
+
+/* LSet and RSet */
+static vb_i4 own_let_side(vb_ptr a, vb_i4 right)
+{
+    vb_ptr s = I4(I4(a)), v = I4(a + VB_SLOT);
+    vb_i4 n = VB_SIZE(s) >> 1, m = VB_SIZE(v) >> 1, i;
+    if (m > n) m = n;
+    for (i = 0; i < n; i++) {
+        vb_i4 j = right ? i - (n - m) : i;
+        VT(s + i * 2) = j >= 0 && j < m ? VT(v + j * 2) : ' ';
+    }
+    if (v != 0) f_SysFreeString(v);
+    I4(a + VB_SLOT) = 0;
+    return 0;
+}
+static vb_i4 x_letlset(vb_ptr a) { return own_let_side(a, 0); }
+static vb_i4 x_letrset(vb_ptr a) { return own_let_side(a, 1); }
+
+/* what cCompiled does in the stub that is made with VB6 */
+static vb_i4 vb_call(vb_ptr function, vb_ptr b)
+{
+    return ((vb_i4 (VB_ENTRY *)(vb_ptr))function)(b);
+}
+
+/* Collection. The items are in a list, the ones with a key are also in a table by the key without its case */
+typedef struct vb_item {
+    vb_i4 value[4];
+    struct vb_item *next;
+    struct vb_item *previous;
+    struct vb_item *same;
+    vb_ptr key;
+    vb_ptr folded;
+    vb_u4 hash;
+    vb_i4 filler[2];
+} vb_item;
+
+typedef struct vb_enum {
+    void **methods;
+    vb_i4 references;
+    struct vb_list *list;
+    vb_item *item;
+    struct vb_enum *next;
+} vb_enum;
+
+typedef struct vb_list {
+    void **methods;
+    vb_i4 references;
+    vb_i4 count;
+    vb_item *first;
+    vb_item *last;
+    /* the item that was found by its number, because the next one is needed mostly after it */
+    vb_item *near_item;
+    vb_i4 near_number;
+    vb_item **table;
+    vb_i4 table_size;
+    vb_enum *enums;
+} vb_list;
+
+#define ERR(n) ((vb_i4)(0x800A0000u | (n)))
+static const vb_i4 id_unknown[4] = {0, 0, 0xC0, 0x46000000};
+static const vb_i4 id_dispatch[4] = {0x20400, 0, 0xC0, 0x46000000};
+static const vb_i4 id_enum[4] = {0x20404, 0, 0xC0, 0x46000000};
+/* the interface _Collection of VB6 */
+static const vb_i4 id_collection[4] = {(vb_i4)0xA4C46780, 0x101B499F, (vb_i4)0xAA0078BB, (vb_i4)0x3C268300};
+
+static vb_i4 own_same_id(vb_ptr x, const vb_i4 *y)
+{
+    return I4(x) == y[0] && I4(x + 4) == y[1] && I4(x + 8) == y[2] && I4(x + 12) == y[3];
+}
+
+static vb_ptr own_fold(vb_ptr s)
+{
+    vb_i4 n = VB_SIZE(s) >> 1;
+    vb_ptr r = f_SysAllocStringByteLen(0, n * 2);
+    if (r != 0 && n > 0) f_LCMapStringW(VB_LOCALE, 0x200, s, n, r, n);
+    return r;
+}
+
+static vb_u4 own_hash(vb_ptr s)
+{
+    vb_u4 h = 5381;
+    vb_i4 i, n = VB_SIZE(s) >> 1;
+    for (i = 0; i < n; i++) h = h * 33 + VT(s + i * 2);
+    return h;
+}
+
+static vb_item *own_find_key(vb_list *l, vb_ptr folded)
+{
+    vb_u4 h = own_hash(folded);
+    vb_item *i;
+    if (l->table == 0) return 0;
+    for (i = l->table[h & (l->table_size - 1)]; i != 0; i = i->same) {
+        if (i->hash == h && vb_same(i->folded, folded)) return i;
+    }
+    return 0;
+}
+
+static vb_i4 own_add_key(vb_list *l, vb_item *x)
+{
+    vb_item *i;
+    if (l->table == 0 || l->count >= l->table_size) {
+        vb_i4 n = l->table_size == 0 ? 16 : l->table_size * 4;
+        vb_item **t = (vb_item **)NEW(n * 4);
+        if (t == 0) return 0;
+        for (i = l->first; i != 0; i = i->next) {
+            if (i->folded != 0 && i != x) {
+                i->same = t[i->hash & (n - 1)];
+                t[i->hash & (n - 1)] = i;
+            }
+        }
+        if (l->table != 0) FREE((vb_ptr)l->table);
+        l->table = t;
+        l->table_size = n;
+    }
+    x->same = l->table[x->hash & (l->table_size - 1)];
+    l->table[x->hash & (l->table_size - 1)] = x;
+    return 1;
+}
+
+/* by the key or the number in a Variant */
+static vb_i4 own_find_item(vb_list *l, vb_ptr v, vb_item **r)
+{
+    VB_ALIGN vb_i4 w[4];
+    vb_i4 n, k, e;
+    vb_item *i;
+    v = vb_target(v);
+    if (VT(v) == 8 || VT(v) == 0x4008) {
+        vb_ptr s = own_fold(VT(v) == 8 ? I4(v + 8) : I4(I4(v + 8)));
+        *r = own_find_key(l, s);
+        f_SysFreeString(s);
+        return *r == 0 ? ERR(VB_ERR_CALL) : 0;
+    }
+    if (VT(v) == 3) {
+        n = I4(v + 8);
+    } else {
+        w[0] = 0;
+        own_load_var((vb_ptr)w, v);
+        if (VT(w) == 9 || VT(w) == 13) {
+            /* the default member of the object */
+            if ((e = own_value((vb_ptr)w)) == 0) e = own_find_item(l, (vb_ptr)w, r);
+            else e = ERR(e);
+            own_release_var((vb_ptr)w);
+            return e;
+        }
+        if (w[0] == 0 || own_conv_var((vb_ptr)w, T_LONG) != 0) {
+            own_release_var((vb_ptr)w);
+            return ERR(VB_ERR_TYPE);
+        }
+        n = w[0];
+    }
+    if (n < 1 || n > l->count) return ERR(VB_ERR_SUBSCRIPT);
+    i = l->first;
+    k = 1;
+    if (l->near_item != 0 && n >= l->near_number - (l->near_number >> 1)) {
+        i = l->near_item;
+        k = l->near_number;
+    }
+    if (l->count - n < (n > k ? n - k : k - n)) {
+        i = l->last;
+        k = l->count;
+    }
+    for (; k < n; k++) i = i->next;
+    for (; k > n; k--) i = i->previous;
+    l->near_item = i;
+    l->near_number = n;
+    *r = i;
+    return 0;
+}
+
+static vb_i4 own_is_missing(vb_ptr v)
+{
+    v = vb_target(v);
+    return VT(v) == 10 && I4(v + 8) == (vb_i4)0x80020004;
+}
+
+static void own_delete_item(vb_list *l, vb_item *x)
+{
+    vb_enum *e;
+    if (x->folded != 0) {
+        vb_item **i = &l->table[x->hash & (l->table_size - 1)];
+        while (*i != x) i = &(*i)->same;
+        *i = x->same;
+    }
+    if (x->previous != 0) x->previous->next = x->next; else l->first = x->next;
+    if (x->next != 0) x->next->previous = x->previous; else l->last = x->previous;
+    for (e = l->enums; e != 0; e = e->next) if (e->item == x) e->item = x->next;
+    l->near_item = 0;
+    l->count--;
+    if (x->key != 0) f_SysFreeString(x->key);
+    if (x->folded != 0) f_SysFreeString(x->folded);
+    own_release_var((vb_ptr)x->value);
+    FREE((vb_ptr)x);
+}
+
+static vb_i4 VB_CALL list_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+{
+    *r = 0;
+    if (!own_same_id(id, id_unknown) && !own_same_id(id, id_dispatch) && !own_same_id(id, id_collection)) return (vb_i4)0x80004002;
+    *r = self;
+    ((vb_list *)self)->references++;
+    return 0;
+}
+
+static vb_i4 VB_CALL list_add_reference(vb_ptr self)
+{
+    return ++((vb_list *)self)->references;
+}
+
+static vb_i4 VB_CALL list_release(vb_ptr self)
+{
+    vb_list *l = (vb_list *)self;
+    if (--l->references > 0) return l->references;
+    /* an item can lead back to this list */
+    l->references = 1;
+    while (l->first != 0) own_delete_item(l, l->first);
+    if (l->table != 0) FREE((vb_ptr)l->table);
+    FREE(self);
+    return 0;
+}
+
+static vb_i4 VB_CALL list_info_count(vb_ptr self, vb_i4 *r)
+{
+    *r = 0;
+    return 0;
+}
+
+static vb_i4 VB_CALL list_info(vb_ptr self, vb_i4 n, vb_i4 locale, vb_ptr *r)
+{
+    *r = 0;
+    return (vb_i4)0x8002000B;
+}
+
+static vb_i4 VB_CALL list_item(vb_ptr self, vb_ptr index, vb_ptr r)
+{
+    vb_item *i;
+    vb_i4 e = own_find_item((vb_list *)self, index, &i);
+    if (e == 0) own_load_var(r, (vb_ptr)i->value);
+    return e;
+}
+
+static vb_i4 VB_CALL list_add(vb_ptr self, vb_ptr item, vb_ptr key, vb_ptr before, vb_ptr after)
+{
+    vb_list *l = (vb_list *)self;
+    vb_item *x, *place = 0;
+    vb_i4 e, last = 1;
+    vb_ptr s = 0, folded = 0;
+    if (!own_is_missing(before)) {
+        if (!own_is_missing(after)) return ERR(VB_ERR_CALL);
+        if ((e = own_find_item(l, before, &place)) != 0) return e;
+        last = 0;
+    } else if (!own_is_missing(after)) {
+        if ((e = own_find_item(l, after, &place)) != 0) return e;
+        place = place->next;
+        last = place == 0;
+    }
+    if (!own_is_missing(key)) {
+        key = vb_target(key);
+        if ((VT(key) & 0xBFFF) == 9 || (VT(key) & 0xBFFF) == 13) {
+            VB_ALIGN vb_i4 w[4];
+            own_load_var((vb_ptr)w, key);
+            if ((e = own_value((vb_ptr)w)) != 0) e = ERR(e);
+            else if (VT(w) != 8) e = ERR(VB_ERR_TYPE);
+            else e = list_add(self, item, (vb_ptr)w, before, after);
+            own_release_var((vb_ptr)w);
+            return e;
+        }
+        if (VT(key) != 8 && VT(key) != 0x4008) return ERR(VB_ERR_TYPE);
+        s = VT(key) == 8 ? I4(key + 8) : I4(I4(key + 8));
+        folded = own_fold(s);
+        if (own_find_key(l, folded) != 0) {
+            f_SysFreeString(folded);
+            return ERR(457);
+        }
+    }
+    x = (vb_item *)NEW(sizeof(vb_item));
+    if (x == 0) return (vb_i4)0x8007000E;
+    own_load_var((vb_ptr)x->value, item);
+    x->next = last ? 0 : place;
+    x->previous = last ? l->last : place->previous;
+    if (x->previous != 0) x->previous->next = x; else l->first = x;
+    if (x->next != 0) x->next->previous = x; else l->last = x;
+    if (!last) l->near_item = 0;
+    l->count++;
+    if (folded != 0) {
+        x->key = vb_copy(s);
+        x->folded = folded;
+        x->hash = own_hash(folded);
+        own_add_key(l, x);
+    }
+    return 0;
+}
+
+static vb_i4 VB_CALL list_count(vb_ptr self, vb_i4 *r)
+{
+    *r = ((vb_list *)self)->count;
+    return 0;
+}
+
+static vb_i4 VB_CALL list_remove(vb_ptr self, vb_ptr index)
+{
+    vb_item *i;
+    vb_i4 e = own_find_item((vb_list *)self, index, &i);
+    if (e == 0) own_delete_item((vb_list *)self, i);
+    return e;
+}
+
+/* the enumerator for For Each */
+static vb_i4 VB_CALL enum_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+{
+    *r = 0;
+    if (!own_same_id(id, id_unknown) && !own_same_id(id, id_enum)) return (vb_i4)0x80004002;
+    *r = self;
+    ((vb_enum *)self)->references++;
+    return 0;
+}
+
+static vb_i4 VB_CALL enum_release(vb_ptr self)
+{
+    vb_enum *e = (vb_enum *)self, **p;
+    if (--e->references > 0) return e->references;
+    for (p = &e->list->enums; *p != e; p = &(*p)->next) { }
+    *p = e->next;
+    list_release((vb_ptr)e->list);
+    FREE(self);
+    return 0;
+}
+
+static vb_i4 VB_CALL enum_next(vb_ptr self, vb_i4 n, vb_ptr r, vb_i4 *fetched)
+{
+    vb_enum *e = (vb_enum *)self;
+    vb_i4 i = 0;
+    for (; i < n && e->item != 0; i++, r += VB_SLOT) {
+        own_load_var(r, (vb_ptr)e->item->value);
+        e->item = e->item->next;
+    }
+    if (fetched != 0) *fetched = i;
+    return i < n;
+}
+
+static vb_i4 VB_CALL enum_skip(vb_ptr self, vb_i4 n)
+{
+    vb_enum *e = (vb_enum *)self;
+    for (; n > 0 && e->item != 0; n--) e->item = e->item->next;
+    return n > 0;
+}
+
+static vb_i4 VB_CALL enum_reset(vb_ptr self)
+{
+    ((vb_enum *)self)->item = ((vb_enum *)self)->list->first;
+    return 0;
+}
+
+static vb_i4 VB_CALL enum_clone(vb_ptr self, vb_ptr *r);
+static void *enum_methods[7] = {(void *)enum_query, (void *)list_add_reference, (void *)enum_release, (void *)enum_next, (void *)enum_skip, (void *)enum_reset, (void *)enum_clone};
+
+static vb_i4 VB_CALL list_enum(vb_ptr self, vb_ptr *r)
+{
+    vb_list *l = (vb_list *)self;
+    vb_enum *e = (vb_enum *)NEW(sizeof(vb_enum));
+    *r = (vb_ptr)e;
+    if (e == 0) return (vb_i4)0x8007000E;
+    e->methods = enum_methods;
+    e->references = 1;
+    e->list = l;
+    e->item = l->first;
+    e->next = l->enums;
+    l->enums = e;
+    l->references++;
+    return 0;
+}
+
+static vb_i4 VB_CALL enum_clone(vb_ptr self, vb_ptr *r)
+{
+    vb_i4 e = list_enum((vb_ptr)((vb_enum *)self)->list, r);
+    if (e == 0) ((vb_enum *)*r)->item = ((vb_enum *)self)->item;
+    return e;
+}
+
+/* calls by name. The numbers of the members are those of VB6 */
+static vb_i4 own_same_name(vb_ptr s, const char *name)
+{
+    for (; *name != 0; name++, s += 2) if ((VT(s) | 32) != (*name | 32)) return 0;
+    return VT(s) == 0;
+}
+
+static vb_i4 VB_CALL list_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb_i4 n, vb_i4 locale, vb_i4 *r)
+{
+    static const char *members[] = {"Item", "Add", "Count", "Remove", "_NewEnum"};
+    static const char *params[] = {"Item", "Key", "Before", "After"};
+    vb_i4 i, j, e = 0;
+    for (i = 0; i < n; i++) r[i] = -1;
+    for (j = 0; j < 5; j++) if (own_same_name(names[0], members[j])) r[0] = j == 4 ? -4 : j;
+    if (r[0] == -1) e = (vb_i4)0x80020006;
+    for (i = 1; i < n; i++) {
+        if (r[0] == 1) {
+            for (j = 0; j < 4; j++) if (own_same_name(names[i], params[j])) r[i] = j;
+        } else if (own_same_name(names[i], "Index")) {
+            r[i] = 0;
+        }
+        if (r[i] == -1) e = (vb_i4)0x80020006;
+    }
+    return e;
+}
+
+static vb_i4 VB_CALL list_invoke(vb_ptr self, vb_i4 member, vb_ptr id, vb_i4 locale, vb_i4 flags, vb_params *p, vb_ptr r, vb_ptr info, vb_i4 *bad)
+{
+    static VB_ALIGN vb_i4 missing[4] = {10, 0, (vb_i4)0x80020004, 0};
+    VB_ALIGN vb_i4 v[4];
+    vb_ptr arg[4];
+    vb_i4 i, n, e = 0;
+    for (i = 0; i < 4; i++) arg[i] = (vb_ptr)missing;
+    n = p->count - p->named_count;
+    if (n > 4) return (vb_i4)0x8002000E;
+    for (i = 0; i < n; i++) arg[i] = p->args + (p->count - 1 - i) * VB_SLOT;
+    for (i = 0; i < p->named_count; i++) {
+        vb_i4 k = I4(p->named + i * 4);
+        if (k < 0 || k > 3) return (vb_i4)0x80020004;
+        arg[k] = p->args + i * VB_SLOT;
+    }
+    v[0] = v[1] = v[2] = v[3] = 0;
+    switch (member) {
+    case 0:
+        if (p->count == 0) return (vb_i4)0x8002000F;
+        if (p->count > 1) return (vb_i4)0x8002000E;
+        e = list_item(self, arg[0], (vb_ptr)v);
+        break;
+    case 1:
+        if (own_is_missing(arg[0])) return (vb_i4)0x8002000F;
+        e = list_add(self, arg[0], arg[1], arg[2], arg[3]);
+        break;
+    case 2:
+        if (p->count != 0) return (vb_i4)0x8002000E;
+        v[0] = 3;
+        list_count(self, v + 2);
+        break;
+    case 3:
+        if (p->count != 1) return (vb_i4)(p->count == 0 ? 0x8002000F : 0x8002000E);
+        e = list_remove(self, arg[0]);
+        break;
+    case -4:
+        e = list_enum(self, v + 2);
+        if (e == 0) v[0] = 13;
+        break;
+    default:
+        return (vb_i4)0x80020003;
+    }
+    if (e < 0) {
+        /* EXCEPINFO with the number of the error */
+        if (info == 0) return e;
+        own_zero(info, 32);
+        I4(info + 28) = e;
+        return (vb_i4)0x80020009;
+    }
+    if (r != 0) MOVE(r, (vb_ptr)v) else own_release_var((vb_ptr)v);
+    return 0;
+}
+
+static void *list_methods[12] = {(void *)list_query, (void *)list_add_reference, (void *)list_release, (void *)list_info_count, (void *)list_info, (void *)list_find_names, (void *)list_invoke, (void *)list_item, (void *)list_add, (void *)list_count, (void *)list_remove, (void *)list_enum};
+
+static vb_i4 x_new_collection(vb_ptr a)
+{
+    vb_list *l = (vb_list *)NEW(sizeof(vb_list));
+    if (l == 0) return VB_ERR_MEMORY;
+    l->methods = list_methods;
+    l->references = 1;
+    I4(a) = (vb_ptr)l;
+    return 0;
+}
+
+/* for a variable As New Collection, whose address is in the slot */
+static vb_i4 x_ensure_collection(vb_ptr a)
+{
+    return I4(I4(a)) == 0 ? x_new_collection(I4(a)) : 0;
+}
+
+static vb_i4 own_is_collection(vb_ptr o)
+{
+    return -(o != 0 && I4(o) == (vb_ptr)list_methods);
+}
+
+/* only a Collection is known here */
+static vb_i4 x_cast_collection(vb_ptr a)
+{
+    return I4(a) == 0 || own_is_collection(I4(a)) ? 0 : VB_ERR_TYPE;
+}
+
+/* a call that vb_collection could not finish, so it gives the error */
+static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)
+{
+    static VB_ALIGN vb_i4 missing[4] = {10, 0, (vb_i4)0x80020004, 0};
+    vb_ptr v = vb_target(a), o, arg[5];
+    vb_i4 r[4], i, e;
+    if ((VT(v) & 0xBFFF) != 9) return VB_ERR_OBJECT;
+    o = VT(v) & 0x4000 ? I4(I4(v + 8)) : I4(v + 8);
+    if (o == 0) return VB_ERR_NOTHING;
+    if (!own_is_collection(o)) return VB_ERR_MEMBER;
+    for (i = 1; i < 5; i++) arg[i] = i <= n ? a + i * VB_SLOT : (vb_ptr)missing;
+    r[0] = 0;
+    e = member == 7 ? list_item(o, arg[1], (vb_ptr)r) : member == 8 ? list_add(o, arg[1], arg[2], arg[3], arg[4]) : list_remove(o, arg[1]);
+    if (e < 0) return own_error(e);
+    for (i = n; i >= 0; i--) own_release_var(a + i * VB_SLOT);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+
+/* the start of the program */
+#define VB_FIND(dll, type, name, params) f_##name = (type (VB_CALL *)params)own_get(#dll, #name);
+#define VB_FIND_C(dll, type, name, params) f_##name = (type (VB_CDECL *)params)own_get(#dll, #name);
+static vb_ptr own_get(const char *library, const char *name)
+{
+    return GetProcAddress(LoadLibraryA(library), name);
+}
+
+static vb_ptr own_stack_start;
+static vb_ptr vb_stack_start(void) { return own_stack_start; }
+
+static vb_i4 own_no_methods;
+static vb_i4 own_no_pending;
+static void own_start(vb_i4 stack)
+{
+    vb_i4 info[7];
+    VB_IMPORTS(VB_FIND, VB_FIND_C)
+    own_heap = f_GetProcessHeap();
+    vm.calculate = own_calculate;
+    vm.convert = own_convert;
+    vm.release = own_release;
+    vm.allocate = own_allocate;
+    vm.clear = own_forget;
+    vm.finish = own_nothing;
+    vm.add_reference = own_add_reference;
+    vm.release_reference = own_release_reference;
+    vm.new_text = f_SysAllocStringByteLen;
+    vm.free_text = f_SysFreeString;
+    vm.grow_text = f_SysReAllocStringLen;
+    vm.methods = &own_no_methods;
+    vm.pending = &own_no_pending;
+    vm.floor = &own_no_pending;
+    vm.collection = (vb_ptr)list_methods;
+    vm.last_error = f_GetLastError;
+    vm.dll_error = &vb_dll_error;
+    f_VirtualQuery((vb_ptr)&info, (vb_ptr)info, sizeof(info));
+    own_stack_start = info[1];
+    vm.limit = own_stack_start + 0x10000;
+    vb_top = f_VirtualAlloc(0, stack, 0x3000, 4);
+    vm.stack_end = vb_top + stack;
+    vb_drop = -1;
+    f_OleInitialize(0);
+}

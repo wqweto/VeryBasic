@@ -1,0 +1,149 @@
+Option Explicit
+DefObj A-Z
+
+Private m_lCalls                    As Long
+
+Private Function GetNext(ByVal lValue As Long) As Long
+    m_lCalls = m_lCalls + 1
+    GetNext = lValue
+End Function
+
+'--- limits of Long, a value that is there twice and ranges that overlap
+Private Function GetLong(ByVal lValue As Long) As String
+    Select Case lValue
+    Case -2147483648#
+        GetLong = "lowest"
+    Case -5 To -3
+        GetLong = "minus"
+    Case 0, 2, 4
+        GetLong = "even"
+    Case 2
+        GetLong = "never"
+    Case 1 To 10
+        GetLong = "small"
+    Case 8 To 12
+        GetLong = "above"
+    Case 20 To 15
+        GetLong = "empty range"
+    Case 2147483640 To 2147483647
+        GetLong = "highest"
+    Case Else
+        GetLong = "else"
+    End Select
+End Function
+
+Private Function GetByte(ByVal bytValue As Byte) As String
+    GetByte = "none"
+    Select Case bytValue
+    Case 0
+        GetByte = "zero"
+    Case 1
+    Case 200 To 255
+        GetByte = "high"
+    Case 7, 8, 9
+        GetByte = "seven"
+    End Select
+End Function
+
+Private Function GetInteger(ByVal nValue As Integer) As Long
+    Select Case nValue
+    Case -32768
+        GetInteger = 1
+    Case 32767
+        GetInteger = 2
+    Case -1
+        GetInteger = 3
+    Case 5
+        Select Case nValue + 1
+        Case 1
+            GetInteger = 41
+        Case 2
+            GetInteger = 42
+        Case 6
+            GetInteger = 46
+        Case 7
+            GetInteger = 47
+        End Select
+    Case Else
+        GetInteger = 9
+    End Select
+End Function
+
+'--- comparisons that are not with constants between the ones that are
+Private Function GetMixed(ByVal lValue As Long, ByVal lOther As Long) As String
+    Select Case lValue
+    Case 1
+        GetMixed = "one"
+    Case 2
+        GetMixed = "two"
+    Case 3
+        GetMixed = "three"
+    Case 4
+        GetMixed = "four"
+    Case GetNext(lOther)
+        GetMixed = "other"
+    Case Is > 100
+        GetMixed = "large"
+    Case 50
+        GetMixed = "fifty"
+    Case 51
+        GetMixed = "fifty-one"
+    Case 52
+        GetMixed = "fifty-two"
+    Case 5 To 1000
+        GetMixed = "long range"
+    Case 53, -1, -2, -3
+        GetMixed = "minus"
+    End Select
+End Function
+
+'--- the value changes inside of a branch and errors continue with the next statement
+Private Sub ShowChanges()
+    Dim lIdx            As Long
+    Dim lZero           As Long
+    Dim lSum            As Long
+
+    On Error Resume Next
+    For lIdx = 1 To 12
+        Select Case lIdx
+        Case 1
+            lSum = lSum + 1
+        Case 2
+            lSum = lSum \ lZero
+            lSum = lSum + 10
+        Case 3
+            lIdx = 5
+            lSum = lSum + 100
+        Case 5
+            lSum = -1000000
+        Case 6
+            Err.Raise 1234
+        Case 7, 8
+            GoTo Skip
+        Case 11
+            Exit For
+        End Select
+        lSum = lSum + 1000
+Skip:
+    Next
+    Console.WriteLine lIdx & " " & lSum & " " & Err.Number
+End Sub
+
+Private Sub Main()
+    Dim vElem           As Variant
+
+    For Each vElem In Array(-2147483648#, -6, -5, -3, -2, 0, 1, 2, 10, 11, 13, 17, 2147483639, 2147483640, 2147483647)
+        Console.WriteLine vElem & " " & GetLong(vElem)
+    Next
+    For Each vElem In Array(0, 1, 2, 7, 9, 199, 200, 255)
+        Console.WriteLine vElem & " " & GetByte(vElem)
+    Next
+    For Each vElem In Array(-32768, 32767, -1, 0, 5)
+        Console.WriteLine vElem & " " & GetInteger(vElem)
+    Next
+    For Each vElem In Array(1, 4, 6, 77, 101, 50, 51, 53, -1, -3, -4)
+        Console.WriteLine vElem & " " & GetMixed(vElem, 77)
+    Next
+    Console.WriteLine m_lCalls
+    ShowChanges
+End Sub

@@ -59,6 +59,9 @@ Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr
 Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal dwFreeType As Long) As Long
 #If STUB Then
 Private Declare Function VirtualQuery Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal lpBuffer As LongPtr, ByVal dwLength As Long) As Long
+#If OWN Then
+Private Declare Function GetStackStart Lib "own" Alias "vb_stack_start" () As LongPtr
+#End If
 #End If
 
 '=========================================================================
@@ -2943,7 +2946,12 @@ Private Sub pvStartCompiled()
     m_aCompiled(31) = VarPtr(g_eCallbackError)
     m_aCompiled(32) = GetRefusedVariable()
     '--- the start of the stack of this thread, with room for functions of Windows
+#If OWN Then
+    '--- the variables here are not on this stack
+    aInfo(1) = GetStackStart()
+#Else
     Call VirtualQuery(VarPtr(lpStart), VarPtr(aInfo(0)), 4 * (UBound(aInfo) + 1))
+#End If
     m_aCompiled(20) = aInfo(1) + LNG_STACK_MARGIN
     StartCompiled lpStart, VarPtr(m_aCompiled(0))
     SetCompiledObject m_aCompiled(24)

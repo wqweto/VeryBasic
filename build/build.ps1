@@ -57,10 +57,13 @@ Write-Host 'Compile src\Ide\main.veb'
 $oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'ide.exe')`"" $sRoot -Timeout 60
 if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 
+Write-Host 'Compile the stub without msvbvm60.dll'
+& (Join-Path $PSScriptRoot 'make-runtime.ps1')
+
 if (-not $NoTest) {
     #--- independent checks run at the same time, each in its own process
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self', 'test\check-self.ps1', 'test\check-leaks.ps1', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }") {
+    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-leaks.ps1', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }") {
         $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true

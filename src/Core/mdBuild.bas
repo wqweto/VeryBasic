@@ -14,13 +14,15 @@ DefObj A-Z
 '=========================================================================
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the first
-'--- one that is found, and after that the one that was used. CodeFile is for the C code, without making a program
+'--- one that is found, and after that the one that was used. CodeFile is for the C code, without making a program.
+'--- IsRuntime is for the runtime itself, which has no stub
 Public Type UcsBuildOptions
     Output              As String
     IsLibrary           As Boolean
     IsWindowed          As Boolean
     IsNative            As Boolean
     IsUnchecked         As Boolean
+    IsRuntime           As Boolean
     Compiler            As String
     CodeFile            As String
 End Type
@@ -82,9 +84,11 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     ElseIf InStr(Mid$(sOutput, InStrRev(sOutput, "\") + 1), ".") = 0 Then
         sOutput = sOutput & sExtension
     End If
-    If Not pvReadStub(sStub, baStub) Then
-        sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
-        Exit Function
+    If Not uOptions.IsRuntime Then
+        If Not pvReadStub(sStub, baStub) Then
+            sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
+            Exit Function
+        End If
     End If
     InitResources
     If LenB(uPackage.Program.ResourceFile) <> 0 Then
@@ -120,8 +124,10 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
-    WritePackage uMessage, uPackage
-    AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
+    If Not uOptions.IsRuntime Then
+        WritePackage uMessage, uPackage
+        AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
+    End If
     If uOptions.IsNative Then
         If Not pvCompileNative(uPackage.Program, uOptions, sText) Then
             Exit Function
@@ -130,7 +136,12 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
-    If Not LinkProgram(baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText) Then
+    If uOptions.IsRuntime Then
+        LinkRuntime baImage, sText
+    Else
+        LinkProgram baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
+    End If
+    If LenB(sText) <> 0 Then
         sText = Replace(STR_ERR_LINK, "%1", sText)
         Exit Function
     End If
@@ -149,12 +160,16 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
-    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked
+    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
         sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))
         Exit Function
+    End If
+    If uOptions.IsRuntime Then
+        AddKnownFunction "kernel32", "GetProcAddress"
+        AddKnownFunction "kernel32", "LoadLibraryA"
     End If
     If CompileCode(baCode, uOptions.Compiler, sObject, sText) Then
         pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)

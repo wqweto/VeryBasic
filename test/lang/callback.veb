@@ -1,5 +1,7 @@
 Option Explicit
 
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal x As Long, ByVal y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As Long, ByVal hMenu As Long, ByVal hInstance As Long, ByVal lpParam As Long) As Long
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As Long) As Long
 Private Declare Function EnumWindows Lib "user32" (ByVal lpEnumFunc As Long, ByVal lParam As Long) As Long
 Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As Long, ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 Private Declare Function CallProc Lib "oleaut32" Alias "DispCallFunc" (ByVal pvInstance As Long, ByVal oVft As Long, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
@@ -18,9 +20,17 @@ EH:
 End Sub
 
 Private Sub TestWindows()
+    Dim hFirst          As Long
+    Dim hSecond         As Long
+
+    '--- two hidden windows, because the desktop of a test can be empty
+    hFirst = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    hSecond = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, 0, 0, 0, 0)
     Console.WriteLine EnumWindows(AddressOf CountWindow, 5) <> 0
     Console.WriteLine m_lCount
     Console.WriteLine CallWindowProc(AddressOf WindowProc, 1, 2, 3, 4)
+    DestroyWindow hFirst
+    DestroyWindow hSecond
 End Sub
 
 Public Function CountWindow(ByVal hWnd As Long, ByVal lParam As Long) As Long

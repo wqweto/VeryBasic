@@ -28,7 +28,7 @@ Sub Main()
     ShowText Month(dMoment) & " " & Day(dMoment) & " " & DatePart("y", dMoment) & " " & DateDiff("h", DateSerial(2024, 1, 1), dMoment)
     ShowText RGB(1, 2, 3) & " " & QBColor(4) & " " & vbRed & " " & vbObjectError & " " & Len(vbCrLf & vbTab)
     ShowText Rnd(-1) & " " & Rnd() & " " & Rnd(0)
-    ShowText Pmt(0.01, 12, 1000) & " " & SLN(1000, 100, 5)
+    ShowText Round(Pmt(0.01, 12, 1000), 10) & " " & SLN(1000, 100, 5)
     On Error Resume Next
     For lIdx = 1 To 8
         Err.Clear

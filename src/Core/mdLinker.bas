@@ -49,6 +49,7 @@ Private Const LNG_IMAGE_BASE            As Long = &H10000000
 Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_HEADER_SIZE           As Long = &H400
+Private Const LNG_PROGRAM_BASE          As Long = &H400000
 Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_NATIVE_STACK          As Long = &H4000000
 Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
@@ -56,7 +57,8 @@ Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
 Private Const LNG_PART_DATA             As Long = 2
-Private Const LNG_PART_RELOC            As Long = 3
+Private Const LNG_PART_RESOURCE         As Long = 3
+Private Const LNG_PART_RELOC            As Long = 4
 '--- instead of the section of a symbol
 Private Const LNG_SECTION_NONE          As Long = 0
 Private Const LNG_SECTION_ABSOLUTE      As Long = -1
@@ -140,7 +142,7 @@ Private m_aKnown()                  As UcsImportType
 Private m_lKnown                    As Long
 Private m_aImports()                As UcsImportType
 Private m_lImports                  As Long
-Private m_aParts(0 To 3)            As UcsPartType
+Private m_aParts(0 To 4)            As UcsPartType
 '--- places in the image
 Private m_lImportTable              As Long
 Private m_lImportSize               As Long
@@ -150,6 +152,7 @@ Private m_sError                    As String
 '--- for a program: its stub, the resources that come first, the section that has to be the first one of its part.
 '--- A DLL has a name for its table of exports
 Private m_bProgram                  As Boolean
+Private m_bRuntime                  As Boolean
 Private m_sLibrary                  As String
 Private m_uStub                     As UcsBufferType
 Private m_lImageBase                As Long
@@ -186,6 +189,7 @@ Public Sub InitLinker()
     ReDim m_aImports(1 To 16) As UcsImportType
     m_sError = vbNullString
     m_bProgram = False
+    m_bRuntime = False
     m_lImageBase = LNG_IMAGE_BASE
     m_lStart = LNG_PAGE_SIZE
     m_lHeadSection = 0
@@ -352,6 +356,23 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
     sText = m_sError
     LinkProgram = (LenB(m_sError) = 0)
+End Function
+
+'--- the bytes of a program without a stub, which starts with the function given to AddNativeObject. It can be the stub
+'--- of other programs
+Public Function LinkRuntime(baImage() As Byte, sText As String) As Boolean
+    Dim uImage          As UcsBufferType
+
+    m_sError = vbNullString
+    m_bRuntime = True
+    m_lImageBase = LNG_PROGRAM_BASE
+    pvPlaceSections
+    pvApplyFixups
+    pvWriteImage uImage
+    ReDim baImage(0 To uImage.Size - 1) As Byte
+    Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
+    sText = m_sError
+    LinkRuntime = (LenB(m_sError) = 0)
 End Function
 
 '--- reading object files
@@ -937,16 +958,16 @@ Private Sub pvPlaceSections()
     pvFinishPart LNG_PART_CODE
     m_aParts(LNG_PART_CONST).Address = pvAlign(m_lStart + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_CONST, Uninitialized:=False
-    If Not m_bProgram Then
+    If Not m_bProgram And Not m_bRuntime Then
         pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
-    If Not m_bProgram Or LenB(m_sLibrary) <> 0 Then
+    If Not m_bRuntime And (Not m_bProgram Or LenB(m_sLibrary) <> 0) Then
         pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
     pvFinishPart LNG_PART_CONST
     m_aParts(LNG_PART_DATA).Address = pvAlign(m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_DATA, Uninitialized:=False
-    If m_bProgram Then
+    If m_bProgram Or m_bRuntime Then
         '--- Windows XP writes the addresses without making a section writable that the stub does not have
         pvAddImportTable m_aParts(LNG_PART_DATA).Buffer, m_aParts(LNG_PART_DATA).Address
     End If
@@ -954,6 +975,14 @@ Private Sub pvPlaceSections()
     '--- variables without initial values take no place in the file
     pvPlacePart LNG_PART_DATA, Uninitialized:=True
     m_aParts(LNG_PART_RELOC).Address = pvAlign(m_aParts(LNG_PART_DATA).Address + m_aParts(LNG_PART_DATA).Size, LNG_PAGE_SIZE)
+    If m_bRuntime Then
+        With m_aParts(LNG_PART_RESOURCE)
+            .Address = m_aParts(LNG_PART_RELOC).Address
+            WriteResources .Address, .Buffer.Data, .Buffer.Size
+            .Size = .Buffer.Size
+            m_aParts(LNG_PART_RELOC).Address = pvAlign(.Address + .Size, LNG_PAGE_SIZE)
+        End With
+    End If
 End Sub
 
 Private Sub pvPlacePart(ByVal lPart As Long, ByVal Uninitialized As Boolean)
@@ -1221,6 +1250,7 @@ End Sub
 Private Sub pvWriteImage(uImage As UcsBufferType)
     Dim lIdx            As Long
     Dim lCount          As Long
+    Dim lEntry          As Long
     Dim lStart          As Long
 
     For lIdx = 0 To UBound(m_aParts)
@@ -1228,6 +1258,9 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
             lCount = lCount + 1
         End If
     Next
+    If m_bRuntime Then
+        lEntry = pvGetSymbolAddress(m_lNativeStart)
+    End If
     '--- the header for DOS
     pvAddWord uImage, &H5A4D&
     pvAddZeros uImage, 58
@@ -1237,16 +1270,17 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvAddWord uImage, lCount
     pvAddZeros uImage, 12
     pvAddWord uImage, &HE0
-    pvAddWord uImage, &H2102&
+    pvAddWord uImage, IIf(m_bRuntime, &H102&, &H2102&)
     '--- the optional header
     pvAddWord uImage, &H10B
     pvAddWord uImage, 6
     pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CODE).Size, LNG_FILE_ALIGN)
     pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CONST).Size, LNG_FILE_ALIGN) + pvAlign(m_aParts(LNG_PART_DATA).Size, LNG_FILE_ALIGN)
-    pvAddZeros uImage, 8
+    pvAddZeros uImage, 4
+    pvAddLong uImage, lEntry
     pvAddLong uImage, m_aParts(LNG_PART_CODE).Address
     pvAddLong uImage, m_aParts(LNG_PART_CONST).Address
-    pvAddLong uImage, LNG_IMAGE_BASE
+    pvAddLong uImage, m_lImageBase
     pvAddLong uImage, LNG_PAGE_SIZE
     pvAddLong uImage, LNG_FILE_ALIGN
     pvAddLong uImage, 4
@@ -1274,6 +1308,8 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
         pvSetLong uImage, lStart + 8, m_lImportTable
         pvSetLong uImage, lStart + 12, m_lImportSize
     End If
+    pvSetLong uImage, lStart + 16, m_aParts(LNG_PART_RESOURCE).Address
+    pvSetLong uImage, lStart + 20, m_aParts(LNG_PART_RESOURCE).Size
     pvSetLong uImage, lStart + 40, m_aParts(LNG_PART_RELOC).Address
     pvSetLong uImage, lStart + 44, m_aParts(LNG_PART_RELOC).Size
     '--- sections
@@ -1281,6 +1317,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvAddSectionHeader uImage, ".text", LNG_PART_CODE, IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE Or IMAGE_SCN_MEM_READ, lStart
     pvAddSectionHeader uImage, ".rdata", LNG_PART_CONST, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ, lStart
     pvAddSectionHeader uImage, ".data", LNG_PART_DATA, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_WRITE, lStart
+    pvAddSectionHeader uImage, ".rsrc", LNG_PART_RESOURCE, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ, lStart
     pvAddSectionHeader uImage, ".reloc", LNG_PART_RELOC, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_DISCARDABLE, lStart
     pvAddZeros uImage, LNG_HEADER_SIZE - uImage.Size
     For lIdx = 0 To UBound(m_aParts)

@@ -1,0 +1,43 @@
+args: run select-numbers.veb
+--- output
+-2147483648 lowest
+-6 else
+-5 minus
+-3 minus
+-2 else
+0 even
+1 small
+2 even
+10 small
+11 above
+13 else
+17 else
+2147483639 else
+2147483640 highest
+2147483647 highest
+0 zero
+1 none
+2 none
+7 seven
+9 seven
+199 none
+200 high
+255 high
+-32768 1
+32767 2
+-1 3
+0 9
+5 46
+1 one
+4 four
+6 long range
+77 other
+101 large
+50 fifty
+51 fifty-one
+53 long range
+-1 minus
+-3 minus
+-4 
+9
+11 6111 1234
