@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code works for x86 without installing a C compiler, and is mostly faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code works without installing a C compiler, and is mostly faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -38,13 +38,7 @@ End Sub
 
 ## Getting started
 
-There are no ready-made files yet, so VeryBasic has to be built from source. This needs Windows, Visual Basic 6.0, PowerShell and a C compiler, which is Visual Studio, GCC or TCC:
-
-```
-build\build.cmd -NoTest
-```
-
-The result is in `bin`. `veb.exe` runs on its own; `veb build` needs the folder `Runtime` next to it, with `stub-x86.exe` and `stub-x86.dll`, and `veb-tcc-x86.dll` for `--native`. `stub-x64.exe`, `stub-x64.dll` and `veb-tcc-x64.dll` there are the same for `--x64`, and `veb-x64.exe` runs and debugs programs of 64 bits. With `bin` in the `PATH`:
+The ZIP of the [latest release](https://github.com/wqweto/VeryBasic/releases) has everything and needs no installation: put its folder anywhere and start `veb-ide.exe`, or add the folder to the `PATH`:
 
 ```
 veb new hello
@@ -141,15 +135,16 @@ What is missing:
 
 ## Limits
 
-- Programs are 32-bit.
-- Built files need the VB6 runtime, which is part of Windows.
-- Windows XP is the oldest version aimed at, but no build has been tried on it yet.
-- Of 1100 VB6 projects from Planet Source Code, chosen because they need no foreign controls, 84% import and compile without changes. About half of the others do not compile with VB6 either.
+- Programs of 32 bits need the VB6 runtime, which is part of Windows. Those of 64 bits, made with `--x64`, do not.
+- Windows XP is the oldest version.
+- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports.
 - Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all but one are at least as fast, with an optimizing C compiler all of them, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 
-`build\build.cmd` without options also runs all tests, on a separate desktop so that their windows do not get in the way.
+Building it needs Windows, Visual Basic 6.0, PowerShell and a C compiler, which is Visual Studio, GCC or TCC. `build\build.cmd -NoTest` puts the result in `bin`: `veb.exe`, `veb-ide.exe`, `veb-x64.exe`, which runs and debugs programs of 64 bits, and the folder `Runtime` with what `veb build` makes programs from.
+
+`build\build.cmd` without options also runs the short tests, on a separate desktop so that their windows do not get in the way, and with `-AllTests` all of them. `build\make-release.ps1` does this too and makes the ZIP of a release, whose version is set with `build\set-version.ps1`.
 
 - [PLAN.md](PLAN.md) - the language, the design and what comes next
 - [PROJECT-MAP.md](PROJECT-MAP.md) - where things are in the source

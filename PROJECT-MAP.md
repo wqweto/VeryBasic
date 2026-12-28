@@ -3,6 +3,7 @@
 - plan, decisions and milestones - `PLAN.md`
 - build everything and run the short tests - `build\build.cmd` (`-NoTest` skips them, `-AllTests` runs all, much slower), result in `bin`
 - run the tests with Core on its own VM - `test\run-tests.ps1 -Self`; to find an error there, debug `bin\core\mdMain.veb` with the arguments of the test
+- release: the ZIP, its test and signatures - `build\make-release.ps1` (`-Sign command`, `-Suffix rc1`), text in it - `build/release-readme.txt`; version of all programs - `build\set-version.ps1`
 - run the tests only - `test\run-tests.ps1` (`-Filter name*`, `-Update`), format of `.test` files at its top; the build runs them with `veb test` instead, `test/run-tests.veb` through `test\check-own.ps1`
 - instruction set - `build/opcodes.txt`
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`

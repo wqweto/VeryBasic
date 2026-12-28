@@ -241,7 +241,7 @@ Class fMain
         Case "arguments"
             AskText "Arguments for the program:", m_sArguments
         Case "about"
-            AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger." & vbCrLf & vbCrLf & "Some icons by Yusuke Kamiyamane, licensed under a Creative Commons Attribution 3.0 License.", vbInformation
+            AskUser "VeryBasic " & App.Major & "." & App.Minor & "." & App.Revision & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger." & vbCrLf & vbCrLf & "Some icons by Yusuke Kamiyamane, licensed under a Creative Commons Attribution 3.0 License.", vbInformation
         Case Else
             If Not pvDoExplorerCommand(sName) Then
                 If Not pvDoNamesCommand(sName) Then
