@@ -108,8 +108,7 @@ if (-not $NoTest) {
         $oStart.WorkingDirectory = $sRoot
         $oProcess = [Diagnostics.Process]::Start($oStart)
         [void]$cStarted.Add($oProcess)
-        $oProcess.ProcessorAffinity = [VeryBasic.Runner]::GetProcessorMask()
-        $oProcess.PriorityClass = 'BelowNormal'
+        $oProcess.PriorityClass = 'Idle'
         [pscustomobject]@{ Script = $sScript; Process = $oProcess; Output = $oProcess.StandardOutput.ReadToEndAsync() }
     }
     $lFailed = 0

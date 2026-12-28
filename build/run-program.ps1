@@ -6,7 +6,12 @@
 # On a desktop without ctfmon.exe Windows loads InputSwitch.dll in a program with windows. The VB6 runtime can then wait
 # forever in ExitProcess for a lock of COM that a thread of this DLL had. Such a program is ended with its exit code
 #
-# All programs together use at most 2 processors, the same ones, with a lower priority
+# The programs and the script itself have idle priority, so that they run only when nothing else needs a processor.
+# Windows chooses the processors, because programs that are kept on some of them slow down everything else there
+#
+# A console that the user has opened keeps its priority, other programs can be started from it later
+$aShell = [Environment]::GetCommandLineArgs()
+if ($aShell.Count -gt 1 -and $aShell -notcontains '-NoExit') { (Get-Process -Id $PID).PriorityClass = 'Idle' }
 if (-not ('VeryBasic.Runner' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
@@ -33,15 +38,8 @@ namespace VeryBasic
 
     public static class Runner
     {
-        const int MaxProcessors = 2;
         static readonly object s_lock = new object();
         static int s_count;
-
-        // a bit for each processor that the tests can use
-        public static int GetProcessorMask()
-        {
-            return (1 << Math.Min(MaxProcessors, Environment.ProcessorCount)) - 1;
-        }
 
         public static RunResult Run(string exe, string arguments, string folder, byte[] input, int timeout)
         {
@@ -55,10 +53,9 @@ namespace VeryBasic
             try
             {
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-                // ends with the job, processors, priority below normal
-                limits.LimitFlags = 0x2000 | 0x10 | 0x20;
-                limits.Affinity = new UIntPtr((uint)GetProcessorMask());
-                limits.PriorityClass = 0x4000;
+                // ends with the job, idle priority also for what the program starts
+                limits.LimitFlags = 0x2000 | 0x20;
+                limits.PriorityClass = 0x40;
                 if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
                 // one at a time, so that a program does not inherit the pipes of another one
                 lock (s_lock)
@@ -78,8 +75,8 @@ namespace VeryBasic
                     startup.hStdOutput = stdout.ClientSafePipeHandle.DangerousGetHandle();
                     startup.hStdError = stderr.ClientSafePipeHandle.DangerousGetHandle();
                     StringBuilder command = new StringBuilder("\"" + exe + "\" " + arguments);
-                    // suspended, without a console window
-                    bool started = CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero, true, 0x08000004, IntPtr.Zero, folder, ref startup, out process);
+                    // suspended, without a console window, idle
+                    bool started = CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero, true, 0x08000044, IntPtr.Zero, folder, ref startup, out process);
                     int error = Marshal.GetLastWin32Error();
                     stdin.DisposeLocalCopyOfClientHandle();
                     stdout.DisposeLocalCopyOfClientHandle();
