@@ -46,6 +46,7 @@ End Enum
 ' Constants and member variables
 '=========================================================================
 
+Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
 Private Const LNG_MAX_DEFAULTS          As Long = 5
 
 '--- the procedure that is compiled now, its name also stands for the result
@@ -925,6 +926,31 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
     End If
 End Function
 
+'--- Set of a picture to a control is for its default property, a variable of its type cannot have a picture
+Public Function BindPictureTarget(ByVal lTarget As Long, ByVal lExpr As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim eType           As UcsDataTypeEnum
+
+    BindPictureTarget = True
+    If GetKind(g_uTree.Nodes(lTarget).DataType) = ucsKndClass Then
+        lSymbol = FindDefaultMember(g_uTree.Nodes(lTarget).DataType)
+    End If
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).SetNode <> 0 And g_aSymbols(lSymbol).Node <> 0 Then
+            eType = g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType
+            If GetKind(eType) = ucsKndExternal And (g_uTree.Nodes(lExpr).DataType = eType Or pvIsPictureCall(lExpr)) Then
+                BindPictureTarget = pvBindDefault(lTarget, ucsBndSet)
+            End If
+        End If
+    End If
+End Function
+
+Private Function pvIsPictureCall(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Access = ucsAccBuiltin Then
+        pvIsPictureCall = (InStr("|LoadPicture|LoadResPicture|", "|" & GetBuiltinName(g_uTree.Nodes(lNode).Index) & "|") <> 0)
+    End If
+End Function
+
 '--- a member that is found when the program runs
 Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum) As Boolean
     Dim lArg            As Long
@@ -1087,6 +1113,10 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     lBase = g_uTree.Nodes(lCallee).FirstChild
     lName = g_uTree.Nodes(lCallee).NameId
     If g_uTree.Nodes(lBase).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).Kind = ucsNodName Then
+        If pvIsRuntimeModule(g_uTree.Nodes(lBase).FirstChild, GetNodeName(lBase)) Then
+            pvBindMember = pvBindQualified(lNode, lCallee, g_uTree.Nodes(lBase).FirstChild, eMode)
+            Exit Function
+        End If
         lLibrary = FindTypeLibrary(GetNodeName(g_uTree.Nodes(lBase).FirstChild))
         If lLibrary <> 0 And FindSymbol(g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).NameId, 0) = 0 Then
             pvBindMember = pvBindLibraryName(lNode, lCallee, lLibrary, GetNodeName(lBase), eMode)
@@ -1247,6 +1277,13 @@ Private Function pvBindInterfaceField(ByVal lNode As Long, ByVal lCallee As Long
     End If
 End Function
 
+'--- the parts of VBA, as in VBA.Strings.Len
+Private Function pvIsRuntimeModule(ByVal lBase As Long, sName As String) As Boolean
+    If LCase$(GetNodeName(lBase)) = "vba" And InStr(STR_RUNTIME_MODULES, " " & LCase$(sName) & " ") <> 0 Then
+        pvIsRuntimeModule = (FindSymbol(g_uTree.Nodes(lBase).NameId, 0) = 0)
+    End If
+End Function
+
 '--- the name before the dot is not a variable: an enum, or VBA or VB in front of a built-in name
 Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByVal lBase As Long, ByVal eMode As UcsBindEnum) As Boolean
     Dim lType           As Long
@@ -1300,6 +1337,10 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
         If Not g_aSymbols(lSymbol).IsPublic And lUnit <> g_lUnit Then
             lSymbol = 0
         End If
+    End If
+    If lSymbol = 0 And LCase$(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)) = "vb" Then
+        '--- VB.LoadPicture is built in, the other names of VB are in the library
+        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
     End If
     If lSymbol = 0 Then
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
@@ -1613,7 +1654,7 @@ Private Function pvBindAnyArgument(ByVal lArg As Long, ByVal lParam As Long) As 
             pvBindAnyArgument = True
         End Select
     Else
-        pvBindAnyArgument = Not bAnsi Or eType = ucsTypStr Or Not HasText(eType)
+        pvBindAnyArgument = Not bAnsi Or eType = ucsTypStr Or Not HasText(eType) Or (GetSlot(eType) = ucsTypRec And HasAddress(lExpr))
     End If
     If Not pvBindAnyArgument Then
         ReportError ucsErrWrongType, lArg, Param:=GetTypeText(ucsTypLong)

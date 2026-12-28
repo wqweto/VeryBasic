@@ -20,6 +20,7 @@ Private Declare Ansi Function lstrlenA Lib "kernel32" (ByVal lpString As String)
 Private Declare Ansi Function CharUpperBuffA Lib "user32" (ByVal lpText As String, ByVal cchLength As Long) As Long
 Private Declare Ansi Function lstrcpyA Lib "kernel32" (Destination As Any, Source As Any) As Long
 Private Declare Ansi Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, uFont As LOGFONT, ByVal Length As Long)
+Private Declare Ansi Sub CopyAny Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
 Private Declare Ansi Sub FillFont Lib "kernel32" Alias "RtlMoveMemory" (uFont As LOGFONT, Source As Any, ByVal Length As Long)
 Private Declare Function lstrcpy Lib "kernel32" Alias "lstrcpyW" (Destination As Any, Source As Any) As Long
 Private Declare Function lstrlenx Lib "kernel32" Alias "lstrlen" (ByVal lpString As String) As Long
@@ -98,6 +99,7 @@ Private Sub TestRecord()
     Dim uFont As LOGFONT
     Dim baData(0 To 31) As Byte
     Dim uOther As LOGFONT
+    Dim uFonts() As LOGFONT
 
     uFont.Height = 1
     uFont.Weight = 2
@@ -117,4 +119,13 @@ Private Sub TestRecord()
     baData(8) = 65
     FillFont uOther, baData(0), 26
     Console.WriteLine uOther.Height & " " & uOther.Weight & " " & uOther.CharSet & " " & uOther.FaceName & " " & "|" & " " & uOther.Title & " " & "|" & " " & uOther.Names(1)
+    '--- the same with parameters As Any, also for an element of an array
+    ReDim uFonts(1 To 2) As LOGFONT
+    baData(0) = 9
+    CopyAny uFonts(2), baData(0), 26
+    Console.WriteLine uFonts(2).Height & " " & uFonts(2).FaceName & "|" & uFonts(2).Names(1) & "|" & uFonts(1).Height
+    uFonts(2).FaceName = "Arial"
+    Erase baData
+    CopyAny baData(0), uFonts(2), 26
+    Console.WriteLine baData(0) & " " & Chr$(baData(7)) & Chr$(baData(8)) & Chr$(baData(11)) & " " & uFonts(2).FaceName
 End Sub

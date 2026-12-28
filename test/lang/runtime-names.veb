@@ -1,0 +1,20 @@
+'--- names of the runtime library with VBA or VB in front
+Option Explicit
+Import "std\Forms.veb"
+
+Sub Main()
+    Dim eSize           As VB.LoadPictureSizeConstants
+    Dim cItems          As VBA.Collection
+
+    eSize = vbLPLarge
+    Set cItems = New VBA.Collection
+    cItems.Add VBA.Len("abc")
+    cItems.Add VBA.Strings.Left$("abc", 2)
+    cItems.Add VBA.Math.Abs(-3)
+    cItems.Add VBA.Conversion.Val("12x")
+    Console.WriteLine cItems(1) & " " & cItems(2) & " " & cItems(3) & " " & cItems(4) & " " & eSize
+    VBA.DoEvents
+    Call VBA.Interaction.DoEvents
+    Console.WriteLine VB.LoadPicture() Is Nothing
+    Console.WriteLine VB.Screen.TwipsPerPixelX > 0
+End Sub

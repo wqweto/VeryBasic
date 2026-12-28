@@ -1180,6 +1180,13 @@ Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
     If bByVal And GetSlot(eType) <> ucsTypStr And GetSlot(eType) <> ucsTypObj Then
         EmitExpression lArg, ucsTypLong
         Exit Sub
+    ElseIf GetSlot(eType) = ucsTypRec And bAnsi And HasText(eType) Then
+        pvEmitRecord lArg
+        Emit ucsOpcRecordToAnsi, eType
+        lSlot = pvAddTemp(ucsTypStr)
+        Emit ucsOpcStoreLocalStr, lSlot, -1
+        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        pvAddCopy lSlot, lArg
     ElseIf GetSlot(eType) = ucsTypRec Then
         pvEmitRecord lArg
     ElseIf pvIsInPlace(lArg) Then
@@ -1260,11 +1267,16 @@ Private Sub pvEmitCopies(ByVal lFirst As Long)
         lCopy = m_aCopies(m_lCopies)
         m_lCopies = m_lCopies - 1
         Emit ucsOpcLoadLocalStr, lCopy.Slot, 1
-        If lCopy.IsAnsi Then
-            pvEmitAnsi vbUnicode
+        If GetSlot(GetValueType(lCopy.Node)) = ucsTypRec Then
+            pvEmitRecord lCopy.Node
+            Emit ucsOpcAnsiToRecord, GetValueType(lCopy.Node), -2
+        Else
+            If lCopy.IsAnsi Then
+                pvEmitAnsi vbUnicode
+            End If
+            EmitConversion ucsTypStr, GetValueType(lCopy.Node)
+            EmitStore lCopy.Node
         End If
-        EmitConversion ucsTypStr, GetValueType(lCopy.Node)
-        EmitStore lCopy.Node
     Loop
 End Sub
 

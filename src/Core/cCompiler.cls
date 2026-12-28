@@ -2286,7 +2286,13 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0, ucsBndSet, ucsBndLet))
     eType = g_uTree.Nodes(lTarget).DataType
     If (eFlags And ucsFlgSet) <> 0 Then
-        If BindExpression(lExpr) And bTarget Then
+        If Not BindExpression(lExpr) Then
+            bTarget = False
+        ElseIf bTarget Then
+            bTarget = BindPictureTarget(lTarget, lExpr)
+            eType = g_uTree.Nodes(lTarget).DataType
+        End If
+        If bTarget Then
             If GetSlot(eType) <> ucsTypObj And eType <> ucsTypVar Then
                 ReportError ucsErrWrongType, lTarget, Param:=GetTypeText(ucsTypObj)
             ElseIf CheckConversion(lExpr, ucsTypObj) Then

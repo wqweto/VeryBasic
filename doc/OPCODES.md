@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 349.
+Bytecode format: 3. Instructions: 351.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -111,6 +111,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 218 | StoreFixed |  | type | Str,Ref |  | Writes a fixed-length string |
 | 219 | ClearLocal |  | slot |  |  | Releases the value of a local variable |
 | 21A | StoreRecord |  | slot | Rec |  | Moves the UDT returned by a function to a local variable |
+| 24E | RecordToAnsi |  | type | Ref | Str | The bytes of a UDT with its text converted for a Declare Ansi |
+| 24F | AnsiToRecord |  | type | Str,Ref |  | Writes these bytes back to the UDT |
 
 ## Arrays
 

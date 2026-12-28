@@ -637,6 +637,10 @@ Public Function GetMemberName(ByVal eType As UcsDataTypeEnum, ByVal lId As Long,
                     Exit For
                 End If
             Next
+            If lId = LNG_ENUMERATOR_ID And .BaseField <> 0 Then
+                GetMemberName = GetMemberName(.Fields(.BaseField).DataType, lId, sName)
+                Exit Function
+            End If
         End If
         If lId = 0 Then
             sName = vbNullString

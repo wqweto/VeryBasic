@@ -1,0 +1,5 @@
+args: run runtime-names.veb
+--- output
+3 ab 3 12 1
+False
+True

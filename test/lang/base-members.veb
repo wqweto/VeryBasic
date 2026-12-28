@@ -72,6 +72,29 @@ Public Class cForm
     End Function
 End Class
 
+Public Class cList
+    Private m_cItems        As New Collection
+
+    Public Sub Add(sItem As String)
+        m_cItems.Add sItem
+    End Sub
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+End Class
+
+Public Class cNames
+    Private List As New cList
+    Attribute VB_Base = "List"
+End Class
+
+Public Class cMoreNames
+    Private Names As New cNames
+    Attribute VB_Base = "Names"
+End Class
+
 Private Sub Move(oPanel As cPanel)
     oPanel.Left = oPanel.Left + 1000
 End Sub
@@ -91,4 +114,16 @@ Sub Main()
     Console.WriteLine oForm.Describe("outside") & " " & oForm.Hidden & " " & oForm.Title
     Move oForm
     Console.WriteLine oArea.Left
+    ListNames
+End Sub
+
+Private Sub ListNames()
+    Dim oNames          As New cMoreNames
+    Dim vName           As Variant
+
+    oNames.Add "one"
+    oNames.Add "two"
+    For Each vName In oNames
+        Console.WriteLine vName
+    Next
 End Sub

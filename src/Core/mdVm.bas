@@ -2587,6 +2587,7 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
     Dim eError          As UcsErrorEnum
     Dim lpObject        As LongPtr
     Dim bResult         As Boolean
+    Dim sText           As String
 
     lpObject = g_uMem.Longs(lTop)
     Select Case eOpcode
@@ -2644,6 +2645,17 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         lPos = lPos + 2
     Case ucsOpcErrorValue
         ConvertErrorVariant lTop, lOperand <> 0
+        lPos = lPos + 2
+    Case ucsOpcRecordToAnsi
+        sText = String$(GetAnsiSize(lOperand) \ 2 + 1, 0)
+        CopyAnsiRecord lOperand, g_uMem.Longs(lTop), StrPtr(sText), True
+        g_uMem.Longs(lTop) = 0
+        g_uMem.Strings(lTop) = sText
+        lPos = lPos + 2
+    Case ucsOpcAnsiToRecord
+        CopyAnsiRecord lOperand, g_uMem.Longs(lTop - LNG_SLOT), g_uMem.Longs(lTop), False
+        g_uMem.Strings(lTop - LNG_SLOT) = vbNullString
+        lTop = lTop - 2 * LNG_SLOT
         lPos = lPos + 2
     Case ucsOpcVarAddress
         lTop = lTop + LNG_SLOT
