@@ -14,7 +14,7 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRunner = Join-Path (Split-Path $PSScriptRoot) 'build\run-program.ps1'
-if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) $(if ($X64) { 'bin\ide-x64.exe' } else { 'bin\ide.exe' }) }
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) $(if ($X64) { 'bin\veb-ide-x64.exe' } else { 'bin\veb-ide.exe' }) }
 if ($X64) {
     . $sRunner
     $sRoot = Split-Path $PSScriptRoot

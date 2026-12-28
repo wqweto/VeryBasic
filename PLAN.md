@@ -508,7 +508,7 @@ Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 | Command | Does |
 |---|---|
 | `veb run [file] [args]` | Compiles in memory and runs |
-| `veb ide [file]` | Opens a program in the IDE, `ide.exe` in the same folder |
+| `veb ide [file]` | Opens a program in the IDE, `veb-ide.exe` in the same folder |
 | `veb debug [file] [args]` | Starts the console debugger; `--window` opens the IDE at the first statement, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name, `--uncompressed` for bytecode that is not compressed |
 | `veb check [file]` | Reports errors and warnings only. With `--x64` also where a `LongPtr` goes to a type that is too small for it |
@@ -536,7 +536,7 @@ Tests are procedures without parameters, public or private, in the file and in w
 
 ### Build outputs
 
-- **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included. Bytecode of 16 KB or more is compressed in the same way as `Res.CompressedData`, which makes `ide.exe` 1.1 MB smaller. Both directions use `cabinet.dll`, with files in memory. It needs `cdecl` callbacks, so what VB6 compiles runs `makecab.exe` instead and has code of its own to read the data back. The compressed bytes are the same.
+- **EXE:** a copy of the stub with the bytecode added as a resource, plus icon and version information. A single file; its only dependency is the VB6 runtime, which is part of Windows. Line numbers are kept for error messages; the source text is not included. Bytecode of 16 KB or more is compressed in the same way as `Res.CompressedData`, which makes `veb-ide.exe` 1.1 MB smaller. Both directions use `cabinet.dll`, with files in memory. It needs `cdecl` callbacks, so what VB6 compiles runs `makecab.exe` instead and has code of its own to read the data back. The compressed bytes are the same.
 - **ActiveX DLL:** the DLL stub plus bytecode and a generated type library. Classes marked with `VB_Exposed` are usable from VB6 and other languages, through both vtable and `IDispatch`.
 
 More about DLL files:
@@ -571,7 +571,7 @@ A short trial for the DLL stub was done in M4, because it is the least certain o
 One window for both: the visual debugger is the IDE with a program running in it. It is written in VeryBasic, in `src/Ide`, and is an ordinary program built with `veb build`. Forms and controls come from `std\Forms.veb` and `std\ComctlLib.veb`.
 
 ```
-ide.exe  <-- pipe, lines of text -->  veb serve  <-- pipe, binary messages -->  veb host
+veb-ide.exe  <-- pipe, lines of text -->  veb serve  <-- pipe, binary messages -->  veb host
 windows, editor                       compiler and debug client                  the program
 ```
 
@@ -694,7 +694,7 @@ N5, programs for x64, is `veb build --x64`:
 - **C code.** `vb_ptr` is for addresses and `vb_i4` for numbers.
 - **Linker.** PE32+, relocations for AMD64, and one table of all functions for exceptions.
 - **Tests.** `test/check-build.ps1 -X64` builds and runs the language tests, as bytecode and with `-Compiler tcc` or `vs`.
-- **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. In the IDE, Run > Program for x64 changes what a program is run, tested and built for. `ide.exe` itself has 32 bits, its service is then `veb-x64.exe serve`.
+- **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. In the IDE, Run > Program for x64 changes what a program is run, tested and built for. `veb-ide.exe` itself has 32 bits, its service is then `veb-x64.exe serve`.
 - **Differences of Windows.** `x / 0` with Variants is error 11 there, and 6 in x86.
 
 Clang and Pelles C are in the table but not tried yet.

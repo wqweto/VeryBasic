@@ -2,7 +2,7 @@
 '
 ' VeryBasic
 '
-' Messages of the IDE, and tests of it: ide.exe --steps <file> does what the
+' Messages of the IDE, and tests of it: veb-ide.exe --steps <file> does what the
 ' lines of the file tell and shows what the user would see
 '
 '=========================================================================

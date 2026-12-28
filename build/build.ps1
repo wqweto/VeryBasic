@@ -78,7 +78,7 @@ Write-Host 'Icons'
 & (Join-Path $PSScriptRoot 'make-icons.ps1')
 
 Write-Host 'Compile src\Ide\main.veb'
-$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'ide.exe')`"" $sRoot -Timeout 60
+$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'veb-ide.exe')`"" $sRoot -Timeout 60
 if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 
 Write-Host 'Compile the C compiler'

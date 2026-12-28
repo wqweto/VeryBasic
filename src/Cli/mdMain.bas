@@ -85,7 +85,7 @@ Private Const STR_USAGE_OPTIONS         As String = "Options of run, debug, repl
                                                     "Options of res:" & vbCrLf & _
                                                     "  -o <file>        Sets the name of the new file" & vbCrLf
 Private Const STR_USAGE                 As String = STR_USAGE_COMMANDS & STR_USAGE_BUILD & STR_USAGE_OPTIONS
-Private Const STR_IDE                   As String = "ide.exe"
+Private Const STR_IDE                   As String = "veb-ide.exe"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"

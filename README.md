@@ -58,7 +58,7 @@ veb build
 |---|---|
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
-| `veb ide [file or folder]` | Opens a program or a folder in the IDE, `ide.exe`, where it is edited and debugged |
+| `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
 | `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |

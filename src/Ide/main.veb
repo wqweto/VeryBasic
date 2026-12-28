@@ -2,7 +2,7 @@
 '
 ' VeryBasic
 '
-' IDE with a visual debugger: ide.exe [--x64] [file]
+' IDE with a visual debugger: veb-ide.exe [--x64] [file]
 '
 '=========================================================================
 Attribute App.Title = "VeryBasic"
