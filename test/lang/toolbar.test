@@ -1,0 +1,15 @@
+args: run toolbar.veb
+self: no
+--- output
+d
+1 True 0
+2 True 0
+3 True 0
+4 True 0
+5 True 0
+01
+Click a 0
+One 2 2
+Uno 2
+abc True
+True

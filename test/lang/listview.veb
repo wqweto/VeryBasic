@@ -1,0 +1,107 @@
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents lvw As ListView
+    Private il As ImageList
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set lvw = New ListView
+        Form.AddControl lvw, "lvw"
+        lvw.Move 0, 0, 4000, 3000
+        lvw.Visible = True
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub lvw_ItemClick(ByVal Item As ListItem)
+        Console.WriteLine "ItemClick " & Item.Text
+    End Sub
+
+    Private Sub lvw_ItemCheck(ByVal Item As ListItem)
+        Console.WriteLine "ItemCheck " & Item.Text & " " & Item.Checked
+    End Sub
+
+    Private Sub lvw_ColumnClick(ByVal ColumnHeader As ColumnHeader)
+        Console.WriteLine "ColumnClick " & ColumnHeader.Text
+    End Sub
+
+    Private Sub pvPrint()
+        Dim oItem           As ListItem
+        Dim sText           As String
+
+        For Each oItem In lvw.ListItems
+            sText = sText & " " & oItem.Index & "=" & oItem.Text & "/" & oItem.SubItems(1) & IIf(oItem.Selected, "*", "")
+        Next
+        Console.WriteLine Mid$(sText, 2)
+    End Sub
+
+    Public Sub Test()
+        Dim oItem           As ListItem
+
+        Form.Show
+        lvw.View = lvwReport
+        lvw.ColumnHeaders.Add , "n", "Name", 1500
+        lvw.ColumnHeaders.Add , , "Size", 1000, lvwColumnRight
+        lvw.ColumnHeaders.Add 1, , "First", 500
+        Console.WriteLine lvw.ColumnHeaders.Count & " " & lvw.ColumnHeaders(1).Text & " " & lvw.ColumnHeaders("n").Index & " " & lvw.ColumnHeaders(2).Width & " " & lvw.ColumnHeaders(2).Left
+        lvw.ColumnHeaders.Remove 1
+        Set oItem = lvw.ListItems.Add(, "k", "pear")
+        oItem.SubItems(1) = "30"
+        lvw.ListItems.Add(, , "Apple").SubItems(1) = "10"
+        lvw.ListItems.Add(, , "plum").SubItems(1) = "20"
+        pvPrint
+        lvw.SortOrder = lvwAscending
+        lvw.SortKey = 1
+        lvw.Sorted = True
+        pvPrint
+        lvw.SortKey = 0
+        pvPrint
+        lvw.SortOrder = lvwDescending
+        pvPrint
+        lvw.ListItems.Add , , "olive"
+        pvPrint
+        Console.WriteLine lvw.SelectedItem.Text & " " & lvw.ListItems("k").Index
+        Set lvw.SelectedItem = lvw.ListItems(1)
+        pvPrint
+        Console.WriteLine lvw.FindItem("PEA", , , lvwPartial).Key & " " & (lvw.FindItem("pea") Is Nothing) & " " & lvw.FindItem("10", lvwSubItem).Text
+        lvw.Checkboxes = True
+        lvw.ListItems(2).Checked = True
+        Console.WriteLine lvw.ListItems(1).Checked & " " & lvw.ListItems(2).Checked
+        lvw.ListItems.Remove "k"
+        pvPrint
+        lvw.ListItems(1).ForeColor = vbRed
+        lvw.Refresh
+        DoEvents
+        On Error Resume Next
+        lvw.ListItems(1).SubItems(2) = "x"
+        Console.WriteLine Err.Number & " " & Err.Description
+        Err.Clear
+        lvw.ListItems.Add , "1", "x"
+        Console.WriteLine Err.Number & " " & Err.Description
+        Err.Clear
+        Set oItem = lvw.ListItems(9)
+        Console.WriteLine Err.Number & " " & Err.Description
+        On Error GoTo 0
+        lvw.ListItems.Clear
+        Console.WriteLine lvw.ListItems.Count & " " & (lvw.SelectedItem Is Nothing)
+        Form.Hide
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

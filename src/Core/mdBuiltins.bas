@@ -524,4 +524,15 @@ Public Sub LoadConstants()
     AddConstant "vbLPMonochrome", ucsTypLong, 1&
     AddConstant "vbLPVGAColor", ucsTypLong, 2&
     AddConstant "vbLPColor", ucsTypLong, 3&
+    AddConstant "vbSModeStandalone", ucsTypLong, 0&
+    AddConstant "vbSModeAutomation", ucsTypLong, 1&
+    AddConstant "vbLogAuto", ucsTypLong, 0&
+    AddConstant "vbLogOff", ucsTypLong, 1&
+    AddConstant "vbLogToFile", ucsTypLong, 2&
+    AddConstant "vbLogToNT", ucsTypLong, 3&
+    AddConstant "vbLogOverwrite", ucsTypLong, 16&
+    AddConstant "vbLogThreadID", ucsTypLong, 32&
+    AddConstant "vbLogEventTypeError", ucsTypLong, 1&
+    AddConstant "vbLogEventTypeWarning", ucsTypLong, 2&
+    AddConstant "vbLogEventTypeInformation", ucsTypLong, 4&
 End Sub

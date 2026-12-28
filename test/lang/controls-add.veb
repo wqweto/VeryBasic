@@ -1,0 +1,64 @@
+Import "std\Forms.veb"
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents m_oButton As CommandButton
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub m_oButton_Click()
+        Console.WriteLine "Click " & m_oButton.Name
+    End Sub
+
+    Public Sub Test()
+        Dim oText           As TextBox
+
+        Form.Show
+        Set oText = Form.Controls.Add("VB.TextBox", "txtNew")
+        Console.WriteLine oText.Visible & " " & oText.Name & " " & Form.Controls.Count & " " & Form.Count
+        oText.Move 100, 100, 1000, 300
+        oText.Visible = True
+        oText.Text = "abc"
+        Console.WriteLine Form!txtNew.Text & " " & Me!txtNew.Text
+        Set m_oButton = Form.Controls.Add("VB.CommandButton", "cmdNew")
+        m_oButton.Visible = True
+        m_oButton.Value = True
+        Form.Controls.Remove "txtNew"
+        Console.WriteLine Form.Count
+        Form.Scale (0, 0)-(100, 50)
+        Console.WriteLine Form.ScaleMode & " " & Form.ScaleWidth & " " & Form.ScaleHeight
+        Form.Scale
+        Console.WriteLine Form.ScaleMode
+        On Error Resume Next
+        Form.Controls.Add "VB.Nothing", "x"
+        Console.WriteLine Hex$(Err.Number) & " " & Err.Description
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+    Dim oBag            As PropertyBag
+    Dim oOther          As PropertyBag
+
+    On Error GoTo EH
+    Set oBag = New PropertyBag
+    oBag.WriteProperty "Text", "one"
+    oBag.WriteProperty "Size", 1.5
+    oBag.WriteProperty "IsOn", True
+    Set oOther = New PropertyBag
+    oOther.Contents = oBag.Contents
+    Console.WriteLine oOther.ReadProperty("Text") & " " & (oOther.ReadProperty("Size") * 2) & " " & oOther.ReadProperty("IsOn") & " " & oOther.ReadProperty("None", "default")
+    Set oForm = New frmMain
+    oForm.Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

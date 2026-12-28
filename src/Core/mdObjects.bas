@@ -283,6 +283,7 @@ End Function
 
 '--- TypeOf, a form of the program is also a Form
 Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    IsKindOf = (eType = ucsTypObj)
     Do While lpObject <> 0 And Not IsKindOf
         IsKindOf = IsInstance(lpObject, eType)
         lpObject = GetBaseObject(lpObject)

@@ -1,0 +1,9 @@
+args: run names-vb6.veb
+--- output
+3 Collection True
+1 5 2 6
+4
+1000
+1004
+2004
+1234 Long

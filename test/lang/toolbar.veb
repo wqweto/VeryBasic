@@ -1,0 +1,90 @@
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents tbr As Toolbar
+    Private WithEvents cbo As ImageCombo
+    Private WithEvents tvw As TreeView
+    Private txt As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set tbr = New Toolbar
+        Form.AddControl tbr, "tbr"
+        tbr.Align = vbAlignTop
+        Set txt = New TextBox
+        Form.AddControl txt, "txt", tbr
+        txt.Move 2000, 0, 500, 300
+        Set cbo = New ImageCombo
+        Form.AddControl cbo, "cbo"
+        cbo.Move 0, 1000, 2000, 300
+        Set tvw = New TreeView
+        Form.AddControl tvw, "tvw"
+        tvw.Move 0, 1500, 2000, 1000
+        tvw.Checkboxes = True
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub tbr_ButtonClick(ByVal Button As Button)
+        Console.WriteLine "Click " & Button.Key & " " & Button.Value
+    End Sub
+
+    Private Sub cbo_Change()
+        Console.WriteLine "Change " & cbo.Text
+    End Sub
+
+    Public Sub Test()
+        Dim oButton         As Button
+
+        Form.Show
+        tbr.Buttons.Add , "a", "First"
+        tbr.Buttons.Add , , , tbrSeparator
+        tbr.Buttons.Add , "b", "B", tbrButtonGroup
+        tbr.Buttons.Add , "c", "C", tbrButtonGroup
+        tbr.Buttons.Add , "d", "D", tbrDropdown
+        tbr.Buttons("d").ButtonMenus.Add , "m", "Menu"
+        Console.WriteLine tbr.Buttons("d").ButtonMenus("m").Parent.Key
+        For Each oButton In tbr.Buttons
+            Console.WriteLine oButton.Index & " " & (oButton.Left >= 0) & " " & oButton.Value
+        Next
+        tbr.Buttons("b").Value = tbrPressed
+        tbr.Buttons("c").Value = tbrPressed
+        Console.WriteLine tbr.Buttons("b").Value & tbr.Buttons("c").Value
+        Call SendMessage(Form.hWnd, &H111, 1, tbr.hWnd)
+        tbr.Buttons("a").Visible = False
+        cbo.ComboItems.Add , "x", "One"
+        cbo.ComboItems.Add 1, "y", "Zero"
+        cbo.ComboItems("x").Selected = True
+        Console.WriteLine cbo.Text & " " & cbo.SelectedItem.Index & " " & cbo.ComboItems.Count
+        cbo.ComboItems("x").Text = "Uno"
+        Console.WriteLine cbo.Text & " " & cbo.SelectedItem.Index
+        cbo.Text = "abc"
+        Console.WriteLine cbo.Text & " " & (cbo.SelectedItem Is Nothing)
+        tvw.Nodes.Add , , "n", "Node"
+        tvw.Nodes("n").Checked = True
+        tvw.Nodes("n").Bold = True
+        Console.WriteLine tvw.Nodes("n").Checked
+        Form.Refresh
+        DoEvents
+        Form.Hide
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

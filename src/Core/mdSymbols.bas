@@ -55,6 +55,8 @@ Public Type UcsSymbolType
     IsByRef             As Boolean
     IsNew               As Boolean
     IsEvent             As Boolean
+    IsAmbiguous         As Boolean
+    EnumNode            As Long
     State               As UcsStateEnum
     Value               As Variant
     NextSame            As Long
@@ -386,6 +388,22 @@ Public Function FindDeclared(ByVal lName As Long, ByVal lUnit As Long, ByVal eCl
         If FindDeclared = 0 Then
             FindDeclared = lOther
         End If
+    End If
+End Function
+
+'--- enums can have constants with the same names, behind the name of the enum it is clear which one it is
+Public Function FindEnumMember(ByVal lEnum As Long, ByVal lName As Long) As Long
+    Dim lNode           As Long
+
+    If g_aSymbols(lEnum).Kind = ucsSymEnum Then
+        lNode = g_uTree.Nodes(g_aSymbols(lEnum).Node).FirstChild
+        Do While lNode <> 0
+            If g_uTree.Nodes(lNode).NameId = lName Then
+                FindEnumMember = g_uTree.Nodes(lNode).Symbol
+                Exit Do
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
     End If
 End Function
 

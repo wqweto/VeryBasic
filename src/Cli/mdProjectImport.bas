@@ -724,6 +724,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
     Dim sFile           As String
     Dim sText           As String
     Dim lIdx            As Long
+    Dim bMissing        As Boolean
 
     oCompiler.frGetProgram uProgram
     For Each vElem In uProject.Names
@@ -731,16 +732,19 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
         uFound = uEmpty
         ReDim uFound.Items(0 To uDiags.Count) As UcsDiagnostic
         For lIdx = 1 To uDiags.Count
-            If uDiags.Items(lIdx).Number = ucsErrNotDeclared Then
+            Select Case uDiags.Items(lIdx).Number
+            Case ucsErrNotDeclared, ucsErrNotVariable, ucsErrReadOnly
                 If StrComp(GetFullPath(uProgram.Files(uDiags.Items(lIdx).File)), sFile, vbTextCompare) = 0 Then
                     uFound.Count = uFound.Count + 1
                     uFound.Items(uFound.Count) = uDiags.Items(lIdx)
                 End If
-            End If
+            Case ucsErrNoLibrary
+                bMissing = True
+            End Select
         Next
         If uFound.Count > 0 Then
             If ReadSourceFile(sFile, sText) Then
-                If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared) Then
+                If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared, HasObjects:=Not bMissing) Then
                     pvDeclareVariables = pvWriteFile(uProject, CStr(vElem), sText)
                 End If
             End If
@@ -748,7 +752,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
     Next
 End Function
 
-Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sFile As String, uFound As UcsDiagnostics, cDeclared As Collection) As Boolean
+Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sFile As String, uFound As UcsDiagnostics, cDeclared As Collection, ByVal HasObjects As Boolean) As Boolean
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics
     Dim aTypes()        As String
@@ -758,11 +762,14 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
     Dim lNode           As Long
     Dim lLast           As Long
     Dim sName           As String
+    Dim bExplicit       As Boolean
+    Dim bDeclare        As Boolean
 
     ParseSource sText, uTree, uDiags
-    If uDiags.Count > 0 Or pvIsExplicit(uTree) Then
+    If uDiags.Count > 0 Then
         Exit Function
     End If
+    bExplicit = pvIsExplicit(uTree)
     aTypes = pvGetDefaultTypes(sText)
     SortDiagnostics uFound
     lToken = 1
@@ -771,7 +778,15 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
             lToken = lToken + 1
         Loop
         lNode = pvFindProcedure(uTree, uTree.Nodes(uTree.Root).FirstChild, lToken)
-        If lNode <> 0 And pvIsVariable(uProject, uTree, lToken) Then
+        bDeclare = (lNode <> 0)
+        If uFound.Items(lIdx).Number <> ucsErrNotDeclared And bDeclare Then
+            '--- a name that VB6 does not have there, such as Index of a form
+            bDeclare = pvIsStatementStart(uTree, lToken) And uTree.Tokens(lToken + 1).Kind = ucsTokEqual
+        End If
+        If bDeclare Then
+            bDeclare = pvIsVariable(uProject, uTree, lToken, HasObjects:=HasObjects) And (Not bExplicit Or pvIsReDim(uTree, lToken))
+        End If
+        If bDeclare Then
             If lNode <> lLast Then
                 Set cNames = New Collection
                 lLast = lNode
@@ -832,7 +847,7 @@ Private Function pvFindProcedure(uTree As UcsSyntaxTree, ByVal lNode As Long, By
 End Function
 
 '--- not a procedure, an object, a constant of a library or a control that is left out
-Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal HasObjects As Boolean) As Boolean
     Dim sName           As String
     Dim lIdx            As Long
     Dim vElem           As Variant
@@ -856,7 +871,11 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
         Exit Function
     End If
     Select Case uTree.Tokens(lToken + 1).Kind
-    Case ucsTokOpenParen, ucsTokDot, ucsTokBang
+    Case ucsTokOpenParen
+        Exit Function
+    Case ucsTokDot, ucsTokBang
+        '--- it can be from a library that is not found
+        pvIsVariable = HasObjects
         Exit Function
     End Select
     '--- a statement that starts with the name and has no equal sign is a call

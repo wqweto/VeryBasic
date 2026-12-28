@@ -24,6 +24,7 @@ Private Type UcsCopyType
     Slot                As Long
     Node                As Long
     IsAnsi              As Boolean
+    DataType            As UcsDataTypeEnum
 End Type
 
 '--- an argument that is calculated after the others. Position is its place on the stack
@@ -1230,6 +1231,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         pvAddCopy lSlot, lArg
     ElseIf GetSlot(eArg) = ucsTypObj And GetSlot(eType) = ucsTypObj And IsPassedByRef(lArg) Then
         pvAddCopy lSlot, lArg
+    ElseIf eArg = ucsTypVar And eType <> ucsTypVar And (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) = 0 And IsPassedByRef(lArg) Then
+        pvAddCopy lSlot, lArg
+        m_aCopies(m_lCopies).DataType = eType
     End If
 End Sub
 
@@ -1325,6 +1329,7 @@ Private Sub pvAddCopy(ByVal lSlot As Long, ByVal lNode As Long)
     m_aCopies(m_lCopies).Slot = lSlot
     m_aCopies(m_lCopies).Node = lNode
     m_aCopies(m_lCopies).IsAnsi = False
+    m_aCopies(m_lCopies).DataType = ucsTypNone
 End Sub
 
 '--- a function of a DLL can put an object in the variable, and gives another of its interfaces
@@ -1345,12 +1350,17 @@ Private Sub pvEmitCopies(ByVal lFirst As Long)
     Do While m_lCopies > lFirst
         lCopy = m_aCopies(m_lCopies)
         m_lCopies = m_lCopies - 1
-        If lCopy.Slot < 0 Then
+        If lCopy.DataType <> ucsTypNone Then
+            Emit ucsOpcLoadLocalBool + GetSlot(lCopy.DataType), lCopy.Slot, 1
+        ElseIf lCopy.Slot < 0 Then
             EmitLoad lCopy.Node
         Else
             Emit IIf(GetSlot(GetValueType(lCopy.Node)) = ucsTypObj, ucsOpcLoadLocalObj, ucsOpcLoadLocalStr), lCopy.Slot, 1
         End If
-        If GetSlot(GetValueType(lCopy.Node)) = ucsTypObj Then
+        If lCopy.DataType <> ucsTypNone Then
+            EmitConversion lCopy.DataType, ucsTypVar
+            EmitStore lCopy.Node
+        ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypObj Then
             EmitConversion ucsTypObj, GetValueType(lCopy.Node)
             EmitStore lCopy.Node
         ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypRec Then

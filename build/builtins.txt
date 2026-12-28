@@ -350,3 +350,16 @@ const vbLPDefault 0
 const vbLPMonochrome 1
 const vbLPVGAColor 2
 const vbLPColor 3
+
+group Application
+const vbSModeStandalone 0
+const vbSModeAutomation 1
+const vbLogAuto 0
+const vbLogOff 1
+const vbLogToFile 2
+const vbLogToNT 3
+const vbLogOverwrite 16
+const vbLogThreadID 32
+const vbLogEventTypeError 1
+const vbLogEventTypeWarning 2
+const vbLogEventTypeInformation 4

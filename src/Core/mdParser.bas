@@ -1228,7 +1228,7 @@ Private Function pvIsDrawing(ByVal lNode As Long) As Boolean
         Exit Function
     End If
     Select Case LCase$(GetNameText(m_uTree.Nodes(lNode).NameId))
-    Case "line", "pset", "circle"
+    Case "line", "pset", "circle", "scale"
         If pvIsKeyword(ucsKwdStep) Then
             pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen)
         ElseIf pvIsToken(ucsTokMinus) Then
@@ -1263,6 +1263,14 @@ Private Sub pvParseDrawing(ByVal lCall As Long, sWord As String)
     Dim lNode           As Long
     Dim lFlags          As Long
 
+    If sWord = "scale" Then
+        '--- without flags
+        pvParsePoint lCall
+        If pvExpectToken(ucsTokMinus, "-") Then
+            pvParsePoint lCall
+        End If
+        Exit Sub
+    End If
     lNode = pvAddLong(lCall, 0)
     If sWord = "line" And pvIsToken(ucsTokMinus) Then
         lFlags = LNG_FLAG_CURRENT

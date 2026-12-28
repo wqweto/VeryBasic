@@ -18,9 +18,12 @@ DefObj A-Z
 Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|"
 Private Const STR_LIBRARY_FILES         As String = "forms comctllib"
 '--- a group with items: the collection and the class of its items
-Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|"
+Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
+'--- names of properties that are different in the file
+Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|"
+Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
 '--- in 1/100 of a millimeter, not in twips
-Private Const STR_HIMETRIC              As String = " indentation minwidth tabfixedheight tabfixedwidth "
+Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
 Private Const STR_NO_PLACE              As String = " imagelist timer "
 Private Const STR_INDENT                As String = "    "
 Private Const STR_LINE_BREAK            As String = " & vbCrLf"
@@ -31,7 +34,7 @@ Private Const STR_NO_CONTROL            As String = "%1 is not supported, the co
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
 '--- have no meaning here, or are not needed to show the control
-Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus hasdc helpcontextid hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition palette palettemode propertypages public righttoleft textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus hasdc helpcontextid hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
 '--- what a form gives to each control, everything else belongs to the user control itself
 Private Const STR_EXTENDER              As String = " align cancel default tabindex tabstop tag tooltiptext visible "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
@@ -41,6 +44,8 @@ Private Const LNG_PICTURE_HEADER        As Long = 12
 Private Const LNG_PICTURE_SIGNATURE     As Long = &H746C
 Private Const LNG_CONTROL_HEADER        As Long = 28
 Private Const LNG_PICTURE_ID            As Long = &HE35204
+Private Const LNG_FONT_ID               As Long = &HE35203
+Private Const LNG_FONT_HEADER           As Long = 31
 Private Const LNG_NO_INDEX              As Long = -1
 
 Private Type UcsControlType
@@ -460,9 +465,10 @@ Private Sub pvWriteProperties(ByVal lControl As Long)
                 ElseIf .Group <> sGroup Then
                     If UCase$(.GroupId) = STR_FONT_ID Or .Group = "Font" Then
                         pvWriteObject lControl, .Group, pvGetFont(lIdx), .Line
-                    ElseIf LenB(pvFindPair(STR_ITEMS, Split(.Group, ".")(0))) <> 0 And Not m_aControls(lControl).IsUser Then
-                        If InStr(.Group, ".") <> 0 Then
-                            pvWriteItem lIdx
+                    ElseIf LenB(pvFindItems(Split(.Group, ".")(0))) <> 0 And Not m_aControls(lControl).IsUser Then
+                        '--- the lists of an item are written with it
+                        If UBound(Split(.Group, ".")) = 1 Or InStr(.Group, "(") <> 0 Then
+                            pvWriteItem lIdx, 1
                         End If
                     ElseIf InStr(.Group, ".") = 0 Then
                         pvAddNote .Line, STR_NO_PROPERTY, .Group, m_aControls(lControl).ClassName
@@ -480,20 +486,30 @@ Private Sub pvWriteProperties(ByVal lControl As Long)
     End If
 End Sub
 
+'--- the collection and the class of its items, the name of a group can be ColumnHeader(1)
+Private Function pvFindItems(ByVal sGroup As String) As String
+    pvFindItems = pvFindPair(STR_ITEMS, Split(sGroup, "(")(0))
+End Function
+
 '--- a panel, a tab or an image, from the first line of its block
-Private Sub pvWriteItem(ByVal lFirst As Long)
+Private Sub pvWriteItem(ByVal lFirst As Long, ByVal lIndent As Long)
+    Dim aGroup()        As String
     Dim aNames()        As String
     Dim lCount          As Long
     Dim lIdx            As Long
+    Dim sGroup          As String
 
-    aNames = Split(pvFindPair(STR_ITEMS, Split(m_aProperties(lFirst).Group, ".")(0)), " ")
-    pvAddCode 1, "With ." & aNames(0) & ".Add"
+    aGroup = Split(m_aProperties(lFirst).Group, ".")
+    aNames = Split(pvFindItems(aGroup(UBound(aGroup) + (UBound(aGroup) > 0))), " ")
+    pvAddCode lIndent, "With ." & aNames(0) & ".Add"
     lCount = m_cCode.Count
     For lIdx = lFirst To m_lProperties
         With m_aProperties(lIdx)
             If .Control <> m_aProperties(lFirst).Control Or .Group <> m_aProperties(lFirst).Group Then
                 Exit For
-            ElseIf .Value = """""" Or InStr(STR_IGNORED, " " & LCase$(.Name) & " ") <> 0 Then
+            End If
+            pvRename lIdx, LCase$(aNames(1)) & "."
+            If .Value = """""" Or InStr(STR_IGNORED, " " & LCase$(.Name) & " ") <> 0 Then
                 '--- not needed
             ElseIf LenB(pvFindProperty(LCase$(aNames(1)), .Name)) = 0 Then
                 pvAddNote .Line, STR_NO_PROPERTY, .Name, aNames(1)
@@ -501,15 +517,37 @@ Private Sub pvWriteItem(ByVal lFirst As Long)
                 If LCase$(.Name) = "width" Or InStr(STR_HIMETRIC, " " & LCase$(.Name) & " ") <> 0 Then
                     .Value = pvGetTwips(.Value)
                 End If
-                pvWriteValue lIdx, "." & .Name & " = ", Indent:=2
+                pvWriteValue lIdx, "." & .Name & " = ", Indent:=lIndent + 1
+            End If
+        End With
+    Next
+    '--- the items of its own lists are after it
+    For lIdx = lIdx To m_lProperties
+        With m_aProperties(lIdx)
+            If .Control <> m_aProperties(lFirst).Control Or InStr(.Group, m_aProperties(lFirst).Group & ".") <> 1 Then
+                Exit For
+            ElseIf .Group <> sGroup Then
+                sGroup = .Group
+                If UBound(Split(sGroup, ".")) = UBound(aGroup) + 2 Then
+                    pvWriteItem lIdx, lIndent + 1
+                End If
             End If
         End With
     Next
     If m_cCode.Count = lCount Then
         m_cCode.Remove lCount
-        pvAddCode 1, "." & aNames(0) & ".Add"
+        pvAddCode lIndent, "." & aNames(0) & ".Add"
     Else
-        pvAddCode 1, "End With"
+        pvAddCode lIndent, "End With"
+    End If
+End Sub
+
+Private Sub pvRename(ByVal lProperty As Long, sPrefix As String)
+    Dim sName           As String
+
+    sName = pvFindPair(STR_RENAMED, sPrefix & m_aProperties(lProperty).Name)
+    If LenB(sName) <> 0 Then
+        m_aProperties(lProperty).Name = sName
     End If
 End Sub
 
@@ -523,9 +561,9 @@ Private Sub pvWriteImageLists()
 
     For lIdx = 1 To m_lProperties
         With m_aProperties(lIdx)
-            If LCase$(.Name) = "imagelist" And LenB(.Group) = 0 And Len(.Value) > 2 Then
+            If InStr(STR_IMAGE_LISTS, " " & LCase$(.Name) & " ") <> 0 And LenB(.Group) = 0 And Len(.Value) > 2 Then
                 If Not m_aControls(.Control).IsMissing And Not m_aControls(.Control).IsUser Then
-                    pvAddCode 0, "Set " & pvGetVariable(.Control) & ".ImageList = " & pvQuoteName(Replace(.Value, """", vbNullString))
+                    pvAddCode 0, "Set " & pvGetVariable(.Control) & "." & .Name & " = " & pvQuoteName(Replace(.Value, """", vbNullString))
                 End If
             End If
         End With
@@ -597,6 +635,9 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
     Dim sClass          As String
 
     lControl = m_aProperties(lProperty).Control
+    If Not m_aControls(lControl).IsUser Then
+        pvRename lProperty, vbNullString
+    End If
     sName = " " & LCase$(m_aProperties(lProperty).Name) & " "
     sClass = LCase$(m_aControls(lControl).ClassName)
     If InStr(" index left top width height ", sName) <> 0 And lControl <> 1 Then
@@ -611,7 +652,7 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteList lProperty
     ElseIf sName = " itemdata " Then
         '--- written after the list
-    ElseIf sName = " imagelist " And Not m_aControls(lControl).IsUser Then
+    ElseIf InStr(STR_IMAGE_LISTS, sName) <> 0 And Not m_aControls(lControl).IsUser Then
         '--- written after all controls
     ElseIf m_aControls(lControl).IsUser And InStr(STR_EXTENDER, sName) = 0 Then
         If InStr(STR_IGNORED, sName) = 0 Then
@@ -647,6 +688,8 @@ Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional By
                     End If
                     pvAddCode Indent, sTarget & sText
                 End If
+            ElseIf pvReadFont(lOffset, sText) Then
+                pvAddCode Indent, sTarget & sText
             ElseIf pvReadText(lOffset, sText) Then
                 pvAddCode Indent, sTarget & pvGetTextConstant(sText)
             Else
@@ -759,6 +802,43 @@ Private Function pvIsPicture(lOffset As Long, lSize As Long) As Boolean
     If lOffset + LNG_PICTURE_HEADER <= UBound(m_baData) + 1 Then
         lSize = pvReadNumber(lOffset + 8, 4)
         pvIsPicture = (pvReadNumber(lOffset + 4, 4) = LNG_PICTURE_SIGNATURE And lOffset + LNG_PICTURE_HEADER + lSize <= UBound(m_baData) + 1)
+    End If
+End Function
+
+'--- a property of a user control. The size of everything, the class, a version, the character set, the style, the
+'--- weight, the size in 1/10000 of a point and the name
+Private Function pvReadFont(ByVal lOffset As Long, sText As String) As Boolean
+    Dim lStyle          As Long
+    Dim lWeight         As Long
+    Dim sName           As String
+
+    If lOffset + LNG_FONT_HEADER <= UBound(m_baData) + 1 Then
+        If pvReadNumber(lOffset + 4, 3) = LNG_FONT_ID Then
+            pvReadFont = pvReadText(lOffset + LNG_FONT_HEADER - 1, sName)
+        End If
+    End If
+    If pvReadFont Then
+        lStyle = m_baData(lOffset + 23)
+        lWeight = pvReadNumber(lOffset + 24, 2)
+        sText = "MakeFont(" & pvGetTextConstant(sName) & ", " & Trim$(Str$(pvReadNumber(lOffset + 26, 4) / 10000))
+        If pvReadNumber(lOffset + 21, 2) <> 0 Then
+            sText = sText & ", Charset:=" & pvReadNumber(lOffset + 21, 2)
+        End If
+        If lWeight = 700 Then
+            sText = sText & ", Bold:=True"
+        ElseIf lWeight <> 400 Then
+            sText = sText & ", Weight:=" & lWeight
+        End If
+        If (lStyle And 2) <> 0 Then
+            sText = sText & ", Italic:=True"
+        End If
+        If (lStyle And 4) <> 0 Then
+            sText = sText & ", Underline:=True"
+        End If
+        If (lStyle And 8) <> 0 Then
+            sText = sText & ", Strikethrough:=True"
+        End If
+        sText = sText & ")"
     End If
 End Function
 

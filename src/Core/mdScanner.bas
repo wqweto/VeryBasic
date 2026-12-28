@@ -226,6 +226,7 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
             pvScanFileNumber uTree.Tokens(uTree.TokenCount)
         Else
             pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
+            pvCheckObject uTree
         End If
         If pvIsRemark(uTree) Then
             pvSkipLine
@@ -383,6 +384,20 @@ Private Function pvIsFileNumber(uTree As UcsSyntaxTree) As Boolean
         End If
     End Select
 End Function
+
+'--- Object is a type only behind As, otherwise it can be the name of a variable
+Private Sub pvCheckObject(uTree As UcsSyntaxTree)
+    Dim lToken          As Long
+
+    lToken = uTree.TokenCount
+    If uTree.Tokens(lToken).Kind = ucsTokKeyword And uTree.Tokens(lToken).NameId = ucsKwdObject And lToken > 1 Then
+        If uTree.Tokens(lToken - 1).Kind <> ucsTokKeyword Then
+            uTree.Tokens(lToken).Kind = ucsTokName
+        ElseIf uTree.Tokens(lToken - 1).NameId <> ucsKwdAs And uTree.Tokens(lToken - 1).NameId <> ucsKwdIs Then
+            uTree.Tokens(lToken).Kind = ucsTokName
+        End If
+    End If
+End Sub
 
 Private Function pvIsFileWord(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
     If uTree.Tokens(lToken).IsBracketed Then

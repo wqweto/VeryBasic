@@ -571,6 +571,8 @@ Private Const EDGE_RAISED                   As Long = 5
 Private Const EDGE_ETCHED                   As Long = 6
 Private Const EDGE_SUNKEN                   As Long = 10
 Private Const BF_RECT                       As Long = 15
+'--- regions
+Private Const RGN_OR                        As Long = 2
 '--- flags of DrawIconEx
 Private Const DI_NORMAL                     As Long = 3
 '--- flags of menus
@@ -694,6 +696,8 @@ Private Const FILE_ATTRIBUTE_HIDDEN         As Long = &H2
 Private Const FILE_ATTRIBUTE_SYSTEM         As Long = &H4
 Private Const FILE_ATTRIBUTE_DIRECTORY      As Long = &H10
 Private Const FILE_ATTRIBUTE_ARCHIVE        As Long = &H20
+'--- tips
+Private Const TTN_GETDISPINFO               As Long = -530
 '--- check boxes of DrawFrameControl
 Private Const DFC_BUTTON                    As Long = 4
 Private Const DFCS_BUTTONCHECK              As Long = 0
@@ -708,6 +712,7 @@ Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X A
 Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CloseClipboard Lib "user32" () As Long
+Private Declare Function CombineRgn Lib "gdi32" (ByVal hDestRgn As LongPtr, ByVal hSrcRgn1 As LongPtr, ByVal hSrcRgn2 As LongPtr, ByVal nCombineMode As Long) As Long
 Private Declare Function CopyImage Lib "user32" (ByVal hImage As LongPtr, ByVal uType As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
@@ -717,6 +722,7 @@ Private Declare Function CreateHatchBrush Lib "gdi32" (ByVal nIndex As Long, ByV
 Private Declare Function CreateMenu Lib "user32" () As LongPtr
 Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
 Private Declare Function CreatePopupMenu Lib "user32" () As LongPtr
+Private Declare Function CreateRectRgn Lib "gdi32" (ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As LongPtr
 Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
@@ -753,6 +759,7 @@ Private Declare Function GetClipboardData Lib "user32" (ByVal wFormat As Long) A
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetDIBits Lib "gdi32" (ByVal hDC As LongPtr, ByVal hBitmap As LongPtr, ByVal nStartScan As Long, ByVal nNumScans As Long, lpBits As Any, lpBI As BITMAPINFOHEADER, ByVal wUsage As Long) As Long
 Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As String) As Long
 Private Declare Function GetFocus Lib "user32" () As LongPtr
 Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As String, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
@@ -760,6 +767,7 @@ Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As In
 Private Declare Function GetLogicalDrives Lib "kernel32" () As Long
 Private Declare Function GetMenuItemCount Lib "user32" (ByVal hMenu As LongPtr) As Long
 Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long) As Long
+Private Declare Function GetObjectAPI Lib "gdi32" Alias "GetObjectW" (ByVal hObject As LongPtr, ByVal nCount As Long, lpObject As Any) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
 Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
 Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As LongPtr
@@ -823,6 +831,7 @@ Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongPtrW" (B
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
 #End If
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal wFlags As Long) As Long
+Private Declare Function SetWindowRgn Lib "user32" (ByVal hWnd As LongPtr, ByVal hRgn As LongPtr, ByVal bRedraw As Long) As Long
 Private Declare Function SetWindowText Lib "user32" Alias "SetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As String) As Long
 Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
 Private Declare Function StretchBlt Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal dwRop As Long) As Long
@@ -873,6 +882,32 @@ Private Type SCROLLINFO
     nPage               As Long
     nPos                As Long
     nTrackPos           As Long
+End Type
+
+Private Type BITMAP
+    bmType              As Long
+    bmWidth             As Long
+    bmHeight            As Long
+    bmWidthBytes        As Long
+    bmPlanes            As Integer
+    bmBitsPixel         As Integer
+    bmBits              As LongPtr
+End Type
+
+'--- with the place of the colors, GetDIBits may write there
+Private Type BITMAPINFOHEADER
+    biSize              As Long
+    biWidth             As Long
+    biHeight            As Long
+    biPlanes            As Integer
+    biBitCount          As Integer
+    biCompression       As Long
+    biSizeImage         As Long
+    biXPelsPerMeter     As Long
+    biYPelsPerMeter     As Long
+    biClrUsed           As Long
+    biClrImportant      As Long
+    Colors(0 To 3)      As Long
 End Type
 
 Private Type PICTDESC
@@ -941,6 +976,7 @@ Private Const ERR_NO_INDEX          As Long = 340
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
 Private Const ERR_NO_DEVICE         As Long = 68
+Private Const ERR_NO_CLASS          As Long = &H800401F3
 Private Const ERR_DESIGN_TIME       As Long = 362
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_MODAL_SHOWN       As Long = 400
@@ -1113,11 +1149,11 @@ Private Sub pvCopyProperties(oFrom As Object, oTo As Object)
     End Select
     For Each vName In Split(sNames, " ")
         If Left$(vName, 1) = "*" Then
-            If Not CallByName(oFrom, Mid$(vName, 2), VbGet) Is Nothing Then
-                CallByName oTo, Mid$(vName, 2), VbSet, CallByName(oFrom, Mid$(vName, 2), VbGet)
+            If Not CallByName(oFrom, Mid$(vName, 2), vbGet) Is Nothing Then
+                CallByName oTo, Mid$(vName, 2), vbSet, CallByName(oFrom, Mid$(vName, 2), vbGet)
             End If
         Else
-            CallByName oTo, vName, VbLet, CallByName(oFrom, vName, VbGet)
+            CallByName oTo, vName, vbLet, CallByName(oFrom, vName, vbGet)
         End If
     Next
     If TypeOf oFrom Is UserControl Then
@@ -1745,6 +1781,7 @@ Public Class ControlBase
     Private m_eDragMode                 As OLEDragConstants
     Private m_sTag                      As String
     Private m_sToolTip                  As String
+    Private m_bRightToLeft              As Boolean
     '--- in pixels of the container
     Private m_dblLeft                   As Double
     Private m_dblTop                    As Double
@@ -1804,6 +1841,15 @@ Public Class ControlBase
 
     Public Property Let ToolTipText(ByVal sValue As String)
         m_sToolTip = sValue
+    End Property
+
+    '--- only kept, the texts go from left to right
+    Public Property Get RightToLeft() As Boolean
+        RightToLeft = m_bRightToLeft
+    End Property
+
+    Public Property Let RightToLeft(ByVal bValue As Boolean)
+        m_bRightToLeft = bValue
     End Property
 
     Public Property Get hWnd() As LongPtr
@@ -2141,7 +2187,7 @@ Public Class ControlBase
     '=========================================================================
 
     '--- called by the designer part of a form for each of its controls, after its container
-    Public Sub AddControl(ByVal oControl As Object, sName As String, Optional ByVal Container As Object, Optional ByVal Index As Long = LNG_NO_INDEX)
+    Public Sub AddControl(ByVal oControl As Object, ByVal sName As String, Optional ByVal Container As Object, Optional ByVal Index As Long = LNG_NO_INDEX)
         Dim oBase           As ControlBase
         Dim oParent         As ControlBase
 
@@ -2172,6 +2218,24 @@ Public Class ControlBase
         End If
         m_oControls.frRemove oControl
         oControl.frClear
+    End Sub
+
+    '--- hidden until the program shows it
+    Friend Sub frAddNew(oControl As Object, sName As String, oContainer As Object)
+        Dim oBase           As ControlBase
+
+        AddControl oControl, sName, oContainer
+        Set oBase = oControl
+        oBase.frSetNew
+        oBase.frRaiseStart
+        If m_bReady Then
+            oBase.frShowElement
+        End If
+    End Sub
+
+    Friend Sub frSetNew()
+        m_bIsElement = True
+        m_bVisible = False
     End Sub
 
     Friend Property Get frIsElement() As Boolean
@@ -2310,6 +2374,7 @@ Public Class ControlBase
         m_lpOwner = ObjPtr(oOwner)
         m_sName = TypeName(oOwner)
         Set m_oControls = New ControlsCollection
+        m_oControls.frInit Me
     End Sub
 
     Friend Function frGetOwner() As Object
@@ -2899,6 +2964,10 @@ Public Class ControlBase
         Case WM_NOTIFY
             Call CopyMemory(uHeader, ByVal lParam, LenB(uHeader))
             Set oControl = pvFindControl(uHeader.hWndFrom)
+            If oControl Is Nothing And uHeader.Code = TTN_GETDISPINFO And m_eKind = ucsCtkNative Then
+                '--- the tips of a control are asked for in its own window
+                Set oControl = Me
+            End If
         Case Else
             Set oControl = pvFindControl(lParam)
         End Select
@@ -2924,6 +2993,7 @@ Public Class ControlBase
             RaiseEvent BaseNotify(wMsg, uHeader.Code, lParam, lResult)
             frNotify = True
         Case WM_COMMAND
+            lResult = wParam
             RaiseEvent BaseNotify(wMsg, pvGetHigh(wParam) And &HFFFF&, lParam, lResult)
         Case WM_HSCROLL, WM_VSCROLL
             RaiseEvent BaseNotify(wMsg, CLng(wParam And &HFFFF&), lParam, lResult)
@@ -3376,6 +3446,8 @@ Public Class ControlsCollection
     '=========================================================================
 
     Private m_cItems                    As Collection
+    '--- the address of the form, which has this list
+    Private m_lpTop                     As LongPtr
 
     '=========================================================================
     ' Properties
@@ -3416,6 +3488,69 @@ Public Class ControlsCollection
     '=========================================================================
     ' Methods
     '=========================================================================
+
+    '--- the names of the classes are those of VB6, such as VB.TextBox
+    Public Function Add(ByVal ProgID As String, ByVal Name As String, Optional ByVal Container As Object) As Object
+        Dim oTop            As ControlBase
+
+        Select Case LCase$(ProgID)
+        Case "vb.checkbox"
+            Set Add = New CheckBox
+        Case "vb.combobox"
+            Set Add = New ComboBox
+        Case "vb.commandbutton"
+            Set Add = New CommandButton
+        Case "vb.dirlistbox"
+            Set Add = New DirListBox
+        Case "vb.drivelistbox"
+            Set Add = New DriveListBox
+        Case "vb.filelistbox"
+            Set Add = New FileListBox
+        Case "vb.frame"
+            Set Add = New Frame
+        Case "vb.hscrollbar"
+            Set Add = New HScrollBar
+        Case "vb.image"
+            Set Add = New Image
+        Case "vb.label"
+            Set Add = New Label
+        Case "vb.line"
+            Set Add = New Line
+        Case "vb.listbox"
+            Set Add = New ListBox
+        Case "vb.menu"
+            Set Add = New Menu
+        Case "vb.optionbutton"
+            Set Add = New OptionButton
+        Case "vb.picturebox"
+            Set Add = New PictureBox
+        Case "vb.shape"
+            Set Add = New Shape
+        Case "vb.textbox"
+            Set Add = New TextBox
+        Case "vb.timer"
+            Set Add = New Timer
+        Case "vb.vscrollbar"
+            Set Add = New VScrollBar
+        Case Else
+            On Error GoTo 0
+            Err.Raise ERR_NO_CLASS, , "Invalid class string: " & ProgID
+        End Select
+        Set oTop = pvGetObject(m_lpTop)
+        oTop.frAddNew Add, Name, Container
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        If IsObject(Index) Then
+            UnloadElement Index
+        Else
+            UnloadElement Item(Index)
+        End If
+    End Sub
+
+    Friend Sub frInit(oTop As ControlBase)
+        m_lpTop = ObjPtr(oTop)
+    End Sub
 
     Friend Sub frAdd(oControl As Object)
         m_cItems.Add oControl
@@ -3699,6 +3834,24 @@ Public Class Surface
     ' Methods
     '=========================================================================
 
+    '--- without arguments it is in twips again
+    Public Sub Scale(Optional ByVal X1 As Variant, Optional ByVal Y1 As Variant, Optional ByVal X2 As Variant, Optional ByVal Y2 As Variant)
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+
+        If IsMissing(X1) Then
+            ScaleMode = vbTwips
+            Exit Sub
+        End If
+        pvGetSize lWidth, lHeight
+        If X1 = X2 Or Y1 = Y2 Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_CALL, , "Invalid procedure call or argument"
+        ElseIf lWidth > 0 And lHeight > 0 Then
+            Base.frSetScale lWidth / (X2 - X1), lHeight / (Y2 - Y1), X1, Y1
+        End If
+    End Sub
+
     Public Sub Cls()
         Dim uRect           As RECT
 
@@ -3900,11 +4053,11 @@ Public Class Surface
         Point = GetPixel(hDC, CLng(pvGetX(X)), CLng(pvGetY(Y)))
     End Function
 
-    Public Function TextWidth(sText As String) As Single
+    Public Function TextWidth(ByVal sText As String) As Single
         TextWidth = Base.frFromPixelsX(pvMeasureText(sText).X)
     End Function
 
-    Public Function TextHeight(sText As String) As Single
+    Public Function TextHeight(ByVal sText As String) As Single
         TextHeight = Base.frFromPixelsY(pvMeasureText(sText).Y)
     End Function
 
@@ -4384,6 +4537,16 @@ Public Class Form
         Else
             Hide
         End If
+    End Property
+
+    '--- the controls are what a form stands for, as in Form1!Text1
+    Public Property Get Controls() As ControlsCollection
+        Attribute Controls.VB_UserMemId = 0
+        Set Controls = pvBase.Controls
+    End Property
+
+    Public Property Get Count() As Integer
+        Count = pvBase.Controls.Count
     End Property
 
     '--- the place of a form is always in twips
@@ -5575,10 +5738,96 @@ Public Class PropertyBag
     Private m_cItems                    As Collection
 
     '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- the names and the values as bytes. An object has none, the bag that gets them is without it
+    Public Property Get Contents() As Variant
+        Dim vElem           As Variant
+        Dim sText           As String
+        Dim baText()        As Byte
+
+        For Each vElem In m_cItems
+            If Not IsObject(vElem(1)) And Not IsArray(vElem(1)) Then
+                sText = sText & pvPackText(CStr(vElem(0))) & ChrW$(VarType(vElem(1)))
+                Select Case VarType(vElem(1))
+                Case vbSingle, vbDouble, vbCurrency, vbDecimal
+                    sText = sText & pvPackText(Str$(vElem(1)))
+                Case vbDate
+                    sText = sText & pvPackText(Str$(CDbl(vElem(1))))
+                Case vbBoolean
+                    sText = sText & pvPackText(Str$(CLng(vElem(1))))
+                Case vbEmpty, vbNull, vbError
+                    sText = sText & pvPackText(vbNullString)
+                Case Else
+                    sText = sText & pvPackText(CStr(vElem(1)))
+                End Select
+            End If
+        Next
+        baText = sText
+        Contents = baText
+    End Property
+
+    Public Property Let Contents(ByVal vValue As Variant)
+        Dim baText()        As Byte
+        Dim sText           As String
+        Dim sName           As String
+        Dim lPos            As Long
+        Dim lType           As Long
+        Dim sPart           As String
+
+        baText = vValue
+        sText = baText
+        Set m_cItems = New Collection
+        lPos = 1
+        Do While lPos < Len(sText)
+            sName = pvUnpackText(sText, lPos)
+            lType = AscW(Mid$(sText, lPos, 1))
+            lPos = lPos + 1
+            sPart = pvUnpackText(sText, lPos)
+            Select Case lType
+            Case vbString
+                m_cItems.Add Array(sName, sPart)
+            Case vbByte
+                m_cItems.Add Array(sName, CByte(Val(sPart)))
+            Case vbInteger
+                m_cItems.Add Array(sName, CInt(Val(sPart)))
+            Case vbLong
+                m_cItems.Add Array(sName, CLng(Val(sPart)))
+            Case vbSingle
+                m_cItems.Add Array(sName, CSng(Val(sPart)))
+            Case vbCurrency
+                m_cItems.Add Array(sName, CCur(Val(sPart)))
+            Case vbDate
+                m_cItems.Add Array(sName, CDate(Val(sPart)))
+            Case vbBoolean
+                m_cItems.Add Array(sName, CBool(Val(sPart)))
+            Case vbEmpty, vbNull, vbError
+                m_cItems.Add Array(sName, Empty)
+            Case Else
+                m_cItems.Add Array(sName, Val(sPart))
+            End Select
+        Loop
+    End Property
+
+    '=========================================================================
     ' Methods
     '=========================================================================
 
-    Public Function ReadProperty(sName As String, Optional ByVal DefaultValue As Variant) As Variant
+    '--- the length comes first, in two characters
+    Private Function pvPackText(sText As String) As String
+        pvPackText = ChrW$(Len(sText) And &H7FFF) & ChrW$(Len(sText) \ &H8000&) & sText
+    End Function
+
+    Private Function pvUnpackText(sText As String, lPos As Long) As String
+        Dim lSize           As Long
+
+        lSize = AscW(Mid$(sText, lPos, 1)) + AscW(Mid$(sText, lPos + 1, 1)) * &H8000&
+        pvUnpackText = Mid$(sText, lPos + 2, lSize)
+        lPos = lPos + 2 + lSize
+    End Function
+
+    Public Function ReadProperty(ByVal sName As String, Optional ByVal DefaultValue As Variant) As Variant
         Dim vElem           As Variant
 
         For Each vElem In m_cItems
@@ -5599,7 +5848,7 @@ Public Class PropertyBag
     End Function
 
     '--- a value that is the same as the default one is left out
-    Public Sub WriteProperty(sName As String, ByVal Value As Variant, Optional ByVal DefaultValue As Variant)
+    Public Sub WriteProperty(ByVal sName As String, ByVal Value As Variant, Optional ByVal DefaultValue As Variant)
         Dim lIdx            As Long
 
         For lIdx = 1 To m_cItems.Count
@@ -5715,6 +5964,9 @@ Public Class UserControl
     Private m_bCancel                   As Boolean
     Private WithEvents m_oTimer         As Timer
     Private m_cReads                    As Collection
+    Private m_eBackStyle                As BackFillStyleConstants
+    Private m_oMaskPicture              As StdPicture
+    Private m_clrMask                   As Long
 
     '=========================================================================
     ' Properties
@@ -5794,11 +6046,36 @@ Public Class UserControl
         m_bKeyPreview = bValue
     End Property
 
+    '--- a transparent control only has the parts of MaskPicture that do not have the color MaskColor
     Public Property Get BackStyle() As BackFillStyleConstants
-        BackStyle = vbOpaque
+        BackStyle = m_eBackStyle
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
+        m_eBackStyle = eValue
+        pvUpdateMask
+    End Property
+
+    Public Property Get MaskPicture() As StdPicture
+        Set MaskPicture = m_oMaskPicture
+    End Property
+
+    Public Property Set MaskPicture(ByVal oValue As StdPicture)
+        Set m_oMaskPicture = oValue
+        pvUpdateMask
+    End Property
+
+    Public Property Let MaskPicture(ByVal oValue As StdPicture)
+        Set MaskPicture = oValue
+    End Property
+
+    Public Property Get MaskColor() As OLE_COLOR
+        MaskColor = m_clrMask
+    End Property
+
+    Public Property Let MaskColor(ByVal clrValue As OLE_COLOR)
+        m_clrMask = clrValue
+        pvUpdateMask
     End Property
 
     '--- in twips and only for the control itself, a form uses those of ControlBase in its own scale
@@ -5848,7 +6125,7 @@ Public Class UserControl
     End Sub
 
     '--- a value from the designer for ReadProperties
-    Public Sub StoreProperty(sName As String, ByVal Value As Variant)
+    Public Sub StoreProperty(ByVal sName As String, ByVal Value As Variant)
         If m_oBag Is Nothing Then
             Set m_oBag = New PropertyBag
         End If
@@ -5889,6 +6166,66 @@ Public Class UserControl
         RaiseEvent WriteProperties(oBag)
     End Sub
 
+    Private Sub pvUpdateMask()
+        Dim uPicture        As BITMAP
+        Dim uHeader         As BITMAPINFOHEADER
+        Dim aPixels()       As Long
+        Dim hDC             As LongPtr
+
+        If Not pvBase.frHasWindow() Then
+            Exit Sub
+        ElseIf m_eBackStyle = vbTransparent And Not m_oMaskPicture Is Nothing Then
+            If GetObjectAPI(m_oMaskPicture.Handle, LenB(uPicture), uPicture) <> 0 Then
+                ReDim aPixels(0 To uPicture.bmWidth - 1, 0 To uPicture.bmHeight - 1) As Long
+                uHeader.biSize = 40
+                uHeader.biWidth = uPicture.bmWidth
+                uHeader.biHeight = -uPicture.bmHeight
+                uHeader.biPlanes = 1
+                uHeader.biBitCount = 32
+                hDC = GetDC(0)
+                Call GetDIBits(hDC, m_oMaskPicture.Handle, 0, uPicture.bmHeight, aPixels(0, 0), uHeader, 0)
+                Call ReleaseDC(0, hDC)
+                Call SetWindowRgn(pvBase.hWnd, pvGetMaskRegion(aPixels), 1)
+                Exit Sub
+            End If
+        End If
+        Call SetWindowRgn(pvBase.hWnd, 0, 1)
+    End Sub
+
+    '--- the parts of each line that have another color
+    Private Function pvGetMaskRegion(aPixels() As Long) As LongPtr
+        Dim lMask           As Long
+        Dim lX              As Long
+        Dim lY              As Long
+        Dim lStart          As Long
+        Dim hPart           As LongPtr
+
+        lMask = pvGetColor(m_clrMask)
+        '--- the bytes of a pixel are in the other direction
+        lMask = (lMask And &HFF) * &H10000 + (lMask And &HFF00&) + (lMask And &HFF0000) \ &H10000
+        pvGetMaskRegion = CreateRectRgn(0, 0, 0, 0)
+        For lY = 0 To UBound(aPixels, 2)
+            lStart = -1
+            For lX = 0 To UBound(aPixels, 1)
+                If (aPixels(lX, lY) And &HFFFFFF) = lMask Then
+                    If lStart >= 0 Then
+                        hPart = CreateRectRgn(lStart, lY, lX, lY + 1)
+                        Call CombineRgn(pvGetMaskRegion, pvGetMaskRegion, hPart, RGN_OR)
+                        Call DeleteObject(hPart)
+                        lStart = -1
+                    End If
+                ElseIf lStart < 0 Then
+                    lStart = lX
+                End If
+            Next
+            If lStart >= 0 Then
+                hPart = CreateRectRgn(lStart, lY, UBound(aPixels, 1) + 1, lY + 1)
+                Call CombineRgn(pvGetMaskRegion, pvGetMaskRegion, hPart, RGN_OR)
+                Call DeleteObject(hPart)
+            End If
+        Next
+    End Function
+
     '--- only a designer needs it
     Public Sub PropertyChanged(Optional ByVal PropertyName As Variant)
     End Sub
@@ -5908,6 +6245,10 @@ Public Class UserControl
 
     Private Sub Surface_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         pvBase.frAddBorder Style, ExStyle
+    End Sub
+
+    Private Sub Surface_BaseReady()
+        pvUpdateMask
     End Sub
 
     Private Sub Surface_BaseStart()
@@ -5952,6 +6293,7 @@ Public Class UserControl
     Private Sub Class_Initialize()
         Set Surface = New Surface
         m_bCanGetFocus = True
+        m_eBackStyle = vbOpaque
         pvBase.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
         pvBase.frSetSize 3 * pvGetDpi(), 2 * pvGetDpi()
     End Sub

@@ -1,0 +1,18 @@
+args: run listview.veb
+self: no
+--- output
+3 First 2 1500 495
+1=pear/30* 2=Apple/10 3=plum/20
+1=Apple/10 2=plum/20 3=pear/30*
+1=Apple/10 2=pear/30* 3=plum/20
+1=plum/20 2=pear/30* 3=Apple/10
+1=plum/20 2=pear/30* 3=olive/ 4=Apple/10
+pear 2
+1=plum/20* 2=pear/30 3=olive/ 4=Apple/10
+k True Apple
+False True
+1=plum/20* 2=olive/ 3=Apple/10
+380 Invalid property value
+35603 Invalid key
+35600 Index out of bounds
+0 True

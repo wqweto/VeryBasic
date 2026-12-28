@@ -1,0 +1,68 @@
+'--- names that VB6 allows and that mean something only by their place
+
+Public Enum UcsFirst
+    ucsNone = 1
+    ucsOne
+End Enum
+
+Public Enum UcsSecond
+    ucsNone = 5
+    ucsTwo
+End Enum
+
+Public Class cSizer
+    Public Enum UcsAlign
+        ucsLeft = 3
+        ucsRight
+    End Enum
+
+    Private m_eAlign        As Long
+
+    Public Property Get UcsAlign() As Long
+        UcsAlign = m_eAlign
+    End Property
+
+    Public Sub Test()
+        m_eAlign = UcsAlign.ucsRight
+        Console.WriteLine UcsAlign
+    End Sub
+End Class
+
+Private Declare Sub CopyValue Lib "kernel32" Alias "RtlMoveMemory" (Dest As Long, ByVal Source As LongPtr, ByVal Length As LongPtr)
+
+Private Sub pvStatic(ByVal lValue As Long)
+    Const LNG_SIZE = 3
+    Const LNG_LAST As Long = LNG_SIZE + 1
+    Static aValues(1 To LNG_LAST) As Long
+    Dim lIdx            As Long
+    Dim lSum            As Long
+
+    aValues(lValue) = aValues(lValue) + lValue
+    For lIdx = 1 To UBound(aValues)
+        lSum = lSum * 10 + aValues(lIdx)
+    Next
+    Console.WriteLine lSum
+End Sub
+
+Sub Main()
+    Dim Object As Long
+    Dim oItem As Object
+    Dim vValue As Variant
+    Dim lValue As Long
+
+    Object = 2
+    Object = Object + 1
+    Set oItem = New Collection
+    Console.WriteLine Object & " " & TypeName(oItem) & " " & (TypeOf oItem Is Object)
+    Console.WriteLine UcsFirst.ucsNone & " " & UcsSecond.ucsNone & " " & ucsOne & " " & ucsTwo
+    Set oItem = New cSizer
+    oItem.Test
+    pvStatic 1
+    pvStatic 4
+    pvStatic 1
+    '--- a Variant for a Long of a Declare gets the new value back
+    lValue = 1234
+    vValue = "7"
+    CopyValue vValue, VarPtr(lValue), 4
+    Console.WriteLine vValue & " " & TypeName(vValue)
+End Sub

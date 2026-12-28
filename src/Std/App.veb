@@ -47,6 +47,7 @@ Private m_hMutex                    As LongPtr
 Private m_bPrevious                 As Boolean
 Private m_bHidden                   As Boolean
 Private m_sHelpFile                 As String
+Private m_sTitle                    As String
 
 '=========================================================================
 ' Properties
@@ -68,10 +69,14 @@ Public Property Get EXEName() As String
 End Property
 
 Public Property Get Title() As String
-    Title = STR_TITLE
+    Title = IIf(LenB(m_sTitle) = 0, STR_TITLE, m_sTitle)
     If LenB(Title) = 0 Then
         Title = EXEName
     End If
+End Property
+
+Public Property Let Title(ByVal sValue As String)
+    m_sTitle = sValue
 End Property
 
 Public Property Get hInstance() As LongPtr
@@ -113,6 +118,25 @@ Public Property Get ThreadID() As Long
     ThreadID = GetCurrentThreadId()
 End Property
 
+'--- 0 in the VB6 IDE, a compiled program has another number
+Public Property Get LogMode() As Long
+    LogMode = vbLogOff
+End Property
+
+Public Property Get LogPath() As String
+End Property
+
+Public Property Get StartMode() As Long
+    StartMode = vbSModeStandalone
+End Property
+
+Public Property Get UnattendedApp() As Boolean
+End Property
+
+Public Property Get NonModalAllowed() As Boolean
+    NonModalAllowed = True
+End Property
+
 '=========================================================================
 ' Functions
 '=========================================================================
@@ -120,6 +144,10 @@ End Property
 '--- a debugger shows the text
 Public Sub LogEvent(ByVal LogBuffer As String, Optional ByVal EventType As Variant)
     OutputDebugString LogBuffer & vbCrLf
+End Sub
+
+'--- the text always goes to the debugger
+Public Sub StartLogging(ByVal LogTarget As String, ByVal LogModes As Long)
 End Sub
 
 Private Function pvGetFile() As String

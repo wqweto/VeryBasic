@@ -677,7 +677,7 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
             lLast = 0
             lMember = g_uTree.Nodes(lNode).FirstChild
             Do While lMember <> 0
-                If pvDeclareItem(lMember, ucsSymConstant) Then
+                If pvDeclareEnumMember(lNode, lMember) Then
                     g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
                     g_aSymbols(g_lSymbols).Scope = eClass
                     g_aSymbols(g_lSymbols).DataType = ucsTypLong
@@ -753,6 +753,26 @@ Private Function pvDeclareItem(ByVal lNode As Long, ByVal eKind As UcsSymbolEnum
     LinkSymbol AddSymbol(eKind, lName, lNode)
     g_aSymbols(g_lSymbols).IsPublic = pvIsPublic(lNode)
     pvDeclareItem = True
+End Function
+
+'--- a name can also be in another enum of the same module, but then it needs the enum in front of it
+Private Function pvDeclareEnumMember(ByVal lEnum As Long, ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+
+    lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).EnumNode <> 0 And g_aSymbols(lSymbol).EnumNode <> lEnum Then
+            g_aSymbols(lSymbol).IsAmbiguous = True
+            AddSymbol ucsSymConstant, g_uTree.Nodes(lNode).NameId, lNode
+            pvDeclareEnumMember = True
+        End If
+    End If
+    If Not pvDeclareEnumMember Then
+        pvDeclareEnumMember = pvDeclareItem(lNode, ucsSymConstant)
+    End If
+    If pvDeclareEnumMember Then
+        g_aSymbols(g_lSymbols).EnumNode = lEnum
+    End If
 End Function
 
 '--- the procedures of a property share one symbol. Events have names of their own
@@ -928,7 +948,11 @@ Private Sub pvResolveItems(ByVal lParent As Long)
         Case ucsNodProcedure
             If lSymbol <> 0 Then
                 pvResolveSignature lNode
+                g_bModuleScope = False
                 pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0
+                g_bModuleScope = True
+                '--- only the names of the constants, the static variables stay
+                RemoveLocals g_lSymbols + 1
             End If
         Case ucsNodDeclare
             If lSymbol <> 0 Then
@@ -1420,6 +1444,13 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
                 End If
                 g_aSymbols(lSymbol).DataType = eType
                 g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
+            End If
+        ElseIf g_uTree.Nodes(lNode).Kind = ucsNodConstant Then
+            '--- a constant of the procedure can be the size of a static array
+            If FindLocal(g_uTree.Nodes(lNode).NameId) = 0 Then
+                lSymbol = AddSymbol(ucsSymConstant, g_uTree.Nodes(lNode).NameId, lNode)
+                g_aSymbols(lSymbol).DataType = pvResolveConstant(lNode)
+                LinkLocal lSymbol
             End If
         ElseIf g_uTree.Nodes(lNode).FirstChild <> 0 Then
             pvDeclareStatics lProcedure, g_uTree.Nodes(lNode).FirstChild, bAll

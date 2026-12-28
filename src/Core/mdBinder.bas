@@ -716,7 +716,11 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
     Select Case g_uTree.Nodes(lCallee).Kind
     Case ucsNodName
         lSymbol = FindSymbol(g_uTree.Nodes(lCallee).NameId, lCallee)
-        If lSymbol <> 0 Then
+        If lSymbol = 0 Then
+            '--- reported
+        ElseIf g_aSymbols(lSymbol).IsAmbiguous Then
+            ReportError ucsErrAmbiguousName, lCallee, Param:=GetNodeName(lCallee)
+        Else
             pvBindPath = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
         End If
     Case ucsNodMember
@@ -942,6 +946,28 @@ Private Function pvFindDefault(ByVal lNode As Long) As Long
     End If
 End Function
 
+'--- not for a list of objects, such as the controls of a form
+Private Function pvIsValueDefault(ByVal lSymbol As Long) As Boolean
+    Dim lNode           As Long
+    Dim lNext           As Long
+
+    If lSymbol <> 0 Then
+        pvIsValueDefault = True
+        lNode = g_aSymbols(lSymbol).Node
+        If lNode <> 0 And g_aSymbols(lSymbol).Kind = ucsSymProcedure Then
+            If GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndClass Then
+                lNext = FindDefaultMember(g_uTree.Nodes(lNode).DataType)
+                If lNext <> 0 Then
+                    lNode = g_uTree.Nodes(g_aSymbols(lNext).Node).FirstChild
+                    pvIsValueDefault = (g_uTree.Nodes(lNode).Kind <> ucsNodParameter)
+                Else
+                    pvIsValueDefault = False
+                End If
+            End If
+        End If
+    End If
+End Function
+
 '--- the node becomes the default member of what it was
 Private Function pvWrapDefault(ByVal lNode As Long, ByVal lSymbol As Long) As Long
     pvWrapDefault = WrapNode(lNode, ucsNodMember)
@@ -957,7 +983,7 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
         ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
     ElseIf GetKind(eType) = ucsKndClass Then
         lSymbol = pvFindDefault(lNode)
-        If lSymbol = 0 Then
+        If Not pvIsValueDefault(lSymbol) Then
             ReportError ucsErrNoDefault, lNode, Param:=FormatTypeName(g_uOutput.Types, eType)
         Else
             pvWrapDefault lNode, lSymbol
@@ -1172,6 +1198,12 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             Exit Function
         End If
     End If
+    If g_uTree.Nodes(lBase).Kind = ucsNodName Then
+        If pvIsEnumMember(lBase, lName) Then
+            pvBindMember = pvBindQualified(lNode, lCallee, lBase, eMode)
+            Exit Function
+        End If
+    End If
     If g_uTree.Nodes(lBase).Kind = ucsNodName And Not pvIsBaseMember(lBase) Then
         lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
         If lSymbol = 0 Then
@@ -1381,7 +1413,7 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
     End If
     If lType <> 0 Then
         If g_aSymbols(lType).Kind = ucsSymEnum Then
-            lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_aSymbols(lType).Unit, g_aSymbols(lType).Owner)
+            lSymbol = FindEnumMember(lType, g_uTree.Nodes(lCallee).NameId)
         End If
     ElseIf LCase$(GetNodeName(lBase)) = "vba" Or LCase$(GetNodeName(lBase)) = "vb" Then
         lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
@@ -1393,6 +1425,16 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
     Else
         pvBindQualified = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+    End If
+End Function
+
+'--- the name of an enum in front of one of its constants, a property can have the same name
+Private Function pvIsEnumMember(ByVal lBase As Long, ByVal lName As Long) As Boolean
+    Dim lType           As Long
+
+    lType = FindTypeSymbol(g_uTree.Nodes(lBase).NameId)
+    If lType <> 0 And FindLocal(g_uTree.Nodes(lBase).NameId) = 0 Then
+        pvIsEnumMember = (FindEnumMember(lType, lName) <> 0)
     End If
 End Function
 
@@ -1515,7 +1557,7 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
     Dim lParam          As Long
 
     lName = g_uTree.Nodes(lCallee).NameId
-    pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet)
+    pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet, g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare)
     If pvFinishInvoke And g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare Then
         pvCheckConventions lCallee, lProcedure
     End If
@@ -1554,7 +1596,7 @@ End Function
 
 '--- puts the arguments in the order of the parameters, those that are left out become Omitted. The rest, for a
 '--- ParamArray, stay at the end
-Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, ByVal bHasValue As Boolean) As Boolean
+Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, ByVal bHasValue As Boolean, ByVal bDeclare As Boolean) As Boolean
     Dim aParams()       As Long
     Dim lParams         As Long
     Dim lRest           As Long
@@ -1637,7 +1679,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
     g_uTree.Nodes(lLast).NextNode = lArg
     For lIdx = 1 To lParams
         If g_uTree.Nodes(aArgs(lIdx)).Kind <> ucsNodOmitted Then
-            If Not BindArgument(aArgs(lIdx), aParams(lIdx)) Then
+            If Not BindArgument(aArgs(lIdx), aParams(lIdx), IsDeclare:=bDeclare) Then
                 pvBindArguments = False
             End If
         End If
@@ -1657,7 +1699,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
     Loop
 End Function
 
-Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolean
+Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional ByVal IsDeclare As Boolean) As Boolean
     Dim eType           As UcsDataTypeEnum
     Dim bByRef          As Boolean
     Dim eArg            As UcsDataTypeEnum
@@ -1699,6 +1741,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
         ElseIf GetSlot(eArg) = ucsTypObj And GetSlot(eType) = ucsTypObj Then
             '--- a new object comes back only if it fits
             BindArgument = CanConvert(eArg, eType, lArg)
+        ElseIf eArg = ucsTypVar And eType < LNG_TYPE_FIRST And eType <> ucsTypObj Then
+            '--- a function of a DLL gets a copy, and the Variant gets the new value
+            BindArgument = IsDeclare
         End If
         If Not BindArgument Then
             ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)

@@ -368,6 +368,22 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbLPVGAColor` | 2 |
 | `vbLPColor` | 3 |
 
+## Application
+
+| Constant | Value |
+|---|---|
+| `vbSModeStandalone` | 0 |
+| `vbSModeAutomation` | 1 |
+| `vbLogAuto` | 0 |
+| `vbLogOff` | 1 |
+| `vbLogToFile` | 2 |
+| `vbLogToNT` | 3 |
+| `vbLogOverwrite` | 16 |
+| `vbLogThreadID` | 32 |
+| `vbLogEventTypeError` | 1 |
+| `vbLogEventTypeWarning` | 2 |
+| `vbLogEventTypeInformation` | 4 |
+
 ## Library files
 
 Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used with the prefix, such as `Console.WriteLine`.
@@ -390,7 +406,13 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `App.TaskVisible` | `Property Get TaskVisible() As Boolean` |
 | `App.HelpFile` | `Property Get HelpFile() As String` |
 | `App.ThreadID` | `Property Get ThreadID() As Long` |
+| `App.LogMode` | `Property Get LogMode() As Long` |
+| `App.LogPath` | `Property Get LogPath() As String` |
+| `App.StartMode` | `Property Get StartMode() As Long` |
+| `App.UnattendedApp` | `Property Get UnattendedApp() As Boolean` |
+| `App.NonModalAllowed` | `Property Get NonModalAllowed() As Boolean` |
 | `App.LogEvent` | `Sub LogEvent(ByVal LogBuffer As String, Optional ByVal EventType As Variant)` |
+| `App.StartLogging` | `Sub StartLogging(ByVal LogTarget As String, ByVal LogModes As Long)` |
 | `Console.Write` | `Sub Write(Optional ByVal Text As String)` |
 | `Console.WriteLine` | `Sub WriteLine(Optional ByVal Text As String)` |
 | `Console.WriteError` | `Sub WriteError(Optional ByVal Text As String)` |

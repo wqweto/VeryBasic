@@ -133,6 +133,8 @@ End Enum
 Public Enum OrientationConstants
     sldHorizontal = 0
     sldVertical = 1
+    ccOrientationHorizontal = 0
+    ccOrientationVertical = 1
 End Enum
 
 Public Enum PanelAlignmentConstants
@@ -167,6 +169,11 @@ End Enum
 Public Enum SbarStyleConstants
     sbrNormal = 0
     sbrSimple = 1
+End Enum
+
+Public Enum ScrollingConstants
+    ccScrollingStandard = 0
+    ccScrollingSmooth = 1
 End Enum
 
 Public Enum TabStyleConstants
@@ -217,10 +224,13 @@ End Enum
 
 '--- window styles
 Private Const WS_THICKFRAME                 As Long = &H40000
+Private Const WS_VSCROLL                    As Long = &H200000
 Private Const WS_BORDER                     As Long = &H800000
+Private Const WS_CLIPCHILDREN               As Long = &H2000000
 Private Const WS_EX_CLIENTEDGE              As Long = &H200
 Private Const GWL_STYLE                     As Long = -16
 '--- messages
+Private Const WM_DRAWITEM                   As Long = &H2B
 Private Const WM_NOTIFY                     As Long = &H4E
 Private Const WM_COMMAND                    As Long = &H111
 Private Const WM_TIMER                      As Long = &H113
@@ -234,6 +244,7 @@ Private Const NM_CLICK                      As Long = -2
 '--- all controls that stay where they are put
 Private Const CCS_NORESIZE                  As Long = &H4
 Private Const CCS_NOPARENTALIGN             As Long = &H8
+Private Const CCS_NODIVIDER                 As Long = &H40
 '--- sliders
 Private Const TBS_AUTOTICKS                 As Long = &H1
 Private Const TBS_VERT                      As Long = &H2
@@ -253,6 +264,8 @@ Private Const TBM_SETTICFREQ                As Long = &H414
 Private Const TBM_SETPAGESIZE               As Long = &H415
 Private Const TBM_SETLINESIZE               As Long = &H417
 '--- progress bars
+Private Const PBS_SMOOTH                    As Long = &H1
+Private Const PBS_VERTICAL                  As Long = &H4
 Private Const PBM_SETPOS                    As Long = &H402
 Private Const PBM_SETRANGE32                As Long = &H406
 '--- status bars
@@ -290,11 +303,20 @@ Private Const TVS_LINESATROOT               As Long = &H4
 Private Const TVS_EDITLABELS                As Long = &H8
 Private Const TVS_DISABLEDRAGDROP           As Long = &H10
 Private Const TVS_SHOWSELALWAYS             As Long = &H20
+Private Const TVS_CHECKBOXES                As Long = &H100
+Private Const TVS_TRACKSELECT               As Long = &H200
+Private Const TVS_SINGLEEXPAND              As Long = &H400
+Private Const TVS_FULLROWSELECT             As Long = &H1000
+Private Const TVS_NOSCROLL                  As Long = &H2000
 Private Const TVIF_TEXT                     As Long = &H1
 Private Const TVIF_IMAGE                    As Long = &H2
 Private Const TVIF_PARAM                    As Long = &H4
+Private Const TVIF_STATE                    As Long = &H8
 Private Const TVIF_SELECTEDIMAGE            As Long = &H20
+Private Const TVIS_BOLD                     As Long = &H10
 Private Const TVIS_EXPANDED                 As Long = &H20
+Private Const TVIS_CHECKED                  As Long = &H2000
+Private Const TVIS_STATEIMAGEMASK           As Long = &HF000&
 Private Const TVI_ROOT                      As Long = &HFFFF0000
 Private Const TVI_FIRST                     As Long = &HFFFF0001
 Private Const TVI_LAST                      As Long = &HFFFF0002
@@ -309,6 +331,7 @@ Private Const TVGN_CARET                    As Long = 9
 Private Const TVC_BYMOUSE                   As Long = 1
 Private Const TVC_BYKEYBOARD                As Long = 2
 Private Const TVHT_ONITEM                   As Long = &H46
+Private Const TVHT_ONITEMSTATEICON          As Long = &H40
 Private Const TVM_DELETEITEM                As Long = &H1101
 Private Const TVM_EXPAND                    As Long = &H1102
 Private Const TVM_GETITEMRECT               As Long = &H1104
@@ -402,6 +425,7 @@ Private Const LVN_BEGINLABELEDIT            As Long = -175
 Private Const LVN_COLUMNCLICK               As Long = -108
 Private Const LVN_ITEMCHANGED               As Long = -101
 Private Const LPSTR_TEXTCALLBACK            As Long = -1
+Private Const CDIS_SELECTED                 As Long = &H1
 Private Const CDDS_PREPAINT                 As Long = &H1
 Private Const CDDS_ITEMPREPAINT             As Long = &H10001
 Private Const CDDS_SUBITEMPREPAINT          As Long = &H30001
@@ -421,11 +445,12 @@ Private Const TBSTATE_CHECKED               As Long = &H1
 Private Const TBSTATE_ENABLED               As Long = &H4
 Private Const TBSTATE_HIDDEN                As Long = &H8
 Private Const TBSTATE_INDETERMINATE         As Long = &H10
+Private Const TBSTATE_WRAP                  As Long = &H20
 Private Const TB_CHECKBUTTON                As Long = &H402
 Private Const TB_ISBUTTONCHECKED            As Long = &H40A
 Private Const TB_SETSTATE                   As Long = &H411
+Private Const TB_GETSTATE                   As Long = &H412
 Private Const TB_DELETEBUTTON               As Long = &H416
-Private Const TB_COMMANDTOINDEX             As Long = &H419
 Private Const TB_GETITEMRECT                As Long = &H41D
 Private Const TB_BUTTONSTRUCTSIZE           As Long = &H41E
 Private Const TB_SETBUTTONSIZE              As Long = &H41F
@@ -434,12 +459,41 @@ Private Const TB_AUTOSIZE                   As Long = &H421
 Private Const TB_SETIMAGELIST               As Long = &H430
 Private Const TB_SETHOTIMAGELIST            As Long = &H434
 Private Const TB_SETDISABLEDIMAGELIST       As Long = &H436
+Private Const TB_GETBUTTONSIZE              As Long = &H43A
 Private Const TB_INSERTBUTTON               As Long = &H443
 Private Const TB_SETEXTENDEDSTYLE           As Long = &H454
 Private Const TBN_DROPDOWN                  As Long = -710
 Private Const TTN_GETDISPINFO               As Long = -530
+'--- menus
 Private Const MF_GRAYED                     As Long = &H1
+Private Const MF_SEPARATOR                  As Long = &H800
 Private Const TPM_RETURNCMD                 As Long = &H100
+'--- combo boxes
+Private Const EM_SETREADONLY                As Long = &HCF
+Private Const CBS_SIMPLE                    As Long = &H1
+Private Const CBS_DROPDOWN                  As Long = &H2
+Private Const CBS_DROPDOWNLIST              As Long = &H3
+Private Const CBS_OWNERDRAWFIXED            As Long = &H10
+Private Const CBS_AUTOHSCROLL               As Long = &H40
+Private Const CBS_HASSTRINGS                As Long = &H200
+Private Const CBN_SELCHANGE                 As Long = 1
+Private Const CBN_EDITCHANGE                As Long = 5
+Private Const CBN_DROPDOWN                  As Long = 7
+Private Const CB_GETEDITSEL                 As Long = &H140
+Private Const CB_SETEDITSEL                 As Long = &H142
+Private Const CB_DELETESTRING               As Long = &H144
+Private Const CB_GETCURSEL                  As Long = &H147
+Private Const CB_INSERTSTRING               As Long = &H14A
+Private Const CB_RESETCONTENT               As Long = &H14B
+Private Const CB_SETCURSEL                  As Long = &H14E
+Private Const CB_SETITEMHEIGHT              As Long = &H153
+Private Const ODS_SELECTED                  As Long = &H1
+'--- drawing
+Private Const DC_BRUSH                      As Long = 18
+Private Const TRANSPARENT                   As Long = 1
+Private Const DT_VCENTER                    As Long = &H4
+Private Const DT_SINGLELINE                 As Long = &H20
+Private Const DT_NOPREFIX                   As Long = &H800
 '--- images
 Private Const I_IMAGECALLBACK               As Long = -1
 Private Const I_IMAGENONE                   As Long = -2
@@ -454,7 +508,9 @@ Private Declare Function CreatePopupMenu Lib "user32" () As LongPtr
 Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
 Private Declare Function DestroyMenu Lib "user32" (ByVal hMenu As LongPtr) As Long
+Private Declare Function DrawText Lib "user32" Alias "DrawTextW" (ByVal hDC As LongPtr, ByVal lpStr As String, ByVal nCount As Long, lpRect As RECT, ByVal wFormat As Long) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
+Private Declare Function FindWindowEx Lib "user32" Alias "FindWindowExW" (ByVal hWndParent As LongPtr, ByVal hWndChildAfter As LongPtr, ByVal lpszClass As String, ByVal lpszWindow As LongPtr) As LongPtr
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetMessagePos Lib "user32" () As Long
@@ -464,6 +520,7 @@ Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As Lo
 Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
 Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function ImageList_AddMasked Lib "comctl32" (ByVal himl As LongPtr, ByVal hbmImage As LongPtr, ByVal crMask As Long) As Long
 Private Declare Function ImageList_Add Lib "comctl32" (ByVal himl As LongPtr, ByVal hbmImage As LongPtr, ByVal hbmMask As LongPtr) As Long
 Private Declare Function ImageList_Create Lib "comctl32" (ByVal cx As Long, ByVal cy As Long, ByVal lFlags As Long, ByVal cInitial As Long, ByVal cGrow As Long) As LongPtr
@@ -478,7 +535,9 @@ Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString
 Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SetBkMode Lib "gdi32" (ByVal hDC As LongPtr, ByVal nBkMode As Long) As Long
 Private Declare Function SetDCBrushColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
+Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
 Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As Long) As Long
 Private Declare Function TrackPopupMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal uFlags As Long, ByVal X As Long, ByVal Y As Long, ByVal nReserved As Long, ByVal hWnd As LongPtr, ByVal prcRect As LongPtr) As Long
@@ -639,6 +698,18 @@ Private Type NMTOOLBAR
     iItem               As Long
 End Type
 
+Private Type DRAWITEMSTRUCT
+    CtlType             As Long
+    CtlID               As Long
+    itemID              As Long
+    itemAction          As Long
+    itemState           As Long
+    hWndItem            As LongPtr
+    hDC                 As LongPtr
+    rcItem              As RECT
+    itemData            As LongPtr
+End Type
+
 Private Type NMTTDISPINFO
     Header              As NMHDR
     lpszText            As LongPtr
@@ -655,6 +726,10 @@ Private Const LNG_GRIP_WIDTH        As Long = 18
 Private Const LNG_PANEL_MARGIN      As Long = 12
 Private Const LNG_PANEL_INTERVAL    As Long = 500
 Private Const LNG_IMAGES_GROW       As Long = 8
+Private Const LNG_SEPARATOR_WIDTH   As Long = 8
+Private Const LNG_COMBO_HEIGHT      As Long = 16
+Private Const LNG_LIST_HEIGHT       As Long = 160
+Private Const LNG_INDENTATION       As Long = 10
 
 '--- what a list asks the control that has it. The answer or the new value is in a Variant
 Private Enum UcsListActionEnum
@@ -685,6 +760,7 @@ Private Enum UcsListActionEnum
     ucsLstGetCount
     ucsLstGetPosition
     ucsLstSetPosition
+    ucsLstGetParent
 End Enum
 
 '=========================================================================
@@ -1277,6 +1353,8 @@ Public Class ProgressBar
     Private m_sngMin                    As Single
     Private m_sngMax                    As Single
     Private m_sngValue                  As Single
+    Private m_eScrolling                As ScrollingConstants
+    Private m_eOrientation              As OrientationConstants
 
     '=========================================================================
     ' Properties
@@ -1322,6 +1400,24 @@ Public Class ProgressBar
         pvUpdate
     End Property
 
+    Public Property Get Scrolling() As ScrollingConstants
+        Scrolling = m_eScrolling
+    End Property
+
+    Public Property Let Scrolling(ByVal eValue As ScrollingConstants)
+        m_eScrolling = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get Orientation() As OrientationConstants
+        Orientation = m_eOrientation
+    End Property
+
+    Public Property Let Orientation(ByVal eValue As OrientationConstants)
+        m_eOrientation = eValue
+        Base.frChangeStyle
+    End Property
+
     '=========================================================================
     ' Methods
     '=========================================================================
@@ -1338,6 +1434,7 @@ Public Class ProgressBar
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "msctls_progress32"
+        Style = Style Or IIf(m_eScrolling = ccScrollingSmooth, PBS_SMOOTH, 0) Or IIf(m_eOrientation = sldVertical, PBS_VERTICAL, 0)
     End Sub
 
     Private Sub Base_BaseReady()
@@ -1376,6 +1473,10 @@ Public Class ListImage
     Public Property Set Picture(ByVal oValue As StdPicture)
         Set m_oPicture = oValue
         Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
     End Property
 
     '=========================================================================
@@ -1553,7 +1654,6 @@ Public Class ImageList
     End Sub
 
     Private Sub pvAddImage(oPicture As StdPicture)
-        Const DC_BRUSH      As Long = 18
         Dim hScreen         As LongPtr
         Dim hMemory         As LongPtr
         Dim hBitmap         As LongPtr
@@ -1859,6 +1959,10 @@ Public Class TabStrip
     Public Property Set ImageList(ByVal oValue As Object)
         Set m_oImages = oValue
         m_oImages_ImagesChange
+    End Property
+
+    Public Property Let ImageList(ByVal oValue As Object)
+        Set ImageList = oValue
     End Property
 
     Public Property Get MultiRow() As Boolean
@@ -2195,6 +2299,10 @@ Public Class Panel
     Public Property Set Picture(ByVal oValue As StdPicture)
         Set m_oPicture = oValue
         pvChange
+    End Property
+
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
     End Property
 
     Public Property Get Left() As Single
@@ -2630,6 +2738,9 @@ Public Class Node
     Private m_vExpandedImage            As Variant
     Private m_bSorted                   As Boolean
     Private m_bExpanded                 As Boolean
+    Private m_bBold                     As Boolean
+    Private m_clrFore                   As Long
+    Private m_clrBack                   As Long
     Private m_hItem                     As LongPtr
 
     '=========================================================================
@@ -2680,6 +2791,42 @@ Public Class Node
 
     Public Property Let Selected(ByVal bValue As Boolean)
         Base.frAct Me, ucsLstSetSelected, bValue
+    End Property
+
+    '--- in a tree with check boxes
+    Public Property Get Checked() As Boolean
+        Checked = Base.frAsk(Me, ucsLstGetChecked, False)
+    End Property
+
+    Public Property Let Checked(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetChecked, bValue
+    End Property
+
+    Public Property Get Bold() As Boolean
+        Bold = m_bBold
+    End Property
+
+    Public Property Let Bold(ByVal bValue As Boolean)
+        m_bBold = bValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ForeColor() As OLE_COLOR
+        ForeColor = m_clrFore
+    End Property
+
+    Public Property Let ForeColor(ByVal clrValue As OLE_COLOR)
+        m_clrFore = clrValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get BackColor() As OLE_COLOR
+        BackColor = m_clrBack
+    End Property
+
+    Public Property Let BackColor(ByVal clrValue As OLE_COLOR)
+        m_clrBack = clrValue
+        Base.frAct Me, ucsLstChanged, Empty
     End Property
 
     '--- it can be set before there is anything under the node
@@ -2816,6 +2963,8 @@ Public Class Node
         m_vImage = 0
         m_vSelectedImage = 0
         m_vExpandedImage = 0
+        m_clrFore = vbWindowText
+        m_clrBack = vbWindowBackground
     End Sub
 End Class
 
@@ -2911,6 +3060,7 @@ Public Class TreeView
     Public Event BeforeLabelEdit(Cancel As Integer)
     Public Event Collapse(ByVal Node As Node)
     Public Event Expand(ByVal Node As Node)
+    Public Event NodeCheck(ByVal Node As Node)
     Public Event NodeClick(ByVal Node As Node)
 
     '=========================================================================
@@ -2932,6 +3082,11 @@ Public Class TreeView
     Private m_dblIndentation            As Double
     '--- the nodes in the window are not those in the list at the moment
     Private m_bClearing                 As Boolean
+    Private m_bCheckboxes               As Boolean
+    Private m_bFullRow                  As Boolean
+    Private m_bHotTracking              As Boolean
+    Private m_bSingleSel                As Boolean
+    Private m_bScroll                   As Boolean
     Private m_bClicked                  As Boolean
 
     '=========================================================================
@@ -2974,6 +3129,10 @@ Public Class TreeView
         End If
     End Property
 
+    Public Property Let DropHighlight(ByVal oValue As Node)
+        Set DropHighlight = oValue
+    End Property
+
     Public Property Get ImageList() As Object
         Set ImageList = m_oImages
     End Property
@@ -2981,6 +3140,10 @@ Public Class TreeView
     Public Property Set ImageList(ByVal oValue As Object)
         Set m_oImages = oValue
         m_oImages_ImagesChange
+    End Property
+
+    Public Property Let ImageList(ByVal oValue As Object)
+        Set ImageList = oValue
     End Property
 
     Public Property Get Style() As TreeStyleConstants
@@ -3051,6 +3214,52 @@ Public Class TreeView
         If bValue And Base.frHasWindow() Then
             Call SendMessage(Base.hWnd, TVM_SORTCHILDREN, 0, TVI_ROOT)
         End If
+    End Property
+
+    Public Property Get Checkboxes() As Boolean
+        Checkboxes = m_bCheckboxes
+    End Property
+
+    Public Property Let Checkboxes(ByVal bValue As Boolean)
+        m_bCheckboxes = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get FullRowSelect() As Boolean
+        FullRowSelect = m_bFullRow
+    End Property
+
+    Public Property Let FullRowSelect(ByVal bValue As Boolean)
+        m_bFullRow = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get HotTracking() As Boolean
+        HotTracking = m_bHotTracking
+    End Property
+
+    Public Property Let HotTracking(ByVal bValue As Boolean)
+        m_bHotTracking = bValue
+        Base.frChangeStyle
+    End Property
+
+    '--- only the branch with the selected node is open
+    Public Property Get SingleSel() As Boolean
+        SingleSel = m_bSingleSel
+    End Property
+
+    Public Property Let SingleSel(ByVal bValue As Boolean)
+        m_bSingleSel = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get Scroll() As Boolean
+        Scroll = m_bScroll
+    End Property
+
+    Public Property Let Scroll(ByVal bValue As Boolean)
+        m_bScroll = bValue
+        Base.frChangeStyle
     End Property
 
     '=========================================================================
@@ -3185,6 +3394,45 @@ Public Class TreeView
         Call CopyMemory(ByVal lParam, uInfo, LenB(uInfo))
     End Sub
 
+    Private Sub pvSetState(oNode As Node, ByVal lState As Long, ByVal lMask As Long)
+        Dim uItem           As TVITEM
+
+        uItem.Mask = TVIF_STATE
+        uItem.hItem = oNode.frItem
+        uItem.State = lState
+        uItem.StateMask = lMask
+        Call SendMessage(Base.hWnd, TVM_SETITEM, 0, VarPtr(uItem))
+    End Sub
+
+    Private Function pvIsChecked(oNode As Node) As Boolean
+        Dim uItem           As TVITEM
+
+        uItem.Mask = TVIF_STATE
+        uItem.hItem = oNode.frItem
+        uItem.StateMask = TVIS_STATEIMAGEMASK
+        Call SendMessage(Base.hWnd, TVM_GETITEM, 0, VarPtr(uItem))
+        pvIsChecked = (uItem.State And TVIS_STATEIMAGEMASK) = TVIS_CHECKED
+    End Function
+
+    '--- the colors of the texts
+    Private Function pvAnswerDraw(ByVal lParam As LongPtr) As Long
+        Dim uDraw           As NMLVCUSTOMDRAW
+        Dim oNode           As Node
+
+        '--- only its first members are for a tree
+        Call CopyMemory(uDraw, ByVal lParam, VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw))
+        If uDraw.dwDrawStage = CDDS_PREPAINT Then
+            pvAnswerDraw = CDRF_NOTIFYITEMDRAW
+        ElseIf uDraw.dwDrawStage = CDDS_ITEMPREPAINT And (uDraw.uItemState And CDIS_SELECTED) = 0 Then
+            Set oNode = pvGetObject(uDraw.lItemlParam)
+            If Not oNode Is Nothing Then
+                uDraw.clrText = pvGetColor(IIf(oNode.ForeColor = vbWindowText, Base.ForeColor, oNode.ForeColor))
+                uDraw.clrTextBk = pvGetColor(IIf(oNode.BackColor = vbWindowBackground, Base.BackColor, oNode.BackColor))
+                Call CopyMemory(ByVal lParam, uDraw, VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw))
+            End If
+        End If
+    End Function
+
     Private Sub pvRaiseNodeClick(oNode As Node)
         If Not oNode Is Nothing Then
             RaiseEvent NodeClick(oNode)
@@ -3258,7 +3506,9 @@ Public Class TreeView
         Case ucsLstChanged
             If Not oNode Is Nothing Then
                 sText = oNode.Text
-                uItem.Mask = TVIF_TEXT Or TVIF_IMAGE Or TVIF_SELECTEDIMAGE
+                uItem.Mask = TVIF_TEXT Or TVIF_IMAGE Or TVIF_SELECTEDIMAGE Or TVIF_STATE
+                uItem.State = IIf(oNode.Bold, TVIS_BOLD, 0)
+                uItem.StateMask = TVIS_BOLD
                 uItem.hItem = oNode.frItem
                 uItem.pszText = StrPtr(sText)
                 uItem.iImage = I_IMAGECALLBACK
@@ -3269,6 +3519,10 @@ Public Class TreeView
             Value = (SendMessage(Base.hWnd, TVM_GETNEXTITEM, TVGN_CARET, 0) = oNode.frItem)
         Case ucsLstSetSelected
             Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_CARET, IIf(Value, oNode.frItem, 0))
+        Case ucsLstGetChecked
+            Value = pvIsChecked(oNode)
+        Case ucsLstSetChecked
+            pvSetState oNode, IIf(Value, TVIS_CHECKED, TVIS_CHECKED \ 2), TVIS_STATEIMAGEMASK
         Case ucsLstSetExpanded
             pvExpand oNode
             If oNode.Children > 0 Then
@@ -3303,6 +3557,7 @@ Public Class TreeView
         ClassName = "SysTreeView32"
         Style = Style Or TVS_DISABLEDRAGDROP Or IIf(m_eStyle >= tvwTreelinesText, TVS_HASLINES, 0) Or IIf((m_eStyle And 2) <> 0, TVS_HASBUTTONS, 0)
         Style = Style Or IIf(m_eLineStyle = tvwRootLines, TVS_LINESATROOT, 0) Or IIf(m_eLabelEdit = tvwAutomatic, TVS_EDITLABELS, 0) Or IIf(m_bHideSelection, 0, TVS_SHOWSELALWAYS)
+        Style = Style Or IIf(m_bCheckboxes, TVS_CHECKBOXES, 0) Or IIf(m_bFullRow, TVS_FULLROWSELECT, 0) Or IIf(m_bHotTracking, TVS_TRACKSELECT, 0) Or IIf(m_bSingleSel, TVS_SINGLEEXPAND, 0) Or IIf(m_bScroll, 0, TVS_NOSCROLL)
         If Base.Appearance = cc3D Then
             ExStyle = ExStyle Or WS_EX_CLIENTEDGE
         End If
@@ -3327,6 +3582,8 @@ Public Class TreeView
         Select Case Code
         Case TVN_GETDISPINFO
             pvAnswerImage lParam
+        Case NM_CUSTOMDRAW
+            Result = pvAnswerDraw(lParam)
         Case TVN_SELCHANGED
             Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
             If uChange.Action = TVC_BYMOUSE Or uChange.Action = TVC_BYKEYBOARD Then
@@ -3347,7 +3604,7 @@ Public Class TreeView
         Case NM_CLICK
             '--- a click on the selected node does not change the selection
             If Not m_bClicked Then
-                pvClickSelected
+                Result = Abs(pvClickSelected())
             End If
             m_bClicked = False
             Base.frRaiseClick
@@ -3358,10 +3615,12 @@ Public Class TreeView
         End Select
     End Sub
 
-    Private Sub pvClickSelected()
+    '--- True for a check box, the window does not have to change it any more
+    Private Function pvClickSelected() As Boolean
         Dim lPlace          As Long
         Dim aPlace(0 To 1)  As Integer
         Dim uInfo           As TVHITTESTINFO
+        Dim oNode           As Node
 
         lPlace = GetMessagePos()
         Call CopyMemory(aPlace(0), lPlace, LenB(lPlace))
@@ -3369,10 +3628,18 @@ Public Class TreeView
         uInfo.Point.Y = aPlace(1)
         Call ScreenToClient(Base.hWnd, uInfo.Point)
         Call SendMessage(Base.hWnd, TVM_HITTEST, 0, VarPtr(uInfo))
-        If uInfo.hItem <> 0 And (uInfo.Flags And TVHT_ONITEM) <> 0 Then
-            pvRaiseNodeClick pvGetNode(uInfo.hItem)
+        If uInfo.hItem = 0 Or (uInfo.Flags And TVHT_ONITEM) = 0 Then
+            Exit Function
         End If
-    End Sub
+        Set oNode = pvGetNode(uInfo.hItem)
+        If (uInfo.Flags And TVHT_ONITEMSTATEICON) <> 0 And m_bCheckboxes Then
+            oNode.Checked = Not oNode.Checked
+            pvClickSelected = True
+            RaiseEvent NodeCheck(oNode)
+        Else
+            pvRaiseNodeClick oNode
+        End If
+    End Function
 
     '=========================================================================
     ' Base class events
@@ -3386,6 +3653,7 @@ Public Class TreeView
         Set m_oList = m_oNodes.frList
         m_bHideSelection = True
         m_sSeparator = "\"
+        m_bScroll = True
     End Sub
 End Class
 
@@ -4058,6 +4326,10 @@ Public Class ListView
         If Not oValue Is Nothing Then
             pvSetState oValue.Index, LVIS_DROPHILITED, LVIS_DROPHILITED
         End If
+    End Property
+
+    Public Property Let DropHighlight(ByVal oValue As ListItem)
+        Set DropHighlight = oValue
     End Property
 
     Public Property Get Icons() As Object
@@ -4917,5 +5189,1187 @@ Public Class ListView
         Set m_oColumnList = m_oColumns.frList
         m_bHideSelection = True
         m_bLabelWrap = True
+    End Sub
+End Class
+
+Public Class ButtonMenu
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_bEnabled                  As Boolean
+    Private m_bVisible                  As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+    End Property
+
+    Public Property Get Enabled() As Boolean
+        Enabled = m_bEnabled
+    End Property
+
+    Public Property Let Enabled(ByVal bValue As Boolean)
+        m_bEnabled = bValue
+    End Property
+
+    Public Property Get Visible() As Boolean
+        Visible = m_bVisible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        m_bVisible = bValue
+    End Property
+
+    Public Property Get Parent() As Button
+        Base.frAct Me, ucsLstGetParent, Parent
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(vText As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_bEnabled = True
+        m_bVisible = True
+    End Sub
+End Class
+
+Public Class ButtonMenus
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ButtonMenu
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant) As ButtonMenu
+        Set Add = New ButtonMenu
+        Add.frInit Text
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class Button
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_oMenus                    As ButtonMenus
+    Private WithEvents m_oMenuList      As ItemList
+    Private m_sCaption                  As String
+    Private m_sToolTip                  As String
+    Private m_sDescription              As String
+    Private m_vImage                    As Variant
+    Private m_eStyle                    As ButtonStyleConstants
+    Private m_eValue                    As ValueConstants
+    Private m_bEnabled                  As Boolean
+    Private m_bVisible                  As Boolean
+    Private m_bMixed                    As Boolean
+    '--- in pixels, for placeholders
+    Private m_dblWidth                  As Double
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Caption() As String
+        Attribute Caption.VB_UserMemId = 0
+        Caption = m_sCaption
+    End Property
+
+    Public Property Let Caption(ByVal sValue As String)
+        m_sCaption = sValue
+        pvChange
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = m_sToolTip
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        m_sToolTip = sValue
+    End Property
+
+    Public Property Get Description() As String
+        Description = m_sDescription
+    End Property
+
+    Public Property Let Description(ByVal sValue As String)
+        m_sDescription = sValue
+    End Property
+
+    '--- the number or the key of an image in ImageList
+    Public Property Get Image() As Variant
+        Image = m_vImage
+    End Property
+
+    Public Property Let Image(ByVal vValue As Variant)
+        m_vImage = vValue
+        pvChange
+    End Property
+
+    Public Property Get Style() As ButtonStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As ButtonStyleConstants)
+        m_eStyle = eValue
+        pvChange
+    End Property
+
+    '--- pressed or not
+    Public Property Get Value() As ValueConstants
+        Value = m_eValue
+    End Property
+
+    Public Property Let Value(ByVal eValue As ValueConstants)
+        m_eValue = eValue
+        Base.frAct Me, ucsLstSetSelected, eValue
+    End Property
+
+    Public Property Get Enabled() As Boolean
+        Enabled = m_bEnabled
+    End Property
+
+    Public Property Let Enabled(ByVal bValue As Boolean)
+        m_bEnabled = bValue
+        Base.frAct Me, ucsLstSetChecked, bValue
+    End Property
+
+    Public Property Get Visible() As Boolean
+        Visible = m_bVisible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        m_bVisible = bValue
+        pvChange
+    End Property
+
+    Public Property Get MixedState() As Boolean
+        MixedState = m_bMixed
+    End Property
+
+    Public Property Let MixedState(ByVal bValue As Boolean)
+        m_bMixed = bValue
+        Base.frAct Me, ucsLstSetChecked, bValue
+    End Property
+
+    Public Property Get ButtonMenus() As ButtonMenus
+        Set ButtonMenus = m_oMenus
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.frAsk(Me, ucsLstGetLeft, 0!)
+    End Property
+
+    Public Property Get Top() As Single
+        Top = Base.frAsk(Me, ucsLstGetTop, 0!)
+    End Property
+
+    Public Property Get Height() As Single
+        Height = Base.frAsk(Me, ucsLstGetHeight, 0!)
+    End Property
+
+    Public Property Get Width() As Single
+        Width = Base.frAsk(Me, ucsLstGetWidth, 0!)
+    End Property
+
+    '--- only placeholders have their own width
+    Public Property Let Width(ByVal sngValue As Single)
+        Base.frAct Me, ucsLstSetWidth, sngValue
+    End Property
+
+    Friend Property Get frWidth() As Double
+        frWidth = m_dblWidth
+    End Property
+
+    Friend Property Let frWidth(ByVal dblValue As Double)
+        m_dblWidth = dblValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvChange()
+        Base.frAct Me, ucsLstChanged, Empty
+    End Sub
+
+    '--- the user has pressed it
+    Friend Sub frSetValue(ByVal eValue As ValueConstants)
+        m_eValue = eValue
+    End Sub
+
+    Friend Sub frInit(vCaption As Variant, vStyle As Variant, vImage As Variant)
+        If Not IsMissing(vCaption) Then
+            m_sCaption = vCaption
+        End If
+        If Not IsMissing(vStyle) Then
+            m_eStyle = vStyle
+        End If
+        If Not IsMissing(vImage) Then
+            m_vImage = vImage
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oMenuList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        If Action = ucsLstGetParent Then
+            Set Value = Me
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        Set m_oMenus = New ButtonMenus
+        Set m_oMenuList = m_oMenus.frList
+        m_bEnabled = True
+        m_bVisible = True
+    End Sub
+End Class
+
+Public Class Buttons
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As Button
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Caption As Variant, Optional ByVal Style As Variant, Optional ByVal Image As Variant) As Button
+        Set Add = New Button
+        Add.frInit Caption, Style, Image
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class Toolbar
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event ButtonClick(ByVal Button As Button)
+    Public Event ButtonDropDown(ByVal Button As Button)
+    Public Event ButtonMenuClick(ByVal ButtonMenu As ButtonMenu)
+    Public Event Change()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oButtons                  As Buttons
+    Private WithEvents m_oList          As ItemList
+    Private WithEvents m_oImages        As ImageList
+    Private WithEvents m_oHotImages     As ImageList
+    Private WithEvents m_oDisabledImages As ImageList
+    Private m_eStyle                    As ToolbarStyleConstants
+    Private m_eTextAlignment            As ToolbarTextAlignConstants
+    Private m_bShowTips                 As Boolean
+    Private m_bWrappable                As Boolean
+    Private m_bAllowCustomize           As Boolean
+    '--- in pixels
+    Private m_dblButtonWidth            As Double
+    Private m_dblButtonHeight           As Double
+    Private m_lCount                    As Long
+    '--- the tip reads it after the event is over
+    Private m_sTip                      As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Buttons() As Buttons
+        Base.Use
+        Set Buttons = m_oButtons
+    End Property
+
+    Public Property Get ImageList() As Object
+        Set ImageList = m_oImages
+    End Property
+
+    Public Property Set ImageList(ByVal oValue As Object)
+        Set m_oImages = oValue
+        pvUpdate
+    End Property
+
+    Public Property Let ImageList(ByVal oValue As Object)
+        Set ImageList = oValue
+    End Property
+
+    Public Property Get HotImageList() As Object
+        Set HotImageList = m_oHotImages
+    End Property
+
+    Public Property Set HotImageList(ByVal oValue As Object)
+        Set m_oHotImages = oValue
+        pvUpdate
+    End Property
+
+    Public Property Let HotImageList(ByVal oValue As Object)
+        Set HotImageList = oValue
+    End Property
+
+    Public Property Get DisabledImageList() As Object
+        Set DisabledImageList = m_oDisabledImages
+    End Property
+
+    Public Property Set DisabledImageList(ByVal oValue As Object)
+        Set m_oDisabledImages = oValue
+        pvUpdate
+    End Property
+
+    Public Property Let DisabledImageList(ByVal oValue As Object)
+        Set DisabledImageList = oValue
+    End Property
+
+    Public Property Get Style() As ToolbarStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As ToolbarStyleConstants)
+        m_eStyle = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get TextAlignment() As ToolbarTextAlignConstants
+        TextAlignment = m_eTextAlignment
+    End Property
+
+    Public Property Let TextAlignment(ByVal eValue As ToolbarTextAlignConstants)
+        m_eTextAlignment = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get Wrappable() As Boolean
+        Wrappable = m_bWrappable
+    End Property
+
+    Public Property Let Wrappable(ByVal bValue As Boolean)
+        m_bWrappable = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get ShowTips() As Boolean
+        ShowTips = m_bShowTips
+    End Property
+
+    Public Property Let ShowTips(ByVal bValue As Boolean)
+        m_bShowTips = bValue
+    End Property
+
+    '--- the window for changing the buttons is not there
+    Public Property Get AllowCustomize() As Boolean
+        AllowCustomize = m_bAllowCustomize
+    End Property
+
+    Public Property Let AllowCustomize(ByVal bValue As Boolean)
+        m_bAllowCustomize = bValue
+    End Property
+
+    '--- the buttons get wider for their texts
+    Public Property Get ButtonWidth() As Single
+        ButtonWidth = Base.frToUnitsX(pvGetSize(False))
+    End Property
+
+    Public Property Let ButtonWidth(ByVal sngValue As Single)
+        m_dblButtonWidth = Base.frFromUnitsX(sngValue)
+        pvUpdate
+    End Property
+
+    Public Property Get ButtonHeight() As Single
+        ButtonHeight = Base.frToUnitsY(pvGetSize(True))
+    End Property
+
+    Public Property Let ButtonHeight(ByVal sngValue As Single)
+        m_dblButtonHeight = Base.frFromUnitsY(sngValue)
+        pvUpdate
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Function pvGetSize(ByVal bHeight As Boolean) As Long
+        Dim lSize           As Long
+
+        lSize = IIf(bHeight, m_dblButtonHeight, m_dblButtonWidth)
+        If Base.frHasWindow() Then
+            lSize = CLng(SendMessage(Base.hWnd, TB_GETBUTTONSIZE, 0, 0))
+            lSize = IIf(bHeight, lSize \ &H10000, lSize And &HFFFF&)
+        End If
+        pvGetSize = lSize
+    End Function
+
+    Private Sub pvUpdate()
+        Dim oButton         As Button
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+
+        If Not Base.frHasWindow() Then
+            Exit Sub
+        End If
+        Do While m_lCount > 0
+            m_lCount = m_lCount - 1
+            Call SendMessage(Base.hWnd, TB_DELETEBUTTON, m_lCount, 0)
+        Loop
+        If m_oImages Is Nothing Then
+            Call SendMessage(Base.hWnd, TB_SETBITMAPSIZE, 0, 0)
+        End If
+        Call SendMessage(Base.hWnd, TB_SETIMAGELIST, 0, pvGetImageHandle(m_oImages))
+        Call SendMessage(Base.hWnd, TB_SETHOTIMAGELIST, 0, pvGetImageHandle(m_oHotImages))
+        Call SendMessage(Base.hWnd, TB_SETDISABLEDIMAGELIST, 0, pvGetImageHandle(m_oDisabledImages))
+        For Each oButton In m_oButtons
+            pvInsert oButton
+        Next
+        lWidth = IIf(m_dblButtonWidth > pvGetSize(False), m_dblButtonWidth, pvGetSize(False))
+        lHeight = IIf(m_dblButtonHeight > pvGetSize(True), m_dblButtonHeight, pvGetSize(True))
+        Call SendMessage(Base.hWnd, TB_SETBUTTONSIZE, 0, lHeight * &H10000 + lWidth)
+        Call SendMessage(Base.hWnd, TB_AUTOSIZE, 0, 0)
+        pvFitHeight
+        Base.frChange
+    End Sub
+
+    Private Sub pvInsert(oButton As Button)
+        Dim uButton         As TBBUTTON
+        Dim sText           As String
+        Dim lStyle          As Long
+
+        uButton.idCommand = oButton.Index
+        lStyle = Choose(oButton.Style + 1, TBSTYLE_BUTTON, TBSTYLE_CHECK, TBSTYLE_CHECKGROUP, TBSTYLE_SEP, TBSTYLE_SEP, TBSTYLE_DROPDOWN)
+        '--- the style is in the second byte
+        uButton.StateAndStyle = pvGetState(oButton) Or lStyle * &H100
+        If lStyle = TBSTYLE_SEP Then
+            uButton.iBitmap = IIf(oButton.Style = tbrPlaceholder And oButton.frWidth > 0, oButton.frWidth, LNG_SEPARATOR_WIDTH)
+        Else
+            uButton.iBitmap = pvFindImage(m_oImages, oButton.Image)
+            If uButton.iBitmap < 0 Then
+                uButton.iBitmap = I_IMAGENONE
+            End If
+            sText = oButton.Caption
+            If LenB(sText) <> 0 Then
+                uButton.iString = StrPtr(sText)
+            End If
+        End If
+        Call SendMessage(Base.hWnd, TB_INSERTBUTTON, m_lCount, VarPtr(uButton))
+        m_lCount = m_lCount + 1
+    End Sub
+
+    Private Function pvGetState(oButton As Button) As Long
+        pvGetState = IIf(oButton.Enabled, TBSTATE_ENABLED, 0) Or IIf(oButton.Visible, 0, TBSTATE_HIDDEN) Or IIf(oButton.MixedState, TBSTATE_INDETERMINATE, 0) Or IIf(oButton.Value = tbrPressed, TBSTATE_CHECKED, 0)
+        If m_bWrappable And pvIsLineEnd(oButton.Index) Then
+            pvGetState = pvGetState Or TBSTATE_WRAP
+        End If
+    End Function
+
+    '--- the window knows where its lines end
+    Private Function pvIsLineEnd(ByVal lIndex As Long) As Boolean
+        If lIndex <= m_lCount Then
+            pvIsLineEnd = (SendMessage(Base.hWnd, TB_GETSTATE, lIndex, 0) And TBSTATE_WRAP) <> 0
+        End If
+    End Function
+
+    Private Sub pvSetState(oButton As Button)
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TB_SETSTATE, oButton.Index, pvGetState(oButton))
+        End If
+    End Sub
+
+    '--- a pressed button of a group releases the others
+    Private Sub pvReadValues()
+        Dim oButton         As Button
+
+        For Each oButton In m_oButtons
+            If oButton.Style = tbrCheck Or oButton.Style = tbrButtonGroup Then
+                oButton.frSetValue IIf(SendMessage(Base.hWnd, TB_ISBUTTONCHECKED, oButton.Index, 0) <> 0, tbrPressed, tbrUnpressed)
+            End If
+        Next
+    End Sub
+
+    '--- at an edge of the form the height is that of the buttons
+    Private Sub pvFitHeight()
+        Dim uRect           As RECT
+        Dim lHeight         As Long
+
+        If m_lCount = 0 Or (Base.Align <> vbAlignTop And Base.Align <> vbAlignBottom) Then
+            Exit Sub
+        End If
+        Call SendMessage(Base.hWnd, TB_GETITEMRECT, m_lCount - 1, VarPtr(uRect))
+        lHeight = uRect.Bottom + IIf(m_eStyle = tbrFlat, 2, 4)
+        If uRect.Bottom > 0 And lHeight <> Base.frHeight Then
+            Base.Height = Base.frToUnitsY(lHeight)
+        End If
+    End Sub
+
+    Private Function pvGetRect(ByVal lIndex As Long) As RECT
+        Call SendMessage(Base.hWnd, TB_GETITEMRECT, lIndex - 1, VarPtr(pvGetRect))
+    End Function
+
+    Private Sub pvDropDown(oButton As Button)
+        Dim oMenu           As ButtonMenu
+        Dim hMenu           As LongPtr
+        Dim uPoint          As POINTAPI
+        Dim lItem           As Long
+
+        RaiseEvent ButtonDropDown(oButton)
+        If oButton.ButtonMenus.Count = 0 Then
+            Exit Sub
+        End If
+        hMenu = CreatePopupMenu()
+        For Each oMenu In oButton.ButtonMenus
+            If oMenu.Visible Then
+                If oMenu.Text = "-" Then
+                    Call AppendMenu(hMenu, MF_SEPARATOR, 0, vbNullString)
+                Else
+                    Call AppendMenu(hMenu, IIf(oMenu.Enabled, 0, MF_GRAYED), oMenu.Index, oMenu.Text)
+                End If
+            End If
+        Next
+        uPoint.X = pvGetRect(oButton.Index).Left
+        uPoint.Y = pvGetRect(oButton.Index).Bottom
+        Call ClientToScreen(Base.hWnd, uPoint)
+        lItem = TrackPopupMenu(hMenu, TPM_RETURNCMD, uPoint.X, uPoint.Y, 0, Base.hWnd, 0)
+        Call DestroyMenu(hMenu)
+        If lItem > 0 Then
+            RaiseEvent ButtonMenuClick(oButton.ButtonMenus.Item(lItem))
+        End If
+    End Sub
+
+    Private Sub pvAnswerTip(ByVal lParam As LongPtr)
+        Dim uTip            As NMTTDISPINFO
+
+        If m_bShowTips Then
+            Call CopyMemory(uTip, ByVal lParam, LenB(uTip))
+            If pvIsIn(CLng(uTip.Header.idFrom), 1, m_oButtons.Count) Then
+                m_sTip = m_oButtons.Item(CLng(uTip.Header.idFrom)).ToolTipText
+                uTip.lpszText = StrPtr(m_sTip)
+                Call CopyMemory(ByVal lParam, uTip, LenB(uTip))
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oImages_ImagesChange()
+        pvUpdate
+    End Sub
+
+    Private Sub m_oHotImages_ImagesChange()
+        pvUpdate
+    End Sub
+
+    Private Sub m_oDisabledImages_ImagesChange()
+        pvUpdate
+    End Sub
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oButton         As Button
+
+        If Not oItem Is Nothing Then
+            Set oButton = oItem
+        End If
+        Select Case Action
+        Case ucsLstAdded, ucsLstChanged, ucsLstCleared
+            pvUpdate
+        Case ucsLstSetSelected
+            If Base.frHasWindow() Then
+                Call SendMessage(Base.hWnd, TB_CHECKBUTTON, oButton.Index, Abs(Value = tbrPressed))
+                pvReadValues
+            End If
+        Case ucsLstSetChecked
+            pvSetState oButton
+        Case ucsLstSetWidth
+            oButton.frWidth = Base.frFromUnitsX(Value)
+            If oButton.Style = tbrPlaceholder Then
+                pvUpdate
+            End If
+        Case ucsLstGetLeft
+            Value = CSng(Base.frToUnitsX(pvGetRect(oButton.Index).Left))
+        Case ucsLstGetTop
+            Value = CSng(Base.frToUnitsY(pvGetRect(oButton.Index).Top))
+        Case ucsLstGetWidth
+            Value = CSng(Base.frToUnitsX(pvGetRect(oButton.Index).Right - pvGetRect(oButton.Index).Left))
+        Case ucsLstGetHeight
+            Value = CSng(Base.frToUnitsY(pvGetRect(oButton.Index).Bottom - pvGetRect(oButton.Index).Top))
+        End Select
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "ToolbarWindow32"
+        Style = Style Or WS_CLIPCHILDREN Or CCS_NORESIZE Or CCS_NOPARENTALIGN Or CCS_NODIVIDER Or TBSTYLE_TOOLTIPS
+        Style = Style Or IIf(m_eStyle = tbrFlat, TBSTYLE_FLAT, 0) Or IIf(m_eTextAlignment = tbrTextAlignRight, TBSTYLE_LIST, 0) Or IIf(m_bWrappable, TBSTYLE_WRAPABLE, 0)
+        If Base.BorderStyle = ccFixedSingle Then
+            Style = Style Or WS_BORDER
+        End If
+        If Not Base.frHasWindow() Then
+            m_lCount = 0
+        End If
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim uButton         As TBBUTTON
+
+        Call SendMessage(Base.hWnd, TB_BUTTONSTRUCTSIZE, LenB(uButton), 0)
+        Call SendMessage(Base.hWnd, TB_SETEXTENDEDSTYLE, 0, TBSTYLE_EX_DRAWDDARROWS)
+        pvUpdate
+    End Sub
+
+    '--- at first Result is wParam of WM_COMMAND
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uButton         As NMTOOLBAR
+        Dim lIndex          As Long
+
+        If Message = WM_COMMAND Then
+            lIndex = CLng(Result And &HFFFF&)
+            If pvIsIn(lIndex, 1, m_oButtons.Count) Then
+                pvReadValues
+                RaiseEvent ButtonClick(m_oButtons.Item(lIndex))
+            End If
+        ElseIf Message = WM_NOTIFY And Code = TBN_DROPDOWN Then
+            Call CopyMemory(uButton, ByVal lParam, LenB(uButton))
+            pvDropDown m_oButtons.Item(uButton.iItem)
+        ElseIf Message = WM_NOTIFY And Code = TTN_GETDISPINFO Then
+            pvAnswerTip lParam
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, ClicksOnUp:=True
+        Set m_oButtons = New Buttons
+        Set m_oList = m_oButtons.frList
+        m_bShowTips = True
+        m_bWrappable = True
+        m_bAllowCustomize = True
+    End Sub
+End Class
+
+Public Class ComboItem
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_vImage                    As Variant
+    Private m_vSelImage                 As Variant
+    Private m_lIndentation              As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        pvChange
+    End Property
+
+    '--- the number or the key of an image in ImageList
+    Public Property Get Image() As Variant
+        Image = m_vImage
+    End Property
+
+    Public Property Let Image(ByVal vValue As Variant)
+        m_vImage = vValue
+        pvChange
+    End Property
+
+    Public Property Get SelImage() As Variant
+        SelImage = m_vSelImage
+    End Property
+
+    Public Property Let SelImage(ByVal vValue As Variant)
+        m_vSelImage = vValue
+        pvChange
+    End Property
+
+    '--- 10 pixels each
+    Public Property Get Indentation() As Integer
+        Indentation = m_lIndentation
+    End Property
+
+    Public Property Let Indentation(ByVal nValue As Integer)
+        m_lIndentation = nValue
+        pvChange
+    End Property
+
+    Public Property Get Selected() As Boolean
+        Selected = Base.frAsk(Me, ucsLstGetSelected, False)
+    End Property
+
+    Public Property Let Selected(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetSelected, bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvChange()
+        Base.frAct Me, ucsLstChanged, Empty
+    End Sub
+
+    Friend Sub frInit(vText As Variant, vImage As Variant, vSelImage As Variant, vIndentation As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        If Not IsMissing(vImage) Then
+            m_vImage = vImage
+        End If
+        If Not IsMissing(vSelImage) Then
+            m_vSelImage = vSelImage
+        End If
+        If Not IsMissing(vIndentation) Then
+            m_lIndentation = vIndentation
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+    End Sub
+End Class
+
+Public Class ComboItems
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ComboItem
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Image As Variant, Optional ByVal SelImage As Variant, Optional ByVal Indentation As Variant) As ComboItem
+        Set Add = New ComboItem
+        Add.frInit Text, Image, SelImage, Indentation
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class ImageCombo
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+    Public Event Dropdown()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oItems                    As ComboItems
+    Private WithEvents m_oList          As ItemList
+    Private WithEvents m_oImages        As ImageList
+    Private m_eStyle                    As ImageComboStyleConstants
+    Private m_sText                     As String
+    Private m_bLocked                   As Boolean
+    Private m_lIndentation              As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get ComboItems() As ComboItems
+        Base.Use
+        Set ComboItems = m_oItems
+    End Property
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Base.Use
+        If Base.frHasWindow() Then
+            Text = Base.frGetText()
+        Else
+            Text = m_sText
+        End If
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        Base.Use
+        m_sText = sValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, CB_SETCURSEL, -1, 0)
+            Base.frSetText sValue
+        End If
+    End Property
+
+    Public Property Get SelectedItem() As ComboItem
+        Dim lItem           As Long
+
+        If Base.frHasWindow() Then
+            lItem = CLng(SendMessage(Base.hWnd, CB_GETCURSEL, 0, 0))
+            If lItem >= 0 Then
+                Set SelectedItem = m_oItems.Item(lItem + 1)
+            End If
+        End If
+    End Property
+
+    Public Property Set SelectedItem(ByVal oValue As ComboItem)
+        If oValue Is Nothing Then
+            Call SendMessage(Base.hWnd, CB_SETCURSEL, -1, 0)
+        Else
+            Call SendMessage(Base.hWnd, CB_SETCURSEL, oValue.Index - 1, 0)
+        End If
+    End Property
+
+    Public Property Let SelectedItem(ByVal vValue As Variant)
+        Set SelectedItem = m_oItems.Item(vValue)
+    End Property
+
+    Public Property Get ImageList() As Object
+        Set ImageList = m_oImages
+    End Property
+
+    Public Property Set ImageList(ByVal oValue As Object)
+        Set m_oImages = oValue
+        pvUpdate
+    End Property
+
+    Public Property Let ImageList(ByVal oValue As Object)
+        Set ImageList = oValue
+    End Property
+
+    Public Property Get Style() As ImageComboStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As ImageComboStyleConstants)
+        m_eStyle = eValue
+    End Property
+
+    Public Property Get Indentation() As Integer
+        Indentation = m_lIndentation
+    End Property
+
+    Public Property Let Indentation(ByVal nValue As Integer)
+        m_lIndentation = nValue
+        Base.frChange
+    End Property
+
+    '--- the user cannot change the text
+    Public Property Get Locked() As Boolean
+        Locked = m_bLocked
+    End Property
+
+    Public Property Let Locked(ByVal bValue As Boolean)
+        m_bLocked = bValue
+        pvUpdateLocked
+    End Property
+
+    Public Property Get SelStart() As Long
+        SelStart = CLng(SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0) And &HFFFF&)
+    End Property
+
+    Public Property Let SelStart(ByVal lValue As Long)
+        Call SendMessage(Base.hWnd, CB_SETEDITSEL, 0, lValue * &H10001)
+    End Property
+
+    Public Property Get SelLength() As Long
+        SelLength = CLng(SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0) \ &H10000) - SelStart
+    End Property
+
+    Public Property Let SelLength(ByVal lValue As Long)
+        Call SendMessage(Base.hWnd, CB_SETEDITSEL, 0, (SelStart + lValue) * &H10000 + SelStart)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvUpdateLocked()
+        If Base.frHasWindow() Then
+            Call SendMessage(FindWindowEx(Base.hWnd, 0, "Edit", 0), EM_SETREADONLY, Abs(m_bLocked), 0)
+        End If
+    End Sub
+
+    Private Sub pvUpdate()
+        Dim lHeight         As Long
+
+        If Base.frHasWindow() Then
+            lHeight = LNG_COMBO_HEIGHT
+            If Not m_oImages Is Nothing Then
+                If m_oImages.ImageHeight + 1 > lHeight Then
+                    lHeight = m_oImages.ImageHeight + 1
+                End If
+            End If
+            Call SendMessage(Base.hWnd, CB_SETITEMHEIGHT, 0, lHeight)
+            Call SendMessage(Base.hWnd, CB_SETITEMHEIGHT, -1, lHeight)
+            Base.frChange
+        End If
+    End Sub
+
+    Private Sub pvInsert(oItem As ComboItem)
+        Dim sText           As String
+
+        sText = oItem.Text
+        Call SendMessage(Base.hWnd, CB_INSERTSTRING, oItem.Index - 1, StrPtr(sText))
+    End Sub
+
+    Private Sub pvDrawItem(ByVal lParam As LongPtr)
+        Dim uDraw           As DRAWITEMSTRUCT
+        Dim oItem           As ComboItem
+        Dim bSelected       As Boolean
+        Dim lImage          As Long
+        Dim sText           As String
+
+        Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+        bSelected = (uDraw.itemState And ODS_SELECTED) <> 0
+        Call SetDCBrushColor(uDraw.hDC, pvGetColor(IIf(bSelected, vbHighlight, Base.BackColor)))
+        Call FillRect(uDraw.hDC, uDraw.rcItem, GetStockObject(DC_BRUSH))
+        If pvIsIn(uDraw.itemID, 0, m_oItems.Count - 1) Then
+            Set oItem = m_oItems.Item(uDraw.itemID + 1)
+            uDraw.rcItem.Left = uDraw.rcItem.Left + 2 + LNG_INDENTATION * oItem.Indentation
+            If Not m_oImages Is Nothing Then
+                lImage = pvFindImage(m_oImages, oItem.SelImage)
+                If lImage < 0 Or Not bSelected Then
+                    lImage = pvFindImage(m_oImages, oItem.Image)
+                End If
+                If lImage >= 0 Then
+                    Call ImageList_Draw(m_oImages.hImageList, lImage, uDraw.hDC, uDraw.rcItem.Left, (uDraw.rcItem.Top + uDraw.rcItem.Bottom - m_oImages.ImageHeight) \ 2, 1)
+                End If
+                uDraw.rcItem.Left = uDraw.rcItem.Left + m_oImages.ImageWidth + 4
+            End If
+            sText = oItem.Text
+            Call SetBkMode(uDraw.hDC, TRANSPARENT)
+            Call SetTextColor(uDraw.hDC, pvGetColor(IIf(bSelected, vbHighlightText, Base.ForeColor)))
+            Call DrawText(uDraw.hDC, sText, Len(sText), uDraw.rcItem, DT_VCENTER Or DT_SINGLELINE Or DT_NOPREFIX)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oImages_ImagesChange()
+        pvUpdate
+    End Sub
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oComboItem      As ComboItem
+        Dim lSelected       As Long
+
+        If Not oItem Is Nothing Then
+            Set oComboItem = oItem
+        End If
+        Select Case Action
+        Case ucsLstAdded
+            '--- the window has the selected item, so it has to be there
+            If Base.hWnd <> 0 Then
+                pvInsert oComboItem
+            End If
+        Case ucsLstRemoving
+            Call SendMessage(Base.hWnd, CB_DELETESTRING, oComboItem.Index - 1, 0)
+        Case ucsLstCleared
+            Call SendMessage(Base.hWnd, CB_RESETCONTENT, 0, 0)
+        Case ucsLstChanged
+            If Not oComboItem Is Nothing Then
+                lSelected = CLng(SendMessage(Base.hWnd, CB_GETCURSEL, 0, 0))
+                Call SendMessage(Base.hWnd, CB_DELETESTRING, oComboItem.Index - 1, 0)
+                pvInsert oComboItem
+                Call SendMessage(Base.hWnd, CB_SETCURSEL, lSelected, 0)
+            End If
+        Case ucsLstGetSelected
+            Value = (SendMessage(Base.hWnd, CB_GETCURSEL, 0, 0) = oComboItem.Index - 1)
+        Case ucsLstSetSelected
+            Call SendMessage(Base.hWnd, CB_SETCURSEL, IIf(Value, oComboItem.Index - 1, -1), 0)
+        End Select
+    End Sub
+
+    '--- the height is that of the control with its open list
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "COMBOBOX"
+        Style = Style Or WS_VSCROLL Or Choose(m_eStyle + 1, CBS_DROPDOWN, CBS_SIMPLE, CBS_DROPDOWNLIST) Or CBS_AUTOHSCROLL Or CBS_OWNERDRAWFIXED Or CBS_HASSTRINGS
+        If m_eStyle <> ImgCboSimpleCombo And Base.frHeight < LNG_LIST_HEIGHT Then
+            Base.frSetSize Base.frWidth, Base.frHeight + LNG_LIST_HEIGHT
+        End If
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim uRect           As RECT
+
+        pvUpdate
+        pvUpdateLocked
+        If m_eStyle <> ImgCboDropdownList Then
+            Base.frSetText m_sText
+        End If
+        If m_eStyle <> ImgCboSimpleCombo Then
+            Call GetWindowRect(Base.hWnd, uRect)
+            Base.frSetSize uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
+        End If
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        If Message = WM_DRAWITEM Then
+            pvDrawItem lParam
+        ElseIf Message = WM_COMMAND Then
+            Select Case Code
+            Case CBN_SELCHANGE
+                Base.frRaiseClick
+            Case CBN_EDITCHANGE
+                RaiseEvent Change
+            Case CBN_DROPDOWN
+                RaiseEvent Dropdown
+            End Select
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True
+        Set m_oItems = New ComboItems
+        Set m_oList = m_oItems.frList
     End Sub
 End Class
