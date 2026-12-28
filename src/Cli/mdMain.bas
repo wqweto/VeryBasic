@@ -149,7 +149,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
 #If Win64 Then
             cArgs.Remove 1
 #Else
-            If Not RunOnX64(pvGetCommandLine(), pvRunCommand) Then
+            If Not RunOtherPlatform(pvGetCommandLine(), pvRunCommand) Then
                 pvRunCommand = ucsExtFailed
             End If
             Exit Function
@@ -171,6 +171,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtUsage
             Exit Function
         End If
+#If Win64 Then
+        If uOptions.IsNative And LenB(uOptions.CodeFile) = 0 And IsBuiltInCompiler(uOptions.Compiler) Then
+            If Not RunOtherPlatform(pvGetCommandLine() & " --x64", pvRunCommand) Then
+                pvRunCommand = ucsExtFailed
+            End If
+            Exit Function
+        End If
+#End If
     End If
     If sCommand = "fmt" Then
         bOption = pvTakeOption(cArgs, "--check")

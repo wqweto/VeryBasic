@@ -107,6 +107,11 @@ End Type
 ' Functions
 '=========================================================================
 
+'--- the one that comes with veb is a DLL of 32 bits
+Public Function IsBuiltInCompiler(sCompiler As String) As Boolean
+    IsBuiltInCompiler = (LenB(sCompiler) = 0 Or LCase$(sCompiler) = STR_BUILT_IN)
+End Function
+
 '--- Compiler is a name, a path or empty for the one that comes with veb. Text has the errors
 Public Function CompileCode(baCode() As Byte, sCompiler As String, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
     Dim aCompilers()    As UcsCompilerType
@@ -114,7 +119,7 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, ByVal bX64 As
     Dim sExe            As String
     Dim sFile           As String
 
-    If LenB(sCompiler) = 0 Or LCase$(sCompiler) = STR_BUILT_IN Then
+    If IsBuiltInCompiler(sCompiler) Then
         CompileCode = pvRunBuiltIn(baCode, bX64, sObject, sText)
         Exit Function
     End If

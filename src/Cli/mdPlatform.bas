@@ -3,7 +3,9 @@ Attribute VB_Name = "mdPlatform"
 '
 ' VeryBasic
 '
-' veb run --x64: a program of 64 bits needs veb-x64.exe, beside this one
+' veb run --x64: a program of 64 bits needs veb-x64.exe, beside this one.
+' veb-x64 build --native: the C compiler that comes with veb is a DLL of 32
+' bits, so veb.exe has to build the program
 '
 '=========================================================================
 Option Explicit
@@ -60,15 +62,20 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+#If Win64 Then
+Private Const STR_PROGRAM               As String = "veb.exe"
+Private Const STR_ERR_START             As String = "error: --native needs '%1'"
+#Else
 Private Const STR_PROGRAM               As String = "veb-x64.exe"
 Private Const STR_ERR_START             As String = "error: --x64 needs 64-bit Windows and '%1'"
+#End If
 
 '=========================================================================
 ' Functions
 '=========================================================================
 
 '--- in the same console and until it ends. The arguments are as they have come from the command line
-Public Function RunOnX64(sArguments As String, lExitCode As Long) As Boolean
+Public Function RunOtherPlatform(sArguments As String, lExitCode As Long) As Boolean
     Dim sExe            As String
     Dim sCommand        As String
     Dim uStartup        As STARTUPINFO
@@ -91,5 +98,5 @@ Public Function RunOnX64(sArguments As String, lExitCode As Long) As Boolean
     Call WaitForSingleObject(uProcess.hProcess, INFINITE)
     Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
     Call CloseHandle(uProcess.hProcess)
-    RunOnX64 = True
+    RunOtherPlatform = True
 End Function
