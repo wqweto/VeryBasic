@@ -64,3 +64,4 @@
 - tests of built files - `test\check-build.ps1`, extra ones in `test/build`, with `-Compiler vs` as native code; DLL used from VB6 - `test\check-library.ps1`, `test/library`
 - fast calls from the VM to compiled procedures - `src/Stub/cCompiled.cls`, `vb_object` in `src/Native/native.h`; calls of `Collection` - `mdLateCalls.pvCallCollection`, `vb_collection` in `native.h`
 - `veb build --native`: C code from bytecode - `src/Core/mdNativeCode.bas`, `GenerateNativeCode`, header of the C code - `src/Native/native.h`; finding and running C compilers - `src/Core/mdCompilers.bas`; ELF object files of TCC - `src/Core/mdElf.bas`; what the C code calls in the VM - `mdVm.pvStartCompiled`, `ExecuteCompiled`
+- runtime without msvbvm60.dll, the functions OwnXxx that replace the ones of VB6 - `src/Runtime/mdOwn*.bas`
