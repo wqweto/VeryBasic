@@ -15,3 +15,4 @@ src/Native/*.h text eol=crlf
 third_party/tinycc/** -text
 *.c text eol=lf
 *.ico binary
+*.frx binary

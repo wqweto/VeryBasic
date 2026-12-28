@@ -25,6 +25,7 @@
 - forms and controls (`Form`, `UserControl`, `TextBox` and so on) - `src/Std/Forms.veb`: what they have in common and window messages - `ControlBase`, `pvWindowProc`; drawing - `Surface`, printing - `Printer`; dragging - `Drag` in `ControlBase`; tests - `test/lang/form-*.veb`
 - controls of comctl32.ocx (`TreeView`, `TabStrip`, `StatusBar` and so on) - `src/Std/ComctlLib.veb`, lists of tabs, panels and nodes - `ItemList`; compared with VB6 through `test/import/tools.vbp`
 - `CommonDialog` of comdlg32.ocx - `src/Std/MSComDlg.veb`; compared with VB6 through `test/import/dialogs.vbp`, `mdDialogs.bas` answers the dialogs
+- `RichTextBox` of richtx32.ocx - `src/Std/RichTextLib.veb`; compared with VB6 through `test/import/richtext.vbp`
 - which file of the standard library stands for an OCX - `STR_CONTROL_FILES` in `src/Cli/mdProjectImport.bas`, `STR_LIBRARIES` in `src/Cli/mdFormImport.bas`, `src/Core/library.veb`
 - Core source as one `.veb` program, checked with veb - `build\convert-core.ps1`, result in `bin\core`, start file `mdMain.veb`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`

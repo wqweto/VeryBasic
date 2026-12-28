@@ -15,12 +15,12 @@ DefObj A-Z
 '=========================================================================
 
 '--- the library of a control in the file and the file of the standard library with its class
-Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|mscomdlg=mscomdlg|"
-Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomdlg"
+Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|mscomdlg=mscomdlg|richtextlib=richtextlib|"
+Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomdlg richtextlib"
 '--- a group with items: the collection and the class of its items
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
 '--- names of properties that are different in the file
-Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|"
+Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|readonly=Locked|"
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
 '--- in 1/100 of a millimeter, not in twips
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
@@ -436,16 +436,14 @@ Private Sub pvWriteNewControl(ByVal lControl As Long)
                 pvAddCode 0, "ReDim " & pvQuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
             End If
         End If
-        sText = pvGetVariable(lControl)
-        pvAddCode 0, "Set " & sText & " = New " & .ClassName
-        sText = m_sBase & ".AddControl " & sText & ", """ & .Name & """"
+        sText = "Set " & pvGetVariable(lControl) & " = " & m_sBase & ".AddControl(New " & .ClassName & ", """ & .Name & """"
         If .Parent <> 1 Then
             sText = sText & ", " & pvGetVariable(.Parent)
         End If
         If .Index <> LNG_NO_INDEX Then
             sText = sText & ", Index:=" & .Index
         End If
-        pvAddCode 0, sText
+        pvAddCode 0, sText & ")"
     End With
 End Sub
 
@@ -680,6 +678,13 @@ Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional By
         If pvIsData(.Value) Then
             If Not pvFindData(lProperty, lOffset) Then
                 Exit Sub
+            ElseIf Left$(.Value, 1) = "$" Then
+                '--- a text whose size has 4 bytes
+                If pvDecodeText(lOffset + 4, pvReadNumber(lOffset, 4), sText) Then
+                    pvAddCode Indent, sTarget & pvGetTextConstant(sText)
+                Else
+                    pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
+                End If
             ElseIf pvIsPicture(lOffset, lSize) Then
                 If lSize > 0 Then
                     sText = "MakePicture(" & pvAddBytes(lProperty, lOffset + LNG_PICTURE_HEADER, lSize) & ")"

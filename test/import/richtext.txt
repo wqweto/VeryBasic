@@ -1,0 +1,304 @@
+richtext\main.veb created, source files: 2
+defaults [] 1 1 False 0 False True [] True False 0 True 0 0 1 2 80000005
+font MS Sans Serif 8.25 False
+selection 0 0  False False False False 0 MS Sans Serif 8.25
+paragraph 0 0 0 0 False 0 0 False
+types Boolean Long String Single Integer Single Integer Long Boolean
+  focus
+=== 1
+data [From the designer, red<r><n>centered] 0 True 50000
+  True Arial 12.00
+  False 255
+  2 Courier New
+caption 340 A caption that is to
+  change
+text: [one<r><n>two<r><n>three] 0 0 []
+  change
+same: [one<r><n>two<r><n>three] 0 0 []
+  selchange 5 0
+start: [one<r><n>two<r><n>three] 5 0 []
+  selchange 5 3
+length: [one<r><n>two<r><n>three] 5 3 [two]
+  selchange 5 0
+same start: [one<r><n>two<r><n>three] 5 0 []
+  selchange 5 12
+too long: [one<r><n>two<r><n>three] 5 12 [two<r><n>three]
+  selchange 15 0
+too far: [one<r><n>two<r><n>three] 15 0 []
+  selchange 3 0
+  selchange 3 2
+line end: [one<r><n>two<r><n>three] 3 2 [<r><n>]
+  selchange 4 0
+  change
+replaced: [one+<r><n>two<r><n>three] 4 0 []
+  selchange 8 0
+  change
+two lines: [one+a<r><n>b<r><n>two<r><n>three] 8 0 []
+  selchange 13 0
+  change
+other line ends: [one+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 13 0 []
+lines 0 0 3 5
+  selchange 1 0
+  selchange 1 1
+  selchange 1 0
+  change
+removed: [oe+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 1 0 []
+error 380 Invalid property value
+negative: [oe+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 1 0 []
+  key 88
+  selchange 2 0
+  change
+typed: [oXe+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 2 0 []
+  key 13
+  selchange 4 0
+  change
+enter: [oX<r><n>e+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 4 0 []
+  key 8
+back: [oX<r><n>e+a<r><n>bc<n>d<r>e<r><n>two<r><n>three] 4 0 []
+  selchange 0 0
+  change
+empty: [] 0 0 []
+error 380 Invalid property value
+=== 2
+  change
+start: False False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 6 0
+  selchange 6 4
+  change
+  change
+  change
+  change
+  change
+  change
+  change
+  change
+bold: True True True True 255 Courier New 14.00
+  0 0.00 0.00 0.00 False 0 60 False
+  selchange 0 0
+at the start: False False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 0 8
+both: Null Null Null Null Null Null Null
+  0 0.00 0.00 0.00 False 0 Null False
+  change
+  change
+  change
+cleared: False Null Null Null 16711680 Null 10.00
+  0 0.00 0.00 0.00 False 0 Null False
+  selchange 7 0
+caret: False True True True 16711680 Courier New 10.00
+  0 0.00 0.00 0.00 False 0 60 False
+  selchange 14 0
+  selchange 17 0
+  change
+added: [plain bold endnew] 17 0 []
+after it: True False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 14 0
+  selchange 14 3
+the new one: True False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 0 0
+  change
+other text: False False False False 16711680 MS Sans Serif 10.00
+  0 0.00 0.00 0.00 False 0 0 False
+system color F0F0F0
+=== 3
+  change
+  selchange 8 0
+  change
+center: False False False False 16711680 MS Sans Serif 10.00
+  2 0.00 0.00 0.00 False 0 0 False
+  selchange 0 0
+  selchange 0 10
+two: False False False False 16711680 MS Sans Serif 10.00
+  Null 0.00 0.00 0.00 False 0 0 False
+  selchange 0 0
+  change
+  change
+indent: False False False False 16711680 MS Sans Serif 10.00
+  1 299.91 0.00 0.00 False 0 0 False
+  change
+hanging: False False False False 16711680 MS Sans Serif 10.00
+  1 299.91 150.24 0.00 False 0 0 False
+  change
+  change
+both: False False False False 16711680 MS Sans Serif 10.00
+  1 599.81 150.24 450.14 False 0 0 False
+  change
+bullet: False False False False 16711680 MS Sans Serif 10.00
+  1 599.81 239.81 450.14 True 0 0 False
+  change
+no bullet: False False False False 16711680 MS Sans Serif 10.00
+  1 599.81 0.00 450.14 False 0 0 False
+  selchange 15 0
+  change
+  change
+  change
+tabs 2 494.93 1200.19
+  change
+tabs 1 494.93
+pixels: False False False False 16711680 MS Sans Serif 10.00
+  0 0.00 0.00 0.00 False 1 0 False
+  change
+twips: False False False False 16711680 MS Sans Serif 10.00
+  0 150.24 0.00 0.00 False 1 0 False
+error 380 Invalid property value
+error 381 Invalid property array index
+error 381 Invalid property array index
+  change
+tabs 3 494.93 0.00 0.00
+=== 4
+  selchange 0 0
+  change
+  selchange 4 3
+find 4
+found: [One two<r><n>three Two twofold<r><n>two] 4 3 [two]
+find 4
+again: [One two<r><n>three Two twofold<r><n>two] 4 3 [two]
+  selchange 15 3
+find 15
+next: [One two<r><n>three Two twofold<r><n>two] 15 3 [Two]
+find 15
+case: [One two<r><n>three Two twofold<r><n>two] 15 3 [Two]
+  selchange 28 3
+find 28
+word: [One two<r><n>three Two twofold<r><n>two] 28 3 [two]
+find -1
+end: [One two<r><n>three Two twofold<r><n>two] 28 3 [two]
+find 9
+hidden: [One two<r><n>three Two twofold<r><n>two] 28 3 [two]
+find -1
+nothing: [One two<r><n>three Two twofold<r><n>two] 28 3 [two]
+  selchange 9 0
+  selchange 9 9
+  selchange 15 3
+find 15
+in the selection: [One two<r><n>three Two twofold<r><n>two] 15 3 [Two]
+  selchange 20 0
+  selchange 4 3
+find 4
+from the caret: [One two<r><n>three Two twofold<r><n>two] 4 3 [two]
+  selchange 20 0
+  selchange 0 3
+find 0
+before the caret: [One two<r><n>three Two twofold<r><n>two] 0 3 [One]
+find -1
+backwards: [One two<r><n>three Two twofold<r><n>two] 0 3 [One]
+  selchange 5 6
+find 5
+find -1
+  selchange 9 0
+  selchange 9 5
+span: [One two<r><n>three Two twofold<r><n>two] 9 5 [three]
+  selchange 9 0
+  selchange 9 5
+span until: [One two<r><n>three Two twofold<r><n>two] 9 5 [three]
+  selchange 14 0
+  selchange 4 10
+span back: [One two<r><n>three Two twofold<r><n>two] 4 10 [two<r><n>three]
+  selchange 0 0
+  selchange 5 0
+up to: [One two<r><n>three Two twofold<r><n>two] 5 0 []
+  selchange 3 0
+up to back: [One two<r><n>three Two twofold<r><n>two] 3 0 []
+  selchange 31 0
+up to nothing: [One two<r><n>three Two twofold<r><n>two] 31 0 []
+=== 5
+  selchange 0 0
+  change
+  selchange 3 0
+  selchange 3 1
+  change
+file name []
+  selchange 0 0
+  change
+  change
+loaded: [to a file<r><n>second] 0 0 []
+file name [\test.rtf]
+  selchange 3 0
+  selchange 3 1
+bold True
+text file [to a file<r><n>second]
+  selchange 0 0
+  change
+loaded text: [to a file<r><n>second] 0 0 []
+  change
+guessed: [to a file<r><n>second] 0 0 []
+wrong kind: [to a file<r><n>second] 0 0 []
+error 321 Invalid file format
+error 75 The specified Path/file name cannot be accessed or is invalid
+no file: [to a file<r><n>second] 0 0 []
+error 75 The specified Path/file name cannot be accessed or is invalid
+  change
+file name: [to a file<r><n>second] 0 0 []
+  change
+no file name: [] 0 0 []
+=== 6
+  change
+rtf: [big bold<r><n>second] 0 0 []
+  selchange 4 0
+  selchange 4 4
+part: True False False False 0 Arial 12.00
+  0 0.00 0.00 0.00 False 0 0 False
+starts {\rtf1 {\rtf1 True False
+  selchange 0 0
+  selchange 4 0
+  change
+inserted: [boldbig bold<r><n>second] 4 0 []
+  selchange 0 0
+  selchange 0 4
+inserted: True False False False 0 Arial 12.00
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 0 0
+  change
+not rtf: [not rtf] 0 0 []
+  selchange 1 0
+  change
+text as rtf: [+not rtf] 1 0 []
+  selchange 0 0
+  change
+again: [big bold<r><n>second] 0 0 []
+  change
+empty: [] 0 0 []
+big bold<r><n>secondx False
+=== 7
+  change
+  change
+limited: [12345] 0 0 []
+  change
+limited text: [12345] 0 0 []
+  change
+  key 88
+locked: [abc] 0 0 []
+  selchange 3 0
+  change
+locked, by the program: [newabc] 3 0 []
+  change
+  change
+font: False False False False 0 Arial 12.00
+  0 0.00 0.00 0.00 False 0 0 False
+  change
+font of the form: False False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  change
+bold font: True False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+  selchange 0 0
+  change
+text after it: True False False False 0 MS Sans Serif 8.25
+  0 0.00 0.00 0.00 False 0 0 False
+margin 3000 FFFF True
+  selchange 0 2
+  change
+  selchange 1 0
+  change
+protected: [xter] 1 0 []
+{\r
+error 383 Property is read-only
+error 383 Property is read-only
+error 380 Invalid property value
+=== 8
+unload
+exit 0
