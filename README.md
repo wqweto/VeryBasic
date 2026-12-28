@@ -101,7 +101,7 @@ What works as in VB6: error handling, classes, events and `Implements`, `Declare
 
 What is new:
 
-- any number of classes in a file, and `WithEvents` in modules
+- any number of classes in a file, and `WithEvents` in modules and for arrays
 - classes in several files with `Partial Class`
 - files joined with `Import` instead of a project file, and settings such as title and version in `Attribute App.*`
 - initial values, `Dim lCount As Long = 5`, and local variables that take their type from one, `Dim nCount = 5`

@@ -40,13 +40,16 @@ Private Const LNG_SINK_OWNER            As Long = 3
 Private Const LNG_SINK_SIZE             As Long = 16
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
-'--- Owner is the object with the variable or 0. Sink, Point and Cookie are for objects from outside
+'--- Owner is the object with the variable or 0. Index is for an element of an array, which Variable has. Sink, Point
+'--- and Cookie are for objects from outside
 Private Type UcsConnectionType
     Serial              As Long
     Source              As LongPtr
     DataType            As UcsDataTypeEnum
     Owner               As LongPtr
     Variable            As LongPtr
+    IsElement           As Boolean
+    Index               As Long
     Sink                As LongPtr
     Point               As LongPtr
     Cookie              As Long
@@ -95,13 +98,38 @@ Public Function StoreSink(ByVal eType As UcsDataTypeEnum, lTop As Long) As UcsEr
     End If
 End Function
 
-Public Function ConnectSink(ByVal eType As UcsDataTypeEnum, ByVal lpOwner As LongPtr, ByVal lpVariable As LongPtr, ByVal lpObject As LongPtr) As UcsErrorEnum
+'--- the same with an index on top. The array can move later, so an element is known by the variable and its index
+Public Function StoreSinkElement(ByVal eType As UcsDataTypeEnum, lTop As Long) As UcsErrorEnum
+    Dim lpVariable      As LongPtr
+    Dim lpObject        As LongPtr
+    Dim lpElement       As LongPtr
+    Dim lpOld           As LongPtr
+
+    lpVariable = g_uMem.Longs(lTop - LNG_SLOT)
+    lpObject = g_uMem.Longs(lTop - 3 * LNG_SLOT)
+    StoreSinkElement = GetElementAddress(g_uMem.Longs(lpVariable \ 4), lTop, 1, lpElement)
+    If StoreSinkElement <> ucsErrNone Then
+        Exit Function
+    End If
+    DisconnectElements lpVariable, g_uMem.Longs(lTop), g_uMem.Longs(lTop)
+    If lpObject <> 0 Then
+        ConnectSink eType, g_uMem.Longs(lTop - 2 * LNG_SLOT), lpVariable, lpObject, IsElement:=True, Index:=g_uMem.Longs(lTop)
+    End If
+    lpOld = g_uMem.Longs(lpElement \ 4)
+    g_uMem.Longs(lpElement \ 4) = lpObject
+    lTop = lTop - 4 * LNG_SLOT
+    ReleaseReference lpOld
+End Function
+
+Public Function ConnectSink(ByVal eType As UcsDataTypeEnum, ByVal lpOwner As LongPtr, ByVal lpVariable As LongPtr, ByVal lpObject As LongPtr, Optional ByVal IsElement As Boolean, Optional ByVal Index As Long) As UcsErrorEnum
     Dim uConnection     As UcsConnectionType
 
     uConnection.Source = lpObject
     uConnection.DataType = eType
     uConnection.Owner = lpOwner
     uConnection.Variable = lpVariable
+    uConnection.IsElement = IsElement
+    uConnection.Index = Index
     If LenB(g_aTypes(eType).InterfaceId) <> 0 Then
         If Not pvAdvise(uConnection) Then
             ConnectSink = ucsErrNoEventSource
@@ -119,25 +147,59 @@ End Function
 
 '--- after an edit a variable with another type has the value of the old one
 Public Sub RestoreSink(ByVal eType As UcsDataTypeEnum, ByVal lpOwner As LongPtr, ByVal lpVariable As LongPtr)
+    Dim lpArray         As LongPtr
+    Dim lFirst          As Long
+    Dim lIdx            As Long
+    Dim lpObject        As LongPtr
+
     If GetTypeKind(g_aTypes, eType) = ucsKndSink Then
         If g_uMem.Longs(lpVariable \ 4) <> 0 Then
             ConnectSink eType, lpOwner, lpVariable, g_uMem.Longs(lpVariable \ 4)
         End If
+    ElseIf IsSinkArray(eType) Then
+        lpArray = g_uMem.Longs(lpVariable \ 4)
+        If GetArrayBound(lpArray, 1, False, lFirst) = ucsErrNone Then
+            For lIdx = 0 To CountArrayElements(lpArray) - 1
+                lpObject = g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4)
+                If lpObject <> 0 Then
+                    ConnectSink g_aTypes(eType).ElementType, lpOwner, lpVariable, lpObject, IsElement:=True, Index:=lFirst + lIdx
+                End If
+            Next
+        End If
     End If
 End Sub
 
+Public Function IsSinkArray(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetTypeKind(g_aTypes, eType) = ucsKndArray Then
+        IsSinkArray = (GetTypeKind(g_aTypes, g_aTypes(eType).ElementType) = ucsKndSink)
+    End If
+End Function
+
 Public Sub DisconnectSink(ByVal lpVariable As LongPtr)
     Dim lIdx            As Long
-    Dim uConnection     As UcsConnectionType
 
     For lIdx = 1 To m_lConnections
         If m_aConnections(lIdx).Variable = lpVariable Then
+            pvDisconnect lIdx
             Exit For
         End If
     Next
-    If lIdx > m_lConnections Then
-        Exit Sub
-    End If
+End Sub
+
+'--- without a last one all elements from the first one on
+Public Sub DisconnectElements(ByVal lpVariable As LongPtr, ByVal lFirst As Long, Optional ByVal Last As Long = &H7FFFFFFF)
+    Dim lIdx            As Long
+
+    For lIdx = m_lConnections To 1 Step -1
+        If m_aConnections(lIdx).Variable = lpVariable And m_aConnections(lIdx).IsElement And m_aConnections(lIdx).Index >= lFirst And m_aConnections(lIdx).Index <= Last Then
+            pvDisconnect lIdx
+        End If
+    Next
+End Sub
+
+Private Sub pvDisconnect(ByVal lIdx As Long)
+    Dim uConnection     As UcsConnectionType
+
     uConnection = m_aConnections(lIdx)
     m_lConnections = m_lConnections - 1
     For lIdx = lIdx To m_lConnections
@@ -156,7 +218,7 @@ Public Function GetLastSerial() As Long
 End Function
 
 '--- the next connection of an object after lSerial that has a procedure for the event
-Public Function FindEventHandler(ByVal lpSource As LongPtr, ByVal lEvent As Long, ByVal lLimit As Long, lSerial As Long, lProcedure As Long, lpOwner As LongPtr) As Boolean
+Public Function FindEventHandler(ByVal lpSource As LongPtr, ByVal lEvent As Long, ByVal lLimit As Long, lSerial As Long, lProcedure As Long, lpOwner As LongPtr, bElement As Boolean, lIndex As Long) As Boolean
     Dim lIdx            As Long
     Dim lMethod         As Long
 
@@ -169,6 +231,8 @@ Public Function FindEventHandler(ByVal lpSource As LongPtr, ByVal lEvent As Long
                 lSerial = m_aConnections(lIdx).Serial
                 lProcedure = g_aTypes(m_aConnections(lIdx).DataType).Methods(lMethod).Procedure
                 lpOwner = m_aConnections(lIdx).Owner
+                bElement = m_aConnections(lIdx).IsElement
+                lIndex = m_aConnections(lIdx).Index
                 FindEventHandler = True
                 Exit Function
             End If

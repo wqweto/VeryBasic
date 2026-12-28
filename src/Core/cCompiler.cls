@@ -946,11 +946,23 @@ End Sub
 
 '--- the type of a WithEvents variable, 0 if its object cannot have events
 Private Function pvAddSink(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    Dim eElement        As UcsDataTypeEnum
+    Dim aBounds()       As Long
     Dim lType           As Long
     Dim uType           As UcsLibraryType
 
     If (g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0 Then
         ReportError ucsErrUnexpected, lNode, Param:="New"
+        Exit Function
+    ElseIf GetKind(eType) = ucsKndArray Then
+        '--- an array of controls, whose handlers get the index
+        eElement = g_uOutput.Types(eType).ElementType
+        If GetKind(eElement) = ucsKndClass And g_uOutput.Types(eType).DimCount <= 1 Then
+            aBounds = g_uOutput.Types(eType).Bounds
+            pvAddSink = GetArrayType(pvAddSink(lNode, eElement), aBounds, g_uOutput.Types(eType).DimCount)
+        Else
+            ReportUnsupported lNode
+        End If
         Exit Function
     ElseIf GetKind(eType) = ucsKndExternal Then
         lType = FindTypeByName(g_uOutput.Types(eType).Name)
@@ -1069,6 +1081,7 @@ End Sub
 Private Sub pvConnectEvents(ByVal lParent As Long)
     Dim lNode           As Long
     Dim eSink           As UcsDataTypeEnum
+    Dim bElement        As Boolean
     Dim lType           As Long
     Dim lIdx            As Long
     Dim uMember         As UcsLibraryMember
@@ -1090,13 +1103,17 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
             g_eClass = ucsTypNone
         ElseIf g_uTree.Nodes(lNode).Kind = ucsNodVariable Then
             eSink = g_aSymbols(g_uTree.Nodes(lNode).Symbol).SinkType
+            bElement = (GetKind(eSink) = ucsKndArray)
+            If bElement Then
+                eSink = g_uOutput.Types(eSink).ElementType
+            End If
             If eSink = 0 Then
                 '--- without events
             ElseIf LenB(g_uOutput.Types(eSink).InterfaceId) <> 0 Then
                 lType = FindEventType(FindTypeByName(g_uOutput.Types(g_uOutput.Types(eSink).ElementType).Name))
                 lIdx = 1
                 Do While GetLibraryMember(lType, lIdx, uMember)
-                    pvConnectEvent eSink, GetNodeName(lNode), uMember.Name, uMember.Id, 0, uMember.ParamCount
+                    pvConnectEvent eSink, GetNodeName(lNode), uMember.Name, uMember.Id, 0, uMember.ParamCount, bElement
                     lIdx = lIdx + 1
                 Loop
             Else
@@ -1104,7 +1121,7 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
                 For Each vElem In cMembers
                     lEvent = vElem
                     If g_uTree.Nodes(lEvent).Kind = ucsNodEvent And g_uTree.Nodes(lEvent).Symbol <> 0 Then
-                        pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0
+                        pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
                     End If
                 Next
             End If
@@ -1114,7 +1131,7 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
 End Sub
 
 '--- lEvent is the declaration of the event, for an event from a type library only the number of parameters is known
-Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, sEvent As String, ByVal lTarget As Long, ByVal lEvent As Long, ByVal lParams As Long)
+Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, sEvent As String, ByVal lTarget As Long, ByVal lEvent As Long, ByVal lParams As Long, ByVal bElement As Boolean)
     Dim lSymbol         As Long
     Dim lNode           As Long
     Dim lCount          As Long
@@ -1132,7 +1149,7 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, 
         Exit Sub
     End If
     If lEvent <> 0 Then
-        bFits = pvIsSameSignature(lNode, lEvent)
+        bFits = pvIsSameSignature(lNode, lEvent, HasIndex:=bElement)
     Else
         lParam = g_uTree.Nodes(lNode).FirstChild
         Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
@@ -1149,7 +1166,8 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, 
     End If
 End Sub
 
-Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long) As Boolean
+'--- HasIndex is for a first parameter that only the first one has
+Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long, Optional ByVal HasIndex As Boolean) As Boolean
     Dim lLeft           As Long
     Dim lRight          As Long
 
@@ -1158,6 +1176,14 @@ Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long) 
     End If
     lLeft = g_uTree.Nodes(lFirst).FirstChild
     lRight = g_uTree.Nodes(lSecond).FirstChild
+    If HasIndex Then
+        If g_uTree.Nodes(lLeft).Kind <> ucsNodParameter Or (g_uTree.Nodes(lLeft).Flags And ucsFlgOptional) <> 0 Then
+            Exit Function
+        ElseIf g_uTree.Nodes(lLeft).DataType <> ucsTypInt And g_uTree.Nodes(lLeft).DataType <> ucsTypLong Then
+            Exit Function
+        End If
+        lLeft = g_uTree.Nodes(lLeft).NextNode
+    End If
     Do While g_uTree.Nodes(lLeft).Kind = ucsNodParameter And g_uTree.Nodes(lRight).Kind = ucsNodParameter
         If g_uTree.Nodes(lLeft).DataType <> g_uTree.Nodes(lRight).DataType Then
             Exit Function
@@ -1669,7 +1695,7 @@ Private Function pvDeclareParameters(ByVal lNode As Long) As Long
 End Function
 
 '--- a procedure with a single instruction, which calls the procedures for the event. After the parameters it has the
-'--- numbers of the connection in use and of the last one
+'--- numbers of the connection in use and of the last one, and the index of the control in an array
 Private Sub pvCompileEvent(ByVal lNode As Long)
     Dim lFirstSymbol    As Long
 
@@ -1689,6 +1715,7 @@ Private Sub pvCompileEvent(ByVal lNode As Long)
     StartStatement g_uTree.Nodes(lNode).Token
     AddLocal vbNullString, ucsTypLong, Role:=LNG_ROLE_EACH
     AddLocal vbNullString, ucsTypLong, Role:=LNG_ROLE_LIMIT
+    AddLocal vbNullString, ucsTypLong, Role:=LNG_ROLE_ITEM
     Emit ucsOpcNextEvent
     Emit ucsOpcRet
     FinishCode
@@ -2255,7 +2282,7 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
         If Not CheckConversion(lExpr, eType) Then
             '--- reported
         ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then
-            If g_uOutput.Types(eType).DimCount > 0 Then
+            If g_uOutput.Types(eType).DimCount > 0 Or GetSinkType(lTarget) <> 0 Then
                 ReportError ucsErrReadOnly, lTarget, Param:=GetNodeName(lTarget)
             Else
                 EmitAssign lTarget, lExpr, ucsMbrLet
@@ -2567,6 +2594,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     Dim lExpr           As Long
     Dim bBound          As Boolean
     Dim eType           As UcsDataTypeEnum
+    Dim eElement        As UcsDataTypeEnum
     Dim lSlot           As Long
     Dim lStart          As Long
 
@@ -2587,7 +2615,8 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     End If
     If bBound Then
         eType = g_uTree.Nodes(lVariable).DataType
-        If Not HasAddress(lVariable) Or (eType <> ucsTypVar And (GetSlot(eType) <> ucsTypObj Or GetSlot(g_uTree.Nodes(lExpr).DataType) = ucsTypArr)) Then
+        eElement = GetElement(g_uTree.Nodes(lExpr).DataType)
+        If Not HasAddress(lVariable) Or (eType <> ucsTypVar And (GetSlot(eType) <> ucsTypObj Or (eElement <> ucsTypNone And GetSlot(eElement) <> ucsTypObj))) Then
             ReportError ucsErrWrongType, lVariable, Param:=GetTypeText(ucsTypVar)
             bBound = False
         End If
@@ -2722,6 +2751,9 @@ Private Sub pvEmitReDim(ByVal lItem As Long, ByVal lPath As Long, ByVal eElement
     If lLimit = 0 Then
         ReportError ucsErrExpected, lItem, Param:="bounds"
         Exit Sub
+    End If
+    If GetSinkType(lPath) <> 0 Then
+        eType = GetSinkType(lPath)
     End If
     EmitAddress lPath
     Do While lLimit <> 0

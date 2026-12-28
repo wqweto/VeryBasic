@@ -536,6 +536,8 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             End If
             SetVariantArray VarPtr(uResult.Mixed) \ 4, .Longs(lArg)
             .Longs(lArg) = 0
+        Case ucsBltArrayCountVar
+            uResult.Whole = CountArrayElements(.Longs(.Longs(lArg) \ 4))
         Case ucsBltCallByName
             pvCallArray = InvokeByName(.Longs(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), uResult.Mixed)
         Case ucsBltChoose

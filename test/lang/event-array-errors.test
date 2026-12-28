@@ -1,0 +1,12 @@
+args: check event-array-errors.veb
+exit: 1
+--- error
+event-array-errors.veb(8,20): error 1007: 'cmdTable' is not supported yet
+event-array-errors.veb(9,20): error 1003: Unexpected 'New'
+event-array-errors.veb(12,13): error 1046: The parameters of 'cmdItem_Click' do not match what it stands for
+event-array-errors.veb(15,13): error 1046: The parameters of 'cmdOther_Click' do not match what it stands for
+event-array-errors.veb(25,5): error 1039: 'cmdItem' cannot be assigned
+event-array-errors.veb(27,13): error 1032: There is no member 'Size'
+event-array-errors.veb(28,13): error 1039: 'Count' cannot be assigned
+event-array-errors.veb(29,25): error 1014: Wrong number of arguments for 'Item'
+event-array-errors.veb(29,38): error 1032: There is no member 'Count'

@@ -333,9 +333,15 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
     End If
     If bPreserve And lpOld <> 0 Then
         RedimArray = pvResize(lpOld, aBounds, lDims)
+        If RedimArray = ucsErrNone And IsSinkArray(eType) Then
+            DisconnectElements lpVariable, aBounds(1) + 1
+        End If
     Else
         RedimArray = CreateArray(eElement, aBounds, lDims, lpArray)
         If RedimArray = ucsErrNone Then
+            If IsSinkArray(eType) Then
+                DisconnectElements lpVariable, &H80000000
+            End If
             If bVariant Then
                 SetVariantArray lpVariable \ 4, lpArray
             Else
@@ -394,6 +400,9 @@ Public Sub EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPt
             ReleaseVariant lpTarget \ 4
         End If
         Exit Sub
+    End If
+    If IsSinkArray(eType) Then
+        DisconnectElements lpVariable, &H80000000
     End If
     lpArray = g_uMem.Longs(lpVariable \ 4)
     If lpArray = 0 Then

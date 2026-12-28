@@ -254,6 +254,9 @@ Public Sub ReleaseMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPt
         DisconnectSink lpValue
         ReleaseValue eType, lpValue \ 4
     Case ucsKndArray
+        If IsSinkArray(eType) Then
+            DisconnectElements lpValue, &H80000000
+        End If
         If g_aTypes(eType).DimCount = 0 Or Not InRecord Then
             ReleaseValue eType, lpValue \ 4
         ElseIf IsOwnedType(g_aTypes, g_aTypes(eType).ElementType) Then

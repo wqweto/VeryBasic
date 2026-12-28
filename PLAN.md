@@ -137,6 +137,7 @@ What is new compared to a `.bas` file:
 |---|---|
 | `Class ... End Class` | Any number per file, `Public` or `Private`, with everything a `.cls` can do |
 | `WithEvents` in a module | Allowed; handlers are named `Variable_Event` as in a class |
+| Arrays `WithEvents` | `WithEvents cmdItem() As cButton`, for classes of the program. As for control arrays in VB6, the handler gets `Index As Integer` first, and the array has `Count`, `LBound`, `UBound` and `Item` |
 | `Partial Class` | More members of a class that is in the same file or in one that imports this file. All parts see the private members, while `Option`s and private names outside the class stay with their file. `Partial` is written only on the additional parts |
 | `Import` | See 4.2 |
 | Initial values | `Dim x As Long = 5`, assigned each time the line is reached |

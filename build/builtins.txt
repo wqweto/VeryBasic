@@ -94,6 +94,7 @@ Year            Int     Date
 group Values
 Array           Var     Arr
 ArrayFrom1Var   Var     Arr
+ArrayCountVar   Long    Ref
 CDec            Var     Var
 CallByName      Var     Obj,Str,Long,Arr
 Choose          Var     Dbl,Arr

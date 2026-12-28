@@ -2332,7 +2332,7 @@ Private Function pvRun() As UcsStopEnum
             Else
                 eError = pvExecuteOther(eOpcode, lOperand, lBase, lTop, lPos)
             End If
-        Case ucsOpcCallMethod, ucsOpcCallVirtual, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcCallNative, ucsOpcStoreSink, ucsOpcNextEvent
+        Case ucsOpcCallMethod, ucsOpcCallVirtual, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcCallNative, ucsOpcStoreSink, ucsOpcStoreSinkElement, ucsOpcNextEvent
             m_lPos = lPos
             eError = pvExecuteCall(eOpcode, lOperand, lPos, lBase, lTop)
         Case Else
@@ -2695,6 +2695,11 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
         If pvExecuteCall = ucsErrNone Then
             lPos = lPos + 2
         End If
+    Case ucsOpcStoreSinkElement
+        pvExecuteCall = StoreSinkElement(lOperand, lTop)
+        If pvExecuteCall = ucsErrNone Then
+            lPos = lPos + 2
+        End If
     Case ucsOpcNextEvent
         pvExecuteCall = pvCallEvent(lPos, lBase, lTop)
     Case ucsOpcCallNative
@@ -2720,6 +2725,8 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
     Dim lSerial         As Long
     Dim lProcedure      As Long
     Dim lpOwner         As LongPtr
+    Dim bElement        As Boolean
+    Dim lIndex          As Long
     Dim lShift          As Long
     Dim lIdx            As Long
     Dim lOldTop         As Long
@@ -2737,12 +2744,14 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
         g_uMem.Longs(lState + LNG_SLOT) = GetLastSerial()
     End If
     lSerial = g_uMem.Longs(lState)
-    If Not FindEventHandler(g_uMem.Longs(lBase), lEvent, g_uMem.Longs(lState + LNG_SLOT), lSerial, lProcedure, lpOwner) Then
+    If Not FindEventHandler(g_uMem.Longs(lBase), lEvent, g_uMem.Longs(lState + LNG_SLOT), lSerial, lProcedure, lpOwner, bElement, lIndex) Then
         lPos = lPos + 1
         Exit Function
     End If
     g_uMem.Longs(lState) = lSerial
-    lShift = Abs(lpOwner <> 0)
+    '--- a handler for the elements of an array has their index as its first parameter
+    g_uMem.Longs(lState + 2 * LNG_SLOT) = lIndex
+    lShift = Abs(lpOwner <> 0) + Abs(bElement)
     If m_aLoaded(lProcedure).ParamCount - lShift <> m_aLoaded(lEvent).ParamCount - 1 Then
         pvCallEvent = ucsErrWrongArguments
         Exit Function
@@ -2752,6 +2761,13 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
         lTop = lTop + LNG_SLOT
         g_uMem.Longs(lTop) = lpOwner
         AddReference lpOwner
+    End If
+    If bElement Then
+        lTop = lTop + LNG_SLOT
+        g_uMem.Longs(lTop) = lIndex
+        If m_aLoaded(lProcedure).Locals(lShift - 1).IsByRef Then
+            g_uMem.Longs(lTop) = (lState + 2 * LNG_SLOT) * 4
+        End If
     End If
     For lIdx = 1 To m_aLoaded(lEvent).ParamCount - 1
         lTop = lTop + LNG_SLOT

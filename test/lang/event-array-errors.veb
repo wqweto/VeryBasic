@@ -1,0 +1,30 @@
+Option Explicit
+
+Public Class cButton
+    Public Event Click()
+End Class
+
+Private WithEvents cmdItem() As cButton
+Private WithEvents cmdTable(1 To 2, 1 To 2) As cButton
+Private WithEvents cmdNew() As New cButton
+Private WithEvents cmdOther() As cButton
+
+Private Sub cmdItem_Click()
+End Sub
+
+Private Sub cmdOther_Click(Index As String)
+End Sub
+
+Private Sub Change(aItems() As cButton)
+    Set aItems(1) = Nothing
+End Sub
+
+Sub Main()
+    Dim aItems()        As cButton
+
+    cmdItem = aItems
+    Change cmdItem
+    cmdItem.Size = 5
+    cmdItem.Count = 5
+    Debug.Print cmdItem.Item, aItems.Count
+End Sub

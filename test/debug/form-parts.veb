@@ -1,0 +1,39 @@
+Option Explicit
+
+Import "form-parts.designer.veb"
+
+Public Class cButton
+    Public Caption As String
+
+    Public Event Click()
+    Public Event Press(ByVal lKey As Long)
+
+    Public Sub Click()
+        RaiseEvent Click
+    End Sub
+
+    Public Sub Press(ByVal lKey As Long)
+        RaiseEvent Press(lKey)
+    End Sub
+End Class
+
+Public Class cForm
+    Private Sub Class_Initialize()
+        pvCreateControls
+    End Sub
+
+    Private Sub cmdItem_Click(Index As Integer)
+        Console.WriteLine cmdItem(Index).Caption
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As New cForm
+    Dim oButton         As cButton
+
+    For Each oButton In oForm.cmdItem
+        oButton.Click
+        oButton.Press 13
+    Next
+    Console.WriteLine "end"
+End Sub

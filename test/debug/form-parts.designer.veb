@@ -1,0 +1,15 @@
+Option Explicit
+
+Partial Class cForm
+    Public WithEvents cmdItem() As cButton
+
+    Private Sub pvCreateControls()
+        ReDim cmdItem(1 To 3)
+        Set cmdItem(1) = New cButton
+        cmdItem(1).Caption = "OK"
+        Set cmdItem(2) = New cButton
+        cmdItem(2).Caption = "Cancel"
+        Set cmdItem(3) = New cButton
+        cmdItem(3).Caption = "Apply"
+    End Sub
+End Class

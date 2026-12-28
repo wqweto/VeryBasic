@@ -1,0 +1,24 @@
+args: run event-arrays.veb
+--- output
+one item 0 one0
+one item 1 one1
+one fixed 2
+one item 2 one2
+3 0-2 one1 1-2 True
+112
+1000
+one item 2 one2
+no longer in the array
+one2 is gone
+one0 is gone
+only the fixed one
+one fixed 2
+one fixed 2
+module 4
+module 5
+after module 5
+after module 4
+no handlers
+Subscript out of range
+one1 is gone
+last is gone

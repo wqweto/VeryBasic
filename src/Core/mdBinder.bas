@@ -523,8 +523,17 @@ Public Function GetSinkType(ByVal lNode As Long) As UcsDataTypeEnum
     Case ucsAccOwnField, ucsAccMember
         lIndex = g_uTree.Nodes(lNode).Index
         GetSinkType = g_uOutput.Types(lIndex \ LNG_TYPE_FACTOR).Fields(lIndex Mod LNG_TYPE_FACTOR).DataType
-        If GetKind(GetSinkType) <> ucsKndSink Then
+        If GetKind(GetSinkType) = ucsKndArray Then
+            If GetKind(g_uOutput.Types(GetSinkType).ElementType) <> ucsKndSink Then
+                GetSinkType = 0
+            End If
+        ElseIf GetKind(GetSinkType) <> ucsKndSink Then
             GetSinkType = 0
+        End If
+    Case ucsAccElement
+        GetSinkType = GetSinkType(g_uTree.Nodes(lNode).FirstChild)
+        If GetSinkType <> 0 Then
+            GetSinkType = g_uOutput.Types(GetSinkType).ElementType
         End If
     End Select
 End Function
@@ -1008,6 +1017,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
                 Exit Function
             End If
         End If
+    Case ucsKndArray
+        If GetSinkType(lBase) <> 0 Then
+            pvBindMember = pvBindArrayMember(lNode, lCallee, lBase, eMode)
+            Exit Function
+        End If
     Case Else
         If pvFindLibraryType(eType) <> 0 Then
             pvBindMember = pvBindLibraryMember(lNode, lCallee, pvFindLibraryType(eType), GetNameText(lName), eMode)
@@ -1020,13 +1034,66 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
 End Function
 
+'--- what an array of controls has in VB6
+Private Function pvBindArrayMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lBase As Long, ByVal eMode As UcsBindEnum) As Boolean
+    Dim sName           As String
+    Dim eBuiltin        As UcsBuiltinEnum
+    Dim lFunction       As Long
+
+    sName = GetNodeName(lCallee)
+    Select Case LCase$(sName)
+    Case "item"
+        If lNode <> lCallee Then
+            UnwrapNode lCallee
+            pvBindArrayMember = pvBindIndex(lNode, lCallee, eMode)
+        Else
+            ReportError ucsErrArgumentCount, lCallee, Param:=sName
+        End If
+        Exit Function
+    Case "count"
+        eBuiltin = ucsBltArrayCountVar
+    Case "lbound"
+        eBuiltin = ucsBltLBound
+    Case "ubound"
+        eBuiltin = ucsBltUBound
+    Case Else
+        ReportError ucsErrNoField, lCallee, Param:=sName
+        Exit Function
+    End Select
+    If eMode >= ucsBndLet Then
+        ReportError ucsErrReadOnly, lCallee, Param:=sName
+        Exit Function
+    End If
+    If lNode <> lCallee And g_uTree.Nodes(lCallee).NextNode = 0 Then
+        UnwrapNode lNode
+        lCallee = lNode
+    End If
+    '--- the call of a function with the array as its argument
+    lFunction = AddNode(ucsNodName, lCallee)
+    g_uTree.Nodes(lFunction).NameId = g_uTree.Nodes(lCallee).NameId
+    g_uTree.Nodes(lFunction).NextNode = lBase
+    g_uTree.Nodes(lCallee).Kind = ucsNodCall
+    g_uTree.Nodes(lCallee).FirstChild = lFunction
+    If pvBindBuiltin(lCallee, lFunction, eBuiltin, ucsBndValue) Then
+        pvBindArrayMember = pvFinishPath(lNode, lCallee, eMode)
+    End If
+End Function
+
 Private Sub pvSetField(ByVal lNode As Long, ByVal eAccess As UcsAccessEnum, ByVal eType As UcsDataTypeEnum, ByVal lField As Long)
+    Dim eField          As UcsDataTypeEnum
+    Dim aBounds()       As Long
+
+    eField = g_uOutput.Types(eType).Fields(lField).DataType
     g_uTree.Nodes(lNode).Access = eAccess
     g_uTree.Nodes(lNode).Index = eType * LNG_TYPE_FACTOR + lField
-    g_uTree.Nodes(lNode).DataType = g_uOutput.Types(eType).Fields(lField).DataType
-    If GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndSink Then
-        g_uTree.Nodes(lNode).DataType = g_uOutput.Types(g_uTree.Nodes(lNode).DataType).ElementType
+    If GetKind(eField) = ucsKndSink Then
+        eField = g_uOutput.Types(eField).ElementType
+    ElseIf GetSinkType(lNode) <> 0 Then
+        '--- the same array of what the variable was declared
+        aBounds = g_uOutput.Types(eField).Bounds
+        eField = GetArrayType(g_uOutput.Types(g_uOutput.Types(eField).ElementType).ElementType, aBounds, g_uOutput.Types(eField).DimCount)
     End If
+    g_uTree.Nodes(lNode).DataType = eField
     If g_uOutput.Types(eType).Fields(lField).IsNew Then
         g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgNew
     End If

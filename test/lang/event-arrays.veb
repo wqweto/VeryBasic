@@ -1,0 +1,133 @@
+'--- arrays of objects with events, whose handlers get the index
+Option Explicit
+
+Public Class cButton
+    Public Caption As String
+
+    Public Event Click()
+    Public Event Move(ByVal lX As Long, lY As Long)
+
+    Public Sub Press()
+        RaiseEvent Click
+    End Sub
+
+    Public Function Drag(ByVal lX As Long) As Long
+        Drag = 10
+        RaiseEvent Move(lX, Drag)
+    End Function
+
+    Private Sub Class_Terminate()
+        Console.WriteLine Caption & " is gone"
+    End Sub
+End Class
+
+Public Class cPanel
+    Public Name As String
+    Public WithEvents cmdItem() As cButton
+    Private WithEvents cmdFixed(1 To 2) As cButton
+
+    Public Sub Create(ByVal lCount As Long)
+        Dim lIdx            As Long
+
+        ReDim cmdItem(0 To lCount - 1)
+        For lIdx = 0 To lCount - 1
+            Set cmdItem(lIdx) = pvNewButton(Name & lIdx)
+        Next
+        Set cmdFixed(2) = cmdItem(1)
+    End Sub
+
+    Public Sub Resize(ByVal lCount As Long)
+        ReDim Preserve cmdItem(0 To lCount - 1)
+    End Sub
+
+    Public Sub Clear()
+        Erase cmdItem
+    End Sub
+
+    Public Property Get Item(ByVal lIndex As Long) As cButton
+        Set Item = cmdItem(lIndex)
+    End Property
+
+    Public Property Get Count() As Long
+        Count = cmdItem.Count
+    End Property
+
+    Public Function GetBounds() As String
+        GetBounds = " " & cmdItem.LBound & "-" & Me.cmdItem.UBound & " " & cmdItem.Item(cmdItem.LBound + 1).Caption
+        GetBounds = GetBounds & " " & cmdFixed.LBound & "-" & cmdFixed.UBound() & " " & (cmdFixed.Item(1) Is Nothing)
+    End Function
+
+    Public Sub PressAll()
+        Dim oButton         As cButton
+
+        For Each oButton In cmdItem
+            If Not oButton Is Nothing Then
+                oButton.Press
+            End If
+        Next
+    End Sub
+
+    Private Function pvNewButton(sCaption As String) As cButton
+        Set pvNewButton = New cButton
+        pvNewButton.Caption = sCaption
+    End Function
+
+    Private Sub cmdItem_Click(Index As Integer)
+        Console.WriteLine Name & " item " & Index & " " & cmdItem(Index).Caption
+        Index = 1000
+    End Sub
+
+    Private Sub cmdItem_Move(ByVal Index As Long, ByVal lX As Long, lY As Long)
+        lY = lY + lX + Index
+    End Sub
+
+    Private Sub cmdFixed_Click(Index As Integer)
+        Console.WriteLine Name & " fixed " & Index
+    End Sub
+End Class
+
+Private WithEvents m_oModule() As cButton
+
+Private Sub m_oModule_Click(Index As Integer)
+    Console.WriteLine "module " & Index
+    If Index < 5 Then
+        m_oModule(Index + 1).Press
+    End If
+    Console.WriteLine "after module " & Index
+End Sub
+
+Sub Main()
+    Dim oPanel          As cPanel
+    Dim oButton         As cButton
+
+    Set oPanel = New cPanel
+    oPanel.Name = "one"
+    oPanel.Create 3
+    oPanel.PressAll
+    Console.WriteLine oPanel.Count & oPanel.GetBounds()
+    Console.WriteLine oPanel.Item(2).Drag(100)
+    '--- the array moves, the connections stay
+    Set oButton = oPanel.Item(2)
+    oPanel.Resize 1000
+    Console.WriteLine oPanel.cmdItem.Count
+    oButton.Press
+    oPanel.Resize 2
+    Console.WriteLine "no longer in the array"
+    oButton.Press
+    Set oButton = oPanel.Item(1)
+    oPanel.Clear
+    Console.WriteLine "only the fixed one"
+    oButton.Press
+    ReDim m_oModule(4 To 5)
+    Set m_oModule(4) = oButton
+    Set m_oModule(5) = New cButton
+    m_oModule(5).Caption = "last"
+    m_oModule(4).Press
+    Set m_oModule(4) = Nothing
+    Set oPanel = Nothing
+    Console.WriteLine "no handlers"
+    oButton.Press
+    On Error Resume Next
+    Set m_oModule(6) = oButton
+    Console.WriteLine Err.Description
+End Sub

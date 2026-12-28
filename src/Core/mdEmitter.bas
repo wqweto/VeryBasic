@@ -692,7 +692,11 @@ Public Sub EmitStore(ByVal lNode As Long)
     eSlot = GetSlot(eType)
     lSymbol = g_uTree.Nodes(lNode).Symbol
     eSink = GetSinkType(lNode)
-    If eSink <> 0 Then
+    If eSink <> 0 And g_uTree.Nodes(lNode).Access = ucsAccElement Then
+        pvEmitSink g_uTree.Nodes(lNode).FirstChild
+        EmitExpression g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, ucsTypLong
+        Emit ucsOpcStoreSinkElement, eSink, -4
+    ElseIf eSink <> 0 Then
         pvEmitSink lNode
         Emit ucsOpcStoreSink, eSink, -3
     ElseIf GetKind(eType) = ucsKndFixedString Then
@@ -866,7 +870,7 @@ Public Sub EmitErase(ByVal lNode As Long)
     Else
         EmitAddress lNode
     End If
-    Emit ucsOpcErase, g_uTree.Nodes(lNode).DataType, -1
+    Emit ucsOpcErase, IIf(GetSinkType(lNode) <> 0, GetSinkType(lNode), g_uTree.Nodes(lNode).DataType), -1
 End Sub
 
 '--- Get and Put, under the address are the file number and the record. The value of a Put can have no address

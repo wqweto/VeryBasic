@@ -1,0 +1,92 @@
+args: debug --inline form-parts.veb
+--- input
+b 26
+c
+k
+l
+v cmdItem.UBound
+? cmdItem.UBound
+n
+hold
+file 1
+e 26         Console.WriteLine "changed " & Index & " " & cmdItem(Index).Caption & m_lClicks
+i 27         m_lClicks = m_lClicks + 1
+i 29
+i 30     Private Sub cmdItem_Press(Index As Integer, ByVal lKey As Long)
+i 31         Console.WriteLine "key " & lKey & " in " & Index
+i 32     End Sub
+file 2
+e 4     Public WithEvents cmdItem() As cButton: Private m_lClicks As Long
+apply
+k
+c
+s
+s
+file 2
+i 5     Private WithEvents cmdLast As cButton
+l
+c
+c
+--- output
+Main, line 34: For Each oButton In oForm.cmdItem
+> b 26
+> c
+Breakpoint
+cForm.cmdItem_Click, line 26: Console.WriteLine cmdItem(Index).Caption
+> k
+* 0  cForm.cmdItem_Click, line 26: Console.WriteLine cmdItem(Index).Caption
+  1  cButton.Click [Event], line 8: Public Event Click()
+  2  cButton.Click, line 12: RaiseEvent Click
+  3  Main, line 35: oButton.Click
+> l
+  Me As cForm = {cForm}
+  Index As Integer = 1
+> v cmdItem.UBound
+  none
+> ? cmdItem.UBound
+3
+> n
+OK
+cForm.cmdItem_Click, line 27: End Sub
+> hold
+> file 1
+> e 26         Console.WriteLine "changed " & Index & " " & cmdItem(Index).Caption & m_lClicks
+> i 27         m_lClicks = m_lClicks + 1
+> i 29
+> i 30     Private Sub cmdItem_Press(Index As Integer, ByVal lKey As Long)
+> i 31         Console.WriteLine "key " & lKey & " in " & Index
+> i 32     End Sub
+> file 2
+> e 4     Public WithEvents cmdItem() As cButton: Private m_lClicks As Long
+> apply
+cForm.cmdItem_Click, line 28: End Sub
+> k
+* 0  cForm.cmdItem_Click, line 28: End Sub
+  1  cButton.Click [Event], line 8: Public Event Click()
+  2  cButton.Click, line 12: RaiseEvent Click
+  3  Main, line 40: oButton.Click
+> c
+key 13 in 1
+Breakpoint
+cForm.cmdItem_Click, line 26: Console.WriteLine "changed " & Index & " " & cmdItem(Index).Caption & m_lClicks
+> s
+changed 2 Cancel0
+cForm.cmdItem_Click, line 27: m_lClicks = m_lClicks + 1
+> s
+cForm.cmdItem_Click, line 28: End Sub
+> file 2
+> i 5     Private WithEvents cmdLast As cButton
+cForm.cmdItem_Click, line 28: End Sub
+> l
+  Me As cForm = {cForm}
+  Index As Integer = 2
+> c
+key 13 in 2
+Breakpoint
+cForm.cmdItem_Click, line 26: Console.WriteLine "changed " & Index & " " & cmdItem(Index).Caption & m_lClicks
+> c
+changed 3 Apply1
+key 13 in 3
+end
+The program has ended with exit code 0
+> 

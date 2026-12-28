@@ -95,6 +95,7 @@ Public Enum UcsBuiltinEnum
     ucsBltYear
     ucsBltArray
     ucsBltArrayFrom1Var
+    ucsBltArrayCountVar
     ucsBltCDec
     ucsBltCallByName
     ucsBltChoose
@@ -282,6 +283,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Year", ucsTypInt, "Date"
     AddBuiltin "Array", ucsTypVar, "Arr"
     AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
+    AddBuiltin "ArrayCountVar", ucsTypLong, "Ref"
     AddBuiltin "CDec", ucsTypVar, "Var"
     AddBuiltin "CallByName", ucsTypVar, "Obj,Str,Long,Arr"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
