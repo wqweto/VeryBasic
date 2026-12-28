@@ -199,7 +199,8 @@ function Get-ProgramOutput([string]$Text, [string]$File) {
 $aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang') -Filter '*.veb' | Where-Object { $_.BaseName -like $Filter } | Sort-Object Name)
 $aFiles = @($aFiles | Where-Object {
     $sTest = [IO.Path]::ChangeExtension($_.FullName, '.test')
-    (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch '(?m)^(--- error|input:|exit:)|args: (?!run )'
+    #--- drag-late follows the mouse, which other programs can move
+    (Test-Path $sTest) -and $sTest -notlike '*\drag-late.test' -and [IO.File]::ReadAllText($sTest) -notmatch '(?m)^(--- error|input:|exit:)|args: (?!run )'
 })
 #--- the largest program gets half of the sessions
 $aFiles += @(Get-Item (Join-Path $PSScriptRoot 'debug\mixed.veb') | Where-Object { $_.BaseName -like $Filter }) * [Math]::Max(1, $aFiles.Count)

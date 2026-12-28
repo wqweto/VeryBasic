@@ -1,0 +1,51 @@
+Type UcsPoint
+    X                   As Long
+    Y                   As Long
+    Marks(1 To 3)       As Integer
+End Type
+
+Class cNode
+    Public Name         As String
+    Private m_uPlace    As UcsPoint
+    Private m_oNext     As cNode
+
+    Public Sub Init(sName As String, ByVal lX As Long, oNext As cNode)
+        Name = sName
+        m_uPlace.X = lX
+        m_uPlace.Marks(2) = 7
+        Set m_oNext = oNext
+    End Sub
+End Class
+
+Private m_lTotal                    As Long
+Private m_cNodes                    As Collection
+
+Sub Main()
+    Dim aGrid(0 To 1, 1 To 2) As Double
+    Dim oFirst          As cNode
+    Dim oSecond         As cNode
+    Dim vAny            As Variant
+    Dim uPoint          As UcsPoint
+
+    Set m_cNodes = New Collection
+    Set oFirst = New cNode
+    oFirst.Init "one", 10, Nothing
+    Set oSecond = New cNode
+    oSecond.Init "two", 20, oFirst
+    m_cNodes.Add oFirst
+    m_cNodes.Add "text"
+    aGrid(1, 1) = 1.5
+    vAny = Array(1, "b", oSecond)
+    uPoint.Y = 5
+    m_lTotal = AddUp(3)
+    Console.WriteLine "total " & m_lTotal
+    Debug.Print "printed"
+End Sub
+
+Function AddUp(ByVal lCount As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To lCount
+        AddUp = AddUp + lIdx
+    Next
+End Function

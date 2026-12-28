@@ -1,0 +1,74 @@
+args: serve values.veb
+self: no
+--- input
+1	check
+2	files
+3	start		inline
+4	breaks	values.veb	2	39	0			49	0	lIdx = 2	
+5	go	0
+0	wait
+6	stack
+7	locals	0
+8	go	0
+0	wait
+9	locals	1
+10	globals
+100	items	4
+101	items	1
+102	items	2
+103	items	11
+11	watch	1	oSecond
+121	items	10
+122	items	99
+12	watch	1	m_lTotal + 1
+13	eval	0	lIdx * 100
+14	exec	0	lIdx = 3
+15	eval	0	lIdx
+16	eval	0	nothere
+17	next	values.veb	48
+171	stack
+18	go	3
+0	wait
+19	go	0
+0	wait
+21	quit
+--- output
+1	ok	0
+2	ok	3	values.veb	std\\Console.veb	std\\App.veb
+3	ok
+0	stopped	step	0		0	1	Main	values.veb	30	0
+4	ok	0
+5	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	values.veb	39	0
+6	ok	1	Main	values.veb	39
+7	ok	5	5	aGrid	Double()	(0 To 1, 1 To 2) 0 1.5 0 0	1	oFirst	cNode	{cNode}	2	oSecond	cNode	{cNode}	3	vAny	Variant	(0 To 2) 1 "b" {cNode}	4	uPoint	UcsPoint	{X=0, Y=0, Marks=(1 To 3) 0 0 0}	5
+8	ok
+0	running
+0	stopped	breakpoint	0		0	2	AddUp	values.veb	49	Main	values.veb	40	0
+9	ok	5	5	aGrid	Double()	(0 To 1, 1 To 2) 0 1.5 0 0	1	oFirst	cNode	{cNode}	2	oSecond	cNode	{cNode}	3	vAny	Variant	(0 To 2) 1 "b" {cNode}	4	uPoint	UcsPoint	{X=0, Y=5, Marks=(1 To 3) 0 0 0}	5
+10	ok	2	2	m_lTotal	Long	0	0	m_cNodes	Collection	{Collection}	6
+100	ok	3	3	(0)	Variant	1	0	(1)	Variant	"b"	0	(2)	Variant	{cNode}	7
+101	ok	4	4	(0, 1)	Double	0	0	(1, 1)	Double	1.5	0	(0, 2)	Double	0	0	(1, 2)	Double	0	0
+102	ok	3	3	Name	String	"one"	0	m_uPlace	UcsPoint	{X=10, Y=0, Marks=(1 To 3) 0 7 0}	8	m_oNext	cNode	Nothing	0
+103	error	This variable was found before the program went on
+11	ok	1	1	oSecond	cNode	{cNode}	9
+121	error	This variable was found before the program went on
+122	error	This variable was found before the program went on
+12	ok	1	1	m_lTotal + 1		1	0
+13	ok	200
+14	ok	
+15	ok	3
+16	error	'nothere' is not declared
+17	ok
+0	stopped	step	0		0	2	AddUp	values.veb	48	Main	values.veb	40	0
+171	ok	2	AddUp	values.veb	48	Main	values.veb	40
+18	ok
+0	running
+0	stopped	breakpoint	0		0	2	AddUp	values.veb	49	Main	values.veb	40	0
+19	ok
+0	running
+total 7
+0	printed	printed\r\n
+0	ended	0
+21	ok

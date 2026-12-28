@@ -42,11 +42,11 @@ function Read-Test([string]$Path) {
         if ($sLine -match '^--- (input|output|error)$') {
             $sSection = $Matches[1]
         } elseif ($sSection -eq 'input') {
-            $oTest.input += $sLine + '\n'
+            $oTest.input += "$sLine`n"
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
         } elseif ($sLine -match '^(args|exit|input|vb6|self|leaks):\s*(.*)$') {
-            $oTest[$Matches[1]] = $Matches[2]
+            $oTest[$Matches[1]] = $(if ($Matches[1] -eq 'input') { $Matches[2].Replace('\n', "`n") } else { $Matches[2] })
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"
         }
@@ -65,7 +65,7 @@ $aTests = @(foreach ($oFile in Get-ChildItem $PSScriptRoot -Recurse -Filter '*.t
     if ($Self -and $oTest.self -eq "no") { continue }
     #--- the code page makes redirected output UTF-8
     $sArguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $sSelf$($oTest.args)`""
-    [pscustomobject]@{ File = $oFile; Test = $oTest; Arguments = $sArguments; Input = $oTest.input.Replace("\n", "`r`n") }
+    [pscustomobject]@{ File = $oFile; Test = $oTest; Arguments = $sArguments; Input = $oTest.input.Replace("`n", "`r`n") }
 })
 $sLibrary = Join-Path (Split-Path $PSScriptRoot) "build\run-program.ps1"
 if ($PSVersionTable.PSVersion.Major -ge 7) {
@@ -96,7 +96,7 @@ foreach ($oRun in $aRuns) {
         $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6|self):" })
         if ($oResult.Exit -ne "0") { $aLines += "exit: $($oResult.Exit)" }
         if ($oTest.input -ne '' -and -not ($aLines -match '^input:')) {
-            $aLines += @('--- input') + ($oTest.input -replace '(\\n)+$', '').Replace('\n', "`n").Split("`n")
+            $aLines += @('--- input') + $oTest.input.TrimEnd("`n").Split("`n")
         }
         foreach ($sPart in "output", "error") {
             $sActual = Format-Output $oResult[$sPart]

@@ -529,6 +529,23 @@ Public Function GetGlobalText(ByVal lIndex As Long) As String
     GetGlobalText = FormatMemory(m_aGlobals(lIndex).DataType, m_aGlobals(lIndex).Address * 4)
 End Function
 
+'--- its name is known only to the debugger
+Public Sub GetGlobalItem(ByVal lIndex As Long, uItem As UcsInspectItem)
+    uItem.DataType = m_aGlobals(lIndex).DataType
+    uItem.Address = m_aGlobals(lIndex).Address * 4
+End Sub
+
+Public Sub GetLocalItem(ByVal lDepth As Long, ByVal lSlot As Long, uItem As UcsInspectItem)
+    uItem.Address = (pvGetFrameBase(lDepth) + lSlot * LNG_SLOT) * 4
+    With m_aLoaded(m_aFrames(m_lFrame - lDepth).Procedure).Locals(lSlot)
+        uItem.Name = .Name
+        uItem.DataType = .DataType
+        If .IsByRef Or GetSlotType(g_aTypes, .DataType) = ucsTypRec Then
+            uItem.Address = g_uMem.Longs(uItem.Address \ 4)
+        End If
+    End With
+End Sub
+
 Public Function GetLocalCount(ByVal lDepth As Long) As Long
     GetLocalCount = m_aLoaded(m_aFrames(m_lFrame - lDepth).Procedure).LocalCount
 End Function
@@ -1509,6 +1526,7 @@ End Function
 
 Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
     Dim lTop            As Long
+    Dim lpVariable      As LongPtr
 
     If eType = ucsTypNone Then
         Exit Function
@@ -1516,6 +1534,16 @@ Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Lo
     If eType >= LNG_TYPE_FIRST Or eType = ucsTypObj Then
         FormatMemory = pvFormatComplex(eType, lpValue)
         Exit Function
+    End If
+    If eType = ucsTypVar Then
+        lTop = GetVariantTarget(lpValue) \ 4
+        If GetVariantArray(lTop, lpVariable) Then
+            FormatMemory = pvFormatArray(g_uMem.Longs(lpVariable \ 4))
+            Exit Function
+        ElseIf IsVariantObject(lTop) Then
+            FormatMemory = pvFormatObject(GetVariantObject(lTop))
+            Exit Function
+        End If
     End If
     lTop = m_lTop + LNG_SLOT
     LoadValue eType, lpValue, lTop
@@ -1547,7 +1575,7 @@ Private Function pvFormatComplex(ByVal eType As UcsDataTypeEnum, ByVal lpValue A
         Else
             For lIdx = 1 To g_aTypes(eType).FieldCount
                 With g_aTypes(eType).Fields(lIdx)
-                    sText = sText & IIf(lIdx > 1, ", ", vbNullString) & .Name & "=" & pvFormatField(.DataType, lpValue + .Offset)
+                    sText = sText & IIf(lIdx > 1, ", ", vbNullString) & .Name & "=" & FormatField(.DataType, lpValue + .Offset)
                 End With
                 If Len(sText) > LNG_MAX_TEXT Then
                     sText = sText & ", ..."
@@ -1561,18 +1589,18 @@ Private Function pvFormatComplex(ByVal eType As UcsDataTypeEnum, ByVal lpValue A
 End Function
 
 '--- an array with a fixed size inside a UDT has no descriptor
-Private Function pvFormatField(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
+Public Function FormatField(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
     Dim lpArray         As LongPtr
 
     If GetTypeKind(g_aTypes, eType) = ucsKndArray Then
         If g_aTypes(eType).DimCount > 0 Then
             lpArray = CreateArrayView(eType, lpValue)
-            pvFormatField = pvFormatArray(lpArray)
+            FormatField = pvFormatArray(lpArray)
             ReleaseArray lpArray
             Exit Function
         End If
     End If
-    pvFormatField = FormatMemory(eType, lpValue)
+    FormatField = FormatMemory(eType, lpValue)
 End Function
 
 Private Function pvFormatObject(ByVal lpObject As LongPtr) As String

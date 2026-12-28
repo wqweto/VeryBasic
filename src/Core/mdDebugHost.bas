@@ -140,9 +140,11 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         pvApplyPatch uMessage
         pvAnswerStop uMessage, ucsStpNone
     Case ucsMsgStart
+        ReleaseHeldItems
         StartVm ReadLong(uMessage)
         pvAnswerStop uMessage, ResumeVm(ucsRunInto)
     Case ucsMsgResume
+        ReleaseHeldItems
         If bNested Then
             m_eRunMode = ReadLong(uMessage)
             m_bResumed = True
@@ -176,12 +178,89 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         For lIdx = 0 To lDepth - 1
             AddText uMessage, GetGlobalText(lIdx)
         Next
+    Case ucsMsgGetVariables
+        pvAnswerVariables uMessage
+    Case ucsMsgListItems
+        pvAnswerItems uMessage
     Case ucsMsgEvaluate
+        ReleaseHeldItems
         pvEvaluate uMessage
     Case Else
         pvHandleMessage = False
     End Select
 End Function
+
+'--- of a call, or those of the modules when the depth is -1. A type without a value is for one that was deleted
+Private Sub pvAnswerVariables(uMessage As UcsMessage)
+    Dim lDepth          As Long
+    Dim uList           As UcsInspectList
+    Dim lIdx            As Long
+    Dim uItem           As UcsInspectItem
+    Dim uEmpty          As UcsInspectItem
+
+    lDepth = ReadLong(uMessage)
+    If lDepth < 0 Then
+        uList.Total = GetGlobalCount()
+    Else
+        uList.Total = GetLocalCount(lDepth)
+    End If
+    uList.Count = uList.Total
+    ReDim uList.Items(0 To uList.Total) As UcsInspectItem
+    For lIdx = 0 To uList.Total - 1
+        uItem = uEmpty
+        If lDepth < 0 Then
+            GetGlobalItem lIdx, uItem
+        Else
+            GetLocalItem lDepth, lIdx, uItem
+        End If
+        If uItem.Address <> 0 Then
+            DescribeItem uItem
+        End If
+        uList.Items(lIdx + 1) = uItem
+    Next
+    pvAddItems uMessage, uList
+End Sub
+
+Private Sub pvAnswerItems(uMessage As UcsMessage)
+    Dim uParent         As UcsInspectItem
+    Dim lFirst          As Long
+    Dim uList           As UcsInspectList
+
+    uParent.DataType = ReadLong(uMessage)
+    uParent.Address = ReadLong(uMessage)
+    uParent.IsInPlace = (ReadLong(uMessage) <> 0)
+    lFirst = ReadLong(uMessage)
+    If lFirst < 0 Then
+        '--- the variable itself
+        DescribeItem uParent
+        ReDim uList.Items(1 To 1) As UcsInspectItem
+        uList.Items(1) = uParent
+        uList.Count = 1
+        uList.Total = 1
+    Else
+        ListItems uParent, lFirst, uList
+    End If
+    pvAddItems uMessage, uList
+End Sub
+
+Private Sub pvAddItems(uMessage As UcsMessage, uList As UcsInspectList)
+    Dim lIdx            As Long
+
+    StartMessage uMessage, ucsMsgItems
+    AddLong uMessage, uList.Total
+    AddLong uMessage, uList.Count
+    For lIdx = 1 To uList.Count
+        With uList.Items(lIdx)
+            AddText uMessage, .Name
+            AddText uMessage, .TypeName
+            AddText uMessage, .Text
+            AddLong uMessage, Abs(.HasItems)
+            AddLong uMessage, .DataType
+            AddLong uMessage, .Address
+            AddLong uMessage, Abs(.IsInPlace)
+        End With
+    Next
+End Sub
 
 Private Sub pvSetBreakpoints(uMessage As UcsMessage)
     Dim lIdx            As Long

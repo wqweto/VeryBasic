@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 7. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 8. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -50,6 +50,8 @@ The debugger sends one command at a time. The host answers every command except 
 | 9 | Quit | | |
 | 10 | SetWatches | List of (type number, Type), List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
 | 11 | SetIgnored | 1 to ignore every error that is handled, List of error numbers | |
+| 12 | GetVariables | Depth of the call, or -1 for the module variables | Items, one for each slot or module variable |
+| 13 | ListItems | Type, address and in place of an item, number of the first one inside it. -1 stands for the item itself | Items, at most 100 |
 
 ### From the host
 
@@ -61,6 +63,7 @@ The debugger sends one command at a time. The host answers every command except 
 | 104 | Values | List of Text |
 | 105 | Evaluated | Reason, error number, error text as Text, result as Text. The reason is 1 if it succeeded |
 | 106 | Printed | Text that `Debug.Print` writes. It can come before any answer. The debugger sends an empty **Printed** back when it has shown the text, and the program waits for that |
+| 107 | Items | Number of all items, List of (name as Text, type as Text, value as Text, 1 if there is something inside, type, address, 1 if in place). In place is an array inside a UDT, the address is that of its data |
 
 Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the procedure has compile errors, 4 breakpoint, 5 step, 6 pause, 7 a watched variable has changed.
 

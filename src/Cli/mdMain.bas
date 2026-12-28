@@ -104,6 +104,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Dim uOptions        As UcsBuildOptions
     Dim bOption         As Boolean
     Dim bPrint          As Boolean
+    Dim oService        As cService
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
@@ -181,6 +182,11 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         If Not RunDebugHost(sFile) Then
             pvRunCommand = ucsExtFailed
         End If
+    Case "serve"
+        '--- started by the IDE
+        g_bUtf8Only = True
+        Set oService = New cService
+        oService.RunService sFile
     Case "build"
         pvRunCommand = pvBuildFile(sFile, uOptions)
     Case "repl"

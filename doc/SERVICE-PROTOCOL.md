@@ -1,0 +1,73 @@
+# Service protocol
+
+`veb serve <file>` is the compiler and the debugger for the IDE. The IDE (`src/Ide`) starts it, writes commands to its input and reads answers and events from its output. The source is `src/Cli/cService.cls`, tests are in `test/service`.
+
+## Lines
+
+- A message is one line of UTF-8 text with fields separated by tabs. In a field `\t`, `\r`, `\n` and `\\` stand for a tab, the two characters of a line break and a backslash.
+- A command is a number chosen by the IDE, the name of the command and its fields. Fields at the end that are empty can be left out.
+- The answer is the same number, then `ok` and the result, or `error` and a text.
+- An event has the number 0, its name and its fields. It can come between a command and its answer.
+- A list is the number of its items, then the fields of each one.
+- Files have the names that the IDE uses, and imported ones are relative to the file that imports them. Those of the library start with `std\`.
+
+After `window` the service posts `WM_APP` to that window whenever there is something to read.
+
+While the program runs, `pause`, `end` and `quit` are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
+
+## Commands
+
+| Command | Fields | Result |
+|---|---|---|
+| `window` | Handle of a window | |
+| `open` | File where the program starts | As for `check` |
+| `text` | File, text of an open file as it is in the editor. A program that is stopped goes on with it | As for `check` |
+| `close` | File, its text is read from the disk again | |
+| `check` | | List of (`error` or `warning`, file, line, column, text) |
+| `files` | | List of files, those imported too |
+| `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement |
+| `go` | 0 run, 1 step into, 2 step over, 3 step out; file and line where it stops once | Events `running`, then `stopped` or `ended` |
+| `handler` | | Goes on in the error handler of the program and stops there |
+| `pause` | | Event `stopped` when the program reaches its next statement |
+| `end` | | Event `ended` |
+| `next` | File, line of the current procedure that runs next | Event `stopped` |
+| `breaks` | File, list of (line, hits, condition, log), which are all breakpoints of the file | List of lines without a statement |
+| `stack` | | List of (procedure, file, line), the current one first |
+| `locals` | Depth of the call, 0 for the current one | Variables |
+| `globals` | | Variables of the modules |
+| `watch` | Depth, expression | One variable |
+| `items` | Number of a variable, how many items to leave out at the start | Variables inside it, at most 100 |
+| `eval` | Depth, expression | Its value as text |
+| `exec` | Depth, statement | |
+| `stopat` | Depth, variable, anything to remove it | The program stops when the variable changes. Its value now |
+| `ignore` | Error number or `all` | Turns it on and off for errors that the program handles |
+| `quit` | | The service ends together with the program |
+
+**Variables** are the number of all of them and a list of (name, type, value, number). The number is for `items`, 0 if there is nothing inside. It is valid until the program goes on or its text changes.
+
+## Events
+
+| Event | Fields |
+|---|---|
+| `running` | |
+| `stopped` | Reason: `breakpoint`, `step`, `pause`, `error`, `broken` for a procedure with compile errors, `change` for `stopat`; error number, error text, 1 if the program handles the error; stack as above; list of texts about variables that have changed |
+| `ended` | Exit code |
+| `lost` | The process of the program is gone |
+| `printed` | Text from `Debug.Print` |
+| `note` | What the user has to know about an edit |
+
+## Example
+
+```
+> 1   start
+< 1   ok
+< 0   stopped   step   0      0   1   Main   C:\Work\main.veb   5   0
+> 2   breaks   C:\Work\main.veb   1   9   0
+< 2   ok   0
+> 3   go   0
+< 3   ok
+< 0   running
+< 0   stopped   breakpoint   0      0   2   AddUp   C:\Work\main.veb   9   Main   C:\Work\main.veb   6   0
+> 4   locals   0
+< 4   ok   1   1   lCount   Long   3   0
+```

@@ -1,0 +1,48 @@
+args: serve edit.veb
+self: no
+--- input
+1	start		inline
+2	breaks	edit.veb	1	10	0		
+3	go	0
+0	wait
+4	text	edit.veb	Sub Main()\r\n    Dim lIdx            As Long\r\n\r\n    For lIdx = 1 To 3\r\n        ShowValue lIdx\r\n    Next\r\nEnd Sub\r\n\r\nSub ShowValue(ByVal lValue As Long)\r\n    Debug.Print "value " & lWrong\r\nEnd Sub\r\n
+5	go	0
+0	wait
+6	text	edit.veb	Sub Main()\r\n    Dim lIdx            As Long\r\n\r\n    For lIdx = 1 To 3\r\n        ShowValue lIdx\r\n    Next\r\nEnd Sub\r\n\r\n\r\nSub ShowValue(ByVal lValue As Long)\r\n    Debug.Print "new\tvalue " & lValue\r\nEnd Sub\r\n
+7	go	0
+0	wait
+8	breaks	edit.veb	0
+9	go	0
+0	wait
+10	go	0
+11	text	edit.veb	Sub Main()\r\n    Dim lIdx            As Long\r\n\r\n    For lIdx = 1 To 3\r\n        ShowValue lIdx\r\n    Next\r\nEnd Sub\r\n\r\nSub ShowValue(ByVal lValue As Long)\r\n    Debug.Print "value " & lWrong\r\nEnd Sub\r\n
+12	check
+13	start		inline
+14	nonsense
+--- output
+1	ok
+0	stopped	step	0		0	1	Main	edit.veb	4	0
+2	ok	0
+3	ok
+0	running
+0	stopped	breakpoint	0		0	2	ShowValue	edit.veb	10	Main	edit.veb	5	0
+4	ok	1	error	edit.veb	10	28	'lWrong' is not declared
+5	ok
+0	running
+0	stopped	broken	0		0	2	ShowValue	edit.veb	10	Main	edit.veb	5	0
+6	ok	0
+7	ok
+0	running
+0	printed	new\tvalue 1\r\n
+0	stopped	breakpoint	0		0	2	ShowValue	edit.veb	11	Main	edit.veb	5	0
+8	ok	0
+9	ok
+0	running
+0	printed	new\tvalue 2\r\nnew\tvalue 3\r\n
+0	ended	0
+10	error	The program is not stopped
+11	ok	1	error	edit.veb	10	28	'lWrong' is not declared
+12	ok	1	error	edit.veb	10	28	'lWrong' is not declared
+13	ok
+0	stopped	step	0		0	1	Main	edit.veb	4	0
+14	error	Unknown command

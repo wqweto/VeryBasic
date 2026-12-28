@@ -144,6 +144,14 @@ EH:
     pvFail
 End Sub
 
+Private Sub TestService()
+    On Error GoTo EH
+    Debug.Assert pvRunFolder("service") = 0
+    Exit Sub
+EH:
+    pvFail
+End Sub
+
 '--- what veb new creates can be run, tested, formatted and built
 Private Sub TestNewProgram()
     Dim sFolder         As String

@@ -26,6 +26,7 @@ Private Declare Function GetConsoleMode Lib "kernel32" (ByVal hConsoleHandle As 
 Private Declare Function GetConsoleOutputCP Lib "kernel32" () As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
 Private Declare Function PeekConsoleInput Lib "kernel32" Alias "PeekConsoleInputW" (ByVal hConsoleInput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nLength As Long, lpNumberOfEventsRead As Long) As Long
+Private Declare Function PeekNamedPipe Lib "kernel32" (ByVal hNamedPipe As LongPtr, ByVal lpBuffer As LongPtr, ByVal nBufferSize As Long, ByVal lpBytesRead As LongPtr, lpTotalBytesAvail As Long, ByVal lpBytesLeftThisMessage As LongPtr) As Long
 Private Declare Function ReadConsole Lib "kernel32" Alias "ReadConsoleW" (ByVal hConsoleInput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfCharsToRead As Long, lpNumberOfCharsRead As Long, ByVal pInputControl As LongPtr) As Long
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
 Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
@@ -41,6 +42,8 @@ Private Const LNG_INPUT_CHUNK           As Long = 4096
 
 '--- set by a built program that has no console
 Public g_bWindowed                  As Boolean
+'--- text for another program, whatever the console uses
+Public g_bUtf8Only                  As Boolean
 
 Private m_baInput()                 As Byte
 Private m_lInputPos                 As Long
@@ -77,6 +80,49 @@ Public Function ReadInputLine(sText As String) As Boolean
         ReadInputLine = pvReadConsoleLine(hInput, sText)
     Else
         ReadInputLine = pvReadFileLine(hInput, sText)
+    End If
+End Function
+
+'--- False if ReadInputLine has to wait. Only for redirected input
+Public Function HasInputLine() As Boolean
+    Dim lAvailable      As Long
+
+    If m_lInputPos < m_lInputSize Then
+        HasInputLine = True
+    ElseIf PeekNamedPipe(GetStdHandle(STD_INPUT_HANDLE), 0, 0, 0, lAvailable, 0) = 0 Then
+        '--- a file, or the other side is gone
+        HasInputLine = True
+    Else
+        HasInputLine = (lAvailable > 0)
+    End If
+End Function
+
+'--- a line of the protocol between the IDE and the service has fields without tabs and line breaks
+Public Function EscapeField(sText As String) As String
+    EscapeField = sText
+    If InStr(EscapeField, "\") > 0 Then
+        EscapeField = Replace(EscapeField, "\", "\\")
+    End If
+    If InStr(EscapeField, vbTab) > 0 Then
+        EscapeField = Replace(EscapeField, vbTab, "\t")
+    End If
+    If InStr(EscapeField, vbCr) > 0 Then
+        EscapeField = Replace(EscapeField, vbCr, "\r")
+    End If
+    If InStr(EscapeField, vbLf) > 0 Then
+        EscapeField = Replace(EscapeField, vbLf, "\n")
+    End If
+End Function
+
+Public Function UnescapeField(sText As String) As String
+    UnescapeField = sText
+    If InStr(sText, "\") > 0 Then
+        '--- a character that is not in the text stands for \\ in the meantime
+        UnescapeField = Replace(UnescapeField, "\\", vbNullChar)
+        UnescapeField = Replace(UnescapeField, "\t", vbTab)
+        UnescapeField = Replace(UnescapeField, "\r", vbCr)
+        UnescapeField = Replace(UnescapeField, "\n", vbLf)
+        UnescapeField = Replace(UnescapeField, vbNullChar, "\")
     End If
 End Function
 
@@ -155,7 +201,7 @@ Private Function pvReadFileLine(ByVal hInput As LongPtr, sText As String) As Boo
         m_lInputPos = m_lInputPos + 1
     Loop While baLine(lSize - 1) <> 10
     lCodePage = GetConsoleCP()
-    If lCodePage = 0 Then
+    If lCodePage = 0 Or g_bUtf8Only Then
         lCodePage = CP_UTF8
     End If
     sText = pvTrimLineBreak(DecodeText(lCodePage, baLine, 0, lSize))
@@ -212,7 +258,7 @@ Private Sub pvWriteFile(ByVal hOutput As LongPtr, sText As String)
     Dim lWritten        As Long
 
     lCodePage = GetConsoleOutputCP()
-    If lCodePage = 0 Then
+    If lCodePage = 0 Or g_bUtf8Only Then
         lCodePage = CP_UTF8
     End If
     lSize = WideCharToMultiByte(lCodePage, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)

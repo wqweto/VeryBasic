@@ -26,6 +26,8 @@ Public Enum UcsMessageEnum
     ucsMsgQuit
     ucsMsgSetWatches
     ucsMsgSetIgnored
+    ucsMsgGetVariables
+    ucsMsgListItems
     '--- from the program
     ucsMsgHello = 101
     ucsMsgStopped
@@ -33,6 +35,7 @@ Public Enum UcsMessageEnum
     ucsMsgValues
     ucsMsgEvaluated
     ucsMsgPrinted
+    ucsMsgItems
 End Enum
 
 Public Type UcsMessage
@@ -53,7 +56,7 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
-Public Const LNG_PROTOCOL_VERSION       As Long = 7
+Public Const LNG_PROTOCOL_VERSION       As Long = 8
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 

@@ -166,6 +166,11 @@ Private Type UcsFileType
     Lines()             As String
 End Type
 
+Private Type UcsUnsavedType
+    Name                As String
+    Text                As String
+End Type
+
 '--- code for the program and the slots of the variables it uses. The program gets the code only once
 Private Type UcsEvaluatorType
     Index               As Long
@@ -243,6 +248,8 @@ End Type
 Private m_aFiles()                  As UcsFileType
 Private m_lFiles                    As Long
 Private m_lEdited                   As Long
+Private m_aUnsaved()                As UcsUnsavedType
+Private m_lUnsaved                  As Long
 Private m_aTypes()                  As UcsTypeInfo
 Private m_aTypeStates()             As UcsTypeStateType
 Private m_lTypes                    As Long
@@ -400,6 +407,14 @@ End Property
 '=========================================================================
 ' Methods
 '=========================================================================
+
+'--- the text of a file that is not saved, before the program is started
+Friend Sub frAddText(sFile As String, sText As String)
+    m_lUnsaved = m_lUnsaved + 1
+    ReDim Preserve m_aUnsaved(1 To m_lUnsaved) As UcsUnsavedType
+    m_aUnsaved(m_lUnsaved).Name = sFile
+    m_aUnsaved(m_lUnsaved).Text = sText
+End Sub
 
 '--- the program stops at its first statement. Inline shares the console with the debugger
 Public Function StartSession(sFile As String, sText As String, Optional ByVal Inline As Boolean) As Boolean
@@ -882,12 +897,116 @@ Public Function GetGlobals() As Collection
     Next
 End Function
 
+'--- the variables of a call with their addresses, those without a name are left out
+Friend Sub frGetVariables(ByVal lDepth As Long, uList As UcsInspectList)
+    Dim uMessage        As UcsMessage
+    Dim lIdx            As Long
+    Dim lCount          As Long
+
+    StartMessage uMessage, ucsMsgGetVariables
+    AddLong uMessage, lDepth
+    pvReceiveItems uMessage, uList
+    For lIdx = 1 To uList.Count
+        If LenB(uList.Items(lIdx).Name) <> 0 Then
+            lCount = lCount + 1
+            uList.Items(lCount) = uList.Items(lIdx)
+        End If
+    Next
+    uList.Count = lCount
+    uList.Total = lCount
+End Sub
+
+'--- those of the program, without the variables of the library
+Friend Sub frGetModuleVariables(uList As UcsInspectList)
+    Dim uMessage        As UcsMessage
+    Dim uAll            As UcsInspectList
+    Dim aSorted()       As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+
+    StartMessage uMessage, ucsMsgGetVariables
+    AddLong uMessage, -1
+    pvReceiveItems uMessage, uAll
+    ReDim aSorted(0 To uAll.Count) As Long
+    ReDim uList.Items(1 To uAll.Count + 1) As UcsInspectItem
+    uList.Count = 0
+    For lIdx = 0 To uAll.Count - 1
+        For lJdx = lIdx To 1 Step -1
+            If m_aGlobals(aSorted(lJdx - 1)).Order <= m_aGlobals(lIdx).Order Then
+                Exit For
+            End If
+            aSorted(lJdx) = aSorted(lJdx - 1)
+        Next
+        aSorted(lJdx) = lIdx
+    Next
+    For lIdx = 0 To uAll.Count - 1
+        With m_aGlobals(aSorted(lIdx))
+            If Not .IsDeleted And LenB(.Name) <> 0 And Not IsLibraryFile(m_aFiles(.File).Name) Then
+                uList.Count = uList.Count + 1
+                uList.Items(uList.Count) = uAll.Items(aSorted(lIdx) + 1)
+                uList.Items(uList.Count).Name = pvGetUnitPrefix(.File) & .Name
+            End If
+        End With
+    Next
+    uList.Total = uList.Count
+End Sub
+
+'--- a page of what is inside a variable, First is counted from 0
+Friend Sub frListItems(uParent As UcsInspectItem, uList As UcsInspectList, Optional ByVal First As Long)
+    Dim uMessage        As UcsMessage
+
+    StartMessage uMessage, ucsMsgListItems
+    AddLong uMessage, uParent.DataType
+    AddLong uMessage, uParent.Address
+    AddLong uMessage, Abs(uParent.IsInPlace)
+    AddLong uMessage, First
+    pvReceiveItems uMessage, uList
+End Sub
+
+Private Sub pvReceiveItems(uMessage As UcsMessage, uList As UcsInspectList)
+    Dim lIdx            As Long
+
+    uList.Count = 0
+    uList.Total = 0
+    ReDim uList.Items(1 To 1) As UcsInspectItem
+    If Not pvSendCommand(uMessage) Then
+        Exit Sub
+    End If
+    uList.Total = ReadLong(uMessage)
+    uList.Count = ReadLong(uMessage)
+    ReDim uList.Items(1 To uList.Count + 1) As UcsInspectItem
+    For lIdx = 1 To uList.Count
+        With uList.Items(lIdx)
+            .Name = ReadText(uMessage)
+            .TypeName = ReadText(uMessage)
+            .Text = ReadText(uMessage)
+            .HasItems = (ReadLong(uMessage) <> 0)
+            .DataType = ReadLong(uMessage)
+            .Address = ReadLong(uMessage)
+            .IsInPlace = (ReadLong(uMessage) <> 0)
+        End With
+    Next
+End Sub
+
+'--- the address and type of a variable, or its text when the expression is only a value
+Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem) As Boolean
+    Dim uEvaluator      As UcsEvaluatorType
+    Dim sResult         As String
+    Dim sError          As String
+
+    If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError) And uEvaluator.DataType <> ucsTypNone Then
+        If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult) Then
+            uItem.DataType = uEvaluator.DataType
+            uItem.Address = CLng(sResult)
+            frFindVariable = True
+        End If
+    End If
+End Function
+
 '--- an expression or a statement, with the variables of a frame. On failure the result is the error
 Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
     Dim sError          As String
-    Dim uMessage        As UcsMessage
-    Dim lIdx            As Long
 
     If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement) Then
         '--- a UDT or an array has no text of its own, but its variable can be shown
@@ -900,6 +1019,14 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     Else
         uEvaluator.DataType = ucsTypNone
     End If
+    Evaluate = pvRunEvaluator(lDepth, uEvaluator, uEvaluator.DataType, Result)
+End Function
+
+'--- with a type the result of the code is the address of a variable, and the text its value
+Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluatorType, ByVal eType As UcsDataTypeEnum, sResult As String) As Boolean
+    Dim uMessage        As UcsMessage
+    Dim lIdx            As Long
+
     If m_lEvaluateIndex = 0 Then
         m_lEvaluateIndex = pvAddVersion()
     End If
@@ -909,28 +1036,28 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     pvAddTypes uMessage
     AddProcedure uMessage, uEvaluator.Procedure
     pvAddMap uMessage, uEvaluator.Slots, 0, uEvaluator.Procedure.ParamCount
-    AddLong uMessage, uEvaluator.DataType
+    AddLong uMessage, eType
     pvSetPauseFlag False
     If Not pvSendCommand(uMessage) Then
-        Result = "The program has ended"
+        sResult = "The program has ended"
         Exit Function
     ElseIf m_eState = ucsSesEnded Then
-        Evaluate = True
+        pvRunEvaluator = True
         Exit Function
     End If
     Select Case ReadLong(uMessage)
     Case ucsStpEnded
         lIdx = ReadLong(uMessage)
-        Result = ReadText(uMessage)
-        Result = ReadText(uMessage)
-        Evaluate = True
+        sResult = ReadText(uMessage)
+        sResult = ReadText(uMessage)
+        pvRunEvaluator = True
     Case ucsStpError
         lIdx = ReadLong(uMessage)
-        Result = ReadText(uMessage)
+        sResult = ReadText(uMessage)
     Case ucsStpBroken
-        Result = "A called procedure has errors"
+        sResult = "A called procedure has errors"
     Case Else
-        Result = "Interrupted"
+        sResult = "Interrupted"
     End Select
 End Function
 
@@ -1474,6 +1601,10 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     Set oCompiler = New cCompiler
     For lIdx = 1 To m_lFiles
         oCompiler.frAddText m_aFiles(lIdx).Name, IIf(lIdx = lFile, Join(aNew, vbCrLf), SourceText(File:=lIdx))
+    Next
+    '--- the first text of a file is used
+    For lIdx = 1 To m_lUnsaved
+        oCompiler.frAddText m_aUnsaved(lIdx).Name, m_aUnsaved(lIdx).Text
     Next
     oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
     oCompiler.frGetProgram uProgram

@@ -1,0 +1,11 @@
+Sub Main()
+    Dim lIdx            As Long
+
+    For lIdx = 1 To 3
+        ShowValue lIdx
+    Next
+End Sub
+
+Sub ShowValue(ByVal lValue As Long)
+    Debug.Print "value " & lValue
+End Sub

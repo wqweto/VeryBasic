@@ -52,6 +52,8 @@
 - window of the debugger - `src/Debugger/frmDebugger.frm`; its source editor (rich edit window) - `cCodeEdit.cls`; tests of the window - `test/check-window.ps1`, `test/window/*.steps`, `test/window-driver.ps1`
 - breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
+- fields and elements of variables for the debugger - `src/Core/mdInspect.bas`, `ListItems`
+- compiler and debugger for the IDE, `veb serve` - `src/Cli/cService.cls`, described in `doc/SERVICE-PROTOCOL.md`, tests in `test/service`
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`
 - `veb build` - `src/Core/mdBuild.bas`, `BuildProgram`; the program inside a built file - `mdPackage.bas`; icon, version and other resources - `mdResources.bas`; type library of a DLL - `mdTypeLibWriter.bas`
 - stubs of built files - `src/Stub`: `mdStub.bas` for an EXE, `mdStubLibrary.bas` for a DLL, its classes as others see them - `mdSharedClasses.bas`, registration - `mdRegistration.bas`
