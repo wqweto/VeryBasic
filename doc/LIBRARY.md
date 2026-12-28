@@ -387,3 +387,9 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Console.WriteLine` | `Sub WriteLine(Optional ByVal Text As String)` |
 | `Console.WriteError` | `Sub WriteError(Optional ByVal Text As String)` |
 | `Console.ReadLine` | `Function ReadLine() As String` |
+| `Forms.Screen` | `Property Get Screen() As ScreenObject` |
+| `Forms.Clipboard` | `Property Get Clipboard() As ClipboardObject` |
+| `Forms.Forms` | `Property Get Forms() As FormsCollection` |
+| `Forms.Load` | `Sub Load(ByVal oForm As Form)` |
+| `Forms.Unload` | `Sub Unload(ByVal oForm As Form)` |
+| `Forms.RunForms` | `Sub RunForms()` |

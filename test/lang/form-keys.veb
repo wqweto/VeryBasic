@@ -1,0 +1,173 @@
+'--- keys that move the focus, and those for buttons and menus
+Option Explicit
+Import "std\Forms.veb"
+
+Private Const WM_KEYDOWN                    As Long = &H100
+Private Const WM_KEYUP                      As Long = &H101
+Private Const WM_SYSKEYDOWN                 As Long = &H104
+Private Declare PtrSafe Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare PtrSafe Function GetFocus Lib "user32" () As LongPtr
+Private Declare PtrSafe Function LoadKeyboardLayout Lib "user32" Alias "LoadKeyboardLayoutW" (ByVal pwszKLID As String, ByVal Flags As Long) As LongPtr
+Private Declare PtrSafe Function SetKeyboardState Lib "user32" (lpKeyState As Any) As Long
+
+Public Class fKeys
+    Attribute VB_PredeclaredId = True
+
+    '--- the keys and the language of the real keyboard do not matter
+    Public Sub Press(ByVal nKey As Integer, Optional ByVal IsAlt As Boolean)
+        Dim baKeys(0 To 255) As Byte
+
+        LoadKeyboardLayout "00000409", 1
+        SetKeyboardState baKeys(0)
+        PostMessage GetFocus(), IIf(IsAlt, WM_SYSKEYDOWN, WM_KEYDOWN), nKey, IIf(IsAlt, &H20000000, 1)
+        PostMessage GetFocus(), WM_KEYUP, nKey, &HC0000001
+        DoEvents
+        Console.WriteLine "-> " & ActiveControl.Name
+    End Sub
+
+    Public Sub RunKeys()
+        Console.WriteLine "first " & ActiveControl.Name
+        Press vbKeyTab
+        Press vbKeyTab
+        Press vbKeyTab
+        Press vbKeyDown
+        Press vbKeyDown
+        Press vbKeyUp
+        Press vbKeyTab
+        Press vbKeyA
+        Press vbKeyReturn
+        Press vbKeyF5
+        Press vbKeyEscape
+        Press vbKeyD, IsAlt:=True
+        Press vbKeySpace
+        Unload Me
+    End Sub
+
+    Private Sub Form_KeyDown(KeyCode As Integer, Shift As Integer)
+        Console.WriteLine "form key " & KeyCode & " " & Shift
+        If KeyCode = vbKeyA Then
+            KeyCode = vbKeyB
+        End If
+    End Sub
+
+    Private Sub Form_KeyPress(KeyAscii As Integer)
+        Console.WriteLine "form press " & KeyAscii
+        KeyAscii = Asc(UCase$(Chr$(KeyAscii)))
+    End Sub
+
+    Private Sub txtTwo_KeyDown(KeyCode As Integer, Shift As Integer)
+        Console.WriteLine "text key " & KeyCode
+    End Sub
+
+    Private Sub txtTwo_KeyPress(KeyAscii As Integer)
+        Console.WriteLine "text press " & KeyAscii
+    End Sub
+
+    Private Sub txtTwo_Change()
+        Console.WriteLine "text " & txtTwo
+    End Sub
+
+    Private Sub txtOne_LostFocus()
+        Console.WriteLine "lost one"
+    End Sub
+
+    Private Sub txtTwo_GotFocus()
+        Console.WriteLine "got two"
+    End Sub
+
+    Private Sub cmdOK_Click()
+        Console.WriteLine "OK"
+    End Sub
+
+    Private Sub cmdCancel_Click()
+        Console.WriteLine "Cancel"
+    End Sub
+
+    Private Sub optKind_Click(Index As Integer)
+        Console.WriteLine "option " & Index & " " & optKind(0) & " " & optKind(1) & " " & optKind(2)
+    End Sub
+
+    Private Sub mnuRefresh_Click()
+        Console.WriteLine "menu refresh"
+    End Sub
+
+    Private Sub chkDone_Click()
+        Console.WriteLine "done " & chkDone
+    End Sub
+End Class
+
+Partial Class fKeys
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents txtOne            As TextBox
+    Public WithEvents optKind()         As OptionButton
+    Public WithEvents txtTwo            As TextBox
+    Public WithEvents chkDone           As CheckBox
+    Public WithEvents cmdOK             As CommandButton
+    Public WithEvents cmdCancel         As CommandButton
+    Public WithEvents mnuView           As Menu
+    Public WithEvents mnuRefresh        As Menu
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Caption = "Keys"
+        KeyPreview = True
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set txtOne = New TextBox
+        AddControl txtOne, "txtOne"
+        txtOne.Move 100, 100, 1000, 300
+        txtOne.TabIndex = 0
+        ReDim optKind(0 To 2) As OptionButton
+        Set optKind(0) = New OptionButton
+        AddControl optKind(0), "optKind", Index:=0
+        optKind(0).Move 100, 500, 1000, 300
+        optKind(0).TabIndex = 1
+        Set optKind(1) = New OptionButton
+        AddControl optKind(1), "optKind", Index:=1
+        optKind(1).Move 100, 800, 1000, 300
+        optKind(1).TabIndex = 2
+        Set optKind(2) = New OptionButton
+        AddControl optKind(2), "optKind", Index:=2
+        optKind(2).Move 100, 1100, 1000, 300
+        optKind(2).TabIndex = 3
+        optKind(1).Value = True
+        Set txtTwo = New TextBox
+        AddControl txtTwo, "txtTwo"
+        txtTwo.Move 1500, 100, 1000, 300
+        txtTwo.TabIndex = 4
+        Set chkDone = New CheckBox
+        AddControl chkDone, "chkDone"
+        chkDone.Caption = "&Done"
+        chkDone.Move 1500, 500, 1000, 300
+        Set cmdOK = New CommandButton
+        AddControl cmdOK, "cmdOK"
+        cmdOK.Default = True
+        cmdOK.Move 1500, 900, 1000, 300
+        Set cmdCancel = New CommandButton
+        AddControl cmdCancel, "cmdCancel"
+        cmdCancel.Cancel = True
+        cmdCancel.Move 1500, 1300, 1000, 300
+        Set mnuView = New Menu
+        AddControl mnuView, "mnuView"
+        mnuView.Caption = "&View"
+        mnuView.Visible = False
+        Set mnuRefresh = New Menu
+        AddControl mnuRefresh, "mnuRefresh", mnuView
+        mnuRefresh.Caption = "&Refresh"
+        mnuRefresh.Shortcut = "{F5}"
+    End Sub
+End Class
+
+fKeys.Show
+fKeys.RunKeys
+RunForms
+Console.WriteLine "end"

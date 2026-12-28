@@ -349,7 +349,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltHex
             uResult.Text = Hex$(.Variants(lArg))
         Case ucsBltIIf
-            uResult.Mixed = .Variants(lArg + IIf(.Ints(lArg * 8) <> 0, 1, 2))
+            LoadVariant VarPtr(uResult.Mixed) \ 4, (lArg + IIf(.Ints(lArg * 8) <> 0, 1, 2)) * 16
         Case ucsBltInt
             uResult.Mixed = Int(.Variants(lArg))
         Case ucsBltIsArray

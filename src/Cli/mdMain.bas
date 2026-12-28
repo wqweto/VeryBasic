@@ -65,6 +65,7 @@ Private Const STR_ERR_UNKNOWN_OPTION    As String = "error: unexpected '%1', see
 Private Const STR_ERR_NO_VALUE          As String = "error: a value is missing after '%1'"
 
 Private Const LNG_LEAK_RUNS             As Long = 20
+Private Const LNG_LEAK_SERIES           As Long = 3
 
 Private Enum UcsExitCodeEnum
     ucsExtOk = 0
@@ -317,18 +318,23 @@ End Function
 
 '--- for the tests. A program that releases everything leaves the same number of blocks after each run
 Private Function pvFindLeaks(uProgram As UcsProgram) As UcsExitCodeEnum
+    Dim lSeries         As Long
     Dim lRun            As Long
     Dim lBefore         As Long
     Dim lAfter          As Long
 
-    For lRun = 1 To 2 * LNG_LEAK_RUNS
-        pvRunProgram uProgram
-        If lRun = LNG_LEAK_RUNS Then
-            lBefore = pvCountBlocks()
+    '--- Windows sometimes takes memory for itself once, a leak is there in each series
+    For lSeries = 0 To LNG_LEAK_SERIES
+        lBefore = lAfter
+        For lRun = 1 To LNG_LEAK_RUNS
+            pvRunProgram uProgram
+        Next
+        lAfter = pvCountBlocks()
+        If lSeries > 0 And lAfter - lBefore < LNG_LEAK_RUNS Then
+            Exit For
         End If
     Next
-    lAfter = pvCountBlocks()
-    If lAfter - lBefore >= LNG_LEAK_RUNS Then
+    If lSeries > LNG_LEAK_SERIES Then
         WriteErrorOutput Replace(Replace(STR_LEAKS, "%1", lAfter - lBefore), "%2", LNG_LEAK_RUNS) & vbCrLf
         pvFindLeaks = ucsExtFailed
     End If

@@ -1,0 +1,17 @@
+args: run form-controls.veb
+self: no
+--- output
+Initialize
+Load 4500x3000 Test form
+combo two 22
+Resize
+Activate
+timer
+fraOne cmdOK chkOne txtName txtName Combo1 lblName Timer1 
+OK Name: 150,300,1200,375 fraOne
+change 1 new
+check 1
+QueryUnload 1
+Unload
+end
+Terminate

@@ -126,6 +126,26 @@ Public Function IsLibraryFile(sFile As String) As Boolean
     IsLibraryFile = (LCase$(Left$(sFile, Len(STR_LIBRARY_FOLDER))) = STR_LIBRARY_FOLDER)
 End Function
 
+'--- the length is known before the text is made, so nothing is copied twice
+Public Function ConcatCollection(oCol As Collection, Optional Separator As String) As String
+    Dim lSize           As Long
+    Dim vElem           As Variant
+
+    For Each vElem In oCol
+        lSize = lSize + Len(vElem) + Len(Separator)
+    Next
+    If lSize > 0 Then
+        ConcatCollection = String$(lSize - Len(Separator), 0)
+        lSize = 1
+        For Each vElem In oCol
+            If lSize <= Len(ConcatCollection) Then
+                Mid$(ConcatCollection, lSize, Len(vElem) + Len(Separator)) = vElem & Separator
+            End If
+            lSize = lSize + Len(vElem) + Len(Separator)
+        Next
+    End If
+End Function
+
 '--- a path that is relative to the folder of another file
 Public Function CombinePath(sBaseFile As String, sPath As String) As String
     If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Or IsLibraryFile(sPath) Then

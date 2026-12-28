@@ -1,0 +1,39 @@
+args: run form-keys.veb
+self: no
+--- output
+first txtOne
+form key 9 0
+lost one
+-> optKind
+form key 9 0
+got two
+-> txtTwo
+form key 9 0
+-> chkDone
+form key 40 0
+-> cmdOK
+form key 40 0
+-> cmdCancel
+form key 38 0
+-> cmdOK
+form key 9 0
+-> cmdCancel
+form key 65 0
+form press 97
+-> cmdCancel
+form key 13 0
+Cancel
+-> cmdCancel
+menu refresh
+-> cmdCancel
+form key 27 0
+Cancel
+-> cmdCancel
+form key 68 0
+done 1
+-> chkDone
+form key 32 0
+done 0
+form press 32
+-> chkDone
+end

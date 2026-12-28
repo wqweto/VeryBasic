@@ -53,7 +53,8 @@ Private Const MEM_RELEASE                   As Long = &H8000&
 Private Const VT_BYREF                      As Long = &H4000
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
-Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
+Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
+Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
 Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
 Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal dwFreeType As Long) As Long
 
@@ -981,6 +982,11 @@ Public Function CreateSharedObject(ByVal eType As UcsDataTypeEnum, lpObject As L
 End Function
 #End If
 
+'--- at once: when DLLs are told about the end, windows of the program can call it again
+Private Sub pvEndProcess(ByVal lExitCode As Long)
+    Call TerminateProcess(GetCurrentProcess(), lExitCode)
+End Sub
+
 '--- runs the call that was just started. An error ends it, and with MustHandle also the program
 Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEnum
     Dim bMustHandle     As Boolean
@@ -997,7 +1003,7 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
             pvSettle eStop
             pvGetFault uFault
             ReportFault uFault.Text
-            Call ExitProcess(1)
+            pvEndProcess 1
         End If
         pvSettle eStop
 #If STUB = 0 Then
@@ -1010,7 +1016,7 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
 #If STUB = 0 Then
         EndDebugHost
 #End If
-        Call ExitProcess(0)
+        pvEndProcess 0
     End If
     If eStop = ucsStpError Then
         pvRunNested = m_eError

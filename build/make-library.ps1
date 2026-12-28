@@ -18,11 +18,11 @@ foreach ($oFile in $aFiles) {
     $aCases += "    Case `"$($oFile.BaseName.ToLower())`""
     for ($lPart = 0; $lPart * 100 -lt $aLines.Count; $lPart++) {
         $sProcedure = "pvAdd$($oFile.BaseName)$($lPart + 1)"
-        $aCases += "        $sProcedure sText"
-        $aCode += '', "Private Sub $sProcedure(sText As String)"
+        $aCases += "        $sProcedure cLines"
+        $aCode += '', "Private Sub $sProcedure(cLines As Collection)"
         foreach ($sLine in $aLines | Select-Object -Skip ($lPart * 100) -First 100) {
             $sText = $sLine.Replace('"', '""')
-            $aCode += if ($sLine) { '    sText = sText & "' + $sText + '" & vbCrLf' } else { '    sText = sText & vbCrLf' }
+            $aCode += if ($sLine) { '    cLines.Add "' + $sText + '"' } else { '    cLines.Add vbNullString' }
         }
         $aCode += 'End Sub'
     }
@@ -46,10 +46,15 @@ DefObj A-Z
 
 '--- the name is without a folder and an extension
 Public Function GetLibraryText(sName As String, sText As String) As Boolean
-    sText = vbNullString
+    Dim cLines          As Collection
+
+    Set cLines = New Collection
     Select Case LCase$(sName)
 CASES
     End Select
+    '--- a line end after the last line
+    cLines.Add vbNullString
+    sText = ConcatCollection(cLines, vbCrLf)
     GetLibraryText = (LenB(sText) <> 0)
 End Function
 '@

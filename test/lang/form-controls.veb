@@ -1,0 +1,148 @@
+'--- a form with controls, made in the way veb import makes it
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+
+    Private Sub Form_Initialize()
+        Console.WriteLine "Initialize"
+    End Sub
+
+    Private Sub Form_Load()
+        Console.WriteLine "Load " & ScaleWidth & "x" & ScaleHeight & " " & Me.Caption
+        Combo1.AddItem "one"
+        Combo1.AddItem "two"
+        Combo1.ItemData(Combo1.NewIndex) = 22
+        Combo1.ListIndex = 1
+    End Sub
+
+    Private Sub Form_Resize()
+        Console.WriteLine "Resize"
+    End Sub
+
+    Private Sub Form_Activate()
+        Console.WriteLine "Activate"
+    End Sub
+
+    Private Sub Form_Paint()
+        Line (100, 100)-(500, 500), vbRed
+        CurrentX = 600
+        Print "Hello"
+    End Sub
+
+    Private Sub Combo1_Click()
+        Console.WriteLine "combo " & Combo1.Text & " " & Combo1.ItemData(Combo1.ListIndex)
+    End Sub
+
+    Private Sub txtName_Change(Index As Integer)
+        Console.WriteLine "change " & Index & " " & txtName(Index)
+    End Sub
+
+    Private Sub txtName_GotFocus(Index As Integer)
+        Console.WriteLine "focus " & Index & " " & ActiveControl.Name
+    End Sub
+
+    Private Sub cmdOK_Click()
+        Console.WriteLine "OK " & lblName & " " & cmdOK.Left & "," & cmdOK.Top & "," & cmdOK.Width & "," & cmdOK.Height & " " & cmdOK.Container.Name
+        txtName(1).Text = "new"
+        lblName.Caption = "other"
+        chkOne.Value = vbChecked
+    End Sub
+
+    Private Sub chkOne_Click()
+        Console.WriteLine "check " & chkOne.Value
+    End Sub
+
+    Private Sub Timer1_Timer()
+        Dim oControl        As Control
+
+        Timer1.Enabled = False
+        Console.WriteLine "timer"
+        For Each oControl In Controls
+            Console.Write oControl.Name & " "
+        Next
+        Console.WriteLine
+        cmdOK.Value = True
+        Refresh
+        Unload Me
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        Console.WriteLine "QueryUnload " & UnloadMode
+    End Sub
+
+    Private Sub Form_Unload(Cancel As Integer)
+        Console.WriteLine "Unload"
+    End Sub
+
+    Private Sub Form_Terminate()
+        Console.WriteLine "Terminate"
+    End Sub
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents lblName           As Label
+    Public WithEvents fraOne            As Frame
+    Public WithEvents cmdOK             As CommandButton
+    Public WithEvents chkOne            As CheckBox
+    Public WithEvents Combo1            As ComboBox
+    Public WithEvents Timer1            As Timer
+    Public WithEvents txtName()         As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Caption = "Test form"
+        ClientHeight = 3000
+        ClientWidth = 4500
+        ClientLeft = 60
+        ClientTop = 345
+        Set fraOne = New Frame
+        AddControl fraOne, "fraOne"
+        fraOne.Caption = "Frame"
+        fraOne.Move 100, 700, 3000, 1500
+        Set cmdOK = New CommandButton
+        AddControl cmdOK, "cmdOK", fraOne
+        cmdOK.Caption = "&OK"
+        cmdOK.Move 150, 300, 1200, 375
+        Set chkOne = New CheckBox
+        AddControl chkOne, "chkOne", fraOne
+        chkOne.Caption = "Check"
+        chkOne.Move 150, 750, 1200, 375
+        ReDim txtName(0 To 1) As TextBox
+        Set txtName(0) = New TextBox
+        AddControl txtName(0), "txtName", Index:=0
+        txtName(0).Text = "first"
+        txtName(0).Move 2000, 100, 1000, 285
+        Set txtName(1) = New TextBox
+        AddControl txtName(1), "txtName", Index:=1
+        txtName(1).Move 3100, 100, 1000, 285
+        Set Combo1 = New ComboBox
+        AddControl Combo1, "Combo1"
+        Combo1.Style = vbComboDropdownList
+        Combo1.Move 2000, 400, 1500, 315
+        Set lblName = New Label
+        AddControl lblName, "lblName"
+        lblName.Caption = "Name:"
+        lblName.Move 1200, 100, 700, 255
+        Set Timer1 = New Timer
+        AddControl Timer1, "Timer1"
+        Timer1.Interval = 200
+    End Sub
+End Class
+
+Sub Main()
+    fMain.Show
+    RunForms
+    Console.WriteLine "end"
+End Sub

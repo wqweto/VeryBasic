@@ -12,6 +12,7 @@ Sub Main()
     Console.WriteLine Format(1234.5, "0.00") & " " & Format(#1/2/2003#, "yyyy-mm-dd") & " " & Format("abc", ">") & " " & Format(5) & " " & Format$(0.5, "0%")
     Console.WriteLine IsNumeric("12") & IsNumeric("x") & IsDate("1/2/2003") & IsEmpty(vValue) & IsNull(Null) & IsArray(vValue) & IsObject(vValue)
     Console.WriteLine IIf(True, 1, "b") & IIf(False, 1, "b") & TypeName(IIf(True, 1, "b"))
+    Console.WriteLine TypeName(IIf(True, Nothing, New Collection)) & " " & TypeName(IIf(False, Nothing, New Collection))
     vValue = CDec("12345678901234567890")
     Console.WriteLine TypeName(vValue) & " " & vValue & " " & vValue + 1
     vValue = CVErr(2042)

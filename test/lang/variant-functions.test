@@ -9,10 +9,11 @@ FF FFFF 11 100 FFFFFFFF 10000
 1234.50 2003-01-02 ABC 5 50%
 TrueFalseTrueTrueTrueFalseFalse
 1bInteger
+Nothing Collection
 Decimal 12345678901234567890 12345678901234567891
 ErrorTrue 10
 True
 894
 1000 Here Text of it
 --- error
-variant-functions.veb(30,9): error 5: Invalid procedure call or argument
+variant-functions.veb(31,9): error 5: Invalid procedure call or argument

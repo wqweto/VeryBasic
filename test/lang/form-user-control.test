@@ -1,0 +1,17 @@
+args: run form-user-control.veb
+self: no
+--- output
+bar init
+bar read 100 none
+bar resize 133 20
+bar show ucOne True fMain
+load 100 2000
+activate
+bar paint
+changed 50
+bar resize 200 20
+bar init
+bar terminate
+bar read 100 none
+end
+bar terminate

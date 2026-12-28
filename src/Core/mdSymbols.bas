@@ -716,7 +716,9 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             If lPrefix <> 0 Then
                 lLibrary = FindTypeLibrary(GetNameText(lPrefix))
             End If
-            If lPrefix = 0 Or lLibrary <> 0 Then
+            If InStr(" iunknown idispatch ", " " & LCase$(GetNodeName(lNode)) & " ") <> 0 Then
+                ResolveType = ucsTypObj
+            ElseIf lPrefix = 0 Or lLibrary <> 0 Then
                 ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))
             End If
         End If
@@ -724,8 +726,6 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
-            Case "iunknown", "idispatch"
-                ResolveType = ucsTypObj
             Case "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
                 ResolveType = ucsTypLong
             End Select
