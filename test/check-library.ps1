@@ -3,10 +3,12 @@
 # The DLL is registered only for the current user and only while VB6 compiles the program, which then finds the classes
 # through a manifest. Other programs on the computer are not affected
 #
-# With -Compiler, a name or a path for veb build --cc, the DLL has machine code
+# With -Compiler, a name or a path for veb build --cc, the DLL has machine code. With -Exe another veb.exe builds it, with
+# the stub in its folder
 param(
     [string]$Compiler,
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
+    [string]$Exe,
     [int]$Timeout = 60,
     [switch]$Update
 )
@@ -14,9 +16,9 @@ Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 . (Join-Path $sRoot 'build\run-program.ps1')
-$sVeb = Join-Path $sRoot 'bin\veb.exe'
+$sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
 $sSource = Join-Path $PSScriptRoot 'library'
-$sFolder = Join-Path $sRoot "bin\library$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
+$sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
 $sNative = $(if ($Compiler) { " --cc `"$Compiler`"" })
 $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
 if (-not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
@@ -33,6 +35,9 @@ function Assert-Result($Result, [string]$What) {
     if ($Result.Exit -ne '0') { throw "$What failed: $($Result.Exit) $($Result.Output)$($Result.Error)" }
 }
 
+#--- one check at a time uses the names of the classes in the registry. Windows frees the mutex with the process
+$oMutex = New-Object Threading.Mutex $false, 'VeryBasicCheckLibrary'
+try { [void]$oMutex.WaitOne() } catch [Threading.AbandonedMutexException] { }
 foreach ($sName in 'shop', 'depot') {
     Assert-Result (Invoke-Program $sVeb "build shop.veb$sNative -o `"$sFolder\$sName.dll`"" $sSource -Timeout $Timeout) "Build of $sName"
 }
@@ -67,7 +72,9 @@ if ($Update) { [IO.File]::WriteAllText("$sSource\client.txt", $sActual.Replace("
 if ($sActual -cne [IO.File]::ReadAllText("$sSource\client.txt").Replace("`r", '')) {
     '  FAILED, the output of the client:'
     $sActual
+    $oMutex.ReleaseMutex()
     exit 1
 }
+$oMutex.ReleaseMutex()
 '  1 passed, 0 failed'
 exit 0

@@ -613,12 +613,11 @@ N1, N2 and N3 are done:
 
 The part of N6 that does not depend on N4 is reached too: `test/check-self.ps1` builds `veb.exe` with VeryBasic as native code. The new compiler writes the same C code for its own source and passes all tests. It still uses the VB6 stub.
 
-N4 is done for EXE files, but the result is not the default yet:
+N4 is done, but the result is not the default yet:
 
 - The runtime is the source of the VM, as VeryBasic compiles it to C, together with `src/Runtime`, which replaces the functions of `msvbvm60.dll`, and `src/Native/own.h`.
-- `build/make-runtime.ps1` builds this stub as `bin\own\stub.exe`. It imports only DLL files of Windows, and all programs of `test/check-build.ps1` give the same output with it, as bytecode and as native code.
+- `build/make-runtime.ps1` builds these stubs as `bin\own\stub.exe` and `bin\own\stub.dll`. They import only DLL files of Windows. All programs of `test/check-build.ps1` and the DLL of `test/check-library.ps1`, which a VB6 program uses, give the same output with them, as bytecode and as native code.
 - Native programs are as fast as with the VB6 stub or faster. Of the 13 benchmarks as bytecode, 8 are faster than with the VB6 stub, `string` is the same and 4 are slower, `double` twice.
-- Missing: the stub for DLL files.
 
 Clang and Pelles C are in the table but not tried yet.
 

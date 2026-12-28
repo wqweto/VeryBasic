@@ -225,6 +225,7 @@ Public Function GetLibraryText(sName As String, sText As String) As Boolean
         pvAddown17 cLines
         pvAddown18 cLines
         pvAddown19 cLines
+        pvAddown20 cLines
     End Select
     '--- a line end after the last line
     cLines.Add vbNullString
@@ -19020,6 +19021,17 @@ Private Sub pvAddown6(cLines As Collection)
     cLines.Add "    return 0;"
     cLines.Add "}"
     cLines.Add vbNullString
+    cLines.Add "/* describes an array inside a UDT, own_release_array then leaves its data */"
+    cLines.Add "static vb_i4 x_array_view(vb_ptr a, vb_i4 t)"
+    cLines.Add "{"
+    cLines.Add "    vb_ptr v;"
+    cLines.Add "    if (own_new_descriptor(TYPE(t).element, TYPE(t).list, TYPE(t).count, &v) != 0) return VB_ERR_MEMORY;"
+    cLines.Add "    I4(v + 12) = I4(a);"
+    cLines.Add "    A_FLAGS(v) |= 0x11;"
+    cLines.Add "    I4(a) = v;"
+    cLines.Add "    return 0;"
+    cLines.Add "}"
+    cLines.Add vbNullString
     cLines.Add "static vb_i4 x_store_array(vb_ptr to, vb_ptr a)"
     cLines.Add "{"
     cLines.Add "    vb_ptr v = I4(to);"
@@ -19104,6 +19116,9 @@ Private Sub pvAddown6(cLines As Collection)
     cLines.Add "    case T_BYTE:"
     cLines.Add "        I4(a) = U1(r + 2);"
     cLines.Add "        break;"
+End Sub
+
+Private Sub pvAddown7(cLines As Collection)
     cLines.Add "    default:"
     cLines.Add "        I8(a) = I8(r + 2);"
     cLines.Add "    }"
@@ -19115,9 +19130,6 @@ Private Sub pvAddown6(cLines As Collection)
     cLines.Add "    VB_ALIGN vb_i4 v[4];"
     cLines.Add "    vb_i4 t, e;"
     cLines.Add "    if (VT(a) & 0x4000) {"
-End Sub
-
-Private Sub pvAddown7(cLines As Collection)
     cLines.Add "        own_load_var((vb_ptr)v, a);"
     cLines.Add "        MOVE(a, (vb_ptr)v)"
     cLines.Add "    }"
@@ -19207,6 +19219,9 @@ Private Sub pvAddown7(cLines As Collection)
     cLines.Add "static vb_i4 VB_CALL own_convert(vb_i4 from, vb_i4 to, vb_i4 top)"
     cLines.Add "{"
     cLines.Add "    return x_conv(top << 2, from, to);"
+End Sub
+
+Private Sub pvAddown8(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "/* a Null in a condition is False */"
@@ -19218,9 +19233,6 @@ Private Sub pvAddown7(cLines As Collection)
     cLines.Add "    }"
     cLines.Add "    return own_conv_var(a, T_BOOL);"
     cLines.Add "}"
-End Sub
-
-Private Sub pvAddown8(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* CLng and CStr of a value that CVErr has made */"
     cLines.Add "static vb_i4 x_error_value(vb_ptr a, vb_i4 text)"
@@ -19310,6 +19322,9 @@ Private Sub pvAddown8(cLines As Collection)
     cLines.Add "    return 0;"
     cLines.Add "}"
     cLines.Add "static vb_i4 x_neg_var(vb_ptr a) { return own_change_var(a, f_VarNeg); }"
+End Sub
+
+Private Sub pvAddown9(cLines As Collection)
     cLines.Add "static vb_i4 x_not_var(vb_ptr a) { return own_change_var(a, f_VarNot); }"
     cLines.Add vbNullString
     cLines.Add "/* mask has 1 for less, 2 for equal and 4 for more */"
@@ -19321,9 +19336,6 @@ Private Sub pvAddown8(cLines As Collection)
     cLines.Add "    if (!VB_VALUE(VT(b)) && (h = own_value(b)) != 0) return h;"
     cLines.Add "    if (VT(a) == 8 && VT(b) == 8) {"
     cLines.Add "        h = vb_compare(I4(a + 8), I4(b + 8));"
-End Sub
-
-Private Sub pvAddown9(cLines As Collection)
     cLines.Add "        h = h < 0 ? 0 : h == 0 ? 1 : 2;"
     cLines.Add "    } else {"
     cLines.Add "        h = f_VarCmp(a, b, VB_LOCALE, 0);"
@@ -19413,6 +19425,9 @@ Private Sub pvAddown9(cLines As Collection)
     cLines.Add "static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)"
     cLines.Add "{"
     cLines.Add "    vb_i4 bounds[2 * 60], i, e, n = dims & 0xFF, element = TYPE(t).element, r[2];"
+End Sub
+
+Private Sub pvAddown10(cLines As Collection)
     cLines.Add "    vb_ptr p = I4(a), v, w;"
     cLines.Add "    for (i = 0; i < 2 * n; i++) bounds[i] = I4(a + VB_SLOT + i * VB_SLOT);"
     cLines.Add "    for (i = 0; i < n; i++) if (bounds[2 * i + 1] < bounds[2 * i]) return VB_ERR_SUBSCRIPT;"
@@ -19424,9 +19439,6 @@ Private Sub pvAddown9(cLines As Collection)
     cLines.Add "            e = own_new_array(element, bounds, n, &w);"
     cLines.Add "            if (e != 0) return e;"
     cLines.Add "            own_release_var(p);"
-End Sub
-
-Private Sub pvAddown10(cLines As Collection)
     cLines.Add "            I4(p) = 0x2000 | own_kind(element);"
     cLines.Add "            I4(p + 4) = 0;"
     cLines.Add "            I4(p + 8) = w;"
@@ -19516,6 +19528,9 @@ Private Sub pvAddown10(cLines As Collection)
     cLines.Add "        if (m >= (vb_u4)A_COUNT(v, i)) return VB_ERR_SUBSCRIPT;"
     cLines.Add "        k = k * A_COUNT(v, i) + m;"
     cLines.Add "    }"
+End Sub
+
+Private Sub pvAddown11(cLines As Collection)
     cLines.Add "    *element = A_DATA(v) + k * A_SIZE(v);"
     cLines.Add "    *t = own_element(v);"
     cLines.Add "    return 0;"
@@ -19527,9 +19542,6 @@ Private Sub pvAddown10(cLines As Collection)
     cLines.Add "    vb_ptr p;"
     cLines.Add "    vb_i4 t, e;"
     cLines.Add "    if (n == 1 && vb_collection(a, 7, 1)) return 0;"
-End Sub
-
-Private Sub pvAddown11(cLines As Collection)
     cLines.Add "    if ((e = own_find_element(a, n, &p, &t)) != 0) return e;"
     cLines.Add "    r[0] = r[1] = 0;"
     cLines.Add "    if (t == T_VAR) {"
@@ -19619,6 +19631,9 @@ Private Sub pvAddown11(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "static vb_i4 x_is_same(vb_ptr a)"
     cLines.Add "{"
+End Sub
+
+Private Sub pvAddown12(cLines As Collection)
     cLines.Add "    static const vb_i4 unknown[4] = {0, 0, 0xC0, 0x46000000};"
     cLines.Add "    vb_ptr x = I4(a), y = I4(a + VB_SLOT), v = 0, w = 0;"
     cLines.Add "    vb_i4 r = x == y;"
@@ -19630,9 +19645,6 @@ Private Sub pvAddown11(cLines As Collection)
     cLines.Add "        own_release_reference(w);"
     cLines.Add "    }"
     cLines.Add "    own_release_reference(x);"
-End Sub
-
-Private Sub pvAddown12(cLines As Collection)
     cLines.Add "    own_release_reference(y);"
     cLines.Add "    I4(a + VB_SLOT) = 0;"
     cLines.Add "    I4(a) = -r;"
@@ -19722,6 +19734,9 @@ Private Sub pvAddown12(cLines As Collection)
     cLines.Add "static void vb_copy_error(vb_ptr a) { vb_store_text(a, vb_err.description); }"
     cLines.Add vbNullString
     cLines.Add "/* functions with arguments in slots */"
+End Sub
+
+Private Sub pvAddown13(cLines As Collection)
     cLines.Add "static vb_i4 x_iif(vb_ptr a)"
     cLines.Add "{"
     cLines.Add "    vb_ptr yes = a + VB_SLOT, no = yes + VB_SLOT;"
@@ -19733,9 +19748,6 @@ Private Sub pvAddown12(cLines As Collection)
     cLines.Add "        MOVE(a, no)"
     cLines.Add "    }"
     cLines.Add "    return 0;"
-End Sub
-
-Private Sub pvAddown13(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "static vb_i4 x_array(vb_ptr a)"
@@ -19825,6 +19837,9 @@ Private Sub pvAddown13(cLines As Collection)
     cLines.Add "    I4(a + VB_SLOT) = I4(a + 2 * VB_SLOT) = 0;"
     cLines.Add "    I4(a) = r;"
     cLines.Add "    return 0;"
+End Sub
+
+Private Sub pvAddown14(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "/* Mid(..) = and MidB(..) = with sizes in bytes */"
@@ -19836,9 +19851,6 @@ Private Sub pvAddown13(cLines As Collection)
     cLines.Add "    if (m > k) m = k;"
     cLines.Add "    if (m > n - i + 1) m = n - i + 1;"
     cLines.Add "    COPY_BYTES(s + (i - 1) * size, v, m * size);"
-End Sub
-
-Private Sub pvAddown14(cLines As Collection)
     cLines.Add "    if (v != 0) f_SysFreeString(v);"
     cLines.Add "    I4(a + 3 * VB_SLOT) = 0;"
     cLines.Add "    return 0;"
@@ -19908,7 +19920,7 @@ Private Sub pvAddown14(cLines As Collection)
     cLines.Add "static const vb_i4 id_dispatch[4] = {0x20400, 0, 0xC0, 0x46000000};"
     cLines.Add "static const vb_i4 id_enum[4] = {0x20404, 0, 0xC0, 0x46000000};"
     cLines.Add "/* the interface _Collection of VB6 */"
-    cLines.Add "static const vb_i4 id_collection[4] = {(vb_i4)0xA4C46780, 0x101B499F, (vb_i4)0xAA0078BB, (vb_i4)0x3C268300};"
+    cLines.Add "static const vb_i4 id_collection[4] = {(vb_i4)0xA4C46780, 0x101B499F, (vb_i4)0xAA0078BB, (vb_i4)0xBB3C3800};"
     cLines.Add vbNullString
     cLines.Add "static vb_i4 own_same_id(vb_ptr x, const vb_i4 *y)"
     cLines.Add "{"
@@ -19928,6 +19940,9 @@ Private Sub pvAddown14(cLines As Collection)
     cLines.Add "    vb_u4 h = 5381;"
     cLines.Add "    vb_i4 i, n = VB_SIZE(s) >> 1;"
     cLines.Add "    for (i = 0; i < n; i++) h = h * 33 + VT(s + i * 2);"
+End Sub
+
+Private Sub pvAddown15(cLines As Collection)
     cLines.Add "    return h;"
     cLines.Add "}"
     cLines.Add vbNullString
@@ -19939,9 +19954,6 @@ Private Sub pvAddown14(cLines As Collection)
     cLines.Add "    for (i = l->table[h & (l->table_size - 1)]; i != 0; i = i->same) {"
     cLines.Add "        if (i->hash == h && vb_same(i->folded, folded)) return i;"
     cLines.Add "    }"
-End Sub
-
-Private Sub pvAddown15(cLines As Collection)
     cLines.Add "    return 0;"
     cLines.Add "}"
     cLines.Add vbNullString
@@ -19992,7 +20004,7 @@ Private Sub pvAddown15(cLines As Collection)
     cLines.Add "            own_release_var((vb_ptr)w);"
     cLines.Add "            return e;"
     cLines.Add "        }"
-    cLines.Add "        if (w[0] == 0 || own_conv_var((vb_ptr)w, T_LONG) != 0) {"
+    cLines.Add "        if (own_conv_var((vb_ptr)w, T_LONG) != 0) {"
     cLines.Add "            own_release_var((vb_ptr)w);"
     cLines.Add "            return ERR(VB_ERR_TYPE);"
     cLines.Add "        }"
@@ -20031,6 +20043,9 @@ Private Sub pvAddown15(cLines As Collection)
     cLines.Add "        while (*i != x) i = &(*i)->same;"
     cLines.Add "        *i = x->same;"
     cLines.Add "    }"
+End Sub
+
+Private Sub pvAddown16(cLines As Collection)
     cLines.Add "    if (x->previous != 0) x->previous->next = x->next; else l->first = x->next;"
     cLines.Add "    if (x->next != 0) x->next->previous = x->previous; else l->last = x->previous;"
     cLines.Add "    for (e = l->enums; e != 0; e = e->next) if (e->item == x) e->item = x->next;"
@@ -20042,9 +20057,6 @@ Private Sub pvAddown15(cLines As Collection)
     cLines.Add "    FREE((vb_ptr)x);"
     cLines.Add "}"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddown16(cLines As Collection)
     cLines.Add "static vb_i4 VB_CALL list_query(vb_ptr self, vb_ptr id, vb_ptr *r)"
     cLines.Add "{"
     cLines.Add "    *r = 0;"
@@ -20134,6 +20146,9 @@ Private Sub pvAddown16(cLines As Collection)
     cLines.Add "    if (x->next != 0) x->next->previous = x; else l->last = x;"
     cLines.Add "    if (!last) l->near_item = 0;"
     cLines.Add "    l->count++;"
+End Sub
+
+Private Sub pvAddown17(cLines As Collection)
     cLines.Add "    if (folded != 0) {"
     cLines.Add "        x->key = vb_copy(s);"
     cLines.Add "        x->folded = folded;"
@@ -20145,9 +20160,6 @@ Private Sub pvAddown16(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "static vb_i4 VB_CALL list_count(vb_ptr self, vb_i4 *r)"
     cLines.Add "{"
-End Sub
-
-Private Sub pvAddown17(cLines As Collection)
     cLines.Add "    *r = ((vb_list *)self)->count;"
     cLines.Add "    return 0;"
     cLines.Add "}"
@@ -20237,6 +20249,9 @@ Private Sub pvAddown17(cLines As Collection)
     cLines.Add "{"
     cLines.Add "    for (; *name != 0; name++, s += 2) if ((VT(s) | 32) != (*name | 32)) return 0;"
     cLines.Add "    return VT(s) == 0;"
+End Sub
+
+Private Sub pvAddown18(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "static vb_i4 VB_CALL list_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb_i4 n, vb_i4 locale, vb_i4 *r)"
@@ -20248,9 +20263,6 @@ Private Sub pvAddown17(cLines As Collection)
     cLines.Add "    for (j = 0; j < 5; j++) if (own_same_name(names[0], members[j])) r[0] = j == 4 ? -4 : j;"
     cLines.Add "    if (r[0] == -1) e = (vb_i4)0x80020006;"
     cLines.Add "    for (i = 1; i < n; i++) {"
-End Sub
-
-Private Sub pvAddown18(cLines As Collection)
     cLines.Add "        if (r[0] == 1) {"
     cLines.Add "            for (j = 0; j < 4; j++) if (own_same_name(names[i], params[j])) r[i] = j;"
     cLines.Add "        } else if (own_same_name(names[i], ""Index"")) {"
@@ -20337,28 +20349,64 @@ Private Sub pvAddown18(cLines As Collection)
     cLines.Add "    return -(o != 0 && I4(o) == (vb_ptr)list_methods);"
     cLines.Add "}"
     cLines.Add vbNullString
+    cLines.Add "/* the Collection of a VB6 program that uses a DLL has the same methods in the same order */"
+    cLines.Add "static vb_i4 own_as_collection(vb_ptr o, vb_ptr *r)"
+    cLines.Add "{"
+End Sub
+
+Private Sub pvAddown19(cLines As Collection)
+    cLines.Add "    return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)id_collection, (vb_ptr)r);"
+    cLines.Add "}"
+    cLines.Add vbNullString
+    cLines.Add "/* for TypeName, so also for the parameters of the program */"
+    cLines.Add "static vb_i4 own_acts_as_collection(vb_ptr o)"
+    cLines.Add "{"
+    cLines.Add "    vb_ptr r = 0;"
+    cLines.Add "    if (own_is_collection(o)) return -1;"
+    cLines.Add "    if (o == 0 || own_as_collection(o, &r) < 0) return 0;"
+    cLines.Add "    own_release_reference(r);"
+    cLines.Add "    return -1;"
+    cLines.Add "}"
+    cLines.Add vbNullString
     cLines.Add "/* only a Collection is known here */"
     cLines.Add "static vb_i4 x_cast_collection(vb_ptr a)"
     cLines.Add "{"
-    cLines.Add "    return I4(a) == 0 || own_is_collection(I4(a)) ? 0 : VB_ERR_TYPE;"
+    cLines.Add "    vb_ptr r = 0;"
+    cLines.Add "    if (I4(a) == 0 || own_is_collection(I4(a))) return 0;"
+    cLines.Add "    if (own_as_collection(I4(a), &r) < 0) return VB_ERR_TYPE;"
+    cLines.Add "    own_release_reference(I4(a));"
+    cLines.Add "    I4(a) = r;"
+    cLines.Add "    return 0;"
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "/* a call that vb_collection could not finish, so it gives the error */"
     cLines.Add "static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)"
     cLines.Add "{"
     cLines.Add "    static VB_ALIGN vb_i4 missing[4] = {10, 0, (vb_i4)0x80020004, 0};"
-    cLines.Add "    vb_ptr v = vb_target(a), o, arg[5];"
+    cLines.Add "    vb_ptr v = vb_target(a), o, f, arg[5];"
     cLines.Add "    vb_i4 r[4], i, e;"
     cLines.Add "    if ((VT(v) & 0xBFFF) != 9) return VB_ERR_OBJECT;"
     cLines.Add "    o = VT(v) & 0x4000 ? I4(I4(v + 8)) : I4(v + 8);"
-End Sub
-
-Private Sub pvAddown19(cLines As Collection)
     cLines.Add "    if (o == 0) return VB_ERR_NOTHING;"
-    cLines.Add "    if (!own_is_collection(o)) return VB_ERR_MEMBER;"
-    cLines.Add "    for (i = 1; i < 5; i++) arg[i] = i <= n ? a + i * VB_SLOT : (vb_ptr)missing;"
+    cLines.Add "    f = o;"
+    cLines.Add "    if (!own_is_collection(o) && own_as_collection(o, &f) < 0) return VB_ERR_MEMBER;"
+    cLines.Add "    for (i = 1; i < 5; i++) arg[i] = i <= n ? vb_target(a + i * VB_SLOT) : (vb_ptr)missing;"
     cLines.Add "    r[0] = 0;"
-    cLines.Add "    e = member == 7 ? list_item(o, arg[1], (vb_ptr)r) : member == 8 ? list_add(o, arg[1], arg[2], arg[3], arg[4]) : list_remove(o, arg[1]);"
+    cLines.Add "    switch (member) {"
+    cLines.Add "    case 7:"
+    cLines.Add "        e = VB_METHOD(f, 7, (vb_ptr, vb_ptr, vb_ptr))(f, arg[1], (vb_ptr)r);"
+    cLines.Add "        break;"
+    cLines.Add "    case 8:"
+    cLines.Add "        e = VB_METHOD(f, 8, (vb_ptr, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(f, arg[1], arg[2], arg[3], arg[4]);"
+    cLines.Add "        break;"
+    cLines.Add "    case 9:"
+    cLines.Add "        r[0] = 3;"
+    cLines.Add "        e = VB_METHOD(f, 9, (vb_ptr, vb_ptr))(f, (vb_ptr)(r + 2));"
+    cLines.Add "        break;"
+    cLines.Add "    default:"
+    cLines.Add "        e = VB_METHOD(f, 10, (vb_ptr, vb_ptr))(f, arg[1]);"
+    cLines.Add "    }"
+    cLines.Add "    if (f != o) own_release_reference(f);"
     cLines.Add "    if (e < 0) return own_error(e);"
     cLines.Add "    for (i = n; i >= 0; i--) own_release_var(a + i * VB_SLOT);"
     cLines.Add "    MOVE(a, (vb_ptr)r)"
@@ -20407,5 +20455,8 @@ Private Sub pvAddown19(cLines As Collection)
     cLines.Add "    vm.stack_end = vb_top + stack;"
     cLines.Add "    vb_drop = -1;"
     cLines.Add "    f_OleInitialize(0);"
+End Sub
+
+Private Sub pvAddown20(cLines As Collection)
     cLines.Add "}"
 End Sub

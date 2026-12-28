@@ -120,8 +120,10 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     pvCollectNative uPackage.Program, cFunctions, lCallbacks
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
-        If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
-            Exit Function
+        If Not uOptions.IsRuntime Then
+            If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
+                Exit Function
+            End If
         End If
     End If
     If Not uOptions.IsRuntime Then
@@ -137,7 +139,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     End If
     If uOptions.IsRuntime Then
-        LinkRuntime baImage, sText
+        LinkRuntime sLibrary, baImage, sText
     Else
         LinkProgram baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
@@ -160,7 +162,7 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
-    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime
+    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsLibrary:=uOptions.IsLibrary
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)

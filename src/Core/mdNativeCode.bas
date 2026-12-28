@@ -98,7 +98,7 @@ Private m_aDrops()                  As String
 '=========================================================================
 
 '--- the C code for a program that is ready to be built, line by line. The result is the number of its functions
-Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean) As Long
+Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean, Optional ByVal IsLibrary As Boolean) As Long
     Dim sText           As String
     Dim lIdx            As Long
     Dim lSize           As Long
@@ -138,7 +138,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         End If
     Next
     If m_bOwn Then
-        pvGenerateRuntimeStart uProgram, cLines
+        pvGenerateRuntimeStart uProgram, IsLibrary, cLines
     Else
         pvGenerateEntries uProgram, cLines
     End If
@@ -2424,6 +2424,8 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         sCall = "x_erase(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcMakeArray
         sCall = "x_make_array(" & sPlace & ", " & lOperand & ")"
+    Case ucsOpcArrayView
+        sCall = "x_array_view(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcCopyRecord
         sCall = "x_copy_record(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcCastArray
@@ -2606,6 +2608,10 @@ Private Function pvGetCallback(uProgram As UcsProgram, ByVal lProcedure As Long)
     Dim eType           As UcsDataTypeEnum
     Dim sResult         As String
 
+    If m_aInfo(lProcedure).InSlots Then
+        pvGetCallback = "static void VB_CALL w" & lProcedure & "(void)"
+        Exit Function
+    End If
     sResult = "void"
     With uProgram.Procedures(lProcedure)
         For lIdx = 0 To .ParamCount - 1
@@ -2629,8 +2635,8 @@ Private Function pvGetCallback(uProgram As UcsProgram, ByVal lProcedure As Long)
     End With
 End Function
 
-'--- callbacks, the types of the program and the first function
-Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, cLines As Collection)
+'--- callbacks, the types of the program and the first function, for a DLL its DllGetClassObject, which has no classes
+Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, ByVal bLibrary As Boolean, cLines As Collection)
     Dim lIdx            As Long
     Dim lParam          As Long
     Dim sArguments      As String
@@ -2638,7 +2644,7 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, cLines As Collection)
 
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).IsCallback Then
-            If m_aInfo(lIdx).InSlots Or Not m_aInfo(lIdx).HasCode Then
+            If (m_aInfo(lIdx).InSlots And Not uProgram.Procedures(lIdx).IsLibrary) Or Not m_aInfo(lIdx).HasCode Then
                 cLines.Add "#error the runtime cannot use AddressOf " & uProgram.Procedures(lIdx).Name
             End If
             sArguments = vbNullString
@@ -2647,7 +2653,10 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, cLines As Collection)
             Next
             bResult = (uProgram.Procedures(lIdx).ResultSlot >= 0)
             cLines.Add pvGetCallback(uProgram, lIdx)
-            If bResult Then
+            If m_aInfo(lIdx).InSlots Then
+                '--- App uses the address of one to find its module, nobody calls it
+                cLines.Add "{ }"
+            ElseIf bResult Then
                 cLines.Add "{ " & pvGetTypeText(pvGetSlotType(uProgram, lIdx, uProgram.Procedures(lIdx).ResultSlot)) & " r = 0; p" & lIdx & "(" & Mid$(sArguments & ", &r", 3) & "); return r; }"
             Else
                 cLines.Add "{ p" & lIdx & "(" & Mid$(sArguments, 3) & "); }"
@@ -2655,7 +2664,7 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, cLines As Collection)
         End If
     Next
     pvAddTypes uProgram, cLines
-    cLines.Add "void VB_ENTRY " & STR_NATIVE_START & "(void)"
+    cLines.Add IIf(bLibrary, "vb_i4 VB_ENTRY " & STR_NATIVE_START & "(vb_ptr c, vb_ptr i, vb_ptr r)", "void VB_ENTRY " & STR_NATIVE_START & "(void)")
     cLines.Add "{"
     cLines.Add "    vb_i4 e;"
     cLines.Add "    vb_types = vb_type_list;"
@@ -2668,7 +2677,7 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, cLines As Collection)
         End If
     Next
     cLines.Add "    e = p" & uProgram.StartProcedure & "(" & IIf(m_aInfo(uProgram.StartProcedure).InSlots, "vb_top", vbNullString) & ");"
-    cLines.Add "    f_ExitProcess(e == VB_END ? 0 : e);"
+    cLines.Add IIf(bLibrary, "    return 0x80040111;", "    f_ExitProcess(e == VB_END ? 0 : e);")
     cLines.Add "}"
     cLines.Add vbNullString
 End Sub

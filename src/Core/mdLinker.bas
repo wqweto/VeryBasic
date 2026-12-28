@@ -50,9 +50,11 @@ Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_HEADER_SIZE           As Long = &H400
 Private Const LNG_PROGRAM_BASE          As Long = &H400000
+Private Const LNG_LIBRARY_BASE          As Long = &H10000000
 Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_NATIVE_STACK          As Long = &H4000000
 Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
+Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
 '--- parts of the DLL
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
@@ -190,6 +192,7 @@ Public Sub InitLinker()
     m_sError = vbNullString
     m_bProgram = False
     m_bRuntime = False
+    m_sLibrary = vbNullString
     m_lImageBase = LNG_IMAGE_BASE
     m_lStart = LNG_PAGE_SIZE
     m_lHeadSection = 0
@@ -359,13 +362,18 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
 End Function
 
 '--- the bytes of a program without a stub, which starts with the function given to AddNativeObject. It can be the stub
-'--- of other programs
-Public Function LinkRuntime(baImage() As Byte, sText As String) As Boolean
+'--- of other programs. A DLL has the name Library, and this function is its DllGetClassObject
+Public Function LinkRuntime(sLibrary As String, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
 
     m_sError = vbNullString
     m_bRuntime = True
+    m_sLibrary = sLibrary
     m_lImageBase = LNG_PROGRAM_BASE
+    If LenB(sLibrary) <> 0 Then
+        m_lImageBase = LNG_LIBRARY_BASE
+        pvAddSymbol STR_LIBRARY_START, LNG_OBJECT_EXTRA, m_aSymbols(m_lNativeStart).Section, m_aSymbols(m_lNativeStart).Value, IMAGE_SYM_CLASS_EXTERNAL
+    End If
     pvPlaceSections
     pvApplyFixups
     pvWriteImage uImage
@@ -864,7 +872,7 @@ Private Sub pvAddLibraryCode(ByVal lData As Long)
     pvAddPlaceFixup lSection, 2, lOffset, lData
     pvAddPlaceFixup lSection, 14, 0, lGuid
     pvAddPlaceFixup lSection, 19, 0, lGuid
-    pvAddFixup lSection, 24, IMAGE_REL_I386_REL32, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport("DllGetClassObject"), IMAGE_SYM_CLASS_STATIC)
+    pvAddFixup lSection, 24, IMAGE_REL_I386_REL32, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport(STR_LIBRARY_START), IMAGE_SYM_CLASS_STATIC)
     For lIdx = 0 To 3
         pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + (LNG_NATIVE_HANDLERS + lIdx) * 4, 32 + lIdx * 8
         pvAddFixup m_lHeadSection, (LNG_NATIVE_HANDLERS + lIdx) * 4, IMAGE_REL_I386_DIR32, lCode
@@ -961,7 +969,7 @@ Private Sub pvPlaceSections()
     If Not m_bProgram And Not m_bRuntime Then
         pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
-    If Not m_bRuntime And (Not m_bProgram Or LenB(m_sLibrary) <> 0) Then
+    If (Not m_bProgram And Not m_bRuntime) Or LenB(m_sLibrary) <> 0 Then
         pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
     pvFinishPart LNG_PART_CONST
@@ -1200,7 +1208,7 @@ Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     ReDim aNames(0 To m_lSymbols) As String
     ReDim aAddresses(0 To m_lSymbols) As Long
     For lIdx = 1 To m_lSymbols
-        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 And (Not m_bProgram Or m_aSymbols(lIdx).Object = LNG_OBJECT_EXTRA) Then
+        If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 And (LenB(m_sLibrary) = 0 Or m_aSymbols(lIdx).Object = LNG_OBJECT_EXTRA) Then
             If m_aSections(m_aSymbols(lIdx).Section).IsUsed And m_aSections(m_aSymbols(lIdx).Section).Part = LNG_PART_CODE Then
                 pvInsertName aNames, aAddresses, lCount, m_aSymbols(lIdx).Name, pvGetSymbolAddress(lIdx)
                 lCount = lCount + 1
@@ -1212,7 +1220,7 @@ Private Sub pvAddExportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     m_lExportTable = lBase + lTable
     pvAddZeros uBuffer, 40 + lCount * 10
     pvSetLong uBuffer, lTable + 12, lBase + uBuffer.Size
-    pvAddText uBuffer, IIf(m_bProgram, m_sLibrary, "objects.dll")
+    pvAddText uBuffer, IIf(LenB(m_sLibrary) <> 0, m_sLibrary, "objects.dll")
     pvSetLong uBuffer, lTable + 16, 1
     pvSetLong uBuffer, lTable + 20, lCount
     pvSetLong uBuffer, lTable + 24, lCount
@@ -1250,6 +1258,7 @@ End Sub
 Private Sub pvWriteImage(uImage As UcsBufferType)
     Dim lIdx            As Long
     Dim lCount          As Long
+    Dim bProgram        As Boolean
     Dim lEntry          As Long
     Dim lStart          As Long
 
@@ -1258,7 +1267,8 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
             lCount = lCount + 1
         End If
     Next
-    If m_bRuntime Then
+    bProgram = (m_bRuntime And LenB(m_sLibrary) = 0)
+    If bProgram Then
         lEntry = pvGetSymbolAddress(m_lNativeStart)
     End If
     '--- the header for DOS
@@ -1270,7 +1280,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvAddWord uImage, lCount
     pvAddZeros uImage, 12
     pvAddWord uImage, &HE0
-    pvAddWord uImage, IIf(m_bRuntime, &H102&, &H2102&)
+    pvAddWord uImage, IIf(bProgram, &H102&, &H2102&)
     '--- the optional header
     pvAddWord uImage, &H10B
     pvAddWord uImage, 6

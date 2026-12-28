@@ -33,3 +33,11 @@ The IDE of phase 2 has no visual form designer. Imported and new forms are chang
 **Now:** its own plan after the IDE works and native code covers the language.
 
 **Answer:**
+
+## 5. Which runtime goes into built programs
+
+`bin\own` has stubs made by VeryBasic from its own source, which do not use `msvbvm60.dll`. They pass the same tests as the ones that VB6 compiles. Native programs are as fast with both, bytecode is sometimes faster and sometimes up to twice slower.
+
+**Now:** the stubs of VB6 remain the default, because `msvbvm60.dll` is a part of every Windows. I would change this when an x64 runtime exists, which cannot use that DLL.
+
+**Answer:**

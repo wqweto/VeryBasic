@@ -150,7 +150,7 @@ Private Declare Function VkKeyScan Lib "user32" Alias "VkKeyScanW" (ByVal ch As 
 #If OWN Then
 Private Declare Sub CopyErrorText Lib "own" Alias "vb_copy_error" (ByVal lpVariable As LongPtr)
 Private Declare Function GetErrorNumber Lib "own" Alias "vb_error_number" () As Long
-Private Declare Function IsOwnCollection Lib "own" Alias "own_is_collection" (ByVal lpObject As LongPtr) As Long
+Private Declare Function IsCollection Lib "own" Alias "own_acts_as_collection" (ByVal lpObject As LongPtr) As Long
 #End If
 
 Private Type FILETIME
@@ -1179,7 +1179,7 @@ Private Function pvGetClassName(vValue As Variant) As String
         Exit Function
     End If
 #If OWN Then
-    If IsOwnCollection(ObjPtr(oObject)) <> 0 Then
+    If IsCollection(ObjPtr(oObject)) <> 0 Then
         pvGetClassName = "Collection"
         Exit Function
     End If

@@ -503,6 +503,17 @@ static vb_i4 x_load_array(vb_ptr a, vb_ptr from)
     return 0;
 }
 
+/* describes an array inside a UDT, own_release_array then leaves its data */
+static vb_i4 x_array_view(vb_ptr a, vb_i4 t)
+{
+    vb_ptr v;
+    if (own_new_descriptor(TYPE(t).element, TYPE(t).list, TYPE(t).count, &v) != 0) return VB_ERR_MEMORY;
+    I4(v + 12) = I4(a);
+    A_FLAGS(v) |= 0x11;
+    I4(a) = v;
+    return 0;
+}
+
 static vb_i4 x_store_array(vb_ptr to, vb_ptr a)
 {
     vb_ptr v = I4(to);
@@ -1367,7 +1378,7 @@ static const vb_i4 id_unknown[4] = {0, 0, 0xC0, 0x46000000};
 static const vb_i4 id_dispatch[4] = {0x20400, 0, 0xC0, 0x46000000};
 static const vb_i4 id_enum[4] = {0x20404, 0, 0xC0, 0x46000000};
 /* the interface _Collection of VB6 */
-static const vb_i4 id_collection[4] = {(vb_i4)0xA4C46780, 0x101B499F, (vb_i4)0xAA0078BB, (vb_i4)0x3C268300};
+static const vb_i4 id_collection[4] = {(vb_i4)0xA4C46780, 0x101B499F, (vb_i4)0xAA0078BB, (vb_i4)0xBB3C3800};
 
 static vb_i4 own_same_id(vb_ptr x, const vb_i4 *y)
 {
@@ -1448,7 +1459,7 @@ static vb_i4 own_find_item(vb_list *l, vb_ptr v, vb_item **r)
             own_release_var((vb_ptr)w);
             return e;
         }
-        if (w[0] == 0 || own_conv_var((vb_ptr)w, T_LONG) != 0) {
+        if (own_conv_var((vb_ptr)w, T_LONG) != 0) {
             own_release_var((vb_ptr)w);
             return ERR(VB_ERR_TYPE);
         }
@@ -1784,25 +1795,61 @@ static vb_i4 own_is_collection(vb_ptr o)
     return -(o != 0 && I4(o) == (vb_ptr)list_methods);
 }
 
+/* the Collection of a VB6 program that uses a DLL has the same methods in the same order */
+static vb_i4 own_as_collection(vb_ptr o, vb_ptr *r)
+{
+    return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)id_collection, (vb_ptr)r);
+}
+
+/* for TypeName, so also for the parameters of the program */
+static vb_i4 own_acts_as_collection(vb_ptr o)
+{
+    vb_ptr r = 0;
+    if (own_is_collection(o)) return -1;
+    if (o == 0 || own_as_collection(o, &r) < 0) return 0;
+    own_release_reference(r);
+    return -1;
+}
+
 /* only a Collection is known here */
 static vb_i4 x_cast_collection(vb_ptr a)
 {
-    return I4(a) == 0 || own_is_collection(I4(a)) ? 0 : VB_ERR_TYPE;
+    vb_ptr r = 0;
+    if (I4(a) == 0 || own_is_collection(I4(a))) return 0;
+    if (own_as_collection(I4(a), &r) < 0) return VB_ERR_TYPE;
+    own_release_reference(I4(a));
+    I4(a) = r;
+    return 0;
 }
 
 /* a call that vb_collection could not finish, so it gives the error */
 static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)
 {
     static VB_ALIGN vb_i4 missing[4] = {10, 0, (vb_i4)0x80020004, 0};
-    vb_ptr v = vb_target(a), o, arg[5];
+    vb_ptr v = vb_target(a), o, f, arg[5];
     vb_i4 r[4], i, e;
     if ((VT(v) & 0xBFFF) != 9) return VB_ERR_OBJECT;
     o = VT(v) & 0x4000 ? I4(I4(v + 8)) : I4(v + 8);
     if (o == 0) return VB_ERR_NOTHING;
-    if (!own_is_collection(o)) return VB_ERR_MEMBER;
-    for (i = 1; i < 5; i++) arg[i] = i <= n ? a + i * VB_SLOT : (vb_ptr)missing;
+    f = o;
+    if (!own_is_collection(o) && own_as_collection(o, &f) < 0) return VB_ERR_MEMBER;
+    for (i = 1; i < 5; i++) arg[i] = i <= n ? vb_target(a + i * VB_SLOT) : (vb_ptr)missing;
     r[0] = 0;
-    e = member == 7 ? list_item(o, arg[1], (vb_ptr)r) : member == 8 ? list_add(o, arg[1], arg[2], arg[3], arg[4]) : list_remove(o, arg[1]);
+    switch (member) {
+    case 7:
+        e = VB_METHOD(f, 7, (vb_ptr, vb_ptr, vb_ptr))(f, arg[1], (vb_ptr)r);
+        break;
+    case 8:
+        e = VB_METHOD(f, 8, (vb_ptr, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(f, arg[1], arg[2], arg[3], arg[4]);
+        break;
+    case 9:
+        r[0] = 3;
+        e = VB_METHOD(f, 9, (vb_ptr, vb_ptr))(f, (vb_ptr)(r + 2));
+        break;
+    default:
+        e = VB_METHOD(f, 10, (vb_ptr, vb_ptr))(f, arg[1]);
+    }
+    if (f != o) own_release_reference(f);
     if (e < 0) return own_error(e);
     for (i = n; i >= 0; i--) own_release_var(a + i * VB_SLOT);
     MOVE(a, (vb_ptr)r)

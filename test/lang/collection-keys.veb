@@ -1,0 +1,80 @@
+Option Explicit
+DefObj A-Z
+
+Private Class cList
+    Private m_cItems    As New Collection
+
+    Public Property Get Item(ByVal vIndex As Variant) As Object
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems(vIndex)
+    End Property
+
+    Public Sub Remove(vIndex As Variant)
+        m_cItems.Remove vIndex
+    End Sub
+
+    Public Sub Add(sText As String)
+        m_cItems.Add New Collection, sText
+    End Sub
+End Class
+
+Private Sub Show(sTitle As String, ByVal lCount As Long)
+    Console.WriteLine sTitle & " " & lCount & " " & Err.Number & " " & Err.Description
+    Err.Clear
+End Sub
+
+'--- keys in variables, in Variants that refer to variables and in arguments
+Private Sub Main()
+    Dim cItems          As New Collection
+    Dim oList           As New cList
+    Dim oLate           As Object
+    Dim vKey            As Variant
+    Dim lCount          As Long
+    Dim sKey            As String
+    Dim nIndex          As Integer
+
+    On Error Resume Next
+    cItems.Add 5, "a"
+    oList.Add "a"
+    Set oLate = oList
+    For Each vKey In Array("a", "b", 1, 2, "1", 1.4, Empty, Null)
+        lCount = -1
+        lCount = cItems(vKey)
+        Show "direct", lCount
+        lCount = -1
+        lCount = oList(vKey).Count
+        Show "class", lCount
+        lCount = -1
+        lCount = oLate(vKey).Count
+        Show "late", lCount
+    Next
+    sKey = "b"
+    nIndex = 7
+    lCount = -1
+    lCount = oList(sKey).Count
+    Show "text", lCount
+    lCount = -1
+    lCount = oList(nIndex).Count
+    Show "number", lCount
+    lCount = -1
+    lCount = cItems(sKey)
+    Show "text", lCount
+    lCount = -1
+    lCount = cItems(nIndex)
+    Show "number", lCount
+    vKey = "b"
+    oList.Remove vKey
+    Show "remove", 0
+    oLate.Remove sKey
+    Show "remove late", 0
+    vKey = "a"
+    oList.Remove vKey
+    Show "removed", 0
+    cItems.Add 6, "c", vKey
+    Show "before", cItems(1)
+    vKey = "none"
+    cItems.Add 7, "d", , vKey
+    Show "after", cItems.Count
+    cItems.Add 8, "c"
+    Show "twice", cItems.Count
+End Sub

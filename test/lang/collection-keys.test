@@ -1,0 +1,36 @@
+args: run collection-keys.veb
+--- output
+direct 5 0 
+class 0 0 
+late 0 0 
+direct -1 5 Invalid procedure call or argument
+class -1 5 Invalid procedure call or argument
+late -1 5 Invalid procedure call or argument
+direct 5 0 
+class 0 0 
+late 0 0 
+direct -1 9 Subscript out of range
+class -1 9 Subscript out of range
+late -1 9 Subscript out of range
+direct -1 5 Invalid procedure call or argument
+class -1 5 Invalid procedure call or argument
+late -1 5 Invalid procedure call or argument
+direct 5 0 
+class 0 0 
+late 0 0 
+direct -1 9 Subscript out of range
+class -1 9 Subscript out of range
+late -1 9 Subscript out of range
+direct -1 13 Type mismatch
+class -1 13 Type mismatch
+late -1 13 Type mismatch
+text -1 5 Invalid procedure call or argument
+number -1 9 Subscript out of range
+text -1 5 Invalid procedure call or argument
+number -1 9 Subscript out of range
+remove 0 5 Invalid procedure call or argument
+remove late 0 5 Invalid procedure call or argument
+removed 0 0 
+before 6 0 
+after 2 5 Invalid procedure call or argument
+twice 2 457 This key is already associated with an element of this collection
