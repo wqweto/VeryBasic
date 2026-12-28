@@ -64,8 +64,30 @@ Public Sub Main()
         Next
         oRecords.MoveNext
     Loop
+    Console.WriteLine GetFirst() & " " & GetSecond() & " " & GetThird()
     Set oFile = oObject
     Exit Sub
 EH:
     Console.WriteLine "Error " & Err.Number & ": " & Err.Description
 End Sub
+
+'--- the same constants in several procedures, found there by their bare names
+Private Function GetFirst() As Long
+    GetFirst = 10 * adOpenStatic + adLockBatchOptimistic
+End Function
+
+Private Function GetSecond() As Long
+    Dim lLock           As Long
+
+    lLock = adLockBatchOptimistic
+    GetSecond = 100 * lLock + 10 * adOpenStatic + adLockBatchOptimistic
+End Function
+
+Private Function GetThird() As Long
+    Dim lStatic         As Long
+    Dim lLock           As Long
+
+    lStatic = adOpenStatic
+    lLock = adLockBatchOptimistic
+    GetThird = 1000 * adStateOpen + 100 * adOpenStatic + 10 * adLockBatchOptimistic + lStatic + lLock
+End Function

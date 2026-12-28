@@ -370,11 +370,21 @@ End Sub
 '--- forgets the local names and the symbols from lFirst on
 Public Sub RemoveLocals(ByVal lFirst As Long)
     Dim lIdx            As Long
+    Dim lName           As Long
 
     For lIdx = 1 To m_lLinked
         m_aLocalNames(m_aLinked(lIdx)) = 0
     Next
     m_lLinked = 0
+    '--- constants of type libraries, which were found inside the procedure
+    For lIdx = g_lSymbols To lFirst Step -1
+        lName = g_aSymbols(lIdx).NameId
+        If lName > 0 And lName <= UBound(m_aModuleNames) Then
+            If m_aModuleNames(lName) = lIdx Then
+                m_aModuleNames(lName) = g_aSymbols(lIdx).NextSame
+            End If
+        End If
+    Next
     g_lSymbols = lFirst - 1
 End Sub
 
