@@ -1,0 +1,100 @@
+'--- an array cannot change while With or a procedure uses one of its elements
+Option Explicit
+
+Private Type UcsItem
+    Value As Long
+    Text As String
+End Type
+Private m_uArray() As UcsItem
+
+Sub Main()
+    Dim lIdx As Long
+    ReDim m_uArray(0 To 3) As UcsItem
+    lIdx = 1
+    On Error Resume Next
+    With m_uArray(lIdx)
+        .Value = 5
+        .Text = "five"
+        ReDim Preserve m_uArray(0 To 5000) As UcsItem
+        Console.WriteLine "preserve " & Err.Number & " " & UBound(m_uArray)
+        Err.Clear
+        .Value = 6
+        Console.WriteLine .Value & " " & m_uArray(1).Value & " " & .Text
+        ReDim m_uArray(0 To 7) As UcsItem
+        Console.WriteLine "redim " & Err.Number & " " & UBound(m_uArray)
+        Err.Clear
+        Erase m_uArray
+        Console.WriteLine "erase " & Err.Number
+        Err.Clear
+    End With
+    ReDim Preserve m_uArray(0 To 9) As UcsItem
+    Console.WriteLine "after " & Err.Number & " " & UBound(m_uArray)
+    Err.Clear
+    Change m_uArray(1)
+    pvJump
+    pvMore
+    Console.WriteLine "end " & Err.Number
+End Sub
+
+Private Sub pvMore()
+    Dim aLocal() As Long
+    Dim aOther() As Long
+
+    On Error Resume Next
+    ReDim aLocal(0 To 3) As Long
+    ReDim aOther(0 To 5) As Long
+    pvLeave aLocal
+    ReDim aLocal(0 To 6) As Long
+    Console.WriteLine "left " & Err.Number & " " & UBound(aLocal)
+    Err.Clear
+    pvAssign aLocal(1), aLocal, aOther
+    ReDim aLocal(0 To 9) As Long
+    Console.WriteLine "assigned " & Err.Number & " " & UBound(aLocal)
+    Err.Clear
+    ReDim m_uArray(0 To 3) As UcsItem
+    pvFail
+    ReDim m_uArray(0 To 4) As UcsItem
+    Console.WriteLine "failed " & Err.Number & " " & UBound(m_uArray)
+    Err.Clear
+End Sub
+
+Private Sub pvAssign(lValue As Long, aLocal() As Long, aOther() As Long)
+    On Error Resume Next
+    aLocal = aOther
+    Console.WriteLine "assign " & Err.Number & " " & UBound(aLocal)
+    lValue = 7
+End Sub
+
+Private Sub pvLeave(aItems() As Long)
+    ReDim m_uArray(0 To 3) As UcsItem
+    With m_uArray(2)
+        .Text = "left"
+        Exit Sub
+    End With
+End Sub
+
+Private Sub pvFail()
+    With m_uArray(2)
+        .Value = 1 / (UBound(m_uArray) - 3)
+    End With
+End Sub
+
+Private Sub pvJump()
+    On Error Resume Next
+    ReDim m_uArray(0 To 2) As UcsItem
+    With m_uArray(1)
+        .Value = 1
+        GoTo Out
+    End With
+Out:
+    ReDim m_uArray(0 To 3) As UcsItem
+    Console.WriteLine "jumped " & Err.Number
+    Err.Clear
+End Sub
+
+Private Sub Change(uItem As UcsItem)
+    On Error Resume Next
+    ReDim Preserve m_uArray(0 To 99) As UcsItem
+    Console.WriteLine "byref " & Err.Number & " " & UBound(m_uArray)
+    Err.Clear
+End Sub

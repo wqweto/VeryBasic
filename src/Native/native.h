@@ -89,6 +89,7 @@ const char vb_compiler[] = "@compiler:" VB_COMPILER;
 #define A_DIMS(v) VT(v)
 #define A_FLAGS(v) VT((v) + 2)
 #define A_SIZE(v) I4((v) + 4)
+#define A_LOCKS(v) I4((v) + 8)
 #define A_DATA(v) P((v) + 8 + VB_WORD)
 #define A_COUNT(v, i) I4((v) + 8 + 2 * VB_WORD + 8 * (i))
 #define A_FIRST(v, i) I4((v) + 12 + 2 * VB_WORD + 8 * (i))
@@ -252,6 +253,9 @@ VB_INLINE vb_i4 vb_round(vb_r8 x)
 #define MOVE(a, from) { I8(a) = I8(from); I8((a) + 8) = I8((from) + 8); }
 #endif
 #define RELEASE(type, a) { if (P(a) != 0) vm.release(type, VB_TOP(a)); }
+/* an odd address is a lock and not an array, see LockArray in mdArrays */
+#define RELEASE_ARRAY(type, a) { vb_ptr q = P(a); if (q & 1 && !(A_FLAGS(q - 1) & 0x1000)) A_LOCKS(q - 1)--; else if (q != 0) vm.release(type, VB_TOP(a)); }
+#define LOCK_ARRAY(a, variable) { vb_ptr q = P(variable); if (q != 0) { if (A_FLAGS(q) & 0x10) q = 0; else { A_LOCKS(q)++; q++; } } P(a) = q; }
 #define RELEASE_TEXT(a) { vb_ptr v = P(a); if (v != 0) vm.free_text(v); }
 #define RELEASE_VAR(a) { if (!VB_PLAIN(VT(a))) vm.release(11, VB_TOP(a)); }
 #define ADD_REFERENCE(o) { if ((o) != 0) { if (P(o) == *vm.methods) I4((o) + VB_WORD)++; else vm.add_reference(o); } }

@@ -291,6 +291,15 @@ static void own_clear_elements(vb_ptr v, vb_i4 first)
 static void own_release_array(vb_ptr v)
 {
     if (v == 0) return;
+    if (v & 1) {
+        /* a lock, see LockArray. The variable of the array can be gone */
+        v--;
+        if (--A_LOCKS(v) != 0 || !(A_FLAGS(v) & 0x1000)) return;
+        A_FLAGS(v) &= ~0x1000;
+    } else if (A_LOCKS(v) != 0) {
+        A_FLAGS(v) |= 0x1000;
+        return;
+    }
     if (A_FLAGS(v) & 1) {
         f_SafeArrayDestroyDescriptor(v);
         return;
@@ -511,9 +520,23 @@ static vb_i4 x_array_view(vb_ptr a, vb_i4 t)
     return 0;
 }
 
+/* an odd address is a lock and not an array */
+static vb_i4 x_array_lock(vb_ptr a)
+{
+    vb_ptr v = P(P(a));
+    if (v != 0 && A_FLAGS(v) & 0x10) v = 0;
+    if (v != 0) {
+        A_LOCKS(v)++;
+        v++;
+    }
+    P(a) = v;
+    return 0;
+}
+
 static vb_i4 x_store_array(vb_ptr to, vb_ptr a)
 {
     vb_ptr v = P(to);
+    if (v != 0 && !(v & 1) && A_LOCKS(v) != 0) return VB_ERR_LOCKED;
     P(to) = P(a);
     own_release_array(v);
     return 0;
@@ -945,7 +968,7 @@ static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
         p = VT(p) & 0x4000 ? P(p + 8) : p + 8;
     }
     v = P(p);
-    if (v != 0 && A_FLAGS(v) & 0x10) return VB_ERR_LOCKED;
+    if (v != 0 && (A_FLAGS(v) & 0x10 || A_LOCKS(v) != 0)) return VB_ERR_LOCKED;
     if (preserve && v != 0) {
         /* only the last upper bound can change */
         if (A_DIMS(v) != n) return VB_ERR_SUBSCRIPT;
@@ -976,6 +999,7 @@ static vb_i4 x_erase(vb_ptr a, vb_i4 t)
     }
     v = P(p);
     if (v == 0) return 0;
+    if (A_LOCKS(v) != 0) return VB_ERR_LOCKED;
     if (!(A_FLAGS(v) & 0x10)) {
         P(p) = 0;
         own_release_array(v);

@@ -229,6 +229,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcEachNext = &H226
     ucsOpcFileGet = &H227
     ucsOpcFilePut = &H228
+    ucsOpcArrayLock = &H229
     '--- objects
     ucsOpcPushNothing = &H230
     ucsOpcPushSpecial = &H231
@@ -1124,6 +1125,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "FileGet"
     Case ucsOpcFilePut
         GetOpcodeName = "FilePut"
+    Case ucsOpcArrayLock
+        GetOpcodeName = "ArrayLock"
     Case ucsOpcPushNothing
         GetOpcodeName = "PushNothing"
     Case ucsOpcPushSpecial
@@ -1271,13 +1274,13 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcStoreFixed, ucsOpcReDim, ucsOpcReDimPreserve, ucsOpcErase
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcArrayView, ucsOpcFileGet, ucsOpcFilePut, ucsOpcNewObject
+    Case ucsOpcArrayView, ucsOpcFileGet, ucsOpcFilePut, ucsOpcArrayLock
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar
+    Case ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcCastArray, ucsOpcStoreSink, ucsOpcStoreSinkElement, ucsOpcRecordToAnsi
+    Case ucsOpcRefToVar, ucsOpcCastArray, ucsOpcStoreSink, ucsOpcStoreSinkElement
         GetOpcodeOperand = ucsOpdType
-    Case ucsOpcAnsiToRecord
+    Case ucsOpcRecordToAnsi, ucsOpcAnsiToRecord
         GetOpcodeOperand = ucsOpdType
     Case ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcMeNewFieldRef
         GetOpcodeOperand = ucsOpdField
@@ -1347,11 +1350,13 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 1
     Case ucsOpcCheckRef, ucsOpcLoadFixed, ucsOpcStoreRecord, ucsOpcObjectNewFieldRef
         GetOpcodePops = 1
-    Case ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart, ucsOpcEnsureObject
+    Case ucsOpcErase, ucsOpcArrayView, ucsOpcEachStart, ucsOpcArrayLock
         GetOpcodePops = 1
-    Case ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar, ucsOpcCastArray
+    Case ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar
         GetOpcodePops = 1
-    Case ucsOpcValueVar, ucsOpcMethodAddress, ucsOpcErrorValue, ucsOpcRecordToAnsi
+    Case ucsOpcCastArray, ucsOpcValueVar, ucsOpcMethodAddress, ucsOpcErrorValue
+        GetOpcodePops = 1
+    Case ucsOpcRecordToAnsi
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
@@ -1583,7 +1588,9 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypVar
     Case ucsOpcLoadLocalArr, ucsOpcLoadGlobalArr, ucsOpcLoadRefArr, ucsOpcConvArr
         GetOpcodePush = ucsTypArr
-    Case ucsOpcLoadIndArr, ucsOpcMakeArray, ucsOpcArrayView, ucsOpcCastArray
+    Case ucsOpcLoadIndArr, ucsOpcMakeArray, ucsOpcArrayView, ucsOpcArrayLock
+        GetOpcodePush = ucsTypArr
+    Case ucsOpcCastArray
         GetOpcodePush = ucsTypArr
     Case Else
         GetOpcodePush = ucsTypNone

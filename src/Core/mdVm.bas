@@ -2667,16 +2667,20 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
         lPos = lPos + 2
     Case ucsOpcStoreLocalVar And LNG_OPCODE_FAMILY
         eError = StoreValue(eType, (lBase + lOperand) * 4, lTop)
-        lTop = lTop - LNG_SLOT
-        lPos = lPos + 2
+        If eError = ucsErrNone Then
+            lTop = lTop - LNG_SLOT
+            lPos = lPos + 2
+        End If
     Case ucsOpcLoadGlobalVar And LNG_OPCODE_FAMILY
         lTop = lTop + LNG_SLOT
         LoadValue eType, lOperand * 4, lTop
         lPos = lPos + 2
     Case ucsOpcStoreGlobalVar And LNG_OPCODE_FAMILY
         eError = StoreValue(eType, lOperand * 4, lTop)
-        lTop = lTop - LNG_SLOT
-        lPos = lPos + 2
+        If eError = ucsErrNone Then
+            lTop = lTop - LNG_SLOT
+            lPos = lPos + 2
+        End If
     Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
         lTop = lTop + LNG_SLOT
         LoadValue eType, g_uMem.Pointers(lBase + lOperand), lTop
@@ -2804,8 +2808,12 @@ Private Function pvExecuteMemory(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand 
     Case ucsOpcReDim, ucsOpcReDimPreserve
         eError = RedimArray(lOperand, eOpcode = ucsOpcReDimPreserve, lTop)
     Case ucsOpcErase
-        EraseArray lOperand, lpValue
-        lTop = lTop - LNG_SLOT
+        eError = EraseArray(lOperand, lpValue)
+        If eError = ucsErrNone Then
+            lTop = lTop - LNG_SLOT
+        End If
+    Case ucsOpcArrayLock
+        g_uMem.Pointers(lTop) = LockArray(lpValue)
     Case ucsOpcFileGet, ucsOpcFilePut
         If eOpcode = ucsOpcFileGet Then
             eError = GetValue(g_uMem.Longs(lTop - 2 * LNG_SLOT), g_uMem.Longs(lTop - LNG_SLOT), lOperand, lpValue)

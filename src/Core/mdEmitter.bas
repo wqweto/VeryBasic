@@ -59,6 +59,7 @@ Private m_aDelayed()                As UcsDelayedType
 Private m_lDelayed                  As Long
 Private m_aTemps()                  As Long
 Private m_lTemps                    As Long
+Private m_bLocksArrays              As Boolean
 
 Private Const LNG_NO_LINE               As Long = -1
 
@@ -1159,9 +1160,11 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
     Dim lParam          As Long
     Dim lCount          As Long
     Dim lDelayed        As Long
+    Dim bLocks          As Boolean
     Dim lSlot           As Long
 
     lDelayed = m_lDelayed
+    bLocks = m_bLocksArrays
     lCallee = g_uTree.Nodes(lNode).FirstChild
     If g_uTree.Nodes(lNode).Access = ucsAccMethod Then
         If g_uTree.Nodes(lCallee).Kind = ucsNodMember Then
@@ -1190,6 +1193,7 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
             pvEmitArguments = pvEmitArguments + 1
         ElseIf lArg <> 0 Then
             If Not pvDelayArgument(lArg, LNG_DELAYED_PARAM, Param:=lParam) Then
+                m_bLocksArrays = (g_uTree.Nodes(g_uTree.Nodes(lNode).Symbol).Kind <> ucsNodDeclare)
                 pvEmitArgument lArg, lParam
             End If
             If g_uTree.Nodes(g_uTree.Nodes(lNode).Symbol).Kind = ucsNodDeclare Then
@@ -1200,7 +1204,9 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
         End If
         lParam = g_uTree.Nodes(lParam).NextNode
     Loop
+    m_bLocksArrays = (g_uTree.Nodes(g_uTree.Nodes(lNode).Symbol).Kind <> ucsNodDeclare)
     pvEmitDelayed lDelayed
+    m_bLocksArrays = bLocks
 End Function
 
 '--- in VB6 the arguments with calls come first, after them the others see what the calls have changed
@@ -1297,6 +1303,7 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         Exit Sub
     ElseIf GetSlot(eType) = ucsTypRec Then
         pvEmitRecord lArg
+        pvLockArgument lArg
         Exit Sub
     ElseIf pvIsInPlace(lArg) And eType <> ucsTypVar Then
         Emit ucsOpcPushLocalRef, pvEmitView(lArg), 1
@@ -1315,6 +1322,7 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         Exit Sub
     ElseIf IsPassedByRef(lArg) And (eArg = eType Or GetSlot(eArg) = ucsTypArr) And Not pvIsInPlace(lArg) Then
         EmitAddress lArg
+        pvLockArgument lArg
         Exit Sub
     Else
         EmitExpression lArg, eType
@@ -1338,6 +1346,62 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         m_aCopies(m_lCopies).DataType = eType
     End If
 End Sub
+
+Private Sub pvLockArgument(ByVal lArg As Long)
+    If m_bLocksArrays And HasAddress(lArg) Then
+        pvEmitLocks lArg, Nothing
+    End If
+End Sub
+
+'--- the arrays with an element whose address is in use must not move. The slots go to the list, without one they are
+'--- released after the statement
+Private Sub pvEmitLocks(ByVal lNode As Long, cSlots As Collection)
+    Dim lArray          As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lSlot           As Long
+
+    Do
+        lArray = g_uTree.Nodes(lNode).FirstChild
+        Select Case g_uTree.Nodes(lNode).Access
+        Case ucsAccElement
+            eType = g_uTree.Nodes(lArray).DataType
+            If GetKind(eType) = ucsKndArray And HasAddress(lArray) And Not pvIsCalculated(lArray) Then
+                If g_uOutput.Types(eType).DimCount = 0 And GetSinkType(lArray) = 0 Then
+                    eType = GetDynamicArray(ucsTypByte)
+                    If cSlots Is Nothing Then
+                        lSlot = pvAddTemp(eType)
+                    Else
+                        lSlot = AddLocal(vbNullString, eType, Role:=LNG_ROLE_LOCK)
+                        cSlots.Add lSlot
+                    End If
+                    EmitAddress lArray
+                    Emit ucsOpcArrayLock, g_uTree.Nodes(lArray).DataType
+                    Emit ucsOpcStoreLocalArr, lSlot, -1
+                End If
+            End If
+            lNode = lArray
+        Case ucsAccField
+            lNode = lArray
+        Case Else
+            Exit Do
+        End Select
+    Loop
+End Sub
+
+'--- True if the path has a call, which cannot run twice
+Private Function pvIsCalculated(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    Select Case g_uTree.Nodes(lNode).Access
+    Case ucsAccProcedure, ucsAccMethod, ucsAccLate, ucsAccLateIndex, ucsAccBuiltin
+        pvIsCalculated = True
+    End Select
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0 And Not pvIsCalculated
+        pvIsCalculated = pvIsCalculated(lChild)
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+End Function
 
 '--- leaves an address on the stack, or with ByVal the value in 4 bytes
 Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
@@ -1667,7 +1731,7 @@ Public Sub EmitCollection(ByVal lNode As Long)
 End Sub
 
 '--- With keeps the address of a UDT, but the object itself
-Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long)
+Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long, cLocks As Collection)
     Dim eType           As UcsDataTypeEnum
 
     eType = g_uTree.Nodes(lNode).DataType
@@ -1676,6 +1740,9 @@ Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long)
         '--- the UDT returned by a function has to stay
         m_lTemps = 0
         Emit ucsOpcStoreLocalPtr, lSlot, -1
+        If HasAddress(lNode) Then
+            pvEmitLocks lNode, cLocks
+        End If
     Else
         EmitExpression lNode, eType
         Emit ucsOpcStoreLocalBool + GetSlot(eType), lSlot, -1

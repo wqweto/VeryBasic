@@ -18,6 +18,7 @@ Public Enum UcsArrayPartEnum
     ucsArpRecordType = -1
     ucsArpFeatures = 1
     ucsArpItemSize = 1
+    ucsArpLocks = 2
 #If Win64 Then
     ucsArpData = 4
     ucsArpCount = 6
@@ -39,6 +40,7 @@ Private Const FADF_FIXEDSIZE                As Long = &H10
 Private Const FADF_BSTR                     As Long = &H100
 Private Const FADF_DISPATCH                 As Long = &H400
 Private Const FADF_VARIANT                  As Long = &H800
+Private Const FADF_RELEASED                 As Long = &H1000
 
 Private Declare Function SafeArrayAllocData Lib "oleaut32" (ByVal psa As LongPtr) As Long
 Private Declare Function SafeArrayAllocDescriptor Lib "oleaut32" (ByVal cDims As Long, ppsaOut As LongPtr) As Long
@@ -144,8 +146,43 @@ Public Function CreateArrayView(ByVal eType As UcsDataTypeEnum, ByVal lpData As 
     End If
 End Function
 
+'--- the array that a variable has cannot change until the result goes to ReleaseArray. An odd address is a lock and
+'--- not an array, 0 is for one with a fixed size
+Public Function LockArray(ByVal lpVariable As LongPtr) As LongPtr
+    Dim lpArray         As LongPtr
+
+    lpArray = g_uMem.Pointers(lpVariable \ 4)
+    If lpArray <> 0 Then
+        If (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) = 0 Then
+            g_uMem.Longs(lpArray \ 4 + ucsArpLocks) = g_uMem.Longs(lpArray \ 4 + ucsArpLocks) + 1
+            LockArray = lpArray + 1
+        End If
+    End If
+End Function
+
+Private Sub pvUnlock(ByVal lpArray As LongPtr)
+    g_uMem.Longs(lpArray \ 4 + ucsArpLocks) = g_uMem.Longs(lpArray \ 4 + ucsArpLocks) - 1
+    If g_uMem.Longs(lpArray \ 4 + ucsArpLocks) = 0 And (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_RELEASED) <> 0 Then
+        '--- its variable is gone
+        g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) = g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And Not FADF_RELEASED
+        ReleaseArray lpArray
+    End If
+End Sub
+
+Public Function IsArrayLocked(ByVal lpArray As LongPtr) As Boolean
+    If lpArray <> 0 And (lpArray And 1) = 0 Then
+        IsArrayLocked = (g_uMem.Longs(lpArray \ 4 + ucsArpLocks) <> 0)
+    End If
+End Function
+
 Public Sub ReleaseArray(ByVal lpArray As LongPtr)
     If lpArray = 0 Then
+        Exit Sub
+    ElseIf (lpArray And 1) <> 0 Then
+        pvUnlock lpArray - 1
+        Exit Sub
+    ElseIf IsArrayLocked(lpArray) Then
+        g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) = g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) Or FADF_RELEASED
         Exit Sub
     End If
     If (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_AUTO) <> 0 Then
@@ -342,7 +379,7 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
         lpOld = g_uMem.Pointers(lpVariable \ 4)
     End If
     If lpOld <> 0 Then
-        If (g_uMem.Ints(lpOld \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) <> 0 Then
+        If (g_uMem.Ints(lpOld \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) <> 0 Or IsArrayLocked(lpOld) Then
             RedimArray = ucsErrArrayLocked
             Exit Function
         End If
@@ -433,7 +470,7 @@ Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDi
 End Function
 
 '--- an array with a fixed size keeps its memory
-Public Sub EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPtr)
+Public Function EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPtr) As UcsErrorEnum
     Dim lpArray         As LongPtr
     Dim eElement        As UcsDataTypeEnum
     Dim lIdx            As Long
@@ -442,26 +479,34 @@ Public Sub EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As LongPt
     If eType = ucsTypVar Then
         lpTarget = GetVariantTarget(lpVariable)
         If GetVariantArray(lpTarget \ 4, lpVariable) Then
-            ReleaseVariant lpTarget \ 4
+            If IsArrayLocked(g_uMem.Pointers(lpVariable \ 4)) Then
+                EraseArray = ucsErrArrayLocked
+            Else
+                ReleaseVariant lpTarget \ 4
+            End If
         End If
-        Exit Sub
+        Exit Function
+    End If
+    If IsArrayLocked(g_uMem.Pointers(lpVariable \ 4)) Then
+        EraseArray = ucsErrArrayLocked
+        Exit Function
     End If
     If IsSinkArray(eType) Then
         DisconnectElements lpVariable, LNG_MIN_LONG
     End If
     lpArray = g_uMem.Pointers(lpVariable \ 4)
     If lpArray = 0 Then
-        Exit Sub
+        Exit Function
     ElseIf (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_FIXEDSIZE) = 0 Then
         g_uMem.Pointers(lpVariable \ 4) = 0
         ReleaseArray lpArray
-        Exit Sub
+        Exit Function
     End If
     eElement = GetElementType(lpArray)
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         ReleaseMemory eElement, GetItemAddress(lpArray, lIdx), InRecord:=True
     Next
-End Sub
+End Function
 
 '--- takes the Variants in the lCount slots that end at lTop
 Public Function CreateVariantArray(ByVal lCount As Long, ByVal lTop As LongPtr) As LongPtr

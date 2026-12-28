@@ -3155,7 +3155,10 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     Dim lSymbol         As Long
     Dim eType           As UcsDataTypeEnum
     Dim bRecord         As Boolean
+    Dim cLocks          As Collection
+    Dim vElem           As Variant
 
+    Set cLocks = New Collection
     StartStatement g_uTree.Nodes(lNode).Token
     lBody = g_uTree.Nodes(lNode).FirstChild
     lExpr = g_uTree.Nodes(lBody).NextNode
@@ -3179,7 +3182,7 @@ Private Sub pvCompileWith(ByVal lNode As Long)
             g_aSymbols(lSymbol).DataType = eType
             g_aSymbols(lSymbol).IsByRef = bRecord
             g_aSymbols(lSymbol).Index = AddLocal(vbNullString, eType, IsByRef:=bRecord, Role:=LNG_ROLE_WITH)
-            EmitWithTarget lExpr, g_aSymbols(lSymbol).Index
+            EmitWithTarget lExpr, g_aSymbols(lSymbol).Index, cLocks
             ClearTemps
         End If
     End If
@@ -3192,6 +3195,9 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     If g_aSymbols(lSymbol).DataType <> ucsTypNone And Not bRecord Then
         Emit ucsOpcClearLocal, g_aSymbols(lSymbol).Index
     End If
+    For Each vElem In cLocks
+        Emit ucsOpcClearLocal, vElem
+    Next
 End Sub
 
 '--- Err, App or a file of the program

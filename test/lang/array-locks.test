@@ -1,0 +1,14 @@
+args: run array-locks.veb
+--- output
+preserve 10 3
+6 6 five
+redim 10 3
+erase 10
+after 0 9
+byref 10 9
+jumped 10
+left 0 6
+assign 10 6
+assigned 10 9
+failed 11 4
+end 0

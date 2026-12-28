@@ -73,6 +73,7 @@ Private m_sMemory                   As String
 Private m_lProcedure                As Long
 Private m_lLocals                   As Long
 Private m_lNext                     As Long
+Private m_lLock                     As Long
 Private m_aTexts()                  As Boolean
 Private m_cTexts                    As Collection
 Private m_cBody                     As Collection
@@ -308,6 +309,7 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     Dim lSize           As Long
 
     m_lProcedure = lProcedure
+    m_lLock = 0
     m_lLocals = uProgram.Procedures(lProcedure).LocalCount
     ReDim m_aTexts(0 To uProgram.Procedures(lProcedure).ConstantCount) As Boolean
     Set m_cTexts = New Collection
@@ -807,6 +809,7 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     Dim lOperand        As Long
     Dim uTop            As UcsStackEntry
     Dim sName           As String
+    Dim lSlot           As Long
 
     With uProgram.Procedures(m_lProcedure)
         eOpcode = .Code(lPos)
@@ -932,12 +935,20 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         End If
     Case ucsOpcMoveDown
         pvMoveDown m_lDepth - 1 - lOperand
+    Case ucsOpcArrayLock
+        '--- the next instruction stores the result
+        m_lLock = lPos
+        lSlot = uProgram.Procedures(m_lProcedure).Code(lPos + 3)
+        pvAdd pvGetRelease(uProgram, uProgram.Procedures(m_lProcedure).Locals(lSlot).DataType, pvGetLocal(lSlot))
+        pvAdd "LOCK_ARRAY(" & pvGetLocal(lSlot) & ", " & m_aStack(m_lDepth - 1).Text & ")"
     Case ucsOpcClearLocal, ucsOpcStoreRecord
         pvGenerateRelease uProgram, lOperand, eOpcode = ucsOpcStoreRecord
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         pvPush eOpcode And LNG_OPCODE_TYPE, pvGetConstant(uProgram.Procedures(m_lProcedure).Constants(lOperand))
     Case Else
-        If pvGenerateFamily(uProgram, eOpcode, lOperand, lPos) Then
+        If eOpcode = ucsOpcStoreLocalArr And lPos = m_lLock + 2 And lPos > 2 Then
+            m_lDepth = m_lDepth - 1
+        ElseIf pvGenerateFamily(uProgram, eOpcode, lOperand, lPos) Then
             '--- done
         ElseIf Not pvGenerateOwned(uProgram, eOpcode, lOperand, lPos) Then
             pvExecute uProgram, lPos
@@ -1680,6 +1691,8 @@ Private Function pvGetRelease(uProgram As UcsProgram, ByVal eType As UcsDataType
         pvGetRelease = "RELEASE_OBJECT(" & sSlot & ")"
     Case ucsTypVar
         pvGetRelease = "RELEASE_VAR(" & sSlot & ")"
+    Case ucsTypArr
+        pvGetRelease = "RELEASE_ARRAY(" & eType & ", " & sSlot & ")"
     Case Else
         pvGetRelease = "RELEASE(" & eType & ", " & sSlot & ")"
     End Select
@@ -2482,6 +2495,8 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         sCall = "x_make_array(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcArrayView
         sCall = "x_array_view(" & sPlace & ", " & lOperand & ")"
+    Case ucsOpcArrayLock
+        sCall = "x_array_lock(" & sPlace & ")"
     Case ucsOpcCopyRecord
         sCall = "x_copy_record(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcCastArray

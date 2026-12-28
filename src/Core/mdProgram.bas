@@ -196,7 +196,8 @@ Public Const LNG_ROLE_WITH              As Long = 4
 Public Const LNG_ROLE_EACH              As Long = 5
 Public Const LNG_ROLE_ITEM              As Long = 6
 Public Const LNG_ROLE_SOURCE            As Long = 7
-Public Const LNG_ROLE_TEMP              As Long = 8
+Public Const LNG_ROLE_LOCK              As Long = 8
+Public Const LNG_ROLE_TEMP              As Long = 9
 '--- the procedure that the debugger adds to calculate something
 Public Const STR_EVALUATE               As String = "Veb__Immediate"
 Public Const STR_ME                     As String = "Me"

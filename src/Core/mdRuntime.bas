@@ -235,6 +235,12 @@ Public Function StoreValue(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Long
     Case ucsTypObj, ucsTypArr
         '--- first the new value, because the old one can lead to this variable
         lpOld = g_uMem.Pointers(lpValue \ 4)
+        If eType = ucsTypArr Then
+            If IsArrayLocked(lpOld) Then
+                StoreValue = ucsErrArrayLocked
+                Exit Function
+            End If
+        End If
         g_uMem.Pointers(lpValue \ 4) = g_uMem.Pointers(lTop)
         If eType = ucsTypObj Then
             ReleaseReference lpOld
