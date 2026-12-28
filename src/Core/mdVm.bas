@@ -236,6 +236,7 @@ Public Sub LoadProgram(uProgram As UcsProgram)
 
     InitVm
     g_aTypes = uProgram.Types
+    g_lTypesSerial = g_lTypesSerial + 1
     For lIdx = 0 To uProgram.GlobalCount - 1
         AddGlobal uProgram.Globals(lIdx).DataType
     Next

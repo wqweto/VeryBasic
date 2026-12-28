@@ -55,11 +55,28 @@ End Sub
 
 '--- the slot is free, whatever it holds is not released. A Variant that refers to a variable gives its value
 Public Sub LoadVariant(ByVal lTop As Long, ByVal lpValue As LongPtr)
+    Dim lpSource        As LongPtr
+    Dim lKind           As Long
+    Dim bNullText       As Boolean
+
+    lpSource = GetVariantTarget(lpValue)
+    lKind = g_uMem.Ints(lpSource \ 2)
+    If lKind = VT_BSTR Then
+        bNullText = (g_uMem.Longs(lpSource \ 4 + 2) = 0)
+    ElseIf lKind = (VT_BSTR Or VT_BYREF) Then
+        bNullText = (g_uMem.Longs(g_uMem.Longs(lpSource \ 4 + 2) \ 4) = 0)
+    End If
     g_uMem.Longs(lTop) = VT_EMPTY
-    If (g_uMem.Ints(lpValue \ 2) And VT_BYREF) <> 0 Then
-        Call VariantCopyInd(lTop * 4, lpValue)
+    If bNullText Then
+        '--- Windows would make an empty text of vbNullString
+        g_uMem.Longs(lTop) = VT_BSTR
+        g_uMem.Longs(lTop + 1) = 0
+        g_uMem.Longs(lTop + 2) = 0
+        g_uMem.Longs(lTop + 3) = 0
+    ElseIf (lKind And VT_BYREF) <> 0 Then
+        Call VariantCopyInd(lTop * 4, lpSource)
     Else
-        Call VariantCopy(lTop * 4, lpValue)
+        Call VariantCopy(lTop * 4, lpSource)
     End If
 End Sub
 

@@ -3,12 +3,16 @@
 # Its windows and message boxes do not appear on the desktop of the user. At the time limit
 # the program is ended with everything it has started, and the text of its windows is returned
 #
+# On a desktop without ctfmon.exe Windows loads InputSwitch.dll in a program with windows. The VB6 runtime can then wait
+# forever in ExitProcess for a lock of COM that a thread of this DLL had. Such a program is ended with its exit code
+#
 # All programs together use at most 8 processors, the same ones, with a lower priority
 if (-not ('VeryBasic.Runner' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -29,10 +33,9 @@ namespace VeryBasic
 
     public static class Runner
     {
-        const string DesktopName = "VeryBasicTests";
         const int MaxProcessors = 8;
         static readonly object s_lock = new object();
-        static IntPtr s_desktop;
+        static int s_count;
 
         // a bit for each processor that the tests can use
         public static int GetProcessorMask()
@@ -40,25 +43,12 @@ namespace VeryBasic
             return (1 << Math.Min(MaxProcessors, Environment.ProcessorCount)) - 1;
         }
 
-        // the desktop of the tests, kept until the end
-        public static IntPtr GetDesktop()
-        {
-            lock (s_lock)
-            {
-                if (s_desktop == IntPtr.Zero)
-                {
-                    s_desktop = CreateDesktop(DesktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-                    if (s_desktop == IntPtr.Zero) throw new Win32Exception();
-                }
-                return s_desktop;
-            }
-        }
-
         public static RunResult Run(string exe, string arguments, string folder, byte[] input, int timeout)
         {
             RunResult result = new RunResult();
             PROCESS_INFORMATION process = new PROCESS_INFORMATION();
             IntPtr job = CreateJobObject(IntPtr.Zero, null);
+            IntPtr desktop = IntPtr.Zero;
             AnonymousPipeServerStream stdin = null;
             AnonymousPipeServerStream stdout = null;
             AnonymousPipeServerStream stderr = null;
@@ -73,13 +63,16 @@ namespace VeryBasic
                 // one at a time, so that a program does not inherit the pipes of another one
                 lock (s_lock)
                 {
-                    GetDesktop();
+                    // not shared, a program can look for the window under the mouse
+                    string desktopName = "VeryBasicTests" + Process.GetCurrentProcess().Id + "-" + ++s_count;
+                    desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+                    if (desktop == IntPtr.Zero) throw new Win32Exception();
                     stdin = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
                     stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
                     stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
                     STARTUPINFO startup = new STARTUPINFO();
                     startup.cb = Marshal.SizeOf(startup);
-                    startup.lpDesktop = DesktopName;
+                    startup.lpDesktop = desktopName;
                     startup.dwFlags = 0x100;
                     startup.hStdInput = stdin.ClientSafePipeHandle.DangerousGetHandle();
                     startup.hStdOutput = stdout.ClientSafePipeHandle.DangerousGetHandle();
@@ -103,10 +96,16 @@ namespace VeryBasic
                 Task<byte[]> output = ReadAll(stdout);
                 Task<byte[]> errors = ReadAll(stderr);
                 Task writer = WriteAll(stdin, input);
-                result.TimedOut = WaitForSingleObject(process.hProcess, (uint)timeout) != 0;
+                int start = Environment.TickCount;
+                while (WaitForSingleObject(process.hProcess, (uint)Math.Min(timeout, 2000)) != 0)
+                {
+                    result.TimedOut = Environment.TickCount - start >= timeout;
+                    if (result.TimedOut) break;
+                    FinishProcesses(job);
+                }
                 if (result.TimedOut)
                 {
-                    result.Windows = GetWindowTexts(job);
+                    result.Windows = GetWindowTexts(job, desktop);
                 }
                 else
                 {
@@ -125,6 +124,7 @@ namespace VeryBasic
                 if (process.hThread != IntPtr.Zero) CloseHandle(process.hThread);
                 if (process.hProcess != IntPtr.Zero) CloseHandle(process.hProcess);
                 CloseHandle(job);
+                if (desktop != IntPtr.Zero) CloseDesktop(desktop);
             }
             return result;
         }
@@ -155,7 +155,21 @@ namespace VeryBasic
             }, TaskCreationOptions.LongRunning);
         }
 
-        static string GetWindowTexts(IntPtr job)
+        // such a process already has an exit code, but only its last thread knows that it has ended
+        static void FinishProcesses(IntPtr job)
+        {
+            JOBOBJECT_BASIC_PROCESS_ID_LIST list = new JOBOBJECT_BASIC_PROCESS_ID_LIST();
+            QueryInformationJobObject(job, 3, out list, Marshal.SizeOf(list), IntPtr.Zero);
+            for (int i = 0; i < list.Count; i++)
+            {
+                int code;
+                IntPtr process = OpenProcess(0x1001, false, (uint)list.Ids[i]);
+                if (process == IntPtr.Zero) continue;
+                if (GetExitCodeProcess(process, out code) && code != 259) TerminateProcess(process, (uint)code);
+                CloseHandle(process);
+            }
+        }
+        static string GetWindowTexts(IntPtr job, IntPtr desktop)
         {
             List<string> texts = new List<string>();
             EnumWindowsProc add = delegate(IntPtr window, IntPtr param)
@@ -182,7 +196,7 @@ namespace VeryBasic
                 }
                 return true;
             };
-            EnumDesktopWindows(s_desktop, addTop, IntPtr.Zero);
+            EnumDesktopWindows(desktop, addTop, IntPtr.Zero);
             return string.Join(" | ", texts.ToArray());
         }
 
@@ -208,6 +222,14 @@ namespace VeryBasic
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        struct JOBOBJECT_BASIC_PROCESS_ID_LIST
+        {
+            public int Assigned, Count;
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 64)]
+            public UIntPtr[] Ids;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
         struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
         {
             public long PerProcessUserTimeLimit, PerJobUserTimeLimit;
@@ -222,6 +244,8 @@ namespace VeryBasic
 
         [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr security);
+        [DllImport("user32")]
+        static extern bool CloseDesktop(IntPtr desktop);
         [DllImport("user32")]
         static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindowsProc proc, IntPtr param);
         [DllImport("user32")]
@@ -250,6 +274,8 @@ namespace VeryBasic
         static extern IntPtr CreateJobObject(IntPtr security, string name);
         [DllImport("kernel32", SetLastError = true)]
         static extern bool SetInformationJobObject(IntPtr job, int type, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int size);
+        [DllImport("kernel32", SetLastError = true)]
+        static extern bool QueryInformationJobObject(IntPtr job, int type, out JOBOBJECT_BASIC_PROCESS_ID_LIST list, int size, IntPtr needed);
         [DllImport("kernel32", SetLastError = true)]
         static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
         [DllImport("kernel32")]

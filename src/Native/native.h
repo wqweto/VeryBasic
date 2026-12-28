@@ -360,6 +360,16 @@ VB_INLINE vb_ptr vb_target(vb_ptr a)
     return VT(a) == 0x400C ? I4(a + 8) : a;
 }
 
+/* the type of a Variant that has no object, which can have a default member */
+VB_INLINE vb_i4 vb_var_type(vb_ptr a, vb_i4 *r)
+{
+    vb_u4 t = VT(a);
+    if (!VB_VALUE(t)) return 0;
+    *r = t;
+    RELEASE_VAR(a)
+    return 1;
+}
+
 /* Integer, Long and Double */
 #define VB_IS_WHOLE(t) ((t) == 2 || (t) == 3)
 #define VB_WHOLE(a) (VT(a) == 2 ? I2((a) + 8) : I4((a) + 8))
@@ -456,7 +466,7 @@ VB_INLINE vb_i4 vb_collection(vb_ptr a, vb_i4 member, vb_i4 n)
     if (t == 0x4009) o = I4(o);
     else if (t != 9) return 0;
     if (o == 0 || I4(o) != vm.collection) return 0;
-    for (i = 1; i < 5; i++) arg[i] = i <= n ? a + i * VB_SLOT : (vb_ptr)missing;
+    for (i = 1; i < 5; i++) arg[i] = i <= n ? vb_target(a + i * VB_SLOT) : (vb_ptr)missing;
     r[0] = 0;
     if (member == 7) e = VB_METHOD(o, 7, (vb_ptr, vb_ptr, vb_ptr))(o, arg[1], (vb_ptr)r);
     else if (member == 8) e = VB_METHOD(o, 8, (vb_ptr, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, arg[1], arg[2], arg[3], arg[4]);

@@ -7,6 +7,7 @@
 #   vb6: no, if compare-programs.ps1 has to skip the test
 #   self: no, if -Self has to skip it
 #   leaks: no, if check-leaks.ps1 has to skip it
+#   native: no, if check-self.ps1 has to skip it
 #   --- output
 #   expected standard output
 #   --- error
@@ -20,6 +21,7 @@ param(
     [int]$Timeout = 20,
     [int]$Parallel = 4,
     [switch]$Self,
+    [switch]$Native,
     [switch]$Update
 )
 Set-StrictMode -Version 2
@@ -36,7 +38,7 @@ if ($Self) {
 }
 
 function Read-Test([string]$Path) {
-    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; self = ''; leaks = ''; output = @(); error = @() }
+    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; self = ''; leaks = ''; native = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
         if ($sLine -match '^--- (input|output|error)$') {
@@ -45,7 +47,7 @@ function Read-Test([string]$Path) {
             $oTest.input += "$sLine`n"
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
-        } elseif ($sLine -match '^(args|exit|input|vb6|self|leaks):\s*(.*)$') {
+        } elseif ($sLine -match '^(args|exit|input|vb6|self|leaks|native):\s*(.*)$') {
             $oTest[$Matches[1]] = $(if ($Matches[1] -eq 'input') { $Matches[2].Replace('\n', "`n") } else { $Matches[2] })
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"
@@ -63,6 +65,7 @@ $lFailed = 0
 $aTests = @(foreach ($oFile in Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName) {
     $oTest = Read-Test $oFile.FullName
     if ($Self -and $oTest.self -eq "no") { continue }
+    if ($Native -and $oTest.native -eq "no") { continue }
     #--- the code page makes redirected output UTF-8
     $sArguments = "/d /s /c `"chcp 65001>nul & `"$Exe`" $sSelf$($oTest.args)`""
     [pscustomobject]@{ File = $oFile; Test = $oTest; Arguments = $sArguments; Input = $oTest.input.Replace("`n", "`r`n") }
@@ -93,7 +96,7 @@ foreach ($oRun in $aRuns) {
         }
     }
     if ($aProblems.Count -ne 0 -and $Update) {
-        $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6|self):" })
+        $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6|self|leaks|native):" })
         if ($oResult.Exit -ne "0") { $aLines += "exit: $($oResult.Exit)" }
         if ($oTest.input -ne '' -and -not ($aLines -match '^input:')) {
             $aLines += @('--- input') + $oTest.input.TrimEnd("`n").Split("`n")

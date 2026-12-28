@@ -177,10 +177,23 @@ End Function
 
 '--- the most used object from outside. A call that does not look for names is several times faster
 Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsCollectionEnum, ByVal lCount As Long, ByVal lFirst As Long) As UcsErrorEnum
+    Const VT_BYREF      As Long = &H4000
     Dim vResult         As Variant
     Dim lIdx            As Long
+    Dim lTarget         As Long
 
     On Error GoTo EH
+    '--- an argument that is left out or refers to a variable has to come itself, not in a Variant that refers to it
+    For lIdx = lFirst + LNG_SLOT To lFirst + lCount * LNG_SLOT Step LNG_SLOT
+        lTarget = GetVariantTarget(lIdx * 4) \ 4
+        If IsMissingVariant(lTarget) Then
+            PushSpecialVariant 2, lIdx
+        ElseIf lTarget <> lIdx Then
+            If (g_uMem.Ints(lTarget * 2) And VT_BYREF) <> 0 Then
+                MoveVariant lIdx, lTarget
+            End If
+        End If
+    Next
     With g_uMem
         lIdx = lFirst \ 4 + 1
         Select Case eMember

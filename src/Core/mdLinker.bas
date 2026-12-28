@@ -51,6 +51,7 @@ Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_HEADER_SIZE           As Long = &H400
 Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_NATIVE_STACK          As Long = &H4000000
+Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
 '--- parts of the DLL
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
@@ -708,6 +709,11 @@ Private Function pvAddImportSymbol(sName As String) As Long
     Dim lIdx            As Long
     Dim sLibrary        As String
 
+    If sName = STR_TCC_STACK Then
+        pvAddImportSymbol = pvAddExtraSection(sName, LNG_PART_CODE, STR_TCC_STACK_CODE)
+        pvLinkName pvAddImportSymbol
+        Exit Function
+    End If
     If Left$(sName, 6) = "__imp_" Then
         sPointer = sName
         sPlain = pvGetPlainName(Mid$(sName, 7))

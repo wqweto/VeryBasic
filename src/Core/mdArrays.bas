@@ -181,7 +181,6 @@ End Function
 Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
     Dim aBounds()       As Long
     Dim eElement        As UcsDataTypeEnum
-    Dim lIdx            As Long
 
     If lpArray = 0 Then
         Exit Function
@@ -195,9 +194,7 @@ Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
     End If
     GetArrayBounds lpArray, aBounds
     If CreateArray(eElement, aBounds, g_uMem.Ints(lpArray \ 2), CopyArray, CanBeEmpty:=True) = ucsErrNone Then
-        For lIdx = 0 To CountArrayElements(lpArray) - 1
-            CopyItem eElement, GetItemAddress(lpArray, lIdx), GetItemAddress(CopyArray, lIdx)
-        Next
+        CopyElements eElement, GetItemAddress(lpArray, 0), GetItemAddress(CopyArray, 0), CountArrayElements(lpArray)
     End If
 End Function
 

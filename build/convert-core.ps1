@@ -1,5 +1,6 @@
 # Converts the VB6 source of Core and Cli to .veb files in bin\core and checks them with veb as one program
 param(
+    [string]$Folder,
     [int]$Timeout = 60
 )
 Set-StrictMode -Version 2
@@ -7,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'run-program.ps1')
 $sRoot = Split-Path $PSScriptRoot
 $sVeb = Join-Path $sRoot 'bin\veb.exe'
-$sFolder = Join-Path $sRoot 'bin\core'
+$sFolder = $(if ($Folder) { $Folder } else { Join-Path $sRoot 'bin\core' })
 New-Item -ItemType Directory -Force $sFolder | Out-Null
 Get-ChildItem $sFolder -Filter *.veb | Remove-Item
 $aFiles = @(Get-ChildItem (Join-Path $sRoot 'src\Core\*'), (Join-Path $sRoot 'src\Cli\*') -Include *.bas, *.cls)

@@ -25,6 +25,8 @@ End Sub
 
 Private Sub TestNull()
     Dim sText As String
+    Dim vText As Variant
+    Dim vCopy As Variant
 
     Show "null " & (StrPtr(vbNullString) = 0) & (StrPtr("") = 0) & (StrPtr(sText) = 0)
     sText = ""
@@ -33,7 +35,15 @@ Private Sub TestNull()
     Show "again " & (StrPtr(sText) = 0) & (sText = "") & (sText = vbNullString)
     sText = sText & vbNullString
     Show "joined " & Len(sText) & "[" & sText & "]"
+    vText = vbNullString
+    vCopy = vText
+    sText = vCopy
+    Show "Variant " & (StrPtr(vText) = 0) & (StrPtr(vCopy) = 0) & (StrPtr(sText) = 0) & IsNullText(vCopy) & IsNullText(vbNullString) & VarType(vCopy)
 End Sub
+
+Private Function IsNullText(vText As Variant) As Boolean
+    IsNullText = (StrPtr(vText) = 0)
+End Function
 
 Private Sub TestParts()
     Dim sText As String
@@ -171,6 +181,10 @@ Private Sub TestRecords()
     Show uFirst.Name & uFirst.Value & uSecond.Name & uSecond.Value & aPairs(1).Name & aPairs(2).Name & aPairs(0).Name & aPairs(2).Value
 End Sub
 
+Private Sub AddItem(cItems As Collection, vItem As Variant, Optional vKey As Variant, Optional vBefore As Variant)
+    cItems.Add vItem, vKey, vBefore
+End Sub
+
 Private Sub TestCollection()
     Dim cItems As Collection
     Dim vElem As Variant
@@ -192,6 +206,11 @@ Private Sub TestCollection()
     Show cItems(1) & cItems("one") & cItems("TEXT") & cItems.Item(3) & cItems.Count & cItems(5).Count
     cItems.Remove 5
     cItems.Remove "text"
+    AddItem cItems, "with key", "key"
+    AddItem cItems, "without"
+    Show cItems("key") & cItems(cItems.Count)
+    cItems.Remove "key"
+    cItems.Remove cItems.Count
     Show cItems(1) & cItems.Count
     On Error Resume Next
     cItems.Add 1, "one"

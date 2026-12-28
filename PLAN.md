@@ -611,6 +611,8 @@ N1, N2 and N3 are done:
 - The VM still finds the members of late calls and the handlers of events.
 - `veb build --unchecked` leaves out the checks for `Long` overflow and array bounds.
 
+The part of N6 that does not depend on N4 is reached too: `test/check-self.ps1` builds `veb.exe` with VeryBasic as native code. The new compiler writes the same C code for its own source and passes all tests. It still uses the VB6 stub.
+
 Clang and Pelles C are in the table but not tried yet.
 
 What needs care:

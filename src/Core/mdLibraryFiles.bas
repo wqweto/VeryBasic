@@ -18300,6 +18300,16 @@ Private Sub pvAddnative4(cLines As Collection)
     cLines.Add "    return VT(a) == 0x400C ? I4(a + 8) : a;"
     cLines.Add "}"
     cLines.Add vbNullString
+    cLines.Add "/* the type of a Variant that has no object, which can have a default member */"
+    cLines.Add "VB_INLINE vb_i4 vb_var_type(vb_ptr a, vb_i4 *r)"
+    cLines.Add "{"
+    cLines.Add "    vb_u4 t = VT(a);"
+    cLines.Add "    if (!VB_VALUE(t)) return 0;"
+    cLines.Add "    *r = t;"
+    cLines.Add "    RELEASE_VAR(a)"
+    cLines.Add "    return 1;"
+    cLines.Add "}"
+    cLines.Add vbNullString
     cLines.Add "/* Integer, Long and Double */"
     cLines.Add "#define VB_IS_WHOLE(t) ((t) == 2 || (t) == 3)"
     cLines.Add "#define VB_WHOLE(a) (VT(a) == 2 ? I2((a) + 8) : I4((a) + 8))"
@@ -18328,6 +18338,9 @@ Private Sub pvAddnative4(cLines As Collection)
     cLines.Add "    if (op == '/') {"
     cLines.Add "        if (y == 0) return 0;"
     cLines.Add "        z = x / y;"
+End Sub
+
+Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    } else {"
     cLines.Add "        z = op == '+' ? x + y : op == '-' ? x - y : x * y;"
     cLines.Add "    }"
@@ -18338,9 +18351,6 @@ Private Sub pvAddnative4(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* whole numbers and And, Or, Xor, \ and Mod */"
     cLines.Add "VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr a, vb_ptr b)"
-End Sub
-
-Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "{"
     cLines.Add "    vb_u4 t = VT(a), u = VT(b);"
     cLines.Add "    vb_i4 x, y;"
@@ -18399,7 +18409,7 @@ Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    if (t == 0x4009) o = I4(o);"
     cLines.Add "    else if (t != 9) return 0;"
     cLines.Add "    if (o == 0 || I4(o) != vm.collection) return 0;"
-    cLines.Add "    for (i = 1; i < 5; i++) arg[i] = i <= n ? a + i * VB_SLOT : (vb_ptr)missing;"
+    cLines.Add "    for (i = 1; i < 5; i++) arg[i] = i <= n ? vb_target(a + i * VB_SLOT) : (vb_ptr)missing;"
     cLines.Add "    r[0] = 0;"
     cLines.Add "    if (member == 7) e = VB_METHOD(o, 7, (vb_ptr, vb_ptr, vb_ptr))(o, arg[1], (vb_ptr)r);"
     cLines.Add "    else if (member == 8) e = VB_METHOD(o, 8, (vb_ptr, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, arg[1], arg[2], arg[3], arg[4]);"
@@ -18431,6 +18441,9 @@ Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    else if (t == 2 || t == 11) *r = I2(a + 8);"
     cLines.Add "    else if (t == 17) *r = U1(a + 8);"
     cLines.Add "    else if (t == 0) *r = 0;"
+End Sub
+
+Private Sub pvAddnative6(cLines As Collection)
     cLines.Add "    else return 0;"
     cLines.Add "    return 1;"
     cLines.Add "}"
@@ -18441,9 +18454,6 @@ Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    else if (vb_var_i4(a, r)) *r = -(*r != 0);"
     cLines.Add "    else return 0;"
     cLines.Add "    return 1;"
-End Sub
-
-Private Sub pvAddnative6(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "VB_INLINE vb_i4 vb_var_i2(vb_ptr a, vb_i4 *r)"

@@ -58,6 +58,8 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 Private Const STR_ERR_DAMAGED           As String = "the file is damaged"
 Private Const STR_ERR_MACHINE           As String = "it is not an object file for x86"
 Private Const STR_ERR_RELOCATION        As String = "relocation %1 of ELF is not supported"
+Private Const STR_STACK                 As String = "__chkstk"
+Public Const STR_TCC_STACK              As String = "__tccstk"
 
 '--- Number is the one in the COFF file, 0 for a section that the program does not need
 Private Type UcsElfSectionType
@@ -155,6 +157,7 @@ Public Function ConvertElfFile(baFile() As Byte) As String
             End If
         End If
     Next
+    pvRenameHelper m_aSections(m_aSections(lSymbols).Link)
     pvSetLong 8, m_lOut
     pvSetLong 12, m_aSections(lSymbols).Size \ 16
     pvAddSymbols m_aSections(lSymbols)
@@ -163,6 +166,29 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     Erase m_baFile
     Erase m_baOut
 End Function
+
+'--- a function of TCC does more than the one of other compilers that has the same name
+Private Sub pvRenameHelper(uNames As UcsElfSectionType)
+    Dim lPos            As Long
+    Dim baNames()       As Byte
+    Dim baNew()         As Byte
+    Dim lIdx            As Long
+
+    If uNames.Size < Len(STR_TCC_STACK) Then
+        Exit Sub
+    End If
+    ReDim baNames(0 To uNames.Size - 1) As Byte
+    For lIdx = 0 To uNames.Size - 1
+        baNames(lIdx) = m_baFile(uNames.Offset + lIdx)
+    Next
+    lPos = InStrB(1, baNames, StrConv(vbNullChar & STR_STACK & vbNullChar, vbFromUnicode))
+    If lPos > 0 Then
+        baNew = StrConv(STR_TCC_STACK, vbFromUnicode)
+        For lIdx = 0 To UBound(baNew)
+            m_baFile(uNames.Offset + lPos + lIdx) = baNew(lIdx)
+        Next
+    End If
+End Sub
 
 Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As String
     Dim lFlags          As Long

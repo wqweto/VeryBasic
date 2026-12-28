@@ -4,6 +4,7 @@ null TrueFalseTrue
 empty False00
 again TrueTrueTrue
 joined 0[]
+Variant TrueTrueTrueTrueTrue8
 |abc||bc|abc
 |c|||bc
 0123456789abc|0123456789abcd|123456789abcdef|123456789abcdefghij
@@ -39,6 +40,7 @@ Boolean0Integer
 13 x
 first!5firsttextfirstirsttext
 String Long Long String Collection text1text255
+with keywithout
 13
 457
 5kept

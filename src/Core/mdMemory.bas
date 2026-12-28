@@ -20,6 +20,8 @@ Private Declare Function GetProcessHeap Lib "kernel32" () As LongPtr
 Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As Long) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
 Private Declare Function VariantCopyInd Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
+Private Declare Function SysAllocStringByteLen Lib "oleaut32" (ByVal lpText As LongPtr, ByVal cbLength As Long) As LongPtr
+Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstrText As LongPtr)
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDestination As LongPtr, ByVal cbLength As Long, ByVal bytFill As Byte)
 
@@ -27,9 +29,25 @@ Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+'--- more parts of a UDT than this are copied field by field
+Private Const LNG_MAX_OWNED             As Long = 256
+Private Const LNG_SMALL_RECORD          As Long = 256
+
+'--- the strings, Variants, objects and arrays in a UDT, also inside its fields. Count is -1 when there are too many. The
+'--- list is valid while Serial is g_lTypesSerial
+Private Type UcsOwnedType
+    Serial              As Long
+    Count               As Long
+    Offsets()           As Long
+    Types()             As Long
+End Type
+
 '--- the types of the running program, from LNG_TYPE_FIRST on
 Public g_aTypes()                   As UcsTypeInfo
 Public g_lTypesSerial               As Long
+
+Private m_aOwned()                  As UcsOwnedType
+Private m_lOwned                    As Long
 
 '=========================================================================
 ' Functions
@@ -278,16 +296,156 @@ Public Sub ReleaseMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPt
             Call FillMemory(lpValue, GetTypeSize(g_aTypes, eType), 0)
         End If
     Case Else
-        If g_aTypes(eType).IsOwned Then
+        If Not g_aTypes(eType).IsOwned Then
+            Call FillMemory(lpValue, g_aTypes(eType).Size, 0)
+        ElseIf pvFindOwned(eType) Then
+            pvReleaseOwned eType, lpValue
+            Call FillMemory(lpValue, g_aTypes(eType).Size, 0)
+        Else
             For lIdx = 1 To g_aTypes(eType).FieldCount
                 With g_aTypes(eType).Fields(lIdx)
                     ReleaseMemory .DataType, lpValue + .Offset, InRecord:=True
                 End With
             Next
-        Else
-            Call FillMemory(lpValue, g_aTypes(eType).Size, 0)
         End If
     End Select
+End Sub
+
+'--- finds the parts of a UDT that own something. False if the fields have to be handled one by one
+Private Function pvFindOwned(ByVal eType As UcsDataTypeEnum) As Boolean
+    If eType > m_lOwned Then
+        m_lOwned = UBound(g_aTypes)
+        ReDim m_aOwned(LNG_TYPE_FIRST To m_lOwned) As UcsOwnedType
+    End If
+    If m_aOwned(eType).Serial <> g_lTypesSerial Then
+        m_aOwned(eType).Serial = g_lTypesSerial
+        m_aOwned(eType).Count = 0
+        ReDim m_aOwned(eType).Offsets(1 To 8) As Long
+        ReDim m_aOwned(eType).Types(1 To 8) As Long
+        pvAddOwned eType, eType, 0
+    End If
+    pvFindOwned = (m_aOwned(eType).Count >= 0)
+End Function
+
+Private Sub pvAddOwned(ByVal eList As UcsDataTypeEnum, ByVal eType As UcsDataTypeEnum, ByVal lOffset As Long)
+    Dim eOwned          As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim lSize           As Long
+
+    If m_aOwned(eList).Count < 0 Or Not IsOwnedType(g_aTypes, eType) Then
+        Exit Sub
+    End If
+    eOwned = eType
+    Select Case GetTypeKind(g_aTypes, eType)
+    Case ucsKndNone
+        '--- a string, a Variant or an object
+    Case ucsKndClass, ucsKndExternal
+        eOwned = ucsTypObj
+    Case ucsKndRecord
+        For lIdx = 1 To g_aTypes(eType).FieldCount
+            pvAddOwned eList, g_aTypes(eType).Fields(lIdx).DataType, lOffset + g_aTypes(eType).Fields(lIdx).Offset
+        Next
+        Exit Sub
+    Case ucsKndArray
+        If g_aTypes(eType).DimCount > 0 Then
+            lSize = GetTypeSize(g_aTypes, g_aTypes(eType).ElementType)
+            For lIdx = 0 To CountElements(g_aTypes, eType) - 1
+                pvAddOwned eList, g_aTypes(eType).ElementType, lOffset + lIdx * lSize
+                If m_aOwned(eList).Count < 0 Then
+                    Exit For
+                End If
+            Next
+            Exit Sub
+        End If
+    Case Else
+        m_aOwned(eList).Count = -1
+        Exit Sub
+    End Select
+    If m_aOwned(eList).Count = LNG_MAX_OWNED Then
+        m_aOwned(eList).Count = -1
+        Exit Sub
+    End If
+    m_aOwned(eList).Count = m_aOwned(eList).Count + 1
+    If m_aOwned(eList).Count > UBound(m_aOwned(eList).Offsets) Then
+        ReDim Preserve m_aOwned(eList).Offsets(1 To 2 * m_aOwned(eList).Count) As Long
+        ReDim Preserve m_aOwned(eList).Types(1 To 2 * m_aOwned(eList).Count) As Long
+    End If
+    m_aOwned(eList).Offsets(m_aOwned(eList).Count) = lOffset
+    m_aOwned(eList).Types(m_aOwned(eList).Count) = eOwned
+End Sub
+
+Private Sub pvReleaseOwned(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr)
+    Dim lIdx            As Long
+    Dim lPlace          As Long
+
+    For lIdx = 1 To m_aOwned(eType).Count
+        lPlace = (lpValue + m_aOwned(eType).Offsets(lIdx)) \ 4
+        If g_uMem.Longs(lPlace) = 0 Then
+            '--- nothing
+        ElseIf m_aOwned(eType).Types(lIdx) = ucsTypStr Then
+            Call SysFreeString(g_uMem.Longs(lPlace))
+            g_uMem.Longs(lPlace) = 0
+        Else
+            ReleaseValue m_aOwned(eType).Types(lIdx), lPlace
+        End If
+    Next
+End Sub
+
+'--- copies values to memory that has none yet, such as the elements of a new array
+Public Sub CopyElements(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByVal lpTo As LongPtr, ByVal lCount As Long)
+    Dim lSize           As Long
+    Dim lIdx            As Long
+    Dim lpTarget        As LongPtr
+    Dim lOwned          As Long
+    Dim lPlace          As Long
+
+    lSize = GetTypeSize(g_aTypes, eType)
+    If GetTypeKind(g_aTypes, eType) = ucsKndRecord Then
+        If pvFindOwned(eType) Then
+            Call CopyMemory(lpTo, lpFrom, lSize * lCount)
+            lpTarget = lpTo
+            For lIdx = 1 To lCount
+                For lOwned = 1 To m_aOwned(eType).Count
+                    lPlace = (lpTarget + m_aOwned(eType).Offsets(lOwned)) \ 4
+                    If g_uMem.Longs(lPlace) <> 0 Then
+                        Select Case m_aOwned(eType).Types(lOwned)
+                        Case ucsTypStr
+                            g_uMem.Longs(lPlace) = SysAllocStringByteLen(g_uMem.Longs(lPlace), g_uMem.Longs(g_uMem.Longs(lPlace) \ 4 - 1))
+                        Case ucsTypVar
+                            g_uMem.Longs(lPlace) = 0
+                            Call VariantCopyInd(lPlace * 4, lpFrom + lPlace * 4 - lpTo)
+                        Case ucsTypObj
+                            AddReference g_uMem.Longs(lPlace)
+                        Case Else
+                            g_uMem.Longs(lPlace) = CopyArray(g_uMem.Longs(lPlace))
+                        End Select
+                    End If
+                Next
+                lpTarget = lpTarget + lSize
+            Next
+            Exit Sub
+        End If
+    End If
+    For lIdx = 0 To lCount - 1
+        CopyItem eType, lpFrom + lIdx * lSize, lpTo + lIdx * lSize
+    Next
+End Sub
+
+'--- the old value goes only after the copy, because the new one can be a part of it
+Private Sub pvReplaceRecord(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByVal lpTo As LongPtr)
+    Dim aSmall(0 To LNG_SMALL_RECORD \ 4 - 1) As Long
+    Dim lpCopy          As LongPtr
+
+    lpCopy = VarPtr(aSmall(0))
+    If g_aTypes(eType).Size > LNG_SMALL_RECORD Then
+        lpCopy = AllocMemory(g_aTypes(eType).Size)
+    End If
+    CopyElements eType, lpFrom, lpCopy, 1
+    pvReleaseOwned eType, lpTo
+    Call CopyMemory(lpTo, lpCopy, g_aTypes(eType).Size)
+    If g_aTypes(eType).Size > LNG_SMALL_RECORD Then
+        FreeMemory lpCopy
+    End If
 End Sub
 
 '--- copies a value inside a UDT or an array and releases the one that was there
@@ -326,11 +484,15 @@ Public Sub CopyItem(ByVal eType As UcsDataTypeEnum, ByVal lpFrom As LongPtr, ByV
             Next
         End If
     Case Else
-        For lIdx = 1 To g_aTypes(eType).FieldCount
-            With g_aTypes(eType).Fields(lIdx)
-                CopyItem .DataType, lpFrom + .Offset, lpTo + .Offset
-            End With
-        Next
+        If pvFindOwned(eType) Then
+            pvReplaceRecord eType, lpFrom, lpTo
+        Else
+            For lIdx = 1 To g_aTypes(eType).FieldCount
+                With g_aTypes(eType).Fields(lIdx)
+                    CopyItem .DataType, lpFrom + .Offset, lpTo + .Offset
+                End With
+            Next
+        End If
     End Select
 End Sub
 

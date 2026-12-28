@@ -657,7 +657,7 @@ Private Sub pvExecute(uProgram As UcsProgram, ByVal lPos As Long, Optional ByVal
 End Sub
 
 '--- the VM executes the instruction only when the C code cannot do it. Then all values are still on the stack
-Private Sub pvExecuteElse(uProgram As UcsProgram, ByVal lPos As Long, sCondition As String, Optional ByVal Harmless As Boolean)
+Private Sub pvExecuteElse(uProgram As UcsProgram, ByVal lPos As Long, sCondition As String, Optional ByVal Harmless As Boolean, Optional Finish As String)
     Dim lPops           As Long
     Dim ePush           As UcsDataTypeEnum
     Dim lIdx            As Long
@@ -670,6 +670,9 @@ Private Sub pvExecuteElse(uProgram As UcsProgram, ByVal lPos As Long, sCondition
     For lIdx = m_lDepth - lPops To m_lDepth - 1
         pvReleaseText lIdx
     Next
+    If LenB(Finish) <> 0 Then
+        pvAdd Finish
+    End If
     pvAdd "} else {"
     pvExecute uProgram, lPos, Harmless:=True
     pvAdd "}"
@@ -1115,6 +1118,10 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
         pvReleaseText lFirst + 2
         m_lDepth = lFirst
         pvPushTemp ucsTypLong
+    Case ucsBltVarType, ucsBltIsNull, ucsBltIsEmpty, ucsBltIsArray
+        sName = pvGetResultTemp(ePush, 1)
+        sLine = Choose(1 - (eBuiltin = ucsBltIsNull) - 2 * (eBuiltin = ucsBltIsEmpty) - 3 * (eBuiltin = ucsBltIsArray), sName, "-(" & sName & " == 1)", "-(" & sName & " == 0)", "-((" & sName & " & 0x2000) != 0)")
+        pvExecuteElse uProgram, lPos, "vb_var_type(" & pvGetPlace(lFirst) & ", &" & sName & ")", Finish:=sName & " = " & sLine & ";"
     Case ucsBltStrPtr, ucsBltVarPtr
         sName = pvGetResultTemp(ucsTypLong, 1)
         pvAdd sName & " = " & IIf(eBuiltin = ucsBltStrPtr, "I4(" & m_aStack(lFirst).Text & ")", m_aStack(lFirst).Text) & ";"
