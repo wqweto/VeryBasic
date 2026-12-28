@@ -19,6 +19,7 @@ Module=mdMigration; ..\Core\mdMigration.bas
 Module=mdObjects; ..\Core\mdObjects.bas
 Module=mdEvents; ..\Core\mdEvents.bas
 Module=mdLateCalls; ..\Core\mdLateCalls.bas
+Module=mdInterfaces; ..\Core\mdInterfaces.bas
 Module=mdNative; ..\Core\mdNative.bas
 Module=mdLibrary; ..\Core\mdLibrary.bas
 Module=mdCabinet; ..\Core\mdCabinet.bas

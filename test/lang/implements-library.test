@@ -1,0 +1,25 @@
+args: run implements-library.veb
+--- output
+10 own 4
+<one>
+11 40
+4:x/True 5:x/True:e
+4:y/False
+True cCircle
+True
+text|True|2004-02-29|12.3456
+text+
+True True cCircle
+True False
+True False
+10 <one> cCircle True
+<two> 1:y/False 1:y/False:2 2:y/False:3
+6 80
+own 4 2.5
+12.5 cCircle True True
+5 2.5 True True
+5 cCircle failed 5
+80040007 cCircle failed -2147221497
+438
+13 failed 13
+13

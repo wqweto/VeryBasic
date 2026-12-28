@@ -70,6 +70,7 @@ Private Enum UcsMethodFlagEnum
     ucsMfgPublic = 1
     ucsMfgDefault = 2
     ucsMfgEnumerator = 4
+    ucsMfgStatus = 8
 End Enum
 
 '=========================================================================
@@ -208,13 +209,18 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Fields(lIdx).Source
             AddLong uMessage, Abs(.Fields(lIdx).IsPublic)
         Next
+        AddLong uMessage, .FirstMethod
         AddLong uMessage, .MethodCount
         For lIdx = 1 To .MethodCount
             AddText uMessage, .Methods(lIdx).Name
             AddLong uMessage, .Methods(lIdx).Kind
             AddLong uMessage, .Methods(lIdx).Procedure
             AddLong uMessage, .Methods(lIdx).Target
-            AddLong uMessage, ucsMfgPublic * Abs(.Methods(lIdx).IsPublic) + ucsMfgDefault * Abs(.Methods(lIdx).IsDefault) + ucsMfgEnumerator * Abs(.Methods(lIdx).IsEnumerator)
+            AddLong uMessage, ucsMfgPublic * Abs(.Methods(lIdx).IsPublic) + ucsMfgDefault * Abs(.Methods(lIdx).IsDefault) + ucsMfgEnumerator * Abs(.Methods(lIdx).IsEnumerator) + ucsMfgStatus * Abs(.Methods(lIdx).HasStatus)
+            If .FirstMethod <> 0 Then
+                AddLong uMessage, .Methods(lIdx).ArgSize
+                AddText uMessage, .Methods(lIdx).ParamNames
+            End If
         Next
         AddLong uMessage, .InterfaceCount
         For lIdx = 1 To .InterfaceCount
@@ -378,6 +384,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Fields(lIdx).Source = ReadLong(uMessage)
             .Fields(lIdx).IsPublic = (ReadLong(uMessage) <> 0)
         Next
+        .FirstMethod = ReadLong(uMessage)
         .MethodCount = ReadLong(uMessage)
         ReDim .Methods(1 To .MethodCount + 1) As UcsMethodType
         For lIdx = 1 To .MethodCount
@@ -389,6 +396,11 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).IsPublic = ((lFlags And ucsMfgPublic) <> 0)
             .Methods(lIdx).IsDefault = ((lFlags And ucsMfgDefault) <> 0)
             .Methods(lIdx).IsEnumerator = ((lFlags And ucsMfgEnumerator) <> 0)
+            .Methods(lIdx).HasStatus = ((lFlags And ucsMfgStatus) <> 0)
+            If .FirstMethod <> 0 Then
+                .Methods(lIdx).ArgSize = ReadLong(uMessage)
+                .Methods(lIdx).ParamNames = ReadText(uMessage)
+            End If
         Next
         .InterfaceCount = ReadLong(uMessage)
         ReDim .Interfaces(1 To .InterfaceCount + 1) As Long

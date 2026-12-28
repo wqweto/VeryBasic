@@ -1,0 +1,5 @@
+args: run collection-object.veb
+--- output
+1 6
+1 True True
+5

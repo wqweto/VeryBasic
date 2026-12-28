@@ -3,6 +3,8 @@ Attribute App.Type = "DLL"
 Attribute App.Title = "VeryBasic test library"
 Attribute App.ResFile = "..\lang\res\sample.res"
 
+Import Library "..\lang\TestTypes.tlb"
+
 Private m_lItems As Long
 
 Public Function CountItems() As Long
@@ -51,6 +53,10 @@ Class cBasket
             Add.Tag = vTag
         End If
         m_cItems.Add Add, sName
+    End Function
+
+    Public Function AddShape() As cShape
+        Set AddShape = New cShape
     End Function
 
     '--- a DLL has resources of its own
@@ -138,4 +144,121 @@ Class cBasket
     Public Property Get Path() As String
         Path = Mid$(App.Path, InStr(App.Path, "library"), 7) & "|" & App.Title & "|" & App.EXEName
     End Property
+End Class
+
+' The interfaces are from a type library, so the clients call its methods without knowing the class
+Class cShape
+    Attribute VB_Exposed = True
+    Attribute VB_Creatable = False
+    Implements ITestShape
+    Implements ITestPlain
+    Private m_sName As String
+    Private m_oOther As ITestPlain
+
+    Private Sub Class_Terminate()
+        m_lItems = m_lItems - 100
+    End Sub
+
+    Private Sub Class_Initialize()
+        m_lItems = m_lItems + 100
+    End Sub
+
+    Public Property Get Name() As String
+        Name = "class " & m_sName
+    End Property
+
+    Private Function ITestShape_Area(ByVal dblScale As Double) As Double
+        ITestShape_Area = dblScale * 3
+    End Function
+
+    Private Property Get ITestShape_Name() As String
+        ITestShape_Name = m_sName
+    End Property
+
+    Private Property Let ITestShape_Name(ByVal sValue As String)
+        m_sName = sValue
+    End Property
+
+    Private Sub ITestShape_Move(lX As Long, lY As Long)
+        lX = lX + 1
+        lY = lY - 1
+    End Sub
+
+    Private Property Get ITestShape_Cell(ByVal lIndex As Long, Optional ByVal vExtra As Variant) As Variant
+        ITestShape_Cell = Array(lIndex, IsMissing(vExtra))
+    End Property
+
+    Private Property Let ITestShape_Cell(ByVal lIndex As Long, Optional ByVal vExtra As Variant, ByVal vValue As Variant)
+        m_sName = lIndex & "=" & vValue
+    End Property
+
+    Private Property Get ITestShape_Owner() As Object
+        Set ITestShape_Owner = Me
+    End Property
+
+    Private Property Set ITestShape_Owner(ByVal oValue As Object)
+        m_sName = TypeName(oValue)
+    End Property
+
+    Private Function ITestShape_Join(sText As String, ByVal bUpper As Boolean, ByVal dWhen As Date, ByVal cyPrice As Currency) As String
+        ITestShape_Join = sText & bUpper & Year(dWhen) & cyPrice
+        sText = "changed"
+    End Function
+
+    Private Function ITestShape_Swap(ByVal oOther As ITestShape) As ITestShape
+        oOther.Name = m_sName
+        Set ITestShape_Swap = oOther
+    End Function
+
+    Private Sub ITestShape_Fail(ByVal lNumber As Long)
+        Err.Raise lNumber, "Shape", "Failed on purpose"
+    End Sub
+
+    Private Function ITestShape_Mix(ByVal eColor As TestColor, ByVal nSmall As Integer, ByVal bytTiny As Byte, ByVal sngRatio As Single) As Boolean
+        ITestShape_Mix = (eColor = testGreen And nSmall = -1 And bytTiny = 255 And sngRatio = 0.25)
+    End Function
+
+    Private Sub ITestPlain_Shift(ByVal lOffset As Long, uPoint As TestPoint)
+        uPoint.X = uPoint.X + lOffset
+    End Sub
+
+    Private Function ITestPlain_Echo(ByVal sText As String, ByVal cyPrice As Currency) As String
+        ITestPlain_Echo = sText & cyPrice
+    End Function
+
+    Private Function ITestPlain_Sum(aItems() As Long) As Double
+        ITestPlain_Sum = UBound(aItems) + 0.5
+        ReDim aItems(0 To 7) As Long
+    End Function
+
+    Private Function ITestPlain_Middle(uFirst As TestPoint, uSecond As TestPoint) As TestPoint
+        ITestPlain_Middle = uSecond
+        uSecond = uFirst
+    End Function
+
+    Private Function ITestPlain_Bytes(ByVal lSize As Long) As Byte()
+        ITestPlain_Bytes = String$(lSize, "x")
+    End Function
+
+    Private Property Get ITestPlain_Other() As ITestPlain
+        Set ITestPlain_Other = m_oOther
+    End Property
+
+    Private Property Set ITestPlain_Other(ByVal oValue As ITestPlain)
+        Set m_oOther = oValue
+    End Property
+
+    Private Property Set ITestPlain_Both(ByVal oValue As Object)
+        m_sName = "Set"
+    End Property
+
+    Private Property Let ITestPlain_Both(ByVal vValue As Variant)
+        m_sName = "Let " & vValue
+    End Property
+
+    Private Sub ITestPlain_Give(oShape As ITestShape, vValue As Variant, oObject As Object)
+        Set oShape = Me
+        vValue = m_sName
+        Set oObject = Nothing
+    End Sub
 End Class

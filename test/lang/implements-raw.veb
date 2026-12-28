@@ -1,0 +1,103 @@
+Option Explicit
+
+Import Library "TestTypes.tlb"
+
+'--- methods that return no HRESULT, and an interface that extends another one
+Class cRaw
+    Implements ITestRaw
+    Implements ITestDerived
+
+    Private m_lCount    As Long
+
+    Private Function ITestRaw_Count(ByVal First As Long, ByVal Second As Double) As Long
+        m_lCount = m_lCount + 1
+        ITestRaw_Count = First * Second + m_lCount
+    End Function
+
+    Private Sub ITestRaw_Shift(ByVal Offset As Long, Point As TestPoint)
+        If Offset = 0 Then
+            Err.Raise 5, , "No offset"
+        End If
+        Point.X = Point.X + Offset
+    End Sub
+
+    Private Sub ITestRaw_Reset()
+        m_lCount = 0
+    End Sub
+
+    Private Function ITestRaw_Half(ByVal Value As Single) As Double
+        ITestRaw_Half = Value / 2
+    End Function
+
+    Private Function ITestRaw_Copy(ByVal Source As LongPtr, ByVal Size As LongPtr) As Byte()
+        Dim baCopy()        As Byte
+
+        ReDim baCopy(0 To CLng(Size) - 1) As Byte
+        CopyBytes baCopy(0), ByVal Source, Size
+        ITestRaw_Copy = baCopy
+    End Function
+
+    Private Function ITestDerived_Count(ByVal First As Long, ByVal Second As Double) As Long
+        ITestDerived_Count = -1
+    End Function
+
+    Private Sub ITestDerived_Shift(ByVal Offset As Long, Point As TestPoint)
+        Point.Y = Offset
+    End Sub
+
+    Private Sub ITestDerived_Reset()
+        m_lCount = 100
+    End Sub
+
+    Private Function ITestDerived_Half(ByVal Value As Single) As Double
+        ITestDerived_Half = Value / 4
+    End Function
+
+    Private Function ITestDerived_Copy(ByVal Source As LongPtr, ByVal Size As LongPtr) As Byte()
+    End Function
+
+    Private Function ITestDerived_More() As Long
+        ITestDerived_More = m_lCount
+    End Function
+End Class
+
+Sub Main()
+    Dim oItem           As cRaw
+    Dim pRaw            As ITestRaw
+    Dim pDerived        As ITestDerived
+    Dim pUnknown        As IUnknown
+    Dim uPoint          As TestPoint
+    Dim baData()        As Byte
+    Dim baCopy()        As Byte
+    Dim lIdx            As Long
+
+    Set oItem = New cRaw
+    Set pRaw = oItem
+    Set pDerived = pRaw
+    Console.WriteLine pRaw.Count(3, 2.5) & " " & pRaw.Count(4, 2.5)
+    Console.WriteLine pRaw.Half(5) & " " & pDerived.Half(5)
+    pRaw.Reset
+    Console.WriteLine pRaw.Count(3, 2) & " " & pDerived.More
+    pDerived.Reset
+    Console.WriteLine pDerived.Count(3, 2) & " " & pDerived.More
+    pRaw.Shift 2, uPoint
+    pDerived.Shift 3, uPoint
+    Console.WriteLine uPoint.X & " " & uPoint.Y
+    baData = "ab"
+    baCopy = pRaw.Copy(baData(0), UBound(baData) + 1)
+    Console.WriteLine CStr(baCopy)
+    baCopy = pRaw.Copy(ByVal VarPtr(baData(2)), 2)
+    Console.WriteLine CStr(baCopy)
+    Console.WriteLine (pRaw Is pDerived) & " " & (ObjPtr(pRaw) = ObjPtr(pDerived)) & " " & (ObjPtr(pRaw) = ObjPtr(oItem)) & " " & (pRaw Is oItem)
+    Set pUnknown = pRaw
+    Console.WriteLine (ObjPtr(pUnknown) = ObjPtr(oItem)) & " " & (ObjPtr(pUnknown) = ObjPtr(pRaw))
+    For lIdx = 1 To 3
+        Set pRaw = New cRaw
+        Set pDerived = pRaw
+        pDerived.Reset
+    Next
+    Console.WriteLine pRaw.Count(0, 0)
+    On Error Resume Next
+    pRaw.Shift 0, uPoint
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub

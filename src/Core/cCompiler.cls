@@ -33,6 +33,7 @@ Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJ
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
+Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 
@@ -771,8 +772,11 @@ Private Sub pvDeclareInterface(ByVal lNode As Long)
     eType = ResolveType(g_uTree.Nodes(lNode).TypeNode)
     If eType = ucsTypNone Then
         '--- reported
-    ElseIf GetKind(eType) <> ucsKndClass Then
-        ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:="class of the program"
+    ElseIf GetKind(eType) = ucsKndExternal And g_uOutput.Types(eType).InterfaceId = STR_IID_IUNKNOWN Then
+        '--- every class has it
+        Exit Sub
+    ElseIf GetKind(eType) <> ucsKndClass And Not pvIsLibraryInterface(eType) Then
+        ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:="class or interface"
     ElseIf eType = g_eClass Then
         ReportError ucsErrUnexpected, g_uTree.Nodes(lNode).TypeNode, Param:=g_uOutput.Types(eType).Name
     ElseIf Not AddInterface(g_eClass, eType) Then
@@ -781,6 +785,16 @@ Private Sub pvDeclareInterface(ByVal lNode As Long)
         g_uTree.Nodes(lNode).DataType = eType
     End If
 End Sub
+
+'--- the methods of the interface are described for the first class that implements it
+Private Function pvIsLibraryInterface(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetKind(eType) = ucsKndExternal Then
+        pvIsLibraryInterface = (g_uOutput.Types(eType).FirstMethod <> 0)
+        If Not pvIsLibraryInterface Then
+            pvIsLibraryInterface = PrepareInterface(eType)
+        End If
+    End If
+End Function
 
 Private Function pvDeclareItem(ByVal lNode As Long, ByVal eKind As UcsSymbolEnum) As Boolean
     Dim lName           As Long
@@ -1074,6 +1088,10 @@ Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEn
     Dim eFlags          As UcsNodeFlagEnum
     Dim eAccessor       As UcsNodeFlagEnum
 
+    If GetKind(eType) = ucsKndExternal Then
+        pvConnectLibrary lNode, eType
+        Exit Sub
+    End If
     Set cMembers = GetClassMembers(eType)
     For Each vElem In cMembers
         lMember = vElem
@@ -1102,37 +1120,13 @@ End Sub
 
 Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, ByVal lMember As Long, ByVal eAccessor As UcsNodeFlagEnum)
     Dim sName           As String
-    Dim lSymbol         As Long
     Dim lProcedure      As Long
     Dim lIdx            As Long
 
     sName = g_uOutput.Types(eType).Name & "_" & GetNodeName(lMember)
-    lSymbol = FindDeclared(InternName(sName), g_lUnit, g_eClass)
-    If lSymbol <> 0 Then
-        Select Case eAccessor
-        Case ucsFlgLet
-            lProcedure = g_aSymbols(lSymbol).LetNode
-        Case ucsFlgSet
-            lProcedure = g_aSymbols(lSymbol).SetNode
-        Case Else
-            lProcedure = g_aSymbols(lSymbol).Node
-        End Select
-        If g_uTree.Nodes(lProcedure).Kind <> ucsNodProcedure Then
-            lProcedure = 0
-        ElseIf (g_uTree.Nodes(lProcedure).Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)) <> eAccessor Then
-            lProcedure = 0
-        End If
-    End If
+    lProcedure = pvFindImplementation(lNode, sName, eAccessor)
     If lProcedure = 0 Then
-        Select Case eAccessor
-        Case ucsFlgGet
-            sName = "Property Get " & sName
-        Case ucsFlgLet
-            sName = "Property Let " & sName
-        Case ucsFlgSet
-            sName = "Property Set " & sName
-        End Select
-        ReportError ucsErrNotImplemented, lNode, Param:=sName
+        '--- reported
     ElseIf g_uTree.Nodes(lMember).Kind = ucsNodVariable Then
         If eAccessor = ucsFlgGet And g_uTree.Nodes(lProcedure).DataType <> g_uTree.Nodes(lMember).DataType Then
             ReportError ucsErrWrongHandler, lProcedure, Param:=sName
@@ -1151,6 +1145,127 @@ Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum,
         End With
     End If
 End Sub
+
+'--- the same for an interface from a type library
+Private Sub pvConnectLibrary(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum)
+    Dim lType           As Long
+    Dim lIndex          As Long
+    Dim uMember         As UcsLibraryMember
+    Dim lFirstMethod    As Long
+    Dim eAccessor       As UcsNodeFlagEnum
+    Dim sName           As String
+    Dim lProcedure      As Long
+
+    lType = FindTypeByName(g_uOutput.Types(eType).Name)
+    lIndex = 1
+    Do While GetInterfaceMethod(lType, lIndex, uMember, lFirstMethod)
+        If LenB(uMember.Name) <> 0 Then
+            SetInterfaceArgSize eType, lIndex, uMember
+            Select Case uMember.Kind
+            Case ucsMbrGet
+                eAccessor = ucsFlgGet
+            Case ucsMbrLet
+                eAccessor = ucsFlgLet
+            Case ucsMbrSet
+                eAccessor = ucsFlgSet
+            Case Else
+                eAccessor = 0
+            End Select
+            sName = GetShortName(g_uOutput.Types(eType).Name) & "_" & uMember.Name
+            If Not pvIsKnownMember(uMember) Then
+                ReportError ucsErrNotSupported, lNode, Param:=sName
+            Else
+                lProcedure = pvFindImplementation(lNode, sName, eAccessor)
+                If lProcedure <> 0 Then
+                    If Not pvIsLibrarySignature(lProcedure, uMember) Then
+                        ReportError ucsErrWrongHandler, lProcedure, Param:=sName
+                    End If
+                End If
+            End If
+        End If
+        lIndex = lIndex + 1
+    Loop
+End Sub
+
+Private Function pvIsKnownMember(uMember As UcsLibraryMember) As Boolean
+    Dim lIdx            As Long
+
+    pvIsKnownMember = True
+    For lIdx = 0 To UBound(uMember.Params)
+        If GetLibraryParamType(uMember.Params(lIdx)) = ucsTypNone And (lIdx < UBound(uMember.Params) Or uMember.DataType <> ucsTypNone) Then
+            pvIsKnownMember = False
+        End If
+    Next
+End Function
+
+Private Function pvIsLibrarySignature(ByVal lProcedure As Long, uMember As UcsLibraryMember) As Boolean
+    Dim lParam          As Long
+    Dim lIdx            As Long
+    Dim bByVal          As Boolean
+
+    If Not pvIsSameType(g_uTree.Nodes(lProcedure).DataType, GetLibraryParamType(uMember.Params(UBound(uMember.Params)))) Then
+        Exit Function
+    End If
+    lParam = g_uTree.Nodes(lProcedure).FirstChild
+    For lIdx = 0 To UBound(uMember.Params) - 1
+        If g_uTree.Nodes(lParam).Kind <> ucsNodParameter Then
+            Exit Function
+        End If
+        bByVal = ((uMember.Params(lIdx).Flags And (ucsFlgByVal Or ucsFlgBuffer)) <> 0)
+        If Not pvIsSameType(g_uTree.Nodes(lParam).DataType, GetLibraryParamType(uMember.Params(lIdx))) Then
+            Exit Function
+        ElseIf ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0) <> bByVal Or (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
+            Exit Function
+        End If
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Next
+    pvIsLibrarySignature = (g_uTree.Nodes(lParam).Kind <> ucsNodParameter)
+End Function
+
+'--- a class of a type library is its default interface
+Private Function pvIsSameType(ByVal eLeft As UcsDataTypeEnum, ByVal eRight As UcsDataTypeEnum) As Boolean
+    pvIsSameType = (eLeft = eRight)
+    If GetKind(eLeft) = ucsKndExternal And GetKind(eRight) = ucsKndExternal Then
+        pvIsSameType = (g_uOutput.Types(eLeft).InterfaceId = g_uOutput.Types(eRight).InterfaceId)
+    End If
+End Function
+
+'--- the procedure of the current class with this name, 0 if it was reported that there is none
+Private Function pvFindImplementation(ByVal lNode As Long, sName As String, ByVal eAccessor As UcsNodeFlagEnum) As Long
+    Dim lSymbol         As Long
+    Dim lProcedure      As Long
+    Dim sFull           As String
+
+    lSymbol = FindDeclared(InternName(sName), g_lUnit, g_eClass)
+    If lSymbol <> 0 Then
+        Select Case eAccessor
+        Case ucsFlgLet
+            lProcedure = g_aSymbols(lSymbol).LetNode
+        Case ucsFlgSet
+            lProcedure = g_aSymbols(lSymbol).SetNode
+        Case Else
+            lProcedure = g_aSymbols(lSymbol).Node
+        End Select
+        If g_uTree.Nodes(lProcedure).Kind <> ucsNodProcedure Then
+            lProcedure = 0
+        ElseIf (g_uTree.Nodes(lProcedure).Flags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)) <> eAccessor Then
+            lProcedure = 0
+        End If
+    End If
+    If lProcedure = 0 Then
+        sFull = sName
+        Select Case eAccessor
+        Case ucsFlgGet
+            sFull = "Property Get " & sName
+        Case ucsFlgLet
+            sFull = "Property Let " & sName
+        Case ucsFlgSet
+            sFull = "Property Set " & sName
+        End Select
+        ReportError ucsErrNotImplemented, lNode, Param:=sFull
+    End If
+    pvFindImplementation = lProcedure
+End Function
 
 '--- the procedures for the events of WithEvents variables, after all signatures are known
 Private Sub pvConnectEvents(ByVal lParent As Long)

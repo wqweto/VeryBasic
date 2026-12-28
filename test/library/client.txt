@@ -26,4 +26,17 @@ each changed
 438
 1 2 two
 4 library|VeryBasic test library|depot
+one class one 4.5 cShape True
+2 1 5TrueFalse
+5=five True
+textTrue20011.5 changed True
+5=five False
+e2 12 9 3.5 7 3
+5=five
+Let 8 True True
+6 Let 8
+class Let 8
+1234 Shape Failed on purpose
+438 100
+0
 Done

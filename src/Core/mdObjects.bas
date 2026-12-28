@@ -4,8 +4,9 @@ Attribute VB_Name = "mdObjects"
 ' VeryBasic
 '
 ' Objects of the classes of the program. In memory they are the address of
-' the methods for COM, references, type, state and then the fields. The
-' state is the address of the first extension, plus 1 after Class_Terminate.
+' the methods for COM, references, type, state, first view and then the
+' fields. The state is the address of the first extension, plus 1 after
+' Class_Terminate. The views are explained in mdInterfaces.
 ' An extension has the address of the next one and the fields of one level
 '
 '=========================================================================
@@ -58,9 +59,9 @@ End Type
 '=========================================================================
 
 #If Win64 Then
-Public Const LNG_OBJECT_HEADER          As Long = 24
+Public Const LNG_OBJECT_HEADER          As Long = 32
 #Else
-Public Const LNG_OBJECT_HEADER          As Long = 16
+Public Const LNG_OBJECT_HEADER          As Long = 24
 #End If
 Private Const LNG_EXTENSION_HEADER      As Long = 8
 Private Const LNG_TERMINATED            As Long = 1
@@ -74,10 +75,12 @@ Private Enum UcsObjectPartEnum
     ucsObpReferences = 2
     ucsObpType = 3
     ucsObpExtension = 4
+    ucsObpViews = 6
 #Else
     ucsObpReferences = 1
     ucsObpType = 2
     ucsObpExtension = 3
+    ucsObpViews = 4
 #End If
 End Enum
 
@@ -269,6 +272,7 @@ Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     If IsBoundObject(lpObject) Then
         ReleaseMethodAddresses lpObject
     End If
+    ReleaseViews lpObject
     eType = GetObjectType(lpObject)
     For lIdx = 1 To g_aTypes(eType).FieldCount
         ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
@@ -307,25 +311,26 @@ Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
     GetObjectType = g_uMem.Longs(lpObject \ 4 + ucsObpType)
 End Function
 
+'--- where the address of the first view is, divided by 4
+Public Function GetViewsPlace(ByVal lpObject As LongPtr) As LongPtr
+    GetViewsPlace = lpObject \ 4 + ucsObpViews
+End Function
+
 Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
-    Dim lIdx            As Long
     Dim lpFound         As LongPtr
 
     If g_aTypes(eType).Kind = ucsKndSink Then
         eType = g_aTypes(eType).ElementType
     End If
+    lpObject = GetViewObject(lpObject)
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
         If g_aTypes(eType).Kind = ucsKndExternal Then
             IsInstance = (g_aTypes(eType).InterfaceId = STR_IID_IUNKNOWN)
         End If
-        With g_aTypes(GetObjectType(lpObject))
-            For lIdx = 1 To .InterfaceCount
-                If .Interfaces(lIdx) = eType Then
-                    IsInstance = True
-                End If
-            Next
-        End With
+        If Not IsInstance Then
+            IsInstance = (FindClassInterface(GetObjectType(lpObject), eType) <> ucsTypNone)
+        End If
     ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 Then
         lpFound = QueryObject(lpObject, g_aTypes(eType).InterfaceId)
         ReleaseReference lpFound
@@ -337,6 +342,7 @@ End Function
 
 '--- TypeOf, a form of the program is also a Form
 Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    lpObject = GetViewObject(lpObject)
     IsKindOf = (eType = ucsTypObj)
     Do While lpObject <> 0 And Not IsKindOf
         IsKindOf = IsInstance(lpObject, eType)
@@ -381,17 +387,25 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
     Loop
 End Function
 
-'--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names
+'--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names, or its
+'--- view for an interface
 Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpFound         As LongPtr
+    Dim lpView          As LongPtr
 
-    lpFound = g_uMem.Pointers(lTop)
+    lpFound = GetViewObject(g_uMem.Pointers(lTop))
     Do While lpFound <> 0
         If IsInstance(lpFound, eType) Then
             Exit Do
         End If
         lpFound = GetBaseObject(lpFound)
     Loop
+    If IsOwnObject(lpFound) And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+        lpView = FindView(lpFound, eType)
+        If lpView <> 0 Then
+            lpFound = lpView
+        End If
+    End If
     If lpFound = 0 Then
         CastInstance = ucsErrTypeMismatch
     ElseIf lpFound <> g_uMem.Pointers(lTop) Then
@@ -457,6 +471,11 @@ End Function
 
 '--- what TypeName gives, which needs IDispatch
 Public Function GetExternalName(ByVal lpObject As LongPtr) As String
+    lpObject = GetViewObject(lpObject)
+    If IsOwnObject(lpObject) Then
+        GetExternalName = g_aTypes(GetObjectType(lpObject)).Name
+        Exit Function
+    End If
     lpObject = QueryDispatch(lpObject)
     GetExternalName = "Unknown"
     If lpObject <> 0 Then
@@ -470,6 +489,8 @@ Public Function IsSameObject(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr
     Dim lpLeft          As LongPtr
     Dim lpRight         As LongPtr
 
+    lpFirst = GetViewObject(lpFirst)
+    lpSecond = GetViewObject(lpSecond)
     If lpFirst = lpSecond Then
         IsSameObject = True
     ElseIf lpFirst <> 0 And lpSecond <> 0 And Not IsOwnObject(lpFirst) And Not IsOwnObject(lpSecond) Then
@@ -512,6 +533,8 @@ Public Sub AddReference(ByVal lpObject As LongPtr)
         Exit Sub
     ElseIf g_uMem.Pointers(lpObject \ 4) = m_lpMethods Then
         g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) + 1
+    ElseIf IsView(lpObject) Then
+        AddReference GetViewObject(lpObject)
     Else
         '--- the copy that is not released stands for the new reference
         Set oObject = pvGetObject(lpObject)
@@ -529,6 +552,8 @@ Public Sub ReleaseReference(ByVal lpObject As LongPtr)
         If g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = 0 Then
             pvAddPending lpObject
         End If
+    ElseIf IsView(lpObject) Then
+        ReleaseReference GetViewObject(lpObject)
     Else
         Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), LenB(lpObject))
         Set oObject = Nothing
@@ -610,7 +635,7 @@ Public Function FindImplementation(ByVal eType As UcsDataTypeEnum, sInterface As
 
     With g_aTypes(eType)
         For lIdx = 1 To .InterfaceCount
-            sFull = g_aTypes(.Interfaces(lIdx)).Name & "_" & sName
+            sFull = GetShortName(g_aTypes(.Interfaces(lIdx)).Name) & "_" & sName
             If LenB(sInterface) = 0 Or StrComp(g_aTypes(.Interfaces(lIdx)).Name & ".", sInterface, vbTextCompare) = 0 Then
                 For lJdx = 1 To .MethodCount
                     If (.Methods(lJdx).Kind And lKinds) <> 0 Then
@@ -667,6 +692,7 @@ Private Function pvGetAddress(ByVal lpFunction As LongPtr) As LongPtr
     pvGetAddress = lpFunction
 End Function
 
+'--- an interface from a type library has a view of its own
 Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Long
     lpObject = 0
     pvQueryInterface = E_NOINTERFACE
@@ -681,6 +707,12 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
     ElseIf FindSharedInterface(lpThis, lpIid, lpObject) Then
         pvQueryInterface = S_OK
 #End If
+    Else
+        lpObject = FindViewById(lpThis, lpIid)
+        If lpObject <> 0 Then
+            AddReference lpObject
+            pvQueryInterface = S_OK
+        End If
     End If
 End Function
 
@@ -737,9 +769,9 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     End If
     eType = GetObjectType(lpThis)
     pvGetIDsOfNames = DISP_E_UNKNOWNNAME
-    lId = FindMethod(eType, pvGetText(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
+    lId = FindMethod(eType, GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
     If lId = 0 Then
-        lId = FindField(eType, pvGetText(g_uMem.Pointers(lpNames \ 4)))
+        lId = FindField(eType, GetTextAt(g_uMem.Pointers(lpNames \ 4)))
         If lId = 0 Or lCount > 1 Then
             Exit Function
         End If
@@ -747,7 +779,7 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     End If
     g_uMem.Longs(lpIds \ 4) = lId
     For lIdx = 1 To lCount - 1
-        lId = FindProcedureParameter(g_aTypes(eType).Methods(g_uMem.Longs(lpIds \ 4)).Procedure, pvGetText(g_uMem.Pointers(lpNames \ 4 + lIdx * (LenB(lpNames) \ 4))))
+        lId = FindProcedureParameter(g_aTypes(eType).Methods(g_uMem.Longs(lpIds \ 4)).Procedure, GetTextAt(g_uMem.Pointers(lpNames \ 4 + lIdx * (LenB(lpNames) \ 4))))
         If lId = 0 Then
             Exit Function
         End If
@@ -756,9 +788,10 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     pvGetIDsOfNames = S_OK
 End Function
 
-Private Function pvGetText(ByVal lpText As LongPtr) As String
-    pvGetText = String$(lstrlen(lpText), 0)
-    Call CopyMemory(StrPtr(pvGetText), lpText, LenB(pvGetText))
+'--- a text of outside code that ends with a zero
+Public Function GetTextAt(ByVal lpText As LongPtr) As String
+    GetTextAt = String$(lstrlen(lpText), 0)
+    Call CopyMemory(StrPtr(GetTextAt), lpText, LenB(GetTextAt))
 End Function
 
 '--- the name of a member by its number, empty for the default one
@@ -792,17 +825,21 @@ Public Function GetMemberName(ByVal eType As UcsDataTypeEnum, ByVal lId As Long,
 End Function
 
 Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpIid As LongPtr, ByVal lLocale As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
+    pvInvoke = E_FAIL
+    If g_bMapped Then
+        pvInvoke = CallMember(lpThis, lMember, lFlags, lpParams, lpResult, lpInfo)
+    End If
+End Function
+
+'--- what IDispatch.Invoke does for an object or a view. lpInfo is the address of EXCEPINFO or 0
+Public Function CallMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
     Dim eError          As UcsErrorEnum
 
-    If Not g_bMapped Then
-        pvInvoke = E_FAIL
-        Exit Function
-    End If
-    eError = InvokeMember(lpThis, lMember, lFlags And &HFFFF&, lpParams, lpResult)
+    eError = InvokeMember(lpObject, lMember, lFlags And &HFFFF&, lpParams, lpResult)
     If eError = ucsErrNoMember Then
-        pvInvoke = DISP_E_MEMBERNOTFOUND
+        CallMember = DISP_E_MEMBERNOTFOUND
     ElseIf eError <> ucsErrNone Then
-        pvInvoke = DISP_E_EXCEPTION
+        CallMember = DISP_E_EXCEPTION
         If lpInfo <> 0 Then
             pvFillException lpInfo \ 4, eError
         End If

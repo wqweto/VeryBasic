@@ -4,7 +4,7 @@ Import Library "OLE Automation"
 Import Library "{944DE083-8FB8-45CF-BCB7-C477ACB2F897}" As Uia
 
 Public Class CFont
-    Implements IFont
+    Implements FontEvents
 End Class
 
 Public Sub Main()

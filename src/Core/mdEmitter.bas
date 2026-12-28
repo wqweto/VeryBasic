@@ -1521,6 +1521,8 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
             If Not pvDelayArgument(lArg, LNG_DELAYED_REFERENCE, Param:=eBuiltin) Then
                 pvEmitReference lArg, eBuiltin
             End If
+        ElseIf eBuiltin = ucsBltObjPtr Then
+            pvEmitObject lArg
         ElseIf Not pvDelayArgument(lArg, LNG_DELAYED_VALUE, Param:=uBuiltin.Params(lIdx).DataType) Then
             EmitExpression lArg, uBuiltin.Params(lIdx).DataType
         End If

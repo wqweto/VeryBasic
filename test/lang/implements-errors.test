@@ -1,0 +1,25 @@
+args: check implements-errors.veb
+vb6: no
+exit: 1
+--- error
+implements-errors.veb(7,5): error 1048: Procedure 'Property Let ITestPlain_Both' is missing
+implements-errors.veb(7,5): error 1048: Procedure 'ITestPlain_Give' is missing
+implements-errors.veb(8,5): error 1007: 'ITestText_Echo' is not supported yet
+implements-errors.veb(9,16): error 1031: Type mismatch, 'class or interface' expected
+implements-errors.veb(10,16): error 1031: Type mismatch, 'class or interface' expected
+implements-errors.veb(11,16): error 1003: Unexpected 'TestTypes.ITestPlain'
+implements-errors.veb(17,22): error 1046: The parameters of 'ITestPlain_Echo' do not match what it stands for
+implements-errors.veb(20,22): error 1046: The parameters of 'ITestPlain_Sum' do not match what it stands for
+implements-errors.veb(23,22): error 1046: The parameters of 'ITestPlain_Middle' do not match what it stands for
+implements-errors.veb(40,5): error 1048: Procedure 'TestShape_Area' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Get TestShape_Name' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Let TestShape_Name' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'TestShape_Move' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Get TestShape_Cell' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Let TestShape_Cell' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Get TestShape_Owner' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'Property Set TestShape_Owner' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'TestShape_Join' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'TestShape_Swap' is missing
+implements-errors.veb(40,5): error 1048: Procedure 'TestShape_Mix' is missing
+implements-errors.veb(55,10): error 1032: There is no member 'ITestPlain_Shift'

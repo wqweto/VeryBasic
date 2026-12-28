@@ -35,6 +35,7 @@ Public Type UcsLateCallType
     Collection          As UcsCollectionEnum
     FoundSerial         As Long
     FoundType           As UcsDataTypeEnum
+    FoundView           As UcsDataTypeEnum
     FoundKinds          As Long
     FoundField          As Long
     FoundMethod         As Long

@@ -146,6 +146,10 @@ Private m_aLibraries()              As UcsTypeLibraryType
 Private m_lLibraries                As Long
 Private m_aTypes()                  As UcsLibraryType
 Private m_lTypes                    As Long
+Private m_aTable()                  As UcsLibraryMember
+Private m_lTable                    As Long
+Private m_lTableType                As Long
+Private m_lTableFirst               As Long
 
 '=========================================================================
 ' Functions
@@ -441,6 +445,110 @@ Public Function GetLibraryMember(ByVal lType As Long, ByVal lIndex As Long, uMem
         GetLibraryMember = True
     End If
 End Function
+
+'--- the methods of an interface by their places in its table, from 1 after those of IUnknown or IDispatch, False after the
+'--- last one. A method without a name is hidden from programs. FirstMethod is 0 when the interface has no table
+Public Function GetInterfaceMethod(ByVal lType As Long, ByVal lIndex As Long, uMember As UcsLibraryMember, lFirstMethod As Long) As Boolean
+    Dim uEmpty          As UcsLibraryMember
+
+    If m_lTableType <> lType Then
+        pvLoadTable lType
+    End If
+    lFirstMethod = m_lTableFirst
+    uMember = uEmpty
+    If lIndex <= m_lTable Then
+        uMember = m_aTable(lIndex)
+        GetInterfaceMethod = True
+    End If
+End Function
+
+Private Sub pvLoadTable(ByVal lType As Long)
+    Dim uAttr           As TYPEATTR
+    Dim pInfo           As ITypeInfo
+
+    m_lTableType = lType
+    m_lTableFirst = 0
+    m_lTable = 0
+    ReDim m_aTable(1 To 1) As UcsLibraryMember
+    Set pInfo = m_aTypes(lType).Info
+    If pInfo Is Nothing Then
+        Exit Sub
+    End If
+    pvGetAttributes pInfo, uAttr
+    If uAttr.typekind = TKIND_DISPATCH Then
+        If (uAttr.wTypeFlags And TYPEFLAG_FDUAL) = 0 Then
+            Exit Sub
+        End If
+        '--- the view with the table
+        Set pInfo = pvGetInterface(pInfo, -1)
+    End If
+    If Not pInfo Is Nothing Then
+        pvAddTableMethods pInfo
+    End If
+End Sub
+
+'--- first those of the interface that this one extends
+Private Sub pvAddTableMethods(ByVal pInfo As ITypeInfo)
+    Dim uAttr           As TYPEATTR
+    Dim pBase           As ITypeInfo
+    Dim lIdx            As Long
+    Dim lpDesc          As LongPtr
+    Dim uDesc           As FUNCDESC
+    Dim uMember         As UcsLibraryMember
+    Dim uEmpty          As UcsLibraryMember
+    Dim lPlace          As Long
+
+    pvGetAttributes pInfo, uAttr
+    If pvGetId(uAttr) = STR_IID_IUNKNOWN Then
+        m_lTableFirst = IDX_RELEASE + 1
+        Exit Sub
+    ElseIf pvGetId(uAttr) = STR_IID_IDISPATCH Then
+        m_lTableFirst = IDX_INVOKE + 1
+        Exit Sub
+    End If
+    If uAttr.cImplTypes > 0 Then
+        Set pBase = pvGetInterface(pInfo, 0)
+    End If
+    If Not pBase Is Nothing Then
+        pvAddTableMethods pBase
+    End If
+    If m_lTableFirst = 0 Then
+        Exit Sub
+    End If
+    For lIdx = 0 To uAttr.cFuncs - 1
+        If pInfo.GetFuncDesc(lIdx, lpDesc) = 0 Then
+            Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+            uMember = uEmpty
+            pvReadDirectFunction pInfo, uDesc, uMember
+            pvRefusePlainTexts uDesc, uMember
+            If (uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) <> 0 Then
+                uMember.Name = vbNullString
+            End If
+            lPlace = uMember.Offset \ GetPointerSize() - m_lTableFirst + 1
+            If lPlace > m_lTable Then
+                m_lTable = lPlace
+                ReDim Preserve m_aTable(1 To m_lTable) As UcsLibraryMember
+            End If
+            If lPlace > 0 Then
+                m_aTable(lPlace) = uMember
+            End If
+            pInfo.ReleaseFuncDesc lpDesc
+        End If
+    Next
+End Sub
+
+'--- a text that is not a BSTR comes from the caller without its length, so a procedure cannot have it as a String
+Private Sub pvRefusePlainTexts(uDesc As FUNCDESC, uMember As UcsLibraryMember)
+    Dim lIdx            As Long
+    Dim uParam          As ELEMDESC
+
+    For lIdx = 0 To UBound(uMember.Params) - 1
+        uParam = pvReadParam(uDesc, lIdx)
+        If uParam.tdesc.vt = VT_LPWSTR Or uParam.tdesc.vt = VT_LPSTR Then
+            uMember.Params(lIdx).IsKnown = False
+        End If
+    Next
+End Sub
 
 '--- the fields of a UDT by numbers from 1, False after the last one
 Public Function GetLibraryField(ByVal lType As Long, ByVal lIndex As Long, uField As UcsLibraryParam) As Boolean

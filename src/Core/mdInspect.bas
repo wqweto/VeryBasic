@@ -249,6 +249,7 @@ End Function
 Private Function pvCountItems(ByVal lpObject As LongPtr) As Long
     Dim oObject         As Object
 
+    lpObject = GetViewObject(lpObject)
     If IsOwnObject(lpObject) Then
         pvCountItems = g_aTypes(GetObjectType(lpObject)).FieldCount
     Else
@@ -264,6 +265,7 @@ Private Sub pvListObject(ByVal lpObject As LongPtr, ByVal lFirst As Long, uList 
     Dim uItem           As UcsInspectItem
     Dim lIdx            As Long
 
+    lpObject = GetViewObject(lpObject)
     If IsOwnObject(lpObject) Then
         pvListFields GetObjectType(lpObject), 0, lpObject, lFirst, uList
     ElseIf pvCountItems(lpObject) > 0 Then

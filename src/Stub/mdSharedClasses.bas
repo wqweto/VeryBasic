@@ -22,23 +22,16 @@ Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const E_FAIL                        As Long = &H80004005
 Private Const CLASS_E_NOAGGREGATION         As Long = &H80040110
 Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
-'--- places in the table of ICreateErrorInfo and ITypeLib
-Private Const IDX_SET_SOURCE                As Long = 4
-Private Const IDX_SET_DESCRIPTION           As Long = 5
-Private Const IDX_SET_HELP_FILE             As Long = 6
+'--- places in the table of ITypeLib
 Private Const IDX_GET_TYPE_INFO_OF_GUID     As Long = 6
-Private Const IDX_SET_HELP_CONTEXT          As Long = 7
-'--- places in the table of IClassFactory and ISupportErrorInfo
+'--- places in the table of IClassFactory
 Private Const IDX_CREATE_INSTANCE           As Long = 3
-Private Const IDX_SUPPORTS_ERROR_INFO       As Long = 3
 Private Const IDX_LOCK_SERVER               As Long = 4
 '--- for LoadTypeLibEx
 Private Const REGKIND_NONE                  As Long = 2
 
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
-Private Declare Function CreateErrorInfo Lib "oleaut32" (lpError As LongPtr) As Long
 Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, ByVal regkind As Long, lpTypeLib As LongPtr) As Long
-Private Declare Function SetErrorInfo Lib "oleaut32" (ByVal dwReserved As Long, ByVal lpError As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
@@ -46,8 +39,6 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
-Private Const STR_IID_IERRORINFO        As String = "{1CF2B120-547D-101B-8E65-08002B2BD119}"
-Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
 
 '--- the ids are copies in the form that Windows uses
 Private Type UcsClassType
@@ -67,9 +58,6 @@ Public g_uPackage                   As UcsPackage
 Private m_aClasses()                As UcsClassType
 Private m_aFactories()              As UcsFactoryType
 Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As LongPtr
-Private m_uErrorSupport             As UcsFactoryType
-Private m_aSupportMethods(0 To IDX_SUPPORTS_ERROR_INFO) As LongPtr
-Private m_aSupportId(0 To 3)        As Long
 Private m_lpTypeLibrary             As LongPtr
 
 '=========================================================================
@@ -89,12 +77,6 @@ Public Sub ShareClasses(uPackage As UcsPackage)
     m_aFactoryMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvKeepObject)
     m_aFactoryMethods(IDX_CREATE_INSTANCE) = pvGetAddress(AddressOf pvCreateInstance)
     m_aFactoryMethods(IDX_LOCK_SERVER) = pvGetAddress(AddressOf pvLockServer)
-    m_aSupportMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQuerySupport)
-    m_aSupportMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvKeepObject)
-    m_aSupportMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvKeepObject)
-    m_aSupportMethods(IDX_SUPPORTS_ERROR_INFO) = pvGetAddress(AddressOf pvSupportsErrorInfo)
-    m_uErrorSupport.MethodsAddress = VarPtr(m_aSupportMethods(0))
-    Call CLSIDFromString(StrPtr(STR_IID_ISUPPORTERRORINFO), VarPtr(m_aSupportId(0)))
     ReDim m_aClasses(1 To uPackage.ClassCount) As UcsClassType
     ReDim m_aFactories(1 To uPackage.ClassCount) As UcsFactoryType
     For lClass = 1 To uPackage.ClassCount
@@ -183,7 +165,7 @@ QH:
         Next
     End If
     g_uMem.Longs(lpResult \ 4) = hResult
-    SetMethodSize lSlot, lSize
+    SetMethodSize lSlot, lSize, False
     Exit Sub
 EH:
     hResult = E_FAIL
@@ -230,7 +212,7 @@ Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByV
     aParams(2) = UBound(aArgs)
     eError = InvokeMember(lpThis, g_uPackage.Classes(lClass).Targets(lSlot), g_uPackage.Classes(lClass).Kinds(lSlot), VarPtr(aParams(0)), VarPtr(vResult))
     If eError <> ucsErrNone Then
-        pvCallMember = ReportError(eError)
+        pvCallMember = LeaveErrorInfo(eError)
         Exit Function
     End If
     If eResult = ucsTypNone Or lpTarget = 0 Then
@@ -254,27 +236,6 @@ Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByV
     g_uMem.Longs(lSource) = VT_EMPTY
 End Function
 
-'--- the description for programs that ask for it. The result is an HRESULT
-Public Function ReportError(ByVal eError As UcsErrorEnum) As Long
-    Dim lpError         As LongPtr
-    Dim lpInfo          As LongPtr
-
-    ReportError = eError
-    If eError > 0 And eError <= LNG_MAX_ERROR Then
-        ReportError = LNG_FACILITY_VB Or eError
-    End If
-    If CreateErrorInfo(lpError) = S_OK Then
-        CallInterface lpError, IDX_SET_SOURCE, StrPtr(g_uErr.Source)
-        CallInterface lpError, IDX_SET_DESCRIPTION, StrPtr(g_uErr.Description)
-        CallInterface lpError, IDX_SET_HELP_FILE, StrPtr(g_uErr.HelpFile)
-        CallInterface lpError, IDX_SET_HELP_CONTEXT, g_uErr.HelpContext
-        lpInfo = QueryObject(lpError, STR_IID_IERRORINFO)
-        Call SetErrorInfo(0, lpInfo)
-        ReleaseReference lpInfo
-        ReleaseReference lpError
-    End If
-End Function
-
 '--- the interfaces of an object of the program besides IDispatch
 Public Function FindSharedInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Boolean
     Dim lClass          As Long
@@ -285,9 +246,9 @@ Public Function FindSharedInterface(ByVal lpThis As LongPtr, ByVal lpIid As Long
             AddReference lpThis
             lpObject = lpThis
             FindSharedInterface = True
-        ElseIf pvIsSameId(m_aSupportId, lpIid) Then
-            lpObject = VarPtr(m_uErrorSupport)
-            FindSharedInterface = True
+        Else
+            lpObject = GetErrorSupport(lpIid)
+            FindSharedInterface = (lpObject <> 0)
         End If
     End If
 End Function
@@ -366,7 +327,7 @@ Private Function pvCreateInstance(ByVal lpThis As LongPtr, ByVal lpOuter As Long
     lClass = g_uMem.Longs((lpThis + LenB(lpThis)) \ 4)
     eError = CreateSharedObject(g_uPackage.Classes(lClass).DataType, lpNew)
     If eError <> ucsErrNone Then
-        pvCreateInstance = ReportError(eError)
+        pvCreateInstance = LeaveErrorInfo(eError)
     Else
         pvCreateInstance = CallInterface(lpNew, IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
         CallInterface lpNew, IDX_RELEASE
@@ -378,17 +339,4 @@ End Function
 
 Private Function pvLockServer(ByVal lpThis As LongPtr, ByVal lLock As Long) As Long
     pvLockServer = S_OK
-End Function
-
-Private Function pvQuerySupport(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Long
-    lpObject = 0
-    pvQuerySupport = E_NOINTERFACE
-    If pvIsSameId(m_aSupportId, lpIid) Then
-        lpObject = lpThis
-        pvQuerySupport = S_OK
-    End If
-End Function
-
-Private Function pvSupportsErrorInfo(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr) As Long
-    pvSupportsErrorInfo = S_OK
 End Function

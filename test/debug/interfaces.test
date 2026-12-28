@@ -1,0 +1,108 @@
+args: debug --inline interfaces.veb
+--- input
+b 9
+b 42
+c
+k
+l
+? Me Is Nothing
+f
+c
+? pRaw.Half(3)
+? pRaw.Count(1, 2)
+l
+hold
+i 29     Implements ITestRaw
+i 30     Private Function ITestRaw_Count(ByVal First As Long, ByVal Second As Double) As Long
+i 31         ITestRaw_Count = -First
+i 32     End Function
+i 33     Private Sub ITestRaw_Shift(ByVal Offset As Long, Point As TestPoint)
+i 34     End Sub
+i 35     Private Sub ITestRaw_Reset()
+i 36         Name = "reset"
+i 37     End Sub
+i 38     Private Function ITestRaw_Half(ByVal Value As Single) As Double
+i 39     End Function
+i 40     Private Function ITestRaw_Copy(ByVal Source As LongPtr, ByVal Size As LongPtr) As Byte()
+i 41     End Function
+apply
+? TypeOf oLate Is ITestRaw
+! Set pRaw = oLate
+? pRaw.Count(7, 1)
+! pRaw.Reset
+l
+? oLate.Name
+e 31         ITestRaw_Count = First * 100
+? pRaw.Count(7, 1)
+b 9
+c
+--- output
+Main, line 32: Sub Main()
+> b 9
+> b 42
+> c
+Breakpoint
+cRaw.ITestRaw_Count, line 9: ITestRaw_Count = Total * Second
+> k
+* 0  cRaw.ITestRaw_Count, line 9: ITestRaw_Count = Total * Second
+  1  TestTypes.ITestRaw.Count
+  2  Main, line 41: Console.WriteLine pRaw.Count(4, 1.5)
+> l
+  Me As cRaw = {cRaw}
+  First As Long = 4
+  Second As Double = 1.5
+  ITestRaw_Count As Long = 0
+> ? Me Is Nothing
+False
+> f
+cRaw.ITestRaw_Count, line 9: ITestRaw_Count = Total * Second
+> c
+6
+Breakpoint
+Main, line 42: pRaw.Reset
+> ? pRaw.Half(3)
+1.5
+> ? pRaw.Count(1, 2)
+10
+> l
+  pRaw As TestTypes.ITestRaw = {cRaw}
+  oLate As cLate = {cLate}
+  lIdx As Long = 1
+> hold
+> i 29     Implements ITestRaw
+> i 30     Private Function ITestRaw_Count(ByVal First As Long, ByVal Second As Double) As Long
+> i 31         ITestRaw_Count = -First
+> i 32     End Function
+> i 33     Private Sub ITestRaw_Shift(ByVal Offset As Long, Point As TestPoint)
+> i 34     End Sub
+> i 35     Private Sub ITestRaw_Reset()
+> i 36         Name = "reset"
+> i 37     End Sub
+> i 38     Private Function ITestRaw_Half(ByVal Value As Single) As Double
+> i 39     End Function
+> i 40     Private Function ITestRaw_Copy(ByVal Source As LongPtr, ByVal Size As LongPtr) As Byte()
+> i 41     End Function
+> apply
+Main, line 55: pRaw.Reset
+> ? TypeOf oLate Is ITestRaw
+True
+> ! Set pRaw = oLate
+> ? pRaw.Count(7, 1)
+-7
+> ! pRaw.Reset
+> l
+  pRaw As TestTypes.ITestRaw = {cLate}
+  oLate As cLate = {cLate}
+  lIdx As Long = 1
+> ? oLate.Name
+reset
+> e 31         ITestRaw_Count = First * 100
+Main, line 55: pRaw.Reset
+> ? pRaw.Count(7, 1)
+700
+> b 9
+> c
+6
+Breakpoint
+Main, line 55: pRaw.Reset
+> 

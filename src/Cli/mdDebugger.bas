@@ -488,7 +488,11 @@ Private Function pvGetPlace(ByVal lDepth As Long) As String
 
     lLine = m_oSession.FrameLine(lDepth)
     lFile = m_oSession.FrameFile(lDepth)
-    pvGetPlace = m_oSession.FrameName(lDepth) & ", "
+    pvGetPlace = m_oSession.FrameName(lDepth)
+    If Not m_oSession.FrameHasText(lDepth) Then
+        Exit Function
+    End If
+    pvGetPlace = pvGetPlace & ", "
     If lFile > 1 Then
         pvGetPlace = pvGetPlace & m_oSession.FileName(lFile) & ", "
     End If

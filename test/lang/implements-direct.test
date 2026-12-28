@@ -1,0 +1,16 @@
+args: run implements-direct.veb
+--- output
+7 -2
+<text>1.25 1
+7 100
+14 3
+2 001
+True False True
+end 0
+True value Let 5 True True
+True True value Let 5 True Set cPlain True True
+1 cPlain True cPlain
+True True True False
+<>0 1
+end 1
+done

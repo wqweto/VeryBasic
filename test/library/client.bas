@@ -14,6 +14,7 @@ Private Sub Main()
     pvTestErrors
     pvTestLate
     pvTestSecond
+    pvTestInterfaces
     pvPrint "Done"
     Call ExitProcess(0)
 EH:
@@ -164,4 +165,71 @@ Private Sub pvTestSecond()
     aNumbers(1) = 4
     aSorted = oSecond.Sort(aNumbers)
     pvPrint aSorted(0) & " " & oSecond.Path
+End Sub
+
+'--- the methods of the interfaces are called by their places in the tables
+Private Sub pvTestInterfaces()
+    Dim oBasket         As cBasket
+    Dim oItem           As cShape
+    Dim oShape          As ITestShape
+    Dim oOther          As ITestShape
+    Dim oPlain          As ITestPlain
+    Dim oObject         As Object
+    Dim vValue          As Variant
+    Dim uFirst          As TestPoint
+    Dim uSecond         As TestPoint
+    Dim aItems()        As Long
+    Dim baData()        As Byte
+    Dim sText           As String
+
+    Set oBasket = New cBasket
+    Set oItem = oBasket.AddShape
+    Set oShape = oItem
+    Set oPlain = oItem
+    oShape.Name = "one"
+    pvPrint oShape.Name & " " & oItem.Name & " " & oShape.Area(1.5) & " " & TypeName(oShape.Owner) & " " & (oShape Is oPlain)
+    uFirst.X = 1
+    uFirst.Y = 2
+    oShape.Move uFirst.X, uFirst.Y
+    vValue = oShape.Cell(5)
+    pvPrint uFirst.X & " " & uFirst.Y & " " & vValue(0) & vValue(1) & oShape.Cell(6, 7)(1)
+    oShape.Cell(5) = "five"
+    pvPrint oShape.Name & " " & (oShape.Owner Is oItem)
+    sText = "text"
+    pvPrint oShape.Join(sText, True, DateSerial(2001, 1, 1), 1.5) & " " & sText & " " & oShape.Mix(testGreen, -1, 255, 0.25)
+    Set oOther = oBasket.AddShape
+    Set oOther = oShape.Swap(oOther)
+    pvPrint oOther.Name & " " & (oOther Is oShape)
+    oPlain.Shift 10, uFirst
+    uSecond.Y = 9
+    uSecond = oPlain.Middle(uFirst, uSecond)
+    ReDim aItems(0 To 3) As Long
+    baData = oPlain.Bytes(2)
+    pvPrint oPlain.Echo("e", 2) & " " & uFirst.X & " " & uSecond.Y & " " & oPlain.Sum(aItems) & " " & UBound(aItems) & " " & UBound(baData)
+    Set oPlain.Other = oOther
+    Set oOther = Nothing
+    Set oOther = oPlain.Other
+    pvPrint oOther.Name
+    Set oPlain.Other = Nothing
+    Set oOther = Nothing
+    oPlain.Both = 8
+    Set oObject = oShape
+    oPlain.Give oOther, vValue, oObject
+    pvPrint vValue & " " & (oOther Is oShape) & " " & (oObject Is Nothing)
+    Set oObject = oShape
+    pvPrint oObject.Area(2) & " " & oObject.Name
+    Set oObject = oPlain
+    pvPrint oObject.Name
+    On Error Resume Next
+    oShape.Fail 1234
+    pvPrint Err.Number & " " & Err.Source & " " & Err.Description
+    Err.Clear
+    oObject.Fail 1
+    pvPrint Err.Number & " " & oBasket.Items
+    Set oShape = Nothing
+    Set oOther = Nothing
+    Set oPlain = Nothing
+    Set oItem = Nothing
+    Set oObject = Nothing
+    pvPrint oBasket.Items
 End Sub

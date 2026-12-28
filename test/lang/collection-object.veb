@@ -1,0 +1,22 @@
+Option Explicit
+
+Private Function pvCount(cItems As Collection, Optional ByVal Extra As Long) As Long
+    pvCount = cItems.Count + Extra
+End Function
+
+Sub Main()
+    Dim cItems          As Collection
+    Dim oItems          As Object
+    Dim vItems          As Variant
+
+    Set cItems = New Collection
+    cItems.Add 5
+    Set oItems = cItems
+    Set vItems = cItems
+    Console.WriteLine pvCount(oItems) & " " & pvCount(oItems, 5)
+    Set cItems = Nothing
+    Set cItems = vItems
+    Console.WriteLine cItems.Count & " " & (cItems Is oItems) & " " & (TypeOf oItems Is Collection)
+    Set cItems = oItems
+    Console.WriteLine cItems(1)
+End Sub

@@ -466,7 +466,7 @@ End Function
 Public Function GetVariantTypeName(ByVal lTop As LongPtr) As String
     Dim lpObject        As LongPtr
 
-    lpObject = GetVariantObject(lTop)
+    lpObject = GetViewObject(GetVariantObject(lTop))
     If IsOwnObject(lpObject) Then
         GetVariantTypeName = g_aTypes(GetObjectType(lpObject)).Name
     Else

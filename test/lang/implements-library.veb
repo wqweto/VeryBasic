@@ -1,0 +1,143 @@
+Option Explicit
+
+Import Library "TestTypes.tlb"
+
+Class cCircle
+    Implements ITestShape
+
+    Public Radius       As Double
+    Private m_sName     As String
+    Private m_oOwner    As Object
+    Private m_vCell     As Variant
+
+    Public Function Area(ByVal Scale1 As Double) As String
+        Area = "own " & Scale1
+    End Function
+
+    Private Function ITestShape_Area(ByVal Scale1 As Double) As Double
+        ITestShape_Area = Radius * Scale1
+    End Function
+
+    Private Property Get ITestShape_Name() As String
+        ITestShape_Name = m_sName
+    End Property
+
+    Private Property Let ITestShape_Name(ByVal RHS As String)
+        m_sName = "<" & RHS & ">"
+    End Property
+
+    Private Sub ITestShape_Move(X As Long, Y As Long)
+        X = X + 1
+        Y = Y * 2
+    End Sub
+
+    Private Property Get ITestShape_Cell(ByVal Index As Long, Optional ByVal Extra As Variant) As Variant
+        If IsMissing(Extra) Then
+            ITestShape_Cell = Index & ":" & m_vCell
+        Else
+            ITestShape_Cell = Index & ":" & m_vCell & ":" & Extra
+        End If
+    End Property
+
+    Private Property Let ITestShape_Cell(ByVal Index As Long, Optional ByVal Extra As Variant, ByVal RHS As Variant)
+        m_vCell = RHS & "/" & IsMissing(Extra)
+    End Property
+
+    Private Property Get ITestShape_Owner() As Object
+        Set ITestShape_Owner = m_oOwner
+    End Property
+
+    Private Property Set ITestShape_Owner(ByVal RHS As Object)
+        Set m_oOwner = RHS
+    End Property
+
+    Private Function ITestShape_Join(Text As String, ByVal Upper As Boolean, ByVal When1 As Date, ByVal Price As Currency) As String
+        ITestShape_Join = Text & "|" & Upper & "|" & Format$(When1, "yyyy-mm-dd") & "|" & Price
+        Text = Text & "+"
+    End Function
+
+    Private Function ITestShape_Swap(ByVal Other As ITestShape) As ITestShape
+        If Other Is Nothing Then
+            Set ITestShape_Swap = Me
+        Else
+            Set ITestShape_Swap = Other
+        End If
+    End Function
+
+    Private Sub ITestShape_Fail(ByVal Number As Long)
+        Err.Raise Number, "cCircle", "failed " & Number
+    End Sub
+
+    Private Function ITestShape_Mix(ByVal Color As TestColor, ByVal Small As Integer, ByVal Tiny As Byte, ByVal Ratio As Single) As Boolean
+        ITestShape_Mix = (Color + Small + Tiny + Ratio = 10.5)
+    End Function
+End Class
+
+Sub Main()
+    Dim oCircle         As cCircle
+    Dim oShape          As ITestShape
+    Dim oOther          As ITestShape
+    Dim oObject         As Object
+    Dim oUnknown        As IUnknown
+    Dim vItem           As Variant
+    Dim lX              As Long
+    Dim lY              As Long
+    Dim sText           As String
+
+    Set oCircle = New cCircle
+    oCircle.Radius = 2.5
+    Set oShape = oCircle
+    Console.WriteLine oShape.Area(4) & " " & oCircle.Area(4)
+    oShape.Name = "one"
+    Console.WriteLine oShape.Name
+    lX = 10
+    lY = 20
+    oShape.Move lX, lY
+    Console.WriteLine lX & " " & lY
+    oShape.Cell(3) = "x"
+    Console.WriteLine oShape.Cell(4) & " " & oShape.Cell(5, "e")
+    oShape.Cell(3, 1) = "y"
+    Console.WriteLine oShape.Cell(4)
+    Set oShape.Owner = oCircle
+    Console.WriteLine (oShape.Owner Is oCircle) & " " & TypeName(oShape.Owner)
+    Set oShape.Owner = Nothing
+    Console.WriteLine oShape.Owner Is Nothing
+    sText = "text"
+    Console.WriteLine oShape.Join(sText, True, DateSerial(2004, 2, 29), 12.3456)
+    Console.WriteLine sText
+    Set oOther = oShape.Swap(Nothing)
+    Console.WriteLine (oOther Is oShape) & " " & (oOther Is oCircle) & " " & TypeName(oOther)
+    Set oOther = New cCircle
+    Console.WriteLine (oShape.Swap(oOther) Is oOther) & " " & (oOther Is oShape)
+    Console.WriteLine oShape.Mix(testGreen, 5, 3, 0.5) & " " & oShape.Mix(testRed, 5, 3, 0.5)
+    '--- an Object from the interface has its members, and from IUnknown those of the class
+    Set oObject = oShape
+    Console.WriteLine oObject.Area(4) & " " & oObject.Name & " " & TypeName(oObject) & " " & (oObject Is oCircle)
+    oObject.Name = "two"
+    Console.WriteLine oObject.Name & " " & oObject.Cell(1) & " " & oObject.Cell(Extra:=2, Index:=1) & " " & oShape.Cell(Extra:=3, Index:=2)
+    lX = 5
+    oObject.Move lX, lY
+    Console.WriteLine lX & " " & lY
+    Set oUnknown = oShape
+    Set oObject = oUnknown
+    Console.WriteLine oObject.Area(4) & " " & oObject.Radius
+    Set vItem = oShape
+    Console.WriteLine vItem.Area(5) & " " & TypeName(vItem) & " " & (TypeOf vItem Is ITestShape) & " " & (TypeOf vItem Is cCircle)
+    Set oOther = vItem
+    Set oCircle = oOther
+    Console.WriteLine oOther.Area(2) & " " & oCircle.Radius & " " & (TypeOf oOther Is cCircle) & " " & (TypeOf oOther Is ITestShape)
+    On Error Resume Next
+    oShape.Fail 5
+    Console.WriteLine Err.Number & " " & Err.Source & " " & Err.Description
+    oShape.Fail vbObjectError + 7
+    Console.WriteLine Hex$(Err.Number) & " " & Err.Source & " " & Err.Description
+    Err.Clear
+    Set oObject = oShape
+    lX = oObject.Radius
+    Console.WriteLine Err.Number
+    oObject.Fail 13
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
+    Set oShape = New Collection
+    Console.WriteLine Err.Number
+End Sub

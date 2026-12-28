@@ -1,0 +1,128 @@
+Option Explicit
+
+Import Library "TestTypes.tlb"
+
+Class cPlain
+    Implements ITestPlain
+
+    Public Id           As Long
+    Private m_oOther    As ITestPlain
+    Private m_sBoth     As String
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end " & Id
+    End Sub
+
+    Private Sub ITestPlain_Shift(ByVal Offset As Long, Point As TestPoint)
+        Point.X = Point.X + Offset
+        Point.Y = Point.Y - Offset
+    End Sub
+
+    Private Function ITestPlain_Echo(ByVal Text As String, ByVal Price As Currency) As String
+        ITestPlain_Echo = "<" & Text & ">" & Price & " " & Id
+    End Function
+
+    Private Function ITestPlain_Sum(Items() As Long) As Double
+        Dim lIdx            As Long
+
+        For lIdx = LBound(Items) To UBound(Items)
+            ITestPlain_Sum = ITestPlain_Sum + Items(lIdx)
+        Next
+        Items(LBound(Items)) = 100
+    End Function
+
+    Private Function ITestPlain_Middle(First As TestPoint, Second As TestPoint) As TestPoint
+        ITestPlain_Middle.X = (First.X + Second.X) \ 2
+        ITestPlain_Middle.Y = (First.Y + Second.Y) \ 2
+    End Function
+
+    Private Function ITestPlain_Bytes(ByVal Size As Long) As Byte()
+        Dim baCopy()        As Byte
+
+        ReDim baCopy(0 To Size - 1) As Byte
+        baCopy(Size - 1) = Id
+        ITestPlain_Bytes = baCopy
+    End Function
+    Private Property Get ITestPlain_Other() As ITestPlain
+        Set ITestPlain_Other = m_oOther
+    End Property
+
+    Private Property Set ITestPlain_Other(ByVal RHS As ITestPlain)
+        Set m_oOther = RHS
+    End Property
+
+    Private Property Set ITestPlain_Both(ByVal RHS As Object)
+        m_sBoth = "Set " & TypeName(RHS)
+    End Property
+
+    Private Property Let ITestPlain_Both(ByVal RHS As Variant)
+        m_sBoth = "Let " & RHS
+    End Property
+
+    Private Sub ITestPlain_Give(Shape As ITestShape, Value As Variant, Object As Object)
+        Value = (Shape Is Nothing) & " " & Value & " " & m_sBoth & " " & (Object Is Me)
+        Set Object = Nothing
+    End Sub
+End Class
+
+Sub Main()
+    Dim oItem           As cPlain
+    Dim oPlain          As ITestPlain
+    Dim oOther          As ITestPlain
+    Dim oUnknown        As IUnknown
+    Dim oObject         As Object
+    Dim oShape          As ITestShape
+    Dim uPoint          As TestPoint
+    Dim uLast           As TestPoint
+    Dim aItems()        As Long
+    Dim baCopy()        As Byte
+    Dim vItem           As Variant
+
+    Set oItem = New cPlain
+    oItem.Id = 1
+    Set oPlain = oItem
+    uPoint.X = 5
+    oPlain.Shift 2, uPoint
+    Console.WriteLine uPoint.X & " " & uPoint.Y
+    Console.WriteLine oPlain.Echo("text", 1.25)
+    ReDim aItems(1 To 3) As Long
+    aItems(1) = 1
+    aItems(2) = 2
+    aItems(3) = 4
+    Console.WriteLine oPlain.Sum(aItems) & " " & aItems(1)
+    uLast.X = 21
+    uLast.Y = 8
+    uPoint = oPlain.Middle(uPoint, uLast)
+    Console.WriteLine uPoint.X & " " & uPoint.Y
+    baCopy = oPlain.Bytes(3)
+    Console.WriteLine UBound(baCopy) & " " & baCopy(0) & baCopy(1) & baCopy(2)
+    Set oOther = New cPlain
+    Set oPlain.Other = oOther
+    Console.WriteLine (oPlain.Other Is oOther) & " " & (oPlain.Other Is oPlain) & " " & (oPlain Is oItem)
+    Set oPlain.Other = Nothing
+    Set oOther = Nothing
+    oPlain.Both = 5
+    vItem = "value"
+    Set oObject = oItem
+    oPlain.Give oShape, vItem, oObject
+    Console.WriteLine vItem & " " & (oObject Is Nothing)
+    Set oPlain.Both = oItem
+    Set oObject = oPlain
+    oPlain.Give oShape, vItem, oObject
+    Console.WriteLine vItem & " " & (oObject Is Nothing)
+    '--- it has no IDispatch, so an Object gets that of the class
+    Set oObject = oPlain
+    Console.WriteLine oObject.Id & " " & TypeName(oObject) & " " & (oObject Is oItem) & " " & TypeName(oPlain)
+    Set oUnknown = oPlain
+    Console.WriteLine (oUnknown Is oItem) & " " & (TypeOf oUnknown Is ITestPlain) & " " & (TypeOf oUnknown Is cPlain) & " " & (TypeOf oUnknown Is ITestShape)
+    Set vItem = oPlain
+    Set oItem = Nothing
+    Set oObject = Nothing
+    Set oUnknown = Nothing
+    Set oOther = vItem
+    Set vItem = Nothing
+    Set oPlain = Nothing
+    Console.WriteLine oOther.Echo(vbNullString, 0)
+    Set oOther = Nothing
+    Console.WriteLine "done"
+End Sub

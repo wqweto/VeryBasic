@@ -1,0 +1,56 @@
+Option Explicit
+
+Import Library "OLE Automation"
+Import Library "TestTypes.tlb"
+
+Class cOne
+    Implements ITestPlain
+    Implements ITestText
+    Implements ITestLate
+    Implements TestPoint
+    Implements ITestPlain
+    Implements IUnknown
+
+    Private Sub ITestPlain_Shift(ByVal Offset As Long, Point As TestPoint)
+    End Sub
+
+    Private Function ITestPlain_Echo(Text As String, ByVal Price As Currency) As String
+    End Function
+
+    Private Function ITestPlain_Sum(Items() As Long) As Long
+    End Function
+
+    Private Function ITestPlain_Middle(First As TestPoint) As TestPoint
+    End Function
+
+    Private Function ITestPlain_Bytes(ByVal Size As Long) As Byte()
+    End Function
+
+    Private Property Get ITestPlain_Other() As ITestPlain
+    End Property
+
+    Private Property Set ITestPlain_Other(ByVal RHS As ITestPlain)
+    End Property
+
+    Private Property Set ITestPlain_Both(ByVal RHS As Object)
+    End Property
+End Class
+
+Class cTwo
+    Implements TestShape
+
+    Private Sub TestShape_Fail(ByVal Number As Long)
+    End Sub
+End Class
+
+Sub Main()
+    Dim oOne            As cOne
+    Dim pPlain          As ITestPlain
+    Dim pShape          As ITestShape
+    Dim pUnknown        As IUnknown
+
+    Set pPlain = oOne
+    Set pShape = oOne
+    Set pUnknown = oOne
+    oOne.ITestPlain_Shift 1, 2
+End Sub

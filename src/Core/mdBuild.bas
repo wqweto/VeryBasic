@@ -148,6 +148,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
+    lMethods = pvCountMethods(uPackage.Program)
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
         If Not uOptions.IsRuntime Then
@@ -400,6 +401,17 @@ Private Sub pvCollectNative(uProgram As UcsProgram, cFunctions As Collection, lC
     Next
 End Sub
 
+'--- the largest number of methods in an interface that a class implements
+Private Function pvCountMethods(uProgram As UcsProgram) As Long
+    Dim lIdx            As Long
+
+    For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(lIdx).FirstMethod <> 0 And uProgram.Types(lIdx).MethodCount > pvCountMethods Then
+            pvCountMethods = uProgram.Types(lIdx).MethodCount
+        End If
+    Next
+End Function
+
 '--- the text of a call is described in mdNative.AddNativeCall
 Private Function pvNumberFunction(sCall As String, cFunctions As Collection) As String
     Dim aParts()        As String
@@ -422,8 +434,8 @@ Private Function pvNumberFunction(sCall As String, cFunctions As Collection) As 
     pvNumberFunction = Join(aParts, "|")
 End Function
 
-'--- the classes that other programs can use, and a type library with them. Methods is the largest number of methods
-'--- in a class
+'--- the classes that other programs can use, and a type library with them. Methods is the largest number of methods in a
+'--- class or in an interface
 Private Function pvShareClasses(uPackage As UcsPackage, sLibrary As String, lMethods As Long, sText As String) As Boolean
     Dim lIdx            As Long
     Dim sFile           As String

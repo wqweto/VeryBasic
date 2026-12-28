@@ -400,6 +400,16 @@ Property Get FrameLine(ByVal lDepth As Long) As Long
     End If
 End Property
 
+'--- a function of a type library has no text
+Property Get FrameHasText(ByVal lDepth As Long) As Boolean
+    With m_aVersions(m_aFrames(lDepth).Version)
+        FrameHasText = m_aRoutines(.Routine).IsDeleted
+        If Not FrameHasText Then
+            FrameHasText = (.Lines(FindStatement(.Procedure, m_aFrames(lDepth).Position)) <> 0)
+        End If
+    End With
+End Property
+
 '--- variables that have changed since the last stop
 Property Get ChangeCount() As Long
     ChangeCount = m_lChanges
@@ -2024,6 +2034,14 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)
             End With
             m_aTypeStates(uMaps.Types(eType)).IsDirty = True
+        ElseIf uProgram.Types(eType).FirstMethod <> 0 And uMaps.Types(eType) <> ucsTypNone Then
+            '--- a class can start to implement an interface that the program already knows
+            If m_aTypes(uMaps.Types(eType)).FirstMethod = 0 Then
+                m_aTypes(uMaps.Types(eType)).FirstMethod = uProgram.Types(eType).FirstMethod
+                m_aTypes(uMaps.Types(eType)).MethodCount = uProgram.Types(eType).MethodCount
+                m_aTypes(uMaps.Types(eType)).Methods = uProgram.Types(eType).Methods
+                m_aTypeStates(uMaps.Types(eType)).IsDirty = True
+            End If
         End If
     Next
 End Sub

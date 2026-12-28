@@ -96,13 +96,46 @@ library TestTypes
     interface ITestRaw : IUnknown {
         long Count([in] long First, [in] double Second);
         HRESULT Shift([in] long Offset, [in, out] TestPoint* Point);
-        HRESULT Echo([in] LPWSTR Text, [in] CURRENCY Price, [out, retval] BSTR* Result);
         void Reset();
+        double Half([in] float Value);
+        HRESULT Copy([in] void* Source, [in] LONG_PTR Size, [out, retval] SAFEARRAY(unsigned char)* Result);
     };
 
     [odl, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B14)]
     interface ITestDerived : ITestRaw {
         HRESULT More([out, retval] long* Result);
+    };
+
+    /* a class cannot implement the next two */
+
+    [odl, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B18)]
+    interface ITestText : IUnknown {
+        HRESULT Echo([in] LPWSTR Text, [in] CURRENCY Price, [out, retval] BSTR* Result);
+    };
+
+    [uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B19)]
+    dispinterface ITestLate {
+        properties:
+        methods:
+            [id(1)] void Changed([in] long Value);
+    };
+
+    [odl, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B17)]
+    interface ITestPlain : IUnknown {
+        HRESULT Shift([in] long Offset, [in, out] TestPoint* Point);
+        HRESULT Echo([in] BSTR Text, [in] CURRENCY Price, [out, retval] BSTR* Result);
+        HRESULT Sum([in, out] SAFEARRAY(long)* Items, [out, retval] double* Result);
+        HRESULT Middle([in, out] TestPoint* First, [in, out] TestPoint* Second, [out, retval] TestPoint* Result);
+        HRESULT Bytes([in] long Size, [out, retval] SAFEARRAY(unsigned char)* Result);
+        [propget]
+        HRESULT Other([out, retval] ITestPlain** Result);
+        [propputref]
+        HRESULT Other([in] ITestPlain* Value);
+        [propputref]
+        HRESULT Both([in] IDispatch* Value);
+        [propput]
+        HRESULT Both([in] VARIANT Value);
+        HRESULT Give([in, out] ITestShape** Shape, [in, out] VARIANT* Value, [in, out] IDispatch** Object);
     };
 
     [uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B15)]

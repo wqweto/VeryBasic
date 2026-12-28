@@ -2,7 +2,7 @@ args: check interface-errors.veb
 vb6: no
 exit: 1
 --- error
-interface-errors.veb(7,16): error 1031: Type mismatch, 'class of the program' expected
+interface-errors.veb(7,16): error 1031: Type mismatch, 'class or interface' expected
 interface-errors.veb(13,22): error 1031: Type mismatch, 'class' expected
 interface-errors.veb(20,11): error 1032: There is no member 'Nothing1'
 interface-errors.veb(21,11): error 1014: Wrong number of arguments for 'Clone'

@@ -20,6 +20,7 @@ $sRoot = Split-Path $PSScriptRoot
 . (Join-Path $sRoot 'build\run-program.ps1')
 $sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
 $sSource = Join-Path $PSScriptRoot 'library'
+$sTypes = Join-Path $PSScriptRoot 'lang\TestTypes.tlb'
 $sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })"
 $sNative = -join @($(if ($Compiler) { " --cc `"$Compiler`"" }), $(if ($X64) { ' --x64' }))
 $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
@@ -55,13 +56,13 @@ foreach ($sName in 'depot', 'shop') {
         $aClasses += "$sName.cBasket", "CLSID\$sClass", "TypeLib\$sLibrary\1.0"
         $sManifest += "<file name=`"$sName.dll`"><comClass clsid=`"$sClass`" progid=`"$sName.cBasket`"/></file>"
         if ($sName -eq 'shop' -and $X64) {
-            $sText = [IO.File]::ReadAllText("$sSource\client.bas").Replace("`r`n", "`n").Replace("Attribute VB_Name = `"mdClient`"`n", "Import Library `"shop.dll`"`n")
+            $sText = [IO.File]::ReadAllText("$sSource\client.bas").Replace("`r`n", "`n").Replace("Attribute VB_Name = `"mdClient`"`n", "Import Library `"shop.dll`"`nImport Library `"$sTypes`"`n")
             $sText = [regex]::Replace($sText, '(?s)(Private Sub pvPrint\(sText As String\)\n).*?(?=End Sub)', "`$1    Console.WriteLine sText`n")
             [IO.File]::WriteAllText("$sFolder\client.veb", $sText)
             Assert-Result (Invoke-Program $sVeb "build client.veb$sNative" $sFolder -Timeout $Timeout) 'Build of the client'
         } elseif ($sName -eq 'shop') {
             $sProject = Join-Path $sFolder 'client.vbp'
-            [IO.File]::WriteAllText($sProject, [IO.File]::ReadAllText("$sSource\client.vbp").Replace('@LIBRARY@', $sLibrary), [Text.Encoding]::ASCII)
+            [IO.File]::WriteAllText($sProject, [IO.File]::ReadAllText("$sSource\client.vbp").Replace('@LIBRARY@', $sLibrary).Replace('@TYPES@', $sTypes), [Text.Encoding]::ASCII)
             $oResult = Invoke-Program $Vb6 "/make `"$sProject`" /out `"$sFolder\client.log`" /outdir `"$sFolder`"" $sFolder -Timeout $Timeout
             if (-not (Test-Path "$sFolder\client.exe")) { throw "Compile failed: $(Get-Content "$sFolder\client.log" -Raw)" }
         }

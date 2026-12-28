@@ -1,0 +1,45 @@
+Import Library "..\lang\TestTypes.tlb"
+
+Class cRaw
+    Implements ITestRaw
+    Public Total        As Long
+
+    Private Function ITestRaw_Count(ByVal First As Long, ByVal Second As Double) As Long
+        Total = Total + First
+        ITestRaw_Count = Total * Second
+    End Function
+
+    Private Sub ITestRaw_Shift(ByVal Offset As Long, Point As TestPoint)
+        Point.X = Point.X + Offset
+    End Sub
+
+    Private Sub ITestRaw_Reset()
+        Total = 0
+    End Sub
+
+    Private Function ITestRaw_Half(ByVal Value As Single) As Double
+        ITestRaw_Half = Value / 2
+    End Function
+
+    Private Function ITestRaw_Copy(ByVal Source As LongPtr, ByVal Size As LongPtr) As Byte()
+    End Function
+End Class
+
+Class cLate
+    Public Name         As String
+End Class
+
+Sub Main()
+    Dim pRaw            As ITestRaw
+    Dim oLate           As cLate
+    Dim lIdx            As Long
+
+    Set oLate = New cLate
+    oLate.Name = "late"
+    For lIdx = 1 To 2
+        Set pRaw = New cRaw
+        Console.WriteLine pRaw.Count(4, 1.5)
+        pRaw.Reset
+    Next
+    Console.WriteLine TypeName(oLate)
+End Sub

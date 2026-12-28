@@ -146,6 +146,9 @@ Private m_lBindings                 As Long
 Private m_lFirstWaiting             As Long
 Private m_lLastWaiting              As Long
 Private m_lWaiting                  As Long
+#If STUB = 0 Then
+Private m_aMethodEntries(0 To LNG_MAX_METHODS - 1) As Long
+#End If
 Private m_cBoundObjects             As Collection
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
@@ -965,6 +968,21 @@ Public Function GetBoundMethod(ByVal lNumber As Long, lpObject As LongPtr) As Lo
     GetBoundMethod = m_aBindings(lNumber - LNG_FIRST_BINDING).Procedure
 End Function
 
+'--- the methods in the tables of objects are callbacks with negative numbers. In a built file they come after those of
+'--- the program
+Public Function AddMethodEntry(ByVal lSlot As Long) As LongPtr
+#If STUB = 0 Then
+    m_aMethodEntries(lSlot) = pvAddEntry(-1 - lSlot)
+#End If
+    pvFillEntry pvGetMethodEntry(lSlot), -1 - lSlot, 0, False
+    AddMethodEntry = pvGetEntryCode(pvGetMethodEntry(lSlot))
+End Function
+
+'--- all classes and interfaces use the same entries, so this is set before each return
+Public Sub SetMethodSize(ByVal lSlot As Long, ByVal lArgSize As Long, ByVal bReal As Boolean)
+    pvFillEntry pvGetMethodEntry(lSlot), -1 - lSlot, lArgSize, bReal
+End Sub
+
 Private Sub pvInitHeader()
     g_uMem.Longs(m_lNative + LNG_NATIVE_THREAD * LNG_PLACE) = GetCurrentThreadId()
     g_uMem.Pointers(m_lNative + LNG_NATIVE_ENTRY * LNG_PLACE) = m_lpEntry
@@ -1035,6 +1053,10 @@ Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
     pvGetEntryData = (m_lNative + (LNG_NATIVE_HEADER + g_uMem.Longs(m_lNative + LNG_NATIVE_FUNCTIONS * LNG_PLACE)) * LNG_PLACE) * 4 + lIndex * LNG_ENTRY_SIZE
 End Function
 
+Private Function pvGetMethodEntry(ByVal lSlot As Long) As Long
+    pvGetMethodEntry = g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS * LNG_PLACE) + g_uMem.Longs(m_lNative + LNG_NATIVE_BINDINGS * LNG_PLACE) + lSlot
+End Function
+
 #If STUB_DLL Then
 '--- the functions of the DLL, in the order that the linker knows
 Public Sub SetLibraryHandlers(ParamArray Handlers() As Variant)
@@ -1044,23 +1066,12 @@ Public Sub SetLibraryHandlers(ParamArray Handlers() As Variant)
         g_uMem.Pointers(m_lNative + (LNG_NATIVE_HANDLERS + lIdx) * LNG_PLACE) = Handlers(lIdx)
     Next
 End Sub
-
-'--- the methods of shared classes are callbacks with negative numbers, after those of the program
-Public Function AddMethodEntry(ByVal lSlot As Long) As LongPtr
-    g_uMem.Longs(pvGetEntryData(pvGetSharedEntry(lSlot)) \ 4) = -1 - lSlot
-    AddMethodEntry = pvGetEntryCode(pvGetSharedEntry(lSlot))
-End Function
-
-'--- classes use the same entries for methods with different arguments, so this is set before each return
-Public Sub SetMethodSize(ByVal lSlot As Long, ByVal lArgSize As Long)
-    g_uMem.Longs(pvGetEntryData(pvGetSharedEntry(lSlot)) \ 4 + 1) = lArgSize
-End Sub
-
-Private Function pvGetSharedEntry(ByVal lSlot As Long) As Long
-    pvGetSharedEntry = g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS * LNG_PLACE) + g_uMem.Longs(m_lNative + LNG_NATIVE_BINDINGS * LNG_PLACE) + lSlot
-End Function
 #End If
 #Else
+Private Function pvGetMethodEntry(ByVal lSlot As Long) As Long
+    pvGetMethodEntry = m_aMethodEntries(lSlot)
+End Function
+
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
     pvGetEntryCode = m_cPages.Item(lIndex \ LNG_PAGE_ENTRIES + 1) + (lIndex Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
 End Function

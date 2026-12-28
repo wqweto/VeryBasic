@@ -494,7 +494,7 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
     WriteResources m_lStart, uResources.Data, uResources.Size
     m_sLibrary = sLibrary
-    If cFunctions.Count > 0 Or lCallbacks > 0 Or lBindings > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
+    If cFunctions.Count > 0 Or lCallbacks > 0 Or lBindings > 0 Or lMethods > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
         pvAddNativeSections cFunctions, lCallbacks, lBindings, lCallbacks + lBindings + lMethods
     End If
     m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)

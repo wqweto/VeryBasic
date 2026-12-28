@@ -109,7 +109,8 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
 
     m_bOwn = IsRuntime
     m_lSlotSize = GetSlotSize()
-    m_lObjectHeader = 8 + 2 * GetPointerSize()
+    '--- LNG_OBJECT_HEADER of the target
+    m_lObjectHeader = 16 + 2 * GetPointerSize()
     pvReadProcedures uProgram
     If Unchecked Then
         cLines.Add "#define VB_UNCHECKED"

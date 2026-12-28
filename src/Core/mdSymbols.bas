@@ -82,6 +82,7 @@ End Type
 '=========================================================================
 
 Private Const LNG_MAX_BASES             As Long = 5
+Private Const LNG_ADDRESS32             As Long = 4
 
 Private Type UcsTypeDataType
     Node                As Long
@@ -1175,6 +1176,54 @@ Public Function AddInterface(ByVal eType As UcsDataTypeEnum, ByVal eInterface As
     m_aTypeData(eInterface).IsInterface = True
     AddInterface = True
 End Function
+
+'--- describes the methods of an interface from a type library for the runtime. False if a class cannot implement it
+Public Function PrepareInterface(ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lType           As Long
+    Dim lIndex          As Long
+    Dim uMember         As UcsLibraryMember
+
+    lType = FindTypeByName(g_uOutput.Types(eType).Name)
+    If lType = 0 Then
+        Exit Function
+    End If
+    With g_uOutput.Types(eType)
+        .MethodCount = 0
+        lIndex = 1
+        Do While GetInterfaceMethod(lType, lIndex, uMember, .FirstMethod)
+            .MethodCount = lIndex
+            ReDim Preserve .Methods(1 To lIndex) As UcsMethodType
+            If LenB(uMember.Name) <> 0 Then
+                .Methods(lIndex).Name = uMember.Name
+                .Methods(lIndex).Kind = uMember.Kind
+                .Methods(lIndex).Target = uMember.Id
+                .Methods(lIndex).HasStatus = uMember.HasStatus
+                .Methods(lIndex).ParamNames = Join(uMember.ParamNames, ",")
+            End If
+            lIndex = lIndex + 1
+        Loop
+        If .MethodCount > LNG_MAX_METHODS Then
+            .FirstMethod = 0
+        End If
+        PrepareInterface = (.FirstMethod <> 0)
+    End With
+End Function
+
+'--- what the callee removes from the stack for one of its methods on x86: the object, the arguments and the address for
+'--- the result
+Public Sub SetInterfaceArgSize(ByVal eType As UcsDataTypeEnum, ByVal lIndex As Long, uMember As UcsLibraryMember)
+    Dim lSize           As Long
+    Dim lIdx            As Long
+
+    lSize = LNG_ADDRESS32
+    For lIdx = 0 To UBound(uMember.Params) - 1
+        lSize = lSize + GetArgumentSize(GetLibraryParamType(uMember.Params(lIdx)), (uMember.Params(lIdx).Flags And (ucsFlgByVal Or ucsFlgBuffer)) = 0)
+    Next
+    If uMember.HasResult Then
+        lSize = lSize + LNG_ADDRESS32
+    End If
+    g_uOutput.Types(eType).Methods(lIndex).ArgSize = lSize
+End Sub
 
 '--- True for a class that others implement
 Public Function IsInterface(ByVal eType As UcsDataTypeEnum) As Boolean

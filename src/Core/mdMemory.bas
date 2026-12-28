@@ -148,6 +148,11 @@ Public Function IsDirectType(aTypes() As UcsTypeInfo, ByVal eType As UcsDataType
     End If
 End Function
 
+'--- without the library or the class where it is declared
+Public Function GetShortName(sName As String) As String
+    GetShortName = Mid$(sName, InStrRev(sName, ".") + 1)
+End Function
+
 Public Function CountElements(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
     Dim lIdx            As Long
 

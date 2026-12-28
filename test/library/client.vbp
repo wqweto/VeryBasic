@@ -1,6 +1,7 @@
 Type=Exe
 Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
 Reference=*\G@LIBRARY@#1.0#0#shop.dll#shop
+Reference=*\G{7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B11}#1.0#0#@TYPES@#TestTypes.tlb
 Module=mdClient; ..\..\test\library\client.bas
 Startup="Sub Main"
 ExeName32="client.exe"
