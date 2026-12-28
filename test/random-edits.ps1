@@ -182,7 +182,8 @@ function New-Session([string]$File, [int]$Number) {
 function Get-ProgramOutput([string]$Text) {
     $sText = $Text.Replace("`r", '')
     $sText = $sText -replace '(?m)^> [^\n]*\n', ''
-    $sText = $sText -replace '[\w().]+( \[\w+\])?, (\S+\.veb, )?(line \d+: ?[^\n]*|deleted line)\n', ''
+    #--- bracket-names.veb has procedures with a space in the name
+    $sText = $sText -replace '(Print It|m_oTimer_On Done|[\w().]+)( \[\w+\])?, (\S+\.veb, )?(line \d+: ?[^\n]*|deleted line)\n', ''
     $sText = $sText -replace '\S+\.veb\(\d+,\d+\): error \d+: [^\n]*\n', ''
     $sText = $sText -replace 'The program does not stop at these errors when it handles them:\n  all\n', ''
     $sText = $sText -replace '(?m)^Note: [^\n]*\n', ''
