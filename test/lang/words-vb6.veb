@@ -114,4 +114,14 @@ Randomize: sText = "abc"
     Console.WriteLine Err.Number & " " & Err.Description
     VBA.Err.Raise 7
     Console.WriteLine VBA.Err.Number
+    TestNumbers
 End Sub
+
+Sub TestNumbers()
+    Dim i As Long
+
+    For i = 1 To 3
+        If i = 2 Then GoTo 10
+        Console.WriteLine i
+10  Next i
+20 End Sub

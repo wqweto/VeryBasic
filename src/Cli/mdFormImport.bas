@@ -20,7 +20,7 @@ Private Const STR_LIBRARY_FILES         As String = "forms comctllib"
 '--- a group with items: the collection and the class of its items
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
 '--- names of properties that are different in the file
-Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|"
+Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|"
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
 '--- in 1/100 of a millimeter, not in twips
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
@@ -946,7 +946,7 @@ Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVa
     Dim lByte           As Long
 
     With m_aControls(m_aProperties(lProperty).Control)
-        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, CStr(.Index)) & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & m_aProperties(lProperty).Name
+        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & m_aProperties(lProperty).Name
     End With
     Set cLines = New Collection
     cLines.Add STR_INDENT & "Private Const " & pvAddBytes & "() As Byte = Array( _"

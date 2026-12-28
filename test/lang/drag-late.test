@@ -1,0 +1,18 @@
+args: run drag-late.veb
+self: no
+--- output
+5 42 picFrom frmMain
+438
+picFrom_MouseDown
+Form_DragOver picFrom 0
+Form_DragOver picFrom 1
+lstTo_DragOver picFrom 0
+lstTo_DragOver picFrom 2
+lstTo_DragDrop picFrom
+picFrom_MouseDown
+lstTo_DragOver picFrom 0
+lstTo_DragOver picFrom 1
+labTo_DragDrop picFrom 165 450
+lstTo_DragOver picFrom 0
+lstTo_DragOver picFrom 2
+lstTo_DragDrop picFrom

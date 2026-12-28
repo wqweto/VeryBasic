@@ -29,6 +29,7 @@ Private m_lToken                    As Long
 Private m_bFailed                   As Boolean
 Private m_bNotClosed                As Boolean
 Private m_bNextPending              As Boolean
+Private m_bLabelAlone               As Boolean
 Private m_lStartBlock               As Long
 
 '=========================================================================
@@ -703,8 +704,11 @@ End Sub
 Private Sub pvParseBlock(ByVal lBlock As Long)
     Do While Not pvIsBlockEnd()
         If Not pvSkipSeparator() Then
+            m_bLabelAlone = False
             pvParseStatement lBlock
-            pvFinishStatement
+            If Not m_bLabelAlone Then
+                pvFinishStatement
+            End If
         End If
     Loop
 End Sub
@@ -809,7 +813,10 @@ Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
     lNode = pvAddNode(ucsNodLabel, m_lToken)
     m_uTree.Nodes(lNode).NameId = pvParseLabelName()
     pvAddChild lBlock, lNode
-    If Not pvIsStatementEnd() Then
+    If pvIsBlockEnd() Then
+        '--- 10 Next
+        m_bLabelAlone = True
+    ElseIf Not pvIsStatementEnd() Then
         pvParseStatement lBlock
     End If
     pvParseLabel = True

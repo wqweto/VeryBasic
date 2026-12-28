@@ -63,6 +63,7 @@ Private Type UcsProjectType
     StartModule         As String
     StartForm           As String
     HasForms            As Boolean
+    UsesForms           As Boolean
     HasComctl           As Boolean
     IsLibrary           As Boolean
     IsConsole           As Boolean
@@ -250,7 +251,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     For Each vElem In uProject.Libraries
         sText = sText & vElem & vbCrLf
     Next
-    If uProject.HasForms Then
+    If uProject.HasForms Or uProject.UsesForms Then
         sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
     End If
     If uProject.HasComctl Then
@@ -382,11 +383,17 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
     Dim bDeclares       As Boolean
     Dim lGlobal         As Long
     Dim lComctl         As Long
+    Dim lComctlOld      As Long
+    Dim lDataObject     As Long
+    Dim lProject        As Long
     Dim lEnd            As Long
 
     ScanSource sText, uTree, uDiags
     lGlobal = InternName("Global")
     lComctl = InternName(STR_COMCTL_NEW)
+    lComctlOld = InternName(STR_COMCTL_NAME)
+    lDataObject = InternName("DataObject")
+    lProject = InternName(uProject.Name)
     m_lEdits = 0
     bFirst = True
     For lIdx = 1 To uTree.TokenCount
@@ -407,9 +414,15 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
                 End Select
             ElseIf .NameId = lGlobal And bFirst Then
                 pvAddEdit .Position, .Size, "Public"
+            ElseIf (.NameId = lComctl Or .NameId = lComctlOld) And pvIsQualified(uTree, lIdx, lDataObject) Then
+                '--- the same type as for the other controls
+                pvAddEdit .Position, uTree.Tokens(lIdx + 2).Position - .Position, vbNullString
             ElseIf .NameId = lComctl Then
                 '--- one library stands for both files
                 pvAddEdit .Position, .Size, STR_COMCTL_NAME
+            ElseIf .NameId = lProject And pvIsTypeName(uTree, lIdx) And pvIsQualified(uTree, lIdx, 0) Then
+                '--- the project is not a library here
+                pvAddEdit .Position, uTree.Tokens(lIdx + 2).Position - .Position, vbNullString
             ElseIf .Kind = ucsTokLiteral And bDeclares Then
                 If LCase$(Mid$(sText, .Position, .Size)) Like STR_RUNTIME_OLD Then
                     '--- the runtime of VB5 is not on new systems, that of VB6 is
@@ -424,6 +437,27 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
         sHeader = sHeader & "Option Declare Ansi" & vbCrLf
     End If
 End Sub
+
+'--- True for a name with a dot and another one after it, of any kind when lName is 0
+Private Function pvIsQualified(uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal lName As Long) As Boolean
+    If lToken + 2 <= uTree.TokenCount Then
+        If uTree.Tokens(lToken + 1).Kind = ucsTokDot And uTree.Tokens(lToken + 2).Kind = ucsTokName Then
+            pvIsQualified = (lName = 0 Or uTree.Tokens(lToken + 2).NameId = lName)
+        End If
+    End If
+End Function
+
+'--- True after As, New, Is and Implements
+Private Function pvIsTypeName(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    If lToken > 1 Then
+        If uTree.Tokens(lToken - 1).Kind = ucsTokKeyword Then
+            Select Case uTree.Tokens(lToken - 1).NameId
+            Case ucsKwdAs, ucsKwdNew, ucsKwdIs, ucsKwdImplements
+                pvIsTypeName = True
+            End Select
+        End If
+    End If
+End Function
 
 Private Function pvFindEndOfLine(uTree As UcsSyntaxTree, ByVal lToken As Long) As Long
     pvFindEndOfLine = lToken
@@ -683,6 +717,12 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
             Exit For
         End If
         oCompiler.frGetDiagnostics uDiags
+        If lPass = 1 And Not uProject.HasForms Then
+            pvTryForms uProject, oCompiler, uDiags, pvCheckResult
+            If pvCheckResult Then
+                Exit For
+            End If
+        End If
         If Not pvDeclareVariables(uProject, oCompiler, uDiags, cDeclared) Then
             Exit For
         End If
@@ -695,6 +735,26 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
         WriteOutput Replace(STR_PROBLEMS, "%1", uDiags.Count) & vbCrLf
     End If
 End Function
+
+'--- a project without forms can still use pictures, the screen or constants of keys
+Private Sub pvTryForms(uProject As UcsProjectType, oCompiler As cCompiler, uDiags As UcsDiagnostics, IsCompiled As Boolean)
+    Dim oOther          As cCompiler
+    Dim uOther          As UcsDiagnostics
+
+    uProject.UsesForms = True
+    If pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
+        Set oOther = New cCompiler
+        IsCompiled = oOther.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
+        oOther.frGetDiagnostics uOther
+        If IsCompiled Or uOther.Count < uDiags.Count Then
+            Set oCompiler = oOther
+            uDiags = uOther
+        Else
+            uProject.UsesForms = False
+            pvWriteFile uProject, STR_START_FILE, pvGetStartText(uProject)
+        End If
+    End If
+End Sub
 
 '--- variables that VB6 allows without Option Explicit
 
@@ -898,8 +958,30 @@ Private Function pvIsStatementStart(uTree As UcsSyntaxTree, ByVal lToken As Long
     End With
 End Function
 
+'--- True for each array of the statement
 Private Function pvIsReDim(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
-    If uTree.Tokens(lToken - 1).Kind = ucsTokKeyword Then
-        pvIsReDim = (uTree.Tokens(lToken - 1).NameId = ucsKwdReDim Or uTree.Tokens(lToken - 1).NameId = ucsKwdPreserve)
+    Dim lIdx            As Long
+    Dim lDepth          As Long
+
+    If uTree.Tokens(lToken - 1).Kind <> ucsTokKeyword And uTree.Tokens(lToken - 1).Kind <> ucsTokComma Then
+        Exit Function
     End If
+    For lIdx = lToken - 1 To 1 Step -1
+        Select Case uTree.Tokens(lIdx).Kind
+        Case ucsTokEndOfLine, ucsTokColon
+            Exit For
+        Case ucsTokCloseParen
+            lDepth = lDepth + 1
+        Case ucsTokOpenParen
+            lDepth = lDepth - 1
+            If lDepth < 0 Then
+                Exit For
+            End If
+        Case ucsTokKeyword
+            If uTree.Tokens(lIdx).NameId = ucsKwdReDim Then
+                pvIsReDim = True
+                Exit For
+            End If
+        End Select
+    Next
 End Function

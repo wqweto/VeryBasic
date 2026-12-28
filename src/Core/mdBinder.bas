@@ -47,6 +47,7 @@ End Enum
 '=========================================================================
 
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
+Private Const STR_OWNER                 As String = "_Owner"
 Private Const LNG_MAX_DEFAULTS          As Long = 5
 
 '--- the procedure that is compiled now, its name also stands for the result
@@ -1179,6 +1180,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Dim lLibrary        As Long
     Dim eType           As UcsDataTypeEnum
     Dim lSymbol         As Long
+    Dim lUnit           As Long
 
     lBase = g_uTree.Nodes(lCallee).FirstChild
     lName = g_uTree.Nodes(lCallee).NameId
@@ -1210,6 +1212,16 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     End If
     If g_uTree.Nodes(lBase).Kind = ucsNodName And Not pvIsBaseMember(lBase) Then
         lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
+        If lSymbol <> 0 Then
+            If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone And FindUnit(g_uTree.Nodes(lBase).NameId) <> 0 Then
+                '--- a file can have a procedure with its own name
+                lUnit = g_aSymbols(FindUnit(g_uTree.Nodes(lBase).NameId)).Index
+                If FindDeclared(lName, lUnit, ucsTypNone) <> 0 Then
+                    pvBindMember = pvBindUnitMember(lNode, lCallee, lUnit, eMode)
+                    Exit Function
+                End If
+            End If
+        End If
         If lSymbol = 0 Then
             pvBindMember = pvBindQualified(lNode, lCallee, lBase, eMode)
             Exit Function
@@ -1260,6 +1272,14 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
                 End If
                 Exit Function
             End If
+        ElseIf FindDeclared(InternName(STR_OWNER), 0, eType) <> 0 Then
+            '--- a variable As Form can have a form with more members, they are found at run time
+            WrapNode lBase, ucsNodMember
+            g_uTree.Nodes(lBase).NameId = InternName(STR_OWNER)
+            If pvBindClassMember(lBase, lBase, FindDeclared(InternName(STR_OWNER), 0, eType), ucsBndValue) Then
+                pvBindMember = pvBindLate(lNode, lCallee, ucsAccLate)
+            End If
+            Exit Function
         End If
     Case ucsKndArray
         If GetSinkType(lBase) <> 0 Then

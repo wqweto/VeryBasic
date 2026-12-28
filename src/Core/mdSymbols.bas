@@ -459,7 +459,7 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         FindSymbol = FindDeclared(lName, 0, ucsTypNone)
     End If
     If FindSymbol = 0 Then
-        FindSymbol = pvFindUnit(lName)
+        FindSymbol = FindUnit(lName)
     End If
     If FindSymbol = 0 Then
         FindSymbol = pvFindLibrarySymbol(lName)
@@ -483,11 +483,11 @@ Private Function pvIsSameDeclare(ByVal lSymbol As Long, ByVal lOther As Long) As
 End Function
 
 '--- the names of the files themselves are always visible
-Private Function pvFindUnit(ByVal lName As Long) As Long
-    pvFindUnit = FindDeclared(lName, -1, ucsTypNone)
-    If pvFindUnit <> 0 Then
-        If Not g_aUnits(g_aSymbols(pvFindUnit).Index).IsShared And Not g_aUnits(g_aSymbols(pvFindUnit).Index).IsPrefix Then
-            pvFindUnit = 0
+Public Function FindUnit(ByVal lName As Long) As Long
+    FindUnit = FindDeclared(lName, -1, ucsTypNone)
+    If FindUnit <> 0 Then
+        If Not g_aUnits(g_aSymbols(FindUnit).Index).IsShared And Not g_aUnits(g_aSymbols(FindUnit).Index).IsPrefix Then
+            FindUnit = 0
         End If
     End If
 End Function
@@ -805,7 +805,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
-            Case "applicationstartconstants", "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "logeventtypeconstants", "logmodeconstants", "varianttypeconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
+            Case "applicationstartconstants", "colorconstants", "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "logeventtypeconstants", "logmodeconstants", "varianttypeconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
                 ResolveType = ucsTypLong
             End Select
         End If

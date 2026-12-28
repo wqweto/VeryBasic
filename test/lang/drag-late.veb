@@ -1,0 +1,94 @@
+Import "std\Forms.veb"
+
+Private Const WM_MOUSEMOVE = &H200
+Private Const WM_LBUTTONDOWN = &H201
+Private Const WM_LBUTTONUP = &H202
+
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents picFrom As PictureBox
+    Public WithEvents lstTo As ListBox
+    Public WithEvents labTo As Label
+    Public Extra As Long
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Form.ScaleMode = vbPixels
+        Form.Move 0, 0, 6000, 4000
+        Set picFrom = Form.Controls.Add("VB.PictureBox", "picFrom")
+        picFrom.Move 10, 10, 50, 50
+        picFrom.Visible = True
+        Set lstTo = Form.Controls.Add("VB.ListBox", "lstTo")
+        lstTo.Move 100, 10, 80, 80
+        lstTo.Visible = True
+        Set labTo = Form.Controls.Add("VB.Label", "labTo")
+        labTo.Move 200, 10, 80, 80
+        labTo.Visible = True
+    End Sub
+
+    Public Function Twice(ByVal lValue As Long) As Long
+        Twice = 2 * lValue
+    End Function
+
+    Private Sub lstTo_DragOver(Source As Control, X As Single, Y As Single, State As Integer)
+        Console.WriteLine "lstTo_DragOver " & Source.Name & " " & State
+    End Sub
+
+    Private Sub lstTo_DragDrop(Source As Control, X As Single, Y As Single)
+        Console.WriteLine "lstTo_DragDrop " & Source.Name
+    End Sub
+
+    Private Sub labTo_DragDrop(Source As Control, X As Single, Y As Single)
+        Console.WriteLine "labTo_DragDrop " & Source.Name & " " & X & " " & Y
+    End Sub
+
+    Private Sub Form_DragOver(Source As Control, X As Single, Y As Single, State As Integer)
+        Console.WriteLine "Form_DragOver " & Source.Name & " " & State
+    End Sub
+
+    Private Sub picFrom_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Console.WriteLine "picFrom_MouseDown"
+        picFrom.Drag vbBeginDrag
+    End Sub
+End Class
+
+Public Sub ShowForm(ByVal frm As Form)
+    frm.Extra = 5
+    Console.WriteLine frm.Extra & " " & frm.Twice(21) & " " & frm.picFrom.Name & " " & frm.Name
+    On Error Resume Next
+    frm.Missing = 1
+    Console.WriteLine Err.Number
+End Sub
+
+Public Sub Move(ByVal frm As Form, ByVal wMsg As Long, ByVal lX As Long, ByVal lY As Long)
+    SendMessage frm.hWnd, wMsg, IIf(wMsg = WM_LBUTTONUP, 0, 1), lX + lY * &H10000
+End Sub
+
+Public Sub DragTo(ByVal oForm As frmMain, ByVal lX As Long, ByVal lY As Long)
+    SendMessage oForm.picFrom.hWnd, WM_LBUTTONDOWN, 1, &H50005
+    Move oForm, WM_MOUSEMOVE, lX, lY
+    Move oForm, WM_MOUSEMOVE, lX + 1, lY
+    Move oForm, WM_LBUTTONUP, lX + 1, lY
+End Sub
+
+Dim oForm As frmMain
+
+Set oForm = New frmMain
+oForm.Show
+ShowForm oForm
+DragTo oForm, 120, 40
+DragTo oForm, 210, 40
+oForm.picFrom.DragMode = vbAutomatic
+DragTo oForm, 120, 40
+Unload oForm

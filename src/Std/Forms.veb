@@ -406,6 +406,106 @@ Public Enum StartUpPositionConstants
     vbStartUpWindowsDefault = 3
 End Enum
 
+Public Enum PaletteModeConstants
+    vbPaletteModeHalftone = 0
+    vbPaletteModeUseZOrder = 1
+    vbPaletteModeCustom = 2
+    vbPaletteModeContainer = 3
+    vbPaletteModeNone = 4
+    vbPaletteModeObject = 5
+End Enum
+
+Public Enum DragModeConstants
+    vbManual = 0
+    vbAutomatic = 1
+End Enum
+
+Public Enum DragConstants
+    vbBeginDrag = 1
+    vbEndDrag = 2
+End Enum
+
+Public Enum DragOverConstants
+    vbEnter = 0
+    vbLeave = 1
+    vbOver = 2
+End Enum
+
+Public Enum FormArrangeConstants
+    vbCascade = 0
+    vbTileHorizontal = 1
+    vbTileVertical = 2
+    vbArrangeIcons = 3
+End Enum
+
+Public Enum PrinterObjectConstants
+    vbPRCMMonochrome = 1
+    vbPRCMColor = 2
+    vbPRDPSimplex = 1
+    vbPRDPHorizontal = 2
+    vbPRDPVertical = 3
+    vbPRORPortrait = 1
+    vbPRORLandscape = 2
+    vbPRPQDraft = -1
+    vbPRPQLow = -2
+    vbPRPQMedium = -3
+    vbPRPQHigh = -4
+    vbPRBNUpper = 1
+    vbPRBNLower = 2
+    vbPRBNMiddle = 3
+    vbPRBNManual = 4
+    vbPRBNEnvelope = 5
+    vbPRBNEnvManual = 6
+    vbPRBNAuto = 7
+    vbPRBNTractor = 8
+    vbPRBNSmallFmt = 9
+    vbPRBNLargeFmt = 10
+    vbPRBNLargeCapacity = 11
+    vbPRBNCassette = 14
+    vbPRPSLetter = 1
+    vbPRPSLetterSmall = 2
+    vbPRPSTabloid = 3
+    vbPRPSLedger = 4
+    vbPRPSLegal = 5
+    vbPRPSStatement = 6
+    vbPRPSExecutive = 7
+    vbPRPSA3 = 8
+    vbPRPSA4 = 9
+    vbPRPSA4Small = 10
+    vbPRPSA5 = 11
+    vbPRPSB4 = 12
+    vbPRPSB5 = 13
+    vbPRPSFolio = 14
+    vbPRPSQuarto = 15
+    vbPRPS10x14 = 16
+    vbPRPS11x17 = 17
+    vbPRPSNote = 18
+    vbPRPSEnv9 = 19
+    vbPRPSEnv10 = 20
+    vbPRPSEnv11 = 21
+    vbPRPSEnv12 = 22
+    vbPRPSEnv14 = 23
+    vbPRPSCSheet = 24
+    vbPRPSDSheet = 25
+    vbPRPSESheet = 26
+    vbPRPSEnvDL = 27
+    vbPRPSEnvC3 = 29
+    vbPRPSEnvC4 = 30
+    vbPRPSEnvC5 = 28
+    vbPRPSEnvC6 = 31
+    vbPRPSEnvC65 = 32
+    vbPRPSEnvB4 = 33
+    vbPRPSEnvB5 = 34
+    vbPRPSEnvB6 = 35
+    vbPRPSEnvItaly = 36
+    vbPRPSEnvMonarch = 37
+    vbPRPSEnvPersonal = 38
+    vbPRPSFanfoldUS = 39
+    vbPRPSFanfoldStdGerman = 40
+    vbPRPSFanfoldLglGerman = 41
+    vbPRPSUser = 256
+End Enum
+
 Public Enum SystemColorConstants
     vbScrollBars = &H80000000
     vbDesktop = &H80000001
@@ -417,6 +517,7 @@ Public Enum SystemColorConstants
     vbMenuText = &H80000007
     vbWindowText = &H80000008
     vbTitleBarText = &H80000009
+    vbActiveTitleBarText = &H80000009
     vbActiveBorder = &H8000000A
     vbInactiveBorder = &H8000000B
     vbApplicationWorkspace = &H8000000C
@@ -429,6 +530,7 @@ Public Enum SystemColorConstants
     vbGrayText = &H80000011
     vbButtonText = &H80000012
     vbInactiveCaptionText = &H80000013
+    vbInactiveTitleBarText = &H80000013
     vb3DHighlight = &H80000014
     vb3DDKShadow = &H80000015
     vb3DLight = &H80000016
@@ -549,7 +651,13 @@ Private Const MK_MBUTTON                    As Long = &H10
 Private Const SM_CXSCREEN                   As Long = 0
 Private Const SM_CYSCREEN                   As Long = 1
 '--- device capabilities
+Private Const GW_CHILD                      As Long = 5
+Private Const HORZRES                       As Long = 8
+Private Const VERTRES                       As Long = 10
 Private Const LOGPIXELSX                    As Long = 88
+Private Const LOGPIXELSY                    As Long = 90
+Private Const PHYSICALWIDTH                 As Long = 110
+Private Const PHYSICALHEIGHT                As Long = 111
 '--- stock objects
 Private Const NULL_BRUSH                    As Long = 5
 Private Const NULL_PEN                      As Long = 8
@@ -626,6 +734,8 @@ Private Const CBN_SELCHANGE                 As Long = 1
 Private Const CBN_DBLCLK                    As Long = 2
 Private Const CBN_EDITCHANGE                As Long = 5
 Private Const CBN_DROPDOWN                  As Long = 7
+Private Const CB_GETEDITSEL                 As Long = &H140
+Private Const CB_SETEDITSEL                 As Long = &H142
 Private Const CB_ADDSTRING                  As Long = &H143
 Private Const CB_DELETESTRING               As Long = &H144
 Private Const CB_GETCOUNT                   As Long = &H146
@@ -714,6 +824,19 @@ Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpP
 Private Declare Function CloseClipboard Lib "user32" () As Long
 Private Declare Function CombineRgn Lib "gdi32" (ByVal hDestRgn As LongPtr, ByVal hSrcRgn1 As LongPtr, ByVal hSrcRgn2 As LongPtr, ByVal nCombineMode As Long) As Long
 Private Declare Function CopyImage Lib "user32" (ByVal hImage As LongPtr, ByVal uType As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As LongPtr
+Private Declare Function AbortDocument Lib "gdi32" Alias "AbortDoc" (ByVal hDC As LongPtr) As Long
+Private Declare Function ClosePrinter Lib "winspool.drv" (ByVal hPrinter As LongPtr) As Long
+Private Declare Function CreateDC Lib "gdi32" Alias "CreateDCW" (ByVal pwszDriver As String, ByVal pwszDevice As String, ByVal pszPort As LongPtr, lpMode As Any) As LongPtr
+Private Declare Function DocumentProperties Lib "winspool.drv" Alias "DocumentPropertiesW" (ByVal hWnd As LongPtr, ByVal hPrinter As LongPtr, ByVal pDeviceName As String, lpOutput As Any, lpInput As Any, ByVal fMode As Long) As Long
+Private Declare Function EndDocument Lib "gdi32" Alias "EndDoc" (ByVal hDC As LongPtr) As Long
+Private Declare Function EndPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function GetProfileString Lib "kernel32" Alias "GetProfileStringW" (ByVal lpAppName As String, ByVal lpKeyName As LongPtr, ByVal lpDefault As String, ByVal lpReturned As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function GetWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal uCmd As Long) As LongPtr
+Private Declare Function OpenPrinter Lib "winspool.drv" Alias "OpenPrinterW" (ByVal pPrinterName As String, hPrinter As LongPtr, ByVal lpDefault As LongPtr) As Long
+Private Declare Function ResetDC Lib "gdi32" Alias "ResetDCW" (ByVal hDC As LongPtr, lpMode As Any) As LongPtr
+Private Declare Function StartDocument Lib "gdi32" Alias "StartDocW" (ByVal hDC As LongPtr, lpInfo As DOCINFO) As Long
+Private Declare Function StartPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function WindowFromPoint Lib "user32" (ByVal Point As Currency) As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
@@ -855,6 +978,14 @@ Private Type POINTAPI
     Y                   As Long
 End Type
 
+Private Type DOCINFO
+    cbSize              As Long
+    DocName             As LongPtr
+    Output              As LongPtr
+    DataType            As LongPtr
+    Flags               As Long
+End Type
+
 Private Type MSG
     hWnd                As LongPtr
     Message             As Long
@@ -982,6 +1113,7 @@ Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
 Private Const ERR_INVALID_PICTURE   As Long = 481
+Private Const ERR_PRINTER           As Long = 482
 
 Public Enum UcsControlKindEnum
     ucsCtkForm
@@ -989,6 +1121,7 @@ Public Enum UcsControlKindEnum
     ucsCtkNative
     ucsCtkGraphic
     ucsCtkHidden
+    ucsCtkPrinter
 End Enum
 
 Private Enum UcsFormStateEnum
@@ -1010,7 +1143,12 @@ Private m_cFonts                    As Collection
 Private m_cFontNames                As Collection
 Private m_oScreen                   As ScreenObject
 Private m_oClipboard                As ClipboardObject
+Private m_oPrinters                 As PrintersCollection
 Private m_cForms                    As Collection
+'--- the control that the user drags and the one under the mouse
+Private m_oDragged                  As ControlBase
+Private m_oDragOver                 As ControlBase
+Private m_uDragPoint                As POINTAPI
 '--- forms that were unloaded while one of their windows still handles a message
 Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
@@ -1038,6 +1176,13 @@ Public Property Get Clipboard() As ClipboardObject
         Set m_oClipboard = New ClipboardObject
     End If
     Set Clipboard = m_oClipboard
+End Property
+
+Public Property Get Printers() As PrintersCollection
+    If m_oPrinters Is Nothing Then
+        Set m_oPrinters = New PrintersCollection
+    End If
+    Set Printers = m_oPrinters
 End Property
 
 '--- the loaded ones
@@ -1483,13 +1628,13 @@ Private Function pvGetColor(ByVal lColor As Long) As Long
 End Function
 
 '--- fonts are shared and kept until the end of the program
-Private Function pvGetFontHandle(oFont As StdFont) As LongPtr
+Private Function pvGetFontHandle(oFont As StdFont, ByVal lDpi As Long) As LongPtr
     Dim sKey            As String
     Dim vElem           As Variant
     Dim sName           As String
     Dim lWeight         As Long
 
-    sKey = oFont.Name & "|" & oFont.Size & "|" & oFont.Weight & "|" & oFont.Italic & "|" & oFont.Underline & "|" & oFont.Strikethrough & "|" & oFont.Charset
+    sKey = lDpi & "|" & oFont.Name & "|" & oFont.Size & "|" & oFont.Weight & "|" & oFont.Italic & "|" & oFont.Underline & "|" & oFont.Strikethrough & "|" & oFont.Charset
     If m_cFonts Is Nothing Then
         Set m_cFonts = New Collection
     End If
@@ -1501,7 +1646,7 @@ Private Function pvGetFontHandle(oFont As StdFont) As LongPtr
     Next
     sName = oFont.Name
     lWeight = oFont.Weight
-    pvGetFontHandle = CreateFont(-CLng(oFont.Size * pvGetDpi() / 72), 0, 0, 0, lWeight, Abs(oFont.Italic), Abs(oFont.Underline), Abs(oFont.Strikethrough), oFont.Charset, 0, 0, 0, 0, sName)
+    pvGetFontHandle = CreateFont(-CLng(oFont.Size * lDpi / 72), 0, 0, 0, lWeight, Abs(oFont.Italic), Abs(oFont.Underline), Abs(oFont.Strikethrough), oFont.Charset, 0, 0, 0, 0, sName)
     m_cFonts.Add Array(sKey, pvGetFontHandle)
 End Function
 
@@ -1564,6 +1709,39 @@ Private Function pvHasPicture(oPicture As StdPicture) As Boolean
     If Not oPicture Is Nothing Then
         pvHasPicture = (oPicture.Handle <> 0)
     End If
+End Function
+
+Private Function pvGetScreen() As ScreenObject
+    Set pvGetScreen = Screen
+End Function
+
+Private Function pvGetClipboard() As ClipboardObject
+    Set pvGetClipboard = Clipboard
+End Function
+
+'--- without X and Y the menu is at the mouse
+Private Sub pvShowPopup(oBase As ControlBase, oMenu As Menu, ByVal lFlags As Long, X As Variant, Y As Variant)
+    Dim uPoint          As POINTAPI
+
+    Call GetCursorPos(uPoint)
+    If Not IsMissing(X) And Not IsMissing(Y) Then
+        uPoint.X = CLng(oBase.frToPixelsX(X - oBase.frGetScaleLeft()))
+        uPoint.Y = CLng(oBase.frToPixelsY(Y - oBase.frGetScaleTop()))
+        Call ClientToScreen(oBase.hWnd, uPoint)
+    End If
+    oMenu.frPopup oBase.hWnd, lFlags, uPoint.X, uPoint.Y
+End Sub
+
+'--- a value or the names of all values from [windows] or [devices], where printers are
+Private Function pvReadProfile(sSection As String, sName As String) As String
+    Const LNG_SIZE      As Long = 32000
+    Dim lpName          As LongPtr
+
+    If LenB(sName) <> 0 Then
+        lpName = StrPtr(sName)
+    End If
+    pvReadProfile = String$(LNG_SIZE, 0)
+    pvReadProfile = Left$(pvReadProfile, GetProfileString(sSection, lpName, vbNullString, StrPtr(pvReadProfile), LNG_SIZE))
 End Function
 
 '--- the size of a picture in pixels
@@ -1731,6 +1909,8 @@ Public Class ControlBase
     Public Event MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Public Event DragDrop(Source As Control, X As Single, Y As Single)
+    Public Event DragOver(Source As Control, X As Single, Y As Single, State As Integer)
     Public Event OLEDragDrop(Data As DataObject, Effect As Long, Button As Integer, Shift As Integer, X As Single, Y As Single)
 
     '--- the class and styles of the window that is going to be created
@@ -1779,6 +1959,13 @@ Public Class ControlBase
     Private m_bIsDefault                As Boolean
     Private m_eDropMode                 As OLEDropConstants
     Private m_eDragMode                 As OLEDragConstants
+    Private m_eDragStart                As DragModeConstants
+    Private m_oDragIcon                 As StdPicture
+    Private m_lHelpId                   As Long
+    Private m_lWhatsThisId              As Long
+    '--- pixels for an inch of paper
+    Private m_lDpiX                     As Long
+    Private m_lDpiY                     As Long
     Private m_sTag                      As String
     Private m_sToolTip                  As String
     Private m_bRightToLeft              As Boolean
@@ -2088,6 +2275,44 @@ Public Class ControlBase
         End If
     End Property
 
+    '--- vbAutomatic starts to drag with the left button, then the control has no events of the mouse
+    Public Property Get DragMode() As DragModeConstants
+        DragMode = m_eDragStart
+    End Property
+
+    Public Property Let DragMode(ByVal eValue As DragModeConstants)
+        m_eDragStart = eValue
+    End Property
+
+    Public Property Get DragIcon() As StdPicture
+        Set DragIcon = m_oDragIcon
+    End Property
+
+    Public Property Set DragIcon(ByVal oValue As StdPicture)
+        Set m_oDragIcon = oValue
+    End Property
+
+    Public Property Let DragIcon(ByVal oValue As StdPicture)
+        Set DragIcon = oValue
+    End Property
+
+    '--- only kept, there are no help files
+    Public Property Get HelpContextID() As Long
+        HelpContextID = m_lHelpId
+    End Property
+
+    Public Property Let HelpContextID(ByVal lValue As Long)
+        m_lHelpId = lValue
+    End Property
+
+    Public Property Get WhatsThisHelpID() As Long
+        WhatsThisHelpID = m_lWhatsThisId
+    End Property
+
+    Public Property Let WhatsThisHelpID(ByVal lValue As Long)
+        m_lWhatsThisId = lValue
+    End Property
+
     '--- nothing can be dragged out
     Public Property Get OLEDragMode() As OLEDragConstants
         OLEDragMode = m_eDragMode
@@ -2338,6 +2563,25 @@ Public Class ControlBase
     End Sub
 
     '--- a form is loaded as soon as something of it is used
+    Public Sub Drag(Optional ByVal Action As DragConstants = vbBeginDrag)
+        Select Case Action
+        Case vbBeginDrag
+            Set m_oDragged = Me
+            Set m_oDragOver = Nothing
+            Call SetCapture(frGetForm().hWnd)
+            Call GetCursorPos(m_uDragPoint)
+            pvTrackDrag WM_MOUSEMOVE
+        Case vbEndDrag
+            frEndDrag True
+        Case Else
+            frEndDrag False
+        End Select
+    End Sub
+
+    '--- nothing is dragged out to other programs
+    Public Sub OLEDrag()
+    End Sub
+
     Public Sub Use()
         If m_bNeedsLoad Then
             m_bNeedsLoad = False
@@ -2654,7 +2898,21 @@ Public Class ControlBase
     End Sub
 
     Friend Function frGetFont() As LongPtr
-        frGetFont = pvGetFontHandle(Font)
+        frGetFont = pvGetFontHandle(Font, pvGetResolution(True))
+    End Function
+
+    '--- of a printer
+    Friend Sub frSetResolution(ByVal lDpiX As Long, ByVal lDpiY As Long)
+        m_lDpiX = lDpiX
+        m_lDpiY = lDpiY
+        frScaleMode = m_eScaleMode
+    End Sub
+
+    Private Function pvGetResolution(ByVal bVertical As Boolean) As Long
+        pvGetResolution = IIf(bVertical, m_lDpiY, m_lDpiX)
+        If pvGetResolution = 0 Then
+            pvGetResolution = pvGetDpi()
+        End If
     End Function
 
     Private Sub pvChangeFrame()
@@ -2719,21 +2977,21 @@ Public Class ControlBase
         Case vbUser
             frGetFactor = IIf(bVertical, m_dblFactorY, m_dblFactorX)
         Case vbTwips
-            frGetFactor = pvGetDpi() / LNG_TWIPS_PER_INCH
+            frGetFactor = pvGetResolution(bVertical) / LNG_TWIPS_PER_INCH
         Case vbPoints
-            frGetFactor = pvGetDpi() / 72
+            frGetFactor = pvGetResolution(bVertical) / 72
         Case vbPixels
             frGetFactor = 1
         Case vbCharacters
-            frGetFactor = pvGetDpi() / IIf(bVertical, 6, 12)
+            frGetFactor = pvGetResolution(bVertical) / IIf(bVertical, 6, 12)
         Case vbInches
-            frGetFactor = pvGetDpi()
+            frGetFactor = pvGetResolution(bVertical)
         Case vbMillimeters
-            frGetFactor = pvGetDpi() / 25.4
+            frGetFactor = pvGetResolution(bVertical) / 25.4
         Case vbCentimeters
-            frGetFactor = pvGetDpi() / 2.54
+            frGetFactor = pvGetResolution(bVertical) / 2.54
         Case vbHimetric
-            frGetFactor = pvGetDpi() / LNG_HIMETRIC_PER_INCH
+            frGetFactor = pvGetResolution(bVertical) / LNG_HIMETRIC_PER_INCH
         Case Else
             frGetFactor = m_oContainer.frGetFactor(m_oContainer.frScaleMode, bVertical)
         End Select
@@ -2877,13 +3135,25 @@ Public Class ControlBase
                 frHandleMessage = 1
             End If
         Case WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK
-            If m_eKind = ucsCtkNative And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then
+            If Not m_oDragged Is Nothing Then
+                m_uDragPoint.X = pvGetLow(lParam)
+                m_uDragPoint.Y = pvGetHigh(lParam)
+                Call ClientToScreen(m_hWnd, m_uDragPoint)
+                pvTrackDrag wMsg
+                bHandled = True
+            ElseIf m_eKind = ucsCtkNative And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then
                 '--- the click of a button comes before MouseUp
                 frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
                 bHandled = True
             End If
-            If m_hWnd <> 0 Then
-                pvHandleMouse wMsg, wParam, lParam
+            If m_hWnd <> 0 And m_oDragged Is Nothing And Not (bHandled And m_eKind <> ucsCtkNative) Then
+                If pvStartsDrag(wMsg, lParam) Then
+                    bHandled = True
+                Else
+                    pvHandleMouse wMsg, wParam, lParam
+                    '--- the event can start to drag
+                    bHandled = bHandled Or Not m_oDragged Is Nothing
+                End If
             End If
         Case WM_CAPTURECHANGED
             Set m_oCapture = Nothing
@@ -3044,6 +3314,114 @@ Public Class ControlBase
         Call ClientToScreen(m_hWnd, uOrigin)
         uPoint.X = uPoint.X - uOrigin.X
         uPoint.Y = uPoint.Y - uOrigin.Y
+    End Sub
+
+    '--- the left button on a control that starts to drag by itself
+    Private Function pvStartsDrag(ByVal wMsg As Long, ByVal lParam As LongPtr) As Boolean
+        Dim oControl        As ControlBase
+
+        If wMsg = WM_LBUTTONDOWN Then
+            Set oControl = Me
+            If m_eKind <> ucsCtkNative Then
+                Set oControl = pvFindAt(pvGetLow(lParam), pvGetHigh(lParam))
+            End If
+            If oControl.DragMode = vbAutomatic Then
+                oControl.Drag
+                pvStartsDrag = True
+            End If
+        End If
+    End Function
+
+    '--- the mouse belongs to the form until its button is up
+    Private Sub pvTrackDrag(ByVal wMsg As Long)
+        Dim cyPoint         As Currency
+        Dim oTarget         As ControlBase
+
+        If m_oDragged.DragIcon Is Nothing Then
+            Call SetCursor(pvGetCursor(vbSizePointer, Nothing))
+        Else
+            Call SetCursor(pvGetCursor(vbCustom, m_oDragged.DragIcon))
+        End If
+        Call CopyMemory(cyPoint, m_uDragPoint, LenB(m_uDragPoint))
+        Set oTarget = pvFindControl(WindowFromPoint(cyPoint))
+        If Not oTarget Is Nothing Then
+            Set oTarget = oTarget.frFindAtMouse()
+        End If
+        If Not oTarget Is m_oDragOver Then
+            If Not m_oDragOver Is Nothing Then
+                m_oDragOver.frRaiseDrag vbLeave
+            End If
+            Set m_oDragOver = oTarget
+            If Not oTarget Is Nothing Then
+                oTarget.frRaiseDrag vbEnter
+            End If
+        ElseIf wMsg = WM_MOUSEMOVE And Not oTarget Is Nothing Then
+            oTarget.frRaiseDrag vbOver
+        End If
+        If wMsg = WM_LBUTTONUP Then
+            frEndDrag True
+        End If
+    End Sub
+
+    Friend Sub frEndDrag(ByVal bDrop As Boolean)
+        Dim oSource         As ControlBase
+        Dim oTarget         As ControlBase
+
+        If m_oDragged Is Nothing Then
+            Exit Sub
+        End If
+        Set oSource = m_oDragged
+        Set oTarget = m_oDragOver
+        Set m_oDragged = Nothing
+        Set m_oDragOver = Nothing
+        Call ReleaseCapture
+        If bDrop And Not oTarget Is Nothing Then
+            oTarget.frRaiseDrop oSource
+        End If
+    End Sub
+
+    Friend Function frFindAtMouse() As ControlBase
+        Dim uPoint          As POINTAPI
+
+        Set frFindAtMouse = Me
+        If m_eKind <> ucsCtkNative Then
+            uPoint = m_uDragPoint
+            pvToClient uPoint
+            Set frFindAtMouse = pvFindAt(uPoint.X, uPoint.Y)
+        End If
+    End Function
+
+    Friend Sub frRaiseDrag(ByVal eState As DragOverConstants)
+        Dim sngX            As Single
+        Dim sngY            As Single
+
+        If Not m_oDragged Is Nothing Then
+            pvGetMouse sngX, sngY
+            RaiseEvent DragOver(m_oDragged.frGetOwner(), sngX, sngY, CInt(eState))
+        End If
+    End Sub
+
+    Friend Sub frRaiseDrop(oSource As ControlBase)
+        Dim sngX            As Single
+        Dim sngY            As Single
+
+        pvGetMouse sngX, sngY
+        RaiseEvent DragDrop(oSource.frGetOwner(), sngX, sngY)
+    End Sub
+
+    '--- in the scale of the control
+    Private Sub pvGetMouse(sngX As Single, sngY As Single)
+        Dim uOrigin         As POINTAPI
+
+        If m_eKind = ucsCtkGraphic Then
+            Call ClientToScreen(m_oContainer.hWnd, uOrigin)
+            uOrigin.X = uOrigin.X + frLeft
+            uOrigin.Y = uOrigin.Y + frTopEdge
+        Else
+            Call ClientToScreen(m_hWnd, uOrigin)
+        End If
+        sngX = frFromPixelsX(m_uDragPoint.X - uOrigin.X) + m_dblScaleLeft
+        sngY = frFromPixelsY(m_uDragPoint.Y - uOrigin.Y) + m_dblScaleTop
     End Sub
 
     '--- a label or an image at this place, or this window
@@ -3590,6 +3968,10 @@ Public Class Surface
 
     Public Event Paint()
     Public Event Resize()
+    '--- of a printer: it is used for the first time, the page is needed, there is no more place on it
+    Public Event BaseOpen()
+    Public Event BaseDrawing()
+    Public Event BasePageEnd()
 
     '=========================================================================
     ' Constants and member variables
@@ -3627,7 +4009,12 @@ Public Class Surface
 
     '--- each window has one of its own, it does not have to be released
     Public Property Get hDC() As LongPtr
-        If m_bAutoRedraw Then
+        If Base.frKind = ucsCtkPrinter Then
+            If m_hDC = 0 Then
+                RaiseEvent BaseOpen
+            End If
+            hDC = m_hDC
+        ElseIf m_bAutoRedraw Then
             pvPrepareMemory
             hDC = m_hMemory
         Else
@@ -3834,6 +4221,18 @@ Public Class Surface
     ' Methods
     '=========================================================================
 
+    '--- of a printer
+    Friend Sub frSetDC(ByVal hNew As LongPtr)
+        m_hDC = hNew
+    End Sub
+
+    Private Function pvStartDrawing() As LongPtr
+        pvStartDrawing = hDC
+        If Base.frKind = ucsCtkPrinter Then
+            RaiseEvent BaseDrawing
+        End If
+    End Function
+
     '--- without arguments it is in twips again
     Public Sub Scale(Optional ByVal X1 As Variant, Optional ByVal Y1 As Variant, Optional ByVal X2 As Variant, Optional ByVal Y2 As Variant)
         Dim lWidth          As Long
@@ -3892,7 +4291,7 @@ Public Class Surface
         If Color = LNG_NO_COLOR Then
             Color = Base.ForeColor
         End If
-        hTarget = hDC
+        hTarget = pvStartDrawing()
         lLeft = CLng(pvGetX(X1))
         lTop = CLng(pvGetY(Y1))
         lRight = CLng(pvGetX(X2))
@@ -3938,7 +4337,7 @@ Public Class Surface
         If Color = LNG_NO_COLOR Then
             Color = Base.ForeColor
         End If
-        hTarget = hDC
+        hTarget = pvStartDrawing()
         If m_lDrawWidth = 1 And m_eDrawMode = vbCopyPen Then
             Call SetPixel(hTarget, CLng(pvGetX(X)), CLng(pvGetY(Y)), pvGetColor(Color))
         Else
@@ -3972,7 +4371,7 @@ Public Class Surface
         If Color = LNG_NO_COLOR Then
             Color = Base.ForeColor
         End If
-        hTarget = hDC
+        hTarget = pvStartDrawing()
         dblX = pvGetX(X)
         dblY = pvGetY(Y)
         dblRadiusX = Base.frToPixelsX(Radius)
@@ -4074,9 +4473,11 @@ Public Class Surface
         Dim lHeight         As Long
         Dim lSourceWidth    As Long
         Dim lSourceHeight   As Long
+        Dim hTarget         As LongPtr
 
-        lSourceWidth = pvGetPictureSize(Picture.Width)
-        lSourceHeight = pvGetPictureSize(Picture.Height)
+        hTarget = pvStartDrawing()
+        lSourceWidth = CLng(Picture.Width * Base.frGetFactor(vbHimetric, False))
+        lSourceHeight = CLng(Picture.Height * Base.frGetFactor(vbHimetric, True))
         If Not IsMissing(Width2) Then
             lSourceWidth = CLng(Base.frToPixelsX(Width2))
         End If
@@ -4091,7 +4492,7 @@ Public Class Surface
         If Not IsMissing(Height1) Then
             lHeight = CLng(Base.frToPixelsY(Height1))
         End If
-        pvDrawPicture hDC, Picture, CLng(pvGetX(X1)), CLng(pvGetY(Y1)), lWidth, lHeight, SourceLeft:=CLng(Base.frToPixelsX(X2)), SourceTop:=CLng(Base.frToPixelsY(Y2)), SourceWidth:=lSourceWidth, SourceHeight:=lSourceHeight, Operation:=Opcode
+        pvDrawPicture hTarget, Picture, CLng(pvGetX(X1)), CLng(pvGetY(Y1)), lWidth, lHeight, SourceLeft:=CLng(Base.frToPixelsX(X2)), SourceTop:=CLng(Base.frToPixelsY(Y2)), SourceWidth:=lSourceWidth, SourceHeight:=lSourceHeight, Operation:=Opcode
         pvEndDrawing
     End Sub
 
@@ -4179,7 +4580,12 @@ Public Class Surface
         Dim sLine           As String
         Dim bNext           As Boolean
 
-        hTarget = hDC
+        If Base.frKind = ucsCtkPrinter Then
+            If m_sngCurrentY + TextHeight("X") > ScaleTop + ScaleHeight Then
+                RaiseEvent BasePageEnd
+            End If
+        End If
+        hTarget = pvStartDrawing()
         hFont = SelectObject(hTarget, Base.frGetFont())
         Call SetTextColor(hTarget, pvGetColor(Base.ForeColor))
         Call SetBkColor(hTarget, pvGetColor(Base.BackColor))
@@ -4224,7 +4630,10 @@ Public Class Surface
         Dim lExStyle        As Long
 
         Base.Use
-        If Base.frHasWindow() Then
+        If Base.frKind = ucsCtkPrinter Then
+            lWidth = GetDeviceCaps(hDC, HORZRES)
+            lHeight = GetDeviceCaps(hDC, VERTRES)
+        ElseIf Base.frHasWindow() Then
             Call GetClientRect(Base.hWnd, uRect)
             lWidth = uRect.Right
             lHeight = uRect.Bottom
@@ -4399,6 +4808,7 @@ Public Class Form
     Private m_bKeyPreview               As Boolean
     Private m_lInTaskbar                As Long
     Private m_eStartUp                  As StartUpPositionConstants
+    Private m_ePaletteMode              As PaletteModeConstants
     Private m_eWindowState              As FormWindowStateConstants
     Private m_oIcon                     As StdPicture
     '--- the size of the inside, until there is a window
@@ -4465,6 +4875,28 @@ Public Class Form
 
     Public Property Let KeyPreview(ByVal bValue As Boolean)
         m_bKeyPreview = bValue
+    End Property
+
+    '--- the form of the program, the compiler uses it for members that are not here
+    Public Property Get [_Owner]() As Object
+        Set [_Owner] = pvBase.frGetOwner()
+    End Property
+
+    '--- only kept, there are no screens with a palette
+    Public Property Get PaletteMode() As PaletteModeConstants
+        PaletteMode = m_ePaletteMode
+    End Property
+
+    Public Property Let PaletteMode(ByVal eValue As PaletteModeConstants)
+        m_ePaletteMode = eValue
+    End Property
+
+    '--- a window with a title can always be moved
+    Public Property Get Moveable() As Boolean
+        Moveable = True
+    End Property
+
+    Public Property Let Moveable(ByVal bValue As Boolean)
     End Property
 
     '--- until it is set it depends on the border
@@ -4696,15 +5128,7 @@ Public Class Form
     End Sub
 
     Public Sub PopupMenu(ByVal Menu As Menu, Optional ByVal Flags As Long, Optional ByVal X As Variant, Optional ByVal Y As Variant, Optional ByVal DefaultMenu As Menu)
-        Dim uPoint          As POINTAPI
-
-        Call GetCursorPos(uPoint)
-        If Not IsMissing(X) And Not IsMissing(Y) Then
-            uPoint.X = CLng(pvBase.frToPixelsX(X - ScaleLeft))
-            uPoint.Y = CLng(pvBase.frToPixelsY(Y - ScaleTop))
-            Call ClientToScreen(hWnd, uPoint)
-        End If
-        Menu.frPopup hWnd, Flags, uPoint.X, uPoint.Y
+        pvShowPopup pvBase, Menu, Flags, X, Y
     End Sub
 
     Public Sub SetFocus()
@@ -5429,6 +5853,443 @@ Public Class ScreenObject
     End Property
 End Class
 
+'--- what the program draws goes to the default printer, or to one from Printers. The document starts with the first
+'--- drawing and ends with EndDoc
+Public Class Printer
+    Attribute VB_PredeclaredId = True
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const LNG_FIELDS            As Long = 72
+    Private Const LNG_ORIENTATION       As Long = 76
+    Private Const LNG_PAPER_SIZE        As Long = 78
+    Private Const LNG_PAPER_LENGTH      As Long = 80
+    Private Const LNG_PAPER_WIDTH       As Long = 82
+    Private Const LNG_SCALE             As Long = 84
+    Private Const LNG_COPIES            As Long = 86
+    Private Const LNG_PAPER_BIN         As Long = 88
+    Private Const LNG_QUALITY           As Long = 90
+    Private Const LNG_COLOR             As Long = 92
+    Private Const LNG_DUPLEX            As Long = 94
+
+    Private WithEvents Surface          As Surface
+    Attribute VB_Base = "Surface"
+    Private m_sDevice                   As String
+    Private m_sOutput                   As String
+    '--- the settings, a DEVMODE
+    Private m_baMode()                  As Byte
+    Private m_lModeSize                 As Long
+    Private m_bChanged                  As Boolean
+    Private m_hDC                       As LongPtr
+    Private m_bDocument                 As Boolean
+    Private m_bPage                     As Boolean
+    Private m_nPage                     As Integer
+    Private m_bTrackDefault             As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get DeviceName() As String
+        If LenB(m_sDevice) = 0 Then
+            m_sDevice = Split(pvReadProfile("windows", "device") & ",", ",")(0)
+        End If
+        DeviceName = m_sDevice
+    End Property
+
+    Public Property Get DriverName() As String
+        DriverName = Split(pvReadProfile("devices", DeviceName) & ",", ",")(0)
+    End Property
+
+    Public Property Get Port() As String
+        Port = Split(pvReadProfile("devices", DeviceName) & ",,", ",")(1)
+    End Property
+
+    '--- of the current document
+    Public Property Get Page() As Integer
+        Page = m_nPage
+    End Property
+
+    '--- a file that gets the document, for printers that ask for one
+    Public Property Get OutputFile() As String
+        OutputFile = m_sOutput
+    End Property
+
+    Public Property Let OutputFile(ByVal sValue As String)
+        m_sOutput = sValue
+    End Property
+
+    '--- of the whole sheet in twips
+
+    Public Property Get Width() As Long
+        Width = GetDeviceCaps(hDC, PHYSICALWIDTH) * TwipsPerPixelX
+    End Property
+
+    Public Property Let Width(ByVal lValue As Long)
+        PaperSize = vbPRPSUser
+        pvSetField LNG_PAPER_WIDTH, &H8, lValue / LNG_TWIPS_PER_INCH * 254
+    End Property
+
+    Public Property Get Height() As Long
+        Height = GetDeviceCaps(hDC, PHYSICALHEIGHT) * TwipsPerPixelY
+    End Property
+
+    Public Property Let Height(ByVal lValue As Long)
+        PaperSize = vbPRPSUser
+        pvSetField LNG_PAPER_LENGTH, &H4, lValue / LNG_TWIPS_PER_INCH * 254
+    End Property
+
+    Public Property Get TwipsPerPixelX() As Single
+        TwipsPerPixelX = LNG_TWIPS_PER_INCH / GetDeviceCaps(hDC, LOGPIXELSX)
+    End Property
+
+    Public Property Get TwipsPerPixelY() As Single
+        TwipsPerPixelY = LNG_TWIPS_PER_INCH / GetDeviceCaps(hDC, LOGPIXELSY)
+    End Property
+
+    Public Property Get FontCount() As Integer
+        FontCount = Screen.FontCount
+    End Property
+
+    '--- numbers start from 0
+    Public Property Get Fonts(ByVal Index As Integer) As String
+        Fonts = Screen.Fonts(Index)
+    End Property
+
+    Public Property Get Orientation() As Integer
+        Orientation = pvGetField(LNG_ORIENTATION)
+    End Property
+
+    Public Property Let Orientation(ByVal nValue As Integer)
+        pvSetField LNG_ORIENTATION, &H1, nValue
+    End Property
+
+    Public Property Get PaperSize() As Integer
+        PaperSize = pvGetField(LNG_PAPER_SIZE)
+    End Property
+
+    Public Property Let PaperSize(ByVal nValue As Integer)
+        pvSetField LNG_PAPER_SIZE, &H2, nValue
+    End Property
+
+    Public Property Get Zoom() As Long
+        Zoom = pvGetField(LNG_SCALE)
+    End Property
+
+    Public Property Let Zoom(ByVal lValue As Long)
+        pvSetField LNG_SCALE, &H10, lValue
+    End Property
+
+    Public Property Get Copies() As Integer
+        Copies = pvGetField(LNG_COPIES)
+    End Property
+
+    Public Property Let Copies(ByVal nValue As Integer)
+        pvSetField LNG_COPIES, &H100, nValue
+    End Property
+
+    Public Property Get PaperBin() As Integer
+        PaperBin = pvGetField(LNG_PAPER_BIN)
+    End Property
+
+    Public Property Let PaperBin(ByVal nValue As Integer)
+        pvSetField LNG_PAPER_BIN, &H200, nValue
+    End Property
+
+    Public Property Get PrintQuality() As Integer
+        PrintQuality = pvGetField(LNG_QUALITY)
+    End Property
+
+    Public Property Let PrintQuality(ByVal nValue As Integer)
+        pvSetField LNG_QUALITY, &H400, nValue
+    End Property
+
+    Public Property Get ColorMode() As Integer
+        ColorMode = pvGetField(LNG_COLOR)
+    End Property
+
+    Public Property Let ColorMode(ByVal nValue As Integer)
+        pvSetField LNG_COLOR, &H800, nValue
+    End Property
+
+    Public Property Get Duplex() As Integer
+        Duplex = pvGetField(LNG_DUPLEX)
+    End Property
+
+    Public Property Let Duplex(ByVal nValue As Integer)
+        pvSetField LNG_DUPLEX, &H1000, nValue
+    End Property
+
+    '--- only kept, the default printer is found once
+    Public Property Get TrackDefault() As Boolean
+        TrackDefault = m_bTrackDefault
+    End Property
+
+    Public Property Let TrackDefault(ByVal bValue As Boolean)
+        m_bTrackDefault = bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- also a page without anything on it
+    Public Sub NewPage()
+        pvStartPage
+        pvEndPage
+    End Sub
+
+    Public Sub EndDoc()
+        If m_bDocument Then
+            If m_bPage Then
+                pvEndPage
+            End If
+            Call EndDocument(m_hDC)
+            m_bDocument = False
+            m_nPage = 1
+        End If
+    End Sub
+
+    Public Sub KillDoc()
+        If m_bDocument Then
+            Call AbortDocument(m_hDC)
+            m_bDocument = False
+            m_bPage = False
+            m_nPage = 1
+        End If
+    End Sub
+
+    Friend Sub frInit(sDevice As String)
+        m_sDevice = sDevice
+    End Sub
+
+    Private Function pvBase() As ControlBase
+        Set pvBase = Surface
+    End Function
+
+    Private Sub pvRaiseError()
+        On Error GoTo 0
+        Err.Raise ERR_PRINTER, , "Printer error"
+    End Sub
+
+    Private Sub pvReadMode()
+        Dim hPrinter        As LongPtr
+
+        If m_lModeSize <> 0 Then
+            Exit Sub
+        End If
+        If LenB(DeviceName) <> 0 Then
+            If OpenPrinter(DeviceName, hPrinter, 0) <> 0 Then
+                m_lModeSize = DocumentProperties(0, hPrinter, DeviceName, ByVal 0&, ByVal 0&, 0)
+                If m_lModeSize > 0 Then
+                    ReDim m_baMode(0 To m_lModeSize - 1) As Byte
+                    Call DocumentProperties(0, hPrinter, DeviceName, m_baMode(0), ByVal 0&, 2)
+                End If
+                Call ClosePrinter(hPrinter)
+            End If
+        End If
+        If m_lModeSize <= 0 Then
+            m_lModeSize = 0
+            pvRaiseError
+        End If
+    End Sub
+
+    Private Function pvGetField(ByVal lOffset As Long) As Integer
+        pvReadMode
+        Call CopyMemory(pvGetField, m_baMode(lOffset), 2)
+    End Function
+
+    '--- a page that is started keeps the old settings
+    Private Sub pvSetField(ByVal lOffset As Long, ByVal lFlag As Long, ByVal nValue As Integer)
+        Dim lFields         As Long
+
+        pvReadMode
+        Call CopyMemory(lFields, m_baMode(LNG_FIELDS), 4)
+        lFields = lFields Or lFlag
+        Call CopyMemory(m_baMode(LNG_FIELDS), lFields, 4)
+        Call CopyMemory(m_baMode(lOffset), nValue, 2)
+        m_bChanged = True
+        pvUseMode
+    End Sub
+
+    Private Sub pvUseMode()
+        If m_bChanged And m_hDC <> 0 And Not m_bPage Then
+            Call ResetDC(m_hDC, m_baMode(0))
+            pvBase.frSetResolution GetDeviceCaps(m_hDC, LOGPIXELSX), GetDeviceCaps(m_hDC, LOGPIXELSY)
+            m_bChanged = False
+        End If
+    End Sub
+
+    Private Sub pvStartPage()
+        Dim uInfo           As DOCINFO
+        Dim sTitle          As String
+
+        If hDC <> 0 And Not m_bDocument Then
+            sTitle = App.Title
+            uInfo.cbSize = LenB(uInfo)
+            uInfo.DocName = StrPtr(sTitle)
+            If LenB(m_sOutput) <> 0 Then
+                uInfo.Output = StrPtr(m_sOutput)
+            End If
+            If StartDocument(m_hDC, uInfo) <= 0 Then
+                pvRaiseError
+            End If
+            m_bDocument = True
+        End If
+        If Not m_bPage Then
+            If StartPage(m_hDC) <= 0 Then
+                pvRaiseError
+            End If
+            m_bPage = True
+        End If
+    End Sub
+
+    Private Sub pvEndPage()
+        Call EndPage(m_hDC)
+        m_bPage = False
+        m_nPage = m_nPage + 1
+        CurrentX = ScaleLeft
+        CurrentY = ScaleTop
+        pvUseMode
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Surface_BaseOpen()
+        pvReadMode
+        m_hDC = CreateDC("WINSPOOL", DeviceName, 0, m_baMode(0))
+        If m_hDC = 0 Then
+            pvRaiseError
+        End If
+        m_bChanged = False
+        Surface.frSetDC m_hDC
+        pvBase.frSetResolution GetDeviceCaps(m_hDC, LOGPIXELSX), GetDeviceCaps(m_hDC, LOGPIXELSY)
+    End Sub
+
+    Private Sub Surface_BaseDrawing()
+        pvStartPage
+    End Sub
+
+    Private Sub Surface_BasePageEnd()
+        NewPage
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Surface = New Surface
+        pvBase.frInit ucsCtkPrinter, vbWhite, vbBlack
+        pvBase.frScaleMode = vbTwips
+        m_nPage = 1
+        m_bTrackDefault = True
+    End Sub
+
+    Private Sub Class_Terminate()
+        EndDoc
+        If m_hDC <> 0 Then
+            Call DeleteDC(m_hDC)
+        End If
+    End Sub
+End Class
+
+Public Class PrintersCollection
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    '--- numbers start from 0
+    Public Property Get Item(ByVal Index As Long) As Printer
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems.Item(Index + 1)
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Dim vElem           As Variant
+        Dim oPrinter        As Printer
+        Dim sName           As String
+
+        Set m_cItems = New Collection
+        For Each vElem In Split(pvReadProfile("devices", vbNullString), vbNullChar)
+            sName = vElem
+            If LenB(sName) <> 0 Then
+                Set oPrinter = New Printer
+                oPrinter.frInit sName
+                m_cItems.Add oPrinter
+            End If
+        Next
+    End Sub
+End Class
+
+'--- what VB6 has as VB.Global
+Public Class Global
+    Attribute VB_PredeclaredId = True
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Screen() As ScreenObject
+        Set Screen = pvGetScreen()
+    End Property
+
+    Public Property Get Clipboard() As ClipboardObject
+        Set Clipboard = pvGetClipboard()
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function LoadPicture(Optional ByVal FileName As Variant) As StdPicture
+        If IsMissing(FileName) Then
+            Set LoadPicture = VBA.LoadPicture()
+        Else
+            Set LoadPicture = VBA.LoadPicture(FileName)
+        End If
+    End Function
+
+    Public Function LoadResData(ByVal Id As Variant, ByVal Kind As Variant) As Variant
+        LoadResData = VBA.LoadResData(Id, Kind)
+    End Function
+
+    Public Function LoadResPicture(ByVal Id As Variant, ByVal Kind As Integer) As StdPicture
+        Set LoadResPicture = VBA.LoadResPicture(Id, Kind)
+    End Function
+
+    Public Function LoadResString(ByVal Id As Long) As String
+        LoadResString = VBA.LoadResString(Id)
+    End Function
+
+    Public Sub SavePicture(ByVal Picture As StdPicture, ByVal FileName As String)
+        VBA.SavePicture Picture, FileName
+    End Sub
+End Class
+
 Public Class ClipboardObject
     '=========================================================================
     ' Methods
@@ -5920,6 +6781,32 @@ Public Class AmbientProperties
         End If
     End Property
 
+    Public Property Get RightToLeft() As Boolean
+        If Not m_oControl.frContainer Is Nothing Then
+            RightToLeft = m_oControl.frContainer.RightToLeft
+        End If
+    End Property
+
+    Public Property Get ScaleUnits() As String
+        ScaleUnits = "Twip"
+    End Property
+
+    Public Property Get ShowGrabHandles() As Boolean
+    End Property
+
+    Public Property Get ShowHatching() As Boolean
+    End Property
+
+    Public Property Get SupportsMnemonics() As Boolean
+        SupportsMnemonics = True
+    End Property
+
+    Public Property Get TextAlign() As Integer
+    End Property
+
+    Public Property Get UIDead() As Boolean
+    End Property
+
     '=========================================================================
     ' Methods
     '=========================================================================
@@ -5964,6 +6851,7 @@ Public Class UserControl
     Private m_bCancel                   As Boolean
     Private WithEvents m_oTimer         As Timer
     Private m_cReads                    As Collection
+    Private m_ePaletteMode              As PaletteModeConstants
     Private m_eBackStyle                As BackFillStyleConstants
     Private m_oMaskPicture              As StdPicture
     Private m_clrMask                   As Long
@@ -5995,6 +6883,27 @@ Public Class UserControl
                 ParentControls.frAdd oElem
             Next
         End If
+    End Property
+
+    '--- what the form has placed on the control
+    Public Property Get ContainedControls() As ControlsCollection
+        Dim oElem           As ControlBase
+
+        Set ContainedControls = New ControlsCollection
+        For Each oElem In pvBase.frChildren
+            If Not oElem.frTop Is pvBase Then
+                ContainedControls.frAdd oElem.frGetOwner()
+            End If
+        Next
+    End Property
+
+    '--- only kept, there are no screens with a palette
+    Public Property Get PaletteMode() As PaletteModeConstants
+        PaletteMode = m_ePaletteMode
+    End Property
+
+    Public Property Let PaletteMode(ByVal eValue As PaletteModeConstants)
+        m_ePaletteMode = eValue
     End Property
 
     '--- the letters that give the event AccessKeyPress together with Alt
@@ -6130,6 +7039,10 @@ Public Class UserControl
             Set m_oBag = New PropertyBag
         End If
         m_oBag.WriteProperty sName, Value
+    End Sub
+
+    Public Sub PopupMenu(ByVal Menu As Menu, Optional ByVal Flags As Long, Optional ByVal X As Variant, Optional ByVal Y As Variant, Optional ByVal DefaultMenu As Menu)
+        pvShowPopup pvBase, Menu, Flags, X, Y
     End Sub
 
     '--- the file is read when the program waits for messages
@@ -6389,6 +7302,13 @@ Public Class Frame
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    Public Property Get ClipControls() As Boolean
+        ClipControls = True
+    End Property
+
+    Public Property Let ClipControls(ByVal bValue As Boolean)
+    End Property
 
     Public Property Get Caption() As String
         Attribute Caption.VB_UserMemId = 0
@@ -8265,6 +9185,7 @@ Public Class ComboBox
     Attribute VB_Base = "Base"
     Private m_oItems                    As cItemList
     Private m_eStyle                    As ComboBoxConstants
+    Private m_bLocked                   As Boolean
     Private m_bSorted                   As Boolean
     Private m_sText                     As String
 
@@ -8384,6 +9305,47 @@ Public Class ComboBox
         Call SendMessage(Base.hWnd, CB_SETTOPINDEX, nValue, 0)
     End Property
 
+    '--- the user cannot change the text, only select another item
+    Public Property Get Locked() As Boolean
+        Locked = m_bLocked
+    End Property
+
+    Public Property Let Locked(ByVal bValue As Boolean)
+        m_bLocked = bValue
+        If Base.frHasWindow() Then
+            pvLockText
+        End If
+    End Property
+
+    '--- from 0
+    Public Property Get SelStart() As Long
+        SelStart = SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0) And &HFFFF&
+    End Property
+
+    Public Property Let SelStart(ByVal lValue As Long)
+        pvSelect lValue, 0
+    End Property
+
+    Public Property Get SelLength() As Long
+        SelLength = (pvGetHigh(SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0)) And &HFFFF&) - SelStart
+    End Property
+
+    Public Property Let SelLength(ByVal lValue As Long)
+        pvSelect SelStart, lValue
+    End Property
+
+    Public Property Get SelText() As String
+        SelText = Mid$(Text, SelStart + 1, SelLength)
+    End Property
+
+    Public Property Let SelText(ByVal sValue As String)
+        Dim lFirst          As Long
+
+        lFirst = SelStart
+        Text = Left$(Text, lFirst) & sValue & Mid$(Text, lFirst + SelLength + 1)
+        pvSelect lFirst + Len(sValue), 0
+    End Property
+
     '=========================================================================
     ' Methods
     '=========================================================================
@@ -8398,6 +9360,19 @@ Public Class ComboBox
 
     Public Sub Clear()
         m_oItems.Clear
+    End Sub
+
+    Private Sub pvLockText()
+        Dim hEdit           As LongPtr
+
+        hEdit = GetWindow(Base.hWnd, GW_CHILD)
+        If hEdit <> 0 Then
+            Call SendMessage(hEdit, EM_SETREADONLY, Abs(m_bLocked), 0)
+        End If
+    End Sub
+
+    Private Sub pvSelect(ByVal lFirst As Long, ByVal lCount As Long)
+        Call SendMessage(Base.hWnd, CB_SETEDITSEL, 0, (lFirst And &H7FFF&) Or ((lFirst + lCount) And &H7FFF&) * &H10000)
     End Sub
 
     '=========================================================================
@@ -8419,6 +9394,9 @@ Public Class ComboBox
         m_oItems.Fill
         If m_eStyle <> vbComboDropdownList Then
             Base.frSetText m_sText
+        End If
+        If m_bLocked Then
+            pvLockText
         End If
         If m_eStyle <> vbComboSimple Then
             Call GetWindowRect(Base.hWnd, uRect)
@@ -8486,6 +9464,19 @@ Public Class ListBox
     Public Property Get Text() As String
         Attribute Text.VB_UserMemId = 0
         Text = m_oItems.Text(ListIndex)
+    End Property
+
+    '--- selects the item with this text, or none
+    Public Property Let Text(ByVal sValue As String)
+        Dim lIdx            As Long
+
+        For lIdx = 0 To m_oItems.Count - 1
+            If StrComp(m_oItems.Text(lIdx), sValue, vbTextCompare) = 0 Then
+                ListIndex = lIdx
+                Exit Property
+            End If
+        Next
+        ListIndex = -1
     End Property
 
     Public Property Get Sorted() As Boolean
