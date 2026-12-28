@@ -6,6 +6,7 @@
 ' the mouse. A test gives the answers in advance
 '
 '=========================================================================
+Import "Folders.veb"
 
 '=========================================================================
 ' API
@@ -149,6 +150,13 @@ Public Function AskFileName(ByVal hOwner As LongPtr, sTitle As String, sFile As 
         End If
     End If
     AskFileName = Left$(sBuffer, InStr(sBuffer, vbNullChar) - 1)
+End Function
+
+'--- empty if the user has changed their mind
+Public Function AskFolder(ByVal hOwner As LongPtr, sTitle As String, sFolder As String) As String
+    If Not pvTakeAnswer(AskFolder, sTitle) Then
+        AskFolder = PickFolder(hOwner, sTitle, sFolder)
+    End If
 End Function
 
 Public Function AskUser(sText As String, ByVal eButtons As VbMsgBoxStyle) As VbMsgBoxResult

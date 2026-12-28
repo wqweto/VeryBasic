@@ -26,8 +26,10 @@ End Type
 Private Const STR_COMMANDS          As String = _
     "&File" & vbLf & _
     ".&New|Ctrl+N|new" & vbLf & _
-    ".&Open...|Ctrl+O|open" & vbLf & _
+    ".&Open File...|Ctrl+O|open" & vbLf & _
+    ".Open &Folder...|Ctrl+Shift+O|openfolder" & vbLf & _
     ".&Close|Ctrl+F4|close" & vbLf & _
+    ".Close Fol&der||closefolder" & vbLf & _
     ".-" & vbLf & _
     ".&Save|Ctrl+S|save" & vbLf & _
     ".Save &As...||saveas" & vbLf & _
@@ -70,7 +72,7 @@ Private Const STR_COMMANDS          As String = _
     ".&Rename...|F2|rename" & vbLf & _
     "&View" & vbLf & _
     ".&Code|F7|code" & vbLf & _
-    ".&Files|Ctrl+R|files" & vbLf & _
+    ".E&xplorer|Ctrl+R|files" & vbLf & _
     ".&Immediate|Ctrl+G|immediate" & vbLf & _
     ".&Locals||locals" & vbLf & _
     ".&Module Variables||globals" & vbLf & _
@@ -110,9 +112,25 @@ Private Const STR_COMMANDS          As String = _
     ".Set &Next Statement|Ctrl+F9|next" & vbLf & _
     ".S&how Next Statement||shownext" & vbLf & _
     "&Help" & vbLf & _
-    ".&About VeryBasic||about"
+    ".&About VeryBasic||about" & vbLf
+'--- the menu of the explorer
+Private Const STR_EXPLORER          As String = _
+    "Explorer" & vbLf & _
+    ".&Open|*Enter|exopen" & vbLf & _
+    ".-" & vbLf & _
+    ".&New File...||exnew" & vbLf & _
+    ".New &Folder...||exfolder" & vbLf & _
+    ".-" & vbLf & _
+    ".Set as &Start File||exstart" & vbLf & _
+    ".Show in &Windows||exreveal" & vbLf & _
+    ".&Copy Path||excopy" & vbLf & _
+    ".-" & vbLf & _
+    ".&Rename...|*F2|exrename" & vbLf & _
+    ".&Delete|*Del|exdelete" & vbLf & _
+    ".-" & vbLf & _
+    ".R&efresh||exrefresh"
 '--- other keys for the same, as in Visual Studio
-Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break Ctrl+J=names F12=definition"
+Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break Ctrl+J=names F12=definition Ctrl+Shift+E=files"
 
 Private m_aMenus()                  As String
 Private m_aCommands()               As UcsCommand
@@ -132,7 +150,7 @@ Public Sub LoadCommands(aMenus() As String, aCommands() As UcsCommand)
     m_lCommands = 0
     ReDim m_aMenus(1 To 20) As String
     ReDim m_aCommands(1 To 200) As UcsCommand
-    For Each vElem In Split(STR_COMMANDS, vbLf)
+    For Each vElem In Split(STR_COMMANDS & STR_EXPLORER, vbLf)
         If Left$(vElem, 1) <> "." Then
             lMenus = lMenus + 1
             m_aMenus(lMenus) = vElem

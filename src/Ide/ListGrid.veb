@@ -7,6 +7,7 @@
 '
 '=========================================================================
 Import "std\Forms.veb"
+Import "Icons.veb"
 Import "Screens.veb"
 
 '=========================================================================
@@ -171,7 +172,7 @@ End Type
 Private Const STR_CLASS                 As String = "VeryBasicListGrid"
 Private Const LNG_INDENT                As Long = 14
 
-'--- Item is a number for the owner of the list, State 0 nothing inside, 1 closed, 2 open
+'--- Item is a number for the owner of the list, State 0 nothing inside, 1 closed, 2 open. Icon is a name in Icons.veb
 Public Type UcsGridRow
     Texts(0 To 3)       As String
     Level               As Long
@@ -180,7 +181,7 @@ Public Type UcsGridRow
     Tag                 As String
     Color               As Long
     CanEdit             As Boolean
-    HasIcon             As Boolean
+    Icon                As String
     IsBold              As Boolean
 End Type
 
@@ -284,6 +285,7 @@ Public Class ListGrid
     Public Event Chosen(ByVal Row As Long)
     '--- the rows inside have to be inserted, with Insert after this one
     Public Event Opening(ByVal Row As Long)
+    Public Event Closing(ByVal Row As Long)
     Public Event Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
     Public Event KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
     Public Event ContextMenu(ByVal Row As Long)
@@ -321,10 +323,33 @@ Public Class ListGrid
     Private m_bVisible                  As Boolean
     Private m_bFilling                  As Boolean
     Private m_lIndent                   As Long
+    '--- above a list with one column
+    Private m_sTitle                    As String
+    '--- one click is enough, so a double click does nothing more
+    Private m_bOpensAtOnce              As Boolean
 
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    Public Property Get OpensAtOnce() As Boolean
+        OpensAtOnce = m_bOpensAtOnce
+    End Property
+
+    Public Property Let OpensAtOnce(ByVal bValue As Boolean)
+        m_bOpensAtOnce = bValue
+    End Property
+
+    Public Property Get Title() As String
+        Title = m_sTitle
+    End Property
+
+    Public Property Let Title(sValue As String)
+        If m_sTitle <> sValue Then
+            m_sTitle = sValue
+            Redraw
+        End If
+    End Property
 
     Public Property Get hWnd() As LongPtr
         hWnd = m_hWnd
@@ -376,6 +401,20 @@ Public Class ListGrid
         If lRow >= 1 And lRow <= m_lRows Then
             State = m_aRows(lRow).State
         End If
+    End Property
+
+    Public Property Get Icon(ByVal lRow As Long) As String
+        If lRow >= 1 And lRow <= m_lRows Then
+            Icon = m_aRows(lRow).Icon
+        End If
+    End Property
+
+    Public Property Let Icon(ByVal lRow As Long, sValue As String)
+        m_aRows(lRow).Icon = sValue
+    End Property
+
+    Public Property Get IsBold(ByVal lRow As Long) As Boolean
+        IsBold = m_aRows(lRow).IsBold
     End Property
 
     Public Property Get Color(ByVal lRow As Long) As Long
@@ -459,6 +498,9 @@ Public Class ListGrid
         Call GetTextExtentPoint32(hDC, "Mg", 2, uSize)
         Call ReleaseDC(m_hWnd, hDC)
         m_lRowHeight = uSize.Y + 4
+        If m_lRowHeight < GetIconSize() + 2 Then
+            m_lRowHeight = GetIconSize() + 2
+        End If
     End Sub
 
     Public Sub Move(ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
@@ -589,7 +631,16 @@ Public Class ListGrid
             If lEnd > lRow + 1 Then
                 Remove lRow + 1, Count:=lEnd - lRow - 1
             End If
+            RaiseEvent Closing(lRow)
             Redraw
+        End If
+    End Sub
+
+    Public Sub Toggle(ByVal lRow As Long)
+        If State(lRow) = 1 Then
+            Expand lRow
+        Else
+            Collapse lRow
         End If
     End Sub
 
@@ -727,7 +778,7 @@ Public Class ListGrid
     '--- drawing
 
     Private Function pvGetHeaderHeight() As Long
-        If m_lColumns > 1 And Not m_bPopup Then
+        If (m_lColumns > 1 And Not m_bPopup) Or LenB(m_sTitle) <> 0 Then
             pvGetHeaderHeight = m_lRowHeight + 2
         End If
     End Function
@@ -806,7 +857,11 @@ Public Class ListGrid
     Private Sub pvDrawHeader()
         Dim lIdx            As Long
 
-        If m_lColumns > 1 And Not m_bPopup Then
+        If LenB(m_sTitle) <> 0 Then
+            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
+            Call SelectObject(m_hMemory, m_hBold)
+            pvDrawText m_sTitle, 4, 1, m_lWidth, &H505050
+        ElseIf m_lColumns > 1 And Not m_bPopup Then
             pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
             Call SelectObject(m_hMemory, m_hFont)
             For lIdx = 0 To m_lColumns - 1
@@ -835,6 +890,10 @@ Public Class ListGrid
             lLeft = 4 + .Level * m_lIndent + IIf(pvHasLevels(), m_lIndent, 0)
             If .State <> 0 Then
                 pvDrawSign lLeft - m_lIndent, lY, .State = 2, clrText
+            End If
+            If LenB(.Icon) <> 0 Then
+                DrawIcon m_hMemory, .Icon, lLeft, lY + (m_lRowHeight - GetIconSize()) \ 2
+                lLeft = lLeft + GetIconSize() + 4
             End If
             pvDrawText .Texts(0), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
             For lIdx = 1 To m_lColumns - 1
@@ -981,8 +1040,12 @@ Public Class ListGrid
         Case WM_KEYDOWN
             frHandleMessage = pvHandleKey(CLng(wParam))
         Case WM_CHAR
-            If wParam >= 32 And m_lRow > 0 Then
-                StartEdit m_lRow, Text:=ChrW$(CLng(wParam))
+            If wParam >= 32 And m_lRow > 0 And m_lRow <= m_lRows Then
+                If m_aRows(m_lRow).CanEdit Then
+                    StartEdit m_lRow, Text:=ChrW$(CLng(wParam))
+                Else
+                    pvSelectLetter LCase$(ChrW$(CLng(wParam)))
+                End If
             End If
         Case WM_VSCROLL
             pvHandleScroll CLng(wParam)
@@ -1038,6 +1101,20 @@ Public Class ListGrid
             pvHandleKey = False
         End Select
     End Function
+
+    '--- the next row that starts with it
+    Private Sub pvSelectLetter(sLetter As String)
+        Dim lIdx            As Long
+        Dim lRow            As Long
+
+        For lIdx = 0 To m_lRows - 1
+            lRow = (m_lRow + lIdx) Mod m_lRows + 1
+            If LCase$(Left$(m_aRows(lRow).Texts(0), 1)) = sLetter Then
+                pvSelect lRow
+                Exit For
+            End If
+        Next
+    End Sub
 
     Private Sub pvSelectParent()
         Dim lRow            As Long
@@ -1098,7 +1175,7 @@ Public Class ListGrid
             If lRow >= 1 And lRow <= m_lRows Then
                 If m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
                     StartEdit lRow
-                Else
+                ElseIf Not m_bOpensAtOnce Then
                     RaiseEvent Chosen(lRow)
                 End If
             End If
@@ -1128,11 +1205,7 @@ Public Class ListGrid
         pvSelect lRow
         If bLeft Then
             If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + m_lIndent Then
-                If m_aRows(lRow).State = 1 Then
-                    Expand lRow
-                Else
-                    Collapse lRow
-                End If
+                Toggle lRow
             Else
                 RaiseEvent Clicked(lRow)
             End If
@@ -1173,10 +1246,8 @@ Public Class ListGrid
         If (lHit And &HFFFF&) = 1 Then
             Call GetCursorPos(uPoint)
             Call ScreenToClient(m_hWnd, uPoint)
-            If pvFindBorder(uPoint.X, uPoint.Y) > 0 Then
-                Call SetCursor(LoadCursor(0, IDC_SIZEWE))
-                pvSetCursor = True
-            End If
+            Call SetCursor(LoadCursor(0, IIf(pvFindBorder(uPoint.X, uPoint.Y) > 0, IDC_SIZEWE, IDC_ARROW)))
+            pvSetCursor = True
         End If
     End Function
 End Class

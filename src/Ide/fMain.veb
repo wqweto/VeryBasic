@@ -3,8 +3,8 @@
 ' VeryBasic
 '
 ' Main window of the IDE: files, editors, menus and places of everything.
-' Running the program and its values are in fMainDebug.veb, tests in
-' fMainSteps.veb
+' Running the program and its values are in fMainDebug.veb, the tree of the
+' files in fMainExplorer.veb, tests in fMainSteps.veb
 '
 '=========================================================================
 Import "std\Forms.veb"
@@ -12,12 +12,15 @@ Import "std\ComctlLib.veb"
 Import "Commands.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
+Import "Folders.veb"
+Import "Icons.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
 Import "fMain.designer.veb"
 Import "Screens.veb"
 Import "fSettings.veb"
 Import "fMainDebug.veb"
+Import "fMainExplorer.veb"
 Import "fMainFind.veb"
 Import "fMainNames.veb"
 Import "fMainSteps.veb"
@@ -56,7 +59,7 @@ Class fMain
     Private Const STR_SECTION           As String = "Ide"
     Private Const STR_NEW_TEXT          As String = "Sub Main()" & vbCrLf & "    Console.WriteLine ""Hello""" & vbCrLf & "End Sub" & vbCrLf
     '--- buttons of the toolbar, a space for a gap
-    Private Const STR_TOOLS             As String = "new open save | undo redo | run break end | into over out | toggle"
+    Private Const STR_TOOLS             As String = "new open openfolder save saveall | undo redo | run break end restart | into over out | toggle"
     Private Const LNG_TOOL              As Long = 26
     Private Const LNG_GAP               As Long = 5
     Private Const LNG_STATUS            As Long = 22
@@ -81,7 +84,6 @@ Class fMain
     Private m_lFilesWidth               As Long
     Private m_lBottomHeight             As Long
     Private m_lValuesShare              As Long
-    Private m_lDrag                     As Long
     Private m_lTool                     As Long
     Private m_bPressed                  As Boolean
     Private m_bArranging                As Boolean
@@ -116,6 +118,9 @@ Class fMain
         Dim sName           As String
 
         sName = FindKeyCommand(GetKeyText(lKey, lShift))
+        If sName = "rename" And grdFiles.HasFocus Then
+            sName = "exrename"
+        End If
         If LenB(sName) <> 0 Then
             DoCommand sName
             HandleKey = True
@@ -152,8 +157,6 @@ Class fMain
             pvEditText sName
         Case "code"
             pvFocusEditor
-        Case "files"
-            grdFiles.SetFocus
         Case "nextfile"
             pvSelectDocument m_oDocs.Item(m_oDocs.IndexOf(m_oDoc) Mod m_oDocs.Count + 1)
         Case "gotoline"
@@ -166,16 +169,16 @@ Class fMain
             If AskSettings(Me, m_uSettings) Then
                 pvUseSettings
             End If
-        Case "startfile"
-            pvSetMain m_oDoc.File
         Case "arguments"
             AskText "Arguments for the program:", m_sArguments
         Case "about"
-            AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger.", vbInformation
+            AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger." & vbCrLf & vbCrLf & "Some icons by Yusuke Kamiyamane, licensed under a Creative Commons Attribution 3.0 License.", vbInformation
         Case Else
-            If Not pvDoNamesCommand(sName) Then
-                If Not pvDoFindCommand(sName) Then
-                    pvDoDebugCommand sName
+            If Not pvDoExplorerCommand(sName) Then
+                If Not pvDoNamesCommand(sName) Then
+                    If Not pvDoFindCommand(sName) Then
+                        pvDoDebugCommand sName
+                    End If
                 End If
             End If
         End Select
@@ -224,12 +227,35 @@ Class fMain
             IsReady = (m_eState = ucsSteRunning)
         Case "out", "next", "shownext", "stopat", "quickwatch"
             IsReady = (m_eState = ucsSteStopped)
+        Case "saveall"
+            IsReady = pvHasChanges()
+        Case "closefolder"
+            IsReady = (LenB(m_sFolder) <> 0)
+        Case Else
+            If Left$(sName, 2) = "ex" And sName <> "exit" Then
+                IsReady = pvIsExplorerReady(sName)
+            End If
         End Select
     End Function
 
-    '--- a file outside the program becomes the program
+    Private Function pvHasChanges() As Boolean
+        Dim oDoc            As Document
+
+        For Each oDoc In m_oDocs.Items
+            If oDoc.Edit.IsChanged Then
+                pvHasChanges = True
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- or a folder. A file outside the program becomes the program
     Public Sub OpenFile(ByVal sFile As String)
         sFile = GetFullName(sFile)
+        If IsFolder(sFile) Then
+            OpenFolder sFile
+            Exit Sub
+        End If
         If pvOpenDocument(sFile) Is Nothing Then
             AskUser "Cannot read " & sFile, vbExclamation
             Exit Sub
@@ -242,15 +268,32 @@ Class fMain
         pvAddRecent sFile
     End Sub
 
-    '--- a new file, or the program from the last time
+    '--- a new file, or the folder and the file from the last time
     Public Sub OpenLast()
-        If m_uSettings.IsLastOpened And m_cRecent.Count > 0 Then
-            If LenB(Dir$(m_cRecent.Item(1))) <> 0 Then
-                OpenFile m_cRecent.Item(1)
-                Exit Sub
+        Dim vElem           As Variant
+        Dim sFile           As String
+        Dim sFolder         As String
+
+        If m_uSettings.IsLastOpened Then
+            sFolder = GetSetting(STR_APP, STR_SECTION, "Folder", vbNullString)
+            For Each vElem In m_cRecent
+                If LenB(sFile) = 0 And IsOnDisk(CStr(vElem)) And Not IsFolder(CStr(vElem)) Then
+                    sFile = vElem
+                End If
+            Next
+            If LenB(sFolder) <> 0 And IsFolder(sFolder & "\") Then
+                OpenFolder sFolder
+                If Not IsInFolder(sFile, sFolder) Then
+                    sFile = vbNullString
+                End If
+            End If
+            If LenB(sFile) <> 0 Then
+                OpenFile sFile
             End If
         End If
-        DoCommand "new"
+        If m_oDocs.Count = 0 And LenB(m_sFolder) = 0 Then
+            DoCommand "new"
+        End If
     End Sub
 
     '--- the file with quotes around it and the arguments of the program. It stops at the first statement
@@ -269,17 +312,6 @@ Class fMain
         pvSendTexts
         pvShowTitle
     End Sub
-
-    Private Function pvIsProgramFile(sFile As String) As Boolean
-        Dim lIdx            As Long
-
-        For lIdx = 1 To grdFiles.RowCount
-            If grdFiles.Level(lIdx) = 0 And StrComp(grdFiles.Tag(lIdx), sFile, vbTextCompare) = 0 Then
-                pvIsProgramFile = True
-                Exit For
-            End If
-        Next
-    End Function
 
     '--- documents
 
@@ -316,6 +348,9 @@ Class fMain
 
         Set oDoc = m_oDocs.Find(sFile)
         If oDoc Is Nothing Then
+            If Not IsLibraryName(sFile) And Not IsTextFile(sFile) Then
+                Exit Function
+            End If
             aAnswer = m_oService.Ask("read", sFile)
             If aAnswer(0) <> "ok" Then
                 Exit Function
@@ -345,6 +380,9 @@ Class fMain
             End If
             If Not oOld Is Nothing Then
                 oOld.Edit.Show False
+            End If
+            If Not oDoc Is Nothing Then
+                pvRevealFile oDoc.File
             End If
         End If
         If Not oDoc Is Nothing Then
@@ -391,6 +429,7 @@ Class fMain
         oDoc.Edit.IsChanged = False
         oDoc.IsNew = False
         pvSaveDocument = True
+        pvShowTools
         If sFile <> sOld Then
             oDoc.File = sFile
             oDoc.Edit.IsReadOnly = False
@@ -547,7 +586,7 @@ Class fMain
                 uRow.Texts(2) = Fields(lField + 2)
                 uRow.Item = CLng(Fields(lField + 3))
                 uRow.Tag = GetFullName(Fields(lField + 1))
-                uRow.Color = IIf(Fields(lField) = "error", &HC0&, &H606060)
+                uRow.Icon = IIf(Fields(lField) = "error", "error", "warning")
                 grdErrors.Add uRow
             Next
         End If
@@ -580,71 +619,6 @@ Class fMain
         Next
     End Function
 
-    '--- open files of the tree stay open
-    Private Sub pvShowFiles(Fields() As String)
-        Dim cPaths          As Collection
-        Dim lRow            As Long
-        Dim lTop            As Long
-        Dim lIdx            As Long
-        Dim uRow            As UcsGridRow
-
-        Set cPaths = grdFiles.GetOpenPaths()
-        lRow = grdFiles.Row
-        lTop = grdFiles.TopRow
-        grdFiles.Clear
-        For lIdx = 2 To 1 + CLng(Fields(1))
-            '--- the library is always there
-            uRow.Tag = GetFullName(Fields(lIdx))
-            uRow.Texts(0) = GetFileTitle(uRow.Tag)
-            uRow.State = 1
-            uRow.Color = IIf(IsLibraryName(uRow.Tag), &H808080, 0)
-            If StrComp(uRow.Tag, m_sMain, vbTextCompare) = 0 Then
-                uRow.IsBold = True
-                grdFiles.Insert 1, uRow
-                uRow.IsBold = False
-            Else
-                grdFiles.Add uRow
-            End If
-        Next
-        grdFiles.OpenPaths cPaths
-        grdFiles.Row = lRow
-        grdFiles.TopRow = lTop
-    End Sub
-
-    '--- classes and procedures of a file, or the members of a class
-    Private Sub pvAddOutline(ByVal lRow As Long)
-        Dim aAnswer()       As String
-        Dim lIdx            As Long
-        Dim lField          As Long
-        Dim lInsert         As Long
-        Dim uRow            As UcsGridRow
-        Dim bInside         As Boolean
-        Dim sLast           As String
-
-        aAnswer = m_oService.Ask("outline", grdFiles.Tag(lRow))
-        If aAnswer(0) <> "ok" Then
-            Exit Sub
-        End If
-        lInsert = lRow
-        uRow.Level = grdFiles.Level(lRow) + 1
-        uRow.Tag = grdFiles.Tag(lRow)
-        bInside = (uRow.Level = 1)
-        For lIdx = 0 To CLng(aAnswer(1)) - 1
-            lField = 2 + lIdx * 5
-            If uRow.Level = 2 And aAnswer(lField) = "0" Then
-                bInside = (aAnswer(lField + 2) = grdFiles.Text(lRow) And aAnswer(lField + 1) = "class")
-            ElseIf bInside And CLng(aAnswer(lField)) = uRow.Level - 1 And aAnswer(lField + 2) <> sLast Then
-                sLast = aAnswer(lField + 2)
-                uRow.Texts(0) = sLast
-                uRow.Item = CLng(aAnswer(lField + 3))
-                uRow.State = Abs(aAnswer(lField + 1) = "class")
-                uRow.Color = IIf(aAnswer(lField + 1) = "class", &H800000, IIf(aAnswer(lField + 1) = "type" Or aAnswer(lField + 1) = "enum", &H808000, 0))
-                lInsert = lInsert + 1
-                grdFiles.Insert lInsert, uRow
-            End If
-        Next
-    End Sub
-
     '--- the window
 
     Private Sub pvCreateMenus()
@@ -658,6 +632,8 @@ Class fMain
             AddControl mnuTop(lIdx), "mnuTop", Index:=lIdx
             mnuTop(lIdx).Caption = m_aMenus(lIdx)
         Next
+        '--- the last one is only for the right button in the explorer
+        mnuTop(UBound(mnuTop)).Visible = False
         For lIdx = 1 To UBound(m_aCommands)
             Set mnuItem(lIdx) = New Menu
             AddControl mnuItem(lIdx), "mnuItem", mnuTop(m_aCommands(lIdx).Menu), Index:=lIdx
@@ -695,6 +671,9 @@ Class fMain
         lSplit = lWidth * m_lValuesShare \ 1000
         '--- files and editors
         grdFiles.Move 0, lTop, m_lFilesWidth, lBottom - lTop - LNG_GAP
+        picSplit(1).Move m_lFilesWidth, lTop, LNG_GAP, lBottom - lTop - LNG_GAP
+        picSplit(2).Move 0, lBottom - LNG_GAP, lWidth, LNG_GAP
+        picSplit(3).Move lSplit, lBottom, LNG_GAP, m_lBottomHeight
         If picNotice.Visible Then
             picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(30)
             picNotice.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), 30
@@ -822,86 +801,11 @@ Class fMain
                     picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), IIf(m_bPressed, &HE0C8A8, &HF8E8D8), BF
                     picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), &HD8A060, B
                 End If
-                pvDrawTool CStr(vElem), lX, IsReady(CStr(vElem))
+                DrawIcon picTools.hDC, CStr(vElem), InPixels(lX) + (InPixels(LNG_TOOL) - GetIconSize()) \ 2, InPixels(2) + (InPixels(LNG_TOOL) - GetIconSize()) \ 2, IsGray:=Not IsReady(CStr(vElem))
                 lX = lX + LNG_TOOL
             End If
         Next
-    End Sub
-
-    Private Sub pvDrawTool(sName As String, ByVal lX As Long, ByVal bReady As Boolean)
-        Dim clrTool         As Long
-        Dim lIdx            As Long
-
-        Select Case sName
-        Case "new", "open", "save"
-            pvDrawSign lX, "Wingdings", Mid$("21<", InStr("new opensave", sName) \ 4 + 1, 1), IIf(bReady, &H604020, &HB0B0B0)
-        Case "run", "break", "end"
-            clrTool = Array(&H309030, &HA05020, &H3030C0)(InStr("run  breakend  ", sName) \ 5)
-            pvDrawSign lX, "Webdings", Mid$("4;<", InStr("run  breakend  ", sName) \ 5 + 1, 1), IIf(bReady, clrTool, &HB0B0B0)
-        Case "toggle"
-            picTools.FillStyle = vbFSSolid
-            picTools.FillColor = IIf(bReady, &H3030C0, &HB0B0B0)
-            picTools.Circle (lX + 13, 15), 6, picTools.FillColor
-            picTools.FillStyle = vbFSTransparent
-        Case "undo", "redo"
-            clrTool = IIf(bReady, &HA05020, &HB0B0B0)
-            picTools.DrawWidth = 2
-            picTools.Line (lX + 7, 12)-(lX + 19, 12), clrTool
-            picTools.Line (lX + IIf(sName = "undo", 19, 7), 12)-(lX + IIf(sName = "undo", 19, 7), 20), clrTool
-            picTools.DrawWidth = 1
-            For lIdx = 0 To 4
-                If sName = "undo" Then
-                    picTools.Line (lX + 5 + lIdx, 12 - lIdx)-(lX + 5 + lIdx, 13 + lIdx), clrTool
-                Else
-                    picTools.Line (lX + 21 - lIdx, 12 - lIdx)-(lX + 21 - lIdx, 13 + lIdx), clrTool
-                End If
-            Next
-        Case "into", "over", "out"
-            pvDrawStep sName, lX, IIf(bReady, &HA05020, &HB0B0B0)
-        End Select
-    End Sub
-
-    Private Sub pvDrawSign(ByVal lX As Long, sFont As String, sSign As String, ByVal clrSign As Long)
-        picTools.Font.Name = sFont
-        picTools.Font.Charset = 2
-        picTools.Font.Size = 12
-        picTools.ForeColor = clrSign
-        picTools.CurrentX = lX + (LNG_TOOL - picTools.TextWidth(sSign)) \ 2
-        picTools.CurrentY = 2 + (LNG_TOOL - picTools.TextHeight(sSign)) \ 2
-        picTools.Print sSign;
-    End Sub
-
-    '--- a statement and an arrow into it, over it or out of it
-    Private Sub pvDrawStep(sName As String, ByVal lX As Long, ByVal clrStep As Long)
-        Dim lIdx            As Long
-        Dim lY              As Long
-
-        picTools.DrawWidth = 2
-        Select Case sName
-        Case "into"
-            picTools.Line (lX + 7, 22)-(lX + 19, 22), clrStep
-            picTools.Line (lX + 13, 7)-(lX + 13, 14), clrStep
-            lY = 18
-        Case "over"
-            picTools.Line (lX + 9, 22)-(lX + 16, 22), clrStep
-            picTools.Line (lX + 5, 15)-(lX + 5, 9), clrStep
-            picTools.Line (lX + 5, 9)-(lX + 19, 9), clrStep
-            picTools.Line (lX + 19, 9)-(lX + 19, 12), clrStep
-            lX = lX + 6
-            lY = 17
-        Case Else
-            picTools.Line (lX + 7, 22)-(lX + 19, 22), clrStep
-            picTools.Line (lX + 13, 11)-(lX + 13, 18), clrStep
-            lY = 7
-        End Select
-        picTools.DrawWidth = 1
-        For lIdx = 0 To 4
-            If sName = "out" Then
-                picTools.Line (lX + 13 - lIdx, lY + lIdx)-(lX + 14 + lIdx, lY + lIdx), clrStep
-            Else
-                picTools.Line (lX + 13 - lIdx, lY - lIdx)-(lX + 14 + lIdx, lY - lIdx), clrStep
-            End If
-        Next
+        picTools.Refresh
     End Sub
 
     Private Function pvFindTool(ByVal lPos As Long, sName As String) As Long
@@ -996,6 +900,7 @@ Class fMain
         For lIdx = 1 To m_cRecent.Count
             SaveSetting STR_APP, STR_SECTION, "File" & lIdx, m_cRecent.Item(lIdx)
         Next
+        SaveSetting STR_APP, STR_SECTION, "Folder", m_sFolder
         SaveSetting STR_APP, STR_SECTION, "Settings", PackSettings(m_uSettings)
         SaveSetting STR_APP, STR_SECTION, "Breakpoints", pvPackBreaks()
         lMaximized = Abs(WindowState = vbMaximized)
@@ -1066,6 +971,8 @@ Class fMain
 
     Private Sub Form_Unload(Cancel As Integer)
         pvSaveSettings
+        tmrWatch.Enabled = False
+        WatchFolder vbNullString
         m_bLoaded = False
         m_oService.Quit
         Set m_oDoc = Nothing
@@ -1076,50 +983,19 @@ Class fMain
     End Sub
 
     '--- the gaps between the panes can be moved
-    Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Private Sub picSplit_MouseMove(Index As Integer, Button As Integer, Shift As Integer, X As Single, Y As Single)
         If Button = vbLeftButton Then
-            m_lDrag = pvFindGap(X, Y)
-        End If
-    End Sub
-
-    Private Sub Form_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
-        Select Case IIf(m_lDrag <> 0, m_lDrag, pvFindGap(X, Y))
-        Case 1, 3
-            MousePointer = vbSizeWE
-        Case 2
-            MousePointer = vbSizeNS
-        Case Else
-            MousePointer = vbDefault
-        End Select
-        If m_lDrag <> 0 Then
-            Select Case m_lDrag
+            Select Case Index
             Case 1
-                m_lFilesWidth = X
+                m_lFilesWidth = picSplit(1).Left + X
             Case 2
-                m_lBottomHeight = ScaleHeight - InPixels(LNG_STATUS) - Y
+                m_lBottomHeight = ScaleHeight - InPixels(LNG_STATUS) - picSplit(2).Top - Y
             Case 3
-                m_lValuesShare = X * 1000 / ScaleWidth
+                m_lValuesShare = (picSplit(3).Left + X) * 1000 / ScaleWidth
             End Select
             pvArrange
         End If
     End Sub
-
-    Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
-        m_lDrag = 0
-    End Sub
-
-    Private Function pvFindGap(ByVal X As Single, ByVal Y As Single) As Long
-        Dim lBottom         As Long
-
-        lBottom = ScaleHeight - InPixels(LNG_STATUS) - m_lBottomHeight
-        If Y >= lBottom Then
-            pvFindGap = 3
-        ElseIf Y >= lBottom - LNG_GAP Then
-            pvFindGap = 2
-        Else
-            pvFindGap = 1
-        End If
-    End Function
 
     '--- what cannot be used now is gray
     Private Sub mnuTop_Click(Index As Integer)
@@ -1219,22 +1095,6 @@ Class fMain
         pvSendTexts
     End Sub
 
-    Private Sub grdFiles_Opening(ByVal Row As Long)
-        pvAddOutline Row
-    End Sub
-
-    Private Sub grdFiles_Clicked(ByVal Row As Long)
-        If grdFiles.Level(Row) > 0 Then
-            pvOpenDocument grdFiles.Tag(Row), Line:=grdFiles.Item(Row)
-        End If
-    End Sub
-
-    Private Sub grdFiles_Chosen(ByVal Row As Long)
-        If Row > 0 Then
-            pvOpenDocument grdFiles.Tag(Row), Line:=grdFiles.Item(Row)
-        End If
-    End Sub
-
     Private Sub grdErrors_Clicked(ByVal Row As Long)
         grdErrors_Chosen Row
     End Sub
@@ -1289,6 +1149,7 @@ Class fMain
         Set m_oService = New Service
         Set m_oDocs = New Documents
         Set m_cBreaks = New Collection
+        Set m_cProgram = New Collection
         Set m_cPlaces = New Collection
         Set m_cBack = New Collection
         Set m_cWatches = New Collection

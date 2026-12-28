@@ -1,0 +1,84 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Icons of the IDE. They are in ide.res, made by build\make-icons.ps1
+'
+'=========================================================================
+Import "Commands.veb"
+Import "Screens.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- for CreateIconFromResourceEx
+Private Const ICON_FORMAT_VERSION       As Long = &H30000
+'--- for DrawIconEx
+Private Const DI_NORMAL                 As Long = 3
+'--- types of resources
+Private Const RT_RCDATA                 As Long = 10
+
+Private Declare Function CreateIconFromResourceEx Lib "user32" (ByVal presbits As LongPtr, ByVal dwResSize As Long, ByVal fIcon As Long, ByVal dwVer As Long, ByVal cxDesired As Long, ByVal cyDesired As Long, ByVal Flags As Long) As LongPtr
+Private Declare Function DrawIconEx Lib "user32" (ByVal hDC As LongPtr, ByVal xLeft As Long, ByVal yTop As Long, ByVal hIcon As LongPtr, ByVal cxWidth As Long, ByVal cyWidth As Long, ByVal istepIfAniCur As Long, ByVal hbrFlickerFreeDraw As LongPtr, ByVal diFlags As Long) As Long
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_HEADER                As Long = 40
+
+'--- handles by name, they stay until the end of the IDE
+Private m_cIcons                    As Collection
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- in pixels. There are 3 sizes, others would not be sharp
+Public Function GetIconSize() As Long
+    Select Case InPixels(16)
+    Case Is < 24
+        GetIconSize = 16
+    Case Is < 32
+        GetIconSize = 24
+    Case Else
+        GetIconSize = 32
+    End Select
+End Function
+
+Public Sub DrawIcon(ByVal hDC As LongPtr, sName As String, ByVal lX As Long, ByVal lY As Long, Optional ByVal IsGray As Boolean)
+    Call DrawIconEx(hDC, lX, lY, pvGetIcon(sName, IsGray), GetIconSize(), GetIconSize(), 0, 0, DI_NORMAL)
+End Sub
+
+Private Function pvGetIcon(sName As String, ByVal bGray As Boolean) As LongPtr
+    Dim sKey            As String
+    Dim baIcon()        As Byte
+
+    If m_cIcons Is Nothing Then
+        Set m_cIcons = New Collection
+    End If
+    sKey = sName & IIf(bGray, "-", vbNullString)
+    If Not ContainsKey(m_cIcons, sKey) Then
+        baIcon = LoadResData(UCase$(sName) & GetIconSize(), RT_RCDATA)
+        If bGray Then
+            pvMakeGray baIcon
+        End If
+        m_cIcons.Add CreateIconFromResourceEx(VarPtr(baIcon(0)), UBound(baIcon) + 1, 1, ICON_FORMAT_VERSION, 0, 0, 0), sKey
+    End If
+    pvGetIcon = m_cIcons.Item(sKey)
+End Function
+
+'--- for what cannot be used now: light and half transparent
+Private Sub pvMakeGray(baIcon() As Byte)
+    Dim lIdx            As Long
+    Dim lGray           As Long
+
+    For lIdx = LNG_HEADER To LNG_HEADER + 4 * GetIconSize() * GetIconSize() - 1 Step 4
+        lGray = (baIcon(lIdx) * 11& + baIcon(lIdx + 1) * 59& + baIcon(lIdx + 2) * 30&) \ 100
+        baIcon(lIdx) = lGray
+        baIcon(lIdx + 1) = lGray
+        baIcon(lIdx + 2) = lGray
+        baIcon(lIdx + 3) = baIcon(lIdx + 3) * 2& \ 5
+    Next
+End Sub

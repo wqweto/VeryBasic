@@ -1,0 +1,390 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Folders on the disk for the explorer of the IDE
+'
+'=========================================================================
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const FILE_ATTRIBUTE_HIDDEN     As Long = &H2
+Private Const FILE_ATTRIBUTE_DIRECTORY  As Long = &H10
+Private Const INVALID_ATTRIBUTES        As Long = -1
+Private Const INVALID_HANDLE            As Long = -1
+Private Const WAIT_OBJECT_0             As Long = 0
+'--- for CreateFile
+Private Const GENERIC_READ              As Long = &H80000000
+Private Const FILE_SHARE_ALL            As Long = 7
+Private Const OPEN_EXISTING             As Long = 3
+'--- for FindFirstChangeNotification
+Private Const FILE_NOTIFY_CHANGE_FILE_NAME As Long = 1
+Private Const FILE_NOTIFY_CHANGE_DIR_NAME As Long = 2
+'--- for SHFileOperation
+Private Const FO_DELETE                 As Long = 3
+Private Const FOF_SILENT                As Long = &H4
+Private Const FOF_NOCONFIRMATION        As Long = &H10
+Private Const FOF_ALLOWUNDO             As Long = &H40
+Private Const FOF_NOERRORUI             As Long = &H400
+'--- for SHBrowseForFolder
+Private Const BIF_RETURNONLYFSDIRS      As Long = &H1
+Private Const BIF_NEWDIALOGSTYLE        As Long = &H40
+Private Const BFFM_INITIALIZED          As Long = 1
+Private Const BFFM_SETSELECTION         As Long = &H467
+'--- for ShellExecute
+Private Const SW_SHOWNORMAL             As Long = 1
+'--- for the dialog of Windows Vista and later
+Private Const CLSCTX_INPROC_SERVER      As Long = 1
+Private Const CC_STDCALL                As Long = 4
+Private Const FOS_PICKFOLDERS           As Long = &H20
+Private Const FOS_FORCEFILESYSTEM       As Long = &H40
+Private Const SIGDN_FILESYSPATH         As Long = &H80058000
+
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As String, pclsid As Any) As Long
+Private Declare Function CoCreateInstance Lib "ole32" (rclsid As Any, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As Any, ppv As LongPtr) As Long
+Private Declare Function CoInitialize Lib "ole32" (ByVal pvReserved As LongPtr) As Long
+Private Declare Sub CoTaskMemFree Lib "ole32" (ByVal pv As LongPtr)
+Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW" (ByVal lpPathName As String, ByVal lpSecurityAttributes As LongPtr) As Long
+Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As String, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+Private Declare Function FindClose Lib "kernel32" (ByVal hFindFile As LongPtr) As Long
+Private Declare Function FindCloseChangeNotification Lib "kernel32" (ByVal hChangeHandle As LongPtr) As Long
+Private Declare Function FindFirstChangeNotification Lib "kernel32" Alias "FindFirstChangeNotificationW" (ByVal lpPathName As String, ByVal bWatchSubtree As Long, ByVal dwNotifyFilter As Long) As LongPtr
+Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (ByVal lpFileName As String, lpFindFileData As WIN32_FIND_DATA) As LongPtr
+Private Declare Function FindNextChangeNotification Lib "kernel32" (ByVal hChangeHandle As LongPtr) As Long
+Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, lpFindFileData As WIN32_FIND_DATA) As Long
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As String) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function lstrcpyn Lib "kernel32" Alias "lstrcpynW" (ByVal lpString1 As LongPtr, ByVal lpString2 As LongPtr, ByVal iMaxLength As Long) As LongPtr
+Private Declare Function MoveFile Lib "kernel32" Alias "MoveFileW" (ByVal lpExistingFileName As String, ByVal lpNewFileName As String) As Long
+Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, lpBuffer As Any, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SHBrowseForFolder Lib "shell32" Alias "SHBrowseForFolderW" (lpbi As BROWSEINFO) As LongPtr
+Private Declare Function SHCreateItemFromParsingName Lib "shell32" (ByVal pszPath As String, ByVal pbc As LongPtr, riid As Any, ppv As LongPtr) As Long
+Private Declare Function ShellExecute Lib "shell32" Alias "ShellExecuteW" (ByVal hWnd As LongPtr, ByVal lpOperation As LongPtr, ByVal lpFile As String, ByVal lpParameters As String, ByVal lpDirectory As LongPtr, ByVal nShowCmd As Long) As LongPtr
+Private Declare Function SHFileOperation Lib "shell32" Alias "SHFileOperationW" (lpFileOp As SHFILEOPSTRUCT) As Long
+Private Declare Function SHGetPathFromIDList Lib "shell32" Alias "SHGetPathFromIDListW" (ByVal pidl As LongPtr, ByVal pszPath As LongPtr) As Long
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
+
+Private Type WIN32_FIND_DATA
+    dwFileAttributes    As Long
+    ftTimes(0 To 5)     As Long
+    nFileSizeHigh       As Long
+    nFileSizeLow        As Long
+    dwReserved0         As Long
+    dwReserved1         As Long
+    cFileName(0 To 259) As Integer
+    cAlternate(0 To 13) As Integer
+End Type
+
+'--- what comes after fFlags has another alignment in 32-bit programs and is not used
+Private Type SHFILEOPSTRUCT
+    hWnd                As LongPtr
+    wFunc               As Long
+    pFrom               As LongPtr
+    pTo                 As LongPtr
+    fFlags              As Long
+    Reserved(0 To 3)    As LongPtr
+End Type
+
+Private Type BROWSEINFO
+    hWndOwner           As LongPtr
+    pidlRoot            As LongPtr
+    pszDisplayName      As LongPtr
+    lpszTitle           As LongPtr
+    ulFlags             As Long
+    lpfn                As LongPtr
+    lParam              As LongPtr
+    iImage              As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_CLSID_DIALOG          As String = "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"
+Private Const STR_IID_DIALOG            As String = "{D57C7288-D4AD-4768-BE02-9D969532D960}"
+Private Const STR_IID_ITEM              As String = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
+Private Const LNG_MAX_PATH              As Long = 1024
+'--- places in the table of IFileOpenDialog and IShellItem
+Private Const LNG_RELEASE               As Long = 2
+Private Const LNG_SHOW                  As Long = 3
+Private Const LNG_GET_NAME              As Long = 5
+Private Const LNG_SET_OPTIONS           As Long = 9
+Private Const LNG_SET_FOLDER            As Long = 12
+Private Const LNG_SET_TITLE             As Long = 17
+Private Const LNG_GET_RESULT            As Long = 20
+
+Private m_hWatch                    As LongPtr
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Function IsFolder(sPath As String) As Boolean
+    Dim lAttributes     As Long
+
+    lAttributes = GetFileAttributes(sPath)
+    IsFolder = (lAttributes <> INVALID_ATTRIBUTES And (lAttributes And FILE_ATTRIBUTE_DIRECTORY) <> 0)
+End Function
+
+Public Function IsOnDisk(sPath As String) As Boolean
+    IsOnDisk = (GetFileAttributes(sPath) <> INVALID_ATTRIBUTES)
+End Function
+
+'--- a zero means that it is something else, unless it starts as a Unicode text
+Public Function IsTextFile(sFile As String) As Boolean
+    Dim hFile           As LongPtr
+    Dim baStart(0 To 4095) As Byte
+    Dim lRead           As Long
+    Dim lIdx            As Long
+
+    IsTextFile = True
+    hFile = CreateFile(sFile, GENERIC_READ, FILE_SHARE_ALL, 0, OPEN_EXISTING, 0, 0)
+    If hFile <> INVALID_HANDLE Then
+        Call ReadFile(hFile, baStart(0), 4096, lRead, 0)
+        Call CloseHandle(hFile)
+        If (baStart(0) = &HFF And baStart(1) = &HFE) Or (baStart(0) = &HFE And baStart(1) = &HFF) Then
+            Exit Function
+        End If
+        For lIdx = 0 To lRead - 1
+            If baStart(lIdx) = 0 Then
+                IsTextFile = False
+                Exit For
+            End If
+        Next
+    End If
+End Function
+
+Public Function GetParentFolder(sPath As String) As String
+    If InStrRev(sPath, "\") > 0 Then
+        GetParentFolder = Left$(sPath, InStrRev(sPath, "\") - 1)
+    End If
+End Function
+
+Public Function IsInFolder(sPath As String, sFolder As String) As Boolean
+    IsInFolder = (LenB(sFolder) <> 0 And StrComp(Left$(sPath, Len(sFolder) + 1), sFolder & "\", vbTextCompare) = 0)
+End Function
+
+'--- names in alphabetical order, first those of the folders with \ at the end
+Public Function ListFolder(sFolder As String) As Collection
+    Dim uData           As WIN32_FIND_DATA
+    Dim hFind           As LongPtr
+    Dim sName           As String
+    Dim aNames()        As String
+    Dim lNames          As Long
+    Dim lIdx            As Long
+
+    Set ListFolder = New Collection
+    hFind = FindFirstFile(sFolder & "\*", uData)
+    If hFind = INVALID_HANDLE Then
+        Exit Function
+    End If
+    ReDim aNames(1 To 64) As String
+    Do
+        sName = String$(260, 0)
+        sName = Left$(sName, lstrlen(lstrcpyn(StrPtr(sName), VarPtr(uData.cFileName(0)), 260)))
+        If Not pvIsExcluded(sName, uData.dwFileAttributes) Then
+            lNames = lNames + 1
+            If lNames > UBound(aNames) Then
+                ReDim Preserve aNames(1 To 2 * lNames) As String
+            End If
+            '--- the first letter puts folders before files
+            aNames(lNames) = IIf((uData.dwFileAttributes And FILE_ATTRIBUTE_DIRECTORY) <> 0, "1" & sName & "\", "2" & sName)
+        End If
+    Loop While FindNextFile(hFind, uData) <> 0
+    Call FindClose(hFind)
+    pvSort aNames, 1, lNames
+    For lIdx = 1 To lNames
+        ListFolder.Add Mid$(aNames(lIdx), 2)
+    Next
+End Function
+
+'--- what version control and Windows keep for themselves
+Private Function pvIsExcluded(sName As String, ByVal lAttributes As Long) As Boolean
+    Select Case LCase$(sName)
+    Case ".", "..", ".git", ".svn", ".hg", "cvs", "thumbs.db", "desktop.ini"
+        pvIsExcluded = True
+    Case Else
+        pvIsExcluded = ((lAttributes And FILE_ATTRIBUTE_HIDDEN) <> 0)
+    End Select
+End Function
+
+Private Sub pvSort(aNames() As String, ByVal lFirst As Long, ByVal lLast As Long)
+    Dim lLow            As Long
+    Dim lHigh           As Long
+    Dim sMiddle         As String
+    Dim sName           As String
+
+    If lFirst >= lLast Then
+        Exit Sub
+    End If
+    lLow = lFirst
+    lHigh = lLast
+    sMiddle = aNames((lFirst + lLast) \ 2)
+    Do While lLow <= lHigh
+        Do While StrComp(aNames(lLow), sMiddle, vbTextCompare) < 0
+            lLow = lLow + 1
+        Loop
+        Do While StrComp(aNames(lHigh), sMiddle, vbTextCompare) > 0
+            lHigh = lHigh - 1
+        Loop
+        If lLow <= lHigh Then
+            sName = aNames(lLow)
+            aNames(lLow) = aNames(lHigh)
+            aNames(lHigh) = sName
+            lLow = lLow + 1
+            lHigh = lHigh - 1
+        End If
+    Loop
+    pvSort aNames, lFirst, lHigh
+    pvSort aNames, lLow, lLast
+End Sub
+
+Public Function MakeFolder(sPath As String) As Boolean
+    MakeFolder = (CreateDirectory(sPath, 0) <> 0)
+End Function
+
+Public Function RenamePath(sOld As String, sNew As String) As Boolean
+    RenamePath = (MoveFile(sOld, sNew) <> 0)
+End Function
+
+Public Function DeletePath(ByVal hOwner As LongPtr, sPath As String, ByVal bRecycle As Boolean) As Boolean
+    Dim uInfo           As SHFILEOPSTRUCT
+    Dim sFrom           As String
+
+    sFrom = sPath & vbNullChar & vbNullChar
+    uInfo.hWnd = hOwner
+    uInfo.wFunc = FO_DELETE
+    uInfo.pFrom = StrPtr(sFrom)
+    uInfo.fFlags = FOF_SILENT Or FOF_NOCONFIRMATION Or FOF_NOERRORUI Or IIf(bRecycle, FOF_ALLOWUNDO, 0)
+    If SHFileOperation(uInfo) = 0 Then
+        DeletePath = Not IsOnDisk(sPath)
+    End If
+End Function
+
+'--- a window of Windows with the file selected
+Public Sub ShowInWindows(ByVal hOwner As LongPtr, sPath As String)
+    Call ShellExecute(hOwner, 0, "explorer.exe", "/select,""" & sPath & """", 0, SW_SHOWNORMAL)
+End Sub
+
+'--- changes of the folder and everything in it. An empty name ends that
+Public Sub WatchFolder(sFolder As String)
+    If m_hWatch <> 0 Then
+        Call FindCloseChangeNotification(m_hWatch)
+        m_hWatch = 0
+    End If
+    If LenB(sFolder) <> 0 Then
+        m_hWatch = FindFirstChangeNotification(sFolder & "\", 1, FILE_NOTIFY_CHANGE_FILE_NAME Or FILE_NOTIFY_CHANGE_DIR_NAME)
+        If m_hWatch = INVALID_HANDLE Then
+            m_hWatch = 0
+        End If
+    End If
+End Sub
+
+'--- True if files have come or gone since the last time
+Public Function HasFolderChanged() As Boolean
+    If m_hWatch <> 0 Then
+        Do While WaitForSingleObject(m_hWatch, 0) = WAIT_OBJECT_0
+            HasFolderChanged = True
+            If FindNextChangeNotification(m_hWatch) = 0 Then
+                Exit Do
+            End If
+        Loop
+    End If
+End Function
+
+'--- the dialog. Empty if the user has changed their mind
+
+Public Function PickFolder(ByVal hOwner As LongPtr, sTitle As String, sFolder As String) As String
+    Dim aClass(0 To 3)  As Long
+    Dim aDialog(0 To 3) As Long
+    Dim pDialog         As LongPtr
+    Dim pItem           As LongPtr
+    Dim lpName          As LongPtr
+
+    Call CoInitialize(0)
+    Call CLSIDFromString(STR_CLSID_DIALOG, aClass(0))
+    Call CLSIDFromString(STR_IID_DIALOG, aDialog(0))
+    If CoCreateInstance(aClass(0), 0, CLSCTX_INPROC_SERVER, aDialog(0), pDialog) < 0 Then
+        '--- Windows XP
+        PickFolder = pvBrowseFolder(hOwner, sTitle, sFolder)
+        Exit Function
+    End If
+    pvInvoke pDialog, LNG_SET_OPTIONS, FOS_PICKFOLDERS Or FOS_FORCEFILESYSTEM
+    pvInvoke pDialog, LNG_SET_TITLE, StrPtr(sTitle)
+    Call CLSIDFromString(STR_IID_ITEM, aClass(0))
+    If LenB(sFolder) <> 0 Then
+        If SHCreateItemFromParsingName(sFolder, 0, aClass(0), pItem) >= 0 Then
+            pvInvoke pDialog, LNG_SET_FOLDER, pItem
+            pvInvoke pItem, LNG_RELEASE
+            pItem = 0
+        End If
+    End If
+    If pvInvoke(pDialog, LNG_SHOW, hOwner) >= 0 Then
+        If pvInvoke(pDialog, LNG_GET_RESULT, VarPtr(pItem)) >= 0 Then
+            If pvInvoke(pItem, LNG_GET_NAME, SIGDN_FILESYSPATH, VarPtr(lpName)) >= 0 Then
+                PickFolder = String$(lstrlen(lpName), 0)
+                Call lstrcpyn(StrPtr(PickFolder), lpName, Len(PickFolder) + 1)
+                Call CoTaskMemFree(lpName)
+            End If
+            pvInvoke pItem, LNG_RELEASE
+        End If
+    End If
+    pvInvoke pDialog, LNG_RELEASE
+End Function
+
+'--- a method by its place in the table of the interface
+Private Function pvInvoke(ByVal pObject As LongPtr, ByVal lMethod As Long, ParamArray Args() As Variant) As Long
+    Dim aTypes(0 To 3)  As Integer
+    Dim aPlaces(0 To 3) As LongPtr
+    Dim vArgs           As Variant
+    Dim lIdx            As Long
+    Dim lPointer        As LongPtr
+    Dim vResult         As Variant
+
+    vArgs = Args
+    For lIdx = 0 To UBound(vArgs)
+        aTypes(lIdx) = VarType(vArgs(lIdx))
+        aPlaces(lIdx) = VarPtr(vArgs(lIdx))
+    Next
+    If DispCallFunc(pObject, lMethod * LenB(lPointer), CC_STDCALL, vbLong, UBound(vArgs) + 1, aTypes(0), aPlaces(0), vResult) >= 0 Then
+        pvInvoke = vResult
+    Else
+        pvInvoke = -1
+    End If
+End Function
+
+Private Function pvBrowseFolder(ByVal hOwner As LongPtr, sTitle As String, sFolder As String) As String
+    Dim uInfo           As BROWSEINFO
+    Dim lpItem          As LongPtr
+    Dim sPath           As String
+
+    uInfo.hWndOwner = hOwner
+    uInfo.lpszTitle = StrPtr(sTitle)
+    uInfo.ulFlags = BIF_RETURNONLYFSDIRS Or BIF_NEWDIALOGSTYLE
+    uInfo.lpfn = pvGetAddress(AddressOf pvBrowseProc)
+    uInfo.lParam = StrPtr(sFolder)
+    lpItem = SHBrowseForFolder(uInfo)
+    If lpItem <> 0 Then
+        sPath = String$(LNG_MAX_PATH, 0)
+        If SHGetPathFromIDList(lpItem, StrPtr(sPath)) <> 0 Then
+            pvBrowseFolder = Left$(sPath, InStr(sPath, vbNullChar) - 1)
+        End If
+        Call CoTaskMemFree(lpItem)
+    End If
+End Function
+
+Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
+    pvGetAddress = lpProc
+End Function
+
+'--- the folder that is open now is selected
+Private Function pvBrowseProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal lParam As LongPtr, ByVal lpData As LongPtr) As Long
+    If wMsg = BFFM_INITIALIZED And lpData <> 0 Then
+        Call SendMessage(hWnd, BFFM_SETSELECTION, 1, lpData)
+    End If
+End Function

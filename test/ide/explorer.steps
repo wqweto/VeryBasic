@@ -1,0 +1,120 @@
+> answer .
+> do openfolder
+  asks: Open Folder
+> answer shop
+> do exfolder
+  asks: Name of the new folder:
+> answer shop
+> do openfolder
+  asks: Open Folder
+> show files
+  nothing
+> answer Prices.veb
+> do exnew
+  asks: Name of the new file:
+> type Public Function GetPrice() As Long
+> key Enter
+> type GetPrice = 5
+> key Enter
+> type End Function
+> do save
+> answer main.veb
+> do exnew
+  asks: Name of the new file:
+> type Import "Prices.veb"
+> key Enter
+> type Sub Main()
+> key Enter
+> type Debug.Print GetPrice()
+> key Enter
+> type End Sub
+> do save
+> show files
+  *+ main.veb
+   + Prices.veb
+   + Other Files of the Program
+> do exstart
+> show title
+  main.veb - VeryBasic
+> show files
+  *+ main.veb
+   + Prices.veb
+   + Other Files of the Program
+> expand files 1
+> expand files 3
+> show files
+  *- main.veb
+       Main
+   - Prices.veb
+       GetPrice
+   + Other Files of the Program
+> pick files 4
+> show place
+  Prices.veb, Ln 1, Col 1
+> pick files 1
+> answer parts
+> do exfolder
+  asks: Name of the new folder:
+> show files
+  *+ parts
+   - main.veb
+       Main
+   - Prices.veb
+       GetPrice
+   + Other Files of the Program
+> pick files 4
+> answer Costs.veb
+> do exrename
+  asks: New name of Prices.veb:
+> show tabs
+  > Costs.veb | main.veb
+> show files
+   + parts
+  *+ Costs.veb
+   - main.veb
+       Main
+   + Other Files of the Program
+> show errors
+     Cannot read 'Prices.veb' | main.veb | 1
+     'GetPrice' is not declared | main.veb | 3
+> tab 2
+> line 1 Import "Costs.veb"
+> wait
+> show errors
+  nothing
+> answer notes.txt
+> do exnew
+  asks: Name of the new file:
+> do close
+> show files
+   + parts
+   + Costs.veb
+  *- main.veb
+       Main
+     notes.txt
+   + Other Files of the Program
+> pick files 5
+> show tabs
+  Costs.veb | main.veb * | > notes.txt
+> answer no
+> do exdelete
+  asks: Move notes.txt to the Recycle Bin?
+> answer yes
+> do exdelete
+  asks: Move notes.txt to the Recycle Bin?
+> show files
+   + parts
+   + Costs.veb
+   - main.veb
+       Main
+   + Other Files of the Program
+> do closefolder
+> show files
+     Open Folder...
+   - main.veb
+       Main
+   + Costs.veb
+   + Console.veb
+   + App.veb
+  asks: Save the changes in main.veb?
+  asks: Save the changes in notes.txt?

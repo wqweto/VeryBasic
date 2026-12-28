@@ -79,14 +79,21 @@ End Function
 
 Public Sub RunSteps(oMain As fMain, sFile As String)
     Dim lFile           As Long
+    Dim sText           As String
+    Dim vElem           As Variant
     Dim sLine           As String
     Dim bRunning        As Boolean
 
     AddAnswer vbNullString
     lFile = FreeFile
     Open sFile For Input As #lFile
-    Do While Not EOF(lFile) And Forms.Count > 0
-        Line Input #lFile, sLine
+    sText = Input$(LOF(lFile), #lFile)
+    Close #lFile
+    For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
+        If Forms.Count = 0 Then
+            Exit For
+        End If
+        sLine = vElem
         If Left$(sLine, 2) = "> " Then
             Console.WriteLine sLine
             pvDoStep oMain, Mid$(sLine, 3)
@@ -98,8 +105,7 @@ Public Sub RunSteps(oMain As fMain, sFile As String)
             End If
             HandleMessages oMain, UntilIdle:=True, WhileRunning:=bRunning
         End If
-    Loop
-    Close #lFile
+    Next
     If Forms.Count > 0 Then
         '--- answers that nobody asked for must not save anything
         ClearAnswers
@@ -114,6 +120,7 @@ Private Sub pvDoStep(oMain As fMain, sStep As String)
     Dim sRest           As String
     Dim sngStart        As Single
     Dim lIdx            As Long
+    Dim lKey            As Long
 
     sCommand = Split(sStep & " ", " ")(0)
     sRest = Mid$(sStep, Len(sCommand) + 2)
@@ -129,6 +136,10 @@ Private Sub pvDoStep(oMain As fMain, sStep As String)
         Loop
     Case "type"
         For lIdx = 1 To Len(sRest)
+            lKey = Asc(UCase$(Mid$(sRest, lIdx, 1)))
+            If Chr$(lKey) Like "[ A-Z0-9]" Then
+                Call SendMessage(GetFocus(), WM_KEYDOWN, lKey, 0)
+            End If
             Call SendMessage(GetFocus(), WM_CHAR, AscW(Mid$(sRest, lIdx, 1)), 0)
         Next
     Case "key"

@@ -1710,7 +1710,10 @@ Public Class CodeEdit
         Case vbKeyTab
             pvIndent bSelect
         Case Else
-            pvHandleKey = bControl And pvHandleControl(lKey)
+            pvHandleKey = False
+            If bControl Then
+                pvHandleKey = pvHandleControl(lKey)
+            End If
         End Select
     End Function
 
@@ -2148,10 +2151,8 @@ Public Class CodeEdit
         If (lHit And &HFFFF&) = 1 Then
             Call GetCursorPos(uPoint)
             Call ScreenToClient(m_hWnd, uPoint)
-            If uPoint.X < m_lMargin - 4 Then
-                Call SetCursor(LoadCursor(0, IDC_ARROW))
-                pvSetCursor = True
-            End If
+            Call SetCursor(LoadCursor(0, IIf(uPoint.X < m_lMargin - 4, IDC_ARROW, IDC_IBEAM)))
+            pvSetCursor = True
         End If
     End Function
 

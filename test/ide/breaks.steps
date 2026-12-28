@@ -45,7 +45,8 @@
 > show tabs
   values.veb | > Program1.veb
 > show files
-   + Program1.veb
+     Open Folder...
+  *+ Program1.veb
    + Console.veb
    + App.veb
 > type x

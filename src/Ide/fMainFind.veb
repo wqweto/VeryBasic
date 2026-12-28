@@ -10,6 +10,7 @@ Import "std\Forms.veb"
 Import "std\ComctlLib.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
+Import "Folders.veb"
 Import "ListGrid.veb"
 Import "Screens.veb"
 Import "Service.veb"
@@ -200,7 +201,6 @@ Partial Class fMain
     '--- in the files of the program, and in those that are open
     Private Sub pvFindInFiles()
         Dim cFiles          As Collection
-        Dim lIdx            As Long
         Dim oDoc            As Document
         Dim vElem           As Variant
 
@@ -208,9 +208,9 @@ Partial Class fMain
             Exit Sub
         End If
         Set cFiles = New Collection
-        For lIdx = 1 To grdFiles.RowCount
-            If grdFiles.Level(lIdx) = 0 And Not IsLibraryName(grdFiles.Tag(lIdx)) Then
-                cFiles.Add grdFiles.Tag(lIdx), LCase$(grdFiles.Tag(lIdx))
+        For Each vElem In m_cProgram
+            If Not IsLibraryName(CStr(vElem)) Then
+                cFiles.Add vElem, LCase$(vElem)
             End If
         Next
         For Each oDoc In m_oDocs.Items
@@ -318,7 +318,8 @@ Partial Class fMain
         Screen.MousePointer = vbDefault
         pvShowOutput sOutput
         pvShowStatus IIf(bOk, "Imported", "Imported with errors")
-        If LenB(Dir$(sFolder & "\main.veb")) <> 0 Then
+        If IsOnDisk(sFolder & "\main.veb") Then
+            OpenFolder sFolder
             OpenFile sFolder & "\main.veb"
         End If
     End Sub

@@ -1,0 +1,645 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the explorer: the tree with the open folder, what is
+' in its files, and the commands for files and folders
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "CodeEdit.veb"
+Import "Commands.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "Folders.veb"
+Import "ListGrid.veb"
+Import "Service.veb"
+Import "fMainDebug.veb"
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- what a row of the explorer is, in Item. Members of a file have their line there
+Private Enum UcsPlaceEnum
+    ucsPlcFile = 0
+    ucsPlcFolder = -1
+    ucsPlcOthers = -2
+    ucsPlcOpen = -3
+End Enum
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvIsSource(sFile As String) As Boolean
+    pvIsSource = (LCase$(Right$(sFile, 4)) = ".veb")
+End Function
+
+Private Function pvGetFileIcon(sFile As String) As String
+    Dim sName           As String
+
+    sName = LCase$(sFile)
+    If IsLibraryName(sFile) Then
+        pvGetFileIcon = "library"
+    ElseIf Right$(sName, 13) = ".designer.veb" Then
+        pvGetFileIcon = "form"
+    Else
+        Select Case Mid$(sName, InStrRev(sName, ".") + 1)
+        Case "veb", "bas", "cls", "vbp", "vbg"
+            pvGetFileIcon = "program"
+        Case "frm", "ctl", "pag", "dob"
+            pvGetFileIcon = "form"
+        Case "txt", "md", "log", "ini", "xml", "json", "ps1", "cmd", "bat", "c", "h", "test"
+            pvGetFileIcon = "text"
+        Case "ico", "cur", "bmp", "gif", "jpg", "jpeg", "png"
+            pvGetFileIcon = "image"
+        Case Else
+            pvGetFileIcon = "new"
+        End Select
+    End If
+End Function
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- without \ at the end, empty if only files are open
+    Private m_sFolder                   As String
+    '--- files of the program that the compiler has found
+    Private m_cProgram                  As Collection
+    '--- the user has chosen the start file, so opening others does not change it
+    Private m_bChosenStart              As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- main.veb of the folder becomes the program
+    Public Sub OpenFolder(ByVal sFolder As String)
+        Dim oDoc            As Document
+        Dim cEmpty          As Collection
+
+        sFolder = GetFullName(sFolder)
+        If Right$(sFolder, 1) = "\" Then
+            sFolder = Left$(sFolder, Len(sFolder) - 1)
+        End If
+        If Not IsFolder(sFolder & "\") Then
+            AskUser "Cannot open " & sFolder, vbExclamation
+            Exit Sub
+        End If
+        '--- the new file from the start of the IDE is not needed
+        Set cEmpty = New Collection
+        For Each oDoc In m_oDocs.Items
+            If oDoc.IsNew And Not oDoc.Edit.IsChanged Then
+                cEmpty.Add oDoc
+            End If
+        Next
+        For Each oDoc In cEmpty
+            pvCloseDocument oDoc
+        Next
+        m_sFolder = sFolder
+        m_bChosenStart = False
+        If m_eState = ucsSteEdit Then
+            If IsOnDisk(sFolder & "\main.veb") Then
+                pvSetMain sFolder & "\main.veb"
+            ElseIf Not IsInFolder(m_sMain, sFolder) And m_oDocs.Find(m_sMain) Is Nothing Then
+                pvForgetMain
+            End If
+        End If
+        WatchFolder sFolder
+        tmrWatch.Enabled = Not m_bTest
+        pvAddRecent sFolder
+        pvFillExplorer
+        If m_oDoc Is Nothing Then
+            grdFiles.SetFocus
+        End If
+        pvShowTools
+    End Sub
+
+    Private Sub pvCloseFolder()
+        m_sFolder = vbNullString
+        WatchFolder vbNullString
+        tmrWatch.Enabled = False
+        pvFillExplorer
+    End Sub
+
+    Private Function pvDoExplorerCommand(sName As String) As Boolean
+        Dim lRow            As Long
+        Dim sPath           As String
+
+        pvDoExplorerCommand = True
+        lRow = grdFiles.Row
+        sPath = grdFiles.Tag(lRow)
+        Select Case sName
+        Case "openfolder"
+            sPath = m_sFolder
+            If LenB(sPath) = 0 And Not m_oDoc Is Nothing Then
+                If Not m_oDoc.IsNew And Not IsLibraryName(m_oDoc.File) Then
+                    sPath = GetParentFolder(m_oDoc.File)
+                End If
+            End If
+            sPath = AskFolder(hWnd, "Open Folder", sPath)
+            If LenB(sPath) <> 0 Then
+                OpenFolder sPath
+            End If
+        Case "closefolder"
+            pvCloseFolder
+        Case "files"
+            grdFiles.SetFocus
+        Case "startfile"
+            pvChooseStart m_oDoc.File
+        Case "exopen"
+            grdFiles.Choose lRow
+        Case "exnew"
+            pvCreateFile pvGetTargetFolder(lRow)
+        Case "exfolder"
+            pvCreateFolder pvGetTargetFolder(lRow)
+        Case "exstart"
+            pvChooseStart sPath
+        Case "exreveal"
+            ShowInWindows hWnd, sPath
+        Case "excopy"
+            SetClipboardText sPath
+        Case "exrename"
+            pvRenameFile sPath
+        Case "exdelete"
+            pvDeleteFile sPath
+        Case "exrefresh"
+            pvFillExplorer
+        Case Else
+            pvDoExplorerCommand = False
+        End Select
+    End Function
+
+    Private Function pvIsExplorerReady(sName As String) As Boolean
+        Dim lRow            As Long
+        Dim bPath           As Boolean
+
+        lRow = grdFiles.Row
+        bPath = (lRow > 0 And grdFiles.Item(lRow) >= ucsPlcFolder And Not IsLibraryName(grdFiles.Tag(lRow)))
+        Select Case sName
+        Case "exopen"
+            pvIsExplorerReady = (lRow > 0)
+        Case "exnew", "exfolder"
+            pvIsExplorerReady = (LenB(m_sFolder) <> 0)
+        Case "exstart"
+            pvIsExplorerReady = bPath And pvIsSource(grdFiles.Tag(lRow)) And m_eState = ucsSteEdit
+        Case "exrename", "exdelete"
+            pvIsExplorerReady = bPath And m_eState = ucsSteEdit
+        Case "exreveal", "excopy"
+            pvIsExplorerReady = bPath
+        Case Else
+            pvIsExplorerReady = True
+        End Select
+    End Function
+
+    '--- the tree
+
+    Private Sub pvShowFiles(Fields() As String)
+        Dim lIdx            As Long
+
+        Set m_cProgram = New Collection
+        If LenB(m_sMain) <> 0 Then
+            For lIdx = 2 To 1 + CLng(Fields(1))
+                m_cProgram.Add GetFullName(Fields(lIdx)), LCase$(GetFullName(Fields(lIdx)))
+            Next
+        End If
+        pvFillExplorer
+    End Sub
+
+    Private Function pvIsProgramFile(sFile As String) As Boolean
+        pvIsProgramFile = ContainsKey(m_cProgram, LCase$(sFile))
+    End Function
+
+    '--- what is open stays open
+    Private Sub pvFillExplorer()
+        Dim cOpen           As Collection
+        Dim sSelected       As String
+        Dim lTop            As Long
+        Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+
+        Set cOpen = New Collection
+        For lIdx = 1 To grdFiles.RowCount
+            If grdFiles.State(lIdx) = 2 And Not ContainsKey(cOpen, pvGetRowKey(lIdx)) Then
+                cOpen.Add 1, pvGetRowKey(lIdx)
+            End If
+        Next
+        sSelected = pvGetRowKey(grdFiles.Row)
+        lTop = grdFiles.TopRow
+        grdFiles.StartFill
+        grdFiles.Title = IIf(LenB(m_sFolder) <> 0, UCase$(GetFileTitle(m_sFolder)), "EXPLORER")
+        If LenB(m_sFolder) = 0 Then
+            uRow.Texts(0) = "Open Folder..."
+            uRow.Icon = "openfolder"
+            uRow.Item = ucsPlcOpen
+            uRow.Color = &HC06000
+            grdFiles.Add uRow
+            pvAddProgramFiles 0
+        Else
+            pvAddFolder 0, m_sFolder
+            uRow.Texts(0) = "Other Files of the Program"
+            uRow.Icon = "libraries"
+            uRow.Item = ucsPlcOthers
+            uRow.State = 1
+            If m_cProgram.Count > 0 Then
+                grdFiles.Add uRow
+            End If
+        End If
+        lIdx = 1
+        Do While lIdx <= grdFiles.RowCount
+            If grdFiles.State(lIdx) = 1 Then
+                If ContainsKey(cOpen, pvGetRowKey(lIdx)) Then
+                    grdFiles.Expand lIdx
+                End If
+            End If
+            lIdx = lIdx + 1
+        Loop
+        grdFiles.EndFill
+        For lIdx = 1 To grdFiles.RowCount
+            If pvGetRowKey(lIdx) = sSelected Then
+                grdFiles.Row = lIdx
+                Exit For
+            End If
+        Next
+        If grdFiles.Row = 0 And Not m_oDoc Is Nothing Then
+            pvRevealFile m_oDoc.File
+        End If
+        grdFiles.TopRow = lTop
+    End Sub
+
+    '--- names of members are after the file
+    Private Function pvGetRowKey(ByVal lRow As Long) As String
+        If lRow > 0 And lRow <= grdFiles.RowCount Then
+            pvGetRowKey = LCase$(grdFiles.Tag(lRow)) & "|" & IIf(grdFiles.Item(lRow) = ucsPlcFile Or grdFiles.Item(lRow) = ucsPlcFolder, vbNullString, grdFiles.Text(lRow))
+        End If
+    End Function
+
+    '--- after this row, or everything if it is 0
+    Private Sub pvAddFolder(ByVal lRow As Long, sFolder As String)
+        Dim vElem           As Variant
+        Dim uRow            As UcsGridRow
+        Dim lLevel          As Long
+
+        If lRow > 0 Then
+            lLevel = grdFiles.Level(lRow) + 1
+        End If
+        For Each vElem In ListFolder(sFolder)
+            If Right$(vElem, 1) = "\" Then
+                uRow.Texts(0) = Left$(vElem, Len(vElem) - 1)
+                uRow.Tag = sFolder & "\" & uRow.Texts(0)
+                uRow.Item = ucsPlcFolder
+                uRow.Icon = "folder"
+                uRow.State = 1
+                uRow.Color = 0
+                uRow.IsBold = False
+            Else
+                pvMakeFileRow sFolder & "\" & vElem, uRow
+            End If
+            uRow.Level = lLevel
+            lRow = lRow + 1
+            grdFiles.Insert lRow, uRow
+        Next
+    End Sub
+
+    Private Sub pvMakeFileRow(ByVal sFile As String, uRow As UcsGridRow)
+        uRow.Texts(0) = GetFileTitle(sFile)
+        uRow.Tag = sFile
+        uRow.Item = ucsPlcFile
+        uRow.Icon = pvGetFileIcon(sFile)
+        uRow.State = Abs(pvIsSource(sFile))
+        uRow.Color = IIf(IsLibraryName(sFile), &H808080, IIf(pvHasErrors(sFile), &HC0&, 0))
+        uRow.IsBold = (StrComp(sFile, m_sMain, vbTextCompare) = 0)
+    End Sub
+
+    Private Function pvHasErrors(sFile As String) As Boolean
+        Dim lIdx            As Long
+
+        For lIdx = 1 To grdErrors.RowCount
+            If grdErrors.Icon(lIdx) = "error" And StrComp(grdErrors.Tag(lIdx), sFile, vbTextCompare) = 0 Then
+                pvHasErrors = True
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- those that are not in the folder, the first one is the start file
+    Private Sub pvAddProgramFiles(ByVal lRow As Long)
+        Dim lFirst          As Long
+        Dim lLevel          As Long
+        Dim vElem           As Variant
+        Dim uRow            As UcsGridRow
+
+        If lRow > 0 Then
+            lLevel = grdFiles.Level(lRow) + 1
+        Else
+            lRow = grdFiles.RowCount
+        End If
+        lFirst = lRow + 1
+        For Each vElem In m_cProgram
+            If Not IsInFolder(CStr(vElem), m_sFolder) Then
+                pvMakeFileRow vElem, uRow
+                uRow.Level = lLevel
+                lRow = lRow + 1
+                grdFiles.Insert IIf(uRow.IsBold, lFirst, lRow), uRow
+            End If
+        Next
+    End Sub
+
+    '--- classes and procedures of a file, or the members of a class
+    Private Sub pvAddOutline(ByVal lRow As Long)
+        Dim aAnswer()       As String
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim uRow            As UcsGridRow
+        Dim sClass          As String
+        Dim bInside         As Boolean
+        Dim sLast           As String
+
+        aAnswer = m_oService.Ask("outline", grdFiles.Tag(lRow))
+        If aAnswer(0) <> "ok" Then
+            Exit Sub
+        End If
+        If grdFiles.Item(lRow) > 0 Then
+            sClass = grdFiles.Text(lRow)
+        End If
+        bInside = (LenB(sClass) = 0)
+        uRow.Level = grdFiles.Level(lRow) + 1
+        uRow.Tag = grdFiles.Tag(lRow)
+        For lIdx = 0 To CLng(aAnswer(1)) - 1
+            lField = 2 + lIdx * 5
+            If LenB(sClass) <> 0 And aAnswer(lField) = "0" Then
+                bInside = (aAnswer(lField + 2) = sClass And aAnswer(lField + 1) = "class")
+            ElseIf bInside And (aAnswer(lField) <> "0") = (LenB(sClass) <> 0) And aAnswer(lField + 2) <> sLast Then
+                sLast = aAnswer(lField + 2)
+                uRow.Texts(0) = sLast
+                uRow.Item = CLng(aAnswer(lField + 3))
+                uRow.State = Abs(aAnswer(lField + 1) = "class")
+                Select Case aAnswer(lField + 1)
+                Case "class"
+                    uRow.Icon = "class"
+                Case "type", "enum"
+                    uRow.Icon = "type"
+                Case Else
+                    uRow.Icon = "procedure"
+                End Select
+                lRow = lRow + 1
+                grdFiles.Insert lRow, uRow
+            End If
+        Next
+    End Sub
+
+    '--- 0 if it is not shown
+    Private Function pvFindRow(sPath As String) As Long
+        Dim lIdx            As Long
+
+        For lIdx = 1 To grdFiles.RowCount
+            If grdFiles.Item(lIdx) <= ucsPlcFile And StrComp(grdFiles.Tag(lIdx), sPath, vbTextCompare) = 0 Then
+                pvFindRow = lIdx
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- opens the folders above the file and selects it
+    Private Sub pvRevealFile(sFile As String)
+        Dim aParts()        As String
+        Dim lIdx            As Long
+        Dim sPath           As String
+        Dim lRow            As Long
+
+        If StrComp(grdFiles.Tag(grdFiles.Row), sFile, vbTextCompare) = 0 Then
+            Exit Sub
+        End If
+        If IsInFolder(sFile, m_sFolder) Then
+            sPath = m_sFolder
+            aParts = Split(Mid$(sFile, Len(m_sFolder) + 2), "\")
+            For lIdx = 0 To UBound(aParts) - 1
+                sPath = sPath & "\" & aParts(lIdx)
+                grdFiles.Expand pvFindRow(sPath)
+            Next
+        End If
+        lRow = pvFindRow(sFile)
+        If lRow > 0 Then
+            grdFiles.Row = lRow
+        End If
+    End Sub
+
+    '--- files
+
+    '--- a program becomes the one to start, unless the user has chosen another. The parts of one do not
+    Private Sub pvOpenFromExplorer(ByVal lRow As Long)
+        Dim sFile           As String
+
+        sFile = grdFiles.Tag(lRow)
+        If pvOpenDocument(sFile, Line:=IIf(grdFiles.Item(lRow) > 0, grdFiles.Item(lRow), 0)) Is Nothing Then
+            pvShowStatus GetFileTitle(sFile) & " cannot be opened as text"
+        ElseIf m_eState = ucsSteEdit And pvIsSource(sFile) And Not pvIsProgramFile(sFile) And Not m_bChosenStart Then
+            If LenB(m_sMain) = 0 Or pvHasMain(sFile) Then
+                pvSetMain sFile
+            End If
+        End If
+    End Sub
+
+    Private Function pvHasMain(sFile As String) As Boolean
+        Dim aAnswer()       As String
+        Dim lIdx            As Long
+
+        aAnswer = m_oService.Ask("outline", sFile)
+        If aAnswer(0) = "ok" Then
+            For lIdx = 0 To CLng(aAnswer(1)) - 1
+                If aAnswer(2 + lIdx * 5) = "0" And LCase$(aAnswer(4 + lIdx * 5)) = "main" Then
+                    pvHasMain = True
+                    Exit For
+                End If
+            Next
+        End If
+    End Function
+
+    Private Sub pvChooseStart(sFile As String)
+        pvSetMain sFile
+        m_bChosenStart = True
+    End Sub
+
+    Private Sub pvForgetMain()
+        m_sMain = vbNullString
+        Set m_cProgram = New Collection
+        grdErrors.Clear
+        tabInfo.Tabs(3).Caption = "Errors"
+        pvShowTitle
+    End Sub
+
+    Private Function pvGetTargetFolder(ByVal lRow As Long) As String
+        pvGetTargetFolder = m_sFolder
+        If IsInFolder(grdFiles.Tag(lRow), m_sFolder) Then
+            pvGetTargetFolder = IIf(grdFiles.Item(lRow) = ucsPlcFolder, grdFiles.Tag(lRow), GetParentFolder(grdFiles.Tag(lRow)))
+        End If
+    End Function
+
+    '--- a full path, empty if it is wrong or already there
+    Private Function pvAskPath(sQuestion As String, sFolder As String, ByVal sName As String) As String
+        If AskText(sQuestion, sName) And LenB(Trim$(sName)) <> 0 Then
+            sName = sFolder & "\" & Trim$(sName)
+            If IsOnDisk(sName) Then
+                AskUser sName & " is already there", vbExclamation
+            Else
+                pvAskPath = sName
+            End If
+        End If
+    End Function
+
+    Private Sub pvCreateFile(sFolder As String)
+        Dim sFile           As String
+        Dim aAnswer()       As String
+
+        sFile = pvAskPath("Name of the new file:", sFolder, ".veb")
+        If LenB(sFile) = 0 Then
+            Exit Sub
+        End If
+        aAnswer = m_oService.Ask("save", sFile, vbNullString)
+        If aAnswer(0) <> "ok" Then
+            AskUser aAnswer(1), vbExclamation
+            Exit Sub
+        End If
+        pvFillExplorer
+        pvOpenDocument sFile
+        If LenB(m_sMain) = 0 And pvIsSource(sFile) And m_eState = ucsSteEdit Then
+            pvSetMain sFile
+        End If
+    End Sub
+
+    Private Sub pvCreateFolder(sFolder As String)
+        Dim sPath           As String
+
+        sPath = pvAskPath("Name of the new folder:", sFolder, vbNullString)
+        If LenB(sPath) <> 0 Then
+            If MakeFolder(sPath) Then
+                pvFillExplorer
+                pvRevealFile sPath
+            Else
+                AskUser "Cannot create " & sPath, vbExclamation
+            End If
+        End If
+    End Sub
+
+    '--- open files go with it
+    Private Sub pvRenameFile(sOld As String)
+        Dim sNew            As String
+        Dim oDoc            As Document
+        Dim sFile           As String
+
+        sNew = pvAskPath("New name of " & GetFileTitle(sOld) & ":", GetParentFolder(sOld), GetFileTitle(sOld))
+        If LenB(sNew) = 0 Then
+            Exit Sub
+        ElseIf Not RenamePath(sOld, sNew) Then
+            AskUser "Cannot rename " & sOld, vbExclamation
+            Exit Sub
+        End If
+        For Each oDoc In m_oDocs.Items
+            sFile = pvGetNewPath(oDoc.File, sOld, sNew)
+            If sFile <> oDoc.File Then
+                m_oService.Post vbNullString, "close", oDoc.File
+                oDoc.File = sFile
+                oDoc.NeedsSending = True
+            End If
+        Next
+        pvFillTabs
+        If LenB(m_sMain) <> 0 Then
+            pvSetMain pvGetNewPath(m_sMain, sOld, sNew)
+        End If
+        pvFillExplorer
+        pvRevealFile sNew
+    End Sub
+
+    Private Function pvGetNewPath(sFile As String, sOld As String, sNew As String) As String
+        pvGetNewPath = sFile
+        If StrComp(sFile, sOld, vbTextCompare) = 0 Or IsInFolder(sFile, sOld) Then
+            pvGetNewPath = sNew & Mid$(sFile, Len(sOld) + 1)
+        End If
+    End Function
+
+    '--- a file that is open keeps its text and can be saved again
+    Private Sub pvDeleteFile(ByVal sPath As String)
+        Dim oDoc            As Document
+
+        If AskUser("Move " & GetFileTitle(sPath) & " to the Recycle Bin?", vbYesNo Or vbQuestion) <> vbYes Then
+            Exit Sub
+        End If
+        If Not DeletePath(hWnd, sPath, bRecycle:=Not m_bTest) Then
+            AskUser "Cannot delete " & sPath, vbExclamation
+        End If
+        For Each oDoc In m_oDocs.Items
+            If Not IsOnDisk(oDoc.File) And (StrComp(oDoc.File, sPath, vbTextCompare) = 0 Or IsInFolder(oDoc.File, sPath)) Then
+                oDoc.Edit.IsChanged = True
+            End If
+        Next
+        pvFillTabs
+        If LenB(m_sMain) <> 0 And m_oDocs.Find(m_sMain) Is Nothing And Not IsOnDisk(m_sMain) Then
+            pvForgetMain
+        End If
+        pvFillExplorer
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub tmrWatch_Timer()
+        If HasFolderChanged() Then
+            pvFillExplorer
+        End If
+    End Sub
+
+    Private Sub grdFiles_Opening(ByVal Row As Long)
+        Select Case grdFiles.Item(Row)
+        Case ucsPlcFolder
+            grdFiles.Icon(Row) = "openfolder"
+            pvAddFolder Row, grdFiles.Tag(Row)
+        Case ucsPlcOthers
+            pvAddProgramFiles Row
+        Case Else
+            pvAddOutline Row
+        End Select
+    End Sub
+
+    Private Sub grdFiles_Closing(ByVal Row As Long)
+        If grdFiles.Item(Row) = ucsPlcFolder Then
+            grdFiles.Icon(Row) = "folder"
+        End If
+    End Sub
+
+    Private Sub grdFiles_Clicked(ByVal Row As Long)
+        Select Case grdFiles.Item(Row)
+        Case ucsPlcOpen
+            DoCommand "openfolder"
+        Case ucsPlcFolder, ucsPlcOthers
+            grdFiles.Toggle Row
+        Case Else
+            pvOpenFromExplorer Row
+        End Select
+    End Sub
+
+    '--- Enter
+    Private Sub grdFiles_Chosen(ByVal Row As Long)
+        If Row > 0 Then
+            grdFiles_Clicked Row
+        End If
+    End Sub
+
+    Private Sub grdFiles_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        If KeyCode = vbKeyDelete And Shift = 0 Then
+            DoCommand "exdelete"
+            Handled = True
+        End If
+    End Sub
+
+    Private Sub grdFiles_ContextMenu(ByVal Row As Long)
+        If Not m_bTest Then
+            mnuTop_Click CInt(UBound(mnuTop))
+            PopupMenu mnuTop(UBound(mnuTop))
+        End If
+    End Sub
+End Class

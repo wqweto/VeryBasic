@@ -567,8 +567,9 @@ Partial Class fMain
                 If m_bNamesAuto Or grdNames.Row = 0 Then
                     pvCloseNames
                 Else
+                    '--- a word that is already whole does not take the key
+                    Handled = (StrComp(pvGetNamesWord(), grdNames.Text(grdNames.Row), vbTextCompare) <> 0)
                     pvTakeName
-                    Handled = True
                 End If
             End Select
         End If

@@ -62,6 +62,7 @@
 > show tabs
   nothing
 > show files
-   + edits.veb
+     Open Folder...
+  *+ edits.veb
    + Console.veb
    + App.veb

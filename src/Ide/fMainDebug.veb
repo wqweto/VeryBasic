@@ -523,14 +523,11 @@ Partial Class fMain
         Next
     End Sub
 
+    '--- the compiler tells the new place as if the program has stopped there
     Private Sub pvSetNext()
-        Dim aAnswer()       As String
-
         pvSendTexts
-        aAnswer = m_oService.Ask("next", m_oDoc.File, m_oDoc.Edit.Line)
-        If aAnswer(0) <> "ok" Then
-            pvShowStatus aAnswer(1)
-        End If
+        m_oService.Post "next", "next", m_oDoc.File, m_oDoc.Edit.Line
+        pvSetState ucsSteRunning
     End Sub
 
     Private Sub pvStopAtChange()
@@ -910,10 +907,17 @@ Partial Class fMain
     Private Sub m_oService_Answer(ByVal Tag As String, Fields() As String)
         Select Case Tag
         Case "check"
-            pvShowErrors Fields
-            m_oService.Post "files", "files"
+            If LenB(m_sMain) <> 0 Then
+                pvShowErrors Fields
+                m_oService.Post "files", "files"
+            End If
         Case "files"
             pvShowFiles Fields
+        Case "next"
+            If Fields(0) <> "ok" Then
+                pvShowStatus Fields(1)
+                pvSetState ucsSteStopped
+            End If
         Case "stack"
             pvUpdateCalls Fields
         Case "names"

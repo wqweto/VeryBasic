@@ -7,6 +7,7 @@
 '=========================================================================
 Attribute App.Title = "VeryBasic"
 Attribute App.Windowed = True
+Attribute App.ResFile = "ide.res"
 Import "std\Forms.veb"
 Import "Screens.veb"
 Import "fMain.veb"

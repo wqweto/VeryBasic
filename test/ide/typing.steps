@@ -1,0 +1,23 @@
+> do new
+> goto 2 1
+> type Dim a 
+> show text
+  Sub Main()
+  Dim a     Console.WriteLine "Hello"
+  End Sub
+  
+> type As Long, x, c, v, z, y
+> key Enter
+> show text
+  Sub Main()
+  Dim a As Long, x, c, v, z, y
+      Console.WriteLine "Hello"
+  End Sub
+  
+> do undo
+> show text
+  Sub Main()
+  Dim a As Long, x, c, v, z, y    Console.WriteLine "Hello"
+  End Sub
+  
+  asks: Save the changes in Program1.veb?
