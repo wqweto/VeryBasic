@@ -997,6 +997,18 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
     End If
 End Function
 
+'--- Image1 without Set is its picture when a property takes a picture
+Public Function BindAssignedObject(ByVal lExpr As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
+    BindAssignedObject = BindExpression(lExpr)
+    If BindAssignedObject And pvFindLibraryType(eTarget) <> 0 And g_uTree.Nodes(lExpr).Kind <> ucsNodNothing Then
+        If GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndClass Then
+            If pvIsValueDefault(pvFindDefault(lExpr)) Then
+                BindAssignedObject = pvBindDefault(lExpr, ucsBndValue)
+            End If
+        End If
+    End If
+End Function
+
 '--- Set of a picture to a control is for its default property, a variable of its type cannot have a picture
 Public Function BindPictureTarget(ByVal lTarget As Long, ByVal lExpr As Long) As Boolean
     Dim lSymbol         As Long

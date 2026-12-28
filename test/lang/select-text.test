@@ -1,0 +1,11 @@
+args: run select-text.veb
+--- output
+3 Integer
+zero
+one
+else
+else
+2 to 4
+after 9
+after 9
+one

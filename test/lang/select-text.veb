@@ -1,0 +1,59 @@
+Class cTest
+    Const LAST = 3
+
+    Private Type PART
+        Values(LAST) As Long
+    End Type
+
+    Private m_uPart As PART
+
+    Public Sub Test()
+        Dim vIdx As Variant
+
+        For vIdx = 1 To LAST
+            m_uPart.Values(vIdx) = vIdx
+        Next
+        Console.WriteLine m_uPart.Values(3) & " " & TypeName(LAST)
+    End Sub
+End Class
+
+Sub TestSelect(ByVal sValue As String)
+    Dim lOne As Long
+
+    lOne = 1
+    Select Case sValue
+    Case 0
+        Console.WriteLine "zero"
+    Case lOne
+        Console.WriteLine "one"
+    Case Is > 9
+        Console.WriteLine "after 9"
+    Case 2 To 4
+        Console.WriteLine "2 to 4"
+    Case True
+        Console.WriteLine "true"
+    Case Else
+        Console.WriteLine "else"
+    End Select
+End Sub
+
+Sub TestNumber(ByVal lValue As Long)
+    Select Case lValue
+    Case "01"
+        Console.WriteLine "one"
+    Case Else
+        Console.WriteLine "else"
+    End Select
+End Sub
+
+Dim oTest As New cTest
+
+oTest.Test
+TestSelect "0"
+TestSelect "1"
+TestSelect "01"
+TestSelect "10"
+TestSelect "3"
+TestSelect "a"
+TestSelect "True"
+TestNumber 1

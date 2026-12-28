@@ -1705,6 +1705,15 @@ Private Function pvGetCursor(ByVal ePointer As MousePointerConstants, oIcon As S
     End If
 End Function
 
+'--- a property without a picture has an empty one, as in VB6
+Private Function pvUsePicture(oPicture As StdPicture) As StdPicture
+    If Not oPicture Is Nothing Then
+        Set pvUsePicture = oPicture
+    Else
+        Set pvUsePicture = LoadPicture()
+    End If
+End Function
+
 Private Function pvHasPicture(oPicture As StdPicture) As Boolean
     If Not oPicture Is Nothing Then
         pvHasPicture = (oPicture.Handle <> 0)
@@ -2252,7 +2261,7 @@ Public Class ControlBase
     End Property
 
     Public Property Get MouseIcon() As StdPicture
-        Set MouseIcon = m_oMouseIcon
+        Set MouseIcon = pvUsePicture(m_oMouseIcon)
     End Property
 
     Public Property Set MouseIcon(ByVal oValue As StdPicture)
@@ -2285,7 +2294,7 @@ Public Class ControlBase
     End Property
 
     Public Property Get DragIcon() As StdPicture
-        Set DragIcon = m_oDragIcon
+        Set DragIcon = pvUsePicture(m_oDragIcon)
     End Property
 
     Public Property Set DragIcon(ByVal oValue As StdPicture)
@@ -3337,7 +3346,7 @@ Public Class ControlBase
         Dim cyPoint         As Currency
         Dim oTarget         As ControlBase
 
-        If m_oDragged.DragIcon Is Nothing Then
+        If m_oDragged.DragIcon.Handle = 0 Then
             Call SetCursor(pvGetCursor(vbSizePointer, Nothing))
         Else
             Call SetCursor(pvGetCursor(vbCustom, m_oDragged.DragIcon))
@@ -3992,6 +4001,7 @@ Public Class Surface
     Private m_clrMemory                 As Long
     Private m_bAutoRedraw               As Boolean
     Private m_oPicture                  As StdPicture
+    Private m_oImage                    As StdPicture
     Private m_sngCurrentX               As Single
     Private m_sngCurrentY               As Single
     Private m_lDrawWidth                As Long
@@ -4045,7 +4055,7 @@ Public Class Surface
     End Property
 
     Public Property Get Picture() As StdPicture
-        Set Picture = m_oPicture
+        Set Picture = pvUsePicture(m_oPicture)
     End Property
 
     Public Property Set Picture(ByVal oValue As StdPicture)
@@ -4077,7 +4087,9 @@ Public Class Surface
         Call BitBlt(hCopy, 0, 0, uRect.Right, uRect.Bottom, hDC, 0, 0, vbSrcCopy)
         Call SelectObject(hCopy, hOld)
         Call DeleteDC(hCopy)
-        Set Image = pvCreateBitmapPicture(hBitmap)
+        '--- a program can keep only its handle
+        Set m_oImage = pvCreateBitmapPicture(hBitmap)
+        Set Image = m_oImage
     End Property
 
     Public Property Get CurrentX() As Single
@@ -4818,6 +4830,8 @@ Public Class Form
     Private m_bModal                    As Boolean
     Private m_cDisabled                 As Collection
     Private m_bWasShown                 As Boolean
+    '--- it was activated before it could be seen, the event waits for that
+    Private m_bActivates                As Boolean
     Private m_lLastWidth                As Long
     Private m_lLastHeight               As Long
 
@@ -4921,7 +4935,7 @@ Public Class Form
     End Property
 
     Public Property Get Icon() As StdPicture
-        Set Icon = m_oIcon
+        Set Icon = pvUsePicture(m_oIcon)
     End Property
 
     Public Property Set Icon(ByVal oValue As StdPicture)
@@ -4979,6 +4993,11 @@ Public Class Form
 
     Public Property Get Count() As Integer
         Count = pvBase.Controls.Count
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = pvBase.Controls.NewEnum
     End Property
 
     '--- the place of a form is always in twips
@@ -5148,6 +5167,7 @@ Public Class Form
         pvBase.frCreateWindow IIf(ShowInTaskbar, 0, pvGetParking())
         m_eState = ucsFrsLoaded
         m_bWasShown = False
+        m_bActivates = False
         m_lLastWidth = -1
         RaiseEvent Load
     End Sub
@@ -5349,11 +5369,29 @@ Public Class Form
             If m_eState <> ucsFrsNone Then
                 Call ShowWindow(hWnd, pvGetShowCommand())
             End If
+            If m_eState <> ucsFrsNone And m_bActivates Then
+                pvActivate
+            End If
         End If
         '--- it can be closed by its own events
         If pvBase.frHasWindow() Then
             Call SetForegroundWindow(hWnd)
             Call UpdateWindow(hWnd)
+        End If
+    End Sub
+
+    Private Sub pvActivate()
+        Dim oControl        As ControlBase
+
+        m_bActivates = False
+        '--- the event can already ask for the active control
+        Set oControl = pvFindActive()
+        If Not oControl Is Nothing Then
+            oControl.frMakeActive
+        End If
+        RaiseEvent Activate
+        If pvBase.frHasWindow() Then
+            pvRestoreFocus
         End If
     End Sub
 
@@ -5702,8 +5740,6 @@ Public Class Form
     End Sub
 
     Private Sub Surface_BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
-        Dim oControl        As ControlBase
-
         Select Case Message
         Case WM_CLOSE
             frUnload vbFormControlMenu
@@ -5716,18 +5752,14 @@ Public Class Form
             pvOpenMenu pvBase, wParam
         Case WM_ACTIVATE
             If (wParam And &HFFFF&) = 0 Then
-                If m_eState <> ucsFrsUnloading Then
+                If m_eState <> ucsFrsUnloading And m_bWasShown Then
                     RaiseEvent Deactivate
                 End If
             ElseIf pvGetHigh(wParam) = 0 Then
-                '--- the event can already ask for the active control
-                Set oControl = pvFindActive()
-                If Not oControl Is Nothing Then
-                    oControl.frMakeActive
-                End If
-                RaiseEvent Activate
-                If pvBase.frHasWindow() Then
-                    pvRestoreFocus
+                If m_bWasShown Then
+                    pvActivate
+                Else
+                    m_bActivates = True
                 End If
             End If
             Handled = True
@@ -5795,7 +5827,7 @@ Public Class ScreenObject
     End Property
 
     Public Property Get MouseIcon() As StdPicture
-        Set MouseIcon = m_oMouseIcon
+        Set MouseIcon = pvUsePicture(m_oMouseIcon)
     End Property
 
     Public Property Set MouseIcon(ByVal oValue As StdPicture)
@@ -6966,7 +6998,7 @@ Public Class UserControl
     End Property
 
     Public Property Get MaskPicture() As StdPicture
-        Set MaskPicture = m_oMaskPicture
+        Set MaskPicture = pvUsePicture(m_oMaskPicture)
     End Property
 
     Public Property Set MaskPicture(ByVal oValue As StdPicture)
@@ -7584,7 +7616,7 @@ Public Class Image
 
     Public Property Get Picture() As StdPicture
         Attribute Picture.VB_UserMemId = 0
-        Set Picture = m_oPicture
+        Set Picture = pvUsePicture(m_oPicture)
     End Property
 
     Public Property Set Picture(ByVal oValue As StdPicture)
@@ -8291,7 +8323,7 @@ Private Class ButtonBase
     End Property
 
     Public Property Get Picture() As StdPicture
-        Set Picture = m_oPicture
+        Set Picture = pvUsePicture(m_oPicture)
     End Property
 
     Public Property Set Picture(ByVal oValue As StdPicture)
@@ -8304,7 +8336,7 @@ Private Class ButtonBase
     End Property
 
     Public Property Get DownPicture() As StdPicture
-        Set DownPicture = m_oDownPicture
+        Set DownPicture = pvUsePicture(m_oDownPicture)
     End Property
 
     Public Property Set DownPicture(ByVal oValue As StdPicture)
@@ -8317,7 +8349,7 @@ Private Class ButtonBase
     End Property
 
     Public Property Get DisabledPicture() As StdPicture
-        Set DisabledPicture = m_oDisabledPicture
+        Set DisabledPicture = pvUsePicture(m_oDisabledPicture)
     End Property
 
     Public Property Set DisabledPicture(ByVal oValue As StdPicture)

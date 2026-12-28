@@ -270,7 +270,13 @@ Public Sub EmitSlotCompare(ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, 
     Dim eCalc           As UcsDataTypeEnum
     Dim eResult         As UcsDataTypeEnum
 
-    GetBinaryTypes eOperator, eType, GetValueType(lExpr), eCalc, eResult
+    If eType = ucsTypStr And GetSlot(GetValueType(lExpr)) <> ucsTypVar Then
+        '--- Case 1 is the text "1" there
+        eCalc = ucsTypStr
+        eResult = ucsTypBool
+    Else
+        GetBinaryTypes eOperator, eType, GetValueType(lExpr), eCalc, eResult
+    End If
     Emit ucsOpcLoadLocalBool + eType, lSlot, 1
     EmitConversion eType, eCalc
     EmitExpression lExpr, eCalc

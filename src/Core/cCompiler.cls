@@ -943,7 +943,11 @@ Private Sub pvResolveItems(ByVal lParent As Long)
             End If
         Case ucsNodConstant
             If lSymbol <> 0 Then
-                g_aSymbols(lSymbol).DataType = pvResolveConstant(lNode)
+                eType = pvResolveConstant(lNode)
+                If eType <> ucsTypNone Or g_aSymbols(lSymbol).State <> ucsStaDone Then
+                    '--- the size of an array in a type can have its value already
+                    g_aSymbols(lSymbol).DataType = eType
+                End If
             End If
         Case ucsNodEvent
             If lSymbol <> 0 Then
@@ -2358,7 +2362,7 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
                 End If
             End If
         End If
-    ElseIf pvBindAssigned(lExpr, bTarget And GetSlot(eType) = ucsTypObj) And bTarget Then
+    ElseIf pvBindAssigned(lExpr, IIf(bTarget, eType, ucsTypNone)) And bTarget Then
         If Not CheckConversion(lExpr, eType) Then
             '--- reported
         ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then
@@ -2375,9 +2379,9 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
 End Sub
 
 '--- Property Let can have an object as its value too
-Private Function pvBindAssigned(ByVal lExpr As Long, ByVal bObject As Boolean) As Boolean
-    If bObject Then
-        pvBindAssigned = BindExpression(lExpr)
+Private Function pvBindAssigned(ByVal lExpr As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
+    If GetSlot(eTarget) = ucsTypObj Then
+        pvBindAssigned = BindAssignedObject(lExpr, eTarget)
     Else
         pvBindAssigned = BindValue(lExpr)
     End If
