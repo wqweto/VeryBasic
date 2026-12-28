@@ -271,7 +271,7 @@ Partial Class fMain
         End If
         pvShowStatus "Building"
         Screen.MousePointer = vbHourglass
-        If m_oService.RunTool("build """ & m_sMain & """", sOutput) Then
+        If m_oService.RunTool("build " & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput) Then
             pvShowStatus "Built " & Split(sOutput, vbCrLf)(0)
         Else
             pvShowStatus "Not built"
@@ -287,7 +287,7 @@ Partial Class fMain
             Exit Sub
         End If
         Screen.MousePointer = vbHourglass
-        m_oService.RunTool "test """ & m_oDoc.File & """", sOutput
+        m_oService.RunTool "test " & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_oDoc.File & """", sOutput
         Screen.MousePointer = vbDefault
         pvShowStatus "Tests of " & m_oDoc.Title
         pvShowOutput sOutput

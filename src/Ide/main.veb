@@ -2,7 +2,7 @@
 '
 ' VeryBasic
 '
-' IDE with a visual debugger: ide.exe [file]
+' IDE with a visual debugger: ide.exe [--x64] [file]
 '
 '=========================================================================
 Attribute App.Title = "VeryBasic"
@@ -17,10 +17,17 @@ Import "Steps.veb"
 
 Sub Main()
     Dim oMain           As fMain
+    Dim sCommand        As String
+    Dim bX64            As Boolean
     Dim sFile           As String
 
     UseRealPixels
-    sFile = Trim$(Replace(Command$, """", vbNullString))
+    sCommand = Trim$(Command$)
+    bX64 = (Left$(sCommand & " ", 6) = "--x64 ")
+    If bX64 Then
+        sCommand = Trim$(Mid$(sCommand, 6))
+    End If
+    sFile = Trim$(Replace(sCommand, """", vbNullString))
     Set oMain = New fMain
     If Left$(sFile, 8) = "--steps " Then
         oMain.IsTest = True
@@ -28,8 +35,11 @@ Sub Main()
         RunSteps oMain, Mid$(sFile, 9)
     Else
         oMain.Show
+        If bX64 Then
+            oMain.IsX64 = True
+        End If
         If Left$(sFile, 8) = "--debug " Then
-            oMain.StartDebug Mid$(Command$, 9)
+            oMain.StartDebug Mid$(sCommand, 9)
         ElseIf LenB(sFile) <> 0 Then
             oMain.OpenFile sFile
         Else

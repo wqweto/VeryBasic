@@ -91,6 +91,7 @@ End Type
 '=========================================================================
 
 Private Const STR_CLASS                 As String = "VeryBasicService"
+Private Const STR_RUNNER                As String = "veb-x64.exe"
 Private Const LNG_BUFFER                As Long = 65536
 Private Const LNG_TIMEOUT               As Long = 20000
 Private Const LNG_QUIT_TIMEOUT          As Long = 1000
@@ -121,6 +122,14 @@ Public Function GetCompilerPath() As String
     GetCompilerPath = Left$(GetCompilerPath, GetModuleFileName(0, StrPtr(GetCompilerPath), Len(GetCompilerPath)))
     If LCase$(Right$(GetCompilerPath, 8)) <> "\veb.exe" Then
         GetCompilerPath = Left$(GetCompilerPath, InStrRev(GetCompilerPath, "\")) & "veb.exe"
+    End If
+End Function
+
+'--- the one that runs programs of 64 bits, empty where it cannot
+Public Function GetRunnerPath() As String
+    GetRunnerPath = Left$(GetCompilerPath(), InStrRev(GetCompilerPath(), "\")) & STR_RUNNER
+    If Not IsOnDisk(GetRunnerPath) Or LenB(Environ$("ProgramFiles(x86)")) = 0 Then
+        GetRunnerPath = vbNullString
     End If
 End Function
 
@@ -166,7 +175,7 @@ Public Class Service
     ' Methods
     '=========================================================================
 
-    Public Function Start() As Boolean
+    Public Function Start(ByVal IsX64 As Boolean) As Boolean
         Dim uSecurity       As SECURITY_ATTRIBUTES
         Dim uStartup        As STARTUPINFO
         Dim uProcess        As PROCESS_INFORMATION
@@ -190,7 +199,7 @@ Public Class Service
         uStartup.hStdInput = hRead
         uStartup.hStdOutput = hWrite
         uStartup.hStdError = hWrite
-        If CreateProcess(0, """" & GetCompilerPath() & """ serve main.veb", 0, 0, 1, CREATE_NO_WINDOW, 0, 0, uStartup, uProcess) <> 0 Then
+        If CreateProcess(0, """" & IIf(IsX64, GetRunnerPath(), GetCompilerPath()) & """ serve main.veb", 0, 0, 1, CREATE_NO_WINDOW, 0, 0, uStartup, uProcess) <> 0 Then
             m_hProcess = uProcess.hProcess
             Call CloseHandle(uProcess.hThread)
             Start = True

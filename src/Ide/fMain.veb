@@ -129,6 +129,7 @@ Class fMain
     Private m_bLoaded                   As Boolean
     Private m_cPlaces                   As Collection
     Private m_uSettings                 As UcsSettings
+    Private m_bX64                      As Boolean
 
     '=========================================================================
     ' Properties
@@ -141,6 +142,17 @@ Class fMain
     '--- nothing is kept between runs and the program shares the console
     Public Property Let IsTest(ByVal bValue As Boolean)
         m_bTest = bValue
+    End Property
+
+    '--- programs run with 64 bits
+    Public Property Get IsX64() As Boolean
+        IsX64 = m_bX64
+    End Property
+
+    Public Property Let IsX64(ByVal bValue As Boolean)
+        If bValue <> m_bX64 Then
+            DoCommand "x64"
+        End If
     End Property
 
     '--- WhileRunning is for steps that do not wait for the program
@@ -210,6 +222,8 @@ Class fMain
             If AskSettings(Me, m_uSettings) Then
                 pvUseSettings
             End If
+        Case "x64"
+            pvSetPlatform Not m_bX64
         Case "arguments"
             AskText "Arguments for the program:", m_sArguments
         Case "about"
@@ -242,6 +256,8 @@ Class fMain
             IsReady = bEditor And m_eState = ucsSteEdit
         Case "import"
             IsReady = (m_eState = ucsSteEdit)
+        Case "x64"
+            IsReady = (m_eState = ucsSteEdit And LenB(GetRunnerPath()) <> 0)
         Case "back"
             IsReady = (m_cBack.Count > 0)
         Case "undo"
@@ -801,7 +817,7 @@ Class fMain
         If LenB(m_sMain) <> 0 Then
             sTitle = GetFileTitle(m_sMain) & " - "
         End If
-        sTitle = sTitle & STR_APP
+        sTitle = sTitle & STR_APP & IIf(m_bX64, " x64", vbNullString)
         Select Case m_eState
         Case ucsSteStarting, ucsSteRunning
             sTitle = sTitle & " [running]"
@@ -905,6 +921,7 @@ Class fMain
             Exit Sub
         End If
         m_uSettings = UnpackSettings(GetSetting(STR_APP, STR_SECTION, "Settings", vbNullString))
+        m_bX64 = (GetSetting(STR_APP, STR_SECTION, "X64", vbNullString) = "1" And LenB(GetRunnerPath()) <> 0)
         pvUnpackBreaks GetSetting(STR_APP, STR_SECTION, "Breakpoints", vbNullString)
         For lIdx = 1 To LNG_MAX_RECENT
             sFile = GetSetting(STR_APP, STR_SECTION, "File" & lIdx, vbNullString)
@@ -948,6 +965,7 @@ Class fMain
         SaveSetting STR_APP, STR_SECTION, "Folder", m_sFolder
         SaveSetting STR_APP, STR_SECTION, "Settings", PackSettings(m_uSettings)
         SaveSetting STR_APP, STR_SECTION, "Breakpoints", pvPackBreaks()
+        SaveSetting STR_APP, STR_SECTION, "X64", CStr(Abs(m_bX64))
         lMaximized = Abs(WindowState = vbMaximized)
         If WindowState <> vbNormal Then
             WindowState = vbNormal
@@ -972,8 +990,8 @@ Class fMain
         m_oParameters.Create hWnd
         pvLoadSettings
         pvUseSettings
-        If Not m_oService.Start() Then
-            AskUser "Cannot start " & GetCompilerPath(), vbCritical
+        If Not m_oService.Start(IsX64:=m_bX64) Then
+            AskUser "Cannot start " & IIf(m_bX64, GetRunnerPath(), GetCompilerPath()), vbCritical
         End If
         m_bLoaded = True
         pvShowWatches
@@ -1059,6 +1077,7 @@ Class fMain
                     End If
                 ElseIf LenB(sName) <> 0 Then
                     mnuItem(lIdx).Enabled = IsReady(sName)
+                    mnuItem(lIdx).Checked = (sName = "x64" And m_bX64)
                     If sName = "run" Then
                         mnuItem(lIdx).Caption = IIf(m_eState = ucsSteStopped, "&Continue", "&Start") & vbTab & "F5"
                     End If

@@ -1,0 +1,15 @@
+' the same program with 32 and 64 bits
+#If Win64 Then
+Private Const LNG_BITS = 64
+#Else
+Private Const LNG_BITS = 32
+#End If
+
+Sub Main()
+    Dim lpValue         As LongPtr
+    Dim lBits           As Long
+
+    lpValue = LenB(lpValue)
+    lBits = LNG_BITS
+    Debug.Print lBits; LenB(lpValue)
+End Sub

@@ -282,6 +282,9 @@ Private Function pvStartIde(sFile As String, ByVal IsDebug As Boolean) As Boolea
     ElseIf LenB(sFile) <> 0 Then
         sArguments = " """ & sFile & """"
     End If
+#If Win64 Then
+    sArguments = " --x64" & sArguments
+#End If
     Shell """" & sIde & """" & sArguments, vbNormalFocus
     pvStartIde = True
 End Function

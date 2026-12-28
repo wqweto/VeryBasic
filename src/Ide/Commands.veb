@@ -94,6 +94,7 @@ Private Const STR_COMMANDS          As String = _
     ".-" & vbLf & _
     ".&Tests of This File|Ctrl+Shift+T|tests" & vbLf & _
     ".&Arguments...||arguments" & vbLf & _
+    ".Program for &x64||x64" & vbLf & _
     ".Set as Start &File||startfile" & vbLf & _
     "&Debug" & vbLf & _
     ".Step &Into|F8|into" & vbLf & _

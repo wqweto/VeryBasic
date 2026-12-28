@@ -692,7 +692,7 @@ N5, programs for x64, is `veb build --x64`:
 - **C code.** `vb_ptr` is for addresses and `vb_i4` for numbers.
 - **Linker.** PE32+, relocations for AMD64, and one table of all functions for exceptions.
 - **Tests.** `test/check-build.ps1 -X64` builds and runs the language tests, as bytecode and with `-Compiler tcc` or `vs`.
-- **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. The IDE still runs a program with 32 bits.
+- **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. In the IDE, Run > Program for x64 changes what a program is run, tested and built for. `ide.exe` itself has 32 bits, its service is then `veb-x64.exe serve`.
 - **Differences of Windows.** `x / 0` with Variants is error 11 there, and 6 in x86.
 
 Clang and Pelles C are in the table but not tried yet.

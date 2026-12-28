@@ -1,0 +1,36 @@
+> open x64.veb
+> goto 14
+> do runto
+> show locals
+     lpValue | 4 | Long
+     lBits | 32 | Long
+> do x64
+  not possible now
+> do end
+> do x64
+> show title
+  x64.veb - VeryBasic x64
+> show status
+  Programs run with 64 bits
+> do runto
+> show locals
+     lpValue | 8 | LongPtr
+     lBits | 64 | Long
+> show globals
+  nothing
+> line 14     Debug.Print lBits; LenB(lpValue); "bytes"
+> key F5
+> show immediate
+   64  8 bytes
+  
+> do build
+> show status
+  Built x64.exe
+> do x64
+> show title
+  x64.veb - VeryBasic
+> do runto
+> show locals
+     lpValue | 4 | Long
+     lBits | 32 | Long
+> key F5

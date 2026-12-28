@@ -142,6 +142,30 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- the program and all that the compiler says about it, such as the errors in #If Win64
+    Private Sub pvSetPlatform(ByVal bX64 As Boolean)
+        m_bX64 = bX64
+        m_oService.Quit
+        pvStartService
+        pvSendTexts
+        pvShowTitle
+        pvShowStatus "Programs run with " & IIf(m_bX64, "64", "32") & " bits"
+    End Sub
+
+    '--- the new one gets everything again
+    Private Sub pvStartService()
+        Dim oDoc            As Document
+
+        m_oService.Start IsX64:=m_bX64
+        For Each oDoc In m_oDocs.Items
+            oDoc.NeedsSending = True
+        Next
+        m_lNamesAsked = 0
+        If LenB(m_sMain) <> 0 Then
+            m_oService.Post "check", "open", m_sMain
+        End If
+    End Sub
+
     Private Sub pvSetState(ByVal eState As UcsStateEnum)
         If eState <> m_eState Then
             m_eState = eState
@@ -944,19 +968,9 @@ Partial Class fMain
         End Select
     End Sub
 
-    '--- the new one gets everything again
     Private Sub m_oService_Lost()
-        Dim oDoc            As Document
-
-        m_oService.Start
-        For Each oDoc In m_oDocs.Items
-            oDoc.NeedsSending = True
-        Next
-        If LenB(m_sMain) <> 0 Then
-            m_oService.Post "check", "open", m_sMain
-        End If
+        pvStartService
         m_bRestart = False
-        m_lNamesAsked = 0
         pvHandleEnd "The compiler has ended unexpectedly and was started again"
     End Sub
 
