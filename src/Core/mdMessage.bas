@@ -102,6 +102,10 @@ End Sub
 
 '--- Empty is for a value that is missing
 Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
+    Dim baBuffer()      As Byte
+    Dim lIdx            As Long
+    Dim vItem           As Variant
+
     AddLong uMessage, VarType(vValue)
     Select Case VarType(vValue)
     Case vbInteger, vbLong, vbBoolean, vbByte
@@ -112,6 +116,19 @@ Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
         AddBytes uMessage, VarPtr(vValue) + 8, 8
     Case vbString
         AddText uMessage, CStr(vValue)
+    Case Is > vbArray
+        AddLong uMessage, LBound(vValue)
+        AddLong uMessage, UBound(vValue) - LBound(vValue) + 1
+        If VarType(vValue) = vbArray + vbByte Then
+            baBuffer = vValue
+            AddBytes uMessage, VarPtr(baBuffer(LBound(baBuffer))), UBound(baBuffer) - LBound(baBuffer) + 1
+        Else
+            For lIdx = LBound(vValue) To UBound(vValue)
+                '--- the element itself would be a reference, whose data is in another place
+                vItem = vValue(lIdx)
+                AddValue uMessage, vItem
+            Next
+        End If
     End Select
 End Sub
 
@@ -212,8 +229,10 @@ Public Function ReadValue(uMessage As UcsMessage) As Variant
     Dim dblValue        As Double
     Dim cyValue         As Currency
     Dim dValue          As Date
+    Dim lKind           As Long
 
-    Select Case ReadLong(uMessage)
+    lKind = ReadLong(uMessage)
+    Select Case lKind
     Case vbInteger
         ReadValue = CInt(ReadLong(uMessage))
     Case vbLong
@@ -238,7 +257,31 @@ Public Function ReadValue(uMessage As UcsMessage) As Variant
         ReadValue = dValue
     Case vbString
         ReadValue = ReadText(uMessage)
+    Case Is > vbArray
+        ReadValue = pvReadArray(uMessage, lKind - vbArray)
     End Select
+End Function
+
+Private Function pvReadArray(uMessage As UcsMessage, ByVal lKind As Long) As Variant
+    Dim lFirst          As Long
+    Dim lCount          As Long
+    Dim baBuffer()      As Byte
+    Dim vArray          As Variant
+    Dim lIdx            As Long
+
+    lFirst = ReadLong(uMessage)
+    lCount = ReadLong(uMessage)
+    If lKind = vbByte Then
+        ReDim baBuffer(lFirst To lFirst + lCount - 1) As Byte
+        pvReadBytes uMessage, VarPtr(baBuffer(lFirst)), lCount
+        pvReadArray = baBuffer
+    Else
+        vArray = CreateConstantArray(lKind, lFirst, lCount)
+        For lIdx = lFirst To lFirst + lCount - 1
+            vArray(lIdx) = ReadValue(uMessage)
+        Next
+        pvReadArray = vArray
+    End If
 End Function
 
 Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)

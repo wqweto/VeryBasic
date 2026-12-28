@@ -31,7 +31,7 @@ A message is a Long with the size of what follows, then a Long with the number o
 | Long | 4 bytes |
 | Text | Long with the number of characters, then UTF-16 characters |
 | List of X | Long with the number of items, then the items |
-| Value | Long with the `VarType`, then 4 bytes for Single, 8 bytes for Double, Currency and Date, or a Text for String |
+| Value | Long with the `VarType`, then 4 bytes for Single, 8 bytes for Double, Currency and Date, or a Text for String. For an array the lower bound and the number of elements follow, then the bytes of a Byte array, or a Value for each element |
 
 The debugger sends one command at a time. The host answers every command except **SetBreakpoints**, **SetIgnored** and **Quit**.
 

@@ -141,6 +141,7 @@ What is new compared to a `.bas` file:
 | `Partial Class` | More members of a class that is in the same file or in one that imports this file. All parts see the private members, while `Option`s and private names outside the class stay with their file. `Partial` is written only on the additional parts |
 | `Import` | See 4.2 |
 | Initial values | `Dim x As Long = 5`, assigned each time the line is reached |
+| Values of arrays | `Dim aSizes() As Long = Array(16, 32)` and `Private Const MyData() As Byte = Array(1, 2, &HFF)`. `Array` takes the type of the variable, constant or parameter that it goes to, with values checked by the compiler. The elements of a constant cannot be changed |
 | Inferred types | See 4.3 |
 | Code outside procedures | See 4.4 |
 

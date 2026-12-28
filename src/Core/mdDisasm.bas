@@ -76,7 +76,9 @@ End Sub
 Private Function pvFormatOperand(uProgram As UcsProgram, uProcedure As UcsProcedure, ByVal eOperand As UcsOperandEnum, ByVal lValue As Long) As String
     Select Case eOperand
     Case ucsOpdConst
-        If VarType(uProcedure.Constants(lValue)) = vbString Then
+        If IsArray(uProcedure.Constants(lValue)) Then
+            pvFormatOperand = Replace(TypeName(uProcedure.Constants(lValue)), "()", "(" & LBound(uProcedure.Constants(lValue)) & " To " & UBound(uProcedure.Constants(lValue)) & ")")
+        ElseIf VarType(uProcedure.Constants(lValue)) = vbString Then
             pvFormatOperand = """" & Replace(Replace(Replace(uProcedure.Constants(lValue), """", """"""), vbCr, "\r"), vbLf, "\n") & """"
         Else
             pvFormatOperand = CStr(uProcedure.Constants(lValue))

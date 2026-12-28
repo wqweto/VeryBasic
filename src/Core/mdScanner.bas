@@ -222,7 +222,7 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
             ReDim Preserve uTree.Tokens(1 To 2 * uTree.TokenCount) As UcsToken
         End If
         uTree.TokenCount = uTree.TokenCount + 1
-        If m_aChars(m_lPos) = 35 And pvIsFileNumber(uTree) Then
+        If pvIsFileNumber(uTree) Then
             pvScanFileNumber uTree.Tokens(uTree.TokenCount)
         Else
             pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
@@ -339,7 +339,7 @@ Private Function pvIsFileNumber(uTree As UcsSyntaxTree) As Boolean
     Dim lDepth          As Long
 
     lToken = uTree.TokenCount - 1
-    If lToken < 1 Then
+    If m_aChars(m_lPos) <> 35 Or lToken < 1 Then
         Exit Function
     End If
     Select Case uTree.Tokens(lToken).Kind

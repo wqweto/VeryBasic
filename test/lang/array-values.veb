@@ -1,0 +1,84 @@
+'--- Array() takes the type of the variable, the constant or the parameter that it goes to
+Option Explicit
+
+Public Class cItem
+    Public Name As String
+End Class
+
+Private Const LNG_BASE As Long = 10
+Private Const MyData() As Byte = Array(1, 2, &HFF, LNG_BASE * 2)
+Private Const PRICES() As Currency = Array(1.5, 2, -3.25)
+Private Const NAMES$() = Array("one", "", "three" & "!")
+Private Const FLAGS() As Boolean = Array(True, False, 1)
+Private Const DATES() As Date = Array(#1/2/2003#, #12/31/1999 11:59:59 PM#)
+Private Const SAME() As Byte = MyData
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+
+Private m_aSizes()      As Long = Array(16, 32, 48)
+Private m_aNames()      As String = NAMES
+
+Private Function Sum(aValues() As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = LBound(aValues) To UBound(aValues)
+        Sum = Sum + aValues(lIdx)
+        aValues(lIdx) = 0
+    Next
+End Function
+
+Private Function GetSizes(ByVal lSize As Long) As Double()
+    GetSizes = Array(lSize, lSize / 2, 0.25)
+End Function
+
+Private Sub AddOne(byValue As Byte)
+    byValue = byValue + 1
+End Sub
+
+Sub Main()
+    Const LOCAL() As Integer = Array(-1, 32767)
+    Dim aValues()       As Long
+    Dim aMixed()        As Double = Array(1, 2.5, LNG_BASE)
+    Dim aTexts()        As String
+    Dim aItems()        As cItem
+    Dim aFixed()        As String * 4
+    Dim aAll()          As Variant = Array(1, "two", #1/1/2000#)
+    Dim oItem           As New cItem
+    Dim baCopy(0 To 3)  As Byte
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+
+    Console.WriteLine TypeName(MyData) & " " & LBound(MyData) & "-" & UBound(MyData) & ": " & MyData(0) & " " & MyData(2) & " " & SAME(3)
+    For Each vElem In PRICES
+        Console.WriteLine TypeName(vElem) & " " & vElem
+    Next
+    For lIdx = 0 To UBound(NAMES)
+        Console.WriteLine "<" & NAMES(lIdx) & "> " & Len(m_aNames(lIdx))
+    Next
+    Console.WriteLine FLAGS(0) & FLAGS(1) & FLAGS(2) & " " & Year(DATES(1)) & " " & LOCAL(0) + LOCAL(1)
+    Console.WriteLine Sum(m_aSizes) & " " & Sum(m_aSizes) & " " & Sum(Array(1, 2, 3)) & " " & Sum(Array(lIdx, lIdx * 2))
+    '--- the copy can change, the constant stays
+    AddOne MyData(1)
+    Console.WriteLine MyData(1)
+    CopyMemory baCopy(0), MyData(0), 4
+    Console.WriteLine baCopy(2) & " " & baCopy(3)
+    For lIdx = 1 To 2
+        aValues = Array(lIdx, lIdx + 1, 7)
+        Console.WriteLine Sum(aValues) & " " & aValues(2)
+    Next
+    aTexts = Array("a", lIdx, "c" & lIdx)
+    Console.WriteLine Join(aTexts, "|") & " " & aMixed(1) + aMixed(2) & " " & GetSizes(5)(1)
+    oItem.Name = "item"
+    aItems = Array(oItem, Nothing, New cItem)
+    Console.WriteLine aItems(0).Name & " " & (aItems(1) Is Nothing) & " " & UBound(aItems)
+
+    aFixed = Array("ab", "abcdef")
+    Console.WriteLine "[" & aFixed(0) & "][" & aFixed(1) & "]"
+    Console.WriteLine TypeName(aAll(1)) & " " & TypeName(Array(1)(0))
+    ReDim Preserve aMixed(0 To 3)
+    On Error Resume Next
+    lIdx = 1000
+    aMixed = Array(1)
+    baCopy(0) = MyData(4)
+    Console.WriteLine Err.Description
+End Sub

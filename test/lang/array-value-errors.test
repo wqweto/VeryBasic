@@ -1,0 +1,20 @@
+args: check array-value-errors.veb
+exit: 1
+--- error
+array-value-errors.veb(4,42): error 1020: Constant expression failed: Overflow
+array-value-errors.veb(5,15): error 1012: Type of 'NOTYPE' is missing, add As
+array-value-errors.veb(6,20): error 1002: Expected: ()
+array-value-errors.veb(7,29): error 1031: Type mismatch, 'String' expected
+array-value-errors.veb(8,36): error 1014: Wrong number of arguments for 'Array'
+array-value-errors.veb(9,42): error 1020: Constant expression failed: Type mismatch
+array-value-errors.veb(10,34): error 1019: Constant expression required
+array-value-errors.veb(11,35): error 1031: Type mismatch, 'Long()' expected
+array-value-errors.veb(13,34): error 1019: Constant expression required
+array-value-errors.veb(16,9): error 1039: 'aFixed' cannot be assigned
+array-value-errors.veb(20,14): error 1031: Type mismatch, 'Byte()' expected
+array-value-errors.veb(22,5): error 1016: 'GOOD' is not a variable
+array-value-errors.veb(23,5): error 1039: 'GOOD' cannot be assigned
+array-value-errors.veb(24,11): error 1037: 'GOOD' is not an array
+array-value-errors.veb(25,11): error 1037: 'GOOD' is not an array
+array-value-errors.veb(26,14): error 1002: Expected: variable
+array-value-errors.veb(28,5): error 1017: 'GOOD' is not a procedure

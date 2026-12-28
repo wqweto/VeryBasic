@@ -323,9 +323,11 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
         Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
         eType = ucsTypVar
     Case Else
-        If HasAddress(lNode) Then
+        If HasAddress(lNode) Or IsConstantArray(lNode) Then
             EmitLoad lNode
             eType = GetValueType(lNode)
+        ElseIf g_uTree.Nodes(lNode).Access = ucsAccArray Then
+            pvEmitArray lNode
         Else
             pvEmitCall lNode
             If GetSlot(eType) = ucsTypRec And GetSlot(eTarget) = ucsTypRec Then
@@ -334,6 +336,40 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
         End If
     End Select
     EmitConversion eType, eTarget
+End Sub
+
+'--- Array() with elements that are known only when the program runs
+Private Sub pvEmitArray(ByVal lNode As Long)
+    Dim eArray          As UcsDataTypeEnum
+    Dim lSlot           As Long
+    Dim lIndex          As Long
+    Dim eElement        As UcsDataTypeEnum
+    Dim lArg            As Long
+
+    eArray = g_uTree.Nodes(lNode).DataType
+    lSlot = pvAddTemp(eArray)
+    lIndex = g_aUnits(g_lUnit).BaseIndex
+    Emit ucsOpcPushLocalRef, lSlot, 1
+    Emit ucsOpcPushLong, lIndex, 1
+    Emit ucsOpcPushLong, lIndex + g_uTree.Nodes(lNode).Index - 1, 1
+    Emit ucsOpcPushLong, 1, 1
+    Emit ucsOpcReDim, eArray, -4
+    eElement = GetElement(eArray)
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    Do While lArg <> 0
+        EmitExpression lArg, IIf(GetKind(eElement) = ucsKndFixedString, ucsTypStr, eElement)
+        Emit ucsOpcPushLocalRef, lSlot, 1
+        Emit ucsOpcPushLong, lIndex, 1
+        Emit ucsOpcElementRef, 1, -1
+        If GetKind(eElement) = ucsKndFixedString Then
+            Emit ucsOpcStoreFixed, eElement, -2
+        Else
+            Emit ucsOpcStoreIndBool + GetSlot(eElement), , -2
+        End If
+        lIndex = lIndex + 1
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    Emit ucsOpcLoadLocalArr, lSlot, 1
 End Sub
 
 '--- the UDT returned by a function goes to a variable, whose address stays on the stack
@@ -453,7 +489,7 @@ Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal
 
     vTyped = vValue
     If eType <> eTarget Then
-        If pvConvertConstant(vTyped, eType, eTarget) Then
+        If ConvertConstant(vTyped, eType, eTarget) Then
             eType = eTarget
         End If
     End If
@@ -469,19 +505,19 @@ Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal
 End Sub
 
 '--- converts whole numbers and floating point literals that fit, the rest is left for run time
-Private Function pvConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum) As Boolean
+Public Function ConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum) As Boolean
     Select Case eFrom
     Case ucsTypByte, ucsTypInt, ucsTypLong
-        pvConvertConstant = True
+        ConvertConstant = True
         Select Case eTo
         Case ucsTypByte
-            pvConvertConstant = (vValue >= 0 And vValue <= 255)
-            If pvConvertConstant Then
+            ConvertConstant = (vValue >= 0 And vValue <= 255)
+            If ConvertConstant Then
                 vValue = CByte(vValue)
             End If
         Case ucsTypInt
-            pvConvertConstant = (vValue >= -32768 And vValue <= 32767)
-            If pvConvertConstant Then
+            ConvertConstant = (vValue >= -32768 And vValue <= 32767)
+            If ConvertConstant Then
                 vValue = CInt(vValue)
             End If
         Case ucsTypLong
@@ -493,17 +529,17 @@ Private Function pvConvertConstant(vValue As Variant, ByVal eFrom As UcsDataType
         Case ucsTypCur
             vValue = CCur(vValue)
         Case Else
-            pvConvertConstant = False
+            ConvertConstant = False
         End Select
     Case ucsTypDbl
         If eTo = ucsTypSng Then
-            pvConvertConstant = (Abs(vValue) < 3E+38)
-            If pvConvertConstant Then
+            ConvertConstant = (Abs(vValue) < 3E+38)
+            If ConvertConstant Then
                 vValue = CSng(vValue)
             End If
         ElseIf eTo = ucsTypCur Then
-            pvConvertConstant = (Abs(vValue) < 900000000000000#)
-            If pvConvertConstant Then
+            ConvertConstant = (Abs(vValue) < 900000000000000#)
+            If ConvertConstant Then
                 vValue = CCur(vValue)
             End If
         End If
@@ -514,11 +550,9 @@ Private Function pvAddConstant(vValue As Variant) As Long
     Dim lIdx            As Long
 
     For lIdx = 0 To g_uProc.ConstantCount - 1
-        If VarType(g_uProc.Constants(lIdx)) = VarType(vValue) Then
-            If g_uProc.Constants(lIdx) = vValue And pvIsNullText(g_uProc.Constants(lIdx)) = pvIsNullText(vValue) Then
-                pvAddConstant = lIdx
-                Exit Function
-            End If
+        If IsSameConstant(g_uProc.Constants(lIdx), vValue) Then
+            pvAddConstant = lIdx
+            Exit Function
         End If
     Next
     If g_uProc.ConstantCount > UBound(g_uProc.Constants) Then
@@ -529,12 +563,6 @@ Private Function pvAddConstant(vValue As Variant) As Long
     g_uProc.ConstantCount = g_uProc.ConstantCount + 1
 End Function
 
-'--- vbNullString is not the same as an empty text for an API function
-Private Function pvIsNullText(vValue As Variant) As Boolean
-    If VarType(vValue) = vbString Then
-        pvIsNullText = (StrPtr(vValue) = 0)
-    End If
-End Function
 
 '--- variables, fields and elements
 
@@ -568,8 +596,14 @@ Public Sub EmitAddress(ByVal lNode As Long, Optional ByVal Ensure As Boolean = T
     Case ucsAccMember
         pvEmitPointer lBase
         Emit ucsOpcObjectFieldRef, g_uTree.Nodes(lNode).Index
-    Case ucsAccElement
+    Case ucsAccElement, ucsAccConstantElement
         pvEmitElement lNode, lBase
+    Case ucsAccConstant
+        If lSymbol <> 0 Then
+            Emit ucsOpcPushConstRef, pvAddConstant(g_aSymbols(lSymbol).Value), 1
+        Else
+            Emit ucsOpcPushConstRef, pvAddConstant(g_uTree.Nodes(lNode).Value), 1
+        End If
     End Select
     If Ensure And (g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0 And GetSlot(eType) = ucsTypObj Then
         Emit ucsOpcEnsureObject, eType
@@ -584,7 +618,7 @@ Private Sub pvEmitElement(ByVal lNode As Long, ByVal lArray As Long)
 
     eArray = g_uTree.Nodes(lArray).DataType
     bInPlace = pvIsInPlace(lArray)
-    If HasAddress(lArray) Then
+    If HasAddress(lArray) Or IsConstantArray(lArray) Then
         EmitAddress lArray
     Else
         lSlot = pvAddTemp(eArray)
@@ -1139,7 +1173,7 @@ Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
         pvEmitRecord lArg
     ElseIf pvIsInPlace(lArg) Then
         Emit ucsOpcPushLocalRef, pvEmitView(lArg), 1
-    ElseIf IsPassedByRef(lArg) And g_uTree.Nodes(lArg).DataType = eType And Not (bAnsi And eType = ucsTypStr) Then
+    ElseIf (IsPassedByRef(lArg) Or IsConstantArray(lArg)) And g_uTree.Nodes(lArg).DataType = eType And Not (bAnsi And eType = ucsTypStr) Then
         EmitAddress lArg
     Else
         EmitExpression lArg, eType
@@ -1304,7 +1338,7 @@ Private Sub pvEmitReference(ByVal lArg As Long, ByVal eBuiltin As UcsBuiltinEnum
         pvEmitRecord lArg
     ElseIf g_uTree.Nodes(lArg).Access = ucsAccLateIndex And Not bText Then
         pvEmitElementRef lArg
-    ElseIf HasAddress(lArg) And (Not bText Or g_uTree.Nodes(lArg).DataType = ucsTypStr) Then
+    ElseIf (HasAddress(lArg) Or IsConstantArray(lArg)) And (Not bText Or g_uTree.Nodes(lArg).DataType = ucsTypStr) Then
         EmitAddress lArg
     Else
         If bText Then

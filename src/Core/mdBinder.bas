@@ -22,7 +22,8 @@ Public Enum UcsBindEnum
     ucsBndSet
 End Enum
 
-'--- how a node is reached, the first five have an address. Always a Call node from Procedure on
+'--- how a node is reached, the first five have an address. An array that is a constant and its elements can only be
+'--- read. Always a Call node from Procedure on
 Public Enum UcsAccessEnum
     ucsAccNone = 0
     ucsAccVariable
@@ -30,6 +31,9 @@ Public Enum UcsAccessEnum
     ucsAccField
     ucsAccElement
     ucsAccMember
+    ucsAccConstant
+    ucsAccConstantElement
+    ucsAccArray
     ucsAccProcedure
     ucsAccMethod
     ucsAccBuiltin
@@ -86,7 +90,9 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     g_bModuleScope = (FindLocal(g_aSymbols(lSymbol).NameId) <> lSymbol)
     lExpr = g_uTree.Nodes(g_aSymbols(lSymbol).Node).FirstChild
     eType = g_aSymbols(lSymbol).DataType
-    If lExpr <> 0 Then
+    If lExpr <> 0 And GetSlot(eType) = ucsTypArr Then
+        EvaluateConstant = pvEvaluateConstantArray(lExpr, eType, vValue)
+    ElseIf lExpr <> 0 Then
         EvaluateConstant = EvaluateNode(lExpr, eType, vValue)
     ElseIf g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind = ucsNodConstant And eType = ucsTypLong Then
         '--- a member of an enum, Index is the one before it
@@ -112,6 +118,23 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     g_lUnit = lUnit
     g_eClass = eClass
     g_bModuleScope = bScope
+End Function
+
+'--- Array() with constants, or another constant
+Private Function pvEvaluateConstantArray(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum, vValue As Variant) As Boolean
+    If BindExpression(lExpr) Then
+        If Not CheckConversion(lExpr, eType) Then
+            '--- reported
+        ElseIf g_uTree.Nodes(lExpr).Access <> ucsAccConstant Then
+            ReportError ucsErrNotConstant, lExpr
+        ElseIf g_uTree.Nodes(lExpr).Symbol <> 0 Then
+            vValue = g_aSymbols(g_uTree.Nodes(lExpr).Symbol).Value
+            pvEvaluateConstantArray = True
+        Else
+            vValue = g_uTree.Nodes(lExpr).Value
+            pvEvaluateConstantArray = True
+        End If
+    End If
 End Function
 
 '--- the value of a constant expression, with ucsTypNone it keeps its own type
@@ -417,10 +440,89 @@ Public Function CheckConversion(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnu
     Do While HasBaseType(g_uTree.Nodes(lNode).DataType, eTo)
         pvWrapBase lNode
     Loop
+    If pvIsTypedArray(lNode, eTo) Then
+        CheckConversion = pvBindTypedArray(lNode, GetElement(eTo))
+        Exit Function
+    End If
     CheckConversion = CanConvert(g_uTree.Nodes(lNode).DataType, eTo, lNode)
     If Not CheckConversion Then
         ReportError ucsErrWrongType, lNode, Param:=GetTypeTitle(eTo)
     End If
+End Function
+
+'--- Array() takes the type of what it goes to, only for Variants it stays a function
+Private Function pvIsTypedArray(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnum) As Boolean
+    If g_uTree.Nodes(lNode).Access = ucsAccBuiltin And GetSlot(eTo) = ucsTypArr Then
+        If g_uTree.Nodes(lNode).Index = ucsBltArray Or g_uTree.Nodes(lNode).Index = ucsBltArrayFrom1Var Then
+            pvIsTypedArray = (GetElement(eTo) <> ucsTypVar)
+        End If
+    End If
+End Function
+
+Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsDataTypeEnum) As Boolean
+    Dim lArg            As Long
+    Dim bConstant       As Boolean
+    Dim lCount          As Long
+
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    If lArg = 0 Then
+        ReportError ucsErrArgumentCount, lNode, Param:=GetNodeName(lNode)
+        Exit Function
+    End If
+    pvBindTypedArray = True
+    bConstant = (eElement < ucsTypObj)
+    Do While lArg <> 0
+        If Not CheckConversion(lArg, eElement) Then
+            pvBindTypedArray = False
+        ElseIf Not IsConstantExpression(lArg) Then
+            bConstant = False
+        End If
+        lCount = lCount + 1
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    g_uTree.Nodes(lNode).Access = ucsAccArray
+    g_uTree.Nodes(lNode).Index = lCount
+    g_uTree.Nodes(lNode).DataType = GetDynamicArray(eElement)
+    If pvBindTypedArray And bConstant Then
+        pvBindTypedArray = pvEvaluateArray(lNode, eElement, lCount)
+    End If
+End Function
+
+'--- all elements are known, so the array is a constant
+Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataTypeEnum, ByVal lCount As Long) As Boolean
+    Dim lIdx            As Long
+    Dim vArray          As Variant
+    Dim lArg            As Long
+    Dim vValue          As Variant
+    Dim bFound          As Boolean
+
+    pvEvaluateArray = True
+    lIdx = g_aUnits(g_lUnit).BaseIndex
+    vArray = CreateConstantArray(GetVariantKind(eElement), lIdx, lCount)
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    Do While lArg <> 0
+        bFound = False
+        If (g_uTree.Nodes(lArg).Flags And ucsFlgConstant) <> 0 Then
+            vValue = g_uTree.Nodes(lArg).Value
+            bFound = (g_uTree.Nodes(lArg).DataType = eElement)
+            If Not bFound Then
+                bFound = ConvertConstant(vValue, g_uTree.Nodes(lArg).DataType, eElement)
+            End If
+        End If
+        If Not bFound Then
+            bFound = EvaluateNode(lArg, eElement, vValue)
+        End If
+        If bFound Then
+            vArray(lIdx) = vValue
+        Else
+            pvEvaluateArray = False
+        End If
+        lIdx = lIdx + 1
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    g_uTree.Nodes(lNode).Value = vArray
+    g_uTree.Nodes(lNode).Symbol = 0
+    g_uTree.Nodes(lNode).Access = ucsAccConstant
 End Function
 
 '--- the node becomes the field of its object that Attribute VB_Base names
@@ -500,6 +602,10 @@ End Function
 
 Public Function HasAddress(ByVal lNode As Long) As Boolean
     HasAddress = (g_uTree.Nodes(lNode).Access >= ucsAccVariable And g_uTree.Nodes(lNode).Access <= ucsAccMember)
+End Function
+
+Public Function IsConstantArray(ByVal lNode As Long) As Boolean
+    IsConstantArray = (g_uTree.Nodes(lNode).Access = ucsAccConstant Or g_uTree.Nodes(lNode).Access = ucsAccConstantElement)
 End Function
 
 '--- fields of other objects are not passed themselves, as in VB6
@@ -641,8 +747,13 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             ReportError ucsErrNotVariable, lCallee, Param:=GetNodeName(lCallee)
         ElseIf EvaluateConstant(lSymbol) Then
             g_uTree.Nodes(lCallee).DataType = g_aSymbols(lSymbol).DataType
-            g_uTree.Nodes(lCallee).Value = g_aSymbols(lSymbol).Value
-            g_uTree.Nodes(lCallee).Flags = ucsFlgConstant
+            If GetSlot(g_aSymbols(lSymbol).DataType) = ucsTypArr Then
+                g_uTree.Nodes(lCallee).Access = ucsAccConstant
+                g_uTree.Nodes(lCallee).Symbol = lSymbol
+            Else
+                g_uTree.Nodes(lCallee).Value = g_aSymbols(lSymbol).Value
+                g_uTree.Nodes(lCallee).Flags = ucsFlgConstant
+            End If
             pvBindSymbol = pvFinishPath(lNode, lCallee, eMode)
         End If
     Case ucsSymProcedure
@@ -699,7 +810,7 @@ Private Function pvFinishPath(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     ElseIf eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
         pvFinishPath = pvBindDefault(lNode, eMode)
     ElseIf eMode = ucsBndCall Then
-        If g_uTree.Nodes(lNode).Access <= ucsAccMember Then
+        If g_uTree.Nodes(lNode).Access <= ucsAccConstantElement Then
             ReportError ucsErrNotProcedure, lNode, Param:=GetNodeName(lNode)
         Else
             pvFinishPath = True
@@ -750,6 +861,13 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
         g_uTree.Nodes(lNode).DataType = GetElement(eType)
         g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
         g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or (g_uTree.Nodes(lCallee).Flags And ucsFlgNew)
+        If g_uTree.Nodes(lCallee).Access = ucsAccConstant Then
+            g_uTree.Nodes(lNode).Access = ucsAccConstantElement
+            If eMode >= ucsBndLet Then
+                ReportError ucsErrReadOnly, lCallee, Param:=GetNodeName(lCallee)
+                pvBindIndex = False
+            End If
+        End If
         If pvBindIndex And eMode = ucsBndLet And GetSlot(GetElement(eType)) = ucsTypObj Then
             pvBindIndex = pvBindDefault(lNode, eMode)
         End If
@@ -1443,6 +1561,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
         BindArgument = BindValue(lArg)
     End If
     If Not BindArgument Then
+        Exit Function
+    ElseIf pvIsTypedArray(lArg, eType) Then
+        BindArgument = CheckConversion(lArg, eType)
         Exit Function
     End If
     If HasBaseType(g_uTree.Nodes(lArg).DataType, eType) Then

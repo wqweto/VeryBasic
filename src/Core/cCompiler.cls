@@ -1199,11 +1199,27 @@ End Function
 '--- a constant can be without a type
 Private Function pvResolveConstant(ByVal lNode As Long) As UcsDataTypeEnum
     pvResolveConstant = g_uTree.Nodes(lNode).DataType
-    If g_uTree.Nodes(lNode).TypeNode <> 0 Then
+    If g_uTree.Nodes(lNode).TypeNode <> 0 Or (g_uTree.Nodes(lNode).Flags And ucsFlgArray) <> 0 Then
         pvResolveConstant = ResolveDeclared(lNode)
-        If pvResolveConstant >= LNG_TYPE_FIRST Or pvResolveConstant = ucsTypObj Then
+        If pvResolveConstant = ucsTypNone Then
+            '--- reported, or an array without a type
+            If g_uTree.Nodes(lNode).TypeNode = 0 Then
+                ReportError ucsErrMissingType, lNode, Param:=GetNodeName(lNode)
+            End If
+        ElseIf GetKind(pvResolveConstant) = ucsKndArray Then
+            If g_uOutput.Types(pvResolveConstant).DimCount > 0 Then
+                ReportError ucsErrExpected, g_uTree.Nodes(lNode).Bounds, Param:="()"
+                pvResolveConstant = ucsTypNone
+            ElseIf GetElement(pvResolveConstant) >= ucsTypObj Then
+                ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:=GetTypeText(ucsTypStr)
+                pvResolveConstant = ucsTypNone
+            End If
+        ElseIf pvResolveConstant >= LNG_TYPE_FIRST Or pvResolveConstant = ucsTypObj Then
             ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:=GetTypeText(ucsTypVar)
             pvResolveConstant = ucsTypNone
+        End If
+        If pvResolveConstant = ucsTypNone And g_uTree.Nodes(lNode).Symbol <> 0 Then
+            g_aSymbols(g_uTree.Nodes(lNode).Symbol).State = ucsStaFailed
         End If
     End If
 End Function
@@ -2057,6 +2073,11 @@ Private Sub pvCompileVariable(ByVal lNode As Long)
     If lTarget <> 0 And FindLocal(g_uTree.Nodes(lNode).NameId) = g_uTree.Nodes(lNode).Symbol And g_uTree.Nodes(lNode).Symbol <> 0 Then
         lTarget = AddNode(ucsNodName, lNode)
         g_uTree.Nodes(lTarget).NameId = g_uTree.Nodes(lNode).NameId
+        If GetKind(eType) = ucsKndArray Then
+            If g_uOutput.Types(eType).DimCount > 0 Then
+                ReportError ucsErrReadOnly, lNode, Param:=GetNodeName(lNode)
+            End If
+        End If
         If BindExpression(lTarget) Then
             EmitAssign lTarget, lExpr, ucsMbrLet
         End If

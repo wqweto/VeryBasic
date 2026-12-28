@@ -1,0 +1,20 @@
+args: run array-values.veb
+--- output
+Byte() 0-3: 1 255 20
+Currency 1.5
+Currency 2
+Currency -3.25
+<one> 3
+<> 0
+<three!> 6
+TrueFalseTrue 1999 32766
+96 0 6 9
+2
+255 20
+10 0
+12 0
+a|3|c3 12.5 2.5
+item True 2
+[ab  ][abcd]
+String Integer
+Subscript out of range

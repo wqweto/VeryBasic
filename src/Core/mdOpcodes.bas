@@ -105,6 +105,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcPopObj = &H2A
     ucsOpcPopVar = &H2B
     ucsOpcPopArr = &H2D
+    ucsOpcPushConstRef = &H24C
     '--- variables
     ucsOpcLoadLocalBool = &H30
     ucsOpcLoadLocalByte = &H31
@@ -1110,6 +1111,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "CallVirtual"
     Case ucsOpcStoreSinkElement
         GetOpcodeName = "StoreSinkElement"
+    Case ucsOpcPushConstRef
+        GetOpcodeName = "PushConstRef"
     End Select
 End Function
 
@@ -1125,7 +1128,7 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdConst
     Case ucsOpcPushStr, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateStore
         GetOpcodeOperand = ucsOpdConst
-    Case ucsOpcCallNative, ucsOpcLateRef
+    Case ucsOpcCallNative, ucsOpcLateRef, ucsOpcPushConstRef
         GetOpcodeOperand = ucsOpdConst
     Case ucsOpcPushLocalRef, ucsOpcPushParamRef, ucsOpcLoopStart, ucsOpcLoadLocalBool
         GetOpcodeOperand = ucsOpdSlot
@@ -1421,7 +1424,7 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypPtr
     Case ucsOpcCheckRef, ucsOpcMeNewFieldRef, ucsOpcObjectNewFieldRef, ucsOpcEnsureObject
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcVarAddress
+    Case ucsOpcVarAddress, ucsOpcPushConstRef
         GetOpcodePush = ucsTypPtr
     Case ucsOpcPushSng, ucsOpcLoadLocalSng, ucsOpcLoadGlobalSng, ucsOpcLoadRefSng
         GetOpcodePush = ucsTypSng

@@ -294,6 +294,63 @@ Public Sub AddConstant(sName As String, ByVal eType As UcsDataTypeEnum, vValue A
     m_aConstants(m_lConstants).Value = vValue
 End Sub
 
+'--- the values of constants. An array has the kind of its elements
+Public Function CreateConstantArray(ByVal lKind As Long, ByVal lFirst As Long, ByVal lCount As Long) As Variant
+    Dim vArray          As Variant
+    Dim lLast           As Long
+
+    lLast = lFirst + lCount - 1
+    Select Case lKind
+    Case vbBoolean
+        ReDim vArray(lFirst To lLast) As Boolean
+    Case vbByte
+        ReDim vArray(lFirst To lLast) As Byte
+    Case vbInteger
+        ReDim vArray(lFirst To lLast) As Integer
+    Case vbLong
+        ReDim vArray(lFirst To lLast) As Long
+    Case vbSingle
+        ReDim vArray(lFirst To lLast) As Single
+    Case vbDouble
+        ReDim vArray(lFirst To lLast) As Double
+    Case vbCurrency
+        ReDim vArray(lFirst To lLast) As Currency
+    Case vbDate
+        ReDim vArray(lFirst To lLast) As Date
+    Case vbString
+        ReDim vArray(lFirst To lLast) As String
+    End Select
+    CreateConstantArray = vArray
+End Function
+
+Public Function IsSameConstant(vLeft As Variant, vRight As Variant) As Boolean
+    Dim lIdx            As Long
+
+    If VarType(vLeft) <> VarType(vRight) Then
+        Exit Function
+    ElseIf IsArray(vLeft) Then
+        If LBound(vLeft) = LBound(vRight) And UBound(vLeft) = UBound(vRight) Then
+            For lIdx = LBound(vLeft) To UBound(vLeft)
+                If vLeft(lIdx) <> vRight(lIdx) Then
+                    Exit Function
+                End If
+            Next
+            IsSameConstant = True
+        End If
+    ElseIf IsEmpty(vLeft) Or IsNull(vLeft) Then
+        IsSameConstant = True
+    ElseIf vLeft = vRight Then
+        '--- vbNullString is not the same as an empty text for an API function
+        IsSameConstant = (pvIsNullText(vLeft) = pvIsNullText(vRight))
+    End If
+End Function
+
+Private Function pvIsNullText(vValue As Variant) As Boolean
+    If VarType(vValue) = vbString Then
+        pvIsNullText = (StrPtr(vValue) = 0)
+    End If
+End Function
+
 Private Sub pvSetDefault(uParam As UcsBuiltinParam, sValue As String)
     Select Case uParam.DataType
     Case ucsTypVar

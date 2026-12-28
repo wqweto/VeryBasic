@@ -1,0 +1,29 @@
+Option Explicit
+Option Base 1
+
+Private Const SMALL() As Byte = Array(1, 256)
+Private Const NOTYPE() = Array(1, 2)
+Private Const SIZED(0 To 1) As Long = Array(1, 2)
+Private Const VARIANTS() As Variant = Array(1, 2)
+Private Const NOTHINGS() As Long = Array()
+Private Const TEXTS() As Long = Array(1, "x")
+Private Const CALLED() As Long = Array(1, Len(Command$))
+Private Const SINGLES() As Long = 5
+Private Const GOOD() As Long = Array(1, 2)
+Private Const LNG_ITEM As Long = GOOD(1)
+
+Sub Main()
+    Dim aFixed(1 To 2)  As Long = Array(1, 2)
+    Dim aBytes()        As Byte
+    Dim aGood()         As Long
+
+    aBytes = GOOD
+    aGood = GOOD
+    GOOD = aGood
+    GOOD(1) = 5
+    ReDim GOOD(1 To 5)
+    Erase GOOD
+    Get 1, , GOOD
+    Mid$(TEXTS(1), 1) = "a"
+    GOOD
+End Sub

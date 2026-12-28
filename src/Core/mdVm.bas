@@ -149,6 +149,7 @@ Private m_lStackStart               As Long
 Private m_lStackLimit               As Long
 Private m_cChunks                   As Collection
 Private m_cStrings                  As Collection
+Private m_cArrays                   As Collection
 Private m_lChunkNext                As Long
 Private m_lChunkFree                As Long
 '--- state of a program that is not running at the moment
@@ -311,6 +312,7 @@ Public Sub InitVm(Optional ByVal Flags As Long)
     m_lStackLimit = m_lpStack \ 4 + LNG_STACK_SLOTS * LNG_SLOT
     Set m_cChunks = New Collection
     Set m_cStrings = New Collection
+    Set m_cArrays = New Collection
     m_lChunkFree = 0
     ReDim m_aCode(0 To 4095) As Long
     m_lCodeSize = 0
@@ -359,6 +361,10 @@ Public Sub TerminateVm()
         g_uMem.Strings(vElem) = vbNullString
     Next
     Set m_cStrings = Nothing
+    For Each vElem In m_cArrays
+        ReleaseArray vElem
+    Next
+    Set m_cArrays = Nothing
     For Each vElem In m_cChunks
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
@@ -1155,6 +1161,8 @@ Private Sub pvAddOwned(ByVal lProcedure As Long, ByVal lSlot As Long)
 End Sub
 
 Private Sub pvStoreConstant(ByVal lTop As Long, vValue As Variant)
+    Dim lpVariable      As LongPtr
+
     Select Case VarType(vValue)
     Case vbSingle
         g_uMem.Singles(lTop) = vValue
@@ -1167,6 +1175,11 @@ Private Sub pvStoreConstant(ByVal lTop As Long, vValue As Variant)
     Case vbString
         g_uMem.Strings(lTop) = vValue
         m_cStrings.Add lTop
+    Case Is > vbArray
+        If GetVariantArray(VarPtr(vValue) \ 4, lpVariable) Then
+            g_uMem.Longs(lTop) = CopyArray(g_uMem.Longs(lpVariable \ 4))
+            m_cArrays.Add g_uMem.Longs(lTop)
+        End If
     End Select
 End Sub
 
@@ -2074,6 +2087,10 @@ Private Function pvRun() As UcsStopEnum
                 End If
             End If
         '--- addresses
+        Case ucsOpcPushConstRef
+            lTop = lTop + LNG_SLOT
+            g_uMem.Longs(lTop) = lOperand * 4
+            lPos = lPos + 2
         Case ucsOpcPushLocalRef
             lTop = lTop + LNG_SLOT
             g_uMem.Longs(lTop) = (lBase + lOperand) * 4

@@ -2583,7 +2583,7 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
         End If
     Next
     For lIdx = 0 To uNew.ConstantCount - 1
-        If Not pvIsSameValue(uOld.Constants(lIdx), uNew.Constants(lIdx)) Then
+        If Not IsSameConstant(uOld.Constants(lIdx), uNew.Constants(lIdx)) Then
             Exit Function
         End If
     Next
@@ -2596,7 +2596,7 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
             Exit Function
         End If
         If lIdx < uNew.ParamCount Then
-            If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or uOld.Locals(lIdx).IsParamArray <> uNew.Locals(lIdx).IsParamArray Or Not pvIsSameValue(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then
+            If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or uOld.Locals(lIdx).IsParamArray <> uNew.Locals(lIdx).IsParamArray Or Not IsSameConstant(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then
                 Exit Function
             End If
         End If
@@ -2604,14 +2604,6 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
     pvIsSameCode = True
 End Function
 
-Private Function pvIsSameValue(vLeft As Variant, vRight As Variant) As Boolean
-    If VarType(vLeft) = VarType(vRight) Then
-        pvIsSameValue = True
-        If Not IsEmpty(vLeft) And Not IsNull(vLeft) Then
-            pvIsSameValue = (vLeft = vRight)
-        End If
-    End If
-End Function
 
 '--- statements
 
