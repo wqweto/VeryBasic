@@ -1,0 +1,73 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' A question with one line for the answer, used by AskText
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "fQuestion.designer.veb"
+
+Public Class fQuestion
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private m_bOk                       As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- False if the user has changed their mind
+    Friend Function frAsk(oOwner As Object, sQuestion As String, sAnswer As String) As Boolean
+        labQuestion.Caption = sQuestion
+        txtAnswer.Text = sAnswer
+        txtAnswer.SelLength = Len(sAnswer)
+        Show vbModal, oOwner
+        If m_bOk Then
+            sAnswer = txtAnswer.Text
+            frAsk = True
+        End If
+        Unload Me
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        If UnloadMode = vbFormControlMenu Then
+            Cancel = 1
+            Hide
+        End If
+    End Sub
+
+    Private Sub cmdOk_Click()
+        m_bOk = True
+        Hide
+    End Sub
+
+    Private Sub cmdCancel_Click()
+        Hide
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

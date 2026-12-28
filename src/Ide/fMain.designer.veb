@@ -3,6 +3,7 @@ Import "std\ComctlLib.veb"
 Import "Commands.veb"
 Import "Documents.veb"
 Import "ListGrid.veb"
+Import "Screens.veb"
 
 Partial Class fMain
     Private WithEvents mnuTop()         As Menu
@@ -45,8 +46,7 @@ Partial Class fMain
         ReDim picSplit(1 To 3) As PictureBox
 
         Caption = "VeryBasic"
-        Font.Name = "Tahoma"
-        Font.Size = 9
+        Set Font = GetIconFont()
         ScaleMode = vbPixels
         StartUpPosition = vbStartUpScreen
         ClientWidth = 1100 * Screen.TwipsPerPixelX

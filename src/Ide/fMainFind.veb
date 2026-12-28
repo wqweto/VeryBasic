@@ -248,9 +248,9 @@ Partial Class fMain
     End Sub
 
     Private Sub pvArrangeFind()
-        labFind.Move 8, 8, 32, 16
+        labFind.Move 8, 7, 32, 16
         txtFind.Move 42, 4, 150, 22
-        labReplace.Move 202, 8, 50, 16
+        labReplace.Move 202, 7, 50, 16
         txtReplace.Move 254, 4, 150, 22
         chkCase.Move 414, 6, 50, 18
         chkWord.Move 468, 6, 56, 18

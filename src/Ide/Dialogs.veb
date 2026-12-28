@@ -7,6 +7,7 @@
 '
 '=========================================================================
 Import "Folders.veb"
+Import "fQuestion.veb"
 
 '=========================================================================
 ' API
@@ -181,10 +182,12 @@ End Function
 '--- False if the user has changed their mind
 Public Function AskText(sQuestion As String, sText As String) As Boolean
     Dim sAnswer         As String
+    Dim oForm           As fQuestion
 
     If Not pvTakeAnswer(sAnswer, sQuestion) Then
-        sAnswer = InputBox(sQuestion, "VeryBasic", sText)
-        AskText = (StrPtr(sAnswer) <> 0)
+        sAnswer = sText
+        Set oForm = New fQuestion
+        AskText = oForm.frAsk(Screen.ActiveForm, sQuestion, sAnswer)
     Else
         AskText = (sAnswer <> "cancel")
     End If

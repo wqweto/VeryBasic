@@ -2,20 +2,42 @@
 '
 ' VeryBasic
 '
-' Sizes of the IDE on screens with a high resolution
+' Sizes of the IDE on screens with a high resolution, and the font of
+' everything that is not code: the one that Windows has for icons
 '
 '=========================================================================
+Import "std\Forms.veb"
 
 '=========================================================================
 ' API
 '=========================================================================
 
 Private Const LOGPIXELSX                As Long = 88
+Private Const SPI_GETICONTITLELOGFONT   As Long = 31
 
+Private Declare Function CreateFontIndirect Lib "gdi32" Alias "CreateFontIndirectW" (lpLogFont As LOGFONT) As LongPtr
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
 Private Declare Function SetProcessDPIAware Lib "user32" () As Long
+Private Declare Function SystemParametersInfo Lib "user32" Alias "SystemParametersInfoW" (ByVal uiAction As Long, ByVal uiParam As Long, pvParam As LOGFONT, ByVal fWinIni As Long) As Long
+
+Private Type LOGFONT
+    lfHeight            As Long
+    lfWidth             As Long
+    lfEscapement        As Long
+    lfOrientation       As Long
+    lfWeight            As Long
+    lfItalic            As Byte
+    lfUnderline         As Byte
+    lfStrikeOut         As Byte
+    lfCharSet           As Byte
+    lfOutPrecision      As Byte
+    lfClipPrecision     As Byte
+    lfQuality           As Byte
+    lfPitchAndFamily    As Byte
+    lfFaceName(0 To 31) As Integer
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -44,6 +66,33 @@ End Function
 
 Public Function FromPixels(ByVal lPixels As Long) As Single
     FromPixels = lPixels * LNG_ORDINARY / pvGetDpi()
+End Function
+
+'--- for forms and controls
+Public Function GetIconFont() As StdFont
+    Dim uFont           As LOGFONT
+    Dim sName           As String
+    Dim lIdx            As Long
+
+    Call SystemParametersInfo(SPI_GETICONTITLELOGFONT, LenB(uFont), uFont, 0)
+    For lIdx = 0 To UBound(uFont.lfFaceName)
+        If uFont.lfFaceName(lIdx) = 0 Then
+            Exit For
+        End If
+        sName = sName & ChrW$(uFont.lfFaceName(lIdx))
+    Next
+    Set GetIconFont = MakeFont(sName, Abs(uFont.lfHeight) * 72 / pvGetDpi(), Italic:=(uFont.lfItalic <> 0), Weight:=uFont.lfWeight, Charset:=uFont.lfCharSet)
+End Function
+
+'--- for windows that draw their text. The caller deletes it
+Public Function CreateIconFont(Optional ByVal Bold As Boolean) As LongPtr
+    Dim uFont           As LOGFONT
+
+    Call SystemParametersInfo(SPI_GETICONTITLELOGFONT, LenB(uFont), uFont, 0)
+    If Bold Then
+        uFont.lfWeight = 700
+    End If
+    CreateIconFont = CreateFontIndirect(uFont)
 End Function
 
 Private Function pvGetDpi() As Long

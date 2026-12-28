@@ -16,7 +16,6 @@ Import "Screens.veb"
 
 Private Const PS_SOLID                  As Long = 0
 Private Const TRANSPARENT               As Long = 1
-Private Const LOGPIXELSY                As Long = 90
 Private Const SRCCOPY                   As Long = &HCC0020
 Private Const ETO_CLIPPED               As Long = 4
 '--- for CreateWindowEx
@@ -79,7 +78,6 @@ Private Declare Function BeginPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint
 Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
-Private Declare Function CreateFont Lib "gdi32" Alias "CreateFontW" (ByVal nHeight As Long, ByVal nWidth As Long, ByVal nEscapement As Long, ByVal nOrientation As Long, ByVal fnWeight As Long, ByVal fdwItalic As Long, ByVal fdwUnderline As Long, ByVal fdwStrikeOut As Long, ByVal fdwCharSet As Long, ByVal fdwOutputPrecision As Long, ByVal fdwClipPrecision As Long, ByVal fdwQuality As Long, ByVal fdwPitchAndFamily As Long, ByVal lpszFace As String) As LongPtr
 Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
@@ -92,7 +90,6 @@ Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint A
 Private Declare Function ExtTextOut Lib "gdi32" Alias "ExtTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal wOptions As Long, lpRect As RECT, ByVal lpString As LongPtr, ByVal nCount As Long, ByVal lpDx As LongPtr) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
-Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
 Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
@@ -488,12 +485,10 @@ Public Class ListGrid
     Private Sub pvCreateFonts()
         Dim hDC             As LongPtr
         Dim uSize           As POINTAPI
-        Dim lHeight         As Long
 
         hDC = GetDC(m_hWnd)
-        lHeight = -9 * GetDeviceCaps(hDC, LOGPIXELSY) \ 72
-        m_hFont = CreateFont(lHeight, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Tahoma")
-        m_hBold = CreateFont(lHeight, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 0, 0, "Tahoma")
+        m_hFont = CreateIconFont()
+        m_hBold = CreateIconFont(Bold:=True)
         Call SelectObject(hDC, m_hFont)
         Call GetTextExtentPoint32(hDC, "Mg", 2, uSize)
         Call ReleaseDC(m_hWnd, hDC)

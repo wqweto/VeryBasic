@@ -1,0 +1,38 @@
+Import "std\Forms.veb"
+Import "Screens.veb"
+
+Partial Class fQuestion
+    Private WithEvents labQuestion      As Label
+    Private WithEvents txtAnswer        As TextBox
+    Private WithEvents cmdOk            As CommandButton
+    Private WithEvents cmdCancel        As CommandButton
+
+    Private Sub pvCreateControls()
+        BorderStyle = vbFixedDialog
+        Caption = "VeryBasic"
+        Set Font = GetIconFont()
+        MaxButton = False
+        MinButton = False
+        ShowInTaskbar = False
+        StartUpPosition = vbStartUpOwner
+        ClientWidth = 6000
+        ClientHeight = 1470
+        Set labQuestion = New Label
+        AddControl labQuestion, "labQuestion"
+        labQuestion.UseMnemonic = False
+        labQuestion.Move 180, 150, 5640, 240
+        Set txtAnswer = New TextBox
+        AddControl txtAnswer, "txtAnswer"
+        txtAnswer.Move 180, 390, 5640, 330
+        Set cmdOk = New CommandButton
+        AddControl cmdOk, "cmdOk"
+        cmdOk.Caption = "OK"
+        cmdOk.Default = True
+        cmdOk.Move 3300, 930, 1200, 360
+        Set cmdCancel = New CommandButton
+        AddControl cmdCancel, "cmdCancel"
+        cmdCancel.Caption = "Cancel"
+        cmdCancel.Cancel = True
+        cmdCancel.Move 4620, 930, 1200, 360
+    End Sub
+End Class

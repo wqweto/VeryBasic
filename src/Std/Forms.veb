@@ -650,6 +650,8 @@ Private Const MK_MBUTTON                    As Long = &H10
 '--- system metrics
 Private Const SM_CXSCREEN                   As Long = 0
 Private Const SM_CYSCREEN                   As Long = 1
+Private Const SM_CXICON                     As Long = 11
+Private Const SM_CXSMICON                   As Long = 49
 '--- device capabilities
 Private Const GW_CHILD                      As Long = 5
 Private Const HORZRES                       As Long = 8
@@ -919,7 +921,7 @@ Private Declare Function IsZoomed Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
 Private Declare Function LineTo Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
-Private Declare Function LoadIcon Lib "user32" Alias "LoadIconW" (ByVal hInstance As LongPtr, ByVal lpIconName As LongPtr) As LongPtr
+Private Declare Function LoadImage Lib "user32" Alias "LoadImageW" (ByVal hInst As LongPtr, ByVal lpName As LongPtr, ByVal uType As Long, ByVal cx As Long, ByVal cy As Long, ByVal fuLoad As Long) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function MoveToEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpPoint As LongPtr) As Long
 Private Declare Function OleLoadPicture Lib "oleaut32" (ByVal lpstream As Object, ByVal lSize As Long, ByVal fRunmode As Long, riid As Any, lplpvObj As Any) As Long
@@ -1492,11 +1494,6 @@ Private Sub pvInitClass()
     uClass.Style = CS_DBLCLKS Or CS_OWNDC
     uClass.WndProc = pvGetAddress(AddressOf pvWindowProc)
     uClass.hInstance = App.hInstance
-    '--- veb.exe has its icon with a name, a program has number 1
-    uClass.hIcon = LoadIcon(App.hInstance, StrPtr("VEB"))
-    If uClass.hIcon = 0 Then
-        uClass.hIcon = LoadIcon(App.hInstance, 1)
-    End If
     uClass.ClassName = StrPtr(sClass)
     '--- a program that has run before in the same process can leave it behind
     Call UnregisterClass(sClass, uClass.hInstance)
@@ -1670,6 +1667,17 @@ Private Function pvCopyFont(ByVal oFont As StdFont) As StdFont
         pvCopyFont.Italic = oFont.Italic
         pvCopyFont.Underline = oFont.Underline
         pvCopyFont.Strikethrough = oFont.Strikethrough
+    End If
+End Function
+
+'--- the icon of the program, 0 if it has none. Windows keeps it until the end. In veb.exe it has a name
+Private Function pvGetProgramIcon(ByVal lSize As Long) As LongPtr
+    Const IMAGE_ICON    As Long = 1
+    Const LR_SHARED     As Long = &H8000&
+
+    pvGetProgramIcon = LoadImage(App.hInstance, StrPtr("VEB"), IMAGE_ICON, lSize, lSize, LR_SHARED)
+    If pvGetProgramIcon = 0 Then
+        pvGetProgramIcon = LoadImage(App.hInstance, 1, IMAGE_ICON, lSize, lSize, LR_SHARED)
     End If
 End Function
 
@@ -5352,10 +5360,17 @@ Public Class Form
         pvBase.frSetPlace dblLeft, dblTop, uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
     End Sub
 
+    '--- without a picture it is the icon of the program, but dialogs and tool windows have none
     Private Sub pvSetIcon()
-        If pvBase.frHasWindow() And pvHasPicture(m_oIcon) Then
+        If Not pvBase.frHasWindow() Then
+            Exit Sub
+        End If
+        If pvHasPicture(m_oIcon) Then
             Call SendMessage(hWnd, WM_SETICON, 0, m_oIcon.Handle)
             Call SendMessage(hWnd, WM_SETICON, 1, m_oIcon.Handle)
+        ElseIf BorderStyle < vbFixedDialog Then
+            Call SendMessage(hWnd, WM_SETICON, 0, pvGetProgramIcon(GetSystemMetrics(SM_CXSMICON)))
+            Call SendMessage(hWnd, WM_SETICON, 1, pvGetProgramIcon(GetSystemMetrics(SM_CXICON)))
         End If
     End Sub
 
