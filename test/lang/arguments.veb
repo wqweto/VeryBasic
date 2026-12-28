@@ -54,6 +54,7 @@ Sub Main()
     Exit Sub
 EH:
     Console.WriteLine "error " & Err.Number
+    Console.WriteLine CountCopy() & " " & CountCopy(1, 2)
 End Sub
 
 Private Sub ShowOptional(ByVal First As Long, Optional ByVal Second As Integer = 3, Optional Third As String = "def")
@@ -87,6 +88,14 @@ End Sub
 Private Sub AddOneVariant(vValue As Variant)
     vValue = vValue + 1
 End Sub
+
+'--- a copy of no arguments is also from 0 To -1
+Private Function CountCopy(ParamArray Items() As Variant) As Long
+    Dim aCopy() As Variant
+
+    aCopy = Items
+    CountCopy = UBound(aCopy) - LBound(aCopy) + 1
+End Function
 
 Private Sub ChangeAll(ParamArray Items() As Variant)
     Dim lIdx As Long

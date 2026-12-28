@@ -45,7 +45,7 @@ Private Const LNG_FLAG_TYPED            As Long = &H200
 '=========================================================================
 
 '--- the bounds are pairs of the lower and the upper one, starting with the first dimension
-Public Function CreateArray(ByVal eElement As UcsDataTypeEnum, aBounds() As Long, ByVal lDims As Long, lpArray As LongPtr) As UcsErrorEnum
+Public Function CreateArray(ByVal eElement As UcsDataTypeEnum, aBounds() As Long, ByVal lDims As Long, lpArray As LongPtr, Optional ByVal CanBeEmpty As Boolean) As UcsErrorEnum
     Dim lIdx            As Long
     Dim dblSize         As Double
     Dim hResult         As Long
@@ -53,7 +53,7 @@ Public Function CreateArray(ByVal eElement As UcsDataTypeEnum, aBounds() As Long
     lpArray = 0
     dblSize = GetTypeSize(g_aTypes, eElement)
     For lIdx = 0 To lDims - 1
-        If aBounds(2 * lIdx + 1) < aBounds(2 * lIdx) Then
+        If aBounds(2 * lIdx + 1) < aBounds(2 * lIdx) And Not CanBeEmpty Then
             CreateArray = ucsErrSubscript
             Exit Function
         End If
@@ -194,7 +194,7 @@ Public Function CopyArray(ByVal lpArray As LongPtr) As LongPtr
         Exit Function
     End If
     GetArrayBounds lpArray, aBounds
-    If CreateArray(eElement, aBounds, g_uMem.Ints(lpArray \ 2), CopyArray) = ucsErrNone Then
+    If CreateArray(eElement, aBounds, g_uMem.Ints(lpArray \ 2), CopyArray, CanBeEmpty:=True) = ucsErrNone Then
         For lIdx = 0 To CountArrayElements(lpArray) - 1
             CopyItem eElement, GetItemAddress(lpArray, lIdx), GetItemAddress(CopyArray, lIdx)
         Next
