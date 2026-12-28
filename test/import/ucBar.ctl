@@ -53,6 +53,14 @@ Public Sub Refresh()
     End If
 End Sub
 
+'--- its own size is in twips, the form has it in its scale
+Public Sub Enlarge()
+    Log "bar size " & Width & " " & UserControl.Height & " " & Extender.Width & " " & Extender.Height
+    Width = Width + 10 * Screen.TwipsPerPixelX
+    UserControl.Height = UserControl.Height + 5 * Screen.TwipsPerPixelY
+    Log "bar size " & Width & " " & UserControl.Height & " " & Extender.Width & " " & Extender.Height
+End Sub
+
 Private Sub UserControl_Initialize()
     Log "bar initialize"
     m_lMax = 1

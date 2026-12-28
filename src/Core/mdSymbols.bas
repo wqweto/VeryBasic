@@ -872,18 +872,37 @@ End Function
 
 '--- True if the object in this field, or the one in its own, has a public member with the name
 Public Function HasBaseMember(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Boolean
+    Dim eOuter          As UcsDataTypeEnum
     Dim lSymbol         As Long
     Dim lIdx            As Long
 
+    eOuter = eType
     Do While lIdx < LNG_MAX_BASES And Not HasBaseMember
         lSymbol = FindBaseField(eType)
         If lSymbol = 0 Then
             Exit Do
         End If
         eType = g_aSymbols(lSymbol).DataType
-        HasBaseMember = IsPublicMember(FindDeclared(lName, 0, eType))
+        HasBaseMember = IsBaseMember(FindDeclared(lName, 0, eType), eOuter)
         lIdx = lIdx + 1
     Loop
+End Function
+
+'--- eOuter is the class that has the object with this member. Friend members are seen only by eOuter itself and by the
+'--- file that declares them
+Public Function IsBaseMember(ByVal lSymbol As Long, ByVal eOuter As UcsDataTypeEnum) As Boolean
+    IsBaseMember = IsPublicMember(lSymbol)
+    If IsBaseMember And eOuter <> g_eClass Then
+        If g_aSymbols(lSymbol).Unit <> g_lUnit Then
+            IsBaseMember = Not (pvIsFriend(g_aSymbols(lSymbol).Node) Or pvIsFriend(g_aSymbols(lSymbol).LetNode) Or pvIsFriend(g_aSymbols(lSymbol).SetNode))
+        End If
+    End If
+End Function
+
+Private Function pvIsFriend(ByVal lNode As Long) As Boolean
+    If lNode <> 0 Then
+        pvIsFriend = (g_uTree.Nodes(lNode).Flags And ucsFlgFriend) <> 0
+    End If
 End Function
 
 Public Function IsPublicMember(ByVal lSymbol As Long) As Boolean

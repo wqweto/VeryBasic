@@ -1,4 +1,5 @@
 args: run runtime-names.veb
+self: no
 --- output
 3 ab 3 12 1
 False

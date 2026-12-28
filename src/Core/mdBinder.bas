@@ -1139,10 +1139,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     If Not BindExpression(lBase) Then
         Exit Function
     End If
-    If Not IsPublicMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType)) And HasBaseMember(g_uTree.Nodes(lBase).DataType, lName) Then
+    eType = g_uTree.Nodes(lBase).DataType
+    If Not IsPublicMember(FindDeclared(lName, 0, eType)) And HasBaseMember(eType, lName) Then
         Do
             pvWrapBase lBase
-        Loop Until IsPublicMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType))
+        Loop Until IsBaseMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType), eType)
     End If
     eType = g_uTree.Nodes(lBase).DataType
     Select Case GetKind(eType)

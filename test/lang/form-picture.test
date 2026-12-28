@@ -1,0 +1,5 @@
+args: run form-picture.veb
+self: no
+--- output
+1 FF0000 FFFFFF FF
+FF0000 FF FF

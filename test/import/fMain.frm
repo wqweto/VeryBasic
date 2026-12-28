@@ -433,6 +433,8 @@ Private Sub tmrRun_Timer()
         ucLevel.Value = 7
         Log ucLevel.Max & " " & ucLevel.Value & " " & ucLevel.Tag & " " & ucLevel.Width
         ucLevel.Width = 80
+        ucLevel.Enlarge
+        Log "size " & ucLevel.Width & " " & ucLevel.Height
         ucLevel.Visible = False
         ucLevel.Visible = True
     Case 7

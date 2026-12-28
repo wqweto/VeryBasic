@@ -1264,7 +1264,7 @@ Public Class ImageList
         Call FillRect(hMemory, uRect, GetStockObject(DC_BRUSH))
         If Not oPicture Is Nothing Then
             If oPicture.Handle <> 0 Then
-                oPicture.Render CLng(hMemory), 0, 0, m_lWidth, m_lHeight, 0, oPicture.Height, oPicture.Width, -oPicture.Height, ByVal 0&
+                Base.frDrawPicture hMemory, oPicture, 0, 0, m_lWidth, m_lHeight
             End If
         End If
         Call SelectObject(hMemory, hOld)

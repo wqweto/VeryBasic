@@ -1,0 +1,45 @@
+'--- the transparent color of a GIF is not drawn by the property Picture, PaintPicture draws it as in VB6
+Option Explicit
+Import "std\Forms.veb"
+
+Private Const GIF_BYTES() As Byte = Array( _
+    71, 73, 70, 56, 57, 97, 2, 0, 1, 0, 128, 0, 0, 0, 0, 255, 255, 255, 255, 33, 249, 4, 1, 0, _
+    0, 1, 0, 44, 0, 0, 0, 0, 2, 0, 1, 0, 0, 2, 2, 68, 10, 0, 59)
+
+Private Class fPicture
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents picDraw           As PictureBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set picDraw = New PictureBox
+        Form.AddControl picDraw, "picDraw"
+        picDraw.Move 0, 0, 1500, 1500
+        picDraw.ScaleMode = vbPixels
+        picDraw.BackColor = vbRed
+        picDraw.AutoRedraw = True
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As New fPicture
+    Dim oPicture        As StdPicture
+
+    Load oForm
+    Set oPicture = MakePicture(GIF_BYTES)
+    oForm.picDraw.PaintPicture oPicture, 0, 0
+    Console.WriteLine oPicture.Type & " " & Hex$(oForm.picDraw.Point(0, 0)) & " " & Hex$(oForm.picDraw.Point(1, 0)) & " " & Hex$(oForm.picDraw.Point(2, 0))
+    oForm.picDraw.Cls
+    Set oForm.picDraw.Picture = oPicture
+    Console.WriteLine Hex$(oForm.picDraw.Point(0, 0)) & " " & Hex$(oForm.picDraw.Point(1, 0)) & " " & Hex$(oForm.picDraw.Point(2, 0))
+    Unload oForm
+End Sub

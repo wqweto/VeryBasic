@@ -645,6 +645,7 @@ Private Declare Function DeleteMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal 
 Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
 Private Declare Function DestroyMenu Lib "user32" (ByVal hMenu As LongPtr) As Long
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal lCallConv As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgVt As Any, prgpVarg As Any, pvargResult As Variant) As Long
 Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (lpMsg As MSG) As LongPtr
 Private Declare Function DrawEdge Lib "user32" (ByVal hDC As LongPtr, qrc As RECT, ByVal edge As Long, ByVal grfFlags As Long) As Long
 Private Declare Function DrawFocusRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT) As Long
@@ -1254,11 +1255,62 @@ Private Function pvGetPictureSize(ByVal lHimetric As Long) As Long
     pvGetPictureSize = CLng(CDbl(lHimetric) * pvGetDpi() / LNG_HIMETRIC_PER_INCH)
 End Function
 
+'--- a method of an interface by its number, the result is a HRESULT
+Private Function pvCallInterface(ByVal lpObject As LongPtr, ByVal lMethod As Long, ParamArray Args() As Variant) As Long
+    Const CC_STDCALL    As Long = 4
+    Dim aValues()       As Variant
+    Dim aTypes(0 To 15) As Integer
+    Dim aPointers(0 To 15) As LongPtr
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+
+    aValues = Args
+    For lIdx = 0 To UBound(aValues)
+        aTypes(lIdx) = VarType(aValues(lIdx))
+        aPointers(lIdx) = VarPtr(aValues(lIdx))
+    Next
+    pvCallInterface = DispCallFunc(lpObject, lMethod * LenB(lpObject), CC_STDCALL, vbLong, UBound(aValues) + 1, aTypes(0), aPointers(0), vResult)
+    If pvCallInterface >= 0 Then
+        pvCallInterface = vResult
+    End If
+End Function
+
+'--- a transparent GIF keeps its mask to itself, only the picture can draw it. A bitmap or a metafile is upside down
+Private Function pvRenderPicture(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long) As Boolean
+    Const PICTURE_TRANSPARENT As Long = 2
+    Const IDX_QUERYINTERFACE As Long = 0
+    Const IDX_RELEASE   As Long = 2
+    Const IDX_RENDER    As Long = 8
+    Const IDX_GETATTRIBUTES As Long = 16
+    Dim aPictureId(0 To 3) As Long
+    Dim lpPicture       As LongPtr
+    Dim lAttributes     As Long
+    Dim lpBounds        As LongPtr
+
+    '--- IPicture
+    aPictureId(0) = &H7BF80980
+    aPictureId(1) = &H101ABF32
+    aPictureId(2) = &HAA00BB8B
+    aPictureId(3) = &HAB0C3000
+    If pvCallInterface(ObjPtr(oPicture), IDX_QUERYINTERFACE, VarPtr(aPictureId(0)), VarPtr(lpPicture)) >= 0 Then
+        Call pvCallInterface(lpPicture, IDX_GETATTRIBUTES, VarPtr(lAttributes))
+        If (lAttributes And PICTURE_TRANSPARENT) <> 0 Or oPicture.Type <> vbPicTypeBitmap Then
+            pvRenderPicture = (pvCallInterface(lpPicture, IDX_RENDER, hDC, lLeft, lTop, lWidth, lHeight, 0&, oPicture.Height, oPicture.Width, -oPicture.Height, lpBounds) >= 0)
+        End If
+        Call pvCallInterface(lpPicture, IDX_RELEASE)
+    End If
+End Function
+
 '--- a part of a picture, its size in pixels is that of the whole one if the part is not given
 Private Sub pvDrawPicture(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long, Optional ByVal SourceLeft As Long, Optional ByVal SourceTop As Long, Optional ByVal SourceWidth As Long, Optional ByVal SourceHeight As Long, Optional ByVal Operation As Long = vbSrcCopy)
     Dim hMemory         As LongPtr
     Dim hOld            As LongPtr
 
+    If SourceWidth = 0 And oPicture.Type <> vbPicTypeIcon And Operation = vbSrcCopy Then
+        If pvRenderPicture(hDC, oPicture, lLeft, lTop, lWidth, lHeight) Then
+            Exit Sub
+        End If
+    End If
     If SourceWidth = 0 Then
         SourceWidth = pvGetPictureSize(oPicture.Width)
     End If
@@ -1278,9 +1330,6 @@ Private Sub pvDrawPicture(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lL
         Call DeleteDC(hMemory)
     Case vbPicTypeIcon
         Call DrawIconEx(hDC, lLeft, lTop, oPicture.Handle, lWidth, lHeight, 0, 0, DI_NORMAL)
-    Case vbPicTypeMetafile, vbPicTypeEMetafile
-        '--- metafiles are upside down
-        oPicture.Render CLng(hDC), lLeft, lTop, lWidth, lHeight, 0, oPicture.Height, oPicture.Width, -oPicture.Height, ByVal 0&
     End Select
 End Sub
 
@@ -1890,6 +1939,11 @@ Public Class ControlBase
     Friend Function frGetOwner() As Object
         Set frGetOwner = pvGetObject(m_lpOwner)
     End Function
+
+    '--- for the controls of other libraries
+    Friend Sub frDrawPicture(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
+        pvDrawPicture hDC, oPicture, lLeft, lTop, lWidth, lHeight
+    End Sub
 
     Friend Sub frAttach(oOwner As Object, sName As String, ByVal lIndex As Long, oTop As ControlBase, oContainer As ControlBase, ByVal lTabIndex As Long)
         m_lpOwner = ObjPtr(oOwner)
@@ -4976,6 +5030,24 @@ Public Class UserControl
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
+    End Property
+
+    '--- in twips and only for the control itself, a form uses those of ControlBase in its own scale
+
+    Friend Property Get Width() As Single
+        Width = pvBase.frWidth * LNG_TWIPS_PER_INCH / pvGetDpi()
+    End Property
+
+    Friend Property Let Width(ByVal sngValue As Single)
+        ClientWidth = sngValue
+    End Property
+
+    Friend Property Get Height() As Single
+        Height = pvBase.frHeight * LNG_TWIPS_PER_INCH / pvGetDpi()
+    End Property
+
+    Friend Property Let Height(ByVal sngValue As Single)
+        ClientHeight = sngValue
     End Property
 
     '--- these are for the designer, as in the file of a control in VB6

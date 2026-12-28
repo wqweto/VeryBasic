@@ -158,6 +158,11 @@ False
 level changed 7
 20 7 level 100
 bar resize 80 20
+bar size 1200 300 80 20
+bar resize 90 20
+bar resize 90 25
+bar size 1350 375 90 25
+size 90 25
 bar show True ucLevel
 === step 7
 ask initialize
