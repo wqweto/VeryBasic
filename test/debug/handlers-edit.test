@@ -17,7 +17,7 @@ c
 c
 c
 --- output
-Main, line 13: On Error GoTo EH
+Main, line 10: Sub Main()
 > x all
 The program does not stop at these errors when it handles them:
   all

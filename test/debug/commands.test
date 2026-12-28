@@ -17,7 +17,7 @@ g 5
 b 1
 u 7
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > ? 1 / 0
 Error: Division by zero
 > ? then here

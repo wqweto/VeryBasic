@@ -1749,6 +1749,10 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_aSymbols(g_lResultSymbol).Index = AddLocal(IIf(g_uTree.Nodes(lNode).NameId = 0, vbNullString, GetNodeName(lNode)), eType)
         g_uProc.ResultSlot = g_aSymbols(g_lResultSymbol).Index
     End If
+    If g_bDebug And g_uTree.Nodes(lNode).NameId <> 0 And GetNodeName(lNode) <> STR_EVALUATE Then
+        '--- for a breakpoint on the line of the procedure
+        StartStatement g_uTree.Nodes(lNode).Token
+    End If
     If g_uTree.Nodes(lNode).NameId = 0 Then
         For lIdx = 2 To g_lUnits
             pvCompileInitialValues lIdx

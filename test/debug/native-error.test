@@ -10,7 +10,7 @@ n
 n
 c
 --- output
-Main, line 11: m_lWay = 1
+Main, line 7: Sub Main()
 > u 28
 Breakpoint
 Compare, line 28: lDiff = lLeft - lRight
@@ -31,7 +31,7 @@ Compare, line 29: Compare = lDiff
 > n
 Compare, line 30: End Function
 > n
-Compare, line 28: lDiff = lLeft - lRight
+Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
 > c
 10 20 30
 10 20 30

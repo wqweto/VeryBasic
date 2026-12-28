@@ -7,7 +7,7 @@ k
 u 17
 c
 --- output
-Main, line 11: m_lWay = 1
+Main, line 7: Sub Main()
 > u 28
 Breakpoint
 Compare, line 28: lDiff = lLeft - lRight

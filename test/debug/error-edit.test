@@ -18,7 +18,7 @@ c
 e 22     Dim nSmall As Long
 c
 --- output
-Main, line 23: Console.WriteLine "Divide " & Divide(5)
+Main, line 19: Sub Main()
 > c
 Error 11: Division by zero
 Divide, line 7: Divide = CLng(lValue & "1") \ m_lDivisor

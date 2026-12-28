@@ -22,13 +22,13 @@ e 12 Sub Main()
 r
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > b 19
 > c
 Breakpoint
 Main, line 19: sText = sText & lTotal & ";"
 > r
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > c
 Breakpoint
 Main, line 19: sText = sText & lTotal & ";"
@@ -47,7 +47,7 @@ Main, line 12: Sub Main()
 > b
   line 20: sText = sText & lTotal & ";"
 > e 21     Next
-Main, line 18: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > c
 Breakpoint
 Main, line 20: sText = sText & lTotal & ";"
@@ -63,7 +63,7 @@ calls.veb(1,1): error 1023: The program has no Main
 The program is not running, r starts it
 > e 12 Sub Main()
 > r
-Main, line 18: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > c
 1;5;14;30;55; calls 5
 The program has ended with exit code 0

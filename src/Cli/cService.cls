@@ -587,6 +587,10 @@ Private Sub pvHandleRun()
         End If
     Case "go"
         If pvIsStopped() Then
+            If m_aFields(5) = "first" Then
+                '--- a breakpoint on the first statement stops too
+                m_oSession.ReenterStatement
+            End If
             pvContinue pvGetNumber(2), m_aFields(3), pvGetNumber(4)
         End If
     End Select

@@ -16,7 +16,7 @@ p
 n
 c
 --- output
-Main, line 23: sName = "x"
+Main, line 19: Sub Main()
 > b 10
 > u 10
 xa6 6

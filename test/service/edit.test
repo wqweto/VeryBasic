@@ -21,7 +21,7 @@ self: no
 14	nonsense
 --- output
 1	ok
-0	stopped	step	0		0	1	Main	edit.veb	4	0
+0	stopped	step	0		0	1	Main	edit.veb	1	0
 2	ok	0
 3	ok
 0	running
@@ -44,5 +44,5 @@ self: no
 11	ok	1	error	edit.veb	10	28	'lWrong' is not declared
 12	ok	1	error	edit.veb	10	28	'lWrong' is not declared
 13	ok
-0	stopped	step	0		0	1	Main	edit.veb	4	0
+0	stopped	step	0		0	1	Main	edit.veb	1	0
 14	error	Unknown command

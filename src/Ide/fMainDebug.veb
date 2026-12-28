@@ -161,7 +161,7 @@ Partial Class fMain
         If m_eState = ucsSteStarting Then
             pvSendAllBreaks
             If LenB(m_sAfterStart) <> 0 Then
-                m_oService.Post "go", "go", m_sAfterStart, m_sAfterFile, m_lAfterLine
+                m_oService.Post "go", "go", m_sAfterStart, m_sAfterFile, m_lAfterLine, "first"
                 Exit Sub
             End If
         End If

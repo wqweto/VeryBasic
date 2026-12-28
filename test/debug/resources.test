@@ -7,7 +7,7 @@ apply
 c
 q
 --- output
-Main, line 8: sText = LoadResString(1)
+Main, line 5: Sub Main()
 > u 10
 First
 Breakpoint

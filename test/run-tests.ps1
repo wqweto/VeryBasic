@@ -14,9 +14,11 @@
 #   expected standard error, empty if missing
 # Several tests run at once, in Windows PowerShell only one
 # With -Self Core is compiled by itself and the tests run on this second VM, which runs on the first one
+# With -Folder only the tests below this folder
 # With -Update the actual results are written in the tests that fail, check them after that
 param(
     [string]$Filter = '*',
+    [string]$Folder = '.',
     [string]$Exe,
     [int]$Timeout = 20,
     [int]$Parallel = 2,
@@ -62,7 +64,7 @@ function Format-Output([string[]]$Lines) {
 
 $lPassed = 0
 $lFailed = 0
-$aTests = @(foreach ($oFile in Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName) {
+$aTests = @(foreach ($oFile in Get-ChildItem (Join-Path $PSScriptRoot $Folder) -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName) {
     $oTest = Read-Test $oFile.FullName
     if ($Self -and $oTest.self -eq "no") { continue }
     if ($Native -and $oTest.native -eq "no") { continue }

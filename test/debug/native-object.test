@@ -10,7 +10,7 @@ apply
 e 25     qsort aItems(0), choose_(0) - 8, 4, lpCompare
 c
 --- output
-Main, line 11: m_lWay = 1
+Main, line 7: Sub Main()
 > u 22
 Breakpoint
 Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare

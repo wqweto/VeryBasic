@@ -11,7 +11,7 @@ apply
 l
 s
 --- output
-Main, line 23: sName = "x"
+Main, line 19: Sub Main()
 > u 28
 xa6 6
 xa6xa6 used

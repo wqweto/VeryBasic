@@ -23,14 +23,14 @@ o
 b 3
 c
 --- output
-Main, line 11: m_lWay = 1
+Main, line 7: Sub Main()
 > u 22
 Breakpoint
 Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
 > s
-Compare, line 28: lDiff = lLeft - lRight
+Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
 > k
-* 0  Compare, line 28: lDiff = lLeft - lRight
+* 0  Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
   1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
   2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
   3  Main, line 16: Sort aItems, AddressOf Compare
@@ -40,19 +40,19 @@ Compare, line 28: lDiff = lLeft - lRight
   Compare As Long = 0
   lDiff As Long = 0
 > s
-Compare, line 29: Compare = lDiff * m_lWay
+Compare, line 28: lDiff = lLeft - lRight
 > ? lLeft & " " & lRight
 30 20
 > e 29     Compare = -lDiff * m_lWay
+Compare, line 28: lDiff = lLeft - lRight
+> s
 Compare, line 29: Compare = -lDiff * m_lWay
 > s
 Compare, line 30: End Function
 > s
-Compare, line 28: lDiff = lLeft - lRight
-> s
-Compare, line 29: Compare = -lDiff * m_lWay
+Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
 > k
-* 0  Compare, line 29: Compare = -lDiff * m_lWay
+* 0  Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
   1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
   2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
   3  Main, line 16: Sort aItems, AddressOf Compare
@@ -72,9 +72,9 @@ qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal 
   1  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
   2  Main, line 16: Sort aItems, AddressOf Compare
 > s
-Compare, line 28: lDiff = lLeft - lRight
+Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
 > k
-* 0  Compare, line 28: lDiff = lLeft - lRight
+* 0  Compare, line 25: Public Function Compare CDecl(lLeft As Long, lRight As Long) As Long
   1  qsort, line 3: Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
   2  Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare
   3  Main, line 16: Sort aItems, AddressOf Compare

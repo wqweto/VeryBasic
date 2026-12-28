@@ -1,0 +1,79 @@
+args: debug --inline procedures.veb
+--- input
+b 5
+b 9
+b 13
+b 14
+b 21
+b 24
+b 15
+b 25
+b
+c
+l
+c
+c
+l
+b 5 if lIdx = 1
+b 9 if lValue = 3
+b 13
+c
+c
+g 13
+c
+r
+c
+q
+--- output
+Main, line 24: Sub Main()
+> b 5
+> b 9
+> b 13
+> b 14
+No statement on this line
+> b 21
+> b 24
+> b 15
+No statement on this line
+> b 25
+No statement on this line
+> b
+  line 5: Private Property Get Value() As Long
+  line 9: Private Property Let Value(ByVal lValue As Long)
+  line 13: Private Function Add(ByVal lLeft As Long, _
+  line 21: Private Sub DoNothing()
+  line 24: Sub Main()
+> c
+Breakpoint
+Value [Get], line 5: Private Property Get Value() As Long
+> l
+  Value As Long = 0
+> c
+Breakpoint
+Add, line 13: Private Function Add(ByVal lLeft As Long, _
+> c
+Breakpoint
+Value [Let], line 9: Private Property Let Value(ByVal lValue As Long)
+> l
+  lValue As Long = 1
+> b 5 if lIdx = 1
+Error: 'lIdx' is not declared
+> b 9 if lValue = 3
+> b 13
+> c
+Breakpoint
+Value [Get], line 5: Private Property Get Value() As Long
+> c
+Breakpoint
+Value [Let], line 9: Private Property Let Value(ByVal lValue As Long)
+> g 13
+No statement of the current procedure on this line
+> c
+Breakpoint
+DoNothing, line 21: Private Sub DoNothing()
+> r
+Main, line 24: Sub Main()
+> c
+Breakpoint
+Value [Get], line 5: Private Property Get Value() As Long
+> q

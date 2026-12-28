@@ -8,7 +8,7 @@ e 18         sText = sText & "<" & lTotal & ">"
 c
 e 18         sText = ""
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > u 18
 Breakpoint
 Main, line 18: AddTo lTotal, lIdx

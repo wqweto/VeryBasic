@@ -10,6 +10,8 @@ n
 n
 n
 n
+n
+n
 b 7
 c
 b 7
@@ -26,15 +28,15 @@ k
 u 13
 c
 --- output
-Main, line 32: Set m_oFeed = New cFeed
+Main, line 29: Public Sub Main()
 > b 12
 > c
 Breakpoint
 cFeed.Change, line 12: RaiseEvent Changed(Number, lTotal)
 > s
-m_oFeed_Changed, line 41: Total = 10
+m_oFeed_Changed, line 40: Private Sub m_oFeed_Changed(ByVal Number As Long, Total As Long)
 > k
-* 0  m_oFeed_Changed, line 41: Total = 10
+* 0  m_oFeed_Changed, line 40: Private Sub m_oFeed_Changed(ByVal Number As Long, Total As Long)
   1  cFeed.Changed [Event], line 7: Event Changed(ByVal Number As Long, Total As Long)
   2  cFeed.Change, line 12: RaiseEvent Changed(Number, lTotal)
   3  Main, line 36: m_oFeed.Change lIdx
@@ -42,7 +44,11 @@ m_oFeed_Changed, line 41: Total = 10
   Number As Long = 1
   Total As Long = 0
 > n
+m_oFeed_Changed, line 41: Total = 10
+> n
 m_oFeed_Changed, line 42: End Sub
+> n
+cListener.m_oSource_Changed, line 24: Private Sub m_oSource_Changed(ByVal Number As Long, Total As Long)
 > n
 cListener.m_oSource_Changed, line 25: Total = Total + Number
 > n

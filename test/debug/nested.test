@@ -23,7 +23,7 @@ l
 b 8
 c
 --- output
-Main, line 22: Set oItem = New Item
+Main, line 18: Sub Main()
 > b 8
 > b 14
 > c

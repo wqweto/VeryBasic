@@ -11,7 +11,7 @@ n
 e 3 Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
 c
 --- output
-Main, line 11: m_lWay = 1
+Main, line 7: Sub Main()
 > u 22
 Breakpoint
 Sort, line 22: qsort aItems(0), UBound(aItems) + 1, 4, lpCompare

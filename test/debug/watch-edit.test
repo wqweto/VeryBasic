@@ -20,7 +20,7 @@ w
 c
 c
 --- output
-Main, line 26: Set m_oBox = New cBox
+Main, line 22: Public Sub Main()
 > u 31
 Breakpoint
 Main, line 31: uPoint.Name = "a"

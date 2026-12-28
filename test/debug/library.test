@@ -25,7 +25,7 @@ s
 v
 q
 --- output
-Main, line 6: On Error GoTo EH
+Main, line 3: Public Sub Main()
 > x all
 The program does not stop at these errors when it handles them:
   all
@@ -53,7 +53,7 @@ WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrL
 > v
   none
 > s
-pvWriteText, std\Console.veb, line 151: If LenB(sText) = 0 Then
+pvWriteText, std\Console.veb, line 147: Private Sub pvWriteText(ByVal lStdHandle As Long, sText As String)
 > l
   lStdHandle As Long = -11
   sText As String = "one

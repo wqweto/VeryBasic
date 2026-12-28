@@ -3,7 +3,7 @@
 > show title
   steps.veb - VeryBasic [stopped]
 > show calls
-  *  Main | steps.veb | 26
+  *  Main | steps.veb | 22
 > margin 10
 > key F5
 > show marks

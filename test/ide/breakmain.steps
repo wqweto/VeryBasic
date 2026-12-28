@@ -1,0 +1,17 @@
+> open values.veb
+> margin 33
+> margin 25
+> show marks
+  25 break, 33 break
+> do run
+> show marks
+  25 break, 33 break current
+> show status
+  Breakpoint
+> do run
+> show marks
+  25 break current, 33 break
+> show calls
+  *  Fill | values.veb | 25
+     Main | values.veb | 41
+> do end

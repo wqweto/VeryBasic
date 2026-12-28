@@ -22,13 +22,13 @@ e 17     Console.WriteLine m_oBox.Total & " " & CountCalls() & " " & Other.Name 
 file 2
 b 9
 e 9         Total = Total + lValue + Nothing1
-b 14
+b 4
 e 9         Total = Total + lValue
 c
 o
 c
 --- output
-Main, line 11: Set m_oBox = New Box
+Main, line 8: Sub Main()
 > file
 * 1  files.veb
   2  files-library.veb
@@ -90,7 +90,7 @@ Box.Fill, files-library.veb, line 9: Total = Total + lValue
 > e 9         Total = Total + lValue + Nothing1
 files-library.veb(9,34): error 1010: 'Nothing1' is not declared
 Box.Fill, files-library.veb, line 9: Total = Total + lValue + Nothing1
-> b 14
+> b 4
 No statement on this line
 > e 9         Total = Total + lValue
 Box.Fill, files-library.veb, line 9: Total = Total + lValue

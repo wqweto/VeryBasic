@@ -31,7 +31,7 @@ e 14     Dim lThird As Long
 b
 q
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > b 5 if lValue = 3
 > b 9 log total {lTotal}, value {lValue}
 > b 18 hits 2
@@ -66,7 +66,7 @@ total 5, value 3
 Breakpoint
 Square, line 6: Square = lValue * lValue
 > r
-Main, line 18: For lIdx = 1 To 5
+Main, line 13: Sub Main()
 > b 6 if lValue > 1
 > b 6 if lNoName > 1
 Error: 'lNoName' is not declared

@@ -11,7 +11,7 @@
   nothing
 > key F8
 > show marks
-  9 current
+  5 current
 > goto 10
 > do toggle
 > do run

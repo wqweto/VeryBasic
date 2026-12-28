@@ -24,13 +24,13 @@ c
 c
 c
 --- output
-Main, line 26: Set m_oBox = New cBox
+Main, line 22: Public Sub Main()
 > w m_oBox.Total
 Error: Object variable or With block variable not set
 > s
-Main, line 27: For lIdx = 0 To 3
+Main, line 26: Set m_oBox = New cBox
 > s
-Main, line 28: m_aItems(lIdx) = lIdx / 2
+Main, line 27: For lIdx = 0 To 3
 > w m_oBox.Total
 m_oBox.Total = 0
 > w m_aItems(3)

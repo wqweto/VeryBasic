@@ -722,7 +722,12 @@ Public Sub UpdateWatchFlag()
     g_uMem.Bytes(m_lFlags * 4 + 3) = Abs(HasWatches())
 End Sub
 
+'--- 0 is the current one, as if the program has not come to it yet
 Public Sub SetNextStatement(ByVal lStatement As Long)
+    If lStatement = 0 Then
+        m_bInStatement = False
+        Exit Sub
+    End If
     m_lStopPosition = 0
     m_eError = ucsErrNone
     m_bErrorStop = False

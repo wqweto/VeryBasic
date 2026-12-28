@@ -11,7 +11,7 @@ k
 l
 c
 --- output
-Main, line 23: sName = "x"
+Main, line 19: Sub Main()
 > u 3
 Breakpoint
 Change, line 3: lValue = lValue + 1

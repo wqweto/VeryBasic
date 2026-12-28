@@ -9,7 +9,7 @@ c
 e 11         End
 c
 --- output
-Main, line 22: Set oItem = New Item
+Main, line 18: Sub Main()
 > b 8
 > c
 Breakpoint
@@ -19,7 +19,7 @@ The program has ended with exit code 0
 > k
 The program is not running, r starts it
 > r
-Main, line 22: Set oItem = New Item
+Main, line 18: Sub Main()
 > c
 Breakpoint
 Item.Measure, line 8: m_lCalls = m_lCalls + 1

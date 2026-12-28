@@ -20,7 +20,7 @@ l
 b 36
 c
 --- output
-Main, line 43: oCounter.Name = "first"
+Main, line 38: Sub Main()
 > b 35
 > c
 Breakpoint

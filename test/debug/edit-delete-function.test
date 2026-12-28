@@ -12,7 +12,7 @@ i 4     Square = -lValue
 i 5 End Function
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > b 5
 > c
 Breakpoint

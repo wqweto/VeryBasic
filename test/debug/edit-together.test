@@ -14,7 +14,7 @@ n
 e 12 Sub Main()
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > u 18
 Breakpoint
 Main, line 18: AddTo lTotal, lIdx

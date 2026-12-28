@@ -8,7 +8,7 @@ e 7     Console.WriteLine "Edited " & (m_dblCount > 5)
 apply
 c 3000
 --- output
-Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop
+Main, line 3: Sub Main()
 > u 6
 Breakpoint
 Main, line 6: Do Until bStop: m_dblCount = m_dblCount + 1: Loop

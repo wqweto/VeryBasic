@@ -9,7 +9,7 @@ d 18
 n
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > u 19
 Breakpoint
 Main, line 19: sText = sText & lTotal & ";"

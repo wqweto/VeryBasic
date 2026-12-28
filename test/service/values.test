@@ -36,7 +36,7 @@ self: no
 1	ok	0
 2	ok	2	values.veb	std\\Console.veb
 3	ok
-0	stopped	step	0		0	1	Main	values.veb	30	0
+0	stopped	step	0		0	1	Main	values.veb	23	0
 4	ok	0
 5	ok
 0	running

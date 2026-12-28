@@ -14,7 +14,7 @@ n
 e 27     Twice sName
 c
 --- output
-Main, line 23: sName = "x"
+Main, line 19: Sub Main()
 > u 9
 xa6 6
 Breakpoint

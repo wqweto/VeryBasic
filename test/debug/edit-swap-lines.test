@@ -9,7 +9,7 @@ n
 d 12
 c
 --- output
-Main, line 19: Check 1, 1
+Main, line 18: Sub Main()
 > u 13
 both
 after

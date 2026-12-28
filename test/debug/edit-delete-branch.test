@@ -14,7 +14,7 @@ u 11
 d 11
 c
 --- output
-Main, line 19: Check 1, 1
+Main, line 18: Sub Main()
 > u 4
 Breakpoint
 Check, line 4: Console.WriteLine "both"

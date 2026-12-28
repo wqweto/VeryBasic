@@ -10,7 +10,7 @@ e 24     Private Sub m_oSource_Nothing(ByVal Number As Long, Total As Long)
 c
 c
 --- output
-Main, line 32: Set m_oFeed = New cFeed
+Main, line 29: Public Sub Main()
 > b 13
 > c
 Breakpoint

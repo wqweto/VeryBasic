@@ -11,7 +11,7 @@ g 21
 n
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > u 21
 Breakpoint
 Main, line 21: Console.WriteLine sText & " calls " & m_lCount

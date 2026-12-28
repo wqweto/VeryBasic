@@ -6,6 +6,7 @@ k
 n
 e 9     lTotal = lTotal + Square(lValue, 2)
 s
+s
 l
 e 5     Square = lValue * lValue * lFactor
 e 8 Private Sub AddTo(ByVal lValue As Long, lTotal As Double, Extra As String)
@@ -20,7 +21,7 @@ apply
 l
 c
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > u 9
 Breakpoint
 AddTo, line 9: lTotal = lTotal + Square(lValue)
@@ -35,6 +36,8 @@ This procedure has errors, correct them to continue
 AddTo, line 9: lTotal = lTotal + Square(lValue)
 > e 9     lTotal = lTotal + Square(lValue, 2)
 AddTo, line 9: lTotal = lTotal + Square(lValue, 2)
+> s
+Square, line 3: Private Function Square(ByVal lValue As Long, ByVal lFactor As Long) As Long
 > s
 Square, line 4: m_lCount = m_lCount + 1
 > l

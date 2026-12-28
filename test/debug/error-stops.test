@@ -11,11 +11,11 @@ s
 s
 c
 --- output
-Main, line 13: On Error GoTo EH
+Main, line 10: Sub Main()
 > b 6
 > b 6
 > d 6
-Main, line 12: On Error GoTo EH
+Main, line 9: Sub Main()
 > c
 Error 11: Division by zero
 Fail, line 6: Fail = lValue \ m_lZero

@@ -1,7 +1,10 @@
 args: debug --inline calls.veb
 --- input
 k
+s
 n
+s
+s
 s
 s
 s
@@ -28,13 +31,19 @@ n
 c
 k
 --- output
-Main, line 17: For lIdx = 1 To 5
+Main, line 12: Sub Main()
 > k
-* 0  Main, line 17: For lIdx = 1 To 5
+* 0  Main, line 12: Sub Main()
+> s
+Main, line 17: For lIdx = 1 To 5
 > n
 Main, line 18: AddTo lTotal, lIdx
 > s
+AddTo, line 8: Private Sub AddTo(lTotal As Long, ByVal lValue As Long)
+> s
 AddTo, line 9: lTotal = lTotal + Square(lValue)
+> s
+Square, line 3: Private Function Square(ByVal lValue As Long) As Long
 > s
 Square, line 4: m_lCount = m_lCount + 1
 > s

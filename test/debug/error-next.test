@@ -24,9 +24,9 @@ x all
 c
 q
 --- output
-Main, line 8: On Error Resume Next
+Main, line 3: Public Sub Main()
 > s
-Main, line 9: lValue = 1 \ lZero
+Main, line 8: On Error Resume Next
 > x
 The program has not stopped at an error
 > c
@@ -77,7 +77,7 @@ Main, line 15: lValue = 2 \ lZero
 > x
 Main, line 16: Err.Raise 1234, , "own text"
 > r
-Main, line 8: On Error Resume Next
+Main, line 3: Public Sub Main()
 > x list
 The program does not stop at these errors when it handles them:
   13  Type mismatch

@@ -1,0 +1,32 @@
+Option Explicit
+
+Private m_lValue As Long
+
+Private Property Get Value() As Long
+    Value = m_lValue
+End Property
+
+Private Property Let Value(ByVal lValue As Long)
+    m_lValue = lValue
+End Property
+
+Private Function Add(ByVal lLeft As Long, _
+            ByVal lRight As Long) As Long
+    Static lCalls       As Long
+
+    lCalls = lCalls + 1
+    Add = lLeft + lRight
+End Function
+
+Private Sub DoNothing()
+End Sub
+
+Sub Main()
+    Dim lIdx            As Long
+
+    For lIdx = 1 To 2
+        Value = Add(Value, lIdx)
+    Next
+    DoNothing
+    Console.WriteLine Value
+End Sub

@@ -550,6 +550,17 @@ Public Function SetNextLine(ByVal lLine As Long) As Boolean
     SetNextLine = True
 End Function
 
+'--- a breakpoint on the statement where the program has stopped stops it once more
+Public Sub ReenterStatement()
+    Dim uMessage        As UcsMessage
+
+    If m_eState = ucsSesStopped Then
+        StartMessage uMessage, ucsMsgSetStatement
+        AddLong uMessage, 0
+        pvSendCommand uMessage
+    End If
+End Sub
+
 '--- after an error the program goes on in its handler and stops there. Without a handler it ends
 Public Sub HandleError()
     If m_eState <> ucsSesStopped Or m_eReason <> ucsStpError Then

@@ -11,6 +11,7 @@ k
 s
 s
 s
+s
 i 14     Dim lExtra As Long
 l
 f 1
@@ -18,7 +19,7 @@ l
 f 0
 c
 --- output
-Main, line 23: sName = "x"
+Main, line 19: Sub Main()
 > b 14
 > u 14
 xa6 6
@@ -46,6 +47,8 @@ Count, line 14: If lLevel > 0 Then
   3  Main, line 28: Console.WriteLine Count(4)
 > s
 Count, line 15: Count = Count(lLevel - 1) + 100
+> s
+Count, line 13: Private Function Count(ByVal lLevel As Long) As Long
 > s
 Count, line 14: If lLevel > 0 Then
 > s

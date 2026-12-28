@@ -12,7 +12,7 @@ x
 k
 q
 --- output
-Main, line 12: Set oItem = New Item
+Main, line 9: Sub Main()
 > c
 Error 11: Division by zero
 Item.Divide, line 5: Divide = 10 \ lValue
