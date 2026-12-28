@@ -38,6 +38,7 @@ Public Const RT_RCDATA                      As Long = 10
 Public Const RT_GROUP_CURSOR                As Long = 12
 Public Const RT_GROUP_ICON                  As Long = 14
 Public Const RT_VERSION                     As Long = 16
+Public Const RT_MANIFEST                    As Long = 24
 '--- for DIB headers
 Private Const BITMAPCOREHEADER_SIZE         As Long = 12
 Private Const BITMAPINFOHEADER_SIZE         As Long = 40

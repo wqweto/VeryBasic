@@ -47,6 +47,7 @@ Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
+Private Const STR_ERR_MANIFEST          As String = "error: cannot use '%1' as a manifest"
 Private Const STR_ERR_RESOURCES         As String = "error: the same resource is more than once in '%1'"
 Private Const STR_ERR_RESERVED          As String = "error: '%1' has a resource that the program needs for itself, %2"
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
@@ -98,7 +99,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             sText = Replace(STR_ERR_RESOURCES, "%1", oCompiler.frGetSetting("ResFile"))
             Exit Function
         End If
-        sText = pvFindReserved(uOptions.IsLibrary, LenB(oCompiler.frGetSetting("Icon")) <> 0)
+        sText = pvFindReserved(uOptions.IsLibrary, LenB(oCompiler.frGetSetting("Icon")) <> 0, LenB(oCompiler.frGetSetting("Manifest")) <> 0)
         If LenB(sText) <> 0 Then
             sText = Replace(Replace(STR_ERR_RESERVED, "%1", oCompiler.frGetSetting("ResFile")), "%2", sText)
             Exit Function
@@ -111,6 +112,12 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     ElseIf Not uOptions.IsLibrary And Not HasResourceKind(RT_GROUP_ICON) Then
         AddDefaultIcon
+    End If
+    If LenB(oCompiler.frGetSetting("Manifest")) <> 0 Then
+        If Not AddManifestFile(CombinePath(sSource, oCompiler.frGetSetting("Manifest")), uOptions.IsLibrary) Then
+            sText = Replace(STR_ERR_MANIFEST, "%1", oCompiler.frGetSetting("Manifest"))
+            Exit Function
+        End If
     End If
     AddVersionInfo oCompiler.frGetSetting("Version"), uOptions.IsLibrary, pvGetVersionTexts(oCompiler, sOutput)
     uPackage.Title = oCompiler.frGetSetting("Title")
@@ -204,13 +211,15 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
 End Function
 
 '--- a resource from the file of the user with a place that is taken
-Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean) As String
+Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean, ByVal bManifest As Boolean) As String
     If HasResource(0, LNG_PACKAGE_RESOURCE, KindName:=STR_PACKAGE_TYPE) Then
         pvFindReserved = STR_PACKAGE_TYPE
     ElseIf bLibrary And HasResource(0, 1, KindName:=STR_TYPE_LIBRARY) Then
         pvFindReserved = STR_TYPE_LIBRARY
     ElseIf bIcon And HasResource(RT_GROUP_ICON, 1) Then
         pvFindReserved = "icon 1"
+    ElseIf bManifest And HasResourceKind(RT_MANIFEST) Then
+        pvFindReserved = "manifest"
     End If
 End Function
 

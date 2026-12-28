@@ -6,7 +6,7 @@
 # On a desktop without ctfmon.exe Windows loads InputSwitch.dll in a program with windows. The VB6 runtime can then wait
 # forever in ExitProcess for a lock of COM that a thread of this DLL had. Such a program is ended with its exit code
 #
-# All programs together use at most 8 processors, the same ones, with a lower priority
+# All programs together use at most 2 processors, the same ones, with a lower priority
 if (-not ('VeryBasic.Runner' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
@@ -33,7 +33,7 @@ namespace VeryBasic
 
     public static class Runner
     {
-        const int MaxProcessors = 8;
+        const int MaxProcessors = 2;
         static readonly object s_lock = new object();
         static int s_count;
 

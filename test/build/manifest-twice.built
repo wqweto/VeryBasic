@@ -1,0 +1,4 @@
+args: run manifest-twice.veb
+exit: 1
+--- error
+error: '..\lang\res\manifest.res' has a resource that the program needs for itself, manifest

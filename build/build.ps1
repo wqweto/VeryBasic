@@ -1,7 +1,10 @@
-# Generates the opcode files, compiles all VB6 projects into bin and runs the tests
+# Generates the opcode files, compiles all VB6 projects into bin and runs the short tests: the language, the IDE and built files
+#
+# With -AllTests it runs all of them, also with Core on its own VM, native code, other compilers, leaks and VB6 programs
 param(
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
-    [switch]$NoTest
+    [switch]$NoTest,
+    [switch]$AllTests
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -85,11 +88,15 @@ Write-Host 'Compile the stub without msvbvm60.dll'
 & (Join-Path $PSScriptRoot 'make-runtime.ps1')
 
 if (-not $NoTest) {
-    #--- independent checks run at the same time, each in its own process. With more of them tests of windows are too slow
-    $lMaximum = 8
+    #--- two checks run at the same time, each in its own process with one program, so that the computer can be used for other work
+    $lMaximum = 2
     $sShell = (Get-Process -Id $PID).Path
     $cStarted = New-Object Collections.ArrayList
-    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-self.ps1 -Exe bin\own\veb.exe', 'test\check-leaks.ps1 -Timeout 90', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler tcc', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc', 'test\check-self.ps1 -Compiler tcc', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-res.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-res.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe }", "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }") {
+    $aScripts = 'test\check-own.ps1', 'test\check-ide.ps1 -Parallel 1', 'test\check-build.ps1 -Extra -Parallel 1'
+    if ($AllTests) {
+        $aScripts = 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60 -Parallel 1', 'test\check-self.ps1 -Parallel 1', 'test\check-self.ps1 -Exe bin\own\veb.exe -Parallel 1', 'test\check-leaks.ps1 -Timeout 90 -Parallel 1', 'test\check-ide.ps1 -Parallel 1', 'test\check-build.ps1 -Parallel 1', 'test\check-build.ps1 -Compiler tcc -Parallel 1', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc -Parallel 1', 'test\check-self.ps1 -Compiler tcc -Parallel 1', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs -Parallel 1', 'test\check-build.ps1 -Exe bin\own\veb.exe -Parallel 1', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs -Parallel 1', 'test\check-import.ps1', "test\check-res.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-res.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe }", "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }"
+    }
+    $aChecks = foreach ($sScript in $aScripts) {
         while ($true) {
             $aRunning = @($cStarted | Where-Object { -not $_.HasExited })
             if ($aRunning.Count -lt $lMaximum) { break }

@@ -5,13 +5,15 @@
 #   timeout: seconds, for a program that stays open. Its exit code is timeout, and --- error has the text of its windows
 #   version: what Windows shows as file version, product version and description
 # With -Compiler, a name or a path for veb build --cc, the programs become machine code
+# With -Extra only the .built files
 # With -Exe another veb.exe builds them, with the stub in its folder
 param(
     [string]$Filter = '*',
     [int]$Timeout = 20,
-    [int]$Parallel = 4,
+    [int]$Parallel = 2,
     [string]$Compiler,
-    [string]$Exe
+    [string]$Exe,
+    [switch]$Extra
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -35,7 +37,7 @@ function Read-Section([string]$Text, [string]$Name) {
     if ($Text -match "(?ms)^--- $Name`n(.*?)(?=^--- (?:output|error|input)`n|\z)") { $Matches[1].TrimEnd("`n") } else { '' }
 }
 
-$aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang\*.test')) + @(Get-ChildItem (Join-Path $PSScriptRoot 'build\*.built'))
+$aFiles = @($(if (-not $Extra) { Get-ChildItem (Join-Path $PSScriptRoot 'lang\*.test') })) + @(Get-ChildItem (Join-Path $PSScriptRoot 'build\*.built'))
 $aTests = @(foreach ($oFile in $aFiles | Where-Object { $_.BaseName -like $Filter }) {
     $sText = [IO.File]::ReadAllText($oFile.FullName).Replace("`r", '')
     #--- only programs that run

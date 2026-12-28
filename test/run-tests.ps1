@@ -19,7 +19,7 @@ param(
     [string]$Filter = '*',
     [string]$Exe,
     [int]$Timeout = 20,
-    [int]$Parallel = 4,
+    [int]$Parallel = 2,
     [switch]$Self,
     [switch]$Native,
     [switch]$Update

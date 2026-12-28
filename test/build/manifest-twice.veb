@@ -1,0 +1,3 @@
+Attribute App.Manifest = "sample.manifest"
+Attribute App.ResFile = "..\lang\res\manifest.res"
+Console.WriteLine 1

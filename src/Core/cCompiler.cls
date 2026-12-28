@@ -29,7 +29,7 @@ DefObj A-Z
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright ProductName ResFile Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"

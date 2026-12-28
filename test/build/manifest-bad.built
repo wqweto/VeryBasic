@@ -1,0 +1,4 @@
+args: run manifest-bad.veb
+exit: 1
+--- error
+error: cannot use 'icon.veb' as a manifest

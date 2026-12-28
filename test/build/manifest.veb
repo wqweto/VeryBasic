@@ -1,0 +1,26 @@
+Attribute App.Manifest = "sample.manifest"
+Option Explicit
+
+Private Type DLLVERSIONINFO
+    cbSize As Long
+    dwMajor As Long
+    dwMinor As Long
+    dwBuildNumber As Long
+    dwPlatformID As Long
+End Type
+
+Private Declare Function DllGetVersion Lib "comctl32" (pdvi As DLLVERSIONINFO) As Long
+
+'--- with the manifest Windows gives the program the new common controls
+Public Sub Main()
+    Dim uVersion As DLLVERSIONINFO
+
+    On Error GoTo EH
+    uVersion.cbSize = LenB(uVersion)
+    Console.WriteLine DllGetVersion(uVersion)
+    Console.WriteLine uVersion.dwMajor
+    Console.WriteLine UBound(LoadResData(1, 24)) + 1 = FileLen("sample.manifest")
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

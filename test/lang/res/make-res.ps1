@@ -1,5 +1,5 @@
 # Makes the files for the tests. icon.res has only an icon that takes the number of App.Icon, twice.res the same
-# data two times, sample.res strings, data, bitmaps, an icon and a cursor, with numbers and names and in more than one language
+# data two times, manifest.res a manifest, sample.res strings, data, bitmaps, an icon and a cursor, with numbers and names and in more than one language
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
@@ -99,3 +99,6 @@ Start-Resources
 Add-Resource 'CUSTOM' 1 ([byte[]](1, 2))
 Add-Resource 'custom' 1 ([byte[]](3, 4))
 Save-Resources 'twice.res'
+Start-Resources
+Add-Resource 24 1 ([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot '..\..\build\sample.manifest')))
+Save-Resources 'manifest.res'

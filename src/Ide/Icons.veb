@@ -19,35 +19,18 @@ Import "Screens.veb"
 Private Const ICON_FORMAT_VERSION       As Long = &H30000
 '--- for DrawIconEx
 Private Const DI_NORMAL                 As Long = 3
-'--- system colors
-Private Const COLOR_BTNFACE             As Long = 15
 '--- types of resources
 Private Const RT_RCDATA                 As Long = 10
 
-Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
-Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
 Private Declare Function CreateIconFromResourceEx Lib "user32" (ByVal presbits As LongPtr, ByVal dwResSize As Long, ByVal fIcon As Long, ByVal dwVer As Long, ByVal cxDesired As Long, ByVal cyDesired As Long, ByVal Flags As Long) As LongPtr
-Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function DrawIconEx Lib "user32" (ByVal hDC As LongPtr, ByVal xLeft As Long, ByVal yTop As Long, ByVal hIcon As LongPtr, ByVal cxWidth As Long, ByVal cyWidth As Long, ByVal istepIfAniCur As Long, ByVal hbrFlickerFreeDraw As LongPtr, ByVal diFlags As Long) As Long
-Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
-Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
-Private Declare Function GetSysColorBrush Lib "user32" (ByVal nIndex As Long) As LongPtr
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As Any) As Long
-Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
-Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
 
 Private Type PICTDESC
     cbSizeofstruct      As Long
     picType             As Long
     hPicture            As LongPtr
     hPalette            As LongPtr
-End Type
-
-Private Type RECT
-    Left                As Long
-    Top                 As Long
-    Right               As Long
-    Bottom              As Long
 End Type
 
 '=========================================================================
@@ -109,42 +92,25 @@ Public Sub FillImages(oImages As ImageList, aNames() As Variant)
 
     oImages.ImageWidth = GetIconSize()
     oImages.ImageHeight = GetIconSize()
-    oImages.UseMaskColor = False
     For Each vElem In aNames
         oImages.ListImages.Add Key:=vElem, Picture:=pvGetPicture(CStr(vElem))
     Next
 End Sub
 
-'--- the tabs of Windows cannot draw half transparent icons, so this one is on their color
+'--- the icon does not belong to the picture
 Private Function pvGetPicture(sName As String) As StdPicture
-    Dim hScreen         As LongPtr
-    Dim hMemory         As LongPtr
-    Dim hBitmap         As LongPtr
-    Dim hOld            As LongPtr
-    Dim uRect           As RECT
     Dim uPicture        As PICTDESC
     Dim aPictureId(0 To 3) As Long
 
-    uRect.Right = GetIconSize()
-    uRect.Bottom = GetIconSize()
-    hScreen = GetDC(0)
-    hMemory = CreateCompatibleDC(hScreen)
-    hBitmap = CreateCompatibleBitmap(hScreen, uRect.Right, uRect.Bottom)
-    Call ReleaseDC(0, hScreen)
-    hOld = SelectObject(hMemory, hBitmap)
-    Call FillRect(hMemory, uRect, GetSysColorBrush(COLOR_BTNFACE))
-    DrawIcon hMemory, sName, 0, 0
-    Call SelectObject(hMemory, hOld)
-    Call DeleteDC(hMemory)
     '--- IPictureDisp
     aPictureId(0) = &H7BF80981
     aPictureId(1) = &H101ABF32
     aPictureId(2) = &HAA00BB8B
     aPictureId(3) = &HAB0C3000
     uPicture.cbSizeofstruct = LenB(uPicture)
-    uPicture.picType = vbPicTypeBitmap
-    uPicture.hPicture = hBitmap
-    Call OleCreatePictureIndirect(uPicture, aPictureId(0), 1, pvGetPicture)
+    uPicture.picType = vbPicTypeIcon
+    uPicture.hPicture = pvGetIcon(sName, bGray:=False)
+    Call OleCreatePictureIndirect(uPicture, aPictureId(0), 0, pvGetPicture)
 End Function
 
 Private Function pvGetIcon(sName As String, ByVal bGray As Boolean) As LongPtr

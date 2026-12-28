@@ -265,7 +265,9 @@ Parameters and results of callbacks:
 
 `Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. An EXE without `Attribute App.Icon` has the icon of `veb.exe`, unless its resource file has another one. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
 
-`Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`. A manifest works only in the built file.
+`Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`.
+
+`Attribute App.Manifest = "shop.manifest"` puts the text of this file as the manifest in the EXE or DLL, for example for the new common controls of Windows, reg-free COM or high-resolution screens. `veb build` stops when the file is not a manifest, because Windows would not start such a program. It cannot be together with a manifest in the resource file. With `veb run` and in the debugger the manifest is not used.
 
 `veb res shop-res.veb` makes such a file, `shop-res.res`, from a source file that has only `Attribute Res.*` lines. VB6 projects can use it too:
 

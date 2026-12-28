@@ -21,6 +21,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Private Const STR_DEFAULT_ICON          As String = "VEB"
+Private Const STR_MANIFEST_NAMESPACE    As String = "urn:schemas-microsoft-com:asm.v1"
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
 Private Const LNG_MEMORY_FLAGS          As Long = &H1030
@@ -409,6 +410,23 @@ Public Function AddIconFile(sFile As String) As Boolean
     AddIconFile = ReadPictureFile(sFile, uGroup)
     If AddIconFile Then
         pvInsertItem uGroup
+    End If
+End Function
+
+'--- Windows looks for number 1 in an EXE and 2 in a DLL. It does not start a program with a wrong manifest, so False for that
+Public Function AddManifestFile(sFile As String, ByVal bLibrary As Boolean) As Boolean
+    Dim baFile()        As Byte
+    Dim oDocument       As Object
+
+    If ReadBinaryFile(sFile, baFile) Then
+        Set oDocument = CreateObject("MSXML2.DOMDocument")
+        oDocument.async = False
+        If oDocument.Load(sFile) Then
+            If oDocument.documentElement.baseName = "assembly" And oDocument.documentElement.namespaceURI = STR_MANIFEST_NAMESPACE Then
+                AddResource RT_MANIFEST, IIf(bLibrary, 2, 1), baFile, UBound(baFile) + 1
+                AddManifestFile = True
+            End If
+        End If
     End If
 End Function
 

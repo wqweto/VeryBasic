@@ -1,0 +1,5 @@
+args: run manifest.veb
+--- output
+0
+6
+True

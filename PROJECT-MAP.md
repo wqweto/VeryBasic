@@ -1,14 +1,14 @@
 # Project map
 
 - plan, decisions and milestones - `PLAN.md`
-- build everything and run the tests - `build\build.cmd` (`-NoTest` skips the tests), result in `bin`
+- build everything and run the short tests - `build\build.cmd` (`-NoTest` skips them, `-AllTests` runs all, much slower), result in `bin`
 - run the tests with Core on its own VM - `test\run-tests.ps1 -Self`; to find an error there, debug `bin\core\mdMain.veb` with the arguments of the test
 - run the tests only - `test\run-tests.ps1` (`-Filter name*`, `-Update`), format of `.test` files at its top; the build runs them with `veb test` instead, `test/run-tests.veb` through `test\check-own.ps1`
 - instruction set - `build/opcodes.txt`
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`
 - veb commands and argument parsing - `src/Cli/mdMain.bas`, `pvRunCommand`
 - questions waiting for an answer - `QUESTIONS.md`
-- run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`; the limit of 8 processors for all tests is there too
+- run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`; the limit of 2 processors for all tests is there too
 - compare with VB6 - `test\compare-operators.ps1` (all operators and conversions), `test\compare-programs.ps1` (test programs), shared code in `test/vb6`
 - benchmarks against VB6 - `test\bench\run-bench.ps1`, results in `doc/BENCHMARKS.md`
 - `veb test` - `src/Cli/mdTestRunner.bas`; which procedures are tests - `cCompiler.pvFindTests`; running one - `mdVm.RunTest`
@@ -61,10 +61,10 @@
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`
 - `veb build` - `src/Core/mdBuild.bas`, `BuildProgram`; the program inside a built file - `mdPackage.bas`; icon, version and other resources - `mdResources.bas`; type library of a DLL - `mdTypeLibWriter.bas`
 - stubs of built files - `src/Stub`: `mdStub.bas` for an EXE, `mdStubLibrary.bas` for a DLL, its classes as others see them - `mdSharedClasses.bas`, registration - `mdRegistration.bas`
-- resources: reading `.res` files, `LoadResString`, `LoadResData`, `LoadResPicture` - `src/Core/mdResourceFile.bas`; writing them in built files - `src/Core/mdResources.bas`; files for the tests - `test/lang/res/make-res.ps1`; `veb res` - `src/Cli/mdResourceCompiler.bas`, writing `.res` files - `mdResources.WriteResourceFile`, test - `test\check-res.ps1`
+- resources: reading `.res` files, `LoadResString`, `LoadResData`, `LoadResPicture` - `src/Core/mdResourceFile.bas`; writing them in built files - `src/Core/mdResources.bas`; files for the tests - `test/lang/res/make-res.ps1`; manifest, `App.Manifest` - `mdResources.AddManifestFile`; `veb res` - `src/Cli/mdResourceCompiler.bas`, writing `.res` files - `mdResources.WriteResourceFile`, test - `test\check-res.ps1`
 - compressed data, `Res.CompressedData` and the bytecode of built files: reading - `src/Core/mdCabinet.bas`, `ExpandData`; writing - `src/Core/mdCabinetWriter.bas`; both with `cabinet.dll` only when VeryBasic compiles them
 - icons `src/Cli/veb.ico` and `src/Ide/ide.ico` - `build/make-app-icons.ps1`; in `stub.exe` through `src/Stub/stub.veb`, in programs without an icon - `mdResources.AddDefaultIcon`, in their windows - `pvGetProgramIcon` in `src/Std/Forms.veb`
-- tests of built files - `test\check-build.ps1`, extra ones in `test/build`, with `-Compiler tcc` or `vs` as native code; DLL used from VB6 - `test\check-library.ps1`, `test/library`
+- tests of built files - `test\check-build.ps1`, extra ones in `test/build` (`-Extra` for only them), with `-Compiler tcc` or `vs` as native code; DLL used from VB6 - `test\check-library.ps1`, `test/library`
 - fast calls from the VM to compiled procedures - `src/Stub/cCompiled.cls`, `vb_object` in `src/Native/native.h`; calls of `Collection` - `mdLateCalls.pvCallCollection`, `vb_collection` in `native.h`
 - `veb build --native`: C code from bytecode - `src/Core/mdNativeCode.bas`, `GenerateNativeCode`, header of the C code - `src/Native/native.h`; finding and running C compilers - `src/Core/mdCompilers.bas`; the one that comes with veb, `bin\vebtcc-x86.dll` - `src/Native/vebtcc.c`, `third_party/tinycc`, `build/make-tcc.ps1`, test - `test\check-tcc.ps1`; ELF object files of TCC - `src/Core/mdElf.bas`; what the C code calls in the VM - `mdVm.pvStartCompiled`, `ExecuteCompiled`
 - runtime without msvbvm60.dll, the functions OwnXxx that replace the ones of VB6 - `src/Runtime/mdOwn*.bas`
