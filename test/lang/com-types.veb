@@ -1,0 +1,66 @@
+Option Explicit
+
+Import Library "ComTypes"
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, ByVal lpSrc As LongPtr, ByVal ByteLength As LongPtr)
+Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, ByVal eRegKind As REGKIND, pLibrary As ITypeLib) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Sub CoTaskMemFree Lib "ole32" (ByVal pv As LongPtr)
+
+'--- the library inside veb.exe: a class made with New, methods that return their HRESULT and structures
+Public Sub Main()
+    CheckDialog
+    CheckLibrary
+End Sub
+
+Private Sub CheckDialog()
+    Dim oDialog As New FileOpenDialog
+    Dim oOther As FileOpenDialog
+    Dim pDialog As IFileDialog
+    Dim eOptions As FILEOPENDIALOGOPTIONS
+    Dim lpName As LongPtr
+    Dim lSize As Long
+
+    oDialog.SetTitle "Some title"
+    oDialog.SetFileName "some name"
+    lpName = oDialog.GetFileName
+    lSize = lstrlen(lpName)
+    CoTaskMemFree lpName
+    eOptions = oDialog.GetOptions
+    oDialog.SetOptions eOptions Or FOS_PICKFOLDERS
+    Set pDialog = oDialog
+    Console.WriteLine lSize & " " & ((eOptions And FOS_PICKFOLDERS) <> 0) & " " & ((pDialog.GetOptions And FOS_PICKFOLDERS) <> 0)
+    Set oOther = pDialog
+    Console.WriteLine (oOther Is oDialog) & " " & (TypeOf oDialog Is IModalWindow) & " " & (TypeOf oDialog Is IShellItem)
+    On Error Resume Next
+    '--- nothing was chosen
+    pDialog.GetResult
+    Console.WriteLine Hex$(Err.Number)
+End Sub
+
+Private Sub CheckLibrary()
+    Dim pLibrary As ITypeLib
+    Dim pOther As ITypeLib
+    Dim pInfo As ITypeInfo
+    Dim sName As String
+    Dim lpAttr As LongPtr
+    Dim uAttr As TYPEATTR
+    Dim lIdx As Long
+
+    Console.WriteLine LoadTypeLibEx(StrPtr("stdole2.tlb"), REGKIND_NONE, pLibrary)
+    pLibrary.GetDocumentation -1, sName, 0, 0, 0
+    Console.WriteLine sName & " " & (pLibrary.GetTypeInfoCount > 10)
+    For lIdx = 0 To pLibrary.GetTypeInfoCount - 1
+        Set pInfo = pLibrary.GetTypeInfo(lIdx)
+        sName = vbNullString
+        pInfo.GetDocumentation -1, sName, 0, 0, 0
+        If sName = "GUID" Or sName = "IFont" Or sName = "StdFont" Then
+            lpAttr = pInfo.GetTypeAttr
+            CopyMemory uAttr, lpAttr, LenB(uAttr)
+            pInfo.ReleaseTypeAttr lpAttr
+            Console.WriteLine sName & " " & (uAttr.typekind = pLibrary.GetTypeInfoType(lIdx)) & " " & uAttr.typekind & " " & uAttr.cFuncs & " " & uAttr.cVars & " " & Hex$(uAttr.guid.Data1)
+        End If
+    Next
+    Console.WriteLine pInfo.GetContainingTypeLib(pOther, lIdx) & " " & (pOther Is pLibrary)
+    Console.WriteLine Hex$(pInfo.GetFuncDesc(1000, lpAttr))
+End Sub

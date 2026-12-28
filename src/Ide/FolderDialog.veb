@@ -7,6 +7,7 @@
 '
 '=========================================================================
 
+Import Library "ComTypes"
 Import "Folders.veb"
 
 '=========================================================================
@@ -20,13 +21,6 @@ Private Const GWL_WNDPROC               As Long = -4
 Private Const IDOK                      As Long = 1
 Private Const IDCANCEL                  As Long = 2
 Private Const MAX_PATH                  As Long = 260
-'--- for DispCallFunc
-Private Const CC_STDCALL                As Long = 4
-Private Const CLSCTX_INPROC_SERVER      As Long = 1
-'--- for the dialog of Windows Vista and later
-Private Const FOS_PICKFOLDERS           As Long = &H20
-Private Const FOS_FORCEFILESYSTEM       As Long = &H40
-Private Const SIGDN_FILESYSPATH         As Long = &H80058000
 '--- for GetOpenFileName
 Private Const OFN_HIDEREADONLY          As Long = &H4
 Private Const OFN_NOCHANGEDIR           As Long = &H8
@@ -47,18 +41,14 @@ Private Const ID_LIST_TYPE              As Long = &H470
 Private Const ID_COMBO_NAME             As Long = &H47C
 Private Const ID_TEXT_NAME              As Long = &H480
 '--- for the selected folder
-Private Const SVGIO_SELECTION           As Long = 1
 Private Const DVASPECT_CONTENT          As Long = 1
 Private Const TYMED_HGLOBAL             As Long = 1
 Private Const CF_HDROP                  As Long = 15
 
 Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
-Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As String, pclsid As Any) As Long
-Private Declare Function CoCreateInstance Lib "ole32" (rclsid As Any, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As Any, ppv As LongPtr) As Long
-Private Declare Function CoInitialize Lib "ole32" (ByVal pvReserved As LongPtr) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As String, pclsid As UUID) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal ByteLength As LongPtr)
 Private Declare Sub CoTaskMemFree Lib "ole32" (ByVal pv As LongPtr)
-Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
 Private Declare Function DragQueryFile Lib "shell32" Alias "DragQueryFileW" (ByVal hDrop As LongPtr, ByVal iFile As Long, ByVal lpszFile As LongPtr, ByVal cch As Long) As Long
 Private Declare Function GetDlgItem Lib "user32" (ByVal hDlg As LongPtr, ByVal nIDDlgItem As Long) As LongPtr
 Private Declare Function GetOpenFileName Lib "comdlg32" Alias "GetOpenFileNameW" (lpofn As OPENFILENAME) As Long
@@ -71,7 +61,7 @@ Private Declare Sub ReleaseStgMedium Lib "ole32" (pmedium As STGMEDIUM)
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
 Private Declare Function SetWindowText Lib "user32" Alias "SetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As String) As Long
-Private Declare Function SHCreateItemFromParsingName Lib "shell32" (ByVal pszPath As String, ByVal pbc As LongPtr, riid As Any, ppv As LongPtr) As Long
+Private Declare Function SHCreateItemFromParsingName Lib "shell32" (ByVal pszPath As String, ByVal pbc As LongPtr, riid As UUID, ppv As IShellItem) As Long
 
 Private Type NMHDR
     hWndFrom            As LongPtr
@@ -105,41 +95,14 @@ Private Type OPENFILENAME
     FlagsEx             As Long
 End Type
 
-Private Type FORMATETC
-    cfFormat            As Integer
-    ptd                 As LongPtr
-    dwAspect            As Long
-    lIndex              As Long
-    tymed               As Long
-End Type
-
-Private Type STGMEDIUM
-    tymed               As Long
-    hGlobal             As LongPtr
-    pUnkForRelease      As LongPtr
-End Type
-
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_CLSID_DIALOG          As String = "{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"
-Private Const STR_IID_DIALOG            As String = "{D57C7288-D4AD-4768-BE02-9D969532D960}"
 Private Const STR_IID_ITEM              As String = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
 Private Const STR_IID_DATA              As String = "{0000010E-0000-0000-C000-000000000046}"
 '--- no file has such a name
 Private Const STR_FILTER                As String = "*.:"
-'--- places in the tables of IFileOpenDialog, IShellItem, IShellBrowser, IShellView and IDataObject
-Private Const LNG_RELEASE               As Long = 2
-Private Const LNG_SHOW                  As Long = 3
-Private Const LNG_GET_DATA              As Long = 3
-Private Const LNG_GET_NAME              As Long = 5
-Private Const LNG_SET_OPTIONS           As Long = 9
-Private Const LNG_SET_FOLDER            As Long = 12
-Private Const LNG_GET_VIEW              As Long = 15
-Private Const LNG_GET_ITEMS             As Long = 15
-Private Const LNG_SET_TITLE             As Long = 17
-Private Const LNG_GET_RESULT            As Long = 20
 
 Private m_lpOldProc                 As LongPtr
 Private m_sSelected                 As String
@@ -151,40 +114,37 @@ Private m_sPicked                   As String
 
 '--- empty if the user has changed their mind
 Public Function PickFolder(ByVal hOwner As LongPtr, sTitle As String, sFolder As String) As String
-    Dim aClass(0 To 3)  As Long
-    Dim aDialog(0 To 3) As Long
-    Dim pDialog         As LongPtr
-    Dim pItem           As LongPtr
+    Dim oDialog         As FileOpenDialog
+    Dim uId             As UUID
+    Dim pItem           As IShellItem
     Dim lpName          As LongPtr
 
-    Call CoInitialize(0)
-    Call CLSIDFromString(STR_CLSID_DIALOG, aClass(0))
-    Call CLSIDFromString(STR_IID_DIALOG, aDialog(0))
-    If CoCreateInstance(aClass(0), 0, CLSCTX_INPROC_SERVER, aDialog(0), pDialog) < 0 Then
+    Set oDialog = pvCreateDialog()
+    If oDialog Is Nothing Then
         PickFolder = PickOldFolder(hOwner, sTitle, sFolder)
         Exit Function
     End If
-    pvInvoke pDialog, LNG_SET_OPTIONS, FOS_PICKFOLDERS Or FOS_FORCEFILESYSTEM
-    pvInvoke pDialog, LNG_SET_TITLE, StrPtr(sTitle)
-    Call CLSIDFromString(STR_IID_ITEM, aClass(0))
+    oDialog.SetOptions FOS_PICKFOLDERS Or FOS_FORCEFILESYSTEM
+    oDialog.SetTitle sTitle
     If LenB(sFolder) <> 0 Then
-        If SHCreateItemFromParsingName(sFolder, 0, aClass(0), pItem) >= 0 Then
-            pvInvoke pDialog, LNG_SET_FOLDER, pItem
-            pvInvoke pItem, LNG_RELEASE
-            pItem = 0
+        Call CLSIDFromString(STR_IID_ITEM, uId)
+        If SHCreateItemFromParsingName(sFolder, 0, uId, pItem) >= 0 Then
+            oDialog.SetFolder pItem
         End If
     End If
-    If pvInvoke(pDialog, LNG_SHOW, hOwner) >= 0 Then
-        If pvInvoke(pDialog, LNG_GET_RESULT, VarPtr(pItem)) >= 0 Then
-            If pvInvoke(pItem, LNG_GET_NAME, SIGDN_FILESYSPATH, VarPtr(lpName)) >= 0 Then
-                PickFolder = String$(lstrlen(lpName), 0)
-                Call lstrcpyn(StrPtr(PickFolder), lpName, Len(PickFolder) + 1)
-                Call CoTaskMemFree(lpName)
-            End If
-            pvInvoke pItem, LNG_RELEASE
-        End If
+    If oDialog.Show(hOwner) >= 0 Then
+        lpName = oDialog.GetResult.GetDisplayName(SIGDN_FILESYSPATH)
+        PickFolder = String$(lstrlen(lpName), 0)
+        Call lstrcpyn(StrPtr(PickFolder), lpName, Len(PickFolder) + 1)
+        Call CoTaskMemFree(lpName)
     End If
-    pvInvoke pDialog, LNG_RELEASE
+End Function
+
+'--- Nothing on Windows XP
+Private Function pvCreateDialog() As FileOpenDialog
+    On Error GoTo EH
+    Set pvCreateDialog = New FileOpenDialog
+EH:
 End Function
 
 '--- for Windows XP
@@ -295,54 +255,40 @@ End Function
 
 '--- the names on the screen can differ from those on the disk, so the path comes from the list itself
 Private Function pvGetSelected(ByVal hDlg As LongPtr) As String
-    Dim pBrowser        As LongPtr
-    Dim pView           As LongPtr
-    Dim aData(0 To 3)   As Long
-    Dim pData           As LongPtr
+    Dim pBrowser        As IShellBrowser
+    Dim uId             As UUID
+    Dim pData           As IDataObject
     Dim uFormat         As FORMATETC
     Dim uMedium         As STGMEDIUM
     Dim sPath           As String
 
-    '--- without a reference
-    pBrowser = SendMessage(hDlg, WM_GETISHELLBROWSER, 0, 0)
-    If pBrowser = 0 Then
-        Exit Function
-    ElseIf pvInvoke(pBrowser, LNG_GET_VIEW, VarPtr(pView)) < 0 Then
+    Set pBrowser = pvGetBrowser(hDlg)
+    If pBrowser Is Nothing Then
         Exit Function
     End If
-    Call CLSIDFromString(STR_IID_DATA, aData(0))
-    If pvInvoke(pView, LNG_GET_ITEMS, SVGIO_SELECTION, VarPtr(aData(0)), VarPtr(pData)) >= 0 Then
+    Call CLSIDFromString(STR_IID_DATA, uId)
+    If pBrowser.QueryActiveShellView.GetItemObject(SVGIO_SELECTION, uId, pData) >= 0 Then
         uFormat.cfFormat = CF_HDROP
         uFormat.dwAspect = DVASPECT_CONTENT
-        uFormat.lIndex = -1
+        uFormat.lindex = -1
         uFormat.tymed = TYMED_HGLOBAL
-        If pvInvoke(pData, LNG_GET_DATA, VarPtr(uFormat), VarPtr(uMedium)) >= 0 Then
+        If pData.QueryGetData(uFormat) = 0 Then
+            uMedium = pData.GetData(uFormat)
             sPath = String$(MAX_PATH, 0)
             pvGetSelected = Left$(sPath, DragQueryFile(uMedium.hGlobal, 0, StrPtr(sPath), MAX_PATH))
             Call ReleaseStgMedium(uMedium)
         End If
-        pvInvoke pData, LNG_RELEASE
     End If
-    pvInvoke pView, LNG_RELEASE
 End Function
 
-'--- a method by its place in the table of the interface
-Private Function pvInvoke(ByVal pObject As LongPtr, ByVal lMethod As Long, ParamArray Args() As Variant) As Long
-    Dim aTypes(0 To 3)  As Integer
-    Dim aPlaces(0 To 3) As LongPtr
-    Dim vArgs           As Variant
-    Dim lIdx            As Long
-    Dim lPointer        As LongPtr
-    Dim vResult         As Variant
+'--- the dialog gives its address without a reference
+Private Function pvGetBrowser(ByVal hDlg As LongPtr) As IShellBrowser
+    Dim lpBrowser       As LongPtr
+    Dim pBrowser        As IShellBrowser
 
-    vArgs = Args
-    For lIdx = 0 To UBound(vArgs)
-        aTypes(lIdx) = VarType(vArgs(lIdx))
-        aPlaces(lIdx) = VarPtr(vArgs(lIdx))
-    Next
-    If DispCallFunc(pObject, lMethod * LenB(lPointer), CC_STDCALL, vbLong, UBound(vArgs) + 1, aTypes(0), aPlaces(0), vResult) >= 0 Then
-        pvInvoke = vResult
-    Else
-        pvInvoke = -1
-    End If
+    lpBrowser = SendMessage(hDlg, WM_GETISHELLBROWSER, 0, 0)
+    Call CopyMemory(pBrowser, lpBrowser, LenB(lpBrowser))
+    Set pvGetBrowser = pBrowser
+    lpBrowser = 0
+    Call CopyMemory(pBrowser, lpBrowser, LenB(lpBrowser))
 End Function

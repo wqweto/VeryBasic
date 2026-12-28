@@ -1,0 +1,13 @@
+args: run com-types.veb
+vb6: no
+--- output
+9 False True
+True True False
+8000FFFF
+0
+stdole True
+GUID True 1 0 4 0
+IFont True 3 22 0 BEF6E002
+StdFont True 5 0 0 BE35203
+0 True
+8002802B

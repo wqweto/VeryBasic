@@ -1,0 +1,391 @@
+/* Interfaces and structures of Windows that no type library of its own describes, for the compiler, the standard
+   library and the IDE. Import Library "ComTypes" finds it inside veb.exe, VB6 has a reference to the file.
+   build\make-typelib.ps1 makes ComTypes.tlb from it, library.veb puts that in veb.exe
+
+   A method returns a long when it can fail without a mistake. Then the caller gets the HRESULT and no error is raised.
+   LONG_PTR is an address that belongs to the caller, or a handle */
+
+[
+    uuid(2F6B1C04-7D53-4E0B-9A5C-3B8E61D0F7A2),
+    version(1.0),
+    helpstring("VeryBasic COM Types")
+]
+library ComTypes
+{
+    importlib("stdole2.tlb");
+
+    typedef [public] long LONG_PTR;
+
+    interface IShellItem;
+    interface IShellView;
+    interface IDataObject;
+    interface ITypeInfo;
+    interface ITypeLib;
+    interface ITypeComp;
+
+    typedef struct UUID {
+        long Data1;
+        short Data2;
+        short Data3;
+        unsigned char Data4[8];
+    } UUID;
+
+    /* the dialog that opens a folder */
+
+    typedef struct FORMATETC {
+        short cfFormat;
+        LONG_PTR ptd;
+        long dwAspect;
+        long lindex;
+        long tymed;
+    } FORMATETC;
+
+    typedef struct STGMEDIUM {
+        long tymed;
+        LONG_PTR hGlobal;
+        LONG_PTR pUnkForRelease;
+    } STGMEDIUM;
+
+    typedef enum FILEOPENDIALOGOPTIONS {
+        FOS_PICKFOLDERS = 0x20,
+        FOS_FORCEFILESYSTEM = 0x40
+    } FILEOPENDIALOGOPTIONS;
+
+    typedef enum SIGDN {
+        SIGDN_NORMALDISPLAY = 0,
+        SIGDN_FILESYSPATH = -2147123200
+    } SIGDN;
+
+    typedef enum SVGIO {
+        SVGIO_BACKGROUND = 0,
+        SVGIO_SELECTION = 1
+    } SVGIO;
+
+    [odl, uuid(43826D1E-E718-42EE-BC55-A1E261C37BFE)]
+    interface IShellItem : IUnknown {
+        HRESULT BindToHandler([in] LONG_PTR pbc, [in] UUID *bhid, [in] UUID *riid, [out, retval] LONG_PTR *ppv);
+        HRESULT GetParent([out, retval] IShellItem **ppsi);
+        HRESULT GetDisplayName([in] SIGDN sigdnName, [out, retval] LONG_PTR *ppszName);
+        HRESULT GetAttributes([in] long sfgaoMask, [out, retval] long *psfgaoAttribs);
+        HRESULT Compare([in] IShellItem *psi, [in] long hint, [out, retval] long *piOrder);
+    }
+
+    [odl, uuid(B4DB1657-70D7-485E-8E3E-6FCB5A5C1802)]
+    interface IModalWindow : IUnknown {
+        long Show([in] LONG_PTR hwndOwner);
+    }
+
+    [odl, uuid(42F85136-DB7E-439C-85F1-E4075D135FC8)]
+    interface IFileDialog : IModalWindow {
+        HRESULT SetFileTypes([in] long cFileTypes, [in] LONG_PTR rgFilterSpec);
+        HRESULT SetFileTypeIndex([in] long iFileType);
+        HRESULT GetFileTypeIndex([out, retval] long *piFileType);
+        HRESULT Advise([in] LONG_PTR pfde, [out, retval] long *pdwCookie);
+        HRESULT Unadvise([in] long dwCookie);
+        HRESULT SetOptions([in] FILEOPENDIALOGOPTIONS fos);
+        HRESULT GetOptions([out, retval] FILEOPENDIALOGOPTIONS *pfos);
+        HRESULT SetDefaultFolder([in] IShellItem *psi);
+        HRESULT SetFolder([in] IShellItem *psi);
+        HRESULT GetFolder([out, retval] IShellItem **ppsi);
+        HRESULT GetCurrentSelection([out, retval] IShellItem **ppsi);
+        HRESULT SetFileName([in] LPWSTR pszName);
+        HRESULT GetFileName([out, retval] LONG_PTR *pszName);
+        HRESULT SetTitle([in] LPWSTR pszTitle);
+        HRESULT SetOkButtonLabel([in] LPWSTR pszText);
+        HRESULT SetFileNameLabel([in] LPWSTR pszLabel);
+        HRESULT GetResult([out, retval] IShellItem **ppsi);
+        HRESULT AddPlace([in] IShellItem *psi, [in] long fdap);
+        HRESULT SetDefaultExtension([in] LPWSTR pszDefaultExtension);
+        HRESULT Close([in] long hr);
+        HRESULT SetClientGuid([in] UUID *guid);
+        HRESULT ClearClientData();
+        HRESULT SetFilter([in] LONG_PTR pFilter);
+    }
+
+    [odl, uuid(D57C7288-D4AD-4768-BE02-9D969532D960)]
+    interface IFileOpenDialog : IFileDialog {
+        HRESULT GetResults([out, retval] LONG_PTR *ppenum);
+        HRESULT GetSelectedItems([out, retval] LONG_PTR *ppsai);
+    }
+
+    [uuid(DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7)]
+    coclass FileOpenDialog {
+        [default] interface IFileOpenDialog;
+    }
+
+    [odl, uuid(00000114-0000-0000-C000-000000000046)]
+    interface IOleWindow : IUnknown {
+        HRESULT GetWindow([out, retval] LONG_PTR *phwnd);
+        HRESULT ContextSensitiveHelp([in] long fEnterMode);
+    }
+
+    [odl, uuid(000214E2-0000-0000-C000-000000000046)]
+    interface IShellBrowser : IOleWindow {
+        HRESULT InsertMenusSB([in] LONG_PTR hmenuShared, [in] LONG_PTR lpMenuWidths);
+        HRESULT SetMenuSB([in] LONG_PTR hmenuShared, [in] LONG_PTR holemenuRes, [in] LONG_PTR hwndActiveObject);
+        HRESULT RemoveMenusSB([in] LONG_PTR hmenuShared);
+        HRESULT SetStatusTextSB([in] LPWSTR pszStatusText);
+        HRESULT EnableModelessSB([in] long fEnable);
+        HRESULT TranslateAcceleratorSB([in] LONG_PTR pmsg, [in] short wID);
+        HRESULT BrowseObject([in] LONG_PTR pidl, [in] long wFlags);
+        HRESULT GetViewStateStream([in] long grfMode, [out, retval] IUnknown **ppStrm);
+        HRESULT GetControlWindow([in] long id, [out, retval] LONG_PTR *phwnd);
+        HRESULT SendControlMsg([in] long id, [in] long uMsg, [in] LONG_PTR wParam, [in] LONG_PTR lParam, [out, retval] LONG_PTR *pret);
+        HRESULT QueryActiveShellView([out, retval] IShellView **ppshv);
+        HRESULT OnViewWindowActive([in] IShellView *pshv);
+        HRESULT SetToolbarItems([in] LONG_PTR lpButtons, [in] long nButtons, [in] long uFlags);
+    }
+
+    [odl, uuid(000214E3-0000-0000-C000-000000000046)]
+    interface IShellView : IOleWindow {
+        HRESULT TranslateAccelerator([in] LONG_PTR pmsg);
+        HRESULT EnableModeless([in] long fEnable);
+        HRESULT UIActivate([in] long uState);
+        HRESULT Refresh();
+        HRESULT CreateViewWindow([in] IShellView *psvPrevious, [in] LONG_PTR pfs, [in] IShellBrowser *psb, [in] LONG_PTR prcView, [out, retval] LONG_PTR *phWnd);
+        HRESULT DestroyViewWindow();
+        HRESULT GetCurrentInfo([in] LONG_PTR pfs);
+        HRESULT AddPropertySheetPages([in] long dwReserved, [in] LONG_PTR pfn, [in] LONG_PTR lparam);
+        HRESULT SaveViewState();
+        HRESULT SelectItem([in] LONG_PTR pidlItem, [in] long uFlags);
+        long GetItemObject([in] SVGIO uItem, [in] UUID *riid, [out] IDataObject **ppv);
+    }
+
+    [odl, uuid(0000010E-0000-0000-C000-000000000046)]
+    interface IDataObject : IUnknown {
+        HRESULT GetData([in] FORMATETC *pformatetcIn, [out, retval] STGMEDIUM *pmedium);
+        HRESULT GetDataHere([in] FORMATETC *pformatetc, [in, out] STGMEDIUM *pmedium);
+        long QueryGetData([in] FORMATETC *pformatetc);
+        HRESULT GetCanonicalFormatEtc([in] FORMATETC *pformatectIn, [out, retval] FORMATETC *pformatetcOut);
+        HRESULT SetData([in] FORMATETC *pformatetc, [in] STGMEDIUM *pmedium, [in] long fRelease);
+        HRESULT EnumFormatEtc([in] long dwDirection, [out, retval] IUnknown **ppenumFormatEtc);
+        HRESULT DAdvise([in] FORMATETC *pformatetc, [in] long advf, [in] IUnknown *pAdvSink, [out, retval] long *pdwConnection);
+        HRESULT DUnadvise([in] long dwConnection);
+        HRESULT EnumDAdvise([out, retval] IUnknown **ppenumAdvise);
+    }
+    /* reading a type library */
+
+    typedef enum TYPEKIND {
+        TKIND_ENUM = 0,
+        TKIND_RECORD = 1,
+        TKIND_MODULE = 2,
+        TKIND_INTERFACE = 3,
+        TKIND_DISPATCH = 4,
+        TKIND_COCLASS = 5,
+        TKIND_ALIAS = 6,
+        TKIND_UNION = 7
+    } TYPEKIND;
+
+    typedef enum TYPEFLAGS {
+        TYPEFLAG_FCANCREATE = 0x2,
+        TYPEFLAG_FHIDDEN = 0x10,
+        TYPEFLAG_FDUAL = 0x40,
+        TYPEFLAG_FNONEXTENSIBLE = 0x80,
+        TYPEFLAG_FOLEAUTOMATION = 0x100,
+        TYPEFLAG_FDISPATCHABLE = 0x1000
+    } TYPEFLAGS;
+
+    typedef enum IMPLTYPEFLAGS {
+        IMPLTYPEFLAG_FDEFAULT = 1,
+        IMPLTYPEFLAG_FSOURCE = 2
+    } IMPLTYPEFLAGS;
+
+    typedef enum FUNCKIND {
+        FUNC_VIRTUAL = 0,
+        FUNC_PUREVIRTUAL = 1
+    } FUNCKIND;
+
+    typedef enum FUNCFLAGS {
+        FUNCFLAG_FRESTRICTED = 0x1,
+        FUNCFLAG_FHIDDEN = 0x40
+    } FUNCFLAGS;
+
+    typedef enum PARAMFLAGS {
+        PARAMFLAG_FIN = 0x1,
+        PARAMFLAG_FOUT = 0x2,
+        PARAMFLAG_FRETVAL = 0x8,
+        PARAMFLAG_FOPT = 0x10,
+        PARAMFLAG_FHASDEFAULT = 0x20
+    } PARAMFLAGS;
+
+    typedef enum VARKIND {
+        VAR_PERINSTANCE = 0,
+        VAR_CONST = 2
+    } VARKIND;
+
+    typedef enum VARFLAGS {
+        VARFLAG_FREADONLY = 1
+    } VARFLAGS;
+
+    typedef enum DESCKIND {
+        DESCKIND_NONE = 0,
+        DESCKIND_VARDESC = 2
+    } DESCKIND;
+
+    typedef enum SYSKIND {
+        SYS_WIN32 = 1,
+        SYS_WIN64 = 3
+    } SYSKIND;
+
+    typedef enum REGKIND {
+        REGKIND_NONE = 2
+    } REGKIND;
+
+    typedef struct TYPEDESC {
+        LONG_PTR lptdesc;
+        short vt;
+    } TYPEDESC;
+
+    typedef struct ELEMDESC {
+        TYPEDESC tdesc;
+        LONG_PTR lpparamdescex;
+        short wParamFlags;
+    } ELEMDESC;
+
+    typedef struct SAFEARRAYBOUND {
+        long cElements;
+        long lLbound;
+    } SAFEARRAYBOUND;
+
+    /* more bounds follow, one for each dimension */
+    typedef struct ARRAYDESC {
+        TYPEDESC tdescElem;
+        short cDims;
+        SAFEARRAYBOUND rgbounds;
+    } ARRAYDESC;
+
+    typedef struct PARAMDESCEX {
+        long cBytes;
+        long dwReserved;
+        VARIANT varDefaultValue;
+    } PARAMDESCEX;
+
+    typedef struct TYPEATTR {
+        UUID guid;
+        long lcid;
+        long dwReserved;
+        long memidConstructor;
+        long memidDestructor;
+        LONG_PTR lpstrSchema;
+        long cbSizeInstance;
+        TYPEKIND typekind;
+        short cFuncs;
+        short cVars;
+        short cImplTypes;
+        short cbSizeVft;
+        short cbAlignment;
+        short wTypeFlags;
+        short wMajorVerNum;
+        short wMinorVerNum;
+        TYPEDESC tdescAlias;
+        LONG_PTR dwIdlReserved;
+        short wIDLFlags;
+    } TYPEATTR;
+
+    typedef struct FUNCDESC {
+        long memid;
+        LONG_PTR lprgscode;
+        LONG_PTR lprgelemdescParam;
+        FUNCKIND funckind;
+        long invkind;
+        long callconv;
+        short cParams;
+        short cParamsOpt;
+        short oVft;
+        short cScodes;
+        ELEMDESC elemdescFunc;
+        short wFuncFlags;
+    } FUNCDESC;
+
+    typedef struct VARDESC {
+        long memid;
+        LONG_PTR lpstrSchema;
+        LONG_PTR lpvarValue;
+        ELEMDESC elemdescVar;
+        short wVarFlags;
+        VARKIND varkind;
+    } VARDESC;
+
+    [odl, uuid(00020403-0000-0000-C000-000000000046)]
+    interface ITypeComp : IUnknown {
+        long Bind([in] LPWSTR szName, [in] long lHashVal, [in] short wFlags, [out] ITypeInfo **ppTInfo, [out] DESCKIND *pDescKind, [out] LONG_PTR *pBindPtr);
+        long BindType([in] LPWSTR szName, [in] long lHashVal, [out] ITypeInfo **ppTInfo, [out] ITypeComp **ppTComp);
+    }
+
+    [odl, uuid(00020401-0000-0000-C000-000000000046)]
+    interface ITypeInfo : IUnknown {
+        HRESULT GetTypeAttr([out, retval] LONG_PTR *ppTypeAttr);
+        HRESULT GetTypeComp([out, retval] ITypeComp **ppTComp);
+        long GetFuncDesc([in] long index, [out] LONG_PTR *ppFuncDesc);
+        long GetVarDesc([in] long index, [out] LONG_PTR *ppVarDesc);
+        HRESULT GetNames([in] long memid, [out] BSTR *rgBstrNames, [in] long cMaxNames, [out, retval] long *pcNames);
+        long GetRefTypeOfImplType([in] long index, [out] long *pRefType);
+        HRESULT GetImplTypeFlags([in] long index, [out, retval] long *pImplTypeFlags);
+        HRESULT GetIDsOfNames([in] LONG_PTR rgszNames, [in] long cNames, [out] long *pMemId);
+        HRESULT Invoke([in] LONG_PTR pvInstance, [in] long memid, [in] short wFlags, [in] LONG_PTR pDispParams, [in] LONG_PTR pVarResult, [in] LONG_PTR pExcepInfo, [out, retval] long *puArgErr);
+        HRESULT GetDocumentation([in] long memid, [out] BSTR *pBstrName, [in] LONG_PTR pBstrDocString, [in] LONG_PTR pdwHelpContext, [in] LONG_PTR pBstrHelpFile);
+        HRESULT GetDllEntry([in] long memid, [in] long invKind, [out] BSTR *pBstrDllName, [out] BSTR *pBstrName, [out] short *pwOrdinal);
+        long GetRefTypeInfo([in] long hRefType, [out] ITypeInfo **ppTInfo);
+        HRESULT AddressOfMember([in] long memid, [in] long invKind, [out, retval] LONG_PTR *ppv);
+        HRESULT CreateInstance([in] IUnknown *pUnkOuter, [in] UUID *riid, [out, retval] IUnknown **ppvObj);
+        HRESULT GetMops([in] long memid, [out, retval] BSTR *pBstrMops);
+        long GetContainingTypeLib([out] ITypeLib **ppTLib, [out] long *pIndex);
+        HRESULT ReleaseTypeAttr([in] LONG_PTR pTypeAttr);
+        HRESULT ReleaseFuncDesc([in] LONG_PTR pFuncDesc);
+        HRESULT ReleaseVarDesc([in] LONG_PTR pVarDesc);
+    }
+
+    [odl, uuid(00020402-0000-0000-C000-000000000046)]
+    interface ITypeLib : IUnknown {
+        long GetTypeInfoCount();
+        HRESULT GetTypeInfo([in] long index, [out, retval] ITypeInfo **ppTInfo);
+        HRESULT GetTypeInfoType([in] long index, [out, retval] TYPEKIND *pTKind);
+        HRESULT GetTypeInfoOfGuid([in] UUID *guid, [out, retval] ITypeInfo **ppTinfo);
+        HRESULT GetLibAttr([out, retval] LONG_PTR *ppTLibAttr);
+        HRESULT GetTypeComp([out, retval] ITypeComp **ppTComp);
+        HRESULT GetDocumentation([in] long index, [out] BSTR *pBstrName, [in] LONG_PTR pBstrDocString, [in] LONG_PTR pdwHelpContext, [in] LONG_PTR pBstrHelpFile);
+    }
+
+    /* writing a type library */
+
+    [odl, uuid(00020405-0000-0000-C000-000000000046)]
+    interface ICreateTypeInfo : IUnknown {
+        HRESULT SetGuid([in] UUID *guid);
+        HRESULT SetTypeFlags([in] TYPEFLAGS uTypeFlags);
+        HRESULT SetDocString([in] LPWSTR pStrDoc);
+        HRESULT SetHelpContext([in] long dwHelpContext);
+        HRESULT SetVersion([in] short wMajorVerNum, [in] short wMinorVerNum);
+        HRESULT AddRefTypeInfo([in] ITypeInfo *pTInfo, [out, retval] long *phRefType);
+        HRESULT AddFuncDesc([in] long index, [in] FUNCDESC *pFuncDesc);
+        HRESULT AddImplType([in] long index, [in] long hRefType);
+        HRESULT SetImplTypeFlags([in] long index, [in] IMPLTYPEFLAGS implTypeFlags);
+        HRESULT SetAlignment([in] short cbAlignment);
+        HRESULT SetSchema([in] LPWSTR pStrSchema);
+        HRESULT AddVarDesc([in] long index, [in] VARDESC *pVarDesc);
+        HRESULT SetFuncAndParamNames([in] long index, [in] LONG_PTR *rgszNames, [in] long cNames);
+        HRESULT SetVarName([in] long index, [in] LPWSTR szName);
+        HRESULT SetTypeDescAlias([in] TYPEDESC *pTDescAlias);
+        HRESULT DefineFuncAsDllEntry([in] long index, [in] LPWSTR szDllName, [in] LPWSTR szProcName);
+        HRESULT SetFuncDocString([in] long index, [in] LPWSTR szDocString);
+        HRESULT SetVarDocString([in] long index, [in] LPWSTR szDocString);
+        HRESULT SetFuncHelpContext([in] long index, [in] long dwHelpContext);
+        HRESULT SetVarHelpContext([in] long index, [in] long dwHelpContext);
+        HRESULT SetMops([in] long index, [in] BSTR bstrMops);
+        HRESULT SetTypeIdldesc([in] LONG_PTR pIdlDesc);
+        HRESULT LayOut();
+    }
+
+    [odl, uuid(00020406-0000-0000-C000-000000000046)]
+    interface ICreateTypeLib : IUnknown {
+        HRESULT CreateTypeInfo([in] LPWSTR szName, [in] TYPEKIND tkind, [out, retval] ICreateTypeInfo **ppCTInfo);
+        HRESULT SetName([in] LPWSTR szName);
+        HRESULT SetVersion([in] short wMajorVerNum, [in] short wMinorVerNum);
+        HRESULT SetGuid([in] UUID *guid);
+        HRESULT SetDocString([in] LPWSTR szDoc);
+        HRESULT SetHelpFileName([in] LPWSTR szHelpFileName);
+        HRESULT SetHelpContext([in] long dwHelpContext);
+        HRESULT SetLcid([in] long lcid);
+        HRESULT SetLibFlags([in] long uLibFlags);
+        HRESULT SaveAllChanges();
+    }
+};

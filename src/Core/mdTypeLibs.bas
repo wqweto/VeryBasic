@@ -59,8 +59,8 @@ Public Type UcsLibraryType
     ClassId             As String
     InterfaceId         As String
     EventId             As String
-    Info                As LongPtr
-    EventInfo           As LongPtr
+    Info                As ITypeInfo
+    EventInfo           As ITypeInfo
     IsOpen              As Boolean
     Members()           As UcsLibraryMember
     MemberCount         As Long
@@ -73,29 +73,6 @@ End Type
 '--- registry
 Private Const KEY_READ                      As Long = &H20019
 Private Const HKEY_CLASSES_ROOT             As Long = &H80000000
-'--- kinds of types
-Private Const TKIND_ENUM                    As Long = 0
-Private Const TKIND_RECORD                  As Long = 1
-Private Const TKIND_INTERFACE               As Long = 3
-Private Const TKIND_DISPATCH                As Long = 4
-Private Const TKIND_COCLASS                 As Long = 5
-Private Const TKIND_ALIAS                   As Long = 6
-'--- flags of types
-Private Const TYPEFLAG_FCANCREATE           As Long = &H2
-Private Const TYPEFLAG_FDUAL                As Long = &H40
-Private Const TYPEFLAG_FNONEXTENSIBLE       As Long = &H80
-'--- flags of the interfaces of a class
-Private Const IMPLTYPEFLAG_FDEFAULT         As Long = 1
-Private Const IMPLTYPEFLAG_FSOURCE          As Long = 2
-'--- flags of functions, variables and parameters
-Private Const FUNCFLAG_FRESTRICTED          As Long = 1
-Private Const PARAMFLAG_FRETVAL             As Long = 8
-Private Const PARAMFLAG_FOPT                As Long = &H10
-Private Const PARAMFLAG_FHASDEFAULT         As Long = &H20
-Private Const VAR_PERINSTANCE               As Long = 0
-Private Const VAR_CONST                     As Long = 2
-Private Const DESCKIND_VARDESC              As Long = 2
-Private Const VARFLAG_FREADONLY             As Long = 1
 '--- types of values
 Private Const VT_ERROR                      As Long = 10
 Private Const VT_I1                         As Long = 16
@@ -115,116 +92,41 @@ Private Const VT_LPSTR                      As Long = 30
 Private Const VT_LPWSTR                     As Long = 31
 Private Const VT_INT_PTR                    As Long = 37
 Private Const VT_UINT_PTR                   As Long = 38
-'--- for LoadTypeLibEx
-Private Const REGKIND_NONE                  As Long = 2
-Private Const SYS_WIN32                     As Long = 1
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
-Private Declare Function LHashValOfNameSys Lib "oleaut32" (ByVal syskind As Long, ByVal lcid As Long, ByVal szName As LongPtr) As Long
-Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, ByVal regkind As Long, lpTypeLib As LongPtr) As Long
+Private Declare Function LHashValOfNameSys Lib "oleaut32" (ByVal eSysKind As SYSKIND, ByVal lcid As Long, ByVal szName As LongPtr) As Long
+Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, ByVal eRegKind As REGKIND, pTypeLib As ITypeLib) As Long
 Private Declare Function RegCloseKey Lib "advapi32" (ByVal hKey As LongPtr) As Long
 Private Declare Function RegEnumKeyEx Lib "advapi32" Alias "RegEnumKeyExW" (ByVal hKey As LongPtr, ByVal dwIndex As Long, ByVal lpName As LongPtr, lpcchName As Long, ByVal lpReserved As LongPtr, ByVal lpClass As LongPtr, ByVal lpcchClass As LongPtr, ByVal lpftLastWriteTime As LongPtr) As Long
 Private Declare Function RegOpenKeyEx Lib "advapi32" Alias "RegOpenKeyExW" (ByVal hKey As LongPtr, ByVal lpSubKey As LongPtr, ByVal ulOptions As Long, ByVal samDesired As Long, hResult As LongPtr) As Long
 Private Declare Function RegQueryValueEx Lib "advapi32" Alias "RegQueryValueExW" (ByVal hKey As LongPtr, ByVal lpValueName As LongPtr, ByVal lpReserved As LongPtr, lpType As Long, ByVal lpData As LongPtr, lpcbData As Long) As Long
 Private Declare Function StringFromGUID2 Lib "ole32" (ByVal rguid As LongPtr, ByVal lpsz As LongPtr, ByVal cchMax As Long) As Long
+Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function VariantCopy Lib "oleaut32" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr) As Long
 
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
 
-'--- places in the table of ITypeInfo
-Private Const LNG_GET_TYPE_ATTR         As Long = 3
-Private Const LNG_GET_FUNC_DESC         As Long = 5
-Private Const LNG_GET_VAR_DESC          As Long = 6
-Private Const LNG_GET_NAMES             As Long = 7
-Private Const LNG_GET_REF_TYPE_OF_IMPL  As Long = 8
-Private Const LNG_GET_IMPL_TYPE_FLAGS   As Long = 9
-Private Const LNG_GET_DOCUMENTATION     As Long = 12
-Private Const LNG_GET_REF_TYPE_INFO     As Long = 14
-Private Const LNG_GET_CONTAINING_LIB    As Long = 18
-Private Const LNG_RELEASE_TYPE_ATTR     As Long = 19
-Private Const LNG_RELEASE_FUNC_DESC     As Long = 20
-Private Const LNG_RELEASE_VAR_DESC      As Long = 21
-'--- places in the table of ITypeLib and ITypeComp
-Private Const LNG_LIB_GET_TYPE_COMP     As Long = 8
-Private Const LNG_LIB_GET_DOCUMENTATION As Long = 9
-Private Const LNG_BIND                  As Long = 3
-Private Const LNG_BIND_TYPE             As Long = 4
 Private Const LNG_MAX_NAMES             As Long = 64
 Private Const LNG_MAX_KEY               As Long = 260
 Private Const LNG_MAX_VALUE             As Long = 1024
 Private Const LNG_GUID_TEXT             As Long = 38
+Private Const LNG_PARAM_ARRAY           As Long = -1
+Private Const STR_COM_TYPES             As String = "ComTypes"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Public Const STR_IUNKNOWN               As String = "IUnknown"
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
-
-Private Enum UcsTypeAttrEnum
-    ucsTatSize = 36
-    ucsTatKind = 40
-    ucsTatFuncCount = 44
-    ucsTatVarCount = 46
-    ucsTatImplCount = 48
-    ucsTatFlags = 54
-    ucsTatAliasPointer = 60
-    ucsTatAliasKind = 64
-End Enum
-
-Private Enum UcsFuncDescEnum
-    ucsFdcParams = 8
-    ucsFdcKind = 16
-    ucsFdcParamCount = 24
-    ucsFdcOptionalCount = 26
-    ucsFdcOffset = 28
-    ucsFdcResultPointer = 32
-    ucsFdcResultKind = 36
-    ucsFdcFlags = 48
-End Enum
-
-Private Enum UcsVarDescEnum
-    ucsVdcValue = 8
-    ucsVdcTypePointer = 12
-    ucsVdcTypeKind = 16
-    ucsVdcFlags = 28
-    ucsVdcKind = 32
-End Enum
-
-Private Enum UcsElemDescEnum
-    ucsEdcKind = 4
-    ucsEdcDefault = 8
-    ucsEdcFlags = 12
-    ucsEdcSize = 16
-End Enum
-
-'--- of a C array, and of the default value of a parameter
-Private Enum UcsArrayDescEnum
-    ucsAdcDimCount = 8
-    ucsAdcBounds = 12
-    ucsAdcBoundSize = 8
-    ucsAdcDefaultValue = 8
-End Enum
 
 '--- IsImported is set by the program that is compiled now, IsShared if its names need no prefix
 Private Type UcsTypeLibraryType
     Source              As String
     Name                As String
     Prefix              As String
-    Library             As LongPtr
-    Comp                As LongPtr
+    Library             As ITypeLib
+    Comp                As ITypeComp
     IsImported          As Boolean
     IsShared            As Boolean
-End Type
-
-Private Type UcsTypeAttr
-    Id                  As String
-    Kind                As Long
-    FuncCount           As Long
-    VarCount            As Long
-    ImplCount           As Long
-    Flags               As Long
-    AliasPointer        As LongPtr
-    AliasKind           As Long
-    Size                As Long
 End Type
 
 Private m_aLibraries()              As UcsTypeLibraryType
@@ -262,7 +164,7 @@ End Sub
 '--- the source is a description from the registry, a file or a GUID. Without a prefix its names can be used alone
 Public Function ImportTypeLibrary(sSource As String, sFile As String, sPrefix As String) As Boolean
     Dim lIdx            As Long
-    Dim lpLibrary       As LongPtr
+    Dim pLibrary        As ITypeLib
 
     For lIdx = 1 To m_lLibraries
         If StrComp(m_aLibraries(lIdx).Source, sSource, vbTextCompare) = 0 Then
@@ -270,11 +172,11 @@ Public Function ImportTypeLibrary(sSource As String, sFile As String, sPrefix As
         End If
     Next
     If lIdx > m_lLibraries Then
-        lpLibrary = pvOpenLibrary(sSource, sFile)
-        If lpLibrary = 0 Then
+        Set pLibrary = pvOpenLibrary(sSource, sFile)
+        If pLibrary Is Nothing Then
             Exit Function
         End If
-        lIdx = pvAddLibrary(lpLibrary)
+        lIdx = pvAddLibrary(pLibrary)
         m_aLibraries(lIdx).Source = sSource
     End If
     With m_aLibraries(lIdx)
@@ -309,16 +211,15 @@ End Function
 Public Function FindLibraryType(ByVal lLibrary As Long, sName As String) As Long
     Dim lIdx            As Long
     Dim lHash           As Long
-    Dim lpInfo          As LongPtr
-    Dim lpComp          As LongPtr
+    Dim pInfo           As ITypeInfo
+    Dim pComp           As ITypeComp
 
     lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
     For lIdx = 1 To m_lLibraries
         If lIdx = lLibrary Or (lLibrary = 0 And m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared) Then
-            lpInfo = 0
-            If CallInterface(m_aLibraries(lIdx).Comp, LNG_BIND_TYPE, StrPtr(sName), lHash, VarPtr(lpInfo), VarPtr(lpComp)) = 0 Then
-                If lpInfo <> 0 Then
-                    FindLibraryType = pvAddType(lpInfo)
+            If m_aLibraries(lIdx).Comp.BindType(sName, lHash, pInfo, pComp) = 0 Then
+                If Not pInfo Is Nothing Then
+                    FindLibraryType = pvAddType(pInfo)
                     Exit Function
                 End If
             End If
@@ -346,24 +247,23 @@ End Function
 Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sName As String, vValue As Variant) As Boolean
     Dim lIdx            As Long
     Dim lHash           As Long
-    Dim lpInfo          As LongPtr
-    Dim lKind           As Long
+    Dim pInfo           As ITypeInfo
+    Dim eKind           As DESCKIND
     Dim lpDesc          As LongPtr
-    Dim lpValue         As LongPtr
+    Dim uDesc           As VARDESC
 
     lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
     For lIdx = 1 To m_lLibraries
         If lIdx = lLibrary Or (lLibrary = 0 And m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared) Then
-            lKind = 0
-            lpDesc = 0
-            If CallInterface(m_aLibraries(lIdx).Comp, LNG_BIND, StrPtr(sName), lHash, 0&, VarPtr(lpInfo), VarPtr(lKind), VarPtr(lpDesc)) = 0 And lKind = DESCKIND_VARDESC Then
-                If pvGetLong(lpDesc + ucsVdcKind) = VAR_CONST And (LenB(sEnum) = 0 Or StrComp(pvGetName(lpInfo), sEnum, vbTextCompare) = 0) Then
-                    lpValue = pvGetLong(lpDesc + ucsVdcValue)
-                    Call VariantCopy(VarPtr(vValue), lpValue)
+            Set pInfo = Nothing
+            eKind = DESCKIND_NONE
+            If m_aLibraries(lIdx).Comp.Bind(sName, lHash, 0, pInfo, eKind, lpDesc) = 0 And eKind = DESCKIND_VARDESC Then
+                Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+                If uDesc.varkind = VAR_CONST And (LenB(sEnum) = 0 Or StrComp(pvGetName(pInfo), sEnum, vbTextCompare) = 0) Then
+                    Call VariantCopy(VarPtr(vValue), uDesc.lpvarValue)
                     FindLibraryConstant = True
                 End If
-                CallInterface lpInfo, LNG_RELEASE_VAR_DESC, lpDesc
-                CallInterface lpInfo, IDX_RELEASE
+                pInfo.ReleaseVarDesc lpDesc
                 If FindLibraryConstant Then
                     Exit Function
                 End If
@@ -401,55 +301,60 @@ End Function
 
 '--- the fields of a UDT by numbers from 1, False after the last one
 Public Function GetLibraryField(ByVal lType As Long, ByVal lIndex As Long, uField As UcsLibraryParam) As Boolean
-    Dim lpInfo          As LongPtr
+    Dim pInfo           As ITypeInfo
     Dim lpDesc          As LongPtr
+    Dim uDesc           As VARDESC
     Dim lDepth          As Long
     Dim uEmpty          As UcsLibraryParam
     Dim sName           As String
-    Dim lNames          As Long
 
-    lpInfo = m_aTypes(lType).Info
-    If CallInterface(lpInfo, LNG_GET_VAR_DESC, lIndex - 1, VarPtr(lpDesc)) <> 0 Then
+    Set pInfo = m_aTypes(lType).Info
+    If pInfo.GetVarDesc(lIndex - 1, lpDesc) <> 0 Then
         Exit Function
     End If
+    Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
     uField = uEmpty
-    pvResolveParam lpInfo, pvGetWord(lpDesc + ucsVdcTypeKind), pvGetLong(lpDesc + ucsVdcTypePointer), uField, lDepth
+    pvResolveParam pInfo, uDesc.elemdescVar.tdesc, uField, lDepth
     pvSetValueType uField, lDepth
-    CallInterface lpInfo, LNG_GET_NAMES, pvGetLong(lpDesc), VarPtr(sName), 1&, VarPtr(lNames)
+    pInfo.GetNames uDesc.memid, sName, 1
     uField.Name = sName
-    uField.Offset = pvGetLong(lpDesc + ucsVdcValue)
-    If pvGetLong(lpDesc + ucsVdcKind) <> VAR_PERINSTANCE Then
+    uField.Offset = uDesc.lpvarValue
+    If uDesc.varkind <> VAR_PERINSTANCE Then
         uField.IsKnown = False
     End If
-    CallInterface lpInfo, LNG_RELEASE_VAR_DESC, lpDesc
+    pInfo.ReleaseVarDesc lpDesc
     GetLibraryField = True
 End Function
 
 Public Function GetLibrarySize(ByVal lType As Long) As Long
-    Dim uAttr           As UcsTypeAttr
+    Dim uAttr           As TYPEATTR
 
     pvGetAttributes m_aTypes(lType).Info, uAttr
-    GetLibrarySize = uAttr.Size
+    GetLibrarySize = uAttr.cbSizeInstance
 End Function
 
 '--- the events of a class as members of a type of their own, 0 if it has none
 Public Function FindEventType(ByVal lType As Long) As Long
-    If m_aTypes(lType).EventInfo <> 0 Then
+    If Not m_aTypes(lType).EventInfo Is Nothing Then
         FindEventType = pvAddType(m_aTypes(lType).EventInfo)
     End If
 End Function
 
 '--- finding a library
 
-Private Function pvOpenLibrary(sSource As String, sFile As String) As LongPtr
-    Dim lpLibrary       As LongPtr
+Private Function pvOpenLibrary(sSource As String, sFile As String) As ITypeLib
+    Dim pLibrary        As ITypeLib
     Dim sPath           As String
 
-    If Left$(sSource, 1) = "{" Then
+    If StrComp(sSource, STR_COM_TYPES, vbTextCompare) = 0 Then
+        '--- a resource of this program
+        sPath = String$(LNG_MAX_VALUE, 0)
+        sPath = Left$(sPath, GetModuleFileName(0, StrPtr(sPath), Len(sPath)))
+    ElseIf Left$(sSource, 1) = "{" Then
         sPath = pvFindRegistered(sSource, vbNullString)
     ElseIf LCase$(Right$(sSource, 4)) Like ".[a-z][a-z][a-z]" Then
-        If LoadTypeLibEx(StrPtr(GetFullPath(CombinePath(sFile, sSource))), REGKIND_NONE, lpLibrary) = 0 Then
-            pvOpenLibrary = lpLibrary
+        If LoadTypeLibEx(StrPtr(GetFullPath(CombinePath(sFile, sSource))), REGKIND_NONE, pLibrary) = 0 Then
+            Set pvOpenLibrary = pLibrary
             Exit Function
         End If
         sPath = sSource
@@ -457,8 +362,8 @@ Private Function pvOpenLibrary(sSource As String, sFile As String) As LongPtr
         sPath = pvFindRegistered(vbNullString, sSource)
     End If
     If LenB(sPath) <> 0 Then
-        If LoadTypeLibEx(StrPtr(sPath), REGKIND_NONE, lpLibrary) = 0 Then
-            pvOpenLibrary = lpLibrary
+        If LoadTypeLibEx(StrPtr(sPath), REGKIND_NONE, pLibrary) = 0 Then
+            Set pvOpenLibrary = pLibrary
         End If
     End If
 End Function
@@ -558,13 +463,13 @@ Private Function pvReadValue(ByVal hRoot As LongPtr, sKey As String) As String
     Call RegCloseKey(hKey)
 End Function
 
-Private Function pvAddLibrary(ByVal lpLibrary As LongPtr) As Long
+Private Function pvAddLibrary(ByVal pLibrary As ITypeLib) As Long
     Dim lIdx            As Long
     Dim sName           As String
 
-    CallInterface lpLibrary, LNG_LIB_GET_DOCUMENTATION, -1&, VarPtr(sName), 0&, 0&, 0&
+    pLibrary.GetDocumentation -1, sName, 0, 0, 0
     For lIdx = 1 To m_lLibraries
-        If m_aLibraries(lIdx).Library = lpLibrary Or m_aLibraries(lIdx).Name = sName Then
+        If m_aLibraries(lIdx).Library Is pLibrary Or m_aLibraries(lIdx).Name = sName Then
             pvAddLibrary = lIdx
             Exit Function
         End If
@@ -575,68 +480,50 @@ Private Function pvAddLibrary(ByVal lpLibrary As LongPtr) As Long
     End If
     With m_aLibraries(m_lLibraries)
         .Name = sName
-        .Library = lpLibrary
-        CallInterface lpLibrary, LNG_LIB_GET_TYPE_COMP, VarPtr(.Comp)
+        Set .Library = pLibrary
+        Set .Comp = pLibrary.GetTypeComp
     End With
     pvAddLibrary = m_lLibraries
 End Function
 
 '--- types
 
-Private Function pvGetLong(ByVal lpAddress As LongPtr) As Long
-    Dim lValue          As Long
-
-    Call CopyMemory(VarPtr(lValue), lpAddress, 4)
-    pvGetLong = lValue
-End Function
-
-Private Function pvGetWord(ByVal lpAddress As LongPtr) As Long
-    Dim lValue          As Long
-
-    Call CopyMemory(VarPtr(lValue), lpAddress, 2)
-    pvGetWord = lValue
-End Function
-
-Private Function pvGetName(ByVal lpInfo As LongPtr) As String
+Private Function pvGetName(ByVal pInfo As ITypeInfo) As String
     Dim sName           As String
 
-    CallInterface lpInfo, LNG_GET_DOCUMENTATION, -1&, VarPtr(sName), 0&, 0&, 0&
+    pInfo.GetDocumentation -1, sName, 0, 0, 0
     pvGetName = sName
 End Function
 
-Private Sub pvGetAttributes(ByVal lpInfo As LongPtr, uAttr As UcsTypeAttr)
+Private Sub pvGetAttributes(ByVal pInfo As ITypeInfo, uAttr As TYPEATTR)
     Dim lpAttr          As LongPtr
 
-    If CallInterface(lpInfo, LNG_GET_TYPE_ATTR, VarPtr(lpAttr)) = 0 Then
-        uAttr.Id = String$(LNG_GUID_TEXT, 0)
-        Call StringFromGUID2(lpAttr, StrPtr(uAttr.Id), Len(uAttr.Id) + 1)
-        uAttr.Kind = pvGetLong(lpAttr + ucsTatKind)
-        uAttr.FuncCount = pvGetWord(lpAttr + ucsTatFuncCount)
-        uAttr.VarCount = pvGetWord(lpAttr + ucsTatVarCount)
-        uAttr.ImplCount = pvGetWord(lpAttr + ucsTatImplCount)
-        uAttr.Flags = pvGetWord(lpAttr + ucsTatFlags)
-        uAttr.AliasPointer = pvGetLong(lpAttr + ucsTatAliasPointer)
-        uAttr.AliasKind = pvGetWord(lpAttr + ucsTatAliasKind)
-        uAttr.Size = pvGetLong(lpAttr + ucsTatSize)
-        CallInterface lpInfo, LNG_RELEASE_TYPE_ATTR, lpAttr
-    End If
+    lpAttr = pInfo.GetTypeAttr
+    Call CopyMemory(VarPtr(uAttr), lpAttr, LenB(uAttr))
+    pInfo.ReleaseTypeAttr lpAttr
 End Sub
 
+Private Function pvGetId(uAttr As TYPEATTR) As String
+    pvGetId = String$(LNG_GUID_TEXT, 0)
+    Call StringFromGUID2(VarPtr(uAttr.guid), StrPtr(pvGetId), Len(pvGetId) + 1)
+End Function
+
 '--- keeps the reference to the type
-Private Function pvAddType(ByVal lpInfo As LongPtr) As Long
+Private Function pvAddType(ByVal pInfo As ITypeInfo) As Long
     Dim sName           As String
-    Dim lpLibrary       As LongPtr
+    Dim pLibrary        As ITypeLib
     Dim lIndex          As Long
     Dim uType           As UcsLibraryType
-    Dim uAttr           As UcsTypeAttr
+    Dim uAttr           As TYPEATTR
+    Dim lpAttr          As LongPtr
     Dim lIdx            As Long
     Dim lFlags          As Long
-    Dim lpInterface     As LongPtr
+    Dim pInterface      As ITypeInfo
 
-    If CallInterface(lpInfo, LNG_GET_CONTAINING_LIB, VarPtr(lpLibrary), VarPtr(lIndex)) = 0 Then
-        sName = m_aLibraries(pvAddLibrary(lpLibrary)).Name & "."
+    If pInfo.GetContainingTypeLib(pLibrary, lIndex) = 0 Then
+        sName = m_aLibraries(pvAddLibrary(pLibrary)).Name & "."
     End If
-    sName = sName & pvGetName(lpInfo)
+    sName = sName & pvGetName(pInfo)
     pvAddType = FindTypeByName(sName)
     If pvAddType <> 0 Then
         Exit Function
@@ -644,47 +531,51 @@ Private Function pvAddType(ByVal lpInfo As LongPtr) As Long
     uType.Name = sName
     uType.DataType = ucsTypNone
     ReDim uType.Members(1 To 1) As UcsLibraryMember
-    pvGetAttributes lpInfo, uAttr
-    If uAttr.Id = STR_IID_IUNKNOWN Then
+    pvGetAttributes pInfo, uAttr
+    If pvGetId(uAttr) = STR_IID_IUNKNOWN Then
         pvAddType = FindTypeByName(STR_IUNKNOWN)
         Exit Function
     End If
-    Select Case uAttr.Kind
+    Select Case uAttr.typekind
     Case TKIND_ENUM
         uType.DataType = ucsTypLong
     Case TKIND_RECORD
         uType.IsRecord = True
-        uType.Info = lpInfo
+        Set uType.Info = pInfo
     Case TKIND_ALIAS
-        uType.DataType = pvGetDataType(lpInfo, uAttr.AliasKind, uAttr.AliasPointer, sName)
+        '--- it has the types that the alias leads to
+        lpAttr = pInfo.GetTypeAttr
+        Call CopyMemory(VarPtr(uAttr), lpAttr, LenB(uAttr))
+        uType.DataType = pvGetDataType(pInfo, uAttr.tdescAlias, sName)
+        pInfo.ReleaseTypeAttr lpAttr
         If LenB(sName) <> 0 And uType.DataType = ucsTypObj Then
             pvAddType = FindTypeByName(sName)
             Exit Function
         End If
     Case TKIND_COCLASS
-        If (uAttr.Flags And TYPEFLAG_FCANCREATE) <> 0 Then
-            uType.ClassId = uAttr.Id
+        If (uAttr.wTypeFlags And TYPEFLAG_FCANCREATE) <> 0 Then
+            uType.ClassId = pvGetId(uAttr)
         End If
-        For lIdx = 0 To uAttr.ImplCount - 1
-            CallInterface lpInfo, LNG_GET_IMPL_TYPE_FLAGS, lIdx, VarPtr(lFlags)
-            lpInterface = pvGetInterface(lpInfo, lIdx)
+        For lIdx = 0 To uAttr.cImplTypes - 1
+            lFlags = pInfo.GetImplTypeFlags(lIdx)
+            Set pInterface = pvGetInterface(pInfo, lIdx)
             If (lFlags And IMPLTYPEFLAG_FSOURCE) = 0 Then
-                If uType.Info = 0 Or (lFlags And IMPLTYPEFLAG_FDEFAULT) <> 0 Then
-                    pvSetInterface uType, lpInterface
+                If uType.Info Is Nothing Or (lFlags And IMPLTYPEFLAG_FDEFAULT) <> 0 Then
+                    pvSetInterface uType, pInterface
                 End If
-            ElseIf uType.EventInfo = 0 Or (lFlags And IMPLTYPEFLAG_FDEFAULT) <> 0 Then
-                uType.EventInfo = lpInterface
+            ElseIf uType.EventInfo Is Nothing Or (lFlags And IMPLTYPEFLAG_FDEFAULT) <> 0 Then
+                Set uType.EventInfo = pInterface
             End If
         Next
-        If uType.EventInfo <> 0 Then
+        If Not uType.EventInfo Is Nothing Then
             pvGetAttributes uType.EventInfo, uAttr
-            uType.EventId = uAttr.Id
+            uType.EventId = pvGetId(uAttr)
         End If
     Case TKIND_INTERFACE, TKIND_DISPATCH
-        If uAttr.Id = STR_IID_IDISPATCH Then
+        If pvGetId(uAttr) = STR_IID_IDISPATCH Then
             uType.DataType = ucsTypObj
         Else
-            pvSetInterface uType, lpInfo
+            pvSetInterface uType, pInfo
         End If
     End Select
     m_lTypes = m_lTypes + 1
@@ -695,47 +586,48 @@ Private Function pvAddType(ByVal lpInfo As LongPtr) As Long
     pvAddType = m_lTypes
 End Function
 
-Private Function pvGetInterface(ByVal lpInfo As LongPtr, ByVal lIndex As Long) As LongPtr
-    Dim lReference      As Long
-    Dim lpInterface     As LongPtr
+Private Function pvGetInterface(ByVal pInfo As ITypeInfo, ByVal lIndex As Long) As ITypeInfo
+    Dim hReference      As Long
+    Dim pInterface      As ITypeInfo
 
-    If CallInterface(lpInfo, LNG_GET_REF_TYPE_OF_IMPL, lIndex, VarPtr(lReference)) = 0 Then
-        CallInterface lpInfo, LNG_GET_REF_TYPE_INFO, lReference, VarPtr(lpInterface)
+    If pInfo.GetRefTypeOfImplType(lIndex, hReference) = 0 Then
+        If pInfo.GetRefTypeInfo(hReference, pInterface) = 0 Then
+            Set pvGetInterface = pInterface
+        End If
     End If
-    pvGetInterface = lpInterface
 End Function
 
 '--- calls go through IDispatch when the interface has it
-Private Sub pvSetInterface(uType As UcsLibraryType, ByVal lpInfo As LongPtr)
-    Dim uAttr           As UcsTypeAttr
+Private Sub pvSetInterface(uType As UcsLibraryType, ByVal pInfo As ITypeInfo)
+    Dim uAttr           As TYPEATTR
 
-    pvGetAttributes lpInfo, uAttr
-    uType.InterfaceId = uAttr.Id
-    If uAttr.Kind = TKIND_INTERFACE And (uAttr.Flags And TYPEFLAG_FDUAL) <> 0 Then
+    pvGetAttributes pInfo, uAttr
+    uType.InterfaceId = pvGetId(uAttr)
+    If uAttr.typekind = TKIND_INTERFACE And (uAttr.wTypeFlags And TYPEFLAG_FDUAL) <> 0 Then
         '--- the other view of the same interface, as IDispatch sees it
-        lpInfo = pvGetInterface(lpInfo, -1)
-        pvGetAttributes lpInfo, uAttr
+        Set pInfo = pvGetInterface(pInfo, -1)
+        pvGetAttributes pInfo, uAttr
     End If
-    uType.Info = lpInfo
+    Set uType.Info = pInfo
     uType.IsObject = True
-    uType.IsDirect = (uAttr.Kind = TKIND_INTERFACE)
-    uType.IsOpen = (Not uType.IsDirect And (uAttr.Flags And TYPEFLAG_FNONEXTENSIBLE) = 0)
+    uType.IsDirect = (uAttr.typekind = TKIND_INTERFACE)
+    uType.IsOpen = (Not uType.IsDirect And (uAttr.wTypeFlags And TYPEFLAG_FNONEXTENSIBLE) = 0)
     uType.DataType = ucsTypObj
 End Sub
 
 '--- the type of the program for a type of the library, sName is set for a class or an interface of a library
-Private Function pvGetDataType(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByVal lpNext As LongPtr, sName As String) As UcsDataTypeEnum
-    Dim lpOther         As LongPtr
+Private Function pvGetDataType(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, sName As String) As UcsDataTypeEnum
+    Dim pOther          As ITypeInfo
     Dim lType           As Long
 
     sName = vbNullString
-    Select Case lKind
+    Select Case uDesc.vt
     Case VT_PTR
-        pvGetDataType = pvGetDataType(lpInfo, pvGetWord(lpNext + ucsEdcKind), pvGetLong(lpNext), sName)
+        pvGetDataType = pvGetDataType(pInfo, pvReadType(uDesc.lptdesc), sName)
     Case VT_USERDEFINED
         pvGetDataType = ucsTypVar
-        If CallInterface(lpInfo, LNG_GET_REF_TYPE_INFO, lpNext, VarPtr(lpOther)) = 0 Then
-            lType = pvAddType(lpOther)
+        If pInfo.GetRefTypeInfo(uDesc.lptdesc, pOther) = 0 Then
+            lType = pvAddType(pOther)
             If lType <> 0 Then
                 If m_aTypes(lType).IsObject Then
                     pvGetDataType = ucsTypObj
@@ -777,10 +669,10 @@ End Function
 
 Private Sub pvLoadMembers(ByVal lType As Long)
     Dim uType           As UcsLibraryType
-    Dim uAttr           As UcsTypeAttr
+    Dim uAttr           As TYPEATTR
     Dim lIdx            As Long
 
-    If m_aTypes(lType).MemberCount <> 0 Or m_aTypes(lType).Info = 0 Then
+    If m_aTypes(lType).MemberCount <> 0 Or m_aTypes(lType).Info Is Nothing Then
         Exit Sub
     End If
     uType = m_aTypes(lType)
@@ -793,11 +685,11 @@ Private Sub pvLoadMembers(ByVal lType As Long)
         Exit Sub
     End If
     pvGetAttributes uType.Info, uAttr
-    ReDim uType.Members(1 To uAttr.FuncCount + 2 * uAttr.VarCount + 1) As UcsLibraryMember
-    For lIdx = 0 To uAttr.FuncCount - 1
+    ReDim uType.Members(1 To uAttr.cFuncs + 2 * uAttr.cVars + 1) As UcsLibraryMember
+    For lIdx = 0 To uAttr.cFuncs - 1
         pvAddFunction uType, lIdx
     Next
-    For lIdx = 0 To uAttr.VarCount - 1
+    For lIdx = 0 To uAttr.cVars - 1
         pvAddVariable uType, lIdx
     Next
     If uType.MemberCount = 0 Then
@@ -809,26 +701,28 @@ End Sub
 
 Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
     Dim lpDesc          As LongPtr
+    Dim uDesc           As FUNCDESC
     Dim uMember         As UcsLibraryMember
     Dim aNames(0 To LNG_MAX_NAMES - 1) As String
     Dim lNames          As Long
-    Dim lIdx            As Long
-    Dim lpParam         As LongPtr
     Dim lOptional       As Long
+    Dim lIdx            As Long
+    Dim uParam          As ELEMDESC
 
-    If CallInterface(uType.Info, LNG_GET_FUNC_DESC, lIndex, VarPtr(lpDesc)) <> 0 Then
+    If uType.Info.GetFuncDesc(lIndex, lpDesc) <> 0 Then
         Exit Sub
     End If
-    If (pvGetWord(lpDesc + ucsFdcFlags) And FUNCFLAG_FRESTRICTED) = 0 Then
-        uMember.Id = pvGetLong(lpDesc)
-        uMember.Kind = pvGetLong(lpDesc + ucsFdcKind)
-        uMember.ParamCount = pvGetWord(lpDesc + ucsFdcParamCount)
-        CallInterface uType.Info, LNG_GET_NAMES, uMember.Id, VarPtr(aNames(0)), LNG_MAX_NAMES, VarPtr(lNames)
+    Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+    If (uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) = 0 Then
+        uMember.Id = uDesc.memid
+        uMember.Kind = uDesc.invkind
+        uMember.ParamCount = uDesc.cParams
+        lNames = uType.Info.GetNames(uMember.Id, aNames(0), LNG_MAX_NAMES)
         uMember.Name = aNames(0)
         ReDim uMember.ParamNames(0 To uMember.ParamCount) As String
         ReDim uMember.ParamIsByRef(0 To uMember.ParamCount) As Boolean
-        lOptional = pvGetWord(lpDesc + ucsFdcOptionalCount)
-        If lOptional = &HFFFF& Then
+        lOptional = uDesc.cParamsOpt
+        If lOptional = LNG_PARAM_ARRAY Then
             uMember.HasParamArray = True
             lOptional = 1
         End If
@@ -836,9 +730,9 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             If lIdx + 1 < lNames Then
                 uMember.ParamNames(lIdx) = aNames(lIdx + 1)
             End If
-            lpParam = pvGetLong(lpDesc + ucsFdcParams) + lIdx * ucsEdcSize
-            uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, pvGetWord(lpParam + ucsEdcKind), pvGetLong(lpParam))
-            If (pvGetWord(lpParam + ucsEdcFlags) And PARAMFLAG_FOPT) = 0 And lIdx < uMember.ParamCount - lOptional Then
+            uParam = pvReadParam(uDesc, lIdx)
+            uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, uParam.tdesc)
+            If (uParam.wParamFlags And PARAMFLAG_FOPT) = 0 And lIdx < uMember.ParamCount - lOptional Then
                 uMember.RequiredCount = lIdx + 1
             End If
         Next
@@ -850,68 +744,78 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             End If
             uMember.DataType = ucsTypVar
         Else
-            uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + ucsFdcResultKind), pvGetLong(lpDesc + ucsFdcResultPointer), uMember.TypeName)
+            uMember.DataType = pvGetDataType(uType.Info, uDesc.elemdescFunc.tdesc, uMember.TypeName)
         End If
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember
     End If
-    CallInterface uType.Info, LNG_RELEASE_FUNC_DESC, lpDesc
+    uType.Info.ReleaseFuncDesc lpDesc
 End Sub
 
+Private Function pvReadType(ByVal lpDesc As LongPtr) As TYPEDESC
+    Call CopyMemory(VarPtr(pvReadType), lpDesc, LenB(pvReadType))
+End Function
+
+Private Function pvReadParam(uDesc As FUNCDESC, ByVal lIndex As Long) As ELEMDESC
+    Call CopyMemory(VarPtr(pvReadParam), uDesc.lprgelemdescParam + lIndex * LenB(pvReadParam), LenB(pvReadParam))
+End Function
+
 '--- those of an interface without IDispatch, then those of the ones it extends
-Private Sub pvAddDirectMembers(uType As UcsLibraryType, ByVal lpInfo As LongPtr)
-    Dim uAttr           As UcsTypeAttr
+Private Sub pvAddDirectMembers(uType As UcsLibraryType, ByVal pInfo As ITypeInfo)
+    Dim uAttr           As TYPEATTR
     Dim lIdx            As Long
 
-    pvGetAttributes lpInfo, uAttr
-    If uAttr.Id = STR_IID_IUNKNOWN Or uAttr.Id = STR_IID_IDISPATCH Then
+    pvGetAttributes pInfo, uAttr
+    If pvGetId(uAttr) = STR_IID_IUNKNOWN Or pvGetId(uAttr) = STR_IID_IDISPATCH Then
         Exit Sub
     End If
-    ReDim Preserve uType.Members(1 To uType.MemberCount + uAttr.FuncCount + 1) As UcsLibraryMember
-    For lIdx = 0 To uAttr.FuncCount - 1
-        pvAddDirectFunction uType, lpInfo, lIdx
+    ReDim Preserve uType.Members(1 To uType.MemberCount + uAttr.cFuncs + 1) As UcsLibraryMember
+    For lIdx = 0 To uAttr.cFuncs - 1
+        pvAddDirectFunction uType, pInfo, lIdx
     Next
-    If uAttr.ImplCount > 0 Then
-        lpInfo = pvGetInterface(lpInfo, 0)
-        If lpInfo <> 0 Then
-            pvAddDirectMembers uType, lpInfo
+    If uAttr.cImplTypes > 0 Then
+        Set pInfo = pvGetInterface(pInfo, 0)
+        If Not pInfo Is Nothing Then
+            pvAddDirectMembers uType, pInfo
         End If
     End If
 End Sub
 
-Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal lpInfo As LongPtr, ByVal lIndex As Long)
+Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal pInfo As ITypeInfo, ByVal lIndex As Long)
     Dim lpDesc          As LongPtr
+    Dim uDesc           As FUNCDESC
     Dim uMember         As UcsLibraryMember
-    Dim aNames(0 To LNG_MAX_NAMES - 1) As String
     Dim lNames          As Long
+    Dim aNames(0 To LNG_MAX_NAMES - 1) As String
     Dim lCount          As Long
     Dim uResult         As UcsLibraryParam
     Dim lDepth          As Long
-    Dim lpParam         As LongPtr
+    Dim uParam          As ELEMDESC
     Dim lIdx            As Long
 
-    If CallInterface(lpInfo, LNG_GET_FUNC_DESC, lIndex, VarPtr(lpDesc)) <> 0 Then
+    If pInfo.GetFuncDesc(lIndex, lpDesc) <> 0 Then
         Exit Sub
     End If
-    If (pvGetWord(lpDesc + ucsFdcFlags) And FUNCFLAG_FRESTRICTED) = 0 Then
+    Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+    If (uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) = 0 Then
         uMember.IsDirect = True
-        uMember.Id = pvGetLong(lpDesc)
-        uMember.Kind = pvGetLong(lpDesc + ucsFdcKind)
-        uMember.Offset = pvGetWord(lpDesc + ucsFdcOffset)
-        CallInterface lpInfo, LNG_GET_NAMES, uMember.Id, VarPtr(aNames(0)), LNG_MAX_NAMES, VarPtr(lNames)
+        uMember.Id = uDesc.memid
+        uMember.Kind = uDesc.invkind
+        uMember.Offset = uDesc.oVft
+        lNames = pInfo.GetNames(uMember.Id, aNames(0), LNG_MAX_NAMES)
         uMember.Name = aNames(0)
-        lCount = pvGetWord(lpDesc + ucsFdcParamCount)
-        uMember.HasStatus = (pvGetWord(lpDesc + ucsFdcResultKind) = VT_HRESULT)
+        lCount = uDesc.cParams
+        uMember.HasStatus = (uDesc.elemdescFunc.tdesc.vt = VT_HRESULT)
         If Not uMember.HasStatus Then
-            pvResolveParam lpInfo, pvGetWord(lpDesc + ucsFdcResultKind), pvGetLong(lpDesc + ucsFdcResultPointer), uResult, lDepth
+            pvResolveParam pInfo, uDesc.elemdescFunc.tdesc, uResult, lDepth
             pvSetValueType uResult, lDepth
             uResult.IsKnown = (uResult.IsKnown And uResult.DataType <> ucsTypRec)
         ElseIf lCount > 0 Then
-            lpParam = pvGetLong(lpDesc + ucsFdcParams) + (lCount - 1) * ucsEdcSize
-            If (pvGetWord(lpParam + ucsEdcFlags) And PARAMFLAG_FRETVAL) <> 0 Then
+            uParam = pvReadParam(uDesc, lCount - 1)
+            If (uParam.wParamFlags And PARAMFLAG_FRETVAL) <> 0 Then
                 lCount = lCount - 1
                 uMember.HasResult = True
-                pvResolveParam lpInfo, pvGetWord(lpParam + ucsEdcKind), pvGetLong(lpParam), uResult, lDepth
+                pvResolveParam pInfo, uParam.tdesc, uResult, lDepth
                 pvSetValueType uResult, lDepth - 1
             End If
         End If
@@ -930,7 +834,7 @@ Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal lpInfo As LongPtr
                 uMember.ParamNames(lIdx) = aNames(lIdx + 1)
             End If
             uMember.Params(lIdx).Name = uMember.ParamNames(lIdx)
-            pvSetDirectParam lpInfo, pvGetLong(lpDesc + ucsFdcParams) + lIdx * ucsEdcSize, uMember.Params(lIdx)
+            pvSetDirectParam pInfo, pvReadParam(uDesc, lIdx), uMember.Params(lIdx)
             uMember.ParamIsByRef(lIdx) = ((uMember.Params(lIdx).Flags And (ucsFlgByVal Or ucsFlgBuffer)) = 0)
             If (uMember.Params(lIdx).Flags And ucsFlgOptional) = 0 Then
                 uMember.RequiredCount = lIdx + 1
@@ -947,16 +851,16 @@ Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal lpInfo As LongPtr
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember
     End If
-    CallInterface lpInfo, LNG_RELEASE_FUNC_DESC, lpDesc
+    pInfo.ReleaseFuncDesc lpDesc
 End Sub
 
 '--- what the parameter would be in a Declare
-Private Sub pvSetDirectParam(ByVal lpInfo As LongPtr, ByVal lpParam As LongPtr, uParam As UcsLibraryParam)
+Private Sub pvSetDirectParam(ByVal pInfo As ITypeInfo, uDesc As ELEMDESC, uParam As UcsLibraryParam)
     Dim lDepth          As Long
-    Dim lFlags          As Long
+    Dim uDefault        As PARAMDESCEX
     Dim vValue          As Variant
 
-    pvResolveParam lpInfo, pvGetWord(lpParam + ucsEdcKind), pvGetLong(lpParam), uParam, lDepth
+    pvResolveParam pInfo, uDesc.tdesc, uParam, lDepth
     If lDepth = 1 And uParam.DataType = ucsTypStr And (uParam.Flags And ucsFlgBuffer) <> 0 Then
         '--- the memory of the text belongs to nobody that is known here
         uParam.DataType = ucsTypLong
@@ -973,12 +877,11 @@ Private Sub pvSetDirectParam(ByVal lpInfo As LongPtr, ByVal lpParam As LongPtr, 
         uParam.Flags = ucsFlgByVal
         uParam.IsKnown = (uParam.IsKnown And uParam.DataType <> ucsTypRec)
     End If
-    lFlags = pvGetWord(lpParam + ucsEdcFlags)
-    If (lFlags And (PARAMFLAG_FOPT Or PARAMFLAG_FHASDEFAULT)) <> 0 Then
+    If (uDesc.wParamFlags And (PARAMFLAG_FOPT Or PARAMFLAG_FHASDEFAULT)) <> 0 Then
         uParam.Flags = uParam.Flags Or ucsFlgOptional
     End If
-    If (lFlags And PARAMFLAG_FHASDEFAULT) <> 0 And uParam.DataType <> ucsTypObj Then
-        Call VariantCopy(VarPtr(vValue), pvGetLong(lpParam + ucsEdcDefault) + ucsAdcDefaultValue)
+    If (uDesc.wParamFlags And PARAMFLAG_FHASDEFAULT) <> 0 And uParam.DataType <> ucsTypObj Then
+        Call VariantCopy(VarPtr(vValue), uDesc.lpparamdescex + VarPtr(uDefault.varDefaultValue) - VarPtr(uDefault))
         Select Case VarType(vValue)
         Case vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDate, vbString, vbBoolean, vbByte
             uParam.Value = vValue
@@ -999,22 +902,22 @@ End Sub
 
 '--- finds the type behind addresses and other names. Depth is the number of addresses, one less for an object, which
 '--- is an address itself. A text that is not a BSTR has ucsFlgBuffer
-Private Sub pvResolveParam(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByVal lpNext As LongPtr, uParam As UcsLibraryParam, lDepth As Long)
+Private Sub pvResolveParam(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, uParam As UcsLibraryParam, lDepth As Long)
     Dim sName           As String
 
     uParam.IsKnown = True
     uParam.DataType = ucsTypLong
-    Select Case lKind
+    Select Case uDesc.vt
     Case VT_PTR
         lDepth = lDepth + 1
-        pvResolveParam lpInfo, pvGetWord(lpNext + ucsEdcKind), pvGetLong(lpNext), uParam, lDepth
+        pvResolveParam pInfo, pvReadType(uDesc.lptdesc), uParam, lDepth
     Case VT_USERDEFINED
-        pvResolveUserType lpInfo, lpNext, uParam, lDepth
+        pvResolveUserType pInfo, uDesc.lptdesc, uParam, lDepth
     Case VT_SAFEARRAY
-        pvResolveElement lpInfo, lpNext, uParam
+        pvResolveElement pInfo, uDesc.lptdesc, uParam
     Case VT_CARRAY
-        pvResolveElement lpInfo, lpNext, uParam
-        pvReadBounds lpNext, uParam
+        pvResolveElement pInfo, uDesc.lptdesc, uParam
+        pvReadBounds uDesc.lptdesc, uParam
     Case VT_LPWSTR
         uParam.DataType = ucsTypStr
         uParam.Flags = ucsFlgBuffer
@@ -1028,7 +931,7 @@ Private Sub pvResolveParam(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByVal l
     Case vbVariant
         uParam.DataType = ucsTypVar
     Case Else
-        uParam.DataType = pvGetDataType(lpInfo, lKind, lpNext, sName)
+        uParam.DataType = pvGetDataType(pInfo, uDesc, sName)
         If uParam.DataType = ucsTypVar Then
             uParam.IsKnown = False
         ElseIf uParam.DataType = ucsTypNone Then
@@ -1037,46 +940,46 @@ Private Sub pvResolveParam(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByVal l
     End Select
 End Sub
 
-Private Sub pvResolveUserType(ByVal lpInfo As LongPtr, ByVal lReference As Long, uParam As UcsLibraryParam, lDepth As Long)
-    Dim lpOther         As LongPtr
-    Dim uAttr           As UcsTypeAttr
+Private Sub pvResolveUserType(ByVal pInfo As ITypeInfo, ByVal hReference As Long, uParam As UcsLibraryParam, lDepth As Long)
+    Dim pOther          As ITypeInfo
     Dim lpAttr          As LongPtr
+    Dim uAttr           As TYPEATTR
     Dim lType           As Long
 
     uParam.IsKnown = False
-    If CallInterface(lpInfo, LNG_GET_REF_TYPE_INFO, lReference, VarPtr(lpOther)) <> 0 Then
+    If pInfo.GetRefTypeInfo(hReference, pOther) <> 0 Then
         Exit Sub
     End If
-    pvGetAttributes lpOther, uAttr
-    Select Case uAttr.Kind
+    lpAttr = pOther.GetTypeAttr
+    Call CopyMemory(VarPtr(uAttr), lpAttr, LenB(uAttr))
+    Select Case uAttr.typekind
     Case TKIND_ENUM
         uParam.IsKnown = True
     Case TKIND_ALIAS
-        If CallInterface(lpOther, LNG_GET_TYPE_ATTR, VarPtr(lpAttr)) = 0 Then
-            pvResolveParam lpOther, pvGetWord(lpAttr + ucsTatAliasKind), pvGetLong(lpAttr + ucsTatAliasPointer), uParam, lDepth
-            CallInterface lpOther, LNG_RELEASE_TYPE_ATTR, lpAttr
-        End If
+        pvResolveParam pOther, uAttr.tdescAlias, uParam, lDepth
     Case TKIND_RECORD
         uParam.IsKnown = True
         uParam.DataType = ucsTypRec
-        uParam.TypeName = m_aTypes(pvAddType(lpOther)).Name
+        uParam.TypeName = m_aTypes(pvAddType(pOther)).Name
     Case TKIND_INTERFACE, TKIND_DISPATCH, TKIND_COCLASS
         lDepth = lDepth - 1
         uParam.IsKnown = (lDepth >= 0)
         uParam.DataType = ucsTypObj
-        lType = pvAddType(lpOther)
+        lType = pvAddType(pOther)
         If m_aTypes(lType).IsObject Then
             uParam.TypeName = m_aTypes(lType).Name
         End If
     End Select
+    '--- it has the types that the alias leads to
+    pOther.ReleaseTypeAttr lpAttr
 End Sub
 
 '--- the type of the elements of an array becomes that of the parameter
-Private Sub pvResolveElement(ByVal lpInfo As LongPtr, ByVal lpElement As LongPtr, uParam As UcsLibraryParam)
+Private Sub pvResolveElement(ByVal pInfo As ITypeInfo, ByVal lpElement As LongPtr, uParam As UcsLibraryParam)
     Dim uElement        As UcsLibraryParam
     Dim lDepth          As Long
 
-    pvResolveParam lpInfo, pvGetWord(lpElement + ucsEdcKind), pvGetLong(lpElement), uElement, lDepth
+    pvResolveParam pInfo, pvReadType(lpElement), uElement, lDepth
     pvSetValueType uElement, lDepth
     uParam.IsKnown = (uElement.IsKnown And uElement.DataType <> ucsTypNone And (uElement.Flags And ucsFlgArray) = 0)
     uParam.DataType = uElement.DataType
@@ -1085,29 +988,33 @@ Private Sub pvResolveElement(ByVal lpInfo As LongPtr, ByVal lpElement As LongPtr
 End Sub
 
 Private Sub pvReadBounds(ByVal lpArray As LongPtr, uParam As UcsLibraryParam)
+    Dim uArray          As ARRAYDESC
     Dim lIdx            As Long
     Dim lpBound         As LongPtr
 
-    uParam.DimCount = pvGetWord(lpArray + ucsAdcDimCount)
+    Call CopyMemory(VarPtr(uArray), lpArray, LenB(uArray))
+    uParam.DimCount = uArray.cDims
+    lpBound = lpArray + VarPtr(uArray.rgbounds) - VarPtr(uArray)
     ReDim uParam.Bounds(0 To 2 * uParam.DimCount + 1) As Long
-    For lIdx = 0 To uParam.DimCount - 1
+    For lIdx = uParam.DimCount - 1 To 0 Step -1
         '--- the last dimension of C is the first one here
-        lpBound = lpArray + ucsAdcBounds + (uParam.DimCount - 1 - lIdx) * ucsAdcBoundSize
-        uParam.Bounds(2 * lIdx) = pvGetLong(lpBound + 4)
-        uParam.Bounds(2 * lIdx + 1) = uParam.Bounds(2 * lIdx) + pvGetLong(lpBound) - 1
+        Call CopyMemory(VarPtr(uArray.rgbounds), lpBound, LenB(uArray.rgbounds))
+        uParam.Bounds(2 * lIdx) = uArray.rgbounds.lLbound
+        uParam.Bounds(2 * lIdx + 1) = uArray.rgbounds.lLbound + uArray.rgbounds.cElements - 1
+        lpBound = lpBound + LenB(uArray.rgbounds)
     Next
 End Sub
 
 '--- True for the address of a variable, but not for an object, which is an address itself
-Private Function pvIsReference(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByVal lpNext As LongPtr) As Boolean
-    Dim lNext           As Long
+Private Function pvIsReference(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC) As Boolean
+    Dim uNext           As TYPEDESC
     Dim sName           As String
 
-    If lKind = VT_PTR Then
-        lNext = pvGetWord(lpNext + ucsEdcKind)
+    If uDesc.vt = VT_PTR Then
+        uNext = pvReadType(uDesc.lptdesc)
         pvIsReference = True
-        If lNext = VT_USERDEFINED Then
-            pvIsReference = (pvGetDataType(lpInfo, lNext, pvGetLong(lpNext), sName) <> ucsTypObj)
+        If uNext.vt = VT_USERDEFINED Then
+            pvIsReference = (pvGetDataType(pInfo, uNext, sName) <> ucsTypObj)
         End If
     End If
 End Function
@@ -1115,26 +1022,27 @@ End Function
 '--- a property without parameters
 Private Sub pvAddVariable(uType As UcsLibraryType, ByVal lIndex As Long)
     Dim lpDesc          As LongPtr
+    Dim uDesc           As VARDESC
     Dim uMember         As UcsLibraryMember
     Dim sName           As String
-    Dim lNames          As Long
 
-    If CallInterface(uType.Info, LNG_GET_VAR_DESC, lIndex, VarPtr(lpDesc)) <> 0 Then
+    If uType.Info.GetVarDesc(lIndex, lpDesc) <> 0 Then
         Exit Sub
     End If
-    uMember.Id = pvGetLong(lpDesc)
+    Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+    uMember.Id = uDesc.memid
     uMember.Kind = ucsMbrGet
-    CallInterface uType.Info, LNG_GET_NAMES, uMember.Id, VarPtr(sName), 1&, VarPtr(lNames)
+    uType.Info.GetNames uMember.Id, sName, 1
     uMember.Name = sName
     ReDim uMember.ParamNames(0 To 0) As String
     ReDim uMember.ParamIsByRef(0 To 0) As Boolean
-    uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + ucsVdcTypeKind), pvGetLong(lpDesc + ucsVdcTypePointer), uMember.TypeName)
+    uMember.DataType = pvGetDataType(uType.Info, uDesc.elemdescVar.tdesc, uMember.TypeName)
     uType.MemberCount = uType.MemberCount + 1
     uType.Members(uType.MemberCount) = uMember
-    If (pvGetWord(lpDesc + ucsVdcFlags) And VARFLAG_FREADONLY) = 0 Then
+    If (uDesc.wVarFlags And VARFLAG_FREADONLY) = 0 Then
         uMember.Kind = ucsMbrLet Or ucsMbrSet
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember
     End If
-    CallInterface uType.Info, LNG_RELEASE_VAR_DESC, lpDesc
+    uType.Info.ReleaseVarDesc lpDesc
 End Sub

@@ -1,5 +1,6 @@
 Type=Exe
 Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+Reference=*\G{2F6B1C04-7D53-4E0B-9A5C-3B8E61D0F7A2}#1.0#0#..\Core\ComTypes.tlb#VeryBasic COM Types
 Module=mdGlobals; ..\Core\mdGlobals.bas
 Module=mdOpcodes; ..\Core\mdOpcodes.bas
 Module=mdErrors; ..\Core\mdErrors.bas

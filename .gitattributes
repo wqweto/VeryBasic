@@ -12,6 +12,8 @@
 src/Std/*.veb text eol=crlf
 src/Native/*.h text eol=crlf
 *.res binary
+*.tlb binary
+*.odl text eol=lf
 third_party/tinycc/** -text
 *.c text eol=lf
 *.ico binary
