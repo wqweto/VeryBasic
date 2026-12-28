@@ -1,0 +1,56 @@
+'--- a class in two files, the other one is what a visual designer would write
+Option Explicit
+
+Import "import\partial.designer.veb"
+
+Private Const STR_NAME As String = "main file"
+
+Public Class cPlace
+    Implements cNamed
+
+    Private Type UcsPlace
+        Name                As String
+    End Type
+
+    Private m_uPlace        As UcsPlace
+
+    Private Property Let cNamed_Name(sValue As String)
+        m_uPlace.Name = sValue
+    End Property
+
+    Private Property Get cNamed_Name() As String
+        cNamed_Name = m_uPlace.Name
+    End Property
+
+    Private Sub cNamed_Rename(sName As String)
+        m_uPlace.Name = sName & "!"
+    End Sub
+
+    Private Sub Counter_Changed(ByVal lValue As Long)
+        Console.WriteLine STR_NAME & ": " & lValue & ", size " & m_uSize.Width & "x" & m_uSize.Height
+    End Sub
+
+    Public Sub Count()
+        Counter.Add 5
+        Counter.Add LNG_STEP
+    End Sub
+End Class
+
+Partial Class cPlace
+    Public Function GetText() As String
+        GetText = m_uPlace.Name & " in the same file"
+    End Function
+End Class
+
+Sub Main()
+    Dim oPlace          As cPlace
+    Dim pNamed          As cNamed
+
+    Set oPlace = New cPlace
+    oPlace.Count
+    Set pNamed = oPlace
+    pNamed.Rename "Sofia"
+    Console.WriteLine pNamed.Name
+    Console.WriteLine oPlace.GetText()
+    Console.WriteLine oPlace.PartName
+End Sub

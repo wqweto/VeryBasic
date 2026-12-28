@@ -1,0 +1,94 @@
+'--- a class uses the members of the object in one of its fields as its own
+Option Explicit
+
+Public Class cArea
+    Public Left As Long
+    Public Hidden As Long
+    Private m_lTop          As Long
+
+    Public Event Moved()
+
+    Public Property Get Top() As Long
+        Top = m_lTop
+    End Property
+
+    Public Property Let Top(ByVal lValue As Long)
+        m_lTop = lValue
+        RaiseEvent Moved
+    End Property
+
+    Public Function Describe(Optional Prefix As String = "at") As String
+        Describe = Prefix & " " & Left & "," & m_lTop
+    End Function
+End Class
+
+Public Class cPanel
+    Private WithEvents Area As cArea
+    Attribute VB_Base = "Area"
+
+    Public Title As String
+    Public Hidden As String
+
+    Private Sub Class_Initialize()
+        Set Area = New cArea
+    End Sub
+
+    Public Property Get Font() As cArea
+        Set Font = Area
+    End Property
+
+    Private Sub Area_Moved()
+        Console.WriteLine Title & " moved to " & Top
+    End Sub
+End Class
+
+Public Class cForm
+    Private Panel As New cPanel
+    Attribute VB_Base = "Panel"
+
+    Public Sub Show()
+        Dim lIdx            As Long
+
+        Title = "form"
+        Left = 5
+        Me.Top = 6
+        For lIdx = 1 To 2
+            Top = Top + lIdx
+        Next
+        Hidden = "text"
+        Font.Left = Font.Left + 1
+        With Me
+            .Left = .Left * 2
+        End With
+        Console.WriteLine Describe & "; " & Describe("in") & "; " & Left$("left", 2)
+        Move Me
+        MoveArea Me, 100
+        Console.WriteLine Describe()
+        Console.WriteLine IsSamePanel(Me)
+    End Sub
+
+    Private Function IsSamePanel(oPanel As cPanel) As Boolean
+        IsSamePanel = (oPanel Is Panel)
+    End Function
+End Class
+
+Private Sub Move(oPanel As cPanel)
+    oPanel.Left = oPanel.Left + 1000
+End Sub
+
+Private Sub MoveArea(ByVal oArea As cArea, ByVal lBy As Long)
+    oArea.Left = oArea.Left + lBy
+End Sub
+
+Sub Main()
+    Dim oForm           As New cForm
+    Dim oArea           As cArea
+
+    oForm.Show
+    oForm.Top = 77
+    Set oArea = oForm
+    oArea.Left = 1
+    Console.WriteLine oForm.Describe("outside") & " " & oForm.Hidden & " " & oForm.Title
+    Move oForm
+    Console.WriteLine oArea.Left
+End Sub

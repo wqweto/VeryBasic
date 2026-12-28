@@ -30,7 +30,7 @@ Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName Icon LegalCopyright ProductName ResFile Title Type Version Windowed "
-Private Const STR_ATTRIBUTES            As String = " VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
+Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 
 Private Type UcsLoopType
@@ -408,6 +408,10 @@ Private Sub pvCompileProgram()
     Next
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
+        pvLinkParts g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+    Next
+    For lUnit = 1 To g_lUnits
+        g_lUnit = lUnit
         pvDeclareItems g_aUnits(lUnit).Root
     Next
     CompleteTypes
@@ -419,6 +423,7 @@ Private Sub pvCompileProgram()
         g_lUnit = lUnit
         pvConnectEvents g_aUnits(lUnit).Root
     Next
+    pvCheckBases
     pvCompleteClasses
     If HasObjectFiles() And Not m_bObjectFailed Then
         If m_bBuilding Then
@@ -550,6 +555,8 @@ Private Sub pvDeclareTypes(ByVal lNode As Long)
         Case ucsNodType, ucsNodClass, ucsNodEnum
             If lName = 0 Then
                 '--- already reported by the parser
+            ElseIf (g_uTree.Nodes(lNode).Flags And ucsFlgPartial) <> 0 Then
+                '--- needs the class that it is a part of, see pvLinkParts
             ElseIf pvIsTypeDeclared(lName) Then
                 ReportError ucsErrAlreadyDeclared, lNode, Param:=GetNameText(lName)
             Else
@@ -573,6 +580,58 @@ Private Sub pvDeclareTypes(ByVal lNode As Long)
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
 End Sub
+
+'--- the parts of a class share its symbol, Index of each of them is the next one
+Private Sub pvLinkParts(ByVal lNode As Long)
+    Dim lSymbol         As Long
+    Dim lLast           As Long
+
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodClass And (g_uTree.Nodes(lNode).Flags And ucsFlgPartial) <> 0 And g_uTree.Nodes(lNode).NameId <> 0 Then
+            lSymbol = pvFindWholeClass(g_uTree.Nodes(lNode).NameId)
+            If lSymbol = 0 Then
+                ReportError ucsErrNoClassPart, lNode, Param:=GetNodeName(lNode)
+            Else
+                g_uTree.Nodes(lNode).Symbol = lSymbol
+                lLast = g_aSymbols(lSymbol).Node
+                Do While g_uTree.Nodes(lLast).Index <> 0
+                    lLast = g_uTree.Nodes(lLast).Index
+                Loop
+                g_uTree.Nodes(lLast).Index = lNode
+                g_eClass = g_aSymbols(lSymbol).DataType
+                pvDeclareTypes g_uTree.Nodes(lNode).FirstChild
+                g_eClass = ucsTypNone
+            End If
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Sub
+
+'--- the class is in the same file as the part or in one that imports it
+Private Function pvFindWholeClass(ByVal lName As Long) As Long
+    Dim lUnit           As Long
+    Dim lNode           As Long
+    Dim bImports        As Boolean
+
+    For lUnit = 1 To g_lUnits
+        bImports = (lUnit = g_lUnit)
+        lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+        Do While lNode <> 0
+            If g_uTree.Nodes(lNode).Kind = ucsNodImport And (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) = 0 And g_uTree.Nodes(lNode).Index = g_lUnit Then
+                bImports = True
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+        lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+        Do While lNode <> 0 And bImports
+            If g_uTree.Nodes(lNode).Kind = ucsNodClass And (g_uTree.Nodes(lNode).Flags And ucsFlgPartial) = 0 And g_uTree.Nodes(lNode).NameId = lName Then
+                pvFindWholeClass = g_uTree.Nodes(lNode).Symbol
+                Exit Function
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Next
+End Function
 
 Private Function pvIsTypeDeclared(ByVal lName As Long) As Boolean
     Dim lSymbol         As Long
@@ -793,6 +852,11 @@ Private Sub pvFindDefault(ByVal lParent As Long)
         ElseIf g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
             lPath = g_uTree.Nodes(lNode).FirstChild
             Select Case LCase$(GetNodeName(lNode))
+            Case "vb_base"
+                If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypStr, vValue) Then
+                    SetBaseName g_eClass, InternName(CStr(vValue))
+                    g_uTree.Nodes(lNode).DataType = g_eClass
+                End If
             Case "vb_exposed"
                 If EvaluateNode(g_uTree.Nodes(lNode).LastChild, ucsTypBool, vValue) Then
                     g_uOutput.Types(g_eClass).IsExposed = vValue
@@ -919,12 +983,15 @@ End Sub
 
 '--- finds the procedures of the current class for all public members of the one that it implements
 Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum)
+    Dim cMembers        As Collection
+    Dim vElem           As Variant
     Dim lMember         As Long
     Dim eFlags          As UcsNodeFlagEnum
     Dim eAccessor       As UcsNodeFlagEnum
 
-    lMember = g_uTree.Nodes(FindClassNode(eType)).FirstChild
-    Do While lMember <> 0
+    Set cMembers = GetClassMembers(eType)
+    For Each vElem In cMembers
+        lMember = vElem
         eFlags = g_uTree.Nodes(lMember).Flags
         eAccessor = eFlags And (ucsFlgGet Or ucsFlgLet Or ucsFlgSet)
         If g_uTree.Nodes(lMember).Symbol = 0 Then
@@ -945,8 +1012,7 @@ Private Sub pvConnectInterface(ByVal lNode As Long, ByVal eType As UcsDataTypeEn
                 pvConnectMember lNode, eType, lMember, ucsFlgSet
             End If
         End If
-        lMember = g_uTree.Nodes(lMember).NextNode
-    Loop
+    Next
 End Sub
 
 Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, ByVal lMember As Long, ByVal eAccessor As UcsNodeFlagEnum)
@@ -1006,6 +1072,8 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
     Dim lType           As Long
     Dim lIdx            As Long
     Dim uMember         As UcsLibraryMember
+    Dim cMembers        As Collection
+    Dim vElem           As Variant
     Dim lEvent          As Long
 
     lNode = g_uTree.Nodes(lParent).FirstChild
@@ -1032,13 +1100,13 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
                     lIdx = lIdx + 1
                 Loop
             Else
-                lEvent = g_uTree.Nodes(FindClassNode(g_uOutput.Types(eSink).ElementType)).FirstChild
-                Do While lEvent <> 0
+                Set cMembers = GetClassMembers(g_uOutput.Types(eSink).ElementType)
+                For Each vElem In cMembers
+                    lEvent = vElem
                     If g_uTree.Nodes(lEvent).Kind = ucsNodEvent And g_uTree.Nodes(lEvent).Symbol <> 0 Then
                         pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0
                     End If
-                    lEvent = g_uTree.Nodes(lEvent).NextNode
-                Loop
+                Next
             End If
         End If
         lNode = g_uTree.Nodes(lNode).NextNode
@@ -1314,6 +1382,21 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
         End If
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
+End Sub
+
+'--- each Attribute VB_Base has to name a field of the class whose type is another class
+Private Sub pvCheckBases()
+    Dim lNode           As Long
+
+    For lNode = 1 To g_uTree.NodeCount
+        If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
+            If LCase$(GetNodeName(lNode)) = "vb_base" And g_uTree.Nodes(lNode).DataType >= LNG_TYPE_FIRST Then
+                If FindBaseField(g_uTree.Nodes(lNode).DataType) = 0 Then
+                    ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object of the program"
+                End If
+            End If
+        End If
+    Next
 End Sub
 
 Private Sub pvCompleteClasses()

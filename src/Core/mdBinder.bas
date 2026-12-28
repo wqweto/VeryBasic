@@ -414,10 +414,45 @@ End Sub
 
 '--- False with an error if a value of the node can never have the type
 Public Function CheckConversion(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnum) As Boolean
+    Do While HasBaseType(g_uTree.Nodes(lNode).DataType, eTo)
+        pvWrapBase lNode
+    Loop
     CheckConversion = CanConvert(g_uTree.Nodes(lNode).DataType, eTo, lNode)
     If Not CheckConversion Then
         ReportError ucsErrWrongType, lNode, Param:=GetTypeTitle(eTo)
     End If
+End Function
+
+'--- the node becomes the field of its object that Attribute VB_Base names
+Private Sub pvWrapBase(ByVal lNode As Long)
+    Dim lSymbol         As Long
+
+    lSymbol = FindBaseField(g_uTree.Nodes(lNode).DataType)
+    WrapNode lNode, ucsNodMember
+    g_uTree.Nodes(lNode).NameId = g_aSymbols(lSymbol).NameId
+    pvSetField lNode, ucsAccMember, g_aSymbols(lSymbol).Owner, g_aSymbols(lSymbol).Index
+End Sub
+
+'--- a name alone that stands for a member of this field. One with a type character, as Left$, is a function
+Private Function pvIsBaseMember(ByVal lNode As Long) As Boolean
+    Dim lName           As Long
+    Dim lSymbol         As Long
+
+    If g_uTree.Nodes(lNode).Kind <> ucsNodName Or g_eClass = ucsTypNone Then
+        Exit Function
+    ElseIf g_uTree.Tokens(g_uTree.Nodes(lNode).Token).DataType <> ucsTypNone Then
+        Exit Function
+    End If
+    lName = g_uTree.Nodes(lNode).NameId
+    lSymbol = FindDeclared(lName, 0, g_eClass)
+    If Not g_bModuleScope And FindLocal(lName) <> 0 Then
+        Exit Function
+    ElseIf lSymbol <> 0 Then
+        If Not g_aSymbols(lSymbol).IsEvent Then
+            Exit Function
+        End If
+    End If
+    pvIsBaseMember = HasBaseMember(g_eClass, lName)
 End Function
 
 Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
@@ -528,6 +563,12 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
     lCallee = lNode
     If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
         lCallee = g_uTree.Nodes(lNode).FirstChild
+    End If
+    If pvIsBaseMember(lCallee) Then
+        '--- as if it was written after Me and a dot
+        lSymbol = WrapNode(lCallee, ucsNodMember)
+        g_uTree.Nodes(lCallee).NameId = g_uTree.Nodes(lSymbol).NameId
+        g_uTree.Nodes(lSymbol).Kind = ucsNodMe
     End If
     Select Case g_uTree.Nodes(lCallee).Kind
     Case ucsNodName
@@ -925,7 +966,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             Exit Function
         End If
     End If
-    If g_uTree.Nodes(lBase).Kind = ucsNodName Then
+    If g_uTree.Nodes(lBase).Kind = ucsNodName And Not pvIsBaseMember(lBase) Then
         lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
         If lSymbol = 0 Then
             pvBindMember = pvBindQualified(lNode, lCallee, lBase, eMode)
@@ -940,6 +981,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     End If
     If Not BindExpression(lBase) Then
         Exit Function
+    End If
+    If Not IsPublicMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType)) And HasBaseMember(g_uTree.Nodes(lBase).DataType, lName) Then
+        Do
+            pvWrapBase lBase
+        Loop Until IsPublicMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType))
     End If
     eType = g_uTree.Nodes(lBase).DataType
     Select Case GetKind(eType)
@@ -1331,6 +1377,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
     End If
     If Not BindArgument Then
         Exit Function
+    End If
+    If HasBaseType(g_uTree.Nodes(lArg).DataType, eType) Then
+        CheckConversion lArg, eType
     End If
     eArg = g_uTree.Nodes(lArg).DataType
     If bByRef And eArg <> eType And eType <> ucsTypVar And IsPassedByRef(lArg) Then

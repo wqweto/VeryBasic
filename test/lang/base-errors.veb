@@ -1,0 +1,30 @@
+Option Explicit
+
+Public Class cOne
+    Attribute VB_Base = "Missing"
+    Public Value As Long
+End Class
+
+Public Class cTwo
+    Private m_lCount        As Long
+    Attribute VB_Base = "m_lCount"
+End Class
+
+Public Class cThree
+    Private One             As New cOne
+    Attribute VB_Base = "One"
+
+    Public Sub Run()
+        Value = 5
+        Values = 6
+    End Sub
+End Class
+
+Sub Main()
+    Dim oThree          As New cThree
+    Dim oTwo            As cTwo
+
+    oThree.Value = 1
+    oThree.Values = 1
+    Set oTwo = oThree
+End Sub

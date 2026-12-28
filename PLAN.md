@@ -137,6 +137,7 @@ What is new compared to a `.bas` file:
 |---|---|
 | `Class ... End Class` | Any number per file, `Public` or `Private`, with everything a `.cls` can do |
 | `WithEvents` in a module | Allowed; handlers are named `Variable_Event` as in a class |
+| `Partial Class` | More members of a class that is in the same file or in one that imports this file. All parts see the private members, while `Option`s and private names outside the class stay with their file. `Partial` is written only on the additional parts |
 | `Import` | See 4.2 |
 | Initial values | `Dim x As Long = 5`, assigned each time the line is reached |
 | Inferred types | See 4.3 |
@@ -254,6 +255,8 @@ Parameters and results of callbacks:
 ### 4.7 Attributes
 
 `Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
+
+`Attribute VB_Base = "Form"` in a class names a variable of the class that holds an object of the program. The members of that object can then be used like those of the class: `Caption` alone means `Form.Caption`, `oEdit.Caption` works from outside, and the object can be passed where the type of the variable is expected. Names of the class itself come first. This is how a form gets the members that every form has, without inheritance.
 
 `Attribute App.*` in the starting file sets what a project file would: title, version, icon, resource file, EXE or DLL, console or windowed. `Attribute App.Type = "DLL"` makes a DLL, which needs no `Main` and cannot use `End`.
 

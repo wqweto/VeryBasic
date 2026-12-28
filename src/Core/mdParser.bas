@@ -131,8 +131,10 @@ Private Function pvParseAttribute(ByVal lParent As Long) As Boolean
 End Function
 
 Private Function pvParseModifiers() As UcsNodeFlagEnum
-    Do While pvIsToken(ucsTokKeyword)
-        Select Case m_uTree.Tokens(m_lToken).NameId
+    Do While pvIsToken(ucsTokKeyword) Or pvIsPartial()
+        Select Case IIf(pvIsPartial(), 0, m_uTree.Tokens(m_lToken).NameId)
+        Case 0
+            pvParseModifiers = pvParseModifiers Or ucsFlgPartial
         Case ucsKwdPublic
             pvParseModifiers = pvParseModifiers Or ucsFlgPublic
         Case ucsKwdPrivate
@@ -146,6 +148,13 @@ Private Function pvParseModifiers() As UcsNodeFlagEnum
         End Select
         m_lToken = m_lToken + 1
     Loop
+End Function
+
+'--- the word belongs to the language only in front of Class
+Private Function pvIsPartial() As Boolean
+    If pvIsWord("partial") Then
+        pvIsPartial = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokKeyword And m_uTree.Tokens(m_lToken + 1).NameId = ucsKwdClass)
+    End If
 End Function
 
 Private Function pvParseDeclaration(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum) As Boolean
@@ -556,7 +565,7 @@ Private Sub pvParseClass(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnum)
     Loop
     m_uTree.Nodes(lNode).EndToken = m_lToken
     pvExpectEnd ucsKwdClass, lStart
-    If pvIsPredeclared(lNode) Then
+    If pvIsPredeclared(lNode) And (eFlags And ucsFlgPartial) = 0 Then
         pvAddPredeclared lParent, lNode
     End If
 End Sub

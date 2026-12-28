@@ -1,0 +1,7 @@
+args: check partial-errors.veb
+exit: 1
+--- error
+partial-errors.veb(4,15): error 1051: There is no class 'cMissing' in this file or in a file that imports it
+partial-errors.veb(16,12): error 1011: 'Width' is already declared
+partial-errors.veb(19,17): error 1011: 'Resize' is already declared
+partial-errors.veb(28,12): error 1032: There is no member 'Width'

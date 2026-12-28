@@ -1,0 +1,29 @@
+Option Explicit
+
+'--- no class with this name is in this file
+Partial Class cMissing
+    Public Value As Long
+End Class
+
+Public Class cShape
+    Public Width As Long
+
+    Private Sub Resize()
+    End Sub
+End Class
+
+Partial Class cShape
+    Public Width As Long
+    Attribute VB_PredeclaredId = True
+
+    Private Sub Resize()
+        Partial = 5
+    End Sub
+End Class
+
+Sub Main()
+    Dim Partial         As Long
+
+    Partial = 1
+    cShape.Width = 5
+End Sub

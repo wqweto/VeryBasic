@@ -29,6 +29,11 @@ Class cList
         m_lCount = m_lCount + 1: If LTrim$(Text) = vbNullString Then Debug.Print "empty" Else Beep
     End Sub
 End Class
+Private Partial Class cList
+    Public Sub Clear()
+        m_lCount = 0
+    End Sub
+End Class
 Private Function [Class]() As Long
     [Class] = 1
 End Function

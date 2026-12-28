@@ -1,0 +1,11 @@
+args: run base-members.veb
+--- output
+form moved to 6
+form moved to 7
+form moved to 9
+at 12,9; in 12,9; le
+at 1112,9
+True
+form moved to 77
+outside 1,77 text form
+1001

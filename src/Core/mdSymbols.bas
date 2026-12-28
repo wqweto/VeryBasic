@@ -79,11 +79,14 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+Private Const LNG_MAX_BASES             As Long = 5
+
 Private Type UcsTypeDataType
     Node                As Long
     Symbol              As Long
     State               As UcsStateEnum
     IsInterface         As Boolean
+    BaseName            As Long
 End Type
 
 Public g_uTree                      As UcsSyntaxTree
@@ -643,6 +646,9 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
             End If
         ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
             lRank = 2
+        ElseIf g_eClass <> ucsTypNone And g_aSymbols(lSymbol).Owner = g_eClass Then
+            '--- in another part of the class
+            lRank = 2
         ElseIf g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared Then
             lRank = 1
         End If
@@ -831,9 +837,81 @@ Public Function IsInterface(ByVal eType As UcsDataTypeEnum) As Boolean
     End If
 End Function
 
-'--- where a class is declared
-Public Function FindClassNode(ByVal eType As UcsDataTypeEnum) As Long
-    FindClassNode = m_aTypeData(eType).Node
+'--- Attribute VB_Base has the name of the field with the object that adds its members to those of the class
+Public Sub SetBaseName(ByVal eType As UcsDataTypeEnum, ByVal lName As Long)
+    m_aTypeData(eType).BaseName = lName
+End Sub
+
+'--- the symbol of this field, 0 if there is none. Before the types of fields are known there is none too
+Public Function FindBaseField(ByVal eType As UcsDataTypeEnum) As Long
+    Dim lSymbol         As Long
+
+    If GetKind(eType) <> ucsKndClass Then
+        Exit Function
+    ElseIf m_aTypeData(eType).BaseName = 0 Then
+        Exit Function
+    End If
+    lSymbol = FindDeclared(m_aTypeData(eType).BaseName, 0, eType)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymField And GetKind(g_aSymbols(lSymbol).DataType) = ucsKndClass And g_aSymbols(lSymbol).DataType <> eType Then
+            FindBaseField = lSymbol
+        End If
+    End If
+End Function
+
+'--- True if the object in this field, or the one in its own, has a public member with the name
+Public Function HasBaseMember(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim lIdx            As Long
+
+    Do While lIdx < LNG_MAX_BASES And Not HasBaseMember
+        lSymbol = FindBaseField(eType)
+        If lSymbol = 0 Then
+            Exit Do
+        End If
+        eType = g_aSymbols(lSymbol).DataType
+        HasBaseMember = IsPublicMember(FindDeclared(lName, 0, eType))
+        lIdx = lIdx + 1
+    Loop
+End Function
+
+Public Function IsPublicMember(ByVal lSymbol As Long) As Boolean
+    If lSymbol <> 0 Then
+        IsPublicMember = g_aSymbols(lSymbol).IsPublic And Not g_aSymbols(lSymbol).IsEvent And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure)
+    End If
+End Function
+
+'--- True if a value of the first class has one of the second in this field
+Public Function HasBaseType(ByVal eType As UcsDataTypeEnum, ByVal eBase As UcsDataTypeEnum) As Boolean
+    Dim lSymbol         As Long
+    Dim lIdx            As Long
+
+    Do While lIdx < LNG_MAX_BASES And Not HasBaseType
+        lSymbol = FindBaseField(eType)
+        If lSymbol = 0 Then
+            Exit Do
+        End If
+        eType = g_aSymbols(lSymbol).DataType
+        HasBaseType = (eType = eBase)
+        lIdx = lIdx + 1
+    Loop
+End Function
+
+'--- the nodes in all parts of a class
+Public Function GetClassMembers(ByVal eType As UcsDataTypeEnum) As Collection
+    Dim lPart           As Long
+    Dim lNode           As Long
+
+    Set GetClassMembers = New Collection
+    lPart = m_aTypeData(eType).Node
+    Do While lPart <> 0
+        lNode = g_uTree.Nodes(lPart).FirstChild
+        Do While lNode <> 0
+            GetClassMembers.Add lNode
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+        lPart = g_uTree.Nodes(lPart).Index
+    Loop
 End Function
 
 Public Function FindTypeField(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Long

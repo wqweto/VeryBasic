@@ -138,6 +138,7 @@ Public Enum UcsNodeFlagEnum
     ucsFlgLibrary = &H2000000
     ucsFlgBuffer = &H4000000
     ucsFlgAny = &H8000000
+    ucsFlgPartial = &H10000000
 End Enum
 
 Public Type UcsToken

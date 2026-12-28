@@ -417,6 +417,10 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
     Do While pvIsModifier(pvGetKeyword(lToken)) And lToken < lEnd
         lToken = lToken + 1
     Loop
+    If m_uTree.Tokens(lToken).Kind = ucsTokName And pvGetKeyword(lToken + 1) = ucsKwdClass And lToken + 1 < lEnd Then
+        pvFixWords "Partial", lToken, lToken
+        lToken = lToken + 1
+    End If
     Select Case pvGetKeyword(lToken)
     Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty
         If pvGetKeyword(lToken) = ucsKwdProperty Then

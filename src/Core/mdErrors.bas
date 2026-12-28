@@ -110,6 +110,7 @@ Public Enum UcsErrorEnum
     ucsErrNotImplemented = 1048
     ucsErrNoEnd = 1049
     ucsErrNoResourceFile = 1050
+    ucsErrNoClassPart = 1051
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -246,6 +247,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "End cannot be used in a DLL"
     Case ucsErrNoResourceFile
         GetErrorText = "'%1' is not a 32-bit resource file"
+    Case ucsErrNoClassPart
+        GetErrorText = "There is no class '%1' in this file or in a file that imports it"
     Case ucsErrNoLibrary
         GetErrorText = "Type library '%1' is not found"
     Case ucsErrNoEvents

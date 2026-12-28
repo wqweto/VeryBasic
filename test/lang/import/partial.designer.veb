@@ -1,0 +1,45 @@
+Option Explicit
+
+Private Const STR_NAME As String = "other file"
+
+Public Class cCounter
+    Public Event Changed(ByVal Value As Long)
+
+    Private m_lValue        As Long
+
+    Public Sub Add(ByVal lStep As Long)
+        m_lValue = m_lValue + lStep
+        RaiseEvent Changed(m_lValue)
+    End Sub
+End Class
+
+Public Class cNamed
+    Public Name As String
+End Class
+
+Partial Class cNamed
+    Public Sub Rename(sName As String)
+    End Sub
+End Class
+
+Partial Class cPlace
+    Private Const LNG_STEP As Long = 7
+
+    Private Type UcsSize
+        Width               As Long
+        Height              As Long
+    End Type
+
+    Private WithEvents Counter As cCounter
+    Private m_uSize         As UcsSize
+
+    Public Property Get PartName() As String
+        PartName = STR_NAME
+    End Property
+
+    Private Sub Class_Initialize()
+        Set Counter = New cCounter
+        m_uSize.Width = 3
+        m_uSize.Height = 4
+    End Sub
+End Class

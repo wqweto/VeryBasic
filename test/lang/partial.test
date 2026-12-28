@@ -1,0 +1,7 @@
+args: run partial.veb
+--- output
+main file: 5, size 3x4
+main file: 12, size 3x4
+Sofia!
+Sofia! in the same file
+other file
