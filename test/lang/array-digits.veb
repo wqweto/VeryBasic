@@ -1,0 +1,32 @@
+'--- among bytes a hexadecimal number with more than two digits is a row of bytes
+Option Explicit
+
+Private Const KEY() As Byte = Array(&H1234567890ABCDEF, _
+    &H234567890ABCDEF1, &HFF, 7, &H0001)
+Private Const LONGS() As Long = Array(&HFFFF, &H12345678)
+
+Private Function Dump(baData() As Byte) As String
+    Dim lIdx            As Long
+
+    Dump = UBound(baData) - LBound(baData) + 1 & ":"
+    For lIdx = LBound(baData) To UBound(baData)
+        Dump = Dump & " " & Right$("0" & Hex$(baData(lIdx)), 2)
+    Next
+End Function
+
+Private Function GetBytes(ByVal lValue As Long) As Byte()
+    GetBytes = Array(lValue, &H00ABCD, lValue + 1, &HFFFF8000)
+End Function
+
+Sub Main()
+    Dim baLocal()       As Byte = Array(&H0102030405)
+    Dim baMixed()       As Byte
+    Dim aValues()       As Variant = Array(&H1234, &H80000000)
+
+    Console.WriteLine Dump(KEY)
+    Console.WriteLine Dump(baLocal)
+    Console.WriteLine Dump(Array(&HDEADBEEF, &H00000000000000000001))
+    baMixed = GetBytes(5)
+    Console.WriteLine Dump(baMixed)
+    Console.WriteLine LONGS(0) & " " & LONGS(1) & " " & aValues(0) & " " & aValues(1)
+End Sub

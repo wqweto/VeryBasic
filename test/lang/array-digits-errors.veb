@@ -1,0 +1,21 @@
+Option Explicit
+
+Private Const ODD() As Byte = Array(&H123, &H123456789)
+Private Const NUMBERS() As Long = Array(1, &H1234567890)
+Private Const TYPED() As Byte = Array(&H1234&)
+Private Const ALONE As Long = &H1234567890
+
+Private Function Take(ByVal vValue As Variant) As Long
+    Take = 1
+End Function
+
+Sub Main()
+    Dim vAll            As Variant
+    Dim lValue          As Long
+    Dim baData()        As Byte
+
+    vAll = Array(1, &H1234567890)
+    baData = Array(&H1234567890 + 1, Take(&H1234567890))
+    lValue = &H1234567890
+    vAll = Array(1)(&H1234567890)
+End Sub

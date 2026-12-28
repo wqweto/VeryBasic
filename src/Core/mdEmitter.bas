@@ -294,7 +294,9 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     eType = g_uTree.Nodes(lNode).DataType
     lLeft = g_uTree.Nodes(lNode).FirstChild
     If (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
-        EmitConstant g_uTree.Nodes(lNode).Value, eType, eTarget
+        If CheckDigits(lNode) Then
+            EmitConstant g_uTree.Nodes(lNode).Value, eType, eTarget
+        End If
         Exit Sub
     End If
     Select Case g_uTree.Nodes(lNode).Kind

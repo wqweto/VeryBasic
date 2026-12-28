@@ -38,7 +38,7 @@ Private Const STR_IGNORED               As String = " _extentx _extenty _version
 '--- what a form gives to each control, everything else belongs to the user control itself
 Private Const STR_EXTENDER              As String = " align cancel default tabindex tabstop tag tooltiptext visible "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
-Private Const LNG_BYTES_IN_LINE         As Long = 24
+Private Const LNG_BYTES_IN_LINE         As Long = 40
 Private Const LNG_TEXT_IN_LINE          As Long = 200
 Private Const LNG_PICTURE_HEADER        As Long = 12
 Private Const LNG_PICTURE_SIGNATURE     As Long = &H746C
@@ -941,8 +941,8 @@ End Function
 Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVal lSize As Long) As String
     Dim cLines          As Collection
     Dim lIdx            As Long
-    Dim aValues()       As String
     Dim lCount          As Long
+    Dim sDigits         As String
     Dim lByte           As Long
 
     With m_aControls(m_aProperties(lProperty).Control)
@@ -955,11 +955,11 @@ Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVa
         If lCount > lSize - lIdx Then
             lCount = lSize - lIdx
         End If
-        ReDim aValues(0 To lCount - 1) As String
+        sDigits = String$(2 * lCount, "0")
         For lByte = 0 To lCount - 1
-            aValues(lByte) = CStr(m_baData(lOffset + lIdx + lByte))
+            Mid$(sDigits, 2 * lByte + 1, 2) = Right$("0" & Hex$(m_baData(lOffset + lIdx + lByte)), 2)
         Next
-        cLines.Add STR_INDENT & STR_INDENT & Join(aValues, ", ") & IIf(lIdx + lCount < lSize, ", _", ")")
+        cLines.Add STR_INDENT & STR_INDENT & "&H" & sDigits & IIf(lIdx + lCount < lSize, ", _", ")")
     Next
     m_cConstants.Add ConcatCollection(cLines, vbCrLf)
 End Function

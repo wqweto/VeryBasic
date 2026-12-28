@@ -150,6 +150,7 @@ Public Type UcsToken
     Column              As Long
     Position            As Long
     Size                As Long
+    Digits              As Long
     IsBracketed         As Boolean
     Value               As Variant
 End Type
@@ -200,6 +201,8 @@ Private m_lPos                      As Long
 Private m_lLine                     As Long
 Private m_lLineStart                As Long
 Private m_lRemName                  As Long
+Private m_lParens                   As Long
+Private m_lArrayParens              As Long
 
 '=========================================================================
 ' Functions
@@ -215,6 +218,8 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
     m_lLine = 1
     m_lLineStart = 1
     m_lRemName = InternName("Rem")
+    m_lParens = 0
+    m_lArrayParens = 0
     uTree.TokenCount = 0
     ReDim uTree.Tokens(1 To 1024) As UcsToken
     Do
@@ -228,6 +233,7 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
         Else
             pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
             pvCheckKeyword uTree
+            pvTrackParens uTree
         End If
         If pvIsRemark(uTree) Then
             pvSkipLine
@@ -238,6 +244,31 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
     Loop
     m_sText = vbNullString
     Erase m_aChars
+End Sub
+
+'--- the elements of Array() can be hexadecimal numbers of any length, see pvBindTypedArray
+Private Sub pvTrackParens(uTree As UcsSyntaxTree)
+    Select Case uTree.Tokens(uTree.TokenCount).Kind
+    Case ucsTokOpenParen
+        m_lParens = m_lParens + 1
+        If m_lArrayParens = 0 And uTree.TokenCount > 1 Then
+            With uTree.Tokens(uTree.TokenCount - 1)
+                If .Kind = ucsTokName And .Size = 5 Then
+                    If LCase$(Mid$(m_sText, .Position, .Size)) = "array" Then
+                        m_lArrayParens = m_lParens
+                    End If
+                End If
+            End With
+        End If
+    Case ucsTokCloseParen
+        If m_lArrayParens = m_lParens Then
+            m_lArrayParens = 0
+        End If
+        m_lParens = m_lParens - 1
+    Case ucsTokEndOfLine
+        m_lParens = 0
+        m_lArrayParens = 0
+    End Select
 End Sub
 
 Private Function pvIsRemark(uTree As UcsSyntaxTree) As Boolean
@@ -647,6 +678,7 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     End If
 End Sub
 
+'--- one that is too long for a number has its digits as value, only in Array()
 Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim lRadix          As Long
     Dim lDigit          As Long
@@ -683,6 +715,14 @@ Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     uToken.Kind = ucsTokLiteral
     uToken.Value = 0
     uToken.DataType = eType
+    If lRadix = 16 And eType = ucsTypNone Then
+        uToken.Digits = lDigits
+        If dblValue > 4294967295# And m_lArrayParens > 0 And m_lArrayParens = m_lParens Then
+            uToken.DataType = ucsTypLong
+            uToken.Value = Mid$(m_sText, uToken.Position + 2, lDigits)
+            Exit Sub
+        End If
+    End If
     If lDigits = 0 Or dblValue > 4294967295# Or (eType <> ucsTypNone And eType <> ucsTypInt And eType <> ucsTypLong) Or (eType = ucsTypInt And dblValue > 65535#) Then
         uToken.DataType = ucsTypLong
         AddDiagnostic uDiags, ucsErrInvalidNumber, uToken.Line, uToken.Column, Param:=Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)

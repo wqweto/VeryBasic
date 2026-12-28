@@ -118,7 +118,7 @@ What is new:
 - classes in several files with `Partial Class`
 - files joined with `Import` instead of a project file, and settings such as title and version in `Attribute App.*`
 - initial values, `Dim lCount As Long = 5`, and local variables that take their type from one, `Dim nCount = 5`
-- arrays with values, `Dim aSizes() As Long = Array(16, 32)`, and constants that are arrays
+- arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks
 - `Return lSize` in a function, which gives the result and leaves it, as in C. `GetSize = lSize` works too

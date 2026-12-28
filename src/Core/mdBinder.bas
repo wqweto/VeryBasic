@@ -196,7 +196,7 @@ Public Function BindExpression(ByVal lNode As Long, Optional ByVal Mode As UcsBi
     Select Case g_uTree.Nodes(lNode).Kind
     Case ucsNodLiteral
         g_uTree.Nodes(lNode).Flags = ucsFlgConstant
-        BindExpression = True
+        BindExpression = CheckDigits(lNode)
     Case ucsNodParen
         BindExpression = BindValue(lChild)
         If BindExpression Then
@@ -463,9 +463,11 @@ Private Function pvIsTypedArray(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnu
     End If
 End Function
 
+'--- among bytes a hexadecimal number with more than two digits is a row of bytes in the order of its digits
 Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsDataTypeEnum) As Boolean
     Dim lArg            As Long
     Dim bConstant       As Boolean
+    Dim lDigits         As Long
     Dim lCount          As Long
 
     lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
@@ -476,7 +478,16 @@ Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsData
     pvBindTypedArray = True
     bConstant = (eElement < ucsTypObj)
     Do While lArg <> 0
-        If Not CheckConversion(lArg, eElement) Then
+        lDigits = pvGetDigits(lArg, eElement)
+        If lDigits > 0 Then
+            If lDigits Mod 2 <> 0 Then
+                ReportError ucsErrInvalidNumber, lArg, Param:="&H" & pvGetDigitText(lArg)
+                pvBindTypedArray = False
+            End If
+            lCount = lCount + lDigits \ 2 - 1
+        ElseIf Not CheckDigits(lArg) Then
+            pvBindTypedArray = False
+        ElseIf Not CheckConversion(lArg, eElement) Then
             pvBindTypedArray = False
         ElseIf Not IsConstantExpression(lArg) Then
             bConstant = False
@@ -484,6 +495,9 @@ Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsData
         lCount = lCount + 1
         lArg = g_uTree.Nodes(lArg).NextNode
     Loop
+    If pvBindTypedArray And Not bConstant And eElement = ucsTypByte Then
+        pvSplitDigits lNode
+    End If
     g_uTree.Nodes(lNode).Access = ucsAccArray
     g_uTree.Nodes(lNode).Index = lCount
     g_uTree.Nodes(lNode).DataType = GetDynamicArray(eElement)
@@ -492,6 +506,60 @@ Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsData
     End If
 End Function
 
+'--- 0 if the element is a single value
+Private Function pvGetDigits(ByVal lArg As Long, ByVal eElement As UcsDataTypeEnum) As Long
+    If eElement = ucsTypByte And g_uTree.Nodes(lArg).Kind = ucsNodLiteral Then
+        pvGetDigits = g_uTree.Tokens(g_uTree.Nodes(lArg).Token).Digits
+        If pvGetDigits <= 2 Then
+            pvGetDigits = 0
+        End If
+    End If
+End Function
+
+'--- with the zeros in front
+Private Function pvGetDigitText(ByVal lArg As Long) As String
+    Dim lDigits         As Long
+
+    If HasLongDigits(lArg) Then
+        pvGetDigitText = g_uTree.Nodes(lArg).Value
+    Else
+        lDigits = g_uTree.Tokens(g_uTree.Nodes(lArg).Token).Digits
+        pvGetDigitText = Right$(String$(lDigits, "0") & Hex$(g_uTree.Nodes(lArg).Value), lDigits)
+    End If
+End Function
+
+'--- each byte becomes an element of its own, for an array with elements that are not constant
+Private Sub pvSplitDigits(ByVal lNode As Long)
+    Dim lArg            As Long
+    Dim lNext           As Long
+    Dim sDigits         As String
+    Dim lPos            As Long
+    Dim lByte           As Long
+
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    Do While lArg <> 0
+        lNext = g_uTree.Nodes(lArg).NextNode
+        If pvGetDigits(lArg, ucsTypByte) > 0 Then
+            sDigits = pvGetDigitText(lArg)
+            For lPos = 1 To Len(sDigits) Step 2
+                If lPos > 1 Then
+                    lByte = AddNode(ucsNodLiteral, lArg)
+                    g_uTree.Nodes(lArg).NextNode = lByte
+                    lArg = lByte
+                End If
+                g_uTree.Nodes(lArg).DataType = ucsTypByte
+                g_uTree.Nodes(lArg).Flags = ucsFlgConstant
+                g_uTree.Nodes(lArg).Value = CByte("&H" & Mid$(sDigits, lPos, 2))
+            Next
+            g_uTree.Nodes(lArg).NextNode = lNext
+            If lNext = 0 Then
+                g_uTree.Nodes(lNode).LastChild = lArg
+            End If
+        End If
+        lArg = lNext
+    Loop
+End Sub
+
 '--- all elements are known, so the array is a constant
 Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataTypeEnum, ByVal lCount As Long) As Boolean
     Dim lIdx            As Long
@@ -499,6 +567,8 @@ Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataT
     Dim lArg            As Long
     Dim vValue          As Variant
     Dim bFound          As Boolean
+    Dim sDigits         As String
+    Dim lPos            As Long
 
     pvEvaluateArray = True
     lIdx = g_aUnits(g_lUnit).BaseIndex
@@ -506,7 +576,15 @@ Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataT
     lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
     Do While lArg <> 0
         bFound = False
-        If (g_uTree.Nodes(lArg).Flags And ucsFlgConstant) <> 0 Then
+        If pvGetDigits(lArg, eElement) > 0 Then
+            sDigits = pvGetDigitText(lArg)
+            For lPos = 1 To Len(sDigits) - 2 Step 2
+                vArray(lIdx) = CByte("&H" & Mid$(sDigits, lPos, 2))
+                lIdx = lIdx + 1
+            Next
+            vValue = CByte("&H" & Mid$(sDigits, lPos, 2))
+            bFound = True
+        ElseIf (g_uTree.Nodes(lArg).Flags And ucsFlgConstant) <> 0 Then
             vValue = g_uTree.Nodes(lArg).Value
             bFound = (g_uTree.Nodes(lArg).DataType = eElement)
             If Not bFound Then
@@ -1997,6 +2075,9 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
             Do While lArg <> 0
                 If g_uTree.Nodes(lArg).Kind = ucsNodOmitted And eBuiltin = ucsBltFilePrint Then
                     '--- a comma goes to the next zone
+                ElseIf eBuiltin = ucsBltArray And HasLongDigits(lArg) Then
+                    '--- good only for bytes, and it is not known yet where the array goes
+                    g_uTree.Nodes(lArg).Flags = ucsFlgConstant
                 ElseIf Not pvBindBuiltinArgument(lArg, ucsTypVar) Then
                     pvBindBuiltin = False
                 End If

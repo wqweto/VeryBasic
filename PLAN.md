@@ -147,7 +147,7 @@ What is new compared to a `.bas` file:
 | `Partial Class` | More members of a class that is in the same file or in one that imports this file. All parts see the private members, while `Option`s and private names outside the class stay with their file. `Partial` is written only on the additional parts |
 | `Import` | See 4.2 |
 | Initial values | `Dim x As Long = 5`, assigned each time the line is reached |
-| Values of arrays | `Dim aSizes() As Long = Array(16, 32)` and `Private Const MyData() As Byte = Array(1, 2, &HFF)`. `Array` takes the type of the variable, constant or parameter that it goes to, with values checked by the compiler. The elements of a constant cannot be changed |
+| Values of arrays | `Dim aSizes() As Long = Array(16, 32)` and `Private Const MyData() As Byte = Array(1, 2, &HFF)`. `Array` takes the type of the variable, constant or parameter that it goes to, with values checked by the compiler. The elements of a constant cannot be changed. Among bytes a hexadecimal number with more than two digits is a row of bytes in the order of its digits, of any length: `Array(&H1234567890ABCDEF, _`. With a type character, `&H1234&`, it stays one number |
 | Inferred types | See 4.3 |
 | Code outside procedures | See 4.4 |
 
@@ -332,7 +332,7 @@ End Class
 ```
 
 - An array of controls is a `WithEvents` array, `Public WithEvents txtName() As TextBox`, and its handlers get `Index` as in VB6. `Count` and `For Each` pass over places without a control.
-- Pictures are constants, `Private Const Form_Icon() As Byte = Array(...)`, used as `MakePicture(Form_Icon)`.
+- Pictures are constants, `Private Const Form_Icon() As Byte = Array(&H424D..., _`, used as `MakePicture(Form_Icon)`.
 - A user control is made in the same way with `UserControl` in the place of `Form`. `StoreProperty` keeps a value from the designer until `ReadProperties` asks for it.
 - Without a project file the program shows its first form itself: `fMain.Show`, then `RunForms`, which returns when all forms are unloaded.
 - `UserControl.Width` and `Height` are in twips and are seen only by the control itself. A form uses those of the control in its own scale, as with `Extender` in VB6. They are `Friend` members, which an object named in `VB_Base` shows only to the class that has it and to its own file.

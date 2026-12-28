@@ -1,0 +1,13 @@
+args: run array-digits-errors.veb
+exit: 1
+--- error
+array-digits-errors.veb(3,37): error 1005: Number '&H123' is invalid or out of range
+array-digits-errors.veb(3,44): error 1005: Number '&H123456789' is invalid or out of range
+array-digits-errors.veb(4,44): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(5,39): error 1020: Constant expression failed: Overflow
+array-digits-errors.veb(6,31): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(17,21): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(18,20): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(18,43): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(19,14): error 1005: Number '&H1234567890' is invalid or out of range
+array-digits-errors.veb(20,21): error 1005: Number '&H1234567890' is invalid or out of range

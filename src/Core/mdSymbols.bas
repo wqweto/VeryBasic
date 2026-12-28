@@ -254,6 +254,21 @@ Private Function pvGetRootUnit(ByVal lNode As Long) As Long
     Loop
 End Function
 
+'--- a hexadecimal number that no numeric type can have, its value is the text of the digits
+Public Function HasLongDigits(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Kind = ucsNodLiteral And g_uTree.Nodes(lNode).DataType = ucsTypLong Then
+        HasLongDigits = (VarType(g_uTree.Nodes(lNode).Value) = vbString)
+    End If
+End Function
+
+'--- False with an error for such a number in a place that does not take bytes
+Public Function CheckDigits(ByVal lNode As Long) As Boolean
+    CheckDigits = Not HasLongDigits(lNode)
+    If Not CheckDigits Then
+        ReportError ucsErrInvalidNumber, lNode, Param:="&H" & g_uTree.Nodes(lNode).Value
+    End If
+End Function
+
 '--- a node that is not in the source, reported at the place of another one
 Public Function AddNode(ByVal eKind As UcsNodeEnum, ByVal lPlace As Long) As Long
     If g_uTree.NodeCount >= UBound(g_uTree.Nodes) Then
