@@ -47,7 +47,14 @@ End Enum
 ' API
 '=========================================================================
 
+Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr) As Long
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
 
 '=========================================================================
 ' Functions
@@ -103,6 +110,8 @@ Class fMain
     Private Const CLR_BUTTON            As Long = &HF8E8D8
     Private Const CLR_BUTTON_PRESSED    As Long = &HE0C8A8
     Private Const CLR_BUTTON_BORDER     As Long = &HD8A060
+    Private Const CLR_SPLIT             As Long = &HE8B878
+    Private Const CLR_SPLIT_PRESSED     As Long = &HD77800
 
     Private WithEvents Form             As Form
     Attribute VB_Base = "Form"
@@ -125,6 +134,9 @@ Class fMain
     Private m_lValuesShare              As Long
     Private m_lTool                     As Long
     Private m_bPressed                  As Boolean
+    '--- the gap under the mouse
+    Private m_lSplit                    As Long
+    Private m_bSplitPressed             As Boolean
     Private m_bArranging                As Boolean
     Private m_bLoaded                   As Boolean
     Private m_cPlaces                   As Collection
@@ -1050,8 +1062,26 @@ Class fMain
     End Sub
 
     '--- the gaps between the panes can be moved
-    Private Sub picSplit_MouseMove(Index As Integer, Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Private Sub picSplit_MouseDown(Index As Integer, Button As Integer, Shift As Integer, X As Single, Y As Single)
         If Button = vbLeftButton Then
+            m_lSplit = Index
+            m_bSplitPressed = True
+            pvShowSplit
+        End If
+    End Sub
+
+    Private Sub picSplit_MouseUp(Index As Integer, Button As Integer, Shift As Integer, X As Single, Y As Single)
+        m_bSplitPressed = False
+        pvShowSplit
+        tmrHover.Enabled = True
+    End Sub
+
+    Private Sub picSplit_MouseMove(Index As Integer, Button As Integer, Shift As Integer, X As Single, Y As Single)
+        If Button = 0 And m_lSplit <> Index Then
+            '--- the timer shows it, so a mouse that only crosses the gap changes nothing
+            m_lSplit = Index
+            tmrHover.Enabled = True
+        ElseIf Button = vbLeftButton Then
             Select Case Index
             Case 1
                 m_lFilesWidth = picSplit(1).Left + X
@@ -1063,6 +1093,51 @@ Class fMain
             pvArrange
         End If
     End Sub
+
+    Private Sub tmrHover_Timer()
+        Dim bInside         As Boolean
+
+        If m_lSplit <> 0 And Not m_bSplitPressed Then
+            bInside = pvIsMouseOn(picSplit(m_lSplit))
+            If Not bInside Then
+                m_lSplit = 0
+            End If
+            pvShowSplit
+        End If
+        If m_lTool <> 0 And Not m_bPressed Then
+            If pvIsMouseOn(picTools) Then
+                bInside = True
+            Else
+                m_lTool = 0
+                pvShowTools
+            End If
+        End If
+        tmrHover.Enabled = bInside
+    End Sub
+
+    Private Sub pvShowSplit()
+        Dim lIdx            As Long
+        Dim lColor          As Long
+
+        For lIdx = 1 To picSplit.UBound
+            lColor = vbButtonFace
+            If lIdx = m_lSplit Then
+                lColor = IIf(m_bSplitPressed, CLR_SPLIT_PRESSED, CLR_SPLIT)
+            End If
+            If picSplit(lIdx).BackColor <> lColor Then
+                picSplit(lIdx).BackColor = lColor
+            End If
+        Next
+    End Sub
+
+    Private Function pvIsMouseOn(oPicture As PictureBox) As Boolean
+        Dim uPoint          As POINTAPI
+
+        If GetCursorPos(uPoint) <> 0 Then
+            Call ScreenToClient(oPicture.hWnd, uPoint)
+            pvIsMouseOn = (uPoint.X >= 0 And uPoint.Y >= 0 And uPoint.X < oPicture.Width And uPoint.Y < oPicture.Height)
+        End If
+    End Function
 
     '--- what cannot be used now is gray
     Private Sub mnuTop_Click(Index As Integer)
@@ -1106,6 +1181,7 @@ Class fMain
             m_lTool = lTool
             m_bPressed = False
             pvShowTools
+            tmrHover.Enabled = True
             For lIdx = 1 To UBound(m_aCommands)
                 If m_aCommands(lIdx).Name = sName And lTool > 0 Then
                     picTools.ToolTipText = Replace(Replace(m_aCommands(lIdx).Caption, "&", vbNullString), "...", vbNullString) & IIf(LenB(m_aCommands(lIdx).KeyText) <> 0, " (" & m_aCommands(lIdx).KeyText & ")", vbNullString)

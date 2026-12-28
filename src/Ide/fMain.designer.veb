@@ -18,6 +18,7 @@ Partial Class fMain
     Private WithEvents picSplit()       As PictureBox
     Private WithEvents tmrText          As Timer
     Private WithEvents tmrWatch         As Timer
+    Private WithEvents tmrHover         As Timer
     Private WithEvents picNotice        As PictureBox
     Private WithEvents labNotice        As Label
     Private WithEvents cmdNotice()      As CommandButton
@@ -93,6 +94,9 @@ Partial Class fMain
         Set tmrWatch = AddControl(New Timer, "tmrWatch")
         tmrWatch.Enabled = False
         tmrWatch.Interval = 500
+        Set tmrHover = AddControl(New Timer, "tmrHover")
+        tmrHover.Enabled = False
+        tmrHover.Interval = 100
         For lIdx = 1 To 3
             Set picSplit(lIdx) = AddControl(New PictureBox, "picSplit", Index:=lIdx)
             picSplit(lIdx).BorderStyle = vbBSNone

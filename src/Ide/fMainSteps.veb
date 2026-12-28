@@ -63,6 +63,15 @@ Partial Class fMain
         Case "check"
             chkCase.Value = Abs(InStr(sRest, "case") > 0)
             chkWord.Value = Abs(InStr(sRest, "word") > 0)
+        Case "splitter"
+            '--- the colors of the gap: button down, button up and without the mouse
+            picSplit_MouseDown CInt(aWords(0)), vbLeftButton, 0, 1, 1
+            DoStep = Hex$(picSplit(CLng(aWords(0))).BackColor)
+            picSplit_MouseUp CInt(aWords(0)), vbLeftButton, 0, 1, 1
+            DoStep = DoStep & " " & Hex$(picSplit(CLng(aWords(0))).BackColor)
+            m_lSplit = 0
+            pvShowSplit
+            DoStep = DoStep & " " & Hex$(picSplit(CLng(aWords(0))).BackColor)
         Case "press"
             If cmdFind(CLng(sRest)).Visible And picFind.Visible Then
                 cmdFind_Click CLng(sRest)
