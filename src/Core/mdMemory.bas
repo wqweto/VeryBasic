@@ -29,6 +29,7 @@ Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDes
 
 '--- the types of the running program, from LNG_TYPE_FIRST on
 Public g_aTypes()                   As UcsTypeInfo
+Public g_lTypesSerial               As Long
 
 '=========================================================================
 ' Functions
@@ -202,6 +203,7 @@ Public Sub SetType(ByVal eType As UcsDataTypeEnum, uType As UcsTypeInfo)
         ReDim Preserve g_aTypes(LNG_TYPE_FIRST To 2 * eType) As UcsTypeInfo
     End If
     g_aTypes(eType) = uType
+    g_lTypesSerial = g_lTypesSerial + 1
 End Sub
 
 '--- a slot holds only the address of a UDT, a fixed-length string and an array

@@ -556,6 +556,11 @@ End Function
 Private Function pvAddConstant(vValue As Variant) As Long
     Dim lIdx            As Long
 
+    If IsNullText(vValue) Then
+        '--- not the same as an empty text for an API function
+        pvAddConstant = pvAddConstant(Null)
+        Exit Function
+    End If
     For lIdx = 0 To g_uProc.ConstantCount - 1
         If IsSameConstant(g_uProc.Constants(lIdx), vValue) Then
             pvAddConstant = lIdx

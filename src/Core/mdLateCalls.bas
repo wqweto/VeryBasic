@@ -14,9 +14,17 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
+Public Enum UcsCollectionEnum
+    ucsColNone
+    ucsColItem
+    ucsColAdd
+    ucsColCount
+    ucsColRemove
+End Enum
+
 '--- ArgCount includes the value of an assignment. Without Name it is the default member or an array element.
 '--- The first one, with number 0, is for calls that come from outside. Interface is the class with the member, if the
-'--- object has its own version of it
+'--- object has its own version of it. The Found fields are for the next call, valid while g_lTypesSerial is the same
 Public Type UcsLateCallType
     Kind                As UcsMemberEnum
     ArgCount            As Long
@@ -24,6 +32,12 @@ Public Type UcsLateCallType
     Interface           As String
     Named()             As String
     NamedCount          As Long
+    Collection          As UcsCollectionEnum
+    FoundSerial         As Long
+    FoundType           As UcsDataTypeEnum
+    FoundKinds          As Long
+    FoundField          As Long
+    FoundMethod         As Long
 End Type
 
 '=========================================================================
@@ -79,14 +93,27 @@ Public Const STR_NEWENUM               As String = "_NewEnum"
 Public g_aLateCalls()               As UcsLateCallType
 
 Private m_lLateCalls                As Long
+Private m_lpCollection              As LongPtr
+Private m_aNextTypes(0 To 2)        As Integer
+Private m_aNextValues(0 To 11)      As Long
+Private m_aNextPointers(0 To 2)     As Long
 
 '=========================================================================
 ' Functions
 '=========================================================================
 
 Public Sub InitLateCalls()
+    Dim cEmpty          As Collection
+    Dim lIdx            As Long
+
     ReDim g_aLateCalls(0 To 16) As UcsLateCallType
     m_lLateCalls = 0
+    Set cEmpty = New Collection
+    m_lpCollection = g_uMem.Longs(ObjPtr(cEmpty) \ 4)
+    For lIdx = 0 To UBound(m_aNextTypes)
+        m_aNextTypes(lIdx) = VT_I4
+        m_aNextPointers(lIdx) = VarPtr(m_aNextValues(4 * lIdx))
+    Next
 End Sub
 
 '--- the text is made by the compiler: kind, number of arguments, name, names of the last arguments
@@ -105,6 +132,7 @@ Public Function AddLateCall(sText As String) As Long
         .Name = Mid$(aParts(2), InStr(aParts(2), ".") + 1)
         .Interface = Left$(aParts(2), Len(aParts(2)) - Len(.Name))
         .NamedCount = UBound(aParts) - 2
+        .Collection = GetCollectionMember(sText, .ArgCount)
         ReDim .Named(0 To .NamedCount) As String
         For lIdx = 0 To .NamedCount - 1
             .Named(lIdx) = aParts(3 + lIdx)
@@ -112,6 +140,81 @@ Public Function AddLateCall(sText As String) As Long
     End With
     AddLateCall = m_lLateCalls
 End Function
+
+'--- the member of a Collection that the text for AddLateCall can mean, and the number of arguments
+Public Function GetCollectionMember(sText As String, lCount As Long) As UcsCollectionEnum
+    Dim aParts()        As String
+
+    aParts = Split(sText, ",")
+    lCount = CLng(aParts(1))
+    If UBound(aParts) <> 2 Or CLng(aParts(0)) <> ucsMbrMethod Then
+        Exit Function
+    End If
+    Select Case LCase$(Mid$(aParts(2), InStr(aParts(2), ".") + 1))
+    Case vbNullString, "item"
+        If lCount = 1 Then
+            GetCollectionMember = ucsColItem
+        End If
+    Case "add"
+        If lCount >= 1 And lCount <= 4 Then
+            GetCollectionMember = ucsColAdd
+        End If
+    Case "count"
+        If lCount = 0 Then
+            GetCollectionMember = ucsColCount
+        End If
+    Case "remove"
+        If lCount = 1 Then
+            GetCollectionMember = ucsColRemove
+        End If
+    End Select
+End Function
+
+'--- the methods of a Collection, by which it is recognized
+Public Function GetCollectionTable() As LongPtr
+    GetCollectionTable = m_lpCollection
+End Function
+
+'--- the most used object from outside. A call that does not look for names is several times faster
+Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsCollectionEnum, ByVal lCount As Long, ByVal lFirst As Long) As UcsErrorEnum
+    Dim vResult         As Variant
+    Dim lIdx            As Long
+
+    On Error GoTo EH
+    With g_uMem
+        lIdx = lFirst \ 4 + 1
+        Select Case eMember
+        Case ucsColItem
+            pvTakeVariant vResult, cItems.Item(.Variants(lIdx))
+        Case ucsColCount
+            vResult = cItems.Count
+        Case ucsColRemove
+            cItems.Remove .Variants(lIdx)
+        Case Else
+            Select Case lCount
+            Case 1
+                cItems.Add .Variants(lIdx)
+            Case 2
+                cItems.Add .Variants(lIdx), .Variants(lIdx + 1)
+            Case 3
+                cItems.Add .Variants(lIdx), .Variants(lIdx + 1), .Variants(lIdx + 2)
+            Case Else
+                cItems.Add .Variants(lIdx), .Variants(lIdx + 1), .Variants(lIdx + 2), .Variants(lIdx + 3)
+            End Select
+        End Select
+    End With
+    ReleaseVariant lFirst
+    pvTakeVariant g_uMem.Variants(lFirst \ 4), vResult
+    Exit Function
+EH:
+    pvCallCollection = Err.Number
+End Function
+
+'--- moves the value, an object is not asked for its default member
+Private Sub pvTakeVariant(vTarget As Variant, vValue As Variant)
+    MoveVariant VarPtr(vTarget) \ 4, VarPtr(vValue) \ 4
+    g_uMem.Longs(VarPtr(vValue) \ 4) = 0
+End Sub
 
 '--- the object is in the slot lFirst, the arguments behind it. The result replaces the object
 Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsErrorEnum
@@ -124,6 +227,10 @@ Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsEr
     Dim hResult         As Long
 
     Set oObject = GetObjectAt(GetVariantObject(lFirst))
+    If g_aLateCalls(lCall).Collection <> 0 And g_uMem.Longs(ObjPtr(oObject) \ 4) = m_lpCollection Then
+        InvokeObject = pvCallCollection(oObject, g_aLateCalls(lCall).Collection, g_aLateCalls(lCall).ArgCount, lFirst)
+        Exit Function
+    End If
     With g_aLateCalls(lCall)
         ReDim aNames(0 To .NamedCount) As Long
         ReDim aIds(0 To .NamedCount) As Long
@@ -342,6 +449,19 @@ Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEn
     End If
 End Function
 
+'--- CallInterface for IEnumVARIANT.Next, which is called more often than anything else
+Private Function pvFetchItem(ByVal lpEnum As LongPtr, ByVal lpItem As LongPtr) As Boolean
+    Dim lFetched        As Long
+    Dim vResult         As Variant
+
+    m_aNextValues(2) = 1
+    m_aNextValues(6) = lpItem
+    m_aNextValues(10) = VarPtr(lFetched)
+    If DispCallFunc(lpEnum, 12, CC_STDCALL, VT_I4, 3, VarPtr(m_aNextTypes(0)), VarPtr(m_aNextPointers(0)), vResult) = 0 Then
+        pvFetchItem = (vResult = 0)
+    End If
+End Function
+
 Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long) As UcsErrorEnum
     Dim oObject         As Object
     Dim lpEnum          As LongPtr
@@ -380,7 +500,6 @@ Public Function TakeNextItem(ByVal lSlot As Long, bFound As Boolean) As UcsError
     Dim lpVariable      As LongPtr
     Dim lpArray         As LongPtr
     Dim eElement        As UcsDataTypeEnum
-    Dim lFetched        As Long
 
     ReleaseVariant lSlot + LNG_SLOT
     If GetVariantArray(lSlot, lpVariable) Then
@@ -395,7 +514,7 @@ Public Function TakeNextItem(ByVal lSlot As Long, bFound As Boolean) As UcsError
             g_uMem.Longs(lSlot + 3) = g_uMem.Longs(lSlot + 3) + 1
         End If
     ElseIf GetVariantObject(lSlot) <> 0 Then
-        bFound = (CallInterface(GetVariantObject(lSlot), 3, 1, (lSlot + LNG_SLOT) * 4, VarPtr(lFetched)) = 0)
+        bFound = pvFetchItem(GetVariantObject(lSlot), (lSlot + LNG_SLOT) * 4)
     Else
         TakeNextItem = ucsErrLoopNotStarted
     End If

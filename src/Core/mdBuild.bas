@@ -20,6 +20,7 @@ Public Type UcsBuildOptions
     IsLibrary           As Boolean
     IsWindowed          As Boolean
     IsNative            As Boolean
+    IsUnchecked         As Boolean
     Compiler            As String
     CodeFile            As String
 End Type
@@ -148,7 +149,7 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
-    GenerateNativeCode uProgram, cLines
+    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)

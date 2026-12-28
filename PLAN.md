@@ -603,7 +603,7 @@ To be checked: whether Pelles C output runs on Windows XP, how good its code is,
 | **N5** x64 | Native calls, callbacks and linking for x64 | The language tests pass as x64 programs |
 | **N6** Self-hosting | Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic | The compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built |
 
-N1 is done, and every language test already gives the same output as native code with Visual Studio, GCC and TCC. Clang and Pelles C are in the table but not tried yet.
+N1 and N2 are done: every benchmark is at least as fast as VB6 P-code (`doc/BENCHMARKS.md`), and every language test gives the same output as native code with Visual Studio, GCC and TCC. `Collection` is called directly from C, a part of N3 that the benchmarks needed. `veb build --unchecked` leaves out the checks for `Long` overflow and array bounds. Clang and Pelles C are in the table but not tried yet.
 
 What needs care:
 

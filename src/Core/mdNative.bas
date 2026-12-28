@@ -95,6 +95,9 @@ Private m_lCallbacks                As Long
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
 Private m_lNative                   As Long
+#If STUB Then
+Private m_pCompiled                 As cCompiled
+#End If
 
 '=========================================================================
 ' Functions
@@ -608,8 +611,21 @@ Public Function GetCompiledStart() As LongPtr
     End If
 End Function
 
-'--- a function with one parameter
+'--- the object is in the code of the program, so it does not count its references
+Public Sub SetCompiledObject(ByVal lpObject As LongPtr)
+    Dim pCompiled       As cCompiled
+
+    Call CopyMemory(VarPtr(pCompiled), VarPtr(lpObject), LenB(lpObject))
+    Set m_pCompiled = pCompiled
+End Sub
+
+'--- a function with one parameter, that returns an error number
 Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
+    CallCompiled = m_pCompiled.CallProcedure(lpFunction, lParam)
+End Function
+
+'--- the same before there is an object
+Public Function StartCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
     Dim aValue(0 To 3)  As Long
     Dim nKind           As Integer
     Dim lpValue         As LongPtr
@@ -619,7 +635,7 @@ Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) 
     nKind = VT_I4
     lpValue = VarPtr(aValue(0))
     If DispCallFunc(0, lpFunction, CC_STDCALL, VT_I4, 1, VarPtr(nKind), VarPtr(lpValue), VarPtr(aResult(0))) = 0 Then
-        CallCompiled = aResult(2)
+        StartCompiled = aResult(2)
     End If
 End Function
 

@@ -80,6 +80,8 @@ Private Function pvFormatOperand(uProgram As UcsProgram, uProcedure As UcsProced
             pvFormatOperand = Replace(TypeName(uProcedure.Constants(lValue)), "()", "(" & LBound(uProcedure.Constants(lValue)) & " To " & UBound(uProcedure.Constants(lValue)) & ")")
         ElseIf VarType(uProcedure.Constants(lValue)) = vbString Then
             pvFormatOperand = """" & Replace(Replace(Replace(uProcedure.Constants(lValue), """", """"""), vbCr, "\r"), vbLf, "\n") & """"
+        ElseIf IsNull(uProcedure.Constants(lValue)) Then
+            pvFormatOperand = "vbNullString"
         Else
             pvFormatOperand = CStr(uProcedure.Constants(lValue))
         End If

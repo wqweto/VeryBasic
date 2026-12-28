@@ -22,6 +22,7 @@ fmt can have several files, with --print it writes the result to the console
 build --windowed is for a program without a console, --dll for an ActiveX DLL,
 -o sets the name of the new file. --native makes machine code with a C compiler,
 --cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the
-C code in a file
+C code in a file. --unchecked leaves out the checks for the range of a Long and
+for the indexes of arrays in machine code
 debug --window opens the IDE at the first statement, with --inline the program
 uses the same console as the debugger

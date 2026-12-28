@@ -58,7 +58,8 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
                                                     "-o sets the name of the new file. --native makes machine code with a C compiler," & vbCrLf & _
                                                     "--cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the" & vbCrLf & _
-                                                    "C code in a file" & vbCrLf & _
+                                                    "C code in a file. --unchecked leaves out the checks for the range of a Long and" & vbCrLf & _
+                                                    "for the indexes of arrays in machine code" & vbCrLf & _
                                                     "debug --window opens the IDE at the first statement, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_IDE                   As String = "ide.exe"
@@ -266,6 +267,9 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
             Case "--dll"
                 uOptions.IsLibrary = True
             Case "--native"
+                uOptions.IsNative = True
+            Case "--unchecked"
+                uOptions.IsUnchecked = True
                 uOptions.IsNative = True
             Case "-o", "--cc", "--emit-c"
                 If lIdx = cArgs.Count Then

@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code through a C compiler works for x86, and is being made faster, see [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code through a C compiler works for x86 and is faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -140,7 +140,7 @@ What is missing:
 - Built files need the VB6 runtime, which is part of Windows.
 - Windows XP is the oldest version aimed at, but no build has been tried on it yet.
 - Of 1100 VB6 projects from Planet Source Code, chosen because they need no foreign controls, 84% import and compile without changes. About half of the others do not compile with VB6 either.
-- Most benchmarks take 1.5 to 5 times as long as VB6 P-code. Array elements and `Variant` arithmetic are slower, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 

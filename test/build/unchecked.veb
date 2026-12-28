@@ -1,0 +1,18 @@
+' Without checks a Long wraps around as in machine code. Other errors are still found
+Sub Main()
+    Dim lValue As Long
+    Dim aValues(0 To 3) As Long
+
+    On Error Resume Next
+    lValue = 2147483647
+    lValue = lValue + 1
+    Console.WriteLine lValue & " " & Err.Number
+    lValue = lValue - 1
+    Console.WriteLine lValue & " " & Err.Number
+    lValue = lValue * 2
+    Console.WriteLine lValue & " " & Err.Number
+    aValues(lValue + 5) = 7
+    Console.WriteLine aValues(3)
+    lValue = lValue \ (aValues(3) - 7)
+    Console.WriteLine lValue & " " & Err.Number
+End Sub

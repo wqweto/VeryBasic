@@ -1,0 +1,209 @@
+' Texts, Variants and collections at their limits. The output is the same as in VB6
+Option Explicit
+
+Private Type UcsPair
+    Name As String
+    Value As Variant
+End Type
+
+Private m_sModule As String
+
+Sub Main()
+    TestNull
+    TestParts
+    TestSearch
+    TestCompare
+    TestConcat
+    TestVariants
+    TestRecords
+    TestCollection
+End Sub
+
+Private Sub Show(sText As String)
+    Console.WriteLine sText
+End Sub
+
+Private Sub TestNull()
+    Dim sText As String
+
+    Show "null " & (StrPtr(vbNullString) = 0) & (StrPtr("") = 0) & (StrPtr(sText) = 0)
+    sText = ""
+    Show "empty " & (StrPtr(sText) = 0) & Len(sText) & LenB(sText)
+    sText = vbNullString
+    Show "again " & (StrPtr(sText) = 0) & (sText = "") & (sText = vbNullString)
+    sText = sText & vbNullString
+    Show "joined " & Len(sText) & "[" & sText & "]"
+End Sub
+
+Private Sub TestParts()
+    Dim sText As String
+    Dim sLong As String
+
+    sText = "abc"
+    sLong = "0123456789abcdefghij"
+    Show Left(sText, 0) & "|" & Left(sText, 5) & "|" & Right(sText, 0) & "|" & Right(sText, 2) & "|" & Right(sText, 9)
+    Show Mid(sText, 4) & "|" & Mid(sText, 3) & "|" & Mid(sText, 9, 2) & "|" & Mid(sText, 2, 0) & "|" & Mid(sText, 2, 100)
+    Show Left(sLong, 13) & "|" & Left(sLong, 14) & "|" & Mid(sLong, 2, 15) & "|" & Right(sLong, 19)
+    Show Left(Mid(sLong, 3), 4) & Right(Left(sLong & sText, 22), 3)
+    sText = Mid(sText, 2)
+    Show sText & Left(sText, 1) & sText
+    On Error Resume Next
+    sText = Left(sText, -1)
+    Show Err.Number & sText
+    Err.Clear
+    sText = Mid(sText, 0)
+    Show Err.Number & sText
+    Err.Clear
+    sText = Mid(sText, 1, -1)
+    Show Err.Number & sText
+    Err.Clear
+    Show CStr(Asc(vbNullString))
+    Show CStr(Err.Number)
+    Err.Clear
+    sText = ChrW(70000)
+    Show Err.Number & sText
+End Sub
+
+Private Sub TestSearch()
+    Dim sText As String
+
+    sText = "one two one"
+    Show InStr(sText, "one") & " " & InStr(2, sText, "one") & " " & InStr(sText, "x") & " " & InStr(sText, "")
+    Show InStr("", "") & " " & InStr("", "a") & " " & InStr(5, sText, "") & " " & InStr(12, sText, "") & " " & InStr(99, sText, "one")
+    Show InStr(1, sText, "ONE") & " " & InStr(2, sText, "ONE", vbTextCompare) & " " & InStr(9, sText, "one") & InStr(10, sText, "one")
+    On Error Resume Next
+    Show CStr(InStr(0, sText, "one"))
+    Show CStr(Err.Number)
+End Sub
+
+Private Sub TestCompare()
+    Dim sLeft As String
+    Dim sRight As String
+
+    sLeft = ChrW(&H7FFF)
+    sRight = ChrW(&H8001)
+    Show (sLeft < sRight) & (sLeft > sRight) & (sRight >= sLeft) & (sLeft = sRight) & (sLeft <> sRight)
+    Show ("a" < "ab") & ("ab" < "b") & ("" < "a") & ("B" < "a") & (vbNullString = "")
+    sLeft = "abc" & ChrW(0) & "d"
+    sRight = "abc" & ChrW(0) & "e"
+    Show Len(sLeft) & (sLeft < sRight) & (sLeft = sRight) & (Left(sLeft, 4) = Left(sRight, 4))
+End Sub
+
+Private Sub TestConcat()
+    Dim sText As String
+    Dim lIdx As Long
+
+    sText = "a"
+    sText = sText & sText
+    sText = sText & sText & "b" & sText
+    Show sText
+    m_sModule = "m"
+    For lIdx = 1 To 5
+        m_sModule = m_sModule & lIdx & m_sModule
+    Next
+    Show m_sModule
+    Show JoinTwice(m_sModule) & Len(m_sModule)
+    Show 1 & "" & -5 & &H80000000 & 1.5 & True & CByte(7)
+End Sub
+
+Private Function JoinTwice(sText As String) As String
+    JoinTwice = Left(sText, 3)
+    sText = "x"
+    JoinTwice = JoinTwice & sText & JoinTwice
+End Function
+
+Private Sub TestVariants()
+    Dim vValue As Variant
+    Dim vOther As Variant
+    Dim nInteger As Integer
+
+    nInteger = 32767
+    vValue = nInteger
+    vValue = vValue + 1
+    Show TypeName(vValue) & vValue
+    vValue = 2147483647
+    vValue = vValue + 1
+    Show TypeName(vValue) & vValue
+    vValue = CLng(5)
+    vValue = vValue / 2
+    Show TypeName(vValue) & vValue
+    vValue = "12"
+    vOther = 3
+    Show TypeName(vValue + vOther) & (vValue + vOther) & (vValue & vOther) & (vValue * vOther)
+    Show (vValue > vOther) & (vOther < vValue) & (Empty = 0) & (Empty = "")
+    vValue = Null
+    Show IsNull(vValue + 1) & IsNull(vValue = 1) & "[" & (vValue & "a") & "]"
+    If vValue Then
+        Show "yes"
+    Else
+        Show "no"
+    End If
+    vValue = -7
+    Show (vValue \ 2) & " " & (vValue Mod 3) & " " & (vValue And 3) & " " & (Not vValue) & " " & (-vValue)
+    vValue = True
+    Show TypeName(vValue And True) & (vValue + 1) & TypeName(vValue + 1)
+    On Error Resume Next
+    vValue = 5
+    vValue = vValue \ 0
+    Show Err.Number & " " & vValue
+    Err.Clear
+    vValue = vValue / 0
+    Show Err.Number & " " & vValue
+    Err.Clear
+    vValue = "x"
+    vValue = vValue + 1
+    Show Err.Number & " " & vValue
+End Sub
+
+Private Sub TestRecords()
+    Dim uFirst As UcsPair
+    Dim uSecond As UcsPair
+    Dim aPairs(0 To 2) As UcsPair
+
+    uFirst.Name = "first"
+    uFirst.Value = "text"
+    uSecond = uFirst
+    uFirst.Name = uFirst.Name & "!"
+    uFirst.Value = 5
+    aPairs(1) = uSecond
+    aPairs(2) = aPairs(1)
+    aPairs(2).Name = Mid(aPairs(1).Name, 2)
+    Show uFirst.Name & uFirst.Value & uSecond.Name & uSecond.Value & aPairs(1).Name & aPairs(2).Name & aPairs(0).Name & aPairs(2).Value
+End Sub
+
+Private Sub TestCollection()
+    Dim cItems As Collection
+    Dim vElem As Variant
+    Dim lIdx As Long
+    Dim sKey As String
+
+    Set cItems = New Collection
+    lIdx = 1
+    cItems.Add lIdx, "one"
+    lIdx = 2
+    cItems.Add lIdx
+    sKey = "text"
+    cItems.Add sKey, sKey, 1
+    cItems.Add "last", , , cItems.Count
+    cItems.Add cItems
+    For Each vElem In cItems
+        Console.Write TypeName(vElem) & " "
+    Next
+    Show cItems(1) & cItems("one") & cItems("TEXT") & cItems.Item(3) & cItems.Count & cItems(5).Count
+    cItems.Remove 5
+    cItems.Remove "text"
+    Show cItems(1) & cItems.Count
+    On Error Resume Next
+    cItems.Add 1, "one"
+    Show CStr(Err.Number)
+    Err.Clear
+    vElem = "kept"
+    vElem = cItems("none")
+    Show Err.Number & vElem
+    Err.Clear
+    vElem = cItems(9)
+    Show Err.Number & vElem
+    Err.Clear
+    cItems.Remove 9
+    Show Err.Number & cItems.Count
+End Sub

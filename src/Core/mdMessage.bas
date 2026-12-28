@@ -225,6 +225,8 @@ Public Function ReadText(uMessage As UcsMessage) As String
         sText = String$(lSize, 0)
         pvReadBytes uMessage, StrPtr(sText), LenB(sText)
         ReadText = sText
+    ElseIf lSize = 0 Then
+        ReadText = ""
     End If
 End Function
 

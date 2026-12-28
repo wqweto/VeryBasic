@@ -362,12 +362,17 @@ Public Sub ReferVariant(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
     g_uMem.Longs(lTop + 2) = g_uMem.Longs(lTop)
     g_uMem.Longs(lTop + 3) = 0
     g_uMem.Longs(lTop + 1) = 0
-    If GetSlotType(g_aTypes, eType) = ucsTypArr Then
-        g_uMem.Longs(lTop) = VT_ARRAY Or VT_BYREF Or GetVariantKind(GetSlotType(g_aTypes, g_aTypes(eType).ElementType))
-    Else
-        g_uMem.Longs(lTop) = GetVariantKind(GetSlotType(g_aTypes, eType)) Or VT_BYREF
-    End If
+    g_uMem.Longs(lTop) = GetReferenceKind(g_aTypes, eType)
 End Sub
+
+'--- the type of a Variant that refers to a variable
+Public Function GetReferenceKind(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
+    If GetSlotType(aTypes, eType) = ucsTypArr Then
+        GetReferenceKind = VT_ARRAY Or VT_BYREF Or GetVariantKind(GetSlotType(aTypes, aTypes(eType).ElementType))
+    Else
+        GetReferenceKind = GetVariantKind(GetSlotType(aTypes, eType)) Or VT_BYREF
+    End If
+End Function
 
 Public Function IsReference(ByVal lTop As Long) As Boolean
     IsReference = ((g_uMem.Ints(lTop * 2) And VT_BYREF) <> 0)

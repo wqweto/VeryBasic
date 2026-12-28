@@ -404,6 +404,11 @@ Private Sub pvPrepareInterface(sInterfaceId As String)
     End If
 End Sub
 
+'--- compiled code looks at the variable to see if it can count the references itself
+Public Function GetMethodsVariable() As LongPtr
+    GetMethodsVariable = VarPtr(m_lpMethods)
+End Function
+
 Public Sub AddReference(ByVal lpObject As LongPtr)
     Dim oObject         As Object
 

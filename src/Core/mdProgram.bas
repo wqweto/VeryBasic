@@ -266,6 +266,8 @@ End Function
 
 Public Sub GetConstant(ByVal lIndex As Long, uConstant As UcsConstantType)
     uConstant = m_aConstants(lIndex)
+    '--- vbNullString in a UDT is copied as an empty text
+    uConstant.Value = m_aConstants(lIndex).Value
 End Sub
 
 '--- the generated module calls these in the order of UcsBuiltinEnum. The format of sParams is described in builtins.txt
@@ -346,15 +348,14 @@ Public Function IsSameConstant(vLeft As Variant, vRight As Variant) As Boolean
         End If
     ElseIf IsEmpty(vLeft) Or IsNull(vLeft) Then
         IsSameConstant = True
-    ElseIf vLeft = vRight Then
-        '--- vbNullString is not the same as an empty text for an API function
-        IsSameConstant = (pvIsNullText(vLeft) = pvIsNullText(vRight))
+    Else
+        IsSameConstant = (vLeft = vRight)
     End If
 End Function
 
-Private Function pvIsNullText(vValue As Variant) As Boolean
+Public Function IsNullText(vValue As Variant) As Boolean
     If VarType(vValue) = vbString Then
-        pvIsNullText = (StrPtr(vValue) = 0)
+        IsNullText = (StrPtr(vValue) = 0)
     End If
 End Function
 

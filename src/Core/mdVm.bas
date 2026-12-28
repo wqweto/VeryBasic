@@ -73,6 +73,7 @@ Private Const LNG_HANDLER_NEXT          As Long = -1
 Private Const LNG_SPARE_SLOTS           As Long = 256
 Private Const LNG_MAX_ITEMS             As Long = 10
 Private Const LNG_MAX_TEXT              As Long = 200
+Private Const LNG_MAX_ARGUMENTS         As Long = 63
 #If STUB Then
 Private Const LNG_STACK_MARGIN          As Long = &H40000
 #End If
@@ -175,7 +176,7 @@ Private m_bFinishing                As Boolean
 #If STUB Then
 '--- compiled code has these addresses, see vb_vm in native.h. At m_lState it keeps its first free slot and the end of
 '--- the values that are left after a failed call, m_lFault is the procedure with the error that is on its way
-Private m_aCompiled(0 To 17)        As Long
+Private m_aCompiled(0 To 25)        As Long
 Private m_lState                    As Long
 Private m_lNextGlobal               As Long
 Private m_lFault                    As Long
@@ -1238,7 +1239,7 @@ Public Sub LoadProcedure(ByVal lProcedure As Long, uProcedure As UcsProcedure)
         Next
 #If STUB Then
         If m_lState <> 0 Then
-            .Compiled = g_uMem.Longs(m_aCompiled(17) \ 4 + lProcedure)
+            .Compiled = g_uMem.Longs(m_aCompiled(23) \ 4 + lProcedure)
         End If
 #End If
     End With
@@ -2922,15 +2923,23 @@ Private Sub pvStartCompiled()
     m_aCompiled(8) = pvGetAddress(AddressOf FindNextStatement)
     m_aCompiled(9) = pvGetAddress(AddressOf ClearError)
     m_aCompiled(10) = pvGetAddress(AddressOf FinishCompiled)
-    m_aCompiled(11) = VarPtr(g_lPending)
-    m_aCompiled(12) = VarPtr(g_lPendingFloor)
-    m_aCompiled(13) = m_lStackLimit * 4
+    m_aCompiled(11) = pvGetAddress(AddressOf AddReference)
+    m_aCompiled(12) = pvGetAddress(AddressOf ReleaseReference)
+    m_aCompiled(13) = FindLibraryFunction("oleaut32.dll", "SysAllocStringByteLen")
+    m_aCompiled(14) = FindLibraryFunction("oleaut32.dll", "SysFreeString")
+    m_aCompiled(15) = FindLibraryFunction("oleaut32.dll", "SysReAllocStringLen")
+    m_aCompiled(16) = GetMethodsVariable()
+    m_aCompiled(17) = VarPtr(g_lPending)
+    m_aCompiled(18) = VarPtr(g_lPendingFloor)
+    m_aCompiled(19) = m_lStackLimit * 4
+    m_aCompiled(25) = GetCollectionTable()
     '--- the start of the stack of this thread, with room for functions of Windows
     Call VirtualQuery(VarPtr(lpStart), VarPtr(aInfo(0)), 4 * (UBound(aInfo) + 1))
-    m_aCompiled(14) = aInfo(1) + LNG_STACK_MARGIN
-    CallCompiled lpStart, VarPtr(m_aCompiled(0))
-    m_lState = m_aCompiled(15) \ 4
-    m_lNextGlobal = m_aCompiled(16) \ 4
+    m_aCompiled(20) = aInfo(1) + LNG_STACK_MARGIN
+    StartCompiled lpStart, VarPtr(m_aCompiled(0))
+    SetCompiledObject m_aCompiled(24)
+    m_lState = m_aCompiled(21) \ 4
+    m_lNextGlobal = m_aCompiled(22) \ 4
     g_uMem.Longs(m_lState) = m_lStackStart * 4
     g_uMem.Longs(m_lState + 1) = m_lStackLimit * 4
 End Sub
@@ -3542,18 +3551,28 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     Dim lProcedure      As Long
     Dim eError          As UcsErrorEnum
     Dim lOldTop         As Long
+    Dim lpOwner         As LongPtr
 
     lKinds = g_aLateCalls(lCall).Kind
     If eOpcode <> ucsOpcLateStore Then
         lKinds = ucsMbrMethod Or ucsMbrGet
     End If
-    lpObject = FindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
     eType = GetObjectType(lpObject)
-    If LenB(g_aLateCalls(lCall).Interface) <> 0 Then
-        lMethod = FindImplementation(eType, g_aLateCalls(lCall).Interface, g_aLateCalls(lCall).Name, lKinds)
-    End If
-    If LenB(g_aLateCalls(lCall).Name) <> 0 And lMethod = 0 Then
-        lField = FindField(eType, g_aLateCalls(lCall).Name)
+    If g_aLateCalls(lCall).FoundType = eType And g_aLateCalls(lCall).FoundKinds = lKinds And g_aLateCalls(lCall).FoundSerial = g_lTypesSerial Then
+        lField = g_aLateCalls(lCall).FoundField
+        lMethod = g_aLateCalls(lCall).FoundMethod
+    Else
+        lpOwner = FindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
+        eType = GetObjectType(lpOwner)
+        pvFindMember lCall, eType, lKinds, lField, lMethod
+        If lpOwner = lpObject And lCall > 0 Then
+            g_aLateCalls(lCall).FoundSerial = g_lTypesSerial
+            g_aLateCalls(lCall).FoundType = eType
+            g_aLateCalls(lCall).FoundKinds = lKinds
+            g_aLateCalls(lCall).FoundField = lField
+            g_aLateCalls(lCall).FoundMethod = lMethod
+        End If
+        lpObject = lpOwner
     End If
     If lField <> 0 Then
         lpField = GetFieldAddress(lpObject, eType, lField)
@@ -3582,12 +3601,6 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
         End If
         pvCallMember = eError
         Exit Function
-    End If
-    If lMethod = 0 Then
-        lMethod = FindMethod(eType, g_aLateCalls(lCall).Name, lKinds)
-    End If
-    If lMethod = 0 Then
-        lMethod = FindImplementation(eType, vbNullString, g_aLateCalls(lCall).Name, lKinds)
     End If
     If lMethod = 0 Then
         pvCallMember = ucsErrNoMember
@@ -3621,6 +3634,23 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     End If
     pvCallMember = eError
 End Function
+
+Private Sub pvFindMember(ByVal lCall As Long, ByVal eType As UcsDataTypeEnum, ByVal lKinds As Long, lField As Long, lMethod As Long)
+    With g_aLateCalls(lCall)
+        If LenB(.Interface) <> 0 Then
+            lMethod = FindImplementation(eType, .Interface, .Name, lKinds)
+        End If
+        If LenB(.Name) <> 0 And lMethod = 0 Then
+            lField = FindField(eType, .Name)
+        End If
+        If lField = 0 And lMethod = 0 Then
+            lMethod = FindMethod(eType, .Name, lKinds)
+        End If
+        If lField = 0 And lMethod = 0 Then
+            lMethod = FindImplementation(eType, vbNullString, .Name, lKinds)
+        End If
+    End With
+End Sub
 
 '--- the member has no parameters, so the arguments are for the default member of the object that it gives
 Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As Long, lPos As Long, lBase As Long, lTop As Long) As UcsErrorEnum
@@ -3673,7 +3703,7 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
     Dim lArgs           As Long
     Dim lRest           As Long
     Dim lValues         As Long
-    Dim aHolders()      As Long
+    Dim aHolders(0 To LNG_MAX_ARGUMENTS) As Long
     Dim lIdx            As Long
     Dim eError          As UcsErrorEnum
     Dim lPlaces         As Long
@@ -3697,7 +3727,10 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
         '--- the value of a property is always the last one
         lValues = 1
     End If
-    ReDim aHolders(0 To lParams) As Long
+    If lParams > LNG_MAX_ARGUMENTS Then
+        pvPushArguments = ucsErrWrongArguments
+        Exit Function
+    End If
     For lIdx = 1 To lArgs - g_aLateCalls(lCall).NamedCount
         If lIdx > lArgs - lValues Then
             aHolders(lParams) = lFirst + lIdx * LNG_SLOT
@@ -3706,7 +3739,7 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
         End If
     Next
     For lIdx = lIdx To lArgs
-        eError = pvFindParameter(lProcedure, g_aLateCalls(lCall).Named(lIdx - lArgs + g_aLateCalls(lCall).NamedCount - 1), lFirst + lIdx * LNG_SLOT, aHolders)
+        eError = pvFindParameter(lProcedure, g_aLateCalls(lCall).Named(lIdx - lArgs + g_aLateCalls(lCall).NamedCount - 1), lFirst + lIdx * LNG_SLOT, lParams, aHolders)
         If eError <> ucsErrNone Then
             pvPushArguments = eError
             Exit Function
@@ -3801,11 +3834,11 @@ Private Sub pvReleaseVariants(ByVal lFirst As Long, ByVal lLast As Long)
     Next
 End Sub
 
-Private Function pvFindParameter(ByVal lProcedure As Long, sName As String, ByVal lHolder As Long, aHolders() As Long) As UcsErrorEnum
+Private Function pvFindParameter(ByVal lProcedure As Long, sName As String, ByVal lHolder As Long, ByVal lParams As Long, aHolders() As Long) As UcsErrorEnum
     Dim lIdx            As Long
 
     pvFindParameter = ucsErrNoSuchNamed
-    For lIdx = 1 To UBound(aHolders)
+    For lIdx = 1 To lParams
         If StrComp(m_aLoaded(lProcedure).Locals(lIdx).Name, sName, vbTextCompare) = 0 Then
             If aHolders(lIdx) = 0 Then
                 aHolders(lIdx) = lHolder
