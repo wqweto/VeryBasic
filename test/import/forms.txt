@@ -1,0 +1,182 @@
+forms\main.veb created, source files: 4
+bar initialize
+bar read 20 none
+form initialize
+bar resize 100 20
+form load 400 300 3 90 Forms "test"
+icon 3 picture 3 847
+ucLevel ucBar 200 200 100 20 True in fMain tab 11 True Tahoma 9 True
+picDraw PictureBox 200 130 100 60 True in fMain tab 10 True Tahoma 9 True
+lblInside Label -45.83333 -42.85714 26.04167 30.35714 True in picDraw tab 12 False Tahoma 9 True
+cboKind ComboBox 200 8 105 21 True in fMain tab 9 True Tahoma 8.25 False
+fraKind Frame 8 104 177 81 True in fMain tab 5 False Tahoma 9 True
+optKind OptionButton 120 600 1335 255 True in fraKind tab 7 True Tahoma 9 True
+optKind OptionButton 120 300 1335 255 True in fraKind tab 6 False Tahoma 9 True
+chkDone CheckBox 1560 300 975 255 True in fraKind tab 8 True Tahoma 9 True
+txtNote TextBox 8 40 177 57 True in fMain tab 4 True Tahoma 9 True
+txtName TextBox 72 8 113 23 True in fMain tab 1 True Tahoma 9 True
+cmdCancel CommandButton 104 256 81 25 True in fMain tab 3 True Tahoma 9 True
+cmdOK CommandButton 8 256 81 25 True in fMain tab 2 True Tahoma 9 True
+hsbSize HScrollBar 8 200 177 17 True in fMain tab 13 True Tahoma 9 True
+tmrRun Timer 0 0 0 0 True in fMain tab 13 False Tahoma 9 True
+imgIcon Image 344 8 32 32 True in fMain tab 14 False Tahoma 9 True
+shpBox Shape 344 48 33 33 True in fMain tab 15 False Tahoma 9 True
+linBottom Line 6 238 389 5 True in fMain tab 16 False Tahoma 9 True
+lblName Label 8 12 32 13 True in fMain tab 0 False Tahoma 9 True
+mnuFile Menu 0 0 0 0 True in fMain tab 18 False Tahoma 9 True
+mnuOpen Menu 0 0 0 0 True in mnuFile tab 19 False Tahoma 9 True
+mnuRecent Menu 0 0 0 0 True in mnuFile tab 20 False Tahoma 9 True
+mnuRecent Menu 0 0 0 0 True in mnuFile tab 21 False Tahoma 9 True
+mnuLine Menu 0 0 0 0 True in mnuFile tab 22 False Tahoma 9 True
+mnuExit Menu 0 0 0 0 True in mnuFile tab 23 False Tahoma 9 True
+mnuView Menu 0 0 0 0 True in fMain tab 24 False Tahoma 9 True
+mnuGrid Menu 0 0 0 0 True in mnuView tab 25 False Tahoma 9 True
+combo click 1 Banana "big"
+form resize 400 300
+bar show True ucLevel
+form activate txtName
+name got focus
+=== step 1
+--- key 9
+name lost focus
+OK got focus
+active cmdOK
+--- key 9
+OK lost focus
+active txtNote
+--- key 9
+active optKind
+--- key 9
+active chkDone
+--- key 9
+active cboKind
+--- key 38
+form key down 38 0
+combo click 0 Apple
+form key up 38 0
+active cboKind
+--- key 40
+form key down 40 0
+combo click 1 Banana "big"
+form key up 40 0
+active cboKind
+--- key 9
+active picDraw
+--- key 32
+form key down 32 0
+form key up 32 0
+form key press 32
+active picDraw
+=== step 2
+name got focus
+--- key 65
+form key down 65 0
+name key down 65
+form key up 65 0
+form key press 97
+name key press 97
+name change Aname
+active txtName
+--- key 13
+OK click
+active txtName
+--- key 27
+form key down 27 0
+name key down 27
+form key up 27 0
+form key press 27
+name key press 27
+active txtName
+--- key 27
+cancel click
+active txtName
+name change 1234567890
+1234567890 45
+name change 123ab67890
+123ab67890 5
+First line|Second line
+=== step 3
+--- mouse 5 5
+OK mouse down 75 75
+name lost focus
+OK got focus
+OK click
+OK mouse up
+--- mouse 5 5
+OK lost focus
+check click 0
+--- mouse 5 5
+option click 0 True
+--- mouse 50 30
+picture mouse down 2 4
+picture click
+--- mouse 370 20
+image mouse up 390 180
+image click
+--- mouse 20 15
+label mouse down 180 45
+label click
+--- mouse 390 290
+form mouse down 1 390 290
+form mouse up 1 390 290
+form click
+--- mouse 50 10
+bar enter focus
+bar got focus
+level changed 10
+=== step 4
+scroll change 30
+option click 2 True
+OK click
+Apple 0
+Banana "big" 22
+Cherry -3
+0 Banana "big"
+1 0 3
+combo click -1 
+combo click 0 new
+0
+=== step 5
+8 True 14
+10 100 180 81
+120 800 1215 375 fraKind
+0 0 FF C0FFFF
+30 30 FF0000
+-20 30
+0 214
+0 214
+30 14 69
+20 205 0 0 F0F0F0
+8 240 392 240
+344 48 0 65280
+=== step 6
+&File False 2 0 1
+False
+0 2 2
+0 First False
+2 Second True
+level changed 7
+20 7 level 100
+bar resize 80 20
+bar show True ucLevel
+=== step 7
+ask initialize
+ask load Ask 90
+form deactivate
+ask activate
+ask fAsk txtAnswer
+form activate hsbSize
+answer maybe
+forms 2
+ask unload
+forms 1
+ask load Ask 90
+again yes 2
+ask unload
+ask terminate
+=== step 8
+form query unload 1
+form unload
+form terminate
+bar terminate
+exit 0

@@ -1,0 +1,794 @@
+Attribute VB_Name = "mdFormImport"
+'=========================================================================
+'
+' VeryBasic
+'
+' veb import: makes the designer part of a form or a user control from the
+' start of its .frm or .ctl file and from the .frx file
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_LIBRARY               As String = "vb"
+Private Const STR_LIBRARY_FILE          As String = "forms"
+Private Const STR_INDENT                As String = "    "
+Private Const STR_LINE_BREAK            As String = " & vbCrLf"
+Private Const STR_HEADER                As String = "'--- made by veb import from %1"
+Private Const STR_FONT_ID               As String = "{0BE35203-8F91-11CE-9DE3-00AA004BB851}"
+Private Const STR_PLACE                 As String = "%1(%2): %3"
+Private Const STR_NO_CONTROL            As String = "%1 is not supported, the control %2 is left out"
+Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
+Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
+'--- have no meaning here, or are not needed to show the control
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource dragicon dragmode edgesupport forwardfocus hasdc helpcontextid hitbehavior invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition oledragmode oledropmode palette palettemode propertypages public righttoleft toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
+'--- what a form gives to each control, everything else belongs to the user control itself
+Private Const STR_EXTENDER              As String = " align cancel default tabindex tabstop tag tooltiptext visible "
+Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
+Private Const LNG_BYTES_IN_LINE         As Long = 24
+Private Const LNG_TEXT_IN_LINE          As Long = 200
+Private Const LNG_PICTURE_HEADER        As Long = 12
+Private Const LNG_PICTURE_SIGNATURE     As Long = &H746C
+Private Const LNG_NO_INDEX              As Long = -1
+
+Private Type UcsControlType
+    Library             As String
+    ClassName           As String
+    Name                As String
+    Line                As Long
+    Parent              As Long
+    Index               As Long
+    IsUser              As Boolean
+    IsMissing           As Boolean
+End Type
+
+'--- Value is as in the file. Group is the path of the property that it is a part of
+Private Type UcsPropertyType
+    Control             As Long
+    Group               As String
+    GroupId             As String
+    Name                As String
+    Value               As String
+    Comment             As String
+    Line                As Long
+End Type
+
+Private m_aControls()               As UcsControlType
+Private m_lControls                 As Long
+Private m_aProperties()             As UcsPropertyType
+Private m_lProperties               As Long
+Private m_cCode                     As Collection
+Private m_cConstants                As Collection
+Private m_cNotes                    As Collection
+Private m_sFile                     As String
+Private m_sProject                  As String
+Private m_sDataFile                 As String
+Private m_baData()                  As Byte
+Private m_sBase                     As String
+'--- the classes of the library with their bases and properties, as |class.base=class| and |class.property=Let|
+Private m_sMembers                  As String
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- sHeader is the file up to its first Attribute. Returns the text of the designer part, empty for other files
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, cNotes As Collection) As String
+    pvParseHeader sHeader
+    If m_lControls = 0 Then
+        Exit Function
+    End If
+    m_sBase = m_aControls(1).ClassName
+    m_sFile = sFile
+    Set m_cNotes = cNotes
+    If m_sBase <> "Form" And m_sBase <> "UserControl" Then
+        pvAddNote m_aControls(1).Line, STR_NO_CONTROL, m_aControls(1).Library & "." & m_sBase, m_aControls(1).Name
+        Exit Function
+    End If
+    pvReadLibrary
+    m_sProject = LCase$(sProject)
+    m_sDataFile = vbNullString
+    Set m_cCode = New Collection
+    Set m_cConstants = New Collection
+    pvFindMissing
+    pvWriteProperties 1
+    pvWriteChildren 1
+    ImportDesigner = pvGetDesignerText(sClass)
+    Set m_cNotes = Nothing
+    Set m_cCode = Nothing
+    Set m_cConstants = Nothing
+    Erase m_baData
+End Function
+
+Private Function pvGetDesignerText(sClass As String) As String
+    Dim cLines          As Collection
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+    Dim sNames          As String
+
+    Set cLines = New Collection
+    cLines.Add Replace(STR_HEADER, "%1", pvGetFileName(m_sFile))
+    cLines.Add "Option Explicit"
+    cLines.Add vbNullString
+    cLines.Add "Partial Class " & sClass
+    cLines.Add STR_INDENT & "Private WithEvents " & pvPad(m_sBase, 17) & "As " & m_sBase
+    cLines.Add STR_INDENT & "Attribute VB_Base = """ & m_sBase & """"
+    sNames = "|"
+    For lIdx = 2 To m_lControls
+        With m_aControls(lIdx)
+            If Not .IsMissing And InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
+                sNames = sNames & LCase$(.Name) & "|"
+                cLines.Add STR_INDENT & "Public WithEvents " & pvPad(pvQuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
+            End If
+        End With
+    Next
+    For Each vElem In m_cConstants
+        cLines.Add vElem
+    Next
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
+    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = New " & m_sBase
+    cLines.Add STR_INDENT & STR_INDENT & m_sBase & ".Attach Me"
+    cLines.Add STR_INDENT & "End Sub"
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub Class_Terminate()"
+    cLines.Add STR_INDENT & STR_INDENT & m_sBase & ".Detach"
+    cLines.Add STR_INDENT & "End Sub"
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub " & m_sBase & "_CreateControls()"
+    For Each vElem In m_cCode
+        cLines.Add STR_INDENT & STR_INDENT & vElem
+    Next
+    cLines.Add STR_INDENT & "End Sub"
+    cLines.Add "End Class"
+    cLines.Add vbNullString
+    pvGetDesignerText = ConcatCollection(cLines, vbCrLf)
+End Function
+
+Private Function pvPad(sText As String, ByVal lSize As Long) As String
+    pvPad = sText & Space$(IIf(Len(sText) < lSize, lSize - Len(sText), 1))
+End Function
+
+Private Function pvGetFileName(sFile As String) As String
+    pvGetFileName = Mid$(sFile, InStrRev(sFile, "\") + 1)
+End Function
+
+'--- a name that is a word of the language needs brackets
+Private Function pvQuoteName(sName As String) As String
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+
+    ScanSource sName, uTree, uDiags
+    pvQuoteName = sName
+    If uTree.Tokens(1).Kind = ucsTokKeyword Then
+        pvQuoteName = "[" & sName & "]"
+    End If
+End Function
+
+Private Sub pvAddCode(ByVal lIndent As Long, sText As String)
+    m_cCode.Add Space$(lIndent * Len(STR_INDENT)) & sText
+End Sub
+
+Private Sub pvAddNote(ByVal lLine As Long, sText As String, sFirst As String, sSecond As String)
+    m_cNotes.Add Replace(Replace(Replace(STR_PLACE, "%1", pvGetFileName(m_sFile)), "%2", lLine), "%3", Replace(Replace(sText, "%1", sFirst), "%2", sSecond))
+End Sub
+
+'--- the start of the file
+
+Private Sub pvParseHeader(sHeader As String)
+    Dim vElem           As Variant
+    Dim sLine           As String
+    Dim lLine           As Long
+    Dim lCurrent        As Long
+    Dim cGroups         As Collection
+    Dim aParts()        As String
+    Dim lPos            As Long
+
+    m_lControls = 0
+    m_lProperties = 0
+    ReDim m_aControls(1 To 16) As UcsControlType
+    ReDim m_aProperties(1 To 64) As UcsPropertyType
+    Set cGroups = New Collection
+    For Each vElem In Split(Replace(sHeader, vbCr, vbNullString), vbLf)
+        lLine = lLine + 1
+        sLine = Trim$(Replace(vElem, vbTab, " "))
+        lPos = InStr(sLine, "=")
+        If Left$(sLine, 6) = "Begin " Then
+            aParts = Split(Trim$(Mid$(sLine, 7)) & "  ", " ")
+            m_lControls = m_lControls + 1
+            If m_lControls > UBound(m_aControls) Then
+                ReDim Preserve m_aControls(1 To 2 * m_lControls) As UcsControlType
+            End If
+            With m_aControls(m_lControls)
+                .Library = Left$(aParts(0), InStr(aParts(0) & ".", ".") - 1)
+                .ClassName = Mid$(aParts(0), InStr(aParts(0), ".") + 1)
+                .Name = aParts(1)
+                .Line = lLine
+                .Parent = lCurrent
+                .Index = LNG_NO_INDEX
+            End With
+            lCurrent = m_lControls
+        ElseIf sLine = "End" And lCurrent <> 0 Then
+            lCurrent = m_aControls(lCurrent).Parent
+        ElseIf Left$(sLine, 14) = "BeginProperty " Then
+            aParts = Split(Trim$(Mid$(sLine, 15)) & "  ", " ")
+            If cGroups.Count > 0 Then
+                aParts(0) = Split(cGroups.Item(cGroups.Count), "|")(0) & "." & aParts(0)
+            End If
+            cGroups.Add aParts(0) & "|" & aParts(1)
+        ElseIf sLine = "EndProperty" Then
+            If cGroups.Count > 0 Then
+                cGroups.Remove cGroups.Count
+            End If
+        ElseIf lPos > 0 And lCurrent <> 0 Then
+            If cGroups.Count > 0 Then
+                aParts = Split(cGroups.Item(cGroups.Count), "|")
+            Else
+                aParts = Split("|", "|")
+            End If
+            pvAddProperty lCurrent, aParts(0), aParts(1), Trim$(Left$(sLine, lPos - 1)), Trim$(Mid$(sLine, lPos + 1)), lLine
+        End If
+    Next
+End Sub
+
+Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As String, sName As String, sValue As String, ByVal lLine As Long)
+    Dim lEnd            As Long
+
+    '--- the comment is after a text or a number
+    lEnd = 1
+    If Left$(sValue, 1) = """" Or Left$(sValue, 2) = "$""" Then
+        lEnd = InStr(sValue, """")
+        Do
+            lEnd = InStr(lEnd + 1, sValue, """")
+            If lEnd = 0 Then
+                lEnd = Len(sValue)
+                Exit Do
+            ElseIf Mid$(sValue, lEnd + 1, 1) <> """" Then
+                Exit Do
+            End If
+            lEnd = lEnd + 1
+        Loop
+    End If
+    lEnd = InStr(lEnd, sValue & "'", "'")
+    m_lProperties = m_lProperties + 1
+    If m_lProperties > UBound(m_aProperties) Then
+        ReDim Preserve m_aProperties(1 To 2 * m_lProperties) As UcsPropertyType
+    End If
+    With m_aProperties(m_lProperties)
+        .Control = lControl
+        .Group = sGroup
+        .GroupId = sGroupId
+        .Name = Replace(sName, "Object.", vbNullString)
+        .Value = RTrim$(Left$(sValue, lEnd - 1))
+        .Comment = Trim$(Mid$(sValue, lEnd + 1))
+        .Line = lLine
+        If LCase$(sName) = "index" And LenB(sGroup) = 0 Then
+            m_aControls(lControl).Index = Val(sValue)
+        End If
+    End With
+End Sub
+
+'--- controls of classes that are not there, with everything on them
+Private Sub pvFindMissing()
+    Dim lIdx            As Long
+
+    For lIdx = 2 To m_lControls
+        With m_aControls(lIdx)
+            .IsUser = (LCase$(.Library) = m_sProject)
+            If m_aControls(.Parent).IsMissing Then
+                .IsMissing = True
+            ElseIf Not .IsUser And (LCase$(.Library) <> STR_LIBRARY Or InStr(m_sMembers, "|" & LCase$(.ClassName) & ".base=") = 0) Then
+                .IsMissing = True
+                pvAddNote .Line, STR_NO_CONTROL, .Library & "." & .ClassName, .Name
+            End If
+        End With
+    Next
+End Sub
+
+'--- what the library has
+
+Private Sub pvReadLibrary()
+    Dim sText           As String
+    Dim vElem           As Variant
+    Dim sLine           As String
+    Dim cMembers        As Collection
+    Dim sClass          As String
+    Dim sField          As String
+    Dim aParts()        As String
+
+    If LenB(m_sMembers) <> 0 Then
+        Exit Sub
+    End If
+    GetLibraryText STR_LIBRARY_FILE, sText
+    Set cMembers = New Collection
+    cMembers.Add vbNullString
+    For Each vElem In Split(LCase$(sText), vbCrLf)
+        sLine = Trim$(vElem)
+        If Left$(sLine, 13) = "public class " Then
+            sClass = Mid$(sLine, 14)
+            sField = vbNullString
+        ElseIf sLine Like "private * as *" Then
+            sField = Mid$(sLine, InStr(sLine, " as ") + 4)
+        ElseIf sLine Like "attribute vb_base = *" Then
+            cMembers.Add sClass & ".base=" & sField
+        ElseIf sLine Like "public property let *" Or sLine Like "public property set *" Then
+            aParts = Split(Replace(sLine, "(", " "), " ")
+            cMembers.Add sClass & "." & aParts(3) & "=" & aParts(2)
+        End If
+    Next
+    cMembers.Add vbNullString
+    m_sMembers = ConcatCollection(cMembers, "|")
+End Sub
+
+'--- let or set, empty if the class and its bases do not have the property
+Private Function pvFindProperty(ByVal sClass As String, sName As String) As String
+    Dim lPos            As Long
+
+    Do While LenB(sClass) <> 0
+        lPos = InStr(m_sMembers, "|" & sClass & "." & LCase$(sName) & "=")
+        If lPos <> 0 Then
+            lPos = InStr(lPos, m_sMembers, "=")
+            pvFindProperty = Mid$(m_sMembers, lPos + 1, 3)
+            Exit Function
+        End If
+        lPos = InStr(m_sMembers, "|" & sClass & ".base=")
+        If lPos = 0 Then
+            Exit Do
+        End If
+        lPos = InStr(lPos, m_sMembers, "=")
+        sClass = Mid$(m_sMembers, lPos + 1, InStr(lPos, m_sMembers, "|") - lPos - 1)
+    Loop
+End Function
+
+'--- code
+
+'--- places are in twips in the file, except those of lines. So the scale of the container is set after its controls
+Private Sub pvWriteChildren(ByVal lParent As Long)
+    Dim lIdx            As Long
+    Dim sParent         As String
+
+    For lIdx = lParent + 1 To m_lControls
+        If m_aControls(lIdx).Parent = lParent And Not m_aControls(lIdx).IsMissing Then
+            pvWriteNewControl lIdx
+            pvWriteProperties lIdx
+            pvWriteChildren lIdx
+        End If
+    Next
+    sParent = pvGetVariable(lParent)
+    pvWriteScale lParent, sParent
+    For lIdx = 1 To m_lProperties
+        With m_aProperties(lIdx)
+            If m_aControls(.Control).Parent = lParent And m_aControls(.Control).ClassName = "Line" And .Name Like "[XY][12]" Then
+                pvAddCode 0, pvGetVariable(.Control) & "." & .Name & " = " & .Value
+            End If
+        End With
+    Next
+End Sub
+
+Private Function pvGetVariable(ByVal lControl As Long) As String
+    With m_aControls(lControl)
+        If lControl = 1 Then
+            pvGetVariable = m_sBase
+        Else
+            pvGetVariable = pvQuoteName(.Name)
+            If .Index <> LNG_NO_INDEX Then
+                pvGetVariable = pvGetVariable & "(" & .Index & ")"
+            End If
+        End If
+    End With
+End Function
+
+Private Sub pvWriteNewControl(ByVal lControl As Long)
+    Dim lIdx            As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim bFound          As Boolean
+    Dim sText           As String
+
+    With m_aControls(lControl)
+        If .Index <> LNG_NO_INDEX Then
+            lFirst = .Index
+            lLast = .Index
+            For lIdx = 2 To m_lControls
+                If LCase$(m_aControls(lIdx).Name) = LCase$(.Name) And Not m_aControls(lIdx).IsMissing Then
+                    bFound = bFound Or lIdx < lControl
+                    If m_aControls(lIdx).Index < lFirst Then
+                        lFirst = m_aControls(lIdx).Index
+                    ElseIf m_aControls(lIdx).Index > lLast Then
+                        lLast = m_aControls(lIdx).Index
+                    End If
+                End If
+            Next
+            If Not bFound Then
+                pvAddCode 0, "ReDim " & pvQuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
+            End If
+        End If
+        sText = pvGetVariable(lControl)
+        pvAddCode 0, "Set " & sText & " = New " & .ClassName
+        sText = m_sBase & ".AddControl " & sText & ", """ & .Name & """"
+        If .Parent <> 1 Then
+            sText = sText & ", " & pvGetVariable(.Parent)
+        End If
+        If .Index <> LNG_NO_INDEX Then
+            sText = sText & ", Index:=" & .Index
+        End If
+        pvAddCode 0, sText
+    End With
+End Sub
+
+Private Sub pvWriteProperties(ByVal lControl As Long)
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim sGroup          As String
+
+    '--- With is left out if there is nothing in it
+    pvAddCode 0, "With " & pvGetVariable(lControl)
+    lCount = m_cCode.Count
+    For lIdx = 1 To m_lProperties
+        If m_aProperties(lIdx).Control = lControl Then
+            With m_aProperties(lIdx)
+                If LenB(.Group) = 0 Then
+                    pvWriteProperty lIdx
+                ElseIf .Group <> sGroup Then
+                    If UCase$(.GroupId) = STR_FONT_ID Or .Group = "Font" Then
+                        pvWriteObject lControl, .Group, pvGetFont(lIdx), .Line
+                    ElseIf InStr(.Group, ".") = 0 Then
+                        pvAddNote .Line, STR_NO_PROPERTY, .Group, m_aControls(lControl).ClassName
+                    End If
+                End If
+                sGroup = .Group
+            End With
+        End If
+    Next
+    pvWritePlace lControl
+    If m_cCode.Count = lCount Then
+        m_cCode.Remove lCount
+    Else
+        pvAddCode 0, "End With"
+    End If
+End Sub
+
+'--- after the other properties, because some of them change the size
+Private Sub pvWritePlace(ByVal lControl As Long)
+    Dim lIdx            As Long
+    Dim aPlace(0 To 3)  As String
+    Dim lPos            As Long
+
+    If lControl = 1 Or m_aControls(lControl).ClassName = "Timer" Then
+        Exit Sub
+    End If
+    For lIdx = 1 To m_lProperties
+        With m_aProperties(lIdx)
+            If .Control = lControl And LenB(.Group) = 0 Then
+                lPos = InStr("left|top|width|height", LCase$(.Name))
+                If lPos > 0 And InStr("|left|top|width|height|", "|" & LCase$(.Name) & "|") <> 0 Then
+                    aPlace(Switch(lPos = 1, 0, lPos = 6, 1, lPos = 10, 2, True, 3)) = .Value
+                End If
+            End If
+        End With
+    Next
+    If LenB(aPlace(0)) <> 0 And LenB(aPlace(1)) <> 0 Then
+        If LenB(aPlace(2)) = 0 Or LenB(aPlace(3)) = 0 Then
+            pvAddCode 1, ".Move " & aPlace(0) & ", " & aPlace(1)
+        Else
+            pvAddCode 1, ".Move " & Join(aPlace, ", ")
+        End If
+    End If
+End Sub
+
+Private Sub pvWriteScale(ByVal lControl As Long, sVariable As String)
+    Dim lIdx            As Long
+    Dim sMode           As String
+    Dim bUser           As Boolean
+
+    For lIdx = 1 To m_lProperties
+        With m_aProperties(lIdx)
+            If .Control = lControl And LCase$(.Name) = "scalemode" Then
+                sMode = .Value
+                bUser = (Val(sMode) = 0)
+                If Not bUser Then
+                    pvAddCode 0, sVariable & ".ScaleMode = " & sMode & pvGetComment(lIdx)
+                End If
+            End If
+        End With
+    Next
+    For lIdx = 1 To m_lProperties
+        With m_aProperties(lIdx)
+            If .Control = lControl And bUser And LCase$(.Name) <> "scalemode" And InStr(STR_SCALE, " " & LCase$(.Name) & " ") <> 0 Then
+                pvAddCode 0, sVariable & "." & .Name & " = " & .Value
+            End If
+        End With
+    Next
+End Sub
+
+Private Function pvGetComment(ByVal lProperty As Long) As String
+    If LenB(m_aProperties(lProperty).Comment) <> 0 Then
+        pvGetComment = " '" & m_aProperties(lProperty).Comment
+    End If
+End Function
+
+Private Sub pvWriteProperty(ByVal lProperty As Long)
+    Dim lControl        As Long
+    Dim sName           As String
+    Dim sClass          As String
+
+    lControl = m_aProperties(lProperty).Control
+    sName = " " & LCase$(m_aProperties(lProperty).Name) & " "
+    sClass = LCase$(m_aControls(lControl).ClassName)
+    If InStr(" index left top width height ", sName) <> 0 And lControl <> 1 Then
+        '--- written with the control
+    ElseIf InStr(STR_SCALE, sName) <> 0 And (lControl = 1 Or sClass = "picturebox") Then
+        '--- written after the controls on it
+    ElseIf lControl = 1 And m_sBase = "UserControl" And InStr(" clientleft clienttop ", sName) <> 0 Then
+        '--- the form has the place of a control
+    ElseIf sClass = "line" And sName Like " [xy][12] " Then
+        '--- also
+    ElseIf sName = " list " Then
+        pvWriteList lProperty
+    ElseIf sName = " itemdata " Then
+        '--- written after the list
+    ElseIf m_aControls(lControl).IsUser And InStr(STR_EXTENDER, sName) = 0 Then
+        If InStr(STR_IGNORED, sName) = 0 Then
+            pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
+        End If
+    ElseIf InStr(STR_IGNORED, sName) <> 0 Then
+        '--- not needed
+    ElseIf LenB(pvFindProperty(IIf(m_aControls(lControl).IsUser, "usercontrol", sClass), Trim$(sName))) = 0 Then
+        pvAddNote m_aProperties(lProperty).Line, STR_NO_PROPERTY, m_aProperties(lProperty).Name, m_aControls(lControl).ClassName
+    Else
+        pvWriteValue lProperty, "." & m_aProperties(lProperty).Name & " = "
+    End If
+End Sub
+
+'--- sTarget is the statement up to the value
+Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String)
+    Dim sText           As String
+    Dim lOffset         As Long
+    Dim lSize           As Long
+
+    With m_aProperties(lProperty)
+        If pvIsData(.Value) Then
+            If Not pvFindData(lProperty, lOffset) Then
+                Exit Sub
+            ElseIf pvIsPicture(lOffset, lSize) Then
+                If lSize > 0 Then
+                    sText = "MakePicture(" & pvAddBytes(lProperty, lOffset + LNG_PICTURE_HEADER, lSize) & ")"
+                    If Left$(sTarget, 1) = "." And Right$(sTarget, 3) = " = " Then
+                        sTarget = "Set " & sTarget
+                    End If
+                    pvAddCode 1, sTarget & sText
+                End If
+            ElseIf pvReadText(lOffset, sText) Then
+                pvAddCode 1, sTarget & pvGetTextConstant(sText)
+            Else
+                pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
+            End If
+        ElseIf Left$(.Value, 1) = """" Then
+            pvAddCode 1, sTarget & .Value
+        ElseIf LCase$(.Name) = "shortcut" Then
+            pvAddCode 1, sTarget & """" & .Value & """"
+        ElseIf .Comment = "True" Or .Comment = "False" Then
+            pvAddCode 1, sTarget & .Comment
+        Else
+            pvAddCode 1, sTarget & .Value & pvGetComment(lProperty)
+        End If
+    End With
+End Sub
+
+Private Sub pvWriteObject(ByVal lControl As Long, sName As String, sText As String, ByVal lLine As Long)
+    If m_aControls(lControl).IsUser Then
+        pvAddCode 1, ".StoreProperty """ & sName & """, " & sText
+    ElseIf pvFindProperty(LCase$(m_aControls(lControl).ClassName), sName) = "set" Then
+        pvAddCode 1, "Set ." & sName & " = " & sText
+    Else
+        pvAddNote lLine, STR_NO_PROPERTY, sName, m_aControls(lControl).ClassName
+    End If
+End Sub
+
+'--- from the first line of the block
+Private Function pvGetFont(ByVal lProperty As Long) As String
+    Dim lIdx            As Long
+    Dim sOptions        As String
+    Dim sName           As String
+    Dim sSize           As String
+
+    For lIdx = lProperty To m_lProperties
+        If m_aProperties(lIdx).Control <> m_aProperties(lProperty).Control Or m_aProperties(lIdx).Group <> m_aProperties(lProperty).Group Then
+            Exit For
+        End If
+        With m_aProperties(lIdx)
+            Select Case LCase$(.Name)
+            Case "name"
+                sName = .Value
+            Case "size"
+                sSize = .Value
+            Case "charset"
+                If Val(.Value) <> 0 Then
+                    sOptions = sOptions & ", Charset:=" & .Value
+                End If
+            Case "weight"
+                If Val(.Value) = 700 Then
+                    sOptions = sOptions & ", Bold:=True"
+                ElseIf Val(.Value) <> 400 Then
+                    sOptions = sOptions & ", Weight:=" & .Value
+                End If
+            Case "underline", "italic", "strikethrough"
+                If Val(.Value) <> 0 Then
+                    sOptions = sOptions & ", " & .Name & ":=True"
+                End If
+            End Select
+        End With
+    Next
+    pvGetFont = "MakeFont(" & sName & ", " & sSize & sOptions & ")"
+End Function
+
+'--- the .frx file
+
+Private Function pvIsData(sValue As String) As Boolean
+    pvIsData = (Left$(sValue, 1) = """" Or Left$(sValue, 2) = "$""") And sValue Like "*"":[0-9A-F]*" And Right$(sValue, 1) <> """"
+End Function
+
+Private Function pvFindData(ByVal lProperty As Long, lOffset As Long) As Boolean
+    Dim sFile           As String
+
+    With m_aProperties(lProperty)
+        sFile = Replace(Mid$(.Value, InStr(.Value, """") + 1), """" & Mid$(.Value, InStrRev(.Value, ":")), vbNullString)
+        lOffset = Val("&H" & Mid$(.Value, InStrRev(.Value, ":") + 1) & "&")
+        pvFindData = (sFile = m_sDataFile)
+        If Not pvFindData Then
+            m_sDataFile = sFile
+            pvFindData = ReadBinaryFile(CombinePath(m_sFile, sFile), m_baData)
+            If Not pvFindData Then
+                ReDim m_baData(0 To 0) As Byte
+            End If
+        End If
+        pvFindData = pvFindData And lOffset < UBound(m_baData)
+        If Not pvFindData Then
+            pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
+        End If
+    End With
+End Function
+
+Private Function pvReadNumber(ByVal lOffset As Long, ByVal lSize As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = lSize - 1 To 0 Step -1
+        If lOffset + lIdx <= UBound(m_baData) And pvReadNumber < &H800000 Then
+            pvReadNumber = pvReadNumber * &H100 + m_baData(lOffset + lIdx)
+        End If
+    Next
+End Function
+
+'--- the size of everything, a signature and the size of the picture
+Private Function pvIsPicture(ByVal lOffset As Long, lSize As Long) As Boolean
+    If lOffset + LNG_PICTURE_HEADER <= UBound(m_baData) + 1 Then
+        lSize = pvReadNumber(lOffset + 8, 4)
+        pvIsPicture = (pvReadNumber(lOffset + 4, 4) = LNG_PICTURE_SIGNATURE And lOffset + LNG_PICTURE_HEADER + lSize <= UBound(m_baData) + 1)
+    End If
+End Function
+
+'--- a long text has a 255 before its size
+Private Function pvReadText(ByVal lOffset As Long, sText As String) As Boolean
+    Dim lSize           As Long
+
+    lSize = m_baData(lOffset)
+    lOffset = lOffset + 1
+    If lSize = &HFF Then
+        lSize = pvReadNumber(lOffset, 2)
+        lOffset = lOffset + 2
+    End If
+    pvReadText = pvDecodeText(lOffset, lSize, sText)
+End Function
+
+Private Function pvDecodeText(ByVal lOffset As Long, ByVal lSize As Long, sText As String) As Boolean
+    If lOffset + lSize <= UBound(m_baData) + 1 Then
+        sText = vbNullString
+        If lSize > 0 Then
+            sText = DecodeText(0, m_baData, lOffset, lSize)
+        End If
+        pvDecodeText = True
+    End If
+End Function
+
+'--- the number of items, the size of the longest one, then each with its size. Those of ItemData are texts too
+Private Sub pvWriteList(ByVal lProperty As Long)
+    Dim lOffset         As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lSize           As Long
+    Dim sText           As String
+    Dim bList           As Boolean
+    Dim lItemData       As Long
+
+    If Not pvIsData(m_aProperties(lProperty).Value) Then
+        Exit Sub
+    ElseIf Not pvFindData(lProperty, lOffset) Then
+        Exit Sub
+    End If
+    bList = (LCase$(m_aProperties(lProperty).Name) = "list")
+    If bList Then
+        lItemData = pvFindItemData(m_aProperties(lProperty).Control)
+    End If
+    lCount = pvReadNumber(lOffset, 2)
+    lOffset = lOffset + 4
+    For lIdx = 0 To lCount - 1
+        lSize = pvReadNumber(lOffset, 2)
+        If Not pvDecodeText(lOffset + 2, lSize, sText) Then
+            pvAddNote m_aProperties(lProperty).Line, STR_NO_DATA, m_aProperties(lProperty).Name, m_sDataFile
+            Exit For
+        ElseIf bList Then
+            pvAddCode 1, ".AddItem " & pvGetTextConstant(sText)
+        ElseIf Val(sText) <> 0 Then
+            pvAddCode 1, ".ItemData(" & lIdx & ") = " & Val(sText)
+        End If
+        lOffset = lOffset + 2 + lSize
+    Next
+    If lItemData <> 0 Then
+        pvWriteList lItemData
+    End If
+End Sub
+
+Private Function pvFindItemData(ByVal lControl As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lProperties
+        If m_aProperties(lIdx).Control = lControl And LCase$(m_aProperties(lIdx).Name) = "itemdata" Then
+            pvFindItemData = lIdx
+        End If
+    Next
+End Function
+
+Private Function pvGetTextConstant(ByVal sText As String) As String
+    Dim cParts          As Collection
+    Dim vElem           As Variant
+    Dim sPart           As String
+    Dim lLine           As Long
+
+    Set cParts = New Collection
+    For Each vElem In Split(Replace(sText, vbCrLf, vbLf), vbLf)
+        lLine = lLine + 1
+        If lLine > 1 Then
+            cParts.Add "vbCrLf"
+        End If
+        sPart = vElem
+        Do While LenB(sPart) <> 0
+            cParts.Add """" & Replace(Left$(sPart, LNG_TEXT_IN_LINE), """", """""") & """"
+            sPart = Mid$(sPart, LNG_TEXT_IN_LINE + 1)
+        Loop
+    Next
+    If cParts.Count = 0 Then
+        cParts.Add """"""
+    End If
+    pvGetTextConstant = Replace(ConcatCollection(cParts, " & _" & vbCrLf & Space$(16)), " & _" & vbCrLf & Space$(16) & "vbCrLf", STR_LINE_BREAK)
+End Function
+
+'--- a constant with the bytes, its name is returned
+Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVal lSize As Long) As String
+    Dim cLines          As Collection
+    Dim lIdx            As Long
+    Dim aValues()       As String
+    Dim lCount          As Long
+    Dim lByte           As Long
+
+    With m_aControls(m_aProperties(lProperty).Control)
+        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, CStr(.Index)) & "_" & m_aProperties(lProperty).Name
+    End With
+    Set cLines = New Collection
+    cLines.Add STR_INDENT & "Private Const " & pvAddBytes & "() As Byte = Array( _"
+    For lIdx = 0 To lSize - 1 Step LNG_BYTES_IN_LINE
+        lCount = LNG_BYTES_IN_LINE
+        If lCount > lSize - lIdx Then
+            lCount = lSize - lIdx
+        End If
+        ReDim aValues(0 To lCount - 1) As String
+        For lByte = 0 To lCount - 1
+            aValues(lByte) = CStr(m_baData(lOffset + lIdx + lByte))
+        Next
+        cLines.Add STR_INDENT & STR_INDENT & Join(aValues, ", ") & IIf(lIdx + lCount < lSize, ", _", ")")
+    Next
+    m_cConstants.Add ConcatCollection(cLines, vbCrLf)
+End Function

@@ -26,7 +26,8 @@ License: MIT.
 
 - VBScript compatibility: `Eval`, `Execute`, `GetRef`, `WScript`, `.vbs` files, use as a Windows script engine
 - `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
-- Forms, the form designer and ActiveX controls
+- A visual form designer, so far; the designer part of a form is a file that one can read and change
+- Foreign ActiveX controls, MDI forms, data binding, drag and drop, and printing
 - Stepping backwards in the debugger
 - Attaching the debugger to an already running EXE
 - Generics, lambdas, class inheritance, `Try/Catch`
@@ -257,7 +258,7 @@ Parameters and results of callbacks:
 
 ### 4.7 Attributes
 
-`Attribute` lines are part of the visible source. Supported are the VB6 ones that have a meaning without forms, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
+`Attribute` lines are part of the visible source. Supported are those of VB6, such as `VB_Name`, `VB_Description`, `VB_UserMemId`, `VB_PredeclaredId`, `VB_Exposed` and `VB_Creatable`. Unknown attributes give a warning in `veb check`.
 
 `Attribute VB_Base = "Form"` in a class names a variable of the class that holds an object of the program. The members of that object can then be used like those of the class: `Caption` alone means `Form.Caption`, `oEdit.Caption` works from outside, and the object can be passed where the type of the variable is expected. Names of the class itself come first. The events of the object are also those of the class, and late calls find its members too. This is how a form gets the members that every form has, without inheritance. `Attribute VB_Base = "Object"` makes the class another name for `Object`, as `Control` is in VB6.
 
@@ -265,7 +266,48 @@ Parameters and results of callbacks:
 
 `Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`. A manifest works only in the built file.
 
-### 4.8 Standard library
+### 4.8 Forms
+
+A form is a class in two files. `fMain.veb` has the code, as the visible part of a `.frm` in VB6. `fMain.designer.veb` has the controls and their properties as a `Partial Class` that a designer can rewrite:
+
+```vb
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents cmdOK             As CommandButton
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        With Form
+            .Caption = "Order"
+            .ClientWidth = 6000
+            .ClientHeight = 4500
+        End With
+        Set cmdOK = New CommandButton
+        Form.AddControl cmdOK, "cmdOK"
+        With cmdOK
+            .Caption = "&OK"
+            .Move 120, 3840, 1215, 375
+        End With
+    End Sub
+End Class
+```
+
+- An array of controls is a `WithEvents` array, `Public WithEvents txtName() As TextBox`, and its handlers get `Index` as in VB6. `Count` and `For Each` pass over places without a control.
+- Pictures are constants, `Private Const Form_Icon() As Byte = Array(...)`, used as `MakePicture(Form_Icon)`.
+- A user control is made in the same way with `UserControl` in the place of `Form`. `StoreProperty` keeps a value from the designer until `ReadProperties` asks for it.
+- Without a project file the program shows its first form itself: `fMain.Show`, then `RunForms`, which returns when all forms are unloaded.
+- Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`.
+
+### 4.9 Standard library
 
 The standard library is a set of `.veb` files inside `veb.exe`. It can be stepped into and read like any other code, and built files contain only the parts that are used.
 
@@ -274,11 +316,13 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 | `Err`, `Erl`, `Debug` | Language | Tied to error handling and to the debugger |
 | `Left$`, `Format`, `Collection`, `MsgBox` and so on | Language | Run natively for speed; same as in VB6 |
 | `Console`, `App` | Library, always available | Ordinary code over API calls |
+| Forms and controls | Library, through `Import "std\Forms.veb"` | A program without windows does not carry them |
 | Regular expressions, dictionary, files | Library, later, through `Import "std\..."` | Not needed by every program |
 
 - `Console` has `Write`, `WriteLine`, `ReadLine` and `WriteError`. It handles Unicode and redirected input and output.
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
+- `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
 - When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
 - An error inside the library belongs to the statement of the program that called it.
 - `Debug.Print` writes to the debugger and is removed from built files.
@@ -425,7 +469,7 @@ Tests are procedures without parameters, public or private, in the file and in w
 
 `veb fmt` indents by 4 spaces, with `Case` under `Select Case`, and labels and `#If` at the start of the line. A name gets the case of its declaration. Unlike in the VB6 IDE, a local variable has no effect outside its procedure. Files with syntax errors are not changed.
 
-`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. The resource file is copied. Forms and controls are only listed. The result is compiled, and every error is a place to change by hand.
+`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. The resource file is copied. Forms and user controls become a file with their code, which is not changed, and one with their designer part. Pictures, lists and long texts come from the `.frx` file. A property or a control that does not exist is listed with its line. The result is compiled, and every error is a place to change by hand.
 
 `veb repl` is built on live editing: what is typed is added to a hidden module of a running session. A declaration replaces an older one with the same name, and variables and objects keep their values. A declaration with errors changes nothing. With a file its declarations can be used too. The program gets no console input.
 

@@ -22,18 +22,19 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 
 Private Const STR_START_FILE            As String = "main"
 Private Const STR_EXTENSION             As String = ".veb"
+Private Const STR_DESIGNER              As String = ".designer"
+Private Const STR_FORMS                 As String = "std\Forms.veb"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
-Private Const STR_REASON_FORM           As String = "there are no forms and controls in VeryBasic"
+Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
 Private Const STR_REASON_OCX            As String = "ActiveX controls are not supported"
 Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
 Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
-Private Const STR_REASON_STARTUP        As String = "the program needs another Sub Main"
 Private Const STR_ERR_NO_PROJECT        As String = "error: a project is missing, for example 'veb import shop.vbp'"
 Private Const STR_ERR_READ              As String = "error: cannot read %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
@@ -41,6 +42,7 @@ Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
 
 Private Type UcsProjectType
     File                As String
+    Name                As String
     Folder              As String
     Settings            As Collection
     Sources             As Collection
@@ -51,6 +53,8 @@ Private Type UcsProjectType
     ResourceFile        As String
     Imports             As String
     StartModule         As String
+    StartForm           As String
+    HasForms            As Boolean
     IsLibrary           As Boolean
     IsConsole           As Boolean
 End Type
@@ -142,9 +146,14 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Select Case LCase$(sName)
     Case "type"
         uProject.IsLibrary = (LCase$(sText) = "oledll" Or LCase$(sText) = "control")
+    Case "name"
+        uProject.Name = sText
     Case "module", "class"
         uProject.Sources.Add Trim$(Mid$(sText, InStr(sText, ";") + 1))
-    Case "form", "usercontrol", "propertypage", "userdocument", "designer"
+    Case "form", "usercontrol"
+        uProject.Sources.Add sText
+        uProject.HasForms = True
+    Case "propertypage", "userdocument", "designer"
         pvAddNote uProject, sText, STR_REASON_FORM
     Case "object"
         pvAddNote uProject, Trim$(Mid$(sText, InStr(sText, ";") + 1)), STR_REASON_OCX
@@ -154,7 +163,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         pvReadReference uProject, sText
     Case "startup"
         If LCase$(sText) <> "sub main" And Left$(sText, 1) <> "(" And LenB(sText) <> 0 Then
-            pvAddNote uProject, sText, STR_REASON_STARTUP
+            uProject.StartForm = sText
         End If
     Case "condcomp"
         uProject.Conditions = pvGetConditions(sText)
@@ -226,9 +235,18 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     For Each vElem In uProject.Libraries
         sText = sText & vElem & vbCrLf
     Next
+    If uProject.HasForms Then
+        sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
+    End If
     sText = sText & uProject.Imports
-    If LenB(uProject.StartModule) <> 0 Then
+    If LenB(uProject.StartForm) <> 0 Then
+        sText = sText & vbCrLf & uProject.StartForm & ".Show" & vbCrLf
+    ElseIf LenB(uProject.StartModule) <> 0 Then
         sText = sText & vbCrLf & uProject.StartModule & ".Main" & vbCrLf
+    End If
+    If uProject.HasForms And LenB(uProject.StartForm & uProject.StartModule) <> 0 Then
+        '--- as long as there are forms
+        sText = sText & "RunForms" & vbCrLf
     End If
     pvGetStartText = sText
 End Function
@@ -268,8 +286,10 @@ End Function
 
 Private Function pvImportSource(uProject As UcsProjectType, sSource As String) As Boolean
     Dim sText           As String
-    Dim sClass          As String
     Dim sName           As String
+    Dim sStart          As String
+    Dim sClass          As String
+    Dim sDesigner       As String
     Dim sHeader         As String
     Dim lPos            As Long
     Dim uTree           As UcsSyntaxTree
@@ -281,7 +301,10 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         Exit Function
     End If
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
-    sClass = pvRemoveHeader(sText)
+    sClass = pvRemoveHeader(sText, sStart)
+    If LenB(sStart) <> 0 Then
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.Notes)
+    End If
     pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
     If LenB(sClass) <> 0 Then
         If Right$(sText, 2) <> vbCrLf And LenB(sText) <> 0 Then
@@ -290,6 +313,12 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         sText = "Class " & sClass & vbCrLf & sText & "End Class" & vbCrLf
     End If
     sHeader = sHeader & uProject.Conditions
+    If LenB(sDesigner) <> 0 Then
+        If Not pvWriteFile(uProject, sName & STR_DESIGNER, sDesigner) Then
+            Exit Function
+        End If
+        sHeader = sHeader & "Import """ & sName & STR_DESIGNER & STR_EXTENSION & """" & vbCrLf
+    End If
     If LCase$(Left$(sText, 17)) = "attribute vb_name" Then
         lPos = InStr(sText, vbCrLf) + 1
     End If
@@ -308,7 +337,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
 End Function
 
 '--- the lines before the attributes of a class. Returns its name, or nothing for a module
-Private Function pvRemoveHeader(sText As String) As String
+Private Function pvRemoveHeader(sText As String, sStart As String) As String
     Dim lPos            As Long
     Dim lEnd            As Long
 
@@ -319,6 +348,7 @@ Private Function pvRemoveHeader(sText As String) As String
     If lPos = 0 Then
         Exit Function
     End If
+    sStart = Left$(sText, lPos - 1)
     sText = Mid$(sText, lPos)
     lPos = InStr(sText, """")
     lEnd = InStr(lPos + 1, sText, """")

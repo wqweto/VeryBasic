@@ -64,7 +64,7 @@ veb build
 | `veb check [file]` | Reports errors and warnings without running |
 | `veb fmt [files]` | Fixes indentation and the case of names |
 | `veb new <name>` | Creates a folder with a new program |
-| `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project and lists what has to be changed by hand |
+| `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, also from its forms and user controls, and lists what has to be changed by hand |
 
 Without a file the commands use `main.veb` in the current folder. `veb help` shows the options.
 
@@ -97,7 +97,7 @@ The debugger also has:
 
 ## Compared to VB6
 
-What works as in VB6: error handling, classes, events and `Implements`, `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+What works as in VB6: error handling, classes, events and `Implements`, forms, menus, user controls and the controls of VB6 itself (`Import "std\Forms.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
 
 What is new:
 
@@ -110,6 +110,7 @@ What is new:
 - `cdecl` callbacks
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
+- forms without an IDE: the code is in `fMain.veb`, and the controls with their properties are in `fMain.designer.veb`, which is ordinary code too
 - resource files, such as those of VB6 projects, named in `Attribute App.ResFile`. `LoadResString` keeps all Unicode characters
 
 What is different:
@@ -119,7 +120,7 @@ What is different:
 
 What is missing:
 
-- forms and ActiveX controls
+- a visual form designer, ActiveX controls and MDI forms
 - `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits

@@ -1,0 +1,16 @@
+Type=Exe
+Form=fMain.frm
+UserControl=ucBar.ctl
+Module=mdLog; mdLog.bas
+Form=fAsk.frm
+IconForm="fMain"
+Startup="fMain"
+ExeName32="forms.exe"
+Name="FormTest"
+Title="Forms"
+CompatibleMode="0"
+MajorVer=1
+MinorVer=2
+RevisionVer=3
+CompilationType=0
+StartMode=0
