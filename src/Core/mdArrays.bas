@@ -332,6 +332,9 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
         End If
     End If
     If bPreserve And lpOld <> 0 Then
+        If IsSinkArray(eType) And lDims = 1 Then
+            pvExtendDown lpOld, aBounds(0)
+        End If
         RedimArray = pvResize(lpOld, aBounds, lDims)
         If RedimArray = ucsErrNone And IsSinkArray(eType) Then
             DisconnectElements lpVariable, aBounds(1) + 1
@@ -354,6 +357,30 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
         lTop = lFirst - 2 * LNG_SLOT
     End If
 End Function
+
+'--- Load can add an element before the first one of a control array
+Private Sub pvExtendDown(ByVal lpArray As LongPtr, ByVal lFirst As Long)
+    Dim lCount          As Long
+    Dim lAdded          As Long
+    Dim aNew(0 To 1)    As Long
+    Dim lIdx            As Long
+    Dim lData           As Long
+
+    lCount = g_uMem.Longs(lpArray \ 4 + 4)
+    lAdded = g_uMem.Longs(lpArray \ 4 + 5) - lFirst
+    If lAdded <= 0 Then
+        Exit Sub
+    End If
+    aNew(0) = lCount + lAdded
+    aNew(1) = lFirst
+    If SafeArrayRedim(lpArray, VarPtr(aNew(0))) = 0 Then
+        lData = g_uMem.Longs(lpArray \ 4 + 3) \ 4
+        For lIdx = lCount - 1 To 0 Step -1
+            g_uMem.Longs(lData + lIdx + lAdded) = g_uMem.Longs(lData + lIdx)
+            g_uMem.Longs(lData + lIdx) = 0
+        Next
+    End If
+End Sub
 
 '--- only the last upper bound can change
 Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDims As Long) As UcsErrorEnum

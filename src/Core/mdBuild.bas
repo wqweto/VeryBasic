@@ -168,7 +168,10 @@ Private Function pvGetVersionTexts(oCompiler As cCompiler, sOutput As String) As
     For Each vElem In Array("Comments", "CompanyName", "FileDescription", "FileVersion", "InternalName", "LegalCopyright", "OriginalFilename", "ProductName", "ProductVersion")
         Select Case vElem
         Case "FileDescription"
-            sValue = oCompiler.frGetSetting("Title")
+            sValue = oCompiler.frGetSetting("FileDescription")
+            If LenB(sValue) = 0 Then
+                sValue = oCompiler.frGetSetting("Title")
+            End If
         Case "FileVersion", "ProductVersion"
             sValue = oCompiler.frGetSetting("Version")
         Case "InternalName"

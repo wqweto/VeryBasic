@@ -1,0 +1,117 @@
+'--- small things that programs for VB6 rely on
+Option Explicit
+
+Private Declare Function GetTickCount Lib "kernel32" () As Long
+
+Private Type Pair
+    First               As Long
+End Type
+
+Public Class Node
+    Public Name         As String
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = Name
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        Name = sValue
+    End Property
+End Class
+
+'--- the default member is the one of the class that VB_Base names
+Public Class Leaf
+    Private Base                        As Node
+    Attribute VB_Base = "Base"
+
+    Private Sub Class_Initialize()
+        Set Base = New Node
+    End Sub
+End Class
+
+Public Class Holder
+    Private m_oNode                     As Node
+
+    Public Property Get Item() As Node
+        Set Item = m_oNode
+    End Property
+
+    '--- without Set
+    Public Property Let Item(ByVal oValue As Node)
+        Set m_oNode = oValue
+    End Property
+End Class
+
+Sub Main()
+    Dim oNode           As Node
+    Dim oObject         As Object
+    Dim oLeaf           As Leaf
+    Dim oHolder         As Holder
+    Dim vLeaf           As Variant
+
+    On Local Error GoTo EH
+    '--- this comment goes on _
+    Console.WriteLine "not a statement"
+    pvReplace oNode, "one"
+    Console.WriteLine oNode.Name
+    Set oObject = oNode
+    pvReplace oObject, "two"
+    Console.WriteLine oObject.Name
+    pvReplaceObject oNode, "three"
+    Console.WriteLine oNode.Name
+    pvOptional
+    pvOptional oNode
+    Set oLeaf = New Leaf
+    oLeaf = "leaf"
+    Set vLeaf = oLeaf
+    Console.WriteLine oLeaf & " " & vLeaf & " " & CallByName(oLeaf, "Text", VbGet)
+    Set oHolder = New Holder
+    oHolder.Item = oNode
+    Console.WriteLine oHolder.Item.Name
+    Console.WriteLine pvSum(pvGetBytes())
+    Console.WriteLine Error$(5)
+    With Err
+        .Number = 7
+        Console.WriteLine .Number
+        .Clear
+    End With
+    Error 11
+    Exit Sub
+EH:
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+
+Private Sub pvReplace(oNode As Node, sName As String)
+    Set oNode = New Node
+    oNode.Name = sName
+End Sub
+
+Private Sub pvReplaceObject(oObject As Object, sName As String)
+    Dim oNode           As Node
+
+    Set oNode = New Node
+    oNode.Name = sName
+    Set oObject = oNode
+End Sub
+
+Private Sub pvOptional(Optional ByVal oNode As Node = Nothing)
+    Console.WriteLine oNode Is Nothing
+End Sub
+
+Private Function pvGetBytes() As Variant
+    Dim baData(0 To 2)  As Byte
+
+    baData(0) = 1
+    baData(1) = 2
+    baData(2) = 3
+    pvGetBytes = baData
+End Function
+
+Private Function pvSum(baData() As Byte) As Long
+    Dim lIdx            As Long
+
+    For lIdx = LBound(baData) To UBound(baData)
+        pvSum = pvSum + baData(lIdx)
+    Next
+End Function

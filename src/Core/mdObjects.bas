@@ -281,6 +281,14 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
     End If
 End Function
 
+'--- TypeOf, a form of the program is also a Form
+Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    Do While lpObject <> 0 And Not IsKindOf
+        IsKindOf = IsInstance(lpObject, eType)
+        lpObject = GetBaseObject(lpObject)
+    Loop
+End Function
+
 '--- the object in the field that Attribute VB_Base names, 0 if there is none
 Public Function GetBaseObject(ByVal lpObject As LongPtr) As LongPtr
     Dim eType           As UcsDataTypeEnum
@@ -291,6 +299,31 @@ Public Function GetBaseObject(ByVal lpObject As LongPtr) As LongPtr
             GetBaseObject = g_uMem.Longs(GetFieldAddress(lpObject, eType, g_aTypes(eType).BaseField) \ 4)
         End If
     End If
+End Function
+
+'--- the object that has the member, this one or one that VB_Base names
+Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKinds As Long) As LongPtr
+    Dim lpFound         As LongPtr
+    Dim eType           As UcsDataTypeEnum
+
+    FindOwner = lpObject
+    If IsOwnObject(lpObject) Then
+        lpFound = lpObject
+    End If
+    Do While lpFound <> 0
+        eType = GetObjectType(lpFound)
+        If LenB(sName) <> 0 Then
+            If FindField(eType, sName) <> 0 Then
+                FindOwner = lpFound
+                Exit Do
+            End If
+        End If
+        If FindMethod(eType, sName, lKinds) <> 0 Then
+            FindOwner = lpFound
+            Exit Do
+        End If
+        lpFound = GetBaseObject(lpFound)
+    Loop
 End Function
 
 '--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names

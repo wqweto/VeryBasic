@@ -707,6 +707,68 @@ Public Sub EmitLoad(ByVal lNode As Long)
     End If
 End Sub
 
+'--- Load and Unload of an element of a control array, lProcedure is the one in the library
+Public Sub EmitElementLoad(ByVal lNode As Long, ByVal lProcedure As Long)
+    Dim lArray          As Long
+    Dim lSlot           As Long
+
+    lArray = g_uTree.Nodes(lNode).FirstChild
+    lSlot = pvFixIndex(lNode)
+    pvEmitResize lArray, lSlot, ucsBltArrayLastVar
+    EmitAddress lArray
+    Emit ucsOpcCallBuiltin, ucsBltArrayItemVar
+    Emit ucsOpcNewObject, g_uTree.Nodes(lNode).DataType, 1
+    EmitStore lNode
+    EmitLoad lNode
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcCall, lProcedure, -3
+End Sub
+
+Public Sub EmitElementUnload(ByVal lNode As Long, ByVal lProcedure As Long)
+    Dim lSlot           As Long
+
+    lSlot = pvFixIndex(lNode)
+    EmitLoad lNode
+    Emit ucsOpcCall, lProcedure, -1
+    Emit ucsOpcPushNothing, , 1
+    EmitStore lNode
+    pvEmitResize g_uTree.Nodes(lNode).FirstChild, lSlot, ucsBltArrayTrimVar
+End Sub
+
+'--- the index can depend on the size of the array, so it is calculated once. Returns the slot with it
+Private Function pvFixIndex(ByVal lNode As Long) As Long
+    Dim lIndex          As Long
+    Dim lSymbol         As Long
+
+    lIndex = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    pvFixIndex = pvAddTemp(ucsTypLong)
+    EmitExpression lIndex, ucsTypLong
+    Emit ucsOpcStoreLocalLong, pvFixIndex, -1
+    lSymbol = AddSymbol(ucsSymLocal, 0, 0)
+    g_aSymbols(lSymbol).DataType = ucsTypLong
+    g_aSymbols(lSymbol).Index = pvFixIndex
+    With g_uTree.Nodes(lIndex)
+        .Kind = ucsNodName
+        .FirstChild = 0
+        .Flags = 0
+        .Symbol = lSymbol
+        .DataType = ucsTypLong
+        .Access = ucsAccVariable
+    End With
+End Function
+
+Private Sub pvEmitResize(ByVal lArray As Long, ByVal lSlot As Long, ByVal eLast As UcsBuiltinEnum)
+    EmitAddress lArray
+    EmitAddress lArray
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcCallBuiltin, ucsBltArrayFirstVar, -1
+    EmitAddress lArray
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcCallBuiltin, eLast, -1
+    Emit ucsOpcPushLong, 1, 1
+    Emit ucsOpcReDimPreserve, GetSinkType(lArray), -4
+End Sub
+
 '--- describes an array inside a UDT, returns the slot with the description
 Private Function pvEmitView(ByVal lNode As Long) As Long
     pvEmitView = pvAddTemp(GetDynamicArray(GetElement(g_uTree.Nodes(lNode).DataType)))
@@ -1037,6 +1099,9 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
             If Not pvDelayArgument(lArg, LNG_DELAYED_PARAM, Param:=lParam) Then
                 pvEmitArgument lArg, lParam
             End If
+            If g_uTree.Nodes(g_uTree.Nodes(lNode).Symbol).Kind = ucsNodDeclare Then
+                pvAddCast lArg, lParam
+            End If
             lArg = g_uTree.Nodes(lArg).NextNode
             pvEmitArguments = pvEmitArguments + 1
         End If
@@ -1163,6 +1228,8 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     Emit ucsOpcPushLocalRef, lSlot, 1
     If GetKind(eArg) = ucsKndFixedString And IsPassedByRef(lArg) And eType = ucsTypStr Then
         pvAddCopy lSlot, lArg
+    ElseIf GetSlot(eArg) = ucsTypObj And GetSlot(eType) = ucsTypObj And IsPassedByRef(lArg) Then
+        pvAddCopy lSlot, lArg
     End If
 End Sub
 
@@ -1260,14 +1327,33 @@ Private Sub pvAddCopy(ByVal lSlot As Long, ByVal lNode As Long)
     m_aCopies(m_lCopies).IsAnsi = False
 End Sub
 
+'--- a function of a DLL can put an object in the variable, and gives another of its interfaces
+Private Sub pvAddCast(ByVal lArg As Long, ByVal lParam As Long)
+    If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Or GetKind(g_uTree.Nodes(lArg).DataType) <> ucsKndExternal Then
+        Exit Sub
+    ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) <> 0 Or (g_uTree.Nodes(lParam).Flags And (ucsFlgByVal Or ucsFlgAny)) = ucsFlgByVal Then
+        Exit Sub
+    End If
+    If IsPassedByRef(lArg) Then
+        pvAddCopy -1, lArg
+    End If
+End Sub
+
 Private Sub pvEmitCopies(ByVal lFirst As Long)
     Dim lCopy           As UcsCopyType
 
     Do While m_lCopies > lFirst
         lCopy = m_aCopies(m_lCopies)
         m_lCopies = m_lCopies - 1
-        Emit ucsOpcLoadLocalStr, lCopy.Slot, 1
-        If GetSlot(GetValueType(lCopy.Node)) = ucsTypRec Then
+        If lCopy.Slot < 0 Then
+            EmitLoad lCopy.Node
+        Else
+            Emit IIf(GetSlot(GetValueType(lCopy.Node)) = ucsTypObj, ucsOpcLoadLocalObj, ucsOpcLoadLocalStr), lCopy.Slot, 1
+        End If
+        If GetSlot(GetValueType(lCopy.Node)) = ucsTypObj Then
+            EmitConversion ucsTypObj, GetValueType(lCopy.Node)
+            EmitStore lCopy.Node
+        ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypRec Then
             pvEmitRecord lCopy.Node
             Emit ucsOpcAnsiToRecord, GetValueType(lCopy.Node), -2
         Else

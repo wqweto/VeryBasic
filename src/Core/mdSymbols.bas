@@ -79,6 +79,7 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+Private Const STR_DISPATCH              As String = "Disp"
 Private Const LNG_MAX_BASES             As Long = 5
 
 Private Type UcsTypeDataType
@@ -390,6 +391,7 @@ End Function
 
 '--- locals, the class, the file, the other files and at the end the built-in names. lNode is for the error
 Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
+    Dim bLibrary        As Boolean
     Dim lIdx            As Long
     Dim lFound          As Long
 
@@ -403,8 +405,10 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         FindSymbol = FindDeclared(lName, g_lUnit, ucsTypNone)
     End If
     If FindSymbol = 0 Then
+        bLibrary = g_aUnits(g_lUnit).IsLibrary
         For lIdx = 1 To g_lUnits
-            If g_aUnits(lIdx).IsShared And lIdx <> g_lUnit Then
+            '--- the names of the program are not seen in the library
+            If g_aUnits(lIdx).IsShared And lIdx <> g_lUnit And (g_aUnits(lIdx).IsLibrary Or Not bLibrary) Then
                 lFound = FindDeclared(lName, lIdx, ucsTypNone)
                 If lFound <> 0 Then
                     If Not g_aSymbols(lFound).IsPublic Then
@@ -417,6 +421,8 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                         lFound = 0
                     ElseIf Not g_aUnits(lIdx).IsLibrary And g_aUnits(g_aSymbols(FindSymbol).Unit).IsLibrary Then
                         FindSymbol = 0
+                    ElseIf pvIsSameDeclare(FindSymbol, lFound) Then
+                        lFound = 0
                     ElseIf lNode <> 0 Then
                         ReportError ucsErrAmbiguousName, lNode, Param:=GetNameText(lName)
                         FindSymbol = 0
@@ -440,6 +446,19 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     End If
     If FindSymbol = 0 And lNode <> 0 Then
         ReportError ucsErrNotDeclared, lNode, Param:=GetNameText(lName)
+    End If
+End Function
+
+'--- the same function of a DLL can be declared in several files
+Private Function pvIsSameDeclare(ByVal lSymbol As Long, ByVal lOther As Long) As Boolean
+    Dim lNode           As Long
+
+    lNode = g_aSymbols(lSymbol).Node
+    lOther = g_aSymbols(lOther).Node
+    If lNode <> 0 And lOther <> 0 Then
+        If g_uTree.Nodes(lNode).Kind = ucsNodDeclare And g_uTree.Nodes(lOther).Kind = ucsNodDeclare Then
+            pvIsSameDeclare = (StrComp(g_uTree.Nodes(lNode).Value, g_uTree.Nodes(lOther).Value, vbTextCompare) = 0)
+        End If
     End If
 End Function
 
@@ -600,6 +619,9 @@ Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Lon
             pvResolveLibraryType = GetExternalType(uType.Name)
         ElseIf uType.DataType <> ucsTypNone Then
             pvResolveLibraryType = uType.DataType
+        ElseIf FindLibraryType(lLibrary, sName & STR_DISPATCH) <> 0 Then
+            '--- IPicture and IFont, every object with them has the other one too
+            pvResolveLibraryType = pvResolveLibraryType(lNode, lLibrary, sName & STR_DISPATCH)
         Else
             ReportError ucsErrNotSupported, lNode, Param:=uType.Name
         End If
@@ -659,6 +681,9 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
         ElseIf g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared Then
             '--- the library comes after the files of the program
             lRank = IIf(g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary, 1, 2)
+            If lRank = 2 And g_aUnits(g_lUnit).IsLibrary Then
+                lRank = 0
+            End If
         End If
         If lRank > lBest Then
             FindTypeSymbol = lSymbol
@@ -870,20 +895,23 @@ Public Function FindBaseField(ByVal eType As UcsDataTypeEnum) As Long
     End If
 End Function
 
-'--- True if the object in this field, or the one in its own, has a public member with the name
-Public Function HasBaseMember(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Boolean
+'--- a public member with the name in the object of this field, or in the one of its own. 0 if there is none
+Public Function FindBaseMember(ByVal eType As UcsDataTypeEnum, ByVal lName As Long) As Long
     Dim eOuter          As UcsDataTypeEnum
     Dim lSymbol         As Long
     Dim lIdx            As Long
 
     eOuter = eType
-    Do While lIdx < LNG_MAX_BASES And Not HasBaseMember
+    Do While lIdx < LNG_MAX_BASES And FindBaseMember = 0
         lSymbol = FindBaseField(eType)
         If lSymbol = 0 Then
             Exit Do
         End If
         eType = g_aSymbols(lSymbol).DataType
-        HasBaseMember = IsBaseMember(FindDeclared(lName, 0, eType), eOuter)
+        lSymbol = FindDeclared(lName, 0, eType)
+        If IsBaseMember(lSymbol, eOuter) Then
+            FindBaseMember = lSymbol
+        End If
         lIdx = lIdx + 1
     Loop
 End Function

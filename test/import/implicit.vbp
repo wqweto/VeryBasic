@@ -1,0 +1,8 @@
+Type=Exe
+Module=mdImplicit; mdImplicit.bas
+Startup="Sub Main"
+ExeName32="implicit.exe"
+Name="Implicit"
+
+[VBCompiler]
+LinkSwitches=/SUBSYSTEM:CONSOLE

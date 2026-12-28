@@ -29,9 +29,11 @@ DefObj A-Z
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName Icon LegalCopyright ProductName ResFile Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
+Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
+Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 
 Private Type UcsLoopType
     NameId              As Long
@@ -237,7 +239,7 @@ Private Function pvFillSettings(sText As String) As String
     Dim aVersion()      As String
 
     pvFillSettings = Replace(sText, "@File@", IIf(m_bBuilding, vbNullString, GetFullPath(g_aUnits(1).FileName)))
-    For Each vElem In Array("Comments", "CompanyName", "LegalCopyright", "ProductName", "Title")
+    For Each vElem In Array("Comments", "CompanyName", "FileDescription", "LegalCopyright", "ProductName", "Title")
         pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(frGetSetting(CStr(vElem)), """", """"""))
     Next
     aVersion = Split(frGetSetting("Version") & "...", ".")
@@ -1280,7 +1282,9 @@ Private Sub pvResolveSignature(ByVal lNode As Long)
         ElseIf bOptional And (g_uTree.Nodes(lNode).Flags And (ucsFlgLet Or ucsFlgSet)) = 0 Then
             ReportError ucsErrExpected, lParam, Param:="Optional"
         End If
-        If g_uTree.Nodes(lParam).FirstChild <> 0 And eType <> ucsTypNone Then
+        If g_uTree.Nodes(g_uTree.Nodes(lParam).FirstChild).Kind = ucsNodNothing And GetSlot(eType) = ucsTypObj Then
+            '--- the value it has anyway
+        ElseIf g_uTree.Nodes(lParam).FirstChild <> 0 And eType <> ucsTypNone Then
             If EvaluateNode(g_uTree.Nodes(lParam).FirstChild, eType, vValue) Then
                 g_uTree.Nodes(lParam).Value = vValue
             End If
@@ -1628,6 +1632,7 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     g_lResultSymbol = 0
     g_lMeSymbol = 0
     g_lWithSymbol = 0
+    g_lWithName = 0
     m_lLoops = 0
     ReDim m_aLoops(1 To 16) As UcsLoopType
     m_lNamedLabels = 0
@@ -1700,7 +1705,12 @@ Private Function pvDeclareParameters(ByVal lNode As Long) As Long
 
     lChild = g_uTree.Nodes(lNode).FirstChild
     Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
-        pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        If g_uTree.Nodes(lNode).Kind = ucsNodDeclare And FindLocal(g_uTree.Nodes(lChild).NameId) <> 0 Then
+            '--- in a Declare the names have no use
+            AddLocal vbNullString, g_uTree.Nodes(lChild).DataType, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        Else
+            pvDeclareLocal lChild, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        End If
         g_uProc.Locals(g_uProc.LocalCount - 1).IsOptional = ((g_uTree.Nodes(lChild).Flags And ucsFlgOptional) <> 0)
         g_uProc.Locals(g_uProc.LocalCount - 1).IsParamArray = ((g_uTree.Nodes(lChild).Flags And ucsFlgParamArray) <> 0)
         g_uProc.Locals(g_uProc.LocalCount - 1).Value = g_uTree.Nodes(lChild).Value
@@ -2308,7 +2318,7 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
                 End If
             End If
         End If
-    ElseIf BindValue(lExpr) And bTarget Then
+    ElseIf pvBindAssigned(lExpr, bTarget And GetSlot(eType) = ucsTypObj) And bTarget Then
         If Not CheckConversion(lExpr, eType) Then
             '--- reported
         ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then
@@ -2323,6 +2333,15 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     End If
     ClearTemps
 End Sub
+
+'--- Property Let can have an object as its value too
+Private Function pvBindAssigned(ByVal lExpr As Long, ByVal bObject As Boolean) As Boolean
+    If bObject Then
+        pvBindAssigned = BindExpression(lExpr)
+    Else
+        pvBindAssigned = BindValue(lExpr)
+    End If
+End Function
 
 '--- LSet and RSet
 Private Sub pvCompileAlign(ByVal lNode As Long, ByVal lTarget As Long, ByVal lExpr As Long)
@@ -2355,6 +2374,8 @@ Private Sub pvCompileCallStatement(ByVal lNode As Long)
         End If
     ElseIf pvIsDebug(lCall, "print") Then
         pvCompilePrint lCall
+    ElseIf pvGetLoadSymbol(lCall) <> 0 Then
+        pvCompileLoad lCall, pvGetLoadSymbol(lCall)
     ElseIf BindExpression(lCall, ucsBndCall) Then
         If pvIsFileCall(lCall) Then
             pvCheckWord lNode
@@ -2362,6 +2383,58 @@ Private Sub pvCompileCallStatement(ByVal lNode As Long)
         EmitCallStatement lCall
         ClearTemps
     End If
+End Sub
+
+'--- the procedure Load or Unload of the library in a call with one argument
+Private Function pvGetLoadSymbol(ByVal lCall As Long) As Long
+    Dim lCallee         As Long
+    Dim lSymbol         As Long
+
+    lCallee = g_uTree.Nodes(lCall).FirstChild
+    If g_uTree.Nodes(lCall).Kind <> ucsNodCall Or g_uTree.Nodes(lCallee).Kind <> ucsNodName Then
+        Exit Function
+    ElseIf InStr("|load|unload|", "|" & LCase$(GetNodeName(lCallee)) & "|") = 0 Then
+        Exit Function
+    ElseIf g_uTree.Nodes(lCallee).NextNode = 0 Then
+        Exit Function
+    ElseIf g_uTree.Nodes(g_uTree.Nodes(lCallee).NextNode).NextNode <> 0 Then
+        Exit Function
+    End If
+    lSymbol = FindSymbol(g_uTree.Nodes(lCallee).NameId, 0)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary And g_aSymbols(lSymbol).Owner = ucsTypNone Then
+            pvGetLoadSymbol = lSymbol
+        End If
+    End If
+End Function
+
+'--- an element of a control array is a new control, anything else is a form
+Private Sub pvCompileLoad(ByVal lCall As Long, ByVal lSymbol As Long)
+    Dim lArg            As Long
+    Dim bLoad           As Boolean
+    Dim lElement        As Long
+
+    lArg = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
+    bLoad = (LCase$(GetNameText(g_aSymbols(lSymbol).NameId)) = "load")
+    If Not BindExpression(lArg) Then
+        Exit Sub
+    End If
+    If g_uTree.Nodes(lArg).Access = ucsAccElement Then
+        If GetSinkType(lArg) <> 0 And g_uTree.Nodes(lArg).Index = 1 Then
+            lElement = FindDeclared(InternName(IIf(bLoad, STR_LOAD_ELEMENT, STR_UNLOAD_ELEMENT)), g_aSymbols(lSymbol).Unit, ucsTypNone)
+        End If
+    End If
+    If lElement = 0 Then
+        If CheckConversion(lArg, ucsTypObj) Then
+            EmitExpression lArg, ucsTypObj
+            Emit ucsOpcCall, g_aSymbols(lSymbol).Index, -1
+        End If
+    ElseIf bLoad Then
+        EmitElementLoad lArg, g_aSymbols(lElement).Index
+    Else
+        EmitElementUnload lArg, g_aSymbols(lElement).Index
+    End If
+    ClearTemps
 End Sub
 
 Private Function pvIsFileCall(ByVal lCall As Long) As Boolean
@@ -2707,6 +2780,7 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     Dim lBody           As Long
     Dim lExpr           As Long
     Dim lOuter          As Long
+    Dim lOuterName      As Long
     Dim lSymbol         As Long
     Dim eType           As UcsDataTypeEnum
     Dim bRecord         As Boolean
@@ -2714,6 +2788,16 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     StartStatement g_uTree.Nodes(lNode).Token
     lBody = g_uTree.Nodes(lNode).FirstChild
     lExpr = g_uTree.Nodes(lBody).NextNode
+    lOuter = g_lWithSymbol
+    lOuterName = g_lWithName
+    If pvIsModuleName(lExpr) Or IsOwnBaseName(lExpr) Then
+        '--- there is no object, the name is put before each dot
+        g_lWithName = g_uTree.Nodes(lExpr).NameId
+        pvCompileBlock lBody
+        g_lWithName = lOuterName
+        StartStatement g_uTree.Nodes(lNode).EndToken
+        Exit Sub
+    End If
     lSymbol = AddSymbol(ucsSymLocal, 0, 0)
     If BindExpression(lExpr) Then
         eType = g_uTree.Nodes(lExpr).DataType
@@ -2728,15 +2812,28 @@ Private Sub pvCompileWith(ByVal lNode As Long)
             ClearTemps
         End If
     End If
-    lOuter = g_lWithSymbol
+    g_lWithName = 0
     g_lWithSymbol = lSymbol
     pvCompileBlock lBody
     g_lWithSymbol = lOuter
+    g_lWithName = lOuterName
     StartStatement g_uTree.Nodes(lNode).EndToken
     If g_aSymbols(lSymbol).DataType <> ucsTypNone And Not bRecord Then
         Emit ucsOpcClearLocal, g_aSymbols(lSymbol).Index
     End If
 End Sub
+
+'--- Err, App or a file of the program
+Private Function pvIsModuleName(ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+
+    If g_uTree.Nodes(lNode).Kind = ucsNodName Then
+        lSymbol = FindSymbol(g_uTree.Nodes(lNode).NameId, 0)
+        If lSymbol <> 0 Then
+            pvIsModuleName = (g_aSymbols(lSymbol).Kind = ucsSymModule Or g_aSymbols(lSymbol).Kind = ucsSymUnit)
+        End If
+    End If
+End Function
 
 Private Sub pvCompileReDim(ByVal lNode As Long)
     Dim lItem           As Long

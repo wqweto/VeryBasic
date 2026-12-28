@@ -163,7 +163,7 @@ Public Function TakeDefaultValue(ByVal lTop As Long) As UcsErrorEnum
     Dim aIds(0 To 0)    As Long
     Dim vResult         As Variant
 
-    Set oObject = GetObjectAt(GetVariantObject(lTop))
+    Set oObject = GetObjectAt(FindOwner(GetVariantObject(lTop), vbNullString, ucsMbrMethod Or ucsMbrGet))
     If oObject Is Nothing Then
         TakeDefaultValue = ucsErrObjectNotSet
     Else
@@ -189,7 +189,7 @@ Public Function InvokeByName(ByVal lpObject As LongPtr, sName As String, ByVal e
         InvokeByName = ucsErrObjectNotSet
         Exit Function
     End If
-    Set oObject = GetObjectAt(lpObject)
+    Set oObject = GetObjectAt(FindOwner(lpObject, sName, ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet))
     aNames(0) = StrPtr(sName)
     hResult = pvGetMemberIds(oObject, aNames, 1, aIds)
     If hResult <> 0 Then

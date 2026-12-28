@@ -1490,6 +1490,8 @@ Private Sub pvParseOnError(ByVal lBlock As Long)
 
     lNode = pvAddNode(ucsNodOnError, m_lToken)
     m_lToken = m_lToken + 1
+    '--- On Local Error is the same
+    pvAcceptWord "local"
     If Not pvAcceptWord("error") Then
         pvFail ucsErrExpected, Param:="Error"
         Exit Sub

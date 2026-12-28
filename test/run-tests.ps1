@@ -6,6 +6,7 @@
 #   input: text for the standard input, \n starts a new line. A longer one follows after --- input
 #   vb6: no, if compare-programs.ps1 has to skip the test
 #   self: no, if -Self has to skip it
+#   leaks: no, if check-leaks.ps1 has to skip it
 #   --- output
 #   expected standard output
 #   --- error
@@ -35,7 +36,7 @@ if ($Self) {
 }
 
 function Read-Test([string]$Path) {
-    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; self = ''; output = @(); error = @() }
+    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; self = ''; leaks = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
         if ($sLine -match '^--- (input|output|error)$') {
@@ -44,7 +45,7 @@ function Read-Test([string]$Path) {
             $oTest.input += $sLine + '\n'
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
-        } elseif ($sLine -match '^(args|exit|input|vb6|self):\s*(.*)$') {
+        } elseif ($sLine -match '^(args|exit|input|vb6|self|leaks):\s*(.*)$') {
             $oTest[$Matches[1]] = $Matches[2]
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"

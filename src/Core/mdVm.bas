@@ -2634,7 +2634,7 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         If lpObject = 0 Then
             eError = ucsErrObjectNotSet
         Else
-            bResult = IsInstance(lpObject, lOperand)
+            bResult = IsKindOf(lpObject, lOperand)
             ReleaseValue ucsTypObj, lTop
             g_uMem.Longs(lTop) = bResult
             lPos = lPos + 2
@@ -3100,7 +3100,7 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     If eOpcode <> ucsOpcLateStore Then
         lKinds = ucsMbrMethod Or ucsMbrGet
     End If
-    lpObject = pvFindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
+    lpObject = FindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
     eType = GetObjectType(lpObject)
     If LenB(g_aLateCalls(lCall).Interface) <> 0 Then
         lMethod = FindImplementation(eType, g_aLateCalls(lCall).Interface, g_aLateCalls(lCall).Name, lKinds)
@@ -3167,29 +3167,6 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
         lTop = lOldTop
     End If
     pvCallMember = eError
-End Function
-
-'--- the object that has the member, this one or one that VB_Base names
-Private Function pvFindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKinds As Long) As LongPtr
-    Dim lpFound         As LongPtr
-    Dim eType           As UcsDataTypeEnum
-
-    pvFindOwner = lpObject
-    lpFound = lpObject
-    Do While lpFound <> 0
-        eType = GetObjectType(lpFound)
-        If LenB(sName) <> 0 Then
-            If FindField(eType, sName) <> 0 Then
-                pvFindOwner = lpFound
-                Exit Do
-            End If
-        End If
-        If FindMethod(eType, sName, lKinds) <> 0 Then
-            pvFindOwner = lpFound
-            Exit Do
-        End If
-        lpFound = GetBaseObject(lpFound)
-    Loop
 End Function
 
 '--- the member has no parameters, so the arguments are for the default member of the object that it gives

@@ -1,0 +1,13 @@
+args: run vb6-details.veb
+--- output
+one
+two
+three
+True
+False
+leaf leaf leaf
+three
+6
+Invalid procedure call or argument
+7
+11 Division by zero

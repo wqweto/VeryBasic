@@ -1,0 +1,22 @@
+args: run form-files.veb
+self: no
+--- output
+True True *.* -1 -1
+dir change one
+2 -1 one True alpha beta |
+dir click 0
+0 one
+path change one
+3 a.txt b.txt |
+pattern change *.txt;h*
+3 hosts
+file click a.txt
+a.txt True a.txt
+pattern change b*
+1 |
+76 Path not found
+True True
+check two True
+oneFalse threeFalse twoTrue 1
+False True
+tz two

@@ -96,6 +96,10 @@ Public Enum UcsBuiltinEnum
     ucsBltArray
     ucsBltArrayFrom1Var
     ucsBltArrayCountVar
+    ucsBltArrayFirstVar
+    ucsBltArrayItemVar
+    ucsBltArrayLastVar
+    ucsBltArrayTrimVar
     ucsBltCDec
     ucsBltCallByName
     ucsBltChoose
@@ -176,12 +180,14 @@ Public Enum UcsBuiltinEnum
     ucsBltMsgBox
     ucsBltQBColor
     ucsBltRGB
+    ucsBltSavePicture
     ucsBltSaveSetting
     ucsBltSendKeys
     ucsBltShell
     ucsBltDebugAssert
     ucsBltDebugPrint
     ucsBltErl
+    ucsBltError
     ucsBltErrClear
     ucsBltErrDescription
     ucsBltErrHelpContext
@@ -284,6 +290,10 @@ Public Sub LoadBuiltins()
     AddBuiltin "Array", ucsTypVar, "Arr"
     AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
     AddBuiltin "ArrayCountVar", ucsTypLong, "Ref"
+    AddBuiltin "ArrayFirstVar", ucsTypLong, "Ref,Long"
+    AddBuiltin "ArrayItemVar", ucsTypObj, "Ref"
+    AddBuiltin "ArrayLastVar", ucsTypLong, "Ref,Long"
+    AddBuiltin "ArrayTrimVar", ucsTypLong, "Ref,Long"
     AddBuiltin "CDec", ucsTypVar, "Var"
     AddBuiltin "CallByName", ucsTypVar, "Obj,Str,Long,Arr"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
@@ -364,12 +374,14 @@ Public Sub LoadBuiltins()
     AddBuiltin "MsgBox", ucsTypLong, "Str,Long=0,Var=missing,Var=missing,Var=missing"
     AddBuiltin "QBColor", ucsTypLong, "Int"
     AddBuiltin "RGB", ucsTypLong, "Int,Int,Int"
+    AddBuiltin "SavePicture", ucsTypNone, "Obj,Str"
     AddBuiltin "SaveSetting", ucsTypNone, "Str,Str,Str,Str"
     AddBuiltin "SendKeys", ucsTypNone, "Str,Bool=False"
     AddBuiltin "Shell", ucsTypDbl, "Str,Long=2"
     AddBuiltin "Debug.Assert", ucsTypNone, "Bool"
     AddBuiltin "Debug.Print", ucsTypNone, "Arr,Bool"
     AddBuiltin "Erl", ucsTypLong, ""
+    AddBuiltin "Error", ucsTypStr, "Var=missing"
     AddBuiltin "Err.Clear", ucsTypNone, ""
     AddBuiltin "Err.Description", ucsTypStr, ""
     AddBuiltin "Err.HelpContext", ucsTypLong, ""

@@ -282,9 +282,20 @@ Private Sub pvSkipSpace()
     Loop
 End Sub
 
+'--- the rest of a comment. As in VB6 an underscore at its end takes the next line in
 Private Sub pvSkipLine()
-    Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
-        m_lPos = m_lPos + 1
+    Do
+        Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
+            m_lPos = m_lPos + 1
+        Loop
+        If m_lPos > Len(m_sText) Or m_lPos < 3 Then
+            Exit Do
+        ElseIf m_aChars(m_lPos - 1) <> 95 Then
+            Exit Do
+        ElseIf m_aChars(m_lPos - 2) <> 32 And m_aChars(m_lPos - 2) <> 9 Then
+            Exit Do
+        End If
+        pvSkipLineBreak
     Loop
 End Sub
 

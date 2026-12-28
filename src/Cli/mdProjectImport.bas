@@ -34,6 +34,8 @@ Private Const STR_DEF_WORDS             As String = "defbool defbyte defint defl
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
+Private Const STR_DECLARED              As String = "%1: declared variables: %2"
+Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
@@ -235,6 +237,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "Version", Val(pvGetSetting(uProject, "majorver")) & "." & Val(pvGetSetting(uProject, "minorver")) & "." & Val(pvGetSetting(uProject, "revisionver"))
     pvAddAttribute sText, "Comments", pvGetSetting(uProject, "versioncomments")
     pvAddAttribute sText, "CompanyName", pvGetSetting(uProject, "versioncompanyname")
+    pvAddAttribute sText, "FileDescription", pvGetSetting(uProject, "versionfiledescription")
     pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
     pvAddAttribute sText, "ResFile", uProject.ResourceFile
@@ -663,15 +666,221 @@ Private Function pvHasName(cNames As Collection, sName As String) As Boolean
     Next
 End Function
 
+'--- each compile can find more variables without a declaration, a statement shows only the first one
 Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
+    Const LNG_MAX_PASSES As Long = 20
     Dim oCompiler       As cCompiler
     Dim uDiags          As UcsDiagnostics
+    Dim lPass           As Long
+    Dim cDeclared       As Collection
+    Dim vElem           As Variant
 
-    Set oCompiler = New cCompiler
-    pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
-    If Not pvCheckResult Then
+    Set cDeclared = New Collection
+    For lPass = 1 To LNG_MAX_PASSES
+        Set oCompiler = New cCompiler
+        pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
+        If pvCheckResult Then
+            Exit For
+        End If
         oCompiler.frGetDiagnostics uDiags
+        If Not pvDeclareVariables(uProject, oCompiler, uDiags, cDeclared) Then
+            Exit For
+        End If
+    Next
+    For Each vElem In uProject.Names
+        pvPrintDeclared CStr(vElem), cDeclared
+    Next
+    If Not pvCheckResult Then
         PrintDiagnostics oCompiler, uDiags
         WriteOutput Replace(STR_PROBLEMS, "%1", uDiags.Count) & vbCrLf
+    End If
+End Function
+
+'--- variables that VB6 allows without Option Explicit
+
+Private Sub pvPrintDeclared(sName As String, cDeclared As Collection)
+    Dim cNames          As Collection
+    Dim vElem           As Variant
+
+    Set cNames = New Collection
+    For Each vElem In cDeclared
+        If Left$(vElem, Len(sName) + 1) = sName & "/" Then
+            If Not pvHasName(cNames, Mid$(vElem, Len(sName) + 2)) Then
+                cNames.Add Mid$(vElem, Len(sName) + 2)
+            End If
+        End If
+    Next
+    If cNames.Count > 0 Then
+        WriteOutput Replace(Replace(STR_DECLARED, "%1", sName & STR_EXTENSION), "%2", ConcatCollection(cNames, ", ")) & vbCrLf
+    End If
+End Sub
+
+'--- in all files with such errors, True if something is declared
+Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCompiler, uDiags As UcsDiagnostics, cDeclared As Collection) As Boolean
+    Dim uProgram        As UcsProgram
+    Dim uFound          As UcsDiagnostics
+    Dim uEmpty          As UcsDiagnostics
+    Dim vElem           As Variant
+    Dim sFile           As String
+    Dim sText           As String
+    Dim lIdx            As Long
+
+    oCompiler.frGetProgram uProgram
+    For Each vElem In uProject.Names
+        sFile = GetFullPath(uProject.Folder & "\" & vElem & STR_EXTENSION)
+        uFound = uEmpty
+        ReDim uFound.Items(0 To uDiags.Count) As UcsDiagnostic
+        For lIdx = 1 To uDiags.Count
+            If uDiags.Items(lIdx).Number = ucsErrNotDeclared Then
+                If StrComp(GetFullPath(uProgram.Files(uDiags.Items(lIdx).File)), sFile, vbTextCompare) = 0 Then
+                    uFound.Count = uFound.Count + 1
+                    uFound.Items(uFound.Count) = uDiags.Items(lIdx)
+                End If
+            End If
+        Next
+        If uFound.Count > 0 Then
+            If ReadSourceFile(sFile, sText) Then
+                If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared) Then
+                    pvDeclareVariables = pvWriteFile(uProject, CStr(vElem), sText)
+                End If
+            End If
+        End If
+    Next
+End Function
+
+Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sFile As String, uFound As UcsDiagnostics, cDeclared As Collection) As Boolean
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim aTypes()        As String
+    Dim cNames          As Collection
+    Dim lIdx            As Long
+    Dim lToken          As Long
+    Dim lNode           As Long
+    Dim lLast           As Long
+    Dim sName           As String
+
+    ParseSource sText, uTree, uDiags
+    If uDiags.Count > 0 Or pvIsExplicit(uTree) Then
+        Exit Function
+    End If
+    aTypes = pvGetDefaultTypes(sText)
+    SortDiagnostics uFound
+    lToken = 1
+    For lIdx = 1 To uFound.Count
+        Do While pvIsTokenBefore(uTree.Tokens(lToken), uFound.Items(lIdx))
+            lToken = lToken + 1
+        Loop
+        lNode = pvFindProcedure(uTree, uTree.Nodes(uTree.Root).FirstChild, lToken)
+        If lNode <> 0 And pvIsVariable(uProject, uTree, lToken) Then
+            If lNode <> lLast Then
+                Set cNames = New Collection
+                lLast = lNode
+            End If
+            sName = GetNameText(uTree.Tokens(lToken).NameId)
+            If Not pvHasName(cNames, sName) Then
+                cNames.Add sName
+                cDeclared.Add sFile & "/" & sName
+                With uTree.Tokens(pvFindEndOfLine(uTree, uTree.Nodes(lNode).Token))
+                    pvAddEdit .Position, 0, vbCrLf & pvGetDeclaration(uTree, lToken, aTypes)
+                End With
+            End If
+        End If
+    Next
+    If m_lEdits > 0 Then
+        sText = pvApplyEdits(sText)
+        pvDeclareInFile = True
+    End If
+End Function
+
+Private Function pvGetDeclaration(uTree As UcsSyntaxTree, ByVal lToken As Long, aTypes() As String) As String
+    Dim sName           As String
+    Dim sType           As String
+
+    sName = GetNameText(uTree.Tokens(lToken).NameId)
+    sType = pvGetDefaultType(aTypes, sName)
+    If uTree.Tokens(lToken).DataType <> ucsTypNone Then
+        sType = GetTypeText(uTree.Tokens(lToken).DataType)
+    End If
+    pvGetDeclaration = "    Dim " & IIf(uTree.Tokens(lToken).IsBracketed, "[" & sName & "]", sName) & IIf(pvIsReDim(uTree, lToken), "()", vbNullString) & " As " & sType
+End Function
+
+Private Function pvIsExplicit(uTree As UcsSyntaxTree) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 2 To uTree.TokenCount
+        If uTree.Tokens(lIdx).Kind = ucsTokName And uTree.Tokens(lIdx - 1).Kind = ucsTokKeyword And uTree.Tokens(lIdx - 1).NameId = ucsKwdOption Then
+            If LCase$(GetNameText(uTree.Tokens(lIdx).NameId)) = "explicit" Then
+                pvIsExplicit = True
+                Exit For
+            End If
+        End If
+    Next
+End Function
+
+'--- the procedure with the token, also in a class. The first node of a file has the code outside procedures
+Private Function pvFindProcedure(uTree As UcsSyntaxTree, ByVal lNode As Long, ByVal lToken As Long) As Long
+    Do While lNode <> 0 And pvFindProcedure = 0
+        If uTree.Nodes(lNode).Token <= lToken And uTree.Nodes(lNode).EndToken >= lToken Then
+            If uTree.Nodes(lNode).Kind = ucsNodProcedure And lNode <> uTree.Nodes(uTree.Root).FirstChild Then
+                pvFindProcedure = lNode
+            ElseIf uTree.Nodes(lNode).Kind = ucsNodClass Then
+                pvFindProcedure = pvFindProcedure(uTree, uTree.Nodes(lNode).FirstChild, lToken)
+            End If
+        End If
+        lNode = uTree.Nodes(lNode).NextNode
+    Loop
+End Function
+
+'--- not a procedure, an object, a constant of a library or a control that is left out
+Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    Dim sName           As String
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+
+    If uTree.Tokens(lToken).Kind <> ucsTokName Then
+        Exit Function
+    End If
+    sName = GetNameText(uTree.Tokens(lToken).NameId)
+    For lIdx = 2 To 3
+        If InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 And Mid$(sName, lIdx + 1, 1) Like "[A-Z]" Then
+            Exit Function
+        End If
+    Next
+    For Each vElem In uProject.Notes
+        If InStr(1, vElem, " control " & sName & " is left out", vbTextCompare) > 0 Then
+            Exit Function
+        End If
+    Next
+    If pvIsReDim(uTree, lToken) Then
+        pvIsVariable = True
+        Exit Function
+    End If
+    Select Case uTree.Tokens(lToken + 1).Kind
+    Case ucsTokOpenParen, ucsTokDot, ucsTokBang
+        Exit Function
+    End Select
+    '--- a statement that starts with the name and has no equal sign is a call
+    pvIsVariable = True
+    If pvIsStatementStart(uTree, lToken) Then
+        pvIsVariable = (uTree.Tokens(lToken + 1).Kind = ucsTokEqual)
+    ElseIf uTree.Tokens(lToken - 1).Kind = ucsTokKeyword And uTree.Tokens(lToken - 1).NameId = ucsKwdCall Then
+        pvIsVariable = False
+    End If
+End Function
+
+Private Function pvIsStatementStart(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    With uTree.Tokens(lToken - 1)
+        Select Case .Kind
+        Case ucsTokEndOfLine, ucsTokColon
+            pvIsStatementStart = True
+        Case ucsTokKeyword
+            pvIsStatementStart = (.NameId = ucsKwdThen Or .NameId = ucsKwdElse)
+        End Select
+    End With
+End Function
+
+Private Function pvIsReDim(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    If uTree.Tokens(lToken - 1).Kind = ucsTokKeyword Then
+        pvIsReDim = (uTree.Tokens(lToken - 1).NameId = ucsKwdReDim Or uTree.Tokens(lToken - 1).NameId = ucsKwdPreserve)
     End If
 End Function

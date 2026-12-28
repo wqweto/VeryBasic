@@ -54,6 +54,7 @@ Public g_lProcSymbol                As Long
 Public g_lResultSymbol              As Long
 Public g_lMeSymbol                  As Long
 Public g_lWithSymbol                As Long
+Public g_lWithName                  As Long
 Public g_eAddressType               As UcsDataTypeEnum
 
 '=========================================================================
@@ -555,7 +556,33 @@ Private Function pvIsBaseMember(ByVal lNode As Long) As Boolean
             Exit Function
         End If
     End If
-    pvIsBaseMember = HasBaseMember(g_eClass, lName)
+    pvIsBaseMember = (FindBaseMember(g_eClass, lName) <> 0)
+End Function
+
+'--- Left(Text, 1) in a form is the function, because its property Left has no arguments
+Private Function pvIsFunctionCall(ByVal lNode As Long, ByVal lCallee As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim uBuiltin        As UcsBuiltinType
+
+    If lNode = lCallee Or g_uTree.Nodes(lCallee).NextNode = 0 Or g_uTree.Nodes(lCallee).Kind <> ucsNodName Then
+        Exit Function
+    End If
+    lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
+    If lSymbol = 0 Then
+        Exit Function
+    ElseIf g_aSymbols(lSymbol).Kind <> ucsSymBuiltin Then
+        Exit Function
+    End If
+    GetBuiltin g_aSymbols(lSymbol).Index, uBuiltin
+    lSymbol = FindBaseMember(g_eClass, g_uTree.Nodes(lCallee).NameId)
+    If lSymbol = 0 Or uBuiltin.ParamCount = 0 Then
+        Exit Function
+    End If
+    If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Node <> 0 Then
+        If GetSlot(g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType) < ucsTypObj And g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType <> ucsTypNone Then
+            pvIsFunctionCall = Not pvHasParameters(g_aSymbols(lSymbol).Node, ucsBndValue)
+        End If
+    End If
 End Function
 
 Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lNode As Long) As Boolean
@@ -680,7 +707,7 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
     If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
         lCallee = g_uTree.Nodes(lNode).FirstChild
     End If
-    If pvIsBaseMember(lCallee) Then
+    If pvIsBaseMember(lCallee) And Not pvIsFunctionCall(lNode, lCallee) Then
         '--- as if it was written after Me and a dot
         lSymbol = WrapNode(lCallee, ucsNodMember)
         g_uTree.Nodes(lCallee).NameId = g_uTree.Nodes(lSymbol).NameId
@@ -881,7 +908,7 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
         End If
     Case ucsTypObj
         If GetKind(eType) = ucsKndClass Then
-            lSymbol = FindDefaultMember(eType)
+            lSymbol = pvFindDefault(lCallee)
             If lSymbol = 0 Then
                 ReportError ucsErrNoField, lCallee, Param:="Item"
             Else
@@ -898,6 +925,23 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
     End Select
 End Function
 
+'--- the default member can be in the class that VB_Base names, the node becomes the object with it
+Private Function pvFindDefault(ByVal lNode As Long) As Long
+    Dim eType           As UcsDataTypeEnum
+
+    eType = g_uTree.Nodes(lNode).DataType
+    pvFindDefault = FindDefaultMember(eType)
+    Do While pvFindDefault = 0 And FindBaseField(eType) <> 0
+        eType = g_aSymbols(FindBaseField(eType)).DataType
+        pvFindDefault = FindDefaultMember(eType)
+    Loop
+    If pvFindDefault <> 0 Then
+        Do While g_uTree.Nodes(lNode).DataType <> eType
+            pvWrapBase lNode
+        Loop
+    End If
+End Function
+
 '--- the node becomes the default member of what it was
 Private Function pvWrapDefault(ByVal lNode As Long, ByVal lSymbol As Long) As Long
     pvWrapDefault = WrapNode(lNode, ucsNodMember)
@@ -912,7 +956,7 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
     If g_uTree.Nodes(lNode).Kind = ucsNodNothing Then
         ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
     ElseIf GetKind(eType) = ucsKndClass Then
-        lSymbol = FindDefaultMember(eType)
+        lSymbol = pvFindDefault(lNode)
         If lSymbol = 0 Then
             ReportError ucsErrNoDefault, lNode, Param:=FormatTypeName(g_uOutput.Types, eType)
         Else
@@ -1112,6 +1156,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
 
     lBase = g_uTree.Nodes(lCallee).FirstChild
     lName = g_uTree.Nodes(lCallee).NameId
+    If g_uTree.Nodes(lBase).Kind = ucsNodWithTarget And g_lWithName <> 0 Then
+        '--- With Err or With App
+        g_uTree.Nodes(lBase).Kind = ucsNodName
+        g_uTree.Nodes(lBase).NameId = g_lWithName
+    End If
     If g_uTree.Nodes(lBase).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).Kind = ucsNodName Then
         If pvIsRuntimeModule(g_uTree.Nodes(lBase).FirstChild, GetNodeName(lBase)) Then
             pvBindMember = pvBindQualified(lNode, lCallee, g_uTree.Nodes(lBase).FirstChild, eMode)
@@ -1140,7 +1189,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         Exit Function
     End If
     eType = g_uTree.Nodes(lBase).DataType
-    If Not IsPublicMember(FindDeclared(lName, 0, eType)) And HasBaseMember(eType, lName) Then
+    If Not IsPublicMember(FindDeclared(lName, 0, eType)) And FindBaseMember(eType, lName) <> 0 Then
         Do
             pvWrapBase lBase
         Loop Until IsBaseMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType), eType)
@@ -1165,6 +1214,16 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
                 pvBindMember = pvBindClassMember(lNode, lCallee, lSymbol, eMode)
                 Exit Function
             End If
+        ElseIf pvIsOwnBase(lBase) Then
+            '--- UserControl.Label1 is Me.Label1
+            lSymbol = FindDeclared(lName, 0, g_eClass)
+            If lSymbol <> 0 Then
+                g_uTree.Nodes(lBase).Kind = ucsNodMe
+                If BindExpression(lBase) Then
+                    pvBindMember = pvBindClassMember(lNode, lCallee, lSymbol, eMode)
+                End If
+                Exit Function
+            End If
         End If
     Case ucsKndArray
         If GetSinkType(lBase) <> 0 Then
@@ -1181,6 +1240,25 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         End If
     End Select
     ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
+End Function
+
+'--- With UserControl, whose members can be those of the control
+Public Function IsOwnBaseName(ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+
+    If g_uTree.Nodes(lNode).Kind = ucsNodName And g_eClass <> ucsTypNone Then
+        lSymbol = FindBaseField(g_eClass)
+        If lSymbol <> 0 Then
+            IsOwnBaseName = (g_aSymbols(lSymbol).NameId = g_uTree.Nodes(lNode).NameId And FindLocal(g_uTree.Nodes(lNode).NameId) = 0)
+        End If
+    End If
+End Function
+
+'--- the name of the field with the object that Attribute VB_Base of this class names
+Private Function pvIsOwnBase(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Kind = ucsNodName And g_uTree.Nodes(lNode).Access = ucsAccOwnField Then
+        pvIsOwnBase = (g_uTree.Nodes(lNode).Symbol = FindBaseField(g_eClass))
+    End If
 End Function
 
 '--- what an array of controls has in VB6
@@ -1618,11 +1696,14 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long) As Boolea
             BindArgument = True
         ElseIf GetSlot(eArg) = ucsTypArr And GetSlot(eType) = ucsTypArr Then
             BindArgument = (GetElement(eArg) = GetElement(eType))
+        ElseIf GetSlot(eArg) = ucsTypObj And GetSlot(eType) = ucsTypObj Then
+            '--- a new object comes back only if it fits
+            BindArgument = CanConvert(eArg, eType, lArg)
         End If
         If Not BindArgument Then
             ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
         End If
-    ElseIf GetSlot(eType) = ucsTypArr And GetSlot(eArg) <> ucsTypArr Then
+    ElseIf GetSlot(eType) = ucsTypArr And GetSlot(eArg) <> ucsTypArr And (eArg <> ucsTypVar Or IsPassedByRef(lArg)) Then
         ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
         BindArgument = False
     Else
@@ -1696,6 +1777,10 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     If eBuiltin = ucsBltNone Then
         ReportError IIf(eMode >= ucsBndLet, ucsErrNotVariable, ucsErrNotDeclared), lCallee, Param:=GetNodeName(lCallee)
         Exit Function
+    End If
+    If eBuiltin = ucsBltError And eMode = ucsBndCall Then
+        '--- the statement
+        eBuiltin = ucsBltErrRaise
     End If
     If Not IsBuiltinReady(eBuiltin) Then
         ReportError ucsErrNotSupported, lCallee, Param:=GetBuiltinName(eBuiltin)

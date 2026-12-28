@@ -365,6 +365,16 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
         pvGetRunTimeText = "Invalid format in resource file"
     Case 326
         pvGetRunTimeText = "Resource with identifier '%1' not found"
+    Case 340
+        pvGetRunTimeText = "Control array element doesn't exist"
+    Case 341
+        pvGetRunTimeText = "Invalid control array index"
+    Case 360
+        pvGetRunTimeText = "Object already loaded"
+    Case 362
+        pvGetRunTimeText = "Can't unload controls created at design time"
+    Case 380
+        pvGetRunTimeText = "Invalid property value"
     Case 424
         pvGetRunTimeText = "Object required"
     Case 429

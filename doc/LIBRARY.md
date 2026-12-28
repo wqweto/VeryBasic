@@ -180,6 +180,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `MsgBox` | Long | String, Long [0], Variant [], Variant [], Variant [] |
 | `QBColor` | Long | Integer |
 | `RGB` | Long | Integer, Integer, Integer |
+| `SavePicture` |  | Object, String |
 | `SaveSetting` |  | String, String, String, String |
 | `SendKeys` |  | String, Boolean [False] |
 | `Shell` | Double | String, Long [2] |
@@ -191,6 +192,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `Debug.Assert` |  | Boolean |
 | `Debug.Print` |  | ParamArray, Boolean |
 | `Erl` | Long |  |
+| `Error` | String | Variant [] |
 | `Err.Clear` |  |  |
 | `Err.Description` | String |  |
 | `Err.HelpContext` | Long |  |
@@ -374,6 +376,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 |---|---|
 | `App.Comments` | `Const Comments As String` |
 | `App.CompanyName` | `Const CompanyName As String` |
+| `App.FileDescription` | `Const FileDescription As String` |
 | `App.LegalCopyright` | `Const LegalCopyright As String` |
 | `App.Major` | `Const Major As Integer` |
 | `App.Minor` | `Const Minor As Integer` |
@@ -383,6 +386,11 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `App.EXEName` | `Property Get EXEName() As String` |
 | `App.Title` | `Property Get Title() As String` |
 | `App.hInstance` | `Property Get hInstance() As LongPtr` |
+| `App.PrevInstance` | `Property Get PrevInstance() As Boolean` |
+| `App.TaskVisible` | `Property Get TaskVisible() As Boolean` |
+| `App.HelpFile` | `Property Get HelpFile() As String` |
+| `App.ThreadID` | `Property Get ThreadID() As Long` |
+| `App.LogEvent` | `Sub LogEvent(ByVal LogBuffer As String, Optional ByVal EventType As Variant)` |
 | `Console.Write` | `Sub Write(Optional ByVal Text As String)` |
 | `Console.WriteLine` | `Sub WriteLine(Optional ByVal Text As String)` |
 | `Console.WriteError` | `Sub WriteError(Optional ByVal Text As String)` |
@@ -390,8 +398,10 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.Screen` | `Property Get Screen() As ScreenObject` |
 | `Forms.Clipboard` | `Property Get Clipboard() As ClipboardObject` |
 | `Forms.Forms` | `Property Get Forms() As FormsCollection` |
-| `Forms.Load` | `Sub Load(ByVal oForm As Form)` |
-| `Forms.Unload` | `Sub Unload(ByVal oForm As Form)` |
+| `Forms.Load` | `Sub Load(ByVal oObject As Object)` |
+| `Forms.Unload` | `Sub Unload(ByVal oObject As Object)` |
+| `Forms.LoadElement` | `Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal lIndex As Long)` |
+| `Forms.UnloadElement` | `Sub UnloadElement(ByVal oControl As Object)` |
 | `Forms.Tab` | `Function Tab(Optional ByVal Column As Long) As Variant` |
 | `Forms.Spc` | `Function Spc(ByVal Count As Long) As Variant` |
 | `Forms.MakeFont` | `Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont` |

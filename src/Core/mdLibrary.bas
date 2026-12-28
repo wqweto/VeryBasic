@@ -306,6 +306,12 @@ Private Function pvCallObject(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
             uResult.Whole = g_uErr.Line
         Case ucsBltErrClear
             ClearError
+        Case ucsBltError
+            If IsError(.Variants(lArg \ 4)) Then
+                uResult.Text = g_uErr.Description
+            Else
+                uResult.Text = Error$(.Variants(lArg \ 4))
+            End If
         Case ucsBltErrDescription
             uResult.Text = g_uErr.Description
         Case ucsBltErrHelpContext
@@ -501,6 +507,8 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
             uResult.Whole = RGB(.Ints(lArg * 2), .Ints(lArg * 2 + 8), .Ints(lArg * 2 + 16))
         Case ucsBltRmDir
             RmDir .Strings(lArg)
+        Case ucsBltSavePicture
+            SavePicture GetObjectAt(.Longs(lArg)), .Strings(lArg + 4)
         Case ucsBltSaveSetting
             SaveSetting .Strings(lArg), .Strings(lArg + 4), .Strings(lArg + 8), .Strings(lArg + 12)
         Case ucsBltSendKeys
@@ -538,6 +546,10 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             .Longs(lArg) = 0
         Case ucsBltArrayCountVar
             uResult.Whole = pvCountObjects(.Longs(.Longs(lArg) \ 4))
+        Case ucsBltArrayFirstVar, ucsBltArrayLastVar, ucsBltArrayTrimVar
+            pvCallArray = pvGetControlBound(eBuiltin, .Longs(.Longs(lArg) \ 4), .Longs(lArg + 4), uResult.Whole)
+        Case ucsBltArrayItemVar
+            uResult.Address = pvGetFirstObject(.Longs(.Longs(lArg) \ 4))
         Case ucsBltCallByName
             pvCallArray = InvokeByName(.Longs(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), uResult.Mixed)
         Case ucsBltChoose
@@ -611,6 +623,55 @@ Private Function pvCountObjects(ByVal lpArray As LongPtr) As Long
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         If g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4) <> 0 Then
             pvCountObjects = pvCountObjects + 1
+        End If
+    Next
+End Function
+
+'--- the bounds of a control array after Load or Unload of the element lIndex
+Private Function pvGetControlBound(ByVal eBuiltin As UcsBuiltinEnum, ByVal lpArray As LongPtr, ByVal lIndex As Long, lResult As Long) As UcsErrorEnum
+    Const ERR_LOADED    As Long = 360
+    Const ERR_INDEX     As Long = 341
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim lIdx            As Long
+
+    pvGetControlBound = GetArrayBound(lpArray, 1, False, lFirst)
+    If pvGetControlBound = ucsErrNone Then
+        pvGetControlBound = GetArrayBound(lpArray, 1, True, lLast)
+    End If
+    If pvGetControlBound <> ucsErrNone Then
+        Exit Function
+    End If
+    Select Case eBuiltin
+    Case ucsBltArrayFirstVar
+        lResult = IIf(lIndex < lFirst, lIndex, lFirst)
+    Case ucsBltArrayLastVar
+        lResult = IIf(lIndex > lLast, lIndex, lLast)
+        If lIndex < 0 Then
+            pvGetControlBound = ERR_INDEX
+        ElseIf lIndex >= lFirst And lIndex <= lLast Then
+            If g_uMem.Longs(GetItemAddress(lpArray, lIndex - lFirst) \ 4) <> 0 Then
+                pvGetControlBound = ERR_LOADED
+            End If
+        End If
+    Case Else
+        lResult = lFirst
+        For lIdx = lFirst To lLast
+            If g_uMem.Longs(GetItemAddress(lpArray, lIdx - lFirst) \ 4) <> 0 Then
+                lResult = lIdx
+            End If
+        Next
+    End Select
+End Function
+
+Private Function pvGetFirstObject(ByVal lpArray As LongPtr) As LongPtr
+    Dim lIdx            As Long
+
+    For lIdx = 0 To CountArrayElements(lpArray) - 1
+        pvGetFirstObject = g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4)
+        If pvGetFirstObject <> 0 Then
+            AddReference pvGetFirstObject
+            Exit For
         End If
     Next
 End Function

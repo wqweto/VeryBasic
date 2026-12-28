@@ -1,0 +1,147 @@
+'--- the lists with files, folders and drives, and check boxes in a list
+Import "std\Forms.veb"
+
+Public Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents Dir1             As DirListBox
+    Private WithEvents File1            As FileListBox
+    Private WithEvents Drive1           As DriveListBox
+    Private WithEvents List1            As ListBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set Dir1 = New DirListBox
+        AddControl Dir1, "Dir1"
+        Dir1.Move 0, 0, 3000, 2000
+        Set File1 = New FileListBox
+        AddControl File1, "File1"
+        File1.Move 3000, 0, 3000, 2000
+        Set Drive1 = New DriveListBox
+        AddControl Drive1, "Drive1"
+        Drive1.Move 0, 2000, 3000, 300
+        Set List1 = New ListBox
+        AddControl List1, "List1"
+        List1.Style = vbListBoxCheckbox
+        List1.Sorted = True
+        List1.Move 3000, 2000, 3000, 1000
+    End Sub
+
+    Private Sub Form_Load()
+        Dim sFolder         As String
+
+        '--- several tests can run at the same time
+        Randomize
+        sFolder = Environ$("TEMP") & "\veb-form-files" & CLng(Rnd * 1000000000)
+        pvMake sFolder
+        pvMake sFolder & "\one"
+        pvMake sFolder & "\one\alpha"
+        pvMake sFolder & "\one\beta"
+        pvWrite sFolder & "\one\b.txt"
+        pvWrite sFolder & "\one\a.txt"
+        pvWrite sFolder & "\one\hosts"
+        Console.WriteLine (Dir1.Path = CurDir$) & " " & (File1.Path = CurDir$) & " " & File1.Pattern & " " & Dir1.ListIndex & " " & File1.ListIndex
+        Dir1.Path = sFolder & "\one"
+        Console.WriteLine Dir1.ListCount & " " & Dir1.ListIndex & " " & pvShort(Dir1.List(-1)) & " " & (pvShort(Dir1.List(-2)) = pvShort(sFolder)) & " " & pvShort(Dir1.List(0)) & " " & pvShort(Dir1.List(1)) & " " & Dir1.List(2) & "|"
+        Dir1.ListIndex = 0
+        Console.WriteLine Dir1.ListIndex & " " & pvShort(Dir1.Path)
+        File1.Path = Dir1.Path
+        Console.WriteLine File1.ListCount & " " & File1.List(0) & " " & File1.List(1) & " " & File1.List(9) & "|"
+        File1.Pattern = "*.txt;h*"
+        Console.WriteLine File1.ListCount & " " & File1.List(2)
+        File1.ListIndex = 0
+        Console.WriteLine File1.FileName & " " & File1.Selected(0) & " " & File1
+        File1.FileName = "b*"
+        Console.WriteLine File1.ListCount & " " & File1.FileName & "|"
+        TryPath
+        Drive1.Drive = Left$(sFolder, 2)
+        Console.WriteLine (Left$(Drive1.Drive, 1) = LCase$(Left$(sFolder, 1))) & " " & (Drive1.List(Drive1.ListIndex) = Drive1.Drive)
+        List1.AddItem "two"
+        List1.AddItem "one"
+        List1.Selected(1) = True
+        List1.AddItem "three"
+        Console.WriteLine List1.List(0) & List1.Selected(0) & " " & List1.List(1) & List1.Selected(1) & " " & List1.List(2) & List1.Selected(2) & " " & List1.SelCount
+        List1.RemoveItem 0
+        Console.WriteLine List1.Selected(0) & " " & List1.Selected(1)
+        List1.List(0) = "tz"
+        Console.WriteLine List1.List(0) & " " & List1.List(1)
+        Kill sFolder & "\one\*.*"
+        RmDir sFolder & "\one\alpha"
+        RmDir sFolder & "\one\beta"
+        ChDir Left$(sFolder, 3)
+        RmDir sFolder & "\one"
+        RmDir sFolder
+        Unload Me
+    End Sub
+
+    Private Sub TryPath()
+        On Error GoTo EH
+        File1.Path = "C:\nothing at all"
+        Exit Sub
+    EH:
+        Console.WriteLine Err.Number & " " & Err.Description
+    End Sub
+
+    Private Sub pvMake(sFolder As String)
+        If LenB(Dir$(sFolder, vbDirectory)) = 0 Then
+            MkDir sFolder
+        End If
+    End Sub
+
+    Private Sub pvWrite(sFile As String)
+        Dim nFile           As Integer
+
+        nFile = FreeFile
+        Open sFile For Output As #nFile
+        Print #nFile, "text"
+        Close #nFile
+    End Sub
+
+    Private Function pvShort(sPath As String) As String
+        pvShort = Mid$(sPath, InStrRev(sPath, "\") + 1)
+    End Function
+
+    Private Sub Dir1_Change()
+        Console.WriteLine "dir change " & pvShort(Dir1.Path)
+    End Sub
+
+    Private Sub Dir1_Click()
+        Console.WriteLine "dir click " & Dir1.ListIndex
+    End Sub
+
+    Private Sub File1_PathChange()
+        Console.WriteLine "path change " & pvShort(File1.Path)
+    End Sub
+
+    Private Sub File1_PatternChange()
+        Console.WriteLine "pattern change " & File1.Pattern
+    End Sub
+
+    Private Sub File1_Click()
+        Console.WriteLine "file click " & File1.FileName
+    End Sub
+
+    Private Sub List1_ItemCheck(Item As Integer)
+        Console.WriteLine "check " & List1.List(Item) & " " & List1.Selected(Item)
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As fMain
+
+    On Error GoTo EH
+    Set oForm = New fMain
+    Load oForm
+    RunForms
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

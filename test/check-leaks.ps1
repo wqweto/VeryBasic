@@ -1,4 +1,5 @@
-# Runs the programs of test\lang many times in one process and reports the ones that leave memory behind
+# Runs the programs of test\lang many times in one process and reports the ones that leave memory behind. A form with a
+# menu bar cannot be checked, SetMenu of Windows keeps a block for each window
 param([string]$Filter = '*', [int]$Timeout = 30, [int]$Parallel = 4)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -9,7 +10,7 @@ $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
 $env:OANOCACHE = '1'
 $aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang') -Filter "$Filter.veb" | Where-Object {
     $sTest = [IO.Path]::ChangeExtension($_.FullName, '.test')
-    (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch '(?m)^(input:|--- input)|args: (?!run )|^--- error\r?\n\S+: error 1\d\d\d:'
+    (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch '(?m)^(input:|leaks: no|--- input)|args: (?!run )|^--- error\r?\n\S+: error 1\d\d\d:'
 })
 . $sLibrary
 if ($PSVersionTable.PSVersion.Major -ge 7) {

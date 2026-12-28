@@ -1,0 +1,109 @@
+Import "std\Forms.veb"
+
+Class MainForm
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents picItem()        As PictureBox
+    Private WithEvents txtItem()        As TextBox
+    Private WithEvents mnuItem()        As Menu
+    Private lstItem                     As ListBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ReDim picItem(0 To 0) As PictureBox
+        ReDim txtItem(1 To 1) As TextBox
+        ReDim mnuItem(0 To 0) As Menu
+
+        Form.ClientWidth = 6000
+        Form.ClientHeight = 3000
+        Set picItem(0) = New PictureBox
+        Form.AddControl picItem(0), "picItem", Index:=0
+        picItem(0).Move 0, 0, 600, 600
+        picItem(0).Tag = "first"
+        Set txtItem(1) = New TextBox
+        Form.AddControl txtItem(1), "txtItem", Index:=1
+        txtItem(1).Move 1005, 0, 600, 300
+        txtItem(1).Text = "design"
+        Set mnuItem(0) = New Menu
+        Form.AddControl mnuItem(0), "mnuItem", Index:=0
+        mnuItem(0).Caption = "Menu"
+    End Sub
+
+    Private Sub Form_Load()
+        Dim oControl        As Object
+        Dim lIdx            As Long
+
+        picItem(0).Tag = "changed"
+        txtItem(1).Text = "run"
+        txtItem(1).Left = 1500
+        txtItem(1).ForeColor = vbRed
+        Load picItem(1)
+        lIdx = 5
+        Load txtItem(lIdx)
+        Load txtItem(txtItem.LBound + 2)
+        Load mnuItem(1)
+        Print2 picItem(1).Tag & " " & picItem.Count
+        Print2 txtItem(5).Text & " " & txtItem(5).Left & " " & txtItem(5).ForeColor & " " & txtItem(5).Visible & " " & txtItem(5).Index & " " & txtItem(5).Name
+        Print2 mnuItem(1).Caption & " " & mnuItem(1).Visible
+        Print2 txtItem.LBound & " " & txtItem.UBound & " " & txtItem.Count & " " & Controls.Count
+        For Each oControl In txtItem
+            Print2 "each " & oControl.Index
+        Next
+        TryLoad 1
+        TryUnload 1
+        TryUnload 4
+        TryLoad -1
+        txtItem(5).Text = "event"
+        Unload txtItem(5)
+        Print2 txtItem.LBound & " " & txtItem.UBound & " " & txtItem.Count & " " & Controls.Count
+        Unload txtItem(3)
+        Load txtItem(0)
+        txtItem(0).Visible = True
+        Print2 txtItem.LBound & " " & txtItem.UBound & " " & txtItem.Count & " " & (txtItem(0).hWnd <> 0)
+        Unload Me
+    End Sub
+
+    Private Sub TryLoad(ByVal lIndex As Long)
+        On Error GoTo EH
+        Load txtItem(lIndex)
+        Exit Sub
+    EH:
+        Print2 "Load " & lIndex & ": " & Err.Number & " " & Err.Description
+    End Sub
+
+    Private Sub TryUnload(ByVal lIndex As Long)
+        On Error GoTo EH
+        Unload txtItem(lIndex)
+        Exit Sub
+    EH:
+        Print2 "Unload " & lIndex & ": " & Err.Number & " " & Err.Description
+    End Sub
+
+    Private Sub Print2(sText As String)
+        Console.WriteLine sText
+    End Sub
+
+    Private Sub txtItem_Change(Index As Integer)
+        Print2 "Change " & Index & " " & txtItem(Index).Text
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As MainForm
+
+    On Error GoTo EH
+    Set oForm = New MainForm
+    Load oForm
+    RunForms
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

@@ -15,8 +15,13 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+Private Const ERROR_ALREADY_EXISTS         As Long = 183
+
+Private Declare Function CreateMutex Lib "kernel32" Alias "CreateMutexW" (ByVal lpMutexAttributes As LongPtr, ByVal bInitialOwner As Long, ByVal lpName As String) As LongPtr
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpModuleName As LongPtr) As LongPtr
+Private Declare Sub OutputDebugString Lib "kernel32" Alias "OutputDebugStringW" (ByVal lpOutputString As String)
 #If @Library@ Then
 Private Declare Function GetModuleHandleEx Lib "kernel32" Alias "GetModuleHandleExW" (ByVal dwFlags As Long, ByVal lpModuleName As LongPtr, phModule As LongPtr) As Long
 #End If
@@ -27,6 +32,7 @@ Private Declare Function GetModuleHandleEx Lib "kernel32" Alias "GetModuleHandle
 
 Public Const Comments               As String = "@Comments@"
 Public Const CompanyName            As String = "@CompanyName@"
+Public Const FileDescription        As String = "@FileDescription@"
 Public Const LegalCopyright         As String = "@LegalCopyright@"
 Public Const Major                  As Integer = @Major@
 Public Const Minor                  As Integer = @Minor@
@@ -36,6 +42,11 @@ Public Const Revision               As Integer = @Revision@
 Private Const STR_FILE              As String = "@File@"
 Private Const STR_TITLE             As String = "@Title@"
 Private Const LNG_MAX_PATH          As Long = 32768
+
+Private m_hMutex                    As LongPtr
+Private m_bPrevious                 As Boolean
+Private m_bHidden                   As Boolean
+Private m_sHelpFile                 As String
 
 '=========================================================================
 ' Properties
@@ -72,9 +83,44 @@ Public Property Get hInstance() As LongPtr
 #End If
 End Property
 
+'--- another copy of the program that also uses this property
+Public Property Get PrevInstance() As Boolean
+    If m_hMutex = 0 Then
+        m_hMutex = CreateMutex(0, 0, "VeryBasic:" & Replace(LCase$(pvGetFile()), "\", "/"))
+        m_bPrevious = (Err.LastDllError = ERROR_ALREADY_EXISTS)
+    End If
+    PrevInstance = m_bPrevious
+End Property
+
+'--- only the old versions of Windows had a list of tasks
+Public Property Get TaskVisible() As Boolean
+    TaskVisible = Not m_bHidden
+End Property
+
+Public Property Let TaskVisible(ByVal bValue As Boolean)
+    m_bHidden = Not bValue
+End Property
+
+Public Property Get HelpFile() As String
+    HelpFile = m_sHelpFile
+End Property
+
+Public Property Let HelpFile(ByVal sValue As String)
+    m_sHelpFile = sValue
+End Property
+
+Public Property Get ThreadID() As Long
+    ThreadID = GetCurrentThreadId()
+End Property
+
 '=========================================================================
 ' Functions
 '=========================================================================
+
+'--- a debugger shows the text
+Public Sub LogEvent(ByVal LogBuffer As String, Optional ByVal EventType As Variant)
+    OutputDebugString LogBuffer & vbCrLf
+End Sub
 
 Private Function pvGetFile() As String
     pvGetFile = STR_FILE

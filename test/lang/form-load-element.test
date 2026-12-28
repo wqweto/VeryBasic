@@ -1,0 +1,19 @@
+args: run form-load-element.veb
+self: no
+leaks: no
+--- output
+Change 1 run
+changed 2
+run 1500 255 False 5 txtItem
+Menu False
+1 5 3 7
+each 1
+each 3
+each 5
+Load 1: 360 Object already loaded
+Unload 1: 362 Can't unload controls created at design time
+Unload 4: 340 Control array element doesn't exist
+Load -1: 341 Invalid control array index
+Change 5 event
+1 3 2 6
+0 1 2 True

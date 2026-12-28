@@ -66,6 +66,67 @@ End Enum
 Public Enum ClipBoardConstants
     vbCFText = 1
     vbCFBitmap = 2
+    vbCFMetafile = 3
+    vbCFDIB = 8
+    vbCFPalette = 9
+    vbCFEMetafile = 14
+    vbCFFiles = 15
+    vbCFLink = &HFFFFBF00
+    vbCFRTF = &HFFFFBF01
+End Enum
+
+Public Enum AsyncReadConstants
+    vbAsyncReadSynchronousDownload = 1
+    vbAsyncReadOfflineOperation = 8
+    vbAsyncReadForceUpdate = 16
+    vbAsyncReadResynchronize = 512
+    vbAsyncReadGetFromCacheIfNetFail = 524288
+End Enum
+
+Public Enum AsyncStatusCodeConstants
+    vbAsyncStatusCodeError = 0
+    vbAsyncStatusCodeFindingResource = 1
+    vbAsyncStatusCodeConnecting = 2
+    vbAsyncStatusCodeRedirecting = 3
+    vbAsyncStatusCodeBeginDownloadData = 4
+    vbAsyncStatusCodeDownloadingData = 5
+    vbAsyncStatusCodeEndDownloadData = 6
+    vbAsyncStatusCodeSendingRequest = 11
+End Enum
+
+Public Enum AsyncTypeConstants
+    vbAsyncTypePicture = 0
+    vbAsyncTypeFile = 1
+    vbAsyncTypeByteArray = 2
+End Enum
+
+Public Enum ListBoxConstants
+    vbListBoxStandard = 0
+    vbListBoxCheckbox = 1
+End Enum
+
+Public Enum MultiSelectConstants
+    vbMultiSelectNone = 0
+    vbMultiSelectSimple = 1
+    vbMultiSelectExtended = 2
+End Enum
+
+Public Enum OLEDragConstants
+    vbOLEDragManual = 0
+    vbOLEDragAutomatic = 1
+End Enum
+
+Public Enum OLEDropConstants
+    vbOLEDropNone = 0
+    vbOLEDropManual = 1
+    vbOLEDropAutomatic = 2
+End Enum
+
+Public Enum OLEDropEffectConstants
+    vbDropEffectNone = 0
+    vbDropEffectCopy = 1
+    vbDropEffectMove = 2
+    vbDropEffectScroll = &H80000000
 End Enum
 
 Public Enum ComboBoxConstants
@@ -477,6 +538,7 @@ Private Const WM_MBUTTONDOWN                As Long = &H207
 Private Const WM_MBUTTONUP                  As Long = &H208
 Private Const WM_MBUTTONDBLCLK              As Long = &H209
 Private Const WM_CAPTURECHANGED             As Long = &H215
+Private Const WM_DROPFILES                  As Long = &H233
 '--- parts of a window
 Private Const HTCLIENT                      As Long = 1
 '--- mouse keys
@@ -579,7 +641,10 @@ Private Const CB_SETTOPINDEX                As Long = &H15C
 Private Const LBS_NOTIFY                    As Long = &H1
 Private Const LBS_SORT                      As Long = &H2
 Private Const LBS_MULTIPLESEL               As Long = &H8
+Private Const LBS_OWNERDRAWFIXED            As Long = &H10
+Private Const LBS_HASSTRINGS                As Long = &H40
 Private Const LBS_NOINTEGRALHEIGHT          As Long = &H100
+Private Const LBS_MULTICOLUMN               As Long = &H200
 Private Const LBS_EXTENDEDSEL               As Long = &H800
 Private Const LBN_SELCHANGE                 As Long = 1
 Private Const LBN_DBLCLK                    As Long = 2
@@ -596,9 +661,11 @@ Private Const LB_GETTEXTLEN                 As Long = &H18A
 Private Const LB_GETCOUNT                   As Long = &H18B
 Private Const LB_GETTOPINDEX                As Long = &H18E
 Private Const LB_GETSELCOUNT                As Long = &H190
+Private Const LB_SETCOLUMNWIDTH             As Long = &H195
 Private Const LB_SETTOPINDEX                As Long = &H197
 Private Const LB_GETITEMDATA                As Long = &H199
 Private Const LB_SETITEMDATA                As Long = &H19A
+Private Const LB_ITEMFROMPOINT              As Long = &H1A9
 '--- scroll bars
 Private Const SBS_VERT                      As Long = 1
 Private Const SB_CTL                        As Long = 2
@@ -618,7 +685,20 @@ Private Const SIF_TRACKPOS                  As Long = &H10
 Private Const FW_BOLD                       As Long = 700
 '--- memory and the clipboard
 Private Const GMEM_MOVEABLE                 As Long = 2
+Private Const CF_BITMAP                     As Long = 2
 Private Const CF_UNICODETEXT                As Long = 13
+Private Const CF_HDROP                      As Long = 15
+'--- files
+Private Const FILE_ATTRIBUTE_READONLY       As Long = &H1
+Private Const FILE_ATTRIBUTE_HIDDEN         As Long = &H2
+Private Const FILE_ATTRIBUTE_SYSTEM         As Long = &H4
+Private Const FILE_ATTRIBUTE_DIRECTORY      As Long = &H10
+Private Const FILE_ATTRIBUTE_ARCHIVE        As Long = &H20
+'--- check boxes of DrawFrameControl
+Private Const DFC_BUTTON                    As Long = 4
+Private Const DFCS_BUTTONCHECK              As Long = 0
+Private Const DFCS_CHECKED                  As Long = &H400
+Private Const DFCS_FLAT                     As Long = &H4000
 
 Private Declare Function AdjustWindowRectEx Lib "user32" (lpRect As RECT, ByVal dwStyle As Long, ByVal bMenu As Long, ByVal dwExStyle As Long) As Long
 Private Declare Function AppendMenu Lib "user32" Alias "AppendMenuW" (ByVal hMenu As LongPtr, ByVal uFlags As Long, ByVal uIDNewItem As LongPtr, ByVal lpNewItem As String) As Long
@@ -628,6 +708,7 @@ Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X A
 Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CloseClipboard Lib "user32" () As Long
+Private Declare Function CopyImage Lib "user32" (ByVal hImage As LongPtr, ByVal uType As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
@@ -647,8 +728,13 @@ Private Declare Function DestroyMenu Lib "user32" (ByVal hMenu As LongPtr) As Lo
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal lCallConv As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgVt As Any, prgpVarg As Any, pvargResult As Variant) As Long
 Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (lpMsg As MSG) As LongPtr
+Private Declare Sub DragAcceptFiles Lib "shell32" (ByVal hWnd As LongPtr, ByVal fAccept As Long)
+Private Declare Sub DragFinish Lib "shell32" (ByVal hDrop As LongPtr)
+Private Declare Function DragQueryFile Lib "shell32" Alias "DragQueryFileW" (ByVal hDrop As LongPtr, ByVal iFile As Long, ByVal lpszFile As LongPtr, ByVal cch As Long) As Long
+Private Declare Function DragQueryPoint Lib "shell32" (ByVal hDrop As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function DrawEdge Lib "user32" (ByVal hDC As LongPtr, qrc As RECT, ByVal edge As Long, ByVal grfFlags As Long) As Long
 Private Declare Function DrawFocusRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT) As Long
+Private Declare Function DrawFrameControl Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal uType As Long, ByVal uState As Long) As Long
 Private Declare Function DrawIconEx Lib "user32" (ByVal hDC As LongPtr, ByVal xLeft As Long, ByVal yTop As Long, ByVal hIcon As LongPtr, ByVal cxWidth As Long, ByVal cyWidth As Long, ByVal istepIfAniCur As Long, ByVal hbrFlickerFreeDraw As LongPtr, ByVal diFlags As Long) As Long
 Private Declare Function DrawMenuBar Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DrawText Lib "user32" Alias "DrawTextW" (ByVal hDC As LongPtr, ByVal lpStr As String, ByVal nCount As Long, lpRect As RECT, ByVal wFormat As Long) As Long
@@ -656,15 +742,22 @@ Private Declare Function Ellipse Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As 
 Private Declare Function EmptyClipboard Lib "user32" () As Long
 Private Declare Function EnableWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal fEnable As Long) As Long
 Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
+Private Declare Function EnumFontFamilies Lib "gdi32" Alias "EnumFontFamiliesW" (ByVal hDC As LongPtr, ByVal lpszFamily As LongPtr, ByVal lpEnumFontFamProc As LongPtr, ByVal lParam As LongPtr) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
+Private Declare Function FindClose Lib "kernel32" (ByVal hFindFile As LongPtr) As Long
+Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (ByVal lpFileName As String, lpFindFileData As WIN32_FIND_DATA) As LongPtr
+Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, lpFindFileData As WIN32_FIND_DATA) As Long
 Private Declare Function GetActiveWindow Lib "user32" () As LongPtr
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetClipboardData Lib "user32" (ByVal wFormat As Long) As LongPtr
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As String) As Long
 Private Declare Function GetFocus Lib "user32" () As LongPtr
+Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As String, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetLogicalDrives Lib "kernel32" () As Long
 Private Declare Function GetMenuItemCount Lib "user32" (ByVal hMenu As LongPtr) As Long
 Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
@@ -673,6 +766,7 @@ Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As Lo
 Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetSystemMetrics Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetVolumeInformation Lib "kernel32" Alias "GetVolumeInformationW" (ByVal lpRootPathName As String, ByVal lpVolumeNameBuffer As LongPtr, ByVal nVolumeNameSize As Long, ByVal lpVolumeSerialNumber As LongPtr, ByVal lpMaximumComponentLength As LongPtr, ByVal lpFileSystemFlags As LongPtr, ByVal lpFileSystemNameBuffer As LongPtr, ByVal nFileSystemNameSize As Long) As Long
 #If Win64 Then
 Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongPtrW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
 #Else
@@ -686,6 +780,7 @@ Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As Lo
 Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
 Private Declare Sub InitCommonControls Lib "comctl32" ()
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As Any, ByVal bErase As Long) As Long
+Private Declare Function IsClipboardFormatAvailable Lib "user32" (ByVal wFormat As Long) As Long
 Private Declare Function IsIconic Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function IsChild Lib "user32" (ByVal hWndParent As LongPtr, ByVal hWnd As LongPtr) As Long
 Private Declare Function IsWindowVisible Lib "user32" (ByVal hWnd As LongPtr) As Long
@@ -737,6 +832,7 @@ Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function TransparentBlt Lib "gdi32" Alias "GdiTransparentBlt" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal crTransparent As Long) As Long
 Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As String, ByVal hInstance As LongPtr) As Long
 Private Declare Function UpdateWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function URLDownloadToCacheFile Lib "urlmon" Alias "URLDownloadToCacheFileW" (ByVal lpUnkCaller As LongPtr, ByVal szURL As String, ByVal szFileName As LongPtr, ByVal cchFileName As Long, ByVal dwReserved As Long, ByVal pBSC As LongPtr) As Long
 
 Private Type RECT
     Left                As Long
@@ -805,6 +901,13 @@ Private Type DRAWITEMSTRUCT
     itemData            As LongPtr
 End Type
 
+'--- the name and the short name are together
+Private Type WIN32_FIND_DATA
+    Attributes          As Long
+    Skipped(0 To 9)     As Long
+    FileName(0 To 273)  As Integer
+End Type
+
 Private Type WNDCLASS
     Style               As Long
     WndProc             As LongPtr
@@ -836,6 +939,9 @@ Private Const ERR_INVALID_CALL      As Long = 5
 Private Const ERR_SEPARATOR         As Long = 59
 Private Const ERR_NO_INDEX          As Long = 340
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
+Private Const ERR_PATH_NOT_FOUND    As Long = 76
+Private Const ERR_NO_DEVICE         As Long = 68
+Private Const ERR_DESIGN_TIME       As Long = 362
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
@@ -865,6 +971,7 @@ Private m_oCreating                 As ControlBase
 Private m_hParking                  As LongPtr
 Private m_lDpi                      As Long
 Private m_cFonts                    As Collection
+Private m_cFontNames                As Collection
 Private m_oScreen                   As ScreenObject
 Private m_oClipboard                As ClipboardObject
 Private m_cForms                    As Collection
@@ -906,13 +1013,118 @@ End Property
 ' Functions
 '=========================================================================
 
-'--- without showing it
-Public Sub Load(ByVal oForm As Form)
+'--- without showing it. The compiler calls LoadElement for an element of a control array
+Public Sub Load(ByVal oObject As Object)
+    Dim oForm           As Form
+
+    Set oForm = oObject
     oForm.frLoad
 End Sub
 
-Public Sub Unload(ByVal oForm As Form)
-    oForm.frUnload vbFormCode
+Public Sub Unload(ByVal oObject As Object)
+    Dim oForm           As Form
+
+    If TypeOf oObject Is Form Then
+        Set oForm = oObject
+        oForm.frUnload vbFormCode
+    Else
+        UnloadElement oObject
+    End If
+End Sub
+
+'--- a new control with the properties of the first one in its array
+Public Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal lIndex As Long)
+    Dim oFrom           As ControlBase
+    Dim oBase           As ControlBase
+
+    Set oFrom = oFirst
+    Set oBase = oControl
+    oFrom.frTop.frLoadElement oFrom, oControl, lIndex
+    pvCopyProperties oFirst, oControl
+    oBase.frRaiseStart
+    If oFrom.frIsReady Then
+        oBase.frShowElement
+    End If
+End Sub
+
+Public Sub UnloadElement(ByVal oControl As Object)
+    Dim oBase           As ControlBase
+
+    If oControl Is Nothing Then
+        On Error GoTo 0
+        Err.Raise ERR_NO_INDEX, , "Control array element doesn't exist"
+    End If
+    Set oBase = oControl
+    If Not oBase.frIsElement Then
+        On Error GoTo 0
+        Err.Raise ERR_DESIGN_TIME, , "Can't unload controls created at design time"
+    End If
+    '--- an event of the control can still be running
+    If m_lDepth > 0 Then
+        If m_cUnloaded Is Nothing Then
+            Set m_cUnloaded = New Collection
+        End If
+        m_cUnloaded.Add oControl
+    End If
+    oBase.Visible = False
+    oBase.frTop.frUnloadElement oBase
+End Sub
+
+'--- those of the class itself, ControlBase copies the common ones. The ones with * are objects
+Private Sub pvCopyProperties(oFrom As Object, oTo As Object)
+    Dim sNames          As String
+    Dim vName           As Variant
+    Dim oFromUser       As UserControl
+    Dim oToUser         As UserControl
+
+    Select Case TypeName(oFrom)
+    Case "PictureBox"
+        sNames = "*Picture AutoSize AutoRedraw ScaleMode DrawWidth DrawMode DrawStyle FillColor FillStyle FontTransparent"
+    Case "Frame"
+        sNames = "Caption"
+    Case "Label"
+        sNames = "Alignment AutoSize WordWrap BackStyle UseMnemonic Caption"
+    Case "Image"
+        sNames = "Stretch *Picture"
+    Case "Line"
+        sNames = "X1 Y1 X2 Y2 BorderColor BorderWidth DrawMode"
+    Case "Shape"
+        sNames = "Shape BackStyle BorderColor BorderWidth FillColor FillStyle DrawMode"
+    Case "Timer"
+        sNames = "Interval"
+    Case "Menu"
+        sNames = "Caption Checked"
+    Case "CommandButton"
+        sNames = "Style *Picture *DownPicture *DisabledPicture MaskColor UseMaskColor Caption"
+    Case "CheckBox", "OptionButton"
+        sNames = "Style *Picture *DownPicture *DisabledPicture MaskColor UseMaskColor Alignment Caption"
+    Case "TextBox"
+        sNames = "MultiLine ScrollBars MaxLength Alignment Locked PasswordChar HideSelection Text"
+    Case "ComboBox"
+        sNames = "Style Sorted"
+    Case "ListBox"
+        sNames = "Sorted MultiSelect"
+    Case "HScrollBar", "VScrollBar"
+        sNames = "Min Max SmallChange LargeChange Value"
+    Case "ProgressBar"
+        sNames = "Min Max Value"
+    Case "Slider"
+        sNames = "Min Max SmallChange LargeChange Orientation TickStyle TickFrequency Value"
+    End Select
+    For Each vName In Split(sNames, " ")
+        If Left$(vName, 1) = "*" Then
+            If Not CallByName(oFrom, Mid$(vName, 2), VbGet) Is Nothing Then
+                CallByName oTo, Mid$(vName, 2), VbSet, CallByName(oFrom, Mid$(vName, 2), VbGet)
+            End If
+        Else
+            CallByName oTo, vName, VbLet, CallByName(oFrom, vName, VbGet)
+        End If
+    Next
+    If TypeOf oFrom Is UserControl Then
+        Set oFromUser = oFrom
+        Set oToUser = oTo
+        oToUser.frCopy oFromUser
+    End If
 End Sub
 
 '--- handles messages until the last form is unloaded
@@ -1105,6 +1317,74 @@ Private Sub pvInitClass()
         Err.Raise vbObjectError, , "Cannot register the window class"
     End If
 End Sub
+
+'--- the names of the files, or of the folders, in a folder
+Private Function pvListFolder(sFolder As String, sPattern As String, ByVal bFolders As Boolean, ByVal lHidden As Long) As Collection
+    Dim uFind           As WIN32_FIND_DATA
+    Dim hFind           As LongPtr
+    Dim sName           As String
+
+    Set pvListFolder = New Collection
+    hFind = FindFirstFile(pvAddSlash(sFolder) & sPattern, uFind)
+    If hFind = -1 Then
+        Exit Function
+    End If
+    Do
+        sName = String$(lstrlen(VarPtr(uFind.FileName(0))), 0)
+        Call CopyMemory(ByVal StrPtr(sName), uFind.FileName(0), LenB(sName))
+        If ((uFind.Attributes And FILE_ATTRIBUTE_DIRECTORY) <> 0) = bFolders And (uFind.Attributes And lHidden) = 0 Then
+            If sName <> "." And sName <> ".." Then
+                pvListFolder.Add sName
+            End If
+        End If
+    Loop While FindNextFile(hFind, uFind) <> 0
+    Call FindClose(hFind)
+End Function
+
+Private Function pvAddSlash(sFolder As String) As String
+    pvAddSlash = sFolder & IIf(Right$(sFolder, 1) = "\", vbNullString, "\")
+End Function
+
+'--- the whole path of a folder that is there
+Private Function pvCheckFolder(sPath As String) As String
+    Dim lAttributes     As Long
+
+    pvCheckFolder = String$(1024, 0)
+    pvCheckFolder = Left$(pvCheckFolder, GetFullPathName(IIf(sPath Like "[A-Za-z]:", sPath & ".", sPath), Len(pvCheckFolder), StrPtr(pvCheckFolder), 0))
+    If Len(pvCheckFolder) > 3 And Right$(pvCheckFolder, 1) = "\" Then
+        pvCheckFolder = Left$(pvCheckFolder, Len(pvCheckFolder) - 1)
+    End If
+    lAttributes = GetFileAttributes(pvCheckFolder)
+    If LenB(pvCheckFolder) = 0 Or lAttributes = -1 Or (lAttributes And FILE_ATTRIBUTE_DIRECTORY) = 0 Then
+        On Error GoTo 0
+        Err.Raise ERR_PATH_NOT_FOUND, , "Path not found"
+    End If
+End Function
+
+'--- Windows calls it for each font, a name that starts with @ is for vertical text
+Private Function pvAddFontName(ByVal lpFont As LongPtr, ByVal lpMetrics As LongPtr, ByVal lType As Long, ByVal lParam As LongPtr) As Long
+    Const LNG_NAME_OFFSET As Long = 28
+    Dim sName           As String
+
+    sName = String$(lstrlen(lpFont + LNG_NAME_OFFSET), 0)
+    Call CopyMemory(ByVal StrPtr(sName), ByVal lpFont + LNG_NAME_OFFSET, LenB(sName))
+    If Left$(sName, 1) <> "@" Then
+        m_cFontNames.Add sName
+    End If
+    pvAddFontName = 1
+End Function
+
+Private Function pvGetFontNames() As Collection
+    Dim hDC             As LongPtr
+
+    If m_cFontNames Is Nothing Then
+        Set m_cFontNames = New Collection
+        hDC = GetDC(0)
+        Call EnumFontFamilies(hDC, 0, pvGetAddress(AddressOf pvAddFontName), 0)
+        Call ReleaseDC(0, hDC)
+    End If
+    Set pvGetFontNames = m_cFontNames
+End Function
 
 '--- a hidden window for controls that need theirs before the one of their container is there
 Private Function pvGetParking() As LongPtr
@@ -1415,6 +1695,7 @@ Public Class ControlBase
     Public Event MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
     Public Event MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+    Public Event OLEDragDrop(Data As DataObject, Effect As Long, Button As Integer, Shift As Integer, X As Single, Y As Single)
 
     '--- the class and styles of the window that is going to be created
     Public Event BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
@@ -1458,6 +1739,10 @@ Public Class ControlBase
     Private m_oCapture                  As ControlBase
     Private m_sName                     As String
     Private m_lIndex                    As Long
+    Private m_bIsElement                As Boolean
+    Private m_bIsDefault                As Boolean
+    Private m_eDropMode                 As OLEDropConstants
+    Private m_eDragMode                 As OLEDragConstants
     Private m_sTag                      As String
     Private m_sToolTip                  As String
     '--- in pixels of the container
@@ -1741,6 +2026,31 @@ Public Class ControlBase
         Set m_oMouseIcon = oValue
     End Property
 
+    Public Property Let MouseIcon(ByVal oValue As StdPicture)
+        Set MouseIcon = oValue
+    End Property
+
+    '--- only files from other programs can be dropped
+    Public Property Get OLEDropMode() As OLEDropConstants
+        OLEDropMode = m_eDropMode
+    End Property
+
+    Public Property Let OLEDropMode(ByVal eValue As OLEDropConstants)
+        m_eDropMode = eValue
+        If m_hWnd <> 0 Then
+            Call DragAcceptFiles(m_hWnd, Abs(eValue <> vbOLEDropNone))
+        End If
+    End Property
+
+    '--- nothing can be dragged out
+    Public Property Get OLEDragMode() As OLEDragConstants
+        OLEDragMode = m_eDragMode
+    End Property
+
+    Public Property Let OLEDragMode(ByVal eValue As OLEDragConstants)
+        m_eDragMode = eValue
+    End Property
+
     '--- the side of the container where the control is
     Public Property Get Align() As AlignConstants
         Align = m_eAlign
@@ -1767,6 +2077,15 @@ Public Class ControlBase
         Use
         Set m_oFont = pvCopyFont(oValue)
         pvChangeFont
+    End Property
+
+    '--- a text is the name of a font
+    Public Property Let Font(ByVal vValue As Variant)
+        If IsObject(vValue) Then
+            Set Font = vValue
+        Else
+            Font.Name = vValue
+        End If
     End Property
 
     Public Property Get FontName() As String
@@ -1834,6 +2153,63 @@ Public Class ControlBase
         oBase.frAttach oControl, sName, Index, Me, oParent, m_oControls.Count
         oParent.frAddChild oBase
         m_oControls.frAdd oControl
+    End Sub
+
+    '--- a new element of a control array, next to oFrom and behind the other controls
+    Friend Sub frLoadElement(oFrom As ControlBase, oControl As Object, ByVal lIndex As Long)
+        Dim oBase           As ControlBase
+
+        Set oBase = oControl
+        oBase.frAttach oControl, oFrom.Name, lIndex, Me, oFrom.frContainer, m_oControls.Count
+        oBase.frCopyFrom oFrom
+        oFrom.frContainer.frAddChild oBase
+        m_oControls.frAdd oControl
+    End Sub
+
+    Friend Sub frUnloadElement(oControl As ControlBase)
+        If Not oControl.frContainer Is Nothing Then
+            oControl.frContainer.frRemoveChild oControl
+        End If
+        m_oControls.frRemove oControl
+        oControl.frClear
+    End Sub
+
+    Friend Property Get frIsElement() As Boolean
+        frIsElement = m_bIsElement
+    End Property
+
+    Friend Sub frCopyFrom(oFrom As ControlBase)
+        m_bIsElement = True
+        m_bVisible = False
+        m_dblLeft = oFrom.frLeft
+        m_dblTop = oFrom.frTopEdge
+        m_dblWidth = oFrom.frWidth
+        m_dblHeight = oFrom.frHeight
+        m_bEnabled = oFrom.Enabled
+        m_bTabStop = oFrom.TabStop
+        m_clrBack = oFrom.BackColor
+        m_clrFore = oFrom.ForeColor
+        m_lBorderStyle = oFrom.BorderStyle
+        m_lAppearance = oFrom.Appearance
+        m_ePointer = oFrom.MousePointer
+        Set m_oMouseIcon = oFrom.MouseIcon
+        m_sTag = oFrom.Tag
+        m_sToolTip = oFrom.ToolTipText
+        If oFrom.frKind <> ucsCtkHidden Then
+            Set m_oFont = pvCopyFont(oFrom.Font)
+        End If
+    End Sub
+
+    '--- its window is behind the others
+    Friend Sub frShowElement()
+        If m_oContainer.frHasWindow() Then
+            frCreateWindow m_oContainer.hWnd
+        Else
+            frCreateWindow 0
+        End If
+        If m_hWnd <> 0 Then
+            Call SetWindowPos(m_hWnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE)
+        End If
     End Sub
 
     '--- in the scale of the container
@@ -1996,6 +2372,14 @@ Public Class ControlBase
             m_lSlot = pvAddSlot(Me)
         End If
         frSlot = m_lSlot
+    End Property
+
+    Friend Property Get frIsDefault() As Boolean
+        frIsDefault = m_bIsDefault
+    End Property
+
+    Friend Property Let frIsDefault(ByVal bValue As Boolean)
+        m_bIsDefault = bValue
     End Property
 
     Friend Property Get frIsReady() As Boolean
@@ -2385,6 +2769,9 @@ Public Class ControlBase
         If Not m_bEnabled Then
             Call EnableWindow(m_hWnd, 0)
         End If
+        If m_eDropMode <> vbOLEDropNone Then
+            Call DragAcceptFiles(m_hWnd, 1)
+        End If
         RaiseEvent BaseReady
         m_bReady = True
         frCreateChildren
@@ -2435,6 +2822,9 @@ Public Class ControlBase
             End If
         Case WM_CAPTURECHANGED
             Set m_oCapture = Nothing
+        Case WM_DROPFILES
+            pvHandleDrop wParam
+            bHandled = True
         Case WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP, WM_CHAR, WM_SYSCHAR
             bHandled = pvHandleKey(wMsg, wParam)
         Case WM_SETFOCUS, WM_KILLFOCUS
@@ -2476,6 +2866,17 @@ Public Class ControlBase
             m_bReady = False
         End If
     End Function
+
+    Private Sub pvHandleDrop(ByVal hDrop As LongPtr)
+        Dim oData           As DataObject
+        Dim uPoint          As POINTAPI
+
+        Set oData = New DataObject
+        oData.frReadFiles hDrop
+        Call DragQueryPoint(hDrop, uPoint)
+        Call DragFinish(hDrop)
+        RaiseEvent OLEDragDrop(oData, vbDropEffectCopy, 0, pvGetShift(), frToUnitsX(uPoint.X), frToUnitsY(uPoint.Y))
+    End Sub
 
     '--- what Windows tells the container goes to the control
     Private Function pvReflectMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, lResult As LongPtr) As Boolean
@@ -3020,6 +3421,19 @@ Public Class ControlsCollection
         m_cItems.Add oControl
     End Sub
 
+    Friend Sub frRemove(oControl As ControlBase)
+        Dim oElem           As ControlBase
+        Dim lIdx            As Long
+
+        For Each oElem In m_cItems
+            lIdx = lIdx + 1
+            If oElem Is oControl Then
+                m_cItems.Remove lIdx
+                Exit For
+            End If
+        Next
+    End Sub
+
     Friend Sub frClear()
         Set m_cItems = New Collection
     End Sub
@@ -3118,6 +3532,10 @@ Public Class Surface
             pvClearMemory
         End If
         Base.frChange
+    End Property
+
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
     End Property
 
     '--- a copy of what is kept with AutoRedraw
@@ -3926,6 +4344,10 @@ Public Class Form
         pvSetIcon
     End Property
 
+    Public Property Let Icon(ByVal oValue As StdPicture)
+        Set Icon = oValue
+    End Property
+
     Public Property Get WindowState() As FormWindowStateConstants
         Surface.Use
         WindowState = m_eWindowState
@@ -4424,6 +4846,7 @@ Public Class Form
         Dim oControl        As ControlBase
         Dim oOwner          As Object
         Dim bNext           As Boolean
+        Dim oUser           As UserControl
 
         Set cStops = New Collection
         pvBase.frAddStops cStops, True
@@ -4432,6 +4855,16 @@ Public Class Form
             If bNext Then
                 If oControl.frCanFocus() Then
                     oControl.SetFocus
+                    Exit For
+                End If
+            ElseIf TypeOf oOwner Is UserControl Then
+                Set oUser = oOwner
+                If InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) > 0 And oControl.Visible And oControl.Enabled Then
+                    pvUseMnemonic = True
+                    If oControl.frCanFocus() Then
+                        oControl.SetFocus
+                    End If
+                    oUser.frPressAccessKey Asc(sLetter)
                     Exit For
                 End If
             ElseIf TypeOf oOwner Is Label Or TypeOf oOwner Is Frame Or TypeOf oOwner Is CommandButton Or TypeOf oOwner Is CheckBox Or TypeOf oOwner Is OptionButton Then
@@ -4456,6 +4889,8 @@ Public Class Form
         Dim oOwner          As Object
         Dim vElem           As Variant
         Dim oButton         As CommandButton
+        Dim oUser           As UserControl
+        Dim oElem           As ControlBase
 
         Set oOwner = oControl.frGetOwner()
         Select Case nKey
@@ -4487,6 +4922,14 @@ Public Class Form
                     Set oButton = vElem
                     If oButton.Enabled And oButton.Visible And IIf(nKey = vbKeyReturn, oButton.Default, oButton.Cancel) Then
                         oButton.frClick
+                        pvMoveFocus = True
+                        Exit For
+                    End If
+                ElseIf TypeOf vElem Is UserControl Then
+                    Set oUser = vElem
+                    Set oElem = vElem
+                    If oElem.Enabled And oElem.Visible And IIf(nKey = vbKeyReturn, oUser.Default, oUser.Cancel) Then
+                        oUser.frPressAccessKey nKey
                         pvMoveFocus = True
                         Exit For
                     End If
@@ -4772,6 +5215,21 @@ Public Class ScreenObject
         Set m_oMouseIcon = oValue
     End Property
 
+    Public Property Let MouseIcon(ByVal oValue As StdPicture)
+        Set MouseIcon = oValue
+    End Property
+
+    Public Property Get FontCount() As Integer
+        FontCount = pvGetFontNames().Count
+    End Property
+
+    '--- numbers start from 0
+    Public Property Get Fonts(ByVal Index As Integer) As String
+        If Index >= 0 And Index < pvGetFontNames().Count Then
+            Fonts = pvGetFontNames().Item(Index + 1)
+        End If
+    End Property
+
     Public Property Get TwipsPerPixelX() As Single
         TwipsPerPixelX = LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
@@ -4820,6 +5278,31 @@ Public Class ClipboardObject
         End If
     End Sub
 
+    Public Function GetFormat(ByVal Format As Integer) As Boolean
+        GetFormat = (IsClipboardFormatAvailable(Format) <> 0)
+    End Function
+
+    '--- only bitmaps
+    Public Function GetData(Optional ByVal Format As Variant) As StdPicture
+        Dim hBitmap         As LongPtr
+
+        If OpenClipboard(pvGetParking()) <> 0 Then
+            hBitmap = GetClipboardData(CF_BITMAP)
+            If hBitmap <> 0 Then
+                Set GetData = pvCreateBitmapPicture(CopyImage(hBitmap, 0, 0, 0, 0))
+            End If
+            Call CloseClipboard
+        End If
+    End Function
+
+    Public Sub SetData(ByVal Picture As StdPicture, Optional ByVal Format As Variant)
+        If OpenClipboard(pvGetParking()) <> 0 Then
+            Call EmptyClipboard
+            Call SetClipboardData(CF_BITMAP, CopyImage(Picture.Handle, 0, 0, 0, 0))
+            Call CloseClipboard
+        End If
+    End Sub
+
     Public Function GetText(Optional ByVal Format As ClipBoardConstants = vbCFText) As String
         Dim hMemory         As LongPtr
         Dim lpText          As LongPtr
@@ -4849,6 +5332,237 @@ Public Class ClipboardObject
             Call GlobalUnlock(hMemory)
             Call SetClipboardData(CF_UNICODETEXT, hMemory)
             Call CloseClipboard
+        End If
+    End Sub
+End Class
+
+'--- the paths in a DataObject, numbers start from 1
+Public Class DataObjectFiles
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get Item(ByVal Index As Long) As String
+        Attribute Item.VB_UserMemId = 0
+        Item = m_cItems.Item(Index)
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Add(ByVal FileName As String, Optional ByVal Index As Variant)
+        If IsMissing(Index) Then
+            m_cItems.Add FileName
+        Else
+            m_cItems.Add FileName, Before:=Index
+        End If
+    End Sub
+
+    Public Sub Remove(ByVal Index As Variant)
+        m_cItems.Remove Index
+    End Sub
+
+    Public Sub Clear()
+        Set m_cItems = New Collection
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class
+
+'--- what is dropped on a control
+Public Class DataObject
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_oFiles                    As DataObjectFiles
+    Private m_cFormats                  As Collection
+    Private m_cData                     As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Files() As DataObjectFiles
+        Set Files = m_oFiles
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Clear()
+        Set m_oFiles = New DataObjectFiles
+        Set m_cFormats = New Collection
+        Set m_cData = New Collection
+    End Sub
+
+    Public Function GetFormat(ByVal Format As Integer) As Boolean
+        GetFormat = (Format = vbCFFiles And m_oFiles.Count > 0) Or pvFind(Format) > 0
+    End Function
+
+    Public Function GetData(ByVal Format As Integer) As Variant
+        If pvFind(Format) = 0 Then
+            On Error GoTo 0
+            Err.Raise 461, , "Specified format doesn't match format of data"
+        End If
+        GetData = m_cData.Item(pvFind(Format))
+    End Function
+
+    Public Sub SetData(Optional ByVal Value As Variant, Optional ByVal Format As Variant)
+        If IsMissing(Format) Then
+            Format = vbCFText
+        End If
+        If pvFind(CInt(Format)) > 0 Then
+            m_cData.Remove pvFind(CInt(Format))
+            m_cFormats.Remove pvFind(CInt(Format))
+        End If
+        m_cFormats.Add CInt(Format)
+        m_cData.Add Value
+    End Sub
+
+    Friend Sub frReadFiles(ByVal hDrop As LongPtr)
+        Dim lIdx            As Long
+        Dim sFile           As String
+
+        For lIdx = 0 To DragQueryFile(hDrop, -1, 0, 0) - 1
+            sFile = String$(DragQueryFile(hDrop, lIdx, 0, 0), 0)
+            Call DragQueryFile(hDrop, lIdx, StrPtr(sFile), Len(sFile) + 1)
+            m_oFiles.Add sFile
+        Next
+    End Sub
+
+    Private Function pvFind(ByVal nFormat As Integer) As Long
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+
+        For Each vElem In m_cFormats
+            lIdx = lIdx + 1
+            If vElem = nFormat Then
+                pvFind = lIdx
+                Exit For
+            End If
+        Next
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Clear
+    End Sub
+End Class
+
+'--- what UserControl.AsyncRead has read
+Public Class AsyncProperty
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_sName                     As String
+    Private m_sTarget                   As String
+    Private m_eType                     As AsyncTypeConstants
+    Private m_sFile                     As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get PropertyName() As String
+        PropertyName = m_sName
+    End Property
+
+    Public Property Get Target() As String
+        Target = m_sTarget
+    End Property
+
+    Public Property Get AsyncType() As AsyncTypeConstants
+        AsyncType = m_eType
+    End Property
+
+    Public Property Get BytesMax() As Long
+        BytesMax = BytesRead
+    End Property
+
+    Public Property Get BytesRead() As Long
+        If LenB(m_sFile) <> 0 Then
+            BytesRead = FileLen(m_sFile)
+        End If
+    End Property
+
+    Public Property Get Status() As String
+        Status = m_sFile
+    End Property
+
+    Public Property Get StatusCode() As AsyncStatusCodeConstants
+        StatusCode = IIf(LenB(m_sFile) = 0, vbAsyncStatusCodeError, vbAsyncStatusCodeEndDownloadData)
+    End Property
+
+    Public Property Get Value() As Variant
+        Attribute Value.VB_UserMemId = 0
+        Dim nFile           As Integer
+        Dim baData()        As Byte
+
+        If LenB(m_sFile) = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_DEVICE, , "Device unavailable"
+        End If
+        Select Case m_eType
+        Case vbAsyncTypePicture
+            Set Value = LoadPicture(m_sFile)
+        Case vbAsyncTypeFile
+            Value = m_sFile
+        Case Else
+            nFile = FreeFile
+            Open m_sFile For Binary Access Read As #nFile
+            If LOF(nFile) > 0 Then
+                ReDim baData(0 To LOF(nFile) - 1) As Byte
+                Get #nFile, , baData
+            End If
+            Close #nFile
+            Value = baData
+        End Select
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(sTarget As String, ByVal eType As AsyncTypeConstants, sName As String)
+        m_sTarget = sTarget
+        m_eType = eType
+        m_sName = sName
+    End Sub
+
+    Friend Sub frRead()
+        m_sFile = String$(1024, 0)
+        If URLDownloadToCacheFile(0, m_sTarget, StrPtr(m_sFile), Len(m_sFile), 0, 0) = 0 Then
+            m_sFile = Left$(m_sFile, InStr(m_sFile, vbNullChar) - 1)
+        Else
+            m_sFile = vbNullString
         End If
     End Sub
 End Class
@@ -4927,6 +5641,10 @@ Public Class AmbientProperties
         UserMode = True
     End Property
 
+    Public Property Get DisplayAsDefault() As Boolean
+        DisplayAsDefault = m_oControl.frIsDefault
+    End Property
+
     Public Property Get DisplayName() As String
         DisplayName = m_oControl.Name
     End Property
@@ -4969,6 +5687,10 @@ Public Class UserControl
 
     '--- the designer part makes the controls inside and sets their properties
     Public Event CreateControls()
+    Public Event AccessKeyPress(KeyAscii As Integer)
+    Public Event AmbientChanged(PropertyName As String)
+    Public Event AsyncReadComplete(AsyncProp As AsyncProperty)
+    Public Event AsyncReadProgress(AsyncProp As AsyncProperty)
     Public Event EnterFocus()
     Public Event ExitFocus()
     Public Event Initialize()
@@ -4988,6 +5710,11 @@ Public Class UserControl
     Private m_bCanGetFocus              As Boolean
     Private m_bKeyPreview               As Boolean
     Private m_bStarted                  As Boolean
+    Private m_sAccessKeys               As String
+    Private m_bDefault                  As Boolean
+    Private m_bCancel                   As Boolean
+    Private WithEvents m_oTimer         As Timer
+    Private m_cReads                    As Collection
 
     '=========================================================================
     ' Properties
@@ -5001,6 +5728,48 @@ Public Class UserControl
     '--- the control as the form sees it
     Public Property Get Extender() As Object
         Set Extender = pvBase.frGetOwner()
+    End Property
+
+    '--- the form and all controls on it
+    Public Property Get ParentControls() As ControlsCollection
+        Dim oTop            As ControlBase
+        Dim oElem           As Object
+
+        Set ParentControls = New ControlsCollection
+        Set oTop = pvBase.frTop
+        If Not oTop Is Nothing Then
+            ParentControls.frAdd oTop.frGetOwner()
+            For Each oElem In oTop.Controls
+                ParentControls.frAdd oElem
+            Next
+        End If
+    End Property
+
+    '--- the letters that give the event AccessKeyPress together with Alt
+    Public Property Get AccessKeys() As String
+        AccessKeys = m_sAccessKeys
+    End Property
+
+    Public Property Let AccessKeys(ByVal sValue As String)
+        m_sAccessKeys = sValue
+    End Property
+
+    '--- Enter and Escape give the same event
+    Public Property Get Default() As Boolean
+        Default = m_bDefault
+    End Property
+
+    Public Property Let Default(ByVal bValue As Boolean)
+        m_bDefault = bValue
+        pvBase.frIsDefault = bValue
+    End Property
+
+    Public Property Get Cancel() As Boolean
+        Cancel = m_bCancel
+    End Property
+
+    Public Property Let Cancel(ByVal bValue As Boolean)
+        m_bCancel = bValue
     End Property
 
     Public Property Get ContainerHwnd() As LongPtr
@@ -5086,6 +5855,40 @@ Public Class UserControl
         m_oBag.WriteProperty sName, Value
     End Sub
 
+    '--- the file is read when the program waits for messages
+    Public Sub AsyncRead(ByVal Target As String, ByVal AsyncType As AsyncTypeConstants, Optional ByVal PropertyName As Variant, Optional ByVal AsyncReadOptions As Variant)
+        Dim oRead           As AsyncProperty
+
+        Set oRead = New AsyncProperty
+        oRead.frInit Target, AsyncType, IIf(IsMissing(PropertyName), vbNullString, PropertyName)
+        If m_cReads Is Nothing Then
+            Set m_cReads = New Collection
+            Set m_oTimer = New Timer
+            pvBase.AddControl m_oTimer, vbNullString
+            m_oTimer.frStart
+        End If
+        m_cReads.Add oRead
+        m_oTimer.Interval = 1
+    End Sub
+
+    Public Sub CancelAsyncRead(Optional ByVal PropertyName As Variant)
+        Set m_cReads = New Collection
+    End Sub
+
+    Friend Sub frPressAccessKey(ByVal nKey As Integer)
+        RaiseEvent AccessKeyPress(nKey)
+    End Sub
+
+    '--- the properties of another one from the same class, through the code that keeps them
+    Friend Sub frCopy(oFrom As UserControl)
+        Set m_oBag = New PropertyBag
+        oFrom.frWrite m_oBag
+    End Sub
+
+    Friend Sub frWrite(oBag As PropertyBag)
+        RaiseEvent WriteProperties(oBag)
+    End Sub
+
     '--- only a designer needs it
     Public Sub PropertyChanged(Optional ByVal PropertyName As Variant)
     End Sub
@@ -5115,6 +5918,19 @@ Public Class UserControl
             End If
             RaiseEvent ReadProperties(m_oBag)
         End If
+    End Sub
+
+    Private Sub m_oTimer_Timer()
+        Dim oRead           As AsyncProperty
+
+        m_oTimer.Interval = 0
+        Do While m_cReads.Count > 0
+            Set oRead = m_cReads.Item(1)
+            m_cReads.Remove 1
+            oRead.frRead
+            RaiseEvent AsyncReadProgress(oRead)
+            RaiseEvent AsyncReadComplete(oRead)
+        Loop
     End Sub
 
     Private Sub Surface_BaseShow()
@@ -5171,6 +5987,10 @@ Public Class PictureBox
     Public Property Set Picture(ByVal oValue As StdPicture)
         Set Surface.Picture = oValue
         pvFit
+    End Property
+
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
     End Property
 
     '=========================================================================
@@ -5512,6 +6332,10 @@ Public Class Image
         Base.frChange
     End Property
 
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
+    End Property
+
     Public Property Get Stretch() As Boolean
         Stretch = m_bStretch
     End Property
@@ -5589,6 +6413,15 @@ Public Class Line
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    Public Property Get Visible() As Boolean
+        Attribute Visible.VB_UserMemId = 0
+        Visible = Base.Visible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        Base.Visible = bValue
+    End Property
 
     Public Property Get X1() As Single
         X1 = pvFromX(m_dblX1)
@@ -5882,6 +6715,15 @@ Public Class Timer
     ' Properties
     '=========================================================================
 
+    Public Property Get Enabled() As Boolean
+        Attribute Enabled.VB_UserMemId = 0
+        Enabled = Base.Enabled
+    End Property
+
+    Public Property Let Enabled(ByVal bValue As Boolean)
+        Base.Enabled = bValue
+    End Property
+
     '--- in milliseconds, 0 stops it
     Public Property Get Interval() As Long
         Base.Use
@@ -5897,6 +6739,10 @@ Public Class Timer
     '=========================================================================
     ' Methods
     '=========================================================================
+
+    Friend Sub frStart()
+        Base.frShowElement
+    End Sub
 
     '--- it has no window and uses the one of its container
     Private Sub pvUpdate()
@@ -5961,8 +6807,16 @@ Public Class Menu
     ' Properties
     '=========================================================================
 
+    Public Property Get Enabled() As Boolean
+        Attribute Enabled.VB_UserMemId = 0
+        Enabled = Base.Enabled
+    End Property
+
+    Public Property Let Enabled(ByVal bValue As Boolean)
+        Base.Enabled = bValue
+    End Property
+
     Public Property Get Caption() As String
-        Attribute Caption.VB_UserMemId = 0
         Base.Use
         Caption = m_sCaption
     End Property
@@ -6183,6 +7037,10 @@ Private Class ButtonBase
         Inner.frChange
     End Property
 
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set Picture = oValue
+    End Property
+
     Public Property Get DownPicture() As StdPicture
         Set DownPicture = m_oDownPicture
     End Property
@@ -6192,6 +7050,10 @@ Private Class ButtonBase
         Inner.frChange
     End Property
 
+    Public Property Let DownPicture(ByVal oValue As StdPicture)
+        Set DownPicture = oValue
+    End Property
+
     Public Property Get DisabledPicture() As StdPicture
         Set DisabledPicture = m_oDisabledPicture
     End Property
@@ -6199,6 +7061,10 @@ Private Class ButtonBase
     Public Property Set DisabledPicture(ByVal oValue As StdPicture)
         Set m_oDisabledPicture = oValue
         Inner.frChange
+    End Property
+
+    Public Property Let DisabledPicture(ByVal oValue As StdPicture)
+        Set DisabledPicture = oValue
     End Property
 
     '--- this color of a bitmap is not drawn
@@ -6393,7 +7259,6 @@ Public Class CommandButton
     '=========================================================================
 
     Public Property Get Caption() As String
-        Attribute Caption.VB_UserMemId = 0
         Base.Use
         Caption = m_sCaption
     End Property
@@ -6423,6 +7288,7 @@ Public Class CommandButton
     End Property
 
     Public Property Get Value() As Boolean
+        Attribute Value.VB_UserMemId = 0
         Value = False
     End Property
 
@@ -7248,6 +8114,13 @@ End Class
 
 Public Class ListBox
     '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event ItemCheck(Item As Integer)
+    Public Event Scroll()
+
+    '=========================================================================
     ' Constants and member variables
     '=========================================================================
 
@@ -7257,6 +8130,11 @@ Public Class ListBox
     Private m_bSorted                   As Boolean
     '--- 0 for one item, 1 for many, 2 for many with Shift and Ctrl
     Private m_lMultiSelect              As Long
+    Private m_eStyle                    As ListBoxConstants
+    '--- only for check boxes, the last one is not used
+    Private m_aChecked()                As Boolean
+    Private m_bIntegral                 As Boolean
+    Private m_lColumns                  As Long
 
     '=========================================================================
     ' Properties
@@ -7274,6 +8152,32 @@ Public Class ListBox
 
     Public Property Let Sorted(ByVal bValue As Boolean)
         m_bSorted = bValue
+    End Property
+
+    '--- with vbListBoxCheckbox the property Selected is for the check boxes
+    Public Property Get Style() As ListBoxConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As ListBoxConstants)
+        m_eStyle = eValue
+    End Property
+
+    Public Property Get IntegralHeight() As Boolean
+        IntegralHeight = m_bIntegral
+    End Property
+
+    Public Property Let IntegralHeight(ByVal bValue As Boolean)
+        m_bIntegral = bValue
+    End Property
+
+    '--- 0 is for a single column with a vertical scroll bar
+    Public Property Get Columns() As Integer
+        Columns = m_lColumns
+    End Property
+
+    Public Property Let Columns(ByVal nValue As Integer)
+        m_lColumns = nValue
     End Property
 
     Public Property Get MultiSelect() As Integer
@@ -7305,11 +8209,19 @@ Public Class ListBox
     End Property
 
     Public Property Get Selected(ByVal Index As Integer) As Boolean
-        Selected = (SendMessage(Base.hWnd, LB_GETSEL, Index, 0) > 0)
+        If m_eStyle <> vbListBoxCheckbox Then
+            Selected = (SendMessage(Base.hWnd, LB_GETSEL, Index, 0) > 0)
+        ElseIf Index >= 0 And Index < m_oItems.Count Then
+            Selected = m_aChecked(Index)
+        End If
     End Property
 
     Public Property Let Selected(ByVal Index As Integer, ByVal bValue As Boolean)
-        If m_lMultiSelect <> 0 Then
+        If m_eStyle = vbListBoxCheckbox Then
+            If Selected(Index) <> bValue Then
+                pvToggle Index
+            End If
+        ElseIf m_lMultiSelect <> 0 Then
             Call SendMessage(Base.hWnd, LB_SETSEL, Abs(bValue), Index)
         Else
             ListIndex = IIf(bValue, Index, -1)
@@ -7317,7 +8229,13 @@ Public Class ListBox
     End Property
 
     Public Property Get SelCount() As Integer
-        If m_lMultiSelect <> 0 Then
+        Dim lIdx            As Long
+
+        If m_eStyle = vbListBoxCheckbox Then
+            For lIdx = 0 To m_oItems.Count - 1
+                SelCount = SelCount + Abs(m_aChecked(lIdx))
+            Next
+        ElseIf m_lMultiSelect <> 0 Then
             SelCount = CInt(SendMessage(Base.hWnd, LB_GETSELCOUNT, 0, 0))
         Else
             SelCount = Abs(ListIndex >= 0)
@@ -7371,15 +8289,73 @@ Public Class ListBox
     '=========================================================================
 
     Public Sub AddItem(ByVal Item As String, Optional ByVal Index As Variant)
+        Dim lIdx            As Long
+
+        If m_eStyle = vbListBoxCheckbox And Not Base.frHasWindow() Then
+            '--- the window puts the items in order
+            Call SendMessage(Base.hWnd, LB_GETCOUNT, 0, 0)
+        End If
         m_oItems.Add Item, Index
+        If m_eStyle = vbListBoxCheckbox Then
+            ReDim Preserve m_aChecked(0 To m_oItems.Count) As Boolean
+            For lIdx = m_oItems.Count - 1 To m_oItems.NewIndex + 1 Step -1
+                m_aChecked(lIdx) = m_aChecked(lIdx - 1)
+            Next
+            m_aChecked(m_oItems.NewIndex) = False
+        End If
     End Sub
 
     Public Sub RemoveItem(ByVal Index As Integer)
+        Dim lIdx            As Long
+
         m_oItems.Remove Index
+        If m_eStyle = vbListBoxCheckbox Then
+            For lIdx = Index To m_oItems.Count - 1
+                m_aChecked(lIdx) = m_aChecked(lIdx + 1)
+            Next
+        End If
     End Sub
 
     Public Sub Clear()
         m_oItems.Clear
+        ReDim m_aChecked(0 To 0) As Boolean
+    End Sub
+
+    '--- the event comes with the new state
+    Private Sub pvToggle(ByVal lIndex As Long)
+        m_aChecked(lIndex) = Not m_aChecked(lIndex)
+        Call InvalidateRect(Base.hWnd, ByVal 0&, 0)
+        RaiseEvent ItemCheck(CInt(lIndex))
+    End Sub
+
+    Private Function pvGetBoxSize() As Long
+        pvGetBoxSize = 13 * pvGetDpi() \ 96
+    End Function
+
+    Private Sub pvDrawItem(ByVal lParam As LongPtr)
+        Dim uDraw           As DRAWITEMSTRUCT
+        Dim uBox            As RECT
+        Dim bSelected       As Boolean
+        Dim sText           As String
+
+        Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+        If uDraw.itemID < 0 Or uDraw.itemID >= m_oItems.Count Then
+            Exit Sub
+        End If
+        bSelected = ((uDraw.itemState And ODS_SELECTED) <> 0)
+        Call SetDCBrushColor(uDraw.hDC, pvGetColor(Base.BackColor))
+        Call FillRect(uDraw.hDC, uDraw.rcItem, GetStockObject(DC_BRUSH))
+        uBox = uDraw.rcItem
+        uBox.Right = uBox.Left + pvGetBoxSize()
+        uBox.Bottom = uBox.Top + pvGetBoxSize()
+        Call DrawFrameControl(uDraw.hDC, uBox, DFC_BUTTON, DFCS_BUTTONCHECK Or DFCS_FLAT Or IIf(m_aChecked(uDraw.itemID), DFCS_CHECKED, 0))
+        uDraw.rcItem.Left = uBox.Right + 2
+        Call SetDCBrushColor(uDraw.hDC, pvGetColor(IIf(bSelected, vbHighlight, Base.BackColor)))
+        Call FillRect(uDraw.hDC, uDraw.rcItem, GetStockObject(DC_BRUSH))
+        Call SetTextColor(uDraw.hDC, pvGetColor(IIf(bSelected, vbHighlightText, Base.ForeColor)))
+        Call SetBkMode(uDraw.hDC, TRANSPARENT)
+        sText = m_oItems.Text(uDraw.itemID)
+        Call DrawText(uDraw.hDC, sText, Len(sText), uDraw.rcItem, DT_SINGLELINE Or DT_NOPREFIX)
     End Sub
 
     '=========================================================================
@@ -7388,17 +8364,46 @@ Public Class ListBox
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "LISTBOX"
-        Style = Style Or WS_VSCROLL Or LBS_NOTIFY Or IIf(m_bSorted, LBS_SORT, 0) Or Choose(m_lMultiSelect + 1, 0, LBS_MULTIPLESEL, LBS_EXTENDEDSEL)
+        Style = Style Or IIf(m_lColumns > 0, WS_HSCROLL Or LBS_MULTICOLUMN, WS_VSCROLL) Or LBS_NOTIFY Or IIf(m_bSorted, LBS_SORT, 0) Or IIf(m_bIntegral, 0, LBS_NOINTEGRALHEIGHT)
+        If m_eStyle = vbListBoxCheckbox Then
+            Style = Style Or LBS_OWNERDRAWFIXED Or LBS_HASSTRINGS
+        Else
+            Style = Style Or Choose(m_lMultiSelect + 1, 0, LBS_MULTIPLESEL, LBS_EXTENDEDSEL)
+        End If
         Base.frAddBorder Style, ExStyle
     End Sub
 
     Private Sub Base_BaseReady()
+        If m_lColumns > 0 Then
+            Call SendMessage(Base.hWnd, LB_SETCOLUMNWIDTH, Base.frWidth \ m_lColumns, 0)
+        End If
         m_oItems.Fill
     End Sub
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
         If Message = WM_COMMAND And Code = LBN_SELCHANGE Then
             Base.frRaiseClick
+        ElseIf Message = WM_DRAWITEM Then
+            pvDrawItem lParam
+        End If
+    End Sub
+
+    Private Sub Base_KeyPress(KeyAscii As Integer)
+        If m_eStyle = vbListBoxCheckbox And KeyAscii = vbKeySpace And ListIndex >= 0 Then
+            pvToggle ListIndex
+        End If
+    End Sub
+
+    Private Sub Base_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Dim lX              As Long
+        Dim lItem           As Long
+
+        lX = Base.frFromUnitsX(X)
+        If m_eStyle = vbListBoxCheckbox And Button = vbLeftButton And lX < pvGetBoxSize() Then
+            lItem = CLng(SendMessage(Base.hWnd, LB_ITEMFROMPOINT, 0, Base.frFromUnitsY(Y) * &H10000 + lX))
+            If lItem < m_oItems.Count Then
+                pvToggle lItem
+            End If
         End If
     End Sub
 
@@ -7409,6 +8414,8 @@ Public Class ListBox
     Private Sub Class_Initialize()
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True, BorderStyle:=vbBSSolid
+        m_bIntegral = True
+        ReDim m_aChecked(0 To 0) As Boolean
         Set m_oItems = New cItemList
         m_oItems.Init Base, Array(LB_ADDSTRING, LB_INSERTSTRING, LB_DELETESTRING, LB_RESETCONTENT, LB_GETCOUNT, LB_GETTEXT, LB_GETTEXTLEN, LB_GETITEMDATA, LB_SETITEMDATA)
     End Sub
@@ -7477,6 +8484,7 @@ Public Class ScrollBase
     End Property
 
     Public Property Get Value() As Integer
+        Attribute Value.VB_UserMemId = 0
         Base.Use
         Value = m_lValue
     End Property
@@ -7621,6 +8629,461 @@ Public Class VScrollBar
     Private Sub Class_Initialize()
         Set ScrollBase = New ScrollBase
         ScrollBase.frInit True
+    End Sub
+End Class
+
+'--- the drives of the computer with the names of their disks
+Public Class DriveListBox
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ComboBox
+    Attribute VB_Base = "Base"
+    Private m_sDrive                    As String
+    Private m_bFilled                   As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- also with the name of the disk
+    Public Property Get Drive() As String
+        Attribute Drive.VB_UserMemId = 0
+        pvFill
+        Drive = Base.List(pvFind(m_sDrive))
+    End Property
+
+    Public Property Let Drive(ByVal sValue As String)
+        Dim sDrive          As String
+
+        pvFill
+        If LenB(sValue) = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
+        End If
+        sDrive = LCase$(Left$(sValue, 1))
+        If pvFind(sDrive) < 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_DEVICE, , "Device unavailable"
+        ElseIf sDrive <> m_sDrive Then
+            Base.ListIndex = pvFind(sDrive)
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Refresh()
+        m_bFilled = False
+        pvFill
+    End Sub
+
+    Private Function pvFind(sDrive As String) As Integer
+        Dim nIdx            As Integer
+
+        pvFind = -1
+        For nIdx = 0 To Base.ListCount - 1
+            If Left$(Base.List(nIdx), 1) = sDrive Then
+                pvFind = nIdx
+                Exit For
+            End If
+        Next
+    End Function
+
+    Private Sub pvFill()
+        Dim lDrives         As Long
+        Dim lIdx            As Long
+        Dim sLabel          As String
+
+        If m_bFilled Then
+            Exit Sub
+        End If
+        m_bFilled = True
+        Base.Clear
+        lDrives = GetLogicalDrives()
+        For lIdx = 0 To 25
+            If (lDrives And 2 ^ lIdx) <> 0 Then
+                sLabel = String$(64, 0)
+                '--- the first two can be floppy disks
+                If lIdx < 2 Then
+                    sLabel = vbNullString
+                ElseIf GetVolumeInformation(Chr$(65 + lIdx) & ":\", StrPtr(sLabel), Len(sLabel), 0, 0, 0, 0, 0) = 0 Then
+                    sLabel = vbNullString
+                Else
+                    sLabel = Left$(sLabel, InStr(sLabel, vbNullChar) - 1)
+                End If
+                Base.AddItem Chr$(97 + lIdx) & ":" & IIf(LenB(sLabel) <> 0, " [" & sLabel & "]", vbNullString)
+            End If
+        Next
+        Base.ListIndex = pvFind(m_sDrive)
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseReady()
+        pvFill
+    End Sub
+
+    Private Sub Base_Click()
+        If Base.ListIndex >= 0 Then
+            If Left$(Base.List(Base.ListIndex), 1) <> m_sDrive Then
+                m_sDrive = Left$(Base.List(Base.ListIndex), 1)
+                RaiseEvent Change
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ComboBox
+        Base.Style = vbComboDropdownList
+        m_sDrive = LCase$(Left$(CurDir$, 1))
+    End Sub
+End Class
+
+'--- a folder, the ones that have it and the ones in it. The number of the folder itself is -1
+Public Class DirListBox
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ListBox
+    Attribute VB_Base = "Base"
+    Private m_sPath                     As String
+    Private m_bFilled                   As Boolean
+    '--- how many rows are before the first folder inside
+    Private m_lLevels                   As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Path() As String
+        Attribute Path.VB_UserMemId = 0
+        Path = m_sPath
+    End Property
+
+    Public Property Let Path(ByVal sValue As String)
+        sValue = pvCheckFolder(sValue)
+        If StrComp(sValue, m_sPath, vbTextCompare) <> 0 Then
+            m_sPath = sValue
+            Refresh
+            RaiseEvent Change
+        End If
+    End Property
+
+    Public Property Get ListCount() As Integer
+        pvFill
+        ListCount = Base.ListCount - m_lLevels
+    End Property
+
+    Public Property Get ListIndex() As Integer
+        pvFill
+        ListIndex = Base.ListIndex - m_lLevels
+    End Property
+
+    Public Property Let ListIndex(ByVal nValue As Integer)
+        pvFill
+        Base.ListIndex = nValue + m_lLevels
+    End Property
+
+    '--- the whole path. -1 is the folder itself, -2 is the one that has it
+    Public Property Get List(ByVal Index As Integer) As String
+        Dim lIdx            As Long
+
+        pvFill
+        If Index >= ListCount Or Index < -m_lLevels Then
+            Exit Property
+        ElseIf Index >= 0 Then
+            List = pvAddSlash(m_sPath) & LTrim$(Base.List(Index + m_lLevels))
+        Else
+            List = m_sPath
+            For lIdx = -2 To Index Step -1
+                List = Left$(List, InStrRev(List, "\") - 1)
+            Next
+            If Index = -m_lLevels Then
+                List = pvAddSlash(List)
+            End If
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Refresh()
+        m_bFilled = False
+        pvFill
+    End Sub
+
+    Private Sub pvFill()
+        Dim vElem           As Variant
+        Dim aParts()        As String
+        Dim lIdx            As Long
+        Dim sRoot           As String
+
+        If m_bFilled Then
+            Exit Sub
+        End If
+        m_bFilled = True
+        Base.Clear
+        If Left$(m_sPath, 2) = "\\" Then
+            aParts = Split(Mid$(m_sPath, 3), "\")
+            sRoot = "\\" & aParts(0) & "\"
+        Else
+            aParts = Split(m_sPath, "\")
+            sRoot = aParts(0) & "\"
+        End If
+        Base.AddItem sRoot
+        m_lLevels = 1
+        For lIdx = 1 To UBound(aParts)
+            If LenB(aParts(lIdx)) <> 0 Then
+                Base.AddItem Space$(2 * m_lLevels) & aParts(lIdx)
+                m_lLevels = m_lLevels + 1
+            End If
+        Next
+        For Each vElem In pvListFolder(m_sPath, "*", True, FILE_ATTRIBUTE_HIDDEN)
+            Base.AddItem Space$(2 * m_lLevels) & vElem
+        Next
+        Call SendMessage(Base.hWnd, LB_SETCURSEL, m_lLevels - 1, 0)
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseReady()
+        pvFill
+    End Sub
+
+    Private Sub Base_DblClick()
+        If ListIndex <> -1 Then
+            Path = List(ListIndex)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ListBox
+        m_sPath = CurDir$
+    End Sub
+End Class
+
+Public Class FileListBox
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event PathChange()
+    Public Event PatternChange()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ListBox
+    Attribute VB_Base = "Base"
+    Private m_sPath                     As String
+    Private m_sPattern                  As String
+    Private m_lHidden                   As Long
+    Private m_bNormal                   As Boolean
+    Private m_bFilled                   As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Path() As String
+        Path = m_sPath
+    End Property
+
+    Public Property Let Path(ByVal sValue As String)
+        sValue = pvCheckFolder(sValue)
+        If StrComp(sValue, m_sPath, vbTextCompare) <> 0 Then
+            m_sPath = sValue
+            Refresh
+            RaiseEvent PathChange
+        End If
+    End Property
+
+    '--- many of them can be there with ; between them
+    Public Property Get Pattern() As String
+        Pattern = m_sPattern
+    End Property
+
+    Public Property Let Pattern(ByVal sValue As String)
+        If sValue <> m_sPattern Then
+            m_sPattern = sValue
+            Refresh
+            RaiseEvent PatternChange
+        End If
+    End Property
+
+    '--- of the selected file. A new one can also have a folder or be a pattern
+    Public Property Get FileName() As String
+        Attribute FileName.VB_UserMemId = 0
+        pvFill
+        FileName = Base.Text
+    End Property
+
+    Public Property Let FileName(ByVal sValue As String)
+        Dim nIdx            As Integer
+
+        If InStrRev(sValue, "\") > 0 Then
+            Path = Left$(sValue, InStrRev(sValue, "\"))
+            sValue = Mid$(sValue, InStrRev(sValue, "\") + 1)
+            Pattern = sValue
+        ElseIf InStr(sValue, "*") > 0 Or InStr(sValue, "?") > 0 Then
+            Pattern = sValue
+        End If
+        pvFill
+        For nIdx = 0 To Base.ListCount - 1
+            If StrComp(Base.List(nIdx), sValue, vbTextCompare) = 0 Then
+                Base.ListIndex = nIdx
+                Exit For
+            End If
+        Next
+    End Property
+
+    Public Property Get ListCount() As Integer
+        pvFill
+        ListCount = Base.ListCount
+    End Property
+
+    Public Property Get ListIndex() As Integer
+        pvFill
+        ListIndex = Base.ListIndex
+    End Property
+
+    Public Property Let ListIndex(ByVal nValue As Integer)
+        pvFill
+        Base.ListIndex = nValue
+    End Property
+
+    Public Property Get List(ByVal Index As Integer) As String
+        pvFill
+        List = Base.List(Index)
+    End Property
+
+    '--- which files are in the list
+
+    Public Property Get Archive() As Boolean
+        Archive = pvIsShown(FILE_ATTRIBUTE_ARCHIVE)
+    End Property
+
+    Public Property Let Archive(ByVal bValue As Boolean)
+        pvShow FILE_ATTRIBUTE_ARCHIVE, bValue
+    End Property
+
+    Public Property Get Hidden() As Boolean
+        Hidden = pvIsShown(FILE_ATTRIBUTE_HIDDEN)
+    End Property
+
+    Public Property Let Hidden(ByVal bValue As Boolean)
+        pvShow FILE_ATTRIBUTE_HIDDEN, bValue
+    End Property
+
+    Public Property Get Normal() As Boolean
+        Normal = m_bNormal
+    End Property
+
+    Public Property Let Normal(ByVal bValue As Boolean)
+        m_bNormal = bValue
+    End Property
+
+    Public Property Get ReadOnly() As Boolean
+        ReadOnly = pvIsShown(FILE_ATTRIBUTE_READONLY)
+    End Property
+
+    Public Property Let ReadOnly(ByVal bValue As Boolean)
+        pvShow FILE_ATTRIBUTE_READONLY, bValue
+    End Property
+
+    Public Property Get System() As Boolean
+        System = pvIsShown(FILE_ATTRIBUTE_SYSTEM)
+    End Property
+
+    Public Property Let System(ByVal bValue As Boolean)
+        pvShow FILE_ATTRIBUTE_SYSTEM, bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Refresh()
+        m_bFilled = False
+        pvFill
+    End Sub
+
+    Private Function pvIsShown(ByVal lAttribute As Long) As Boolean
+        pvIsShown = ((m_lHidden And lAttribute) = 0)
+    End Function
+
+    Private Sub pvShow(ByVal lAttribute As Long, ByVal bValue As Boolean)
+        If pvIsShown(lAttribute) <> bValue Then
+            m_lHidden = m_lHidden Xor lAttribute
+            Refresh
+        End If
+    End Sub
+
+    Private Sub pvFill()
+        Dim vPattern        As Variant
+        Dim vElem           As Variant
+
+        If m_bFilled Then
+            Exit Sub
+        End If
+        m_bFilled = True
+        Base.Clear
+        For Each vPattern In Split(m_sPattern, ";")
+            For Each vElem In pvListFolder(m_sPath, Trim$(vPattern), False, m_lHidden)
+                Base.AddItem vElem
+            Next
+        Next
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseReady()
+        pvFill
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ListBox
+        Base.Sorted = True
+        m_sPath = CurDir$
+        m_sPattern = "*.*"
+        m_bNormal = True
+        m_lHidden = FILE_ATTRIBUTE_HIDDEN Or FILE_ATTRIBUTE_SYSTEM
     End Sub
 End Class
 

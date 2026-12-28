@@ -46,6 +46,90 @@ Public Enum LabelEditConstants
     tvwManual = 1
 End Enum
 
+Public Enum ListArrangeConstants
+    lvwNone = 0
+    lvwAutoLeft = 1
+    lvwAutoTop = 2
+End Enum
+
+Public Enum ListColumnAlignmentConstants
+    lvwColumnLeft = 0
+    lvwColumnRight = 1
+    lvwColumnCenter = 2
+End Enum
+
+Public Enum ListFindItemHowConstants
+    lvwWholeWord = 0
+    lvwPartial = 1
+End Enum
+
+Public Enum ListFindItemWhereConstants
+    lvwText = 0
+    lvwSubItem = 1
+    lvwTag = 2
+End Enum
+
+Public Enum ListLabelEditConstants
+    lvwAutomatic = 0
+    lvwManual = 1
+End Enum
+
+Public Enum ListPictureAlignmentConstants
+    lvwTopLeft = 0
+    lvwTopRight = 1
+    lvwBottomLeft = 2
+    lvwBottomRight = 3
+    lvwCenter = 4
+    lvwTile = 5
+End Enum
+
+Public Enum ListSortOrderConstants
+    lvwAscending = 0
+    lvwDescending = 1
+End Enum
+
+Public Enum ListTextBackgroundConstants
+    lvwTransparent = 0
+    lvwOpaque = 1
+End Enum
+
+Public Enum ListViewConstants
+    lvwIcon = 0
+    lvwSmallIcon = 1
+    lvwList = 2
+    lvwReport = 3
+End Enum
+
+Public Enum ImageComboStyleConstants
+    ImgCboDropdownCombo = 0
+    ImgCboSimpleCombo = 1
+    ImgCboDropdownList = 2
+End Enum
+
+Public Enum ButtonStyleConstants
+    tbrDefault = 0
+    tbrCheck = 1
+    tbrButtonGroup = 2
+    tbrSeparator = 3
+    tbrPlaceholder = 4
+    tbrDropdown = 5
+End Enum
+
+Public Enum ToolbarStyleConstants
+    tbrStandard = 0
+    tbrFlat = 1
+End Enum
+
+Public Enum ToolbarTextAlignConstants
+    tbrTextAlignBottom = 0
+    tbrTextAlignRight = 1
+End Enum
+
+Public Enum ValueConstants
+    tbrUnpressed = 0
+    tbrPressed = 1
+End Enum
+
 Public Enum OrientationConstants
     sldHorizontal = 0
     sldVertical = 1
@@ -138,12 +222,15 @@ Private Const WS_EX_CLIENTEDGE              As Long = &H200
 Private Const GWL_STYLE                     As Long = -16
 '--- messages
 Private Const WM_NOTIFY                     As Long = &H4E
+Private Const WM_COMMAND                    As Long = &H111
 Private Const WM_TIMER                      As Long = &H113
 Private Const WM_HSCROLL                    As Long = &H114
 Private Const WM_VSCROLL                    As Long = &H115
 '--- notifications of all controls
-Private Const NM_CLICK                      As Long = -2
+Private Const NM_CUSTOMDRAW                 As Long = -12
+Private Const NM_RCLICK                     As Long = -5
 Private Const NM_DBLCLK                     As Long = -3
+Private Const NM_CLICK                      As Long = -2
 '--- all controls that stay where they are put
 Private Const CCS_NORESIZE                  As Long = &H4
 Private Const CCS_NOPARENTALIGN             As Long = &H8
@@ -243,16 +330,130 @@ Private Const TVN_BEGINLABELEDIT            As Long = -459
 Private Const TVN_ITEMEXPANDED              As Long = -455
 Private Const TVN_GETDISPINFO               As Long = -452
 Private Const TVN_SELCHANGED                As Long = -451
+'--- lists
+Private Const LVS_REPORT                    As Long = &H1
+Private Const LVS_SMALLICON                 As Long = &H2
+Private Const LVS_LIST                      As Long = &H3
+Private Const LVS_SINGLESEL                 As Long = &H4
+Private Const LVS_SHOWSELALWAYS             As Long = &H8
+Private Const LVS_SHAREIMAGELISTS           As Long = &H40
+Private Const LVS_NOLABELWRAP               As Long = &H80
+Private Const LVS_AUTOARRANGE               As Long = &H100
+Private Const LVS_EDITLABELS                As Long = &H200
+Private Const LVS_ALIGNLEFT                 As Long = &H800
+Private Const LVS_NOCOLUMNHEADER            As Long = &H4000
+Private Const LVS_EX_GRIDLINES              As Long = &H1
+Private Const LVS_EX_SUBITEMIMAGES          As Long = &H2
+Private Const LVS_EX_CHECKBOXES             As Long = &H4
+Private Const LVS_EX_TRACKSELECT            As Long = &H8
+Private Const LVS_EX_HEADERDRAGDROP         As Long = &H10
+Private Const LVS_EX_FULLROWSELECT          As Long = &H20
+Private Const LVS_EX_ONECLICKACTIVATE       As Long = &H40
+Private Const LVIF_TEXT                     As Long = &H1
+Private Const LVIF_IMAGE                    As Long = &H2
+Private Const LVIF_PARAM                    As Long = &H4
+Private Const LVIF_STATE                    As Long = &H8
+Private Const LVIS_FOCUSED                  As Long = &H1
+Private Const LVIS_SELECTED                 As Long = &H2
+Private Const LVIS_CUT                      As Long = &H4
+Private Const LVIS_DROPHILITED              As Long = &H8
+Private Const LVIS_CHECKED                  As Long = &H2000
+Private Const LVIS_STATEIMAGEMASK           As Long = &HF000&
+Private Const LVCF_FMT                      As Long = &H1
+Private Const LVCF_WIDTH                    As Long = &H2
+Private Const LVCF_TEXT                     As Long = &H4
+Private Const LVCF_SUBITEM                  As Long = &H8
+Private Const LVCF_IMAGE                    As Long = &H10
+Private Const LVCFMT_IMAGE                  As Long = &H800
+Private Const LVNI_FOCUSED                  As Long = &H1
+Private Const LVNI_DROPHILITED              As Long = &H8
+Private Const LVHT_ONITEM                   As Long = &HE
+Private Const LVM_SETBKCOLOR                As Long = &H1001
+Private Const LVM_SETIMAGELIST              As Long = &H1003
+Private Const LVM_DELETEITEM                As Long = &H1008
+Private Const LVM_DELETEALLITEMS            As Long = &H1009
+Private Const LVM_GETNEXTITEM               As Long = &H100C
+Private Const LVM_GETITEMRECT               As Long = &H100E
+Private Const LVM_SETITEMPOSITION           As Long = &H100F
+Private Const LVM_HITTEST                   As Long = &H1012
+Private Const LVM_ENSUREVISIBLE             As Long = &H1013
+Private Const LVM_REDRAWITEMS               As Long = &H1015
+Private Const LVM_ARRANGE                   As Long = &H1016
+Private Const LVM_DELETECOLUMN              As Long = &H101C
+Private Const LVM_GETCOLUMNWIDTH            As Long = &H101D
+Private Const LVM_SETCOLUMNWIDTH            As Long = &H101E
+Private Const LVM_SETTEXTCOLOR              As Long = &H1024
+Private Const LVM_SETTEXTBKCOLOR            As Long = &H1026
+Private Const LVM_GETTOPINDEX               As Long = &H1027
+Private Const LVM_GETCOUNTPERPAGE           As Long = &H1028
+Private Const LVM_SETITEMSTATE              As Long = &H102B
+Private Const LVM_GETITEMSTATE              As Long = &H102C
+Private Const LVM_SORTITEMS                 As Long = &H1030
+Private Const LVM_SETEXTENDEDLISTVIEWSTYLE  As Long = &H1036
+Private Const LVM_SETCOLUMNORDERARRAY       As Long = &H103A
+Private Const LVM_GETCOLUMNORDERARRAY       As Long = &H103B
+Private Const LVM_INSERTITEM                As Long = &H104D
+Private Const LVM_SETCOLUMN                 As Long = &H1060
+Private Const LVM_INSERTCOLUMN              As Long = &H1061
+Private Const LVM_EDITLABEL                 As Long = &H1076
+Private Const LVN_GETDISPINFO               As Long = -177
+Private Const LVN_ENDLABELEDIT              As Long = -176
+Private Const LVN_BEGINLABELEDIT            As Long = -175
+Private Const LVN_COLUMNCLICK               As Long = -108
+Private Const LVN_ITEMCHANGED               As Long = -101
+Private Const LPSTR_TEXTCALLBACK            As Long = -1
+Private Const CDDS_PREPAINT                 As Long = &H1
+Private Const CDDS_ITEMPREPAINT             As Long = &H10001
+Private Const CDDS_SUBITEMPREPAINT          As Long = &H30001
+Private Const CDRF_NOTIFYITEMDRAW           As Long = &H20
+'--- tool bars
+Private Const TBSTYLE_BUTTON                As Long = &H0
+Private Const TBSTYLE_SEP                   As Long = &H1
+Private Const TBSTYLE_CHECK                 As Long = &H2
+Private Const TBSTYLE_CHECKGROUP            As Long = &H6
+Private Const TBSTYLE_DROPDOWN              As Long = &H8
+Private Const TBSTYLE_TOOLTIPS              As Long = &H100
+Private Const TBSTYLE_WRAPABLE              As Long = &H200
+Private Const TBSTYLE_FLAT                  As Long = &H800
+Private Const TBSTYLE_LIST                  As Long = &H1000
+Private Const TBSTYLE_EX_DRAWDDARROWS       As Long = &H1
+Private Const TBSTATE_CHECKED               As Long = &H1
+Private Const TBSTATE_ENABLED               As Long = &H4
+Private Const TBSTATE_HIDDEN                As Long = &H8
+Private Const TBSTATE_INDETERMINATE         As Long = &H10
+Private Const TB_CHECKBUTTON                As Long = &H402
+Private Const TB_ISBUTTONCHECKED            As Long = &H40A
+Private Const TB_SETSTATE                   As Long = &H411
+Private Const TB_DELETEBUTTON               As Long = &H416
+Private Const TB_COMMANDTOINDEX             As Long = &H419
+Private Const TB_GETITEMRECT                As Long = &H41D
+Private Const TB_BUTTONSTRUCTSIZE           As Long = &H41E
+Private Const TB_SETBUTTONSIZE              As Long = &H41F
+Private Const TB_SETBITMAPSIZE              As Long = &H420
+Private Const TB_AUTOSIZE                   As Long = &H421
+Private Const TB_SETIMAGELIST               As Long = &H430
+Private Const TB_SETHOTIMAGELIST            As Long = &H434
+Private Const TB_SETDISABLEDIMAGELIST       As Long = &H436
+Private Const TB_INSERTBUTTON               As Long = &H443
+Private Const TB_SETEXTENDEDSTYLE           As Long = &H454
+Private Const TBN_DROPDOWN                  As Long = -710
+Private Const TTN_GETDISPINFO               As Long = -530
+Private Const MF_GRAYED                     As Long = &H1
+Private Const TPM_RETURNCMD                 As Long = &H100
 '--- images
 Private Const I_IMAGECALLBACK               As Long = -1
 Private Const I_IMAGENONE                   As Long = -2
 Private Const ILC_MASK                      As Long = &H1
 Private Const ILC_COLOR32                   As Long = &H20
 
+Private Declare Function AppendMenu Lib "user32" Alias "AppendMenuW" (ByVal hMenu As LongPtr, ByVal uFlags As Long, ByVal uIDNewItem As LongPtr, ByVal lpNewItem As String) As Long
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function CreatePopupMenu Lib "user32" () As LongPtr
 Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function DestroyMenu Lib "user32" (ByVal hMenu As LongPtr) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
@@ -280,6 +481,7 @@ Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hW
 Private Declare Function SetDCBrushColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
 Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As Long) As Long
+Private Declare Function TrackPopupMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal uFlags As Long, ByVal X As Long, ByVal Y As Long, ByVal nReserved As Long, ByVal hWnd As LongPtr, ByVal prcRect As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
 
 Private Type POINTAPI
@@ -364,6 +566,84 @@ Private Type NMTVDISPINFO
     Item                As TVITEM
 End Type
 
+Private Type LVITEM
+    Mask                As Long
+    iItem               As Long
+    iSubItem            As Long
+    State               As Long
+    StateMask           As Long
+    pszText             As LongPtr
+    cchTextMax          As Long
+    iImage              As Long
+    lParam              As LongPtr
+    iIndent             As Long
+End Type
+
+Private Type LVCOLUMN
+    Mask                As Long
+    fmt                 As Long
+    cx                  As Long
+    pszText             As LongPtr
+    cchTextMax          As Long
+    iSubItem            As Long
+    iImage              As Long
+    iOrder              As Long
+End Type
+
+Private Type LVHITTESTINFO
+    Point               As POINTAPI
+    Flags               As Long
+    iItem               As Long
+End Type
+
+Private Type NMLISTVIEW
+    Header              As NMHDR
+    iItem               As Long
+    iSubItem            As Long
+    uNewState           As Long
+    uOldState           As Long
+    uChanged            As Long
+    Point               As POINTAPI
+    lParam              As LongPtr
+End Type
+
+Private Type NMLVDISPINFO
+    Header              As NMHDR
+    Item                As LVITEM
+End Type
+
+Private Type NMLVCUSTOMDRAW
+    Header              As NMHDR
+    dwDrawStage         As Long
+    hDC                 As LongPtr
+    rc                  As RECT
+    dwItemSpec          As LongPtr
+    uItemState          As Long
+    lItemlParam         As LongPtr
+    clrText             As Long
+    clrTextBk           As Long
+    iSubItem            As Long
+End Type
+
+'--- fsState and fsStyle are in one number
+Private Type TBBUTTON
+    iBitmap             As Long
+    idCommand           As Long
+    StateAndStyle       As Long
+    dwData              As LongPtr
+    iString             As LongPtr
+End Type
+
+Private Type NMTOOLBAR
+    Header              As NMHDR
+    iItem               As Long
+End Type
+
+Private Type NMTTDISPINFO
+    Header              As NMHDR
+    lpszText            As LongPtr
+End Type
+
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
@@ -399,6 +679,12 @@ Private Enum UcsListActionEnum
     ucsLstSort
     ucsLstDraw
     ucsLstGetIcon
+    ucsLstGetPlace
+    ucsLstGetChecked
+    ucsLstSetChecked
+    ucsLstGetCount
+    ucsLstGetPosition
+    ucsLstSetPosition
 End Enum
 
 '=========================================================================
@@ -436,6 +722,20 @@ Private Function pvIsIn(ByVal lValue As Long, ByVal lFirst As Long, ByVal lLast 
     pvIsIn = (lValue >= lFirst And lValue <= lLast)
 End Function
 
+Private Function pvGetAddress(ByVal lpFunction As LongPtr) As LongPtr
+    pvGetAddress = lpFunction
+End Function
+
+'--- the window asks for the order of two items, lParam of an item is the address of its object
+Private Function pvCompareNumbers(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr, ByVal lParam As LongPtr) As Long
+    Dim oFirst          As ItemBase
+    Dim oSecond         As ItemBase
+
+    Set oFirst = pvGetObject(lpFirst)
+    Set oSecond = pvGetObject(lpSecond)
+    pvCompareNumbers = oFirst.Index - oSecond.Index
+End Function
+
 '--- the number of an image in Windows from its number or key, -1 without one
 Private Function pvFindImage(oImages As ImageList, vImage As Variant) As Long
     pvFindImage = -1
@@ -468,7 +768,7 @@ Private Class ItemBase
     ' Properties
     '=========================================================================
 
-    Public Property Get Index() As Integer
+    Public Property Get Index() As Long
         Index = m_lIndex
     End Property
 
@@ -552,7 +852,7 @@ Private Class ItemList
     ' Properties
     '=========================================================================
 
-    Public Property Get Count() As Integer
+    Public Property Get Count() As Long
         Count = m_cItems.Count
     End Property
 
@@ -694,6 +994,19 @@ EH:
             pvNumber lIndex
         End If
         frAct Nothing, ucsLstChanged, Empty
+    End Sub
+
+    '--- the same items in another order
+    Friend Sub frSetOrder(aItems() As Object)
+        Dim oBase           As ItemBase
+        Dim lIdx            As Long
+
+        Set m_cItems = New Collection
+        For lIdx = 1 To UBound(aItems)
+            Set oBase = aItems(lIdx)
+            pvInsert aItems(lIdx), lIdx, oBase.Key
+            oBase.frSetIndex lIdx
+        Next
     End Sub
 
     Friend Sub frClear()
@@ -3073,5 +3386,1536 @@ Public Class TreeView
         Set m_oList = m_oNodes.frList
         m_bHideSelection = True
         m_sSeparator = "\"
+    End Sub
+End Class
+
+Public Class ColumnHeader
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_eAlignment                As ListColumnAlignmentConstants
+    Private m_vIcon                     As Variant
+    Private m_sngWidth                  As Single
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Alignment() As ListColumnAlignmentConstants
+        Alignment = m_eAlignment
+    End Property
+
+    Public Property Let Alignment(ByVal eValue As ListColumnAlignmentConstants)
+        m_eAlignment = eValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '--- the number or the key of an image in ColumnHeaderIcons
+    Public Property Get Icon() As Variant
+        Icon = m_vIcon
+    End Property
+
+    Public Property Let Icon(ByVal vValue As Variant)
+        m_vIcon = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '--- the user can also change it
+    Public Property Get Width() As Single
+        Width = Base.frAsk(Me, ucsLstGetWidth, m_sngWidth)
+    End Property
+
+    Public Property Let Width(ByVal sngValue As Single)
+        m_sngWidth = sngValue
+        Base.frAct Me, ucsLstSetWidth, sngValue
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.frAsk(Me, ucsLstGetLeft, 0!)
+    End Property
+
+    Public Property Get SubItemIndex() As Integer
+        SubItemIndex = Base.Index - 1
+    End Property
+
+    '--- the place where it is seen
+    Public Property Get Position() As Integer
+        Position = Base.frAsk(Me, ucsLstGetPosition, Base.Index)
+    End Property
+
+    Public Property Let Position(ByVal nValue As Integer)
+        Base.frAct Me, ucsLstSetPosition, nValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(vText As Variant, ByVal sngWidth As Single, vAlignment As Variant, vIcon As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        m_sngWidth = sngWidth
+        If Not IsMissing(vAlignment) Then
+            m_eAlignment = vAlignment
+        End If
+        If Not IsMissing(vIcon) Then
+            m_vIcon = vIcon
+        End If
+    End Sub
+
+    '--- as it was set
+    Friend Property Get frWidth() As Single
+        frWidth = m_sngWidth
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_vIcon = 0
+        m_sngWidth = 1440
+    End Sub
+End Class
+
+Public Class ColumnHeaders
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ColumnHeader
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Width As Variant, Optional ByVal Alignment As Variant, Optional ByVal Icon As Variant) As ColumnHeader
+        Set Add = New ColumnHeader
+        Add.frInit Text, IIf(IsMissing(Width), 1440, Width), Alignment, Icon
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+'--- a text after the first one in a row
+Public Class ListSubItem
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_sToolTip                  As String
+    Private m_vIcon                     As Variant
+    Private m_clrFore                   As Long
+    Private m_bBold                     As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = m_sToolTip
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        m_sToolTip = sValue
+    End Property
+
+    '--- the number or the key of an image in SmallIcons
+    Public Property Get ReportIcon() As Variant
+        ReportIcon = m_vIcon
+    End Property
+
+    Public Property Let ReportIcon(ByVal vValue As Variant)
+        m_vIcon = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ForeColor() As Long
+        ForeColor = m_clrFore
+    End Property
+
+    Public Property Let ForeColor(ByVal clrValue As Long)
+        m_clrFore = clrValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Bold() As Boolean
+        Bold = m_bBold
+    End Property
+
+    Public Property Let Bold(ByVal bValue As Boolean)
+        m_bBold = bValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(vText As Variant, vIcon As Variant, vToolTip As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        If Not IsMissing(vIcon) Then
+            m_vIcon = vIcon
+        End If
+        If Not IsMissing(vToolTip) Then
+            m_sToolTip = vToolTip
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_vIcon = 0
+        m_clrFore = vbWindowText
+    End Sub
+End Class
+
+Public Class ListSubItems
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ListSubItem
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal ReportIcon As Variant, Optional ByVal ToolTipText As Variant) As ListSubItem
+        Set Add = New ListSubItem
+        Add.frInit Text, ReportIcon, ToolTipText
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class ListItem
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_oSubItems                 As ListSubItems
+    Private WithEvents m_oList          As ItemList
+    Private m_sText                     As String
+    Private m_sToolTip                  As String
+    Private m_vIcon                     As Variant
+    Private m_vSmallIcon                As Variant
+    Private m_clrFore                   As Long
+    Private m_bBold                     As Boolean
+    Private m_bGhosted                  As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '--- the texts in the other columns
+    Public Property Get ListSubItems() As ListSubItems
+        If m_oSubItems Is Nothing Then
+            Set m_oSubItems = New ListSubItems
+            Set m_oList = m_oSubItems.frList
+        End If
+        Set ListSubItems = m_oSubItems
+    End Property
+
+    Public Property Get SubItems(ByVal Index As Integer) As String
+        pvCheckColumn Index
+        SubItems = frGetText(Index)
+    End Property
+
+    Public Property Let SubItems(ByVal Index As Integer, ByVal sValue As String)
+        pvCheckColumn Index
+        Do While ListSubItems.Count < Index
+            ListSubItems.Add
+        Loop
+        ListSubItems.Item(Index).Text = sValue
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = m_sToolTip
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        m_sToolTip = sValue
+    End Property
+
+    '--- the number or the key of an image
+    Public Property Get Icon() As Variant
+        Icon = m_vIcon
+    End Property
+
+    Public Property Let Icon(ByVal vValue As Variant)
+        m_vIcon = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get SmallIcon() As Variant
+        SmallIcon = m_vSmallIcon
+    End Property
+
+    Public Property Let SmallIcon(ByVal vValue As Variant)
+        m_vSmallIcon = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ForeColor() As Long
+        ForeColor = m_clrFore
+    End Property
+
+    Public Property Let ForeColor(ByVal clrValue As Long)
+        m_clrFore = clrValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Bold() As Boolean
+        Bold = m_bBold
+    End Property
+
+    Public Property Let Bold(ByVal bValue As Boolean)
+        m_bBold = bValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Ghosted() As Boolean
+        Ghosted = m_bGhosted
+    End Property
+
+    Public Property Let Ghosted(ByVal bValue As Boolean)
+        m_bGhosted = bValue
+        Base.frAct Me, ucsLstSetExpanded, bValue
+    End Property
+
+    Public Property Get Checked() As Boolean
+        Checked = Base.frAsk(Me, ucsLstGetChecked, False)
+    End Property
+
+    Public Property Let Checked(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetChecked, bValue
+    End Property
+
+    Public Property Get Selected() As Boolean
+        Selected = Base.frAsk(Me, ucsLstGetSelected, False)
+    End Property
+
+    Public Property Let Selected(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetSelected, bValue
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.frAsk(Me, ucsLstGetLeft, 0!)
+    End Property
+
+    Public Property Let Left(ByVal sngValue As Single)
+        Base.frAct Me, ucsLstSetPosition, Array(sngValue, Top)
+    End Property
+
+    Public Property Get Top() As Single
+        Top = Base.frAsk(Me, ucsLstGetTop, 0!)
+    End Property
+
+    Public Property Let Top(ByVal sngValue As Single)
+        Base.frAct Me, ucsLstSetPosition, Array(Left, sngValue)
+    End Property
+
+    Public Property Get Width() As Single
+        Width = Base.frAsk(Me, ucsLstGetWidth, 0!)
+    End Property
+
+    Public Property Get Height() As Single
+        Height = Base.frAsk(Me, ucsLstGetHeight, 0!)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- True if the list has to scroll
+    Public Function EnsureVisible() As Boolean
+        EnsureVisible = Base.frAsk(Me, ucsLstShow, False)
+    End Function
+
+    '--- of a column, the first one is 0
+    Friend Function frGetText(ByVal lColumn As Long) As String
+        If lColumn = 0 Then
+            frGetText = m_sText
+        ElseIf Not m_oSubItems Is Nothing Then
+            If lColumn <= m_oSubItems.Count Then
+                frGetText = m_oSubItems.Item(lColumn).Text
+            End If
+        End If
+    End Function
+
+    Friend Function frGetColor(ByVal lColumn As Long) As Long
+        frGetColor = m_clrFore
+        If lColumn > 0 And Not m_oSubItems Is Nothing Then
+            If lColumn <= m_oSubItems.Count Then
+                frGetColor = m_oSubItems.Item(lColumn).ForeColor
+            End If
+        End If
+    End Function
+
+    Friend Function frGetIcon(ByVal lColumn As Long) As Variant
+        frGetIcon = 0
+        If lColumn = 0 Then
+            frGetIcon = m_vSmallIcon
+        ElseIf Not m_oSubItems Is Nothing Then
+            If lColumn <= m_oSubItems.Count Then
+                frGetIcon = m_oSubItems.Item(lColumn).ReportIcon
+            End If
+        End If
+    End Function
+
+    Friend Sub frInit(vText As Variant, vIcon As Variant, vSmallIcon As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        If Not IsMissing(vIcon) Then
+            m_vIcon = vIcon
+        End If
+        If Not IsMissing(vSmallIcon) Then
+            m_vSmallIcon = vSmallIcon
+        End If
+    End Sub
+
+    Private Sub pvCheckColumn(ByVal lColumn As Long)
+        If lColumn < 1 Or lColumn >= Base.frAsk(Me, ucsLstGetCount, lColumn + 1) Then
+            On Error GoTo 0
+            Err.Raise ccInvalidPropertyValue, , "Invalid property value"
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        If Action = ucsLstAdded Or Action = ucsLstChanged Or Action = ucsLstCleared Then
+            Base.frAct Me, ucsLstChanged, Empty
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_vIcon = 0
+        m_vSmallIcon = 0
+        m_clrFore = vbWindowText
+    End Sub
+End Class
+
+Public Class ListItems
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ListItem
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a sorted list finds the place itself
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Icon As Variant, Optional ByVal SmallIcon As Variant) As ListItem
+        Dim vPlace          As Variant
+
+        Set Add = New ListItem
+        Add.frInit Text, Icon, SmallIcon
+        List.frAct Add, ucsLstGetPlace, vPlace
+        If IsEmpty(vPlace) Then
+            List.frAdd Add, Index, Key
+        Else
+            List.frAdd Add, vPlace, Key
+        End If
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class ListView
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event AfterLabelEdit(Cancel As Integer, NewString As String)
+    Public Event BeforeLabelEdit(Cancel As Integer)
+    Public Event ColumnClick(ByVal ColumnHeader As ColumnHeader)
+    Public Event ItemCheck(ByVal Item As ListItem)
+    Public Event ItemClick(ByVal Item As ListItem)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oItems                    As ListItems
+    Private WithEvents m_oList          As ItemList
+    Private m_oColumns                  As ColumnHeaders
+    Private WithEvents m_oColumnList    As ItemList
+    Private WithEvents m_oIcons         As ImageList
+    Private WithEvents m_oSmallIcons    As ImageList
+    Private m_oColumnIcons              As ImageList
+    Private m_oPicture                  As StdPicture
+    Private m_eView                     As ListViewConstants
+    Private m_eArrange                  As ListArrangeConstants
+    Private m_eLabelEdit                As ListLabelEditConstants
+    Private m_eSortOrder                As ListSortOrderConstants
+    Private m_ePictureAlignment         As ListPictureAlignmentConstants
+    Private m_eTextBackground           As ListTextBackgroundConstants
+    Private m_lSortKey                  As Long
+    Private m_bSorted                   As Boolean
+    Private m_bMultiSelect              As Boolean
+    Private m_bHideSelection            As Boolean
+    Private m_bHideHeaders              As Boolean
+    Private m_bLabelWrap                As Boolean
+    Private m_bReorder                  As Boolean
+    Private m_bCheckboxes               As Boolean
+    Private m_bFlatScrollBar            As Boolean
+    Private m_bFullRow                  As Boolean
+    Private m_bGridLines                As Boolean
+    Private m_bHotTracking              As Boolean
+    Private m_bHoverSelection           As Boolean
+    '--- the program changes an item, not the user
+    Private m_bChanging                 As Boolean
+    Private m_bClicked                  As Boolean
+    '--- the control reads it after the event is over
+    Private m_sAnswer                   As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get ListItems() As ListItems
+        Base.Use
+        Set ListItems = m_oItems
+    End Property
+
+    Public Property Get ColumnHeaders() As ColumnHeaders
+        Base.Use
+        Set ColumnHeaders = m_oColumns
+    End Property
+
+    '--- the one with the focus
+    Public Property Get SelectedItem() As ListItem
+        Base.Use
+        Set SelectedItem = pvFindState(LVNI_FOCUSED)
+    End Property
+
+    Public Property Set SelectedItem(ByVal oValue As ListItem)
+        Base.Use
+        If oValue Is Nothing Then
+            pvSetState 0, 0, LVIS_FOCUSED Or LVIS_SELECTED
+        Else
+            oValue.Selected = True
+        End If
+    End Property
+
+    Public Property Let SelectedItem(ByVal vValue As Variant)
+        Base.Use
+        m_oItems.Item(vValue).Selected = True
+    End Property
+
+    Public Property Get DropHighlight() As ListItem
+        Set DropHighlight = pvFindState(LVNI_DROPHILITED)
+    End Property
+
+    Public Property Set DropHighlight(ByVal oValue As ListItem)
+        pvSetState 0, 0, LVIS_DROPHILITED
+        If Not oValue Is Nothing Then
+            pvSetState oValue.Index, LVIS_DROPHILITED, LVIS_DROPHILITED
+        End If
+    End Property
+
+    Public Property Get Icons() As Object
+        Set Icons = m_oIcons
+    End Property
+
+    Public Property Set Icons(ByVal oValue As Object)
+        Set m_oIcons = oValue
+        pvSetImages
+    End Property
+
+    Public Property Let Icons(ByVal oValue As Object)
+        Set Icons = oValue
+    End Property
+
+    Public Property Get SmallIcons() As Object
+        Set SmallIcons = m_oSmallIcons
+    End Property
+
+    Public Property Set SmallIcons(ByVal oValue As Object)
+        Set m_oSmallIcons = oValue
+        pvSetImages
+    End Property
+
+    Public Property Let SmallIcons(ByVal oValue As Object)
+        Set SmallIcons = oValue
+    End Property
+
+    Public Property Get ColumnHeaderIcons() As Object
+        Set ColumnHeaderIcons = m_oColumnIcons
+    End Property
+
+    Public Property Set ColumnHeaderIcons(ByVal oValue As Object)
+        Set m_oColumnIcons = oValue
+        pvUpdateColumns
+    End Property
+
+    Public Property Let ColumnHeaderIcons(ByVal oValue As Object)
+        Set ColumnHeaderIcons = oValue
+    End Property
+
+    Public Property Get View() As ListViewConstants
+        View = m_eView
+    End Property
+
+    Public Property Let View(ByVal eValue As ListViewConstants)
+        m_eView = eValue
+        Base.frChangeStyle
+        If eValue <> lvwReport And Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, LVM_ARRANGE, 0, 0)
+        End If
+    End Property
+
+    Public Property Get Arrange() As ListArrangeConstants
+        Arrange = m_eArrange
+    End Property
+
+    Public Property Let Arrange(ByVal eValue As ListArrangeConstants)
+        m_eArrange = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get LabelEdit() As ListLabelEditConstants
+        LabelEdit = m_eLabelEdit
+    End Property
+
+    Public Property Let LabelEdit(ByVal eValue As ListLabelEditConstants)
+        m_eLabelEdit = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get LabelWrap() As Boolean
+        LabelWrap = m_bLabelWrap
+    End Property
+
+    Public Property Let LabelWrap(ByVal bValue As Boolean)
+        m_bLabelWrap = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get MultiSelect() As Boolean
+        MultiSelect = m_bMultiSelect
+    End Property
+
+    Public Property Let MultiSelect(ByVal bValue As Boolean)
+        m_bMultiSelect = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get HideSelection() As Boolean
+        HideSelection = m_bHideSelection
+    End Property
+
+    Public Property Let HideSelection(ByVal bValue As Boolean)
+        m_bHideSelection = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get HideColumnHeaders() As Boolean
+        HideColumnHeaders = m_bHideHeaders
+    End Property
+
+    Public Property Let HideColumnHeaders(ByVal bValue As Boolean)
+        m_bHideHeaders = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get AllowColumnReorder() As Boolean
+        AllowColumnReorder = m_bReorder
+    End Property
+
+    Public Property Let AllowColumnReorder(ByVal bValue As Boolean)
+        m_bReorder = bValue
+        pvUpdateStyle
+    End Property
+
+    Public Property Get Checkboxes() As Boolean
+        Checkboxes = m_bCheckboxes
+    End Property
+
+    Public Property Let Checkboxes(ByVal bValue As Boolean)
+        m_bCheckboxes = bValue
+        pvUpdateStyle
+    End Property
+
+    '--- the scroll bars are always those of Windows
+    Public Property Get FlatScrollBar() As Boolean
+        FlatScrollBar = m_bFlatScrollBar
+    End Property
+
+    Public Property Let FlatScrollBar(ByVal bValue As Boolean)
+        m_bFlatScrollBar = bValue
+    End Property
+
+    Public Property Get FullRowSelect() As Boolean
+        FullRowSelect = m_bFullRow
+    End Property
+
+    Public Property Let FullRowSelect(ByVal bValue As Boolean)
+        m_bFullRow = bValue
+        pvUpdateStyle
+    End Property
+
+    Public Property Get GridLines() As Boolean
+        GridLines = m_bGridLines
+    End Property
+
+    Public Property Let GridLines(ByVal bValue As Boolean)
+        m_bGridLines = bValue
+        pvUpdateStyle
+    End Property
+
+    Public Property Get HotTracking() As Boolean
+        HotTracking = m_bHotTracking
+    End Property
+
+    Public Property Let HotTracking(ByVal bValue As Boolean)
+        m_bHotTracking = bValue
+        pvUpdateStyle
+    End Property
+
+    Public Property Get HoverSelection() As Boolean
+        HoverSelection = m_bHoverSelection
+    End Property
+
+    Public Property Let HoverSelection(ByVal bValue As Boolean)
+        m_bHoverSelection = bValue
+        pvUpdateStyle
+    End Property
+
+    '--- the picture behind the items is only kept
+    Public Property Get Picture() As StdPicture
+        Set Picture = m_oPicture
+    End Property
+
+    Public Property Set Picture(ByVal oValue As StdPicture)
+        Set m_oPicture = oValue
+    End Property
+
+    Public Property Let Picture(ByVal oValue As StdPicture)
+        Set m_oPicture = oValue
+    End Property
+
+    Public Property Get PictureAlignment() As ListPictureAlignmentConstants
+        PictureAlignment = m_ePictureAlignment
+    End Property
+
+    Public Property Let PictureAlignment(ByVal eValue As ListPictureAlignmentConstants)
+        m_ePictureAlignment = eValue
+    End Property
+
+    Public Property Get TextBackground() As ListTextBackgroundConstants
+        TextBackground = m_eTextBackground
+    End Property
+
+    Public Property Let TextBackground(ByVal eValue As ListTextBackgroundConstants)
+        m_eTextBackground = eValue
+    End Property
+
+    Public Property Get Sorted() As Boolean
+        Sorted = m_bSorted
+    End Property
+
+    Public Property Let Sorted(ByVal bValue As Boolean)
+        m_bSorted = bValue
+        pvSort
+    End Property
+
+    '--- 0 is for the text of the items, the others are the columns after it
+    Public Property Get SortKey() As Integer
+        SortKey = m_lSortKey
+    End Property
+
+    Public Property Let SortKey(ByVal nValue As Integer)
+        m_lSortKey = nValue
+        pvSort
+    End Property
+
+    Public Property Get SortOrder() As ListSortOrderConstants
+        SortOrder = m_eSortOrder
+    End Property
+
+    Public Property Let SortOrder(ByVal eValue As ListSortOrderConstants)
+        m_eSortOrder = eValue
+        pvSort
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- by the text of an item, of one of its other columns or by its Tag. Index is the first item to look at
+    Public Function FindItem(ByVal sz As String, Optional ByVal Where As Variant, Optional ByVal Index As Variant, Optional ByVal fPartial As Variant) As ListItem
+        Dim oItem           As ListItem
+        Dim lFirst          As Long
+        Dim eWhere          As ListFindItemWhereConstants
+        Dim bPartial        As Boolean
+
+        If Not IsMissing(Where) Then
+            eWhere = Where
+        End If
+        If Not IsMissing(fPartial) Then
+            bPartial = (fPartial = lvwPartial)
+        End If
+        lFirst = 1
+        If Not IsMissing(Index) Then
+            lFirst = m_oItems.Item(Index).Index
+        End If
+        For Each oItem In m_oItems
+            If oItem.Index >= lFirst Then
+                If pvHasText(oItem, sz, eWhere, bPartial) Then
+                    Set FindItem = oItem
+                    Exit For
+                End If
+            End If
+        Next
+    End Function
+
+    Private Function pvHasText(oItem As ListItem, sText As String, ByVal eWhere As ListFindItemWhereConstants, ByVal bPartial As Boolean) As Boolean
+        Dim oSubItem        As ListSubItem
+
+        Select Case eWhere
+        Case lvwSubItem
+            For Each oSubItem In oItem.ListSubItems
+                If StrComp(oSubItem.Text, sText, vbTextCompare) = 0 Then
+                    pvHasText = True
+                    Exit For
+                End If
+            Next
+        Case lvwTag
+            If Not IsObject(oItem.Tag) Then
+                pvHasText = (StrComp(oItem.Tag & vbNullString, sText, vbTextCompare) = 0)
+            End If
+        Case Else
+            If bPartial Then
+                pvHasText = (StrComp(Left$(oItem.Text, Len(sText)), sText, vbTextCompare) = 0)
+            Else
+                pvHasText = (StrComp(oItem.Text, sText, vbTextCompare) = 0)
+            End If
+        End Select
+    End Function
+
+    Public Function GetFirstVisible() As ListItem
+        If m_oItems.Count > 0 Then
+            Set GetFirstVisible = m_oItems.Item(CLng(SendMessage(Base.hWnd, LVM_GETTOPINDEX, 0, 0)) + 1)
+        End If
+    End Function
+
+    '--- in the scale of the container
+    Public Function HitTest(ByVal X As Single, ByVal Y As Single) As ListItem
+        Set HitTest = pvFindPoint(CLng(Base.frFromUnitsX(X)), CLng(Base.frFromUnitsY(Y)))
+    End Function
+
+    Public Sub StartLabelEdit()
+        If Not SelectedItem Is Nothing Then
+            Call SendMessage(Base.hWnd, LVM_EDITLABEL, SelectedItem.Index - 1, 0)
+        End If
+    End Sub
+
+    Private Function pvFindPoint(ByVal lX As Long, ByVal lY As Long) As ListItem
+        Dim uInfo           As LVHITTESTINFO
+
+        uInfo.Point.X = lX
+        uInfo.Point.Y = lY
+        If SendMessage(Base.hWnd, LVM_HITTEST, 0, VarPtr(uInfo)) >= 0 And (uInfo.Flags And LVHT_ONITEM) <> 0 Then
+            Set pvFindPoint = m_oItems.Item(uInfo.iItem + 1)
+        End If
+    End Function
+
+    '--- the first item with this state
+    Private Function pvFindState(ByVal lState As Long) As ListItem
+        Dim lItem           As Long
+
+        If Base.frHasWindow() Then
+            lItem = CLng(SendMessage(Base.hWnd, LVM_GETNEXTITEM, -1, lState))
+            If lItem >= 0 Then
+                Set pvFindState = m_oItems.Item(lItem + 1)
+            End If
+        End If
+    End Function
+
+    '--- numbers start from 1, 0 is for all items
+    Private Sub pvSetState(ByVal lIndex As Long, ByVal lState As Long, ByVal lMask As Long)
+        Dim uItem           As LVITEM
+        Dim bChanging       As Boolean
+
+        uItem.State = lState
+        uItem.StateMask = lMask
+        bChanging = m_bChanging
+        m_bChanging = True
+        Call SendMessage(Base.hWnd, LVM_SETITEMSTATE, lIndex - 1, VarPtr(uItem))
+        m_bChanging = bChanging
+    End Sub
+
+    Private Function pvHasState(ByVal lIndex As Long, ByVal lState As Long) As Boolean
+        pvHasState = (SendMessage(Base.hWnd, LVM_GETITEMSTATE, lIndex - 1, lState) <> 0)
+    End Function
+
+    Private Sub pvSetImages()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, LVM_SETIMAGELIST, 0, pvGetImageHandle(m_oIcons))
+            Call SendMessage(Base.hWnd, LVM_SETIMAGELIST, 1, pvGetImageHandle(m_oSmallIcons))
+            Base.frChange
+        End If
+    End Sub
+
+    Private Sub pvUpdateStyle()
+        Dim lStyle          As Long
+
+        If Base.frHasWindow() Then
+            lStyle = LVS_EX_SUBITEMIMAGES Or IIf(m_bGridLines, LVS_EX_GRIDLINES, 0) Or IIf(m_bCheckboxes, LVS_EX_CHECKBOXES, 0) Or IIf(m_bHoverSelection, LVS_EX_TRACKSELECT, 0)
+            lStyle = lStyle Or IIf(m_bReorder, LVS_EX_HEADERDRAGDROP, 0) Or IIf(m_bFullRow, LVS_EX_FULLROWSELECT, 0) Or IIf(m_bHotTracking, LVS_EX_ONECLICKACTIVATE, 0)
+            Call SendMessage(Base.hWnd, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, lStyle)
+        End If
+    End Sub
+
+    Private Sub pvUpdateColors()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, LVM_SETBKCOLOR, 0, pvGetColor(Base.BackColor))
+            Call SendMessage(Base.hWnd, LVM_SETTEXTBKCOLOR, 0, pvGetColor(Base.BackColor))
+            Call SendMessage(Base.hWnd, LVM_SETTEXTCOLOR, 0, pvGetColor(Base.ForeColor))
+        End If
+    End Sub
+
+    '--- columns
+
+    Private Sub pvSendColumn(oColumn As ColumnHeader, ByVal lMessage As Long)
+        Dim uColumn         As LVCOLUMN
+        Dim sText           As String
+        Dim lImage          As Long
+
+        sText = oColumn.Text
+        uColumn.Mask = LVCF_FMT Or LVCF_TEXT Or LVCF_SUBITEM
+        uColumn.fmt = oColumn.Alignment
+        uColumn.pszText = StrPtr(sText)
+        uColumn.iSubItem = oColumn.Index - 1
+        If lMessage = LVM_INSERTCOLUMN Then
+            uColumn.Mask = uColumn.Mask Or LVCF_WIDTH
+            uColumn.cx = CLng(Base.frFromUnitsX(oColumn.frWidth))
+        End If
+        '--- the images of the columns come from the small ones
+        lImage = pvFindImage(m_oColumnIcons, oColumn.Icon)
+        If lImage >= 0 And m_oColumnIcons Is m_oSmallIcons Then
+            uColumn.Mask = uColumn.Mask Or LVCF_IMAGE
+            uColumn.fmt = uColumn.fmt Or LVCFMT_IMAGE
+            uColumn.iImage = lImage
+        End If
+        Call SendMessage(Base.hWnd, lMessage, oColumn.Index - 1, VarPtr(uColumn))
+    End Sub
+
+    Private Sub pvUpdateColumns()
+        Dim oColumn         As ColumnHeader
+
+        If Base.frHasWindow() Then
+            For Each oColumn In m_oColumns
+                pvSendColumn oColumn, LVM_SETCOLUMN
+            Next
+        End If
+    End Sub
+
+    '--- the numbers of the columns in the order in which they are seen
+    Private Function pvGetOrder() As Long()
+        Dim aOrder()        As Long
+
+        ReDim aOrder(0 To m_oColumns.Count) As Long
+        Call SendMessage(Base.hWnd, LVM_GETCOLUMNORDERARRAY, m_oColumns.Count, VarPtr(aOrder(0)))
+        pvGetOrder = aOrder
+    End Function
+
+    Private Function pvFindPosition(ByVal lIndex As Long) As Long
+        Dim aOrder()        As Long
+        Dim lIdx            As Long
+
+        aOrder = pvGetOrder()
+        For lIdx = 0 To m_oColumns.Count - 1
+            If aOrder(lIdx) = lIndex - 1 Then
+                pvFindPosition = lIdx + 1
+            End If
+        Next
+    End Function
+
+    Private Sub pvMoveColumn(ByVal lIndex As Long, ByVal lPosition As Long)
+        Dim aOrder()        As Long
+        Dim lIdx            As Long
+        Dim lOld            As Long
+
+        If Not pvIsIn(lPosition, 1, m_oColumns.Count) Then
+            On Error GoTo 0
+            Err.Raise ccIndexOutOfBounds, , "Index out of bounds"
+        End If
+        aOrder = pvGetOrder()
+        lOld = pvFindPosition(lIndex)
+        For lIdx = lOld To lPosition - 1
+            aOrder(lIdx - 1) = aOrder(lIdx)
+        Next
+        For lIdx = lOld To lPosition + 1 Step -1
+            aOrder(lIdx - 1) = aOrder(lIdx - 2)
+        Next
+        aOrder(lPosition - 1) = lIndex - 1
+        Call SendMessage(Base.hWnd, LVM_SETCOLUMNORDERARRAY, m_oColumns.Count, VarPtr(aOrder(0)))
+        Base.frChange
+    End Sub
+
+    '--- in pixels
+    Private Function pvGetWidth(ByVal lIndex As Long) As Long
+        pvGetWidth = CLng(SendMessage(Base.hWnd, LVM_GETCOLUMNWIDTH, lIndex - 1, 0))
+    End Function
+
+    '--- order
+
+    Private Function pvCompare(oFirst As ListItem, oSecond As ListItem) As Long
+        pvCompare = StrComp(oFirst.frGetText(m_lSortKey), oSecond.frGetText(m_lSortKey), vbTextCompare)
+        If m_eSortOrder = lvwDescending Then
+            pvCompare = -pvCompare
+        End If
+    End Function
+
+    '--- the place of a new item, after those that are equal
+    Private Function pvFindPlace(oItem As ListItem) As Long
+        Dim lLast           As Long
+        Dim lMiddle         As Long
+
+        pvFindPlace = 1
+        lLast = m_oItems.Count
+        Do While pvFindPlace <= lLast
+            lMiddle = (pvFindPlace + lLast) \ 2
+            If pvCompare(oItem, m_oItems.Item(lMiddle)) >= 0 Then
+                pvFindPlace = lMiddle + 1
+            Else
+                lLast = lMiddle - 1
+            End If
+        Loop
+    End Function
+
+    '--- equal items keep their order. The window compares the new numbers of the items
+    Private Sub pvSort()
+        Dim aItems()        As Object
+        Dim aOther()        As Object
+        Dim oItem           As ListItem
+        Dim lSize           As Long
+        Dim lIdx            As Long
+
+        If Not m_bSorted Or m_oItems.Count < 2 Then
+            Exit Sub
+        End If
+        ReDim aItems(1 To m_oItems.Count) As Object
+        ReDim aOther(1 To m_oItems.Count) As Object
+        For Each oItem In m_oItems
+            Set aItems(oItem.Index) = oItem
+        Next
+        lSize = 1
+        Do While lSize < UBound(aItems)
+            For lIdx = 1 To UBound(aItems) Step 2 * lSize
+                pvMerge aItems, aOther, lIdx, lSize
+            Next
+            aItems = aOther
+            lSize = 2 * lSize
+        Loop
+        m_oList.frSetOrder aItems
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, LVM_SORTITEMS, 0, pvGetAddress(AddressOf pvCompareNumbers))
+            Base.frChange
+        End If
+    End Sub
+
+    Private Sub pvMerge(aFrom() As Object, aTo() As Object, ByVal lFirst As Long, ByVal lSize As Long)
+        Dim lSecond         As Long
+        Dim lIdx            As Long
+        Dim lFirstEnd       As Long
+        Dim lSecondEnd      As Long
+        Dim bFirst          As Boolean
+
+        lIdx = lFirst
+        lSecond = lFirst + lSize
+        lFirstEnd = IIf(lSecond - 1 < UBound(aFrom), lSecond - 1, UBound(aFrom))
+        lSecondEnd = IIf(lSecond + lSize - 1 < UBound(aFrom), lSecond + lSize - 1, UBound(aFrom))
+        Do While lFirst <= lFirstEnd Or lSecond <= lSecondEnd
+            If lFirst > lFirstEnd Then
+                bFirst = False
+            ElseIf lSecond > lSecondEnd Then
+                bFirst = True
+            Else
+                bFirst = (pvCompare(aFrom(lFirst), aFrom(lSecond)) <= 0)
+            End If
+            If bFirst Then
+                Set aTo(lIdx) = aFrom(lFirst)
+                lFirst = lFirst + 1
+            Else
+                Set aTo(lIdx) = aFrom(lSecond)
+                lSecond = lSecond + 1
+            End If
+            lIdx = lIdx + 1
+        Loop
+    End Sub
+
+    '--- items
+
+    Private Sub pvInsert(oItem As ListItem)
+        Dim uItem           As LVITEM
+
+        uItem.Mask = LVIF_TEXT Or LVIF_IMAGE Or LVIF_PARAM Or LVIF_STATE
+        uItem.iItem = oItem.Index - 1
+        uItem.pszText = LPSTR_TEXTCALLBACK
+        uItem.iImage = I_IMAGECALLBACK
+        uItem.lParam = ObjPtr(oItem)
+        If m_oItems.Count = 1 Then
+            '--- the first item is selected
+            uItem.State = LVIS_FOCUSED Or LVIS_SELECTED
+            uItem.StateMask = LVIS_FOCUSED Or LVIS_SELECTED
+        End If
+        m_bChanging = True
+        Call SendMessage(Base.hWnd, LVM_INSERTITEM, 0, VarPtr(uItem))
+        m_bChanging = False
+        If oItem.Ghosted Then
+            pvSetState oItem.Index, LVIS_CUT, LVIS_CUT
+        End If
+    End Sub
+
+    Private Function pvGetRect(ByVal lIndex As Long) As RECT
+        Call SendMessage(Base.hWnd, LVM_GETITEMRECT, lIndex - 1, VarPtr(pvGetRect))
+    End Function
+
+    Private Sub pvAnswerItem(ByVal lParam As LongPtr)
+        Dim uInfo           As NMLVDISPINFO
+        Dim oItem           As ListItem
+        Dim lImage          As Long
+
+        Call CopyMemory(uInfo, ByVal lParam, LenB(uInfo))
+        Set oItem = pvGetObject(uInfo.Item.lParam)
+        If oItem Is Nothing Then
+            Exit Sub
+        End If
+        If (uInfo.Item.Mask And LVIF_TEXT) <> 0 Then
+            m_sAnswer = oItem.frGetText(uInfo.Item.iSubItem)
+            uInfo.Item.pszText = StrPtr(m_sAnswer)
+        End If
+        If (uInfo.Item.Mask And LVIF_IMAGE) <> 0 Then
+            If m_eView = lvwIcon Then
+                lImage = pvFindImage(m_oIcons, oItem.Icon)
+            Else
+                lImage = pvFindImage(m_oSmallIcons, oItem.frGetIcon(uInfo.Item.iSubItem))
+            End If
+            uInfo.Item.iImage = IIf(lImage < 0, I_IMAGENONE, lImage)
+        End If
+        Call CopyMemory(ByVal lParam, uInfo, LenB(uInfo))
+    End Sub
+
+    '--- the colors of the texts
+    Private Function pvAnswerDraw(ByVal lParam As LongPtr) As Long
+        Dim uDraw           As NMLVCUSTOMDRAW
+        Dim oItem           As ListItem
+
+        Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+        Select Case uDraw.dwDrawStage
+        Case CDDS_PREPAINT
+            pvAnswerDraw = CDRF_NOTIFYITEMDRAW
+        Case CDDS_ITEMPREPAINT, CDDS_SUBITEMPREPAINT
+            Set oItem = pvGetObject(uDraw.lItemlParam)
+            If Not oItem Is Nothing Then
+                uDraw.clrText = oItem.frGetColor(IIf(uDraw.dwDrawStage = CDDS_ITEMPREPAINT, 0, uDraw.iSubItem))
+                uDraw.clrText = pvGetColor(IIf(uDraw.clrText = vbWindowText, Base.ForeColor, uDraw.clrText))
+                Call CopyMemory(ByVal lParam, uDraw, LenB(uDraw))
+            End If
+            pvAnswerDraw = CDRF_NOTIFYITEMDRAW
+        End Select
+    End Function
+
+    Private Sub pvRaiseItemClick(oItem As ListItem)
+        If Not oItem Is Nothing Then
+            RaiseEvent ItemClick(oItem)
+        End If
+    End Sub
+
+    '--- the state of an item is different
+    Private Sub pvHandleChange(ByVal lParam As LongPtr)
+        Dim uChange         As NMLISTVIEW
+        Dim oItem           As ListItem
+
+        Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+        If uChange.iItem < 0 Or (uChange.uChanged And LVIF_STATE) = 0 Then
+            Exit Sub
+        End If
+        Set oItem = pvGetObject(uChange.lParam)
+        If (uChange.uOldState And LVIS_STATEIMAGEMASK) <> 0 And ((uChange.uOldState Xor uChange.uNewState) And LVIS_STATEIMAGEMASK) <> 0 Then
+            RaiseEvent ItemCheck(oItem)
+        End If
+        If (uChange.uNewState And LVIS_SELECTED) <> 0 And (uChange.uOldState And LVIS_SELECTED) = 0 Then
+            m_bClicked = (GetKeyState(vbKeyLButton) < 0 Or GetKeyState(vbKeyRButton) < 0)
+            pvRaiseItemClick oItem
+        End If
+    End Sub
+
+    '--- a click on the selected item does not change the selection
+    Private Sub pvClickSelected()
+        Dim lPlace          As Long
+        Dim aPlace(0 To 1)  As Integer
+        Dim uPoint          As POINTAPI
+
+        lPlace = GetMessagePos()
+        Call CopyMemory(aPlace(0), lPlace, LenB(lPlace))
+        uPoint.X = aPlace(0)
+        uPoint.Y = aPlace(1)
+        Call ScreenToClient(Base.hWnd, uPoint)
+        pvRaiseItemClick pvFindPoint(uPoint.X, uPoint.Y)
+    End Sub
+
+    Private Function pvBeginEdit() As Boolean
+        Dim nCancel         As Integer
+
+        RaiseEvent BeforeLabelEdit(nCancel)
+        pvBeginEdit = (nCancel = 0)
+    End Function
+
+    Private Sub pvEndEdit(ByVal lParam As LongPtr)
+        Dim uInfo           As NMLVDISPINFO
+        Dim oItem           As ListItem
+        Dim nCancel         As Integer
+        Dim sText           As String
+
+        Call CopyMemory(uInfo, ByVal lParam, LenB(uInfo))
+        If uInfo.Item.pszText <> 0 Then
+            Set oItem = pvGetObject(uInfo.Item.lParam)
+            sText = pvReadText(uInfo.Item.pszText)
+            RaiseEvent AfterLabelEdit(nCancel, sText)
+            If nCancel = 0 Then
+                oItem.Text = sText
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oIcons_ImagesChange()
+        pvSetImages
+    End Sub
+
+    Private Sub m_oSmallIcons_ImagesChange()
+        pvSetImages
+    End Sub
+
+    Private Sub m_oColumnList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oColumn         As ColumnHeader
+        Dim lIdx            As Long
+
+        If Not Base.frHasWindow() Then
+            Exit Sub
+        End If
+        Set oColumn = oItem
+        Select Case Action
+        Case ucsLstAdded
+            pvSendColumn oColumn, LVM_INSERTCOLUMN
+        Case ucsLstRemoving
+            Call SendMessage(Base.hWnd, LVM_DELETECOLUMN, oColumn.Index - 1, 0)
+        Case ucsLstCleared
+            Do While SendMessage(Base.hWnd, LVM_DELETECOLUMN, 0, 0) <> 0
+            Loop
+        Case ucsLstChanged
+            If oColumn Is Nothing Then
+                pvUpdateColumns
+            Else
+                pvSendColumn oColumn, LVM_SETCOLUMN
+            End If
+        Case ucsLstGetWidth
+            Value = Base.frToUnitsX(pvGetWidth(oColumn.Index))
+        Case ucsLstSetWidth
+            Call SendMessage(Base.hWnd, LVM_SETCOLUMNWIDTH, oColumn.Index - 1, CLng(Base.frFromUnitsX(Value)))
+        Case ucsLstGetLeft
+            For lIdx = 0 To pvFindPosition(oColumn.Index) - 2
+                Value = Value + Base.frToUnitsX(pvGetWidth(pvGetOrder()(lIdx) + 1))
+            Next
+        Case ucsLstGetPosition
+            Value = pvFindPosition(oColumn.Index)
+        Case ucsLstSetPosition
+            pvMoveColumn oColumn.Index, Value
+        End Select
+    End Sub
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oListItem       As ListItem
+
+        If Not oItem Is Nothing Then
+            Set oListItem = oItem
+        End If
+        Select Case Action
+        Case ucsLstGetPlace
+            If m_bSorted Then
+                Value = pvFindPlace(oListItem)
+            End If
+        Case ucsLstGetCount
+            Value = m_oColumns.Count
+        Case ucsLstAdded
+            '--- the window has the states of the items, so it has to be there
+            If Base.hWnd <> 0 Then
+                pvInsert oListItem
+            End If
+        Case ucsLstRemoving
+            m_bChanging = True
+            Call SendMessage(Base.hWnd, LVM_DELETEITEM, oListItem.Index - 1, 0)
+            m_bChanging = False
+        Case ucsLstCleared
+            m_bChanging = True
+            Call SendMessage(Base.hWnd, LVM_DELETEALLITEMS, 0, 0)
+            m_bChanging = False
+        Case ucsLstChanged
+            If Not oListItem Is Nothing Then
+                Call SendMessage(Base.hWnd, LVM_REDRAWITEMS, oListItem.Index - 1, oListItem.Index - 1)
+            End If
+        Case ucsLstGetSelected
+            Value = pvHasState(oListItem.Index, LVIS_SELECTED)
+        Case ucsLstSetSelected
+            If Value Then
+                If Not m_bMultiSelect Then
+                    pvSetState 0, 0, LVIS_SELECTED
+                End If
+                pvSetState oListItem.Index, LVIS_SELECTED Or LVIS_FOCUSED, LVIS_SELECTED Or LVIS_FOCUSED
+            Else
+                pvSetState oListItem.Index, 0, LVIS_SELECTED
+            End If
+        Case ucsLstGetChecked
+            Value = pvHasState(oListItem.Index, LVIS_CHECKED)
+        Case ucsLstSetChecked
+            If m_bCheckboxes Then
+                pvSetState oListItem.Index, IIf(Value, LVIS_CHECKED, LVIS_CHECKED \ 2), LVIS_STATEIMAGEMASK
+            End If
+        Case ucsLstSetExpanded
+            pvSetState oListItem.Index, IIf(Value, LVIS_CUT, 0), LVIS_CUT
+        Case ucsLstGetLeft
+            Value = Base.frToUnitsX(pvGetRect(oListItem.Index).Left)
+        Case ucsLstGetTop
+            Value = Base.frToUnitsY(pvGetRect(oListItem.Index).Top)
+        Case ucsLstGetWidth
+            Value = Base.frToUnitsX(pvGetRect(oListItem.Index).Right - pvGetRect(oListItem.Index).Left)
+        Case ucsLstGetHeight
+            Value = Base.frToUnitsY(pvGetRect(oListItem.Index).Bottom - pvGetRect(oListItem.Index).Top)
+        Case ucsLstSetPosition
+            Call SendMessage(Base.hWnd, LVM_SETITEMPOSITION, oListItem.Index - 1, (CLng(Base.frFromUnitsY(Value(1))) And &H7FFF) * &H10000 + (CLng(Base.frFromUnitsX(Value(0))) And &HFFFF&))
+        Case ucsLstShow
+            Value = (SendMessage(Base.hWnd, LVM_GETTOPINDEX, 0, 0) > oListItem.Index - 1 Or SendMessage(Base.hWnd, LVM_GETTOPINDEX, 0, 0) + SendMessage(Base.hWnd, LVM_GETCOUNTPERPAGE, 0, 0) < oListItem.Index)
+            Call SendMessage(Base.hWnd, LVM_ENSUREVISIBLE, oListItem.Index - 1, 0)
+        End Select
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysListView32"
+        Style = Style Or LVS_SHAREIMAGELISTS Or Choose(m_eView + 1, 0, LVS_SMALLICON, LVS_LIST, LVS_REPORT)
+        Style = Style Or IIf(m_bMultiSelect, 0, LVS_SINGLESEL) Or IIf(m_bHideSelection, 0, LVS_SHOWSELALWAYS) Or IIf(m_bLabelWrap, 0, LVS_NOLABELWRAP)
+        Style = Style Or IIf(m_eArrange <> lvwNone, LVS_AUTOARRANGE, 0) Or IIf(m_eArrange = lvwAutoLeft, LVS_ALIGNLEFT, 0) Or IIf(m_eLabelEdit = lvwAutomatic, LVS_EDITLABELS, 0) Or IIf(m_bHideHeaders, LVS_NOCOLUMNHEADER, 0)
+        If Base.Appearance = cc3D Then
+            ExStyle = ExStyle Or WS_EX_CLIENTEDGE
+        End If
+        If Base.BorderStyle = ccFixedSingle Then
+            Style = Style Or WS_BORDER
+        End If
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim oColumn         As ColumnHeader
+
+        pvSetImages
+        pvUpdateStyle
+        pvUpdateColors
+        For Each oColumn In m_oColumns
+            pvSendColumn oColumn, LVM_INSERTCOLUMN
+        Next
+    End Sub
+
+    Private Sub Base_BaseChange()
+        pvUpdateColors
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uChange         As NMLISTVIEW
+
+        If Message <> WM_NOTIFY Then
+            Exit Sub
+        End If
+        Select Case Code
+        Case LVN_GETDISPINFO
+            pvAnswerItem lParam
+        Case NM_CUSTOMDRAW
+            Result = pvAnswerDraw(lParam)
+        Case LVN_ITEMCHANGED
+            If Not m_bChanging Then
+                pvHandleChange lParam
+            End If
+        Case LVN_COLUMNCLICK
+            Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+            RaiseEvent ColumnClick(m_oColumns.Item(uChange.iSubItem + 1))
+        Case NM_CLICK, NM_RCLICK
+            If Not m_bClicked Then
+                pvClickSelected
+            End If
+            m_bClicked = False
+            If Code = NM_CLICK Then
+                Base.frRaiseClick
+            End If
+        Case LVN_BEGINLABELEDIT
+            Result = Abs(Not pvBeginEdit())
+        Case LVN_ENDLABELEDIT
+            pvEndEdit lParam
+        End Select
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True
+        Base.Appearance = ccFlat
+        Set m_oItems = New ListItems
+        Set m_oList = m_oItems.frList
+        Set m_oColumns = New ColumnHeaders
+        Set m_oColumnList = m_oColumns.frList
+        m_bHideSelection = True
+        m_bLabelWrap = True
     End Sub
 End Class

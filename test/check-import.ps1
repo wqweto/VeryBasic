@@ -28,7 +28,7 @@ foreach ($oFile in Get-ChildItem (Join-Path $PSScriptRoot 'import') -Filter '*.t
     $oImport = Invoke-Program $sVeb "import `"$sProject`" $sName" $sFolder -Timeout $Timeout
     $sActual = Format-Output "$($oImport.Output)$($oImport.Error)"
     if ($oImport.Exit -eq '0') {
-        $oFormat = Invoke-Program $sVeb "fmt --check $((Get-ChildItem (Join-Path $sFolder $sName) -Filter '*.designer.veb').Name -join ' ')" (Join-Path $sFolder $sName) -Timeout $Timeout
+        $oFormat = Invoke-Program $sVeb "fmt --check $(@(Get-ChildItem (Join-Path $sFolder $sName) -Filter '*.veb' | Where-Object { $_.Name -like '*.designer.veb' -or $_.Name -eq 'main.veb' } | ForEach-Object { $_.Name }) -join ' ')" (Join-Path $sFolder $sName) -Timeout $Timeout
         $oResult = Invoke-Program $sVeb 'run main.veb' (Join-Path $sFolder $sName) -Timeout $Timeout
         $sActual += "`n" + (Format-Output "$($oFormat.Output)$($oFormat.Error)$($oResult.Output)$($oResult.Error)exit $($oResult.Exit)")
         #--- the built program does the same

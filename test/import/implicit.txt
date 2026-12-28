@@ -1,0 +1,6 @@
+implicit\main.veb created, source files: 1
+mdImplicit.veb: declared variables: total, i, nCount, text, list, missing, found, half, written
+6 3 Integer Integer
+abcd 8
+one True 2
+exit 0
