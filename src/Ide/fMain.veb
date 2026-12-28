@@ -16,6 +16,7 @@ Import "ListGrid.veb"
 Import "Service.veb"
 Import "fMain.designer.veb"
 Import "fMainDebug.veb"
+Import "fMainNames.veb"
 Import "fMainSteps.veb"
 
 '=========================================================================
@@ -28,19 +29,19 @@ Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal 
 ' Functions
 '=========================================================================
 
+Public Function Limit(ByVal lValue As Long, ByVal lMin As Long, ByVal lMax As Long) As Long
+    Limit = lValue
+    If Limit > lMax Then
+        Limit = lMax
+    End If
+    If Limit < lMin Then
+        Limit = lMin
+    End If
+End Function
+
 Private Function pvGetTempFolder() As String
     pvGetTempFolder = String$(1024, 0)
     pvGetTempFolder = Left$(pvGetTempFolder, GetTempPath(Len(pvGetTempFolder), StrPtr(pvGetTempFolder)))
-End Function
-
-Private Function pvLimit(ByVal lValue As Long, ByVal lMin As Long, ByVal lMax As Long) As Long
-    pvLimit = lValue
-    If pvLimit > lMax Then
-        pvLimit = lMax
-    End If
-    If pvLimit < lMin Then
-        pvLimit = lMin
-    End If
 End Function
 
 Class fMain
@@ -117,6 +118,7 @@ Class fMain
 
     Public Sub DoCommand(ByVal sName As String)
         m_oTip.Hide
+        pvCloseNames
         If Not IsReady(sName) Then
             Exit Sub
         End If
@@ -152,8 +154,8 @@ Class fMain
             pvAskLine
         Case "locals", "globals", "watches"
             pvShowTab tabValues, InStr("locals  globals watches ", sName) \ 8 + 1
-        Case "calls", "immediate", "errors"
-            pvShowTab tabInfo, InStr("calls    immediateerrors   ", sName) \ 9 + 1
+        Case "calls", "immediate", "errors", "useslist"
+            pvShowTab tabInfo, InStr("calls    immediateerrors   useslist ", sName) \ 9 + 1
         Case "startfile"
             pvSetMain m_oDoc.File
         Case "arguments"
@@ -161,7 +163,9 @@ Class fMain
         Case "about"
             AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger.", vbInformation
         Case Else
-            pvDoDebugCommand sName
+            If Not pvDoNamesCommand(sName) Then
+                pvDoDebugCommand sName
+            End If
         End Select
         pvShowTools
     End Sub
@@ -172,10 +176,12 @@ Class fMain
         bEditor = Not m_oDoc Is Nothing
         IsReady = True
         Select Case sName
-        Case "close", "save", "saveas", "code", "gotoline", "toggle", "rule", "selectall", "comment", "uncomment", "copy", "cut", "paste"
+        Case "close", "save", "saveas", "code", "gotoline", "toggle", "rule", "selectall", "comment", "uncomment", "copy", "cut", "paste", "names", "parameters", "describe", "definition", "uses"
             IsReady = bEditor
-        Case "startfile"
+        Case "startfile", "rename"
             IsReady = bEditor And m_eState = ucsSteEdit
+        Case "back"
+            IsReady = (m_cBack.Count > 0)
         Case "undo"
             If bEditor Then
                 IsReady = m_oDoc.Edit.CanUndo
@@ -395,7 +401,7 @@ Class fMain
         pvFillTabs
         If m_oDoc Is Nothing Then
             If m_oDocs.Count > 0 Then
-                pvSelectDocument m_oDocs.Item(pvLimit(lIndex, 1, m_oDocs.Count))
+                pvSelectDocument m_oDocs.Item(Limit(lIndex, 1, m_oDocs.Count))
             Else
                 pvSelectDocument Nothing
             End If
@@ -456,7 +462,7 @@ Class fMain
         sLine = m_oDoc.Edit.Line
         If AskText("Go to line:", sLine) Then
             If IsNumeric(sLine) Then
-                m_oDoc.Edit.GoToPlace pvLimit(CLng(sLine), 1, m_oDoc.Edit.LineCount), Center:=True
+                m_oDoc.Edit.GoToPlace Limit(CLng(sLine), 1, m_oDoc.Edit.LineCount), Center:=True
             End If
         End If
     End Sub
@@ -635,9 +641,9 @@ Class fMain
         lTabs = 24
         lWidth = ScaleWidth
         lHeight = ScaleHeight
-        m_lFilesWidth = pvLimit(m_lFilesWidth, 60, lWidth - 200)
-        m_lBottomHeight = pvLimit(m_lBottomHeight, 80, lHeight - 200)
-        m_lValuesShare = pvLimit(m_lValuesShare, 100, 900)
+        m_lFilesWidth = Limit(m_lFilesWidth, 60, lWidth - 200)
+        m_lBottomHeight = Limit(m_lBottomHeight, 80, lHeight - 200)
+        m_lValuesShare = Limit(m_lValuesShare, 100, 900)
         picTools.Move 0, 0, lWidth, LNG_TOOL + 4
         staMain.Move 0, lHeight - 22, lWidth, 22
         lBottom = lHeight - 22 - m_lBottomHeight
@@ -662,7 +668,7 @@ Class fMain
         For Each oGrid In Array(grdLocals, grdGlobals, grdWatches)
             oGrid.Move 0, lTop, lSplit, lHeight - 22 - lTop
         Next
-        For Each oGrid In Array(grdCalls, grdErrors)
+        For Each oGrid In Array(grdCalls, grdErrors, grdUses)
             oGrid.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
         Next
         edtImmediate.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
@@ -680,7 +686,7 @@ Class fMain
                 cmdNotice(lIdx).Move lLeft, 3, 108, 24
             End If
         Next
-        labNotice.Width = pvLimit(lLeft - 16, 10, 10000)
+        labNotice.Width = Limit(lLeft - 16, 10, 10000)
     End Sub
 
     Private Sub pvShowTab(oTabs As TabStrip, ByVal lIndex As Long)
@@ -699,6 +705,8 @@ Class fMain
             grdCalls.SetFocus
         Case "Immediate"
             edtImmediate.SetFocus
+        Case "Uses"
+            grdUses.SetFocus
         Case Else
             grdErrors.SetFocus
         End Select
@@ -711,6 +719,7 @@ Class fMain
         grdCalls.Show tabInfo.SelectedItem.Index = 1
         edtImmediate.Show tabInfo.SelectedItem.Index = 2
         grdErrors.Show tabInfo.SelectedItem.Index = 3
+        grdUses.Show tabInfo.SelectedItem.Index = 4
     End Sub
 
     Private Sub pvShowTitle()
@@ -942,6 +951,8 @@ Class fMain
         pvCreateWindows
         Set m_oTip = New Tip
         m_oTip.Create hWnd
+        Set m_oParameters = New Tip
+        m_oParameters.Create hWnd
         pvLoadSettings
         If Not m_oService.Start() Then
             AskUser "Cannot start " & GetCompilerPath(), vbCritical
@@ -992,6 +1003,7 @@ Class fMain
         Set m_oDoc = Nothing
         m_oDocs.Clear
         m_oTip.Destroy
+        m_oParameters.Destroy
         pvDestroyWindows
     End Sub
 
@@ -1179,6 +1191,18 @@ Class fMain
     Private Sub m_oDocs_CaretMove(Doc As Document)
         If Doc Is m_oDoc Then
             pvShowPlace
+            If grdNames.IsVisible Then
+                If Not pvIsInNames() Then
+                    pvCloseNames
+                ElseIf LenB(pvGetNamesWord()) = 0 Or Doc.Edit.HasSelection Then
+                    grdNames.Row = 0
+                Else
+                    pvFilterNames
+                End If
+            End If
+            If LenB(m_oParameters.Text) <> 0 Then
+                pvAskParameters
+            End If
         End If
     End Sub
 
@@ -1198,6 +1222,7 @@ Class fMain
         Set m_oDocs = New Documents
         Set m_cBreaks = New Collection
         Set m_cPlaces = New Collection
+        Set m_cBack = New Collection
         Set m_cWatches = New Collection
         m_lFilesWidth = 210
         m_lBottomHeight = 220

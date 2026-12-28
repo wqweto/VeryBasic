@@ -13,7 +13,7 @@
 
 After `window` the service posts `WM_APP` to that window whenever there is something to read.
 
-While the program runs, `pause`, `end` and `quit` are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
+While the program runs, `pause`, `end`, `quit` and the commands about names (`complete`, `describe`, `parameters`, `uses`) are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
 
 ## Commands
 
@@ -28,6 +28,10 @@ While the program runs, `pause`, `end` and `quit` are handled at once. `text`, `
 | `read` | File, also one of the library | Its text |
 | `save` | File, text | |
 | `outline` | File | List of (level, kind, name, line, last line). Kinds are `class`, `type`, `enum`, `procedure`, `get`, `let` and `set`. Members of a class have level 1 |
+| `complete` | Place | Column where the unfinished word starts, list of (kind, name) with all names that fit there, sorted. Kinds are `variable`, `constant`, `procedure`, `property`, `event`, `class`, `type`, `enum`, `module` and `keyword` |
+| `describe` | Place of a name | Its declaration as text, then file, line, column and size of the name in it. There is no file for names that are built in, and nothing at all for unknown ones |
+| `parameters` | Place in the arguments of a call | Number of the argument from 0, then as for `describe` for the procedure |
+| `uses` | Place of a name | Its declaration as text, list of (file, line, column, size). The declaration comes first |
 | `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement. There are no breakpoints yet |
 | `go` | 0 run, 1 step into, 2 step over, 3 step out; file and line where it stops once | Events `running`, then `stopped` or `ended` |
 | `handler` | | Goes on in the error handler of the program and stops there |
@@ -47,6 +51,8 @@ While the program runs, `pause`, `end` and `quit` are handled at once. `text`, `
 | `quit` | | The service ends together with the program |
 
 **Variables** are the number of all of them and a list of (name, type, value, number). The number is for `items`, 0 if there is nothing inside. It is valid until the program goes on or its text changes.
+
+A **place** is a file, a line, a column and optionally the text of the file, if it is not the one that `text` has sent. The names are found by the compiler, so a statement with an error, or an error somewhere else in the file, does not matter.
 
 ## Events
 

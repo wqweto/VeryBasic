@@ -100,6 +100,10 @@ Public Sub AddAnswer(sText As String)
     End If
 End Sub
 
+Public Sub ClearAnswers()
+    Set m_cAnswers = New Collection
+End Sub
+
 Private Function pvTakeAnswer(sText As String, sQuestion As String) As Boolean
     If Not m_cAnswers Is Nothing Then
         Console.WriteLine "  asks: " & Replace(sQuestion, vbCrLf, " ")
@@ -231,7 +235,7 @@ Public Class Tip
         End If
     End Sub
 
-    '--- at a place of a window
+    '--- at a place of a window. A test only keeps the text
     Public Sub Show(ByVal hWnd As LongPtr, ByVal lX As Long, ByVal lY As Long, sText As String)
         Dim uPoint          As POINTAPI
 

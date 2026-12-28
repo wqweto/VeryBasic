@@ -52,6 +52,11 @@ Private Const STR_COMMANDS          As String = _
     ".-" & vbLf & _
     ".Co&mment Lines|Ctrl+K|comment" & vbLf & _
     ".U&ncomment Lines|Ctrl+Shift+K|uncomment" & vbLf & _
+    ".-" & vbLf & _
+    ".&List Names|Ctrl+Space|names" & vbLf & _
+    ".&Parameters|Ctrl+Shift+I|parameters" & vbLf & _
+    ".Quick &Info|Ctrl+I|describe" & vbLf & _
+    ".&Rename...|F2|rename" & vbLf & _
     "&View" & vbLf & _
     ".&Code|F7|code" & vbLf & _
     ".&Files|Ctrl+R|files" & vbLf & _
@@ -62,6 +67,9 @@ Private Const STR_COMMANDS          As String = _
     ".Call &Stack|Ctrl+L|calls" & vbLf & _
     ".&Errors|Ctrl+E|errors" & vbLf & _
     ".-" & vbLf & _
+    ".&Definition|Shift+F2|definition" & vbLf & _
+    ".Last &Position|Ctrl+Shift+F2|back" & vbLf & _
+    ".Find &Uses|Shift+F12|uses" & vbLf & _
     ".&Go to Line...|Ctrl+Shift+G|gotoline" & vbLf & _
     ".&Next File|Ctrl+Tab|nextfile" & vbLf & _
     "&Run" & vbLf & _
@@ -91,7 +99,7 @@ Private Const STR_COMMANDS          As String = _
     "&Help" & vbLf & _
     ".&About VeryBasic||about"
 '--- other keys for the same, as in Visual Studio
-Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break"
+Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break Ctrl+J=names F12=definition"
 
 Private m_aMenus()                  As String
 Private m_aCommands()               As UcsCommand

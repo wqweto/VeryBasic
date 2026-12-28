@@ -1,0 +1,652 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part about names: the list of those that fit
+' while typing, parameters, declarations, uses and renaming
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Commands.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "Service.veb"
+Import "fMainDebug.veb"
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_MAX_BACK              As Long = 50
+
+Private Type UcsName
+    Kind                As String
+    Name                As String
+End Type
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- the names that fit at m_lNamesLine from m_lNamesStart on
+    Private m_aNames()                  As UcsName
+    Private m_lNames                    As Long
+    Private m_oNamesDoc                 As Document
+    Private m_lNamesLine                As Long
+    Private m_lNamesStart               As Long
+    '--- the list was opened while a word was typed, so it takes only Tab and names that were selected
+    Private m_bNamesAuto                As Boolean
+    '--- a name that is alone is taken at once
+    Private m_bNamesAtOnce              As Boolean
+    '--- lists that were asked for and have not come yet
+    Private m_lNamesAsked               As Long
+    Private m_oParameters               As Tip
+    '--- where the text about a name was asked for, as line and column
+    Private m_sHover                    As String
+    '--- places before each jump: file, line and column with tabs between them
+    Private m_cBack                     As Collection
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Function pvDoNamesCommand(sName As String) As Boolean
+        pvDoNamesCommand = True
+        Select Case sName
+        Case "names"
+            pvAskNames bAuto:=False
+            m_bNamesAtOnce = True
+        Case "parameters"
+            pvAskParameters
+        Case "describe"
+            m_sHover = m_oDoc.Edit.Line & " " & m_oDoc.Edit.Column
+            pvAskDescription m_oDoc, m_oDoc.Edit.Line, m_oDoc.Edit.Column
+        Case "definition"
+            pvGoToDefinition m_oDoc.Edit.Line, m_oDoc.Edit.Column
+        Case "back"
+            pvGoBack
+        Case "uses"
+            pvShowUses
+        Case "rename"
+            pvRename
+        Case Else
+            pvDoNamesCommand = False
+        End Select
+    End Function
+
+    '--- the list of names
+
+    Private Sub pvAskNames(ByVal bAuto As Boolean)
+        pvCloseNames
+        If m_oDoc.Edit.IsReadOnly Then
+            Exit Sub
+        End If
+        m_bNamesAuto = bAuto
+        m_bNamesAtOnce = False
+        Set m_oNamesDoc = m_oDoc
+        m_lNamesLine = m_oDoc.Edit.Line
+        m_lNamesAsked = m_lNamesAsked + 1
+        m_oService.Post "names", "complete", m_oDoc.File, m_lNamesLine, m_oDoc.Edit.Column, m_oDoc.Edit.Text
+    End Sub
+
+    '--- only if the caret is still in the same word
+    Private Sub pvShowNames(Fields() As String)
+        Dim lIdx            As Long
+
+        m_lNamesAsked = m_lNamesAsked - 1
+        If Fields(0) <> "ok" Or m_oNamesDoc Is Nothing Or m_lNamesAsked > 0 Then
+            Exit Sub
+        ElseIf Not m_oNamesDoc Is m_oDoc Or Not m_oDoc.Edit.HasFocus Then
+            Exit Sub
+        ElseIf m_oDoc.Edit.Line <> m_lNamesLine Then
+            Exit Sub
+        End If
+        m_lNamesStart = CLng(Fields(1))
+        m_lNames = CLng(Fields(2))
+        ReDim m_aNames(0 To m_lNames) As UcsName
+        For lIdx = 1 To m_lNames
+            m_aNames(lIdx).Kind = Fields(1 + 2 * lIdx)
+            m_aNames(lIdx).Name = Fields(2 + 2 * lIdx)
+        Next
+        pvFilterNames
+        If m_bNamesAtOnce And grdNames.RowCount = 1 And grdNames.IsVisible Then
+            pvTakeName
+        End If
+        m_bNamesAtOnce = False
+    End Sub
+
+    '--- names that start with the word come first in the choice. If there is none, those that contain it
+    Private Sub pvFilterNames()
+        Dim sWord           As String
+        Dim lIdx            As Long
+        Dim lPass           As Long
+        Dim lFirst          As Long
+
+        If Not pvIsInNames() Then
+            pvCloseNames
+            Exit Sub
+        End If
+        sWord = LCase$(pvGetNamesWord())
+        grdNames.StartFill
+        For lPass = 1 To 2
+            For lIdx = 1 To m_lNames
+                If lPass = 1 Then
+                    If LCase$(Left$(m_aNames(lIdx).Name, Len(sWord))) = sWord Then
+                        pvAddNameRow m_aNames(lIdx)
+                    End If
+                ElseIf InStr(1, m_aNames(lIdx).Name, sWord, vbTextCompare) > 0 Then
+                    pvAddNameRow m_aNames(lIdx)
+                End If
+            Next
+            If grdNames.RowCount > 0 Then
+                Exit For
+            End If
+        Next
+        grdNames.EndFill
+        If grdNames.RowCount = 0 Then
+            pvCloseNames
+            Exit Sub
+        ElseIf grdNames.RowCount = 1 And m_bNamesAuto And StrComp(grdNames.Text(1), sWord, vbTextCompare) = 0 Then
+            '--- the word is complete
+            pvCloseNames
+            Exit Sub
+        End If
+        lFirst = IIf(LenB(sWord) <> 0 And lPass = 1, 1, 0)
+        grdNames.Row = lFirst
+        grdNames.TopRow = 1
+        pvPlaceNames
+    End Sub
+
+    Private Sub pvAddNameRow(uName As UcsName)
+        Dim uRow            As UcsGridRow
+
+        uRow.Texts(0) = uName.Name
+        uRow.Texts(1) = uName.Kind
+        Select Case uName.Kind
+        Case "keyword"
+            uRow.Color = &HA00000
+        Case "class", "type", "enum", "module"
+            uRow.Color = &H808000
+        Case "procedure", "event"
+            uRow.Color = &H703070
+        End Select
+        grdNames.Add uRow
+    End Sub
+
+    Private Sub pvPlaceNames()
+        Dim lX              As Long
+        Dim lY              As Long
+        Dim lHeight         As Long
+
+        m_oDoc.Edit.GetPosition m_lNamesLine, m_lNamesStart, lX, lY
+        lHeight = Limit(grdNames.RowCount, 1, 12) * grdNames.RowHeight + 2
+        grdNames.ShowAt m_oDoc.Edit.hWnd, lX - 6, lY + m_oDoc.Edit.LineHeight + 1, lY - 1, 330, lHeight
+    End Sub
+
+    Private Function pvIsInNames() As Boolean
+        If m_oNamesDoc Is m_oDoc And Not m_oDoc Is Nothing Then
+            With m_oDoc.Edit
+                If .Line = m_lNamesLine And .Column >= m_lNamesStart Then
+                    pvIsInNames = Not pvGetNamesWord() Like "*[!A-Za-z0-9_]*"
+                End If
+            End With
+        End If
+    End Function
+
+    Private Function pvGetNamesWord() As String
+        pvGetNamesWord = Mid$(m_oDoc.Edit.LineText(m_lNamesLine), m_lNamesStart, m_oDoc.Edit.Column - m_lNamesStart)
+    End Function
+
+    Private Sub pvCloseNames()
+        Set m_oNamesDoc = Nothing
+        If grdNames.IsVisible Then
+            grdNames.Show False
+        End If
+    End Sub
+
+    '--- the selected name takes the place of the word
+    Private Sub pvTakeName()
+        Dim sName           As String
+        Dim lRow            As Long
+        Dim lStart          As Long
+        Dim lEnd            As Long
+
+        lRow = IIf(grdNames.Row = 0, 1, grdNames.Row)
+        sName = grdNames.Text(lRow)
+        lEnd = m_lNamesStart + Len(m_oDoc.Edit.GetWordAt(m_lNamesLine, m_oDoc.Edit.Column, Start:=lStart))
+        If lEnd < m_oDoc.Edit.Column Then
+            lEnd = m_oDoc.Edit.Column
+        End If
+        lStart = m_lNamesStart
+        pvCloseNames
+        m_oDoc.Edit.ReplaceRange m_oDoc.Edit.Line, lStart, m_oDoc.Edit.Line, lEnd, sName
+    End Sub
+
+    '--- parameters of the call around the caret
+
+    Private Sub pvAskParameters()
+        m_oService.Post "parameters", "parameters", m_oDoc.File, m_oDoc.Edit.Line, m_oDoc.Edit.Column, m_oDoc.Edit.Text
+    End Sub
+
+    Private Sub pvShowParameters(Fields() As String)
+        Dim sText           As String
+        Dim lX              As Long
+        Dim lY              As Long
+
+        If Fields(0) = "ok" And Not m_oDoc Is Nothing Then
+            sText = Fields(2)
+        End If
+        If InStr(sText, "(") = 0 Then
+            m_oParameters.Hide
+        ElseIf m_oDoc.Edit.HasFocus Then
+            sText = sText & vbCrLf & "> " & pvGetParameter(sText, CLng(Fields(1)))
+            If sText <> m_oParameters.Text Then
+                m_oDoc.Edit.GetPosition m_oDoc.Edit.Line, m_oDoc.Edit.Column, lX, lY
+                '--- above the line, because the names are below it
+                m_oParameters.Show m_oDoc.Edit.hWnd, lX, lY - 2 * m_oDoc.Edit.LineHeight - 8, sText
+            End If
+        End If
+    End Sub
+
+    '--- one of the parameters in a declaration, the last one if it is a ParamArray
+    Private Function pvGetParameter(sText As String, ByVal lIndex As Long) As String
+        Dim lPos            As Long
+        Dim lDepth          As Long
+        Dim lStart          As Long
+        Dim sChar           As String
+
+        lStart = InStr(sText, "(") + 1
+        For lPos = lStart To Len(sText)
+            sChar = Mid$(sText, lPos, 1)
+            Select Case sChar
+            Case "("
+                lDepth = lDepth + 1
+            Case ")"
+                lDepth = lDepth - 1
+            End Select
+            If lDepth < 0 Or (lDepth = 0 And sChar = ",") Then
+                pvGetParameter = Trim$(Mid$(sText, lStart, lPos - lStart))
+                If lIndex = 0 Or lDepth < 0 Then
+                    Exit For
+                End If
+                lIndex = lIndex - 1
+                lStart = lPos + 1
+            End If
+        Next
+        If lIndex > 0 And InStr(1, pvGetParameter, "ParamArray", vbTextCompare) = 0 Then
+            pvGetParameter = "too many arguments"
+        ElseIf LenB(pvGetParameter) = 0 Then
+            pvGetParameter = "no arguments"
+        End If
+    End Function
+
+    '--- declarations
+
+    Private Sub pvAskDescription(oDoc As Document, ByVal lLine As Long, ByVal lColumn As Long)
+        m_oService.Post "describe", "describe", oDoc.File, lLine, lColumn, oDoc.Edit.Text
+    End Sub
+
+    Private Sub pvShowDescription(Fields() As String)
+        Dim lLine           As Long
+        Dim lX              As Long
+        Dim lY              As Long
+
+        If Fields(0) = "ok" And LenB(m_sHover) <> 0 And Not m_oDoc Is Nothing Then
+            If LenB(Fields(1)) <> 0 Then
+                lLine = Split(m_sHover, " ")(0)
+                m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
+                m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, Fields(1)
+            End If
+        End If
+        m_sHover = vbNullString
+    End Sub
+
+    Private Sub pvGoToDefinition(ByVal lLine As Long, ByVal lColumn As Long)
+        Dim aAnswer()       As String
+        Dim sPlace          As String
+
+        pvSendTexts
+        aAnswer = m_oService.Ask("describe", m_oDoc.File, lLine, lColumn)
+        If aAnswer(0) <> "ok" Then
+            pvShowStatus aAnswer(1)
+        ElseIf LenB(aAnswer(2)) = 0 Then
+            pvShowStatus IIf(LenB(aAnswer(1)) <> 0, aAnswer(1) & " is built in", "There is no name here")
+        Else
+            sPlace = m_oDoc.File & vbTab & lLine & vbTab & lColumn
+            If Not pvOpenDocument(GetFullName(aAnswer(2)), Line:=CLng(aAnswer(3)), Column:=CLng(aAnswer(4))) Is Nothing Then
+                pvAddBack sPlace
+                pvShowStatus aAnswer(1)
+            End If
+        End If
+    End Sub
+
+    Private Sub pvAddBack(sPlace As String)
+        m_cBack.Add sPlace
+        If m_cBack.Count > LNG_MAX_BACK Then
+            m_cBack.Remove 1
+        End If
+    End Sub
+
+    Private Sub pvGoBack()
+        Dim aPlace()        As String
+
+        If m_cBack.Count > 0 Then
+            aPlace = Split(m_cBack.Item(m_cBack.Count), vbTab)
+            m_cBack.Remove m_cBack.Count
+            pvOpenDocument aPlace(0), Line:=CLng(aPlace(1)), Column:=CLng(aPlace(2))
+        End If
+    End Sub
+
+    '--- uses
+
+    Private Sub pvShowUses()
+        Dim aAnswer()       As String
+
+        If pvAskUses(aAnswer) Then
+            pvFillUses aAnswer
+            pvShowStatus aAnswer(1) & ": " & grdUses.RowCount & IIf(grdUses.RowCount = 1, " place", " places")
+            pvShowTab tabInfo, 4
+        End If
+    End Sub
+
+    '--- False if there is nothing with a name at the caret
+    Private Function pvAskUses(aAnswer() As String) As Boolean
+        pvSendTexts
+        aAnswer = m_oService.Ask("uses", m_oDoc.File, m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        If aAnswer(0) <> "ok" Then
+            pvShowStatus aAnswer(1)
+        ElseIf aAnswer(2) = "0" Then
+            pvShowStatus IIf(LenB(aAnswer(1)) <> 0, aAnswer(1) & " is built in", "There is no name here")
+        Else
+            pvAskUses = True
+        End If
+    End Function
+
+    Private Sub pvFillUses(aAnswer() As String)
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim uRow            As UcsGridRow
+        Dim sFile           As String
+        Dim aLines()        As String
+
+        grdUses.Clear
+        grdUses.Row = 0
+        For lIdx = 0 To CLng(aAnswer(2)) - 1
+            lField = 3 + 4 * lIdx
+            uRow.Tag = GetFullName(aAnswer(lField))
+            If uRow.Tag <> sFile Then
+                sFile = uRow.Tag
+                aLines = pvReadLines(sFile)
+            End If
+            If CLng(aAnswer(lField + 1)) <= UBound(aLines) + 1 Then
+                uRow.Texts(0) = Trim$(aLines(CLng(aAnswer(lField + 1)) - 1))
+            End If
+            uRow.Texts(1) = GetFileTitle(sFile)
+            uRow.Texts(2) = aAnswer(lField + 1)
+            uRow.Item = CLng(aAnswer(lField + 2))
+            uRow.IsBold = (lIdx = 0)
+            grdUses.Add uRow
+        Next
+    End Sub
+
+    '--- of an open document or of a file
+    Private Function pvReadLines(sFile As String) As String()
+        Dim oDoc            As Document
+        Dim aAnswer()       As String
+
+        Set oDoc = m_oDocs.Find(sFile)
+        If Not oDoc Is Nothing Then
+            pvReadLines = Split(oDoc.Edit.Text, vbCrLf)
+        Else
+            aAnswer = m_oService.Ask("read", sFile)
+            pvReadLines = Split(Replace(aAnswer(1), vbCrLf, vbLf), vbLf)
+        End If
+    End Function
+
+    '--- a new name everywhere. The compiler tells if it means something else somewhere
+    Private Sub pvRename()
+        Dim aAnswer()       As String
+        Dim lCount          As Long
+        Dim lIdx            As Long
+        Dim aOrder()        As Long
+        Dim sName           As String
+        Dim sOld            As String
+        Dim sPlace          As String
+        Dim lErrors         As Long
+        Dim cDocs           As Collection
+
+        If Not pvAskUses(aAnswer) Then
+            Exit Sub
+        End If
+        lCount = aAnswer(2)
+        For lIdx = 0 To lCount - 1
+            If IsLibraryName(aAnswer(3 + 4 * lIdx)) Or aAnswer(6 + 4 * lIdx) = "0" Then
+                AskUser "This name cannot be changed, because it is " & IIf(aAnswer(6 + 4 * lIdx) = "0", "the name of a file.", "in the library."), vbExclamation
+                Exit Sub
+            End If
+        Next
+        sPlace = m_oDoc.File & vbTab & m_oDoc.Edit.Line & vbTab & m_oDoc.Edit.Column
+        sOld = m_oDoc.Edit.GetWordAt(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        sName = sOld
+        If Not AskText("New name of " & aAnswer(1) & ", used in " & lCount & IIf(lCount = 1, " place:", " places:"), sName) Then
+            Exit Sub
+        ElseIf sName = sOld Or LenB(sName) = 0 Then
+            Exit Sub
+        ElseIf sName Like "*[!A-Za-z0-9_]*" Or Not sName Like "[A-Za-z]*" Then
+            AskUser "'" & sName & "' is not a name.", vbExclamation
+            Exit Sub
+        End If
+        lErrors = pvCountErrors()
+        aOrder = pvSortPlaces(aAnswer, lCount)
+        Set cDocs = pvReplaceNames(aAnswer, aOrder, lCount, sName)
+        pvOpenDocument Split(sPlace, vbTab)(0), Line:=CLng(Split(sPlace, vbTab)(1)), Column:=CLng(Split(sPlace, vbTab)(2))
+        pvSendTexts
+        If pvCountErrors() > lErrors Or Not pvIsRenamed(aAnswer, lCount) Then
+            If AskUser("With this name something else is meant in some places. Undo the change?", vbYesNo Or vbExclamation) = vbYes Then
+                For lIdx = 1 To cDocs.Count
+                    m_oDocs.Find(cDocs.Item(lIdx)).Edit.Undo
+                Next
+                pvSendTexts
+                Exit Sub
+            End If
+        End If
+        pvShowStatus sOld & " is " & sName & " now in " & lCount & IIf(lCount = 1, " place", " places")
+    End Sub
+
+    Private Function pvCountErrors() As Long
+        Dim aAnswer()       As String
+
+        aAnswer = m_oService.Ask("check")
+        If aAnswer(0) = "ok" Then
+            pvCountErrors = aAnswer(1)
+        End If
+    End Function
+
+    '--- the last place of a file first, so the others stay where they are
+    Private Function pvSortPlaces(aAnswer() As String, ByVal lCount As Long) As Long()
+        Dim aOrder()        As Long
+        Dim aKeys()         As String
+        Dim lIdx            As Long
+        Dim lJdx            As Long
+        Dim sKey            As String
+
+        ReDim aOrder(0 To lCount - 1) As Long
+        ReDim aKeys(0 To lCount - 1) As String
+        For lIdx = 0 To lCount - 1
+            sKey = aAnswer(3 + 4 * lIdx) & Format$(CLng(aAnswer(4 + 4 * lIdx)), "0000000") & Format$(CLng(aAnswer(5 + 4 * lIdx)), "00000")
+            lJdx = lIdx
+            Do While lJdx > 0
+                If aKeys(lJdx - 1) >= sKey Then
+                    Exit Do
+                End If
+                aKeys(lJdx) = aKeys(lJdx - 1)
+                aOrder(lJdx) = aOrder(lJdx - 1)
+                lJdx = lJdx - 1
+            Loop
+            aKeys(lJdx) = sKey
+            aOrder(lJdx) = lIdx
+        Next
+        pvSortPlaces = aOrder
+    End Function
+
+    '--- returns the files, each of them as many times as it was changed
+    Private Function pvReplaceNames(aAnswer() As String, aOrder() As Long, ByVal lCount As Long, sName As String) As Collection
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim oDoc            As Document
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        Set pvReplaceNames = New Collection
+        For lIdx = 0 To lCount - 1
+            lField = 3 + 4 * aOrder(lIdx)
+            Set oDoc = pvOpenDocument(GetFullName(aAnswer(lField)))
+            If Not oDoc Is Nothing Then
+                lLine = CLng(aAnswer(lField + 1))
+                lColumn = CLng(aAnswer(lField + 2))
+                oDoc.Edit.ReplaceRange lLine, lColumn, lLine, lColumn + CLng(aAnswer(lField + 3)), sName
+                pvReplaceNames.Add oDoc.File
+            End If
+        Next
+    End Function
+
+    '--- True if the declaration still has the same number of uses
+    Private Function pvIsRenamed(aAnswer() As String, ByVal lCount As Long) As Boolean
+        Dim aNew()          As String
+        Dim lColumn         As Long
+        Dim lIdx            As Long
+
+        lColumn = CLng(aAnswer(5))
+        For lIdx = 1 To lCount - 1
+            '--- changes before it on the same line have moved it
+            If aAnswer(3 + 4 * lIdx) = aAnswer(3) And aAnswer(4 + 4 * lIdx) = aAnswer(4) And CLng(aAnswer(5 + 4 * lIdx)) < CLng(aAnswer(5)) Then
+                Exit Function
+            End If
+        Next
+        aNew = m_oService.Ask("uses", GetFullName(aAnswer(3)), aAnswer(4), lColumn)
+        If aNew(0) = "ok" Then
+            pvIsRenamed = (aNew(2) = CStr(lCount))
+        End If
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- before the editor. The list has the keys while it is open
+    Private Sub m_oDocs_KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        If KeyCode = vbKeyEscape And LenB(m_oParameters.Text) <> 0 And Not grdNames.IsVisible Then
+            m_oParameters.Hide
+            Handled = True
+        ElseIf grdNames.IsVisible And Shift = 0 Then
+            Select Case KeyCode
+            Case vbKeyUp, vbKeyDown, vbKeyPageUp, vbKeyPageDown
+                Handled = grdNames.HandleKey(KeyCode)
+                m_bNamesAuto = False
+            Case vbKeyEscape
+                pvCloseNames
+                Handled = True
+            Case vbKeyTab
+                pvTakeName
+                Handled = True
+            Case vbKeyReturn
+                If m_bNamesAuto Or grdNames.Row = 0 Then
+                    pvCloseNames
+                Else
+                    pvTakeName
+                    Handled = True
+                End If
+            End Select
+        End If
+    End Sub
+
+    '--- a character that ends the word takes the selected name before it is written
+    Private Sub m_oDocs_KeyPress(Doc As Document, ByVal KeyAscii As Long, Handled As Boolean)
+        If grdNames.IsVisible And Not m_bNamesAuto And Not ChrW$(KeyAscii) Like "[A-Za-z0-9_]" Then
+            If grdNames.Row > 0 And pvIsInNames() Then
+                If LenB(pvGetNamesWord()) <> 0 Then
+                    pvTakeName
+                End If
+            End If
+        End If
+    End Sub
+
+    Private Sub m_oDocs_Typed(Doc As Document, ByVal KeyAscii As Long)
+        Dim lKind           As Long
+        Dim sLine           As String
+
+        If grdNames.IsVisible Then
+            pvFilterNames
+        End If
+        sLine = Left$(Doc.Edit.LineText(Doc.Edit.Line), Doc.Edit.Column - 1)
+        lKind = Doc.Edit.GetKindAt(Doc.Edit.Line, Doc.Edit.Column - 1)
+        If lKind = 2 Or lKind = 3 Then
+            '--- in a comment or in a string
+            Exit Sub
+        End If
+        Select Case ChrW$(KeyAscii)
+        Case "."
+            If Not sLine Like "*#." Then
+                pvAskNames bAuto:=False
+            End If
+        Case "(", ","
+            pvAskParameters
+        Case ")"
+            If LenB(m_oParameters.Text) <> 0 Then
+                pvAskParameters
+            End If
+        Case " "
+            If LCase$(sLine) Like "* as " Or LCase$(sLine) Like "* new " Or LCase$(sLine) Like "*raiseevent " Or LCase$(sLine) Like "*implements " Then
+                pvAskNames bAuto:=False
+            ElseIf InStr(Trim$(sLine), " ") = 0 And lKind = 0 Then
+                pvAskParameters
+            End If
+        Case Else
+            If Not grdNames.IsVisible And m_oNamesDoc Is Nothing And ChrW$(KeyAscii) Like "[A-Za-z]" Then
+                If Not Right$(" " & sLine, 2) Like "[A-Za-z0-9_]?" Then
+                    pvAskNames bAuto:=True
+                End If
+            End If
+        End Select
+    End Sub
+
+    Private Sub m_oDocs_WordClick(Doc As Document, ByVal Line As Long, ByVal Column As Long)
+        If IsReady("definition") Then
+            pvGoToDefinition Line, Column
+        End If
+    End Sub
+
+    Private Sub m_oDocs_ContextMenu(Doc As Document, ByVal X As Long, ByVal Y As Long)
+        Dim lIdx            As Long
+
+        For lIdx = 1 To UBound(mnuTop)
+            If Replace(mnuTop(lIdx).Caption, "&", vbNullString) = "Edit" And Not m_bTest Then
+                mnuTop_Click CInt(lIdx)
+                PopupMenu mnuTop(lIdx)
+            End If
+        Next
+    End Sub
+
+    Private Sub grdNames_Clicked(ByVal Row As Long)
+        m_bNamesAuto = False
+    End Sub
+
+    Private Sub grdNames_Chosen(ByVal Row As Long)
+        If pvIsInNames() Then
+            pvTakeName
+        End If
+    End Sub
+
+    Private Sub grdUses_Clicked(ByVal Row As Long)
+        grdUses_Chosen Row
+    End Sub
+
+    Private Sub grdUses_Chosen(ByVal Row As Long)
+        If Row > 0 Then
+            pvOpenDocument grdUses.Tag(Row), Line:=CLng(grdUses.Text(Row, Column:=2)), Column:=grdUses.Item(Row)
+        End If
+    End Sub
+End Class

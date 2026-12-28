@@ -43,7 +43,7 @@ Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
 '--- the ones that can be handled before the program stops. PAUSING ones need a short pause
-Private Const STR_AT_ONCE               As String = " pause end quit wait "
+Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses "
 Private Const STR_PAUSING               As String = " text close breaks stopat ignore "
 
 '--- the text of a file that is open in the IDE
@@ -132,6 +132,8 @@ Private Sub pvHandleLine(sLine As String)
         m_bWaits = pvIsRunning()
     Case "open", "text", "close", "check", "files", "read", "save", "outline", "breaks"
         pvHandleFiles
+    Case "complete", "describe", "parameters", "uses"
+        pvHandleNames
     Case "start", "go", "next", "handler", "pause", "end", "quit"
         pvHandleRun
     Case "eval", "exec", "stack", "locals", "globals", "items", "watch", "stopat", "ignore"
@@ -422,6 +424,114 @@ Private Sub pvRemoveBreakpoints(ByVal lFile As Long, cWanted As Collection)
             End If
         End If
     Next
+End Sub
+
+'--- names. The place is a file, a line and a column. An empty text is the one of the editor or of the file
+
+Private Sub pvHandleNames()
+    Dim sText           As String
+    Dim sPrepared       As String
+    Dim lName           As Long
+    Dim lArgument       As Long
+    Dim eQuery          As UcsQueryEnum
+
+    sText = m_aFields(5)
+    If LenB(sText) = 0 Then
+        If Not pvReadText(m_aFields(2), sText) Then
+            pvSendError Replace(GetErrorText(ucsErrCannotRead), "%1", m_aFields(2))
+            Exit Sub
+        End If
+    End If
+    Select Case m_aFields(1)
+    Case "complete"
+        eQuery = PrepareNames(sText, pvGetNumber(3), pvGetNumber(4), sPrepared, lName)
+        pvAskCompiler eQuery, sPrepared, pvGetNumber(4)
+        pvAnswerNames lName
+    Case "describe"
+        pvAskCompiler ucsQryUse, sText, pvGetNumber(4)
+        pvAnswerDescription
+    Case "parameters"
+        If PrepareCall(sText, pvGetNumber(3), pvGetNumber(4), sPrepared, lName, lArgument) Then
+            pvAskCompiler ucsQryUse, sPrepared, lName
+        Else
+            pvAskCompiler ucsQryNone, vbNullString, 0
+        End If
+        m_cAnswer.Add lArgument
+        pvAnswerDescription
+    Case "uses"
+        pvAskCompiler ucsQryUses, sText, pvGetNumber(4)
+        pvAnswerUses
+    End Select
+End Sub
+
+'--- a file that the program does not have is compiled alone
+Private Sub pvAskCompiler(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long)
+    Dim oCompiler       As cCompiler
+
+    StartQuery eQuery, m_aFields(2), pvGetNumber(3), lColumn
+    If eQuery <> ucsQryNone Then
+        Set oCompiler = New cCompiler
+        oCompiler.frAddText m_aFields(2), sText
+        pvAddTexts oCompiler
+        oCompiler.CompileFile m_sFile
+        If Not HasQueryFile() Then
+            Set oCompiler = New cCompiler
+            oCompiler.frAddText m_aFields(2), sText
+            pvAddTexts oCompiler
+            oCompiler.CompileFile m_aFields(2)
+        End If
+    End If
+    EndQuery
+End Sub
+
+Private Sub pvAnswerNames(ByVal lStart As Long)
+    Dim aNames()        As UcsNameItem
+    Dim lCount          As Long
+    Dim lIdx            As Long
+
+    GetQueryNames aNames, lCount
+    m_cAnswer.Add lStart
+    m_cAnswer.Add lCount
+    For lIdx = 1 To lCount
+        m_cAnswer.Add aNames(lIdx).Kind
+        m_cAnswer.Add aNames(lIdx).Name
+    Next
+    pvSendLine
+End Sub
+
+Private Sub pvAnswerDescription()
+    Dim aPlaces()       As UcsPlace
+    Dim lCount          As Long
+    Dim sText           As String
+
+    GetQueryPlaces aPlaces, lCount, sText
+    m_cAnswer.Add sText
+    If lCount > 0 Then
+        pvAddPlace aPlaces(1)
+    End If
+    pvSendLine
+End Sub
+
+Private Sub pvAnswerUses()
+    Dim aPlaces()       As UcsPlace
+    Dim lCount          As Long
+    Dim sText           As String
+    Dim lIdx            As Long
+
+    GetQueryPlaces aPlaces, lCount, sText
+    m_cAnswer.Add sText
+    m_cAnswer.Add lCount
+    For lIdx = 1 To lCount
+        pvAddPlace aPlaces(lIdx)
+    Next
+    pvSendLine
+End Sub
+
+Private Sub pvAddPlace(uPlace As UcsPlace)
+    m_cAnswer.Add uPlace.File
+    m_cAnswer.Add uPlace.Line
+    m_cAnswer.Add uPlace.Column
+    m_cAnswer.Add uPlace.Size
 End Sub
 
 '--- running

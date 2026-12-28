@@ -873,6 +873,12 @@ Partial Class fMain
             pvShowFiles Fields
         Case "stack"
             pvUpdateCalls Fields
+        Case "names"
+            pvShowNames Fields
+        Case "parameters"
+            pvShowParameters Fields
+        Case "describe"
+            pvShowDescription Fields
         Case "go"
             If Fields(0) <> "ok" Then
                 pvShowStatus Fields(1)
@@ -914,6 +920,7 @@ Partial Class fMain
         Dim lY              As Long
 
         m_oTip.Hide
+        m_sHover = vbNullString
         If Line = 0 Then
             Exit Sub
         End If
@@ -930,6 +937,9 @@ Partial Class fMain
         If LenB(sText) <> 0 Then
             Doc.Edit.GetPosition Line, Column, lX, lY
             m_oTip.Show Doc.Edit.hWnd, lX, lY + Doc.Edit.LineHeight + 4, sText
+        ElseIf Doc.Edit.GetKindAt(Line, Column) = 0 And LenB(Doc.Edit.GetWordAt(Line, Column)) <> 0 Then
+            m_sHover = Line & " " & Column
+            pvAskDescription Doc, Line, Column
         End If
     End Sub
 

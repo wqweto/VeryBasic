@@ -1,0 +1,109 @@
+> open names.veb
+> goto 29 5
+> type lSum = oCounter.
+> show names
+     Advance | procedure
+     Total | variable
+> type a
+> show names
+  *  Advance | procedure
+> type (3,
+> show line 29
+  lSum = oCounter.Advance(3,
+> show parameters
+  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+  > Optional ByVal Twice As Boolean
+> type  True)
+> show parameters
+  nothing
+> show line 29
+  lSum = oCounter.Advance(3, True)
+> key Enter
+> type uPoint.
+> show names
+     Left | variable
+     Top | variable
+> key Down
+> key Tab
+> show line 30
+  uPoint.Left
+> type  = lS
+> show names
+  *  lSum | variable
+> key Tab
+> show line 30
+  uPoint.Left = lSum
+> key Enter
+> type Dim oOther As Co
+> show names
+  *  Collection | class
+     Counter | class
+> key Esc
+> show names
+  nothing
+> line 31     Measu
+> goto 31 10
+> do names
+> show names
+  nothing
+> show line 31
+      Measure
+> line 31
+> hover 28 22
+  nothing
+> show tip
+  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+> goto 28 22
+> do definition
+> show place
+  names.veb, Ln 12, Col 21
+> show status
+  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+> do back
+> show place
+  names.veb, Ln 28, Col 22
+> do uses
+> show uses
+  *  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long | names.veb | 12
+     Advance = Total | names.veb | 14
+     lSum = oCounter.Advance(2) + Measure(uPoint, "a") | names.veb | 28
+     lSum = oCounter.Advance(3, True) | names.veb | 29
+> pick uses 2
+> show place
+  names.veb, Ln 14, Col 9
+> goto 18 20
+> answer Size
+> do rename
+  asks: New name of Private Function Measure(uPoint As UcsPoint, sName As String) As Long, used in 3 places:
+> show status
+  Measure is Size now in 3 places
+> show line 18
+  Private Function Size(uPoint As UcsPoint, sName As String) As Long
+> show line 19
+      Size = uPoint.Left + uPoint.Top + Len(sName)
+> show line 28
+      lSum = oCounter.Advance(2) + Size(uPoint, "a")
+> show errors
+  nothing
+> goto 18 18
+> answer Main
+> answer yes
+> do rename
+  asks: New name of Private Function Size(uPoint As UcsPoint, sName As String) As Long, used in 3 places:
+  asks: With this name something else is meant in some places. Undo the change?
+> show line 18
+  Private Function Size(uPoint As UcsPoint, sName As String) As Long
+> show errors
+  nothing
+> goto 27 10
+> answer 1x
+> do rename
+  asks: New name of oCounter As Counter, used in 4 places:
+  asks: '1x' is not a name.
+> goto 32 14
+> do definition
+> show status
+  Public Sub WriteLine(Optional ByVal Text As String)
+> do rename
+  asks: This name cannot be changed, because it is in the library.
+  asks: Save the changes in names.veb?

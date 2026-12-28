@@ -415,6 +415,10 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     Dim lIdx            As Long
     Dim lFound          As Long
 
+    If g_eQuery = ucsQryNames And lName = g_lQueryName Then
+        ListVisibleNames
+        Exit Function
+    End If
     If Not g_bModuleScope Then
         FindSymbol = FindLocal(lName)
     End If
@@ -768,6 +772,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             If lSymbol <> 0 Then
                 If g_aSymbols(lSymbol).Kind = ucsSymUnit Then
                     lUnit = g_aSymbols(lSymbol).Index
+                    NoteName g_uTree.Nodes(lPath).FirstChild, lSymbol
                 End If
             End If
         End If
@@ -776,6 +781,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             lSymbol = FindTypeSymbol(g_uTree.Nodes(lNode).NameId, Unit:=lUnit)
         End If
         If lSymbol <> 0 Then
+            NoteName lPath, lSymbol
             ResolveType = g_aSymbols(lSymbol).DataType
             If IsObjectAlias(ResolveType) Then
                 ResolveType = ucsTypObj
@@ -796,6 +802,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 lSymbol = FindTypeSymbol(g_uTree.Nodes(lNode).NameId)
                 If lSymbol <> 0 Then
                     If g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
+                        NoteName lPath, lSymbol
                         ResolveType = g_aSymbols(lSymbol).DataType
                     End If
                 End If
@@ -1046,6 +1053,11 @@ Public Function GetClassEvents(ByVal eType As UcsDataTypeEnum) As Collection
         End If
         eType = g_aSymbols(lSymbol).DataType
     Next
+End Function
+
+'--- the declaration of a UDT or a class
+Public Function GetTypeNode(ByVal eType As UcsDataTypeEnum) As Long
+    GetTypeNode = m_aTypeData(eType).Node
 End Function
 
 '--- the nodes in all parts of a class

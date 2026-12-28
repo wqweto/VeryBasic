@@ -1,0 +1,31 @@
+'--- names for the steps
+
+Private Type UcsPoint
+    Left                As Long
+    Top                 As Long
+End Type
+
+Class Counter
+    Public Total        As Long
+
+    '--- returns the new total
+    Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+        Total = Total + IIf(Twice, 2, 1) * lStep
+        Advance = Total
+    End Function
+End Class
+
+Private Function Measure(uPoint As UcsPoint, sName As String) As Long
+    Measure = uPoint.Left + uPoint.Top + Len(sName)
+End Function
+
+Sub Main()
+    Dim oCounter        As Counter
+    Dim uPoint          As UcsPoint
+    Dim lSum            As Long
+
+    Set oCounter = New Counter
+    lSum = oCounter.Advance(2) + Measure(uPoint, "a")
+
+    Console.WriteLine lSum
+End Sub

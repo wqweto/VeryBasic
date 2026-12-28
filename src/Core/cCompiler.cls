@@ -117,7 +117,13 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     pvLoadUnit sFile, sText
     m_bIsLibrary = m_bIsLibrary Or (UCase$(frGetSetting("Type")) = "DLL")
     pvLoadLibraries
+    If g_eQuery <> ucsQryNone Then
+        InitQuery
+    End If
     pvCompileProgram
+    If g_eQuery <> ucsQryNone Then
+        FinishQuery m_aUnitTexts
+    End If
     pvCheckAttributes
     SortDiagnostics g_uDiags
     SortDiagnostics g_uWarnings
@@ -895,6 +901,7 @@ Private Sub pvFindDefault(ByVal lParent As Long)
             Case "vb_usermemid", "vb_varusermemid"
                 lSymbol = FindDeclared(g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId, g_lUnit, g_eClass)
                 If lSymbol <> 0 Then
+                    NoteName g_uTree.Nodes(lPath).FirstChild, lSymbol
                     If EvaluateNode(g_uTree.Nodes(lPath).NextNode, ucsTypLong, vValue) Then
                         g_aSymbols(lSymbol).Value = vValue
                         With g_uOutput.Types(g_eClass)
@@ -1102,6 +1109,8 @@ Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum,
     ElseIf Not pvIsSameSignature(lProcedure, lMember) Then
         ReportError ucsErrWrongHandler, lProcedure, Param:=sName
     Else
+        NotePart lProcedure, 0, Len(g_uOutput.Types(eType).Name), GetTypeNode(eType)
+        NotePart lProcedure, Len(g_uOutput.Types(eType).Name) + 1, Len(GetNodeName(lMember)), lMember
         With g_uOutput.Types(g_eClass)
             For lIdx = 1 To .MethodCount
                 If .Methods(lIdx).Procedure = g_uTree.Nodes(lProcedure).Index Then
@@ -1148,14 +1157,14 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
                 lType = FindEventType(FindTypeByName(g_uOutput.Types(g_uOutput.Types(eSink).ElementType).Name))
                 lIdx = 1
                 Do While GetLibraryMember(lType, lIdx, uMember)
-                    pvConnectEvent eSink, GetNodeName(lNode), uMember.Name, uMember.Id, 0, uMember.ParamCount, bElement
+                    pvConnectEvent eSink, lNode, uMember.Name, uMember.Id, 0, uMember.ParamCount, bElement
                     lIdx = lIdx + 1
                 Loop
             Else
                 Set cMembers = GetClassEvents(g_uOutput.Types(eSink).ElementType)
                 For Each vElem In cMembers
                     lEvent = vElem
-                    pvConnectEvent eSink, GetNodeName(lNode), GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
+                    pvConnectEvent eSink, lNode, GetNodeName(lEvent), g_uTree.Nodes(lEvent).Index, lEvent, 0, bElement
                 Next
             End If
         End If
@@ -1164,13 +1173,15 @@ Private Sub pvConnectEvents(ByVal lParent As Long)
 End Sub
 
 '--- lEvent is the declaration of the event, for an event from a type library only the number of parameters is known
-Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, sEvent As String, ByVal lTarget As Long, ByVal lEvent As Long, ByVal lParams As Long, ByVal bElement As Boolean)
+Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Long, sEvent As String, ByVal lTarget As Long, ByVal lEvent As Long, ByVal lParams As Long, ByVal bElement As Boolean)
+    Dim sVariable       As String
     Dim lSymbol         As Long
     Dim lNode           As Long
     Dim lCount          As Long
     Dim lParam          As Long
     Dim bFits           As Boolean
 
+    sVariable = GetNodeName(lVariable)
     lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
     If lSymbol = 0 Then
         Exit Sub
@@ -1190,6 +1201,10 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, sVariable As String, 
             lParam = g_uTree.Nodes(lParam).NextNode
         Loop
         bFits = (lCount = lParams And g_uTree.Nodes(lNode).DataType = ucsTypNone)
+    End If
+    NotePart lNode, 0, Len(sVariable), lVariable
+    If lEvent <> 0 Then
+        NotePart lNode, Len(sVariable) + 1, Len(sEvent), lEvent
     End If
     If bFits Then
         lCount = AddMethod(eSink, sEvent, ucsMbrMethod, g_uTree.Nodes(lNode).Index, False)
@@ -1623,7 +1638,9 @@ Private Sub pvCompileItems(ByVal lParent As Long, ByVal lMain As Long)
         If g_uTree.Nodes(lNode).Symbol <> 0 Then
             Select Case g_uTree.Nodes(lNode).Kind
             Case ucsNodProcedure
-                pvCompileProcedure lNode, lMain
+                If NeedsProcedure(lNode) Then
+                    pvCompileProcedure lNode, lMain
+                End If
             Case ucsNodDeclare
                 pvCompileDeclare lNode
             Case ucsNodEvent

@@ -265,6 +265,7 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
         End If
     End If
     If lSymbol <> 0 Then
+        NoteName lPath, lSymbol
         If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone Then
             lProcedure = g_aSymbols(lSymbol).Node
         End If
@@ -695,6 +696,7 @@ Public Function BindEvent(ByVal lNode As Long) As Boolean
     If lSymbol = 0 Then
         ReportError ucsErrNoEvent, lCallee, Param:=GetNodeName(lCallee)
     Else
+        NoteName lCallee, lSymbol
         BindEvent = pvBindInvoke(lNode, lCallee, lSymbol, ucsBndCall)
     End If
 End Function
@@ -751,6 +753,7 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Dim eBuiltin        As UcsBuiltinEnum
     Dim sPrefix         As String
 
+    NoteName lCallee, lSymbol
     If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And (lNode = lCallee Or eMode = ucsBndLet) Then
         lSymbol = g_lResultSymbol
     End If
@@ -1109,6 +1112,7 @@ Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long,
         End If
         Exit Function
     End If
+    NoteLibraryMember lCallee, uMember
     If lNode <> lCallee And eChosen < ucsBndLet And uMember.ParamCount = 0 And Not uMember.HasParamArray And (uMember.DataType = ucsTypObj Or uMember.DataType = ucsTypVar) Then
         If g_uTree.Nodes(lCallee).NextNode <> 0 Then
             '--- the arguments are the indexes of the result
@@ -1201,6 +1205,10 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         g_uTree.Nodes(lBase).Kind = ucsNodName
         g_uTree.Nodes(lBase).NameId = g_lWithName
     End If
+    If g_eQuery = ucsQryNames And lName = g_lQueryName Then
+        pvListMembers lBase
+        Exit Function
+    End If
     If g_uTree.Nodes(lBase).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).Kind = ucsNodName Then
         If pvIsRuntimeObject(g_uTree.Nodes(lBase).FirstChild, g_uTree.Nodes(lBase).NameId) Then
             '--- VBA.Err or VB.App
@@ -1259,6 +1267,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Case ucsKndRecord
         lSymbol = FindTypeField(eType, lName)
         If lSymbol <> 0 Then
+            NoteField lCallee, eType, lName
             pvSetField lCallee, ucsAccField, eType, lSymbol
             If g_uTree.Nodes(lCallee).DataType = ucsTypNone Then
                 g_bFailed = True
@@ -1321,6 +1330,49 @@ Public Function IsOwnBaseName(ByVal lNode As Long) As Boolean
         End If
     End If
 End Function
+
+'--- the names that can follow the dot are asked for. lBase is what is in front of it
+Private Sub pvListMembers(ByVal lBase As Long)
+    Dim lName           As Long
+    Dim lSymbol         As Long
+    Dim lType           As Long
+
+    If g_uTree.Nodes(lBase).Kind = ucsNodName And Not pvIsBaseMember(lBase) Then
+        lName = g_uTree.Nodes(lBase).NameId
+        lSymbol = FindSymbol(lName, 0)
+        lType = FindTypeSymbol(lName)
+        If lType <> 0 And FindLocal(lName) = 0 Then
+            If g_aSymbols(lType).Kind = ucsSymEnum Then
+                ListEnumMembers lType
+            End If
+        End If
+        If lSymbol = 0 Then
+            If LCase$(GetNameText(lName)) = "debug" Then
+                ListWords "procedure", "Assert Print"
+            ElseIf InStr(STR_RUNTIME_LIBRARIES, " " & LCase$(GetNameText(lName)) & " ") <> 0 Then
+                ListUnitNames 0
+            End If
+            Exit Sub
+        End If
+        Select Case g_aSymbols(lSymbol).Kind
+        Case ucsSymModule
+            ListBuiltinMembers GetNameText(lName)
+            Exit Sub
+        Case ucsSymUnit
+            ListUnitNames g_aSymbols(lSymbol).Index
+            Exit Sub
+        Case ucsSymProcedure
+            If g_aSymbols(lSymbol).Owner = ucsTypNone And FindUnit(lName) <> 0 Then
+                ListUnitNames g_aSymbols(FindUnit(lName)).Index
+            End If
+        End Select
+    End If
+    If BindExpression(lBase) Then
+        If GetKind(g_uTree.Nodes(lBase).DataType) <> ucsKndArray Or GetSinkType(lBase) <> 0 Then
+            ListTypeMembers g_uTree.Nodes(lBase).DataType
+        End If
+    End If
+End Sub
 
 '--- the name of the field with the object that Attribute VB_Base of this class names
 Private Function pvIsOwnBase(ByVal lNode As Long) As Boolean
@@ -1395,6 +1447,7 @@ Private Sub pvSetField(ByVal lNode As Long, ByVal eAccess As UcsAccessEnum, ByVa
 End Sub
 
 Private Function pvBindClassMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
+    NoteName lCallee, lSymbol
     If g_aSymbols(lSymbol).Kind = ucsSymField And IsInterface(g_aSymbols(lSymbol).Owner) And g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).Kind <> ucsNodMe Then
         pvBindClassMember = pvBindInterfaceField(lNode, lCallee, lSymbol, eMode)
     ElseIf g_aSymbols(lSymbol).Kind = ucsSymField Then
@@ -1478,6 +1531,7 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         End If
     End If
     If lType <> 0 Then
+        NoteName lBase, lType
         If g_aSymbols(lType).Kind = ucsSymEnum Then
             lSymbol = FindEnumMember(lType, g_uTree.Nodes(lCallee).NameId)
         End If
@@ -1537,6 +1591,9 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
     If lSymbol = 0 Then
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
     Else
+        If FindUnit(g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId) <> 0 Then
+            NoteName g_uTree.Nodes(lCallee).FirstChild, FindUnit(g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId)
+        End If
         '--- the name alone is enough from here on
         g_uTree.Nodes(lCallee).Kind = ucsNodName
         g_uTree.Nodes(lCallee).FirstChild = 0
@@ -1713,6 +1770,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
                 pvBindArguments = False
                 Exit Function
             End If
+            NoteNode lArg, aParams(lIdx)
             aArgs(lIdx) = g_uTree.Nodes(lArg).FirstChild
         ElseIf bNamed Then
             ReportError ucsErrExpected, lArg, Param:="named argument"

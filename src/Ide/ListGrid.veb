@@ -22,6 +22,9 @@ Private Const WS_CHILD                  As Long = &H40000000
 Private Const WS_VISIBLE                As Long = &H10000000
 Private Const WS_VSCROLL                As Long = &H200000
 Private Const WS_BORDER                 As Long = &H800000
+Private Const WS_POPUP                  As Long = &H80000000
+Private Const WS_EX_TOOLWINDOW          As Long = &H80
+Private Const WS_EX_NOACTIVATE          As Long = &H8000000
 Private Const ES_AUTOHSCROLL            As Long = &H80
 Private Const CS_DBLCLKS                As Long = 8
 Private Const IDC_ARROW                 As Long = 32512
@@ -36,6 +39,7 @@ Private Const WM_KILLFOCUS              As Long = &H8
 Private Const WM_PAINT                  As Long = &HF
 Private Const WM_ERASEBKGND             As Long = &H14
 Private Const WM_SETCURSOR              As Long = &H20
+Private Const WM_MOUSEACTIVATE          As Long = &H21
 Private Const WM_SETFONT                As Long = &H30
 Private Const WM_CONTEXTMENU            As Long = &H7B
 Private Const WM_NCDESTROY              As Long = &H82
@@ -51,6 +55,11 @@ Private Const WM_RBUTTONDOWN            As Long = &H204
 Private Const WM_MOUSEWHEEL             As Long = &H20A
 Private Const WM_CAPTURECHANGED         As Long = &H215
 Private Const DLGC_WANTALLKEYS          As Long = 4
+Private Const MA_NOACTIVATE             As Long = 3
+'--- for SetWindowPos
+Private Const SWP_NOACTIVATE            As Long = &H10
+Private Const SWP_SHOWWINDOW            As Long = &H40
+Private Const SPI_GETWORKAREA           As Long = &H30
 Private Const EM_SETSEL                 As Long = &HB1
 '--- for SetScrollInfo
 Private Const SB_VERT                   As Long = 1
@@ -70,6 +79,7 @@ Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPt
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
 Private Declare Function CreateFont Lib "gdi32" Alias "CreateFontW" (ByVal nHeight As Long, ByVal nWidth As Long, ByVal nEscapement As Long, ByVal nOrientation As Long, ByVal fnWeight As Long, ByVal fdwItalic As Long, ByVal fdwUnderline As Long, ByVal fdwStrikeOut As Long, ByVal fdwCharSet As Long, ByVal fdwOutputPrecision As Long, ByVal fdwClipPrecision As Long, ByVal fdwQuality As Long, ByVal fdwPitchAndFamily As Long, ByVal lpszFace As String) As LongPtr
 Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -100,7 +110,9 @@ Private Declare Function SetFocusWindow Lib "user32" Alias "SetFocus" (ByVal hWn
 Private Declare Function SetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO, ByVal fRedraw As Long) As Long
 Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
 Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
+Private Declare Function SystemParametersInfo Lib "user32" Alias "SystemParametersInfoW" (ByVal uiAction As Long, ByVal uiParam As Long, pvParam As RECT, ByVal fWinIni As Long) As Long
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As LongPtr, ByVal cch As Long) As Long
@@ -303,6 +315,10 @@ Public Class ListGrid
     Private m_lEditColumn               As Long
     Private m_lpOldProc                 As LongPtr
     Private m_bEnding                   As Boolean
+    '--- a window of its own that never has the focus
+    Private m_bPopup                    As Boolean
+    Private m_bVisible                  As Boolean
+    Private m_bFilling                  As Boolean
 
     '=========================================================================
     ' Properties
@@ -372,6 +388,14 @@ Public Class ListGrid
         HasFocus = m_bFocus
     End Property
 
+    Public Property Get IsVisible() As Boolean
+        IsVisible = m_bVisible
+    End Property
+
+    Public Property Get RowHeight() As Long
+        RowHeight = m_lRowHeight
+    End Property
+
     Public Property Get TopRow() As Long
         TopRow = m_lTop
     End Property
@@ -389,12 +413,17 @@ Public Class ListGrid
     '=========================================================================
 
     '--- sHeaders has the names of the columns with | between them, or nothing. sShares has their parts of the width
-    Public Sub Create(ByVal hParent As LongPtr, sHeaders As String, sShares As String)
+    Public Sub Create(ByVal hParent As LongPtr, sHeaders As String, sShares As String, Optional ByVal IsPopup As Boolean)
         Dim vElem           As Variant
         Dim lIdx            As Long
 
         pvRegisterClass
-        m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        m_bPopup = IsPopup
+        If IsPopup Then
+            m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        Else
+            m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        End If
         m_lSlot = pvAddGrid(Me)
         Call SetWindowLong(m_hWnd, GWL_USERDATA, m_lSlot)
         m_aHeaders = Split(sHeaders, "|")
@@ -434,8 +463,47 @@ Public Class ListGrid
     End Sub
 
     Public Sub Show(ByVal bVisible As Boolean)
+        m_bVisible = bVisible
         Call ShowWindow(m_hWnd, IIf(bVisible, 5, 0))
     End Sub
+
+    '--- a popup at a place of another window, or above lAbove if there is no room below
+    Public Sub ShowAt(ByVal hOther As LongPtr, ByVal lLeft As Long, ByVal lTop As Long, ByVal lAbove As Long, ByVal lWidth As Long, ByVal lHeight As Long)
+        Dim uPoint          As POINTAPI
+        Dim uArea           As RECT
+
+        uPoint.X = lLeft
+        uPoint.Y = lTop
+        Call ClientToScreen(hOther, uPoint)
+        Call SystemParametersInfo(SPI_GETWORKAREA, 0, uArea, 0)
+        If uPoint.Y + lHeight > uArea.Bottom And uPoint.Y < uArea.Bottom Then
+            uPoint.Y = uPoint.Y - lTop + lAbove - lHeight
+        End If
+        If uPoint.X + lWidth > uArea.Right And uPoint.X < uArea.Right Then
+            uPoint.X = uArea.Right - lWidth
+        End If
+        m_bVisible = True
+        Call SetWindowPos(m_hWnd, 0, uPoint.X, uPoint.Y, lWidth, lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)
+    End Sub
+
+    '--- without drawing until EndFill
+    Public Sub StartFill()
+        m_bFilling = True
+        m_lRow = 0
+        m_lTop = 1
+        Clear
+    End Sub
+
+    Public Sub EndFill()
+        m_bFilling = False
+        pvUpdateScroll
+        Redraw
+    End Sub
+
+    '--- keys for a list without the focus
+    Public Function HandleKey(ByVal lKey As Long) As Boolean
+        HandleKey = pvHandleKey(lKey)
+    End Function
 
     Public Sub SetFocus()
         Call SetFocusWindow(m_hWnd)
@@ -646,7 +714,7 @@ Public Class ListGrid
     Public Sub Redraw()
         Dim uRect           As RECT
 
-        If m_hWnd <> 0 Then
+        If m_hWnd <> 0 And Not m_bFilling Then
             uRect.Right = m_lWidth
             uRect.Bottom = m_lHeight
             Call InvalidateRect(m_hWnd, uRect, 0)
@@ -656,7 +724,7 @@ Public Class ListGrid
     '--- drawing
 
     Private Function pvGetHeaderHeight() As Long
-        If m_lColumns > 1 Then
+        If m_lColumns > 1 And Not m_bPopup Then
             pvGetHeaderHeight = m_lRowHeight + 2
         End If
     End Function
@@ -735,7 +803,7 @@ Public Class ListGrid
     Private Sub pvDrawHeader()
         Dim lIdx            As Long
 
-        If m_lColumns > 1 Then
+        If m_lColumns > 1 And Not m_bPopup Then
             pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
             Call SelectObject(m_hMemory, m_hFont)
             For lIdx = 0 To m_lColumns - 1
@@ -755,8 +823,8 @@ Public Class ListGrid
         With m_aRows(lRow)
             clrText = .Color
             If lRow = m_lRow Then
-                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus, &HD77800, &HE8E0D8)
-                If m_bFocus Then
+                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus Or m_bPopup, &HD77800, &HE8E0D8)
+                If m_bFocus Or m_bPopup Then
                     clrText = &HFFFFFF
                 End If
             End If
@@ -823,6 +891,9 @@ Public Class ListGrid
     Private Sub pvUpdateScroll()
         Dim uInfo           As SCROLLINFO
 
+        If m_bFilling Then
+            Exit Sub
+        End If
         uInfo.cbSize = LenB(uInfo)
         uInfo.fMask = SIF_ALL
         uInfo.nMin = 1
@@ -892,6 +963,12 @@ Public Class ListGrid
             Redraw
         Case WM_GETDLGCODE
             lResult = DLGC_WANTALLKEYS
+        Case WM_MOUSEACTIVATE
+            If m_bPopup Then
+                lResult = MA_NOACTIVATE
+            Else
+                frHandleMessage = False
+            End If
         Case WM_SETFOCUS, WM_KILLFOCUS
             m_bFocus = (wMsg = WM_SETFOCUS)
             If m_bFocus And m_lRow = 0 And m_lRows > 0 Then
@@ -1005,7 +1082,9 @@ Public Class ListGrid
         End If
         Select Case wMsg
         Case WM_LBUTTONDOWN, WM_RBUTTONDOWN
-            Call SetFocusWindow(m_hWnd)
+            If Not m_bPopup Then
+                Call SetFocusWindow(m_hWnd)
+            End If
             m_lDrag = pvFindBorder(lX, lY)
             If m_lDrag > 0 Then
                 Call SetCapture(m_hWnd)

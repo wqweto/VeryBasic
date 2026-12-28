@@ -1,0 +1,68 @@
+' Names for complete, describe, parameters and uses
+Enum UcsColor
+    ucsClrRed = 1
+    ucsClrGreen
+End Enum
+
+Type UcsPoint
+    X As Long
+    Y As Long
+End Type
+
+Class cShape
+    Public Event Moved(ByVal lStep As Long)
+    Private m_lSize As Long
+    Public Title As String
+
+    Public Property Get Size() As Long
+        Size = m_lSize
+    End Property
+
+    Public Property Let Size(ByVal lValue As Long)
+        m_lSize = lValue
+        RaiseEvent Moved(lValue)
+    End Property
+
+    Public Function MoveTo(uPoint As UcsPoint, Optional ByVal Steps As Long = 1) As Boolean
+        MoveTo = (uPoint.X > Steps)
+        m_lSize = uPoint.X
+    End Function
+End Class
+
+Class cOwner
+    Private WithEvents m_oShape As cShape
+
+    Private Sub m_oShape_Moved(ByVal lStep As Long)
+        Debug.Print lStep
+    End Sub
+
+    Public Sub Run()
+        Set m_oShape = New cShape
+        m_oShape.Size = 5
+        With m_oShape
+            .Title = "one"
+        End With
+    End Sub
+End Class
+
+Private m_eColor As UcsColor
+
+Sub Main()
+    Dim oOwner As cOwner
+    Dim uPlace As UcsPoint
+    Dim lIdx As Long
+    Dim cItems As Collection
+
+    Set oOwner = New cOwner
+    Set cItems = New Collection
+    For lIdx = 1 To 3
+        uPlace.X = AddUp(lIdx, 2)
+    Next lIdx
+    m_eColor = UcsColor.ucsClrGreen
+    oOwner.Run
+End Sub
+
+Private Function AddUp(ByVal lFirst As Long, _
+                       ByVal lSecond As Long) As Long
+    AddUp = lFirst + lSecond + Missing
+End Function

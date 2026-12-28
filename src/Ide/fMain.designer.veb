@@ -22,6 +22,8 @@ Partial Class fMain
     Private WithEvents grdWatches       As ListGrid
     Private WithEvents grdCalls         As ListGrid
     Private WithEvents grdErrors        As ListGrid
+    Private WithEvents grdUses          As ListGrid
+    Private WithEvents grdNames         As ListGrid
     Private WithEvents edtImmediate     As CodeEdit
 
     Private Sub pvCreateControls()
@@ -59,7 +61,7 @@ Partial Class fMain
         AddControl tabInfo, "tabInfo"
         tabInfo.Font = Font
         tabInfo.TabStop = False
-        For Each vElem In Array("Call Stack", "Immediate", "Errors")
+        For Each vElem In Array("Call Stack", "Immediate", "Errors", "Uses")
             tabInfo.Tabs.Add Caption:=vElem
         Next
         Set staMain = New StatusBar
@@ -109,6 +111,10 @@ Partial Class fMain
         grdCalls.Create hWnd, "Procedure|File|Line", "500|350|150"
         Set grdErrors = New ListGrid
         grdErrors.Create hWnd, "Text|File|Line", "650|200|150"
+        Set grdUses = New ListGrid
+        grdUses.Create hWnd, "Text|File|Line", "650|200|150"
+        Set grdNames = New ListGrid
+        grdNames.Create hWnd, "Name|Kind", "720|280", IsPopup:=True
         Set edtImmediate = New CodeEdit
         edtImmediate.Create hWnd, "Consolas", 10
     End Sub
@@ -120,6 +126,8 @@ Partial Class fMain
         grdWatches.Destroy
         grdCalls.Destroy
         grdErrors.Destroy
+        grdUses.Destroy
+        grdNames.Destroy
         edtImmediate.Destroy
     End Sub
 End Class

@@ -94,6 +94,8 @@ Public Sub RunSteps(oMain As fMain, sFile As String)
     Loop
     Close #lFile
     If Forms.Count > 0 Then
+        '--- answers that nobody asked for must not save anything
+        ClearAnswers
         AddAnswer "no"
         AddAnswer "no"
         Unload oMain
