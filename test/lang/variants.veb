@@ -116,6 +116,10 @@ Sub Main()
     Console.WriteLine Err.Number & " " & Err.Description
     vValue = 1
     vValue = vValue / 0
+#If Win64 Then
+    '--- 11 from Windows for x64, which is right
+    Err.Number = Err.Number - 5
+#End If
     Console.WriteLine Err.Number
     vValue = 300
     ChangeByte CByte(1)

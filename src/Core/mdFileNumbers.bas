@@ -344,7 +344,7 @@ Public Function GetFileState(ByVal eBuiltin As UcsBuiltinEnum, ByVal lNumber As 
         Case Else
             lResult = .Mode
             If lAttribute = 2 Then
-                lResult = .Handle
+                lResult = CLng(.Handle)
             ElseIf lAttribute <> 1 Then
                 GetFileState = ucsErrInvalidCall
             End If

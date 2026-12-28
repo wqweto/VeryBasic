@@ -97,9 +97,12 @@ End Sub
 
 Private Sub TestRecord()
     Dim uFont As LOGFONT
-    Dim baData(0 To 31) As Byte
+    Dim baData(0 To 39) As Byte
     Dim uOther As LOGFONT
     Dim uFonts() As LOGFONT
+    Dim lpTitle As LongPtr
+    Dim lSize As Long
+    Dim lIdx As Long
 
     uFont.Height = 1
     uFont.Weight = 2
@@ -108,24 +111,25 @@ Private Sub TestRecord()
     uFont.Title = "title"
     uFont.Names(0) = "abc"
     uFont.Names(1) = "xyz"
-    CopyMemory baData(0), uFont, 26
+    '--- the text in the middle is an address
+    lSize = LenB(lpTitle)
+    CopyMemory baData(0), uFont, 22 + lSize
     Console.WriteLine baData(0) & " " & baData(4) & " " & baData(6) & " " & Chr$(baData(7)) & " " & Chr$(baData(13)) & " " & baData(14)
-    Console.WriteLine Chr$(baData(20)) & " " & Chr$(baData(25))
+    Console.WriteLine Chr$(baData(16 + lSize)) & " " & Chr$(baData(21 + lSize))
     '--- the strings of the first one are replaced
-    baData(16) = 0
-    baData(17) = 0
-    baData(18) = 0
-    baData(19) = 0
+    For lIdx = 16 To 15 + lSize
+        baData(lIdx) = 0
+    Next
     baData(8) = 65
-    FillFont uOther, baData(0), 26
+    FillFont uOther, baData(0), 22 + lSize
     Console.WriteLine uOther.Height & " " & uOther.Weight & " " & uOther.CharSet & " " & uOther.FaceName & " " & "|" & " " & uOther.Title & " " & "|" & " " & uOther.Names(1)
     '--- the same with parameters As Any, also for an element of an array
     ReDim uFonts(1 To 2) As LOGFONT
     baData(0) = 9
-    CopyAny uFonts(2), baData(0), 26
+    CopyAny uFonts(2), baData(0), 22 + lSize
     Console.WriteLine uFonts(2).Height & " " & uFonts(2).FaceName & "|" & uFonts(2).Names(1) & "|" & uFonts(1).Height
     uFonts(2).FaceName = "Arial"
     Erase baData
-    CopyAny baData(0), uFonts(2), 26
+    CopyAny baData(0), uFonts(2), 22 + lSize
     Console.WriteLine baData(0) & " " & Chr$(baData(7)) & Chr$(baData(8)) & Chr$(baData(11)) & " " & uFonts(2).FaceName
 End Sub

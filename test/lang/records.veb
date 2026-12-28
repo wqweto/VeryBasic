@@ -39,7 +39,12 @@ Sub Main()
 
     On Error GoTo EH
     Console.WriteLine ucsClrRed & " " & ucsClrGreen & " " & ucsClrBlue & " " & UcsColorEnum.ucsClrWhite
+#If Win64 Then
+    '--- the addresses of the text and of the array and the Variant are larger
+    Console.WriteLine Len(uItem.Where) & " " & LenB(uItem.Where) & " " & Len(uItem) - 16 & " " & LenB(uItem) - 28
+#Else
     Console.WriteLine Len(uItem.Where) & " " & LenB(uItem.Where) & " " & Len(uItem) & " " & LenB(uItem)
+#End If
     Console.WriteLine "[" & uItem.Name & "] " & Len(uItem.Fixed) & " " & LenB(uItem.Fixed) & " " & Asc(uItem.Fixed)
     uItem.Code = 7
     uItem.Name = "first"

@@ -1,10 +1,10 @@
 Option Explicit
 
-Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal x As Long, ByVal y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As Long, ByVal hMenu As Long, ByVal hInstance As Long, ByVal lpParam As Long) As Long
-Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As Long) As Long
-Private Declare Function EnumWindows Lib "user32" (ByVal lpEnumFunc As Long, ByVal lParam As Long) As Long
-Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As Long, ByVal hWnd As Long, ByVal Msg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
-Private Declare Function CallProc Lib "oleaut32" Alias "DispCallFunc" (ByVal pvInstance As Long, ByVal oVft As Long, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal x As Long, ByVal y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function EnumWindows Lib "user32" (ByVal lpEnumFunc As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal Msg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function CallProc Lib "oleaut32" Alias "DispCallFunc" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
 
 Private m_lCount As Long
 Private m_cItems As Collection
@@ -20,8 +20,8 @@ EH:
 End Sub
 
 Private Sub TestWindows()
-    Dim hFirst          As Long
-    Dim hSecond         As Long
+    Dim hFirst          As LongPtr
+    Dim hSecond         As LongPtr
 
     '--- two hidden windows, because the desktop of a test can be empty
     hFirst = CreateWindowEx(0, "STATIC", "", 0, 0, 0, 0, 0, 0, 0, 0, 0)
@@ -33,7 +33,7 @@ Private Sub TestWindows()
     DestroyWindow hSecond
 End Sub
 
-Public Function CountWindow(ByVal hWnd As Long, ByVal lParam As Long) As Long
+Public Function CountWindow(ByVal hWnd As LongPtr, ByVal lParam As LongPtr) As Long
     m_lCount = m_lCount + lParam
     CountWindow = 1
     If m_lCount >= 10 Then
@@ -42,17 +42,17 @@ Public Function CountWindow(ByVal hWnd As Long, ByVal lParam As Long) As Long
     End If
 End Function
 
-Public Function WindowProc(ByVal hWnd As Long, ByVal lMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Public Function WindowProc(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
     WindowProc = hWnd * 1000 + lMsg * 100 + wParam * 10 + lParam
 End Function
 
-Private Function GetAddress(ByVal lpProc As Long) As Long
+Private Function GetAddress(ByVal lpProc As LongPtr) As LongPtr
     GetAddress = lpProc
 End Function
 
-Private Function CallAddress(ByVal lpProc As Long, ByVal nResult As Integer, ParamArray aArgs() As Variant) As Variant
+Private Function CallAddress(ByVal lpProc As LongPtr, ByVal nResult As Integer, ParamArray aArgs() As Variant) As Variant
     Dim aTypes(0 To 9) As Integer
-    Dim aPointers(0 To 9) As Long
+    Dim aPointers(0 To 9) As LongPtr
     Dim vArgs As Variant
     Dim lIdx As Long
 
@@ -68,9 +68,9 @@ Private Function CallAddress(ByVal lpProc As Long, ByVal nResult As Integer, Par
 End Function
 
 '--- the whole Variant is an argument
-Private Function CallVariant(ByVal lpProc As Long, ByVal vValue As Variant) As Variant
+Private Function CallVariant(ByVal lpProc As LongPtr, ByVal vValue As Variant) As Variant
     Dim nType As Integer
-    Dim lpValue As Long
+    Dim lpValue As LongPtr
 
     nType = vbVariant
     lpValue = VarPtr(vValue)
@@ -143,15 +143,15 @@ Private Sub TestNested()
     Console.WriteLine m_lCount
 End Sub
 
-Public Function OuterProc(ByVal hWnd As Long, ByVal lMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Public Function OuterProc(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
     If hWnd < 5 Then
         OuterProc = CallWindowProc(GetOuterProc(), hWnd + 1, lMsg, wParam, lParam) + lMsg
     End If
-    OuterProc = OuterProc + FailInside(hWnd)
+    OuterProc = OuterProc + FailInside(CLng(hWnd))
 End Function
 
 '--- in VB6 the name of a function inside it is always its result
-Private Function GetOuterProc() As Long
+Private Function GetOuterProc() As LongPtr
     GetOuterProc = GetAddress(AddressOf OuterProc)
 End Function
 

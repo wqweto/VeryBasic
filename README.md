@@ -44,7 +44,7 @@ There are no ready-made files yet, so VeryBasic has to be built from source. Thi
 build\build.cmd -NoTest
 ```
 
-The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`, and `vebtcc-x86.dll` for `--native`. With `bin` in the `PATH`:
+The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`, and `vebtcc-x86.dll` for `--native`. `stub-x64.exe`, `stub-x64.dll` and `vebtcc-x64.dll` are the same for `--x64`. With `bin` in the `PATH`:
 
 ```
 veb new hello
@@ -59,7 +59,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -162,6 +162,6 @@ What is missing:
 
 [MIT](LICENSE)
 
-`vebtcc-x86.dll` contains [TinyCC](third_party/README.md), which has the license LGPL 2.1. It comes with `vebtcc-license.txt`, its source is in `third_party/tinycc`. Built programs contain nothing of it.
+`vebtcc-x86.dll` and `vebtcc-x64.dll` contain [TinyCC](third_party/README.md), which has the license LGPL 2.1. They come with `vebtcc-license.txt`, its source is in `third_party/tinycc`. Built programs contain nothing of it.
 
 The icons of the IDE are from [Fugue Icons](third_party/README.md) by Yusuke Kamiyamane, licensed under a [Creative Commons Attribution 3.0 License](https://creativecommons.org/licenses/by/3.0/).

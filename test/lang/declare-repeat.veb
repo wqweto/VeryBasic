@@ -3,12 +3,12 @@ Option Explicit
 
 Private Declare Function MulDiv Lib "kernel32" (ByVal lNumber As Long, ByVal lNumerator As Long, ByVal lDenominator As Long) As Long
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal sText As String) As Long
-Private Declare Function CharUpper Lib "user32" Alias "CharUpperW" (ByVal sText As String) As Long
+Private Declare Function CharUpper Lib "user32" Alias "CharUpperW" (ByVal sText As String) As LongPtr
 Private Declare Function VarR8FromR4 Lib "oleaut32" (ByVal sngIn As Single, dblOut As Double) As Long
 Private Declare Function VarI4FromCy Lib "oleaut32" (ByVal cyIn As Currency, lOut As Long) As Long
 Private Declare Function VarR8FromDate Lib "oleaut32" (ByVal dIn As Date, dblOut As Double) As Long
-Private Declare Function SysAllocString Lib "oleaut32" (ByVal lpText As Long) As String
-Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpProc As Long, ByVal lFirst As Long, ByVal lSecond As Long, ByVal lThird As Long, ByVal lFourth As Long) As Long
+Private Declare Function SysAllocString Lib "oleaut32" (ByVal lpText As LongPtr) As String
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpProc As LongPtr, ByVal lFirst As LongPtr, ByVal lSecond As Long, ByVal lThird As LongPtr, ByVal lFourth As LongPtr) As LongPtr
 Private Declare Function SetCurrentDirectory Lib "kernel32" Alias "SetCurrentDirectoryW" (ByVal sFolder As String) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpTo As Any, lpFrom As Any, ByVal lSize As Long)
 Private Declare Function IsText Lib "oleaut32" Alias "VarI2FromI4" (ByVal lValue As Long, nOut As Integer) As Integer
@@ -66,12 +66,12 @@ Private Sub CallBack(ByVal lRound As Long)
     Console.WriteLine "calls " & m_lCalls
 End Sub
 
-Private Function AddNumbers(ByVal lFirst As Long, ByVal lSecond As Long, ByVal lThird As Long, ByVal lFourth As Long) As Long
+Private Function AddNumbers(ByVal lFirst As LongPtr, ByVal lSecond As Long, ByVal lThird As LongPtr, ByVal lFourth As LongPtr) As LongPtr
     Dim sText As String
 
     On Error GoTo EH
     m_lCalls = m_lCalls + 1
-    sText = "in callback " & lstrlen(String$(lFirst, "x"))
+    sText = "in callback " & lstrlen(String$(CLng(lFirst), "x"))
     Console.WriteLine sText
     AddNumbers = lFirst + lThird \ lSecond + lFourth
     If lFirst < 5 And lSecond = 2 Then

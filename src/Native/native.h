@@ -21,16 +21,32 @@ typedef unsigned __int64 vb_u8;
 #else
 typedef long long vb_i8;
 typedef unsigned long long vb_u8;
+#ifdef _WIN64
+#define VB_CALL
+#define VB_CDECL
+#define VB_ENTRY
+#else
 #define VB_CALL __attribute__((stdcall))
 #define VB_CDECL __attribute__((cdecl))
 #define VB_ENTRY __attribute__((stdcall))
+#endif
 #define VB_INLINE static inline
 #define VB_ALIGN __attribute__((aligned(16)))
 #endif
-/* an address, as the program sees it in a Long */
+/* an address, as the program sees it in a LongPtr, and the sizes of an address, a slot and a Variant */
+#ifdef _WIN64
+typedef vb_i8 vb_ptr;
+typedef vb_u8 vb_uptr;
+#define VB_WORD 8
+#define VB_SLOT 32
+#define VB_VARIANT 24
+#else
 typedef vb_i4 vb_ptr;
-
+typedef vb_u4 vb_uptr;
+#define VB_WORD 4
 #define VB_SLOT 16
+#define VB_VARIANT 16
+#endif
 #define VB_NEXT -1
 #define VB_ERR_OVERFLOW 6
 #define VB_ERR_SUBSCRIPT 9
@@ -50,19 +66,27 @@ typedef vb_i4 vb_ptr;
 #define I8(a) (*(vb_i8 *)(a))
 #define R4(a) (*(vb_r4 *)(a))
 #define R8(a) (*(vb_r8 *)(a))
+#define P(a) (*(vb_ptr *)(a))
 /* the VM counts slots by their address divided by 4 */
-#define VB_TOP(a) ((vb_i4)((vb_u4)(a) >> 2))
+#define VB_TOP(a) ((vb_ptr)((vb_uptr)(a) >> 2))
+/* the descriptor of an array. Its dimensions start with the last one */
+#define A_DIMS(v) VT(v)
+#define A_FLAGS(v) VT((v) + 2)
+#define A_SIZE(v) I4((v) + 4)
+#define A_DATA(v) P((v) + 8 + VB_WORD)
+#define A_COUNT(v, i) I4((v) + 8 + 2 * VB_WORD + 8 * (i))
+#define A_FIRST(v, i) I4((v) + 12 + 2 * VB_WORD + 8 * (i))
 
 /* functions and data of the VM, the last ones are for the VM and filled by vb_start. The order is known to mdVm.bas */
 typedef struct {
-    vb_i4 (VB_CALL *execute)(vb_i4 pos, vb_i4 top, vb_i4 base);
-    vb_i4 (VB_CALL *calculate)(vb_i4 family, vb_i4 type, vb_i4 left, vb_i4 right);
-    vb_i4 (VB_CALL *convert)(vb_i4 from, vb_i4 to, vb_i4 top);
-    void (VB_CALL *release)(vb_i4 type, vb_i4 top);
+    vb_i4 (VB_CALL *execute)(vb_i4 pos, vb_ptr top, vb_ptr base);
+    vb_i4 (VB_CALL *calculate)(vb_i4 family, vb_i4 type, vb_ptr left, vb_ptr right);
+    vb_i4 (VB_CALL *convert)(vb_i4 from, vb_i4 to, vb_ptr top);
+    void (VB_CALL *release)(vb_i4 type, vb_ptr top);
     vb_ptr (VB_CALL *allocate)(vb_i4 type);
-    void (VB_CALL *drop)(vb_i4 proc, vb_i4 pos, vb_i4 base);
+    void (VB_CALL *drop)(vb_i4 proc, vb_i4 pos, vb_ptr base);
     void (VB_CALL *fault)(vb_i4 proc, vb_i4 pos);
-    vb_i4 (VB_CALL *handle)(vb_i4 proc, vb_i4 pos, vb_i4 base, vb_i4 error, vb_i4 line);
+    vb_i4 (VB_CALL *handle)(vb_i4 proc, vb_i4 pos, vb_ptr base, vb_i4 error, vb_i4 line);
     vb_i4 (VB_CALL *next)(vb_i4 proc, vb_i4 pos);
     void (VB_CALL *clear)(void);
     vb_i4 (VB_CALL *finish)(void);
@@ -85,7 +109,7 @@ typedef struct {
     /* the methods of a Collection */
     vb_ptr collection;
     /* for a procedure that raises an event or is a Declare */
-    vb_i4 (VB_CALL *execute_whole)(vb_i4 proc, vb_i4 pos, vb_i4 top, vb_i4 base);
+    vb_i4 (VB_CALL *execute_whole)(vb_i4 proc, vb_i4 pos, vb_ptr top, vb_ptr base);
     vb_ptr (VB_CALL *function)(vb_i4 proc, vb_i4 pos);
     vb_i4 (VB_CALL *take_error)(void);
     vb_i4 (VB_CALL *last_error)(void);
@@ -111,7 +135,8 @@ static void *vb_object = (void *)vb_object_methods;
 #define vb_top vb_state[0]
 #define vb_drop vb_state[1]
 /* operands of vm.calculate and vm.convert */
-static VB_ALIGN vb_i4 vb_x[8];
+static VB_ALIGN vb_i4 vb_x[VB_SLOT / 2];
+#define vb_y (vb_x + VB_SLOT / 4)
 
 #define FAIL(n, code) { p = n; e = code; goto fail; }
 #define CHECK(n, call) { if ((e = (call)) != 0) { p = n; goto fail; } }
@@ -150,6 +175,18 @@ __int64 __emul(int, int);
 #define MOD_I4(r, x, y, n) { vb_i4 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? 0 : v % w; }
 #define NEG_I4(r, x, n) { vb_i4 v = x; if (v == (-2147483647 - 1)) FAIL(n, VB_ERR_OVERFLOW) r = -v; }
 
+/* a LongPtr of x64. A product of two numbers with 32 bits always fits */
+#define MUL_PTR(r, x, y, n) { vb_i8 z; if (vb_multiply(x, y, &z)) FAIL(n, VB_ERR_OVERFLOW) r = (vb_ptr)z; }
+#define IDIV_PTR(r, x, y, n) { vb_ptr v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) if (w == -1) SUB_I8(r, 0, v, n) else r = v / w; }
+#define MOD_PTR(r, x, y, n) { vb_ptr v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? 0 : v % w; }
+#define NARROW_I4(r, x, n) { vb_i8 q = x; if (q != (vb_i4)q) FAIL(n, VB_ERR_OVERFLOW) r = (vb_i4)q; }
+VB_INLINE vb_i4 vb_multiply(vb_i8 x, vb_i8 y, vb_i8 *z)
+{
+    *z = (vb_i8)((vb_u8)x * (vb_u8)y);
+    if (x == (vb_i4)x && y == (vb_i4)y || x == 0) return 0;
+    return x == -1 ? *z == y && y != 0 : *z / x != y;
+}
+
 /* the results of smaller types fit in a Long */
 #define NARROW_I2(r, x, n) { vb_i4 z = x; if (z != (vb_i2)z) FAIL(n, VB_ERR_OVERFLOW) r = z; }
 #define NARROW_U1(r, x, n) { vb_i4 z = x; if (z != (vb_u1)z) FAIL(n, VB_ERR_OVERFLOW) r = z; }
@@ -163,7 +200,7 @@ __int64 __emul(int, int);
 #define DIV_R4(r, x, y, n) { vb_r4 v = x, w = y; if (w == 0) FAIL(n, v == 0 ? VB_ERR_OVERFLOW : VB_ERR_ZERO) CALC_R4(r, v, /, w, 0, n) }
 #define ADD_I8(r, x, y, n) { vb_i8 v = x, w = y, z = (vb_i8)((vb_u8)v + (vb_u8)w); if (((v ^ z) & (w ^ z)) < 0) FAIL(n, VB_ERR_OVERFLOW) r = z; }
 #define SUB_I8(r, x, y, n) { vb_i8 v = x, w = y, z = (vb_i8)((vb_u8)v - (vb_u8)w); if (((v ^ w) & (v ^ z)) < 0) FAIL(n, VB_ERR_OVERFLOW) r = z; }
-#define MUL_I8(r, x, y, code, n) { I8(vb_x) = x; I8(vb_x + 4) = y; CHECK(n, vm.calculate(code & 0xFF0, code & 15, VB_TOP(vb_x), VB_TOP(vb_x + 4))) r = I8(vb_x); }
+#define MUL_I8(r, x, y, code, n) { I8(vb_x) = x; I8(vb_y) = y; CHECK(n, vm.calculate(code & 0xFF0, code & 15, VB_TOP(vb_x), VB_TOP(vb_y))) r = I8(vb_x); }
 
 /* from Single and Double, halves go to the even number */
 #define ROUND_I4(r, x, from, to, n) { vb_r8 v = x; if (!(v >= from && v < to)) FAIL(n, VB_ERR_OVERFLOW) r = vb_round(v); }
@@ -175,8 +212,8 @@ VB_INLINE vb_i4 vb_calculate_r8(vb_i4 code, vb_r8 left, vb_r8 right, vb_r8 *resu
 {
     vb_i4 e;
     R8(vb_x) = left;
-    R8(vb_x + 4) = right;
-    e = vm.calculate(code & 0xFF0, code & 15, VB_TOP(vb_x), VB_TOP(vb_x + 4));
+    R8(vb_y) = right;
+    e = vm.calculate(code & 0xFF0, code & 15, VB_TOP(vb_x), VB_TOP(vb_y));
     *result = R8(vb_x);
     return e;
 }
@@ -190,21 +227,26 @@ VB_INLINE vb_i4 vb_round(vb_r8 x)
 
 /* values in slots. A number in a Variant has nothing to release */
 #define VT(a) (*(vb_u2 *)(a))
-#define VB_PLAIN(t) ((t) < 32 && (0x20CFF >> (t) & 1))
+#define VB_PLAIN(t) ((t) < 32 && (0x120CFF >> (t) & 1))
+#ifdef _WIN64
+#define CLEAR(a) { I8(a) = 0; I8((a) + 8) = 0; I8((a) + 16) = 0; }
+#define MOVE(a, from) { I8(a) = I8(from); I8((a) + 8) = I8((from) + 8); I8((a) + 16) = I8((from) + 16); }
+#else
 #define CLEAR(a) { I4(a) = 0; I4((a) + 4) = 0; I4((a) + 8) = 0; }
 #define MOVE(a, from) { I8(a) = I8(from); I8((a) + 8) = I8((from) + 8); }
-#define RELEASE(type, a) { if (I4(a) != 0) vm.release(type, VB_TOP(a)); }
-#define RELEASE_TEXT(a) { vb_ptr v = I4(a); if (v != 0) vm.free_text(v); }
+#endif
+#define RELEASE(type, a) { if (P(a) != 0) vm.release(type, VB_TOP(a)); }
+#define RELEASE_TEXT(a) { vb_ptr v = P(a); if (v != 0) vm.free_text(v); }
 #define RELEASE_VAR(a) { if (!VB_PLAIN(VT(a))) vm.release(11, VB_TOP(a)); }
-#define ADD_REFERENCE(o) { if ((o) != 0) { if (I4(o) == *vm.methods) I4((o) + 4)++; else vm.add_reference(o); } }
-#define RELEASE_REFERENCE(o) { if ((o) != 0) { if (I4(o) == *vm.methods && I4((o) + 4) > 1) I4((o) + 4)--; else vm.release_reference(o); } }
-#define RELEASE_OBJECT(a) { vb_ptr o = I4(a); RELEASE_REFERENCE(o) }
-#define LOAD_OBJECT(a, from) { vb_ptr o = I4(from); I4(a) = o; ADD_REFERENCE(o) }
+#define ADD_REFERENCE(o) { if ((o) != 0) { if (P(o) == *vm.methods) I4((o) + VB_WORD)++; else vm.add_reference(o); } }
+#define RELEASE_REFERENCE(o) { if ((o) != 0) { if (P(o) == *vm.methods && I4((o) + VB_WORD) > 1) I4((o) + VB_WORD)--; else vm.release_reference(o); } }
+#define RELEASE_OBJECT(a) { vb_ptr o = P(a); RELEASE_REFERENCE(o) }
+#define LOAD_OBJECT(a, from) { vb_ptr o = P(from); P(a) = o; ADD_REFERENCE(o) }
 /* first the new value, because the old one can lead to this variable */
-#define STORE_OBJECT(a, from) { vb_ptr w = a, o = I4(w); I4(w) = I4(from); RELEASE_REFERENCE(o) }
+#define STORE_OBJECT(a, from) { vb_ptr w = a, o = P(w); P(w) = P(from); RELEASE_REFERENCE(o) }
 
 /* text. The number of its bytes is in front of the first character, and 0 is an empty text too */
-void *memcpy(void *to, const void *from, unsigned int size);
+void *memcpy(void *to, const void *from, vb_uptr size);
 #define VB_SIZE(x) ((x) == 0 ? 0 : I4((x) - 4))
 #define COPY_BYTES(to, from, n) memcpy((void *)(to), (void *)(from), n)
 
@@ -227,14 +269,14 @@ VB_INLINE vb_i4 vb_concat(vb_ptr a, vb_ptr x, vb_ptr y)
     if (r == 0) return VB_ERR_SPACE;
     if (n != 0) COPY_BYTES(r, x, n);
     if (m != 0) COPY_BYTES(r + n, y, m);
-    I4(a) = r;
+    P(a) = r;
     return 0;
 }
 
 /* the text in the variable at a gets y at its end, often without moving */
 VB_INLINE vb_i4 vb_append(vb_ptr a, vb_ptr y)
 {
-    vb_ptr x = I4(a);
+    vb_ptr x = P(a);
     vb_i4 n = VB_SIZE(x), m = VB_SIZE(y);
     if (x == 0 || x == y || ((n | m) & 1) != 0) {
         vb_i4 e = vb_concat(a, x, y);
@@ -243,21 +285,21 @@ VB_INLINE vb_i4 vb_append(vb_ptr a, vb_ptr y)
     }
     if (m == 0) return 0;
     if (!vm.grow_text(a, 0, (vb_u4)(n + m) >> 1)) return VB_ERR_SPACE;
-    COPY_BYTES(I4(a) + n, y, m);
+    COPY_BYTES(P(a) + n, y, m);
     return 0;
 }
 
 VB_INLINE void vb_store_text(vb_ptr a, vb_ptr y)
 {
-    vb_ptr x = I4(a);
+    vb_ptr x = P(a);
     if (x != y) {
-        I4(a) = vb_copy(y);
+        P(a) = vb_copy(y);
         if (x != 0) vm.free_text(x);
     }
 }
 
 /* a gets the text of a slot */
-#define MOVE_TEXT(a, from) { vb_ptr w = a, v = I4(w); I4(w) = I4(from); if (v != 0) vm.free_text(v); }
+#define MOVE_TEXT(a, from) { vb_ptr w = a, v = P(w); P(w) = P(from); if (v != 0) vm.free_text(v); }
 
 /* less than 0, 0 or more */
 VB_INLINE vb_i4 vb_compare(vb_ptr x, vb_ptr y)
@@ -300,8 +342,8 @@ VB_INLINE vb_ptr vb_format_i4(vb_short *t, vb_i4 x)
 VB_INLINE vb_ptr vb_part(vb_short *t, vb_ptr a, vb_ptr x, vb_i4 n)
 {
     vb_i4 i;
-    I4(a) = 0;
-    if (n > 13) return I4(a) = vm.new_text(x, n * 2);
+    P(a) = 0;
+    if (n > 13) return P(a) = vm.new_text(x, n * 2);
     for (i = 0; i < n; i++) t->s[i] = VT(x + i * 2);
     t->s[n] = 0;
     t->n = n * 2;
@@ -340,7 +382,7 @@ VB_INLINE vb_i4 vb_load_var(vb_ptr a, vb_ptr from)
     if (t != 8) return 0;
     I4(a) = 8;
     I4(a + 4) = 0;
-    I4(a + 8) = vb_copy(I4(from + 8));
+    P(a + 8) = vb_copy(P(from + 8));
     return 1;
 }
 
@@ -353,11 +395,11 @@ VB_INLINE vb_i4 vb_store_var(vb_ptr a, vb_ptr from)
 }
 
 /* a Variant that refers to a variable */
-#define REFER_VAR(a, kind, from) { vb_ptr v = from; I4(a) = kind; I4((a) + 4) = 0; I4((a) + 8) = v; I4((a) + 12) = 0; }
+#define REFER_VAR(a, kind, from) { vb_ptr v = from; I4(a) = kind; I4((a) + 4) = 0; P((a) + 8) = v; P((a) + 8 + VB_WORD) = 0; }
 #define VB_VALUE(t) (((t) & 0x4000) == 0 && (t) != 9 && (t) != 13)
 VB_INLINE vb_ptr vb_target(vb_ptr a)
 {
-    return VT(a) == 0x400C ? I4(a + 8) : a;
+    return VT(a) == 0x400C ? P(a + 8) : a;
 }
 
 /* the type of a Variant that has no object, which can have a default member */
@@ -435,7 +477,7 @@ VB_INLINE vb_i4 vb_compare_var(vb_ptr a, vb_ptr b, vb_i4 *r)
 {
     vb_u4 t = VT(a), u = VT(b);
     if (t == 8 && u == 8) {
-        *r = vb_compare(I4(a + 8), I4(b + 8));
+        *r = vb_compare(P(a + 8), P(b + 8));
         RELEASE_TEXT(a + 8)
         RELEASE_TEXT(b + 8)
         return 1;
@@ -459,13 +501,13 @@ VB_INLINE vb_i4 vb_compare_var(vb_ptr a, vb_ptr b, vb_i4 *r)
 #define VB_METHOD(o, i, params) ((vb_i4 (VB_CALL *)params)(*(vb_ptr **)(o))[i])
 VB_INLINE vb_i4 vb_collection(vb_ptr a, vb_i4 member, vb_i4 n)
 {
-    static vb_i4 missing[4] = {10, 0, (vb_i4)0x80020004, 0};
-    vb_i4 r[4], i, e;
-    vb_ptr v = vb_target(a), o = I4(v + 8), arg[5];
+    static vb_i4 missing[VB_VARIANT / 4] = {10, 0, (vb_i4)0x80020004, 0};
+    vb_i4 r[VB_VARIANT / 4], i, e;
+    vb_ptr v = vb_target(a), o = P(v + 8), arg[5];
     vb_u4 t = VT(v);
-    if (t == 0x4009) o = I4(o);
+    if (t == 0x4009) o = P(o);
     else if (t != 9) return 0;
-    if (o == 0 || I4(o) != vm.collection) return 0;
+    if (o == 0 || P(o) != vm.collection) return 0;
     for (i = 1; i < 5; i++) arg[i] = i <= n ? vb_target(a + i * VB_SLOT) : (vb_ptr)missing;
     r[0] = 0;
     if (member == 7) e = VB_METHOD(o, 7, (vb_ptr, vb_ptr, vb_ptr))(o, arg[1], (vb_ptr)r);
@@ -481,12 +523,12 @@ VB_INLINE vb_i4 vb_collection(vb_ptr a, vb_i4 member, vb_i4 n)
 /* For Each with the enumerator of an object. The item goes to the slot after the one of the loop */
 VB_INLINE vb_i4 vb_next(vb_ptr a, vb_i4 *r)
 {
-    vb_ptr o = I4(a + 8);
+    vb_ptr o = P(a + 8);
     vb_i4 n;
     if (VT(a) != 13 || o == 0) return 0;
-    RELEASE_VAR(a + 16)
-    I4(a + 16) = 0;
-    *r = -(((vb_i4 (VB_CALL **)(vb_ptr, vb_i4, vb_ptr, vb_i4 *))I4(o))[3](o, 1, a + 16, &n) == 0);
+    RELEASE_VAR(a + VB_SLOT)
+    I4(a + VB_SLOT) = 0;
+    *r = -(((vb_i4 (VB_CALL **)(vb_ptr, vb_i4, vb_ptr, vb_i4 *))P(o))[3](o, 1, a + VB_SLOT, &n) == 0);
     return 1;
 }
 

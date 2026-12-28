@@ -3,8 +3,8 @@ Attribute VB_Name = "mdElf"
 '
 ' VeryBasic
 '
-' Turns an ELF object file for x86, as TCC makes them, into a COFF one for
-' the linker
+' Turns an ELF object file for x86 or x64, as TCC makes them, into a COFF one
+' for the linker
 '
 '=========================================================================
 Option Explicit
@@ -16,7 +16,9 @@ DefObj A-Z
 
 '--- machines
 Private Const EM_386                        As Long = 3
+Private Const EM_X86_64                     As Long = 62
 Private Const IMAGE_FILE_MACHINE_I386       As Long = &H14C
+Private Const IMAGE_FILE_MACHINE_AMD64      As Long = &H8664&
 '--- types of ELF sections
 Private Const SHT_SYMTAB                    As Long = 2
 Private Const SHT_RELA                      As Long = 4
@@ -33,6 +35,10 @@ Private Const SHN_ABS                       As Long = &HFFF1&
 Private Const R_386_32                      As Long = 1
 Private Const R_386_PC32                    As Long = 2
 Private Const R_386_PLT32                   As Long = 4
+Private Const R_X86_64_64                   As Long = 1
+Private Const R_X86_64_PC32                 As Long = 2
+Private Const R_X86_64_PLT32                As Long = 4
+Private Const R_X86_64_RELATIVE             As Long = 8
 '--- flags of COFF sections
 Private Const IMAGE_SCN_CNT_CODE            As Long = &H20
 Private Const IMAGE_SCN_CNT_INITIALIZED_DATA As Long = &H40
@@ -48,6 +54,9 @@ Private Const IMAGE_SYM_CLASS_STATIC        As Long = 3
 '--- COFF relocations
 Private Const IMAGE_REL_I386_DIR32          As Long = 6
 Private Const IMAGE_REL_I386_REL32          As Long = 20
+Private Const IMAGE_REL_AMD64_ADDR64        As Long = 1
+Private Const IMAGE_REL_AMD64_ADDR32NB      As Long = 3
+Private Const IMAGE_REL_AMD64_REL32         As Long = 4
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
@@ -56,44 +65,50 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Private Const STR_ERR_DAMAGED           As String = "the file is damaged"
-Private Const STR_ERR_MACHINE           As String = "it is not an object file for x86"
+Private Const STR_ERR_MACHINE           As String = "it is not an object file for x86 or x64"
 Private Const STR_ERR_RELOCATION        As String = "relocation %1 of ELF is not supported"
 Private Const STR_STACK                 As String = "__chkstk"
+Private Const STR_EXCEPTIONS            As String = ".pdata"
 Public Const STR_TCC_STACK              As String = "__tccstk"
 Private Const LNG_ELF_SIGNATURE         As Long = &H464C457F
 Private Const LNG_ELF_32_BITS           As Long = 1
+Private Const LNG_ELF_64_BITS           As Long = 2
 Private Const LNG_MAX_ALIGN             As Long = 14
-Private Const LNG_RELOC_SIZE            As Long = 8
 
 Private Enum UcsElfHeaderEnum
     ucsElfClass = 4
     ucsElfMachine = 18
-    ucsElfSections = 32
-    ucsElfSectionCount = 48
     ucsElfSize = 52
 End Enum
 
 Private Enum UcsElfSectionHeaderEnum
+    ucsEshName = 0
     ucsEshKind = 4
     ucsEshFlags = 8
-    ucsEshOffset = 16
-    ucsEshBytes = 20
-    ucsEshLink = 24
-    ucsEshInfo = 28
-    ucsEshAlign = 32
-    ucsEshSize = 40
 End Enum
 
-Private Enum UcsElfSymbolEnum
-    ucsEsyValue = 4
-    ucsEsyBytes = 8
-    ucsEsyInfo = 12
-    ucsEsySection = 14
-    ucsEsySize = 16
-End Enum
+'--- places that are not the same in files of 32 and 64 bits
+Private Type UcsElfLayoutType
+    Sections            As Long
+    SectionCount        As Long
+    SectionNames        As Long
+    SectionOffset       As Long
+    SectionBytes        As Long
+    SectionLink         As Long
+    SectionInfo         As Long
+    SectionAlign        As Long
+    SectionSize         As Long
+    SymbolValue         As Long
+    SymbolBytes         As Long
+    SymbolInfo          As Long
+    SymbolSection       As Long
+    SymbolSize          As Long
+    RelocSize           As Long
+End Type
 
 '--- Number is the one in the COFF file, 0 for a section that the program does not need
 Private Type UcsElfSectionType
+    Name                As Long
     Kind                As Long
     Flags               As Long
     Offset              As Long
@@ -110,6 +125,8 @@ Private m_baOut()                   As Byte
 Private m_lOut                      As Long
 Private m_aSections()               As UcsElfSectionType
 Private m_lSections                 As Long
+Private m_bX64                      As Boolean
+Private m_uLayout                   As UcsElfLayoutType
 
 '=========================================================================
 ' Functions
@@ -133,26 +150,29 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     m_lFile = UBound(m_baFile) + 1
     ReDim m_baOut(0 To m_lFile + 1023) As Byte
     m_lOut = 0
-    If pvGetWord(ucsElfMachine) <> EM_386 Or m_baFile(ucsElfClass) <> LNG_ELF_32_BITS Then
+    m_bX64 = (pvGetWord(ucsElfMachine) = EM_X86_64)
+    If m_baFile(ucsElfClass) <> IIf(m_bX64, LNG_ELF_64_BITS, LNG_ELF_32_BITS) Or (Not m_bX64 And pvGetWord(ucsElfMachine) <> EM_386) Then
         ConvertElfFile = STR_ERR_MACHINE
         Exit Function
     End If
-    lPos = pvGetLong(ucsElfSections)
-    m_lSections = pvGetWord(ucsElfSectionCount)
-    If lPos <= 0 Or m_lSections = 0 Or lPos + m_lSections * ucsEshSize > m_lFile Then
+    pvFillLayout
+    lPos = pvGetLong(m_uLayout.Sections)
+    m_lSections = pvGetWord(m_uLayout.SectionCount)
+    If lPos <= 0 Or m_lSections = 0 Or lPos + m_lSections * m_uLayout.SectionSize > m_lFile Then
         ConvertElfFile = STR_ERR_DAMAGED
         Exit Function
     End If
     ReDim m_aSections(0 To m_lSections - 1) As UcsElfSectionType
     For lIdx = 0 To m_lSections - 1
         With m_aSections(lIdx)
+            .Name = pvGetLong(lPos + ucsEshName)
             .Kind = pvGetLong(lPos + ucsEshKind)
             .Flags = pvGetLong(lPos + ucsEshFlags)
-            .Offset = pvGetLong(lPos + ucsEshOffset)
-            .Size = pvGetLong(lPos + ucsEshBytes)
-            .Link = pvGetLong(lPos + ucsEshLink)
-            .Info = pvGetLong(lPos + ucsEshInfo)
-            .Align = pvGetLong(lPos + ucsEshAlign)
+            .Offset = pvGetLong(lPos + m_uLayout.SectionOffset)
+            .Size = pvGetLong(lPos + m_uLayout.SectionBytes)
+            .Link = pvGetLong(lPos + m_uLayout.SectionLink)
+            .Info = pvGetLong(lPos + m_uLayout.SectionInfo)
+            .Align = pvGetLong(lPos + m_uLayout.SectionAlign)
             If .Kind <> SHT_NOBITS And (.Offset < 0 Or .Size < 0 Or .Offset + .Size > m_lFile) Then
                 ConvertElfFile = STR_ERR_DAMAGED
                 Exit Function
@@ -164,13 +184,13 @@ Public Function ConvertElfFile(baFile() As Byte) As String
                 lSymbols = lIdx
             End If
         End With
-        lPos = lPos + ucsEshSize
+        lPos = lPos + m_uLayout.SectionSize
     Next
     If lSymbols = 0 Then
         ConvertElfFile = STR_ERR_DAMAGED
         Exit Function
     End If
-    pvAddWord IMAGE_FILE_MACHINE_I386
+    pvAddWord IIf(m_bX64, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386)
     pvAddWord lCount
     For lIdx = 1 To ucsCofSize \ 4 - 1
         pvAddLong 0
@@ -189,13 +209,33 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     Next
     pvRenameHelper m_aSections(m_aSections(lSymbols).Link)
     pvSetLong ucsCofSymbols, m_lOut
-    pvSetLong ucsCofSymbolCount, m_aSections(lSymbols).Size \ ucsEsySize
+    pvSetLong ucsCofSymbolCount, m_aSections(lSymbols).Size \ m_uLayout.SymbolSize
     pvAddSymbols m_aSections(lSymbols)
     ReDim Preserve m_baOut(0 To m_lOut - 1) As Byte
     baFile = m_baOut
     Erase m_baFile
     Erase m_baOut
 End Function
+
+Private Sub pvFillLayout()
+    With m_uLayout
+        .Sections = IIf(m_bX64, 40, 32)
+        .SectionCount = IIf(m_bX64, 60, 48)
+        .SectionNames = .SectionCount + 2
+        .SectionOffset = IIf(m_bX64, 24, 16)
+        .SectionBytes = IIf(m_bX64, 32, 20)
+        .SectionLink = IIf(m_bX64, 40, 24)
+        .SectionInfo = .SectionLink + 4
+        .SectionAlign = .SectionLink + 8
+        .SectionSize = IIf(m_bX64, 64, 40)
+        .SymbolValue = IIf(m_bX64, 8, 4)
+        .SymbolBytes = IIf(m_bX64, 16, 8)
+        .SymbolInfo = IIf(m_bX64, 4, 12)
+        .SymbolSection = .SymbolInfo + 2
+        .SymbolSize = IIf(m_bX64, 24, 16)
+        .RelocSize = IIf(m_bX64, 24, 8)
+    End With
+End Sub
 
 '--- a function of TCC does more than the one of other compilers that has the same name
 Private Sub pvRenameHelper(uNames As UcsElfSectionType)
@@ -242,6 +282,12 @@ Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As 
         Do While 2 ^ (lAlign - 1) < .Align And lAlign < LNG_MAX_ALIGN
             lAlign = lAlign + 1
         Loop
+        If pvIsNamed(m_aSections(lSection), STR_EXCEPTIONS) Then
+            '--- the linker knows this one by its name
+            For lIdx = 1 To Len(STR_EXCEPTIONS)
+                m_baOut(lHeader + lIdx - 1) = Asc(Mid$(STR_EXCEPTIONS, lIdx, 1))
+            Next
+        End If
         pvSetLong lHeader + ucsShdRawSize, .Size
         pvSetLong lHeader + ucsShdFlags, lFlags Or lAlign * IMAGE_SCN_ALIGN_1BYTES
         If .Kind <> SHT_NOBITS And .Size > 0 Then
@@ -252,10 +298,10 @@ Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As 
         End If
     End With
     For lIdx = 0 To m_lSections - 1
-        If m_aSections(lIdx).Kind = SHT_REL And m_aSections(lIdx).Info = lSection Then
+        If m_aSections(lIdx).Kind = IIf(m_bX64, SHT_RELA, SHT_REL) And m_aSections(lIdx).Info = lSection Then
             pvAddSection = pvAddRelocations(m_aSections(lIdx), lHeader, lStart, m_aSections(lSection).Size)
-        ElseIf m_aSections(lIdx).Kind = SHT_RELA And m_aSections(lIdx).Info = lSection Then
-            pvAddSection = Replace(STR_ERR_RELOCATION, "%1", "RELA")
+        ElseIf (m_aSections(lIdx).Kind = SHT_REL Or m_aSections(lIdx).Kind = SHT_RELA) And m_aSections(lIdx).Info = lSection Then
+            pvAddSection = Replace(STR_ERR_RELOCATION, "%1", IIf(m_bX64, "REL", "RELA"))
         End If
         If LenB(pvAddSection) <> 0 Then
             Exit Function
@@ -263,13 +309,36 @@ Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As 
     Next
 End Function
 
+Private Function pvIsNamed(uSection As UcsElfSectionType, sName As String) As Boolean
+    Dim lNames          As Long
+    Dim lPos            As Long
+    Dim lIdx            As Long
+
+    lNames = pvGetWord(m_uLayout.SectionNames)
+    If lNames >= m_lSections Then
+        Exit Function
+    End If
+    lPos = m_aSections(lNames).Offset + uSection.Name
+    If uSection.Name < 0 Or lPos + Len(sName) >= m_lFile Then
+        Exit Function
+    End If
+    For lIdx = 1 To Len(sName)
+        If m_baFile(lPos + lIdx - 1) <> Asc(Mid$(sName, lIdx, 1)) Then
+            Exit Function
+        End If
+    Next
+    pvIsNamed = (m_baFile(lPos + Len(sName)) = 0)
+End Function
+
 Private Function pvAddRelocations(uTable As UcsElfSectionType, ByVal lHeader As Long, ByVal lStart As Long, ByVal lSize As Long) As String
     Dim lCount          As Long
     Dim lIdx            As Long
+    Dim lPos            As Long
     Dim lOffset         As Long
-    Dim lInfo           As Long
+    Dim lKind           As Long
+    Dim lSymbol         As Long
 
-    lCount = uTable.Size \ LNG_RELOC_SIZE
+    lCount = uTable.Size \ m_uLayout.RelocSize
     pvSetLong lHeader + ucsShdRelocStart, m_lOut
     If lCount >= &HFFFF& Then
         '--- the first one holds the real count
@@ -282,27 +351,63 @@ Private Function pvAddRelocations(uTable As UcsElfSectionType, ByVal lHeader As 
         pvSetLong lHeader + ucsShdRelocCount, lCount
     End If
     For lIdx = 0 To lCount - 1
-        lOffset = pvGetLong(uTable.Offset + lIdx * LNG_RELOC_SIZE)
-        lInfo = pvGetLong(uTable.Offset + lIdx * LNG_RELOC_SIZE + 4)
+        lPos = uTable.Offset + lIdx * m_uLayout.RelocSize
+        lOffset = pvGetLong(lPos)
+        If m_bX64 Then
+            lKind = pvGetLong(lPos + 8)
+            lSymbol = pvGetLong(lPos + 12)
+        Else
+            lKind = pvGetLong(lPos + 4) And &HFF
+            lSymbol = (pvGetLong(lPos + 4) And &HFFFFFF00) \ 256
+        End If
         If lOffset < 0 Or lOffset + 4 > lSize Or lStart = 0 Then
             pvAddRelocations = STR_ERR_DAMAGED
             Exit Function
         End If
         pvAddLong lOffset
-        pvAddLong (lInfo And &HFFFFFF00) \ 256
-        Select Case lInfo And &HFF
-        Case R_386_32
-            pvAddWord IMAGE_REL_I386_DIR32
-        Case R_386_PC32, R_386_PLT32
-            '--- counted from the place and not from the end of it
-            pvSetLong lStart + lOffset, pvReadLong(m_baOut, lStart + lOffset) + 4
-            pvAddWord IMAGE_REL_I386_REL32
-        Case Else
-            pvAddRelocations = Replace(STR_ERR_RELOCATION, "%1", lInfo And &HFF)
-            Exit Function
-        End Select
+        pvAddLong lSymbol
+        If m_bX64 Then
+            Select Case lKind
+            Case R_X86_64_64
+                pvAddToPlace lStart + lOffset, lPos + 16, 8
+                pvAddWord IMAGE_REL_AMD64_ADDR64
+            Case R_X86_64_RELATIVE
+                pvAddToPlace lStart + lOffset, lPos + 16, 4
+                pvAddWord IMAGE_REL_AMD64_ADDR32NB
+            Case R_X86_64_PC32, R_X86_64_PLT32
+                pvAddToPlace lStart + lOffset, lPos + 16, 4
+                pvSetLong lStart + lOffset, pvReadLong(m_baOut, lStart + lOffset) + 4
+                pvAddWord IMAGE_REL_AMD64_REL32
+            Case Else
+                pvAddRelocations = Replace(STR_ERR_RELOCATION, "%1", lKind)
+                Exit Function
+            End Select
+        Else
+            Select Case lKind
+            Case R_386_32
+                pvAddWord IMAGE_REL_I386_DIR32
+            Case R_386_PC32, R_386_PLT32
+                '--- counted from the place and not from the end of it
+                pvSetLong lStart + lOffset, pvReadLong(m_baOut, lStart + lOffset) + 4
+                pvAddWord IMAGE_REL_I386_REL32
+            Case Else
+                pvAddRelocations = Replace(STR_ERR_RELOCATION, "%1", lKind)
+                Exit Function
+            End Select
+        End If
     Next
 End Function
+
+'--- files of 64 bits have the number that is added to the address beside the relocation, COFF has it in the code
+Private Sub pvAddToPlace(ByVal lPlace As Long, ByVal lPos As Long, ByVal lSize As Long)
+    Dim cyValue         As Currency
+    Dim cyExtra         As Currency
+
+    Call CopyMemory(VarPtr(cyValue), VarPtr(m_baOut(lPlace)), lSize)
+    Call CopyMemory(VarPtr(cyExtra), VarPtr(m_baFile(lPos)), 8)
+    cyValue = cyValue + cyExtra
+    Call CopyMemory(VarPtr(m_baOut(lPlace)), VarPtr(cyValue), lSize)
+End Sub
 
 '--- they have the same numbers, and their names stay in the same table
 Private Sub pvAddSymbols(uTable As UcsElfSectionType)
@@ -312,10 +417,10 @@ Private Sub pvAddSymbols(uTable As UcsElfSectionType)
     Dim lValue          As Long
     Dim lStart          As Long
 
-    For lIdx = 0 To uTable.Size \ ucsEsySize - 1
-        lPos = uTable.Offset + lIdx * ucsEsySize
-        lSection = pvGetWord(lPos + ucsEsySection)
-        lValue = pvGetLong(lPos + ucsEsyValue)
+    For lIdx = 0 To uTable.Size \ m_uLayout.SymbolSize - 1
+        lPos = uTable.Offset + lIdx * m_uLayout.SymbolSize
+        lSection = pvGetWord(lPos + m_uLayout.SymbolSection)
+        lValue = pvGetLong(lPos + m_uLayout.SymbolValue)
         If lSection > 0 And lSection < m_lSections Then
             lSection = m_aSections(lSection).Number
         ElseIf lSection = SHN_ABS Then
@@ -323,14 +428,14 @@ Private Sub pvAddSymbols(uTable As UcsElfSectionType)
         ElseIf lSection >= SHN_LORESERVE Then
             '--- a variable that the linker places has its size as the value
             lSection = 0
-            lValue = pvGetLong(lPos + ucsEsyBytes)
+            lValue = pvGetLong(lPos + m_uLayout.SymbolBytes)
         End If
         pvAddLong 0
         pvAddLong pvGetLong(lPos) + 4
         pvAddLong lValue
         pvAddWord lSection
         pvAddWord 0
-        pvAddWord IIf(m_baFile(lPos + ucsEsyInfo) \ 16 = 0, IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_CLASS_EXTERNAL)
+        pvAddWord IIf(m_baFile(lPos + m_uLayout.SymbolInfo) \ 16 = 0, IMAGE_SYM_CLASS_STATIC, IMAGE_SYM_CLASS_EXTERNAL)
     Next
     '--- the size of the table is in front of the names
     With m_aSections(uTable.Link)

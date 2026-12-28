@@ -59,6 +59,11 @@ Public Function GetPointerSize() As Long
     GetPointerSize = IIf(g_bX64, 8, 4)
 End Function
 
+'--- of the program that is compiled
+Public Function GetSlotSize() As Long
+    GetSlotSize = IIf(g_bX64, 32, 16)
+End Function
+
 Public Function GetTypeText(ByVal eType As UcsDataTypeEnum) As String
     Select Case eType
     Case ucsTypBool

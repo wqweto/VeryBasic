@@ -63,8 +63,12 @@ End Type
 
 Private m_aInfo()                   As UcsNativeInfo
 Private m_aOffsets()                As Long
+Private m_lSlotSize                 As Long
+Private m_lObjectHeader             As Long
 Private m_bOwn                      As Boolean
 Private m_cMemory                   As Collection
+Private m_eMemory                   As UcsDataTypeEnum
+Private m_sMemory                   As String
 '--- the current procedure
 Private m_lProcedure                As Long
 Private m_lLocals                   As Long
@@ -104,6 +108,8 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     Dim lSize           As Long
 
     m_bOwn = IsRuntime
+    m_lSlotSize = GetSlotSize()
+    m_lObjectHeader = 8 + 2 * GetPointerSize()
     pvReadProcedures uProgram
     If Unchecked Then
         cLines.Add "#define VB_UNCHECKED"
@@ -117,7 +123,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     ReDim m_aOffsets(0 To uProgram.GlobalCount) As Long
     For lIdx = 0 To uProgram.GlobalCount - 1
         m_aOffsets(lIdx) = lSize
-        lSize = lSize + GetGlobalSlots(uProgram.Types, uProgram.Globals(lIdx).DataType) * LNG_SLOT_SIZE
+        lSize = lSize + GetGlobalSlots(uProgram.Types, uProgram.Globals(lIdx).DataType) * m_lSlotSize
     Next
     pvReadMemory uProgram
     cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
@@ -201,11 +207,20 @@ End Function
 
 '--- reads or writes a variable in memory. The rest of a slot has any value after the VM writes a smaller one
 Private Function pvGetAccess(ByVal eType As UcsDataTypeEnum) As String
-    pvGetAccess = Split("I2 U1 I2 I4 I4 R4 R8 I8 R8")(eType)
+    pvGetAccess = Split("I2 U1 I2 I4 P R4 R8 I8 R8")(eType)
 End Function
 
 Private Function pvGetSlotAccess(ByVal eType As UcsDataTypeEnum) As String
-    pvGetSlotAccess = Split("I4 I4 I4 I4 I4 R4 R8 I8 R8")(eType)
+    pvGetSlotAccess = Split("I4 I4 I4 I4 P R4 R8 I8 R8")(eType)
+End Function
+
+'--- a text or an object is an address
+Private Function pvGetValueAccess(ByVal eType As UcsDataTypeEnum) As String
+    If pvIsNumber(eType) Then
+        pvGetValueAccess = pvGetSlotAccess(eType)
+    Else
+        pvGetValueAccess = "P"
+    End If
 End Function
 
 Private Function pvGetTempName(ByVal eType As UcsDataTypeEnum, ByVal lDepth As Long) As String
@@ -253,7 +268,7 @@ Private Sub pvGenerateEntries(uProgram As UcsProgram, cLines As Collection)
                 sArguments = vbNullString
                 With uProgram.Procedures(lIdx)
                     For lParam = 0 To .ParamCount - 1
-                        sArguments = sArguments & ", " & pvGetAccess(pvGetSlotType(uProgram, lIdx, lParam)) & "(b + " & lParam * LNG_SLOT_SIZE & ")"
+                        sArguments = sArguments & ", " & pvGetAccess(pvGetSlotType(uProgram, lIdx, lParam)) & "(b + " & lParam * m_lSlotSize & ")"
                     Next
                     If .ResultSlot >= 0 Then
                         eType = pvGetSlotType(uProgram, lIdx, .ResultSlot)
@@ -350,7 +365,7 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
         For lIdx = 0 To .LocalCount - 1
             m_bUsesSlots = m_bUsesSlots Or m_aInMemory(lIdx)
         Next
-        lSize = (.LocalCount + .MaxStack + 1 + IIf(m_bOwn, LNG_OWN_ARGUMENTS, 0)) * LNG_SLOT_SIZE
+        lSize = (.LocalCount + .MaxStack + 1 + IIf(m_bOwn, LNG_OWN_ARGUMENTS, 0)) * m_lSlotSize
     End With
     cLines.Add vbNullString
     If m_bOwn And m_bHasHandler Then
@@ -586,7 +601,7 @@ End Sub
 '--- the address of a variable
 Private Function pvGetLocal(ByVal lSlot As Long) As String
     m_bUsesSlots = True
-    pvGetLocal = "b + " & lSlot * LNG_SLOT_SIZE
+    pvGetLocal = "b + " & lSlot * m_lSlotSize
 End Function
 
 '--- the address of a value on the stack
@@ -616,7 +631,7 @@ Private Sub pvPushText(sText As String, ByVal eOwner As UcsOwnerEnum, Optional B
         .Owner = eOwner
         .HasTemp = HasTemp
         If eOwner = ucsOwnBorrowed Then
-            pvAdd "I4(" & pvGetPlace(m_lDepth - 1) & ") = 0;"
+            pvAdd "P(" & pvGetPlace(m_lDepth - 1) & ") = 0;"
         End If
     End With
 End Sub
@@ -625,7 +640,7 @@ End Sub
 Private Function pvGetText(ByVal lIndex As Long) As String
     pvGetText = m_aStack(lIndex).Text
     If m_aStack(lIndex).Owner = ucsOwnSlot Then
-        pvGetText = "I4(" & pvGetPlace(lIndex) & ")"
+        pvGetText = "P(" & pvGetPlace(lIndex) & ")"
     End If
 End Function
 
@@ -635,7 +650,7 @@ Private Sub pvOwnText(ByVal lIndex As Long)
 
     With m_aStack(lIndex)
         If .DataType = ucsTypStr And .Owner <> ucsOwnSlot Then
-            sSlot = "I4(" & pvGetPlace(lIndex) & ")"
+            sSlot = "P(" & pvGetPlace(lIndex) & ")"
             pvAdd IIf(.Owner = ucsOwnMaybe, "if (" & sSlot & " == 0) ", vbNullString) & sSlot & " = vb_copy(" & .Text & ");"
             .Text = vbNullString
             .Owner = ucsOwnSlot
@@ -712,7 +727,7 @@ Private Sub pvExecute(uProgram As UcsProgram, ByVal lPos As Long, Optional ByVal
         Exit Sub
     End If
     m_bHasFailures = True
-    pvAdd "CHECK(" & lPos & ", vm.execute(" & (m_aInfo(m_lProcedure).CodeStart + lPos) & ", VB_TOP(b) + " & (uProgram.Procedures(m_lProcedure).LocalCount + m_lDepth - 1) * (LNG_SLOT_SIZE \ 4) & ", VB_TOP(b)))"
+    pvAdd "CHECK(" & lPos & ", vm.execute(" & (m_aInfo(m_lProcedure).CodeStart + lPos) & ", VB_TOP(b) + " & (uProgram.Procedures(m_lProcedure).LocalCount + m_lDepth - 1) * (m_lSlotSize \ 4) & ", VB_TOP(b)))"
     m_lDepth = m_lDepth - lPops
     pvPushSlot ePush
 End Sub
@@ -834,18 +849,21 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     Case ucsOpcPushGlobalRef
         pvPush ucsTypPtr, "G(" & m_aOffsets(lOperand) & ")"
     Case ucsOpcPushParamRef
-        If uProgram.Procedures(m_lProcedure).Locals(lOperand).IsByRef And Not m_aInMemory(lOperand) Then
+        If LenB(m_sMemory) <> 0 And lOperand >= uProgram.Procedures(m_lProcedure).ParamCount And uProgram.Procedures(m_lProcedure).Locals(lOperand).DataType = m_eMemory Then
+            '--- With g_uMem
+            pvPush ucsTypPtr, m_sMemory
+        ElseIf uProgram.Procedures(m_lProcedure).Locals(lOperand).IsByRef And Not m_aInMemory(lOperand) Then
             pvPush ucsTypPtr, "l" & lOperand
         Else
             sName = pvPushTemp(ucsTypPtr)
-            pvAdd sName & " = I4(" & pvGetLocal(lOperand) & ");"
+            pvAdd sName & " = P(" & pvGetLocal(lOperand) & ");"
         End If
     Case ucsOpcFieldRef
         uTop = pvPop()
         pvPush ucsTypPtr, "(" & uTop.Text & " + " & pvGetFieldOffset(uProgram, lOperand) & ")", HasTemp:=uTop.HasTemp
     Case ucsOpcMeFieldRef
         m_bUsesMe = True
-        pvPush ucsTypPtr, "(me + " & (pvGetFieldOffset(uProgram, lOperand) + LNG_OBJECT_HEADER) & ")"
+        pvPush ucsTypPtr, "(me + " & (pvGetFieldOffset(uProgram, lOperand) + m_lObjectHeader) & ")"
     Case ucsOpcObjectFieldRef, ucsOpcCheckRef
         pvUseTemp m_lDepth - 1
         uTop = pvPop()
@@ -854,11 +872,11 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         If eOpcode = ucsOpcCheckRef Then
             pvPush ucsTypPtr, uTop.Text, HasTemp:=True
         Else
-            pvPush ucsTypPtr, "(" & uTop.Text & " + " & (pvGetFieldOffset(uProgram, lOperand) + LNG_OBJECT_HEADER) & ")", HasTemp:=True
+            pvPush ucsTypPtr, "(" & uTop.Text & " + " & (pvGetFieldOffset(uProgram, lOperand) + m_lObjectHeader) & ")", HasTemp:=True
         End If
     Case ucsOpcPushNothing
         pvPushTemp ucsTypObj
-        pvAdd "I4(" & pvGetPlace(m_lDepth - 1) & ") = 0;"
+        pvAdd "P(" & pvGetPlace(m_lDepth - 1) & ") = 0;"
     Case ucsOpcElementRef, ucsOpcFixedRef
         pvGenerateElement uProgram, eOpcode, lOperand, lPos
     Case ucsOpcCopyRecord
@@ -870,7 +888,7 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         End If
     Case ucsOpcEnsureObject
         pvUseTemp m_lDepth - 1
-        pvExecuteElse uProgram, lPos, "I4(" & m_aStack(m_lDepth - 1).Text & ") != 0"
+        pvExecuteElse uProgram, lPos, "P(" & m_aStack(m_lDepth - 1).Text & ") != 0"
     '--- texts and Variants
     Case ucsOpcPushStr
         pvPushText pvGetConstantText(uProgram.Procedures(m_lProcedure), lOperand), ucsOwnBorrowed
@@ -1057,7 +1075,7 @@ Private Sub pvExecuteWhole(uProgram As UcsProgram, ByVal lPos As Long)
     m_bUsesSlots = True
     m_bHasCalls = True
     m_bHasFailures = True
-    pvAdd "CHECK(" & lPos & ", vm.execute_whole(" & m_lProcedure & ", " & lPos & ", VB_TOP(b) + " & (uProgram.Procedures(m_lProcedure).LocalCount - 1) * (LNG_SLOT_SIZE \ 4) & ", VB_TOP(b)))"
+    pvAdd "CHECK(" & lPos & ", vm.execute_whole(" & m_lProcedure & ", " & lPos & ", VB_TOP(b) + " & (uProgram.Procedures(m_lProcedure).LocalCount - 1) * (m_lSlotSize \ 4) & ", VB_TOP(b)))"
 End Sub
 
 '--- True for a Declare whose arguments C can pass, see mdNative for the text
@@ -1081,6 +1099,8 @@ Private Function pvGetNativeType(sKind As String, Optional ByVal IsResult As Boo
         pvGetNativeType = "vb_i8"
     Case "-"
         pvGetNativeType = "void"
+    Case "N", "T", "U", "J", "V", "E"
+        pvGetNativeType = "vb_ptr"
     Case Else
         pvGetNativeType = "vb_i4"
         If IsResult And (sKind = "O" Or sKind = "I") Then
@@ -1119,9 +1139,9 @@ Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long,
         sTypes = sTypes & ", " & pvGetNativeType(sKind)
         eType = pvGetSlotType(uProgram, m_lProcedure, lIdx)
         If m_aInMemory(lIdx) Then
-            sArguments = sArguments & ", I4(" & pvGetLocal(lIdx) & ")"
+            sArguments = sArguments & ", " & pvGetValueAccess(eType) & "(" & pvGetLocal(lIdx) & ")"
         ElseIf sKind = "T" Then
-            sArguments = sArguments & ", I4(l" & lIdx & ")"
+            sArguments = sArguments & ", P(l" & lIdx & ")"
         Else
             sArguments = sArguments & ", l" & lIdx
         End If
@@ -1137,7 +1157,7 @@ Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long,
     If lResult >= 0 Then
         sResult = "l" & lResult & " = "
         If m_aInMemory(lResult) Then
-            sResult = "I4(" & pvGetLocal(lResult) & ") = "
+            sResult = pvGetValueAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & pvGetLocal(lResult) & ") = "
         End If
     End If
     If m_bOwn And aParts(3) = STR_OWN_LIBRARY Then
@@ -1190,7 +1210,7 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     sName = pvPushTemp(ucsTypPtr)
     lCount = pvFindMemory(sBase)
     If lCount > 0 And lDims = 1 Then
-        pvAdd sName & " = (vb_ptr)((vb_u4)" & m_aStack(lFirst).Text & " * " & lCount & ");"
+        pvAdd sName & " = (vb_ptr)((vb_uptr)" & m_aStack(lFirst).Text & " * " & lCount & ");"
         Exit Sub
     End If
     pvAdd "{ vb_u4 x, n = 0;"
@@ -1200,14 +1220,14 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
                 lCount = .Bounds(2 * lIdx + 1) - .Bounds(2 * lIdx) + 1
                 pvAdd "x = (vb_u4)" & m_aStack(lFirst + lIdx).Text & " - (vb_u4)" & pvGetLong(.Bounds(2 * lIdx)) & "; if (VB_OUTSIDE(x >= " & lCount & "u)) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = " & IIf(lIdx = lDims - 1, vbNullString, "n * " & lCount & " + ") & "x;"
             Next
-            pvAdd sName & " = " & sBase & " + n * " & GetTypeSize(uProgram.Types, .ElementType) & "; }"
+            pvAdd sName & " = " & sBase & " + (vb_ptr)(n * " & GetTypeSize(uProgram.Types, .ElementType) & "); }"
         End With
     Else
-        pvAdd "vb_ptr v = I4(" & sBase & "); if (v == 0 || VT(v) != " & lDims & ") FAIL(" & lPos & ", VB_ERR_SUBSCRIPT)"
+        pvAdd "vb_ptr v = P(" & sBase & "); if (v == 0 || VT(v) != " & lDims & ") FAIL(" & lPos & ", VB_ERR_SUBSCRIPT)"
         For lIdx = 0 To lDims - 1
-            pvAdd "x = (vb_u4)" & m_aStack(lFirst + lDims - 1 - lIdx).Text & " - (vb_u4)I4(v + " & 20 + 8 * lIdx & "); if (VB_OUTSIDE(x >= (vb_u4)I4(v + " & 16 + 8 * lIdx & "))) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = " & IIf(lIdx = 0, vbNullString, "n * I4(v + " & 16 + 8 * lIdx & ") + ") & "x;"
+            pvAdd "x = (vb_u4)" & m_aStack(lFirst + lDims - 1 - lIdx).Text & " - (vb_u4)A_FIRST(v, " & lIdx & "); if (VB_OUTSIDE(x >= (vb_u4)A_COUNT(v, " & lIdx & "))) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = " & IIf(lIdx = 0, vbNullString, "n * A_COUNT(v, " & lIdx & ") + ") & "x;"
         Next
-        pvAdd sName & " = I4(v + 12) + n * I4(v + 4); }"
+        pvAdd sName & " = A_DATA(v) + (vb_ptr)((vb_uptr)n * A_SIZE(v)); }"
     End If
 End Sub
 
@@ -1220,7 +1240,7 @@ Private Sub pvGenerateConcat(ByVal lPos As Long)
     If m_aStack(lLeft).Owner = ucsOwnSlot Then
         pvAdd "CHECK(" & lPos & ", vb_append(" & pvGetPlace(lLeft) & ", " & pvGetText(lLeft + 1) & "))"
     ElseIf m_aStack(lLeft).Owner = ucsOwnMaybe Then
-        pvAdd "{ vb_ptr w = I4(" & pvGetPlace(lLeft) & "); CHECK(" & lPos & ", vb_concat(" & pvGetPlace(lLeft) & ", " & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & ")) if (w != 0) vm.free_text(w); }"
+        pvAdd "{ vb_ptr w = P(" & pvGetPlace(lLeft) & "); CHECK(" & lPos & ", vb_concat(" & pvGetPlace(lLeft) & ", " & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & ")) if (w != 0) vm.free_text(w); }"
     Else
         pvAdd "CHECK(" & lPos & ", vb_concat(" & pvGetPlace(lLeft) & ", " & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & "))"
     End If
@@ -1278,7 +1298,7 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
         End If
         sLine = sLine & ", " & lPos & ")"
         If m_aStack(lFirst).Owner <> ucsOwnBorrowed Then
-            sLine = "{ vb_ptr w = I4(" & pvGetPlace(lFirst) & "); " & sLine & " if (w != 0) vm.free_text(w); }"
+            sLine = "{ vb_ptr w = P(" & pvGetPlace(lFirst) & "); " & sLine & " if (w != 0) vm.free_text(w); }"
         End If
         pvAdd sLine
         m_lDepth = lFirst
@@ -1295,7 +1315,7 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
         sName = pvGetTempName(ucsTypPtr, lFirst)
         pvNeedTemp ucsTypPtr, sName
         pvNeedShort lFirst
-        pvAdd "if ((vb_u4)" & m_aStack(lFirst).Text & " < 128) { I4(" & pvGetPlace(lFirst) & ") = 0; CHARACTER(" & sName & ", x" & lFirst & ", " & m_aStack(lFirst).Text & ") } else {"
+        pvAdd "if ((vb_u4)" & m_aStack(lFirst).Text & " < 128) { P(" & pvGetPlace(lFirst) & ") = 0; CHARACTER(" & sName & ", x" & lFirst & ", " & m_aStack(lFirst).Text & ") } else {"
         pvExecute uProgram, lPos, Harmless:=True
         pvAdd sName & " = " & pvGetText(lFirst) & "; }"
         m_lDepth = lFirst
@@ -1317,14 +1337,14 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
         sLine = Choose(1 - (eBuiltin = ucsBltIsNull) - 2 * (eBuiltin = ucsBltIsEmpty) - 3 * (eBuiltin = ucsBltIsArray), sName, "-(" & sName & " == 1)", "-(" & sName & " == 0)", "-((" & sName & " & 0x2000) != 0)")
         pvExecuteElse uProgram, lPos, "vb_var_type(" & pvGetPlace(lFirst) & ", &" & sName & ")", Finish:=sName & " = " & sLine & ";"
     Case ucsBltStrPtr, ucsBltVarPtr
-        sName = pvGetResultTemp(ucsTypLong, 1)
-        pvAdd sName & " = " & IIf(eBuiltin = ucsBltStrPtr, "I4(" & m_aStack(lFirst).Text & ")", m_aStack(lFirst).Text) & ";"
+        sName = pvGetResultTemp(ePush, 1)
+        pvAdd sName & " = " & IIf(eBuiltin = ucsBltStrPtr, "P(" & m_aStack(lFirst).Text & ")", m_aStack(lFirst).Text) & ";"
         m_lDepth = lFirst
-        pvPushTemp ucsTypLong
+        pvPushTemp ePush
     Case ucsBltLBound, ucsBltUBound
         sName = pvGetResultTemp(ucsTypLong, lPops)
         m_bHasFailures = True
-        pvAdd "{ vb_ptr v = I4(" & m_aStack(lFirst).Text & "); vb_i4 n = " & m_aStack(lFirst + 1).Text & "; if (v == 0 || n < 1 || n > VT(v)) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) v += 16 + 8 * (VT(v) - n); " & sName & " = I4(v + 4)" & IIf(eBuiltin = ucsBltUBound, " + I4(v) - 1", vbNullString) & "; }"
+        pvAdd "{ vb_ptr v = P(" & m_aStack(lFirst).Text & "); vb_i4 n = " & m_aStack(lFirst + 1).Text & "; if (v == 0 || n < 1 || n > VT(v)) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = VT(v) - n; " & sName & " = A_FIRST(v, n)" & IIf(eBuiltin = ucsBltUBound, " + A_COUNT(v, n) - 1", vbNullString) & "; }"
         m_lDepth = lFirst
         pvPushTemp ucsTypLong
     Case Else
@@ -1427,7 +1447,7 @@ Private Function pvGenerateLoad(uProgram As UcsProgram, ByVal lPos As Long, ByVa
     Select Case eType
     Case ucsTypStr
         m_lDepth = lPlace
-        pvPushText "I4(" & sAddress & ")", ucsOwnBorrowed, HasTemp:=bTemp
+        pvPushText "P(" & sAddress & ")", ucsOwnBorrowed, HasTemp:=bTemp
     Case ucsTypObj
         m_lDepth = lPlace
         pvPushTemp ucsTypObj
@@ -1577,14 +1597,14 @@ Private Function pvConvertOwned(uProgram As UcsProgram, ByVal lPos As Long, ByVa
     sSlot = pvGetPlace(lPlace)
     eSlot = GetSlotType(uProgram.Types, eFrom)
     If eFrom = eTo Then
-        pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(ucsTypObj) & IIf(eTo = ucsTypObj, " && ((I4(" & sSlot & ") = I4(" & sSlot & " + 8)), 1)", vbNullString)
+        pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(ucsTypObj) & IIf(eTo = ucsTypObj, " && ((P(" & sSlot & ") = P(" & sSlot & " + 8)), 1)", vbNullString)
         Exit Function
     ElseIf eTo = ucsTypVar And pvIsNumber(eFrom) Then
         pvAdd pvGetSlotAccess(eFrom) & "(" & sSlot & " + 8) = " & m_aStack(lPlace).Text & ";"
         pvAdd "I4(" & sSlot & ") = " & GetVariantKind(eFrom) & ";"
     ElseIf eTo = ucsTypVar And (eSlot = ucsTypStr Or eSlot = ucsTypObj) And Not IsDirectType(uProgram.Types, eFrom) Then
         pvOwnText lPlace
-        pvAdd "I4(" & sSlot & " + 8) = I4(" & sSlot & "); I4(" & sSlot & ") = " & GetVariantKind(eSlot) & ";"
+        pvAdd "P(" & sSlot & " + 8) = P(" & sSlot & "); I4(" & sSlot & ") = " & GetVariantKind(eSlot) & ";"
     ElseIf eTo = ucsTypStr And (eFrom = ucsTypLong Or eFrom = ucsTypInt Or eFrom = ucsTypByte) Then
         sName = pvGetTempName(ucsTypPtr, lPlace)
         pvNeedTemp ucsTypPtr, sName
@@ -1598,7 +1618,7 @@ Private Function pvConvertOwned(uProgram As UcsProgram, ByVal lPos As Long, ByVa
         pvExecuteElse uProgram, lPos, "vb_var_" & Choose(eTo + 1, "bool", "u1", "i2", "i4", vbNullString, vbNullString, "r8") & "(" & sSlot & ", &" & sName & ")"
         Exit Function
     ElseIf eFrom = ucsTypVar And (eTo = ucsTypStr Or eTo = ucsTypObj) Then
-        pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(eTo) & " && ((I4(" & sSlot & ") = I4(" & sSlot & " + 8)), 1)"
+        pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(eTo) & " && ((P(" & sSlot & ") = P(" & sSlot & " + 8)), 1)"
         Exit Function
     Else
         pvConvertOwned = False
@@ -1643,7 +1663,7 @@ Private Sub pvGenerateRelease(uProgram As UcsProgram, ByVal lSlot As Long, ByVal
     pvAdd pvGetRelease(uProgram, eType, sSlot)
     If bStore Then
         m_lDepth = m_lDepth - 1
-        pvAdd "I4(" & sSlot & ") = I4(" & pvGetPlace(m_lDepth) & ");"
+        pvAdd "P(" & sSlot & ") = P(" & pvGetPlace(m_lDepth) & ");"
     Else
         pvAdd "CLEAR(" & sSlot & ")"
     End If
@@ -1723,7 +1743,9 @@ Private Function pvGenerateFamily(uProgram As UcsProgram, ByVal eOpcode As UcsOp
             m_lDepth = m_lDepth - 1
             pvAdd pvGetAccess(eType) & "(" & uTop.Text & ") = " & m_aStack(m_lDepth).Text & ";"
         Case ucsOpcConvLong And LNG_OPCODE_FAMILY
-            If pvIsNumber(lOperand) Then
+            If lOperand = ucsTypPtr And pvIsMemoryIndex(.Code) Then
+                '--- all bits of an address
+            ElseIf pvIsNumber(lOperand) Then
                 pvGenerateConversion lOperand, eType, lPos
             Else
                 pvGenerateFamily = False
@@ -1737,7 +1759,7 @@ End Function
 '--- the address in a parameter
 Private Function pvGetPointer(ByVal lSlot As Long) As String
     If m_aInMemory(lSlot) Then
-        pvGetPointer = "I4(" & pvGetLocal(lSlot) & ")"
+        pvGetPointer = "P(" & pvGetLocal(lSlot) & ")"
     Else
         pvGetPointer = "l" & lSlot
     End If
@@ -1818,7 +1840,7 @@ Private Sub pvGenerateCalculation(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily 
         m_bHasFailures = True
         If eType = ucsTypLong Then
             pvAdd "NEG_I4(" & sName & ", " & uRight.Text & ", " & lPos & ")"
-        ElseIf eType = ucsTypCur Then
+        ElseIf eType = ucsTypCur Or eType = ucsTypPtr Then
             pvAdd "SUB_I8(" & sName & ", 0, " & uRight.Text & ", " & lPos & ")"
         Else
             pvAdd "NARROW_I2(" & sName & ", -" & uRight.Text & ", " & lPos & ")"
@@ -1889,6 +1911,8 @@ Private Function pvGetArithmetic(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily A
     Select Case eType
     Case ucsTypLong
         sMacro = Split("ADD SUB MUL - IDIV MOD")(lIdx) & "_I4(%1, %2, %3, %4)"
+    Case ucsTypPtr
+        sMacro = Split("ADD_I8 SUB_I8 MUL_PTR - IDIV_PTR MOD_PTR")(lIdx) & "(%1, %2, %3, %4)"
     Case ucsTypInt, ucsTypByte
         Select Case eFamily
         Case ucsOpcIDivInt And LNG_OPCODE_FAMILY
@@ -1944,7 +1968,7 @@ Private Sub pvGenerateConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As Uc
         ElseIf eFrom = ucsTypByte Then
             sText = uTop.Text
         ElseIf bWhole Then
-            sMacro = "NARROW_U1(%1, %2, %4)"
+            sMacro = IIf(eFrom = ucsTypPtr, "NARROW_I4(%1, %2, %4) NARROW_U1(%1, %1, %4)", "NARROW_U1(%1, %2, %4)")
         ElseIf eFrom <> ucsTypCur Then
             sMacro = "ROUND_I4(%1, %2, -0.5, 255.5, %4)"
         End If
@@ -1952,12 +1976,18 @@ Private Sub pvGenerateConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As Uc
         If eFrom < ucsTypLong Then
             sText = uTop.Text
         ElseIf bWhole Then
-            sMacro = "NARROW_I2(%1, %2, %4)"
+            sMacro = IIf(eFrom = ucsTypPtr, "NARROW_I4(%1, %2, %4) NARROW_I2(%1, %1, %4)", "NARROW_I2(%1, %2, %4)")
         ElseIf eFrom <> ucsTypCur Then
             sMacro = "ROUND_I4(%1, %2, -32768.5, 32767.5, %4)"
         End If
-    Case ucsTypLong, ucsTypPtr
+    Case ucsTypPtr
         If bWhole Then
+            sText = IIf(eFrom = ucsTypPtr, uTop.Text, "((vb_ptr)" & uTop.Text & ")")
+        End If
+    Case ucsTypLong
+        If eFrom = ucsTypPtr Then
+            sMacro = "NARROW_I4(%1, %2, %4)"
+        ElseIf bWhole Then
             sText = uTop.Text
         ElseIf eFrom <> ucsTypCur Then
             sMacro = "ROUND_I4(%1, %2, -2147483648.5, 2147483647.5, %4)"
@@ -1977,7 +2007,7 @@ Private Sub pvGenerateConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As Uc
             sText = uTop.Text
         End If
     Case ucsTypCur
-        If bWhole Then
+        If eFrom < ucsTypPtr Then
             sText = "VB_MUL(" & uTop.Text & ", 10000)"
         ElseIf eFrom = ucsTypCur Then
             sText = uTop.Text
@@ -2014,7 +2044,7 @@ Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCa
     m_bHasFailures = True
     lFirst = m_lDepth - uProgram.Procedures(lCallee).ParamCount
     If bMethod Then
-        pvAdd "if (I4(" & pvGetPlace(lFirst) & ") == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
+        pvAdd "if (P(" & pvGetPlace(lFirst) & ") == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
     End If
     If Not m_aInfo(lCallee).HasCode Then
         pvExecute uProgram, lPos
@@ -2097,14 +2127,14 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, By
             ElseIf Not m_aInMemory(lIdx) And lIdx >= .ParamCount Then
                 cLines.Add "    " & pvGetTypeText(eType) & " l" & lIdx & " = 0;"
             ElseIf Not m_aInMemory(lIdx) And bSlots Then
-                cLines.Add "    " & pvGetTypeText(eType) & " l" & lIdx & " = " & pvGetAccess(eType) & "(b + " & lIdx * LNG_SLOT_SIZE & ");"
+                cLines.Add "    " & pvGetTypeText(eType) & " l" & lIdx & " = " & pvGetAccess(eType) & "(b + " & lIdx * m_lSlotSize & ");"
             End If
         Next
         For Each vElem In m_cTemps
             cLines.Add "    " & vElem & ";"
         Next
         If m_bUsesMe Then
-            cLines.Add "    vb_ptr me = I4(b);"
+            cLines.Add "    vb_ptr me = P(b);"
         End If
         cLines.Add "    vb_i4 e = 0, p = 0;"
         If m_bHasHandler Then
@@ -2119,10 +2149,10 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, By
         If m_bHasCalls Or m_bUsesSlots Then
             cLines.Add "    vb_i4 s;"
             If m_bUsesSlots Then
-                cLines.Add "    if ((vb_u4)&s < (vb_u4)vm.limit || b + " & lSize & " > vm.stack_end) return VB_ERR_STACK;"
+                cLines.Add "    if ((vb_uptr)&s < (vb_uptr)vm.limit || b + " & lSize & " > vm.stack_end) return VB_ERR_STACK;"
                 cLines.Add "    vb_top = b + " & lSize & ";"
             Else
-                cLines.Add "    if ((vb_u4)&s < (vb_u4)vm.limit) return VB_ERR_STACK;"
+                cLines.Add "    if ((vb_uptr)&s < (vb_uptr)vm.limit) return VB_ERR_STACK;"
             End If
         End If
         For lIdx = 0 To .LocalCount - 1
@@ -2130,13 +2160,13 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, By
                 eType = pvGetSlotType(uProgram, lProcedure, lIdx)
                 If lIdx < .ParamCount Then
                     If Not bSlots Then
-                        cLines.Add "    " & pvGetSlotAccess(eType) & "(b + " & lIdx * LNG_SLOT_SIZE & ") = l" & lIdx & ";"
+                        cLines.Add "    " & pvGetSlotAccess(eType) & "(b + " & lIdx * m_lSlotSize & ") = l" & lIdx & ";"
                     End If
                 Else
-                    cLines.Add "    CLEAR(b + " & lIdx * LNG_SLOT_SIZE & ")"
+                    cLines.Add "    CLEAR(b + " & lIdx * m_lSlotSize & ")"
                     If Not .Locals(lIdx).IsByRef Then
                         If pvNeedsMemory(uProgram.Types, .Locals(lIdx).DataType) Then
-                            cLines.Add "    I4(b + " & lIdx * LNG_SLOT_SIZE & ") = vm.allocate(" & .Locals(lIdx).DataType & ");"
+                            cLines.Add "    P(b + " & lIdx * m_lSlotSize & ") = vm.allocate(" & .Locals(lIdx).DataType & ");"
                         End If
                     End If
                 End If
@@ -2177,7 +2207,7 @@ Private Sub pvGenerateEnd(uProgram As UcsProgram, ByVal lProcedure As Long, cLin
         If lResult >= 0 Then
             eResult = pvGetSlotType(uProgram, lProcedure, lResult)
             If HasOwnedValue(.Locals(lResult).DataType) Then
-                sRelease = pvGetRelease(uProgram, .Locals(lResult).DataType, "b + " & lResult * LNG_SLOT_SIZE)
+                sRelease = pvGetRelease(uProgram, .Locals(lResult).DataType, "b + " & lResult * m_lSlotSize)
             End If
         End If
     End With
@@ -2188,15 +2218,15 @@ Private Sub pvGenerateEnd(uProgram As UcsProgram, ByVal lProcedure As Long, cLin
     If lResult >= 0 Then
         If bSlots And m_aInMemory(lResult) Then
             If lResult > 0 Then
-                lCount = IIf(eResult = ucsTypVar, 1, 0)
+                lCount = IIf(eResult = ucsTypVar, GetTypeSize(uProgram.Types, ucsTypVar) \ 8 - 1, 0)
                 For lIdx = 0 To lCount
-                    cLines.Add "    I8(b + " & lIdx * 8 & ") = I8(b + " & (lResult * LNG_SLOT_SIZE + lIdx * 8) & ");"
+                    cLines.Add "    I8(b + " & lIdx * 8 & ") = I8(b + " & (lResult * m_lSlotSize + lIdx * 8) & ");"
                 Next
             End If
         ElseIf bSlots Then
             cLines.Add "    " & pvGetSlotAccess(eResult) & "(b) = l" & lResult & ";"
         ElseIf m_aInMemory(lResult) Then
-            cLines.Add "    *r = " & pvGetAccess(eResult) & "(b + " & lResult * LNG_SLOT_SIZE & ");"
+            cLines.Add "    *r = " & pvGetAccess(eResult) & "(b + " & lResult * m_lSlotSize & ");"
         Else
             cLines.Add "    *r = l" & lResult & ";"
         End If
@@ -2210,7 +2240,7 @@ Private Sub pvGenerateEnd(uProgram As UcsProgram, ByVal lProcedure As Long, cLin
     If m_bUsesSlots And Not m_bOwn Then
         cLines.Add "    if (VB_PENDING() && (e = vm.finish()) != 0) {"
         If LenB(sRelease) <> 0 Then
-            cLines.Add "        " & Replace(sRelease, "b + " & lResult * LNG_SLOT_SIZE & ")", "b)")
+            cLines.Add "        " & Replace(sRelease, "b + " & lResult * m_lSlotSize & ")", "b)")
         End If
         If bSlots Then
             cLines.Add "        vb_drop = b;"
@@ -2244,7 +2274,7 @@ End Sub
 
 Private Sub pvAddRelease(uProgram As UcsProgram, uVariable As UcsVariable, ByVal lSlot As Long, ByVal lResult As Long, cRelease As Collection)
     If HasOwnedValue(uVariable.DataType) And Not uVariable.IsByRef And lSlot <> lResult Then
-        cRelease.Add pvGetRelease(uProgram, uVariable.DataType, "b + " & lSlot * LNG_SLOT_SIZE)
+        cRelease.Add pvGetRelease(uProgram, uVariable.DataType, "b + " & lSlot * m_lSlotSize)
     End If
 End Sub
 
@@ -2291,18 +2321,42 @@ Private Sub pvReadMemory(uProgram As UcsProgram)
     Dim lField          As Long
 
     Set m_cMemory = New Collection
+    m_sMemory = vbNullString
     If m_bOwn Then
         For lIdx = 0 To uProgram.GlobalCount - 1
             If uProgram.Globals(lIdx).Name = STR_MEMORY Then
+                m_eMemory = uProgram.Globals(lIdx).DataType
+                m_sMemory = "G(" & m_aOffsets(lIdx) & ")"
                 With uProgram.Types(uProgram.Globals(lIdx).DataType)
                     For lField = 1 To .FieldCount
-                        m_cMemory.Add Array("(G(" & m_aOffsets(lIdx) & ") + " & .Fields(lField).Offset & ")", GetTypeSize(uProgram.Types, uProgram.Types(.Fields(lField).DataType).ElementType))
+                        m_cMemory.Add Array("(" & m_sMemory & " + " & .Fields(lField).Offset & ")", pvGetStride(uProgram, .Fields(lField)))
                     Next
                 End With
             End If
         Next
     End If
 End Sub
+
+'--- addresses are at each place of a Long, and a Variant at each slot
+Private Function pvGetStride(uProgram As UcsProgram, uField As UcsFieldType) As Long
+    Select Case uField.Name
+    Case "Strings", "Pointers"
+        pvGetStride = 4
+    Case "Variants"
+        pvGetStride = m_lSlotSize
+    Case Else
+        pvGetStride = GetTypeSize(uProgram.Types, uProgram.Types(uField.DataType).ElementType)
+    End Select
+End Function
+
+'--- the number on top is the index of an array of g_uMem, which the next instruction uses
+Private Function pvIsMemoryIndex(aCode() As Long) As Boolean
+    If m_lDepth > 1 And m_lNext < UBound(aCode) Then
+        If aCode(m_lNext) = ucsOpcElementRef And aCode(m_lNext + 1) = 1 Then
+            pvIsMemoryIndex = (pvFindMemory(m_aStack(m_lDepth - 2).Text) > 0)
+        End If
+    End If
+End Function
 
 '--- the size of an element, 0 for another array
 Private Function pvFindMemory(sBase As String) As Long
@@ -2415,7 +2469,7 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         pvCallOwn uProgram, lPos, lOperand, lFirst, ePush
         Exit Sub
     Case ucsOpcProcAddress
-        pvPush ucsTypLong, "((vb_i4)w" & lOperand & ")"
+        pvPush GetPointerType(), "((vb_ptr)w" & lOperand & ")"
         Exit Sub
     Case ucsOpcLoopStart, ucsOpcLoopCheck, ucsOpcLoopCheckVar
         Exit Sub
@@ -2634,6 +2688,10 @@ Private Function pvGetCallback(uProgram As UcsProgram, ByVal lProcedure As Long)
         Next
         If .ResultSlot >= 0 Then
             sResult = pvGetTypeText(pvGetSlotType(uProgram, lProcedure, .ResultSlot))
+            If sResult = "vb_i4" Then
+                '--- fills the whole register
+                sResult = "vb_ptr"
+            End If
         End If
         If LenB(pvGetCallback) = 0 Then
             pvGetCallback = ", void"
@@ -2679,7 +2737,7 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, ByVal bLibrary As Boo
     For lIdx = 0 To uProgram.GlobalCount - 1
         If GetTypeKind(uProgram.Types, uProgram.Globals(lIdx).DataType) = ucsKndArray Then
             If pvNeedsMemory(uProgram.Types, uProgram.Globals(lIdx).DataType) Then
-                cLines.Add "    I4(G(" & m_aOffsets(lIdx) & ")) = own_allocate(" & uProgram.Globals(lIdx).DataType & ");"
+                cLines.Add "    P(G(" & m_aOffsets(lIdx) & ")) = own_allocate(" & uProgram.Globals(lIdx).DataType & ");"
             End If
         End If
     Next

@@ -379,8 +379,9 @@ Private Sub pvExtendDown(ByVal lpArray As LongPtr, ByVal lFirst As Long)
     Dim lCount          As Long
     Dim lAdded          As Long
     Dim aNew(0 To 1)    As Long
+    Dim lData           As LongPtr
+    Dim lPlace          As Long
     Dim lIdx            As Long
-    Dim lData           As Long
 
     lCount = g_uMem.Longs(lpArray \ 4 + ucsArpCount)
     lAdded = g_uMem.Longs(lpArray \ 4 + ucsArpLower) - lFirst
@@ -391,9 +392,10 @@ Private Sub pvExtendDown(ByVal lpArray As LongPtr, ByVal lFirst As Long)
     aNew(1) = lFirst
     If SafeArrayRedim(lpArray, VarPtr(aNew(0))) = 0 Then
         lData = g_uMem.Pointers(lpArray \ 4 + ucsArpData) \ 4
+        lPlace = LenB(lData) \ 4
         For lIdx = lCount - 1 To 0 Step -1
-            g_uMem.Pointers(lData + lIdx + lAdded) = g_uMem.Pointers(lData + lIdx)
-            g_uMem.Pointers(lData + lIdx) = 0
+            g_uMem.Pointers(lData + (lIdx + lAdded) * lPlace) = g_uMem.Pointers(lData + lIdx * lPlace)
+            g_uMem.Pointers(lData + lIdx * lPlace) = 0
         Next
     End If
 End Sub

@@ -5,6 +5,7 @@
 #   timeout: seconds, for a program that stays open. Its exit code is timeout, and --- error has the text of its windows
 #   version: what Windows shows as file version, product version and description
 # With -Compiler, a name or a path for veb build --cc, the programs become machine code
+# With -X64 they are programs for x64, with the stubs of build\make-runtime.ps1. x64: no is for the other tests
 # With -Extra only the .built files
 # With -Exe another veb.exe builds them, with the stub in its folder
 param(
@@ -13,6 +14,7 @@ param(
     [int]$Parallel = 8,
     [string]$Compiler,
     [string]$Exe,
+    [switch]$X64,
     [switch]$Extra
 )
 Set-StrictMode -Version 2
@@ -20,8 +22,8 @@ $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
 $sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
-$sBuilt = Join-Path (Split-Path $sVeb) "built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
-$sNative = $(if ($Compiler) { "--cc `"$Compiler`"" })
+$sBuilt = Join-Path (Split-Path $sVeb) "built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })"
+$sNative = (@($(if ($Compiler) { "--cc `"$Compiler`"" }), $(if ($X64) { '--x64' })) -join ' ').Trim()
 New-Item -ItemType Directory -Force $sBuilt | Out-Null
 if ($Compiler) {
     #--- a computer without the compiler can still build VeryBasic
@@ -44,6 +46,7 @@ $aTests = @(foreach ($oFile in $aFiles | Where-Object { $_.BaseName -like $Filte
     if ($sText -notmatch '(?m)^args: run (\S+\.veb)(.*)$') { continue }
     $sFile = $Matches[1]
     $sArguments = $Matches[2]
+    if ($X64 -and $sText -match '(?m)^x64: no$') { continue }
     $sExit = $(if ($sText -match '(?m)^exit: (\w+)$') { $Matches[1] } else { '0' })
     $sOptions = $(if ($sText -match '(?m)^build: (.+)$') { $Matches[1] } else { '' })
     $sVersion = $(if ($sText -match '(?m)^version: (.+)$') { $Matches[1] } else { '' })

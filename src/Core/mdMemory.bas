@@ -238,7 +238,7 @@ End Sub
 Public Function GetGlobalSlots(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
     GetGlobalSlots = 1
     If GetSlotType(aTypes, eType) = ucsTypRec Then
-        GetGlobalSlots = GetTypeSize(aTypes, eType) \ LNG_SLOT_SIZE + 1
+        GetGlobalSlots = GetTypeSize(aTypes, eType) \ GetSlotSize() + 1
     End If
 End Function
 

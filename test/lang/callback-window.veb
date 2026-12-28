@@ -2,32 +2,32 @@ Option Explicit
 
 Private Type WNDCLASS
     Style As Long
-    WndProc As Long
+    WndProc As LongPtr
     ClsExtra As Long
     WndExtra As Long
-    hInstance As Long
-    hIcon As Long
-    hCursor As Long
+    hInstance As LongPtr
+    hIcon As LongPtr
+    hCursor As LongPtr
     hbrBackground As Long
-    MenuName As Long
-    ClassName As Long
+    MenuName As LongPtr
+    ClassName As LongPtr
 End Type
 
 Private Type MSG
-    hWnd As Long
+    hWnd As LongPtr
     Message As Long
-    wParam As Long
-    lParam As Long
+    wParam As LongPtr
+    lParam As LongPtr
     Time As Long
     X As Long
     Y As Long
 End Type
 
 Private Type CREATESTRUCT
-    CreateParams As Long
-    hInstance As Long
-    hMenu As Long
-    hWndParent As Long
+    CreateParams As LongPtr
+    hInstance As LongPtr
+    hMenu As LongPtr
+    hWndParent As LongPtr
     cy As Long
     cx As Long
     Y As Long
@@ -41,18 +41,18 @@ Private Const WM_APP As Long = &H8000&
 Private Const WS_POPUP As Long = &H80000000
 
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
-Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As Long, ByVal hInstance As Long) As Long
-Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As Long, ByVal lpWindowName As Long, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As Long, ByVal hMenu As Long, ByVal hInstance As Long, ByVal lpParam As Long) As Long
-Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
-Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As Long) As Long
-Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
-Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (uMsg As MSG, ByVal hWnd As Long, ByVal lMin As Long, ByVal lMax As Long) As Long
-Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (uMsg As MSG) As Long
-Private Declare Function SetTimer Lib "user32" (ByVal hWnd As Long, ByVal lId As Long, ByVal lElapse As Long, ByVal lpProc As Long) As Long
-Private Declare Function KillTimer Lib "user32" (ByVal hWnd As Long, ByVal lId As Long) As Long
+Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As LongPtr, ByVal hInstance As LongPtr) As Long
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As LongPtr, ByVal lpWindowName As LongPtr, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (uMsg As MSG, ByVal hWnd As LongPtr, ByVal lMin As Long, ByVal lMax As Long) As Long
+Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (uMsg As MSG) As LongPtr
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal lId As LongPtr, ByVal lElapse As Long, ByVal lpProc As LongPtr) As LongPtr
+Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal lId As LongPtr) As Long
 Private Declare Sub PostQuitMessage Lib "user32" (ByVal lExitCode As Long)
-Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpName As Long) As Long
-Private Declare Function EnumChildWindows Lib "user32" (ByVal hWndParent As Long, ByVal lpEnumFunc As Long, ByVal lParam As Long) As Long
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpName As LongPtr) As LongPtr
+Private Declare Function EnumChildWindows Lib "user32" (ByVal hWndParent As LongPtr, ByVal lpEnumFunc As LongPtr, ByVal lParam As LongPtr) As Long
 
 Private m_lTicks As Long
 Private m_lDepth As Long
@@ -61,7 +61,7 @@ Private m_lChildren As Long
 Sub Main()
     Dim uClass As WNDCLASS
     Dim uMsg As MSG
-    Dim hWnd As Long
+    Dim hWnd As LongPtr
     Dim lIdx As Long
     Dim sClass As String
 
@@ -91,21 +91,21 @@ EH:
     Console.WriteLine "Error " & Err.Number & " " & Err.Description
 End Sub
 
-Private Function GetAddress(ByVal lpProc As Long) As Long
+Private Function GetAddress(ByVal lpProc As LongPtr) As LongPtr
     GetAddress = lpProc
 End Function
 
-Public Function EnumProc(ByVal hWnd As Long, ByVal lParam As Long) As Long
-    m_lChildren = m_lChildren + lParam
+Public Function EnumProc(ByVal hWnd As LongPtr, ByVal lParam As LongPtr) As Long
+    m_lChildren = m_lChildren + CLng(lParam)
     EnumProc = 1
 End Function
 
-Public Sub TimerProc(ByVal hWnd As Long, ByVal wMsg As Long, ByVal lId As Long, ByVal lTime As Long)
+Public Sub TimerProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal lId As LongPtr, ByVal lTime As Long)
     KillTimer hWnd, lId
     Console.WriteLine "timer procedure " & (wMsg = WM_TIMER)
 End Sub
 
-Public Function WindowProc(ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
+Public Function WindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
     On Error GoTo EH
     Select Case wMsg
     Case WM_CREATE

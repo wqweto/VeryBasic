@@ -1458,7 +1458,7 @@ Private Sub pvResolveDeclareParameter(ByVal lParam As Long, ByVal eDeclare As Uc
             End If
             eFlags = (eFlags And Not ucsFlgArray) Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
             g_uTree.Nodes(lParam).TypeNode = 0
-            g_uTree.Nodes(lParam).DataType = ucsTypLong
+            g_uTree.Nodes(lParam).DataType = GetPointerType()
             lType = 0
         End If
     End If
@@ -1916,7 +1916,7 @@ Private Sub pvCompileMethod(ByVal lNode As Long)
     Do While lChild <> 0
         AddLocal vbNullString, g_uTree.Nodes(lChild).DataType, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
         g_uProc.ParamCount = g_uProc.ParamCount + 1
-        sKinds = sKinds & Replace(pvGetNativeKind(lChild, 0), "J", "L")
+        sKinds = sKinds & Replace(pvGetNativeKind(lChild, 0), "J", GetNativeKind(GetPointerType()))
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
     If eType = ucsTypNone Then
@@ -1940,7 +1940,7 @@ Private Function pvGetNativeKind(ByVal lParam As Long, ByVal eDeclare As UcsNode
 
     eFlags = g_uTree.Nodes(lParam).Flags
     eType = g_uTree.Nodes(lParam).DataType
-    pvGetNativeKind = "L"
+    pvGetNativeKind = GetNativeKind(GetPointerType())
     If eType = ucsTypNone Then
         Exit Function
     ElseIf (eFlags And ucsFlgParamArray) <> 0 Then

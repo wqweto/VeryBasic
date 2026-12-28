@@ -212,6 +212,12 @@ Private Declare Function EndDocument Lib "gdi32" Alias "EndDoc" (ByVal hDC As Lo
 Private Declare Function StartPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function EndPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
 
+#If Win64 Then
+Private Const LNG_POINTER_LAST          As Long = 1
+#Else
+Private Const LNG_POINTER_LAST          As Long = 0
+#End If
+
 Private Type CHARRANGE
     cpMin               As Long
     cpMax               As Long
@@ -242,10 +248,11 @@ Private Type PARAFORMAT
     rgxTabs(0 To 31)    As Long
 End Type
 
+'--- packed at four bytes, so for x64 the address of the callback is not aligned
 Private Type EDITSTREAM
     dwCookie            As LongPtr
     dwError             As Long
-    pfnCallback         As LongPtr
+    pfnCallback(0 To LNG_POINTER_LAST) As Long
 End Type
 
 Private Type SETTEXTEX
@@ -1140,6 +1147,10 @@ EH:
         lWritten = lSize
     End Function
 
+    Private Sub pvSetCallback(uStream As EDITSTREAM, ByVal lpCallback As LongPtr)
+        Call CopyMemory(uStream.pfnCallback(0), lpCallback, LenB(lpCallback))
+    End Sub
+
     '--- into m_baStream
     Private Sub pvWriteStreams(ByVal lFormat As Long)
         Dim hWnd            As LongPtr
@@ -1149,7 +1160,7 @@ EH:
         hWnd = Base.hWnd
         ReDim m_baStream(0 To LNG_BLOCK_SIZE - 1) As Byte
         m_lStreamSize = 0
-        uStream.pfnCallback = AddressOf pvWriteStream
+        pvSetCallback uStream, AddressOf pvWriteStream
         Call SendMessageAny(hWnd, EM_STREAMOUT, lFormat, uStream)
         If m_lStreamSize > 0 Then
             ReDim Preserve m_baStream(0 To m_lStreamSize - 1) As Byte
@@ -1177,7 +1188,7 @@ EH:
         m_baStream = StrConv(sText, vbFromUnicode)
         m_lStreamSize = UBound(m_baStream) + 1
         m_lStreamPos = 0
-        uStream.pfnCallback = AddressOf pvReadStream
+        pvSetCallback uStream, AddressOf pvReadStream
         Call SendMessageAny(hWnd, EM_STREAMIN, lFormat, uStream)
         Erase m_baStream
     End Sub

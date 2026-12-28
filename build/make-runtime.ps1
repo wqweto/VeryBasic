@@ -1,5 +1,6 @@
 # Compiles the stubs again without msvbvm60.dll: converts their source and the runtime to .veb files in bin\runtime and
-# builds bin\own\stub.exe and stub.dll with bin\veb.exe. The copy of the compiler beside them then builds with these stubs
+# builds bin\own\stub.exe and stub.dll with bin\veb.exe. The copy of the compiler beside them then builds with these stubs.
+# The same source gives bin\stub-x64.exe and stub-x64.dll, for programs of 64 bits
 # -Compiler is an optimizing C compiler. When it is not installed the one that comes with veb is used
 param([string]$Compiler = 'vs', [switch]$NoCompile)
 Set-StrictMode -Version 2
@@ -38,14 +39,22 @@ $sFolder = Join-Path $sRoot 'bin\runtime'
 Convert-Source 'src\Stub\stub.vbp' 'mdStub' "#Const STUB = 1`r`n#Const OWN = 1`r`n" "$sFolder\program"
 Convert-Source 'src\Stub\library.vbp' 'mdStubLibrary' "#Const STUB = 1`r`n#Const STUB_DLL = 1`r`n#Const OWN = 1`r`n" "$sFolder\library"
 if ($NoCompile) { exit 0 }
-foreach ($sCommand in "build `"$sFolder\program\mdStub.veb`" -o `"$sOwn\stub.exe`"", "build `"$sFolder\library\mdStubLibrary.veb`" --dll -o `"$sOwn\stub.dll`"") {
-    $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "$sCommand --runtime --cc `"$Compiler`"" $sRoot -Timeout 280
-    if ($oResult.Error -like '*cannot find the C compiler*') {
-        Write-Host "  $Compiler is not installed"
-        $Compiler = 'tcc'
-        $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "$sCommand --runtime --cc $Compiler" $sRoot -Timeout 280
-    }
-    if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
+$aCommands = foreach ($sPlatform in 'x86', 'x64') {
+    $sTarget = $(if ($sPlatform -eq 'x64') { "$sRoot\bin\stub-x64" } else { "$sOwn\stub" })
+    $sOptions = $(if ($sPlatform -eq 'x64') { ' --x64' })
+    "build `"$sFolder\program\mdStub.veb`" -o `"$sTarget.exe`"$sOptions"
+    "build `"$sFolder\library\mdStubLibrary.veb`" --dll -o `"$sTarget.dll`"$sOptions"
 }
-Copy-Item (Join-Path $sRoot 'bin\veb.exe'), (Join-Path $sRoot 'bin\vebtcc-x86.dll') $sOwn -Force
+$aErrors = @($aCommands | ForEach-Object -ThrottleLimit 4 -Parallel {
+    . (Join-Path $using:PSScriptRoot 'run-program.ps1')
+    $sVeb = Join-Path $using:sRoot 'bin\veb.exe'
+    $oResult = Invoke-Program $sVeb "$_ --runtime --cc `"$using:Compiler`"" $using:sRoot -Timeout 280
+    if ($oResult.Error -like '*cannot find the C compiler*') {
+        Write-Host "  $using:Compiler is not installed"
+        $oResult = Invoke-Program $sVeb "$_ --runtime --cc tcc" $using:sRoot -Timeout 280
+    }
+    if ($oResult.Exit -ne '0') { "$_`n$($oResult.Error)" }
+})
+if ($aErrors.Count) { throw "Compile failed: $($aErrors -join "`n")" }
+foreach ($sFile in 'veb.exe', 'vebtcc-x86.dll', 'vebtcc-x64.dll', 'stub-x64.exe', 'stub-x64.dll') { Copy-Item (Join-Path $sRoot "bin\$sFile") $sOwn -Force }
 exit 0

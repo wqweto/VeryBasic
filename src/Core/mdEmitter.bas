@@ -692,7 +692,13 @@ Private Sub pvEmitElement(ByVal lNode As Long, ByVal lArray As Long)
     End If
     lIndex = g_uTree.Nodes(lArray).NextNode
     Do While lIndex <> 0
-        EmitExpression lIndex, ucsTypLong
+        If g_uTree.Nodes(lIndex).DataType = ucsTypPtr Then
+            '--- no warning, because it can be an address in the runtime
+            EmitExpression lIndex, ucsTypPtr
+            EmitConversion ucsTypPtr, ucsTypLong
+        Else
+            EmitExpression lIndex, ucsTypLong
+        End If
         lIndex = g_uTree.Nodes(lIndex).NextNode
     Loop
     If bInPlace Then
@@ -895,7 +901,7 @@ Private Sub pvEmitSink(ByVal lNode As Long)
         Emit ucsOpcLoadLocalPtr, lSlot, 1
         Emit ucsOpcObjectFieldRef, g_uTree.Nodes(lNode).Index
     Case Else
-        Emit ucsOpcPushLong, 0, 1
+        Emit ucsOpcPushNothing, , 1
         EmitAddress lNode
     End Select
 End Sub

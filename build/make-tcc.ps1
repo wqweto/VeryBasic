@@ -1,7 +1,8 @@
-# Compiles third_party\tinycc to bin\vebtcc-x86.dll, the C compiler of veb build --native
+# Compiles third_party\tinycc to bin\vebtcc-x86.dll, the C compiler of veb build --native, and bin\vebtcc-x64.dll. That one
+# has 32 bits too, but it makes code for x64
 #
 # Any C compiler can make the first tcc.exe: Visual Studio, GCC or TCC. That one compiles itself, and the result compiles
-# the DLL, so the DLL is always the same. -Compiler is the path of cl.exe, gcc.exe or tcc.exe when none is found
+# the DLLs, so they are always the same. -Compiler is the path of cl.exe, gcc.exe or tcc.exe when none is found
 param([string]$Compiler)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -9,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 $sSource = Join-Path $sRoot 'third_party\tinycc'
 $sWork = Join-Path $sRoot 'bin\tcc'
-$sOutput = Join-Path $sRoot 'bin\vebtcc-x86.dll'
 $sTarget = '-DTCC_TARGET_PE -DTCC_TARGET_I386'
 
 function Invoke-Tool([string]$Exe, [string]$Arguments, [string]$Folder = $sWork) {
@@ -67,7 +67,10 @@ Invoke-Tool (Join-Path $sWork 'c2str.exe') "`"$sSource\include\tccdefs.h`" tccde
 Invoke-Tool $sFirst "$sInclude $sTarget -DCONFIG_TCC_PREDEFS=1 -o tcc.exe `"$sSource\tcc.c`""
 $sTcc = Join-Path $sWork 'tcc.exe'
 Build-Library $sTcc
-Invoke-Tool $sTcc "$sInclude -I`"$sSource`" $sTarget -DCONFIG_TCC_PREDEFS=1 -DCONFIG_TCCDIR=\`"\`" -shared -o vebtcc-x86.dll `"$sRoot\src\Native\vebtcc.c`""
-Copy-Item (Join-Path $sWork 'vebtcc-x86.dll') $sOutput -Force
+foreach ($sPlatform in 'x86', 'x64') {
+    $sCode = $(if ($sPlatform -eq 'x64') { '-DTCC_TARGET_PE -DTCC_TARGET_X86_64' } else { $sTarget })
+    Invoke-Tool $sTcc "$sInclude -I`"$sSource`" $sCode -DCONFIG_TCC_PREDEFS=1 -DCONFIG_TCCDIR=\`"\`" -shared -o vebtcc-$sPlatform.dll `"$sRoot\src\Native\vebtcc.c`""
+    Copy-Item (Join-Path $sWork "vebtcc-$sPlatform.dll") (Join-Path $sRoot 'bin') -Force
+}
 Copy-Item (Join-Path $sSource 'COPYING') (Join-Path $sRoot 'bin\vebtcc-license.txt') -Force
 exit 0

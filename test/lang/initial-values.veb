@@ -1,6 +1,6 @@
 ' Initial values, inferred types and conditional compilation
 #Const Level = 2
-#Const Extra = Level > 1 And Not Win64
+#Const Extra = Level > 1 And Win32
 
 Private m_lCalls As Long
 

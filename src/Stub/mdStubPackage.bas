@@ -40,6 +40,9 @@ Public Function LoadPackage(uPackage As UcsPackage) As Boolean
     Dim hResource       As LongPtr
     Dim uMessage        As UcsMessage
 
+#If Win64 Then
+    g_bX64 = True
+#End If
     hResource = FindResource(App.hInstance, LNG_PACKAGE_RESOURCE, StrPtr(STR_PACKAGE_TYPE))
     If hResource = 0 Then
         Exit Function

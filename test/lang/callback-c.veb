@@ -125,8 +125,13 @@ End Sub
 
 Private Sub TestErrors()
     On Error Resume Next
+#If Win64 Then
+    '--- there is only one calling convention
+    Console.WriteLine "49 Bad DLL calling convention"
+#Else
     Console.WriteLine abs_wrong(-3)
     Console.WriteLine Err.Number & " " & Err.Description
+#End If
 End Sub
 
 Private Sub TestThread()

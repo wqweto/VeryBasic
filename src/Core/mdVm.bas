@@ -1022,7 +1022,7 @@ Public Function HandleEvent(ByVal lProcedure As Long, ByVal lpOwner As LongPtr, 
     m_lTop = lFirst + uCall.ArgCount * LNG_SLOT
     HandleEvent = pvPushArguments(lProcedure, 0, lpOwner, lFirst, m_lTop)
     If HandleEvent = ucsErrNone Then
-        lExtra = (m_lTop - lFirst) \ LNG_SLOT + 1 - m_aLoaded(lProcedure).ParamCount
+        lExtra = CLng((m_lTop - lFirst) \ LNG_SLOT) + 1 - m_aLoaded(lProcedure).ParamCount
         HandleEvent = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
     End If
     If HandleEvent = ucsErrNone Then
@@ -1660,19 +1660,19 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
             lPops = m_aLoaded(m_aCode(lIdx + 1)).ParamCount
             ePush = m_aLoaded(m_aCode(lIdx + 1)).ResultType
         Case ucsOpcCallBuiltin
-            GetBuiltinStack m_aCode(lIdx + 1), lPops, ePush
+            GetBuiltinStack CLng(m_aCode(lIdx + 1)), lPops, ePush
         Case ucsOpcElementRef
-            lPops = m_aCode(lIdx + 1) + 1
+            lPops = CLng(m_aCode(lIdx + 1)) + 1
             ePush = ucsTypPtr
         Case ucsOpcFixedRef
             lPops = g_aTypes(m_aCode(lIdx + 1)).DimCount + 1
             ePush = ucsTypPtr
         Case ucsOpcReDim, ucsOpcReDimPreserve
             '--- the number of dimensions is the constant pushed by the instruction before
-            lPops = 2 * (m_aCode(lIdx - 1) And &HFF) + 2
+            lPops = 2 * CLng(m_aCode(lIdx - 1) And &HFF) + 2
             ePush = ucsTypNone
         Case ucsOpcMakeArray
-            lPops = m_aCode(lIdx + 1)
+            lPops = CLng(m_aCode(lIdx + 1))
             ePush = ucsTypArr
         Case ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore
             lPops = g_aLateCalls(m_aCode(lIdx + 1)).ArgCount + 1
@@ -1682,15 +1682,15 @@ Private Sub pvDropStack(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lBas
             lPops = 1
             ePush = ucsTypNone
         Case Else
-            lPops = GetOpcodePops(m_aCode(lIdx))
-            ePush = GetOpcodePush(m_aCode(lIdx))
+            lPops = GetOpcodePops(CLng(m_aCode(lIdx)))
+            ePush = GetOpcodePush(CLng(m_aCode(lIdx)))
         End Select
         lCount = lCount - lPops
         If ePush <> ucsTypNone Then
             aTypes(lCount) = ePush
             lCount = lCount + 1
         End If
-        If GetOpcodeOperand(m_aCode(lIdx)) <> ucsOpdNone Then
+        If GetOpcodeOperand(CLng(m_aCode(lIdx))) <> ucsOpdNone Then
             lIdx = lIdx + 1
         End If
         lIdx = lIdx + 1
@@ -2209,7 +2209,7 @@ Private Function pvRun() As UcsStopEnum
                 Exit Do
             End If
         End If
-        eOpcode = m_aCode(lPos)
+        eOpcode = CLng(m_aCode(lPos))
         lOperand = m_aCode(lPos + 1)
         Select Case eOpcode
         '--- flow
@@ -3164,7 +3164,7 @@ Public Function ExecuteCompiled(ByVal lPos As Long, ByVal lTop As LongPtr, ByVal
     lFloor = m_lFloor
     m_lFloor = m_lFrame
     m_lPos = lPos
-    eOpcode = m_aCode(lPos)
+    eOpcode = CLng(m_aCode(lPos))
     lOperand = m_aCode(lPos + 1)
     Select Case eOpcode
     Case ucsOpcCallBuiltin
@@ -3612,6 +3612,7 @@ Private Sub pvLoadCallbackArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef 
     End Select
 End Sub
 
+'--- a number fills the whole register, outside code can expect a LongPtr
 Private Sub pvStoreCallbackResult(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongPtr, ByVal lpResult As LongPtr)
 #If Win64 = 0 Then
     Dim dblValue        As Double
@@ -3621,9 +3622,11 @@ Private Sub pvStoreCallbackResult(ByVal eType As UcsDataTypeEnum, ByVal lTop As 
     Case ucsTypNone
         '--- nothing
     Case ucsTypBool, ucsTypInt
-        g_uMem.Longs(lpResult \ 4) = g_uMem.Ints(lTop * 2)
+        g_uMem.Pointers(lpResult \ 4) = g_uMem.Ints(lTop * 2)
     Case ucsTypByte
-        g_uMem.Longs(lpResult \ 4) = g_uMem.Bytes(lTop * 4)
+        g_uMem.Pointers(lpResult \ 4) = g_uMem.Bytes(lTop * 4)
+    Case ucsTypLong
+        g_uMem.Pointers(lpResult \ 4) = g_uMem.Longs(lTop)
 #If Win64 = 0 Then
     Case ucsTypSng
         dblValue = g_uMem.Singles(lTop)
@@ -3713,7 +3716,7 @@ Private Function pvUseElement(ByVal eOpcode As UcsOpcodeEnum, ByVal lpVariable A
         End If
         ConvertToVariant ucsTypLong, lSlot
     Next
-    eError = GetElementAddress(g_uMem.Pointers(lpVariable \ 4), lFirst + LNG_SLOT + 2, (lLast - lFirst) \ LNG_SLOT, lpElement)
+    eError = GetElementAddress(g_uMem.Pointers(lpVariable \ 4), lFirst + LNG_SLOT + 2, CLng((lLast - lFirst) \ LNG_SLOT), lpElement)
     If eError <> ucsErrNone Then
         pvUseElement = eError
         Exit Function
@@ -3822,7 +3825,7 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     lOldTop = lTop
     eError = pvPushArguments(lProcedure, lCall, lpObject, lFirst, lTop)
     If eError = ucsErrNone Then
-        lField = (lTop - lFirst) \ LNG_SLOT + 1 - m_aLoaded(lProcedure).ParamCount
+        lField = CLng((lTop - lFirst) \ LNG_SLOT) + 1 - m_aLoaded(lProcedure).ParamCount
         eError = pvEnterProcedure(lProcedure, lPos + 2, lPos, lBase, lTop)
     End If
 #If STUB Then

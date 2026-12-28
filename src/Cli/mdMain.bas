@@ -60,6 +60,7 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  -o <file>        Sets the name of the new file" & vbCrLf & _
                                                     "  --dll            Makes an ActiveX DLL instead of an EXE" & vbCrLf & _
                                                     "  --windowed       Makes a program without a console" & vbCrLf & _
+                                                    "  --x64            Makes a program for 64-bit Windows" & vbCrLf & _
                                                     "  --native         Makes machine code, which is faster than bytecode" & vbCrLf & _
                                                     "  --cc <compiler>  Makes machine code with an installed C compiler, for faster" & vbCrLf & _
                                                     "                   programs: vs, gcc, clang, pelles or a path" & vbCrLf & _
@@ -300,6 +301,8 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsNative = True
             Case "--uncompressed"
                 uOptions.IsUncompressed = True
+            Case "--x64"
+                uOptions.IsX64 = True
             Case "--runtime"
                 '--- how stub.exe is made without VB6, see build\make-runtime.ps1
                 uOptions.IsRuntime = True
@@ -342,7 +345,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim sText           As String
 
     Set oCompiler = New cCompiler
-    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary) Then
+    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary, IsX64:=uOptions.IsX64) Then
         oCompiler.frGetDiagnostics uDiags
         PrintDiagnostics oCompiler, uDiags
         pvBuildFile = ucsExtFailed

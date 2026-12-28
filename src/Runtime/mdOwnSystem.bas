@@ -127,7 +127,11 @@ Private Declare Function MapVirtualKey Lib "user32" Alias "MapVirtualKeyW" (ByVa
 Private Declare Function MessageBeep Lib "user32" (ByVal uType As Long) As Long
 Private Declare Function MessageBox Lib "user32" Alias "MessageBoxW" (ByVal hWnd As LongPtr, ByVal lpText As LongPtr, ByVal lpCaption As LongPtr, ByVal uType As Long) As Long
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As UUID, ByVal fOwn As Long, lplpvObj As Object) As Long
+#If Win64 Then
+Private Declare Function OleLoadPictureFileEx Lib "oleaut32" (varFileName As Variant, ByVal xSizeDesired As Long, ByVal ySizeDesired As Long, ByVal dwFlags As Long, lplpdispPicture As Object) As Long
+#Else
 Private Declare Function OleLoadPictureFileEx Lib "oleaut32" (ByVal lKind As Long, ByVal lUnused As Long, ByVal lpFileName As LongPtr, ByVal lUnused2 As Long, ByVal xSizeDesired As Long, ByVal ySizeDesired As Long, ByVal dwFlags As Long, lplpdispPicture As Object) As Long
+#End If
 Private Declare Function OleSavePictureFile Lib "oleaut32" (ByVal lpdispPicture As LongPtr, ByVal bstrFileName As LongPtr) As Long
 Private Declare Function PeekMessage Lib "user32" Alias "PeekMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long, ByVal wRemoveMsg As Long) As Long
 Private Declare Sub PostQuitMessage Lib "user32" (ByVal nExitCode As Long)
@@ -665,7 +669,7 @@ Public Function OwnDoEvents() As Integer
 
     Do While PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) <> 0
         If uMsg.Message = WM_QUIT Then
-            Call PostQuitMessage(uMsg.wParam)
+            Call PostQuitMessage(CLng(uMsg.wParam))
             Exit Do
         End If
         Call TranslateMessage(uMsg)
@@ -1059,9 +1063,19 @@ Public Function OwnLoadPicture(vFile As Variant, vSize As Variant, vColors As Va
     pvLoadFile sFile, pvGetPictureSize(vSize, vX), pvGetPictureSize(vSize, vY), pvGetNumber(vColors), OwnLoadPicture
 End Function
 
-'--- the name of the file is a Variant by value, which takes four places
+'--- the name of the file is a Variant by value, which takes four places. For x64 it is the address of a Variant
 Private Sub pvLoadFile(sFile As String, ByVal lWidth As Long, ByVal lHeight As Long, ByVal lColors As Long, oPicture As Object)
-    If OleLoadPictureFileEx(vbString, 0, StrPtr(sFile), 0, lWidth, lHeight, lColors, oPicture) < 0 Then
+    Dim hResult         As Long
+#If Win64 Then
+    Dim vFile           As Variant
+
+    vFile = sFile
+    hResult = OleLoadPictureFileEx(vFile, lWidth, lHeight, lColors, oPicture)
+#Else
+
+    hResult = OleLoadPictureFileEx(vbString, 0, StrPtr(sFile), 0, lWidth, lHeight, lColors, oPicture)
+#End If
+    If hResult < 0 Then
         pvRaise ucsErrInvalidPicture
     End If
 End Sub

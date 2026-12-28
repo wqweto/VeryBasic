@@ -9,6 +9,7 @@ End Type
 
 Sub Main()
     Dim sText As String
+    Dim lpText As LongPtr
     Dim uRow As UcsRow
     Dim aItems(3) As String
     Dim vItems As Variant
@@ -43,7 +44,7 @@ Sub Main()
     Console.WriteLine "[" & uRow.Name & "]"
     aItems(2) = "item"
     Mid$(aItems(2), 1, 1) = "I"
-    Console.WriteLine aItems(2) & (StrPtr(aItems(2)) <> 0) & (StrPtr(aItems(1)) = 0) & (VarPtr(aItems(2)) - VarPtr(aItems(1)))
+    Console.WriteLine aItems(2) & (StrPtr(aItems(2)) <> 0) & (StrPtr(aItems(1)) = 0) & (VarPtr(aItems(2)) - VarPtr(aItems(1)) = LenB(lpText))
     Console.WriteLine ("a" Like "[a")
     Exit Sub
 EH:

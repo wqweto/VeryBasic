@@ -37,6 +37,9 @@ Sub Main()
     CopyMemory lValue, ByVal VarPtr(vItems(0)) + 8, 4
     Console.WriteLine lValue
     lValue = VarPtr(vItems(1)) - VarPtr(vItems(0))
+#If Win64 Then
+    lValue = lValue - 8
+#End If
     Console.WriteLine lValue
     '--- a function has no variable to change
     Change MakeArray()(1), "lost"

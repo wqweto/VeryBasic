@@ -193,7 +193,7 @@ End Sub
 
 '--- the letter in the description of a call, by the type of the parameter
 Public Function GetNativeKind(ByVal eSlot As UcsDataTypeEnum) As String
-    GetNativeKind = Mid$("OBILNSRCDTJVEL", eSlot + 1, 1)
+    GetNativeKind = Mid$("OBILNSRCDTJVE", IIf(eSlot = ucsTypArr, GetPointerType(), eSlot) + 1, 1)
 End Function
 
 '--- the text is made by the compiler: options, kinds, name, library. The options are letters: A for ANSI strings, C for
@@ -598,6 +598,13 @@ Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
         Exit Function
     End If
 #End If
+#If Win64 Then
+    If uCall.Name = "VarPtr" And LCase$(uCall.Library) Like "msvbvm60*" Then
+        '--- the usual way to get the address of an array variable, there is no such DLL for x64
+        uCall.Address = AddressOf pvReturnAddress
+        Exit Function
+    End If
+#End If
     If InStr(uCall.Library, "\") = 0 And LenB(g_sProgramFile) <> 0 Then
         '--- first beside the program
         hModule = pvLoadLibrary(CombinePath(g_sProgramFile, uCall.Library))
@@ -625,6 +632,12 @@ Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
     End If
 End Function
 
+#If Win64 Then
+Private Function pvReturnAddress(ByVal lpValue As LongPtr) As LongPtr
+    pvReturnAddress = lpValue
+End Function
+
+#End If
 Private Function pvLoadLibrary(sFile As String) As LongPtr
     pvLoadLibrary = LoadLibrary(StrPtr(sFile))
 End Function

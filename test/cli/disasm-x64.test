@@ -11,7 +11,7 @@ Procedure CallWindowProc
   Result CallWindowProc As LongPtr
   line 3
     0000  Stmt
-    0001  CallNative "|NNLNLN|CallWindowProcW|user32"
+    0001  CallNative "|NNLNNN|CallWindowProcW|user32"
     0003  Ret
 
 Procedure Main

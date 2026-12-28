@@ -19,12 +19,12 @@ Private Declare Sub SetLastError Lib "kernel32" (ByVal dwErrCode As Long)
 Private Declare Function MulDiv Lib "kernel32" (ByVal nNumber As Long, ByVal nNumerator As Long, ByVal nDenominator As Long) As Long
 Private Declare Function SetRect Lib "user32" (lpRect As RECT, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As Long
 Private Declare Function OffsetRect Lib "user32" (lpRect As RECT, ByVal X As Long, ByVal Y As Long) As Long
-Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As Long) As Long
+Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As LongPtr) As Long
 Private Declare Function VarI4FromR8 Lib "oleaut32" (ByVal dblIn As Double, plOut As Long) As Long
 Private Declare Function VarR8FromCy Lib "oleaut32" (ByVal cyIn As Currency, pdblOut As Double) As Long
 Private Declare Function VarR4FromI2 Lib "oleaut32" (ByVal sIn As Integer, psngOut As Single) As Long
-Private Declare Function VarBstrFromBool Lib "oleaut32" (ByVal boolIn As Boolean, ByVal lcid As Long, ByVal dwFlags As Long, pbstrOut As Long) As Long
-Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstr As Long)
+Private Declare Function VarBstrFromBool Lib "oleaut32" (ByVal boolIn As Boolean, ByVal lcid As Long, ByVal dwFlags As Long, pbstrOut As LongPtr) As Long
+Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstr As LongPtr)
 Private Declare Function NoSuchFunction Lib "kernel32" () As Long
 Private Declare Function NoSuchLibrary Lib "no-such-library.dll" () As Long
 Private Declare Function CtlNumber Lib "comctl32" Alias "#17" () As Long
@@ -47,6 +47,7 @@ Private Sub TestValues()
     Dim dblValue As Double
     Dim sngValue As Single
     Dim sText As String
+    Dim lpText As LongPtr
 
     Console.WriteLine MulDiv(10, 20, 3)
     Console.WriteLine SetRect(uRect, 1, 2, 30, 40)
@@ -57,9 +58,9 @@ Private Sub TestValues()
     Console.WriteLine VarI4FromR8(12345.6, lValue) & " " & lValue
     Console.WriteLine VarR8FromCy(-98.7654@, dblValue) & " " & dblValue
     Console.WriteLine VarR4FromI2(-7, sngValue) & " " & sngValue
-    Console.WriteLine VarBstrFromBool(True, 0, 16, lValue)
-    Console.WriteLine lstrlenW(lValue)
-    SysFreeString lValue
+    Console.WriteLine VarBstrFromBool(True, 0, 16, lpText)
+    Console.WriteLine lstrlenW(lpText)
+    SysFreeString lpText
     SetLastError 1234
     Console.WriteLine Err.LastDllError
     '--- arguments are converted as for any other procedure
@@ -73,7 +74,7 @@ Private Sub TestAny()
     Dim lIdx As Long
     Dim dblValue As Double
     Dim uPoint As POINTAPI
-    Dim lpValue As Long
+    Dim lpValue As LongPtr
     Dim oFirst As Collection
     Dim oSecond As Object
     Dim nValue As Integer
@@ -98,9 +99,10 @@ Private Sub TestAny()
     '--- a second reference that is not counted, so it is removed in the same way
     Set oFirst = New Collection
     oFirst.Add "in the collection"
-    CopyMemory oSecond, ObjPtr(oFirst), 4
+    CopyMemory oSecond, ObjPtr(oFirst), LenB(lpValue)
     Console.WriteLine oSecond.Item(1)
-    CopyMemory oSecond, 0&, 4
+    lpValue = 0
+    CopyMemory oSecond, lpValue, LenB(lpValue)
     Console.WriteLine oSecond Is Nothing
     CopyMemory nValue, &H12345, 2
     Console.WriteLine nValue

@@ -28,6 +28,7 @@ Private Sub Main()
     hModule = CLngPtr(lModule) And Not 3
     dblValue = hModule
     CopyMemory hModule, ByVal VarPtr(hModule), 4
+    aItems(hModule And 3) = 5
     '--- these can lose a part of the address
     lModule = GetModuleHandle(0)
     lModule = uPlace.hModule \ 2

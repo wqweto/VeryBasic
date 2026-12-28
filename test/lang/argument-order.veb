@@ -1,6 +1,6 @@
 Option Explicit
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpTo As Long, ByVal lpFrom As Long, ByVal cbLength As Long)
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpTo As LongPtr, ByVal lpFrom As LongPtr, ByVal cbLength As Long)
 
 Private Type PAIR
     Value As Long
@@ -117,7 +117,7 @@ Private Function ThreeRef(a As Long, b As Long, c As Long) As Long
     ThreeRef = a
 End Function
 
-Private Function FillText(ByVal lpText As Long, ByVal lSize As Long) As Long
+Private Function FillText(ByVal lpText As LongPtr, ByVal lSize As Long) As Long
     CopyMemory lpText, StrPtr("abc"), 6
     FillText = 3
 End Function

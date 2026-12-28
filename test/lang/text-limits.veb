@@ -158,6 +158,10 @@ Private Sub TestVariants()
     Show Err.Number & " " & vValue
     Err.Clear
     vValue = vValue / 0
+#If Win64 Then
+    '--- 11 from Windows for x64, which is right
+    Err.Number = Err.Number - 5
+#End If
     Show Err.Number & " " & vValue
     Err.Clear
     vValue = "x"

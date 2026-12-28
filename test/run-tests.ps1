@@ -5,6 +5,7 @@
 #   exit: expected exit code, 0 if missing
 #   input: text for the standard input, \n starts a new line. A longer one follows after --- input
 #   vb6: no, if compare-programs.ps1 has to skip the test
+#   x64: no, if check-build.ps1 -X64 has to skip it
 #   self: no, if -Self has to skip it
 #   leaks: no, if check-leaks.ps1 has to skip it
 #   native: no, if check-self.ps1 has to skip it
@@ -40,7 +41,7 @@ if ($Self) {
 }
 
 function Read-Test([string]$Path) {
-    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; self = ''; leaks = ''; native = ''; output = @(); error = @() }
+    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; x64 = ''; self = ''; leaks = ''; native = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
         if ($sLine -match '^--- (input|output|error)$') {
@@ -49,7 +50,7 @@ function Read-Test([string]$Path) {
             $oTest.input += "$sLine`n"
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
-        } elseif ($sLine -match '^(args|exit|input|vb6|self|leaks|native):\s*(.*)$') {
+        } elseif ($sLine -match '^(args|exit|input|vb6|x64|self|leaks|native):\s*(.*)$') {
             $oTest[$Matches[1]] = $(if ($Matches[1] -eq 'input') { $Matches[2].Replace('\n', "`n") } else { $Matches[2] })
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"
@@ -98,7 +99,7 @@ foreach ($oRun in $aRuns) {
         }
     }
     if ($aProblems.Count -ne 0 -and $Update) {
-        $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6|self|leaks|native):" })
+        $aLines = @([IO.File]::ReadAllLines($oFile.FullName) | Where-Object { $_ -match "^(args|input|vb6|x64|self|leaks|native):" })
         if ($oResult.Exit -ne "0") { $aLines += "exit: $($oResult.Exit)" }
         if ($oTest.input -ne '' -and -not ($aLines -match '^input:')) {
             $aLines += @('--- input') + $oTest.input.TrimEnd("`n").Split("`n")

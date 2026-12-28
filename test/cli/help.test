@@ -25,6 +25,7 @@ Options of build:
   -o <file>        Sets the name of the new file
   --dll            Makes an ActiveX DLL instead of an EXE
   --windowed       Makes a program without a console
+  --x64            Makes a program for 64-bit Windows
   --native         Makes machine code, which is faster than bytecode
   --cc <compiler>  Makes machine code with an installed C compiler, for faster
                    programs: vs, gcc, clang, pelles or a path

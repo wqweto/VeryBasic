@@ -31,9 +31,7 @@ Private Const VT_VARIANT                    As Long = 12
 Private Const VT_UNKNOWN                    As Long = 13
 Private Const VT_DECIMAL                    As Long = 14
 Private Const VT_UI1                        As Long = 17
-#If Win64 Then
 Private Const VT_I8                         As Long = 20
-#End If
 Private Const VT_ARRAY                      As Long = &H2000
 Private Const VT_BYREF                      As Long = &H4000
 '--- HRESULT
@@ -236,10 +234,8 @@ Public Function GetVariantKind(ByVal eType As UcsDataTypeEnum) As Long
         GetVariantKind = VT_I2
     Case ucsTypLong
         GetVariantKind = VT_I4
-#If Win64 Then
     Case ucsTypPtr
         GetVariantKind = VT_I8
-#End If
     Case ucsTypSng
         GetVariantKind = VT_R4
     Case ucsTypDbl

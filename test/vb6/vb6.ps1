@@ -40,7 +40,7 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode, [string]$Folder
     $sExe = Join-Path $sFolder "$Name.exe"
     if (Test-Path $sExe) { Remove-Item $sExe }
     $oAnsi = [Text.Encoding]::ASCII
-    $sCode = $Code.Replace("`r", '')
+    $sCode = $Code.Replace("`r", '') -replace '\bLongPtr\b', 'Long' -replace '\bCLngPtr\b', 'CLng'
     $oClass = [regex]'(?ims)^[ \t]*(Public |Private )?Class (\w+)[ \t]*(''[^\n]*)?\n(.*?)^[ \t]*End Class[ \t]*(\n|\z)'
     $sOptions = @([regex]::Matches($sCode, '(?im)^Option (Explicit|Base|Compare)[^\n]*') | ForEach-Object Value) -join "`n"
     $oImport = [regex]'(?im)^Import Library "([^"]+)"[ \t]*\n'

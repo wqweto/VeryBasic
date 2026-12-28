@@ -2,7 +2,7 @@ Option Explicit
 Option Declare Ansi
 DefObj A-Z
 
-Private Declare Function VarPtrArray Lib "msvbvm60" Alias "VarPtr" (Ptr() As Any) As Long
+Private Declare Function VarPtrArray Lib "msvbvm60" Alias "VarPtr" (Ptr() As Any) As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As Long)
 
 Private Type SAFEARRAY1D
@@ -10,7 +10,7 @@ Private Type SAFEARRAY1D
     fFeatures           As Integer
     cbElements          As Long
     cLocks              As Long
-    pvData              As Long
+    pvData              As LongPtr
     cElements           As Long
     lLbound             As Long
 End Type
@@ -20,6 +20,7 @@ Sub Main()
     Dim aSource(0 To 3) As Long
     Dim aBytes()        As Byte
     Dim uArray          As SAFEARRAY1D
+    Dim lpArray         As LongPtr
     Dim lIdx            As Long
 
     aSource(1) = &H1020304
@@ -30,12 +31,14 @@ Sub Main()
         .cElements = 16
     End With
     Console.WriteLine VarPtrArray(aBytes()) = VarPtr(aBytes())
-    Call CopyMemory(ByVal VarPtrArray(aBytes()), VarPtr(uArray), 4)
+    lpArray = VarPtr(uArray)
+    Call CopyMemory(ByVal VarPtrArray(aBytes()), lpArray, LenB(lpArray))
     For lIdx = 4 To 7
         Console.Write aBytes(lIdx) & " "
     Next
     aBytes(8) = 255
     Console.WriteLine aSource(2) & " " & UBound(aBytes)
-    Call CopyMemory(ByVal VarPtrArray(aBytes()), 0&, 4)
+    lpArray = 0
+    Call CopyMemory(ByVal VarPtrArray(aBytes()), lpArray, LenB(lpArray))
     Console.WriteLine VarPtrArray(aBytes()) <> 0
 End Sub

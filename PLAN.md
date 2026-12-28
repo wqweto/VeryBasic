@@ -684,16 +684,15 @@ N4b is done:
 - TCC is LGPL 2.1, so it stays a separate file that comes with its license. VeryBasic remains MIT, and built programs contain nothing of TCC.
 - `test/check-tcc.ps1` builds with `--native` where no C compiler can be found. `check-build`, `check-library` and `check-self` run with the DLL, next to those with Visual Studio.
 
-For x64, as part of N5: `veb.exe` has 32 bits and loads only DLL files with 32 bits. So `vebtcc-x64.dll` is also a 32-bit DLL, which writes code for x64. Its source is already in `third_party/tinycc`. `src/Core/mdElf.bas` has to learn ELF files with 64 bits.
-N5 has started with `veb check --x64`. In this mode `LongPtr` is a type of its own, `Win64` is `True`, and a warning shows where a `LongPtr` goes to a type that is too small for it. The library and the IDE have none of these warnings. Structures and methods of type libraries, which are made for x86, get their places for x64 from the compiler, and `LONG_PTR` in `ComTypes` is a `LongPtr`. The remaining steps:
+N5, programs for x64, is `veb build --x64`:
 
-1. **Addresses of 64 bits.** A program is not limited to the first 2 GB, because an x64 DLL is loaded by other programs, such as Office, whose addresses are higher. So `LongPtr` gets its own instructions for arithmetic and comparisons, which x86 does not need. Done for the compiler: `veb disasm --x64` shows them, with the sizes of UDTs for x64 (an address has 8 bytes, a `Variant` 24), and `test/cli/disasm-x64.veb` checks them. The VM and the C code do not know these instructions yet.
-2. **Source of the VM.** It uses `g_uMem.Longs` in about 800 places, for addresses and for numbers. The addresses get `g_uMem.Pointers`, and indexes in the stack become `LongPtr`. `veb check --x64` over `bin\runtime` finds what is missed. For VB6 both remain the same as before.
-3. **Layouts.** A `Variant` has 24 bytes instead of 16, so a slot has 32. `SAFEARRAY`, `DISPPARAMS`, `EXCEPINFO` and tables of methods are described once, with `#If Win64`.
-4. **`own.h`.** The macros for addresses are separated from those for numbers.
-5. **Calls.** `DispCallFunc` works for x64 too. The entries for callbacks and for classes of a DLL need new machine code, which stores the four registers and calls the same function of the VM.
-6. **Linker.** PE32+, relocations for AMD64 and the `.pdata` tables of the C compiler.
-7. **Tests.** `test/check-build.ps1` with `--x64`.
+- **Files.** `bin\stub-x64.exe` and `stub-x64.dll` are the same source as the stubs without `msvbvm60.dll`, so there is no x64 runtime of VB6 to replace. `veb.exe` has 32 bits and loads only DLL files with 32 bits, so `vebtcc-x64.dll` is also one, which writes code for x64. `src/Core/mdElf.bas` reads its ELF files with 64 bits.
+- **Addresses.** A program is not limited to the first 2 GB, because an x64 DLL is loaded by other programs, such as Office, whose addresses are higher. So `LongPtr` is a type of its own with its own instructions, `Win64` is `True`, and warning 2006 of `veb check --x64` shows where a `LongPtr` goes to a type that is too small for it.
+- **Layouts.** A `Variant` has 24 bytes and a slot 32. In the source of the VM addresses are in `g_uMem.Pointers` and numbers in `g_uMem.Longs`; structures of Windows are described once, with `#If Win64`. Structures and methods of type libraries, which are made for x86, get their places from the compiler.
+- **C code.** `vb_ptr` is for addresses and `vb_i4` for numbers.
+- **Linker.** PE32+, relocations for AMD64, and one table of all functions for exceptions.
+- **Tests.** `test/check-build.ps1 -X64` builds and runs the language tests, as bytecode and with `-Compiler tcc` or `vs`. `veb run`, the debugger and the IDE still run a program with 32 bits.
+- **Differences of Windows.** `x / 0` with Variants is error 11 there, and 6 in x86.
 
 Clang and Pelles C are in the table but not tried yet.
 

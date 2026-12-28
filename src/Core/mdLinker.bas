@@ -54,16 +54,21 @@ Private Const IMAGE_SUBSYSTEM_WINDOWS_GUI   As Long = 2
 Private Const IMAGE_FILE_EXECUTABLE_IMAGE   As Long = &H2
 Private Const IMAGE_SUBSYSTEM_WINDOWS_CUI   As Long = 3
 Private Const IMAGE_NUMBEROF_DIRECTORY_ENTRIES As Long = 16
+Private Const IMAGE_FILE_LARGE_ADDRESS_AWARE As Long = &H20
+Private Const IMAGE_DLL_HIGH_ENTROPY_VA     As Long = &H20
 Private Const IMAGE_DLL_DYNAMIC_BASE        As Long = &H40
 Private Const IMAGE_SIZEOF_OPTIONAL_HEADER  As Long = &HE0
+Private Const IMAGE_SIZEOF_OPTIONAL_HEADER64 As Long = &HF0
 Private Const IMAGE_DLL_NX_COMPAT           As Long = &H100
 Private Const IMAGE_FILE_32BIT_MACHINE      As Long = &H100
 Private Const IMAGE_NT_OPTIONAL_HDR_MAGIC   As Long = &H10B
+Private Const IMAGE_NT_OPTIONAL_HDR64_MAGIC As Long = &H20B
 Private Const IMAGE_FILE_DLL                As Long = &H2000
 Private Const IMAGE_NT_SIGNATURE            As Long = &H4550
 Private Const IMAGE_DOS_SIGNATURE           As Long = &H5A4D
 '--- machines
 Private Const IMAGE_FILE_MACHINE_I386       As Long = &H14C
+Private Const IMAGE_FILE_MACHINE_AMD64      As Long = &H8664&
 '--- sections
 Private Const IMAGE_SCN_CNT_CODE            As Long = &H20
 Private Const IMAGE_SCN_CNT_INITIALIZED_DATA As Long = &H40
@@ -88,6 +93,13 @@ Private Const IMAGE_REL_I386_DIR32NB        As Long = 7
 Private Const IMAGE_REL_I386_SECTION        As Long = 10
 Private Const IMAGE_REL_I386_SECREL         As Long = 11
 Private Const IMAGE_REL_I386_REL32          As Long = 20
+Private Const IMAGE_REL_AMD64_ABSOLUTE      As Long = 0
+Private Const IMAGE_REL_AMD64_ADDR64        As Long = 1
+Private Const IMAGE_REL_AMD64_ADDR32NB      As Long = 3
+Private Const IMAGE_REL_AMD64_REL32         As Long = 4
+Private Const IMAGE_REL_AMD64_REL32_5       As Long = 9
+Private Const IMAGE_REL_AMD64_SECTION       As Long = 10
+Private Const IMAGE_REL_AMD64_SECREL        As Long = 11
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
@@ -101,22 +113,31 @@ Private Const LNG_NAME_SIZE             As Long = 8
 Private Const LNG_DEFAULT_ALIGN         As Long = 16
 Private Const LNG_LINKER_VERSION        As Long = 6
 Private Const LNG_WINDOWS_VERSION       As Long = 4
+Private Const LNG_WINDOWS_VERSION64     As Long = &H20005
 Private Const LNG_STACK_RESERVE         As Long = &H100000
 Private Const LNG_STACK_COMMIT          As Long = &H1000
 Private Const LNG_HIGHLOW               As Long = &H3000
+Private Const LNG_DIR64                 As Long = &HA000&
 Private Const LNG_IMAGE_BASE            As Long = &H10000000
 Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_HEADER_SIZE           As Long = &H400
 Private Const LNG_PROGRAM_BASE          As Long = &H400000
 Private Const LNG_LIBRARY_BASE          As Long = &H10000000
+Private Const LNG_PROGRAM_BASE64        As Long = &H40000000
+Private Const LNG_LIBRARY_BASE64        As Long = &H80000000
+Private Const LNG_IMAGE_BASE64_HIGH     As Long = 1
+Private Const LNG_DIRECTORIES64         As Long = 16
+Private Const LNG_EXCEPTION_SIZE        As Long = 12
 Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_HASH_FACTOR           As Long = 31
 Private Const LNG_SLASH                 As Long = 47
 Private Const LNG_NATIVE_STACK          As Long = &H4000000
 Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
+Private Const STR_TCC_STACK_CODE64      As String = "48872C2455488D6C2408514889E94863C04881E900100000488501482D00100000483D001000007DE84829C14885014889E04889CC488B08FF6008"
 Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
-'--- parts of the DLL
+'--- parts of the DLL, exceptions are added to the constants when all of them are known
+Private Const LNG_PART_EXCEPTIONS       As Long = -1
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
 Private Const LNG_PART_DATA             As Long = 2
@@ -134,6 +155,7 @@ Private Enum UcsProgramHeaderEnum
     ucsPehSections = 6
     ucsPehOptionalSize = 20
     ucsPehOptional = 24
+    ucsPehImageBase64 = 48
     ucsPehImageBase = 52
     ucsPehFileAlign = 60
     ucsPehImageSize = 80
@@ -146,10 +168,20 @@ Private Enum UcsProgramHeaderEnum
     ucsPehImportsSize = 132
     ucsPehResources = 136
     ucsPehResourcesSize = 140
+    ucsPehExceptions = 144
+    ucsPehExceptionsSize = 148
     ucsPehRelocations = 160
     ucsPehRelocationsSize = 164
     ucsPehBoundImports = 208
     ucsPehBoundImportsSize = 212
+End Enum
+
+'--- an address in the image takes the size of a pointer, an offset is counted from the start of the image
+Private Enum UcsFixupEnum
+    ucsFixNone
+    ucsFixAddress
+    ucsFixOffset
+    ucsFixRelative
 End Enum
 
 Private Enum UcsImportTableEnum
@@ -209,11 +241,13 @@ Private Type UcsLinkSymbolType
     NextSymbol          As Long
 End Type
 
+'--- Extra is how many bytes the instruction has after a relative place
 Private Type UcsFixupType
     Section             As Long
     Offset              As Long
-    Kind                As Long
+    Kind                As UcsFixupEnum
     Symbol              As Long
+    Extra               As Long
 End Type
 
 Private Type UcsImportType
@@ -250,6 +284,8 @@ Private m_lImportTable              As Long
 Private m_lImportSize               As Long
 Private m_lExportTable              As Long
 Private m_lExportSize               As Long
+Private m_lExceptions               As Long
+Private m_lExceptionsSize           As Long
 Private m_sError                    As String
 '--- for a program: its stub, the resources that come first, the section that has to be the first one of its part.
 '--- A DLL has a name for its table of exports
@@ -258,6 +294,7 @@ Private m_bRuntime                  As Boolean
 Private m_sLibrary                  As String
 Private m_uStub                     As UcsBufferType
 Private m_lImageBase                As Long
+Private m_lImageBaseHigh            As Long
 Private m_lStubEnd                  As Long
 Private m_lStart                    As Long
 Private m_lHeadSection              As Long
@@ -294,6 +331,7 @@ Public Sub InitLinker()
     m_bRuntime = False
     m_sLibrary = vbNullString
     m_lImageBase = LNG_IMAGE_BASE
+    m_lImageBaseHigh = 0
     m_lStart = LNG_PAGE_SIZE
     m_lHeadSection = 0
     m_lResolved = 0
@@ -377,7 +415,7 @@ Public Function FindObjectFunction(sFile As String, sName As String) As String
     For lIdx = m_aObjects(lObject).FirstSymbol + 1 To lLast
         If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
             sSymbol = m_aSymbols(lIdx).Name
-            If sSymbol = sName Or sSymbol = "_" & sName Or Left$(sSymbol, Len(sName) + 2) = "_" & sName & "@" Then
+            If sSymbol = sName Or (Not g_bX64 And (sSymbol = "_" & sName Or Left$(sSymbol, Len(sName) + 2) = "_" & sName & "@")) Then
                 FindObjectFunction = sSymbol
                 Exit Function
             End If
@@ -427,6 +465,9 @@ Public Function ResolveObjectFiles(sText As String) As Boolean
     Do While m_lRead < m_lWaiting And LenB(m_sError) = 0
         m_lRead = m_lRead + 1
         pvReadRelocations m_aWaiting(m_lRead)
+        If m_lRead = m_lWaiting And g_bX64 Then
+            pvUseExceptions
+        End If
     Loop
     m_lResolved = m_lSymbols
     sText = m_sError
@@ -444,7 +485,12 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_uStub.Data = baStub
     m_uStub.Size = UBound(baStub) + 1
     m_lStubEnd = pvFindStubSection(".rsrc")
-    m_lImageBase = pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImageBase)
+    If g_bX64 Then
+        m_lImageBase = pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImageBase64)
+        m_lImageBaseHigh = pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImageBase64 + 4)
+    Else
+        m_lImageBase = pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImageBase)
+    End If
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
     WriteResources m_lStart, uResources.Data, uResources.Size
     m_sLibrary = sLibrary
@@ -469,9 +515,10 @@ Public Function LinkRuntime(sLibrary As String, baImage() As Byte, sText As Stri
     m_sError = vbNullString
     m_bRuntime = True
     m_sLibrary = sLibrary
-    m_lImageBase = LNG_PROGRAM_BASE
+    m_lImageBase = IIf(g_bX64, LNG_PROGRAM_BASE64, LNG_PROGRAM_BASE)
+    m_lImageBaseHigh = IIf(g_bX64, LNG_IMAGE_BASE64_HIGH, 0)
     If LenB(sLibrary) <> 0 Then
-        m_lImageBase = LNG_LIBRARY_BASE
+        m_lImageBase = IIf(g_bX64, LNG_LIBRARY_BASE64, LNG_LIBRARY_BASE)
         pvAddSymbol STR_LIBRARY_START, LNG_OBJECT_EXTRA, m_aSymbols(m_lNativeStart).Section, m_aSymbols(m_lNativeStart).Value, IMAGE_SYM_CLASS_EXTERNAL
     End If
     pvPlaceSections
@@ -501,8 +548,8 @@ Private Sub pvReadHeader(ByVal lObject As Long)
         If lMachine = 0 And lSections = &HFFFF& Then
             m_sError = "object files made with /GL or /bigobj are not supported"
             Exit Sub
-        ElseIf lMachine <> IMAGE_FILE_MACHINE_I386 Then
-            m_sError = "it is not an object file for x86"
+        ElseIf lMachine <> pvGetMachine() Then
+            m_sError = "it is not an object file for " & IIf(g_bX64, "x64", "x86")
             Exit Sub
         End If
         lTable = pvGetLong(m_aObjects(lObject).Buffer, ucsCofSymbols)
@@ -555,7 +602,9 @@ Private Sub pvReadSections(ByVal lObject As Long, ByVal lStart As Long, ByVal lC
             End If
             .IsDropped = ((.Flags And (IMAGE_SCN_LNK_INFO Or IMAGE_SCN_LNK_REMOVE Or IMAGE_SCN_MEM_DISCARDABLE)) <> 0)
         End With
-        If Left$(sName, 4) = ".tls" Then
+        If Left$(sName, 6) = ".pdata" Then
+            m_aSections(m_lSections).Part = LNG_PART_EXCEPTIONS
+        ElseIf Left$(sName, 4) = ".tls" Then
             m_sError = "thread-local variables are not supported"
         ElseIf Left$(sName, 5) = ".CRT$" Or Left$(sName, 6) = ".ctors" Then
             m_sError = "code that runs before the program starts is not supported"
@@ -607,7 +656,7 @@ Private Sub pvReadSymbols(ByVal lObject As Long, ByVal lTable As Long, ByVal lCo
                 ElseIf .Class = IMAGE_SYM_CLASS_STATIC And .Value = 0 And .Section > 0 And lSkip > 0 Then
                     m_aSections(.Section).Selection = m_aObjects(lObject).Buffer.Data(lPos + ucsCrcSymbolSize + ucsCrcAuxSelection)
                 End If
-                If Left$(.Name, 15) = "___CxxFrameHand" Or .Name = "__CxxThrowException@8" Then
+                If .Name Like "*__CxxFrameHand*" Or .Name Like "*_CxxThrowException*" Then
                     m_sError = "C++ exceptions are not supported"
                 End If
             End With
@@ -751,7 +800,7 @@ Private Function pvGetPlainName(sName As String) As String
     Dim lPos            As Long
 
     pvGetPlainName = sName
-    If Left$(sName, 1) = "_" Then
+    If Left$(sName, 1) = "_" And Not g_bX64 Then
         pvGetPlainName = Mid$(sName, 2)
         lPos = InStrRev(pvGetPlainName, "@")
         If lPos > 1 Then
@@ -796,6 +845,10 @@ End Function
 
 '--- what Visual C++ expects from its library besides ordinary functions
 Private Function pvAddHelper(sName As String) As Long
+    If g_bX64 Then
+        pvAddHelper = pvAddHelper64(sName)
+        Exit Function
+    End If
     Select Case sName
     Case "__fltused", "@feat.00"
         pvAddHelper = pvAddSymbol(sName, LNG_OBJECT_EXTRA, LNG_SECTION_ABSOLUTE, 0, IMAGE_SYM_CLASS_STATIC)
@@ -804,10 +857,32 @@ Private Function pvAddHelper(sName As String) As Long
     Case "@__security_check_cookie@4"
         '--- cmp ecx, [cookie]: jne $+3: ret: int 3
         pvAddHelper = pvAddExtraSection(sName, LNG_PART_CODE, "3B0D000000007501C3CC")
-        pvAddFixup m_aSymbols(pvAddHelper).Section, 2, IMAGE_REL_I386_DIR32, pvAddSymbol("___security_cookie", LNG_OBJECT_EXTRA, LNG_SECTION_NONE, 0, IMAGE_SYM_CLASS_EXTERNAL)
+        pvAddFixup m_aSymbols(pvAddHelper).Section, 2, ucsFixAddress, pvAddSymbol("___security_cookie", LNG_OBJECT_EXTRA, LNG_SECTION_NONE, 0, IMAGE_SYM_CLASS_EXTERNAL)
     End Select
     If pvAddHelper <> 0 Then
         pvLinkName pvAddHelper
+    End If
+End Function
+
+'--- the names have no additional underscore, and the cookie has 64 bits
+Private Function pvAddHelper64(sName As String) As Long
+    Select Case sName
+    Case "_fltused", "@feat.00"
+        pvAddHelper64 = pvAddSymbol(sName, LNG_OBJECT_EXTRA, LNG_SECTION_ABSOLUTE, 0, IMAGE_SYM_CLASS_STATIC)
+    Case "__ImageBase"
+        pvAddHelper64 = pvAddSymbol(sName, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, 0, IMAGE_SYM_CLASS_STATIC)
+    Case "__security_cookie"
+        pvAddHelper64 = pvAddExtraSection(sName, LNG_PART_DATA, "32A2DF2D992B0000")
+    Case "__security_check_cookie"
+        '--- cmp rcx, [cookie]: jne $+3: ret: int 3
+        pvAddHelper64 = pvAddExtraSection(sName, LNG_PART_CODE, "483B0D000000007501C3CC")
+        pvAddFixup m_aSymbols(pvAddHelper64).Section, 3, ucsFixRelative, pvAddSymbol("__security_cookie", LNG_OBJECT_EXTRA, LNG_SECTION_NONE, 0, IMAGE_SYM_CLASS_EXTERNAL)
+    Case "__GSHandlerCheck"
+        '--- mov eax, ExceptionContinueSearch: ret
+        pvAddHelper64 = pvAddExtraSection(sName, LNG_PART_CODE, "B801000000C3")
+    End Select
+    If pvAddHelper64 <> 0 Then
+        pvLinkName pvAddHelper64
     End If
 End Function
 
@@ -817,7 +892,7 @@ Private Function pvAddExtraSection(sName As String, ByVal lPart As Long, sBytes 
     pvAddSection LNG_OBJECT_EXTRA
     With m_aSections(m_lSections)
         .Part = lPart
-        .Align = 4
+        .Align = IIf(g_bX64 And lPart <> LNG_PART_EXCEPTIONS, LNG_DEFAULT_ALIGN, 4)
         .Size = Len(sBytes) \ 2
         '--- a start of 0 means that there is no data
         If m_aObjects(LNG_OBJECT_EXTRA).Buffer.Size = 0 Then
@@ -839,7 +914,7 @@ Private Function pvAddImportSymbol(sName As String) As Long
     Dim sLibrary        As String
 
     If sName = STR_TCC_STACK Then
-        pvAddImportSymbol = pvAddExtraSection(sName, LNG_PART_CODE, STR_TCC_STACK_CODE)
+        pvAddImportSymbol = pvAddExtraSection(sName, LNG_PART_CODE, IIf(g_bX64, STR_TCC_STACK_CODE64, STR_TCC_STACK_CODE))
         pvLinkName pvAddImportSymbol
         Exit Function
     End If
@@ -862,7 +937,11 @@ Private Function pvAddImportSymbol(sName As String) As Long
         End If
     Next
     If LenB(sLibrary) = 0 Then
-        If FindLibraryFunction("msvcrt.dll", sPlain) <> 0 Then
+        If g_bX64 And (sPlain = "__chkstk" Or sPlain = "___chkstk_ms") Then
+            '--- GCC has its own name for the same function
+            sPlain = "__chkstk"
+            sLibrary = "ntdll.dll"
+        ElseIf FindLibraryFunction("msvcrt.dll", sPlain) <> 0 Then
             sLibrary = "msvcrt.dll"
         ElseIf sPlain Like "_all*" Or sPlain Like "_aull*" Or sPlain = "_chkstk" Then
             '--- arithmetic with 64-bit integers and large local variables
@@ -896,50 +975,61 @@ End Function
 Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
     pvAddThunk = pvAddExtraSection(sName, LNG_PART_CODE, "FF2500000000")
     pvLinkName pvAddThunk
-    pvAddFixup m_aSymbols(pvAddThunk).Section, 2, IMAGE_REL_I386_DIR32, lPointer
+    pvAddFixup m_aSymbols(pvAddThunk).Section, 2, pvGetCodeKind(), lPointer
 End Function
 
 '--- the data that mdNative expects in a built file, and the code of the callbacks
 Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long, ByVal lBindings As Long, ByVal lCount As Long)
+    Dim lPlace          As Long
+    Dim lEntryData      As Long
     Dim lData           As Long
-    Dim lCode           As Long
     Dim lIdx            As Long
-    Dim sCode           As String
-    Dim lEntries        As Long
     Dim vElem           As Variant
+    Dim lEntries        As Long
+    Dim sCode           As String
+    Dim lCode           As Long
 
-    lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * (LNG_NATIVE_HEADER + cFunctions.Count + 4 * lCount) * 4, "0"))
+    lPlace = GetPointerSize()
+    lEntryData = (LNG_NATIVE_HEADER + cFunctions.Count) * lPlace
+    lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * (lEntryData + lCount * LNG_ENTRY_SIZE), "0"))
     m_lHeadSection = m_aSymbols(lData).Section
     pvUseSection m_lHeadSection
-    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * 4, cFunctions.Count
-    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * 4, lCallbacks
-    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_BINDINGS * 4, lBindings
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * lPlace, cFunctions.Count
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * lPlace, lCallbacks
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_BINDINGS * lPlace, lBindings
     If m_lNativeStart <> 0 Then
-        pvAddFixup m_lHeadSection, LNG_NATIVE_START * 4, IMAGE_REL_I386_DIR32, m_lNativeStart
+        pvAddFixup m_lHeadSection, LNG_NATIVE_START * lPlace, ucsFixAddress, m_lNativeStart
     End If
     lIdx = LNG_NATIVE_HEADER
     For Each vElem In cFunctions
-        pvAddFixup m_lHeadSection, lIdx * 4, IMAGE_REL_I386_DIR32, pvFindName(CStr(vElem))
+        pvAddFixup m_lHeadSection, lIdx * lPlace, ucsFixAddress, pvFindName(CStr(vElem))
         lIdx = lIdx + 1
     Next
     If LenB(m_sLibrary) <> 0 Then
-        pvAddLibraryCode lData
+        If g_bX64 Then
+            pvAddLibraryCode64 lData
+        Else
+            pvAddLibraryCode lData
+        End If
     End If
     If lCount = 0 Then
+        Exit Sub
+    ElseIf g_bX64 Then
+        pvAddEntryCode64 lData, lEntryData, lCount
         Exit Sub
     End If
     lEntries = lCount * LNG_ENTRY_SIZE
     sCode = String$(2 * lEntries, "0")
     For lIdx = 0 To lCount - 1
-        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = GetEntryCode((LNG_NATIVE_HEADER + cFunctions.Count) * 4 + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
+        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = GetEntryCode(lEntryData + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
     Next
     lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode(0))
-    pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * 4, IMAGE_REL_I386_DIR32, lCode
+    pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * lPlace, ucsFixAddress, lCode
     For lIdx = 0 To lCount - 1
-        pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 1, IMAGE_REL_I386_DIR32, lData
+        pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 1, ucsFixAddress, lData
     Next
     For Each vElem In Array(14, 35, 60)
-        pvAddFixup m_aSymbols(lCode).Section, lEntries + vElem, IMAGE_REL_I386_DIR32, lData
+        pvAddFixup m_aSymbols(lCode).Section, lEntries + vElem, ucsFixAddress, lData
     Next
 End Sub
 
@@ -974,10 +1064,10 @@ Private Sub pvAddLibraryCode(ByVal lData As Long)
     pvAddPlaceFixup lSection, 2, lOffset, lData
     pvAddPlaceFixup lSection, 14, 0, lGuid
     pvAddPlaceFixup lSection, 19, 0, lGuid
-    pvAddFixup lSection, 24, IMAGE_REL_I386_REL32, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport(STR_LIBRARY_START), IMAGE_SYM_CLASS_STATIC)
+    pvAddFixup lSection, 24, ucsFixRelative, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport(STR_LIBRARY_START), IMAGE_SYM_CLASS_STATIC)
     For lIdx = 0 To 3
         pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + (LNG_NATIVE_HANDLERS + lIdx) * 4, 32 + lIdx * 8
-        pvAddFixup m_lHeadSection, (LNG_NATIVE_HANDLERS + lIdx) * 4, IMAGE_REL_I386_DIR32, lCode
+        pvAddFixup m_lHeadSection, (LNG_NATIVE_HANDLERS + lIdx) * 4, ucsFixAddress, lCode
         pvAddPlaceFixup lSection, 64 + lIdx * 24 + 2, lOffset, lData
         pvAddPlaceFixup lSection, 64 + lIdx * 24 + 16, (LNG_NATIVE_HANDLERS + lIdx) * 4, lData
         pvAddSymbol CStr(Split("DllGetClassObject DllInstall DllRegisterServer DllUnregisterServer")(lIdx)), LNG_OBJECT_EXTRA, lSection, 64 + lIdx * 24, IMAGE_SYM_CLASS_EXTERNAL
@@ -986,11 +1076,124 @@ Private Sub pvAddLibraryCode(ByVal lData As Long)
     pvAddSymbol "DllCanUnloadNow", LNG_OBJECT_EXTRA, lSection, 160, IMAGE_SYM_CLASS_EXTERNAL
 End Sub
 
-'--- the address of a place in the section of the symbol
-Private Sub pvAddPlaceFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lPlace As Long, ByVal lSymbol As Long)
-    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(lSection).Start + lOffset, lPlace
-    pvAddFixup lSection, lOffset, IMAGE_REL_I386_DIR32, lSymbol
+'--- the same functions for x64. The arguments of the first call are kept in the place that its caller has for them
+Private Sub pvAddLibraryCode64(ByVal lData As Long)
+    Const LNG_START_SIZE As Long = 73
+    Const LNG_DEFAULTS  As Long = 80
+    Const LNG_JUMPS     As Long = 112
+    Const LNG_JUMP_SIZE As Long = 24
+    Const LNG_UNLOAD    As Long = 208
+    Dim sCode           As String
+    Dim lIdx            As Long
+    Dim lCode           As Long
+    Dim lSection        As Long
+    Dim lGuid           As Long
+    Dim lStarted        As Long
+
+    '--- mov [rsp+10h], rcx / mov [rsp+18h], rdx / mov [rsp+20h], r8 / sub rsp, 30h / mov [started], 1 / lea rcx, [guid]
+    sCode = "48894C2410 4889542418 4C89442420 4883EC30 C7050000000001000000 488D0D00000000"
+    '--- mov rdx, rcx / lea r8, [rsp+28h] / and qword [r8], 0 / call original / add rsp, 30h
+    sCode = sCode & "488BD1 4C8D442428 49832000 E800000000 4883C430"
+    '--- mov rcx, [rsp+10h] / mov rdx, [rsp+18h] / mov r8, [rsp+20h] / ret
+    sCode = sCode & "488B4C2410 488B542418 4C8B442420 C3 CCCCCCCCCCCCCC"
+    '--- mov eax, E_UNEXPECTED / ret, until the stub has set its own addresses
+    For lIdx = 0 To 3
+        sCode = sCode & "B8FFFF0080 C3 CCCC"
+    Next
+    '--- cmp [started], 0 / jne ready / call start / ready: jmp [handler]
+    For lIdx = 0 To 3
+        sCode = sCode & "833D0000000000 7505 E800000000 FF2500000000 CCCCCCCC"
+    Next
+    '--- mov eax, [started] / ret
+    sCode = sCode & "8B0500000000 C3"
+    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, Replace(sCode, " ", vbNullString))
+    lSection = m_aSymbols(lCode).Section
+    pvUseSection lSection
+    pvAddUnwindInfo lCode, 0, LNG_START_SIZE, "0113010013520000"
+    lGuid = pvAddExtraSection(vbNullString, LNG_PART_CONST, "0000000000000000C000000000000046")
+    lStarted = LNG_NATIVE_STARTED * GetPointerSize()
+    pvAddPlaceFixup lSection, 21, lStarted, lData, Extra:=4
+    pvAddPlaceFixup lSection, 32, 0, lGuid
+    pvAddFixup lSection, 49, ucsFixRelative, pvAddSymbol(vbNullString, LNG_OBJECT_EXTRA, LNG_SECTION_STUB, pvFindStubExport(STR_LIBRARY_START), IMAGE_SYM_CLASS_STATIC)
+    For lIdx = 0 To 3
+        pvAddPlaceFixup m_lHeadSection, (LNG_NATIVE_HANDLERS + lIdx) * GetPointerSize(), LNG_DEFAULTS + lIdx * 8, lCode, Kind:=ucsFixAddress
+        pvAddPlaceFixup lSection, LNG_JUMPS + lIdx * LNG_JUMP_SIZE + 2, lStarted, lData, Extra:=1
+        pvAddPlaceFixup lSection, LNG_JUMPS + lIdx * LNG_JUMP_SIZE + 10, 0, lCode
+        pvAddPlaceFixup lSection, LNG_JUMPS + lIdx * LNG_JUMP_SIZE + 16, (LNG_NATIVE_HANDLERS + lIdx) * GetPointerSize(), lData
+        pvAddSymbol CStr(Split("DllGetClassObject DllInstall DllRegisterServer DllUnregisterServer")(lIdx)), LNG_OBJECT_EXTRA, lSection, LNG_JUMPS + lIdx * LNG_JUMP_SIZE, IMAGE_SYM_CLASS_EXTERNAL
+    Next
+    pvAddPlaceFixup lSection, LNG_UNLOAD + 2, lStarted, lData
+    pvAddSymbol "DllCanUnloadNow", LNG_OBJECT_EXTRA, lSection, LNG_UNLOAD, IMAGE_SYM_CLASS_EXTERNAL
 End Sub
+
+'--- the code of the callbacks for x64. mdVm.HandleCallback gets the place where the caller has its arguments, with the
+'--- real ones 56 bytes before it
+Private Sub pvAddEntryCode64(ByVal lData As Long, ByVal lEntryData As Long, ByVal lCount As Long)
+    Const LNG_COMMON_SIZE As Long = 116
+    Dim lEntries        As Long
+    Dim sCode           As String
+    Dim lIdx            As Long
+    Dim lCode           As Long
+    Dim lSection        As Long
+    Dim lStart          As Long
+
+    lEntries = lCount * LNG_ENTRY_SIZE
+    sCode = String$(2 * lEntries, "0")
+    For lIdx = 0 To lCount - 1
+        '--- lea rax, [data] / jmp common
+        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = "488D0500000000E900000000CCCCCCCC"
+    Next
+    '--- mov [rsp+8], rcx / mov [rsp+10h], rdx / mov [rsp+18h], r8 / mov [rsp+20h], r9 / sub rsp, 58h
+    sCode = sCode & "48894C2408 4889542410 4C89442418 4C894C2420 4883EC58"
+    '--- mov qword [rsp+20h], 0 / mov ecx, gs:[48h] / cmp ecx, [thread] / jne refused
+    sCode = sCode & "48C744242000000000 658B0C2548000000 3B0D00000000 753A"
+    '--- movsd [rsp+28h], xmm0 / movsd [rsp+30h], xmm1 / movsd [rsp+38h], xmm2 / movsd [rsp+40h], xmm3
+    sCode = sCode & "F20F11442428 F20F114C2430 F20F11542438 F20F115C2440"
+    '--- mov ecx, [rax] / lea rdx, [rsp+60h] / lea r8, [rsp+20h] / call [entry]
+    sCode = sCode & "8B08 488D542460 4C8D442420 FF1500000000"
+    '--- done: mov rax, [rsp+20h] / movsd xmm0, [rsp+20h] / add rsp, 58h / ret
+    sCode = sCode & "488B442420 F20F10442420 4883C458 C3"
+    '--- refused: lock inc [counter] / jmp done
+    sCode = sCode & "F0FF0500000000 EBE7"
+    lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, Replace(sCode, " ", vbNullString))
+    lSection = m_aSymbols(lCode).Section
+    lStart = m_aSections(lSection).Start
+    pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * GetPointerSize(), ucsFixAddress, lCode
+    pvAddUnwindInfo lCode, lEntries, LNG_COMMON_SIZE, "0118010018A20000"
+    For lIdx = 0 To lCount - 1
+        pvAddPlaceFixup lSection, lIdx * LNG_ENTRY_SIZE + 3, lEntryData + lIdx * LNG_ENTRY_SIZE, lData
+        pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, lStart + lIdx * LNG_ENTRY_SIZE + 8, lEntries - lIdx * LNG_ENTRY_SIZE - 12
+    Next
+    pvAddPlaceFixup lSection, lEntries + 43, LNG_NATIVE_THREAD * GetPointerSize(), lData
+    pvAddPlaceFixup lSection, lEntries + 87, LNG_NATIVE_ENTRY * GetPointerSize(), lData
+    pvAddPlaceFixup lSection, lEntries + 110, LNG_NATIVE_REFUSED * GetPointerSize(), lData
+End Sub
+
+'--- what Windows needs to find the caller of a function that moves the stack
+Private Sub pvAddUnwindInfo(ByVal lCode As Long, ByVal lOffset As Long, ByVal lSize As Long, sInfo As String)
+    Dim lTable          As Long
+
+    lTable = m_aSymbols(pvAddExtraSection(vbNullString, LNG_PART_EXCEPTIONS, String$(2 * LNG_EXCEPTION_SIZE, "0"))).Section
+    pvUseSection lTable
+    pvAddPlaceFixup lTable, 0, lOffset, lCode, Kind:=ucsFixOffset
+    pvAddPlaceFixup lTable, 4, lOffset + lSize, lCode, Kind:=ucsFixOffset
+    pvAddPlaceFixup lTable, 8, 0, pvAddExtraSection(vbNullString, LNG_PART_CONST, sInfo), Kind:=ucsFixOffset
+End Sub
+
+'--- the address of a place in the section of the symbol
+Private Sub pvAddPlaceFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lPlace As Long, ByVal lSymbol As Long, Optional ByVal Kind As UcsFixupEnum, Optional ByVal Extra As Long)
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(lSection).Start + lOffset, lPlace
+    pvAddFixup lSection, lOffset, IIf(Kind = ucsFixNone, pvGetCodeKind(), Kind), lSymbol, Extra:=Extra
+End Sub
+
+'--- how instructions have the addresses of data
+Private Function pvGetCodeKind() As UcsFixupEnum
+    pvGetCodeKind = IIf(g_bX64, ucsFixRelative, ucsFixAddress)
+End Function
+
+Private Function pvGetMachine() As Long
+    pvGetMachine = IIf(g_bX64, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386)
+End Function
 
 '--- sections that are needed
 
@@ -1006,11 +1209,34 @@ Private Sub pvUseSection(ByVal lSection As Long)
     m_aWaiting(m_lWaiting) = lSection
 End Sub
 
+'--- nothing refers to the entries for exceptions, they are needed together with their functions
+Private Sub pvUseExceptions()
+    Dim lIdx            As Long
+    Dim lSymbol         As Long
+
+    For lIdx = 1 To m_lSections
+        With m_aSections(lIdx)
+            If .Part = LNG_PART_EXCEPTIONS And Not .IsUsed And .RelocCount > 0 Then
+                lSymbol = m_aObjects(.Object).FirstSymbol + pvGetLong(m_aObjects(.Object).Buffer, .RelocStart + ucsCrcRelocSymbol) + 1
+                If lSymbol > 0 And lSymbol <= m_lSymbols Then
+                    If m_aSymbols(lSymbol).Section > 0 Then
+                        If m_aSections(m_aSymbols(lSymbol).Section).IsUsed Then
+                            pvUseSection lIdx
+                        End If
+                    End If
+                End If
+            End If
+        End With
+    Next
+End Sub
+
 Private Sub pvReadRelocations(ByVal lSection As Long)
     Dim lIdx            As Long
     Dim lPos            As Long
     Dim lObject         As Long
     Dim lSymbol         As Long
+    Dim lExtra          As Long
+    Dim eKind           As UcsFixupEnum
 
     lObject = m_aSections(lSection).Object
     lPos = m_aSections(lSection).RelocStart
@@ -1020,7 +1246,10 @@ Private Sub pvReadRelocations(ByVal lSection As Long)
             m_sError = pvGetFileName(m_aObjects(lObject).File) & ": the file is damaged"
             Exit Sub
         End If
-        pvAddFixup lSection, pvGetLong(m_aObjects(lObject).Buffer, lPos), pvGetWord(m_aObjects(lObject).Buffer, lPos + ucsCrcRelocKind), lSymbol
+        eKind = pvGetFixupKind(pvGetWord(m_aObjects(lObject).Buffer, lPos + ucsCrcRelocKind), lExtra)
+        If eKind <> ucsFixNone Then
+            pvAddFixup lSection, pvGetLong(m_aObjects(lObject).Buffer, lPos), eKind, lSymbol, Extra:=lExtra
+        End If
         If LenB(m_sError) <> 0 Then
             m_sError = pvGetFileName(m_aObjects(lObject).File) & ": " & m_sError
             Exit Sub
@@ -1029,12 +1258,42 @@ Private Sub pvReadRelocations(ByVal lSection As Long)
     Next
 End Sub
 
-Private Sub pvAddFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lKind As Long, ByVal lSymbol As Long)
+'--- only debug information uses the number of a section and the offsets in it
+Private Function pvGetFixupKind(ByVal lReloc As Long, lExtra As Long) As UcsFixupEnum
+    lExtra = 0
+    If g_bX64 Then
+        Select Case lReloc
+        Case IMAGE_REL_AMD64_ADDR64
+            pvGetFixupKind = ucsFixAddress
+        Case IMAGE_REL_AMD64_ADDR32NB
+            pvGetFixupKind = ucsFixOffset
+        Case IMAGE_REL_AMD64_REL32 To IMAGE_REL_AMD64_REL32_5
+            pvGetFixupKind = ucsFixRelative
+            lExtra = lReloc - IMAGE_REL_AMD64_REL32
+        Case IMAGE_REL_AMD64_ABSOLUTE, IMAGE_REL_AMD64_SECTION, IMAGE_REL_AMD64_SECREL
+            pvGetFixupKind = ucsFixNone
+        Case Else
+            m_sError = "relocation " & lReloc & " is not supported"
+        End Select
+    Else
+        Select Case lReloc
+        Case IMAGE_REL_I386_DIR32
+            pvGetFixupKind = ucsFixAddress
+        Case IMAGE_REL_I386_DIR32NB
+            pvGetFixupKind = ucsFixOffset
+        Case IMAGE_REL_I386_REL32
+            pvGetFixupKind = ucsFixRelative
+        Case IMAGE_REL_I386_ABSOLUTE, IMAGE_REL_I386_SECTION, IMAGE_REL_I386_SECREL
+            pvGetFixupKind = ucsFixNone
+        Case Else
+            m_sError = "relocation " & lReloc & " is not supported"
+        End Select
+    End If
+End Function
+
+Private Sub pvAddFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal eKind As UcsFixupEnum, ByVal lSymbol As Long, Optional ByVal Extra As Long)
     Dim lTarget         As Long
 
-    If lKind = IMAGE_REL_I386_ABSOLUTE Then
-        Exit Sub
-    End If
     lTarget = pvResolveSymbol(lSymbol)
     If lTarget = 0 Then
         Exit Sub
@@ -1046,8 +1305,9 @@ Private Sub pvAddFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal lKin
     With m_aFixups(m_lFixups)
         .Section = lSection
         .Offset = lOffset
-        .Kind = lKind
+        .Kind = eKind
         .Symbol = lTarget
+        .Extra = Extra
     End With
     If m_aSymbols(lTarget).Section > 0 Then
         pvUseSection m_aSymbols(lTarget).Section
@@ -1068,6 +1328,7 @@ Private Sub pvPlaceSections()
     pvFinishPart LNG_PART_CODE
     m_aParts(LNG_PART_CONST).Address = pvAlign(m_lStart + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_CONST, Uninitialized:=False
+    pvPlaceExceptions
     If Not m_bProgram And Not m_bRuntime Then
         pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
@@ -1125,6 +1386,75 @@ Private Sub pvPlaceSection(ByVal lSection As Long, ByVal lPart As Long, ByVal bU
         End If
     End With
 End Sub
+
+'--- one table of all functions after the constants, with the ones of the stub first
+Private Sub pvPlaceExceptions()
+    Dim lIdx            As Long
+    Dim lStub           As Long
+
+    m_lExceptions = 0
+    m_lExceptionsSize = 0
+    For lIdx = 1 To m_lSections
+        If m_aSections(lIdx).Part = LNG_PART_EXCEPTIONS And m_aSections(lIdx).IsUsed Then
+            If m_lExceptions = 0 Then
+                pvAlignBuffer m_aParts(LNG_PART_CONST).Buffer, 4
+                m_lExceptions = m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Buffer.Size
+                If m_bProgram Then
+                    lStub = pvGetStubHeader() + LNG_DIRECTORIES64
+                    If pvGetLong(m_uStub, lStub + ucsPehExceptionsSize) > 0 Then
+                        pvAddData m_aParts(LNG_PART_CONST).Buffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, lStub + ucsPehExceptions)), pvGetLong(m_uStub, lStub + ucsPehExceptionsSize)
+                    End If
+                End If
+            End If
+            m_aSections(lIdx).Part = LNG_PART_CONST
+            pvPlaceSection lIdx, LNG_PART_CONST, bUninitialized:=False
+        End If
+    Next
+    If m_lExceptions <> 0 Then
+        m_lExceptionsSize = m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Buffer.Size - m_lExceptions
+    End If
+End Sub
+
+'--- Windows looks for a function with a binary search. They are almost in order
+Private Sub pvSortExceptions()
+    Dim lStart          As Long
+    Dim lCount          As Long
+    Dim aEntries()      As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+    Dim lKdx            As Long
+    Dim aEntry(0 To 2)  As Long
+
+    lCount = m_lExceptionsSize \ LNG_EXCEPTION_SIZE
+    If lCount = 0 Then
+        Exit Sub
+    End If
+    lStart = m_lExceptions - m_aParts(LNG_PART_CONST).Address
+    ReDim aEntries(0 To lCount * 3 - 1) As Long
+    Call CopyMemory(VarPtr(aEntries(0)), VarPtr(m_aParts(LNG_PART_CONST).Buffer.Data(lStart)), m_lExceptionsSize)
+    For lIdx = 1 To lCount - 1
+        If aEntries(lIdx * 3) < aEntries(lIdx * 3 - 3) Then
+            For lKdx = 0 To 2
+                aEntry(lKdx) = aEntries(lIdx * 3 + lKdx)
+            Next
+            lJdx = lIdx
+            Do While lJdx > 0
+                If aEntries(lJdx * 3 - 3) <= aEntry(0) Then
+                    Exit Do
+                End If
+                For lKdx = 0 To 2
+                    aEntries(lJdx * 3 + lKdx) = aEntries(lJdx * 3 - 3 + lKdx)
+                Next
+                lJdx = lJdx - 1
+            Loop
+            For lKdx = 0 To 2
+                aEntries(lJdx * 3 + lKdx) = aEntry(lKdx)
+            Next
+        End If
+    Next
+    Call CopyMemory(VarPtr(m_aParts(LNG_PART_CONST).Buffer.Data(lStart)), VarPtr(aEntries(0)), m_lExceptionsSize)
+End Sub
+
 Private Sub pvFinishPart(ByVal lPart As Long)
     m_aParts(lPart).Size = m_aParts(lPart).Buffer.Size
 End Sub
@@ -1157,29 +1487,29 @@ Private Sub pvApplyFixups()
         lValue = pvGetLong(m_aParts(lPart).Buffer, lPos)
         lTarget = pvGetSymbolAddress(m_aFixups(lIdx).Symbol)
         Select Case m_aFixups(lIdx).Kind
-        Case IMAGE_REL_I386_DIR32
+        Case ucsFixAddress
             If m_aSymbols(m_aFixups(lIdx).Symbol).Section = LNG_SECTION_ABSOLUTE Then
                 pvSetLong m_aParts(lPart).Buffer, lPos, lValue + m_aSymbols(m_aFixups(lIdx).Symbol).Value
             Else
                 pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget + m_lImageBase
+                If g_bX64 Then
+                    pvSetLong m_aParts(lPart).Buffer, lPos + 4, m_lImageBaseHigh
+                End If
                 aPlaces(lPlaces) = m_aParts(lPart).Address + lPos
                 lPlaces = lPlaces + 1
             End If
-        Case IMAGE_REL_I386_DIR32NB
+        Case ucsFixOffset
             pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget
-        Case IMAGE_REL_I386_REL32
-            pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget - (m_aParts(lPart).Address + lPos + 4)
-        Case IMAGE_REL_I386_SECTION, IMAGE_REL_I386_SECREL
-            '--- only debug information uses them
-        Case Else
-            m_sError = pvGetFileName(m_aObjects(m_aSections(m_aFixups(lIdx).Section).Object).File) & ": relocation " & m_aFixups(lIdx).Kind & " is not supported"
+        Case ucsFixRelative
+            pvSetLong m_aParts(lPart).Buffer, lPos, lValue + lTarget - (m_aParts(lPart).Address + lPos + 4 + m_aFixups(lIdx).Extra)
         End Select
     Next
+    pvSortExceptions
     If Not m_bProgram Then
         pvAddRelocations aPlaces, lPlaces
-    ElseIf pvGetLong(m_uStub, pvGetStubHeader() + ucsPehRelocations) <> 0 Then
+    ElseIf pvGetLong(m_uStub, pvGetStubDirectory(ucsPehRelocations)) <> 0 Then
         '--- the ones of the stub, then those of the new sections
-        pvAddData m_aParts(LNG_PART_RELOC).Buffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + ucsPehRelocations)), pvGetLong(m_uStub, pvGetStubHeader() + ucsPehRelocationsSize)
+        pvAddData m_aParts(LNG_PART_RELOC).Buffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubDirectory(ucsPehRelocations))), pvGetLong(m_uStub, pvGetStubDirectory(ucsPehRelocationsSize))
         pvAddRelocations aPlaces, lPlaces
     End If
 End Sub
@@ -1210,7 +1540,7 @@ Private Sub pvAddRelocations(aPlaces() As Long, ByVal lCount As Long)
                 pvAddLong .Buffer, 0
                 lIdx = aFirst(lPage)
                 Do While lIdx <> 0
-                    pvAddWord .Buffer, LNG_HIGHLOW + (aPlaces(lIdx - 1) And (LNG_PAGE_SIZE - 1))
+                    pvAddWord .Buffer, IIf(g_bX64, LNG_DIR64, LNG_HIGHLOW) + (aPlaces(lIdx - 1) And (LNG_PAGE_SIZE - 1))
                     lIdx = aNext(lIdx)
                 Loop
                 pvAlignBuffer .Buffer, 4
@@ -1236,7 +1566,9 @@ Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     Dim lCount          As Long
     Dim lNames          As Long
     Dim lOld            As Long
+    Dim lPlace          As Long
 
+    lPlace = GetPointerSize()
     m_lImportTable = 0
     If m_lImports = 0 Then
         Exit Sub
@@ -1253,7 +1585,7 @@ Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
     If m_bProgram Then
         '--- the ones of the stub stay first
         lOld = pvCountStubImports()
-        pvAddData uBuffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImports)), lOld * ucsImtSize
+        pvAddData uBuffer, m_uStub, pvFindStubPlace(pvGetLong(m_uStub, pvGetStubDirectory(ucsPehImports))), lOld * ucsImtSize
         lTable = uBuffer.Size
     End If
     m_lImportSize = (lOld + cLibraries.Count + 1) * ucsImtSize
@@ -1266,21 +1598,22 @@ Private Sub pvAddImportTable(uBuffer As UcsBufferType, ByVal lBase As Long)
             End If
         Next
         '--- two equal lists of names, the loader puts addresses in the second one
+        pvAlignBuffer uBuffer, lPlace
         lNames = uBuffer.Size
-        pvAddZeros uBuffer, 2 * (lCount + 1) * 4
+        pvAddZeros uBuffer, 2 * (lCount + 1) * lPlace
         pvSetLong uBuffer, lTable, lBase + lNames
         pvSetLong uBuffer, lTable + ucsImtName, lBase + uBuffer.Size
-        pvSetLong uBuffer, lTable + ucsImtAddresses, lBase + lNames + (lCount + 1) * 4
+        pvSetLong uBuffer, lTable + ucsImtAddresses, lBase + lNames + (lCount + 1) * lPlace
         pvAddText uBuffer, CStr(vElem)
         For lIdx = 1 To m_lImports
             If StrComp(m_aImports(lIdx).Library, vElem, vbTextCompare) = 0 Then
                 pvAlignBuffer uBuffer, 2
                 pvSetLong uBuffer, lNames, lBase + uBuffer.Size
-                pvSetLong uBuffer, lNames + (lCount + 1) * 4, lBase + uBuffer.Size
-                m_aImports(lIdx).Address = lBase + lNames + (lCount + 1) * 4
+                pvSetLong uBuffer, lNames + (lCount + 1) * lPlace, lBase + uBuffer.Size
+                m_aImports(lIdx).Address = lBase + lNames + (lCount + 1) * lPlace
                 pvAddWord uBuffer, 0
                 pvAddText uBuffer, m_aImports(lIdx).Name
-                lNames = lNames + 4
+                lNames = lNames + lPlace
             End If
         Next
         pvAlignBuffer uBuffer, 4
@@ -1378,37 +1711,45 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvAddZeros uImage, LNG_DOS_NEW_HEADER - 2
     pvAddLong uImage, LNG_DOS_SIZE
     pvAddLong uImage, IMAGE_NT_SIGNATURE
-    pvAddWord uImage, IMAGE_FILE_MACHINE_I386
+    pvAddWord uImage, pvGetMachine()
     pvAddWord uImage, lCount
     pvAddZeros uImage, ucsCofOptionalSize - 4
-    pvAddWord uImage, IMAGE_SIZEOF_OPTIONAL_HEADER
-    pvAddWord uImage, IMAGE_FILE_EXECUTABLE_IMAGE Or IMAGE_FILE_32BIT_MACHINE Or IIf(bProgram, 0, IMAGE_FILE_DLL)
+    pvAddWord uImage, IIf(g_bX64, IMAGE_SIZEOF_OPTIONAL_HEADER64, IMAGE_SIZEOF_OPTIONAL_HEADER)
+    pvAddWord uImage, IMAGE_FILE_EXECUTABLE_IMAGE Or IIf(g_bX64, IMAGE_FILE_LARGE_ADDRESS_AWARE, IMAGE_FILE_32BIT_MACHINE) Or IIf(bProgram, 0, IMAGE_FILE_DLL)
     '--- the optional header
-    pvAddWord uImage, IMAGE_NT_OPTIONAL_HDR_MAGIC
+    pvAddWord uImage, IIf(g_bX64, IMAGE_NT_OPTIONAL_HDR64_MAGIC, IMAGE_NT_OPTIONAL_HDR_MAGIC)
     pvAddWord uImage, LNG_LINKER_VERSION
     pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CODE).Size, LNG_FILE_ALIGN)
     pvAddLong uImage, pvAlign(m_aParts(LNG_PART_CONST).Size, LNG_FILE_ALIGN) + pvAlign(m_aParts(LNG_PART_DATA).Size, LNG_FILE_ALIGN)
     pvAddZeros uImage, 4
     pvAddLong uImage, lEntry
     pvAddLong uImage, m_aParts(LNG_PART_CODE).Address
-    pvAddLong uImage, m_aParts(LNG_PART_CONST).Address
-    pvAddLong uImage, m_lImageBase
+    If g_bX64 Then
+        pvAddLong uImage, m_lImageBase
+        pvAddLong uImage, m_lImageBaseHigh
+    Else
+        pvAddLong uImage, m_aParts(LNG_PART_CONST).Address
+        pvAddLong uImage, m_lImageBase
+    End If
     pvAddLong uImage, LNG_PAGE_SIZE
     pvAddLong uImage, LNG_FILE_ALIGN
-    pvAddLong uImage, LNG_WINDOWS_VERSION
+    pvAddLong uImage, IIf(g_bX64, LNG_WINDOWS_VERSION64, LNG_WINDOWS_VERSION)
     pvAddLong uImage, 0
-    pvAddLong uImage, LNG_WINDOWS_VERSION
+    pvAddLong uImage, IIf(g_bX64, LNG_WINDOWS_VERSION64, LNG_WINDOWS_VERSION)
     pvAddLong uImage, 0
     pvAddLong uImage, pvAlign(m_aParts(LNG_PART_RELOC).Address + m_aParts(LNG_PART_RELOC).Size, LNG_PAGE_SIZE)
     pvAddLong uImage, LNG_HEADER_SIZE
     pvAddLong uImage, 0
     '--- a program with windows that can be loaded anywhere, its data is not executable
     pvAddWord uImage, IMAGE_SUBSYSTEM_WINDOWS_GUI
-    pvAddWord uImage, IMAGE_DLL_DYNAMIC_BASE Or IMAGE_DLL_NX_COMPAT
-    pvAddLong uImage, LNG_STACK_RESERVE
-    pvAddLong uImage, LNG_STACK_COMMIT
-    pvAddLong uImage, LNG_STACK_RESERVE
-    pvAddLong uImage, LNG_STACK_COMMIT
+    pvAddWord uImage, IMAGE_DLL_DYNAMIC_BASE Or IMAGE_DLL_NX_COMPAT Or IIf(g_bX64, IMAGE_DLL_HIGH_ENTROPY_VA, 0)
+    For lIdx = 0 To 3
+        '--- the stack, then the heap
+        pvAddLong uImage, IIf((lIdx And 1) = 0, LNG_STACK_RESERVE, LNG_STACK_COMMIT)
+        If g_bX64 Then
+            pvAddLong uImage, 0
+        End If
+    Next
     pvAddLong uImage, 0
     pvAddLong uImage, IMAGE_NUMBEROF_DIRECTORY_ENTRIES
     '--- data directories: exports, imports and relocations
@@ -1424,6 +1765,8 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvSetLong uImage, lStart + ucsPehResourcesSize, m_aParts(LNG_PART_RESOURCE).Size
     pvSetLong uImage, lStart + ucsPehRelocations, m_aParts(LNG_PART_RELOC).Address
     pvSetLong uImage, lStart + ucsPehRelocationsSize, m_aParts(LNG_PART_RELOC).Size
+    pvSetLong uImage, lStart + ucsPehExceptions, m_lExceptions
+    pvSetLong uImage, lStart + ucsPehExceptionsSize, m_lExceptionsSize
     '--- sections
     lStart = LNG_HEADER_SIZE
     pvAddSectionHeader uImage, ".text", LNG_PART_CODE, IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE Or IMAGE_SCN_MEM_READ, lStart
@@ -1459,11 +1802,13 @@ End Sub
 '--- the stub up to its resources, then the new sections
 Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boolean, uImage As UcsBufferType)
     Dim lHeader         As Long
+    Dim lDirectories    As Long
     Dim lIdx            As Long
     Dim vElem           As Variant
     Dim lPlace          As Long
 
     lHeader = pvGetStubHeader()
+    lDirectories = lHeader + IIf(g_bX64, LNG_DIRECTORIES64, 0)
     pvAddData uImage, m_uStub, 0, pvGetLong(m_uStub, m_lStubEnd + ucsShdRawStart)
     lPlace = m_lStubEnd
     '--- the headers that the stub has after this one are cleared
@@ -1471,8 +1816,8 @@ Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boole
         uImage.Data(lIdx) = 0
     Next
     pvAddProgramSection uImage, lPlace, ".rsrc", uResources, pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress), uResources.Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ
-    pvSetLong uImage, lHeader + ucsPehResources, pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
-    pvSetLong uImage, lHeader + ucsPehResourcesSize, uResources.Size
+    pvSetLong uImage, lDirectories + ucsPehResources, pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
+    pvSetLong uImage, lDirectories + ucsPehResourcesSize, uResources.Size
     For Each vElem In Array(LNG_PART_CODE, LNG_PART_CONST, LNG_PART_DATA)
         If m_aParts(vElem).Size > 0 Then
             Select Case vElem
@@ -1486,22 +1831,26 @@ Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boole
         End If
     Next
     If m_lImportTable <> 0 Then
-        pvSetLong uImage, lHeader + ucsPehImports, m_lImportTable
-        pvSetLong uImage, lHeader + ucsPehImportsSize, m_lImportSize
+        pvSetLong uImage, lDirectories + ucsPehImports, m_lImportTable
+        pvSetLong uImage, lDirectories + ucsPehImportsSize, m_lImportSize
     End If
     If m_aParts(LNG_PART_RELOC).Size > 0 Then
         pvAddProgramSection uImage, lPlace, ".reloc", m_aParts(LNG_PART_RELOC).Buffer, m_aParts(LNG_PART_RELOC).Address, m_aParts(LNG_PART_RELOC).Size, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_DISCARDABLE
-        pvSetLong uImage, lHeader + ucsPehRelocations, m_aParts(LNG_PART_RELOC).Address
-        pvSetLong uImage, lHeader + ucsPehRelocationsSize, m_aParts(LNG_PART_RELOC).Size
+        pvSetLong uImage, lDirectories + ucsPehRelocations, m_aParts(LNG_PART_RELOC).Address
+        pvSetLong uImage, lDirectories + ucsPehRelocationsSize, m_aParts(LNG_PART_RELOC).Size
     End If
     If LenB(m_sLibrary) <> 0 Then
-        pvSetLong uImage, lHeader + ucsPehExports, m_lExportTable
-        pvSetLong uImage, lHeader + ucsPehExportsSize, m_lExportSize
+        pvSetLong uImage, lDirectories + ucsPehExports, m_lExportTable
+        pvSetLong uImage, lDirectories + ucsPehExportsSize, m_lExportSize
         bWindowed = True
     End If
+    If m_lExceptions <> 0 Then
+        pvSetLong uImage, lDirectories + ucsPehExceptions, m_lExceptions
+        pvSetLong uImage, lDirectories + ucsPehExceptionsSize, m_lExceptionsSize
+    End If
     '--- the times of the DLLs on the computer where the stub was made
-    pvSetLong uImage, lHeader + ucsPehBoundImports, 0
-    pvSetLong uImage, lHeader + ucsPehBoundImportsSize, 0
+    pvSetLong uImage, lDirectories + ucsPehBoundImports, 0
+    pvSetLong uImage, lDirectories + ucsPehBoundImportsSize, 0
     uImage.Data(lHeader + ucsPehSubsystem) = IIf(bWindowed, IMAGE_SUBSYSTEM_WINDOWS_GUI, IMAGE_SUBSYSTEM_WINDOWS_CUI)
     If m_lNativeStart <> 0 Then
         '--- compiled code keeps its calls on the stack of the thread
@@ -1582,7 +1931,7 @@ Private Function pvFindStubExport(sName As String) As Long
     Dim lIdx            As Long
     Dim lOrdinal        As Long
 
-    lTable = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + ucsPehExports))
+    lTable = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubDirectory(ucsPehExports)))
     lNames = pvFindStubPlace(pvGetLong(m_uStub, lTable + ucsExtNames))
     For lIdx = 0 To pvGetLong(m_uStub, lTable + ucsExtNameCount) - 1
         If pvGetText(m_uStub, pvFindStubPlace(pvGetLong(m_uStub, lNames + lIdx * 4)), Len(sName) + 1) = sName Then
@@ -1593,10 +1942,15 @@ Private Function pvFindStubExport(sName As String) As Long
     Next
 End Function
 
+'--- where a data directory has its address or its size
+Private Function pvGetStubDirectory(ByVal ePlace As UcsProgramHeaderEnum) As Long
+    pvGetStubDirectory = pvGetStubHeader() + ePlace + IIf(g_bX64, LNG_DIRECTORIES64, 0)
+End Function
+
 Private Function pvCountStubImports() As Long
     Dim lPlace          As Long
 
-    lPlace = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubHeader() + ucsPehImports))
+    lPlace = pvFindStubPlace(pvGetLong(m_uStub, pvGetStubDirectory(ucsPehImports)))
     Do While pvGetLong(m_uStub, lPlace + ucsImtName) <> 0
         pvCountStubImports = pvCountStubImports + 1
         lPlace = lPlace + ucsImtSize

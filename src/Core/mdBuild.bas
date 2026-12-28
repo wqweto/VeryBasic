@@ -24,6 +24,7 @@ Public Type UcsBuildOptions
     IsUnchecked         As Boolean
     IsRuntime           As Boolean
     IsUncompressed      As Boolean
+    IsX64               As Boolean
     Compiler            As String
     CodeFile            As String
 End Type
@@ -43,6 +44,8 @@ Private Declare Sub MD5Update Lib "advapi32" (ByVal lpContext As LongPtr, ByVal 
 Private Const STR_PROGRAM_STUB          As String = "stub.exe"
 Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
 Private Const STR_LIBRARY_STUB          As String = "stub.dll"
+Private Const STR_PROGRAM_STUB64        As String = "stub-x64.exe"
+Private Const STR_LIBRARY_STUB64        As String = "stub-x64.dll"
 Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be beside veb.exe"
@@ -84,7 +87,11 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     oCompiler.frGetProgram uPackage.Program
     sSource = GetFullPath(uPackage.Program.Files(1))
     sExtension = IIf(uOptions.IsLibrary, STR_LIBRARY_EXTENSION, STR_PROGRAM_EXTENSION)
-    sStub = IIf(uOptions.IsLibrary, STR_LIBRARY_STUB, STR_PROGRAM_STUB)
+    If uOptions.IsX64 Then
+        sStub = IIf(uOptions.IsLibrary, STR_LIBRARY_STUB64, STR_PROGRAM_STUB64)
+    Else
+        sStub = IIf(uOptions.IsLibrary, STR_LIBRARY_STUB, STR_PROGRAM_STUB)
+    End If
     sOutput = uOptions.Output
     If LenB(sOutput) = 0 Then
         sOutput = ReplaceExtension(sSource, sExtension)
@@ -210,7 +217,7 @@ Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOpt
         AddKnownFunction "kernel32", "GetProcAddress"
         AddKnownFunction "kernel32", "LoadLibraryA"
     End If
-    If CompileCode(baCode, uOptions.Compiler, sObject, sText) Then
+    If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
         pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
         DeleteTemporaryFile sObject
         If Not pvCompileNative Then

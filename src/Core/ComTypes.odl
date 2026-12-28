@@ -330,9 +330,9 @@ library ComTypes
         HRESULT CreateInstance([in] IUnknown *pUnkOuter, [in] UUID *riid, [out, retval] IUnknown **ppvObj);
         HRESULT GetMops([in] long memid, [out, retval] BSTR *pBstrMops);
         long GetContainingTypeLib([out] ITypeLib **ppTLib, [out] long *pIndex);
-        HRESULT ReleaseTypeAttr([in] LONG_PTR pTypeAttr);
-        HRESULT ReleaseFuncDesc([in] LONG_PTR pFuncDesc);
-        HRESULT ReleaseVarDesc([in] LONG_PTR pVarDesc);
+        void ReleaseTypeAttr([in] LONG_PTR pTypeAttr);
+        void ReleaseFuncDesc([in] LONG_PTR pFuncDesc);
+        void ReleaseVarDesc([in] LONG_PTR pVarDesc);
     }
 
     [odl, uuid(00020402-0000-0000-C000-000000000046)]

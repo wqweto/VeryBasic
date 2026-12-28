@@ -2468,7 +2468,7 @@ Private Function pvCountBytes(ByVal eType As UcsDataTypeEnum) As Long
     Case ucsKndFixedString
         pvCountBytes = g_uOutput.Types(eType).Length
     Case ucsKndArray
-        pvCountBytes = 4
+        pvCountBytes = GetPointerSize()
         If g_uOutput.Types(eType).DimCount > 0 Then
             pvCountBytes = CountElements(g_uOutput.Types, eType) * pvCountBytes(GetElement(eType))
         End If

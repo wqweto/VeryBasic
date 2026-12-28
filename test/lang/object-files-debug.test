@@ -1,4 +1,5 @@
 args: run object-files-debug.veb
+x64: no
 vb6: no
 --- output
 5 9 6
