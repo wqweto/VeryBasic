@@ -1083,7 +1083,7 @@ Private Function pvIsDirectCall(sText As String) As Boolean
     Dim aParts()        As String
 
     aParts = Split(sText, "|")
-    If Not aParts(1) Like "*[VPE]*" And InStr(aParts(0), "M") = 0 Then
+    If Not aParts(1) Like "*[VPE]*" And Not aParts(0) Like "*[MH]*" Then
         pvIsDirectCall = (InStr(aParts(0), "A") = 0 Or Not aParts(1) Like "*[TU]*")
     End If
 End Function

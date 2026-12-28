@@ -1,7 +1,7 @@
 Type=Exe
 Form=fShop.frm
 Module=mdOrder; mdOrder.bas
-Object={248DD890-BB45-11CF-9ABC-0080C7E7B78D}#1.0#0; mswinsck.ocx
+Object={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}#1.1#0; ieframe.dll
 ResFile32="shop.res"
 Startup="fShop"
 Title="Shop"

@@ -1,0 +1,5 @@
+args: run library-control.veb
+vb6: no
+exit: 1
+--- error
+library-control.veb(8,28): error 1013: Unknown type 'IShellItem'

@@ -209,12 +209,12 @@ Private Sub TestImportProject()
     Kill sFolder & "\*.*"
     RmDir sFolder
     pvAddTest "import a form", App.Path & "\import", "import form.vbp """ & sFolder & """", sFolder & "\main.veb created, source files: 1" & vbLf & _
-        "mswinsck.ocx: not imported, ActiveX controls are not supported" & vbLf & _
+        "ieframe.dll: not imported, ActiveX controls are not supported" & vbLf & _
         "fShop.frm: not imported, the file cannot be read" & vbLf & _
         "shop.res: not imported, the file cannot be read" & vbLf & _
         "Places to change: 2"
     m_aTests(m_lTests).ExitCode = "1"
-    m_aTests(m_lTests).Error = sFolder & "\main.veb(8,1): error 1010: 'fShop' is not declared" & vbLf & _
+    m_aTests(m_lTests).Error = sFolder & "\main.veb(10,1): error 1010: 'fShop' is not declared" & vbLf & _
         sFolder & "\mdOrder.veb(5,5): error 1010: 'fShop' is not declared"
     Debug.Assert pvRunTests() = 0
     Kill sFolder & "\*.*"

@@ -1,0 +1,4 @@
+args: run names-hidden.veb
+--- output
+ab|5|own|own|True|c|7
+own|own|True

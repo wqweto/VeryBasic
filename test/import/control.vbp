@@ -1,0 +1,15 @@
+Type=Exe
+Form=fControl.frm
+Object={EAB22AC0-30C1-11CF-A7EB-0000C05BAE0B}#1.1#0; ieframe.dll
+Module=mdLog; mdLog.bas
+IconForm="fControl"
+Startup="fControl"
+ExeName32="control.exe"
+Name="ControlTest"
+Title="Control"
+CompatibleMode="0"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+CompilationType=0
+StartMode=0

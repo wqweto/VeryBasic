@@ -1906,11 +1906,13 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
     g_bModuleScope = True
 End Sub
 
-'--- of an interface without IDispatch, see GetLibraryMethod. It has no lines, so errors are at the place of the call
+'--- of an interface without IDispatch or a function, see GetLibraryMethod. It has no lines, so errors are at the
+'--- place of the call
 Private Sub pvCompileMethod(ByVal lNode As Long)
     Dim lChild          As Long
     Dim sKinds          As String
     Dim eType           As UcsDataTypeEnum
+    Dim aParts()        As String
 
     g_bFailed = False
     eType = g_uTree.Nodes(lNode).DataType
@@ -1921,7 +1923,7 @@ Private Sub pvCompileMethod(ByVal lNode As Long)
     Do While lChild <> 0
         AddLocal vbNullString, g_uTree.Nodes(lChild).DataType, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
         g_uProc.ParamCount = g_uProc.ParamCount + 1
-        sKinds = sKinds & Replace(pvGetNativeKind(lChild, 0), "J", GetNativeKind(GetPointerType()))
+        sKinds = sKinds & Replace(pvGetNativeKind(lChild, g_uTree.Nodes(lNode).Flags), "J", GetNativeKind(GetPointerType()))
         lChild = g_uTree.Nodes(lChild).NextNode
     Loop
     If eType = ucsTypNone Then
@@ -1932,7 +1934,9 @@ Private Sub pvCompileMethod(ByVal lNode As Long)
     End If
     StartStatement 1
     g_uProc.Statements(1).Line = 0
-    EmitNativeCall Split(g_uTree.Nodes(lNode).Value, "|")(0) & "|" & sKinds & "|" & GetNodeName(lNode) & "|" & Split(g_uTree.Nodes(lNode).Value, "|")(1)
+    '--- the options, the place of the method or the library, and the name of a function in it
+    aParts = Split(g_uTree.Nodes(lNode).Value & "|" & GetNodeName(lNode), "|")
+    EmitNativeCall aParts(0) & "|" & sKinds & "|" & aParts(2) & "|" & aParts(1)
     Emit ucsOpcRet
     FinishCode
     g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc

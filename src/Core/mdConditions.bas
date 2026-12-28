@@ -24,7 +24,7 @@ End Type
 
 Private Type UcsConditionConstant
     NameId              As Long
-    Value               As Double
+    Value               As Variant
 End Type
 
 Private m_uTree                     As UcsSyntaxTree
@@ -55,10 +55,10 @@ Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics, ByV
     m_uDiags = uDiags
     ReDim m_aConstants(1 To 16) As UcsConditionConstant
     m_lConstants = 0
-    pvAddConstant InternName("Win32"), -1
-    pvAddConstant InternName("Win64"), CLng(g_bX64)
-    pvAddConstant InternName("VBA7"), -1
-    pvAddConstant InternName("VeryBasic"), -1
+    pvAddConstant InternName("Win32"), -1#
+    pvAddConstant InternName("Win64"), CDbl(g_bX64)
+    pvAddConstant InternName("VBA7"), -1#
+    pvAddConstant InternName("VeryBasic"), -1#
     pvFilterTokens lFirst
     uTree = m_uTree
     uDiags = m_uDiags
@@ -159,7 +159,7 @@ Private Function pvCheckBranch(uCondition As UcsConditionType) As Boolean
     If Not uCondition.IsOuterActive Or uCondition.WasActive Then
         Exit Function
     End If
-    pvCheckBranch = (pvCalcExpression(1) <> 0)
+    pvCheckBranch = (pvGetNumber(pvCalcExpression(1)) <> 0)
     If m_uTree.Tokens(m_lToken).NameId <> ucsKwdThen Then
         pvFail ucsErrExpected, "Then"
     End If
@@ -182,24 +182,24 @@ Private Sub pvRemoveHiddenErrors(baHidden() As Byte, ByVal lFirst As Long)
     m_uDiags.Count = lCount
 End Sub
 
-Private Sub pvAddConstant(ByVal lName As Long, ByVal dblValue As Double)
+Private Sub pvAddConstant(ByVal lName As Long, vValue As Variant)
     If m_lConstants = UBound(m_aConstants) Then
         ReDim Preserve m_aConstants(1 To 2 * m_lConstants) As UcsConditionConstant
     End If
     m_lConstants = m_lConstants + 1
     m_aConstants(m_lConstants).NameId = lName
-    m_aConstants(m_lConstants).Value = dblValue
+    m_aConstants(m_lConstants).Value = vValue
 End Sub
 
-'--- the priorities are Or 1, And 2, Not 3, comparison 4, sum 5
-Private Function pvCalcExpression(ByVal lPriority As Long) As Double
-    Dim dblLeft         As Double
-    Dim lOperator       As Long
+'--- the priorities are Or 1, And 2, Not 3, comparison 4, sum 5. A value is a Double or a String
+Private Function pvCalcExpression(ByVal lPriority As Long) As Variant
+    Dim vLeft           As Variant
     Dim eKind           As UcsTokenEnum
     Dim lName           As Long
-    Dim dblRight        As Double
+    Dim lOperator       As Long
+    Dim vRight          As Variant
 
-    dblLeft = pvCalcOperand()
+    vLeft = pvCalcOperand()
     Do While Not m_bFailed
         eKind = m_uTree.Tokens(m_lToken).Kind
         lName = m_uTree.Tokens(m_lToken).NameId
@@ -220,48 +220,67 @@ Private Function pvCalcExpression(ByVal lPriority As Long) As Double
             Exit Do
         End If
         m_lToken = m_lToken + 1
-        dblRight = pvCalcExpression(lOperator + 1)
-        Select Case eKind
-        Case ucsTokEqual
-            dblLeft = (dblLeft = dblRight)
-        Case ucsTokNotEqual
-            dblLeft = (dblLeft <> dblRight)
-        Case ucsTokLess
-            dblLeft = (dblLeft < dblRight)
-        Case ucsTokLessEqual
-            dblLeft = (dblLeft <= dblRight)
-        Case ucsTokGreater
-            dblLeft = (dblLeft > dblRight)
-        Case ucsTokGreaterEqual
-            dblLeft = (dblLeft >= dblRight)
-        Case ucsTokPlus
-            dblLeft = dblLeft + dblRight
-        Case ucsTokMinus
-            dblLeft = dblLeft - dblRight
-        Case Else
-            If lName = ucsKwdOr Then
-                dblLeft = (dblLeft <> 0 Or dblRight <> 0)
-            Else
-                dblLeft = (dblLeft <> 0 And dblRight <> 0)
-            End If
-        End Select
+        vRight = pvCalcExpression(lOperator + 1)
+        If lOperator = 4 Then
+            vLeft = CDbl(pvCompareValues(eKind, vLeft, vRight))
+        ElseIf eKind = ucsTokPlus And VarType(vLeft) = vbString And VarType(vRight) = vbString Then
+            vLeft = vLeft & vRight
+        ElseIf eKind = ucsTokPlus Then
+            vLeft = pvGetNumber(vLeft) + pvGetNumber(vRight)
+        ElseIf eKind = ucsTokMinus Then
+            vLeft = pvGetNumber(vLeft) - pvGetNumber(vRight)
+        ElseIf lName = ucsKwdOr Then
+            vLeft = CDbl(pvGetNumber(vLeft) <> 0 Or pvGetNumber(vRight) <> 0)
+        Else
+            vLeft = CDbl(pvGetNumber(vLeft) <> 0 And pvGetNumber(vRight) <> 0)
+        End If
     Loop
-    pvCalcExpression = dblLeft
+    pvCalcExpression = vLeft
 End Function
 
-Private Function pvCalcOperand() As Double
+Private Function pvCompareValues(ByVal eKind As UcsTokenEnum, vLeft As Variant, vRight As Variant) As Boolean
+    Select Case eKind
+    Case ucsTokEqual
+        pvCompareValues = (vLeft = vRight)
+    Case ucsTokNotEqual
+        pvCompareValues = (vLeft <> vRight)
+    Case ucsTokLess
+        pvCompareValues = (vLeft < vRight)
+    Case ucsTokLessEqual
+        pvCompareValues = (vLeft <= vRight)
+    Case ucsTokGreater
+        pvCompareValues = (vLeft > vRight)
+    Case ucsTokGreaterEqual
+        pvCompareValues = (vLeft >= vRight)
+    End Select
+End Function
+
+Private Function pvGetNumber(vValue As Variant) As Double
+    If VarType(vValue) = vbString Then
+        m_lToken = m_lToken - 1
+        pvFail ucsErrExpected, "number"
+    Else
+        pvGetNumber = vValue
+    End If
+End Function
+
+Private Function pvCalcOperand() As Variant
     Dim lIdx            As Long
 
+    pvCalcOperand = 0#
     With m_uTree.Tokens(m_lToken)
         m_lToken = m_lToken + 1
         Select Case .Kind
         Case ucsTokLiteral
             If IsNumericType(.DataType) Then
-                pvCalcOperand = .Value
+                pvCalcOperand = CDbl(.Value)
+                Exit Function
+            ElseIf .DataType = ucsTypStr Then
+                pvCalcOperand = CStr(.Value)
                 Exit Function
             End If
         Case ucsTokMinus
-            pvCalcOperand = -pvCalcOperand()
+            pvCalcOperand = -pvGetNumber(pvCalcOperand())
             Exit Function
         Case ucsTokOpenParen
             pvCalcOperand = pvCalcExpression(1)
@@ -270,7 +289,7 @@ Private Function pvCalcOperand() As Double
                 Exit Function
             End If
         Case ucsTokName
-            '--- as in VB6, a name that is not defined has no value
+            '--- as in VB6, a name that is not defined is 0
             For lIdx = m_lConstants To 1 Step -1
                 If m_aConstants(lIdx).NameId = .NameId Then
                     pvCalcOperand = m_aConstants(lIdx).Value
@@ -280,12 +299,12 @@ Private Function pvCalcOperand() As Double
             Exit Function
         Case ucsTokKeyword
             If .NameId = ucsKwdTrue Then
-                pvCalcOperand = -1
+                pvCalcOperand = -1#
                 Exit Function
             ElseIf .NameId = ucsKwdFalse Then
                 Exit Function
             ElseIf .NameId = ucsKwdNot Then
-                pvCalcOperand = (pvCalcExpression(4) = 0)
+                pvCalcOperand = CDbl(pvGetNumber(pvCalcExpression(4)) = 0)
                 Exit Function
             End If
         End Select

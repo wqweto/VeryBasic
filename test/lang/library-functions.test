@@ -1,0 +1,11 @@
+args: run library-functions.veb
+--- output
+15 15 15 15
+77 77
+True False True
+0 -1 4
+1234
+77
+20430 70
+text True True
+1AD True

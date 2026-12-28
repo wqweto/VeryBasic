@@ -147,6 +147,7 @@ End Sub
 
 Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As String)
     Dim sText           As String
+    Dim sId             As String
 
     sText = sValue
     If Len(sText) >= 2 And Left$(sText, 1) = """" And Right$(sText, 1) = """" Then
@@ -165,8 +166,9 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "propertypage", "userdocument", "designer"
         pvAddNote uProject, sText, STR_REASON_FORM
     Case "object"
+        sId = Split(sText & "#", "#")(0)
         sText = Trim$(Mid$(sText, InStr(sText, ";") + 1))
-        pvAddControls uProject, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
+        pvAddControls uProject, sId, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
     Case "resfile32"
         uProject.ResourceFile = sText
     Case "reference"
@@ -184,11 +186,14 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     End Select
 End Sub
 
-'--- a file of the standard library that stands for an OCX
-Private Sub pvAddControls(uProject As UcsProjectType, sFile As String, sLibrary As String)
+'--- a file of the standard library that stands for an OCX. From another one only the types can be used
+Private Sub pvAddControls(uProject As UcsProjectType, sId As String, sFile As String, sLibrary As String)
     Dim sImport         As String
 
     If LenB(sLibrary) = 0 Then
+        If sId Like "{*}" Then
+            pvAddLibrary uProject, sId, sFile
+        End If
         pvAddNote uProject, sFile, STR_REASON_OCX
         Exit Sub
     End If
@@ -210,8 +215,21 @@ Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
     aParts = Split(Mid$(sText, 4) & "####", "#")
     sId = aParts(0)
     If UCase$(sId) <> STR_STDOLE Then
-        uProject.Libraries.Add "'--- " & aParts(4) & vbCrLf & "Import Library """ & sId & """"
+        pvAddLibrary uProject, sId, aParts(4)
     End If
+End Sub
+
+Private Sub pvAddLibrary(uProject As UcsProjectType, sId As String, sTitle As String)
+    Dim sImport         As String
+    Dim vElem           As Variant
+
+    sImport = "Import Library """ & sId & """"
+    For Each vElem In uProject.Libraries
+        If StrComp(Right$(vElem, Len(sImport)), sImport, vbTextCompare) = 0 Then
+            Exit Sub
+        End If
+    Next
+    uProject.Libraries.Add "'--- " & sTitle & vbCrLf & sImport
 End Sub
 
 '--- "DEMO = 1 : LEVEL = 2" becomes a line for each constant

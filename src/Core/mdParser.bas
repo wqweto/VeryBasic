@@ -511,12 +511,17 @@ Private Sub pvParseMembers(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnu
     m_lToken = m_lToken + 1
     lNode = pvAddNode(eKind, m_lToken)
     m_uTree.Nodes(lNode).Flags = eFlags
-    pvAddChild lParent, lNode
-    If pvIsToken(ucsTokName) Then
-        m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+    If eKind = ucsNodEnum And pvIsKeyword(ucsKwdLongPtr) Then
+        '--- programs for VB6 declare the type like this, it is not used here
         m_lToken = m_lToken + 1
     Else
-        pvFail ucsErrExpected, Param:="name"
+        pvAddChild lParent, lNode
+        If pvIsToken(ucsTokName) Then
+            m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
+            m_lToken = m_lToken + 1
+        Else
+            pvFail ucsErrExpected, Param:="name"
+        End If
     End If
     pvFinishStatement
     Do While Not pvIsToken(ucsTokEndOfFile)

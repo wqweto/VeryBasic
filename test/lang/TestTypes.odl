@@ -1,0 +1,117 @@
+/* Types for the tests of functions, interfaces and names from type libraries. VB6 can use the file too.
+   build\make-typelib.ps1 -Name test\lang\TestTypes makes TestTypes.tlb from it */
+
+[
+    uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B11),
+    version(1.0),
+    helpstring("VeryBasic Test Types")
+]
+library TestTypes
+{
+    importlib("stdole2.tlb");
+
+    typedef [public] long LONG_PTR;
+
+    interface ITestShape;
+
+    typedef struct UUID {
+        long Data1;
+        short Data2;
+        short Data3;
+        unsigned char Data4[8];
+    } UUID;
+
+    typedef struct TestPoint {
+        long X;
+        long Y;
+    } TestPoint;
+
+    typedef enum TestColor {
+        testRed = 1,
+        testGreen = 2
+    } TestColor;
+
+    [dllname("kernel32"), helpstring("Functions of kernel32")]
+    module TestKernel {
+        [entry("GetModuleHandleA")]
+        LONG_PTR __stdcall GetModuleHandle([in] LPSTR ModuleName);
+        [entry("lstrcmpiW")]
+        long __stdcall CompareNames([in] LPWSTR First, [in] LPWSTR Second);
+        [entry("lstrcatA")]
+        LONG_PTR __stdcall AppendText([in, out] LPSTR First, [in] LPSTR Second);
+        [entry("RtlMoveMemory")]
+        void __stdcall CopyBytes([in] void* Target, [in] void* Source, [in] LONG_PTR Size);
+        [entry("MulDiv")]
+        long __stdcall MulDiv([in] long Number, [in] long Numerator, [in] long Denominator);
+        const long testLimit = 77;
+    };
+
+    [dllname("ole32")]
+    module TestOle {
+        [entry("CLSIDFromString")]
+        HRESULT __stdcall ParseId([in] LPWSTR Text, [out, retval] UUID* Result);
+    };
+
+    [dllname("oleaut32")]
+    module TestOleAut {
+        [entry("VariantCopy")]
+        HRESULT __stdcall CopyValue([in, out] VARIANT* Target, [in] VARIANT* Source);
+        [entry("SysStringLen")]
+        long __stdcall MeasureText([in] BSTR Text);
+    };
+
+    /* a dual interface */
+
+    [odl, dual, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B12)]
+    interface ITestShape : IDispatch {
+        [id(1)]
+        HRESULT Area([in] double Scale, [out, retval] double* Result);
+        [id(2), propget]
+        HRESULT Name([out, retval] BSTR* Result);
+        [id(2), propput]
+        HRESULT Name([in] BSTR Value);
+        [id(3)]
+        HRESULT Move([in, out] long* X, [in, out] long* Y);
+        [id(4), propget]
+        HRESULT Cell([in] long Index, [in, optional] VARIANT Extra, [out, retval] VARIANT* Result);
+        [id(4), propput]
+        HRESULT Cell([in] long Index, [in, optional] VARIANT Extra, [in] VARIANT Value);
+        [id(5), propget]
+        HRESULT Owner([out, retval] IDispatch** Result);
+        [id(5), propputref]
+        HRESULT Owner([in] IDispatch* Value);
+        [id(6)]
+        HRESULT Join([in, out] BSTR* Text, [in] boolean Upper, [in] DATE When, [in] CURRENCY Price, [out, retval] BSTR* Result);
+        [id(7)]
+        HRESULT Swap([in] ITestShape* Other, [out, retval] ITestShape** Result);
+        [id(8)]
+        HRESULT Fail([in] long Number);
+        [id(9)]
+        HRESULT Mix([in] TestColor Color, [in] short Small, [in] unsigned char Tiny, [in] float Ratio, [out, retval] boolean* Result);
+    };
+
+    /* an interface that is not for IDispatch */
+
+    [odl, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B13)]
+    interface ITestRaw : IUnknown {
+        long Count([in] long First, [in] double Second);
+        HRESULT Shift([in] long Offset, [in, out] TestPoint* Point);
+        HRESULT Echo([in] LPWSTR Text, [in] CURRENCY Price, [out, retval] BSTR* Result);
+        void Reset();
+    };
+
+    [odl, uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B14)]
+    interface ITestDerived : ITestRaw {
+        HRESULT More([out, retval] long* Result);
+    };
+
+    [uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B15)]
+    coclass TestShape {
+        [default] interface ITestShape;
+    };
+
+    [uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B16), control]
+    coclass TestControl {
+        [default] interface ITestShape;
+    };
+};

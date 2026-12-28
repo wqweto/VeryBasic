@@ -940,7 +940,7 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
         ElseIf g_aSymbols(lSymbol).IsAmbiguous Then
             ReportError ucsErrAmbiguousName, lCallee, Param:=GetNodeName(lCallee)
         Else
-            pvBindPath = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+            pvBindPath = pvBindSymbol(lNode, lCallee, pvFindTextFunction(lCallee, lSymbol), eMode)
         End If
     Case ucsNodMember
         pvBindPath = pvBindMember(lNode, lCallee, eMode)
@@ -963,6 +963,33 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
             pvBindPath = pvFinishPath(lNode, lCallee, eMode)
         End If
     End Select
+End Function
+
+'--- Left$ is the function of VB6 when what the program calls Left is not a String
+Private Function pvFindTextFunction(ByVal lNode As Long, ByVal lSymbol As Long) As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lFound          As Long
+
+    pvFindTextFunction = lSymbol
+    If g_uTree.Tokens(g_uTree.Nodes(lNode).Token).DataType <> ucsTypStr Then
+        Exit Function
+    End If
+    Select Case g_aSymbols(lSymbol).Kind
+    Case ucsSymLocal, ucsSymGlobal, ucsSymField
+        eType = g_aSymbols(lSymbol).DataType
+    Case ucsSymProcedure
+        eType = g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType
+    Case Else
+        Exit Function
+    End Select
+    If eType <> ucsTypStr Then
+        lFound = FindDeclared(g_uTree.Nodes(lNode).NameId, 0, ucsTypNone)
+        If lFound <> 0 Then
+            If g_aSymbols(lFound).Kind = ucsSymBuiltin Then
+                pvFindTextFunction = lFound
+            End If
+        End If
+    End If
 End Function
 
 Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal lSymbol As Long, ByVal eMode As UcsBindEnum) As Boolean
@@ -1821,12 +1848,23 @@ Private Function pvIsEnumMember(ByVal lBase As Long, ByVal lName As Long) As Boo
     End If
 End Function
 
-'--- a constant behind the name of a type library or of an enum
+'--- a constant or a function behind the name of a type library, of an enum or of a module
 Private Function pvBindLibraryName(ByVal lNode As Long, ByVal lCallee As Long, ByVal lLibrary As Long, sEnum As String, ByVal eMode As UcsBindEnum) As Boolean
     Dim vValue          As Variant
+    Dim lSymbol         As Long
 
     If FindLibraryConstant(lLibrary, sEnum, GetNodeName(lCallee), vValue) Then
-        pvBindLibraryName = pvBindSymbol(lNode, lCallee, AddLibraryConstant(g_uTree.Nodes(lCallee).NameId, vValue), eMode)
+        lSymbol = AddLibraryConstant(g_uTree.Nodes(lCallee).NameId, vValue)
+    Else
+        lSymbol = AddLibraryFunction(g_uTree.Nodes(lCallee).NameId, lLibrary, sEnum)
+        If lSymbol <> 0 Then
+            '--- the name alone is enough from here on
+            g_uTree.Nodes(lCallee).Kind = ucsNodName
+            g_uTree.Nodes(lCallee).FirstChild = 0
+        End If
+    End If
+    If lSymbol <> 0 Then
+        pvBindLibraryName = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
     Else
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
     End If

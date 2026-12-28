@@ -1,0 +1,11 @@
+'--- VB6 adds Ctl to the name of a library with a control
+Import Library "TestTypes.tlb"
+Import Library "ComTypes"
+
+Sub Main()
+    Dim oPlace          As TestTypesCtl.ITestShape
+    Dim oOther          As TestControl
+    Dim oFont           As ComTypesCtl.IShellItem
+
+    Console.WriteLine TestTypesCtl.MulDiv(10, 6, 4) & " " & (oPlace Is oOther)
+End Sub

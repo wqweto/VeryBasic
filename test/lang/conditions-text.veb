@@ -1,0 +1,18 @@
+'--- texts in #Const and #If
+#Const Edition = "small"
+#Const Level = 2
+
+Sub Main()
+    #Const Other = "x"
+#If Edition = "small" And Level = 2 Then
+    Console.WriteLine "small"
+#End If
+#If Edition <> "small" Or Unknown = "small" Then
+    Console.WriteLine "wrong"
+#ElseIf Other < "y" And Unknown = 0 Then
+    Console.WriteLine "right"
+#End If
+#If Unknown = "" Then
+    Console.WriteLine "empty"
+#End If
+End Sub

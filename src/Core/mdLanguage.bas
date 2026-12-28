@@ -973,7 +973,8 @@ Private Function pvGetKey(ByVal lSymbol As Long) As Long
     If pvGetKey = 0 Then
         pvGetKey = g_aSymbols(lSymbol).SetNode
     End If
-    If pvGetKey = 0 Then
+    If g_uTree.Nodes(pvGetKey).Token = 0 Then
+        '--- also a function of a type library, which has no place in the source
         pvGetKey = -lSymbol
     ElseIf g_uTree.Nodes(pvGetKey).Kind = ucsNodVariable And g_uTree.Nodes(pvGetKey).EndToken <> 0 And GetKind(g_aSymbols(lSymbol).DataType) = ucsKndClass Then
         If g_uTree.Nodes(GetTypeNode(g_aSymbols(lSymbol).DataType)).Token = g_uTree.Nodes(pvGetKey).Token Then

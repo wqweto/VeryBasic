@@ -15,8 +15,13 @@ function Get-Vb6 {
     throw 'VB6.EXE not found'
 }
 
-# The reference of a project for a type library with this GUID or this description
-function Get-Reference([string]$Source) {
+# The reference of a project for a type library with this GUID or this description, or for a .tlb file with its .odl file in Folder
+function Get-Reference([string]$Source, [string]$Folder) {
+    if ($Source -like '*.tlb') {
+        $sPath = Join-Path $Folder $Source
+        $sId = [regex]::Match([IO.File]::ReadAllText([IO.Path]::ChangeExtension($sPath, '.odl')), 'uuid\(([^)]+)\)').Groups[1].Value
+        return "Reference=*\G{$sId}#1.0#0#$sPath#$Source"
+    }
     $oRoot = [Microsoft.Win32.Registry]::ClassesRoot.OpenSubKey('TypeLib')
     foreach ($sId in $(if ($Source[0] -eq '{') { $Source } else { $oRoot.GetSubKeyNames() })) {
         $oKey = $oRoot.OpenSubKey($sId)
@@ -40,11 +45,12 @@ function Build-Vb6([string]$Name, [string]$Code, [switch]$PCode, [string]$Folder
     $sExe = Join-Path $sFolder "$Name.exe"
     if (Test-Path $sExe) { Remove-Item $sExe }
     $oAnsi = [Text.Encoding]::ASCII
-    $sCode = $Code.Replace("`r", '') -replace '\bLongPtr\b', 'Long' -replace '\bCLngPtr\b', 'CLng'
+    $sCode = $Code.Replace("`r", '')
+    if ($sCode -notmatch '\bEnum LongPtr\b') { $sCode = $sCode -replace '\bLongPtr\b', 'Long' -replace '\bCLngPtr\b', 'CLng' }
     $oClass = [regex]'(?ims)^[ \t]*(Public |Private )?Class (\w+)[ \t]*(''[^\n]*)?\n(.*?)^[ \t]*End Class[ \t]*(\n|\z)'
     $sOptions = @([regex]::Matches($sCode, '(?im)^Option (Explicit|Base|Compare)[^\n]*') | ForEach-Object Value) -join "`n"
     $oImport = [regex]'(?im)^Import Library "([^"]+)"[ \t]*\n'
-    $aReferences = @($oImport.Matches($sCode) | ForEach-Object { Get-Reference $_.Groups[1].Value })
+    $aReferences = @($oImport.Matches($sCode) | ForEach-Object { Get-Reference $_.Groups[1].Value $Folder })
     $sCode = $oImport.Replace($sCode, '')
     $oResources = [regex]'(?im)^Attribute App\.ResFile = "([^"]+)"[ \t]*\n'
     $aResources = @($oResources.Matches($sCode) | ForEach-Object { "ResFile32=`"$([IO.Path]::GetFullPath((Join-Path $Folder $_.Groups[1].Value)))`"" })

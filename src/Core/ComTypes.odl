@@ -179,11 +179,18 @@ library ComTypes
     typedef enum TYPEFLAGS {
         TYPEFLAG_FCANCREATE = 0x2,
         TYPEFLAG_FHIDDEN = 0x10,
+        TYPEFLAG_FCONTROL = 0x20,
         TYPEFLAG_FDUAL = 0x40,
         TYPEFLAG_FNONEXTENSIBLE = 0x80,
         TYPEFLAG_FOLEAUTOMATION = 0x100,
         TYPEFLAG_FDISPATCHABLE = 0x1000
     } TYPEFLAGS;
+
+    typedef enum LIBFLAGS {
+        LIBFLAG_FRESTRICTED = 0x1,
+        LIBFLAG_FCONTROL = 0x2,
+        LIBFLAG_FHIDDEN = 0x4
+    } LIBFLAGS;
 
     typedef enum IMPLTYPEFLAGS {
         IMPLTYPEFLAG_FDEFAULT = 1,
@@ -192,7 +199,8 @@ library ComTypes
 
     typedef enum FUNCKIND {
         FUNC_VIRTUAL = 0,
-        FUNC_PUREVIRTUAL = 1
+        FUNC_PUREVIRTUAL = 1,
+        FUNC_STATIC = 3
     } FUNCKIND;
 
     typedef enum FUNCFLAGS {
@@ -219,6 +227,7 @@ library ComTypes
 
     typedef enum DESCKIND {
         DESCKIND_NONE = 0,
+        DESCKIND_FUNCDESC = 1,
         DESCKIND_VARDESC = 2
     } DESCKIND;
 
@@ -259,6 +268,15 @@ library ComTypes
         long dwReserved;
         VARIANT varDefaultValue;
     } PARAMDESCEX;
+
+    typedef struct TLIBATTR {
+        UUID guid;
+        long lcid;
+        SYSKIND syskind;
+        short wMajorVerNum;
+        short wMinorVerNum;
+        short wLibFlags;
+    } TLIBATTR;
 
     typedef struct TYPEATTR {
         UUID guid;
@@ -344,6 +362,9 @@ library ComTypes
         HRESULT GetLibAttr([out, retval] LONG_PTR *ppTLibAttr);
         HRESULT GetTypeComp([out, retval] ITypeComp **ppTComp);
         HRESULT GetDocumentation([in] long index, [out] BSTR *pBstrName, [in] LONG_PTR pBstrDocString, [in] LONG_PTR pdwHelpContext, [in] LONG_PTR pBstrHelpFile);
+        HRESULT IsName([in] LONG_PTR szNameBuf, [in] long lHashVal, [out, retval] long *pfName);
+        HRESULT FindName([in] LONG_PTR szNameBuf, [in] long lHashVal, [out] ITypeInfo **ppTInfo, [out] long *rgMemId, [in, out] short *pcFound);
+        void ReleaseTLibAttr([in] LONG_PTR pTLibAttr);
     }
 
     /* writing a type library */

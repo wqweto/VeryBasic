@@ -1,0 +1,35 @@
+Option Explicit
+
+Import Library "TestTypes.tlb"
+
+Sub Main()
+    Dim lValue          As Long
+    Dim lCopy           As Long
+    Dim vFrom           As Variant
+    Dim vTo             As Variant
+    Dim uId             As UUID
+    Dim ePlace          As TestShape
+    Dim oPlace          As TestTypes.ITestShape
+
+    '--- with and without the library and the module
+    Console.WriteLine MulDiv(10, 6, 4) & " " & TestTypes.MulDiv(10, 6, 4) & " " & TestKernel.MulDiv(10, 6, 4) & " " & TestTypes.TestKernel.MulDiv(10, 6, 4)
+    Console.WriteLine testLimit & " " & TestKernel.testLimit
+    '--- texts as ANSI, as an address and as BSTR
+    Console.WriteLine (GetModuleHandle("kernel32") <> 0) & " " & (GetModuleHandle("no such file") <> 0) & " " & (GetModuleHandle(vbNullString) <> 0)
+    Console.WriteLine CompareNames("a", "A") & " " & CompareNames("a", "b") & " " & MeasureText("four")
+    '--- As Any
+    lValue = 1234
+    CopyBytes lCopy, lValue, 4
+    Console.WriteLine lCopy
+    CopyBytes ByVal VarPtr(lCopy), 77&, 4
+    Console.WriteLine lCopy
+    '--- the result is the last parameter, an HRESULT raises an error
+    uId = ParseId("{00020430-0000-0000-C000-000000000046}")
+    Console.WriteLine Hex$(uId.Data1) & " " & uId.Data4(7)
+    vFrom = "text"
+    CopyValue vTo, vFrom
+    Console.WriteLine vTo & " " & (ePlace Is Nothing) & " " & (oPlace Is Nothing)
+    On Error Resume Next
+    uId = ParseId("bad")
+    Console.WriteLine Hex$(Err.Number) & " " & (LenB(Err.Description) > 0)
+End Sub

@@ -1,0 +1,40 @@
+Private Enum LongPtr
+    [_]
+End Enum
+Private Declare Function GetTickCount Lib "kernel32" () As LongPtr
+
+Class cItem
+    Event Timer()
+
+    Public Property Get Left() As Long
+        Left = 5
+    End Property
+
+    Public Function Trim(sText As String) As String
+        Trim = "own"
+    End Function
+
+    Public Function Test() As String
+        Dim Mid             As Long
+
+        Mid = 7
+        #Const getOption = "preserve casing"
+        #If getOption = "preserve casing" And getOption <> "other" Then
+        Test = Left$("abcdef", 2) & "|" & Left & "|" & Trim$("  x ") & "|" & Trim("  x ") & "|" & (Timer > 0) & "|" & Right$("abc", 1) & "|" & Mid
+        #End If
+        RaiseEvent Timer
+    End Function
+End Class
+
+Private Function UCase(sText As String) As String
+    UCase = "own"
+End Function
+
+Sub Main()
+    Dim oItem           As New cItem
+    Dim hValue          As LongPtr
+
+    hValue = GetTickCount()
+    Console.WriteLine oItem.Test
+    Console.WriteLine UCase$("ab") & "|" & UCase("ab") & "|" & (hValue <> 0)
+End Sub

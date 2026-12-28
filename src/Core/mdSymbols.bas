@@ -441,6 +441,7 @@ End Function
 
 '--- locals, the class, the file, the other files and at the end the built-in names. lNode is for the error
 Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
+    Dim lEvent          As Long
     Dim bLibrary        As Boolean
     Dim lIdx            As Long
     Dim lFound          As Long
@@ -454,6 +455,13 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     End If
     If FindSymbol = 0 And g_eClass <> ucsTypNone Then
         FindSymbol = FindDeclared(lName, g_lUnit, g_eClass)
+        If FindSymbol <> 0 Then
+            If g_aSymbols(FindSymbol).IsEvent Then
+                '--- it hides nothing, Timer is the function also in a class with an event Timer
+                lEvent = FindSymbol
+                FindSymbol = 0
+            End If
+        End If
     End If
     If FindSymbol = 0 Then
         FindSymbol = FindDeclared(lName, g_lUnit, ucsTypNone)
@@ -497,6 +505,9 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     End If
     If FindSymbol = 0 Then
         FindSymbol = pvFindLibrarySymbol(lName)
+    End If
+    If FindSymbol = 0 Then
+        FindSymbol = lEvent
     End If
     If FindSymbol = 0 And lNode <> 0 Then
         ReportError ucsErrNotDeclared, lNode, Param:=GetNameText(lName)
@@ -786,7 +797,7 @@ Public Function GetLibraryParamType(uParam As UcsLibraryParam) As UcsDataTypeEnu
 End Function
 
 '--- a method that is called through the table of its interface becomes a Declare without a place in the source. The
-'--- object is its first parameter. The result is the node, 0 if something in the method cannot be used
+'--- object is its first parameter, a function of a DLL is without a type. The result is the node, 0 if it cannot be used
 Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsLibraryMember) As Long
     Dim lName           As Long
     Dim lIdx            As Long
@@ -795,7 +806,11 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
     Dim lLast           As Long
     Dim eParam          As UcsDataTypeEnum
 
-    lName = InternName(g_uOutput.Types(eType).Name & "." & uMember.Name & IIf(uMember.Kind = ucsMbrGet, " [Get]", IIf(uMember.Kind = ucsMbrLet, " [Let]", IIf(uMember.Kind = ucsMbrSet, " [Set]", vbNullString))))
+    If eType = ucsTypNone Then
+        lName = InternName(uMember.Owner & "." & uMember.Name)
+    Else
+        lName = InternName(g_uOutput.Types(eType).Name & "." & uMember.Name & IIf(uMember.Kind = ucsMbrGet, " [Get]", IIf(uMember.Kind = ucsMbrLet, " [Let]", IIf(uMember.Kind = ucsMbrSet, " [Set]", vbNullString))))
+    End If
     For lIdx = 1 To m_lLibraryMethods
         If g_uTree.Nodes(m_aLibraryMethods(lIdx)).NameId = lName Then
             GetLibraryMethod = m_aLibraryMethods(lIdx)
@@ -809,11 +824,16 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
     GetLibraryMethod = AddNode(ucsNodDeclare, 0)
     g_uTree.Nodes(GetLibraryMethod).NameId = lName
     g_uTree.Nodes(GetLibraryMethod).DataType = eResult
-    g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.HasStatus, "MH", "M") & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.Offset
-    lLast = AddNode(ucsNodParameter, 0)
-    g_uTree.Nodes(lLast).DataType = eType
-    g_uTree.Nodes(lLast).Flags = ucsFlgByVal
-    g_uTree.Nodes(GetLibraryMethod).FirstChild = lLast
+    If eType = ucsTypNone Then
+        g_uTree.Nodes(GetLibraryMethod).Flags = IIf(uMember.IsAnsi, ucsFlgAnsi, 0) Or IIf(uMember.IsCDecl, ucsFlgCDecl, 0)
+        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.IsAnsi, "A", vbNullString) & IIf(uMember.IsCDecl, "C", vbNullString) & IIf(uMember.HasStatus, "H", vbNullString) & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.DllName & "|" & uMember.EntryName
+    Else
+        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.HasStatus, "MH", "M") & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.Offset
+        lLast = AddNode(ucsNodParameter, 0)
+        g_uTree.Nodes(lLast).DataType = eType
+        g_uTree.Nodes(lLast).Flags = ucsFlgByVal
+        g_uTree.Nodes(GetLibraryMethod).FirstChild = lLast
+    End If
     For lIdx = 0 To UBound(uMember.Params) - 1
         eParam = GetLibraryParamType(uMember.Params(lIdx))
         If eParam = ucsTypNone Then
@@ -824,8 +844,15 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
         g_uTree.Nodes(lParam).NameId = InternName(uMember.Params(lIdx).Name)
         g_uTree.Nodes(lParam).DataType = eParam
         g_uTree.Nodes(lParam).Flags = uMember.Params(lIdx).Flags And Not ucsFlgArray
+        If uMember.IsAnsi And (uMember.Params(lIdx).Flags And ucsFlgAny) <> 0 Then
+            g_uTree.Nodes(lParam).Flags = g_uTree.Nodes(lParam).Flags Or ucsFlgAnsi
+        End If
         g_uTree.Nodes(lParam).Value = uMember.Params(lIdx).Value
-        g_uTree.Nodes(lLast).NextNode = lParam
+        If lLast = 0 Then
+            g_uTree.Nodes(GetLibraryMethod).FirstChild = lParam
+        Else
+            g_uTree.Nodes(lLast).NextNode = lParam
+        End If
         lLast = lParam
     Next
     AllocProcedure GetLibraryMethod
@@ -875,12 +902,16 @@ Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Lon
     End If
 End Function
 
-'--- constants of type libraries become symbols when they are used for the first time
+'--- constants and functions of type libraries become symbols when they are used for the first time
 Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
     Dim vValue          As Variant
 
     If FindLibraryConstant(0, vbNullString, GetNameText(lName), vValue) Then
         pvFindLibrarySymbol = AddLibraryConstant(lName, vValue)
+    Else
+        pvFindLibrarySymbol = AddLibraryFunction(lName, 0, vbNullString)
+    End If
+    If pvFindLibrarySymbol <> 0 Then
         g_aSymbols(pvFindLibrarySymbol).Unit = 0
         g_aSymbols(pvFindLibrarySymbol).Owner = ucsTypNone
         LinkSymbol pvFindLibrarySymbol
@@ -893,6 +924,22 @@ Public Function AddLibraryConstant(ByVal lName As Long, vValue As Variant) As Lo
     g_aSymbols(AddLibraryConstant).DataType = GetVariantType(VarType(vValue))
     g_aSymbols(AddLibraryConstant).State = ucsStaDone
     g_aSymbols(AddLibraryConstant).Value = vValue
+End Function
+
+'--- a function of a DLL that a module of a type library describes, 0 if there is none that can be used
+Public Function AddLibraryFunction(ByVal lName As Long, ByVal lLibrary As Long, sModule As String) As Long
+    Dim uMember         As UcsLibraryMember
+    Dim lNode           As Long
+
+    If FindModuleFunction(lLibrary, sModule, GetNameText(lName), uMember) Then
+        lNode = GetLibraryMethod(ucsTypNone, uMember)
+        If lNode <> 0 Then
+            AddLibraryFunction = AddSymbol(ucsSymProcedure, lName, 0)
+            g_aSymbols(AddLibraryFunction).Node = lNode
+            g_aSymbols(AddLibraryFunction).Index = g_uTree.Nodes(lNode).Index
+            g_aSymbols(AddLibraryFunction).Owner = ucsTypNone
+        End If
+    End If
 End Function
 
 '--- a UDT, a class or an enum

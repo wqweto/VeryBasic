@@ -1,0 +1,4 @@
+args: run conditions-text.veb
+--- output
+small
+right

@@ -216,8 +216,8 @@ Public Function GetNativeKind(ByVal eSlot As UcsDataTypeEnum) As String
 End Function
 
 '--- the text is made by the compiler: options, kinds, name, library. The options are letters: A for ANSI strings, C for
-'--- cdecl, M for a method of an object, whose place in the table of its interface is instead of the library. A method
-'--- can also have H, when it returns an HRESULT, and R, when the last argument is the address of the result
+'--- cdecl, M for a method of an object, whose place in the table of its interface is instead of the library. H is for
+'--- one that returns an HRESULT, and R when the last argument is the address of the result
 Public Function AddNativeCall(sText As String) As Long
     Dim aParts()        As String
 
@@ -356,7 +356,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
         CallNative = GetAutomationError(hResult)
         Exit Function
     ElseIf uCall.HasStatus Then
-        CallNative = pvTakeStatus(uCall.Kinds, uCall.Name, uCall.HasResult, g_uMem.Pointers(lBase), aTypes(0), pvGetStatus(aValues(lCount * LNG_VALUE_SIZE + LNG_VALUE_DATA)), lResult)
+        CallNative = pvTakeStatus(uCall.Kinds, uCall.Name, uCall.HasResult, IIf(uCall.IsMethod, g_uMem.Pointers(lBase), 0), aTypes(0), pvGetStatus(aValues(lCount * LNG_VALUE_SIZE + LNG_VALUE_DATA)), lResult)
         Exit Function
     End If
     If uCall.IsAnsi Then
@@ -389,6 +389,7 @@ Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As LongPtr, ByVal
     Dim aPointers(0 To LNG_SIMPLE_ARGUMENTS) As LongPtr
     Dim lpFunction      As LongPtr
     Dim bMethod         As Boolean
+    Dim lpObject        As LongPtr
     Dim sKinds          As String
     Dim bStatus         As Boolean
     Dim bResult         As Boolean
@@ -425,8 +426,11 @@ Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As LongPtr, ByVal
         bMethod = .IsMethod
         If bMethod Then
             lpFunction = pvFindMethod(g_uMem.Pointers(lBase), .Offset)
+            lpObject = g_uMem.Pointers(lBase)
+        End If
+        bStatus = .HasStatus
+        If bStatus Then
             sKinds = .Kinds
-            bStatus = .HasStatus
             bResult = .HasResult
             sName = .Name
         End If
@@ -446,7 +450,7 @@ Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As LongPtr, ByVal
     ElseIf hResult <> 0 Then
         pvCallSimple = GetAutomationError(hResult)
     ElseIf bStatus Then
-        pvCallSimple = pvTakeStatus(sKinds, sName, bResult, g_uMem.Pointers(lBase), eObject, pvGetStatus(aResult(LNG_VALUE_DATA)), lResult)
+        pvCallSimple = pvTakeStatus(sKinds, sName, bResult, lpObject, eObject, pvGetStatus(aResult(LNG_VALUE_DATA)), lResult)
     Else
         If nResult <> VT_EMPTY Then
             g_uMem.Pointers(lResult) = aResult(LNG_VALUE_DATA)
@@ -476,7 +480,7 @@ Private Function pvGetResultPlace(sKinds As String, ByVal lResult As LongPtr) As
     End If
 End Function
 
-'--- after a method that returns an HRESULT. A small result fills only a part of the slot
+'--- after a method or a function that returns an HRESULT. A small result fills only a part of the slot
 Private Function pvTakeStatus(sKinds As String, sName As String, ByVal bResult As Boolean, ByVal lpObject As LongPtr, ByVal eObject As UcsDataTypeEnum, ByVal hResult As Long, ByVal lResult As LongPtr) As UcsErrorEnum
     If bResult Then
         Select Case Right$(sKinds, 1)
@@ -492,7 +496,10 @@ Private Function pvTakeStatus(sKinds As String, sName As String, ByVal bResult A
             '--- there is nothing to release
             g_uMem.Pointers(lResult) = 0
         End If
-        pvTakeStatus = TakeErrorInfo(lpObject, g_aTypes(eObject).InterfaceId, sName, hResult)
+        pvTakeStatus = GetAutomationError(hResult)
+        If lpObject <> 0 Then
+            pvTakeStatus = TakeErrorInfo(lpObject, g_aTypes(eObject).InterfaceId, sName, hResult)
+        End If
     End If
 End Function
 
