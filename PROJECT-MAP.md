@@ -23,6 +23,7 @@
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
 - standard library (`Console`, `App`) - `src/Std`, `build/make-library.ps1` puts it in `src/Core/mdLibraryFiles.bas`; loading it and `Attribute App.*` - `cCompiler.pvLoadLibraries`, `pvFillSettings`
 - forms and controls (`Form`, `UserControl`, `TextBox` and so on) - `src/Std/Forms.veb`: what they have in common and window messages - `ControlBase`, `pvWindowProc`; drawing - `Surface`; tests - `test/lang/form-*.veb`
+- controls of comctl32.ocx (`TreeView`, `TabStrip`, `StatusBar` and so on) - `src/Std/ComctlLib.veb`, lists of tabs, panels and nodes - `ItemList`; compared with VB6 through `test/import/tools.vbp`
 - Core source as one `.veb` program, checked with veb - `build\convert-core.ps1`, result in `bin\core`, start file `mdMain.veb`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`
 - compiled program and registry of built-in functions - `src/Core/mdProgram.bas`

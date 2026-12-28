@@ -305,6 +305,8 @@ End Class
 - Pictures are constants, `Private Const Form_Icon() As Byte = Array(...)`, used as `MakePicture(Form_Icon)`.
 - A user control is made in the same way with `UserControl` in the place of `Form`. `StoreProperty` keeps a value from the designer until `ReadProperties` asks for it.
 - Without a project file the program shows its first form itself: `fMain.Show`, then `RunForms`, which returns when all forms are unloaded.
+- `UserControl.Width` and `Height` are in twips and are seen only by the control itself. A form uses those of the control in its own scale, as with `Extender` in VB6. They are `Friend` members, which an object named in `VB_Base` shows only to the class that has it and to its own file.
+- `Set imgLogo = LoadPicture(...)` is for the default property of the control, a variable of its type cannot have a picture.
 - Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`.
 
 ### 4.9 Standard library
@@ -323,6 +325,7 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
 - `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
+- `std\ComctlLib.veb` has `ImageList`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX. `ListView` and `Toolbar` are not there yet.
 - When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
 - An error inside the library belongs to the statement of the program that called it.
 - `Debug.Print` writes to the debugger and is removed from built files.
