@@ -1,6 +1,6 @@
 # Runs the programs of test\lang many times in one process and reports the ones that leave memory behind. A form with a
 # menu bar cannot be checked, SetMenu of Windows keeps a block for each window
-param([string]$Filter = '*', [int]$Timeout = 30, [int]$Parallel = 2)
+param([string]$Filter = '*', [int]$Timeout = 30, [int]$Parallel = 8)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot

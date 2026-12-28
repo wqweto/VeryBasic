@@ -7,7 +7,7 @@ param(
     [string]$Filter = '*',
     [int]$Sessions = 200,
     [int]$Seed = 1,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [int]$Timeout = 20
 )
 Set-StrictMode -Version 2

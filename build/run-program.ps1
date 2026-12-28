@@ -1,17 +1,11 @@
-# Invoke-Program runs a program with a time limit on a desktop of its own
+# Invoke-Program runs a program with a time limit on a hidden desktop
 #
-# Its windows and message boxes do not appear on the desktop of the user. At the time limit
+# Its windows and message boxes do not appear on the desktop of the user. The next program uses the same desktop, only
+# programs that run at the same time have different ones. At the time limit
 # the program is ended with everything it has started, and the text of its windows is returned
 #
 # On a desktop without ctfmon.exe Windows loads InputSwitch.dll in a program with windows. The VB6 runtime can then wait
 # forever in ExitProcess for a lock of COM that a thread of this DLL had. Such a program is ended with its exit code
-#
-# The programs and the script itself have idle priority, so that they run only when nothing else needs a processor.
-# Windows chooses the processors, because programs that are kept on some of them slow down everything else there
-#
-# A console that the user has opened keeps its priority, other programs can be started from it later
-$aShell = [Environment]::GetCommandLineArgs()
-if ($aShell.Count -gt 1 -and $aShell -notcontains '-NoExit') { (Get-Process -Id $PID).PriorityClass = 'Idle' }
 if (-not ('VeryBasic.Runner' -as [type])) {
     Add-Type -TypeDefinition @"
 using System;
@@ -39,13 +33,15 @@ namespace VeryBasic
     public static class Runner
     {
         static readonly object s_lock = new object();
-        static int s_count;
+        static readonly Stack<string> s_free = new Stack<string>();
+        static readonly Dictionary<string, IntPtr> s_desktops = new Dictionary<string, IntPtr>();
 
         public static RunResult Run(string exe, string arguments, string folder, byte[] input, int timeout)
         {
             RunResult result = new RunResult();
             PROCESS_INFORMATION process = new PROCESS_INFORMATION();
             IntPtr job = CreateJobObject(IntPtr.Zero, null);
+            string desktopName = null;
             IntPtr desktop = IntPtr.Zero;
             AnonymousPipeServerStream stdin = null;
             AnonymousPipeServerStream stdout = null;
@@ -53,17 +49,26 @@ namespace VeryBasic
             try
             {
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-                // ends with the job, idle priority also for what the program starts
-                limits.LimitFlags = 0x2000 | 0x20;
-                limits.PriorityClass = 0x40;
+                // ends with the job
+                limits.LimitFlags = 0x2000;
                 if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
                 // one at a time, so that a program does not inherit the pipes of another one
                 lock (s_lock)
                 {
-                    // not shared, a program can look for the window under the mouse
-                    string desktopName = "VeryBasicTests" + Process.GetCurrentProcess().Id + "-" + ++s_count;
-                    desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-                    if (desktop == IntPtr.Zero) throw new Win32Exception();
+                    // not for two programs at once, because one can look for the window under the mouse
+                    if (s_free.Count > 0)
+                    {
+                        desktopName = s_free.Pop();
+                    }
+                    else
+                    {
+                        string newName = "VeryBasicTests" + Process.GetCurrentProcess().Id + "-" + (s_desktops.Count + 1);
+                        desktop = CreateDesktop(newName, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+                        if (desktop == IntPtr.Zero) throw new Win32Exception();
+                        s_desktops.Add(newName, desktop);
+                        desktopName = newName;
+                    }
+                    desktop = s_desktops[desktopName];
                     stdin = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
                     stdout = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
                     stderr = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
@@ -75,8 +80,8 @@ namespace VeryBasic
                     startup.hStdOutput = stdout.ClientSafePipeHandle.DangerousGetHandle();
                     startup.hStdError = stderr.ClientSafePipeHandle.DangerousGetHandle();
                     StringBuilder command = new StringBuilder("\"" + exe + "\" " + arguments);
-                    // suspended, without a console window, idle
-                    bool started = CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero, true, 0x08000044, IntPtr.Zero, folder, ref startup, out process);
+                    // suspended, without a console window
+                    bool started = CreateProcess(exe, command, IntPtr.Zero, IntPtr.Zero, true, 0x08000004, IntPtr.Zero, folder, ref startup, out process);
                     int error = Marshal.GetLastWin32Error();
                     stdin.DisposeLocalCopyOfClientHandle();
                     stdout.DisposeLocalCopyOfClientHandle();
@@ -121,7 +126,10 @@ namespace VeryBasic
                 if (process.hThread != IntPtr.Zero) CloseHandle(process.hThread);
                 if (process.hProcess != IntPtr.Zero) CloseHandle(process.hProcess);
                 CloseHandle(job);
-                if (desktop != IntPtr.Zero) CloseDesktop(desktop);
+                if (desktopName != null)
+                {
+                    lock (s_lock) s_free.Push(desktopName);
+                }
             }
             return result;
         }
@@ -244,8 +252,6 @@ namespace VeryBasic
 
         [DllImport("user32", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr security);
-        [DllImport("user32")]
-        static extern bool CloseDesktop(IntPtr desktop);
         [DllImport("user32")]
         static extern bool EnumDesktopWindows(IntPtr desktop, EnumWindowsProc proc, IntPtr param);
         [DllImport("user32")]

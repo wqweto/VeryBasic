@@ -6,7 +6,7 @@
 param(
     [string]$Filter = '*',
     [int]$Timeout = 30,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [switch]$Update,
     [switch]$Vb6
 )

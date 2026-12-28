@@ -5,7 +5,7 @@
 param(
     [string]$Compiler = 'vs',
     [string]$Exe,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [int]$Timeout = 180
 )
 Set-StrictMode -Version 2

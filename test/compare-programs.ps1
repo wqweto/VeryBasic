@@ -9,7 +9,7 @@ param(
 $sHelper = Join-Path $PSScriptRoot 'vb6\vb6.ps1'
 . $sHelper
 
-$aResults = Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName | ForEach-Object -ThrottleLimit 2 -Parallel {
+$aResults = Get-ChildItem $PSScriptRoot -Recurse -Filter '*.test' | Where-Object { $_.BaseName -like $Filter } | Sort-Object FullName | ForEach-Object -ThrottleLimit 8 -Parallel {
     . $using:sHelper
     $oFile = $_
     $sTest = [IO.File]::ReadAllText($oFile.FullName).Replace("`r", '')

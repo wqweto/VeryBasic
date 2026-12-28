@@ -10,7 +10,7 @@
 param(
     [string]$Filter = '*',
     [int]$Timeout = 20,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [string]$Compiler,
     [string]$Exe,
     [switch]$Extra

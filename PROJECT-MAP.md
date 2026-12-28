@@ -8,7 +8,7 @@
 - generated instruction files - `src/Core/mdOpcodes.bas` and `doc/OPCODES.md`, from `build/make-opcodes.ps1`
 - veb commands and argument parsing - `src/Cli/mdMain.bas`, `pvRunCommand`
 - questions waiting for an answer - `QUESTIONS.md`
-- run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`; the idle priority of all tests is set there too
+- run a program with a time limit on a separate desktop - `build/run-program.ps1`, `Invoke-Program`; use it for every test program and for `VB6.EXE`
 - compare with VB6 - `test\compare-operators.ps1` (all operators and conversions), `test\compare-programs.ps1` (test programs), shared code in `test/vb6`
 - benchmarks against VB6 - `test\bench\run-bench.ps1`, results in `doc/BENCHMARKS.md`
 - `veb test` - `src/Cli/mdTestRunner.bas`; which procedures are tests - `cCompiler.pvFindTests`; running one - `mdVm.RunTest`

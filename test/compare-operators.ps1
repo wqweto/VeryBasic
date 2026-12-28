@@ -118,7 +118,7 @@ $aParts = for ($lFirst = 1; $lFirst -le $aCases.Count; $lFirst += $CasesPerFile)
     @{ File = $sFile; First = $lFirst; Last = $lLast }
 }
 $sHelper = Join-Path $PSScriptRoot 'vb6\vb6.ps1'
-$aResults = $aParts | ForEach-Object -ThrottleLimit 2 -Parallel {
+$aResults = $aParts | ForEach-Object -ThrottleLimit 8 -Parallel {
     . $using:sHelper
     $lStart = $_.First
     while ($lStart -le $_.Last) {

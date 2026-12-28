@@ -21,7 +21,7 @@ param(
     [string]$Folder = '.',
     [string]$Exe,
     [int]$Timeout = 20,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [switch]$Self,
     [switch]$Native,
     [switch]$Update

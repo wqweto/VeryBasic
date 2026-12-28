@@ -6,7 +6,7 @@ param(
     [string]$Filter = '*',
     [string]$Exe,
     [int]$Timeout = 60,
-    [int]$Parallel = 2,
+    [int]$Parallel = 8,
     [switch]$Update
 )
 Set-StrictMode -Version 2
