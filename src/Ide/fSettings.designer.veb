@@ -1,0 +1,60 @@
+Import "std\Forms.veb"
+
+Partial Class fSettings
+    Private WithEvents labFont          As Label
+    Private WithEvents cboFont          As ComboBox
+    Private WithEvents labSize          As Label
+    Private WithEvents cboSize          As ComboBox
+    Private WithEvents labColors        As Label
+    Private WithEvents cboColors        As ComboBox
+    Private WithEvents chkKeep          As CheckBox
+    Private WithEvents cmdOk            As CommandButton
+    Private WithEvents cmdCancel        As CommandButton
+
+    Private Sub pvCreateControls()
+        BorderStyle = vbFixedDialog
+        Caption = "Settings"
+        MaxButton = False
+        MinButton = False
+        ShowInTaskbar = False
+        StartUpPosition = vbStartUpOwner
+        ClientWidth = 5400
+        ClientHeight = 2700
+        Set labFont = New Label
+        AddControl labFont, "labFont"
+        labFont.Caption = "&Font of the editor:"
+        labFont.Move 180, 150, 3600, 240
+        Set cboFont = New ComboBox
+        AddControl cboFont, "cboFont"
+        cboFont.Move 180, 390, 3600
+        Set labSize = New Label
+        AddControl labSize, "labSize"
+        labSize.Caption = "&Size:"
+        labSize.Move 4020, 150, 1200, 240
+        Set cboSize = New ComboBox
+        AddControl cboSize, "cboSize"
+        cboSize.Move 4020, 390, 1200
+        Set labColors = New Label
+        AddControl labColors, "labColors"
+        labColors.Caption = "&Colors of the editor:"
+        labColors.Move 180, 900, 3600, 240
+        Set cboColors = New ComboBox
+        AddControl cboColors, "cboColors"
+        cboColors.Style = vbComboDropdownList
+        cboColors.Move 180, 1140, 3600
+        Set chkKeep = New CheckBox
+        AddControl chkKeep, "chkKeep"
+        chkKeep.Caption = "&Open the last program at the start"
+        chkKeep.Move 180, 1680, 5040, 270
+        Set cmdOk = New CommandButton
+        AddControl cmdOk, "cmdOk"
+        cmdOk.Caption = "OK"
+        cmdOk.Default = True
+        cmdOk.Move 2700, 2160, 1200, 360
+        Set cmdCancel = New CommandButton
+        AddControl cmdCancel, "cmdCancel"
+        cmdCancel.Caption = "Cancel"
+        cmdCancel.Cancel = True
+        cmdCancel.Move 4020, 2160, 1200, 360
+    End Sub
+End Class

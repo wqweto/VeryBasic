@@ -15,7 +15,10 @@ Import "Documents.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
 Import "fMain.designer.veb"
+Import "Screens.veb"
+Import "fSettings.veb"
 Import "fMainDebug.veb"
+Import "fMainFind.veb"
 Import "fMainNames.veb"
 Import "fMainSteps.veb"
 
@@ -56,6 +59,7 @@ Class fMain
     Private Const STR_TOOLS             As String = "new open save | undo redo | run break end | into over out | toggle"
     Private Const LNG_TOOL              As Long = 26
     Private Const LNG_GAP               As Long = 5
+    Private Const LNG_STATUS            As Long = 22
     Private Const LNG_MAX_RECENT        As Long = 6
 
     Private WithEvents Form             As Form
@@ -83,6 +87,7 @@ Class fMain
     Private m_bArranging                As Boolean
     Private m_bLoaded                   As Boolean
     Private m_cPlaces                   As Collection
+    Private m_uSettings                 As UcsSettings
 
     '=========================================================================
     ' Properties
@@ -97,8 +102,9 @@ Class fMain
         m_bTest = bValue
     End Property
 
-    Public Property Get IsBusy() As Boolean
-        IsBusy = (m_oService.IsBusy Or tmrText.Enabled Or m_eState = ucsSteStarting Or m_eState = ucsSteRunning)
+    '--- WhileRunning is for steps that do not wait for the program
+    Public Property Get IsBusy(Optional ByVal WhileRunning As Boolean) As Boolean
+        IsBusy = (tmrText.Enabled Or m_eState = ucsSteStarting Or ((m_oService.IsBusy Or m_eState = ucsSteRunning) And Not WhileRunning))
     End Property
 
     '=========================================================================
@@ -154,8 +160,12 @@ Class fMain
             pvAskLine
         Case "locals", "globals", "watches"
             pvShowTab tabValues, InStr("locals  globals watches ", sName) \ 8 + 1
-        Case "calls", "immediate", "errors", "useslist"
-            pvShowTab tabInfo, InStr("calls    immediateerrors   useslist ", sName) \ 9 + 1
+        Case "calls", "immediate", "errors", "found"
+            pvShowTab tabInfo, InStr("calls    immediateerrors   found    ", sName) \ 9 + 1
+        Case "settings"
+            If AskSettings(Me, m_uSettings) Then
+                pvUseSettings
+            End If
         Case "startfile"
             pvSetMain m_oDoc.File
         Case "arguments"
@@ -164,7 +174,9 @@ Class fMain
             AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger.", vbInformation
         Case Else
             If Not pvDoNamesCommand(sName) Then
-                pvDoDebugCommand sName
+                If Not pvDoFindCommand(sName) Then
+                    pvDoDebugCommand sName
+                End If
             End If
         End Select
         pvShowTools
@@ -178,8 +190,14 @@ Class fMain
         Select Case sName
         Case "close", "save", "saveas", "code", "gotoline", "toggle", "rule", "selectall", "comment", "uncomment", "copy", "cut", "paste", "names", "parameters", "describe", "definition", "uses"
             IsReady = bEditor
+        Case "find", "replace", "findnext", "findprevious", "format", "tests"
+            IsReady = bEditor
+        Case "build"
+            IsReady = (LenB(m_sMain) <> 0)
         Case "startfile", "rename"
             IsReady = bEditor And m_eState = ucsSteEdit
+        Case "import"
+            IsReady = (m_eState = ucsSteEdit)
         Case "back"
             IsReady = (m_cBack.Count > 0)
         Case "undo"
@@ -224,6 +242,27 @@ Class fMain
         pvAddRecent sFile
     End Sub
 
+    '--- a new file, or the program from the last time
+    Public Sub OpenLast()
+        If m_uSettings.IsLastOpened And m_cRecent.Count > 0 Then
+            If LenB(Dir$(m_cRecent.Item(1))) <> 0 Then
+                OpenFile m_cRecent.Item(1)
+                Exit Sub
+            End If
+        End If
+        DoCommand "new"
+    End Sub
+
+    '--- the file with quotes around it and the arguments of the program. It stops at the first statement
+    Public Sub StartDebug(sText As String)
+        Dim lPos            As Long
+
+        lPos = InStr(2, sText, """")
+        OpenFile Mid$(sText, 2, lPos - 2)
+        m_sArguments = Trim$(Mid$(sText, lPos + 1))
+        DoCommand "into"
+    End Sub
+
     Private Sub pvSetMain(sFile As String)
         m_sMain = sFile
         m_oService.Post "check", "open", sFile
@@ -262,7 +301,8 @@ Class fMain
     End Sub
 
     Private Sub pvStartEditor(oDoc As Document, sText As String)
-        oDoc.Edit.Create hWnd, "Consolas", 10
+        oDoc.Edit.Create hWnd, m_uSettings.FontName, m_uSettings.FontSize
+        oDoc.Edit.UseColors IsDark:=m_uSettings.IsDark
         oDoc.Edit.Show False
         oDoc.Edit.Text = sText
         oDoc.NeedsSending = False
@@ -632,29 +672,40 @@ Class fMain
         Dim lTop            As Long
         Dim lTabs           As Long
         Dim lSplit          As Long
+        Dim lStatus         As Long
         Dim oGrid           As ListGrid
 
         If m_bArranging Or grdFiles Is Nothing Or WindowState = vbMinimized Then
             Exit Sub
         End If
         m_bArranging = True
-        lTabs = 24
+        lTabs = InPixels(24)
         lWidth = ScaleWidth
         lHeight = ScaleHeight
+        lStatus = InPixels(LNG_STATUS)
         m_lFilesWidth = Limit(m_lFilesWidth, 60, lWidth - 200)
         m_lBottomHeight = Limit(m_lBottomHeight, 80, lHeight - 200)
         m_lValuesShare = Limit(m_lValuesShare, 100, 900)
-        picTools.Move 0, 0, lWidth, LNG_TOOL + 4
-        staMain.Move 0, lHeight - 22, lWidth, 22
-        lBottom = lHeight - 22 - m_lBottomHeight
+        lTop = InPixels(LNG_TOOL + 4)
+        '--- what is drawn in the toolbar has the size of an ordinary screen
+        picTools.Move 0, 0, lWidth, lTop
+        picTools.Scale 0, 0, FromPixels(lWidth), LNG_TOOL + 4
+        staMain.Move 0, lHeight - lStatus, lWidth, lStatus
+        lBottom = lHeight - lStatus - m_lBottomHeight
         lSplit = lWidth * m_lValuesShare \ 1000
         '--- files and editors
-        lTop = LNG_TOOL + 4
         grdFiles.Move 0, lTop, m_lFilesWidth, lBottom - lTop - LNG_GAP
         If picNotice.Visible Then
-            picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, 30
+            picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(30)
+            picNotice.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), 30
             pvArrangeNotice
-            lTop = lTop + 30
+            lTop = lTop + InPixels(30)
+        End If
+        If picFind.Visible Then
+            picFind.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(30)
+            picFind.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), 30
+            pvArrangeFind
+            lTop = lTop + InPixels(30)
         End If
         tabFiles.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, lTabs
         lTop = lTop + lTabs
@@ -666,12 +717,12 @@ Class fMain
         tabInfo.Move lSplit + LNG_GAP, lBottom, lWidth - lSplit - LNG_GAP, lTabs
         lTop = lBottom + lTabs
         For Each oGrid In Array(grdLocals, grdGlobals, grdWatches)
-            oGrid.Move 0, lTop, lSplit, lHeight - 22 - lTop
+            oGrid.Move 0, lTop, lSplit, lHeight - lStatus - lTop
         Next
-        For Each oGrid In Array(grdCalls, grdErrors, grdUses)
-            oGrid.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
+        For Each oGrid In Array(grdCalls, grdErrors, grdFound)
+            oGrid.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - lStatus - lTop
         Next
-        edtImmediate.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
+        edtImmediate.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - lStatus - lTop
         m_bArranging = False
     End Sub
 
@@ -705,8 +756,8 @@ Class fMain
             grdCalls.SetFocus
         Case "Immediate"
             edtImmediate.SetFocus
-        Case "Uses"
-            grdUses.SetFocus
+        Case "Found"
+            grdFound.SetFocus
         Case Else
             grdErrors.SetFocus
         End Select
@@ -719,7 +770,7 @@ Class fMain
         grdCalls.Show tabInfo.SelectedItem.Index = 1
         edtImmediate.Show tabInfo.SelectedItem.Index = 2
         grdErrors.Show tabInfo.SelectedItem.Index = 3
-        grdUses.Show tabInfo.SelectedItem.Index = 4
+        grdFound.Show tabInfo.SelectedItem.Index = 4
     End Sub
 
     Private Sub pvShowTitle()
@@ -900,9 +951,12 @@ Class fMain
         Dim sFile           As String
 
         Set m_cRecent = New Collection
+        m_uSettings = UnpackSettings(vbNullString)
         If m_bTest Then
             Exit Sub
         End If
+        m_uSettings = UnpackSettings(GetSetting(STR_APP, STR_SECTION, "Settings", vbNullString))
+        pvUnpackBreaks GetSetting(STR_APP, STR_SECTION, "Breakpoints", vbNullString)
         For lIdx = 1 To LNG_MAX_RECENT
             sFile = GetSetting(STR_APP, STR_SECTION, "File" & lIdx, vbNullString)
             If LenB(sFile) <> 0 Then
@@ -921,6 +975,17 @@ Class fMain
         End If
     End Sub
 
+    Private Sub pvUseSettings()
+        Dim oDoc            As Document
+
+        For Each oDoc In m_oDocs.Items
+            oDoc.Edit.SetFont m_uSettings.FontName, m_uSettings.FontSize
+            oDoc.Edit.UseColors IsDark:=m_uSettings.IsDark
+        Next
+        edtImmediate.SetFont m_uSettings.FontName, m_uSettings.FontSize
+        edtImmediate.UseColors IsDark:=m_uSettings.IsDark
+    End Sub
+
     Private Sub pvSaveSettings()
         Dim lIdx            As Long
         Dim lMaximized      As Long
@@ -931,6 +996,8 @@ Class fMain
         For lIdx = 1 To m_cRecent.Count
             SaveSetting STR_APP, STR_SECTION, "File" & lIdx, m_cRecent.Item(lIdx)
         Next
+        SaveSetting STR_APP, STR_SECTION, "Settings", PackSettings(m_uSettings)
+        SaveSetting STR_APP, STR_SECTION, "Breakpoints", pvPackBreaks()
         lMaximized = Abs(WindowState = vbMaximized)
         If WindowState <> vbNormal Then
             WindowState = vbNormal
@@ -954,6 +1021,7 @@ Class fMain
         Set m_oParameters = New Tip
         m_oParameters.Create hWnd
         pvLoadSettings
+        pvUseSettings
         If Not m_oService.Start() Then
             AskUser "Cannot start " & GetCompilerPath(), vbCritical
         End If
@@ -1028,7 +1096,7 @@ Class fMain
             Case 1
                 m_lFilesWidth = X
             Case 2
-                m_lBottomHeight = ScaleHeight - 22 - Y
+                m_lBottomHeight = ScaleHeight - InPixels(LNG_STATUS) - Y
             Case 3
                 m_lValuesShare = X * 1000 / ScaleWidth
             End Select
@@ -1043,7 +1111,7 @@ Class fMain
     Private Function pvFindGap(ByVal X As Single, ByVal Y As Single) As Long
         Dim lBottom         As Long
 
-        lBottom = ScaleHeight - 22 - m_lBottomHeight
+        lBottom = ScaleHeight - InPixels(LNG_STATUS) - m_lBottomHeight
         If Y >= lBottom Then
             pvFindGap = 3
         ElseIf Y >= lBottom - LNG_GAP Then
@@ -1224,8 +1292,8 @@ Class fMain
         Set m_cPlaces = New Collection
         Set m_cBack = New Collection
         Set m_cWatches = New Collection
-        m_lFilesWidth = 210
-        m_lBottomHeight = 220
+        m_lFilesWidth = InPixels(210)
+        m_lBottomHeight = InPixels(220)
         m_lValuesShare = 500
         Form.Attach Me
     End Sub

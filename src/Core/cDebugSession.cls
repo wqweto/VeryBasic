@@ -50,6 +50,7 @@ Private Const INVALID_HANDLE_VALUE          As Long = -1
 '--- for CreateProcess
 Private Const CREATE_SUSPENDED              As Long = &H4
 Private Const CREATE_NEW_CONSOLE            As Long = &H10
+Private Const CREATE_NO_WINDOW              As Long = &H8000000
 Private Const STARTF_USESTDHANDLES          As Long = &H100
 '--- for GetStdHandle
 Private Const STD_OUTPUT_HANDLE             As Long = -11
@@ -287,6 +288,7 @@ Private m_lpView                    As LongPtr
 Private m_hJob                      As LongPtr
 Private m_hProcess                  As LongPtr
 Private m_bInline                   As Boolean
+Private m_bWindowed                 As Boolean
 Private m_sResourceFile             As String
 Private m_bEchoPrinted              As Boolean
 Private m_bPausesByKey              As Boolean
@@ -416,13 +418,14 @@ Friend Sub frAddText(sFile As String, sText As String)
     m_aUnsaved(m_lUnsaved).Text = sText
 End Sub
 
-'--- the program stops at its first statement. Inline shares the console with the debugger
-Public Function StartSession(sFile As String, sText As String, Optional ByVal Inline As Boolean) As Boolean
+'--- the program stops at its first statement. Inline shares the console with the debugger, Windowed hides it
+Public Function StartSession(sFile As String, sText As String, Optional ByVal Inline As Boolean, Optional ByVal Windowed As Boolean) As Boolean
     Dim uMessage        As UcsMessage
     Dim lStart          As Long
     Dim lIdx            As Long
 
     m_bInline = Inline
+    m_bWindowed = Windowed
     m_lFiles = 1
     ReDim m_aFiles(1 To 1) As UcsFileType
     m_aFiles(1).Name = sFile
@@ -1104,7 +1107,7 @@ Private Function pvStartHost() As Boolean
     sExe = Left$(sExe, GetModuleFileName(0, StrPtr(sExe), Len(sExe)))
     sCommand = """" & sExe & """ host " & sName & " """ & g_sProgramFile & """ " & g_sCommand
     uStartup.cb = LenB(uStartup)
-    lFlags = CREATE_SUSPENDED Or CREATE_NEW_CONSOLE
+    lFlags = CREATE_SUSPENDED Or IIf(m_bWindowed, CREATE_NO_WINDOW, CREATE_NEW_CONSOLE)
     If m_bInline Then
         '--- the input belongs to the debugger
         lFlags = CREATE_SUSPENDED

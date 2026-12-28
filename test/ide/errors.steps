@@ -1,0 +1,48 @@
+> open steps.veb
+> key F5
+> show notice
+  Error 13: Type mismatch [handler]
+> show marks
+  16 current
+> button 1
+> show notice
+  none
+> show marks
+  19 current
+> key F5
+> show notice
+  Error 13: Type mismatch [handler]
+> button 2
+> show title
+  steps.veb - VeryBasic
+> show immediate
+  -1 
+   12 
+  done 13 
+  
+> key F5
+> show title
+  steps.veb - VeryBasic
+> do clearbreaks
+> open crash.veb
+> do startfile
+> key F5
+> show status
+  The program has ended unexpectedly
+> show title
+  crash.veb - VeryBasic
+> line 4     Debug.Print "safe"
+> key F5
+> show status
+  The program has ended
+> show immediate
+  -1 
+   12 
+  done 13 
+  -1 
+   12 
+  done 13 
+  safe
+   7 
+  
+  asks: Save the changes in crash.veb?

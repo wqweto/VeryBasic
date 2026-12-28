@@ -16,13 +16,21 @@ Partial Class fMain
     Private WithEvents picNotice        As PictureBox
     Private WithEvents labNotice        As Label
     Private WithEvents cmdNotice()      As CommandButton
+    Private WithEvents picFind          As PictureBox
+    Private WithEvents labFind          As Label
+    Private WithEvents txtFind          As TextBox
+    Private WithEvents labReplace       As Label
+    Private WithEvents txtReplace       As TextBox
+    Private WithEvents chkCase          As CheckBox
+    Private WithEvents chkWord          As CheckBox
+    Private WithEvents cmdFind()        As CommandButton
     Private WithEvents grdFiles         As ListGrid
     Private WithEvents grdLocals        As ListGrid
     Private WithEvents grdGlobals       As ListGrid
     Private WithEvents grdWatches       As ListGrid
     Private WithEvents grdCalls         As ListGrid
     Private WithEvents grdErrors        As ListGrid
-    Private WithEvents grdUses          As ListGrid
+    Private WithEvents grdFound         As ListGrid
     Private WithEvents grdNames         As ListGrid
     Private WithEvents edtImmediate     As CodeEdit
 
@@ -31,6 +39,7 @@ Partial Class fMain
         Dim vElem           As Variant
 
         ReDim cmdNotice(0 To 2) As CommandButton
+        ReDim cmdFind(0 To 4) As CommandButton
 
         Caption = "VeryBasic"
         Font.Name = "Tahoma"
@@ -61,7 +70,7 @@ Partial Class fMain
         AddControl tabInfo, "tabInfo"
         tabInfo.Font = Font
         tabInfo.TabStop = False
-        For Each vElem In Array("Call Stack", "Immediate", "Errors", "Uses")
+        For Each vElem In Array("Call Stack", "Immediate", "Errors", "Found")
             tabInfo.Tabs.Add Caption:=vElem
         Next
         Set staMain = New StatusBar
@@ -95,6 +104,46 @@ Partial Class fMain
             cmdNotice(lIdx).TabStop = False
             lIdx = lIdx + 1
         Next
+        Set picFind = New PictureBox
+        AddControl picFind, "picFind"
+        picFind.BorderStyle = vbBSNone
+        picFind.ScaleMode = vbPixels
+        picFind.Visible = False
+        Set labFind = New Label
+        AddControl labFind, "labFind", picFind
+        labFind.Font = Font
+        labFind.Caption = "Find:"
+        Set txtFind = New TextBox
+        AddControl txtFind, "txtFind", picFind
+        txtFind.Font = Font
+        Set labReplace = New Label
+        AddControl labReplace, "labReplace", picFind
+        labReplace.Font = Font
+        labReplace.Caption = "Replace:"
+        Set txtReplace = New TextBox
+        AddControl txtReplace, "txtReplace", picFind
+        txtReplace.Font = Font
+        Set chkCase = New CheckBox
+        AddControl chkCase, "chkCase", picFind
+        chkCase.Font = Font
+        chkCase.Caption = "Case"
+        chkCase.ToolTipText = "Capital and small letters are different"
+        chkCase.TabStop = False
+        Set chkWord = New CheckBox
+        AddControl chkWord, "chkWord", picFind
+        chkWord.Font = Font
+        chkWord.Caption = "Word"
+        chkWord.ToolTipText = "Only whole words"
+        chkWord.TabStop = False
+        lIdx = 0
+        For Each vElem In Array("Next", "Program", "Replace", "Replace All", "x")
+            Set cmdFind(lIdx) = New CommandButton
+            AddControl cmdFind(lIdx), "cmdFind", picFind, Index:=lIdx
+            cmdFind(lIdx).Font = Font
+            cmdFind(lIdx).Caption = vElem
+            cmdFind(lIdx).TabStop = False
+            lIdx = lIdx + 1
+        Next
     End Sub
 
     '--- windows of the IDE itself, made when the form has its window
@@ -111,8 +160,8 @@ Partial Class fMain
         grdCalls.Create hWnd, "Procedure|File|Line", "500|350|150"
         Set grdErrors = New ListGrid
         grdErrors.Create hWnd, "Text|File|Line", "650|200|150"
-        Set grdUses = New ListGrid
-        grdUses.Create hWnd, "Text|File|Line", "650|200|150"
+        Set grdFound = New ListGrid
+        grdFound.Create hWnd, "Text|File|Line", "650|200|150"
         Set grdNames = New ListGrid
         grdNames.Create hWnd, "Name|Kind", "720|280", IsPopup:=True
         Set edtImmediate = New CodeEdit
@@ -126,7 +175,7 @@ Partial Class fMain
         grdWatches.Destroy
         grdCalls.Destroy
         grdErrors.Destroy
-        grdUses.Destroy
+        grdFound.Destroy
         grdNames.Destroy
         edtImmediate.Destroy
     End Sub

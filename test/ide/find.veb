@@ -1,0 +1,19 @@
+Import "findmore.veb"
+
+Private m_lTotal        As Long
+
+Sub Main()
+  Dim ltotal As Long
+
+    lTotal = AddTotal(3)
+    m_lTotal = lTotal
+    Console.WriteLine "total " & m_lTotal
+End Sub
+
+Sub TestAdd()
+    Debug.Assert AddTotal(1) = 2
+End Sub
+
+Sub TestWrong()
+    Debug.Assert AddTotal(1) = 3
+End Sub

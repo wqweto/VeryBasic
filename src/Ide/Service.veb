@@ -27,6 +27,7 @@ Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (By
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
 Private Declare Function PeekNamedPipe Lib "kernel32" (ByVal hNamedPipe As LongPtr, ByVal lpBuffer As LongPtr, ByVal nBufferSize As Long, ByVal lpBytesRead As LongPtr, lpTotalBytesAvail As Long, ByVal lpBytesLeftThisMessage As LongPtr) As Long
@@ -202,6 +203,46 @@ Public Class Service
         End If
     End Function
 
+    '--- another veb.exe with these arguments. True if it ends without errors
+    Public Function RunTool(sArguments As String, sOutput As String) As Boolean
+        Dim uSecurity       As SECURITY_ATTRIBUTES
+        Dim uStartup        As STARTUPINFO
+        Dim uProcess        As PROCESS_INFORMATION
+        Dim hRead           As LongPtr
+        Dim hWrite          As LongPtr
+        Dim baOutput()      As Byte
+        Dim lSize           As Long
+        Dim lRead           As Long
+        Dim lExitCode       As Long
+
+        uSecurity.nLength = LenB(uSecurity)
+        uSecurity.bInheritHandle = 1
+        Call CreatePipe(hRead, hWrite, uSecurity, LNG_BUFFER)
+        Call SetHandleInformation(hRead, HANDLE_FLAG_INHERIT, 0)
+        uStartup.cb = LenB(uStartup)
+        uStartup.dwFlags = STARTF_USESTDHANDLES
+        uStartup.hStdOutput = hWrite
+        uStartup.hStdError = hWrite
+        If CreateProcess(0, """" & GetCompilerPath() & """ " & sArguments, 0, 0, 1, CREATE_NO_WINDOW, 0, 0, uStartup, uProcess) = 0 Then
+            Call CloseHandle(hWrite)
+        Else
+            Call CloseHandle(hWrite)
+            ReDim baOutput(0 To LNG_BUFFER) As Byte
+            Do While ReadFile(hRead, VarPtr(baOutput(lSize)), LNG_BUFFER, lRead, 0) <> 0
+                lSize = lSize + lRead
+                ReDim Preserve baOutput(0 To lSize + LNG_BUFFER) As Byte
+            Loop
+            Call WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT)
+            Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
+            Call CloseHandle(uProcess.hThread)
+            Call CloseHandle(uProcess.hProcess)
+            RunTool = (lExitCode = 0)
+        End If
+        Call CloseHandle(hRead)
+        sOutput = String$(MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, 0, 0), 0)
+        Call MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, StrPtr(sOutput), Len(sOutput))
+    End Function
+
     Private Sub pvCreateWindow()
         Dim uClass          As WNDCLASS
         Dim sName           As String
@@ -273,6 +314,9 @@ Public Class Service
     Public Property Get IsBusy() As Boolean
         If Not m_cPosted Is Nothing Then
             IsBusy = (m_cPosted.Count > 0 Or m_cWaiting.Count > 0)
+            If IsBusy And pvHasEnded() Then
+                Call PostMessage(m_hWnd, WM_APP, 0, 0)
+            End If
         End If
     End Property
 
@@ -337,6 +381,8 @@ Public Class Service
         Call WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baText(0)), lSize, 0, 0)
         Do While lPos < lSize
             If WriteFile(m_hInput, VarPtr(baText(lPos)), lSize - lPos, lWritten, 0) = 0 Then
+                '--- it has crashed
+                Call PostMessage(m_hWnd, WM_APP, 0, 0)
                 Exit Do
             End If
             lPos = lPos + lWritten
@@ -365,7 +411,17 @@ Public Class Service
                 pvHandleLine sLine
             Loop
         Loop
+        If pvHasEnded() Then
+            pvClose
+            RaiseEvent Lost
+        End If
     End Sub
+
+    Private Function pvHasEnded() As Boolean
+        If m_hProcess <> 0 Then
+            pvHasEnded = (WaitForSingleObject(m_hProcess, 0) = WAIT_OBJECT_0)
+        End If
+    End Function
 
     Private Sub pvHandleLine(sLine As String)
         Dim aFields()       As String

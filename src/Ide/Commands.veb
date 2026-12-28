@@ -33,6 +33,10 @@ Private Const STR_COMMANDS          As String = _
     ".Save &As...||saveas" & vbLf & _
     ".Save A&ll|Ctrl+Shift+S|saveall" & vbLf & _
     ".-" & vbLf & _
+    ".&Build|Ctrl+Shift+B|build" & vbLf & _
+    ".&Import VB6 Project...||import" & vbLf & _
+    ".Se&ttings...||settings" & vbLf & _
+    ".-" & vbLf & _
     ".||recent1" & vbLf & _
     ".||recent2" & vbLf & _
     ".||recent3" & vbLf & _
@@ -50,8 +54,15 @@ Private Const STR_COMMANDS          As String = _
     ".&Paste|*Ctrl+V|paste" & vbLf & _
     ".Select &All|*Ctrl+A|selectall" & vbLf & _
     ".-" & vbLf & _
+    ".&Find...|Ctrl+F|find" & vbLf & _
+    ".Find &Next|F3|findnext" & vbLf & _
+    ".Find Pre&vious|Shift+F3|findprevious" & vbLf & _
+    ".R&eplace...|Ctrl+H|replace" & vbLf & _
+    ".Find in Pro&gram...|Ctrl+Shift+F|findall" & vbLf & _
+    ".-" & vbLf & _
     ".Co&mment Lines|Ctrl+K|comment" & vbLf & _
-    ".U&ncomment Lines|Ctrl+Shift+K|uncomment" & vbLf & _
+    ".Uncomment Line&s|Ctrl+Shift+K|uncomment" & vbLf & _
+    ".F&ormat File||format" & vbLf & _
     ".-" & vbLf & _
     ".&List Names|Ctrl+Space|names" & vbLf & _
     ".&Parameters|Ctrl+Shift+I|parameters" & vbLf & _
@@ -66,6 +77,7 @@ Private Const STR_COMMANDS          As String = _
     ".&Watches||watches" & vbLf & _
     ".Call &Stack|Ctrl+L|calls" & vbLf & _
     ".&Errors|Ctrl+E|errors" & vbLf & _
+    ".F&ound||found" & vbLf & _
     ".-" & vbLf & _
     ".&Definition|Shift+F2|definition" & vbLf & _
     ".Last &Position|Ctrl+Shift+F2|back" & vbLf & _
@@ -78,6 +90,7 @@ Private Const STR_COMMANDS          As String = _
     ".&End||end" & vbLf & _
     ".&Restart|Shift+F5|restart" & vbLf & _
     ".-" & vbLf & _
+    ".&Tests of This File|Ctrl+Shift+T|tests" & vbLf & _
     ".&Arguments...||arguments" & vbLf & _
     ".Set as Start &File||startfile" & vbLf & _
     "&Debug" & vbLf & _
@@ -152,10 +165,10 @@ Public Function FindKeyCommand(sKey As String) As String
 End Function
 
 Public Function ContainsKey(cItems As Collection, sKey As String) As Boolean
-    Dim vElem           As Variant
+    Dim bObject         As Boolean
 
     On Error GoTo EH
-    vElem = cItems.Item(sKey)
+    bObject = IsObject(cItems.Item(sKey))
     ContainsKey = True
 EH:
 End Function

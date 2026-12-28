@@ -8,6 +8,7 @@
 Attribute App.Title = "VeryBasic"
 Attribute App.Windowed = True
 Import "std\Forms.veb"
+Import "Screens.veb"
 Import "fMain.veb"
 Import "Steps.veb"
 
@@ -15,6 +16,7 @@ Sub Main()
     Dim oMain           As fMain
     Dim sFile           As String
 
+    UseRealPixels
     sFile = Trim$(Replace(Command$, """", vbNullString))
     Set oMain = New fMain
     If Left$(sFile, 8) = "--steps " Then
@@ -23,10 +25,12 @@ Sub Main()
         RunSteps oMain, Mid$(sFile, 9)
     Else
         oMain.Show
-        If LenB(sFile) <> 0 Then
+        If Left$(sFile, 8) = "--debug " Then
+            oMain.StartDebug Mid$(Command$, 9)
+        ElseIf LenB(sFile) <> 0 Then
             oMain.OpenFile sFile
         Else
-            oMain.DoCommand "new"
+            oMain.OpenLast
         End If
         HandleMessages oMain, UntilIdle:=False
     End If

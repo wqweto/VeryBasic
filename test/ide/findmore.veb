@@ -1,0 +1,4 @@
+'--- the total is one more
+Public Function AddTotal(ByVal lValue As Long) As Long
+    AddTotal = lValue + 1
+End Function

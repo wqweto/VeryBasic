@@ -480,6 +480,49 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- of all files as one text: a line for each breakpoint, file and rule with tabs between them
+    Private Function pvPackBreaks() As String
+        Dim oDoc            As Document
+        Dim cLines          As Collection
+        Dim cBreaks         As Collection
+        Dim vElem           As Variant
+
+        Set cLines = New Collection
+        For Each oDoc In m_oDocs.Items
+            If Not oDoc.IsNew Then
+                For Each vElem In oDoc.GetBreaks()
+                    cLines.Add oDoc.File & vbTab & vElem
+                Next
+            End If
+        Next
+        For Each cBreaks In m_cBreaks
+            For Each vElem In cBreaks
+                If InStr(vElem, vbTab) > 0 Then
+                    cLines.Add cBreaks.Item("file") & vbTab & vElem
+                End If
+            Next
+        Next
+        For Each vElem In cLines
+            pvPackBreaks = pvPackBreaks & IIf(LenB(pvPackBreaks) <> 0, vbLf, vbNullString) & vElem
+        Next
+    End Function
+
+    Private Sub pvUnpackBreaks(sText As String)
+        Dim vElem           As Variant
+        Dim sFile           As String
+        Dim cBreaks         As Collection
+
+        For Each vElem In Split(sText, vbLf)
+            sFile = Split(vElem, vbTab)(0)
+            If Not ContainsKey(m_cBreaks, LCase$(sFile)) Then
+                Set cBreaks = New Collection
+                cBreaks.Add sFile, "file"
+                m_cBreaks.Add cBreaks, LCase$(sFile)
+            End If
+            m_cBreaks.Item(LCase$(sFile)).Add Mid$(vElem, Len(sFile) + 2), Before:="file"
+        Next
+    End Sub
+
     Private Sub pvSetNext()
         Dim aAnswer()       As String
 
@@ -898,9 +941,20 @@ Partial Class fMain
         End Select
     End Sub
 
+    '--- the new one gets everything again
     Private Sub m_oService_Lost()
-        pvHandleEnd "The compiler has ended unexpectedly"
+        Dim oDoc            As Document
+
         m_oService.Start
+        For Each oDoc In m_oDocs.Items
+            oDoc.NeedsSending = True
+        Next
+        If LenB(m_sMain) <> 0 Then
+            m_oService.Post "check", "open", m_sMain
+        End If
+        m_bRestart = False
+        m_lNamesAsked = 0
+        pvHandleEnd "The compiler has ended unexpectedly and was started again"
     End Sub
 
     Private Sub m_oDocs_MarginClick(Doc As Document, ByVal Line As Long, ByVal IsRight As Boolean)

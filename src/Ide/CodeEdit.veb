@@ -194,7 +194,7 @@ End Type
 Private Const STR_CLASS                 As String = "VeryBasicCodeEdit"
 Private Const STR_KEYWORDS              As String = " addressof alias and any array as attribute base boolean byref byte byval call case class cdecl close compare const currency date debug declare dim do double each else elseif empty end enum eqv erase error event exit explicit false for friend function get gosub goto if imp implements import in input integer is let lib like line lock long longptr loop lset me mod name new next not nothing null object on open option optional or output paramarray partial preserve print private property ptrsafe public put raiseevent random read redim resume rset seek select set shared single static step stop string sub text then to true type typeof until unlock variant wend while with withevents write xor "
 Private Const LNG_TAB                   As Long = 4
-Private Const LNG_MAX_UNDO              As Long = 1000
+Private Const LNG_MAX_UNDO              As Long = 20000
 Private Const LNG_SCROLL_TIMER          As Long = 1
 Private Const LNG_HOVER_TIMER           As Long = 2
 
@@ -217,6 +217,8 @@ Private Type UcsUndoType
     CaretLine           As Long
     CaretColumn         As Long
     IsTyped             As Boolean
+    '--- changes with the same number are undone together, 0 for one alone
+    Group               As Long
 End Type
 
 Private m_aEdits()                  As CodeEdit
@@ -360,6 +362,8 @@ Public Class CodeEdit
     Private m_lMargin                   As Long
     Private m_aWidths()                 As Long
     Private m_aColors(0 To 15)          As Long
+    Private m_lGroup                    As Long
+    Private m_lLastGroup                As Long
     Private m_aBrushes(0 To 15)         As LongPtr
     Private m_aLines()                  As UcsLineType
     Private m_lLines                    As Long
@@ -620,6 +624,17 @@ Public Class CodeEdit
         End If
     End Sub
 
+    Public Sub UseColors(ByVal IsDark As Boolean)
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+
+        For Each vElem In IIf(IsDark, Array(&HD4D4D4, &HD69C56, &H55996A, &H7891CE, &HA8CEB5, &H1E1E1E, &H282828, &H858585, &H784F26, &H205858, &H305030, &H3030D0, &H30304C, &H5050FF, &H808080, &HD4D4D4), _
+            Array(&H0&, &HC00000, &H7F00&, &H1515A3, &H808000, &HFFFFFF, &HF2F2F2, &H909090, &HFFD8B0, &H80FFFF, &HC8F0C8, &H3030D0, &HE6E6FF, &HFF&, &H909090, &H0&))
+            SetColor lIdx, vElem
+            lIdx = lIdx + 1
+        Next
+    End Sub
+
     Public Sub Move(ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
         Call MoveWindow(m_hWnd, lLeft, lTop, lWidth, lHeight, 1)
     End Sub
@@ -688,14 +703,36 @@ Public Class CodeEdit
         End If
     End Sub
 
+    '--- changes until EndGroup are undone together
+    Public Sub StartGroup()
+        m_lLastGroup = m_lLastGroup + 1
+        m_lGroup = m_lLastGroup
+    End Sub
+
+    Public Sub EndGroup()
+        m_lGroup = 0
+    End Sub
+
     Public Sub Undo()
+        Dim lGroup          As Long
+
+        If m_lUndo > 0 And Not m_bReadOnly Then
+            lGroup = m_aUndo(m_lUndo).Group
+            Do
+                pvUndo
+                If m_lUndo = 0 Or lGroup = 0 Then
+                    Exit Do
+                End If
+            Loop While m_aUndo(m_lUndo).Group = lGroup
+            RaiseEvent Change
+        End If
+    End Sub
+
+    Private Sub pvUndo()
         Dim uEnd            As POINTAPI
         Dim lLine           As Long
         Dim lColumn         As Long
 
-        If m_lUndo = 0 Or m_bReadOnly Then
-            Exit Sub
-        End If
         With m_aUndo(m_lUndo)
             pvFindEnd .Line, .Column, .NewText, lLine, lColumn
             pvChange .Line, .Column, lLine, lColumn, .OldText, uEnd
@@ -703,17 +740,28 @@ Public Class CodeEdit
             pvSetCaret .CaretLine, .CaretColumn, False
         End With
         m_lChanged = m_lLine
-        RaiseEvent Change
     End Sub
 
     Public Sub Redo()
+        Dim lGroup          As Long
+
+        If m_lUndo < m_lRedo And Not m_bReadOnly Then
+            lGroup = m_aUndo(m_lUndo + 1).Group
+            Do
+                pvRedo
+                If m_lUndo >= m_lRedo Or lGroup = 0 Then
+                    Exit Do
+                End If
+            Loop While m_aUndo(m_lUndo + 1).Group = lGroup
+            RaiseEvent Change
+        End If
+    End Sub
+
+    Private Sub pvRedo()
         Dim uEnd            As POINTAPI
         Dim lLine           As Long
         Dim lColumn         As Long
 
-        If m_lUndo >= m_lRedo Or m_bReadOnly Then
-            Exit Sub
-        End If
         m_lUndo = m_lUndo + 1
         With m_aUndo(m_lUndo)
             pvFindEnd .Line, .Column, .OldText, lLine, lColumn
@@ -721,7 +769,6 @@ Public Class CodeEdit
         End With
         pvSetCaret uEnd.Y, uEnd.X, False
         m_lChanged = m_lLine
-        RaiseEvent Change
     End Sub
 
     Public Sub Copy()
@@ -1012,6 +1059,7 @@ Public Class CodeEdit
             .CaretLine = m_lLine
             .CaretColumn = m_lColumn
             .IsTyped = bTyped
+            .Group = m_lGroup
         End With
     End Sub
 
@@ -2112,13 +2160,7 @@ Public Class CodeEdit
     '=========================================================================
 
     Private Sub Class_Initialize()
-        Dim vElem           As Variant
-        Dim lIdx            As Long
-
-        For Each vElem In Array(&H0&, &HC00000, &H7F00&, &H1515A3, &H808000, &HFFFFFF, &HF2F2F2, &H909090, &HFFD8B0, &H80FFFF, &HC8F0C8, &H3030D0, &HE6E6FF, &HFF&, &H909090, &H0&)
-            SetColor lIdx, vElem
-            lIdx = lIdx + 1
-        Next
+        UseColors IsDark:=False
     End Sub
 
     Private Sub Class_Terminate()

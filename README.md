@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. The IDE can edit and debug programs and is still growing. Native code is planned, see [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code is planned, see [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -57,7 +57,7 @@ veb build
 | Command | Does |
 |---|---|
 | `veb run [file] [args]` | Runs a program |
-| `veb debug [file] [args]` | Runs it in the console debugger, or in a window with `--window` |
+| `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file]` | Opens a program in the IDE, `ide.exe`, where it is edited and debugged |
 | `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
@@ -95,6 +95,16 @@ The debugger also has:
 - data breakpoints, which stop when a variable changes
 - a stop at the line with an error, even under `On Error Resume Next`, with a list of errors to ignore
 - Set Next Statement, watches and an Immediate window that can call the functions of the program
+
+## The IDE
+
+`veb ide` opens an editor with the debugger in the same window. It is written in VeryBasic, in [src/Ide](src/Ide), and has:
+
+- the keys of VB6 for running, steps and breakpoints, those of newer tools work too
+- edits while the program is stopped or runs, with the values of variables next to the lines that use them
+- names, parameters and declarations while typing, all uses of a name, and renaming
+- find and replace, also in all files of the program
+- build, tests, formatting and import of VB6 projects from the menus
 
 ## Compared to VB6
 

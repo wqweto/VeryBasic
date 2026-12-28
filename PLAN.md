@@ -43,7 +43,7 @@ License: MIT.
 | Source of truth | Plain text; bytecode is regenerated per changed procedure |
 | Edit while paused | As in VB6: edit any line, including the current one, and carry on |
 | Live objects after an edit | Class instances and UDT values are migrated |
-| Phase 1 debugger UI | Console debugger plus a simple VB6 window |
+| Phase 1 debugger UI | Console debugger plus a simple VB6 window, which the IDE has replaced |
 | IDE user interface | The forms and controls of the standard library; own editor control drawn with GDI |
 | IDE and compiler | Two processes, joined by a pipe with lines of text |
 | Files | `.veb` only, joined by `Import`; no project file |
@@ -61,7 +61,7 @@ License: MIT.
 | `src/Core` | Lexer, parser, binder, code generator, VM, built-in functions, debug client and debug agent |
 | `src/Std` | Standard library, in `.veb` files |
 | `src/Cli` | `veb.exe`: commands and console debugger |
-| `src/Debugger` | Simple debugger window for phase 1 |
+| `src/Ide` | IDE with the visual debugger, written in VeryBasic |
 | `src/Stub` | EXE and DLL stubs: the VM part of Core, without compiler and debugger |
 | `build` | PowerShell scripts, opcode table |
 | `test` | Test programs, debugger sessions, expected outputs |
@@ -446,7 +446,7 @@ Binary messages with a length prefix and a protocol version, described in `doc/D
 
 The console debugger, the window and later the IDE share the same debug client in Core. In `veb debug` the program gets its own console window, so its input and output do not mix with debugger commands. With `--inline` it writes to the console of the debugger and gets no input, which the tests use.
 
-The window has the source text on the left, where it can be edited while the program is stopped or even runs, and calls, variables, watches and an Immediate window around it. It uses the rich edit control of Windows, so it needs no other files. Its tests press menus, buttons and keys on a separate desktop and read what the window shows.
+Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 
 ## 7. Command line
 
@@ -454,7 +454,7 @@ The window has the source text on the left, where it can be edited while the pro
 |---|---|
 | `veb run [file] [args]` | Compiles in memory and runs |
 | `veb ide [file]` | Opens a program in the IDE, `ide.exe` in the same folder |
-| `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window, `--inline` runs the program in the same console |
+| `veb debug [file] [args]` | Starts the console debugger; `--window` opens the IDE at the first statement, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
 | `veb check [file]` | Reports errors and warnings only |
 | `veb test [file] [name]` | Runs every `Sub` whose name starts with `Test` and reports failures; the name can be a pattern of `Like` |
@@ -546,7 +546,7 @@ Keys are those of VB6: `F5` run, `F8` step into, `Shift+F8` over, `Ctrl+Shift+F8
 | **I4** Language help | Tree of files and procedures, completion, members, parameters, definition, references, rename | The same names are found as by the compiler, also with errors elsewhere in the file |
 | **I5** Daily use | Find and replace, search in all files, new, open, save, recent files, build, `veb import`, settings, colors, high-resolution screens | The IDE is developed in itself |
 
-The window in VB6, `veb debug --window`, stays until I3 is done and then opens the IDE.
+All five are done. `veb debug --window` opens the IDE at the first statement of the program.
 
 Not planned for phase 2: a form designer. The designer part of a form is an ordinary file, and the IDE shows it as such. A designer needs its own plan, see section 12.
 

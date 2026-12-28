@@ -347,7 +347,7 @@ Partial Class fMain
 
         If pvAskUses(aAnswer) Then
             pvFillUses aAnswer
-            pvShowStatus aAnswer(1) & ": " & grdUses.RowCount & IIf(grdUses.RowCount = 1, " place", " places")
+            pvShowStatus aAnswer(1) & ": " & grdFound.RowCount & IIf(grdFound.RowCount = 1, " place", " places")
             pvShowTab tabInfo, 4
         End If
     End Sub
@@ -372,8 +372,8 @@ Partial Class fMain
         Dim sFile           As String
         Dim aLines()        As String
 
-        grdUses.Clear
-        grdUses.Row = 0
+        grdFound.Clear
+        grdFound.Row = 0
         For lIdx = 0 To CLng(aAnswer(2)) - 1
             lField = 3 + 4 * lIdx
             uRow.Tag = GetFullName(aAnswer(lField))
@@ -388,7 +388,7 @@ Partial Class fMain
             uRow.Texts(2) = aAnswer(lField + 1)
             uRow.Item = CLng(aAnswer(lField + 2))
             uRow.IsBold = (lIdx = 0)
-            grdUses.Add uRow
+            grdFound.Add uRow
         Next
     End Sub
 
@@ -492,11 +492,12 @@ Partial Class fMain
         pvSortPlaces = aOrder
     End Function
 
-    '--- returns the files, each of them as many times as it was changed
+    '--- one change in each file, returns the files
     Private Function pvReplaceNames(aAnswer() As String, aOrder() As Long, ByVal lCount As Long, sName As String) As Collection
         Dim lIdx            As Long
         Dim lField          As Long
         Dim oDoc            As Document
+        Dim oLast           As Document
         Dim lLine           As Long
         Dim lColumn         As Long
 
@@ -505,12 +506,22 @@ Partial Class fMain
             lField = 3 + 4 * aOrder(lIdx)
             Set oDoc = pvOpenDocument(GetFullName(aAnswer(lField)))
             If Not oDoc Is Nothing Then
+                If Not oDoc Is oLast Then
+                    If Not oLast Is Nothing Then
+                        oLast.Edit.EndGroup
+                    End If
+                    oDoc.Edit.StartGroup
+                    pvReplaceNames.Add oDoc.File
+                    Set oLast = oDoc
+                End If
                 lLine = CLng(aAnswer(lField + 1))
                 lColumn = CLng(aAnswer(lField + 2))
                 oDoc.Edit.ReplaceRange lLine, lColumn, lLine, lColumn + CLng(aAnswer(lField + 3)), sName
-                pvReplaceNames.Add oDoc.File
             End If
         Next
+        If Not oLast Is Nothing Then
+            oLast.Edit.EndGroup
+        End If
     End Function
 
     '--- True if the declaration still has the same number of uses
@@ -640,13 +651,13 @@ Partial Class fMain
         End If
     End Sub
 
-    Private Sub grdUses_Clicked(ByVal Row As Long)
-        grdUses_Chosen Row
+    Private Sub grdFound_Clicked(ByVal Row As Long)
+        grdFound_Chosen Row
     End Sub
 
-    Private Sub grdUses_Chosen(ByVal Row As Long)
+    Private Sub grdFound_Chosen(ByVal Row As Long)
         If Row > 0 Then
-            pvOpenDocument grdUses.Tag(Row), Line:=CLng(grdUses.Text(Row, Column:=2)), Column:=grdUses.Item(Row)
+            pvOpenDocument grdFound.Tag(Row), Line:=CLng(grdFound.Text(Row, Column:=2)), Column:=grdFound.Item(Row)
         End If
     End Sub
 End Class

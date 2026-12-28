@@ -1,0 +1,58 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Sizes of the IDE on screens with a high resolution
+'
+'=========================================================================
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const LOGPIXELSX                As Long = 88
+
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SetProcessDPIAware Lib "user32" () As Long
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- pixels in the size of an ordinary screen
+Private Const LNG_ORDINARY              As Long = 96
+
+Private m_lDpi                      As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- without this Windows enlarges the finished picture. It has to come before the first window, Windows XP does not have it
+Public Sub UseRealPixels()
+    On Error GoTo EH
+    Call SetProcessDPIAware()
+EH:
+End Sub
+
+'--- a size on an ordinary screen in pixels of this one
+Public Function InPixels(ByVal lSize As Long) As Long
+    InPixels = lSize * pvGetDpi() \ LNG_ORDINARY
+End Function
+
+Public Function FromPixels(ByVal lPixels As Long) As Single
+    FromPixels = lPixels * LNG_ORDINARY / pvGetDpi()
+End Function
+
+Private Function pvGetDpi() As Long
+    Dim hDC             As LongPtr
+
+    If m_lDpi = 0 Then
+        hDC = GetDC(0)
+        m_lDpi = GetDeviceCaps(hDC, LOGPIXELSX)
+        Call ReleaseDC(0, hDC)
+    End If
+    pvGetDpi = m_lDpi
+End Function

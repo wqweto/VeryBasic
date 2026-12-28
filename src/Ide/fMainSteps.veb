@@ -56,6 +56,19 @@ Partial Class fMain
             pvGetGrid(aWords(0)).Choose CLng(aWords(1))
         Case "edit"
             pvGetGrid(aWords(0)).ChangeText CLng(aWords(1)), Mid$(sRest, Len(aWords(0)) + Len(aWords(1)) + 3)
+        Case "find"
+            txtFind.Text = sRest
+        Case "replace"
+            txtReplace.Text = sRest
+        Case "check"
+            chkCase.Value = Abs(InStr(sRest, "case") > 0)
+            chkWord.Value = Abs(InStr(sRest, "word") > 0)
+        Case "press"
+            If cmdFind(CLng(sRest)).Visible And picFind.Visible Then
+                cmdFind_Click CLng(sRest)
+            Else
+                DoStep = "no button"
+            End If
         Case "button"
             If picNotice.Visible And cmdNotice(CLng(sRest)).Visible Then
                 cmdNotice_Click CLng(sRest)
@@ -92,8 +105,8 @@ Partial Class fMain
             Set pvGetGrid = grdCalls
         Case "errors"
             Set pvGetGrid = grdErrors
-        Case "uses"
-            Set pvGetGrid = grdUses
+        Case "found"
+            Set pvGetGrid = grdFound
         End Select
     End Function
 
@@ -126,6 +139,12 @@ Partial Class fMain
             pvGetShown = pvGetMarks()
         Case "tip"
             pvGetShown = m_oTip.Text
+        Case "selected"
+            pvGetShown = m_oDoc.Edit.Line & ": " & m_oDoc.Edit.SelectedText
+        Case "breaks"
+            pvGetShown = Replace(Replace(pvPackBreaks(), vbTab, " | "), vbLf, vbCrLf)
+        Case "settings"
+            pvGetShown = PackSettings(m_uSettings)
         Case "parameters"
             pvGetShown = m_oParameters.Text
         Case "names"

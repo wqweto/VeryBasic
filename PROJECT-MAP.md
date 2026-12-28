@@ -49,12 +49,11 @@
 - console debugger commands - `src/Cli/mdDebugger.bas`, `pvRunCommand`
 - debug client, live editing, versions of procedures - `src/Core/cDebugSession.cls`, `ApplyText`
 - which line is which after an edit - `src/Core/mdLineMap.bas`, `MapLines`; where a paused statement continues - `cDebugSession.pvMapStatement`
-- window of the debugger - `src/Debugger/frmDebugger.frm`; its source editor (rich edit window) - `cCodeEdit.cls`; tests of the window - `test/check-window.ps1`, `test/window/*.steps`, `test/window-driver.ps1`
 - breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
 - fields and elements of variables for the debugger - `src/Core/mdInspect.bas`, `ListItems`
 - compiler and debugger for the IDE, `veb serve` - `src/Cli/cService.cls`, described in `doc/SERVICE-PROTOCOL.md`, tests in `test/service`
-- IDE, `ide.exe` - `src/Ide`: main window - `fMain.veb`, running and values - `fMainDebug.veb`, list of names, uses and renaming - `fMainNames.veb`, controls - `fMain.designer.veb`, menus and keys - `Commands.veb`, editor - `CodeEdit.veb`, lists with columns - `ListGrid.veb`, open files - `Documents.veb`, connection to `veb serve` - `Service.veb`
+- IDE, `ide.exe` - `src/Ide`: main window - `fMain.veb`, running and values - `fMainDebug.veb`, list of names, uses and renaming - `fMainNames.veb`, find, build, tests, import and format - `fMainFind.veb`, settings - `fSettings.veb`, sizes on high-resolution screens - `Screens.veb`, controls - `fMain.designer.veb`, menus and keys - `Commands.veb`, editor - `CodeEdit.veb`, lists with columns - `ListGrid.veb`, open files - `Documents.veb`, connection to `veb serve` - `Service.veb`
 - tests of the IDE - `test/ide/*.steps`, `test/check-ide.ps1` (`-Update`), steps - `src/Ide/Steps.veb` and `fMainSteps.veb`
 - outline of a source text for editors, names that fit at a place, declarations and uses - `src/Core/mdLanguage.bas`, `StartQuery`, filled in while the compiler binds names with `NoteName` and `NoteNode`
 - messages between them - `src/Core/mdMessage.bas`, described in `doc/DEBUG-PROTOCOL.md`

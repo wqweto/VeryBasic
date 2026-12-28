@@ -1,0 +1,416 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part that finds and replaces text, and the
+' commands that start veb.exe: build, tests, import and format
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "Screens.veb"
+Import "Service.veb"
+Import "fMainDebug.veb"
+Import "fMainNames.veb"
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- the first place from lStart on, or with bBack the last one that ends before it. 0 if there is none
+Private Function pvFindInLine(sLine As String, sWhat As String, ByVal lStart As Long, ByVal bCase As Boolean, ByVal bWord As Boolean, ByVal bBack As Boolean) As Long
+    Dim lPos            As Long
+
+    Do
+        lPos = InStr(lPos + 1, sLine, sWhat, IIf(bCase, vbBinaryCompare, vbTextCompare))
+        If lPos = 0 Then
+            Exit Do
+        End If
+        If bBack And lPos + Len(sWhat) > lStart Then
+            Exit Do
+        End If
+        If lPos >= lStart Or bBack Then
+            If Not bWord Or pvIsWholeWord(sLine, lPos, Len(sWhat)) Then
+                pvFindInLine = lPos
+                If Not bBack Then
+                    Exit Do
+                End If
+            End If
+        End If
+    Loop
+End Function
+
+Private Function pvIsWholeWord(sLine As String, ByVal lPos As Long, ByVal lSize As Long) As Boolean
+    pvIsWholeWord = Not Mid$(" " & sLine, lPos, 1) Like "[A-Za-z0-9_]" And Not Mid$(sLine & " ", lPos + lSize, 1) Like "[A-Za-z0-9_]"
+End Function
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- Enter searches in all files
+    Private m_bFindAll                  As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Function pvDoFindCommand(sName As String) As Boolean
+        pvDoFindCommand = True
+        Select Case sName
+        Case "find", "replace", "findall"
+            pvOpenFind sName
+        Case "findnext", "findprevious"
+            If LenB(txtFind.Text) = 0 Then
+                pvOpenFind "find"
+            Else
+                pvFindNext bBack:=(sName = "findprevious")
+            End If
+        Case "build"
+            pvBuild
+        Case "tests"
+            pvRunTests
+        Case "import"
+            pvImport
+        Case "format"
+            pvFormat
+        Case Else
+            pvDoFindCommand = False
+        End Select
+    End Function
+
+    '--- the bar above the editor. The word at the caret is what to find
+    Private Sub pvOpenFind(sName As String)
+        Dim sText           As String
+
+        If Not m_oDoc Is Nothing Then
+            If m_oDoc.Edit.HasSelection Then
+                sText = m_oDoc.Edit.SelectedText
+            Else
+                sText = m_oDoc.Edit.GetWordAt(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+            End If
+        End If
+        If LenB(sText) <> 0 And InStr(sText, vbCr) = 0 Then
+            txtFind.Text = sText
+        End If
+        m_bFindAll = (sName = "findall")
+        If Not picFind.Visible Then
+            picFind.Visible = True
+            pvArrange
+        End If
+        If sName = "replace" And LenB(txtFind.Text) <> 0 Then
+            txtReplace.SelStart = 0
+            txtReplace.SelLength = Len(txtReplace.Text)
+            txtReplace.SetFocus
+        Else
+            txtFind.SelStart = 0
+            txtFind.SelLength = Len(txtFind.Text)
+            txtFind.SetFocus
+        End If
+    End Sub
+
+    Private Sub pvCloseFind()
+        picFind.Visible = False
+        pvArrange
+        pvFocusEditor
+    End Sub
+
+    '--- from the caret on, then from the start of the file
+    Private Function pvFindNext(ByVal bBack As Boolean) As Boolean
+        Dim lLine           As Long
+        Dim lColumn         As Long
+        Dim lCount          As Long
+        Dim lPos            As Long
+        Dim oEdit           As CodeEdit
+
+        If m_oDoc Is Nothing Or LenB(txtFind.Text) = 0 Then
+            Exit Function
+        End If
+        Set oEdit = m_oDoc.Edit
+        lLine = oEdit.Line
+        lColumn = oEdit.Column
+        If bBack And oEdit.HasSelection Then
+            lColumn = lColumn - Len(oEdit.SelectedText)
+        End If
+        For lCount = 0 To oEdit.LineCount
+            If lColumn > 0 Then
+                lPos = pvFindInLine(oEdit.LineText(lLine), txtFind.Text, lColumn, chkCase.Value = vbChecked, chkWord.Value = vbChecked, bBack)
+            End If
+            If lPos > 0 Then
+                oEdit.GoToPlace lLine, Column:=lPos, Center:=True
+                oEdit.SelectRange lLine, lPos, lLine, lPos + Len(txtFind.Text)
+                pvFindNext = True
+                pvShowStatus vbNullString
+                Exit Function
+            End If
+            If bBack Then
+                lLine = IIf(lLine = 1, oEdit.LineCount, lLine - 1)
+                lColumn = Len(oEdit.LineText(lLine)) + 1
+            Else
+                lLine = lLine Mod oEdit.LineCount + 1
+                lColumn = 1
+            End If
+        Next
+        pvShowStatus "'" & txtFind.Text & "' is not in this file"
+    End Function
+
+    '--- the text that is found and selected, then goes to the next one
+    Private Sub pvReplaceOne()
+        If m_oDoc Is Nothing Then
+            Exit Sub
+        End If
+        If StrComp(m_oDoc.Edit.SelectedText, txtFind.Text, IIf(chkCase.Value = vbChecked, vbBinaryCompare, vbTextCompare)) = 0 And m_oDoc.Edit.HasSelection Then
+            m_oDoc.Edit.ReplaceSelection txtReplace.Text
+        End If
+        pvFindNext bBack:=False
+    End Sub
+
+    '--- in this file, as one change
+    Private Sub pvReplaceAll()
+        Dim lLine           As Long
+        Dim lPos            As Long
+        Dim lCount          As Long
+
+        If m_oDoc Is Nothing Or LenB(txtFind.Text) = 0 Then
+            Exit Sub
+        ElseIf m_oDoc.Edit.IsReadOnly Then
+            Exit Sub
+        End If
+        m_oDoc.Edit.StartGroup
+        For lLine = 1 To m_oDoc.Edit.LineCount
+            lPos = 1
+            Do
+                lPos = pvFindInLine(m_oDoc.Edit.LineText(lLine), txtFind.Text, lPos, chkCase.Value = vbChecked, chkWord.Value = vbChecked, False)
+                If lPos = 0 Then
+                    Exit Do
+                End If
+                m_oDoc.Edit.ReplaceRange lLine, lPos, lLine, lPos + Len(txtFind.Text), txtReplace.Text
+                lPos = lPos + Len(txtReplace.Text)
+                lCount = lCount + 1
+            Loop
+        Next
+        m_oDoc.Edit.EndGroup
+        pvShowStatus lCount & IIf(lCount = 1, " place", " places") & " replaced"
+    End Sub
+
+    '--- in the files of the program, and in those that are open
+    Private Sub pvFindInFiles()
+        Dim cFiles          As Collection
+        Dim lIdx            As Long
+        Dim oDoc            As Document
+        Dim vElem           As Variant
+
+        If LenB(txtFind.Text) = 0 Then
+            Exit Sub
+        End If
+        Set cFiles = New Collection
+        For lIdx = 1 To grdFiles.RowCount
+            If grdFiles.Level(lIdx) = 0 And Not IsLibraryName(grdFiles.Tag(lIdx)) Then
+                cFiles.Add grdFiles.Tag(lIdx), LCase$(grdFiles.Tag(lIdx))
+            End If
+        Next
+        For Each oDoc In m_oDocs.Items
+            If Not ContainsKey(cFiles, LCase$(oDoc.File)) Then
+                cFiles.Add oDoc.File, LCase$(oDoc.File)
+            End If
+        Next
+        grdFound.StartFill
+        For Each vElem In cFiles
+            pvFindInFile CStr(vElem)
+        Next
+        grdFound.EndFill
+        pvShowStatus "'" & txtFind.Text & "': " & grdFound.RowCount & IIf(grdFound.RowCount = 1, " line in ", " lines in ") & cFiles.Count & IIf(cFiles.Count = 1, " file", " files")
+        pvShowTab tabInfo, 4
+    End Sub
+
+    Private Sub pvFindInFile(sFile As String)
+        Dim aLines()        As String
+        Dim lIdx            As Long
+        Dim lPos            As Long
+        Dim uRow            As UcsGridRow
+
+        aLines = pvReadLines(sFile)
+        For lIdx = 0 To UBound(aLines)
+            lPos = pvFindInLine(aLines(lIdx), txtFind.Text, 1, chkCase.Value = vbChecked, chkWord.Value = vbChecked, False)
+            If lPos > 0 Then
+                uRow.Texts(0) = Trim$(aLines(lIdx))
+                uRow.Texts(1) = GetFileTitle(sFile)
+                uRow.Texts(2) = lIdx + 1
+                uRow.Tag = sFile
+                uRow.Item = lPos
+                grdFound.Add uRow
+            End If
+        Next
+    End Sub
+
+    Private Sub pvArrangeFind()
+        labFind.Move 8, 8, 32, 16
+        txtFind.Move 42, 4, 150, 22
+        labReplace.Move 202, 8, 50, 16
+        txtReplace.Move 254, 4, 150, 22
+        chkCase.Move 414, 6, 50, 18
+        chkWord.Move 468, 6, 56, 18
+        cmdFind(0).Move 530, 3, 50, 24
+        cmdFind(1).Move 584, 3, 64, 24
+        cmdFind(2).Move 652, 3, 64, 24
+        cmdFind(3).Move 720, 3, 80, 24
+        cmdFind(4).Move 804, 3, 24, 24
+    End Sub
+
+    '--- commands of veb.exe, which reads the files from the disk
+
+    Private Sub pvBuild()
+        Dim sOutput         As String
+
+        If Not pvSaveAll() Then
+            Exit Sub
+        End If
+        pvShowStatus "Building"
+        Screen.MousePointer = vbHourglass
+        If m_oService.RunTool("build """ & m_sMain & """", sOutput) Then
+            pvShowStatus "Built " & Split(sOutput, vbCrLf)(0)
+        Else
+            pvShowStatus "Not built"
+            pvShowOutput sOutput
+        End If
+        Screen.MousePointer = vbDefault
+    End Sub
+
+    Private Sub pvRunTests()
+        Dim sOutput         As String
+
+        If Not pvSaveAll() Then
+            Exit Sub
+        End If
+        Screen.MousePointer = vbHourglass
+        m_oService.RunTool "test """ & m_oDoc.File & """", sOutput
+        Screen.MousePointer = vbDefault
+        pvShowStatus "Tests of " & m_oDoc.Title
+        pvShowOutput sOutput
+    End Sub
+
+    Private Sub pvShowOutput(sOutput As String)
+        pvAddImmediate sOutput
+        pvShowTab tabInfo, 2
+    End Sub
+
+    '--- the new files are in a folder beside the project
+    Private Sub pvImport()
+        Dim sProject        As String
+        Dim sFolder         As String
+        Dim sOutput         As String
+        Dim bOk             As Boolean
+
+        sProject = AskFileName(hWnd, "Import VB6 Project", vbNullString, sFilter:="VB6 projects (*.vbp)|*.vbp|")
+        If LenB(sProject) = 0 Then
+            Exit Sub
+        End If
+        sFolder = Left$(sProject, InStrRev(sProject, "\")) & "VeryBasic"
+        If Not AskText("Folder for the new files:", sFolder) Then
+            Exit Sub
+        End If
+        Screen.MousePointer = vbHourglass
+        bOk = m_oService.RunTool("import """ & sProject & """ """ & sFolder & """", sOutput)
+        Screen.MousePointer = vbDefault
+        pvShowOutput sOutput
+        pvShowStatus IIf(bOk, "Imported", "Imported with errors")
+        If LenB(Dir$(sFolder & "\main.veb")) <> 0 Then
+            OpenFile sFolder & "\main.veb"
+        End If
+    End Sub
+
+    '--- only lines that change, so breakpoints stay
+    Private Sub pvFormat()
+        Dim sOutput         As String
+        Dim aLines()        As String
+        Dim lIdx            As Long
+
+        If m_oDoc.Edit.IsReadOnly Then
+            Exit Sub
+        ElseIf Not pvSaveDocument(m_oDoc) Then
+            Exit Sub
+        ElseIf Not m_oService.RunTool("fmt --print """ & m_oDoc.File & """", sOutput) Then
+            pvShowOutput sOutput
+            Exit Sub
+        End If
+        aLines = Split(Replace(sOutput, vbCrLf, vbLf), vbLf)
+        If UBound(aLines) + 1 < m_oDoc.Edit.LineCount Then
+            pvShowStatus "Not formatted"
+            Exit Sub
+        End If
+        m_oDoc.Edit.StartGroup
+        For lIdx = 1 To m_oDoc.Edit.LineCount
+            If m_oDoc.Edit.LineText(lIdx) <> aLines(lIdx - 1) Then
+                m_oDoc.Edit.ReplaceRange lIdx, 1, lIdx, Len(m_oDoc.Edit.LineText(lIdx)) + 1, aLines(lIdx - 1)
+            End If
+        Next
+        m_oDoc.Edit.EndGroup
+        pvShowStatus "Formatted"
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub txtFind_KeyDown(KeyCode As Integer, Shift As Integer)
+        Select Case KeyCode
+        Case vbKeyReturn
+            If m_bFindAll Then
+                pvFindInFiles
+            Else
+                pvFindNext bBack:=(Shift = vbShiftMask)
+            End If
+            KeyCode = 0
+        Case vbKeyEscape
+            pvCloseFind
+            KeyCode = 0
+        Case vbKeyTab
+            txtReplace.SetFocus
+            KeyCode = 0
+        End Select
+    End Sub
+
+    '--- without this Windows makes a sound
+    Private Sub txtFind_KeyPress(KeyAscii As Integer)
+        If KeyAscii = vbKeyReturn Or KeyAscii = vbKeyEscape Or KeyAscii = vbKeyTab Then
+            KeyAscii = 0
+        End If
+    End Sub
+
+    Private Sub txtReplace_KeyDown(KeyCode As Integer, Shift As Integer)
+        Select Case KeyCode
+        Case vbKeyReturn
+            pvReplaceOne
+            KeyCode = 0
+        Case vbKeyEscape
+            pvCloseFind
+            KeyCode = 0
+        Case vbKeyTab
+            txtFind.SetFocus
+            KeyCode = 0
+        End Select
+    End Sub
+
+    Private Sub txtReplace_KeyPress(KeyAscii As Integer)
+        txtFind_KeyPress KeyAscii
+    End Sub
+
+    Private Sub cmdFind_Click(Index As Integer)
+        Select Case Index
+        Case 0
+            pvFindNext bBack:=False
+        Case 1
+            pvFindInFiles
+        Case 2
+            pvReplaceOne
+        Case 3
+            pvReplaceAll
+        Case Else
+            pvCloseFind
+        End Select
+    End Sub
+End Class

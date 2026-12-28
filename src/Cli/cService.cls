@@ -59,6 +59,7 @@ Private m_lTexts                    As Long
 Private m_uDiags                    As UcsDiagnostics
 Private m_aDiagFiles()              As String
 Private m_lErrors                   As Long
+Private m_bWindowed                 As Boolean
 Private m_hWnd                      As LongPtr
 '--- variables that can be opened, since the program has stopped
 Private m_aItems()                  As UcsInspectItem
@@ -333,6 +334,7 @@ Private Sub pvCompile()
     oCompiler.frGetDiagnostics m_uDiags
     oCompiler.frGetWarnings uWarnings
     m_lErrors = m_uDiags.Count
+    m_bWindowed = (oCompiler.frGetSetting("Windowed") = CStr(True))
     If uWarnings.Count > 0 Then
         ReDim Preserve m_uDiags.Items(1 To m_lErrors + uWarnings.Count) As UcsDiagnostic
         For lIdx = 1 To uWarnings.Count
@@ -617,7 +619,7 @@ Private Sub pvStartProgram()
     For lIdx = 1 To m_lTexts
         m_oSession.frAddText m_aTexts(lIdx).File, m_aTexts(lIdx).Text
     Next
-    m_oSession.StartSession m_sFile, sText, Inline:=(m_aFields(3) = "inline")
+    m_oSession.StartSession m_sFile, sText, Inline:=(m_aFields(3) = "inline"), Windowed:=m_bWindowed
     If m_oSession.State = ucsSesStopped And Not oOld Is Nothing Then
         m_oSession.frCopySettings oOld
         For lIdx = m_oSession.frGetBreakCount() To 1 Step -1

@@ -186,6 +186,10 @@ End Function
 Friend Function frGetSetting(sName As String) As String
     Dim lIdx            As Long
 
+    '--- without the starting file there are none
+    If m_cSettings Is Nothing Then
+        Exit Function
+    End If
     For lIdx = 1 To m_cSettings.Count Step 2
         If StrComp(m_cSettings(lIdx), sName, vbTextCompare) = 0 Then
             frGetSetting = m_cSettings(lIdx + 1)

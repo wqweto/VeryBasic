@@ -1,0 +1,47 @@
+> open running.veb
+> start run
+> show title
+  running.veb - VeryBasic [running]
+> show status
+  Running
+> do break
+> show status
+  Break
+> start run
+> margin 4
+> wait
+> show marks
+  4 break current
+> margin 4
+> start run
+> line 4     m_lCount = -5
+> goto 5
+> margin 5
+> wait
+> show globals
+     m_lCount | -5 | Long !
+> margin 5
+> line 10     Do
+> line 12     Loop Until True
+> goto 13
+> do runto
+> show marks
+  13 current
+> key F5
+> show immediate
+  end
+  
+> show title
+  running.veb - VeryBasic
+> line 10     Do While True
+> line 12     Loop
+> start run
+> show title
+  running.veb - VeryBasic [running]
+> do end
+> show title
+  running.veb - VeryBasic
+> start run
+> show title
+  running.veb - VeryBasic [running]
+  asks: Save the changes in running.veb?

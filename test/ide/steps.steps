@@ -1,0 +1,91 @@
+> open steps.veb
+> key F8
+> show title
+  steps.veb - VeryBasic [stopped]
+> show calls
+  *  Main | steps.veb | 26
+> margin 10
+> key F5
+> show marks
+  10 break current
+> show status
+  Breakpoint
+> show locals
+     lValue | 1 | Long
+     AddSquare | 0 | Long
+> show calls
+  *  AddSquare | steps.veb | 10
+     Main | steps.veb | 27
+> choose calls 2
+> show marks
+  10 break, 27 caller
+> show locals
+     lIdx | 1 | Long
+     sText | "" | String
+> choose calls 1
+> margin 10
+> do out
+> show marks
+  28 current
+> do over
+> do over
+> show marks
+  28 current
+> key F8
+> show marks
+  27 current
+> goto 29
+> do runto
+> show marks
+  29 current
+> show globals
+     m_lTotal | 55 | Long !
+   + m_uPoint | {X=0, Y=0} | UcsPoint
+> goto 26
+> do next
+> show marks
+  26 current
+> goto 11
+> do next
+> show status
+  No statement of the current procedure on this line
+> do immediate
+> type ? AddSquare(2)
+> key Enter
+> type lIdx = 5
+> key Enter
+> type ? 1 / 0
+> key Enter
+> type Debug.Print lIdx * 2
+> key Enter
+> show immediate
+  ? AddSquare(2)
+  59
+  lIdx = 5
+  ? 1 / 0
+  Division by zero
+  Debug.Print lIdx * 2
+   10 
+  
+> goto 6 10
+> answer m_lTotal
+> do stopat
+  asks: Stop when this variable changes:
+> show status
+  m_lTotal = 59
+> key F5
+> show status
+  m_lTotal changed from 59 to 60 in AddSquare, line 10: m_lTotal = m_lTotal + lValue * lValue
+> show marks
+  11 current
+> do restart
+> show marks
+  11 current
+> show globals
+     m_lTotal | 1 | Long
+   + m_uPoint | {X=0, Y=0} | UcsPoint
+> do end
+> show title
+  steps.veb - VeryBasic
+> show calls
+  nothing

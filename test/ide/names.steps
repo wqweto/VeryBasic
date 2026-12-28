@@ -63,12 +63,12 @@
 > show place
   names.veb, Ln 28, Col 22
 > do uses
-> show uses
+> show found
   *  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long | names.veb | 12
      Advance = Total | names.veb | 14
      lSum = oCounter.Advance(2) + Measure(uPoint, "a") | names.veb | 28
      lSum = oCounter.Advance(3, True) | names.veb | 29
-> pick uses 2
+> pick found 2
 > show place
   names.veb, Ln 14, Col 9
 > goto 18 20

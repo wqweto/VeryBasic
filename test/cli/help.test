@@ -21,5 +21,5 @@ Without a file the commands use main.veb in the current folder
 fmt can have several files, with --print it writes the result to the console
 build --windowed is for a program without a console, --dll for an ActiveX DLL,
 -o sets the name of the new file
-debug --window opens the window of the debugger, with --inline the program
+debug --window opens the IDE at the first statement, with --inline the program
 uses the same console as the debugger

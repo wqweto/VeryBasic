@@ -7,6 +7,7 @@
 '
 '=========================================================================
 Import "std\Forms.veb"
+Import "Screens.veb"
 
 '=========================================================================
 ' API
@@ -319,6 +320,7 @@ Public Class ListGrid
     Private m_bPopup                    As Boolean
     Private m_bVisible                  As Boolean
     Private m_bFilling                  As Boolean
+    Private m_lIndent                   As Long
 
     '=========================================================================
     ' Properties
@@ -419,6 +421,7 @@ Public Class ListGrid
 
         pvRegisterClass
         m_bPopup = IsPopup
+        m_lIndent = InPixels(LNG_INDENT)
         If IsPopup Then
             m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
         Else
@@ -829,9 +832,9 @@ Public Class ListGrid
                 End If
             End If
             Call SelectObject(m_hMemory, IIf(.IsBold, m_hBold, m_hFont))
-            lLeft = 4 + .Level * LNG_INDENT + IIf(pvHasLevels(), LNG_INDENT, 0)
+            lLeft = 4 + .Level * m_lIndent + IIf(pvHasLevels(), m_lIndent, 0)
             If .State <> 0 Then
-                pvDrawSign lLeft - LNG_INDENT, lY, .State = 2, clrText
+                pvDrawSign lLeft - m_lIndent, lY, .State = 2, clrText
             End If
             pvDrawText .Texts(0), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
             For lIdx = 1 To m_lColumns - 1
@@ -1121,10 +1124,10 @@ Public Class ListGrid
     Private Sub pvHandleClick(ByVal lRow As Long, ByVal lX As Long, ByVal bLeft As Boolean)
         Dim lSign           As Long
 
-        lSign = 4 + m_aRows(lRow).Level * LNG_INDENT
+        lSign = 4 + m_aRows(lRow).Level * m_lIndent
         pvSelect lRow
         If bLeft Then
-            If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + LNG_INDENT Then
+            If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + m_lIndent Then
                 If m_aRows(lRow).State = 1 Then
                     Expand lRow
                 Else

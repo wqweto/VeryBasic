@@ -57,7 +57,7 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "fmt can have several files, with --print it writes the result to the console" & vbCrLf & _
                                                     "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
                                                     "-o sets the name of the new file" & vbCrLf & _
-                                                    "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
+                                                    "debug --window opens the IDE at the first statement, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_IDE                   As String = "ide.exe"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
@@ -142,7 +142,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         If cArgs.Count = 0 Then
             cArgs.Add vbNullString
         End If
-        If Not pvStartIde(cArgs.Item(1)) Then
+        If Not pvStartIde(cArgs.Item(1), IsDebug:=False) Then
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
@@ -179,11 +179,9 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Select Case sCommand
     Case "debug"
         If bWindow Then
-#If VeryBasic = 0 Then
-            If Not RunDebugWindow(sFile, pvRunCommand) Then
+            If Not pvStartIde(sFile, IsDebug:=True) Then
                 pvRunCommand = ucsExtFailed
             End If
-#End If
         ElseIf Not RunDebugger(sFile, bInline, pvRunCommand) Then
             pvRunCommand = ucsExtFailed
         End If
@@ -221,15 +219,21 @@ Private Function pvRunCommand(cArgs As Collection) As Long
 End Function
 
 '--- it is in the folder of this program. The window does not wait for it
-Private Function pvStartIde(sFile As String) As Boolean
+Private Function pvStartIde(sFile As String, ByVal IsDebug As Boolean) As Boolean
     Dim sIde            As String
+    Dim sArguments      As String
 
     sIde = App.Path & "\" & STR_IDE
     If LenB(Dir$(sIde)) = 0 Then
         WriteErrorOutput Replace(GetErrorText(ucsErrCannotRead), "%1", sIde) & vbCrLf
         Exit Function
     End If
-    Shell """" & sIde & """" & IIf(LenB(sFile) <> 0, " """ & sFile & """", vbNullString), vbNormalFocus
+    If IsDebug Then
+        sArguments = " --debug """ & sFile & """ " & g_sCommand
+    ElseIf LenB(sFile) <> 0 Then
+        sArguments = " """ & sFile & """"
+    End If
+    Shell """" & sIde & """" & sArguments, vbNormalFocus
     pvStartIde = True
 End Function
 

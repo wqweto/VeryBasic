@@ -43,7 +43,7 @@ End Type
 '=========================================================================
 
 '--- keys of commands work in every pane of the main window. Returns when it is closed, or when there is nothing to do
-Public Sub HandleMessages(oMain As fMain, ByVal UntilIdle As Boolean)
+Public Sub HandleMessages(oMain As fMain, ByVal UntilIdle As Boolean, Optional ByVal WhileRunning As Boolean)
     Dim uMsg            As MSG
     Dim sngStart        As Single
 
@@ -51,7 +51,7 @@ Public Sub HandleMessages(oMain As fMain, ByVal UntilIdle As Boolean)
     Do While Forms.Count > 0
         If UntilIdle Then
             If PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) = 0 Then
-                If Not oMain.IsBusy Then
+                If Not oMain.IsBusy(WhileRunning:=WhileRunning) Then
                     Exit Do
                 ElseIf Abs(Timer - sngStart) > 8 Then
                     Err.Raise vbObjectError, , "The IDE is still busy"
@@ -80,6 +80,7 @@ End Function
 Public Sub RunSteps(oMain As fMain, sFile As String)
     Dim lFile           As Long
     Dim sLine           As String
+    Dim bRunning        As Boolean
 
     AddAnswer vbNullString
     lFile = FreeFile
@@ -89,7 +90,13 @@ Public Sub RunSteps(oMain As fMain, sFile As String)
         If Left$(sLine, 2) = "> " Then
             Console.WriteLine sLine
             pvDoStep oMain, Mid$(sLine, 3)
-            HandleMessages oMain, UntilIdle:=(Left$(sLine, 7) <> "> start")
+            '--- after start the program runs until a command or wait
+            If Left$(sLine, 8) = "> start " Then
+                bRunning = True
+            ElseIf Left$(sLine, 5) = "> do " Or sLine = "> wait" Then
+                bRunning = False
+            End If
+            HandleMessages oMain, UntilIdle:=True, WhileRunning:=bRunning
         End If
     Loop
     Close #lFile
@@ -113,6 +120,7 @@ Private Sub pvDoStep(oMain As fMain, sStep As String)
     Select Case sCommand
     Case "answer"
         AddAnswer sRest
+    Case "wait"
     Case "sleep"
         sngStart = Timer
         Do While Abs(Timer - sngStart) < Val(sRest)
