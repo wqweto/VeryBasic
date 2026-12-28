@@ -209,7 +209,7 @@ Private Sub TestImportProject()
     Kill sFolder & "\*.*"
     RmDir sFolder
     pvAddTest "import a form", App.Path & "\import", "import form.vbp """ & sFolder & """", sFolder & "\main.veb created, source files: 1" & vbLf & _
-        "comdlg32.ocx: not imported, ActiveX controls are not supported" & vbLf & _
+        "mswinsck.ocx: not imported, ActiveX controls are not supported" & vbLf & _
         "fShop.frm: not imported, the file cannot be read" & vbLf & _
         "shop.res: not imported, the file cannot be read" & vbLf & _
         "Places to change: 2"

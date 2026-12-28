@@ -1,0 +1,233 @@
+dates\main.veb created, source files: 2
+updown 0 0 10 1 False False False 1 0 True [String] [String ]
+updown 5 -5 20 True False [String] 976 120 240 285 855 7
+picker Date 2004-06-14 12:00:00 1 False False [] Date 1601-01-01 00:00:00 Date 9999-12-31 00:00:00 True
+  Integer 14 Integer 6 Integer 2004 Integer 2 Integer 12 Integer 0 Integer 0
+  80000005 80000012 8000000F 80000012 80000011
+picker Date 2007-01-09 00:00:00 3 True False [yyyy-MM-dd XX] Date 2000-01-01 00:00:00 Date 2099-12-31 00:00:00
+  Integer 9
+month Date 2002-10-18 00:00:00 2 False 7 1 1 0 True False 1 0 Date 1753-01-01 00:00:00 Date 9999-12-31 00:00:00
+  8000000F 80000012 80000005 8000000F 80000012 80000011
+  Integer 18 Long 10 Integer 2002 Long 6 Integer 42 Date 2002-10-18 00:00:00 Date 2002-10-18 00:00:00
+bar Integer 0 0 100 2 10 1 0 0
+animation False False 0 8000000F True
+  get bold Date 2002-09-30 00:00:00 42 0 587
+=== 1
+start 5 7
+  buddy 9
+  main change 9 9
+value 9 9
+  main change 9 9
+  buddy 10
+  main change 10 10
+  main up 10 10
+up 10 10
+  buddy 9
+  main change 9 9
+  main down 9 9
+  buddy 8
+  main change 8 8
+  main down 8 8
+down 8 8
+too large: error 380 Invalid property value
+value 8 8
+too small: error 380 Invalid property value
+  buddy 20
+  main change 20 20
+  main change 20 20
+  main up 20 20
+at the end 20
+  buddy -5
+  main change -5 -5
+  main up -5 -5
+wrap -5 -5
+  buddy 4
+  main change 4 4
+  buddy 8
+  main change 8 8
+  main up 8 8
+by 4 8 8
+increment 0: no error
+increment -1: error 380 Invalid property value
+increment 0
+  buddy 12
+text 8
+  buddy 13
+  main change 13 13
+  main up 13 13
+after a text 13 13
+  buddy abc
+  buddy 1
+  main change 1 1
+  main up 1 1
+after letters 1 1
+less max: no error
+less max 1 3 1
+  buddy 3
+  main change 3 3
+min over max: no error
+  buddy 5
+  main change 5 5
+value between: no error
+  buddy 4
+  main change 4 4
+  main up 4 4
+turned 10 3 4 4
+horizontal 0 976 240 285
+  buddy 3
+  main change 3 3
+  main up 3 3
+left 3
+error 382 Property cannot be set at run time
+=== 2
+  other change 3
+alone 3
+  other change 4
+  other up 4
+alone 4
+sync without buddy: error 35754 BuddyControl property must be set first
+no such buddy: error 380 Invalid property value
+buddy: no error
+buddy String txtOther 4 4 0 0 [String ] False
+sync: no error
+sync True other []
+  other change 1
+  other up 1
+sync 1 1
+property: no error
+no such property: error 380 Invalid property value
+left -2 4 0 0
+right 4 4 0 0
+object: no error
+object txtBuddy 0
+auto: no error
+auto True txtOther
+=== 3
+date Date 2004-02-29 00:00:00
+time Date 2004-02-28 23:22:33 Integer 23 Integer 22 Integer 33
+null: error 35787 Can't set Value to NULL when CheckBox property = FALSE.
+text: error 380 Invalid property value
+no date: error 380 Invalid property value
+Date 2004-02-28 23:22:33
+month: error 380 Invalid property value
+Date 2004-05-31 00:00:00
+Date 2010-05-07 05:06:07 Integer 6
+day of week: no error
+Date 2010-05-03 05:06:07
+day 40: error 380 Invalid property value
+month 13: error 380 Invalid property value
+hour 24: error 380 Invalid property value
+before min: error 35773 A date was specified that does not fall within the MinDate and MaxDate properties.
+null: no error
+Null Null Null Null
+Date 2005-03-04 00:00:00
+min over the value: no error
+Date 2006-01-01 00:00:00 Date 2006-01-01 00:00:00
+max under min: error 35774 A value was specified for the MaxDate property that is lower than the current value of MinDate.
+Date 2099-12-31 00:00:00
+check box Date 2010-05-03 05:06:07
+no check box Date 2010-05-03 05:06:07
+up down Date 2004-06-15 10:00:00 True 2
+  picker key 38
+  picker change Date 2005-06-15 10:00:00
+key Date 2005-06-15 10:00:00
+default DTPicker 2003-01-02 00:00:00
+=== 4
+place 120 1200
+  get bold Date 2004-01-26 00:00:00 42 0 587
+Date 2004-02-29 00:00:00 9 1
+Date 2004-02-28 13:00:00 9
+  get bold Date 2003-12-29 00:00:00 42 0 587
+31 February: error 380 Invalid property value
+Date 2004-01-31 13:00:00
+  get bold Date 2000-12-25 00:00:00 42 0 587
+Date 2001-01-31 13:00:00
+day of week: no error
+Date 2001-01-28 13:00:00
+  get bold Date 2001-02-26 00:00:00 42 0 587
+week: no error
+Date 2001-03-11 00:00:00 10
+day 40: error 380 Invalid property value
+week 60: error 380 Invalid property value
+before min: error 35773 A date was specified that does not fall within the MinDate and MaxDate properties.
+after max: error 35773 A date was specified that does not fall within the MinDate and MaxDate properties.
+min over max: error 35775 A value was specified for the MinDate property that is higher than the current value of MaxDate.
+  get bold Date 2001-05-28 00:00:00 42 0 587
+min over the value: no error
+Date 2001-06-01 00:00:00 Date 2001-06-01 00:00:00 Date 2001-12-31 00:00:00
+  get bold Date 2001-06-25 00:00:00 42 0 587
+visible 2001-06-25 2001-08-05
+visible 0: error 380 Invalid property value
+visible 43: error 380 Invalid property value
+bold: no error
+bold True False
+  get bold Date 2001-07-30 00:00:00 42 0 587
+  get bold Date 2001-06-25 00:00:00 42 0 587
+bold after moving False
+canceled Date 2001-07-16 00:00:00
+  month key 39
+  sel change Date 2001-07-17 00:00:00 Date 2001-07-17 00:00:00 False
+key Date 2001-07-17 00:00:00
+  get bold Date 2001-08-27 00:00:00 42 0 587
+default MonthView 2001-09-09 00:00:00
+start of week 9: error 380 Invalid property value
+  get bold Date 2001-08-27 00:00:00 77 0 587
+columns: no error
+columns 2 1
+columns 13: error 35776 A value was specified for MonthRows or MonthColumns that is not between 1 and 12.
+  get bold Date 2001-08-27 00:00:00 42 0 587
+rate 3
+=== 5
+  get bold Date 2001-06-25 00:00:00 42 0 587
+sel start: error 35786 Can't set SelStart property when MultiSelect = False.
+max count: error 35784 Can't set MaxSelCount property when MultiSelect = False.
+multi: no error
+multi True 7 Date 2001-07-15 00:00:00 Date 2001-07-15 00:00:00 Date 2001-07-15 00:00:00
+max count: no error
+sel start: error 35770 An invalid date range was specified.
+Date 2001-07-15 00:00:00 Date 2001-07-15 00:00:00 Date 2001-07-15 00:00:00
+sel end: no error
+Date 2001-07-12 00:00:00 Date 2001-07-12 00:00:00 Date 2001-07-12 00:00:00
+sel end too far: error 35770 An invalid date range was specified.
+Date 2001-07-12 00:00:00 Date 2001-07-12 00:00:00 Date 2001-07-12 00:00:00
+sel end before: no error
+Date 2001-07-02 00:00:00 Date 2001-07-02 00:00:00 Date 2001-07-02 00:00:00
+Date 2001-07-29 00:00:00 Date 2001-07-29 00:00:00 Date 2001-07-29 00:00:00
+Date 2001-07-19 00:00:00 Date 2001-07-19 00:00:00 Date 2001-07-19 00:00:00
+day: error 35779 Can't set Day property when MultiSelect = True.
+month: error 35781 Can't set Month property when MultiSelect = True.
+year: error 35783 Can't set Year property when MultiSelect = True.
+day of week: error 35779 Can't set Day property when MultiSelect = True.
+week: error 35783 Can't set Year property when MultiSelect = True.
+single: no error
+5 Date 2001-07-19 00:00:00 Date 2001-07-19 00:00:00
+=== 6
+  bar change 30
+value 30
+too large: error 380 Invalid property value
+too small: error 380 Invalid property value
+value 30
+less max: no error
+less max 20 20
+min over max: no error
+turned 20 25 20
+small 0: error 380 Invalid property value
+large 0: error 380 Invalid property value
+vertical: no error
+vertical 0 120 4800 255 3000
+arrows 1 2
+  bar change 8
+default 8
+=== 7
+no file: error 53 File not found
+no video: error 35752 Unable to open AVI file
+play: error 35755 Must open AVI file first
+stop: no error
+close: no error
+auto: no error
+stop: no error
+animation False 0
+error 382 Property cannot be set at run time
+=== 8
+unload
+exit 0

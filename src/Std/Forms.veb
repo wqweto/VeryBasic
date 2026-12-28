@@ -871,6 +871,7 @@ Private Declare Function DrawMenuBar Lib "user32" (ByVal hWnd As LongPtr) As Lon
 Private Declare Function DrawText Lib "user32" Alias "DrawTextW" (ByVal hDC As LongPtr, ByVal lpStr As String, ByVal nCount As Long, lpRect As RECT, ByVal wFormat As Long) As Long
 Private Declare Function Ellipse Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As Long
 Private Declare Function EmptyClipboard Lib "user32" () As Long
+Private Declare Function EnableScrollBar Lib "user32" (ByVal hWnd As LongPtr, ByVal wSBflags As Long, ByVal wArrows As Long) As Long
 Private Declare Function EnableWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal fEnable As Long) As Long
 Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
 Private Declare Function EnumFontFamilies Lib "gdi32" Alias "EnumFontFamiliesW" (ByVal hDC As LongPtr, ByVal lpszFamily As LongPtr, ByVal lpEnumFontFamProc As LongPtr, ByVal lParam As LongPtr) As Long
@@ -2965,6 +2966,28 @@ Public Class ControlBase
             RaiseEvent BaseCreate(sClass, lStyle, lExStyle)
             Call SetWindowLong(m_hWnd, GWL_STYLE, (GetWindowLong(m_hWnd, GWL_STYLE) And &HFFFF0000) Or (lStyle And &HFFFF&))
             frChange
+        End If
+    End Sub
+
+    '--- for a style that Windows takes only from a new window
+    Friend Sub frMakeNewWindow()
+        Const GW_HWNDPREV   As Long = 3
+        Dim hBefore         As LongPtr
+        Dim bFocus          As Boolean
+
+        If m_bReady And m_hWnd <> 0 Then
+            hBefore = GetWindow(m_hWnd, GW_HWNDPREV)
+            bFocus = (GetFocus() = m_hWnd)
+            Call DestroyWindow(m_hWnd)
+            If m_oContainer.frHasWindow() Then
+                frCreateWindow m_oContainer.hWnd
+            Else
+                frCreateWindow pvGetParking()
+            End If
+            Call SetWindowPos(m_hWnd, hBefore, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE)
+            If bFocus Then
+                Call SetFocusTo(m_hWnd)
+            End If
         End If
     End Sub
 
@@ -9852,6 +9875,8 @@ Public Class ScrollBase
     Private m_lValue                    As Long
     Private m_lSmallChange              As Long
     Private m_lLargeChange              As Long
+    '--- arrows that do not work: 1 is the first one, 2 the last one
+    Private m_lDisabled                 As Long
 
     '=========================================================================
     ' Properties
@@ -9914,6 +9939,31 @@ Public Class ScrollBase
 
     Friend Sub frInit(ByVal bVertical As Boolean)
         m_bVertical = bVertical
+        Base.frMakeNewWindow
+    End Sub
+
+    Friend Property Get frIsReady() As Boolean
+        frIsReady = Base.frIsReady
+    End Property
+
+    Friend Sub frDisableArrows(ByVal lDisabled As Long)
+        m_lDisabled = lDisabled
+        If Base.frHasWindow() Then
+            Call EnableScrollBar(Base.hWnd, SB_CTL, lDisabled)
+        End If
+    End Sub
+
+    '--- goes to the nearest end if the ends are different now
+    Friend Sub frLimitValue()
+        Dim lLow            As Long
+        Dim lHigh           As Long
+
+        lLow = IIf(m_lMin < m_lMax, m_lMin, m_lMax)
+        lHigh = IIf(m_lMin < m_lMax, m_lMax, m_lMin)
+        If Base.frIsReady Then
+            m_lValue = IIf(m_lValue < lLow, lLow, IIf(m_lValue > lHigh, lHigh, m_lValue))
+            pvUpdate
+        End If
     End Sub
 
     Private Sub pvSetValue(ByVal lValue As Long)
@@ -9951,6 +10001,9 @@ Public Class ScrollBase
 
     Private Sub Base_BaseReady()
         pvUpdate
+        If m_lDisabled <> 0 Then
+            Call EnableScrollBar(Base.hWnd, SB_CTL, m_lDisabled)
+        End If
     End Sub
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)

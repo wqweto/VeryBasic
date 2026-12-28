@@ -15,13 +15,15 @@ DefObj A-Z
 '=========================================================================
 
 '--- the library of a control in the file and the file of the standard library with its class
-Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|mscomdlg=mscomdlg|richtextlib=richtextlib|"
-Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomdlg richtextlib"
+Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|richtextlib=richtextlib|"
+Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg richtextlib"
 '--- a group with items: the collection and the class of its items
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
 '--- names of properties that are different in the file
-Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|readonly=Locked|"
+Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|currentdate=Value|readonly=Locked|"
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
+'--- the number of the library is in the high word
+Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
 '--- in 1/100 of a millimeter, not in twips
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
 Private Const STR_NO_PLACE              As String = " commondialog imagelist timer "
@@ -34,7 +36,7 @@ Private Const STR_NO_CONTROL            As String = "%1 is not supported, the co
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
 '--- have no meaning here, or are not needed to show the control
-Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus hasdc helpcontextid hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid causesvalidation clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hasdc helpcontextid hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp whatsthishelpid windowlist windowless "
 '--- what a form gives to each control, everything else belongs to the user control itself
 Private Const STR_EXTENDER              As String = " align cancel default tabindex tabstop tag tooltiptext visible "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
@@ -110,7 +112,7 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     pvFindMissing
     pvWriteProperties 1
     pvWriteChildren 1
-    pvWriteImageLists
+    pvWriteControlNames
     ImportDesigner = pvGetDesignerText(sClass)
     Set m_cNotes = Nothing
     Set m_cCode = Nothing
@@ -553,20 +555,39 @@ Private Function pvGetTwips(sHimetric As String) As String
     pvGetTwips = CStr(CLng(Val(sHimetric) * 1440 / 2540))
 End Function
 
-'--- the list can be after the controls that use it
-Private Sub pvWriteImageLists()
+'--- the other control can be after the one that uses it
+Private Sub pvWriteControlNames()
     Dim lIdx            As Long
+    Dim sTarget         As String
 
     For lIdx = 1 To m_lProperties
         With m_aProperties(lIdx)
-            If InStr(STR_IMAGE_LISTS, " " & LCase$(.Name) & " ") <> 0 And LenB(.Group) = 0 And Len(.Value) > 2 Then
-                If Not m_aControls(.Control).IsMissing And Not m_aControls(.Control).IsUser Then
-                    pvAddCode 0, "Set " & pvGetVariable(.Control) & "." & .Name & " = " & pvQuoteName(Replace(.Value, """", vbNullString))
+            If LenB(.Group) = 0 And Len(.Value) > 2 And Not m_aControls(.Control).IsMissing And Not m_aControls(.Control).IsUser Then
+                sTarget = pvGetVariable(.Control) & "." & .Name & " = "
+                If InStr(STR_IMAGE_LISTS, " " & LCase$(.Name) & " ") <> 0 Then
+                    pvAddCode 0, "Set " & sTarget & pvQuoteName(Replace(.Value, """", vbNullString))
+                ElseIf LCase$(.Name) = "buddycontrol" Then
+                    pvAddCode 0, sTarget & pvAddIndex(.Value, .Control)
                 End If
             End If
         End With
     Next
 End Sub
+
+'--- "Name(Index)" for an element of a control array
+Private Function pvAddIndex(sName As String, ByVal lControl As Long) As String
+    Dim lIdx            As Long
+
+    pvAddIndex = sName
+    If InStr(sName, "(") <> 0 Then
+        Exit Function
+    End If
+    For lIdx = 1 To m_lProperties
+        If m_aProperties(lIdx).Control = lControl And LCase$(m_aProperties(lIdx).Name) = "buddyindex" Then
+            pvAddIndex = Left$(sName, Len(sName) - 1) & "(" & m_aProperties(lIdx).Value & ")"""
+        End If
+    Next
+End Function
 
 '--- after the other properties, because some of them change the size
 Private Sub pvWritePlace(ByVal lControl As Long)
@@ -650,8 +671,10 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteList lProperty
     ElseIf sName = " itemdata " Then
         '--- written after the list
-    ElseIf InStr(STR_IMAGE_LISTS, sName) <> 0 And Not m_aControls(lControl).IsUser Then
+    ElseIf (InStr(STR_IMAGE_LISTS, sName) <> 0 Or sName = " buddycontrol ") And Not m_aControls(lControl).IsUser Then
         '--- written after all controls
+    ElseIf InStr(" buddyindex buddyproperty ", sName) <> 0 And sClass = "updown" Then
+        '--- the index is written with BuddyControl, the property is a number that only the OCX knows
     ElseIf m_aControls(lControl).IsUser And InStr(STR_EXTENDER, sName) = 0 Then
         If InStr(STR_IGNORED, sName) = 0 Then
             pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
@@ -663,6 +686,8 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
     Else
         If InStr(STR_HIMETRIC, sName) <> 0 Then
             m_aProperties(lProperty).Value = pvGetTwips(m_aProperties(lProperty).Value)
+        ElseIf InStr(STR_LIBRARY_ENUMS, sName) <> 0 And Val(m_aProperties(lProperty).Value) > &HFFFF& Then
+            m_aProperties(lProperty).Value = CStr(CLng(Val(m_aProperties(lProperty).Value)) And &HFFFF&)
         End If
         pvWriteValue lProperty, "." & m_aProperties(lProperty).Name & " = "
     End If

@@ -1,0 +1,2216 @@
+Attribute VB_Name = "MSComCtl2"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' Controls that VB6 projects take from mscomct2.ocx or comct232.ocx, with the
+' same names: Animation, DTPicker, FlatScrollBar, MonthView and UpDown. They
+' use the windows of comctl32.dll directly, the OCX files are not needed
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Import "std\Forms.veb"
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+'--- of enums whose names other files of the library have too
+Public Enum Comctl2Constants
+    cc2OLEDropNone = 0
+    cc2OLEDropManual = 1
+    cc2Enter = 0
+    cc2Leave = 1
+    cc2Over = 2
+    cc2CFText = 1
+    cc2CFBitmap = 2
+    cc2CFMetafile = 3
+    cc2CFDIB = 8
+    cc2CFPalette = 9
+    cc2CFEMetafile = 14
+    cc2CFFiles = 15
+    cc2CFRTF = -16639
+    cc2OLEDropEffectNone = 0
+    cc2OLEDropEffectCopy = 1
+    cc2OLEDropEffectMove = 2
+    cc2OLEDropEffectScroll = -2147483648
+    cc2BadFileNameOrNumber = 52
+    cc2FileNotFound = 53
+    cc2InvalidPropertyValue = 380
+    cc2SetNotSupportedAtRuntime = 382
+    cc2SetNotSupported = 383
+    cc2GetNotSupported = 394
+    cc2DataObjectLocked = 672
+    cc2ExpectedAnArgument = 673
+    cc2InvalidProcedureCall = 5
+    cc2InvalidObjectUse = 425
+    cc2WrongClipboardFormat = 461
+    cc2RecursiveOleDrag = 674
+    cc2FormatNotByteArray = 675
+    cc2DataNotSetForFormat = 676
+    cc2InconsistentObject = 35750
+    cc2ErrorDuringSet = 35751
+    cc2ErrorOpeningVideo = 35752
+    cc2ErrorPlayingVideo = 35753
+    cc2VideoNotOpen = 35755
+    cc2ErrorStoppingVideo = 35757
+    cc2ErrorClosingVideo = 35758
+    cc2CantStopAutoPlay = 35759
+    cc2NoValidBuddyCtl = 35754
+    cc2AutoBuddyNotSet = 35756
+    cc2BuddyNotASibling = 35760
+    cc2NoUpDownAsBuddy = 35761
+    cc2InvalidRange = 35770
+    cc2InvalidMaxDate = 35771
+    cc2InvalidMinDate = 35772
+    cc2DateOutOfRange = 35773
+    cc2InvalidMaxDateMin = 35774
+    cc2InvalidMinDateMax = 35775
+    cc2InvalidRowColValue = 35776
+    cc2InvalidRowColTotal = 35777
+    cc2MonthViewError = 35778
+    cc2SetDayMultiSelectOn = 35779
+    cc2SetDayOfWeekMultiSelectOn = 35780
+    cc2SetMonthMultiSelectOn = 35781
+    cc2SetWeekMultiSelectOn = 35782
+    cc2SetYearMultiSelectOn = 35783
+    cc2SetMaxSelCountMultiSelectOff = 35784
+    cc2SetSelEndMultiSelectOff = 35785
+    cc2SetSelStartMultiSelectOff = 35786
+    cc2NullValueNotAllowed = 35787
+    cc2DTPickerError = 35788
+    cc2ScrollValueOutOfRange = 35789
+    cc2Flat = 0
+    cc23D = 1
+    cc2None = 0
+    cc2FixedSingle = 1
+    cc2Default = 0
+    cc2Arrow = 1
+    cc2Cross = 2
+    cc2IBeam = 3
+    cc2Icon = 4
+    cc2Size = 5
+    cc2SizeNESW = 6
+    cc2SizeNS = 7
+    cc2SizeNWSE = 8
+    cc2SizeEW = 9
+    cc2UpArrow = 10
+    cc2Hourglass = 11
+    cc2NoDrop = 12
+    cc2ArrowHourglass = 13
+    cc2ArrowQuestion = 14
+    cc2SizeAll = 15
+    cc2Custom = 99
+    cc2OrientationVertical = 0
+    cc2OrientationHorizontal = 1
+    cc2AlignmentLeft = 0
+    cc2AlignmentRight = 1
+End Enum
+
+Public Enum BackStyleConstants
+    cc2BackstyleTransparent = 0
+    cc2BackstyleOpaque = 1
+End Enum
+
+Public Enum DayConstants
+    mvwSunday = 1
+    mvwMonday = 2
+    mvwTuesday = 3
+    mvwWednesday = 4
+    mvwThursday = 5
+    mvwFriday = 6
+    mvwSaturday = 7
+End Enum
+
+Public Enum MonthConstants
+    mvwJanuary = 1
+    mvwFebruary = 2
+    mvwMarch = 3
+    mvwApril = 4
+    mvwMay = 5
+    mvwJune = 6
+    mvwJuly = 7
+    mvwAugust = 8
+    mvwSeptember = 9
+    mvwOctober = 10
+    mvwNovember = 11
+    mvwDecember = 12
+End Enum
+
+Public Enum MonthViewHitTestAreas
+    mvwCalendarBack = 0
+    mvwCalendarDate = 1
+    mvwCalendarDateNext = 2
+    mvwCalendarDatePrev = 3
+    mvwCalendarDay = 4
+    mvwCalendarWeekNum = 5
+    mvwNoWhere = 6
+    mvwTitleBack = 7
+    mvwTitleBtnNext = 8
+    mvwTitleBtnPrev = 9
+    mvwTitleMonth = 10
+    mvwTitleYear = 11
+    mvwTodayLink = 12
+End Enum
+
+Public Enum FormatConstants
+    dtpLongDate = 0
+    dtpShortDate = 1
+    dtpTime = 2
+    dtpCustom = 3
+End Enum
+
+Public Enum FlatScrollBarAppearanceConstants
+    fsb3D = 0
+    fsbFlat = 1
+    fsbTrack3D = 2
+End Enum
+
+Public Enum ArrowsConstants
+    cc2Both = 0
+    cc2LeftUp = 1
+    cc2RightDown = 2
+End Enum
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- window styles of an animation
+Private Const ACS_CENTER                As Long = &H1
+Private Const ACS_TRANSPARENT           As Long = &H2
+Private Const ACS_TIMER                 As Long = &H8
+'--- of a date picker
+Private Const DTS_UPDOWN                As Long = &H1
+Private Const DTS_SHOWNONE              As Long = &H2
+Private Const DTS_LONGDATEFORMAT        As Long = &H4
+Private Const DTS_TIMEFORMAT            As Long = &H9
+'--- of a calendar
+Private Const MCS_DAYSTATE              As Long = &H1
+Private Const MCS_MULTISELECT           As Long = &H2
+Private Const MCS_WEEKNUMBERS           As Long = &H4
+Private Const MCS_NOTODAYCIRCLE         As Long = &H8
+Private Const MCS_NOTODAY               As Long = &H10
+'--- of a pair of arrows
+Private Const UDS_HORZ                  As Long = &H40
+'--- of every window
+Private Const WS_EX_CLIENTEDGE          As Long = &H200
+Private Const WS_BORDER                 As Long = &H800000
+'--- window messages
+Private Const WM_NOTIFY                 As Long = &H4E
+'--- messages of an animation
+Private Const WM_USER                   As Long = &H400
+Private Const ACM_PLAY                  As Long = WM_USER + 101
+Private Const ACM_STOP                  As Long = WM_USER + 102
+Private Const ACM_OPEN                  As Long = WM_USER + 103
+'--- of a pair of arrows
+Private Const UDM_SETRANGE32            As Long = WM_USER + 111
+Private Const UDM_SETPOS32              As Long = WM_USER + 113
+'--- of a date picker
+Private Const DTM_FIRST                 As Long = &H1000
+Private Const DTM_SETSYSTEMTIME         As Long = DTM_FIRST + 2
+Private Const DTM_SETRANGE              As Long = DTM_FIRST + 4
+Private Const DTM_SETMCCOLOR            As Long = DTM_FIRST + 6
+Private Const DTM_SETFORMAT             As Long = DTM_FIRST + 50
+'--- of a calendar
+Private Const MCM_FIRST                 As Long = &H1000
+Private Const MCM_SETCURSEL             As Long = MCM_FIRST + 2
+Private Const MCM_SETMAXSELCOUNT        As Long = MCM_FIRST + 4
+Private Const MCM_SETSELRANGE           As Long = MCM_FIRST + 6
+Private Const MCM_GETMONTHRANGE         As Long = MCM_FIRST + 7
+Private Const MCM_SETDAYSTATE           As Long = MCM_FIRST + 8
+Private Const MCM_GETMINREQRECT         As Long = MCM_FIRST + 9
+Private Const MCM_SETCOLOR              As Long = MCM_FIRST + 10
+Private Const MCM_HITTEST               As Long = MCM_FIRST + 14
+Private Const MCM_SETFIRSTDAYOFWEEK     As Long = MCM_FIRST + 15
+Private Const MCM_SETRANGE              As Long = MCM_FIRST + 18
+Private Const MCM_SETMONTHDELTA         As Long = MCM_FIRST + 20
+Private Const MCM_GETMAXTODAYWIDTH      As Long = MCM_FIRST + 21
+'--- notifications
+Private Const DTN_DATETIMECHANGE        As Long = -759
+Private Const DTN_DROPDOWN              As Long = -754
+Private Const DTN_CLOSEUP               As Long = -753
+Private Const MCN_SELCHANGE             As Long = -749
+Private Const MCN_GETDAYSTATE           As Long = -747
+Private Const MCN_SELECT                As Long = -746
+Private Const DTN_WMKEYDOWN             As Long = -744
+Private Const DTN_FORMAT                As Long = -743
+Private Const DTN_FORMATQUERY           As Long = -742
+Private Const UDN_DELTAPOS              As Long = -722
+'--- colors of a calendar
+Private Const MCSC_BACKGROUND           As Long = 0
+Private Const MCSC_TEXT                 As Long = 1
+Private Const MCSC_TITLEBK              As Long = 2
+Private Const MCSC_TITLETEXT            As Long = 3
+Private Const MCSC_MONTHBK              As Long = 4
+Private Const MCSC_TRAILINGTEXT         As Long = 5
+'--- limits and selection
+Private Const GDT_VALID                 As Long = 0
+Private Const GDT_NONE                  As Long = 1
+Private Const GDTR_BOTH                 As Long = 3
+Private Const GMR_DAYSTATE              As Long = 1
+'--- places in a calendar
+Private Const MCHT_TITLEBK              As Long = &H10000
+Private Const MCHT_TITLEMONTH           As Long = &H10001
+Private Const MCHT_TITLEYEAR            As Long = &H10002
+Private Const MCHT_CALENDARBK           As Long = &H20000
+Private Const MCHT_CALENDARDATE         As Long = &H20001
+Private Const MCHT_CALENDARDAY          As Long = &H20002
+Private Const MCHT_CALENDARWEEKNUM      As Long = &H20003
+Private Const MCHT_TODAYLINK            As Long = &H30000
+Private Const MCHT_CALENDARDATENEXT     As Long = &H1020001
+Private Const MCHT_TITLEBTNNEXT         As Long = &H1010003
+Private Const MCHT_CALENDARDATEPREV     As Long = &H2020001
+Private Const MCHT_TITLEBTNPREV         As Long = &H2010003
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+Private Declare Function OleTranslateColor Lib "oleaut32" (ByVal clr As Long, ByVal hPal As LongPtr, lpcolorref As Long) As Long
+Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SendMessageAny Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, lParam As Any) As LongPtr
+Private Declare Function SendMessageText Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As String) As LongPtr
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function StringLength Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type SYSTEMTIME
+    wYear               As Integer
+    wMonth              As Integer
+    wDayOfWeek          As Integer
+    wDay                As Integer
+    wHour               As Integer
+    wMinute             As Integer
+    wSecond             As Integer
+    wMilliseconds       As Integer
+End Type
+
+Private Type TIMERANGE
+    First               As SYSTEMTIME
+    Last                As SYSTEMTIME
+End Type
+
+Private Type NMHDR
+    hWndFrom            As LongPtr
+    idFrom              As LongPtr
+    Code                As Long
+End Type
+
+Private Type NMUPDOWN
+    hdr                 As NMHDR
+    iPos                As Long
+    iDelta              As Long
+End Type
+
+Private Type NMDATETIMECHANGE
+    NMHDR               As NMHDR
+    dwFlags             As Long
+    st                  As SYSTEMTIME
+End Type
+
+Private Type NMDATETIMEFORMAT
+    NMHDR               As NMHDR
+    pszFormat           As LongPtr
+    st                  As SYSTEMTIME
+    pszDisplay          As LongPtr
+    szDisplay(0 To 63)  As Integer
+End Type
+
+Private Type NMDATETIMEFORMATQUERY
+    NMHDR               As NMHDR
+    pszFormat           As LongPtr
+    szMax               As POINTAPI
+End Type
+
+Private Type NMDATETIMEWMKEYDOWN
+    NMHDR               As NMHDR
+    nVirtKey            As Long
+    pszFormat           As LongPtr
+    st                  As SYSTEMTIME
+End Type
+
+Private Type NMSELCHANGE
+    NMHDR               As NMHDR
+    uRange              As TIMERANGE
+End Type
+
+Private Type NMDAYSTATE
+    NMHDR               As NMHDR
+    stStart             As SYSTEMTIME
+    cDayState           As Long
+    prgDayState         As LongPtr
+End Type
+
+Private Type MCHITTESTINFO
+    cbSize              As Long
+    pt                  As POINTAPI
+    uHit                As Long
+    st                  As SYSTEMTIME
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_LAST_DAY              As Long = 587
+Private Const LNG_ARROWS_RANGE          As Long = 1000
+Private Const LNG_MONTH_GAP             As Long = 6
+
+Private Enum UcsDatePartEnum
+    ucsDtpYear
+    ucsDtpMonth
+    ucsDtpDay
+    ucsDtpHour
+    ucsDtpMinute
+    ucsDtpSecond
+End Enum
+
+'=========================================================================
+' Error management
+'=========================================================================
+
+Private Sub pvRaise(ByVal eError As Comctl2Constants)
+    Dim sText           As String
+
+    Select Case eError
+    Case cc2FileNotFound
+        sText = "File not found"
+    Case cc2InvalidPropertyValue
+        sText = "Invalid property value"
+    Case cc2SetNotSupportedAtRuntime
+        sText = "Property cannot be set at run time"
+    Case cc2ErrorOpeningVideo
+        sText = "Unable to open AVI file"
+    Case cc2NoValidBuddyCtl
+        sText = "BuddyControl property must be set first"
+    Case cc2VideoNotOpen
+        sText = "Must open AVI file first"
+    Case cc2CantStopAutoPlay
+        sText = "Stop method does not effect AutoPlay property"
+    Case cc2InvalidRange
+        sText = "An invalid date range was specified."
+    Case cc2DateOutOfRange
+        sText = "A date was specified that does not fall within the MinDate and MaxDate properties."
+    Case cc2InvalidMaxDateMin
+        sText = "A value was specified for the MaxDate property that is lower than the current value of MinDate."
+    Case cc2InvalidMinDateMax
+        sText = "A value was specified for the MinDate property that is higher than the current value of MaxDate."
+    Case cc2InvalidRowColValue
+        sText = "A value was specified for MonthRows or MonthColumns that is not between 1 and 12."
+    Case cc2SetDayMultiSelectOn
+        sText = "Can't set Day property when MultiSelect = True."
+    Case cc2SetMonthMultiSelectOn
+        sText = "Can't set Month property when MultiSelect = True."
+    Case cc2SetYearMultiSelectOn
+        sText = "Can't set Year property when MultiSelect = True."
+    Case cc2SetMaxSelCountMultiSelectOff
+        sText = "Can't set MaxSelCount property when MultiSelect = False."
+    Case cc2SetSelEndMultiSelectOff
+        sText = "Can't set SelEnd property when MultiSelect = False."
+    Case cc2SetSelStartMultiSelectOff
+        sText = "Can't set SelStart property when MultiSelect = False."
+    Case cc2NullValueNotAllowed
+        sText = "Can't set Value to NULL when CheckBox property = FALSE."
+    End Select
+    On Error GoTo 0
+    Err.Raise eError, , sText
+End Sub
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- dates of Windows
+
+Private Sub pvToSystem(ByVal dValue As Date, uTime As SYSTEMTIME)
+    uTime.wYear = Year(dValue)
+    uTime.wMonth = Month(dValue)
+    uTime.wDay = Day(dValue)
+    uTime.wDayOfWeek = Weekday(dValue) - 1
+    uTime.wHour = Hour(dValue)
+    uTime.wMinute = Minute(dValue)
+    uTime.wSecond = Second(dValue)
+End Sub
+
+Private Function pvFromSystem(uTime As SYSTEMTIME) As Date
+    pvFromSystem = pvAddTime(DateSerial(uTime.wYear, uTime.wMonth, uTime.wDay), TimeSerial(uTime.wHour, uTime.wMinute, uTime.wSecond))
+End Function
+
+Private Function pvGetRange(ByVal dFirst As Date, ByVal dLast As Date) As TIMERANGE
+    pvToSystem dFirst, pvGetRange.First
+    pvToSystem dLast, pvGetRange.Last
+End Function
+
+Private Function pvGetDay(ByVal dValue As Date) As Date
+    pvGetDay = Int(CDbl(dValue))
+End Function
+
+Private Function pvGetTime(ByVal dValue As Date) As Date
+    pvGetTime = Abs(CDbl(dValue) - Fix(CDbl(dValue)))
+End Function
+
+'--- before 1900 the time goes away from 0
+Private Function pvAddTime(ByVal dDay As Date, ByVal dTime As Date) As Date
+    pvAddTime = CDbl(dDay) + IIf(CDbl(dDay) < 0, -1, 1) * CDbl(dTime)
+End Function
+
+Private Function pvGetPart(ByVal dValue As Date, ByVal ePart As UcsDatePartEnum) As Integer
+    Select Case ePart
+    Case ucsDtpYear
+        pvGetPart = Year(dValue)
+    Case ucsDtpMonth
+        pvGetPart = Month(dValue)
+    Case ucsDtpDay
+        pvGetPart = Day(dValue)
+    Case ucsDtpHour
+        pvGetPart = Hour(dValue)
+    Case ucsDtpMinute
+        pvGetPart = Minute(dValue)
+    Case ucsDtpSecond
+        pvGetPart = Second(dValue)
+    End Select
+End Function
+
+'--- the date with another part. An error if there is no such date
+Private Function pvChangePart(ByVal dValue As Date, ByVal ePart As UcsDatePartEnum, ByVal lNumber As Long) As Date
+    Dim aParts(ucsDtpYear To ucsDtpSecond) As Long
+    Dim lIdx            As Long
+
+    For lIdx = ucsDtpYear To ucsDtpSecond
+        aParts(lIdx) = pvGetPart(dValue, lIdx)
+    Next
+    aParts(ePart) = lNumber
+    If lNumber < 0 Or lNumber > 9999 Then
+        pvRaise cc2InvalidPropertyValue
+    End If
+    pvChangePart = pvAddTime(DateSerial(aParts(ucsDtpYear), aParts(ucsDtpMonth), aParts(ucsDtpDay)), TimeSerial(aParts(ucsDtpHour), aParts(ucsDtpMinute), aParts(ucsDtpSecond)))
+    For lIdx = ucsDtpYear To ucsDtpSecond
+        If pvGetPart(pvChangePart, lIdx) <> aParts(lIdx) Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+    Next
+End Function
+
+'--- in the week that starts on Sunday
+Private Function pvChangeWeekday(ByVal dValue As Date, ByVal lDay As Long) As Date
+    If lDay < vbSunday Or lDay > vbSaturday Then
+        pvRaise cc2InvalidPropertyValue
+    End If
+    pvChangeWeekday = pvAddTime(pvGetDay(dValue) + lDay - Weekday(dValue), pvGetTime(dValue))
+End Function
+
+'--- the first week has at least four days of the year
+Private Function pvGetWeek(ByVal dValue As Date, ByVal lFirstDay As Long) As Long
+    Dim dMiddle         As Date
+
+    dMiddle = pvGetDay(dValue) - Weekday(dValue, lFirstDay) + 4
+    pvGetWeek = (dMiddle - DateSerial(Year(dMiddle), 1, 1)) \ 7 + 1
+End Function
+
+Private Function pvGetColor(ByVal clrValue As Long) As Long
+    Call OleTranslateColor(clrValue, 0, pvGetColor)
+End Function
+
+Private Function pvGetText(ByVal lpText As LongPtr) As String
+    pvGetText = String$(StringLength(lpText), vbNullChar)
+    Call CopyMemory(ByVal StrPtr(pvGetText), ByVal lpText, LenB(pvGetText))
+End Function
+
+'=========================================================================
+' Classes
+'=========================================================================
+
+'--- without sound, as in VB6
+Public Class Animation
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_bAutoPlay                 As Boolean
+    Private m_bCenter                   As Boolean
+    Private m_eBackStyle                As BackStyleConstants
+    Private m_bOpen                     As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get AutoPlay() As Boolean
+        AutoPlay = m_bAutoPlay
+    End Property
+
+    Public Property Let AutoPlay(ByVal bValue As Boolean)
+        m_bAutoPlay = bValue
+        If m_bOpen Then
+            If bValue Then
+                pvPlay -1, 0, -1
+            Else
+                Call SendMessage(Base.hWnd, ACM_STOP, 0, 0)
+            End If
+        End If
+    End Property
+
+    Public Property Get Center() As Boolean
+        Center = m_bCenter
+    End Property
+
+    Public Property Let Center(ByVal bValue As Boolean)
+        If Base.frIsReady Then
+            pvRaise cc2SetNotSupportedAtRuntime
+        End If
+        m_bCenter = bValue
+    End Property
+
+    Public Property Get BackStyle() As BackStyleConstants
+        BackStyle = m_eBackStyle
+    End Property
+
+    Public Property Let BackStyle(ByVal eValue As BackStyleConstants)
+        If Base.frIsReady Then
+            pvRaise cc2SetNotSupportedAtRuntime
+        End If
+        m_eBackStyle = eValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub [Open](ByVal FileName As String)
+        Dim lAttributes     As Long
+
+        m_bOpen = False
+        On Error Resume Next
+        lAttributes = -1
+        lAttributes = GetAttr(FileName)
+        On Error GoTo 0
+        If lAttributes = -1 Then
+            pvRaise cc2FileNotFound
+        ElseIf SendMessageText(Base.hWnd, ACM_OPEN, 0, FileName) = 0 Then
+            pvRaise cc2ErrorOpeningVideo
+        End If
+        m_bOpen = True
+        If m_bAutoPlay Then
+            pvPlay -1, 0, -1
+        End If
+    End Sub
+
+    Public Sub [Close]()
+        Call SendMessage(Base.hWnd, ACM_OPEN, 0, 0)
+        m_bOpen = False
+    End Sub
+
+    '--- until it is stopped and up to the last picture, if nothing else is said
+    Public Sub Play(Optional ByVal RepeatCount As Variant, Optional ByVal StartFrame As Variant, Optional ByVal EndFrame As Variant)
+        If Not m_bOpen Then
+            pvRaise cc2VideoNotOpen
+        End If
+        pvPlay pvGetNumber(RepeatCount, Default:=-1), pvGetNumber(StartFrame, Default:=0), pvGetNumber(EndFrame, Default:=-1)
+    End Sub
+
+    Public Sub [Stop]()
+        If m_bAutoPlay And m_bOpen Then
+            pvRaise cc2CantStopAutoPlay
+        End If
+        Call SendMessage(Base.hWnd, ACM_STOP, 0, 0)
+    End Sub
+
+    Private Sub pvPlay(ByVal lRepeat As Long, ByVal lStart As Long, ByVal lEnd As Long)
+        Call SendMessage(Base.hWnd, ACM_PLAY, lRepeat, (lStart And &H7FFF&) Or (lEnd * &H10000))
+    End Sub
+
+    Private Function pvGetNumber(vValue As Variant, ByVal Default As Long) As Long
+        pvGetNumber = Default
+        If Not IsMissing(vValue) Then
+            pvGetNumber = vValue
+        End If
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysAnimate32"
+        Style = Style Or ACS_TIMER Or IIf(m_bCenter, ACS_CENTER, 0) Or IIf(m_eBackStyle = cc2BackstyleTransparent, ACS_TRANSPARENT, 0)
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText
+    End Sub
+End Class
+
+'--- a pair of arrows that changes a number, usually one in another control
+Public Class UpDown
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+    Public Event DownClick()
+    Public Event UpClick()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_lValue                    As Long
+    Private m_lMin                      As Long
+    Private m_lMax                      As Long
+    Private m_lIncrement                As Long
+    Private m_nAcceleration             As Integer
+    Private m_bWrap                     As Boolean
+    Private m_eAlignment                As Comctl2Constants
+    Private m_eOrientation              As Comctl2Constants
+    Private m_oBuddy                    As Object
+    '--- until all controls are there
+    Private m_sBuddy                    As String
+    Private m_sBuddyProperty            As String
+    Private m_bAutoBuddy                As Boolean
+    Private m_bSyncBuddy                As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Value() As Long
+        Attribute Value.VB_UserMemId = 0
+        Base.Use
+        Value = m_lValue
+    End Property
+
+    Public Property Let Value(ByVal lValue As Long)
+        Base.Use
+        If Base.frIsReady And ((lValue < m_lMin And lValue < m_lMax) Or (lValue > m_lMin And lValue > m_lMax)) Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        pvSetValue lValue
+    End Property
+
+    Public Property Get Min() As Long
+        Min = m_lMin
+    End Property
+
+    '--- can be more than Max, then the upper arrow makes the number less
+    Public Property Let Min(ByVal lValue As Long)
+        m_lMin = lValue
+        pvCheckValue
+    End Property
+
+    Public Property Get Max() As Long
+        Max = m_lMax
+    End Property
+
+    Public Property Let Max(ByVal lValue As Long)
+        m_lMax = lValue
+        pvCheckValue
+    End Property
+
+    Public Property Get Increment() As Long
+        Increment = m_lIncrement
+    End Property
+
+    Public Property Let Increment(ByVal lValue As Long)
+        If lValue < 0 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_lIncrement = lValue
+    End Property
+
+    '--- only kept
+    Public Property Get Acceleration() As Integer
+        Acceleration = m_nAcceleration
+    End Property
+
+    Public Property Let Acceleration(ByVal nValue As Integer)
+        m_nAcceleration = nValue
+    End Property
+
+    Public Property Get Wrap() As Boolean
+        Wrap = m_bWrap
+    End Property
+
+    Public Property Let Wrap(ByVal bValue As Boolean)
+        m_bWrap = bValue
+    End Property
+
+    '--- the side of the other control
+    Public Property Get Alignment() As Comctl2Constants
+        Alignment = m_eAlignment
+    End Property
+
+    Public Property Let Alignment(ByVal eValue As Comctl2Constants)
+        If eValue <> cc2AlignmentLeft And eValue <> cc2AlignmentRight Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_eAlignment = eValue
+        If Base.frIsReady And Not m_oBuddy Is Nothing Then
+            pvJoinBuddy IsJoined:=True
+        End If
+    End Property
+
+    Public Property Get Orientation() As Comctl2Constants
+        Orientation = m_eOrientation
+    End Property
+
+    Public Property Let Orientation(ByVal eValue As Comctl2Constants)
+        If Base.frIsReady Then
+            pvRaise cc2SetNotSupportedAtRuntime
+        End If
+        m_eOrientation = eValue
+    End Property
+
+    '--- can be set to the control or to its name. A name is returned
+    Public Property Get BuddyControl() As Variant
+        If m_oBuddy Is Nothing Then
+            BuddyControl = m_sBuddy
+        Else
+            BuddyControl = m_oBuddy.Name
+        End If
+    End Property
+
+    Public Property Let BuddyControl(ByVal vValue As Variant)
+        Dim oBuddy          As Object
+
+        If IsObject(vValue) Then
+            Set oBuddy = vValue
+        ElseIf Not Base.frIsReady Then
+            m_sBuddy = vValue
+            Exit Property
+        ElseIf LenB(vValue) <> 0 Then
+            Set oBuddy = pvFindBuddy(vValue)
+            If oBuddy Is Nothing Then
+                pvRaise cc2InvalidPropertyValue
+            End If
+        End If
+        pvSetBuddy oBuddy
+    End Property
+
+    Public Property Set BuddyControl(ByVal vValue As Variant)
+        pvSetBuddy vValue
+    End Property
+
+    '--- an empty text is the default property
+    Public Property Get BuddyProperty() As Variant
+        BuddyProperty = m_sBuddyProperty
+    End Property
+
+    Public Property Let BuddyProperty(ByVal vValue As Variant)
+        m_sBuddyProperty = vbNullString
+        If Not m_oBuddy Is Nothing And LenB(vValue) <> 0 Then
+            If Not pvHasProperty(vValue) Then
+                pvRaise cc2InvalidPropertyValue
+            End If
+        End If
+        m_sBuddyProperty = vValue
+    End Property
+
+    '--- True takes the control before this one in the tab order
+    Public Property Get AutoBuddy() As Boolean
+        AutoBuddy = m_bAutoBuddy
+    End Property
+
+    Public Property Let AutoBuddy(ByVal bValue As Boolean)
+        m_bAutoBuddy = bValue
+        If bValue And Base.frIsReady Then
+            pvSetBuddy pvFindNeighbor()
+        End If
+    End Property
+
+    Public Property Get SyncBuddy() As Boolean
+        SyncBuddy = m_bSyncBuddy
+    End Property
+
+    Public Property Let SyncBuddy(ByVal bValue As Boolean)
+        If bValue And Base.frIsReady And m_oBuddy Is Nothing Then
+            pvRaise cc2NoValidBuddyCtl
+        End If
+        m_bSyncBuddy = bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvSetValue(ByVal lValue As Long)
+        m_lValue = lValue
+        If Base.frIsReady Then
+            If m_bSyncBuddy And Not m_oBuddy Is Nothing Then
+                If LenB(m_sBuddyProperty) = 0 Then
+                    m_oBuddy = CStr(lValue)
+                Else
+                    CallByName m_oBuddy, m_sBuddyProperty, vbLet, lValue
+                End If
+            End If
+            RaiseEvent Change
+        End If
+    End Sub
+
+    '--- into the limits
+    Private Function pvLimit(ByVal lValue As Long) As Long
+        Dim lLow            As Long
+        Dim lHigh           As Long
+
+        lLow = IIf(m_lMin < m_lMax, m_lMin, m_lMax)
+        lHigh = IIf(m_lMin < m_lMax, m_lMax, m_lMin)
+        pvLimit = IIf(lValue < lLow, lLow, IIf(lValue > lHigh, lHigh, lValue))
+    End Function
+
+    Private Sub pvCheckValue()
+        If Base.frIsReady And m_lValue <> pvLimit(m_lValue) Then
+            pvSetValue pvLimit(m_lValue)
+        End If
+    End Sub
+
+    '--- the user can have written another number in the other control
+    Private Sub pvReadBuddy()
+        If m_bSyncBuddy And Not m_oBuddy Is Nothing Then
+            If LenB(m_sBuddyProperty) = 0 Then
+                m_lValue = pvLimit(Val(m_oBuddy))
+            Else
+                m_lValue = pvLimit(Val(CallByName(m_oBuddy, m_sBuddyProperty, vbGet)))
+            End If
+        End If
+    End Sub
+
+    Private Sub pvMove(ByVal lSteps As Long)
+        Dim lEnd            As Long
+        Dim dblValue        As Double
+
+        pvReadBuddy
+        lEnd = IIf(lSteps > 0, m_lMax, m_lMin)
+        dblValue = m_lValue + IIf(m_lMax < m_lMin, -1#, 1#) * lSteps * m_lIncrement
+        If m_lValue = lEnd And m_bWrap Then
+            pvSetValue IIf(lSteps > 0, m_lMin, m_lMax)
+        ElseIf (dblValue < m_lMin And dblValue < m_lMax) Or (dblValue > m_lMin And dblValue > m_lMax) Then
+            pvSetValue lEnd
+        Else
+            pvSetValue CLng(dblValue)
+        End If
+        If lSteps > 0 Then
+            RaiseEvent UpClick
+        Else
+            RaiseEvent DownClick
+        End If
+    End Sub
+
+    '--- by its name, an element of an array also with the index in brackets
+    Private Function pvFindBuddy(ByVal sName As String) As Object
+        Dim oElem           As Object
+        Dim oControl        As ControlBase
+
+        For Each oElem In Base.frTop.Controls
+            Set oControl = oElem
+            If StrComp(oControl.Name, sName, vbTextCompare) = 0 Then
+                Set pvFindBuddy = oElem
+                Exit Function
+            ElseIf oControl.frIsElement Then
+                If StrComp(oControl.Name & "(" & oControl.Index & ")", sName, vbTextCompare) = 0 Then
+                    Set pvFindBuddy = oElem
+                    Exit Function
+                End If
+            End If
+        Next
+    End Function
+
+    Private Function pvFindNeighbor() As Object
+        Dim oControl        As ControlBase
+        Dim lIndex          As Long
+
+        lIndex = -1
+        For Each oControl In Base.frContainer.frChildren
+            If oControl.TabIndex < Base.TabIndex And oControl.TabIndex > lIndex And oControl.frKind <> ucsCtkHidden Then
+                lIndex = oControl.TabIndex
+                Set pvFindNeighbor = oControl.frGetOwner()
+            End If
+        Next
+    End Function
+
+    Private Function pvHasProperty(ByVal sName As String) As Boolean
+        Dim vValue          As Variant
+
+        On Error GoTo EH
+        vValue = CallByName(m_oBuddy, sName, vbGet)
+        pvHasProperty = True
+EH:
+    End Function
+
+    Private Sub pvSetBuddy(ByVal oBuddy As Object)
+        Set m_oBuddy = oBuddy
+        If Base.frIsReady And Not oBuddy Is Nothing Then
+            pvJoinBuddy IsJoined:=False
+        End If
+    End Sub
+
+    '--- both share the place of the other control
+    Private Sub pvJoinBuddy(ByVal IsJoined As Boolean)
+        Dim sngLeft         As Single
+        Dim sngWidth        As Single
+
+        sngLeft = m_oBuddy.Left
+        sngWidth = m_oBuddy.Width
+        If IsJoined Then
+            If Base.Left < sngLeft Then
+                sngLeft = Base.Left
+            End If
+            sngWidth = sngWidth + Base.Width
+        End If
+        m_oBuddy.Width = sngWidth - Base.Width
+        If m_eAlignment = cc2AlignmentRight Then
+            m_oBuddy.Left = sngLeft
+            sngLeft = sngLeft + sngWidth - Base.Width
+        Else
+            m_oBuddy.Left = sngLeft + Base.Width
+        End If
+        Base.Left = sngLeft
+        Base.Top = m_oBuddy.Top
+        Base.Height = m_oBuddy.Height
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- all controls of the form are there now
+    Private Sub Base_BaseStart()
+        If m_oBuddy Is Nothing And LenB(m_sBuddy) <> 0 Then
+            Set m_oBuddy = pvFindBuddy(m_sBuddy)
+        ElseIf m_bAutoBuddy Then
+            Set m_oBuddy = pvFindNeighbor()
+        End If
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "msctls_updown32"
+        Style = Style Or IIf(m_eOrientation = cc2OrientationHorizontal, UDS_HORZ, 0)
+    End Sub
+
+    '--- the window has no number of its own, it only says where to move
+    Private Sub Base_BaseReady()
+        Call SendMessage(Base.hWnd, UDM_SETRANGE32, -LNG_ARROWS_RANGE, LNG_ARROWS_RANGE)
+        Call SendMessage(Base.hWnd, UDM_SETPOS32, 0, 0)
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uMove           As NMUPDOWN
+
+        If Message = WM_NOTIFY And Code = UDN_DELTAPOS Then
+            Call CopyMemory(uMove, ByVal lParam, LenB(uMove))
+            Result = 1
+            If uMove.iDelta <> 0 Then
+                pvMove uMove.iDelta
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText
+        m_lMax = 10
+        m_lIncrement = 1
+        m_eAlignment = cc2AlignmentRight
+    End Sub
+End Class
+
+'--- the date is kept here too, so it is there before the window
+Public Class DTPicker
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event CallbackKeyDown(ByVal KeyCode As Integer, ByVal Shift As Integer, ByVal CallbackField As String, CallbackDate As Date)
+    Public Event Change()
+    Public Event CloseUp()
+    Public Event DropDown()
+    Public Event Format(ByVal CallbackField As String, FormattedString As String)
+    Public Event FormatSize(ByVal CallbackField As String, Size As Integer)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_dValue                    As Date
+    Private m_bNull                     As Boolean
+    Private m_dMin                      As Date
+    Private m_dMax                      As Date
+    Private m_eFormat                   As FormatConstants
+    Private m_sFormat                   As String
+    Private m_bCheckBox                 As Boolean
+    Private m_bUpDown                   As Boolean
+    '--- text, title, text of the title, month and days of other months
+    Private m_aColors(MCSC_TEXT To MCSC_TRAILINGTEXT) As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- Null if it is not checked
+    Public Property Get Value() As Variant
+        Attribute Value.VB_UserMemId = 0
+        Base.Use
+        If m_bNull Then
+            Value = Null
+        Else
+            Value = m_dValue
+        End If
+    End Property
+
+    Public Property Let Value(ByVal vValue As Variant)
+        Base.Use
+        If IsNull(vValue) Then
+            If Not m_bCheckBox Then
+                pvRaise cc2NullValueNotAllowed
+            End If
+            m_bNull = True
+        Else
+            If VarType(vValue) = vbString Then
+                If Not IsDate(vValue) Then
+                    pvRaise cc2InvalidPropertyValue
+                End If
+            End If
+            pvCheckDate CDate(vValue)
+            m_dValue = CDate(vValue)
+            m_bNull = False
+        End If
+        pvShowValue
+    End Property
+
+    Public Property Get MinDate() As Date
+        MinDate = m_dMin
+    End Property
+
+    Public Property Let MinDate(ByVal dValue As Date)
+        If dValue > m_dMax Then
+            pvRaise cc2InvalidMinDateMax
+        End If
+        m_dMin = dValue
+        pvSetRange
+    End Property
+
+    Public Property Get MaxDate() As Date
+        MaxDate = m_dMax
+    End Property
+
+    Public Property Let MaxDate(ByVal dValue As Date)
+        If dValue < m_dMin Then
+            pvRaise cc2InvalidMaxDateMin
+        End If
+        m_dMax = dValue
+        pvSetRange
+    End Property
+
+    Public Property Get Day() As Variant
+        Day = pvGetNumber(ucsDtpDay)
+    End Property
+
+    Public Property Let Day(ByVal vValue As Variant)
+        pvSetNumber ucsDtpDay, vValue
+    End Property
+
+    Public Property Get Month() As Variant
+        Month = pvGetNumber(ucsDtpMonth)
+    End Property
+
+    Public Property Let Month(ByVal vValue As Variant)
+        pvSetNumber ucsDtpMonth, vValue
+    End Property
+
+    Public Property Get Year() As Variant
+        Year = pvGetNumber(ucsDtpYear)
+    End Property
+
+    Public Property Let Year(ByVal vValue As Variant)
+        pvSetNumber ucsDtpYear, vValue
+    End Property
+
+    Public Property Get Hour() As Variant
+        Hour = pvGetNumber(ucsDtpHour)
+    End Property
+
+    Public Property Let Hour(ByVal vValue As Variant)
+        pvSetNumber ucsDtpHour, vValue
+    End Property
+
+    Public Property Get Minute() As Variant
+        Minute = pvGetNumber(ucsDtpMinute)
+    End Property
+
+    Public Property Let Minute(ByVal vValue As Variant)
+        pvSetNumber ucsDtpMinute, vValue
+    End Property
+
+    Public Property Get Second() As Variant
+        Second = pvGetNumber(ucsDtpSecond)
+    End Property
+
+    Public Property Let Second(ByVal vValue As Variant)
+        pvSetNumber ucsDtpSecond, vValue
+    End Property
+
+    '--- from 1 for Sunday
+    Public Property Get DayOfWeek() As Variant
+        Base.Use
+        DayOfWeek = Null
+        If Not m_bNull Then
+            DayOfWeek = CInt(Weekday(m_dValue))
+        End If
+    End Property
+
+    Public Property Let DayOfWeek(ByVal vValue As Variant)
+        Value = pvChangeWeekday(m_dValue, vValue)
+    End Property
+
+    Public Property Get Format() As FormatConstants
+        Format = m_eFormat
+    End Property
+
+    Public Property Let Format(ByVal eValue As FormatConstants)
+        If eValue < dtpLongDate Or eValue > dtpCustom Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_eFormat = eValue
+        Base.frMakeNewWindow
+    End Property
+
+    '--- days, months and so on as in Windows, X are fields that the program shows in the event Format
+    Public Property Get CustomFormat() As String
+        CustomFormat = m_sFormat
+    End Property
+
+    Public Property Let CustomFormat(ByVal sValue As String)
+        m_sFormat = sValue
+        pvSetFormat
+    End Property
+
+    Public Property Get CheckBox() As Boolean
+        CheckBox = m_bCheckBox
+    End Property
+
+    Public Property Let CheckBox(ByVal bValue As Boolean)
+        m_bCheckBox = bValue
+        If Not bValue Then
+            m_bNull = False
+        End If
+        Base.frMakeNewWindow
+    End Property
+
+    '--- arrows in the place of the calendar
+    Public Property Get UpDown() As Boolean
+        UpDown = m_bUpDown
+    End Property
+
+    Public Property Let UpDown(ByVal bValue As Boolean)
+        m_bUpDown = bValue
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get CalendarBackColor() As Long
+        CalendarBackColor = m_aColors(MCSC_MONTHBK)
+    End Property
+
+    Public Property Let CalendarBackColor(ByVal clrValue As Long)
+        pvSetColor MCSC_MONTHBK, clrValue
+    End Property
+
+    Public Property Get CalendarForeColor() As Long
+        CalendarForeColor = m_aColors(MCSC_TEXT)
+    End Property
+
+    Public Property Let CalendarForeColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TEXT, clrValue
+    End Property
+
+    Public Property Get CalendarTitleBackColor() As Long
+        CalendarTitleBackColor = m_aColors(MCSC_TITLEBK)
+    End Property
+
+    Public Property Let CalendarTitleBackColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TITLEBK, clrValue
+    End Property
+
+    Public Property Get CalendarTitleForeColor() As Long
+        CalendarTitleForeColor = m_aColors(MCSC_TITLETEXT)
+    End Property
+
+    Public Property Let CalendarTitleForeColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TITLETEXT, clrValue
+    End Property
+
+    Public Property Get CalendarTrailingForeColor() As Long
+        CalendarTrailingForeColor = m_aColors(MCSC_TRAILINGTEXT)
+    End Property
+
+    Public Property Let CalendarTrailingForeColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TRAILINGTEXT, clrValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the designer can set the date before the limits
+    Private Sub pvCheckDate(ByVal dValue As Date)
+        If Base.frIsReady And (dValue < m_dMin Or pvGetDay(dValue) > m_dMax) Then
+            pvRaise cc2DateOutOfRange
+        End If
+    End Sub
+
+    Private Function pvGetNumber(ByVal ePart As UcsDatePartEnum) As Variant
+        Base.Use
+        pvGetNumber = Null
+        If Not m_bNull Then
+            pvGetNumber = pvGetPart(m_dValue, ePart)
+        End If
+    End Function
+
+    Private Sub pvSetNumber(ByVal ePart As UcsDatePartEnum, vValue As Variant)
+        Value = pvChangePart(m_dValue, ePart, vValue)
+    End Sub
+
+    Private Sub pvSetColor(ByVal lColor As Long, ByVal clrValue As Long)
+        m_aColors(lColor) = clrValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, DTM_SETMCCOLOR, lColor, pvGetColor(clrValue))
+        End If
+    End Sub
+
+    Private Sub pvSetRange()
+        If m_dValue < m_dMin Then
+            m_dValue = m_dMin
+        ElseIf m_dValue > m_dMax Then
+            m_dValue = m_dMax
+        End If
+        If Base.frHasWindow() Then
+            Call SendMessageAny(Base.hWnd, DTM_SETRANGE, GDTR_BOTH, pvGetRange(m_dMin, m_dMax))
+            pvShowValue
+        End If
+    End Sub
+
+    Private Sub pvSetFormat()
+        If Base.frHasWindow() Then
+            If m_eFormat = dtpCustom And LenB(m_sFormat) <> 0 Then
+                Call SendMessageText(Base.hWnd, DTM_SETFORMAT, 0, m_sFormat)
+            Else
+                Call SendMessage(Base.hWnd, DTM_SETFORMAT, 0, 0)
+            End If
+        End If
+    End Sub
+
+    Private Sub pvShowValue()
+        Dim uTime           As SYSTEMTIME
+
+        If Base.frHasWindow() Then
+            pvToSystem m_dValue, uTime
+            Call SendMessageAny(Base.hWnd, DTM_SETSYSTEMTIME, IIf(m_bNull, GDT_NONE, GDT_VALID), uTime)
+        End If
+    End Sub
+
+    '--- how wide a field of the program can become
+    Private Sub pvMeasureField(uQuery As NMDATETIMEFORMATQUERY)
+        Dim nSize           As Integer
+        Dim hDC             As LongPtr
+        Dim hOldFont        As LongPtr
+
+        RaiseEvent FormatSize(pvGetText(uQuery.pszFormat), nSize)
+        If nSize > 0 Then
+            hDC = GetDC(Base.hWnd)
+            hOldFont = SelectObject(hDC, Base.frGetFont())
+            Call GetTextExtentPoint32(hDC, String$(nSize, "W"), nSize, uQuery.szMax)
+            Call SelectObject(hDC, hOldFont)
+            Call ReleaseDC(Base.hWnd, hDC)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysDateTimePick32"
+        Style = Style Or IIf(m_bUpDown, DTS_UPDOWN, 0) Or IIf(m_bCheckBox, DTS_SHOWNONE, 0)
+        If m_eFormat = dtpLongDate Then
+            Style = Style Or DTS_LONGDATEFORMAT
+        ElseIf m_eFormat = dtpTime Then
+            Style = Style Or DTS_TIMEFORMAT
+        End If
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim lIdx            As Long
+
+        For lIdx = LBound(m_aColors) To UBound(m_aColors)
+            pvSetColor lIdx, m_aColors(lIdx)
+        Next
+        pvSetFormat
+        pvSetRange
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uChange         As NMDATETIMECHANGE
+        Dim dValue          As Date
+        Dim uText           As NMDATETIMEFORMAT
+        Dim sText           As String
+        Dim uQuery          As NMDATETIMEFORMATQUERY
+        Dim uKey            As NMDATETIMEWMKEYDOWN
+
+        If Message <> WM_NOTIFY Then
+            Exit Sub
+        End If
+        Select Case Code
+        Case DTN_DATETIMECHANGE
+            Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+            dValue = m_dValue
+            If uChange.dwFlags = GDT_VALID Then
+                dValue = pvFromSystem(uChange.st)
+            End If
+            '--- Windows can tell the same change twice
+            If dValue <> m_dValue Or m_bNull <> (uChange.dwFlags <> GDT_VALID) Then
+                m_dValue = dValue
+                m_bNull = (uChange.dwFlags <> GDT_VALID)
+                RaiseEvent Change
+            End If
+        Case DTN_DROPDOWN
+            RaiseEvent DropDown
+        Case DTN_CLOSEUP
+            RaiseEvent CloseUp
+        Case DTN_FORMAT
+            Call CopyMemory(uText, ByVal lParam, LenB(uText))
+            RaiseEvent Format(pvGetText(uText.pszFormat), sText)
+            sText = Left$(sText, UBound(uText.szDisplay)) & vbNullChar
+            Call CopyMemory(ByVal uText.pszDisplay, ByVal StrPtr(sText), LenB(sText))
+        Case DTN_FORMATQUERY
+            Call CopyMemory(uQuery, ByVal lParam, LenB(uQuery))
+            pvMeasureField uQuery
+            Call CopyMemory(ByVal lParam, uQuery, LenB(uQuery))
+        Case DTN_WMKEYDOWN
+            Call CopyMemory(uKey, ByVal lParam, LenB(uKey))
+            dValue = pvFromSystem(uKey.st)
+            RaiseEvent CallbackKeyDown(uKey.nVirtKey, 0, pvGetText(uKey.pszFormat), dValue)
+            pvToSystem dValue, uKey.st
+            Call CopyMemory(ByVal lParam, uKey, LenB(uKey))
+        End Select
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True
+        m_dValue = Now
+        m_dMin = DateSerial(1601, 1, 1)
+        m_dMax = DateSerial(9999, 12, 31)
+        m_eFormat = dtpShortDate
+        m_aColors(MCSC_TEXT) = vbButtonText
+        m_aColors(MCSC_TITLEBK) = vbButtonFace
+        m_aColors(MCSC_TITLETEXT) = vbButtonText
+        m_aColors(MCSC_MONTHBK) = vbWindowBackground
+        m_aColors(MCSC_TRAILINGTEXT) = vbGrayText
+    End Sub
+End Class
+
+Public Class MonthView
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event DateClick(ByVal DateClicked As Date)
+    Public Event DateDblClick(ByVal DateDblClicked As Date)
+    Public Event GetDayBold(ByVal StartDate As Date, ByVal Count As Integer, State() As Boolean)
+    Public Event SelChange(ByVal StartDate As Date, ByVal EndDate As Date, Cancel As Boolean)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_dSelStart                 As Date
+    Private m_dSelEnd                   As Date
+    Private m_dMin                      As Date
+    Private m_dMax                      As Date
+    Private m_bMultiSelect              As Boolean
+    Private m_nMaxSelCount              As Integer
+    Private m_nColumns                  As Integer
+    Private m_nRows                     As Integer
+    Private m_nScrollRate               As Integer
+    Private m_bShowToday                As Boolean
+    Private m_bShowWeekNumbers          As Boolean
+    Private m_eStartOfWeek              As DayConstants
+    '--- title, text of the title, month and days of other months
+    Private m_aColors(MCSC_TITLEBK To MCSC_TRAILINGTEXT) As Long
+    '--- the days on the screen and which of them are bold
+    Private m_dFirst                    As Date
+    Private m_lDays                     As Long
+    Private m_aBold(0 To LNG_LAST_DAY)  As Boolean
+    Private m_bAskingBold               As Boolean
+    '--- the form is loaded, the program can answer now
+    Private m_bShown                    As Boolean
+    '--- the last date where the mouse was pressed
+    Private m_sngX                      As Single
+    Private m_sngY                      As Single
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Value() As Date
+        Attribute Value.VB_UserMemId = 0
+        Base.Use
+        Value = m_dSelStart
+    End Property
+
+    Public Property Let Value(ByVal dValue As Date)
+        Base.Use
+        pvCheckDate dValue
+        m_dSelStart = dValue
+        m_dSelEnd = dValue
+        pvShowSelection
+    End Property
+
+    Public Property Get SelStart() As Date
+        SelStart = m_dSelStart
+    End Property
+
+    '--- more than SelEnd selects only this day
+    Public Property Let SelStart(ByVal dValue As Date)
+        If Not m_bMultiSelect Then
+            pvRaise cc2SetSelStartMultiSelectOff
+        End If
+        pvCheckDate dValue
+        If dValue <= m_dSelEnd Then
+            pvCheckCount dValue, m_dSelEnd, m_nMaxSelCount
+        Else
+            m_dSelEnd = dValue
+        End If
+        m_dSelStart = dValue
+        pvShowSelection
+    End Property
+
+    Public Property Get SelEnd() As Date
+        SelEnd = m_dSelEnd
+    End Property
+
+    '--- less than SelStart selects only this day
+    Public Property Let SelEnd(ByVal dValue As Date)
+        If Not m_bMultiSelect Then
+            pvRaise cc2SetSelEndMultiSelectOff
+        End If
+        pvCheckDate dValue
+        If dValue >= m_dSelStart Then
+            pvCheckCount m_dSelStart, dValue, m_nMaxSelCount
+        Else
+            m_dSelStart = dValue
+        End If
+        m_dSelEnd = dValue
+        pvShowSelection
+    End Property
+
+    Public Property Get MultiSelect() As Boolean
+        MultiSelect = m_bMultiSelect
+    End Property
+
+    Public Property Let MultiSelect(ByVal bValue As Boolean)
+        m_bMultiSelect = bValue
+        If Not bValue Then
+            m_dSelEnd = m_dSelStart
+        End If
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get MaxSelCount() As Integer
+        MaxSelCount = m_nMaxSelCount
+    End Property
+
+    Public Property Let MaxSelCount(ByVal nValue As Integer)
+        If Base.frIsReady And Not m_bMultiSelect Then
+            pvRaise cc2SetMaxSelCountMultiSelectOff
+        ElseIf nValue < 1 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        pvCheckCount m_dSelStart, m_dSelEnd, nValue
+        m_nMaxSelCount = nValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, MCM_SETMAXSELCOUNT, nValue, 0)
+        End If
+    End Property
+
+    Public Property Get MinDate() As Date
+        MinDate = m_dMin
+    End Property
+
+    Public Property Let MinDate(ByVal dValue As Date)
+        If dValue > m_dMax Then
+            pvRaise cc2InvalidMinDateMax
+        End If
+        m_dMin = dValue
+        pvSetRange
+    End Property
+
+    Public Property Get MaxDate() As Date
+        MaxDate = m_dMax
+    End Property
+
+    Public Property Let MaxDate(ByVal dValue As Date)
+        If dValue < m_dMin Then
+            pvRaise cc2InvalidMaxDateMin
+        End If
+        m_dMax = dValue
+        pvSetRange
+    End Property
+
+    Public Property Get Day() As Integer
+        Base.Use
+        Day = pvGetPart(m_dSelStart, ucsDtpDay)
+    End Property
+
+    Public Property Let Day(ByVal nValue As Integer)
+        pvCheckSingle cc2SetDayMultiSelectOn
+        Value = pvChangePart(m_dSelStart, ucsDtpDay, nValue)
+    End Property
+
+    Public Property Get Month() As MonthConstants
+        Base.Use
+        Month = pvGetPart(m_dSelStart, ucsDtpMonth)
+    End Property
+
+    Public Property Let Month(ByVal eValue As MonthConstants)
+        pvCheckSingle cc2SetMonthMultiSelectOn
+        Value = pvChangePart(m_dSelStart, ucsDtpMonth, eValue)
+    End Property
+
+    Public Property Get Year() As Integer
+        Base.Use
+        Year = pvGetPart(m_dSelStart, ucsDtpYear)
+    End Property
+
+    Public Property Let Year(ByVal nValue As Integer)
+        pvCheckSingle cc2SetYearMultiSelectOn
+        Value = pvChangePart(m_dSelStart, ucsDtpYear, nValue)
+    End Property
+
+    Public Property Get DayOfWeek() As DayConstants
+        Base.Use
+        DayOfWeek = Weekday(m_dSelStart)
+    End Property
+
+    Public Property Let DayOfWeek(ByVal eValue As DayConstants)
+        pvCheckSingle cc2SetDayMultiSelectOn
+        Value = pvChangeWeekday(m_dSelStart, eValue)
+    End Property
+
+    Public Property Get Week() As Integer
+        Base.Use
+        Week = pvGetWeek(m_dSelStart, m_eStartOfWeek)
+    End Property
+
+    Public Property Let Week(ByVal nValue As Integer)
+        pvCheckSingle cc2SetYearMultiSelectOn
+        If nValue < 1 Or nValue > 53 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        Value = pvGetDay(m_dSelStart) + 7 * (nValue - Week)
+    End Property
+
+    Public Property Get StartOfWeek() As DayConstants
+        StartOfWeek = m_eStartOfWeek
+    End Property
+
+    Public Property Let StartOfWeek(ByVal eValue As DayConstants)
+        If eValue < mvwSunday Or eValue > mvwSaturday Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_eStartOfWeek = eValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, MCM_SETFIRSTDAYOFWEEK, 0, (eValue + 5) Mod 7)
+            pvReadDays
+        End If
+    End Property
+
+    Public Property Get MonthColumns() As Integer
+        MonthColumns = m_nColumns
+    End Property
+
+    Public Property Let MonthColumns(ByVal nValue As Integer)
+        pvCheckMonths nValue
+        m_nColumns = nValue
+        pvArrange
+    End Property
+
+    Public Property Get MonthRows() As Integer
+        MonthRows = m_nRows
+    End Property
+
+    Public Property Let MonthRows(ByVal nValue As Integer)
+        pvCheckMonths nValue
+        m_nRows = nValue
+        pvArrange
+    End Property
+
+    '--- how many months the arrows go, 0 is as many as there are on the screen
+    Public Property Get ScrollRate() As Integer
+        ScrollRate = m_nScrollRate
+    End Property
+
+    Public Property Let ScrollRate(ByVal nValue As Integer)
+        If nValue < 0 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_nScrollRate = nValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, MCM_SETMONTHDELTA, nValue, 0)
+        End If
+    End Property
+
+    Public Property Get ShowToday() As Boolean
+        ShowToday = m_bShowToday
+    End Property
+
+    Public Property Let ShowToday(ByVal bValue As Boolean)
+        m_bShowToday = bValue
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get ShowWeekNumbers() As Boolean
+        ShowWeekNumbers = m_bShowWeekNumbers
+    End Property
+
+    Public Property Let ShowWeekNumbers(ByVal bValue As Boolean)
+        m_bShowWeekNumbers = bValue
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get MonthBackColor() As Long
+        MonthBackColor = m_aColors(MCSC_MONTHBK)
+    End Property
+
+    Public Property Let MonthBackColor(ByVal clrValue As Long)
+        pvSetColor MCSC_MONTHBK, clrValue
+    End Property
+
+    Public Property Get TitleBackColor() As Long
+        TitleBackColor = m_aColors(MCSC_TITLEBK)
+    End Property
+
+    Public Property Let TitleBackColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TITLEBK, clrValue
+    End Property
+
+    Public Property Get TitleForeColor() As Long
+        TitleForeColor = m_aColors(MCSC_TITLETEXT)
+    End Property
+
+    Public Property Let TitleForeColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TITLETEXT, clrValue
+    End Property
+
+    Public Property Get TrailingForeColor() As Long
+        TrailingForeColor = m_aColors(MCSC_TRAILINGTEXT)
+    End Property
+
+    Public Property Let TrailingForeColor(ByVal clrValue As Long)
+        pvSetColor MCSC_TRAILINGTEXT, clrValue
+    End Property
+
+    '--- from 1 for the first day on the screen
+    Public Property Get VisibleDays(ByVal Index As Integer) As Date
+        pvReadDays
+        If Index < 1 Or Index > m_lDays Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        VisibleDays = m_dFirst + Index - 1
+    End Property
+
+    '--- until another month is shown
+    Public Property Get DayBold(ByVal DateIndex As Date) As Boolean
+        If pvIsVisible(DateIndex) Then
+            DayBold = m_aBold(pvGetDay(DateIndex) - m_dFirst)
+        End If
+    End Property
+
+    Public Property Let DayBold(ByVal DateIndex As Date, ByVal bValue As Boolean)
+        If Not pvIsVisible(DateIndex) Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_aBold(pvGetDay(DateIndex) - m_dFirst) = bValue
+        pvShowBold
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- of a control with so many months
+    Public Sub ComputeControlSize(ByVal Rows As Integer, ByVal Columns As Integer, Width As Single, Height As Single)
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+
+        pvMeasure Columns, Rows, lWidth, lHeight
+        Width = Base.frToUnitsX(lWidth)
+        Height = Base.frToUnitsY(lHeight)
+    End Sub
+
+    Public Function HitTest(ByVal X As Long, ByVal Y As Long, [Date] As Date) As MonthViewHitTestAreas
+        Dim uHit            As MCHITTESTINFO
+
+        uHit.cbSize = LenB(uHit)
+        uHit.pt.X = Base.frFromUnitsX(X)
+        uHit.pt.Y = Base.frFromUnitsY(Y)
+        Call SendMessageAny(Base.hWnd, MCM_HITTEST, 0, uHit)
+        Select Case uHit.uHit
+        Case MCHT_TITLEBK
+            HitTest = mvwTitleBack
+        Case MCHT_TITLEMONTH
+            HitTest = mvwTitleMonth
+        Case MCHT_TITLEYEAR
+            HitTest = mvwTitleYear
+        Case MCHT_TITLEBTNNEXT
+            HitTest = mvwTitleBtnNext
+        Case MCHT_TITLEBTNPREV
+            HitTest = mvwTitleBtnPrev
+        Case MCHT_CALENDARBK
+            HitTest = mvwCalendarBack
+        Case MCHT_CALENDARDATE
+            HitTest = mvwCalendarDate
+        Case MCHT_CALENDARDATENEXT
+            HitTest = mvwCalendarDateNext
+        Case MCHT_CALENDARDATEPREV
+            HitTest = mvwCalendarDatePrev
+        Case MCHT_CALENDARDAY
+            HitTest = mvwCalendarDay
+        Case MCHT_CALENDARWEEKNUM
+            HitTest = mvwCalendarWeekNum
+        Case MCHT_TODAYLINK
+            HitTest = mvwTodayLink
+        Case Else
+            HitTest = mvwNoWhere
+        End Select
+        If HitTest >= mvwCalendarDate And HitTest <= mvwCalendarWeekNum Then
+            [Date] = pvGetDay(pvFromSystem(uHit.st))
+        End If
+    End Function
+
+    '--- the designer can set the date before the limits
+    Private Sub pvCheckDate(ByVal dValue As Date)
+        If Base.frIsReady And (dValue < m_dMin Or pvGetDay(dValue) > m_dMax) Then
+            pvRaise cc2DateOutOfRange
+        End If
+    End Sub
+
+    Private Sub pvCheckCount(ByVal dStart As Date, ByVal dEnd As Date, ByVal lCount As Long)
+        If pvGetDay(dEnd) - pvGetDay(dStart) + 1 > lCount Then
+            pvRaise cc2InvalidRange
+        End If
+    End Sub
+
+    Private Sub pvCheckSingle(ByVal eError As Comctl2Constants)
+        If m_bMultiSelect Then
+            pvRaise eError
+        End If
+    End Sub
+
+    Private Sub pvCheckMonths(ByVal lCount As Long)
+        If lCount < 1 Or lCount > 12 Then
+            pvRaise cc2InvalidRowColValue
+        End If
+    End Sub
+
+    Private Sub pvSetColor(ByVal lColor As Long, ByVal clrValue As Long)
+        m_aColors(lColor) = clrValue
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, MCM_SETCOLOR, lColor, pvGetColor(clrValue))
+        End If
+    End Sub
+
+    Private Sub pvSetRange()
+        If m_dSelStart < m_dMin Then
+            m_dSelStart = m_dMin
+            m_dSelEnd = m_dMin
+        ElseIf m_dSelEnd > m_dMax Then
+            m_dSelStart = m_dMax
+            m_dSelEnd = m_dMax
+        End If
+        If Base.frHasWindow() Then
+            Call SendMessageAny(Base.hWnd, MCM_SETRANGE, GDTR_BOTH, pvGetRange(m_dMin, m_dMax))
+            pvShowSelection
+        End If
+    End Sub
+
+    Private Sub pvShowSelection()
+        Dim uTime           As SYSTEMTIME
+
+        If Base.frHasWindow() Then
+            If m_bMultiSelect Then
+                Call SendMessageAny(Base.hWnd, MCM_SETSELRANGE, 0, pvGetRange(m_dSelStart, m_dSelEnd))
+            Else
+                pvToSystem m_dSelStart, uTime
+                Call SendMessageAny(Base.hWnd, MCM_SETCURSEL, 0, uTime)
+            End If
+            pvReadDays
+        End If
+    End Sub
+
+    '--- in pixels, with the frame
+    Private Sub pvMeasure(ByVal lColumns As Long, ByVal lRows As Long, lWidth As Long, lHeight As Long)
+        Dim uMonth          As RECT
+        Dim lToday          As Long
+        Dim uWindow         As RECT
+        Dim uClient         As RECT
+
+        Call SendMessageAny(Base.hWnd, MCM_GETMINREQRECT, 0, uMonth)
+        lWidth = uMonth.Right * lColumns + LNG_MONTH_GAP * (lColumns - 1)
+        lHeight = uMonth.Bottom * lRows
+        If m_bShowToday Then
+            lToday = CLng(SendMessage(Base.hWnd, MCM_GETMAXTODAYWIDTH, 0, 0))
+            If lToday > lWidth Then
+                lWidth = lToday
+            End If
+        End If
+        Call GetWindowRect(Base.hWnd, uWindow)
+        Call GetClientRect(Base.hWnd, uClient)
+        lWidth = lWidth + uWindow.Right - uWindow.Left - uClient.Right
+        lHeight = lHeight + uWindow.Bottom - uWindow.Top - uClient.Bottom
+    End Sub
+
+    Private Sub pvArrange()
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+
+        If Base.frHasWindow() Then
+            pvMeasure m_nColumns, m_nRows, lWidth, lHeight
+            Base.frSetSize lWidth, lHeight
+            pvReadDays
+        End If
+    End Sub
+
+    Private Function pvIsVisible(ByVal dValue As Date) As Boolean
+        pvIsVisible = (pvGetDay(dValue) >= m_dFirst And pvGetDay(dValue) < m_dFirst + m_lDays)
+    End Function
+
+    '--- the days on the screen. The program is asked which ones are bold if they are different now
+    Private Sub pvReadDays()
+        Dim uRange          As TIMERANGE
+        Dim dFirst          As Date
+        Dim lDays           As Long
+
+        If m_bAskingBold Then
+            Exit Sub
+        End If
+        Call SendMessageAny(Base.hWnd, MCM_GETMONTHRANGE, GMR_DAYSTATE, uRange)
+        dFirst = pvGetDay(pvFromSystem(uRange.First))
+        lDays = pvGetDay(pvFromSystem(uRange.Last)) - dFirst + 1
+        If dFirst <> m_dFirst Or lDays <> m_lDays Then
+            m_dFirst = dFirst
+            m_lDays = lDays
+            Erase m_aBold
+            pvAskBold
+        End If
+        pvShowBold
+    End Sub
+
+    Private Sub pvAskBold()
+        If m_bShown Then
+            m_bAskingBold = True
+            RaiseEvent GetDayBold(m_dFirst, m_lDays, m_aBold)
+            m_bAskingBold = False
+        End If
+    End Sub
+
+    '--- a bit for each day, a number for each month
+    Private Sub pvAddBold(aMonths() As Long, ByVal dFirst As Date)
+        Dim lIdx            As Long
+        Dim dDay            As Date
+        Dim lMonth          As Long
+        Dim lBit            As Long
+
+        For lIdx = 0 To m_lDays - 1
+            If m_aBold(lIdx) Then
+                dDay = m_dFirst + lIdx
+                lMonth = DateDiff("m", dFirst, dDay)
+                If lMonth >= 0 And lMonth <= UBound(aMonths) Then
+                    lBit = VBA.Day(dDay) - 1
+                    aMonths(lMonth) = aMonths(lMonth) Or CLng(2 ^ lBit)
+                End If
+            End If
+        Next
+    End Sub
+
+    Private Sub pvShowBold()
+        Dim aMonths()       As Long
+
+        If Base.frHasWindow() And m_lDays > 0 Then
+            ReDim aMonths(0 To DateDiff("m", m_dFirst, m_dFirst + m_lDays - 1)) As Long
+            pvAddBold aMonths, m_dFirst
+            Call SendMessageAny(Base.hWnd, MCM_SETDAYSTATE, UBound(aMonths) + 1, aMonths(0))
+        End If
+    End Sub
+
+    '--- the user goes to other months
+    Private Sub pvAnswerDays(uState As NMDAYSTATE)
+        Dim aMonths()       As Long
+
+        If uState.cDayState > 0 Then
+            pvReadDays
+            ReDim aMonths(0 To uState.cDayState - 1) As Long
+            pvAddBold aMonths, pvFromSystem(uState.stStart)
+            Call CopyMemory(ByVal uState.prgDayState, aMonths(0), 4 * uState.cDayState)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysMonthCal32"
+        Style = Style Or MCS_DAYSTATE Or IIf(m_bMultiSelect, MCS_MULTISELECT, 0) Or IIf(m_bShowWeekNumbers, MCS_WEEKNUMBERS, 0)
+        If Not m_bShowToday Then
+            Style = Style Or MCS_NOTODAY Or MCS_NOTODAYCIRCLE
+        End If
+        Style = Style Or IIf(Base.BorderStyle <> 0, WS_BORDER, 0)
+        ExStyle = IIf(Base.Appearance <> 0, WS_EX_CLIENTEDGE, 0)
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim lIdx            As Long
+
+        For lIdx = LBound(m_aColors) To UBound(m_aColors)
+            pvSetColor lIdx, m_aColors(lIdx)
+        Next
+        Call SendMessage(Base.hWnd, MCM_SETFIRSTDAYOFWEEK, 0, (m_eStartOfWeek + 5) Mod 7)
+        Call SendMessage(Base.hWnd, MCM_SETMAXSELCOUNT, m_nMaxSelCount, 0)
+        Call SendMessage(Base.hWnd, MCM_SETMONTHDELTA, m_nScrollRate, 0)
+        m_bAskingBold = True
+        Base_BaseChange
+        pvSetRange
+        m_bAskingBold = False
+        pvReadDays
+    End Sub
+
+    Private Sub Base_BaseShow()
+        If Not m_bShown Then
+            m_bShown = True
+            pvAskBold
+            pvShowBold
+        End If
+    End Sub
+
+    '--- a color, the font or the frame
+    Private Sub Base_BaseChange()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, MCM_SETCOLOR, MCSC_BACKGROUND, pvGetColor(Base.BackColor))
+            Call SendMessage(Base.hWnd, MCM_SETCOLOR, MCSC_TEXT, pvGetColor(Base.ForeColor))
+            pvArrange
+        End If
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uChange         As NMSELCHANGE
+        Dim dStart          As Date
+        Dim dEnd            As Date
+        Dim bCancel         As Boolean
+        Dim uState          As NMDAYSTATE
+
+        If Message <> WM_NOTIFY Then
+            Exit Sub
+        End If
+        Select Case Code
+        Case MCN_SELCHANGE
+            Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+            dStart = pvGetDay(pvFromSystem(uChange.uRange.First))
+            dEnd = dStart
+            If m_bMultiSelect Then
+                dEnd = pvGetDay(pvFromSystem(uChange.uRange.Last))
+            End If
+            '--- Windows can tell the same change twice
+            If dStart <> pvGetDay(m_dSelStart) Or dEnd <> pvGetDay(m_dSelEnd) Then
+                RaiseEvent SelChange(dStart, dEnd, bCancel)
+                If bCancel Then
+                    pvShowSelection
+                Else
+                    m_dSelStart = dStart
+                    m_dSelEnd = dEnd
+                End If
+            End If
+        Case MCN_SELECT
+            RaiseEvent DateClick(m_dSelStart)
+        Case MCN_GETDAYSTATE
+            Call CopyMemory(uState, ByVal lParam, LenB(uState))
+            pvAnswerDays uState
+        End Select
+    End Sub
+
+    Private Sub Base_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        m_sngX = X
+        m_sngY = Y
+    End Sub
+
+    Private Sub Base_DblClick()
+        Dim dClicked        As Date
+
+        If HitTest(m_sngX, m_sngY, dClicked) = mvwCalendarDate Then
+            RaiseEvent DateDblClick(dClicked)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        m_dSelStart = pvGetDay(Now)
+        m_dSelEnd = m_dSelStart
+        m_dMin = DateSerial(1753, 1, 1)
+        m_dMax = DateSerial(9999, 12, 31)
+        m_nMaxSelCount = 7
+        m_nColumns = 1
+        m_nRows = 1
+        m_bShowToday = True
+        m_eStartOfWeek = mvwSunday
+        m_aColors(MCSC_TITLEBK) = vbButtonFace
+        m_aColors(MCSC_TITLETEXT) = vbButtonText
+        m_aColors(MCSC_MONTHBK) = vbWindowBackground
+        m_aColors(MCSC_TRAILINGTEXT) = vbGrayText
+    End Sub
+End Class
+
+'--- looks like every other scroll bar, Appearance is only kept
+Public Class FlatScrollBar
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private ScrollBase                  As ScrollBase
+    Attribute VB_Base = "ScrollBase"
+    Private m_eAppearance               As FlatScrollBarAppearanceConstants
+    Private m_eArrows                   As ArrowsConstants
+    Private m_eOrientation              As Comctl2Constants
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Appearance() As FlatScrollBarAppearanceConstants
+        Appearance = m_eAppearance
+    End Property
+
+    Public Property Let Appearance(ByVal eValue As FlatScrollBarAppearanceConstants)
+        m_eAppearance = eValue
+    End Property
+
+    '--- the ones that work
+    Public Property Get Arrows() As ArrowsConstants
+        Arrows = m_eArrows
+    End Property
+
+    Public Property Let Arrows(ByVal eValue As ArrowsConstants)
+        If eValue < cc2Both Or eValue > cc2RightDown Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        m_eArrows = eValue
+        ScrollBase.frDisableArrows Choose(eValue + 1, 0, 2, 1)
+    End Property
+
+    '--- the other direction also has the other size
+    Public Property Get Orientation() As Comctl2Constants
+        Orientation = m_eOrientation
+    End Property
+
+    Public Property Let Orientation(ByVal eValue As Comctl2Constants)
+        Dim sngWidth        As Single
+
+        If eValue <> m_eOrientation Then
+            m_eOrientation = eValue
+            ScrollBase.frInit (eValue = cc2OrientationVertical)
+            If ScrollBase.frIsReady Then
+                sngWidth = ScrollBase.Width
+                ScrollBase.Width = ScrollBase.Height
+                ScrollBase.Height = sngWidth
+            End If
+        End If
+    End Property
+
+    Public Property Get Min() As Integer
+        Min = ScrollBase.Min
+    End Property
+
+    Public Property Let Min(ByVal nValue As Integer)
+        ScrollBase.Min = nValue
+        ScrollBase.frLimitValue
+    End Property
+
+    Public Property Get Max() As Integer
+        Max = ScrollBase.Max
+    End Property
+
+    Public Property Let Max(ByVal nValue As Integer)
+        ScrollBase.Max = nValue
+        ScrollBase.frLimitValue
+    End Property
+
+    Public Property Get SmallChange() As Integer
+        SmallChange = ScrollBase.SmallChange
+    End Property
+
+    Public Property Let SmallChange(ByVal nValue As Integer)
+        If nValue < 1 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        ScrollBase.SmallChange = nValue
+    End Property
+
+    Public Property Get LargeChange() As Integer
+        LargeChange = ScrollBase.LargeChange
+    End Property
+
+    Public Property Let LargeChange(ByVal nValue As Integer)
+        If nValue < 1 Then
+            pvRaise cc2InvalidPropertyValue
+        End If
+        ScrollBase.LargeChange = nValue
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set ScrollBase = New ScrollBase
+        m_eAppearance = fsbFlat
+        m_eOrientation = cc2OrientationHorizontal
+    End Sub
+End Class

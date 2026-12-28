@@ -25,9 +25,8 @@ Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
 Private Const STR_CONTROLS              As String = "Import ""std\%1.veb"""
-Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|mscomctl.ocx=ComctlLib|comdlg32.ocx=MSComDlg|richtx32.ocx=RichTextLib|"
-Private Const STR_COMCTL_NEW            As String = "MSComctlLib"
-Private Const STR_COMCTL_NAME           As String = "ComctlLib"
+Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|mscomctl.ocx=ComctlLib|comct232.ocx=MSComCtl2|mscomct2.ocx=MSComCtl2|comdlg32.ocx=MSComDlg|richtx32.ocx=RichTextLib|"
+Private Const STR_LIBRARY_NAMES         As String = "|comctllib=ComctlLib|mscomctllib=ComctlLib|comctl2=MSComCtl2|mscomctl2=MSComCtl2|richtextlib=RichTextLib|"
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
@@ -35,7 +34,7 @@ Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long C
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
-Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|"
+Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
@@ -389,22 +388,25 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
     Dim bFirst          As Boolean
     Dim bDeclares       As Boolean
     Dim lGlobal         As Long
-    Dim lComctl         As Long
-    Dim lComctlOld      As Long
+    Dim sLibrary        As String
     Dim lDataObject     As Long
     Dim lProject        As Long
     Dim lEnd            As Long
 
     ScanSource sText, uTree, uDiags
     lGlobal = InternName("Global")
-    lComctl = InternName(STR_COMCTL_NEW)
-    lComctlOld = InternName(STR_COMCTL_NAME)
     lDataObject = InternName("DataObject")
     lProject = InternName(uProject.Name)
     m_lEdits = 0
     bFirst = True
     For lIdx = 1 To uTree.TokenCount
         With uTree.Tokens(lIdx)
+            sLibrary = vbNullString
+            If .Kind = ucsTokName Then
+                If pvIsQualified(uTree, lIdx, 0) Then
+                    sLibrary = FindPair(STR_LIBRARY_NAMES, GetNameText(.NameId))
+                End If
+            End If
             If .Kind = ucsTokKeyword Then
                 Select Case .NameId
                 Case ucsKwdClass, ucsKwdImport
@@ -421,12 +423,11 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
                 End Select
             ElseIf .NameId = lGlobal And bFirst Then
                 pvAddEdit .Position, .Size, "Public"
-            ElseIf (.NameId = lComctl Or .NameId = lComctlOld) And pvIsQualified(uTree, lIdx, lDataObject) Then
+            ElseIf LenB(sLibrary) <> 0 And pvIsQualified(uTree, lIdx, lDataObject) Then
                 '--- the same type as for the other controls
                 pvAddEdit .Position, uTree.Tokens(lIdx + 2).Position - .Position, vbNullString
-            ElseIf .NameId = lComctl Then
-                '--- one library stands for both files
-                pvAddEdit .Position, .Size, STR_COMCTL_NAME
+            ElseIf LenB(sLibrary) <> 0 And StrComp(sLibrary, GetNameText(.NameId), vbTextCompare) <> 0 Then
+                pvAddEdit .Position, .Size, sLibrary
             ElseIf .NameId = lProject And pvIsTypeName(uTree, lIdx) And pvIsQualified(uTree, lIdx, 0) Then
                 '--- the project is not a library here
                 pvAddEdit .Position, uTree.Tokens(lIdx + 2).Position - .Position, vbNullString
