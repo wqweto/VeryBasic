@@ -1197,6 +1197,7 @@ Private Function pvGetClassName(vValue As Variant) As String
     Dim lpProvide       As LongPtr
     Dim lpInfo          As LongPtr
     Dim uObject         As UUID
+    Dim sName           As String
 
     Set oObject = vValue
     If oObject Is Nothing Then
@@ -1229,10 +1230,13 @@ Private Function pvGetClassName(vValue As Variant) As String
         CallInterface lpObject, IDX_GET_TYPE_INFO, 0, GetUserDefaultLCID(), VarPtr(lpInfo)
     End If
     If lpInfo <> 0 Then
-        CallInterface lpInfo, IDX_GET_DOCUMENTATION, -1, VarPtr(pvGetClassName), 0, 0, 0
+        CallInterface lpInfo, IDX_GET_DOCUMENTATION, -1, VarPtr(sName), 0, 0, 0
         CallInterface lpInfo, IDX_RELEASE
-        If Left$(pvGetClassName, 1) = "_" Then
-            pvGetClassName = Mid$(pvGetClassName, 2)
+        If Left$(sName, 1) = "_" Then
+            sName = Mid$(sName, 2)
+        End If
+        If LenB(sName) <> 0 Then
+            pvGetClassName = sName
         End If
     End If
 End Function

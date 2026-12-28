@@ -1,22 +1,30 @@
 # Runs the IDE with every *.steps file of the ide folder, which has what the user does, each after "> ", and what they see
 #
 # The steps are in src\Ide\Steps.veb and src\Ide\fMainSteps.veb
+# With -X64 the IDE itself is made again as a program of 64 bits
 # With -Update the actual text is written in the tests that fail, check them after that
 param(
     [string]$Filter = '*',
     [string]$Exe,
     [int]$Timeout = 60,
     [int]$Parallel = 8,
+    [switch]$X64,
     [switch]$Update
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
-if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) 'bin\ide.exe' }
+$sRunner = Join-Path (Split-Path $PSScriptRoot) 'build\run-program.ps1'
+if (-not $Exe) { $Exe = Join-Path (Split-Path $PSScriptRoot) $(if ($X64) { 'bin\ide-x64.exe' } else { 'bin\ide.exe' }) }
+if ($X64) {
+    . $sRunner
+    $sRoot = Split-Path $PSScriptRoot
+    $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "build --x64 src\Ide\main.veb -o `"$Exe`"" $sRoot -Timeout 60
+    if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
+}
 if ($PSVersionTable.PSVersion.Major -lt 7) {
     Write-Host '  skipped, PowerShell 7 is needed'
     exit 0
 }
-$sRunner = Join-Path (Split-Path $PSScriptRoot) 'build\run-program.ps1'
 $aRuns = @(Get-ChildItem (Join-Path $PSScriptRoot 'ide') -Filter '*.steps' | Where-Object { $_.BaseName -like $Filter } | ForEach-Object -ThrottleLimit $Parallel -Parallel {
     . $using:sRunner
     #--- the programs can be saved by a test, so each one has a folder of its own

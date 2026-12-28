@@ -1,16 +1,16 @@
 # Runs the programs of test\lang many times in one process and reports the ones that leave memory behind. A form with a
-# menu bar cannot be checked, SetMenu of Windows keeps a block for each window
-param([string]$Filter = '*', [int]$Timeout = 30, [int]$Parallel = 8)
+# menu bar cannot be checked, SetMenu of Windows keeps a block for each window. With -X64 as programs of 64 bits
+param([string]$Filter = '*', [int]$Timeout = 30, [int]$Parallel = 8, [switch]$X64)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
-$sExe = Join-Path $sRoot 'bin\veb.exe'
+$sExe = Join-Path $sRoot $(if ($X64) { 'bin\veb-x64.exe' } else { 'bin\veb.exe' })
 $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
 #--- without the strings that OLE keeps for the next use
 $env:OANOCACHE = '1'
 $aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang') -Filter "$Filter.veb" | Where-Object {
     $sTest = [IO.Path]::ChangeExtension($_.FullName, '.test')
-    (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch '(?m)^(input:|leaks: no|--- input)|args: (?!run )|^--- error\r?\n\S+: error 1\d\d\d:'
+    (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch "(?m)^(input:|leaks: no|$(if ($X64) { 'x64: no|' })--- input)|args: (?!run )|^--- error\r?\n\S+: error 1\d\d\d:"
 })
 . $sLibrary
 if ($PSVersionTable.PSVersion.Major -ge 7) {
