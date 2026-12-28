@@ -32,27 +32,22 @@ Private Class fButtons
 
     Private Sub Form_CreateControls()
         Form.ScaleMode = vbPixels
-        Set cmdRed = New CommandButton
-        Form.AddControl cmdRed, "cmdRed"
+        Set cmdRed = Form.AddControl(New CommandButton, "cmdRed")
         cmdRed.Style = vbButtonGraphical
         cmdRed.BackColor = vbRed
         cmdRed.Move 10, 10, 60, 30
-        Set chkBlue = New CheckBox
-        Form.AddControl chkBlue, "chkBlue"
+        Set chkBlue = Form.AddControl(New CheckBox, "chkBlue")
         chkBlue.Style = vbButtonGraphical
         chkBlue.BackColor = vbBlue
         chkBlue.Move 80, 10, 60, 30
-        Set optOne = New OptionButton
-        Form.AddControl optOne, "optOne"
+        Set optOne = Form.AddControl(New OptionButton, "optOne")
         optOne.Style = vbButtonGraphical
         optOne.Move 10, 50, 60, 30
         optOne.Value = True
-        Set optTwo = New OptionButton
-        Form.AddControl optTwo, "optTwo"
+        Set optTwo = Form.AddControl(New OptionButton, "optTwo")
         optTwo.Style = vbButtonGraphical
         optTwo.Move 80, 50, 60, 30
-        Set tmrRun = New Timer
-        Form.AddControl tmrRun, "tmrRun"
+        Set tmrRun = Form.AddControl(New Timer, "tmrRun")
         tmrRun.Interval = 20
     End Sub
 

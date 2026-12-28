@@ -19,17 +19,13 @@ Public Class fMain
     End Sub
 
     Private Sub Form_CreateControls()
-        Set Dir1 = New DirListBox
-        AddControl Dir1, "Dir1"
+        Set Dir1 = AddControl(New DirListBox, "Dir1")
         Dir1.Move 0, 0, 3000, 2000
-        Set File1 = New FileListBox
-        AddControl File1, "File1"
+        Set File1 = AddControl(New FileListBox, "File1")
         File1.Move 3000, 0, 3000, 2000
-        Set Drive1 = New DriveListBox
-        AddControl Drive1, "Drive1"
+        Set Drive1 = AddControl(New DriveListBox, "Drive1")
         Drive1.Move 0, 2000, 3000, 300
-        Set List1 = New ListBox
-        AddControl List1, "List1"
+        Set List1 = AddControl(New ListBox, "List1")
         List1.Style = vbListBoxCheckbox
         List1.Sorted = True
         List1.Move 3000, 2000, 3000, 1000

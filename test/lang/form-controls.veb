@@ -107,36 +107,28 @@ Partial Class fMain
         ClientWidth = 4500
         ClientLeft = 60
         ClientTop = 345
-        Set fraOne = New Frame
-        AddControl fraOne, "fraOne"
+        Set fraOne = AddControl(New Frame, "fraOne")
         fraOne.Caption = "Frame"
         fraOne.Move 100, 700, 3000, 1500
-        Set cmdOK = New CommandButton
-        AddControl cmdOK, "cmdOK", fraOne
+        Set cmdOK = AddControl(New CommandButton, "cmdOK", fraOne)
         cmdOK.Caption = "&OK"
         cmdOK.Move 150, 300, 1200, 375
-        Set chkOne = New CheckBox
-        AddControl chkOne, "chkOne", fraOne
+        Set chkOne = AddControl(New CheckBox, "chkOne", fraOne)
         chkOne.Caption = "Check"
         chkOne.Move 150, 750, 1200, 375
         ReDim txtName(0 To 1) As TextBox
-        Set txtName(0) = New TextBox
-        AddControl txtName(0), "txtName", Index:=0
+        Set txtName(0) = AddControl(New TextBox, "txtName", Index:=0)
         txtName(0).Text = "first"
         txtName(0).Move 2000, 100, 1000, 285
-        Set txtName(1) = New TextBox
-        AddControl txtName(1), "txtName", Index:=1
+        Set txtName(1) = AddControl(New TextBox, "txtName", Index:=1)
         txtName(1).Move 3100, 100, 1000, 285
-        Set Combo1 = New ComboBox
-        AddControl Combo1, "Combo1"
+        Set Combo1 = AddControl(New ComboBox, "Combo1")
         Combo1.Style = vbComboDropdownList
         Combo1.Move 2000, 400, 1500, 315
-        Set lblName = New Label
-        AddControl lblName, "lblName"
+        Set lblName = AddControl(New Label, "lblName")
         lblName.Caption = "Name:"
         lblName.Move 1200, 100, 700, 255
-        Set Timer1 = New Timer
-        AddControl Timer1, "Timer1"
+        Set Timer1 = AddControl(New Timer, "Timer1")
         Timer1.Interval = 200
     End Sub
 End Class

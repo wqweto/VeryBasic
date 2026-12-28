@@ -24,16 +24,13 @@ Class MainForm
 
         Form.ClientWidth = 6000
         Form.ClientHeight = 3000
-        Set picItem(0) = New PictureBox
-        Form.AddControl picItem(0), "picItem", Index:=0
+        Set picItem(0) = Form.AddControl(New PictureBox, "picItem", Index:=0)
         picItem(0).Move 0, 0, 600, 600
         picItem(0).Tag = "first"
-        Set txtItem(1) = New TextBox
-        Form.AddControl txtItem(1), "txtItem", Index:=1
+        Set txtItem(1) = Form.AddControl(New TextBox, "txtItem", Index:=1)
         txtItem(1).Move 1005, 0, 600, 300
         txtItem(1).Text = "design"
-        Set mnuItem(0) = New Menu
-        Form.AddControl mnuItem(0), "mnuItem", Index:=0
+        Set mnuItem(0) = Form.AddControl(New Menu, "mnuItem", Index:=0)
         mnuItem(0).Caption = "Menu"
     End Sub
 

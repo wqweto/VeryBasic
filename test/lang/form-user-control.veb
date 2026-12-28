@@ -128,8 +128,7 @@ Partial Class fMain
     Private Sub Form_CreateControls()
         ClientWidth = 4500
         ClientHeight = 3000
-        Set ucOne = New ucBar
-        AddControl ucOne, "ucOne"
+        Set ucOne = AddControl(New ucBar, "ucOne")
         ucOne.Move 100, 100, 2000, 300
         ucOne.StoreProperty "Max", 100
     End Sub

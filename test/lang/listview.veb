@@ -10,8 +10,7 @@ Public Class frmMain
     Private Sub Class_Initialize()
         Set Form = New Form
         Form.Attach Me
-        Set lvw = New ListView
-        Form.AddControl lvw, "lvw"
+        Set lvw = Form.AddControl(New ListView, "lvw")
         lvw.Move 0, 0, 4000, 3000
         lvw.Visible = True
     End Sub

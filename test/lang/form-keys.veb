@@ -122,46 +122,36 @@ Partial Class fKeys
         KeyPreview = True
         ClientWidth = 4500
         ClientHeight = 3000
-        Set txtOne = New TextBox
-        AddControl txtOne, "txtOne"
+        Set txtOne = AddControl(New TextBox, "txtOne")
         txtOne.Move 100, 100, 1000, 300
         txtOne.TabIndex = 0
         ReDim optKind(0 To 2) As OptionButton
-        Set optKind(0) = New OptionButton
-        AddControl optKind(0), "optKind", Index:=0
+        Set optKind(0) = AddControl(New OptionButton, "optKind", Index:=0)
         optKind(0).Move 100, 500, 1000, 300
         optKind(0).TabIndex = 1
-        Set optKind(1) = New OptionButton
-        AddControl optKind(1), "optKind", Index:=1
+        Set optKind(1) = AddControl(New OptionButton, "optKind", Index:=1)
         optKind(1).Move 100, 800, 1000, 300
         optKind(1).TabIndex = 2
-        Set optKind(2) = New OptionButton
-        AddControl optKind(2), "optKind", Index:=2
+        Set optKind(2) = AddControl(New OptionButton, "optKind", Index:=2)
         optKind(2).Move 100, 1100, 1000, 300
         optKind(2).TabIndex = 3
         optKind(1).Value = True
-        Set txtTwo = New TextBox
-        AddControl txtTwo, "txtTwo"
+        Set txtTwo = AddControl(New TextBox, "txtTwo")
         txtTwo.Move 1500, 100, 1000, 300
         txtTwo.TabIndex = 4
-        Set chkDone = New CheckBox
-        AddControl chkDone, "chkDone"
+        Set chkDone = AddControl(New CheckBox, "chkDone")
         chkDone.Caption = "&Done"
         chkDone.Move 1500, 500, 1000, 300
-        Set cmdOK = New CommandButton
-        AddControl cmdOK, "cmdOK"
+        Set cmdOK = AddControl(New CommandButton, "cmdOK")
         cmdOK.Default = True
         cmdOK.Move 1500, 900, 1000, 300
-        Set cmdCancel = New CommandButton
-        AddControl cmdCancel, "cmdCancel"
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
         cmdCancel.Cancel = True
         cmdCancel.Move 1500, 1300, 1000, 300
-        Set mnuView = New Menu
-        AddControl mnuView, "mnuView"
+        Set mnuView = AddControl(New Menu, "mnuView")
         mnuView.Caption = "&View"
         mnuView.Visible = False
-        Set mnuRefresh = New Menu
-        AddControl mnuRefresh, "mnuRefresh", mnuView
+        Set mnuRefresh = AddControl(New Menu, "mnuRefresh", mnuView)
         mnuRefresh.Caption = "&Refresh"
         mnuRefresh.Shortcut = "{F5}"
     End Sub

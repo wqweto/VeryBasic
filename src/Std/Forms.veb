@@ -2435,7 +2435,7 @@ Public Class ControlBase
     '=========================================================================
 
     '--- called by the designer part of a form for each of its controls, after its container
-    Public Sub AddControl(ByVal oControl As Object, ByVal sName As String, Optional ByVal Container As Object, Optional ByVal Index As Long = LNG_NO_INDEX)
+    Public Function AddControl(ByVal oControl As Object, ByVal sName As String, Optional ByVal Container As Object, Optional ByVal Index As Long = LNG_NO_INDEX) As Object
         Dim oBase           As ControlBase
         Dim oParent         As ControlBase
 
@@ -2447,7 +2447,8 @@ Public Class ControlBase
         oBase.frAttach oControl, sName, Index, Me, oParent, m_oControls.Count
         oParent.frAddChild oBase
         m_oControls.frAdd oControl
-    End Sub
+        Set AddControl = oControl
+    End Function
 
     '--- a new element of a control array, next to oFrom and behind the other controls
     Friend Sub frLoadElement(oFrom As ControlBase, oControl As Object, ByVal lIndex As Long)

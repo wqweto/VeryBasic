@@ -21,8 +21,7 @@ Private Class fPicture
     End Sub
 
     Private Sub Form_CreateControls()
-        Set picDraw = New PictureBox
-        Form.AddControl picDraw, "picDraw"
+        Set picDraw = Form.AddControl(New PictureBox, "picDraw")
         picDraw.Move 0, 0, 1500, 1500
         picDraw.ScaleMode = vbPixels
         picDraw.BackColor = vbRed

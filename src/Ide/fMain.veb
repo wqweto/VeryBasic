@@ -634,15 +634,13 @@ Class fMain
         ReDim mnuTop(1 To UBound(m_aMenus)) As Menu
         ReDim mnuItem(1 To UBound(m_aCommands)) As Menu
         For lIdx = 1 To UBound(m_aMenus)
-            Set mnuTop(lIdx) = New Menu
-            AddControl mnuTop(lIdx), "mnuTop", Index:=lIdx
+            Set mnuTop(lIdx) = AddControl(New Menu, "mnuTop", Index:=lIdx)
             mnuTop(lIdx).Caption = m_aMenus(lIdx)
         Next
         '--- the last one is only for the right button in the explorer
         mnuTop(UBound(mnuTop)).Visible = False
         For lIdx = 1 To UBound(m_aCommands)
-            Set mnuItem(lIdx) = New Menu
-            AddControl mnuItem(lIdx), "mnuItem", mnuTop(m_aCommands(lIdx).Menu), Index:=lIdx
+            Set mnuItem(lIdx) = AddControl(New Menu, "mnuItem", mnuTop(m_aCommands(lIdx).Menu), Index:=lIdx)
             mnuItem(lIdx).Caption = m_aCommands(lIdx).Caption & IIf(LenB(m_aCommands(lIdx).KeyText) <> 0, vbTab & m_aCommands(lIdx).KeyText, vbNullString)
         Next
     End Sub

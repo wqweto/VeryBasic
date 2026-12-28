@@ -22,39 +22,30 @@ Partial Class fSettings
         StartUpPosition = vbStartUpOwner
         ClientWidth = 5400
         ClientHeight = 2700
-        Set labFont = New Label
-        AddControl labFont, "labFont"
+        Set labFont = AddControl(New Label, "labFont")
         labFont.Caption = "&Font of the editor:"
         labFont.Move 180, 150, 3600, 240
-        Set cboFont = New ComboBox
-        AddControl cboFont, "cboFont"
+        Set cboFont = AddControl(New ComboBox, "cboFont")
         cboFont.Move 180, 390, 3600
-        Set labSize = New Label
-        AddControl labSize, "labSize"
+        Set labSize = AddControl(New Label, "labSize")
         labSize.Caption = "&Size:"
         labSize.Move 4020, 150, 1200, 240
-        Set cboSize = New ComboBox
-        AddControl cboSize, "cboSize"
+        Set cboSize = AddControl(New ComboBox, "cboSize")
         cboSize.Move 4020, 390, 1200
-        Set labColors = New Label
-        AddControl labColors, "labColors"
+        Set labColors = AddControl(New Label, "labColors")
         labColors.Caption = "&Colors of the editor:"
         labColors.Move 180, 900, 3600, 240
-        Set cboColors = New ComboBox
-        AddControl cboColors, "cboColors"
+        Set cboColors = AddControl(New ComboBox, "cboColors")
         cboColors.Style = vbComboDropdownList
         cboColors.Move 180, 1140, 3600
-        Set chkKeep = New CheckBox
-        AddControl chkKeep, "chkKeep"
+        Set chkKeep = AddControl(New CheckBox, "chkKeep")
         chkKeep.Caption = "&Open the last program at the start"
         chkKeep.Move 180, 1680, 5040, 270
-        Set cmdOk = New CommandButton
-        AddControl cmdOk, "cmdOk"
+        Set cmdOk = AddControl(New CommandButton, "cmdOk")
         cmdOk.Caption = "OK"
         cmdOk.Default = True
         cmdOk.Move 2700, 2160, 1200, 360
-        Set cmdCancel = New CommandButton
-        AddControl cmdCancel, "cmdCancel"
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
         cmdCancel.Caption = "Cancel"
         cmdCancel.Cancel = True
         cmdCancel.Move 4020, 2160, 1200, 360

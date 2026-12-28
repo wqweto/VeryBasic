@@ -17,20 +17,16 @@ Partial Class fQuestion
         StartUpPosition = vbStartUpOwner
         ClientWidth = 6000
         ClientHeight = 1470
-        Set labQuestion = New Label
-        AddControl labQuestion, "labQuestion"
+        Set labQuestion = AddControl(New Label, "labQuestion")
         labQuestion.UseMnemonic = False
         labQuestion.Move 180, 150, 5640, 240
-        Set txtAnswer = New TextBox
-        AddControl txtAnswer, "txtAnswer"
+        Set txtAnswer = AddControl(New TextBox, "txtAnswer")
         txtAnswer.Move 180, 390, 5640, 330
-        Set cmdOk = New CommandButton
-        AddControl cmdOk, "cmdOk"
+        Set cmdOk = AddControl(New CommandButton, "cmdOk")
         cmdOk.Caption = "OK"
         cmdOk.Default = True
         cmdOk.Move 3300, 930, 1200, 360
-        Set cmdCancel = New CommandButton
-        AddControl cmdCancel, "cmdCancel"
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
         cmdCancel.Caption = "Cancel"
         cmdCancel.Cancel = True
         cmdCancel.Move 4620, 930, 1200, 360

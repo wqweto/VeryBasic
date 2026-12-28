@@ -20,34 +20,26 @@ Partial Class fBreakpoint
         StartUpPosition = vbStartUpOwner
         ClientWidth = 6000
         ClientHeight = 2850
-        Set labCondition = New Label
-        AddControl labCondition, "labCondition"
+        Set labCondition = AddControl(New Label, "labCondition")
         labCondition.Caption = "&Stop only when this is true or changes:"
         labCondition.Move 180, 150, 5640, 240
-        Set txtCondition = New TextBox
-        AddControl txtCondition, "txtCondition"
+        Set txtCondition = AddControl(New TextBox, "txtCondition")
         txtCondition.Move 180, 390, 5640, 330
-        Set labHits = New Label
-        AddControl labHits, "labHits"
+        Set labHits = AddControl(New Label, "labHits")
         labHits.Caption = "&Number of the hit that stops first:"
         labHits.Move 180, 840, 5640, 240
-        Set txtHits = New TextBox
-        AddControl txtHits, "txtHits"
+        Set txtHits = AddControl(New TextBox, "txtHits")
         txtHits.Move 180, 1080, 900, 330
-        Set labLog = New Label
-        AddControl labLog, "labLog"
+        Set labLog = AddControl(New Label, "labLog")
         labLog.Caption = "&Print this and go on, for example x is {x}:"
         labLog.Move 180, 1530, 5640, 240
-        Set txtLog = New TextBox
-        AddControl txtLog, "txtLog"
+        Set txtLog = AddControl(New TextBox, "txtLog")
         txtLog.Move 180, 1770, 5640, 330
-        Set cmdOk = New CommandButton
-        AddControl cmdOk, "cmdOk"
+        Set cmdOk = AddControl(New CommandButton, "cmdOk")
         cmdOk.Caption = "OK"
         cmdOk.Default = True
         cmdOk.Move 3300, 2310, 1200, 360
-        Set cmdCancel = New CommandButton
-        AddControl cmdCancel, "cmdCancel"
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
         cmdCancel.Caption = "Cancel"
         cmdCancel.Cancel = True
         cmdCancel.Move 4620, 2310, 1200, 360

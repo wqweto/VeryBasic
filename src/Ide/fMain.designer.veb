@@ -53,31 +53,26 @@ Partial Class fMain
         StartUpPosition = vbStartUpScreen
         ClientWidth = 1100 * Screen.TwipsPerPixelX
         ClientHeight = 720 * Screen.TwipsPerPixelY
-        Set picTools = New PictureBox
-        AddControl picTools, "picTools"
+        Set picTools = AddControl(New PictureBox, "picTools")
         picTools.BorderStyle = vbBSNone
         picTools.ScaleMode = vbPixels
         picTools.AutoRedraw = True
         picTools.TabStop = False
-        Set imlTabs = New ImageList
-        AddControl imlTabs, "imlTabs"
+        Set imlTabs = AddControl(New ImageList, "imlTabs")
         FillImages imlTabs, Array("program", "form", "text", "image", "library", "new", "locals", "globals", "watches", "calls", "immediate", "error", "found")
-        Set tabFiles = New TabStrip
-        AddControl tabFiles, "tabFiles"
+        Set tabFiles = AddControl(New TabStrip, "tabFiles")
         tabFiles.Font = Font
         tabFiles.TabStop = False
         tabFiles.ShowTips = True
         Set tabFiles.ImageList = imlTabs
-        Set tabValues = New TabStrip
-        AddControl tabValues, "tabValues"
+        Set tabValues = AddControl(New TabStrip, "tabValues")
         tabValues.Font = Font
         tabValues.TabStop = False
         Set tabValues.ImageList = imlTabs
         tabValues.Tabs.Add Caption:="Locals", Image:="locals"
         tabValues.Tabs.Add Caption:="Module Variables", Image:="globals"
         tabValues.Tabs.Add Caption:="Watches", Image:="watches"
-        Set tabInfo = New TabStrip
-        AddControl tabInfo, "tabInfo"
+        Set tabInfo = AddControl(New TabStrip, "tabInfo")
         tabInfo.Font = Font
         tabInfo.TabStop = False
         Set tabInfo.ImageList = imlTabs
@@ -85,85 +80,70 @@ Partial Class fMain
         tabInfo.Tabs.Add Caption:="Immediate", Image:="immediate"
         tabInfo.Tabs.Add Caption:="Errors", Image:="error"
         tabInfo.Tabs.Add Caption:="Found", Image:="found"
-        Set staMain = New StatusBar
-        AddControl staMain, "staMain"
+        Set staMain = AddControl(New StatusBar, "staMain")
         staMain.Font = Font
         staMain.Align = vbAlignNone
         staMain.Panels.Add Text:=vbNullString
         staMain.Panels.Add Text:=vbNullString
         staMain.Panels(1).AutoSize = sbrSpring
         staMain.Panels(2).Width = 130
-        Set tmrText = New Timer
-        AddControl tmrText, "tmrText"
+        Set tmrText = AddControl(New Timer, "tmrText")
         tmrText.Enabled = False
         tmrText.Interval = 300
-        Set tmrWatch = New Timer
-        AddControl tmrWatch, "tmrWatch"
+        Set tmrWatch = AddControl(New Timer, "tmrWatch")
         tmrWatch.Enabled = False
         tmrWatch.Interval = 500
         For lIdx = 1 To 3
-            Set picSplit(lIdx) = New PictureBox
-            AddControl picSplit(lIdx), "picSplit", Index:=lIdx
+            Set picSplit(lIdx) = AddControl(New PictureBox, "picSplit", Index:=lIdx)
             picSplit(lIdx).BorderStyle = vbBSNone
             picSplit(lIdx).ScaleMode = vbPixels
             picSplit(lIdx).TabStop = False
             picSplit(lIdx).MousePointer = IIf(lIdx = 2, vbSizeNS, vbSizeWE)
         Next
         lIdx = 0
-        Set picNotice = New PictureBox
-        AddControl picNotice, "picNotice"
+        Set picNotice = AddControl(New PictureBox, "picNotice")
         picNotice.BorderStyle = vbBSNone
         picNotice.ScaleMode = vbPixels
         picNotice.BackColor = &HC8E8FF
         picNotice.Visible = False
-        Set labNotice = New Label
-        AddControl labNotice, "labNotice", picNotice
+        Set labNotice = AddControl(New Label, "labNotice", picNotice)
         labNotice.Font = Font
         labNotice.BackStyle = vbTransparent
         labNotice.UseMnemonic = False
         labNotice.Move 8, 6, 100, 16
         For Each vElem In Array("Continue", "Go to Handler", "Ignore This Error")
-            Set cmdNotice(lIdx) = New CommandButton
-            AddControl cmdNotice(lIdx), "cmdNotice", picNotice, Index:=lIdx
+            Set cmdNotice(lIdx) = AddControl(New CommandButton, "cmdNotice", picNotice, Index:=lIdx)
             cmdNotice(lIdx).Caption = vElem
             cmdNotice(lIdx).TabStop = False
             lIdx = lIdx + 1
         Next
-        Set picFind = New PictureBox
-        AddControl picFind, "picFind"
+        Set picFind = AddControl(New PictureBox, "picFind")
         picFind.BorderStyle = vbBSNone
         picFind.ScaleMode = vbPixels
         picFind.Visible = False
-        Set labFind = New Label
-        AddControl labFind, "labFind", picFind
+        Set labFind = AddControl(New Label, "labFind", picFind)
         labFind.Font = Font
         labFind.Caption = "Find:"
-        Set txtFind = New TextBox
-        AddControl txtFind, "txtFind", picFind
+        Set txtFind = AddControl(New TextBox, "txtFind", picFind)
         txtFind.Font = Font
-        Set labReplace = New Label
-        AddControl labReplace, "labReplace", picFind
+        Set labReplace = AddControl(New Label, "labReplace", picFind)
         labReplace.Font = Font
         labReplace.Caption = "Replace:"
-        Set txtReplace = New TextBox
-        AddControl txtReplace, "txtReplace", picFind
+        Set txtReplace = AddControl(New TextBox, "txtReplace", picFind)
         txtReplace.Font = Font
-        Set chkCase = New CheckBox
-        AddControl chkCase, "chkCase", picFind
+        Set chkCase = AddControl(New CheckBox, "chkCase", picFind)
         chkCase.Font = Font
         chkCase.Caption = "Case"
         chkCase.ToolTipText = "Capital and small letters are different"
         chkCase.TabStop = False
-        Set chkWord = New CheckBox
-        AddControl chkWord, "chkWord", picFind
+        Set chkWord = AddControl(New CheckBox, "chkWord", picFind)
         chkWord.Font = Font
         chkWord.Caption = "Word"
         chkWord.ToolTipText = "Only whole words"
         chkWord.TabStop = False
         lIdx = 0
         For Each vElem In Array("Next", "Program", "Replace", "Replace All", "x")
-            Set cmdFind(lIdx) = New CommandButton
-            AddControl cmdFind(lIdx), "cmdFind", picFind, Index:=lIdx
+            Set cmdFind(lIdx) = AddControl(New CommandButton, "cmdFind", picFind, Index:=lIdx)
             cmdFind(lIdx).Font = Font
             cmdFind(lIdx).Caption = vElem
             cmdFind(lIdx).TabStop = False
