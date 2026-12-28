@@ -2,7 +2,10 @@
 #
 # The DLL is registered only for the current user and only while VB6 compiles the program, which then finds the classes
 # through a manifest. Other programs on the computer are not affected
+#
+# With -Compiler, a name or a path for veb build --cc, the DLL has machine code
 param(
+    [string]$Compiler,
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
     [int]$Timeout = 60,
     [switch]$Update
@@ -13,7 +16,8 @@ $sRoot = Split-Path $PSScriptRoot
 . (Join-Path $sRoot 'build\run-program.ps1')
 $sVeb = Join-Path $sRoot 'bin\veb.exe'
 $sSource = Join-Path $PSScriptRoot 'library'
-$sFolder = Join-Path $sRoot 'bin\library'
+$sFolder = Join-Path $sRoot "bin\library$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
+$sNative = $(if ($Compiler) { " --cc `"$Compiler`"" })
 $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
 if (-not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
 New-Item -ItemType Directory -Force $sFolder | Out-Null
@@ -30,7 +34,7 @@ function Assert-Result($Result, [string]$What) {
 }
 
 foreach ($sName in 'shop', 'depot') {
-    Assert-Result (Invoke-Program $sVeb "build shop.veb -o `"$sFolder\$sName.dll`"" $sSource -Timeout $Timeout) "Build of $sName"
+    Assert-Result (Invoke-Program $sVeb "build shop.veb$sNative -o `"$sFolder\$sName.dll`"" $sSource -Timeout $Timeout) "Build of $sName"
 }
 $sManifest = ''
 $aClasses = @()

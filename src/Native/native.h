@@ -13,6 +13,7 @@ typedef double vb_r8;
 typedef __int64 vb_i8;
 typedef unsigned __int64 vb_u8;
 #define VB_CALL __stdcall
+#define VB_CDECL __cdecl
 #define VB_ENTRY __stdcall
 #define VB_INLINE static __inline
 #define VB_ALIGN __declspec(align(16))
@@ -21,6 +22,7 @@ typedef unsigned __int64 vb_u8;
 typedef long long vb_i8;
 typedef unsigned long long vb_u8;
 #define VB_CALL __attribute__((stdcall))
+#define VB_CDECL __attribute__((cdecl))
 #define VB_ENTRY __attribute__((stdcall))
 #define VB_INLINE static inline
 #define VB_ALIGN __attribute__((aligned(16)))
@@ -82,6 +84,14 @@ typedef struct {
     vb_ptr object;
     /* the methods of a Collection */
     vb_ptr collection;
+    /* for a procedure that raises an event or is a Declare */
+    vb_i4 (VB_CALL *execute_whole)(vb_i4 proc, vb_i4 pos, vb_i4 top, vb_i4 base);
+    vb_ptr (VB_CALL *function)(vb_i4 proc, vb_i4 pos);
+    vb_i4 (VB_CALL *take_error)(void);
+    vb_i4 (VB_CALL *last_error)(void);
+    vb_i4 *dll_error;
+    vb_i4 *callback_error;
+    vb_i4 *refused;
 } vb_vm;
 
 static vb_vm vm;
@@ -105,6 +115,8 @@ static VB_ALIGN vb_i4 vb_x[8];
 
 #define FAIL(n, code) { p = n; e = code; goto fail; }
 #define CHECK(n, call) { if ((e = (call)) != 0) { p = n; goto fail; } }
+/* after a call of a DLL */
+#define CHECK_CALL(n) { *vm.dll_error = vm.last_error(); if ((*vm.callback_error | *vm.refused) != 0) CHECK(n, vm.take_error()) }
 #define VB_FINITE(x) ((x) - (x) == 0)
 #define VB_PENDING() (*vm.pending > *vm.floor)
 

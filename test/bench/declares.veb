@@ -1,0 +1,12 @@
+'--- functions of Windows
+Private Declare Function MulDiv Lib "kernel32" (ByVal lNumber As Long, ByVal lNumerator As Long, ByVal lDenominator As Long) As Long
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    For lIdx = 1 To 1000000
+        lSum = lSum + (MulDiv(lIdx, 3, 100) And 7)
+    Next
+    Console.WriteLine lSum
+End Sub

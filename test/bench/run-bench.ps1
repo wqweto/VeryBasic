@@ -41,8 +41,8 @@ foreach ($oFile in Get-ChildItem $PSScriptRoot -Filter "$Filter.veb" | Sort-Obje
     $oNative = Measure-Program (Build-Vb6 "bench-$($oFile.BaseName)-native" $sCode) ''
     if ($oVeb.Output -ne $oPCode.Output) { throw "$($oFile.Name): veb $($oVeb.Output) VB6 $($oPCode.Output)" }
     if ($oVeb.Output -ne $oBuilt.Output) { throw "$($oFile.Name): veb $($oVeb.Output) native $($oBuilt.Output)" }
-    $dblTime = $oVeb.Time - $dblVeb
-    $dblPCode = $oPCode.Time - $dblVb6
-    $dblFast = $oBuilt.Time - $dblBuilt
-    Write-Host ('{0,-12}{1,8:0}{2,12:0}{3,12:0}{4,12:0}{5,14:0.0}{6,15:0.00}' -f $oFile.BaseName, $dblTime, $dblFast, $dblPCode, ($oNative.Time - $dblVb6), ($dblTime / $dblPCode), ($dblFast / $dblPCode))
+    $dblTime = [Math]::Max(0, $oVeb.Time - $dblVeb)
+    $dblPCode = [Math]::Max(1, $oPCode.Time - $dblVb6)
+    $dblFast = [Math]::Max(0, $oBuilt.Time - $dblBuilt)
+    Write-Host ('{0,-12}{1,8:0}{2,12:0}{3,12:0}{4,12:0}{5,14:0.0}{6,15:0.00}' -f $oFile.BaseName, $dblTime, $dblFast, $dblPCode, ([Math]::Max(0, $oNative.Time - $dblVb6)), ($dblTime / $dblPCode), ($dblFast / $dblPCode))
 }

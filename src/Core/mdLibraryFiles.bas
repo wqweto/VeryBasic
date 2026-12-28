@@ -17944,6 +17944,7 @@ Private Sub pvAddnative1(cLines As Collection)
     cLines.Add "typedef __int64 vb_i8;"
     cLines.Add "typedef unsigned __int64 vb_u8;"
     cLines.Add "#define VB_CALL __stdcall"
+    cLines.Add "#define VB_CDECL __cdecl"
     cLines.Add "#define VB_ENTRY __stdcall"
     cLines.Add "#define VB_INLINE static __inline"
     cLines.Add "#define VB_ALIGN __declspec(align(16))"
@@ -17952,6 +17953,7 @@ Private Sub pvAddnative1(cLines As Collection)
     cLines.Add "typedef long long vb_i8;"
     cLines.Add "typedef unsigned long long vb_u8;"
     cLines.Add "#define VB_CALL __attribute__((stdcall))"
+    cLines.Add "#define VB_CDECL __attribute__((cdecl))"
     cLines.Add "#define VB_ENTRY __attribute__((stdcall))"
     cLines.Add "#define VB_INLINE static inline"
     cLines.Add "#define VB_ALIGN __attribute__((aligned(16)))"
@@ -18013,12 +18015,23 @@ Private Sub pvAddnative1(cLines As Collection)
     cLines.Add "    vb_ptr object;"
     cLines.Add "    /* the methods of a Collection */"
     cLines.Add "    vb_ptr collection;"
+    cLines.Add "    /* for a procedure that raises an event or is a Declare */"
+    cLines.Add "    vb_i4 (VB_CALL *execute_whole)(vb_i4 proc, vb_i4 pos, vb_i4 top, vb_i4 base);"
+    cLines.Add "    vb_ptr (VB_CALL *function)(vb_i4 proc, vb_i4 pos);"
+    cLines.Add "    vb_i4 (VB_CALL *take_error)(void);"
+    cLines.Add "    vb_i4 (VB_CALL *last_error)(void);"
+    cLines.Add "    vb_i4 *dll_error;"
+    cLines.Add "    vb_i4 *callback_error;"
+    cLines.Add "    vb_i4 *refused;"
     cLines.Add "} vb_vm;"
     cLines.Add vbNullString
     cLines.Add "static vb_vm vm;"
     cLines.Add "/* the first free slot, and the end of the values that the caller still has when a call fails */"
     cLines.Add "static vb_ptr vb_state[2];"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddnative2(cLines As Collection)
     cLines.Add "/* an object with the interface cCompiled of the VM. It is never freed */"
     cLines.Add "static vb_i4 VB_CALL vb_object_count(vb_ptr self) { return 1; }"
     cLines.Add "static vb_i4 VB_CALL vb_object_call(vb_ptr self, vb_ptr function, vb_ptr b, vb_i4 *r)"
@@ -18029,9 +18042,6 @@ Private Sub pvAddnative1(cLines As Collection)
     cLines.Add "static void *vb_object_methods[8] = {0, (void *)vb_object_count, (void *)vb_object_count, 0, 0, 0, 0, (void *)vb_object_call};"
     cLines.Add "static void *vb_object = (void *)vb_object_methods;"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddnative2(cLines As Collection)
     cLines.Add "#define vb_top vb_state[0]"
     cLines.Add "#define vb_drop vb_state[1]"
     cLines.Add "/* operands of vm.calculate and vm.convert */"
@@ -18039,6 +18049,8 @@ Private Sub pvAddnative2(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "#define FAIL(n, code) { p = n; e = code; goto fail; }"
     cLines.Add "#define CHECK(n, call) { if ((e = (call)) != 0) { p = n; goto fail; } }"
+    cLines.Add "/* after a call of a DLL */"
+    cLines.Add "#define CHECK_CALL(n) { *vm.dll_error = vm.last_error(); if ((*vm.callback_error | *vm.refused) != 0) CHECK(n, vm.take_error()) }"
     cLines.Add "#define VB_FINITE(x) ((x) - (x) == 0)"
     cLines.Add "#define VB_PENDING() (*vm.pending > *vm.floor)"
     cLines.Add vbNullString
@@ -18120,6 +18132,9 @@ Private Sub pvAddnative2(cLines As Collection)
     cLines.Add "#define RELEASE_VAR(a) { if (!VB_PLAIN(VT(a))) vm.release(11, VB_TOP(a)); }"
     cLines.Add "#define ADD_REFERENCE(o) { if ((o) != 0) { if (I4(o) == *vm.methods) I4((o) + 4)++; else vm.add_reference(o); } }"
     cLines.Add "#define RELEASE_REFERENCE(o) { if ((o) != 0) { if (I4(o) == *vm.methods && I4((o) + 4) > 1) I4((o) + 4)--; else vm.release_reference(o); } }"
+End Sub
+
+Private Sub pvAddnative3(cLines As Collection)
     cLines.Add "#define RELEASE_OBJECT(a) { vb_ptr o = I4(a); RELEASE_REFERENCE(o) }"
     cLines.Add "#define LOAD_OBJECT(a, from) { vb_ptr o = I4(from); I4(a) = o; ADD_REFERENCE(o) }"
     cLines.Add "/* first the new value, because the old one can lead to this variable */"
@@ -18132,9 +18147,6 @@ Private Sub pvAddnative2(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* a text that needs no memory of its own */"
     cLines.Add "typedef struct {"
-End Sub
-
-Private Sub pvAddnative3(cLines As Collection)
     cLines.Add "    vb_i4 n;"
     cLines.Add "    vb_u2 s[14];"
     cLines.Add "} vb_short;"
@@ -18223,6 +18235,9 @@ Private Sub pvAddnative3(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* n characters from the address x. A longer text is in memory of its own, which the slot at a gets */"
     cLines.Add "VB_INLINE vb_ptr vb_part(vb_short *t, vb_ptr a, vb_ptr x, vb_i4 n)"
+End Sub
+
+Private Sub pvAddnative4(cLines As Collection)
     cLines.Add "{"
     cLines.Add "    vb_i4 i;"
     cLines.Add "    I4(a) = 0;"
@@ -18235,9 +18250,6 @@ Private Sub pvAddnative3(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* Left, Right and Mid when the parameters are right. The number of characters of x is n */"
     cLines.Add "#define LEFT_TEXT(r, t, a, x, count, p) { vb_ptr v = x; vb_i4 m = count, n = VB_SIZE(v) >> 1; if (m < 0) FAIL(p, VB_ERR_CALL) r = vb_part(&t, a, v, m < n ? m : n); }"
-End Sub
-
-Private Sub pvAddnative4(cLines As Collection)
     cLines.Add "#define RIGHT_TEXT(r, t, a, x, count, p) { vb_ptr v = x; vb_i4 m = count, n = VB_SIZE(v) >> 1; if (m < 0) FAIL(p, VB_ERR_CALL) if (m > n) m = n; r = vb_part(&t, a, v + (n - m) * 2, m); }"
     cLines.Add "#define MID_TEXT(r, t, a, x, start, count, p) { vb_ptr v = x; vb_i4 f = start, m = count, n = VB_SIZE(v) >> 1; if (f < 1 || m < 0) FAIL(p, VB_ERR_CALL) if (--f > n) f = n; n -= f; r = vb_part(&t, a, v + f * 2, m < n ? m : n); }"
     cLines.Add "#define CHARACTER(r, t, c) { t.s[0] = (vb_u2)(c); t.s[1] = 0; t.n = 2; r = (vb_ptr)t.s; }"
@@ -18326,6 +18338,9 @@ Private Sub pvAddnative4(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "/* whole numbers and And, Or, Xor, \ and Mod */"
     cLines.Add "VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr a, vb_ptr b)"
+End Sub
+
+Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "{"
     cLines.Add "    vb_u4 t = VT(a), u = VT(b);"
     cLines.Add "    vb_i4 x, y;"
@@ -18338,9 +18353,6 @@ Private Sub pvAddnative4(cLines As Collection)
     cLines.Add "    if (!VB_IS_WHOLE(t) || !VB_IS_WHOLE(u)) return 0;"
     cLines.Add "    x = VB_WHOLE(a);"
     cLines.Add "    y = VB_WHOLE(b);"
-End Sub
-
-Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    if (op == '\\' || op == '%') {"
     cLines.Add "        if (y == 0 || y == -1) return 0;"
     cLines.Add "        x = op == '%' ? x % y : x / y;"
@@ -18429,6 +18441,9 @@ Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    else if (vb_var_i4(a, r)) *r = -(*r != 0);"
     cLines.Add "    else return 0;"
     cLines.Add "    return 1;"
+End Sub
+
+Private Sub pvAddnative6(cLines As Collection)
     cLines.Add "}"
     cLines.Add vbNullString
     cLines.Add "VB_INLINE vb_i4 vb_var_i2(vb_ptr a, vb_i4 *r)"
@@ -18441,9 +18456,6 @@ Private Sub pvAddnative5(cLines As Collection)
     cLines.Add "    return VT(a) != 11 && vb_var_i4(a, r) && *r == (vb_u1)*r;"
     cLines.Add "}"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddnative6(cLines As Collection)
     cLines.Add "VB_INLINE vb_i4 vb_var_r8(vb_ptr a, vb_r8 *r)"
     cLines.Add "{"
     cLines.Add "    vb_i4 n;"

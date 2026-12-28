@@ -1,0 +1,83 @@
+' Declare functions that are called several times. Machine code calls them directly after the first time
+Option Explicit
+
+Private Declare Function MulDiv Lib "kernel32" (ByVal lNumber As Long, ByVal lNumerator As Long, ByVal lDenominator As Long) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal sText As String) As Long
+Private Declare Function CharUpper Lib "user32" Alias "CharUpperW" (ByVal sText As String) As Long
+Private Declare Function VarR8FromR4 Lib "oleaut32" (ByVal sngIn As Single, dblOut As Double) As Long
+Private Declare Function VarI4FromCy Lib "oleaut32" (ByVal cyIn As Currency, lOut As Long) As Long
+Private Declare Function VarR8FromDate Lib "oleaut32" (ByVal dIn As Date, dblOut As Double) As Long
+Private Declare Function SysAllocString Lib "oleaut32" (ByVal lpText As Long) As String
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpProc As Long, ByVal lFirst As Long, ByVal lSecond As Long, ByVal lThird As Long, ByVal lFourth As Long) As Long
+Private Declare Function SetCurrentDirectory Lib "kernel32" Alias "SetCurrentDirectoryW" (ByVal sFolder As String) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpTo As Any, lpFrom As Any, ByVal lSize As Long)
+Private Declare Function IsText Lib "oleaut32" Alias "VarI2FromI4" (ByVal lValue As Long, nOut As Integer) As Integer
+Private Declare Function pow CDecl Lib "msvcrt" (ByVal dblBase As Double, ByVal dblPower As Double) As Double
+Private Declare Function toupper CDecl Lib "msvcrt" (ByVal nChar As Integer) As Integer
+Private Declare Function ToByte CDecl Lib "msvcrt" Alias "toupper" (ByVal bytChar As Byte) As Byte
+Private Declare Function ToTrue CDecl Lib "msvcrt" Alias "labs" (ByVal bValue As Boolean) As Boolean
+Private Declare Function ReleaseTwice Lib "kernel32" Alias "MulDiv" (ByVal oObject As Object, ByVal lNumerator As Long, ByVal lDenominator As Long) As Long
+
+Private m_lCalls As Long
+
+Sub Main()
+    Dim lRound As Long
+
+    For lRound = 1 To 3
+        CallNumbers lRound
+        CallTexts lRound
+        CallBack lRound
+    Next
+End Sub
+
+Private Sub CallNumbers(ByVal lRound As Long)
+    Dim dblValue As Double
+    Dim dblDate As Double
+    Dim lValue As Long
+    Dim nValue As Integer
+    Dim oNothing As Object
+
+    VarR8FromR4 lRound + 0.5, dblValue
+    VarI4FromCy lRound * 1000, lValue
+    VarR8FromDate DateSerial(1900, 1, lRound), dblDate
+    Console.WriteLine MulDiv(lRound, 7, 1) & " " & dblValue & " " & lValue & " " & dblDate & " " & pow(lRound, 3)
+    Console.WriteLine toupper(96 + lRound) & " " & ToByte(97) & " " & ToTrue(lRound = 2) & " " & IsText(-lRound, nValue) & nValue & " " & ReleaseTwice(oNothing, 5, 1)
+End Sub
+
+Private Sub CallTexts(ByVal lRound As Long)
+    Dim sText As String
+    Dim sCopy As String
+    Dim lLength As Long
+
+    sText = "text" & lRound
+    lLength = lstrlen(sText)
+    CharUpper sText
+    sCopy = SysAllocString(StrPtr(sText))
+    Console.WriteLine sText & " " & lLength & " " & sCopy & Len(sCopy) & " " & lstrlen(vbNullString) & lstrlen("abc")
+    CopyMemory ByVal StrPtr(sText), &H410042, 4
+    Console.WriteLine sText & sCopy
+    lLength = SetCurrentDirectory("Z:\no such folder\" & lRound)
+    Console.WriteLine lLength & " " & (Err.LastDllError <> 0)
+End Sub
+
+Private Sub CallBack(ByVal lRound As Long)
+    Console.WriteLine CallWindowProc(AddressOf AddNumbers, lRound, 2, 3, 4)
+    Console.WriteLine CallWindowProc(AddressOf AddNumbers, lRound, 0, 3, 4)
+    Console.WriteLine "calls " & m_lCalls
+End Sub
+
+Private Function AddNumbers(ByVal lFirst As Long, ByVal lSecond As Long, ByVal lThird As Long, ByVal lFourth As Long) As Long
+    Dim sText As String
+
+    On Error GoTo EH
+    m_lCalls = m_lCalls + 1
+    sText = "in callback " & lstrlen(String$(lFirst, "x"))
+    Console.WriteLine sText
+    AddNumbers = lFirst + lThird \ lSecond + lFourth
+    If lFirst < 5 And lSecond = 2 Then
+        AddNumbers = CallWindowProc(AddressOf AddNumbers, lFirst + 4, lSecond, lThird, lFourth)
+    End If
+    Exit Function
+EH:
+    AddNumbers = -Err.Number
+End Function

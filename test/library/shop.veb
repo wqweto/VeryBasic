@@ -132,6 +132,6 @@ Class cBasket
     End Property
 
     Public Property Get Path() As String
-        Path = Right$(App.Path, 11) & "|" & App.Title & "|" & App.EXEName
+        Path = Mid$(App.Path, InStr(App.Path, "library"), 7) & "|" & App.Title & "|" & App.EXEName
     End Property
 End Class

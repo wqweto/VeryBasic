@@ -8,7 +8,7 @@ milk2.5 2
 First
 alive 2
 alive 0
-bin\library|VeryBasic test library|shop
+library|VeryBasic test library|shop
 True 255 -1234 -140000 0.75 2.5E+99 10 2000 text! Double first
 30 10 0 4 -1
 0 -139993.5
@@ -25,5 +25,5 @@ each changed
 1234 Shop Failed on purpose
 438
 1 2 two
-4 bin\library|VeryBasic test library|depot
+4 library|VeryBasic test library|depot
 Done

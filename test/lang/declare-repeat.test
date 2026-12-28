@@ -1,0 +1,35 @@
+args: run declare-repeat.veb
+--- output
+7 1.5 1000 2 1
+65 65 False 0-1 0
+TEXT1 5 TEXT15 03
+BAXT1TEXT1
+0 True
+in callback 1
+in callback 5
+10
+in callback 1
+-11
+calls 3
+14 2.5 2000 3 8
+66 65 True 0-2 0
+TEXT2 5 TEXT25 03
+BAXT2TEXT2
+0 True
+in callback 2
+in callback 6
+11
+in callback 2
+-11
+calls 6
+21 3.5 3000 4 27
+67 65 False 0-3 0
+TEXT3 5 TEXT35 03
+BAXT3TEXT3
+0 True
+in callback 3
+in callback 7
+12
+in callback 3
+-11
+calls 9

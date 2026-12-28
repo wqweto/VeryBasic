@@ -25,15 +25,9 @@ Public Const STR_NATIVE_START           As String = "vb_start"
 
 Private Const LNG_MAX_EXPRESSION        As Long = 200
 
-Private Enum UcsCodeKindEnum
-    ucsCdkEmpty
-    ucsCdkBytecode
-    ucsCdkNative
-End Enum
-
 '--- InSlots is for a procedure that gets its arguments in slots, because the VM has to release some of them
 Private Type UcsNativeInfo
-    Kind                As UcsCodeKindEnum
+    HasCode             As Boolean
     InSlots             As Boolean
     CodeStart           As Long
 End Type
@@ -107,12 +101,12 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
     cLines.Add vbNullString
     For lIdx = 1 To uProgram.ProcedureCount
-        If m_aInfo(lIdx).Kind = ucsCdkNative Then
+        If m_aInfo(lIdx).HasCode Then
             cLines.Add pvGetPrototype(uProgram, lIdx) & ";"
         End If
     Next
     For lIdx = 1 To uProgram.ProcedureCount
-        If m_aInfo(lIdx).Kind = ucsCdkNative Then
+        If m_aInfo(lIdx).HasCode Then
             pvGenerateProcedure uProgram, lIdx, cLines
             GenerateNativeCode = GenerateNativeCode + 1
         End If
@@ -124,26 +118,17 @@ End Function
 
 Private Sub pvReadProcedures(uProgram As UcsProgram)
     Dim lIdx            As Long
-    Dim lPos            As Long
     Dim lStart          As Long
+    Dim lParam          As Long
 
     ReDim m_aInfo(0 To uProgram.ProcedureCount) As UcsNativeInfo
     For lIdx = 1 To uProgram.ProcedureCount
         With uProgram.Procedures(lIdx)
             m_aInfo(lIdx).CodeStart = lStart
             lStart = lStart + .CodeSize
-            If .CodeSize > 0 Then
-                m_aInfo(lIdx).Kind = ucsCdkNative
-                lPos = 0
-                Do While lPos < .CodeSize
-                    If .Code(lPos) = ucsOpcNextEvent Or .Code(lPos) = ucsOpcCallNative Then
-                        m_aInfo(lIdx).Kind = ucsCdkBytecode
-                    End If
-                    lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
-                Loop
-            End If
-            For lPos = 0 To .ParamCount - 1
-                If Not .Locals(lPos).IsByRef And Not pvIsNumber(GetSlotType(uProgram.Types, .Locals(lPos).DataType)) Then
+            m_aInfo(lIdx).HasCode = (.CodeSize > 0)
+            For lParam = 0 To .ParamCount - 1
+                If Not .Locals(lParam).IsByRef And Not pvIsNumber(GetSlotType(uProgram.Types, .Locals(lParam).DataType)) Then
                     m_aInfo(lIdx).InSlots = True
                 End If
             Next
@@ -220,7 +205,7 @@ Private Sub pvGenerateEntries(uProgram As UcsProgram, cLines As Collection)
 
     Set cNames = New Collection
     For lIdx = 1 To uProgram.ProcedureCount
-        If m_aInfo(lIdx).Kind <> ucsCdkNative Then
+        If Not m_aInfo(lIdx).HasCode Then
             cNames.Add "    0,"
         Else
             cNames.Add "    (vb_ptr)e" & lIdx & ","
@@ -380,6 +365,12 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
         Case ucsOpcOnErrorNext, ucsOpcResume, ucsOpcResumeNext, ucsOpcResumeAt
             m_bHasHandler = True
             bAll = True
+        Case ucsOpcNextEvent
+            pvKeepInMemory
+        Case ucsOpcCallNative
+            If Not pvIsDirectCall(CStr(uProcedure.Constants(uProcedure.Code(lPos + 1)))) Then
+                pvKeepInMemory
+            End If
         End Select
         lPos = lPos + 2 + (GetOpcodeOperand(uProcedure.Code(lPos)) = ucsOpdNone)
     Loop
@@ -388,6 +379,15 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
             m_aTargets(uProcedure.Statements(lIdx).Position) = True
         Next
     End If
+End Sub
+
+'--- the VM uses all variables of the procedure
+Private Sub pvKeepInMemory()
+    Dim lIdx            As Long
+
+    For lIdx = 0 To UBound(m_aInMemory) - 5
+        m_aInMemory(lIdx) = True
+    Next
 End Sub
 
 '--- every way to a label leaves the stack in the same temporary variables
@@ -832,6 +832,10 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         pvExecuteElse uProgram, lPos, "VB_VALUE(VT(" & pvGetPlace(m_lDepth - 1) & "))"
     Case ucsOpcCallLate, ucsOpcLateIndex
         pvGenerateLateCall uProgram, lOperand, lPos
+    Case ucsOpcNextEvent
+        pvExecuteWhole uProgram, lPos
+    Case ucsOpcCallNative
+        pvGenerateNativeCall uProgram, lOperand, lPos
     Case ucsOpcEachNext
         sName = pvGetResultTemp(ucsTypBool, 0)
         pvExecuteElse uProgram, lPos, "vb_next(" & pvGetLocal(lOperand) & ", &" & sName & ")"
@@ -870,6 +874,107 @@ Private Sub pvGenerateLateCall(uProgram As UcsProgram, ByVal lOperand As Long, B
         pvExecuteElse uProgram, lPos, "vb_collection(" & pvGetPlace(m_lDepth - 1 - lCount) & ", " & Choose(eMember, 7, 8, 9, 10) & ", " & lCount & ")"
         pvFinishObjects
     End If
+End Sub
+
+Private Sub pvExecuteWhole(uProgram As UcsProgram, ByVal lPos As Long)
+    m_bUsesSlots = True
+    m_bHasCalls = True
+    m_bHasFailures = True
+    pvAdd "CHECK(" & lPos & ", vm.execute_whole(" & m_lProcedure & ", " & lPos & ", VB_TOP(b) + " & (uProgram.Procedures(m_lProcedure).LocalCount - 1) * (LNG_SLOT_SIZE \ 4) & ", VB_TOP(b)))"
+End Sub
+
+'--- True for a Declare whose arguments C can pass, see mdNative for the text
+Private Function pvIsDirectCall(sText As String) As Boolean
+    Dim aParts()        As String
+
+    aParts = Split(sText, "|")
+    If Not aParts(1) Like "*[VPE]*" Then
+        pvIsDirectCall = (InStr(aParts(0), "A") = 0 Or Not aParts(1) Like "*[TU]*")
+    End If
+End Function
+
+'--- the type of an argument or a result in the C declaration
+Private Function pvGetNativeType(sKind As String, Optional ByVal IsResult As Boolean) As String
+    Select Case sKind
+    Case "S"
+        pvGetNativeType = "vb_r4"
+    Case "R", "D"
+        pvGetNativeType = "vb_r8"
+    Case "C"
+        pvGetNativeType = "vb_i8"
+    Case "-"
+        pvGetNativeType = "void"
+    Case Else
+        pvGetNativeType = "vb_i4"
+        If IsResult And (sKind = "O" Or sKind = "I") Then
+            pvGetNativeType = "vb_i2"
+        ElseIf IsResult And sKind = "B" Then
+            pvGetNativeType = "vb_u1"
+        End If
+    End Select
+End Function
+
+'--- the VM does the first call. It finds the function and sees when the arguments or the convention are wrong
+Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long, ByVal lPos As Long)
+    Dim aParts()        As String
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim sKind           As String
+    Dim sTypes          As String
+    Dim sArguments      As String
+    Dim sResult         As String
+    Dim lResult         As Long
+    Dim cSpills         As Collection
+    Dim vElem           As Variant
+
+    If Not pvIsDirectCall(CStr(uProgram.Procedures(m_lProcedure).Constants(lOperand))) Then
+        pvExecuteWhole uProgram, lPos
+        Exit Sub
+    End If
+    aParts = Split(uProgram.Procedures(m_lProcedure).Constants(lOperand), "|")
+    Set cSpills = New Collection
+    For lIdx = 0 To Len(aParts(1)) - 2
+        sKind = Mid$(aParts(1), lIdx + 1, 1)
+        sTypes = sTypes & ", " & pvGetNativeType(sKind)
+        eType = pvGetSlotType(uProgram, m_lProcedure, lIdx)
+        If m_aInMemory(lIdx) Then
+            sArguments = sArguments & ", I4(" & pvGetLocal(lIdx) & ")"
+        ElseIf sKind = "T" Then
+            sArguments = sArguments & ", I4(l" & lIdx & ")"
+        Else
+            sArguments = sArguments & ", l" & lIdx
+        End If
+        If Not m_aInMemory(lIdx) Then
+            cSpills.Add pvGetSlotAccess(eType) & "(" & pvGetLocal(lIdx) & ") = l" & lIdx & ";"
+        End If
+    Next
+    If LenB(sTypes) = 0 Then
+        sTypes = ", void"
+    End If
+    lResult = uProgram.Procedures(m_lProcedure).ResultSlot
+    sKind = Right$(aParts(1), 1)
+    If lResult >= 0 Then
+        sResult = "l" & lResult & " = "
+        If m_aInMemory(lResult) Then
+            sResult = "I4(" & pvGetLocal(lResult) & ") = "
+        End If
+    End If
+    m_cTemps.Add "static " & pvGetNativeType(sKind, IsResult:=True) & " (" & IIf(InStr(aParts(0), "C") <> 0, "VB_CDECL", "VB_CALL") & " *f)(" & Mid$(sTypes, 3) & ")"
+    pvAdd "if (f != 0) {"
+    pvAdd sResult & "f(" & Mid$(sArguments, 3) & ");"
+    pvAdd "CHECK_CALL(" & lPos & ")"
+    pvAdd "} else {"
+    For Each vElem In cSpills
+        pvAdd CStr(vElem)
+    Next
+    pvExecuteWhole uProgram, lPos
+    If lResult >= 0 Then
+        If Not m_aInMemory(lResult) Then
+            pvAdd sResult & pvGetAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & pvGetLocal(lResult) & ");"
+        End If
+    End If
+    pvAdd "f = (" & pvGetNativeType(sKind, IsResult:=True) & " (" & IIf(InStr(aParts(0), "C") <> 0, "VB_CDECL", "VB_CALL") & " *)(" & Mid$(sTypes, 3) & "))vm.function(" & m_lProcedure & ", " & lPos & ");"
+    pvAdd "}"
 End Sub
 
 '--- the address of an array element
@@ -1706,7 +1811,7 @@ Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCa
     If bMethod Then
         pvAdd "if (I4(" & pvGetPlace(lFirst) & ") == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
     End If
-    If m_aInfo(lCallee).Kind <> ucsCdkNative Then
+    If Not m_aInfo(lCallee).HasCode Then
         pvExecute uProgram, lPos
         Exit Sub
     End If

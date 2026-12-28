@@ -176,7 +176,8 @@ Private m_bFinishing                As Boolean
 #If STUB Then
 '--- compiled code has these addresses, see vb_vm in native.h. At m_lState it keeps its first free slot and the end of
 '--- the values that are left after a failed call, m_lFault is the procedure with the error that is on its way
-Private m_aCompiled(0 To 25)        As Long
+Private m_aCompiled(0 To 32)        As Long
+Private m_lExecuted                 As Long
 Private m_lState                    As Long
 Private m_lNextGlobal               As Long
 Private m_lFault                    As Long
@@ -2881,9 +2882,9 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
             lPos = lPos + 2
         End If
     Case ucsOpcNextEvent
-        pvExecuteCall = pvCallEvent(lPos, lBase, lTop)
+        pvExecuteCall = pvCallEvent(m_aFrames(m_lFrame).Procedure, lPos, lBase, lTop)
     Case ucsOpcCallNative
-        pvExecuteCall = pvCallNative(lOperand, lBase)
+        pvExecuteCall = pvCallNative(m_aFrames(m_lFrame).Procedure, lOperand, lBase)
         If pvExecuteCall = ucsErrNone Then
             lPos = lPos + 2
         End If
@@ -2933,6 +2934,13 @@ Private Sub pvStartCompiled()
     m_aCompiled(18) = VarPtr(g_lPendingFloor)
     m_aCompiled(19) = m_lStackLimit * 4
     m_aCompiled(25) = GetCollectionTable()
+    m_aCompiled(26) = pvGetAddress(AddressOf ExecuteWhole)
+    m_aCompiled(27) = pvGetAddress(AddressOf FindNativeAddress)
+    m_aCompiled(28) = pvGetAddress(AddressOf TakeCallbackError)
+    m_aCompiled(29) = FindLibraryFunction("kernel32.dll", "GetLastError")
+    m_aCompiled(30) = VarPtr(g_uErr.LastDllError)
+    m_aCompiled(31) = VarPtr(g_eCallbackError)
+    m_aCompiled(32) = GetRefusedVariable()
     '--- the start of the stack of this thread, with room for functions of Windows
     Call VirtualQuery(VarPtr(lpStart), VarPtr(aInfo(0)), 4 * (UBound(aInfo) + 1))
     m_aCompiled(20) = aInfo(1) + LNG_STACK_MARGIN
@@ -3098,6 +3106,10 @@ Public Function ExecuteCompiled(ByVal lPos As Long, ByVal lTop As Long, ByVal lB
         eError = TestVariant(lTop)
     Case ucsOpcCall
         eError = pvEnterProcedure(lOperand, lPos + 2, lPos, lBase, lTop)
+    Case ucsOpcCallNative
+        eError = pvCallNative(m_lExecuted, lOperand, lBase)
+    Case ucsOpcNextEvent
+        eError = pvRaiseCompiled(m_lExecuted, lBase, lTop)
     Case ucsOpcCallMethod, ucsOpcCallVirtual, ucsOpcNewObject, ucsOpcEnsureObject, ucsOpcCallLate, ucsOpcLateIndex, ucsOpcLateRef, ucsOpcLateStore, ucsOpcValueVar, ucsOpcStoreSink, ucsOpcStoreSinkElement
         eError = pvExecuteCall(eOpcode, lOperand, lPos, lBase, lTop)
     Case Else
@@ -3113,6 +3125,26 @@ Public Function ExecuteCompiled(ByVal lPos As Long, ByVal lTop As Long, ByVal lB
     End If
     m_lFloor = lFloor
     ExecuteCompiled = eError
+End Function
+
+'--- the instructions that are the whole work of a procedure, an event or a Declare
+Public Function ExecuteWhole(ByVal lProcedure As Long, ByVal lPos As Long, ByVal lTop As Long, ByVal lBase As Long) As Long
+    m_lExecuted = lProcedure
+    ExecuteWhole = ExecuteCompiled(m_aLoaded(lProcedure).CodeStart + lPos, lTop, lBase)
+End Function
+
+'--- calls all procedures for the event
+Private Function pvRaiseCompiled(ByVal lEvent As Long, ByVal lBase As Long, ByVal lTop As Long) As UcsErrorEnum
+    Dim lPos            As Long
+
+    Do While pvRaiseCompiled = ucsErrNone And lPos = 0
+        pvRaiseCompiled = pvCallEvent(lEvent, lPos, lBase, lTop)
+    Loop
+End Function
+
+'--- the function that CallNative at this position calls
+Public Function FindNativeAddress(ByVal lProcedure As Long, ByVal lPos As Long) As Long
+    FindNativeAddress = GetNativeAddress(m_aCode(m_aLoaded(lProcedure).CodeStart + lPos + 1))
 End Function
 
 '--- ends the objects that nothing refers to
@@ -3198,8 +3230,7 @@ Private Sub pvReleaseExtra(ByVal lExtra As Long, ByVal eResultType As UcsDataTyp
 End Sub
 
 '--- the current procedure is the event. Its parameters are copied for the next procedure that handles it
-Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsErrorEnum
-    Dim lEvent          As Long
+Private Function pvCallEvent(ByVal lEvent As Long, lPos As Long, lBase As Long, lTop As Long) As UcsErrorEnum
     Dim lState          As Long
     Dim lSerial         As Long
     Dim lProcedure      As Long
@@ -3210,7 +3241,6 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
     Dim lIdx            As Long
     Dim lOldTop         As Long
 
-    lEvent = m_aFrames(m_lFrame).Procedure
 #If STUB = 0 Then
     If m_aLoaded(lEvent).NewIndex <> 0 Then
         '--- the event was edited, its new version goes on from the same connection
@@ -3280,13 +3310,11 @@ Private Function pvCallEvent(lPos As Long, lBase As Long, lTop As Long) As UcsEr
 End Function
 
 '--- the parameters of the current procedure are the arguments
-Private Function pvCallNative(ByVal lCall As Long, ByVal lBase As Long) As UcsErrorEnum
-    Dim lProcedure      As Long
+Private Function pvCallNative(ByVal lProcedure As Long, ByVal lCall As Long, ByVal lBase As Long) As UcsErrorEnum
     Dim aTypes()        As Long
     Dim lIdx            As Long
     Dim lResult         As Long
 
-    lProcedure = m_aFrames(m_lFrame).Procedure
     ReDim aTypes(0 To m_aLoaded(lProcedure).ParamCount) As Long
     For lIdx = 0 To m_aLoaded(lProcedure).ParamCount - 1
         aTypes(lIdx) = m_aLoaded(lProcedure).Locals(lIdx).DataType

@@ -1,0 +1,39 @@
+'--- an event of a class with one handler
+Class cSource
+    Public Event Changed(ByVal lValue As Long)
+
+    Public Sub Change(ByVal lValue As Long)
+        RaiseEvent Changed(lValue)
+    End Sub
+End Class
+
+Class cSink
+    Private WithEvents m_oSource As cSource
+    Private m_lSum As Long
+
+    Public Property Get Sum() As Long
+        Sum = m_lSum
+    End Property
+
+    Public Sub Connect(oSource As cSource)
+        Set m_oSource = oSource
+    End Sub
+
+    Private Sub m_oSource_Changed(ByVal lValue As Long)
+        m_lSum = m_lSum + lValue
+    End Sub
+End Class
+
+Sub Main()
+    Dim oSource As cSource
+    Dim oSink As cSink
+    Dim lIdx As Long
+
+    Set oSource = New cSource
+    Set oSink = New cSink
+    oSink.Connect oSource
+    For lIdx = 1 To 300000
+        oSource.Change lIdx And 7
+    Next
+    Console.WriteLine oSink.Sum
+End Sub

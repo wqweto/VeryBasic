@@ -7,10 +7,10 @@ Sub Main()
     Dim lSum As Long
 
     Set cItems = New Collection
-    For lIdx = 1 To 20000
+    For lIdx = 1 To 60000
         cItems.Add lIdx, "K" & lIdx
     Next
-    For lIdx = 1 To 20000
+    For lIdx = 1 To 60000
         lSum = lSum + cItems("K" & lIdx) Mod 10
     Next
     For lRound = 1 To 10

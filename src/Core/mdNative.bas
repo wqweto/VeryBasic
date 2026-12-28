@@ -58,6 +58,7 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_PAGE_SIZE             As Long = 4096
 '--- entry points in a page of code, and the size of each one and of its data
 Private Const LNG_PAGE_ENTRIES          As Long = 128
+Private Const LNG_SIMPLE_ARGUMENTS      As Long = 16
 Public Const LNG_ENTRY_SIZE             As Long = 16
 '--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
 '--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
@@ -80,7 +81,10 @@ Private Type UcsNativeType
     Name                As String
     IsAnsi              As Boolean
     IsCDecl             As Boolean
+    IsSimple            As Boolean
     Kinds               As String
+    ResultKind          As Integer
+    Count               As Long
     Address             As LongPtr
 End Type
 
@@ -88,6 +92,8 @@ Public g_eCallbackError             As UcsErrorEnum
 
 Private m_aNatives()                As UcsNativeType
 Private m_lNatives                  As Long
+Private m_aSimpleKinds(0 To LNG_SIMPLE_ARGUMENTS) As Integer
+Private m_lpSimpleKinds             As LongPtr
 '--- callbacks. A page of code has LNG_PAGE_ENTRIES entry points, their data is in a page after it. In a built file
 '--- both are sections of the file
 Private m_aCallbacks()              As Long
@@ -105,6 +111,12 @@ Private m_pCompiled                 As cCompiled
 
 '--- Entry is the function that all callbacks reach: procedure, address of the arguments, address of the result
 Public Sub InitNative(ByVal lpEntry As LongPtr)
+    Dim lIdx            As Long
+
+    For lIdx = 0 To UBound(m_aSimpleKinds)
+        m_aSimpleKinds(lIdx) = VT_I4
+    Next
+    m_lpSimpleKinds = VarPtr(m_aSimpleKinds(0))
     m_lNatives = 0
     ReDim m_aNatives(1 To 16) As UcsNativeType
     m_lCallbacks = 0
@@ -150,6 +162,9 @@ Public Function AddNativeCall(sText As String) As Long
         .IsAnsi = (InStr(aParts(0), "A") <> 0)
         .IsCDecl = (InStr(aParts(0), "C") <> 0)
         .Kinds = aParts(1)
+        .Count = Len(.Kinds) - 1
+        .ResultKind = pvGetResultKind(Right$(.Kinds, 1))
+        .IsSimple = (.Count <= LNG_SIMPLE_ARGUMENTS And Not .IsAnsi And Not .Kinds Like "*[!OBILTU-]*" And Not .Kinds Like "*T")
         .Name = aParts(2)
         .Library = aParts(3)
         .Address = 0
@@ -176,9 +191,13 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
             Exit Function
         End If
     End If
+    If m_aNatives(lCall).IsSimple Then
+        CallNative = pvCallSimple(lCall, lBase, lResult)
+        Exit Function
+    End If
     '--- a copy, because a callback can add to the list
     uCall = m_aNatives(lCall)
-    lCount = Len(uCall.Kinds) - 1
+    lCount = uCall.Count
     ReDim aValues(0 To (lCount + 1) * LNG_SLOT) As Long
     ReDim aKinds(0 To lCount) As Integer
     ReDim aTexts(0 To lCount) As String
@@ -230,7 +249,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
             aPointers(lIdx) = (lBase + lIdx * LNG_SLOT) * 4
         End If
     Next
-    hResult = DispCallFunc(0, uCall.Address, IIf(uCall.IsCDecl, CC_CDECL, CC_STDCALL), pvGetResultKind(Right$(uCall.Kinds, 1)), lCount, VarPtr(aKinds(0)), VarPtr(aPointers(0)), VarPtr(aValues(lCount * LNG_SLOT)))
+    hResult = DispCallFunc(0, uCall.Address, IIf(uCall.IsCDecl, CC_CDECL, CC_STDCALL), uCall.ResultKind, lCount, VarPtr(aKinds(0)), VarPtr(aPointers(0)), VarPtr(aValues(lCount * LNG_SLOT)))
     g_uErr.LastDllError = Err.LastDllError
     If hResult = DISP_E_BADCALLEE Then
         CallNative = ucsErrBadConvention
@@ -255,13 +274,72 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
     If Right$(uCall.Kinds, 1) <> "-" Then
         pvTakeResult Right$(uCall.Kinds, 1), uCall.IsAnsi, aValues, lCount * LNG_SLOT, lResult
     End If
+    CallNative = TakeCallbackError()
+End Function
+
+'--- the same for whole numbers, addresses and Unicode texts, which are most of the calls
+Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As Long, ByVal lResult As Long) As UcsErrorEnum
+    Dim lIdx            As Long
+    Dim lSlot           As Long
+    Dim lPlace          As Long
+    Dim lConvention     As Long
+    Dim nResult         As Integer
+    Dim aValues(0 To LNG_SIMPLE_ARGUMENTS * LNG_SLOT) As Long
+    Dim aPointers(0 To LNG_SIMPLE_ARGUMENTS) As Long
+    Dim lpFunction      As LongPtr
+    Dim aResult(0 To 3) As Long
+    Dim hResult         As Long
+
+    With m_aNatives(lCall)
+        lSlot = lBase
+        For lIdx = 0 To .Count - 1
+            Select Case Mid$(.Kinds, lIdx + 1, 1)
+            Case "O", "I"
+                aValues(lPlace + 2) = g_uMem.Ints(lSlot * 2)
+            Case "B"
+                aValues(lPlace + 2) = g_uMem.Bytes(lSlot * 4)
+            Case "T"
+                aValues(lPlace + 2) = g_uMem.Longs(g_uMem.Longs(lSlot) \ 4)
+            Case Else
+                aValues(lPlace + 2) = g_uMem.Longs(lSlot)
+            End Select
+            aPointers(lIdx) = VarPtr(aValues(lPlace))
+            lPlace = lPlace + LNG_SLOT
+            lSlot = lSlot + LNG_SLOT
+        Next
+        nResult = .ResultKind
+        lConvention = CC_STDCALL
+        If .IsCDecl Then
+            lConvention = CC_CDECL
+        End If
+        lpFunction = .Address
+        lIdx = .Count
+    End With
+    '--- outside of the With, because a callback can add to the list
+    hResult = DispCallFunc(0, lpFunction, lConvention, nResult, lIdx, m_lpSimpleKinds, VarPtr(aPointers(0)), VarPtr(aResult(0)))
+    g_uErr.LastDllError = Err.LastDllError
+    If hResult = DISP_E_BADCALLEE Then
+        pvCallSimple = ucsErrBadConvention
+    ElseIf hResult <> 0 Then
+        pvCallSimple = GetAutomationError(hResult)
+    Else
+        If nResult <> VT_EMPTY Then
+            g_uMem.Longs(lResult) = aResult(2)
+            g_uMem.Longs(lResult + 1) = aResult(3)
+        End If
+        pvCallSimple = TakeCallbackError()
+    End If
+End Function
+
+'--- what went wrong in callbacks during the call
+Public Function TakeCallbackError() As Long
     If g_eCallbackError <> ucsErrNone Then
-        CallNative = g_eCallbackError
+        TakeCallbackError = g_eCallbackError
         g_eCallbackError = ucsErrNone
     ElseIf m_lNative <> 0 Then
         If g_uMem.Longs(m_lNative + LNG_NATIVE_REFUSED) <> 0 Then
             g_uMem.Longs(m_lNative + LNG_NATIVE_REFUSED) = 0
-            CallNative = ucsErrOtherThread
+            TakeCallbackError = ucsErrOtherThread
         End If
     End If
 End Function
@@ -604,6 +682,15 @@ Private Sub pvInitHeader()
 End Sub
 
 #If STUB Then
+'--- compiled code calls the function by its address after the first time
+Public Function GetNativeAddress(ByVal lCall As Long) As LongPtr
+    GetNativeAddress = m_aNatives(lCall).Address
+End Function
+
+Public Function GetRefusedVariable() As LongPtr
+    GetRefusedVariable = (m_lNative + LNG_NATIVE_REFUSED) * 4
+End Function
+
 '--- the function that a program made with --native has, 0 when there is none
 Public Function GetCompiledStart() As LongPtr
     If m_lNative <> 0 Then

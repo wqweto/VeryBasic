@@ -571,7 +571,7 @@ Not planned for phase 2: a form designer. The designer part of a form is an ordi
 | Strings, `Variant`, objects, built-in functions | Calls of the functions the VM uses, through a table of addresses |
 | `On Error`, `Resume` | The number of the statement in a variable and one `switch` at the end of the procedure, only in procedures that need it |
 
-**Mixed programs.** Numbers are in C variables. Strings, `Variant`, objects, arrays and UDTs stay in the slots of the VM, and an instruction the generator does not know is executed by the VM on these slots, with one call. So every program can be built as native code from the start, and the generator becomes better one instruction at a time. A procedure that calls a `Declare` or raises an event stays bytecode until N3. A native procedure calls it through the VM, and the VM calls a native one through a small entry with the address of the arguments. The bytecode is always part of the built file, because the VM needs its tables.
+**Mixed programs.** Numbers are in C variables. Strings, `Variant`, objects, arrays and UDTs stay in the slots of the VM, and an instruction the generator does not know is executed by the VM on these slots, with one call. So every program can be built as native code from the start, and the generator becomes better one instruction at a time. The VM calls a native procedure through a small entry with the address of the arguments. The bytecode is always part of the built file, because the VM needs its tables.
 
 **C compilers.** Five are supported:
 
@@ -603,7 +603,15 @@ To be checked: whether Pelles C output runs on Windows XP, how good its code is,
 | **N5** x64 | Native calls, callbacks and linking for x64 | The language tests pass as x64 programs |
 | **N6** Self-hosting | Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic | The compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built |
 
-N1 and N2 are done: every benchmark is at least as fast as VB6 P-code (`doc/BENCHMARKS.md`), and every language test gives the same output as native code with Visual Studio, GCC and TCC. `Collection` is called directly from C, a part of N3 that the benchmarks needed. `veb build --unchecked` leaves out the checks for `Long` overflow and array bounds. Clang and Pelles C are in the table but not tried yet.
+N1, N2 and N3 are done:
+
+- Every benchmark is at least as fast as VB6 P-code (`doc/BENCHMARKS.md`).
+- Every language test gives the same output as native code with Visual Studio, GCC and TCC, and so do the DLL test and the tests of the IDE, when the IDE itself is built as native code.
+- No procedure stays bytecode. `Collection` and most `Declare` functions are called directly from C. The first call of a `Declare` goes through the VM, which finds the function and sees a wrong calling convention.
+- The VM still finds the members of late calls and the handlers of events.
+- `veb build --unchecked` leaves out the checks for `Long` overflow and array bounds.
+
+Clang and Pelles C are in the table but not tried yet.
 
 What needs care:
 
