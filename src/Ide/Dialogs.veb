@@ -1,0 +1,255 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Questions of the IDE to the user and the small window with a text next to
+' the mouse. A test gives the answers in advance
+'
+'=========================================================================
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const OFN_OVERWRITEPROMPT       As Long = &H2
+Private Const OFN_HIDEREADONLY          As Long = &H4
+Private Const OFN_PATHMUSTEXIST         As Long = &H800
+Private Const OFN_FILEMUSTEXIST         As Long = &H1000
+Private Const WS_POPUP                  As Long = &H80000000
+Private Const TTS_ALWAYSTIP             As Long = 1
+Private Const TTS_NOPREFIX              As Long = 2
+Private Const TTF_TRACK                 As Long = &H20
+Private Const TTF_ABSOLUTE              As Long = &H80
+'--- messages of a tooltip
+Private Const TTM_TRACKACTIVATE         As Long = &H411
+Private Const TTM_TRACKPOSITION         As Long = &H412
+Private Const TTM_SETMAXTIPWIDTH        As Long = &H418
+Private Const TTM_ADDTOOL               As Long = &H432
+Private Const TTM_UPDATETIPTEXT         As Long = &H439
+
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As LongPtr, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function GetOpenFileName Lib "comdlg32" Alias "GetOpenFileNameW" (lpofn As OPENFILENAME) As Long
+Private Declare Function GetSaveFileName Lib "comdlg32" Alias "GetSaveFileNameW" (lpofn As OPENFILENAME) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type TOOLINFO
+    cbSize              As Long
+    uFlags              As Long
+    hWnd                As LongPtr
+    uId                 As LongPtr
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+    hInst               As LongPtr
+    lpszText            As LongPtr
+End Type
+
+Private Type OPENFILENAME
+    lStructSize         As Long
+    hWndOwner           As LongPtr
+    hInstance           As LongPtr
+    lpstrFilter         As LongPtr
+    lpstrCustomFilter   As LongPtr
+    nMaxCustFilter      As Long
+    nFilterIndex        As Long
+    lpstrFile           As LongPtr
+    nMaxFile            As Long
+    lpstrFileTitle      As LongPtr
+    nMaxFileTitle       As Long
+    lpstrInitialDir     As LongPtr
+    lpstrTitle          As LongPtr
+    Flags               As Long
+    nFileOffset         As Integer
+    nFileExtension      As Integer
+    lpstrDefExt         As LongPtr
+    lCustData           As LongPtr
+    lpfnHook            As LongPtr
+    lpTemplateName      As LongPtr
+    pvReserved          As LongPtr
+    dwReserved          As Long
+    FlagsEx             As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_MAX_FILE              As Long = 4096
+
+'--- not Nothing in a test. The first one is used next
+Private m_cAnswers                  As Collection
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Sub AddAnswer(sText As String)
+    If m_cAnswers Is Nothing Then
+        Set m_cAnswers = New Collection
+    End If
+    If LenB(sText) <> 0 Then
+        m_cAnswers.Add sText
+    End If
+End Sub
+
+Private Function pvTakeAnswer(sText As String, sQuestion As String) As Boolean
+    If Not m_cAnswers Is Nothing Then
+        Console.WriteLine "  asks: " & Replace(sQuestion, vbCrLf, " ")
+        sText = vbNullString
+        If m_cAnswers.Count > 0 Then
+            sText = m_cAnswers.Item(1)
+            m_cAnswers.Remove 1
+        End If
+        pvTakeAnswer = True
+    End If
+End Function
+
+'--- an empty name if the user has changed their mind
+Public Function AskFileName(ByVal hOwner As LongPtr, sTitle As String, sFile As String, Optional ByVal IsSave As Boolean, Optional sFilter As String = "VeryBasic programs (*.veb)|*.veb|All files (*.*)|*.*|") As String
+    Dim uDialog         As OPENFILENAME
+    Dim sBuffer         As String
+    Dim sTypes          As String
+    Dim sExtension      As String
+
+    If pvTakeAnswer(AskFileName, sTitle) Then
+        Exit Function
+    End If
+    sBuffer = sFile & String$(LNG_MAX_FILE - Len(sFile), 0)
+    sTypes = Replace(sFilter, "|", vbNullChar) & vbNullChar
+    sExtension = Mid$(Split(sFilter, "|")(1), 3)
+    uDialog.lStructSize = LenB(uDialog)
+    uDialog.hWndOwner = hOwner
+    uDialog.lpstrFilter = StrPtr(sTypes)
+    uDialog.lpstrFile = StrPtr(sBuffer)
+    uDialog.nMaxFile = LNG_MAX_FILE
+    uDialog.lpstrTitle = StrPtr(sTitle)
+    uDialog.lpstrDefExt = StrPtr(sExtension)
+    uDialog.Flags = OFN_HIDEREADONLY Or OFN_PATHMUSTEXIST
+    If IsSave Then
+        uDialog.Flags = uDialog.Flags Or OFN_OVERWRITEPROMPT
+        If GetSaveFileName(uDialog) = 0 Then
+            Exit Function
+        End If
+    Else
+        uDialog.Flags = uDialog.Flags Or OFN_FILEMUSTEXIST
+        If GetOpenFileName(uDialog) = 0 Then
+            Exit Function
+        End If
+    End If
+    AskFileName = Left$(sBuffer, InStr(sBuffer, vbNullChar) - 1)
+End Function
+
+Public Function AskUser(sText As String, ByVal eButtons As VbMsgBoxStyle) As VbMsgBoxResult
+    Dim sAnswer         As String
+
+    If pvTakeAnswer(sAnswer, sText) Then
+        Select Case sAnswer
+        Case "yes"
+            AskUser = vbYes
+        Case "no"
+            AskUser = vbNo
+        Case "ok"
+            AskUser = vbOK
+        Case Else
+            AskUser = vbCancel
+        End Select
+    Else
+        AskUser = MsgBox(sText, eButtons, "VeryBasic")
+    End If
+End Function
+
+'--- False if the user has changed their mind
+Public Function AskText(sQuestion As String, sText As String) As Boolean
+    Dim sAnswer         As String
+
+    If Not pvTakeAnswer(sAnswer, sQuestion) Then
+        sAnswer = InputBox(sQuestion, "VeryBasic", sText)
+        AskText = (StrPtr(sAnswer) <> 0)
+    Else
+        AskText = (sAnswer <> "cancel")
+    End If
+    If AskText Then
+        sText = sAnswer
+    End If
+End Function
+
+'--- the texts of a dialog in a test, with | between them
+Public Function TakeDialogAnswer(sTitle As String, sText As String) As Boolean
+    TakeDialogAnswer = pvTakeAnswer(sText, sTitle)
+End Function
+
+Public Class Tip
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_hWnd                      As LongPtr
+    Private m_uTool                     As TOOLINFO
+    Private m_sText                     As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- empty while it is hidden
+    Public Property Get Text() As String
+        Text = m_sText
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Create(ByVal hParent As LongPtr)
+        Dim sText           As String
+
+        m_hWnd = CreateWindowEx(0, "tooltips_class32", 0, WS_POPUP Or TTS_ALWAYSTIP Or TTS_NOPREFIX, 0, 0, 0, 0, hParent, 0, App.hInstance, 0)
+        sText = " "
+        '--- without the last field, which older versions of Windows do not know
+        m_uTool.cbSize = LenB(m_uTool)
+        m_uTool.uFlags = TTF_TRACK Or TTF_ABSOLUTE
+        m_uTool.hWnd = hParent
+        m_uTool.uId = 1
+        m_uTool.lpszText = StrPtr(sText)
+        Call SendMessage(m_hWnd, TTM_ADDTOOL, 0, VarPtr(m_uTool))
+        Call SendMessage(m_hWnd, TTM_SETMAXTIPWIDTH, 0, 700)
+        m_uTool.lpszText = 0
+    End Sub
+
+    Public Sub Destroy()
+        If m_hWnd <> 0 Then
+            Call DestroyWindow(m_hWnd)
+            m_hWnd = 0
+        End If
+    End Sub
+
+    '--- at a place of a window
+    Public Sub Show(ByVal hWnd As LongPtr, ByVal lX As Long, ByVal lY As Long, sText As String)
+        Dim uPoint          As POINTAPI
+
+        m_sText = sText
+        uPoint.X = lX
+        uPoint.Y = lY
+        Call ClientToScreen(hWnd, uPoint)
+        m_uTool.lpszText = StrPtr(m_sText)
+        Call SendMessage(m_hWnd, TTM_UPDATETIPTEXT, 0, VarPtr(m_uTool))
+        Call SendMessage(m_hWnd, TTM_TRACKPOSITION, 0, (uPoint.Y And &H7FFF&) * &H10000 Or (uPoint.X And &HFFFF&))
+        Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 1, VarPtr(m_uTool))
+        m_uTool.lpszText = 0
+    End Sub
+
+    Public Sub Hide()
+        If LenB(m_sText) <> 0 Then
+            m_sText = vbNullString
+            Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 0, VarPtr(m_uTool))
+        End If
+    End Sub
+End Class

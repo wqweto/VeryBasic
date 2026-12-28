@@ -1,0 +1,1100 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' List of the IDE with columns, rows that open and a value that can be
+' changed: variables, watches, calls, errors, files and search results
+'
+'=========================================================================
+Import "std\Forms.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const PS_SOLID                  As Long = 0
+Private Const TRANSPARENT               As Long = 1
+Private Const LOGPIXELSY                As Long = 90
+Private Const SRCCOPY                   As Long = &HCC0020
+Private Const ETO_CLIPPED               As Long = 4
+'--- for CreateWindowEx
+Private Const WS_CHILD                  As Long = &H40000000
+Private Const WS_VISIBLE                As Long = &H10000000
+Private Const WS_VSCROLL                As Long = &H200000
+Private Const WS_BORDER                 As Long = &H800000
+Private Const ES_AUTOHSCROLL            As Long = &H80
+Private Const CS_DBLCLKS                As Long = 8
+Private Const IDC_ARROW                 As Long = 32512
+Private Const IDC_SIZEWE                As Long = 32644
+'--- for GetWindowLong
+Private Const GWL_USERDATA              As Long = -21
+Private Const GWL_WNDPROC               As Long = -4
+'--- window messages
+Private Const WM_SIZE                   As Long = &H5
+Private Const WM_SETFOCUS               As Long = &H7
+Private Const WM_KILLFOCUS              As Long = &H8
+Private Const WM_PAINT                  As Long = &HF
+Private Const WM_ERASEBKGND             As Long = &H14
+Private Const WM_SETCURSOR              As Long = &H20
+Private Const WM_SETFONT                As Long = &H30
+Private Const WM_CONTEXTMENU            As Long = &H7B
+Private Const WM_NCDESTROY              As Long = &H82
+Private Const WM_GETDLGCODE             As Long = &H87
+Private Const WM_KEYDOWN                As Long = &H100
+Private Const WM_CHAR                   As Long = &H102
+Private Const WM_VSCROLL                As Long = &H115
+Private Const WM_MOUSEMOVE              As Long = &H200
+Private Const WM_LBUTTONDOWN            As Long = &H201
+Private Const WM_LBUTTONUP              As Long = &H202
+Private Const WM_LBUTTONDBLCLK          As Long = &H203
+Private Const WM_RBUTTONDOWN            As Long = &H204
+Private Const WM_MOUSEWHEEL             As Long = &H20A
+Private Const WM_CAPTURECHANGED         As Long = &H215
+Private Const DLGC_WANTALLKEYS          As Long = 4
+Private Const EM_SETSEL                 As Long = &HB1
+'--- for SetScrollInfo
+Private Const SB_VERT                   As Long = 1
+Private Const SIF_ALL                   As Long = &H17
+'--- scroll bar commands
+Private Const SB_LINEUP                 As Long = 0
+Private Const SB_LINEDOWN               As Long = 1
+Private Const SB_PAGEUP                 As Long = 2
+Private Const SB_PAGEDOWN               As Long = 3
+Private Const SB_THUMBPOSITION          As Long = 4
+Private Const SB_THUMBTRACK             As Long = 5
+
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function BeginPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As LongPtr
+Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function CreateFont Lib "gdi32" Alias "CreateFontW" (ByVal nHeight As Long, ByVal nWidth As Long, ByVal nEscapement As Long, ByVal nOrientation As Long, ByVal fnWeight As Long, ByVal fdwItalic As Long, ByVal fdwUnderline As Long, ByVal fdwStrikeOut As Long, ByVal fdwCharSet As Long, ByVal fdwOutputPrecision As Long, ByVal fdwClipPrecision As Long, ByVal fdwQuality As Long, ByVal fdwPitchAndFamily As Long, ByVal lpszFace As String) As LongPtr
+Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
+Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
+Private Declare Function ExtTextOut Lib "gdi32" Alias "ExtTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal wOptions As Long, lpRect As RECT, ByVal lpString As LongPtr, ByVal nCount As Long, ByVal lpDx As LongPtr) As Long
+Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
+Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT, ByVal bErase As Long) As Long
+Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
+Private Declare Function MoveWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal bRepaint As Long) As Long
+Private Declare Function Polyline Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
+Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
+Private Declare Function ReleaseCapture Lib "user32" () As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function SetBkMode Lib "gdi32" (ByVal hDC As LongPtr, ByVal nBkMode As Long) As Long
+Private Declare Function SetCapture Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetCursor Lib "user32" (ByVal hCursor As LongPtr) As LongPtr
+Private Declare Function SetFocusWindow Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO, ByVal fRedraw As Long) As Long
+Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
+Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
+Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As LongPtr, ByVal cch As Long) As Long
+Private Declare Function GetWindowTextLength Lib "user32" Alias "GetWindowTextLengthW" (ByVal hWnd As LongPtr) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type PAINTSTRUCT
+    hDC                 As LongPtr
+    fErase              As Long
+    rcPaint             As RECT
+    fRestore            As Long
+    fIncUpdate          As Long
+    rgbReserved(0 To 31) As Byte
+End Type
+
+Private Type SCROLLINFO
+    cbSize              As Long
+    fMask               As Long
+    nMin                As Long
+    nMax                As Long
+    nPage               As Long
+    nPos                As Long
+    nTrackPos           As Long
+End Type
+
+Private Type WNDCLASS
+    Style               As Long
+    lpfnWndProc         As LongPtr
+    cbClsExtra          As Long
+    cbWndExtra          As Long
+    hInstance           As LongPtr
+    hIcon               As LongPtr
+    hCursor             As LongPtr
+    hbrBackground       As LongPtr
+    lpszMenuName        As LongPtr
+    lpszClassName       As LongPtr
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_CLASS                 As String = "VeryBasicListGrid"
+Private Const LNG_INDENT                As Long = 14
+
+'--- Item is a number for the owner of the list, State 0 nothing inside, 1 closed, 2 open
+Public Type UcsGridRow
+    Texts(0 To 3)       As String
+    Level               As Long
+    State               As Long
+    Item                As Long
+    Tag                 As String
+    Color               As Long
+    CanEdit             As Boolean
+    HasIcon             As Boolean
+    IsBold              As Boolean
+End Type
+
+Private m_aGrids()                  As ListGrid
+Private m_lGrids                    As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Sub pvRegisterClass()
+    Dim uClass          As WNDCLASS
+    Dim sName           As String
+
+    If m_lGrids = 0 Then
+        sName = STR_CLASS
+        uClass.Style = CS_DBLCLKS
+        uClass.lpfnWndProc = pvGetAddress(AddressOf pvGridProc)
+        uClass.hInstance = App.hInstance
+        uClass.hCursor = LoadCursor(0, IDC_ARROW)
+        uClass.lpszClassName = StrPtr(sName)
+        Call RegisterClass(uClass)
+    End If
+End Sub
+
+Private Function pvAddGrid(oGrid As ListGrid) As Long
+    m_lGrids = m_lGrids + 1
+    ReDim Preserve m_aGrids(1 To m_lGrids) As ListGrid
+    Set m_aGrids(m_lGrids) = oGrid
+    pvAddGrid = m_lGrids
+End Function
+
+Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
+    pvGetAddress = lpProc
+End Function
+
+Private Function pvGridProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    Dim lIndex          As Long
+    Dim bHandled        As Boolean
+
+    lIndex = CLng(GetWindowLong(hWnd, GWL_USERDATA))
+    If lIndex > 0 Then
+        bHandled = m_aGrids(lIndex).frHandleMessage(wMsg, wParam, lParam, pvGridProc)
+        If wMsg = WM_NCDESTROY Then
+            Call SetWindowLong(hWnd, GWL_USERDATA, 0)
+            Set m_aGrids(lIndex) = Nothing
+        End If
+    End If
+    If Not bHandled Then
+        pvGridProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
+    End If
+End Function
+
+'--- the text box over a value
+Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    Dim lIndex          As Long
+    Dim lpOld           As LongPtr
+
+    lIndex = CLng(GetWindowLong(hWnd, GWL_USERDATA))
+    lpOld = m_aGrids(lIndex).frOldProc
+    Select Case wMsg
+    Case WM_GETDLGCODE
+        pvEditProc = DLGC_WANTALLKEYS
+        Exit Function
+    Case WM_KEYDOWN
+        If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
+            m_aGrids(lIndex).frEndEdit wParam = vbKeyReturn
+            Exit Function
+        End If
+    Case WM_CHAR
+        If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
+            Exit Function
+        End If
+    Case WM_KILLFOCUS
+        m_aGrids(lIndex).frEndEdit True
+        Exit Function
+    End Select
+    pvEditProc = CallWindowProc(lpOld, hWnd, wMsg, wParam, lParam)
+End Function
+
+Private Function pvGetLow(ByVal lValue As Long) As Long
+    pvGetLow = lValue And &HFFFF&
+    If pvGetLow >= &H8000& Then
+        pvGetLow = pvGetLow - &H10000
+    End If
+End Function
+
+Private Function pvGetHigh(ByVal lValue As Long) As Long
+    pvGetHigh = (lValue And &HFFFF0000) \ &H10000
+End Function
+
+Public Class ListGrid
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    '--- the user has selected another row
+    Public Event Selected(ByVal Row As Long)
+    Public Event Clicked(ByVal Row As Long)
+    '--- a double click or Enter
+    Public Event Chosen(ByVal Row As Long)
+    '--- the rows inside have to be inserted, with Insert after this one
+    Public Event Opening(ByVal Row As Long)
+    Public Event Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+    Public Event KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+    Public Event ContextMenu(ByVal Row As Long)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_hWnd                      As LongPtr
+    Private m_lSlot                     As Long
+    Private m_hFont                     As LongPtr
+    Private m_hBold                     As LongPtr
+    Private m_hMemory                   As LongPtr
+    Private m_hBitmap                   As LongPtr
+    Private m_hOldBitmap                As LongPtr
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    Private m_lRowHeight                As Long
+    Private m_aRows()                   As UcsGridRow
+    Private m_lRows                     As Long
+    Private m_lTop                      As Long
+    Private m_lRow                      As Long
+    Private m_bFocus                    As Boolean
+    '--- headers and widths in thousandths of the window. Without headers there is only one column
+    Private m_aHeaders()                As String
+    Private m_lColumns                  As Long
+    Private m_aShares(0 To 3)           As Long
+    Private m_lDrag                     As Long
+    Private m_hEdit                     As LongPtr
+    Private m_lEditColumn               As Long
+    Private m_lpOldProc                 As LongPtr
+    Private m_bEnding                   As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get hWnd() As LongPtr
+        hWnd = m_hWnd
+    End Property
+
+    Public Property Get RowCount() As Long
+        RowCount = m_lRows
+    End Property
+
+    '--- the selected one or 0
+    Public Property Get Row() As Long
+        Row = m_lRow
+    End Property
+
+    Public Property Let Row(ByVal lValue As Long)
+        If lValue > m_lRows Then
+            lValue = m_lRows
+        End If
+        m_lRow = lValue
+        pvShowRow
+        Redraw
+    End Property
+
+    Public Property Get Text(ByVal lRow As Long, Optional ByVal Column As Long) As String
+        If lRow >= 1 And lRow <= m_lRows Then
+            Text = m_aRows(lRow).Texts(Column)
+        End If
+    End Property
+
+    Public Property Get Item(ByVal lRow As Long) As Long
+        If lRow >= 1 And lRow <= m_lRows Then
+            Item = m_aRows(lRow).Item
+        End If
+    End Property
+
+    Public Property Get Tag(ByVal lRow As Long) As String
+        If lRow >= 1 And lRow <= m_lRows Then
+            Tag = m_aRows(lRow).Tag
+        End If
+    End Property
+
+    Public Property Get Level(ByVal lRow As Long) As Long
+        If lRow >= 1 And lRow <= m_lRows Then
+            Level = m_aRows(lRow).Level
+        End If
+    End Property
+
+    Public Property Get State(ByVal lRow As Long) As Long
+        If lRow >= 1 And lRow <= m_lRows Then
+            State = m_aRows(lRow).State
+        End If
+    End Property
+
+    Public Property Get Color(ByVal lRow As Long) As Long
+        Color = m_aRows(lRow).Color
+    End Property
+
+    Public Property Let Color(ByVal lRow As Long, ByVal clrValue As Long)
+        m_aRows(lRow).Color = clrValue
+    End Property
+
+    Public Property Get HasFocus() As Boolean
+        HasFocus = m_bFocus
+    End Property
+
+    Public Property Get TopRow() As Long
+        TopRow = m_lTop
+    End Property
+
+    Public Property Let TopRow(ByVal lValue As Long)
+        pvScrollTo lValue
+    End Property
+
+    Friend Property Get frOldProc() As LongPtr
+        frOldProc = m_lpOldProc
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- sHeaders has the names of the columns with | between them, or nothing. sShares has their parts of the width
+    Public Sub Create(ByVal hParent As LongPtr, sHeaders As String, sShares As String)
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+
+        pvRegisterClass
+        m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        m_lSlot = pvAddGrid(Me)
+        Call SetWindowLong(m_hWnd, GWL_USERDATA, m_lSlot)
+        m_aHeaders = Split(sHeaders, "|")
+        m_lColumns = UBound(m_aHeaders) + 1
+        For Each vElem In Split(sShares, "|")
+            m_aShares(lIdx) = vElem
+            lIdx = lIdx + 1
+        Next
+        pvCreateFonts
+        ReDim m_aRows(1 To 32) As UcsGridRow
+        m_lTop = 1
+    End Sub
+
+    Public Sub Destroy()
+        If m_hWnd <> 0 Then
+            Call DestroyWindow(m_hWnd)
+        End If
+    End Sub
+
+    Private Sub pvCreateFonts()
+        Dim hDC             As LongPtr
+        Dim uSize           As POINTAPI
+        Dim lHeight         As Long
+
+        hDC = GetDC(m_hWnd)
+        lHeight = -9 * GetDeviceCaps(hDC, LOGPIXELSY) \ 72
+        m_hFont = CreateFont(lHeight, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, 0, "Tahoma")
+        m_hBold = CreateFont(lHeight, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 0, 0, "Tahoma")
+        Call SelectObject(hDC, m_hFont)
+        Call GetTextExtentPoint32(hDC, "Mg", 2, uSize)
+        Call ReleaseDC(m_hWnd, hDC)
+        m_lRowHeight = uSize.Y + 4
+    End Sub
+
+    Public Sub Move(ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
+        Call MoveWindow(m_hWnd, lLeft, lTop, lWidth, lHeight, 1)
+    End Sub
+
+    Public Sub Show(ByVal bVisible As Boolean)
+        Call ShowWindow(m_hWnd, IIf(bVisible, 5, 0))
+    End Sub
+
+    Public Sub SetFocus()
+        Call SetFocusWindow(m_hWnd)
+    End Sub
+
+    '--- the place of the list and the selected row stay for the rows that come next
+    Public Sub Clear()
+        frEndEdit False
+        ReDim m_aRows(1 To 32) As UcsGridRow
+        m_lRows = 0
+        Redraw
+    End Sub
+
+    Public Sub Add(uRow As UcsGridRow)
+        Insert m_lRows + 1, uRow
+    End Sub
+
+    '--- a row with a text, for simple lists
+    Public Sub AddText(sText As String, Optional Second As String, Optional Third As String, Optional ByVal Item As Long)
+        Dim uRow            As UcsGridRow
+
+        uRow.Texts(0) = sText
+        uRow.Texts(1) = Second
+        uRow.Texts(2) = Third
+        uRow.Item = Item
+        Insert m_lRows + 1, uRow
+    End Sub
+
+    Public Sub Insert(ByVal lRow As Long, uRow As UcsGridRow)
+        Dim lIdx            As Long
+
+        m_lRows = m_lRows + 1
+        If m_lRows > UBound(m_aRows) Then
+            ReDim Preserve m_aRows(1 To 2 * m_lRows) As UcsGridRow
+        End If
+        For lIdx = m_lRows To lRow + 1 Step -1
+            m_aRows(lIdx) = m_aRows(lIdx - 1)
+        Next
+        m_aRows(lRow) = uRow
+        If m_lRow >= lRow And m_lRow < m_lRows - 1 Then
+            m_lRow = m_lRow + 1
+        End If
+        pvUpdateScroll
+        Redraw
+    End Sub
+
+    Public Sub Remove(ByVal lRow As Long, Optional ByVal Count As Long = 1)
+        Dim lIdx            As Long
+
+        For lIdx = lRow To m_lRows - Count
+            m_aRows(lIdx) = m_aRows(lIdx + Count)
+        Next
+        m_lRows = m_lRows - Count
+        If m_lRow >= lRow + Count Then
+            m_lRow = m_lRow - Count
+        ElseIf m_lRow > lRow Then
+            m_lRow = lRow
+        End If
+        pvUpdateScroll
+        Redraw
+    End Sub
+
+    Public Sub Expand(ByVal lRow As Long)
+        If State(lRow) = 1 Then
+            m_aRows(lRow).State = 2
+            RaiseEvent Opening(lRow)
+            Redraw
+        End If
+    End Sub
+
+    Public Sub Collapse(ByVal lRow As Long)
+        Dim lEnd            As Long
+
+        If State(lRow) = 2 Then
+            m_aRows(lRow).State = 1
+            lEnd = lRow + 1
+            Do While Level(lEnd) > m_aRows(lRow).Level
+                lEnd = lEnd + 1
+            Loop
+            If lEnd > lRow + 1 Then
+                Remove lRow + 1, Count:=lEnd - lRow - 1
+            End If
+            Redraw
+        End If
+    End Sub
+
+    '--- opens and closes are remembered as the names of the open rows
+    Public Function GetOpenPaths() As Collection
+        Dim lIdx            As Long
+
+        Set GetOpenPaths = New Collection
+        For lIdx = 1 To m_lRows
+            If m_aRows(lIdx).State = 2 Then
+                GetOpenPaths.Add GetPath(lIdx)
+            End If
+        Next
+    End Function
+
+    Public Function GetPath(ByVal lRow As Long) As String
+        Dim lLevel          As Long
+
+        If lRow < 1 Or lRow > m_lRows Then
+            Exit Function
+        End If
+        GetPath = m_aRows(lRow).Texts(0)
+        lLevel = m_aRows(lRow).Level
+        Do While lLevel > 0 And lRow > 1
+            lRow = lRow - 1
+            If m_aRows(lRow).Level < lLevel Then
+                GetPath = m_aRows(lRow).Texts(0) & vbTab & GetPath
+                lLevel = m_aRows(lRow).Level
+            End If
+        Loop
+    End Function
+
+    Public Sub OpenPaths(cPaths As Collection)
+        Dim lRow            As Long
+        Dim vElem           As Variant
+        Dim sPath           As String
+
+        If cPaths.Count = 0 Then
+            Exit Sub
+        End If
+        lRow = 1
+        Do While lRow <= m_lRows
+            If m_aRows(lRow).State = 1 Then
+                sPath = GetPath(lRow)
+                For Each vElem In cPaths
+                    If vElem = sPath Then
+                        Expand lRow
+                        Exit For
+                    End If
+                Next
+            End If
+            lRow = lRow + 1
+        Loop
+    End Sub
+
+    '--- a text box over a column, the second one if there is something in the first one
+    Public Sub StartEdit(ByVal lRow As Long, Optional Text As String, Optional ByVal Column As Long = -1)
+        Dim lColumn         As Long
+        Dim lLeft           As Long
+
+        frEndEdit False
+        If lRow < 1 Or lRow > m_lRows Then
+            Exit Sub
+        End If
+        If Not m_aRows(lRow).CanEdit Then
+            Exit Sub
+        End If
+        lColumn = Column
+        If lColumn < 0 Then
+            lColumn = IIf(m_lColumns > 1 And LenB(m_aRows(lRow).Texts(0)) <> 0, 1, 0)
+        End If
+        m_lEditColumn = lColumn
+        m_lRow = lRow
+        pvShowRow
+        lLeft = pvGetColumnLeft(lColumn)
+        m_hEdit = CreateWindowEx(0, "Edit", IIf(LenB(Text) <> 0, Text, m_aRows(lRow).Texts(lColumn)), WS_CHILD Or WS_VISIBLE Or WS_BORDER Or ES_AUTOHSCROLL, lLeft, pvGetHeaderHeight() + (lRow - m_lTop) * m_lRowHeight - 1, pvGetColumnLeft(lColumn + 1) - lLeft, m_lRowHeight + 2, m_hWnd, 0, App.hInstance, 0)
+        Call SetWindowLong(m_hEdit, GWL_USERDATA, m_lSlot)
+        m_lpOldProc = SetWindowLong(m_hEdit, GWL_WNDPROC, pvGetAddress(AddressOf pvEditProc))
+        Call SendMessage(m_hEdit, WM_SETFONT, m_hFont, 0)
+        Call SetFocusWindow(m_hEdit)
+        If LenB(Text) <> 0 Then
+            Call SendMessage(m_hEdit, EM_SETSEL, Len(Text), Len(Text))
+        Else
+            Call SendMessage(m_hEdit, EM_SETSEL, 0, -1)
+        End If
+    End Sub
+
+    Friend Sub frEndEdit(ByVal bAccept As Boolean)
+        Dim sText           As String
+        Dim lLength         As Long
+
+        If m_hEdit = 0 Or m_bEnding Then
+            Exit Sub
+        End If
+        m_bEnding = True
+        lLength = GetWindowTextLength(m_hEdit)
+        sText = String$(lLength, 0)
+        Call GetWindowText(m_hEdit, StrPtr(sText), lLength + 1)
+        Call SetWindowLong(m_hEdit, GWL_WNDPROC, m_lpOldProc)
+        Call DestroyWindow(m_hEdit)
+        m_hEdit = 0
+        m_bEnding = False
+        If bAccept Then
+            RaiseEvent Edited(m_lRow, m_lEditColumn, sText)
+        End If
+    End Sub
+
+    '--- as with the mouse
+    Public Sub Pick(ByVal lRow As Long)
+        pvSelect lRow
+        RaiseEvent Clicked(lRow)
+    End Sub
+
+    Public Sub Choose(ByVal lRow As Long)
+        pvSelect lRow
+        RaiseEvent Chosen(lRow)
+    End Sub
+
+    '--- with the text box
+    Public Sub ChangeText(ByVal lRow As Long, sText As String)
+        StartEdit lRow, Text:=sText
+        frEndEdit True
+    End Sub
+
+    Public Sub Redraw()
+        Dim uRect           As RECT
+
+        If m_hWnd <> 0 Then
+            uRect.Right = m_lWidth
+            uRect.Bottom = m_lHeight
+            Call InvalidateRect(m_hWnd, uRect, 0)
+        End If
+    End Sub
+
+    '--- drawing
+
+    Private Function pvGetHeaderHeight() As Long
+        If m_lColumns > 1 Then
+            pvGetHeaderHeight = m_lRowHeight + 2
+        End If
+    End Function
+
+    Private Function pvGetVisibleRows() As Long
+        pvGetVisibleRows = (m_lHeight - pvGetHeaderHeight()) \ m_lRowHeight
+        If pvGetVisibleRows < 1 Then
+            pvGetVisibleRows = 1
+        End If
+    End Function
+
+    Private Function pvGetColumnLeft(ByVal lColumn As Long) As Long
+        Dim lIdx            As Long
+
+        If lColumn >= m_lColumns Then
+            pvGetColumnLeft = m_lWidth
+        Else
+            For lIdx = 0 To lColumn - 1
+                pvGetColumnLeft = pvGetColumnLeft + m_aShares(lIdx)
+            Next
+            pvGetColumnLeft = pvGetColumnLeft * m_lWidth \ 1000
+        End If
+    End Function
+
+    Private Sub pvPaint()
+        Dim uPaint          As PAINTSTRUCT
+        Dim hDC             As LongPtr
+        Dim lIdx            As Long
+
+        hDC = BeginPaint(m_hWnd, uPaint)
+        If m_hMemory = 0 And m_lWidth > 0 Then
+            m_hMemory = CreateCompatibleDC(hDC)
+            m_hBitmap = CreateCompatibleBitmap(hDC, m_lWidth, m_lHeight)
+            m_hOldBitmap = SelectObject(m_hMemory, m_hBitmap)
+            Call SetBkMode(m_hMemory, TRANSPARENT)
+        End If
+        If m_hMemory <> 0 Then
+            pvFill 0, 0, m_lWidth, m_lHeight, &HFFFFFF
+            For lIdx = 0 To pvGetVisibleRows()
+                If m_lTop + lIdx <= m_lRows Then
+                    pvDrawRow m_lTop + lIdx, pvGetHeaderHeight() + lIdx * m_lRowHeight
+                End If
+            Next
+            pvDrawHeader
+            Call BitBlt(hDC, 0, 0, m_lWidth, m_lHeight, m_hMemory, 0, 0, SRCCOPY)
+        End If
+        Call EndPaint(m_hWnd, uPaint)
+    End Sub
+
+    Private Sub pvFill(ByVal lLeft As Long, ByVal lTop As Long, ByVal lRight As Long, ByVal lBottom As Long, ByVal clrFill As Long)
+        Dim uRect           As RECT
+        Dim hBrush          As LongPtr
+
+        uRect.Left = lLeft
+        uRect.Top = lTop
+        uRect.Right = lRight
+        uRect.Bottom = lBottom
+        hBrush = CreateSolidBrush(clrFill)
+        Call FillRect(m_hMemory, uRect, hBrush)
+        Call DeleteObject(hBrush)
+    End Sub
+
+    Private Sub pvDrawText(sText As String, ByVal lLeft As Long, ByVal lTop As Long, ByVal lRight As Long, ByVal clrText As Long)
+        Dim uRect           As RECT
+
+        uRect.Left = lLeft
+        uRect.Top = lTop
+        uRect.Right = lRight
+        uRect.Bottom = lTop + m_lRowHeight
+        If lRight > lLeft And LenB(sText) <> 0 Then
+            Call SetTextColor(m_hMemory, clrText)
+            Call ExtTextOut(m_hMemory, lLeft, lTop + 2, ETO_CLIPPED, uRect, StrPtr(sText), IIf(Len(sText) > 500, 500, Len(sText)), 0)
+        End If
+    End Sub
+
+    Private Sub pvDrawHeader()
+        Dim lIdx            As Long
+
+        If m_lColumns > 1 Then
+            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
+            Call SelectObject(m_hMemory, m_hFont)
+            For lIdx = 0 To m_lColumns - 1
+                pvDrawText m_aHeaders(lIdx), pvGetColumnLeft(lIdx) + 4, 1, pvGetColumnLeft(lIdx + 1) - 4, &H505050
+                If lIdx > 0 Then
+                    pvFill pvGetColumnLeft(lIdx) - 1, 0, pvGetColumnLeft(lIdx), m_lHeight, &HDCDCDC
+                End If
+            Next
+        End If
+    End Sub
+
+    Private Sub pvDrawRow(ByVal lRow As Long, ByVal lY As Long)
+        Dim lIdx            As Long
+        Dim lLeft           As Long
+        Dim clrText         As Long
+
+        With m_aRows(lRow)
+            clrText = .Color
+            If lRow = m_lRow Then
+                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus, &HD77800, &HE8E0D8)
+                If m_bFocus Then
+                    clrText = &HFFFFFF
+                End If
+            End If
+            Call SelectObject(m_hMemory, IIf(.IsBold, m_hBold, m_hFont))
+            lLeft = 4 + .Level * LNG_INDENT + IIf(pvHasLevels(), LNG_INDENT, 0)
+            If .State <> 0 Then
+                pvDrawSign lLeft - LNG_INDENT, lY, .State = 2, clrText
+            End If
+            pvDrawText .Texts(0), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
+            For lIdx = 1 To m_lColumns - 1
+                pvDrawText .Texts(lIdx), pvGetColumnLeft(lIdx) + 4, lY, pvGetColumnLeft(lIdx + 1) - 2, clrText
+            Next
+        End With
+    End Sub
+
+    '--- a place for the sign, also in rows without one
+    Private Function pvHasLevels() As Boolean
+        Dim lIdx            As Long
+
+        For lIdx = m_lTop To m_lTop + pvGetVisibleRows()
+            If lIdx <= m_lRows Then
+                If m_aRows(lIdx).State <> 0 Or m_aRows(lIdx).Level > 0 Then
+                    pvHasLevels = True
+                    Exit Function
+                End If
+            End If
+        Next
+    End Function
+
+    '--- a triangle to the right or down
+    Private Sub pvDrawSign(ByVal lLeft As Long, ByVal lY As Long, ByVal bOpen As Boolean, ByVal clrSign As Long)
+        Dim aPoints(0 To 1) As POINTAPI
+        Dim hPen            As LongPtr
+        Dim lIdx            As Long
+
+        hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, clrSign))
+        lY = lY + m_lRowHeight \ 2
+        For lIdx = 0 To 4
+            If bOpen Then
+                aPoints(0).X = lLeft + lIdx
+                aPoints(1).X = lLeft + 9 - lIdx
+                aPoints(0).Y = lY - 2 + lIdx
+                aPoints(1).Y = lY - 2 + lIdx
+            Else
+                aPoints(0).X = lLeft + 2 + lIdx
+                aPoints(1).X = lLeft + 2 + lIdx
+                aPoints(0).Y = lY - 4 + lIdx
+                aPoints(1).Y = lY + 5 - lIdx
+            End If
+            Call Polyline(m_hMemory, aPoints(0), 2)
+        Next
+        Call DeleteObject(SelectObject(m_hMemory, hPen))
+    End Sub
+
+    Private Sub pvFreeBitmap()
+        If m_hMemory <> 0 Then
+            Call SelectObject(m_hMemory, m_hOldBitmap)
+            Call DeleteObject(m_hBitmap)
+            Call DeleteDC(m_hMemory)
+            m_hMemory = 0
+        End If
+    End Sub
+
+    Private Sub pvUpdateScroll()
+        Dim uInfo           As SCROLLINFO
+
+        uInfo.cbSize = LenB(uInfo)
+        uInfo.fMask = SIF_ALL
+        uInfo.nMin = 1
+        uInfo.nPage = pvGetVisibleRows()
+        uInfo.nMax = m_lRows
+        uInfo.nPos = m_lTop
+        Call SetScrollInfo(m_hWnd, SB_VERT, uInfo, 1)
+    End Sub
+
+    Private Sub pvScrollTo(ByVal lTop As Long)
+        If lTop > m_lRows - pvGetVisibleRows() + 1 Then
+            lTop = m_lRows - pvGetVisibleRows() + 1
+        End If
+        If lTop < 1 Then
+            lTop = 1
+        End If
+        If lTop <> m_lTop Then
+            frEndEdit True
+            m_lTop = lTop
+            pvUpdateScroll
+            Redraw
+        End If
+    End Sub
+
+    Private Sub pvShowRow()
+        If m_lRow > 0 Then
+            If m_lRow < m_lTop Then
+                pvScrollTo m_lRow
+            ElseIf m_lRow >= m_lTop + pvGetVisibleRows() Then
+                pvScrollTo m_lRow - pvGetVisibleRows() + 1
+            End If
+        End If
+    End Sub
+
+    Private Sub pvSelect(ByVal lRow As Long)
+        If lRow > m_lRows Then
+            lRow = m_lRows
+        End If
+        If lRow < 1 Then
+            lRow = 1
+        End If
+        If lRow <> m_lRow And m_lRows > 0 Then
+            m_lRow = lRow
+            pvShowRow
+            Redraw
+            RaiseEvent Selected(lRow)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Friend Function frHandleMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, lResult As LongPtr) As Boolean
+        frHandleMessage = True
+        Select Case wMsg
+        Case WM_PAINT
+            pvPaint
+        Case WM_ERASEBKGND
+            lResult = 1
+        Case WM_SIZE
+            m_lWidth = lParam And &HFFFF&
+            m_lHeight = (lParam \ &H10000) And &HFFFF&
+            pvFreeBitmap
+            pvUpdateScroll
+            pvScrollTo m_lTop
+            Redraw
+        Case WM_GETDLGCODE
+            lResult = DLGC_WANTALLKEYS
+        Case WM_SETFOCUS, WM_KILLFOCUS
+            m_bFocus = (wMsg = WM_SETFOCUS)
+            If m_bFocus And m_lRow = 0 And m_lRows > 0 Then
+                m_lRow = 1
+            End If
+            Redraw
+        Case WM_KEYDOWN
+            frHandleMessage = pvHandleKey(CLng(wParam))
+        Case WM_CHAR
+            If wParam >= 32 And m_lRow > 0 Then
+                StartEdit m_lRow, Text:=ChrW$(wParam)
+            End If
+        Case WM_VSCROLL
+            pvHandleScroll CLng(wParam)
+        Case WM_MOUSEWHEEL
+            pvScrollTo m_lTop - pvGetHigh(wParam) \ 40
+        Case WM_NCDESTROY
+            pvFreeBitmap
+            Call DeleteObject(m_hFont)
+            Call DeleteObject(m_hBold)
+            m_hWnd = 0
+            frHandleMessage = False
+        Case Else
+            frHandleMessage = pvHandleMouse(wMsg, lParam)
+        End Select
+    End Function
+
+    Private Function pvHandleKey(ByVal lKey As Long) As Boolean
+        RaiseEvent KeyDown(lKey, IIf(GetKeyState(vbKeyShift) < 0, vbShiftMask, 0) Or IIf(GetKeyState(vbKeyControl) < 0, vbCtrlMask, 0) Or IIf(GetKeyState(vbKeyMenu) < 0, vbAltMask, 0), pvHandleKey)
+        If pvHandleKey Then
+            Exit Function
+        End If
+        pvHandleKey = True
+        Select Case lKey
+        Case vbKeyUp
+            pvSelect m_lRow - 1
+        Case vbKeyDown
+            pvSelect m_lRow + 1
+        Case vbKeyPageUp
+            pvSelect m_lRow - pvGetVisibleRows() + 1
+        Case vbKeyPageDown
+            pvSelect m_lRow + pvGetVisibleRows() - 1
+        Case vbKeyHome
+            pvSelect 1
+        Case vbKeyEnd
+            pvSelect m_lRows
+        Case vbKeyRight
+            If State(m_lRow) = 1 Then
+                Expand m_lRow
+            ElseIf State(m_lRow) = 2 Then
+                pvSelect m_lRow + 1
+            End If
+        Case vbKeyLeft
+            If State(m_lRow) = 2 Then
+                Collapse m_lRow
+            Else
+                pvSelectParent
+            End If
+        Case vbKeyF2
+            StartEdit m_lRow
+        Case vbKeyReturn
+            RaiseEvent Chosen(m_lRow)
+        Case Else
+            pvHandleKey = False
+        End Select
+    End Function
+
+    Private Sub pvSelectParent()
+        Dim lRow            As Long
+
+        lRow = m_lRow - 1
+        Do While lRow > 0
+            If Level(lRow) < Level(m_lRow) Then
+                pvSelect lRow
+                Exit Do
+            End If
+            lRow = lRow - 1
+        Loop
+    End Sub
+
+    Private Sub pvHandleScroll(ByVal lCode As Long)
+        Dim uInfo           As SCROLLINFO
+
+        Select Case lCode And &HFFFF&
+        Case SB_LINEUP
+            pvScrollTo m_lTop - 1
+        Case SB_LINEDOWN
+            pvScrollTo m_lTop + 1
+        Case SB_PAGEUP
+            pvScrollTo m_lTop - pvGetVisibleRows() + 1
+        Case SB_PAGEDOWN
+            pvScrollTo m_lTop + pvGetVisibleRows() - 1
+        Case SB_THUMBTRACK, SB_THUMBPOSITION
+            uInfo.cbSize = LenB(uInfo)
+            uInfo.fMask = SIF_ALL
+            Call GetScrollInfo(m_hWnd, SB_VERT, uInfo)
+            pvScrollTo uInfo.nTrackPos
+        End Select
+    End Sub
+
+    Private Function pvHandleMouse(ByVal wMsg As Long, ByVal lParam As LongPtr) As Boolean
+        Dim lX              As Long
+        Dim lY              As Long
+        Dim lRow            As Long
+
+        pvHandleMouse = True
+        lX = pvGetLow(lParam)
+        lY = pvGetHigh(lParam)
+        If lY >= pvGetHeaderHeight() Then
+            lRow = m_lTop + (lY - pvGetHeaderHeight()) \ m_lRowHeight
+        End If
+        Select Case wMsg
+        Case WM_LBUTTONDOWN, WM_RBUTTONDOWN
+            Call SetFocusWindow(m_hWnd)
+            m_lDrag = pvFindBorder(lX, lY)
+            If m_lDrag > 0 Then
+                Call SetCapture(m_hWnd)
+            ElseIf lRow >= 1 And lRow <= m_lRows Then
+                pvHandleClick lRow, lX, wMsg = WM_LBUTTONDOWN
+            End If
+        Case WM_LBUTTONDBLCLK
+            If lRow >= 1 And lRow <= m_lRows Then
+                If m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
+                    StartEdit lRow
+                Else
+                    RaiseEvent Chosen(lRow)
+                End If
+            End If
+        Case WM_MOUSEMOVE
+            If m_lDrag > 0 Then
+                pvMoveBorder lX
+            End If
+        Case WM_LBUTTONUP
+            If m_lDrag > 0 Then
+                Call ReleaseCapture()
+            End If
+        Case WM_CAPTURECHANGED
+            m_lDrag = 0
+        Case WM_CONTEXTMENU
+            RaiseEvent ContextMenu(m_lRow)
+        Case WM_SETCURSOR
+            pvHandleMouse = pvSetCursor(CLng(lParam))
+        Case Else
+            pvHandleMouse = False
+        End Select
+    End Function
+
+    Private Sub pvHandleClick(ByVal lRow As Long, ByVal lX As Long, ByVal bLeft As Boolean)
+        Dim lSign           As Long
+
+        lSign = 4 + m_aRows(lRow).Level * LNG_INDENT
+        pvSelect lRow
+        If bLeft Then
+            If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + LNG_INDENT Then
+                If m_aRows(lRow).State = 1 Then
+                    Expand lRow
+                Else
+                    Collapse lRow
+                End If
+            Else
+                RaiseEvent Clicked(lRow)
+            End If
+        End If
+    End Sub
+
+    '--- the number of the column to the right, 0 if there is none
+    Private Function pvFindBorder(ByVal lX As Long, ByVal lY As Long) As Long
+        Dim lIdx            As Long
+
+        If lY < pvGetHeaderHeight() Then
+            For lIdx = 1 To m_lColumns - 1
+                If Abs(lX - pvGetColumnLeft(lIdx)) <= 4 Then
+                    pvFindBorder = lIdx
+                End If
+            Next
+        End If
+    End Function
+
+    Private Sub pvMoveBorder(ByVal lX As Long)
+        Dim lShare          As Long
+        Dim lBoth           As Long
+
+        If m_lWidth > 0 Then
+            lShare = (lX - pvGetColumnLeft(m_lDrag - 1)) * 1000 \ m_lWidth
+            lBoth = m_aShares(m_lDrag - 1) + m_aShares(m_lDrag)
+            If lShare > 50 And lShare < lBoth - 50 Then
+                m_aShares(m_lDrag - 1) = lShare
+                m_aShares(m_lDrag) = lBoth - lShare
+                Redraw
+            End If
+        End If
+    End Sub
+
+    Private Function pvSetCursor(ByVal lHit As Long) As Boolean
+        Dim uPoint          As POINTAPI
+
+        If (lHit And &HFFFF&) = 1 Then
+            Call GetCursorPos(uPoint)
+            Call ScreenToClient(m_hWnd, uPoint)
+            If pvFindBorder(uPoint.X, uPoint.Y) > 0 Then
+                Call SetCursor(LoadCursor(0, IDC_SIZEWE))
+                pvSetCursor = True
+            End If
+        End If
+    End Function
+End Class

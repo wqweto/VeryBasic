@@ -41,6 +41,7 @@ End Type
 Private Const STR_USAGE                 As String = "Usage: veb <command> [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
                                                     "  run       Runs a program" & vbCrLf & _
+                                                    "  ide       Opens a program in the IDE" & vbCrLf & _
                                                     "  debug     Runs a program in the debugger" & vbCrLf & _
                                                     "  build     Makes an EXE or a DLL" & vbCrLf & _
                                                     "  repl      Runs statements and declarations while they are entered" & vbCrLf & _
@@ -58,6 +59,7 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "-o sets the name of the new file" & vbCrLf & _
                                                     "debug --window opens the window of the debugger, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
+Private Const STR_IDE                   As String = "ide.exe"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
@@ -136,6 +138,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
+    ElseIf sCommand = "ide" Then
+        If cArgs.Count = 0 Then
+            cArgs.Add vbNullString
+        End If
+        If Not pvStartIde(cArgs.Item(1)) Then
+            pvRunCommand = ucsExtFailed
+        End If
+        Exit Function
     ElseIf sCommand = "new" Then
         bOption = pvTakeOption(cArgs, "--dll")
         If cArgs.Count = 0 Then
@@ -208,6 +218,19 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_COMMAND, "%1", sCommand) & vbCrLf
         pvRunCommand = ucsExtUsage
     End Select
+End Function
+
+'--- it is in the folder of this program. The window does not wait for it
+Private Function pvStartIde(sFile As String) As Boolean
+    Dim sIde            As String
+
+    sIde = App.Path & "\" & STR_IDE
+    If LenB(Dir$(sIde)) = 0 Then
+        WriteErrorOutput Replace(GetErrorText(ucsErrCannotRead), "%1", sIde) & vbCrLf
+        Exit Function
+    End If
+    Shell """" & sIde & """" & IIf(LenB(sFile) <> 0, " """ & sFile & """", vbNullString), vbNormalFocus
+    pvStartIde = True
 End Function
 
 Private Function pvTakeOption(cArgs As Collection, sOption As String) As Boolean

@@ -25,7 +25,10 @@ While the program runs, `pause`, `end` and `quit` are handled at once. `text`, `
 | `close` | File, its text is read from the disk again | |
 | `check` | | List of (`error` or `warning`, file, line, column, text) |
 | `files` | | List of files, those imported too |
-| `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement |
+| `read` | File, also one of the library | Its text |
+| `save` | File, text | |
+| `outline` | File | List of (level, kind, name, line, last line). Kinds are `class`, `type`, `enum`, `procedure`, `get`, `let` and `set`. Members of a class have level 1 |
+| `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement. There are no breakpoints yet |
 | `go` | 0 run, 1 step into, 2 step over, 3 step out; file and line where it stops once | Events `running`, then `stopped` or `ended` |
 | `handler` | | Goes on in the error handler of the program and stops there |
 | `pause` | | Event `stopped` when the program reaches its next statement |

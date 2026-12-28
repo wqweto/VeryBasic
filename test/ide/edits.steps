@@ -1,0 +1,67 @@
+> open edits.veb
+> line 2     Twice = lValue * nothere
+> show errors
+     'nothere' is not declared | edits.veb | 2
+> hover 2 23
+  'nothere' is not declared
+> show tabs
+  > edits.veb *
+> line 2     Twice = lValue * 3
+> show errors
+  nothing
+> key F8
+> show marks
+  9 current
+> goto 10
+> do toggle
+> do run
+> line 2     Twice = lValue * 10
+> goto 7
+> key F5
+> show marks
+  10 break current
+> show notes
+  9: lIdx = 2
+  10: lSum = 10, lIdx = 2
+> line 9     For lIdx = 1 To 2
+> goto 1
+> show calls
+  *  Main | edits.veb | 10
+> show status
+  Breakpoint
+> do clearbreaks
+> key F5
+> show notice
+  Error 13: Type mismatch
+> show status
+  Error 13: Type mismatch
+> show marks
+  13 current
+> show immediate
+   60 
+  
+> goto 14
+> do next
+> show marks
+  14 current
+> button 0
+  no button
+> show immediate
+   60 
+  
+> show status
+  Stopped
+> answer cancel
+> do close
+  asks: Save the changes in edits.veb?
+> show tabs
+  > edits.veb *
+> answer no
+> do close
+  asks: Save the changes in edits.veb?
+> show tabs
+  nothing
+> show files
+   + edits.veb
+   + Console.veb
+   + App.veb

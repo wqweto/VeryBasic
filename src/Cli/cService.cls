@@ -36,9 +36,11 @@ Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hW
 
 Private Const STR_ERR_COMMAND           As String = "Unknown command"
 Private Const STR_ERR_NOT_STOPPED       As String = "The program is not stopped"
+Private Const STR_ERR_NO_PROGRAM        As String = "There is no program"
 Private Const STR_ERR_NO_STATEMENT      As String = "No statement of the current procedure on this line"
 Private Const STR_ERR_NO_FILE           As String = "The file is not part of the program"
 Private Const STR_ERR_NO_CALL           As String = "No such call"
+Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
 '--- the ones that can be handled before the program stops. PAUSING ones need a short pause
 Private Const STR_AT_ONCE               As String = " pause end quit wait "
@@ -64,6 +66,7 @@ Private m_lItems                    As Long
 Private m_aFields()                 As String
 Private m_cAnswer                   As Collection
 Private m_cQueue                    As Collection
+Private m_bCompiled                 As Boolean
 Private m_bGoesOn                   As Boolean
 Private m_bRuns                     As Boolean
 Private m_bWaits                    As Boolean
@@ -127,7 +130,7 @@ Private Sub pvHandleLine(sLine As String)
     Case "wait"
         '--- for tests, what follows is read after the program has stopped
         m_bWaits = pvIsRunning()
-    Case "open", "text", "close", "check", "files", "breaks"
+    Case "open", "text", "close", "check", "files", "read", "save", "outline", "breaks"
         pvHandleFiles
     Case "start", "go", "next", "handler", "pause", "end", "quit"
         pvHandleRun
@@ -143,6 +146,8 @@ End Sub
 '--- files and their errors
 
 Private Sub pvHandleFiles()
+    Dim sText           As String
+
     Select Case m_aFields(1)
     Case "open"
         m_sFile = m_aFields(2)
@@ -159,9 +164,58 @@ Private Sub pvHandleFiles()
         pvAnswerErrors Not pvHasSession()
     Case "files"
         pvAnswerFiles
+    Case "read"
+        If pvReadText(m_aFields(2), sText) Then
+            m_cAnswer.Add sText
+            pvSendLine
+        Else
+            pvSendError Replace(GetErrorText(ucsErrCannotRead), "%1", m_aFields(2))
+        End If
+    Case "save"
+        If WriteSourceFile(m_aFields(2), m_aFields(3)) Then
+            pvSendLine
+        Else
+            pvSendError Replace(STR_ERR_CANNOT_WRITE, "%1", m_aFields(2))
+        End If
+    Case "outline"
+        pvAnswerOutline m_aFields(2)
     Case "breaks"
         pvSetBreakpoints
     End Select
+End Sub
+
+'--- the text in the editor, or that of the file
+Private Function pvReadText(sFile As String, sText As String) As Boolean
+    Dim lIdx            As Long
+
+    lIdx = pvFindText(sFile)
+    If lIdx > 0 Then
+        sText = m_aTexts(lIdx).Text
+        pvReadText = True
+    ElseIf IsLibraryFile(sFile) Then
+        pvReadText = GetLibraryText(Replace(Mid$(sFile, InStrRev(sFile, "\") + 1), ".veb", vbNullString), sText)
+    Else
+        pvReadText = ReadSourceFile(sFile, sText)
+    End If
+End Function
+
+Private Sub pvAnswerOutline(sFile As String)
+    Dim sText           As String
+    Dim aItems()        As UcsOutlineItem
+    Dim lCount          As Long
+    Dim lIdx            As Long
+
+    pvReadText sFile, sText
+    ListOutline sText, aItems, lCount
+    m_cAnswer.Add lCount
+    For lIdx = 1 To lCount
+        m_cAnswer.Add aItems(lIdx).Level
+        m_cAnswer.Add aItems(lIdx).Kind
+        m_cAnswer.Add aItems(lIdx).Name
+        m_cAnswer.Add aItems(lIdx).Line
+        m_cAnswer.Add aItems(lIdx).EndLine
+    Next
+    pvSendLine
 End Sub
 
 Private Sub pvSetText(sFile As String, sText As String)
@@ -191,6 +245,7 @@ End Function
 Private Sub pvRemoveText(sFile As String)
     Dim lIdx            As Long
 
+    m_bCompiled = False
     lIdx = pvFindText(sFile)
     If lIdx > 0 Then
         m_aTexts(lIdx) = m_aTexts(m_lTexts)
@@ -269,6 +324,7 @@ Private Sub pvCompile()
 
     Set oCompiler = New cCompiler
     pvAddTexts oCompiler
+    m_bCompiled = True
     oCompiler.CompileFile m_sFile
     oCompiler.frGetProgram uProgram
     m_aDiagFiles = uProgram.Files
@@ -294,7 +350,9 @@ Private Sub pvAnswerFiles()
             m_cAnswer.Add m_oSession.FileName(lIdx)
         Next
     Else
-        pvCompile
+        If Not m_bCompiled Then
+            pvCompile
+        End If
         m_cAnswer.Add UBound(m_aDiagFiles)
         For lIdx = 1 To UBound(m_aDiagFiles)
             m_cAnswer.Add m_aDiagFiles(lIdx)
@@ -383,6 +441,10 @@ Private Sub pvHandleRun()
         End If
         pvSendLine
     Case "end"
+        If Not pvHasSession() Then
+            pvSendError STR_ERR_NO_PROGRAM
+            Exit Sub
+        End If
         pvSendLine
         If pvIsRunning() Then
             m_oSession.EndProgram
@@ -394,7 +456,7 @@ Private Sub pvHandleRun()
         pvStartProgram
     Case "next"
         If pvIsStopped() Then
-            If m_aFields(2) <> m_oSession.FileName(m_oSession.FrameFile(0)) Then
+            If pvFindSessionFile(m_aFields(2)) <> m_oSession.FrameFile(0) Then
                 pvSendError STR_ERR_NO_STATEMENT
             ElseIf Not m_oSession.SetNextLine(pvGetNumber(3)) Then
                 pvSendError STR_ERR_NO_STATEMENT
@@ -418,12 +480,16 @@ Private Sub pvHandleRun()
     End Select
 End Sub
 
-'--- it stops at the first statement
+'--- it stops at the first statement and has no breakpoints yet
 Private Sub pvStartProgram()
     Dim oOld            As cDebugSession
     Dim sText           As String
     Dim lIdx            As Long
+    Dim lLine           As Long
     Dim lFile           As Long
+    Dim sCondition      As String
+    Dim lHits           As Long
+    Dim sLog            As String
 
     lIdx = pvFindText(m_sFile)
     If lIdx > 0 Then
@@ -444,6 +510,10 @@ Private Sub pvStartProgram()
     m_oSession.StartSession m_sFile, sText, Inline:=(m_aFields(3) = "inline")
     If m_oSession.State = ucsSesStopped And Not oOld Is Nothing Then
         m_oSession.frCopySettings oOld
+        For lIdx = m_oSession.frGetBreakCount() To 1 Step -1
+            m_oSession.frGetBreak lIdx, lLine, lFile, sCondition, lHits, sLog
+            m_oSession.ToggleBreakpoint lLine, File:=lFile
+        Next
         For lIdx = 1 To oOld.WatchCount
             m_oSession.AddWatch 0, oOld.GetWatchText(lIdx), sText
         Next

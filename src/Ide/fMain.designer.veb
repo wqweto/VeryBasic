@@ -1,0 +1,125 @@
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Commands.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+
+Partial Class fMain
+    Private WithEvents mnuTop()         As Menu
+    Private WithEvents mnuItem()        As Menu
+    Private WithEvents picTools         As PictureBox
+    Private WithEvents tabFiles         As TabStrip
+    Private WithEvents tabValues        As TabStrip
+    Private WithEvents tabInfo          As TabStrip
+    Private WithEvents staMain          As StatusBar
+    Private WithEvents tmrText          As Timer
+    Private WithEvents picNotice        As PictureBox
+    Private WithEvents labNotice        As Label
+    Private WithEvents cmdNotice()      As CommandButton
+    Private WithEvents grdFiles         As ListGrid
+    Private WithEvents grdLocals        As ListGrid
+    Private WithEvents grdGlobals       As ListGrid
+    Private WithEvents grdWatches       As ListGrid
+    Private WithEvents grdCalls         As ListGrid
+    Private WithEvents grdErrors        As ListGrid
+    Private WithEvents edtImmediate     As CodeEdit
+
+    Private Sub pvCreateControls()
+        Dim lIdx            As Long
+        Dim vElem           As Variant
+
+        ReDim cmdNotice(0 To 2) As CommandButton
+
+        Caption = "VeryBasic"
+        Font.Name = "Tahoma"
+        Font.Size = 9
+        ScaleMode = vbPixels
+        StartUpPosition = vbStartUpScreen
+        ClientWidth = 1100 * Screen.TwipsPerPixelX
+        ClientHeight = 720 * Screen.TwipsPerPixelY
+        Set picTools = New PictureBox
+        AddControl picTools, "picTools"
+        picTools.BorderStyle = vbBSNone
+        picTools.ScaleMode = vbPixels
+        picTools.AutoRedraw = True
+        picTools.TabStop = False
+        Set tabFiles = New TabStrip
+        AddControl tabFiles, "tabFiles"
+        tabFiles.Font = Font
+        tabFiles.TabStop = False
+        tabFiles.ShowTips = True
+        Set tabValues = New TabStrip
+        AddControl tabValues, "tabValues"
+        tabValues.Font = Font
+        tabValues.TabStop = False
+        For Each vElem In Array("Locals", "Module Variables", "Watches")
+            tabValues.Tabs.Add Caption:=vElem
+        Next
+        Set tabInfo = New TabStrip
+        AddControl tabInfo, "tabInfo"
+        tabInfo.Font = Font
+        tabInfo.TabStop = False
+        For Each vElem In Array("Call Stack", "Immediate", "Errors")
+            tabInfo.Tabs.Add Caption:=vElem
+        Next
+        Set staMain = New StatusBar
+        AddControl staMain, "staMain"
+        staMain.Font = Font
+        staMain.Align = vbAlignNone
+        staMain.Panels.Add Text:=vbNullString
+        staMain.Panels.Add Text:=vbNullString
+        staMain.Panels(1).AutoSize = sbrSpring
+        staMain.Panels(2).Width = 130
+        Set tmrText = New Timer
+        AddControl tmrText, "tmrText"
+        tmrText.Enabled = False
+        tmrText.Interval = 300
+        Set picNotice = New PictureBox
+        AddControl picNotice, "picNotice"
+        picNotice.BorderStyle = vbBSNone
+        picNotice.ScaleMode = vbPixels
+        picNotice.BackColor = &HC8E8FF
+        picNotice.Visible = False
+        Set labNotice = New Label
+        AddControl labNotice, "labNotice", picNotice
+        labNotice.Font = Font
+        labNotice.BackStyle = vbTransparent
+        labNotice.UseMnemonic = False
+        labNotice.Move 8, 6, 100, 16
+        For Each vElem In Array("Continue", "Go to Handler", "Ignore This Error")
+            Set cmdNotice(lIdx) = New CommandButton
+            AddControl cmdNotice(lIdx), "cmdNotice", picNotice, Index:=lIdx
+            cmdNotice(lIdx).Caption = vElem
+            cmdNotice(lIdx).TabStop = False
+            lIdx = lIdx + 1
+        Next
+    End Sub
+
+    '--- windows of the IDE itself, made when the form has its window
+    Private Sub pvCreateWindows()
+        Set grdFiles = New ListGrid
+        grdFiles.Create hWnd, "Files", "1000"
+        Set grdLocals = New ListGrid
+        grdLocals.Create hWnd, "Name|Value|Type", "300|500|200"
+        Set grdGlobals = New ListGrid
+        grdGlobals.Create hWnd, "Name|Value|Type", "300|500|200"
+        Set grdWatches = New ListGrid
+        grdWatches.Create hWnd, "Expression|Value|Type", "300|500|200"
+        Set grdCalls = New ListGrid
+        grdCalls.Create hWnd, "Procedure|File|Line", "500|350|150"
+        Set grdErrors = New ListGrid
+        grdErrors.Create hWnd, "Text|File|Line", "650|200|150"
+        Set edtImmediate = New CodeEdit
+        edtImmediate.Create hWnd, "Consolas", 10
+    End Sub
+
+    Private Sub pvDestroyWindows()
+        grdFiles.Destroy
+        grdLocals.Destroy
+        grdGlobals.Destroy
+        grdWatches.Destroy
+        grdCalls.Destroy
+        grdErrors.Destroy
+        edtImmediate.Destroy
+    End Sub
+End Class

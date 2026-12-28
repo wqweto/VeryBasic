@@ -1,0 +1,1211 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE: files, editors, menus and places of everything.
+' Running the program and its values are in fMainDebug.veb, tests in
+' fMainSteps.veb
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Commands.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "Service.veb"
+Import "fMain.designer.veb"
+Import "fMainDebug.veb"
+Import "fMainSteps.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr) As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvGetTempFolder() As String
+    pvGetTempFolder = String$(1024, 0)
+    pvGetTempFolder = Left$(pvGetTempFolder, GetTempPath(Len(pvGetTempFolder), StrPtr(pvGetTempFolder)))
+End Function
+
+Private Function pvLimit(ByVal lValue As Long, ByVal lMin As Long, ByVal lMax As Long) As Long
+    pvLimit = lValue
+    If pvLimit > lMax Then
+        pvLimit = lMax
+    End If
+    If pvLimit < lMin Then
+        pvLimit = lMin
+    End If
+End Function
+
+Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const STR_APP               As String = "VeryBasic"
+    Private Const STR_SECTION           As String = "Ide"
+    Private Const STR_NEW_TEXT          As String = "Sub Main()" & vbCrLf & "    Console.WriteLine ""Hello""" & vbCrLf & "End Sub" & vbCrLf
+    '--- buttons of the toolbar, a space for a gap
+    Private Const STR_TOOLS             As String = "new open save | undo redo | run break end | into over out | toggle"
+    Private Const LNG_TOOL              As Long = 26
+    Private Const LNG_GAP               As Long = 5
+    Private Const LNG_MAX_RECENT        As Long = 6
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents m_oService       As Service
+    Private WithEvents m_oDocs          As Documents
+    Private m_oDoc                      As Document
+    Private m_oTip                      As Tip
+    Private m_aMenus()                  As String
+    Private m_aCommands()               As UcsCommand
+    '--- where the program starts
+    Private m_sMain                     As String
+    Private m_bTest                     As Boolean
+    Private m_lNew                      As Long
+    Private m_cRecent                   As Collection
+    '--- breakpoints of files that are not open, by file
+    Private m_cBreaks                   As Collection
+    '--- sizes in pixels, the last two are shares in thousandths
+    Private m_lFilesWidth               As Long
+    Private m_lBottomHeight             As Long
+    Private m_lValuesShare              As Long
+    Private m_lDrag                     As Long
+    Private m_lTool                     As Long
+    Private m_bPressed                  As Boolean
+    Private m_bArranging                As Boolean
+    Private m_bLoaded                   As Boolean
+    Private m_cPlaces                   As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get IsTest() As Boolean
+        IsTest = m_bTest
+    End Property
+
+    '--- nothing is kept between runs and the program shares the console
+    Public Property Let IsTest(ByVal bValue As Boolean)
+        m_bTest = bValue
+    End Property
+
+    Public Property Get IsBusy() As Boolean
+        IsBusy = (m_oService.IsBusy Or tmrText.Enabled Or m_eState = ucsSteStarting Or m_eState = ucsSteRunning)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- True if the keys are those of a command
+    Public Function HandleKey(ByVal lKey As Long, ByVal lShift As Long) As Boolean
+        Dim sName           As String
+
+        sName = FindKeyCommand(GetKeyText(lKey, lShift))
+        If LenB(sName) <> 0 Then
+            DoCommand sName
+            HandleKey = True
+        End If
+    End Function
+
+    Public Sub DoCommand(ByVal sName As String)
+        m_oTip.Hide
+        If Not IsReady(sName) Then
+            Exit Sub
+        End If
+        Select Case sName
+        Case "new"
+            pvAddNew
+        Case "open"
+            sName = AskFileName(hWnd, "Open", vbNullString)
+            If LenB(sName) <> 0 Then
+                OpenFile sName
+            End If
+        Case "close"
+            pvCloseDocument m_oDoc
+        Case "save"
+            pvSaveDocument m_oDoc
+        Case "saveas"
+            pvSaveDocument m_oDoc, AskName:=True
+        Case "saveall"
+            pvSaveAll
+        Case "recent1", "recent2", "recent3", "recent4", "recent5", "recent6"
+            OpenFile m_cRecent.Item(CLng(Right$(sName, 1)))
+        Case "exit"
+            Unload Me
+        Case "undo", "redo", "cut", "copy", "paste", "selectall", "comment", "uncomment"
+            pvEditText sName
+        Case "code"
+            pvFocusEditor
+        Case "files"
+            grdFiles.SetFocus
+        Case "nextfile"
+            pvSelectDocument m_oDocs.Item(m_oDocs.IndexOf(m_oDoc) Mod m_oDocs.Count + 1)
+        Case "gotoline"
+            pvAskLine
+        Case "locals", "globals", "watches"
+            pvShowTab tabValues, InStr("locals  globals watches ", sName) \ 8 + 1
+        Case "calls", "immediate", "errors"
+            pvShowTab tabInfo, InStr("calls    immediateerrors   ", sName) \ 9 + 1
+        Case "startfile"
+            pvSetMain m_oDoc.File
+        Case "arguments"
+            AskText "Arguments for the program:", m_sArguments
+        Case "about"
+            AskUser "VeryBasic" & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger.", vbInformation
+        Case Else
+            pvDoDebugCommand sName
+        End Select
+        pvShowTools
+    End Sub
+
+    Public Function IsReady(sName As String) As Boolean
+        Dim bEditor         As Boolean
+
+        bEditor = Not m_oDoc Is Nothing
+        IsReady = True
+        Select Case sName
+        Case "close", "save", "saveas", "code", "gotoline", "toggle", "rule", "selectall", "comment", "uncomment", "copy", "cut", "paste"
+            IsReady = bEditor
+        Case "startfile"
+            IsReady = bEditor And m_eState = ucsSteEdit
+        Case "undo"
+            If bEditor Then
+                IsReady = m_oDoc.Edit.CanUndo
+            Else
+                IsReady = False
+            End If
+        Case "redo"
+            If bEditor Then
+                IsReady = m_oDoc.Edit.CanRedo
+            Else
+                IsReady = False
+            End If
+        Case "nextfile"
+            IsReady = (m_oDocs.Count > 1)
+        Case "run", "into", "over"
+            IsReady = (m_eState = ucsSteStopped Or (m_eState = ucsSteEdit And LenB(m_sMain) <> 0))
+        Case "runto"
+            IsReady = bEditor And (m_eState = ucsSteStopped Or m_eState = ucsSteEdit)
+        Case "restart", "end"
+            IsReady = (m_eState <> ucsSteEdit)
+        Case "break"
+            IsReady = (m_eState = ucsSteRunning)
+        Case "out", "next", "shownext", "stopat", "quickwatch"
+            IsReady = (m_eState = ucsSteStopped)
+        End Select
+    End Function
+
+    '--- a file outside the program becomes the program
+    Public Sub OpenFile(ByVal sFile As String)
+        sFile = GetFullName(sFile)
+        If pvOpenDocument(sFile) Is Nothing Then
+            AskUser "Cannot read " & sFile, vbExclamation
+            Exit Sub
+        End If
+        If Not pvIsProgramFile(sFile) Then
+            If m_eState = ucsSteEdit Then
+                pvSetMain sFile
+            End If
+        End If
+        pvAddRecent sFile
+    End Sub
+
+    Private Sub pvSetMain(sFile As String)
+        m_sMain = sFile
+        m_oService.Post "check", "open", sFile
+        pvSendTexts
+        pvShowTitle
+    End Sub
+
+    Private Function pvIsProgramFile(sFile As String) As Boolean
+        Dim lIdx            As Long
+
+        For lIdx = 1 To grdFiles.RowCount
+            If grdFiles.Level(lIdx) = 0 And StrComp(grdFiles.Tag(lIdx), sFile, vbTextCompare) = 0 Then
+                pvIsProgramFile = True
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- documents
+
+    Private Sub pvAddNew()
+        Dim oDoc            As Document
+
+        Do
+            m_lNew = m_lNew + 1
+        Loop While Not m_oDocs.Find(pvGetTempFolder() & "Program" & m_lNew & ".veb") Is Nothing
+        Set oDoc = m_oDocs.Add(pvGetTempFolder() & "Program" & m_lNew & ".veb")
+        oDoc.IsNew = True
+        pvStartEditor oDoc, STR_NEW_TEXT
+        oDoc.NeedsSending = True
+        pvSelectDocument oDoc
+        If m_eState = ucsSteEdit Then
+            pvSetMain oDoc.File
+        End If
+        oDoc.Edit.GoToPlace 2, 5
+    End Sub
+
+    Private Sub pvStartEditor(oDoc As Document, sText As String)
+        oDoc.Edit.Create hWnd, "Consolas", 10
+        oDoc.Edit.Show False
+        oDoc.Edit.Text = sText
+        oDoc.NeedsSending = False
+        pvFillTabs
+    End Sub
+
+    '--- Nothing if it cannot be read. The line is shown if it is not 0
+    Private Function pvOpenDocument(sFile As String, Optional ByVal Line As Long, Optional ByVal Column As Long = 1) As Document
+        Dim oDoc            As Document
+        Dim aAnswer()       As String
+
+        Set oDoc = m_oDocs.Find(sFile)
+        If oDoc Is Nothing Then
+            aAnswer = m_oService.Ask("read", sFile)
+            If aAnswer(0) <> "ok" Then
+                Exit Function
+            End If
+            Set oDoc = m_oDocs.Add(sFile)
+            pvStartEditor oDoc, aAnswer(1)
+            oDoc.Edit.IsReadOnly = IsLibraryName(sFile)
+            pvRestoreBreaks oDoc
+            pvMarkErrors oDoc
+        End If
+        pvSelectDocument oDoc
+        If Line > 0 Then
+            oDoc.Edit.GoToPlace Line, Column:=Column, Center:=(Line < oDoc.Edit.TopLine Or Line >= oDoc.Edit.TopLine + oDoc.Edit.VisibleLines - 1)
+        End If
+        Set pvOpenDocument = oDoc
+    End Function
+
+    Private Sub pvSelectDocument(ByVal oDoc As Document)
+        Dim oOld            As Document
+
+        Set oOld = m_oDoc
+        Set m_oDoc = oDoc
+        If Not oDoc Is oOld Then
+            pvArrange
+            If Not oDoc Is Nothing Then
+                oDoc.Edit.Show True
+            End If
+            If Not oOld Is Nothing Then
+                oOld.Edit.Show False
+            End If
+        End If
+        If Not oDoc Is Nothing Then
+            If Not tabFiles.SelectedItem Is tabFiles.Tabs(m_oDocs.IndexOf(oDoc)) Then
+                Set tabFiles.SelectedItem = tabFiles.Tabs(m_oDocs.IndexOf(oDoc))
+            End If
+        End If
+        pvFocusEditor
+        pvShowTitle
+        pvShowPlace
+        pvShowTools
+    End Sub
+
+    Private Sub pvFocusEditor()
+        If Not m_oDoc Is Nothing And m_bLoaded Then
+            m_oDoc.Edit.SetFocus
+        End If
+    End Sub
+
+    '--- False if the user has changed their mind
+    Private Function pvSaveDocument(oDoc As Document, Optional ByVal AskName As Boolean) As Boolean
+        Dim sFile           As String
+        Dim sOld            As String
+        Dim aAnswer()       As String
+
+        If oDoc.Edit.IsReadOnly And Not AskName Then
+            pvSaveDocument = True
+            Exit Function
+        End If
+        sOld = oDoc.File
+        sFile = sOld
+        If AskName Or oDoc.IsNew Then
+            sFile = AskFileName(hWnd, "Save As", IIf(oDoc.IsNew, oDoc.Title, sFile), IsSave:=True)
+            If LenB(sFile) = 0 Then
+                Exit Function
+            End If
+            sFile = GetFullName(sFile)
+        End If
+        aAnswer = m_oService.Ask("save", sFile, oDoc.Edit.Text)
+        If aAnswer(0) <> "ok" Then
+            AskUser aAnswer(1), vbExclamation
+            Exit Function
+        End If
+        oDoc.Edit.IsChanged = False
+        oDoc.IsNew = False
+        pvSaveDocument = True
+        If sFile <> sOld Then
+            oDoc.File = sFile
+            oDoc.Edit.IsReadOnly = False
+            m_oService.Post vbNullString, "close", sOld
+            pvAddRecent sFile
+            If m_sMain = sOld And m_eState = ucsSteEdit Then
+                pvSetMain sFile
+            End If
+        End If
+        pvFillTabs
+    End Function
+
+    Private Function pvSaveAll() As Boolean
+        Dim oDoc            As Document
+
+        For Each oDoc In m_oDocs.Items
+            If oDoc.Edit.IsChanged Then
+                If Not pvSaveDocument(oDoc) Then
+                    Exit Function
+                End If
+            End If
+        Next
+        pvSaveAll = True
+    End Function
+
+    '--- False if the user wants to keep the file open
+    Private Function pvCloseDocument(ByVal oDoc As Document) As Boolean
+        Dim lIndex          As Long
+
+        If oDoc.Edit.IsChanged Then
+            Select Case AskUser("Save the changes in " & oDoc.Title & "?", vbYesNoCancel Or vbQuestion)
+            Case vbYes
+                If Not pvSaveDocument(oDoc) Then
+                    Exit Function
+                End If
+            Case vbNo
+            Case Else
+                Exit Function
+            End Select
+        End If
+        pvKeepBreaks oDoc
+        m_oService.Post vbNullString, "close", oDoc.File
+        lIndex = m_oDocs.IndexOf(oDoc)
+        If oDoc Is m_oDoc Then
+            Set m_oDoc = Nothing
+        End If
+        m_oDocs.Remove oDoc
+        pvFillTabs
+        If m_oDoc Is Nothing Then
+            If m_oDocs.Count > 0 Then
+                pvSelectDocument m_oDocs.Item(pvLimit(lIndex, 1, m_oDocs.Count))
+            Else
+                pvSelectDocument Nothing
+            End If
+        End If
+        pvCloseDocument = True
+    End Function
+
+    Private Sub pvFillTabs()
+        Dim oDoc            As Document
+        Dim lIdx            As Long
+        Dim sTitle          As String
+
+        For Each oDoc In m_oDocs.Items
+            lIdx = lIdx + 1
+            sTitle = oDoc.Title & IIf(oDoc.Edit.IsChanged, " *", vbNullString)
+            If lIdx > tabFiles.Tabs.Count Then
+                tabFiles.Tabs.Add Caption:=sTitle
+            ElseIf tabFiles.Tabs(lIdx).Caption <> sTitle Then
+                tabFiles.Tabs(lIdx).Caption = sTitle
+            End If
+            tabFiles.Tabs(lIdx).ToolTipText = oDoc.File
+        Next
+        Do While tabFiles.Tabs.Count > m_oDocs.Count
+            tabFiles.Tabs.Remove tabFiles.Tabs.Count
+        Loop
+    End Sub
+
+    Private Sub pvEditText(sName As String)
+        Dim oEdit           As CodeEdit
+
+        Set oEdit = m_oDoc.Edit
+        If edtImmediate.HasFocus Then
+            Set oEdit = edtImmediate
+        End If
+        Select Case sName
+        Case "undo"
+            oEdit.Undo
+        Case "redo"
+            oEdit.Redo
+        Case "cut"
+            oEdit.Cut
+        Case "copy"
+            oEdit.Copy
+        Case "paste"
+            oEdit.Paste
+        Case "selectall"
+            oEdit.SelectAll
+        Case Else
+            If Not oEdit.IsReadOnly Then
+                oEdit.CommentLines bRemove:=(sName = "uncomment")
+            End If
+        End Select
+    End Sub
+
+    Private Sub pvAskLine()
+        Dim sLine           As String
+
+        sLine = m_oDoc.Edit.Line
+        If AskText("Go to line:", sLine) Then
+            If IsNumeric(sLine) Then
+                m_oDoc.Edit.GoToPlace pvLimit(CLng(sLine), 1, m_oDoc.Edit.LineCount), Center:=True
+            End If
+        End If
+    End Sub
+
+    '--- texts, errors and files of the program
+
+    '--- those that have changed since the last time
+    Private Sub pvSendTexts()
+        Dim oDoc            As Document
+
+        tmrText.Enabled = False
+        For Each oDoc In m_oDocs.Items
+            If oDoc.NeedsSending Then
+                pvSendText oDoc
+            End If
+        Next
+    End Sub
+
+    Private Sub pvSendText(oDoc As Document)
+        oDoc.NeedsSending = False
+        m_oService.Post "check", "text", oDoc.File, oDoc.Edit.Text
+        If m_eState <> ucsSteEdit Then
+            pvSendBreaks oDoc
+            m_oService.Post "stack", "stack"
+        End If
+    End Sub
+
+    Private Sub pvShowErrors(Fields() As String)
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim uRow            As UcsGridRow
+        Dim oDoc            As Document
+        Dim lTop            As Long
+
+        lTop = grdErrors.TopRow
+        grdErrors.Clear
+        If Fields(0) = "ok" Then
+            For lIdx = 0 To CLng(Fields(1)) - 1
+                lField = 2 + lIdx * 5
+                uRow.Texts(0) = Fields(lField + 4)
+                uRow.Texts(1) = GetFileTitle(Fields(lField + 1))
+                uRow.Texts(2) = Fields(lField + 2)
+                uRow.Item = CLng(Fields(lField + 3))
+                uRow.Tag = GetFullName(Fields(lField + 1))
+                uRow.Color = IIf(Fields(lField) = "error", &HC0&, &H606060)
+                grdErrors.Add uRow
+            Next
+        End If
+        grdErrors.TopRow = lTop
+        tabInfo.Tabs(3).Caption = "Errors" & IIf(grdErrors.RowCount > 0, " (" & grdErrors.RowCount & ")", vbNullString)
+        For Each oDoc In m_oDocs.Items
+            pvMarkErrors oDoc
+        Next
+    End Sub
+
+    Private Sub pvMarkErrors(oDoc As Document)
+        Dim lIdx            As Long
+
+        oDoc.Edit.ClearErrors
+        For lIdx = 1 To grdErrors.RowCount
+            If StrComp(grdErrors.Tag(lIdx), oDoc.File, vbTextCompare) = 0 Then
+                oDoc.Edit.SetError CLng(grdErrors.Text(lIdx, Column:=2)), grdErrors.Item(lIdx)
+            End If
+        Next
+    End Sub
+
+    Private Function pvFindError(oDoc As Document, ByVal lLine As Long) As String
+        Dim lIdx            As Long
+
+        For lIdx = 1 To grdErrors.RowCount
+            If StrComp(grdErrors.Tag(lIdx), oDoc.File, vbTextCompare) = 0 And grdErrors.Text(lIdx, Column:=2) = CStr(lLine) Then
+                pvFindError = grdErrors.Text(lIdx)
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- open files of the tree stay open
+    Private Sub pvShowFiles(Fields() As String)
+        Dim cPaths          As Collection
+        Dim lRow            As Long
+        Dim lTop            As Long
+        Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+
+        Set cPaths = grdFiles.GetOpenPaths()
+        lRow = grdFiles.Row
+        lTop = grdFiles.TopRow
+        grdFiles.Clear
+        For lIdx = 2 To 1 + CLng(Fields(1))
+            '--- the library is always there
+            uRow.Tag = GetFullName(Fields(lIdx))
+            uRow.Texts(0) = GetFileTitle(uRow.Tag)
+            uRow.State = 1
+            uRow.Color = IIf(IsLibraryName(uRow.Tag), &H808080, 0)
+            If StrComp(uRow.Tag, m_sMain, vbTextCompare) = 0 Then
+                uRow.IsBold = True
+                grdFiles.Insert 1, uRow
+                uRow.IsBold = False
+            Else
+                grdFiles.Add uRow
+            End If
+        Next
+        grdFiles.OpenPaths cPaths
+        grdFiles.Row = lRow
+        grdFiles.TopRow = lTop
+    End Sub
+
+    '--- classes and procedures of a file, or the members of a class
+    Private Sub pvAddOutline(ByVal lRow As Long)
+        Dim aAnswer()       As String
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim lInsert         As Long
+        Dim uRow            As UcsGridRow
+        Dim bInside         As Boolean
+        Dim sLast           As String
+
+        aAnswer = m_oService.Ask("outline", grdFiles.Tag(lRow))
+        If aAnswer(0) <> "ok" Then
+            Exit Sub
+        End If
+        lInsert = lRow
+        uRow.Level = grdFiles.Level(lRow) + 1
+        uRow.Tag = grdFiles.Tag(lRow)
+        bInside = (uRow.Level = 1)
+        For lIdx = 0 To CLng(aAnswer(1)) - 1
+            lField = 2 + lIdx * 5
+            If uRow.Level = 2 And aAnswer(lField) = "0" Then
+                bInside = (aAnswer(lField + 2) = grdFiles.Text(lRow) And aAnswer(lField + 1) = "class")
+            ElseIf bInside And CLng(aAnswer(lField)) = uRow.Level - 1 And aAnswer(lField + 2) <> sLast Then
+                sLast = aAnswer(lField + 2)
+                uRow.Texts(0) = sLast
+                uRow.Item = CLng(aAnswer(lField + 3))
+                uRow.State = Abs(aAnswer(lField + 1) = "class")
+                uRow.Color = IIf(aAnswer(lField + 1) = "class", &H800000, IIf(aAnswer(lField + 1) = "type" Or aAnswer(lField + 1) = "enum", &H808000, 0))
+                lInsert = lInsert + 1
+                grdFiles.Insert lInsert, uRow
+            End If
+        Next
+    End Sub
+
+    '--- the window
+
+    Private Sub pvCreateMenus()
+        Dim lIdx            As Long
+
+        LoadCommands m_aMenus, m_aCommands
+        ReDim mnuTop(1 To UBound(m_aMenus)) As Menu
+        ReDim mnuItem(1 To UBound(m_aCommands)) As Menu
+        For lIdx = 1 To UBound(m_aMenus)
+            Set mnuTop(lIdx) = New Menu
+            AddControl mnuTop(lIdx), "mnuTop", Index:=lIdx
+            mnuTop(lIdx).Caption = m_aMenus(lIdx)
+        Next
+        For lIdx = 1 To UBound(m_aCommands)
+            Set mnuItem(lIdx) = New Menu
+            AddControl mnuItem(lIdx), "mnuItem", mnuTop(m_aCommands(lIdx).Menu), Index:=lIdx
+            mnuItem(lIdx).Caption = m_aCommands(lIdx).Caption & IIf(LenB(m_aCommands(lIdx).KeyText) <> 0, vbTab & m_aCommands(lIdx).KeyText, vbNullString)
+        Next
+    End Sub
+
+    Private Sub pvArrange()
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim lBottom         As Long
+        Dim lTop            As Long
+        Dim lTabs           As Long
+        Dim lSplit          As Long
+        Dim oGrid           As ListGrid
+
+        If m_bArranging Or grdFiles Is Nothing Or WindowState = vbMinimized Then
+            Exit Sub
+        End If
+        m_bArranging = True
+        lTabs = 24
+        lWidth = ScaleWidth
+        lHeight = ScaleHeight
+        m_lFilesWidth = pvLimit(m_lFilesWidth, 60, lWidth - 200)
+        m_lBottomHeight = pvLimit(m_lBottomHeight, 80, lHeight - 200)
+        m_lValuesShare = pvLimit(m_lValuesShare, 100, 900)
+        picTools.Move 0, 0, lWidth, LNG_TOOL + 4
+        staMain.Move 0, lHeight - 22, lWidth, 22
+        lBottom = lHeight - 22 - m_lBottomHeight
+        lSplit = lWidth * m_lValuesShare \ 1000
+        '--- files and editors
+        lTop = LNG_TOOL + 4
+        grdFiles.Move 0, lTop, m_lFilesWidth, lBottom - lTop - LNG_GAP
+        If picNotice.Visible Then
+            picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, 30
+            pvArrangeNotice
+            lTop = lTop + 30
+        End If
+        tabFiles.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, lTabs
+        lTop = lTop + lTabs
+        If Not m_oDoc Is Nothing Then
+            m_oDoc.Edit.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, lBottom - lTop - LNG_GAP
+        End If
+        '--- values and the rest
+        tabValues.Move 0, lBottom, lSplit, lTabs
+        tabInfo.Move lSplit + LNG_GAP, lBottom, lWidth - lSplit - LNG_GAP, lTabs
+        lTop = lBottom + lTabs
+        For Each oGrid In Array(grdLocals, grdGlobals, grdWatches)
+            oGrid.Move 0, lTop, lSplit, lHeight - 22 - lTop
+        Next
+        For Each oGrid In Array(grdCalls, grdErrors)
+            oGrid.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
+        Next
+        edtImmediate.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - 22 - lTop
+        m_bArranging = False
+    End Sub
+
+    Private Sub pvArrangeNotice()
+        Dim lIdx            As Long
+        Dim lLeft           As Long
+
+        lLeft = picNotice.ScaleWidth
+        For lIdx = 2 To 0 Step -1
+            If cmdNotice(lIdx).Visible Then
+                lLeft = lLeft - 112
+                cmdNotice(lIdx).Move lLeft, 3, 108, 24
+            End If
+        Next
+        labNotice.Width = pvLimit(lLeft - 16, 10, 10000)
+    End Sub
+
+    Private Sub pvShowTab(oTabs As TabStrip, ByVal lIndex As Long)
+        If oTabs.SelectedItem.Index <> lIndex Then
+            Set oTabs.SelectedItem = oTabs.Tabs(lIndex)
+        End If
+        pvShowPanes
+        Select Case oTabs.Tabs(lIndex).Caption
+        Case "Locals"
+            grdLocals.SetFocus
+        Case "Module Variables"
+            grdGlobals.SetFocus
+        Case "Watches"
+            grdWatches.SetFocus
+        Case "Call Stack"
+            grdCalls.SetFocus
+        Case "Immediate"
+            edtImmediate.SetFocus
+        Case Else
+            grdErrors.SetFocus
+        End Select
+    End Sub
+
+    Private Sub pvShowPanes()
+        grdLocals.Show tabValues.SelectedItem.Index = 1
+        grdGlobals.Show tabValues.SelectedItem.Index = 2
+        grdWatches.Show tabValues.SelectedItem.Index = 3
+        grdCalls.Show tabInfo.SelectedItem.Index = 1
+        edtImmediate.Show tabInfo.SelectedItem.Index = 2
+        grdErrors.Show tabInfo.SelectedItem.Index = 3
+    End Sub
+
+    Private Sub pvShowTitle()
+        Dim sTitle          As String
+
+        If LenB(m_sMain) <> 0 Then
+            sTitle = GetFileTitle(m_sMain) & " - "
+        End If
+        sTitle = sTitle & STR_APP
+        Select Case m_eState
+        Case ucsSteStarting, ucsSteRunning
+            sTitle = sTitle & " [running]"
+        Case ucsSteStopped
+            sTitle = sTitle & " [stopped]"
+        End Select
+        If Caption <> sTitle Then
+            Caption = sTitle
+        End If
+    End Sub
+
+    Private Sub pvShowStatus(sText As String)
+        staMain.Panels(1).Text = Replace(sText, vbCrLf, " ")
+    End Sub
+
+    Private Sub pvShowPlace()
+        If m_oDoc Is Nothing Then
+            staMain.Panels(2).Text = vbNullString
+        Else
+            staMain.Panels(2).Text = "Ln " & m_oDoc.Edit.Line & ", Col " & m_oDoc.Edit.Column
+        End If
+    End Sub
+
+    '--- the toolbar
+
+    Private Sub pvShowTools()
+        Dim vElem           As Variant
+        Dim lX              As Long
+        Dim lIdx            As Long
+
+        picTools.Cls
+        lX = 4
+        For Each vElem In Split(STR_TOOLS, " ")
+            If vElem = "|" Then
+                picTools.Line (lX + 4, 5)-(lX + 4, LNG_TOOL - 2), &HC0C0C0
+                lX = lX + 9
+            Else
+                lIdx = lIdx + 1
+                If lIdx = m_lTool And IsReady(CStr(vElem)) Then
+                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), IIf(m_bPressed, &HE0C8A8, &HF8E8D8), BF
+                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), &HD8A060, B
+                End If
+                pvDrawTool CStr(vElem), lX, IsReady(CStr(vElem))
+                lX = lX + LNG_TOOL
+            End If
+        Next
+    End Sub
+
+    Private Sub pvDrawTool(sName As String, ByVal lX As Long, ByVal bReady As Boolean)
+        Dim clrTool         As Long
+        Dim lIdx            As Long
+
+        Select Case sName
+        Case "new", "open", "save"
+            pvDrawSign lX, "Wingdings", Mid$("21<", InStr("new opensave", sName) \ 4 + 1, 1), IIf(bReady, &H604020, &HB0B0B0)
+        Case "run", "break", "end"
+            clrTool = Array(&H309030, &HA05020, &H3030C0)(InStr("run  breakend  ", sName) \ 5)
+            pvDrawSign lX, "Webdings", Mid$("4;<", InStr("run  breakend  ", sName) \ 5 + 1, 1), IIf(bReady, clrTool, &HB0B0B0)
+        Case "toggle"
+            picTools.FillStyle = vbFSSolid
+            picTools.FillColor = IIf(bReady, &H3030C0, &HB0B0B0)
+            picTools.Circle (lX + 13, 15), 6, picTools.FillColor
+            picTools.FillStyle = vbFSTransparent
+        Case "undo", "redo"
+            clrTool = IIf(bReady, &HA05020, &HB0B0B0)
+            picTools.DrawWidth = 2
+            picTools.Line (lX + 7, 12)-(lX + 19, 12), clrTool
+            picTools.Line (lX + IIf(sName = "undo", 19, 7), 12)-(lX + IIf(sName = "undo", 19, 7), 20), clrTool
+            picTools.DrawWidth = 1
+            For lIdx = 0 To 4
+                If sName = "undo" Then
+                    picTools.Line (lX + 5 + lIdx, 12 - lIdx)-(lX + 5 + lIdx, 13 + lIdx), clrTool
+                Else
+                    picTools.Line (lX + 21 - lIdx, 12 - lIdx)-(lX + 21 - lIdx, 13 + lIdx), clrTool
+                End If
+            Next
+        Case "into", "over", "out"
+            pvDrawStep sName, lX, IIf(bReady, &HA05020, &HB0B0B0)
+        End Select
+    End Sub
+
+    Private Sub pvDrawSign(ByVal lX As Long, sFont As String, sSign As String, ByVal clrSign As Long)
+        picTools.Font.Name = sFont
+        picTools.Font.Charset = 2
+        picTools.Font.Size = 12
+        picTools.ForeColor = clrSign
+        picTools.CurrentX = lX + (LNG_TOOL - picTools.TextWidth(sSign)) \ 2
+        picTools.CurrentY = 2 + (LNG_TOOL - picTools.TextHeight(sSign)) \ 2
+        picTools.Print sSign;
+    End Sub
+
+    '--- a statement and an arrow into it, over it or out of it
+    Private Sub pvDrawStep(sName As String, ByVal lX As Long, ByVal clrStep As Long)
+        Dim lIdx            As Long
+        Dim lY              As Long
+
+        picTools.DrawWidth = 2
+        Select Case sName
+        Case "into"
+            picTools.Line (lX + 7, 22)-(lX + 19, 22), clrStep
+            picTools.Line (lX + 13, 7)-(lX + 13, 14), clrStep
+            lY = 18
+        Case "over"
+            picTools.Line (lX + 9, 22)-(lX + 16, 22), clrStep
+            picTools.Line (lX + 5, 15)-(lX + 5, 9), clrStep
+            picTools.Line (lX + 5, 9)-(lX + 19, 9), clrStep
+            picTools.Line (lX + 19, 9)-(lX + 19, 12), clrStep
+            lX = lX + 6
+            lY = 17
+        Case Else
+            picTools.Line (lX + 7, 22)-(lX + 19, 22), clrStep
+            picTools.Line (lX + 13, 11)-(lX + 13, 18), clrStep
+            lY = 7
+        End Select
+        picTools.DrawWidth = 1
+        For lIdx = 0 To 4
+            If sName = "out" Then
+                picTools.Line (lX + 13 - lIdx, lY + lIdx)-(lX + 14 + lIdx, lY + lIdx), clrStep
+            Else
+                picTools.Line (lX + 13 - lIdx, lY - lIdx)-(lX + 14 + lIdx, lY - lIdx), clrStep
+            End If
+        Next
+    End Sub
+
+    Private Function pvFindTool(ByVal lPos As Long, sName As String) As Long
+        Dim vElem           As Variant
+        Dim lX              As Long
+        Dim lIdx            As Long
+
+        lX = 4
+        For Each vElem In Split(STR_TOOLS, " ")
+            If vElem = "|" Then
+                lX = lX + 9
+            Else
+                lIdx = lIdx + 1
+                If lPos >= lX And lPos < lX + LNG_TOOL Then
+                    sName = vElem
+                    pvFindTool = lIdx
+                    Exit For
+                End If
+                lX = lX + LNG_TOOL
+            End If
+        Next
+    End Function
+
+    '--- settings
+
+    Private Sub pvAddRecent(sFile As String)
+        Dim lIdx            As Long
+
+        For lIdx = m_cRecent.Count To 1 Step -1
+            If StrComp(m_cRecent.Item(lIdx), sFile, vbTextCompare) = 0 Then
+                m_cRecent.Remove lIdx
+            End If
+        Next
+        If m_cRecent.Count > 0 Then
+            m_cRecent.Add sFile, Before:=1
+        Else
+            m_cRecent.Add sFile
+        End If
+        If m_cRecent.Count > LNG_MAX_RECENT Then
+            m_cRecent.Remove m_cRecent.Count
+        End If
+    End Sub
+
+    Private Sub pvLoadSettings()
+        Dim aParts()        As String
+        Dim lIdx            As Long
+        Dim sFile           As String
+
+        Set m_cRecent = New Collection
+        If m_bTest Then
+            Exit Sub
+        End If
+        For lIdx = 1 To LNG_MAX_RECENT
+            sFile = GetSetting(STR_APP, STR_SECTION, "File" & lIdx, vbNullString)
+            If LenB(sFile) <> 0 Then
+                m_cRecent.Add sFile
+            End If
+        Next
+        aParts = Split(GetSetting(STR_APP, STR_SECTION, "Window", vbNullString), ",")
+        If UBound(aParts) = 7 Then
+            Move CSng(aParts(0)), CSng(aParts(1)), CSng(aParts(2)), CSng(aParts(3))
+            m_lFilesWidth = aParts(5)
+            m_lBottomHeight = aParts(6)
+            m_lValuesShare = aParts(7)
+            If aParts(4) = "1" Then
+                WindowState = vbMaximized
+            End If
+        End If
+    End Sub
+
+    Private Sub pvSaveSettings()
+        Dim lIdx            As Long
+        Dim lMaximized      As Long
+
+        If m_bTest Then
+            Exit Sub
+        End If
+        For lIdx = 1 To m_cRecent.Count
+            SaveSetting STR_APP, STR_SECTION, "File" & lIdx, m_cRecent.Item(lIdx)
+        Next
+        lMaximized = Abs(WindowState = vbMaximized)
+        If WindowState <> vbNormal Then
+            WindowState = vbNormal
+        End If
+        SaveSetting STR_APP, STR_SECTION, "Window", Join(Array(CLng(Left), CLng(Top), CLng(Width), CLng(Height), lMaximized, m_lFilesWidth, m_lBottomHeight, m_lValuesShare), ",")
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+        pvCreateMenus
+    End Sub
+
+    Private Sub Form_Load()
+        pvCreateWindows
+        Set m_oTip = New Tip
+        m_oTip.Create hWnd
+        pvLoadSettings
+        If Not m_oService.Start() Then
+            AskUser "Cannot start " & GetCompilerPath(), vbCritical
+        End If
+        m_bLoaded = True
+        pvShowWatches
+        pvShowPanes
+        pvArrange
+        pvShowTools
+        pvShowTitle
+        If Not m_bTest Then
+            pvShowStatus "Ready"
+        End If
+    End Sub
+
+    Private Sub Form_Resize()
+        If m_bLoaded Then
+            pvArrange
+            pvShowTools
+        End If
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        Dim oDoc            As Document
+
+        For Each oDoc In m_oDocs.Items
+            If oDoc.Edit.IsChanged Then
+                Select Case AskUser("Save the changes in " & oDoc.Title & "?", vbYesNoCancel Or vbQuestion)
+                Case vbYes
+                    If Not pvSaveDocument(oDoc) Then
+                        Cancel = 1
+                    End If
+                Case vbNo
+                Case Else
+                    Cancel = 1
+                End Select
+                If Cancel <> 0 Then
+                    Exit For
+                End If
+            End If
+        Next
+    End Sub
+
+    Private Sub Form_Unload(Cancel As Integer)
+        pvSaveSettings
+        m_bLoaded = False
+        m_oService.Quit
+        Set m_oDoc = Nothing
+        m_oDocs.Clear
+        m_oTip.Destroy
+        pvDestroyWindows
+    End Sub
+
+    '--- the gaps between the panes can be moved
+    Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        If Button = vbLeftButton Then
+            m_lDrag = pvFindGap(X, Y)
+        End If
+    End Sub
+
+    Private Sub Form_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Select Case IIf(m_lDrag <> 0, m_lDrag, pvFindGap(X, Y))
+        Case 1, 3
+            MousePointer = vbSizeWE
+        Case 2
+            MousePointer = vbSizeNS
+        Case Else
+            MousePointer = vbDefault
+        End Select
+        If m_lDrag <> 0 Then
+            Select Case m_lDrag
+            Case 1
+                m_lFilesWidth = X
+            Case 2
+                m_lBottomHeight = ScaleHeight - 22 - Y
+            Case 3
+                m_lValuesShare = X * 1000 / ScaleWidth
+            End Select
+            pvArrange
+        End If
+    End Sub
+
+    Private Sub Form_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        m_lDrag = 0
+    End Sub
+
+    Private Function pvFindGap(ByVal X As Single, ByVal Y As Single) As Long
+        Dim lBottom         As Long
+
+        lBottom = ScaleHeight - 22 - m_lBottomHeight
+        If Y >= lBottom Then
+            pvFindGap = 3
+        ElseIf Y >= lBottom - LNG_GAP Then
+            pvFindGap = 2
+        Else
+            pvFindGap = 1
+        End If
+    End Function
+
+    '--- what cannot be used now is gray
+    Private Sub mnuTop_Click(Index As Integer)
+        Dim lIdx            As Long
+        Dim sName           As String
+        Dim lRecent         As Long
+
+        For lIdx = 1 To UBound(m_aCommands)
+            If m_aCommands(lIdx).Menu = Index Then
+                sName = m_aCommands(lIdx).Name
+                If Left$(sName, 6) = "recent" Then
+                    lRecent = Val(Mid$(sName, 7))
+                    mnuItem(lIdx).Visible = (lRecent <= m_cRecent.Count And m_cRecent.Count > 0)
+                    If lRecent > 0 And lRecent <= m_cRecent.Count Then
+                        mnuItem(lIdx).Caption = "&" & lRecent & " " & Replace(m_cRecent.Item(lRecent), "&", "&&")
+                    End If
+                ElseIf LenB(sName) <> 0 Then
+                    mnuItem(lIdx).Enabled = IsReady(sName)
+                    If sName = "run" Then
+                        mnuItem(lIdx).Caption = IIf(m_eState = ucsSteStopped, "&Continue", "&Start") & vbTab & "F5"
+                    End If
+                End If
+            End If
+        Next
+    End Sub
+
+    Private Sub mnuItem_Click(Index As Integer)
+        If m_aCommands(Index).Caption <> "-" Then
+            DoCommand m_aCommands(Index).Name
+        End If
+    End Sub
+
+    Private Sub picTools_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Dim lTool           As Long
+        Dim sName           As String
+        Dim lIdx            As Long
+
+        lTool = pvFindTool(X, sName)
+        If lTool <> m_lTool Then
+            m_lTool = lTool
+            m_bPressed = False
+            pvShowTools
+            For lIdx = 1 To UBound(m_aCommands)
+                If m_aCommands(lIdx).Name = sName And lTool > 0 Then
+                    picTools.ToolTipText = Replace(Replace(m_aCommands(lIdx).Caption, "&", vbNullString), "...", vbNullString) & IIf(LenB(m_aCommands(lIdx).KeyText) <> 0, " (" & m_aCommands(lIdx).KeyText & ")", vbNullString)
+                End If
+            Next
+        End If
+    End Sub
+
+    Private Sub picTools_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        m_bPressed = (Button = vbLeftButton)
+        pvShowTools
+    End Sub
+
+    Private Sub picTools_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Dim sName           As String
+
+        If m_bPressed Then
+            m_bPressed = False
+            If pvFindTool(X, sName) = m_lTool And m_lTool > 0 And Y >= 0 And Y < picTools.ScaleHeight Then
+                DoCommand sName
+            End If
+            pvShowTools
+        End If
+    End Sub
+
+    Private Sub tabFiles_Click()
+        If Not tabFiles.SelectedItem Is Nothing And m_bLoaded Then
+            If tabFiles.SelectedItem.Index <= m_oDocs.Count Then
+                If Not m_oDocs.Item(tabFiles.SelectedItem.Index) Is m_oDoc Then
+                    pvSelectDocument m_oDocs.Item(tabFiles.SelectedItem.Index)
+                End If
+            End If
+        End If
+    End Sub
+
+    Private Sub tabFiles_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        If Button = vbMiddleButton And Not m_oDoc Is Nothing Then
+            pvCloseDocument m_oDoc
+        End If
+    End Sub
+
+    Private Sub tabValues_Click()
+        If m_bLoaded Then
+            pvShowPanes
+        End If
+    End Sub
+
+    Private Sub tabInfo_Click()
+        If m_bLoaded Then
+            pvShowPanes
+        End If
+    End Sub
+
+    Private Sub tmrText_Timer()
+        pvSendTexts
+    End Sub
+
+    Private Sub grdFiles_Opening(ByVal Row As Long)
+        pvAddOutline Row
+    End Sub
+
+    Private Sub grdFiles_Clicked(ByVal Row As Long)
+        If grdFiles.Level(Row) > 0 Then
+            pvOpenDocument grdFiles.Tag(Row), Line:=grdFiles.Item(Row)
+        End If
+    End Sub
+
+    Private Sub grdFiles_Chosen(ByVal Row As Long)
+        If Row > 0 Then
+            pvOpenDocument grdFiles.Tag(Row), Line:=grdFiles.Item(Row)
+        End If
+    End Sub
+
+    Private Sub grdErrors_Clicked(ByVal Row As Long)
+        grdErrors_Chosen Row
+    End Sub
+
+    Private Sub grdErrors_Chosen(ByVal Row As Long)
+        If Row > 0 Then
+            pvOpenDocument grdErrors.Tag(Row), Line:=CLng(grdErrors.Text(Row, Column:=2)), Column:=grdErrors.Item(Row)
+        End If
+    End Sub
+
+    '--- a running program gets the text when the caret leaves the line, so names that are not finished do not hurt
+    Private Sub m_oDocs_Change(Doc As Document)
+        m_oTip.Hide
+        pvFillTabs
+        If m_eState = ucsSteEdit Then
+            tmrText.Enabled = False
+            tmrText.Enabled = True
+        End If
+        pvShowTools
+    End Sub
+
+    Private Sub m_oDocs_CaretMove(Doc As Document)
+        If Doc Is m_oDoc Then
+            pvShowPlace
+        End If
+    End Sub
+
+    Private Sub m_oDocs_LineLeft(Doc As Document, ByVal Line As Long)
+        If Doc.NeedsSending And m_eState <> ucsSteEdit Then
+            pvSendText Doc
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Set m_oService = New Service
+        Set m_oDocs = New Documents
+        Set m_cBreaks = New Collection
+        Set m_cPlaces = New Collection
+        Set m_cWatches = New Collection
+        m_lFilesWidth = 210
+        m_lBottomHeight = 220
+        m_lValuesShare = 500
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

@@ -1,0 +1,1021 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part that runs the program: breakpoints,
+' calls, variables, watches and the Immediate pane
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Commands.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "Service.veb"
+Import "fBreakpoint.veb"
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsStateEnum
+    ucsSteEdit
+    ucsSteStarting
+    ucsSteRunning
+    ucsSteStopped
+End Enum
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function SetForegroundWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_MAX_NOTE              As Long = 40
+Private Const LNG_CHANGED               As Long = &H2020D0
+Private Const STR_NO_STATEMENT          As String = "No statement on this line"
+
+Private Type UcsCall
+    Name                As String
+    File                As String
+    Line                As Long
+End Type
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_eState                    As UcsStateEnum
+    '--- what to do after the start, empty to stay at the first statement
+    Private m_sAfterStart               As String
+    Private m_sAfterFile                As String
+    Private m_lAfterLine                As Long
+    Private m_bRestart                  As Boolean
+    Private m_sArguments                As String
+    Private m_aCalls()                  As UcsCall
+    Private m_lCalls                    As Long
+    '--- the one whose variables are seen
+    Private m_lCall                     As Long
+    Private m_lErrorNumber              As Long
+    Private m_cWatches                  As Collection
+    '--- values at the last stop, by the path of the variable
+    Private m_cOldValues                As Collection
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvDoDebugCommand(sName As String)
+        Select Case sName
+        Case "run"
+            pvRun "0"
+        Case "into"
+            pvRun "1"
+        Case "over"
+            pvRun "2"
+        Case "out"
+            pvRun "3"
+        Case "runto"
+            pvRun "0", File:=m_oDoc.File, Line:=m_oDoc.Edit.Line
+        Case "break"
+            m_oService.Post vbNullString, "pause"
+        Case "end", "restart"
+            m_bRestart = (sName = "restart")
+            pvSetState ucsSteRunning
+            m_oService.Post "end", "end"
+        Case "toggle"
+            pvToggleBreak m_oDoc, m_oDoc.Edit.Line
+        Case "rule"
+            pvAskRule m_oDoc, m_oDoc.Edit.Line
+        Case "clearbreaks"
+            pvClearBreaks
+        Case "addwatch"
+            pvAddWatch
+        Case "quickwatch"
+            pvShowQuickWatch
+        Case "stopat"
+            pvStopAtChange
+        Case "next"
+            pvSetNext
+        Case "shownext"
+            pvShowCall 0
+        End Select
+    End Sub
+
+    '--- running
+
+    Private Sub pvRun(sGo As String, Optional File As String, Optional ByVal Line As Long)
+        Dim aAnswer()       As String
+
+        If m_eState = ucsSteStopped Then
+            pvSendTexts
+            m_oService.Post "go", "go", sGo, File, Line
+            pvSetState ucsSteRunning
+        ElseIf m_eState = ucsSteEdit Then
+            If LenB(m_sMain) = 0 Then
+                pvSetMain m_oDoc.File
+            End If
+            pvSendTexts
+            pvSetState ucsSteStarting
+            pvShowStatus "Starting"
+            '--- the program always stops at its first statement
+            m_sAfterStart = IIf(sGo = "0", sGo, vbNullString)
+            m_sAfterFile = File
+            m_lAfterLine = Line
+            Set m_cOldValues = New Collection
+            aAnswer = m_oService.Ask("start", m_sArguments, IIf(m_bTest, "inline", vbNullString))
+            If aAnswer(0) <> "ok" Then
+                pvSetState ucsSteEdit
+                pvShowStatus aAnswer(1)
+                If grdErrors.RowCount > 0 Then
+                    pvShowTab tabInfo, 3
+                    grdErrors_Chosen 1
+                Else
+                    AskUser aAnswer(1), vbExclamation
+                End If
+            End If
+        End If
+    End Sub
+
+    Private Sub pvSetState(ByVal eState As UcsStateEnum)
+        If eState <> m_eState Then
+            m_eState = eState
+            pvShowTitle
+            pvShowTools
+        End If
+    End Sub
+
+    '--- reason, error number, error text, has a handler, calls, texts about changes
+    Private Sub pvHandleStop(Fields() As String)
+        Dim lField          As Long
+        Dim lIdx            As Long
+        Dim sStatus         As String
+
+        lField = pvReadCalls(Fields, 5)
+        If m_eState = ucsSteStarting Then
+            pvSendAllBreaks
+            If LenB(m_sAfterStart) <> 0 Then
+                m_oService.Post "go", "go", m_sAfterStart, m_sAfterFile, m_lAfterLine
+                Exit Sub
+            End If
+        End If
+        pvSetState ucsSteStopped
+        m_lErrorNumber = 0
+        Select Case Fields(1)
+        Case "breakpoint"
+            sStatus = "Breakpoint"
+        Case "error"
+            m_lErrorNumber = CLng(Fields(2))
+            sStatus = "Error " & Fields(2) & ": " & Fields(3)
+        Case "broken"
+            sStatus = "This procedure has errors"
+        Case "pause"
+            sStatus = "Break"
+        Case "change"
+            For lIdx = 1 To CLng(Fields(lField))
+                sStatus = sStatus & IIf(lIdx > 1, ", ", vbNullString) & Fields(lField + lIdx)
+            Next
+        Case Else
+            sStatus = "Stopped"
+        End Select
+        pvShowStatus sStatus
+        pvShowNotice IIf(Fields(1) = "error", sStatus, vbNullString), Fields(4) = "1"
+        pvActivate
+        pvShowCall 0
+    End Sub
+
+    '--- the window of the program is in front now
+    Private Sub pvActivate()
+        If WindowState = vbMinimized Then
+            WindowState = vbNormal
+        End If
+        Call SetForegroundWindow(hWnd)
+    End Sub
+
+    '--- gives the place after them
+    Private Function pvReadCalls(Fields() As String, ByVal lField As Long) As Long
+        Dim lIdx            As Long
+
+        m_lCalls = CLng(Fields(lField))
+        ReDim m_aCalls(0 To m_lCalls) As UcsCall
+        For lIdx = 0 To m_lCalls - 1
+            m_aCalls(lIdx).Name = Fields(lField + 1 + lIdx * 3)
+            m_aCalls(lIdx).File = GetFullName(Fields(lField + 2 + lIdx * 3))
+            m_aCalls(lIdx).Line = CLng(Fields(lField + 3 + lIdx * 3))
+        Next
+        pvReadCalls = lField + 1 + m_lCalls * 3
+    End Function
+
+    Private Sub pvHandleEnd(sText As String)
+        m_lCalls = 0
+        m_lErrorNumber = 0
+        pvSetState ucsSteEdit
+        pvClearPlaces
+        pvShowNotice vbNullString, False
+        grdCalls.Clear
+        grdLocals.Clear
+        grdGlobals.Clear
+        pvShowWatches
+        pvShowStatus sText
+        pvSendTexts
+        If m_bRestart Then
+            m_bRestart = False
+            pvRun "0"
+        End If
+    End Sub
+
+    '--- goes away with an empty text
+    Private Sub pvShowNotice(sText As String, ByVal bHasHandler As Boolean)
+        labNotice.Caption = sText
+        cmdNotice(1).Visible = bHasHandler
+        cmdNotice(2).Visible = bHasHandler
+        If picNotice.Visible <> (LenB(sText) <> 0) Then
+            picNotice.Visible = (LenB(sText) <> 0)
+            pvArrange
+        ElseIf picNotice.Visible Then
+            pvArrangeNotice
+        End If
+    End Sub
+
+    '--- places
+
+    Private Sub pvClearPlaces()
+        Dim oDoc            As Document
+
+        For Each oDoc In m_oDocs.Items
+            oDoc.Edit.ClearMarks ucsMrkCurrent Or ucsMrkCaller
+            oDoc.Edit.ClearNotes
+        Next
+    End Sub
+
+    '--- its place and its variables
+    Private Sub pvShowCall(ByVal lCall As Long)
+        Dim oDoc            As Document
+
+        If lCall >= m_lCalls Then
+            Exit Sub
+        End If
+        m_lCall = lCall
+        pvClearPlaces
+        Set oDoc = pvOpenDocument(m_aCalls(lCall).File, Line:=m_aCalls(lCall).Line)
+        pvShowCalls
+        pvShowValues
+        If Not oDoc Is Nothing Then
+            oDoc.Edit.Mark(m_aCalls(lCall).Line) = oDoc.Edit.Mark(m_aCalls(lCall).Line) Or IIf(lCall = 0, ucsMrkCurrent, ucsMrkCaller)
+            pvShowNotes oDoc
+        End If
+    End Sub
+
+    Private Sub pvShowCalls()
+        Dim lIdx            As Long
+
+        grdCalls.Clear
+        For lIdx = 0 To m_lCalls - 1
+            grdCalls.AddText m_aCalls(lIdx).Name, GetFileTitle(m_aCalls(lIdx).File), CStr(m_aCalls(lIdx).Line), Item:=lIdx
+        Next
+        grdCalls.Row = m_lCall + 1
+    End Sub
+
+    '--- after an edit the calls are at other lines
+    Private Sub pvUpdateCalls(Fields() As String)
+        If Fields(0) = "ok" And m_eState = ucsSteStopped Then
+            Call pvReadCalls(Fields, 1)
+            If m_lCall < m_lCalls Then
+                pvUpdatePlace
+            End If
+        End If
+    End Sub
+
+    Private Sub pvUpdatePlace()
+        Dim oDoc            As Document
+
+        pvClearPlaces
+        pvShowCalls
+        pvShowValues
+        Set oDoc = m_oDocs.Find(m_aCalls(m_lCall).File)
+        If Not oDoc Is Nothing Then
+            oDoc.Edit.Mark(m_aCalls(m_lCall).Line) = oDoc.Edit.Mark(m_aCalls(m_lCall).Line) Or IIf(m_lCall = 0, ucsMrkCurrent, ucsMrkCaller)
+            pvShowNotes oDoc
+        End If
+    End Sub
+
+    '--- values of the variables next to the lines that use them, from the start of the procedure
+    Private Sub pvShowNotes(oDoc As Document)
+        Dim cValues         As Collection
+        Dim lIdx            As Long
+        Dim lStart          As Long
+        Dim aAnswer()       As String
+
+        Set cValues = New Collection
+        For lIdx = 1 To grdLocals.RowCount
+            If grdLocals.Level(lIdx) = 0 And Not ContainsKey(cValues, grdLocals.Text(lIdx)) Then
+                cValues.Add grdLocals.Text(lIdx) & " = " & pvShorten(grdLocals.Text(lIdx, Column:=1)), grdLocals.Text(lIdx)
+            End If
+        Next
+        If cValues.Count = 0 Then
+            Exit Sub
+        End If
+        aAnswer = m_oService.Ask("outline", oDoc.File)
+        For lIdx = 0 To Val(aAnswer(1)) - 1
+            If aAnswer(3 + lIdx * 5) <> "class" And CLng(aAnswer(5 + lIdx * 5)) <= m_aCalls(m_lCall).Line And CLng(aAnswer(6 + lIdx * 5)) >= m_aCalls(m_lCall).Line Then
+                lStart = CLng(aAnswer(5 + lIdx * 5))
+            End If
+        Next
+        If lStart > 0 Then
+            For lIdx = lStart To m_aCalls(m_lCall).Line
+                oDoc.Edit.Note(lIdx) = pvGetNote(oDoc.Edit.LineText(lIdx), cValues)
+            Next
+        End If
+    End Sub
+
+    Private Function pvGetNote(sLine As String, cValues As Collection) As String
+        Dim sText           As String
+        Dim vElem           As Variant
+        Dim cUsed           As Collection
+
+        sText = LTrim$(sLine)
+        If sText Like "Dim *" Or sText Like "Static *" Or sText Like "'*" Then
+            Exit Function
+        End If
+        Set cUsed = New Collection
+        For Each vElem In Array("(", ")", ",", "=", "+", "-", "*", "/", "\", "&", "<", ">", ":", ";", ".", """", "'")
+            sText = Replace(sText, vElem, " " & IIf(vElem = ".", ".", vbNullString))
+        Next
+        For Each vElem In Split(sText, " ")
+            If LenB(vElem) <> 0 And Not ContainsKey(cUsed, CStr(vElem)) Then
+                If ContainsKey(cValues, CStr(vElem)) Then
+                    cUsed.Add vElem, vElem
+                    pvGetNote = pvGetNote & IIf(LenB(pvGetNote) <> 0, ", ", vbNullString) & cValues.Item(vElem)
+                End If
+            End If
+        Next
+    End Function
+
+    Private Function pvShorten(sText As String) As String
+        pvShorten = Replace(Replace(sText, vbCr, " "), vbLf, " ")
+        If Len(pvShorten) > LNG_MAX_NOTE Then
+            pvShorten = Left$(pvShorten, LNG_MAX_NOTE - 3) & "..."
+        End If
+    End Function
+
+    '--- breakpoints
+
+    Private Sub pvToggleBreak(oDoc As Document, ByVal lLine As Long)
+        oDoc.SetBreak lLine, (oDoc.Edit.Mark(lLine) And ucsMrkBreak) = 0
+        pvSendBreaks oDoc
+    End Sub
+
+    Private Sub pvAskRule(oDoc As Document, ByVal lLine As Long)
+        Dim sRule           As String
+
+        sRule = oDoc.Edit.Rule(lLine)
+        If AskRule(Me, lLine, sRule) Then
+            oDoc.SetBreak lLine, True, Rule:=sRule
+            pvSendBreaks oDoc
+        End If
+    End Sub
+
+    Private Sub pvSendBreaks(oDoc As Document)
+        If m_eState <> ucsSteEdit Then
+            pvPostBreaks oDoc.File, oDoc.GetBreaks()
+        End If
+    End Sub
+
+    '--- those of files that are not open too
+    Private Sub pvSendAllBreaks()
+        Dim oDoc            As Document
+        Dim cBreaks         As Collection
+
+        For Each oDoc In m_oDocs.Items
+            pvPostBreaks oDoc.File, oDoc.GetBreaks()
+        Next
+        For Each cBreaks In m_cBreaks
+            pvPostBreaks cBreaks.Item("file"), cBreaks
+        Next
+    End Sub
+
+    Private Sub pvPostBreaks(sFile As String, cBreaks As Collection)
+        Dim cFields         As Collection
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+        Dim vPart           As Variant
+
+        Set cFields = New Collection
+        cFields.Add "breaks"
+        cFields.Add sFile
+        cFields.Add 0
+        For Each vElem In cBreaks
+            If InStr(vElem, vbTab) > 0 Then
+                lIdx = lIdx + 1
+                For Each vPart In Split(vElem, vbTab)
+                    cFields.Add vPart
+                Next
+            End If
+        Next
+        cFields.Add lIdx, After:=2
+        cFields.Remove 4
+        m_oService.PostFields "breaks " & sFile, cFields
+    End Sub
+
+    '--- lines without a statement
+    Private Sub pvRemoveBadBreaks(sFile As String, Fields() As String)
+        Dim oDoc            As Document
+        Dim lIdx            As Long
+
+        Set oDoc = m_oDocs.Find(sFile)
+        If Fields(0) = "ok" And Not oDoc Is Nothing Then
+            For lIdx = 1 To CLng(Fields(1))
+                oDoc.SetBreak CLng(Fields(1 + lIdx)), False
+                pvShowStatus STR_NO_STATEMENT
+            Next
+        End If
+    End Sub
+
+    Private Sub pvClearBreaks()
+        Dim oDoc            As Document
+        Dim vElem           As Variant
+        Dim cBreaks         As Collection
+
+        For Each oDoc In m_oDocs.Items
+            For Each vElem In oDoc.GetBreaks()
+                oDoc.SetBreak CLng(Split(vElem, vbTab)(0)), False
+            Next
+            pvSendBreaks oDoc
+        Next
+        If m_eState <> ucsSteEdit Then
+            For Each cBreaks In m_cBreaks
+                pvPostBreaks cBreaks.Item("file"), New Collection
+            Next
+        End If
+        Set m_cBreaks = New Collection
+    End Sub
+
+    '--- a file that closes keeps its breakpoints
+    Private Sub pvKeepBreaks(oDoc As Document)
+        Dim cBreaks         As Collection
+
+        Set cBreaks = oDoc.GetBreaks()
+        If cBreaks.Count > 0 Then
+            cBreaks.Add oDoc.File, "file"
+            m_cBreaks.Add cBreaks, LCase$(oDoc.File)
+        End If
+    End Sub
+
+    Private Sub pvRestoreBreaks(oDoc As Document)
+        Dim vElem           As Variant
+
+        If ContainsKey(m_cBreaks, LCase$(oDoc.File)) Then
+            For Each vElem In m_cBreaks.Item(LCase$(oDoc.File))
+                If InStr(vElem, vbTab) > 0 Then
+                    oDoc.SetBreak CLng(Split(vElem, vbTab)(0)), True, Rule:=Mid$(vElem, InStr(vElem, vbTab) + 1)
+                End If
+            Next
+            m_cBreaks.Remove LCase$(oDoc.File)
+        End If
+    End Sub
+
+    Private Sub pvSetNext()
+        Dim aAnswer()       As String
+
+        pvSendTexts
+        aAnswer = m_oService.Ask("next", m_oDoc.File, m_oDoc.Edit.Line)
+        If aAnswer(0) <> "ok" Then
+            pvShowStatus aAnswer(1)
+        End If
+    End Sub
+
+    Private Sub pvStopAtChange()
+        Dim sName           As String
+        Dim aAnswer()       As String
+
+        sName = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        If AskText("Stop when this variable changes:", sName) Then
+            aAnswer = m_oService.Ask("stopat", m_lCall, sName)
+            pvShowStatus IIf(aAnswer(0) = "ok", sName & " = ", vbNullString) & aAnswer(1)
+        End If
+    End Sub
+
+    '--- values
+
+    Private Sub pvShowValues()
+        Dim cNew            As Collection
+
+        Set cNew = New Collection
+        pvFillValues grdLocals, m_oService.Ask("locals", m_lCall), cNew
+        pvFillValues grdGlobals, m_oService.Ask("globals"), cNew
+        Set m_cOldValues = cNew
+        pvShowWatches
+    End Sub
+
+    '--- rows that were open stay open. A value that has changed is red
+    Private Sub pvFillValues(oGrid As ListGrid, ByVal vFields As Variant, cNew As Collection)
+        Dim cPaths          As Collection
+        Dim lRow            As Long
+        Dim lTop            As Long
+        Dim lIdx            As Long
+        Dim sPath           As String
+        Dim aFields()       As String
+
+        aFields = vFields
+        Set cPaths = oGrid.GetOpenPaths()
+        lRow = oGrid.Row
+        lTop = oGrid.TopRow
+        oGrid.Clear
+        If aFields(0) = "ok" Then
+            pvAddValues oGrid, 1, 0, aFields, vbNullString, 0
+            oGrid.OpenPaths cPaths
+            oGrid.Row = lRow
+            oGrid.TopRow = lTop
+            For lIdx = 1 To oGrid.RowCount
+                sPath = oGrid.hWnd & vbTab & oGrid.GetPath(lIdx)
+                If Not ContainsKey(cNew, sPath) Then
+                    cNew.Add oGrid.Text(lIdx, Column:=1), sPath
+                End If
+            Next
+        End If
+    End Sub
+
+    '--- number of all, number of those here, then name, type, value and number of each one
+    Private Sub pvAddValues(oGrid As ListGrid, ByVal lRow As Long, ByVal lLevel As Long, aFields() As String, sParent As String, ByVal lFirst As Long)
+        Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+        Dim lCount          As Long
+
+        lCount = CLng(aFields(2))
+        For lIdx = 0 To lCount - 1
+            uRow.Level = lLevel
+            uRow.Texts(0) = aFields(3 + lIdx * 4)
+            uRow.Texts(1) = aFields(5 + lIdx * 4)
+            uRow.Texts(2) = aFields(4 + lIdx * 4)
+            uRow.Item = CLng(aFields(6 + lIdx * 4))
+            uRow.State = Abs(uRow.Item <> 0)
+            uRow.Tag = sParent & IIf(LenB(sParent) <> 0 And Left$(uRow.Texts(0), 1) <> "(", ".", vbNullString) & uRow.Texts(0)
+            uRow.CanEdit = True
+            oGrid.Insert lRow + lIdx, uRow
+            oGrid.Color(lRow + lIdx) = pvGetValueColor(oGrid, lRow + lIdx, uRow.Texts(1))
+        Next
+        If lFirst + lCount < CLng(aFields(1)) Then
+            uRow.Texts(0) = "..."
+            uRow.Texts(1) = CLng(aFields(1)) - lFirst - lCount & " more"
+            uRow.Texts(2) = vbNullString
+            uRow.State = 0
+            uRow.Item = lFirst + lCount
+            uRow.Tag = sParent
+            uRow.CanEdit = False
+            uRow.Color = &H808080
+            oGrid.Insert lRow + lCount, uRow
+        End If
+    End Sub
+
+    Private Function pvGetValueColor(oGrid As ListGrid, ByVal lRow As Long, sValue As String) As Long
+        Dim sPath           As String
+
+        If Not m_cOldValues Is Nothing Then
+            sPath = oGrid.hWnd & vbTab & oGrid.GetPath(lRow)
+            If ContainsKey(m_cOldValues, sPath) Then
+                If m_cOldValues.Item(sPath) <> sValue Then
+                    pvGetValueColor = LNG_CHANGED
+                End If
+            End If
+        End If
+    End Function
+
+    Private Sub pvOpenValue(oGrid As ListGrid, ByVal lRow As Long)
+        Dim aAnswer()       As String
+
+        aAnswer = m_oService.Ask("items", oGrid.Item(lRow), 0)
+        If aAnswer(0) = "ok" Then
+            pvAddValues oGrid, lRow + 1, oGrid.Level(lRow) + 1, aAnswer, oGrid.Tag(lRow), 0
+            If Not m_cOldValues Is Nothing Then
+                pvKeepValues oGrid, m_cOldValues
+            End If
+        Else
+            pvShowStatus aAnswer(1)
+        End If
+    End Sub
+
+    '--- the next items of a long list
+    Private Sub pvShowMore(oGrid As ListGrid, ByVal lRow As Long)
+        Dim lParent         As Long
+        Dim lFirst          As Long
+        Dim aAnswer()       As String
+
+        If oGrid.Text(lRow) = "..." And oGrid.Level(lRow) > 0 Then
+            lParent = lRow - 1
+            Do While oGrid.Level(lParent) >= oGrid.Level(lRow)
+                lParent = lParent - 1
+            Loop
+            lFirst = oGrid.Item(lRow)
+            aAnswer = m_oService.Ask("items", oGrid.Item(lParent), lFirst)
+            If aAnswer(0) = "ok" Then
+                oGrid.Remove lRow
+                pvAddValues oGrid, lRow, oGrid.Level(lParent) + 1, aAnswer, oGrid.Tag(lParent), lFirst
+            End If
+        End If
+    End Sub
+
+    Private Sub pvChangeValue(oGrid As ListGrid, ByVal lRow As Long, sText As String)
+        Dim aAnswer()       As String
+
+        If m_eState = ucsSteStopped And sText <> oGrid.Text(lRow, Column:=1) Then
+            aAnswer = m_oService.Ask("exec", m_lCall, oGrid.Tag(lRow) & " = " & sText)
+            pvShowStatus IIf(aAnswer(0) = "ok", vbNullString, aAnswer(1))
+            pvUpdatePlace
+        End If
+    End Sub
+
+    '--- an expression in a row, the last row is for a new one
+    Private Sub pvShowWatches()
+        Dim vElem           As Variant
+        Dim uRow            As UcsGridRow
+        Dim uEmpty          As UcsGridRow
+        Dim aAnswer()       As String
+        Dim cPaths          As Collection
+        Dim lRow            As Long
+        Dim cNew            As Collection
+
+        Set cPaths = grdWatches.GetOpenPaths()
+        lRow = grdWatches.Row
+        grdWatches.Clear
+        For Each vElem In m_cWatches
+            If m_eState = ucsSteStopped Then
+                aAnswer = m_oService.Ask("watch", m_lCall, vElem)
+            Else
+                aAnswer = Split("error|", "|")
+            End If
+            If aAnswer(0) = "ok" Then
+                pvAddValues grdWatches, grdWatches.RowCount + 1, 0, aAnswer, vbNullString, 0
+            Else
+                uRow = uEmpty
+                uRow.Texts(0) = vElem
+                uRow.Texts(1) = aAnswer(1)
+                uRow.Tag = vElem
+                uRow.CanEdit = True
+                uRow.Color = &H808080
+                grdWatches.Add uRow
+            End If
+        Next
+        grdWatches.OpenPaths cPaths
+        uRow = uEmpty
+        uRow.CanEdit = True
+        grdWatches.Add uRow
+        grdWatches.Row = lRow
+        If m_eState = ucsSteStopped And Not m_cOldValues Is Nothing Then
+            Set cNew = m_cOldValues
+            pvKeepValues grdWatches, cNew
+        End If
+    End Sub
+
+    Private Sub pvKeepValues(oGrid As ListGrid, cValues As Collection)
+        Dim lIdx            As Long
+        Dim sPath           As String
+
+        For lIdx = 1 To oGrid.RowCount
+            sPath = oGrid.hWnd & vbTab & oGrid.GetPath(lIdx)
+            If ContainsKey(cValues, sPath) Then
+                cValues.Remove sPath
+            End If
+            cValues.Add oGrid.Text(lIdx, Column:=1), sPath
+        Next
+    End Sub
+
+    Private Sub pvAddWatch(Optional Text As String)
+        Dim sExpression     As String
+
+        sExpression = Text
+        If LenB(sExpression) = 0 Then
+            If Not m_oDoc Is Nothing Then
+                sExpression = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+            End If
+            If Not AskText("Expression to watch:", sExpression) Then
+                Exit Sub
+            End If
+        End If
+        If LenB(sExpression) <> 0 Then
+            m_cWatches.Add sExpression
+            pvShowWatches
+            pvShowTab tabValues, 3
+        End If
+    End Sub
+
+    Private Sub pvChangeWatch(ByVal lRow As Long, sText As String)
+        Dim lIndex          As Long
+        Dim lIdx            As Long
+
+        For lIdx = 1 To lRow
+            If grdWatches.Level(lIdx) = 0 Then
+                lIndex = lIndex + 1
+            End If
+        Next
+        If lIndex > m_cWatches.Count Then
+            If LenB(Trim$(sText)) <> 0 Then
+                m_cWatches.Add Trim$(sText)
+            End If
+        Else
+            If LenB(Trim$(sText)) <> 0 Then
+                m_cWatches.Add Trim$(sText), After:=lIndex
+            End If
+            m_cWatches.Remove lIndex
+        End If
+        pvShowWatches
+    End Sub
+
+    '--- the selected text, or the name at this place with all before it
+    Private Function pvGetExpression(ByVal lLine As Long, ByVal lColumn As Long) As String
+        Dim lStart          As Long
+        Dim sText           As String
+
+        If m_oDoc.Edit.HasSelection And lLine = m_oDoc.Edit.Line Then
+            pvGetExpression = m_oDoc.Edit.SelectedText
+            If InStr(pvGetExpression, vbCr) = 0 Then
+                Exit Function
+            End If
+        End If
+        pvGetExpression = m_oDoc.Edit.GetWordAt(lLine, lColumn, Start:=lStart)
+        If LenB(pvGetExpression) <> 0 Then
+            sText = Left$(m_oDoc.Edit.LineText(lLine), lStart - 1)
+            Do While Right$(sText, 1) = "."
+                sText = pvCutExpression(Left$(sText, Len(sText) - 1))
+            Loop
+            pvGetExpression = Mid$(m_oDoc.Edit.LineText(lLine), Len(sText) + 1, lStart - 1 - Len(sText)) & pvGetExpression
+        End If
+    End Function
+
+    '--- what is before the last name with its parentheses
+    Private Function pvCutExpression(sText As String) As String
+        Dim lPos            As Long
+        Dim lDepth          As Long
+        Dim sChar           As String
+
+        lPos = Len(sText)
+        Do While lPos > 0
+            sChar = Mid$(sText, lPos, 1)
+            If sChar = ")" Then
+                lDepth = lDepth + 1
+            ElseIf sChar = "(" And lDepth > 0 Then
+                lDepth = lDepth - 1
+            ElseIf lDepth = 0 And Not sChar Like "[A-Za-z0-9_]" Then
+                Exit Do
+            End If
+            lPos = lPos - 1
+        Loop
+        pvCutExpression = Left$(sText, lPos)
+    End Function
+
+    Private Sub pvShowQuickWatch()
+        Dim sName           As String
+        Dim aAnswer()       As String
+
+        sName = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        If LenB(sName) <> 0 Then
+            aAnswer = m_oService.Ask("eval", m_lCall, sName)
+            If AskUser(sName & " = " & aAnswer(1) & vbCrLf & vbCrLf & "Add it to the watches?", vbYesNo) = vbYes Then
+                pvAddWatch Text:=sName
+            End If
+        End If
+    End Sub
+
+    '--- the Immediate pane
+
+    Private Sub pvAddImmediate(ByVal sText As String)
+        Dim lLast           As Long
+
+        lLast = edtImmediate.LineCount
+        If LenB(edtImmediate.LineText(lLast)) <> 0 Then
+            sText = vbCrLf & sText
+        End If
+        edtImmediate.GoToPlace lLast, Column:=Len(edtImmediate.LineText(lLast)) + 1
+        edtImmediate.ReplaceSelection sText
+        lLast = edtImmediate.LineCount
+        edtImmediate.GoToPlace lLast, Column:=Len(edtImmediate.LineText(lLast)) + 1
+    End Sub
+
+    '--- a ? or Print shows a value, anything else is a statement
+    Private Sub pvRunImmediate()
+        Dim sText           As String
+        Dim aAnswer()       As String
+        Dim sResult         As String
+
+        sText = Trim$(edtImmediate.LineText(edtImmediate.Line))
+        If LenB(sText) = 0 Then
+            pvAddImmediate vbCrLf
+            Exit Sub
+        End If
+        If m_eState <> ucsSteStopped Then
+            pvAddImmediate "The program is not stopped" & vbCrLf
+            Exit Sub
+        End If
+        pvSendTexts
+        If Left$(sText, 1) = "?" Or LCase$(sText) Like "print *" Then
+            aAnswer = m_oService.Ask("eval", m_lCall, Trim$(Mid$(sText, IIf(Left$(sText, 1) = "?", 2, 7))))
+            sResult = aAnswer(1) & vbCrLf
+            If aAnswer(0) <> "ok" Then
+                '--- more than one value, or with ; at the end
+                aAnswer = m_oService.Ask("exec", m_lCall, "Debug.Print " & Trim$(Mid$(sText, IIf(Left$(sText, 1) = "?", 2, 7))))
+                sResult = IIf(aAnswer(0) = "ok", vbNullString, aAnswer(1) & vbCrLf)
+            End If
+        Else
+            aAnswer = m_oService.Ask("exec", m_lCall, sText)
+            If LenB(aAnswer(1)) <> 0 Then
+                sResult = aAnswer(1) & vbCrLf
+            End If
+        End If
+        '--- what the statement itself has printed comes first
+        edtImmediate.GoToPlace edtImmediate.LineCount, Column:=Len(edtImmediate.LineText(edtImmediate.LineCount)) + 1
+        If LenB(edtImmediate.LineText(edtImmediate.LineCount)) <> 0 Then
+            edtImmediate.ReplaceSelection vbCrLf
+        End If
+        m_oService.HandleWaiting
+        If LenB(sResult) <> 0 Then
+            pvAddImmediate sResult
+        End If
+        If m_eState = ucsSteStopped Then
+            pvUpdatePlace
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oService_Notify(Fields() As String)
+        Select Case Fields(0)
+        Case "running"
+            pvSetState ucsSteRunning
+            pvClearPlaces
+            pvShowNotice vbNullString, False
+            pvShowStatus "Running"
+        Case "stopped"
+            pvHandleStop Fields
+        Case "ended"
+            pvHandleEnd "The program has ended" & IIf(Fields(1) <> "0", " with exit code " & Fields(1), vbNullString)
+        Case "lost"
+            pvHandleEnd "The program has ended unexpectedly"
+        Case "printed"
+            pvAddImmediate Fields(1)
+        Case "note"
+            pvShowStatus Fields(1)
+        End Select
+    End Sub
+
+    Private Sub m_oService_Answer(ByVal Tag As String, Fields() As String)
+        Select Case Tag
+        Case "check"
+            pvShowErrors Fields
+            m_oService.Post "files", "files"
+        Case "files"
+            pvShowFiles Fields
+        Case "stack"
+            pvUpdateCalls Fields
+        Case "go"
+            If Fields(0) <> "ok" Then
+                pvShowStatus Fields(1)
+                pvSetState ucsSteStopped
+                pvShowCall 0
+            End If
+        Case "end"
+            If Fields(0) <> "ok" Then
+                pvHandleEnd Fields(1)
+            End If
+        Case Else
+            If Left$(Tag, 7) = "breaks " Then
+                pvRemoveBadBreaks Mid$(Tag, 8), Fields
+            ElseIf Fields(0) <> "ok" Then
+                pvShowStatus Fields(1)
+            End If
+        End Select
+    End Sub
+
+    Private Sub m_oService_Lost()
+        pvHandleEnd "The compiler has ended unexpectedly"
+        m_oService.Start
+    End Sub
+
+    Private Sub m_oDocs_MarginClick(Doc As Document, ByVal Line As Long, ByVal IsRight As Boolean)
+        If IsRight Then
+            pvAskRule Doc, Line
+        Else
+            pvToggleBreak Doc, Line
+        End If
+    End Sub
+
+    '--- an error of the line, or a value
+    Private Sub m_oDocs_Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
+        Dim sText           As String
+        Dim sName           As String
+        Dim aAnswer()       As String
+        Dim lX              As Long
+        Dim lY              As Long
+
+        m_oTip.Hide
+        If Line = 0 Then
+            Exit Sub
+        End If
+        sText = pvFindError(Doc, Line)
+        If m_eState = ucsSteStopped Then
+            sName = pvGetExpression(Line, Column)
+            If LenB(sName) <> 0 And Doc.Edit.GetKindAt(Line, Column) = 0 Then
+                aAnswer = m_oService.Ask("watch", m_lCall, sName)
+                If aAnswer(0) = "ok" Then
+                    sText = sName & " = " & aAnswer(5) & IIf(LenB(aAnswer(4)) <> 0, "  (" & aAnswer(4) & ")", vbNullString)
+                End If
+            End If
+        End If
+        If LenB(sText) <> 0 Then
+            Doc.Edit.GetPosition Line, Column, lX, lY
+            m_oTip.Show Doc.Edit.hWnd, lX, lY + Doc.Edit.LineHeight + 4, sText
+        End If
+    End Sub
+
+    Private Sub cmdNotice_Click(Index As Integer)
+        Select Case Index
+        Case 0
+            DoCommand "run"
+        Case 1
+            m_oService.Post "go", "handler"
+            pvSetState ucsSteRunning
+        Case 2
+            m_oService.Post vbNullString, "ignore", m_lErrorNumber
+            DoCommand "run"
+        End Select
+    End Sub
+
+    Private Sub grdCalls_Clicked(ByVal Row As Long)
+        If m_eState = ucsSteStopped Then
+            pvShowCall Row - 1
+        End If
+    End Sub
+
+    Private Sub grdCalls_Chosen(ByVal Row As Long)
+        If m_eState = ucsSteStopped And Row > 0 Then
+            pvShowCall Row - 1
+        End If
+    End Sub
+
+    Private Sub grdLocals_Opening(ByVal Row As Long)
+        pvOpenValue grdLocals, Row
+    End Sub
+
+    Private Sub grdLocals_Chosen(ByVal Row As Long)
+        pvShowMore grdLocals, Row
+    End Sub
+
+    Private Sub grdLocals_Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+        pvChangeValue grdLocals, Row, Text
+    End Sub
+
+    Private Sub grdGlobals_Opening(ByVal Row As Long)
+        pvOpenValue grdGlobals, Row
+    End Sub
+
+    Private Sub grdGlobals_Chosen(ByVal Row As Long)
+        pvShowMore grdGlobals, Row
+    End Sub
+
+    Private Sub grdGlobals_Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+        pvChangeValue grdGlobals, Row, Text
+    End Sub
+
+    Private Sub grdWatches_Opening(ByVal Row As Long)
+        pvOpenValue grdWatches, Row
+    End Sub
+
+    '--- the expression can be changed too
+    Private Sub grdWatches_Chosen(ByVal Row As Long)
+        If grdWatches.Text(Row) = "..." Then
+            pvShowMore grdWatches, Row
+        ElseIf grdWatches.Level(Row) = 0 Then
+            grdWatches.StartEdit Row, Column:=0
+        End If
+    End Sub
+
+    Private Sub grdWatches_Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+        If Column = 0 Then
+            pvChangeWatch Row, Text
+        Else
+            pvChangeValue grdWatches, Row, Text
+        End If
+    End Sub
+
+    Private Sub grdWatches_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        If KeyCode = vbKeyDelete And grdWatches.Row > 0 And grdWatches.Row < grdWatches.RowCount Then
+            If grdWatches.Level(grdWatches.Row) = 0 Then
+                pvChangeWatch grdWatches.Row, vbNullString
+                Handled = True
+            End If
+        End If
+    End Sub
+
+    Private Sub edtImmediate_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        If KeyCode = vbKeyReturn And Shift = 0 Then
+            Handled = True
+            pvRunImmediate
+        End If
+    End Sub
+End Class

@@ -1,0 +1,97 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' When a breakpoint stops, and what it prints instead
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "Dialogs.veb"
+Import "fBreakpoint.designer.veb"
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- a rule is the number of hits, the condition and the text to print with tabs between them
+Public Function AskRule(oOwner As Object, ByVal lLine As Long, sRule As String) As Boolean
+    Dim oForm           As fBreakpoint
+    Dim sAnswer         As String
+
+    If TakeDialogAnswer("Breakpoint in line " & lLine, sAnswer) Then
+        AskRule = (sAnswer <> "cancel")
+        If AskRule Then
+            sRule = Replace(sAnswer, "|", vbTab)
+        End If
+    Else
+        Set oForm = New fBreakpoint
+        AskRule = oForm.frAsk(oOwner, lLine, sRule)
+    End If
+End Function
+
+Class fBreakpoint
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private m_bOk                       As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Function frAsk(oOwner As Object, ByVal lLine As Long, sRule As String) As Boolean
+        Dim aParts()        As String
+
+        aParts = Split(sRule & vbTab & vbTab, vbTab)
+        Caption = "Breakpoint in line " & lLine
+        txtCondition.Text = aParts(1)
+        txtHits.Text = IIf(Val(aParts(0)) > 0, aParts(0), vbNullString)
+        txtLog.Text = aParts(2)
+        Show vbModal, oOwner
+        If m_bOk Then
+            sRule = CLng(Val(txtHits.Text)) & vbTab & Trim$(txtCondition.Text) & vbTab & txtLog.Text
+            frAsk = True
+        End If
+        Unload Me
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        If UnloadMode = vbFormControlMenu Then
+            Cancel = 1
+            Hide
+        End If
+    End Sub
+
+    Private Sub cmdOk_Click()
+        m_bOk = True
+        Hide
+    End Sub
+
+    Private Sub cmdCancel_Click()
+        Hide
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

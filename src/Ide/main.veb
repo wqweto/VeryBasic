@@ -1,0 +1,33 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' IDE with a visual debugger: ide.exe [file]
+'
+'=========================================================================
+Attribute App.Title = "VeryBasic"
+Attribute App.Windowed = True
+Import "std\Forms.veb"
+Import "fMain.veb"
+Import "Steps.veb"
+
+Sub Main()
+    Dim oMain           As fMain
+    Dim sFile           As String
+
+    sFile = Trim$(Replace(Command$, """", vbNullString))
+    Set oMain = New fMain
+    If Left$(sFile, 8) = "--steps " Then
+        oMain.IsTest = True
+        oMain.Show
+        RunSteps oMain, Mid$(sFile, 9)
+    Else
+        oMain.Show
+        If LenB(sFile) <> 0 Then
+            oMain.OpenFile sFile
+        Else
+            oMain.DoCommand "new"
+        End If
+        HandleMessages oMain, UntilIdle:=False
+    End If
+End Sub

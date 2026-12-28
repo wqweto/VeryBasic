@@ -5,6 +5,7 @@ Usage: veb <command> [file]
 
 Commands:
   run       Runs a program
+  ide       Opens a program in the IDE
   debug     Runs a program in the debugger
   build     Makes an EXE or a DLL
   repl      Runs statements and declarations while they are entered

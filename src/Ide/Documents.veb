@@ -1,0 +1,284 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Open files of the IDE, each with its own editor
+'
+'=========================================================================
+Import "CodeEdit.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As String, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- files of the library have no path
+Public Function IsLibraryName(sFile As String) As Boolean
+    IsLibraryName = (LCase$(Left$(sFile, 4)) = "std\")
+End Function
+
+'--- the same file has the same name everywhere in the IDE
+Public Function GetFullName(sFile As String) As String
+    Dim lSize           As Long
+
+    If IsLibraryName(sFile) Then
+        GetFullName = sFile
+    Else
+        GetFullName = String$(1024, 0)
+        lSize = GetFullPathName(sFile, Len(GetFullName), StrPtr(GetFullName), 0)
+        GetFullName = Left$(GetFullName, lSize)
+    End If
+End Function
+
+Public Function GetFileTitle(sFile As String) As String
+    GetFileTitle = Mid$(sFile, InStrRev(sFile, "\") + 1)
+End Function
+
+Public Class Document
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Public File                         As String
+    '--- it has never been saved
+    Public IsNew                        As Boolean
+    '--- the compiler has an older text
+    Public NeedsSending                 As Boolean
+    Public WithEvents Edit              As CodeEdit
+    Private m_oOwner                    As Documents
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Title() As String
+        Title = GetFileTitle(File)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(oOwner As Documents, sFile As String)
+        Set m_oOwner = oOwner
+        File = sFile
+        Set Edit = New CodeEdit
+    End Sub
+
+    Friend Sub frTerminate()
+        Edit.Destroy
+        Set Edit = Nothing
+        Set m_oOwner = Nothing
+    End Sub
+
+    '--- lines with breakpoints, each with its number and Rule after a tab
+    Public Function GetBreaks() As Collection
+        Dim lIdx            As Long
+
+        Set GetBreaks = New Collection
+        For lIdx = 1 To Edit.LineCount
+            If (Edit.Mark(lIdx) And ucsMrkBreak) <> 0 Then
+                GetBreaks.Add lIdx & vbTab & IIf(LenB(Edit.Rule(lIdx)) <> 0, Edit.Rule(lIdx), "0" & vbTab & vbTab)
+            End If
+        Next
+    End Function
+
+    Public Sub SetBreak(ByVal lLine As Long, ByVal bSet As Boolean, Optional Rule As String)
+        Dim lMark           As Long
+
+        lMark = Edit.Mark(lLine) And Not (ucsMrkBreak Or ucsMrkRule)
+        If bSet Then
+            lMark = lMark Or ucsMrkBreak
+            If LenB(Replace(Replace(Rule, vbTab, vbNullString), "0", vbNullString)) <> 0 Then
+                lMark = lMark Or ucsMrkRule
+            End If
+        End If
+        Edit.Rule(lLine) = IIf(bSet, Rule, vbNullString)
+        Edit.Mark(lLine) = lMark
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Edit_Change()
+        NeedsSending = True
+        m_oOwner.frRaiseChange Me
+    End Sub
+
+    Private Sub Edit_CaretMove()
+        m_oOwner.frRaiseCaretMove Me
+    End Sub
+
+    Private Sub Edit_LineLeft(ByVal Line As Long)
+        m_oOwner.frRaiseLineLeft Me, Line
+    End Sub
+
+    Private Sub Edit_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        m_oOwner.frRaiseKeyDown Me, KeyCode, Shift, Handled
+    End Sub
+
+    Private Sub Edit_KeyPress(ByVal KeyAscii As Long, Handled As Boolean)
+        m_oOwner.frRaiseKeyPress Me, KeyAscii, Handled
+    End Sub
+
+    Private Sub Edit_Typed(ByVal KeyAscii As Long)
+        m_oOwner.frRaiseTyped Me, KeyAscii
+    End Sub
+
+    Private Sub Edit_MarginClick(ByVal Line As Long, ByVal IsRight As Boolean)
+        m_oOwner.frRaiseMarginClick Me, Line, IsRight
+    End Sub
+
+    Private Sub Edit_ContextMenu(ByVal X As Long, ByVal Y As Long)
+        m_oOwner.frRaiseContextMenu Me, X, Y
+    End Sub
+
+    Private Sub Edit_Hover(ByVal Line As Long, ByVal Column As Long)
+        m_oOwner.frRaiseHover Me, Line, Column
+    End Sub
+
+    Private Sub Edit_WordClick(ByVal Line As Long, ByVal Column As Long)
+        m_oOwner.frRaiseWordClick Me, Line, Column
+    End Sub
+End Class
+
+'--- all of them and their events
+Public Class Documents
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change(Doc As Document)
+    Public Event CaretMove(Doc As Document)
+    Public Event LineLeft(Doc As Document, ByVal Line As Long)
+    Public Event KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+    Public Event KeyPress(Doc As Document, ByVal KeyAscii As Long, Handled As Boolean)
+    Public Event Typed(Doc As Document, ByVal KeyAscii As Long)
+    Public Event MarginClick(Doc As Document, ByVal Line As Long, ByVal IsRight As Boolean)
+    Public Event ContextMenu(Doc As Document, ByVal X As Long, ByVal Y As Long)
+    Public Event Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
+    Public Event WordClick(Doc As Document, ByVal Line As Long, ByVal Column As Long)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Items() As Collection
+        Set Items = m_cItems
+    End Property
+
+    Public Property Get Count() As Long
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get Item(ByVal lIndex As Long) As Document
+        Attribute Item.VB_UserMemId = 0
+        Set Item = m_cItems.Item(lIndex)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(sFile As String) As Document
+        Set Add = New Document
+        Add.frInit Me, sFile
+        m_cItems.Add Add
+    End Function
+
+    Public Sub Remove(oDoc As Document)
+        m_cItems.Remove IndexOf(oDoc)
+        oDoc.frTerminate
+    End Sub
+
+    Public Sub Clear()
+        Do While m_cItems.Count > 0
+            Remove m_cItems.Item(1)
+        Loop
+    End Sub
+
+    Public Function IndexOf(oDoc As Document) As Long
+        Dim oItem           As Document
+        Dim lIdx            As Long
+
+        For Each oItem In m_cItems
+            lIdx = lIdx + 1
+            If oItem Is oDoc Then
+                IndexOf = lIdx
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- Nothing if it is not open
+    Public Function Find(sFile As String) As Document
+        Dim oItem           As Document
+
+        For Each oItem In m_cItems
+            If StrComp(oItem.File, sFile, vbTextCompare) = 0 Then
+                Set Find = oItem
+                Exit For
+            End If
+        Next
+    End Function
+
+    Friend Sub frRaiseChange(oDoc As Document)
+        RaiseEvent Change(oDoc)
+    End Sub
+
+    Friend Sub frRaiseCaretMove(oDoc As Document)
+        RaiseEvent CaretMove(oDoc)
+    End Sub
+
+    Friend Sub frRaiseLineLeft(oDoc As Document, ByVal lLine As Long)
+        RaiseEvent LineLeft(oDoc, lLine)
+    End Sub
+
+    Friend Sub frRaiseKeyDown(oDoc As Document, ByVal lKey As Long, ByVal lShift As Long, bHandled As Boolean)
+        RaiseEvent KeyDown(oDoc, lKey, lShift, bHandled)
+    End Sub
+
+    Friend Sub frRaiseKeyPress(oDoc As Document, ByVal lKey As Long, bHandled As Boolean)
+        RaiseEvent KeyPress(oDoc, lKey, bHandled)
+    End Sub
+
+    Friend Sub frRaiseTyped(oDoc As Document, ByVal lKey As Long)
+        RaiseEvent Typed(oDoc, lKey)
+    End Sub
+
+    Friend Sub frRaiseMarginClick(oDoc As Document, ByVal lLine As Long, ByVal bRight As Boolean)
+        RaiseEvent MarginClick(oDoc, lLine, bRight)
+    End Sub
+
+    Friend Sub frRaiseContextMenu(oDoc As Document, ByVal lX As Long, ByVal lY As Long)
+        RaiseEvent ContextMenu(oDoc, lX, lY)
+    End Sub
+
+    Friend Sub frRaiseHover(oDoc As Document, ByVal lLine As Long, ByVal lColumn As Long)
+        RaiseEvent Hover(oDoc, lLine, lColumn)
+    End Sub
+
+    Friend Sub frRaiseWordClick(oDoc As Document, ByVal lLine As Long, ByVal lColumn As Long)
+        RaiseEvent WordClick(oDoc, lLine, lColumn)
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class

@@ -1,0 +1,92 @@
+> open values.veb
+> goto 42
+> key F9
+> key F5
+> show calls
+  *  Main | values.veb | 42
+> show locals
+   + oRoot | {cNode} | cNode
+   + aNumbers | (1 To 250) 1 4 9 16 25 36 49 64 81 100 ... | Long()
+     sText | "" | String
+> expand locals 1
+> expand locals 3
+> show locals
+   - oRoot | {cNode} | cNode
+       Name | "root" | String
+     - Child | {cNode} | cNode
+         Name | "child" | String
+         Child | Nothing | cNode
+       + m_uPlace | {X=5, Y=0} | UcsPoint
+     + m_uPlace | {X=4, Y=0} | UcsPoint
+   + aNumbers | (1 To 250) 1 4 9 16 25 36 49 64 81 100 ... | Long()
+     sText | "" | String
+> choose locals 11
+> show globals
+     m_lCount | 2 | Long
+> answer oRoot.Child
+> do addwatch
+  asks: Expression to watch:
+> edit watches 2 m_lCount * 2
+> show watches
+   + oRoot.Child | {cNode} | cNode
+  *  m_lCount * 2 | 4
+     
+> expand watches 1
+> hover 41 28
+  aNumbers = (1 To 250) 1 4 9 16 25 36 49 64 81 100 ...  (Long())
+> hover 42 24
+  oRoot.Child = {cNode}  (cNode)
+> hover 34 3
+  nothing
+> edit locals 2 "changed"
+> show locals
+   - oRoot | {cNode} | cNode
+  *    Name | "changed" | String !
+     - Child | {cNode} | cNode
+         Name | "child" | String
+         Child | Nothing | cNode
+       + m_uPlace | {X=5, Y=0} | UcsPoint
+     + m_uPlace | {X=4, Y=0} | UcsPoint
+   + aNumbers | (1 To 250) 1 4 9 16 25 36 49 64 81 100 ... | Long()
+     sText | "" | String
+> key F8
+> show status
+  Stopped
+> show watches
+   - oRoot.Child | {cNode} | cNode
+       Name | "child" | String
+       Child | Nothing | cNode
+     + m_uPlace | {X=5, Y=0} | UcsPoint
+  *  m_lCount * 2 | 4
+     
+> do immediate
+> type ? sText
+> key Enter
+> type aNumbers(12) = 5
+> key Enter
+> type ? aNumbers(12), nothere
+> key Enter
+> key F8
+> show immediate
+  ? sText
+  child
+  aNumbers(12) = 5
+  ? aNumbers(12), nothere
+  'nothere' is not declared
+  child 5 
+  
+> show status
+  Stopped
+> key F5
+> show status
+  The program has ended
+> show immediate
+  ? sText
+  child
+  aNumbers(12) = 5
+  ? aNumbers(12), nothere
+  'nothere' is not declared
+  child 5 
+  
+> show locals
+  nothing

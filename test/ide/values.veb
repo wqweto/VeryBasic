@@ -1,0 +1,45 @@
+Private Type UcsPoint
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Class cNode
+    Public Name         As String
+    Public Child        As cNode
+    Private m_uPlace    As UcsPoint
+
+    Public Sub Init(sName As String)
+        Name = sName
+        m_uPlace.X = Len(sName)
+    End Sub
+End Class
+
+Private m_lCount        As Long
+
+Private Function MakeNode(sName As String) As cNode
+    Set MakeNode = New cNode
+    MakeNode.Init sName
+    m_lCount = m_lCount + 1
+End Function
+
+Private Sub Fill(aNumbers() As Long)
+    Dim lIdx            As Long
+
+    For lIdx = LBound(aNumbers) To UBound(aNumbers)
+        aNumbers(lIdx) = lIdx * lIdx
+    Next
+End Sub
+
+Sub Main()
+    Dim oRoot           As cNode
+    Dim aNumbers()      As Long
+    Dim sText           As String
+
+    ReDim aNumbers(1 To 250) As Long
+    Set oRoot = MakeNode("root")
+    Set oRoot.Child = MakeNode("child")
+    Fill aNumbers
+    sText = oRoot.Child.Name
+    Debug.Print sText; aNumbers(12)
+    m_lCount = m_lCount + 1
+End Sub

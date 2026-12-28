@@ -1,0 +1,82 @@
+> open values.veb
+> goto 29
+> answer 0|lIdx = 3|
+> do rule
+  asks: Breakpoint in line 29
+> goto 1
+> do toggle
+> goto 30
+> answer 0||line {lIdx}
+> do rule
+  asks: Breakpoint in line 30
+> show marks
+  1 break, 29 rule, 30 rule
+> do run
+> show marks
+  29 rule current, 30 rule
+> show status
+  Breakpoint
+> show notes
+  25: aNumbers = (1 To 250) 1 4 0 0 0 0 0 0 0 0 ...
+  28: lIdx = 3, aNumbers = (1 To 250) 1 4 0 0 0 0 0 0 0 0 ...
+  29: aNumbers = (1 To 250) 1 4 0 0 0 0 0 0 0 0 ..., lIdx = 3
+> margin 30
+> show marks
+  29 rule current
+> show immediate
+  line 1
+  line 2
+  
+> goto 43
+> do runto
+> show status
+  Breakpoint
+> do close
+> show tabs
+  nothing
+> do clearbreaks
+> do run
+> show status
+  The program has ended
+> open values.veb
+> show marks
+  nothing
+> do new
+> show tabs
+  values.veb | > Program1.veb
+> show files
+   + Program1.veb
+   + Console.veb
+   + App.veb
+> type x
+> show errors
+     'xConsole' is not declared | Program1.veb | 2
+> key Ctrl+Tab
+> show place
+  values.veb, Ln 1, Col 1
+> do startfile
+> do restart
+  not possible now
+> key Ctrl+Shift+F8
+> do into
+> answer m_lCount
+> do stopat
+  asks: Stop when this variable changes:
+> do run
+> show status
+  m_lCount changed from 0 to 1 in MakeNode, line 22: m_lCount = m_lCount + 1
+> show marks
+  23 current
+> pick calls 2
+> show marks
+  39 caller
+> do shownext
+> do restart
+> show status
+  m_lCount changed from 0 to 1 in MakeNode, line 22: m_lCount = m_lCount + 1
+> show title
+  values.veb - VeryBasic [stopped]
+> do end
+> show title
+  values.veb - VeryBasic
+  asks: Save the changes in Program1.veb?

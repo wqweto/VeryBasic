@@ -1,0 +1,148 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Messages of the IDE, and tests of it: ide.exe --steps <file> does what the
+' lines of the file tell and shows what the user would see
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "Dialogs.veb"
+Import "fMain.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const PM_REMOVE                 As Long = 1
+Private Const WM_KEYDOWN                As Long = &H100
+Private Const WM_CHAR                   As Long = &H102
+Private Const WM_SYSKEYDOWN             As Long = &H104
+
+Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (lpMsg As MSG) As LongPtr
+Private Declare Function GetFocus Lib "user32" () As LongPtr
+Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long) As Long
+Private Declare Function PeekMessage Lib "user32" Alias "PeekMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long, ByVal wRemoveMsg As Long) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
+
+Private Type MSG
+    hWnd                As LongPtr
+    Message             As Long
+    wParam              As LongPtr
+    lParam              As LongPtr
+    Time                As Long
+    X                   As Long
+    Y                   As Long
+End Type
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- keys of commands work in every pane of the main window. Returns when it is closed, or when there is nothing to do
+Public Sub HandleMessages(oMain As fMain, ByVal UntilIdle As Boolean)
+    Dim uMsg            As MSG
+    Dim sngStart        As Single
+
+    sngStart = Timer
+    Do While Forms.Count > 0
+        If UntilIdle Then
+            If PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) = 0 Then
+                If Not oMain.IsBusy Then
+                    Exit Do
+                ElseIf Abs(Timer - sngStart) > 8 Then
+                    Err.Raise vbObjectError, , "The IDE is still busy"
+                End If
+                Call Sleep(2)
+                uMsg.Message = 0
+            End If
+        ElseIf GetMessage(uMsg, 0, 0, 0) <= 0 Then
+            Exit Do
+        End If
+        If uMsg.Message <> 0 Then
+            If Not pvHandleKey(oMain, uMsg) Then
+                Call TranslateMessage(uMsg)
+                Call DispatchMessage(uMsg)
+            End If
+        End If
+    Loop
+End Sub
+
+Private Function pvHandleKey(oMain As fMain, uMsg As MSG) As Boolean
+    If uMsg.Message = WM_KEYDOWN Or uMsg.Message = WM_SYSKEYDOWN Then
+        pvHandleKey = oMain.HandleKey(uMsg.wParam, IIf(GetKeyState(vbKeyShift) < 0, vbShiftMask, 0) Or IIf(GetKeyState(vbKeyControl) < 0, vbCtrlMask, 0) Or IIf(GetKeyState(vbKeyMenu) < 0, vbAltMask, 0))
+    End If
+End Function
+
+Public Sub RunSteps(oMain As fMain, sFile As String)
+    Dim lFile           As Long
+    Dim sLine           As String
+
+    AddAnswer vbNullString
+    lFile = FreeFile
+    Open sFile For Input As #lFile
+    Do While Not EOF(lFile) And Forms.Count > 0
+        Line Input #lFile, sLine
+        If Left$(sLine, 2) = "> " Then
+            Console.WriteLine sLine
+            pvDoStep oMain, Mid$(sLine, 3)
+            HandleMessages oMain, UntilIdle:=(Left$(sLine, 7) <> "> start")
+        End If
+    Loop
+    Close #lFile
+    If Forms.Count > 0 Then
+        AddAnswer "no"
+        AddAnswer "no"
+        Unload oMain
+    End If
+End Sub
+
+Private Sub pvDoStep(oMain As fMain, sStep As String)
+    Dim sCommand        As String
+    Dim sRest           As String
+    Dim sngStart        As Single
+    Dim lIdx            As Long
+
+    sCommand = Split(sStep & " ", " ")(0)
+    sRest = Mid$(sStep, Len(sCommand) + 2)
+    Select Case sCommand
+    Case "answer"
+        AddAnswer sRest
+    Case "sleep"
+        sngStart = Timer
+        Do While Abs(Timer - sngStart) < Val(sRest)
+            DoEvents
+            Call Sleep(10)
+        Loop
+    Case "type"
+        For lIdx = 1 To Len(sRest)
+            Call SendMessage(GetFocus(), WM_CHAR, AscW(Mid$(sRest, lIdx, 1)), 0)
+        Next
+    Case "key"
+        pvSendKey oMain, sRest
+    Case Else
+        sRest = oMain.DoStep(sCommand, sRest)
+        If LenB(sRest) <> 0 Then
+            Console.WriteLine "  " & Replace(sRest, vbCrLf, vbCrLf & "  ")
+        End If
+    End Select
+End Sub
+
+'--- only a key alone, or a command
+Private Sub pvSendKey(oMain As fMain, sKey As String)
+    Dim lKey            As Long
+    Dim lPos            As Long
+
+    lPos = InStr("Enter Esc   Tab   Down  Up    Left  Right Home  End   Del   Back  ", sKey & " ")
+    If lPos > 0 Then
+        lKey = Array(vbKeyReturn, vbKeyEscape, vbKeyTab, vbKeyDown, vbKeyUp, vbKeyLeft, vbKeyRight, vbKeyHome, vbKeyEnd, vbKeyDelete, vbKeyBack)(lPos \ 6)
+        If Not oMain.HandleKey(lKey, 0) Then
+            Call SendMessage(GetFocus(), WM_KEYDOWN, lKey, 0)
+        End If
+    Else
+        oMain.DoKey sKey
+    End If
+End Sub

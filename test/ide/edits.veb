@@ -1,0 +1,15 @@
+Private Function Twice(ByVal lValue As Long) As Long
+    Twice = lValue * 2
+End Function
+
+Sub Main()
+    Dim lIdx            As Long
+    Dim lSum            As Long
+
+    For lIdx = 1 To 3
+        lSum = lSum + Twice(lIdx)
+    Next
+    Debug.Print lSum
+    lSum = CLng("x" & lSum)
+    Debug.Print "after"
+End Sub

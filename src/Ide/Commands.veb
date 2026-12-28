@@ -1,0 +1,178 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Commands of the IDE with their menus and keys
+'
+'=========================================================================
+
+'=========================================================================
+' Public types
+'=========================================================================
+
+'--- Menu is the number of the top menu
+Public Type UcsCommand
+    Menu                As Long
+    Caption             As String
+    KeyText             As String
+    Name                As String
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- top menus without a dot, items as .caption|keys|name. An * is before keys that the editor handles itself
+Private Const STR_COMMANDS          As String = _
+    "&File" & vbLf & _
+    ".&New|Ctrl+N|new" & vbLf & _
+    ".&Open...|Ctrl+O|open" & vbLf & _
+    ".&Close|Ctrl+F4|close" & vbLf & _
+    ".-" & vbLf & _
+    ".&Save|Ctrl+S|save" & vbLf & _
+    ".Save &As...||saveas" & vbLf & _
+    ".Save A&ll|Ctrl+Shift+S|saveall" & vbLf & _
+    ".-" & vbLf & _
+    ".||recent1" & vbLf & _
+    ".||recent2" & vbLf & _
+    ".||recent3" & vbLf & _
+    ".||recent4" & vbLf & _
+    ".||recent5" & vbLf & _
+    ".||recent6" & vbLf & _
+    ".-||recent" & vbLf & _
+    ".E&xit|*Alt+F4|exit" & vbLf & _
+    "&Edit" & vbLf & _
+    ".&Undo|*Ctrl+Z|undo" & vbLf & _
+    ".&Redo|*Ctrl+Y|redo" & vbLf & _
+    ".-" & vbLf & _
+    ".Cu&t|*Ctrl+X|cut" & vbLf & _
+    ".&Copy|*Ctrl+C|copy" & vbLf & _
+    ".&Paste|*Ctrl+V|paste" & vbLf & _
+    ".Select &All|*Ctrl+A|selectall" & vbLf & _
+    ".-" & vbLf & _
+    ".Co&mment Lines|Ctrl+K|comment" & vbLf & _
+    ".U&ncomment Lines|Ctrl+Shift+K|uncomment" & vbLf & _
+    "&View" & vbLf & _
+    ".&Code|F7|code" & vbLf & _
+    ".&Files|Ctrl+R|files" & vbLf & _
+    ".&Immediate|Ctrl+G|immediate" & vbLf & _
+    ".&Locals||locals" & vbLf & _
+    ".&Module Variables||globals" & vbLf & _
+    ".&Watches||watches" & vbLf & _
+    ".Call &Stack|Ctrl+L|calls" & vbLf & _
+    ".&Errors|Ctrl+E|errors" & vbLf & _
+    ".-" & vbLf & _
+    ".&Go to Line...|Ctrl+Shift+G|gotoline" & vbLf & _
+    ".&Next File|Ctrl+Tab|nextfile" & vbLf & _
+    "&Run" & vbLf & _
+    ".&Start|F5|run" & vbLf & _
+    ".&Break|Ctrl+Break|break" & vbLf & _
+    ".&End||end" & vbLf & _
+    ".&Restart|Shift+F5|restart" & vbLf & _
+    ".-" & vbLf & _
+    ".&Arguments...||arguments" & vbLf & _
+    ".Set as Start &File||startfile" & vbLf & _
+    "&Debug" & vbLf & _
+    ".Step &Into|F8|into" & vbLf & _
+    ".Step &Over|Shift+F8|over" & vbLf & _
+    ".Step O&ut|Ctrl+Shift+F8|out" & vbLf & _
+    ".&Run to Cursor|Ctrl+F8|runto" & vbLf & _
+    ".-" & vbLf & _
+    ".&Toggle Breakpoint|F9|toggle" & vbLf & _
+    ".Breakpoint C&ondition...||rule" & vbLf & _
+    ".&Clear All Breakpoints|Ctrl+Shift+F9|clearbreaks" & vbLf & _
+    ".-" & vbLf & _
+    ".Add &Watch...||addwatch" & vbLf & _
+    ".&Quick Watch|Shift+F9|quickwatch" & vbLf & _
+    ".Stop &When It Changes||stopat" & vbLf & _
+    ".-" & vbLf & _
+    ".Set &Next Statement|Ctrl+F9|next" & vbLf & _
+    ".S&how Next Statement||shownext" & vbLf & _
+    "&Help" & vbLf & _
+    ".&About VeryBasic||about"
+'--- other keys for the same, as in Visual Studio
+Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break"
+
+Private m_aMenus()                  As String
+Private m_aCommands()               As UcsCommand
+Private m_lCommands                 As Long
+Private m_cKeys                     As Collection
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Public Sub LoadCommands(aMenus() As String, aCommands() As UcsCommand)
+    Dim vElem           As Variant
+    Dim aParts()        As String
+    Dim lMenus          As Long
+
+    Set m_cKeys = New Collection
+    m_lCommands = 0
+    ReDim m_aMenus(1 To 20) As String
+    ReDim m_aCommands(1 To 200) As UcsCommand
+    For Each vElem In Split(STR_COMMANDS, vbLf)
+        If Left$(vElem, 1) <> "." Then
+            lMenus = lMenus + 1
+            m_aMenus(lMenus) = vElem
+        Else
+            aParts = Split(Mid$(vElem, 2) & "||", "|")
+            m_lCommands = m_lCommands + 1
+            m_aCommands(m_lCommands).Menu = lMenus
+            m_aCommands(m_lCommands).Caption = aParts(0)
+            m_aCommands(m_lCommands).KeyText = Replace(aParts(1), "*", vbNullString)
+            m_aCommands(m_lCommands).Name = aParts(2)
+            If LenB(aParts(1)) <> 0 And Left$(aParts(1), 1) <> "*" Then
+                m_cKeys.Add aParts(2), aParts(1)
+            End If
+        End If
+    Next
+    For Each vElem In Split(STR_MORE_KEYS, " ")
+        m_cKeys.Add Split(vElem, "=")(1), Split(vElem, "=")(0)
+    Next
+    ReDim Preserve m_aMenus(1 To lMenus) As String
+    ReDim Preserve m_aCommands(1 To m_lCommands) As UcsCommand
+    aMenus = m_aMenus
+    aCommands = m_aCommands
+End Sub
+
+'--- empty if the keys do nothing
+Public Function FindKeyCommand(sKey As String) As String
+    If ContainsKey(m_cKeys, sKey) Then
+        FindKeyCommand = m_cKeys.Item(sKey)
+    End If
+End Function
+
+Public Function ContainsKey(cItems As Collection, sKey As String) As Boolean
+    Dim vElem           As Variant
+
+    On Error GoTo EH
+    vElem = cItems.Item(sKey)
+    ContainsKey = True
+EH:
+End Function
+
+'--- as in the menus, for example Ctrl+Shift+F8
+Public Function GetKeyText(ByVal lKey As Long, ByVal lShift As Long) As String
+    Select Case lKey
+    Case vbKeyF1 To vbKeyF1 + 11
+        GetKeyText = "F" & (lKey - vbKeyF1 + 1)
+    Case 48 To 57, 65 To 90
+        GetKeyText = Chr$(lKey)
+    Case vbKeyTab
+        GetKeyText = "Tab"
+    Case vbKeyPause
+        GetKeyText = "Pause"
+    Case vbKeyCancel
+        GetKeyText = "Cancel"
+    Case vbKeySpace
+        GetKeyText = "Space"
+    Case vbKeyEscape
+        GetKeyText = "Esc"
+    Case vbKeyReturn
+        GetKeyText = "Enter"
+    Case Else
+        Exit Function
+    End Select
+    GetKeyText = IIf((lShift And vbCtrlMask) <> 0, "Ctrl+", vbNullString) & IIf((lShift And vbAltMask) <> 0, "Alt+", vbNullString) & IIf((lShift And vbShiftMask) <> 0, "Shift+", vbNullString) & GetKeyText
+End Function

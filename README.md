@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. An IDE and native code are planned, see [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE can edit and debug programs and is still growing. Native code is planned, see [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -58,6 +58,7 @@ veb build
 |---|---|
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in a window with `--window` |
+| `veb ide [file]` | Opens a program in the IDE, `ide.exe`, where it is edited and debugged |
 | `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
@@ -110,7 +111,7 @@ What is new:
 - `cdecl` callbacks
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
-- forms without an IDE: the code is in `fMain.veb`, and the controls with their properties are in `fMain.designer.veb`, which is ordinary code too
+- forms are ordinary code: `fMain.veb` has the code of a form, and `fMain.designer.veb` its controls with their properties
 - resource files, such as those of VB6 projects, named in `Attribute App.ResFile`. `LoadResString` keeps all Unicode characters
 
 What is different:

@@ -1,0 +1,24 @@
+args: serve values.veb
+self: no
+--- input
+1	outline	values.veb
+2	text	values.veb	Class cOne\r\n    Public Property Get Size() As Long\r\n    End Property\r\n    Public Property Let Size(ByVal lValue As Long)\r\n    End Property\r\nEnd Class\r\nEnum UcsKind\r\n    ucsOne\r\nEnd Enum\r\nSub Main()\r\n    If True Then\r\nEnd Sub\r\n
+3	outline	values.veb
+4	read	values.veb
+5	close	values.veb
+6	files
+7	read	nothere.veb
+8	save	nothere\\file.veb	text
+9	end
+10	quit
+--- output
+1	ok	5	0	type	UcsPoint	1	5	0	class	cNode	7	18	1	procedure	Init	12	17	0	procedure	Main	23	43	0	procedure	AddUp	45	51
+2	ok	1	error	values.veb	11	5	'End If' is missing
+3	ok	5	0	class	cOne	1	6	1	get	Size	2	3	1	let	Size	4	5	0	enum	UcsKind	7	9	0	procedure	Main	10	12
+4	ok	Class cOne\r\n    Public Property Get Size() As Long\r\n    End Property\r\n    Public Property Let Size(ByVal lValue As Long)\r\n    End Property\r\nEnd Class\r\nEnum UcsKind\r\n    ucsOne\r\nEnd Enum\r\nSub Main()\r\n    If True Then\r\nEnd Sub\r\n
+5	ok
+6	ok	3	values.veb	std\\Console.veb	std\\App.veb
+7	error	Cannot read 'nothere.veb'
+8	error	Cannot write the file 'nothere\\file.veb'
+9	error	There is no program
+10	ok

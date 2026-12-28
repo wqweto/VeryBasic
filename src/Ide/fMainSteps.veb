@@ -1,0 +1,166 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part for tests: steps that a user could do and
+' what can be seen after them
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Commands.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "fMainDebug.veb"
+
+Partial Class fMain
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the result is what to show
+    Public Function DoStep(sCommand As String, sRest As String) As String
+        Dim aWords()        As String
+
+        aWords = Split(sRest & "  ", " ")
+        Select Case sCommand
+        Case "open"
+            OpenFile sRest
+        Case "do", "start"
+            If IsReady(aWords(0)) Then
+                DoCommand aWords(0)
+            Else
+                DoStep = "not possible now"
+            End If
+        Case "goto"
+            pvFocusEditor
+            m_oDoc.Edit.GoToPlace CLng(aWords(0)), Column:=IIf(LenB(aWords(1)) <> 0, Val(aWords(1)), 1)
+        Case "line"
+            pvFocusEditor
+            m_oDoc.Edit.ReplaceRange CLng(aWords(0)), 1, CLng(aWords(0)), Len(m_oDoc.Edit.LineText(CLng(aWords(0)))) + 1, Mid$(sRest, Len(aWords(0)) + 2)
+        Case "tab"
+            Set tabFiles.SelectedItem = tabFiles.Tabs(CLng(sRest))
+        Case "margin"
+            m_oDocs_MarginClick m_oDoc, CLng(aWords(0)), LenB(aWords(1)) <> 0
+        Case "hover"
+            m_oDocs_Hover m_oDoc, CLng(aWords(0)), CLng(aWords(1))
+            DoStep = IIf(LenB(m_oTip.Text) <> 0, m_oTip.Text, "nothing")
+        Case "expand"
+            pvGetGrid(aWords(0)).Expand CLng(aWords(1))
+        Case "collapse"
+            pvGetGrid(aWords(0)).Collapse CLng(aWords(1))
+        Case "pick"
+            pvGetGrid(aWords(0)).Pick CLng(aWords(1))
+        Case "choose"
+            pvGetGrid(aWords(0)).Choose CLng(aWords(1))
+        Case "edit"
+            pvGetGrid(aWords(0)).ChangeText CLng(aWords(1)), Mid$(sRest, Len(aWords(0)) + Len(aWords(1)) + 3)
+        Case "button"
+            If picNotice.Visible And cmdNotice(CLng(sRest)).Visible Then
+                cmdNotice_Click CLng(sRest)
+            Else
+                DoStep = "no button"
+            End If
+        Case "show"
+            DoStep = pvGetShown(aWords(0), Val(aWords(1)))
+        Case Else
+            DoStep = "Unknown step " & sCommand
+        End Select
+    End Function
+
+    '--- as in the menus
+    Public Sub DoKey(sKey As String)
+        If LenB(FindKeyCommand(sKey)) <> 0 Then
+            DoCommand FindKeyCommand(sKey)
+        Else
+            Console.WriteLine "  no command"
+        End If
+    End Sub
+
+    Private Function pvGetGrid(sName As String) As ListGrid
+        Select Case sName
+        Case "files"
+            Set pvGetGrid = grdFiles
+        Case "locals"
+            Set pvGetGrid = grdLocals
+        Case "globals"
+            Set pvGetGrid = grdGlobals
+        Case "watches"
+            Set pvGetGrid = grdWatches
+        Case "calls"
+            Set pvGetGrid = grdCalls
+        Case "errors"
+            Set pvGetGrid = grdErrors
+        End Select
+    End Function
+
+    Private Function pvGetShown(sPart As String, ByVal lNumber As Long) As String
+        Dim lIdx            As Long
+
+        Select Case sPart
+        Case "title"
+            pvGetShown = Caption
+        Case "status"
+            pvGetShown = staMain.Panels(1).Text
+        Case "place"
+            pvGetShown = m_oDoc.Title & ", " & staMain.Panels(2).Text
+        Case "tabs"
+            For lIdx = 1 To tabFiles.Tabs.Count
+                pvGetShown = pvGetShown & IIf(lIdx > 1, " | ", vbNullString) & IIf(tabFiles.Tabs(lIdx) Is tabFiles.SelectedItem, "> ", vbNullString) & tabFiles.Tabs(lIdx).Caption
+            Next
+        Case "line"
+            pvGetShown = m_oDoc.Edit.LineText(lNumber)
+        Case "text"
+            pvGetShown = m_oDoc.Edit.Text
+        Case "immediate"
+            pvGetShown = edtImmediate.Text
+        Case "notice"
+            pvGetShown = "none"
+            If picNotice.Visible Then
+                pvGetShown = labNotice.Caption & IIf(cmdNotice(1).Visible, " [handler]", vbNullString)
+            End If
+        Case "marks"
+            pvGetShown = pvGetMarks()
+        Case "notes"
+            For lIdx = 1 To m_oDoc.Edit.LineCount
+                If LenB(m_oDoc.Edit.Note(lIdx)) <> 0 Then
+                    pvGetShown = pvGetShown & IIf(LenB(pvGetShown) <> 0, vbCrLf, vbNullString) & lIdx & ": " & m_oDoc.Edit.Note(lIdx)
+                End If
+            Next
+        Case Else
+            pvGetShown = pvGetRows(pvGetGrid(sPart))
+        End Select
+        If LenB(pvGetShown) = 0 Then
+            pvGetShown = "nothing"
+        End If
+    End Function
+
+    Private Function pvGetMarks() As String
+        Dim lIdx            As Long
+        Dim lMark           As Long
+
+        For lIdx = 1 To m_oDoc.Edit.LineCount
+            lMark = m_oDoc.Edit.Mark(lIdx)
+            If lMark <> 0 Then
+                pvGetMarks = pvGetMarks & IIf(LenB(pvGetMarks) <> 0, ", ", vbNullString) & lIdx & IIf((lMark And ucsMrkRule) <> 0, " rule", IIf((lMark And ucsMrkBreak) <> 0, " break", vbNullString)) & IIf((lMark And ucsMrkCurrent) <> 0, " current", vbNullString) & IIf((lMark And ucsMrkCaller) <> 0, " caller", vbNullString)
+            End If
+        Next
+    End Function
+
+    Private Function pvGetRows(oGrid As ListGrid) As String
+        Dim lIdx            As Long
+        Dim lColumn         As Long
+        Dim sRow            As String
+
+        For lIdx = 1 To oGrid.RowCount
+            sRow = Space$(2 * oGrid.Level(lIdx)) & Mid$("  + - ", oGrid.State(lIdx) * 2 + 1, 2) & oGrid.Text(lIdx)
+            For lColumn = 1 To 2
+                If LenB(oGrid.Text(lIdx, Column:=lColumn)) <> 0 Then
+                    sRow = sRow & " | " & oGrid.Text(lIdx, Column:=lColumn)
+                End If
+            Next
+            pvGetRows = pvGetRows & IIf(lIdx > 1, vbCrLf, vbNullString) & IIf(lIdx = oGrid.Row, "*", " ") & sRow & IIf(oGrid.Color(lIdx) = &H2020D0, " !", vbNullString)
+        Next
+    End Function
+End Class

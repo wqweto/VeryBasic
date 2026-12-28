@@ -53,10 +53,14 @@ foreach ($oItem in $aProjects) {
     }
 }
 
+Write-Host 'Compile src\Ide\main.veb'
+$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'ide.exe')`"" $sRoot -Timeout 60
+if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
+
 if (-not $NoTest) {
     #--- independent checks run at the same time, each in its own process
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1', 'test\check-build.ps1', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'") {
+    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self', 'test\check-leaks.ps1', 'test\check-window.ps1', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'") {
         $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true

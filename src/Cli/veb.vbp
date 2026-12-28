@@ -41,6 +41,7 @@ Module=mdTypeLibWriter; ..\Core\mdTypeLibWriter.bas
 Module=mdBuild; ..\Core\mdBuild.bas
 Module=mdLineMap; ..\Core\mdLineMap.bas
 Module=mdFormat; ..\Core\mdFormat.bas
+Module=mdLanguage; ..\Core\mdLanguage.bas
 Module=mdInspect; ..\Core\mdInspect.bas
 Module=mdDebugHost; ..\Core\mdDebugHost.bas
 Class=cDebugSession; ..\Core\cDebugSession.cls

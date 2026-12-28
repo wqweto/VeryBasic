@@ -1,0 +1,455 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Connection of the IDE to the compiler and debugger, veb serve. The lines
+' are described in doc/SERVICE-PROTOCOL.md
+'
+'=========================================================================
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const GWL_USERDATA              As Long = -21
+Private Const HWND_MESSAGE              As Long = -3
+Private Const WM_APP                    As Long = &H8000&
+Private Const CP_UTF8                   As Long = 65001
+Private Const HANDLE_FLAG_INHERIT       As Long = 1
+Private Const STARTF_USESTDHANDLES      As Long = &H100
+Private Const CREATE_NO_WINDOW          As Long = &H8000000
+Private Const WAIT_OBJECT_0             As Long = 0
+
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Function CreatePipe Lib "kernel32" (phReadPipe As LongPtr, phWritePipe As LongPtr, lpPipeAttributes As SECURITY_ATTRIBUTES, ByVal nSize As Long) As Long
+Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As String, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function MultiByteToWideChar Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long) As Long
+Private Declare Function PeekNamedPipe Lib "kernel32" (ByVal hNamedPipe As LongPtr, ByVal lpBuffer As LongPtr, ByVal nBufferSize As Long, ByVal lpBytesRead As LongPtr, lpTotalBytesAvail As Long, ByVal lpBytesLeftThisMessage As LongPtr) As Long
+Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
+Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
+Private Declare Function SetHandleInformation Lib "kernel32" (ByVal hObject As LongPtr, ByVal dwMask As Long, ByVal dwFlags As Long) As Long
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
+Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
+Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
+
+Private Type SECURITY_ATTRIBUTES
+    nLength             As Long
+    lpSecurityDescriptor As LongPtr
+    bInheritHandle      As Long
+End Type
+
+Private Type STARTUPINFO
+    cb                  As Long
+    lpReserved          As LongPtr
+    lpDesktop           As LongPtr
+    lpTitle             As LongPtr
+    dwX                 As Long
+    dwY                 As Long
+    dwXSize             As Long
+    dwYSize             As Long
+    dwXCountChars       As Long
+    dwYCountChars       As Long
+    dwFillAttribute     As Long
+    dwFlags             As Long
+    wShowWindow         As Integer
+    cbReserved2         As Integer
+    lpReserved2         As LongPtr
+    hStdInput           As LongPtr
+    hStdOutput          As LongPtr
+    hStdError           As LongPtr
+End Type
+
+Private Type PROCESS_INFORMATION
+    hProcess            As LongPtr
+    hThread             As LongPtr
+    dwProcessId         As Long
+    dwThreadId          As Long
+End Type
+
+Private Type WNDCLASS
+    Style               As Long
+    lpfnWndProc         As LongPtr
+    cbClsExtra          As Long
+    cbWndExtra          As Long
+    hInstance           As LongPtr
+    hIcon               As LongPtr
+    hCursor             As LongPtr
+    hbrBackground       As LongPtr
+    lpszMenuName        As LongPtr
+    lpszClassName       As LongPtr
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_CLASS                 As String = "VeryBasicService"
+Private Const LNG_BUFFER                As Long = 65536
+Private Const LNG_TIMEOUT               As Long = 20000
+
+'--- the only one, for the window procedure
+Private m_oService                  As Service
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvServiceProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    If wMsg = WM_APP Then
+        If Not m_oService Is Nothing Then
+            m_oService.frRead
+        End If
+    Else
+        pvServiceProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
+    End If
+End Function
+
+Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
+    pvGetAddress = lpProc
+End Function
+
+'--- the folder of this program, or veb.exe itself when it runs the source of the IDE
+Public Function GetCompilerPath() As String
+    GetCompilerPath = String$(1024, 0)
+    GetCompilerPath = Left$(GetCompilerPath, GetModuleFileName(0, StrPtr(GetCompilerPath), Len(GetCompilerPath)))
+    If LCase$(Right$(GetCompilerPath, 8)) <> "\veb.exe" Then
+        GetCompilerPath = Left$(GetCompilerPath, InStrRev(GetCompilerPath, "\")) & "veb.exe"
+    End If
+End Function
+
+Private Function pvEscape(sText As String) As String
+    pvEscape = Replace(Replace(Replace(Replace(sText, "\", "\\"), vbTab, "\t"), vbCr, "\r"), vbLf, "\n")
+End Function
+
+Private Function pvUnescape(sText As String) As String
+    pvUnescape = sText
+    If InStr(sText, "\") > 0 Then
+        pvUnescape = Replace(Replace(Replace(Replace(Replace(sText, "\\", vbNullChar), "\t", vbTab), "\r", vbCr), "\n", vbLf), vbNullChar, "\")
+    End If
+End Function
+
+Public Class Service
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    '--- Fields(0) is the name of the event
+    Public Event Notify(Fields() As String)
+    '--- the answer to a Post with this tag. Fields(0) is ok or error
+    Public Event Answer(ByVal Tag As String, Fields() As String)
+    Public Event Lost()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_hWnd                      As LongPtr
+    Private m_hInput                    As LongPtr
+    Private m_hOutput                   As LongPtr
+    Private m_hProcess                  As LongPtr
+    Private m_lNumber                   As Long
+    '--- tags of what was posted, by number
+    Private m_cPosted                   As Collection
+    '--- lines that came while Ask was waiting for another one
+    Private m_cWaiting                  As Collection
+    Private m_baBuffer()                As Byte
+    Private m_lSize                     As Long
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Start() As Boolean
+        Dim uSecurity       As SECURITY_ATTRIBUTES
+        Dim uStartup        As STARTUPINFO
+        Dim uProcess        As PROCESS_INFORMATION
+        Dim hRead           As LongPtr
+        Dim hWrite          As LongPtr
+        Dim aAnswer()       As String
+
+        pvCreateWindow
+        Set m_cPosted = New Collection
+        Set m_cWaiting = New Collection
+        ReDim m_baBuffer(0 To LNG_BUFFER) As Byte
+        m_lSize = 0
+        uSecurity.nLength = LenB(uSecurity)
+        uSecurity.bInheritHandle = 1
+        Call CreatePipe(hRead, m_hInput, uSecurity, 1048576)
+        Call SetHandleInformation(m_hInput, HANDLE_FLAG_INHERIT, 0)
+        Call CreatePipe(m_hOutput, hWrite, uSecurity, 1048576)
+        Call SetHandleInformation(m_hOutput, HANDLE_FLAG_INHERIT, 0)
+        uStartup.cb = LenB(uStartup)
+        uStartup.dwFlags = STARTF_USESTDHANDLES
+        uStartup.hStdInput = hRead
+        uStartup.hStdOutput = hWrite
+        uStartup.hStdError = hWrite
+        If CreateProcess(0, """" & GetCompilerPath() & """ serve main.veb", 0, 0, 1, CREATE_NO_WINDOW, 0, 0, uStartup, uProcess) <> 0 Then
+            m_hProcess = uProcess.hProcess
+            Call CloseHandle(uProcess.hThread)
+            Start = True
+        End If
+        Call CloseHandle(hRead)
+        Call CloseHandle(hWrite)
+        If Start Then
+            aAnswer = Ask("window", CStr(m_hWnd))
+            Start = (aAnswer(0) = "ok")
+        End If
+    End Function
+
+    Private Sub pvCreateWindow()
+        Dim uClass          As WNDCLASS
+        Dim sName           As String
+
+        If m_hWnd = 0 Then
+            Set m_oService = Me
+            sName = STR_CLASS
+            uClass.lpfnWndProc = pvGetAddress(AddressOf pvServiceProc)
+            uClass.hInstance = App.hInstance
+            uClass.lpszClassName = StrPtr(sName)
+            Call RegisterClass(uClass)
+            m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, App.hInstance, 0)
+        End If
+    End Sub
+
+    '--- ends the program too
+    Public Sub Quit()
+        If m_hProcess <> 0 Then
+            pvSend "quit"
+            Call WaitForSingleObject(m_hProcess, 1000)
+            pvClose
+        End If
+        If m_hWnd <> 0 Then
+            Call DestroyWindow(m_hWnd)
+            m_hWnd = 0
+        End If
+        Set m_oService = Nothing
+    End Sub
+
+    Private Sub pvClose()
+        Call CloseHandle(m_hInput)
+        Call CloseHandle(m_hOutput)
+        Call CloseHandle(m_hProcess)
+        m_hProcess = 0
+    End Sub
+
+    Public Property Get IsAlive() As Boolean
+        IsAlive = (m_hProcess <> 0)
+    End Property
+
+    '--- the answer comes with the event Answer
+    Public Sub Post(ByVal sTag As String, ParamArray Fields() As Variant)
+        Dim vFields         As Variant
+
+        vFields = Fields
+        m_cPosted.Add sTag, "#" & pvSend(pvJoin(vFields))
+    End Sub
+
+    '--- a command with a list
+    Public Sub PostFields(ByVal sTag As String, cFields As Collection)
+        Dim aFields()       As Variant
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+
+        ReDim aFields(0 To cFields.Count - 1) As Variant
+        For Each vElem In cFields
+            aFields(lIdx) = vElem
+            lIdx = lIdx + 1
+        Next
+        m_cPosted.Add sTag, "#" & pvSend(pvJoin(aFields))
+    End Sub
+
+    '--- events that came while Ask was waiting
+    Public Sub HandleWaiting()
+        frRead
+    End Sub
+
+    '--- something was posted and has no answer yet
+    Public Property Get IsBusy() As Boolean
+        If Not m_cPosted Is Nothing Then
+            IsBusy = (m_cPosted.Count > 0 Or m_cWaiting.Count > 0)
+        End If
+    End Property
+
+    '--- waits for the answer. Only for what is done at once
+    Public Function Ask(ParamArray Fields() As Variant) As String()
+        Dim vFields         As Variant
+        Dim lNumber         As Long
+        Dim aLine()         As String
+        Dim sLine           As String
+        Dim sngStart        As Single
+
+        vFields = Fields
+        lNumber = pvSend(pvJoin(vFields))
+        sngStart = Timer
+        Do
+            Do While pvTakeLine(sLine)
+                If Left$(sLine, Len(CStr(lNumber)) + 1) = lNumber & vbTab Then
+                    Ask = pvSplit(sLine)
+                    If m_cWaiting.Count > 0 Then
+                        Call PostMessage(m_hWnd, WM_APP, 0, 0)
+                    End If
+                    Exit Function
+                End If
+                m_cWaiting.Add sLine
+            Loop
+            If m_hProcess = 0 Then
+                Exit Do
+            End If
+            If WaitForSingleObject(m_hProcess, 1) = WAIT_OBJECT_0 And Not pvHasInput() Then
+                Exit Do
+            End If
+        Loop While Abs(Timer - sngStart) * 1000 < LNG_TIMEOUT
+        ReDim aLine(0 To 1) As String
+        aLine(0) = "error"
+        aLine(1) = "The compiler does not answer"
+        Ask = aLine
+    End Function
+
+    Private Function pvJoin(vFields As Variant) As String
+        Dim lIdx            As Long
+        Dim aParts()        As String
+
+        ReDim aParts(0 To UBound(vFields)) As String
+        For lIdx = 0 To UBound(vFields)
+            aParts(lIdx) = pvEscape(CStr(vFields(lIdx)))
+        Next
+        pvJoin = Join(aParts, vbTab)
+    End Function
+
+    Private Function pvSend(sLine As String) As Long
+        Dim sText           As String
+        Dim baText()        As Byte
+        Dim lSize           As Long
+        Dim lPos            As Long
+        Dim lWritten        As Long
+
+        m_lNumber = m_lNumber + 1
+        pvSend = m_lNumber
+        sText = m_lNumber & vbTab & sLine & vbLf
+        lSize = WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
+        ReDim baText(0 To lSize) As Byte
+        Call WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baText(0)), lSize, 0, 0)
+        Do While lPos < lSize
+            If WriteFile(m_hInput, VarPtr(baText(lPos)), lSize - lPos, lWritten, 0) = 0 Then
+                Exit Do
+            End If
+            lPos = lPos + lWritten
+        Loop
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- something has come
+    Friend Sub frRead()
+        Dim sLine           As String
+
+        Do While m_cWaiting.Count > 0
+            sLine = m_cWaiting.Item(1)
+            m_cWaiting.Remove 1
+            pvHandleLine sLine
+        Loop
+        Do While pvTakeLine(sLine)
+            pvHandleLine sLine
+            '--- the event could have asked for something
+            Do While m_cWaiting.Count > 0
+                sLine = m_cWaiting.Item(1)
+                m_cWaiting.Remove 1
+                pvHandleLine sLine
+            Loop
+        Loop
+    End Sub
+
+    Private Sub pvHandleLine(sLine As String)
+        Dim aFields()       As String
+        Dim sKey            As String
+        Dim sTag            As String
+        Dim lPos            As Long
+
+        lPos = InStr(sLine, vbTab)
+        If lPos = 0 Then
+            Exit Sub
+        End If
+        aFields = pvSplit(sLine)
+        If Left$(sLine, lPos - 1) = "0" Then
+            RaiseEvent Notify(aFields)
+        Else
+            sKey = "#" & Left$(sLine, lPos - 1)
+            sTag = m_cPosted.Item(sKey)
+            m_cPosted.Remove sKey
+            RaiseEvent Answer(sTag, aFields)
+        End If
+    End Sub
+
+    '--- without the number. There are always a few empty fields at the end
+    Private Function pvSplit(sLine As String) As String()
+        Dim aFields()       As String
+        Dim lIdx            As Long
+
+        aFields = Split(Mid$(sLine, InStr(sLine, vbTab) + 1), vbTab)
+        If InStr(sLine, "\") > 0 Then
+            For lIdx = 0 To UBound(aFields)
+                aFields(lIdx) = pvUnescape(aFields(lIdx))
+            Next
+        End If
+        ReDim Preserve aFields(0 To UBound(aFields) + 4) As String
+        pvSplit = aFields
+    End Function
+
+    Private Function pvHasInput() As Boolean
+        Dim lAvailable      As Long
+
+        If PeekNamedPipe(m_hOutput, 0, 0, 0, lAvailable, 0) <> 0 Then
+            pvHasInput = (lAvailable > 0)
+        End If
+    End Function
+
+    '--- a whole line, if there is one
+    Private Function pvTakeLine(sLine As String) As Boolean
+        Dim lPos            As Long
+        Dim lRead           As Long
+        Dim lLength         As Long
+        Dim lSearched       As Long
+
+        Do
+            lPos = 0
+            If m_lSize > lSearched Then
+                lPos = InStrB(lSearched + 1, m_baBuffer, ChrB$(10))
+            End If
+            If lPos > 0 And lPos <= m_lSize Then
+                Exit Do
+            End If
+            lSearched = m_lSize
+            If m_hProcess = 0 Then
+                Exit Function
+            ElseIf Not pvHasInput() Then
+                Exit Function
+            End If
+            If m_lSize + LNG_BUFFER > UBound(m_baBuffer) Then
+                ReDim Preserve m_baBuffer(0 To 2 * (m_lSize + LNG_BUFFER)) As Byte
+            End If
+            If ReadFile(m_hOutput, VarPtr(m_baBuffer(m_lSize)), LNG_BUFFER, lRead, 0) = 0 Then
+                Exit Function
+            End If
+            m_lSize = m_lSize + lRead
+        Loop
+        lLength = MultiByteToWideChar(CP_UTF8, 0, VarPtr(m_baBuffer(0)), lPos - 1, 0, 0)
+        sLine = String$(lLength, 0)
+        Call MultiByteToWideChar(CP_UTF8, 0, VarPtr(m_baBuffer(0)), lPos - 1, StrPtr(sLine), lLength)
+        If Right$(sLine, 1) = vbCr Then
+            sLine = Left$(sLine, Len(sLine) - 1)
+        End If
+        m_lSize = m_lSize - lPos
+        If m_lSize > 0 Then
+            Call CopyMemory(VarPtr(m_baBuffer(0)), VarPtr(m_baBuffer(lPos)), m_lSize)
+        End If
+        pvTakeLine = True
+    End Function
+End Class

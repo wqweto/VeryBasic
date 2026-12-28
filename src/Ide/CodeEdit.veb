@@ -1,0 +1,2131 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Source editor of the IDE: a window of its own, drawn with GDI
+'
+'=========================================================================
+Import "std\Forms.veb"
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsMarkEnum
+    ucsMrkNone = 0
+    ucsMrkBreak = 1
+    ucsMrkRule = 2
+    ucsMrkCurrent = 4
+    ucsMrkCaller = 8
+End Enum
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Const NULL_PEN                  As Long = 8
+Private Const PS_SOLID                  As Long = 0
+Private Const TRANSPARENT               As Long = 1
+Private Const LOGPIXELSY                As Long = 90
+Private Const FF_MODERN                 As Long = &H30
+Private Const SRCCOPY                   As Long = &HCC0020
+Private Const ETO_CLIPPED               As Long = 4
+'--- for CreateWindowEx
+Private Const WS_CHILD                  As Long = &H40000000
+Private Const WS_VISIBLE                As Long = &H10000000
+Private Const WS_VSCROLL                As Long = &H200000
+Private Const WS_HSCROLL                As Long = &H100000
+Private Const CS_DBLCLKS                As Long = 8
+Private Const IDC_IBEAM                 As Long = 32513
+Private Const IDC_ARROW                 As Long = 32512
+'--- for GetWindowLong
+Private Const GWL_USERDATA              As Long = -21
+'--- window messages
+Private Const WM_SIZE                   As Long = &H5
+Private Const WM_SETFOCUS               As Long = &H7
+Private Const WM_KILLFOCUS              As Long = &H8
+Private Const WM_PAINT                  As Long = &HF
+Private Const WM_ERASEBKGND             As Long = &H14
+Private Const WM_SETCURSOR              As Long = &H20
+Private Const WM_CONTEXTMENU            As Long = &H7B
+Private Const WM_NCDESTROY              As Long = &H82
+Private Const WM_GETDLGCODE             As Long = &H87
+Private Const WM_KEYDOWN                As Long = &H100
+Private Const WM_CHAR                   As Long = &H102
+Private Const WM_SYSKEYDOWN             As Long = &H104
+Private Const WM_TIMER                  As Long = &H113
+Private Const WM_HSCROLL                As Long = &H114
+Private Const WM_VSCROLL                As Long = &H115
+Private Const WM_MOUSEMOVE              As Long = &H200
+Private Const WM_LBUTTONDOWN            As Long = &H201
+Private Const WM_LBUTTONUP              As Long = &H202
+Private Const WM_LBUTTONDBLCLK          As Long = &H203
+Private Const WM_RBUTTONDOWN            As Long = &H204
+Private Const WM_MOUSEWHEEL             As Long = &H20A
+Private Const WM_CAPTURECHANGED         As Long = &H215
+Private Const DLGC_WANTALLKEYS          As Long = 4
+'--- for SetScrollInfo
+Private Const SB_HORZ                   As Long = 0
+Private Const SB_VERT                   As Long = 1
+Private Const SIF_ALL                   As Long = &H17
+Private Const SIF_DISABLENOSCROLL       As Long = 8
+'--- scroll bar commands
+Private Const SB_LINEUP                 As Long = 0
+Private Const SB_LINEDOWN               As Long = 1
+Private Const SB_PAGEUP                 As Long = 2
+Private Const SB_PAGEDOWN               As Long = 3
+Private Const SB_THUMBPOSITION          As Long = 4
+Private Const SB_THUMBTRACK             As Long = 5
+'--- for SetClipboardData
+Private Const CF_UNICODETEXT            As Long = 13
+Private Const GMEM_MOVEABLE             As Long = 2
+
+Private Declare Function BeginPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As LongPtr
+Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
+Private Declare Function CloseClipboard Lib "user32" () As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+Private Declare Function CreateCaret Lib "user32" (ByVal hWnd As LongPtr, ByVal hBitmap As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As Long
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function CreateFont Lib "gdi32" Alias "CreateFontW" (ByVal nHeight As Long, ByVal nWidth As Long, ByVal nEscapement As Long, ByVal nOrientation As Long, ByVal fnWeight As Long, ByVal fdwItalic As Long, ByVal fdwUnderline As Long, ByVal fdwStrikeOut As Long, ByVal fdwCharSet As Long, ByVal fdwOutputPrecision As Long, ByVal fdwClipPrecision As Long, ByVal fdwQuality As Long, ByVal fdwPitchAndFamily As Long, ByVal lpszFace As String) As LongPtr
+Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
+Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function DestroyCaret Lib "user32" () As Long
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function Ellipse Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As Long
+Private Declare Function EmptyClipboard Lib "user32" () As Long
+Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
+Private Declare Function ExtTextOut Lib "gdi32" Alias "ExtTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal wOptions As Long, lpRect As RECT, ByVal lpString As LongPtr, ByVal nCount As Long, ByVal lpDx As LongPtr) As Long
+Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDestination As LongPtr, ByVal cbLength As Long, ByVal bytFill As Byte)
+Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
+Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+Private Declare Function GetClipboardData Lib "user32" (ByVal wFormat As Long) As LongPtr
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
+Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
+Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As LongPtr
+Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As Long) As LongPtr
+Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
+Private Declare Function HideCaret Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT, ByVal bErase As Long) As Long
+Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As Long) As Long
+Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function MoveWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal bRepaint As Long) As Long
+Private Declare Function OpenClipboard Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function Polyline Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
+Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
+Private Declare Function ReleaseCapture Lib "user32" () As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function ScrollWindowEx Lib "user32" (ByVal hWnd As LongPtr, ByVal dx As Long, ByVal dy As Long, lpRectScroll As RECT, lpRectClip As RECT, ByVal hRgnUpdate As LongPtr, ByVal lpRectUpdate As LongPtr, ByVal fuScroll As Long) As Long
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function SetBkMode Lib "gdi32" (ByVal hDC As LongPtr, ByVal nBkMode As Long) As Long
+Private Declare Function SetCapture Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetCaretPos Lib "user32" (ByVal X As Long, ByVal Y As Long) As Long
+Private Declare Function SetClipboardData Lib "user32" (ByVal wFormat As Long, ByVal hMem As LongPtr) As LongPtr
+Private Declare Function SetCursor Lib "user32" (ByVal hCursor As LongPtr) As LongPtr
+Private Declare Function SetFocusWindow Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO, ByVal fRedraw As Long) As Long
+Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As Long, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As Long
+Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+Private Declare Function ShowCaret Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
+Private Declare Function UpdateWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type PAINTSTRUCT
+    hDC                 As LongPtr
+    fErase              As Long
+    rcPaint             As RECT
+    fRestore            As Long
+    fIncUpdate          As Long
+    rgbReserved(0 To 31) As Byte
+End Type
+
+Private Type SCROLLINFO
+    cbSize              As Long
+    fMask               As Long
+    nMin                As Long
+    nMax                As Long
+    nPage               As Long
+    nPos                As Long
+    nTrackPos           As Long
+End Type
+
+Private Type WNDCLASS
+    Style               As Long
+    lpfnWndProc         As LongPtr
+    cbClsExtra          As Long
+    cbWndExtra          As Long
+    hInstance           As LongPtr
+    hIcon               As LongPtr
+    hCursor             As LongPtr
+    hbrBackground       As LongPtr
+    lpszMenuName        As LongPtr
+    lpszClassName       As LongPtr
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_CLASS                 As String = "VeryBasicCodeEdit"
+Private Const STR_KEYWORDS              As String = " addressof alias and any array as attribute base boolean byref byte byval call case class cdecl close compare const currency date debug declare dim do double each else elseif empty end enum eqv erase error event exit explicit false for friend function get gosub goto if imp implements import in input integer is let lib like line lock long longptr loop lset me mod name new next not nothing null object on open option optional or output paramarray partial preserve print private property ptrsafe public put raiseevent random read redim resume rset seek select set shared single static step stop string sub text then to true type typeof until unlock variant wend while with withevents write xor "
+Private Const LNG_TAB                   As Long = 4
+Private Const LNG_MAX_UNDO              As Long = 1000
+Private Const LNG_SCROLL_TIMER          As Long = 1
+Private Const LNG_HOVER_TIMER           As Long = 2
+
+'--- Runs has three characters for each part of a text with a color: its start, its length and the color
+Private Type UcsLineType
+    Text                As String
+    Runs                As String
+    Mark                As Long
+    Rule                As String
+    Note                As String
+    ErrorColumn         As Long
+    ErrorLength         As Long
+End Type
+
+Private Type UcsUndoType
+    Line                As Long
+    Column              As Long
+    OldText             As String
+    NewText             As String
+    CaretLine           As Long
+    CaretColumn         As Long
+    IsTyped             As Boolean
+End Type
+
+Private m_aEdits()                  As CodeEdit
+Private m_lEdits                    As Long
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvAddEdit(oEdit As CodeEdit) As Long
+    Dim uClass          As WNDCLASS
+    Dim sName           As String
+
+    If m_lEdits = 0 Then
+        sName = STR_CLASS
+        uClass.Style = CS_DBLCLKS
+        uClass.lpfnWndProc = pvGetAddress(AddressOf pvEditProc)
+        uClass.hInstance = App.hInstance
+        uClass.hCursor = LoadCursor(0, IDC_IBEAM)
+        uClass.lpszClassName = StrPtr(sName)
+        Call RegisterClass(uClass)
+    End If
+    m_lEdits = m_lEdits + 1
+    ReDim Preserve m_aEdits(1 To m_lEdits) As CodeEdit
+    Set m_aEdits(m_lEdits) = oEdit
+    pvAddEdit = m_lEdits
+End Function
+
+Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
+    pvGetAddress = lpProc
+End Function
+
+Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    Dim lIndex          As Long
+    Dim bHandled        As Boolean
+
+    lIndex = CLng(GetWindowLong(hWnd, GWL_USERDATA))
+    If lIndex > 0 Then
+        bHandled = m_aEdits(lIndex).frHandleMessage(wMsg, wParam, lParam, pvEditProc)
+        If wMsg = WM_NCDESTROY Then
+            Call SetWindowLong(hWnd, GWL_USERDATA, 0)
+            Set m_aEdits(lIndex) = Nothing
+        End If
+    End If
+    If Not bHandled Then
+        pvEditProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
+    End If
+End Function
+
+Private Function pvGetLow(ByVal lValue As Long) As Long
+    pvGetLow = lValue And &HFFFF&
+    If pvGetLow >= &H8000& Then
+        pvGetLow = pvGetLow - &H10000
+    End If
+End Function
+
+Private Function pvGetHigh(ByVal lValue As Long) As Long
+    pvGetHigh = (lValue And &HFFFF0000) \ &H10000
+End Function
+
+Private Function pvIsDown(ByVal lKey As Long) As Boolean
+    pvIsDown = (GetKeyState(lKey) < 0)
+End Function
+
+'--- letters, digits and the underscore
+Private Function pvIsWord(ByVal lChar As Long) As Boolean
+    Select Case lChar
+    Case 48 To 57, 65 To 90, 95, 97 To 122, Is >= 192
+        pvIsWord = True
+    End Select
+End Function
+
+Public Function GetClipboardText() As String
+    Dim hData           As LongPtr
+    Dim lpText          As LongPtr
+
+    If OpenClipboard(0) = 0 Then
+        Exit Function
+    End If
+    hData = GetClipboardData(CF_UNICODETEXT)
+    If hData <> 0 Then
+        lpText = GlobalLock(hData)
+        GetClipboardText = String$(lstrlen(lpText), 0)
+        Call CopyMemory(StrPtr(GetClipboardText), lpText, LenB(GetClipboardText))
+        Call GlobalUnlock(hData)
+    End If
+    Call CloseClipboard()
+End Function
+
+Public Sub SetClipboardText(sText As String)
+    Dim hData           As LongPtr
+    Dim lpText          As LongPtr
+
+    If OpenClipboard(0) = 0 Then
+        Exit Sub
+    End If
+    Call EmptyClipboard()
+    hData = GlobalAlloc(GMEM_MOVEABLE, LenB(sText) + 2)
+    lpText = GlobalLock(hData)
+    Call CopyMemory(lpText, StrPtr(sText & vbNullChar), LenB(sText) + 2)
+    Call GlobalUnlock(hData)
+    Call SetClipboardData(CF_UNICODETEXT, hData)
+    Call CloseClipboard()
+End Sub
+
+Public Class CodeEdit
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+    Public Event CaretMove()
+    '--- the caret leaves a line that was changed
+    Public Event LineLeft(ByVal Line As Long)
+    Public Event KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+    Public Event KeyPress(ByVal KeyAscii As Long, Handled As Boolean)
+    '--- after a character was typed
+    Public Event Typed(ByVal KeyAscii As Long)
+    Public Event MarginClick(ByVal Line As Long, ByVal IsRight As Boolean)
+    '--- in pixels of the screen
+    Public Event ContextMenu(ByVal X As Long, ByVal Y As Long)
+    '--- the mouse stays over a place in the text. Column is 0 when it goes away
+    Public Event Hover(ByVal Line As Long, ByVal Column As Long)
+    Public Event WordClick(ByVal Line As Long, ByVal Column As Long)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_hWnd                      As LongPtr
+    Private m_hFont                     As LongPtr
+    Private m_hMemory                   As LongPtr
+    Private m_hBitmap                   As LongPtr
+    Private m_hOldBitmap                As LongPtr
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    Private m_sFontName                 As String
+    Private m_lFontSize                 As Long
+    Private m_lCharWidth                As Long
+    Private m_lLineHeight               As Long
+    Private m_lMargin                   As Long
+    Private m_aWidths()                 As Long
+    Private m_aColors(0 To 15)          As Long
+    Private m_aBrushes(0 To 15)         As LongPtr
+    Private m_aLines()                  As UcsLineType
+    Private m_lLines                    As Long
+    Private m_lTop                      As Long
+    Private m_lLeft                     As Long
+    '--- the selection goes from the anchor to the caret
+    Private m_lLine                     As Long
+    Private m_lColumn                   As Long
+    Private m_lAnchorLine               As Long
+    Private m_lAnchorColumn             As Long
+    '--- the visual column that Up and Down try to keep
+    Private m_lWanted                   As Long
+    Private m_aUndo()                   As UcsUndoType
+    Private m_lUndo                     As Long
+    Private m_lRedo                     As Long
+    Private m_lSaved                    As Long
+    Private m_lChanged                  As Long
+    Private m_bReadOnly                 As Boolean
+    Private m_bFocus                    As Boolean
+    Private m_bSelecting                As Boolean
+    Private m_lMouseX                   As Long
+    Private m_lMouseY                   As Long
+    Private m_bHovers                   As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get hWnd() As LongPtr
+        hWnd = m_hWnd
+    End Property
+
+    Public Property Get Text() As String
+        Dim aLines()        As String
+        Dim lIdx            As Long
+
+        ReDim aLines(1 To m_lLines) As String
+        For lIdx = 1 To m_lLines
+            aLines(lIdx) = m_aLines(lIdx).Text
+        Next
+        Text = Join(aLines, vbCrLf)
+    End Property
+
+    '--- starts again without undo and marks
+    Public Property Let Text(ByVal sValue As String)
+        Dim aLines()        As String
+        Dim lIdx            As Long
+
+        If InStr(sValue, vbCr) > 0 Then
+            sValue = Replace(Replace(sValue, vbCrLf, vbLf), vbCr, vbLf)
+        End If
+        aLines = Split(sValue, vbLf)
+        m_lLines = UBound(aLines) + 1
+        If m_lLines = 0 Then
+            m_lLines = 1
+        End If
+        ReDim m_aLines(1 To m_lLines + 100) As UcsLineType
+        For lIdx = 0 To UBound(aLines)
+            m_aLines(lIdx + 1).Text = aLines(lIdx)
+        Next
+        m_lUndo = 0
+        m_lRedo = 0
+        m_lSaved = 0
+        m_lChanged = 0
+        m_lTop = 1
+        m_lLeft = 0
+        m_lLine = 1
+        m_lColumn = 1
+        m_lAnchorLine = 1
+        m_lAnchorColumn = 1
+        m_lWanted = 0
+        pvCalcMargin
+        pvUpdateScroll
+        Redraw
+        pvPlaceCaret
+    End Property
+
+    Public Property Get LineCount() As Long
+        LineCount = m_lLines
+    End Property
+
+    Public Property Get LineText(ByVal lLine As Long) As String
+        If lLine >= 1 And lLine <= m_lLines Then
+            LineText = m_aLines(lLine).Text
+        End If
+    End Property
+
+    '--- of the caret
+    Public Property Get Line() As Long
+        Line = m_lLine
+    End Property
+
+    Public Property Get Column() As Long
+        Column = m_lColumn
+    End Property
+
+    Public Property Get TopLine() As Long
+        TopLine = m_lTop
+    End Property
+
+    Public Property Get VisibleLines() As Long
+        VisibleLines = m_lHeight \ m_lLineHeight
+        If VisibleLines < 1 Then
+            VisibleLines = 1
+        End If
+    End Property
+
+    Public Property Get IsReadOnly() As Boolean
+        IsReadOnly = m_bReadOnly
+    End Property
+
+    Public Property Let IsReadOnly(ByVal bValue As Boolean)
+        m_bReadOnly = bValue
+    End Property
+
+    '--- different from what was saved last
+    Public Property Get IsChanged() As Boolean
+        IsChanged = (m_lUndo <> m_lSaved)
+    End Property
+
+    Public Property Let IsChanged(ByVal bValue As Boolean)
+        m_lSaved = IIf(bValue, -1, m_lUndo)
+    End Property
+
+    Public Property Get HasFocus() As Boolean
+        HasFocus = m_bFocus
+    End Property
+
+    Public Property Get HasSelection() As Boolean
+        HasSelection = (m_lLine <> m_lAnchorLine Or m_lColumn <> m_lAnchorColumn)
+    End Property
+
+    Public Property Get SelectedText() As String
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+
+        pvGetSelection uFrom, uTo
+        SelectedText = GetRange(uFrom.Y, uFrom.X, uTo.Y, uTo.X)
+    End Property
+
+    Public Property Get CanUndo() As Boolean
+        CanUndo = (m_lUndo > 0)
+    End Property
+
+    Public Property Get CanRedo() As Boolean
+        CanRedo = (m_lRedo > m_lUndo)
+    End Property
+
+    '--- see UcsMarkEnum
+    Public Property Get Mark(ByVal lLine As Long) As Long
+        If lLine >= 1 And lLine <= m_lLines Then
+            Mark = m_aLines(lLine).Mark
+        End If
+    End Property
+
+    Public Property Let Mark(ByVal lLine As Long, ByVal lValue As Long)
+        If lLine >= 1 And lLine <= m_lLines Then
+            If m_aLines(lLine).Mark <> lValue Then
+                m_aLines(lLine).Mark = lValue
+                pvRedrawLines lLine, lLine
+            End If
+        End If
+    End Property
+
+    '--- a text that moves together with the marks of the line
+    Public Property Get Rule(ByVal lLine As Long) As String
+        If lLine >= 1 And lLine <= m_lLines Then
+            Rule = m_aLines(lLine).Rule
+        End If
+    End Property
+
+    Public Property Let Rule(ByVal lLine As Long, ByVal sValue As String)
+        If lLine >= 1 And lLine <= m_lLines Then
+            m_aLines(lLine).Rule = sValue
+        End If
+    End Property
+
+    '--- gray text after the end of the line
+    Public Property Get Note(ByVal lLine As Long) As String
+        If lLine >= 1 And lLine <= m_lLines Then
+            Note = m_aLines(lLine).Note
+        End If
+    End Property
+
+    Public Property Let Note(ByVal lLine As Long, ByVal sValue As String)
+        If lLine >= 1 And lLine <= m_lLines Then
+            If m_aLines(lLine).Note <> sValue Then
+                m_aLines(lLine).Note = sValue
+                pvRedrawLines lLine, lLine
+            End If
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Create(ByVal hParent As LongPtr, sFontName As String, ByVal lFontSize As Long)
+        m_hWnd = CreateWindowEx(0, pvRegister(), vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL Or WS_HSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        Call SetWindowLong(m_hWnd, GWL_USERDATA, pvAddEdit(Me))
+        SetFont sFontName, lFontSize
+        Text = vbNullString
+    End Sub
+
+    Private Function pvRegister() As String
+        '--- the class has to be there before the first window
+        If m_lEdits = 0 Then
+            pvAddEdit Nothing
+        End If
+        pvRegister = STR_CLASS
+    End Function
+
+    Public Sub Destroy()
+        If m_hWnd <> 0 Then
+            Call DestroyWindow(m_hWnd)
+        End If
+    End Sub
+
+    Public Sub SetFont(sName As String, ByVal lSize As Long)
+        Dim hDC             As LongPtr
+        Dim uSize           As POINTAPI
+        Dim lIdx            As Long
+
+        If m_hFont <> 0 Then
+            Call DeleteObject(m_hFont)
+        End If
+        m_sFontName = sName
+        m_lFontSize = lSize
+        hDC = GetDC(m_hWnd)
+        m_hFont = CreateFont(-lSize * GetDeviceCaps(hDC, LOGPIXELSY) \ 72, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, FF_MODERN Or 1, sName)
+        Call SelectObject(hDC, m_hFont)
+        Call GetTextExtentPoint32(hDC, "MMMMMMMMMM", 10, uSize)
+        Call ReleaseDC(m_hWnd, hDC)
+        m_lCharWidth = (uSize.X + 5) \ 10
+        m_lLineHeight = uSize.Y + 2
+        ReDim m_aWidths(0 To 1023) As Long
+        For lIdx = 0 To 1023
+            m_aWidths(lIdx) = m_lCharWidth
+        Next
+        pvCalcMargin
+        If m_lLines > 0 Then
+            pvUpdateScroll
+            Redraw
+            pvCreateCaret
+        End If
+    End Sub
+
+    '--- the numbers are those of the colors: 0 text, 1 keyword, 2 comment, 3 string, 4 number, 5 background, 6 margin,
+    '--- 7 line numbers, 8 selection, 9 current line, 10 calling line, 11 breakpoint, 12 line of a breakpoint, 13 error, 14 note
+    Public Sub SetColor(ByVal lIndex As Long, ByVal clrValue As Long)
+        If m_aBrushes(lIndex) <> 0 Then
+            Call DeleteObject(m_aBrushes(lIndex))
+        End If
+        m_aColors(lIndex) = clrValue
+        m_aBrushes(lIndex) = CreateSolidBrush(clrValue)
+        If m_hWnd <> 0 Then
+            Redraw
+        End If
+    End Sub
+
+    Public Sub Move(ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
+        Call MoveWindow(m_hWnd, lLeft, lTop, lWidth, lHeight, 1)
+    End Sub
+
+    Public Sub Show(ByVal bVisible As Boolean)
+        Call ShowWindow(m_hWnd, IIf(bVisible, 5, 0))
+    End Sub
+
+    Public Sub SetFocus()
+        Call SetFocusWindow(m_hWnd)
+    End Sub
+
+    Public Function GetRange(ByVal lLine As Long, ByVal lColumn As Long, ByVal lEndLine As Long, ByVal lEndColumn As Long) As String
+        Dim aParts()        As String
+        Dim lIdx            As Long
+
+        If lLine = lEndLine Then
+            GetRange = Mid$(m_aLines(lLine).Text, lColumn, lEndColumn - lColumn)
+            Exit Function
+        End If
+        ReDim aParts(lLine To lEndLine) As String
+        aParts(lLine) = Mid$(m_aLines(lLine).Text, lColumn)
+        For lIdx = lLine + 1 To lEndLine - 1
+            aParts(lIdx) = m_aLines(lIdx).Text
+        Next
+        aParts(lEndLine) = Left$(m_aLines(lEndLine).Text, lEndColumn - 1)
+        GetRange = Join(aParts, vbCrLf)
+    End Function
+
+    '--- an edit that can be undone. The caret goes behind the new text
+    Public Sub ReplaceRange(ByVal lLine As Long, ByVal lColumn As Long, ByVal lEndLine As Long, ByVal lEndColumn As Long, sText As String, Optional ByVal Typed As Boolean)
+        Dim sOld            As String
+        Dim uEnd            As POINTAPI
+
+        If m_bReadOnly Then
+            Exit Sub
+        End If
+        sOld = GetRange(lLine, lColumn, lEndLine, lEndColumn)
+        If sOld = sText Then
+            pvSetCaret lEndLine, lEndColumn, False
+            Exit Sub
+        End If
+        pvAddUndo lLine, lColumn, sOld, sText, Typed
+        pvChange lLine, lColumn, lEndLine, lEndColumn, sText, uEnd
+        pvSetCaret uEnd.Y, uEnd.X, False
+        m_lChanged = uEnd.Y
+        RaiseEvent Change
+    End Sub
+
+    Public Sub ReplaceSelection(sText As String, Optional ByVal Typed As Boolean)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+
+        pvGetSelection uFrom, uTo
+        ReplaceRange uFrom.Y, uFrom.X, uTo.Y, uTo.X, sText, Typed:=Typed
+    End Sub
+
+    '--- a word gets the case of its declaration. The caret stays, undo does not know about it
+    Public Sub FixCase(ByVal lLine As Long, sText As String)
+        If lLine <= m_lLines Then
+            If StrComp(m_aLines(lLine).Text, sText, vbTextCompare) = 0 And m_aLines(lLine).Text <> sText Then
+                m_aLines(lLine).Text = sText
+                m_aLines(lLine).Runs = vbNullString
+                pvRedrawLines lLine, lLine
+            End If
+        End If
+    End Sub
+
+    Public Sub Undo()
+        Dim uEnd            As POINTAPI
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        If m_lUndo = 0 Or m_bReadOnly Then
+            Exit Sub
+        End If
+        With m_aUndo(m_lUndo)
+            pvFindEnd .Line, .Column, .NewText, lLine, lColumn
+            pvChange .Line, .Column, lLine, lColumn, .OldText, uEnd
+            m_lUndo = m_lUndo - 1
+            pvSetCaret .CaretLine, .CaretColumn, False
+        End With
+        m_lChanged = m_lLine
+        RaiseEvent Change
+    End Sub
+
+    Public Sub Redo()
+        Dim uEnd            As POINTAPI
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        If m_lUndo >= m_lRedo Or m_bReadOnly Then
+            Exit Sub
+        End If
+        m_lUndo = m_lUndo + 1
+        With m_aUndo(m_lUndo)
+            pvFindEnd .Line, .Column, .OldText, lLine, lColumn
+            pvChange .Line, .Column, lLine, lColumn, .NewText, uEnd
+        End With
+        pvSetCaret uEnd.Y, uEnd.X, False
+        m_lChanged = m_lLine
+        RaiseEvent Change
+    End Sub
+
+    Public Sub Copy()
+        If HasSelection Then
+            SetClipboardText SelectedText
+        End If
+    End Sub
+
+    '--- without a selection the whole line
+    Public Sub Cut()
+        If m_bReadOnly Then
+            Copy
+            Exit Sub
+        End If
+        If Not HasSelection Then
+            If m_lLine < m_lLines Then
+                SelectRange m_lLine, 1, m_lLine + 1, 1
+            Else
+                SelectRange m_lLine, 1, m_lLine, Len(m_aLines(m_lLine).Text) + 1
+            End If
+        End If
+        Copy
+        ReplaceSelection vbNullString
+    End Sub
+
+    Public Sub Paste()
+        ReplaceSelection Replace(Replace(GetClipboardText(), vbCrLf, vbLf), vbLf, vbCrLf)
+    End Sub
+
+    Public Sub SelectAll()
+        SelectRange 1, 1, m_lLines, Len(m_aLines(m_lLines).Text) + 1
+    End Sub
+
+    Public Sub SelectRange(ByVal lLine As Long, ByVal lColumn As Long, ByVal lEndLine As Long, ByVal lEndColumn As Long)
+        pvSetCaret lLine, lColumn, False
+        pvSetCaret lEndLine, lEndColumn, True
+    End Sub
+
+    '--- moves the caret. Center puts the line in the middle if it was not visible
+    Public Sub GoToPlace(ByVal lLine As Long, Optional ByVal Column As Long = 1, Optional ByVal Center As Boolean)
+        Dim lTop            As Long
+
+        If lLine > m_lLines Then
+            lLine = m_lLines
+        ElseIf lLine < 1 Then
+            lLine = 1
+        End If
+        If Center And (lLine < m_lTop Or lLine >= m_lTop + VisibleLines) Then
+            lTop = lLine - VisibleLines \ 2
+            pvScrollTo lTop, m_lLeft
+        End If
+        pvSetCaret lLine, Column, False
+    End Sub
+
+    '--- of all lines, those of the lines in lMarks
+    Public Sub ClearMarks(ByVal lMarks As Long)
+        Dim lIdx            As Long
+
+        For lIdx = 1 To m_lLines
+            If (m_aLines(lIdx).Mark And lMarks) <> 0 Then
+                Mark(lIdx) = m_aLines(lIdx).Mark And Not lMarks
+            End If
+        Next
+    End Sub
+
+    Public Sub ClearNotes()
+        Dim lIdx            As Long
+
+        For lIdx = 1 To m_lLines
+            If LenB(m_aLines(lIdx).Note) <> 0 Then
+                Note(lIdx) = vbNullString
+            End If
+        Next
+    End Sub
+
+    Public Sub ClearErrors()
+        Dim lIdx            As Long
+
+        For lIdx = 1 To m_lLines
+            If m_aLines(lIdx).ErrorColumn <> 0 Then
+                m_aLines(lIdx).ErrorColumn = 0
+                pvRedrawLines lIdx, lIdx
+            End If
+        Next
+    End Sub
+
+    '--- underlines the word at the column
+    Public Sub SetError(ByVal lLine As Long, ByVal lColumn As Long)
+        Dim lEnd            As Long
+
+        If lLine < 1 Or lLine > m_lLines Then
+            Exit Sub
+        End If
+        With m_aLines(lLine)
+            If .ErrorColumn <> 0 Then
+                Exit Sub
+            End If
+            If lColumn > Len(.Text) Then
+                lColumn = Len(.Text)
+            End If
+            If lColumn < 1 Then
+                lColumn = 1
+            End If
+            lEnd = lColumn
+            Do While lEnd <= Len(.Text)
+                If Not pvIsWord(AscW(Mid$(.Text, lEnd, 1))) Then
+                    Exit Do
+                End If
+                lEnd = lEnd + 1
+            Loop
+            .ErrorColumn = lColumn
+            .ErrorLength = IIf(lEnd = lColumn, 1, lEnd - lColumn)
+        End With
+        pvRedrawLines lLine, lLine
+    End Sub
+
+    '--- the word at a place, with its start
+    Public Function GetWordAt(ByVal lLine As Long, ByVal lColumn As Long, Optional Start As Long) As String
+        Dim sText           As String
+        Dim lEnd            As Long
+
+        sText = LineText(lLine)
+        lColumn = pvGetMin(lColumn, Len(sText) + 1)
+        Start = lColumn
+        lEnd = lColumn
+        Do While Start > 1
+            If Not pvIsWord(AscW(Mid$(sText, Start - 1, 1))) Then
+                Exit Do
+            End If
+            Start = Start - 1
+        Loop
+        Do While lEnd <= Len(sText)
+            If Not pvIsWord(AscW(Mid$(sText, lEnd, 1))) Then
+                Exit Do
+            End If
+            lEnd = lEnd + 1
+        Loop
+        GetWordAt = Mid$(sText, Start, lEnd - Start)
+    End Function
+
+    '--- a place of the text in pixels of the window
+    Public Sub GetPosition(ByVal lLine As Long, ByVal lColumn As Long, lX As Long, lY As Long)
+        lX = m_lMargin + (pvGetVisual(m_aLines(lLine).Text, lColumn) - m_lLeft) * m_lCharWidth
+        lY = (lLine - m_lTop) * m_lLineHeight
+    End Sub
+
+    Public Property Get LineHeight() As Long
+        LineHeight = m_lLineHeight
+    End Property
+
+    '--- the kind of text at a place: 0 text, 1 keyword, 2 comment, 3 string, 4 number
+    Public Function GetKindAt(ByVal lLine As Long, ByVal lColumn As Long) As Long
+        Dim lIdx            As Long
+        Dim lStart          As Long
+
+        pvColorLine lLine
+        With m_aLines(lLine)
+            For lIdx = 1 To Len(.Runs) Step 3
+                lStart = AscW(Mid$(.Runs, lIdx, 1))
+                If lColumn > lStart And lColumn <= lStart + AscW(Mid$(.Runs, lIdx + 1, 1)) Then
+                    GetKindAt = AscW(Mid$(.Runs, lIdx + 2, 1))
+                End If
+            Next
+        End With
+    End Function
+
+    Public Sub Redraw()
+        If m_hWnd <> 0 Then
+            pvRedrawLines m_lTop, m_lTop + VisibleLines + 1
+        End If
+    End Sub
+
+    '--- text
+
+    Private Sub pvGetSelection(uFrom As POINTAPI, uTo As POINTAPI)
+        If m_lAnchorLine < m_lLine Or (m_lAnchorLine = m_lLine And m_lAnchorColumn < m_lColumn) Then
+            uFrom.Y = m_lAnchorLine
+            uFrom.X = m_lAnchorColumn
+            uTo.Y = m_lLine
+            uTo.X = m_lColumn
+        Else
+            uFrom.Y = m_lLine
+            uFrom.X = m_lColumn
+            uTo.Y = m_lAnchorLine
+            uTo.X = m_lAnchorColumn
+        End If
+    End Sub
+
+    '--- uEnd is the place after the new text. Marks stay with the text that they belong to
+    Private Sub pvChange(ByVal lLine As Long, ByVal lColumn As Long, ByVal lEndLine As Long, ByVal lEndColumn As Long, sText As String, uEnd As POINTAPI)
+        Dim aNew()          As String
+        Dim lNew            As Long
+        Dim sTail           As String
+        Dim lDelta          As Long
+        Dim lIdx            As Long
+        Dim lOldLines       As Long
+
+        lOldLines = m_lLines
+        aNew = Split(Replace(sText, vbCr, vbNullString), vbLf)
+        lNew = UBound(aNew)
+        If lNew < 0 Then
+            ReDim aNew(0 To 0) As String
+            lNew = 0
+        End If
+        sTail = Mid$(m_aLines(lEndLine).Text, lEndColumn)
+        uEnd.Y = lLine + lNew
+        uEnd.X = Len(aNew(lNew)) + 1 + IIf(lNew = 0, lColumn - 1, 0)
+        aNew(0) = Left$(m_aLines(lLine).Text, lColumn - 1) & aNew(0)
+        aNew(lNew) = aNew(lNew) & sTail
+        lDelta = lNew - (lEndLine - lLine)
+        If lDelta > 0 Then
+            pvInsertLines IIf(lColumn = 1 And lEndLine = lLine, lLine, lEndLine + 1), lDelta
+        ElseIf lDelta < 0 Then
+            pvDeleteLines lLine + 1, -lDelta
+        End If
+        For lIdx = 0 To lNew
+            With m_aLines(lLine + lIdx)
+                .Text = aNew(lIdx)
+                .Runs = vbNullString
+                .Note = vbNullString
+                .ErrorColumn = 0
+            End With
+        Next
+        If lDelta = 0 Then
+            pvRedrawLines lLine, lEndLine
+        Else
+            pvRedrawLines lLine, m_lTop + VisibleLines + 1
+            If Len(CStr(lOldLines)) <> Len(CStr(m_lLines)) Then
+                pvCalcMargin
+                Redraw
+            End If
+            pvUpdateScroll
+        End If
+    End Sub
+
+    '--- before lLine. The records are moved as memory, which is much faster than one after the other
+    Private Sub pvInsertLines(ByVal lLine As Long, ByVal lCount As Long)
+        Dim uLine           As UcsLineType
+
+        If m_lLines + lCount > UBound(m_aLines) Then
+            ReDim Preserve m_aLines(1 To m_lLines + lCount + m_lLines \ 4 + 100) As UcsLineType
+        End If
+        If lLine <= m_lLines Then
+            Call CopyMemory(VarPtr(m_aLines(lLine + lCount)), VarPtr(m_aLines(lLine)), (m_lLines - lLine + 1) * LenB(uLine))
+            Call FillMemory(VarPtr(m_aLines(lLine)), lCount * LenB(uLine), 0)
+        End If
+        m_lLines = m_lLines + lCount
+    End Sub
+
+    Private Sub pvDeleteLines(ByVal lLine As Long, ByVal lCount As Long)
+        Dim lIdx            As Long
+        Dim uLine           As UcsLineType
+
+        For lIdx = lLine To lLine + lCount - 1
+            m_aLines(lIdx) = uLine
+        Next
+        If lLine + lCount <= m_lLines Then
+            Call CopyMemory(VarPtr(m_aLines(lLine)), VarPtr(m_aLines(lLine + lCount)), (m_lLines - lLine - lCount + 1) * LenB(uLine))
+        End If
+        Call FillMemory(VarPtr(m_aLines(m_lLines - lCount + 1)), lCount * LenB(uLine), 0)
+        m_lLines = m_lLines - lCount
+    End Sub
+
+    '--- letters typed one after the other are undone together
+    Private Sub pvAddUndo(ByVal lLine As Long, ByVal lColumn As Long, sOld As String, sNew As String, ByVal bTyped As Boolean)
+        If m_lSaved > m_lUndo Then
+            m_lSaved = -1
+        End If
+        If bTyped And m_lUndo > 0 And m_lUndo = m_lRedo And m_lUndo <> m_lSaved And LenB(sOld) = 0 Then
+            With m_aUndo(m_lUndo)
+                If .IsTyped And .Line = lLine And .Column + Len(.NewText) = lColumn And pvIsWord(AscW(sNew)) Then
+                    .NewText = .NewText & sNew
+                    Exit Sub
+                End If
+            End With
+        End If
+        If m_lUndo = LNG_MAX_UNDO Then
+            pvForgetUndo
+        End If
+        m_lUndo = m_lUndo + 1
+        m_lRedo = m_lUndo
+        ReDim Preserve m_aUndo(1 To m_lUndo) As UcsUndoType
+        With m_aUndo(m_lUndo)
+            .Line = lLine
+            .Column = lColumn
+            .OldText = sOld
+            .NewText = sNew
+            .CaretLine = m_lLine
+            .CaretColumn = m_lColumn
+            .IsTyped = bTyped
+        End With
+    End Sub
+
+    '--- the older half
+    Private Sub pvForgetUndo()
+        Dim lIdx            As Long
+
+        For lIdx = 1 To m_lUndo - LNG_MAX_UNDO \ 2
+            m_aUndo(lIdx) = m_aUndo(lIdx + LNG_MAX_UNDO \ 2)
+        Next
+        m_lUndo = m_lUndo - LNG_MAX_UNDO \ 2
+        m_lSaved = m_lSaved - LNG_MAX_UNDO \ 2
+        If m_lSaved < 0 Then
+            m_lSaved = -1
+        End If
+    End Sub
+
+    Private Sub pvFindEnd(ByVal lLine As Long, ByVal lColumn As Long, sText As String, lEndLine As Long, lEndColumn As Long)
+        Dim aParts()        As String
+
+        lEndLine = lLine
+        lEndColumn = lColumn
+        If LenB(sText) <> 0 Then
+            aParts = Split(sText, vbLf)
+            lEndLine = lLine + UBound(aParts)
+            lEndColumn = Len(Replace(aParts(UBound(aParts)), vbCr, vbNullString)) + 1
+            If UBound(aParts) = 0 Then
+                lEndColumn = lEndColumn + lColumn - 1
+            End If
+        End If
+    End Sub
+
+    '--- colors
+
+    '--- parts of a line with the same color, as they are needed
+    Private Sub pvColorLine(ByVal lLine As Long)
+        Dim sText           As String
+        Dim lLength         As Long
+        Dim lPos            As Long
+        Dim lStart          As Long
+        Dim lColor          As Long
+        Dim sRuns           As String
+
+        With m_aLines(lLine)
+            If LenB(.Runs) <> 0 Or LenB(.Text) = 0 Then
+                Exit Sub
+            End If
+            sText = .Text
+        End With
+        lLength = Len(sText)
+        lPos = 1
+        Do While lPos <= lLength
+            lStart = lPos
+            Select Case AscW(Mid$(sText, lPos, 1))
+            Case 32, 9
+                Do
+                    lPos = lPos + 1
+                    If lPos > lLength Then
+                        Exit Do
+                    End If
+                Loop While Mid$(sText, lPos, 1) = " "
+                '--- nothing to draw
+                lStart = lPos
+            Case 34
+                Do
+                    lPos = InStr(lPos + 1, sText, """")
+                    If lPos = 0 Then
+                        lPos = lLength + 1
+                    ElseIf Mid$(sText, lPos + 1, 1) <> """" Then
+                        lPos = lPos + 1
+                        Exit Do
+                    Else
+                        lPos = lPos + 1
+                    End If
+                Loop While lPos <= lLength
+                lColor = 3
+            Case 39
+                lPos = lLength + 1
+                lColor = 2
+            Case 65 To 90, 95, 97 To 122, Is >= 192
+                Do
+                    lPos = lPos + 1
+                    If lPos > lLength Then
+                        Exit Do
+                    End If
+                Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
+                lColor = pvGetWordColor(sText, lStart, lPos)
+                If lColor = 2 Then
+                    lPos = lLength + 1
+                End If
+            Case 48 To 57
+                Do
+                    lPos = lPos + 1
+                    If lPos > lLength Then
+                        Exit Do
+                    End If
+                Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
+                lColor = 4
+            Case Else
+                lPos = lPos + 1
+                lColor = 0
+            End Select
+            If lPos > lStart Then
+                sRuns = sRuns & ChrW$(lStart - 1) & ChrW$(lPos - lStart) & ChrW$(lColor)
+            End If
+        Loop
+        If LenB(sRuns) = 0 Then
+            '--- a line of spaces
+            sRuns = ChrW$(0) & ChrW$(0) & ChrW$(0)
+        End If
+        m_aLines(lLine).Runs = sRuns
+    End Sub
+
+    '--- a member with the name of a keyword is not one, and Rem starts a comment
+    Private Function pvGetWordColor(sText As String, ByVal lStart As Long, ByVal lEnd As Long) As Long
+        Dim sWord           As String
+
+        sWord = LCase$(Mid$(sText, lStart, lEnd - lStart))
+        If lStart > 1 Then
+            If Mid$(sText, lStart - 1, 1) = "." Or Mid$(sText, lStart - 1, 1) = "[" Then
+                Exit Function
+            End If
+        End If
+        If sWord = "rem" And LenB(Trim$(Left$(sText, lStart - 1))) = 0 Then
+            pvGetWordColor = 2
+        ElseIf InStr(STR_KEYWORDS, " " & sWord & " ") > 0 Then
+            pvGetWordColor = 1
+        End If
+    End Function
+
+    '--- drawing
+
+    Private Sub pvRedrawLines(ByVal lFirst As Long, ByVal lLast As Long)
+        Dim uRect           As RECT
+
+        If m_hWnd <> 0 And lLast >= m_lTop Then
+            If lFirst < m_lTop Then
+                lFirst = m_lTop
+            End If
+            uRect.Top = (lFirst - m_lTop) * m_lLineHeight
+            uRect.Bottom = (lLast - m_lTop + 1) * m_lLineHeight
+            uRect.Right = m_lWidth
+            If uRect.Top < m_lHeight Then
+                Call InvalidateRect(m_hWnd, uRect, 0)
+            End If
+        End If
+    End Sub
+
+    Private Sub pvPaint()
+        Dim uPaint          As PAINTSTRUCT
+        Dim hDC             As LongPtr
+        Dim lIdx            As Long
+
+        hDC = BeginPaint(m_hWnd, uPaint)
+        If m_hMemory = 0 And m_lWidth > 0 Then
+            m_hMemory = CreateCompatibleDC(hDC)
+            m_hBitmap = CreateCompatibleBitmap(hDC, m_lWidth, m_lHeight)
+            m_hOldBitmap = SelectObject(m_hMemory, m_hBitmap)
+            Call SetBkMode(m_hMemory, TRANSPARENT)
+        End If
+        If m_hMemory <> 0 Then
+            Call SelectObject(m_hMemory, m_hFont)
+            For lIdx = uPaint.rcPaint.Top \ m_lLineHeight To (uPaint.rcPaint.Bottom - 1) \ m_lLineHeight
+                pvDrawLine m_lTop + lIdx, lIdx * m_lLineHeight
+            Next
+            With uPaint.rcPaint
+                Call BitBlt(hDC, .Left, .Top, .Right - .Left, .Bottom - .Top, m_hMemory, .Left, .Top, SRCCOPY)
+            End With
+        End If
+        Call EndPaint(m_hWnd, uPaint)
+    End Sub
+
+    Private Sub pvDrawLine(ByVal lLine As Long, ByVal lY As Long)
+        Dim uRect           As RECT
+        Dim lBack           As Long
+        Dim sText           As String
+        Dim lpText          As LongPtr
+        Dim lIdx            As Long
+        Dim lStart          As Long
+        Dim lCount          As Long
+        Dim lX              As Long
+        Dim lColor          As Long
+
+        uRect.Top = lY
+        uRect.Bottom = lY + m_lLineHeight
+        uRect.Left = m_lMargin
+        uRect.Right = m_lWidth
+        lBack = 5
+        If lLine <= m_lLines Then
+            If (m_aLines(lLine).Mark And ucsMrkCurrent) <> 0 Then
+                lBack = 9
+            ElseIf (m_aLines(lLine).Mark And ucsMrkCaller) <> 0 Then
+                lBack = 10
+            ElseIf m_aLines(lLine).Mark <> 0 Then
+                lBack = 12
+            End If
+        End If
+        Call FillRect(m_hMemory, uRect, m_aBrushes(lBack))
+        If lLine <= m_lLines Then
+            pvDrawSelection lLine, lY
+            pvColorLine lLine
+            sText = m_aLines(lLine).Text
+            If InStr(sText, vbTab) > 0 Then
+                pvDrawTabs lLine, lY, uRect
+            ElseIf LenB(sText) <> 0 Then
+                lpText = StrPtr(sText)
+                For lIdx = 1 To Len(m_aLines(lLine).Runs) Step 3
+                    lStart = AscW(Mid$(m_aLines(lLine).Runs, lIdx, 1))
+                    lCount = AscW(Mid$(m_aLines(lLine).Runs, lIdx + 1, 1))
+                    lX = m_lMargin + (lStart - m_lLeft) * m_lCharWidth
+                    If lX > m_lWidth Then
+                        Exit For
+                    ElseIf lX + lCount * m_lCharWidth > m_lMargin Then
+                        lColor = AscW(Mid$(m_aLines(lLine).Runs, lIdx + 2, 1))
+                        Call SetTextColor(m_hMemory, m_aColors(lColor))
+                        If lCount > 1024 Then
+                            lCount = 1024
+                        End If
+                        Call ExtTextOut(m_hMemory, lX, lY + 1, ETO_CLIPPED, uRect, lpText + lStart * 2, lCount, VarPtr(m_aWidths(0)))
+                    End If
+                Next
+            End If
+            If LenB(m_aLines(lLine).Note) <> 0 Then
+                lX = m_lMargin + (pvGetVisual(sText, Len(sText) + 1) + 3 - m_lLeft) * m_lCharWidth
+                Call SetTextColor(m_hMemory, m_aColors(14))
+                Call ExtTextOut(m_hMemory, lX, lY + 1, ETO_CLIPPED, uRect, StrPtr(m_aLines(lLine).Note), Len(m_aLines(lLine).Note), 0)
+            End If
+            If m_aLines(lLine).ErrorColumn <> 0 Then
+                pvDrawError lLine, lY
+            End If
+        End If
+        pvDrawMargin lLine, lY
+    End Sub
+
+    '--- the parts of a line with tabs are drawn at the place that they have
+    Private Sub pvDrawTabs(ByVal lLine As Long, ByVal lY As Long, uRect As RECT)
+        Dim lIdx            As Long
+        Dim lStart          As Long
+        Dim lX              As Long
+        Dim lChar           As Long
+
+        With m_aLines(lLine)
+            For lIdx = 1 To Len(.Runs) Step 3
+                lStart = AscW(Mid$(.Runs, lIdx, 1))
+                Call SetTextColor(m_hMemory, m_aColors(AscW(Mid$(.Runs, lIdx + 2, 1))))
+                For lChar = lStart + 1 To lStart + AscW(Mid$(.Runs, lIdx + 1, 1))
+                    If Mid$(.Text, lChar, 1) <> vbTab Then
+                        lX = m_lMargin + (pvGetVisual(.Text, lChar) - m_lLeft) * m_lCharWidth
+                        Call ExtTextOut(m_hMemory, lX, lY + 1, ETO_CLIPPED, uRect, StrPtr(.Text) + (lChar - 1) * 2, 1, 0)
+                    End If
+                Next
+            Next
+        End With
+    End Sub
+
+    Private Sub pvDrawSelection(ByVal lLine As Long, ByVal lY As Long)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim uRect           As RECT
+
+        If m_lLine = m_lAnchorLine And m_lColumn = m_lAnchorColumn Then
+            Exit Sub
+        End If
+        pvGetSelection uFrom, uTo
+        If lLine < uFrom.Y Or lLine > uTo.Y Then
+            Exit Sub
+        End If
+        uRect.Top = lY
+        uRect.Bottom = lY + m_lLineHeight
+        uRect.Left = m_lMargin
+        If lLine = uFrom.Y Then
+            uRect.Left = uRect.Left + (pvGetVisual(m_aLines(lLine).Text, uFrom.X) - m_lLeft) * m_lCharWidth
+        End If
+        If lLine = uTo.Y Then
+            uRect.Right = m_lMargin + (pvGetVisual(m_aLines(lLine).Text, uTo.X) - m_lLeft) * m_lCharWidth
+        Else
+            '--- the line break is selected too
+            uRect.Right = m_lMargin + (pvGetVisual(m_aLines(lLine).Text, Len(m_aLines(lLine).Text) + 1) + 1 - m_lLeft) * m_lCharWidth
+        End If
+        If uRect.Left < m_lMargin Then
+            uRect.Left = m_lMargin
+        End If
+        If uRect.Right > uRect.Left Then
+            Call FillRect(m_hMemory, uRect, m_aBrushes(8))
+        End If
+    End Sub
+
+    Private Sub pvDrawError(ByVal lLine As Long, ByVal lY As Long)
+        Dim aPoints(0 To 255) As POINTAPI
+        Dim lX              As Long
+        Dim lEnd            As Long
+        Dim lCount          As Long
+        Dim hPen            As LongPtr
+
+        lX = m_lMargin + (pvGetVisual(m_aLines(lLine).Text, m_aLines(lLine).ErrorColumn) - m_lLeft) * m_lCharWidth
+        lEnd = lX + m_aLines(lLine).ErrorLength * m_lCharWidth
+        Do While lX <= lEnd And lCount < 255
+            If lX >= m_lMargin Then
+                aPoints(lCount).X = lX
+                aPoints(lCount).Y = lY + m_lLineHeight - IIf((lX \ 2) Mod 2 = 0, 1, 3)
+                lCount = lCount + 1
+            End If
+            lX = lX + 2
+        Loop
+        If lCount > 1 Then
+            hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(13)))
+            Call Polyline(m_hMemory, aPoints(0), lCount)
+            Call DeleteObject(SelectObject(m_hMemory, hPen))
+        End If
+    End Sub
+
+    Private Sub pvDrawMargin(ByVal lLine As Long, ByVal lY As Long)
+        Dim uRect           As RECT
+        Dim sNumber         As String
+        Dim hPen            As LongPtr
+        Dim hBrush          As LongPtr
+
+        uRect.Top = lY
+        uRect.Bottom = lY + m_lLineHeight
+        uRect.Right = m_lMargin - 4
+        Call FillRect(m_hMemory, uRect, m_aBrushes(6))
+        uRect.Left = uRect.Right
+        uRect.Right = m_lMargin
+        Call FillRect(m_hMemory, uRect, m_aBrushes(5))
+        If lLine > m_lLines Then
+            Exit Sub
+        End If
+        sNumber = lLine
+        uRect.Left = 0
+        Call SetTextColor(m_hMemory, m_aColors(7))
+        Call ExtTextOut(m_hMemory, m_lMargin - 8 - Len(sNumber) * m_lCharWidth, lY + 1, ETO_CLIPPED, uRect, StrPtr(sNumber), Len(sNumber), VarPtr(m_aWidths(0)))
+        If (m_aLines(lLine).Mark And (ucsMrkBreak Or ucsMrkRule)) <> 0 Then
+            hPen = SelectObject(m_hMemory, GetStockObject(NULL_PEN))
+            hBrush = SelectObject(m_hMemory, m_aBrushes(IIf((m_aLines(lLine).Mark And ucsMrkRule) <> 0, 13, 11)))
+            Call Ellipse(m_hMemory, 2, lY + 1, m_lLineHeight, lY + m_lLineHeight)
+            Call SelectObject(m_hMemory, hBrush)
+            Call SelectObject(m_hMemory, hPen)
+        End If
+        If (m_aLines(lLine).Mark And (ucsMrkCurrent Or ucsMrkCaller)) <> 0 Then
+            pvDrawArrow lY
+        End If
+    End Sub
+
+    Private Sub pvDrawArrow(ByVal lY As Long)
+        Dim aPoints(0 To 2) As POINTAPI
+        Dim hPen            As LongPtr
+        Dim lIdx            As Long
+
+        '--- a triangle made of lines
+        hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(0)))
+        For lIdx = 0 To m_lLineHeight \ 2 - 3
+            aPoints(0).X = 5 + lIdx
+            aPoints(0).Y = lY + 3 + lIdx
+            aPoints(1).X = 5 + lIdx
+            aPoints(1).Y = lY + m_lLineHeight - 3 - lIdx
+            Call Polyline(m_hMemory, aPoints(0), 2)
+        Next
+        Call DeleteObject(SelectObject(m_hMemory, hPen))
+    End Sub
+
+    Private Sub pvFreeBitmap()
+        If m_hMemory <> 0 Then
+            Call SelectObject(m_hMemory, m_hOldBitmap)
+            Call DeleteObject(m_hBitmap)
+            Call DeleteDC(m_hMemory)
+            m_hMemory = 0
+        End If
+    End Sub
+
+    '--- places
+
+    '--- how many places are before a column, a tab takes more than one
+    Private Function pvGetVisual(sText As String, ByVal lColumn As Long) As Long
+        Dim lPos            As Long
+        Dim lFrom           As Long
+
+        pvGetVisual = lColumn - 1
+        lPos = InStr(sText, vbTab)
+        If lPos > 0 And lPos < lColumn Then
+            pvGetVisual = 0
+            lFrom = 1
+            Do While lPos > 0 And lPos < lColumn
+                pvGetVisual = ((pvGetVisual + lPos - lFrom) \ LNG_TAB + 1) * LNG_TAB
+                lFrom = lPos + 1
+                lPos = InStr(lFrom, sText, vbTab)
+            Loop
+            pvGetVisual = pvGetVisual + lColumn - lFrom
+        End If
+    End Function
+
+    '--- the column at a place
+    Private Function pvGetColumn(sText As String, ByVal lVisual As Long) As Long
+        If InStr(sText, vbTab) = 0 Then
+            pvGetColumn = lVisual + 1
+            If pvGetColumn > Len(sText) + 1 Then
+                pvGetColumn = Len(sText) + 1
+            End If
+        Else
+            pvGetColumn = 1
+            Do While pvGetColumn <= Len(sText)
+                If pvGetVisual(sText, pvGetColumn + 1) > lVisual Then
+                    Exit Do
+                End If
+                pvGetColumn = pvGetColumn + 1
+            Loop
+        End If
+        If pvGetColumn < 1 Then
+            pvGetColumn = 1
+        End If
+    End Function
+
+    Private Sub pvFindPlace(ByVal lX As Long, ByVal lY As Long, lLine As Long, lColumn As Long)
+        lLine = m_lTop + Int(lY / m_lLineHeight)
+        If lLine < 1 Then
+            lLine = 1
+        ElseIf lLine > m_lLines Then
+            lLine = m_lLines
+        End If
+        lColumn = pvGetColumn(m_aLines(lLine).Text, m_lLeft + Int((lX - m_lMargin) / m_lCharWidth + 0.5))
+    End Sub
+
+    Private Sub pvSetCaret(ByVal lLine As Long, ByVal lColumn As Long, ByVal bSelect As Boolean, Optional ByVal KeepWanted As Boolean)
+        Dim lOldLine        As Long
+        Dim lOldAnchor      As Long
+
+        If lLine < 1 Then
+            lLine = 1
+        ElseIf lLine > m_lLines Then
+            lLine = m_lLines
+        End If
+        If lColumn < 1 Then
+            lColumn = 1
+        ElseIf lColumn > Len(m_aLines(lLine).Text) + 1 Then
+            lColumn = Len(m_aLines(lLine).Text) + 1
+        End If
+        lOldLine = m_lLine
+        lOldAnchor = m_lAnchorLine
+        If HasSelection And Not bSelect Then
+            pvRedrawLines pvGetMin(m_lLine, m_lAnchorLine), pvGetMax(m_lLine, m_lAnchorLine)
+        End If
+        m_lLine = lLine
+        m_lColumn = lColumn
+        If Not bSelect Then
+            m_lAnchorLine = lLine
+            m_lAnchorColumn = lColumn
+        Else
+            pvRedrawLines pvGetMin(lOldLine, lLine), pvGetMax(lOldLine, lLine)
+        End If
+        If Not KeepWanted Then
+            m_lWanted = pvGetVisual(m_aLines(lLine).Text, lColumn)
+        End If
+        pvShowCaretLine
+        pvPlaceCaret
+        If m_lChanged <> 0 And m_lChanged <> m_lLine Then
+            lOldLine = m_lChanged
+            m_lChanged = 0
+            RaiseEvent LineLeft(lOldLine)
+        End If
+        RaiseEvent CaretMove
+    End Sub
+
+    Private Function pvGetMin(ByVal lFirst As Long, ByVal lSecond As Long) As Long
+        pvGetMin = IIf(lFirst < lSecond, lFirst, lSecond)
+    End Function
+
+    Private Function pvGetMax(ByVal lFirst As Long, ByVal lSecond As Long) As Long
+        pvGetMax = IIf(lFirst > lSecond, lFirst, lSecond)
+    End Function
+
+    Private Sub pvShowCaretLine()
+        Dim lTop            As Long
+        Dim lLeft           As Long
+        Dim lVisual         As Long
+        Dim lColumns        As Long
+
+        lTop = m_lTop
+        If m_lLine < lTop Then
+            lTop = m_lLine
+        ElseIf m_lLine >= lTop + VisibleLines Then
+            lTop = m_lLine - VisibleLines + 1
+        End If
+        lLeft = m_lLeft
+        lVisual = pvGetVisual(m_aLines(m_lLine).Text, m_lColumn)
+        lColumns = (m_lWidth - m_lMargin) \ m_lCharWidth - 1
+        If lVisual < lLeft Then
+            lLeft = IIf(lVisual < 8, 0, lVisual - 4)
+        ElseIf lColumns > 0 And lVisual > lLeft + lColumns Then
+            lLeft = lVisual - lColumns + 4
+        End If
+        pvScrollTo lTop, lLeft
+    End Sub
+
+    '--- moves what is already drawn, so only the new lines are painted
+    Private Sub pvScrollTo(ByVal lTop As Long, ByVal lLeft As Long)
+        Dim uRect           As RECT
+        Dim lDelta          As Long
+
+        If lTop > m_lLines Then
+            lTop = m_lLines
+        End If
+        If lTop < 1 Then
+            lTop = 1
+        End If
+        If lLeft < 0 Then
+            lLeft = 0
+        End If
+        If lTop = m_lTop And lLeft = m_lLeft Then
+            Exit Sub
+        End If
+        lDelta = m_lTop - lTop
+        If lLeft <> m_lLeft Or Abs(lDelta) >= VisibleLines Then
+            m_lTop = lTop
+            m_lLeft = lLeft
+            Redraw
+        Else
+            '--- what still waits to be painted has its old place
+            Call UpdateWindow(m_hWnd)
+            m_lTop = lTop
+            uRect.Right = m_lWidth
+            uRect.Bottom = m_lHeight
+            If m_bFocus Then
+                Call HideCaret(m_hWnd)
+            End If
+            Call ScrollWindowEx(m_hWnd, 0, lDelta * m_lLineHeight, uRect, uRect, 0, 0, 2)
+            If m_bFocus Then
+                Call ShowCaret(m_hWnd)
+            End If
+        End If
+        pvUpdateScroll
+        pvPlaceCaret
+    End Sub
+
+    Private Sub pvUpdateScroll()
+        Dim uInfo           As SCROLLINFO
+
+        If m_hWnd = 0 Then
+            Exit Sub
+        End If
+        uInfo.cbSize = LenB(uInfo)
+        uInfo.fMask = SIF_ALL Or SIF_DISABLENOSCROLL
+        uInfo.nMin = 1
+        uInfo.nPage = VisibleLines
+        uInfo.nMax = m_lLines + VisibleLines - 1
+        uInfo.nPos = m_lTop
+        Call SetScrollInfo(m_hWnd, SB_VERT, uInfo, 1)
+        uInfo.nMin = 0
+        uInfo.nPage = pvGetMax(1, (m_lWidth - m_lMargin) \ m_lCharWidth)
+        uInfo.nMax = pvGetMax(250, m_lLeft + uInfo.nPage)
+        uInfo.nPos = m_lLeft
+        Call SetScrollInfo(m_hWnd, SB_HORZ, uInfo, 1)
+    End Sub
+
+    Private Sub pvCalcMargin()
+        m_lMargin = m_lLineHeight + pvGetMax(3, Len(CStr(m_lLines))) * m_lCharWidth + 12
+    End Sub
+
+    Private Sub pvCreateCaret()
+        If m_bFocus Then
+            Call DestroyCaret()
+            Call CreateCaret(m_hWnd, 0, 2, m_lLineHeight)
+            pvPlaceCaret
+            Call ShowCaret(m_hWnd)
+        End If
+    End Sub
+
+    Private Sub pvPlaceCaret()
+        Dim lX              As Long
+        Dim lY              As Long
+
+        If m_bFocus Then
+            GetPosition m_lLine, m_lColumn, lX, lY
+            If lX < m_lMargin Then
+                lX = -100
+            End If
+            Call SetCaretPos(lX, lY)
+        End If
+    End Sub
+
+    '--- keys
+
+    Private Function pvHandleKey(ByVal lKey As Long) As Boolean
+        Dim lShift          As Long
+        Dim bSelect         As Boolean
+        Dim bControl        As Boolean
+
+        lShift = -(pvIsDown(vbKeyShift) * vbShiftMask + pvIsDown(vbKeyControl) * vbCtrlMask + pvIsDown(vbKeyMenu) * vbAltMask)
+        RaiseEvent KeyDown(lKey, lShift, pvHandleKey)
+        If pvHandleKey Or (lShift And vbAltMask) <> 0 Then
+            Exit Function
+        End If
+        bSelect = (lShift And vbShiftMask) <> 0
+        bControl = (lShift And vbCtrlMask) <> 0
+        pvHandleKey = True
+        Select Case lKey
+        Case vbKeyLeft
+            pvMoveLeft bSelect, bControl
+        Case vbKeyRight
+            pvMoveRight bSelect, bControl
+        Case vbKeyUp
+            If bControl Then
+                pvScrollTo m_lTop - 1, m_lLeft
+            Else
+                pvMoveLines -1, bSelect
+            End If
+        Case vbKeyDown
+            If bControl Then
+                pvScrollTo m_lTop + 1, m_lLeft
+            Else
+                pvMoveLines 1, bSelect
+            End If
+        Case vbKeyPageUp
+            pvScrollTo m_lTop - VisibleLines + 1, m_lLeft
+            pvMoveLines 1 - VisibleLines, bSelect
+        Case vbKeyPageDown
+            pvScrollTo m_lTop + VisibleLines - 1, m_lLeft
+            pvMoveLines VisibleLines - 1, bSelect
+        Case vbKeyHome
+            If bControl Then
+                pvSetCaret 1, 1, bSelect
+            Else
+                pvMoveHome bSelect
+            End If
+        Case vbKeyEnd
+            If bControl Then
+                pvSetCaret m_lLines, Len(m_aLines(m_lLines).Text) + 1, bSelect
+            Else
+                pvSetCaret m_lLine, Len(m_aLines(m_lLine).Text) + 1, bSelect
+            End If
+        Case vbKeyDelete
+            If bSelect Then
+                Cut
+            Else
+                If Not HasSelection Then
+                    pvMoveRight True, bControl
+                End If
+                ReplaceSelection vbNullString
+            End If
+        Case vbKeyBack
+            pvDeleteBack bControl
+        Case vbKeyInsert
+            If bSelect Then
+                Paste
+            ElseIf bControl Then
+                Copy
+            End If
+        Case vbKeyReturn
+            pvBreakLine
+        Case vbKeyTab
+            pvIndent bSelect
+        Case Else
+            pvHandleKey = bControl And pvHandleControl(lKey)
+        End Select
+    End Function
+
+    Private Function pvHandleControl(ByVal lKey As Long) As Boolean
+        pvHandleControl = True
+        Select Case lKey
+        Case vbKeyA
+            SelectAll
+        Case vbKeyC
+            Copy
+        Case vbKeyX
+            Cut
+        Case vbKeyV
+            Paste
+        Case vbKeyZ
+            If pvIsDown(vbKeyShift) Then
+                Redo
+            Else
+                Undo
+            End If
+        Case vbKeyY
+            Redo
+        Case Else
+            pvHandleControl = False
+        End Select
+    End Function
+
+    Private Sub pvMoveLines(ByVal lCount As Long, ByVal bSelect As Boolean)
+        Dim lLine           As Long
+
+        lLine = pvGetMax(1, pvGetMin(m_lLines, m_lLine + lCount))
+        pvSetCaret lLine, pvGetColumn(m_aLines(lLine).Text, m_lWanted), bSelect, KeepWanted:=True
+    End Sub
+
+    Private Sub pvMoveLeft(ByVal bSelect As Boolean, ByVal bWord As Boolean)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim lColumn         As Long
+
+        If HasSelection And Not bSelect Then
+            pvGetSelection uFrom, uTo
+            pvSetCaret uFrom.Y, uFrom.X, False
+        ElseIf m_lColumn = 1 Then
+            If m_lLine > 1 Then
+                pvSetCaret m_lLine - 1, Len(m_aLines(m_lLine - 1).Text) + 1, bSelect
+            End If
+        Else
+            lColumn = m_lColumn - 1
+            If bWord Then
+                Do While lColumn > 1 And Mid$(m_aLines(m_lLine).Text, lColumn, 1) = " "
+                    lColumn = lColumn - 1
+                Loop
+                GetWordAt m_lLine, lColumn, Start:=lColumn
+            End If
+            pvSetCaret m_lLine, lColumn, bSelect
+        End If
+    End Sub
+
+    Private Sub pvMoveRight(ByVal bSelect As Boolean, ByVal bWord As Boolean)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim lColumn         As Long
+
+        If HasSelection And Not bSelect Then
+            pvGetSelection uFrom, uTo
+            pvSetCaret uTo.Y, uTo.X, False
+        ElseIf m_lColumn > Len(m_aLines(m_lLine).Text) Then
+            If m_lLine < m_lLines Then
+                pvSetCaret m_lLine + 1, 1, bSelect
+            End If
+        Else
+            lColumn = m_lColumn + 1
+            If bWord Then
+                lColumn = pvGetMax(lColumn, m_lColumn + Len(GetWordAt(m_lLine, m_lColumn)) - (m_lColumn - pvGetWordStart(m_lLine, m_lColumn)))
+                Do While Mid$(m_aLines(m_lLine).Text, lColumn, 1) = " "
+                    lColumn = lColumn + 1
+                Loop
+            End If
+            pvSetCaret m_lLine, lColumn, bSelect
+        End If
+    End Sub
+
+    Private Function pvGetWordStart(ByVal lLine As Long, ByVal lColumn As Long) As Long
+        GetWordAt lLine, lColumn, Start:=pvGetWordStart
+    End Function
+
+    '--- first to the first letter, then to the start of the line
+    Private Sub pvMoveHome(ByVal bSelect As Boolean)
+        Dim lColumn         As Long
+
+        lColumn = pvGetIndent(m_aLines(m_lLine).Text) + 1
+        If m_lColumn = lColumn Then
+            lColumn = 1
+        End If
+        pvSetCaret m_lLine, lColumn, bSelect
+    End Sub
+
+    Private Function pvGetIndent(sText As String) As Long
+        pvGetIndent = Len(sText) - Len(LTrim$(Replace(sText, vbTab, " ")))
+    End Function
+
+    Private Sub pvDeleteBack(ByVal bWord As Boolean)
+        Dim lIndent         As Long
+
+        If Not HasSelection Then
+            lIndent = pvGetIndent(m_aLines(m_lLine).Text)
+            If Not bWord And lIndent >= m_lColumn - 1 And m_lColumn > 1 And InStr(m_aLines(m_lLine).Text, vbTab) = 0 Then
+                '--- one step of the indentation
+                pvSetCaret m_lLine, ((m_lColumn - 2) \ LNG_TAB) * LNG_TAB + 1, True
+            Else
+                pvMoveLeft True, bWord
+            End If
+        End If
+        ReplaceSelection vbNullString
+    End Sub
+
+    '--- the new line starts below the text of this one, deeper after the start of a block
+    Private Sub pvBreakLine()
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim sText           As String
+        Dim sIndent         As String
+
+        pvGetSelection uFrom, uTo
+        sText = Left$(m_aLines(uFrom.Y).Text, uFrom.X - 1)
+        sIndent = Left$(sText, pvGetIndent(sText))
+        If pvOpensBlock(sText) And uFrom.X > Len(sIndent) Then
+            sIndent = sIndent & Space$(LNG_TAB)
+        End If
+        '--- spaces after the caret would move the text
+        Do While Mid$(m_aLines(uTo.Y).Text, uTo.X, 1) = " " And LenB(sIndent) <> 0
+            uTo.X = uTo.X + 1
+        Loop
+        ReplaceRange uFrom.Y, uFrom.X, uTo.Y, uTo.X, vbCrLf & sIndent
+    End Sub
+
+    Private Function pvOpensBlock(ByVal sText As String) As Boolean
+        Dim lPos            As Long
+
+        lPos = InStr(sText, "'")
+        If lPos > 0 And InStr(sText, """") = 0 Then
+            sText = Left$(sText, lPos - 1)
+        End If
+        sText = LCase$(Trim$(sText)) & " "
+        Do While sText Like "public *" Or sText Like "private *" Or sText Like "friend *" Or sText Like "static *" Or sText Like "partial *"
+            sText = LTrim$(Mid$(sText, InStr(sText, " ")))
+        Loop
+        Select Case Left$(sText, InStr(sText, " ") - 1)
+        Case "sub", "function", "property", "class", "type", "enum", "for", "do", "while", "with", "else", "case"
+            pvOpensBlock = True
+        Case "if", "elseif", "else:"
+            pvOpensBlock = (Right$(RTrim$(sText), 5) = " then")
+        End Select
+    End Function
+
+    '--- the lines of the selection, or up to the next step
+    Private Sub pvIndent(ByVal bBack As Boolean)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim aLines()        As String
+        Dim lIdx            As Long
+
+        pvGetSelection uFrom, uTo
+        If uFrom.Y = uTo.Y And Not bBack Then
+            ReplaceSelection Space$(LNG_TAB - pvGetVisual(m_aLines(uFrom.Y).Text, uFrom.X) Mod LNG_TAB)
+            Exit Sub
+        End If
+        If uTo.X = 1 And uTo.Y > uFrom.Y Then
+            uTo.Y = uTo.Y - 1
+        End If
+        ReDim aLines(uFrom.Y To uTo.Y) As String
+        For lIdx = uFrom.Y To uTo.Y
+            aLines(lIdx) = m_aLines(lIdx).Text
+            If Not bBack Then
+                If LenB(aLines(lIdx)) <> 0 Then
+                    aLines(lIdx) = Space$(LNG_TAB) & aLines(lIdx)
+                End If
+            ElseIf Left$(aLines(lIdx), 1) = vbTab Then
+                aLines(lIdx) = Mid$(aLines(lIdx), 2)
+            Else
+                aLines(lIdx) = Mid$(aLines(lIdx), pvGetMin(LNG_TAB, pvGetIndent(aLines(lIdx))) + 1)
+            End If
+        Next
+        ReplaceRange uFrom.Y, 1, uTo.Y, Len(m_aLines(uTo.Y).Text) + 1, Join(aLines, vbCrLf)
+        If uFrom.Y < uTo.Y Then
+            SelectRange uFrom.Y, 1, uTo.Y, Len(m_aLines(uTo.Y).Text) + 1
+        End If
+    End Sub
+
+    '--- a ' before each line of the selection, or without it
+    Public Sub CommentLines(ByVal bRemove As Boolean)
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+        Dim aLines()        As String
+        Dim lIdx            As Long
+
+        pvGetSelection uFrom, uTo
+        If uTo.X = 1 And uTo.Y > uFrom.Y Then
+            uTo.Y = uTo.Y - 1
+        End If
+        ReDim aLines(uFrom.Y To uTo.Y) As String
+        For lIdx = uFrom.Y To uTo.Y
+            aLines(lIdx) = m_aLines(lIdx).Text
+            If Not bRemove Then
+                aLines(lIdx) = "'" & aLines(lIdx)
+            ElseIf Left$(LTrim$(aLines(lIdx)), 1) = "'" Then
+                aLines(lIdx) = Replace(aLines(lIdx), "'", vbNullString, 1, 1)
+            End If
+        Next
+        ReplaceRange uFrom.Y, 1, uTo.Y, Len(m_aLines(uTo.Y).Text) + 1, Join(aLines, vbCrLf)
+        SelectRange uFrom.Y, 1, uTo.Y, Len(m_aLines(uTo.Y).Text) + 1
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Friend Function frHandleMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, lResult As LongPtr) As Boolean
+        frHandleMessage = True
+        Select Case wMsg
+        Case WM_PAINT
+            pvPaint
+        Case WM_ERASEBKGND
+            lResult = 1
+        Case WM_SIZE
+            m_lWidth = lParam And &HFFFF&
+            m_lHeight = (lParam \ &H10000) And &HFFFF&
+            pvFreeBitmap
+            pvUpdateScroll
+            Redraw
+        Case WM_GETDLGCODE
+            lResult = DLGC_WANTALLKEYS
+        Case WM_SETFOCUS
+            m_bFocus = True
+            pvCreateCaret
+        Case WM_KILLFOCUS
+            m_bFocus = False
+            Call DestroyCaret()
+        Case WM_KEYDOWN, WM_SYSKEYDOWN
+            frHandleMessage = pvHandleKey(CLng(wParam))
+        Case WM_CHAR
+            pvHandleChar CLng(wParam)
+        Case WM_VSCROLL
+            pvHandleScroll CLng(wParam)
+        Case WM_HSCROLL
+            pvHandleSideScroll CLng(wParam)
+        Case WM_NCDESTROY
+            pvFreeBitmap
+            Call DeleteObject(m_hFont)
+            m_hWnd = 0
+            frHandleMessage = False
+        Case Else
+            frHandleMessage = pvHandleMouse(wMsg, wParam, lParam)
+        End Select
+    End Function
+
+    Private Sub pvHandleChar(ByVal lChar As Long)
+        Dim bHandled        As Boolean
+
+        If lChar >= 32 And lChar <> 127 Then
+            RaiseEvent KeyPress(lChar, bHandled)
+            If Not bHandled Then
+                ReplaceSelection ChrW$(lChar), Typed:=True
+                RaiseEvent Typed(lChar)
+            End If
+        End If
+    End Sub
+
+    Private Sub pvHandleScroll(ByVal lCode As Long)
+        Dim uInfo           As SCROLLINFO
+
+        Select Case lCode And &HFFFF&
+        Case SB_LINEUP
+            pvScrollTo m_lTop - 1, m_lLeft
+        Case SB_LINEDOWN
+            pvScrollTo m_lTop + 1, m_lLeft
+        Case SB_PAGEUP
+            pvScrollTo m_lTop - VisibleLines + 1, m_lLeft
+        Case SB_PAGEDOWN
+            pvScrollTo m_lTop + VisibleLines - 1, m_lLeft
+        Case SB_THUMBTRACK, SB_THUMBPOSITION
+            uInfo.cbSize = LenB(uInfo)
+            uInfo.fMask = SIF_ALL
+            Call GetScrollInfo(m_hWnd, SB_VERT, uInfo)
+            pvScrollTo uInfo.nTrackPos, m_lLeft
+        End Select
+    End Sub
+
+    Private Sub pvHandleSideScroll(ByVal lCode As Long)
+        Dim uInfo           As SCROLLINFO
+
+        Select Case lCode And &HFFFF&
+        Case SB_LINEUP
+            pvScrollTo m_lTop, m_lLeft - 1
+        Case SB_LINEDOWN
+            pvScrollTo m_lTop, m_lLeft + 1
+        Case SB_PAGEUP
+            pvScrollTo m_lTop, m_lLeft - 20
+        Case SB_PAGEDOWN
+            pvScrollTo m_lTop, m_lLeft + 20
+        Case SB_THUMBTRACK, SB_THUMBPOSITION
+            uInfo.cbSize = LenB(uInfo)
+            uInfo.fMask = SIF_ALL
+            Call GetScrollInfo(m_hWnd, SB_HORZ, uInfo)
+            pvScrollTo m_lTop, uInfo.nTrackPos
+        End Select
+    End Sub
+
+    Private Function pvHandleMouse(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Boolean
+        Dim lX              As Long
+        Dim lY              As Long
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        pvHandleMouse = True
+        lX = pvGetLow(lParam)
+        lY = pvGetHigh(lParam)
+        Select Case wMsg
+        Case WM_LBUTTONDOWN, WM_RBUTTONDOWN
+            Call SetFocusWindow(m_hWnd)
+            pvFindPlace lX, lY, lLine, lColumn
+            If lX < m_lMargin - 4 Then
+                If lY < (m_lLines - m_lTop + 1) * m_lLineHeight Then
+                    RaiseEvent MarginClick(lLine, wMsg = WM_RBUTTONDOWN)
+                End If
+            ElseIf wMsg = WM_LBUTTONDOWN Then
+                pvSetCaret lLine, lColumn, pvIsDown(vbKeyShift)
+                m_bSelecting = True
+                Call SetCapture(m_hWnd)
+                If pvIsDown(vbKeyControl) Then
+                    RaiseEvent WordClick(lLine, lColumn)
+                End If
+            ElseIf Not pvIsSelected(lLine, lColumn) Then
+                pvSetCaret lLine, lColumn, False
+            End If
+        Case WM_LBUTTONDBLCLK
+            If lX >= m_lMargin - 4 Then
+                pvFindPlace lX - m_lCharWidth \ 2, lY, lLine, lColumn
+                pvSelectWord lLine, lColumn
+            End If
+        Case WM_MOUSEMOVE
+            If m_bSelecting Then
+                m_lMouseX = lX
+                m_lMouseY = lY
+                pvTrackSelection
+            ElseIf lX <> m_lMouseX Or lY <> m_lMouseY Then
+                m_lMouseX = lX
+                m_lMouseY = lY
+                If m_bHovers Then
+                    m_bHovers = False
+                    RaiseEvent Hover(0, 0)
+                End If
+                Call SetTimer(m_hWnd, LNG_HOVER_TIMER, 400, 0)
+            End If
+        Case WM_LBUTTONUP
+            If m_bSelecting Then
+                Call ReleaseCapture()
+            End If
+        Case WM_CAPTURECHANGED
+            m_bSelecting = False
+            Call KillTimer(m_hWnd, LNG_SCROLL_TIMER)
+        Case WM_TIMER
+            pvHandleTimer CLng(wParam)
+        Case WM_MOUSEWHEEL
+            pvScrollTo m_lTop - pvGetHigh(wParam) \ 40, m_lLeft
+        Case WM_SETCURSOR
+            pvHandleMouse = pvSetCursor(CLng(lParam))
+        Case WM_CONTEXTMENU
+            If lX = -1 And lY = -1 Then
+                GetPosition m_lLine, m_lColumn, lX, lY
+            End If
+            RaiseEvent ContextMenu(lX, lY)
+        Case Else
+            pvHandleMouse = False
+        End Select
+    End Function
+
+    Private Function pvIsSelected(ByVal lLine As Long, ByVal lColumn As Long) As Boolean
+        Dim uFrom           As POINTAPI
+        Dim uTo             As POINTAPI
+
+        If HasSelection Then
+            pvGetSelection uFrom, uTo
+            pvIsSelected = (lLine > uFrom.Y Or (lLine = uFrom.Y And lColumn >= uFrom.X)) And (lLine < uTo.Y Or (lLine = uTo.Y And lColumn <= uTo.X))
+        End If
+    End Function
+
+    Private Sub pvSelectWord(ByVal lLine As Long, ByVal lColumn As Long)
+        Dim lStart          As Long
+        Dim sWord           As String
+
+        sWord = GetWordAt(lLine, lColumn, Start:=lStart)
+        If LenB(sWord) = 0 Then
+            sWord = " "
+        End If
+        SelectRange lLine, lStart, lLine, lStart + Len(sWord)
+    End Sub
+
+    '--- goes on while the mouse is outside
+    Private Sub pvTrackSelection()
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        pvFindPlace m_lMouseX, m_lMouseY, lLine, lColumn
+        If lLine <> m_lLine Or lColumn <> m_lColumn Then
+            pvSetCaret lLine, lColumn, True
+        End If
+        If m_lMouseY < 0 Or m_lMouseY > m_lHeight Then
+            Call SetTimer(m_hWnd, LNG_SCROLL_TIMER, 50, 0)
+        Else
+            Call KillTimer(m_hWnd, LNG_SCROLL_TIMER)
+        End If
+    End Sub
+
+    Private Sub pvHandleTimer(ByVal lTimer As Long)
+        Dim lLine           As Long
+        Dim lColumn         As Long
+
+        If lTimer = LNG_SCROLL_TIMER Then
+            pvTrackSelection
+        Else
+            Call KillTimer(m_hWnd, lTimer)
+            If m_lMouseX >= m_lMargin And m_lMouseY >= 0 And m_lMouseX < m_lWidth And m_lMouseY < pvGetMin(m_lHeight, (m_lLines - m_lTop + 1) * m_lLineHeight) Then
+                pvFindPlace m_lMouseX - m_lCharWidth \ 2, m_lMouseY, lLine, lColumn
+                m_bHovers = True
+                RaiseEvent Hover(lLine, lColumn)
+            End If
+        End If
+    End Sub
+
+    Private Function pvSetCursor(ByVal lHit As Long) As Boolean
+        Dim uPoint          As POINTAPI
+
+        '--- an arrow over the margin
+        If (lHit And &HFFFF&) = 1 Then
+            Call GetCursorPos(uPoint)
+            Call ScreenToClient(m_hWnd, uPoint)
+            If uPoint.X < m_lMargin - 4 Then
+                Call SetCursor(LoadCursor(0, IDC_ARROW))
+                pvSetCursor = True
+            End If
+        End If
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Dim vElem           As Variant
+        Dim lIdx            As Long
+
+        For Each vElem In Array(&H0&, &HC00000, &H7F00&, &H1515A3, &H808000, &HFFFFFF, &HF2F2F2, &H909090, &HFFD8B0, &H80FFFF, &HC8F0C8, &H3030D0, &HE6E6FF, &HFF&, &H909090, &H0&)
+            SetColor lIdx, vElem
+            lIdx = lIdx + 1
+        Next
+    End Sub
+
+    Private Sub Class_Terminate()
+        Dim lIdx            As Long
+
+        For lIdx = 0 To 15
+            Call DeleteObject(m_aBrushes(lIdx))
+        Next
+    End Sub
+End Class

@@ -453,6 +453,7 @@ The window has the source text on the left, where it can be edited while the pro
 | Command | Does |
 |---|---|
 | `veb run [file] [args]` | Compiles in memory and runs |
+| `veb ide [file]` | Opens a program in the IDE, `ide.exe` in the same folder |
 | `veb debug [file] [args]` | Starts the console debugger; `--window` opens the debugger window, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
 | `veb check [file]` | Reports errors and warnings only |
