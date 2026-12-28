@@ -1,0 +1,8 @@
+visible\main.veb created, source files: 2
+load form False txt False False False frame False lab True False True menu True False True style True False True False False
+load, changed form False txt False False False frame False lab False False True menu True False True style False True True False False
+resize form True txt True False False frame False lab True False True menu True False True style True False True False True
+activate form True txt True False False frame False lab True False True menu True False True style True False True False True
+frame shown form True txt True False True frame True lab True False True menu True False True style True False True True True
+form hidden form False txt False False False frame False lab True False True menu True False True style True False True False False
+exit 0

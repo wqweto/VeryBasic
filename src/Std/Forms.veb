@@ -2386,9 +2386,22 @@ Public Class ControlBase
         Move Left, Top, Width, sngValue
     End Property
 
+    '--- as in VB6 a control with a window can be seen only together with its container, so in Form_Load it is False. What
+    '--- the program has set is the style WS_VISIBLE of the window. One without a window has the value that was set
     Public Property Get Visible() As Boolean
         Use
         Visible = m_bVisible
+        If m_eKind = ucsCtkWindow Or m_eKind = ucsCtkNative Then
+            Visible = False
+            If m_hWnd <> 0 Then
+                Visible = (IsWindowVisible(m_hWnd) <> 0)
+            End If
+        End If
+    End Property
+
+    '--- the value that was set
+    Friend Property Get frVisible() As Boolean
+        frVisible = m_bVisible
     End Property
 
     Public Property Let Visible(ByVal bValue As Boolean)
@@ -3134,7 +3147,7 @@ Public Class ControlBase
         Call GetClientRect(m_hWnd, uRest)
         For lRound = 0 To 1
             For Each oChild In m_cChildren
-                If oChild.Align <> vbAlignNone And oChild.Visible Then
+                If oChild.Align <> vbAlignNone And oChild.frVisible Then
                     If (oChild.Align >= vbAlignLeft) = (lRound = 1) Then
                         oChild.frPutAside uRest.Left, uRest.Top, uRest.Right, uRest.Bottom
                     End If
@@ -4018,7 +4031,7 @@ Public Class ControlBase
 
         RaiseEvent BaseShow
         For Each oChild In m_cChildren
-            If oChild.Visible Then
+            If oChild.frVisible Then
                 oChild.frRaiseShow
             End If
         Next
@@ -5845,15 +5858,24 @@ Public Class Form
         End If
     End Sub
 
-    '--- Windows tells about the size once more when it shows the form
+    '--- Windows tells about the size once more when it shows the form. For VB6 the form is visible then, so it gets the
+    '--- style, but nothing is drawn before the controls are in place
     Private Sub pvCheckSize()
+        Dim bHidden         As Boolean
         Dim uRect           As RECT
 
         Call GetClientRect(hWnd, uRect)
         If uRect.Right <> m_lLastWidth Or uRect.Bottom <> m_lLastHeight Then
             m_lLastWidth = uRect.Right
             m_lLastHeight = uRect.Bottom
+            bHidden = ((GetWindowLong(hWnd, GWL_STYLE) And WS_VISIBLE) = 0)
+            If bHidden Then
+                Call SetWindowLong(hWnd, GWL_STYLE, GetWindowLong(hWnd, GWL_STYLE) Or WS_VISIBLE)
+            End If
             Surface.frRaiseResize
+            If bHidden And pvBase.frHasWindow() Then
+                Call SetWindowLong(hWnd, GWL_STYLE, GetWindowLong(hWnd, GWL_STYLE) And Not WS_VISIBLE)
+            End If
         End If
     End Sub
 
@@ -6095,7 +6117,7 @@ Public Class Form
 
         For Each oChild In pvBase.frChildren
             If TypeOf oChild.frGetOwner() Is Menu Then
-                pvHasMenuBar = pvHasMenuBar Or oChild.Visible
+                pvHasMenuBar = pvHasMenuBar Or oChild.frVisible
             End If
         Next
     End Function

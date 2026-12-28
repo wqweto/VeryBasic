@@ -5,19 +5,19 @@ form initialize
 bar resize 100 20
 form load 400 300 3 90 Forms "test"
 icon 3 picture 3 847
-ucLevel ucBar 200 200 100 20 True in fMain tab 11 True Tahoma 9 True
-picDraw PictureBox 200 130 100 60 True in fMain tab 10 True Tahoma 9 True
+ucLevel ucBar 200 200 100 20 False in fMain tab 11 True Tahoma 9 True
+picDraw PictureBox 200 130 100 60 False in fMain tab 10 True Tahoma 9 True
 lblInside Label -45.83333 -42.85714 26.04167 30.35714 True in picDraw tab 12 False Tahoma 9 True
-cboKind ComboBox 200 8 105 21 True in fMain tab 9 True Tahoma 8.25 False
-fraKind Frame 8 104 177 81 True in fMain tab 5 False Tahoma 9 True
-optKind OptionButton 120 600 1335 255 True in fraKind tab 7 True Tahoma 9 True
-optKind OptionButton 120 300 1335 255 True in fraKind tab 6 False Tahoma 9 True
-chkDone CheckBox 1560 300 975 255 True in fraKind tab 8 True Tahoma 9 True
-txtNote TextBox 8 40 177 57 True in fMain tab 4 True Tahoma 9 True
-txtName TextBox 72 8 113 23 True in fMain tab 1 True Tahoma 9 True
-cmdCancel CommandButton 104 256 81 25 True in fMain tab 3 True Tahoma 9 True
-cmdOK CommandButton 8 256 81 25 True in fMain tab 2 True Tahoma 9 True
-hsbSize HScrollBar 8 200 177 17 True in fMain tab 13 True Tahoma 9 True
+cboKind ComboBox 200 8 105 21 False in fMain tab 9 True Tahoma 8.25 False
+fraKind Frame 8 104 177 81 False in fMain tab 5 False Tahoma 9 True
+optKind OptionButton 120 600 1335 255 False in fraKind tab 7 True Tahoma 9 True
+optKind OptionButton 120 300 1335 255 False in fraKind tab 6 False Tahoma 9 True
+chkDone CheckBox 1560 300 975 255 False in fraKind tab 8 True Tahoma 9 True
+txtNote TextBox 8 40 177 57 False in fMain tab 4 True Tahoma 9 True
+txtName TextBox 72 8 113 23 False in fMain tab 1 True Tahoma 9 True
+cmdCancel CommandButton 104 256 81 25 False in fMain tab 3 True Tahoma 9 True
+cmdOK CommandButton 8 256 81 25 False in fMain tab 2 True Tahoma 9 True
+hsbSize HScrollBar 8 200 177 17 False in fMain tab 13 True Tahoma 9 True
 tmrRun Timer 0 0 0 0 True in fMain tab 13 False Tahoma 9 True
 imgIcon Image 344 8 32 32 True in fMain tab 14 False Tahoma 9 True
 shpBox Shape 344 48 33 33 True in fMain tab 15 False Tahoma 9 True

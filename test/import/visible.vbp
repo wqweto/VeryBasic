@@ -1,0 +1,14 @@
+Type=Exe
+Form=fVisible.frm
+Module=mdLog; mdLog.bas
+IconForm="fVisible"
+Startup="fVisible"
+ExeName32="visible.exe"
+Name="VisibleTest"
+Title="Visible"
+CompatibleMode="0"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+CompilationType=0
+StartMode=0
