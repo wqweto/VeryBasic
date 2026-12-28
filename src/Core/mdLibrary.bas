@@ -537,7 +537,7 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             SetVariantArray VarPtr(uResult.Mixed) \ 4, .Longs(lArg)
             .Longs(lArg) = 0
         Case ucsBltArrayCountVar
-            uResult.Whole = CountArrayElements(.Longs(.Longs(lArg) \ 4))
+            uResult.Whole = pvCountObjects(.Longs(.Longs(lArg) \ 4))
         Case ucsBltCallByName
             pvCallArray = InvokeByName(.Longs(lArg), .Strings(lArg + 4), .Longs(lArg + 8), .Longs(lArg + 12), uResult.Mixed)
         Case ucsBltChoose
@@ -602,6 +602,17 @@ Private Function pvGetVariantBound(ByVal lpVariant As LongPtr, ByVal lDimension 
     Else
         pvGetVariantBound = ucsErrTypeMismatch
     End If
+End Function
+
+'--- the elements of an array of controls that are there
+Private Function pvCountObjects(ByVal lpArray As LongPtr) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 0 To CountArrayElements(lpArray) - 1
+        If g_uMem.Longs(GetItemAddress(lpArray, lIdx) \ 4) <> 0 Then
+            pvCountObjects = pvCountObjects + 1
+        End If
+    Next
 End Function
 
 Private Sub pvChooseItem(ByVal lpArray As LongPtr, ByVal lIndex As Long, uResult As UcsResultType)

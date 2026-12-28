@@ -2620,6 +2620,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     Dim eType           As UcsDataTypeEnum
     Dim eElement        As UcsDataTypeEnum
     Dim lSlot           As Long
+    Dim bSkip           As Boolean
     Dim lStart          As Long
 
     StartStatement g_uTree.Nodes(lNode).Token
@@ -2655,13 +2656,14 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
         EmitCollection lExpr
         Emit ucsOpcEachStart, lSlot, -1
         ClearTemps
-        pvEmitNextItem lVariable, lSlot
+        bSkip = (GetSinkType(lExpr) <> 0)
+        pvEmitNextItem lVariable, lSlot, bSkip
     End If
     PlaceLabel lStart
     pvCompileBlock lBody
     StartStatement g_uTree.Nodes(lNode).EndToken
     If bBound Then
-        pvEmitNextItem lVariable, lSlot
+        pvEmitNextItem lVariable, lSlot, bSkip
         EmitJump ucsOpcJump, lStart
     End If
     PlaceLabel m_aLoops(m_lLoops).ExitLabel
@@ -2673,9 +2675,23 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     m_lLoops = m_lLoops - 1
 End Sub
 
-Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long)
+'--- with bSkip an array of controls has places without a control
+Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long, ByVal bSkip As Boolean)
+    Dim lNext           As Long
+
+    If bSkip Then
+        lNext = AddLabel()
+        PlaceLabel lNext
+    End If
     Emit ucsOpcEachNext, lSlot, 1
     EmitJump ucsOpcJumpIfNot, m_aLoops(m_lLoops).ExitLabel, -1
+    If bSkip Then
+        Emit ucsOpcLoadLocalVar, lSlot + 1, 1
+        EmitConversion ucsTypVar, ucsTypObj
+        Emit ucsOpcPushNothing, , 1
+        Emit ucsOpcIsSame, , -1
+        EmitJump ucsOpcJumpIf, lNext, -1
+    End If
     Emit ucsOpcLoadLocalVar, lSlot + 1, 1
     EmitConversion ucsTypVar, g_uTree.Nodes(lVariable).DataType
     EmitStore lVariable
