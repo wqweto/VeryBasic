@@ -1,0 +1,11 @@
+args: run for-each.veb
+--- output
+collection True
+object True
+variant Empty
+number Empty
+array Empty
+variants Empty
+empty Empty
+empty object True
+exit cItem

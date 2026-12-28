@@ -1,0 +1,51 @@
+'--- after the last element the variable is empty, only Exit For keeps one
+Option Explicit
+Private Class cItem
+    Public Name As String
+End Class
+Sub Main()
+    Dim oItem As cItem
+    Dim oAny As Object
+    Dim cItems As Collection
+    Dim cEmpty As Collection
+    Dim vItem As Variant
+    Dim aText(0 To 1) As String
+    Dim aVars(0 To 1) As Variant
+    Dim aEmpty() As String
+    Set cItems = New Collection
+    Set cEmpty = New Collection
+    cItems.Add New cItem
+    For Each oItem In cItems
+    Next
+    Console.WriteLine "collection " & (oItem Is Nothing)
+    For Each oAny In cItems
+    Next
+    Console.WriteLine "object " & (oAny Is Nothing)
+    For Each vItem In cItems
+    Next
+    Console.WriteLine "variant " & TypeName(vItem)
+    cItems.Add 5
+    For Each vItem In cItems
+    Next
+    Console.WriteLine "number " & TypeName(vItem)
+    aText(1) = "last"
+    aVars(1) = 7
+    For Each vItem In aText
+    Next
+    Console.WriteLine "array " & TypeName(vItem)
+    For Each vItem In aVars
+    Next
+    Console.WriteLine "variants " & TypeName(vItem)
+    vItem = 3
+    For Each vItem In cEmpty
+    Next
+    Console.WriteLine "empty " & TypeName(vItem)
+    Set oItem = New cItem
+    For Each oItem In cEmpty
+    Next
+    Console.WriteLine "empty object " & (oItem Is Nothing)
+    For Each vItem In cItems
+        If TypeName(vItem) = "cItem" Then Exit For
+    Next
+    Console.WriteLine "exit " & TypeName(vItem)
+End Sub

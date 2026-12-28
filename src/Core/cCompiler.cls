@@ -2850,6 +2850,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     Dim lSlot           As Long
     Dim bSkip           As Boolean
     Dim lStart          As Long
+    Dim lDone           As Long
 
     StartStatement g_uTree.Nodes(lNode).Token
     lVariable = g_uTree.Nodes(lNode).FirstChild
@@ -2875,6 +2876,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
         End If
     End If
     lStart = AddLabel()
+    lDone = AddLabel()
     pvStartLoop ucsKwdFor
     If bBound Then
         '--- the second slot is for the element, the third one for the collection
@@ -2885,14 +2887,25 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
         Emit ucsOpcEachStart, lSlot, -1
         ClearTemps
         bSkip = (GetSinkType(lExpr) <> 0)
-        pvEmitNextItem lVariable, lSlot, bSkip
+        pvEmitNextItem lVariable, lSlot, lDone, bSkip
     End If
     PlaceLabel lStart
     pvCompileBlock lBody
     StartStatement g_uTree.Nodes(lNode).EndToken
     If bBound Then
-        pvEmitNextItem lVariable, lSlot, bSkip
+        pvEmitNextItem lVariable, lSlot, lDone, bSkip
         EmitJump ucsOpcJump, lStart
+    End If
+    PlaceLabel lDone
+    If bBound Then
+        '--- the variable keeps an element only after Exit For
+        If eType = ucsTypVar Then
+            Emit ucsOpcClearLocal, lSlot + 1
+            Emit ucsOpcLoadLocalVar, lSlot + 1, 1
+        Else
+            Emit ucsOpcPushNothing, , 1
+        End If
+        EmitStore lVariable
     End If
     PlaceLabel m_aLoops(m_lLoops).ExitLabel
     If bBound Then
@@ -2904,7 +2917,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
 End Sub
 
 '--- with bSkip an array of controls has places without a control
-Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long, ByVal bSkip As Boolean)
+Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long, ByVal lDone As Long, ByVal bSkip As Boolean)
     Dim lNext           As Long
 
     If bSkip Then
@@ -2912,7 +2925,7 @@ Private Sub pvEmitNextItem(ByVal lVariable As Long, ByVal lSlot As Long, ByVal b
         PlaceLabel lNext
     End If
     Emit ucsOpcEachNext, lSlot, 1
-    EmitJump ucsOpcJumpIfNot, m_aLoops(m_lLoops).ExitLabel, -1
+    EmitJump ucsOpcJumpIfNot, lDone, -1
     If bSkip Then
         Emit ucsOpcLoadLocalVar, lSlot + 1, 1
         EmitConversion ucsTypVar, ucsTypObj
