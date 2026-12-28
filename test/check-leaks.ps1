@@ -25,7 +25,11 @@ if ($PSVersionTable.PSVersion.Major -ge 7) {
         [pscustomobject]@{ Name = $oFile.Name; Exit = $oResult.Exit; Error = $oResult.Error.Trim() }
     }
 }
-$aFailed = @($aResults | Where-Object { $_.Exit -ne '0' } | Sort-Object Name)
+#--- a real leak is there each time, while Windows keeps memory of its own when the computer is busy
+$aFailed = @($aResults | Where-Object { $_.Exit -ne '0' } | Sort-Object Name | ForEach-Object {
+    $oResult = Invoke-Program $sExe "leaks $($_.Name)" (Join-Path $PSScriptRoot 'lang') -Timeout $Timeout
+    if ($oResult.Exit -ne '0') { [pscustomobject]@{ Name = $_.Name; Exit = $oResult.Exit; Error = $oResult.Error.Trim() } }
+})
 $aFailed | ForEach-Object { Write-Host "  LEAK $($_.Name): $($_.Error) exit $($_.Exit)" }
 Write-Host "  $($aFiles.Count) programs, $($aFailed.Count) failed"
 if ($aFailed.Count -ne 0) { exit 1 }

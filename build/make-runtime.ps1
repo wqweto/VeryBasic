@@ -1,5 +1,6 @@
 # Compiles the stubs again without msvbvm60.dll: converts their source and the runtime to .veb files in bin\runtime and
 # builds bin\own\stub.exe and stub.dll with bin\veb.exe. The copy of the compiler beside them then builds with these stubs
+# -Compiler is an optimizing C compiler. When it is not installed the one that comes with veb is used
 param([string]$Compiler = 'vs', [switch]$NoCompile)
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
@@ -38,8 +39,13 @@ Convert-Source 'src\Stub\stub.vbp' 'mdStub' "#Const STUB = 1`r`n#Const OWN = 1`r
 Convert-Source 'src\Stub\library.vbp' 'mdStubLibrary' "#Const STUB = 1`r`n#Const STUB_DLL = 1`r`n#Const OWN = 1`r`n" "$sFolder\library"
 if ($NoCompile) { exit 0 }
 foreach ($sCommand in "build `"$sFolder\program\mdStub.veb`" -o `"$sOwn\stub.exe`"", "build `"$sFolder\library\mdStubLibrary.veb`" --dll -o `"$sOwn\stub.dll`"") {
-    $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "$sCommand --runtime --cc $Compiler" $sRoot -Timeout 280
+    $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "$sCommand --runtime --cc `"$Compiler`"" $sRoot -Timeout 280
+    if ($oResult.Error -like '*cannot find the C compiler*') {
+        Write-Host "  $Compiler is not installed"
+        $Compiler = 'tcc'
+        $oResult = Invoke-Program (Join-Path $sRoot 'bin\veb.exe') "$sCommand --runtime --cc $Compiler" $sRoot -Timeout 280
+    }
     if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 }
-Copy-Item (Join-Path $sRoot 'bin\veb.exe') $sOwn -Force
+Copy-Item (Join-Path $sRoot 'bin\veb.exe'), (Join-Path $sRoot 'bin\vebtcc-x86.dll') $sOwn -Force
 exit 0

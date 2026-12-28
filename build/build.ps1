@@ -57,18 +57,29 @@ Write-Host 'Compile src\Ide\main.veb'
 $oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'ide.exe')`"" $sRoot -Timeout 60
 if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 
+Write-Host 'Compile the C compiler'
+& (Join-Path $PSScriptRoot 'make-tcc.ps1')
+
 Write-Host 'Compile the stub without msvbvm60.dll'
 & (Join-Path $PSScriptRoot 'make-runtime.ps1')
 
 if (-not $NoTest) {
-    #--- independent checks run at the same time, each in its own process
+    #--- independent checks run at the same time, each in its own process. With more of them tests of windows are too slow
+    $lMaximum = 8
     $sShell = (Get-Process -Id $PID).Path
-    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-self.ps1 -Exe bin\own\veb.exe', 'test\check-leaks.ps1 -Timeout 90', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }") {
+    $cStarted = New-Object Collections.ArrayList
+    $aChecks = foreach ($sScript in 'test\check-own.ps1', 'test\run-tests.ps1 -Self -Timeout 60', 'test\check-self.ps1', 'test\check-self.ps1 -Exe bin\own\veb.exe', 'test\check-leaks.ps1 -Timeout 90', 'test\check-ide.ps1', 'test\check-build.ps1', 'test\check-build.ps1 -Compiler tcc', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler tcc', 'test\check-self.ps1 -Compiler tcc', 'test\check-tcc.ps1', 'test\check-build.ps1 -Compiler vs', 'test\check-build.ps1 -Exe bin\own\veb.exe', 'test\check-build.ps1 -Exe bin\own\veb.exe -Compiler vs', 'test\check-import.ps1', "test\check-library.ps1 -Vb6 '$Vb6'; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler vs }; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Compiler tcc }", "test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe; if (`$LASTEXITCODE -eq 0) { test\check-library.ps1 -Vb6 '$Vb6' -Exe bin\own\veb.exe -Compiler vs }") {
+        while ($true) {
+            $aRunning = @($cStarted | Where-Object { -not $_.HasExited })
+            if ($aRunning.Count -lt $lMaximum) { break }
+            Start-Sleep -Milliseconds 200
+        }
         $oStart = New-Object Diagnostics.ProcessStartInfo $sShell, "-NoProfile -ExecutionPolicy Bypass -Command `"`$ErrorActionPreference = 'Stop'; .\$sScript; exit `$LASTEXITCODE`""
         $oStart.UseShellExecute = $false
         $oStart.RedirectStandardOutput = $true
         $oStart.WorkingDirectory = $sRoot
         $oProcess = [Diagnostics.Process]::Start($oStart)
+        [void]$cStarted.Add($oProcess)
         $oProcess.ProcessorAffinity = [VeryBasic.Runner]::GetProcessorMask()
         $oProcess.PriorityClass = 'BelowNormal'
         [pscustomobject]@{ Script = $sScript; Process = $oProcess; Output = $oProcess.StandardOutput.ReadToEndAsync() }

@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code through a C compiler works for x86 and is faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code works for x86 without installing a C compiler, and is mostly faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -38,13 +38,13 @@ End Sub
 
 ## Getting started
 
-There are no ready-made files yet, so VeryBasic has to be built from source. This needs Windows, Visual Basic 6.0 and PowerShell:
+There are no ready-made files yet, so VeryBasic has to be built from source. This needs Windows, Visual Basic 6.0, PowerShell and a C compiler, which is Visual Studio, GCC or TCC:
 
 ```
 build\build.cmd -NoTest
 ```
 
-The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`. With `bin` in the `PATH`:
+The result is in `bin`. `veb.exe` runs on its own; `stub.exe` and `stub.dll` have to be next to it for `veb build`, and `vebtcc-x86.dll` for `--native`. With `bin` in the `PATH`:
 
 ```
 veb new hello
@@ -59,7 +59,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file]` | Opens a program in the IDE, `ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. With `--native` as native code, for which Visual Studio, GCC, Clang, Pelles C or TCC has to be installed |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -140,7 +140,7 @@ What is missing:
 - Built files need the VB6 runtime, which is part of Windows.
 - Windows XP is the oldest version aimed at, but no build has been tried on it yet.
 - Of 1100 VB6 projects from Planet Source Code, chosen because they need no foreign controls, 84% import and compile without changes. About half of the others do not compile with VB6 either.
-- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all but one are at least as fast, with an optimizing C compiler all of them, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 
@@ -156,3 +156,5 @@ What is missing:
 ## License
 
 [MIT](LICENSE)
+
+`vebtcc-x86.dll` contains [TinyCC](third_party/README.md), which has the license LGPL 2.1. It comes with `vebtcc-license.txt`, its source is in `third_party/tinycc`. Built programs contain nothing of it.

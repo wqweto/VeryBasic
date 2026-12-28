@@ -3,7 +3,8 @@ Attribute VB_Name = "mdCompilers"
 '
 ' VeryBasic
 '
-' Finds a C compiler on this computer and makes an object file with it
+' Makes an object file from C code, with the C compiler that comes with veb or
+' with one that is installed on this computer
 '
 '=========================================================================
 Option Explicit
@@ -26,6 +27,7 @@ Private Const CREATE_NO_WINDOW              As Long = &H8000000
 '--- for WaitForSingleObject
 Private Const WAIT_OBJECT_0                 As Long = 0
 
+Private Declare Function BuiltInCompile Lib "vebtcc-x86" Alias "_vebtcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As LongPtr, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
@@ -34,6 +36,8 @@ Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (By
 Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, ByVal lpFindFileData As LongPtr) As Long
 Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
 Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As LongPtr) As Long
+Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
 Private Declare Function SetEnvironmentVariable Lib "kernel32" Alias "SetEnvironmentVariableW" (ByVal lpName As LongPtr, ByVal lpValue As LongPtr) As Long
 Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
 Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
@@ -77,10 +81,14 @@ End Type
 '=========================================================================
 
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
-Private Const STR_ERR_NOT_FOUND         As String = "cannot find a C compiler: Visual Studio, GCC, Clang, Pelles C or TCC. Use --cc with the path of one"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
+Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be beside veb.exe"
+Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
 Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
+
+Private Const STR_BUILT_IN              As String = "tcc"
+Private Const STR_BUILT_IN_LIBRARY      As String = "vebtcc-x86.dll"
 
 Private Const LNG_TIMEOUT               As Long = 600000
 
@@ -96,19 +104,22 @@ End Type
 ' Functions
 '=========================================================================
 
-'--- Compiler is a name, a path or empty, after that it is the path of the one that was used. Text has the errors
+'--- Compiler is a name, a path or empty for the one that comes with veb. Text has the errors
 Public Function CompileCode(baCode() As Byte, sCompiler As String, sObject As String, sText As String) As Boolean
     Dim aCompilers()    As UcsCompilerType
     Dim lCompiler       As Long
     Dim sExe            As String
     Dim sFile           As String
 
+    If LenB(sCompiler) = 0 Or LCase$(sCompiler) = STR_BUILT_IN Then
+        CompileCode = pvRunBuiltIn(baCode, sObject, sText)
+        Exit Function
+    End If
     pvFillCompilers aCompilers
     lCompiler = pvChooseCompiler(aCompilers, sCompiler, sExe, sText)
     If lCompiler = 0 Then
         Exit Function
     End If
-    sCompiler = sExe
     If Not SaveTemporaryFile(baCode, ".c", sFile, OwnName:=True) Then
         sText = STR_ERR_TEMPORARY
         Exit Function
@@ -119,7 +130,51 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, sObject As St
     DeleteTemporaryFile sFile
 End Function
 
-'--- in the order in which they are tried
+'--- a file that comes with veb is beside veb.exe, or where it is when veb runs in another way. Empty when it is missing
+Public Function FindProgramFile(sName As String) As String
+    Dim sFolder         As String
+    Dim vElem           As Variant
+
+    '--- App.Path of VB6 has only the characters of the code page
+    sFolder = String$(1000, 0)
+    sFolder = Left$(sFolder, GetModuleFileName(0, StrPtr(sFolder), Len(sFolder)))
+    sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
+    For Each vElem In Array(sFolder, App.Path & "\", App.Path & "\..\", App.Path & "\..\..\bin\")
+        If pvIsFile(vElem & sName) Then
+            FindProgramFile = vElem & sName
+            Exit Function
+        End If
+    Next
+End Function
+
+'--- in this process, only the object file is written on the disk
+Private Function pvRunBuiltIn(baCode() As Byte, sObject As String, sText As String) As Boolean
+    Dim sLibrary        As String
+    Dim lSize           As Long
+    Dim baText(0 To 8191) As Byte
+
+    '--- once it is loaded from its path, the Declare finds it by its name
+    sLibrary = FindProgramFile(STR_BUILT_IN_LIBRARY)
+    If LenB(sLibrary) <> 0 Then
+        If LoadLibrary(StrPtr(sLibrary)) = 0 Then
+            sLibrary = vbNullString
+        End If
+    End If
+    If LenB(sLibrary) = 0 Then
+        sText = Replace(STR_ERR_NO_LIBRARY, "%1", STR_BUILT_IN_LIBRARY)
+        Exit Function
+    End If
+    sObject = GetTemporaryName(baCode, OwnName:=True) & ".obj"
+    '--- C code ends with a zero
+    lSize = UBound(baCode) + 1
+    ReDim Preserve baCode(0 To lSize) As Byte
+    pvRunBuiltIn = (BuiltInCompile(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1) = 0)
+    If Not pvRunBuiltIn Then
+        sText = STR_ERR_CODE & vbCrLf & DecodeText(0, baText, 0, InStrB(baText, ChrB$(0)) - 1)
+        DeleteTemporaryFile sObject
+    End If
+End Function
+
 Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     Const STR_GNU       As String = "-c -O2 -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
 
@@ -141,10 +196,10 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     aCompilers(4).Files = "pocc.exe"
     aCompilers(4).Arguments = "/c /Tx86-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(4).Places = "%ProgramFiles%\PellesC\Bin|%ProgramFiles(x86)%\PellesC\Bin"
-    aCompilers(5).Name = "tcc"
+    '--- only with a path, the name is for the one that comes with veb
+    aCompilers(5).Name = STR_BUILT_IN
     aCompilers(5).Files = "i386-win32-tcc.exe|tcc.exe"
     aCompilers(5).Arguments = "-m32 -c -w -o ""%2"" ""%1"""
-    aCompilers(5).Places = "|%SystemDrive%\tcc|%ProgramFiles%\tcc|%ProgramFiles(x86)%\tcc"
 End Sub
 
 '--- the number of the compiler and its file, 0 when there is none
@@ -171,18 +226,17 @@ Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As 
         Exit Function
     End If
     For lIdx = 1 To UBound(aCompilers)
-        If LenB(sCompiler) = 0 Or LCase$(sCompiler) = aCompilers(lIdx).Name Then
+        If LCase$(sCompiler) = aCompilers(lIdx).Name Then
             sExe = pvFindCompiler(aCompilers(lIdx))
             If LenB(sExe) <> 0 Then
                 pvChooseCompiler = lIdx
-                Exit Function
-            ElseIf LenB(sCompiler) <> 0 Then
+            Else
                 sText = Replace(STR_ERR_NOT_INSTALLED, "%1", sCompiler)
-                Exit Function
             End If
+            Exit Function
         End If
     Next
-    sText = IIf(LenB(sCompiler) = 0, STR_ERR_NOT_FOUND, Replace(STR_ERR_UNKNOWN, "%1", sCompiler))
+    sText = Replace(STR_ERR_UNKNOWN, "%1", sCompiler)
 End Function
 
 Private Function pvIsFile(sFile As String) As Boolean

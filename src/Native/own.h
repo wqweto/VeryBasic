@@ -1225,7 +1225,9 @@ static vb_i4 x_choose(vb_ptr a)
     VB_ALIGN vb_i4 r[4];
     vb_ptr v = I4(a + VB_SLOT);
     vb_r8 x = R8(a);
-    vb_i4 n = A_COUNT(v, 0), i = x >= 1 && x < n + 1.0 ? (vb_i4)x : 0;
+    vb_i4 n = A_COUNT(v, 0), i = x >= 1 && x < n + 1.0 ? vb_round(x) : 0;
+    /* a cast from vb_r8 to a whole number is a call of a function that only the library of TCC has */
+    if (i > x) i--;
     r[0] = 1;
     if (i > 0) own_load_var((vb_ptr)r, A_DATA(v) + (i - 1) * VB_SLOT);
     own_release_array(v);

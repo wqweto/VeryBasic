@@ -8,3 +8,5 @@
 *.txt text eol=lf
 *.test text eol=lf
 *.veb text eol=lf
+third_party/tinycc/** -text
+*.c text eol=lf

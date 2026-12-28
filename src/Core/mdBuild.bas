@@ -13,9 +13,9 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
-'--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the first
-'--- one that is found, and after that the one that was used. CodeFile is for the C code, without making a program.
-'--- IsRuntime is for the runtime itself, which has no stub
+'--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
+'--- comes with veb. CodeFile is for the C code, without making a program. IsRuntime is for the runtime itself, which
+'--- has no stub
 Public Type UcsBuildOptions
     Output              As String
     IsLibrary           As Boolean
@@ -85,7 +85,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         sOutput = sOutput & sExtension
     End If
     If Not uOptions.IsRuntime Then
-        If Not pvReadStub(sStub, baStub) Then
+        If Not ReadBinaryFile(FindProgramFile(sStub), baStub) Then
             sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
             Exit Function
         End If
@@ -201,18 +201,6 @@ Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolea
     ElseIf bIcon And HasResource(RT_GROUP_ICON, 1) Then
         pvFindReserved = "icon 1"
     End If
-End Function
-
-'--- beside veb.exe, or where it is when veb runs in another way
-Private Function pvReadStub(sName As String, baStub() As Byte) As Boolean
-    Dim vElem           As Variant
-
-    For Each vElem In Array("\", "\..\", "\..\..\bin\")
-        If ReadBinaryFile(App.Path & vElem & sName, baStub) Then
-            pvReadStub = True
-            Exit Function
-        End If
-    Next
 End Function
 
 '--- names and values, one after the other

@@ -38,33 +38,45 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_USAGE                 As String = "Usage: veb <command> [file]" & vbCrLf & vbCrLf & _
+Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [options] [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
-                                                    "  run       Runs a program" & vbCrLf & _
-                                                    "  ide       Opens a program in the IDE" & vbCrLf & _
-                                                    "  debug     Runs a program in the debugger" & vbCrLf & _
-                                                    "  build     Makes an EXE or a DLL" & vbCrLf & _
-                                                    "  repl      Runs statements and declarations while they are entered" & vbCrLf & _
-                                                    "  test      Runs the tests, which are procedures like Sub TestName()" & vbCrLf & _
-                                                    "  check     Reports errors and warnings without running" & vbCrLf & _
-                                                    "  fmt       Fixes indentation and the case of names, --check only reports" & vbCrLf & _
-                                                    "  new       Creates a folder with a new program, --dll with a new ActiveX DLL" & vbCrLf & _
-                                                    "  import    Makes .veb files from a VB6 project" & vbCrLf & _
-                                                    "  disasm    Shows the bytecode" & vbCrLf & _
-                                                    "  help      Shows this text" & vbCrLf & _
-                                                    "  version   Shows the version" & vbCrLf & vbCrLf & _
-                                                    "Without a file the commands use main.veb in the current folder" & vbCrLf & _
-                                                    "fmt can have several files, with --print it writes the result to the console" & vbCrLf & _
-                                                    "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
-                                                    "-o sets the name of the new file. --native makes machine code with a C compiler," & vbCrLf & _
-                                                    "--cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the" & vbCrLf & _
-                                                    "C code in a file. --unchecked leaves out the checks for the range of a Long and" & vbCrLf & _
-                                                    "for the indexes of arrays in machine code" & vbCrLf & _
-                                                    "check --x64 finds where a LongPtr goes to a variable that is too small for it" & vbCrLf & _
-                                                    "debug --window opens the IDE at the first statement, with --inline the program" & vbCrLf & _
-                                                    "uses the same console as the debugger" & vbCrLf
+                                                    "  run [file] [args]          Runs a program" & vbCrLf & _
+                                                    "  debug [file] [args]        Runs a program in the debugger" & vbCrLf & _
+                                                    "  ide [file]                 Opens a program in the IDE" & vbCrLf & _
+                                                    "  build [file]               Makes an EXE or a DLL" & vbCrLf & _
+                                                    "  repl [file]                Runs statements while they are entered" & vbCrLf & _
+                                                    "  test [file] [name]         Runs the tests, procedures like Sub TestAdd()" & vbCrLf & _
+                                                    "  check [file]               Reports errors and warnings without running" & vbCrLf & _
+                                                    "  fmt [files]                Fixes indentation and the case of names" & vbCrLf & _
+                                                    "  new <name>                 Creates a folder with a new program" & vbCrLf & _
+                                                    "  import <project> [folder]  Makes .veb files from a VB6 project" & vbCrLf & _
+                                                    "  disasm [file]              Shows the bytecode" & vbCrLf & _
+                                                    "  help                       Shows this text" & vbCrLf & _
+                                                    "  version                    Shows the version" & vbCrLf & vbCrLf & _
+                                                    "Without a file ide opens the last one, repl starts empty and the other commands" & vbCrLf & _
+                                                    "use main.veb in the current folder. A test name can be a pattern: Test*Tax" & vbCrLf & vbCrLf
+Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf & _
+                                                    "  -o <file>        Sets the name of the new file" & vbCrLf & _
+                                                    "  --dll            Makes an ActiveX DLL instead of an EXE" & vbCrLf & _
+                                                    "  --windowed       Makes a program without a console" & vbCrLf & _
+                                                    "  --native         Makes machine code, which is faster than bytecode" & vbCrLf & _
+                                                    "  --cc <compiler>  Makes machine code with an installed C compiler, for faster" & vbCrLf & _
+                                                    "                   programs: vs, gcc, clang, pelles or a path" & vbCrLf & _
+                                                    "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
+                                                    "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
+                                                    "                   and for the indexes of arrays" & vbCrLf & vbCrLf
+Private Const STR_USAGE_OPTIONS         As String = "Options of debug, before the file:" & vbCrLf & _
+                                                    "  --inline         Uses one console for the program and the debugger" & vbCrLf & _
+                                                    "  --window         Opens the IDE, which stops at the first statement" & vbCrLf & vbCrLf & _
+                                                    "Options of check:" & vbCrLf & _
+                                                    "  --x64            Finds where a LongPtr goes to a variable that is too small" & vbCrLf & vbCrLf & _
+                                                    "Options of fmt:" & vbCrLf & _
+                                                    "  --check          Only reports the files that would change" & vbCrLf & _
+                                                    "  --print          Writes the result to the console and changes no files" & vbCrLf & vbCrLf & _
+                                                    "Options of new:" & vbCrLf & _
+                                                    "  --dll            Creates an ActiveX DLL" & vbCrLf
+Private Const STR_USAGE                 As String = STR_USAGE_COMMANDS & STR_USAGE_BUILD & STR_USAGE_OPTIONS
 Private Const STR_IDE                   As String = "ide.exe"
-Private Const STR_COMPILER              As String = "Compiled with %1"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
@@ -311,9 +323,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim oCompiler       As cCompiler
     Dim uDiags          As UcsDiagnostics
     Dim sText           As String
-    Dim bShow           As Boolean
 
-    bShow = (uOptions.IsNative And LenB(uOptions.Compiler) = 0 And LenB(uOptions.CodeFile) = 0)
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary) Then
         oCompiler.frGetDiagnostics uDiags
@@ -324,9 +334,6 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     uOptions.IsLibrary = oCompiler.frIsLibrary
     uOptions.IsWindowed = uOptions.IsWindowed Or (oCompiler.frGetSetting("Windowed") = CStr(True))
     If BuildProgram(oCompiler, uOptions, sText) Then
-        If bShow Then
-            WriteOutput Replace(STR_COMPILER, "%1", uOptions.Compiler) & vbCrLf
-        End If
         WriteOutput sText & vbCrLf
     Else
         WriteErrorOutput sText & vbCrLf

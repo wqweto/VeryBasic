@@ -588,7 +588,7 @@ Not planned for phase 2: a form designer. The designer part of a form is an ordi
 - Only compiling to OBJ is left to the C compiler. Linking is always done by VeryBasic, so outputs have the same structure.
 - C compilers silently call helper functions of their own, for example for 64-bit division. VeryBasic provides these under the names each compiler expects, or avoids what needs them.
 - TCC writes ELF object files on Windows, while the others are expected to write COFF. The linker therefore gets a small ELF reader. This was seen in a trial with TCC 0.9.27; Visual Studio and Clang wrote COFF.
-- Without `--cc`, the TCC that comes with `veb` is used, also when other compilers are installed, so the same source gives the same program on every computer. `--cc vs` or another name chooses an optimizing one. Until N4b is done, the first one found is used, in the order of the table.
+- Without `--cc`, the TCC that comes with `veb` is used, also when other compilers are installed, so the same source gives the same program on every computer. `--cc vs` or another name chooses an optimizing one.
 
 To be checked: whether Pelles C output runs on Windows XP, and how good its code is.
 
@@ -606,7 +606,7 @@ To be checked: whether Pelles C output runs on Windows XP, and how good its code
 
 N1, N2 and N3 are done:
 
-- Every benchmark is at least as fast as VB6 P-code (`doc/BENCHMARKS.md`).
+- Every benchmark is at least as fast as VB6 P-code, when an optimizing C compiler is used (`doc/BENCHMARKS.md`).
 - Every language test gives the same output as native code with Visual Studio, GCC and TCC, and so do the DLL test and the tests of the IDE, when the IDE itself is built as native code.
 - No procedure stays bytecode. `Collection` and most `Declare` functions are called directly from C. The first call of a `Declare` goes through the VM, which finds the function and sees a wrong calling convention.
 - The VM still finds the members of late calls and the handlers of events.
@@ -620,16 +620,17 @@ N4 is done, but the result is not the default yet:
 - `build/make-runtime.ps1` builds these stubs as `bin\own\stub.exe` and `bin\own\stub.dll`. They import only DLL files of Windows. All programs of `test/check-build.ps1` and the DLL of `test/check-library.ps1`, which a VB6 program uses, give the same output with them, as bytecode and as native code.
 - Native programs are as fast as with the VB6 stub or faster. Of the 13 benchmarks as bytecode, 8 are faster than with the VB6 stub, `string` is the same and 4 are slower, `double` twice.
 
-N4b is agreed but not started. A trial build showed that it works: `libtcc.dll` from unchanged source has about 310 KB, imports only `kernel32.dll` and `msvcrt.dll`, and compiles the 19 MB of C code of `veb` itself in 1.3 seconds, or in 0.5 when it was built with Visual Studio. Both gave the same object file. The programs of `test/check-build.ps1` passed with a `tcc.exe` from the same source. The steps:
+N4b is done:
 
-1. **Source.** The files of TCC that are needed go to `third_party/tinycc`, unchanged, together with its license and the number of the commit they are from. The last release, 0.9.27, is from 2017, so a commit of the `mob` branch that passes our tests is taken.
-2. **Entry.** `vebtcc.c`, a small file of our own, includes `libtcc.c` and exports one `stdcall` function: C code goes in, an object file and the text of the errors come out. `libtcc` itself is `cdecl`, which a `Declare` of VB6 cannot call.
-3. **Build.** `build/make-tcc.ps1` makes `vebtcc-x86.dll`. The definitions TCC needs (`tccdefs.h`) are built in with `CONFIG_TCC_PREDEFS`, so no folders for headers and libraries are shipped. The DLL is compiled with TCC, so Visual Studio is not needed. If antivirus programs complain about it, Visual Studio is used instead.
-4. **Use.** `src/Core/mdCompilers.bas` loads the DLL from the folder of `veb.exe`. It is used without `--cc` and with `--cc tcc`. A path, as in `--cc c:\tcc\tcc.exe`, still runs that program. When the DLL is missing, the error says so, and no other compiler is taken silently.
-5. **Tests.** `check-build`, `check-library` and `check-self` run with the DLL, next to those with Visual Studio. One more test builds with `--native` while no other compiler can be found.
-6. **Documents.** `README.md`, the text of `veb help`, `doc/BENCHMARKS.md` with a column for the default compiler, and the license of TCC with the shipped files. TCC is LGPL 2.1, so it stays a separate file. VeryBasic remains MIT, and built programs contain no library of TCC.
-7. **x64, as part of N5.** `veb.exe` has 32 bits and loads only DLL files with 32 bits. So `vebtcc-x64.dll` is also a 32-bit DLL, which writes code for x64. `src/Core/mdElf.bas` learns to read ELF files with 64 bits. A DLL that itself has 64 bits is built from the same source once `veb.exe` has 64 bits.
+- `third_party/tinycc` has the files of TCC that are needed, unchanged. They are from a commit of the `mob` branch, because the last release is from 2017. `third_party/README.md` says which one and how to take a newer one.
+- `src/Native/vebtcc.c` includes `libtcc.c` and exports one `stdcall` function: C code goes in, an object file and the text of the errors come out. `libtcc` itself is `cdecl`, which a `Declare` of VB6 cannot call.
+- `build/make-tcc.ps1` makes `vebtcc-x86.dll`, 316 KB, which needs no other files and imports only `kernel32.dll` and `msvcrt.dll`. Visual Studio, GCC or TCC can make the first `tcc.exe`. That one compiles itself and then the DLL, so the bytes of the DLL do not depend on the first compiler. If antivirus programs complain about it, Visual Studio can compile the DLL too.
+- `--native` alone and `--cc tcc` use this DLL, a path as in `--cc c:\tcc\tcc.exe` runs that program. When the DLL is missing, the error says so, and no other compiler is taken silently.
+- TCC does not optimize. Of the 13 benchmarks `variants` is slower than VB6 P-code with it, the others are as fast or faster.
+- TCC is LGPL 2.1, so it stays a separate file that comes with its license. VeryBasic remains MIT, and built programs contain nothing of TCC.
+- `test/check-tcc.ps1` builds with `--native` where no C compiler can be found. `check-build`, `check-library` and `check-self` run with the DLL, next to those with Visual Studio.
 
+For x64, as part of N5: `veb.exe` has 32 bits and loads only DLL files with 32 bits. So `vebtcc-x64.dll` is also a 32-bit DLL, which writes code for x64. Its source is already in `third_party/tinycc`. `src/Core/mdElf.bas` has to learn ELF files with 64 bits.
 N5 has started with `veb check --x64`. In this mode `LongPtr` is a type of its own, `Win64` is `True`, and a warning shows where a `LongPtr` goes to a type that is too small for it. The library and the IDE have none of these warnings. The remaining steps:
 
 1. **Addresses of 64 bits.** A program is not limited to the first 2 GB, because an x64 DLL is loaded by other programs, such as Office, whose addresses are higher. So `LongPtr` gets its own instructions for arithmetic and comparisons, which x86 does not need.

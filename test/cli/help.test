@@ -1,29 +1,46 @@
 args: help
 --- output
-Usage: veb <command> [file]
+Usage: veb <command> [options] [file]
 
 Commands:
-  run       Runs a program
-  ide       Opens a program in the IDE
-  debug     Runs a program in the debugger
-  build     Makes an EXE or a DLL
-  repl      Runs statements and declarations while they are entered
-  test      Runs the tests, which are procedures like Sub TestName()
-  check     Reports errors and warnings without running
-  fmt       Fixes indentation and the case of names, --check only reports
-  new       Creates a folder with a new program, --dll with a new ActiveX DLL
-  import    Makes .veb files from a VB6 project
-  disasm    Shows the bytecode
-  help      Shows this text
-  version   Shows the version
+  run [file] [args]          Runs a program
+  debug [file] [args]        Runs a program in the debugger
+  ide [file]                 Opens a program in the IDE
+  build [file]               Makes an EXE or a DLL
+  repl [file]                Runs statements while they are entered
+  test [file] [name]         Runs the tests, procedures like Sub TestAdd()
+  check [file]               Reports errors and warnings without running
+  fmt [files]                Fixes indentation and the case of names
+  new <name>                 Creates a folder with a new program
+  import <project> [folder]  Makes .veb files from a VB6 project
+  disasm [file]              Shows the bytecode
+  help                       Shows this text
+  version                    Shows the version
 
-Without a file the commands use main.veb in the current folder
-fmt can have several files, with --print it writes the result to the console
-build --windowed is for a program without a console, --dll for an ActiveX DLL,
--o sets the name of the new file. --native makes machine code with a C compiler,
---cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the
-C code in a file. --unchecked leaves out the checks for the range of a Long and
-for the indexes of arrays in machine code
-check --x64 finds where a LongPtr goes to a variable that is too small for it
-debug --window opens the IDE at the first statement, with --inline the program
-uses the same console as the debugger
+Without a file ide opens the last one, repl starts empty and the other commands
+use main.veb in the current folder. A test name can be a pattern: Test*Tax
+
+Options of build:
+  -o <file>        Sets the name of the new file
+  --dll            Makes an ActiveX DLL instead of an EXE
+  --windowed       Makes a program without a console
+  --native         Makes machine code, which is faster than bytecode
+  --cc <compiler>  Makes machine code with an installed C compiler, for faster
+                   programs: vs, gcc, clang, pelles or a path
+  --emit-c <file>  Saves the C code of the machine code and makes no program
+  --unchecked      Makes machine code without checks for the range of a Long
+                   and for the indexes of arrays
+
+Options of debug, before the file:
+  --inline         Uses one console for the program and the debugger
+  --window         Opens the IDE, which stops at the first statement
+
+Options of check:
+  --x64            Finds where a LongPtr goes to a variable that is too small
+
+Options of fmt:
+  --check          Only reports the files that would change
+  --print          Writes the result to the console and changes no files
+
+Options of new:
+  --dll            Creates an ActiveX DLL
