@@ -152,7 +152,9 @@ Class fMain
         Case "recent1", "recent2", "recent3", "recent4", "recent5", "recent6"
             OpenFile m_cRecent.Item(CLng(Right$(sName, 1)))
         Case "exit"
+            '--- nothing of the form is used after this, that would load it again
             Unload Me
+            Exit Sub
         Case "undo", "redo", "cut", "copy", "paste", "selectall", "comment", "uncomment"
             pvEditText sName
         Case "code"

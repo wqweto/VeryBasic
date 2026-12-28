@@ -104,6 +104,9 @@ Public Sub RunSteps(oMain As fMain, sFile As String)
                 bRunning = False
             End If
             HandleMessages oMain, UntilIdle:=True, WhileRunning:=bRunning
+            If Forms.Count = 0 Then
+                Console.WriteLine "  the IDE is closed"
+            End If
         End If
     Next
     If Forms.Count > 0 Then
