@@ -201,7 +201,7 @@ Partial Class fMain
 
         Set cOpen = New Collection
         For lIdx = 1 To grdFiles.RowCount
-            If grdFiles.State(lIdx) = 2 And Not ContainsKey(cOpen, pvGetRowKey(lIdx)) Then
+            If grdFiles.State(lIdx) = ucsRowOpen And Not ContainsKey(cOpen, pvGetRowKey(lIdx)) Then
                 cOpen.Add 1, pvGetRowKey(lIdx)
             End If
         Next
@@ -213,7 +213,7 @@ Partial Class fMain
             uRow.Texts(0) = "Open Folder..."
             uRow.Icon = "openfolder"
             uRow.Item = ucsPlcOpen
-            uRow.Color = &HC06000
+            uRow.Color = ucsRowBlue
             grdFiles.Add uRow
             pvAddProgramFiles 0
         Else
@@ -221,14 +221,14 @@ Partial Class fMain
             uRow.Texts(0) = "Other Files of the Program"
             uRow.Icon = "libraries"
             uRow.Item = ucsPlcOthers
-            uRow.State = 1
+            uRow.State = ucsRowClosed
             If m_cProgram.Count > 0 Then
                 grdFiles.Add uRow
             End If
         End If
         lIdx = 1
         Do While lIdx <= grdFiles.RowCount
-            If grdFiles.State(lIdx) = 1 Then
+            If grdFiles.State(lIdx) = ucsRowClosed Then
                 If ContainsKey(cOpen, pvGetRowKey(lIdx)) Then
                     grdFiles.Expand lIdx
                 End If
@@ -270,8 +270,8 @@ Partial Class fMain
                 uRow.Tag = sFolder & "\" & uRow.Texts(0)
                 uRow.Item = ucsPlcFolder
                 uRow.Icon = "folder"
-                uRow.State = 1
-                uRow.Color = 0
+                uRow.State = ucsRowClosed
+                uRow.Color = ucsRowBlack
                 uRow.IsBold = False
             Else
                 pvMakeFileRow sFolder & "\" & vElem, uRow
@@ -288,7 +288,7 @@ Partial Class fMain
         uRow.Item = ucsPlcFile
         uRow.Icon = GetFileIcon(sFile)
         uRow.State = Abs(pvIsSource(sFile))
-        uRow.Color = IIf(IsLibraryName(sFile), &H808080, IIf(pvHasErrors(sFile), &HC0&, 0))
+        uRow.Color = IIf(IsLibraryName(sFile), ucsRowGray, IIf(pvHasErrors(sFile), ucsRowDarkRed, ucsRowBlack))
         uRow.IsBold = (StrComp(sFile, m_sMain, vbTextCompare) = 0)
     End Sub
 
@@ -445,7 +445,7 @@ Partial Class fMain
         m_sMain = vbNullString
         Set m_cProgram = New Collection
         grdErrors.Clear
-        tabInfo.Tabs(3).Caption = "Errors"
+        tabInfo.Tabs(ucsInfErrors).Caption = "Errors"
         pvShowTitle
         pvShowTools
     End Sub

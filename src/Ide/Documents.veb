@@ -24,12 +24,13 @@ End Function
 
 '--- the same file has the same name everywhere in the IDE
 Public Function GetFullName(sFile As String) As String
+    Const LNG_MAX_PATH  As Long = 1024
     Dim lSize           As Long
 
     If IsLibraryName(sFile) Then
         GetFullName = sFile
     Else
-        GetFullName = String$(1024, 0)
+        GetFullName = String$(LNG_MAX_PATH, 0)
         lSize = GetFullPathName(sFile, Len(GetFullName), StrPtr(GetFullName), 0)
         GetFullName = Left$(GetFullName, lSize)
     End If

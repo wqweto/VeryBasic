@@ -70,6 +70,12 @@ Private Const VAR_CONST                     As Long = 2
 Private Const DESCKIND_VARDESC              As Long = 2
 Private Const VARFLAG_FREADONLY             As Long = 1
 '--- types of values
+Private Const VT_I1                         As Long = 16
+Private Const VT_UI2                        As Long = 18
+Private Const VT_UI4                        As Long = 19
+Private Const VT_INT                        As Long = 22
+Private Const VT_UINT                       As Long = 23
+Private Const VT_VOID                       As Long = 24
 Private Const VT_HRESULT                    As Long = 25
 Private Const VT_PTR                        As Long = 26
 Private Const VT_SAFEARRAY                  As Long = 27
@@ -111,6 +117,43 @@ Private Const LNG_LIB_GET_DOCUMENTATION As Long = 9
 Private Const LNG_BIND                  As Long = 3
 Private Const LNG_BIND_TYPE             As Long = 4
 Private Const LNG_MAX_NAMES             As Long = 64
+Private Const LNG_MAX_KEY               As Long = 260
+Private Const LNG_MAX_VALUE             As Long = 1024
+Private Const LNG_GUID_TEXT             As Long = 38
+
+Private Enum UcsTypeAttrEnum
+    ucsTatKind = 40
+    ucsTatFuncCount = 44
+    ucsTatVarCount = 46
+    ucsTatImplCount = 48
+    ucsTatFlags = 54
+    ucsTatAliasPointer = 60
+    ucsTatAliasKind = 64
+End Enum
+
+Private Enum UcsFuncDescEnum
+    ucsFdcParams = 8
+    ucsFdcKind = 16
+    ucsFdcParamCount = 24
+    ucsFdcOptionalCount = 26
+    ucsFdcResultPointer = 32
+    ucsFdcResultKind = 36
+    ucsFdcFlags = 48
+End Enum
+
+Private Enum UcsVarDescEnum
+    ucsVdcValue = 8
+    ucsVdcTypePointer = 12
+    ucsVdcTypeKind = 16
+    ucsVdcFlags = 28
+    ucsVdcKind = 32
+End Enum
+
+Private Enum UcsElemDescEnum
+    ucsEdcKind = 4
+    ucsEdcFlags = 12
+    ucsEdcSize = 16
+End Enum
 
 '--- IsImported is set by the program that is compiled now, IsShared if its names need no prefix
 Private Type UcsTypeLibraryType
@@ -254,13 +297,13 @@ Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sNa
             lKind = 0
             lpDesc = 0
             If CallInterface(m_aLibraries(lIdx).Comp, LNG_BIND, StrPtr(sName), lHash, 0&, VarPtr(lpInfo), VarPtr(lKind), VarPtr(lpDesc)) = 0 And lKind = DESCKIND_VARDESC Then
-                If pvGetLong(lpDesc + 32) = VAR_CONST And (LenB(sEnum) = 0 Or StrComp(pvGetName(lpInfo), sEnum, vbTextCompare) = 0) Then
-                    lpValue = pvGetLong(lpDesc + 8)
+                If pvGetLong(lpDesc + ucsVdcKind) = VAR_CONST And (LenB(sEnum) = 0 Or StrComp(pvGetName(lpInfo), sEnum, vbTextCompare) = 0) Then
+                    lpValue = pvGetLong(lpDesc + ucsVdcValue)
                     Call VariantCopy(VarPtr(vValue), lpValue)
                     FindLibraryConstant = True
                 End If
                 CallInterface lpInfo, LNG_RELEASE_VAR_DESC, lpDesc
-                CallInterface lpInfo, 2
+                CallInterface lpInfo, IDX_RELEASE
                 If FindLibraryConstant Then
                     Exit Function
                 End If
@@ -399,7 +442,7 @@ End Function
 Private Function pvEnumKey(ByVal hKey As LongPtr, ByVal lIndex As Long, sName As String) As Boolean
     Dim lSize           As Long
 
-    sName = String$(260, 0)
+    sName = String$(LNG_MAX_KEY, 0)
     lSize = Len(sName)
     pvEnumKey = (RegEnumKeyEx(hKey, lIndex, StrPtr(sName), lSize, 0, 0, 0, 0) = 0)
     sName = Left$(sName, lSize)
@@ -414,7 +457,7 @@ Private Function pvReadValue(ByVal hRoot As LongPtr, sKey As String) As String
     If RegOpenKeyEx(hRoot, StrPtr(sKey), 0, KEY_READ, hKey) <> 0 Then
         Exit Function
     End If
-    sText = String$(1024, 0)
+    sText = String$(LNG_MAX_VALUE, 0)
     lSize = LenB(sText)
     If RegQueryValueEx(hKey, 0, 0, lType, StrPtr(sText), lSize) = 0 Then
         pvReadValue = Left$(sText, InStr(sText & vbNullChar, vbNullChar) - 1)
@@ -472,15 +515,15 @@ Private Sub pvGetAttributes(ByVal lpInfo As LongPtr, uAttr As UcsTypeAttr)
     Dim lpAttr          As LongPtr
 
     If CallInterface(lpInfo, LNG_GET_TYPE_ATTR, VarPtr(lpAttr)) = 0 Then
-        uAttr.Id = String$(38, 0)
+        uAttr.Id = String$(LNG_GUID_TEXT, 0)
         Call StringFromGUID2(lpAttr, StrPtr(uAttr.Id), Len(uAttr.Id) + 1)
-        uAttr.Kind = pvGetLong(lpAttr + 40)
-        uAttr.FuncCount = pvGetWord(lpAttr + 44)
-        uAttr.VarCount = pvGetWord(lpAttr + 46)
-        uAttr.ImplCount = pvGetWord(lpAttr + 48)
-        uAttr.Flags = pvGetWord(lpAttr + 54)
-        uAttr.AliasPointer = pvGetLong(lpAttr + 60)
-        uAttr.AliasKind = pvGetWord(lpAttr + 64)
+        uAttr.Kind = pvGetLong(lpAttr + ucsTatKind)
+        uAttr.FuncCount = pvGetWord(lpAttr + ucsTatFuncCount)
+        uAttr.VarCount = pvGetWord(lpAttr + ucsTatVarCount)
+        uAttr.ImplCount = pvGetWord(lpAttr + ucsTatImplCount)
+        uAttr.Flags = pvGetWord(lpAttr + ucsTatFlags)
+        uAttr.AliasPointer = pvGetLong(lpAttr + ucsTatAliasPointer)
+        uAttr.AliasKind = pvGetWord(lpAttr + ucsTatAliasKind)
         CallInterface lpInfo, LNG_RELEASE_TYPE_ATTR, lpAttr
     End If
 End Sub
@@ -584,7 +627,7 @@ Private Function pvGetDataType(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByV
     sName = vbNullString
     Select Case lKind
     Case VT_PTR
-        pvGetDataType = pvGetDataType(lpInfo, pvGetWord(lpNext + 4), pvGetLong(lpNext), sName)
+        pvGetDataType = pvGetDataType(lpInfo, pvGetWord(lpNext + ucsEdcKind), pvGetLong(lpNext), sName)
     Case VT_USERDEFINED
         pvGetDataType = ucsTypVar
         If CallInterface(lpInfo, LNG_GET_REF_TYPE_INFO, lpNext, VarPtr(lpOther)) = 0 Then
@@ -598,11 +641,11 @@ Private Function pvGetDataType(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByV
                 End If
             End If
         End If
-    Case VT_HRESULT, vbLong, 19, 22, 23
+    Case VT_HRESULT, vbLong, VT_UI4, VT_INT, VT_UINT
         pvGetDataType = ucsTypLong
-    Case vbInteger, 18
+    Case vbInteger, VT_UI2
         pvGetDataType = ucsTypInt
-    Case vbByte, 16
+    Case vbByte, VT_I1
         pvGetDataType = ucsTypByte
     Case vbSingle
         pvGetDataType = ucsTypSng
@@ -618,7 +661,7 @@ Private Function pvGetDataType(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByV
         pvGetDataType = ucsTypBool
     Case vbObject, vbDataObject
         pvGetDataType = ucsTypObj
-    Case 24
+    Case VT_VOID
         pvGetDataType = ucsTypNone
     Case Else
         '--- arrays too
@@ -664,15 +707,15 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
     If CallInterface(uType.Info, LNG_GET_FUNC_DESC, lIndex, VarPtr(lpDesc)) <> 0 Then
         Exit Sub
     End If
-    If (pvGetWord(lpDesc + 48) And FUNCFLAG_FRESTRICTED) = 0 Then
+    If (pvGetWord(lpDesc + ucsFdcFlags) And FUNCFLAG_FRESTRICTED) = 0 Then
         uMember.Id = pvGetLong(lpDesc)
-        uMember.Kind = pvGetLong(lpDesc + 16)
-        uMember.ParamCount = pvGetWord(lpDesc + 24)
+        uMember.Kind = pvGetLong(lpDesc + ucsFdcKind)
+        uMember.ParamCount = pvGetWord(lpDesc + ucsFdcParamCount)
         CallInterface uType.Info, LNG_GET_NAMES, uMember.Id, VarPtr(aNames(0)), LNG_MAX_NAMES, VarPtr(lNames)
         uMember.Name = aNames(0)
         ReDim uMember.ParamNames(0 To uMember.ParamCount) As String
         ReDim uMember.ParamIsByRef(0 To uMember.ParamCount) As Boolean
-        lOptional = pvGetWord(lpDesc + 26)
+        lOptional = pvGetWord(lpDesc + ucsFdcOptionalCount)
         If lOptional = &HFFFF& Then
             uMember.HasParamArray = True
             lOptional = 1
@@ -681,9 +724,9 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             If lIdx + 1 < lNames Then
                 uMember.ParamNames(lIdx) = aNames(lIdx + 1)
             End If
-            lpParam = pvGetLong(lpDesc + 8) + lIdx * 16
-            uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, pvGetWord(lpParam + 4), pvGetLong(lpParam))
-            If (pvGetWord(lpParam + 12) And PARAMFLAG_FOPT) = 0 And lIdx < uMember.ParamCount - lOptional Then
+            lpParam = pvGetLong(lpDesc + ucsFdcParams) + lIdx * ucsEdcSize
+            uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, pvGetWord(lpParam + ucsEdcKind), pvGetLong(lpParam))
+            If (pvGetWord(lpParam + ucsEdcFlags) And PARAMFLAG_FOPT) = 0 And lIdx < uMember.ParamCount - lOptional Then
                 uMember.RequiredCount = lIdx + 1
             End If
         Next
@@ -695,7 +738,7 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             End If
             uMember.DataType = ucsTypVar
         Else
-            uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + 36), pvGetLong(lpDesc + 32), uMember.TypeName)
+            uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + ucsFdcResultKind), pvGetLong(lpDesc + ucsFdcResultPointer), uMember.TypeName)
         End If
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember
@@ -709,7 +752,7 @@ Private Function pvIsReference(ByVal lpInfo As LongPtr, ByVal lKind As Long, ByV
     Dim sName           As String
 
     If lKind = VT_PTR Then
-        lNext = pvGetWord(lpNext + 4)
+        lNext = pvGetWord(lpNext + ucsEdcKind)
         pvIsReference = True
         If lNext = VT_USERDEFINED Then
             pvIsReference = (pvGetDataType(lpInfo, lNext, pvGetLong(lpNext), sName) <> ucsTypObj)
@@ -733,10 +776,10 @@ Private Sub pvAddVariable(uType As UcsLibraryType, ByVal lIndex As Long)
     uMember.Name = sName
     ReDim uMember.ParamNames(0 To 0) As String
     ReDim uMember.ParamIsByRef(0 To 0) As Boolean
-    uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + 16), pvGetLong(lpDesc + 12), uMember.TypeName)
+    uMember.DataType = pvGetDataType(uType.Info, pvGetWord(lpDesc + ucsVdcTypeKind), pvGetLong(lpDesc + ucsVdcTypePointer), uMember.TypeName)
     uType.MemberCount = uType.MemberCount + 1
     uType.Members(uType.MemberCount) = uMember
-    If (pvGetWord(lpDesc + 28) And VARFLAG_FREADONLY) = 0 Then
+    If (pvGetWord(lpDesc + ucsVdcFlags) And VARFLAG_FREADONLY) = 0 Then
         uMember.Kind = ucsMbrLet Or ucsMbrSet
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember

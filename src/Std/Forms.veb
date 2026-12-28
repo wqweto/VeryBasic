@@ -797,6 +797,41 @@ Private Const SIF_POS                       As Long = &H4
 Private Const SIF_TRACKPOS                  As Long = &H10
 '--- fonts
 Private Const FW_BOLD                       As Long = 700
+'--- cursors
+Private Const IDC_ARROW                     As Long = 32512
+Private Const IDC_IBEAM                     As Long = 32513
+Private Const IDC_WAIT                      As Long = 32514
+Private Const IDC_CROSS                     As Long = 32515
+Private Const IDC_UPARROW                   As Long = 32516
+Private Const IDC_SIZENWSE                  As Long = 32642
+Private Const IDC_SIZENESW                  As Long = 32643
+Private Const IDC_SIZEWE                    As Long = 32644
+Private Const IDC_SIZENS                    As Long = 32645
+Private Const IDC_SIZEALL                   As Long = 32646
+Private Const IDC_NO                        As Long = 32648
+Private Const IDC_APPSTARTING               As Long = 32650
+Private Const IDC_HELP                      As Long = 32651
+'--- sizes of the icon of a window
+Private Const ICON_SMALL                    As Long = 0
+Private Const ICON_BIG                      As Long = 1
+'--- hatches of brushes
+Private Const HS_HORIZONTAL                 As Long = 0
+Private Const HS_VERTICAL                   As Long = 1
+Private Const HS_FDIAGONAL                  As Long = 2
+Private Const HS_BDIAGONAL                  As Long = 3
+Private Const HS_CROSS                      As Long = 4
+Private Const HS_DIAGCROSS                  As Long = 5
+'--- fields of DEVMODE
+Private Const DM_ORIENTATION                As Long = &H1
+Private Const DM_PAPERSIZE                  As Long = &H2
+Private Const DM_PAPERLENGTH                As Long = &H4
+Private Const DM_PAPERWIDTH                 As Long = &H8
+Private Const DM_SCALE                      As Long = &H10
+Private Const DM_COPIES                     As Long = &H100
+Private Const DM_DEFAULTSOURCE              As Long = &H200
+Private Const DM_PRINTQUALITY               As Long = &H400
+Private Const DM_COLOR                      As Long = &H800
+Private Const DM_DUPLEX                     As Long = &H1000
 '--- memory and the clipboard
 Private Const GMEM_MOVEABLE                 As Long = 2
 Private Const CF_BITMAP                     As Long = 2
@@ -1100,6 +1135,19 @@ Private Const STR_FONT              As String = "MS Sans Serif"
 Private Const DBL_FONT_SIZE         As Double = 8.25
 Private Const LNG_TWIPS_PER_INCH    As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH As Long = 2540
+Private Const LNG_POINTS_PER_INCH   As Long = 72
+Private Const LNG_PAPER_PER_INCH    As Long = 254
+Private Const LNG_LINES_PER_INCH    As Long = 6
+Private Const LNG_COLUMNS_PER_INCH  As Long = 12
+Private Const DBL_MM_PER_INCH       As Double = 25.4
+Private Const DBL_CM_PER_INCH       As Double = 2.54
+Private Const LNG_NORMAL_DPI        As Long = 96
+Private Const LNG_BOX_SIZE          As Long = 13
+Private Const LNG_PATH_SIZE         As Long = 1024
+Private Const LNG_LABEL_SIZE        As Long = 64
+Private Const LNG_ARC_LENGTH        As Long = 10000
+Private Const LNG_PIXEL_BITS        As Long = 32
+Private Const LNG_COLOR_MASK        As Long = &HFFFFFF
 Private Const LNG_FIRST_COLUMN      As Long = 1000
 Private Const LNG_FIRST_SLOT        As Long = 100
 Private Const LNG_NO_COLOR          As Long = -1
@@ -1108,6 +1156,10 @@ Private Const LNG_NO_INDEX          As Long = -1
 Private Const ERR_INVALID_CALL      As Long = 5
 Private Const ERR_SEPARATOR         As Long = 59
 Private Const ERR_NO_INDEX          As Long = 340
+Private Const ERR_NO_CONTROL        As Long = 730
+Private Const ERR_NO_FORMAT         As Long = 461
+Private Const ERR_INVALID_INDEX     As Long = 381
+Private Const ERR_READ_ONLY         As Long = 383
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
 Private Const ERR_NO_DEVICE         As Long = 68
@@ -1534,7 +1586,7 @@ End Function
 Private Function pvCheckFolder(sPath As String) As String
     Dim lAttributes     As Long
 
-    pvCheckFolder = String$(1024, 0)
+    pvCheckFolder = String$(LNG_PATH_SIZE, 0)
     pvCheckFolder = Left$(pvCheckFolder, GetFullPathName(IIf(sPath Like "[A-Za-z]:", sPath & ".", sPath), Len(pvCheckFolder), StrPtr(pvCheckFolder), 0))
     If Len(pvCheckFolder) > 3 And Right$(pvCheckFolder, 1) = "\" Then
         pvCheckFolder = Left$(pvCheckFolder, Len(pvCheckFolder) - 1)
@@ -1627,7 +1679,7 @@ Private Function pvGetColor(ByVal lColor As Long) As Long
     If lColor < 0 Then
         pvGetColor = GetSysColor(lColor And &HFF)
     Else
-        pvGetColor = lColor And &HFFFFFF
+        pvGetColor = lColor And LNG_COLOR_MASK
     End If
 End Function
 
@@ -1650,7 +1702,7 @@ Private Function pvGetFontHandle(oFont As StdFont, ByVal lDpi As Long) As LongPt
     Next
     sName = oFont.Name
     lWeight = oFont.Weight
-    pvGetFontHandle = CreateFont(-CLng(oFont.Size * lDpi / 72), 0, 0, 0, lWeight, Abs(oFont.Italic), Abs(oFont.Underline), Abs(oFont.Strikethrough), oFont.Charset, 0, 0, 0, 0, sName)
+    pvGetFontHandle = CreateFont(-CLng(oFont.Size * lDpi / LNG_POINTS_PER_INCH), 0, 0, 0, lWeight, Abs(oFont.Italic), Abs(oFont.Underline), Abs(oFont.Strikethrough), oFont.Charset, 0, 0, 0, 0, sName)
     m_cFonts.Add Array(sKey, pvGetFontHandle)
 End Function
 
@@ -1687,36 +1739,36 @@ Private Function pvGetCursor(ByVal ePointer As MousePointerConstants, oIcon As S
 
     Select Case ePointer
     Case vbCrosshair
-        lId = 32515
+        lId = IDC_CROSS
     Case vbIbeam
-        lId = 32513
+        lId = IDC_IBEAM
     Case vbSizePointer, vbSizeAll
-        lId = 32646
+        lId = IDC_SIZEALL
     Case vbSizeNESW
-        lId = 32643
+        lId = IDC_SIZENESW
     Case vbSizeNS
-        lId = 32645
+        lId = IDC_SIZENS
     Case vbSizeNWSE
-        lId = 32642
+        lId = IDC_SIZENWSE
     Case vbSizeWE
-        lId = 32644
+        lId = IDC_SIZEWE
     Case vbUpArrow
-        lId = 32516
+        lId = IDC_UPARROW
     Case vbHourglass
-        lId = 32514
+        lId = IDC_WAIT
     Case vbNoDrop
-        lId = 32648
+        lId = IDC_NO
     Case vbArrowHourglass
-        lId = 32650
+        lId = IDC_APPSTARTING
     Case vbArrowQuestion
-        lId = 32651
+        lId = IDC_HELP
     Case vbCustom
         If Not oIcon Is Nothing Then
             pvGetCursor = oIcon.Handle
         End If
     End Select
     If pvGetCursor = 0 Then
-        pvGetCursor = LoadCursor(0, IIf(lId = 0, 32512, lId))
+        pvGetCursor = LoadCursor(0, IIf(lId = 0, IDC_ARROW, lId))
     End If
 End Function
 
@@ -1874,7 +1926,7 @@ Private Function pvCreateBrush(ByVal eStyle As FillStyleConstants, ByVal lColor 
         pvCreateBrush = GetStockObject(NULL_BRUSH)
     Case Else
         '--- the numbers of Windows start from 0, its diagonals are the other way round
-        pvCreateBrush = CreateHatchBrush(Choose(eStyle - 1, 0, 1, 3, 2, 4, 5), pvGetColor(lColor))
+        pvCreateBrush = CreateHatchBrush(Choose(eStyle - 1, HS_HORIZONTAL, HS_VERTICAL, HS_BDIAGONAL, HS_FDIAGONAL, HS_CROSS, HS_DIAGCROSS), pvGetColor(lColor))
     End Select
 End Function
 
@@ -3026,17 +3078,17 @@ Public Class ControlBase
         Case vbTwips
             frGetFactor = pvGetResolution(bVertical) / LNG_TWIPS_PER_INCH
         Case vbPoints
-            frGetFactor = pvGetResolution(bVertical) / 72
+            frGetFactor = pvGetResolution(bVertical) / LNG_POINTS_PER_INCH
         Case vbPixels
             frGetFactor = 1
         Case vbCharacters
-            frGetFactor = pvGetResolution(bVertical) / IIf(bVertical, 6, 12)
+            frGetFactor = pvGetResolution(bVertical) / IIf(bVertical, LNG_LINES_PER_INCH, LNG_COLUMNS_PER_INCH)
         Case vbInches
             frGetFactor = pvGetResolution(bVertical)
         Case vbMillimeters
-            frGetFactor = pvGetResolution(bVertical) / 25.4
+            frGetFactor = pvGetResolution(bVertical) / DBL_MM_PER_INCH
         Case vbCentimeters
-            frGetFactor = pvGetResolution(bVertical) / 2.54
+            frGetFactor = pvGetResolution(bVertical) / DBL_CM_PER_INCH
         Case vbHimetric
             frGetFactor = pvGetResolution(bVertical) / LNG_HIMETRIC_PER_INCH
         Case Else
@@ -3897,7 +3949,7 @@ Public Class ControlsCollection
                 End If
             Next
             On Error GoTo 0
-            Err.Raise 730, , "Control '" & Index & "' not found"
+            Err.Raise ERR_NO_CONTROL, , "Control '" & Index & "' not found"
         ElseIf Index < 0 Or Index >= m_cItems.Count Then
             On Error GoTo 0
             Err.Raise ERR_NO_INDEX, , "Control array element '" & Index & "' doesn't exist"
@@ -4562,11 +4614,11 @@ Public Class Surface
     End Function
 
     Private Function pvGetArcX(ByVal dblX As Double, ByVal dblAngle As Double) As Long
-        pvGetArcX = CLng(dblX + 10000 * Cos(Abs(dblAngle)))
+        pvGetArcX = CLng(dblX + LNG_ARC_LENGTH * Cos(Abs(dblAngle)))
     End Function
 
     Private Function pvGetArcY(ByVal dblY As Double, ByVal dblAngle As Double) As Long
-        pvGetArcY = CLng(dblY - 10000 * Sin(Abs(dblAngle)))
+        pvGetArcY = CLng(dblY - LNG_ARC_LENGTH * Sin(Abs(dblAngle)))
     End Function
 
     Private Sub pvDrawRadius(ByVal hTarget As LongPtr, ByVal dblX As Double, ByVal dblY As Double, ByVal dblRadiusX As Double, ByVal dblRadiusY As Double, ByVal dblAngle As Double)
@@ -5390,11 +5442,11 @@ Public Class Form
             Exit Sub
         End If
         If pvHasPicture(m_oIcon) Then
-            Call SendMessage(hWnd, WM_SETICON, 0, m_oIcon.Handle)
-            Call SendMessage(hWnd, WM_SETICON, 1, m_oIcon.Handle)
+            Call SendMessage(hWnd, WM_SETICON, ICON_SMALL, m_oIcon.Handle)
+            Call SendMessage(hWnd, WM_SETICON, ICON_BIG, m_oIcon.Handle)
         ElseIf BorderStyle < vbFixedDialog Then
-            Call SendMessage(hWnd, WM_SETICON, 0, pvGetProgramIcon(GetSystemMetrics(SM_CXSMICON)))
-            Call SendMessage(hWnd, WM_SETICON, 1, pvGetProgramIcon(GetSystemMetrics(SM_CXICON)))
+            Call SendMessage(hWnd, WM_SETICON, ICON_SMALL, pvGetProgramIcon(GetSystemMetrics(SM_CXSMICON)))
+            Call SendMessage(hWnd, WM_SETICON, ICON_BIG, pvGetProgramIcon(GetSystemMetrics(SM_CXICON)))
         End If
     End Sub
 
@@ -6006,7 +6058,7 @@ Public Class Printer
 
     Public Property Let Width(ByVal lValue As Long)
         PaperSize = vbPRPSUser
-        pvSetField LNG_PAPER_WIDTH, &H8, lValue / LNG_TWIPS_PER_INCH * 254
+        pvSetField LNG_PAPER_WIDTH, DM_PAPERWIDTH, lValue / LNG_TWIPS_PER_INCH * LNG_PAPER_PER_INCH
     End Property
 
     Public Property Get Height() As Long
@@ -6015,7 +6067,7 @@ Public Class Printer
 
     Public Property Let Height(ByVal lValue As Long)
         PaperSize = vbPRPSUser
-        pvSetField LNG_PAPER_LENGTH, &H4, lValue / LNG_TWIPS_PER_INCH * 254
+        pvSetField LNG_PAPER_LENGTH, DM_PAPERLENGTH, lValue / LNG_TWIPS_PER_INCH * LNG_PAPER_PER_INCH
     End Property
 
     Public Property Get TwipsPerPixelX() As Single
@@ -6040,7 +6092,7 @@ Public Class Printer
     End Property
 
     Public Property Let Orientation(ByVal nValue As Integer)
-        pvSetField LNG_ORIENTATION, &H1, nValue
+        pvSetField LNG_ORIENTATION, DM_ORIENTATION, nValue
     End Property
 
     Public Property Get PaperSize() As Integer
@@ -6048,7 +6100,7 @@ Public Class Printer
     End Property
 
     Public Property Let PaperSize(ByVal nValue As Integer)
-        pvSetField LNG_PAPER_SIZE, &H2, nValue
+        pvSetField LNG_PAPER_SIZE, DM_PAPERSIZE, nValue
     End Property
 
     Public Property Get Zoom() As Long
@@ -6056,7 +6108,7 @@ Public Class Printer
     End Property
 
     Public Property Let Zoom(ByVal lValue As Long)
-        pvSetField LNG_SCALE, &H10, lValue
+        pvSetField LNG_SCALE, DM_SCALE, lValue
     End Property
 
     Public Property Get Copies() As Integer
@@ -6064,7 +6116,7 @@ Public Class Printer
     End Property
 
     Public Property Let Copies(ByVal nValue As Integer)
-        pvSetField LNG_COPIES, &H100, nValue
+        pvSetField LNG_COPIES, DM_COPIES, nValue
     End Property
 
     Public Property Get PaperBin() As Integer
@@ -6072,7 +6124,7 @@ Public Class Printer
     End Property
 
     Public Property Let PaperBin(ByVal nValue As Integer)
-        pvSetField LNG_PAPER_BIN, &H200, nValue
+        pvSetField LNG_PAPER_BIN, DM_DEFAULTSOURCE, nValue
     End Property
 
     Public Property Get PrintQuality() As Integer
@@ -6080,7 +6132,7 @@ Public Class Printer
     End Property
 
     Public Property Let PrintQuality(ByVal nValue As Integer)
-        pvSetField LNG_QUALITY, &H400, nValue
+        pvSetField LNG_QUALITY, DM_PRINTQUALITY, nValue
     End Property
 
     Public Property Get ColorMode() As Integer
@@ -6088,7 +6140,7 @@ Public Class Printer
     End Property
 
     Public Property Let ColorMode(ByVal nValue As Integer)
-        pvSetField LNG_COLOR, &H800, nValue
+        pvSetField LNG_COLOR, DM_COLOR, nValue
     End Property
 
     Public Property Get Duplex() As Integer
@@ -6096,7 +6148,7 @@ Public Class Printer
     End Property
 
     Public Property Let Duplex(ByVal nValue As Integer)
-        pvSetField LNG_DUPLEX, &H1000, nValue
+        pvSetField LNG_DUPLEX, DM_DUPLEX, nValue
     End Property
 
     '--- only kept, the default printer is found once
@@ -6550,7 +6602,7 @@ Public Class DataObject
     Public Function GetData(ByVal Format As Integer) As Variant
         If pvFind(Format) = 0 Then
             On Error GoTo 0
-            Err.Raise 461, , "Specified format doesn't match format of data"
+            Err.Raise ERR_NO_FORMAT, , "Specified format doesn't match format of data"
         End If
         GetData = m_cData.Item(pvFind(Format))
     End Function
@@ -6682,7 +6734,7 @@ Public Class AsyncProperty
     End Sub
 
     Friend Sub frRead()
-        m_sFile = String$(1024, 0)
+        m_sFile = String$(LNG_PATH_SIZE, 0)
         If URLDownloadToCacheFile(0, m_sTarget, StrPtr(m_sFile), Len(m_sFile), 0, 0) = 0 Then
             m_sFile = Left$(m_sFile, InStr(m_sFile, vbNullChar) - 1)
         Else
@@ -7190,11 +7242,11 @@ Public Class UserControl
         ElseIf m_eBackStyle = vbTransparent And Not m_oMaskPicture Is Nothing Then
             If GetObjectAPI(m_oMaskPicture.Handle, LenB(uPicture), uPicture) <> 0 Then
                 ReDim aPixels(0 To uPicture.bmWidth - 1, 0 To uPicture.bmHeight - 1) As Long
-                uHeader.biSize = 40
+                uHeader.biSize = LenB(uHeader)
                 uHeader.biWidth = uPicture.bmWidth
                 uHeader.biHeight = -uPicture.bmHeight
                 uHeader.biPlanes = 1
-                uHeader.biBitCount = 32
+                uHeader.biBitCount = LNG_PIXEL_BITS
                 hDC = GetDC(0)
                 Call GetDIBits(hDC, m_oMaskPicture.Handle, 0, uPicture.bmHeight, aPixels(0, 0), uHeader, 0)
                 Call ReleaseDC(0, hDC)
@@ -7220,7 +7272,7 @@ Public Class UserControl
         For lY = 0 To UBound(aPixels, 2)
             lStart = -1
             For lX = 0 To UBound(aPixels, 1)
-                If (aPixels(lX, lY) And &HFFFFFF) = lMask Then
+                If (aPixels(lX, lY) And LNG_COLOR_MASK) = lMask Then
                     If lStart >= 0 Then
                         hPart = CreateRectRgn(lStart, lY, lX, lY + 1)
                         Call CombineRgn(pvGetMaskRegion, pvGetMaskRegion, hPart, RGN_OR)
@@ -9183,7 +9235,7 @@ Private Class cItemList
     Public Property Let Data(ByVal lIndex As Long, ByVal lValue As Long)
         If lIndex < 0 Or lIndex >= Count Then
             On Error GoTo 0
-            Err.Raise 381, , "Invalid property array index"
+            Err.Raise ERR_INVALID_INDEX, , "Invalid property array index"
         ElseIf m_oControl.frHasWindow() Then
             pvSend LNG_SET_DATA, lIndex, lValue
         Else
@@ -9317,7 +9369,7 @@ Public Class ComboBox
             Next
             If Base.frIsReady Then
                 On Error GoTo 0
-                Err.Raise 383, , "'Text' property is read-only"
+                Err.Raise ERR_READ_ONLY, , "'Text' property is read-only"
             End If
         ElseIf Not Base.frHasWindow() Then
             m_sText = sValue
@@ -9762,7 +9814,7 @@ Public Class ListBox
     End Sub
 
     Private Function pvGetBoxSize() As Long
-        pvGetBoxSize = 13 * pvGetDpi() \ 96
+        pvGetBoxSize = LNG_BOX_SIZE * pvGetDpi() \ LNG_NORMAL_DPI
     End Function
 
     Private Sub pvDrawItem(ByVal lParam As LongPtr)
@@ -10174,7 +10226,7 @@ Public Class DriveListBox
         lDrives = GetLogicalDrives()
         For lIdx = 0 To 25
             If (lDrives And 2 ^ lIdx) <> 0 Then
-                sLabel = String$(64, 0)
+                sLabel = String$(LNG_LABEL_SIZE, 0)
                 '--- the first two can be floppy disks
                 If lIdx < 2 Then
                     sLabel = vbNullString

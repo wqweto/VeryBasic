@@ -208,7 +208,7 @@ Private Sub pvDisconnect(ByVal lIdx As Long)
     If uConnection.Point <> 0 Then
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_TYPE) = 0
         CallInterface uConnection.Point, LNG_UNADVISE, uConnection.Cookie
-        CallInterface uConnection.Point, 2
+        CallInterface uConnection.Point, IDX_RELEASE
         pvRelease uConnection.Sink
     End If
 End Sub
@@ -287,7 +287,7 @@ Private Function pvAdvise(uConnection As UcsConnectionType) As Boolean
             uConnection.Point = 0
         End If
     End If
-    CallInterface lpContainer, 2
+    CallInterface lpContainer, IDX_RELEASE
     If uConnection.Point <> 0 Then
         uConnection.Sink = AllocMemory(LNG_SINK_SIZE)
         g_uMem.Longs(uConnection.Sink \ 4) = m_lpMethods
@@ -296,7 +296,7 @@ Private Function pvAdvise(uConnection As UcsConnectionType) As Boolean
         g_uMem.Longs(uConnection.Sink \ 4 + LNG_SINK_OWNER) = uConnection.Owner
         pvAdvise = (CallInterface(uConnection.Point, LNG_ADVISE, uConnection.Sink, VarPtr(uConnection.Cookie)) = S_OK)
         If Not pvAdvise Then
-            CallInterface uConnection.Point, 2
+            CallInterface uConnection.Point, IDX_RELEASE
             pvRelease uConnection.Sink
         End If
     End If

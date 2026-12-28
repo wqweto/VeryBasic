@@ -23,6 +23,13 @@ Private Const E_FAIL                        As Long = &H80004005
 Private Const CLASS_E_NOAGGREGATION         As Long = &H80040110
 Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
 Private Const LNG_BASIC_ERROR               As Long = &H800A0000
+Private Const LNG_LAST_ERROR                As Long = &HFFFF&
+'--- places in the table of ICreateErrorInfo and ITypeLib
+Private Const IDX_SET_SOURCE                As Long = 4
+Private Const IDX_SET_DESCRIPTION           As Long = 5
+Private Const IDX_SET_HELP_FILE             As Long = 6
+Private Const IDX_GET_TYPE_INFO_OF_GUID     As Long = 6
+Private Const IDX_SET_HELP_CONTEXT          As Long = 7
 '--- for LoadTypeLibEx
 Private Const REGKIND_NONE                  As Long = 2
 
@@ -245,14 +252,14 @@ Public Function ReportError(ByVal eError As UcsErrorEnum) As Long
     Dim lpInfo          As LongPtr
 
     ReportError = eError
-    If eError > 0 And eError < &H10000 Then
+    If eError > 0 And eError <= LNG_LAST_ERROR Then
         ReportError = LNG_BASIC_ERROR Or eError
     End If
     If CreateErrorInfo(lpError) = S_OK Then
-        CallInterface lpError, 4, StrPtr(g_uErr.Source)
-        CallInterface lpError, 5, StrPtr(g_uErr.Description)
-        CallInterface lpError, 6, StrPtr(g_uErr.HelpFile)
-        CallInterface lpError, 7, g_uErr.HelpContext
+        CallInterface lpError, IDX_SET_SOURCE, StrPtr(g_uErr.Source)
+        CallInterface lpError, IDX_SET_DESCRIPTION, StrPtr(g_uErr.Description)
+        CallInterface lpError, IDX_SET_HELP_FILE, StrPtr(g_uErr.HelpFile)
+        CallInterface lpError, IDX_SET_HELP_CONTEXT, g_uErr.HelpContext
         lpInfo = QueryObject(lpError, STR_IID_IERRORINFO)
         Call SetErrorInfo(0, lpInfo)
         ReleaseReference lpInfo
@@ -288,7 +295,7 @@ Public Function GetSharedTypeInfo(ByVal lpThis As LongPtr, ByVal lpInfo As LongP
             GetSharedTypeInfo = LoadTypeLibEx(StrPtr(g_sProgramFile), REGKIND_NONE, m_lpTypeLibrary)
         End If
         If m_lpTypeLibrary <> 0 Then
-            GetSharedTypeInfo = CallInterface(m_lpTypeLibrary, 6, VarPtr(m_aClasses(lClass).InterfaceId(0)), lpInfo)
+            GetSharedTypeInfo = CallInterface(m_lpTypeLibrary, IDX_GET_TYPE_INFO_OF_GUID, VarPtr(m_aClasses(lClass).InterfaceId(0)), lpInfo)
         End If
     End If
 End Function
@@ -353,8 +360,8 @@ Private Function pvCreateInstance(ByVal lpThis As LongPtr, ByVal lpOuter As Long
     If eError <> ucsErrNone Then
         pvCreateInstance = ReportError(eError)
     Else
-        pvCreateInstance = CallInterface(lpNew, 0, lpIid, VarPtr(lpObject))
-        CallInterface lpNew, 2
+        pvCreateInstance = CallInterface(lpNew, IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
+        CallInterface lpNew, IDX_RELEASE
     End If
     Exit Function
 EH:

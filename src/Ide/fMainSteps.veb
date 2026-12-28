@@ -193,7 +193,7 @@ Partial Class fMain
                     sRow = sRow & " | " & oGrid.Text(lIdx, Column:=lColumn)
                 End If
             Next
-            pvGetRows = pvGetRows & IIf(lIdx > 1, vbCrLf, vbNullString) & IIf(lIdx = oGrid.Row, "*", " ") & sRow & IIf(oGrid.Color(lIdx) = &H2020D0, " !", vbNullString)
+            pvGetRows = pvGetRows & IIf(lIdx > 1, vbCrLf, vbNullString) & IIf(lIdx = oGrid.Row, "*", " ") & sRow & IIf(oGrid.Color(lIdx) = ucsRowRed, " !", vbNullString)
             If lIdx = Count Then
                 pvGetRows = pvGetRows & vbCrLf & " " & oGrid.RowCount & " rows"
                 Exit For

@@ -21,6 +21,14 @@ Public Type UcsSettings
 End Type
 
 '=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_FONT_SIZE             As Long = 10
+Private Const LNG_MIN_FONT_SIZE         As Long = 6
+Private Const LNG_MAX_FONT_SIZE         As Long = 40
+
+'=========================================================================
 ' Functions
 '=========================================================================
 
@@ -35,8 +43,8 @@ Public Function UnpackSettings(sText As String) As UcsSettings
     aParts = Split(sText & "|||", "|")
     UnpackSettings.FontName = IIf(LenB(aParts(0)) <> 0, aParts(0), "Consolas")
     UnpackSettings.FontSize = Val(aParts(1))
-    If UnpackSettings.FontSize < 6 Or UnpackSettings.FontSize > 40 Then
-        UnpackSettings.FontSize = 10
+    If UnpackSettings.FontSize < LNG_MIN_FONT_SIZE Or UnpackSettings.FontSize > LNG_MAX_FONT_SIZE Then
+        UnpackSettings.FontSize = LNG_FONT_SIZE
     End If
     UnpackSettings.IsDark = (aParts(2) = "1")
     UnpackSettings.IsLastOpened = (aParts(3) = "1")

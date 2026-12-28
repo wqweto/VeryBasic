@@ -499,6 +499,10 @@ Private Const I_IMAGECALLBACK               As Long = -1
 Private Const I_IMAGENONE                   As Long = -2
 Private Const ILC_MASK                      As Long = &H1
 Private Const ILC_COLOR32                   As Long = &H20
+Private Const ILD_NORMAL                    As Long = &H0
+Private Const ILD_TRANSPARENT               As Long = &H1
+Private Const ILD_FOCUS                     As Long = &H2
+Private Const ILD_SELECTED                  As Long = &H4
 
 Private Declare Function AppendMenu Lib "user32" Alias "AppendMenuW" (ByVal hMenu As LongPtr, ByVal uFlags As Long, ByVal uIDNewItem As LongPtr, ByVal lpNewItem As String) As Long
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
@@ -730,6 +734,9 @@ Private Const LNG_SEPARATOR_WIDTH   As Long = 8
 Private Const LNG_COMBO_HEIGHT      As Long = 16
 Private Const LNG_LIST_HEIGHT       As Long = 160
 Private Const LNG_INDENTATION       As Long = 10
+Private Const LNG_COLUMN_WIDTH      As Long = 1440
+Private Const LNG_MASK_COLOR        As Long = &HC0C0C0
+Private Const LNG_COLOR_MASK        As Long = &HFFFFFF
 
 '--- what a list asks the control that has it. The answer or the new value is in a Variant
 Private Enum UcsListActionEnum
@@ -783,7 +790,7 @@ Private Function pvGetColor(ByVal lColor As Long) As Long
     If lColor < 0 Then
         pvGetColor = GetSysColor(lColor And &HFF)
     Else
-        pvGetColor = lColor And &HFFFFFF
+        pvGetColor = lColor And LNG_COLOR_MASK
     End If
 End Function
 
@@ -1738,7 +1745,7 @@ Public Class ImageList
             pvReset
         Case ucsLstDraw
             Set oImage = oItem
-            Call ImageList_Draw(hImageList, oImage.Index - 1, Value(0), Value(1), Value(2), Choose(Value(3) + 1, 0, 1, 4, 2))
+            Call ImageList_Draw(hImageList, oImage.Index - 1, Value(0), Value(1), Value(2), Choose(Value(3) + 1, ILD_NORMAL, ILD_TRANSPARENT, ILD_SELECTED, ILD_FOCUS))
         Case ucsLstGetIcon
             Set oImage = oItem
             Set Value = pvMakeIcon(oImage.Index - 1)
@@ -1754,7 +1761,7 @@ Public Class ImageList
         Base.frInit ucsCtkHidden, vbWindowBackground, 0
         Set m_oImages = New ListImages
         Set m_oList = m_oImages.frList
-        m_clrMask = &HC0C0C0
+        m_clrMask = LNG_MASK_COLOR
         m_bUseMask = True
     End Sub
 
@@ -3758,7 +3765,7 @@ Public Class ColumnHeader
     Private Sub Class_Initialize()
         Set Base = New ItemBase
         m_vIcon = 0
-        m_sngWidth = 1440
+        m_sngWidth = LNG_COLUMN_WIDTH
     End Sub
 End Class
 
@@ -3785,7 +3792,7 @@ Public Class ColumnHeaders
 
     Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Width As Variant, Optional ByVal Alignment As Variant, Optional ByVal Icon As Variant) As ColumnHeader
         Set Add = New ColumnHeader
-        Add.frInit Text, IIf(IsMissing(Width), 1440, Width), Alignment, Icon
+        Add.frInit Text, IIf(IsMissing(Width), LNG_COLUMN_WIDTH, Width), Alignment, Icon
         List.frAdd Add, Index, Key
     End Function
 

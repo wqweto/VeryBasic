@@ -11,6 +11,27 @@ Import "Icons.veb"
 Import "Screens.veb"
 
 '=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsRowStateEnum
+    ucsRowPlain
+    ucsRowClosed
+    ucsRowOpen
+End Enum
+
+Public Enum UcsRowColorEnum
+    ucsRowBlack = 0
+    ucsRowGray = &H808080
+    ucsRowRed = &H2020D0
+    ucsRowDarkRed = &HC0&
+    ucsRowBlue = &HC06000
+    ucsRowDarkBlue = &HA00000
+    ucsRowTeal = &H808000
+    ucsRowPurple = &H703070
+End Enum
+
+'=========================================================================
 ' API
 '=========================================================================
 
@@ -30,6 +51,9 @@ Private Const ES_AUTOHSCROLL            As Long = &H80
 Private Const CS_DBLCLKS                As Long = 8
 Private Const IDC_ARROW                 As Long = 32512
 Private Const IDC_SIZEWE                As Long = 32644
+'--- for ShowWindow
+Private Const SW_HIDE                   As Long = 0
+Private Const SW_SHOW                   As Long = 5
 '--- for GetWindowLong
 Private Const GWL_USERDATA              As Long = -21
 Private Const GWL_WNDPROC               As Long = -4
@@ -57,6 +81,7 @@ Private Const WM_MOUSEWHEEL             As Long = &H20A
 Private Const WM_CAPTURECHANGED         As Long = &H215
 Private Const DLGC_WANTALLKEYS          As Long = 4
 Private Const MA_NOACTIVATE             As Long = 3
+Private Const HTCLIENT                  As Long = 1
 '--- for SetWindowPos
 Private Const SWP_NOACTIVATE            As Long = &H10
 Private Const SWP_SHOWWINDOW            As Long = &H40
@@ -168,8 +193,22 @@ End Type
 
 Private Const STR_CLASS                 As String = "VeryBasicListGrid"
 Private Const LNG_INDENT                As Long = 14
+Private Const LNG_TEXT_GAP              As Long = 4
+Private Const LNG_START_SIZE            As Long = 100
+Private Const LNG_ALL_SHARES            As Long = 1000
+Private Const LNG_MIN_SHARE             As Long = 50
+Private Const LNG_MAX_TEXT              As Long = 500
+Private Const LNG_WHEEL_STEP            As Long = 40
+Private Const LNG_FIRST_CHAR            As Long = 32
+Private Const CLR_BACK                  As Long = &HFFFFFF
+Private Const CLR_HEADER_BACK           As Long = &HF0F0F0
+Private Const CLR_HEADER_TEXT           As Long = &H505050
+Private Const CLR_LINE                  As Long = &HDCDCDC
+Private Const CLR_SELECTED_BACK         As Long = &HD77800
+Private Const CLR_SELECTED_TEXT         As Long = &HFFFFFF
+Private Const CLR_INACTIVE_BACK         As Long = &HE8E0D8
 
-'--- Item is a number for the owner of the list, State 0 nothing inside, 1 closed, 2 open. Icon is a name in Icons.veb
+'--- Item is a number for the owner of the list, Icon is a name in Icons.veb
 Public Type UcsGridRow
     Texts(0 To 3)       As String
     Level               As Long
@@ -459,9 +498,9 @@ Public Class ListGrid
         m_bPopup = IsPopup
         m_lIndent = InPixels(LNG_INDENT)
         If IsPopup Then
-            m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+            m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         Else
-            m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+            m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         End If
         m_lSlot = pvAddGrid(Me)
         Call SetWindowLong(m_hWnd, GWL_USERDATA, m_lSlot)
@@ -492,7 +531,7 @@ Public Class ListGrid
         Call SelectObject(hDC, m_hFont)
         Call GetTextExtentPoint32(hDC, "Mg", 2, uSize)
         Call ReleaseDC(m_hWnd, hDC)
-        m_lRowHeight = uSize.Y + 4
+        m_lRowHeight = uSize.Y + LNG_TEXT_GAP
         If m_lRowHeight < GetIconSize() + 2 Then
             m_lRowHeight = GetIconSize() + 2
         End If
@@ -504,7 +543,7 @@ Public Class ListGrid
 
     Public Sub Show(ByVal bVisible As Boolean)
         m_bVisible = bVisible
-        Call ShowWindow(m_hWnd, IIf(bVisible, 5, 0))
+        Call ShowWindow(m_hWnd, IIf(bVisible, SW_SHOW, SW_HIDE))
     End Sub
 
     '--- a popup at a place of another window, or above lAbove if there is no room below
@@ -607,8 +646,8 @@ Public Class ListGrid
     End Sub
 
     Public Sub Expand(ByVal lRow As Long)
-        If State(lRow) = 1 Then
-            m_aRows(lRow).State = 2
+        If State(lRow) = ucsRowClosed Then
+            m_aRows(lRow).State = ucsRowOpen
             RaiseEvent Opening(lRow)
             Redraw
         End If
@@ -617,8 +656,8 @@ Public Class ListGrid
     Public Sub Collapse(ByVal lRow As Long)
         Dim lEnd            As Long
 
-        If State(lRow) = 2 Then
-            m_aRows(lRow).State = 1
+        If State(lRow) = ucsRowOpen Then
+            m_aRows(lRow).State = ucsRowClosed
             lEnd = lRow + 1
             Do While Level(lEnd) > m_aRows(lRow).Level
                 lEnd = lEnd + 1
@@ -632,7 +671,7 @@ Public Class ListGrid
     End Sub
 
     Public Sub Toggle(ByVal lRow As Long)
-        If State(lRow) = 1 Then
+        If State(lRow) = ucsRowClosed Then
             Expand lRow
         Else
             Collapse lRow
@@ -645,7 +684,7 @@ Public Class ListGrid
 
         Set GetOpenPaths = New Collection
         For lIdx = 1 To m_lRows
-            If m_aRows(lIdx).State = 2 Then
+            If m_aRows(lIdx).State = ucsRowOpen Then
                 GetOpenPaths.Add GetPath(lIdx)
             End If
         Next
@@ -678,7 +717,7 @@ Public Class ListGrid
         End If
         lRow = 1
         Do While lRow <= m_lRows
-            If m_aRows(lRow).State = 1 Then
+            If m_aRows(lRow).State = ucsRowClosed Then
                 sPath = GetPath(lRow)
                 For Each vElem In cPaths
                     If vElem = sPath Then
@@ -794,7 +833,7 @@ Public Class ListGrid
             For lIdx = 0 To lColumn - 1
                 pvGetColumnLeft = pvGetColumnLeft + m_aShares(lIdx)
             Next
-            pvGetColumnLeft = pvGetColumnLeft * m_lWidth \ 1000
+            pvGetColumnLeft = pvGetColumnLeft * m_lWidth \ LNG_ALL_SHARES
         End If
     End Function
 
@@ -811,7 +850,7 @@ Public Class ListGrid
             Call SetBkMode(m_hMemory, TRANSPARENT)
         End If
         If m_hMemory <> 0 Then
-            pvFill 0, 0, m_lWidth, m_lHeight, &HFFFFFF
+            pvFill 0, 0, m_lWidth, m_lHeight, CLR_BACK
             For lIdx = 0 To pvGetVisibleRows()
                 If m_lTop + lIdx <= m_lRows Then
                     pvDrawRow m_lTop + lIdx, pvGetHeaderHeight() + lIdx * m_lRowHeight
@@ -845,7 +884,7 @@ Public Class ListGrid
         uRect.Bottom = lTop + m_lRowHeight
         If lRight > lLeft And LenB(sText) <> 0 Then
             Call SetTextColor(m_hMemory, clrText)
-            Call ExtTextOut(m_hMemory, lLeft, lTop + 2, ETO_CLIPPED, uRect, StrPtr(sText), IIf(Len(sText) > 500, 500, Len(sText)), 0)
+            Call ExtTextOut(m_hMemory, lLeft, lTop + 2, ETO_CLIPPED, uRect, StrPtr(sText), IIf(Len(sText) > LNG_MAX_TEXT, LNG_MAX_TEXT, Len(sText)), 0)
         End If
     End Sub
 
@@ -853,16 +892,16 @@ Public Class ListGrid
         Dim lIdx            As Long
 
         If LenB(m_sTitle) <> 0 Then
-            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
+            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), CLR_HEADER_BACK
             Call SelectObject(m_hMemory, m_hBold)
-            pvDrawText m_sTitle, 4, 1, m_lWidth, &H505050
+            pvDrawText m_sTitle, LNG_TEXT_GAP, 1, m_lWidth, CLR_HEADER_TEXT
         ElseIf m_lColumns > 1 And Not m_bPopup Then
-            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), &HF0F0F0
+            pvFill 0, 0, m_lWidth, pvGetHeaderHeight(), CLR_HEADER_BACK
             Call SelectObject(m_hMemory, m_hFont)
             For lIdx = 0 To m_lColumns - 1
-                pvDrawText m_aHeaders(lIdx), pvGetColumnLeft(lIdx) + 4, 1, pvGetColumnLeft(lIdx + 1) - 4, &H505050
+                pvDrawText m_aHeaders(lIdx), pvGetColumnLeft(lIdx) + LNG_TEXT_GAP, 1, pvGetColumnLeft(lIdx + 1) - LNG_TEXT_GAP, CLR_HEADER_TEXT
                 If lIdx > 0 Then
-                    pvFill pvGetColumnLeft(lIdx) - 1, 0, pvGetColumnLeft(lIdx), m_lHeight, &HDCDCDC
+                    pvFill pvGetColumnLeft(lIdx) - 1, 0, pvGetColumnLeft(lIdx), m_lHeight, CLR_LINE
                 End If
             Next
         End If
@@ -876,23 +915,23 @@ Public Class ListGrid
         With m_aRows(lRow)
             clrText = .Color
             If lRow = m_lRow Then
-                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus Or m_bPopup, &HD77800, &HE8E0D8)
+                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus Or m_bPopup, CLR_SELECTED_BACK, CLR_INACTIVE_BACK)
                 If m_bFocus Or m_bPopup Then
-                    clrText = &HFFFFFF
+                    clrText = CLR_SELECTED_TEXT
                 End If
             End If
             Call SelectObject(m_hMemory, IIf(.IsBold, m_hBold, m_hFont))
-            lLeft = 4 + .Level * m_lIndent + IIf(pvHasLevels(), m_lIndent, 0)
+            lLeft = LNG_TEXT_GAP + .Level * m_lIndent + IIf(pvHasLevels(), m_lIndent, 0)
             If .State <> 0 Then
-                pvDrawSign lLeft - m_lIndent, lY, .State = 2, clrText
+                pvDrawSign lLeft - m_lIndent, lY, .State = ucsRowOpen, clrText
             End If
             If LenB(.Icon) <> 0 Then
                 DrawIcon m_hMemory, .Icon, lLeft, lY + (m_lRowHeight - GetIconSize()) \ 2
-                lLeft = lLeft + GetIconSize() + 4
+                lLeft = lLeft + GetIconSize() + LNG_TEXT_GAP
             End If
             pvDrawText .Texts(0), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
             For lIdx = 1 To m_lColumns - 1
-                pvDrawText .Texts(lIdx), pvGetColumnLeft(lIdx) + 4, lY, pvGetColumnLeft(lIdx + 1) - 2, clrText
+                pvDrawText .Texts(lIdx), pvGetColumnLeft(lIdx) + LNG_TEXT_GAP, lY, pvGetColumnLeft(lIdx + 1) - 2, clrText
             Next
         End With
     End Sub
@@ -1035,7 +1074,7 @@ Public Class ListGrid
         Case WM_KEYDOWN
             frHandleMessage = pvHandleKey(CLng(wParam))
         Case WM_CHAR
-            If wParam >= 32 And m_lRow > 0 And m_lRow <= m_lRows Then
+            If wParam >= LNG_FIRST_CHAR And m_lRow > 0 And m_lRow <= m_lRows Then
                 If m_aRows(m_lRow).CanEdit Then
                     StartEdit m_lRow, Text:=ChrW$(CLng(wParam))
                 Else
@@ -1045,7 +1084,7 @@ Public Class ListGrid
         Case WM_VSCROLL
             pvHandleScroll CLng(wParam)
         Case WM_MOUSEWHEEL
-            pvScrollTo m_lTop - pvGetHigh(wParam) \ 40
+            pvScrollTo m_lTop - pvGetHigh(wParam) \ LNG_WHEEL_STEP
         Case WM_NCDESTROY
             pvFreeBitmap
             Call DeleteObject(m_hFont)
@@ -1077,13 +1116,13 @@ Public Class ListGrid
         Case vbKeyEnd
             pvSelect m_lRows
         Case vbKeyRight
-            If State(m_lRow) = 1 Then
+            If State(m_lRow) = ucsRowClosed Then
                 Expand m_lRow
-            ElseIf State(m_lRow) = 2 Then
+            ElseIf State(m_lRow) = ucsRowOpen Then
                 pvSelect m_lRow + 1
             End If
         Case vbKeyLeft
-            If State(m_lRow) = 2 Then
+            If State(m_lRow) = ucsRowOpen Then
                 Collapse m_lRow
             Else
                 pvSelectParent
@@ -1196,7 +1235,7 @@ Public Class ListGrid
     Private Sub pvHandleClick(ByVal lRow As Long, ByVal lX As Long, ByVal bLeft As Boolean)
         Dim lSign           As Long
 
-        lSign = 4 + m_aRows(lRow).Level * m_lIndent
+        lSign = LNG_TEXT_GAP + m_aRows(lRow).Level * m_lIndent
         pvSelect lRow
         If bLeft Then
             If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + m_lIndent Then
@@ -1213,7 +1252,7 @@ Public Class ListGrid
 
         If lY < pvGetHeaderHeight() Then
             For lIdx = 1 To m_lColumns - 1
-                If Abs(lX - pvGetColumnLeft(lIdx)) <= 4 Then
+                If Abs(lX - pvGetColumnLeft(lIdx)) <= LNG_TEXT_GAP Then
                     pvFindBorder = lIdx
                 End If
             Next
@@ -1225,9 +1264,9 @@ Public Class ListGrid
         Dim lBoth           As Long
 
         If m_lWidth > 0 Then
-            lShare = (lX - pvGetColumnLeft(m_lDrag - 1)) * 1000 \ m_lWidth
+            lShare = (lX - pvGetColumnLeft(m_lDrag - 1)) * LNG_ALL_SHARES \ m_lWidth
             lBoth = m_aShares(m_lDrag - 1) + m_aShares(m_lDrag)
-            If lShare > 50 And lShare < lBoth - 50 Then
+            If lShare > LNG_MIN_SHARE And lShare < lBoth - LNG_MIN_SHARE Then
                 m_aShares(m_lDrag - 1) = lShare
                 m_aShares(m_lDrag) = lBoth - lShare
                 Redraw
@@ -1238,7 +1277,7 @@ Public Class ListGrid
     Private Function pvSetCursor(ByVal lHit As Long) As Boolean
         Dim uPoint          As POINTAPI
 
-        If (lHit And &HFFFF&) = 1 Then
+        If (lHit And &HFFFF&) = HTCLIENT Then
             Call GetCursorPos(uPoint)
             Call ScreenToClient(m_hWnd, uPoint)
             Call SetCursor(LoadCursor(0, IIf(pvFindBorder(uPoint.X, uPoint.Y) > 0, IDC_SIZEWE, IDC_ARROW)))

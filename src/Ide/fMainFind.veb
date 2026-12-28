@@ -224,7 +224,7 @@ Partial Class fMain
         Next
         grdFound.EndFill
         pvShowStatus "'" & txtFind.Text & "': " & grdFound.RowCount & IIf(grdFound.RowCount = 1, " line in ", " lines in ") & cFiles.Count & IIf(cFiles.Count = 1, " file", " files")
-        pvShowTab tabInfo, 4
+        pvShowTab tabInfo, ucsInfFound
     End Sub
 
     Private Sub pvFindInFile(sFile As String)
@@ -295,7 +295,7 @@ Partial Class fMain
 
     Private Sub pvShowOutput(sOutput As String)
         pvAddImmediate sOutput
-        pvShowTab tabInfo, 2
+        pvShowTab tabInfo, ucsInfImmediate
     End Sub
 
     '--- the new files are in a folder beside the project

@@ -46,6 +46,11 @@ End Type
 
 Private Const CC_STDCALL                    As Long = 4
 Private Const VT_I4                         As Integer = 3
+'--- places in the tables of interfaces
+Public Const IDX_QUERY_INTERFACE            As Long = 0
+Public Const IDX_RELEASE                    As Long = 2
+Private Const IDX_GET_IDS_OF_NAMES          As Long = 5
+Private Const IDX_INVOKE                    As Long = 6
 '--- for IDispatch
 Private Const DISPID_VALUE                  As Long = 0
 Private Const DISPID_PROPERTYPUT            As Long = -3
@@ -349,7 +354,7 @@ End Function
 Private Function pvGetMemberIds(oObject As Object, aNames() As Long, ByVal lCount As Long, aIds() As Long) As Long
     Dim aIid(0 To 3)    As Long
 
-    pvGetMemberIds = CallInterface(ObjPtr(oObject), 5, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
+    pvGetMemberIds = CallInterface(ObjPtr(oObject), IDX_GET_IDS_OF_NAMES, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
 End Function
 
 Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs() As Variant, ByVal lCount As Long, aIds() As Long, ByVal lNamed As Long, vResult As Variant) As UcsErrorEnum
@@ -377,7 +382,7 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
     ElseIf eKind = ucsMbrMethod Then
         eKind = ucsMbrMethod Or ucsMbrGet
     End If
-    hResult = CallInterface(ObjPtr(oObject), 6, aIds(0), VarPtr(aIid(0)), GetUserDefaultLCID(), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo), VarPtr(lArgument))
+    hResult = CallInterface(ObjPtr(oObject), IDX_INVOKE, aIds(0), VarPtr(aIid(0)), GetUserDefaultLCID(), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo), VarPtr(lArgument))
     If hResult = DISP_E_EXCEPTION Then
         g_uErr.IsRaised = False
         SetError pvGetExceptionNumber(uInfo), g_uErr.Line
@@ -488,7 +493,7 @@ Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long)
     aIid(3) = &H46000000
     Set oObject = GetObjectAt(lpObject)
     '--- the object can be the enumerator itself
-    If CallInterface(ObjPtr(oObject), 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+    If CallInterface(ObjPtr(oObject), IDX_QUERY_INTERFACE, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
         ReDim aArgs(0 To 0) As Variant
         aIds(0) = DISPID_NEWENUM
         pvGetEnumerator = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
@@ -500,7 +505,7 @@ Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long)
             pvGetEnumerator = ucsErrNoMember
             Exit Function
         End If
-        If CallInterface(lpObject, 0, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+        If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
             pvGetEnumerator = ucsErrNoMember
             Exit Function
         End If

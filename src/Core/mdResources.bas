@@ -14,6 +14,10 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+'--- number of the manifest
+Private Const CREATEPROCESS_MANIFEST_RESOURCE_ID As Long = 1
+Private Const ISOLATIONAWARE_MANIFEST_RESOURCE_ID As Long = 2
+
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
 '=========================================================================
@@ -25,6 +29,34 @@ Private Const STR_MANIFEST_NAMESPACE    As String = "urn:schemas-microsoft-com:a
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
 Private Const LNG_MEMORY_FLAGS          As Long = &H1030
+Private Const LNG_EMPTY_HEADER          As Long = 32
+Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
+Private Const LNG_DIRECTORY_SIZE        As Long = 16
+Private Const LNG_DIRECTORY_ENTRY       As Long = 8
+Private Const LNG_DATA_ENTRY            As Long = 16
+Private Const LNG_DIB_HEADER            As Long = 40
+Private Const LNG_DIB_PLANES            As Long = 12
+Private Const LNG_PIXEL_BITS            As Long = 32
+Private Const LNG_FULL_SIZE             As Long = 256
+Private Const LNG_VERSION_SIGNATURE     As Long = &HFEEF04BD
+Private Const LNG_VERSION_STRUCTURE     As Long = &H10000
+Private Const LNG_VERSION_SIZE          As Long = 52
+Private Const LNG_VERSION_FLAGS_MASK    As Long = &H3F
+Private Const LNG_VERSION_NT_WINDOWS    As Long = &H40004
+Private Const LNG_VERSION_PROGRAM       As Long = 1
+Private Const LNG_VERSION_LIBRARY       As Long = 2
+Private Const LNG_VERSION_TRANSLATION   As Long = &H4B00409
+
+Private Enum UcsIconGroupEnum
+    ucsIgrKind = 2
+    ucsIgrCount = 4
+    ucsIgrHeader = 6
+    ucsIgrHotspot = 4
+    ucsIgrBytes = 8
+    ucsIgrPlace = 12
+    ucsIgrFileEntry = 16
+    ucsIgrEntry = 14
+End Enum
 
 Private m_aItems()                  As UcsResource
 Private m_lItems                    As Long
@@ -156,9 +188,9 @@ Public Function WriteResourceFile(sFile As String) As Boolean
     ClearMessage uFile
     '--- it starts with an empty resource
     AddLong uFile, 0
-    AddLong uFile, 32
-    AddLong uFile, &HFFFF&
-    AddLong uFile, &HFFFF&
+    AddLong uFile, LNG_EMPTY_HEADER
+    AddLong uFile, LNG_NUMBER_MARK
+    AddLong uFile, LNG_NUMBER_MARK
     For lIdx = 1 To 4
         AddLong uFile, 0
     Next
@@ -192,7 +224,7 @@ Private Sub pvAddIdentifier(uMessage As UcsMessage, sName As String, ByVal lId A
     If LenB(sName) <> 0 Then
         AddBytes uMessage, StrPtr(sName), LenB(sName) + 2
     Else
-        AddWord uMessage, &HFFFF&
+        AddWord uMessage, LNG_NUMBER_MARK
         AddWord uMessage, lId
     End If
 End Sub
@@ -257,17 +289,17 @@ Public Sub WriteResources(ByVal lAddress As Long, baOutput() As Byte, lSize As L
         End If
     Next
     '--- three levels of directories, the last one is for languages, then the entries with sizes and the names
-    lTypePlace = 16 + 8 * lTypes
-    lNamePlace = lTypePlace + 16 * lTypes + 8 * lNames
-    lEntryPlace = lNamePlace + 16 * lNames + 8 * m_lItems
-    lDataPlace = lEntryPlace + 16 * m_lItems
+    lTypePlace = LNG_DIRECTORY_SIZE + LNG_DIRECTORY_ENTRY * lTypes
+    lNamePlace = lTypePlace + LNG_DIRECTORY_SIZE * lTypes + LNG_DIRECTORY_ENTRY * lNames
+    lEntryPlace = lNamePlace + LNG_DIRECTORY_SIZE * lNames + LNG_DIRECTORY_ENTRY * m_lItems
+    lDataPlace = lEntryPlace + LNG_DATA_ENTRY * m_lItems
     ClearMessage m_uOutput
     pvAddDirectory lNamedTypes, lTypes - lNamedTypes
     For lIdx = 1 To m_lItems
         If pvIsFirstOfType(lIdx) Then
             pvAddNameEntry m_aItems(lIdx).KindName, m_aItems(lIdx).Kind, lTypePlace, lDataPlace
             pvCountNames lIdx, pvFindLastOfType(lIdx), lNames, lNamed
-            lTypePlace = lTypePlace + 16 + 8 * lNames
+            lTypePlace = lTypePlace + LNG_DIRECTORY_SIZE + LNG_DIRECTORY_ENTRY * lNames
         End If
     Next
     For lIdx = 1 To m_lItems
@@ -277,7 +309,7 @@ Public Sub WriteResources(ByVal lAddress As Long, baOutput() As Byte, lSize As L
         End If
         If pvIsFirstOfName(lIdx) Then
             pvAddNameEntry m_aItems(lIdx).IdName, m_aItems(lIdx).Id, lNamePlace, lDataPlace
-            lNamePlace = lNamePlace + 16 + 8 * (pvFindLastOfName(lIdx) - lIdx + 1)
+            lNamePlace = lNamePlace + LNG_DIRECTORY_SIZE + LNG_DIRECTORY_ENTRY * (pvFindLastOfName(lIdx) - lIdx + 1)
         End If
     Next
     For lIdx = 1 To m_lItems
@@ -285,7 +317,7 @@ Public Sub WriteResources(ByVal lAddress As Long, baOutput() As Byte, lSize As L
             pvAddDirectory 0, pvFindLastOfName(lIdx) - lIdx + 1
         End If
         AddLong m_uOutput, m_aItems(lIdx).Language
-        AddLong m_uOutput, lEntryPlace + (lIdx - 1) * 16
+        AddLong m_uOutput, lEntryPlace + (lIdx - 1) * LNG_DATA_ENTRY
     Next
     For lIdx = 1 To m_lItems
         AddLong m_uOutput, lAddress + lDataPlace
@@ -423,7 +455,7 @@ Public Function AddManifestFile(sFile As String, ByVal bLibrary As Boolean) As B
         oDocument.async = False
         If oDocument.Load(sFile) Then
             If oDocument.documentElement.baseName = "assembly" And oDocument.documentElement.namespaceURI = STR_MANIFEST_NAMESPACE Then
-                AddResource RT_MANIFEST, IIf(bLibrary, 2, 1), baFile, UBound(baFile) + 1
+                AddResource RT_MANIFEST, IIf(bLibrary, ISOLATIONAWARE_MANIFEST_RESOURCE_ID, CREATEPROCESS_MANIFEST_RESOURCE_ID), baFile, UBound(baFile) + 1
                 AddManifestFile = True
             End If
         End If
@@ -440,15 +472,15 @@ Public Sub AddDefaultIcon()
     Dim lId             As Long
 
     baGroup = LoadResData(STR_DEFAULT_ICON, RT_GROUP_ICON)
-    For lIdx = 1 To baGroup(4)
-        lEntry = 6 + (lIdx - 1) * 14
-        baImage = LoadResData(baGroup(lEntry + 12) + baGroup(lEntry + 13) * &H100&, RT_ICON)
-        Call CopyMemory(VarPtr(lSize), VarPtr(baGroup(lEntry + 8)), 4)
+    For lIdx = 1 To baGroup(ucsIgrCount)
+        lEntry = ucsIgrHeader + (lIdx - 1) * ucsIgrEntry
+        baImage = LoadResData(baGroup(lEntry + ucsIgrPlace) + baGroup(lEntry + ucsIgrPlace + 1) * &H100&, RT_ICON)
+        Call CopyMemory(VarPtr(lSize), VarPtr(baGroup(lEntry + ucsIgrBytes)), 4)
         lId = pvFindFreeId(RT_ICON, lId)
         AddResource RT_ICON, lId, baImage, lSize
-        Call CopyMemory(VarPtr(baGroup(lEntry + 12)), VarPtr(lId), 2)
+        Call CopyMemory(VarPtr(baGroup(lEntry + ucsIgrPlace)), VarPtr(lId), 2)
     Next
-    AddResource RT_GROUP_ICON, 1, baGroup, 6 + baGroup(4) * 14
+    AddResource RT_GROUP_ICON, 1, baGroup, ucsIgrHeader + baGroup(ucsIgrCount) * ucsIgrEntry
 End Sub
 
 '--- adds all sizes in an .ico or a .cur file, with numbers that are free, and fills the data of the group. False if it is not one
@@ -467,21 +499,21 @@ Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boole
     bCursor = (uGroup.Kind = RT_GROUP_CURSOR)
     If Not ReadBinaryFile(sFile, baFile) Then
         Exit Function
-    ElseIf UBound(baFile) < 21 Then
+    ElseIf UBound(baFile) < ucsIgrHeader + ucsIgrFileEntry - 1 Then
         Exit Function
-    ElseIf baFile(0) <> 0 Or baFile(1) <> 0 Or baFile(2) <> IIf(bCursor, 2, 1) Or baFile(3) <> 0 Then
+    ElseIf baFile(0) <> 0 Or baFile(1) <> 0 Or baFile(ucsIgrKind) <> IIf(bCursor, 2, 1) Or baFile(ucsIgrKind + 1) <> 0 Then
         Exit Function
     End If
-    lCount = baFile(4) + baFile(5) * &H100&
-    If lCount = 0 Or 6 + lCount * 16 > UBound(baFile) + 1 Then
+    lCount = baFile(ucsIgrCount) + baFile(ucsIgrCount + 1) * &H100&
+    If lCount = 0 Or ucsIgrHeader + lCount * ucsIgrFileEntry > UBound(baFile) + 1 Then
         Exit Function
     End If
     ClearMessage uData
-    AddBytes uData, VarPtr(baFile(0)), 6
+    AddBytes uData, VarPtr(baFile(0)), ucsIgrHeader
     For lIdx = 1 To lCount
-        lEntry = 6 + (lIdx - 1) * 16
-        Call CopyMemory(VarPtr(lSize), VarPtr(baFile(lEntry + 8)), 4)
-        Call CopyMemory(VarPtr(lStart), VarPtr(baFile(lEntry + 12)), 4)
+        lEntry = ucsIgrHeader + (lIdx - 1) * ucsIgrFileEntry
+        Call CopyMemory(VarPtr(lSize), VarPtr(baFile(lEntry + ucsIgrBytes)), 4)
+        Call CopyMemory(VarPtr(lStart), VarPtr(baFile(lEntry + ucsIgrPlace)), 4)
         If lSize <= 0 Or lStart < 0 Or lSize > UBound(baFile) + 1 Or lStart > UBound(baFile) + 1 - lSize Then
             Exit Function
         End If
@@ -489,10 +521,10 @@ Public Function ReadPictureFile(sFile As String, uGroup As UcsResource) As Boole
         ClearMessage uImage
         If bCursor Then
             '--- the point of a cursor is in front of its picture
-            AddBytes uImage, VarPtr(baFile(lEntry + 4)), 4
+            AddBytes uImage, VarPtr(baFile(lEntry + ucsIgrHotspot)), 4
             pvAddCursorEntry uData, baFile, lEntry, lStart, lSize
         Else
-            AddBytes uData, VarPtr(baFile(lEntry)), 12
+            AddBytes uData, VarPtr(baFile(lEntry)), ucsIgrPlace
         End If
         AddBytes uImage, VarPtr(baFile(lStart)), lSize
         AddResource IIf(bCursor, RT_CURSOR, RT_ICON), lId, uImage.Buffer, uImage.Size
@@ -514,14 +546,14 @@ End Function
 
 '--- a file has bytes for the size, where 0 is 256, a resource words, with the height of the picture and its mask
 Private Sub pvAddCursorEntry(uGroup As UcsMessage, baFile() As Byte, ByVal lEntry As Long, ByVal lStart As Long, ByVal lSize As Long)
-    AddWord uGroup, IIf(baFile(lEntry) = 0, 256, baFile(lEntry))
-    AddWord uGroup, 2 * IIf(baFile(lEntry + 1) = 0, 256, baFile(lEntry + 1))
-    If lSize >= 16 And baFile(lStart) = 40 Then
+    AddWord uGroup, IIf(baFile(lEntry) = 0, LNG_FULL_SIZE, baFile(lEntry))
+    AddWord uGroup, 2 * IIf(baFile(lEntry + 1) = 0, LNG_FULL_SIZE, baFile(lEntry + 1))
+    If lSize >= LNG_DIB_PLANES + 4 And baFile(lStart) = LNG_DIB_HEADER Then
         '--- planes and bits of the DIB
-        AddBytes uGroup, VarPtr(baFile(lStart + 12)), 4
+        AddBytes uGroup, VarPtr(baFile(lStart + LNG_DIB_PLANES)), 4
     Else
         AddWord uGroup, 1
-        AddWord uGroup, 32
+        AddWord uGroup, LNG_PIXEL_BITS
     End If
     AddLong uGroup, lSize + 4
 End Sub
@@ -544,18 +576,18 @@ Public Sub AddVersionInfo(sVersion As String, ByVal bLibrary As Boolean, cTexts 
     lHigh = pvJoinWords(Val(aParts(0)), Val(aParts(1)))
     lLow = pvJoinWords(Val(aParts(2)), Val(aParts(3)))
     ClearMessage uInfo
-    lRoot = pvStartBlock(uInfo, "VS_VERSION_INFO", 52, 0)
+    lRoot = pvStartBlock(uInfo, "VS_VERSION_INFO", LNG_VERSION_SIZE, 0)
     '--- VS_FIXEDFILEINFO: signature, its version, file version, product version, flags, for Windows NT, EXE or DLL
-    AddLong uInfo, &HFEEF04BD
-    AddLong uInfo, &H10000
+    AddLong uInfo, LNG_VERSION_SIGNATURE
+    AddLong uInfo, LNG_VERSION_STRUCTURE
     For lIdx = 1 To 2
         AddLong uInfo, lHigh
         AddLong uInfo, lLow
     Next
-    AddLong uInfo, &H3F
+    AddLong uInfo, LNG_VERSION_FLAGS_MASK
     AddLong uInfo, 0
-    AddLong uInfo, &H40004
-    AddLong uInfo, IIf(bLibrary, 2, 1)
+    AddLong uInfo, LNG_VERSION_NT_WINDOWS
+    AddLong uInfo, IIf(bLibrary, LNG_VERSION_LIBRARY, LNG_VERSION_PROGRAM)
     For lIdx = 1 To 3
         AddLong uInfo, 0
     Next
@@ -570,7 +602,7 @@ Public Sub AddVersionInfo(sVersion As String, ByVal bLibrary As Boolean, cTexts 
     pvEndBlock uInfo, lStrings
     lTable = pvStartBlock(uInfo, "VarFileInfo", 0, 1)
     lBlock = pvStartBlock(uInfo, "Translation", 4, 0)
-    AddLong uInfo, &H4B00409
+    AddLong uInfo, LNG_VERSION_TRANSLATION
     pvEndBlock uInfo, lBlock
     pvEndBlock uInfo, lTable
     pvEndBlock uInfo, lRoot

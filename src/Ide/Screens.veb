@@ -14,6 +14,7 @@ Import "std\Forms.veb"
 
 Private Const LOGPIXELSX                As Long = 88
 Private Const SPI_GETICONTITLELOGFONT   As Long = 31
+Private Const FW_BOLD                   As Long = 700
 
 Private Declare Function CreateFontIndirect Lib "gdi32" Alias "CreateFontIndirectW" (lpLogFont As LOGFONT) As LongPtr
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
@@ -45,6 +46,7 @@ End Type
 
 '--- pixels in the size of an ordinary screen
 Private Const LNG_ORDINARY              As Long = 96
+Private Const LNG_POINTS_PER_INCH       As Long = 72
 
 Private m_lDpi                      As Long
 
@@ -81,7 +83,7 @@ Public Function GetIconFont() As StdFont
         End If
         sName = sName & ChrW$(uFont.lfFaceName(lIdx))
     Next
-    Set GetIconFont = MakeFont(sName, Abs(uFont.lfHeight) * 72 / pvGetDpi(), Italic:=(uFont.lfItalic <> 0), Weight:=uFont.lfWeight, Charset:=uFont.lfCharSet)
+    Set GetIconFont = MakeFont(sName, Abs(uFont.lfHeight) * LNG_POINTS_PER_INCH / pvGetDpi(), Italic:=(uFont.lfItalic <> 0), Weight:=uFont.lfWeight, Charset:=uFont.lfCharSet)
 End Function
 
 '--- for windows that draw their text. The caller deletes it
@@ -90,7 +92,7 @@ Public Function CreateIconFont(Optional ByVal Bold As Boolean) As LongPtr
 
     Call SystemParametersInfo(SPI_GETICONTITLELOGFONT, LenB(uFont), uFont, 0)
     If Bold Then
-        uFont.lfWeight = 700
+        uFont.lfWeight = FW_BOLD
     End If
     CreateIconFont = CreateFontIndirect(uFont)
 End Function

@@ -352,7 +352,7 @@ Public Function QueryObject(ByVal lpObject As LongPtr, sInterfaceId As String) A
     Dim lpFound         As LongPtr
 
     pvPrepareInterface sInterfaceId
-    If CallInterface(lpObject, 0, VarPtr(m_aInterface(0)), VarPtr(lpFound)) = S_OK Then
+    If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(m_aInterface(0)), VarPtr(lpFound)) = S_OK Then
         QueryObject = lpFound
     End If
 End Function

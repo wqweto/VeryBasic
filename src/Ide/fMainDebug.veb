@@ -37,7 +37,6 @@ Private Declare Function SetForegroundWindow Lib "user32" (ByVal hWnd As LongPtr
 '=========================================================================
 
 Private Const LNG_MAX_NOTE              As Long = 40
-Private Const LNG_CHANGED               As Long = &H2020D0
 Private Const STR_NO_STATEMENT          As String = "No statement on this line"
 
 Private Type UcsCall
@@ -134,7 +133,7 @@ Partial Class fMain
                 pvSetState ucsSteEdit
                 pvShowStatus aAnswer(1)
                 If grdErrors.RowCount > 0 Then
-                    pvShowTab tabInfo, 3
+                    pvShowTab tabInfo, ucsInfErrors
                     grdErrors_Chosen 1
                 Else
                     AskUser aAnswer(1), vbExclamation
@@ -608,7 +607,7 @@ Partial Class fMain
             uRow.Item = lFirst + lCount
             uRow.Tag = sParent
             uRow.CanEdit = False
-            uRow.Color = &H808080
+            uRow.Color = ucsRowGray
             oGrid.Insert lRow + lCount, uRow
         End If
     End Sub
@@ -620,7 +619,7 @@ Partial Class fMain
             sPath = oGrid.hWnd & vbTab & oGrid.GetPath(lRow)
             If ContainsKey(m_cOldValues, sPath) Then
                 If m_cOldValues.Item(sPath) <> sValue Then
-                    pvGetValueColor = LNG_CHANGED
+                    pvGetValueColor = ucsRowRed
                 End If
             End If
         End If
@@ -697,7 +696,7 @@ Partial Class fMain
                 uRow.Texts(1) = aAnswer(1)
                 uRow.Tag = vElem
                 uRow.CanEdit = True
-                uRow.Color = &H808080
+                uRow.Color = ucsRowGray
                 grdWatches.Add uRow
             End If
         Next
@@ -740,7 +739,7 @@ Partial Class fMain
         If LenB(sExpression) <> 0 Then
             m_cWatches.Add sExpression
             pvShowWatches
-            pvShowTab tabValues, 3
+            pvShowTab tabValues, ucsValWatches
         End If
     End Sub
 

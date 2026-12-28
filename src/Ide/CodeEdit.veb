@@ -19,6 +19,24 @@ Public Enum UcsMarkEnum
     ucsMrkCaller = 8
 End Enum
 
+Public Enum UcsEditColorEnum
+    ucsClrText
+    ucsClrKeyword
+    ucsClrComment
+    ucsClrString
+    ucsClrNumber
+    ucsClrBack
+    ucsClrMargin
+    ucsClrLineNumber
+    ucsClrSelection
+    ucsClrCurrent
+    ucsClrCaller
+    ucsClrBreak
+    ucsClrBreakLine
+    ucsClrError
+    ucsClrNote
+End Enum
+
 '=========================================================================
 ' API
 '=========================================================================
@@ -28,6 +46,9 @@ Private Const PS_SOLID                  As Long = 0
 Private Const TRANSPARENT               As Long = 1
 Private Const LOGPIXELSY                As Long = 90
 Private Const FF_MODERN                 As Long = &H30
+Private Const FIXED_PITCH               As Long = 1
+Private Const FW_NORMAL                 As Long = 400
+Private Const DEFAULT_CHARSET           As Long = 1
 Private Const SRCCOPY                   As Long = &HCC0020
 Private Const ETO_CLIPPED               As Long = 4
 '--- for CreateWindowEx
@@ -38,6 +59,9 @@ Private Const WS_HSCROLL                As Long = &H100000
 Private Const CS_DBLCLKS                As Long = 8
 Private Const IDC_IBEAM                 As Long = 32513
 Private Const IDC_ARROW                 As Long = 32512
+'--- for ShowWindow
+Private Const SW_HIDE                   As Long = 0
+Private Const SW_SHOW                   As Long = 5
 '--- for GetWindowLong
 Private Const GWL_USERDATA              As Long = -21
 '--- window messages
@@ -64,6 +88,7 @@ Private Const WM_RBUTTONDOWN            As Long = &H204
 Private Const WM_MOUSEWHEEL             As Long = &H20A
 Private Const WM_CAPTURECHANGED         As Long = &H215
 Private Const DLGC_WANTALLKEYS          As Long = 4
+Private Const HTCLIENT                  As Long = 1
 '--- for SetScrollInfo
 Private Const SB_HORZ                   As Long = 0
 Private Const SB_VERT                   As Long = 1
@@ -197,6 +222,32 @@ Private Const LNG_TAB                   As Long = 4
 Private Const LNG_MAX_UNDO              As Long = 20000
 Private Const LNG_SCROLL_TIMER          As Long = 1
 Private Const LNG_HOVER_TIMER           As Long = 2
+Private Const LNG_SCROLL_TIME           As Long = 50
+Private Const LNG_HOVER_TIME            As Long = 400
+Private Const LNG_POINTS_PER_INCH       As Long = 72
+Private Const LNG_START_SIZE            As Long = 100
+Private Const LNG_MAX_RUN               As Long = 1024
+Private Const LNG_RUN_SIZE              As Long = 3
+Private Const LNG_MARGIN_GAP            As Long = 4
+Private Const LNG_MIN_COLUMNS           As Long = 250
+Private Const LNG_PAGE_COLUMNS          As Long = 20
+Private Const LNG_WHEEL_STEP            As Long = 40
+
+Private Enum UcsCharEnum
+    ucsChrTab = 9
+    ucsChrSpace = 32
+    ucsChrQuote = 34
+    ucsChrApostrophe = 39
+    ucsChr0 = 48
+    ucsChr9 = 57
+    ucsChrUpperA = 65
+    ucsChrUpperZ = 90
+    ucsChrUnderscore = 95
+    ucsChrLowerA = 97
+    ucsChrLowerZ = 122
+    ucsChrDelete = 127
+    ucsChrOtherLetters = 192
+End Enum
 
 '--- Runs has three characters for each part of a text with a color: its start, its length and the color
 Private Type UcsLineType
@@ -286,7 +337,7 @@ End Function
 '--- letters, digits and the underscore
 Private Function pvIsWord(ByVal lChar As Long) As Boolean
     Select Case lChar
-    Case 48 To 57, 65 To 90, 95, 97 To 122, Is >= 192
+    Case ucsChr0 To ucsChr9, ucsChrUpperA To ucsChrUpperZ, ucsChrUnderscore, ucsChrLowerA To ucsChrLowerZ, Is >= ucsChrOtherLetters
         pvIsWord = True
     End Select
 End Function
@@ -361,10 +412,10 @@ Public Class CodeEdit
     Private m_lLineHeight               As Long
     Private m_lMargin                   As Long
     Private m_aWidths()                 As Long
-    Private m_aColors(0 To 15)          As Long
+    Private m_aColors(0 To ucsClrNote)  As Long
     Private m_lGroup                    As Long
     Private m_lLastGroup                As Long
-    Private m_aBrushes(0 To 15)         As LongPtr
+    Private m_aBrushes(0 To ucsClrNote) As LongPtr
     Private m_aLines()                  As UcsLineType
     Private m_lLines                    As Long
     Private m_lTop                      As Long
@@ -562,7 +613,7 @@ Public Class CodeEdit
     '=========================================================================
 
     Public Sub Create(ByVal hParent As LongPtr, sFontName As String, ByVal lFontSize As Long)
-        m_hWnd = CreateWindowEx(0, pvRegister(), vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL Or WS_HSCROLL, 0, 0, 100, 100, hParent, 0, App.hInstance, 0)
+        m_hWnd = CreateWindowEx(0, pvRegister(), vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL Or WS_HSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         Call SetWindowLong(m_hWnd, GWL_USERDATA, pvAddEdit(Me))
         SetFont sFontName, lFontSize
         Text = vbNullString
@@ -593,14 +644,14 @@ Public Class CodeEdit
         m_sFontName = sName
         m_lFontSize = lSize
         hDC = GetDC(m_hWnd)
-        m_hFont = CreateFont(-lSize * GetDeviceCaps(hDC, LOGPIXELSY) \ 72, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 0, FF_MODERN Or 1, sName)
+        m_hFont = CreateFont(-lSize * GetDeviceCaps(hDC, LOGPIXELSY) \ LNG_POINTS_PER_INCH, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, 0, FF_MODERN Or FIXED_PITCH, sName)
         Call SelectObject(hDC, m_hFont)
         Call GetTextExtentPoint32(hDC, "MMMMMMMMMM", 10, uSize)
         Call ReleaseDC(m_hWnd, hDC)
         m_lCharWidth = (uSize.X + 5) \ 10
         m_lLineHeight = uSize.Y + 2
-        ReDim m_aWidths(0 To 1023) As Long
-        For lIdx = 0 To 1023
+        ReDim m_aWidths(0 To LNG_MAX_RUN - 1) As Long
+        For lIdx = 0 To LNG_MAX_RUN - 1
             m_aWidths(lIdx) = m_lCharWidth
         Next
         pvCalcMargin
@@ -611,9 +662,7 @@ Public Class CodeEdit
         End If
     End Sub
 
-    '--- the numbers are those of the colors: 0 text, 1 keyword, 2 comment, 3 string, 4 number, 5 background, 6 margin,
-    '--- 7 line numbers, 8 selection, 9 current line, 10 calling line, 11 breakpoint, 12 line of a breakpoint, 13 error, 14 note
-    Public Sub SetColor(ByVal lIndex As Long, ByVal clrValue As Long)
+    Public Sub SetColor(ByVal lIndex As UcsEditColorEnum, ByVal clrValue As Long)
         If m_aBrushes(lIndex) <> 0 Then
             Call DeleteObject(m_aBrushes(lIndex))
         End If
@@ -628,8 +677,8 @@ Public Class CodeEdit
         Dim vElem           As Variant
         Dim lIdx            As Long
 
-        For Each vElem In IIf(IsDark, Array(&HD4D4D4, &HD69C56, &H55996A, &H7891CE, &HA8CEB5, &H1E1E1E, &H282828, &H858585, &H784F26, &H205858, &H305030, &H3030D0, &H30304C, &H5050FF, &H808080, &HD4D4D4), _
-            Array(&H0&, &HC00000, &H7F00&, &H1515A3, &H808000, &HFFFFFF, &HF2F2F2, &H909090, &HFFD8B0, &H80FFFF, &HC8F0C8, &H3030D0, &HE6E6FF, &HFF&, &H909090, &H0&))
+        For Each vElem In IIf(IsDark, Array(&HD4D4D4, &HD69C56, &H55996A, &H7891CE, &HA8CEB5, &H1E1E1E, &H282828, &H858585, &H784F26, &H205858, &H305030, &H3030D0, &H30304C, &H5050FF, &H808080), _
+            Array(&H0&, &HC00000, &H7F00&, &H1515A3, &H808000, &HFFFFFF, &HF2F2F2, &H909090, &HFFD8B0, &H80FFFF, &HC8F0C8, &H3030D0, &HE6E6FF, &HFF&, &H909090))
             SetColor lIdx, vElem
             lIdx = lIdx + 1
         Next
@@ -640,7 +689,7 @@ Public Class CodeEdit
     End Sub
 
     Public Sub Show(ByVal bVisible As Boolean)
-        Call ShowWindow(m_hWnd, IIf(bVisible, 5, 0))
+        Call ShowWindow(m_hWnd, IIf(bVisible, SW_SHOW, SW_HIDE))
     End Sub
 
     Public Sub SetFocus()
@@ -926,7 +975,7 @@ Public Class CodeEdit
 
         pvColorLine lLine
         With m_aLines(lLine)
-            For lIdx = 1 To Len(.Runs) Step 3
+            For lIdx = 1 To Len(.Runs) Step LNG_RUN_SIZE
                 lStart = AscW(Mid$(.Runs, lIdx, 1))
                 If lColumn > lStart And lColumn <= lStart + AscW(Mid$(.Runs, lIdx + 1, 1)) Then
                     GetKindAt = AscW(Mid$(.Runs, lIdx + 2, 1))
@@ -1114,7 +1163,7 @@ Public Class CodeEdit
         Do While lPos <= lLength
             lStart = lPos
             Select Case AscW(Mid$(sText, lPos, 1))
-            Case 32, 9
+            Case ucsChrSpace, ucsChrTab
                 Do
                     lPos = lPos + 1
                     If lPos > lLength Then
@@ -1123,7 +1172,7 @@ Public Class CodeEdit
                 Loop While Mid$(sText, lPos, 1) = " "
                 '--- nothing to draw
                 lStart = lPos
-            Case 34
+            Case ucsChrQuote
                 Do
                     lPos = InStr(lPos + 1, sText, """")
                     If lPos = 0 Then
@@ -1135,11 +1184,11 @@ Public Class CodeEdit
                         lPos = lPos + 1
                     End If
                 Loop While lPos <= lLength
-                lColor = 3
-            Case 39
+                lColor = ucsClrString
+            Case ucsChrApostrophe
                 lPos = lLength + 1
-                lColor = 2
-            Case 65 To 90, 95, 97 To 122, Is >= 192
+                lColor = ucsClrComment
+            Case ucsChrUpperA To ucsChrUpperZ, ucsChrUnderscore, ucsChrLowerA To ucsChrLowerZ, Is >= ucsChrOtherLetters
                 Do
                     lPos = lPos + 1
                     If lPos > lLength Then
@@ -1147,20 +1196,20 @@ Public Class CodeEdit
                     End If
                 Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
                 lColor = pvGetWordColor(sText, lStart, lPos)
-                If lColor = 2 Then
+                If lColor = ucsClrComment Then
                     lPos = lLength + 1
                 End If
-            Case 48 To 57
+            Case ucsChr0 To ucsChr9
                 Do
                     lPos = lPos + 1
                     If lPos > lLength Then
                         Exit Do
                     End If
                 Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
-                lColor = 4
+                lColor = ucsClrNumber
             Case Else
                 lPos = lPos + 1
-                lColor = 0
+                lColor = ucsClrText
             End Select
             If lPos > lStart Then
                 sRuns = sRuns & ChrW$(lStart - 1) & ChrW$(lPos - lStart) & ChrW$(lColor)
@@ -1184,9 +1233,9 @@ Public Class CodeEdit
             End If
         End If
         If sWord = "rem" And LenB(Trim$(Left$(sText, lStart - 1))) = 0 Then
-            pvGetWordColor = 2
+            pvGetWordColor = ucsClrComment
         ElseIf InStr(STR_KEYWORDS, " " & sWord & " ") > 0 Then
-            pvGetWordColor = 1
+            pvGetWordColor = ucsClrKeyword
         End If
     End Function
 
@@ -1247,14 +1296,14 @@ Public Class CodeEdit
         uRect.Bottom = lY + m_lLineHeight
         uRect.Left = m_lMargin
         uRect.Right = m_lWidth
-        lBack = 5
+        lBack = ucsClrBack
         If lLine <= m_lLines Then
             If (m_aLines(lLine).Mark And ucsMrkCurrent) <> 0 Then
-                lBack = 9
+                lBack = ucsClrCurrent
             ElseIf (m_aLines(lLine).Mark And ucsMrkCaller) <> 0 Then
-                lBack = 10
+                lBack = ucsClrCaller
             ElseIf m_aLines(lLine).Mark <> 0 Then
-                lBack = 12
+                lBack = ucsClrBreakLine
             End If
         End If
         Call FillRect(m_hMemory, uRect, m_aBrushes(lBack))
@@ -1266,7 +1315,7 @@ Public Class CodeEdit
                 pvDrawTabs lLine, lY, uRect
             ElseIf LenB(sText) <> 0 Then
                 lpText = StrPtr(sText)
-                For lIdx = 1 To Len(m_aLines(lLine).Runs) Step 3
+                For lIdx = 1 To Len(m_aLines(lLine).Runs) Step LNG_RUN_SIZE
                     lStart = AscW(Mid$(m_aLines(lLine).Runs, lIdx, 1))
                     lCount = AscW(Mid$(m_aLines(lLine).Runs, lIdx + 1, 1))
                     lX = m_lMargin + (lStart - m_lLeft) * m_lCharWidth
@@ -1275,8 +1324,8 @@ Public Class CodeEdit
                     ElseIf lX + lCount * m_lCharWidth > m_lMargin Then
                         lColor = AscW(Mid$(m_aLines(lLine).Runs, lIdx + 2, 1))
                         Call SetTextColor(m_hMemory, m_aColors(lColor))
-                        If lCount > 1024 Then
-                            lCount = 1024
+                        If lCount > LNG_MAX_RUN Then
+                            lCount = LNG_MAX_RUN
                         End If
                         Call ExtTextOut(m_hMemory, lX, lY + 1, ETO_CLIPPED, uRect, lpText + lStart * 2, lCount, VarPtr(m_aWidths(0)))
                     End If
@@ -1284,7 +1333,7 @@ Public Class CodeEdit
             End If
             If LenB(m_aLines(lLine).Note) <> 0 Then
                 lX = m_lMargin + (pvGetVisual(sText, Len(sText) + 1) + 3 - m_lLeft) * m_lCharWidth
-                Call SetTextColor(m_hMemory, m_aColors(14))
+                Call SetTextColor(m_hMemory, m_aColors(ucsClrNote))
                 Call ExtTextOut(m_hMemory, lX, lY + 1, ETO_CLIPPED, uRect, StrPtr(m_aLines(lLine).Note), Len(m_aLines(lLine).Note), 0)
             End If
             If m_aLines(lLine).ErrorColumn <> 0 Then
@@ -1302,7 +1351,7 @@ Public Class CodeEdit
         Dim lChar           As Long
 
         With m_aLines(lLine)
-            For lIdx = 1 To Len(.Runs) Step 3
+            For lIdx = 1 To Len(.Runs) Step LNG_RUN_SIZE
                 lStart = AscW(Mid$(.Runs, lIdx, 1))
                 Call SetTextColor(m_hMemory, m_aColors(AscW(Mid$(.Runs, lIdx + 2, 1))))
                 For lChar = lStart + 1 To lStart + AscW(Mid$(.Runs, lIdx + 1, 1))
@@ -1343,7 +1392,7 @@ Public Class CodeEdit
             uRect.Left = m_lMargin
         End If
         If uRect.Right > uRect.Left Then
-            Call FillRect(m_hMemory, uRect, m_aBrushes(8))
+            Call FillRect(m_hMemory, uRect, m_aBrushes(ucsClrSelection))
         End If
     End Sub
 
@@ -1356,7 +1405,7 @@ Public Class CodeEdit
 
         lX = m_lMargin + (pvGetVisual(m_aLines(lLine).Text, m_aLines(lLine).ErrorColumn) - m_lLeft) * m_lCharWidth
         lEnd = lX + m_aLines(lLine).ErrorLength * m_lCharWidth
-        Do While lX <= lEnd And lCount < 255
+        Do While lX <= lEnd And lCount < UBound(aPoints)
             If lX >= m_lMargin Then
                 aPoints(lCount).X = lX
                 aPoints(lCount).Y = lY + m_lLineHeight - IIf((lX \ 2) Mod 2 = 0, 1, 3)
@@ -1365,7 +1414,7 @@ Public Class CodeEdit
             lX = lX + 2
         Loop
         If lCount > 1 Then
-            hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(13)))
+            hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(ucsClrError)))
             Call Polyline(m_hMemory, aPoints(0), lCount)
             Call DeleteObject(SelectObject(m_hMemory, hPen))
         End If
@@ -1379,21 +1428,21 @@ Public Class CodeEdit
 
         uRect.Top = lY
         uRect.Bottom = lY + m_lLineHeight
-        uRect.Right = m_lMargin - 4
-        Call FillRect(m_hMemory, uRect, m_aBrushes(6))
+        uRect.Right = m_lMargin - LNG_MARGIN_GAP
+        Call FillRect(m_hMemory, uRect, m_aBrushes(ucsClrMargin))
         uRect.Left = uRect.Right
         uRect.Right = m_lMargin
-        Call FillRect(m_hMemory, uRect, m_aBrushes(5))
+        Call FillRect(m_hMemory, uRect, m_aBrushes(ucsClrBack))
         If lLine > m_lLines Then
             Exit Sub
         End If
         sNumber = lLine
         uRect.Left = 0
-        Call SetTextColor(m_hMemory, m_aColors(7))
-        Call ExtTextOut(m_hMemory, m_lMargin - 8 - Len(sNumber) * m_lCharWidth, lY + 1, ETO_CLIPPED, uRect, StrPtr(sNumber), Len(sNumber), VarPtr(m_aWidths(0)))
+        Call SetTextColor(m_hMemory, m_aColors(ucsClrLineNumber))
+        Call ExtTextOut(m_hMemory, m_lMargin - 2 * LNG_MARGIN_GAP - Len(sNumber) * m_lCharWidth, lY + 1, ETO_CLIPPED, uRect, StrPtr(sNumber), Len(sNumber), VarPtr(m_aWidths(0)))
         If (m_aLines(lLine).Mark And (ucsMrkBreak Or ucsMrkRule)) <> 0 Then
             hPen = SelectObject(m_hMemory, GetStockObject(NULL_PEN))
-            hBrush = SelectObject(m_hMemory, m_aBrushes(IIf((m_aLines(lLine).Mark And ucsMrkRule) <> 0, 13, 11)))
+            hBrush = SelectObject(m_hMemory, m_aBrushes(IIf((m_aLines(lLine).Mark And ucsMrkRule) <> 0, ucsClrError, ucsClrBreak)))
             Call Ellipse(m_hMemory, 2, lY + 1, m_lLineHeight, lY + m_lLineHeight)
             Call SelectObject(m_hMemory, hBrush)
             Call SelectObject(m_hMemory, hPen)
@@ -1409,7 +1458,7 @@ Public Class CodeEdit
         Dim lIdx            As Long
 
         '--- a triangle made of lines
-        hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(0)))
+        hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, m_aColors(ucsClrText)))
         For lIdx = 0 To m_lLineHeight \ 2 - 3
             aPoints(0).X = 5 + lIdx
             aPoints(0).Y = lY + 3 + lIdx
@@ -1607,13 +1656,13 @@ Public Class CodeEdit
         Call SetScrollInfo(m_hWnd, SB_VERT, uInfo, 1)
         uInfo.nMin = 0
         uInfo.nPage = pvGetMax(1, (m_lWidth - m_lMargin) \ m_lCharWidth)
-        uInfo.nMax = pvGetMax(250, m_lLeft + uInfo.nPage)
+        uInfo.nMax = pvGetMax(LNG_MIN_COLUMNS, m_lLeft + uInfo.nPage)
         uInfo.nPos = m_lLeft
         Call SetScrollInfo(m_hWnd, SB_HORZ, uInfo, 1)
     End Sub
 
     Private Sub pvCalcMargin()
-        m_lMargin = m_lLineHeight + pvGetMax(3, Len(CStr(m_lLines))) * m_lCharWidth + 12
+        m_lMargin = m_lLineHeight + pvGetMax(3, Len(CStr(m_lLines))) * m_lCharWidth + 3 * LNG_MARGIN_GAP
     End Sub
 
     Private Sub pvCreateCaret()
@@ -1973,7 +2022,7 @@ Public Class CodeEdit
     Private Sub pvHandleChar(ByVal lChar As Long)
         Dim bHandled        As Boolean
 
-        If lChar >= 32 And lChar <> 127 Then
+        If lChar >= ucsChrSpace And lChar <> ucsChrDelete Then
             RaiseEvent KeyPress(lChar, bHandled)
             If Not bHandled Then
                 ReplaceSelection ChrW$(lChar), Typed:=True
@@ -2011,9 +2060,9 @@ Public Class CodeEdit
         Case SB_LINEDOWN
             pvScrollTo m_lTop, m_lLeft + 1
         Case SB_PAGEUP
-            pvScrollTo m_lTop, m_lLeft - 20
+            pvScrollTo m_lTop, m_lLeft - LNG_PAGE_COLUMNS
         Case SB_PAGEDOWN
-            pvScrollTo m_lTop, m_lLeft + 20
+            pvScrollTo m_lTop, m_lLeft + LNG_PAGE_COLUMNS
         Case SB_THUMBTRACK, SB_THUMBPOSITION
             uInfo.cbSize = LenB(uInfo)
             uInfo.fMask = SIF_ALL
@@ -2035,7 +2084,7 @@ Public Class CodeEdit
         Case WM_LBUTTONDOWN, WM_RBUTTONDOWN
             Call SetFocusWindow(m_hWnd)
             pvFindPlace lX, lY, lLine, lColumn
-            If lX < m_lMargin - 4 Then
+            If lX < m_lMargin - LNG_MARGIN_GAP Then
                 If lY < (m_lLines - m_lTop + 1) * m_lLineHeight Then
                     RaiseEvent MarginClick(lLine, wMsg = WM_RBUTTONDOWN)
                 End If
@@ -2050,7 +2099,7 @@ Public Class CodeEdit
                 pvSetCaret lLine, lColumn, False
             End If
         Case WM_LBUTTONDBLCLK
-            If lX >= m_lMargin - 4 Then
+            If lX >= m_lMargin - LNG_MARGIN_GAP Then
                 pvFindPlace lX - m_lCharWidth \ 2, lY, lLine, lColumn
                 pvSelectWord lLine, lColumn
             End If
@@ -2066,7 +2115,7 @@ Public Class CodeEdit
                     m_bHovers = False
                     RaiseEvent Hover(0, 0)
                 End If
-                Call SetTimer(m_hWnd, LNG_HOVER_TIMER, 400, 0)
+                Call SetTimer(m_hWnd, LNG_HOVER_TIMER, LNG_HOVER_TIME, 0)
             End If
         Case WM_LBUTTONUP
             If m_bSelecting Then
@@ -2078,7 +2127,7 @@ Public Class CodeEdit
         Case WM_TIMER
             pvHandleTimer CLng(wParam)
         Case WM_MOUSEWHEEL
-            pvScrollTo m_lTop - pvGetHigh(wParam) \ 40, m_lLeft
+            pvScrollTo m_lTop - pvGetHigh(wParam) \ LNG_WHEEL_STEP, m_lLeft
         Case WM_SETCURSOR
             pvHandleMouse = pvSetCursor(CLng(lParam))
         Case WM_CONTEXTMENU
@@ -2122,7 +2171,7 @@ Public Class CodeEdit
             pvSetCaret lLine, lColumn, True
         End If
         If m_lMouseY < 0 Or m_lMouseY > m_lHeight Then
-            Call SetTimer(m_hWnd, LNG_SCROLL_TIMER, 50, 0)
+            Call SetTimer(m_hWnd, LNG_SCROLL_TIMER, LNG_SCROLL_TIME, 0)
         Else
             Call KillTimer(m_hWnd, LNG_SCROLL_TIMER)
         End If
@@ -2148,10 +2197,10 @@ Public Class CodeEdit
         Dim uPoint          As POINTAPI
 
         '--- an arrow over the margin
-        If (lHit And &HFFFF&) = 1 Then
+        If (lHit And &HFFFF&) = HTCLIENT Then
             Call GetCursorPos(uPoint)
             Call ScreenToClient(m_hWnd, uPoint)
-            Call SetCursor(LoadCursor(0, IIf(uPoint.X < m_lMargin - 4, IDC_ARROW, IDC_IBEAM)))
+            Call SetCursor(LoadCursor(0, IIf(uPoint.X < m_lMargin - LNG_MARGIN_GAP, IDC_ARROW, IDC_IBEAM)))
             pvSetCursor = True
         End If
     End Function
@@ -2167,7 +2216,7 @@ Public Class CodeEdit
     Private Sub Class_Terminate()
         Dim lIdx            As Long
 
-        For lIdx = 0 To 15
+        For lIdx = 0 To ucsClrNote
             Call DeleteObject(m_aBrushes(lIdx))
         Next
     End Sub

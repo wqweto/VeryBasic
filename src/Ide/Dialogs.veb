@@ -85,6 +85,7 @@ End Type
 '=========================================================================
 
 Private Const LNG_MAX_FILE              As Long = 4096
+Private Const LNG_TIP_WIDTH             As Long = 700
 
 '--- not Nothing in a test. The first one is used next
 Private m_cAnswers                  As Collection
@@ -235,7 +236,7 @@ Public Class Tip
         m_uTool.uId = 1
         m_uTool.lpszText = StrPtr(sText)
         Call SendMessage(m_hWnd, TTM_ADDTOOL, 0, VarPtr(m_uTool))
-        Call SendMessage(m_hWnd, TTM_SETMAXTIPWIDTH, 0, 700)
+        Call SendMessage(m_hWnd, TTM_SETMAXTIPWIDTH, 0, LNG_TIP_WIDTH)
         m_uTool.lpszText = 0
     End Sub
 

@@ -20,6 +20,8 @@ Import "fMainDebug.veb"
 '=========================================================================
 
 Private Const LNG_MAX_BACK              As Long = 50
+Private Const LNG_SHOWN_NAMES           As Long = 12
+Private Const LNG_NAMES_WIDTH           As Long = 330
 
 Private Type UcsName
     Kind                As String
@@ -167,11 +169,11 @@ Partial Class fMain
         uRow.Texts(1) = uName.Kind
         Select Case uName.Kind
         Case "keyword"
-            uRow.Color = &HA00000
+            uRow.Color = ucsRowDarkBlue
         Case "class", "type", "enum", "module"
-            uRow.Color = &H808000
+            uRow.Color = ucsRowTeal
         Case "procedure", "event"
-            uRow.Color = &H703070
+            uRow.Color = ucsRowPurple
         End Select
         grdNames.Add uRow
     End Sub
@@ -182,8 +184,8 @@ Partial Class fMain
         Dim lHeight         As Long
 
         m_oDoc.Edit.GetPosition m_lNamesLine, m_lNamesStart, lX, lY
-        lHeight = Limit(grdNames.RowCount, 1, 12) * grdNames.RowHeight + 2
-        grdNames.ShowAt m_oDoc.Edit.hWnd, lX - 6, lY + m_oDoc.Edit.LineHeight + 1, lY - 1, 330, lHeight
+        lHeight = Limit(grdNames.RowCount, 1, LNG_SHOWN_NAMES) * grdNames.RowHeight + 2
+        grdNames.ShowAt m_oDoc.Edit.hWnd, lX - 6, lY + m_oDoc.Edit.LineHeight + 1, lY - 1, LNG_NAMES_WIDTH, lHeight
     End Sub
 
     Private Function pvIsInNames() As Boolean
@@ -348,7 +350,7 @@ Partial Class fMain
         If pvAskUses(aAnswer) Then
             pvFillUses aAnswer
             pvShowStatus aAnswer(1) & ": " & grdFound.RowCount & IIf(grdFound.RowCount = 1, " place", " places")
-            pvShowTab tabInfo, 4
+            pvShowTab tabInfo, ucsInfFound
         End If
     End Sub
 
@@ -595,7 +597,7 @@ Partial Class fMain
         End If
         sLine = Left$(Doc.Edit.LineText(Doc.Edit.Line), Doc.Edit.Column - 1)
         lKind = Doc.Edit.GetKindAt(Doc.Edit.Line, Doc.Edit.Column - 1)
-        If lKind = 2 Or lKind = 3 Then
+        If lKind = ucsClrComment Or lKind = ucsClrString Then
             '--- in a comment or in a string
             Exit Sub
         End If

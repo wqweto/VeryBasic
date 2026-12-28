@@ -4,7 +4,7 @@ x all
 b 7
 b 9
 file 2
-b 55
+b 57
 file
 v
 c
@@ -16,7 +16,7 @@ s
 l
 o
 s
-b 55
+b 57
 s
 c
 s
@@ -32,7 +32,7 @@ The program does not stop at these errors when it handles them:
 > b 7
 > b 9
 > file 2
-> b 55
+> b 57
 > file
   1  library.veb
 * 2  std\Console.veb
@@ -44,16 +44,16 @@ Breakpoint
 Main, line 7: Console.WriteLine "one"
 > c
 Breakpoint
-WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+WriteLine, std\Console.veb, line 57: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
 > l
   Text As String = "one"
 > k
-* 0  WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+* 0  WriteLine, std\Console.veb, line 57: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
   1  Main, line 7: Console.WriteLine "one"
 > v
   none
 > s
-pvWriteText, std\Console.veb, line 147: Private Sub pvWriteText(ByVal lStdHandle As Long, sText As String)
+pvWriteText, std\Console.veb, line 149: Private Sub pvWriteText(ByVal lStdHandle As Long, sText As String)
 > l
   lStdHandle As Long = -11
   sText As String = "one
@@ -62,14 +62,14 @@ pvWriteText, std\Console.veb, line 147: Private Sub pvWriteText(ByVal lStdHandle
   lMode As Long = 0
 > o
 one
-WriteLine, std\Console.veb, line 56: End Sub
+WriteLine, std\Console.veb, line 58: End Sub
 > s
 Main, line 8: Console.WriteLine "two"
-> b 55
+> b 57
 No statement on this line
 > s
 Breakpoint
-WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+WriteLine, std\Console.veb, line 57: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
 > c
 two
 Breakpoint
@@ -80,7 +80,7 @@ Main, line 10: sText = Console.ReadLine()
 Main, line 13: Console.WriteLine Err.Number & ": " & Err.Description
 > s
 Breakpoint
-WriteLine, std\Console.veb, line 55: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
+WriteLine, std\Console.veb, line 57: pvWriteText STD_OUTPUT_HANDLE, Text & vbCrLf
 > v
   none
 > q

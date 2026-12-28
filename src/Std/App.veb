@@ -15,7 +15,11 @@ DefObj A-Z
 ' API
 '=========================================================================
 
-Private Const ERROR_ALREADY_EXISTS         As Long = 183
+Private Const ERROR_ALREADY_EXISTS          As Long = 183
+#If @Library@ Then
+Private Const GET_MODULE_UNCHANGED_REFCOUNT As Long = 2
+Private Const GET_MODULE_FROM_ADDRESS       As Long = 4
+#End If
 
 Private Declare Function CreateMutex Lib "kernel32" Alias "CreateMutexW" (ByVal lpMutexAttributes As LongPtr, ByVal bInitialOwner As Long, ByVal lpName As String) As LongPtr
 Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
@@ -82,7 +86,7 @@ End Property
 Public Property Get hInstance() As LongPtr
 #If @Library@ Then
     '--- the module of an address, without a reference
-    GetModuleHandleEx 6, AddressOf pvGetFile, hInstance
+    GetModuleHandleEx GET_MODULE_UNCHANGED_REFCOUNT Or GET_MODULE_FROM_ADDRESS, AddressOf pvGetFile, hInstance
 #Else
     hInstance = GetModuleHandle(0)
 #End If

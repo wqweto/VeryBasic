@@ -43,6 +43,8 @@ Public Const RT_MANIFEST                    As Long = 24
 Private Const BITMAPCOREHEADER_SIZE         As Long = 12
 Private Const BITMAPINFOHEADER_SIZE         As Long = 40
 Private Const BI_BITFIELDS                  As Long = 3
+Private Const BITMAPFILEHEADER_SIZE         As Long = 14
+Private Const BITMAP_SIGNATURE              As Long = &H4D42
 '--- for GlobalAlloc
 Private Const GMEM_MOVEABLE                 As Long = &H2
 '--- for LookupIconIdFromDirectoryEx and CreateIconFromResourceEx
@@ -83,11 +85,23 @@ End Type
 '=========================================================================
 
 Private Const LNG_STRINGS               As Long = 16
+Private Const LNG_MIN_WORD              As Long = -32768
+Private Const LNG_MAX_WORD              As Long = 65535
+Private Const LNG_MAX_PALETTE_BITS      As Long = 8
+Private Const LNG_MAX_COLORS            As Long = 256
+Private Const LNG_CORE_BITS             As Long = 10
+Private Const LNG_INFO_BITS             As Long = 14
+Private Const LNG_INFO_COMPRESSION      As Long = 16
+Private Const LNG_INFO_COLORS           As Long = 32
 
 #If STUB = 0 Then
 Private Const LNG_ENTRY_SIZE            As Long = 32
 Private Const LNG_ENGLISH               As Long = 9
 Private Const LNG_ENGLISH_US            As Long = 1033
+Private Const LNG_PRIMARY_MASK          As Long = &H3FF
+Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
+Private Const LNG_AFTER_NAMES           As Long = 16
+Private Const LNG_LANGUAGE_PLACE        As Long = 6
 
 Private m_sFile                     As String
 Private m_bRead                     As Boolean
@@ -207,7 +221,7 @@ End Function
 '--- identifiers
 
 Private Function pvIsWord(ByVal lValue As Long) As Boolean
-    pvIsWord = (lValue >= -32768 And lValue <= 65535)
+    pvIsWord = (lValue >= LNG_MIN_WORD And lValue <= LNG_MAX_WORD)
 End Function
 
 '--- a String is a name, anything else a number
@@ -248,10 +262,10 @@ Private Function pvMakeBitmap(ByVal lpData As LongPtr, ByVal lSize As Long) As L
         Exit Function
     End If
     ClearMessage uFile
-    AddWord uFile, &H4D42
-    AddLong uFile, 14 + lSize
+    AddWord uFile, BITMAP_SIGNATURE
+    AddLong uFile, BITMAPFILEHEADER_SIZE + lSize
     AddLong uFile, 0
-    AddLong uFile, 14 + lHeader
+    AddLong uFile, BITMAPFILEHEADER_SIZE + lHeader
     AddBytes uFile, lpData, lSize
     hMemory = GlobalAlloc(GMEM_MOVEABLE, uFile.Size)
     If hMemory = 0 Then
@@ -280,18 +294,18 @@ Private Function pvGetHeaderSize(ByVal lpData As LongPtr, ByVal lSize As Long) A
     End If
     pvGetHeaderSize = g_uMem.Longs(lpData \ 4)
     If pvGetHeaderSize = BITMAPCOREHEADER_SIZE Then
-        lBits = g_uMem.Ints(lpData \ 2 + 5)
-        If lBits >= 1 And lBits <= 8 Then
+        lBits = g_uMem.Ints((lpData + LNG_CORE_BITS) \ 2)
+        If lBits >= 1 And lBits <= LNG_MAX_PALETTE_BITS Then
             pvGetHeaderSize = pvGetHeaderSize + 3 * 2 ^ lBits
         End If
     ElseIf pvGetHeaderSize >= BITMAPINFOHEADER_SIZE And pvGetHeaderSize < lSize Then
-        lBits = g_uMem.Ints(lpData \ 2 + 7)
-        lColors = g_uMem.Longs(lpData \ 4 + 8)
-        If lColors = 0 And lBits >= 1 And lBits <= 8 Then
+        lBits = g_uMem.Ints((lpData + LNG_INFO_BITS) \ 2)
+        lColors = g_uMem.Longs((lpData + LNG_INFO_COLORS) \ 4)
+        If lColors = 0 And lBits >= 1 And lBits <= LNG_MAX_PALETTE_BITS Then
             lColors = 2 ^ lBits
         End If
-        If lColors >= 0 And lColors <= 256 Then
-            If g_uMem.Longs(lpData \ 4 + 4) = BI_BITFIELDS And pvGetHeaderSize = BITMAPINFOHEADER_SIZE Then
+        If lColors >= 0 And lColors <= LNG_MAX_COLORS Then
+            If g_uMem.Longs((lpData + LNG_INFO_COMPRESSION) \ 4) = BI_BITFIELDS And pvGetHeaderSize = BITMAPINFOHEADER_SIZE Then
                 lColors = lColors + 3
             End If
             pvGetHeaderSize = pvGetHeaderSize + 4 * lColors
@@ -397,7 +411,7 @@ Private Function pvGetRank(ByVal lLanguage As Long) As Long
     lUser = GetUserDefaultUILanguage() And &HFFFF&
     If lLanguage = lUser Then
         pvGetRank = 0
-    ElseIf lLanguage = (lUser And &H3FF) Then
+    ElseIf lLanguage = (lUser And LNG_PRIMARY_MASK) Then
         pvGetRank = 1
     ElseIf lLanguage = 0 Then
         pvGetRank = 2
@@ -426,7 +440,7 @@ Public Function ReadResourceFile(sFile As String, aItems() As UcsResource, lCoun
         Exit Function
     ElseIf UBound(baFile) < LNG_ENTRY_SIZE - 1 Then
         Exit Function
-    ElseIf pvGetLong(baFile, 0) <> 0 Or pvGetLong(baFile, 4) <> LNG_ENTRY_SIZE Or pvGetLong(baFile, 8) <> &HFFFF& Then
+    ElseIf pvGetLong(baFile, 0) <> 0 Or pvGetLong(baFile, 4) <> LNG_ENTRY_SIZE Or pvGetLong(baFile, 8) <> LNG_NUMBER_MARK Then
         '--- it starts with an empty resource
         Exit Function
     End If
@@ -446,10 +460,10 @@ Public Function ReadResourceFile(sFile As String, aItems() As UcsResource, lCoun
             Exit Function
         End If
         lNext = pvAlign(lNext)
-        If lNext + 16 > lPos + lHeader Then
+        If lNext + LNG_AFTER_NAMES > lPos + lHeader Then
             Exit Function
         End If
-        uItem.Language = pvGetWord(baFile, lNext + 6)
+        uItem.Language = pvGetWord(baFile, lNext + LNG_LANGUAGE_PLACE)
         uItem.Size = lData
         uItem.Data = vbNullString
         If lData > 0 Then
@@ -477,7 +491,7 @@ Private Function pvReadName(baFile() As Byte, lPos As Long, ByVal lEnd As Long, 
     If lPos + 4 > lEnd Then
         Exit Function
     End If
-    If pvGetWord(baFile, lPos) = &HFFFF& Then
+    If pvGetWord(baFile, lPos) = LNG_NUMBER_MARK Then
         lNumber = pvGetWord(baFile, lPos + 2)
         lPos = lPos + 4
     Else

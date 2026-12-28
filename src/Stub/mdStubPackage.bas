@@ -20,6 +20,18 @@ Private Declare Function SizeofResource Lib "kernel32" (ByVal hModule As LongPtr
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
 '=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_DOS_NEW_HEADER        As Long = &H3C
+Private Const LNG_SECTION_COUNT         As Long = 6
+Private Const LNG_OPTIONAL_SIZE         As Long = 20
+Private Const LNG_OPTIONAL_HEADER       As Long = 24
+Private Const LNG_SECTION_ADDRESS       As Long = 12
+Private Const LNG_SECTION_SIZE          As Long = 40
+Private Const LNG_NAME_SIZE             As Long = 8
+
+'=========================================================================
 ' Functions
 '=========================================================================
 
@@ -49,21 +61,21 @@ Public Function FindFileSection(sName As String) As LongPtr
     Dim lCount          As Long
     Dim lpSection       As LongPtr
     Dim lIdx            As Long
-    Dim baName(0 To 7)  As Byte
+    Dim baName(0 To LNG_NAME_SIZE - 1) As Byte
     Dim lOffset         As Long
 
-    Call CopyMemory(VarPtr(lOffset), App.hInstance + &H3C, 4)
+    Call CopyMemory(VarPtr(lOffset), App.hInstance + LNG_DOS_NEW_HEADER, 4)
     lpHeader = App.hInstance + lOffset
-    Call CopyMemory(VarPtr(lCount), lpHeader + 6, 2)
-    Call CopyMemory(VarPtr(lOffset), lpHeader + 20, 2)
-    lpSection = lpHeader + 24 + (lOffset And &HFFFF&)
+    Call CopyMemory(VarPtr(lCount), lpHeader + LNG_SECTION_COUNT, 2)
+    Call CopyMemory(VarPtr(lOffset), lpHeader + LNG_OPTIONAL_SIZE, 2)
+    lpSection = lpHeader + LNG_OPTIONAL_HEADER + (lOffset And &HFFFF&)
     For lIdx = 1 To lCount
-        Call CopyMemory(VarPtr(baName(0)), lpSection, 8)
+        Call CopyMemory(VarPtr(baName(0)), lpSection, LNG_NAME_SIZE)
         If Left$(StrConv(baName, vbUnicode), Len(sName) + 1) = sName & vbNullChar Then
-            Call CopyMemory(VarPtr(lOffset), lpSection + 12, 4)
+            Call CopyMemory(VarPtr(lOffset), lpSection + LNG_SECTION_ADDRESS, 4)
             FindFileSection = App.hInstance + lOffset
             Exit Function
         End If
-        lpSection = lpSection + 40
+        lpSection = lpSection + LNG_SECTION_SIZE
     Next
 End Function

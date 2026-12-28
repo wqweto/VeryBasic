@@ -22,6 +22,8 @@ Private Const OPEN_EXISTING             As Long = 3
 '--- for FindFirstChangeNotification
 Private Const FILE_NOTIFY_CHANGE_FILE_NAME As Long = 1
 Private Const FILE_NOTIFY_CHANGE_DIR_NAME As Long = 2
+'--- for FindFirstFile
+Private Const MAX_PATH                  As Long = 260
 '--- for SHFileOperation
 Private Const FO_DELETE                 As Long = 3
 Private Const FOF_SILENT                As Long = &H4
@@ -109,6 +111,7 @@ Private Const STR_CLSID_DIALOG          As String = "{DC1C5A9C-E88A-4DDE-A5A1-60
 Private Const STR_IID_DIALOG            As String = "{D57C7288-D4AD-4768-BE02-9D969532D960}"
 Private Const STR_IID_ITEM              As String = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
 Private Const LNG_MAX_PATH              As Long = 1024
+Private Const LNG_START_BLOCK           As Long = 4096
 '--- places in the table of IFileOpenDialog and IShellItem
 Private Const LNG_RELEASE               As Long = 2
 Private Const LNG_SHOW                  As Long = 3
@@ -138,14 +141,14 @@ End Function
 '--- a zero means that it is something else, unless it starts as a Unicode text
 Public Function IsTextFile(sFile As String) As Boolean
     Dim hFile           As LongPtr
-    Dim baStart(0 To 4095) As Byte
+    Dim baStart(0 To LNG_START_BLOCK - 1) As Byte
     Dim lRead           As Long
     Dim lIdx            As Long
 
     IsTextFile = True
     hFile = CreateFile(sFile, GENERIC_READ, FILE_SHARE_ALL, 0, OPEN_EXISTING, 0, 0)
     If hFile <> INVALID_HANDLE Then
-        Call ReadFile(hFile, baStart(0), 4096, lRead, 0)
+        Call ReadFile(hFile, baStart(0), LNG_START_BLOCK, lRead, 0)
         Call CloseHandle(hFile)
         If (baStart(0) = &HFF And baStart(1) = &HFE) Or (baStart(0) = &HFE And baStart(1) = &HFF) Then
             Exit Function
@@ -185,8 +188,8 @@ Public Function ListFolder(sFolder As String) As Collection
     End If
     ReDim aNames(1 To 64) As String
     Do
-        sName = String$(260, 0)
-        sName = Left$(sName, lstrlen(lstrcpyn(StrPtr(sName), VarPtr(uData.cFileName(0)), 260)))
+        sName = String$(MAX_PATH, 0)
+        sName = Left$(sName, lstrlen(lstrcpyn(StrPtr(sName), VarPtr(uData.cFileName(0)), MAX_PATH)))
         If Not pvIsExcluded(sName, uData.dwFileAttributes) Then
             lNames = lNames + 1
             If lNames > UBound(aNames) Then

@@ -1167,6 +1167,9 @@ End Function
 
 '--- the class that the object names, or else its default interface without an underscore
 Private Function pvGetClassName(vValue As Variant) As String
+    Const IDX_GET_CLASS_INFO As Long = 3
+    Const IDX_GET_TYPE_INFO As Long = 4
+    Const IDX_GET_DOCUMENTATION As Long = 12
     Dim oObject         As Object
     Dim lpObject        As LongPtr
     Dim lpProvide       As LongPtr
@@ -1188,16 +1191,16 @@ Private Function pvGetClassName(vValue As Variant) As String
     lpObject = ObjPtr(oObject)
     '--- IProvideClassInfo
     pvSetId uObject, &HB196B283, &H101ABAB4, &HAA009CB6, &H71D3400
-    If CallInterface(lpObject, 0, VarPtr(uObject), VarPtr(lpProvide)) >= 0 And lpProvide <> 0 Then
-        CallInterface lpProvide, 3, VarPtr(lpInfo)
-        CallInterface lpProvide, 2
+    If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(uObject), VarPtr(lpProvide)) >= 0 And lpProvide <> 0 Then
+        CallInterface lpProvide, IDX_GET_CLASS_INFO, VarPtr(lpInfo)
+        CallInterface lpProvide, IDX_RELEASE
     End If
     If lpInfo = 0 Then
-        CallInterface lpObject, 4, 0, GetUserDefaultLCID(), VarPtr(lpInfo)
+        CallInterface lpObject, IDX_GET_TYPE_INFO, 0, GetUserDefaultLCID(), VarPtr(lpInfo)
     End If
     If lpInfo <> 0 Then
-        CallInterface lpInfo, 12, -1, VarPtr(pvGetClassName), 0, 0, 0
-        CallInterface lpInfo, 2
+        CallInterface lpInfo, IDX_GET_DOCUMENTATION, -1, VarPtr(pvGetClassName), 0, 0, 0
+        CallInterface lpInfo, IDX_RELEASE
         If Left$(pvGetClassName, 1) = "_" Then
             pvGetClassName = Mid$(pvGetClassName, 2)
         End If

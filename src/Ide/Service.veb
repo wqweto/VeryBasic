@@ -93,6 +93,10 @@ End Type
 Private Const STR_CLASS                 As String = "VeryBasicService"
 Private Const LNG_BUFFER                As Long = 65536
 Private Const LNG_TIMEOUT               As Long = 20000
+Private Const LNG_QUIT_TIMEOUT          As Long = 1000
+Private Const LNG_PIPE_SIZE             As Long = &H100000
+Private Const LNG_MAX_PATH              As Long = 1024
+Private Const LNG_LINE_FEED             As Long = 10
 
 '--- the only one, for the window procedure
 Private m_oService                  As Service
@@ -117,7 +121,7 @@ End Function
 
 '--- the folder of this program, or veb.exe itself when it runs the source of the IDE
 Public Function GetCompilerPath() As String
-    GetCompilerPath = String$(1024, 0)
+    GetCompilerPath = String$(LNG_MAX_PATH, 0)
     GetCompilerPath = Left$(GetCompilerPath, GetModuleFileName(0, StrPtr(GetCompilerPath), Len(GetCompilerPath)))
     If LCase$(Right$(GetCompilerPath, 8)) <> "\veb.exe" Then
         GetCompilerPath = Left$(GetCompilerPath, InStrRev(GetCompilerPath, "\")) & "veb.exe"
@@ -181,9 +185,9 @@ Public Class Service
         m_lSize = 0
         uSecurity.nLength = LenB(uSecurity)
         uSecurity.bInheritHandle = 1
-        Call CreatePipe(hRead, m_hInput, uSecurity, 1048576)
+        Call CreatePipe(hRead, m_hInput, uSecurity, LNG_PIPE_SIZE)
         Call SetHandleInformation(m_hInput, HANDLE_FLAG_INHERIT, 0)
-        Call CreatePipe(m_hOutput, hWrite, uSecurity, 1048576)
+        Call CreatePipe(m_hOutput, hWrite, uSecurity, LNG_PIPE_SIZE)
         Call SetHandleInformation(m_hOutput, HANDLE_FLAG_INHERIT, 0)
         uStartup.cb = LenB(uStartup)
         uStartup.dwFlags = STARTF_USESTDHANDLES
@@ -262,7 +266,7 @@ Public Class Service
     Public Sub Quit()
         If m_hProcess <> 0 Then
             pvSend "quit"
-            Call WaitForSingleObject(m_hProcess, 1000)
+            Call WaitForSingleObject(m_hProcess, LNG_QUIT_TIMEOUT)
             pvClose
         End If
         If m_hWnd <> 0 Then
@@ -477,7 +481,7 @@ Public Class Service
         Do
             lPos = 0
             If m_lSize > lSearched Then
-                lPos = InStrB(lSearched + 1, m_baBuffer, ChrB$(10))
+                lPos = InStrB(lSearched + 1, m_baBuffer, ChrB$(LNG_LINE_FEED))
             End If
             If lPos > 0 And lPos <= m_lSize Then
                 Exit Do

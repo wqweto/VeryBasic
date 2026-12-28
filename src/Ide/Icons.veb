@@ -38,6 +38,10 @@ End Type
 '=========================================================================
 
 Private Const LNG_HEADER                As Long = 40
+Private Const LNG_SMALL_SIZE            As Long = 16
+Private Const LNG_MIDDLE_SIZE           As Long = 24
+Private Const LNG_LARGE_SIZE            As Long = 32
+Private Const LNG_HUGE_SIZE             As Long = 48
 
 '--- handles by name, they stay until the end of the IDE
 Private m_cIcons                    As Collection
@@ -50,14 +54,14 @@ Private m_cIcons                    As Collection
 Public Function GetIconSize(Optional ByVal IsLarge As Boolean) As Long
     Dim lSize           As Long
 
-    lSize = InPixels(IIf(IsLarge, 24, 16))
+    lSize = InPixels(IIf(IsLarge, LNG_MIDDLE_SIZE, LNG_SMALL_SIZE))
     Select Case lSize
-    Case Is < 24
-        GetIconSize = 16
-    Case Is < 32
-        GetIconSize = 24
+    Case Is < LNG_MIDDLE_SIZE
+        GetIconSize = LNG_SMALL_SIZE
+    Case Is < LNG_LARGE_SIZE
+        GetIconSize = LNG_MIDDLE_SIZE
     Case Else
-        GetIconSize = IIf(IsLarge And lSize >= 48, 48, 32)
+        GetIconSize = IIf(IsLarge And lSize >= LNG_HUGE_SIZE, LNG_HUGE_SIZE, LNG_LARGE_SIZE)
     End Select
 End Function
 

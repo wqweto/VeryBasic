@@ -264,6 +264,15 @@ Private Const LNG_TWIPS_PER_POINT       As Long = 20
 '--- a place in DEVMODE
 Private Const LNG_MODE_ORIENTATION      As Long = 76
 
+Private Enum UcsDialogActionEnum
+    ucsActOpen = 1
+    ucsActSave
+    ucsActColor
+    ucsActFont
+    ucsActPrinter
+    ucsActHelp
+End Enum
+
 '=========================================================================
 ' Classes
 '=========================================================================
@@ -560,20 +569,20 @@ Public Class CommonDialog
         m_sHelpKey = sValue
     End Property
 
-    '--- the old way: 1 opens, 2 saves, then a color, a font, a printer and help
+    '--- the old way to show a dialog
     Public Property Let Action(ByVal nValue As Integer)
         Select Case nValue
-        Case 1
+        Case ucsActOpen
             ShowOpen
-        Case 2
+        Case ucsActSave
             ShowSave
-        Case 3
+        Case ucsActColor
             ShowColor
-        Case 4
+        Case ucsActFont
             ShowFont
-        Case 5
+        Case ucsActPrinter
             ShowPrinter
-        Case 6
+        Case ucsActHelp
             ShowHelp
         Case Else
             pvRaiseValue

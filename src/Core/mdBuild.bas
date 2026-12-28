@@ -547,7 +547,9 @@ End Function
 
 '--- the same text gives the same GUID on any computer
 Private Function pvMakeGuid(sText As String) As String
-    Dim baContext(0 To 103) As Byte
+    Const LNG_STATE     As Long = 88
+    Const LNG_HASH      As Long = 16
+    Dim baContext(0 To LNG_STATE + LNG_HASH - 1) As Byte
     Dim sUpper          As String
     Dim lIdx            As Long
     Dim sHex            As String
@@ -556,12 +558,12 @@ Private Function pvMakeGuid(sText As String) As String
     Call MD5Init(VarPtr(baContext(0)))
     Call MD5Update(VarPtr(baContext(0)), StrPtr(sUpper), LenB(sUpper))
     Call MD5Final(VarPtr(baContext(0)))
-    '--- the result is after a state of 88 bytes
-    For lIdx = 88 To 103
+    '--- the result is after the state
+    For lIdx = LNG_STATE To LNG_STATE + LNG_HASH - 1
         sHex = sHex & Right$("0" & Hex$(baContext(lIdx)), 2)
     Next
     '--- the version and the variant of a GUID made from a name
     Mid$(sHex, 13, 1) = "3"
-    Mid$(sHex, 17, 1) = Mid$("89AB", (baContext(96) And 3) + 1, 1)
+    Mid$(sHex, 17, 1) = Mid$("89AB", (baContext(LNG_STATE + 8) And 3) + 1, 1)
     pvMakeGuid = "{" & Left$(sHex, 8) & "-" & Mid$(sHex, 9, 4) & "-" & Mid$(sHex, 13, 4) & "-" & Mid$(sHex, 17, 4) & "-" & Mid$(sHex, 21) & "}"
 End Function

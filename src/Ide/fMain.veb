@@ -26,6 +26,23 @@ Import "fMainNames.veb"
 Import "fMainSteps.veb"
 
 '=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum UcsValuesTabEnum
+    ucsValLocals = 1
+    ucsValGlobals
+    ucsValWatches
+End Enum
+
+Public Enum UcsInfoTabEnum
+    ucsInfCalls = 1
+    ucsInfImmediate
+    ucsInfErrors
+    ucsInfFound
+End Enum
+
+'=========================================================================
 ' API
 '=========================================================================
 
@@ -46,7 +63,9 @@ Public Function Limit(ByVal lValue As Long, ByVal lMin As Long, ByVal lMax As Lo
 End Function
 
 Private Function pvGetTempFolder() As String
-    pvGetTempFolder = String$(1024, 0)
+    Const LNG_MAX_PATH  As Long = 1024
+
+    pvGetTempFolder = String$(LNG_MAX_PATH, 0)
     pvGetTempFolder = Left$(pvGetTempFolder, GetTempPath(Len(pvGetTempFolder), StrPtr(pvGetTempFolder)))
 End Function
 
@@ -61,9 +80,28 @@ Class fMain
     '--- buttons of the toolbar, a space for a gap
     Private Const STR_TOOLS             As String = "new open openfolder save saveall | undo redo | run break end restart | into over out | toggle"
     Private Const LNG_TOOL              As Long = 32
+    Private Const LNG_TOOL_GAP          As Long = 4
+    Private Const LNG_TOOL_SEPARATOR    As Long = 9
+    Private Const LNG_TABS              As Long = 24
+    Private Const LNG_BAR               As Long = 30
+    Private Const LNG_BUTTON_WIDTH      As Long = 108
+    Private Const LNG_BUTTON_HEIGHT     As Long = 24
     Private Const LNG_GAP               As Long = 5
     Private Const LNG_STATUS            As Long = 22
     Private Const LNG_MAX_RECENT        As Long = 6
+    Private Const LNG_FILES_WIDTH       As Long = 210
+    Private Const LNG_MIN_FILES         As Long = 60
+    Private Const LNG_BOTTOM_HEIGHT     As Long = 220
+    Private Const LNG_MIN_BOTTOM        As Long = 80
+    Private Const LNG_MIN_EDITOR        As Long = 200
+    Private Const LNG_ALL_SHARES        As Long = 1000
+    Private Const LNG_VALUES_SHARE      As Long = 500
+    Private Const LNG_MIN_SHARE         As Long = 100
+    Private Const LNG_MAX_SHARE         As Long = 900
+    Private Const CLR_SEPARATOR         As Long = &HC0C0C0
+    Private Const CLR_BUTTON            As Long = &HF8E8D8
+    Private Const CLR_BUTTON_PRESSED    As Long = &HE0C8A8
+    Private Const CLR_BUTTON_BORDER     As Long = &HD8A060
 
     Private WithEvents Form             As Form
     Attribute VB_Base = "Form"
@@ -597,7 +635,7 @@ Class fMain
             Next
         End If
         grdErrors.TopRow = lTop
-        tabInfo.Tabs(3).Caption = "Errors" & IIf(grdErrors.RowCount > 0, " (" & grdErrors.RowCount & ")", vbNullString)
+        tabInfo.Tabs(ucsInfErrors).Caption = "Errors" & IIf(grdErrors.RowCount > 0, " (" & grdErrors.RowCount & ")", vbNullString)
         For Each oDoc In m_oDocs.Items
             pvMarkErrors oDoc
         Next
@@ -659,36 +697,36 @@ Class fMain
             Exit Sub
         End If
         m_bArranging = True
-        lTabs = InPixels(24)
+        lTabs = InPixels(LNG_TABS)
         lWidth = ScaleWidth
         lHeight = ScaleHeight
         lStatus = InPixels(LNG_STATUS)
-        m_lFilesWidth = Limit(m_lFilesWidth, 60, lWidth - 200)
-        m_lBottomHeight = Limit(m_lBottomHeight, 80, lHeight - 200)
-        m_lValuesShare = Limit(m_lValuesShare, 100, 900)
-        lTop = InPixels(LNG_TOOL + 4)
+        m_lFilesWidth = Limit(m_lFilesWidth, LNG_MIN_FILES, lWidth - LNG_MIN_EDITOR)
+        m_lBottomHeight = Limit(m_lBottomHeight, LNG_MIN_BOTTOM, lHeight - LNG_MIN_EDITOR)
+        m_lValuesShare = Limit(m_lValuesShare, LNG_MIN_SHARE, LNG_MAX_SHARE)
+        lTop = InPixels(LNG_TOOL + LNG_TOOL_GAP)
         '--- what is drawn in the toolbar has the size of an ordinary screen
         picTools.Move 0, 0, lWidth, lTop
-        picTools.Scale 0, 0, FromPixels(lWidth), LNG_TOOL + 4
+        picTools.Scale 0, 0, FromPixels(lWidth), LNG_TOOL + LNG_TOOL_GAP
         staMain.Move 0, lHeight - lStatus, lWidth, lStatus
         lBottom = lHeight - lStatus - m_lBottomHeight
-        lSplit = lWidth * m_lValuesShare \ 1000
+        lSplit = lWidth * m_lValuesShare \ LNG_ALL_SHARES
         '--- files and editors
         grdFiles.Move 0, lTop, m_lFilesWidth, lBottom - lTop - LNG_GAP
         picSplit(1).Move m_lFilesWidth, lTop, LNG_GAP, lBottom - lTop - LNG_GAP
         picSplit(2).Move 0, lBottom - LNG_GAP, lWidth, LNG_GAP
         picSplit(3).Move lSplit, lBottom, LNG_GAP, m_lBottomHeight
         If picNotice.Visible Then
-            picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(30)
-            picNotice.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), 30
+            picNotice.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(LNG_BAR)
+            picNotice.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), LNG_BAR
             pvArrangeNotice
-            lTop = lTop + InPixels(30)
+            lTop = lTop + InPixels(LNG_BAR)
         End If
         If picFind.Visible Then
-            picFind.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(30)
-            picFind.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), 30
+            picFind.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, InPixels(LNG_BAR)
+            picFind.Scale 0, 0, FromPixels(lWidth - m_lFilesWidth - LNG_GAP), LNG_BAR
             pvArrangeFind
-            lTop = lTop + InPixels(30)
+            lTop = lTop + InPixels(LNG_BAR)
         End If
         tabFiles.Move m_lFilesWidth + LNG_GAP, lTop, lWidth - m_lFilesWidth - LNG_GAP, lTabs
         lTop = lTop + lTabs
@@ -716,8 +754,8 @@ Class fMain
         lLeft = picNotice.ScaleWidth
         For lIdx = 2 To 0 Step -1
             If cmdNotice(lIdx).Visible Then
-                lLeft = lLeft - 112
-                cmdNotice(lIdx).Move lLeft, 3, 108, 24
+                lLeft = lLeft - LNG_BUTTON_WIDTH - LNG_TOOL_GAP
+                cmdNotice(lIdx).Move lLeft, 3, LNG_BUTTON_WIDTH, LNG_BUTTON_HEIGHT
             End If
         Next
         labNotice.Width = Limit(lLeft - 16, 10, 10000)
@@ -747,13 +785,13 @@ Class fMain
     End Sub
 
     Private Sub pvShowPanes()
-        grdLocals.Show tabValues.SelectedItem.Index = 1
-        grdGlobals.Show tabValues.SelectedItem.Index = 2
-        grdWatches.Show tabValues.SelectedItem.Index = 3
-        grdCalls.Show tabInfo.SelectedItem.Index = 1
-        edtImmediate.Show tabInfo.SelectedItem.Index = 2
-        grdErrors.Show tabInfo.SelectedItem.Index = 3
-        grdFound.Show tabInfo.SelectedItem.Index = 4
+        grdLocals.Show tabValues.SelectedItem.Index = ucsValLocals
+        grdGlobals.Show tabValues.SelectedItem.Index = ucsValGlobals
+        grdWatches.Show tabValues.SelectedItem.Index = ucsValWatches
+        grdCalls.Show tabInfo.SelectedItem.Index = ucsInfCalls
+        edtImmediate.Show tabInfo.SelectedItem.Index = ucsInfImmediate
+        grdErrors.Show tabInfo.SelectedItem.Index = ucsInfErrors
+        grdFound.Show tabInfo.SelectedItem.Index = ucsInfFound
     End Sub
 
     Private Sub pvShowTitle()
@@ -796,16 +834,16 @@ Class fMain
 
         lBorder = (InPixels(LNG_TOOL) - GetIconSize(IsLarge:=True)) \ 2
         picTools.Cls
-        lX = 4
+        lX = LNG_TOOL_GAP
         For Each vElem In Split(STR_TOOLS, " ")
             If vElem = "|" Then
-                picTools.Line (lX + 4, 5)-(lX + 4, LNG_TOOL - 2), &HC0C0C0
-                lX = lX + 9
+                picTools.Line (lX + LNG_TOOL_GAP, 5)-(lX + LNG_TOOL_GAP, LNG_TOOL - 2), CLR_SEPARATOR
+                lX = lX + LNG_TOOL_SEPARATOR
             Else
                 lIdx = lIdx + 1
                 If lIdx = m_lTool And IsReady(CStr(vElem)) Then
-                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), IIf(m_bPressed, &HE0C8A8, &HF8E8D8), BF
-                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), &HD8A060, B
+                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), IIf(m_bPressed, CLR_BUTTON_PRESSED, CLR_BUTTON), BF
+                    picTools.Line (lX, 2)-(lX + LNG_TOOL - 1, LNG_TOOL + 1), CLR_BUTTON_BORDER, B
                 End If
                 DrawIcon picTools.hDC, CStr(vElem), InPixels(lX) + lBorder, InPixels(2) + lBorder, IsGray:=Not IsReady(CStr(vElem)), IsLarge:=True
                 lX = lX + LNG_TOOL
@@ -819,10 +857,10 @@ Class fMain
         Dim lX              As Long
         Dim lIdx            As Long
 
-        lX = 4
+        lX = LNG_TOOL_GAP
         For Each vElem In Split(STR_TOOLS, " ")
             If vElem = "|" Then
-                lX = lX + 9
+                lX = lX + LNG_TOOL_SEPARATOR
             Else
                 lIdx = lIdx + 1
                 If lPos >= lX And lPos < lX + LNG_TOOL Then
@@ -997,7 +1035,7 @@ Class fMain
             Case 2
                 m_lBottomHeight = ScaleHeight - InPixels(LNG_STATUS) - picSplit(2).Top - Y
             Case 3
-                m_lValuesShare = (picSplit(3).Left + X) * 1000 / ScaleWidth
+                m_lValuesShare = (picSplit(3).Left + X) * LNG_ALL_SHARES / ScaleWidth
             End Select
             pvArrange
         End If
@@ -1159,9 +1197,9 @@ Class fMain
         Set m_cPlaces = New Collection
         Set m_cBack = New Collection
         Set m_cWatches = New Collection
-        m_lFilesWidth = InPixels(210)
-        m_lBottomHeight = InPixels(220)
-        m_lValuesShare = 500
+        m_lFilesWidth = InPixels(LNG_FILES_WIDTH)
+        m_lBottomHeight = InPixels(LNG_BOTTOM_HEIGHT)
+        m_lValuesShare = LNG_VALUES_SHARE
         Form.Attach Me
     End Sub
 

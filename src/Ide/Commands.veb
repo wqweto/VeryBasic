@@ -194,9 +194,9 @@ End Function
 '--- as in the menus, for example Ctrl+Shift+F8
 Public Function GetKeyText(ByVal lKey As Long, ByVal lShift As Long) As String
     Select Case lKey
-    Case vbKeyF1 To vbKeyF1 + 11
+    Case vbKeyF1 To vbKeyF12
         GetKeyText = "F" & (lKey - vbKeyF1 + 1)
-    Case 48 To 57, 65 To 90
+    Case vbKey0 To vbKey9, vbKeyA To vbKeyZ
         GetKeyText = Chr$(lKey)
     Case vbKeyTab
         GetKeyText = "Tab"
