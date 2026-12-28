@@ -19,7 +19,7 @@ License: MIT.
 | Phase | Result | Written in |
 |---|---|---|
 | 1 | Language, VM, debugger, `veb` command line, EXE and DLL output | VB6 |
-| 2 | IDE | VeryBasic, running on the phase 1 VM |
+| 2 | Visual debugger and IDE | VeryBasic, running on the phase 1 VM |
 | 3 | Native code through C, x64, self-hosting | VeryBasic, with a little C |
 
 ### Not in scope
@@ -27,7 +27,7 @@ License: MIT.
 - VBScript compatibility: `Eval`, `Execute`, `GetRef`, `WScript`, `.vbs` files, use as a Windows script engine
 - `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 - A visual form designer, so far; the designer part of a form is a file that one can read and change
-- Foreign ActiveX controls, MDI forms, data binding, drag and drop, and printing
+- Foreign ActiveX controls, MDI forms, data binding, `DDE` and OLE drag and drop
 - Stepping backwards in the debugger
 - Attaching the debugger to an already running EXE
 - Generics, lambdas, class inheritance, `Try/Catch`
@@ -44,7 +44,8 @@ License: MIT.
 | Edit while paused | As in VB6: edit any line, including the current one, and carry on |
 | Live objects after an edit | Class instances and UDT values are migrated |
 | Phase 1 debugger UI | Console debugger plus a simple VB6 window |
-| IDE user interface | Windows API windows and standard controls; own editor control drawn with GDI |
+| IDE user interface | The forms and controls of the standard library; own editor control drawn with GDI |
+| IDE and compiler | Two processes, joined by a pipe with lines of text |
 | Files | `.veb` only, joined by `Import`; no project file |
 | Types | Always known: written with `As` or inferred from an initial value |
 | Attributes | VB6 `Attribute` syntax, visible and editable |
@@ -324,7 +325,7 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `Console` has `Write`, `WriteLine`, `ReadLine` and `WriteError`. It handles Unicode and redirected input and output.
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
-- `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
+- `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard`, `Printer` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
 - `std\ComctlLib.veb` has `ImageList`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX. `ListView` and `Toolbar` are not there yet.
 - When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
 - An error inside the library belongs to the statement of the program that called it.
@@ -472,7 +473,7 @@ Tests are procedures without parameters, public or private, in the file and in w
 
 `veb fmt` indents by 4 spaces, with `Case` under `Select Case`, and labels and `#If` at the start of the line. A name gets the case of its declaration. Unlike in the VB6 IDE, a local variable has no effect outside its procedure. Files with syntax errors are not changed.
 
-`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. The resource file is copied. Forms and user controls become a file with their code, which is not changed, and one with their designer part. Pictures, lists and long texts come from the `.frx` file. A property or a control that does not exist is listed with its line. The result is compiled, and every error is a place to change by hand.
+`veb import` converts modules and classes. `main.veb` takes the place of the `.vbp`: settings become `Attribute App.*`, references `Import Library`, conditional constants `#Const` in each file. Missing types are filled in from `DefInt` and the like, or as `Variant`, and files with API declares get `Option Declare Ansi`. The resource file is copied. Forms and user controls become a file with their code, which is not changed, and one with their designer part. Pictures, lists and long texts come from the `.frx` file. Variables that VB6 declares by itself, because the file has no `Option Explicit`, get a `Dim` where VB6 creates them. A property or a control that does not exist is listed with its line. The result is compiled, and every error is a place to change by hand.
 
 `veb repl` is built on live editing: what is typed is added to a hidden module of a running session. A declaration replaces an older one with the same name, and variables and objects keep their values. A declaration with errors changes nothing. With a file its declarations can be used too. The program gets no console input.
 
@@ -508,31 +509,47 @@ A short trial for the DLL stub was done in M4, because it is the least certain o
 
 ## 9. Later phases
 
-### Phase 2 - IDE
+### Phase 2 - Visual debugger and IDE
 
-Written in VeryBasic. It gets its own plan after M5, when live editing can be tried in practice. Expected content:
+One window for both: the visual debugger is the IDE with a program running in it. It is written in VeryBasic, in `src/Ide`, and is an ordinary program built with `veb build`. Forms and controls come from `std\Forms.veb` and `std\ComctlLib.veb`.
 
-- Editor that recompiles as you type, with completion, parameter hints, go to definition, find all references and rename
-- Tree of imported files and classes, several files side by side, search across the program
-- All debugger features of section 6, with values shown next to the code
-- Immediate window with completion and history, usable without a running program
+```
+ide.exe  <-- pipe, lines of text -->  veb serve  <-- pipe, binary messages -->  veb host
+windows, editor                       compiler and debug client                  the program
+```
 
-The IDE runs on the VB6 VM, which is slow for heavy work. `veb.exe` therefore offers the compiler and the debug client to the IDE as native objects, and the IDE itself contains mostly user interface code.
+**Why a service.** The compiler and the VM share the tables of the current program, so a program that runs on the VM cannot have another one compiled in its own process. A second process also keeps typing smooth while a large program compiles, survives a crash of the compiler, and lets the IDE be debugged with VeryBasic itself. `veb serve` is native code; the IDE contains only user interface.
 
-**User interface.** Plain Windows API windows, created from VeryBasic through `Declare`, with no extra graphics library:
+**Protocol.** Text in UTF-8, one message per line, fields separated by tabs, with `\t`, `\n`, `\r` and `\\` for these characters in a field. The IDE sends `<number> <command> <fields>`, the answer has the same number, and what happens in between, such as a stop, arrives with the number 0. The service posts a window message when there is something to read, so the IDE never polls. The format is described in `doc/SERVICE-PROTOCOL.md`, and its tests are ordinary `.test` files with the messages as input.
 
-- Menus, toolbars, trees, lists, tabs and dialogs are the standard Windows controls.
-- The code editor is an own control, drawn with GDI. It needs colored text, breakpoint and error markers, and values next to the code, which no standard control offers.
-- A small set of `.veb` classes wraps windows and controls and turns their messages into events, so the rest of the IDE does not deal with window procedures.
-- The IDE runs on Windows XP and later, like the programs built with it. Functions of newer versions, such as those for high-resolution screens, are used only when present.
+**Window.**
 
-Phase 2 starts with a trial: the editor control scrolling a large file smoothly on the VB6 VM.
+| Part | Content |
+|---|---|
+| Middle | Source files in tabs. Values of the variables of a stopped procedure stand in gray after the lines that use them |
+| Left | Files of the program with their classes and procedures |
+| Right | Calls, variables as a tree that opens objects, UDTs and arrays, watches |
+| Bottom | Immediate, errors, search results, output of `Debug.Print` |
 
-To avoid rework, the phase 1 parser must keep going after syntax errors, keep comments, and keep exact positions for every name.
+Keys are those of VB6: `F5` run, `F8` step into, `Shift+F8` over, `Ctrl+Shift+F8` out, `Ctrl+F8` to the cursor, `F9` breakpoint, `Ctrl+F9` next statement, `Shift+F2` definition, `Ctrl+Space` completion, `Ctrl+J` list of members, `Ctrl+I` parameters. `F10`, `F11`, `Shift+F11` and `F12` of newer tools work too.
+
+**Editor.** An own control, drawn with GDI into a bitmap of the visible lines. It keeps the text as an array of lines with the state of the scanner at the end of each, so a change colors only what follows until the state is the same again. It has undo, selection, the mouse wheel, Unicode text through the input method, a margin with breakpoints and the current line, and underlined errors. It changes the indentation of a new line, but nothing the user has typed; names get the case of their declaration when the cursor leaves the line, as in VB6.
+
+**Milestones**
+
+| | Content | Done when |
+|---|---|---|
+| **I1** Service | `veb serve`: open files, errors after an edit, debug session, values, evaluation | A `.test` session covers each command |
+| **I2** Editor | The editor control on the VM | A file of 20,000 lines scrolls and accepts typing with less than 20 ms for each redraw |
+| **I3** Visual debugger | Main window, tabs, breakpoints, steps, calls, variables, watches, immediate window, values next to the code, edits while paused | Each row of 6.1 and 6.2 that applies is done with the mouse and the keyboard in a test on the separate desktop |
+| **I4** Language help | Tree of files and procedures, completion, members, parameters, definition, references, rename | The same names are found as by the compiler, also with errors elsewhere in the file |
+| **I5** Daily use | Find and replace, search in all files, new, open, save, recent files, build, `veb import`, settings, colors, high-resolution screens | The IDE is developed in itself |
+
+The window in VB6, `veb debug --window`, stays until I3 is done and then opens the IDE.
+
+Not planned for phase 2: a form designer. The designer part of a form is an ordinary file, and the IDE shows it as such. A designer needs its own plan, see section 12.
 
 ### Phase 3 - Native code, x64 and self-hosting
-
-This is the direction only. The detailed plan follows after M7, when the bytecode is stable and there are speed measurements.
 
 ```
  .veb --> bytecode --> C source --> OBJ --> linker (section 5) --> EXE or DLL
@@ -542,6 +559,18 @@ This is the direction only. The detailed plan follows after M7, when the bytecod
 **Why through C.** An optimizing compiler does the hard part, for x86 and x64 alike. VeryBasic does not depend on any one of them. The generated C can be read and debugged, and linking C OBJ files is already part of phase 1.
 
 **What gets faster.** Number loops, byte arrays and parsing gain a lot. Code that spends its time in strings, `Variant`, COM or API calls gains little.
+
+**From bytecode to C.** The evaluation stack is empty between statements and the type of each entry is known, so each entry becomes a C variable named after its depth and type, and each instruction one C statement. The C compiler removes the copies. Locals become C variables; those whose address is used stay in memory because C sees `&`.
+
+| Bytecode | C |
+|---|---|
+| Procedure | `static int32_t p12(...)`: the result is an error number, the result of the function is the last parameter |
+| `AddLong` | `if (vb_add_i4(a, b, &r)) goto fail;` with the check for overflow in the header |
+| `LoadGlobal` | Memory of the VM at a fixed offset, so both see the same variable |
+| Strings, `Variant`, objects, built-in functions | Calls of the functions the VM uses, through a table of addresses |
+| `On Error`, `Resume` | The number of the statement in a variable and one `switch` at the end of the procedure, only in procedures that need it |
+
+**Mixed programs.** A procedure is either native or bytecode, and each can call the other. A native procedure calls a bytecode one through a function of the VM, and the VM calls a native one through a small entry with the address of the arguments. So the generator can grow one instruction at a time, a program with an instruction it does not know yet still builds, and `veb build --native` lists the procedures that stay bytecode.
 
 **C compilers.** Five are supported:
 
@@ -556,24 +585,29 @@ This is the direction only. The detailed plan follows after M7, when the bytecod
 - **Full** means every test runs with it on each change. **Basic** means the tests run before a release.
 - The generated C is plain C99. Differences such as calling conventions and overflow checks are in one header file, and command lines are in one small table, so another compiler can be added without changing the generator.
 - Only compiling to OBJ is left to the C compiler. Linking is always done by VeryBasic, so outputs have the same structure.
-- C compilers silently call helper functions of their own, for example for 64-bit division. VeryBasic provides these under the names each compiler expects.
+- C compilers silently call helper functions of their own, for example for 64-bit division. VeryBasic provides these under the names each compiler expects, or avoids what needs them.
 - TCC writes ELF object files on Windows, while the others are expected to write COFF. The linker therefore gets a small ELF reader. This was seen in a trial with TCC 0.9.27; Visual Studio and Clang wrote COFF.
 - Without `--cc`, the first one found is used, in the order of the table, and its name is printed.
 
-To be checked at the start of phase 3: whether Pelles C output runs on Windows XP, how good its code is, and whether TCC can be shipped with `veb` so that `--native` works without installing anything.
+To be checked: whether Pelles C output runs on Windows XP, how good its code is, and whether TCC can be shipped with `veb` so that `--native` works without installing anything.
 
-Steps:
+**Milestones**
 
-1. **Native x86 on the VB6 stub.** All procedures become native code. Strings, `Variant`, COM and similar work is done by the functions the stub already has.
-2. **Own runtime.** Those functions are rewritten in VeryBasic, with C where needed, so the VB6 runtime is no longer used. The linker learns to write a complete EXE or DLL without a stub.
-3. **x64.** Native calls, callbacks and linking for x64.
-4. **Self-hosting.** Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic. It is reached when the compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built.
+| | Content | Done when |
+|---|---|---|
+| **N1** Numbers | Table of compilers, `veb build --native`, `--cc` and `--emit-c`, header, generator for numbers, comparisons, jumps, module variables and calls, entries between VM and native code | `loop`, `calls` and `double` of the benchmarks run as native code with Visual Studio, GCC and TCC |
+| **N2** Memory | Arrays, UDTs, strings, fields of classes, conversions, built-in functions, errors with `On Error` and `Resume` | Every benchmark is at least as fast as VB6 P-code |
+| **N3** Everything | `Variant`, objects, events, late calls, `Declare`, `AddressOf`, DLL files | Every language test gives the same output as native code, and no procedure stays bytecode |
+| **N4** Own runtime | The functions behind the table are rewritten in VeryBasic, with C where needed, so the VB6 runtime is no longer used. The linker writes a complete EXE or DLL without a stub | A built EXE imports only DLL files of Windows |
+| **N5** x64 | Native calls, callbacks and linking for x64 | The language tests pass as x64 programs |
+| **N6** Self-hosting | Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic | The compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built |
 
 What needs care:
 
 - **Same behavior as the VM.** VeryBasic rules are written out in the C code, such as error 6 on overflow, which plain C leaves undefined. The VM remains the only way to debug, so a program must not behave differently once it is native.
 - **Floating point.** Compilers and bitness can differ in the last digits of `Single` and `Double` results. Compiler options are chosen to keep to the VM's results where possible, and the remaining differences are documented.
 - **Errors.** `On Error` and `Resume`, including the release of strings and objects on the way out, follow the tables from section 5.
+- **Depth of calls.** Native calls use the stack of the process. Error 28 comes from a check at the start of each procedure that calls others, not from a crash.
 - **Windows XP.** A trial build with Visual Studio 2026 showed that its linker accepts XP as the target, but the standard C library pulls in functions XP does not have. Generated code therefore does not use that library.
 
 ### Possible later: own native code generator
@@ -595,7 +629,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 | Risk | Answer |
 |---|---|
 | Live editing does not fit the VM and is patched in late | It is built in M2, before the language grows |
-| The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs mostly 2 to 5 times the time of VB6 P-code, more for array elements and `Variant` arithmetic (`doc/BENCHMARKS.md`); heavy work stays native. If that is not enough, step 1 of phase 3 moves ahead of the IDE. The last resort is a VM written in C |
+| The VB6 VM is too slow for the IDE | Benchmarks in every milestone from M1, where the VM needs mostly 2 to 5 times the time of VB6 P-code, more for array elements and `Variant` arithmetic (`doc/BENCHMARKS.md`); compiling and debugging stay native, in their own process. The IDE is an ordinary program, so it can be built as native code from N2 on |
 | ActiveX DLL output: a VB6 stub cannot easily export classes that exist only in bytecode | A trial in M4 showed the way: the first call of `DllGetClassObject` of a VB6 DLL starts the runtime and runs its `Sub Main`, and from then on procedures of the DLL can be called through their address. The linker adds exports that do this and then call the stub |
 | Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
 | Five C compilers multiply the testing | Two support levels, one header for all differences |
@@ -612,6 +646,7 @@ Work can start with the proposed answers. The last column shows when each one be
 
 | | Question | Proposed | Needed by |
 |---|---|---|---|
-| 1 | Can programs use the IDE's window and control classes | Yes, as a later addition to the standard library | Phase 2 |
+| 1 | Can programs use the editor control of the IDE | Yes, as a later addition to the standard library | Phase 2 |
 | 2 | Can one `veb build` produce several outputs, or is there a file that lists them | No, one file per build | M6 |
-| 3 | Can overflow and array bounds checks be switched off in native builds, as in VB6 | Yes, but they are on by default | Phase 3 |
+| 3 | Can overflow and array bounds checks be switched off in native builds, as in VB6 | Yes, but they are on by default | N2 |
+| 4 | Does the IDE get a form designer, and does it come before native code | Yes, with its own plan after I5, and after N3 | After I5 |

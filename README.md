@@ -97,7 +97,7 @@ The debugger also has:
 
 ## Compared to VB6
 
-What works as in VB6: error handling, classes, events and `Implements`, forms, menus, user controls and the controls of VB6 itself (`Import "std\Forms.veb"`), the most used controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+What works as in VB6: error handling, classes, events and `Implements`, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the most used controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
 
 What is new:
 
@@ -120,7 +120,7 @@ What is different:
 
 What is missing:
 
-- a visual form designer, foreign ActiveX controls and MDI forms
+- a visual form designer, foreign ActiveX controls, MDI forms, data binding and DDE
 - `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits
@@ -128,6 +128,7 @@ What is missing:
 - Programs are 32-bit.
 - Built files need the VB6 runtime, which is part of Windows.
 - Windows XP is the oldest version aimed at, but no build has been tried on it yet.
+- Of 1100 VB6 projects from Planet Source Code, chosen because they need no foreign controls, 84% import and compile without changes. About half of the others do not compile with VB6 either.
 - Most benchmarks take 1.5 to 5 times as long as VB6 P-code. Array elements and `Variant` arithmetic are slower, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
