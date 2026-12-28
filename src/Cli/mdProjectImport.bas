@@ -24,6 +24,12 @@ Private Const STR_START_FILE            As String = "main"
 Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
+Private Const STR_COMCTL                As String = "std\ComctlLib.veb"
+Private Const STR_COMCTL_FILES          As String = "|comctl32.ocx|mscomctl.ocx|"
+Private Const STR_COMCTL_NEW            As String = "MSComctlLib"
+Private Const STR_COMCTL_NAME           As String = "ComctlLib"
+Private Const STR_RUNTIME               As String = """msvbvm60"""
+Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
@@ -55,6 +61,7 @@ Private Type UcsProjectType
     StartModule         As String
     StartForm           As String
     HasForms            As Boolean
+    HasComctl           As Boolean
     IsLibrary           As Boolean
     IsConsole           As Boolean
 End Type
@@ -156,7 +163,12 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "propertypage", "userdocument", "designer"
         pvAddNote uProject, sText, STR_REASON_FORM
     Case "object"
-        pvAddNote uProject, Trim$(Mid$(sText, InStr(sText, ";") + 1)), STR_REASON_OCX
+        sText = Trim$(Mid$(sText, InStr(sText, ";") + 1))
+        If InStr(STR_COMCTL_FILES, "|" & LCase$(Mid$(sText, InStrRev(sText, "\") + 1)) & "|") <> 0 Then
+            uProject.HasComctl = True
+        Else
+            pvAddNote uProject, sText, STR_REASON_OCX
+        End If
     Case "resfile32"
         uProject.ResourceFile = sText
     Case "reference"
@@ -237,6 +249,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     Next
     If uProject.HasForms Then
         sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
+    End If
+    If uProject.HasComctl Then
+        sText = sText & "Import """ & STR_COMCTL & """" & vbCrLf
     End If
     sText = sText & uProject.Imports
     If LenB(uProject.StartForm) <> 0 Then
@@ -363,10 +378,12 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
     Dim bFirst          As Boolean
     Dim bDeclares       As Boolean
     Dim lGlobal         As Long
+    Dim lComctl         As Long
     Dim lEnd            As Long
 
     ScanSource sText, uTree, uDiags
     lGlobal = InternName("Global")
+    lComctl = InternName(STR_COMCTL_NEW)
     m_lEdits = 0
     bFirst = True
     For lIdx = 1 To uTree.TokenCount
@@ -387,6 +404,14 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
                 End Select
             ElseIf .NameId = lGlobal And bFirst Then
                 pvAddEdit .Position, .Size, "Public"
+            ElseIf .NameId = lComctl Then
+                '--- one library stands for both files
+                pvAddEdit .Position, .Size, STR_COMCTL_NAME
+            ElseIf .Kind = ucsTokLiteral And bDeclares Then
+                If LCase$(Mid$(sText, .Position, .Size)) Like STR_RUNTIME_OLD Then
+                    '--- the runtime of VB5 is not on new systems, that of VB6 is
+                    pvAddEdit .Position, .Size, STR_RUNTIME
+                End If
             End If
             bFirst = (.Kind = ucsTokEndOfLine Or .Kind = ucsTokColon)
         End With
