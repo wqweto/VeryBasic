@@ -17,7 +17,7 @@ $aIcons = @(
     @{ Name = 'new'; File = 'document'; IsTool = $true }
     @{ Name = 'open'; File = 'folder-open-document'; IsTool = $true; Large = @(@('folder-open', 24, -3, 0), @('document', 16, 8, 7)) }
     @{ Name = 'openfolder'; File = 'folder-horizontal-open'; IsTool = $true }
-    @{ Name = 'import'; File = 'block--arrow'; IsTool = $true; Large = @(@('application-blue', 24, 3, -2), @('arrow', 16, -1, 8)) }
+    @{ Name = 'import'; File = 'block--arrow'; IsTool = $true; Large = @(@('application-blue', 24, 1, -2), @('arrow', 16, -1, 8)) }
     @{ Name = 'folder'; File = 'folder-horizontal' }
     @{ Name = 'save'; File = 'disk'; IsTool = $true }
     @{ Name = 'saveall'; File = 'disks'; IsTool = $true; Large = @(@('disk', 16, 8, 0), @('disk', 16, 0, 8)) }
