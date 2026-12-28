@@ -8,10 +8,10 @@ $sRoot = Split-Path $PSScriptRoot
 $sFolder = Join-Path $sRoot "bin\bare\$([char]0x0416)$([char]0x03A9)$([char]0x5B57)"
 $sTemp = Join-Path $sFolder 'temp'
 $sVeb = Join-Path $sFolder 'veb.exe'
-$sLibrary = Join-Path $sFolder 'vebtcc-x86.dll'
+$sLibrary = Join-Path $sFolder 'Runtime\veb-tcc-x86.dll'
 if (Test-Path $sFolder) { Get-ChildItem $sFolder | Remove-Item -Recurse }
-New-Item -ItemType Directory -Force $sTemp | Out-Null
-foreach ($sFile in 'veb.exe', 'stub.exe', 'vebtcc-x86.dll') { Copy-Item (Join-Path $sRoot "bin\$sFile") $sFolder }
+New-Item -ItemType Directory -Force $sTemp, (Join-Path $sFolder 'Runtime') | Out-Null
+foreach ($sFile in 'veb.exe', 'Runtime\stub-x86.exe', 'Runtime\veb-tcc-x86.dll') { Copy-Item (Join-Path $sRoot "bin\$sFile") (Join-Path $sFolder $sFile) }
 $env:PATH = Join-Path $env:windir 'System32'
 $env:TEMP = $sTemp
 $env:TMP = $sTemp
@@ -35,7 +35,7 @@ if (Get-ChildItem $sTemp -Recurse -File) {
 
 #--- two calls after each other, the first one with an error
 [IO.File]::WriteAllText((Join-Path $sFolder 'wrong.veb'), @"
-Private Declare Function vebtcc_compile Lib "vebtcc-x86" Alias "_vebtcc_compile@16" (ByVal Code As LongPtr, ByVal Object As LongPtr, ByVal Text As LongPtr, ByVal Size As Long) As Long
+Private Declare Function veb_tcc_compile Lib "Runtime\veb-tcc-x86.dll" Alias "_veb_tcc_compile@16" (ByVal Code As LongPtr, ByVal Object As LongPtr, ByVal Text As LongPtr, ByVal Size As Long) As Long
 
 Sub Main()
     Compile "int f(void) { return x; }"
@@ -47,7 +47,7 @@ Sub Compile(Code As String)
     Dim baText(0 To 255) As Byte
 
     baCode = StrConv(Code & vbNullChar, vbFromUnicode)
-    Console.WriteLine vebtcc_compile(VarPtr(baCode(0)), StrPtr("code.obj"), VarPtr(baText(0)), 256)
+    Console.WriteLine veb_tcc_compile(VarPtr(baCode(0)), StrPtr("code.obj"), VarPtr(baText(0)), 256)
     Console.WriteLine Split(StrConv(baText, vbUnicode), vbCrLf)(0) Like "*undeclared"
 End Sub
 "@)
@@ -58,7 +58,7 @@ if (-not (Test-Path (Join-Path $sFolder 'code.obj'))) {
 }
 
 Remove-Item $sLibrary
-Compare-Result 'build without the DLL' (Invoke-Program $sVeb 'build hello.veb --native' $sFolder -Timeout $Timeout) '1' '' "error: cannot load 'vebtcc-x86.dll', it has to be beside veb.exe"
+Compare-Result 'build without the DLL' (Invoke-Program $sVeb 'build hello.veb --native' $sFolder -Timeout $Timeout) '1' '' "error: cannot load 'veb-tcc-x86.dll', it has to be in the folder Runtime beside veb.exe"
 if ($script:lFailed -ne 0) { exit 1 }
 '  4 passed, 0 failed'
 exit 0

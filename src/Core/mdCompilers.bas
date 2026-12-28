@@ -27,8 +27,8 @@ Private Const CREATE_NO_WINDOW              As Long = &H8000000
 '--- for WaitForSingleObject
 Private Const WAIT_OBJECT_0                 As Long = 0
 
-Private Declare Function BuiltInCompile Lib "vebtcc-x86" Alias "_vebtcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
-Private Declare Function BuiltInCompile64 Lib "vebtcc-x64" Alias "_vebtcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
+Private Declare Function BuiltInCompile Lib "veb-tcc-x86" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
+Private Declare Function BuiltInCompile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As LongPtr, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
@@ -83,14 +83,15 @@ End Type
 
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
-Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be beside veb.exe"
+Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
 Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
 
+Private Const STR_RUNTIME_FOLDER        As String = "Runtime\"
 Private Const STR_BUILT_IN              As String = "tcc"
-Private Const STR_BUILT_IN_LIBRARY      As String = "vebtcc-x86.dll"
-Private Const STR_BUILT_IN_LIBRARY64    As String = "vebtcc-x64.dll"
+Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
+Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
 
 Private Const LNG_TIMEOUT               As Long = 600000
 
@@ -137,7 +138,8 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, ByVal bX64 As
 End Function
 
 '--- a file that comes with veb is beside veb.exe, or where it is when veb runs in another way. Empty when it is missing
-Public Function FindProgramFile(sName As String) As String
+'--- the stubs and the C compiler are in a folder beside veb.exe
+Public Function FindRuntimeFile(sName As String) As String
     Const LNG_PATH_SIZE As Long = 1000
     Dim sFolder         As String
     Dim vElem           As Variant
@@ -147,8 +149,8 @@ Public Function FindProgramFile(sName As String) As String
     sFolder = Left$(sFolder, GetModuleFileName(0, StrPtr(sFolder), Len(sFolder)))
     sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
     For Each vElem In Array(sFolder, App.Path & "\", App.Path & "\..\", App.Path & "\..\..\bin\")
-        If pvIsFile(vElem & sName) Then
-            FindProgramFile = vElem & sName
+        If pvIsFile(vElem & STR_RUNTIME_FOLDER & sName) Then
+            FindRuntimeFile = vElem & STR_RUNTIME_FOLDER & sName
             Exit Function
         End If
     Next
@@ -214,7 +216,7 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
     Dim lResult         As Long
 
     '--- once it is loaded from its path, the Declare finds it by its name
-    sLibrary = FindProgramFile(IIf(bX64, STR_BUILT_IN_LIBRARY64, STR_BUILT_IN_LIBRARY))
+    sLibrary = FindRuntimeFile(IIf(bX64, STR_BUILT_IN_LIBRARY64, STR_BUILT_IN_LIBRARY))
     If LenB(sLibrary) <> 0 Then
         If LoadLibrary(StrPtr(sLibrary)) = 0 Then
             sLibrary = vbNullString

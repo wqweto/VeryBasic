@@ -1,6 +1,6 @@
-# Compiles the stubs again without msvbvm60.dll: converts their source and the runtime to .veb files in bin\runtime and
-# builds bin\own\stub.exe and stub.dll with bin\veb.exe. The copy of the compiler beside them then builds with these stubs.
-# The same source gives bin\stub-x64.exe and stub-x64.dll, for programs of 64 bits
+# Compiles the stubs again without msvbvm60.dll: converts their source and the runtime to .veb files in bin\stub-source and
+# builds stub-x86.exe and stub-x86.dll in bin\own\Runtime with bin\veb.exe. The copy of the compiler in bin\own then builds with these
+# stubs. The same source gives stub-x64.exe and stub-x64.dll in bin\Runtime, for programs of 64 bits
 # -Compiler is an optimizing C compiler. When it is not installed the one that comes with veb is used
 param([string]$Compiler = 'vs', [switch]$NoCompile)
 Set-StrictMode -Version 2
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'run-program.ps1')
 $sRoot = Split-Path $PSScriptRoot
 $sOwn = Join-Path $sRoot 'bin\own'
-New-Item -ItemType Directory -Force $sOwn | Out-Null
+New-Item -ItemType Directory -Force "$sOwn\Runtime", "$sRoot\bin\Runtime" | Out-Null
 
 #--- the class that only VB6 needs and the one that calls compiled code are left out
 function Convert-Source([string]$Project, [string]$Start, [string]$Constants, [string]$Folder) {
@@ -35,12 +35,12 @@ function Convert-Source([string]$Project, [string]$Start, [string]$Constants, [s
     Write-Host "  $($aFiles.Count) files of $Project"
 }
 
-$sFolder = Join-Path $sRoot 'bin\runtime'
+$sFolder = Join-Path $sRoot 'bin\stub-source'
 Convert-Source 'src\Stub\stub.vbp' 'mdStub' "#Const STUB = 1`r`n#Const OWN = 1`r`n" "$sFolder\program"
 Convert-Source 'src\Stub\library.vbp' 'mdStubLibrary' "#Const STUB = 1`r`n#Const STUB_DLL = 1`r`n#Const OWN = 1`r`n" "$sFolder\library"
 if ($NoCompile) { exit 0 }
 $aCommands = foreach ($sPlatform in 'x86', 'x64') {
-    $sTarget = $(if ($sPlatform -eq 'x64') { "$sRoot\bin\stub-x64" } else { "$sOwn\stub" })
+    $sTarget = $(if ($sPlatform -eq 'x64') { "$sRoot\bin\Runtime\stub-x64" } else { "$sOwn\Runtime\stub-x86" })
     $sOptions = $(if ($sPlatform -eq 'x64') { ' --x64' })
     "build `"$sFolder\program\mdStub.veb`" -o `"$sTarget.exe`"$sOptions"
     "build `"$sFolder\library\mdStubLibrary.veb`" --dll -o `"$sTarget.dll`"$sOptions"
@@ -56,5 +56,5 @@ $aErrors = @($aCommands | ForEach-Object -ThrottleLimit 4 -Parallel {
     if ($oResult.Exit -ne '0') { "$_`n$($oResult.Error)" }
 })
 if ($aErrors.Count) { throw "Compile failed: $($aErrors -join "`n")" }
-foreach ($sFile in 'veb.exe', 'vebtcc-x86.dll', 'vebtcc-x64.dll', 'stub-x64.exe', 'stub-x64.dll') { Copy-Item (Join-Path $sRoot "bin\$sFile") $sOwn -Force }
+foreach ($sFile in 'veb.exe', 'Runtime\veb-tcc-x86.dll', 'Runtime\veb-tcc-x64.dll', 'Runtime\stub-x64.exe', 'Runtime\stub-x64.dll') { Copy-Item (Join-Path $sRoot "bin\$sFile") (Join-Path $sOwn $sFile) -Force }
 exit 0

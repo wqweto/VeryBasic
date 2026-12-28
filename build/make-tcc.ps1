@@ -1,5 +1,5 @@
-# Compiles third_party\tinycc to bin\vebtcc-x86.dll, the C compiler of veb build --native, and bin\vebtcc-x64.dll. That one
-# has 32 bits too, but it makes code for x64
+# Compiles third_party\tinycc to veb-tcc-x86.dll in bin\Runtime, the C compiler of veb build --native, and to
+# veb-tcc-x64.dll. That one has 32 bits too, but it makes code for x64
 #
 # Any C compiler can make the first tcc.exe: Visual Studio, GCC or TCC. That one compiles itself, and the result compiles
 # the DLLs, so they are always the same. -Compiler is the path of cl.exe, gcc.exe or tcc.exe when none is found
@@ -57,6 +57,7 @@ function Build-Library([string]$Tcc) {
 if (Test-Path $sWork) { Get-ChildItem $sWork | Remove-Item -Recurse }
 New-Item -ItemType Directory -Force (Join-Path $sWork 'lib') | Out-Null
 Copy-Item (Join-Path $sSource 'win32\lib\*.def') (Join-Path $sWork 'lib')
+New-Item -ItemType Directory -Force (Join-Path $sRoot 'bin\Runtime') | Out-Null
 $sVersion = [IO.File]::ReadAllText((Join-Path $sSource 'VERSION')).Trim()
 [IO.File]::WriteAllText((Join-Path $sWork 'config.h'), "#define TCC_VERSION `"$sVersion`"`n")
 $sInclude = "-B. -nostdinc -I. -I`"$sSource\include`" -I`"$sSource\win32\include`" -I`"$sSource\win32\include\winapi`""
@@ -69,8 +70,8 @@ $sTcc = Join-Path $sWork 'tcc.exe'
 Build-Library $sTcc
 foreach ($sPlatform in 'x86', 'x64') {
     $sCode = $(if ($sPlatform -eq 'x64') { '-DTCC_TARGET_PE -DTCC_TARGET_X86_64' } else { $sTarget })
-    Invoke-Tool $sTcc "$sInclude -I`"$sSource`" $sCode -DCONFIG_TCC_PREDEFS=1 -DCONFIG_TCCDIR=\`"\`" -shared -o vebtcc-$sPlatform.dll `"$sRoot\src\Native\vebtcc.c`""
-    Copy-Item (Join-Path $sWork "vebtcc-$sPlatform.dll") (Join-Path $sRoot 'bin') -Force
+    Invoke-Tool $sTcc "$sInclude -I`"$sSource`" $sCode -DCONFIG_TCC_PREDEFS=1 -DCONFIG_TCCDIR=\`"\`" -shared -o veb-tcc-$sPlatform.dll `"$sRoot\src\Native\veb-tcc.c`""
+    Copy-Item (Join-Path $sWork "veb-tcc-$sPlatform.dll") (Join-Path $sRoot 'bin\Runtime') -Force
 }
-Copy-Item (Join-Path $sSource 'COPYING') (Join-Path $sRoot 'bin\vebtcc-license.txt') -Force
+Copy-Item (Join-Path $sSource 'COPYING') (Join-Path $sRoot 'bin\Runtime\veb-tcc-license.txt') -Force
 exit 0

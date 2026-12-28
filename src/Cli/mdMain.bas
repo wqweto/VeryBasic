@@ -330,7 +330,7 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
             Case "--x64"
                 uOptions.IsX64 = True
             Case "--runtime"
-                '--- how stub.exe is made without VB6, see build\make-runtime.ps1
+                '--- how stub-x86.exe is made without VB6, see build\make-runtime.ps1
                 uOptions.IsRuntime = True
                 uOptions.IsNative = True
             Case "--memory"

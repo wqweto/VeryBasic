@@ -656,7 +656,7 @@ To be checked: whether Pelles C output runs on Windows XP, and how good its code
 | **N2** Memory | Arrays, UDTs, strings, fields of classes, conversions, built-in functions, errors with `On Error` and `Resume` | Every benchmark is at least as fast as VB6 P-code |
 | **N3** Everything | `Variant`, objects, events, late calls, `Declare`, `AddressOf`, DLL files | Every language test gives the same output as native code, and no procedure stays bytecode |
 | **N4** Own runtime | The functions behind the table are rewritten in VeryBasic, with C where needed, so the VB6 runtime is no longer used. The linker writes a complete EXE or DLL without a stub | A built EXE imports only DLL files of Windows |
-| **N4b** TCC inside | `libtcc` as a DLL next to `veb.exe`, built from source in the repository, the default for `--native` | `--native` works on a computer without a C compiler, and the native tests pass without `--cc` |
+| **N4b** TCC inside | `libtcc` as a DLL that comes with `veb.exe`, built from source in the repository, the default for `--native` | `--native` works on a computer without a C compiler, and the native tests pass without `--cc` |
 | **N5** x64 | Native calls, callbacks and linking for x64 | The language tests pass as x64 programs |
 | **N6** Self-hosting | Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic | The compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built |
 
@@ -673,14 +673,14 @@ N6 is reached for x86: `test/check-self.ps1` builds `veb.exe` with VeryBasic as 
 N4 is done, but the result is not the default yet:
 
 - The runtime is the source of the VM, as VeryBasic compiles it to C, together with `src/Runtime`, which replaces the functions of `msvbvm60.dll`, and `src/Native/own.h`.
-- `build/make-runtime.ps1` builds these stubs as `bin\own\stub.exe` and `bin\own\stub.dll`. They import only DLL files of Windows. All programs of `test/check-build.ps1` and the DLL of `test/check-library.ps1`, which a VB6 program uses, give the same output with them, as bytecode and as native code.
+- `build/make-runtime.ps1` builds these stubs as `stub-x86.exe` and `stub-x86.dll` in `bin\own\Runtime`. They import only DLL files of Windows. All programs of `test/check-build.ps1` and the DLL of `test/check-library.ps1`, which a VB6 program uses, give the same output with them, as bytecode and as native code.
 - Native programs are as fast as with the VB6 stub or faster. Of the 13 benchmarks as bytecode, 8 are faster than with the VB6 stub, `string` is the same and 4 are slower, `double` twice.
 
 N4b is done:
 
 - `third_party/tinycc` has the files of TCC that are needed, unchanged. They are from a commit of the `mob` branch, because the last release is from 2017. `third_party/README.md` says which one and how to take a newer one.
-- `src/Native/vebtcc.c` includes `libtcc.c` and exports one `stdcall` function: C code goes in, an object file and the text of the errors come out. `libtcc` itself is `cdecl`, which a `Declare` of VB6 cannot call.
-- `build/make-tcc.ps1` makes `vebtcc-x86.dll`, 316 KB, which needs no other files and imports only `kernel32.dll` and `msvcrt.dll`. Visual Studio, GCC or TCC can make the first `tcc.exe`. That one compiles itself and then the DLL, so the bytes of the DLL do not depend on the first compiler. If antivirus programs complain about it, Visual Studio can compile the DLL too.
+- `src/Native/veb-tcc.c` includes `libtcc.c` and exports one `stdcall` function: C code goes in, an object file and the text of the errors come out. `libtcc` itself is `cdecl`, which a `Declare` of VB6 cannot call.
+- `build/make-tcc.ps1` makes `veb-tcc-x86.dll`, 316 KB, which needs no other files and imports only `kernel32.dll` and `msvcrt.dll`. Visual Studio, GCC or TCC can make the first `tcc.exe`. That one compiles itself and then the DLL, so the bytes of the DLL do not depend on the first compiler. If antivirus programs complain about it, Visual Studio can compile the DLL too.
 - `--native` alone and `--cc tcc` use this DLL, a path as in `--cc c:\tcc\tcc.exe` runs that program. When the DLL is missing, the error says so, and no other compiler is taken silently.
 - TCC does not optimize. Of the 13 benchmarks `variants` is slower than VB6 P-code with it, the others are as fast or faster.
 - TCC is LGPL 2.1, so it stays a separate file that comes with its license. VeryBasic remains MIT, and built programs contain nothing of TCC.
@@ -688,7 +688,7 @@ N4b is done:
 
 N5, programs for x64, is `veb build --x64`:
 
-- **Files.** `bin\stub-x64.exe` and `stub-x64.dll` are the same source as the stubs without `msvbvm60.dll`, so there is no x64 runtime of VB6 to replace. `veb.exe` has 32 bits and loads only DLL files with 32 bits, so `vebtcc-x64.dll` is also one, which writes code for x64. `src/Core/mdElf.bas` reads its ELF files with 64 bits.
+- **Files.** `stub-x64.exe` and `stub-x64.dll` in `bin\Runtime` are the same source as the stubs without `msvbvm60.dll`, so there is no x64 runtime of VB6 to replace. `veb.exe` has 32 bits and loads only DLL files with 32 bits, so `veb-tcc-x64.dll` is also one, which writes code for x64. `src/Core/mdElf.bas` reads its ELF files with 64 bits.
 - **Addresses.** A program is not limited to the first 2 GB, because an x64 DLL is loaded by other programs, such as Office, whose addresses are higher. So `LongPtr` is a type of its own with its own instructions, `Win64` is `True`, and warning 2006 of `veb check --x64` shows where a `LongPtr` goes to a type that is too small for it.
 - **Layouts.** A `Variant` has 24 bytes and a slot 32. In the source of the VM addresses are in `g_uMem.Pointers` and numbers in `g_uMem.Longs`; structures of Windows are described once, with `#If Win64`. Structures and methods of type libraries, which are made for x86, get their places from the compiler.
 - **C code.** `vb_ptr` is for addresses and `vb_i4` for numbers.

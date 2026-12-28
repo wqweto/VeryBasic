@@ -15,8 +15,8 @@ $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
 if (-not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
 $aProjects = @(
     @{ Project = 'src\Cli\veb.vbp'; Output = 'veb.exe'; Subsystem = 3 }
-    @{ Project = 'src\Stub\stub.vbp'; Output = 'stub.exe'; Subsystem = 3 }
-    @{ Project = 'src\Stub\library.vbp'; Output = 'stub.dll'; Subsystem = 2 }
+    @{ Project = 'src\Stub\stub.vbp'; Output = 'Runtime\stub-x86.exe'; Subsystem = 3 }
+    @{ Project = 'src\Stub\library.vbp'; Output = 'Runtime\stub-x86.dll'; Subsystem = 2 }
 )
 
 function Get-Subsystem([string]$Path) {
@@ -25,7 +25,7 @@ function Get-Subsystem([string]$Path) {
 }
 
 if (-not (Test-Path $Vb6)) { throw "VB6 not found: $Vb6. Use -Vb6 to set its path." }
-if (-not (Test-Path $sBin)) { New-Item -ItemType Directory $sBin | Out-Null }
+New-Item -ItemType Directory -Force (Join-Path $sBin 'Runtime') | Out-Null
 
 Write-Host 'Opcodes'
 & (Join-Path $PSScriptRoot 'make-opcodes.ps1')
@@ -34,11 +34,11 @@ Write-Host 'Built-in functions'
 function Invoke-Vb6($oItem) {
     $sProject = Join-Path $sRoot $oItem.Project
     $sOutput = Join-Path $sBin $oItem.Output
-    $sLog = [IO.Path]::ChangeExtension($sOutput, '.log')
+    $sLog = Join-Path $sBin "$([IO.Path]::GetFileNameWithoutExtension($oItem.Project)).log"
     foreach ($sFile in $sOutput, $sLog) {
         if (Test-Path $sFile) { Remove-Item $sFile }
     }
-    $oResult = Invoke-Program $Vb6 "/make `"$sProject`" /out `"$sLog`" /outdir `"$sBin`"" $sRoot -Timeout 120
+    $oResult = Invoke-Program $Vb6 "/make `"$sProject`" /out `"$sLog`" /outdir `"$(Split-Path $sOutput)`"" $sRoot -Timeout 120
     if ($oResult.Exit -ne '0' -or -not (Test-Path $sOutput)) {
         $oResult.Error | Write-Host
         if (Test-Path $sLog) { Get-Content $sLog | Write-Host }
@@ -46,6 +46,7 @@ function Invoke-Vb6($oItem) {
     }
     if ((Get-Subsystem $sOutput) -ne $oItem.Subsystem) { throw "Wrong subsystem: $sOutput" }
     if ($sOutput -like '*.dll') {
+        Remove-Item ([IO.Path]::ChangeExtension($sOutput, '.exp')), ([IO.Path]::ChangeExtension($sOutput, '.lib')) -ErrorAction SilentlyContinue
         #--- VB6 registers each DLL that it makes, but nobody uses the class of the stub
         $oResult = Invoke-Program $sRegister "/u /s `"$sOutput`"" $sBin
         if ($oResult.Exit -ne '0') { Write-Host "Cannot remove the registration of $sOutput" }

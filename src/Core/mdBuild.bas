@@ -42,14 +42,14 @@ Private Declare Sub MD5Update Lib "advapi32" (ByVal lpContext As LongPtr, ByVal 
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_PROGRAM_STUB          As String = "stub.exe"
+Private Const STR_PROGRAM_STUB          As String = "stub-x86.exe"
 Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
-Private Const STR_LIBRARY_STUB          As String = "stub.dll"
+Private Const STR_LIBRARY_STUB          As String = "stub-x86.dll"
 Private Const STR_PROGRAM_STUB64        As String = "stub-x64.exe"
 Private Const STR_LIBRARY_STUB64        As String = "stub-x64.dll"
 Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
-Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be beside veb.exe"
+Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
 Private Const STR_ERR_MANIFEST          As String = "error: cannot use '%1' as a manifest"
 Private Const STR_ERR_RESOURCES         As String = "error: the same resource is more than once in '%1'"
@@ -100,7 +100,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         sOutput = sOutput & sExtension
     End If
     If Not uOptions.IsRuntime Then
-        If Not ReadBinaryFile(FindProgramFile(sStub), baStub) Then
+        If Not ReadBinaryFile(FindRuntimeFile(sStub), baStub) Then
             sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
             Exit Function
         End If

@@ -42,9 +42,10 @@ Invoke-Build $sVeb "mdMain.veb --cc `"$Compiler`" -o `"$sSelf`""
 Compare-Code 'mdMain.veb' 'compiler'
 if ($Exe) {
     #--- nothing of VB6 is left then: the compiler, its stub and the source of the stub are all from VeryBasic
-    Copy-Item (Join-Path (Split-Path $sVeb) 'stub.*') $sFolder -Force
-    Compare-Code '..\runtime\program\mdStub.veb --runtime' 'stub-exe'
-    Compare-Code '..\runtime\library\mdStubLibrary.veb --runtime --dll' 'stub-dll'
+    New-Item -ItemType Directory -Force (Join-Path $sFolder 'Runtime') | Out-Null
+    Copy-Item (Join-Path (Split-Path $sVeb) 'Runtime\stub-x86.*') (Join-Path $sFolder 'Runtime') -Force
+    Compare-Code '..\stub-source\program\mdStub.veb --runtime' 'stub-exe'
+    Compare-Code '..\stub-source\library\mdStubLibrary.veb --runtime --dll' 'stub-dll'
 }
 Write-Host '  the same C code'
 if ($Exe) {

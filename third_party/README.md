@@ -6,7 +6,7 @@ Files here are not changed. Each folder has its own license.
 
 The part of [TinyCC](https://github.com/TinyCC/tinycc) that is needed to compile it for Windows, from commit `79ba990875c3c316f8cd06672896063e38f40887` of the `mob` branch, 27 November 2026. It has the license LGPL 2.1, see `tinycc/COPYING`. Some files, such as the headers in `win32/include`, have other licenses, which are in the files.
 
-`build/make-tcc.ps1` compiles it, together with `src/Native/vebtcc.c`, to `vebtcc-x86.dll`, which makes the machine code for `veb build --native`. It is a separate file next to `veb.exe`, so it can be replaced with one that is built from changed source. VeryBasic itself has the license MIT, and the programs it builds contain nothing of TinyCC.
+`build/make-tcc.ps1` compiles it, together with `src/Native/veb-tcc.c`, to `veb-tcc-x86.dll`, which makes the machine code for `veb build --native`. It is a separate file in the folder `Runtime` next to `veb.exe`, so it can be replaced with one that is built from changed source. VeryBasic itself has the license MIT, and the programs it builds contain nothing of TinyCC.
 
 To take a newer commit: replace the files, change the commit above and run `build/build.ps1`. When a new file is needed, the compiler reports that it is missing. Everybody can write to the `mob` branch, so read what has changed.
 

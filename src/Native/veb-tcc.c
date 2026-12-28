@@ -1,4 +1,4 @@
-/* The only function of vebtcc-x86.dll: C code to an object file, with the source of TCC as it is. It is stdcall because
+/* The only function of veb-tcc-x86.dll: C code to an object file, with the source of TCC as it is. It is stdcall because
    VB6 cannot call the cdecl functions of libtcc. The definitions of TCC are inside, so it needs no other files */
 
 #define ONE_SOURCE 1
@@ -46,7 +46,7 @@ static void veb_add_message(void *opaque, const char *message)
 }
 
 /* code ends with a zero. The result is 0 when the object file was written, otherwise text has the errors */
-__declspec(dllexport) int __stdcall vebtcc_compile(const char *code, const WCHAR *object, char *text, int size)
+__declspec(dllexport) int __stdcall veb_tcc_compile(const char *code, const WCHAR *object, char *text, int size)
 {
     veb_messages messages = { text, size, 0 };
     char name[MAX_PATH * 3];
