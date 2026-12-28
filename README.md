@@ -136,7 +136,7 @@ What is different:
 
 What is missing:
 
-- a visual form designer, foreign ActiveX controls, MDI forms, data binding and DDE
+- a visual form designer, MDI forms, data binding and DDE
 - `GoSub`, so `Return` has another meaning, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits

@@ -23,10 +23,16 @@ Public Enum ComctlConstants
     ccOLEDragAutomatic = 1
     ccOLEDropNone = 0
     ccOLEDropManual = 1
-    ccNone = 0
+End Enum
+
+Public Enum AppearanceConstants
     ccFlat = 0
-    ccFixedSingle = 1
     cc3D = 1
+End Enum
+
+Public Enum BorderStyleConstants
+    ccNone = 0
+    ccFixedSingle = 1
 End Enum
 
 Public Enum ErrorConstants

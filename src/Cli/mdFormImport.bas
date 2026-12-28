@@ -48,6 +48,9 @@ Private Const LNG_CONTROL_HEADER        As Long = 28
 Private Const LNG_PICTURE_ID            As Long = &HE35204
 Private Const LNG_FONT_ID               As Long = &HE35203
 Private Const LNG_FONT_HEADER           As Long = 31
+Private Const LNG_ARRAY_ID              As Long = &HE87400
+Private Const LNG_ARRAY_BYTES           As Long = &H10011
+Private Const LNG_ARRAY_HEADER          As Long = 32
 Private Const LNG_FONT_SCALE            As Long = 10000
 Private Const LNG_WEIGHT_NORMAL         As Long = 400
 Private Const LNG_WEIGHT_BOLD           As Long = 700
@@ -59,6 +62,12 @@ Private Const LNG_NO_INDEX              As Long = -1
 Private Enum UcsPicturePartEnum
     ucsPicSignature = 4
     ucsPicSize = 8
+End Enum
+
+Private Enum UcsArrayPlaceEnum
+    ucsArrClass = 4
+    ucsArrType = 20
+    ucsArrCount = 24
 End Enum
 
 Private Enum UcsFontPartEnum
@@ -180,7 +189,7 @@ Private Function pvGetDesignerText(sClass As String) As String
         With m_aControls(lIdx)
             If Not .IsMissing And InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
                 sNames = sNames & LCase$(.Name) & "|"
-                cLines.Add STR_INDENT & "Public WithEvents " & pvPad(pvQuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
+                cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
             End If
         End With
     Next
@@ -216,14 +225,14 @@ Private Function pvGetFileName(sFile As String) As String
 End Function
 
 '--- a name that is a word of the language needs brackets
-Private Function pvQuoteName(sName As String) As String
+Public Function QuoteName(sName As String) As String
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics
 
     ScanSource sName, uTree, uDiags
-    pvQuoteName = sName
+    QuoteName = sName
     If uTree.Tokens(1).Kind = ucsTokKeyword Then
-        pvQuoteName = "[" & sName & "]"
+        QuoteName = "[" & sName & "]"
     End If
 End Function
 
@@ -295,6 +304,7 @@ End Sub
 
 Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As String, sName As String, sValue As String, ByVal lLine As Long)
     Dim lEnd            As Long
+    Dim lIdx            As Long
 
     '--- the comment is after a text or a number
     lEnd = 1
@@ -312,6 +322,14 @@ Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As 
         Loop
     End If
     lEnd = InStr(lEnd, sValue & "'", "'")
+    For lIdx = m_lProperties To 1 Step -1
+        '--- a control that wrote a property twice reads the first one
+        If m_aProperties(lIdx).Control <> lControl Then
+            Exit For
+        ElseIf LenB(sGroup & m_aProperties(lIdx).Group) = 0 And LCase$(m_aProperties(lIdx).Name) = LCase$(sName) Then
+            Exit Sub
+        End If
+    Next
     m_lProperties = m_lProperties + 1
     If m_lProperties > UBound(m_aProperties) Then
         ReDim Preserve m_aProperties(1 To 2 * m_lProperties) As UcsPropertyType
@@ -325,6 +343,10 @@ Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As 
         .Value = RTrim$(Left$(sValue, lEnd - 1))
         .Comment = Trim$(Mid$(sValue, lEnd + 1))
         .Line = lLine
+        If .Value Like "*#,#*" And Not .Value Like "*[!0-9,eE+-]*" Then
+            '--- some controls write a number as it is in the regional settings
+            .Value = Replace(.Value, ",", ".")
+        End If
         If LCase$(sName) = "index" And LenB(sGroup) = 0 Then
             m_aControls(lControl).Index = Val(sValue)
         End If
@@ -441,7 +463,7 @@ Private Function pvGetVariable(ByVal lControl As Long) As String
         If lControl = 1 Then
             pvGetVariable = m_sBase
         Else
-            pvGetVariable = pvQuoteName(.Name)
+            pvGetVariable = QuoteName(.Name)
             If .Index <> LNG_NO_INDEX Then
                 pvGetVariable = pvGetVariable & "(" & .Index & ")"
             End If
@@ -471,7 +493,7 @@ Private Sub pvWriteNewControl(ByVal lControl As Long)
                 End If
             Next
             If Not bFound Then
-                pvAddCode 0, "ReDim " & pvQuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
+                pvAddCode 0, "ReDim " & QuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
             End If
         End If
         sText = "Set " & pvGetVariable(lControl) & " = " & m_sBase & ".AddControl(New " & .ClassName & ", """ & .Name & """"
@@ -489,6 +511,7 @@ Private Sub pvWriteProperties(ByVal lControl As Long)
     Dim lCount          As Long
     Dim lIdx            As Long
     Dim sGroup          As String
+    Dim sText           As String
 
     '--- With is left out if there is nothing in it
     pvAddCode 0, "With " & pvGetVariable(lControl)
@@ -517,6 +540,16 @@ Private Sub pvWriteProperties(ByVal lControl As Long)
     pvWritePlace lControl
     If m_cCode.Count = lCount Then
         m_cCode.Remove lCount
+    ElseIf m_cCode.Count = lCount + 1 And InStr(m_cCode.Item(m_cCode.Count), vbCrLf) = 0 Then
+        '--- a single property needs no block
+        sText = Trim$(m_cCode.Item(m_cCode.Count))
+        m_cCode.Remove lCount + 1
+        m_cCode.Remove lCount
+        If Left$(sText, 5) = "Set ." Then
+            pvAddCode 0, "Set " & pvGetVariable(lControl) & Mid$(sText, 5)
+        Else
+            pvAddCode 0, pvGetVariable(lControl) & sText
+        End If
     Else
         pvAddCode 0, "End With"
     End If
@@ -601,7 +634,9 @@ Private Sub pvWriteControlNames()
             If LenB(.Group) = 0 And Len(.Value) > 2 And Not m_aControls(.Control).IsMissing And Not m_aControls(.Control).IsUser Then
                 sTarget = pvGetVariable(.Control) & "." & .Name & " = "
                 If InStr(STR_IMAGE_LISTS, " " & LCase$(.Name) & " ") <> 0 Then
-                    pvAddCode 0, "Set " & sTarget & pvQuoteName(Replace(.Value, """", vbNullString))
+                    If pvHasControl(Replace(.Value, """", vbNullString)) Then
+                        pvAddCode 0, "Set " & sTarget & QuoteName(Replace(.Value, """", vbNullString))
+                    End If
                 ElseIf LCase$(.Name) = "buddycontrol" Then
                     pvAddCode 0, sTarget & pvAddIndex(.Value, .Control)
                 End If
@@ -609,6 +644,18 @@ Private Sub pvWriteControlNames()
         End With
     Next
 End Sub
+
+'--- an ImageList can be left from another form, VB6 ignores it
+Private Function pvHasControl(sName As String) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 2 To m_lControls
+        If LCase$(m_aControls(lIdx).Name) = LCase$(sName) And Not m_aControls(lIdx).IsMissing Then
+            pvHasControl = True
+            Exit Function
+        End If
+    Next
+End Function
 
 '--- "Name(Index)" for an element of a control array
 Private Function pvAddIndex(sName As String, ByVal lControl As Long) As String
@@ -697,6 +744,8 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
     sClass = LCase$(m_aControls(lControl).ClassName)
     If InStr(" index left top width height ", sName) <> 0 And lControl <> 1 And Not m_aProperties(lProperty).IsOwn Then
         '--- written with the control
+    ElseIf m_aControls(lControl).IsHosted And (sName = " _extentx " Or sName = " _extenty ") Then
+        '--- the size that the control wrote, it gets the one of the form anyway
     ElseIf m_aControls(lControl).IsHosted And (InStr(STR_EXTENDER, sName) = 0 Or m_aProperties(lProperty).IsOwn) Then
         pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
     ElseIf InStr(STR_SCALE, sName) <> 0 And (lControl = 1 Or sClass = "picturebox") Then
@@ -764,6 +813,8 @@ Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional By
                     End If
                     pvAddCode Indent, sTarget & sText
                 End If
+            ElseIf pvIsByteArray(lOffset, lSize) Then
+                pvAddCode Indent, sTarget & pvAddBytes(lProperty, lOffset + LNG_ARRAY_HEADER, lSize)
             ElseIf pvReadFont(lOffset, sText) Then
                 pvAddCode Indent, sTarget & sText
             ElseIf pvReadText(lOffset, sText) Then
@@ -878,6 +929,17 @@ Private Function pvIsPicture(lOffset As Long, lSize As Long) As Boolean
     If lOffset + LNG_PICTURE_HEADER <= UBound(m_baData) + 1 Then
         lSize = pvReadNumber(lOffset + ucsPicSize, 4)
         pvIsPicture = (pvReadNumber(lOffset + ucsPicSignature, 4) = LNG_PICTURE_SIGNATURE And lOffset + LNG_PICTURE_HEADER + lSize <= UBound(m_baData) + 1)
+    End If
+End Function
+
+'--- a property of a user control with bytes. The size of everything, the class of arrays, the type and the number of
+'--- dimensions, the number of elements and the lowest index
+Private Function pvIsByteArray(ByVal lOffset As Long, lSize As Long) As Boolean
+    If lOffset + LNG_ARRAY_HEADER < UBound(m_baData) + 1 Then
+        If pvReadNumber(lOffset + ucsArrClass, 3) = LNG_ARRAY_ID And pvReadNumber(lOffset + ucsArrType, 4) = LNG_ARRAY_BYTES Then
+            lSize = pvReadNumber(lOffset + ucsArrCount, 4)
+            pvIsByteArray = (lSize > 0 And lOffset + LNG_ARRAY_HEADER + lSize <= UBound(m_baData) + 1)
+        End If
     End If
 End Function
 

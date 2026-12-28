@@ -34,7 +34,7 @@ Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long C
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
-Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
+Private Const STR_CONSTANTS             As String = "|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
@@ -206,7 +206,7 @@ Private Sub pvAddControls(uProject As UcsProjectType, sId As String, sFile As St
             pvAddNote uProject, sFile, STR_REASON_OCX
             Exit Sub
         End If
-        pvAddLibrary uProject, sId, sFile
+        pvAddLibrary uProject, sId, vbNullString, sFile
         If Not ImportControls(sId, sFile, uProject.File, sName, sText) Then
             pvAddNote uProject, sFile, STR_REASON_OCX
             Exit Sub
@@ -230,6 +230,7 @@ End Sub
 Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
     Dim aParts()        As String
     Dim sId             As String
+    Dim sLibrary        As String
 
     If UCase$(Left$(sText, 3)) <> "*\G" Then
         pvAddNote uProject, Mid$(sText, 4), STR_REASON_PROJECT
@@ -237,22 +238,25 @@ Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
     End If
     aParts = Split(Mid$(sText, 4) & "####", "#")
     sId = aParts(0)
-    If UCase$(sId) <> STR_STDOLE Then
-        pvAddLibrary uProject, sId, aParts(4)
+    sLibrary = FindPair(STR_CONTROL_FILES, Mid$(aParts(3), InStrRev(aParts(3), "\") + 1))
+    If LenB(sLibrary) <> 0 Then
+        pvAddControls uProject, sId, aParts(3), sLibrary
+    ElseIf UCase$(sId) <> STR_STDOLE Then
+        pvAddLibrary uProject, sId, aParts(1), aParts(4)
     End If
 End Sub
 
-Private Sub pvAddLibrary(uProject As UcsProjectType, sId As String, sTitle As String)
+Private Sub pvAddLibrary(uProject As UcsProjectType, sId As String, sVersion As String, sTitle As String)
     Dim sImport         As String
     Dim vElem           As Variant
 
-    sImport = "Import Library """ & sId & """"
+    sImport = "Import Library """ & sId
     For Each vElem In uProject.Libraries
-        If StrComp(Right$(vElem, Len(sImport)), sImport, vbTextCompare) = 0 Then
+        If InStr(1, vElem, sImport, vbTextCompare) <> 0 Then
             Exit Sub
         End If
     Next
-    uProject.Libraries.Add "'--- " & sTitle & vbCrLf & sImport
+    uProject.Libraries.Add "'--- " & sTitle & vbCrLf & sImport & IIf(LenB(sVersion) <> 0, "#" & sVersion, vbNullString) & """"
 End Sub
 
 '--- "DEMO = 1 : LEVEL = 2" becomes a line for each constant
@@ -306,9 +310,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     End If
     sText = sText & uProject.Controls & uProject.Imports
     If LenB(uProject.StartForm) <> 0 Then
-        sText = sText & vbCrLf & uProject.StartForm & ".Show" & vbCrLf
+        sText = sText & vbCrLf & QuoteName(uProject.StartForm) & ".Show" & vbCrLf
     ElseIf LenB(uProject.StartModule) <> 0 Then
-        sText = sText & vbCrLf & uProject.StartModule & ".Main" & vbCrLf
+        sText = sText & vbCrLf & QuoteName(uProject.StartModule) & ".Main" & vbCrLf
     End If
     If uProject.HasForms And LenB(uProject.StartForm & uProject.StartModule) <> 0 Then
         '--- as long as there are forms
@@ -851,7 +855,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
         ReDim uFound.Items(0 To uDiags.Count) As UcsDiagnostic
         For lIdx = 1 To uDiags.Count
             Select Case uDiags.Items(lIdx).Number
-            Case ucsErrNotDeclared, ucsErrNotVariable, ucsErrReadOnly
+            Case ucsErrNotDeclared, ucsErrNotVariable, ucsErrReadOnly, ucsErrLoopVariable
                 If StrComp(GetFullPath(uProgram.Files(uDiags.Items(lIdx).File)), sFile, vbTextCompare) = 0 Then
                     uFound.Count = uFound.Count + 1
                     uFound.Items(uFound.Count) = uDiags.Items(lIdx)
@@ -882,7 +886,10 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
     Dim sName           As String
     Dim bExplicit       As Boolean
     Dim bDeclare        As Boolean
+    Dim lBefore         As Long
+    Dim lName           As Long
 
+    lBefore = cDeclared.Count
     ParseSource sText, uTree, uDiags
     If uDiags.Count > 0 Then
         Exit Function
@@ -899,7 +906,13 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
         bDeclare = (lNode <> 0)
         If uFound.Items(lIdx).Number <> ucsErrNotDeclared And bDeclare Then
             '--- a name that VB6 does not have there, such as Index of a form
-            bDeclare = pvIsStatementStart(uTree, lToken) And uTree.Tokens(lToken + 1).Kind = ucsTokEqual
+            bDeclare = uTree.Tokens(lToken + 1).Kind = ucsTokEqual And (pvIsStatementStart(uTree, lToken) Or pvIsAfter(uTree, lToken, ucsKwdSet) Or pvIsAfter(uTree, lToken, ucsKwdFor))
+            For lName = 1 To lBefore
+                '--- the declaration did not help
+                If cDeclared.Item(lName) = sFile & "/" & GetNameText(uTree.Tokens(lToken).NameId) Then
+                    bDeclare = False
+                End If
+            Next
         End If
         If bDeclare Then
             bDeclare = pvIsVariable(uProject, uTree, lToken, HasObjects:=HasObjects) And (Not bExplicit Or pvIsReDim(uTree, lToken))
@@ -968,6 +981,7 @@ End Function
 Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal HasObjects As Boolean) As Boolean
     Dim sName           As String
     Dim lIdx            As Long
+    Dim sText           As String
     Dim vElem           As Variant
 
     If uTree.Tokens(lToken).Kind <> ucsTokName Then
@@ -979,6 +993,13 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
             Exit Function
         End If
     Next
+    If LCase$(Left$(sName, 2)) = "vb" Then
+        '--- a constant that is known when the program uses forms
+        GetLibraryText Mid$(STR_FORMS, 5, Len(STR_FORMS) - 8), sText
+        If InStr(1, sText, " " & sName & " = ", vbTextCompare) > 0 Then
+            Exit Function
+        End If
+    End If
     For Each vElem In uProject.Notes
         If InStr(1, vElem, " control " & sName & " is left out", vbTextCompare) > 0 Then
             Exit Function
@@ -1000,7 +1021,7 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
     pvIsVariable = True
     If pvIsStatementStart(uTree, lToken) Then
         pvIsVariable = (uTree.Tokens(lToken + 1).Kind = ucsTokEqual)
-    ElseIf uTree.Tokens(lToken - 1).Kind = ucsTokKeyword And uTree.Tokens(lToken - 1).NameId = ucsKwdCall Then
+    ElseIf pvIsAfter(uTree, lToken, ucsKwdCall) Then
         pvIsVariable = False
     End If
 End Function
@@ -1014,6 +1035,10 @@ Private Function pvIsStatementStart(uTree As UcsSyntaxTree, ByVal lToken As Long
             pvIsStatementStart = (.NameId = ucsKwdThen Or .NameId = ucsKwdElse)
         End Select
     End With
+End Function
+
+Private Function pvIsAfter(uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal lKeyword As Long) As Boolean
+    pvIsAfter = (uTree.Tokens(lToken - 1).Kind = ucsTokKeyword And uTree.Tokens(lToken - 1).NameId = lKeyword)
 End Function
 
 '--- True for each array of the statement

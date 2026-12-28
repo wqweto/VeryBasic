@@ -147,7 +147,7 @@ Private Sub pvCheckTokens(sText As String)
     Next
     If Not bSame Then
         On Error GoTo 0
-        Err.Raise vbObjectError, , "The formatted source is not the same program"
+        Err.Raise vbObjectError, , "The formatted source is not the same program, line " & m_uTree.Tokens(IIf(lIdx > m_uTree.TokenCount, m_uTree.TokenCount, IIf(lIdx > 1, lIdx - 1, 1))).Line
     End If
 End Sub
 
@@ -243,6 +243,10 @@ Private Function pvJoinLines() As String
                     Exit Do
                 End Select
             Loop
+            If lEnd = .TextStart + 1 And lColumn = 0 And Mid$(m_sText, .TextStart, 1) = "_" Then
+                '--- without the space the line would not continue
+                lColumn = 1
+            End If
             If lEnd > .TextStart Then
                 aParts(lIdx) = Space$(lColumn) & Mid$(m_sText, .TextStart, lEnd - .TextStart)
             End If

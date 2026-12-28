@@ -320,6 +320,33 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbYes` | 6 |
 | `vbNo` | 7 |
 
+## Calendars and input methods
+
+| Constant | Value |
+|---|---|
+| `vbIMENoOp` | 0 |
+| `vbIMEModeNoControl` | 0 |
+| `vbIMEOn` | 1 |
+| `vbIMEModeOn` | 1 |
+| `vbIMEOff` | 2 |
+| `vbIMEModeOff` | 2 |
+| `vbIMEDisable` | 3 |
+| `vbIMEModeDisable` | 3 |
+| `vbIMEHiragana` | 4 |
+| `vbIMEModeHiragana` | 4 |
+| `vbIMEKatakanaDbl` | 5 |
+| `vbIMEModeKatakana` | 5 |
+| `vbIMEKatakanaSng` | 6 |
+| `vbIMEModeKatakanaHalf` | 6 |
+| `vbIMEAlphaDbl` | 7 |
+| `vbIMEModeAlphaFull` | 7 |
+| `vbIMEAlphaSng` | 8 |
+| `vbIMEModeAlpha` | 8 |
+| `vbIMEModeHangulFull` | 9 |
+| `vbIMEModeHangul` | 10 |
+| `vbCalGreg` | 0 |
+| `vbCalHijri` | 1 |
+
 ## Files and windows
 
 | Constant | Value |
@@ -331,6 +358,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbVolume` | 8 |
 | `vbDirectory` | 16 |
 | `vbArchive` | 32 |
+| `vbAlias` | 64 |
 | `vbHide` | 0 |
 | `vbNormalFocus` | 1 |
 | `vbMinimizedFocus` | 2 |
@@ -434,3 +462,4 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.MakePicture` | `Function MakePicture(baImage() As Byte) As StdPicture` |
 | `Forms.RunForms` | `Sub RunForms()` |
 | `Forms.TrackHostFocus` | `Sub TrackHostFocus()` |
+| `Forms.GetToolTip` | `Function GetToolTip() As String` |

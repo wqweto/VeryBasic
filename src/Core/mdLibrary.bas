@@ -15,6 +15,19 @@ DefObj A-Z
 '=========================================================================
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+Private Declare Function SetLocalTime Lib "kernel32" (lpSystemTime As SYSTEMTIME) As Long
+Private Declare Function VariantTimeToSystemTime Lib "oleaut32" (ByVal vTime As Double, lpSystemTime As SYSTEMTIME) As Long
+
+Private Type SYSTEMTIME
+    wYear               As Integer
+    wMonth              As Integer
+    wDayOfWeek          As Integer
+    wDay                As Integer
+    wHour               As Integer
+    wMinute             As Integer
+    wSecond             As Integer
+    wMilliseconds       As Integer
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -253,6 +266,17 @@ Private Function pvCheckMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal dblArg As D
     End Select
 End Function
 
+'--- the clock of the computer, only for a user that has the right to change it
+Private Function pvSetClock(ByVal dblMoment As Double) As UcsErrorEnum
+    Dim uTime           As SYSTEMTIME
+
+    If VariantTimeToSystemTime(dblMoment, uTime) = 0 Then
+        pvSetClock = ucsErrInvalidCall
+    ElseIf SetLocalTime(uTime) = 0 Then
+        pvSetClock = ucsErrPermissionDenied
+    End If
+End Function
+
 Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
     With g_uMem
         Select Case eBuiltin
@@ -282,6 +306,10 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
             uResult.Moment = Now
         Case ucsBltSecond
             uResult.Whole = Second(.Dates(lArg \ 2))
+        Case ucsBltLetDate
+            pvCallDate = pvSetClock(Int(.Doubles(lArg \ 2)) + CDbl(Time))
+        Case ucsBltLetTime
+            pvCallDate = pvSetClock(CDbl(Date) + .Doubles(lArg \ 2) - Fix(.Doubles(lArg \ 2)))
         Case ucsBltTime
             uResult.Moment = Time
         Case ucsBltTimer

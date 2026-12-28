@@ -997,7 +997,7 @@ Private Sub pvResolveItems(ByVal lParent As Long)
                     eSink = pvAddSink(lNode, eType)
                 End If
                 If g_eClass = ucsTypNone Then
-                    g_aSymbols(lSymbol).Index = pvAddGlobal(GetNodeName(lNode), IIf(eSink <> 0, eSink, eType))
+                    g_aSymbols(lSymbol).Index = AddProgramVariable(GetNodeName(lNode), IIf(eSink <> 0, eSink, eType))
                 Else
                     g_aSymbols(lSymbol).Index = AddField(g_eClass, g_uTree.Nodes(lNode).NameId, GetNodeName(lNode), IIf(eSink <> 0, eSink, eType), g_aSymbols(lSymbol).IsPublic, pvIsNew(lNode))
                 End If
@@ -1421,7 +1421,7 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
             lCount = lCount + 1
             lParam = g_uTree.Nodes(lParam).NextNode
         Loop
-        bFits = (lCount = lParams + Abs(bElement) And g_uTree.Nodes(lNode).DataType = ucsTypNone)
+        bFits = (lCount = lParams + Abs(bElement))
     End If
     NotePart lNode, 0, Len(sVariable), lVariable
     If lEvent <> 0 Then
@@ -1440,7 +1440,7 @@ Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long, 
     Dim lLeft           As Long
     Dim lRight          As Long
 
-    If g_uTree.Nodes(lFirst).DataType <> g_uTree.Nodes(lSecond).DataType Then
+    If Not pvIsSameType(g_uTree.Nodes(lFirst).DataType, g_uTree.Nodes(lSecond).DataType) Then
         Exit Function
     End If
     lLeft = g_uTree.Nodes(lFirst).FirstChild
@@ -1454,7 +1454,7 @@ Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long, 
         lLeft = g_uTree.Nodes(lLeft).NextNode
     End If
     Do While g_uTree.Nodes(lLeft).Kind = ucsNodParameter And g_uTree.Nodes(lRight).Kind = ucsNodParameter
-        If g_uTree.Nodes(lLeft).DataType <> g_uTree.Nodes(lRight).DataType Then
+        If Not pvIsSameType(g_uTree.Nodes(lLeft).DataType, g_uTree.Nodes(lRight).DataType) Then
             Exit Function
         ElseIf ((g_uTree.Nodes(lLeft).Flags Xor g_uTree.Nodes(lRight).Flags) And (ucsFlgByVal Or ucsFlgOptional Or ucsFlgParamArray)) <> 0 Then
             Exit Function
@@ -1511,17 +1511,6 @@ Private Sub pvCheckNew(ByVal lNode As Long)
     End If
 End Sub
 
-Private Function pvAddGlobal(sName As String, ByVal eType As UcsDataTypeEnum) As Long
-    If g_uOutput.GlobalCount > UBound(g_uOutput.Globals) Then
-        ReDim Preserve g_uOutput.Globals(0 To 2 * g_uOutput.GlobalCount - 1) As UcsVariable
-    End If
-    g_uOutput.Globals(g_uOutput.GlobalCount).Name = sName
-    g_uOutput.Globals(g_uOutput.GlobalCount).File = g_lUnit
-    g_uOutput.Globals(g_uOutput.GlobalCount).DataType = eType
-    pvAddGlobal = g_uOutput.GlobalCount
-    g_uOutput.GlobalCount = g_uOutput.GlobalCount + 1
-End Function
-
 Private Sub pvResolveSignature(ByVal lNode As Long)
     Dim lParam          As Long
     Dim eType           As UcsDataTypeEnum
@@ -1539,7 +1528,8 @@ Private Sub pvResolveSignature(ByVal lNode As Long)
             End If
         End If
         eType = ResolveDeclared(lParam)
-        If (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And (GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr) Then
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And (GetSlot(eType) = ucsTypRec And g_uTree.Nodes(lNode).Kind <> ucsNodDeclare Or GetSlot(eType) = ucsTypArr) Then
+            '--- of a Declare only the calls are not possible, as in VB6
             ReportError ucsErrMustBeByRef, lParam, Param:=GetNodeName(lParam)
         ElseIf GetKind(eType) = ucsKndFixedString Then
             ReportError ucsErrWrongType, lParam, Param:=GetTypeText(ucsTypStr)
@@ -1551,7 +1541,7 @@ Private Sub pvResolveSignature(ByVal lNode As Long)
         ElseIf bOptional And (g_uTree.Nodes(lNode).Flags And (ucsFlgLet Or ucsFlgSet)) = 0 Then
             ReportError ucsErrExpected, lParam, Param:="Optional"
         End If
-        If g_uTree.Nodes(g_uTree.Nodes(lParam).FirstChild).Kind = ucsNodNothing And GetSlot(eType) = ucsTypObj Then
+        If g_uTree.Nodes(g_uTree.Nodes(lParam).FirstChild).Kind = ucsNodNothing And (GetSlot(eType) = ucsTypObj Or eType = ucsTypVar) Then
             '--- the value it has anyway
         ElseIf g_uTree.Nodes(lParam).FirstChild <> 0 And eType <> ucsTypNone Then
             If EvaluateNode(g_uTree.Nodes(lParam).FirstChild, eType, vValue) Then
@@ -1683,7 +1673,7 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
                 sName = pvGetProcedureName(lProcedure) & "." & GetNodeName(lNode)
                 lSymbol = AddSymbol(IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField), g_uTree.Nodes(lNode).NameId, lNode)
                 If g_eClass = ucsTypNone Then
-                    g_aSymbols(lSymbol).Index = pvAddGlobal(sName, eType)
+                    g_aSymbols(lSymbol).Index = AddProgramVariable(sName, eType)
                 Else
                     g_aSymbols(lSymbol).Index = AddField(g_eClass, 0, sName, eType, False, pvIsNew(lNode))
                 End If
@@ -2095,7 +2085,8 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         '--- a type that is not known is already reported
         g_bFailed = g_bFailed Or g_uTree.Nodes(lNode).TypeNode <> 0
     ElseIf GetSlot(eType) = ucsTypRec Then
-        ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypLong)
+        '--- the calls are reported
+        sKinds = sKinds & "-"
     Else
         sKinds = sKinds & GetNativeKind(GetSlot(eType))
         g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
@@ -3179,7 +3170,7 @@ Private Sub pvCompileWith(ByVal lNode As Long)
         Exit Sub
     End If
     lSymbol = AddSymbol(ucsSymLocal, 0, 0)
-    If BindExpression(lExpr) Then
+    If BindObject(lExpr) Then
         eType = g_uTree.Nodes(lExpr).DataType
         bRecord = (GetKind(eType) = ucsKndRecord)
         If Not bRecord And GetSlot(eType) <> ucsTypObj And eType <> ucsTypVar Then

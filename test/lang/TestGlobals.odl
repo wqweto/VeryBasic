@@ -1,0 +1,17 @@
+/* A class whose members are visible without an object, for library-globals.veb. It is StdFont of stdole2.tlb under another
+   name. build\make-typelib.ps1 -Name test\lang\TestGlobals makes TestGlobals.tlb */
+
+[
+    uuid(7C0B7A53-6E0F-4B5C-8F0B-6C2D6F0A9B31),
+    version(1.0),
+    helpstring("VeryBasic Global Test Types")
+]
+library TestGlobals
+{
+    importlib("stdole2.tlb");
+
+    [uuid(0BE35203-8F91-11CE-9DE3-00AA004BB851), appobject]
+    coclass TestFont {
+        [default] dispinterface Font;
+    };
+};

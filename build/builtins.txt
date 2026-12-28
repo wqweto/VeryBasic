@@ -80,6 +80,8 @@ DateSerial      Date    Int,Int,Int
 DateValue       Date    Str
 Day             Int     Date
 Hour            Int     Date
+Let:Date        -       Date
+Let:Time        -       Date
 Minute          Int     Date
 Month           Int     Date
 MonthName       Str     Long,Bool=False
@@ -315,6 +317,30 @@ const vbIgnore 5
 const vbYes 6
 const vbNo 7
 
+group Calendars and input methods
+const vbIMENoOp 0
+const vbIMEModeNoControl 0
+const vbIMEOn 1
+const vbIMEModeOn 1
+const vbIMEOff 2
+const vbIMEModeOff 2
+const vbIMEDisable 3
+const vbIMEModeDisable 3
+const vbIMEHiragana 4
+const vbIMEModeHiragana 4
+const vbIMEKatakanaDbl 5
+const vbIMEModeKatakana 5
+const vbIMEKatakanaSng 6
+const vbIMEModeKatakanaHalf 6
+const vbIMEAlphaDbl 7
+const vbIMEModeAlphaFull 7
+const vbIMEAlphaSng 8
+const vbIMEModeAlpha 8
+const vbIMEModeHangulFull 9
+const vbIMEModeHangul 10
+const vbCalGreg 0
+const vbCalHijri 1
+
 group Files and windows
 const vbNormal 0
 const vbReadOnly 1
@@ -323,6 +349,7 @@ const vbSystem 4
 const vbVolume 8
 const vbDirectory 16
 const vbArchive 32
+const vbAlias 64
 const vbHide 0
 const vbNormalFocus 1
 const vbMinimizedFocus 2

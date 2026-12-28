@@ -914,11 +914,41 @@ Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
     Else
         pvFindLibrarySymbol = AddLibraryFunction(lName, 0, vbNullString)
     End If
+    If pvFindLibrarySymbol = 0 And Not g_aUnits(g_lUnit).IsLibrary Then
+        pvFindLibrarySymbol = pvAddAppObject(lName)
+    End If
     If pvFindLibrarySymbol <> 0 Then
         g_aSymbols(pvFindLibrarySymbol).Unit = 0
         g_aSymbols(pvFindLibrarySymbol).Owner = ucsTypNone
         LinkSymbol pvFindLibrarySymbol
     End If
+End Function
+
+'--- a global variable As New of a class whose object is there without a variable, such as DBEngine
+Private Function pvAddAppObject(ByVal lName As Long) As Long
+    Dim lType           As Long
+    Dim uType           As UcsLibraryType
+
+    lType = FindAppObject(GetNameText(lName))
+    If lType <> 0 Then
+        GetLibraryType lType, uType
+        pvAddAppObject = AddSymbol(ucsSymGlobal, lName, 0)
+        g_aSymbols(pvAddAppObject).DataType = GetExternalType(uType.Name)
+        g_aSymbols(pvAddAppObject).IsNew = True
+        g_aSymbols(pvAddAppObject).Index = AddProgramVariable(uType.Name, g_aSymbols(pvAddAppObject).DataType)
+    End If
+End Function
+
+'--- the number of a new variable outside of procedures
+Public Function AddProgramVariable(sName As String, ByVal eType As UcsDataTypeEnum) As Long
+    If g_uOutput.GlobalCount > UBound(g_uOutput.Globals) Then
+        ReDim Preserve g_uOutput.Globals(0 To 2 * g_uOutput.GlobalCount - 1) As UcsVariable
+    End If
+    g_uOutput.Globals(g_uOutput.GlobalCount).Name = sName
+    g_uOutput.Globals(g_uOutput.GlobalCount).File = g_lUnit
+    g_uOutput.Globals(g_uOutput.GlobalCount).DataType = eType
+    AddProgramVariable = g_uOutput.GlobalCount
+    g_uOutput.GlobalCount = g_uOutput.GlobalCount + 1
 End Function
 
 '--- a constant with a value that is already known

@@ -1,0 +1,21 @@
+Option Explicit
+
+Import Library "TestGlobals.tlb"
+
+Sub Main()
+    Dim oFont           As TestFont
+
+    '--- the class stands for an object that is made when it is used for the first time
+    TestFont.Name = "Arial"
+    Bold = True
+    Console.WriteLine TestFont.Name & " " & Bold & " " & TestGlobals.TestFont.Bold & " " & TestGlobals.Italic
+    '--- names of the program come first
+    Console.WriteLine Size() & " " & (TestGlobals.Size > 0)
+    '--- the variable has an object of its own
+    Set oFont = New TestFont
+    Console.WriteLine oFont.Bold & " " & (oFont Is TestFont)
+End Sub
+
+Private Function Size() As String
+    Size = "own"
+End Function

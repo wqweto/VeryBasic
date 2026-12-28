@@ -82,6 +82,8 @@ Public Enum UcsBuiltinEnum
     ucsBltDateValue
     ucsBltDay
     ucsBltHour
+    ucsBltLetDate
+    ucsBltLetTime
     ucsBltMinute
     ucsBltMonth
     ucsBltMonthName
@@ -278,6 +280,8 @@ Public Sub LoadBuiltins()
     AddBuiltin "DateValue", ucsTypDate, "Str"
     AddBuiltin "Day", ucsTypInt, "Date"
     AddBuiltin "Hour", ucsTypInt, "Date"
+    AddBuiltin "Let:Date", ucsTypNone, "Date"
+    AddBuiltin "Let:Time", ucsTypNone, "Date"
     AddBuiltin "Minute", ucsTypInt, "Date"
     AddBuiltin "Month", ucsTypInt, "Date"
     AddBuiltin "MonthName", ucsTypStr, "Month:Long,Abbreviate:Bool=False"
@@ -495,6 +499,28 @@ Public Sub LoadConstants()
     AddConstant "vbIgnore", ucsTypLong, 5&
     AddConstant "vbYes", ucsTypLong, 6&
     AddConstant "vbNo", ucsTypLong, 7&
+    AddConstant "vbIMENoOp", ucsTypLong, 0&
+    AddConstant "vbIMEModeNoControl", ucsTypLong, 0&
+    AddConstant "vbIMEOn", ucsTypLong, 1&
+    AddConstant "vbIMEModeOn", ucsTypLong, 1&
+    AddConstant "vbIMEOff", ucsTypLong, 2&
+    AddConstant "vbIMEModeOff", ucsTypLong, 2&
+    AddConstant "vbIMEDisable", ucsTypLong, 3&
+    AddConstant "vbIMEModeDisable", ucsTypLong, 3&
+    AddConstant "vbIMEHiragana", ucsTypLong, 4&
+    AddConstant "vbIMEModeHiragana", ucsTypLong, 4&
+    AddConstant "vbIMEKatakanaDbl", ucsTypLong, 5&
+    AddConstant "vbIMEModeKatakana", ucsTypLong, 5&
+    AddConstant "vbIMEKatakanaSng", ucsTypLong, 6&
+    AddConstant "vbIMEModeKatakanaHalf", ucsTypLong, 6&
+    AddConstant "vbIMEAlphaDbl", ucsTypLong, 7&
+    AddConstant "vbIMEModeAlphaFull", ucsTypLong, 7&
+    AddConstant "vbIMEAlphaSng", ucsTypLong, 8&
+    AddConstant "vbIMEModeAlpha", ucsTypLong, 8&
+    AddConstant "vbIMEModeHangulFull", ucsTypLong, 9&
+    AddConstant "vbIMEModeHangul", ucsTypLong, 10&
+    AddConstant "vbCalGreg", ucsTypLong, 0&
+    AddConstant "vbCalHijri", ucsTypLong, 1&
     AddConstant "vbNormal", ucsTypLong, 0&
     AddConstant "vbReadOnly", ucsTypLong, 1&
     AddConstant "vbHidden", ucsTypLong, 2&
@@ -502,6 +528,7 @@ Public Sub LoadConstants()
     AddConstant "vbVolume", ucsTypLong, 8&
     AddConstant "vbDirectory", ucsTypLong, 16&
     AddConstant "vbArchive", ucsTypLong, 32&
+    AddConstant "vbAlias", ucsTypLong, 64&
     AddConstant "vbHide", ucsTypLong, 0&
     AddConstant "vbNormalFocus", ucsTypLong, 1&
     AddConstant "vbMinimizedFocus", ucsTypLong, 2&

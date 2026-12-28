@@ -140,6 +140,8 @@ Private Type UcsTypeLibraryType
     Comp                As ITypeComp
     IsImported          As Boolean
     IsShared            As Boolean
+    HasAppTypes         As Boolean
+    AppTypes            As Collection
 End Type
 
 Private m_aLibraries()              As UcsTypeLibraryType
@@ -336,6 +338,69 @@ Public Function FindTypeByName(sName As String) As Long
         End If
     Next
 End Function
+
+'--- True if a library has objects whose members are visible without the name of the object
+Public Function HasAppObjects() As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lLibraries
+        If m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared And Not HasAppObjects Then
+            If Not m_aLibraries(lIdx).HasAppTypes Then
+                pvLoadAppTypes lIdx
+            End If
+            HasAppObjects = (m_aLibraries(lIdx).AppTypes.Count > 0)
+        End If
+    Next
+End Function
+
+'--- the class of such an object by its own name or by the name of a member, 0 if there is none
+Public Function FindAppObject(sName As String, Optional ByVal IsMember As Boolean) As Long
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+    Dim uMember         As UcsLibraryMember
+
+    If Not HasAppObjects() Then
+        Exit Function
+    End If
+    For lIdx = 1 To m_lLibraries
+        If m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared Then
+            If Not m_aLibraries(lIdx).HasAppTypes Then
+                pvLoadAppTypes lIdx
+            End If
+            For Each vElem In m_aLibraries(lIdx).AppTypes
+                If IsMember Then
+                    If FindLibraryMember(vElem, sName, ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet, uMember) Then
+                        FindAppObject = vElem
+                        Exit Function
+                    End If
+                ElseIf StrComp(m_aTypes(vElem).Name, m_aLibraries(lIdx).Name & "." & sName, vbTextCompare) = 0 Then
+                    FindAppObject = vElem
+                    Exit Function
+                End If
+            Next
+        End If
+    Next
+End Function
+
+Private Sub pvLoadAppTypes(ByVal lLibrary As Long)
+    Dim pLibrary        As ITypeLib
+    Dim cTypes          As Collection
+    Dim lIdx            As Long
+    Dim uAttr           As TYPEATTR
+
+    Set pLibrary = m_aLibraries(lLibrary).Library
+    Set cTypes = New Collection
+    For lIdx = 0 To pLibrary.GetTypeInfoCount - 1
+        If pLibrary.GetTypeInfoType(lIdx) = TKIND_COCLASS Then
+            pvGetAttributes pLibrary.GetTypeInfo(lIdx), uAttr
+            If (uAttr.wTypeFlags And TYPEFLAG_FAPPOBJECT) <> 0 And (uAttr.wTypeFlags And TYPEFLAG_FCANCREATE) <> 0 Then
+                cTypes.Add pvAddType(pLibrary.GetTypeInfo(lIdx))
+            End If
+        End If
+    Next
+    Set m_aLibraries(lLibrary).AppTypes = cTypes
+    m_aLibraries(lLibrary).HasAppTypes = True
+End Sub
 
 '--- the value of an enum or a module. With a name of an enum only that one is searched
 Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sName As String, vValue As Variant) As Boolean
@@ -627,13 +692,16 @@ End Function
 Private Function pvOpenLibrary(sSource As String, sFile As String) As ITypeLib
     Dim pLibrary        As ITypeLib
     Dim sPath           As String
+    Dim aParts()        As String
 
     If StrComp(sSource, STR_COM_TYPES, vbTextCompare) = 0 Then
         '--- a resource of this program
         sPath = String$(LNG_MAX_VALUE, 0)
         sPath = Left$(sPath, GetModuleFileName(0, StrPtr(sPath), Len(sPath)))
     ElseIf Left$(sSource, 1) = "{" Then
-        sPath = pvFindRegistered(sSource, vbNullString)
+        '--- the version can be after the GUID
+        aParts = Split(sSource & "#", "#")
+        sPath = pvFindRegistered(aParts(0), aParts(1), vbNullString)
     ElseIf LCase$(Right$(sSource, 4)) Like ".[a-z][a-z][a-z]" Then
         If LoadTypeLibEx(StrPtr(GetFullPath(CombinePath(sFile, sSource))), REGKIND_NONE, pLibrary) = 0 Then
             Set pvOpenLibrary = pLibrary
@@ -641,7 +709,7 @@ Private Function pvOpenLibrary(sSource As String, sFile As String) As ITypeLib
         End If
         sPath = sSource
     Else
-        sPath = pvFindRegistered(vbNullString, sSource)
+        sPath = pvFindRegistered(vbNullString, vbNullString, sSource)
     End If
     If LenB(sPath) <> 0 Then
         If LoadTypeLibEx(StrPtr(sPath), REGKIND_NONE, pLibrary) = 0 Then
@@ -650,8 +718,8 @@ Private Function pvOpenLibrary(sSource As String, sFile As String) As ITypeLib
     End If
 End Function
 
-'--- the file of the newest version of a library with this GUID or this description
-Private Function pvFindRegistered(sId As String, sTitle As String) As String
+'--- the file of a library with this GUID or this description. Without the wanted version it is the newest one
+Private Function pvFindRegistered(sId As String, sWanted As String, sTitle As String) As String
     Dim hRoot           As LongPtr
     Dim lIndex          As Long
     Dim sKey            As String
@@ -660,17 +728,17 @@ Private Function pvFindRegistered(sId As String, sTitle As String) As String
         Exit Function
     End If
     If LenB(sId) <> 0 Then
-        pvFindRegistered = pvFindVersion(hRoot, sId, vbNullString)
+        pvFindRegistered = pvFindVersion(hRoot, sId, sWanted, vbNullString)
     Else
         Do While pvEnumKey(hRoot, lIndex, sKey) And LenB(pvFindRegistered) = 0
-            pvFindRegistered = pvFindVersion(hRoot, sKey, sTitle)
+            pvFindRegistered = pvFindVersion(hRoot, sKey, vbNullString, sTitle)
             lIndex = lIndex + 1
         Loop
     End If
     Call RegCloseKey(hRoot)
 End Function
 
-Private Function pvFindVersion(ByVal hRoot As LongPtr, sId As String, sTitle As String) As String
+Private Function pvFindVersion(ByVal hRoot As LongPtr, sId As String, sWanted As String, sTitle As String) As String
     Dim hKey            As LongPtr
     Dim lIndex          As Long
     Dim sVersion        As String
@@ -682,8 +750,11 @@ Private Function pvFindVersion(ByVal hRoot As LongPtr, sId As String, sTitle As 
     If RegOpenKeyEx(hRoot, StrPtr(sId), 0, KEY_READ, hKey) <> 0 Then
         Exit Function
     End If
+    If LenB(sWanted) <> 0 Then
+        pvFindVersion = pvFindFile(hKey, sWanted)
+    End If
     dblBest = -1
-    Do While pvEnumKey(hKey, lIndex, sVersion)
+    Do While pvEnumKey(hKey, lIndex, sVersion) And LenB(pvFindVersion) = 0
         lPos = InStr(sVersion, ".")
         If lPos > 0 Then
             '--- both parts are hexadecimal
@@ -1037,22 +1108,21 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             uMember.HasParamArray = True
             lOptional = 1
         End If
+        If uMember.Kind = ucsMbrLet Or uMember.Kind = ucsMbrSet Then
+            '--- the value is not one of the arguments
+            uMember.ParamCount = uMember.ParamCount - 1
+        End If
         For lIdx = 0 To uMember.ParamCount - 1
             If lIdx + 1 < lNames Then
                 uMember.ParamNames(lIdx) = aNames(lIdx + 1)
             End If
             uParam = pvReadParam(uDesc, lIdx)
             uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, uParam.tdesc)
-            If (uParam.wParamFlags And PARAMFLAG_FOPT) = 0 And lIdx < uMember.ParamCount - lOptional Then
+            If (uParam.wParamFlags And PARAMFLAG_FOPT) = 0 And lIdx < uDesc.cParams - lOptional Then
                 uMember.RequiredCount = lIdx + 1
             End If
         Next
         If uMember.Kind = ucsMbrLet Or uMember.Kind = ucsMbrSet Then
-            '--- the value is not one of the arguments
-            uMember.ParamCount = uMember.ParamCount - 1
-            If uMember.RequiredCount > uMember.ParamCount Then
-                uMember.RequiredCount = uMember.ParamCount
-            End If
             uMember.DataType = ucsTypVar
         Else
             uMember.DataType = pvGetDataType(uType.Info, uDesc.elemdescFunc.tdesc, uMember.TypeName)

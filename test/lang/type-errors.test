@@ -10,8 +10,6 @@ type-errors.veb(34,19): error 1013: Unknown type 'Missing'
 type-errors.veb(41,12): error 1032: There is no member 'Y'
 type-errors.veb(42,14): error 1031: Type mismatch, 'Point' expected
 type-errors.veb(43,14): error 1031: Type mismatch, 'Long' expected
-type-errors.veb(44,5): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
-type-errors.veb(44,14): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
 type-errors.veb(45,18): error 1031: Type mismatch, 'Object' expected
 type-errors.veb(46,9): error 1031: Type mismatch, 'Object' expected
 type-errors.veb(47,22): error 1031: Type mismatch, 'Object' expected
@@ -33,7 +31,6 @@ type-errors.veb(63,14): error 1031: Type mismatch, 'Variant' expected
 type-errors.veb(67,10): error 1031: Type mismatch, 'Object' expected
 type-errors.veb(70,5): error 1033: A reference that starts with a dot is outside of With
 type-errors.veb(72,14): error 1035: 'Me' is valid only in a class
-type-errors.veb(73,8): error 1042: An object of class 'Shape' has no value, objects are assigned with Set
 type-errors.veb(73,17): error 1031: Type mismatch, 'Variant' expected
 type-errors.veb(74,18): error 1031: Type mismatch, 'Object' expected
 type-errors.veb(75,15): error 1031: Type mismatch, 'Object' expected

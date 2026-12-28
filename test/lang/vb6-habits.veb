@@ -1,0 +1,90 @@
+Option Explicit
+
+Private Type UcsPair
+    First               As Long
+    Text                As String
+End Type
+
+Private Type UcsState
+    Position            As Long
+    Item                As UcsPair
+End Type
+
+Private Declare Function GetArrayPlace Lib "msvbvm60" Alias "VarPtr" (Table() As Any) As LongPtr
+
+'--- a Declare that is never called can have what VB6 allows there
+Private Declare Function GetMissing Lib "kernel32" Alias "GetVersion" () As UcsPair
+Private Declare Function IsInside Lib "user32" Alias "PtInRect" (ByVal lpRect As LongPtr, ByVal uPair As UcsPair) As Long
+
+Private m_aPairs()      As UcsPair
+Private m_baData()      As Byte
+
+Sub Main()
+    Dim uState          As UcsState
+    Dim aTexts(1 To 3)  As String
+    Dim oOther          As cOther
+    Dim lSum            As Long
+
+    On Error GoTo EH
+    '--- Not of an array
+    Console.WriteLine "empty: " & pvIsEmpty(Not m_aPairs) & " " & ((Not m_baData) = -1) & " " & (Not Not m_aPairs)
+    ReDim m_aPairs(0 To 2) As UcsPair
+    ReDim m_baData(0 To 2) As Byte
+    Console.WriteLine "filled: " & pvIsEmpty(Not m_aPairs) & " " & ((Not m_baData) = -1) & " " & ((Not Not m_aPairs) <> 0)
+    Erase m_aPairs
+    Console.WriteLine "erased: " & pvIsEmpty(Not m_aPairs)
+    '--- a field as the variable of a loop
+    With uState
+        For .Position = 1 To 3
+            lSum = lSum + .Position
+        Next .Position
+        For .Item.First = 1 To 2
+            lSum = lSum + .Item.First
+        Next
+    End With
+    For uState.Position = 1 To 2
+        lSum = lSum + 100
+    Next uState.Position
+    Console.WriteLine "sum: " & lSum
+    pvShow
+    pvShow 5
+    Console.WriteLine "array of texts: " & (GetArrayPlace(aTexts) <> 0)
+    If lSum = 0 Then
+        '--- never, the clock belongs to the user
+        Date = "2001-01-01"
+        Time = "12:00"
+        Call VBA.Err.Raise(5)
+    End If
+    On Error Resume Next
+    Call VBA.Err.Raise(5)
+    Console.WriteLine VBA.Err.Number
+    Err.Raise 6
+    Console.WriteLine "log: " & CBool(VB.App.LogMode()) & " " & Err.Number
+    '--- declarations between Select Case and the first Case
+    Select Case lSum
+        Dim sText       As String
+        Const LNG_SUM   As Long = 209
+    Case LNG_SUM
+        sText = "sum"
+    End Select
+    Console.WriteLine sText
+    '--- a class without a value, a warning when it is compiled
+    Err.Clear
+    oOther = New cOther
+    Console.WriteLine Err.Number
+    Exit Sub
+EH:
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+
+Private Function pvIsEmpty(ByVal lPointer As LongPtr) As Boolean
+    pvIsEmpty = (lPointer = -1)
+End Function
+
+Private Sub pvShow(Optional ByVal Value As Variant = Nothing)
+    Console.WriteLine TypeName(Value) & " " & IsMissing(Value)
+End Sub
+
+Class cOther
+    Public Value As Long
+End Class

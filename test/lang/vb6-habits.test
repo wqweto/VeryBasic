@@ -1,0 +1,13 @@
+args: run vb6-habits.veb
+--- output
+empty: True True 0
+filled: False False True
+erased: True
+sum: 209
+Nothing False
+Integer False
+array of texts: True
+5
+log: True 6
+sum
+91

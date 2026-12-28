@@ -1454,7 +1454,6 @@ Private Sub pvParseSelect(ByVal lBlock As Long)
 
     lStart = m_lToken
     lNode = pvAddNode(ucsNodSelect, lStart)
-    pvAddChild lBlock, lNode
     m_lToken = m_lToken + 1
     If pvExpectKeyword(ucsKwdCase, "Case") Then
         pvAddChild lNode, pvParseExpression(1)
@@ -1477,11 +1476,16 @@ Private Sub pvParseSelect(ByVal lBlock As Long)
             pvParseBlock lBody
         ElseIf pvIsBlockEnd() Then
             Exit Do
+        ElseIf (pvIsKeyword(ucsKwdDim) Or pvIsKeyword(ucsKwdConst)) And m_uTree.Nodes(lNode).LastChild = m_uTree.Nodes(lNode).FirstChild Then
+            '--- declarations before the first Case are as good as before the block
+            pvParseStatement lBlock
+            pvFinishStatement
         ElseIf Not pvSkipSeparator() Then
             pvFail ucsErrExpected, Param:="Case"
             pvFinishStatement
         End If
     Loop
+    pvAddChild lBlock, lNode
     m_uTree.Nodes(lNode).EndToken = m_lToken
     pvExpectEnd ucsKwdSelect, lStart
 End Sub
@@ -1697,7 +1701,7 @@ Private Sub pvParseFor(ByVal lBlock As Long)
     lNode = pvAddNode(ucsNodFor, lStart)
     pvAddChild lBlock, lNode
     m_lToken = m_lToken + 1
-    If pvIsToken(ucsTokName) Then
+    If pvIsToken(ucsTokName) Or pvIsToken(ucsTokDot) Then
         '--- children are the variable, the block, start, end and optionally the step
         pvAddChild lNode, pvParsePath(ucsPthName)
         lBody = pvAddNode(ucsNodBlock, m_lToken)
@@ -1735,8 +1739,12 @@ Private Sub pvParseFor(ByVal lBlock As Long)
     m_uTree.Nodes(lNode).EndToken = m_lToken
     If Not m_bNextPending And Not pvAcceptKeyword(ucsKwdNext) Then
         pvFailNotClosed "Next", lStart
-    ElseIf pvIsToken(ucsTokName) Then
+    ElseIf pvIsToken(ucsTokName) Or pvIsToken(ucsTokDot) Then
         m_bNextPending = False
+        '--- the variable can be a field, only its own name is compared
+        Do While pvIsToken(ucsTokDot) Or m_uTree.Tokens(m_lToken + 1).Kind = ucsTokDot
+            m_lToken = m_lToken + 1
+        Loop
         If m_uTree.Tokens(m_lToken).NameId <> m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId Then
             pvFail ucsErrNextVariable, Param:=GetNameText(m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId)
         End If

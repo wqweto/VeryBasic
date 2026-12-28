@@ -1,0 +1,10 @@
+habits\main.veb created, source files: 3
+fHabits.veb: declared variables: Index, sNames
+one two 2
+2 two 2
+ratio 25 labText inside 1
+controls True
+one True False
+visible True
+hidden False
+exit 0

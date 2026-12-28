@@ -1590,7 +1590,7 @@ Private Class cControlBag
         Dim lpObject        As LongPtr
         Dim oObject         As IUnknown
         Dim lpNull          As LongPtr
-        Dim oResult         As Object
+        Dim vResult         As Variant
 
         Call CopyMemory(uClass, baData(4), LenB(uClass))
         Call CLSIDFromString(StrPtr(STR_CLSID_ARRAY), uArray)
@@ -1613,10 +1613,45 @@ Private Class cControlBag
         If pvReadObject = S_OK Then
             Set oObject = pvTakeObject(lpObject)
             pvReadObject = pvLoadObject(oObject, baData)
-            Set oResult = oObject
+            Set vResult = oObject
             If pvReadObject = S_OK Then
-                pvReadObject = VariantCopy(lpValue, oResult)
+                pvReadObject = pvStoreObject(lpValue, vResult, nType)
             End If
+        End If
+    End Function
+
+    '--- a control can give its own font, which it did not count, so only its values change
+    Private Function pvStoreObject(ByVal lpValue As LongPtr, vValue As Variant, ByVal nType As Integer) As Long
+        Dim lpObject        As LongPtr
+        Dim oObject         As IUnknown
+        Dim lpNull          As LongPtr
+        Dim oFrom           As StdFont
+        Dim oTo             As StdFont
+
+        If nType = vbObject Or nType = vbDataObject Then
+            Call CopyMemory(lpObject, ByVal lpValue + 8, LenB(lpObject))
+            Call CopyMemory(ByVal lpValue + 8, lpNull, LenB(lpNull))
+        End If
+        If lpObject <> 0 Then
+            Call CopyMemory(oObject, lpObject, LenB(lpObject))
+            If TypeOf oObject Is StdFont And TypeOf vValue Is StdFont Then
+                Set oFrom = vValue
+                Set oTo = oObject
+                oTo.Name = oFrom.Name
+                oTo.Size = oFrom.Size
+                oTo.Bold = oFrom.Bold
+                oTo.Italic = oFrom.Italic
+                oTo.Underline = oFrom.Underline
+                oTo.Strikethrough = oFrom.Strikethrough
+                oTo.Weight = oFrom.Weight
+                oTo.Charset = oFrom.Charset
+                Call CopyMemory(ByVal lpValue + 8, lpObject, LenB(lpObject))
+                pvStoreObject = S_OK
+            End If
+            Call CopyMemory(oObject, lpNull, LenB(lpNull))
+        End If
+        If oTo Is Nothing Then
+            pvStoreObject = VariantChangeType(lpValue, vValue, 0, IIf(nType = vbDataObject, vbDataObject, vbObject))
         End If
     End Function
 
@@ -1681,7 +1716,9 @@ Private Class cControlBag
                     IPropertyBag_Read = pvReadObject(baData, pVar)
                 Else
                     Call CopyMemory(nType, ByVal pVar, LenB(nType))
-                    If nType = vbEmpty Or nType = VarType(vElem(1)) Or IsObject(vElem(1)) Then
+                    If IsObject(vElem(1)) Then
+                        IPropertyBag_Read = pvStoreObject(pVar, vElem(1), nType)
+                    ElseIf nType = vbEmpty Or nType = VarType(vElem(1)) Then
                         IPropertyBag_Read = VariantCopy(pVar, vElem(1))
                     Else
                         IPropertyBag_Read = VariantChangeType(pVar, vElem(1), 0, nType)

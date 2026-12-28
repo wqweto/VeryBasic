@@ -1,0 +1,5 @@
+args: run library-globals.veb
+--- output
+Arial True True False
+own True
+False False

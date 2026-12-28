@@ -305,7 +305,12 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
         EmitExpression lLeft, eTarget
         Exit Sub
     Case ucsNodUnary
-        EmitExpression lLeft, eType
+        If GetSlot(g_uTree.Nodes(lLeft).DataType) = ucsTypArr Then
+            EmitAddress lLeft
+            Emit ucsOpcLoadIndPtr
+        Else
+            EmitExpression lLeft, eType
+        End If
         If g_uTree.Nodes(lNode).Operator = ucsOprNot Then
             Emit ucsOpcNotBool + eType
         ElseIf eType = ucsTypDate Then
@@ -1407,7 +1412,12 @@ Private Sub pvEmitDefault(ByVal lParam As Long)
     Else
         Select Case GetSlot(eType)
         Case ucsTypVar
-            Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
+            If g_uTree.Nodes(g_uTree.Nodes(lParam).FirstChild).Kind = ucsNodNothing And g_uTree.Nodes(lParam).FirstChild <> 0 Then
+                Emit ucsOpcPushNothing, , 1
+                EmitConversion ucsTypObj, ucsTypVar
+            Else
+                Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
+            End If
         Case ucsTypObj
             Emit ucsOpcPushNothing, , 1
         Case ucsTypStr

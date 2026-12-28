@@ -126,7 +126,6 @@ Public Enum UcsErrorEnum
     ucsErrReadOnly = 1039
     ucsErrMustBeByRef = 1040
     ucsErrCodeInImport = 1041
-    ucsErrNoDefault = 1042
     ucsErrNotLinked = 1043
     ucsErrNoLibrary = 1044
     ucsErrNoEvents = 1045
@@ -148,6 +147,7 @@ Public Enum UcsErrorEnum
     ucsWrnPointer = 2006
     ucsWrnResource = 2007
     ucsWrnReadOnly = 2008
+    ucsWrnNoDefault = 2009
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -275,8 +275,6 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' must be ByRef"
     Case ucsErrCodeInImport
         GetErrorText = "An imported file cannot have code outside procedures"
-    Case ucsErrNoDefault
-        GetErrorText = "An object of class '%1' has no value, objects are assigned with Set"
     Case ucsErrNotLinked
         GetErrorText = "Cannot link %1"
     Case ucsErrNoEnd
@@ -315,6 +313,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "A LongPtr has 64 bits in an x64 program, too many for %1"
     Case ucsWrnReadOnly
         GetErrorText = "'%1' cannot be assigned, this will be error 438 when the program runs"
+    Case ucsWrnNoDefault
+        GetErrorText = "An object of class '%1' has no value, this will be an error when the program runs. Objects are assigned with Set"
     Case ucsWrnResource
         GetErrorText = "'%1' does nothing here, it belongs in a file for veb res"
     Case Else
