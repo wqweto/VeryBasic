@@ -993,6 +993,14 @@ Public Sub EmitAlign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eBuiltin 
     pvEmitCopies lCopies
 End Sub
 
+'--- LSet of UDTs with different types
+Public Sub EmitCopyBytes(ByVal lTarget As Long, ByVal lExpr As Long, ByVal lSize As Long)
+    pvEmitRecord lTarget
+    pvEmitRecord lExpr
+    EmitConstant lSize, ucsTypLong, ucsTypLong
+    Emit ucsOpcCallBuiltin, ucsBltLetBytes, -3
+End Sub
+
 '--- calls
 
 '--- the result, if there is one, is dropped

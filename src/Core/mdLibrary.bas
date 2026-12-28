@@ -11,6 +11,12 @@ Option Explicit
 DefObj A-Z
 
 '=========================================================================
+' API
+'=========================================================================
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -578,6 +584,8 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             LSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
         Case ucsBltLetRSet
             RSet .Strings(.Longs(lArg) \ 4) = .Strings(lArg + 4)
+        Case ucsBltLetBytes
+            Call CopyMemory(.Longs(lArg), .Longs(lArg + 4), .Longs(lArg + 8))
         Case ucsBltLetMid
             If .Longs(lArg + 8) = &H7FFFFFFF Then
                 Mid$(.Strings(.Longs(lArg) \ 4), .Longs(lArg + 4)) = .Strings(lArg + 12)

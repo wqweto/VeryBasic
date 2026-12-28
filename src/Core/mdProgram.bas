@@ -149,6 +149,7 @@ End Type
 
 '--- IsMissing is set when a Variant without a value is passed for an argument that is left out
 Public Type UcsBuiltinParam
+    Name                As String
     DataType            As UcsDataTypeEnum
     IsOptional          As Boolean
     IsMissing           As Boolean
@@ -279,6 +280,10 @@ Public Sub AddBuiltin(sName As String, ByVal eType As UcsDataTypeEnum, sParams A
         For Each vElem In Split(sParams, ",")
             ReDim Preserve .Params(0 To .ParamCount) As UcsBuiltinParam
             aParts = Split(vElem, "=")
+            If InStr(aParts(0), ":") <> 0 Then
+                .Params(.ParamCount).Name = Left$(aParts(0), InStr(aParts(0), ":") - 1)
+                aParts(0) = Mid$(aParts(0), InStr(aParts(0), ":") + 1)
+            End If
             .Params(.ParamCount).DataType = pvGetParamType(aParts(0))
             If UBound(aParts) > 0 Then
                 .Params(.ParamCount).IsOptional = True

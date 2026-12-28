@@ -1,0 +1,117 @@
+'--- words of VB6 that are names at some places, and forms of statements that it also takes
+
+Private Type Property
+    Start As Long
+    End As Long
+    Next As Long
+End Type
+
+Private Type PART
+    Low As Integer
+    High As Integer
+End Type
+
+Private Type WHOLE
+    Value As Long
+    Rest As Integer
+End Type
+
+Private Type NAMED
+    Text As String
+    Values() As Long
+End Type
+
+Public Class cSame
+    Private Type cSame
+        Size As Long
+    End Type
+
+    Private m_uSame         As cSame
+    Private m_oItem         As Object
+
+    Public Property Get Size() As Long
+        m_uSame.Size = 4
+        Size = m_uSame.Size
+        Exit Function
+        Size = 0
+    End Property
+
+    Public Property Get Item() As Object
+        Set Item = m_oItem
+    End Property
+
+    Public Property Set Item(ByVal oValue As Object)
+        Set m_oItem = oValue
+    End Property
+End Class
+
+Private Function pvSum(ByVal Property As Long, ByVal Step As Long) As Long
+    pvSum = Property + Step
+End Function
+
+Private Function pvCount(baData() As Byte) As String
+    pvCount = UBound(baData) & "," & baData(0)
+End Function
+
+Sub Main()
+    Dim Step%
+    Dim lIdx As Long
+    Dim sText As String
+    Dim uProperty As Property
+    Dim uPart As PART
+    Dim uWhole As WHOLE
+    Dim uFirst As NAMED
+    Dim uSecond As NAMED
+    Dim oSame As Object
+
+10 Rem a line number in front of a remark "
+    Step = 2
+    For lIdx = 1 To 6 Step Step
+        sText = sText & lIdx
+    Next
+    For Step = Step To Step + 3
+        sText = sText & Step
+    Next
+    Console.WriteLine sText & Step & " " & pvSum(Property:=1, Step:=2)
+    uProperty.End = 3
+    uProperty.Next = 4
+    Console.WriteLine uProperty.Start & uProperty.End & uProperty.Next
+    For lIdx = 1 To 4
+        If lIdx = 1 Then
+            Console.WriteLine "one"
+        ElseIf lIdx = 2 Then Console.WriteLine "two": Console.WriteLine "2"
+        ElseIf lIdx = 3 Then Console.WriteLine "three"
+            Console.WriteLine "more"
+        Else Console.WriteLine "else"
+        End If
+    Next
+    '--- bytes of another type
+    uPart.Low = 5
+    uPart.High = 1
+    uWhole.Rest = 9
+    LSet uWhole = uPart
+    Console.WriteLine uWhole.Value & " " & uWhole.Rest
+    uWhole.Value = &H20003
+    LSet uPart = uWhole
+    Console.WriteLine uPart.Low & " " & uPart.High
+    uSecond.Text = "same type"
+    ReDim uSecond.Values(0 To 3) As Long
+    LSet uFirst = uSecond
+    Console.WriteLine uFirst.Text & " " & UBound(uFirst.Values)
+    DoEvents: Console.WriteLine "a"
+DoEvents: Console.WriteLine "b"
+DoEvents: Console.WriteLine "c"
+Randomize: sText = "abc"
+    Console.WriteLine pvCount(StrConv(sText, vbFromUnicode)) & " " & pvCount(sText & "d")
+    Set oSame = New cSame
+    Set oSame.Item = oSame
+    oSame.Item = Nothing
+    Console.WriteLine oSame.Size & " " & (oSame.Item Is Nothing)
+    Console.WriteLine Replace(Expression:="aba", Find:="a", Replace:="c", Count:=1) & " " & StrComp("A", "a", Compare:=vbTextCompare)
+    Console.WriteLine Math.Round(1.6) & VBA.Math.Abs(-3) & Conversion.Hex(17) & VBRUN.vbRed & VBA.Err.Number & " " & (VB.App.EXEName = App.EXEName)
+    On Error Resume Next
+    Err.Raise Number:=5, Description:="named"
+    Console.WriteLine Err.Number & " " & Err.Description
+    VBA.Err.Raise 7
+    Console.WriteLine VBA.Err.Number
+End Sub

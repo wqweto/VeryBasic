@@ -498,6 +498,7 @@ Private Sub pvAddBuiltins()
     pvAddConversion "CDate", ucsTypDate
     pvAddConversion "CStr", ucsTypStr
     pvAddConversion "CVar", ucsTypVar
+    pvAddConversion "CVDate", ucsTypDate
     For lIdx = 1 To GetBuiltinCount()
         sName = GetBuiltinName(lIdx)
         lDot = InStr(sName, ".")
@@ -641,6 +642,10 @@ Private Function pvIsTypeDeclared(ByVal lName As Long) As Boolean
     lSymbol = FindTypeSymbol(lName)
     If lSymbol <> 0 Then
         pvIsTypeDeclared = (g_aSymbols(lSymbol).Unit = g_lUnit)
+        If g_eClass <> ucsTypNone And g_aSymbols(lSymbol).DataType = g_eClass Then
+            '--- a type can have the name of the class around it
+            pvIsTypeDeclared = False
+        End If
     End If
 End Function
 
@@ -2326,6 +2331,10 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     End If
     bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0, ucsBndSet, ucsBndLet))
     eType = g_uTree.Nodes(lTarget).DataType
+    If bTarget And g_uTree.Nodes(lExpr).Kind = ucsNodNothing And eType = ucsTypVar And Not HasAddress(lTarget) Then
+        '--- a member that is found later takes Nothing without Set
+        eFlags = eFlags Or ucsFlgSet
+    End If
     If (eFlags And ucsFlgSet) <> 0 Then
         If Not BindExpression(lExpr) Then
             bTarget = False
@@ -2376,8 +2385,22 @@ End Function
 
 '--- LSet and RSet
 Private Sub pvCompileAlign(ByVal lNode As Long, ByVal lTarget As Long, ByVal lExpr As Long)
+    Dim lSize           As Long
+
     If BindExpression(lTarget) And BindValue(lExpr) Then
-        If GetValueType(lTarget) <> ucsTypStr Then
+        If GetKind(g_uTree.Nodes(lTarget).DataType) = ucsKndRecord And GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndRecord Then
+            If g_uTree.Nodes(lTarget).DataType = g_uTree.Nodes(lExpr).DataType Then
+                EmitAssign lTarget, lExpr, ucsMbrLet
+            ElseIf Not IsPlain(g_uTree.Nodes(lTarget).DataType) Or Not IsPlain(g_uTree.Nodes(lExpr).DataType) Then
+                ReportError ucsErrWrongType, lExpr, Param:=GetTypeTitle(g_uTree.Nodes(lTarget).DataType)
+            Else
+                lSize = g_uOutput.Types(g_uTree.Nodes(lTarget).DataType).Size
+                If lSize > g_uOutput.Types(g_uTree.Nodes(lExpr).DataType).Size Then
+                    lSize = g_uOutput.Types(g_uTree.Nodes(lExpr).DataType).Size
+                End If
+                EmitCopyBytes lTarget, lExpr, lSize
+            End If
+        ElseIf GetValueType(lTarget) <> ucsTypStr Then
             ReportUnsupported lNode
         ElseIf Not HasAddress(lTarget) Then
             ReportError ucsErrNotVariable, lTarget, Param:=GetNodeName(lTarget)
@@ -3113,7 +3136,8 @@ Private Sub pvCompileExit(ByVal lNode As Long)
             End If
         Next
     Case Else
-        If g_aSymbols(g_lProcSymbol).NameId <> 0 And lKeyword = pvGetProcedureKeyword() Then
+        If g_aSymbols(g_lProcSymbol).NameId <> 0 And (lKeyword = pvGetProcedureKeyword() Or (pvGetProcedureKeyword() = ucsKwdProperty And (lKeyword = ucsKwdSub Or lKeyword = ucsKwdFunction))) Then
+            '--- VB6 takes any of them in a property
             Emit ucsOpcRet
             Exit Sub
         End If

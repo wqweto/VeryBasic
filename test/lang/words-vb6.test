@@ -1,0 +1,22 @@
+args: run words-vb6.veb
+--- output
+13523456 3
+034
+one
+two
+2
+three
+more
+else
+65541 9
+3 2
+same type 3
+a
+b
+c
+2,97 7,97
+4 True
+cba 0
+23112550 True
+5 named
+7

@@ -1188,7 +1188,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         g_uTree.Nodes(lBase).NameId = g_lWithName
     End If
     If g_uTree.Nodes(lBase).Kind = ucsNodMember And g_uTree.Nodes(g_uTree.Nodes(lBase).FirstChild).Kind = ucsNodName Then
-        If pvIsRuntimeModule(g_uTree.Nodes(lBase).FirstChild, GetNodeName(lBase)) Then
+        If pvIsRuntimeObject(g_uTree.Nodes(lBase).FirstChild, g_uTree.Nodes(lBase).NameId) Then
+            '--- VBA.Err or VB.App
+            g_uTree.Nodes(lBase).Kind = ucsNodName
+            g_uTree.Nodes(lBase).FirstChild = 0
+        ElseIf pvIsRuntimeModule(g_uTree.Nodes(lBase).FirstChild, GetNodeName(lBase)) Then
             pvBindMember = pvBindQualified(lNode, lCallee, g_uTree.Nodes(lBase).FirstChild, eMode)
             Exit Function
         End If
@@ -1395,6 +1399,36 @@ Private Function pvIsRuntimeModule(ByVal lBase As Long, sName As String) As Bool
     End If
 End Function
 
+Private Function pvIsRuntimeObject(ByVal lBase As Long, ByVal lName As Long) As Boolean
+    Dim lSymbol         As Long
+
+    If InStr(STR_RUNTIME_LIBRARIES, " " & LCase$(GetNodeName(lBase)) & " ") <> 0 Then
+        lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
+        If lSymbol <> 0 Then
+            If g_aSymbols(lSymbol).Kind <> ucsSymUnit Then
+                Exit Function
+            End If
+        End If
+        lSymbol = FindSymbol(lName, 0)
+        If lSymbol <> 0 Then
+            pvIsRuntimeObject = (g_aSymbols(lSymbol).Kind = ucsSymModule Or g_aSymbols(lSymbol).Kind = ucsSymUnit)
+        End If
+    End If
+End Function
+
+'--- a name of VB6, built in or from the libraries
+Private Function pvFindRuntimeName(ByVal lName As Long) As Long
+    pvFindRuntimeName = FindDeclared(lName, 0, ucsTypNone)
+    If pvFindRuntimeName = 0 Then
+        pvFindRuntimeName = FindSymbol(lName, 0)
+        If pvFindRuntimeName <> 0 Then
+            If Not g_aUnits(g_aSymbols(pvFindRuntimeName).Unit).IsLibrary Then
+                pvFindRuntimeName = 0
+            End If
+        End If
+    End If
+End Function
+
 '--- the name before the dot is not a variable: an enum, or VBA or VB in front of a built-in name
 Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByVal lBase As Long, ByVal eMode As UcsBindEnum) As Boolean
     Dim lType           As Long
@@ -1415,8 +1449,13 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         If g_aSymbols(lType).Kind = ucsSymEnum Then
             lSymbol = FindEnumMember(lType, g_uTree.Nodes(lCallee).NameId)
         End If
-    ElseIf LCase$(GetNodeName(lBase)) = "vba" Or LCase$(GetNodeName(lBase)) = "vb" Then
-        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
+    ElseIf InStr(STR_RUNTIME_LIBRARIES & STR_RUNTIME_MODULES, " " & LCase$(GetNodeName(lBase)) & " ") <> 0 Then
+        lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
+        If lSymbol <> 0 Then
+            '--- the name alone is enough from here on
+            g_uTree.Nodes(lCallee).Kind = ucsNodName
+            g_uTree.Nodes(lCallee).FirstChild = 0
+        End If
     Else
         ReportError ucsErrNotDeclared, lBase, Param:=GetNodeName(lBase)
         Exit Function
@@ -1461,7 +1500,7 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
     End If
     If lSymbol = 0 And LCase$(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)) = "vb" Then
         '--- VB.LoadPicture is built in, the other names of VB are in the library
-        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
+        lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
     End If
     If lSymbol = 0 Then
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
@@ -1748,7 +1787,7 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
         If Not BindArgument Then
             ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
         End If
-    ElseIf GetSlot(eType) = ucsTypArr And GetSlot(eArg) <> ucsTypArr And (eArg <> ucsTypVar Or IsPassedByRef(lArg)) Then
+    ElseIf GetSlot(eType) = ucsTypArr And GetSlot(eArg) <> ucsTypArr And (eArg <> ucsTypVar Or IsPassedByRef(lArg)) And Not (GetElement(eType) = ucsTypByte And eArg = ucsTypStr And Not IsPassedByRef(lArg)) Then
         ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
         BindArgument = False
     Else
@@ -1844,6 +1883,9 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     If lNode = lCallee Then
         lCallee = WrapNode(lNode, ucsNodCall)
     End If
+    If Not pvPlaceNamed(lCallee, uBuiltin) Then
+        Exit Function
+    End If
     lArg = g_uTree.Nodes(lCallee).NextNode
     g_uTree.Nodes(lNode).Access = ucsAccBuiltin
     g_uTree.Nodes(lNode).Index = eBuiltin
@@ -1937,6 +1979,60 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
 End Function
 
 '--- a function without parameters, the arguments are for its result
+'--- the arguments with names go to their places, with omitted ones between them
+Private Function pvPlaceNamed(ByVal lCallee As Long, uBuiltin As UcsBuiltinType) As Boolean
+    Dim lArg            As Long
+    Dim lLast           As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim aArgs()         As Long
+    Dim lLastArg        As Long
+
+    pvPlaceNamed = True
+    lLast = lCallee
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    Do While lArg <> 0
+        If g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+            Exit Do
+        End If
+        lCount = lCount + 1
+        lLast = lArg
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    If lArg = 0 Then
+        Exit Function
+    End If
+    ReDim aArgs(0 To uBuiltin.ParamCount) As Long
+    Do While lArg <> 0
+        For lIdx = lCount To uBuiltin.ParamCount - 1
+            If StrComp(uBuiltin.Params(lIdx).Name, GetNodeName(lArg), vbTextCompare) = 0 And g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+                Exit For
+            End If
+        Next
+        If lIdx >= uBuiltin.ParamCount Then
+            ReportError ucsErrNoSuchArgument, lArg, Param:=GetNodeName(lArg)
+            pvPlaceNamed = False
+            Exit Function
+        End If
+        aArgs(lIdx) = g_uTree.Nodes(lArg).FirstChild
+        lArg = g_uTree.Nodes(lArg).NextNode
+    Loop
+    For lIdx = uBuiltin.ParamCount - 1 To lCount Step -1
+        If aArgs(lIdx) <> 0 Then
+            Exit For
+        End If
+    Next
+    lLastArg = lIdx
+    For lIdx = lCount To lLastArg
+        If aArgs(lIdx) = 0 Then
+            aArgs(lIdx) = AddNode(ucsNodOmitted, lCallee)
+        End If
+        g_uTree.Nodes(lLast).NextNode = aArgs(lIdx)
+        lLast = aArgs(lIdx)
+    Next
+    g_uTree.Nodes(lLast).NextNode = 0
+End Function
+
 Private Function pvBindBuiltinIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal eBuiltin As UcsBuiltinEnum, ByVal eMode As UcsBindEnum) As Boolean
     If pvBindBuiltin(lCallee, lCallee, eBuiltin, ucsBndValue) Then
         pvBindBuiltinIndex = pvBindIndex(lNode, lCallee, eMode)

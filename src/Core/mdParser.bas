@@ -514,9 +514,11 @@ Private Sub pvParseMembers(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnu
         pvFail ucsErrExpected, Param:="name"
     End If
     pvFinishStatement
-    Do While Not pvIsKeyword(ucsKwdEnd) And Not pvIsToken(ucsTokEndOfFile)
+    Do While Not pvIsToken(ucsTokEndOfFile)
         If Not pvSkipSeparator() Then
-            If pvIsKeyword(ucsKwdPublic) Or pvIsKeyword(ucsKwdPrivate) Or pvIsKeyword(ucsKwdSub) Or pvIsKeyword(ucsKwdFunction) Then
+            If m_uTree.Tokens(m_lToken + 1).Kind = ucsTokKeyword And m_uTree.Tokens(m_lToken + 1).NameId = ucsKwdAs Then
+                '--- a field can have any name
+            ElseIf pvIsKeyword(ucsKwdEnd) Or pvIsKeyword(ucsKwdPublic) Or pvIsKeyword(ucsKwdPrivate) Or pvIsKeyword(ucsKwdSub) Or pvIsKeyword(ucsKwdFunction) Then
                 Exit Do
             End If
             lMember = pvParseTypedName(IIf(eKind = ucsNodType, ucsNodField, ucsNodConstant), eFlags)
@@ -797,7 +799,8 @@ Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
         End If
     End If
     If pvIsToken(ucsTokName) Then
-        If m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokColon Then
+        If m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokColon Or pvIsWord("doevents") Or pvIsWord("randomize") Then
+            '--- VB6 calls these two
             Exit Function
         End If
     ElseIf Not pvIsLineNumber() Then
@@ -1229,10 +1232,10 @@ Private Function pvIsDrawing(ByVal lNode As Long) As Boolean
     End If
     Select Case LCase$(GetNameText(m_uTree.Nodes(lNode).NameId))
     Case "line", "pset", "circle", "scale"
-        If pvIsKeyword(ucsKwdStep) Then
+        If pvIsWord("step") Then
             pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen)
         ElseIf pvIsToken(ucsTokMinus) Then
-            pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen)
+            pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen Or (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokName And m_uTree.Tokens(m_lToken + 1).NameId = ucsKwdStep))
         ElseIf pvIsToken(ucsTokOpenParen) Then
             lToken = m_lToken
             Do While m_uTree.Tokens(lToken).Kind > ucsTokColon And Not pvIsDrawing
@@ -1318,7 +1321,7 @@ End Function
 
 '--- True with Step in front
 Private Function pvParsePoint(ByVal lCall As Long) As Boolean
-    pvParsePoint = pvAcceptKeyword(ucsKwdStep)
+    pvParsePoint = pvAcceptWord("step")
     If pvExpectToken(ucsTokOpenParen, "(") Then
         pvAddChild lCall, pvParseExpression(1)
         If pvExpectToken(ucsTokComma, ",") Then
@@ -1590,7 +1593,10 @@ Private Sub pvParseIf(ByVal lBlock As Long)
         Exit Sub
     End If
     Do
-        pvFinishStatement
+        If m_bFailed Or pvIsStatementEnd() Then
+            pvFinishStatement
+        End If
+        '--- a statement can follow on the line of ElseIf or Else too
         pvParseBranchBlock lBranch
         If pvIsKeyword(ucsKwdElseIf) Then
             lBranch = pvParseBranch(lNode)

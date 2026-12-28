@@ -110,6 +110,8 @@ Private m_aModuleNames()            As Long
 Private m_aTypeNames()              As Long
 Private m_aLocalNames()             As Long
 Private m_aLinked()                 As Long
+Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
+
 Private m_lLinked                   As Long
 Private m_aTypeData()               As UcsTypeDataType
 
@@ -533,6 +535,29 @@ Public Function HasText(ByVal eType As UcsDataTypeEnum) As Boolean
     End Select
 End Function
 
+'--- only numbers and texts with a fixed length, which can be copied as bytes
+Public Function IsPlain(ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lIdx            As Long
+
+    Select Case GetKind(eType)
+    Case ucsKndNone
+        IsPlain = (eType <> ucsTypStr And eType <> ucsTypVar And eType <> ucsTypObj)
+    Case ucsKndFixedString
+        IsPlain = True
+    Case ucsKndRecord
+        IsPlain = True
+        For lIdx = 1 To g_uOutput.Types(eType).FieldCount
+            If Not IsPlain(g_uOutput.Types(eType).Fields(lIdx).DataType) Then
+                IsPlain = False
+            End If
+        Next
+    Case ucsKndArray
+        If g_uOutput.Types(eType).DimCount > 0 Then
+            IsPlain = IsPlain(GetElement(eType))
+        End If
+    End Select
+End Function
+
 Public Function AddType(ByVal eKind As UcsTypeKindEnum, sName As String) As UcsDataTypeEnum
     AddType = LNG_TYPE_FIRST + g_uOutput.TypeCount
     If AddType > UBound(g_uOutput.Types) Then
@@ -691,11 +716,11 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
             If g_aSymbols(lSymbol).Unit = Unit And (g_aSymbols(lSymbol).IsPublic Or Unit = g_lUnit) Then
                 lRank = 1
             End If
-        ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
-            lRank = 3
         ElseIf g_eClass <> ucsTypNone And g_aSymbols(lSymbol).Owner = g_eClass Then
-            '--- in another part of the class
-            lRank = 3
+            '--- also in another part of the class
+            lRank = 5
+        ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
+            lRank = IIf(g_aSymbols(lSymbol).Owner = ucsTypNone, 4, 3)
         ElseIf g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared Then
             '--- the library comes after the files of the program
             lRank = IIf(g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary, 1, 2)
@@ -765,11 +790,22 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))
             End If
         End If
-        If ResolveType = ucsTypNone And (lPrefix = 0 Or InStr(" vba vb ", " " & LCase$(GetNameText(lPrefix)) & " ") <> 0) Then
+        If ResolveType = ucsTypNone And lPrefix <> 0 Then
+            If InStr(STR_RUNTIME_LIBRARIES, " " & LCase$(GetNameText(lPrefix)) & " ") <> 0 Then
+                '--- the rest is in a library that is imported
+                lSymbol = FindTypeSymbol(g_uTree.Nodes(lNode).NameId)
+                If lSymbol <> 0 Then
+                    If g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
+                        ResolveType = g_aSymbols(lSymbol).DataType
+                    End If
+                End If
+            End If
+        End If
+        If ResolveType = ucsTypNone And (lPrefix = 0 Or InStr(STR_RUNTIME_LIBRARIES, " " & LCase$(GetNameText(lPrefix)) & " ") <> 0) Then
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
-            Case "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
+            Case "applicationstartconstants", "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "logeventtypeconstants", "logmodeconstants", "varianttypeconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
                 ResolveType = ucsTypLong
             End Select
         End If

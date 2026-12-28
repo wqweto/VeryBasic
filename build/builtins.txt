@@ -6,6 +6,7 @@
 #                Ref is the address of a variable, Arr takes all remaining arguments as an array of Variant
 #   A name that starts with Let: assigns a property, one that starts with File: is used by a statement
 # Constants:   const  name  value
+# Arguments:   names  function  name of each parameter, for arguments with :=
 
 group Strings
 Asc             Int     Str
@@ -29,6 +30,7 @@ Left            Str     Str,Long
 LeftB           Str     Str,Long
 Len             Long    Str
 LenB            Long    Str
+Let:Bytes       -       Ref,Ref,Long
 Let:LSet        -       Ref,Str
 Let:Mid         -       Ref,Long,Long=2147483647,Str
 Let:MidB        -       Ref,Long,Long=2147483647,Str
@@ -363,3 +365,53 @@ const vbLogThreadID 32
 const vbLogEventTypeError 1
 const vbLogEventTypeWarning 2
 const vbLogEventTypeInformation 4
+
+# Names of arguments
+
+names Err.Raise Number Source Description HelpFile HelpContext
+names MsgBox Prompt Buttons Title HelpFile Context
+names InputBox Prompt Title Default XPos YPos
+names Replace Expression Find Replace Start Count Compare
+names Split Expression Delimiter Limit Compare
+names Join SourceArray Delimiter
+names Filter SourceArray Match Include Compare
+names InStrRev StringCheck StringMatch Start Compare
+names StrComp String1 String2 Compare
+names StrConv String Conversion LocaleID
+names Format Expression Format FirstDayOfWeek FirstWeekOfYear
+names FormatNumber Expression NumDigitsAfterDecimal IncludeLeadingDigit UseParensForNegativeNumbers GroupDigits
+names FormatPercent Expression NumDigitsAfterDecimal IncludeLeadingDigit UseParensForNegativeNumbers GroupDigits
+names FormatCurrency Expression NumDigitsAfterDecimal IncludeLeadingDigit UseParensForNegativeNumbers GroupDigits
+names FormatDateTime Expression NamedFormat
+names DateAdd Interval Number Date
+names DateDiff Interval Date1 Date2 FirstDayOfWeek FirstWeekOfYear
+names DatePart Interval Date FirstDayOfWeek FirstWeekOfYear
+names DateSerial Year Month Day
+names TimeSerial Hour Minute Second
+names Round Number NumDigitsAfterDecimal
+names Weekday Date FirstDayOfWeek
+names MonthName Month Abbreviate
+names WeekdayName Weekday Abbreviate FirstDayOfWeek
+names Shell PathName WindowStyle
+names GetSetting AppName Section Key Default
+names SaveSetting AppName Section Key Setting
+names DeleteSetting AppName Section Key
+names CreateObject Class ServerName
+names GetObject PathName Class
+names Dir PathName Attributes
+names FileCopy Source Destination
+names SetAttr PathName Attributes
+names Kill PathName
+names MkDir Path
+names RmDir Path
+names RGB Red Green Blue
+names SendKeys String Wait
+names AppActivate Title Wait
+names IIf Expression TruePart FalsePart
+names Space Number
+names String Number Character
+names Left String Length
+names Right String Length
+names Mid String Start Length
+names LoadPicture FileName Size ColorDepth X Y
+names SavePicture Picture FileName

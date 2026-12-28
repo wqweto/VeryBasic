@@ -226,7 +226,7 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
             pvScanFileNumber uTree.Tokens(uTree.TokenCount)
         Else
             pvScanToken uTree.Tokens(uTree.TokenCount), uDiags
-            pvCheckObject uTree
+            pvCheckKeyword uTree
         End If
         If pvIsRemark(uTree) Then
             pvSkipLine
@@ -243,12 +243,22 @@ Private Function pvIsRemark(uTree As UcsSyntaxTree) As Boolean
     If uTree.Tokens(uTree.TokenCount).NameId <> m_lRemName Or uTree.Tokens(uTree.TokenCount).IsBracketed Then
         Exit Function
     End If
+    pvIsRemark = True
     If uTree.TokenCount > 1 Then
-        If uTree.Tokens(uTree.TokenCount - 1).Kind > ucsTokColon Then
-            Exit Function
+        If uTree.Tokens(uTree.TokenCount - 1).Kind = ucsTokLiteral Then
+            '--- only behind the number of a line
+            pvIsRemark = pvIsLineStart(uTree, uTree.TokenCount - 1)
+        ElseIf uTree.Tokens(uTree.TokenCount - 1).Kind > ucsTokColon Then
+            pvIsRemark = False
         End If
     End If
-    pvIsRemark = True
+End Function
+
+Private Function pvIsLineStart(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    pvIsLineStart = True
+    If lToken > 1 Then
+        pvIsLineStart = (uTree.Tokens(lToken - 1).Kind = ucsTokEndOfLine)
+    End If
 End Function
 
 Private Sub pvSkipSpace()
@@ -385,19 +395,82 @@ Private Function pvIsFileNumber(uTree As UcsSyntaxTree) As Boolean
     End Select
 End Function
 
-'--- Object is a type only behind As, otherwise it can be the name of a variable
-Private Sub pvCheckObject(uTree As UcsSyntaxTree)
+'--- some words have a meaning only at one place, anywhere else they can be the name of a variable
+Private Sub pvCheckKeyword(uTree As UcsSyntaxTree)
     Dim lToken          As Long
+    Dim eBefore         As UcsKeywordEnum
+    Dim bKeyword        As Boolean
 
     lToken = uTree.TokenCount
-    If uTree.Tokens(lToken).Kind = ucsTokKeyword And uTree.Tokens(lToken).NameId = ucsKwdObject And lToken > 1 Then
-        If uTree.Tokens(lToken - 1).Kind <> ucsTokKeyword Then
-            uTree.Tokens(lToken).Kind = ucsTokName
-        ElseIf uTree.Tokens(lToken - 1).NameId <> ucsKwdAs And uTree.Tokens(lToken - 1).NameId <> ucsKwdIs Then
-            uTree.Tokens(lToken).Kind = ucsTokName
+    If uTree.Tokens(lToken).Kind <> ucsTokKeyword Then
+        Exit Sub
+    ElseIf lToken > 1 Then
+        If uTree.Tokens(lToken - 1).Kind = ucsTokKeyword Then
+            eBefore = uTree.Tokens(lToken - 1).NameId
         End If
     End If
+    Select Case uTree.Tokens(lToken).NameId
+    Case ucsKwdObject
+        '--- As Object, TypeOf x Is Object
+        bKeyword = (eBefore = ucsKwdAs Or eBefore = ucsKwdIs)
+    Case ucsKwdStep
+        bKeyword = pvIsStep(uTree, lToken)
+    Case ucsKwdProperty
+        Select Case eBefore
+        Case ucsKwdPublic, ucsKwdPrivate, ucsKwdFriend, ucsKwdStatic, ucsKwdEnd, ucsKwdExit
+            bKeyword = True
+        Case Else
+            If lToken = 1 Then
+                bKeyword = True
+            Else
+                bKeyword = (uTree.Tokens(lToken - 1).Kind <= ucsTokColon)
+            End If
+        End Select
+    Case Else
+        bKeyword = True
+    End Select
+    If Not bKeyword Then
+        uTree.Tokens(lToken).Kind = ucsTokName
+    End If
 End Sub
+
+'--- in a For, after To and an operand
+Private Function pvIsStep(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    Dim bTo             As Boolean
+
+    If lToken < 5 Then
+        Exit Function
+    End If
+    Select Case uTree.Tokens(lToken - 1).Kind
+    Case ucsTokName, ucsTokLiteral, ucsTokCloseParen
+        lToken = lToken - 1
+    Case ucsTokKeyword
+        Select Case uTree.Tokens(lToken - 1).NameId
+        Case ucsKwdTrue, ucsKwdFalse
+            lToken = lToken - 1
+        Case Else
+            Exit Function
+        End Select
+    Case Else
+        Exit Function
+    End Select
+    Do While lToken > 0
+        If uTree.Tokens(lToken).Kind <= ucsTokColon Then
+            Exit Do
+        ElseIf uTree.Tokens(lToken).Kind = ucsTokKeyword Then
+            Select Case uTree.Tokens(lToken).NameId
+            Case ucsKwdTo
+                bTo = True
+            Case ucsKwdStep
+                Exit Do
+            Case ucsKwdFor
+                pvIsStep = bTo
+                Exit Do
+            End Select
+        End If
+        lToken = lToken - 1
+    Loop
+End Function
 
 Private Function pvIsFileWord(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
     If uTree.Tokens(lToken).IsBracketed Then
@@ -764,7 +837,7 @@ Private Function pvIsNameStart(ByVal lChar As Long) As Boolean
     Select Case lChar
     Case 65 To 90, 97 To 122
         pvIsNameStart = True
-    Case Is < 0, Is > 191
+    Case Is < 0, 128 To 159, Is > 160
         pvIsNameStart = True
     End Select
 End Function

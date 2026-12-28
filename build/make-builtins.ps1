@@ -40,6 +40,15 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
         $aConstants += "    AddConstant `"$sName`", ucsTyp$sType, $sValue"
         continue
     }
+    if ($sText -match '^names (\S+) (.+)$') {
+        # for arguments with names; the types of the parameters are already known
+        $oFunction = $aFunctions | Where-Object Name -ceq $Matches[1]
+        $aNames = $Matches[2] -split '\s+'
+        $aItems = $oFunction.Params.Split(',')
+        if ($aNames.Count -ne $aItems.Count) { throw "$Table($lLine): Expected: $($aItems.Count) names" }
+        $oFunction.Params = @(for ($lIdx = 0; $lIdx -lt $aItems.Count; $lIdx++) { "$($aNames[$lIdx]):$($aItems[$lIdx])" }) -join ','
+        continue
+    }
     $aParts = $sText -split '\s+', 3
     if ($aParts.Count -ne 3) { throw "$Table($lLine): Expected: name result parameters" }
     if (-not $bHeader) { $aDoc += '| Function | Result | Parameters |', '|---|---|---|'; $bHeader = $true }
