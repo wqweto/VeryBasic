@@ -41,8 +41,19 @@ Public Enum UcsOperatorEnum
 End Enum
 
 '=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Public g_bX64                       As Boolean
+
+'=========================================================================
 ' Functions
 '=========================================================================
+
+'--- a LongPtr is the same as a Long in an x86 program
+Public Function GetPointerType() As UcsDataTypeEnum
+    GetPointerType = IIf(g_bX64, ucsTypPtr, ucsTypLong)
+End Function
 
 Public Function GetTypeText(ByVal eType As UcsDataTypeEnum) As String
     Select Case eType
@@ -75,7 +86,7 @@ End Function
 
 Public Function IsNumericType(ByVal eType As UcsDataTypeEnum) As Boolean
     Select Case eType
-    Case ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur
+    Case ucsTypByte, ucsTypInt, ucsTypLong, ucsTypPtr, ucsTypSng, ucsTypDbl, ucsTypCur
         IsNumericType = True
     End Select
 End Function
@@ -125,7 +136,7 @@ End Sub
 Public Function GetUnaryType(ByVal eOperator As UcsOperatorEnum, ByVal eOperand As UcsDataTypeEnum) As UcsDataTypeEnum
     If eOperator = ucsOprNot Then
         Select Case eOperand
-        Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypVar
+        Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypPtr, ucsTypVar
             GetUnaryType = eOperand
         Case Else
             GetUnaryType = ucsTypLong
@@ -174,7 +185,7 @@ Private Function pvGetArithmeticType(ByVal eOperator As UcsOperatorEnum, ByVal e
         pvGetArithmeticType = ucsTypDbl
     ElseIf eLeft = ucsTypSng Or eRight = ucsTypSng Then
         pvGetArithmeticType = ucsTypSng
-        If eLeft = ucsTypLong Or eRight = ucsTypLong Then
+        If eLeft = ucsTypLong Or eRight = ucsTypLong Or eLeft = ucsTypPtr Or eRight = ucsTypPtr Then
             pvGetArithmeticType = ucsTypDbl
         End If
     Else
@@ -205,6 +216,8 @@ Private Function pvGetWholeType(ByVal eLeft As UcsDataTypeEnum, ByVal eRight As 
         pvGetWholeType = ucsTypByte
     ElseIf eLeft <= ucsTypInt And eRight <= ucsTypInt Then
         pvGetWholeType = ucsTypInt
+    ElseIf eLeft = ucsTypPtr Or eRight = ucsTypPtr Then
+        pvGetWholeType = ucsTypPtr
     Else
         pvGetWholeType = ucsTypLong
     End If

@@ -24,5 +24,6 @@ build --windowed is for a program without a console, --dll for an ActiveX DLL,
 --cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the
 C code in a file. --unchecked leaves out the checks for the range of a Long and
 for the indexes of arrays in machine code
+check --x64 finds where a LongPtr goes to a variable that is too small for it
 debug --window opens the IDE at the first statement, with --inline the program
 uses the same console as the debugger

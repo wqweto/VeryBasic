@@ -73,7 +73,7 @@ End Sub
 
 Private Function pvHandleKey(oMain As fMain, uMsg As MSG) As Boolean
     If uMsg.Message = WM_KEYDOWN Or uMsg.Message = WM_SYSKEYDOWN Then
-        pvHandleKey = oMain.HandleKey(uMsg.wParam, IIf(GetKeyState(vbKeyShift) < 0, vbShiftMask, 0) Or IIf(GetKeyState(vbKeyControl) < 0, vbCtrlMask, 0) Or IIf(GetKeyState(vbKeyMenu) < 0, vbAltMask, 0))
+        pvHandleKey = oMain.HandleKey(CLng(uMsg.wParam), IIf(GetKeyState(vbKeyShift) < 0, vbShiftMask, 0) Or IIf(GetKeyState(vbKeyControl) < 0, vbCtrlMask, 0) Or IIf(GetKeyState(vbKeyMenu) < 0, vbAltMask, 0))
     End If
 End Function
 

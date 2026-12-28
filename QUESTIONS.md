@@ -41,3 +41,11 @@ The IDE of phase 2 has no visual form designer. Imported and new forms are chang
 **Now:** the stubs of VB6 remain the default, because `msvbvm60.dll` is a part of every Windows. I would change this when an x64 runtime exists, which cannot use that DLL.
 
 **Answer:**
+
+## 6. What x64 programs have to do
+
+The rest of N5 changes most of the source of the VM, see "N5 has started" in `PLAN.md`. Half of that work would be enough for programs that stay in the first 2 GB of memory, but then x64 DLL files for Office are not possible.
+
+**Now:** real 64-bit addresses, so EXE and DLL files both work, and `Long` stays 32 bits as in VBA. Only `veb check --x64` is ready.
+
+**Answer:**

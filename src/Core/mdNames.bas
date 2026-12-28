@@ -177,8 +177,7 @@ Public Function GetKeywordType(ByVal eKeyword As UcsKeywordEnum) As UcsDataTypeE
     Case ucsKwdString
         GetKeywordType = ucsTypStr
     Case ucsKwdLongPtr
-        '--- programs are compiled for x86 until phase 3
-        GetKeywordType = ucsTypLong
+        GetKeywordType = GetPointerType()
     Case ucsKwdObject
         GetKeywordType = ucsTypObj
     Case ucsKwdVariant

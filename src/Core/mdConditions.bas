@@ -56,7 +56,7 @@ Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics, ByV
     ReDim m_aConstants(1 To 16) As UcsConditionConstant
     m_lConstants = 0
     pvAddConstant InternName("Win32"), -1
-    pvAddConstant InternName("Win64"), 0
+    pvAddConstant InternName("Win64"), CLng(g_bX64)
     pvAddConstant InternName("VBA7"), -1
     pvAddConstant InternName("VeryBasic"), -1
     pvFilterTokens lFirst

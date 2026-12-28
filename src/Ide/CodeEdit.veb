@@ -268,15 +268,15 @@ Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wPa
     End If
 End Function
 
-Private Function pvGetLow(ByVal lValue As Long) As Long
-    pvGetLow = lValue And &HFFFF&
+Private Function pvGetLow(ByVal lValue As LongPtr) As Long
+    pvGetLow = CLng(lValue And &HFFFF&)
     If pvGetLow >= &H8000& Then
         pvGetLow = pvGetLow - &H10000
     End If
 End Function
 
-Private Function pvGetHigh(ByVal lValue As Long) As Long
-    pvGetHigh = (lValue And &HFFFF0000) \ &H10000
+Private Function pvGetHigh(ByVal lValue As LongPtr) As Long
+    pvGetHigh = pvGetLow((lValue And &HFFFF0000) \ &H10000)
 End Function
 
 Private Function pvIsDown(ByVal lKey As Long) As Boolean
@@ -1936,8 +1936,8 @@ Public Class CodeEdit
         Case WM_ERASEBKGND
             lResult = 1
         Case WM_SIZE
-            m_lWidth = lParam And &HFFFF&
-            m_lHeight = (lParam \ &H10000) And &HFFFF&
+            m_lWidth = CLng(lParam And &HFFFF&)
+            m_lHeight = CLng((lParam \ &H10000) And &HFFFF&)
             pvFreeBitmap
             pvUpdateScroll
             Redraw

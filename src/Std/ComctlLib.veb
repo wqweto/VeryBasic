@@ -3420,7 +3420,7 @@ Public Class TreeView
         Dim oNode           As Node
 
         '--- only its first members are for a tree
-        Call CopyMemory(uDraw, ByVal lParam, VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw))
+        Call CopyMemory(uDraw, ByVal lParam, CLng(VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw)))
         If uDraw.dwDrawStage = CDDS_PREPAINT Then
             pvAnswerDraw = CDRF_NOTIFYITEMDRAW
         ElseIf uDraw.dwDrawStage = CDDS_ITEMPREPAINT And (uDraw.uItemState And CDIS_SELECTED) = 0 Then
@@ -3428,7 +3428,7 @@ Public Class TreeView
             If Not oNode Is Nothing Then
                 uDraw.clrText = pvGetColor(IIf(oNode.ForeColor = vbWindowText, Base.ForeColor, oNode.ForeColor))
                 uDraw.clrTextBk = pvGetColor(IIf(oNode.BackColor = vbWindowBackground, Base.BackColor, oNode.BackColor))
-                Call CopyMemory(ByVal lParam, uDraw, VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw))
+                Call CopyMemory(ByVal lParam, uDraw, CLng(VarPtr(uDraw.clrTextBk) + LenB(uDraw.clrTextBk) - VarPtr(uDraw)))
             End If
         End If
     End Function

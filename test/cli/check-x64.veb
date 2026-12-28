@@ -1,0 +1,43 @@
+Option Explicit
+
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpName As LongPtr) As LongPtr
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDestination As Any, lpSource As Any, ByVal cbCopy As Long)
+
+Private Type UcsPlace
+    hModule             As LongPtr
+    Index               As Long
+End Type
+
+Private Function GetAddress(ByVal lpValue As LongPtr) As Long
+    GetAddress = lpValue
+End Function
+
+Private Sub Main()
+    Dim lModule         As Long
+    Dim hModule         As LongPtr
+    Dim nSmall          As Integer
+    Dim dblValue        As Double
+    Dim aItems(0 To 3)  As Long
+    Dim uPlace          As UcsPlace
+    Dim sText           As String
+
+    '--- these are fine
+    hModule = GetModuleHandle(0)
+    uPlace.hModule = hModule + 4 * uPlace.Index
+    lModule = CLng(hModule)
+    hModule = CLngPtr(lModule) And Not 3
+    dblValue = hModule
+    CopyMemory hModule, ByVal VarPtr(hModule), 4
+    '--- these can lose a part of the address
+    lModule = GetModuleHandle(0)
+    lModule = uPlace.hModule \ 2
+    nSmall = hModule
+    aItems(hModule And 3) = 5
+    lModule = StrPtr(sText)
+    lModule = VarPtr(nSmall) + 2
+    lModule = AddressOf GetAddress
+    lModule = GetAddress(hModule)
+#If Win64 Then
+    lModule = ObjPtr(Nothing)
+#End If
+End Sub

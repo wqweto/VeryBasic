@@ -60,6 +60,7 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "--cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the" & vbCrLf & _
                                                     "C code in a file. --unchecked leaves out the checks for the range of a Long and" & vbCrLf & _
                                                     "for the indexes of arrays in machine code" & vbCrLf & _
+                                                    "check --x64 finds where a LongPtr goes to a variable that is too small for it" & vbCrLf & _
                                                     "debug --window opens the IDE at the first statement, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_IDE                   As String = "ide.exe"
@@ -167,6 +168,8 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
+    ElseIf sCommand = "check" Then
+        bOption = pvTakeOption(cArgs, "--x64")
     End If
     sFile = IIf(sCommand = "repl", vbNullString, STR_DEFAULT_FILE)
     If cArgs.Count > 0 Then
@@ -208,7 +211,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtFailed
         End If
     Case "run", "check", "disasm", "leaks"
-        pvRunCommand = pvProcessFile(sCommand, sFile)
+        pvRunCommand = pvProcessFile(sCommand, sFile, IsX64:=bOption)
     Case "help", "--help", "-h"
         WriteOutput STR_USAGE
     Case "version", "--version"
@@ -348,13 +351,13 @@ Private Function pvJoinArguments(cArgs As Collection) As String
     Next
 End Function
 
-Private Function pvProcessFile(sCommand As String, sFile As String) As UcsExitCodeEnum
+Private Function pvProcessFile(sCommand As String, sFile As String, ByVal IsX64 As Boolean) As UcsExitCodeEnum
     Dim oCompiler       As cCompiler
     Dim uDiags          As UcsDiagnostics
     Dim uProgram        As UcsProgram
 
     Set oCompiler = New cCompiler
-    If Not oCompiler.CompileFile(sFile) Then
+    If Not oCompiler.CompileFile(sFile, IsX64:=IsX64) Then
         oCompiler.frGetDiagnostics uDiags
         PrintDiagnostics oCompiler, uDiags
         pvProcessFile = ucsExtFailed

@@ -456,7 +456,7 @@ Phase 1 had a simple window in VB6. The IDE of phase 2 has taken its place.
 | `veb ide [file]` | Opens a program in the IDE, `ide.exe` in the same folder |
 | `veb debug [file] [args]` | Starts the console debugger; `--window` opens the IDE at the first statement, `--inline` runs the program in the same console |
 | `veb build [file]` | Builds an EXE, or a DLL with `--dll`; `--windowed` for no console, `-o` for the output name |
-| `veb check [file]` | Reports errors and warnings only |
+| `veb check [file]` | Reports errors and warnings only. With `--x64` also where a `LongPtr` goes to a type that is too small for it |
 | `veb test [file] [name]` | Runs every `Sub` whose name starts with `Test` and reports failures; the name can be a pattern of `Like` |
 | `veb fmt [files]` | Fixes indentation and the case of keywords and names, as the VB6 IDE does; `--check` only reports, `--print` writes the result to the console |
 | `veb new <name>` | Creates a folder with a starting `main.veb`, for an EXE or with `--dll` for a DLL |
@@ -618,6 +618,16 @@ N4 is done, but the result is not the default yet:
 - The runtime is the source of the VM, as VeryBasic compiles it to C, together with `src/Runtime`, which replaces the functions of `msvbvm60.dll`, and `src/Native/own.h`.
 - `build/make-runtime.ps1` builds these stubs as `bin\own\stub.exe` and `bin\own\stub.dll`. They import only DLL files of Windows. All programs of `test/check-build.ps1` and the DLL of `test/check-library.ps1`, which a VB6 program uses, give the same output with them, as bytecode and as native code.
 - Native programs are as fast as with the VB6 stub or faster. Of the 13 benchmarks as bytecode, 8 are faster than with the VB6 stub, `string` is the same and 4 are slower, `double` twice.
+
+N5 has started with `veb check --x64`. In this mode `LongPtr` is a type of its own, `Win64` is `True`, and a warning shows where a `LongPtr` goes to a type that is too small for it. The library and the IDE have none of these warnings. The remaining steps:
+
+1. **Addresses of 64 bits.** A program is not limited to the first 2 GB, because an x64 DLL is loaded by other programs, such as Office, whose addresses are higher. So `LongPtr` gets its own instructions for arithmetic and comparisons, which x86 does not need.
+2. **Source of the VM.** It uses `g_uMem.Longs` in about 800 places, for addresses and for numbers. The addresses get `g_uMem.Pointers`, and indexes in the stack become `LongPtr`. `veb check --x64` over `bin\runtime` finds what is missed. For VB6 both remain the same as before.
+3. **Layouts.** A `Variant` has 24 bytes instead of 16, so a slot has 32. `SAFEARRAY`, `DISPPARAMS`, `EXCEPINFO` and tables of methods are described once, with `#If Win64`.
+4. **`own.h`.** The macros for addresses are separated from those for numbers.
+5. **Calls.** `DispCallFunc` works for x64 too. The entries for callbacks and for classes of a DLL need new machine code, which stores the four registers and calls the same function of the VM.
+6. **Linker.** PE32+, relocations for AMD64 and the `.pdata` tables of the C compiler.
+7. **Tests.** `test/check-build.ps1` with `--x64`.
 
 Clang and Pelles C are in the table but not tried yet.
 

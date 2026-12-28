@@ -82,6 +82,7 @@ Private m_bObjectFailed             As Boolean
 Private m_bBuilding                 As Boolean
 Private m_bIsLibrary                As Boolean
 Private m_bTesting                  As Boolean
+Private m_bX64                      As Boolean
 Private m_cTests                    As Collection
 Private m_uScope                    As UcsScopeType
 '--- names and values of Attribute App.*, one after the other
@@ -91,12 +92,13 @@ Private m_cSettings                 As Collection
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
     m_bIsLibrary = IsLibrary
     m_bTesting = Testing
+    m_bX64 = IsX64
     If pvReadText(sFile, sText) Then
         CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
@@ -110,6 +112,7 @@ End Function
 Public Function CompileText(sFile As String, sText As String, Optional ByVal Debugging As Boolean) As Boolean
     g_bDebug = Debugging
     g_bTesting = m_bTesting
+    g_bX64 = m_bX64
     g_eAddressType = ucsTypNone
     InitSymbols
     InitTypeLibs
@@ -502,6 +505,7 @@ Private Sub pvAddBuiltins()
     pvAddConversion "CByte", ucsTypByte
     pvAddConversion "CInt", ucsTypInt
     pvAddConversion "CLng", ucsTypLong
+    pvAddConversion "CLngPtr", GetPointerType()
     pvAddConversion "CSng", ucsTypSng
     pvAddConversion "CDbl", ucsTypDbl
     pvAddConversion "CCur", ucsTypCur

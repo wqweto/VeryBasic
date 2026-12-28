@@ -1,0 +1,11 @@
+args: check --x64 check-x64.veb
+--- error
+check-x64.veb(12,18): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(32,15): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(33,30): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(34,14): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Integer
+check-x64.veb(35,20): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(36,15): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(37,30): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(38,15): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long
+check-x64.veb(41,15): warning 2006: A LongPtr has 64 bits in an x64 program, too many for Long

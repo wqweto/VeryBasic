@@ -342,6 +342,9 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
             End If
         End If
     End Select
+    If eType = ucsTypPtr Then
+        pvCheckPointer lNode, eTarget
+    End If
     EmitConversion eType, eTarget
 End Sub
 
@@ -501,7 +504,7 @@ Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal
         End If
     End If
     Select Case eType
-    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong
+    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypPtr
         Emit ucsOpcPushBool + eType, CLng(vTyped), 1
     Case ucsTypVar
         Emit ucsOpcPushSpecial, Abs(IsNull(vTyped)), 1
@@ -517,6 +520,8 @@ Public Function ConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnu
     Case ucsTypByte, ucsTypInt, ucsTypLong
         ConvertConstant = True
         Select Case eTo
+        Case ucsTypPtr
+            vValue = CLng(vValue)
         Case ucsTypByte
             ConvertConstant = (vValue >= 0 And vValue <= 255)
             If ConvertConstant Then
@@ -1064,9 +1069,20 @@ Private Sub pvEmitConversion(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum)
         EmitExpression lArg, ucsTypVar
         Emit ucsOpcErrorValue, Abs(eType = ucsTypStr)
         EmitConversion ucsTypVar, eType
+    ElseIf g_uTree.Nodes(lArg).DataType = ucsTypPtr Then
+        '--- no warning when it is written
+        EmitExpression lArg, ucsTypPtr
+        EmitConversion ucsTypPtr, eType
     Else
         EmitExpression lArg, eType
     End If
+End Sub
+
+Private Sub pvCheckPointer(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
+    Select Case eTarget
+    Case ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng
+        ReportWarning ucsWrnPointer, lNode, Param:=GetTypeText(eTarget)
+    End Select
 End Sub
 
 Private Sub pvEmitCallOpcode(ByVal lNode As Long, ByVal lStackChange As Long)
@@ -1268,7 +1284,7 @@ Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
     End If
     eType = GetValueType(lArg)
     If bByVal And GetSlot(eType) <> ucsTypStr And GetSlot(eType) <> ucsTypObj Then
-        EmitExpression lArg, ucsTypLong
+        EmitExpression lArg, IIf(eType = ucsTypPtr, ucsTypPtr, ucsTypLong)
         Exit Sub
     ElseIf GetSlot(eType) = ucsTypRec And bAnsi And HasText(eType) Then
         pvEmitRecord lArg

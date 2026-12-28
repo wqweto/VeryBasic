@@ -286,7 +286,7 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
         Exit Function
     End If
     g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Index
-    g_uTree.Nodes(lNode).DataType = ucsTypLong
+    g_uTree.Nodes(lNode).DataType = GetPointerType()
     g_uTree.Nodes(lNode).Symbol = lProcedure
     lParam = g_uTree.Nodes(lProcedure).FirstChild
     Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
@@ -2028,7 +2028,10 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     End If
     lArg = g_uTree.Nodes(lCallee).NextNode
     Select Case eBuiltin
+    Case ucsBltObjPtr
+        g_uTree.Nodes(lNode).DataType = GetPointerType()
     Case ucsBltVarPtr
+        g_uTree.Nodes(lNode).DataType = GetPointerType()
         If HasAddress(lArg) And Right$(g_uProc.Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
             g_eAddressType = g_uTree.Nodes(lArg).DataType
         Else
@@ -2052,6 +2055,7 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
             pvBindBuiltin = False
         End If
     Case ucsBltStrPtr
+        g_uTree.Nodes(lNode).DataType = GetPointerType()
         pvBindBuiltin = CheckConversion(lArg, ucsTypStr)
     Case ucsBltArray
         If g_aUnits(g_lUnit).BaseIndex <> 0 Then

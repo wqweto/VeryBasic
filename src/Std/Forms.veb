@@ -3564,17 +3564,17 @@ Public Class ControlBase
                 pvHandleKey = True
                 Exit Function
             ElseIf wMsg = WM_SYSCHAR Then
-                pvHandleKey = oForm.frHandleKey(Me, wMsg, UCase$(ChrW$(wParam)), 0, 0)
+                pvHandleKey = oForm.frHandleKey(Me, wMsg, UCase$(ChrW$(CLng(wParam))), 0, 0)
                 Exit Function
             End If
-            nKey = Asc(ChrW$(wParam))
+            nKey = Asc(ChrW$(CLng(wParam)))
             pvHandleKey = oForm.frHandleKey(Me, wMsg, vbNullString, nKey, 0)
             If Not pvHandleKey And nKey <> 0 Then
                 RaiseEvent KeyPress(nKey)
             End If
             If nKey = 0 Then
                 pvHandleKey = True
-            ElseIf nKey <> Asc(ChrW$(wParam)) Then
+            ElseIf nKey <> Asc(ChrW$(CLng(wParam))) Then
                 wParam = AscW(Chr$(nKey)) And &HFFFF&
             End If
             Exit Function
@@ -9351,7 +9351,7 @@ Public Class ComboBox
 
     '--- from 0
     Public Property Get SelStart() As Long
-        SelStart = SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0) And &HFFFF&
+        SelStart = CLng(SendMessage(Base.hWnd, CB_GETEDITSEL, 0, 0) And &HFFFF&)
     End Property
 
     Public Property Let SelStart(ByVal lValue As Long)
