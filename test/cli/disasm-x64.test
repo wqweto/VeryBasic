@@ -1,0 +1,147 @@
+args: disasm --x64 disasm-x64.veb
+--- output
+Variable m_lpGlobal As LongPtr
+
+Procedure CallWindowProc
+  Param lpProc As LongPtr
+  Param hWnd As LongPtr
+  Param wMsg As Long
+  Param wParam As LongPtr
+  Param lParam As LongPtr ByRef
+  Result CallWindowProc As LongPtr
+  line 3
+    0000  Stmt
+    0001  CallNative "|LLLLLL|CallWindowProcW|user32"
+    0003  Ret
+
+Procedure Main
+  Local lpFirst As LongPtr
+  Local lpSecond As LongPtr
+  Local lNumber As Long
+  Local uPair As UcsPair
+  Local dblValue As Double
+  Local sText As String
+  Local vValue As Variant
+  Local uMany As UcsMany
+  line 34
+    0000  Stmt
+    0001  PushLong 16
+    0003  StoreLocalLong lNumber
+  line 35
+    0005  Stmt
+    0006  PushLong 104
+    0008  StoreLocalLong lNumber
+  line 36
+    0010  Stmt
+    0011  PushParamRef uPair
+    0013  CallBuiltin VarPtr
+    0015  PushPtr 4
+    0017  AddPtr
+    0018  LoadLocalLong lNumber
+    0020  ConvPtr Long
+    0022  SubPtr
+    0023  StoreLocalPtr lpFirst
+  line 37
+    0025  Stmt
+    0026  LoadLocalPtr lpFirst
+    0028  NegPtr
+    0029  PushPtr 2
+    0031  MulPtr
+    0032  PushPtr 3
+    0034  IDivPtr
+    0035  PushPtr 7
+    0037  ModPtr
+    0038  StoreLocalPtr lpSecond
+  line 38
+    0040  Stmt
+    0041  LoadLocalPtr lpFirst
+    0043  LoadLocalPtr lpSecond
+    0045  GtPtr
+    0046  LoadLocalPtr lpFirst
+    0048  PushPtr 0
+    0050  NePtr
+    0051  AndBool
+    0052  JumpIfNot 0064
+  line 39
+    0054  Stmt
+    0055  LoadLocalPtr lpFirst
+    0057  LoadLocalPtr lpSecond
+    0059  SubPtr
+    0060  ConvLong LongPtr
+    0062  StoreLocalLong lNumber
+  line 41
+    0064  Stmt
+    0065  LoadLocalPtr lpFirst
+    0067  NotPtr
+    0068  PushPtr 255
+    0070  AndPtr
+    0071  LoadLocalPtr lpSecond
+    0073  OrPtr
+    0074  PushParamRef uPair
+    0076  FieldRef 4194306
+    0078  StoreIndPtr
+  line 42
+    0079  Stmt
+    0080  PushParamRef uPair
+    0082  FieldRef 4194306
+    0084  LoadIndPtr
+    0085  StoreGlobalPtr m_lpGlobal
+  line 43
+    0087  Stmt
+    0088  LoadLocalPtr lpFirst
+    0090  ConvDbl LongPtr
+    0092  StoreLocalDbl dblValue
+  line 44
+    0094  Stmt
+    0095  LoadLocalDbl dblValue
+    0097  ConvPtr Double
+    0099  StoreLocalPtr lpFirst
+  line 45
+    0101  Stmt
+    0102  LoadLocalPtr lpFirst
+    0104  ConvStr LongPtr
+    0106  PushStr "x"
+    0108  Concat
+    0109  StoreLocalStr sText
+  line 46
+    0111  Stmt
+    0112  LoadLocalStr sText
+    0114  ConvPtr String
+    0116  StoreLocalPtr lpFirst
+  line 47
+    0118  Stmt
+    0119  LoadLocalPtr lpFirst
+    0121  ConvVar LongPtr
+    0123  StoreLocalVar vValue
+  line 48
+    0125  Stmt
+    0126  LoadLocalVar vValue
+    0128  ConvPtr Variant
+    0130  StoreLocalPtr lpFirst
+  line 49
+    0132  Stmt
+    0133  ProcAddress WindowProc
+    0135  PushPtr 0
+    0137  PushLong 1
+    0139  LoadLocalLong lNumber
+    0141  ConvPtr Long
+    0143  PushLocalRef lpSecond
+    0145  Call CallWindowProc
+    0147  StoreLocalPtr lpFirst
+  line 50
+    0149  Stmt
+    0150  Ret
+
+Procedure WindowProc
+  Param hWnd As LongPtr
+  Param wMsg As Long
+  Param wParam As LongPtr
+  Param lParam As LongPtr
+  Result WindowProc As LongPtr
+  line 53
+    0000  Stmt
+    0001  LoadLocalPtr wParam
+    0003  StoreLocalPtr WindowProc
+  line 54
+    0005  Stmt
+    0006  Ret

@@ -691,6 +691,7 @@ Public Function GetLibraryRecord(sName As String) As UcsDataTypeEnum
     Dim lType           As Long
     Dim uField          As UcsLibraryParam
     Dim bKnown          As Boolean
+    Dim lOffset         As Long
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndRecord And g_uOutput.Types(lIdx).Name = sName Then
@@ -707,18 +708,25 @@ Public Function GetLibraryRecord(sName As String) As UcsDataTypeEnum
     m_aTypeData(GetLibraryRecord).State = ucsStaDone
     lType = FindTypeByName(sName)
     bKnown = (lType <> 0)
+    lOffset = -1
     lIdx = 1
     Do While bKnown
         If Not GetLibraryField(lType, lIdx, uField) Then
             Exit Do
         End If
-        bKnown = pvPadRecord(GetLibraryRecord, uField.Offset)
+        If g_bX64 Then
+            '--- the places in the library are for x86, only a union has two fields at the same one
+            bKnown = (uField.Offset > lOffset)
+            lOffset = uField.Offset
+        Else
+            bKnown = pvPadRecord(GetLibraryRecord, uField.Offset)
+        End If
         If bKnown Then
             bKnown = pvAddLibraryField(GetLibraryRecord, uField)
         End If
         lIdx = lIdx + 1
     Loop
-    If bKnown Then
+    If bKnown And Not g_bX64 Then
         bKnown = pvPadRecord(GetLibraryRecord, GetLibrarySize(lType))
         bKnown = (bKnown And g_uOutput.Types(GetLibraryRecord).Size = GetLibrarySize(lType))
     End If
@@ -736,7 +744,7 @@ Private Function pvAddLibraryField(ByVal eType As UcsDataTypeEnum, uField As Ucs
     If eField <> ucsTypNone Then
         lField = AddField(eType, InternName(uField.Name), uField.Name, eField, True, False)
         CalcLayout g_uOutput.Types, eType
-        pvAddLibraryField = (g_uOutput.Types(eType).Fields(lField).Offset = uField.Offset)
+        pvAddLibraryField = (g_bX64 Or g_uOutput.Types(eType).Fields(lField).Offset = uField.Offset)
     End If
 End Function
 

@@ -114,6 +114,7 @@ Private Const LNG_MAX_VALUE             As Long = 1024
 Private Const LNG_GUID_TEXT             As Long = 38
 Private Const LNG_PARAM_ARRAY           As Long = -1
 Private Const STR_COM_TYPES             As String = "ComTypes"
+Private Const STR_LONG_PTR              As String = "LONG_PTR"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Public Const STR_IUNKNOWN               As String = "IUnknown"
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
@@ -801,7 +802,7 @@ Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal pInfo As ITypeInf
         uMember.IsDirect = True
         uMember.Id = uDesc.memid
         uMember.Kind = uDesc.invkind
-        uMember.Offset = uDesc.oVft
+        uMember.Offset = (uDesc.oVft \ LenB(lpDesc)) * GetPointerSize()
         lNames = pInfo.GetNames(uMember.Id, aNames(0), LNG_MAX_NAMES)
         uMember.Name = aNames(0)
         lCount = uDesc.cParams
@@ -863,11 +864,11 @@ Private Sub pvSetDirectParam(ByVal pInfo As ITypeInfo, uDesc As ELEMDESC, uParam
     pvResolveParam pInfo, uDesc.tdesc, uParam, lDepth
     If lDepth = 1 And uParam.DataType = ucsTypStr And (uParam.Flags And ucsFlgBuffer) <> 0 Then
         '--- the memory of the text belongs to nobody that is known here
-        uParam.DataType = ucsTypLong
+        uParam.DataType = GetPointerType()
         uParam.Flags = 0
     ElseIf lDepth > 1 Or uParam.DimCount > 0 Or (lDepth > 0 And Not uParam.IsKnown) Then
         uParam.IsKnown = True
-        uParam.DataType = ucsTypLong
+        uParam.DataType = GetPointerType()
         uParam.TypeName = vbNullString
         uParam.DimCount = 0
         uParam.Flags = ucsFlgAny Or ucsFlgByVal
@@ -893,7 +894,7 @@ End Sub
 Private Sub pvSetValueType(uParam As UcsLibraryParam, ByVal lDepth As Long)
     If lDepth > 0 Or (uParam.DataType = ucsTypStr And (uParam.Flags And ucsFlgBuffer) <> 0) Then
         uParam.IsKnown = True
-        uParam.DataType = ucsTypLong
+        uParam.DataType = GetPointerType()
         uParam.TypeName = vbNullString
         uParam.DimCount = 0
         uParam.Flags = 0
@@ -926,7 +927,9 @@ Private Sub pvResolveParam(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC, uParam A
         uParam.TypeName = STR_IUNKNOWN
     Case VT_I8, VT_UI8
         uParam.DataType = ucsTypCur
-    Case VT_ERROR, VT_LPSTR, VT_INT_PTR, VT_UINT_PTR
+    Case VT_LPSTR, VT_INT_PTR, VT_UINT_PTR
+        uParam.DataType = GetPointerType()
+    Case VT_ERROR
         '--- four bytes too
     Case vbVariant
         uParam.DataType = ucsTypVar
@@ -957,6 +960,9 @@ Private Sub pvResolveUserType(ByVal pInfo As ITypeInfo, ByVal hReference As Long
         uParam.IsKnown = True
     Case TKIND_ALIAS
         pvResolveParam pOther, uAttr.tdescAlias, uParam, lDepth
+        If pvGetName(pOther) = STR_LONG_PTR Then
+            uParam.DataType = GetPointerType()
+        End If
     Case TKIND_RECORD
         uParam.IsKnown = True
         uParam.DataType = ucsTypRec

@@ -37,8 +37,8 @@ Options of debug, before the file:
   --inline         Uses one console for the program and the debugger
   --window         Opens the IDE, which stops at the first statement
 
-Options of check:
-  --x64            Finds where a LongPtr goes to a variable that is too small
+Options of check and disasm:
+  --x64            Compiles for x64, warns where a LongPtr goes to a smaller variable
 
 Options of fmt:
   --check          Only reports the files that would change

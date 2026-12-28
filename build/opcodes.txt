@@ -20,16 +20,16 @@ format 3
 types Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Rec Arr
 
 set Value  Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr
-set Conv   Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr
-set Order  Bool Byte Int Long Sng Dbl Cur Date Str
+set Conv   Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr
+set Order  Bool Byte Int Long Ptr Sng Dbl Cur Date Str
 set Mixed  Var
-set Small  Bool Byte Int Long
+set Small  Bool Byte Int Long Ptr
 set Pooled Sng Dbl Cur Date Str
-set Num    Byte Int Long Sng Dbl Cur Var
-set Signed Int Long Sng Dbl Cur Var
-set Whole  Byte Int Long Var
+set Num    Byte Int Long Ptr Sng Dbl Cur Var
+set Signed Int Long Ptr Sng Dbl Cur Var
+set Whole  Byte Int Long Ptr Var
 set Real   Sng Dbl Var
-set Bits   Bool Byte Int Long Var
+set Bits   Bool Byte Int Long Ptr Var
 
 group Flow
 000  Nop                 -        -      -     Does nothing
@@ -122,8 +122,8 @@ group Objects
 23C  CastArray           type     Arr    Arr   Error 13 if the array has other elements
 23D  ValueVar            -        Var    Var   Replaces an object in a Variant by the value of its default member
 23E  CallNative          const    -      -     Calls the function of a DLL with the parameters of this procedure, see mdNative
-23F  ProcAddress         proc     -      Long  Address of a procedure for code outside the program
-241  MethodAddress       proc     Obj    Long  Address of a method of this object; error 91, 438, or 7 when a built file has no more of them
+23F  ProcAddress         proc     -      Ref   Address of a procedure for code outside the program
+241  MethodAddress       proc     Obj    Ref   Address of a method of this object; error 91, 438, or 7 when a built file has no more of them
 248  StoreSink           type     Obj,Ptr,Ref - Writes a WithEvents variable of an object, 0 for a module, and connects its events; error 459
 24D  ErrorValue          value    Var    Var   For CLng and similar functions: an error in a Variant becomes its number, or its text when the value is 1
 24B  StoreSinkElement    type     Obj,Ptr,Ref,Long - The same for an element of an array of them, with the address of the array and an index; error 9

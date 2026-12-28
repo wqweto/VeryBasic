@@ -70,8 +70,8 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
 Private Const STR_USAGE_OPTIONS         As String = "Options of debug, before the file:" & vbCrLf & _
                                                     "  --inline         Uses one console for the program and the debugger" & vbCrLf & _
                                                     "  --window         Opens the IDE, which stops at the first statement" & vbCrLf & vbCrLf & _
-                                                    "Options of check:" & vbCrLf & _
-                                                    "  --x64            Finds where a LongPtr goes to a variable that is too small" & vbCrLf & vbCrLf & _
+                                                    "Options of check and disasm:" & vbCrLf & _
+                                                    "  --x64            Compiles for x64, warns where a LongPtr goes to a smaller variable" & vbCrLf & vbCrLf & _
                                                     "Options of fmt:" & vbCrLf & _
                                                     "  --check          Only reports the files that would change" & vbCrLf & _
                                                     "  --print          Writes the result to the console and changes no files" & vbCrLf & vbCrLf & _
@@ -192,7 +192,7 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
-    ElseIf sCommand = "check" Then
+    ElseIf sCommand = "check" Or sCommand = "disasm" Then
         bOption = pvTakeOption(cArgs, "--x64")
     End If
     sFile = IIf(sCommand = "repl", vbNullString, STR_DEFAULT_FILE)

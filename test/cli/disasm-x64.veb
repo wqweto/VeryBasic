@@ -1,0 +1,54 @@
+Option Explicit
+
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpProc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, lParam As LongPtr) As LongPtr
+
+Private Type UcsPair
+    Number As Long
+    Address As LongPtr
+End Type
+
+Private Type UcsMany
+    Flag As Byte
+    Value As Variant
+    Text As String
+    Count As Long
+    Pair As UcsPair
+    Size As Double
+    Items(0 To 2) As LongPtr
+    Last As Integer
+End Type
+
+Private m_lpGlobal As LongPtr
+
+Sub Main()
+    Dim lpFirst As LongPtr
+    Dim lpSecond As LongPtr
+    Dim lNumber As Long
+    Dim uPair As UcsPair
+    Dim dblValue As Double
+    Dim sText As String
+    Dim vValue As Variant
+    Dim uMany As UcsMany
+
+    '--- the sizes are 16 and 104
+    lNumber = LenB(uPair)
+    lNumber = LenB(uMany)
+    lpFirst = VarPtr(uPair) + 4 - lNumber
+    lpSecond = -lpFirst * 2 \ 3 Mod 7
+    If lpFirst > lpSecond And lpFirst <> 0 Then
+        lNumber = CLng(lpFirst - lpSecond)
+    End If
+    uPair.Address = Not lpFirst And &HFF Or lpSecond
+    m_lpGlobal = uPair.Address
+    dblValue = lpFirst
+    lpFirst = dblValue
+    sText = lpFirst & "x"
+    lpFirst = CLngPtr(sText)
+    vValue = lpFirst
+    lpFirst = vValue
+    lpFirst = CallWindowProc(AddressOf WindowProc, 0, 1, lNumber, lpSecond)
+End Sub
+
+Private Function WindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    WindowProc = wParam
+End Function

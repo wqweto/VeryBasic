@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 3. Instructions: 352.
+Bytecode format: 3. Instructions: 372.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -89,7 +89,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
-| 010 | Push | Bool Byte Int Long | value |  | T | Pushes the operand itself |
+| 010 | Push | Bool Byte Int Long Ptr | value |  | T | Pushes the operand itself |
 | 010 | Push | Sng Dbl Cur Date Str | const |  | T | Pushes an entry of the constant table |
 | 24C | PushConstRef |  | const |  | Ref | Address of an array in the constant table |
 | 020 | Pop | Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr |  | T |  | Discards the top of the stack |
@@ -148,8 +148,8 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 23C | CastArray |  | type | Arr | Arr | Error 13 if the array has other elements |
 | 23D | ValueVar |  |  | Var | Var | Replaces an object in a Variant by the value of its default member |
 | 23E | CallNative |  | const |  |  | Calls the function of a DLL with the parameters of this procedure, see mdNative |
-| 23F | ProcAddress |  | proc |  | Long | Address of a procedure for code outside the program |
-| 241 | MethodAddress |  | proc | Obj | Long | Address of a method of this object; error 91, 438, or 7 when a built file has no more of them |
+| 23F | ProcAddress |  | proc |  | Ref | Address of a procedure for code outside the program |
+| 241 | MethodAddress |  | proc | Obj | Ref | Address of a method of this object; error 91, 438, or 7 when a built file has no more of them |
 | 248 | StoreSink |  | type | Obj,Ptr,Ref |  | Writes a WithEvents variable of an object, 0 for a module, and connects its events; error 459 |
 | 24D | ErrorValue |  | value | Var | Var | For CLng and similar functions: an error in a Variant becomes its number, or its text when the value is 1 |
 | 24B | StoreSinkElement |  | type | Obj,Ptr,Ref,Long |  | The same for an element of an array of them, with the address of the array and an index; error 9 |
@@ -160,41 +160,41 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
-| 090 | Add | Byte Int Long Sng Dbl Cur Var |  | T,T | T | Addition; error 6 on overflow |
-| 0A0 | Sub | Byte Int Long Sng Dbl Cur Var |  | T,T | T | Subtraction; error 6 on overflow |
-| 0B0 | Mul | Byte Int Long Sng Dbl Cur Var |  | T,T | T | Multiplication; error 6 on overflow |
+| 090 | Add | Byte Int Long Ptr Sng Dbl Cur Var |  | T,T | T | Addition; error 6 on overflow |
+| 0A0 | Sub | Byte Int Long Ptr Sng Dbl Cur Var |  | T,T | T | Subtraction; error 6 on overflow |
+| 0B0 | Mul | Byte Int Long Ptr Sng Dbl Cur Var |  | T,T | T | Multiplication; error 6 on overflow |
 | 0C0 | Div | Sng Dbl Var |  | T,T | T | Division; error 11 when dividing by zero |
-| 0D0 | IDiv | Byte Int Long Var |  | T,T | T | Integer division; error 11 when dividing by zero |
-| 0E0 | Mod | Byte Int Long Var |  | T,T | T | Remainder; error 11 when dividing by zero |
+| 0D0 | IDiv | Byte Int Long Ptr Var |  | T,T | T | Integer division; error 11 when dividing by zero |
+| 0E0 | Mod | Byte Int Long Ptr Var |  | T,T | T | Remainder; error 11 when dividing by zero |
 | 0F0 | Pow | Sng Dbl Var |  | T,T | T | Power |
-| 100 | Neg | Int Long Sng Dbl Cur Var |  | T | T | Changes the sign; error 6 on overflow |
+| 100 | Neg | Int Long Ptr Sng Dbl Cur Var |  | T | T | Changes the sign; error 6 on overflow |
 
 ## Logic
 
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
-| 110 | Not | Bool Byte Int Long Var |  | T | T | Bitwise Not |
-| 120 | And | Bool Byte Int Long Var |  | T,T | T | Bitwise And |
-| 130 | Or | Bool Byte Int Long Var |  | T,T | T | Bitwise Or |
-| 140 | Xor | Bool Byte Int Long Var |  | T,T | T | Bitwise Xor |
-| 150 | Eqv | Bool Byte Int Long Var |  | T,T | T | Bitwise Eqv |
-| 160 | Imp | Bool Byte Int Long Var |  | T,T | T | Bitwise Imp |
+| 110 | Not | Bool Byte Int Long Ptr Var |  | T | T | Bitwise Not |
+| 120 | And | Bool Byte Int Long Ptr Var |  | T,T | T | Bitwise And |
+| 130 | Or | Bool Byte Int Long Ptr Var |  | T,T | T | Bitwise Or |
+| 140 | Xor | Bool Byte Int Long Ptr Var |  | T,T | T | Bitwise Xor |
+| 150 | Eqv | Bool Byte Int Long Ptr Var |  | T,T | T | Bitwise Eqv |
+| 160 | Imp | Bool Byte Int Long Ptr Var |  | T,T | T | Bitwise Imp |
 
 ## Comparison
 
 | Code | Name | Types | Operand | Pops | Pushes | Description |
 |---|---|---|---|---|---|---|
-| 170 | Eq | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Equal |
+| 170 | Eq | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Equal |
 | 170 | Eq | Var |  | T,T | T | Equal; Null if one of them is Null |
-| 180 | Ne | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Not equal |
+| 180 | Ne | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Not equal |
 | 180 | Ne | Var |  | T,T | T | Not equal; Null if one of them is Null |
-| 190 | Lt | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Less than |
+| 190 | Lt | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Less than |
 | 190 | Lt | Var |  | T,T | T | Less than; Null if one of them is Null |
-| 1A0 | Le | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Less than or equal |
+| 1A0 | Le | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Less than or equal |
 | 1A0 | Le | Var |  | T,T | T | Less than or equal; Null if one of them is Null |
-| 1B0 | Gt | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Greater than |
+| 1B0 | Gt | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Greater than |
 | 1B0 | Gt | Var |  | T,T | T | Greater than; Null if one of them is Null |
-| 1C0 | Ge | Bool Byte Int Long Sng Dbl Cur Date Str |  | T,T | Bool | Greater than or equal |
+| 1C0 | Ge | Bool Byte Int Long Ptr Sng Dbl Cur Date Str |  | T,T | Bool | Greater than or equal |
 | 1C0 | Ge | Var |  | T,T | T | Greater than or equal; Null if one of them is Null |
 
 ## Strings and conversion
@@ -209,4 +209,4 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 244 | CompareText |  |  | Str,Str | Long | Compares ignoring case; -1, 0 or 1 |
 | 245 | LateRef |  | const | `*` | Var | LateIndex that gives a Variant that refers to the element, if there is one |
 | 246 | VarAddress |  | slot |  | Ref | Address of what a Variant in a local variable refers to, or of the variable itself |
-| 1D0 | Conv | Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure. ConvVar Var and ConvObj Obj need a Variant with an object that can be without IDispatch, ConvObj with an interface without IDispatch gets it from a Variant |
+| 1D0 | Conv | Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure. ConvVar Var and ConvObj Obj need a Variant with an object that can be without IDispatch, ConvObj with an interface without IDispatch gets it from a Variant |

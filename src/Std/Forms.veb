@@ -1837,7 +1837,7 @@ Private Function pvRenderPicture(ByVal hDC As LongPtr, oPicture As StdPicture, B
     On Error GoTo EH
     Set pPicture = oPicture
     If (pPicture.Attributes And PICTURE_TRANSPARENT) <> 0 Or oPicture.Type <> vbPicTypeBitmap Then
-        pPicture.Render hDC, lLeft, lTop, lWidth, lHeight, 0, oPicture.Height, oPicture.Width, -oPicture.Height, ByVal 0
+        pPicture.Render CLng(hDC), lLeft, lTop, lWidth, lHeight, 0, oPicture.Height, oPicture.Width, -oPicture.Height, ByVal 0
         pvRenderPicture = True
     End If
 EH:

@@ -55,6 +55,10 @@ Public Function GetPointerType() As UcsDataTypeEnum
     GetPointerType = IIf(g_bX64, ucsTypPtr, ucsTypLong)
 End Function
 
+Public Function GetPointerSize() As Long
+    GetPointerSize = IIf(g_bX64, 8, 4)
+End Function
+
 Public Function GetTypeText(ByVal eType As UcsDataTypeEnum) As String
     Select Case eType
     Case ucsTypBool

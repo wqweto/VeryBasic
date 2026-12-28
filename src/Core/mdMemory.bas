@@ -100,12 +100,14 @@ Public Function GetTypeSize(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeE
         GetTypeSize = 2
     Case ucsTypDbl, ucsTypCur, ucsTypDate
         GetTypeSize = 8
+    Case ucsTypLong, ucsTypSng
+        GetTypeSize = 4
     Case ucsTypVar
-        GetTypeSize = 16
+        GetTypeSize = IIf(g_bX64, 24, 16)
     Case Is < LNG_TYPE_FIRST
-        GetTypeSize = 4
+        GetTypeSize = GetPointerSize()
     Case Else
-        GetTypeSize = 4
+        GetTypeSize = GetPointerSize()
         Select Case aTypes(eType).Kind
         Case ucsKndRecord, ucsKndFixedString
             GetTypeSize = aTypes(eType).Size
@@ -120,22 +122,22 @@ End Function
 Private Function pvGetTypeAlign(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
     Select Case GetTypeKind(aTypes, eType)
     Case ucsKndNone
-        '--- nothing is aligned to more than 4 bytes
+        '--- nothing is aligned to more than the size of an address
         pvGetTypeAlign = GetTypeSize(aTypes, eType)
-        If pvGetTypeAlign > 4 Then
-            pvGetTypeAlign = 4
+        If pvGetTypeAlign > GetPointerSize() Then
+            pvGetTypeAlign = GetPointerSize()
         End If
     Case ucsKndRecord
         pvGetTypeAlign = aTypes(eType).Align
     Case ucsKndFixedString
         pvGetTypeAlign = 2
     Case ucsKndArray
-        pvGetTypeAlign = 4
+        pvGetTypeAlign = GetPointerSize()
         If aTypes(eType).DimCount > 0 Then
             pvGetTypeAlign = pvGetTypeAlign(aTypes, aTypes(eType).ElementType)
         End If
     Case Else
-        pvGetTypeAlign = 4
+        pvGetTypeAlign = GetPointerSize()
     End Select
 End Function
 
@@ -189,8 +191,8 @@ Public Sub CalcLayout(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum)
         lSize = GetTypeSize(aTypes, eField)
         lAlign = pvGetTypeAlign(aTypes, eField)
         If aTypes(eType).Kind = ucsKndClass And GetTypeKind(aTypes, eField) = ucsKndArray Then
-            lSize = 4
-            lAlign = 4
+            lSize = GetPointerSize()
+            lAlign = GetPointerSize()
         End If
         With aTypes(eType)
             .Size = ((.Size + lAlign - 1) \ lAlign) * lAlign
