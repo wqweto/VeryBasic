@@ -179,15 +179,20 @@ function New-Session([string]$File, [int]$Number) {
 }
 
 # What is left when the messages of the debugger are removed
-function Get-ProgramOutput([string]$Text) {
+function Get-ProgramOutput([string]$Text, [string]$File) {
     $sText = $Text.Replace("`r", '')
     $sText = $sText -replace '(?m)^> [^\n]*\n', ''
+    #--- what Console.Write left on the line is not a part of the name after it
+    foreach ($oMatch in [regex]::Matches([IO.File]::ReadAllText($File), '(?m)^\s*(?:Public |Private |Partial )*Class (\w+)')) {
+        $sText = $sText -creplace "(?<=\w)($($oMatch.Groups[1].Value)\.[\w().]+( \[\w+\])?, line \d+:)", "`u{1}`$1"
+    }
     #--- bracket-names.veb has procedures with a space in the name
     $sText = $sText -replace '(Print It|m_oTimer_On Done|[\w().]+)( \[\w+\])?, (\S+\.veb, )?(line \d+: ?[^\n]*|deleted line)\n', ''
     $sText = $sText -replace '\S+\.veb\(\d+,\d+\): error \d+: [^\n]*\n', ''
     $sText = $sText -replace 'The program does not stop at these errors when it handles them:\n  all\n', ''
     $sText = $sText -replace '(?m)^Note: [^\n]*\n', ''
     $sText = $sText -replace '(Paused|The program is not running, r starts it|The program has ended with exit code \d+)\n', ''
+    $sText = $sText.Replace("`u{1}", '')
     $sText -replace '> $', ''
 }
 
@@ -215,7 +220,7 @@ $aResults = $aSessions | ForEach-Object -ThrottleLimit $Parallel -Parallel {
 }
 $lFailed = 0
 foreach ($oResult in $aResults | Sort-Object { $_.Session.Number }) {
-    $sActual = Get-ProgramOutput $oResult.Output
+    $sActual = Get-ProgramOutput $oResult.Output (Join-Path $oResult.Session.Folder $oResult.Session.File)
     if ($sActual -cne $oExpected[$oResult.Session.File] -or "$($oResult.Exit)" -ne '0' -or $oResult.Error) {
         $lFailed++
         $sName = Join-Path $sTemp $oResult.Session.Number

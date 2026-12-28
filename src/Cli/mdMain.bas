@@ -19,6 +19,7 @@ Private Declare Function CommandLineToArgv Lib "shell32" Alias "CommandLineToArg
 Private Declare Function GetCommandLine Lib "kernel32" Alias "GetCommandLineW" () As LongPtr
 Private Declare Function GetProcessHeaps Lib "kernel32" (ByVal NumberOfHeaps As Long, ByVal lpProcessHeaps As LongPtr) As Long
 Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntry As PROCESS_HEAP_ENTRY) As Long
+Private Declare Function ImmDisableIME Lib "imm32" (ByVal idThread As Long) As Long
 Private Declare Function LocalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
@@ -323,6 +324,8 @@ Private Function pvFindLeaks(uProgram As UcsProgram) As UcsExitCodeEnum
     Dim lBefore         As Long
     Dim lAfter          As Long
 
+    '--- the text input of Windows leaves objects of its own when the computer is busy
+    Call ImmDisableIME(-1)
     '--- Windows sometimes takes memory for itself once, a leak is there in each series
     For lSeries = 0 To LNG_LEAK_SERIES
         lBefore = lAfter
