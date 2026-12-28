@@ -1,0 +1,65 @@
+'--- the statements of a form for drawing are calls of its methods
+Option Explicit
+
+Private Class cCanvas
+    Public Self As cCanvas
+
+    Public Sub Line(ByVal lFlags As Long, ByVal X1 As Single, ByVal Y1 As Single, ByVal X2 As Single, ByVal Y2 As Single, Optional ByVal Color As Long = -1)
+        Console.WriteLine "line " & lFlags & ": " & X1 & "," & Y1 & " - " & X2 & "," & Y2 & " color " & Color
+    End Sub
+
+    Public Sub PSet(ByVal lFlags As Long, ByVal X As Single, ByVal Y As Single, Optional ByVal Color As Long = -1)
+        Console.WriteLine "point " & lFlags & ": " & X & "," & Y & " color " & Color
+    End Sub
+
+    Public Sub Circle(ByVal lFlags As Long, ByVal X As Single, ByVal Y As Single, ByVal Radius As Single, Optional ByVal Color As Long = -1, Optional ByVal First As Single, Optional ByVal Last As Single, Optional ByVal Aspect As Single = 1)
+        Console.WriteLine "circle " & lFlags & ": " & X & "," & Y & " radius " & Radius & " color " & Color & " aspect " & Aspect
+    End Sub
+
+    Public Sub Print(ParamArray Items() As Variant)
+        Dim vElem           As Variant
+
+        Console.Write "print"
+        For Each vElem In Items
+            If IsMissing(vElem) Then
+                Console.Write " <,>"
+            ElseIf IsError(vElem) Then
+                Console.Write " <" & Chr$(CLng(vElem)) & ">"
+            Else
+                Console.Write " " & vElem
+            End If
+        Next
+        Console.WriteLine
+    End Sub
+
+    Public Sub Draw(ByVal lWidth As Long)
+        Line (1, 2)-(lWidth, Abs(-4)), &HFF
+        Line (1, 2)-(3, 4), &HFF, B
+        Line (1, 2)-Step(3, 4), , BF
+        Line Step(1, 2)-Step((3), 4)
+        Me.Line -(5.5, 6): PSet (1, 2)
+        If lWidth > 0 Then PSet Step(1, 2), vbRed Else PSet (0, 0)
+        Circle (10, 20), 5
+        Self.Circle Step(10, 20), 5, vbBlue, , , 0.5
+        Print "a"; lWidth; "b";
+        Print "a", "b"
+        Print
+        Print "a", , "b"; ,
+        Self.Print 1; 2
+        Print ("x"); (2)
+        Line 0, 1, 2, 3, 4
+    End Sub
+End Class
+
+Sub Main()
+    Dim oCanvas         As New cCanvas
+
+    Set oCanvas.Self = oCanvas
+    oCanvas.Draw 30
+    oCanvas.Line (1, 1)-(2, 2)
+    With oCanvas
+        .PSet (3, 4), 5
+        .Print "x";
+    End With
+    Set oCanvas.Self = Nothing
+End Sub

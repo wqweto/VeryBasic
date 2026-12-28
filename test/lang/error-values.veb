@@ -1,0 +1,13 @@
+'--- only the conversion functions accept an error in a Variant, as in VB6
+Sub Main()
+    Dim v               As Variant
+    Dim l               As Long
+    Dim s               As String
+
+    v = CVErr(59)
+    s = CLng(v) & " " & CStr(v) & " " & CInt(v) & " " & CDbl(v) & " " & (v = CVErr(59))
+    Console.WriteLine s
+    On Error Resume Next
+    l = v
+    Console.WriteLine l & " " & Err.Number
+End Sub

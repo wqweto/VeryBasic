@@ -174,6 +174,7 @@ Variables declared outside procedures are module variables. The code itself is c
 - `Declare` (see 4.6), `AddressOf`, `VarPtr`, `StrPtr`, `ObjPtr`
 - `#If`, `Option Base`, `Option Compare`, labels and line numbers
 - COM objects, early bound through type libraries or late bound
+- `Line (1, 2)-(3, 4), vbRed, BF`, `PSet (1, 2)`, `Circle (1, 2), 5` and `Print a; b` of a form, which are calls of methods with these names in any class
 - The VB6 function library: strings, math, dates, `Format`, `Collection`, `MsgBox`, `Command$` and so on
 
 Strings, arrays, variants and UDTs have the same memory layout as in VB6, so existing pointer techniques keep working.

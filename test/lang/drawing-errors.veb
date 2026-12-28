@@ -1,0 +1,10 @@
+Option Explicit
+
+Sub Main()
+    Line (1, 2)-(3, 4), , C
+    Line (1, 2), 5
+    PSet (1, 2, 3)
+    Circle (1, 2)
+    Foo (1, 2)
+    Line (1, 2)-(3, 4)
+End Sub

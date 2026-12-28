@@ -1198,6 +1198,10 @@ Private Sub pvParseAssignOrCall(ByVal lBlock As Long, ByVal eFlags As UcsNodeFla
             pvAddChild lNode, lTarget
             If pvIsPrint(lTarget) Then
                 pvParsePrintItems lNode
+            ElseIf pvIsDrawing(lTarget) Then
+                pvParseDrawing lNode, LCase$(GetNameText(m_uTree.Nodes(lTarget).NameId))
+            ElseIf LCase$(GetNameText(m_uTree.Nodes(lTarget).NameId)) = "print" And pvHasSemicolon() Then
+                pvParsePrintArguments lNode
             ElseIf Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) Then
                 pvParseArguments lNode
             End If
@@ -1214,6 +1218,151 @@ Private Function pvIsPrint(ByVal lNode As Long) As Boolean
         pvIsPrint = (LCase$(GetNameText(m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId)) = "debug")
     End If
 End Function
+
+'--- Line, PSet and Circle of a form have points in parentheses, which cannot be the arguments of a call
+Private Function pvIsDrawing(ByVal lNode As Long) As Boolean
+    Dim lToken          As Long
+    Dim lDepth          As Long
+
+    If m_uTree.Tokens(m_uTree.Nodes(lNode).Token).IsBracketed Then
+        Exit Function
+    End If
+    Select Case LCase$(GetNameText(m_uTree.Nodes(lNode).NameId))
+    Case "line", "pset", "circle"
+        If pvIsKeyword(ucsKwdStep) Then
+            pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen)
+        ElseIf pvIsToken(ucsTokMinus) Then
+            pvIsDrawing = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokOpenParen)
+        ElseIf pvIsToken(ucsTokOpenParen) Then
+            lToken = m_lToken
+            Do While m_uTree.Tokens(lToken).Kind > ucsTokColon And Not pvIsDrawing
+                Select Case m_uTree.Tokens(lToken).Kind
+                Case ucsTokOpenParen
+                    lDepth = lDepth + 1
+                Case ucsTokCloseParen
+                    lDepth = lDepth - 1
+                    If lDepth = 0 Then
+                        Exit Do
+                    End If
+                Case ucsTokComma
+                    pvIsDrawing = (lDepth = 1)
+                End Select
+                lToken = lToken + 1
+            Loop
+        End If
+    End Select
+End Function
+
+'--- an ordinary call with flags in front of the numbers, see DrawFlagsEnum in std\Forms.veb
+Private Sub pvParseDrawing(ByVal lCall As Long, sWord As String)
+    Const LNG_FLAG_STEP     As Long = 1
+    Const LNG_FLAG_STEP_TO  As Long = 2
+    Const LNG_FLAG_CURRENT  As Long = 4
+    Const LNG_FLAG_BOX      As Long = 8
+    Const LNG_FLAG_FILL     As Long = 16
+    Dim lNode           As Long
+    Dim lFlags          As Long
+
+    lNode = pvAddLong(lCall, 0)
+    If sWord = "line" And pvIsToken(ucsTokMinus) Then
+        lFlags = LNG_FLAG_CURRENT
+        pvAddLong lCall, 0
+        pvAddLong lCall, 0
+    ElseIf pvParsePoint(lCall) Then
+        lFlags = LNG_FLAG_STEP
+    End If
+    If sWord = "line" Then
+        If pvExpectToken(ucsTokMinus, "-") Then
+            If pvParsePoint(lCall) Then
+                lFlags = lFlags Or LNG_FLAG_STEP_TO
+            End If
+        End If
+    ElseIf sWord = "circle" Then
+        If pvExpectToken(ucsTokComma, ",") Then
+            pvParseArguments lCall
+        End If
+    End If
+    If sWord <> "circle" And pvAcceptToken(ucsTokComma) Then
+        If pvIsToken(ucsTokComma) Then
+            pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
+        Else
+            pvAddChild lCall, pvParseExpression(1)
+        End If
+        If sWord = "line" And pvAcceptToken(ucsTokComma) Then
+            If pvAcceptWord("b") Then
+                lFlags = lFlags Or LNG_FLAG_BOX
+            ElseIf pvAcceptWord("bf") Then
+                lFlags = lFlags Or LNG_FLAG_BOX Or LNG_FLAG_FILL
+            Else
+                pvFail ucsErrExpected, Param:="B or BF"
+            End If
+        End If
+    End If
+    m_uTree.Nodes(lNode).Value = lFlags
+End Sub
+
+Private Function pvAddLong(ByVal lParent As Long, ByVal lValue As Long) As Long
+    pvAddLong = pvAddNode(ucsNodLiteral, m_lToken)
+    m_uTree.Nodes(pvAddLong).DataType = ucsTypLong
+    m_uTree.Nodes(pvAddLong).Value = lValue
+    pvAddChild lParent, pvAddLong
+End Function
+
+'--- True with Step in front
+Private Function pvParsePoint(ByVal lCall As Long) As Boolean
+    pvParsePoint = pvAcceptKeyword(ucsKwdStep)
+    If pvExpectToken(ucsTokOpenParen, "(") Then
+        pvAddChild lCall, pvParseExpression(1)
+        If pvExpectToken(ucsTokComma, ",") Then
+            pvAddChild lCall, pvParseExpression(1)
+            pvExpectToken ucsTokCloseParen, ")"
+        End If
+    End If
+End Function
+
+Private Function pvHasSemicolon() As Boolean
+    Dim lToken          As Long
+
+    lToken = m_lToken
+    Do While m_uTree.Tokens(lToken).Kind > ucsTokColon And Not pvHasSemicolon
+        pvHasSemicolon = (m_uTree.Tokens(lToken).Kind = ucsTokSemicolon)
+        lToken = lToken + 1
+    Loop
+End Function
+
+'--- an ordinary call, where CVErr(59) stands for a semicolon and an omitted argument for one more comma
+Private Sub pvParsePrintArguments(ByVal lCall As Long)
+    Dim bValue          As Boolean
+    Dim lNode           As Long
+    Dim lName           As Long
+
+    Do While Not pvIsStatementEnd() And Not pvIsKeyword(ucsKwdElse) And Not m_bFailed
+        If pvIsToken(ucsTokComma) Then
+            If Not bValue Then
+                pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
+            End If
+            m_lToken = m_lToken + 1
+            bValue = False
+            If pvIsStatementEnd() Or pvIsKeyword(ucsKwdElse) Then
+                pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
+            End If
+        ElseIf pvIsToken(ucsTokSemicolon) Then
+            lNode = pvAddNode(ucsNodCall, m_lToken)
+            m_uTree.Nodes(lNode).DataType = ucsTypNone
+            lName = pvAddNode(ucsNodName, m_lToken)
+            m_uTree.Nodes(lName).NameId = InternName("CVErr")
+            m_uTree.Nodes(lName).DataType = ucsTypNone
+            pvAddChild lNode, lName
+            pvAddLong lNode, Asc(";")
+            pvAddChild lCall, lNode
+            m_lToken = m_lToken + 1
+            bValue = True
+        Else
+            pvAddChild lCall, pvParseExpression(1)
+            bValue = True
+        End If
+    Loop
+End Sub
 
 '--- an omitted argument stands for a comma
 Private Sub pvParsePrintItems(ByVal lCall As Long)

@@ -958,7 +958,7 @@ Private Sub pvEmitCall(ByVal lNode As Long)
     lCopies = m_lCopies
     Select Case g_uTree.Nodes(lNode).Access
     Case ucsAccConversion
-        EmitExpression g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, g_uTree.Nodes(lNode).DataType
+        pvEmitConversion g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, g_uTree.Nodes(lNode).DataType
     Case ucsAccBuiltin
         lCount = pvEmitBuiltinArguments(lNode)
         Emit ucsOpcCallBuiltin, g_uTree.Nodes(lNode).Index, lResult - lCount
@@ -974,6 +974,17 @@ Private Sub pvEmitCall(ByVal lNode As Long)
         pvEmitCallOpcode lNode, lResult - lCount
     End Select
     pvEmitCopies lCopies
+End Sub
+
+'--- CLng and the others accept an error in a Variant
+Private Sub pvEmitConversion(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum)
+    If g_uTree.Nodes(lArg).DataType = ucsTypVar And eType <> ucsTypVar And (g_uTree.Nodes(lArg).Flags And ucsFlgConstant) = 0 Then
+        EmitExpression lArg, ucsTypVar
+        Emit ucsOpcErrorValue, Abs(eType = ucsTypStr)
+        EmitConversion ucsTypVar, eType
+    Else
+        EmitExpression lArg, eType
+    End If
 End Sub
 
 Private Sub pvEmitCallOpcode(ByVal lNode As Long, ByVal lStackChange As Long)

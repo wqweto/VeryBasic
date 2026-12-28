@@ -2636,6 +2636,9 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         lTop = lTop + LNG_SLOT
         g_uMem.Longs(lTop) = pvGetCallback(lOperand)
         lPos = lPos + 2
+    Case ucsOpcErrorValue
+        ConvertErrorVariant lTop, lOperand <> 0
+        lPos = lPos + 2
     Case ucsOpcVarAddress
         lTop = lTop + LNG_SLOT
         g_uMem.Longs(lTop) = GetVariantTarget((lBase + lOperand) * 4)

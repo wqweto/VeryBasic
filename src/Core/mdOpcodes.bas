@@ -248,6 +248,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcNextEvent = &H249
     ucsOpcCallVirtual = &H24A
     ucsOpcStoreSinkElement = &H24B
+    ucsOpcErrorValue = &H24D
     '--- arithmetic
     ucsOpcAddByte = &H91
     ucsOpcAddInt = &H92
@@ -1113,6 +1114,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "StoreSinkElement"
     Case ucsOpcPushConstRef
         GetOpcodeName = "PushConstRef"
+    Case ucsOpcErrorValue
+        GetOpcodeName = "ErrorValue"
     End Select
 End Function
 
@@ -1122,7 +1125,7 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdValue
     Case ucsOpcSetLine, ucsOpcElementRef, ucsOpcMakeArray, ucsOpcPushSpecial
         GetOpcodeOperand = ucsOpdValue
-    Case ucsOpcMoveDown
+    Case ucsOpcMoveDown, ucsOpcErrorValue
         GetOpcodeOperand = ucsOpdValue
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         GetOpcodeOperand = ucsOpdConst
@@ -1270,7 +1273,7 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 1
     Case ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar
         GetOpcodePops = 1
-    Case ucsOpcCastArray, ucsOpcValueVar
+    Case ucsOpcCastArray, ucsOpcValueVar, ucsOpcErrorValue
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
@@ -1471,6 +1474,8 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
     Case ucsOpcLoadIndVar, ucsOpcPushSpecial, ucsOpcCallLate, ucsOpcLateIndex
         GetOpcodePush = ucsTypVar
     Case ucsOpcRefToVar, ucsOpcValueVar, ucsOpcConcatVar, ucsOpcLateRef
+        GetOpcodePush = ucsTypVar
+    Case ucsOpcErrorValue
         GetOpcodePush = ucsTypVar
     Case ucsOpcLoadLocalArr, ucsOpcLoadGlobalArr, ucsOpcLoadRefArr, ucsOpcConvArr
         GetOpcodePush = ucsTypArr

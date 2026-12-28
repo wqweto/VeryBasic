@@ -293,6 +293,27 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
     End If
 End Function
 
+'--- a value made by CVErr. Only the conversion functions accept it, an assignment is error 13
+Public Sub ConvertErrorVariant(ByVal lTop As Long, ByVal bText As Boolean)
+    Const LNG_FACILITY_VB   As Long = &H800A0000
+    Dim lNumber         As Long
+    Dim sText           As String
+
+    If g_uMem.Ints(lTop * 2) <> VT_ERROR Then
+        Exit Sub
+    ElseIf (g_uMem.Longs(lTop + 2) And &HFFFF0000) <> LNG_FACILITY_VB Then
+        Exit Sub
+    End If
+    lNumber = g_uMem.Longs(lTop + 2) And &HFFFF&
+    g_uMem.Longs(lTop) = VT_EMPTY
+    If bText Then
+        sText = "Error " & lNumber
+        g_uMem.Variants(lTop \ 4) = sText
+    Else
+        g_uMem.Variants(lTop \ 4) = lNumber
+    End If
+End Sub
+
 '--- VB6 takes the default member of the object
 Private Function pvConvertObject(ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
     Dim vValue          As Variant

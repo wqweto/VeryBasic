@@ -1,0 +1,14 @@
+args: check drawing-errors.veb
+exit: 1
+--- error
+drawing-errors.veb(4,5): error 1010: 'Line' is not declared
+drawing-errors.veb(4,27): error 1002: Expected: B or BF
+drawing-errors.veb(5,5): error 1010: 'Line' is not declared
+drawing-errors.veb(5,16): error 1002: Expected: -
+drawing-errors.veb(6,5): error 1010: 'PSet' is not declared
+drawing-errors.veb(6,15): error 1002: Expected: )
+drawing-errors.veb(7,5): error 1010: 'Circle' is not declared
+drawing-errors.veb(7,18): error 1002: Expected: ,
+drawing-errors.veb(8,5): error 1010: 'Foo' is not declared
+drawing-errors.veb(8,11): error 1002: Expected: )
+drawing-errors.veb(9,5): error 1010: 'Line' is not declared
