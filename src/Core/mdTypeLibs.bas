@@ -432,7 +432,10 @@ Private Function pvFindFile(ByVal hRoot As LongPtr, sVersion As String) As Strin
         Exit Function
     End If
     Do While pvEnumKey(hKey, lIndex, sLanguage) And LenB(pvFindFile) = 0
-        pvFindFile = pvReadValue(hKey, sLanguage & "\win32")
+        pvFindFile = pvReadValue(hKey, sLanguage & IIf(g_bX64, "\win64", "\win32"))
+        If LenB(pvFindFile) = 0 Then
+            pvFindFile = pvReadValue(hKey, sLanguage & IIf(g_bX64, "\win32", "\win64"))
+        End If
         lIndex = lIndex + 1
     Loop
     Call RegCloseKey(hKey)

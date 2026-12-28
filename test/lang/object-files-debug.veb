@@ -1,7 +1,11 @@
 Option Explicit
 
-#If Win64 = 0 Then
+#If Win64 Then
+    Private Const LIB_SAMPLE As String = "obj\sample-debug-x64.obj"
+    Private Const LIB_OTHER As String = "obj\other-x64.obj"
+#Else
     Private Const LIB_SAMPLE As String = "obj\sample-debug.obj"
+    Private Const LIB_OTHER As String = "obj\other.obj"
 #End If
 
 Private Declare Function add Lib LIB_SAMPLE (ByVal a As Long, ByVal b As Long) As Long
@@ -14,7 +18,7 @@ Private Declare Function hash Lib LIB_SAMPLE (p As Any, ByVal n As Long) As Long
 Private Declare Function format_ Lib LIB_SAMPLE Alias "format" (ByVal Buffer As String, ByVal value As Long) As Long
 Private Declare Sub sort Lib LIB_SAMPLE (p As Long, ByVal n As Long, ByVal Compare As LongPtr)
 Private Declare Function use_other Lib LIB_SAMPLE (ByVal x As Long) As Long
-Private Declare Function other Lib "obj\other.obj" (ByVal x As Long) As Long
+Private Declare Function other Lib LIB_OTHER (ByVal x As Long) As Long
 Private Declare Function text_length Lib LIB_SAMPLE (ByVal p As String) As Long
 Private Declare Function round_down Lib LIB_SAMPLE (ByVal x As Double) As Long
 Private Declare Function choose_ Lib LIB_SAMPLE Alias "choose" (ByVal x As Long) As Long

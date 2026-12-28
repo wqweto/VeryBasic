@@ -4,12 +4,14 @@
 # through a manifest. Other programs on the computer are not affected
 #
 # With -Compiler, a name or a path for veb build --cc, the DLL has machine code. With -Exe another veb.exe builds it, with
-# the stub in its folder
+# the stub in its folder. With -X64 the DLL and its client are for x64. VB6 cannot make that client, veb builds it from the
+# same source, and cscript.exe runs client.vbs
 param(
     [string]$Compiler,
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
     [string]$Exe,
     [int]$Timeout = 60,
+    [switch]$X64,
     [switch]$Update
 )
 Set-StrictMode -Version 2
@@ -18,15 +20,15 @@ $sRoot = Split-Path $PSScriptRoot
 . (Join-Path $sRoot 'build\run-program.ps1')
 $sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
 $sSource = Join-Path $PSScriptRoot 'library'
-$sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
-$sNative = $(if ($Compiler) { " --cc `"$Compiler`"" })
+$sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })"
+$sNative = -join @($(if ($Compiler) { " --cc `"$Compiler`"" }), $(if ($X64) { ' --x64' }))
 $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
-if (-not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
+if ($X64 -or -not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
 New-Item -ItemType Directory -Force $sFolder | Out-Null
 Get-ChildItem $sFolder -File | Remove-Item
 
 function Get-UserKey([string]$Path) {
-    $oBase = [Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser', 'Registry32')
+    $oBase = [Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser', $(if ($X64) { 'Registry64' } else { 'Registry32' }))
     $oKey = $oBase.OpenSubKey("Software\Classes\$Path")
     if ($null -ne $oKey) { $oKey.GetValue('') }
 }
@@ -52,7 +54,12 @@ foreach ($sName in 'depot', 'shop') {
         if ($null -ne (Get-UserKey "$sName.cItem\Clsid")) { throw 'cItem is not creatable' }
         $aClasses += "$sName.cBasket", "CLSID\$sClass", "TypeLib\$sLibrary\1.0"
         $sManifest += "<file name=`"$sName.dll`"><comClass clsid=`"$sClass`" progid=`"$sName.cBasket`"/></file>"
-        if ($sName -eq 'shop') {
+        if ($sName -eq 'shop' -and $X64) {
+            $sText = [IO.File]::ReadAllText("$sSource\client.bas").Replace("`r`n", "`n").Replace("Attribute VB_Name = `"mdClient`"`n", "Import Library `"shop.dll`"`n")
+            $sText = [regex]::Replace($sText, '(?s)(Private Sub pvPrint\(sText As String\)\n).*?(?=End Sub)', "`$1    Console.WriteLine sText`n")
+            [IO.File]::WriteAllText("$sFolder\client.veb", $sText)
+            Assert-Result (Invoke-Program $sVeb "build client.veb$sNative" $sFolder -Timeout $Timeout) 'Build of the client'
+        } elseif ($sName -eq 'shop') {
             $sProject = Join-Path $sFolder 'client.vbp'
             [IO.File]::WriteAllText($sProject, [IO.File]::ReadAllText("$sSource\client.vbp").Replace('@LIBRARY@', $sLibrary), [Text.Encoding]::ASCII)
             $oResult = Invoke-Program $Vb6 "/make `"$sProject`" /out `"$sFolder\client.log`" /outdir `"$sFolder`"" $sFolder -Timeout $Timeout
@@ -66,6 +73,12 @@ foreach ($sClass in $aClasses) {
     if ($null -ne (Get-UserKey $sClass)) { throw "$sClass is still in the registry" }
 }
 [IO.File]::WriteAllText("$sFolder\client.exe.manifest", "<assembly xmlns=`"urn:schemas-microsoft-com:asm.v1`" manifestVersion=`"1.0`"><assemblyIdentity type=`"win32`" name=`"client`" version=`"1.0.0.0`"/>$sManifest</assembly>")
+if ($X64) {
+    $oResult = Invoke-Program (Join-Path $env:windir 'System32\cscript.exe') "//nologo `"$sSource\client.vbs`" `"$sFolder\client.exe.manifest`"" $sFolder -Timeout $Timeout
+    $sText = "exit $($oResult.Exit)`n$($oResult.Output)$($oResult.Error)"
+    if ($Update) { [IO.File]::WriteAllText("$sSource\script.txt", $sText.Replace("`n", "`r`n")) }
+    if ($sText -cne [IO.File]::ReadAllText("$sSource\script.txt").Replace("`r", '')) { throw "Another output of client.vbs: $sText" }
+}
 $oResult = Invoke-Program "$sFolder\client.exe" '' $sFolder -Timeout $Timeout
 $sActual = "exit $($oResult.Exit)`n$($oResult.Output)$($oResult.Error)"
 if ($Update) { [IO.File]::WriteAllText("$sSource\client.txt", $sActual.Replace("`n", "`r`n")) }

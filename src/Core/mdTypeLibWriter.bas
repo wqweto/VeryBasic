@@ -58,7 +58,7 @@ Public Function SaveTypeLibrary(uPackage As UcsPackage, sFile As String) As Long
 
     On Error GoTo EH
     m_uPackage = uPackage
-    SaveTypeLibrary = CreateTypeLib2(SYS_WIN32, StrPtr(sFile), pLibrary)
+    SaveTypeLibrary = CreateTypeLib2(IIf(g_bX64, SYS_WIN64, SYS_WIN32), StrPtr(sFile), pLibrary)
     If SaveTypeLibrary = 0 Then
         SaveTypeLibrary = LoadTypeLibEx(StrPtr(STR_STANDARD_LIBRARY), REGKIND_NONE, pStandard)
     End If
@@ -212,7 +212,7 @@ Private Sub pvAddMethod(ByVal lClass As Long, ByVal lSlot As Long)
     uFunction.callconv = CC_STDCALL
     uFunction.cParams = lCount
     uFunction.cParamsOpt = lOptional
-    uFunction.oVft = (LNG_DISPATCH_METHODS + lSlot) * LenB(aPointers(0))
+    uFunction.oVft = (LNG_DISPATCH_METHODS + lSlot) * GetPointerSize()
     uFunction.elemdescFunc.tdesc.vt = VT_HRESULT
     uFunction.wFuncFlags = IIf(lMember = DISPID_NEWENUM, FUNCFLAG_FHIDDEN, 0)
     m_aInterfaces(lClass).AddFuncDesc lSlot, uFunction
