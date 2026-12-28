@@ -1,0 +1,132 @@
+'--- buttons with Style 1 are drawn by the library
+Option Explicit
+Import "std\Forms.veb"
+
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
+
+Private Class fButtons
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents cmdRed            As CommandButton
+    Public WithEvents chkBlue           As CheckBox
+    Public WithEvents optOne            As OptionButton
+    Public WithEvents optTwo            As OptionButton
+    Private WithEvents tmrRun           As Timer
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Form.ScaleMode = vbPixels
+        Set cmdRed = New CommandButton
+        Form.AddControl cmdRed, "cmdRed"
+        cmdRed.Style = vbButtonGraphical
+        cmdRed.BackColor = vbRed
+        cmdRed.Move 10, 10, 60, 30
+        Set chkBlue = New CheckBox
+        Form.AddControl chkBlue, "chkBlue"
+        chkBlue.Style = vbButtonGraphical
+        chkBlue.BackColor = vbBlue
+        chkBlue.Move 80, 10, 60, 30
+        Set optOne = New OptionButton
+        Form.AddControl optOne, "optOne"
+        optOne.Style = vbButtonGraphical
+        optOne.Move 10, 50, 60, 30
+        optOne.Value = True
+        Set optTwo = New OptionButton
+        Form.AddControl optTwo, "optTwo"
+        optTwo.Style = vbButtonGraphical
+        optTwo.Move 80, 50, 60, 30
+        Set tmrRun = New Timer
+        Form.AddControl tmrRun, "tmrRun"
+        tmrRun.Interval = 20
+    End Sub
+
+    Private Sub tmrRun_Timer()
+        tmrRun.Enabled = False
+        Console.WriteLine cmdRed.Style & " " & chkBlue.Style & " " & optTwo.Style
+        ShowButtons
+        Press cmdRed.hWnd, 2
+        Press chkBlue.hWnd, 1
+        Press optTwo.hWnd, 2
+        ShowButtons
+        chkBlue.Value = vbUnchecked
+        cmdRed.Enabled = False
+        cmdRed.Caption = "Text"
+        ShowButtons
+        Unload Me
+    End Sub
+
+    Private Sub ShowButtons()
+        Console.WriteLine "red " & DescribeButton(cmdRed) & ", blue " & chkBlue.Value & " " & DescribeButton(chkBlue) & ", one " & optOne.Value & " " & DescribeButton(optOne) & ", two " & optTwo.Value & " " & DescribeButton(optTwo)
+    End Sub
+
+    Private Function DescribeButton(oButton As Object) As String
+        Const WM_PRINTCLIENT As Long = &H318
+        Const PRF_CLIENT    As Long = &H4
+        Dim hDC             As LongPtr
+        Dim hMemory         As LongPtr
+        Dim hBitmap         As LongPtr
+        Dim hOld            As LongPtr
+        Dim lIdx            As Long
+        Dim lLight          As Long
+
+        hDC = GetDC(oButton.hWnd)
+        hMemory = CreateCompatibleDC(hDC)
+        hBitmap = CreateCompatibleBitmap(hDC, 60, 30)
+        ReleaseDC oButton.hWnd, hDC
+        hOld = SelectObject(hMemory, hBitmap)
+        SendMessage oButton.hWnd, WM_PRINTCLIENT, hMemory, PRF_CLIENT
+        '--- the edge at the left is dark when the button is down
+        For lIdx = 0 To 2
+            If GetPixel(hMemory, lIdx, 15) = vbWhite Then
+                lLight = lLight + 1
+            End If
+        Next
+        DescribeButton = IIf(lLight > 0, "up", "down") & " " & Hex$(GetPixel(hMemory, 50, 6))
+        SelectObject hMemory, hOld
+        DeleteObject hBitmap
+        DeleteDC hMemory
+    End Function
+
+    Private Sub Press(ByVal hWnd As LongPtr, ByVal lTimes As Long)
+        Dim lIdx            As Long
+
+        For lIdx = 1 To lTimes
+            SendMessage hWnd, IIf(lIdx = 1, &H201, &H203), 1, &HA000A
+            SendMessage hWnd, &H202, 0, &HA000A
+        Next
+    End Sub
+
+    Private Sub cmdRed_Click()
+        Console.WriteLine "red click"
+    End Sub
+
+    Private Sub chkBlue_Click()
+        Console.WriteLine "blue click " & chkBlue.Value
+    End Sub
+
+    Private Sub optTwo_Click()
+        Console.WriteLine "two click " & optTwo.Value & " " & optOne.Value
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As New fButtons
+
+    oForm.Show vbModal
+End Sub

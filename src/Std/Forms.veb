@@ -18,6 +18,14 @@ Import Library "stdole2.tlb"
 ' Public enums
 '=========================================================================
 
+Public Enum AlignConstants
+    vbAlignNone = 0
+    vbAlignTop = 1
+    vbAlignBottom = 2
+    vbAlignLeft = 3
+    vbAlignRight = 4
+End Enum
+
 Public Enum AlignmentConstants
     vbLeftJustify = 0
     vbRightJustify = 1
@@ -438,6 +446,7 @@ Private Const WM_CLOSE                      As Long = &H10
 Private Const WM_ERASEBKGND                 As Long = &H14
 Private Const WM_SETCURSOR                  As Long = &H20
 Private Const WM_SETFONT                    As Long = &H30
+Private Const WM_DRAWITEM                   As Long = &H2B
 Private Const WM_NOTIFY                     As Long = &H4E
 Private Const WM_SETICON                    As Long = &H80
 Private Const WM_NCDESTROY                  As Long = &H82
@@ -496,6 +505,7 @@ Private Const DT_NOCLIP                     As Long = &H100
 Private Const DT_CALCRECT                   As Long = &H400
 Private Const DT_NOPREFIX                   As Long = &H800
 '--- edges of DrawEdge
+Private Const EDGE_RAISED                   As Long = 5
 Private Const EDGE_ETCHED                   As Long = 6
 Private Const EDGE_SUNKEN                   As Long = 10
 Private Const BF_RECT                       As Long = 15
@@ -531,12 +541,17 @@ Private Const BS_PUSHBUTTON                 As Long = 0
 Private Const BS_DEFPUSHBUTTON              As Long = 1
 Private Const BS_AUTOCHECKBOX               As Long = 3
 Private Const BS_RADIOBUTTON                As Long = 4
+Private Const BS_OWNERDRAW                  As Long = 11
 Private Const BS_LEFTTEXT                   As Long = &H20
 Private Const BS_MULTILINE                  As Long = &H2000
 Private Const BN_CLICKED                    As Long = 0
+Private Const BN_DBLCLK                     As Long = 5
 Private Const BM_GETCHECK                   As Long = &HF0
 Private Const BM_SETCHECK                   As Long = &HF1
 Private Const BM_CLICK                      As Long = &HF5
+Private Const ODS_SELECTED                  As Long = &H1
+Private Const ODS_FOCUS                     As Long = &H10
+Private Const ODS_NOFOCUSRECT               As Long = &H200
 '--- styles and messages of combo boxes
 Private Const CBS_SIMPLE                    As Long = &H1
 Private Const CBS_DROPDOWN                  As Long = &H2
@@ -632,6 +647,7 @@ Private Declare Function DestroyMenu Lib "user32" (ByVal hMenu As LongPtr) As Lo
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (lpMsg As MSG) As LongPtr
 Private Declare Function DrawEdge Lib "user32" (ByVal hDC As LongPtr, qrc As RECT, ByVal edge As Long, ByVal grfFlags As Long) As Long
+Private Declare Function DrawFocusRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT) As Long
 Private Declare Function DrawIconEx Lib "user32" (ByVal hDC As LongPtr, ByVal xLeft As Long, ByVal yTop As Long, ByVal hIcon As LongPtr, ByVal cxWidth As Long, ByVal cyWidth As Long, ByVal istepIfAniCur As Long, ByVal hbrFlickerFreeDraw As LongPtr, ByVal diFlags As Long) As Long
 Private Declare Function DrawMenuBar Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DrawText Lib "user32" Alias "DrawTextW" (ByVal hDC As LongPtr, ByVal lpStr As String, ByVal nCount As Long, lpRect As RECT, ByVal wFormat As Long) As Long
@@ -717,6 +733,7 @@ Private Declare Function StretchBlt Lib "gdi32" (ByVal hDC As LongPtr, ByVal X A
 Private Declare Function TabbedTextOut Lib "user32" Alias "TabbedTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpString As String, ByVal nCount As Long, ByVal nTabPositions As Long, ByVal lpnTabStopPositions As LongPtr, ByVal nTabOrigin As Long) As Long
 Private Declare Function TrackPopupMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal wFlags As Long, ByVal X As Long, ByVal Y As Long, ByVal nReserved As Long, ByVal hWnd As LongPtr, ByVal lpRect As LongPtr) As Long
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
+Private Declare Function TransparentBlt Lib "gdi32" Alias "GdiTransparentBlt" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal crTransparent As Long) As Long
 Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As String, ByVal hInstance As LongPtr) As Long
 Private Declare Function UpdateWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 
@@ -775,6 +792,18 @@ Private Type NMHDR
     Code                As Long
 End Type
 
+Private Type DRAWITEMSTRUCT
+    CtlType             As Long
+    CtlID               As Long
+    itemID              As Long
+    itemAction          As Long
+    itemState           As Long
+    hWndItem            As LongPtr
+    hDC                 As LongPtr
+    rcItem              As RECT
+    itemData            As LongPtr
+End Type
+
 Private Type WNDCLASS
     Style               As Long
     WndProc             As LongPtr
@@ -811,7 +840,7 @@ Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
 Private Const ERR_INVALID_PICTURE   As Long = 481
 
-Private Enum UcsControlKindEnum
+Public Enum UcsControlKindEnum
     ucsCtkForm
     ucsCtkWindow
     ucsCtkNative
@@ -829,6 +858,8 @@ End Enum
 '--- controls with a window, a timer or a menu item have a number, which is also the one of the timer or the item
 Private m_aSlots()                  As ControlBase
 Private m_lSlots                    As Long
+'--- Nothing before the first control and at the end of the program, when the array is not there
+Private m_cReady                    As Collection
 Private m_oCreating                 As ControlBase
 Private m_hParking                  As LongPtr
 Private m_lDpi                      As Long
@@ -968,6 +999,11 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
     End If
     Set oControl = pvFindSlot(lSlot)
     If oControl Is Nothing Then
+        If wMsg = WM_NOTIFY Then
+            If pvHandleParked(lParam, pvWindowProc) Then
+                Exit Function
+            End If
+        End If
         pvWindowProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
         Exit Function
     End If
@@ -979,6 +1015,18 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
     End If
 End Function
 
+'--- a control that was made in the hidden window still thinks that it is there
+Private Function pvHandleParked(ByVal lParam As LongPtr, lResult As LongPtr) As Boolean
+    Dim uHeader         As NMHDR
+    Dim oControl        As ControlBase
+
+    Call CopyMemory(uHeader, ByVal lParam, LenB(uHeader))
+    Set oControl = pvFindControl(uHeader.hWndFrom)
+    If Not oControl Is Nothing Then
+        pvHandleParked = oControl.frNotify(WM_NOTIFY, 0, lParam, lResult)
+    End If
+End Function
+
 Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
     pvGetAddress = lpProc
 End Function
@@ -986,7 +1034,7 @@ End Function
 Private Function pvAddSlot(oControl As ControlBase) As Long
     Dim lIdx            As Long
 
-    If m_lDpi = 0 Then
+    If m_cReady Is Nothing Then
         pvInitClass
     End If
     For lIdx = LNG_FIRST_SLOT To UBound(m_aSlots)
@@ -1003,7 +1051,7 @@ Private Function pvAddSlot(oControl As ControlBase) As Long
 End Function
 
 Private Sub pvRemoveSlot(lSlot As Long)
-    If lSlot <> 0 Then
+    If lSlot <> 0 And Not m_cReady Is Nothing Then
         Set m_aSlots(lSlot) = Nothing
         lSlot = 0
         m_lSlots = m_lSlots - 1
@@ -1015,7 +1063,7 @@ Private Sub pvRemoveSlot(lSlot As Long)
 End Sub
 
 Private Function pvFindSlot(ByVal lSlot As Long) As ControlBase
-    If m_lDpi <> 0 Then
+    If Not m_cReady Is Nothing Then
         If lSlot >= LNG_FIRST_SLOT And lSlot <= UBound(m_aSlots) Then
             Set pvFindSlot = m_aSlots(lSlot)
         End If
@@ -1044,6 +1092,7 @@ Private Sub pvInitClass()
     m_lDpi = GetDeviceCaps(hDC, LOGPIXELSX)
     Call ReleaseDC(0, hDC)
     ReDim m_aSlots(LNG_FIRST_SLOT To LNG_FIRST_SLOT + 50) As ControlBase
+    Set m_cReady = New Collection
     sClass = STR_CLASS
     uClass.Style = CS_DBLCLKS Or CS_OWNDC
     uClass.WndProc = pvGetAddress(AddressOf pvWindowProc)
@@ -1059,7 +1108,7 @@ End Sub
 '--- a hidden window for controls that need theirs before the one of their container is there
 Private Function pvGetParking() As LongPtr
     If m_hParking = 0 Then
-        m_hParking = CreateWindowEx(0, "STATIC", vbNullString, WS_POPUP, 0, 0, 0, 0, 0, 0, App.hInstance, 0)
+        m_hParking = CreateWindowEx(0, STR_CLASS, vbNullString, WS_POPUP, 0, 0, 0, 0, 0, 0, App.hInstance, 0)
     End If
     pvGetParking = m_hParking
 End Function
@@ -1378,6 +1427,8 @@ Public Class ControlBase
     Private m_clrFore                   As Long
     Private m_lBorderStyle              As Long
     Private m_lAppearance               As Long
+    Private m_eAlign                    As AlignConstants
+    Private m_bAligning                 As Boolean
     Private m_ePointer                  As MousePointerConstants
     Private m_oMouseIcon                As StdPicture
     Private WithEvents m_oFont          As StdFont
@@ -1530,6 +1581,7 @@ Public Class ControlBase
             Else
                 pvInvalidatePlace
             End If
+            pvAlign
             RaiseEvent BaseChange
         End If
     End Property
@@ -1638,6 +1690,16 @@ Public Class ControlBase
 
     Public Property Set MouseIcon(ByVal oValue As StdPicture)
         Set m_oMouseIcon = oValue
+    End Property
+
+    '--- the side of the container where the control is
+    Public Property Get Align() As AlignConstants
+        Align = m_eAlign
+    End Property
+
+    Public Property Let Align(ByVal eValue As AlignConstants)
+        m_eAlign = eValue
+        pvAlign
     End Property
 
     '--- until it is set it is the one of the container
@@ -1749,6 +1811,7 @@ Public Class ControlBase
         End If
         pvPlace
         pvInvalidatePlace
+        pvAlign
     End Sub
 
     Public Sub Refresh()
@@ -1979,6 +2042,67 @@ Public Class ControlBase
         pvInvalidatePlace
     End Sub
 
+    '--- the controls with Align share the sides, those at the top and at the bottom are first
+    Friend Sub frAlignChildren()
+        Dim uRest           As RECT
+        Dim lRound          As Long
+        Dim oChild          As ControlBase
+
+        If m_bAligning Or m_hWnd = 0 Then
+            Exit Sub
+        End If
+        m_bAligning = True
+        Call GetClientRect(m_hWnd, uRest)
+        For lRound = 0 To 1
+            For Each oChild In m_cChildren
+                If oChild.Align <> vbAlignNone And oChild.Visible Then
+                    If (oChild.Align >= vbAlignLeft) = (lRound = 1) Then
+                        oChild.frPutAside uRest.Left, uRest.Top, uRest.Right, uRest.Bottom
+                    End If
+                End If
+            Next
+        Next
+        m_bAligning = False
+    End Sub
+
+    '--- takes its part of the place that is left
+    Friend Sub frPutAside(lLeft As Long, lTop As Long, lRight As Long, lBottom As Long)
+        If m_eAlign <= vbAlignBottom Then
+            m_dblLeft = lLeft
+            m_dblWidth = lRight - lLeft
+            If m_eAlign = vbAlignTop Then
+                m_dblTop = lTop
+                lTop = lTop + frHeight
+            Else
+                lBottom = lBottom - frHeight
+                m_dblTop = lBottom
+            End If
+        Else
+            m_dblTop = lTop
+            m_dblHeight = lBottom - lTop
+            If m_eAlign = vbAlignLeft Then
+                m_dblLeft = lLeft
+                lLeft = lLeft + frWidth
+            Else
+                lRight = lRight - frWidth
+                m_dblLeft = lRight
+            End If
+        End If
+        If m_dblWidth < 0 Then
+            m_dblWidth = 0
+        End If
+        If m_dblHeight < 0 Then
+            m_dblHeight = 0
+        End If
+        pvPlace
+    End Sub
+
+    Private Sub pvAlign()
+        If m_bReady And m_eAlign <> vbAlignNone Then
+            m_oContainer.frAlignChildren
+        End If
+    End Sub
+
     Private Sub pvPlace()
         If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
             Call SetWindowPos(m_hWnd, 0, frLeft, frTopEdge, frWidth, frHeight, SWP_NOZORDER Or SWP_NOACTIVATE)
@@ -2042,6 +2166,19 @@ Public Class ControlBase
             Call SetWindowPos(m_hWnd, 0, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_FRAMECHANGED)
         Else
             RaiseEvent BaseChange
+            frChange
+        End If
+    End Sub
+
+    '--- a property is different that BaseCreate makes a style from
+    Friend Sub frChangeStyle()
+        Dim sClass          As String
+        Dim lStyle          As Long
+        Dim lExStyle        As Long
+
+        If m_hWnd <> 0 Then
+            RaiseEvent BaseCreate(sClass, lStyle, lExStyle)
+            Call SetWindowLong(m_hWnd, GWL_STYLE, (GetWindowLong(m_hWnd, GWL_STYLE) And &HFFFF0000) Or (lStyle And &HFFFF&))
             frChange
         End If
     End Sub
@@ -2131,6 +2268,24 @@ Public Class ControlBase
         frFromPixelsY = dblValue / m_dblFactorY
     End Function
 
+    '--- between pixels and the scale of the container
+
+    Friend Function frToUnitsX(ByVal dblValue As Double) As Double
+        frToUnitsX = pvGetScale(m_oContainer).frFromPixelsX(dblValue)
+    End Function
+
+    Friend Function frToUnitsY(ByVal dblValue As Double) As Double
+        frToUnitsY = pvGetScale(m_oContainer).frFromPixelsY(dblValue)
+    End Function
+
+    Friend Function frFromUnitsX(ByVal dblValue As Double) As Double
+        frFromUnitsX = pvGetScale(m_oContainer).frToPixelsX(dblValue)
+    End Function
+
+    Friend Function frFromUnitsY(ByVal dblValue As Double) As Double
+        frFromUnitsY = pvGetScale(m_oContainer).frToPixelsY(dblValue)
+    End Function
+
     '--- windows
 
     '--- with all controls inside. A window can be there already, if somebody has asked for it
@@ -2179,6 +2334,7 @@ Public Class ControlBase
         RaiseEvent BaseReady
         m_bReady = True
         frCreateChildren
+        frAlignChildren
         If hParent <> m_hParking Then
             RaiseEvent BaseFilled
         End If
@@ -2207,7 +2363,7 @@ Public Class ControlBase
         Dim bHandled        As Boolean
 
         Select Case wMsg
-        Case WM_COMMAND, WM_NOTIFY, WM_HSCROLL, WM_VSCROLL, WM_TIMER, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_CTLCOLORSCROLLBAR
+        Case WM_COMMAND, WM_NOTIFY, WM_DRAWITEM, WM_HSCROLL, WM_VSCROLL, WM_TIMER, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_CTLCOLORSCROLLBAR
             bHandled = pvReflectMessage(wMsg, wParam, lParam, frHandleMessage)
         Case WM_SETCURSOR
             bHandled = pvSetCursor(lParam)
@@ -2243,6 +2399,10 @@ Public Class ControlBase
         Case WM_SIZE, WM_CLOSE, WM_ACTIVATE, WM_INITMENUPOPUP
             If m_bReady Then
                 RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
+                '--- the event Resize still finds the controls at their old place
+                If wMsg = WM_SIZE Then
+                    frAlignChildren
+                End If
             End If
         End Select
         '--- the window can be closed by now
@@ -2267,6 +2427,7 @@ Public Class ControlBase
     Private Function pvReflectMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, lResult As LongPtr) As Boolean
         Dim oControl        As ControlBase
         Dim uHeader         As NMHDR
+        Dim uDraw           As DRAWITEMSTRUCT
 
         Select Case wMsg
         Case WM_COMMAND
@@ -2277,6 +2438,9 @@ Public Class ControlBase
             End If
         Case WM_TIMER
             Set oControl = pvFindSlot(CLng(wParam))
+        Case WM_DRAWITEM
+            Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+            Set oControl = pvFindControl(uDraw.hWndItem)
         Case WM_NOTIFY
             Call CopyMemory(uHeader, ByVal lParam, LenB(uHeader))
             Set oControl = pvFindControl(uHeader.hWndFrom)
@@ -2310,6 +2474,10 @@ Public Class ControlBase
             RaiseEvent BaseNotify(wMsg, CLng(wParam And &HFFFF&), lParam, lResult)
         Case WM_TIMER
             RaiseEvent BaseNotify(wMsg, 0, lParam, lResult)
+            frNotify = True
+        Case WM_DRAWITEM
+            RaiseEvent BaseNotify(wMsg, 0, lParam, lResult)
+            lResult = 1
             frNotify = True
         End Select
     End Function
@@ -2701,6 +2869,11 @@ Public Class ControlBase
         If m_bVisible Then
             RaiseEvent BaseDraw(False, hDC, frLeft, frTopEdge, frWidth, frHeight)
         End If
+    End Sub
+
+    '--- as if Windows sends it, without events
+    Friend Sub frPassMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr)
+        Call CallWindowProc(m_lpOldProc, m_hWnd, wMsg, wParam, lParam)
     End Sub
 
     '--- text of controls that are windows themselves
@@ -5898,12 +6071,246 @@ Public Class Menu
     End Sub
 End Class
 
+'--- what buttons with a picture have in common
+Private Class ButtonBase
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const CLR_MASK              As Long = &HC0C0C0
+
+    Private WithEvents Inner            As ControlBase
+    Attribute VB_Base = "Inner"
+    Private m_eStyle                    As ButtonConstants
+    Private m_oPicture                  As StdPicture
+    Private m_oDownPicture              As StdPicture
+    Private m_oDisabledPicture          As StdPicture
+    Private m_clrMask                   As Long
+    Private m_bUseMask                  As Boolean
+    Private m_bChecked                  As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- the pictures and BackColor are only for vbButtonGraphical
+    Public Property Get Style() As ButtonConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As ButtonConstants)
+        m_eStyle = eValue
+    End Property
+
+    Public Property Get Picture() As StdPicture
+        Set Picture = m_oPicture
+    End Property
+
+    Public Property Set Picture(ByVal oValue As StdPicture)
+        Set m_oPicture = oValue
+        Inner.frChange
+    End Property
+
+    Public Property Get DownPicture() As StdPicture
+        Set DownPicture = m_oDownPicture
+    End Property
+
+    Public Property Set DownPicture(ByVal oValue As StdPicture)
+        Set m_oDownPicture = oValue
+        Inner.frChange
+    End Property
+
+    Public Property Get DisabledPicture() As StdPicture
+        Set DisabledPicture = m_oDisabledPicture
+    End Property
+
+    Public Property Set DisabledPicture(ByVal oValue As StdPicture)
+        Set m_oDisabledPicture = oValue
+        Inner.frChange
+    End Property
+
+    '--- this color of a bitmap is not drawn
+    Public Property Get MaskColor() As Long
+        MaskColor = m_clrMask
+    End Property
+
+    Public Property Let MaskColor(ByVal clrValue As Long)
+        m_clrMask = clrValue
+        Inner.frChange
+    End Property
+
+    Public Property Get UseMaskColor() As Boolean
+        UseMaskColor = m_bUseMask
+    End Property
+
+    Public Property Let UseMaskColor(ByVal bValue As Boolean)
+        m_bUseMask = bValue
+        Inner.frChange
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the type of the button is another one when it is drawn here
+    Friend Function frGetStyle(ByVal lStyle As Long) As Long
+        frGetStyle = BS_MULTILINE Or lStyle
+        If m_eStyle = vbButtonGraphical Then
+            frGetStyle = BS_OWNERDRAW
+        End If
+    End Function
+
+    '--- a check box or an option button stays down
+    Friend Sub frSetCheck(ByVal lValue As Long)
+        m_bChecked = (lValue <> vbUnchecked)
+        If m_eStyle = vbButtonGraphical Then
+            Inner.frChange
+        Else
+            Call SendMessage(Inner.hWnd, BM_SETCHECK, lValue, 0)
+        End If
+    End Sub
+
+    Private Sub pvDrawButton(uDraw As DRAWITEMSTRUCT)
+        Dim uRect           As RECT
+        Dim bDown           As Boolean
+        Dim bFocus          As Boolean
+
+        uRect = uDraw.rcItem
+        bDown = m_bChecked Or (uDraw.itemState And ODS_SELECTED) <> 0
+        bFocus = (uDraw.itemState And ODS_FOCUS) <> 0
+        If bFocus Then
+            Call SetDCBrushColor(uDraw.hDC, 0)
+            Call FillRect(uDraw.hDC, uRect, GetStockObject(DC_BRUSH))
+            pvShrink uRect, 1
+        End If
+        Call SetDCBrushColor(uDraw.hDC, pvGetColor(Inner.BackColor))
+        Call FillRect(uDraw.hDC, uRect, GetStockObject(DC_BRUSH))
+        Call DrawEdge(uDraw.hDC, uRect, IIf(bDown, EDGE_SUNKEN, EDGE_RAISED), BF_RECT)
+        pvShrink uRect, 3
+        pvDrawContents uDraw.hDC, uRect, bDown
+        If bFocus And (uDraw.itemState And ODS_NOFOCUSRECT) = 0 Then
+            Call SetTextColor(uDraw.hDC, 0)
+            Call SetBkColor(uDraw.hDC, vbWhite)
+            Call DrawFocusRect(uDraw.hDC, uRect)
+        End If
+    End Sub
+
+    Private Sub pvShrink(uRect As RECT, ByVal lSize As Long)
+        uRect.Left = uRect.Left + lSize
+        uRect.Top = uRect.Top + lSize
+        uRect.Right = uRect.Right - lSize
+        uRect.Bottom = uRect.Bottom - lSize
+    End Sub
+
+    '--- the picture is above the text, both together are in the middle
+    Private Sub pvDrawContents(ByVal hDC As LongPtr, uRect As RECT, ByVal bDown As Boolean)
+        Dim sText           As String
+        Dim oPicture        As StdPicture
+        Dim hOldFont        As LongPtr
+        Dim uText           As RECT
+        Dim lTextHeight     As Long
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim lTop            As Long
+
+        sText = Inner.frGetText()
+        Set oPicture = pvChoosePicture(bDown)
+        hOldFont = SelectObject(hDC, Inner.frGetFont())
+        If LenB(sText) <> 0 Then
+            uText = uRect
+            Call DrawText(hDC, sText, Len(sText), uText, DT_CENTER Or DT_WORDBREAK Or DT_CALCRECT)
+            lTextHeight = uText.Bottom - uText.Top
+        End If
+        If Not oPicture Is Nothing Then
+            lWidth = pvGetPictureSize(oPicture.Width)
+            lHeight = pvGetPictureSize(oPicture.Height)
+        End If
+        lTop = (uRect.Top + uRect.Bottom - lTextHeight - lHeight) \ 2 + Abs(bDown)
+        If lWidth > 0 Then
+            pvDrawImage hDC, oPicture, (uRect.Left + uRect.Right - lWidth) \ 2 + Abs(bDown), lTop, lWidth, lHeight
+        End If
+        If lTextHeight > 0 Then
+            Call SetBkMode(hDC, TRANSPARENT)
+            uText.Left = uRect.Left + Abs(bDown)
+            uText.Right = uRect.Right + Abs(bDown)
+            uText.Top = lTop + lHeight
+            uText.Bottom = uText.Top + lTextHeight
+            If Not Inner.Enabled Then
+                '--- a light copy is behind the gray text
+                Call SetTextColor(hDC, pvGetColor(vb3DHighlight))
+                uText.Left = uText.Left + 1
+                uText.Right = uText.Right + 1
+                uText.Top = uText.Top + 1
+                uText.Bottom = uText.Bottom + 1
+                Call DrawText(hDC, sText, Len(sText), uText, DT_CENTER Or DT_WORDBREAK)
+                uText.Left = uText.Left - 1
+                uText.Right = uText.Right - 1
+                uText.Top = uText.Top - 1
+                uText.Bottom = uText.Bottom - 1
+            End If
+            Call SetTextColor(hDC, pvGetColor(IIf(Inner.Enabled, Inner.ForeColor, vbGrayText)))
+            Call DrawText(hDC, sText, Len(sText), uText, DT_CENTER Or DT_WORDBREAK)
+        End If
+        Call SelectObject(hDC, hOldFont)
+    End Sub
+
+    Private Function pvChoosePicture(ByVal bDown As Boolean) As StdPicture
+        Set pvChoosePicture = m_oPicture
+        If Not Inner.Enabled And Not m_oDisabledPicture Is Nothing Then
+            Set pvChoosePicture = m_oDisabledPicture
+        ElseIf bDown And Not m_oDownPicture Is Nothing Then
+            Set pvChoosePicture = m_oDownPicture
+        End If
+    End Function
+
+    Private Sub pvDrawImage(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)
+        Dim hMemory         As LongPtr
+        Dim hOld            As LongPtr
+
+        If m_bUseMask And oPicture.Type = vbPicTypeBitmap Then
+            hMemory = CreateCompatibleDC(hDC)
+            hOld = SelectObject(hMemory, oPicture.Handle)
+            Call TransparentBlt(hDC, lLeft, lTop, lWidth, lHeight, hMemory, 0, 0, lWidth, lHeight, pvGetColor(m_clrMask))
+            Call SelectObject(hMemory, hOld)
+            Call DeleteDC(hMemory)
+        Else
+            pvDrawPicture hDC, oPicture, lLeft, lTop, lWidth, lHeight
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Inner_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uDraw           As DRAWITEMSTRUCT
+
+        If Message = WM_DRAWITEM Then
+            Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+            pvDrawButton uDraw
+        ElseIf Message = WM_COMMAND And Code = BN_DBLCLK And m_eStyle = vbButtonGraphical Then
+            '--- Windows does not press the button for the second click
+            Inner.frPassMessage WM_LBUTTONDOWN, MK_LBUTTON, 0
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Inner = New ControlBase
+        Inner.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        m_clrMask = CLR_MASK
+    End Sub
+End Class
+
 Public Class CommandButton
     '=========================================================================
     ' Constants and member variables
     '=========================================================================
 
-    Private WithEvents Base             As ControlBase
+    Private WithEvents Base             As ButtonBase
     Attribute VB_Base = "Base"
     Private m_sCaption                  As String
     Private m_bDefault                  As Boolean
@@ -5968,7 +6375,7 @@ Public Class CommandButton
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "BUTTON"
-        Style = Style Or BS_MULTILINE Or IIf(m_bDefault, BS_DEFPUSHBUTTON, BS_PUSHBUTTON)
+        Style = Style Or Base.frGetStyle(IIf(m_bDefault, BS_DEFPUSHBUTTON, BS_PUSHBUTTON))
     End Sub
 
     Private Sub Base_BaseReady()
@@ -5986,8 +6393,7 @@ Public Class CommandButton
     '=========================================================================
 
     Private Sub Class_Initialize()
-        Set Base = New ControlBase
-        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        Set Base = New ButtonBase
     End Sub
 End Class
 
@@ -5996,7 +6402,7 @@ Public Class CheckBox
     ' Constants and member variables
     '=========================================================================
 
-    Private WithEvents Base             As ControlBase
+    Private WithEvents Base             As ButtonBase
     Attribute VB_Base = "Base"
     Private m_sCaption                  As String
     Private m_eValue                    As CheckBoxConstants
@@ -6018,7 +6424,7 @@ Public Class CheckBox
         If m_eValue <> eValue Then
             m_eValue = eValue
             If Base.frHasWindow() Then
-                Call SendMessage(Base.hWnd, BM_SETCHECK, eValue, 0)
+                Base.frSetCheck eValue
                 Base.frRaiseClick
             End If
         End If
@@ -6053,17 +6459,22 @@ Public Class CheckBox
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "BUTTON"
-        Style = Style Or BS_AUTOCHECKBOX Or BS_MULTILINE Or IIf(m_eAlignment = vbRightJustify, BS_LEFTTEXT, 0)
+        Style = Style Or Base.frGetStyle(BS_AUTOCHECKBOX Or IIf(m_eAlignment = vbRightJustify, BS_LEFTTEXT, 0))
     End Sub
 
     Private Sub Base_BaseReady()
         Base.frSetText m_sCaption
-        Call SendMessage(Base.hWnd, BM_SETCHECK, m_eValue, 0)
+        Base.frSetCheck m_eValue
     End Sub
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
         If Message = WM_COMMAND And Code = BN_CLICKED Then
-            m_eValue = CLng(SendMessage(Base.hWnd, BM_GETCHECK, 0, 0))
+            If Base.Style = vbButtonGraphical Then
+                m_eValue = IIf(m_eValue = vbUnchecked, vbChecked, vbUnchecked)
+                Base.frSetCheck m_eValue
+            Else
+                m_eValue = CLng(SendMessage(Base.hWnd, BM_GETCHECK, 0, 0))
+            End If
             Base.frRaiseClick
         End If
     End Sub
@@ -6073,8 +6484,7 @@ Public Class CheckBox
     '=========================================================================
 
     Private Sub Class_Initialize()
-        Set Base = New ControlBase
-        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        Set Base = New ButtonBase
     End Sub
 End Class
 
@@ -6083,7 +6493,7 @@ Public Class OptionButton
     ' Constants and member variables
     '=========================================================================
 
-    Private WithEvents Base             As ControlBase
+    Private WithEvents Base             As ButtonBase
     Attribute VB_Base = "Base"
     Private m_sCaption                  As String
     Private m_bValue                    As Boolean
@@ -6110,7 +6520,7 @@ Public Class OptionButton
             Base.TabStop = Base.TabStop Or bValue
             If bValue And Not Base.frContainer Is Nothing Then
                 For Each oChild In Base.frContainer.frChildren
-                    If TypeOf oChild.frGetOwner() Is OptionButton And Not oChild Is Base Then
+                    If TypeOf oChild.frGetOwner() Is OptionButton And Not oChild.frGetOwner() Is Me Then
                         Set oOption = oChild.frGetOwner()
                         oOption.frSetValue False
                         oChild.TabStop = False
@@ -6149,7 +6559,7 @@ Public Class OptionButton
     Friend Sub frSetValue(ByVal bValue As Boolean)
         m_bValue = bValue
         If Base.frHasWindow() Then
-            Call SendMessage(Base.hWnd, BM_SETCHECK, Abs(bValue), 0)
+            Base.frSetCheck Abs(bValue)
         End If
     End Sub
 
@@ -6159,7 +6569,7 @@ Public Class OptionButton
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "BUTTON"
-        Style = Style Or BS_RADIOBUTTON Or BS_MULTILINE Or IIf(m_eAlignment = vbRightJustify, BS_LEFTTEXT, 0)
+        Style = Style Or Base.frGetStyle(BS_RADIOBUTTON Or IIf(m_eAlignment = vbRightJustify, BS_LEFTTEXT, 0))
     End Sub
 
     Private Sub Base_BaseReady()
@@ -6178,8 +6588,7 @@ Public Class OptionButton
     '=========================================================================
 
     Private Sub Class_Initialize()
-        Set Base = New ControlBase
-        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        Set Base = New ButtonBase
     End Sub
 End Class
 
@@ -6675,11 +7084,11 @@ Public Class ComboBox
         End If
     End Property
 
-    Public Property Get ItemData(ByVal Index As Integer) As Long
-        ItemData = m_oItems.Data(Index)
+    Public Property Get itemData(ByVal Index As Integer) As Long
+        itemData = m_oItems.Data(Index)
     End Property
 
-    Public Property Let ItemData(ByVal Index As Integer, ByVal lValue As Long)
+    Public Property Let itemData(ByVal Index As Integer, ByVal lValue As Long)
         m_oItems.Data(Index) = lValue
     End Property
 
@@ -6865,11 +7274,11 @@ Public Class ListBox
         End If
     End Property
 
-    Public Property Get ItemData(ByVal Index As Integer) As Long
-        ItemData = m_oItems.Data(Index)
+    Public Property Get itemData(ByVal Index As Integer) As Long
+        itemData = m_oItems.Data(Index)
     End Property
 
-    Public Property Let ItemData(ByVal Index As Integer, ByVal lValue As Long)
+    Public Property Let itemData(ByVal Index As Integer, ByVal lValue As Long)
         m_oItems.Data(Index) = lValue
     End Property
 

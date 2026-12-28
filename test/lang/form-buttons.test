@@ -1,0 +1,12 @@
+args: run form-buttons.veb
+self: no
+--- output
+1 1 1
+red up FF, blue 0 up FF0000, one True down F0F0F0, two False up F0F0F0
+red click
+red click
+blue click 1
+two click True False
+red up FF, blue 1 down FF0000, one False up F0F0F0, two True down F0F0F0
+blue click 0
+red up FF, blue 0 up FF0000, one False up F0F0F0, two True down F0F0F0

@@ -1,0 +1,3077 @@
+Attribute VB_Name = "ComctlLib"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' The controls that VB6 projects take from comctl32.ocx and mscomctl.ocx,
+' with the same names. They are made by Windows itself, the OCX files are
+' not needed
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Import "std\Forms.veb"
+Import Library "stdole2.tlb"
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum ComctlConstants
+    ccNone = 0
+    ccFlat = 0
+    ccFixedSingle = 1
+    cc3D = 1
+End Enum
+
+Public Enum ErrorConstants
+    ccInvalidPropertyValue = 380
+    ccIndexOutOfBounds = 35600
+    ccElemNotFound = 35601
+    ccNonUniqueKey = 35602
+    ccInvalidKey = 35603
+    ccWouldIntroduceCycle = 35614
+End Enum
+
+Public Enum ImageDrawConstants
+    imlNormal = 0
+    imlTransparent = 1
+    imlSelected = 2
+    imlFocus = 3
+End Enum
+
+Public Enum LabelEditConstants
+    tvwAutomatic = 0
+    tvwManual = 1
+End Enum
+
+Public Enum OrientationConstants
+    sldHorizontal = 0
+    sldVertical = 1
+End Enum
+
+Public Enum PanelAlignmentConstants
+    sbrLeft = 0
+    sbrCenter = 1
+    sbrRight = 2
+End Enum
+
+Public Enum PanelAutoSizeConstants
+    sbrNoAutoSize = 0
+    sbrSpring = 1
+    sbrContents = 2
+End Enum
+
+Public Enum PanelBevelConstants
+    sbrNoBevel = 0
+    sbrInset = 1
+    sbrRaised = 2
+End Enum
+
+Public Enum PanelStyleConstants
+    sbrText = 0
+    sbrCaps = 1
+    sbrNum = 2
+    sbrIns = 3
+    sbrScrl = 4
+    sbrTime = 5
+    sbrDate = 6
+    sbrKana = 7
+End Enum
+
+Public Enum SbarStyleConstants
+    sbrNormal = 0
+    sbrSimple = 1
+End Enum
+
+Public Enum TabStyleConstants
+    tabTabs = 0
+    tabButtons = 1
+End Enum
+
+Public Enum TabWidthStyleConstants
+    tabJustified = 0
+    tabNonJustified = 1
+    tabFixed = 2
+End Enum
+
+Public Enum TickStyleConstants
+    sldBottomRight = 0
+    sldTopLeft = 1
+    sldBoth = 2
+    sldNoTicks = 3
+End Enum
+
+Public Enum TreeLineStyleConstants
+    tvwTreeLines = 0
+    tvwRootLines = 1
+End Enum
+
+Public Enum TreeRelationshipConstants
+    tvwFirst = 0
+    tvwLast = 1
+    tvwNext = 2
+    tvwPrevious = 3
+    tvwChild = 4
+End Enum
+
+Public Enum TreeStyleConstants
+    tvwTextOnly = 0
+    tvwPictureText = 1
+    tvwPlusMinusText = 2
+    tvwPlusPictureText = 3
+    tvwTreelinesText = 4
+    tvwTreelinesPictureText = 5
+    tvwTreelinesPlusMinusText = 6
+    tvwTreelinesPlusMinusPictureText = 7
+End Enum
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- window styles
+Private Const WS_THICKFRAME                 As Long = &H40000
+Private Const WS_BORDER                     As Long = &H800000
+Private Const WS_EX_CLIENTEDGE              As Long = &H200
+Private Const GWL_STYLE                     As Long = -16
+'--- messages
+Private Const WM_NOTIFY                     As Long = &H4E
+Private Const WM_TIMER                      As Long = &H113
+Private Const WM_HSCROLL                    As Long = &H114
+Private Const WM_VSCROLL                    As Long = &H115
+'--- notifications of all controls
+Private Const NM_CLICK                      As Long = -2
+Private Const NM_DBLCLK                     As Long = -3
+'--- all controls that stay where they are put
+Private Const CCS_NORESIZE                  As Long = &H4
+Private Const CCS_NOPARENTALIGN             As Long = &H8
+'--- sliders
+Private Const TBS_AUTOTICKS                 As Long = &H1
+Private Const TBS_VERT                      As Long = &H2
+Private Const TBS_TOP                       As Long = &H4
+Private Const TBS_BOTH                      As Long = &H8
+Private Const TBS_NOTICKS                   As Long = &H10
+Private Const TBS_ENABLESELRANGE            As Long = &H20
+Private Const TBM_GETPOS                    As Long = &H400
+Private Const TBM_SETPOS                    As Long = &H405
+Private Const TBM_SETRANGEMIN               As Long = &H407
+Private Const TBM_SETRANGEMAX               As Long = &H408
+Private Const TBM_CLEARTICS                 As Long = &H409
+Private Const TBM_SETSELSTART               As Long = &H40B
+Private Const TBM_SETSELEND                 As Long = &H40C
+Private Const TBM_GETNUMTICS                As Long = &H410
+Private Const TBM_SETTICFREQ                As Long = &H414
+Private Const TBM_SETPAGESIZE               As Long = &H415
+Private Const TBM_SETLINESIZE               As Long = &H417
+'--- progress bars
+Private Const PBM_SETPOS                    As Long = &H402
+Private Const PBM_SETRANGE32                As Long = &H406
+'--- status bars
+Private Const SBARS_SIZEGRIP                As Long = &H100
+Private Const SBT_NOBORDERS                 As Long = &H100
+Private Const SBT_POPOUT                    As Long = &H200
+Private Const SB_SETPARTS                   As Long = &H404
+Private Const SB_SIMPLE                     As Long = &H409
+Private Const SB_SETTEXT                    As Long = &H40B
+Private Const SB_SETICON                    As Long = &H40F
+Private Const SB_SIMPLEID                   As Long = &HFF
+'--- tabs
+Private Const TCS_BUTTONS                   As Long = &H100
+Private Const TCS_MULTILINE                 As Long = &H200
+Private Const TCS_FIXEDWIDTH                As Long = &H400
+Private Const TCS_RAGGEDRIGHT               As Long = &H800
+Private Const TCIF_TEXT                     As Long = &H1
+Private Const TCIF_IMAGE                    As Long = &H2
+Private Const TCM_SETIMAGELIST              As Long = &H1303
+Private Const TCM_DELETEITEM                As Long = &H1308
+Private Const TCM_DELETEALLITEMS            As Long = &H1309
+Private Const TCM_GETITEMRECT               As Long = &H130A
+Private Const TCM_GETCURSEL                 As Long = &H130B
+Private Const TCM_SETCURSEL                 As Long = &H130C
+Private Const TCM_ADJUSTRECT                As Long = &H1328
+Private Const TCM_SETITEMSIZE               As Long = &H1329
+Private Const TCM_SETITEM                   As Long = &H133D
+Private Const TCM_INSERTITEM                As Long = &H133E
+Private Const TCN_SELCHANGE                 As Long = -551
+Private Const TCN_SELCHANGING               As Long = -552
+'--- trees
+Private Const TVS_HASBUTTONS                As Long = &H1
+Private Const TVS_HASLINES                  As Long = &H2
+Private Const TVS_LINESATROOT               As Long = &H4
+Private Const TVS_EDITLABELS                As Long = &H8
+Private Const TVS_DISABLEDRAGDROP           As Long = &H10
+Private Const TVS_SHOWSELALWAYS             As Long = &H20
+Private Const TVIF_TEXT                     As Long = &H1
+Private Const TVIF_IMAGE                    As Long = &H2
+Private Const TVIF_PARAM                    As Long = &H4
+Private Const TVIF_SELECTEDIMAGE            As Long = &H20
+Private Const TVIS_EXPANDED                 As Long = &H20
+Private Const TVI_ROOT                      As Long = &HFFFF0000
+Private Const TVI_FIRST                     As Long = &HFFFF0001
+Private Const TVI_LAST                      As Long = &HFFFF0002
+Private Const TVE_COLLAPSE                  As Long = 1
+Private Const TVE_EXPAND                    As Long = 2
+Private Const TVGN_NEXT                     As Long = 1
+Private Const TVGN_PREVIOUS                 As Long = 2
+Private Const TVGN_PARENT                   As Long = 3
+Private Const TVGN_CHILD                    As Long = 4
+Private Const TVGN_DROPHILITE               As Long = 8
+Private Const TVGN_CARET                    As Long = 9
+Private Const TVC_BYMOUSE                   As Long = 1
+Private Const TVC_BYKEYBOARD                As Long = 2
+Private Const TVHT_ONITEM                   As Long = &H46
+Private Const TVM_DELETEITEM                As Long = &H1101
+Private Const TVM_EXPAND                    As Long = &H1102
+Private Const TVM_GETITEMRECT               As Long = &H1104
+Private Const TVM_GETINDENT                 As Long = &H1106
+Private Const TVM_SETINDENT                 As Long = &H1107
+Private Const TVM_SETIMAGELIST              As Long = &H1109
+Private Const TVM_GETNEXTITEM               As Long = &H110A
+Private Const TVM_SELECTITEM                As Long = &H110B
+Private Const TVM_GETVISIBLECOUNT           As Long = &H1110
+Private Const TVM_HITTEST                   As Long = &H1111
+Private Const TVM_SORTCHILDREN              As Long = &H1113
+Private Const TVM_ENSUREVISIBLE             As Long = &H1114
+Private Const TVM_INSERTITEM                As Long = &H1132
+Private Const TVM_GETITEM                   As Long = &H113E
+Private Const TVM_SETITEM                   As Long = &H113F
+Private Const TVM_EDITLABEL                 As Long = &H1141
+Private Const TVN_ENDLABELEDIT              As Long = -460
+Private Const TVN_BEGINLABELEDIT            As Long = -459
+Private Const TVN_ITEMEXPANDED              As Long = -455
+Private Const TVN_GETDISPINFO               As Long = -452
+Private Const TVN_SELCHANGED                As Long = -451
+'--- images
+Private Const I_IMAGECALLBACK               As Long = -1
+Private Const I_IMAGENONE                   As Long = -2
+Private Const ILC_MASK                      As Long = &H1
+Private Const ILC_COLOR32                   As Long = &H20
+
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
+Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetMessagePos Lib "user32" () As Long
+Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetParent Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As LongPtr
+Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
+Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function ImageList_AddMasked Lib "comctl32" (ByVal himl As LongPtr, ByVal hbmImage As LongPtr, ByVal crMask As Long) As Long
+Private Declare Function ImageList_Add Lib "comctl32" (ByVal himl As LongPtr, ByVal hbmImage As LongPtr, ByVal hbmMask As LongPtr) As Long
+Private Declare Function ImageList_Create Lib "comctl32" (ByVal cx As Long, ByVal cy As Long, ByVal lFlags As Long, ByVal cInitial As Long, ByVal cGrow As Long) As LongPtr
+Private Declare Function ImageList_Destroy Lib "comctl32" (ByVal himl As LongPtr) As Long
+Private Declare Function ImageList_Draw Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal hdcDst As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal fStyle As Long) As Long
+Private Declare Function ImageList_GetIcon Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal lFlags As Long) As LongPtr
+Private Declare Function ImageList_ReplaceIcon Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal hIcon As LongPtr) As Long
+Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
+Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As StdPicture) As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SetDCBrushColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
+Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As Long) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type PICTDESC
+    cbSizeofstruct      As Long
+    picType             As Long
+    hPicture            As LongPtr
+    hPalette            As LongPtr
+    Reserved            As Long
+End Type
+
+Private Type NMHDR
+    hWndFrom            As LongPtr
+    idFrom              As LongPtr
+    Code                As Long
+End Type
+
+Private Type NMMOUSE
+    Header              As NMHDR
+    dwItemSpec          As LongPtr
+    dwItemData          As LongPtr
+    Point               As POINTAPI
+    dwHitInfo           As LongPtr
+End Type
+
+Private Type TCITEM
+    Mask                As Long
+    dwState             As Long
+    dwStateMask         As Long
+    pszText             As LongPtr
+    cchTextMax          As Long
+    iImage              As Long
+    lParam              As LongPtr
+End Type
+
+Private Type TVITEM
+    Mask                As Long
+    hItem               As LongPtr
+    State               As Long
+    StateMask           As Long
+    pszText             As LongPtr
+    cchTextMax          As Long
+    iImage              As Long
+    iSelectedImage      As Long
+    cChildren           As Long
+    lParam              As LongPtr
+End Type
+
+Private Type TVINSERTSTRUCT
+    hParent             As LongPtr
+    hInsertAfter        As LongPtr
+    Item                As TVITEM
+End Type
+
+Private Type TVHITTESTINFO
+    Point               As POINTAPI
+    Flags               As Long
+    hItem               As LongPtr
+End Type
+
+Private Type NMTREEVIEW
+    Header              As NMHDR
+    Action              As Long
+    ItemOld             As TVITEM
+    ItemNew             As TVITEM
+    Point               As POINTAPI
+End Type
+
+Private Type NMTVDISPINFO
+    Header              As NMHDR
+    Item                As TVITEM
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_PROGRESS_STEPS    As Long = 10000
+Private Const LNG_PANEL_WIDTH       As Long = 96
+Private Const LNG_PANEL_GAP         As Long = 2
+Private Const LNG_GRIP_WIDTH        As Long = 18
+Private Const LNG_PANEL_MARGIN      As Long = 12
+Private Const LNG_PANEL_INTERVAL    As Long = 500
+Private Const LNG_IMAGES_GROW       As Long = 8
+
+'--- what a list asks the control that has it. The answer or the new value is in a Variant
+Private Enum UcsListActionEnum
+    ucsLstAdded
+    ucsLstRemoving
+    ucsLstCleared
+    ucsLstChanged
+    ucsLstGetLeft
+    ucsLstGetTop
+    ucsLstGetWidth
+    ucsLstGetHeight
+    ucsLstSetWidth
+    ucsLstSetMinWidth
+    ucsLstGetSelected
+    ucsLstSetSelected
+    ucsLstGetExpanded
+    ucsLstSetExpanded
+    ucsLstGetRelation
+    ucsLstGetPath
+    ucsLstGetVisible
+    ucsLstShow
+    ucsLstSort
+    ucsLstDraw
+    ucsLstGetIcon
+End Enum
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- an object that is known only by its address, without a reference to it
+Private Function pvGetObject(ByVal lpObject As LongPtr) As Object
+    Dim oObject         As Object
+    Dim lpNull          As LongPtr
+
+    If lpObject <> 0 Then
+        Call CopyMemory(oObject, lpObject, LenB(lpObject))
+        Set pvGetObject = oObject
+        Call CopyMemory(oObject, lpNull, LenB(lpNull))
+    End If
+End Function
+
+Private Function pvGetColor(ByVal lColor As Long) As Long
+    If lColor < 0 Then
+        pvGetColor = GetSysColor(lColor And &HFF)
+    Else
+        pvGetColor = lColor And &HFFFFFF
+    End If
+End Function
+
+Private Function pvReadText(ByVal lpText As LongPtr) As String
+    If lpText <> 0 Then
+        pvReadText = String$(lstrlen(lpText), 0)
+        Call CopyMemory(ByVal pvReadText, ByVal lpText, LenB(pvReadText))
+    End If
+End Function
+
+Private Function pvIsIn(ByVal lValue As Long, ByVal lFirst As Long, ByVal lLast As Long) As Boolean
+    pvIsIn = (lValue >= lFirst And lValue <= lLast)
+End Function
+
+'--- the number of an image in Windows from its number or key, -1 without one
+Private Function pvFindImage(oImages As ImageList, vImage As Variant) As Long
+    pvFindImage = -1
+    If oImages Is Nothing Or IsMissing(vImage) Or IsEmpty(vImage) Then
+        Exit Function
+    ElseIf VarType(vImage) = vbString Then
+        If LenB(vImage) = 0 Then
+            Exit Function
+        End If
+    ElseIf vImage = 0 Then
+        Exit Function
+    End If
+    pvFindImage = oImages.ListImages.Item(vImage).Index - 1
+End Function
+
+Private Function pvGetImageHandle(oImages As ImageList) As LongPtr
+    If Not oImages Is Nothing Then
+        pvGetImageHandle = oImages.hImageList
+    End If
+End Function
+
+'--- what an item of any list has. The list has the item, so the item has only the address of the list
+Private Class ItemBase
+    Private m_lpList                    As LongPtr
+    Private m_sKey                      As String
+    Private m_lIndex                    As Long
+    Private m_vTag                      As Variant
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Index() As Integer
+        Index = m_lIndex
+    End Property
+
+    Public Property Get Key() As String
+        Key = m_sKey
+    End Property
+
+    Public Property Let Key(ByVal sValue As String)
+        Dim oList           As ItemList
+
+        Set oList = pvGetObject(m_lpList)
+        If Not oList Is Nothing Then
+            oList.frChangeKey m_lIndex, m_sKey, sValue
+        End If
+        m_sKey = sValue
+    End Property
+
+    Public Property Get Tag() As Variant
+        If IsObject(m_vTag) Then
+            Set Tag = m_vTag
+        Else
+            Tag = m_vTag
+        End If
+    End Property
+
+    Public Property Let Tag(ByVal vValue As Variant)
+        m_vTag = vValue
+    End Property
+
+    Public Property Set Tag(ByVal vValue As Variant)
+        Set m_vTag = vValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frAttach(oList As ItemList, sKey As String)
+        If oList Is Nothing Then
+            m_lpList = 0
+        Else
+            m_lpList = ObjPtr(oList)
+            m_sKey = sKey
+        End If
+    End Sub
+
+    Friend Sub frSetIndex(ByVal lIndex As Long)
+        m_lIndex = lIndex
+    End Sub
+
+    '--- a question to the control
+    Friend Sub frAct(oItem As Object, ByVal eAction As UcsListActionEnum, vValue As Variant)
+        Dim oList           As ItemList
+
+        Set oList = pvGetObject(m_lpList)
+        If Not oList Is Nothing Then
+            oList.frAct oItem, eAction, vValue
+        End If
+    End Sub
+
+    Friend Function frAsk(oItem As Object, ByVal eAction As UcsListActionEnum, vDefault As Variant) As Variant
+        frAsk = vDefault
+        frAct oItem, eAction, frAsk
+    End Function
+End Class
+
+Private Class ItemList
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Act(oItem As Object, ByVal Action As Long, Value As Variant)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Count() As Integer
+        Count = m_cItems.Count
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- by number or by key. The item itself is also accepted
+    Friend Function frFind(vIndex As Variant) As Object
+        Dim oBase           As ItemBase
+        Dim lIndex          As Long
+
+        If IsObject(vIndex) Then
+            Set oBase = vIndex
+            lIndex = oBase.Index
+        ElseIf VarType(vIndex) = vbString Then
+            Set frFind = pvFindKey(vIndex)
+            If frFind Is Nothing Then
+                On Error GoTo 0
+                Err.Raise ccElemNotFound, , "Element not found"
+            End If
+            Exit Function
+        Else
+            lIndex = vIndex
+        End If
+        If Not pvIsIn(lIndex, 1, m_cItems.Count) Then
+            On Error GoTo 0
+            Err.Raise ccIndexOutOfBounds, , "Index out of bounds"
+        End If
+        Set frFind = m_cItems.Item(lIndex)
+    End Function
+
+    Private Function pvFindKey(ByVal sKey As String) As Object
+        On Error GoTo EH
+        If LenB(sKey) <> 0 Then
+            Set pvFindKey = m_cItems.Item(sKey)
+        End If
+EH:
+    End Function
+
+    '--- checks the key before it is used
+    Private Sub pvCheckKey(sKey As String)
+        If LenB(sKey) = 0 Then
+            Exit Sub
+        ElseIf IsNumeric(sKey) Then
+            On Error GoTo 0
+            Err.Raise ccInvalidKey, , "Invalid key"
+        ElseIf Not pvFindKey(sKey) Is Nothing Then
+            On Error GoTo 0
+            Err.Raise ccNonUniqueKey, , "Key is not unique in collection"
+        End If
+    End Sub
+
+    '--- to the end if there is no number
+    Friend Sub frAdd(ByVal oItem As Object, vIndex As Variant, vKey As Variant)
+        Dim oBase           As ItemBase
+        Dim sKey            As String
+        Dim lIndex          As Long
+
+        If Not IsMissing(vKey) Then
+            sKey = vKey
+        End If
+        pvCheckKey sKey
+        lIndex = m_cItems.Count + 1
+        If Not IsMissing(vIndex) Then
+            lIndex = vIndex
+            If Not pvIsIn(lIndex, 1, m_cItems.Count + 1) Then
+                On Error GoTo 0
+                Err.Raise ccIndexOutOfBounds, , "Index out of bounds"
+            End If
+        End If
+        pvInsert oItem, lIndex, sKey
+        Set oBase = oItem
+        oBase.frAttach Me, sKey
+        pvNumber lIndex
+        frAct oItem, ucsLstAdded, Empty
+    End Sub
+
+    Private Sub pvInsert(oItem As Object, ByVal lIndex As Long, sKey As String)
+        If lIndex > m_cItems.Count Then
+            If LenB(sKey) = 0 Then
+                m_cItems.Add oItem
+            Else
+                m_cItems.Add oItem, sKey
+            End If
+        ElseIf LenB(sKey) = 0 Then
+            m_cItems.Add oItem, Before:=lIndex
+        Else
+            m_cItems.Add oItem, sKey, Before:=lIndex
+        End If
+    End Sub
+
+    '--- the items from this place on
+    Private Sub pvNumber(ByVal lFirst As Long)
+        Dim oBase           As ItemBase
+        Dim lIdx            As Long
+
+        If lFirst = m_cItems.Count Then
+            Set oBase = m_cItems.Item(lFirst)
+            oBase.frSetIndex lFirst
+            Exit Sub
+        End If
+        For Each oBase In m_cItems
+            lIdx = lIdx + 1
+            If lIdx >= lFirst Then
+                oBase.frSetIndex lIdx
+            End If
+        Next
+    End Sub
+
+    Friend Sub frChangeKey(ByVal lIndex As Long, sOld As String, sNew As String)
+        Dim oItem           As Object
+
+        If StrComp(sOld, sNew, vbTextCompare) <> 0 Then
+            pvCheckKey sNew
+            Set oItem = m_cItems.Item(lIndex)
+            m_cItems.Remove lIndex
+            pvInsert oItem, lIndex, sNew
+        End If
+    End Sub
+
+    Friend Sub frRemove(vIndex As Variant)
+        Dim oItem           As Object
+        Dim oBase           As ItemBase
+        Dim lIndex          As Long
+
+        Set oItem = frFind(vIndex)
+        Set oBase = oItem
+        frAct oItem, ucsLstRemoving, Empty
+        lIndex = oBase.Index
+        m_cItems.Remove lIndex
+        oBase.frAttach Nothing, vbNullString
+        If lIndex <= m_cItems.Count Then
+            pvNumber lIndex
+        End If
+        frAct Nothing, ucsLstChanged, Empty
+    End Sub
+
+    Friend Sub frClear()
+        pvDetach
+        Set m_cItems = New Collection
+        frAct Nothing, ucsLstCleared, Empty
+    End Sub
+
+    Private Sub pvDetach()
+        Dim oBase           As ItemBase
+
+        For Each oBase In m_cItems
+            oBase.frAttach Nothing, vbNullString
+        Next
+    End Sub
+
+    Friend Sub frAct(oItem As Object, ByVal eAction As UcsListActionEnum, vValue As Variant)
+        RaiseEvent Act(oItem, eAction, vValue)
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+
+    Private Sub Class_Terminate()
+        pvDetach
+    End Sub
+End Class
+
+Public Class Slider
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+    Public Event Scroll()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_lMin                      As Long
+    Private m_lMax                      As Long
+    Private m_lValue                    As Long
+    Private m_lSmallChange              As Long
+    Private m_lLargeChange              As Long
+    Private m_eOrientation              As OrientationConstants
+    Private m_eTickStyle                As TickStyleConstants
+    Private m_lTickFrequency            As Long
+    Private m_bSelectRange              As Boolean
+    Private m_lSelStart                 As Long
+    Private m_lSelLength                As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Value() As Long
+        Attribute Value.VB_UserMemId = 0
+        Base.Use
+        Value = m_lValue
+    End Property
+
+    Public Property Let Value(ByVal lValue As Long)
+        Base.Use
+        If lValue < m_lMin Then
+            lValue = m_lMin
+        ElseIf lValue > m_lMax Then
+            lValue = m_lMax
+        End If
+        If m_lValue <> lValue Then
+            m_lValue = lValue
+            pvUpdate
+            If Base.frIsReady Then
+                RaiseEvent Change
+            End If
+        End If
+    End Property
+
+    Public Property Get Min() As Long
+        Min = m_lMin
+    End Property
+
+    Public Property Let Min(ByVal lValue As Long)
+        m_lMin = lValue
+        If m_lValue < lValue Then
+            m_lValue = lValue
+        End If
+        pvUpdate
+    End Property
+
+    Public Property Get Max() As Long
+        Max = m_lMax
+    End Property
+
+    Public Property Let Max(ByVal lValue As Long)
+        m_lMax = lValue
+        If m_lValue > lValue Then
+            m_lValue = lValue
+        End If
+        pvUpdate
+    End Property
+
+    Public Property Get SmallChange() As Long
+        SmallChange = m_lSmallChange
+    End Property
+
+    Public Property Let SmallChange(ByVal lValue As Long)
+        m_lSmallChange = lValue
+        pvUpdate
+    End Property
+
+    Public Property Get LargeChange() As Long
+        LargeChange = m_lLargeChange
+    End Property
+
+    Public Property Let LargeChange(ByVal lValue As Long)
+        m_lLargeChange = lValue
+        pvUpdate
+    End Property
+
+    Public Property Get Orientation() As OrientationConstants
+        Orientation = m_eOrientation
+    End Property
+
+    Public Property Let Orientation(ByVal eValue As OrientationConstants)
+        m_eOrientation = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get TickStyle() As TickStyleConstants
+        TickStyle = m_eTickStyle
+    End Property
+
+    Public Property Let TickStyle(ByVal eValue As TickStyleConstants)
+        m_eTickStyle = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get TickFrequency() As Long
+        TickFrequency = m_lTickFrequency
+    End Property
+
+    Public Property Let TickFrequency(ByVal lValue As Long)
+        m_lTickFrequency = lValue
+        pvUpdate
+    End Property
+
+    Public Property Get GetNumTicks() As Long
+        If Base.frHasWindow() Then
+            GetNumTicks = CLng(SendMessage(Base.hWnd, TBM_GETNUMTICS, 0, 0))
+        End If
+    End Property
+
+    Public Property Get SelectRange() As Boolean
+        SelectRange = m_bSelectRange
+    End Property
+
+    Public Property Let SelectRange(ByVal bValue As Boolean)
+        m_bSelectRange = bValue
+        Base.frChangeStyle
+        pvUpdate
+    End Property
+
+    Public Property Get SelStart() As Long
+        SelStart = m_lSelStart
+    End Property
+
+    Public Property Let SelStart(ByVal lValue As Long)
+        m_lSelStart = lValue
+        pvUpdate
+    End Property
+
+    Public Property Get SelLength() As Long
+        SelLength = m_lSelLength
+    End Property
+
+    Public Property Let SelLength(ByVal lValue As Long)
+        m_lSelLength = lValue
+        pvUpdate
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub ClearSel()
+        m_lSelStart = m_lMin
+        m_lSelLength = 0
+        pvUpdate
+    End Sub
+
+    Private Sub pvUpdate()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TBM_SETRANGEMIN, 0, m_lMin)
+            Call SendMessage(Base.hWnd, TBM_SETRANGEMAX, 0, m_lMax)
+            Call SendMessage(Base.hWnd, TBM_SETLINESIZE, 0, m_lSmallChange)
+            Call SendMessage(Base.hWnd, TBM_SETPAGESIZE, 0, m_lLargeChange)
+            If m_lTickFrequency > 0 Then
+                Call SendMessage(Base.hWnd, TBM_SETTICFREQ, m_lTickFrequency, 0)
+            Else
+                Call SendMessage(Base.hWnd, TBM_CLEARTICS, 0, 0)
+            End If
+            If m_bSelectRange Then
+                Call SendMessage(Base.hWnd, TBM_SETSELSTART, 0, m_lSelStart)
+                Call SendMessage(Base.hWnd, TBM_SETSELEND, 0, m_lSelStart + m_lSelLength)
+            End If
+            Call SendMessage(Base.hWnd, TBM_SETPOS, 1, m_lValue)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "msctls_trackbar32"
+        Style = Style Or TBS_AUTOTICKS Or Choose(m_eTickStyle + 1, 0, TBS_TOP, TBS_BOTH, TBS_NOTICKS)
+        Style = Style Or IIf(m_eOrientation = sldVertical, TBS_VERT, 0) Or IIf(m_bSelectRange, TBS_ENABLESELRANGE, 0)
+        Base.frAddBorder Style, ExStyle
+    End Sub
+
+    Private Sub Base_BaseReady()
+        pvUpdate
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim lPlace          As Long
+
+        If Message <> WM_HSCROLL And Message <> WM_VSCROLL Then
+            Exit Sub
+        End If
+        lPlace = CLng(SendMessage(Base.hWnd, TBM_GETPOS, 0, 0))
+        If lPlace <> m_lValue Then
+            m_lValue = lPlace
+            RaiseEvent Scroll
+            RaiseEvent Change
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
+        m_lMax = 10
+        m_lSmallChange = 1
+        m_lLargeChange = 5
+        m_lTickFrequency = 1
+    End Sub
+End Class
+
+Public Class ProgressBar
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_sngMin                    As Single
+    Private m_sngMax                    As Single
+    Private m_sngValue                  As Single
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Value() As Single
+        Attribute Value.VB_UserMemId = 0
+        Base.Use
+        Value = m_sngValue
+    End Property
+
+    Public Property Let Value(ByVal sngValue As Single)
+        Base.Use
+        If sngValue < m_sngMin Or sngValue > m_sngMax Then
+            On Error GoTo 0
+            Err.Raise ccInvalidPropertyValue, , "Invalid property value"
+        End If
+        m_sngValue = sngValue
+        pvUpdate
+    End Property
+
+    Public Property Get Min() As Single
+        Min = m_sngMin
+    End Property
+
+    Public Property Let Min(ByVal sngValue As Single)
+        m_sngMin = sngValue
+        If m_sngValue < sngValue Then
+            m_sngValue = sngValue
+        End If
+        pvUpdate
+    End Property
+
+    Public Property Get Max() As Single
+        Max = m_sngMax
+    End Property
+
+    Public Property Let Max(ByVal sngValue As Single)
+        m_sngMax = sngValue
+        If m_sngValue > sngValue Then
+            m_sngValue = sngValue
+        End If
+        pvUpdate
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvUpdate()
+        If Base.frHasWindow() And m_sngMax > m_sngMin Then
+            Call SendMessage(Base.hWnd, PBM_SETPOS, CLng((CDbl(m_sngValue) - m_sngMin) / (CDbl(m_sngMax) - m_sngMin) * LNG_PROGRESS_STEPS), 0)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "msctls_progress32"
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Call SendMessage(Base.hWnd, PBM_SETRANGE32, 0, LNG_PROGRESS_STEPS)
+        pvUpdate
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, ClicksOnUp:=True
+        m_sngMax = 100
+    End Sub
+End Class
+
+Public Class ListImage
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_oPicture                  As StdPicture
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Picture() As StdPicture
+        Set Picture = m_oPicture
+    End Property
+
+    Public Property Set Picture(ByVal oValue As StdPicture)
+        Set m_oPicture = oValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- in pixels
+    Public Sub Draw(ByVal hDC As LongPtr, Optional ByVal X As Single, Optional ByVal Y As Single, Optional ByVal Style As ImageDrawConstants)
+        Base.frAct Me, ucsLstDraw, Array(CLng(hDC), CLng(X), CLng(Y), CLng(Style))
+    End Sub
+
+    Public Function ExtractIcon() As StdPicture
+        Dim vPicture        As Variant
+
+        Base.frAct Me, ucsLstGetIcon, vPicture
+        If IsObject(vPicture) Then
+            Set ExtractIcon = vPicture
+        End If
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+    End Sub
+End Class
+
+Public Class ListImages
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As ListImage
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Picture As Variant) As ListImage
+        Set Add = New ListImage
+        If Not IsMissing(Picture) Then
+            Set Add.Picture = Picture
+        End If
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class ImageList
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    '--- the images are different, for the controls that use them
+    Public Event ImagesChange()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oImages                   As ListImages
+    Private WithEvents m_oList          As ItemList
+    Private m_hImages                   As LongPtr
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    Private m_clrMask                   As Long
+    Private m_bUseMask                  As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get ListImages() As ListImages
+        Base.Use
+        Set ListImages = m_oImages
+    End Property
+
+    Public Property Get ImageWidth() As Integer
+        ImageWidth = m_lWidth
+    End Property
+
+    Public Property Let ImageWidth(ByVal nValue As Integer)
+        m_lWidth = nValue
+        pvReset
+    End Property
+
+    Public Property Get ImageHeight() As Integer
+        ImageHeight = m_lHeight
+    End Property
+
+    Public Property Let ImageHeight(ByVal nValue As Integer)
+        m_lHeight = nValue
+        pvReset
+    End Property
+
+    Public Property Get MaskColor() As Long
+        MaskColor = m_clrMask
+    End Property
+
+    Public Property Let MaskColor(ByVal clrValue As Long)
+        m_clrMask = clrValue
+        pvReset
+    End Property
+
+    Public Property Get UseMaskColor() As Boolean
+        UseMaskColor = m_bUseMask
+    End Property
+
+    Public Property Let UseMaskColor(ByVal bValue As Boolean)
+        m_bUseMask = bValue
+        pvReset
+    End Property
+
+    '--- made when it is needed for the first time
+    Public Property Get hImageList() As LongPtr
+        Dim oImage          As ListImage
+
+        If m_hImages = 0 And m_oList.Count > 0 Then
+            If m_lWidth <= 0 Or m_lHeight <= 0 Then
+                pvTakeSize m_oImages.Item(1).Picture
+            End If
+            m_hImages = ImageList_Create(m_lWidth, m_lHeight, ILC_COLOR32 Or ILC_MASK, m_oList.Count, LNG_IMAGES_GROW)
+            For Each oImage In m_oImages
+                pvAddImage oImage.Picture
+            Next
+        End If
+        hImageList = m_hImages
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the first picture decides about all of them
+    Private Sub pvTakeSize(oPicture As StdPicture)
+        m_lWidth = 32
+        m_lHeight = 32
+        If Not oPicture Is Nothing Then
+            m_lWidth = CLng(Base.frGetFactor(vbHimetric, False) * oPicture.Width)
+            m_lHeight = CLng(Base.frGetFactor(vbHimetric, True) * oPicture.Height)
+        End If
+    End Sub
+
+    Private Sub pvAddImage(oPicture As StdPicture)
+        Const DC_BRUSH      As Long = 18
+        Dim hScreen         As LongPtr
+        Dim hMemory         As LongPtr
+        Dim hBitmap         As LongPtr
+        Dim hOld            As LongPtr
+        Dim uRect           As RECT
+
+        If Not oPicture Is Nothing Then
+            If oPicture.Type = vbPicTypeIcon Then
+                Call ImageList_ReplaceIcon(m_hImages, -1, oPicture.Handle)
+                Exit Sub
+            End If
+        End If
+        hScreen = GetDC(0)
+        hMemory = CreateCompatibleDC(hScreen)
+        hBitmap = CreateCompatibleBitmap(hScreen, m_lWidth, m_lHeight)
+        Call ReleaseDC(0, hScreen)
+        hOld = SelectObject(hMemory, hBitmap)
+        uRect.Right = m_lWidth
+        uRect.Bottom = m_lHeight
+        Call SetDCBrushColor(hMemory, pvGetColor(m_clrMask))
+        Call FillRect(hMemory, uRect, GetStockObject(DC_BRUSH))
+        If Not oPicture Is Nothing Then
+            If oPicture.Handle <> 0 Then
+                oPicture.Render CLng(hMemory), 0, 0, m_lWidth, m_lHeight, 0, oPicture.Height, oPicture.Width, -oPicture.Height, ByVal 0&
+            End If
+        End If
+        Call SelectObject(hMemory, hOld)
+        Call DeleteDC(hMemory)
+        If m_bUseMask Then
+            Call ImageList_AddMasked(m_hImages, hBitmap, pvGetColor(m_clrMask))
+        Else
+            Call ImageList_Add(m_hImages, hBitmap, 0)
+        End If
+        Call DeleteObject(hBitmap)
+    End Sub
+
+    '--- the next use makes it again
+    Private Sub pvReset()
+        Dim hOld            As LongPtr
+
+        hOld = m_hImages
+        m_hImages = 0
+        If Base.frIsReady Then
+            RaiseEvent ImagesChange
+        End If
+        If hOld <> 0 Then
+            Call ImageList_Destroy(hOld)
+        End If
+    End Sub
+
+    Private Function pvMakeIcon(ByVal lIndex As Long) As StdPicture
+        Dim uPicture        As PICTDESC
+        Dim aPictureId(0 To 3) As Long
+
+        '--- IPictureDisp
+        aPictureId(0) = &H7BF80981
+        aPictureId(1) = &H101ABF32
+        aPictureId(2) = &HAA00BB8B
+        aPictureId(3) = &HAB0C3000
+        uPicture.cbSizeofstruct = LenB(uPicture)
+        uPicture.picType = vbPicTypeIcon
+        uPicture.hPicture = ImageList_GetIcon(hImageList, lIndex, imlTransparent)
+        Call OleCreatePictureIndirect(uPicture, aPictureId(0), 1, pvMakeIcon)
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oImage          As ListImage
+
+        Select Case Action
+        Case ucsLstAdded, ucsLstChanged
+            Set oImage = oItem
+            If Action = ucsLstAdded And m_hImages <> 0 And oImage.Index = m_oList.Count Then
+                pvAddImage oImage.Picture
+            Else
+                pvReset
+            End If
+        Case ucsLstCleared
+            pvReset
+        Case ucsLstDraw
+            Set oImage = oItem
+            Call ImageList_Draw(hImageList, oImage.Index - 1, Value(0), Value(1), Value(2), Choose(Value(3) + 1, 0, 1, 4, 2))
+        Case ucsLstGetIcon
+            Set oImage = oItem
+            Set Value = pvMakeIcon(oImage.Index - 1)
+        End Select
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkHidden, vbWindowBackground, 0
+        Set m_oImages = New ListImages
+        Set m_oList = m_oImages.frList
+        m_clrMask = &HC0C0C0
+        m_bUseMask = True
+    End Sub
+
+    Private Sub Class_Terminate()
+        If m_hImages <> 0 Then
+            Call ImageList_Destroy(m_hImages)
+        End If
+    End Sub
+End Class
+
+Public Class Tab
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sCaption                  As String
+    Private m_sToolTip                  As String
+    Private m_vImage                    As Variant
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Caption() As String
+        Attribute Caption.VB_UserMemId = 0
+        Caption = m_sCaption
+    End Property
+
+    Public Property Let Caption(ByVal sValue As String)
+        m_sCaption = sValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = m_sToolTip
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        m_sToolTip = sValue
+    End Property
+
+    '--- the number or the key of an image
+    Public Property Get Image() As Variant
+        Image = m_vImage
+    End Property
+
+    Public Property Let Image(ByVal vValue As Variant)
+        m_vImage = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Selected() As Boolean
+        Selected = Base.frAsk(Me, ucsLstGetSelected, False)
+    End Property
+
+    Public Property Let Selected(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetSelected, bValue
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.frAsk(Me, ucsLstGetLeft, 0!)
+    End Property
+
+    Public Property Get Top() As Single
+        Top = Base.frAsk(Me, ucsLstGetTop, 0!)
+    End Property
+
+    Public Property Get Width() As Single
+        Width = Base.frAsk(Me, ucsLstGetWidth, 0!)
+    End Property
+
+    Public Property Get Height() As Single
+        Height = Base.frAsk(Me, ucsLstGetHeight, 0!)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(vCaption As Variant, vImage As Variant)
+        If Not IsMissing(vCaption) Then
+            m_sCaption = vCaption
+        End If
+        If Not IsMissing(vImage) Then
+            m_vImage = vImage
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_vImage = 0
+    End Sub
+End Class
+
+Public Class Tabs
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As Tab
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Caption As Variant, Optional ByVal Image As Variant) As Tab
+        Set Add = New Tab
+        Add.frInit Caption, Image
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class TabStrip
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event BeforeClick(Cancel As Integer)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oTabs                     As Tabs
+    Private WithEvents m_oList          As ItemList
+    Private WithEvents m_oImages        As ImageList
+    Private m_lSelected                 As Long
+    Private m_bMultiRow                 As Boolean
+    Private m_bShowTips                 As Boolean
+    Private m_eStyle                    As TabStyleConstants
+    Private m_eWidthStyle               As TabWidthStyleConstants
+    '--- in pixels
+    Private m_dblFixedWidth             As Double
+    Private m_dblFixedHeight            As Double
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Tabs() As Tabs
+        Base.Use
+        Set Tabs = m_oTabs
+    End Property
+
+    Public Property Get SelectedItem() As Tab
+        Base.Use
+        If m_lSelected > 0 Then
+            Set SelectedItem = m_oTabs.Item(m_lSelected)
+        End If
+    End Property
+
+    Public Property Set SelectedItem(ByVal oValue As Tab)
+        pvSelect oValue.Index
+    End Property
+
+    Public Property Let SelectedItem(ByVal vValue As Variant)
+        pvSelect m_oTabs.Item(vValue).Index
+    End Property
+
+    Public Property Get ImageList() As Object
+        Set ImageList = m_oImages
+    End Property
+
+    Public Property Set ImageList(ByVal oValue As Object)
+        Set m_oImages = oValue
+        m_oImages_ImagesChange
+    End Property
+
+    Public Property Get MultiRow() As Boolean
+        MultiRow = m_bMultiRow
+    End Property
+
+    Public Property Let MultiRow(ByVal bValue As Boolean)
+        m_bMultiRow = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get ShowTips() As Boolean
+        ShowTips = m_bShowTips
+    End Property
+
+    Public Property Let ShowTips(ByVal bValue As Boolean)
+        m_bShowTips = bValue
+    End Property
+
+    Public Property Get Style() As TabStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As TabStyleConstants)
+        m_eStyle = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get TabWidthStyle() As TabWidthStyleConstants
+        TabWidthStyle = m_eWidthStyle
+    End Property
+
+    Public Property Let TabWidthStyle(ByVal eValue As TabWidthStyleConstants)
+        m_eWidthStyle = eValue
+        Base.frChangeStyle
+        pvSetSize
+    End Property
+
+    Public Property Get TabFixedWidth() As Integer
+        TabFixedWidth = CInt(Base.frToUnitsX(m_dblFixedWidth))
+    End Property
+
+    Public Property Let TabFixedWidth(ByVal nValue As Integer)
+        m_dblFixedWidth = Base.frFromUnitsX(nValue)
+        pvSetSize
+    End Property
+
+    Public Property Get TabFixedHeight() As Integer
+        TabFixedHeight = CInt(Base.frToUnitsY(m_dblFixedHeight))
+    End Property
+
+    Public Property Let TabFixedHeight(ByVal nValue As Integer)
+        m_dblFixedHeight = Base.frFromUnitsY(nValue)
+        pvSetSize
+    End Property
+
+    '--- the place for what a tab shows, in the scale of the container
+    Public Property Get ClientLeft() As Single
+        ClientLeft = Base.Left + Base.frToUnitsX(pvGetInside().Left)
+    End Property
+
+    Public Property Get ClientTop() As Single
+        ClientTop = Base.Top + Base.frToUnitsY(pvGetInside().Top)
+    End Property
+
+    Public Property Get ClientWidth() As Single
+        ClientWidth = Base.frToUnitsX(pvGetInside().Right - pvGetInside().Left)
+    End Property
+
+    Public Property Get ClientHeight() As Single
+        ClientHeight = Base.frToUnitsY(pvGetInside().Bottom - pvGetInside().Top)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Function pvGetInside() As RECT
+        Call GetClientRect(Base.hWnd, pvGetInside)
+        Call SendMessage(Base.hWnd, TCM_ADJUSTRECT, 0, VarPtr(pvGetInside))
+    End Function
+
+    Private Sub pvSetSize()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TCM_SETITEMSIZE, 0, CLng(m_dblFixedWidth) Or CLng(m_dblFixedHeight) * &H10000)
+        End If
+    End Sub
+
+    Private Sub pvInsert(oTab As Tab)
+        Dim uItem           As TCITEM
+
+        pvFillItem oTab, uItem, oTab.Caption
+        Call SendMessage(Base.hWnd, TCM_INSERTITEM, oTab.Index - 1, VarPtr(uItem))
+    End Sub
+
+    '--- the text has to live as long as the item is used
+    Private Sub pvFillItem(oTab As Tab, uItem As TCITEM, sText As String)
+        uItem.Mask = TCIF_TEXT Or TCIF_IMAGE
+        uItem.pszText = StrPtr(sText)
+        uItem.iImage = pvFindImage(m_oImages, oTab.Image)
+    End Sub
+
+    '--- from code, with the same events as with the mouse
+    Private Sub pvSelect(ByVal lIndex As Long)
+        Dim nCancel         As Integer
+
+        If lIndex <> m_lSelected Then
+            If Base.frIsReady Then
+                RaiseEvent BeforeClick(nCancel)
+            End If
+            If nCancel = 0 Then
+                m_lSelected = lIndex
+                If Base.frHasWindow() Then
+                    Call SendMessage(Base.hWnd, TCM_SETCURSEL, m_lSelected - 1, 0)
+                    Base.frRaiseClick
+                End If
+            End If
+        End If
+    End Sub
+
+    Private Function pvGetTabRect(oTab As Tab) As RECT
+        Call SendMessage(Base.hWnd, TCM_GETITEMRECT, oTab.Index - 1, VarPtr(pvGetTabRect))
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oImages_ImagesChange()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TCM_SETIMAGELIST, 0, pvGetImageHandle(m_oImages))
+        End If
+    End Sub
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oTab            As Tab
+        Dim uItem           As TCITEM
+
+        If Not oItem Is Nothing Then
+            Set oTab = oItem
+        End If
+        Select Case Action
+        Case ucsLstAdded
+            If m_lSelected = 0 Then
+                m_lSelected = 1
+            End If
+            If Base.frHasWindow() Then
+                pvInsert oTab
+                '--- the selection stays at the same place, not on the same tab
+                Call SendMessage(Base.hWnd, TCM_SETCURSEL, m_lSelected - 1, 0)
+            End If
+        Case ucsLstRemoving
+            If Base.frHasWindow() Then
+                Call SendMessage(Base.hWnd, TCM_DELETEITEM, oTab.Index - 1, 0)
+            End If
+            If m_lSelected = m_oList.Count Then
+                m_lSelected = m_lSelected - 1
+            End If
+            If Base.frHasWindow() And m_lSelected > 0 Then
+                Call SendMessage(Base.hWnd, TCM_SETCURSEL, m_lSelected - 1, 0)
+            End If
+        Case ucsLstCleared
+            m_lSelected = 0
+            If Base.frHasWindow() Then
+                Call SendMessage(Base.hWnd, TCM_DELETEALLITEMS, 0, 0)
+            End If
+        Case ucsLstChanged
+            If Base.frHasWindow() And Not oTab Is Nothing Then
+                pvFillItem oTab, uItem, oTab.Caption
+                Call SendMessage(Base.hWnd, TCM_SETITEM, oTab.Index - 1, VarPtr(uItem))
+            End If
+        Case ucsLstGetSelected
+            Value = (oTab.Index = m_lSelected)
+        Case ucsLstSetSelected
+            If Value Then
+                pvSelect oTab.Index
+            End If
+        Case ucsLstGetLeft
+            Value = CSng(Base.Left + Base.frToUnitsX(pvGetTabRect(oTab).Left))
+        Case ucsLstGetTop
+            Value = CSng(Base.Top + Base.frToUnitsY(pvGetTabRect(oTab).Top))
+        Case ucsLstGetWidth
+            Value = CSng(Base.frToUnitsX(pvGetTabRect(oTab).Right - pvGetTabRect(oTab).Left))
+        Case ucsLstGetHeight
+            Value = CSng(Base.frToUnitsY(pvGetTabRect(oTab).Bottom - pvGetTabRect(oTab).Top))
+        End Select
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysTabControl32"
+        Style = Style Or Choose(m_eWidthStyle + 1, 0, TCS_RAGGEDRIGHT, TCS_FIXEDWIDTH) Or IIf(m_eStyle = tabButtons, TCS_BUTTONS, 0) Or IIf(m_bMultiRow, TCS_MULTILINE, 0)
+    End Sub
+
+    Private Sub Base_BaseReady()
+        Dim oTab            As Tab
+
+        m_oImages_ImagesChange
+        For Each oTab In m_oTabs
+            pvInsert oTab
+        Next
+        If m_dblFixedWidth <> 0 Or m_dblFixedHeight <> 0 Then
+            pvSetSize
+        End If
+        If m_lSelected > 0 Then
+            Call SendMessage(Base.hWnd, TCM_SETCURSEL, m_lSelected - 1, 0)
+        End If
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim nCancel         As Integer
+
+        If Message = WM_NOTIFY And Code = TCN_SELCHANGING Then
+            RaiseEvent BeforeClick(nCancel)
+            Result = Abs(nCancel <> 0)
+        ElseIf Message = WM_NOTIFY And Code = TCN_SELCHANGE Then
+            m_lSelected = CLng(SendMessage(Base.hWnd, TCM_GETCURSEL, 0, 0)) + 1
+            Base.frRaiseClick
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        Set m_oTabs = New Tabs
+        Set m_oList = m_oTabs.frList
+    End Sub
+End Class
+
+Public Class Panel
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_sToolTip                  As String
+    Private m_eAlignment                As PanelAlignmentConstants
+    Private m_eAutoSize                 As PanelAutoSizeConstants
+    Private m_eBevel                    As PanelBevelConstants
+    Private m_eStyle                    As PanelStyleConstants
+    Private m_bEnabled                  As Boolean
+    Private m_bVisible                  As Boolean
+    Private m_oPicture                  As StdPicture
+    '--- in pixels
+    Private m_dblLeft                   As Double
+    Private m_dblWidth                  As Double
+    Private m_dblMinWidth               As Double
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        pvChange
+    End Property
+
+    Public Property Get ToolTipText() As String
+        ToolTipText = m_sToolTip
+    End Property
+
+    Public Property Let ToolTipText(ByVal sValue As String)
+        m_sToolTip = sValue
+    End Property
+
+    Public Property Get Alignment() As PanelAlignmentConstants
+        Alignment = m_eAlignment
+    End Property
+
+    Public Property Let Alignment(ByVal eValue As PanelAlignmentConstants)
+        m_eAlignment = eValue
+        pvChange
+    End Property
+
+    Public Property Get AutoSize() As PanelAutoSizeConstants
+        AutoSize = m_eAutoSize
+    End Property
+
+    Public Property Let AutoSize(ByVal eValue As PanelAutoSizeConstants)
+        m_eAutoSize = eValue
+        pvChange
+    End Property
+
+    Public Property Get Bevel() As PanelBevelConstants
+        Bevel = m_eBevel
+    End Property
+
+    Public Property Let Bevel(ByVal eValue As PanelBevelConstants)
+        m_eBevel = eValue
+        pvChange
+    End Property
+
+    Public Property Get Style() As PanelStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As PanelStyleConstants)
+        m_eStyle = eValue
+        pvChange
+    End Property
+
+    Public Property Get Enabled() As Boolean
+        Enabled = m_bEnabled
+    End Property
+
+    Public Property Let Enabled(ByVal bValue As Boolean)
+        m_bEnabled = bValue
+        pvChange
+    End Property
+
+    Public Property Get Visible() As Boolean
+        Visible = m_bVisible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        m_bVisible = bValue
+        pvChange
+    End Property
+
+    Public Property Get Picture() As StdPicture
+        Set Picture = m_oPicture
+    End Property
+
+    Public Property Set Picture(ByVal oValue As StdPicture)
+        Set m_oPicture = oValue
+        pvChange
+    End Property
+
+    Public Property Get Left() As Single
+        Left = Base.frAsk(Me, ucsLstGetLeft, 0!)
+    End Property
+
+    Public Property Get Width() As Single
+        Width = Base.frAsk(Me, ucsLstGetWidth, 0!)
+    End Property
+
+    Public Property Let Width(ByVal sngValue As Single)
+        Base.frAct Me, ucsLstSetWidth, sngValue
+    End Property
+
+    Public Property Get MinWidth() As Single
+        MinWidth = Base.frAsk(Me, ucsLstGetHeight, 0!)
+    End Property
+
+    Public Property Let MinWidth(ByVal sngValue As Single)
+        Base.frAct Me, ucsLstSetMinWidth, sngValue
+    End Property
+
+    Friend Property Get frLeft() As Double
+        frLeft = m_dblLeft
+    End Property
+
+    Friend Property Let frLeft(ByVal dblValue As Double)
+        m_dblLeft = dblValue
+    End Property
+
+    Friend Property Get frWidth() As Double
+        frWidth = m_dblWidth
+    End Property
+
+    Friend Property Let frWidth(ByVal dblValue As Double)
+        m_dblWidth = dblValue
+    End Property
+
+    Friend Property Get frMinWidth() As Double
+        frMinWidth = m_dblMinWidth
+    End Property
+
+    Friend Property Let frMinWidth(ByVal dblValue As Double)
+        m_dblMinWidth = dblValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Private Sub pvChange()
+        Base.frAct Me, ucsLstChanged, Empty
+    End Sub
+
+    '--- keys, the time and the date show themselves
+    Friend Function frGetText() As String
+        Select Case m_eStyle
+        Case sbrText
+            frGetText = m_sText
+        Case sbrCaps
+            frGetText = pvGetKeyText(vbKeyCapital, "CAPS")
+        Case sbrNum
+            frGetText = pvGetKeyText(vbKeyNumlock, "NUM")
+        Case sbrIns
+            frGetText = pvGetKeyText(vbKeyInsert, "INS")
+        Case sbrScrl
+            frGetText = pvGetKeyText(vbKeyScrollLock, "SCRL")
+        Case sbrTime
+            frGetText = Format$(Now, "Short Time")
+        Case sbrDate
+            frGetText = Format$(Now, "Short Date")
+        End Select
+    End Function
+
+    Private Function pvGetKeyText(ByVal lKey As Long, sText As String) As String
+        If (GetKeyState(lKey) And 1) <> 0 Then
+            pvGetKeyText = sText
+        End If
+    End Function
+
+    Friend Sub frInit(vText As Variant, vStyle As Variant, vPicture As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        If Not IsMissing(vStyle) Then
+            m_eStyle = vStyle
+        End If
+        If Not IsMissing(vPicture) Then
+            Set m_oPicture = vPicture
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_eBevel = sbrInset
+        m_bEnabled = True
+        m_bVisible = True
+        m_dblWidth = LNG_PANEL_WIDTH
+        m_dblMinWidth = LNG_PANEL_WIDTH
+    End Sub
+End Class
+
+Public Class Panels
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As Panel
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Style As Variant, Optional ByVal Picture As Variant) As Panel
+        Set Add = New Panel
+        Add.frInit Text, Style, Picture
+        List.frAdd Add, Index, Key
+    End Function
+
+    Public Sub Remove(ByVal Index As Variant)
+        List.frRemove Index
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class StatusBar
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event PanelClick(ByVal Panel As Panel)
+    Public Event PanelDblClick(ByVal Panel As Panel)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oPanels                   As Panels
+    Private WithEvents m_oList          As ItemList
+    Private m_eStyle                    As SbarStyleConstants
+    Private m_sSimpleText               As String
+    Private m_bShowTips                 As Boolean
+    Private m_bHasTimer                 As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Panels() As Panels
+        Base.Use
+        Set Panels = m_oPanels
+    End Property
+
+    Public Property Get SimpleText() As String
+        SimpleText = m_sSimpleText
+    End Property
+
+    Public Property Let SimpleText(ByVal sValue As String)
+        m_sSimpleText = sValue
+        pvUpdate
+    End Property
+
+    Public Property Get Style() As SbarStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As SbarStyleConstants)
+        m_eStyle = eValue
+        pvUpdate
+    End Property
+
+    Public Property Get ShowTips() As Boolean
+        ShowTips = m_bShowTips
+    End Property
+
+    Public Property Let ShowTips(ByVal bValue As Boolean)
+        m_bShowTips = bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- in the parts of the window, hidden panels have none
+    Private Sub pvUpdate()
+        Dim oPanel          As Panel
+        Dim aEdges()        As Long
+        Dim lCount          As Long
+        Dim bNeedsTimer     As Boolean
+
+        If Not Base.frHasWindow() Then
+            Exit Sub
+        End If
+        pvPlacePanels
+        ReDim aEdges(0 To m_oPanels.Count) As Long
+        For Each oPanel In m_oPanels
+            If oPanel.Visible Then
+                aEdges(lCount) = CLng(oPanel.frLeft + oPanel.frWidth)
+                lCount = lCount + 1
+                bNeedsTimer = bNeedsTimer Or oPanel.Style <> sbrText
+            End If
+        Next
+        If lCount = 0 Then
+            aEdges(0) = -1
+            lCount = 1
+        End If
+        Call SendMessage(Base.hWnd, SB_SIMPLE, Abs(m_eStyle = sbrSimple), 0)
+        If m_eStyle = sbrSimple Then
+            Call SendMessage(Base.hWnd, SB_SETTEXT, SB_SIMPLEID Or SBT_NOBORDERS, StrPtr(m_sSimpleText))
+        Else
+            Call SendMessage(Base.hWnd, SB_SETPARTS, lCount, VarPtr(aEdges(0)))
+            pvUpdateTexts
+        End If
+        If bNeedsTimer And Not m_bHasTimer Then
+            Call SetTimer(Base.hWnd, Base.frSlot, LNG_PANEL_INTERVAL, 0)
+        ElseIf m_bHasTimer And Not bNeedsTimer Then
+            Call KillTimer(Base.hWnd, Base.frSlot)
+        End If
+        m_bHasTimer = bNeedsTimer
+    End Sub
+
+    Private Sub pvUpdateTexts()
+        Dim oPanel          As Panel
+        Dim lPart           As Long
+        Dim sText           As String
+        Dim hIcon           As LongPtr
+
+        For Each oPanel In m_oPanels
+            If oPanel.Visible Then
+                '--- one tab centers the text, two put it on the right
+                sText = String$(oPanel.Alignment, vbTab) & oPanel.frGetText()
+                Call SendMessage(Base.hWnd, SB_SETTEXT, lPart Or Choose(oPanel.Bevel + 1, SBT_NOBORDERS, 0, SBT_POPOUT), StrPtr(sText))
+                hIcon = 0
+                If Not oPanel.Picture Is Nothing Then
+                    If oPanel.Picture.Type = vbPicTypeIcon Then
+                        hIcon = oPanel.Picture.Handle
+                    End If
+                End If
+                Call SendMessage(Base.hWnd, SB_SETICON, lPart, hIcon)
+                lPart = lPart + 1
+            End If
+        Next
+    End Sub
+
+    '--- the panels that can grow share the rest
+    Private Sub pvPlacePanels()
+        Dim oPanel          As Panel
+        Dim dblRest         As Double
+        Dim lSprings        As Long
+        Dim dblLeft         As Double
+
+        dblRest = Base.frWidth + LNG_PANEL_GAP
+        If pvUpdateGrip() Then
+            dblRest = dblRest - LNG_GRIP_WIDTH
+        End If
+        For Each oPanel In m_oPanels
+            If oPanel.Visible Then
+                If oPanel.AutoSize = sbrSpring Then
+                    lSprings = lSprings + 1
+                    oPanel.frWidth = oPanel.frMinWidth
+                ElseIf oPanel.AutoSize = sbrContents Then
+                    oPanel.frWidth = pvGetTextWidth(oPanel.frGetText()) + LNG_PANEL_MARGIN
+                    If oPanel.frWidth < oPanel.frMinWidth Then
+                        oPanel.frWidth = oPanel.frMinWidth
+                    End If
+                End If
+                dblRest = dblRest - oPanel.frWidth - LNG_PANEL_GAP
+            End If
+        Next
+        For Each oPanel In m_oPanels
+            If oPanel.Visible Then
+                If oPanel.AutoSize = sbrSpring And dblRest > 0 Then
+                    oPanel.frWidth = oPanel.frWidth + Int(dblRest / lSprings)
+                End If
+                oPanel.frLeft = dblLeft
+                dblLeft = dblLeft + oPanel.frWidth + LNG_PANEL_GAP
+            End If
+        Next
+    End Sub
+
+    '--- at the bottom of a form that the user can resize there is a place for the mouse in the corner
+    Private Function pvUpdateGrip() As Boolean
+        Dim lStyle          As Long
+
+        If Base.Align = vbAlignBottom Then
+            pvUpdateGrip = (GetWindowLong(GetParent(Base.hWnd), GWL_STYLE) And WS_THICKFRAME) <> 0
+        End If
+        lStyle = GetWindowLong(Base.hWnd, GWL_STYLE) And Not SBARS_SIZEGRIP
+        Call SetWindowLong(Base.hWnd, GWL_STYLE, lStyle Or IIf(pvUpdateGrip, SBARS_SIZEGRIP, 0))
+    End Function
+
+    Private Function pvGetTextWidth(sText As String) As Long
+        Dim hDC             As LongPtr
+        Dim hOld            As LongPtr
+        Dim uSize           As POINTAPI
+
+        hDC = GetDC(Base.hWnd)
+        hOld = SelectObject(hDC, Base.frGetFont())
+        Call GetTextExtentPoint32(hDC, sText, Len(sText), uSize)
+        Call SelectObject(hDC, hOld)
+        Call ReleaseDC(Base.hWnd, hDC)
+        pvGetTextWidth = uSize.X
+    End Function
+
+    Private Function pvFindPanel(ByVal lPart As Long) As Panel
+        Dim oPanel          As Panel
+
+        For Each oPanel In m_oPanels
+            If oPanel.Visible Then
+                If lPart = 0 Then
+                    Set pvFindPanel = oPanel
+                    Exit For
+                End If
+                lPart = lPart - 1
+            End If
+        Next
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oPanel          As Panel
+
+        If Not oItem Is Nothing Then
+            Set oPanel = oItem
+        End If
+        Select Case Action
+        Case ucsLstAdded, ucsLstChanged, ucsLstCleared
+            pvUpdate
+        Case ucsLstGetLeft
+            Value = CSng(Base.frToUnitsX(oPanel.frLeft))
+        Case ucsLstGetWidth
+            Value = CSng(Base.frToUnitsX(oPanel.frWidth))
+        Case ucsLstGetHeight
+            Value = CSng(Base.frToUnitsX(oPanel.frMinWidth))
+        Case ucsLstSetWidth
+            oPanel.frWidth = Base.frFromUnitsX(Value)
+            pvUpdate
+        Case ucsLstSetMinWidth
+            oPanel.frMinWidth = Base.frFromUnitsX(Value)
+            pvUpdate
+        End Select
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "msctls_statusbar32"
+        Style = Style Or CCS_NORESIZE Or CCS_NOPARENTALIGN
+        m_bHasTimer = False
+    End Sub
+
+    Private Sub Base_BaseReady()
+        pvUpdate
+    End Sub
+
+    Private Sub Base_BaseChange()
+        pvUpdate
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uMouse          As NMMOUSE
+        Dim oPanel          As Panel
+
+        If Message = WM_TIMER Then
+            pvUpdateTexts
+        ElseIf Message = WM_NOTIFY And (Code = NM_CLICK Or Code = NM_DBLCLK) Then
+            Call CopyMemory(uMouse, ByVal lParam, LenB(uMouse))
+            Set oPanel = pvFindPanel(CLng(uMouse.dwItemSpec))
+            If oPanel Is Nothing Or m_eStyle = sbrSimple Then
+                '--- no panel there
+            ElseIf Code = NM_CLICK Then
+                RaiseEvent PanelClick(oPanel)
+            Else
+                RaiseEvent PanelDblClick(oPanel)
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, ClicksOnUp:=True
+        Set m_oPanels = New Panels
+        Set m_oList = m_oPanels.frList
+    End Sub
+End Class
+
+Public Class Node
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Base                        As ItemBase
+    Attribute VB_Base = "Base"
+    Private m_sText                     As String
+    Private m_vImage                    As Variant
+    Private m_vSelectedImage            As Variant
+    Private m_vExpandedImage            As Variant
+    Private m_bSorted                   As Boolean
+    Private m_bExpanded                 As Boolean
+    Private m_hItem                     As LongPtr
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    '--- the number or the key of an image
+    Public Property Get Image() As Variant
+        Image = m_vImage
+    End Property
+
+    Public Property Let Image(ByVal vValue As Variant)
+        m_vImage = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get SelectedImage() As Variant
+        SelectedImage = m_vSelectedImage
+    End Property
+
+    Public Property Let SelectedImage(ByVal vValue As Variant)
+        m_vSelectedImage = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get ExpandedImage() As Variant
+        ExpandedImage = m_vExpandedImage
+    End Property
+
+    Public Property Let ExpandedImage(ByVal vValue As Variant)
+        m_vExpandedImage = vValue
+        Base.frAct Me, ucsLstChanged, Empty
+    End Property
+
+    Public Property Get Selected() As Boolean
+        Selected = Base.frAsk(Me, ucsLstGetSelected, False)
+    End Property
+
+    Public Property Let Selected(ByVal bValue As Boolean)
+        Base.frAct Me, ucsLstSetSelected, bValue
+    End Property
+
+    '--- it can be set before there is anything under the node
+    Public Property Get Expanded() As Boolean
+        Expanded = m_bExpanded
+    End Property
+
+    Public Property Let Expanded(ByVal bValue As Boolean)
+        If m_bExpanded <> bValue Then
+            m_bExpanded = bValue
+            Base.frAct Me, ucsLstSetExpanded, bValue
+        End If
+    End Property
+
+    '--- the nodes directly under this one
+    Public Property Get Sorted() As Boolean
+        Sorted = m_bSorted
+    End Property
+
+    Public Property Let Sorted(ByVal bValue As Boolean)
+        m_bSorted = bValue
+        If bValue Then
+            Base.frAct Me, ucsLstSort, Empty
+        End If
+    End Property
+
+    Public Property Get Visible() As Boolean
+        Visible = Base.frAsk(Me, ucsLstGetVisible, False)
+    End Property
+
+    Public Property Get FullPath() As String
+        FullPath = Base.frAsk(Me, ucsLstGetPath, m_sText)
+    End Property
+
+    Public Property Get Parent() As Node
+        Set Parent = frGetRelation(TVGN_PARENT)
+    End Property
+
+    '--- the first one
+    Public Property Get Child() As Node
+        Set Child = frGetRelation(TVGN_CHILD)
+    End Property
+
+    '--- [Next] is a word of the language
+    Public Property Get [Next]() As Node
+        Set [Next] = frGetRelation(TVGN_NEXT)
+    End Property
+
+    Public Property Get Previous() As Node
+        Set Previous = frGetRelation(TVGN_PREVIOUS)
+    End Property
+
+    Public Property Get FirstSibling() As Node
+        Set FirstSibling = pvGetLast(TVGN_PREVIOUS)
+    End Property
+
+    Public Property Get LastSibling() As Node
+        Set LastSibling = pvGetLast(TVGN_NEXT)
+    End Property
+
+    Public Property Get Root() As Node
+        Set Root = pvGetLast(TVGN_PARENT)
+    End Property
+
+    Public Property Get Children() As Integer
+        Dim oNode           As Node
+
+        Set oNode = Child
+        Do While Not oNode Is Nothing
+            Children = Children + 1
+            Set oNode = oNode.[Next]
+        Loop
+    End Property
+
+    Friend Property Get frItem() As LongPtr
+        frItem = m_hItem
+    End Property
+
+    Friend Property Let frItem(ByVal hValue As LongPtr)
+        m_hItem = hValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function EnsureVisible() As Boolean
+        EnsureVisible = Base.frAsk(Me, ucsLstShow, False)
+    End Function
+
+    Friend Function frGetRelation(ByVal lRelation As Long) As Node
+        Dim vNode           As Variant
+
+        vNode = lRelation
+        Base.frAct Me, ucsLstGetRelation, vNode
+        If IsObject(vNode) Then
+            Set frGetRelation = vNode
+        End If
+    End Function
+
+    Private Function pvGetLast(ByVal lRelation As Long) As Node
+        Dim oNode           As Node
+
+        Set oNode = Me
+        Do While Not oNode Is Nothing
+            Set pvGetLast = oNode
+            Set oNode = oNode.frGetRelation(lRelation)
+        Loop
+    End Function
+
+    '--- without telling the tree
+    Friend Sub frSetExpanded(ByVal bValue As Boolean)
+        m_bExpanded = bValue
+    End Sub
+
+    Friend Sub frInit(vText As Variant, vImage As Variant, vSelectedImage As Variant)
+        If Not IsMissing(vText) Then
+            m_sText = vText
+        End If
+        If Not IsMissing(vImage) Then
+            m_vImage = vImage
+        End If
+        If Not IsMissing(vSelectedImage) Then
+            m_vSelectedImage = vSelectedImage
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ItemBase
+        m_vImage = 0
+        m_vSelectedImage = 0
+        m_vExpandedImage = 0
+    End Sub
+End Class
+
+Public Class Nodes
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private List                        As ItemList
+    Attribute VB_Base = "List"
+    '--- where the next node goes
+    Private m_oRelative                 As Node
+    Private m_eRelation                 As TreeRelationshipConstants
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Item(ByVal Index As Variant) As Node
+        Attribute Item.VB_UserMemId = 0
+        Set Item = List.frFind(Index)
+    End Property
+
+    Friend Property Get frRelative() As Node
+        Set frRelative = m_oRelative
+    End Property
+
+    Friend Property Get frRelation() As TreeRelationshipConstants
+        frRelation = m_eRelation
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Add(Optional ByVal Relative As Variant, Optional ByVal Relationship As Variant, Optional ByVal Key As Variant, Optional ByVal Text As Variant, Optional ByVal Image As Variant, Optional ByVal SelectedImage As Variant) As Node
+        Dim vEnd            As Variant
+
+        vEnd = List.Count + 1
+        Set m_oRelative = Nothing
+        If Not IsMissing(Relative) Then
+            Set m_oRelative = List.frFind(Relative)
+        End If
+        m_eRelation = tvwNext
+        If Not IsMissing(Relationship) Then
+            m_eRelation = Relationship
+        End If
+        Set Add = New Node
+        Add.frInit Text, Image, SelectedImage
+        List.frAdd Add, vEnd, Key
+        Set m_oRelative = Nothing
+    End Function
+
+    '--- with everything under it
+    Public Sub Remove(ByVal Index As Variant)
+        Dim oNode           As Node
+        Dim oChild          As Node
+
+        Set oNode = List.frFind(Index)
+        Do
+            Set oChild = oNode.Child
+            If oChild Is Nothing Then
+                Exit Do
+            End If
+            Remove oChild
+        Loop
+        List.frRemove oNode
+    End Sub
+
+    Public Sub Clear()
+        List.frClear
+    End Sub
+
+    Friend Property Get frList() As ItemList
+        Set frList = List
+    End Property
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set List = New ItemList
+    End Sub
+End Class
+
+Public Class TreeView
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event AfterLabelEdit(Cancel As Integer, NewString As String)
+    Public Event BeforeLabelEdit(Cancel As Integer)
+    Public Event Collapse(ByVal Node As Node)
+    Public Event Expand(ByVal Node As Node)
+    Public Event NodeClick(ByVal Node As Node)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_oNodes                    As Nodes
+    Private WithEvents m_oList          As ItemList
+    Private WithEvents m_oImages        As ImageList
+    Private m_eStyle                    As TreeStyleConstants
+    Private m_eLineStyle                As TreeLineStyleConstants
+    Private m_eLabelEdit                As LabelEditConstants
+    Private m_bHideSelection            As Boolean
+    Private m_bSorted                   As Boolean
+    Private m_sSeparator                As String
+    '--- in pixels
+    Private m_dblIndentation            As Double
+    '--- the nodes in the window are not those in the list at the moment
+    Private m_bClearing                 As Boolean
+    Private m_bClicked                  As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Nodes() As Nodes
+        Base.Use
+        Set Nodes = m_oNodes
+    End Property
+
+    Public Property Get SelectedItem() As Node
+        Base.Use
+        Set SelectedItem = pvGetNext(TVGN_CARET, 0)
+    End Property
+
+    Public Property Set SelectedItem(ByVal oValue As Node)
+        Base.Use
+        If oValue Is Nothing Then
+            Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_CARET, 0)
+        Else
+            oValue.Selected = True
+        End If
+    End Property
+
+    Public Property Let SelectedItem(ByVal vValue As Variant)
+        Base.Use
+        m_oNodes.Item(vValue).Selected = True
+    End Property
+
+    Public Property Get DropHighlight() As Node
+        Set DropHighlight = pvGetNext(TVGN_DROPHILITE, 0)
+    End Property
+
+    Public Property Set DropHighlight(ByVal oValue As Node)
+        If oValue Is Nothing Then
+            Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_DROPHILITE, 0)
+        Else
+            Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_DROPHILITE, oValue.frItem)
+        End If
+    End Property
+
+    Public Property Get ImageList() As Object
+        Set ImageList = m_oImages
+    End Property
+
+    Public Property Set ImageList(ByVal oValue As Object)
+        Set m_oImages = oValue
+        m_oImages_ImagesChange
+    End Property
+
+    Public Property Get Style() As TreeStyleConstants
+        Style = m_eStyle
+    End Property
+
+    Public Property Let Style(ByVal eValue As TreeStyleConstants)
+        m_eStyle = eValue
+        Base.frChangeStyle
+        m_oImages_ImagesChange
+    End Property
+
+    Public Property Get LineStyle() As TreeLineStyleConstants
+        LineStyle = m_eLineStyle
+    End Property
+
+    Public Property Let LineStyle(ByVal eValue As TreeLineStyleConstants)
+        m_eLineStyle = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get LabelEdit() As LabelEditConstants
+        LabelEdit = m_eLabelEdit
+    End Property
+
+    Public Property Let LabelEdit(ByVal eValue As LabelEditConstants)
+        m_eLabelEdit = eValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get HideSelection() As Boolean
+        HideSelection = m_bHideSelection
+    End Property
+
+    Public Property Let HideSelection(ByVal bValue As Boolean)
+        m_bHideSelection = bValue
+        Base.frChangeStyle
+    End Property
+
+    Public Property Get Indentation() As Single
+        If m_dblIndentation = 0 And Base.frHasWindow() Then
+            Indentation = Base.frToUnitsX(CLng(SendMessage(Base.hWnd, TVM_GETINDENT, 0, 0)))
+        Else
+            Indentation = Base.frToUnitsX(m_dblIndentation)
+        End If
+    End Property
+
+    Public Property Let Indentation(ByVal sngValue As Single)
+        m_dblIndentation = Base.frFromUnitsX(sngValue)
+        pvUpdate
+    End Property
+
+    Public Property Get PathSeparator() As String
+        PathSeparator = m_sSeparator
+    End Property
+
+    Public Property Let PathSeparator(ByVal sValue As String)
+        m_sSeparator = sValue
+    End Property
+
+    '--- the nodes at the top
+    Public Property Get Sorted() As Boolean
+        Sorted = m_bSorted
+    End Property
+
+    Public Property Let Sorted(ByVal bValue As Boolean)
+        m_bSorted = bValue
+        If bValue And Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TVM_SORTCHILDREN, 0, TVI_ROOT)
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function GetVisibleCount() As Long
+        GetVisibleCount = CLng(SendMessage(Base.hWnd, TVM_GETVISIBLECOUNT, 0, 0))
+    End Function
+
+    '--- in the scale of the container
+    Public Function HitTest(ByVal X As Single, ByVal Y As Single) As Node
+        Dim uInfo           As TVHITTESTINFO
+
+        uInfo.Point.X = CLng(Base.frFromUnitsX(X))
+        uInfo.Point.Y = CLng(Base.frFromUnitsY(Y))
+        Call SendMessage(Base.hWnd, TVM_HITTEST, 0, VarPtr(uInfo))
+        If uInfo.hItem <> 0 And (uInfo.Flags And TVHT_ONITEM) <> 0 Then
+            Set HitTest = pvGetNode(uInfo.hItem)
+        End If
+    End Function
+
+    Public Sub StartLabelEdit()
+        If Not SelectedItem Is Nothing Then
+            Call SendMessage(Base.hWnd, TVM_EDITLABEL, 0, SelectedItem.frItem)
+        End If
+    End Sub
+
+    Private Sub pvUpdate()
+        If Base.frHasWindow() And m_dblIndentation > 0 Then
+            Call SendMessage(Base.hWnd, TVM_SETINDENT, CLng(m_dblIndentation), 0)
+        End If
+    End Sub
+
+    '--- an item keeps the address of its node
+    Private Function pvGetNode(ByVal hItem As LongPtr) As Node
+        Dim uItem           As TVITEM
+
+        If hItem <> 0 Then
+            uItem.Mask = TVIF_PARAM
+            uItem.hItem = hItem
+            If SendMessage(Base.hWnd, TVM_GETITEM, 0, VarPtr(uItem)) <> 0 Then
+                Set pvGetNode = pvGetObject(uItem.lParam)
+            End If
+        End If
+    End Function
+
+    Private Function pvGetNext(ByVal lRelation As Long, ByVal hItem As LongPtr) As Node
+        If Base.frHasWindow() Then
+            Set pvGetNext = pvGetNode(SendMessage(Base.hWnd, TVM_GETNEXTITEM, lRelation, hItem))
+        End If
+    End Function
+
+    Private Sub pvInsert(oNode As Node)
+        Dim uInsert         As TVINSERTSTRUCT
+        Dim sText           As String
+        Dim oRelative       As Node
+        Dim oParent         As Node
+
+        Set oRelative = m_oNodes.frRelative
+        uInsert.hParent = TVI_ROOT
+        uInsert.hInsertAfter = TVI_LAST
+        If Not oRelative Is Nothing Then
+            Set oParent = oRelative
+            If m_oNodes.frRelation <> tvwChild Then
+                Set oParent = oRelative.Parent
+            End If
+            If Not oParent Is Nothing Then
+                uInsert.hParent = oParent.frItem
+            End If
+            Select Case m_oNodes.frRelation
+            Case tvwFirst
+                uInsert.hInsertAfter = TVI_FIRST
+            Case tvwNext
+                uInsert.hInsertAfter = oRelative.frItem
+            Case tvwPrevious
+                uInsert.hInsertAfter = TVI_FIRST
+                If Not oRelative.Previous Is Nothing Then
+                    uInsert.hInsertAfter = oRelative.Previous.frItem
+                End If
+            End Select
+        End If
+        sText = oNode.Text
+        uInsert.Item.Mask = TVIF_TEXT Or TVIF_PARAM Or TVIF_IMAGE Or TVIF_SELECTEDIMAGE
+        uInsert.Item.pszText = StrPtr(sText)
+        uInsert.Item.iImage = I_IMAGECALLBACK
+        uInsert.Item.iSelectedImage = I_IMAGECALLBACK
+        uInsert.Item.lParam = ObjPtr(oNode)
+        oNode.frItem = SendMessage(Base.hWnd, TVM_INSERTITEM, 0, VarPtr(uInsert))
+        If oParent Is Nothing Then
+            Sorted = m_bSorted
+        Else
+            If oParent.Sorted Then
+                pvSort oParent
+            End If
+            If oParent.Expanded Then
+                pvExpand oParent
+            End If
+        End If
+    End Sub
+
+    Private Sub pvSort(oNode As Node)
+        Call SendMessage(Base.hWnd, TVM_SORTCHILDREN, 0, oNode.frItem)
+    End Sub
+
+    Private Sub pvExpand(oNode As Node)
+        Call SendMessage(Base.hWnd, TVM_EXPAND, IIf(oNode.Expanded, TVE_EXPAND, TVE_COLLAPSE), oNode.frItem)
+    End Sub
+
+    '--- the images depend on the state of the node
+    Private Sub pvAnswerImage(ByVal lParam As LongPtr)
+        Dim uInfo           As NMTVDISPINFO
+        Dim oNode           As Node
+        Dim lImage          As Long
+        Dim lSelected       As Long
+
+        Call CopyMemory(uInfo, ByVal lParam, LenB(uInfo))
+        Set oNode = pvGetObject(uInfo.Item.lParam)
+        If oNode Is Nothing Then
+            Exit Sub
+        End If
+        lImage = pvFindImage(m_oImages, oNode.Image)
+        lSelected = pvFindImage(m_oImages, oNode.SelectedImage)
+        If oNode.Expanded And pvFindImage(m_oImages, oNode.ExpandedImage) >= 0 Then
+            lImage = pvFindImage(m_oImages, oNode.ExpandedImage)
+        End If
+        If lSelected < 0 Then
+            lSelected = lImage
+        End If
+        uInfo.Item.iImage = IIf(lImage < 0, I_IMAGENONE, lImage)
+        uInfo.Item.iSelectedImage = IIf(lSelected < 0, I_IMAGENONE, lSelected)
+        Call CopyMemory(ByVal lParam, uInfo, LenB(uInfo))
+    End Sub
+
+    Private Sub pvRaiseNodeClick(oNode As Node)
+        If Not oNode Is Nothing Then
+            RaiseEvent NodeClick(oNode)
+        End If
+    End Sub
+
+    Private Function pvBeginEdit() As Boolean
+        Dim nCancel         As Integer
+
+        RaiseEvent BeforeLabelEdit(nCancel)
+        pvBeginEdit = (nCancel = 0)
+    End Function
+
+    '--- True to keep the new text
+    Private Function pvEndEdit(ByVal lParam As LongPtr) As Boolean
+        Dim uInfo           As NMTVDISPINFO
+        Dim oNode           As Node
+        Dim nCancel         As Integer
+        Dim sText           As String
+
+        Call CopyMemory(uInfo, ByVal lParam, LenB(uInfo))
+        If uInfo.Item.pszText = 0 Then
+            Exit Function
+        End If
+        Set oNode = pvGetObject(uInfo.Item.lParam)
+        sText = pvReadText(uInfo.Item.pszText)
+        RaiseEvent AfterLabelEdit(nCancel, sText)
+        If nCancel = 0 Then
+            oNode.Text = sText
+        End If
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub m_oImages_ImagesChange()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TVM_SETIMAGELIST, 0, IIf((m_eStyle And 1) <> 0, pvGetImageHandle(m_oImages), 0))
+            Base.frChange
+        End If
+    End Sub
+
+    Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
+        Dim oNode           As Node
+        Dim uItem           As TVITEM
+        Dim sText           As String
+        Dim uRect           As RECT
+
+        If Not oItem Is Nothing Then
+            Set oNode = oItem
+        End If
+        Select Case Action
+        Case ucsLstAdded
+            '--- the window has the order of the nodes, so it has to be there
+            If Base.hWnd <> 0 Then
+                If m_oList.Count = 1 Then
+                    m_oImages_ImagesChange
+                End If
+                pvInsert oNode
+            End If
+        Case ucsLstRemoving
+            m_bClearing = True
+            Call SendMessage(Base.hWnd, TVM_DELETEITEM, 0, oNode.frItem)
+            m_bClearing = False
+            oNode.frItem = 0
+        Case ucsLstCleared
+            m_bClearing = True
+            Call SendMessage(Base.hWnd, TVM_DELETEITEM, 0, TVI_ROOT)
+            m_bClearing = False
+        Case ucsLstChanged
+            If Not oNode Is Nothing Then
+                sText = oNode.Text
+                uItem.Mask = TVIF_TEXT Or TVIF_IMAGE Or TVIF_SELECTEDIMAGE
+                uItem.hItem = oNode.frItem
+                uItem.pszText = StrPtr(sText)
+                uItem.iImage = I_IMAGECALLBACK
+                uItem.iSelectedImage = I_IMAGECALLBACK
+                Call SendMessage(Base.hWnd, TVM_SETITEM, 0, VarPtr(uItem))
+            End If
+        Case ucsLstGetSelected
+            Value = (SendMessage(Base.hWnd, TVM_GETNEXTITEM, TVGN_CARET, 0) = oNode.frItem)
+        Case ucsLstSetSelected
+            Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_CARET, IIf(Value, oNode.frItem, 0))
+        Case ucsLstSetExpanded
+            pvExpand oNode
+            If oNode.Children > 0 Then
+                pvRaiseExpand oNode
+            End If
+        Case ucsLstGetRelation
+            Set Value = pvGetNext(Value, oNode.frItem)
+        Case ucsLstGetPath
+            Do While Not oNode.Parent Is Nothing
+                Set oNode = oNode.Parent
+                Value = oNode.Text & m_sSeparator & Value
+            Loop
+        Case ucsLstGetVisible
+            uRect.Left = CLng(oNode.frItem)
+            Value = (SendMessage(Base.hWnd, TVM_GETITEMRECT, 1, VarPtr(uRect)) <> 0)
+        Case ucsLstShow
+            Value = (SendMessage(Base.hWnd, TVM_ENSUREVISIBLE, 0, oNode.frItem) <> 0)
+        Case ucsLstSort
+            pvSort oNode
+        End Select
+    End Sub
+
+    Private Sub pvRaiseExpand(oNode As Node)
+        If oNode.Expanded Then
+            RaiseEvent Expand(oNode)
+        Else
+            RaiseEvent Collapse(oNode)
+        End If
+    End Sub
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        ClassName = "SysTreeView32"
+        Style = Style Or TVS_DISABLEDRAGDROP Or IIf(m_eStyle >= tvwTreelinesText, TVS_HASLINES, 0) Or IIf((m_eStyle And 2) <> 0, TVS_HASBUTTONS, 0)
+        Style = Style Or IIf(m_eLineStyle = tvwRootLines, TVS_LINESATROOT, 0) Or IIf(m_eLabelEdit = tvwAutomatic, TVS_EDITLABELS, 0) Or IIf(m_bHideSelection, 0, TVS_SHOWSELALWAYS)
+        If Base.Appearance = cc3D Then
+            ExStyle = ExStyle Or WS_EX_CLIENTEDGE
+        End If
+        If Base.BorderStyle = ccFixedSingle Then
+            Style = Style Or WS_BORDER
+        End If
+    End Sub
+
+    Private Sub Base_BaseReady()
+        m_oImages_ImagesChange
+        pvUpdate
+    End Sub
+
+    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
+        Dim uChange         As NMTREEVIEW
+        Dim oNode           As Node
+        Dim bExpanded       As Boolean
+
+        If Message <> WM_NOTIFY Or m_bClearing Then
+            Exit Sub
+        End If
+        Select Case Code
+        Case TVN_GETDISPINFO
+            pvAnswerImage lParam
+        Case TVN_SELCHANGED
+            Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+            If uChange.Action = TVC_BYMOUSE Or uChange.Action = TVC_BYKEYBOARD Then
+                m_bClicked = (uChange.Action = TVC_BYMOUSE)
+                Set oNode = pvGetObject(uChange.ItemNew.lParam)
+                pvRaiseNodeClick oNode
+            End If
+        Case TVN_ITEMEXPANDED
+            Call CopyMemory(uChange, ByVal lParam, LenB(uChange))
+            Set oNode = pvGetObject(uChange.ItemNew.lParam)
+            bExpanded = (uChange.ItemNew.State And TVIS_EXPANDED) <> 0
+            If Not oNode Is Nothing Then
+                If oNode.Expanded <> bExpanded Then
+                    oNode.frSetExpanded bExpanded
+                    pvRaiseExpand oNode
+                End If
+            End If
+        Case NM_CLICK
+            '--- a click on the selected node does not change the selection
+            If Not m_bClicked Then
+                pvClickSelected
+            End If
+            m_bClicked = False
+            Base.frRaiseClick
+        Case TVN_BEGINLABELEDIT
+            Result = Abs(Not pvBeginEdit())
+        Case TVN_ENDLABELEDIT
+            Result = Abs(pvEndEdit(lParam))
+        End Select
+    End Sub
+
+    Private Sub pvClickSelected()
+        Dim lPlace          As Long
+        Dim aPlace(0 To 1)  As Integer
+        Dim uInfo           As TVHITTESTINFO
+
+        lPlace = GetMessagePos()
+        Call CopyMemory(aPlace(0), lPlace, LenB(lPlace))
+        uInfo.Point.X = aPlace(0)
+        uInfo.Point.Y = aPlace(1)
+        Call ScreenToClient(Base.hWnd, uInfo.Point)
+        Call SendMessage(Base.hWnd, TVM_HITTEST, 0, VarPtr(uInfo))
+        If uInfo.hItem <> 0 And (uInfo.Flags And TVHT_ONITEM) <> 0 Then
+            pvRaiseNodeClick pvGetNode(uInfo.hItem)
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True
+        Base.Appearance = ccFlat
+        Set m_oNodes = New Nodes
+        Set m_oList = m_oNodes.frList
+        m_bHideSelection = True
+        m_sSeparator = "\"
+    End Sub
+End Class
