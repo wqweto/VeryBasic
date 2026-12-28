@@ -1,0 +1,8 @@
+args: check bad-return.veb
+exit: 1
+--- error
+bad-return.veb(2,5): error 1018: 'ShowName' does not return a value
+bad-return.veb(6,12): error 1031: Type mismatch, 'Object' expected
+bad-return.veb(10,12): error 1018: 'ShowName' does not return a value
+bad-return.veb(15,30): error 1002: Expected: expression
+bad-return.veb(18,1): error 1021: 'Return' is outside of its block

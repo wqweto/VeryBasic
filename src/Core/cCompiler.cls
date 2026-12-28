@@ -2073,6 +2073,9 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             pvCheckWord lNode
             StartStatement g_uTree.Nodes(lNode).Token
             Emit ucsOpcStop
+        Case ucsNodReturn
+            pvCheckWord lNode
+            pvCompileReturn lNode
         Case ucsNodSelect
             pvCompileSelect lNode
         Case ucsNodLabel
@@ -2362,8 +2365,6 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     Dim lTarget         As Long
     Dim lExpr           As Long
     Dim eFlags          As UcsNodeFlagEnum
-    Dim bTarget         As Boolean
-    Dim eType           As UcsDataTypeEnum
 
     StartStatement g_uTree.Nodes(lNode).Token
     lTarget = g_uTree.Nodes(lNode).FirstChild
@@ -2371,8 +2372,15 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     eFlags = g_uTree.Nodes(lNode).Flags
     If (eFlags And (ucsFlgLeft Or ucsFlgRight)) <> 0 Then
         pvCompileAlign lNode, lTarget, lExpr
-        Exit Sub
+    Else
+        pvAssignValue lTarget, lExpr, eFlags
     End If
+End Sub
+
+Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFlags As UcsNodeFlagEnum)
+    Dim bTarget         As Boolean
+    Dim eType           As UcsDataTypeEnum
+
     bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0, ucsBndSet, ucsBndLet))
     eType = g_uTree.Nodes(lTarget).DataType
     If bTarget And g_uTree.Nodes(lExpr).Kind = ucsNodNothing And eType = ucsTypVar And Not HasAddress(lTarget) Then
@@ -3187,6 +3195,52 @@ Private Sub pvCompileExit(ByVal lNode As Long)
         End If
     End Select
     ReportError ucsErrExitOutside, lNode, Param:="Exit " & GetNameText(lKeyword)
+End Sub
+
+'--- the value is assigned to the name of the function, an object with Set
+Private Sub pvCompileReturn(ByVal lNode As Long)
+    Dim lExpr           As Long
+    Dim lTarget         As Long
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    If g_aSymbols(g_lProcSymbol).NameId = 0 Then
+        ReportError ucsErrExitOutside, lNode, Param:="Return"
+        Exit Sub
+    End If
+    lExpr = g_uTree.Nodes(lNode).FirstChild
+    If lExpr <> 0 And g_lResultSymbol = 0 Then
+        ReportError ucsErrNoValue, lNode, Param:=GetNameText(g_aSymbols(g_lProcSymbol).NameId)
+        Exit Sub
+    ElseIf lExpr = 0 And g_lResultSymbol <> 0 Then
+        ReportError ucsErrExpected, lNode, Param:="expression"
+        Exit Sub
+    ElseIf lExpr <> 0 Then
+        lTarget = AddNode(ucsNodName, lNode)
+        g_uTree.Nodes(lTarget).NameId = g_aSymbols(g_lProcSymbol).NameId
+        If g_aSymbols(g_lResultSymbol).DataType = ucsTypVar Then
+            pvReturnVariant lTarget, lExpr
+        Else
+            pvAssignValue lTarget, lExpr, IIf(GetSlot(g_aSymbols(g_lResultSymbol).DataType) = ucsTypObj, ucsFlgSet, 0)
+        End If
+        '--- the word is not a use of the name, for renaming
+        NoteNode lTarget, 0
+    End If
+    Emit ucsOpcRet
+End Sub
+
+'--- an object stays an object, its default property is not read
+Private Sub pvReturnVariant(ByVal lTarget As Long, ByVal lExpr As Long)
+    If BindExpression(lTarget, ucsBndLet) And BindExpression(lExpr) Then
+        If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or GetSlot(g_uTree.Nodes(lExpr).DataType) = ucsTypObj Then
+            EmitExpression lExpr, ucsTypObj
+            EmitConversion ucsTypObj, ucsTypVar
+            EmitStore lTarget
+        ElseIf CheckConversion(lExpr, ucsTypVar) Then
+            EmitExpression lExpr, ucsTypVar
+            EmitStore lTarget
+        End If
+    End If
+    ClearTemps
 End Sub
 
 Private Function pvGetProcedureKeyword() As Long

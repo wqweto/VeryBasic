@@ -85,3 +85,8 @@ lidx = 1
       resume next
    	' the end
 end sub
+function GetSign(byval lValue as long) as long
+if lValue<0 then return -1
+return:debug.print 1
+return (lValue)+ -1
+end function

@@ -75,6 +75,7 @@ Public Enum UcsNodeEnum
     ucsNodExit
     ucsNodEnd
     ucsNodStop
+    ucsNodReturn
     ucsNodForEach
     ucsNodSelect
     ucsNodCase

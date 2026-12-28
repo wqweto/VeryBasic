@@ -1,0 +1,18 @@
+Sub ShowName()
+    Return 5
+End Sub
+
+Function GetItem() As Collection
+    Return 5
+End Function
+
+Function GetSize() As Long
+    Return ShowName()
+End Function
+
+Function GetText() As String
+    GetText = "a"
+    If Len(GetText) = 1 Then Return Else GetText = "b"
+End Function
+
+Return

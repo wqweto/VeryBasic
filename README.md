@@ -121,6 +121,7 @@ What is new:
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, and constants that are arrays
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks
+- `Return lSize` in a function, which gives the result and leaves it, as in C. `GetSize = lSize` works too
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
 - forms are ordinary code: `fMain.veb` has the code of a form, and `fMain.designer.veb` its controls with their properties
@@ -134,7 +135,7 @@ What is different:
 What is missing:
 
 - a visual form designer, foreign ActiveX controls, MDI forms, data binding and DDE
-- `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
+- `GoSub`, so `Return` has another meaning, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits
 

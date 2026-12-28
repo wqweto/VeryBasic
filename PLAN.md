@@ -53,6 +53,10 @@ License: MIT.
 | Standard library | Written in VeryBasic, part of `veb.exe`; starts with `Console` and `App` |
 | Oldest Windows | XP |
 | Bitness | x86; the bytecode does not depend on it, and x64 comes with native code |
+| `GoSub`, MDI forms | Not supported |
+| Form designer | Not for now |
+| Runtime in built programs | The stubs compiled by VB6 are the default, until there is an x64 runtime |
+| x64 | Real 64-bit addresses, for EXE and DLL files; `Long` stays 32 bits |
 
 ## 3. Structure
 
@@ -187,6 +191,8 @@ The reference for all results is VB6 P-code, which is also what the VB6 IDE runs
 - A date that gets out of range is error 6 (Overflow), not 5.
 - The last digit of a division by `Currency` can differ, because VB6 keeps more precision.
 - `a&b` without spaces joins strings, where VB6 reports an error.
+
+**Return.** `Return lSize` in a function or a `Property Get` sets the result and leaves the procedure, as in C. An object needs no `Set`, also when the result is a `Variant`. `GetSize = lSize` with `Exit Function` works as before. A function needs a value after `Return`, a `Sub` cannot have one. `[Return]` is a name of the program.
 
 **Names.** A bare word belongs to the language, the same word in brackets is a name of the program:
 
@@ -349,7 +355,7 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
 - `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard`, `Printer` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
-- `std\ComctlLib.veb` has `ImageList`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX. `ListView` and `Toolbar` are not there yet.
+- `std\ComctlLib.veb` has `ImageCombo`, `ImageList`, `ListView`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip`, `Toolbar` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX.
 - When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
 - An error inside the library belongs to the statement of the program that called it.
 - `Debug.Print` writes to the debugger and is removed from built files.
@@ -714,4 +720,4 @@ Work can start with the proposed answers. The last column shows when each one be
 | 1 | Can programs use the editor control of the IDE | Yes, as a later addition to the standard library | Phase 2 |
 | 2 | Can one `veb build` produce several outputs, or is there a file that lists them | No, one file per build | M6 |
 | 3 | Can overflow and array bounds checks be switched off in native builds, as in VB6 | Yes, but they are on by default | N2 |
-| 4 | Does the IDE get a form designer, and does it come before native code | Yes, with its own plan after I5, and after N3 | After I5 |
+| 4 | Does the IDE get a form designer | Not for now | |

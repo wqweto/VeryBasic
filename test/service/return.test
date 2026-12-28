@@ -1,0 +1,8 @@
+args: serve return.veb
+self: no
+--- input
+1	check
+2	uses	return.veb	1	11
+--- output
+1	ok	0
+2	ok	Function GetSize(ByVal lKind As Long) As Long	4	return.veb	1	10	7	return.veb	3	5	7	return.veb	4	12	7	return.veb	8	17	7

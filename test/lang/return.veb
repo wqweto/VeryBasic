@@ -1,0 +1,168 @@
+Option Explicit
+
+Type UcsPoint
+    X As Long
+    Y As Long
+End Type
+
+Class cItem
+    Public Name As String
+
+    Public Property Get Size() As Long
+        Return Len(Name)
+    End Property
+
+    Public Property Let Size(ByVal lValue As Long)
+        If lValue < 0 Then Return
+        Name = String$(lValue, "x")
+    End Property
+
+    Public Property Get Text() As String
+        Attribute Text.VB_UserMemId = 0
+        Return "<" & Name & ">"
+    End Property
+
+    Public Function GetSelf() As cItem
+        With Me
+            If .Size > 100 Then Return Nothing Else Return Me
+        End With
+    End Function
+
+    Public Function GetWith() As Long
+        With Me
+            Return .Size + 1
+        End With
+    End Function
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end of " & Name
+    End Sub
+End Class
+
+Function GetSign(ByVal lValue As Long) As Long
+    If lValue < 0 Then
+        Return -1
+    ElseIf lValue > 0 Then
+        Return (lValue \ lValue) + 0
+    End If
+    Console.WriteLine "zero"
+End Function
+
+'--- the old way still works
+Function GetOld(ByVal lValue As Long) As String
+    GetOld = "old"
+    If lValue = 1 Then
+        Exit Function
+    ElseIf lValue = 2 Then
+        Return "new"
+    End If
+    GetOld = GetOld & " and " & lValue
+End Function
+
+Function Factorial(ByVal lValue As Long) As Double
+    If lValue <= 1 Then Return 1
+    Return lValue * Factorial(lValue - 1)
+End Function
+
+Function MakeItem(sName As String) As cItem
+    Dim oItem As cItem
+
+    Set oItem = New cItem
+    oItem.Name = sName
+    Return oItem
+End Function
+
+Function MakeAny(ByVal lKind As Long) As Variant
+    Dim vItem As Variant
+
+    Select Case lKind
+    Case 1
+        Return MakeItem("any")
+    Case 2
+        Set vItem = MakeItem("variant")
+        Return vItem
+    Case 3
+        Return Array(1, 2, 3)
+    Case 4
+        Return Nothing
+    Case Else
+        Return lKind / 2
+    End Select
+End Function
+
+Function MakePoint(ByVal lX As Long) As UcsPoint
+    Dim uPoint As UcsPoint
+
+    uPoint.X = lX
+    uPoint.Y = 2 * lX
+    Return uPoint
+End Function
+
+Function MakeList(ByVal lCount As Long) As Long()
+    Dim aList() As Long
+    Dim lIdx As Long
+
+    ReDim aList(1 To lCount) As Long
+    For lIdx = 1 To lCount
+        aList(lIdx) = lIdx * lIdx
+    Next
+    Return aList
+End Function
+
+Function FindFirst(aList() As Long, ByVal lOver As Long) As Long
+    Dim vElem As Variant
+
+    For Each vElem In aList
+        Do While vElem > lOver
+            Return vElem
+        Loop
+    Next
+    Return -1
+End Function
+
+'--- the value can fail, then the handler runs
+Function Divide(ByVal lLeft As Long, ByVal lRight As Long) As String
+    On Error GoTo EH
+    Return lLeft \ lRight
+EH:
+    Return "error " & Err.Number
+End Function
+
+Sub ShowUntil(ByVal lLast As Long)
+    Dim lIdx As Long
+
+    For lIdx = 1 To 5
+        If lIdx > lLast Then Return
+        Console.WriteLine "line " & lIdx
+    Next
+    Console.WriteLine "all"
+End Sub
+
+Sub Main()
+    Dim oItem As cItem
+    Dim vAny As Variant
+
+    Console.WriteLine GetSign(-5) & " " & GetSign(7) & " " & GetSign(0)
+    Console.WriteLine GetOld(1) & ", " & GetOld(2) & ", " & GetOld(3)
+    Console.WriteLine Factorial(10)
+    Set oItem = MakeItem("abc").GetSelf()
+    Console.WriteLine oItem.Size & " " & oItem.GetWith() & " " & oItem.Text
+    oItem.Size = 2
+    oItem.Size = -1
+    Console.WriteLine oItem.Name
+    oItem.Size = 101
+    Console.WriteLine oItem.GetSelf() Is Nothing
+    oItem.Name = "last"
+    Console.WriteLine TypeName(MakeAny(1))
+    Set vAny = MakeAny(2)
+    Console.WriteLine vAny.Name
+    Set vAny = Nothing
+    Console.WriteLine UBound(MakeAny(3)) & " " & TypeName(MakeAny(4)) & " " & MakeAny(5)
+    Console.WriteLine MakePoint(4).Y
+    Console.WriteLine UBound(MakeList(4)) & " " & FindFirst(MakeList(6), 10) & " " & FindFirst(MakeList(2), 10)
+    Console.WriteLine Divide(7, 2) & ", " & Divide(1, 0)
+    ShowUntil 2
+    ShowUntil 9
+    Return
+    Console.WriteLine "never"
+End Sub

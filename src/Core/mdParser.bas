@@ -807,8 +807,8 @@ Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
         End If
     End If
     If pvIsToken(ucsTokName) Then
-        If m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokColon Or pvIsWord("doevents") Or pvIsWord("randomize") Then
-            '--- VB6 calls these two
+        If m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokColon Or pvIsWord("doevents") Or pvIsWord("randomize") Or pvIsWord("return") Then
+            '--- statements in VB6 too
             Exit Function
         End If
     ElseIf Not pvIsLineNumber() Then
@@ -859,6 +859,10 @@ Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
         m_lToken = m_lToken + 1
         pvParseWordStatement = True
         Exit Function
+    ElseIf pvIsWord("return") And m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokEqual Then
+        pvParseReturn lBlock
+        pvParseWordStatement = True
+        Exit Function
     ElseIf pvParseFileStatement(lBlock) Then
         pvParseWordStatement = True
         Exit Function
@@ -887,6 +891,19 @@ Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
         pvParseWordStatement = False
     End If
 End Function
+
+Private Sub pvParseReturn(ByVal lBlock As Long)
+    Dim lNode           As Long
+    Dim bAlone          As Boolean
+
+    lNode = pvAddNode(ucsNodReturn, m_lToken)
+    pvAddChild lBlock, lNode
+    bAlone = pvIsWordAlone()
+    m_lToken = m_lToken + 1
+    If Not bAlone Then
+        pvAddChild lNode, pvParseExpression(1)
+    End If
+End Sub
 
 '--- also in front of the Else of an If on one line
 Private Function pvIsWordAlone() As Boolean

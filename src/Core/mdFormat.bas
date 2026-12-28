@@ -397,7 +397,7 @@ Private Function pvIsLabel(ByVal lToken As Long) As Boolean
     Case ucsTokLiteral
         pvIsLabel = True
     Case ucsTokName
-        pvIsLabel = (m_uTree.Tokens(lToken + 1).Kind = ucsTokColon)
+        pvIsLabel = (m_uTree.Tokens(lToken + 1).Kind = ucsTokColon And LCase$(GetNameText(m_uTree.Tokens(lToken).NameId)) <> "return")
     End Select
 End Function
 
@@ -483,6 +483,9 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
             pvDeclareList lToken, lEnd
         ElseIf m_uTree.Tokens(lToken).Kind = ucsTokName Then
             pvFixFileWords lToken, lEnd
+            If m_uTree.Tokens(lToken + 1).Kind <> ucsTokEqual Then
+                pvFixWords "Return", lToken, lToken
+            End If
             If lToken + 1 = lEnd Then
                 pvFixWords "Stop", lToken, lToken
             ElseIf m_uTree.Tokens(lToken + 1).Kind = ucsTokName Or m_uTree.Tokens(lToken + 1).Kind = ucsTokKeyword Then

@@ -1,0 +1,9 @@
+Function GetSize(ByVal lKind As Long) As Long
+    If lKind = 1 Then Return -1
+    GetSize = 5
+    Return GetSize + 1
+End Function
+
+Sub Main()
+    Debug.Print GetSize(1)
+End Sub
