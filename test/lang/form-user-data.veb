@@ -1,0 +1,86 @@
+'--- GWL_USERDATA of the windows belongs to the program, the library does not use it
+Import "std\Forms.veb"
+
+Private Const GWL_USERDATA              As Long = -21
+
+#If Win64 Then
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongPtrW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongPtrW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+#Else
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+#End If
+
+Public Class frmMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents txtName          As TextBox
+    Private WithEvents cmdOK            As CommandButton
+    Private WithEvents picBox           As PictureBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set txtName = Form.AddControl(New TextBox, "txtName")
+        Set cmdOK = Form.AddControl(New CommandButton, "cmdOK")
+        Set picBox = Form.AddControl(New PictureBox, "picBox")
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_Resize()
+        Console.WriteLine "Resize"
+    End Sub
+
+    Private Sub Form_Unload(Cancel As Integer)
+        Console.WriteLine "Unload"
+    End Sub
+
+    Private Sub txtName_Change()
+        Console.WriteLine "Change " & txtName.Text
+    End Sub
+
+    Private Sub cmdOK_Click()
+        Console.WriteLine "Click"
+    End Sub
+
+    Private Sub picBox_Resize()
+        Console.WriteLine "Resize of the picture"
+    End Sub
+
+    Public Sub Test()
+        Form.Show
+        pvSetData Form.hWnd, 1
+        pvSetData txtName.hWnd, 2
+        pvSetData cmdOK.hWnd, 3
+        pvSetData picBox.hWnd, 4
+        txtName.Text = "abc"
+        cmdOK.Value = True
+        picBox.Width = picBox.Width + 300
+        Form.Width = Form.Width + 300
+        Console.WriteLine pvGetData(Form.hWnd) & " " & pvGetData(txtName.hWnd) & " " & pvGetData(cmdOK.hWnd) & " " & pvGetData(picBox.hWnd)
+        Unload Me
+    End Sub
+
+    Private Sub pvSetData(ByVal hWnd As LongPtr, ByVal lValue As Long)
+        Console.WriteLine "Old value " & SetWindowLong(hWnd, GWL_USERDATA, lValue)
+    End Sub
+
+    Private Function pvGetData(ByVal hWnd As LongPtr) As Long
+        pvGetData = CLng(GetWindowLong(hWnd, GWL_USERDATA))
+    End Function
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+    End
+End Sub

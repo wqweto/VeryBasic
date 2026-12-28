@@ -121,6 +121,7 @@ What is new:
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks, and callbacks to a method of an object, `AddressOf Me.WndProc`
+- `AddressOf` in any expression, `uClass.lpfnWndProc = AddressOf WndProc`, without a function that only returns its argument
 - a UDT read as another type, `ShowFirst ByVal VarPtr(uSecond)`, without `CopyMemory`
 - `Return lSize` in a function, which gives the result and leaves it, as in C. `GetSize = lSize` works too
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`

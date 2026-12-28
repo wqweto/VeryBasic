@@ -115,10 +115,6 @@ Private Function pvServiceProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal 
     End If
 End Function
 
-Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
-    pvGetAddress = lpProc
-End Function
-
 '--- the folder of this program, or veb.exe itself when it runs the source of the IDE
 Public Function GetCompilerPath() As String
     GetCompilerPath = String$(LNG_MAX_PATH, 0)
@@ -254,7 +250,7 @@ Public Class Service
         If m_hWnd = 0 Then
             Set m_oService = Me
             sName = STR_CLASS
-            uClass.lpfnWndProc = pvGetAddress(AddressOf pvServiceProc)
+            uClass.lpfnWndProc = AddressOf pvServiceProc
             uClass.hInstance = App.hInstance
             uClass.lpszClassName = StrPtr(sName)
             Call RegisterClass(uClass)

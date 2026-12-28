@@ -295,40 +295,9 @@ Private Const LNG_TWIPS_PER_POINT       As Long = 20
 Private Const LNG_BLOCK_SIZE            As Long = 65536
 Private Const LNG_LAST_TAB              As Long = 31
 
-'--- what a stream reads or has written
-Private m_baStream()                    As Byte
-Private m_lStreamSize                   As Long
-Private m_lStreamPos                    As Long
-
 '=========================================================================
 ' Functions
 '=========================================================================
-
-Private Function pvReadStream(ByVal dwCookie As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long, lRead As Long) As Long
-    lRead = m_lStreamSize - m_lStreamPos
-    If lRead > lSize Then
-        lRead = lSize
-    End If
-    If lRead > 0 Then
-        Call CopyMemory(ByVal lpBuffer, m_baStream(m_lStreamPos), lRead)
-        m_lStreamPos = m_lStreamPos + lRead
-    End If
-End Function
-
-Private Function pvWriteStream(ByVal dwCookie As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long, lWritten As Long) As Long
-    If lSize > 0 Then
-        If m_lStreamSize + lSize > UBound(m_baStream) + 1 Then
-            ReDim Preserve m_baStream(0 To 2 * (m_lStreamSize + lSize)) As Byte
-        End If
-        Call CopyMemory(m_baStream(m_lStreamSize), ByVal lpBuffer, lSize)
-        m_lStreamSize = m_lStreamSize + lSize
-    End If
-    lWritten = lSize
-End Function
-
-Private Function pvGetAddress(ByVal lpAddress As LongPtr) As LongPtr
-    pvGetAddress = lpAddress
-End Function
 
 '=========================================================================
 ' Classes
@@ -362,6 +331,9 @@ Public Class RichTextBox
     '--- in twips
     Private m_lRightMargin              As Long
     Private m_lBulletIndent             As Long
+    Private m_baStream()                As Byte
+    Private m_lStreamSize               As Long
+    Private m_lStreamPos                As Long
 
     '=========================================================================
     ' Properties
@@ -900,6 +872,7 @@ Public Class RichTextBox
 
         pvReadFile FileName
         sText = StrConv(m_baStream, vbUnicode)
+        Erase m_baStream
         If Not pvIsRtf(sText) And pvGetType(FileType, rtfText) = rtfRTF Then
             On Error GoTo 0
             Err.Raise rtfInvalidFileFormat, , "Invalid file format"
@@ -925,6 +898,7 @@ Public Class RichTextBox
             Put #nFile, , m_baStream
             Close #nFile
         End If
+        Erase m_baStream
         Exit Sub
 EH:
         pvRaiseFile
@@ -1143,14 +1117,40 @@ EH:
         Call SendMessage(Base.hWnd, EM_SETBKGNDCOLOR, 0, clrBack)
     End Sub
 
+    '--- the window asks for the next part of m_baStream
+    Private Function pvReadStream(ByVal dwCookie As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long, lRead As Long) As Long
+        lRead = m_lStreamSize - m_lStreamPos
+        If lRead > lSize Then
+            lRead = lSize
+        End If
+        If lRead > 0 Then
+            Call CopyMemory(ByVal lpBuffer, m_baStream(m_lStreamPos), lRead)
+            m_lStreamPos = m_lStreamPos + lRead
+        End If
+    End Function
+
+    Private Function pvWriteStream(ByVal dwCookie As LongPtr, ByVal lpBuffer As LongPtr, ByVal lSize As Long, lWritten As Long) As Long
+        If lSize > 0 Then
+            If m_lStreamSize + lSize > UBound(m_baStream) + 1 Then
+                ReDim Preserve m_baStream(0 To 2 * (m_lStreamSize + lSize)) As Byte
+            End If
+            Call CopyMemory(m_baStream(m_lStreamSize), ByVal lpBuffer, lSize)
+            m_lStreamSize = m_lStreamSize + lSize
+        End If
+        lWritten = lSize
+    End Function
+
     '--- into m_baStream
     Private Sub pvWriteStreams(ByVal lFormat As Long)
+        Dim hWnd            As LongPtr
         Dim uStream         As EDITSTREAM
 
+        '--- a new window reads its text through m_baStream
+        hWnd = Base.hWnd
         ReDim m_baStream(0 To LNG_BLOCK_SIZE - 1) As Byte
         m_lStreamSize = 0
-        uStream.pfnCallback = pvGetAddress(AddressOf pvWriteStream)
-        Call SendMessageAny(Base.hWnd, EM_STREAMOUT, lFormat, uStream)
+        uStream.pfnCallback = AddressOf pvWriteStream
+        Call SendMessageAny(hWnd, EM_STREAMOUT, lFormat, uStream)
         If m_lStreamSize > 0 Then
             ReDim Preserve m_baStream(0 To m_lStreamSize - 1) As Byte
         End If
@@ -1169,13 +1169,16 @@ EH:
     End Function
 
     Private Sub pvReadRtf(sText As String, ByVal lFormat As Long)
+        Dim hWnd            As LongPtr
         Dim uStream         As EDITSTREAM
 
+        '--- a new window reads its text through m_baStream
+        hWnd = Base.hWnd
         m_baStream = StrConv(sText, vbFromUnicode)
         m_lStreamSize = UBound(m_baStream) + 1
         m_lStreamPos = 0
-        uStream.pfnCallback = pvGetAddress(AddressOf pvReadStream)
-        Call SendMessageAny(Base.hWnd, EM_STREAMIN, lFormat, uStream)
+        uStream.pfnCallback = AddressOf pvReadStream
+        Call SendMessageAny(hWnd, EM_STREAMIN, lFormat, uStream)
         Erase m_baStream
     End Sub
 

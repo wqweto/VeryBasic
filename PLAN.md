@@ -261,6 +261,8 @@ qsort aData(0), 1000, 4, AddressOf CompareLongs
 - Outside code that gets a callback with the wrong convention usually crashes, and this cannot be caught at run time. `veb check` therefore warns when `AddressOf` is passed directly to a declare with the other convention.
 - If a DLL does not have the function but has a decorated one, such as `_add@8`, the error message names it.
 
+**`AddressOf` is an expression of type `LongPtr`.** VB6 allows it only as an argument, so its programs need a function that returns the argument. Here `uClass.lpfnWndProc = AddressOf WndProc` works too.
+
 **Methods as callbacks.** `AddressOf Me.WndProc`, `AddressOf WndProc` inside the class and `AddressOf oItem.WndProc` give the address of a method for this one object, so a window procedure or a timer needs no table of objects:
 
 - The same object and method always have the same address, also in `Class_Terminate`, where the callback is usually removed.
@@ -370,6 +372,7 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `App` has `Path`, `EXEName`, `Title`, the version numbers and `hInstance`.
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
 - `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard`, `Printer` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
+- `Forms` keeps the number of a control in the window property `VeryBasicSlot`. `GWL_USERDATA` of its windows is free for the program, as in VB6.
 - `std\ComctlLib.veb` has `ImageCombo`, `ImageList`, `ListView`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip`, `Toolbar` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX.
 - `std\MSComDlg.veb` has `CommonDialog` with the dialogs of Windows and the constants `cdl...`. `ShowPrinter` with `PrinterDefault` changes the object `Printer` and never the default printer of Windows. `Action` can only be written.
 - `std\RichTextLib.veb` has `RichTextBox`, the class `RICHEDIT` of `riched32.dll`. It counts the end of a line as two characters, as the control of VB6 does, which a newer one would not. There are no `OLEObjects`.

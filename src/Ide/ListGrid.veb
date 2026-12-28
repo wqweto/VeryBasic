@@ -235,7 +235,7 @@ Private Sub pvRegisterClass()
     If m_lGrids = 0 Then
         sName = STR_CLASS
         uClass.Style = CS_DBLCLKS
-        uClass.lpfnWndProc = pvGetAddress(AddressOf pvGridProc)
+        uClass.lpfnWndProc = AddressOf pvGridProc
         uClass.hInstance = App.hInstance
         uClass.hCursor = LoadCursor(0, IDC_ARROW)
         uClass.lpszClassName = StrPtr(sName)
@@ -248,10 +248,6 @@ Private Function pvAddGrid(oGrid As ListGrid) As Long
     ReDim Preserve m_aGrids(1 To m_lGrids) As ListGrid
     Set m_aGrids(m_lGrids) = oGrid
     pvAddGrid = m_lGrids
-End Function
-
-Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
-    pvGetAddress = lpProc
 End Function
 
 Private Function pvGridProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -269,33 +265,6 @@ Private Function pvGridProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wPa
     If Not bHandled Then
         pvGridProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
     End If
-End Function
-
-'--- the text box over a value
-Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
-    Dim lIndex          As Long
-    Dim lpOld           As LongPtr
-
-    lIndex = CLng(GetWindowLong(hWnd, GWL_USERDATA))
-    lpOld = m_aGrids(lIndex).frOldProc
-    Select Case wMsg
-    Case WM_GETDLGCODE
-        pvEditProc = DLGC_WANTALLKEYS
-        Exit Function
-    Case WM_KEYDOWN
-        If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
-            m_aGrids(lIndex).frEndEdit wParam = vbKeyReturn
-            Exit Function
-        End If
-    Case WM_CHAR
-        If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
-            Exit Function
-        End If
-    Case WM_KILLFOCUS
-        m_aGrids(lIndex).frEndEdit True
-        Exit Function
-    End Select
-    pvEditProc = CallWindowProc(lpOld, hWnd, wMsg, wParam, lParam)
 End Function
 
 Private Function pvGetLow(ByVal lValue As LongPtr) As Long
@@ -331,7 +300,6 @@ Public Class ListGrid
     '=========================================================================
 
     Private m_hWnd                      As LongPtr
-    Private m_lSlot                     As Long
     Private m_hFont                     As LongPtr
     Private m_hBold                     As LongPtr
     Private m_hMemory                   As LongPtr
@@ -481,10 +449,6 @@ Public Class ListGrid
         pvScrollTo lValue
     End Property
 
-    Friend Property Get frOldProc() As LongPtr
-        frOldProc = m_lpOldProc
-    End Property
-
     '=========================================================================
     ' Methods
     '=========================================================================
@@ -502,8 +466,7 @@ Public Class ListGrid
         Else
             m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         End If
-        m_lSlot = pvAddGrid(Me)
-        Call SetWindowLong(m_hWnd, GWL_USERDATA, m_lSlot)
+        Call SetWindowLong(m_hWnd, GWL_USERDATA, pvAddGrid(Me))
         m_aHeaders = Split(sHeaders, "|")
         m_lColumns = UBound(m_aHeaders) + 1
         For Each vElem In Split(sShares, "|")
@@ -590,7 +553,7 @@ Public Class ListGrid
 
     '--- the place of the list and the selected row stay for the rows that come next
     Public Sub Clear()
-        frEndEdit False
+        pvEndEdit False
         ReDim m_aRows(1 To 32) As UcsGridRow
         m_lRows = 0
         Redraw
@@ -735,7 +698,7 @@ Public Class ListGrid
         Dim lColumn         As Long
         Dim lLeft           As Long
 
-        frEndEdit False
+        pvEndEdit False
         If lRow < 1 Or lRow > m_lRows Then
             Exit Sub
         End If
@@ -751,8 +714,7 @@ Public Class ListGrid
         pvShowRow
         lLeft = pvGetColumnLeft(lColumn)
         m_hEdit = CreateWindowEx(0, "Edit", IIf(LenB(Text) <> 0, Text, m_aRows(lRow).Texts(lColumn)), WS_CHILD Or WS_VISIBLE Or WS_BORDER Or ES_AUTOHSCROLL, lLeft, pvGetHeaderHeight() + (lRow - m_lTop) * m_lRowHeight - 1, pvGetColumnLeft(lColumn + 1) - lLeft, m_lRowHeight + 2, m_hWnd, 0, App.hInstance, 0)
-        Call SetWindowLong(m_hEdit, GWL_USERDATA, m_lSlot)
-        m_lpOldProc = SetWindowLong(m_hEdit, GWL_WNDPROC, pvGetAddress(AddressOf pvEditProc))
+        m_lpOldProc = SetWindowLong(m_hEdit, GWL_WNDPROC, AddressOf pvEditProc)
         Call SendMessage(m_hEdit, WM_SETFONT, m_hFont, 0)
         Call SetFocusWindow(m_hEdit)
         If LenB(Text) <> 0 Then
@@ -762,7 +724,36 @@ Public Class ListGrid
         End If
     End Sub
 
-    Friend Sub frEndEdit(ByVal bAccept As Boolean)
+    '--- as with the mouse
+    Public Sub Pick(ByVal lRow As Long)
+        pvSelect lRow
+        RaiseEvent Clicked(lRow)
+    End Sub
+
+    Public Sub Choose(ByVal lRow As Long)
+        pvSelect lRow
+        RaiseEvent Chosen(lRow)
+    End Sub
+
+    '--- with the text box
+    Public Sub ChangeText(ByVal lRow As Long, sText As String)
+        StartEdit lRow, Text:=sText
+        pvEndEdit True
+    End Sub
+
+    Public Sub Redraw()
+        Dim uRect           As RECT
+
+        If m_hWnd <> 0 And Not m_bFilling Then
+            uRect.Right = m_lWidth
+            uRect.Bottom = m_lHeight
+            Call InvalidateRect(m_hWnd, uRect, 0)
+        End If
+    End Sub
+
+    '--- drawing
+
+    Private Sub pvEndEdit(ByVal bAccept As Boolean)
         Dim sText           As String
         Dim lLength         As Long
 
@@ -781,35 +772,6 @@ Public Class ListGrid
             RaiseEvent Edited(m_lRow, m_lEditColumn, sText)
         End If
     End Sub
-
-    '--- as with the mouse
-    Public Sub Pick(ByVal lRow As Long)
-        pvSelect lRow
-        RaiseEvent Clicked(lRow)
-    End Sub
-
-    Public Sub Choose(ByVal lRow As Long)
-        pvSelect lRow
-        RaiseEvent Chosen(lRow)
-    End Sub
-
-    '--- with the text box
-    Public Sub ChangeText(ByVal lRow As Long, sText As String)
-        StartEdit lRow, Text:=sText
-        frEndEdit True
-    End Sub
-
-    Public Sub Redraw()
-        Dim uRect           As RECT
-
-        If m_hWnd <> 0 And Not m_bFilling Then
-            uRect.Right = m_lWidth
-            uRect.Bottom = m_lHeight
-            Call InvalidateRect(m_hWnd, uRect, 0)
-        End If
-    End Sub
-
-    '--- drawing
 
     Private Function pvGetHeaderHeight() As Long
         If (m_lColumns > 1 And Not m_bPopup) Or LenB(m_sTitle) <> 0 Then
@@ -1007,7 +969,7 @@ Public Class ListGrid
             lTop = 1
         End If
         If lTop <> m_lTop Then
-            frEndEdit True
+            pvEndEdit True
             m_lTop = lTop
             pvUpdateScroll
             Redraw
@@ -1094,6 +1056,28 @@ Public Class ListGrid
         Case Else
             frHandleMessage = pvHandleMouse(wMsg, lParam)
         End Select
+    End Function
+
+    '--- the messages of the text box over a value
+    Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+        Select Case wMsg
+        Case WM_GETDLGCODE
+            pvEditProc = DLGC_WANTALLKEYS
+            Exit Function
+        Case WM_KEYDOWN
+            If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
+                pvEndEdit wParam = vbKeyReturn
+                Exit Function
+            End If
+        Case WM_CHAR
+            If wParam = vbKeyReturn Or wParam = vbKeyEscape Then
+                Exit Function
+            End If
+        Case WM_KILLFOCUS
+            pvEndEdit True
+            Exit Function
+        End Select
+        pvEditProc = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
     End Function
 
     Private Function pvHandleKey(ByVal lKey As Long) As Boolean

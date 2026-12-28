@@ -1,0 +1,15 @@
+args: run form-user-data.veb
+self: no
+--- output
+Resize of the picture
+Resize
+Old value 0
+Old value 0
+Old value 0
+Old value 0
+Change abc
+Click
+Resize of the picture
+Resize
+1 2 3 4
+Unload

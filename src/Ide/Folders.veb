@@ -369,7 +369,7 @@ Private Function pvBrowseFolder(ByVal hOwner As LongPtr, sTitle As String, sFold
     uInfo.hWndOwner = hOwner
     uInfo.lpszTitle = StrPtr(sTitle)
     uInfo.ulFlags = BIF_RETURNONLYFSDIRS Or BIF_NEWDIALOGSTYLE
-    uInfo.lpfn = pvGetAddress(AddressOf pvBrowseProc)
+    uInfo.lpfn = AddressOf pvBrowseProc
     uInfo.lParam = StrPtr(sFolder)
     lpItem = SHBrowseForFolder(uInfo)
     If lpItem <> 0 Then
@@ -379,10 +379,6 @@ Private Function pvBrowseFolder(ByVal hOwner As LongPtr, sTitle As String, sFold
         End If
         Call CoTaskMemFree(lpItem)
     End If
-End Function
-
-Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
-    pvGetAddress = lpProc
 End Function
 
 '--- the folder that is open now is selected

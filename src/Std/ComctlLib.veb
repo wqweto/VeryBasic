@@ -805,10 +805,6 @@ Private Function pvIsIn(ByVal lValue As Long, ByVal lFirst As Long, ByVal lLast 
     pvIsIn = (lValue >= lFirst And lValue <= lLast)
 End Function
 
-Private Function pvGetAddress(ByVal lpFunction As LongPtr) As LongPtr
-    pvGetAddress = lpFunction
-End Function
-
 '--- the window asks for the order of two items, lParam of an item is the address of its object
 Private Function pvCompareNumbers(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr, ByVal lParam As LongPtr) As Long
     Dim oFirst          As ItemBase
@@ -4837,7 +4833,7 @@ Public Class ListView
         Loop
         m_oList.frSetOrder aItems
         If Base.frHasWindow() Then
-            Call SendMessage(Base.hWnd, LVM_SORTITEMS, 0, pvGetAddress(AddressOf pvCompareNumbers))
+            Call SendMessage(Base.hWnd, LVM_SORTITEMS, 0, AddressOf pvCompareNumbers)
             Base.frChange
         End If
     End Sub

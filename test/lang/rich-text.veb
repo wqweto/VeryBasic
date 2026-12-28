@@ -1,0 +1,79 @@
+'--- the streams of two rich text boxes: each has its own data, also when one changes in an event of the other
+Import "std\Forms.veb"
+Import "std\RichTextLib.veb"
+
+Public Class frmMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents rtbFirst          As RichTextBox
+    Public WithEvents rtbSecond         As RichTextBox
+    Private m_bNested                   As Boolean
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set rtbFirst = Form.AddControl(New RichTextBox, "rtbFirst")
+        Set rtbSecond = Form.AddControl(New RichTextBox, "rtbSecond")
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub rtbFirst_Change()
+        If m_bNested Then
+            m_bNested = False
+            rtbSecond.TextRTF = "{\rtf1 second \b inside\b0  text}"
+            Console.WriteLine "In the event: " & rtbSecond.Text & " " & (InStr(rtbSecond.TextRTF, "\b ") > 0)
+        End If
+    End Sub
+
+    '--- a control that is added later has no window until it is used, and the new window reads the text
+    Public Sub TestLate()
+        Dim oLate           As RichTextBox
+
+        Form.Show
+        Set oLate = Form.AddControl(New RichTextBox, "rtbLate")
+        oLate.TextRTF = "{\rtf1 before the \i window\i0}"
+        Console.WriteLine oLate.Text & " " & (InStr(oLate.TextRTF, "\i ") > 0)
+        Set oLate = Form.AddControl(New RichTextBox, "rtbOther")
+        oLate.TextRTF = "{\rtf1 other}"
+        oLate.SelRTF = "{\rtf1 selected }"
+        Console.WriteLine oLate.Text
+        Unload Me
+    End Sub
+
+    Public Sub Test()
+        Dim sFile           As String
+
+        rtbSecond.TextRTF = "{\rtf1 other}"
+        rtbSecond.SelRTF = "{\rtf1 selected }"
+        Console.WriteLine rtbSecond.Text
+        Form.Show
+        Console.WriteLine "[" & rtbFirst.Text & "], " & rtbSecond.Text
+        '--- more than one part of a stream
+        m_bNested = True
+        rtbFirst.TextRTF = "{\rtf1 " & String$(200000, "x") & " \i end\i0}"
+        Console.WriteLine Len(rtbFirst.Text) & " " & Right$(rtbFirst.Text, 5) & ", " & rtbSecond.Text
+        sFile = Environ$("TEMP") & "\veb-rich-text-" & Hex$(Form.hWnd) & ".rtf"
+        rtbFirst.SaveFile sFile
+        rtbSecond.LoadFile sFile
+        Kill sFile
+        Console.WriteLine (rtbSecond.Text = rtbFirst.Text) & " " & (InStr(rtbSecond.TextRTF, "\i ") > 0)
+        Unload Me
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.TestLate
+    Set oForm = New frmMain
+    oForm.Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+    End
+End Sub

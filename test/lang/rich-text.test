@@ -1,0 +1,10 @@
+args: run rich-text.veb
+self: no
+--- output
+before the window True
+selected other
+selected other
+[], selected other
+In the event: second inside text True
+200004 x end, second inside text
+True True

@@ -286,7 +286,7 @@ Private Function pvAddEdit(oEdit As CodeEdit) As Long
     If m_lEdits = 0 Then
         sName = STR_CLASS
         uClass.Style = CS_DBLCLKS
-        uClass.lpfnWndProc = pvGetAddress(AddressOf pvEditProc)
+        uClass.lpfnWndProc = AddressOf pvEditProc
         uClass.hInstance = App.hInstance
         uClass.hCursor = LoadCursor(0, IDC_IBEAM)
         uClass.lpszClassName = StrPtr(sName)
@@ -296,10 +296,6 @@ Private Function pvAddEdit(oEdit As CodeEdit) As Long
     ReDim Preserve m_aEdits(1 To m_lEdits) As CodeEdit
     Set m_aEdits(m_lEdits) = oEdit
     pvAddEdit = m_lEdits
-End Function
-
-Private Function pvGetAddress(ByVal lpProc As LongPtr) As LongPtr
-    pvGetAddress = lpProc
 End Function
 
 Private Function pvEditProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
