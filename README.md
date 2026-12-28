@@ -110,7 +110,7 @@ The debugger also has:
 
 ## Compared to VB6
 
-What works as in VB6: error handling, classes, events and `Implements`, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the most used controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+What works as in VB6: error handling, classes, events and `Implements`, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
 
 What is new:
 

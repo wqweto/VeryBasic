@@ -15,8 +15,8 @@ DefObj A-Z
 '=========================================================================
 
 '--- the library of a control in the file and the file of the standard library with its class
-Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|"
-Private Const STR_LIBRARY_FILES         As String = "forms comctllib"
+Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|mscomdlg=mscomdlg|"
+Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomdlg"
 '--- a group with items: the collection and the class of its items
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
 '--- names of properties that are different in the file
@@ -24,7 +24,7 @@ Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnRe
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
 '--- in 1/100 of a millimeter, not in twips
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
-Private Const STR_NO_PLACE              As String = " imagelist timer "
+Private Const STR_NO_PLACE              As String = " commondialog imagelist timer "
 Private Const STR_INDENT                As String = "    "
 Private Const STR_LINE_BREAK            As String = " & vbCrLf"
 Private Const STR_HEADER                As String = "'--- made by veb import from %1"
@@ -116,6 +116,17 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     Set m_cCode = Nothing
     Set m_cConstants = Nothing
     Erase m_baData
+End Function
+
+'--- the second part of |name=second|
+Public Function FindPair(sPairs As String, ByVal sName As String) As String
+    Dim lPos            As Long
+
+    lPos = InStr(sPairs, "|" & LCase$(sName) & "=")
+    If lPos <> 0 Then
+        lPos = lPos + Len(sName) + 2
+        FindPair = Mid$(sPairs, lPos, InStr(lPos, sPairs, "|") - lPos)
+    End If
 End Function
 
 Private Function pvGetDesignerText(sClass As String) As String
@@ -295,24 +306,13 @@ Private Sub pvFindMissing()
             .IsUser = (LCase$(.Library) = m_sProject)
             If m_aControls(.Parent).IsMissing Then
                 .IsMissing = True
-            ElseIf Not .IsUser And InStr(m_sMembers, "|" & LCase$(.ClassName) & ".library=" & pvFindPair(STR_LIBRARIES, .Library) & "|") = 0 Then
+            ElseIf Not .IsUser And InStr(m_sMembers, "|" & LCase$(.ClassName) & ".library=" & FindPair(STR_LIBRARIES, .Library) & "|") = 0 Then
                 .IsMissing = True
                 pvAddNote .Line, STR_NO_CONTROL, .Library & "." & .ClassName, .Name
             End If
         End With
     Next
 End Sub
-
-'--- the second part of |name=second|
-Private Function pvFindPair(sPairs As String, ByVal sName As String) As String
-    Dim lPos            As Long
-
-    lPos = InStr(sPairs, "|" & LCase$(sName) & "=")
-    If lPos <> 0 Then
-        lPos = lPos + Len(sName) + 2
-        pvFindPair = Mid$(sPairs, lPos, InStr(lPos, sPairs, "|") - lPos)
-    End If
-End Function
 
 '--- what the library has
 
@@ -488,7 +488,7 @@ End Sub
 
 '--- the collection and the class of its items, the name of a group can be ColumnHeader(1)
 Private Function pvFindItems(ByVal sGroup As String) As String
-    pvFindItems = pvFindPair(STR_ITEMS, Split(sGroup, "(")(0))
+    pvFindItems = FindPair(STR_ITEMS, Split(sGroup, "(")(0))
 End Function
 
 '--- a panel, a tab or an image, from the first line of its block
@@ -545,7 +545,7 @@ End Sub
 Private Sub pvRename(ByVal lProperty As Long, sPrefix As String)
     Dim sName           As String
 
-    sName = pvFindPair(STR_RENAMED, sPrefix & m_aProperties(lProperty).Name)
+    sName = FindPair(STR_RENAMED, sPrefix & m_aProperties(lProperty).Name)
     If LenB(sName) <> 0 Then
         m_aProperties(lProperty).Name = sName
     End If

@@ -24,8 +24,8 @@ Private Const STR_START_FILE            As String = "main"
 Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
-Private Const STR_COMCTL                As String = "std\ComctlLib.veb"
-Private Const STR_COMCTL_FILES          As String = "|comctl32.ocx|mscomctl.ocx|"
+Private Const STR_CONTROLS              As String = "Import ""std\%1.veb"""
+Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|mscomctl.ocx=ComctlLib|comdlg32.ocx=MSComDlg|"
 Private Const STR_COMCTL_NEW            As String = "MSComctlLib"
 Private Const STR_COMCTL_NAME           As String = "ComctlLib"
 Private Const STR_RUNTIME               As String = """msvbvm60"""
@@ -35,7 +35,7 @@ Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long C
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
-Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|"
+Private Const STR_CONSTANTS             As String = "|vb|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
@@ -64,7 +64,7 @@ Private Type UcsProjectType
     StartForm           As String
     HasForms            As Boolean
     UsesForms           As Boolean
-    HasComctl           As Boolean
+    Controls            As String
     IsLibrary           As Boolean
     IsConsole           As Boolean
 End Type
@@ -167,11 +167,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         pvAddNote uProject, sText, STR_REASON_FORM
     Case "object"
         sText = Trim$(Mid$(sText, InStr(sText, ";") + 1))
-        If InStr(STR_COMCTL_FILES, "|" & LCase$(Mid$(sText, InStrRev(sText, "\") + 1)) & "|") <> 0 Then
-            uProject.HasComctl = True
-        Else
-            pvAddNote uProject, sText, STR_REASON_OCX
-        End If
+        pvAddControls uProject, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
     Case "resfile32"
         uProject.ResourceFile = sText
     Case "reference"
@@ -187,6 +183,20 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname"
         uProject.Settings.Add Array(LCase$(sName), Replace(sText, """""", """"))
     End Select
+End Sub
+
+'--- a file of the standard library that stands for an OCX
+Private Sub pvAddControls(uProject As UcsProjectType, sFile As String, sLibrary As String)
+    Dim sImport         As String
+
+    If LenB(sLibrary) = 0 Then
+        pvAddNote uProject, sFile, STR_REASON_OCX
+        Exit Sub
+    End If
+    sImport = Replace(STR_CONTROLS, "%1", sLibrary) & vbCrLf
+    If InStr(uProject.Controls, sImport) = 0 Then
+        uProject.Controls = uProject.Controls & sImport
+    End If
 End Sub
 
 '--- *\G{id}#version#language#file#name is a type library, *\Afile a project
@@ -254,10 +264,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     If uProject.HasForms Or uProject.UsesForms Then
         sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
     End If
-    If uProject.HasComctl Then
-        sText = sText & "Import """ & STR_COMCTL & """" & vbCrLf
-    End If
-    sText = sText & uProject.Imports
+    sText = sText & uProject.Controls & uProject.Imports
     If LenB(uProject.StartForm) <> 0 Then
         sText = sText & vbCrLf & uProject.StartForm & ".Show" & vbCrLf
     ElseIf LenB(uProject.StartModule) <> 0 Then

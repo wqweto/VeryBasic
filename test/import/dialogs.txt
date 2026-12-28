@@ -1,0 +1,55 @@
+dialogs\main.veb created, source files: 3
+defaults [] [] [] [] 0 [] [] 260 0 False
+color 0 font [] 8 False False False False
+print 0 0 0 0 1 True 1 True help [] 0 0 []
+dialog Open it
+opened [<folder>\one.tst] [one.tst] 2 0 [<folder>] same folder False
+dialog Open it
+32755 Cancel was selected.
+cancelled [<folder>\one.tst] [one.tst] 2 0 [<folder>] same folder False
+dialog Open it
+0
+cancelled [<folder>\one.tst] [one.tst] 2 0 [<folder>] same folder False
+dialog Open it
+several [<folder><0>one.tst<0>two.tst] [] 2 80204 [<folder>] same folder False
+dialog Open it
+single [<folder>\one.tst] [one.tst] 2 80204 [<folder>] same folder False
+dialog Save it
+saved [<folder>\three.tst] [three.tst] 2 802 [<folder>] same folder False
+dialog Save it
+other extension [<folder>\one.tst] [one.tst] 2 400 [<folder>] same folder False
+dialog Save it
+0 
+bad name [a?b] [one.tst] 2 400 [<folder>] same folder False
+error 0
+dialog Color
+color 123456 1
+dialog Color
+32755 123456
+error 32755
+dialog Font
+0 
+dialog Font
+0 
+font Tahoma 12 True False True False FF 101
+dialog Font
+32755
+font Tahoma 12 True False True False FF 101
+error 32755
+printer 1 1 0
+True True
+True True True
+dialog Save it
+ one.tst two.tst True []
+dialog Print
+32755 8
+error 32755
+380
+380 Invalid property value
+380 Invalid property value
+380 0
+0 -1
+380 1
+error 380
+unload
+exit 0

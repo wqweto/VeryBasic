@@ -6118,6 +6118,29 @@ Public Class Printer
         m_sDevice = sDevice
     End Sub
 
+    '--- a DEVMODE
+    Friend Sub frGetSettings(baMode() As Byte)
+        pvReadMode
+        baMode = m_baMode
+    End Sub
+
+    '--- a document that is started ends first
+    Friend Sub frSetSettings(sDevice As String, baMode() As Byte)
+        If m_sDevice <> sDevice Then
+            EndDoc
+            If m_hDC <> 0 Then
+                Call DeleteDC(m_hDC)
+                m_hDC = 0
+                Surface.frSetDC 0
+            End If
+            m_sDevice = sDevice
+        End If
+        m_baMode = baMode
+        m_lModeSize = UBound(baMode) + 1
+        m_bChanged = True
+        pvUseMode
+    End Sub
+
     Private Function pvBase() As ControlBase
         Set pvBase = Surface
     End Function

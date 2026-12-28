@@ -356,6 +356,7 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `Console` and `App` are imported automatically with their name as prefix, as if by `Import ... As Console`. Their functions never clash with the program's own names.
 - `std\Forms.veb` has `Form`, `UserControl`, the controls that VB6 has without an OCX, `Screen`, `Clipboard`, `Printer` and `PropertyBag`. They are classes over API windows, with the properties and events of VB6 and in the same order.
 - `std\ComctlLib.veb` has `ImageCombo`, `ImageList`, `ListView`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip`, `Toolbar` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX.
+- `std\MSComDlg.veb` has `CommonDialog` with the dialogs of Windows and the constants `cdl...`. `ShowPrinter` with `PrinterDefault` changes the object `Printer` and never the default printer of Windows. `Action` can only be written.
 - When debugging, single steps pass over the library. A breakpoint in a library file stops there, and from then on it can be stepped through.
 - An error inside the library belongs to the statement of the program that called it.
 - `Debug.Print` writes to the debugger and is removed from built files.

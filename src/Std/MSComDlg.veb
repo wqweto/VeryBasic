@@ -1,0 +1,954 @@
+Attribute VB_Name = "MSComDlg"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' The control that VB6 projects take from comdlg32.ocx, with the same names.
+' The dialogs are those of Windows, the OCX file is not needed
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Import "std\Forms.veb"
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+Public Enum PrinterConstants
+    cdlPDAllPages = 0
+    cdlPDCollate = 16
+    cdlPDDisablePrintToFile = 524288
+    cdlPDHidePrintToFile = 1048576
+    cdlPDNoPageNums = 8
+    cdlPDNoSelection = 4
+    cdlPDNoWarning = 128
+    cdlPDPageNums = 2
+    cdlPDPrintSetup = 64
+    cdlPDPrintToFile = 32
+    cdlPDReturnDC = 256
+    cdlPDReturnDefault = 1024
+    cdlPDReturnIC = 512
+    cdlPDSelection = 1
+    cdlPDHelpButton = 2048
+    cdlPDUseDevModeCopies = 262144
+End Enum
+
+Public Enum ColorConstants
+    cdlCCRGBInit = 1
+    cdlCCFullOpen = 2
+    cdlCCPreventFullOpen = 4
+    cdlCCHelpButton = 8
+End Enum
+
+Public Enum FileOpenConstants
+    cdlOFNReadOnly = 1
+    cdlOFNOverwritePrompt = 2
+    cdlOFNHideReadOnly = 4
+    cdlOFNNoChangeDir = 8
+    cdlOFNHelpButton = 16
+    cdlOFNNoValidate = 256
+    cdlOFNAllowMultiselect = 512
+    cdlOFNExtensionDifferent = 1024
+    cdlOFNPathMustExist = 2048
+    cdlOFNFileMustExist = 4096
+    cdlOFNCreatePrompt = 8192
+    cdlOFNShareAware = 16384
+    cdlOFNNoReadOnlyReturn = 32768
+    cdlOFNNoLongNames = 262144
+    cdlOFNExplorer = 524288
+    cdlOFNNoDereferenceLinks = 1048576
+    cdlOFNLongNames = 2097152
+End Enum
+
+Public Enum FontsConstants
+    cdlCFScreenFonts = 1
+    cdlCFPrinterFonts = 2
+    cdlCFBoth = 3
+    cdlCFHelpButton = 4
+    cdlCFEffects = 256
+    cdlCFApply = 512
+    cdlCFANSIOnly = 1024
+    cdlCFNoVectorFonts = 2048
+    cdlCFNoSimulations = 4096
+    cdlCFLimitSize = 8192
+    cdlCFFixedPitchOnly = 16384
+    cdlCFWYSIWYG = 32768
+    cdlCFForceFontExist = 65536
+    cdlCFScalableOnly = 131072
+    cdlCFTTOnly = 262144
+    cdlCFNoFaceSel = 524288
+    cdlCFNoStyleSel = 1048576
+    cdlCFNoSizeSel = 2097152
+End Enum
+
+Public Enum ErrorConstants
+    cdlInvalidPropertyValue = 380
+    cdlGetNotSupported = 394
+    cdlSetNotSupported = 383
+    cdlAlloc = 32752
+    cdlCancel = 32755
+    cdlDialogFailure = -32768
+    cdlFindResFailure = 32761
+    cdlHelp = 32751
+    cdlInitialization = 32765
+    cdlLoadResFailure = 32760
+    cdlLoadStrFailure = 32762
+    cdlLockResFailure = 32759
+    cdlMemAllocFailure = 32758
+    cdlMemLockFailure = 32757
+    cdlNoFonts = 24574
+    cdlBufferTooSmall = 20476
+    cdlInvalidFileName = 20477
+    cdlSubclassFailure = 20478
+    cdlCreateICFailure = 28661
+    cdlDndmMismatch = 28662
+    cdlGetDevModeFail = 28666
+    cdlInitFailure = 28665
+    cdlLoadDrvFailure = 28667
+    cdlNoDefaultPrn = 28663
+    cdlNoDevices = 28664
+    cdlParseFailure = 28669
+    cdlPrinterCodes = 28671
+    cdlPrinterNotFound = 28660
+    cdlRetDefFailure = 28668
+    cdlSetupFailure = 28670
+    cdlNoTemplate = 32764
+    cdlNoInstance = 32763
+    cdlInvalidSafeModeProcCall = 680
+End Enum
+
+Public Enum HelpConstants
+    cdlHelpContext = 1
+    cdlHelpQuit = 2
+    cdlHelpIndex = 3
+    cdlHelpContents = 3
+    cdlHelpHelpOnHelp = 4
+    cdlHelpSetIndex = 5
+    cdlHelpSetContents = 5
+    cdlHelpContextPopup = 8
+    cdlHelpForceFile = 9
+    cdlHelpKey = 257
+    cdlHelpCommandHelp = 258
+    cdlHelpPartialKey = 261
+End Enum
+
+Public Enum PrinterOrientationConstants
+    cdlPortrait = 1
+    cdlLandscape = 2
+End Enum
+'=========================================================================
+' API
+'=========================================================================
+
+'--- ancestors
+Private Const GA_ROOT                   As Long = 2
+'--- memory
+Private Const GMEM_MOVEABLE             As Long = &H2
+'--- file dialogs
+Private Const OFN_ALLOWMULTISELECT      As Long = &H200
+Private Const OFN_EXPLORER              As Long = &H80000
+'--- the font dialog
+Private Const CF_SCREENFONTS            As Long = &H1
+Private Const CF_PRINTERFONTS           As Long = &H2
+Private Const CF_INITTOLOGFONTSTRUCT    As Long = &H40
+Private Const CF_USESTYLE               As Long = &H80
+'--- the printer dialog
+Private Const PD_RETURNDC               As Long = &H100
+Private Const PD_RETURNIC               As Long = &H200
+'--- weights of fonts
+Private Const FW_NORMAL                 As Long = 400
+Private Const FW_BOLD                   As Long = 700
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal uFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
+Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalSize Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
+Private Declare Function GetShortPathName Lib "kernel32" Alias "GetShortPathNameW" (ByVal lpszLongPath As String, ByVal lpszShortPath As String, ByVal cchBuffer As Long) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function GetAncestor Lib "user32" (ByVal hWnd As LongPtr, ByVal gaFlags As Long) As LongPtr
+Private Declare Function WinHelp Lib "user32" Alias "WinHelpW" (ByVal hWndMain As LongPtr, ByVal lpszHelp As String, ByVal uCommand As Long, ByVal dwData As LongPtr) As Long
+Private Declare Function OleTranslateColor Lib "oleaut32" (ByVal clr As Long, ByVal hPal As LongPtr, lpcolorref As Long) As Long
+Private Declare Function GetOpenFileName Lib "comdlg32" Alias "GetOpenFileNameW" (lpofn As OPENFILENAME) As Long
+Private Declare Function GetSaveFileName Lib "comdlg32" Alias "GetSaveFileNameW" (lpofn As OPENFILENAME) As Long
+Private Declare Function ChooseColor Lib "comdlg32" Alias "ChooseColorW" (lpcc As CHOOSECOLORINFO) As Long
+Private Declare Function ChooseFont Lib "comdlg32" Alias "ChooseFontW" (lpcf As CHOOSEFONTINFO) As Long
+Private Declare Function PrintDlg Lib "comdlg32" Alias "PrintDlgW" (lppd As Any) As Long
+Private Declare Function CommDlgExtendedError Lib "comdlg32" () As Long
+
+Private Type OPENFILENAME
+    lStructSize         As Long
+    hWndOwner           As LongPtr
+    hInstance           As LongPtr
+    lpstrFilter         As LongPtr
+    lpstrCustomFilter   As LongPtr
+    nMaxCustFilter      As Long
+    nFilterIndex        As Long
+    lpstrFile           As LongPtr
+    nMaxFile            As Long
+    lpstrFileTitle      As LongPtr
+    nMaxFileTitle       As Long
+    lpstrInitialDir     As LongPtr
+    lpstrTitle          As LongPtr
+    Flags               As Long
+    nFileOffset         As Integer
+    nFileExtension      As Integer
+    lpstrDefExt         As LongPtr
+    lCustData           As LongPtr
+    lpfnHook            As LongPtr
+    lpTemplateName      As LongPtr
+    pvReserved          As LongPtr
+    dwReserved          As Long
+    FlagsEx             As Long
+End Type
+
+Private Type CHOOSECOLORINFO
+    lStructSize         As Long
+    hWndOwner           As LongPtr
+    hInstance           As LongPtr
+    rgbResult           As Long
+    lpCustColors        As LongPtr
+    Flags               As Long
+    lCustData           As LongPtr
+    lpfnHook            As LongPtr
+    lpTemplateName      As LongPtr
+End Type
+
+Private Type LOGFONT
+    lfHeight            As Long
+    lfWidth             As Long
+    lfEscapement        As Long
+    lfOrientation       As Long
+    lfWeight            As Long
+    lfItalic            As Byte
+    lfUnderline         As Byte
+    lfStrikeOut         As Byte
+    lfCharSet           As Byte
+    lfOutPrecision      As Byte
+    lfClipPrecision     As Byte
+    lfQuality           As Byte
+    lfPitchAndFamily    As Byte
+    lfFaceName(0 To 31) As Integer
+End Type
+
+Private Type CHOOSEFONTINFO
+    lStructSize         As Long
+    hWndOwner           As LongPtr
+    hDC                 As LongPtr
+    lpLogFont           As LongPtr
+    iPointSize          As Long
+    Flags               As Long
+    rgbColors           As Long
+    lCustData           As LongPtr
+    lpfnHook            As LongPtr
+    lpTemplateName      As LongPtr
+    hInstance           As LongPtr
+    lpszStyle           As LongPtr
+    nFontType           As Integer
+    nAlignment          As Integer
+    nSizeMin            As Long
+    nSizeMax            As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_LAST_ERROR            As Long = 32767
+Private Const LNG_MIN_FILE_SIZE         As Long = 260
+Private Const LNG_TWIPS_PER_POINT       As Long = 20
+'--- a place in DEVMODE
+Private Const LNG_MODE_ORIENTATION      As Long = 76
+
+'=========================================================================
+' Classes
+'=========================================================================
+
+'--- on a form or made with New. After Cancel nothing changes, with CancelError there is also the error cdlCancel
+Public Class CommonDialog
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- places in PRINTDLG, which has no gaps
+    Private Const LNG_PRINT_SIZE        As Long = 66
+    Private Const LNG_PRINT_OWNER       As Long = 4
+    Private Const LNG_PRINT_MODE        As Long = 8
+    Private Const LNG_PRINT_NAMES       As Long = 12
+    Private Const LNG_PRINT_DC          As Long = 16
+    Private Const LNG_PRINT_FLAGS       As Long = 20
+    Private Const LNG_PRINT_FROM        As Long = 24
+    Private Const LNG_PRINT_TO          As Long = 26
+    Private Const LNG_PRINT_MIN         As Long = 28
+    Private Const LNG_PRINT_MAX         As Long = 30
+    Private Const LNG_PRINT_COPIES      As Long = 32
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_sFileName                 As String
+    Private m_sFileTitle                As String
+    Private m_sDialogTitle              As String
+    Private m_sFilter                   As String
+    Private m_nFilterIndex              As Integer
+    Private m_sDefaultExt               As String
+    Private m_sInitDir                  As String
+    Private m_nMaxFileSize              As Integer
+    Private m_lFlags                    As Long
+    Private m_bCancelError              As Boolean
+    Private m_clrColor                  As Long
+    Private m_aCustom(0 To 15)          As Long
+    Private m_sFontName                 As String
+    Private m_sngFontSize               As Single
+    Private m_bFontBold                 As Boolean
+    Private m_bFontItalic               As Boolean
+    Private m_bFontUnderline            As Boolean
+    Private m_bFontStrikeThru           As Boolean
+    Private m_nMin                      As Integer
+    Private m_nMax                      As Integer
+    Private m_nFromPage                 As Integer
+    Private m_nToPage                   As Integer
+    Private m_nCopies                   As Integer
+    Private m_eOrientation              As PrinterOrientationConstants
+    Private m_bPrinterDefault           As Boolean
+    Private m_hDC                       As LongPtr
+    Private m_sHelpFile                 As String
+    Private m_nHelpCommand              As Integer
+    Private m_lHelpContext              As Long
+    Private m_sHelpKey                  As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get FileName() As String
+        FileName = m_sFileName
+    End Property
+
+    Public Property Let FileName(ByVal sValue As String)
+        m_sFileName = sValue
+    End Property
+
+    Public Property Get FileTitle() As String
+        FileTitle = m_sFileTitle
+    End Property
+
+    Public Property Let FileTitle(ByVal sValue As String)
+        m_sFileTitle = sValue
+    End Property
+
+    Public Property Get DialogTitle() As String
+        DialogTitle = m_sDialogTitle
+    End Property
+
+    Public Property Let DialogTitle(ByVal sValue As String)
+        m_sDialogTitle = sValue
+    End Property
+
+    '--- pairs of a text and a pattern, as in "Texts (*.txt)|*.txt|All files|*.*"
+    Public Property Get Filter() As String
+        Filter = m_sFilter
+    End Property
+
+    Public Property Let Filter(ByVal sValue As String)
+        m_sFilter = sValue
+    End Property
+
+    '--- the first one has number 1
+    Public Property Get FilterIndex() As Integer
+        FilterIndex = m_nFilterIndex
+    End Property
+
+    Public Property Let FilterIndex(ByVal nValue As Integer)
+        If nValue < 0 Then
+            pvRaiseValue
+        End If
+        m_nFilterIndex = nValue
+    End Property
+
+    Public Property Get DefaultExt() As String
+        DefaultExt = m_sDefaultExt
+    End Property
+
+    Public Property Let DefaultExt(ByVal sValue As String)
+        m_sDefaultExt = sValue
+    End Property
+
+    Public Property Get InitDir() As String
+        InitDir = m_sInitDir
+    End Property
+
+    Public Property Let InitDir(ByVal sValue As String)
+        m_sInitDir = sValue
+    End Property
+
+    Public Property Get MaxFileSize() As Integer
+        MaxFileSize = m_nMaxFileSize
+    End Property
+
+    Public Property Let MaxFileSize(ByVal nValue As Integer)
+        If nValue < 1 Then
+            pvRaiseValue
+        End If
+        m_nMaxFileSize = nValue
+    End Property
+
+    Public Property Get Flags() As Long
+        Flags = m_lFlags
+    End Property
+
+    Public Property Let Flags(ByVal lValue As Long)
+        m_lFlags = lValue
+    End Property
+
+    Public Property Get CancelError() As Boolean
+        CancelError = m_bCancelError
+    End Property
+
+    Public Property Let CancelError(ByVal bValue As Boolean)
+        m_bCancelError = bValue
+    End Property
+
+    Public Property Get Color() As OLE_COLOR
+        Color = m_clrColor
+    End Property
+
+    Public Property Let Color(ByVal clrValue As OLE_COLOR)
+        m_clrColor = clrValue
+    End Property
+
+    Public Property Get FontName() As String
+        FontName = m_sFontName
+    End Property
+
+    Public Property Let FontName(ByVal sValue As String)
+        m_sFontName = sValue
+    End Property
+
+    Public Property Get FontSize() As Single
+        FontSize = m_sngFontSize
+    End Property
+
+    Public Property Let FontSize(ByVal sngValue As Single)
+        m_sngFontSize = sngValue
+    End Property
+
+    Public Property Get FontBold() As Boolean
+        FontBold = m_bFontBold
+    End Property
+
+    Public Property Let FontBold(ByVal bValue As Boolean)
+        m_bFontBold = bValue
+    End Property
+
+    Public Property Get FontItalic() As Boolean
+        FontItalic = m_bFontItalic
+    End Property
+
+    Public Property Let FontItalic(ByVal bValue As Boolean)
+        m_bFontItalic = bValue
+    End Property
+
+    Public Property Get FontUnderLine() As Boolean
+        FontUnderLine = m_bFontUnderline
+    End Property
+
+    Public Property Let FontUnderLine(ByVal bValue As Boolean)
+        m_bFontUnderline = bValue
+    End Property
+
+    Public Property Get FontStrikeThru() As Boolean
+        FontStrikeThru = m_bFontStrikeThru
+    End Property
+
+    Public Property Let FontStrikeThru(ByVal bValue As Boolean)
+        m_bFontStrikeThru = bValue
+    End Property
+
+    '--- of the pages in the dialog for printers, and of the sizes in the one for fonts with cdlCFLimitSize
+    Public Property Get Min() As Integer
+        Min = m_nMin
+    End Property
+
+    Public Property Let Min(ByVal nValue As Integer)
+        m_nMin = nValue
+    End Property
+
+    Public Property Get Max() As Integer
+        Max = m_nMax
+    End Property
+
+    Public Property Let Max(ByVal nValue As Integer)
+        m_nMax = nValue
+    End Property
+
+    Public Property Get FromPage() As Integer
+        FromPage = m_nFromPage
+    End Property
+
+    Public Property Let FromPage(ByVal nValue As Integer)
+        m_nFromPage = nValue
+    End Property
+
+    Public Property Get ToPage() As Integer
+        ToPage = m_nToPage
+    End Property
+
+    Public Property Let ToPage(ByVal nValue As Integer)
+        m_nToPage = nValue
+    End Property
+
+    Public Property Get Copies() As Integer
+        Copies = m_nCopies
+    End Property
+
+    Public Property Let Copies(ByVal nValue As Integer)
+        If nValue < 1 Then
+            pvRaiseValue
+        End If
+        m_nCopies = nValue
+    End Property
+
+    Public Property Get Orientation() As PrinterOrientationConstants
+        Orientation = m_eOrientation
+    End Property
+
+    Public Property Let Orientation(ByVal eValue As PrinterOrientationConstants)
+        m_eOrientation = eValue
+    End Property
+
+    Public Property Get PrinterDefault() As Boolean
+        PrinterDefault = m_bPrinterDefault
+    End Property
+
+    Public Property Let PrinterDefault(ByVal bValue As Boolean)
+        m_bPrinterDefault = bValue
+    End Property
+
+    Public Property Get HelpFile() As String
+        HelpFile = m_sHelpFile
+    End Property
+
+    Public Property Let HelpFile(ByVal sValue As String)
+        m_sHelpFile = sValue
+    End Property
+
+    Public Property Get HelpCommand() As Integer
+        HelpCommand = m_nHelpCommand
+    End Property
+
+    Public Property Let HelpCommand(ByVal nValue As Integer)
+        m_nHelpCommand = nValue
+    End Property
+
+    Public Property Get HelpContext() As Long
+        HelpContext = m_lHelpContext
+    End Property
+
+    Public Property Let HelpContext(ByVal lValue As Long)
+        m_lHelpContext = lValue
+    End Property
+
+    Public Property Get HelpKey() As String
+        HelpKey = m_sHelpKey
+    End Property
+
+    Public Property Let HelpKey(ByVal sValue As String)
+        m_sHelpKey = sValue
+    End Property
+
+    '--- the old way: 1 opens, 2 saves, then a color, a font, a printer and help
+    Public Property Let Action(ByVal nValue As Integer)
+        Select Case nValue
+        Case 1
+            ShowOpen
+        Case 2
+            ShowSave
+        Case 3
+            ShowColor
+        Case 4
+            ShowFont
+        Case 5
+            ShowPrinter
+        Case 6
+            ShowHelp
+        Case Else
+            pvRaiseValue
+        End Select
+    End Property
+
+    '--- of the chosen printer with cdlPDReturnDC, otherwise of Printer
+    Public Property Get hDC() As LongPtr
+        hDC = m_hDC
+        If hDC = 0 Then
+            hDC = Printer.hDC
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub ShowOpen()
+        pvShowFiles IsSave:=False
+    End Sub
+
+    Public Sub ShowSave()
+        pvShowFiles IsSave:=True
+    End Sub
+
+    Public Sub ShowColor()
+        Dim uInfo           As CHOOSECOLORINFO
+
+        uInfo.lStructSize = LenB(uInfo)
+        uInfo.hWndOwner = pvGetOwner()
+        Call OleTranslateColor(m_clrColor, 0, uInfo.rgbResult)
+        uInfo.lpCustColors = VarPtr(m_aCustom(0))
+        uInfo.Flags = m_lFlags
+        If ChooseColor(uInfo) = 0 Then
+            pvCheckError
+            Exit Sub
+        End If
+        m_clrColor = uInfo.rgbResult
+        m_lFlags = uInfo.Flags
+    End Sub
+
+    '--- the fonts of printers are also fonts of the screen, so these are shown for any flags
+    Public Sub ShowFont()
+        Const LNG_ADDED     As Long = CF_INITTOLOGFONTSTRUCT Or CF_SCREENFONTS Or CF_PRINTERFONTS
+        Dim uFont           As LOGFONT
+        Dim uInfo           As CHOOSEFONTINFO
+        Dim sName           As String
+
+        uFont.lfHeight = -m_sngFontSize * LNG_TWIPS_PER_POINT / Screen.TwipsPerPixelY
+        uFont.lfWeight = IIf(m_bFontBold, FW_BOLD, FW_NORMAL)
+        uFont.lfItalic = Abs(m_bFontItalic)
+        uFont.lfUnderline = Abs(m_bFontUnderline)
+        uFont.lfStrikeOut = Abs(m_bFontStrikeThru)
+        uFont.lfCharSet = 1
+        sName = Left$(m_sFontName, UBound(uFont.lfFaceName))
+        If LenB(sName) <> 0 Then
+            Call CopyMemory(uFont.lfFaceName(0), ByVal StrPtr(sName), LenB(sName))
+        End If
+        uInfo.lStructSize = LenB(uInfo)
+        uInfo.hWndOwner = pvGetOwner()
+        uInfo.lpLogFont = VarPtr(uFont)
+        uInfo.Flags = (m_lFlags And Not CF_PRINTERFONTS And Not CF_USESTYLE) Or CF_INITTOLOGFONTSTRUCT Or CF_SCREENFONTS
+        Call OleTranslateColor(m_clrColor, 0, uInfo.rgbColors)
+        uInfo.nSizeMin = m_nMin
+        uInfo.nSizeMax = m_nMax
+        If ChooseFont(uInfo) = 0 Then
+            pvCheckError
+            Exit Sub
+        End If
+        m_sFontName = pvReadText(VarPtr(uFont.lfFaceName(0)))
+        m_sngFontSize = uInfo.iPointSize / 10
+        m_bFontBold = (uFont.lfWeight > FW_NORMAL)
+        m_bFontItalic = (uFont.lfItalic <> 0)
+        m_bFontUnderline = (uFont.lfUnderline <> 0)
+        m_bFontStrikeThru = (uFont.lfStrikeOut <> 0)
+        m_clrColor = uInfo.rgbColors
+        m_lFlags = (uInfo.Flags And Not LNG_ADDED) Or (m_lFlags And LNG_ADDED)
+    End Sub
+
+    '--- with PrinterDefault the choice is for the object Printer. The default printer of Windows stays as it is
+    Public Sub ShowPrinter()
+        Dim baInfo(0 To LNG_PRINT_SIZE - 1) As Byte
+        Dim sDevice         As String
+        Dim baMode()        As Byte
+        Dim hMode           As LongPtr
+        Dim hNames          As LongPtr
+        Dim hNew            As LongPtr
+        Dim bResult         As Boolean
+
+        If LenB(Printer.DeviceName) <> 0 And (m_lFlags And cdlPDReturnDefault) = 0 Then
+            Printer.frGetSettings baMode
+            pvPutInteger baMode, LNG_MODE_ORIENTATION, m_eOrientation
+            hMode = pvAllocBytes(baMode)
+        End If
+        pvPutLong baInfo, 0, LNG_PRINT_SIZE
+        pvPutLong baInfo, LNG_PRINT_OWNER, pvGetOwner()
+        pvPutLong baInfo, LNG_PRINT_MODE, hMode
+        pvPutLong baInfo, LNG_PRINT_FLAGS, m_lFlags
+        pvPutInteger baInfo, LNG_PRINT_FROM, m_nFromPage
+        pvPutInteger baInfo, LNG_PRINT_TO, m_nToPage
+        pvPutInteger baInfo, LNG_PRINT_MIN, m_nMin
+        pvPutInteger baInfo, LNG_PRINT_MAX, m_nMax
+        pvPutInteger baInfo, LNG_PRINT_COPIES, m_nCopies
+        bResult = (PrintDlg(baInfo(0)) <> 0)
+        hMode = pvGetLong(baInfo, LNG_PRINT_MODE)
+        hNames = pvGetLong(baInfo, LNG_PRINT_NAMES)
+        If bResult Then
+            m_lFlags = pvGetLong(baInfo, LNG_PRINT_FLAGS)
+            m_nFromPage = pvGetInteger(baInfo, LNG_PRINT_FROM)
+            m_nToPage = pvGetInteger(baInfo, LNG_PRINT_TO)
+            m_nCopies = pvGetInteger(baInfo, LNG_PRINT_COPIES)
+            If (m_lFlags And (PD_RETURNDC Or PD_RETURNIC)) <> 0 Then
+                hNew = pvGetLong(baInfo, LNG_PRINT_DC)
+                pvSetDC hNew
+            End If
+            sDevice = pvReadDevice(hNames)
+            pvReadBytes hMode, baMode
+            If hMode <> 0 Then
+                m_eOrientation = pvGetInteger(baMode, LNG_MODE_ORIENTATION)
+                If m_bPrinterDefault And LenB(sDevice) <> 0 Then
+                    Printer.frSetSettings sDevice, baMode
+                End If
+            End If
+        End If
+        If hMode <> 0 Then
+            Call GlobalFree(hMode)
+        End If
+        If hNames <> 0 Then
+            Call GlobalFree(hNames)
+        End If
+        If Not bResult Then
+            pvCheckError
+        End If
+    End Sub
+
+    '--- a file of Windows Help, new versions of Windows have no program for it
+    Public Sub ShowHelp()
+        Dim lpData          As LongPtr
+
+        lpData = m_lHelpContext
+        If m_nHelpCommand = cdlHelpKey Or m_nHelpCommand = cdlHelpPartialKey Or m_nHelpCommand = cdlHelpCommandHelp Then
+            lpData = StrPtr(m_sHelpKey)
+        End If
+        Call WinHelp(pvGetOwner(), m_sHelpFile, m_nHelpCommand, lpData)
+    End Sub
+
+    Private Sub pvShowFiles(ByVal IsSave As Boolean)
+        Dim sFilter         As String
+        Dim lSize           As Long
+        Dim sFile           As String
+        Dim sExtension      As String
+        Dim uInfo           As OPENFILENAME
+        Dim lResult         As Long
+
+        If LenB(m_sFilter) <> 0 Then
+            sFilter = Replace(m_sFilter, "|", vbNullChar) & vbNullChar & vbNullChar
+        End If
+        lSize = m_nMaxFileSize
+        If lSize < LNG_MIN_FILE_SIZE Then
+            lSize = LNG_MIN_FILE_SIZE
+        End If
+        If lSize <= Len(m_sFileName) Then
+            lSize = Len(m_sFileName) + 1
+        End If
+        sFile = m_sFileName & String$(lSize - Len(m_sFileName), vbNullChar)
+        sExtension = m_sDefaultExt
+        If Left$(sExtension, 1) = "." Then
+            sExtension = Mid$(sExtension, 2)
+        End If
+        uInfo.lStructSize = LenB(uInfo)
+        uInfo.hWndOwner = pvGetOwner()
+        If LenB(sFilter) <> 0 Then
+            uInfo.lpstrFilter = StrPtr(sFilter)
+        End If
+        uInfo.nFilterIndex = m_nFilterIndex
+        uInfo.lpstrFile = StrPtr(sFile)
+        uInfo.nMaxFile = lSize
+        If LenB(m_sInitDir) <> 0 Then
+            uInfo.lpstrInitialDir = StrPtr(m_sInitDir)
+        End If
+        If LenB(m_sDialogTitle) <> 0 Then
+            uInfo.lpstrTitle = StrPtr(m_sDialogTitle)
+        End If
+        If LenB(sExtension) <> 0 Then
+            uInfo.lpstrDefExt = StrPtr(sExtension)
+        End If
+        uInfo.Flags = m_lFlags Or OFN_EXPLORER
+        If IsSave Then
+            lResult = GetSaveFileName(uInfo)
+        Else
+            lResult = GetOpenFileName(uInfo)
+        End If
+        If lResult = 0 Then
+            pvCheckError
+            Exit Sub
+        End If
+        m_nFilterIndex = uInfo.nFilterIndex
+        m_sFileName = pvReadFiles(sFile, uInfo.nFileOffset)
+        m_sFileTitle = vbNullString
+        If uInfo.nFileOffset > 0 Then
+            If AscW(Mid$(sFile, uInfo.nFileOffset, 1)) <> 0 Then
+                m_sFileTitle = Mid$(m_sFileName, uInfo.nFileOffset + 1)
+            End If
+        End If
+        m_lFlags = (uInfo.Flags And Not OFN_EXPLORER) Or (m_lFlags And OFN_EXPLORER)
+    End Sub
+
+    '--- several files are the folder and the names. Without cdlOFNExplorer they are short and have a space between them
+    Private Function pvReadFiles(sBuffer As String, ByVal lOffset As Long) As String
+        Dim sFolder         As String
+        Dim vElem           As Variant
+
+        If (m_lFlags And OFN_ALLOWMULTISELECT) = 0 Or InStr(sBuffer, vbNullChar) > lOffset Then
+            pvReadFiles = Left$(sBuffer, InStr(sBuffer & vbNullChar, vbNullChar) - 1)
+            Exit Function
+        End If
+        pvReadFiles = Left$(sBuffer, InStr(sBuffer & vbNullChar & vbNullChar, vbNullChar & vbNullChar) - 1)
+        If (m_lFlags And OFN_EXPLORER) = 0 Then
+            sFolder = Left$(pvReadFiles, InStr(pvReadFiles, vbNullChar) - 1)
+            For Each vElem In Split(Mid$(pvReadFiles, Len(sFolder) + 2), vbNullChar)
+                If Right$(sFolder, 1) <> "\" Then
+                    vElem = "\" & vElem
+                End If
+                vElem = pvGetShortPath(sFolder & vElem)
+                If InStr(pvReadFiles, vbNullChar) > 0 Then
+                    pvReadFiles = Left$(vElem, InStrRev(vElem, "\") - 1)
+                    If Right$(pvReadFiles, 1) = ":" Then
+                        pvReadFiles = pvReadFiles & "\"
+                    End If
+                End If
+                pvReadFiles = pvReadFiles & " " & Mid$(vElem, InStrRev(vElem, "\") + 1)
+            Next
+        End If
+    End Function
+
+    Private Function pvGetShortPath(ByVal sFile As String) As String
+        Dim lSize           As Long
+
+        pvGetShortPath = String$(Len(sFile) + LNG_MIN_FILE_SIZE, vbNullChar)
+        lSize = GetShortPathName(sFile, pvGetShortPath, Len(pvGetShortPath))
+        If lSize = 0 Then
+            pvGetShortPath = sFile
+        Else
+            pvGetShortPath = Left$(pvGetShortPath, lSize)
+        End If
+    End Function
+
+    '--- the window of the form
+    Private Function pvGetOwner() As LongPtr
+        Base.Use
+        If Not Base.frTop Is Nothing Then
+            pvGetOwner = GetAncestor(Base.frTop.hWnd, GA_ROOT)
+        End If
+    End Function
+
+    '--- without an error in the dialog the user has cancelled it
+    Private Sub pvCheckError()
+        Dim lError          As Long
+
+        lError = CommDlgExtendedError()
+        If lError = 0 Then
+            If m_bCancelError Then
+                On Error GoTo 0
+                Err.Raise cdlCancel, , "Cancel was selected."
+            End If
+            Exit Sub
+        End If
+        On Error GoTo 0
+        Select Case LNG_LAST_ERROR - lError
+        Case cdlBufferTooSmall
+            Err.Raise cdlBufferTooSmall, , "The buffer for the names of the files is too small. Increase MaxFileSize"
+        Case cdlInvalidFileName
+            Err.Raise cdlInvalidFileName, , "Invalid filename"
+        Case cdlNoFonts
+            Err.Raise cdlNoFonts, , "No fonts exist"
+        Case cdlNoDefaultPrn, cdlNoDevices
+            Err.Raise LNG_LAST_ERROR - lError, , "No printer is installed"
+        Case Else
+            Err.Raise LNG_LAST_ERROR - lError, , "The dialog cannot be shown"
+        End Select
+    End Sub
+
+    Private Sub pvRaiseValue()
+        On Error GoTo 0
+        Err.Raise cdlInvalidPropertyValue, , "Invalid property value"
+    End Sub
+
+    Private Sub pvSetDC(ByVal hNew As LongPtr)
+        If m_hDC <> 0 Then
+            Call DeleteDC(m_hDC)
+        End If
+        m_hDC = hNew
+    End Sub
+
+    Private Function pvReadText(ByVal lpText As LongPtr) As String
+        Dim lSize           As Long
+
+        lSize = lstrlen(lpText)
+        If lSize > 0 Then
+            pvReadText = String$(lSize, vbNullChar)
+            Call CopyMemory(ByVal StrPtr(pvReadText), ByVal lpText, 2 * lSize)
+        End If
+    End Function
+
+    '--- the second offset in DEVNAMES
+    Private Function pvReadDevice(ByVal hNames As LongPtr) As String
+        Dim lpNames         As LongPtr
+        Dim nOffset         As Integer
+
+        If hNames = 0 Then
+            Exit Function
+        End If
+        lpNames = GlobalLock(hNames)
+        Call CopyMemory(nOffset, ByVal lpNames + 2, 2)
+        pvReadDevice = pvReadText(lpNames + 2 * nOffset)
+        Call GlobalUnlock(hNames)
+    End Function
+
+    Private Sub pvReadBytes(ByVal hMemory As LongPtr, baData() As Byte)
+        Dim lpData          As LongPtr
+        Dim lSize           As Long
+
+        If hMemory = 0 Then
+            Exit Sub
+        End If
+        lSize = GlobalSize(hMemory)
+        lpData = GlobalLock(hMemory)
+        ReDim baData(0 To lSize - 1) As Byte
+        Call CopyMemory(baData(0), ByVal lpData, lSize)
+        Call GlobalUnlock(hMemory)
+    End Sub
+
+    Private Function pvAllocBytes(baData() As Byte) As LongPtr
+        pvAllocBytes = GlobalAlloc(GMEM_MOVEABLE, UBound(baData) + 1)
+        Call CopyMemory(ByVal GlobalLock(pvAllocBytes), baData(0), UBound(baData) + 1)
+        Call GlobalUnlock(pvAllocBytes)
+    End Function
+
+    Private Sub pvPutLong(baData() As Byte, ByVal lOffset As Long, ByVal lValue As Long)
+        Call CopyMemory(baData(lOffset), lValue, 4)
+    End Sub
+
+    Private Function pvGetLong(baData() As Byte, ByVal lOffset As Long) As Long
+        Call CopyMemory(pvGetLong, baData(lOffset), 4)
+    End Function
+
+    Private Sub pvPutInteger(baData() As Byte, ByVal lOffset As Long, ByVal nValue As Integer)
+        Call CopyMemory(baData(lOffset), nValue, 2)
+    End Sub
+
+    Private Function pvGetInteger(baData() As Byte, ByVal lOffset As Long) As Integer
+        Call CopyMemory(pvGetInteger, baData(lOffset), 2)
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Dim lIdx            As Long
+
+        Set Base = New ControlBase
+        Base.frInit ucsCtkHidden, 0, 0
+        m_nMaxFileSize = LNG_MIN_FILE_SIZE
+        m_sngFontSize = 8
+        m_nCopies = 1
+        m_eOrientation = cdlPortrait
+        m_bPrinterDefault = True
+        For lIdx = 0 To UBound(m_aCustom)
+            m_aCustom(lIdx) = vbWhite
+        Next
+    End Sub
+
+    Private Sub Class_Terminate()
+        pvSetDC 0
+    End Sub
+End Class
