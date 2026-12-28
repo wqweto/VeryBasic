@@ -146,6 +146,12 @@ Class cBasket
     End Property
 End Class
 
+' Without members, its interface still needs an id of its own
+Class cEmpty
+    Attribute VB_Exposed = True
+    Private m_lUnused As Long
+End Class
+
 ' The interfaces are from a type library, so the clients call its methods without knowing the class
 Class cShape
     Attribute VB_Exposed = True

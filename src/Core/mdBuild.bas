@@ -611,6 +611,10 @@ Private Function pvDescribeClass(uPackage As UcsPackage, ByVal lClass As Long, s
     Dim eType           As UcsDataTypeEnum
 
     sMembers = uPackage.LibraryName & "." & uPackage.Classes(lClass).Name
+    If uPackage.Classes(lClass).MemberCount = 0 Then
+        '--- the id of the class itself is made from the name alone
+        sMembers = sMembers & "|"
+    End If
     For lSlot = 0 To uPackage.Classes(lClass).MemberCount - 1
         GetSharedMember uPackage, lClass, lSlot, uMember
         sMembers = sMembers & "|" & uPackage.Classes(lClass).Members(lSlot) & " " & uPackage.Classes(lClass).Kinds(lSlot) & " " & uMember.Name
