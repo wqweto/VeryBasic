@@ -1,0 +1,36 @@
+args: run interface-calls.veb
+vb6: no
+--- output
+Arial 12 False True
+Courier New True 9.75 700
+Courier New True False False
+False True True False True
+True 11 COURIER NEW
+19.5
+Tahoma 20.25 Tahoma True
+Verdana Tahoma
+Courier New Font True
+Font Courier New Courier New
+Courier New True
+Courier New Courier New Font
+Arial
+COwn
+91 Object variable or With block variable not set
+91
+13 True
+13
+5 Invalid procedure call or argument
+-2147467259 Method 'SetRatio' of object 'IFont' failed
+Unknown 13 13 True
+424
+424 True
+13
+13
+13
+font Arial
+font Arial
+Unknown True
+Font False
+Arial
+False False
+13 Arial

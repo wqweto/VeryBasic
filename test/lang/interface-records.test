@@ -1,0 +1,22 @@
+args: run interface-records.veb
+vb6: no
+--- output
+16 16 0 7
+20400 1234 5678 192 246
+{00020400-1234-5678-C0A0-0000000000FF} 246
+0 5 7 0 173
+15 115
+116 115
+1 2 31 42
+14
+0 2 7 0 9
+True False
+30005 Some name 0
+Some name Unknown
+Unknown
+Some name
+Error D: Type mismatch
+#32769 True 1
+True True
+String #32769
+Error 1A8: Object required

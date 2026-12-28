@@ -221,6 +221,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         AddLong uMessage, .Terminate
         AddText uMessage, .ClassId
         AddText uMessage, .InterfaceId
+        AddLong uMessage, Abs(.IsDirect)
     End With
 End Sub
 
@@ -391,6 +392,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         .Terminate = ReadLong(uMessage)
         .ClassId = ReadText(uMessage)
         .InterfaceId = ReadText(uMessage)
+        .IsDirect = (ReadLong(uMessage) <> 0)
     End With
 End Sub
 

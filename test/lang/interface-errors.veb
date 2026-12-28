@@ -1,0 +1,41 @@
+Option Explicit
+
+Import Library "OLE Automation"
+Import Library "{944DE083-8FB8-45CF-BCB7-C477ACB2F897}" As Uia
+
+Public Class CFont
+    Implements IFont
+End Class
+
+Public Sub Main()
+    Dim pFont As IFont
+    Dim pUnknown As IUnknown
+    Dim oFont As New IFont
+    Dim uRect As Uia.tagRECT
+    Dim uId As GUID
+    Dim pElement As Uia.IUIAutomationElement
+    Dim oAutomation As Uia.CUIAutomation
+    Dim sText As String
+
+    pFont.Nothing1 = 1
+    pFont.Clone
+    pFont.Clone pFont, pFont
+    pFont.hFont = 5
+    sText = pFont.Clone(pFont)
+    pFont.Name = uRect
+    pUnknown.QueryInterface
+    uRect.width = 1
+    uRect = uId
+    Set uRect = pFont
+    pFont = 5
+    sText = pFont
+    pFont.SetRatio cyLogical:=1, cyOther:=2
+    sText = oAutomation.VariantToRect(5)
+    Set pElement = oAutomation.ElementFromPoint(uRect)
+    Set pElement = oAutomation.RectToVariant(uRect)
+    AddRecord uId
+    pFont.QueryInterface uId, 0
+End Sub
+
+Private Sub AddRecord(uRect As Uia.tagRECT)
+End Sub

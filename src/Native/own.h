@@ -700,6 +700,20 @@ static vb_i4 VB_CALL own_convert(vb_i4 from, vb_i4 to, vb_i4 top)
     return x_conv(top << 2, from, to);
 }
 
+/* a Variant that stays as it is, but has to hold an object */
+static vb_i4 x_need_object(vb_ptr a)
+{
+    VB_ALIGN vb_i4 v[4];
+    if (VT(a) & 0x4000) {
+        own_load_var((vb_ptr)v, a);
+        MOVE(a, (vb_ptr)v)
+    }
+    if (VT(a) == 9 || VT(a) == 13) return 0;
+    own_release_var(a);
+    I4(a) = 0;
+    return VB_ERR_OBJECT;
+}
+
 /* a Null in a condition is False */
 static vb_i4 x_test_var(vb_ptr a)
 {

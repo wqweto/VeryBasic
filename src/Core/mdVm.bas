@@ -1780,7 +1780,7 @@ Private Function pvFormatObject(ByVal lpObject As LongPtr) As String
     ElseIf IsOwnObject(lpObject) Then
         pvFormatObject = "{" & g_aTypes(GetObjectType(lpObject)).Name & "}"
     Else
-        pvFormatObject = "{" & TypeName(GetObjectAt(lpObject)) & "}"
+        pvFormatObject = "{" & GetExternalName(lpObject) & "}"
     End If
 End Function
 
@@ -2644,7 +2644,7 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
             lPos = lPos + 1
         End If
     Case ucsOpcConvLong And LNG_OPCODE_FAMILY
-        eError = ConvertSlot(lOperand, eType, lTop)
+        eError = ConvertOperand(lOperand, eType, lTop)
         If eError = ucsErrNone Then
             lPos = lPos + 2
         End If
@@ -2815,11 +2815,7 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         lPos = lPos + 2
     Case ucsOpcCastObject
         If lpObject <> 0 Then
-            If LenB(g_aTypes(lOperand).InterfaceId) <> 0 And Not IsOwnObject(lpObject) Then
-                eError = CastExternal(lOperand, lTop)
-            Else
-                eError = CastInstance(lOperand, lTop)
-            End If
+            eError = CastObject(lOperand, lTop)
         End If
         lPos = lPos + IIf(eError = ucsErrNone, 2, 0)
     Case ucsOpcCastArray
@@ -2983,7 +2979,7 @@ Private Sub pvStartCompiled()
     End If
     m_aCompiled(ucsCpaExecute) = pvGetAddress(AddressOf ExecuteCompiled)
     m_aCompiled(ucsCpaCalculate) = pvGetAddress(AddressOf CalculateSlots)
-    m_aCompiled(ucsCpaConvert) = pvGetAddress(AddressOf ConvertSlot)
+    m_aCompiled(ucsCpaConvert) = pvGetAddress(AddressOf ConvertOperand)
     m_aCompiled(ucsCpaRelease) = pvGetAddress(AddressOf ReleaseValue)
     m_aCompiled(ucsCpaAllocate) = pvGetAddress(AddressOf AllocValue)
     m_aCompiled(ucsCpaDrop) = pvGetAddress(AddressOf DropCompiled)
@@ -3733,7 +3729,13 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
         ElseIf GetSlotType(g_aTypes, eType) = ucsTypRec Then
             eError = ucsErrWrongArguments
         ElseIf eOpcode = ucsOpcLateStore Then
-            eError = ConvertFromVariant(GetSlotType(g_aTypes, eType), lTop)
+            eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, GetSlotType(g_aTypes, eType)), lTop)
+            If eError = ucsErrNone Then
+                eError = pvCastArgument(eType, lTop)
+                If eError <> ucsErrNone Then
+                    g_uMem.Longs(lTop) = 0
+                End If
+            End If
             If eError = ucsErrNone Then
                 eError = StoreValue(eType, lpField, lTop)
                 lTop = lTop - LNG_SLOT
@@ -4019,7 +4021,7 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
         g_uMem.Longs(lTop) = lpVariable
     ElseIf Not bByRef Then
         LoadVariant lTop, lHolder * 4
-        eError = ConvertFromVariant(eSlot, lTop)
+        eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, eSlot), lTop)
         If eError = ucsErrNone Then
             eError = pvCastArgument(eType, lTop)
         End If
@@ -4027,12 +4029,16 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
         g_uMem.Longs(lTop) = GetVariantTarget(lHolder * 4)
     ElseIf Not IsVariantRef(lHolder, eSlot) Or pvNeedsCast(eType, lHolder) Then
         LoadVariant lTop, lHolder * 4
-        eError = ConvertFromVariant(eSlot, lTop)
+        eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, eSlot), lTop)
         If eError = ucsErrNone Then
             eError = pvCastArgument(eType, lTop)
         End If
         If eError = ucsErrNone Then
-            ConvertToVariant eSlot, lTop
+            If Not IsDirectType(g_aTypes, eType) Then
+                ConvertToVariant eSlot, lTop
+            Else
+                SetVariantDirect lTop
+            End If
             ReleaseVariant lHolder
             MoveVariant lHolder, lTop
             g_uMem.Longs(lTop) = (lHolder + LNG_VARIANT_DATA) * 4
@@ -4077,7 +4083,7 @@ Private Function pvCastArgument(ByVal eType As UcsDataTypeEnum, ByVal lTop As Lo
         End If
     ElseIf GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
         If g_uMem.Longs(lTop) <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
-            pvCastArgument = CastExternal(eType, lTop)
+            pvCastArgument = CastObject(eType, lTop)
             If pvCastArgument <> ucsErrNone Then
                 ReleaseReference g_uMem.Longs(lTop)
             End If

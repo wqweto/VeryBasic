@@ -419,6 +419,8 @@ Private Sub pvReadTypes(uMessage As UcsMessage)
     Dim lIdx            As Long
     Dim eType           As UcsDataTypeEnum
     Dim uType           As UcsTypeInfo
+    Dim lProcedure      As Long
+    Dim uProcedure      As UcsProcedure
 
     lCount = ReadLong(uMessage)
     For lIdx = 1 To lCount
@@ -429,6 +431,11 @@ Private Sub pvReadTypes(uMessage As UcsMessage)
     If lCount > 0 Then
         ExtendInstances
     End If
+    For lIdx = ReadLong(uMessage) To 1 Step -1
+        lProcedure = ReadLong(uMessage)
+        ReadProcedure uMessage, uProcedure
+        LoadProcedure lProcedure, uProcedure
+    Next
 End Sub
 
 Private Sub pvReadMap(uMessage As UcsMessage, aMap() As Long, ByVal lFirst As Long)

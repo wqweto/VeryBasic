@@ -1,0 +1,136 @@
+args: debug --inline interface-values.veb
+--- input
+b 18
+b 26
+c
+l
+c
+l
+? pFont
+? pFont.Name
+? pFont.Name & uItem.Font.Name
+? uItem.Id
+? uItem.Id.Data4(1)
+? pFont.Nothing1
+? pUnknown
+? pFont Is oFont
+? pFont.hFont <> 0
+! pFont.Size = 20
+? oFont.Size
+! uItem.Id.Data2 = 8
+? uItem.Id.Data2
+? pFont.Weight
+! pFont.SetRatio 0, 0
+e 27     Console.WriteLine pFont.Name & pFont.Italic & pFont.Weight
+i 27     pFont.Italic = True
+s
+w pFont.Underline
+w
+s
+? pFont.Italic
+! pFont.Underline = True
+s
+r
+b 18
+b 26
+b 28 if pFont.Charset < 256
+c
+? pFont.Name
+d 25 27
+s
+? pFont.Name
+o
+? pFont.Strikethrough
+q
+--- output
+Main, line 10: Public Sub Main()
+> b 18
+> b 26
+> c
+Breakpoint
+Main, line 18: Set pFont = oFont
+> l
+  oFont As stdole.StdFont = Nothing
+  pFont As stdole.IFont = Nothing
+  pUnknown As IUnknown = Nothing
+  uItem As UcsItem = {Font=Nothing, Id={Data1=0, Data2=0, Data3=0, Data4=(0 To 7) 0 0 0 0 0 0 0 0}}
+  vValue As Variant = Empty
+  oObject As Object = Nothing
+> c
+Breakpoint
+Main, line 26: pFont.Size = 12
+> l
+  oFont As stdole.StdFont = {Font}
+  pFont As stdole.IFont = {Font}
+  pUnknown As IUnknown = {Font}
+  uItem As UcsItem = {Font={Font}, Id={Data1=5, Data2=0, Data3=0, Data4=(0 To 7) 0 7 0 0 0 0 0 0}}
+  vValue As Variant = {Font}
+  oObject As Object = {Font}
+> ? pFont
+{Font}
+> ? pFont.Name
+Arial
+> ? pFont.Name & uItem.Font.Name
+ArialArial
+> ? uItem.Id
+{Data1=5, Data2=0, Data3=0, Data4=(0 To 7) 0 7 0 0 0 0 0 0}
+> ? uItem.Id.Data4(1)
+7
+> ? pFont.Nothing1
+Error: There is no member 'Nothing1'
+> ? pUnknown
+{Font}
+> ? pFont Is oFont
+True
+> ? pFont.hFont <> 0
+True
+> ! pFont.Size = 20
+> ? oFont.Size
+20.25
+> ! uItem.Id.Data2 = 8
+> ? uItem.Id.Data2
+8
+> ? pFont.Weight
+400
+> ! pFont.SetRatio 0, 0
+Error: Method 'SetRatio' of object 'IFont' failed
+> e 27     Console.WriteLine pFont.Name & pFont.Italic & pFont.Weight
+Main, line 26: pFont.Size = 12
+> i 27     pFont.Italic = True
+Main, line 26: pFont.Size = 12
+> s
+Main, line 27: pFont.Italic = True
+> w pFont.Underline
+pFont.Underline = False
+> w
+  1  pFont.Underline
+> s
+Main, line 28: Console.WriteLine pFont.Name & pFont.Italic & pFont.Weight
+> ? pFont.Italic
+True
+> ! pFont.Underline = True
+> s
+ArialTrue400
+Main, line 29: End Sub
+> r
+Main, line 10: Public Sub Main()
+> b 18
+> b 26
+> b 28 if pFont.Charset < 256
+> c
+Breakpoint
+Main, line 28: Console.WriteLine pFont.Name & pFont.Italic & pFont.Weight
+> ? pFont.Name
+Arial
+> d 25 27
+Main, line 25: Console.WriteLine pFont.Name & pFont.Italic & pFont.Weight
+> s
+ArialTrue400
+Main, line 26: End Sub
+> ? pFont.Name
+Arial
+> o
+The program has ended with exit code 0
+> ? pFont.Strikethrough
+The program is not running, r starts it
+> q

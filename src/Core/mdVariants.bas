@@ -143,6 +143,14 @@ Public Sub SetVariantArrayRef(ByVal lTop As Long, ByVal lpVariable As LongPtr)
     g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
 End Sub
 
+'--- the object on the stack stays with the interface that it has
+Public Sub SetVariantDirect(ByVal lTop As Long)
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = g_uMem.Longs(lTop)
+    g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
+    g_uMem.Longs(lTop + 1) = 0
+    g_uMem.Longs(lTop) = VT_UNKNOWN
+End Sub
+
 Public Sub SetVariantUnknown(ByVal lTop As Long, ByVal lpObject As LongPtr)
     ReleaseVariant lTop
     g_uMem.Longs(lTop) = VT_UNKNOWN
@@ -160,6 +168,11 @@ Public Function IsVariantObject(ByVal lTop As Long) As Boolean
     Case VT_DISPATCH, VT_UNKNOWN
         IsVariantObject = True
     End Select
+End Function
+
+'--- True for an object that can be without IDispatch
+Public Function IsVariantUnknown(ByVal lTop As Long) As Boolean
+    IsVariantUnknown = ((g_uMem.Ints(GetVariantTarget(lTop * 4) \ 2) And Not VT_BYREF) = VT_UNKNOWN)
 End Function
 
 Public Function GetVariantObject(ByVal lTop As Long) As LongPtr
@@ -228,9 +241,18 @@ Public Function GetVariantKind(ByVal eType As UcsDataTypeEnum) As Long
 End Function
 
 Public Sub ConvertToVariant(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As Long)
+    Dim eError          As UcsErrorEnum
+
+    If IsDirectType(g_aTypes, eFrom) And g_uMem.Longs(lTop) <> 0 Then
+        If Not IsOwnObject(g_uMem.Longs(lTop)) Then
+            eError = CastDispatch(lTop)
+        End If
+    End If
     g_uMem.Longs(lTop + LNG_VARIANT_DATA) = g_uMem.Longs(lTop)
     g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = g_uMem.Longs(lTop + 1)
-    If GetSlotType(g_aTypes, eFrom) = ucsTypArr Then
+    If eError <> ucsErrNone Then
+        g_uMem.Longs(lTop) = VT_UNKNOWN
+    ElseIf GetSlotType(g_aTypes, eFrom) = ucsTypArr Then
         g_uMem.Longs(lTop) = VT_ARRAY Or GetVariantKind(GetSlotType(g_aTypes, g_aTypes(eFrom).ElementType))
     Else
         g_uMem.Longs(lTop) = GetVariantKind(GetSlotType(g_aTypes, eFrom))
@@ -241,28 +263,29 @@ End Sub
 '--- after an error the slot is Empty
 Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
     Dim lKind           As Long
-    Dim vValue          As Variant
     Dim eType           As UcsDataTypeEnum
     Dim dblValue        As Double
     Dim sText           As String
 
-    lKind = g_uMem.Ints(lTop * 2)
-    If (lKind And VT_BYREF) <> 0 And eTo <> ucsTypVar Then
-        '--- the value of the variable it refers to
-        LoadVariant VarPtr(vValue) \ 4, lTop * 4
-        MoveVariant lTop, VarPtr(vValue) \ 4
-        g_uMem.Longs(VarPtr(vValue) \ 4) = VT_EMPTY
-        lKind = g_uMem.Ints(lTop * 2)
+    If eTo <> ucsTypVar Then
+        pvTakeReferred lTop
     End If
+    lKind = g_uMem.Ints(lTop * 2)
     eType = GetVariantType(lKind)
     If eTo = ucsTypVar Then
         Exit Function
-    ElseIf eTo = ucsTypObj Then
+    ElseIf eTo = ucsTypObj Or IsDirectType(g_aTypes, eTo) Then
         If eType <> ucsTypObj Then
             ReleaseVariant lTop
             ConvertFromVariant = ucsErrObjectRequired
         Else
             g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
+            If g_uMem.Longs(lTop) <> 0 And (lKind = VT_UNKNOWN Or eTo <> ucsTypObj) Then
+                If CastObject(eTo, lTop) <> ucsErrNone Then
+                    ReleaseReference g_uMem.Longs(lTop)
+                    ConvertFromVariant = IIf(eTo = ucsTypObj, ucsErrObjectRequired, ucsErrTypeMismatch)
+                End If
+            End If
         End If
     ElseIf eTo = ucsTypArr Then
         If eType = ucsTypStr Then
@@ -310,6 +333,36 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
     End If
     If ConvertFromVariant <> ucsErrNone Then
         g_uMem.Longs(lTop) = VT_EMPTY
+    End If
+End Function
+
+'--- a Variant that refers to a variable gets its value
+Private Sub pvTakeReferred(ByVal lTop As Long)
+    Dim vValue          As Variant
+
+    If (g_uMem.Ints(lTop * 2) And VT_BYREF) <> 0 Then
+        LoadVariant VarPtr(vValue) \ 4, lTop * 4
+        MoveVariant lTop, VarPtr(vValue) \ 4
+        g_uMem.Longs(VarPtr(vValue) \ 4) = VT_EMPTY
+    End If
+End Sub
+
+'--- for the instructions, where eFrom can also be the type of a variable with an interface without IDispatch. The
+'--- same type twice is for a Variant that has to hold an object with any interface, which it gives or stays as it is
+Public Function ConvertOperand(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+    If eFrom = eTo Then
+        pvTakeReferred lTop
+        If Not IsVariantObject(lTop) Then
+            ReleaseVariant lTop
+            g_uMem.Longs(lTop) = VT_EMPTY
+            ConvertOperand = ucsErrObjectRequired
+        ElseIf eTo = ucsTypObj Then
+            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
+        End If
+    ElseIf eTo = ucsTypObj And eFrom >= LNG_TYPE_FIRST Then
+        ConvertOperand = ConvertFromVariant(eFrom, lTop)
+    Else
+        ConvertOperand = ConvertSlot(eFrom, eTo, lTop)
     End If
 End Function
 

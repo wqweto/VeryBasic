@@ -1,0 +1,201 @@
+Option Explicit
+
+Import Library "OLE Automation"
+
+Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDelete As Long, pStream As IUnknown) As Long
+
+Public Class COwn
+    Public Name As String
+    Public Font As IFont
+End Class
+
+Public Class CHolder
+    Private m_pFont As IFont
+
+    Public Property Get Font() As IFont
+        Set Font = m_pFont
+    End Property
+
+    Public Property Set Font(ByVal pValue As IFont)
+        Set m_pFont = pValue
+    End Property
+End Class
+
+Private m_pShared As IFont
+
+'--- interfaces without IDispatch, their methods are called through the table of the interface
+Public Sub Main()
+    Dim oFont As New StdFont
+    Dim pFont As IFont
+    Dim pOther As IFont
+    Dim aFonts(0 To 1) As IFont
+    Dim oHolder As New CHolder
+    Dim cSize As Currency
+
+    oFont.Name = "Arial"
+    oFont.Size = 12
+    Set pFont = oFont
+    Console.WriteLine pFont.Name & " " & pFont.Size & " " & pFont.Bold & " " & (pFont.hFont <> 0)
+    pFont.Name = "Courier New"
+    pFont.Bold = True
+    pFont.Size = 9.75
+    Console.WriteLine oFont.Name & " " & oFont.Bold & " " & oFont.Size & " " & pFont.Weight
+    pFont.Clone pOther
+    pOther.Italic = True
+    pOther.Weight = 400
+    Console.WriteLine pOther.Name & " " & pOther.Italic & " " & pFont.Italic & " " & pOther.Bold
+    Console.WriteLine (pOther Is pFont) & " " & (pFont Is oFont) & " " & (TypeOf oFont Is IFont) & " " & (TypeOf oFont Is IPicture) & " " & (TypeOf pFont Is StdFont)
+    With pOther
+        .Strikethrough = .Italic
+        Console.WriteLine .Strikethrough & " " & Len(.Name) & " " & GetName(pFont:=pOther)
+    End With
+    cSize = pFont.Size + pOther.Size
+    Console.WriteLine cSize
+    Set aFonts(1) = pOther
+    aFonts(1).Name = "Tahoma"
+    Set m_pShared = aFonts(1)
+    Set oHolder.Font = m_pShared
+    oHolder.Font.Size = 20.25
+    Console.WriteLine m_pShared.Name & " " & pOther.Size & " " & oHolder.Font.Name & " " & (aFonts(0) Is Nothing)
+    Replace3 pOther
+    Console.WriteLine pOther.Name & " " & m_pShared.Name
+    CheckObjects pFont
+    CheckErrors oFont
+    CheckUnknown oFont
+End Sub
+
+Private Function GetName(ByVal pFont As IFont) As String
+    GetName = UCase$(pFont.Name)
+End Function
+
+Private Sub Replace3(pFont As IFont)
+    Dim oFont As New StdFont
+
+    oFont.Name = "Verdana"
+    Set pFont = oFont
+End Sub
+
+'--- an Object always has IDispatch, a Variant can have an object without it
+Private Sub CheckObjects(ByVal pFont As IFont)
+    Dim oObject As Object
+    Dim vValue As Variant
+    Dim vOther As Variant
+    Dim pOther As IFont
+    Dim pUnknown As IUnknown
+    Dim oFont As StdFont
+    Dim cItems As New Collection
+
+    Set oObject = pFont
+    Console.WriteLine oObject.Name & " " & TypeName(oObject) & " " & (oObject Is pFont)
+    Set vValue = pFont
+    Set vOther = vValue
+    Set pOther = vOther
+    Console.WriteLine TypeName(vValue) & " " & vValue.Name & " " & pOther.Name
+    vValue = Array(pFont, Nothing)
+    Console.WriteLine vValue(0).Name & " " & (vValue(1) Is Nothing)
+    cItems.Add pFont, "font"
+    Set pOther = cItems("font")
+    Set oFont = pOther
+    Set pUnknown = oFont
+    Set oFont = pUnknown
+    Console.WriteLine pOther.Name & " " & oFont.Name & " " & TypeName(pUnknown)
+    ChangeAny pFont
+    ChangeObject pFont
+    Console.WriteLine pFont.Name
+    Set pUnknown = New COwn
+    Console.WriteLine TypeName(pUnknown)
+End Sub
+
+Private Sub ChangeAny(vValue As Variant)
+    vValue.Name = "Georgia"
+    Set vValue = Nothing
+End Sub
+
+Private Sub ChangeObject(oValue As Object)
+    oValue.Name = oValue.Name & "?"
+End Sub
+
+Private Sub CheckErrors(ByVal oFont As StdFont)
+    Dim pFont As IFont
+    Dim pPicture As IPicture
+    Dim lCount As Long
+
+    On Error Resume Next
+    Console.WriteLine pFont.Name
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
+    pFont.Bold = True
+    Console.WriteLine Err.Number
+    Err.Clear
+    Set pPicture = oFont
+    Console.WriteLine Err.Number & " " & (pPicture Is Nothing)
+    Err.Clear
+    Set pFont = New COwn
+    Console.WriteLine Err.Number
+    Err.Clear
+    Set pFont = oFont
+    '--- too many references are given back
+    pFont.ReleaseHfont 0
+    lCount = Err.Number
+    Console.WriteLine lCount & " " & Err.Description
+    Err.Clear
+    pFont.SetRatio 0, 0
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+'--- of an object that has no IDispatch at all, and conversions back to the interface of a variable
+Private Sub CheckUnknown(ByVal oFont As StdFont)
+    Dim pStream As IUnknown
+    Dim vValue As Variant
+    Dim vOther As Variant
+    Dim oObject As Object
+    Dim pFont As IFont
+    Dim pItem As IUnknown
+    Dim cItems As New Collection
+
+    CreateStreamOnHGlobal 0, 1, pStream
+    Set vValue = pStream
+    vOther = vValue
+    Console.WriteLine TypeName(pStream) & " " & VarType(vValue) & " " & VarType(vOther) & " " & (vOther Is pStream)
+    On Error Resume Next
+    vValue.Test
+    Console.WriteLine Err.Number
+    Err.Clear
+    Set oObject = vValue
+    Console.WriteLine Err.Number & " " & (oObject Is Nothing)
+    Err.Clear
+    Set oObject = pStream
+    Console.WriteLine Err.Number
+    Err.Clear
+    Set pFont = vValue
+    Console.WriteLine Err.Number
+    Err.Clear
+    TakeFont vValue
+    Console.WriteLine Err.Number
+    Err.Clear
+    On Error GoTo 0
+    TakeFont oFont
+    Set vValue = oFont
+    TakeFont vValue
+    cItems.Add pStream
+    cItems.Add oFont
+    For Each pItem In cItems
+        Console.WriteLine TypeName(pItem) & " " & (pItem Is pStream)
+    Next
+    Set oObject = New COwn
+    Set oObject.Font = oFont
+    Console.WriteLine oObject.Font.Name
+    oObject.Font.Bold = Not oObject.Font.Bold
+    CallByName GetSame(oObject), "Font", VbSet, vValue
+    Console.WriteLine oObject.Font.Bold & " " & oFont.Bold
+    On Error Resume Next
+    Set oObject.Font = pStream
+    Console.WriteLine Err.Number & " " & oObject.Font.Name
+End Sub
+
+Private Function GetSame(ByVal oValue As Object) As Object
+    Set GetSame = oValue
+End Function
+
+Private Sub TakeFont(ByVal pFont As IFont)
+    Console.WriteLine "font " & pFont.Name
+End Sub

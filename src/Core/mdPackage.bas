@@ -55,7 +55,7 @@ Public Const STR_NATIVE_SECTION         As String = ".vebd"
 '--- the first number of a member that is a field, methods come before it
 Public Const LNG_FIELD_ID               As Long = &H10000
 
-Private Const LNG_PACKAGE_VERSION       As Long = 1
+Private Const LNG_PACKAGE_VERSION       As Long = 2
 
 '=========================================================================
 ' Functions

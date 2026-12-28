@@ -139,6 +139,13 @@ Private Function pvGetTypeAlign(aTypes() As UcsTypeInfo, ByVal eType As UcsDataT
     End Select
 End Function
 
+'--- True for objects that are called through the table of an interface without IDispatch
+Public Function IsDirectType(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetTypeKind(aTypes, eType) = ucsKndExternal Then
+        IsDirectType = aTypes(eType).IsDirect
+    End If
+End Function
+
 Public Function CountElements(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
     Dim lIdx            As Long
 

@@ -279,6 +279,8 @@ Private m_lIgnored                  As Long
 Private m_bHasHandler               As Boolean
 Private m_lEvaluateIndex            As Long
 Private m_uPatch                    As UcsPatchType
+Private m_uMethods                  As UcsMessage
+Private m_lMethods                  As Long
 Private m_eState                    As UcsSessionStateEnum
 Private m_eReason                   As UcsStopEnum
 Private m_eError                    As UcsErrorEnum
@@ -2022,7 +2024,7 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
     Next
 End Sub
 
-'--- the types that the program does not have yet
+'--- the types that the program does not have yet, and the procedures that pvAddMethods has found
 Private Sub pvAddTypes(uMessage As UcsMessage)
     Dim eType           As UcsDataTypeEnum
     Dim lCount          As Long
@@ -2038,6 +2040,11 @@ Private Sub pvAddTypes(uMessage As UcsMessage)
             m_aTypeStates(eType).IsDirty = False
         End If
     Next
+    AddLong uMessage, m_lMethods
+    If m_lMethods > 0 Then
+        AddMessage uMessage, m_uMethods
+        m_lMethods = 0
+    End If
 End Sub
 
 Private Sub pvMapGlobals(uProgram As UcsProgram, uMaps As UcsMapsType)
@@ -2064,6 +2071,33 @@ Private Sub pvMapProcedures(uProgram As UcsProgram, uMaps As UcsMapsType)
                 Exit For
             End If
         Next
+    Next
+End Sub
+
+'--- an evaluator can be the first to use a method of an interface without IDispatch
+Private Sub pvAddMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
+    Dim lIdx            As Long
+    Dim lIndex          As Long
+
+    For lIdx = 1 To uProgram.ProcedureCount
+        If uMaps.Procedures(lIdx) = 0 And uProgram.Procedures(lIdx).IsLibrary And uProgram.Procedures(lIdx).StartLine = 0 Then
+            pvRenumberLocals uProgram.Procedures(lIdx), uMaps
+            pvRenumberCode uProgram.Procedures(lIdx), uProgram, uMaps
+            pvAddRoutine
+            lIndex = pvAddVersion()
+            m_aRoutines(m_lRoutines).Name = uProgram.Procedures(lIdx).Name
+            m_aRoutines(m_lRoutines).File = uProgram.Procedures(lIdx).File
+            m_aRoutines(m_lRoutines).Index = lIndex
+            m_aRoutines(m_lRoutines).Source = lIndex
+            pvSetVersion lIndex, m_lRoutines, uProgram.Procedures(lIdx)
+            uMaps.Procedures(lIdx) = lIndex
+            If m_lMethods = 0 Then
+                ClearMessage m_uMethods
+            End If
+            AddLong m_uMethods, lIndex
+            AddProcedure m_uMethods, m_aVersions(lIndex).Procedure
+            m_lMethods = m_lMethods + 1
+        End If
     Next
 End Sub
 
@@ -2138,6 +2172,7 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
         pvMapTypes uProgram, uMaps, False
         pvMapGlobals uProgram, uMaps
         pvMapProcedures uProgram, uMaps
+        pvAddMethods uProgram, uMaps
         pvRenumberLocals .Procedure, uMaps
         pvRenumberCode .Procedure, uProgram, uMaps
         .DataType = oCompiler.frGetAddressType()
@@ -2327,7 +2362,7 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
         End If
     Next
     For lRoutine = 1 To m_lRoutines
-        If Not m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Fresh = 0 Then
+        If Not m_aRoutines(lRoutine).IsDeleted And m_aRoutines(lRoutine).Fresh = 0 And Not pvIsMethod(lRoutine) Then
             lLine = m_aRoutines(lRoutine).StartLine
             If m_aRoutines(lRoutine).File = m_lEdited Then
                 lLine = aMap(lLine)
@@ -2367,10 +2402,7 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
     Next
     For lFresh = 1 To uProgram.ProcedureCount
         If Not aFound(lFresh) And LenB(uProgram.Procedures(lFresh).Name) <> 0 Then
-            If m_lRoutines = UBound(m_aRoutines) Then
-                ReDim Preserve m_aRoutines(1 To 2 * m_lRoutines) As UcsRoutineType
-            End If
-            m_lRoutines = m_lRoutines + 1
+            pvAddRoutine
             m_aRoutines(m_lRoutines).Fresh = lFresh
         End If
     Next
@@ -2380,6 +2412,22 @@ Private Sub pvMatchRoutines(uProgram As UcsProgram, aNew() As String, aWeights()
         End If
     Next
 End Sub
+
+Private Sub pvAddRoutine()
+    If m_lRoutines = UBound(m_aRoutines) Then
+        ReDim Preserve m_aRoutines(1 To 2 * m_lRoutines) As UcsRoutineType
+    End If
+    m_lRoutines = m_lRoutines + 1
+End Sub
+
+'--- one that is not in the text, see pvAddMethods. Old versions of other procedures can still call it
+Private Function pvIsMethod(ByVal lRoutine As Long) As Boolean
+    With m_aRoutines(lRoutine)
+        If .StartLine = 0 And .Index <> 0 Then
+            pvIsMethod = m_aVersions(.Index).Procedure.IsLibrary
+        End If
+    End With
+End Function
 
 '--- the search starts after lStart, because most of them are in the same order
 Private Function pvFindProcedure(uProgram As UcsProgram, uRoutine As UcsRoutineType, ByVal lStart As Long) As Long

@@ -63,6 +63,7 @@ Private Const LNG_TERMINATED            As Long = 1
 Private Const LNG_BOUND                 As Long = 2
 Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 
 Private Enum UcsObjectPartEnum
     ucsObpReferences = 1
@@ -297,6 +298,9 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
     End If
     If IsOwnObject(lpObject) Then
         IsInstance = (GetObjectType(lpObject) = eType)
+        If g_aTypes(eType).Kind = ucsKndExternal Then
+            IsInstance = (g_aTypes(eType).InterfaceId = STR_IID_IUNKNOWN)
+        End If
         With g_aTypes(GetObjectType(lpObject))
             For lIdx = 1 To .InterfaceCount
                 If .Interfaces(lIdx) = eType Then
@@ -309,7 +313,7 @@ Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataType
         ReleaseReference lpFound
         IsInstance = (lpFound <> 0)
     ElseIf g_aTypes(eType).Kind = ucsKndExternal Then
-        IsInstance = (StrComp(TypeName(GetObjectAt(lpObject)), g_aTypes(eType).Name, vbTextCompare) = 0)
+        IsInstance = (StrComp(GetExternalName(lpObject), g_aTypes(eType).Name, vbTextCompare) = 0)
     End If
 End Function
 
@@ -399,6 +403,47 @@ Public Function CastExternal(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
     Else
         ReleaseReference g_uMem.Longs(lTop)
         g_uMem.Longs(lTop) = lpFound
+    End If
+End Function
+
+'--- IDispatch of an external object with a reference of its own, 0 if it does not have that
+Public Function QueryDispatch(ByVal lpObject As LongPtr) As LongPtr
+    QueryDispatch = QueryObject(lpObject, STR_IID_IDISPATCH)
+End Function
+
+'--- the object on the stack has an interface without IDispatch and becomes an Object
+Public Function CastDispatch(ByVal lTop As Long) As UcsErrorEnum
+    Dim lpFound         As LongPtr
+
+    lpFound = QueryDispatch(g_uMem.Longs(lTop))
+    If lpFound = 0 Then
+        CastDispatch = ucsErrTypeMismatch
+    Else
+        ReleaseReference g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop) = lpFound
+    End If
+End Function
+
+'--- the object on the stack for a variable of the type
+Public Function CastObject(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long) As UcsErrorEnum
+    If eType = ucsTypObj Then
+        If Not IsOwnObject(g_uMem.Longs(lTop)) Then
+            CastObject = CastDispatch(lTop)
+        End If
+    ElseIf LenB(g_aTypes(eType).InterfaceId) <> 0 And Not IsOwnObject(g_uMem.Longs(lTop)) Then
+        CastObject = CastExternal(eType, lTop)
+    Else
+        CastObject = CastInstance(eType, lTop)
+    End If
+End Function
+
+'--- what TypeName gives, which needs IDispatch
+Public Function GetExternalName(ByVal lpObject As LongPtr) As String
+    lpObject = QueryDispatch(lpObject)
+    GetExternalName = "Unknown"
+    If lpObject <> 0 Then
+        GetExternalName = TypeName(GetObjectAt(lpObject))
+        ReleaseReference lpObject
     End If
 End Function
 

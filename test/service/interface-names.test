@@ -1,0 +1,12 @@
+args: serve interface-names.veb
+self: no
+--- input
+1	complete	interface-names.veb	7	11	Import Library "OLE Automation"\r\n\r\nSub Main()\r\n    Dim pFont As IFont\r\n    Dim uId As GUID\r\n\r\n    pFont.\r\n    uId.\r\n    pFont.Clone \r\n    pFont.Bold = True\r\nEnd Sub\r\n
+2	complete	interface-names.veb	8	9	Import Library "OLE Automation"\r\n\r\nSub Main()\r\n    Dim pFont As IFont\r\n    Dim uId As GUID\r\n\r\n    pFont.\r\n    uId.\r\n    pFont.Clone \r\n    pFont.Bold = True\r\nEnd Sub\r\n
+3	parameters	interface-names.veb	9	17	Import Library "OLE Automation"\r\n\r\nSub Main()\r\n    Dim pFont As IFont\r\n    Dim uId As GUID\r\n\r\n    pFont.\r\n    uId.\r\n    pFont.Clone \r\n    pFont.Bold = True\r\nEnd Sub\r\n
+4	describe	interface-names.veb	10	13	Import Library "OLE Automation"\r\n\r\nSub Main()\r\n    Dim pFont As IFont\r\n    Dim uId As GUID\r\n\r\n    pFont.\r\n    uId.\r\n    pFont.Clone \r\n    pFont.Bold = True\r\nEnd Sub\r\n
+--- output
+1	ok	11	14	procedure	AddRefHfont	property	Bold	property	Charset	procedure	Clone	property	hFont	procedure	IsEqual	property	Italic	property	Name	procedure	ReleaseHfont	procedure	SetRatio	property	Size	property	Strikethrough	property	Underline	property	Weight
+2	ok	9	4	variable	Data1	variable	Data2	variable	Data3	variable	Data4
+3	ok	0	Clone(ppfont)
+4	ok	Bold()

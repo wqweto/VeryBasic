@@ -156,7 +156,8 @@ What is new compared to a `.bas` file:
 - `Import "file.veb"` makes the file's `Public` names visible in the whole program, like a module in a VB6 project. If two files share a name, write `mdFormat.Name`. A name of the program comes before the same name in the standard library.
 - `Import "file.veb" As Tools` makes them visible only through the prefix, and only in the importing file.
 - Paths are relative to the importing file. A file is loaded once, however many times it is imported, and two files may import each other.
-- `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants, the calls themselves go through `IDispatch`. Interfaces without `IDispatch` and UDTs from type libraries are not supported, and `Implements` accepts only classes of the program.
+- `Import Library` references a COM type library by name, path or GUID. With `As Prefix` its names need the prefix. The compiler checks members, arguments and constants. Calls go through `IDispatch`, or for an interface without it, such as `IFont`, through its own table of methods: a failed `HRESULT` becomes an error and the last `[out, retval]` parameter is the result. `IUnknown` holds any object. UDTs of the library can be used as any others, but a method with a UDT passed by value is not supported.
+- Interfaces without `IDispatch` come only from type libraries and the program only uses them: `Implements` accepts only classes of the program. Describing such an interface in the source is left for later, and then with the syntax of twinBASIC.
 - Paths starting with `std\` refer to the standard library inside `veb.exe`.
 
 ### 4.3 Types

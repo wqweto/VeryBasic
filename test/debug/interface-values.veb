@@ -1,0 +1,28 @@
+Option Explicit
+
+Import Library "OLE Automation"
+
+Private Type UcsItem
+    Font As IFont
+    Id As GUID
+End Type
+
+Public Sub Main()
+    Dim oFont As New StdFont
+    Dim pFont As IFont
+    Dim pUnknown As IUnknown
+    Dim uItem As UcsItem
+    Dim vValue As Variant
+    Dim oObject As Object
+
+    Set pFont = oFont
+    Set pUnknown = pFont
+    Set uItem.Font = pFont
+    uItem.Id.Data1 = 5
+    uItem.Id.Data4(1) = 7
+    Set vValue = pFont
+    Set oObject = pFont
+    pFont.Name = "Arial"
+    pFont.Size = 12
+    Console.WriteLine pFont.Name
+End Sub

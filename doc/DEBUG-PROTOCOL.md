@@ -42,13 +42,13 @@ The debugger sends one command at a time. The host answers every command except 
 | 1 | Patch | See below | Stopped |
 | 2 | Start | Procedure. It stops at the first statement | Stopped, Ended |
 | 3 | Resume | Mode: 0 run, 1 step into, 2 step over, 3 step out, 4 go on to the handler of the error and stop at its first statement | Stopped, Ended |
-| 4 | SetBreakpoints | List of (type number, Type), List of (procedure, statement, id, hits, condition as Evaluator, log as Evaluator). Replaces all earlier ones | |
+| 4 | SetBreakpoints | News, List of (procedure, statement, id, hits, condition as Evaluator, log as Evaluator). Replaces all earlier ones | |
 | 5 | SetStatement | Statement of the current call that runs next | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
-| 8 | Evaluate | Depth of the call, procedure number, List of (type number, Type), Procedure, List of slots, type | Evaluated, Ended |
+| 8 | Evaluate | Depth of the call, procedure number, News, Procedure, List of slots, type | Evaluated, Ended |
 | 9 | Quit | | |
-| 10 | SetWatches | List of (type number, Type), List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
+| 10 | SetWatches | News, List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
 | 11 | SetIgnored | 1 to ignore every error that is handled, List of error numbers | |
 | 12 | GetVariables | Depth of the call, or -1 for the module variables | Items, one for each slot or module variable |
 | 13 | ListItems | Type, address and in place of an item, number of the first one inside it. -1 stands for the item itself | Items, at most 100 |
@@ -70,6 +70,8 @@ Reasons: 0 none, the program did not run, 1 ended, 2 run-time error, 3 the proce
 After a run-time error the call is back at the start of the failing statement, so **Resume** runs it again. The program stops before any `On Error` of it sees the error, unless the error is ignored. An error that nothing handles always stops it.
 
 **Changes** has an item for each watched variable that is different since the last stop: id, 1 if the variable is gone, old value as Text, new value as Text, and procedure and position of the statement that did it. **Lost values** is the number of values that a patch could not convert to their new type. They are empty now.
+
+**News** is what the program does not have yet and the rest of the message can use: List of (type number, Type), List of (procedure number, Procedure). The second list has the methods of interfaces without `IDispatch` that are used for the first time in an expression of the debugger, otherwise it is empty.
 
 ### Stops in calls from outside
 
@@ -113,6 +115,7 @@ Types of the program are numbered from 64, smaller numbers are the built-in ones
 | Interfaces | List of the types that a class implements. Target of its methods is the procedure they stand for |
 | `Class_Initialize`, `Class_Terminate` | Two procedure numbers or 0 |
 | Class id, interface id | Two Texts, GUIDs of a type from a type library or empty |
+| Direct | Long, 1 for an interface without `IDispatch` |
 
 **Fields of a class** keep their place while the program runs. A new field goes to an extra block of memory that existing objects get, one block for each edit; level is the number of the block and 0 stands for the object itself. A field with a new type is a new field too, and source is the number of the field whose value it takes over.
 
@@ -123,7 +126,7 @@ Types of the program are numbered from 64, smaller numbers are the built-in ones
 Brings in the program at the start and every edit after that. All parts are applied together while the program is stopped, in this order:
 
 1. **Resource file:** Text, the full path of the file in `App.ResFile`, or empty.
-2. **New and changed types:** List of (number, Type).
+2. **New and changed types:** News.
 3. **New module variables:** List of (type, number of an old variable or -1). They get the next free numbers. The value of the old one is converted; if that is not possible the new one stays empty.
 4. **Versions to keep:** List of (procedure, new number). Its running calls now belong to the new number.
 5. **New code:** List of (number, Procedure).

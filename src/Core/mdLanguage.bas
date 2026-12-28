@@ -762,7 +762,9 @@ Public Sub ListTypeMembers(ByVal eType As UcsDataTypeEnum)
     Select Case GetKind(eType)
     Case ucsKndRecord
         For lIdx = 1 To g_uOutput.Types(eType).FieldCount
-            pvAddName "variable", g_uOutput.Types(eType).Fields(lIdx).Name
+            If Left$(g_uOutput.Types(eType).Fields(lIdx).Name, Len(STR_PADDING)) <> STR_PADDING Then
+                pvAddName "variable", g_uOutput.Types(eType).Fields(lIdx).Name
+            End If
         Next
     Case ucsKndClass
         eOuter = eType

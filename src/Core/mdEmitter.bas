@@ -25,6 +25,7 @@ Private Type UcsCopyType
     Node                As Long
     IsAnsi              As Boolean
     DataType            As UcsDataTypeEnum
+    SourceType          As UcsDataTypeEnum
 End Type
 
 '--- an argument that is calculated after the others. Position is its place on the stack
@@ -324,7 +325,7 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Case ucsNodNew
         Emit ucsOpcNewObject, eType, 1
     Case ucsNodTypeOf
-        EmitExpression lLeft, ucsTypObj
+        pvEmitObject lLeft
         Emit ucsOpcTypeOf, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
     Case ucsNodAddressOf
         pvEmitProcedureAddress lNode, lLeft
@@ -400,8 +401,8 @@ Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight 
 
     eOperator = g_uTree.Nodes(lNode).Operator
     If eOperator = ucsOprIs Then
-        EmitExpression lLeft, ucsTypObj
-        EmitExpression lRight, ucsTypObj
+        pvEmitObject lLeft
+        pvEmitObject lRight
         Emit ucsOpcIsSame, , -1
         Exit Sub
     ElseIf eOperator = ucsOprLike Then
@@ -492,6 +493,31 @@ Private Sub pvEmitProcedureAddress(ByVal lNode As Long, ByVal lPath As Long)
     Emit ucsOpcMethodAddress, g_uTree.Nodes(lNode).Index
 End Sub
 
+'--- an object with any of its interfaces
+Private Sub pvEmitObject(ByVal lNode As Long)
+    If g_uTree.Nodes(lNode).DataType = ucsTypVar Then
+        '--- see ConvertOperand
+        EmitExpression lNode, ucsTypVar
+        Emit ucsOpcConvObj, ucsTypObj
+    Else
+        EmitExpression lNode, IIf(IsDirectType(g_uOutput.Types, g_uTree.Nodes(lNode).DataType), g_uTree.Nodes(lNode).DataType, ucsTypObj)
+    End If
+End Sub
+
+'--- the value of a Set to a Variant, an error if it is not an object
+Public Sub EmitObjectVariant(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    eType = g_uTree.Nodes(lNode).DataType
+    If eType = ucsTypVar Then
+        EmitExpression lNode, ucsTypVar
+        Emit ucsOpcConvVar, ucsTypVar
+    Else
+        pvEmitObject lNode
+        EmitConversion IIf(IsDirectType(g_uOutput.Types, eType), eType, ucsTypObj), ucsTypVar
+    End If
+End Sub
+
 Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum)
     Dim eFromSlot       As UcsDataTypeEnum
     Dim eToSlot         As UcsDataTypeEnum
@@ -500,11 +526,15 @@ Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTy
     eToSlot = GetSlot(eTo)
     If eFrom = eTo Or eToSlot = ucsTypRec Then
         Exit Sub
+    ElseIf eFromSlot = ucsTypVar And IsDirectType(g_uOutput.Types, eTo) Then
+        '--- see ConvertOperand
+        Emit ucsOpcConvObj, eTo
+        Exit Sub
     ElseIf eFromSlot <> eToSlot Then
         '--- the operand tells the elements of an array
-        Emit ucsOpcConvBool + eToSlot, IIf(eFromSlot = ucsTypArr, eFrom, eFromSlot)
+        Emit ucsOpcConvBool + eToSlot, IIf(eFromSlot = ucsTypArr Or IsDirectType(g_uOutput.Types, eFrom), eFrom, eFromSlot)
     End If
-    If eToSlot = ucsTypObj And eTo >= LNG_TYPE_FIRST Then
+    If eToSlot = ucsTypObj And (eTo >= LNG_TYPE_FIRST Or IsDirectType(g_uOutput.Types, eFrom)) Then
         Emit ucsOpcCastObject, eTo
     ElseIf eToSlot = ucsTypArr And eFromSlot = ucsTypVar Then
         Emit ucsOpcCastArray, eTo
@@ -900,8 +930,7 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
     Case ucsAccLate, ucsAccLateIndex
         lParams = pvEmitLateArguments(lTarget)
         If eKind = ucsMbrSet Then
-            EmitExpression lExpr, ucsTypObj
-            EmitConversion ucsTypObj, ucsTypVar
+            EmitObjectVariant lExpr
         Else
             EmitExpression lExpr, ucsTypVar
         End If
@@ -1242,6 +1271,10 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     eArg = g_uTree.Nodes(lArg).DataType
     If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
         pvEmitDefault lParam
+        If GetSlot(eType) = ucsTypRec Then
+            '--- a method of a type library gets no address
+            Exit Sub
+        End If
     ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgAny) <> 0 Then
         pvEmitAnyArgument lArg, (g_uTree.Nodes(lParam).Flags And ucsFlgAnsi) <> 0
         Exit Sub
@@ -1257,7 +1290,7 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     ElseIf pvIsInPlace(lArg) And eType <> ucsTypVar Then
         Emit ucsOpcPushLocalRef, pvEmitView(lArg), 1
         Exit Sub
-    ElseIf IsPassedByRef(lArg) And eType = ucsTypVar And eArg <> ucsTypVar And GetSlot(eArg) <> ucsTypRec And Not pvIsInPlace(lArg) Then
+    ElseIf IsPassedByRef(lArg) And eType = ucsTypVar And eArg <> ucsTypVar And GetSlot(eArg) <> ucsTypRec And Not pvIsInPlace(lArg) And Not IsDirectType(g_uOutput.Types, eArg) Then
         EmitAddress lArg
         Emit ucsOpcRefToVar, eArg
         lSlot = pvAddTemp(eType, Release:=False)
@@ -1286,6 +1319,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         pvAddCopy lSlot, lArg
     ElseIf GetSlot(eArg) = ucsTypObj And GetSlot(eType) = ucsTypObj And IsPassedByRef(lArg) Then
         pvAddCopy lSlot, lArg
+        If IsDirectType(g_uOutput.Types, eType) Then
+            m_aCopies(m_lCopies).SourceType = eType
+        End If
     ElseIf eArg = ucsTypVar And eType <> ucsTypVar And (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) = 0 And IsPassedByRef(lArg) Then
         pvAddCopy lSlot, lArg
         m_aCopies(m_lCopies).DataType = eType
@@ -1385,6 +1421,7 @@ Private Sub pvAddCopy(ByVal lSlot As Long, ByVal lNode As Long)
     m_aCopies(m_lCopies).Node = lNode
     m_aCopies(m_lCopies).IsAnsi = False
     m_aCopies(m_lCopies).DataType = ucsTypNone
+    m_aCopies(m_lCopies).SourceType = ucsTypObj
 End Sub
 
 '--- a function of a DLL can put an object in the variable, and gives another of its interfaces
@@ -1416,7 +1453,7 @@ Private Sub pvEmitCopies(ByVal lFirst As Long)
             EmitConversion lCopy.DataType, ucsTypVar
             EmitStore lCopy.Node
         ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypObj Then
-            EmitConversion ucsTypObj, GetValueType(lCopy.Node)
+            EmitConversion lCopy.SourceType, GetValueType(lCopy.Node)
             EmitStore lCopy.Node
         ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypRec Then
             pvEmitRecord lCopy.Node
@@ -1534,7 +1571,7 @@ End Sub
 Private Sub pvEmitVariantRef(ByVal lNode As Long)
     Dim lCount          As Long
 
-    If IsPassedByRef(lNode) And GetSlot(g_uTree.Nodes(lNode).DataType) <> ucsTypRec And Not pvIsInPlace(lNode) Then
+    If IsPassedByRef(lNode) And GetSlot(g_uTree.Nodes(lNode).DataType) <> ucsTypRec And Not pvIsInPlace(lNode) And Not IsDirectType(g_uOutput.Types, g_uTree.Nodes(lNode).DataType) Then
         EmitAddress lNode
         Emit ucsOpcRefToVar, g_uTree.Nodes(lNode).DataType
     ElseIf g_uTree.Nodes(lNode).Access = ucsAccLateIndex Then

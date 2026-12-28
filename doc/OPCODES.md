@@ -137,7 +137,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 231 | PushSpecial |  | value |  | Var | 0 Empty, 1 Null, 2 missing argument |
 | 232 | NewObject |  | type |  | Obj | Creates an object |
 | 233 | EnsureObject |  | type | Ref | Ref | Creates an object if the variable at the address has none |
-| 234 | CastObject |  | type | Obj | Obj | Error 13 if the object has another class |
+| 234 | CastObject |  | type | Obj | Obj | Error 13 if the object has another class. Obj stands for IDispatch |
 | 235 | IsSame |  |  | Obj,Obj | Bool | Is |
 | 236 | TypeOf |  | type | Obj | Bool | TypeOf |
 | 237 | CallMethod |  | proc | `*` | `*` | Calls a method of a class; error 91 if there is no object |
@@ -209,4 +209,4 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 244 | CompareText |  |  | Str,Str | Long | Compares ignoring case; -1, 0 or 1 |
 | 245 | LateRef |  | const | `*` | Var | LateIndex that gives a Variant that refers to the element, if there is one |
 | 246 | VarAddress |  | slot |  | Ref | Address of what a Variant in a local variable refers to, or of the variable itself |
-| 1D0 | Conv | Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure |
+| 1D0 | Conv | Bool Byte Int Long Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure. ConvVar Var and ConvObj Obj need a Variant with an object that can be without IDispatch, ConvObj with an interface without IDispatch gets it from a Variant |

@@ -81,7 +81,6 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_DISPATCH              As String = "Disp"
 Private Const LNG_MAX_BASES             As Long = 5
 
 Private Type UcsTypeDataType
@@ -111,9 +110,13 @@ Private m_aTypeNames()              As Long
 Private m_aLocalNames()             As Long
 Private m_aLinked()                 As Long
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
+'--- the start of the names of fields that only take space
+Public Const STR_PADDING                As String = "(padding) "
 
 Private m_lLinked                   As Long
 Private m_aTypeData()               As UcsTypeDataType
+Private m_aLibraryMethods()         As Long
+Private m_lLibraryMethods           As Long
 
 '=========================================================================
 ' Error management
@@ -355,6 +358,8 @@ Public Sub InitNames()
     ReDim m_aLocalNames(1 To GetNameCount() + 256) As Long
     ReDim m_aLinked(1 To 64) As Long
     m_lLinked = 0
+    ReDim m_aLibraryMethods(1 To 16) As Long
+    m_lLibraryMethods = 0
 End Sub
 
 Public Sub LinkLocal(ByVal lSymbol As Long)
@@ -675,7 +680,169 @@ Public Function GetExternalType(sName As String) As UcsDataTypeEnum
         GetLibraryType lType, uType
         g_uOutput.Types(GetExternalType).ClassId = uType.ClassId
         g_uOutput.Types(GetExternalType).InterfaceId = uType.InterfaceId
+        g_uOutput.Types(GetExternalType).IsDirect = uType.IsDirect
     End If
+End Function
+
+'--- a UDT of a type library, ucsTypNone if it has something that cannot be used. File is the same for all of them, so
+'--- that the debugger finds them after an edit
+Public Function GetLibraryRecord(sName As String) As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim lType           As Long
+    Dim uField          As UcsLibraryParam
+    Dim bKnown          As Boolean
+
+    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
+        If g_uOutput.Types(lIdx).Kind = ucsKndRecord And g_uOutput.Types(lIdx).Name = sName Then
+            GetLibraryRecord = lIdx
+            If g_uOutput.Types(lIdx).FieldCount = 0 Then
+                GetLibraryRecord = ucsTypNone
+            End If
+            Exit Function
+        End If
+    Next
+    GetLibraryRecord = AddType(ucsKndRecord, sName)
+    g_uOutput.Types(GetLibraryRecord).Path = sName
+    g_uOutput.Types(GetLibraryRecord).File = 1
+    m_aTypeData(GetLibraryRecord).State = ucsStaDone
+    lType = FindTypeByName(sName)
+    bKnown = (lType <> 0)
+    lIdx = 1
+    Do While bKnown
+        If Not GetLibraryField(lType, lIdx, uField) Then
+            Exit Do
+        End If
+        bKnown = pvPadRecord(GetLibraryRecord, uField.Offset)
+        If bKnown Then
+            bKnown = pvAddLibraryField(GetLibraryRecord, uField)
+        End If
+        lIdx = lIdx + 1
+    Loop
+    If bKnown Then
+        bKnown = pvPadRecord(GetLibraryRecord, GetLibrarySize(lType))
+        bKnown = (bKnown And g_uOutput.Types(GetLibraryRecord).Size = GetLibrarySize(lType))
+    End If
+    If Not bKnown Or g_uOutput.Types(GetLibraryRecord).FieldCount = 0 Then
+        g_uOutput.Types(GetLibraryRecord).FieldCount = 0
+        GetLibraryRecord = ucsTypNone
+    End If
+End Function
+
+Private Function pvAddLibraryField(ByVal eType As UcsDataTypeEnum, uField As UcsLibraryParam) As Boolean
+    Dim eField          As UcsDataTypeEnum
+    Dim lField          As Long
+
+    eField = GetLibraryParamType(uField)
+    If eField <> ucsTypNone Then
+        lField = AddField(eType, InternName(uField.Name), uField.Name, eField, True, False)
+        CalcLayout g_uOutput.Types, eType
+        pvAddLibraryField = (g_uOutput.Types(eType).Fields(lField).Offset = uField.Offset)
+    End If
+End Function
+
+'--- C aligns some fields to 8 bytes. False if the UDT is larger already, as with a union
+Private Function pvPadRecord(ByVal eType As UcsDataTypeEnum, ByVal lSize As Long) As Boolean
+    Dim lCount          As Long
+
+    CalcLayout g_uOutput.Types, eType
+    lCount = lSize - g_uOutput.Types(eType).Size
+    If lCount >= 4 Then
+        AddField eType, 0, STR_PADDING & g_uOutput.Types(eType).FieldCount, ucsTypLong, True, False
+        pvPadRecord = pvPadRecord(eType, lSize)
+    Else
+        '--- fewer bytes are for the alignment of the next field
+        pvPadRecord = (lCount > -4)
+    End If
+End Function
+
+'--- the type of the program for a parameter, a result or a field from a type library, ucsTypNone if there is none
+Public Function GetLibraryParamType(uParam As UcsLibraryParam) As UcsDataTypeEnum
+    Dim aBounds()       As Long
+
+    GetLibraryParamType = uParam.DataType
+    If Not uParam.IsKnown Then
+        GetLibraryParamType = ucsTypNone
+    ElseIf uParam.DataType = ucsTypRec Then
+        GetLibraryParamType = GetLibraryRecord(uParam.TypeName)
+    ElseIf LenB(uParam.TypeName) <> 0 Then
+        GetLibraryParamType = GetExternalType(uParam.TypeName)
+    End If
+    If GetLibraryParamType <> ucsTypNone And (uParam.Flags And ucsFlgArray) <> 0 Then
+        If uParam.DimCount > 0 Then
+            aBounds = uParam.Bounds
+            GetLibraryParamType = GetArrayType(GetLibraryParamType, aBounds, uParam.DimCount)
+        Else
+            GetLibraryParamType = GetDynamicArray(GetLibraryParamType)
+        End If
+    End If
+End Function
+
+'--- a method that is called through the table of its interface becomes a Declare without a place in the source. The
+'--- object is its first parameter. The result is the node, 0 if something in the method cannot be used
+Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsLibraryMember) As Long
+    Dim lName           As Long
+    Dim lIdx            As Long
+    Dim eResult         As UcsDataTypeEnum
+    Dim lParam          As Long
+    Dim lLast           As Long
+    Dim eParam          As UcsDataTypeEnum
+
+    lName = InternName(g_uOutput.Types(eType).Name & "." & uMember.Name & IIf(uMember.Kind = ucsMbrGet, " [Get]", IIf(uMember.Kind = ucsMbrLet, " [Let]", IIf(uMember.Kind = ucsMbrSet, " [Set]", vbNullString))))
+    For lIdx = 1 To m_lLibraryMethods
+        If g_uTree.Nodes(m_aLibraryMethods(lIdx)).NameId = lName Then
+            GetLibraryMethod = m_aLibraryMethods(lIdx)
+            Exit Function
+        End If
+    Next
+    eResult = GetLibraryParamType(uMember.Params(UBound(uMember.Params)))
+    If eResult = ucsTypNone And uMember.DataType <> ucsTypNone Then
+        Exit Function
+    End If
+    GetLibraryMethod = AddNode(ucsNodDeclare, 0)
+    g_uTree.Nodes(GetLibraryMethod).NameId = lName
+    g_uTree.Nodes(GetLibraryMethod).DataType = eResult
+    g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.HasStatus, "MH", "M") & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.Offset
+    lLast = AddNode(ucsNodParameter, 0)
+    g_uTree.Nodes(lLast).DataType = eType
+    g_uTree.Nodes(lLast).Flags = ucsFlgByVal
+    g_uTree.Nodes(GetLibraryMethod).FirstChild = lLast
+    For lIdx = 0 To UBound(uMember.Params) - 1
+        eParam = GetLibraryParamType(uMember.Params(lIdx))
+        If eParam = ucsTypNone Then
+            GetLibraryMethod = 0
+            Exit Function
+        End If
+        lParam = AddNode(ucsNodParameter, 0)
+        g_uTree.Nodes(lParam).NameId = InternName(uMember.Params(lIdx).Name)
+        g_uTree.Nodes(lParam).DataType = eParam
+        g_uTree.Nodes(lParam).Flags = uMember.Params(lIdx).Flags And Not ucsFlgArray
+        g_uTree.Nodes(lParam).Value = uMember.Params(lIdx).Value
+        g_uTree.Nodes(lLast).NextNode = lParam
+        lLast = lParam
+    Next
+    AllocProcedure GetLibraryMethod
+    m_lLibraryMethods = m_lLibraryMethods + 1
+    If m_lLibraryMethods > UBound(m_aLibraryMethods) Then
+        ReDim Preserve m_aLibraryMethods(1 To 2 * m_lLibraryMethods) As Long
+    End If
+    m_aLibraryMethods(m_lLibraryMethods) = GetLibraryMethod
+End Function
+
+'--- the nodes of those that are used, 0 after the last one
+Public Function GetUsedMethod(ByVal lIndex As Long) As Long
+    If lIndex <= m_lLibraryMethods Then
+        GetUsedMethod = m_aLibraryMethods(lIndex)
+    End If
+End Function
+
+'--- a place for its code, the node keeps the number
+Public Function AllocProcedure(ByVal lNode As Long) As Long
+    If g_uOutput.ProcedureCount = UBound(g_uOutput.Procedures) Then
+        ReDim Preserve g_uOutput.Procedures(1 To 2 * g_uOutput.ProcedureCount) As UcsProcedure
+    End If
+    g_uOutput.ProcedureCount = g_uOutput.ProcedureCount + 1
+    AllocProcedure = g_uOutput.ProcedureCount
+    g_uTree.Nodes(lNode).Index = AllocProcedure
 End Function
 
 '--- the type of the program for one from a type library
@@ -689,12 +856,12 @@ Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Lon
         GetLibraryType lType, uType
         If uType.IsObject Then
             pvResolveLibraryType = GetExternalType(uType.Name)
-        ElseIf uType.DataType <> ucsTypNone Then
-            pvResolveLibraryType = uType.DataType
-        ElseIf FindLibraryType(lLibrary, sName & STR_DISPATCH) <> 0 Then
-            '--- IPicture and IFont, every object with them has the other one too
-            pvResolveLibraryType = pvResolveLibraryType(lNode, lLibrary, sName & STR_DISPATCH)
+        ElseIf uType.IsRecord Then
+            pvResolveLibraryType = GetLibraryRecord(uType.Name)
         Else
+            pvResolveLibraryType = uType.DataType
+        End If
+        If pvResolveLibraryType = ucsTypNone Then
             ReportError ucsErrNotSupported, lNode, Param:=uType.Name
         End If
     End If
@@ -815,7 +982,9 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             If lPrefix <> 0 Then
                 lLibrary = FindTypeLibrary(GetNameText(lPrefix))
             End If
-            If InStr(" iunknown idispatch ", " " & LCase$(GetNodeName(lNode)) & " ") <> 0 Then
+            If LCase$(GetNodeName(lNode)) = "iunknown" Then
+                ResolveType = GetExternalType(STR_IUNKNOWN)
+            ElseIf LCase$(GetNodeName(lNode)) = "idispatch" Then
                 ResolveType = ucsTypObj
             ElseIf lPrefix = 0 Or lLibrary <> 0 Then
                 ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))

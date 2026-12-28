@@ -1,0 +1,11 @@
+Import Library "OLE Automation"
+
+Sub Main()
+    Dim pFont As IFont
+    Dim uId As GUID
+
+    pFont.
+    uId.
+    pFont.Clone 
+    pFont.Bold = True
+End Sub

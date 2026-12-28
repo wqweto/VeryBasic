@@ -481,6 +481,12 @@ Private Sub pvCompileProgram()
         g_lUnit = lUnit
         pvCompileItems g_aUnits(lUnit).Root, lMain
     Next
+    g_lUnit = 1
+    lUnit = 1
+    Do While GetUsedMethod(lUnit) <> 0
+        pvCompileMethod GetUsedMethod(lUnit)
+        lUnit = lUnit + 1
+    Loop
     pvMarkErrors
 End Sub
 
@@ -869,12 +875,7 @@ Private Function pvAddProcedure(ByVal lNode As Long, ByVal eKind As UcsMemberEnu
     Dim lProcedure      As Long
     Dim sName           As String
 
-    If g_uOutput.ProcedureCount = UBound(g_uOutput.Procedures) Then
-        ReDim Preserve g_uOutput.Procedures(1 To 2 * g_uOutput.ProcedureCount) As UcsProcedure
-    End If
-    g_uOutput.ProcedureCount = g_uOutput.ProcedureCount + 1
-    lProcedure = g_uOutput.ProcedureCount
-    g_uTree.Nodes(lNode).Index = lProcedure
+    lProcedure = AllocProcedure(lNode)
     pvAddProcedure = lProcedure
     If g_eClass <> ucsTypNone And g_uTree.Nodes(lNode).Kind <> ucsNodDeclare Then
         sName = GetNodeName(lNode)
@@ -1898,6 +1899,38 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
     g_bModuleScope = True
 End Sub
 
+'--- of an interface without IDispatch, see GetLibraryMethod. It has no lines, so errors are at the place of the call
+Private Sub pvCompileMethod(ByVal lNode As Long)
+    Dim lChild          As Long
+    Dim sKinds          As String
+    Dim eType           As UcsDataTypeEnum
+
+    g_bFailed = False
+    eType = g_uTree.Nodes(lNode).DataType
+    StartCode GetNodeName(lNode)
+    g_uProc.File = 1
+    g_uProc.IsLibrary = True
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0
+        AddLocal vbNullString, g_uTree.Nodes(lChild).DataType, IsByRef:=((g_uTree.Nodes(lChild).Flags And ucsFlgByVal) = 0)
+        g_uProc.ParamCount = g_uProc.ParamCount + 1
+        sKinds = sKinds & Replace(pvGetNativeKind(lChild, 0), "J", "L")
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    If eType = ucsTypNone Then
+        sKinds = sKinds & "-"
+    Else
+        sKinds = sKinds & GetNativeKind(GetSlot(eType))
+        g_uProc.ResultSlot = AddLocal(vbNullString, eType)
+    End If
+    StartStatement 1
+    g_uProc.Statements(1).Line = 0
+    EmitNativeCall Split(g_uTree.Nodes(lNode).Value, "|")(0) & "|" & sKinds & "|" & GetNodeName(lNode) & "|" & Split(g_uTree.Nodes(lNode).Value, "|")(1)
+    Emit ucsOpcRet
+    FinishCode
+    g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
+End Sub
+
 '--- the letters are explained in mdNative
 Private Function pvGetNativeKind(ByVal lParam As Long, ByVal eDeclare As UcsNodeFlagEnum) As String
     Dim eFlags          As UcsNodeFlagEnum
@@ -2019,6 +2052,10 @@ Private Function pvFindScopeType(ByVal eType As UcsDataTypeEnum) As UcsDataTypeE
         End If
     Case Else
         pvFindScopeType = ucsTypNone
+        If FindTypeByName(m_uScope.Types(eType).Name) <> 0 Then
+            pvFindScopeType = GetLibraryRecord(m_uScope.Types(eType).Name)
+            Exit Function
+        End If
         For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
             If g_uOutput.Types(lIdx).Kind = m_uScope.Types(eType).Kind And StrComp(g_uOutput.Types(lIdx).Path, m_uScope.Types(eType).Path, vbTextCompare) = 0 Then
                 If StrComp(g_uOutput.Files(g_uOutput.Types(lIdx).File), m_uScope.Files(m_uScope.Types(eType).File), vbTextCompare) = 0 Then
@@ -2406,8 +2443,7 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
                 If CheckConversion(lExpr, eType) Then
                     If eType = ucsTypVar And HasAddress(lTarget) Then
                         '--- only an object can be stored
-                        EmitExpression lExpr, ucsTypObj
-                        EmitConversion ucsTypObj, ucsTypVar
+                        EmitObjectVariant lExpr
                         EmitStore lTarget
                     Else
                         EmitAssign lTarget, lExpr, ucsMbrSet
@@ -3237,8 +3273,7 @@ End Sub
 Private Sub pvReturnVariant(ByVal lTarget As Long, ByVal lExpr As Long)
     If BindExpression(lTarget, ucsBndLet) And BindExpression(lExpr) Then
         If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or GetSlot(g_uTree.Nodes(lExpr).DataType) = ucsTypObj Then
-            EmitExpression lExpr, ucsTypObj
-            EmitConversion ucsTypObj, ucsTypVar
+            EmitObjectVariant lExpr
             EmitStore lTarget
         ElseIf CheckConversion(lExpr, ucsTypVar) Then
             EmitExpression lExpr, ucsTypVar

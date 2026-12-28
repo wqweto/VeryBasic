@@ -84,7 +84,7 @@ End Type
 '--- of each dimension, none for a dynamic array. ClassId and InterfaceId are for objects from a type library. A
 '--- WithEvents variable has a type of its own with the procedures for its events, ElementType is what it was declared.
 '--- Interfaces has the types that a class implements, BaseField is the field that Attribute VB_Base names. IsExposed
-'--- and IsNotCreatable are for the classes of a DLL
+'--- and IsNotCreatable are for the classes of a DLL. IsDirect is set for an interface without IDispatch
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -111,6 +111,7 @@ Public Type UcsTypeInfo
     Terminate           As Long
     ClassId             As String
     InterfaceId         As String
+    IsDirect            As Boolean
 End Type
 
 '--- slots are numbered from 0: parameters, then the result of a function, then other locals

@@ -1,0 +1,24 @@
+args: check interface-errors.veb
+vb6: no
+exit: 1
+--- error
+interface-errors.veb(7,16): error 1031: Type mismatch, 'class of the program' expected
+interface-errors.veb(13,22): error 1031: Type mismatch, 'class' expected
+interface-errors.veb(20,11): error 1032: There is no member 'Nothing1'
+interface-errors.veb(21,11): error 1014: Wrong number of arguments for 'Clone'
+interface-errors.veb(22,11): error 1014: Wrong number of arguments for 'Clone'
+interface-errors.veb(23,11): error 1039: 'hFont' cannot be assigned
+interface-errors.veb(24,19): error 1018: 'Clone' does not return a value
+interface-errors.veb(25,18): error 1031: Type mismatch, 'String' expected
+interface-errors.veb(26,14): error 1032: There is no member 'QueryInterface'
+interface-errors.veb(27,11): error 1032: There is no member 'width'
+interface-errors.veb(28,13): error 1031: Type mismatch, 'UIAutomationClient.tagRECT' expected
+interface-errors.veb(29,9): error 1031: Type mismatch, 'Object' expected
+interface-errors.veb(30,5): error 1032: There is no member 'Item'
+interface-errors.veb(31,13): error 1032: There is no member 'Item'
+interface-errors.veb(32,34): error 1030: There is no parameter 'cyOther'
+interface-errors.veb(33,25): error 1031: Type mismatch, 'String' expected
+interface-errors.veb(34,32): error 1007: 'ElementFromPoint' is not supported yet
+interface-errors.veb(35,32): error 1007: 'RectToVariant' is not supported yet
+interface-errors.veb(36,15): error 1015: ByRef argument type mismatch, 'UIAutomationClient.tagRECT' expected
+interface-errors.veb(37,11): error 1032: There is no member 'QueryInterface'

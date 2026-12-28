@@ -1253,7 +1253,10 @@ Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Lon
     Dim lIdx            As Long
     Dim bNamed          As Boolean
 
-    If Not pvBindLate(lNode, lCallee, eAccess) Then
+    If uMember.IsDirect Then
+        pvFinishLibraryMember = pvFinishDirectMember(lNode, lCallee, eAccess, uMember, eMode)
+        Exit Function
+    ElseIf Not pvBindLate(lNode, lCallee, eAccess) Then
         Exit Function
     End If
     pvFinishLibraryMember = True
@@ -1293,6 +1296,45 @@ Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Lon
         Else
             g_uTree.Nodes(lNode).DataType = uMember.DataType
         End If
+    End If
+End Function
+
+'--- a call like that of a Declare, with the object before the arguments
+Private Function pvFinishDirectMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum, uMember As UcsLibraryMember, ByVal eMode As UcsBindEnum) As Boolean
+    Dim lMethod         As Long
+    Dim lBase           As Long
+
+    If lNode = lCallee Then
+        lCallee = WrapNode(lNode, ucsNodCall)
+    End If
+    lBase = lCallee
+    If eAccess = ucsAccLateIndex Then
+        '--- the default member of the object
+        lBase = WrapNode(lCallee, ucsNodMember)
+    Else
+        lBase = g_uTree.Nodes(lCallee).FirstChild
+    End If
+    lMethod = GetLibraryMethod(g_uTree.Nodes(lBase).DataType, uMember)
+    If lMethod = 0 Then
+        ReportError ucsErrNotSupported, lCallee, Param:=uMember.Name
+        Exit Function
+    End If
+    g_uTree.Nodes(lCallee).Kind = ucsNodName
+    g_uTree.Nodes(lCallee).NameId = InternName(uMember.Name)
+    g_uTree.Nodes(lCallee).FirstChild = 0
+    pvFinishDirectMember = pvBindArguments(lCallee, g_uTree.Nodes(g_uTree.Nodes(lMethod).FirstChild).NextNode, eMode >= ucsBndLet, True)
+    g_uTree.Nodes(lBase).NextNode = g_uTree.Nodes(lCallee).NextNode
+    g_uTree.Nodes(lCallee).NextNode = lBase
+    g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
+    g_uTree.Nodes(lNode).Symbol = lMethod
+    g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lMethod).DataType
+    g_uTree.Nodes(lNode).Access = ucsAccProcedure
+    g_uTree.Nodes(lNode).Index = g_uTree.Nodes(lMethod).Index
+    If eMode >= ucsBndLet Then
+        g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(GetValueParameter(lMethod)).DataType
+    ElseIf eMode = ucsBndValue And uMember.DataType = ucsTypNone Then
+        ReportError ucsErrNoValue, lNode, Param:=uMember.Name
+        pvFinishDirectMember = False
     End If
 End Function
 
@@ -1884,7 +1926,9 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
                 pvBindArguments = False
                 Exit Function
             End If
-            NoteNode lArg, aParams(lIdx)
+            If g_uTree.Nodes(aParams(lIdx)).Token <> 0 Then
+                NoteNode lArg, aParams(lIdx)
+            End If
             aArgs(lIdx) = g_uTree.Nodes(lArg).FirstChild
         ElseIf bNamed Then
             ReportError ucsErrExpected, lArg, Param:="named argument"

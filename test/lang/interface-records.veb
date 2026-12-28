@@ -1,0 +1,135 @@
+Option Explicit
+
+Import Library "OLE Automation"
+Import Library "{944DE083-8FB8-45CF-BCB7-C477ACB2F897}" As Uia
+
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, uId As GUID) As Long
+Private Declare Function StringFromGUID2 Lib "ole32" (uId As GUID, ByVal lpsz As LongPtr, ByVal cchMax As Long) As Long
+Private Declare Function OffsetRect Lib "user32" (uRect As Any, ByVal X As Long, ByVal Y As Long) As Long
+
+Private Type UcsWindow
+    Title As String
+    Bounds As Uia.tagRECT
+    Id As GUID
+End Type
+
+Public Class CArea
+    Private m_uBounds As Uia.tagRECT
+
+    Public Sub Move(uBounds As Uia.tagRECT)
+        m_uBounds = uBounds
+        m_uBounds.right = m_uBounds.right + 1
+    End Sub
+
+    Friend Function GetBounds() As Uia.tagRECT
+        GetBounds = m_uBounds
+    End Function
+End Class
+
+Private m_oAutomation As Uia.CUIAutomation
+
+'--- user-defined types of a type library
+Public Sub Main()
+    On Error GoTo EH
+    CheckRecords
+    Set m_oAutomation = New Uia.CUIAutomation
+    CheckAutomation
+    CheckElement
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Hex$(Err.Number) & ": " & Err.Description
+    Resume Next
+End Sub
+
+Private Sub CheckRecords()
+    Dim uRect As Uia.tagRECT
+    Dim uCopy As Uia.tagRECT
+    Dim aRects(1 To 3) As Uia.tagRECT
+    Dim uWindow As UcsWindow
+    Dim uId As GUID
+    Dim sText As String
+    Dim oArea As New CArea
+    Dim lSum As Long
+
+    Console.WriteLine LenB(uRect) & " " & LenB(uId) & " " & LBound(uId.Data4) & " " & UBound(uId.Data4)
+    CLSIDFromString StrPtr("{00020400-1234-5678-C0A0-0000000000F6}"), uId
+    Console.WriteLine Hex$(uId.Data1) & " " & Hex$(uId.Data2) & " " & Hex$(uId.Data3) & " " & uId.Data4(0) & " " & uId.Data4(7)
+    uWindow.Id = uId
+    uWindow.Id.Data4(7) = 255
+    sText = Space$(39)
+    StringFromGUID2 uWindow.Id, StrPtr(sText), Len(sText)
+    Console.WriteLine Left$(sText, 38) & " " & uId.Data4(7)
+    uRect.right = 100
+    uRect.bottom = 50
+    OffsetRect uRect, 5, 6
+    uCopy = uRect
+    uRect.left = 0
+    aRects(2) = uCopy
+    With aRects(2)
+        .top = .top + 1
+        lSum = .left + .top + .right + .bottom
+    End With
+    Console.WriteLine uRect.left & " " & uCopy.left & " " & aRects(2).top & " " & aRects(3).top & " " & lSum
+    uWindow.Bounds = aRects(2)
+    OffsetRect ByVal VarPtr(uWindow.Bounds), 10, 10
+    Console.WriteLine uWindow.Bounds.left & " " & uWindow.Bounds.right
+    oArea.Move uWindow.Bounds
+    Console.WriteLine oArea.GetBounds().right & " " & uWindow.Bounds.right
+End Sub
+
+'--- records and arrays as arguments and results of methods
+Private Sub CheckAutomation()
+    Dim pCondition As Uia.IUIAutomationCondition
+    Dim pProperty As Uia.IUIAutomationPropertyCondition
+    Dim pNot As Uia.IUIAutomationNotCondition
+    Dim uRect As Uia.tagRECT
+    Dim aNumbers(0 To 2) As Long
+    Dim vValue As Variant
+    Dim aItems() As Long
+
+    uRect = m_oAutomation.VariantToRect(DoublesOf(1, 2, 30, 40))
+    Console.WriteLine uRect.left & " " & uRect.top & " " & uRect.right & " " & uRect.bottom
+    Console.WriteLine m_oAutomation.VariantToRect(DoublesOf(5, 6, 7, 8)).bottom
+    aNumbers(0) = 7
+    aNumbers(2) = 9
+    aItems = m_oAutomation.IntNativeArrayToSafeArray(aNumbers(0), 3)
+    Console.WriteLine LBound(aItems) & " " & UBound(aItems) & " " & aItems(0) & " " & aItems(1) & " " & aItems(2)
+    Set pCondition = m_oAutomation.CreatePropertyCondition(Uia.UIA_NamePropertyId, "Some name")
+    Console.WriteLine (TypeOf pCondition Is Uia.IUIAutomationPropertyCondition) & " " & (TypeOf pCondition Is Uia.IUIAutomationNotCondition)
+    Set pProperty = pCondition
+    Console.WriteLine pProperty.propertyId & " " & pProperty.PropertyValue & " " & pProperty.PropertyConditionFlags
+    Set pNot = m_oAutomation.CreateNotCondition(pCondition)
+    Set pProperty = pNot.GetChild
+    Console.WriteLine pProperty.PropertyValue & " " & TypeName(pProperty)
+    Set vValue = pNot
+    Console.WriteLine TypeName(vValue)
+    Set pNot = Nothing
+    Set pNot = vValue
+    Set pProperty = pNot.GetChild
+    Console.WriteLine pProperty.PropertyValue
+    Set pNot = pProperty
+End Sub
+
+Private Function DoublesOf(ParamArray aArgs() As Variant) As Variant
+    Dim aResult() As Double
+    Dim lIdx As Long
+
+    ReDim aResult(0 To UBound(aArgs)) As Double
+    For lIdx = 0 To UBound(aArgs)
+        aResult(lIdx) = aArgs(lIdx)
+    Next
+    DoublesOf = aResult
+End Function
+
+Private Sub CheckElement()
+    Dim pElement As Uia.IUIAutomationElement
+    Dim vValue As Variant
+
+    Set pElement = m_oAutomation.GetRootElement
+    Console.WriteLine pElement.CurrentClassName & " " & (pElement.CurrentBoundingRectangle.right > 100) & " " & pElement.CurrentIsEnabled
+    Console.WriteLine (UBound(pElement.GetRuntimeId) >= 0) & " " & (pElement.FindFirst(Uia.TreeScope_Element, m_oAutomation.CreateFalseCondition) Is Nothing)
+    vValue = pElement.GetCurrentPropertyValue(Uia.UIA_ClassNamePropertyId)
+    Console.WriteLine TypeName(vValue) & " " & vValue
+    Set vValue = pElement
+    Console.WriteLine vValue.CurrentClassName
+End Sub

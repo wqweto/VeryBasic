@@ -1065,7 +1065,7 @@ Private Function pvIsDirectCall(sText As String) As Boolean
     Dim aParts()        As String
 
     aParts = Split(sText, "|")
-    If Not aParts(1) Like "*[VPE]*" Then
+    If Not aParts(1) Like "*[VPE]*" And InStr(aParts(0), "M") = 0 Then
         pvIsDirectCall = (InStr(aParts(0), "A") = 0 Or Not aParts(1) Like "*[TU]*")
     End If
 End Function
@@ -1577,11 +1577,12 @@ Private Function pvConvertOwned(uProgram As UcsProgram, ByVal lPos As Long, ByVa
     sSlot = pvGetPlace(lPlace)
     eSlot = GetSlotType(uProgram.Types, eFrom)
     If eFrom = eTo Then
+        pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(ucsTypObj) & IIf(eTo = ucsTypObj, " && ((I4(" & sSlot & ") = I4(" & sSlot & " + 8)), 1)", vbNullString)
         Exit Function
     ElseIf eTo = ucsTypVar And pvIsNumber(eFrom) Then
         pvAdd pvGetSlotAccess(eFrom) & "(" & sSlot & " + 8) = " & m_aStack(lPlace).Text & ";"
         pvAdd "I4(" & sSlot & ") = " & GetVariantKind(eFrom) & ";"
-    ElseIf eTo = ucsTypVar And (eSlot = ucsTypStr Or eSlot = ucsTypObj) Then
+    ElseIf eTo = ucsTypVar And (eSlot = ucsTypStr Or eSlot = ucsTypObj) And Not IsDirectType(uProgram.Types, eFrom) Then
         pvOwnText lPlace
         pvAdd "I4(" & sSlot & " + 8) = I4(" & sSlot & "); I4(" & sSlot & ") = " & GetVariantKind(eSlot) & ";"
     ElseIf eTo = ucsTypStr And (eFrom = ucsTypLong Or eFrom = ucsTypInt Or eFrom = ucsTypByte) Then
@@ -2453,7 +2454,9 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
     Case ucsOpcCallLate
         sCall = pvGetCollectionCall(CStr(uProgram.Procedures(m_lProcedure).Constants(lOperand)), sPlace)
     Case ucsOpcNewObject, ucsOpcCastObject, ucsOpcEnsureObject
-        If uProgram.Types(lOperand).Name = "Collection" Then
+        If lOperand < LNG_TYPE_FIRST Then
+            '--- an interface without IDispatch
+        ElseIf uProgram.Types(lOperand).Name = "Collection" Then
             sCall = IIf(eOpcode = ucsOpcNewObject, "x_new", IIf(eOpcode = ucsOpcCastObject, "x_cast", "x_ensure")) & "_collection(" & sPlace & ")"
         End If
     Case Else
@@ -2490,7 +2493,11 @@ Private Function pvGetOwnCall(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     eFamily = eOpcode And LNG_OPCODE_FAMILY
     eType = eOpcode And LNG_OPCODE_TYPE
     If eFamily = (ucsOpcConvLong And LNG_OPCODE_FAMILY) Then
-        pvGetOwnCall = "x_conv(" & sPlace & ", " & lOperand & ", " & eType & ")"
+        If lOperand = ucsTypVar And eType = ucsTypVar Then
+            pvGetOwnCall = "x_need_object(" & sPlace & ")"
+        ElseIf Not IsDirectType(uProgram.Types, lOperand) Then
+            pvGetOwnCall = "x_conv(" & sPlace & ", " & IIf(lOperand = eType, ucsTypVar, lOperand) & ", " & eType & ")"
+        End If
         Exit Function
     ElseIf eType = ucsTypVar And eFamily >= (ucsOpcAddLong And LNG_OPCODE_FAMILY) And eFamily <= (ucsOpcGeLong And LNG_OPCODE_FAMILY) Then
         pvGetOwnCall = "x_" & Split(STR_NAMES)((eFamily - (ucsOpcAddLong And LNG_OPCODE_FAMILY)) \ LNG_OPCODE_TYPES) & "_var(" & sPlace & ")"

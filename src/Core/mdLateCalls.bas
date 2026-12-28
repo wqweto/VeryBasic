@@ -60,6 +60,8 @@ Public Const DISPID_NEWENUM                 As Long = -4
 Private Const DISPID_PROPERTYPUT            As Long = -3
 Private Const DISPID_VALUE                  As Long = 0
 '--- HRESULT
+Private Const E_NOTIMPL                     As Long = &H80004001
+Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
 Private Const DISP_E_UNKNOWNNAME            As Long = &H80020006
@@ -69,8 +71,30 @@ Private Const DISP_E_OVERFLOW               As Long = &H8002000A
 Private Const DISP_E_BADINDEX               As Long = &H8002000B
 Private Const DISP_E_BADPARAMCOUNT          As Long = &H8002000E
 Private Const DISP_E_PARAMNOTOPTIONAL       As Long = &H8002000F
+Private Const TYPE_E_TYPEMISMATCH           As Long = &H80028CA0
+Private Const STG_E_FILENOTFOUND            As Long = &H80030002
+Private Const STG_E_PATHNOTFOUND            As Long = &H80030003
+Private Const STG_E_ACCESSDENIED            As Long = &H80030005
+Private Const STG_E_SHAREVIOLATION          As Long = &H80030020
+Private Const STG_E_FILEALREADYEXISTS       As Long = &H80030050
+Private Const STG_E_MEDIUMFULL              As Long = &H80030070
+Private Const REGDB_E_CLASSNOTREG           As Long = &H80040154
+Private Const CO_E_CLASSSTRING              As Long = &H800401F3
+Private Const E_ACCESSDENIED                As Long = &H80070005
+Private Const E_OUTOFMEMORY                 As Long = &H8007000E
+Private Const E_INVALIDARG                  As Long = &H80070057
+Private Const HRESULT_SERVER_UNAVAILABLE    As Long = &H800706BA
+Private Const CO_E_SERVER_EXEC_FAILURE      As Long = &H80080005
+'--- places in the tables of ISupportErrorInfo and IErrorInfo
+Private Const IDX_SUPPORTS_ERROR_INFO       As Long = 3
+Private Const IDX_GET_SOURCE                As Long = 4
+Private Const IDX_GET_DESCRIPTION           As Long = 5
+Private Const IDX_GET_HELP_FILE             As Long = 6
+Private Const IDX_GET_HELP_CONTEXT          As Long = 7
 
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As Long, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, pvargResult As Variant) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpszCLSID As LongPtr, ByVal lpclsid As LongPtr) As Long
+Private Declare Function GetErrorInfo Lib "oleaut32" (ByVal dwReserved As Long, lpError As LongPtr) As Long
 Private Declare Function GetUserDefaultLCID Lib "kernel32" () As Long
 
 Private Type DISPPARAMS
@@ -98,6 +122,8 @@ End Type
 
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Public Const STR_NEWENUM               As String = "_NewEnum"
+Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
+Private Const STR_METHOD_FAILED         As String = "Method '%1' of object '%2' failed"
 
 Public g_aLateCalls()               As UcsLateCallType
 
@@ -248,7 +274,11 @@ Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsEr
     Dim aIds()          As Long
     Dim hResult         As Long
 
-    Set oObject = GetObjectAt(GetVariantObject(lFirst))
+    Set oObject = pvGetDispatch(lFirst)
+    If oObject Is Nothing Then
+        InvokeObject = ucsErrObjectRequired
+        Exit Function
+    End If
     If g_aLateCalls(lCall).Collection <> 0 And g_uMem.Longs(ObjPtr(oObject) \ 4) = m_lpCollection Then
         InvokeObject = pvCallCollection(oObject, g_aLateCalls(lCall).Collection, g_aLateCalls(lCall).ArgCount, lFirst)
         Exit Function
@@ -285,17 +315,37 @@ Public Function InvokeObject(ByVal lCall As Long, ByVal lFirst As Long) As UcsEr
     End If
 End Function
 
-'--- an object is replaced by the value of its default member
+Private Function pvHasDispatch(ByVal lpObject As LongPtr) As Boolean
+    lpObject = QueryDispatch(lpObject)
+    pvHasDispatch = (lpObject <> 0)
+    ReleaseReference lpObject
+End Function
+
+'--- the object of a Variant, Nothing if it is without IDispatch
+Private Function pvGetDispatch(ByVal lTop As Long) As Object
+    Dim lpFound         As LongPtr
+
+    If IsVariantUnknown(lTop) Then
+        lpFound = QueryDispatch(GetVariantObject(lTop))
+        Set pvGetDispatch = GetObjectAt(lpFound)
+        ReleaseReference lpFound
+    Else
+        Set pvGetDispatch = GetObjectAt(GetVariantObject(lTop))
+    End If
+End Function
+
+'--- an object is replaced by the value of its default member. One without IDispatch stays
 Public Function TakeDefaultValue(ByVal lTop As Long) As UcsErrorEnum
     Dim oObject         As Object
     Dim aArgs(0 To 0)   As Variant
     Dim aIds(0 To 0)    As Long
     Dim vResult         As Variant
 
-    Set oObject = GetObjectAt(FindOwner(GetVariantObject(lTop), vbNullString, ucsMbrMethod Or ucsMbrGet))
-    If oObject Is Nothing Then
+    Set oObject = pvGetDispatch(lTop)
+    If GetVariantObject(lTop) = 0 Then
         TakeDefaultValue = ucsErrObjectNotSet
-    Else
+    ElseIf Not oObject Is Nothing Then
+        Set oObject = GetObjectAt(FindOwner(ObjPtr(oObject), vbNullString, ucsMbrMethod Or ucsMbrGet))
         TakeDefaultValue = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
         If TakeDefaultValue = ucsErrNone Then
             ReleaseVariant lTop
@@ -317,6 +367,11 @@ Public Function InvokeByName(ByVal lpObject As LongPtr, sName As String, ByVal e
     If lpObject = 0 Then
         InvokeByName = ucsErrObjectNotSet
         Exit Function
+    ElseIf Not IsOwnObject(lpObject) Then
+        If Not pvHasDispatch(lpObject) Then
+            InvokeByName = ucsErrNoInterface
+            Exit Function
+        End If
     End If
     Set oObject = GetObjectAt(FindOwner(lpObject, sName, ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet))
     aNames(0) = StrPtr(sName)
@@ -410,11 +465,80 @@ Private Function pvGetExceptionNumber(uInfo As EXCEPINFO) As Long
     End If
 End Function
 
+'--- a method that is not called through IDispatch has failed. The object can have left a text for it, sName has the
+'--- library, the interface and the method
+Public Function TakeErrorInfo(ByVal lpObject As LongPtr, sInterfaceId As String, sName As String, ByVal hResult As Long) As UcsErrorEnum
+    Dim lpSupport       As LongPtr
+    Dim aIid(0 To 3)    As Long
+    Dim lpInfo          As LongPtr
+    Dim aParts()        As String
+    Dim sText           As String
+    Dim lContext        As Long
+
+    TakeErrorInfo = GetAutomationError(hResult)
+    lpSupport = QueryObject(lpObject, STR_IID_ISUPPORTERRORINFO)
+    If lpSupport <> 0 Then
+        Call CLSIDFromString(StrPtr(sInterfaceId), VarPtr(aIid(0)))
+        If CallInterface(lpSupport, IDX_SUPPORTS_ERROR_INFO, VarPtr(aIid(0))) = 0 Then
+            Call GetErrorInfo(0, lpInfo)
+        End If
+        ReleaseReference lpSupport
+    End If
+    g_uErr.IsRaised = False
+    SetError TakeErrorInfo, g_uErr.Line
+    g_uErr.IsRaised = True
+    If TakeErrorInfo < 0 Or TakeErrorInfo >= ucsErrAssertion Then
+        aParts = Split(Split(sName, " ")(0), ".")
+        g_uErr.Description = Replace(Replace(STR_METHOD_FAILED, "%1", aParts(UBound(aParts))), "%2", aParts(UBound(aParts) - 1))
+    End If
+    If lpInfo = 0 Then
+        Exit Function
+    End If
+    CallInterface lpInfo, IDX_GET_DESCRIPTION, VarPtr(sText)
+    If LenB(sText) <> 0 Then
+        g_uErr.Description = sText
+    End If
+    sText = vbNullString
+    CallInterface lpInfo, IDX_GET_SOURCE, VarPtr(sText)
+    g_uErr.Source = sText
+    sText = vbNullString
+    CallInterface lpInfo, IDX_GET_HELP_FILE, VarPtr(sText)
+    g_uErr.HelpFile = sText
+    CallInterface lpInfo, IDX_GET_HELP_CONTEXT, VarPtr(lContext)
+    g_uErr.HelpContext = lContext
+    ReleaseReference lpInfo
+End Function
+
+'--- the same numbers as in VB6. An HRESULT that is not here stays as it is
 Public Function GetAutomationError(ByVal hResult As Long) As Long
     Select Case hResult
+    Case E_NOTIMPL
+        GetAutomationError = ucsErrNoAction
+    Case E_NOINTERFACE
+        GetAutomationError = ucsErrNoInterface
+    Case STG_E_FILENOTFOUND
+        GetAutomationError = ucsErrNoClassFile
+    Case STG_E_PATHNOTFOUND
+        GetAutomationError = ucsErrPathNotFound
+    Case STG_E_ACCESSDENIED, E_ACCESSDENIED
+        GetAutomationError = ucsErrPermissionDenied
+    Case STG_E_SHAREVIOLATION
+        GetAutomationError = ucsErrPathAccess
+    Case STG_E_FILEALREADYEXISTS
+        GetAutomationError = ucsErrFileExists
+    Case STG_E_MEDIUMFULL
+        GetAutomationError = ucsErrDiskFull
+    Case REGDB_E_CLASSNOTREG, CO_E_CLASSSTRING, CO_E_SERVER_EXEC_FAILURE
+        GetAutomationError = ucsErrCannotCreate
+    Case E_OUTOFMEMORY
+        GetAutomationError = ucsErrOutOfMemory
+    Case E_INVALIDARG
+        GetAutomationError = ucsErrInvalidCall
+    Case HRESULT_SERVER_UNAVAILABLE
+        GetAutomationError = ucsErrNoServer
     Case DISP_E_MEMBERNOTFOUND, DISP_E_UNKNOWNNAME
         GetAutomationError = ucsErrNoMember
-    Case DISP_E_TYPEMISMATCH
+    Case DISP_E_TYPEMISMATCH, TYPE_E_TYPEMISMATCH
         GetAutomationError = ucsErrTypeMismatch
     Case DISP_E_NONAMEDARGS
         GetAutomationError = ucsErrNoNamedArguments
@@ -459,7 +583,7 @@ Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEn
         If lpObject = 0 Then
             StartEach = ucsErrObjectNotSet
         Else
-            StartEach = pvGetEnumerator(lpObject, lSlot)
+            StartEach = pvGetEnumerator(lTop, lSlot)
         End If
         If StartEach = ucsErrNone Then
             '--- an enumerator does not always keep its collection
@@ -484,10 +608,11 @@ Private Function pvFetchItem(ByVal lpEnum As LongPtr, ByVal lpItem As LongPtr) A
     End If
 End Function
 
-Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long) As UcsErrorEnum
-    Dim oObject         As Object
-    Dim lpEnum          As LongPtr
+Private Function pvGetEnumerator(ByVal lTop As Long, ByVal lSlot As Long) As UcsErrorEnum
     Dim aIid(0 To 3)    As Long
+    Dim lpEnum          As LongPtr
+    Dim oObject         As Object
+    Dim lpObject        As LongPtr
     Dim aArgs()         As Variant
     Dim aIds(0 To 0)    As Long
     Dim vResult         As Variant
@@ -495,9 +620,13 @@ Private Function pvGetEnumerator(ByVal lpObject As LongPtr, ByVal lSlot As Long)
     aIid(0) = &H20404
     aIid(2) = &HC0&
     aIid(3) = &H46000000
-    Set oObject = GetObjectAt(lpObject)
     '--- the object can be the enumerator itself
-    If CallInterface(ObjPtr(oObject), IDX_QUERY_INTERFACE, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+    If CallInterface(GetVariantObject(lTop), IDX_QUERY_INTERFACE, VarPtr(aIid(0)), VarPtr(lpEnum)) <> 0 Then
+        Set oObject = pvGetDispatch(lTop)
+        If oObject Is Nothing Then
+            pvGetEnumerator = ucsErrNoMember
+            Exit Function
+        End If
         ReDim aArgs(0 To 0) As Variant
         aIds(0) = DISPID_NEWENUM
         pvGetEnumerator = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)

@@ -289,8 +289,8 @@ Private Sub pvConvertSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsDataTy
     If eOld = eNew Then
         Exit Sub
     ElseIf GetSlotType(g_aTypes, eOld) = ucsTypObj And GetSlotType(g_aTypes, eNew) = ucsTypObj Then
-        If g_uMem.Longs(lTop) <> 0 And eNew <> ucsTypObj Then
-            bFailed = Not IsInstance(g_uMem.Longs(lTop), eNew)
+        If g_uMem.Longs(lTop) <> 0 Then
+            bFailed = (CastObject(eNew, lTop) <> ucsErrNone)
         End If
     ElseIf eNew = ucsTypVar Then
         ConvertToVariant eOld, lTop

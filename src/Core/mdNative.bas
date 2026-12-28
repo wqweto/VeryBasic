@@ -92,6 +92,10 @@ Private Type UcsNativeType
     ResultKind          As Integer
     Count               As Long
     Address             As LongPtr
+    IsMethod            As Boolean
+    Offset              As Long
+    HasStatus           As Boolean
+    HasResult           As Boolean
 End Type
 
 Private Type UcsBindingType
@@ -176,7 +180,9 @@ Public Function GetNativeKind(ByVal eSlot As UcsDataTypeEnum) As String
     GetNativeKind = Mid$("OBILLSRCDTJVEL", eSlot + 1, 1)
 End Function
 
-'--- the text is made by the compiler: options, kinds, name, library
+'--- the text is made by the compiler: options, kinds, name, library. The options are letters: A for ANSI strings, C for
+'--- cdecl, M for a method of an object, whose place in the table of its interface is instead of the library. A method
+'--- can also have H, when it returns an HRESULT, and R, when the last argument is the address of the result
 Public Function AddNativeCall(sText As String) As Long
     Dim aParts()        As String
 
@@ -195,6 +201,19 @@ Public Function AddNativeCall(sText As String) As Long
         .Name = aParts(2)
         .Library = aParts(3)
         .Address = 0
+        .IsMethod = (InStr(aParts(0), "M") <> 0)
+        .Offset = 0
+        If .IsMethod Then
+            .Offset = CLng(.Library)
+        End If
+        .HasStatus = (InStr(aParts(0), "H") <> 0)
+        .HasResult = (InStr(aParts(0), "R") <> 0)
+        If .HasStatus Then
+            .ResultKind = VT_I4
+        End If
+        If .HasResult Then
+            .IsSimple = (.Count < LNG_SIMPLE_ARGUMENTS And Not Left$(.Kinds, .Count) Like "*[!OBILTU]*")
+        End If
     End With
     AddNativeCall = m_lNatives
 End Function
@@ -212,21 +231,29 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
     Dim aItems()        As Variant
     Dim hResult         As Long
 
-    If m_aNatives(lCall).Address = 0 Then
+    If m_aNatives(lCall).IsMethod Then
+        If g_uMem.Longs(lBase) = 0 Then
+            CallNative = ucsErrObjectNotSet
+            Exit Function
+        End If
+    ElseIf m_aNatives(lCall).Address = 0 Then
         CallNative = pvFindFunction(m_aNatives(lCall))
         If CallNative <> ucsErrNone Then
             Exit Function
         End If
     End If
     If m_aNatives(lCall).IsSimple Then
-        CallNative = pvCallSimple(lCall, lBase, lResult)
+        CallNative = pvCallSimple(lCall, lBase, aTypes(0), lResult)
         Exit Function
     End If
     '--- a copy, because a callback can add to the list
     uCall = m_aNatives(lCall)
+    If uCall.IsMethod Then
+        uCall.Address = pvFindMethod(g_uMem.Longs(lBase), uCall.Offset)
+    End If
     lCount = uCall.Count
-    ReDim aValues(0 To (lCount + 1) * LNG_SLOT) As Long
-    ReDim aKinds(0 To lCount) As Integer
+    ReDim aValues(0 To (lCount + 2) * LNG_SLOT) As Long
+    ReDim aKinds(0 To lCount + 1) As Integer
     ReDim aTexts(0 To lCount) As String
     For lIdx = 0 To lCount - 1
         lSlot = lBase + lIdx * LNG_SLOT
@@ -269,6 +296,11 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
             Exit For
         End Select
     Next
+    If uCall.HasResult Then
+        aValues(lCount * LNG_SLOT + 2) = pvGetResultPlace(uCall.Kinds, lResult)
+        aKinds(lCount) = VT_I4
+        lCount = lCount + 1
+    End If
     ReDim aPointers(0 To lCount) As Long
     For lIdx = 0 To lCount - 1
         aPointers(lIdx) = VarPtr(aValues(lIdx * LNG_SLOT))
@@ -277,12 +309,17 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
         End If
     Next
     hResult = DispCallFunc(0, uCall.Address, IIf(uCall.IsCDecl, CC_CDECL, CC_STDCALL), uCall.ResultKind, lCount, VarPtr(aKinds(0)), VarPtr(aPointers(0)), VarPtr(aValues(lCount * LNG_SLOT)))
-    g_uErr.LastDllError = Err.LastDllError
+    If Not uCall.IsMethod Then
+        g_uErr.LastDllError = Err.LastDllError
+    End If
     If hResult = DISP_E_BADCALLEE Then
         CallNative = ucsErrBadConvention
         Exit Function
     ElseIf hResult <> 0 Then
         CallNative = GetAutomationError(hResult)
+        Exit Function
+    ElseIf uCall.HasStatus Then
+        CallNative = pvTakeStatus(uCall.Kinds, uCall.Name, uCall.HasResult, g_uMem.Longs(lBase), aTypes(0), aValues(lCount * LNG_SLOT + 2), lResult)
         Exit Function
     End If
     If uCall.IsAnsi Then
@@ -305,7 +342,7 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As Long, aTypes() As
 End Function
 
 '--- the same for whole numbers, addresses and Unicode texts, which are most of the calls
-Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As Long, ByVal lResult As Long) As UcsErrorEnum
+Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As Long, ByVal eObject As UcsDataTypeEnum, ByVal lResult As Long) As UcsErrorEnum
     Dim lIdx            As Long
     Dim lSlot           As Long
     Dim lPlace          As Long
@@ -314,6 +351,11 @@ Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As Long, ByVal lR
     Dim aValues(0 To LNG_SIMPLE_ARGUMENTS * LNG_SLOT) As Long
     Dim aPointers(0 To LNG_SIMPLE_ARGUMENTS) As Long
     Dim lpFunction      As LongPtr
+    Dim bMethod         As Boolean
+    Dim sKinds          As String
+    Dim bStatus         As Boolean
+    Dim bResult         As Boolean
+    Dim sName           As String
     Dim aResult(0 To 3) As Long
     Dim hResult         As Long
 
@@ -341,20 +383,70 @@ Private Function pvCallSimple(ByVal lCall As Long, ByVal lBase As Long, ByVal lR
         End If
         lpFunction = .Address
         lIdx = .Count
+        bMethod = .IsMethod
+        If bMethod Then
+            lpFunction = pvFindMethod(g_uMem.Longs(lBase), .Offset)
+            sKinds = .Kinds
+            bStatus = .HasStatus
+            bResult = .HasResult
+            sName = .Name
+        End If
+        If bResult Then
+            aValues(lPlace + 2) = pvGetResultPlace(sKinds, lResult)
+            aPointers(lIdx) = VarPtr(aValues(lPlace))
+            lIdx = lIdx + 1
+        End If
     End With
     '--- outside of the With, because a callback can add to the list
     hResult = DispCallFunc(0, lpFunction, lConvention, nResult, lIdx, m_lpSimpleKinds, VarPtr(aPointers(0)), VarPtr(aResult(0)))
-    g_uErr.LastDllError = Err.LastDllError
+    If Not bMethod Then
+        g_uErr.LastDllError = Err.LastDllError
+    End If
     If hResult = DISP_E_BADCALLEE Then
         pvCallSimple = ucsErrBadConvention
     ElseIf hResult <> 0 Then
         pvCallSimple = GetAutomationError(hResult)
+    ElseIf bStatus Then
+        pvCallSimple = pvTakeStatus(sKinds, sName, bResult, g_uMem.Longs(lBase), eObject, aResult(2), lResult)
     Else
         If nResult <> VT_EMPTY Then
             g_uMem.Longs(lResult) = aResult(2)
             g_uMem.Longs(lResult + 1) = aResult(3)
         End If
         pvCallSimple = TakeCallbackError()
+    End If
+End Function
+
+'--- the function at a place in the table of the interface
+Private Function pvFindMethod(ByVal lpObject As LongPtr, ByVal lOffset As Long) As LongPtr
+    pvFindMethod = g_uMem.Longs((g_uMem.Longs(lpObject \ 4) + lOffset) \ 4)
+End Function
+
+'--- the address that a method gets for its result. The slot of a UDT has the address of its memory
+Private Function pvGetResultPlace(sKinds As String, ByVal lResult As Long) As LongPtr
+    pvGetResultPlace = lResult * 4
+    If Right$(sKinds, 1) = "E" Then
+        pvGetResultPlace = g_uMem.Longs(lResult)
+    End If
+End Function
+
+'--- after a method that returns an HRESULT. A small result fills only a part of the slot
+Private Function pvTakeStatus(sKinds As String, sName As String, ByVal bResult As Boolean, ByVal lpObject As LongPtr, ByVal eObject As UcsDataTypeEnum, ByVal hResult As Long, ByVal lResult As Long) As UcsErrorEnum
+    If bResult Then
+        Select Case Right$(sKinds, 1)
+        Case "O", "I"
+            g_uMem.Longs(lResult) = g_uMem.Ints(lResult * 2)
+        Case "B"
+            g_uMem.Longs(lResult) = g_uMem.Bytes(lResult * 4)
+        End Select
+    End If
+    pvTakeStatus = TakeCallbackError()
+    If pvTakeStatus = ucsErrNone And hResult < 0 Then
+        If bResult And Right$(sKinds, 1) <> "E" Then
+            '--- there is nothing to release
+            g_uMem.Longs(lResult) = 0
+        End If
+        pvTakeStatus = TakeErrorInfo(lpObject, g_aTypes(eObject).InterfaceId, sName, hResult)
     End If
 End Function
 
