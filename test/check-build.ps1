@@ -4,18 +4,30 @@
 #   build: options for veb build
 #   timeout: seconds, for a program that stays open. Its exit code is timeout, and --- error has the text of its windows
 #   version: what Windows shows as file version, product version and description
+# With -Compiler, a name or a path for veb build --cc, the programs become machine code
 param(
     [string]$Filter = '*',
     [int]$Timeout = 20,
-    [int]$Parallel = 4
+    [int]$Parallel = 4,
+    [string]$Compiler
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
 $sVeb = Join-Path $sRoot 'bin\veb.exe'
-$sBuilt = Join-Path $sRoot 'bin\built'
+$sBuilt = Join-Path $sRoot "bin\built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })"
+$sNative = $(if ($Compiler) { "--cc `"$Compiler`"" })
 New-Item -ItemType Directory -Force $sBuilt | Out-Null
+if ($Compiler) {
+    #--- a computer without the compiler can still build VeryBasic
+    . $sLibrary
+    $oBuild = Invoke-Program $sVeb "build bench\loop.veb $sNative -o `"$(Join-Path $sBuilt 'loop.exe')`"" $PSScriptRoot -Timeout 60
+    if ($oBuild.Error -like '*cannot find the C compiler*') {
+        "  $Compiler is not installed"
+        exit 0
+    }
+}
 
 function Read-Section([string]$Text, [string]$Name) {
     if ($Text -match "(?ms)^--- $Name`n(.*?)(?=^--- (?:output|error|input)`n|\z)") { $Matches[1].TrimEnd("`n") } else { '' }
@@ -39,7 +51,7 @@ $aTests = @(foreach ($oFile in $aFiles | Where-Object { $_.BaseName -like $Filte
 $aRuns = @($aTests | ForEach-Object -ThrottleLimit $Parallel -Parallel {
     . $using:sLibrary
     if (Test-Path $_.Built) { Remove-Item $_.Built }
-    $oBuild = Invoke-Program $using:sVeb "build $($_.File) $($_.Options) -o `"$($_.Built)`"" $_.Folder -Timeout $using:Timeout
+    $oBuild = Invoke-Program $using:sVeb "build $($_.File) $($_.Options) $using:sNative -o `"$($_.Built)`"" $_.Folder -Timeout ($using:Timeout * $(if ($using:Compiler) { 6 } else { 1 }))
     $oResult = $null
     if ($oBuild.Exit -eq '0') {
         $oResult = Invoke-Program $env:ComSpec "/d /s /c `"chcp 65001>nul & `"$($_.Built)`"$($_.Arguments)`"" $_.Folder -InputText $_.Input -Timeout $_.Timeout

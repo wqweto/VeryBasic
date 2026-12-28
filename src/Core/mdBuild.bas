@@ -13,11 +13,15 @@ DefObj A-Z
 ' Public enums
 '=========================================================================
 
-'--- Output is empty for a file beside the source
+'--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the first
+'--- one that is found, and after that the one that was used. CodeFile is for the C code, without making a program
 Public Type UcsBuildOptions
     Output              As String
     IsLibrary           As Boolean
     IsWindowed          As Boolean
+    IsNative            As Boolean
+    Compiler            As String
+    CodeFile            As String
 End Type
 
 '=========================================================================
@@ -42,6 +46,7 @@ Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as a
 Private Const STR_ERR_RESOURCES         As String = "error: the same resource is more than once in '%1'"
 Private Const STR_ERR_RESERVED          As String = "error: '%1' has a resource that the program needs for itself, %2"
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
+Private Const STR_ERR_COMPILER          As String = "error: %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
@@ -116,6 +121,14 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     End If
     WritePackage uMessage, uPackage
     AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
+    If uOptions.IsNative Then
+        If Not pvCompileNative(uPackage.Program, uOptions, sText) Then
+            Exit Function
+        ElseIf LenB(uOptions.CodeFile) <> 0 Then
+            BuildProgram = True
+            Exit Function
+        End If
+    End If
     If Not LinkProgram(baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText) Then
         sText = Replace(STR_ERR_LINK, "%1", sText)
         Exit Function
@@ -126,6 +139,31 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     End If
     sText = GetFullPath(sOutput)
     BuildProgram = True
+End Function
+
+'--- C code for the program, which a compiler turns into an object file for the linker
+Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOptions, sText As String) As Boolean
+    Dim cLines          As Collection
+    Dim baCode()        As Byte
+    Dim sObject         As String
+
+    Set cLines = New Collection
+    GenerateNativeCode uProgram, cLines
+    baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
+    If LenB(uOptions.CodeFile) <> 0 Then
+        pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
+        sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))
+        Exit Function
+    End If
+    If CompileCode(baCode, uOptions.Compiler, sObject, sText) Then
+        pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
+        DeleteTemporaryFile sObject
+        If Not pvCompileNative Then
+            sText = Replace(STR_ERR_LINK, "%1", sText)
+        End If
+    Else
+        sText = Replace(STR_ERR_COMPILER, "%1", sText)
+    End If
 End Function
 
 Private Function pvReplaceExtension(sFile As String, sExtension As String) As String
@@ -357,7 +395,7 @@ Private Function pvShareClasses(uPackage As UcsPackage, sLibrary As String, lMet
     Next
     '--- the name of the output keeps two builds at the same time apart
     baData = sLibrary & uPackage.LibraryId & Timer
-    If SaveTemporaryFile(baData, ".tlb", sFile) Then
+    If SaveTemporaryFile(baData, ".tlb", sFile, OwnName:=True) Then
         hResult = SaveTypeLibrary(uPackage, sFile)
         If hResult = 0 And ReadBinaryFile(sFile, baData) Then
             AddResource 0, 1, baData, UBound(baData) + 1, KindName:=STR_TYPE_LIBRARY

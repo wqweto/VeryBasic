@@ -152,7 +152,7 @@ function Add-Cases($Items, [string]$Result) {
 
 $aOut += "'--- number of values taken from the stack, -1 if it depends on the operand"
 $aOut += 'Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long', '    Select Case eOpcode'
-foreach ($lPops in -1, 1, 2) { $aOut += Add-Cases ($aOpcodes | Where-Object { $_.Pops -eq $lPops }) "GetOpcodePops = $lPops" }
+foreach ($lPops in $aOpcodes.Pops | Where-Object { $_ -ne 0 } | Sort-Object -Unique) { $aOut += Add-Cases ($aOpcodes | Where-Object { $_.Pops -eq $lPops }) "GetOpcodePops = $lPops" }
 $aOut += '    End Select', 'End Function', ''
 $aOut += "'--- type of the value put on the stack, ucsTypPtr for the address of a variable"
 $aOut += 'Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum', '    Select Case eOpcode'

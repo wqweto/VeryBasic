@@ -1353,6 +1353,10 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 2
     Case ucsOpcLikeText, ucsOpcCompareText, ucsOpcAnsiToRecord
         GetOpcodePops = 2
+    Case ucsOpcFileGet, ucsOpcFilePut, ucsOpcStoreSink
+        GetOpcodePops = 3
+    Case ucsOpcStoreSinkElement
+        GetOpcodePops = 4
     End Select
 End Function
 

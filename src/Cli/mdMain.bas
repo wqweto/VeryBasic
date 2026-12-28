@@ -56,10 +56,13 @@ Private Const STR_USAGE                 As String = "Usage: veb <command> [file]
                                                     "Without a file the commands use main.veb in the current folder" & vbCrLf & _
                                                     "fmt can have several files, with --print it writes the result to the console" & vbCrLf & _
                                                     "build --windowed is for a program without a console, --dll for an ActiveX DLL," & vbCrLf & _
-                                                    "-o sets the name of the new file" & vbCrLf & _
+                                                    "-o sets the name of the new file. --native makes machine code with a C compiler," & vbCrLf & _
+                                                    "--cc chooses it: vs, gcc, clang, pelles, tcc or a path. --emit-c saves only the" & vbCrLf & _
+                                                    "C code in a file" & vbCrLf & _
                                                     "debug --window opens the IDE at the first statement, with --inline the program" & vbCrLf & _
                                                     "uses the same console as the debugger" & vbCrLf
 Private Const STR_IDE                   As String = "ide.exe"
+Private Const STR_COMPILER              As String = "Compiled with %1"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
@@ -262,12 +265,22 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsWindowed = True
             Case "--dll"
                 uOptions.IsLibrary = True
-            Case "-o"
+            Case "--native"
+                uOptions.IsNative = True
+            Case "-o", "--cc", "--emit-c"
                 If lIdx = cArgs.Count Then
                     WriteErrorOutput Replace(STR_ERR_NO_VALUE, "%1", cArgs.Item(lIdx)) & vbCrLf
                     Exit Function
                 End If
-                uOptions.Output = GetFullPath(cArgs.Item(lIdx + 1))
+                Select Case cArgs.Item(lIdx)
+                Case "-o"
+                    uOptions.Output = GetFullPath(cArgs.Item(lIdx + 1))
+                Case "--cc"
+                    uOptions.Compiler = cArgs.Item(lIdx + 1)
+                Case Else
+                    uOptions.CodeFile = GetFullPath(cArgs.Item(lIdx + 1))
+                End Select
+                uOptions.IsNative = uOptions.IsNative Or cArgs.Item(lIdx) <> "-o"
                 cArgs.Remove lIdx + 1
             Case Else
                 WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(lIdx)) & vbCrLf
@@ -287,7 +300,9 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim oCompiler       As cCompiler
     Dim uDiags          As UcsDiagnostics
     Dim sText           As String
+    Dim bShow           As Boolean
 
+    bShow = (uOptions.IsNative And LenB(uOptions.Compiler) = 0 And LenB(uOptions.CodeFile) = 0)
     Set oCompiler = New cCompiler
     If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary) Then
         oCompiler.frGetDiagnostics uDiags
@@ -298,6 +313,9 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     uOptions.IsLibrary = oCompiler.frIsLibrary
     uOptions.IsWindowed = uOptions.IsWindowed Or (oCompiler.frGetSetting("Windowed") = CStr(True))
     If BuildProgram(oCompiler, uOptions, sText) Then
+        If bShow Then
+            WriteOutput Replace(STR_COMPILER, "%1", uOptions.Compiler) & vbCrLf
+        End If
         WriteOutput sText & vbCrLf
     Else
         WriteErrorOutput sText & vbCrLf

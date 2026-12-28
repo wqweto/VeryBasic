@@ -117,7 +117,8 @@ Public Enum UcsErrorEnum
     ucsWrnCallbackText = 2003
     ucsWrnAttribute = 2004
     ucsWrnStatement = 2005
-    '--- not an error of the program, objects wait to be released
+    '--- not errors of the program: it ends, and objects wait to be released
+    ucsErrEnded = 9998
     ucsErrPending = 9999
 End Enum
 

@@ -61,7 +61,7 @@ Private Const LNG_PAGE_ENTRIES          As Long = 128
 Public Const LNG_ENTRY_SIZE             As Long = 16
 '--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
 '--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
-'--- and for a DLL whether it has started and the four functions that Windows calls
+'--- for a DLL whether it has started, the start of compiled code, and for a DLL the four functions that Windows calls
 Public Const LNG_NATIVE_THREAD          As Long = 0
 Public Const LNG_NATIVE_ENTRY           As Long = 1
 Public Const LNG_NATIVE_REFUSED         As Long = 2
@@ -69,6 +69,7 @@ Public Const LNG_NATIVE_CODE            As Long = 3
 Public Const LNG_NATIVE_FUNCTIONS       As Long = 4
 Public Const LNG_NATIVE_CALLBACKS       As Long = 5
 Public Const LNG_NATIVE_STARTED         As Long = 6
+Public Const LNG_NATIVE_START           As Long = 7
 Public Const LNG_NATIVE_HANDLERS        As Long = 8
 Public Const LNG_NATIVE_HEADER          As Long = 12
 Private Const STR_PAD                   As String = "00000000"
@@ -600,6 +601,28 @@ Private Sub pvInitHeader()
 End Sub
 
 #If STUB Then
+'--- the function that a program made with --native has, 0 when there is none
+Public Function GetCompiledStart() As LongPtr
+    If m_lNative <> 0 Then
+        GetCompiledStart = g_uMem.Longs(m_lNative + LNG_NATIVE_START)
+    End If
+End Function
+
+'--- a function with one parameter
+Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As Long) As Long
+    Dim aValue(0 To 3)  As Long
+    Dim nKind           As Integer
+    Dim lpValue         As LongPtr
+    Dim aResult(0 To 3) As Long
+
+    aValue(2) = lParam
+    nKind = VT_I4
+    lpValue = VarPtr(aValue(0))
+    If DispCallFunc(0, lpFunction, CC_STDCALL, VT_I4, 1, VarPtr(nKind), VarPtr(lpValue), VarPtr(aResult(0))) = 0 Then
+        CallCompiled = aResult(2)
+    End If
+End Function
+
 '--- the linker has made as many of them as the program can need
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
     pvGetEntryCode = g_uMem.Longs(m_lNative + LNG_NATIVE_CODE) + lIndex * LNG_ENTRY_SIZE

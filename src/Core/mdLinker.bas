@@ -50,6 +50,7 @@ Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_HEADER_SIZE           As Long = &H400
 Private Const LNG_BUCKETS               As Long = 1024
+Private Const LNG_NATIVE_STACK          As Long = &H4000000
 '--- parts of the DLL
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
@@ -154,6 +155,10 @@ Private m_lImageBase                As Long
 Private m_lStubEnd                  As Long
 Private m_lStart                    As Long
 Private m_lHeadSection              As Long
+'--- symbols and sections before these are ready. Then the function that starts compiled code
+Private m_lResolved                 As Long
+Private m_lRead                     As Long
+Private m_lNativeStart              As Long
 
 '=========================================================================
 ' Functions
@@ -183,6 +188,9 @@ Public Sub InitLinker()
     m_lImageBase = LNG_IMAGE_BASE
     m_lStart = LNG_PAGE_SIZE
     m_lHeadSection = 0
+    m_lResolved = 0
+    m_lRead = 0
+    m_lNativeStart = 0
 End Sub
 
 Public Function HasObjectFiles() As Boolean
@@ -212,6 +220,9 @@ Public Function AddObjectFile(sFile As String, sText As String) As Boolean
         If Not ReadBinaryFile(sFile, .Buffer.Data) Then
             m_sError = "the file cannot be read"
         Else
+            If IsElfFile(.Buffer.Data) Then
+                m_sError = ConvertElfFile(.Buffer.Data)
+            End If
             .Buffer.Size = UBound(.Buffer.Data) + 1
         End If
     End With
@@ -284,22 +295,32 @@ Public Function LinkObjectFiles(sFile As String, sText As String) As Boolean
     LinkObjectFiles = (LenB(m_sError) = 0)
 End Function
 
+'--- the file with the compiled code of the program. Start is its only function that can be found by name
+Public Function AddNativeObject(sFile As String, sStart As String, sText As String) As Boolean
+    If AddObjectFile(sFile, sText) Then
+        If ResolveObjectFiles(sText) Then
+            m_lNativeStart = pvFindName(FindObjectFunction(sFile, sStart))
+            AddNativeObject = (m_lNativeStart <> 0)
+        End If
+    End If
+End Function
+
 '--- finds everything that the files need. For a program the rest is done by LinkProgram
 Public Function ResolveObjectFiles(sText As String) As Boolean
     Dim lIdx            As Long
 
     m_sError = vbNullString
     pvDefineSymbols
-    For lIdx = 1 To m_lSymbols
+    For lIdx = m_lResolved + 1 To m_lSymbols
         If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
             pvUseSection m_aSymbols(lIdx).Section
         End If
     Next
-    lIdx = 1
-    Do While lIdx <= m_lWaiting And LenB(m_sError) = 0
-        pvReadRelocations m_aWaiting(lIdx)
-        lIdx = lIdx + 1
+    Do While m_lRead < m_lWaiting And LenB(m_sError) = 0
+        m_lRead = m_lRead + 1
+        pvReadRelocations m_aWaiting(m_lRead)
     Loop
+    m_lResolved = m_lSymbols
     sText = m_sError
     ResolveObjectFiles = (LenB(m_sError) = 0)
 End Function
@@ -319,7 +340,7 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + 12)
     WriteResources m_lStart, uResources.Data, uResources.Size
     m_sLibrary = sLibrary
-    If cFunctions.Count > 0 Or lCallbacks > 0 Or LenB(sLibrary) <> 0 Then
+    If cFunctions.Count > 0 Or lCallbacks > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
         pvAddNativeSections cFunctions, lCallbacks, lCallbacks + lMethods
     End If
     m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)
@@ -549,7 +570,7 @@ Private Sub pvDefineSymbols()
     Dim lLast           As Long
 
     lLast = m_lSymbols
-    For lIdx = 1 To lLast
+    For lIdx = m_lResolved + 1 To lLast
         If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section <> LNG_SECTION_NONE Then
             lOther = pvFindName(m_aSymbols(lIdx).Name)
             If lOther = 0 Then
@@ -564,7 +585,7 @@ Private Sub pvDefineSymbols()
             End If
         End If
     Next
-    For lIdx = 1 To lLast
+    For lIdx = m_lResolved + 1 To lLast
         If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section = LNG_SECTION_NONE And m_aSymbols(lIdx).Value > 0 Then
             pvDefineCommon lIdx
         End If
@@ -757,6 +778,9 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
     pvUseSection m_lHeadSection
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * 4, cFunctions.Count
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * 4, lCallbacks
+    If m_lNativeStart <> 0 Then
+        pvAddFixup m_lHeadSection, LNG_NATIVE_START * 4, IMAGE_REL_I386_DIR32, m_lNativeStart
+    End If
     lIdx = LNG_NATIVE_HEADER
     For Each vElem In cFunctions
         pvAddFixup m_lHeadSection, lIdx * 4, IMAGE_REL_I386_DIR32, pvFindName(CStr(vElem))
@@ -1324,6 +1348,10 @@ Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boole
     pvSetLong uImage, lHeader + 208, 0
     pvSetLong uImage, lHeader + 212, 0
     uImage.Data(lHeader + 92) = IIf(bWindowed, 2, 3)
+    If m_lNativeStart <> 0 Then
+        '--- compiled code keeps its calls on the stack of the thread
+        pvSetLong uImage, lHeader + 96, LNG_NATIVE_STACK
+    End If
 End Sub
 
 '--- lPlace is where the header of the section goes

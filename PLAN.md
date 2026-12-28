@@ -571,7 +571,7 @@ Not planned for phase 2: a form designer. The designer part of a form is an ordi
 | Strings, `Variant`, objects, built-in functions | Calls of the functions the VM uses, through a table of addresses |
 | `On Error`, `Resume` | The number of the statement in a variable and one `switch` at the end of the procedure, only in procedures that need it |
 
-**Mixed programs.** A procedure is either native or bytecode, and each can call the other. A native procedure calls a bytecode one through a function of the VM, and the VM calls a native one through a small entry with the address of the arguments. So the generator can grow one instruction at a time, a program with an instruction it does not know yet still builds, and `veb build --native` lists the procedures that stay bytecode.
+**Mixed programs.** Numbers are in C variables. Strings, `Variant`, objects, arrays and UDTs stay in the slots of the VM, and an instruction the generator does not know is executed by the VM on these slots, with one call. So every program can be built as native code from the start, and the generator becomes better one instruction at a time. A procedure that calls a `Declare` or raises an event stays bytecode until N3. A native procedure calls it through the VM, and the VM calls a native one through a small entry with the address of the arguments. The bytecode is always part of the built file, because the VM needs its tables.
 
 **C compilers.** Five are supported:
 
@@ -602,6 +602,8 @@ To be checked: whether Pelles C output runs on Windows XP, how good its code is,
 | **N4** Own runtime | The functions behind the table are rewritten in VeryBasic, with C where needed, so the VB6 runtime is no longer used. The linker writes a complete EXE or DLL without a stub | A built EXE imports only DLL files of Windows |
 | **N5** x64 | Native calls, callbacks and linking for x64 | The language tests pass as x64 programs |
 | **N6** Self-hosting | Core, the VM and the command line, converted to `.veb`, are compiled to native code by VeryBasic | The compiler built this way produces the same bytecode and C for its own source as the one before it. From then on VB6 is not needed, and an x64 debug host and the VM as a DLL for other programs can be built |
+
+N1 is done, and every language test already gives the same output as native code with Visual Studio, GCC and TCC. Clang and Pelles C are in the table but not tried yet.
 
 What needs care:
 

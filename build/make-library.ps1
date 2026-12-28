@@ -9,13 +9,14 @@ $sRoot = Split-Path $PSScriptRoot
 if (-not $SourceFolder) { $SourceFolder = Join-Path $sRoot 'src\Std' }
 if (-not $ModuleFile) { $ModuleFile = Join-Path $sRoot 'src\Core\mdLibraryFiles.bas' }
 
-$aFiles = @(Get-ChildItem $SourceFolder -Filter *.veb | Sort-Object Name)
+#--- the file for C code has its extension in the name
+$aFiles = @(Get-ChildItem $SourceFolder -Filter *.veb | Sort-Object Name) + @(Get-ChildItem (Join-Path $sRoot 'src\Native') -Filter *.h | Sort-Object Name)
 $aCode = @()
 $aCases = @()
 foreach ($oFile in $aFiles) {
     #--- not in one piece, because the size of a procedure is limited
     $aLines = [IO.File]::ReadAllLines($oFile.FullName)
-    $aCases += "    Case `"$($oFile.BaseName.ToLower())`""
+    $aCases += "    Case `"$($(if ($oFile.Extension -eq '.h') { $oFile.Name } else { $oFile.BaseName }).ToLower())`""
     for ($lPart = 0; $lPart * 100 -lt $aLines.Count; $lPart++) {
         $sProcedure = "pvAdd$($oFile.BaseName)$($lPart + 1)"
         $aCases += "        $sProcedure cLines"

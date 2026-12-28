@@ -85,7 +85,7 @@ Public Function ReadBinaryFile(sFile As String, baBuffer() As Byte) As Boolean
 End Function
 
 '--- the content decides the name, so a file that is already there and has the same content is used again
-Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFile As String) As Boolean
+Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFile As String, Optional ByVal OwnName As Boolean) As Boolean
     Dim sFolder         As String
     Dim sName           As String
     Dim lIdx            As Long
@@ -95,6 +95,10 @@ Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFil
     sFolder = Left$(sFolder, GetTempPath(Len(sFolder), StrPtr(sFolder))) & "VeryBasic\"
     Call CreateDirectory(StrPtr(sFolder), 0)
     sName = sFolder & Hex$(RtlComputeCrc32(0, VarPtr(baBuffer(0)), UBound(baBuffer) + 1)) & "-" & (UBound(baBuffer) + 1)
+    If OwnName Then
+        '--- for a file that this process deletes
+        sName = sName & "-" & Hex$(GetCurrentProcessId())
+    End If
     For lIdx = 0 To 9
         sFile = sName & IIf(lIdx = 0, vbNullString, "-" & lIdx) & sExtension
         If pvHasContent(sFile, baBuffer) Then

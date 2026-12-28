@@ -1,0 +1,339 @@
+Attribute VB_Name = "mdCompilers"
+'=========================================================================
+'
+' VeryBasic
+'
+' Finds a C compiler on this computer and makes an object file with it
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- for CreateFile
+Private Const FILE_SHARE_READ               As Long = &H1
+Private Const CREATE_ALWAYS                 As Long = 2
+Private Const FILE_ATTRIBUTE_NORMAL         As Long = &H80
+Private Const GENERIC_WRITE                 As Long = &H40000000
+Private Const INVALID_HANDLE_VALUE          As Long = -1
+Private Const FILE_ATTRIBUTE_DIRECTORY      As Long = &H10
+'--- for CreateProcess
+Private Const STARTF_USESTDHANDLES          As Long = &H100
+Private Const CREATE_NO_WINDOW              As Long = &H8000000
+'--- for WaitForSingleObject
+Private Const WAIT_OBJECT_0                 As Long = 0
+
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As LongPtr, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
+Private Declare Function FindClose Lib "kernel32" (ByVal hFindFile As LongPtr) As Long
+Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (ByVal lpFileName As LongPtr, ByVal lpFindFileData As LongPtr) As LongPtr
+Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, ByVal lpFindFileData As LongPtr) As Long
+Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As LongPtr) As Long
+Private Declare Function SetEnvironmentVariable Lib "kernel32" Alias "SetEnvironmentVariableW" (ByVal lpName As LongPtr, ByVal lpValue As LongPtr) As Long
+Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
+
+Private Type SECURITY_ATTRIBUTES
+    nLength             As Long
+    lpSecurityDescriptor As LongPtr
+    bInheritHandle      As Long
+End Type
+
+Private Type STARTUPINFO
+    cb                  As Long
+    lpReserved          As LongPtr
+    lpDesktop           As LongPtr
+    lpTitle             As LongPtr
+    dwX                 As Long
+    dwY                 As Long
+    dwXSize             As Long
+    dwYSize             As Long
+    dwXCountChars       As Long
+    dwYCountChars       As Long
+    dwFillAttribute     As Long
+    dwFlags             As Long
+    wShowWindow         As Integer
+    cbReserved2         As Integer
+    lpReserved2         As LongPtr
+    hStdInput           As LongPtr
+    hStdOutput          As LongPtr
+    hStdError           As LongPtr
+End Type
+
+Private Type PROCESS_INFORMATION
+    hProcess            As LongPtr
+    hThread             As LongPtr
+    dwProcessId         As Long
+    dwThreadId          As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
+Private Const STR_ERR_NOT_FOUND         As String = "cannot find a C compiler: Visual Studio, GCC, Clang, Pelles C or TCC. Use --cc with the path of one"
+Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
+Private Const STR_ERR_FAILED            As String = "%1 has failed:"
+Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
+
+Private Const LNG_TIMEOUT               As Long = 600000
+
+'--- Places are paths, * is any folder. Without a path the file is searched in PATH
+Private Type UcsCompilerType
+    Name                As String
+    Files               As String
+    Arguments           As String
+    Places              As String
+End Type
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- Compiler is a name, a path or empty, after that it is the path of the one that was used. Text has the errors
+Public Function CompileCode(baCode() As Byte, sCompiler As String, sObject As String, sText As String) As Boolean
+    Dim aCompilers()    As UcsCompilerType
+    Dim lCompiler       As Long
+    Dim sExe            As String
+    Dim sFile           As String
+
+    pvFillCompilers aCompilers
+    lCompiler = pvChooseCompiler(aCompilers, sCompiler, sExe, sText)
+    If lCompiler = 0 Then
+        Exit Function
+    End If
+    sCompiler = sExe
+    If Not SaveTemporaryFile(baCode, ".c", sFile, OwnName:=True) Then
+        sText = STR_ERR_TEMPORARY
+        Exit Function
+    End If
+    sObject = Left$(sFile, InStrRev(sFile, ".")) & aCompilers(lCompiler).Name & ".obj"
+    DeleteTemporaryFile sObject
+    CompileCode = pvRunCompiler(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject), sObject, sText)
+    DeleteTemporaryFile sFile
+End Function
+
+'--- in the order in which they are tried
+Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
+    Const STR_GNU       As String = "-c -O2 -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
+
+    ReDim aCompilers(1 To 5) As UcsCompilerType
+    aCompilers(1).Name = "vs"
+    aCompilers(1).Files = "cl.exe"
+    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|" & _
+        "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin"
+    aCompilers(2).Name = "gcc"
+    aCompilers(2).Files = "i686-w64-mingw32-gcc.exe|gcc.exe"
+    aCompilers(2).Arguments = "-m32 -mpreferred-stack-boundary=2 " & STR_GNU
+    aCompilers(2).Places = "|%SystemDrive%\msys64\mingw32\bin|%SystemDrive%\MinGW\bin|%ProgramFiles%\CodeBlocks\MinGW\bin|%ProgramFiles(x86)%\CodeBlocks\MinGW\bin|%SystemDrive%\msys64\ucrt64\bin|%SystemDrive%\msys64\mingw64\bin|%SystemDrive%\Strawberry\c\bin"
+    aCompilers(3).Name = "clang"
+    aCompilers(3).Files = "clang.exe"
+    aCompilers(3).Arguments = "--target=i686-w64-mingw32 -mstackrealign " & STR_GNU
+    aCompilers(3).Places = "|%ProgramFiles%\LLVM\bin|%ProgramFiles(x86)%\LLVM\bin|%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\Llvm\bin|%SystemDrive%\msys64\clang64\bin"
+    aCompilers(4).Name = "pelles"
+    aCompilers(4).Files = "pocc.exe"
+    aCompilers(4).Arguments = "/c /Tx86-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(4).Places = "%ProgramFiles%\PellesC\Bin|%ProgramFiles(x86)%\PellesC\Bin"
+    aCompilers(5).Name = "tcc"
+    aCompilers(5).Files = "i386-win32-tcc.exe|tcc.exe"
+    aCompilers(5).Arguments = "-m32 -c -w -o ""%2"" ""%1"""
+    aCompilers(5).Places = "|%SystemDrive%\tcc|%ProgramFiles%\tcc|%ProgramFiles(x86)%\tcc"
+End Sub
+
+'--- the number of the compiler and its file, 0 when there is none
+Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As String, sExe As String, sText As String) As Long
+    Dim lIdx            As Long
+    Dim sName           As String
+
+    If InStr(sCompiler, "\") <> 0 Or LCase$(Right$(sCompiler, 4)) = ".exe" Then
+        '--- by the name of the file, clang.exe has the letters of cl.exe too
+        sExe = GetFullPath(sCompiler)
+        sName = LCase$(Mid$(sExe, InStrRev(sExe, "\") + 1))
+        For lIdx = UBound(aCompilers) To 1 Step -1
+            If InStr(sName, Replace(Split(aCompilers(lIdx).Files, "|")(UBound(Split(aCompilers(lIdx).Files, "|"))), ".exe", vbNullString)) <> 0 Then
+                Exit For
+            End If
+        Next
+        If lIdx = 0 Then
+            sText = Replace(STR_ERR_UNKNOWN, "%1", sCompiler)
+        ElseIf Not pvIsFile(sExe) Then
+            sText = Replace(STR_ERR_NOT_INSTALLED, "%1", sCompiler)
+            lIdx = 0
+        End If
+        pvChooseCompiler = lIdx
+        Exit Function
+    End If
+    For lIdx = 1 To UBound(aCompilers)
+        If LenB(sCompiler) = 0 Or LCase$(sCompiler) = aCompilers(lIdx).Name Then
+            sExe = pvFindCompiler(aCompilers(lIdx))
+            If LenB(sExe) <> 0 Then
+                pvChooseCompiler = lIdx
+                Exit Function
+            ElseIf LenB(sCompiler) <> 0 Then
+                sText = Replace(STR_ERR_NOT_INSTALLED, "%1", sCompiler)
+                Exit Function
+            End If
+        End If
+    Next
+    sText = IIf(LenB(sCompiler) = 0, STR_ERR_NOT_FOUND, Replace(STR_ERR_UNKNOWN, "%1", sCompiler))
+End Function
+
+Private Function pvIsFile(sFile As String) As Boolean
+    '--- all bits are set when there is nothing with this name
+    pvIsFile = ((GetFileAttributes(StrPtr(sFile)) And FILE_ATTRIBUTE_DIRECTORY) = 0)
+End Function
+
+Private Function pvFindCompiler(uCompiler As UcsCompilerType) As String
+    Dim vPlace          As Variant
+    Dim vName           As Variant
+    Dim cFolders        As Collection
+    Dim vFolder         As Variant
+    Dim sPath           As String
+
+    For Each vPlace In Split(uCompiler.Places, "|")
+        Set cFolders = New Collection
+        If LenB(vPlace) = 0 Then
+            For Each vFolder In Split(Environ$("PATH"), ";")
+                sPath = Replace(vFolder, """", vbNullString)
+                If InStr(sPath, ":\") = 2 Then
+                    cFolders.Add sPath
+                End If
+            Next
+        Else
+            pvFindFolders pvExpandPlace(CStr(vPlace)), cFolders
+        End If
+        For Each vFolder In cFolders
+            For Each vName In Split(uCompiler.Files, "|")
+                sPath = vFolder & IIf(Right$(vFolder, 1) = "\", vbNullString, "\") & vName
+                If pvIsFile(sPath) Then
+                    '--- the highest version when there are several
+                    If pvGetVersion(sPath) > pvGetVersion(pvFindCompiler) Or LenB(pvFindCompiler) = 0 Then
+                        pvFindCompiler = sPath
+                    End If
+                End If
+            Next
+        Next
+        If LenB(pvFindCompiler) <> 0 And InStr(vPlace, "*") = 0 Then
+            Exit Function
+        End If
+    Next
+End Function
+
+'--- the folder of a Visual C++ compiler has its version, like 14.44.35207
+Private Function pvGetVersion(sPath As String) As Double
+    Dim lPos            As Long
+    Dim aParts()        As String
+
+    lPos = InStr(1, sPath, "\MSVC\", vbTextCompare)
+    If lPos > 0 Then
+        aParts = Split(Split(Mid$(sPath, lPos + 6), "\")(0) & "..", ".")
+        pvGetVersion = Val(aParts(0)) * 1000 + Val(aParts(1))
+    End If
+End Function
+
+Private Function pvExpandPlace(sPlace As String) As String
+    Dim aParts()        As String
+
+    aParts = Split(sPlace, "%")
+    pvExpandPlace = Environ$(aParts(1)) & aParts(2)
+    If LenB(Environ$(aParts(1))) = 0 Then
+        pvExpandPlace = vbNullString
+    ElseIf Environ$("ProgramW6432") <> vbNullString And aParts(1) = "ProgramFiles" Then
+        '--- for a program with 32 bits this name gives the other folder
+        pvExpandPlace = Environ$("ProgramW6432") & aParts(2)
+    End If
+End Function
+
+'--- all folders that match the pattern
+Private Sub pvFindFolders(sPattern As String, cFolders As Collection)
+    Dim lPos            As Long
+    Dim sStart          As String
+    Dim sRest           As String
+    Dim hFind           As LongPtr
+    Dim baData(0 To 591) As Byte
+    Dim sName           As String
+
+    lPos = InStr(sPattern, "*")
+    If LenB(sPattern) = 0 Then
+        Exit Sub
+    ElseIf lPos = 0 Then
+        cFolders.Add sPattern
+        Exit Sub
+    End If
+    sStart = Left$(sPattern, lPos - 1)
+    sRest = Mid$(sPattern, lPos + 1)
+    hFind = FindFirstFile(StrPtr(Left$(sPattern, lPos)), VarPtr(baData(0)))
+    If hFind = INVALID_HANDLE_VALUE Then
+        Exit Sub
+    End If
+    Do
+        If (baData(0) And FILE_ATTRIBUTE_DIRECTORY) <> 0 Then
+            '--- the name is after a structure of 44 bytes
+            sName = MidB$(baData, 45, 520)
+            sName = Left$(sName, InStr(sName, vbNullChar) - 1)
+            If Left$(sName, 1) <> "." Then
+                pvFindFolders sStart & sName & sRest, cFolders
+            End If
+        End If
+    Loop While FindNextFile(hFind, VarPtr(baData(0))) <> 0
+    Call FindClose(hFind)
+End Sub
+
+'--- without a window, its messages go to a file
+Private Function pvRunCompiler(sExe As String, sArguments As String, sObject As String, sText As String) As Boolean
+    Dim sLog            As String
+    Dim uSecurity       As SECURITY_ATTRIBUTES
+    Dim hLog            As LongPtr
+    Dim uStartup        As STARTUPINFO
+    Dim uProcess        As PROCESS_INFORMATION
+    Dim sPath           As String
+    Dim sCommand        As String
+    Dim lExitCode       As Long
+    Dim baLog()         As Byte
+
+    sLog = sObject & ".log"
+    uSecurity.nLength = LenB(uSecurity)
+    uSecurity.bInheritHandle = 1
+    hLog = CreateFile(StrPtr(sLog), GENERIC_WRITE, FILE_SHARE_READ, uSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    If hLog = INVALID_HANDLE_VALUE Then
+        sText = STR_ERR_TEMPORARY
+        Exit Function
+    End If
+    uStartup.cb = LenB(uStartup)
+    uStartup.dwFlags = STARTF_USESTDHANDLES
+    uStartup.hStdOutput = hLog
+    uStartup.hStdError = hLog
+    sCommand = """" & sExe & """ " & sArguments
+    '--- parts of GCC are in other folders, but their libraries are only here
+    sPath = Environ$("PATH")
+    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(Left$(sExe, InStrRev(sExe, "\") - 1) & ";" & sPath))
+    lExitCode = -1
+    If CreateProcess(StrPtr(sExe), StrPtr(sCommand), 0, 0, 1, CREATE_NO_WINDOW, 0, StrPtr(Left$(sObject, InStrRev(sObject, "\"))), uStartup, uProcess) <> 0 Then
+        If WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT) = WAIT_OBJECT_0 Then
+            Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
+        Else
+            Call TerminateProcess(uProcess.hProcess, 1)
+        End If
+        Call CloseHandle(uProcess.hThread)
+        Call CloseHandle(uProcess.hProcess)
+    End If
+    Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(sPath))
+    Call CloseHandle(hLog)
+    pvRunCompiler = (lExitCode = 0 And pvIsFile(sObject))
+    If Not pvRunCompiler Then
+        sText = Replace(STR_ERR_FAILED, "%1", sExe)
+        If ReadBinaryFile(sLog, baLog) Then
+            If UBound(baLog) >= 0 Then
+                sText = sText & vbCrLf & DecodeText(0, baLog, 0, UBound(baLog) + 1)
+            End If
+        End If
+    End If
+    DeleteTemporaryFile sLog
+End Function

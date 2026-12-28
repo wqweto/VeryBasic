@@ -205,6 +205,14 @@ Public Sub SetType(ByVal eType As UcsDataTypeEnum, uType As UcsTypeInfo)
 End Sub
 
 '--- a slot holds only the address of a UDT, a fixed-length string and an array
+'--- for a module variable
+Public Function GetGlobalSlots(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
+    GetGlobalSlots = 1
+    If GetSlotType(aTypes, eType) = ucsTypRec Then
+        GetGlobalSlots = GetTypeSize(aTypes, eType) \ LNG_SLOT_SIZE + 1
+    End If
+End Function
+
 Public Function NeedsMemory(ByVal eType As UcsDataTypeEnum) As Boolean
     Select Case GetTypeKind(g_aTypes, eType)
     Case ucsKndRecord, ucsKndFixedString
