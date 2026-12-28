@@ -96,6 +96,8 @@
 > pick files 5
 > show tabs
   Costs.veb | main.veb * | > notes.txt
+> show icons
+  program | program | text
 > answer no
 > do exdelete
   asks: Move notes.txt to the Recycle Bin?
@@ -116,5 +118,14 @@
    + Costs.veb
    + Console.veb
    + App.veb
+> open std\Console.veb
+> tab 1
+> answer Look.designer.veb
+> do saveas
+  asks: Save As
+> show tabs
+  > Look.designer.veb | main.veb * | notes.txt * | Console.veb
+> show icons
+  form | program | text | library
   asks: Save the changes in main.veb?
   asks: Save the changes in notes.txt?

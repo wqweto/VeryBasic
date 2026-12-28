@@ -2,6 +2,7 @@ Import "std\Forms.veb"
 Import "std\ComctlLib.veb"
 Import "Commands.veb"
 Import "Documents.veb"
+Import "Icons.veb"
 Import "ListGrid.veb"
 Import "Screens.veb"
 
@@ -9,6 +10,7 @@ Partial Class fMain
     Private WithEvents mnuTop()         As Menu
     Private WithEvents mnuItem()        As Menu
     Private WithEvents picTools         As PictureBox
+    Private WithEvents imlTabs          As ImageList
     Private WithEvents tabFiles         As TabStrip
     Private WithEvents tabValues        As TabStrip
     Private WithEvents tabInfo          As TabStrip
@@ -57,25 +59,32 @@ Partial Class fMain
         picTools.ScaleMode = vbPixels
         picTools.AutoRedraw = True
         picTools.TabStop = False
+        Set imlTabs = New ImageList
+        AddControl imlTabs, "imlTabs"
+        FillImages imlTabs, Array("program", "form", "text", "image", "library", "new", "locals", "globals", "watches", "calls", "immediate", "error", "found")
         Set tabFiles = New TabStrip
         AddControl tabFiles, "tabFiles"
         tabFiles.Font = Font
         tabFiles.TabStop = False
         tabFiles.ShowTips = True
+        Set tabFiles.ImageList = imlTabs
         Set tabValues = New TabStrip
         AddControl tabValues, "tabValues"
         tabValues.Font = Font
         tabValues.TabStop = False
-        For Each vElem In Array("Locals", "Module Variables", "Watches")
-            tabValues.Tabs.Add Caption:=vElem
-        Next
+        Set tabValues.ImageList = imlTabs
+        tabValues.Tabs.Add Caption:="Locals", Image:="locals"
+        tabValues.Tabs.Add Caption:="Module Variables", Image:="globals"
+        tabValues.Tabs.Add Caption:="Watches", Image:="watches"
         Set tabInfo = New TabStrip
         AddControl tabInfo, "tabInfo"
         tabInfo.Font = Font
         tabInfo.TabStop = False
-        For Each vElem In Array("Call Stack", "Immediate", "Errors", "Found")
-            tabInfo.Tabs.Add Caption:=vElem
-        Next
+        Set tabInfo.ImageList = imlTabs
+        tabInfo.Tabs.Add Caption:="Call Stack", Image:="calls"
+        tabInfo.Tabs.Add Caption:="Immediate", Image:="immediate"
+        tabInfo.Tabs.Add Caption:="Errors", Image:="error"
+        tabInfo.Tabs.Add Caption:="Found", Image:="found"
         Set staMain = New StatusBar
         AddControl staMain, "staMain"
         staMain.Font = Font

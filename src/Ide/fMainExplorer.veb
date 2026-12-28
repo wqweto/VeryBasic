@@ -13,6 +13,7 @@ Import "Commands.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
 Import "Folders.veb"
+Import "Icons.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
 Import "fMainDebug.veb"
@@ -35,30 +36,6 @@ End Enum
 
 Private Function pvIsSource(sFile As String) As Boolean
     pvIsSource = (LCase$(Right$(sFile, 4)) = ".veb")
-End Function
-
-Private Function pvGetFileIcon(sFile As String) As String
-    Dim sName           As String
-
-    sName = LCase$(sFile)
-    If IsLibraryName(sFile) Then
-        pvGetFileIcon = "library"
-    ElseIf Right$(sName, 13) = ".designer.veb" Then
-        pvGetFileIcon = "form"
-    Else
-        Select Case Mid$(sName, InStrRev(sName, ".") + 1)
-        Case "veb", "bas", "cls", "vbp", "vbg"
-            pvGetFileIcon = "program"
-        Case "frm", "ctl", "pag", "dob"
-            pvGetFileIcon = "form"
-        Case "txt", "md", "log", "ini", "xml", "json", "ps1", "cmd", "bat", "c", "h", "test"
-            pvGetFileIcon = "text"
-        Case "ico", "cur", "bmp", "gif", "jpg", "jpeg", "png"
-            pvGetFileIcon = "image"
-        Case Else
-            pvGetFileIcon = "new"
-        End Select
-    End If
 End Function
 
 Partial Class fMain
@@ -309,7 +286,7 @@ Partial Class fMain
         uRow.Texts(0) = GetFileTitle(sFile)
         uRow.Tag = sFile
         uRow.Item = ucsPlcFile
-        uRow.Icon = pvGetFileIcon(sFile)
+        uRow.Icon = GetFileIcon(sFile)
         uRow.State = Abs(pvIsSource(sFile))
         uRow.Color = IIf(IsLibraryName(sFile), &H808080, IIf(pvHasErrors(sFile), &HC0&, 0))
         uRow.IsBold = (StrComp(sFile, m_sMain, vbTextCompare) = 0)

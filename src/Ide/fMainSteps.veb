@@ -124,6 +124,10 @@ Partial Class fMain
             For lIdx = 1 To tabFiles.Tabs.Count
                 pvGetShown = pvGetShown & IIf(lIdx > 1, " | ", vbNullString) & IIf(tabFiles.Tabs(lIdx) Is tabFiles.SelectedItem, "> ", vbNullString) & tabFiles.Tabs(lIdx).Caption
             Next
+        Case "icons"
+            For lIdx = 1 To tabFiles.Tabs.Count
+                pvGetShown = pvGetShown & IIf(lIdx > 1, " | ", vbNullString) & tabFiles.Tabs(lIdx).Image
+            Next
         Case "line"
             pvGetShown = m_oDoc.Edit.LineText(lNumber)
         Case "text"

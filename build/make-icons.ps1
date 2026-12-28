@@ -39,6 +39,12 @@ $aIcons = @(
     @{ Name = 'procedure'; File = 'function' }
     @{ Name = 'error'; File = 'cross-circle' }
     @{ Name = 'warning'; File = 'exclamation' }
+    @{ Name = 'locals'; File = 'tag-label' }
+    @{ Name = 'globals'; File = 'tags-label' }
+    @{ Name = 'watches'; File = 'eye' }
+    @{ Name = 'calls'; File = 'layers-stack' }
+    @{ Name = 'immediate'; File = 'terminal' }
+    @{ Name = 'found'; File = 'binocular' }
 )
 
 function Draw-Part($oGraphics, [string]$Name, [int]$Left, [int]$Top, [int]$Size) {

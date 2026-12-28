@@ -503,6 +503,9 @@ Class fMain
             ElseIf tabFiles.Tabs(lIdx).Caption <> sTitle Then
                 tabFiles.Tabs(lIdx).Caption = sTitle
             End If
+            If tabFiles.Tabs(lIdx).Image <> GetFileIcon(oDoc.File) Then
+                tabFiles.Tabs(lIdx).Image = GetFileIcon(oDoc.File)
+            End If
             tabFiles.Tabs(lIdx).ToolTipText = oDoc.File
         Next
         Do While tabFiles.Tabs.Count > m_oDocs.Count
