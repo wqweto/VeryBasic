@@ -392,4 +392,8 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.Forms` | `Property Get Forms() As FormsCollection` |
 | `Forms.Load` | `Sub Load(ByVal oForm As Form)` |
 | `Forms.Unload` | `Sub Unload(ByVal oForm As Form)` |
+| `Forms.Tab` | `Function Tab(Optional ByVal Column As Long) As Variant` |
+| `Forms.Spc` | `Function Spc(ByVal Count As Long) As Variant` |
+| `Forms.MakeFont` | `Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont` |
+| `Forms.MakePicture` | `Function MakePicture(baImage() As Byte) As StdPicture` |
 | `Forms.RunForms` | `Sub RunForms()` |

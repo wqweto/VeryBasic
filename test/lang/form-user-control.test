@@ -4,12 +4,13 @@ self: no
 bar init
 bar read 100 none
 bar resize 133 20
-bar show ucOne True fMain
 load 100 2000
+bar show ucOne True fMain
 activate
 bar paint
 changed 50
 bar resize 200 20
+bar show ucOne True fMain
 bar init
 bar terminate
 bar read 100 none

@@ -622,6 +622,7 @@ Private Declare Function CreateMenu Lib "user32" () As LongPtr
 Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
 Private Declare Function CreatePopupMenu Lib "user32" () As LongPtr
 Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
+Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
@@ -669,6 +670,7 @@ Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As 
 Private Declare Sub InitCommonControls Lib "comctl32" ()
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As Any, ByVal bErase As Long) As Long
 Private Declare Function IsIconic Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function IsChild Lib "user32" (ByVal hWndParent As LongPtr, ByVal hWnd As LongPtr) As Long
 Private Declare Function IsWindowVisible Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function IsZoomed Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
@@ -676,6 +678,7 @@ Private Declare Function LineTo Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Lo
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function MoveToEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpPoint As LongPtr) As Long
+Private Declare Function OleLoadPicture Lib "oleaut32" (ByVal lpstream As Object, ByVal lSize As Long, ByVal fRunmode As Long, riid As Any, lplpvObj As Any) As Long
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As Any) As Long
 Private Declare Function OpenClipboard Lib "user32" (ByVal hWndNewOwner As LongPtr) As Long
 Private Declare Function Pie Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long, ByVal X4 As Long, ByVal Y4 As Long) As Long
@@ -693,6 +696,7 @@ Private Declare Function SetClipboardData Lib "user32" (ByVal wFormat As Long, B
 Private Declare Function SetCursor Lib "user32" (ByVal hCursor As LongPtr) As LongPtr
 Private Declare Function SetDCBrushColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
 Private Declare Function SetFocusTo Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetActiveWindow Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function SetForegroundWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function SetMenu Lib "user32" (ByVal hWnd As LongPtr, ByVal hMenu As LongPtr) As Long
 Private Declare Function SetParent Lib "user32" (ByVal hWndChild As LongPtr, ByVal hWndNewParent As LongPtr) As LongPtr
@@ -793,16 +797,19 @@ Private Const STR_FONT              As String = "MS Sans Serif"
 Private Const DBL_FONT_SIZE         As Double = 8.25
 Private Const LNG_TWIPS_PER_INCH    As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH As Long = 2540
+Private Const LNG_FIRST_COLUMN      As Long = 1000
 Private Const LNG_FIRST_SLOT        As Long = 100
 Private Const LNG_NO_COLOR          As Long = -1
 Private Const LNG_NO_INDEX          As Long = -1
 '--- errors
 Private Const ERR_INVALID_CALL      As Long = 5
+Private Const ERR_SEPARATOR         As Long = 59
 Private Const ERR_NO_INDEX          As Long = 340
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
+Private Const ERR_INVALID_PICTURE   As Long = 481
 
 Private Enum UcsControlKindEnum
     ucsCtkForm
@@ -834,8 +841,9 @@ Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
 Private m_bRunning                  As Boolean
 Private m_lModals                   As Long
-'--- the key that moved the focus, its WM_CHAR is not for the control
+'--- the key that moved the focus, its WM_CHAR and WM_KEYUP are not for the control
 Private m_lSkipChar                 As Long
+Private m_lSkipKey                  As Long
 '--- the scale of controls that are not on a form yet
 Private m_oTwips                    As ControlBase
 
@@ -876,6 +884,54 @@ Public Sub Unload(ByVal oForm As Form)
 End Sub
 
 '--- handles messages until the last form is unloaded
+'--- the next two are for Print. Without Column it is the next print zone
+Public Function Tab(Optional ByVal Column As Long) As Variant
+    Tab = CVErr(LNG_FIRST_COLUMN + Column)
+End Function
+
+Public Function Spc(ByVal Count As Long) As Variant
+    Spc = Space$(Count)
+End Function
+
+'--- for the designer part of a form
+Public Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont
+    Set MakeFont = New StdFont
+    MakeFont.Name = sName
+    MakeFont.Size = dblSize
+    MakeFont.Bold = Bold
+    MakeFont.Italic = Italic
+    MakeFont.Underline = Underline
+    MakeFont.Strikethrough = Strikethrough
+    If Weight <> 0 Then
+        MakeFont.Weight = Weight
+    End If
+    MakeFont.Charset = Charset
+End Function
+
+'--- also for the designer part, the bytes are those of an image file
+Public Function MakePicture(baImage() As Byte) As StdPicture
+    Dim aPictureId(0 To 3) As Long
+    Dim lSize           As Long
+    Dim hMemory         As LongPtr
+    Dim oStream         As Object
+
+    aPictureId(0) = &H7BF80981
+    aPictureId(1) = &H101ABF32
+    aPictureId(2) = &HAA00BB8B
+    aPictureId(3) = &HAB0C3000
+    lSize = UBound(baImage) - LBound(baImage) + 1
+    hMemory = GlobalAlloc(GMEM_MOVEABLE, lSize)
+    Call CopyMemory(ByVal GlobalLock(hMemory), baImage(LBound(baImage)), lSize)
+    Call GlobalUnlock(hMemory)
+    '--- the stream frees the memory
+    Call CreateStreamOnHGlobal(hMemory, 1, oStream)
+    If OleLoadPicture(oStream, lSize, 1, aPictureId(0), MakePicture) <> 0 Then
+        On Error GoTo 0
+        Err.Raise ERR_INVALID_PICTURE, , "Invalid picture"
+    End If
+End Function
+
+'--- the program goes on when all forms are unloaded
 Public Sub RunForms()
     Dim uMsg            As MSG
 
@@ -1268,6 +1324,10 @@ Public Class ControlBase
     Public Event BaseReady()
     '--- the controls inside are there too
     Public Event BaseFilled()
+    '--- it can be seen now
+    Public Event BaseShow()
+    '--- the focus comes to it or to a control on it, or leaves them
+    Public Event BaseFocus(ByVal IsSet As Boolean)
     '--- all properties from the designer are set
     Public Event BaseStart()
     '--- the form has to be loaded before the control can be used
@@ -1458,9 +1518,15 @@ Public Class ControlBase
     Public Property Let Visible(ByVal bValue As Boolean)
         Use
         If m_bVisible <> bValue Then
+            If Not bValue Then
+                pvLeaveFocus
+            End If
             m_bVisible = bValue
             If m_hWnd <> 0 Then
                 Call ShowWindow(m_hWnd, IIf(bValue, SW_SHOWNA, SW_HIDE))
+                If bValue And IsWindowVisible(m_hWnd) <> 0 Then
+                    frRaiseShow
+                End If
             Else
                 pvInvalidatePlace
             End If
@@ -1476,6 +1542,9 @@ Public Class ControlBase
     Public Property Let Enabled(ByVal bValue As Boolean)
         Use
         If m_bEnabled <> bValue Then
+            If Not bValue Then
+                pvLeaveFocus
+            End If
             m_bEnabled = bValue
             If m_hWnd <> 0 Then
                 Call EnableWindow(m_hWnd, Abs(bValue))
@@ -2146,13 +2215,20 @@ Public Class ControlBase
                 frHandleMessage = 1
             End If
         Case WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK
-            pvHandleMouse wMsg, wParam, lParam
+            If m_eKind = ucsCtkNative And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then
+                '--- the click of a button comes before MouseUp
+                frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
+                bHandled = True
+            End If
+            If m_hWnd <> 0 Then
+                pvHandleMouse wMsg, wParam, lParam
+            End If
         Case WM_CAPTURECHANGED
             Set m_oCapture = Nothing
         Case WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP, WM_CHAR, WM_SYSCHAR
             bHandled = pvHandleKey(wMsg, wParam)
         Case WM_SETFOCUS, WM_KILLFOCUS
-            pvHandleFocus wMsg = WM_SETFOCUS
+            pvHandleFocus wMsg = WM_SETFOCUS, wParam
         Case WM_ERASEBKGND
             If m_eKind <> ucsCtkNative Then
                 pvDraw True, wParam
@@ -2474,14 +2550,54 @@ Public Class ControlBase
         Loop
     End Sub
 
-    Private Sub pvHandleFocus(ByVal bSet As Boolean)
+    '--- a control that is hidden or disabled gives the focus to the next one
+    Private Sub pvLeaveFocus()
+        Dim oForm           As Form
+
+        If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
+            If pvHasFocus(GetFocus()) Then
+                Set oForm = frGetForm().frGetOwner()
+                oForm.frLeaveControl Me
+            End If
+        End If
+    End Sub
+
+    Private Function pvHasFocus(ByVal hFocus As LongPtr) As Boolean
+        pvHasFocus = (hFocus <> 0 And (hFocus = m_hWnd Or IsChild(m_hWnd, hFocus) <> 0))
+    End Function
+
+    '--- hOther is where the focus comes from or goes to
+    Friend Sub frRaiseFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
+        If Not pvHasFocus(hOther) Then
+            RaiseEvent BaseFocus(bSet)
+            If Not m_oTop Is Nothing Then
+                m_oTop.frRaiseFocus bSet, hOther
+            End If
+        End If
+    End Sub
+
+    '--- from outside to inside
+    Friend Sub frRaiseShow()
+        Dim oChild          As ControlBase
+
+        RaiseEvent BaseShow
+        For Each oChild In m_cChildren
+            If oChild.Visible Then
+                oChild.frRaiseShow
+            End If
+        Next
+    End Sub
+
+    Private Sub pvHandleFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
         If bSet Then
             If m_eKind <> ucsCtkForm Then
                 frMakeActive
             End If
+            frRaiseFocus True, hOther
             RaiseEvent GotFocus
         Else
             RaiseEvent LostFocus
+            frRaiseFocus False, hOther
         End If
     End Sub
 
@@ -3114,6 +3230,9 @@ Public Class Surface
                 bNewLine = False
                 bJoined = True
             ElseIf IsError(Items(lIdx)) Then
+                If Items(lIdx) <> CVErr(ERR_SEPARATOR) Then
+                    pvPrintColumn CLng(Items(lIdx)) - LNG_FIRST_COLUMN
+                End If
                 bNewLine = False
                 bJoined = True
             Else
@@ -3233,6 +3352,21 @@ Public Class Surface
     End Function
 
     '--- zones are 14 average characters wide
+    '--- a column is as wide as an average letter
+    Private Sub pvPrintColumn(ByVal lColumn As Long)
+        Dim sngLeft         As Single
+
+        If lColumn <= 0 Then
+            pvPrintZone
+            Exit Sub
+        End If
+        sngLeft = Base.frGetScaleLeft() + (lColumn - 1) * TextWidth("0")
+        If sngLeft < m_sngCurrentX Then
+            m_sngCurrentY = m_sngCurrentY + TextHeight("X")
+        End If
+        m_sngCurrentX = sngLeft
+    End Sub
+
     Private Sub pvPrintZone()
         Dim dblZone         As Double
 
@@ -3679,6 +3813,7 @@ Public Class Form
 
     Public Sub Show(Optional ByVal Modal As FormShowConstants = vbModeless, Optional ByVal OwnerForm As Object)
         Dim oOwner          As Form
+        Dim hActive         As LongPtr
         Dim uMsg            As MSG
 
         If Modal = vbModeless And m_lModals > 0 Then
@@ -3700,6 +3835,7 @@ Public Class Form
             Call SetWindowLong(hWnd, GWL_HWNDPARENT, GetActiveWindow())
         End If
         If Modal = vbModal Then
+            hActive = GetActiveWindow()
             pvStartModal
         End If
         pvShowWindow
@@ -3710,6 +3846,10 @@ Public Class Form
                 End If
                 pvHandleMessage uMsg
             Loop
+            '--- the hidden form can stay active when another program is in front
+            If hActive <> 0 And IsWindowVisible(GetActiveWindow()) = 0 Then
+                Call SetActiveWindow(hActive)
+            End If
         End If
     End Sub
 
@@ -3841,6 +3981,21 @@ Public Class Form
                 Exit Function
             End If
         End If
+        If nKey = vbKeyTab Or nKey = vbKeyReturn Or nKey = vbKeyEscape Then
+            If wMsg = WM_KEYDOWN Then
+                m_lSkipKey = 0
+                If pvMoveFocus(oControl, nKey, nShift) Then
+                    m_lSkipChar = nKey
+                    m_lSkipKey = nKey
+                    frHandleKey = True
+                    Exit Function
+                End If
+            ElseIf wMsg = WM_KEYUP And m_lSkipKey = nKey Then
+                m_lSkipKey = 0
+                frHandleKey = True
+                Exit Function
+            End If
+        End If
         If m_bKeyPreview And Not oControl Is oBase Then
             oBase.frRaiseKey wMsg, nKey, nShift
             If nKey = 0 Then
@@ -3848,13 +4003,16 @@ Public Class Form
                 Exit Function
             End If
         End If
-        If wMsg = WM_KEYDOWN Then
-            If pvMoveFocus(oControl, nKey, nShift) Then
-                m_lSkipChar = nKey
-                frHandleKey = True
-            End If
+        If wMsg = WM_KEYDOWN And nKey >= vbKeyLeft And nKey <= vbKeyDown Then
+            frHandleKey = pvMoveFocus(oControl, nKey, nShift)
         End If
     End Function
+
+    Friend Sub frLeaveControl(oControl As ControlBase)
+        If Not pvFocusNext(oControl, False) Then
+            Call SetFocusTo(hWnd)
+        End If
+    End Sub
 
     Private Function pvBase() As ControlBase
         Set pvBase = Surface
@@ -3948,6 +4106,9 @@ Public Class Form
             If Not m_bWasShown Then
                 m_bWasShown = True
                 pvCheckSize
+            End If
+            If m_eState <> ucsFrsNone Then
+                pvBase.frRaiseShow
             End If
             If m_eState <> ucsFrsNone Then
                 Call ShowWindow(hWnd, pvGetShowCommand())
@@ -4298,7 +4459,9 @@ Public Class Form
             pvOpenMenu pvBase, wParam
         Case WM_ACTIVATE
             If (wParam And &HFFFF&) = 0 Then
-                RaiseEvent Deactivate
+                If m_eState <> ucsFrsUnloading Then
+                    RaiseEvent Deactivate
+                End If
             ElseIf pvGetHigh(wParam) = 0 Then
                 '--- the event can already ask for the active control
                 Set oControl = pvFindActive()
@@ -4579,6 +4742,8 @@ Public Class UserControl
 
     '--- the designer part makes the controls inside and sets their properties
     Public Event CreateControls()
+    Public Event EnterFocus()
+    Public Event ExitFocus()
     Public Event Initialize()
     Public Event InitProperties()
     Public Event ReadProperties(PropBag As PropertyBag)
@@ -4707,8 +4872,16 @@ Public Class UserControl
         End If
     End Sub
 
-    Private Sub Surface_BaseFilled()
+    Private Sub Surface_BaseShow()
         RaiseEvent Show
+    End Sub
+
+    Private Sub Surface_BaseFocus(ByVal IsSet As Boolean)
+        If IsSet Then
+            RaiseEvent EnterFocus
+        Else
+            RaiseEvent ExitFocus
+        End If
     End Sub
 
     '=========================================================================
@@ -4892,6 +5065,9 @@ Public Class Label
     Private m_bWordWrap                 As Boolean
     Private m_eBackStyle                As BackFillStyleConstants
     Private m_bUseMnemonic              As Boolean
+    '--- what the text was measured with
+    Private m_hFont                     As LongPtr
+    Private m_dblWidth                  As Double
 
     '=========================================================================
     ' Properties
@@ -4973,7 +5149,6 @@ Public Class Label
         End If
     End Function
 
-    '--- the text is measured again before the form is shown, because its font is not always known before that
     Private Sub pvFit()
         Dim uRect           As RECT
         Dim hDC             As LongPtr
@@ -4981,9 +5156,11 @@ Public Class Label
         Dim lBorder         As Long
         Dim dblWidth        As Double
 
-        If Not m_bAutoSize Or Not Base.frIsReady Then
+        If Not m_bAutoSize Then
             Exit Sub
         End If
+        m_hFont = Base.frGetFont()
+        m_dblWidth = Base.frWidth
         lBorder = pvGetBorder()
         hDC = GetDC(0)
         hFont = SelectObject(hDC, Base.frGetFont())
@@ -5016,12 +5193,11 @@ Public Class Label
     ' Control events
     '=========================================================================
 
-    Private Sub Base_BaseReady()
-        pvFit
-    End Sub
-
+    '--- a size that the program gives stays until the text changes
     Private Sub Base_BaseChange()
-        pvFit
+        If Base.frGetFont() <> m_hFont Or (m_bWordWrap And Base.frWidth <> m_dblWidth) Then
+            pvFit
+        End If
     End Sub
 
     Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)

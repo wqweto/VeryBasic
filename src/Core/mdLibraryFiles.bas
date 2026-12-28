@@ -97,6 +97,8 @@ Public Function GetLibraryText(sName As String, sText As String) As Boolean
         pvAddForms68 cLines
         pvAddForms69 cLines
         pvAddForms70 cLines
+        pvAddForms71 cLines
+        pvAddForms72 cLines
     End Select
     '--- a line end after the last line
     cLines.Add vbNullString
@@ -1046,6 +1048,7 @@ Private Sub pvAddForms7(cLines As Collection)
     cLines.Add "Private Declare Function CreatePen Lib ""gdi32"" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr"
     cLines.Add "Private Declare Function CreatePopupMenu Lib ""user32"" () As LongPtr"
     cLines.Add "Private Declare Function CreateSolidBrush Lib ""gdi32"" (ByVal crColor As Long) As LongPtr"
+    cLines.Add "Private Declare Function CreateStreamOnHGlobal Lib ""ole32"" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long"
     cLines.Add "Private Declare Function CreateWindowEx Lib ""user32"" Alias ""CreateWindowExW"" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function DefWindowProc Lib ""user32"" Alias ""DefWindowProcW"" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function DeleteDC Lib ""gdi32"" (ByVal hDC As LongPtr) As Long"
@@ -1093,6 +1096,7 @@ Private Sub pvAddForms7(cLines As Collection)
     cLines.Add "Private Declare Sub InitCommonControls Lib ""comctl32"" ()"
     cLines.Add "Private Declare Function InvalidateRect Lib ""user32"" (ByVal hWnd As LongPtr, lpRect As Any, ByVal bErase As Long) As Long"
     cLines.Add "Private Declare Function IsIconic Lib ""user32"" (ByVal hWnd As LongPtr) As Long"
+    cLines.Add "Private Declare Function IsChild Lib ""user32"" (ByVal hWndParent As LongPtr, ByVal hWnd As LongPtr) As Long"
     cLines.Add "Private Declare Function IsWindowVisible Lib ""user32"" (ByVal hWnd As LongPtr) As Long"
     cLines.Add "Private Declare Function IsZoomed Lib ""user32"" (ByVal hWnd As LongPtr) As Long"
     cLines.Add "Private Declare Function KillTimer Lib ""user32"" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long"
@@ -1100,6 +1104,7 @@ Private Sub pvAddForms7(cLines As Collection)
     cLines.Add "Private Declare Function LoadCursor Lib ""user32"" Alias ""LoadCursorW"" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function lstrlen Lib ""kernel32"" Alias ""lstrlenW"" (ByVal lpString As LongPtr) As Long"
     cLines.Add "Private Declare Function MoveToEx Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpPoint As LongPtr) As Long"
+    cLines.Add "Private Declare Function OleLoadPicture Lib ""oleaut32"" (ByVal lpstream As Object, ByVal lSize As Long, ByVal fRunmode As Long, riid As Any, lplpvObj As Any) As Long"
     cLines.Add "Private Declare Function OleCreatePictureIndirect Lib ""oleaut32"" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As Any) As Long"
     cLines.Add "Private Declare Function OpenClipboard Lib ""user32"" (ByVal hWndNewOwner As LongPtr) As Long"
     cLines.Add "Private Declare Function Pie Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long, ByVal X4 As Long, ByVal Y4 As Long) As Long"
@@ -1117,14 +1122,15 @@ Private Sub pvAddForms7(cLines As Collection)
     cLines.Add "Private Declare Function SetCursor Lib ""user32"" (ByVal hCursor As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function SetDCBrushColor Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long"
     cLines.Add "Private Declare Function SetFocusTo Lib ""user32"" Alias ""SetFocus"" (ByVal hWnd As LongPtr) As LongPtr"
+    cLines.Add "Private Declare Function SetActiveWindow Lib ""user32"" (ByVal hWnd As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function SetForegroundWindow Lib ""user32"" (ByVal hWnd As LongPtr) As Long"
+End Sub
+
+Private Sub pvAddForms8(cLines As Collection)
     cLines.Add "Private Declare Function SetMenu Lib ""user32"" (ByVal hWnd As LongPtr, ByVal hMenu As LongPtr) As Long"
     cLines.Add "Private Declare Function SetParent Lib ""user32"" (ByVal hWndChild As LongPtr, ByVal hWndNewParent As LongPtr) As LongPtr"
     cLines.Add "Private Declare Function SetPixel Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal crColor As Long) As Long"
     cLines.Add "Private Declare Function SetROP2 Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal nDrawMode As Long) As Long"
-End Sub
-
-Private Sub pvAddForms8(cLines As Collection)
     cLines.Add "Private Declare Function SetScrollInfo Lib ""user32"" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO, ByVal bRedraw As Long) As Long"
     cLines.Add "Private Declare Function SetTextColor Lib ""gdi32"" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long"
     cLines.Add "Private Declare Function SetTimer Lib ""user32"" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr"
@@ -1220,19 +1226,22 @@ Private Sub pvAddForms8(cLines As Collection)
     cLines.Add "Private Const DBL_FONT_SIZE         As Double = 8.25"
     cLines.Add "Private Const LNG_TWIPS_PER_INCH    As Long = 1440"
     cLines.Add "Private Const LNG_HIMETRIC_PER_INCH As Long = 2540"
+    cLines.Add "Private Const LNG_FIRST_COLUMN      As Long = 1000"
+End Sub
+
+Private Sub pvAddForms9(cLines As Collection)
     cLines.Add "Private Const LNG_FIRST_SLOT        As Long = 100"
     cLines.Add "Private Const LNG_NO_COLOR          As Long = -1"
     cLines.Add "Private Const LNG_NO_INDEX          As Long = -1"
     cLines.Add "'--- errors"
     cLines.Add "Private Const ERR_INVALID_CALL      As Long = 5"
-End Sub
-
-Private Sub pvAddForms9(cLines As Collection)
+    cLines.Add "Private Const ERR_SEPARATOR         As Long = 59"
     cLines.Add "Private Const ERR_NO_INDEX          As Long = 340"
     cLines.Add "Private Const ERR_NOT_AN_ARRAY      As Long = 343"
     cLines.Add "Private Const ERR_INVALID_VALUE     As Long = 380"
     cLines.Add "Private Const ERR_MODAL_SHOWN       As Long = 400"
     cLines.Add "Private Const ERR_MODAL_ACTIVE      As Long = 401"
+    cLines.Add "Private Const ERR_INVALID_PICTURE   As Long = 481"
     cLines.Add vbNullString
     cLines.Add "Private Enum UcsControlKindEnum"
     cLines.Add "    ucsCtkForm"
@@ -1264,8 +1273,9 @@ Private Sub pvAddForms9(cLines As Collection)
     cLines.Add "Private m_lDepth                    As Long"
     cLines.Add "Private m_bRunning                  As Boolean"
     cLines.Add "Private m_lModals                   As Long"
-    cLines.Add "'--- the key that moved the focus, its WM_CHAR is not for the control"
+    cLines.Add "'--- the key that moved the focus, its WM_CHAR and WM_KEYUP are not for the control"
     cLines.Add "Private m_lSkipChar                 As Long"
+    cLines.Add "Private m_lSkipKey                  As Long"
     cLines.Add "'--- the scale of controls that are not on a form yet"
     cLines.Add "Private m_oTwips                    As ControlBase"
     cLines.Add vbNullString
@@ -1306,6 +1316,57 @@ Private Sub pvAddForms9(cLines As Collection)
     cLines.Add "End Sub"
     cLines.Add vbNullString
     cLines.Add "'--- handles messages until the last form is unloaded"
+    cLines.Add "'--- the next two are for Print. Without Column it is the next print zone"
+    cLines.Add "Public Function Tab(Optional ByVal Column As Long) As Variant"
+    cLines.Add "    Tab = CVErr(LNG_FIRST_COLUMN + Column)"
+    cLines.Add "End Function"
+    cLines.Add vbNullString
+    cLines.Add "Public Function Spc(ByVal Count As Long) As Variant"
+    cLines.Add "    Spc = Space$(Count)"
+    cLines.Add "End Function"
+    cLines.Add vbNullString
+    cLines.Add "'--- for the designer part of a form"
+    cLines.Add "Public Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont"
+    cLines.Add "    Set MakeFont = New StdFont"
+    cLines.Add "    MakeFont.Name = sName"
+    cLines.Add "    MakeFont.Size = dblSize"
+End Sub
+
+Private Sub pvAddForms10(cLines As Collection)
+    cLines.Add "    MakeFont.Bold = Bold"
+    cLines.Add "    MakeFont.Italic = Italic"
+    cLines.Add "    MakeFont.Underline = Underline"
+    cLines.Add "    MakeFont.Strikethrough = Strikethrough"
+    cLines.Add "    If Weight <> 0 Then"
+    cLines.Add "        MakeFont.Weight = Weight"
+    cLines.Add "    End If"
+    cLines.Add "    MakeFont.Charset = Charset"
+    cLines.Add "End Function"
+    cLines.Add vbNullString
+    cLines.Add "'--- also for the designer part, the bytes are those of an image file"
+    cLines.Add "Public Function MakePicture(baImage() As Byte) As StdPicture"
+    cLines.Add "    Dim aPictureId(0 To 3) As Long"
+    cLines.Add "    Dim lSize           As Long"
+    cLines.Add "    Dim hMemory         As LongPtr"
+    cLines.Add "    Dim oStream         As Object"
+    cLines.Add vbNullString
+    cLines.Add "    aPictureId(0) = &H7BF80981"
+    cLines.Add "    aPictureId(1) = &H101ABF32"
+    cLines.Add "    aPictureId(2) = &HAA00BB8B"
+    cLines.Add "    aPictureId(3) = &HAB0C3000"
+    cLines.Add "    lSize = UBound(baImage) - LBound(baImage) + 1"
+    cLines.Add "    hMemory = GlobalAlloc(GMEM_MOVEABLE, lSize)"
+    cLines.Add "    Call CopyMemory(ByVal GlobalLock(hMemory), baImage(LBound(baImage)), lSize)"
+    cLines.Add "    Call GlobalUnlock(hMemory)"
+    cLines.Add "    '--- the stream frees the memory"
+    cLines.Add "    Call CreateStreamOnHGlobal(hMemory, 1, oStream)"
+    cLines.Add "    If OleLoadPicture(oStream, lSize, 1, aPictureId(0), MakePicture) <> 0 Then"
+    cLines.Add "        On Error GoTo 0"
+    cLines.Add "        Err.Raise ERR_INVALID_PICTURE, , ""Invalid picture"""
+    cLines.Add "    End If"
+    cLines.Add "End Function"
+    cLines.Add vbNullString
+    cLines.Add "'--- the program goes on when all forms are unloaded"
     cLines.Add "Public Sub RunForms()"
     cLines.Add "    Dim uMsg            As MSG"
     cLines.Add vbNullString
@@ -1328,9 +1389,6 @@ Private Sub pvAddForms9(cLines As Collection)
     cLines.Add "    If m_cForms Is Nothing Then"
     cLines.Add "        Set m_cForms = New Collection"
     cLines.Add "    End If"
-End Sub
-
-Private Sub pvAddForms10(cLines As Collection)
     cLines.Add "    Set pvGetForms = m_cForms"
     cLines.Add "End Function"
     cLines.Add vbNullString
@@ -1375,6 +1433,9 @@ Private Sub pvAddForms10(cLines As Collection)
     cLines.Add "        ReDim Preserve m_aSlots(LNG_FIRST_SLOT To 2 * lIdx) As ControlBase"
     cLines.Add "    End If"
     cLines.Add "    Set m_aSlots(lIdx) = oControl"
+End Sub
+
+Private Sub pvAddForms11(cLines As Collection)
     cLines.Add "    m_lSlots = m_lSlots + 1"
     cLines.Add "    pvAddSlot = lIdx"
     cLines.Add "End Function"
@@ -1431,9 +1492,6 @@ Private Sub pvAddForms10(cLines As Collection)
     cLines.Add "    If RegisterClass(uClass) = 0 Then"
     cLines.Add "        Err.Raise vbObjectError, , ""Cannot register the window class"""
     cLines.Add "    End If"
-End Sub
-
-Private Sub pvAddForms11(cLines As Collection)
     cLines.Add "End Sub"
     cLines.Add vbNullString
     cLines.Add "'--- a hidden window for controls that need theirs before the one of their container is there"
@@ -1478,6 +1536,9 @@ Private Sub pvAddForms11(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "'--- both parts are signed, the mouse can be left of the window or above it"
     cLines.Add "Private Function pvGetLow(ByVal lValue As LongPtr) As Long"
+End Sub
+
+Private Sub pvAddForms12(cLines As Collection)
     cLines.Add "    pvGetLow = CLng(lValue And &HFFFF&)"
     cLines.Add "    If pvGetLow >= &H8000& Then"
     cLines.Add "        pvGetLow = pvGetLow - &H10000"
@@ -1534,9 +1595,6 @@ Private Sub pvAddForms11(cLines As Collection)
     cLines.Add "        pvCopyFont.Underline = oFont.Underline"
     cLines.Add "        pvCopyFont.Strikethrough = oFont.Strikethrough"
     cLines.Add "    End If"
-End Sub
-
-Private Sub pvAddForms12(cLines As Collection)
     cLines.Add "End Function"
     cLines.Add vbNullString
     cLines.Add "Private Function pvGetCursor(ByVal ePointer As MousePointerConstants, oIcon As StdPicture) As LongPtr"
@@ -1581,6 +1639,9 @@ Private Sub pvAddForms12(cLines As Collection)
     cLines.Add "    If Not oPicture Is Nothing Then"
     cLines.Add "        pvHasPicture = (oPicture.Handle <> 0)"
     cLines.Add "    End If"
+End Sub
+
+Private Sub pvAddForms13(cLines As Collection)
     cLines.Add "End Function"
     cLines.Add vbNullString
     cLines.Add "'--- the size of a picture in pixels"
@@ -1637,9 +1698,6 @@ Private Sub pvAddForms12(cLines As Collection)
     cLines.Add "    Select Case eStyle"
     cLines.Add "    Case vbFSSolid"
     cLines.Add "        pvCreateBrush = CreateSolidBrush(pvGetColor(lColor))"
-End Sub
-
-Private Sub pvAddForms13(cLines As Collection)
     cLines.Add "    Case vbFSTransparent"
     cLines.Add "        pvCreateBrush = GetStockObject(NULL_BRUSH)"
     cLines.Add "    Case Else"
@@ -1684,6 +1742,9 @@ Private Sub pvAddForms13(cLines As Collection)
     cLines.Add "            Set m_oTwips = New ControlBase"
     cLines.Add "        End If"
     cLines.Add "        Set pvGetScale = m_oTwips"
+End Sub
+
+Private Sub pvAddForms14(cLines As Collection)
     cLines.Add "    End If"
     cLines.Add "End Function"
     cLines.Add vbNullString
@@ -1710,6 +1771,10 @@ Private Sub pvAddForms13(cLines As Collection)
     cLines.Add "    Public Event BaseReady()"
     cLines.Add "    '--- the controls inside are there too"
     cLines.Add "    Public Event BaseFilled()"
+    cLines.Add "    '--- it can be seen now"
+    cLines.Add "    Public Event BaseShow()"
+    cLines.Add "    '--- the focus comes to it or to a control on it, or leaves them"
+    cLines.Add "    Public Event BaseFocus(ByVal IsSet As Boolean)"
     cLines.Add "    '--- all properties from the designer are set"
     cLines.Add "    Public Event BaseStart()"
     cLines.Add "    '--- the form has to be loaded before the control can be used"
@@ -1740,9 +1805,6 @@ Private Sub pvAddForms13(cLines As Collection)
     cLines.Add "    Private m_cChildren                 As Collection"
     cLines.Add "    Private m_oActive                   As ControlBase"
     cLines.Add "    Private m_oCapture                  As ControlBase"
-End Sub
-
-Private Sub pvAddForms14(cLines As Collection)
     cLines.Add "    Private m_sName                     As String"
     cLines.Add "    Private m_lIndex                    As Long"
     cLines.Add "    Private m_sTag                      As String"
@@ -1783,6 +1845,9 @@ Private Sub pvAddForms14(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- of a control in an array"
     cLines.Add "    Public Property Get Index() As Integer"
+End Sub
+
+Private Sub pvAddForms15(cLines As Collection)
     cLines.Add "        If m_lIndex = LNG_NO_INDEX Then"
     cLines.Add "            On Error GoTo 0"
     cLines.Add "            Err.Raise ERR_NOT_AN_ARRAY, , ""Object not an array"""
@@ -1843,9 +1908,6 @@ Private Sub pvAddForms14(cLines As Collection)
     cLines.Add "                Call SetParent(m_hWnd, IIf(oBase.frHasWindow(), oBase.hWnd, pvGetParking()))"
     cLines.Add "                pvPlace"
     cLines.Add "            End If"
-End Sub
-
-Private Sub pvAddForms15(cLines As Collection)
     cLines.Add "            pvInvalidatePlace"
     cLines.Add "        End If"
     cLines.Add "    End Property"
@@ -1886,6 +1948,9 @@ Private Sub pvAddForms15(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Let Width(ByVal sngValue As Single)"
+End Sub
+
+Private Sub pvAddForms16(cLines As Collection)
     cLines.Add "        Move Left, Top, sngValue"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -1906,9 +1971,15 @@ Private Sub pvAddForms15(cLines As Collection)
     cLines.Add "    Public Property Let Visible(ByVal bValue As Boolean)"
     cLines.Add "        Use"
     cLines.Add "        If m_bVisible <> bValue Then"
+    cLines.Add "            If Not bValue Then"
+    cLines.Add "                pvLeaveFocus"
+    cLines.Add "            End If"
     cLines.Add "            m_bVisible = bValue"
     cLines.Add "            If m_hWnd <> 0 Then"
     cLines.Add "                Call ShowWindow(m_hWnd, IIf(bValue, SW_SHOWNA, SW_HIDE))"
+    cLines.Add "                If bValue And IsWindowVisible(m_hWnd) <> 0 Then"
+    cLines.Add "                    frRaiseShow"
+    cLines.Add "                End If"
     cLines.Add "            Else"
     cLines.Add "                pvInvalidatePlace"
     cLines.Add "            End If"
@@ -1924,6 +1995,9 @@ Private Sub pvAddForms15(cLines As Collection)
     cLines.Add "    Public Property Let Enabled(ByVal bValue As Boolean)"
     cLines.Add "        Use"
     cLines.Add "        If m_bEnabled <> bValue Then"
+    cLines.Add "            If Not bValue Then"
+    cLines.Add "                pvLeaveFocus"
+    cLines.Add "            End If"
     cLines.Add "            m_bEnabled = bValue"
     cLines.Add "            If m_hWnd <> 0 Then"
     cLines.Add "                Call EnableWindow(m_hWnd, Abs(bValue))"
@@ -1946,9 +2020,6 @@ Private Sub pvAddForms15(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get TabStop() As Boolean"
     cLines.Add "        TabStop = m_bTabStop"
-End Sub
-
-Private Sub pvAddForms16(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Let TabStop(ByVal bValue As Boolean)"
@@ -1980,6 +2051,9 @@ Private Sub pvAddForms16(cLines As Collection)
     cLines.Add "            frChange"
     cLines.Add "        End If"
     cLines.Add "    End Property"
+End Sub
+
+Private Sub pvAddForms17(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get BorderStyle() As Integer"
     cLines.Add "        BorderStyle = m_lBorderStyle"
@@ -2049,9 +2123,6 @@ Private Sub pvAddForms16(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Get FontSize() As Single"
-End Sub
-
-Private Sub pvAddForms17(cLines As Collection)
     cLines.Add "        FontSize = Font.Size"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -2083,6 +2154,9 @@ Private Sub pvAddForms17(cLines As Collection)
     cLines.Add "        Font.Underline = bValue"
     cLines.Add "    End Property"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms18(cLines As Collection)
     cLines.Add "    Public Property Get FontStrikethru() As Boolean"
     cLines.Add "        FontStrikethru = Font.Strikethrough"
     cLines.Add "    End Property"
@@ -2152,9 +2226,6 @@ Private Sub pvAddForms17(cLines As Collection)
     cLines.Add "    Public Sub SetFocus()"
     cLines.Add "        Use"
     cLines.Add "        If Not frCanFocus() Then"
-End Sub
-
-Private Sub pvAddForms18(cLines As Collection)
     cLines.Add "            On Error GoTo 0"
     cLines.Add "            Err.Raise ERR_INVALID_CALL, , ""Invalid procedure call or argument"""
     cLines.Add "        End If"
@@ -2186,6 +2257,9 @@ Private Sub pvAddForms18(cLines As Collection)
     cLines.Add "    Friend Sub frUseTop()"
     cLines.Add "        If m_bNeedsLoad Then"
     cLines.Add "            Use"
+End Sub
+
+Private Sub pvAddForms19(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -2255,9 +2329,6 @@ Private Sub pvAddForms18(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Friend Property Get frTop() As ControlBase"
-End Sub
-
-Private Sub pvAddForms19(cLines As Collection)
     cLines.Add "        Set frTop = m_oTop"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -2289,6 +2360,9 @@ Private Sub pvAddForms19(cLines As Collection)
     cLines.Add "    End Function"
     cLines.Add vbNullString
     cLines.Add "    '--- the form where the control is, also for one inside a user control"
+End Sub
+
+Private Sub pvAddForms20(cLines As Collection)
     cLines.Add "    Friend Function frGetForm() As ControlBase"
     cLines.Add "        Set frGetForm = Me"
     cLines.Add "        Do While Not frGetForm.frContainer Is Nothing"
@@ -2358,9 +2432,6 @@ Private Sub pvAddForms19(cLines As Collection)
     cLines.Add "            m_dblHeight = dblHeight"
     cLines.Add "            pvPlace"
     cLines.Add "            pvInvalidatePlace"
-End Sub
-
-Private Sub pvAddForms20(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -2392,6 +2463,9 @@ Private Sub pvAddForms20(cLines As Collection)
     cLines.Add "    Friend Sub frInvalidate(ByVal lLeft As Long, ByVal lTop As Long, ByVal lWidth As Long, ByVal lHeight As Long)"
     cLines.Add "        Dim uRect           As RECT"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms21(cLines As Collection)
     cLines.Add "        If m_hWnd <> 0 Then"
     cLines.Add "            uRect.Left = lLeft"
     cLines.Add "            uRect.Top = lTop"
@@ -2461,9 +2535,6 @@ Private Sub pvAddForms20(cLines As Collection)
     cLines.Add "        m_eScaleMode = eValue"
     cLines.Add "        If eValue <> vbUser Then"
     cLines.Add "            m_dblFactorX = frGetFactor(eValue, False)"
-End Sub
-
-Private Sub pvAddForms21(cLines As Collection)
     cLines.Add "            m_dblFactorY = frGetFactor(eValue, True)"
     cLines.Add "            m_dblScaleLeft = 0"
     cLines.Add "            m_dblScaleTop = 0"
@@ -2495,6 +2566,9 @@ Private Sub pvAddForms21(cLines As Collection)
     cLines.Add "            frGetFactor = m_oContainer.frGetFactor(m_oContainer.frScaleMode, bVertical)"
     cLines.Add "        End Select"
     cLines.Add "    End Function"
+End Sub
+
+Private Sub pvAddForms22(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Friend Sub frSetScale(ByVal dblFactorX As Double, ByVal dblFactorY As Double, ByVal dblLeft As Double, ByVal dblTop As Double)"
     cLines.Add "        m_eScaleMode = vbUser"
@@ -2564,9 +2638,6 @@ Private Sub pvAddForms21(cLines As Collection)
     cLines.Add "        If m_hWnd = 0 Then"
     cLines.Add "            On Error GoTo 0"
     cLines.Add "            Err.Raise vbObjectError, , ""Cannot create a window of the class "" & sClass"
-End Sub
-
-Private Sub pvAddForms22(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "        If m_eKind = ucsCtkNative Then"
     cLines.Add "            Call SetWindowLong(m_hWnd, GWL_USERDATA, frSlot)"
@@ -2598,6 +2669,9 @@ Private Sub pvAddForms22(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- the first message of a window has come"
     cLines.Add "    Friend Function frAttachWindow(ByVal hWnd As LongPtr) As Long"
+End Sub
+
+Private Sub pvAddForms23(cLines As Collection)
     cLines.Add "        m_hWnd = hWnd"
     cLines.Add "        frAttachWindow = frSlot"
     cLines.Add "        Call SetWindowLong(hWnd, GWL_USERDATA, frAttachWindow)"
@@ -2615,13 +2689,20 @@ Private Sub pvAddForms22(cLines As Collection)
     cLines.Add "                frHandleMessage = 1"
     cLines.Add "            End If"
     cLines.Add "        Case WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_RBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK"
-    cLines.Add "            pvHandleMouse wMsg, wParam, lParam"
+    cLines.Add "            If m_eKind = ucsCtkNative And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then"
+    cLines.Add "                '--- the click of a button comes before MouseUp"
+    cLines.Add "                frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)"
+    cLines.Add "                bHandled = True"
+    cLines.Add "            End If"
+    cLines.Add "            If m_hWnd <> 0 Then"
+    cLines.Add "                pvHandleMouse wMsg, wParam, lParam"
+    cLines.Add "            End If"
     cLines.Add "        Case WM_CAPTURECHANGED"
     cLines.Add "            Set m_oCapture = Nothing"
     cLines.Add "        Case WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP, WM_CHAR, WM_SYSCHAR"
     cLines.Add "            bHandled = pvHandleKey(wMsg, wParam)"
     cLines.Add "        Case WM_SETFOCUS, WM_KILLFOCUS"
-    cLines.Add "            pvHandleFocus wMsg = WM_SETFOCUS"
+    cLines.Add "            pvHandleFocus wMsg = WM_SETFOCUS, wParam"
     cLines.Add "        Case WM_ERASEBKGND"
     cLines.Add "            If m_eKind <> ucsCtkNative Then"
     cLines.Add "                pvDraw True, wParam"
@@ -2667,9 +2748,6 @@ Private Sub pvAddForms22(cLines As Collection)
     cLines.Add "                Set oControl = pvFindSlot(CLng(wParam And &HFFFF&))"
     cLines.Add "            Else"
     cLines.Add "                Set oControl = pvFindControl(lParam)"
-End Sub
-
-Private Sub pvAddForms23(cLines As Collection)
     cLines.Add "            End If"
     cLines.Add "        Case WM_TIMER"
     cLines.Add "            Set oControl = pvFindSlot(CLng(wParam))"
@@ -2694,6 +2772,9 @@ Private Sub pvAddForms23(cLines As Collection)
     cLines.Add "            Call SetTextColor(wParam, pvGetColor(m_clrFore))"
     cLines.Add "            Call SetBkColor(wParam, pvGetColor(m_clrBack))"
     cLines.Add "            Call SetDCBrushColor(wParam, pvGetColor(m_clrBack))"
+End Sub
+
+Private Sub pvAddForms24(cLines As Collection)
     cLines.Add "            lResult = GetStockObject(DC_BRUSH)"
     cLines.Add "            frNotify = True"
     cLines.Add "        Case WM_NOTIFY"
@@ -2770,9 +2851,6 @@ Private Sub pvAddForms23(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- the control keeps the mouse as long as a button is down"
     cLines.Add "    Private Sub pvHandleMouse(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr)"
-End Sub
-
-Private Sub pvAddForms24(cLines As Collection)
     cLines.Add "        Dim lX              As Long"
     cLines.Add "        Dim lY              As Long"
     cLines.Add "        Dim nButton         As Integer"
@@ -2797,6 +2875,9 @@ Private Sub pvAddForms24(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "        Select Case wMsg"
     cLines.Add "        Case WM_MOUSEMOVE"
+End Sub
+
+Private Sub pvAddForms25(cLines As Collection)
     cLines.Add "            If (wParam And MK_LBUTTON) <> 0 Then"
     cLines.Add "                nButton = vbLeftButton"
     cLines.Add "            End If"
@@ -2873,9 +2954,6 @@ Private Sub pvAddForms24(cLines As Collection)
     cLines.Add "    '--- the form sees a key before the control. True if the control does not get it"
     cLines.Add "    Private Function pvHandleKey(ByVal wMsg As Long, wParam As LongPtr) As Boolean"
     cLines.Add "        Dim oForm           As ControlBase"
-End Sub
-
-Private Sub pvAddForms25(cLines As Collection)
     cLines.Add "        Dim nKey            As Integer"
     cLines.Add "        Dim nShift          As Integer"
     cLines.Add vbNullString
@@ -2900,6 +2978,9 @@ Private Sub pvAddForms25(cLines As Collection)
     cLines.Add "                wParam = AscW(Chr$(nKey)) And &HFFFF&"
     cLines.Add "            End If"
     cLines.Add "            Exit Function"
+End Sub
+
+Private Sub pvAddForms26(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "        nKey = CInt(wParam)"
     cLines.Add "        nShift = pvGetShift()"
@@ -2952,14 +3033,57 @@ Private Sub pvAddForms25(cLines As Collection)
     cLines.Add "        Loop"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
-    cLines.Add "    Private Sub pvHandleFocus(ByVal bSet As Boolean)"
+    cLines.Add "    '--- a control that is hidden or disabled gives the focus to the next one"
+    cLines.Add "    Private Sub pvLeaveFocus()"
+    cLines.Add "        Dim oForm           As Form"
+    cLines.Add vbNullString
+    cLines.Add "        If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then"
+    cLines.Add "            If pvHasFocus(GetFocus()) Then"
+    cLines.Add "                Set oForm = frGetForm().frGetOwner()"
+    cLines.Add "                oForm.frLeaveControl Me"
+    cLines.Add "            End If"
+    cLines.Add "        End If"
+    cLines.Add "    End Sub"
+    cLines.Add vbNullString
+    cLines.Add "    Private Function pvHasFocus(ByVal hFocus As LongPtr) As Boolean"
+    cLines.Add "        pvHasFocus = (hFocus <> 0 And (hFocus = m_hWnd Or IsChild(m_hWnd, hFocus) <> 0))"
+    cLines.Add "    End Function"
+    cLines.Add vbNullString
+    cLines.Add "    '--- hOther is where the focus comes from or goes to"
+    cLines.Add "    Friend Sub frRaiseFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)"
+    cLines.Add "        If Not pvHasFocus(hOther) Then"
+    cLines.Add "            RaiseEvent BaseFocus(bSet)"
+    cLines.Add "            If Not m_oTop Is Nothing Then"
+    cLines.Add "                m_oTop.frRaiseFocus bSet, hOther"
+    cLines.Add "            End If"
+    cLines.Add "        End If"
+    cLines.Add "    End Sub"
+    cLines.Add vbNullString
+    cLines.Add "    '--- from outside to inside"
+    cLines.Add "    Friend Sub frRaiseShow()"
+    cLines.Add "        Dim oChild          As ControlBase"
+    cLines.Add vbNullString
+    cLines.Add "        RaiseEvent BaseShow"
+    cLines.Add "        For Each oChild In m_cChildren"
+    cLines.Add "            If oChild.Visible Then"
+    cLines.Add "                oChild.frRaiseShow"
+    cLines.Add "            End If"
+    cLines.Add "        Next"
+    cLines.Add "    End Sub"
+    cLines.Add vbNullString
+    cLines.Add "    Private Sub pvHandleFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)"
     cLines.Add "        If bSet Then"
     cLines.Add "            If m_eKind <> ucsCtkForm Then"
     cLines.Add "                frMakeActive"
     cLines.Add "            End If"
+    cLines.Add "            frRaiseFocus True, hOther"
     cLines.Add "            RaiseEvent GotFocus"
     cLines.Add "        Else"
     cLines.Add "            RaiseEvent LostFocus"
+    cLines.Add "            frRaiseFocus False, hOther"
+End Sub
+
+Private Sub pvAddForms27(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -2976,9 +3100,6 @@ Private Sub pvAddForms25(cLines As Collection)
     cLines.Add "        If frCanFocus Then"
     cLines.Add "            '--- a hidden or disabled container"
     cLines.Add "            frCanFocus = (IsWindowVisible(m_hWnd) <> 0)"
-End Sub
-
-Private Sub pvAddForms26(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Function"
     cLines.Add vbNullString
@@ -3063,6 +3184,9 @@ Private Sub pvAddForms26(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Friend Sub frDraw(ByVal hDC As LongPtr)"
+End Sub
+
+Private Sub pvAddForms28(cLines As Collection)
     cLines.Add "        If m_bVisible Then"
     cLines.Add "            RaiseEvent BaseDraw(False, hDC, frLeft, frTopEdge, frWidth, frHeight)"
     cLines.Add "        End If"
@@ -3079,9 +3203,6 @@ Private Sub pvAddForms26(cLines As Collection)
     cLines.Add "    End Function"
     cLines.Add vbNullString
     cLines.Add "    Friend Sub frSetText(sValue As String)"
-End Sub
-
-Private Sub pvAddForms27(cLines As Collection)
     cLines.Add "        If m_hWnd <> 0 Then"
     cLines.Add "            Call SetWindowText(m_hWnd, sValue)"
     cLines.Add "        End If"
@@ -3166,6 +3287,9 @@ Private Sub pvAddForms27(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
+End Sub
+
+Private Sub pvAddForms29(cLines As Collection)
     cLines.Add "    ' Base class events"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
@@ -3182,9 +3306,6 @@ Private Sub pvAddForms27(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Event Paint()"
     cLines.Add "    Public Event Resize()"
-End Sub
-
-Private Sub pvAddForms28(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Constants and member variables"
@@ -3269,6 +3390,9 @@ Private Sub pvAddForms28(cLines As Collection)
     cLines.Add "        Dim uRect           As RECT"
     cLines.Add "        Dim hScreen         As LongPtr"
     cLines.Add "        Dim hCopy           As LongPtr"
+End Sub
+
+Private Sub pvAddForms30(cLines As Collection)
     cLines.Add "        Dim hBitmap         As LongPtr"
     cLines.Add "        Dim hOld            As LongPtr"
     cLines.Add vbNullString
@@ -3285,9 +3409,6 @@ Private Sub pvAddForms28(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Get CurrentX() As Single"
-End Sub
-
-Private Sub pvAddForms29(cLines As Collection)
     cLines.Add "        CurrentX = m_sngCurrentX"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -3372,6 +3493,9 @@ Private Sub pvAddForms29(cLines As Collection)
     cLines.Add "        m_sngCurrentY = Base.frFromPixelsY(dblY)"
     cLines.Add "    End Property"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms31(cLines As Collection)
     cLines.Add "    Public Property Get ScaleLeft() As Single"
     cLines.Add "        ScaleLeft = Base.frGetScaleLeft()"
     cLines.Add "    End Property"
@@ -3388,9 +3512,6 @@ Private Sub pvAddForms29(cLines As Collection)
     cLines.Add "        Base.frSetScale Base.frToPixelsX(1), Base.frToPixelsY(1), Base.frGetScaleLeft(), sngValue"
     cLines.Add "    End Property"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddForms30(cLines As Collection)
     cLines.Add "    Public Property Get ScaleWidth() As Single"
     cLines.Add "        Dim lWidth          As Long"
     cLines.Add "        Dim lHeight         As Long"
@@ -3475,6 +3596,9 @@ Private Sub pvAddForms30(cLines As Collection)
     cLines.Add "        lLeft = CLng(pvGetX(X1))"
     cLines.Add "        lTop = CLng(pvGetY(Y1))"
     cLines.Add "        lRight = CLng(pvGetX(X2))"
+End Sub
+
+Private Sub pvAddForms32(cLines As Collection)
     cLines.Add "        lBottom = CLng(pvGetY(Y2))"
     cLines.Add "        Call SetROP2(hTarget, m_eDrawMode)"
     cLines.Add "        If (Flags And vbDrawBox) <> 0 Then"
@@ -3491,9 +3615,6 @@ Private Sub pvAddForms30(cLines As Collection)
     cLines.Add "            hPen = 0"
     cLines.Add "            Call DeleteObject(hBrush)"
     cLines.Add "        Else"
-End Sub
-
-Private Sub pvAddForms31(cLines As Collection)
     cLines.Add "            hPen = SelectObject(hTarget, pvCreatePen(Color))"
     cLines.Add "            Call MoveToEx(hTarget, lLeft, lTop, 0)"
     cLines.Add "            Call LineTo(hTarget, lRight, lBottom)"
@@ -3578,6 +3699,9 @@ Private Sub pvAddForms31(cLines As Collection)
     cLines.Add "                dblEnd = [End]"
     cLines.Add "            End If"
     cLines.Add "            If dblStart < 0 And dblEnd < 0 Then"
+End Sub
+
+Private Sub pvAddForms33(cLines As Collection)
     cLines.Add "                Call Pie(hTarget, CLng(dblX - dblRadiusX), CLng(dblY - dblRadiusY), CLng(dblX + dblRadiusX) + 1, CLng(dblY + dblRadiusY) + 1, pvGetArcX(dblX, dblStart), pvGetArcY(dblY, dblStart), pvGetArcX(dblX, dblEnd), pvGetArcY(dblY, dblEnd))"
     cLines.Add "            Else"
     cLines.Add "                Call Arc(hTarget, CLng(dblX - dblRadiusX), CLng(dblY - dblRadiusY), CLng(dblX + dblRadiusX) + 1, CLng(dblY + dblRadiusY) + 1, pvGetArcX(dblX, dblStart), pvGetArcY(dblY, dblStart), pvGetArcX(dblX, dblEnd), pvGetArcY(dblY, dblEnd))"
@@ -3594,9 +3718,6 @@ Private Sub pvAddForms31(cLines As Collection)
     cLines.Add "        m_sngCurrentY = Y"
     cLines.Add "        pvEndDrawing"
     cLines.Add "    End Sub"
-End Sub
-
-Private Sub pvAddForms32(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- CVErr(59) stands for a semicolon and an argument that is left out for one more comma. Without one of them"
     cLines.Add "    '--- at the end comes a new line"
@@ -3613,6 +3734,9 @@ Private Sub pvAddForms32(cLines As Collection)
     cLines.Add "                bNewLine = False"
     cLines.Add "                bJoined = True"
     cLines.Add "            ElseIf IsError(Items(lIdx)) Then"
+    cLines.Add "                If Items(lIdx) <> CVErr(ERR_SEPARATOR) Then"
+    cLines.Add "                    pvPrintColumn CLng(Items(lIdx)) - LNG_FIRST_COLUMN"
+    cLines.Add "                End If"
     cLines.Add "                bNewLine = False"
     cLines.Add "                bJoined = True"
     cLines.Add "            Else"
@@ -3678,6 +3802,9 @@ Private Sub pvAddForms32(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Friend Sub frRaiseResize()"
+End Sub
+
+Private Sub pvAddForms34(cLines As Collection)
     cLines.Add "        If m_hMemory <> 0 Then"
     cLines.Add "            pvPrepareMemory"
     cLines.Add "        End If"
@@ -3697,9 +3824,6 @@ Private Sub pvAddForms32(cLines As Collection)
     cLines.Add "    End Function"
     cLines.Add vbNullString
     cLines.Add "    Private Function pvGetArcY(ByVal dblY As Double, ByVal dblAngle As Double) As Long"
-End Sub
-
-Private Sub pvAddForms33(cLines As Collection)
     cLines.Add "        pvGetArcY = CLng(dblY - 10000 * Sin(Abs(dblAngle)))"
     cLines.Add "    End Function"
     cLines.Add vbNullString
@@ -3735,6 +3859,21 @@ Private Sub pvAddForms33(cLines As Collection)
     cLines.Add "    End Function"
     cLines.Add vbNullString
     cLines.Add "    '--- zones are 14 average characters wide"
+    cLines.Add "    '--- a column is as wide as an average letter"
+    cLines.Add "    Private Sub pvPrintColumn(ByVal lColumn As Long)"
+    cLines.Add "        Dim sngLeft         As Single"
+    cLines.Add vbNullString
+    cLines.Add "        If lColumn <= 0 Then"
+    cLines.Add "            pvPrintZone"
+    cLines.Add "            Exit Sub"
+    cLines.Add "        End If"
+    cLines.Add "        sngLeft = Base.frGetScaleLeft() + (lColumn - 1) * TextWidth(""0"")"
+    cLines.Add "        If sngLeft < m_sngCurrentX Then"
+    cLines.Add "            m_sngCurrentY = m_sngCurrentY + TextHeight(""X"")"
+    cLines.Add "        End If"
+    cLines.Add "        m_sngCurrentX = sngLeft"
+    cLines.Add "    End Sub"
+    cLines.Add vbNullString
     cLines.Add "    Private Sub pvPrintZone()"
     cLines.Add "        Dim dblZone         As Double"
     cLines.Add vbNullString
@@ -3766,6 +3905,9 @@ Private Sub pvAddForms33(cLines As Collection)
     cLines.Add "        Next"
     cLines.Add "        Call SelectObject(hTarget, hFont)"
     cLines.Add "    End Sub"
+End Sub
+
+Private Sub pvAddForms35(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private Function pvMeasureText(sText As String) As POINTAPI"
     cLines.Add "        Dim hTarget         As LongPtr"
@@ -3800,9 +3942,6 @@ Private Sub pvAddForms33(cLines As Collection)
     cLines.Add "            lHeight = uRect.Bottom"
     cLines.Add "        Else"
     cLines.Add "            lWidth = Base.frWidth"
-End Sub
-
-Private Sub pvAddForms34(cLines As Collection)
     cLines.Add "            lHeight = Base.frHeight"
     cLines.Add "            If Base.frKind <> ucsCtkForm Then"
     cLines.Add "                Base.frAddBorder lStyle, lExStyle"
@@ -3869,6 +4008,9 @@ Private Sub pvAddForms34(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "        uRect.Right = lWidth"
     cLines.Add "        uRect.Bottom = lHeight"
+End Sub
+
+Private Sub pvAddForms36(cLines As Collection)
     cLines.Add "        pvFillRect hTarget, uRect, Base.BackColor"
     cLines.Add "        If pvHasPicture(m_oPicture) Then"
     cLines.Add "            pvDrawPicture hTarget, m_oPicture, 0, 0, pvGetPictureSize(m_oPicture.Width), pvGetPictureSize(m_oPicture.Height)"
@@ -3903,9 +4045,6 @@ Private Sub pvAddForms34(cLines As Collection)
     cLines.Add "    Private Sub Base_BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)"
     cLines.Add "        Select Case Message"
     cLines.Add "        Case WM_SIZE"
-End Sub
-
-Private Sub pvAddForms35(cLines As Collection)
     cLines.Add "            If Base.frKind <> ucsCtkForm Then"
     cLines.Add "                frRaiseResize"
     cLines.Add "            End If"
@@ -3972,6 +4111,9 @@ Private Sub pvAddForms35(cLines As Collection)
     cLines.Add "    Private m_bMaxButton                As Boolean"
     cLines.Add "    Private m_bMinButton                As Boolean"
     cLines.Add "    Private m_bControlBox               As Boolean"
+End Sub
+
+Private Sub pvAddForms37(cLines As Collection)
     cLines.Add "    Private m_bKeyPreview               As Boolean"
     cLines.Add "    Private m_lInTaskbar                As Long"
     cLines.Add "    Private m_eStartUp                  As StartUpPositionConstants"
@@ -4006,9 +4148,6 @@ Private Sub pvAddForms35(cLines As Collection)
     cLines.Add "        BorderStyle = pvBase.BorderStyle"
     cLines.Add "    End Property"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddForms36(cLines As Collection)
     cLines.Add "    '--- only from the designer, as in VB6"
     cLines.Add "    Public Property Let BorderStyle(ByVal eValue As FormBorderStyleConstants)"
     cLines.Add "        pvBase.BorderStyle = eValue"
@@ -4075,6 +4214,9 @@ Private Sub pvAddForms36(cLines As Collection)
     cLines.Add "        Set m_oIcon = oValue"
     cLines.Add "        pvSetIcon"
     cLines.Add "    End Property"
+End Sub
+
+Private Sub pvAddForms38(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get WindowState() As FormWindowStateConstants"
     cLines.Add "        Surface.Use"
@@ -4109,9 +4251,6 @@ Private Sub pvAddForms36(cLines As Collection)
     cLines.Add "    Public Property Let Visible(ByVal bValue As Boolean)"
     cLines.Add "        If bValue Then"
     cLines.Add "            Show"
-End Sub
-
-Private Sub pvAddForms37(cLines As Collection)
     cLines.Add "        Else"
     cLines.Add "            Hide"
     cLines.Add "        End If"
@@ -4178,6 +4317,9 @@ Private Sub pvAddForms37(cLines As Collection)
     cLines.Add "        pvBase.frSetOwner oForm"
     cLines.Add "        pvCreateControls"
     cLines.Add "        pvBase.frNeedsLoad = True"
+End Sub
+
+Private Sub pvAddForms39(cLines As Collection)
     cLines.Add "        RaiseEvent Initialize"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -4193,6 +4335,7 @@ Private Sub pvAddForms37(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Sub Show(Optional ByVal Modal As FormShowConstants = vbModeless, Optional ByVal OwnerForm As Object)"
     cLines.Add "        Dim oOwner          As Form"
+    cLines.Add "        Dim hActive         As LongPtr"
     cLines.Add "        Dim uMsg            As MSG"
     cLines.Add vbNullString
     cLines.Add "        If Modal = vbModeless And m_lModals > 0 Then"
@@ -4212,11 +4355,9 @@ Private Sub pvAddForms37(cLines As Collection)
     cLines.Add "            Call SetWindowLong(hWnd, GWL_HWNDPARENT, oOwner.hWnd)"
     cLines.Add "        ElseIf Modal = vbModal And GetActiveWindow() <> 0 Then"
     cLines.Add "            Call SetWindowLong(hWnd, GWL_HWNDPARENT, GetActiveWindow())"
-End Sub
-
-Private Sub pvAddForms38(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "        If Modal = vbModal Then"
+    cLines.Add "            hActive = GetActiveWindow()"
     cLines.Add "            pvStartModal"
     cLines.Add "        End If"
     cLines.Add "        pvShowWindow"
@@ -4227,6 +4368,10 @@ Private Sub pvAddForms38(cLines As Collection)
     cLines.Add "                End If"
     cLines.Add "                pvHandleMessage uMsg"
     cLines.Add "            Loop"
+    cLines.Add "            '--- the hidden form can stay active when another program is in front"
+    cLines.Add "            If hActive <> 0 And IsWindowVisible(GetActiveWindow()) = 0 Then"
+    cLines.Add "                Call SetActiveWindow(hActive)"
+    cLines.Add "            End If"
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -4275,6 +4420,9 @@ Private Sub pvAddForms38(cLines As Collection)
     cLines.Add "    Public Sub SetFocus()"
     cLines.Add "        Surface.Use"
     cLines.Add "        Call SetForegroundWindow(hWnd)"
+End Sub
+
+Private Sub pvAddForms40(cLines As Collection)
     cLines.Add "        Call SetFocusTo(hWnd)"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -4315,9 +4463,6 @@ Private Sub pvAddForms38(cLines As Collection)
     cLines.Add "        If m_lDepth > 0 Then"
     cLines.Add "            If m_cUnloaded Is Nothing Then"
     cLines.Add "                Set m_cUnloaded = New Collection"
-End Sub
-
-Private Sub pvAddForms39(cLines As Collection)
     cLines.Add "            End If"
     cLines.Add "            m_cUnloaded.Add oOwner"
     cLines.Add "        End If"
@@ -4361,20 +4506,41 @@ Private Sub pvAddForms39(cLines As Collection)
     cLines.Add "                Exit Function"
     cLines.Add "            End If"
     cLines.Add "        End If"
+    cLines.Add "        If nKey = vbKeyTab Or nKey = vbKeyReturn Or nKey = vbKeyEscape Then"
+    cLines.Add "            If wMsg = WM_KEYDOWN Then"
+    cLines.Add "                m_lSkipKey = 0"
+    cLines.Add "                If pvMoveFocus(oControl, nKey, nShift) Then"
+    cLines.Add "                    m_lSkipChar = nKey"
+    cLines.Add "                    m_lSkipKey = nKey"
+    cLines.Add "                    frHandleKey = True"
+    cLines.Add "                    Exit Function"
+    cLines.Add "                End If"
+    cLines.Add "            ElseIf wMsg = WM_KEYUP And m_lSkipKey = nKey Then"
+    cLines.Add "                m_lSkipKey = 0"
+    cLines.Add "                frHandleKey = True"
+    cLines.Add "                Exit Function"
+    cLines.Add "            End If"
+    cLines.Add "        End If"
     cLines.Add "        If m_bKeyPreview And Not oControl Is oBase Then"
     cLines.Add "            oBase.frRaiseKey wMsg, nKey, nShift"
+End Sub
+
+Private Sub pvAddForms41(cLines As Collection)
     cLines.Add "            If nKey = 0 Then"
     cLines.Add "                frHandleKey = True"
     cLines.Add "                Exit Function"
     cLines.Add "            End If"
     cLines.Add "        End If"
-    cLines.Add "        If wMsg = WM_KEYDOWN Then"
-    cLines.Add "            If pvMoveFocus(oControl, nKey, nShift) Then"
-    cLines.Add "                m_lSkipChar = nKey"
-    cLines.Add "                frHandleKey = True"
-    cLines.Add "            End If"
+    cLines.Add "        If wMsg = WM_KEYDOWN And nKey >= vbKeyLeft And nKey <= vbKeyDown Then"
+    cLines.Add "            frHandleKey = pvMoveFocus(oControl, nKey, nShift)"
     cLines.Add "        End If"
     cLines.Add "    End Function"
+    cLines.Add vbNullString
+    cLines.Add "    Friend Sub frLeaveControl(oControl As ControlBase)"
+    cLines.Add "        If Not pvFocusNext(oControl, False) Then"
+    cLines.Add "            Call SetFocusTo(hWnd)"
+    cLines.Add "        End If"
+    cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Private Function pvBase() As ControlBase"
     cLines.Add "        Set pvBase = Surface"
@@ -4418,9 +4584,6 @@ Private Sub pvAddForms39(cLines As Collection)
     cLines.Add "            End If"
     cLines.Add "        End If"
     cLines.Add "        Select Case BorderStyle"
-End Sub
-
-Private Sub pvAddForms40(cLines As Collection)
     cLines.Add "        Case vbSizable, vbSizableToolWindow"
     cLines.Add "            lStyle = lStyle Or WS_THICKFRAME"
     cLines.Add "        Case vbFixedDialog"
@@ -4463,6 +4626,9 @@ Private Sub pvAddForms40(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Private Function pvGetShowCommand() As Long"
+End Sub
+
+Private Sub pvAddForms42(cLines As Collection)
     cLines.Add "        pvGetShowCommand = Choose(m_eWindowState + 1, SW_SHOWNORMAL, SW_SHOWMINIMIZED, SW_SHOWMAXIMIZED)"
     cLines.Add "    End Function"
     cLines.Add vbNullString
@@ -4471,6 +4637,9 @@ Private Sub pvAddForms40(cLines As Collection)
     cLines.Add "            If Not m_bWasShown Then"
     cLines.Add "                m_bWasShown = True"
     cLines.Add "                pvCheckSize"
+    cLines.Add "            End If"
+    cLines.Add "            If m_eState <> ucsFrsNone Then"
+    cLines.Add "                pvBase.frRaiseShow"
     cLines.Add "            End If"
     cLines.Add "            If m_eState <> ucsFrsNone Then"
     cLines.Add "                Call ShowWindow(hWnd, pvGetShowCommand())"
@@ -4521,9 +4690,6 @@ Private Sub pvAddForms40(cLines As Collection)
     cLines.Add "            m_lModals = m_lModals - 1"
     cLines.Add "            For Each vElem In m_cDisabled"
     cLines.Add "                Call EnableWindow(vElem, 1)"
-End Sub
-
-Private Sub pvAddForms41(cLines As Collection)
     cLines.Add "            Next"
     cLines.Add "            Set m_cDisabled = Nothing"
     cLines.Add "        End If"
@@ -4563,6 +4729,9 @@ Private Sub pvAddForms41(cLines As Collection)
     cLines.Add "        Dim oOwner          As Object"
     cLines.Add "        Dim bNext           As Boolean"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms43(cLines As Collection)
     cLines.Add "        Set cStops = New Collection"
     cLines.Add "        pvBase.frAddStops cStops, True"
     cLines.Add "        For Each oControl In cStops"
@@ -4624,9 +4793,6 @@ Private Sub pvAddForms41(cLines As Collection)
     cLines.Add "                If TypeOf vElem Is CommandButton Then"
     cLines.Add "                    Set oButton = vElem"
     cLines.Add "                    If oButton.Enabled And oButton.Visible And IIf(nKey = vbKeyReturn, oButton.Default, oButton.Cancel) Then"
-End Sub
-
-Private Sub pvAddForms42(cLines As Collection)
     cLines.Add "                        oButton.frClick"
     cLines.Add "                        pvMoveFocus = True"
     cLines.Add "                        Exit For"
@@ -4666,6 +4832,9 @@ Private Sub pvAddForms42(cLines As Collection)
     cLines.Add "            lIdx = 1"
     cLines.Add "        End If"
     cLines.Add "        cStops.Item(lIdx).SetFocus"
+End Sub
+
+Private Sub pvAddForms44(cLines As Collection)
     cLines.Add "        pvFocusNext = True"
     cLines.Add "    End Function"
     cLines.Add vbNullString
@@ -4727,9 +4896,6 @@ Private Sub pvAddForms42(cLines As Collection)
     cLines.Add "            Call SetMenu(hWnd, 0)"
     cLines.Add "            Exit Sub"
     cLines.Add "        End If"
-End Sub
-
-Private Sub pvAddForms43(cLines As Collection)
     cLines.Add "        If m_hMenu = 0 Then"
     cLines.Add "            m_hMenu = CreateMenu()"
     cLines.Add "        End If"
@@ -4769,6 +4935,9 @@ Private Sub pvAddForms43(cLines As Collection)
     cLines.Add "        Set pvFindActive = pvBase.frGetActive()"
     cLines.Add "        If Not pvFindActive Is Nothing Then"
     cLines.Add "            If Not pvFindActive.frCanFocus() Then"
+End Sub
+
+Private Sub pvAddForms45(cLines As Collection)
     cLines.Add "                Set pvFindActive = Nothing"
     cLines.Add "            End If"
     cLines.Add "        End If"
@@ -4830,10 +4999,9 @@ Private Sub pvAddForms43(cLines As Collection)
     cLines.Add "            pvOpenMenu pvBase, wParam"
     cLines.Add "        Case WM_ACTIVATE"
     cLines.Add "            If (wParam And &HFFFF&) = 0 Then"
-End Sub
-
-Private Sub pvAddForms44(cLines As Collection)
-    cLines.Add "                RaiseEvent Deactivate"
+    cLines.Add "                If m_eState <> ucsFrsUnloading Then"
+    cLines.Add "                    RaiseEvent Deactivate"
+    cLines.Add "                End If"
     cLines.Add "            ElseIf pvGetHigh(wParam) = 0 Then"
     cLines.Add "                '--- the event can already ask for the active control"
     cLines.Add "                Set oControl = pvFindActive()"
@@ -4870,6 +5038,9 @@ Private Sub pvAddForms44(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Properties"
     cLines.Add "    '========================================================================="
+End Sub
+
+Private Sub pvAddForms46(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get Count() As Long"
     cLines.Add "        Count = pvGetForms().Count"
@@ -4933,9 +5104,6 @@ Private Sub pvAddForms44(cLines As Collection)
     cLines.Add "        Height = GetSystemMetrics(SM_CYSCREEN) * TwipsPerPixelY"
     cLines.Add "    End Property"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddForms45(cLines As Collection)
     cLines.Add "    '--- Nothing if another program has the focus"
     cLines.Add "    Public Property Get ActiveForm() As Object"
     cLines.Add "        Dim oControl        As ControlBase"
@@ -4973,6 +5141,9 @@ Private Sub pvAddForms45(cLines As Collection)
     cLines.Add "        Dim lpText          As LongPtr"
     cLines.Add vbNullString
     cLines.Add "        If OpenClipboard(pvGetParking()) <> 0 Then"
+End Sub
+
+Private Sub pvAddForms47(cLines As Collection)
     cLines.Add "            hMemory = GetClipboardData(CF_UNICODETEXT)"
     cLines.Add "            If hMemory <> 0 Then"
     cLines.Add "                lpText = GlobalLock(hMemory)"
@@ -5036,9 +5207,6 @@ Private Sub pvAddForms45(cLines As Collection)
     cLines.Add "    Public Sub WriteProperty(sName As String, ByVal Value As Variant, Optional ByVal DefaultValue As Variant)"
     cLines.Add "        Dim lIdx            As Long"
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddForms46(cLines As Collection)
     cLines.Add "        For lIdx = 1 To m_cItems.Count"
     cLines.Add "            If StrComp(m_cItems.Item(lIdx)(0), sName, vbTextCompare) = 0 Then"
     cLines.Add "                m_cItems.Remove lIdx"
@@ -5076,6 +5244,9 @@ Private Sub pvAddForms46(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get UserMode() As Boolean"
     cLines.Add "        UserMode = True"
+End Sub
+
+Private Sub pvAddForms48(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Get DisplayName() As String"
@@ -5120,6 +5291,8 @@ Private Sub pvAddForms46(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- the designer part makes the controls inside and sets their properties"
     cLines.Add "    Public Event CreateControls()"
+    cLines.Add "    Public Event EnterFocus()"
+    cLines.Add "    Public Event ExitFocus()"
     cLines.Add "    Public Event Initialize()"
     cLines.Add "    Public Event InitProperties()"
     cLines.Add "    Public Event ReadProperties(PropBag As PropertyBag)"
@@ -5139,9 +5312,6 @@ Private Sub pvAddForms46(cLines As Collection)
     cLines.Add "    Private m_bStarted                  As Boolean"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
-End Sub
-
-Private Sub pvAddForms47(cLines As Collection)
     cLines.Add "    ' Properties"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
@@ -5177,6 +5347,9 @@ Private Sub pvAddForms47(cLines As Collection)
     cLines.Add "        m_bKeyPreview = bValue"
     cLines.Add "    End Property"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms49(cLines As Collection)
     cLines.Add "    Public Property Get BackStyle() As BackFillStyleConstants"
     cLines.Add "        BackStyle = vbOpaque"
     cLines.Add "    End Property"
@@ -5242,9 +5415,6 @@ Private Sub pvAddForms47(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Private Sub Surface_BaseStart()"
-End Sub
-
-Private Sub pvAddForms48(cLines As Collection)
     cLines.Add "        If Not m_bStarted Then"
     cLines.Add "            m_bStarted = True"
     cLines.Add "            If m_oBag Is Nothing Then"
@@ -5254,8 +5424,16 @@ Private Sub pvAddForms48(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
-    cLines.Add "    Private Sub Surface_BaseFilled()"
+    cLines.Add "    Private Sub Surface_BaseShow()"
     cLines.Add "        RaiseEvent Show"
+    cLines.Add "    End Sub"
+    cLines.Add vbNullString
+    cLines.Add "    Private Sub Surface_BaseFocus(ByVal IsSet As Boolean)"
+    cLines.Add "        If IsSet Then"
+    cLines.Add "            RaiseEvent EnterFocus"
+    cLines.Add "        Else"
+    cLines.Add "            RaiseEvent ExitFocus"
+    cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
@@ -5272,6 +5450,9 @@ Private Sub pvAddForms48(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "Public Class PictureBox"
     cLines.Add "    '========================================================================="
+End Sub
+
+Private Sub pvAddForms50(cLines As Collection)
     cLines.Add "    ' Constants and member variables"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
@@ -5345,9 +5526,6 @@ Private Sub pvAddForms48(cLines As Collection)
     cLines.Add "Public Class Frame"
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Constants and member variables"
-End Sub
-
-Private Sub pvAddForms49(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
     cLines.Add "    Private Const LNG_TEXT_LEFT         As Long = 8"
@@ -5375,6 +5553,9 @@ Private Sub pvAddForms49(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Methods"
     cLines.Add "    '========================================================================="
+End Sub
+
+Private Sub pvAddForms51(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Control events"
@@ -5442,15 +5623,15 @@ Private Sub pvAddForms49(cLines As Collection)
     cLines.Add "    Private m_bWordWrap                 As Boolean"
     cLines.Add "    Private m_eBackStyle                As BackFillStyleConstants"
     cLines.Add "    Private m_bUseMnemonic              As Boolean"
+    cLines.Add "    '--- what the text was measured with"
+    cLines.Add "    Private m_hFont                     As LongPtr"
+    cLines.Add "    Private m_dblWidth                  As Double"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Properties"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
     cLines.Add "    Public Property Get Caption() As String"
-End Sub
-
-Private Sub pvAddForms50(cLines As Collection)
     cLines.Add "        Attribute Caption.VB_UserMemId = 0"
     cLines.Add "        Base.Use"
     cLines.Add "        Caption = m_sCaption"
@@ -5475,6 +5656,9 @@ Private Sub pvAddForms50(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Let Alignment(ByVal eValue As AlignmentConstants)"
     cLines.Add "        m_eAlignment = eValue"
+End Sub
+
+Private Sub pvAddForms52(cLines As Collection)
     cLines.Add "        Base.frChange"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -5526,7 +5710,6 @@ Private Sub pvAddForms50(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Function"
     cLines.Add vbNullString
-    cLines.Add "    '--- the text is measured again before the form is shown, because its font is not always known before that"
     cLines.Add "    Private Sub pvFit()"
     cLines.Add "        Dim uRect           As RECT"
     cLines.Add "        Dim hDC             As LongPtr"
@@ -5534,9 +5717,11 @@ Private Sub pvAddForms50(cLines As Collection)
     cLines.Add "        Dim lBorder         As Long"
     cLines.Add "        Dim dblWidth        As Double"
     cLines.Add vbNullString
-    cLines.Add "        If Not m_bAutoSize Or Not Base.frIsReady Then"
+    cLines.Add "        If Not m_bAutoSize Then"
     cLines.Add "            Exit Sub"
     cLines.Add "        End If"
+    cLines.Add "        m_hFont = Base.frGetFont()"
+    cLines.Add "        m_dblWidth = Base.frWidth"
     cLines.Add "        lBorder = pvGetBorder()"
     cLines.Add "        hDC = GetDC(0)"
     cLines.Add "        hFont = SelectObject(hDC, Base.frGetFont())"
@@ -5551,9 +5736,6 @@ Private Sub pvAddForms50(cLines As Collection)
     cLines.Add "        If m_bWordWrap Then"
     cLines.Add "            dblWidth = Base.frWidth"
     cLines.Add "        End If"
-End Sub
-
-Private Sub pvAddForms51(cLines As Collection)
     cLines.Add "        If m_eAlignment <> vbLeftJustify And Not m_bWordWrap Then"
     cLines.Add "            '--- grows to the other side"
     cLines.Add "            Base.frSetPlace Base.frLeft + (Base.frWidth - dblWidth) / IIf(m_eAlignment = vbCenter, 2, 1), Base.frTopEdge, dblWidth, uRect.Bottom + 2 * lBorder"
@@ -5572,12 +5754,14 @@ Private Sub pvAddForms51(cLines As Collection)
     cLines.Add "    ' Control events"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
-    cLines.Add "    Private Sub Base_BaseReady()"
-    cLines.Add "        pvFit"
-    cLines.Add "    End Sub"
-    cLines.Add vbNullString
+    cLines.Add "    '--- a size that the program gives stays until the text changes"
     cLines.Add "    Private Sub Base_BaseChange()"
-    cLines.Add "        pvFit"
+    cLines.Add "        If Base.frGetFont() <> m_hFont Or (m_bWordWrap And Base.frWidth <> m_dblWidth) Then"
+    cLines.Add "            pvFit"
+    cLines.Add "        End If"
+End Sub
+
+Private Sub pvAddForms53(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)"
@@ -5654,9 +5838,6 @@ Private Sub pvAddForms51(cLines As Collection)
     cLines.Add "    Public Property Let Stretch(ByVal bValue As Boolean)"
     cLines.Add "        m_bStretch = bValue"
     cLines.Add "        pvFit"
-End Sub
-
-Private Sub pvAddForms52(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
@@ -5681,6 +5862,9 @@ Private Sub pvAddForms52(cLines As Collection)
     cLines.Add "        pvFit"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms54(cLines As Collection)
     cLines.Add "    Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)"
     cLines.Add "        Dim lBorder         As Long"
     cLines.Add "        Dim uRect           As RECT"
@@ -5757,9 +5941,6 @@ Private Sub pvAddForms52(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get Y2() As Single"
     cLines.Add "        Y2 = pvFromY(m_dblY2)"
-End Sub
-
-Private Sub pvAddForms53(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Let Y2(ByVal sngValue As Single)"
@@ -5784,6 +5965,9 @@ Private Sub pvAddForms53(cLines As Collection)
     cLines.Add "        m_lBorderWidth = nValue"
     cLines.Add "        pvPlace"
     cLines.Add "    End Property"
+End Sub
+
+Private Sub pvAddForms55(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get DrawMode() As DrawModeConstants"
     cLines.Add "        DrawMode = m_eDrawMode"
@@ -5860,9 +6044,6 @@ Private Sub pvAddForms53(cLines As Collection)
     cLines.Add "    ' Constants and member variables"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
-End Sub
-
-Private Sub pvAddForms54(cLines As Collection)
     cLines.Add "    Private WithEvents Base             As ControlBase"
     cLines.Add "    Attribute VB_Base = ""Base"""
     cLines.Add "    Private m_eShape                    As ShapeConstants"
@@ -5887,6 +6068,9 @@ Private Sub pvAddForms54(cLines As Collection)
     cLines.Add "        Base.frChange"
     cLines.Add "    End Property"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms56(cLines As Collection)
     cLines.Add "    Public Property Get BackStyle() As BackFillStyleConstants"
     cLines.Add "        BackStyle = m_eBackStyle"
     cLines.Add "    End Property"
@@ -5963,9 +6147,6 @@ Private Sub pvAddForms54(cLines As Collection)
     cLines.Add "            hPen = GetStockObject(NULL_PEN)"
     cLines.Add "        Else"
     cLines.Add "            hPen = CreatePen(Base.BorderStyle - 1, m_lBorderWidth, pvGetColor(m_clrBorder))"
-End Sub
-
-Private Sub pvAddForms55(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "        If m_eFillStyle = vbFSTransparent And m_eBackStyle = vbOpaque Then"
     cLines.Add "            hBrush = CreateSolidBrush(pvGetColor(Base.BackColor))"
@@ -5990,6 +6171,9 @@ Private Sub pvAddForms55(cLines As Collection)
     cLines.Add "        Case Else"
     cLines.Add "            Call RoundRect(hDC, Left + lSize, Top + lSize, Left + Width - lSize, Top + Height - lSize, IIf(Width < Height, Width, Height) \ 4, IIf(Width < Height, Width, Height) \ 4)"
     cLines.Add "        End Select"
+End Sub
+
+Private Sub pvAddForms57(cLines As Collection)
     cLines.Add "        Call DeleteObject(SelectObject(hDC, hBrush))"
     cLines.Add "        Call DeleteObject(SelectObject(hDC, hPen))"
     cLines.Add "        Call SetROP2(hDC, lOld)"
@@ -6066,9 +6250,6 @@ Private Sub pvAddForms55(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private Sub Base_BaseReady()"
     cLines.Add "        pvUpdate"
-End Sub
-
-Private Sub pvAddForms56(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Private Sub Base_BaseChange()"
@@ -6093,6 +6274,9 @@ Private Sub pvAddForms56(cLines As Collection)
     cLines.Add "Public Class Menu"
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Constants and member variables"
+End Sub
+
+Private Sub pvAddForms58(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
     cLines.Add "    Private Const STR_SEPARATOR         As String = ""-"""
@@ -6169,9 +6353,6 @@ Private Sub pvAddForms56(cLines As Collection)
     cLines.Add "            m_sKeyText = m_sKeyText & ""Ins"""
     cLines.Add "        Case ""BKSP"""
     cLines.Add "            m_lKey = vbKeyBack"
-End Sub
-
-Private Sub pvAddForms57(cLines As Collection)
     cLines.Add "            m_sKeyText = m_sKeyText & ""Bksp"""
     cLines.Add "        Case Else"
     cLines.Add "            If sValue Like ""F#"" Or sValue Like ""F##"" Then"
@@ -6196,6 +6377,9 @@ Private Sub pvAddForms57(cLines As Collection)
     cLines.Add "    End Function"
     cLines.Add vbNullString
     cLines.Add "    '--- the program can change the items before they are seen"
+End Sub
+
+Private Sub pvAddForms59(cLines As Collection)
     cLines.Add "    Friend Sub frOpen()"
     cLines.Add "        Base.frRaiseClick"
     cLines.Add "        pvFill"
@@ -6272,9 +6456,6 @@ Private Sub pvAddForms57(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private Sub Base_BaseReady()"
     cLines.Add "        Dim oChild          As ControlBase"
-End Sub
-
-Private Sub pvAddForms58(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "        For Each oChild In Base.frChildren"
     cLines.Add "            oChild.frCreateWindow 0"
@@ -6299,6 +6480,9 @@ Private Sub pvAddForms58(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add "End Class"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms60(cLines As Collection)
     cLines.Add "Public Class CommandButton"
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Constants and member variables"
@@ -6375,9 +6559,6 @@ Private Sub pvAddForms58(cLines As Collection)
     cLines.Add "    Private Sub Base_BaseReady()"
     cLines.Add "        Base.frSetText m_sCaption"
     cLines.Add "    End Sub"
-End Sub
-
-Private Sub pvAddForms59(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)"
     cLines.Add "        If Message = WM_COMMAND And Code = BN_CLICKED Then"
@@ -6402,6 +6583,9 @@ Private Sub pvAddForms59(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private WithEvents Base             As ControlBase"
     cLines.Add "    Attribute VB_Base = ""Base"""
+End Sub
+
+Private Sub pvAddForms61(cLines As Collection)
     cLines.Add "    Private m_sCaption                  As String"
     cLines.Add "    Private m_eValue                    As CheckBoxConstants"
     cLines.Add "    Private m_eAlignment                As AlignmentConstants"
@@ -6478,9 +6662,6 @@ Private Sub pvAddForms59(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private Sub Class_Initialize()"
     cLines.Add "        Set Base = New ControlBase"
-End Sub
-
-Private Sub pvAddForms60(cLines As Collection)
     cLines.Add "        Base.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True"
     cLines.Add "    End Sub"
     cLines.Add "End Class"
@@ -6505,6 +6686,9 @@ Private Sub pvAddForms60(cLines As Collection)
     cLines.Add "        Base.Use"
     cLines.Add "        Value = m_bValue"
     cLines.Add "    End Property"
+End Sub
+
+Private Sub pvAddForms62(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    '--- the others in the same container are not selected any more and Tab skips them. Selecting is also a click"
     cLines.Add "    Public Property Let Value(ByVal bValue As Boolean)"
@@ -6581,9 +6765,6 @@ Private Sub pvAddForms60(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    '========================================================================="
-End Sub
-
-Private Sub pvAddForms61(cLines As Collection)
     cLines.Add "    ' Base class events"
     cLines.Add "    '========================================================================="
     cLines.Add vbNullString
@@ -6608,6 +6789,9 @@ Private Sub pvAddForms61(cLines As Collection)
     cLines.Add "    Attribute VB_Base = ""Base"""
     cLines.Add "    Private m_sText                     As String"
     cLines.Add "    Private m_lMaxLength                As Long"
+End Sub
+
+Private Sub pvAddForms63(cLines As Collection)
     cLines.Add "    Private m_eAlignment                As AlignmentConstants"
     cLines.Add "    Private m_bLocked                   As Boolean"
     cLines.Add "    Private m_bMultiLine                As Boolean"
@@ -6684,9 +6868,6 @@ Private Sub pvAddForms61(cLines As Collection)
     cLines.Add "    Public Property Get MultiLine() As Boolean"
     cLines.Add "        MultiLine = m_bMultiLine"
     cLines.Add "    End Property"
-End Sub
-
-Private Sub pvAddForms62(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Let MultiLine(ByVal bValue As Boolean)"
     cLines.Add "        m_bMultiLine = bValue"
@@ -6711,6 +6892,9 @@ Private Sub pvAddForms62(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Property"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms64(cLines As Collection)
     cLines.Add "    Public Property Get HideSelection() As Boolean"
     cLines.Add "        HideSelection = m_bHideSelection"
     cLines.Add "    End Property"
@@ -6787,9 +6971,6 @@ Private Sub pvAddForms62(cLines As Collection)
     cLines.Add "                Style = Style Or ES_AUTOHSCROLL Or WS_HSCROLL"
     cLines.Add "            End If"
     cLines.Add "            If (m_eScrollBars And vbVertical) <> 0 Then"
-End Sub
-
-Private Sub pvAddForms63(cLines As Collection)
     cLines.Add "                Style = Style Or WS_VSCROLL"
     cLines.Add "            End If"
     cLines.Add "        Else"
@@ -6814,6 +6995,9 @@ Private Sub pvAddForms63(cLines As Collection)
     cLines.Add "        End If"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
+End Sub
+
+Private Sub pvAddForms65(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Base class events"
     cLines.Add "    '========================================================================="
@@ -6890,9 +7074,6 @@ Private Sub pvAddForms63(cLines As Collection)
     cLines.Add "    Public Property Let Data(ByVal lIndex As Long, ByVal lValue As Long)"
     cLines.Add "        If lIndex < 0 Or lIndex >= Count Then"
     cLines.Add "            On Error GoTo 0"
-End Sub
-
-Private Sub pvAddForms64(cLines As Collection)
     cLines.Add "            Err.Raise 381, , ""Invalid property array index"""
     cLines.Add "        ElseIf m_oControl.frHasWindow() Then"
     cLines.Add "            pvSend LNG_SET_DATA, lIndex, lValue"
@@ -6917,6 +7098,9 @@ Private Sub pvAddForms64(cLines As Collection)
     cLines.Add "    Public Sub Add(sText As String, ByVal vIndex As Variant)"
     cLines.Add "        m_oControl.Use"
     cLines.Add "        If Not IsMissing(vIndex) Then"
+End Sub
+
+Private Sub pvAddForms66(cLines As Collection)
     cLines.Add "            If vIndex < 0 Or vIndex > Count Then"
     cLines.Add "                On Error GoTo 0"
     cLines.Add "                Err.Raise ERR_INVALID_CALL, , ""Invalid procedure call or argument"""
@@ -6993,9 +7177,6 @@ Private Sub pvAddForms64(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Private WithEvents Base             As ControlBase"
     cLines.Add "    Attribute VB_Base = ""Base"""
-End Sub
-
-Private Sub pvAddForms65(cLines As Collection)
     cLines.Add "    Private m_oItems                    As cItemList"
     cLines.Add "    Private m_eStyle                    As ComboBoxConstants"
     cLines.Add "    Private m_bSorted                   As Boolean"
@@ -7020,6 +7201,9 @@ Private Sub pvAddForms65(cLines As Collection)
     cLines.Add "        Dim lIdx            As Long"
     cLines.Add vbNullString
     cLines.Add "        Base.Use"
+End Sub
+
+Private Sub pvAddForms67(cLines As Collection)
     cLines.Add "        If m_eStyle = vbComboDropdownList Then"
     cLines.Add "            For lIdx = 0 To m_oItems.Count - 1"
     cLines.Add "                If StrComp(m_oItems.Text(lIdx), sValue, vbTextCompare) = 0 Then"
@@ -7096,9 +7280,6 @@ Private Sub pvAddForms65(cLines As Collection)
     cLines.Add "            Call SendMessage(Base.hWnd, CB_SETCURSEL, nSelected, 0)"
     cLines.Add "        End If"
     cLines.Add "    End Property"
-End Sub
-
-Private Sub pvAddForms66(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Get ItemData(ByVal Index As Integer) As Long"
     cLines.Add "        ItemData = m_oItems.Data(Index)"
@@ -7123,6 +7304,9 @@ Private Sub pvAddForms66(cLines As Collection)
     cLines.Add "    '========================================================================="
     cLines.Add "    ' Methods"
     cLines.Add "    '========================================================================="
+End Sub
+
+Private Sub pvAddForms68(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Sub AddItem(ByVal Item As String, Optional ByVal Index As Variant)"
     cLines.Add "        m_oItems.Add Item, Index"
@@ -7199,9 +7383,6 @@ Private Sub pvAddForms66(cLines As Collection)
     cLines.Add "    Attribute VB_Base = ""Base"""
     cLines.Add "    Private m_oItems                    As cItemList"
     cLines.Add "    Private m_bSorted                   As Boolean"
-End Sub
-
-Private Sub pvAddForms67(cLines As Collection)
     cLines.Add "    '--- 0 for one item, 1 for many, 2 for many with Shift and Ctrl"
     cLines.Add "    Private m_lMultiSelect              As Long"
     cLines.Add vbNullString
@@ -7226,6 +7407,9 @@ Private Sub pvAddForms67(cLines As Collection)
     cLines.Add "    Public Property Get MultiSelect() As Integer"
     cLines.Add "        MultiSelect = m_lMultiSelect"
     cLines.Add "    End Property"
+End Sub
+
+Private Sub pvAddForms69(cLines As Collection)
     cLines.Add vbNullString
     cLines.Add "    Public Property Let MultiSelect(ByVal nValue As Integer)"
     cLines.Add "        m_lMultiSelect = nValue"
@@ -7302,9 +7486,6 @@ Private Sub pvAddForms67(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Get NewIndex() As Integer"
-End Sub
-
-Private Sub pvAddForms68(cLines As Collection)
     cLines.Add "        NewIndex = m_oItems.NewIndex"
     cLines.Add "    End Property"
     cLines.Add vbNullString
@@ -7329,6 +7510,9 @@ Private Sub pvAddForms68(cLines As Collection)
     cLines.Add "    End Sub"
     cLines.Add vbNullString
     cLines.Add "    Public Sub Clear()"
+End Sub
+
+Private Sub pvAddForms70(cLines As Collection)
     cLines.Add "        m_oItems.Clear"
     cLines.Add "    End Sub"
     cLines.Add vbNullString
@@ -7405,9 +7589,6 @@ Private Sub pvAddForms68(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Let Max(ByVal nValue As Integer)"
-End Sub
-
-Private Sub pvAddForms69(cLines As Collection)
     cLines.Add "        m_lMax = nValue"
     cLines.Add "        pvUpdate"
     cLines.Add "    End Property"
@@ -7432,6 +7613,9 @@ Private Sub pvAddForms69(cLines As Collection)
     cLines.Add "    Public Property Get Value() As Integer"
     cLines.Add "        Base.Use"
     cLines.Add "        Value = m_lValue"
+End Sub
+
+Private Sub pvAddForms71(cLines As Collection)
     cLines.Add "    End Property"
     cLines.Add vbNullString
     cLines.Add "    Public Property Let Value(ByVal nValue As Integer)"
@@ -7508,9 +7692,6 @@ Private Sub pvAddForms69(cLines As Collection)
     cLines.Add "        Case SB_PAGEDOWN"
     cLines.Add "            lPlace = lPlace + m_lLargeChange"
     cLines.Add "        Case SB_TOP"
-End Sub
-
-Private Sub pvAddForms70(cLines As Collection)
     cLines.Add "            lPlace = 0"
     cLines.Add "        Case SB_BOTTOM"
     cLines.Add "            lPlace = lLast"
@@ -7535,6 +7716,9 @@ Private Sub pvAddForms70(cLines As Collection)
     cLines.Add "            m_lValue = lPlace"
     cLines.Add "            pvUpdate"
     cLines.Add "            RaiseEvent Change"
+End Sub
+
+Private Sub pvAddForms72(cLines As Collection)
     cLines.Add "        Else"
     cLines.Add "            pvSetValue lPlace"
     cLines.Add "        End If"
