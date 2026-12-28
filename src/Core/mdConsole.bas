@@ -17,6 +17,8 @@ DefObj A-Z
 Private Const STD_ERROR_HANDLE              As Long = -12
 Private Const STD_OUTPUT_HANDLE             As Long = -11
 Private Const STD_INPUT_HANDLE              As Long = -10
+'--- for PeekConsoleInput
+Private Const KEY_EVENT                     As Long = 1
 '--- for WideCharToMultiByte
 Private Const CP_UTF8                       As Long = 65001
 
@@ -39,6 +41,8 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 
 Private Const LNG_CONSOLE_CHUNK         As Long = 8000
 Private Const LNG_INPUT_CHUNK           As Long = 4096
+Private Const LNG_MAX_RECORDS           As Long = 64
+Private Const LNG_RECORD_SIZE           As Long = 5
 
 '--- set by a built program that has no console
 Public g_bWindowed                  As Boolean
@@ -129,17 +133,17 @@ End Function
 '--- True if a key was pressed since the last call. Always False when the input is redirected
 Public Function HasConsoleKey() As Boolean
     Dim hInput          As LongPtr
-    Dim aRecords(0 To 319) As Long
+    Dim aRecords(0 To LNG_MAX_RECORDS * LNG_RECORD_SIZE - 1) As Long
     Dim lRead           As Long
     Dim lIdx            As Long
 
     hInput = GetStdHandle(STD_INPUT_HANDLE)
-    If PeekConsoleInput(hInput, VarPtr(aRecords(0)), 64, lRead) = 0 Then
+    If PeekConsoleInput(hInput, VarPtr(aRecords(0)), LNG_MAX_RECORDS, lRead) = 0 Then
         Exit Function
     End If
     For lIdx = 0 To lRead - 1
         '--- the first two fields of an INPUT_RECORD for a key that goes down
-        If (aRecords(lIdx * 5) And &HFFFF&) = 1 And aRecords(lIdx * 5 + 1) <> 0 Then
+        If (aRecords(lIdx * LNG_RECORD_SIZE) And &HFFFF&) = KEY_EVENT And aRecords(lIdx * LNG_RECORD_SIZE + 1) <> 0 Then
             HasConsoleKey = True
         End If
     Next
@@ -168,7 +172,7 @@ Private Function pvReadConsoleLine(ByVal hInput As LongPtr, sText As String) As 
         sText = sText & Left$(sBuffer, lRead)
     Loop While Right$(sText, 1) <> vbLf
     '--- Ctrl+Z at the start of a line ends the input
-    If Left$(sText, 1) = ChrW$(26) Then
+    If Left$(sText, 1) = ChrW$(ucsChrEndOfText) Then
         pvReadConsoleLine = False
     End If
     sText = pvTrimLineBreak(sText)
@@ -199,7 +203,7 @@ Private Function pvReadFileLine(ByVal hInput As LongPtr, sText As String) As Boo
         baLine(lSize) = m_baInput(m_lInputPos)
         lSize = lSize + 1
         m_lInputPos = m_lInputPos + 1
-    Loop While baLine(lSize - 1) <> 10
+    Loop While baLine(lSize - 1) <> ucsChrLineFeed
     lCodePage = GetConsoleCP()
     If lCodePage = 0 Or g_bUtf8Only Then
         lCodePage = CP_UTF8

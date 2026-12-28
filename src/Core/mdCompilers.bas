@@ -132,11 +132,12 @@ End Function
 
 '--- a file that comes with veb is beside veb.exe, or where it is when veb runs in another way. Empty when it is missing
 Public Function FindProgramFile(sName As String) As String
+    Const LNG_PATH_SIZE As Long = 1000
     Dim sFolder         As String
     Dim vElem           As Variant
 
     '--- App.Path of VB6 has only the characters of the code page
-    sFolder = String$(1000, 0)
+    sFolder = String$(LNG_PATH_SIZE, 0)
     sFolder = Left$(sFolder, GetModuleFileName(0, StrPtr(sFolder), Len(sFolder)))
     sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
     For Each vElem In Array(sFolder, App.Path & "\", App.Path & "\..\", App.Path & "\..\..\bin\")

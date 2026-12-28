@@ -298,23 +298,23 @@ Private Sub pvSkipSpace()
 
     Do
         Select Case m_aChars(m_lPos)
-        Case 9, 32, 160
+        Case ucsChrTab, ucsChrSpace, ucsChrNoBreakSpace
             m_lPos = m_lPos + 1
-        Case 39
+        Case ucsChrApostrophe
             pvSkipLine
-        Case 95
+        Case ucsChrUnderscore
             '--- line continuation is an underscore after a space with nothing behind it
             If m_lPos = m_lLineStart Then
                 Exit Do
             End If
-            If m_aChars(m_lPos - 1) <> 32 And m_aChars(m_lPos - 1) <> 9 Then
+            If m_aChars(m_lPos - 1) <> ucsChrSpace And m_aChars(m_lPos - 1) <> ucsChrTab Then
                 Exit Do
             End If
             lNext = m_lPos + 1
-            Do While m_aChars(lNext) = 32 Or m_aChars(lNext) = 9
+            Do While m_aChars(lNext) = ucsChrSpace Or m_aChars(lNext) = ucsChrTab
                 lNext = lNext + 1
             Loop
-            If m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10 Then
+            If m_aChars(lNext) <> ucsChrReturn And m_aChars(lNext) <> ucsChrLineFeed Then
                 Exit Do
             End If
             m_lPos = lNext
@@ -328,14 +328,14 @@ End Sub
 '--- the rest of a comment. As in VB6 an underscore at its end takes the next line in
 Private Sub pvSkipLine()
     Do
-        Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
+        Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> ucsChrReturn And m_aChars(m_lPos) <> ucsChrLineFeed
             m_lPos = m_lPos + 1
         Loop
         If m_lPos > Len(m_sText) Or m_lPos < 3 Then
             Exit Do
-        ElseIf m_aChars(m_lPos - 1) <> 95 Then
+        ElseIf m_aChars(m_lPos - 1) <> ucsChrUnderscore Then
             Exit Do
-        ElseIf m_aChars(m_lPos - 2) <> 32 And m_aChars(m_lPos - 2) <> 9 Then
+        ElseIf m_aChars(m_lPos - 2) <> ucsChrSpace And m_aChars(m_lPos - 2) <> ucsChrTab Then
             Exit Do
         End If
         pvSkipLineBreak
@@ -343,7 +343,7 @@ Private Sub pvSkipLine()
 End Sub
 
 Private Sub pvSkipLineBreak()
-    If m_aChars(m_lPos) = 13 And m_aChars(m_lPos + 1) = 10 Then
+    If m_aChars(m_lPos) = ucsChrReturn And m_aChars(m_lPos + 1) = ucsChrLineFeed Then
         m_lPos = m_lPos + 2
     Else
         m_lPos = m_lPos + 1
@@ -363,23 +363,23 @@ Private Sub pvScanToken(uToken As UcsToken, uDiags As UcsDiagnostics)
     lChar = m_aChars(m_lPos)
     If m_lPos > Len(m_sText) Then
         uToken.Kind = ucsTokEndOfFile
-    ElseIf lChar = 13 Or lChar = 10 Then
+    ElseIf lChar = ucsChrReturn Or lChar = ucsChrLineFeed Then
         uToken.Kind = ucsTokEndOfLine
         pvSkipLineBreak
     ElseIf pvIsNameStart(lChar) Then
         pvScanName uToken
-    ElseIf pvIsDigit(lChar) Or (lChar = 46 And pvIsDigit(m_aChars(m_lPos + 1))) Then
+    ElseIf pvIsDigit(lChar) Or (lChar = ucsChrDot And pvIsDigit(m_aChars(m_lPos + 1))) Then
         pvScanNumber uToken, uDiags
-    ElseIf lChar = 38 And pvIsRadixPrefix(m_aChars(m_lPos + 1)) Then
+    ElseIf lChar = ucsChrAmpersand And pvIsRadixPrefix(m_aChars(m_lPos + 1)) Then
         pvScanRadixNumber uToken, uDiags
-    ElseIf lChar = 34 Then
+    ElseIf lChar = ucsChrQuote Then
         pvScanString uToken, uDiags
-    ElseIf lChar = 91 Then
+    ElseIf lChar = ucsChrOpenBracket Then
         pvScanBracketName uToken, uDiags
-    ElseIf lChar = 35 And pvIsDirective() Then
+    ElseIf lChar = ucsChrHash And pvIsDirective() Then
         uToken.Kind = ucsTokHash
         m_lPos = m_lPos + 1
-    ElseIf lChar = 35 Then
+    ElseIf lChar = ucsChrHash Then
         pvScanDate uToken, uDiags
     Else
         pvScanSymbol uToken, uDiags
@@ -393,7 +393,7 @@ Private Function pvIsFileNumber(uTree As UcsSyntaxTree) As Boolean
     Dim lDepth          As Long
 
     lToken = uTree.TokenCount - 1
-    If m_aChars(m_lPos) <> 35 Or lToken < 1 Then
+    If m_aChars(m_lPos) <> ucsChrHash Or lToken < 1 Then
         Exit Function
     End If
     Select Case uTree.Tokens(lToken).Kind
@@ -531,7 +531,7 @@ Private Sub pvScanFileNumber(uToken As UcsToken)
 End Sub
 
 Private Sub pvScanName(uToken As UcsToken)
-    Do While pvIsNameStart(m_aChars(m_lPos)) Or pvIsDigit(m_aChars(m_lPos)) Or m_aChars(m_lPos) = 95
+    Do While pvIsNameStart(m_aChars(m_lPos)) Or pvIsDigit(m_aChars(m_lPos)) Or m_aChars(m_lPos) = ucsChrUnderscore
         m_lPos = m_lPos + 1
     Loop
     uToken.NameId = InternName(Mid$(m_sText, uToken.Position, m_lPos - uToken.Position))
@@ -547,10 +547,10 @@ Private Sub pvScanBracketName(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim lNext           As Long
 
     lNext = m_lPos + 1
-    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> 93 And m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10
+    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> ucsChrCloseBracket And m_aChars(lNext) <> ucsChrReturn And m_aChars(lNext) <> ucsChrLineFeed
         lNext = lNext + 1
     Loop
-    If m_aChars(lNext) <> 93 Or LenB(Trim$(Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1))) = 0 Then
+    If m_aChars(lNext) <> ucsChrCloseBracket Or LenB(Trim$(Mid$(m_sText, m_lPos + 1, lNext - m_lPos - 1))) = 0 Then
         pvScanSymbol uToken, uDiags
         Exit Sub
     End If
@@ -566,7 +566,7 @@ Private Function pvIsDirective() As Boolean
     Dim lIdx            As Long
 
     For lIdx = m_lLineStart To m_lPos - 1
-        If m_aChars(lIdx) <> 32 And m_aChars(lIdx) <> 9 Then
+        If m_aChars(lIdx) <> ucsChrSpace And m_aChars(lIdx) <> ucsChrTab Then
             Exit Function
         End If
     Next
@@ -576,8 +576,8 @@ End Function
 '--- of a name, where it counts only if nothing that could be an operand is attached to it
 Private Function pvScanNameCharacter() As UcsDataTypeEnum
     pvScanNameCharacter = ucsTypNone
-    If pvIsNameStart(m_aChars(m_lPos + 1)) Or pvIsDigit(m_aChars(m_lPos + 1)) Or m_aChars(m_lPos + 1) = 34 Or m_aChars(m_lPos + 1) = 91 Then
-        If m_aChars(m_lPos) <> 36 Then
+    If pvIsNameStart(m_aChars(m_lPos + 1)) Or pvIsDigit(m_aChars(m_lPos + 1)) Or m_aChars(m_lPos + 1) = ucsChrQuote Or m_aChars(m_lPos + 1) = ucsChrOpenBracket Then
+        If m_aChars(m_lPos) <> ucsChrDollar Then
             Exit Function
         End If
     End If
@@ -587,17 +587,17 @@ End Function
 Private Function pvScanTypeCharacter() As UcsDataTypeEnum
     pvScanTypeCharacter = ucsTypNone
     Select Case m_aChars(m_lPos)
-    Case 37
+    Case ucsChrPercent
         pvScanTypeCharacter = ucsTypInt
-    Case 38
+    Case ucsChrAmpersand
         pvScanTypeCharacter = ucsTypLong
-    Case 33
+    Case ucsChrExclamation
         pvScanTypeCharacter = ucsTypSng
-    Case 35
+    Case ucsChrHash
         pvScanTypeCharacter = ucsTypDbl
-    Case 64
+    Case ucsChrAt
         pvScanTypeCharacter = ucsTypCur
-    Case 36
+    Case ucsChrDollar
         pvScanTypeCharacter = ucsTypStr
     End Select
     If pvScanTypeCharacter <> ucsTypNone Then
@@ -616,15 +616,15 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
 
     bWhole = True
     pvSkipDigits
-    If m_aChars(m_lPos) = 46 Then
+    If m_aChars(m_lPos) = ucsChrDot Then
         bWhole = False
         m_lPos = m_lPos + 1
         pvSkipDigits
     End If
     Select Case m_aChars(m_lPos)
-    Case 68, 69, 100, 101
+    Case ucsChrUpperD, ucsChrUpperE, ucsChrLowerD, ucsChrLowerE
         lNext = m_lPos + 1
-        If m_aChars(lNext) = 43 Or m_aChars(lNext) = 45 Then
+        If m_aChars(lNext) = ucsChrPlus Or m_aChars(lNext) = ucsChrMinus Then
             lNext = lNext + 1
         End If
         If pvIsDigit(m_aChars(lNext)) Then
@@ -687,18 +687,18 @@ Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim eType           As UcsDataTypeEnum
 
     lRadix = 8
-    If m_aChars(m_lPos + 1) = 72 Or m_aChars(m_lPos + 1) = 104 Then
+    If m_aChars(m_lPos + 1) = ucsChrUpperH Or m_aChars(m_lPos + 1) = ucsChrLowerH Then
         lRadix = 16
     End If
     m_lPos = m_lPos + 2
     Do
         Select Case m_aChars(m_lPos)
-        Case 48 To 57
-            lDigit = m_aChars(m_lPos) - 48
-        Case 65 To 70
-            lDigit = m_aChars(m_lPos) - 55
-        Case 97 To 102
-            lDigit = m_aChars(m_lPos) - 87
+        Case ucsChr0 To ucsChr9
+            lDigit = m_aChars(m_lPos) - ucsChr0
+        Case ucsChrUpperA To ucsChrUpperF
+            lDigit = m_aChars(m_lPos) - ucsChrUpperA + 10
+        Case ucsChrLowerA To ucsChrLowerF
+            lDigit = m_aChars(m_lPos) - ucsChrLowerA + 10
         Case Else
             lDigit = lRadix
         End Select
@@ -751,9 +751,9 @@ Private Sub pvScanString(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim bClosed         As Boolean
 
     m_lPos = m_lPos + 1
-    Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> 13 And m_aChars(m_lPos) <> 10
-        If m_aChars(m_lPos) = 34 Then
-            If m_aChars(m_lPos + 1) <> 34 Then
+    Do While m_lPos <= Len(m_sText) And m_aChars(m_lPos) <> ucsChrReturn And m_aChars(m_lPos) <> ucsChrLineFeed
+        If m_aChars(m_lPos) = ucsChrQuote Then
+            If m_aChars(m_lPos + 1) <> ucsChrQuote Then
                 bClosed = True
                 Exit Do
             End If
@@ -777,10 +777,10 @@ Private Sub pvScanDate(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim dValue          As Date
 
     lNext = m_lPos + 1
-    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> 35 And m_aChars(lNext) <> 13 And m_aChars(lNext) <> 10
+    Do While lNext <= Len(m_sText) And m_aChars(lNext) <> ucsChrHash And m_aChars(lNext) <> ucsChrReturn And m_aChars(lNext) <> ucsChrLineFeed
         lNext = lNext + 1
     Loop
-    If m_aChars(lNext) <> 35 Then
+    If m_aChars(lNext) <> ucsChrHash Then
         pvScanSymbol uToken, uDiags
         Exit Sub
     End If
@@ -802,56 +802,56 @@ Private Sub pvScanSymbol(uToken As UcsToken, uDiags As UcsDiagnostics)
     lNext = m_aChars(m_lPos + 1)
     m_lPos = m_lPos + 1
     Select Case lChar
-    Case 58
+    Case ucsChrColon
         uToken.Kind = ucsTokColon
-        If lNext = 61 Then
+        If lNext = ucsChrEqual Then
             uToken.Kind = ucsTokAssign
         End If
-    Case 59
+    Case ucsChrSemicolon
         uToken.Kind = ucsTokSemicolon
-    Case 33
+    Case ucsChrExclamation
         uToken.Kind = ucsTokBang
-    Case 40
+    Case ucsChrOpenParen
         uToken.Kind = ucsTokOpenParen
-    Case 41
+    Case ucsChrCloseParen
         uToken.Kind = ucsTokCloseParen
-    Case 44
+    Case ucsChrComma
         uToken.Kind = ucsTokComma
-    Case 46
+    Case ucsChrDot
         uToken.Kind = ucsTokDot
-    Case 43
+    Case ucsChrPlus
         uToken.Kind = ucsTokPlus
-    Case 45
+    Case ucsChrMinus
         uToken.Kind = ucsTokMinus
-    Case 42
+    Case ucsChrAsterisk
         uToken.Kind = ucsTokMultiply
-    Case 47
+    Case ucsChrSlash
         uToken.Kind = ucsTokDivide
-    Case 92
+    Case ucsChrBackslash
         uToken.Kind = ucsTokIntDivide
-    Case 94
+    Case ucsChrCaret
         uToken.Kind = ucsTokPower
-    Case 38
+    Case ucsChrAmpersand
         uToken.Kind = ucsTokConcat
-    Case 61
+    Case ucsChrEqual
         uToken.Kind = ucsTokEqual
-        If lNext = 60 Then
+        If lNext = ucsChrLess Then
             uToken.Kind = ucsTokLessEqual
-        ElseIf lNext = 62 Then
+        ElseIf lNext = ucsChrGreater Then
             uToken.Kind = ucsTokGreaterEqual
         End If
-    Case 60
+    Case ucsChrLess
         uToken.Kind = ucsTokLess
-        If lNext = 61 Then
+        If lNext = ucsChrEqual Then
             uToken.Kind = ucsTokLessEqual
-        ElseIf lNext = 62 Then
+        ElseIf lNext = ucsChrGreater Then
             uToken.Kind = ucsTokNotEqual
         End If
-    Case 62
+    Case ucsChrGreater
         uToken.Kind = ucsTokGreater
-        If lNext = 61 Then
+        If lNext = ucsChrEqual Then
             uToken.Kind = ucsTokGreaterEqual
-        ElseIf lNext = 60 Then
+        ElseIf lNext = ucsChrLess Then
             uToken.Kind = ucsTokNotEqual
         End If
     Case Else
@@ -871,21 +871,21 @@ Private Sub pvSkipDigits()
 End Sub
 
 Private Function pvIsDigit(ByVal lChar As Long) As Boolean
-    pvIsDigit = (lChar >= 48 And lChar <= 57)
+    pvIsDigit = (lChar >= ucsChr0 And lChar <= ucsChr9)
 End Function
 
 Private Function pvIsNameStart(ByVal lChar As Long) As Boolean
     Select Case lChar
-    Case 65 To 90, 97 To 122
+    Case ucsChrUpperA To ucsChrUpperZ, ucsChrLowerA To ucsChrLowerZ
         pvIsNameStart = True
-    Case Is < 0, 128 To 159, Is > 160
+    Case Is < 0, ucsChrDelete + 1 To ucsChrNoBreakSpace - 1, Is > ucsChrNoBreakSpace
         pvIsNameStart = True
     End Select
 End Function
 
 Private Function pvIsRadixPrefix(ByVal lChar As Long) As Boolean
     Select Case lChar
-    Case 72, 104, 79, 111
+    Case ucsChrUpperH, ucsChrLowerH, ucsChrUpperO, ucsChrLowerO
         pvIsRadixPrefix = True
     End Select
 End Function

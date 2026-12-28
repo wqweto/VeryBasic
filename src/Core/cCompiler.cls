@@ -931,7 +931,7 @@ Private Sub pvFindDefault(ByVal lParent As Long)
                             For lIdx = 1 To .MethodCount
                                 If StrComp(.Methods(lIdx).Name, GetNameText(g_aSymbols(lSymbol).NameId), vbTextCompare) = 0 Then
                                     .Methods(lIdx).IsDefault = (vValue = 0)
-                                    .Methods(lIdx).IsEnumerator = (vValue = -4)
+                                    .Methods(lIdx).IsEnumerator = (vValue = DISPID_NEWENUM)
                                 End If
                             Next
                         End With

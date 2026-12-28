@@ -60,6 +60,18 @@ Public Const LNG_PROTOCOL_VERSION       As Long = 8
 
 Private Const LNG_MAX_SIZE              As Long = 268435456
 
+Private Enum UcsVariableFlagEnum
+    ucsVfgByRef = 1
+    ucsVfgOptional = 2
+    ucsVfgParamArray = 4
+End Enum
+
+Private Enum UcsMethodFlagEnum
+    ucsMfgPublic = 1
+    ucsMfgDefault = 2
+    ucsMfgEnumerator = 4
+End Enum
+
 '=========================================================================
 ' Functions
 '=========================================================================
@@ -154,7 +166,7 @@ Public Sub AddProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
         For lIdx = 0 To .LocalCount - 1
             AddText uMessage, .Locals(lIdx).Name
             AddLong uMessage, .Locals(lIdx).DataType
-            AddLong uMessage, Abs(.Locals(lIdx).IsByRef) + 2 * Abs(.Locals(lIdx).IsOptional) + 4 * Abs(.Locals(lIdx).IsParamArray)
+            AddLong uMessage, ucsVfgByRef * Abs(.Locals(lIdx).IsByRef) + ucsVfgOptional * Abs(.Locals(lIdx).IsOptional) + ucsVfgParamArray * Abs(.Locals(lIdx).IsParamArray)
             AddLong uMessage, .Locals(lIdx).Role
             AddLong uMessage, .Locals(lIdx).Statement
             AddValue uMessage, .Locals(lIdx).Value
@@ -198,7 +210,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Methods(lIdx).Kind
             AddLong uMessage, .Methods(lIdx).Procedure
             AddLong uMessage, .Methods(lIdx).Target
-            AddLong uMessage, Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)
+            AddLong uMessage, ucsMfgPublic * Abs(.Methods(lIdx).IsPublic) + ucsMfgDefault * Abs(.Methods(lIdx).IsDefault) + ucsMfgEnumerator * Abs(.Methods(lIdx).IsEnumerator)
         Next
         AddLong uMessage, .InterfaceCount
         For lIdx = 1 To .InterfaceCount
@@ -315,9 +327,9 @@ Public Sub ReadProcedure(uMessage As UcsMessage, uProcedure As UcsProcedure)
             .Locals(lIdx).Name = ReadText(uMessage)
             .Locals(lIdx).DataType = ReadLong(uMessage)
             lFlags = ReadLong(uMessage)
-            .Locals(lIdx).IsByRef = ((lFlags And 1) <> 0)
-            .Locals(lIdx).IsOptional = ((lFlags And 2) <> 0)
-            .Locals(lIdx).IsParamArray = ((lFlags And 4) <> 0)
+            .Locals(lIdx).IsByRef = ((lFlags And ucsVfgByRef) <> 0)
+            .Locals(lIdx).IsOptional = ((lFlags And ucsVfgOptional) <> 0)
+            .Locals(lIdx).IsParamArray = ((lFlags And ucsVfgParamArray) <> 0)
             .Locals(lIdx).Role = ReadLong(uMessage)
             .Locals(lIdx).Statement = ReadLong(uMessage)
             .Locals(lIdx).Value = ReadValue(uMessage)
@@ -365,9 +377,9 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).Procedure = ReadLong(uMessage)
             .Methods(lIdx).Target = ReadLong(uMessage)
             lFlags = ReadLong(uMessage)
-            .Methods(lIdx).IsPublic = ((lFlags And 1) <> 0)
-            .Methods(lIdx).IsDefault = ((lFlags And 2) <> 0)
-            .Methods(lIdx).IsEnumerator = ((lFlags And 4) <> 0)
+            .Methods(lIdx).IsPublic = ((lFlags And ucsMfgPublic) <> 0)
+            .Methods(lIdx).IsDefault = ((lFlags And ucsMfgDefault) <> 0)
+            .Methods(lIdx).IsEnumerator = ((lFlags And ucsMfgEnumerator) <> 0)
         Next
         .InterfaceCount = ReadLong(uMessage)
         ReDim .Interfaces(1 To .InterfaceCount + 1) As Long

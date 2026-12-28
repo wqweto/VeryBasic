@@ -128,6 +128,9 @@ foreach ($oItem in ($aOpcodes | Sort-Object @{ Expression = { [Array]::IndexOf(@
 }
 $aOut += 'End Enum', '', $sBar, "' Constants and member variables", $sBar, ''
 $aOut += 'Public Const LNG_BYTECODE_FORMAT        As Long = ' + $lFormat
+$aOut += 'Public Const LNG_OPCODE_FAMILY          As Long = &HFF0'
+$aOut += 'Public Const LNG_OPCODE_TYPE            As Long = &HF'
+$aOut += 'Public Const LNG_OPCODE_TYPES           As Long = 16'
 $aOut += '', $sBar, "' Functions", $sBar, ''
 $aOut += 'Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String', '    Select Case eOpcode'
 foreach ($oItem in $aOpcodes) { $aOut += "    Case ucsOpc$($oItem.Name)", "        GetOpcodeName = `"$($oItem.Name)`"" }

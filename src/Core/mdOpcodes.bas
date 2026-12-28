@@ -413,6 +413,9 @@ End Enum
 '=========================================================================
 
 Public Const LNG_BYTECODE_FORMAT        As Long = 3
+Public Const LNG_OPCODE_FAMILY          As Long = &HFF0
+Public Const LNG_OPCODE_TYPE            As Long = &HF
+Public Const LNG_OPCODE_TYPES           As Long = 16
 
 '=========================================================================
 ' Functions

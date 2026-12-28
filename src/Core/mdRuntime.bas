@@ -54,6 +54,11 @@ End Type
 '=========================================================================
 
 Public Const LNG_SLOT_SIZE              As Long = 16
+Public Const LNG_VARIANT_DATA           As Long = 2
+Public Const LNG_VARIANT_HIGH           As Long = 3
+Public Const LNG_MIN_LONG               As Long = &H80000000
+Public Const LNG_MAX_LONG               As Long = &H7FFFFFFF
+Private Const LNG_EXPONENT_MASK         As Long = &H7FF00000
 Public Const DBL_SAFE_ADD               As Double = 8E+307
 Public Const DBL_SAFE_MUL               As Double = 1E+150
 Public Const DBL_SAFE_DIV               As Double = 1E-150
@@ -545,25 +550,25 @@ Private Function pvCalculateDouble(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft A
 
     dblLeft = g_uMem.Doubles(lLeft \ 2)
     dblRight = g_uMem.Doubles(lRight \ 2)
-    If eFamily = (ucsOpcSubDbl And &HFF0) Then
+    If eFamily = (ucsOpcSubDbl And LNG_OPCODE_FAMILY) Then
         dblRight = -dblRight
     End If
     vLeft = dblLeft
     vRight = dblRight
     Select Case eFamily
-    Case ucsOpcAddDbl And &HFF0, ucsOpcSubDbl And &HFF0
+    Case ucsOpcAddDbl And LNG_OPCODE_FAMILY, ucsOpcSubDbl And LNG_OPCODE_FAMILY
         If Abs(dblLeft) < DBL_SAFE_ADD And Abs(dblRight) < DBL_SAFE_ADD Then
             dblResult = dblLeft + dblRight
         Else
             eError = pvGetError(VarAdd(vLeft, vRight, vResult))
         End If
-    Case ucsOpcMulDbl And &HFF0
+    Case ucsOpcMulDbl And LNG_OPCODE_FAMILY
         If Abs(dblLeft) < DBL_SAFE_MUL And Abs(dblRight) < DBL_SAFE_MUL Then
             dblResult = dblLeft * dblRight
         Else
             eError = pvGetError(VarMul(vLeft, vRight, vResult))
         End If
-    Case ucsOpcDivDbl And &HFF0
+    Case ucsOpcDivDbl And LNG_OPCODE_FAMILY
         If dblRight = 0 Then
             eError = ucsErrDivisionByZero
             If dblLeft = 0 Then
@@ -574,7 +579,7 @@ Private Function pvCalculateDouble(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft A
         Else
             eError = pvGetError(VarDiv(vLeft, vRight, vResult))
         End If
-    Case ucsOpcPowDbl And &HFF0
+    Case ucsOpcPowDbl And LNG_OPCODE_FAMILY
         If (dblLeft = 0 And dblRight < 0) Or (dblLeft < 0 And dblRight <> Int(dblRight)) Then
             eError = ucsErrInvalidCall
         Else
@@ -597,7 +602,7 @@ Private Function pvIsInfinite(dblValue As Double) As Boolean
     Dim lHigh           As Long
 
     Call CopyMemory(VarPtr(lHigh), VarPtr(dblValue) + 4, 4)
-    pvIsInfinite = ((lHigh And &H7FF00000) = &H7FF00000)
+    pvIsInfinite = ((lHigh And LNG_EXPONENT_MASK) = LNG_EXPONENT_MASK)
 End Function
 
 Private Function pvCalculateSingle(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long) As UcsErrorEnum
@@ -608,13 +613,13 @@ Private Function pvCalculateSingle(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft A
     dblLeft = g_uMem.Singles(lLeft)
     dblRight = g_uMem.Singles(lRight)
     Select Case eFamily
-    Case ucsOpcAddSng And &HFF0
+    Case ucsOpcAddSng And LNG_OPCODE_FAMILY
         dblResult = dblLeft + dblRight
-    Case ucsOpcSubSng And &HFF0
+    Case ucsOpcSubSng And LNG_OPCODE_FAMILY
         dblResult = dblLeft - dblRight
-    Case ucsOpcMulSng And &HFF0
+    Case ucsOpcMulSng And LNG_OPCODE_FAMILY
         dblResult = dblLeft * dblRight
-    Case ucsOpcDivSng And &HFF0
+    Case ucsOpcDivSng And LNG_OPCODE_FAMILY
         If dblRight = 0 Then
             pvCalculateSingle = ucsErrDivisionByZero
             If dblLeft = 0 Then
@@ -640,11 +645,11 @@ Private Function pvCalculateCurrency(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft
     cyLeft = g_uMem.Currencies(lLeft \ 2)
     cyRight = g_uMem.Currencies(lRight \ 2)
     Select Case eFamily
-    Case ucsOpcAddCur And &HFF0
+    Case ucsOpcAddCur And LNG_OPCODE_FAMILY
         hResult = VarCyAdd(cyLeft, cyRight, cyResult)
-    Case ucsOpcSubCur And &HFF0
+    Case ucsOpcSubCur And LNG_OPCODE_FAMILY
         hResult = VarCySub(cyLeft, cyRight, cyResult)
-    Case ucsOpcMulCur And &HFF0
+    Case ucsOpcMulCur And LNG_OPCODE_FAMILY
         hResult = VarCyMul(cyLeft, cyRight, cyResult)
     End Select
     pvCalculateCurrency = pvGetError(hResult)
@@ -682,16 +687,16 @@ End Function
 '--- the operands have at most 16 bits, so the result cannot exceed a Long
 Private Function pvCalculateSmall(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As Long, ByVal lRight As Long, lResult As Long) As UcsErrorEnum
     Select Case eFamily
-    Case ucsOpcAddInt And &HFF0
+    Case ucsOpcAddInt And LNG_OPCODE_FAMILY
         lResult = lLeft + lRight
-    Case ucsOpcSubInt And &HFF0
+    Case ucsOpcSubInt And LNG_OPCODE_FAMILY
         lResult = lLeft - lRight
-    Case ucsOpcMulInt And &HFF0
+    Case ucsOpcMulInt And LNG_OPCODE_FAMILY
         lResult = lLeft * lRight
-    Case ucsOpcIDivInt And &HFF0, ucsOpcModInt And &HFF0
+    Case ucsOpcIDivInt And LNG_OPCODE_FAMILY, ucsOpcModInt And LNG_OPCODE_FAMILY
         If lRight = 0 Then
             pvCalculateSmall = ucsErrDivisionByZero
-        ElseIf eFamily = (ucsOpcIDivInt And &HFF0) Then
+        ElseIf eFamily = (ucsOpcIDivInt And LNG_OPCODE_FAMILY) Then
             lResult = lLeft \ lRight
         Else
             lResult = lLeft Mod lRight
@@ -705,7 +710,7 @@ Private Function pvCalculateLong(ByVal eFamily As UcsOpcodeEnum, ByVal lLeft As 
     lDivisor = g_uMem.Longs(lRight)
     If lDivisor = 0 Then
         pvCalculateLong = ucsErrDivisionByZero
-    ElseIf eFamily = (ucsOpcIDivLong And &HFF0) Then
+    ElseIf eFamily = (ucsOpcIDivLong And LNG_OPCODE_FAMILY) Then
         If lDivisor = -1 And g_uMem.Longs(lLeft) = &H80000000 Then
             pvCalculateLong = ucsErrOverflow
         Else

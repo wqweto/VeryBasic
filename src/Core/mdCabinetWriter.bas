@@ -42,6 +42,8 @@ Private Type CCAB
     szCabPath(0 To 255) As Byte
 End Type
 #Else
+Private Const MAX_PATH                      As Long = 260
+
 Private Declare Function GetSystemDirectory Lib "kernel32" Alias "GetSystemDirectoryW" (ByVal lpBuffer As LongPtr, ByVal uSize As Long) As Long
 #End If
 
@@ -234,7 +236,7 @@ Private Function pvMakeCabinet(baData() As Byte, baCabinet() As Byte, sText As S
         sText = STR_ERR_TEMPORARY
         Exit Function
     End If
-    sFolder = String$(260, 0)
+    sFolder = String$(MAX_PATH, 0)
     sFolder = Left$(sFolder, GetSystemDirectory(StrPtr(sFolder), Len(sFolder)))
     sCabinet = sFile & ".cab"
     '--- it runs in the folder of its files, because it knows only names in the code page of Windows
@@ -262,9 +264,9 @@ Private Function pvRewriteHeader(baCabinet() As Byte, ByVal lSize As Long) As Bo
         Exit Function
     End If
     '--- the first folder starts after a header without optional parts
-    lStart = baCabinet(36) + baCabinet(37) * &H100&
-    lBlocks = baCabinet(40) + baCabinet(41) * &H100&
-    If baCabinet(38) <> 0 Or baCabinet(39) <> 0 Or baCabinet(30) <> 0 Or lStart > UBound(baCabinet) Then
+    lStart = baCabinet(LNG_CABINET_HEADER) + baCabinet(LNG_CABINET_HEADER + 1) * &H100&
+    lBlocks = baCabinet(LNG_CABINET_HEADER + LNG_FOLDER_BLOCKS) + baCabinet(LNG_CABINET_HEADER + LNG_FOLDER_BLOCKS + 1) * &H100&
+    If baCabinet(LNG_CABINET_HEADER + 2) <> 0 Or baCabinet(LNG_CABINET_HEADER + 3) <> 0 Or baCabinet(LNG_CABINET_FLAGS) <> 0 Or lStart > UBound(baCabinet) Then
         Exit Function
     End If
     baName = StrConv(STR_FILE_NAME & vbNullChar, vbFromUnicode)

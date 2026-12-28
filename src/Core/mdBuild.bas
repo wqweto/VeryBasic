@@ -470,7 +470,7 @@ Private Sub pvAddSharedClass(uPackage As UcsPackage, uClass As UcsSharedClassTyp
                 Next
                 lMember = lFirst
                 If .Methods(lIdx).IsEnumerator Then
-                    lMember = -4
+                    lMember = DISPID_NEWENUM
                 ElseIf .Methods(lIdx).IsDefault Or .Methods(lFirst).IsDefault Then
                     lMember = 0
                 End If

@@ -15,9 +15,12 @@ DefObj A-Z
 '=========================================================================
 
 '--- file attributes
+Private Const FILE_ATTRIBUTE_READONLY       As Long = 1
 Private Const FILE_ATTRIBUTE_HIDDEN         As Long = 2
 Private Const FILE_ATTRIBUTE_SYSTEM         As Long = 4
 Private Const FILE_ATTRIBUTE_DIRECTORY      As Long = &H10
+Private Const FILE_ATTRIBUTE_ARCHIVE        As Long = &H20
+Private Const FILE_ATTRIBUTE_NORMAL         As Long = &H80
 '--- errors of Windows
 Private Const ERROR_FILE_NOT_FOUND          As Long = 2
 Private Const ERROR_PATH_NOT_FOUND          As Long = 3
@@ -45,6 +48,7 @@ Private Const MB_TYPEMASK                   As Long = &HF
 Private Const MB_TASKMODAL                  As Long = &H2000
 Private Const PM_REMOVE                     As Long = 1
 Private Const SPI_GETWORKAREA               As Long = 48
+Private Const SW_RESTORE                    As Long = 9
 Private Const SWP_NOSIZE                    As Long = 1
 Private Const SWP_NOZORDER                  As Long = 4
 Private Const WM_QUIT                       As Long = &H12
@@ -243,13 +247,17 @@ Private Const STR_SETTINGS              As String = "Software\VB and VBA Program
 
 Private Const LNG_EDIT_ID               As Long = 4900
 Private Const LNG_PROMPT_ID             As Long = 4901
+Private Const LNG_BUTTON_CLASS          As Long = &H80
+Private Const LNG_EDIT_CLASS            As Long = &H81
+Private Const LNG_STATIC_CLASS          As Long = &H82
+Private Const LNG_TWIPS_PER_PIXEL       As Long = 15
+Private Const LNG_SET_ATTRIBUTES        As Long = FILE_ATTRIBUTE_READONLY Or FILE_ATTRIBUTE_HIDDEN Or FILE_ATTRIBUTE_SYSTEM Or FILE_ATTRIBUTE_ARCHIVE
+Private Const LNG_ALL_ATTRIBUTES        As Long = LNG_SET_ATTRIBUTES Or FILE_ATTRIBUTE_DIRECTORY
 
-'--- errors that the VM does not have
-Private Enum UcsSystemErrorEnum
-    ucsSerNoDevice = 68
-    ucsSerNotReady = 71
-    ucsSerInvalidValue = 380
-    ucsSerNoAutomation = 432
+Private Enum UcsShiftEnum
+    ucsShtShift = 1
+    ucsShtCtrl = 2
+    ucsShtAlt = 4
 End Enum
 
 '--- the search of Dir that can continue
@@ -295,9 +303,9 @@ Private Function pvGetFileError() As Long
     Case ERROR_PATH_NOT_FOUND, ERROR_INVALID_NAME, ERROR_DIRECTORY
         pvGetFileError = ucsErrPathNotFound
     Case ERROR_INVALID_DRIVE
-        pvGetFileError = ucsSerNoDevice
+        pvGetFileError = ucsErrNoDevice
     Case ERROR_NOT_READY
-        pvGetFileError = ucsSerNotReady
+        pvGetFileError = ucsErrDiskNotReady
     Case ERROR_SHARING_VIOLATION
         pvGetFileError = ucsErrPermissionDenied
     Case ERROR_DISK_FULL
@@ -339,7 +347,7 @@ Public Sub OwnChDrive(sDrive As String)
     End If
     sFolder = pvGetDriveFolder(sDrive)
     If SetCurrentDirectory(StrPtr(sFolder)) = 0 Then
-        pvRaise ucsSerNoDevice
+        pvRaise ucsErrNoDevice
     End If
 End Sub
 
@@ -361,7 +369,7 @@ Public Function OwnCurDir(sDrive As String) As String
     Else
         OwnCurDir = pvGetDriveFolder(sDrive)
         If GetFileAttributes(StrPtr(OwnCurDir)) = -1 Then
-            pvRaise ucsSerNoDevice
+            pvRaise ucsErrNoDevice
         End If
     End If
 End Function
@@ -427,14 +435,14 @@ Public Function OwnGetAttr(sFile As String) As Long
     OwnGetAttr = GetFileAttributes(StrPtr(sFile))
     pvCheckFile OwnGetAttr <> -1
     '--- only the ones that VB6 knows
-    OwnGetAttr = OwnGetAttr And &H37
+    OwnGetAttr = OwnGetAttr And LNG_ALL_ATTRIBUTES
 End Function
 
 Public Sub OwnSetAttr(sFile As String, ByVal lAttributes As Long)
-    If (lAttributes And Not &H27) <> 0 Then
+    If (lAttributes And Not LNG_SET_ATTRIBUTES) <> 0 Then
         pvRaise ucsErrInvalidCall
     End If
-    pvCheckFile SetFileAttributes(StrPtr(sFile), IIf(lAttributes = 0, 128, lAttributes))
+    pvCheckFile SetFileAttributes(StrPtr(sFile), IIf(lAttributes = 0, FILE_ATTRIBUTE_NORMAL, lAttributes))
 End Sub
 
 Public Sub OwnKill(sFile As String)
@@ -522,7 +530,7 @@ Private Sub pvCheckPattern(ByVal lError As Long)
     If lError = ERROR_INVALID_NAME Then
         pvRaise ucsErrBadFile
     ElseIf lError = ERROR_NOT_READY Then
-        pvRaise ucsSerNotReady
+        pvRaise ucsErrDiskNotReady
     End If
 End Sub
 
@@ -671,7 +679,7 @@ Public Function OwnShell(sCommand As String, ByVal lWindow As Long) As Double
     Dim uProcess        As PROCESS_INFORMATION
     Dim sCopy           As String
 
-    pvCheckArgument lWindow >= 0 And lWindow <= 9 And LenB(sCommand) <> 0
+    pvCheckArgument lWindow >= 0 And lWindow <= SW_RESTORE And LenB(sCommand) <> 0
     uStart.cb = LenB(uStart)
     uStart.Flags = STARTF_USESHOWWINDOW
     uStart.ShowWindow = lWindow
@@ -758,7 +766,7 @@ Public Sub OwnSendKeys(sKeys As String, ByVal bWait As Boolean)
     End If
 End Sub
 
-'--- one key or a group in brackets. Shift has 1 for Shift, 2 for Ctrl and 4 for Alt
+'--- one key or a group in brackets. lShift has values of UcsShiftEnum
 Private Sub pvSendKey(sKeys As String, lPos As Long, ByVal lShift As Long)
     Dim sChar           As String
     Dim lEnd            As Long
@@ -771,11 +779,11 @@ Private Sub pvSendKey(sKeys As String, lPos As Long, ByVal lShift As Long)
     lPos = lPos + 1
     Select Case sChar
     Case "+"
-        pvSendKey sKeys, lPos, lShift Or 1
+        pvSendKey sKeys, lPos, lShift Or ucsShtShift
     Case "^"
-        pvSendKey sKeys, lPos, lShift Or 2
+        pvSendKey sKeys, lPos, lShift Or ucsShtCtrl
     Case "%"
-        pvSendKey sKeys, lPos, lShift Or 4
+        pvSendKey sKeys, lPos, lShift Or ucsShtAlt
     Case "~"
         pvPressKey VK_RETURN, lShift
     Case "("
@@ -838,13 +846,13 @@ Private Sub pvPressKey(ByVal lKey As Long, ByVal lShift As Long)
 End Sub
 
 Private Sub pvHoldKeys(ByVal lShift As Long, ByVal lFlags As Long)
-    If (lShift And 1) <> 0 Then
+    If (lShift And ucsShtShift) <> 0 Then
         Call KeyboardEvent(VK_SHIFT, 0, lFlags, 0)
     End If
-    If (lShift And 2) <> 0 Then
+    If (lShift And ucsShtCtrl) <> 0 Then
         Call KeyboardEvent(VK_CONTROL, 0, lFlags, 0)
     End If
-    If (lShift And 4) <> 0 Then
+    If (lShift And ucsShtAlt) <> 0 Then
         Call KeyboardEvent(VK_MENU, 0, lFlags, 0)
     End If
 End Sub
@@ -882,10 +890,10 @@ Public Function OwnInputBox(sPrompt As String, sTitle As String, sDefault As Str
     pvAddText aTemplate, lSize, sTitle
     pvAddNumbers aTemplate, lSize, Array(8)
     pvAddText aTemplate, lSize, "MS Shell Dlg"
-    pvAddItem aTemplate, lSize, WS_VISIBLE Or SS_NOPREFIX, Array(6, 6, 178, 45, LNG_PROMPT_ID), &H82, vbNullString
-    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_BORDER Or ES_AUTOHSCROLL, Array(6, 56, 226, 12, LNG_EDIT_ID), &H81, vbNullString
-    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_GROUP Or BS_DEFPUSHBUTTON, Array(192, 6, 40, 14, IDOK), &H80, "OK"
-    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_GROUP, Array(192, 23, 40, 14, IDCANCEL), &H80, "Cancel"
+    pvAddItem aTemplate, lSize, WS_VISIBLE Or SS_NOPREFIX, Array(6, 6, 178, 45, LNG_PROMPT_ID), LNG_STATIC_CLASS, vbNullString
+    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_BORDER Or ES_AUTOHSCROLL, Array(6, 56, 226, 12, LNG_EDIT_ID), LNG_EDIT_CLASS, vbNullString
+    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_GROUP Or BS_DEFPUSHBUTTON, Array(192, 6, 40, 14, IDOK), LNG_BUTTON_CLASS, "OK"
+    pvAddItem aTemplate, lSize, WS_VISIBLE Or WS_TABSTOP Or WS_GROUP, Array(192, 23, 40, 14, IDCANCEL), LNG_BUTTON_CLASS, "Cancel"
     m_sPrompt = sPrompt
     m_sInput = sDefault
     m_bInputDone = False
@@ -933,8 +941,8 @@ Private Function pvHandleInputBox(ByVal hDlg As LongPtr, ByVal lMsg As Long, ByV
     Case WM_INITDIALOG
         Call CopyMemory(VarPtr(aPlace(0)), lParam, 8)
         If aPlace(0) >= 0 Then
-            uPlace.Left = aPlace(0) \ 15
-            uPlace.Top = aPlace(1) \ 15
+            uPlace.Left = aPlace(0) \ LNG_TWIPS_PER_PIXEL
+            uPlace.Top = aPlace(1) \ LNG_TWIPS_PER_PIXEL
         Else
             '--- in the middle, at a third of the height
             Call SystemParametersInfo(SPI_GETWORKAREA, 0, uPlace, 0)
@@ -1014,7 +1022,7 @@ Public Function OwnGetObject(vPath As Variant, vClass As Variant) As Object
     ElseIf LenB(CStr(vPath)) = 0 And Not IsMissing(vClass) Then
         Set OwnGetObject = OwnCreateObject(CStr(vClass), vbNullString)
     ElseIf CoGetObject(StrPtr(CStr(vPath)), 0, uObject, OwnGetObject) < 0 Then
-        pvRaise ucsSerNoAutomation
+        pvRaise ucsErrNoClassFile
     End If
 End Function
 
@@ -1086,12 +1094,12 @@ Public Sub OwnSavePicture(oPicture As Object, sFile As String)
     Dim hResult         As Long
 
     If oPicture Is Nothing Then
-        pvRaise ucsSerInvalidValue
+        pvRaise ucsErrInvalidValue
     End If
     hResult = OleSavePictureFile(ObjPtr(oPicture), StrPtr(sFile))
     If hResult < 0 Then
         '--- CTL_E_xxx has the number of the error in its low half
-        pvRaise IIf((hResult And &HFFFF0000) = &H800A0000, hResult And &HFFFF&, ucsErrPathAccess)
+        pvRaise IIf((hResult And LNG_FACILITY_MASK) = LNG_FACILITY_VB, hResult And &HFFFF&, ucsErrPathAccess)
     End If
 End Sub
 
@@ -1105,9 +1113,9 @@ Public Function OwnError(vNumber As Variant) As String
         Exit Function
     End If
     lNumber = vNumber
-    If (lNumber And &HFFFF0000) = &H800A0000 Then
+    If (lNumber And LNG_FACILITY_MASK) = LNG_FACILITY_VB Then
         lNumber = lNumber And &HFFFF&
-    ElseIf lNumber > 65535 Then
+    ElseIf lNumber > LNG_MAX_ERROR Then
         pvRaise ucsErrOverflow
     End If
     '--- the numbers from 1000 up are errors of the compiler
@@ -1132,12 +1140,12 @@ End Function
 Public Function OwnCVErr(ByVal lNumber As Long) As Variant
     Dim aSlot(0 To 3)   As Long
 
-    pvCheckArgument lNumber >= 0 And lNumber <= 65535
+    pvCheckArgument lNumber >= 0 And lNumber <= LNG_MAX_ERROR
     aSlot(0) = VT_ERROR
     If lNumber <> 0 Then
-        aSlot(2) = &H800A0000 Or lNumber
+        aSlot(LNG_VARIANT_DATA) = LNG_FACILITY_VB Or lNumber
     End If
-    Call CopyMemory(VarPtr(OwnCVErr), VarPtr(aSlot(0)), 16)
+    Call CopyMemory(VarPtr(OwnCVErr), VarPtr(aSlot(0)), LNG_SLOT_SIZE)
 End Function
 
 Public Function OwnTypeName(vValue As Variant) As String

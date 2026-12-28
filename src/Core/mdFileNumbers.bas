@@ -24,6 +24,19 @@ Private Const FILE_ATTRIBUTE_NORMAL         As Long = &H80
 Private Const GENERIC_WRITE                 As Long = &H40000000
 Private Const GENERIC_READ                  As Long = &H80000000
 Private Const INVALID_HANDLE_VALUE          As Long = -1
+'--- errors of Windows
+Private Const ERROR_FILE_NOT_FOUND          As Long = 2
+Private Const ERROR_PATH_NOT_FOUND          As Long = 3
+Private Const ERROR_ACCESS_DENIED           As Long = 5
+Private Const ERROR_NOT_SAME_DEVICE         As Long = 17
+Private Const ERROR_SHARING_VIOLATION       As Long = 32
+Private Const ERROR_LOCK_VIOLATION          As Long = 33
+Private Const ERROR_HANDLE_DISK_FULL        As Long = 39
+Private Const ERROR_FILE_EXISTS             As Long = 80
+Private Const ERROR_DISK_FULL               As Long = 112
+Private Const ERROR_INVALID_NAME            As Long = 123
+Private Const ERROR_BAD_PATHNAME            As Long = 161
+Private Const ERROR_ALREADY_EXISTS          As Long = 183
 '--- for SetFilePointer
 Private Const FILE_BEGIN                    As Long = 0
 
@@ -43,13 +56,14 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 '--- the same as vbFileAttr
-Private Const LNG_MODE_INPUT            As Long = 1
-Private Const LNG_MODE_OUTPUT           As Long = 2
-Private Const LNG_MODE_RANDOM           As Long = 4
-Private Const LNG_MODE_APPEND           As Long = 8
-Private Const LNG_MODE_BINARY           As Long = 32
-Private Const LNG_LOCK_READ             As Long = 1
-Private Const LNG_LOCK_WRITE            As Long = 2
+Public Const LNG_MODE_INPUT             As Long = 1
+Public Const LNG_MODE_OUTPUT            As Long = 2
+Public Const LNG_MODE_RANDOM            As Long = 4
+Public Const LNG_MODE_APPEND            As Long = 8
+Public Const LNG_MODE_BINARY            As Long = 32
+'--- of Access and Lock
+Public Const LNG_ACCESS_READ            As Long = 1
+Public Const LNG_ACCESS_WRITE           As Long = 2
 Private Const LNG_MAX_FILES             As Long = 512
 Private Const LNG_FIRST_HIGH            As Long = 256
 Private Const LNG_DEFAULT_RECORD        As Long = 128
@@ -133,7 +147,7 @@ Public Function OpenFile(sFile As String, ByVal lMode As Long, ByVal lAccess As 
     If lLength <> LNG_FILE_OMITTED Then
         uFile.RecordLength = lLength
     End If
-    lShare = IIf((lLock And LNG_LOCK_READ) = 0, FILE_SHARE_READ, 0) Or IIf((lLock And LNG_LOCK_WRITE) = 0, FILE_SHARE_WRITE, 0)
+    lShare = IIf((lLock And LNG_ACCESS_READ) = 0, FILE_SHARE_READ, 0) Or IIf((lLock And LNG_ACCESS_WRITE) = 0, FILE_SHARE_WRITE, 0)
     OpenFile = pvCreateHandle(uFile, lAccess, lShare)
     If OpenFile = ucsErrNone Then
         If lMode = LNG_MODE_APPEND Then
@@ -186,7 +200,7 @@ Private Function pvCreateHandle(uFile As UcsFileType, ByVal lAccess As Long, ByV
         lAccess = GENERIC_WRITE
     Case Else
         lCreate = OPEN_ALWAYS
-        lAccess = IIf((lAccess And 1) <> 0, GENERIC_READ, 0) Or IIf((lAccess And 2) <> 0, GENERIC_WRITE, 0)
+        lAccess = IIf((lAccess And LNG_ACCESS_READ) <> 0, GENERIC_READ, 0) Or IIf((lAccess And LNG_ACCESS_WRITE) <> 0, GENERIC_WRITE, 0)
     End Select
     For Each vElem In Array(GENERIC_READ Or GENERIC_WRITE, GENERIC_WRITE, GENERIC_READ)
         If lAccess <> 0 Then
@@ -197,7 +211,7 @@ Private Function pvCreateHandle(uFile As UcsFileType, ByVal lAccess As Long, ByV
             Exit Function
         End If
         lError = Err.LastDllError
-        If lAccess <> 0 Or lError <> 5 Then
+        If lAccess <> 0 Or lError <> ERROR_ACCESS_DENIED Then
             Exit For
         End If
     Next
@@ -207,21 +221,21 @@ End Function
 
 Private Function pvGetSystemError(ByVal lError As Long) As UcsErrorEnum
     Select Case lError
-    Case 2
+    Case ERROR_FILE_NOT_FOUND
         pvGetSystemError = ucsErrFileNotFound
-    Case 3
+    Case ERROR_PATH_NOT_FOUND
         pvGetSystemError = ucsErrPathNotFound
-    Case 5
+    Case ERROR_ACCESS_DENIED
         pvGetSystemError = ucsErrPathAccess
-    Case 17
+    Case ERROR_NOT_SAME_DEVICE
         pvGetSystemError = ucsErrOtherDrive
-    Case 32, 33
+    Case ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
         pvGetSystemError = ucsErrPermissionDenied
-    Case 80, 183
+    Case ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
         pvGetSystemError = ucsErrFileExists
-    Case 39, 112
+    Case ERROR_HANDLE_DISK_FULL, ERROR_DISK_FULL
         pvGetSystemError = ucsErrDiskFull
-    Case 123, 161
+    Case ERROR_INVALID_NAME, ERROR_BAD_PATHNAME
         pvGetSystemError = ucsErrBadFile
     Case Else
         pvGetSystemError = ucsErrDevice
@@ -457,7 +471,7 @@ Private Function pvFormatWriteItem(ByVal lItem As Long) As String
     Case vbDate
         pvFormatWriteItem = "#" & Format$(vItem, IIf(Int(CDbl(vItem)) = CDbl(vItem), "yyyy\-mm\-dd", "yyyy\-mm\-dd hh\:nn\:ss")) & "#"
     Case vbError
-        pvFormatWriteItem = "#ERROR " & (g_uMem.Longs(lItem + 2) And &HFFFF&) & "#"
+        pvFormatWriteItem = "#ERROR " & (g_uMem.Longs(lItem + LNG_VARIANT_DATA) And &HFFFF&) & "#"
     Case vbString
         pvFormatWriteItem = """" & Replace(vItem, """", """""") & """"
     Case Else
@@ -476,8 +490,8 @@ Public Function ReadTextLine(ByVal lNumber As Long, sResult As String) As UcsErr
     m_lData = 0
     Do
         lByte = pvTakeByte(lNumber)
-        If lByte = 13 Then
-            If pvPeekByte(lNumber) = 10 Then
+        If lByte = ucsChrReturn Then
+            If pvPeekByte(lNumber) = ucsChrLineFeed Then
                 lByte = pvTakeByte(lNumber)
             End If
             Exit Do
@@ -528,12 +542,12 @@ Public Function ReadItem(ByVal lNumber As Long, ByVal lKind As Long, vResult As 
         lByte = pvTakeByte(lNumber)
     Loop
     m_lData = 0
-    If pvPeekByte(lNumber) = 34 Then
+    If pvPeekByte(lNumber) = ucsChrQuote Then
         bQuoted = True
         lByte = pvTakeByte(lNumber)
         Do
             lByte = pvTakeByte(lNumber)
-            If lByte = 34 Or lByte < 0 Then
+            If lByte = ucsChrQuote Or lByte < 0 Then
                 Exit Do
             End If
             pvAddByte lByte
@@ -546,13 +560,13 @@ Public Function ReadItem(ByVal lNumber As Long, ByVal lKind As Long, vResult As 
     Else
         Do
             lByte = pvPeekByte(lNumber)
-            If lByte < 0 Or lByte = 44 Or lByte = 13 Or (lByte = 32 And pvCanSplit(lKind)) Then
+            If lByte < 0 Or lByte = ucsChrComma Or lByte = ucsChrReturn Or (lByte = ucsChrSpace And pvCanSplit(lKind)) Then
                 Exit Do
             End If
             pvAddByte pvTakeByte(lNumber)
         Loop
         sText = pvTakeText()
-        Do While lKind <> ucsInpText And pvPeekByte(lNumber) = 32
+        Do While lKind <> ucsInpText And pvPeekByte(lNumber) = ucsChrSpace
             lByte = pvTakeByte(lNumber)
         Loop
         pvSkipDelimiter lNumber
@@ -570,7 +584,7 @@ Private Function pvCanSplit(ByVal lKind As Long) As Boolean
     If m_lData = 0 Then
         Exit Function
     ElseIf lKind = ucsInpNumber Then
-        pvCanSplit = (m_baData(0) <> 35)
+        pvCanSplit = (m_baData(0) <> ucsChrHash)
     ElseIf lKind = ucsInpAny Then
         pvCanSplit = (InStr(STR_NUMBER_START, Chr$(m_baData(0))) > 0)
     End If
@@ -580,18 +594,18 @@ Private Sub pvSkipDelimiter(ByVal lNumber As Long)
     Dim lByte           As Long
 
     Select Case pvPeekByte(lNumber)
-    Case 44
+    Case ucsChrComma
         lByte = pvTakeByte(lNumber)
-    Case 13
+    Case ucsChrReturn
         lByte = pvTakeByte(lNumber)
-        If pvPeekByte(lNumber) = 10 Then
+        If pvPeekByte(lNumber) = ucsChrLineFeed Then
             lByte = pvTakeByte(lNumber)
         End If
     End Select
 End Sub
 
 Private Function pvIsBlank(ByVal lByte As Long, ByVal lKind As Long) As Boolean
-    pvIsBlank = (lByte = 32 Or lByte = 9 Or (lKind <> ucsInpText And lByte = 10))
+    pvIsBlank = (lByte = ucsChrSpace Or lByte = ucsChrTab Or (lKind <> ucsInpText And lByte = ucsChrLineFeed))
 End Function
 
 Private Function pvParseItem(sText As String, ByVal bNumber As Boolean) As Variant
@@ -794,7 +808,7 @@ Private Function pvCollectArray(ByVal lpArray As LongPtr, ByVal bBounds As Boole
         End If
         pvCollectBytes VarPtr(lDims), 2
         For lIdx = 0 To lDims - 1
-            pvCollectBytes lpArray + 16 + 8 * lIdx, 8
+            pvCollectBytes lpArray + (ucsArpCount + 2 * lIdx) * 4, 8
         Next
     End If
     If lpArray <> 0 Then
@@ -875,16 +889,16 @@ Private Function pvCollectVariant(ByVal lpValue As LongPtr) As UcsErrorEnum
         pvCollectText CStr(vValue), True
     Case vbByte
         pvCollectBytes VarPtr(nKind), 2
-        pvCollectBytes VarPtr(vValue) + 8, 1
+        pvCollectBytes VarPtr(vValue) + LNG_VARIANT_DATA * 4, 1
     Case vbBoolean, vbInteger
         pvCollectBytes VarPtr(nKind), 2
-        pvCollectBytes VarPtr(vValue) + 8, 2
+        pvCollectBytes VarPtr(vValue) + LNG_VARIANT_DATA * 4, 2
     Case vbLong, vbSingle, vbError
         pvCollectBytes VarPtr(nKind), 2
-        pvCollectBytes VarPtr(vValue) + 8, 4
+        pvCollectBytes VarPtr(vValue) + LNG_VARIANT_DATA * 4, 4
     Case vbDouble, vbCurrency, vbDate
         pvCollectBytes VarPtr(nKind), 2
-        pvCollectBytes VarPtr(vValue) + 8, 8
+        pvCollectBytes VarPtr(vValue) + LNG_VARIANT_DATA * 4, 8
     Case vbDecimal
         pvCollectBytes VarPtr(nKind), 2
         pvCollectBytes VarPtr(vValue) + 2, 14

@@ -48,7 +48,32 @@ Private Const LNG_CONTROL_HEADER        As Long = 28
 Private Const LNG_PICTURE_ID            As Long = &HE35204
 Private Const LNG_FONT_ID               As Long = &HE35203
 Private Const LNG_FONT_HEADER           As Long = 31
+Private Const LNG_FONT_SCALE            As Long = 10000
+Private Const LNG_WEIGHT_NORMAL         As Long = 400
+Private Const LNG_WEIGHT_BOLD           As Long = 700
+Private Const LNG_LONG_TEXT             As Long = 255
+Private Const LNG_TWIPS_PER_INCH        As Long = 1440
+Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
 Private Const LNG_NO_INDEX              As Long = -1
+
+Private Enum UcsPicturePartEnum
+    ucsPicSignature = 4
+    ucsPicSize = 8
+End Enum
+
+Private Enum UcsFontPartEnum
+    ucsFnpClass = 4
+    ucsFnpCharset = 21
+    ucsFnpStyle = 23
+    ucsFnpWeight = 24
+    ucsFnpSize = 26
+End Enum
+
+Private Enum UcsFontStyleEnum
+    ucsFnsItalic = 2
+    ucsFnsUnderline = 4
+    ucsFnsStrikethrough = 8
+End Enum
 
 Private Type UcsControlType
     Library             As String
@@ -552,7 +577,7 @@ Private Sub pvRename(ByVal lProperty As Long, sPrefix As String)
 End Sub
 
 Private Function pvGetTwips(sHimetric As String) As String
-    pvGetTwips = CStr(CLng(Val(sHimetric) * 1440 / 2540))
+    pvGetTwips = CStr(CLng(Val(sHimetric) * LNG_TWIPS_PER_INCH / LNG_HIMETRIC_PER_INCH))
 End Function
 
 '--- the other control can be after the one that uses it
@@ -769,9 +794,9 @@ Private Function pvGetFont(ByVal lProperty As Long) As String
                     sOptions = sOptions & ", Charset:=" & .Value
                 End If
             Case "weight"
-                If Val(.Value) = 700 Then
+                If Val(.Value) = LNG_WEIGHT_BOLD Then
                     sOptions = sOptions & ", Bold:=True"
-                ElseIf Val(.Value) <> 400 Then
+                ElseIf Val(.Value) <> LNG_WEIGHT_NORMAL Then
                     sOptions = sOptions & ", Weight:=" & .Value
                 End If
             Case "underline", "italic", "strikethrough"
@@ -824,14 +849,14 @@ End Function
 '--- the size of everything, a signature and the size of the picture
 Private Function pvIsPicture(lOffset As Long, lSize As Long) As Boolean
     If lOffset + LNG_CONTROL_HEADER <= UBound(m_baData) + 1 Then
-        If pvReadNumber(lOffset + 4, 3) = LNG_PICTURE_ID And pvReadNumber(lOffset + LNG_CONTROL_HEADER - 8, 4) = LNG_PICTURE_SIGNATURE Then
+        If pvReadNumber(lOffset + ucsPicSignature, 3) = LNG_PICTURE_ID And pvReadNumber(lOffset + LNG_CONTROL_HEADER - LNG_PICTURE_HEADER + ucsPicSignature, 4) = LNG_PICTURE_SIGNATURE Then
             '--- of an ActiveX control, with the class of the picture in front
             lOffset = lOffset + LNG_CONTROL_HEADER - LNG_PICTURE_HEADER
         End If
     End If
     If lOffset + LNG_PICTURE_HEADER <= UBound(m_baData) + 1 Then
-        lSize = pvReadNumber(lOffset + 8, 4)
-        pvIsPicture = (pvReadNumber(lOffset + 4, 4) = LNG_PICTURE_SIGNATURE And lOffset + LNG_PICTURE_HEADER + lSize <= UBound(m_baData) + 1)
+        lSize = pvReadNumber(lOffset + ucsPicSize, 4)
+        pvIsPicture = (pvReadNumber(lOffset + ucsPicSignature, 4) = LNG_PICTURE_SIGNATURE And lOffset + LNG_PICTURE_HEADER + lSize <= UBound(m_baData) + 1)
     End If
 End Function
 
@@ -843,29 +868,29 @@ Private Function pvReadFont(ByVal lOffset As Long, sText As String) As Boolean
     Dim sName           As String
 
     If lOffset + LNG_FONT_HEADER <= UBound(m_baData) + 1 Then
-        If pvReadNumber(lOffset + 4, 3) = LNG_FONT_ID Then
+        If pvReadNumber(lOffset + ucsFnpClass, 3) = LNG_FONT_ID Then
             pvReadFont = pvReadText(lOffset + LNG_FONT_HEADER - 1, sName)
         End If
     End If
     If pvReadFont Then
-        lStyle = m_baData(lOffset + 23)
-        lWeight = pvReadNumber(lOffset + 24, 2)
-        sText = "MakeFont(" & pvGetTextConstant(sName) & ", " & Trim$(Str$(pvReadNumber(lOffset + 26, 4) / 10000))
-        If pvReadNumber(lOffset + 21, 2) <> 0 Then
-            sText = sText & ", Charset:=" & pvReadNumber(lOffset + 21, 2)
+        lStyle = m_baData(lOffset + ucsFnpStyle)
+        lWeight = pvReadNumber(lOffset + ucsFnpWeight, 2)
+        sText = "MakeFont(" & pvGetTextConstant(sName) & ", " & Trim$(Str$(pvReadNumber(lOffset + ucsFnpSize, 4) / LNG_FONT_SCALE))
+        If pvReadNumber(lOffset + ucsFnpCharset, 2) <> 0 Then
+            sText = sText & ", Charset:=" & pvReadNumber(lOffset + ucsFnpCharset, 2)
         End If
-        If lWeight = 700 Then
+        If lWeight = LNG_WEIGHT_BOLD Then
             sText = sText & ", Bold:=True"
-        ElseIf lWeight <> 400 Then
+        ElseIf lWeight <> LNG_WEIGHT_NORMAL Then
             sText = sText & ", Weight:=" & lWeight
         End If
-        If (lStyle And 2) <> 0 Then
+        If (lStyle And ucsFnsItalic) <> 0 Then
             sText = sText & ", Italic:=True"
         End If
-        If (lStyle And 4) <> 0 Then
+        If (lStyle And ucsFnsUnderline) <> 0 Then
             sText = sText & ", Underline:=True"
         End If
-        If (lStyle And 8) <> 0 Then
+        If (lStyle And ucsFnsStrikethrough) <> 0 Then
             sText = sText & ", Strikethrough:=True"
         End If
         sText = sText & ")"
@@ -878,7 +903,7 @@ Private Function pvReadText(ByVal lOffset As Long, sText As String) As Boolean
 
     lSize = m_baData(lOffset)
     lOffset = lOffset + 1
-    If lSize = &HFF Then
+    If lSize = LNG_LONG_TEXT Then
         lSize = pvReadNumber(lOffset, 2)
         lOffset = lOffset + 2
     End If

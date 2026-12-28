@@ -40,6 +40,9 @@ Public Const LNG_CABINET_HEADER         As Long = 36
 Public Const LNG_CABINET_FOLDER         As Long = 8
 Public Const LNG_CABINET_FILE           As Long = 16
 Public Const LNG_CABINET_MSZIP          As Long = 1
+Public Const LNG_CABINET_FLAGS          As Long = 30
+Public Const LNG_CABINET_SET            As Long = 32
+Public Const LNG_FOLDER_BLOCKS          As Long = 4
 
 Private m_baInput()                 As Byte
 #If VeryBasic Then
@@ -51,14 +54,27 @@ Private m_baOutput()                As Byte
 Private m_lOutput                   As Long
 #Else
 Private Const STR_LENGTH_ORDER          As String = "16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15"
+Private Const LNG_FOLDER_METHOD         As Long = 6
 Private Const LNG_BLOCK_HEADER          As Long = 8
+Private Const LNG_BLOCK_PACKED          As Long = 4
+Private Const LNG_BLOCK_FULL            As Long = 6
 Private Const LNG_BLOCK_SIGNATURE       As Long = &H4B43
+Private Const LNG_STORED_HEADER         As Long = 4
 Private Const LNG_MAX_BITS              As Long = 15
 Private Const LNG_FAST_BITS             As Long = 10
 Private Const LNG_FAST_SIZE             As Long = 1024
 Private Const LNG_LITERALS              As Long = 288
 Private Const LNG_DISTANCES             As Long = 32
 Private Const LNG_END_OF_BLOCK          As Long = 256
+Private Const LNG_LENGTH_CODES          As Long = 29
+Private Const LNG_DISTANCE_CODES        As Long = 30
+Private Const LNG_ORDER_CODES           As Long = 19
+Private Const LNG_REPEAT_LAST           As Long = 16
+Private Const LNG_REPEAT_ZERO           As Long = 17
+Private Const LNG_MIN_LENGTH            As Long = 3
+Private Const LNG_MAX_LENGTH            As Long = 258
+Private Const LNG_ENTRY_SCALE           As Long = 16
+Private Const LNG_KEPT_BITS             As Long = 30
 
 '--- Fast has the symbol and the length of the code that starts with some bits, or 0 for a longer code
 Private Type UcsCodeType
@@ -72,11 +88,11 @@ Private m_lEnd                      As Long
 Private m_lBits                     As Long
 Private m_lBitCount                 As Long
 Private m_bFailed                   As Boolean
-Private m_aPowers(0 To 30)          As Long
-Private m_aLengthBase(0 To 28)      As Long
-Private m_aLengthBits(0 To 28)      As Long
-Private m_aDistanceBase(0 To 29)    As Long
-Private m_aDistanceBits(0 To 29)    As Long
+Private m_aPowers(0 To LNG_KEPT_BITS) As Long
+Private m_aLengthBase(0 To LNG_LENGTH_CODES - 1) As Long
+Private m_aLengthBits(0 To LNG_LENGTH_CODES - 1) As Long
+Private m_aDistanceBase(0 To LNG_DISTANCE_CODES - 1) As Long
+Private m_aDistanceBits(0 To LNG_DISTANCE_CODES - 1) As Long
 Private m_uLiterals                 As UcsCodeType
 Private m_uDistances                As UcsCodeType
 #End If
@@ -88,7 +104,7 @@ Private m_uDistances                As UcsCodeType
 '--- True only for data that veb has compressed, not for another cabinet file
 Public Function IsCompressedData(baData() As Byte) As Boolean
     If UBound(baData) >= LNG_CABINET_HEADER + LNG_CABINET_FOLDER + LNG_CABINET_FILE Then
-        IsCompressedData = (pvGetLong(baData, 0) = LNG_CABINET_SIGNATURE And pvGetWord(baData, 32) = LNG_CABINET_MARK)
+        IsCompressedData = (pvGetLong(baData, 0) = LNG_CABINET_SIGNATURE And pvGetWord(baData, LNG_CABINET_SET) = LNG_CABINET_MARK)
     End If
 End Function
 
@@ -205,8 +221,8 @@ Private Function pvExpandInput(baData() As Byte, ByVal lSize As Long) As Boolean
     Dim lOutput         As Long
 
     lPos = pvGetLong(m_baInput, LNG_CABINET_HEADER)
-    lBlocks = pvGetWord(m_baInput, LNG_CABINET_HEADER + 4)
-    If pvGetWord(m_baInput, LNG_CABINET_HEADER + 6) <> LNG_CABINET_MSZIP Then
+    lBlocks = pvGetWord(m_baInput, LNG_CABINET_HEADER + LNG_FOLDER_BLOCKS)
+    If pvGetWord(m_baInput, LNG_CABINET_HEADER + LNG_FOLDER_METHOD) <> LNG_CABINET_MSZIP Then
         Exit Function
     End If
     pvInitTables
@@ -217,8 +233,8 @@ Private Function pvExpandInput(baData() As Byte, ByVal lSize As Long) As Boolean
             m_bFailed = True
             Exit For
         End If
-        lInput = pvGetWord(m_baInput, lPos + 4)
-        lLimit = lOutput + pvGetWord(m_baInput, lPos + 6)
+        lInput = pvGetWord(m_baInput, lPos + LNG_BLOCK_PACKED)
+        lLimit = lOutput + pvGetWord(m_baInput, lPos + LNG_BLOCK_FULL)
         lPos = lPos + LNG_BLOCK_HEADER
         If lInput < 2 Or lInput > UBound(m_baInput) + 1 - lPos Or lLimit > lSize Then
             m_bFailed = True
@@ -273,7 +289,7 @@ Private Sub pvCopyStored(baOutput() As Byte, lOutput As Long, ByVal lLimit As Lo
     m_lPosition = m_lPosition - m_lBitCount \ 8
     m_lBits = 0
     m_lBitCount = 0
-    If m_lPosition + 4 > m_lEnd Then
+    If m_lPosition + LNG_STORED_HEADER > m_lEnd Then
         m_bFailed = True
         Exit Sub
     End If
@@ -282,7 +298,7 @@ Private Sub pvCopyStored(baOutput() As Byte, lOutput As Long, ByVal lLimit As Lo
         m_bFailed = True
         Exit Sub
     End If
-    m_lPosition = m_lPosition + 4
+    m_lPosition = m_lPosition + LNG_STORED_HEADER
     If m_lPosition + lSize > m_lEnd Or lOutput + lSize > lLimit Then
         m_bFailed = True
         Exit Sub
@@ -311,13 +327,13 @@ Private Sub pvInflateCodes(baOutput() As Byte, lOutput As Long, ByVal lLimit As 
             lOutput = lOutput + 1
         ElseIf lSymbol = LNG_END_OF_BLOCK Then
             Exit Do
-        ElseIf lSymbol > LNG_END_OF_BLOCK + 29 Then
+        ElseIf lSymbol > LNG_END_OF_BLOCK + LNG_LENGTH_CODES Then
             m_bFailed = True
         Else
             lSymbol = lSymbol - LNG_END_OF_BLOCK - 1
             lLength = m_aLengthBase(lSymbol) + pvTakeBits(m_aLengthBits(lSymbol))
             lSymbol = pvTakeSymbol(m_uDistances)
-            If lSymbol > 29 Or m_bFailed Then
+            If lSymbol >= LNG_DISTANCE_CODES Or m_bFailed Then
                 m_bFailed = True
                 Exit Do
             End If
@@ -368,7 +384,7 @@ Private Sub pvReadCodes()
     Dim lSymbol         As Long
     Dim lValue          As Long
 
-    lLiterals = pvTakeBits(5) + 257
+    lLiterals = pvTakeBits(5) + LNG_END_OF_BLOCK + 1
     lDistances = pvTakeBits(5) + 1
     lCount = pvTakeBits(4) + 4
     If lLiterals > LNG_LITERALS Then
@@ -381,7 +397,7 @@ Private Sub pvReadCodes()
         End If
         lIdx = lIdx + 1
     Next
-    pvBuildCode m_uLiterals, aLengths, 0, 19
+    pvBuildCode m_uLiterals, aLengths, 0, LNG_ORDER_CODES
     Erase aLengths
     lIdx = 0
     Do While lIdx < lLiterals + lDistances And Not m_bFailed
@@ -389,16 +405,16 @@ Private Sub pvReadCodes()
         lCount = 1
         lValue = 0
         Select Case lSymbol
-        Case 0 To 15
+        Case 0 To LNG_MAX_BITS
             lValue = lSymbol
-        Case 16
+        Case LNG_REPEAT_LAST
             If lIdx = 0 Then
                 m_bFailed = True
                 Exit Sub
             End If
             lValue = aLengths(lIdx - 1)
             lCount = 3 + pvTakeBits(2)
-        Case 17
+        Case LNG_REPEAT_ZERO
             lCount = 3 + pvTakeBits(3)
         Case Else
             lCount = 11 + pvTakeBits(7)
@@ -460,7 +476,7 @@ Private Sub pvBuildCode(uCode As UcsCodeType, aLengths() As Long, ByVal lFirst A
                     lCode = lCode \ 2
                 Next
                 For lReversed = lReversed To LNG_FAST_SIZE - 1 Step m_aPowers(lLength)
-                    uCode.Fast(lReversed) = lIdx * 16 + lLength
+                    uCode.Fast(lReversed) = lIdx * LNG_ENTRY_SCALE + lLength
                 Next
             End If
         End If
@@ -482,8 +498,8 @@ Private Function pvTakeSymbol(uCode As UcsCodeType) As Long
     End If
     lEntry = uCode.Fast(m_lBits And (LNG_FAST_SIZE - 1))
     If lEntry <> 0 Then
-        lLength = lEntry And 15
-        pvTakeSymbol = lEntry \ 16
+        lLength = lEntry And (LNG_ENTRY_SCALE - 1)
+        pvTakeSymbol = lEntry \ LNG_ENTRY_SCALE
     Else
         lBits = m_lBits
         For lLength = 1 To LNG_MAX_BITS
@@ -520,7 +536,7 @@ End Function
 
 '--- up to 30 bits, so that the number is never negative
 Private Sub pvFillBits()
-    Do While m_lBitCount <= 22 And m_lPosition < m_lEnd
+    Do While m_lBitCount <= LNG_KEPT_BITS - 8 And m_lPosition < m_lEnd
         m_lBits = m_lBits + m_baInput(m_lPosition) * m_aPowers(m_lBitCount)
         m_lBitCount = m_lBitCount + 8
         m_lPosition = m_lPosition + 1
@@ -537,16 +553,16 @@ Private Sub pvInitTables()
     For lIdx = 1 To UBound(m_aPowers)
         m_aPowers(lIdx) = m_aPowers(lIdx - 1) * 2
     Next
-    m_aLengthBase(0) = 3
-    For lIdx = 1 To 27
+    m_aLengthBase(0) = LNG_MIN_LENGTH
+    For lIdx = 1 To LNG_LENGTH_CODES - 2
         m_aLengthBase(lIdx) = m_aLengthBase(lIdx - 1) + m_aPowers(m_aLengthBits(lIdx - 1))
         If lIdx >= 8 Then
             m_aLengthBits(lIdx) = lIdx \ 4 - 1
         End If
     Next
-    m_aLengthBase(28) = 258
+    m_aLengthBase(LNG_LENGTH_CODES - 1) = LNG_MAX_LENGTH
     m_aDistanceBase(0) = 1
-    For lIdx = 1 To 29
+    For lIdx = 1 To LNG_DISTANCE_CODES - 1
         m_aDistanceBase(lIdx) = m_aDistanceBase(lIdx - 1) + m_aPowers(m_aDistanceBits(lIdx - 1))
         If lIdx >= 4 Then
             m_aDistanceBits(lIdx) = lIdx \ 2 - 1

@@ -168,7 +168,7 @@ Private Function pvHoldItem(cItems As Collection, ByVal lIndex As Long) As LongP
     m_lHeld = m_lHeld + 1
     ReDim Preserve m_aHeld(1 To m_lHeld) As Variant
     m_aHeld(m_lHeld) = aHolder
-    pvHoldItem = g_uMem.Longs(g_uMem.Longs(VarPtr(m_aHeld(m_lHeld)) \ 4 + 2) \ 4 + 3)
+    pvHoldItem = g_uMem.Longs(g_uMem.Longs(VarPtr(m_aHeld(m_lHeld)) \ 4 + LNG_VARIANT_DATA) \ 4 + ucsArpData)
 End Function
 
 '--- of the UDT at lpValue or of lpObject

@@ -637,7 +637,6 @@ End Function
 
 '--- the bounds of a control array after Load or Unload of the element lIndex
 Private Function pvGetControlBound(ByVal eBuiltin As UcsBuiltinEnum, ByVal lpArray As LongPtr, ByVal lIndex As Long, lResult As Long) As UcsErrorEnum
-    Const ERR_LOADED    As Long = 360
     Const ERR_INDEX     As Long = 341
     Dim lFirst          As Long
     Dim lLast           As Long
@@ -659,7 +658,7 @@ Private Function pvGetControlBound(ByVal eBuiltin As UcsBuiltinEnum, ByVal lpArr
             pvGetControlBound = ERR_INDEX
         ElseIf lIndex >= lFirst And lIndex <= lLast Then
             If g_uMem.Longs(GetItemAddress(lpArray, lIndex - lFirst) \ 4) <> 0 Then
-                pvGetControlBound = ERR_LOADED
+                pvGetControlBound = ucsErrAlreadyLoaded
             End If
         End If
     Case Else
@@ -838,7 +837,7 @@ Private Function pvFormatItem(ByVal lItem As Long) As String
     Case vbNull
         pvFormatItem = "Null"
     Case vbError
-        pvFormatItem = "Error " & (g_uMem.Longs(lItem + 2) And &HFFFF&)
+        pvFormatItem = "Error " & (g_uMem.Longs(lItem + LNG_VARIANT_DATA) And &HFFFF&)
     Case Else
         pvFormatItem = vItem
     End Select

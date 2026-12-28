@@ -399,10 +399,10 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
             m_aTargets(uProcedure.Code(lPos + 1)) = True
             m_aReferences(uProcedure.Code(lPos + 1)) = m_aReferences(uProcedure.Code(lPos + 1)) + 1
         Case ucsOpdSlot
-            Select Case uProcedure.Code(lPos) And &HFF0
-            Case ucsOpcLoadLocalLong And &HFF0, ucsOpcStoreLocalLong And &HFF0, ucsOpcLoadRefLong And &HFF0, ucsOpcStoreRefLong And &HFF0
+            Select Case uProcedure.Code(lPos) And LNG_OPCODE_FAMILY
+            Case ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY, ucsOpcStoreLocalLong And LNG_OPCODE_FAMILY, ucsOpcLoadRefLong And LNG_OPCODE_FAMILY, ucsOpcStoreRefLong And LNG_OPCODE_FAMILY
                 '--- numbers can use a C variable, for the others the VM looks at the slot
-                If Not pvIsNumber(uProcedure.Code(lPos) And &HF) Then
+                If Not pvIsNumber(uProcedure.Code(lPos) And LNG_OPCODE_TYPE) Then
                     m_aInMemory(uProcedure.Code(lPos + 1)) = True
                 End If
             Case Else
@@ -916,7 +916,7 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     Case ucsOpcClearLocal, ucsOpcStoreRecord
         pvGenerateRelease uProgram, lOperand, eOpcode = ucsOpcStoreRecord
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
-        pvPush eOpcode And &HF, pvGetConstant(uProgram.Procedures(m_lProcedure).Constants(lOperand))
+        pvPush eOpcode And LNG_OPCODE_TYPE, pvGetConstant(uProgram.Procedures(m_lProcedure).Constants(lOperand))
     Case Else
         If pvGenerateFamily(uProgram, eOpcode, lOperand, lPos) Then
             '--- done
@@ -940,8 +940,8 @@ Private Function pvGenerateSwitch(uProcedure As UcsProcedure, ByVal lPos As Long
     Dim lJump           As Long
     Dim vElem           As Variant
 
-    eType = uProcedure.Code(lPos) And &HF
-    If (uProcedure.Code(lPos) And &HFF0) <> (ucsOpcLoadLocalLong And &HFF0) Or eType < ucsTypByte Or eType > ucsTypLong Or m_aInSwitch(lPos) Then
+    eType = uProcedure.Code(lPos) And LNG_OPCODE_TYPE
+    If (uProcedure.Code(lPos) And LNG_OPCODE_FAMILY) <> (ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY) Or eType < ucsTypByte Or eType > ucsTypLong Or m_aInSwitch(lPos) Then
         Exit Function
     End If
     lSlot = uProcedure.Code(lPos + 1)
@@ -1009,11 +1009,11 @@ Private Function pvReadCase(uProcedure As UcsProcedure, ByVal lPos As Long, ByVa
         lTest = lTest + 1
     End If
     lJump = lTest + 5
-    If pvIsComparison(uProcedure, lTest, lSlot, eType, ucsOpcEqLong And &HFF0) Then
+    If pvIsComparison(uProcedure, lTest, lSlot, eType, ucsOpcEqLong And LNG_OPCODE_FAMILY) Then
         lFirst = uProcedure.Code(lTest + 3)
         lLast = lFirst
-    ElseIf pvIsComparison(uProcedure, lTest, lSlot, eType, ucsOpcGeLong And &HFF0) Then
-        If Not pvIsComparison(uProcedure, lTest + 5, lSlot, eType, ucsOpcLeLong And &HFF0) Then
+    ElseIf pvIsComparison(uProcedure, lTest, lSlot, eType, ucsOpcGeLong And LNG_OPCODE_FAMILY) Then
+        If Not pvIsComparison(uProcedure, lTest + 5, lSlot, eType, ucsOpcLeLong And LNG_OPCODE_FAMILY) Then
             Exit Function
         End If
         lFirst = uProcedure.Code(lTest + 3)
@@ -1031,8 +1031,8 @@ End Function
 '--- LoadLocal, Push and the comparison, all for the same type
 Private Function pvIsComparison(uProcedure As UcsProcedure, ByVal lPos As Long, ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, ByVal eFamily As UcsOpcodeEnum) As Boolean
     If lPos + 6 < uProcedure.CodeSize Then
-        If uProcedure.Code(lPos) = (ucsOpcLoadLocalLong And &HFF0) + eType And uProcedure.Code(lPos + 1) = lSlot Then
-            If uProcedure.Code(lPos + 2) = (ucsOpcPushLong And &HFF0) + eType Then
+        If uProcedure.Code(lPos) = (ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY) + eType And uProcedure.Code(lPos + 1) = lSlot Then
+            If uProcedure.Code(lPos + 2) = (ucsOpcPushLong And LNG_OPCODE_FAMILY) + eType Then
                 pvIsComparison = (uProcedure.Code(lPos + 4) = eFamily + eType)
             End If
         End If
@@ -1349,33 +1349,33 @@ Private Function pvGenerateOwned(uProgram As UcsProgram, ByVal eOpcode As UcsOpc
     Dim eFamily         As UcsOpcodeEnum
     Dim eType           As UcsDataTypeEnum
 
-    eFamily = eOpcode And &HFF0
-    eType = eOpcode And &HF
-    If eFamily = 0 Or eFamily > (ucsOpcStoreIndLong And &HFF0) Or eFamily = (ucsOpcOnError And &HFF0) Then
+    eFamily = eOpcode And LNG_OPCODE_FAMILY
+    eType = eOpcode And LNG_OPCODE_TYPE
+    If eFamily = 0 Or eFamily > (ucsOpcStoreIndLong And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcOnError And LNG_OPCODE_FAMILY) Then
         Exit Function
-    ElseIf eType = ucsTypArr And eFamily <> (ucsOpcPopLong And &HFF0) Then
+    ElseIf eType = ucsTypArr And eFamily <> (ucsOpcPopLong And LNG_OPCODE_FAMILY) Then
         Exit Function
     End If
     Select Case eFamily
-    Case ucsOpcPopLong And &HFF0
+    Case ucsOpcPopLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGeneratePop(lPos, eType)
-    Case ucsOpcLoadLocalLong And &HFF0
+    Case ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, pvGetLocal(lOperand))
-    Case ucsOpcLoadGlobalLong And &HFF0
+    Case ucsOpcLoadGlobalLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, "G(" & m_aOffsets(lOperand) & ")")
-    Case ucsOpcLoadRefLong And &HFF0
+    Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, pvGetPointer(lOperand))
-    Case ucsOpcLoadIndLong And &HFF0
+    Case ucsOpcLoadIndLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, m_aStack(m_lDepth - 1).Text, IsIndirect:=True)
-    Case ucsOpcStoreLocalLong And &HFF0
+    Case ucsOpcStoreLocalLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateStore(uProgram, lPos, eType, pvGetLocal(lOperand))
-    Case ucsOpcStoreGlobalLong And &HFF0
+    Case ucsOpcStoreGlobalLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateStore(uProgram, lPos, eType, "G(" & m_aOffsets(lOperand) & ")")
-    Case ucsOpcStoreRefLong And &HFF0
+    Case ucsOpcStoreRefLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateStore(uProgram, lPos, eType, pvGetPointer(lOperand))
-    Case ucsOpcStoreIndLong And &HFF0
+    Case ucsOpcStoreIndLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateStore(uProgram, lPos, eType, m_aStack(m_lDepth - 1).Text, IsIndirect:=True)
-    Case ucsOpcConvLong And &HFF0
+    Case ucsOpcConvLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvConvertOwned(uProgram, lPos, lOperand, eType)
     Case Else
         If eType = ucsTypStr Then
@@ -1478,8 +1478,8 @@ Private Function pvCompareTexts(ByVal eFamily As UcsOpcodeEnum) As Boolean
         pvCompareTexts = True
         lLeft = m_lDepth - 2
         sName = pvGetResultTemp(ucsTypBool, 2)
-        If eFamily = (ucsOpcEqLong And &HFF0) Or eFamily = (ucsOpcNeLong And &HFF0) Then
-            pvAdd sName & " = " & IIf(eFamily = (ucsOpcEqLong And &HFF0), "-", "~-") & "vb_same(" & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & ");"
+        If eFamily = (ucsOpcEqLong And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcNeLong And LNG_OPCODE_FAMILY) Then
+            pvAdd sName & " = " & IIf(eFamily = (ucsOpcEqLong And LNG_OPCODE_FAMILY), "-", "~-") & "vb_same(" & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & ");"
         Else
             pvAdd sName & " = -(vb_compare(" & pvGetText(lLeft) & ", " & pvGetText(lLeft + 1) & ")" & sOperator & "0);"
         End If
@@ -1492,17 +1492,17 @@ End Function
 
 Private Function pvGetComparison(ByVal eFamily As UcsOpcodeEnum) As String
     Select Case eFamily
-    Case ucsOpcEqLong And &HFF0
+    Case ucsOpcEqLong And LNG_OPCODE_FAMILY
         pvGetComparison = " == "
-    Case ucsOpcNeLong And &HFF0
+    Case ucsOpcNeLong And LNG_OPCODE_FAMILY
         pvGetComparison = " != "
-    Case ucsOpcLtLong And &HFF0
+    Case ucsOpcLtLong And LNG_OPCODE_FAMILY
         pvGetComparison = " < "
-    Case ucsOpcLeLong And &HFF0
+    Case ucsOpcLeLong And LNG_OPCODE_FAMILY
         pvGetComparison = " <= "
-    Case ucsOpcGtLong And &HFF0
+    Case ucsOpcGtLong And LNG_OPCODE_FAMILY
         pvGetComparison = " > "
-    Case ucsOpcGeLong And &HFF0
+    Case ucsOpcGeLong And LNG_OPCODE_FAMILY
         pvGetComparison = " >= "
     End Select
 End Function
@@ -1515,7 +1515,7 @@ Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As Uc
     Dim lTest           As Long
 
     lLeft = m_lDepth - 2
-    If eFamily = (ucsOpcNegVar And &HFF0) Or eFamily = (ucsOpcNotVar And &HFF0) Then
+    If eFamily = (ucsOpcNegVar And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcNotVar And LNG_OPCODE_FAMILY) Then
         Exit Function
     End If
     sPlaces = pvGetPlace(lLeft) & ", " & pvGetPlace(lLeft + 1)
@@ -1540,23 +1540,23 @@ Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As Uc
         Exit Function
     End If
     Select Case eFamily
-    Case ucsOpcAddVar And &HFF0
+    Case ucsOpcAddVar And LNG_OPCODE_FAMILY
         sOperator = "calculate_var('+'"
-    Case ucsOpcSubVar And &HFF0
+    Case ucsOpcSubVar And LNG_OPCODE_FAMILY
         sOperator = "calculate_var('-'"
-    Case ucsOpcMulVar And &HFF0
+    Case ucsOpcMulVar And LNG_OPCODE_FAMILY
         sOperator = "calculate_var('*'"
-    Case ucsOpcDivVar And &HFF0
+    Case ucsOpcDivVar And LNG_OPCODE_FAMILY
         sOperator = "calculate_var('/'"
-    Case ucsOpcIDivVar And &HFF0
+    Case ucsOpcIDivVar And LNG_OPCODE_FAMILY
         sOperator = "combine_var('\\'"
-    Case ucsOpcModVar And &HFF0
+    Case ucsOpcModVar And LNG_OPCODE_FAMILY
         sOperator = "combine_var('%'"
-    Case ucsOpcAndVar And &HFF0
+    Case ucsOpcAndVar And LNG_OPCODE_FAMILY
         sOperator = "combine_var('&'"
-    Case ucsOpcOrVar And &HFF0
+    Case ucsOpcOrVar And LNG_OPCODE_FAMILY
         sOperator = "combine_var('|'"
-    Case ucsOpcXorVar And &HFF0
+    Case ucsOpcXorVar And LNG_OPCODE_FAMILY
         sOperator = "combine_var('^'"
     Case Else
         Exit Function
@@ -1674,26 +1674,26 @@ Private Function pvGenerateFamily(uProgram As UcsProgram, ByVal eOpcode As UcsOp
     Dim uTop            As UcsStackEntry
     Dim sName           As String
 
-    eFamily = eOpcode And &HFF0
-    eType = eOpcode And &HF
-    If eFamily = 0 Or eFamily > (ucsOpcStoreIndLong And &HFF0) Or eFamily = (ucsOpcOnError And &HFF0) Or Not pvIsNumber(eType) Then
+    eFamily = eOpcode And LNG_OPCODE_FAMILY
+    eType = eOpcode And LNG_OPCODE_TYPE
+    If eFamily = 0 Or eFamily > (ucsOpcStoreIndLong And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcOnError And LNG_OPCODE_FAMILY) Or Not pvIsNumber(eType) Then
         Exit Function
     End If
     pvGenerateFamily = True
     With uProgram.Procedures(m_lProcedure)
         Select Case eFamily
-        Case ucsOpcPushLong And &HFF0
+        Case ucsOpcPushLong And LNG_OPCODE_FAMILY
             pvPush eType, pvGetLong(lOperand)
-        Case ucsOpcPopLong And &HFF0
+        Case ucsOpcPopLong And LNG_OPCODE_FAMILY
             m_lDepth = m_lDepth - 1
-        Case ucsOpcLoadLocalLong And &HFF0
+        Case ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY
             If m_aInMemory(lOperand) Then
                 sName = pvPushTemp(eType)
                 pvAdd sName & " = " & pvGetAccess(eType) & "(" & pvGetLocal(lOperand) & ");"
             Else
                 pvPush eType, "l" & lOperand
             End If
-        Case ucsOpcStoreLocalLong And &HFF0
+        Case ucsOpcStoreLocalLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             If m_aInMemory(lOperand) Then
                 pvAdd pvGetSlotAccess(eType) & "(" & pvGetLocal(lOperand) & ") = " & uTop.Text & ";"
@@ -1701,27 +1701,27 @@ Private Function pvGenerateFamily(uProgram As UcsProgram, ByVal eOpcode As UcsOp
                 pvChangeVariable "l" & lOperand
                 pvAdd "l" & lOperand & " = " & uTop.Text & ";"
             End If
-        Case ucsOpcLoadGlobalLong And &HFF0
+        Case ucsOpcLoadGlobalLong And LNG_OPCODE_FAMILY
             sName = pvPushTemp(eType)
             pvAdd sName & " = " & pvGetAccess(eType) & "(G(" & m_aOffsets(lOperand) & "));"
-        Case ucsOpcStoreGlobalLong And &HFF0
+        Case ucsOpcStoreGlobalLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             pvAdd pvGetSlotAccess(eType) & "(G(" & m_aOffsets(lOperand) & ")) = " & uTop.Text & ";"
-        Case ucsOpcLoadRefLong And &HFF0
+        Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
             sName = pvPushTemp(eType)
             pvAdd sName & " = " & pvGetAccess(eType) & "(" & pvGetPointer(lOperand) & ");"
-        Case ucsOpcStoreRefLong And &HFF0
+        Case ucsOpcStoreRefLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             pvAdd pvGetAccess(eType) & "(" & pvGetPointer(lOperand) & ") = " & uTop.Text & ";"
-        Case ucsOpcLoadIndLong And &HFF0
+        Case ucsOpcLoadIndLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             sName = pvPushTemp(eType)
             pvAdd sName & " = " & pvGetAccess(eType) & "(" & uTop.Text & ");"
-        Case ucsOpcStoreIndLong And &HFF0
+        Case ucsOpcStoreIndLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             m_lDepth = m_lDepth - 1
             pvAdd pvGetAccess(eType) & "(" & uTop.Text & ") = " & m_aStack(m_lDepth).Text & ";"
-        Case ucsOpcConvLong And &HFF0
+        Case ucsOpcConvLong And LNG_OPCODE_FAMILY
             If pvIsNumber(lOperand) Then
                 pvGenerateConversion lOperand, eType, lPos
             Else
@@ -1801,14 +1801,14 @@ Private Sub pvGenerateCalculation(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily 
     Dim sText           As String
 
     uRight = pvPop()
-    If eFamily = (ucsOpcNotLong And &HFF0) Then
+    If eFamily = (ucsOpcNotLong And LNG_OPCODE_FAMILY) Then
         If LenB(uRight.Condition) <> 0 Then
             pvPushCondition "!(" & uRight.Condition & ")", HasTemp:=uRight.HasTemp, HasOther:=False
         Else
             pvPush eType, IIf(eType = ucsTypByte, "(255 ^ ", "(~") & uRight.Text & ")", HasTemp:=uRight.HasTemp
         End If
         Exit Sub
-    ElseIf eFamily = (ucsOpcNegLong And &HFF0) Then
+    ElseIf eFamily = (ucsOpcNegLong And LNG_OPCODE_FAMILY) Then
         If eType = ucsTypSng Or eType = ucsTypDbl Or eType = ucsTypDate Then
             pvPush eType, "(-" & uRight.Text & ")", HasTemp:=uRight.HasTemp
             Exit Sub
@@ -1826,17 +1826,17 @@ Private Sub pvGenerateCalculation(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily 
     End If
     uLeft = pvPop()
     Select Case eFamily
-    Case ucsOpcEqLong And &HFF0
+    Case ucsOpcEqLong And LNG_OPCODE_FAMILY
         sOperator = " == "
-    Case ucsOpcNeLong And &HFF0
+    Case ucsOpcNeLong And LNG_OPCODE_FAMILY
         sOperator = " != "
-    Case ucsOpcLtLong And &HFF0
+    Case ucsOpcLtLong And LNG_OPCODE_FAMILY
         sOperator = " < "
-    Case ucsOpcLeLong And &HFF0
+    Case ucsOpcLeLong And LNG_OPCODE_FAMILY
         sOperator = " <= "
-    Case ucsOpcGtLong And &HFF0
+    Case ucsOpcGtLong And LNG_OPCODE_FAMILY
         sOperator = " > "
-    Case ucsOpcGeLong And &HFF0
+    Case ucsOpcGeLong And LNG_OPCODE_FAMILY
         sOperator = " >= "
     End Select
     If LenB(sOperator) <> 0 Then
@@ -1844,17 +1844,17 @@ Private Sub pvGenerateCalculation(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily 
         Exit Sub
     End If
     Select Case eFamily
-    Case ucsOpcAndLong And &HFF0
+    Case ucsOpcAndLong And LNG_OPCODE_FAMILY
         sText = "(" & uLeft.Text & " & " & uRight.Text & ")"
         sOperator = " & "
-    Case ucsOpcOrLong And &HFF0
+    Case ucsOpcOrLong And LNG_OPCODE_FAMILY
         sText = "(" & uLeft.Text & " | " & uRight.Text & ")"
         sOperator = " | "
-    Case ucsOpcXorLong And &HFF0
+    Case ucsOpcXorLong And LNG_OPCODE_FAMILY
         sText = "(" & uLeft.Text & " ^ " & uRight.Text & ")"
-    Case ucsOpcEqvLong And &HFF0
+    Case ucsOpcEqvLong And LNG_OPCODE_FAMILY
         sText = "(~(" & uLeft.Text & " ^ " & uRight.Text & "))"
-    Case ucsOpcImpLong And &HFF0
+    Case ucsOpcImpLong And LNG_OPCODE_FAMILY
         sText = "(~" & uLeft.Text & " | " & uRight.Text & ")"
     End Select
     If LenB(sText) <> 0 Then
@@ -1883,19 +1883,19 @@ Private Function pvGetArithmetic(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily A
     Dim sOperator       As String
     Dim sMacro          As String
 
-    lIdx = (eFamily - (ucsOpcAddLong And &HFF0)) \ 16
+    lIdx = (eFamily - (ucsOpcAddLong And LNG_OPCODE_FAMILY)) \ LNG_OPCODE_TYPES
     sOperator = Mid$("+-*/", lIdx + 1, 1)
     Select Case eType
     Case ucsTypLong
         sMacro = Split("ADD SUB MUL - IDIV MOD")(lIdx) & "_I4(%1, %2, %3, %4)"
     Case ucsTypInt, ucsTypByte
         Select Case eFamily
-        Case ucsOpcIDivInt And &HFF0
+        Case ucsOpcIDivInt And LNG_OPCODE_FAMILY
             sMacro = "DIV_SMALL(%1, %2, %3, %4)"
             If eType = ucsTypInt Then
                 sMacro = sMacro & " NARROW_I2(%1, %1, %4)"
             End If
-        Case ucsOpcModInt And &HFF0
+        Case ucsOpcModInt And LNG_OPCODE_FAMILY
             sMacro = "MOD_SMALL(%1, %2, %3, %4)"
         Case Else
             sMacro = IIf(eType = ucsTypInt, "NARROW_I2", "NARROW_U1") & "(%1, %2 " & sOperator & " %3, %4)"
@@ -1903,15 +1903,15 @@ Private Function pvGetArithmetic(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily A
     Case ucsTypCur
         sMacro = Split("ADD_I8(%1, %2, %3, %4)|SUB_I8(%1, %2, %3, %4)|MUL_I8(%1, %2, %3, %5, %4)", "|")(lIdx)
     Case ucsTypSng
-        If eFamily = (ucsOpcDivSng And &HFF0) Then
+        If eFamily = (ucsOpcDivSng And LNG_OPCODE_FAMILY) Then
             sMacro = "DIV_R4(%1, %2, %3, %4)"
-        ElseIf eFamily = (ucsOpcPowSng And &HFF0) Then
+        ElseIf eFamily = (ucsOpcPowSng And LNG_OPCODE_FAMILY) Then
             sMacro = "e = VB_ERR_OVERFLOW;"
         Else
             sMacro = "CALC_R4(%1, %2, " & sOperator & ", %3, %5, %4)"
         End If
     Case Else
-        If eFamily = (ucsOpcPowDbl And &HFF0) Then
+        If eFamily = (ucsOpcPowDbl And LNG_OPCODE_FAMILY) Then
             sMacro = "POW_R8(%1, %2, %3, %5, %4)"
         Else
             sMacro = "CALC_R8(%1, %2, " & sOperator & ", %3, %5, %4)"
@@ -2487,36 +2487,36 @@ Private Function pvGetOwnCall(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     Dim eType           As UcsDataTypeEnum
     Dim sSuffix         As String
 
-    eFamily = eOpcode And &HFF0
-    eType = eOpcode And &HF
-    If eFamily = (ucsOpcConvLong And &HFF0) Then
+    eFamily = eOpcode And LNG_OPCODE_FAMILY
+    eType = eOpcode And LNG_OPCODE_TYPE
+    If eFamily = (ucsOpcConvLong And LNG_OPCODE_FAMILY) Then
         pvGetOwnCall = "x_conv(" & sPlace & ", " & lOperand & ", " & eType & ")"
         Exit Function
-    ElseIf eType = ucsTypVar And eFamily >= (ucsOpcAddLong And &HFF0) And eFamily <= (ucsOpcGeLong And &HFF0) Then
-        pvGetOwnCall = "x_" & Split(STR_NAMES)((eFamily - (ucsOpcAddLong And &HFF0)) \ 16) & "_var(" & sPlace & ")"
+    ElseIf eType = ucsTypVar And eFamily >= (ucsOpcAddLong And LNG_OPCODE_FAMILY) And eFamily <= (ucsOpcGeLong And LNG_OPCODE_FAMILY) Then
+        pvGetOwnCall = "x_" & Split(STR_NAMES)((eFamily - (ucsOpcAddLong And LNG_OPCODE_FAMILY)) \ LNG_OPCODE_TYPES) & "_var(" & sPlace & ")"
         Exit Function
     ElseIf eType <> ucsTypVar And eType <> ucsTypArr Then
         Exit Function
     End If
     sSuffix = IIf(eType = ucsTypVar, "var(", "array(")
     Select Case eFamily
-    Case ucsOpcPopLong And &HFF0
+    Case ucsOpcPopLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_pop_" & sSuffix & sPlace & ")"
-    Case ucsOpcLoadLocalLong And &HFF0
+    Case ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_load_" & sSuffix & sPlace & ", " & pvGetLocal(lOperand) & ")"
-    Case ucsOpcLoadGlobalLong And &HFF0
+    Case ucsOpcLoadGlobalLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_load_" & sSuffix & sPlace & ", G(" & m_aOffsets(lOperand) & "))"
-    Case ucsOpcLoadRefLong And &HFF0
+    Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_load_" & sSuffix & sPlace & ", " & pvGetPointer(lOperand) & ")"
-    Case ucsOpcLoadIndLong And &HFF0
+    Case ucsOpcLoadIndLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_load_" & sSuffix & sPlace & ", " & m_aStack(m_lDepth - 1).Text & ")"
-    Case ucsOpcStoreLocalLong And &HFF0
+    Case ucsOpcStoreLocalLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_store_" & sSuffix & pvGetLocal(lOperand) & ", " & sPlace & ")"
-    Case ucsOpcStoreGlobalLong And &HFF0
+    Case ucsOpcStoreGlobalLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_store_" & sSuffix & "G(" & m_aOffsets(lOperand) & "), " & sPlace & ")"
-    Case ucsOpcStoreRefLong And &HFF0
+    Case ucsOpcStoreRefLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_store_" & sSuffix & pvGetPointer(lOperand) & ", " & sPlace & ")"
-    Case ucsOpcStoreIndLong And &HFF0
+    Case ucsOpcStoreIndLong And LNG_OPCODE_FAMILY
         pvGetOwnCall = "x_store_" & sSuffix & m_aStack(m_lDepth - 1).Text & ", " & sPlace & ")"
     End Select
 End Function

@@ -58,10 +58,23 @@ End Type
 '=========================================================================
 
 Public Const LNG_OBJECT_HEADER          As Long = 16
-'--- the number of the member that gives an enumerator
-Private Const LNG_ENUMERATOR_ID         As Long = -4
 Private Const LNG_EXTENSION_HEADER      As Long = 8
+Private Const LNG_TERMINATED            As Long = 1
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+
+Private Enum UcsObjectPartEnum
+    ucsObpReferences = 1
+    ucsObpType = 2
+    ucsObpExtension = 3
+End Enum
+
+Private Enum UcsExceptionPartEnum
+    ucsExiSource = 1
+    ucsExiDescription = 2
+    ucsExiHelpFile = 3
+    ucsExiHelpContext = 4
+    ucsExiResult = 7
+End Enum
 
 Private m_aMethods()                As Long
 Private m_lpMethods                 As LongPtr
@@ -82,14 +95,14 @@ Private m_aInterface(0 To 3)        As Long
 
 Public Sub InitObjects()
     If m_lpMethods = 0 Then
-        ReDim m_aMethods(0 To 6) As Long
-        m_aMethods(0) = pvGetAddress(AddressOf pvQueryInterface)
-        m_aMethods(1) = pvGetAddress(AddressOf pvAddRef)
-        m_aMethods(2) = pvGetAddress(AddressOf pvRelease)
-        m_aMethods(3) = pvGetAddress(AddressOf pvGetTypeInfoCount)
-        m_aMethods(4) = pvGetAddress(AddressOf pvGetTypeInfo)
-        m_aMethods(5) = pvGetAddress(AddressOf pvGetIDsOfNames)
-        m_aMethods(6) = pvGetAddress(AddressOf pvInvoke)
+        ReDim m_aMethods(0 To IDX_INVOKE) As Long
+        m_aMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryInterface)
+        m_aMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvAddRef)
+        m_aMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvRelease)
+        m_aMethods(IDX_GET_TYPE_INFO_COUNT) = pvGetAddress(AddressOf pvGetTypeInfoCount)
+        m_aMethods(IDX_GET_TYPE_INFO) = pvGetAddress(AddressOf pvGetTypeInfo)
+        m_aMethods(IDX_GET_IDS_OF_NAMES) = pvGetAddress(AddressOf pvGetIDsOfNames)
+        m_aMethods(IDX_INVOKE) = pvGetAddress(AddressOf pvInvoke)
         m_lpMethods = VarPtr(m_aMethods(0))
         m_hHeap = HeapCreate(0, 0, 0)
     End If
@@ -104,9 +117,9 @@ End Sub
 Public Sub AddObjectMethods(aAddresses() As Long, ByVal lCount As Long)
     Dim lIdx            As Long
 
-    ReDim Preserve m_aMethods(0 To 6 + lCount) As Long
+    ReDim Preserve m_aMethods(0 To IDX_INVOKE + lCount) As Long
     For lIdx = 0 To lCount - 1
-        m_aMethods(7 + lIdx) = aAddresses(lIdx)
+        m_aMethods(IDX_INVOKE + 1 + lIdx) = aAddresses(lIdx)
     Next
     m_lpMethods = VarPtr(m_aMethods(0))
 End Sub
@@ -118,8 +131,8 @@ Public Function CreateInstance(ByVal eType As UcsDataTypeEnum) As LongPtr
 
     CreateInstance = HeapAlloc(m_hHeap, HEAP_ZERO_MEMORY, LNG_OBJECT_HEADER + g_aTypes(eType).Size)
     g_uMem.Longs(CreateInstance \ 4) = m_lpMethods
-    g_uMem.Longs(CreateInstance \ 4 + 1) = 1
-    g_uMem.Longs(CreateInstance \ 4 + 2) = eType
+    g_uMem.Longs(CreateInstance \ 4 + ucsObpReferences) = 1
+    g_uMem.Longs(CreateInstance \ 4 + ucsObpType) = eType
     For lIdx = 1 To g_aTypes(eType).FieldCount
         With g_aTypes(eType).Fields(lIdx)
             If .Level = 0 Then
@@ -146,9 +159,9 @@ Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
             lLevels = g_aTypes(eType).Fields(lIdx).Level
         End If
     Next
-    lLast = lpObject \ 4 + 3
+    lLast = lpObject \ 4 + ucsObpExtension
     For lLevel = 1 To lLevels
-        lpExtension = g_uMem.Longs(lLast) And Not 1
+        lpExtension = g_uMem.Longs(lLast) And Not LNG_TERMINATED
         If lpExtension = 0 Then
             lSize = LNG_EXTENSION_HEADER
             For lIdx = 1 To g_aTypes(eType).FieldCount
@@ -217,7 +230,7 @@ Public Function GetFieldAddress(ByVal lpObject As LongPtr, ByVal eType As UcsDat
         If .Level = 0 Then
             GetFieldAddress = lpObject + LNG_OBJECT_HEADER + .Offset
         Else
-            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + 3) And Not 1
+            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And Not LNG_TERMINATED
             For lIdx = 2 To .Level
                 GetFieldAddress = g_uMem.Longs(GetFieldAddress \ 4)
             Next
@@ -236,7 +249,7 @@ Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     For lIdx = 1 To g_aTypes(eType).FieldCount
         ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
     Next
-    lpExtension = g_uMem.Longs(lpObject \ 4 + 3) And Not 1
+    lpExtension = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And Not LNG_TERMINATED
     Do While lpExtension <> 0
         lpNext = g_uMem.Longs(lpExtension \ 4)
         FreeMemory lpExtension
@@ -253,7 +266,7 @@ Public Function IsOwnObject(ByVal lpObject As LongPtr) As Boolean
 End Function
 
 Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
-    GetObjectType = g_uMem.Longs(lpObject \ 4 + 2)
+    GetObjectType = g_uMem.Longs(lpObject \ 4 + ucsObpType)
 End Function
 
 Public Function IsInstance(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
@@ -415,7 +428,7 @@ Public Sub AddReference(ByVal lpObject As LongPtr)
     If lpObject = 0 Then
         Exit Sub
     ElseIf g_uMem.Longs(lpObject \ 4) = m_lpMethods Then
-        g_uMem.Longs(lpObject \ 4 + 1) = g_uMem.Longs(lpObject \ 4 + 1) + 1
+        g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) + 1
     Else
         '--- the copy that is not released stands for the new reference
         Set oObject = pvGetObject(lpObject)
@@ -429,8 +442,8 @@ Public Sub ReleaseReference(ByVal lpObject As LongPtr)
     If lpObject = 0 Then
         Exit Sub
     ElseIf g_uMem.Longs(lpObject \ 4) = m_lpMethods Then
-        g_uMem.Longs(lpObject \ 4 + 1) = g_uMem.Longs(lpObject \ 4 + 1) - 1
-        If g_uMem.Longs(lpObject \ 4 + 1) = 0 Then
+        g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) - 1
+        If g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = 0 Then
             pvAddPending lpObject
         End If
     Else
@@ -485,8 +498,8 @@ End Function
 
 '--- calls Class_Terminate only once
 Public Function StartTerminate(ByVal lpObject As LongPtr) As Boolean
-    If (g_uMem.Longs(lpObject \ 4 + 3) And 1) = 0 Then
-        g_uMem.Longs(lpObject \ 4 + 3) = g_uMem.Longs(lpObject \ 4 + 3) Or 1
+    If (g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_TERMINATED) = 0 Then
+        g_uMem.Longs(lpObject \ 4 + ucsObpExtension) = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) Or LNG_TERMINATED
         StartTerminate = True
     End If
 End Function
@@ -597,13 +610,13 @@ End Function
 Private Function pvAddRef(ByVal lpThis As LongPtr) As Long
     If g_bMapped Then
         AddReference lpThis
-        pvAddRef = g_uMem.Longs(lpThis \ 4 + 1)
+        pvAddRef = g_uMem.Longs(lpThis \ 4 + ucsObpReferences)
     End If
 End Function
 
 Private Function pvRelease(ByVal lpThis As LongPtr) As Long
     If g_bMapped Then
-        pvRelease = g_uMem.Longs(lpThis \ 4 + 1) - 1
+        pvRelease = g_uMem.Longs(lpThis \ 4 + ucsObpReferences) - 1
         ReleaseReference lpThis
 #If STUB_DLL Then
         FinishPending
@@ -669,14 +682,14 @@ Public Function GetMemberName(ByVal eType As UcsDataTypeEnum, ByVal lId As Long,
     Dim lIdx            As Long
 
     With g_aTypes(eType)
-        If lId = LNG_ENUMERATOR_ID Then
+        If lId = DISPID_NEWENUM Then
             For lIdx = 1 To .MethodCount
                 If .Methods(lIdx).IsEnumerator Then
                     lId = lIdx
                     Exit For
                 End If
             Next
-            If lId = LNG_ENUMERATOR_ID And .BaseField <> 0 Then
+            If lId = DISPID_NEWENUM And .BaseField <> 0 Then
                 GetMemberName = GetMemberName(.Fields(.BaseField).DataType, lId, sName)
                 Exit Function
             End If
@@ -716,16 +729,16 @@ End Function
 Private Sub pvFillException(ByVal lInfo As Long, ByVal eError As UcsErrorEnum)
     Dim lIdx            As Long
 
-    For lIdx = 0 To 7
+    For lIdx = 0 To ucsExiResult
         g_uMem.Longs(lInfo + lIdx) = 0
     Next
-    If eError > 0 And eError < &H10000 Then
+    If eError > 0 And eError <= LNG_MAX_ERROR Then
         g_uMem.Longs(lInfo) = eError
     Else
-        g_uMem.Longs(lInfo + 7) = eError
+        g_uMem.Longs(lInfo + ucsExiResult) = eError
     End If
-    g_uMem.Strings(lInfo + 1) = g_uErr.Source
-    g_uMem.Strings(lInfo + 2) = g_uErr.Description
-    g_uMem.Strings(lInfo + 3) = g_uErr.HelpFile
-    g_uMem.Longs(lInfo + 4) = g_uErr.HelpContext
+    g_uMem.Strings(lInfo + ucsExiSource) = g_uErr.Source
+    g_uMem.Strings(lInfo + ucsExiDescription) = g_uErr.Description
+    g_uMem.Strings(lInfo + ucsExiHelpFile) = g_uErr.HelpFile
+    g_uMem.Longs(lInfo + ucsExiHelpContext) = g_uErr.HelpContext
 End Sub

@@ -407,7 +407,7 @@ Public Sub ConvertOwnedSlot(ByVal eOld As UcsDataTypeEnum, ByVal eNew As UcsData
     MoveVariant lOld, lTop
     g_uMem.Longs(lTop) = 0
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + 2) = 0
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = 0
     If NeedsMemory(eNew) Then
         g_uMem.Longs(lTop) = AllocValue(eNew)
     End If

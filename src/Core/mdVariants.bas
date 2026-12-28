@@ -62,17 +62,17 @@ Public Sub LoadVariant(ByVal lTop As Long, ByVal lpValue As LongPtr)
     lpSource = GetVariantTarget(lpValue)
     lKind = g_uMem.Ints(lpSource \ 2)
     If lKind = VT_BSTR Then
-        bNullText = (g_uMem.Longs(lpSource \ 4 + 2) = 0)
+        bNullText = (g_uMem.Longs(lpSource \ 4 + LNG_VARIANT_DATA) = 0)
     ElseIf lKind = (VT_BSTR Or VT_BYREF) Then
-        bNullText = (g_uMem.Longs(g_uMem.Longs(lpSource \ 4 + 2) \ 4) = 0)
+        bNullText = (g_uMem.Longs(g_uMem.Longs(lpSource \ 4 + LNG_VARIANT_DATA) \ 4) = 0)
     End If
     g_uMem.Longs(lTop) = VT_EMPTY
     If bNullText Then
         '--- Windows would make an empty text of vbNullString
         g_uMem.Longs(lTop) = VT_BSTR
         g_uMem.Longs(lTop + 1) = 0
-        g_uMem.Longs(lTop + 2) = 0
-        g_uMem.Longs(lTop + 3) = 0
+        g_uMem.Longs(lTop + LNG_VARIANT_DATA) = 0
+        g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
     ElseIf (lKind And VT_BYREF) <> 0 Then
         Call VariantCopyInd(lTop * 4, lpSource)
     Else
@@ -92,7 +92,7 @@ Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As Long) As Uc
         eType = GetVariantType(lKind And Not VT_BYREF)
         StoreVariant = ConvertFromVariant(eType, lTop)
         If StoreVariant = ucsErrNone Then
-            StoreVariant = StoreValue(eType, g_uMem.Longs(lTarget + 2), lTop)
+            StoreVariant = StoreValue(eType, g_uMem.Longs(lTarget + LNG_VARIANT_DATA), lTop)
         End If
         Exit Function
     End If
@@ -103,8 +103,8 @@ End Function
 Public Sub MoveVariant(ByVal lTarget As Long, ByVal lSource As Long)
     g_uMem.Longs(lTarget) = g_uMem.Longs(lSource)
     g_uMem.Longs(lTarget + 1) = g_uMem.Longs(lSource + 1)
-    g_uMem.Longs(lTarget + 2) = g_uMem.Longs(lSource + 2)
-    g_uMem.Longs(lTarget + 3) = g_uMem.Longs(lSource + 3)
+    g_uMem.Longs(lTarget + LNG_VARIANT_DATA) = g_uMem.Longs(lSource + LNG_VARIANT_DATA)
+    g_uMem.Longs(lTarget + LNG_VARIANT_HIGH) = g_uMem.Longs(lSource + LNG_VARIANT_HIGH)
 End Sub
 
 '--- arrays and objects in a Variant
@@ -113,16 +113,16 @@ End Sub
 Public Function GetVariantTarget(ByVal lpValue As LongPtr) As LongPtr
     GetVariantTarget = lpValue
     If g_uMem.Ints(lpValue \ 2) = (VT_VARIANT Or VT_BYREF) Then
-        GetVariantTarget = g_uMem.Longs(lpValue \ 4 + 2)
+        GetVariantTarget = g_uMem.Longs(lpValue \ 4 + LNG_VARIANT_DATA)
     End If
 End Function
 
 '--- lpVariable is the address of the variable with the array
 Public Function GetVariantArray(ByVal lTop As Long, lpVariable As LongPtr) As Boolean
     If (g_uMem.Ints(lTop * 2) And VT_ARRAY) <> 0 Then
-        lpVariable = (lTop + 2) * 4
+        lpVariable = (lTop + LNG_VARIANT_DATA) * 4
         If (g_uMem.Ints(lTop * 2) And VT_BYREF) <> 0 Then
-            lpVariable = g_uMem.Longs(lTop + 2)
+            lpVariable = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         End If
         GetVariantArray = True
     End If
@@ -132,22 +132,22 @@ Public Sub SetVariantArray(ByVal lTop As Long, ByVal lpArray As LongPtr)
     ReleaseVariant lTop
     g_uMem.Longs(lTop) = VT_ARRAY Or GetVariantKind(GetElementType(lpArray))
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + 2) = lpArray
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = lpArray
 End Sub
 
 Public Sub SetVariantArrayRef(ByVal lTop As Long, ByVal lpVariable As LongPtr)
     ReleaseVariant lTop
     g_uMem.Longs(lTop) = VT_ARRAY Or VT_BYREF Or GetVariantKind(GetElementType(g_uMem.Longs(lpVariable \ 4)))
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + 2) = lpVariable
-    g_uMem.Longs(lTop + 3) = 0
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = lpVariable
+    g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
 End Sub
 
 Public Sub SetVariantUnknown(ByVal lTop As Long, ByVal lpObject As LongPtr)
     ReleaseVariant lTop
     g_uMem.Longs(lTop) = VT_UNKNOWN
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + 2) = lpObject
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = lpObject
 End Sub
 
 '--- True if the Variant refers to a variable of exactly this type
@@ -165,7 +165,7 @@ End Function
 Public Function GetVariantObject(ByVal lTop As Long) As LongPtr
     If IsVariantObject(lTop) Then
         lTop = GetVariantTarget(lTop * 4) \ 4
-        GetVariantObject = g_uMem.Longs(lTop + 2)
+        GetVariantObject = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         If (g_uMem.Ints(lTop * 2) And VT_BYREF) <> 0 Then
             GetVariantObject = g_uMem.Longs(GetVariantObject \ 4)
         End If
@@ -228,8 +228,8 @@ Public Function GetVariantKind(ByVal eType As UcsDataTypeEnum) As Long
 End Function
 
 Public Sub ConvertToVariant(ByVal eFrom As UcsDataTypeEnum, ByVal lTop As Long)
-    g_uMem.Longs(lTop + 2) = g_uMem.Longs(lTop)
-    g_uMem.Longs(lTop + 3) = g_uMem.Longs(lTop + 1)
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = g_uMem.Longs(lTop)
+    g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = g_uMem.Longs(lTop + 1)
     If GetSlotType(g_aTypes, eFrom) = ucsTypArr Then
         g_uMem.Longs(lTop) = VT_ARRAY Or GetVariantKind(GetSlotType(g_aTypes, g_aTypes(eFrom).ElementType))
     Else
@@ -262,19 +262,19 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
             ReleaseVariant lTop
             ConvertFromVariant = ucsErrObjectRequired
         Else
-            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         End If
     ElseIf eTo = ucsTypArr Then
         If eType = ucsTypStr Then
             '--- the characters become bytes, other arrays are refused after this
-            sText = g_uMem.Strings(lTop + 2)
+            sText = g_uMem.Strings(lTop + LNG_VARIANT_DATA)
             ReleaseVariant lTop
             g_uMem.Longs(lTop) = CreateByteArray(StrPtr(sText), LenB(sText))
         ElseIf (lKind And VT_ARRAY) = 0 Then
             ReleaseVariant lTop
             ConvertFromVariant = ucsErrTypeMismatch
         Else
-            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         End If
     ElseIf eType = ucsTypObj Then
         ConvertFromVariant = pvConvertObject(eTo, lTop)
@@ -286,15 +286,15 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
         Case ucsTypByte
             g_uMem.Longs(lTop) = g_uMem.Bytes(lTop * 4 + 8)
         Case Else
-            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+            g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         End Select
-        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 3)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + LNG_VARIANT_HIGH)
         ConvertFromVariant = ConvertSlot(eType, eTo, lTop)
     ElseIf lKind = VT_EMPTY Then
         g_uMem.Longs(lTop) = 0
         g_uMem.Longs(lTop + 1) = 0
     ElseIf lKind = (VT_ARRAY Or VT_UI1) And eTo = ucsTypStr Then
-        g_uMem.Longs(lTop) = g_uMem.Longs(lTop + 2)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
         ConvertBytesToString lTop
     ElseIf lKind = VT_DECIMAL And eTo = ucsTypStr Then
         sText = g_uMem.Variants(lTop \ 4)
@@ -315,16 +315,15 @@ End Function
 
 '--- a value made by CVErr. Only the conversion functions accept it, an assignment is error 13
 Public Sub ConvertErrorVariant(ByVal lTop As Long, ByVal bText As Boolean)
-    Const LNG_FACILITY_VB   As Long = &H800A0000
     Dim lNumber         As Long
     Dim sText           As String
 
     If g_uMem.Ints(lTop * 2) <> VT_ERROR Then
         Exit Sub
-    ElseIf (g_uMem.Longs(lTop + 2) And &HFFFF0000) <> LNG_FACILITY_VB Then
+    ElseIf (g_uMem.Longs(lTop + LNG_VARIANT_DATA) And LNG_FACILITY_MASK) <> LNG_FACILITY_VB Then
         Exit Sub
     End If
-    lNumber = g_uMem.Longs(lTop + 2) And &HFFFF&
+    lNumber = g_uMem.Longs(lTop + LNG_VARIANT_DATA) And &HFFFF&
     g_uMem.Longs(lTop) = VT_EMPTY
     If bText Then
         sText = "Error " & lNumber
@@ -364,8 +363,8 @@ End Function
 '--- 0 Empty, 1 Null, 2 an argument that is left out
 Public Sub PushSpecialVariant(ByVal lValue As Long, ByVal lTop As Long)
     g_uMem.Longs(lTop + 1) = 0
-    g_uMem.Longs(lTop + 2) = 0
-    g_uMem.Longs(lTop + 3) = 0
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = 0
+    g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
     Select Case lValue
     Case 0
         g_uMem.Longs(lTop) = VT_EMPTY
@@ -373,14 +372,14 @@ Public Sub PushSpecialVariant(ByVal lValue As Long, ByVal lTop As Long)
         g_uMem.Longs(lTop) = VT_NULL
     Case Else
         g_uMem.Longs(lTop) = VT_ERROR
-        g_uMem.Longs(lTop + 2) = DISP_E_PARAMNOTFOUND
+        g_uMem.Longs(lTop + LNG_VARIANT_DATA) = DISP_E_PARAMNOTFOUND
     End Select
 End Sub
 
 '--- the address in the slot becomes a Variant that refers to the variable there
 Public Sub ReferVariant(ByVal eType As UcsDataTypeEnum, ByVal lTop As Long)
-    g_uMem.Longs(lTop + 2) = g_uMem.Longs(lTop)
-    g_uMem.Longs(lTop + 3) = 0
+    g_uMem.Longs(lTop + LNG_VARIANT_DATA) = g_uMem.Longs(lTop)
+    g_uMem.Longs(lTop + LNG_VARIANT_HIGH) = 0
     g_uMem.Longs(lTop + 1) = 0
     g_uMem.Longs(lTop) = GetReferenceKind(g_aTypes, eType)
 End Sub
@@ -410,7 +409,7 @@ Public Function GetVariantTypeName(ByVal lTop As Long) As String
 End Function
 
 Public Function IsMissingVariant(ByVal lTop As Long) As Boolean
-    IsMissingVariant = (g_uMem.Ints(lTop * 2) = VT_ERROR And g_uMem.Longs(lTop + 2) = DISP_E_PARAMNOTFOUND)
+    IsMissingVariant = (g_uMem.Ints(lTop * 2) = VT_ERROR And g_uMem.Longs(lTop + LNG_VARIANT_DATA) = DISP_E_PARAMNOTFOUND)
 End Function
 
 '--- for the debugger, the slot becomes a String
@@ -425,12 +424,12 @@ Public Sub DescribeVariant(ByVal lTop As Long)
     Case VT_NULL
         sText = "Null"
     Case VT_ERROR
-        sText = "Error " & (g_uMem.Longs(lTop + 2) And &HFFFF&)
-        If g_uMem.Longs(lTop + 2) = DISP_E_PARAMNOTFOUND Then
+        sText = "Error " & (g_uMem.Longs(lTop + LNG_VARIANT_DATA) And &HFFFF&)
+        If g_uMem.Longs(lTop + LNG_VARIANT_DATA) = DISP_E_PARAMNOTFOUND Then
             sText = "Missing"
         End If
     Case VT_BSTR
-        sText = """" & Replace(g_uMem.Strings(lTop + 2), """", """""") & """"
+        sText = """" & Replace(g_uMem.Strings(lTop + LNG_VARIANT_DATA), """", """""") & """"
     Case VT_ARRAY Or VT_UI1, VT_ARRAY Or VT_UI1 Or VT_BYREF
         '--- its bytes are not a text to show
         sText = "Byte()"
@@ -457,48 +456,48 @@ Public Function CalculateVariants(ByVal eFamily As UcsOpcodeEnum, lTop As Long) 
     lLeft = lRight - 1
     With g_uMem
         Select Case eFamily
-        Case ucsOpcAddVar And &HFF0
+        Case ucsOpcAddVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) + .Variants(lRight)
-        Case ucsOpcSubVar And &HFF0
+        Case ucsOpcSubVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) - .Variants(lRight)
-        Case ucsOpcMulVar And &HFF0
+        Case ucsOpcMulVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) * .Variants(lRight)
-        Case ucsOpcDivVar And &HFF0
+        Case ucsOpcDivVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) / .Variants(lRight)
-        Case ucsOpcIDivVar And &HFF0
+        Case ucsOpcIDivVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) \ .Variants(lRight)
-        Case ucsOpcModVar And &HFF0
+        Case ucsOpcModVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) Mod .Variants(lRight)
-        Case ucsOpcPowVar And &HFF0
+        Case ucsOpcPowVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) ^ .Variants(lRight)
         Case ucsOpcConcatVar
             vResult = .Variants(lLeft) & .Variants(lRight)
-        Case ucsOpcEqVar And &HFF0
+        Case ucsOpcEqVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) = .Variants(lRight))
-        Case ucsOpcNeVar And &HFF0
+        Case ucsOpcNeVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) <> .Variants(lRight))
-        Case ucsOpcLtVar And &HFF0
+        Case ucsOpcLtVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) < .Variants(lRight))
-        Case ucsOpcLeVar And &HFF0
+        Case ucsOpcLeVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) <= .Variants(lRight))
-        Case ucsOpcGtVar And &HFF0
+        Case ucsOpcGtVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) > .Variants(lRight))
-        Case ucsOpcGeVar And &HFF0
+        Case ucsOpcGeVar And LNG_OPCODE_FAMILY
             vResult = (.Variants(lLeft) >= .Variants(lRight))
-        Case ucsOpcAndVar And &HFF0
+        Case ucsOpcAndVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) And .Variants(lRight)
-        Case ucsOpcOrVar And &HFF0
+        Case ucsOpcOrVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) Or .Variants(lRight)
-        Case ucsOpcXorVar And &HFF0
+        Case ucsOpcXorVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) Xor .Variants(lRight)
-        Case ucsOpcEqvVar And &HFF0
+        Case ucsOpcEqvVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) Eqv .Variants(lRight)
-        Case ucsOpcImpVar And &HFF0
+        Case ucsOpcImpVar And LNG_OPCODE_FAMILY
             vResult = .Variants(lLeft) Imp .Variants(lRight)
-        Case ucsOpcNegVar And &HFF0
+        Case ucsOpcNegVar And LNG_OPCODE_FAMILY
             bUnary = True
             vResult = -.Variants(lRight)
-        Case ucsOpcNotVar And &HFF0
+        Case ucsOpcNotVar And LNG_OPCODE_FAMILY
             bUnary = True
             vResult = Not .Variants(lRight)
         End Select

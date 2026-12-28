@@ -283,7 +283,7 @@ Public Sub ReleaseMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPt
         ReleaseValue eType, lpValue \ 4
     Case ucsKndArray
         If IsSinkArray(eType) Then
-            DisconnectElements lpValue, &H80000000
+            DisconnectElements lpValue, LNG_MIN_LONG
         End If
         If g_aTypes(eType).DimCount = 0 Or Not InRecord Then
             ReleaseValue eType, lpValue \ 4

@@ -48,13 +48,17 @@ Private Const CC_STDCALL                    As Long = 4
 Private Const VT_I4                         As Integer = 3
 '--- places in the tables of interfaces
 Public Const IDX_QUERY_INTERFACE            As Long = 0
+Public Const IDX_ADD_REF                    As Long = 1
 Public Const IDX_RELEASE                    As Long = 2
-Private Const IDX_GET_IDS_OF_NAMES          As Long = 5
-Private Const IDX_INVOKE                    As Long = 6
+Public Const IDX_GET_TYPE_INFO_COUNT        As Long = 3
+Private Const IDX_NEXT                      As Long = 3
+Public Const IDX_GET_TYPE_INFO              As Long = 4
+Public Const IDX_GET_IDS_OF_NAMES           As Long = 5
+Public Const IDX_INVOKE                     As Long = 6
 '--- for IDispatch
-Private Const DISPID_VALUE                  As Long = 0
+Public Const DISPID_NEWENUM                 As Long = -4
 Private Const DISPID_PROPERTYPUT            As Long = -3
-Private Const DISPID_NEWENUM                As Long = -4
+Private Const DISPID_VALUE                  As Long = 0
 '--- HRESULT
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
@@ -117,7 +121,7 @@ Public Sub InitLateCalls()
     m_lpCollection = g_uMem.Longs(ObjPtr(cEmpty) \ 4)
     For lIdx = 0 To UBound(m_aNextTypes)
         m_aNextTypes(lIdx) = VT_I4
-        m_aNextPointers(lIdx) = VarPtr(m_aNextValues(4 * lIdx))
+        m_aNextPointers(lIdx) = VarPtr(m_aNextValues(LNG_SLOT * lIdx))
     Next
 End Sub
 
@@ -424,7 +428,7 @@ Public Function GetAutomationError(ByVal hResult As Long) As Long
         GetAutomationError = ucsErrNotOptional
     Case Else
         GetAutomationError = hResult
-        If (hResult And &HFFFF0000) = &H800A0000 Then
+        If (hResult And LNG_FACILITY_MASK) = LNG_FACILITY_VB Then
             GetAutomationError = hResult And &HFFFF&
         End If
     End Select
@@ -441,10 +445,10 @@ Public Function StartEach(ByVal lSlot As Long, ByVal lTop As Long) As UcsErrorEn
     If GetVariantArray(GetVariantTarget(lTop * 4) \ 4, lpVariable) Then
         If g_uMem.Longs(lpVariable \ 4) = 0 Then
             StartEach = ucsErrLoopNotStarted
-        ElseIf lpVariable = lTop * 4 + 8 Then
+        ElseIf lpVariable = (lTop + LNG_VARIANT_DATA) * 4 Then
             '--- the array belongs to the loop
             MoveVariant lSlot, lTop
-            g_uMem.Longs(lSlot + 3) = 0
+            g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) = 0
         Else
             SetVariantArrayRef lSlot, lpVariable
         End If
@@ -472,10 +476,10 @@ Private Function pvFetchItem(ByVal lpEnum As LongPtr, ByVal lpItem As LongPtr) A
     Dim lFetched        As Long
     Dim vResult         As Variant
 
-    m_aNextValues(2) = 1
-    m_aNextValues(6) = lpItem
-    m_aNextValues(10) = VarPtr(lFetched)
-    If DispCallFunc(lpEnum, 12, CC_STDCALL, VT_I4, 3, VarPtr(m_aNextTypes(0)), VarPtr(m_aNextPointers(0)), vResult) = 0 Then
+    m_aNextValues(LNG_VARIANT_DATA) = 1
+    m_aNextValues(LNG_SLOT + LNG_VARIANT_DATA) = lpItem
+    m_aNextValues(2 * LNG_SLOT + LNG_VARIANT_DATA) = VarPtr(lFetched)
+    If DispCallFunc(lpEnum, IDX_NEXT * 4, CC_STDCALL, VT_I4, 3, VarPtr(m_aNextTypes(0)), VarPtr(m_aNextPointers(0)), vResult) = 0 Then
         pvFetchItem = (vResult = 0)
     End If
 End Function
@@ -522,14 +526,14 @@ Public Function TakeNextItem(ByVal lSlot As Long, bFound As Boolean) As UcsError
     ReleaseVariant lSlot + LNG_SLOT
     If GetVariantArray(lSlot, lpVariable) Then
         lpArray = g_uMem.Longs(lpVariable \ 4)
-        bFound = (g_uMem.Longs(lSlot + 3) < CountArrayElements(lpArray))
+        bFound = (g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) < CountArrayElements(lpArray))
         If bFound Then
             eElement = GetElementType(lpArray)
-            LoadValue eElement, GetItemAddress(lpArray, g_uMem.Longs(lSlot + 3)), lSlot + LNG_SLOT
+            LoadValue eElement, GetItemAddress(lpArray, g_uMem.Longs(lSlot + LNG_VARIANT_HIGH)), lSlot + LNG_SLOT
             If eElement <> ucsTypVar Then
                 ConvertToVariant eElement, lSlot + LNG_SLOT
             End If
-            g_uMem.Longs(lSlot + 3) = g_uMem.Longs(lSlot + 3) + 1
+            g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) = g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) + 1
         End If
     ElseIf GetVariantObject(lSlot) <> 0 Then
         bFound = pvFetchItem(GetVariantObject(lSlot), (lSlot + LNG_SLOT) * 4)

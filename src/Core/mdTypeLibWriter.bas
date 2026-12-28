@@ -76,7 +76,6 @@ Private Const STR_IID_ITYPEINFO         As String = "{00020401-0000-0000-C000-00
 Private Const STR_STANDARD_LIBRARY      As String = "stdole2.tlb"
 Private Const STR_RESULT_NAME           As String = "RetVal"
 Private Const LNG_DISPATCH_METHODS      As Long = 7
-Private Const LNG_ENUMERATOR_ID         As Long = -4
 Private Const LNG_PARAM_ARRAY           As Long = -65536
 Private Const LNG_DEFAULT_SIZE          As Long = 24
 Private Const LNG_VARIANT_SIZE          As Long = 16
@@ -289,7 +288,7 @@ Private Sub pvAddMethod(ByVal lClass As Long, ByVal lSlot As Long)
         aParams(ucsPprSize * lIdx + ucsPprFlags) = lFlags
     Next
     If eResult <> ucsTypNone Then
-        If lMember = LNG_ENUMERATOR_ID Then
+        If lMember = DISPID_NEWENUM Then
             lType = pvAddPart(VT_UNKNOWN, 0)
         Else
             lType = pvAddTypePart(lClass, eResult)
@@ -311,7 +310,7 @@ Private Sub pvAddMethod(ByVal lClass As Long, ByVal lSlot As Long)
     aFunction(ucsFprCounts) = lCount Or lOptional
     aFunction(ucsFprPlace) = (LNG_DISPATCH_METHODS + lSlot) * 4
     aFunction(ucsFprResultKind) = VT_HRESULT
-    aFunction(ucsFprFlags) = IIf(lMember = LNG_ENUMERATOR_ID, FUNCFLAG_FHIDDEN, 0)
+    aFunction(ucsFprFlags) = IIf(lMember = DISPID_NEWENUM, FUNCFLAG_FHIDDEN, 0)
     pvCheck CallInterface(m_aInterfaces(lClass), IDX_ADD_FUNC_DESC, lSlot, VarPtr(aFunction(0)))
     '--- everything needs a name, only the value of a property that is written cannot have one
     If eKind <> ucsMbrLet And eKind <> ucsMbrSet Then

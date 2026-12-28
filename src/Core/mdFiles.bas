@@ -22,6 +22,7 @@ Private Const FILE_ATTRIBUTE_NORMAL         As Long = &H80
 Private Const GENERIC_WRITE                 As Long = &H40000000
 Private Const GENERIC_READ                  As Long = &H80000000
 Private Const INVALID_HANDLE_VALUE          As Long = -1
+Private Const MAX_PATH                      As Long = 260
 '--- for MultiByteToWideChar
 Private Const CP_ACP                        As Long = 0
 Private Const CP_UTF8                       As Long = 65001
@@ -46,6 +47,11 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 '=========================================================================
 
 Public Const STR_LIBRARY_FOLDER         As String = "std\"
+Private Const LNG_MAX_COPIES            As Long = 10
+Private Const LNG_MARK_SIZE             As Long = 3
+Private Const LNG_MARK_FIRST            As Long = &HEF
+Private Const LNG_MARK_SECOND           As Long = &HBB
+Private Const LNG_MARK_THIRD            As Long = &HBF
 
 '=========================================================================
 ' Functions
@@ -88,7 +94,7 @@ End Function
 Public Function GetTemporaryName(baBuffer() As Byte, Optional ByVal OwnName As Boolean) As String
     Dim sFolder         As String
 
-    sFolder = String$(260, 0)
+    sFolder = String$(MAX_PATH, 0)
     sFolder = Left$(sFolder, GetTempPath(Len(sFolder), StrPtr(sFolder))) & "VeryBasic\"
     Call CreateDirectory(StrPtr(sFolder), 0)
     GetTemporaryName = sFolder & Hex$(RtlComputeCrc32(0, VarPtr(baBuffer(0)), UBound(baBuffer) + 1)) & "-" & (UBound(baBuffer) + 1)
@@ -104,7 +110,7 @@ Public Function SaveTemporaryFile(baBuffer() As Byte, sExtension As String, sFil
     Dim sPartial        As String
 
     sName = GetTemporaryName(baBuffer, OwnName:=OwnName)
-    For lIdx = 0 To 9
+    For lIdx = 0 To LNG_MAX_COPIES - 1
         sFile = sName & IIf(lIdx = 0, vbNullString, "-" & lIdx) & sExtension
         If pvHasContent(sFile, baBuffer) Then
             SaveTemporaryFile = True
@@ -192,16 +198,16 @@ Public Function WriteSourceFile(sFile As String, sText As String) As Boolean
     Dim lSize           As Long
     Dim baBuffer()      As Byte
 
-    lStart = 3
+    lStart = LNG_MARK_SIZE
     lSize = WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
     If lSize = Len(sText) Then
         lStart = 0
     End If
     ReDim baBuffer(0 To lStart + lSize) As Byte
     If lStart > 0 Then
-        baBuffer(0) = &HEF
-        baBuffer(1) = &HBB
-        baBuffer(2) = &HBF
+        baBuffer(0) = LNG_MARK_FIRST
+        baBuffer(1) = LNG_MARK_SECOND
+        baBuffer(2) = LNG_MARK_THIRD
     End If
     If lSize > 0 Then
         Call WideCharToMultiByte(CP_UTF8, 0, StrPtr(sText), Len(sText), VarPtr(baBuffer(lStart)), lSize, 0, 0)
@@ -227,9 +233,9 @@ Public Function WriteBinaryFile(sFile As String, baBuffer() As Byte, ByVal lSize
 End Function
 
 Private Function pvDecodeSource(baBuffer() As Byte, ByVal lSize As Long) As String
-    If lSize >= 3 Then
-        If baBuffer(0) = &HEF And baBuffer(1) = &HBB And baBuffer(2) = &HBF Then
-            pvDecodeSource = DecodeText(CP_UTF8, baBuffer, 3, lSize - 3)
+    If lSize >= LNG_MARK_SIZE Then
+        If baBuffer(0) = LNG_MARK_FIRST And baBuffer(1) = LNG_MARK_SECOND And baBuffer(2) = LNG_MARK_THIRD Then
+            pvDecodeSource = DecodeText(CP_UTF8, baBuffer, LNG_MARK_SIZE, lSize - LNG_MARK_SIZE)
             Exit Function
         End If
     End If

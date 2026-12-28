@@ -138,7 +138,7 @@ Public Function OwnChrB(ByVal lCode As Long) As String
 End Function
 
 Public Function OwnSpace(ByVal lCount As Long) As String
-    OwnSpace = pvFillText(lCount, 32)
+    OwnSpace = pvFillText(lCount, ucsChrSpace)
 End Function
 
 Private Function pvFillText(ByVal lCount As Long, ByVal lChar As Long) As String
@@ -187,7 +187,7 @@ Public Function OwnLTrim(sText As String) As String
     Dim lIdx            As Long
 
     For lIdx = 1 To Len(sText)
-        If AscW(Mid$(sText, lIdx, 1)) <> 32 Then
+        If AscW(Mid$(sText, lIdx, 1)) <> ucsChrSpace Then
             Exit For
         End If
     Next
@@ -198,7 +198,7 @@ Public Function OwnRTrim(sText As String) As String
     Dim lIdx            As Long
 
     For lIdx = Len(sText) To 1 Step -1
-        If AscW(Mid$(sText, lIdx, 1)) <> 32 Then
+        If AscW(Mid$(sText, lIdx, 1)) <> ucsChrSpace Then
             Exit For
         End If
     Next
@@ -377,7 +377,6 @@ End Function
 '--- arrays of texts
 
 Public Function OwnSplit(sText As String, sDelimiter As String, ByVal lLimit As Long, ByVal lCompare As Long) As String()
-    Const ERR_NO_STRING_SPACE As Long = 14
     Dim aParts()        As String
     Dim lCount          As Long
     Dim lFrom           As Long
@@ -391,7 +390,7 @@ Public Function OwnSplit(sText As String, sDelimiter As String, ByVal lLimit As 
         If Len(sText) = 0 Then
             '--- as VB6 does
             On Error GoTo 0
-            Err.Raise ERR_NO_STRING_SPACE
+            Err.Raise ucsErrOutOfStringSpace
         End If
         lLimit = 1
     End If
@@ -543,8 +542,13 @@ End Function
 
 '--- languages that have wide and narrow forms of characters
 Private Function pvIsWideLocale(ByVal lLocale As Long) As Boolean
+    Const LNG_JAPANESE  As Long = 932
+    Const LNG_SIMPLIFIED_CHINESE As Long = 936
+    Const LNG_KOREAN    As Long = 949
+    Const LNG_TRADITIONAL_CHINESE As Long = 950
+
     Select Case pvGetCodePage(lLocale)
-    Case 932, 936, 949, 950
+    Case LNG_JAPANESE, LNG_SIMPLIFIED_CHINESE, LNG_KOREAN, LNG_TRADITIONAL_CHINESE
         pvIsWideLocale = True
     End Select
 End Function
@@ -577,7 +581,7 @@ Private Sub pvStartWords(sText As String, ByVal lLocale As Long)
     bStart = True
     For lIdx = 1 To Len(sText)
         Select Case AscW(Mid$(sText, lIdx, 1))
-        Case 0, 9 To 13, 32
+        Case 0, ucsChrTab To ucsChrReturn, ucsChrSpace
             bStart = True
         Case Else
             If bStart Then
@@ -605,7 +609,7 @@ Public Function OwnVal(sText As String) As Double
         Case " ", vbTab, vbCr, vbLf
             '--- nothing
         Case "0" To "9"
-            If AscW(sChar) > 57 Then
+            If AscW(sChar) > ucsChr9 Then
                 Exit For
             End If
             sNumber = sNumber & sChar
@@ -751,7 +755,7 @@ Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
     End If
     Do
         lDigit = lValue And (2 ^ lBits - 1)
-        pvFormatBits = ChrW$(lDigit + IIf(lDigit > 9, 55, 48)) & pvFormatBits
+        pvFormatBits = ChrW$(lDigit + IIf(lDigit > 9, ucsChrUpperA - 10, ucsChr0)) & pvFormatBits
         '--- shifts the bits without the sign
         If lValue < 0 Then
             lValue = (lValue And &H7FFFFFFF) \ 2 ^ lBits Or 2 ^ (31 - lBits)

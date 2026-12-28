@@ -119,6 +119,11 @@ End Type
 
 Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const LNG_START_TIMEOUT         As Long = 15000
+Private Const LNG_END_TIMEOUT           As Long = 1000
+Private Const LNG_PIPE_BUFFER           As Long = 65536
+Private Const LNG_MAPPING_SIZE          As Long = 4096
+Private Const LNG_PATH_SIZE             As Long = 1024
+Private Const LNG_MAX_SPINS             As Long = 100
 
 '--- one compiled form of a procedure. Lines says where its statements are in the current text, negative with
 '--- the line before it for a deleted one. TextLines says where they were in UcsRoutineType.Text
@@ -488,7 +493,7 @@ Public Sub EndSession()
         If m_eState = ucsSesStopped Or m_eState = ucsSesEnded Then
             StartMessage uMessage, ucsMsgQuit
             SendPipeMessage m_hPipe, uMessage
-            Call WaitForSingleObject(m_hProcess, 1000)
+            Call WaitForSingleObject(m_hProcess, LNG_END_TIMEOUT)
         End If
         Call CloseHandle(m_hPipe)
         m_hPipe = 0
@@ -1107,14 +1112,14 @@ Private Function pvStartHost() As Boolean
     m_eState = ucsSesRunning
     Call QueryPerformanceCounter(cyNow)
     sName = "VeryBasic-" & Hex$(GetCurrentProcessId()) & "-" & Replace(Replace(CStr(cyNow), ".", vbNullString), ",", vbNullString)
-    m_hPipe = CreateNamedPipe(StrPtr(STR_PIPE_PREFIX & sName), PIPE_ACCESS_DUPLEX Or FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 65536, 65536, 0, 0)
-    m_hMapping = CreateFileMapping(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE, 0, 4096, StrPtr(sName))
+    m_hPipe = CreateNamedPipe(StrPtr(STR_PIPE_PREFIX & sName), PIPE_ACCESS_DUPLEX Or FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, LNG_PIPE_BUFFER, LNG_PIPE_BUFFER, 0, 0)
+    m_hMapping = CreateFileMapping(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE, 0, LNG_MAPPING_SIZE, StrPtr(sName))
     If m_hPipe = INVALID_HANDLE_VALUE Or m_hMapping = 0 Then
         m_hPipe = 0
         Exit Function
     End If
     m_lpView = MapViewOfFile(m_hMapping, FILE_MAP_WRITE, 0, 0, 4)
-    sExe = String$(1024, 0)
+    sExe = String$(LNG_PATH_SIZE, 0)
     sExe = Left$(sExe, GetModuleFileName(0, StrPtr(sExe), Len(sExe)))
     sCommand = """" & sExe & """ host " & sName & " """ & g_sProgramFile & """ " & g_sCommand
     uStartup.cb = LenB(uStartup)
@@ -1149,12 +1154,13 @@ End Function
 
 '--- the program ends together with the debugger. Before Windows 8 this can fail inside another job
 Private Sub pvAssignJob()
+    Const LNG_LIMIT_FLAGS As Long = 4
     Dim aLimits(0 To 27) As Long
 
     m_hJob = CreateJobObject(0, 0)
     If m_hJob <> 0 Then
-        aLimits(4) = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        Call SetInformationJobObject(m_hJob, JobObjectExtendedLimitInformation, VarPtr(aLimits(0)), 112)
+        aLimits(LNG_LIMIT_FLAGS) = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        Call SetInformationJobObject(m_hJob, JobObjectExtendedLimitInformation, VarPtr(aLimits(0)), 4 * (UBound(aLimits) + 1))
         Call AssignProcessToJobObject(m_hJob, m_hProcess)
     End If
 End Sub
@@ -1188,7 +1194,7 @@ Private Function pvWaitMessage(ByVal lTimeout As Long, Optional ByVal PauseByKey
             Exit Do
         End If
         '--- looks once more after the exit for a last message
-        bExited = (WaitForSingleObject(m_hProcess, Abs(lSpins > 100)) = WAIT_OBJECT_0)
+        bExited = (WaitForSingleObject(m_hProcess, Abs(lSpins > LNG_MAX_SPINS)) = WAIT_OBJECT_0)
         lSpins = lSpins + 1
         If lTimeout > 0 Then
             Call QueryPerformanceCounter(cyNow)
@@ -1196,7 +1202,7 @@ Private Function pvWaitMessage(ByVal lTimeout As Long, Optional ByVal PauseByKey
                 Exit Do
             End If
         End If
-        If lSpins > 100 Then
+        If lSpins > LNG_MAX_SPINS Then
             If PauseByKey Then
                 If HasConsoleKey() Then
                     pvSetPauseFlag True

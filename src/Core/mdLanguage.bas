@@ -263,7 +263,7 @@ End Function
 
 Public Function IsNameChar(sChar As String) As Boolean
     If LenB(sChar) <> 0 Then
-        IsNameChar = (sChar Like "[A-Za-z0-9_]") Or AscW(sChar) > 127 Or AscW(sChar) < 0
+        IsNameChar = (sChar Like "[A-Za-z0-9_]") Or AscW(sChar) > ucsChrDelete Or AscW(sChar) < 0
     End If
 End Function
 

@@ -22,14 +22,16 @@ Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const E_FAIL                        As Long = &H80004005
 Private Const CLASS_E_NOAGGREGATION         As Long = &H80040110
 Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
-Private Const LNG_BASIC_ERROR               As Long = &H800A0000
-Private Const LNG_LAST_ERROR                As Long = &HFFFF&
 '--- places in the table of ICreateErrorInfo and ITypeLib
 Private Const IDX_SET_SOURCE                As Long = 4
 Private Const IDX_SET_DESCRIPTION           As Long = 5
 Private Const IDX_SET_HELP_FILE             As Long = 6
 Private Const IDX_GET_TYPE_INFO_OF_GUID     As Long = 6
 Private Const IDX_SET_HELP_CONTEXT          As Long = 7
+'--- places in the table of IClassFactory and ISupportErrorInfo
+Private Const IDX_CREATE_INSTANCE           As Long = 3
+Private Const IDX_SUPPORTS_ERROR_INFO       As Long = 3
+Private Const IDX_LOCK_SERVER               As Long = 4
 '--- for LoadTypeLibEx
 Private Const REGKIND_NONE                  As Long = 2
 
@@ -64,9 +66,9 @@ Public g_uPackage                   As UcsPackage
 
 Private m_aClasses()                As UcsClassType
 Private m_aFactories()              As UcsFactoryType
-Private m_aFactoryMethods(0 To 4)   As Long
+Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As Long
 Private m_uErrorSupport             As UcsFactoryType
-Private m_aSupportMethods(0 To 3)   As Long
+Private m_aSupportMethods(0 To IDX_SUPPORTS_ERROR_INFO) As Long
 Private m_aSupportId(0 To 3)        As Long
 Private m_lpTypeLibrary             As LongPtr
 
@@ -82,15 +84,15 @@ Public Sub ShareClasses(uPackage As UcsPackage)
     Dim aMethods()      As Long
 
     g_uPackage = uPackage
-    m_aFactoryMethods(0) = pvGetAddress(AddressOf pvQueryFactory)
-    m_aFactoryMethods(1) = pvGetAddress(AddressOf pvKeepObject)
-    m_aFactoryMethods(2) = pvGetAddress(AddressOf pvKeepObject)
-    m_aFactoryMethods(3) = pvGetAddress(AddressOf pvCreateInstance)
-    m_aFactoryMethods(4) = pvGetAddress(AddressOf pvLockServer)
-    m_aSupportMethods(0) = pvGetAddress(AddressOf pvQuerySupport)
-    m_aSupportMethods(1) = pvGetAddress(AddressOf pvKeepObject)
-    m_aSupportMethods(2) = pvGetAddress(AddressOf pvKeepObject)
-    m_aSupportMethods(3) = pvGetAddress(AddressOf pvSupportsErrorInfo)
+    m_aFactoryMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryFactory)
+    m_aFactoryMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvKeepObject)
+    m_aFactoryMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvKeepObject)
+    m_aFactoryMethods(IDX_CREATE_INSTANCE) = pvGetAddress(AddressOf pvCreateInstance)
+    m_aFactoryMethods(IDX_LOCK_SERVER) = pvGetAddress(AddressOf pvLockServer)
+    m_aSupportMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQuerySupport)
+    m_aSupportMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvKeepObject)
+    m_aSupportMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvKeepObject)
+    m_aSupportMethods(IDX_SUPPORTS_ERROR_INFO) = pvGetAddress(AddressOf pvSupportsErrorInfo)
     m_uErrorSupport.MethodsAddress = VarPtr(m_aSupportMethods(0))
     Call CLSIDFromString(StrPtr(STR_IID_ISUPPORTERRORINFO), VarPtr(m_aSupportId(0)))
     ReDim m_aClasses(1 To uPackage.ClassCount) As UcsClassType
@@ -233,15 +235,15 @@ Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByV
     If eSlot = ucsTypVar Then
         MoveVariant lpTarget \ 4, lSource
     Else
-        If eSlot = ucsTypObj And GetTypeKind(g_aTypes, eResult) = ucsKndExternal And g_uMem.Longs(lSource + 2) <> 0 Then
+        If eSlot = ucsTypObj And GetTypeKind(g_aTypes, eResult) = ucsKndExternal And g_uMem.Longs(lSource + LNG_VARIANT_DATA) <> 0 Then
             '--- the type library says IDispatch, only an enumerator does not have it
-            lpObject = QueryObject(g_uMem.Longs(lSource + 2), STR_IID_IDISPATCH)
+            lpObject = QueryObject(g_uMem.Longs(lSource + LNG_VARIANT_DATA), STR_IID_IDISPATCH)
             If lpObject <> 0 Then
-                ReleaseReference g_uMem.Longs(lSource + 2)
-                g_uMem.Longs(lSource + 2) = lpObject
+                ReleaseReference g_uMem.Longs(lSource + LNG_VARIANT_DATA)
+                g_uMem.Longs(lSource + LNG_VARIANT_DATA) = lpObject
             End If
         End If
-        Call CopyMemory(lpTarget, (lSource + 2) * 4, GetTypeSize(g_aTypes, eSlot))
+        Call CopyMemory(lpTarget, (lSource + LNG_VARIANT_DATA) * 4, GetTypeSize(g_aTypes, eSlot))
     End If
     g_uMem.Longs(lSource) = VT_EMPTY
 End Function
@@ -252,8 +254,8 @@ Public Function ReportError(ByVal eError As UcsErrorEnum) As Long
     Dim lpInfo          As LongPtr
 
     ReportError = eError
-    If eError > 0 And eError <= LNG_LAST_ERROR Then
-        ReportError = LNG_BASIC_ERROR Or eError
+    If eError > 0 And eError <= LNG_MAX_ERROR Then
+        ReportError = LNG_FACILITY_VB Or eError
     End If
     If CreateErrorInfo(lpError) = S_OK Then
         CallInterface lpError, IDX_SET_SOURCE, StrPtr(g_uErr.Source)

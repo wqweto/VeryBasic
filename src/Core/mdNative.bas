@@ -414,16 +414,16 @@ Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValu
             If bAnsi Then
                 aItems(lIdx) = StrConv(aItems(lIdx), vbFromUnicode)
             End If
-            aValues(lPlace) = g_uMem.Longs(VarPtr(aItems(lIdx)) \ 4 + 2)
+            aValues(lPlace) = g_uMem.Longs(VarPtr(aItems(lIdx)) \ 4 + LNG_VARIANT_DATA)
         Case vbSingle, vbDouble
             dblValue = aItems(lIdx)
             aKinds(lCount) = VT_CY
             Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(dblValue), 8)
         Case vbCurrency, vbDate
             aKinds(lCount) = VT_CY
-            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + 8, 8)
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + LNG_VARIANT_DATA * 4, 8)
         Case vbObject, vbDataObject, vbLong
-            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + 8, 4)
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + LNG_VARIANT_DATA * 4, 4)
         Case vbByte, vbInteger, vbBoolean
             aValues(lPlace) = aItems(lIdx)
         End Select
@@ -491,19 +491,20 @@ End Function
 
 '--- the name that was probably meant
 Private Function pvFindSimilar(ByVal hModule As LongPtr, uCall As UcsNativeType) As String
+    Const LNG_MAX_ARGUMENT_BYTES As Long = 64
     Dim sName           As String
     Dim lSize           As Long
 
     sName = uCall.Name & IIf(uCall.IsAnsi, "A", "W")
     If pvGetFunction(hModule, sName) = 0 Then
         sName = "_" & uCall.Name
-        For lSize = 0 To 64 Step 4
+        For lSize = 0 To LNG_MAX_ARGUMENT_BYTES Step 4
             If pvGetFunction(hModule, sName) <> 0 Then
                 Exit For
             End If
             sName = "_" & uCall.Name & "@" & lSize
         Next
-        If lSize > 64 Then
+        If lSize > LNG_MAX_ARGUMENT_BYTES Then
             Exit Function
         End If
     End If

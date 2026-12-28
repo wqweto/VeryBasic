@@ -517,7 +517,7 @@ End Function
 
 '--- the type for each first letter, from A
 Private Function pvGetDefaultTypes(sText As String) As String()
-    Dim aTypes(0 To 25) As String
+    Dim aTypes(0 To ucsChrUpperZ - ucsChrUpperA) As String
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics
     Dim lIdx            As Long
@@ -525,7 +525,7 @@ Private Function pvGetDefaultTypes(sText As String) As String()
     Dim lFirst          As Long
     Dim lLast           As Long
 
-    For lIdx = 0 To 25
+    For lIdx = 0 To UBound(aTypes)
         aTypes(lIdx) = "Variant"
     Next
     ScanSource sText, uTree, uDiags
@@ -542,13 +542,13 @@ Private Function pvGetDefaultTypes(sText As String) As String()
                         lIdx = pvFindEndOfLine(uTree, lIdx)
                     End If
                 Else
-                    lLast = Asc(UCase$(GetNameText(.NameId))) - 65
+                    lLast = Asc(UCase$(GetNameText(.NameId))) - ucsChrUpperA
                     lFirst = lLast
                     If uTree.Tokens(lIdx - 1).Kind = ucsTokMinus Then
-                        lFirst = Asc(UCase$(GetNameText(uTree.Tokens(lIdx - 2).NameId))) - 65
+                        lFirst = Asc(UCase$(GetNameText(uTree.Tokens(lIdx - 2).NameId))) - ucsChrUpperA
                     End If
                     For lFirst = lFirst To lLast
-                        If lFirst >= 0 And lFirst <= 25 Then
+                        If lFirst >= 0 And lFirst <= UBound(aTypes) Then
                             aTypes(lFirst) = Split(STR_DEF_TYPES, " ")(lKind)
                         End If
                     Next
@@ -580,7 +580,7 @@ End Function
 Private Function pvGetDefaultType(aTypes() As String, sName As String) As String
     pvGetDefaultType = "Variant"
     If UCase$(sName) Like "[A-Z]*" Then
-        pvGetDefaultType = aTypes(Asc(UCase$(sName)) - 65)
+        pvGetDefaultType = aTypes(Asc(UCase$(sName)) - ucsChrUpperA)
     End If
 End Function
 

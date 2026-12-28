@@ -1030,16 +1030,16 @@ Private Sub pvParseOpen(ByVal lBlock As Long)
     lCall = pvAddFileCall(lBlock, "Open")
     m_lToken = m_lToken + 1
     pvAddChild lCall, pvParseExpression(1)
-    lMode = 4
+    lMode = LNG_MODE_RANDOM
     If pvAcceptKeyword(ucsKwdFor) Then
         If pvAcceptWord("input") Then
-            lMode = 1
+            lMode = LNG_MODE_INPUT
         ElseIf pvAcceptWord("output") Then
-            lMode = 2
+            lMode = LNG_MODE_OUTPUT
         ElseIf pvAcceptWord("append") Then
-            lMode = 8
+            lMode = LNG_MODE_APPEND
         ElseIf pvAcceptWord("binary") Then
-            lMode = 32
+            lMode = LNG_MODE_BINARY
         ElseIf Not pvAcceptWord("random") Then
             pvFail ucsErrExpected, Param:="Input, Output, Append, Binary or Random"
         End If
@@ -1067,10 +1067,10 @@ End Sub
 '--- 1 for Read, 2 for Write, 3 for both
 Private Function pvParseReadWrite() As Long
     If pvAcceptWord("read") Then
-        pvParseReadWrite = 1
+        pvParseReadWrite = LNG_ACCESS_READ
     End If
     If pvAcceptWord("write") Then
-        pvParseReadWrite = pvParseReadWrite + 2
+        pvParseReadWrite = pvParseReadWrite + LNG_ACCESS_WRITE
     End If
     If pvParseReadWrite = 0 Then
         pvFail ucsErrExpected, Param:="Read or Write"

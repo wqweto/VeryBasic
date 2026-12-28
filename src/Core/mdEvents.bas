@@ -58,7 +58,7 @@ End Type
 Private m_aConnections()            As UcsConnectionType
 Private m_lConnections              As Long
 Private m_lSerial                   As Long
-Private m_aMethods(0 To 6)          As Long
+Private m_aMethods(0 To IDX_INVOKE) As Long
 Private m_lpMethods                 As LongPtr
 
 '=========================================================================
@@ -67,13 +67,13 @@ Private m_lpMethods                 As LongPtr
 
 Public Sub InitEvents()
     If m_lpMethods = 0 Then
-        m_aMethods(0) = pvGetAddress(AddressOf pvQueryInterface)
-        m_aMethods(1) = pvGetAddress(AddressOf pvAddRef)
-        m_aMethods(2) = pvGetAddress(AddressOf pvRelease)
-        m_aMethods(3) = pvGetAddress(AddressOf pvGetTypeInfoCount)
-        m_aMethods(4) = pvGetAddress(AddressOf pvGetTypeInfo)
-        m_aMethods(5) = pvGetAddress(AddressOf pvGetIDsOfNames)
-        m_aMethods(6) = pvGetAddress(AddressOf pvInvoke)
+        m_aMethods(IDX_QUERY_INTERFACE) = pvGetAddress(AddressOf pvQueryInterface)
+        m_aMethods(IDX_ADD_REF) = pvGetAddress(AddressOf pvAddRef)
+        m_aMethods(IDX_RELEASE) = pvGetAddress(AddressOf pvRelease)
+        m_aMethods(IDX_GET_TYPE_INFO_COUNT) = pvGetAddress(AddressOf pvGetTypeInfoCount)
+        m_aMethods(IDX_GET_TYPE_INFO) = pvGetAddress(AddressOf pvGetTypeInfo)
+        m_aMethods(IDX_GET_IDS_OF_NAMES) = pvGetAddress(AddressOf pvGetIDsOfNames)
+        m_aMethods(IDX_INVOKE) = pvGetAddress(AddressOf pvInvoke)
         m_lpMethods = VarPtr(m_aMethods(0))
     End If
     ReDim m_aConnections(1 To 16) As UcsConnectionType

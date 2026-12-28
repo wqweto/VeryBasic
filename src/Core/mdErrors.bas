@@ -16,6 +16,7 @@ DefObj A-Z
 Public Enum UcsErrorEnum
     ucsErrNone = 0
     '--- run-time errors, numbered as in VB6
+    ucsErrReturnWithoutGoSub = 3
     ucsErrInvalidCall = 5
     ucsErrOverflow = 6
     ucsErrOutOfMemory = 7
@@ -23,8 +24,15 @@ Public Enum UcsErrorEnum
     ucsErrArrayLocked = 10
     ucsErrDivisionByZero = 11
     ucsErrTypeMismatch = 13
-    ucsErrOutOfStack = 28
+    ucsErrOutOfStringSpace = 14
+    ucsErrTooComplex = 16
+    ucsErrCannotPerform = 17
+    ucsErrUserInterrupt = 18
     ucsErrResumeWithoutError = 20
+    ucsErrOutOfStack = 28
+    ucsErrNotDefinedCall = 35
+    ucsErrTooManyClients = 47
+    ucsErrLoadingLibrary = 48
     ucsErrBadConvention = 49
     ucsErrOtherThread = 51
     ucsErrBadFile = 52
@@ -38,7 +46,9 @@ Public Enum UcsErrorEnum
     ucsErrPastEndOfFile = 62
     ucsErrBadRecord = 63
     ucsErrTooManyFiles = 67
+    ucsErrNoDevice = 68
     ucsErrPermissionDenied = 70
+    ucsErrDiskNotReady = 71
     ucsErrOtherDrive = 74
     ucsErrPathAccess = 75
     ucsErrPathNotFound = 76
@@ -46,21 +56,34 @@ Public Enum UcsErrorEnum
     ucsErrLoopNotStarted = 92
     ucsErrInvalidPattern = 93
     ucsErrInvalidNull = 94
+    ucsErrFriendCall = 97
     ucsErrBadResource = 325
     ucsErrNoResource = 326
+    ucsErrNoElement = 340
+    ucsErrBadElementIndex = 341
+    ucsErrAlreadyLoaded = 360
+    ucsErrCannotUnload = 362
+    ucsErrInvalidValue = 380
     ucsErrObjectRequired = 424
     ucsErrCannotCreate = 429
+    ucsErrNoInterface = 430
+    ucsErrNoClassFile = 432
     ucsErrNoMember = 438
-    ucsErrInvalidVariable = 458
-    ucsErrNoEventSource = 459
-    ucsErrInvalidPicture = 481
-    ucsErrInvalidPictureType = 485
+    ucsErrAutomation = 440
+    ucsErrNoDefaultValue = 443
+    ucsErrNoAction = 445
     ucsErrNoNamedArguments = 446
+    ucsErrNoLocale = 447
     ucsErrNoSuchNamed = 448
     ucsErrNotOptional = 449
     ucsErrWrongArguments = 450
     ucsErrNoObjectResult = 451
     ucsErrNoEntryPoint = 453
+    ucsErrKeyExists = 457
+    ucsErrInvalidVariable = 458
+    ucsErrNoEventSource = 459
+    ucsErrInvalidPicture = 481
+    ucsErrInvalidPictureType = 485
     ucsErrAssertion = 1000
     '--- compile errors
     ucsErrInvalidCharacter = 1001
@@ -157,6 +180,10 @@ End Type
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
+
+Public Const LNG_FACILITY_VB            As Long = &H800A0000
+Public Const LNG_FACILITY_MASK          As Long = &HFFFF0000
+Public Const LNG_MAX_ERROR              As Long = &HFFFF&
 
 Public g_uErr                       As UcsErrorState
 
@@ -294,143 +321,143 @@ End Function
 '--- the texts of VB6
 Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
     Select Case lNumber
-    Case 0
+    Case ucsErrNone
         pvGetRunTimeText = vbNullString
-    Case 3
+    Case ucsErrReturnWithoutGoSub
         pvGetRunTimeText = "Return without GoSub"
-    Case 5
+    Case ucsErrInvalidCall
         pvGetRunTimeText = "Invalid procedure call or argument"
-    Case 6
+    Case ucsErrOverflow
         pvGetRunTimeText = "Overflow"
-    Case 7
+    Case ucsErrOutOfMemory
         pvGetRunTimeText = "Out of memory"
-    Case 9
+    Case ucsErrSubscript
         pvGetRunTimeText = "Subscript out of range"
-    Case 10
+    Case ucsErrArrayLocked
         pvGetRunTimeText = "This array is fixed or temporarily locked"
-    Case 11
+    Case ucsErrDivisionByZero
         pvGetRunTimeText = "Division by zero"
-    Case 13
+    Case ucsErrTypeMismatch
         pvGetRunTimeText = "Type mismatch"
-    Case 14
+    Case ucsErrOutOfStringSpace
         pvGetRunTimeText = "Out of string space"
-    Case 16
+    Case ucsErrTooComplex
         pvGetRunTimeText = "Expression too complex"
-    Case 17
+    Case ucsErrCannotPerform
         pvGetRunTimeText = "Can't perform requested operation"
-    Case 18
+    Case ucsErrUserInterrupt
         pvGetRunTimeText = "User interrupt occurred"
-    Case 20
+    Case ucsErrResumeWithoutError
         pvGetRunTimeText = "Resume without error"
-    Case 28
+    Case ucsErrOutOfStack
         pvGetRunTimeText = "Out of stack space"
-    Case 35
+    Case ucsErrNotDefinedCall
         pvGetRunTimeText = "Sub or Function not defined"
-    Case 47
+    Case ucsErrTooManyClients
         pvGetRunTimeText = "Too many DLL application clients"
-    Case 48
+    Case ucsErrLoadingLibrary
         pvGetRunTimeText = "Error in loading DLL"
-    Case 49
+    Case ucsErrBadConvention
         pvGetRunTimeText = "Bad DLL calling convention"
-    Case 51
+    Case ucsErrOtherThread
         pvGetRunTimeText = "A callback was called on another thread"
-    Case 52
+    Case ucsErrBadFile
         pvGetRunTimeText = "Bad file name or number"
-    Case 53
+    Case ucsErrFileNotFound
         pvGetRunTimeText = "File not found"
-    Case 54
+    Case ucsErrBadFileMode
         pvGetRunTimeText = "Bad file mode"
-    Case 55
+    Case ucsErrFileOpen
         pvGetRunTimeText = "File already open"
-    Case 57
+    Case ucsErrDevice
         pvGetRunTimeText = "Device I/O error"
-    Case 58
+    Case ucsErrFileExists
         pvGetRunTimeText = "File already exists"
-    Case 59
+    Case ucsErrBadLength
         pvGetRunTimeText = "Bad record length"
-    Case 61
+    Case ucsErrDiskFull
         pvGetRunTimeText = "Disk full"
-    Case 62
+    Case ucsErrPastEndOfFile
         pvGetRunTimeText = "Input past end of file"
-    Case 63
+    Case ucsErrBadRecord
         pvGetRunTimeText = "Bad record number"
-    Case 67
+    Case ucsErrTooManyFiles
         pvGetRunTimeText = "Too many files"
-    Case 68
+    Case ucsErrNoDevice
         pvGetRunTimeText = "Device unavailable"
-    Case 70
+    Case ucsErrPermissionDenied
         pvGetRunTimeText = "Permission denied"
-    Case 71
+    Case ucsErrDiskNotReady
         pvGetRunTimeText = "Disk not ready"
-    Case 74
+    Case ucsErrOtherDrive
         pvGetRunTimeText = "Can't rename with different drive"
-    Case 75
+    Case ucsErrPathAccess
         pvGetRunTimeText = "Path/File access error"
-    Case 76
+    Case ucsErrPathNotFound
         pvGetRunTimeText = "Path not found"
-    Case 91
+    Case ucsErrObjectNotSet
         pvGetRunTimeText = "Object variable or With block variable not set"
-    Case 92
+    Case ucsErrLoopNotStarted
         pvGetRunTimeText = "For loop not initialized"
-    Case 93
+    Case ucsErrInvalidPattern
         pvGetRunTimeText = "Invalid pattern string"
-    Case 94
+    Case ucsErrInvalidNull
         pvGetRunTimeText = "Invalid use of Null"
-    Case 97
+    Case ucsErrFriendCall
         pvGetRunTimeText = "Can not call friend procedure on an object which is not an instance of the defining class"
-    Case 325
+    Case ucsErrBadResource
         pvGetRunTimeText = "Invalid format in resource file"
-    Case 326
+    Case ucsErrNoResource
         pvGetRunTimeText = "Resource with identifier '%1' not found"
-    Case 340
+    Case ucsErrNoElement
         pvGetRunTimeText = "Control array element doesn't exist"
-    Case 341
+    Case ucsErrBadElementIndex
         pvGetRunTimeText = "Invalid control array index"
-    Case 360
+    Case ucsErrAlreadyLoaded
         pvGetRunTimeText = "Object already loaded"
-    Case 362
+    Case ucsErrCannotUnload
         pvGetRunTimeText = "Can't unload controls created at design time"
-    Case 380
+    Case ucsErrInvalidValue
         pvGetRunTimeText = "Invalid property value"
-    Case 424
+    Case ucsErrObjectRequired
         pvGetRunTimeText = "Object required"
-    Case 429
+    Case ucsErrCannotCreate
         pvGetRunTimeText = "ActiveX component can't create object"
-    Case 430
+    Case ucsErrNoInterface
         pvGetRunTimeText = "Class does not support Automation or does not support expected interface"
-    Case 432
+    Case ucsErrNoClassFile
         pvGetRunTimeText = "File name or class name not found during Automation operation"
-    Case 438
+    Case ucsErrNoMember
         pvGetRunTimeText = "Object doesn't support this property or method"
-    Case 440
+    Case ucsErrAutomation
         pvGetRunTimeText = "Automation error"
-    Case 443
+    Case ucsErrNoDefaultValue
         pvGetRunTimeText = "Automation object does not have a default value"
-    Case 445
+    Case ucsErrNoAction
         pvGetRunTimeText = "Object doesn't support this action"
-    Case 446
+    Case ucsErrNoNamedArguments
         pvGetRunTimeText = "Object doesn't support named arguments"
-    Case 447
+    Case ucsErrNoLocale
         pvGetRunTimeText = "Object doesn't support current locale setting"
-    Case 448
+    Case ucsErrNoSuchNamed
         pvGetRunTimeText = "Named argument not found"
-    Case 449
+    Case ucsErrNotOptional
         pvGetRunTimeText = "Argument not optional"
-    Case 450
+    Case ucsErrWrongArguments
         pvGetRunTimeText = "Wrong number of arguments or invalid property assignment"
-    Case 451
+    Case ucsErrNoObjectResult
         pvGetRunTimeText = "Property let procedure not defined and property get procedure did not return an object"
-    Case 453
+    Case ucsErrNoEntryPoint
         pvGetRunTimeText = "Can't find DLL entry point %1 in %2"
-    Case 457
+    Case ucsErrKeyExists
         pvGetRunTimeText = "This key is already associated with an element of this collection"
-    Case 458
+    Case ucsErrInvalidVariable
         pvGetRunTimeText = "Variable uses an Automation type not supported in Visual Basic"
-    Case 459
+    Case ucsErrNoEventSource
         pvGetRunTimeText = "Object or class does not support the set of events"
-    Case 481
+    Case ucsErrInvalidPicture
         pvGetRunTimeText = "Invalid picture"
-    Case 485
+    Case ucsErrInvalidPictureType
         pvGetRunTimeText = "Invalid picture type"
     Case Else
         pvGetRunTimeText = "Application-defined or object-defined error"
