@@ -421,6 +421,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.Clipboard` | `Property Get Clipboard() As ClipboardObject` |
 | `Forms.Printers` | `Property Get Printers() As PrintersCollection` |
 | `Forms.Forms` | `Property Get Forms() As FormsCollection` |
+| `Forms.GetControlArray` | `Function GetControlArray(ByVal lpArray As LongPtr, ByVal oOwner As Object) As ControlArray` |
 | `Forms.Load` | `Sub Load(ByVal oObject As Object)` |
 | `Forms.Unload` | `Sub Unload(ByVal oObject As Object)` |
 | `Forms.LoadElement` | `Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal lIndex As Long)` |

@@ -48,6 +48,9 @@ End Enum
 
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
 Private Const STR_OWNER                 As String = "_Owner"
+Private Const STR_ERR_OBJECT            As String = "ErrObject"
+Private Const STR_CONTROL_ARRAY         As String = "GetControlArray"
+Private Const STR_ADDRESS               As String = "VarPtr"
 Private Const LNG_MAX_DEFAULTS          As Long = 5
 
 '--- the procedure that is compiled now, its name also stands for the result
@@ -361,6 +364,105 @@ Public Function BindValue(ByVal lNode As Long) As Boolean
         End If
         BindValue = pvBindDefault(lNode, ucsBndValue)
         lIdx = lIdx + 1
+    Loop
+End Function
+
+'--- where an object is needed. Err and a control array are something else in other places
+Public Function BindObject(ByVal lNode As Long) As Boolean
+    pvReplaceErr lNode
+    BindObject = BindExpression(lNode)
+    If BindObject And GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndArray Then
+        If GetSinkType(lNode) <> 0 Then
+            BindObject = pvBindControlArray(lNode)
+        End If
+    End If
+End Function
+
+'--- Err becomes New ErrObject if the program has this type
+Private Sub pvReplaceErr(ByVal lNode As Long)
+    Dim lSymbol         As Long
+    Dim lType           As Long
+
+    If g_uTree.Nodes(lNode).Kind = ucsNodMember Then
+        If Not pvIsRuntimeObject(g_uTree.Nodes(lNode).FirstChild, g_uTree.Nodes(lNode).NameId) Then
+            Exit Sub
+        End If
+    ElseIf g_uTree.Nodes(lNode).Kind <> ucsNodName Then
+        Exit Sub
+    End If
+    lSymbol = FindSymbol(g_uTree.Nodes(lNode).NameId, 0)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymModule Then
+            lSymbol = FindTypeSymbol(InternName(STR_ERR_OBJECT))
+            If lSymbol <> 0 Then
+                lType = AddNode(ucsNodTypeName, lNode)
+                g_uTree.Nodes(lType).NameId = InternName(STR_ERR_OBJECT)
+                g_uTree.Nodes(lType).DataType = g_aSymbols(lSymbol).DataType
+                g_uTree.Nodes(lNode).Kind = ucsNodNew
+                g_uTree.Nodes(lNode).FirstChild = 0
+                g_uTree.Nodes(lNode).TypeNode = lType
+            End If
+        End If
+    End If
+End Sub
+
+'--- GetControlArray(VarPtr(cmdItem), Me) of the library with the forms, without it the array stays what it is
+Private Function pvBindControlArray(ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim lArray          As Long
+    Dim lOwner          As Long
+
+    pvBindControlArray = True
+    lSymbol = FindSymbol(InternName(STR_CONTROL_ARRAY), 0)
+    If lSymbol = 0 Then
+        Exit Function
+    ElseIf Not g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
+        Exit Function
+    End If
+    If g_uTree.Nodes(lNode).Kind = ucsNodMember Then
+        lOwner = pvCopyNode(g_uTree.Nodes(lNode).FirstChild)
+    Else
+        lOwner = AddNode(IIf(g_uTree.Nodes(lNode).Access = ucsAccOwnField, ucsNodMe, ucsNodNothing), lNode)
+    End If
+    lArray = WrapNode(lNode, ucsNodCall)
+    pvAddFunction lNode, STR_CONTROL_ARRAY
+    WrapNode lArray, ucsNodCall
+    pvAddFunction lArray, STR_ADDRESS
+    g_uTree.Nodes(lArray).NextNode = lOwner
+    g_uTree.Nodes(lNode).LastChild = lOwner
+    pvBindControlArray = BindExpression(lNode)
+End Function
+
+'--- the name of the function comes before the only argument of a call
+Private Sub pvAddFunction(ByVal lCall As Long, sName As String)
+    Dim lFunction       As Long
+
+    lFunction = AddNode(ucsNodName, lCall)
+    g_uTree.Nodes(lFunction).NameId = InternName(sName)
+    g_uTree.Nodes(lFunction).NextNode = g_uTree.Nodes(lCall).FirstChild
+    g_uTree.Nodes(lCall).FirstChild = lFunction
+End Sub
+
+'--- with everything inside
+Private Function pvCopyNode(ByVal lNode As Long) As Long
+    Dim lChild          As Long
+    Dim lCopy           As Long
+    Dim lLast           As Long
+
+    pvCopyNode = AddNode(g_uTree.Nodes(lNode).Kind, lNode)
+    g_uTree.Nodes(pvCopyNode) = g_uTree.Nodes(lNode)
+    g_uTree.Nodes(pvCopyNode).NextNode = 0
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0
+        lCopy = pvCopyNode(lChild)
+        If lLast = 0 Then
+            g_uTree.Nodes(pvCopyNode).FirstChild = lCopy
+        Else
+            g_uTree.Nodes(lLast).NextNode = lCopy
+        End If
+        g_uTree.Nodes(pvCopyNode).LastChild = lCopy
+        lLast = lCopy
+        lChild = g_uTree.Nodes(lChild).NextNode
     Loop
 End Function
 
@@ -2007,7 +2109,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
         g_bFailed = True
         Exit Function
     End If
-    If eType = ucsTypVar Or eType >= LNG_TYPE_FIRST Or eType = ucsTypObj Then
+    If GetSlot(eType) = ucsTypObj Then
+        BindArgument = BindObject(lArg)
+    ElseIf eType = ucsTypVar Or eType >= LNG_TYPE_FIRST Then
         BindArgument = BindExpression(lArg)
     Else
         BindArgument = BindValue(lArg)

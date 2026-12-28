@@ -1,5 +1,7 @@
 Import "std\Forms.veb"
 
+Private Declare Function IsWindowVisible Lib "user32" (ByVal hWnd As LongPtr) As Long
+
 Public Class frmMain
     Private WithEvents Form As Form
     Attribute VB_Base = "Form"
@@ -20,6 +22,8 @@ Public Class frmMain
 
     Public Sub Test()
         Dim oText           As TextBox
+        Dim oFrame          As Frame
+        Dim oLabel          As Label
 
         Form.Show
         Set oText = Form.Controls.Add("VB.TextBox", "txtNew")
@@ -37,6 +41,15 @@ Public Class frmMain
         Console.WriteLine Form.ScaleMode & " " & Form.ScaleWidth & " " & Form.ScaleHeight
         Form.Scale
         Console.WriteLine Form.ScaleMode
+        '--- controls of the designer kind are shown at once
+        Set oText = Form.AddControl(New TextBox, "txtLate")
+        oText.Move 0, 0, 50, 25
+        oText.Text = "late"
+        Console.WriteLine oText.Text & " " & oText.Visible & " " & (IsWindowVisible(oText.hWnd) <> 0) & " " & oText.Width
+        Set oFrame = Form.AddControl(New Frame, "fraLate")
+        Set oText = Form.AddControl(New TextBox, "txtInside", oFrame)
+        Set oLabel = Form.AddControl(New Label, "labInside", oFrame)
+        Console.WriteLine oText.Container.Name & " " & (IsWindowVisible(oText.hWnd) <> 0) & " " & oLabel.Visible & " " & Form.Count
         On Error Resume Next
         Form.Controls.Add "VB.Nothing", "x"
         Console.WriteLine Hex$(Err.Number) & " " & Err.Description

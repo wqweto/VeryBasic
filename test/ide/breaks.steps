@@ -49,6 +49,7 @@
   *+ Program1.veb
    + Console.veb
    + App.veb
+   + ErrObject.veb
 > type x
 > show errors
      'xConsole' is not declared | Program1.veb | 2

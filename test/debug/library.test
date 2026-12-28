@@ -37,6 +37,7 @@ The program does not stop at these errors when it handles them:
   1  library.veb
 * 2  std\Console.veb
   3  std\App.veb
+  4  std\ErrObject.veb
 > v
   none
 > c

@@ -17,7 +17,7 @@ self: no
 3	ok	5	0	class	cOne	1	6	1	get	Size	2	3	1	let	Size	4	5	0	enum	UcsKind	7	9	0	procedure	Main	10	12
 4	ok	Class cOne\r\n    Public Property Get Size() As Long\r\n    End Property\r\n    Public Property Let Size(ByVal lValue As Long)\r\n    End Property\r\nEnd Class\r\nEnum UcsKind\r\n    ucsOne\r\nEnd Enum\r\nSub Main()\r\n    If True Then\r\nEnd Sub\r\n
 5	ok
-6	ok	3	values.veb	std\\Console.veb	std\\App.veb
+6	ok	4	values.veb	std\\Console.veb	std\\App.veb	std\\ErrObject.veb
 7	error	Cannot read 'nothere.veb'
 8	error	Cannot write the file 'nothere\\file.veb'
 9	error	There is no program

@@ -1,0 +1,70 @@
+'--- a control array as an object
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents cmdItem() As CommandButton
+    Public sldLevel As Slider
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+        Console.WriteLine "form is gone"
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ReDim cmdItem(1 To 3)
+        Set cmdItem(1) = Form.AddControl(New CommandButton, "cmdItem", , 1)
+        cmdItem(1).Caption = "one"
+        Set cmdItem(3) = Form.AddControl(New CommandButton, "cmdItem", , 3)
+        cmdItem(3).Caption = "three"
+        Set sldLevel = Form.AddControl(New Slider, "sldLevel")
+        sldLevel.Text = "level"
+        sldLevel.TextPosition = sldBelowRight
+    End Sub
+
+    Public Function GetItems() As Object
+        Set GetItems = cmdItem
+        ShowItems cmdItem
+        Load cmdItem(5)
+        cmdItem(5).Caption = "five"
+    End Function
+End Class
+
+Private Sub ShowItems(oItems As Object)
+    Dim oItem           As CommandButton
+    Dim sText           As String
+
+    For Each oItem In oItems
+        sText = sText & " " & oItem.Index & "=" & oItem.Caption
+    Next
+    Console.WriteLine oItems.Count & " " & oItems.LBound & "-" & oItems.UBound & sText & " " & oItems(1).Caption & " " & oItems.Item(3).Name
+End Sub
+
+Sub Main()
+    Dim oForm           As frmMain
+    Dim oItems          As Object
+
+    Set oForm = New frmMain
+    Set oItems = oForm.GetItems()
+    ShowItems oItems
+    ShowItems oForm.cmdItem
+    Console.WriteLine oForm.sldLevel.Text & " " & oForm.sldLevel.TextPosition
+    Set oForm = Nothing
+    oItems(3).Caption = "last"
+    ShowItems oItems
+    On Error Resume Next
+    Console.WriteLine oItems(2).Caption
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
+    Console.WriteLine oItems(9).Caption
+    Console.WriteLine Err.Number & " " & Err.Description
+    Set oItems = Nothing
+    Console.WriteLine "end"
+End Sub

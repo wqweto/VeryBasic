@@ -1,0 +1,74 @@
+Attribute VB_Name = "ErrObject"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' Err as an object, for variables and parameters As ErrObject. There is
+' only one error, so all objects of this class show the same one
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Public Class ErrObject
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Number() As Long
+        Attribute Number.VB_UserMemId = 0
+        Number = Err.Number
+    End Property
+
+    Public Property Let Number(ByVal lValue As Long)
+        Err.Number = lValue
+    End Property
+
+    Public Property Get Description() As String
+        Description = Err.Description
+    End Property
+
+    Public Property Let Description(ByVal sValue As String)
+        Err.Description = sValue
+    End Property
+
+    Public Property Get Source() As String
+        Source = Err.Source
+    End Property
+
+    Public Property Let Source(ByVal sValue As String)
+        Err.Source = sValue
+    End Property
+
+    Public Property Get HelpFile() As String
+        HelpFile = Err.HelpFile
+    End Property
+
+    Public Property Let HelpFile(ByVal sValue As String)
+        Err.HelpFile = sValue
+    End Property
+
+    Public Property Get HelpContext() As Long
+        HelpContext = Err.HelpContext
+    End Property
+
+    Public Property Let HelpContext(ByVal lValue As Long)
+        Err.HelpContext = lValue
+    End Property
+
+    Public Property Get LastDllError() As Long
+        LastDllError = Err.LastDllError
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Clear()
+        Err.Clear
+    End Sub
+
+    Public Sub Raise(ByVal Number As Long, Optional Source As Variant, Optional Description As Variant, Optional HelpFile As Variant, Optional HelpContext As Variant)
+        Err.Raise Number, Source, Description, HelpFile, HelpContext
+    End Sub
+End Class

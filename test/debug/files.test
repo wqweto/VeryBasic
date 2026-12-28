@@ -35,6 +35,7 @@ Main, line 8: Sub Main()
   3  files-other.veb
   4  std\Console.veb
   5  std\App.veb
+  6  std\ErrObject.veb
 > file 2
 > p 5 10
       5  Class Box
@@ -56,6 +57,7 @@ Box.Fill, files-library.veb, line 9: Total = Total + lValue
   3  files-other.veb
   4  std\Console.veb
   5  std\App.veb
+  6  std\ErrObject.veb
 > l
   Me As Box = {Box}
   lValue As Long = 1

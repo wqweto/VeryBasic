@@ -187,6 +187,11 @@ Public Enum TabWidthStyleConstants
     tabFixed = 2
 End Enum
 
+Public Enum TextPositionConstants
+    sldAboveLeft = 0
+    sldBelowRight = 1
+End Enum
+
 Public Enum TickStyleConstants
     sldBottomRight = 0
     sldTopLeft = 1
@@ -252,6 +257,7 @@ Private Const TBS_TOP                       As Long = &H4
 Private Const TBS_BOTH                      As Long = &H8
 Private Const TBS_NOTICKS                   As Long = &H10
 Private Const TBS_ENABLESELRANGE            As Long = &H20
+Private Const TBS_TOOLTIPS                  As Long = &H100
 Private Const TBM_GETPOS                    As Long = &H400
 Private Const TBM_SETPOS                    As Long = &H405
 Private Const TBM_SETRANGEMIN               As Long = &H407
@@ -263,6 +269,9 @@ Private Const TBM_GETNUMTICS                As Long = &H410
 Private Const TBM_SETTICFREQ                As Long = &H414
 Private Const TBM_SETPAGESIZE               As Long = &H415
 Private Const TBM_SETLINESIZE               As Long = &H417
+Private Const TBM_SETTIPSIDE                As Long = &H41F
+Private Const TBTS_LEFT                     As Long = 1
+Private Const TBTS_BOTTOM                   As Long = 2
 '--- progress bars
 Private Const PBS_SMOOTH                    As Long = &H1
 Private Const PBS_VERTICAL                  As Long = &H4
@@ -1144,6 +1153,9 @@ Public Class Slider
     Private m_bSelectRange              As Boolean
     Private m_lSelStart                 As Long
     Private m_lSelLength                As Long
+    Private m_sText                     As String
+    Private m_sTip                      As String
+    Private m_eTextPosition             As TextPositionConstants
 
     '=========================================================================
     ' Properties
@@ -1274,6 +1286,24 @@ Public Class Slider
         pvUpdate
     End Property
 
+    '--- in the tip while the user moves the slider, without it the tip has the value
+    Public Property Get Text() As String
+        Text = m_sText
+    End Property
+
+    Public Property Let Text(ByVal sValue As String)
+        m_sText = sValue
+    End Property
+
+    Public Property Get TextPosition() As TextPositionConstants
+        TextPosition = m_eTextPosition
+    End Property
+
+    Public Property Let TextPosition(ByVal eValue As TextPositionConstants)
+        m_eTextPosition = eValue
+        pvUpdate
+    End Property
+
     '=========================================================================
     ' Methods
     '=========================================================================
@@ -1300,6 +1330,7 @@ Public Class Slider
                 Call SendMessage(Base.hWnd, TBM_SETSELEND, 0, m_lSelStart + m_lSelLength)
             End If
             Call SendMessage(Base.hWnd, TBM_SETPOS, 1, m_lValue)
+            Call SendMessage(Base.hWnd, TBM_SETTIPSIDE, IIf(m_eOrientation = sldVertical, TBTS_LEFT, 0) Or IIf(m_eTextPosition = sldBelowRight, TBTS_BOTTOM, 0), 0)
         End If
     End Sub
 
@@ -1309,7 +1340,7 @@ Public Class Slider
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "msctls_trackbar32"
-        Style = Style Or TBS_AUTOTICKS Or Choose(m_eTickStyle + 1, 0, TBS_TOP, TBS_BOTH, TBS_NOTICKS)
+        Style = Style Or TBS_AUTOTICKS Or TBS_TOOLTIPS Or Choose(m_eTickStyle + 1, 0, TBS_TOP, TBS_BOTH, TBS_NOTICKS)
         Style = Style Or IIf(m_eOrientation = sldVertical, TBS_VERT, 0) Or IIf(m_bSelectRange, TBS_ENABLESELRANGE, 0)
         Base.frAddBorder Style, ExStyle
     End Sub
@@ -1320,7 +1351,17 @@ Public Class Slider
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
         Dim lPlace          As Long
+        Dim uTip            As NMTTDISPINFO
 
+        If Message = WM_NOTIFY And Code = TTN_GETDISPINFO Then
+            m_sTip = m_sText
+            If LenB(m_sTip) = 0 Then
+                m_sTip = CStr(SendMessage(Base.hWnd, TBM_GETPOS, 0, 0))
+            End If
+            Call CopyMemory(uTip, ByVal lParam, LenB(uTip))
+            uTip.lpszText = StrPtr(m_sTip)
+            Call CopyMemory(ByVal lParam, uTip, LenB(uTip))
+        End If
         If Message <> WM_HSCROLL And Message <> WM_VSCROLL Then
             Exit Sub
         End If

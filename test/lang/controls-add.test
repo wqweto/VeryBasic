@@ -8,4 +8,6 @@ Click cmdNew
 1
 0 100 50
 1
+late True True 50
+fraLate True True 5
 800401F3 Invalid class string: VB.Nothing

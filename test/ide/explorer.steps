@@ -118,6 +118,7 @@
    + Costs.veb
    + Console.veb
    + App.veb
+   + ErrObject.veb
 > open std\Console.veb
 > tab 1
 > answer Look.designer.veb

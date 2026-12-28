@@ -36,7 +36,7 @@ self: no
 3	ok	14	3	procedure	MoveTo	property	Size	variable	Title
 4	ok	19	2	variable	X	variable	Y
 5	ok	25	2	constant	ucsClrGreen	constant	ucsClrRed
-6	ok	19	18	keyword	Boolean	keyword	Byte	class	Collection	class	cOwner	class	cShape	keyword	Currency	keyword	Date	keyword	Double	keyword	Integer	keyword	Long	keyword	LongPtr	keyword	New	keyword	Object	keyword	Single	keyword	String	enum	UcsColor	type	UcsPoint	keyword	Variant
+6	ok	19	19	keyword	Boolean	keyword	Byte	class	Collection	class	cOwner	class	cShape	keyword	Currency	keyword	Date	keyword	Double	class	ErrObject	keyword	Integer	keyword	Long	keyword	LongPtr	keyword	New	keyword	Object	keyword	Single	keyword	String	enum	UcsColor	type	UcsPoint	keyword	Variant
 7	ok	20	1	event	Moved
 8	ok	12	4	procedure	Add	procedure	Count	procedure	Item	procedure	Remove
 9	ok	9	8	procedure	Clear	property	Description	property	HelpContext	property	HelpFile	property	LastDllError	property	Number	procedure	Raise	property	Source

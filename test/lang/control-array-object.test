@@ -1,0 +1,12 @@
+args: run control-array-object.veb
+self: no
+--- output
+2 1-3 1=one 3=three one cmdItem
+3 1-5 1=one 3=three 5=five one cmdItem
+3 1-5 1=one 3=three 5=five one cmdItem
+level 1
+3 1-5 1=one 3=last 5=five one cmdItem
+340 Control array element '2' doesn't exist
+340 Control array element '9' doesn't exist
+end
+form is gone

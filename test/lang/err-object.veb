@@ -1,0 +1,37 @@
+'--- Err as an object
+Option Explicit
+
+Private Sub Show(oErr As ErrObject)
+    Console.WriteLine oErr.Number & " " & oErr.Description & " " & oErr.Source & " " & oErr & " " & (oErr.HelpContext <> 0)
+End Sub
+
+Private Sub ShowLate(ByVal oErr As Object)
+    Console.WriteLine TypeName(oErr) & " " & oErr.Number
+    oErr.Clear
+End Sub
+
+Private Sub Fail()
+    Dim oErr            As VBA.ErrObject
+
+    Set oErr = VBA.Err
+    oErr.Raise vbObjectError + 5, "Fail", "Text of the error"
+End Sub
+
+Sub Main()
+    Dim oErr            As ErrObject
+
+    On Error Resume Next
+    Set oErr = Err
+    Show oErr
+    Err.Raise 13
+    Show Err
+    Console.WriteLine Err & " " & oErr.Number
+    Fail
+    Show Err
+    Console.WriteLine Hex$(oErr.Number)
+    ShowLate Err
+    Console.WriteLine Err.Number
+    oErr.Description = "new"
+    oErr.Number = 7
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub

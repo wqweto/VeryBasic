@@ -349,7 +349,8 @@ Partial Class fMain
 End Class
 ```
 
-- An array of controls is a `WithEvents` array, `Public WithEvents txtName() As TextBox`, and its handlers get `Index` as in VB6. `Count` and `For Each` pass over places without a control.
+- An array of controls is a `WithEvents` array, `Public WithEvents txtName() As TextBox`, and its handlers get `Index` as in VB6. `Count` and `For Each` pass over places without a control. Where an object is needed, as in `Sub Init(oItems As Object)`, the array becomes a `ControlArray` with `Count`, `LBound`, `UBound`, `Item` and `For Each`.
+- `AddControl` after the form is loaded shows the control at once, while `Controls.Add` leaves it hidden, as in VB6.
 - Pictures are constants, `Private Const Form_Icon() As Byte = Array(&H424D..., _`, used as `MakePicture(Form_Icon)`.
 - A user control is made in the same way with `UserControl` in the place of `Form`. `StoreProperty` keeps a value from the designer until `ReadProperties` asks for it.
 - Without a project file the program shows its first form itself: `fMain.Show`, then `RunForms`, which returns when all forms are unloaded.
