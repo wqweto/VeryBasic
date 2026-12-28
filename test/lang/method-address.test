@@ -1,0 +1,19 @@
+args: run method-address.veb
+vb6: no
+--- output
+12345 True
+54321 True
+123
+True True False False
+4
+first ends, 1
+0
+inside is still here
+inside is still here
+inside ends, 1
+5
+0
+second ends, 1
+-7
+done
+91: Object variable or With block variable not set

@@ -1,0 +1,7 @@
+args: run method-limit.veb
+--- output
+1 True
+2 True
+3 True
+Error 7: Too many addresses of methods, Attribute App.MaxMethodAddresses sets their number
+4 True

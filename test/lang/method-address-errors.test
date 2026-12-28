@@ -1,0 +1,14 @@
+args: check method-address-errors.veb
+vb6: no
+exit: 1
+--- error
+method-address-errors.veb(13,21): error 1031: Type mismatch, 'Long' expected
+method-address-errors.veb(19,16): error 1003: Unexpected 'CDecl'
+method-address-errors.veb(32,30): error 1017: 'Done' is not a procedure
+method-address-errors.veb(44,28): error 1032: There is no member 'pvHide'
+method-address-errors.veb(45,28): error 1032: There is no member 'Missing'
+method-address-errors.veb(46,28): error 1017: 'Value' is not a procedure
+method-address-errors.veb(47,28): error 1032: There is no member 'Done'
+method-address-errors.veb(49,22): error 1031: Type mismatch, 'class' expected
+method-address-errors.veb(50,22): error 1031: Type mismatch, 'class' expected
+method-address-errors.veb(51,22): error 1010: 'cItem' is not declared

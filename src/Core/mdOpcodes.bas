@@ -245,6 +245,7 @@ Public Enum UcsOpcodeEnum
     ucsOpcValueVar = &H23D
     ucsOpcCallNative = &H23E
     ucsOpcProcAddress = &H23F
+    ucsOpcMethodAddress = &H241
     ucsOpcMoveDown = &H247
     ucsOpcStoreSink = &H248
     ucsOpcNextEvent = &H249
@@ -1097,6 +1098,8 @@ Public Function GetOpcodeName(ByVal eOpcode As UcsOpcodeEnum) As String
         GetOpcodeName = "ProcAddress"
     Case ucsOpcConcatVar
         GetOpcodeName = "ConcatVar"
+    Case ucsOpcMethodAddress
+        GetOpcodeName = "MethodAddress"
     Case ucsOpcLike
         GetOpcodeName = "Like"
     Case ucsOpcLikeText
@@ -1192,7 +1195,9 @@ Public Function GetOpcodeOperand(ByVal eOpcode As UcsOpcodeEnum) As UcsOperandEn
         GetOpcodeOperand = ucsOpdTarget
     Case ucsOpcResumeAt
         GetOpcodeOperand = ucsOpdTarget
-    Case ucsOpcCall, ucsOpcCallMethod, ucsOpcProcAddress, ucsOpcCallVirtual
+    Case ucsOpcCall, ucsOpcCallMethod, ucsOpcProcAddress, ucsOpcMethodAddress
+        GetOpcodeOperand = ucsOpdProc
+    Case ucsOpcCallVirtual
         GetOpcodeOperand = ucsOpdProc
     Case ucsOpcCallBuiltin
         GetOpcodeOperand = ucsOpdBuiltin
@@ -1282,7 +1287,9 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
         GetOpcodePops = 1
     Case ucsOpcEnsureObject, ucsOpcCastObject, ucsOpcTypeOf, ucsOpcRefToVar
         GetOpcodePops = 1
-    Case ucsOpcCastArray, ucsOpcValueVar, ucsOpcErrorValue, ucsOpcRecordToAnsi
+    Case ucsOpcCastArray, ucsOpcValueVar, ucsOpcMethodAddress, ucsOpcErrorValue
+        GetOpcodePops = 1
+    Case ucsOpcRecordToAnsi
         GetOpcodePops = 1
     Case ucsOpcConcat, ucsOpcAddByte, ucsOpcAddInt, ucsOpcAddLong
         GetOpcodePops = 2
@@ -1430,7 +1437,9 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypLong
     Case ucsOpcOrLong, ucsOpcXorLong, ucsOpcEqvLong, ucsOpcImpLong
         GetOpcodePush = ucsTypLong
-    Case ucsOpcConvLong, ucsOpcLoadIndLong, ucsOpcProcAddress, ucsOpcCompareText
+    Case ucsOpcConvLong, ucsOpcLoadIndLong, ucsOpcProcAddress, ucsOpcMethodAddress
+        GetOpcodePush = ucsTypLong
+    Case ucsOpcCompareText
         GetOpcodePush = ucsTypLong
     Case ucsOpcPushLocalRef, ucsOpcPushGlobalRef, ucsOpcPushParamRef, ucsOpcLoadLocalPtr
         GetOpcodePush = ucsTypPtr

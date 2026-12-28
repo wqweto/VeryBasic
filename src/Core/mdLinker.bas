@@ -435,7 +435,7 @@ End Function
 
 '--- the bytes of a program from a stub, whose resources are replaced, and from the object files. Functions has the
 '--- names of the ones that the program calls, in the order of their numbers. Library is the name of a DLL
-Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lCallbacks As Long, ByVal lMethods As Long, ByVal IsWindowed As Boolean, sLibrary As String, baImage() As Byte, sText As String) As Boolean
+Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lCallbacks As Long, ByVal lBindings As Long, ByVal lMethods As Long, ByVal IsWindowed As Boolean, sLibrary As String, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
     Dim uResources      As UcsBufferType
 
@@ -448,8 +448,8 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
     WriteResources m_lStart, uResources.Data, uResources.Size
     m_sLibrary = sLibrary
-    If cFunctions.Count > 0 Or lCallbacks > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
-        pvAddNativeSections cFunctions, lCallbacks, lCallbacks + lMethods
+    If cFunctions.Count > 0 Or lCallbacks > 0 Or lBindings > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
+        pvAddNativeSections cFunctions, lCallbacks, lBindings, lCallbacks + lBindings + lMethods
     End If
     m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)
     pvPlaceSections
@@ -900,7 +900,7 @@ Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
 End Function
 
 '--- the data that mdNative expects in a built file, and the code of the callbacks
-Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long, ByVal lCount As Long)
+Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long, ByVal lBindings As Long, ByVal lCount As Long)
     Dim lData           As Long
     Dim lCode           As Long
     Dim lIdx            As Long
@@ -913,6 +913,7 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
     pvUseSection m_lHeadSection
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * 4, cFunctions.Count
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * 4, lCallbacks
+    pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_BINDINGS * 4, lBindings
     If m_lNativeStart <> 0 Then
         pvAddFixup m_lHeadSection, LNG_NATIVE_START * 4, IMAGE_REL_I386_DIR32, m_lNativeStart
     End If
@@ -928,8 +929,9 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
         Exit Sub
     End If
     lEntries = lCount * LNG_ENTRY_SIZE
+    sCode = String$(2 * lEntries, "0")
     For lIdx = 0 To lCount - 1
-        sCode = sCode & GetEntryCode((LNG_NATIVE_HEADER + cFunctions.Count) * 4 + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
+        Mid$(sCode, 2 * lIdx * LNG_ENTRY_SIZE + 1) = GetEntryCode((LNG_NATIVE_HEADER + cFunctions.Count) * 4 + lIdx * LNG_ENTRY_SIZE, lEntries - lIdx * LNG_ENTRY_SIZE)
     Next
     lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode(0))
     pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * 4, IMAGE_REL_I386_DIR32, lCode

@@ -56,7 +56,10 @@ Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
 Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
+Private Const STR_ERR_ADDRESSES         As String = "error: MaxMethodAddresses is '%1' but has to be from 1 to %2"
 Private Const LNG_COMPRESSED_SIZE       As Long = 16384
+Private Const LNG_METHOD_ADDRESSES      As Long = 1024
+Private Const LNG_MAX_ADDRESSES         As Long = 65536
 
 '=========================================================================
 ' Functions
@@ -67,6 +70,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     Dim uPackage        As UcsPackage
     Dim cFunctions      As Collection
     Dim lCallbacks      As Long
+    Dim lBindings       As Long
     Dim sSource         As String
     Dim sExtension      As String
     Dim sStub           As String
@@ -128,7 +132,14 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     pvShortenFiles uPackage.Program
     pvRemoveUnused uPackage.Program
     Set cFunctions = New Collection
-    pvCollectNative uPackage.Program, cFunctions, lCallbacks
+    pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
+    If lBindings > 0 And LenB(oCompiler.frGetSetting("MaxMethodAddresses")) <> 0 Then
+        lBindings = pvGetAddressCount(oCompiler.frGetSetting("MaxMethodAddresses"))
+        If lBindings = 0 Then
+            sText = Replace(Replace(STR_ERR_ADDRESSES, "%1", oCompiler.frGetSetting("MaxMethodAddresses")), "%2", LNG_MAX_ADDRESSES)
+            Exit Function
+        End If
+    End If
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
         If Not uOptions.IsRuntime Then
@@ -159,7 +170,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     If uOptions.IsRuntime Then
         LinkRuntime sLibrary, baImage, sText
     Else
-        LinkProgram baStub, cFunctions, lCallbacks, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
+        LinkProgram baStub, cFunctions, lCallbacks, lBindings, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
     If LenB(sText) <> 0 Then
         sText = Replace(STR_ERR_LINK, "%1", sText)
@@ -345,8 +356,19 @@ Private Sub pvClearNames(uProcedure As UcsProcedure)
     Next
 End Sub
 
-'--- functions of object files get their numbers, and the procedures used with AddressOf are counted
-Private Sub pvCollectNative(uProgram As UcsProgram, cFunctions As Collection, lCallbacks As Long)
+'--- 0 if the text is not such a number
+Private Function pvGetAddressCount(sText As String) As Long
+    If Len(sText) <= Len(CStr(LNG_MAX_ADDRESSES)) And Not sText Like "*[!0-9]*" Then
+        pvGetAddressCount = CLng(sText)
+        If pvGetAddressCount > LNG_MAX_ADDRESSES Then
+            pvGetAddressCount = 0
+        End If
+    End If
+End Function
+
+'--- functions of object files get their numbers, and the procedures used with AddressOf are counted. How many addresses
+'--- methods need is not known, because each object has its own
+Private Sub pvCollectNative(uProgram As UcsProgram, cFunctions As Collection, lCallbacks As Long, lBindings As Long)
     Dim baCallbacks()   As Byte
     Dim lIdx            As Long
     Dim lPos            As Long
@@ -359,6 +381,8 @@ Private Sub pvCollectNative(uProgram As UcsProgram, cFunctions As Collection, lC
                 If .Code(lPos) = ucsOpcProcAddress Then
                     lCallbacks = lCallbacks + 1 - baCallbacks(.Code(lPos + 1))
                     baCallbacks(.Code(lPos + 1)) = 1
+                ElseIf .Code(lPos) = ucsOpcMethodAddress Then
+                    lBindings = LNG_METHOD_ADDRESSES
                 ElseIf .Code(lPos) = ucsOpcCallNative Then
                     .Constants(.Code(lPos + 1)) = pvNumberFunction(CStr(.Constants(.Code(lPos + 1))), cFunctions)
                 End If

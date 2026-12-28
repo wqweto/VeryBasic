@@ -235,6 +235,7 @@ End Function
 
 '--- only a procedure outside of classes has an address, and a Declare is not one of them
 Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Boolean
+    Dim lBase           As Long
     Dim lSymbol         As Long
     Dim lUnit           As Long
     Dim lProcedure      As Long
@@ -244,11 +245,16 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
     If lPath = 0 Then
         Exit Function
     ElseIf g_uTree.Nodes(lPath).Kind = ucsNodMember Then
-        lSymbol = FindSymbol(g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId, g_uTree.Nodes(lPath).FirstChild)
-        If lSymbol = 0 Then
-            Exit Function
-        ElseIf g_aSymbols(lSymbol).Kind = ucsSymUnit Then
-            lUnit = g_aSymbols(lSymbol).Index
+        lBase = g_uTree.Nodes(lPath).FirstChild
+        If g_uTree.Nodes(lBase).Kind = ucsNodName Then
+            lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, lBase)
+            If lSymbol = 0 Then
+                Exit Function
+            ElseIf g_aSymbols(lSymbol).Kind = ucsSymUnit Then
+                lUnit = g_aSymbols(lSymbol).Index
+            End If
+        End If
+        If lUnit <> 0 Then
             lSymbol = FindDeclared(g_uTree.Nodes(lPath).NameId, lUnit, ucsTypNone)
             If lSymbol <> 0 And lUnit <> g_lUnit Then
                 If Not g_aSymbols(lSymbol).IsPublic Then
@@ -256,17 +262,23 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
                 End If
             End If
         Else
-            lSymbol = 0
+            lSymbol = pvBindMethodOwner(lPath, lBase)
+            If lSymbol = 0 Then
+                Exit Function
+            End If
         End If
     Else
         lSymbol = FindSymbol(g_uTree.Nodes(lPath).NameId, lPath)
         If lSymbol = 0 Then
             Exit Function
+        ElseIf g_aSymbols(lSymbol).Owner <> ucsTypNone And g_lMeSymbol = 0 Then
+            ReportError ucsErrOutsideClass, lPath, Param:="Me"
+            Exit Function
         End If
     End If
     If lSymbol <> 0 Then
         NoteName lPath, lSymbol
-        If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone Then
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure And Not g_aSymbols(lSymbol).IsEvent Then
             lProcedure = g_aSymbols(lSymbol).Node
         End If
     End If
@@ -285,7 +297,7 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
         ReportError ucsErrWrongType, lProcedure, Param:=GetTypeText(ucsTypLong)
         Exit Function
     End If
-    g_uTree.Nodes(lNode).Index = g_aSymbols(lSymbol).Index
+    g_uTree.Nodes(lNode).Index = g_uTree.Nodes(lProcedure).Index
     g_uTree.Nodes(lNode).DataType = GetPointerType()
     g_uTree.Nodes(lNode).Symbol = lProcedure
     lParam = g_uTree.Nodes(lProcedure).FirstChild
@@ -297,6 +309,30 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
         lParam = g_uTree.Nodes(lParam).NextNode
     Loop
     pvBindAddress = True
+End Function
+
+'--- the method in AddressOf oItem.Method, 0 after an error. Private ones have addresses only inside their class
+Private Function pvBindMethodOwner(ByVal lPath As Long, ByVal lBase As Long) As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim lSymbol         As Long
+
+    If Not BindExpression(lBase) Then
+        Exit Function
+    End If
+    eType = g_uTree.Nodes(lBase).DataType
+    If GetKind(eType) <> ucsKndClass Then
+        ReportError ucsErrWrongType, lBase, Param:="class"
+        Exit Function
+    End If
+    lSymbol = FindDeclared(g_uTree.Nodes(lPath).NameId, 0, eType)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).IsPublic Or eType = g_eClass Then
+            pvBindMethodOwner = lSymbol
+        End If
+    End If
+    If pvBindMethodOwner = 0 Then
+        ReportError ucsErrNoField, lPath, Param:=GetNodeName(lPath)
+    End If
 End Function
 
 '--- AddressOf among the arguments of a Declare. Its Symbol is the procedure

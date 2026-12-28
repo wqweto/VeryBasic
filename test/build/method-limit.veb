@@ -1,0 +1,33 @@
+Option Explicit
+
+Attribute App.MaxMethodAddresses = 3
+
+Private Class cItem
+    Public Function GetAddress() As LongPtr
+        GetAddress = AddressOf pvRun
+    End Function
+
+    Private Function pvRun(ByVal lValue As Long) As Long
+        pvRun = lValue
+    End Function
+End Class
+
+Sub Main()
+    Dim aItems(1 To 4) As cItem
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    For lIdx = 1 To 4
+        Set aItems(lIdx) = New cItem
+        Console.WriteLine lIdx & " " & (aItems(lIdx).GetAddress() <> 0)
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+    If aItems(1) Is Nothing Then
+        Exit Sub
+    End If
+    '--- the address of the first one is free after its end
+    Set aItems(1) = Nothing
+    Resume
+End Sub

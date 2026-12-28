@@ -255,11 +255,18 @@ qsort aData(0), 1000, 4, AddressOf CompareLongs
 
 - Without `CDecl` both are `stdcall`, as in VB6. x64 has only one convention, so there `CDecl` is accepted and has no effect.
 - `PtrSafe` is accepted and has no effect, so VBA declares can be used unchanged. `PtrSafe`, `Ansi`, `CDecl`, `Lib` and `Alias` are ordinary names everywhere else.
-- `CDecl` is allowed on any `Sub` or `Function` in a module, but not in a class, where COM requires `stdcall`. Calls from VeryBasic code are not affected by it.
+- `CDecl` is allowed on any `Sub` or `Function` in a module, and on `Private` and `Friend` ones in a class. `Public` methods can be called by other programs, for which COM requires `stdcall`. Calls from VeryBasic code are not affected by it.
 - A `CDecl` declare can end in `ParamArray Args() As Variant` for C functions such as `printf`. Values are passed as C expects them: `Byte`, `Integer` and `Boolean` as `Long`, `Single` as `Double`, strings as a pointer to their text.
 - A `cdecl` function declared without `CDecl` gives error 49 (Bad DLL calling convention). The opposite mistake does no harm.
 - Outside code that gets a callback with the wrong convention usually crashes, and this cannot be caught at run time. `veb check` therefore warns when `AddressOf` is passed directly to a declare with the other convention.
 - If a DLL does not have the function but has a decorated one, such as `_add@8`, the error message names it.
+
+**Methods as callbacks.** `AddressOf Me.WndProc`, `AddressOf WndProc` inside the class and `AddressOf oItem.WndProc` give the address of a method for this one object, so a window procedure or a timer needs no table of objects:
+
+- The same object and method always have the same address, also in `Class_Terminate`, where the callback is usually removed.
+- The address does not keep the object. After its end calls of the address return 0. It is given to another object as late as possible, but such calls are still a mistake of the program.
+- The variable has to be of a class of the program. `Private` methods have addresses only inside their class.
+- A built file has a fixed number of these addresses, 1024 for all objects that exist at the same time, because it never creates code. `Attribute App.MaxMethodAddresses = 5000` changes it, up to 65536. When there are no more, `AddressOf` gives error 7. A program without `AddressOf` for methods has none of them. `veb run` and the debugger have no limit.
 
 Parameters and results of callbacks:
 
@@ -424,7 +431,7 @@ It does only what is needed to join OBJ files with a ready-made stub, not what a
 
 VB6 output suits this. The EXE files examined have a fixed load address and no relocation table, and both EXE and DLL files have room for more section headers.
 
-**Built files never create code at run time.** The machine code stubs for `AddressOf`, `Implements`, events and DLL classes are known when building, so the linker writes them as normal code too. Code created in memory is one of the things antivirus programs look for. Only `veb run` and `veb debug` create stubs at run time, because live editing needs new ones.
+**Built files never create code at run time.** The machine code stubs for `AddressOf`, `Implements`, events and DLL classes are known when building, so the linker writes them as normal code too. For methods it writes a fixed number of them, and which object and method each one calls is data. Code created in memory is one of the things antivirus programs look for. Only `veb run` and `veb debug` create stubs at run time, because live editing needs new ones.
 
 ## 6. Debugger
 

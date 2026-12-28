@@ -38,7 +38,7 @@
 - Variants - `src/Core/mdVariants.bas`; UDT values and their release - `src/Core/mdMemory.bas`; arrays - `src/Core/mdArrays.bas`; objects of program classes, their COM interface - `src/Core/mdObjects.bas`
 - files opened by number, `Print #`, `Input #`, `Get` and `Put` - `src/Core/mdFileNumbers.bas`; parsing them - `mdParser.pvParseFileStatement`, calls behind them - `File:` names in `build/builtins.txt`
 - late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`
-- `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`; the procedure a callback runs - `mdVm.HandleCallback`
+- `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`, for methods of objects `GetMethodAddress`; the procedure a callback runs - `mdVm.HandleCallback`; code of the addresses in built files - `mdLinker.pvAddNativeSections`
 - type libraries (`Import Library`) - `src/Core/mdTypeLibs.bas`, `ImportTypeLibrary`, `FindLibraryMember`; their members in expressions - `mdBinder.pvBindLibraryMember`
 - events: connections and sinks for COM objects - `src/Core/mdEvents.bas`; calling the handlers - `mdVm.pvCallEvent`, `HandleEvent`; matching handlers to events - `cCompiler.pvConnectEvents`
 - linker for `.obj` files - `src/Core/mdLinker.bas`, `LinkObjectFiles`, and for built files, `LinkProgram`; test objects - `test/lang/obj`, `make-obj.cmd`; stack helper for TCC - `STR_TCC_STACK_CODE`

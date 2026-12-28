@@ -1,0 +1,4 @@
+args: run method-limit-bad.veb
+exit: 1
+--- error
+error: MaxMethodAddresses is '70000' but has to be from 1 to 65536

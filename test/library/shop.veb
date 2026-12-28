@@ -102,9 +102,13 @@ Class cBasket
         Dim aCopy() As Long
 
         aCopy = aNumbers
-        SortNumbers aCopy(0), UBound(aCopy) + 1, 4, AddressOf pvCompare
+        SortNumbers aCopy(0), UBound(aCopy) + 1, 4, AddressOf pvCompareNumbers
         aNumbers(0) = -1
         Sort = aCopy
+    End Function
+
+    Private Function pvCompareNumbers CDecl(ByVal lLeft As Long, ByVal lRight As Long) As Long
+        pvCompareNumbers = pvCompare(lLeft, lRight)
     End Function
 
     Public Function Sum(ParamArray aValues() As Variant) As Double

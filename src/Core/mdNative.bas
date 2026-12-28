@@ -62,6 +62,8 @@ Private Const LNG_PAGE_SIZE             As Long = 4096
 '--- entry points in a page of code, and the size of each one and of its data
 Private Const LNG_PAGE_ENTRIES          As Long = 128
 Private Const LNG_SIMPLE_ARGUMENTS      As Long = 16
+Public Const LNG_FIRST_BINDING          As Long = &H40000000
+Private Const LNG_WAITING_BINDINGS      As Long = 1024
 Public Const LNG_ENTRY_SIZE             As Long = 16
 '--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
 '--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
@@ -75,7 +77,8 @@ Public Const LNG_NATIVE_CALLBACKS       As Long = 5
 Public Const LNG_NATIVE_STARTED         As Long = 6
 Public Const LNG_NATIVE_START           As Long = 7
 Public Const LNG_NATIVE_HANDLERS        As Long = 8
-Public Const LNG_NATIVE_HEADER          As Long = 12
+Public Const LNG_NATIVE_BINDINGS        As Long = 12
+Public Const LNG_NATIVE_HEADER          As Long = 13
 Private Const STR_PAD                   As String = "00000000"
 
 '--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
@@ -91,6 +94,13 @@ Private Type UcsNativeType
     Address             As LongPtr
 End Type
 
+Private Type UcsBindingType
+    Object              As LongPtr
+    Procedure           As Long
+    Entry               As Long
+    NextBinding         As Long
+End Type
+
 Public g_eCallbackError             As UcsErrorEnum
 
 Private m_aNatives()                As UcsNativeType
@@ -101,6 +111,12 @@ Private m_lpSimpleKinds             As LongPtr
 '--- both are sections of the file
 Private m_aCallbacks()              As Long
 Private m_lCallbacks                As Long
+Private m_aBindings()               As UcsBindingType
+Private m_lBindings                 As Long
+Private m_lFirstWaiting             As Long
+Private m_lLastWaiting              As Long
+Private m_lWaiting                  As Long
+Private m_cBoundObjects             As Collection
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
 Private m_lNative                   As Long
@@ -124,6 +140,12 @@ Public Sub InitNative(ByVal lpEntry As LongPtr)
     ReDim m_aNatives(1 To 16) As UcsNativeType
     m_lCallbacks = 0
     ReDim m_aCallbacks(0 To LNG_PAGE_ENTRIES - 1) As Long
+    m_lBindings = 0
+    m_lFirstWaiting = 0
+    m_lLastWaiting = 0
+    m_lWaiting = 0
+    ReDim m_aBindings(1 To LNG_PAGE_ENTRIES) As UcsBindingType
+    Set m_cBoundObjects = New Collection
     Set m_cPages = New Collection
     m_lpEntry = lpEntry
     g_eCallbackError = ucsErrNone
@@ -142,9 +164,11 @@ Public Sub TerminateNative()
         Call VirtualFree(vElem, 0, MEM_RELEASE)
     Next
     Set m_cPages = Nothing
+    Set m_cBoundObjects = Nothing
     m_lNative = 0
     Erase m_aNatives
     Erase m_aCallbacks
+    Erase m_aBindings
 End Sub
 
 '--- the letter in the description of a call, by the type of the parameter
@@ -653,7 +677,6 @@ End Sub
 '--- removes from the stack
 Public Function GetCallbackAddress(ByVal lProcedure As Long, ByVal lArgSize As Long, ByVal bReal As Boolean) As LongPtr
     Dim lIdx            As Long
-    Dim lpData          As LongPtr
 
     For lIdx = 0 To m_lCallbacks - 1
         If m_aCallbacks(lIdx) = lProcedure Then
@@ -661,22 +684,123 @@ Public Function GetCallbackAddress(ByVal lProcedure As Long, ByVal lArgSize As L
         End If
     Next
     If lIdx = m_lCallbacks Then
-#If STUB = 0 Then
-        If lIdx Mod LNG_PAGE_ENTRIES = 0 Then
-            pvAddPage
-        End If
-#End If
-        If lIdx > UBound(m_aCallbacks) Then
-            ReDim Preserve m_aCallbacks(0 To lIdx + LNG_PAGE_ENTRIES - 1) As Long
-        End If
-        m_lCallbacks = m_lCallbacks + 1
-        m_aCallbacks(lIdx) = lProcedure
-        lpData = pvGetEntryData(lIdx)
-        g_uMem.Longs(lpData \ 4) = lProcedure
-        g_uMem.Longs(lpData \ 4 + 1) = lArgSize
-        g_uMem.Longs(lpData \ 4 + 2) = Abs(bReal)
+        lIdx = pvAddEntry(lProcedure)
+        pvFillEntry lIdx, lProcedure, lArgSize, bReal
     End If
     GetCallbackAddress = pvGetEntryCode(lIdx)
+End Function
+
+Private Function pvAddEntry(ByVal lNumber As Long) As Long
+#If STUB = 0 Then
+    If m_lCallbacks Mod LNG_PAGE_ENTRIES = 0 Then
+        pvAddPage
+    End If
+#End If
+    If m_lCallbacks > UBound(m_aCallbacks) Then
+        ReDim Preserve m_aCallbacks(0 To 2 * m_lCallbacks) As Long
+    End If
+    m_aCallbacks(m_lCallbacks) = lNumber
+    pvAddEntry = m_lCallbacks
+    m_lCallbacks = m_lCallbacks + 1
+End Function
+
+Private Sub pvFillEntry(ByVal lEntry As Long, ByVal lNumber As Long, ByVal lArgSize As Long, ByVal bReal As Boolean)
+    Dim lpData          As LongPtr
+
+    lpData = pvGetEntryData(lEntry)
+    g_uMem.Longs(lpData \ 4) = lNumber
+    g_uMem.Longs(lpData \ 4 + 1) = lArgSize
+    g_uMem.Longs(lpData \ 4 + 2) = Abs(bReal)
+End Sub
+
+'--- the same address each time for the same object and method, 0 when a built file has no more of them. The bindings of
+'--- an object are a list, the number in the data of an entry leads to its binding
+Public Function GetMethodAddress(ByVal lpObject As LongPtr, ByVal lProcedure As Long, ByVal lArgSize As Long, ByVal bReal As Boolean) As LongPtr
+    Dim lFirst          As Long
+    Dim lIdx            As Long
+
+    If IsBoundObject(lpObject) Then
+        lFirst = m_cBoundObjects.Item("#" & lpObject)
+    End If
+    lIdx = lFirst
+    Do While lIdx <> 0
+        If m_aBindings(lIdx).Procedure = lProcedure Then
+            GetMethodAddress = pvGetEntryCode(m_aBindings(lIdx).Entry)
+            Exit Function
+        End If
+        lIdx = m_aBindings(lIdx).NextBinding
+    Loop
+    lIdx = pvTakeBinding()
+    If lIdx = 0 Then
+        Exit Function
+    End If
+    m_aBindings(lIdx).Object = lpObject
+    m_aBindings(lIdx).Procedure = lProcedure
+    If lFirst <> 0 Then
+        m_aBindings(lIdx).NextBinding = m_aBindings(lFirst).NextBinding
+        m_aBindings(lFirst).NextBinding = lIdx
+    Else
+        m_aBindings(lIdx).NextBinding = 0
+        m_cBoundObjects.Add lIdx, "#" & lpObject
+        MarkBoundObject lpObject
+    End If
+    pvFillEntry m_aBindings(lIdx).Entry, LNG_FIRST_BINDING + lIdx, lArgSize, bReal
+    GetMethodAddress = pvGetEntryCode(m_aBindings(lIdx).Entry)
+End Function
+
+'--- outside code can still call the address of an object that has ended, so it is used again as late as possible
+Private Function pvTakeBinding() As Long
+    Dim bAdd            As Boolean
+
+#If STUB Then
+    bAdd = (m_lBindings < g_uMem.Longs(m_lNative + LNG_NATIVE_BINDINGS))
+#Else
+    bAdd = True
+#End If
+    If bAdd And m_lWaiting <= LNG_WAITING_BINDINGS Then
+        m_lBindings = m_lBindings + 1
+        If m_lBindings > UBound(m_aBindings) Then
+            ReDim Preserve m_aBindings(1 To 2 * m_lBindings) As UcsBindingType
+        End If
+#If STUB Then
+        m_aBindings(m_lBindings).Entry = g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + m_lBindings - 1
+#Else
+        m_aBindings(m_lBindings).Entry = pvAddEntry(LNG_FIRST_BINDING + m_lBindings)
+#End If
+        pvTakeBinding = m_lBindings
+    ElseIf m_lWaiting > 0 Then
+        pvTakeBinding = m_lFirstWaiting
+        m_lFirstWaiting = m_aBindings(m_lFirstWaiting).NextBinding
+        m_lWaiting = m_lWaiting - 1
+    End If
+End Function
+
+'--- the object has ended, calls of its addresses return 0 from now on
+Public Sub ReleaseMethodAddresses(ByVal lpObject As LongPtr)
+    Dim lIdx            As Long
+    Dim lNext           As Long
+
+    lNext = m_cBoundObjects.Item("#" & lpObject)
+    m_cBoundObjects.Remove "#" & lpObject
+    Do While lNext <> 0
+        lIdx = lNext
+        lNext = m_aBindings(lIdx).NextBinding
+        m_aBindings(lIdx).Object = 0
+        m_aBindings(lIdx).NextBinding = 0
+        If m_lWaiting = 0 Then
+            m_lFirstWaiting = lIdx
+        Else
+            m_aBindings(m_lLastWaiting).NextBinding = lIdx
+        End If
+        m_lLastWaiting = lIdx
+        m_lWaiting = m_lWaiting + 1
+    Loop
+End Sub
+
+'--- the procedure of an address that was called. lpObject is 0 when it has ended
+Public Function GetBoundMethod(ByVal lNumber As Long, lpObject As LongPtr) As Long
+    lpObject = m_aBindings(lNumber - LNG_FIRST_BINDING).Object
+    GetBoundMethod = m_aBindings(lNumber - LNG_FIRST_BINDING).Procedure
 End Function
 
 Private Sub pvInitHeader()
@@ -761,14 +885,18 @@ End Sub
 
 '--- the methods of shared classes are callbacks with negative numbers, after those of the program
 Public Function AddMethodEntry(ByVal lSlot As Long) As LongPtr
-    g_uMem.Longs(pvGetEntryData(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot) \ 4) = -1 - lSlot
-    AddMethodEntry = pvGetEntryCode(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot)
+    g_uMem.Longs(pvGetEntryData(pvGetSharedEntry(lSlot)) \ 4) = -1 - lSlot
+    AddMethodEntry = pvGetEntryCode(pvGetSharedEntry(lSlot))
 End Function
 
 '--- classes use the same entries for methods with different arguments, so this is set before each return
 Public Sub SetMethodSize(ByVal lSlot As Long, ByVal lArgSize As Long)
-    g_uMem.Longs(pvGetEntryData(g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + lSlot) \ 4 + 1) = lArgSize
+    g_uMem.Longs(pvGetEntryData(pvGetSharedEntry(lSlot)) \ 4 + 1) = lArgSize
 End Sub
+
+Private Function pvGetSharedEntry(ByVal lSlot As Long) As Long
+    pvGetSharedEntry = g_uMem.Longs(m_lNative + LNG_NATIVE_CALLBACKS) + g_uMem.Longs(m_lNative + LNG_NATIVE_BINDINGS) + lSlot
+End Function
 #End If
 #Else
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr

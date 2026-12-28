@@ -1,0 +1,12 @@
+Attribute App.MaxMethodAddresses = 70000
+
+Private Class cItem
+    Public Sub Run()
+    End Sub
+End Class
+
+Sub Main()
+    Dim oItem As New cItem
+
+    Console.WriteLine AddressOf oItem.Run
+End Sub

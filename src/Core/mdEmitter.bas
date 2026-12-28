@@ -327,7 +327,7 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
         EmitExpression lLeft, ucsTypObj
         Emit ucsOpcTypeOf, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
     Case ucsNodAddressOf
-        Emit ucsOpcProcAddress, g_uTree.Nodes(lNode).Index, 1
+        pvEmitProcedureAddress lNode, lLeft
     Case ucsNodOmitted
         Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
         eType = ucsTypVar
@@ -475,6 +475,21 @@ Public Sub EmitOperator(ByVal eOperator As UcsOperatorEnum, ByVal eCalc As UcsDa
     Case ucsOprImp
         Emit ucsOpcImpBool + eCalc, , -1
     End Select
+End Sub
+
+Private Sub pvEmitProcedureAddress(ByVal lNode As Long, ByVal lPath As Long)
+    Dim lBase           As Long
+
+    If g_aSymbols(g_uTree.Nodes(g_uTree.Nodes(lNode).Symbol).Symbol).Owner = ucsTypNone Then
+        Emit ucsOpcProcAddress, g_uTree.Nodes(lNode).Index, 1
+        Exit Sub
+    ElseIf g_uTree.Nodes(lPath).Kind = ucsNodMember Then
+        lBase = g_uTree.Nodes(lPath).FirstChild
+        EmitExpression lBase, g_uTree.Nodes(lBase).DataType
+    Else
+        Emit ucsOpcLoadLocalObj, 0, 1
+    End If
+    Emit ucsOpcMethodAddress, g_uTree.Nodes(lNode).Index
 End Sub
 
 Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum)

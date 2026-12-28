@@ -1,0 +1,163 @@
+' AddressOf with a method: outside code calls it for its own object
+Option Explicit
+
+Private Declare Sub qsort CDecl Lib "msvcrt" (Base As Any, ByVal Count As Long, ByVal Size As Long, ByVal Compare As LongPtr)
+Private Declare Function EnumResourceNames Lib "kernel32" Alias "EnumResourceNamesW" (ByVal hModule As LongPtr, ByVal lpType As LongPtr, ByVal lpEnumFunc As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpModuleName As LongPtr) As LongPtr
+
+Private Class IHandler
+    Public Function Handle(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+    End Function
+End Class
+
+Private Class cSorter
+    Public Descending As Boolean
+    Public Count As Long
+
+    Public Sub Sort(aItems() As Long)
+        qsort aItems(LBound(aItems)), UBound(aItems) - LBound(aItems) + 1, 4, AddressOf pvCompare
+    End Sub
+
+    Public Function GetOwnAddress() As LongPtr
+        GetOwnAddress = AddressOf pvCount
+    End Function
+
+    Private Function pvCount(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+        Count = Count + 1
+    End Function
+
+    Private Function pvCompare CDecl(lLeft As Long, lRight As Long) As Long
+        Count = Count + 1
+        pvCompare = IIf(Descending, Sgn(lRight - lLeft), Sgn(lLeft - lRight))
+    End Function
+End Class
+
+Private Class cWindow
+    Public Name As String
+    Public EndsInside As Boolean
+
+    Public Function Handle(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+        If EndsInside Then
+            Set g_oWindow = Nothing
+            Console.WriteLine Name & " is still here"
+        End If
+        Handle = lMsg + wParam * 10 + lParam * 100
+    End Function
+
+    Public Function GetAddress() As LongPtr
+        GetAddress = AddressOf Me.Handle
+    End Function
+
+    Friend Function frGetReal(ByVal dblValue As Double, ByVal nValue As Integer) As Double
+        frGetReal = dblValue + nValue
+    End Function
+
+    Private Sub Class_Terminate()
+        Console.WriteLine Name & " ends, " & CallWindowProc(AddressOf Me.Handle, 0, 1, 0, 0)
+    End Sub
+End Class
+
+Private Class cOther
+    Implements IHandler
+
+    Private Function IHandler_Handle(ByVal hWnd As LongPtr, ByVal lMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+        IHandler_Handle = -lMsg
+    End Function
+End Class
+
+Private g_oWindow As cWindow
+
+Sub Main()
+    On Error GoTo EH
+    TestSort
+    TestWindows
+    TestInterface
+    TestManyObjects
+    TestErrors
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub
+
+Private Sub TestSort()
+    Dim oUp As cSorter
+    Dim oDown As cSorter
+    Dim aItems() As Long
+
+    Set oUp = New cSorter
+    Set oDown = New cSorter
+    oDown.Descending = True
+    aItems = Array(5, 1, 4, 2, 3)
+    oUp.Sort aItems
+    Console.WriteLine aItems(0) & aItems(1) & aItems(2) & aItems(3) & aItems(4) & " " & (oUp.Count > 0)
+    oDown.Sort aItems
+    Console.WriteLine aItems(0) & aItems(1) & aItems(2) & aItems(3) & aItems(4) & " " & (oDown.Count > 0)
+End Sub
+
+Private Sub TestWindows()
+    Dim oFirst As cWindow
+    Dim oSecond As cWindow
+    Dim lpFirst As LongPtr
+    Dim lpInside As LongPtr
+
+    Set oFirst = New cWindow
+    oFirst.Name = "first"
+    Set oSecond = New cWindow
+    oSecond.Name = "second"
+    lpFirst = AddressOf oFirst.Handle
+    Console.WriteLine CallWindowProc(lpFirst, 0, 3, 2, 1)
+    '--- each object has its own address and keeps it
+    Console.WriteLine (lpFirst = AddressOf oFirst.Handle) & " " & (lpFirst = oFirst.GetAddress()) & " " & (lpFirst = AddressOf oSecond.Handle) & " " & (lpFirst = AddressOf oFirst.frGetReal)
+    With oSecond
+        Console.WriteLine CallWindowProc(AddressOf .Handle, 0, 4, 0, 0)
+    End With
+    '--- the address does not keep the object, and calls that come late do nothing
+    Set oFirst = Nothing
+    Console.WriteLine CallWindowProc(lpFirst, 0, 3, 2, 1)
+    Set g_oWindow = New cWindow
+    g_oWindow.Name = "inside"
+    g_oWindow.EndsInside = True
+    lpInside = AddressOf g_oWindow.Handle
+    Console.WriteLine CallWindowProc(lpInside, 0, 5, 0, 0)
+    Console.WriteLine CallWindowProc(lpInside, 0, 5, 0, 0)
+End Sub
+
+Private Sub TestInterface()
+    Dim oHandler As IHandler
+
+    Set oHandler = New cOther
+    Console.WriteLine CallWindowProc(AddressOf oHandler.Handle, 0, 7, 0, 0)
+End Sub
+
+Private Sub TestManyObjects()
+    Dim aItems(1 To 1000) As cSorter
+    Dim aAddresses(1 To 1000) As LongPtr
+    Dim lRound As Long
+    Dim lIdx As Long
+
+    '--- more objects than there are addresses, but not at the same time
+    For lRound = 1 To 5
+        For lIdx = 1 To 1000
+            Set aItems(lIdx) = New cSorter
+            aAddresses(lIdx) = aItems(lIdx).GetOwnAddress()
+        Next
+        For lIdx = 1 To 1000
+            Call CallWindowProc(aAddresses(lIdx), 0, 0, 0, 0)
+        Next
+        For lIdx = 1 To 1000
+            If aItems(lIdx).Count <> 1 Then
+                Console.WriteLine "Wrong object " & lIdx
+            End If
+        Next
+    Next
+    Console.WriteLine "done"
+End Sub
+
+Private Sub TestErrors()
+    Dim oNothing As cWindow
+
+    On Error Resume Next
+    Console.WriteLine AddressOf oNothing.Handle
+    Console.WriteLine Err.Number & ": " & Err.Description
+End Sub

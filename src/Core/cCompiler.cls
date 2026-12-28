@@ -29,7 +29,7 @@ DefObj A-Z
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_AUTO_IMPORTS          As String = "Console App"
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest ProductName ResFile Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
@@ -1723,7 +1723,8 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     g_uProc.File = g_lUnit
     g_uProc.IsLibrary = g_aUnits(g_lUnit).IsLibrary
     g_uProc.IsCDecl = ((g_uTree.Nodes(lNode).Flags And ucsFlgCDecl) <> 0)
-    If g_uProc.IsCDecl And g_eClass <> ucsTypNone Then
+    If g_uProc.IsCDecl And g_eClass <> ucsTypNone And (g_uTree.Nodes(lNode).Flags And (ucsFlgPrivate Or ucsFlgFriend)) = 0 Then
+        '--- other programs call public methods, which COM needs as stdcall
         ReportError ucsErrUnexpected, lNode, Param:="CDecl"
     End If
     If g_uTree.Nodes(lNode).NameId <> 0 Then

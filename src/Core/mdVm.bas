@@ -75,6 +75,7 @@ Private Const LNG_MAX_FRAMES            As Long = 262143
 Private Const LNG_HANDLER_NEXT          As Long = -1
 Private Const LNG_SPARE_SLOTS           As Long = 256
 Private Const STR_BAD_ADDRESS           As String = "<invalid address>"
+Private Const STR_ERR_ADDRESSES         As String = "Too many addresses of methods, Attribute App.MaxMethodAddresses sets their number"
 Private Const LNG_MAX_ITEMS             As Long = 10
 Private Const LNG_MAX_TEXT              As Long = 200
 Private Const LNG_MAX_ARGUMENTS         As Long = 63
@@ -2846,8 +2847,13 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         End If
     Case ucsOpcProcAddress
         lTop = lTop + LNG_SLOT
-        g_uMem.Longs(lTop) = pvGetCallback(lOperand)
+        g_uMem.Longs(lTop) = pvGetCallback(lOperand, 0)
         lPos = lPos + 2
+    Case ucsOpcMethodAddress
+        eError = pvBindMethod(lOperand, lTop)
+        If eError = ucsErrNone Then
+            lPos = lPos + 2
+        End If
     Case ucsOpcErrorValue
         ConvertErrorVariant lTop, lOperand <> 0
         lPos = lPos + 2
@@ -3396,20 +3402,55 @@ Private Function pvGetAddress(ByVal lpAddress As LongPtr) As LongPtr
     pvGetAddress = lpAddress
 End Function
 
-Private Function pvGetCallback(ByVal lProcedure As Long) As LongPtr
+'--- puts the address of a method in the place of the object
+Private Function pvBindMethod(ByVal lProcedure As Long, ByVal lTop As Long) As UcsErrorEnum
+    Dim lpObject        As LongPtr
+    Dim lpAddress       As LongPtr
+
+    lpObject = g_uMem.Longs(lTop)
+    If lpObject = 0 Then
+        pvBindMethod = ucsErrObjectNotSet
+        Exit Function
+    ElseIf IsOwnObject(lpObject) Then
+        lProcedure = FindVirtual(GetObjectType(lpObject), lProcedure)
+    Else
+        lProcedure = 0
+    End If
+    If lProcedure = 0 Then
+        pvBindMethod = ucsErrNoMember
+        Exit Function
+    End If
+    lpAddress = pvGetCallback(lProcedure, lpObject)
+    If lpAddress = 0 Then
+        SetError ucsErrOutOfMemory, g_uErr.Line
+        g_uErr.Description = STR_ERR_ADDRESSES
+        g_uErr.IsRaised = True
+        pvBindMethod = ucsErrOutOfMemory
+        Exit Function
+    End If
+    ReleaseValue ucsTypObj, lTop
+    g_uMem.Longs(lTop) = lpAddress
+End Function
+
+'--- lpObject is 0 for a procedure of a module. The first parameter of a method is its object
+Private Function pvGetCallback(ByVal lProcedure As Long, ByVal lpObject As LongPtr) As LongPtr
     Dim lIdx            As Long
     Dim lSize           As Long
     Dim bReal           As Boolean
 
     With m_aLoaded(lProcedure)
         If Not .IsCDecl Then
-            For lIdx = 0 To .ParamCount - 1
+            For lIdx = Abs(lpObject <> 0) To .ParamCount - 1
                 lSize = lSize + GetArgumentSize(.Locals(lIdx).DataType, .Locals(lIdx).IsByRef)
             Next
         End If
         bReal = (.ResultType = ucsTypSng Or .ResultType = ucsTypDbl Or .ResultType = ucsTypDate)
     End With
-    pvGetCallback = GetCallbackAddress(lProcedure, lSize, bReal)
+    If lpObject <> 0 Then
+        pvGetCallback = GetMethodAddress(lpObject, lProcedure, lSize, bReal)
+    Else
+        pvGetCallback = GetCallbackAddress(lProcedure, lSize, bReal)
+    End If
 End Function
 
 '--- in the stack of the processor
@@ -3425,8 +3466,9 @@ Public Function GetArgumentSize(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
     End If
 End Function
 
-'--- a procedure is called by its address. lpResult has 8 bytes
+'--- a procedure is called by its address. lpResult has 8 bytes, which are 0
 Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr, ByVal lpResult As LongPtr) As Long
+    Dim lpObject        As LongPtr
     Dim uState          As UcsStateType
     Dim lCount          As Long
     Dim lSpare          As Long
@@ -3443,12 +3485,25 @@ Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr
         Exit Function
     End If
 #End If
+    If lProcedure >= LNG_FIRST_BINDING Then
+        lProcedure = GetBoundMethod(lProcedure, lpObject)
+        If lpObject = 0 Then
+            Exit Function
+        ElseIf Not HasReferences(lpObject) Then
+            Exit Function
+        End If
+    End If
     pvSaveState uState
     lCount = m_aLoaded(lProcedure).ParamCount
     lSpare = m_lTop + LNG_SLOT
     m_lTop = m_lTop + lCount * LNG_SLOT
     m_lBase = m_lTop
-    For lIdx = 0 To lCount - 1
+    If lpObject <> 0 Then
+        AddReference lpObject
+        m_lTop = m_lTop + LNG_SLOT
+        g_uMem.Longs(m_lTop) = lpObject
+    End If
+    For lIdx = Abs(lpObject <> 0) To lCount - 1
         eType = m_aLoaded(lProcedure).Locals(lIdx).DataType
         bByRef = m_aLoaded(lProcedure).Locals(lIdx).IsByRef
         m_lTop = m_lTop + LNG_SLOT

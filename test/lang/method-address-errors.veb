@@ -1,0 +1,52 @@
+Option Explicit
+
+Private Class cItem
+    Public Value As Long
+    Public Event Done()
+
+    Public Sub Run()
+    End Sub
+
+    Public Property Get Size() As Long
+    End Property
+
+    Public Function GetAny() As Variant
+    End Function
+
+    Public Sub Show(ByVal sText As String)
+    End Sub
+
+    Public Sub RunShared CDecl()
+    End Sub
+
+    Friend Sub frRun CDecl()
+    End Sub
+
+    Private Sub pvHide CDecl()
+    End Sub
+
+    Public Function GetOther(ByVal oOther As cItem) As LongPtr
+        GetOther = AddressOf oOther.pvHide
+        GetOther = AddressOf Me.pvHide
+        GetOther = AddressOf pvHide
+        GetOther = AddressOf Done
+    End Function
+End Class
+
+Sub Main()
+    Dim oItem As cItem
+    Dim oObject As Object
+    Dim lPtr As LongPtr
+
+    lPtr = AddressOf oItem.Run
+    lPtr = AddressOf oItem.frRun
+    lPtr = AddressOf oItem.Show
+    lPtr = AddressOf oItem.pvHide
+    lPtr = AddressOf oItem.Missing
+    lPtr = AddressOf oItem.Value
+    lPtr = AddressOf oItem.Done
+    lPtr = AddressOf oItem.GetAny
+    lPtr = AddressOf oObject.Run
+    lPtr = AddressOf lPtr.Run
+    lPtr = AddressOf cItem.Run
+End Sub

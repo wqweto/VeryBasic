@@ -60,6 +60,8 @@ End Type
 Public Const LNG_OBJECT_HEADER          As Long = 16
 Private Const LNG_EXTENSION_HEADER      As Long = 8
 Private Const LNG_TERMINATED            As Long = 1
+Private Const LNG_BOUND                 As Long = 2
+Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 
 Private Enum UcsObjectPartEnum
@@ -161,7 +163,7 @@ Public Sub ExtendInstance(ByVal lpObject As LongPtr, ByVal bConvert As Boolean)
     Next
     lLast = lpObject \ 4 + ucsObpExtension
     For lLevel = 1 To lLevels
-        lpExtension = g_uMem.Longs(lLast) And Not LNG_TERMINATED
+        lpExtension = g_uMem.Longs(lLast) And LNG_EXTENSION_MASK
         If lpExtension = 0 Then
             lSize = LNG_EXTENSION_HEADER
             For lIdx = 1 To g_aTypes(eType).FieldCount
@@ -230,7 +232,7 @@ Public Function GetFieldAddress(ByVal lpObject As LongPtr, ByVal eType As UcsDat
         If .Level = 0 Then
             GetFieldAddress = lpObject + LNG_OBJECT_HEADER + .Offset
         Else
-            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And Not LNG_TERMINATED
+            GetFieldAddress = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
             For lIdx = 2 To .Level
                 GetFieldAddress = g_uMem.Longs(GetFieldAddress \ 4)
             Next
@@ -245,11 +247,14 @@ Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     Dim lpExtension     As LongPtr
     Dim lpNext          As LongPtr
 
+    If IsBoundObject(lpObject) Then
+        ReleaseMethodAddresses lpObject
+    End If
     eType = GetObjectType(lpObject)
     For lIdx = 1 To g_aTypes(eType).FieldCount
         ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
     Next
-    lpExtension = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And Not LNG_TERMINATED
+    lpExtension = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
     Do While lpExtension <> 0
         lpNext = g_uMem.Longs(lpExtension \ 4)
         FreeMemory lpExtension
@@ -264,6 +269,20 @@ Public Function IsOwnObject(ByVal lpObject As LongPtr) As Boolean
         IsOwnObject = (g_uMem.Longs(lpObject \ 4) = m_lpMethods)
     End If
 End Function
+
+'--- False while it waits for its end
+Public Function HasReferences(ByVal lpObject As LongPtr) As Boolean
+    HasReferences = (g_uMem.Longs(lpObject \ 4 + ucsObpReferences) > 0)
+End Function
+
+'--- True if AddressOf has given addresses of its methods, see mdNative.GetMethodAddress
+Public Function IsBoundObject(ByVal lpObject As LongPtr) As Boolean
+    IsBoundObject = (g_uMem.Longs(lpObject \ 4 + ucsObpExtension) And LNG_BOUND) <> 0
+End Function
+
+Public Sub MarkBoundObject(ByVal lpObject As LongPtr)
+    g_uMem.Longs(lpObject \ 4 + ucsObpExtension) = g_uMem.Longs(lpObject \ 4 + ucsObpExtension) Or LNG_BOUND
+End Sub
 
 Public Function GetObjectType(ByVal lpObject As LongPtr) As UcsDataTypeEnum
     GetObjectType = g_uMem.Longs(lpObject \ 4 + ucsObpType)
