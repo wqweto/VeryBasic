@@ -22,6 +22,7 @@ Public Type UcsEditedType
     NewFirst            As Long
     NewLast             As Long
     HeaderLines         As Long
+    IsSame              As Boolean
 End Type
 
 '=========================================================================
@@ -185,8 +186,8 @@ End Function
 
 '--- procedures
 
-'--- adds those that are not the same in both texts. False if anything outside of their bodies is different
-Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As String, aChanges() As UcsEditedType, lCount As Long) As Boolean
+'--- adds those that are not the same in both texts, or all of them. False if anything outside of their bodies is different
+Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As String, aChanges() As UcsEditedType, lCount As Long, Optional ByVal ListAll As Boolean) As Boolean
     Dim lOld            As Long
     Dim lNew            As Long
     Dim uChange         As UcsEditedType
@@ -207,10 +208,13 @@ Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As Stri
             If uChange.OldLast = 0 Or uChange.NewLast = 0 Then
                 Exit Function
             End If
-            If Not pvIsSameRange(aOld, uChange.OldFirst, uChange.OldLast, aNew, uChange.NewFirst, uChange.NewLast) Then
+            uChange.IsSame = pvIsSameRange(aOld, uChange.OldFirst, uChange.OldLast, aNew, uChange.NewFirst, uChange.NewLast)
+            If Not uChange.IsSame Then
                 If Not pvIsSameHeader(aOld, aNew, uChange) Then
                     Exit Function
                 End If
+            End If
+            If Not uChange.IsSame Or ListAll Then
                 lCount = lCount + 1
                 If lCount > UBound(aChanges) Then
                     ReDim Preserve aChanges(1 To 2 * lCount) As UcsEditedType
@@ -225,6 +229,28 @@ Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As Stri
     Loop
     AddChanges = (lOld > UBound(aOld) And lNew > UBound(aNew))
 End Function
+
+'--- as MapLines, but after AddChanges it is known where each procedure is
+Public Sub MapChanges(aOld() As String, aNew() As String, aChanges() As UcsEditedType, ByVal lCount As Long, aWeights() As Long, aMap() As Long)
+    Dim lOld            As Long
+    Dim lMoved          As Long
+    Dim lIdx            As Long
+
+    ReDim aMap(0 To UBound(aOld)) As Long
+    lOld = 1
+    For lIdx = 1 To lCount
+        For lOld = lOld To aChanges(lIdx).OldFirst - 1
+            aMap(lOld) = lOld + lMoved
+        Next
+        MapLines aOld, aChanges(lIdx).OldFirst, aChanges(lIdx).OldLast, aNew, aChanges(lIdx).NewFirst, aChanges(lIdx).NewLast, aWeights, aMap
+        aMap(aChanges(lIdx).OldLast) = aChanges(lIdx).NewLast
+        lOld = aChanges(lIdx).OldLast + 1
+        lMoved = aChanges(lIdx).NewLast - aChanges(lIdx).OldLast
+    Next
+    For lOld = lOld To UBound(aOld)
+        aMap(lOld) = lOld + lMoved
+    Next
+End Sub
 
 Private Function pvIsSameRange(aOld() As String, ByVal lOldFirst As Long, ByVal lOldLast As Long, aNew() As String, ByVal lNewFirst As Long, ByVal lNewLast As Long) As Boolean
     Dim lIdx            As Long

@@ -446,7 +446,7 @@ Private Sub pvKeepFile(sFile As String)
     dblTimer = Timer
     Set m_oCompiler = New cCompiler
     pvAddTexts m_oCompiler
-    m_oCompiler.CompileFile sFile, KeepState:=True
+    m_oCompiler.CompileFile sFile, Debugging:=True, KeepState:=True
     m_sCompiled = sFile
     m_lDuration = Abs(Timer - dblTimer) * 1000
 End Sub
@@ -872,6 +872,7 @@ End Sub
 '--- it stops at the first statement and has no breakpoints yet
 Private Sub pvStartProgram()
     Dim oOld            As cDebugSession
+    Dim oCompiler       As cCompiler
     Dim sText           As String
     Dim lIdx            As Long
     Dim lLine           As Long
@@ -891,7 +892,15 @@ Private Sub pvStartProgram()
     g_sCommand = m_aFields(2)
     Set oOld = m_oSession
     pvEndSession
+    Set oCompiler = pvGetCompiler()
     Set m_oSession = New cDebugSession
+    If Not oCompiler Is Nothing Then
+        oCompiler.frClearTexts
+        pvAddTexts oCompiler
+        If oCompiler.frIsCurrent(m_sFile) Then
+            m_oSession.frUseCompiler oCompiler
+        End If
+    End If
     m_sDebugged = m_sFile
     m_oSession.PausesByKey = False
     For lIdx = 1 To m_lTexts

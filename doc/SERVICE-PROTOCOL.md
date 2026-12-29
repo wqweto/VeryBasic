@@ -57,7 +57,7 @@ A **place** is a file, a line, a column and optionally the text of the file, if 
 
 For a line of the Immediate pane the file is empty, the line is the depth of the call and the text is only this line. It can start with `?` or `Print`. Without a program that is debugged the names are those of the file where it starts.
 
-After `open`, `text` or `check` the compiled program stays in memory. A change inside of procedures compiles only them, for the names and for the errors. When something else has changed and the program takes long to compile, the answer to `text` comes after some time without commands, at most 3 seconds and the time for compiling. Until then the names are those of the last program that was compiled.
+After `open`, `text` or `check` the compiled program stays in memory. A change inside of procedures compiles only them, for the names, for the errors and for a program that is debugged. `start` uses the program that is there, if nothing else has changed. When something else has changed and the program takes long to compile, the answer to `text` comes after some time without commands, at most 3 seconds and the time for compiling. Until then the names are those of the last program that was compiled.
 
 ## Events
 

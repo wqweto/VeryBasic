@@ -97,6 +97,10 @@ Private m_cSettings                 As Collection
 Private m_bKeepState                As Boolean
 Private m_lState                    As Long
 Private m_lEvaluator                As Long
+'--- the last procedure that was compiled again, and False if it has other static variables than before
+Private m_uCompiled                 As UcsProcedure
+Private m_bSameStatics              As Boolean
+Private m_bReuseStatics             As Boolean
 
 '=========================================================================
 ' Methods
@@ -195,6 +199,9 @@ Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataT
     frCompileEvaluator = (uProcedure.CodeSize > 0 And g_uDiags.Count = lDiags)
     g_uDiags.Count = lDiags
     g_uWarnings.Count = lWarnings
+    If m_lEvaluator <> 0 Then
+        g_uOutput.Procedures(m_lEvaluator) = uEmpty
+    End If
 End Function
 
 '--- compiles a text with one procedure, as a part of this file and class of the kept program. The program does not
@@ -257,10 +264,16 @@ Private Function pvCompileAgain(ByVal lUnit As Long, ByVal eClass As UcsDataType
     g_lUnits = lUnits
     ReDim Preserve m_aUnitTexts(1 To lUnits) As String
     If Not bEvaluator Then
-        '--- static variables, which are there already
-        g_uOutput.GlobalCount = lGlobals
+        '--- new static variables, and objects of type libraries that need a variable
+        If g_uOutput.GlobalCount <> lGlobals Then
+            g_uOutput.GlobalCount = lGlobals
+            m_bSameStatics = False
+        End If
         If eClass <> ucsTypNone Then
-            g_uOutput.Types(eClass).FieldCount = lFields
+            If g_uOutput.Types(eClass).FieldCount <> lFields Then
+                g_uOutput.Types(eClass).FieldCount = lFields
+                m_bSameStatics = False
+            End If
         End If
     End If
     If GetUsedMethod(lMethod) = 0 Then
@@ -291,6 +304,9 @@ End Function
 '--- takes the place of the one with its name in the program, if there is such a one. Its code goes to m_lEvaluator
 Private Sub pvCompileChanged(ByVal lNode As Long)
     Dim lSymbol         As Long
+    Dim lStatics        As Long
+    Dim lIdx            As Long
+    Dim lCount          As Long
     Dim uEmpty          As UcsProcedure
 
     lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
@@ -307,15 +323,72 @@ Private Sub pvCompileChanged(ByVal lNode As Long)
     g_uTree.Nodes(lNode).Symbol = lSymbol
     pvResolveSignature lNode
     g_bModuleScope = False
+    lStatics = g_lSymbols
+    m_bReuseStatics = True
     pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0
+    m_bReuseStatics = False
     g_bModuleScope = True
+    '--- the symbols of constants are there only once more
+    For lIdx = lStatics + 1 To g_lSymbols
+        If g_aSymbols(lIdx).Kind <> ucsSymConstant Then
+            lCount = lCount + 1
+        End If
+    Next
+    m_bSameStatics = (lCount = pvCountStatics(pvGetProcedureName(lNode) & "."))
     RemoveLocals g_lSymbols + 1
     pvCompileProcedure lNode, 0
+    m_uCompiled = g_uOutput.Procedures(m_lEvaluator)
     '--- nothing can call it
-    uEmpty.Name = STR_STATEMENT
-    uEmpty.File = 1
     g_uOutput.Procedures(m_lEvaluator) = uEmpty
 End Sub
+
+'--- the number of the static variable that the program already has, or a new one
+Private Function pvAddStatic(ByVal lNode As Long, sName As String, ByVal eType As UcsDataTypeEnum) As Long
+    Dim lIdx            As Long
+
+    If m_bReuseStatics And g_eClass = ucsTypNone Then
+        For lIdx = 0 To g_uOutput.GlobalCount - 1
+            With g_uOutput.Globals(lIdx)
+                If .File = g_lUnit And .DataType = eType And StrComp(.Name, sName, vbTextCompare) = 0 Then
+                    pvAddStatic = lIdx
+                    Exit Function
+                End If
+            End With
+        Next
+    ElseIf m_bReuseStatics Then
+        For lIdx = 1 To g_uOutput.Types(g_eClass).FieldCount
+            With g_uOutput.Types(g_eClass).Fields(lIdx)
+                If .DataType = eType And .IsNew = pvIsNew(lNode) And StrComp(.Name, sName, vbTextCompare) = 0 Then
+                    pvAddStatic = lIdx
+                    Exit Function
+                End If
+            End With
+        Next
+    End If
+    If g_eClass = ucsTypNone Then
+        pvAddStatic = AddProgramVariable(sName, eType)
+    Else
+        pvAddStatic = AddField(g_eClass, 0, sName, eType, False, pvIsNew(lNode))
+    End If
+End Function
+
+Private Function pvCountStatics(sPrefix As String) As Long
+    Dim lIdx            As Long
+
+    If g_eClass = ucsTypNone Then
+        For lIdx = 0 To g_uOutput.GlobalCount - 1
+            If g_uOutput.Globals(lIdx).File = g_lUnit And StrComp(Left$(g_uOutput.Globals(lIdx).Name, Len(sPrefix)), sPrefix, vbTextCompare) = 0 Then
+                pvCountStatics = pvCountStatics + 1
+            End If
+        Next
+    Else
+        For lIdx = 1 To g_uOutput.Types(g_eClass).FieldCount
+            If StrComp(Left$(g_uOutput.Types(g_eClass).Fields(lIdx).Name, Len(sPrefix)), sPrefix, vbTextCompare) = 0 Then
+                pvCountStatics = pvCountStatics + 1
+            End If
+        Next
+    End If
+End Function
 
 '--- not a method of the class, but it can use everything in it
 Private Sub pvCompileEvaluator(ByVal lNode As Long)
@@ -361,6 +434,9 @@ Friend Function frAskChanged(ByVal eQuery As UcsQueryEnum, sFile As String, sTex
     Dim aMap()          As Long
     Dim lDiags          As Long
     Dim lWarnings       As Long
+    Dim aPlaces()       As UcsPlace
+    Dim lPlaces         As Long
+    Dim sName           As String
 
     If Not frHasState Then
         Exit Function
@@ -418,10 +494,17 @@ Friend Function frAskChanged(ByVal eQuery As UcsQueryEnum, sFile As String, sTex
     g_uDiags.Count = lDiags
     g_uWarnings.Count = lWarnings
     If eQuery = ucsQryUse Then
-        '--- the declaration can be in the same file, below the change
-        SplitLines m_aUnitTexts(lUnit), aOld
-        pvMapUnit aOld, sText, aMap
-        MovePlaces CStr(g_aUnits(lUnit).FileName), aMap
+        '--- the declaration can be below a change, in this file or in another one
+        GetQueryPlaces aPlaces, lPlaces, sName
+        If lPlaces > 0 Then
+            lFirst = pvFindUnit(aPlaces(1).File)
+            sName = sText
+            If lFirst = lUnit Or pvGetNewText(lFirst, sName) Then
+                SplitLines m_aUnitTexts(lFirst), aOld
+                pvMapUnit aOld, sName, aMap
+                MovePlaces aPlaces(1).File, aMap
+            End If
+        End If
     End If
     frAskChanged = True
 End Function
@@ -577,11 +660,15 @@ Friend Function frCheckChanges(uDiags As UcsDiagnostics, uWarnings As UcsDiagnos
             lIdx = lCount + 1
             SplitLines m_aUnitTexts(lUnit), aOld
             SplitLines sText, aNew
-            If Not AddChanges(lUnit, aOld, aNew, aChanges, lCount) Then
+            If pvIsBroken(m_uDiags, 1, File:=lUnit) Then
+                Exit Function
+            ElseIf Not AddChanges(lUnit, aOld, aNew, aChanges, lCount) Then
                 Exit Function
             End If
             For lIdx = lIdx To lCount
-                pvCheckChange aNew, aChanges(lIdx), uNew, uNewWarnings
+                If Not pvCheckChange(aNew, aChanges(lIdx), uNew, uNewWarnings) Then
+                    Exit Function
+                End If
             Next
         End If
     Next
@@ -594,23 +681,172 @@ Friend Function frCheckChanges(uDiags As UcsDiagnostics, uWarnings As UcsDiagnos
     frCheckChanges = True
 End Function
 
-Private Sub pvCheckChange(aLines() As String, uChange As UcsEditedType, uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics)
+'--- leaves the code in m_uCompiled. False if a wrong statement ends the procedure before its last line, because then the
+'--- rest of the file means something else too
+Private Function pvCheckChange(aLines() As String, uChange As UcsEditedType, uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics) As Boolean
+    Dim uEmpty          As UcsProcedure
     Dim lDiags          As Long
     Dim lWarnings       As Long
     Dim eClass          As UcsDataTypeEnum
     Dim sSource         As String
     Dim lSkipped        As Long
+    Dim bBroken         As Boolean
 
     lDiags = g_uDiags.Count
     lWarnings = g_uWarnings.Count
     eClass = pvFindClassType(uChange.File, FindClassName(aLines, uChange.NewFirst))
     sSource = GetProcedureText(aLines, uChange.NewFirst, IIf(eClass <> ucsTypNone, FindClassName(aLines, uChange.NewFirst), vbNullString), lSkipped)
+    m_uCompiled = uEmpty
+    m_bSameStatics = True
     pvCompileAgain uChange.File, eClass, sSource, 0
+    bBroken = pvIsBroken(g_uDiags, lDiags + 1)
+    pvMoveProcedure m_uCompiled, lSkipped
     '--- what is wrong with the header has not changed
     pvAddDiagnostics uDiags, g_uDiags, lDiags + 1, uChange.File, lSkipped, uChange.NewFirst + uChange.HeaderLines
     pvAddDiagnostics uWarnings, g_uWarnings, lWarnings + 1, uChange.File, lSkipped, uChange.NewFirst + uChange.HeaderLines
     g_uDiags.Count = lDiags
     g_uWarnings.Count = lWarnings
+    '--- in a part of #If that is left out there is no procedure
+    pvCheckChange = (LenB(m_uCompiled.Name) = 0 Or m_uCompiled.EndLine = uChange.NewLast) And Not bBroken
+End Function
+
+'--- a procedure without its end, or code outside of procedures
+Private Function pvIsBroken(uDiags As UcsDiagnostics, ByVal lFirst As Long, Optional ByVal File As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = lFirst To uDiags.Count
+        With uDiags.Items(lIdx)
+            If File = 0 Or .File = File Then
+                If .Number = ucsErrMainAndCode Then
+                    pvIsBroken = True
+                ElseIf .Number = ucsErrNotClosed And (InStr(.Text, "'End Sub'") > 0 Or InStr(.Text, "'End Function'") > 0 Or InStr(.Text, "'End Property'") > 0) Then
+                    pvIsBroken = True
+                End If
+            End If
+        End With
+    Next
+End Function
+
+Private Sub pvMoveProcedure(uProcedure As UcsProcedure, ByVal lSkipped As Long)
+    Dim lIdx            As Long
+
+    With uProcedure
+        If .StartLine > 0 Then
+            .StartLine = .StartLine + lSkipped
+            .EndLine = .EndLine + lSkipped
+        End If
+        For lIdx = 1 To .StatementCount
+            .Statements(lIdx).Line = .Statements(lIdx).Line + lSkipped
+            If .Statements(lIdx).SkipLine > 0 Then
+                .Statements(lIdx).SkipLine = .Statements(lIdx).SkipLine + lSkipped
+            End If
+        Next
+    End With
+End Sub
+
+'--- the code of the procedures that are not the same as in the kept program, and of those in aWanted, which have changed
+'--- since the last time. The errors are those of the whole file. False if something else has changed too, or static
+'--- variables. The program itself stays as it was compiled
+Friend Function frCompileChanges(ByVal lUnit As Long, aLines() As String, aWanted() As UcsEditedType, ByVal lWanted As Long, aChanges() As UcsEditedType, lCount As Long, aProcedures() As UcsProcedure, uDiags As UcsDiagnostics) As Boolean
+    Dim aOld()          As String
+    Dim aAll()          As UcsEditedType
+    Dim lAll            As Long
+    Dim lIdx            As Long
+    Dim bWanted         As Boolean
+    Dim lJdx            As Long
+    Dim uNew            As UcsDiagnostics
+    Dim uWarnings       As UcsDiagnostics
+    Dim uOld            As UcsDiagnostics
+
+    ReDim aAll(1 To 64) As UcsEditedType
+    SplitLines m_aUnitTexts(lUnit), aOld
+    If pvIsBroken(m_uDiags, 1, File:=lUnit) Then
+        Exit Function
+    ElseIf Not AddChanges(lUnit, aOld, aLines, aAll, lAll, ListAll:=True) Then
+        Exit Function
+    End If
+    lCount = 0
+    ReDim aChanges(1 To lAll + 1) As UcsEditedType
+    For lIdx = 1 To lAll
+        bWanted = Not aAll(lIdx).IsSame
+        For lJdx = 1 To lWanted
+            If aWanted(lJdx).NewFirst = aAll(lIdx).NewFirst Then
+                bWanted = True
+            End If
+        Next
+        If bWanted Then
+            lCount = lCount + 1
+            aChanges(lCount) = aAll(lIdx)
+        End If
+    Next
+    ReDim aProcedures(1 To lCount + 1) As UcsProcedure
+    For lIdx = 1 To lCount
+        If Not pvCheckChange(aLines, aChanges(lIdx), uNew, uWarnings) Then
+            Exit Function
+        ElseIf Not m_bSameStatics Then
+            Exit Function
+        End If
+        aProcedures(lIdx) = m_uCompiled
+    Next
+    For lIdx = 1 To m_uDiags.Count
+        If m_uDiags.Items(lIdx).File = lUnit Then
+            pvAddDiagnostic uOld, m_uDiags.Items(lIdx)
+        End If
+    Next
+    pvMoveDiagnostics uOld, aChanges, lCount, uDiags
+    pvAddDiagnostics uDiags, uNew, 1, 0, 0, 0
+    SortDiagnostics uDiags
+    For lIdx = 1 To lCount
+        For lJdx = 1 To uDiags.Count
+            If uDiags.Items(lJdx).Line >= aChanges(lIdx).NewFirst And uDiags.Items(lJdx).Line <= aChanges(lIdx).NewLast Then
+                aProcedures(lIdx).HasErrors = True
+            End If
+        Next
+    Next
+    pvSetText lUnit, Join(aLines, vbCrLf)
+    frCompileChanges = True
+End Function
+
+'--- the newer text of a file, for the places in it
+Private Sub pvSetText(ByVal lUnit As Long, sText As String)
+    Dim sPath           As String
+    Dim lIdx            As Long
+
+    sPath = GetFullPath(g_aUnits(lUnit).FileName)
+    For lIdx = 1 To m_lTexts
+        If StrComp(m_aTexts(lIdx).File, sPath, vbTextCompare) = 0 Then
+            m_aTexts(lIdx).Text = sText
+            Exit Sub
+        End If
+    Next
+    frAddText sPath, sText
+End Sub
+
+'--- for a session that starts with this program. True if the files are still the same outside of their procedures
+Friend Function frIsCurrent(sFile As String) As Boolean
+    Dim aLines()        As String
+    Dim sText           As String
+
+    If frHasState And g_bDebug Then
+        If pvFindUnit(sFile) = 1 Then
+            If Not pvGetNewText(1, sText) Then
+                sText = m_aUnitTexts(1)
+            End If
+            SplitLines sText, aLines
+            frIsCurrent = pvHasSameNames(1, aLines)
+        End If
+    End If
+End Function
+
+'--- False if a file has the text that was compiled
+Friend Function frGetNewText(ByVal lFile As Long, sText As String) As Boolean
+    frGetNewText = pvGetNewText(lFile, sText)
+End Function
+
+Private Sub pvAddDiagnostic(uTarget As UcsDiagnostics, uItem As UcsDiagnostic)
+    '--- makes the room
+    AddDiagnostic uTarget, uItem.Number, uItem.Line, uItem.Column
+    uTarget.Items(uTarget.Count) = uItem
 End Sub
 
 '--- those from lFirst on that are not before lLine, as parts of a file if there is lFile
@@ -625,9 +861,7 @@ Private Sub pvAddDiagnostics(uTarget As UcsDiagnostics, uSource As UcsDiagnostic
             uItem.Line = uItem.Line + lSkipped
         End If
         If uItem.Line >= lLine Then
-            '--- makes the room
-            AddDiagnostic uTarget, uItem.Number, uItem.Line, uItem.Column
-            uTarget.Items(uTarget.Count) = uItem
+            pvAddDiagnostic uTarget, uItem
         End If
     Next
 End Sub
@@ -2249,11 +2483,7 @@ Private Sub pvDeclareStatics(ByVal lProcedure As Long, ByVal lNode As Long, ByVa
                 pvCheckNew lNode
                 sName = pvGetProcedureName(lProcedure) & "." & GetNodeName(lNode)
                 lSymbol = AddSymbol(IIf(g_eClass = ucsTypNone, ucsSymGlobal, ucsSymField), g_uTree.Nodes(lNode).NameId, lNode)
-                If g_eClass = ucsTypNone Then
-                    g_aSymbols(lSymbol).Index = AddProgramVariable(sName, eType)
-                Else
-                    g_aSymbols(lSymbol).Index = AddField(g_eClass, 0, sName, eType, False, pvIsNew(lNode))
-                End If
+                g_aSymbols(lSymbol).Index = pvAddStatic(lNode, sName, eType)
                 g_aSymbols(lSymbol).DataType = eType
                 g_aSymbols(lSymbol).IsNew = pvIsNew(lNode)
             End If

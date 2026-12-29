@@ -285,6 +285,10 @@ Private m_oCompiler                 As cCompiler
 Private m_uKept                     As UcsProgram
 Private m_uMaps                     As UcsMapsType
 Private m_bMapped                   As Boolean
+'--- procedures have changed since the program was compiled, and only their code was replaced
+Private m_bEdited                   As Boolean
+'--- a program that is compiled already, for the start
+Private m_oStart                    As cCompiler
 Private m_uPatch                    As UcsPatchType
 Private m_uMethods                  As UcsMessage
 Private m_lMethods                  As Long
@@ -442,11 +446,18 @@ Friend Sub frAddText(sFile As String, sText As String)
     m_aUnsaved(m_lUnsaved).Text = sText
 End Sub
 
+'--- a program for StartSession that does not have to be compiled again. It has the newer texts of its files too
+Friend Sub frUseCompiler(oCompiler As cCompiler)
+    Set m_oStart = oCompiler
+End Sub
+
 '--- the program stops at its first statement. Inline shares the console with the debugger, Windowed hides it
 Public Function StartSession(sFile As String, sText As String, Optional ByVal Inline As Boolean, Optional ByVal Windowed As Boolean) As Boolean
     Dim uMessage        As UcsMessage
     Dim lStart          As Long
+    Dim oStart          As cCompiler
     Dim lIdx            As Long
+    Dim sNew            As String
 
     m_bInline = Inline
     m_bWindowed = Windowed
@@ -466,7 +477,21 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
         m_eState = ucsSesLost
         Exit Function
     End If
-    lStart = pvUpdateText(1, sText)
+    If m_oStart Is Nothing Then
+        lStart = pvUpdateText(1, sText)
+    Else
+        lStart = pvUpdateText(1, m_oStart.frGetText(1))
+        Set oStart = m_oStart
+        Set m_oStart = Nothing
+        For lIdx = 1 To m_lFiles
+            If m_eState = ucsSesStopped Then
+                If oStart.frGetNewText(lIdx, sNew) Then
+                    pvApplyText lIdx, sNew
+                End If
+            End If
+        Next
+        Set m_cNotes = New Collection
+    End If
     If lStart <> 0 And m_eState = ucsSesStopped Then
         For lIdx = 1 To m_lRoutines
             If m_aRoutines(lIdx).Fresh = lStart Then
@@ -1036,9 +1061,17 @@ Friend Function frAskNotes(ByVal eQuery As UcsQueryEnum, ByVal lFile As Long, By
     If LenB(sText) <> 0 And sText <> SourceText(File:=lFile) Then
         Exit Function
     End If
+    If m_bEdited And eQuery = ucsQryUses Then
+        '--- all lines have to be those of now
+        Set m_oCompiler = Nothing
+    End If
     pvKeepProgram
-    m_oCompiler.frAskNotes eQuery, m_aFiles(lFile).Name, lLine, lColumn
-    frAskNotes = HasQueryFile()
+    If m_bEdited Then
+        frAskNotes = m_oCompiler.frAskChanged(eQuery, m_aFiles(lFile).Name, SourceText(File:=lFile), lLine, lColumn, False, True)
+    Else
+        m_oCompiler.frAskNotes eQuery, m_aFiles(lFile).Name, lLine, lColumn
+        frAskNotes = HasQueryFile()
+    End If
 End Function
 
 '--- the compiler with the program as it is now
@@ -1143,7 +1176,16 @@ End Function
 
 '--- brings a new text into the program. Errors are in frGetDiagnostics, the program keeps running without them
 Public Sub ApplyText(sText As String, Optional ByVal File As Long = 1)
-    pvUpdateText File, sText
+    pvApplyText File, sText
+End Sub
+
+Private Sub pvApplyText(ByVal lFile As Long, sText As String)
+    Dim aNew()          As String
+
+    SplitLines sText, aNew
+    If Not pvUpdateProcedures(lFile, aNew) Then
+        pvUpdateText lFile, sText
+    End If
 End Sub
 
 '--- what the user has to know about the last edits, once
@@ -1667,6 +1709,135 @@ End Function
 
 '--- live editing
 
+'--- compiles and replaces only the procedures that have changed. False if there is something else
+Private Function pvUpdateProcedures(ByVal lFile As Long, aNew() As String) As Boolean
+    Dim aEdited()       As UcsEditedType
+    Dim lEdited         As Long
+    Dim lIdx            As Long
+    Dim lUnit           As Long
+    Dim aChanges()      As UcsEditedType
+    Dim lChanges        As Long
+    Dim aProcedures()   As UcsProcedure
+    Dim uDiags          As UcsDiagnostics
+    Dim bCompiled       As Boolean
+    Dim aRoutines()     As Long
+    Dim aWeights()      As Long
+    Dim aMap()          As Long
+
+    If m_oCompiler Is Nothing Then
+        Exit Function
+    ElseIf Not m_oCompiler.frHasState Then
+        Exit Function
+    End If
+    ReDim aEdited(1 To 16) As UcsEditedType
+    If Not AddChanges(lFile, m_aFiles(lFile).Lines, aNew, aEdited, lEdited) Then
+        Exit Function
+    End If
+    pvKeepProgram
+    For lIdx = 1 To UBound(m_uKept.Files)
+        If m_uMaps.Files(lIdx) = lFile Then
+            lUnit = lIdx
+        End If
+    Next
+    If lUnit = 0 Then
+        Exit Function
+    End If
+    bCompiled = m_oCompiler.frCompileChanges(lUnit, aNew, aEdited, lEdited, aChanges, lChanges, aProcedures, uDiags)
+    pvMapAdded
+    If Not bCompiled Then
+        Exit Function
+    End If
+    ReDim aRoutines(0 To lChanges) As Long
+    For lIdx = 1 To lChanges
+        If pvIsEdited(aEdited, lEdited, aChanges(lIdx).NewFirst) And LenB(aProcedures(lIdx).Name) <> 0 Then
+            aProcedures(lIdx).File = lFile
+            pvRenumberLocals aProcedures(lIdx), m_uMaps
+            aRoutines(lIdx) = pvFindEditedRoutine(aProcedures(lIdx))
+            If aRoutines(lIdx) = 0 Then
+                Exit Function
+            End If
+        End If
+    Next
+    '--- from here on nothing can fail
+    m_lEdited = lFile
+    pvGetWeights aWeights
+    MapChanges m_aFiles(lFile).Lines, aNew, aEdited, lEdited, aWeights, aMap
+    pvClearPatch
+    For lIdx = 1 To m_lRoutines
+        If m_aRoutines(lIdx).File = lFile And Not m_aRoutines(lIdx).IsDeleted Then
+            m_aRoutines(lIdx).StartLine = aMap(m_aRoutines(lIdx).StartLine)
+            m_aRoutines(lIdx).EndLine = aMap(m_aRoutines(lIdx).EndLine)
+        End If
+    Next
+    m_aFiles(lFile).Lines = aNew
+    pvMoveLines aMap
+    pvReplaceDiagnostics lFile, uDiags
+    For lIdx = 1 To lChanges
+        If aRoutines(lIdx) = 0 Then
+            '--- it is the same as before this edit
+        ElseIf aProcedures(lIdx).HasErrors Then
+            pvBreakRoutine aRoutines(lIdx), aProcedures(lIdx), True
+        Else
+            pvRenumberCode aProcedures(lIdx), m_uKept, m_uMaps
+            pvReplaceRoutine aRoutines(lIdx), aProcedures(lIdx), True
+        End If
+    Next
+    m_bEdited = True
+    pvSendPatch
+    pvUpdateProcedures = True
+End Function
+
+Private Function pvIsEdited(aEdited() As UcsEditedType, ByVal lEdited As Long, ByVal lLine As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To lEdited
+        If aEdited(lIdx).NewFirst = lLine Then
+            pvIsEdited = True
+        End If
+    Next
+End Function
+
+'--- 0 if its code cannot be replaced under the same number, or if it is coming back after it was deleted
+Private Function pvFindEditedRoutine(uProcedure As UcsProcedure) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lRoutines
+        With m_aRoutines(lIdx)
+            If .File = uProcedure.File And Not .IsDeleted And .Index <> 0 Then
+                If StrComp(.Name, uProcedure.Name, vbTextCompare) = 0 Then
+                    If Not .IsReturning And pvIsSameSignature(m_aVersions(.Index).Procedure, uProcedure) Then
+                        pvFindEditedRoutine = lIdx
+                    End If
+                    Exit For
+                End If
+            End If
+        End With
+    Next
+End Function
+
+Private Sub pvReplaceDiagnostics(ByVal lFile As Long, uDiags As UcsDiagnostics)
+    Dim uOld            As UcsDiagnostics
+    Dim uEmpty          As UcsDiagnostics
+    Dim lIdx            As Long
+
+    uOld = m_uDiags
+    m_uDiags = uEmpty
+    For lIdx = 1 To uOld.Count
+        If uOld.Items(lIdx).File <> lFile Then
+            pvAddDiagnostic uOld.Items(lIdx), uOld.Items(lIdx).File
+        End If
+    Next
+    For lIdx = 1 To uDiags.Count
+        pvAddDiagnostic uDiags.Items(lIdx), lFile
+    Next
+    SortDiagnostics m_uDiags
+End Sub
+
+Private Sub pvAddDiagnostic(uItem As UcsDiagnostic, ByVal lFile As Long)
+    AddDiagnostic m_uDiags, uItem.Number, uItem.Line, uItem.Column, File:=lFile
+    m_uDiags.Items(m_uDiags.Count).Text = uItem.Text
+End Sub
+
 '--- returns the number of the start procedure in the compiled program
 Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     Dim aNew()          As String
@@ -1683,17 +1854,22 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     ReDim aMap(0 To UBound(m_aFiles(lFile).Lines)) As Long
     pvGetWeights aWeights
     MapLines m_aFiles(lFile).Lines, 1, UBound(m_aFiles(lFile).Lines), aNew, 1, UBound(aNew), aWeights, aMap
-    Set oCompiler = New cCompiler
-    For lIdx = 1 To m_lFiles
-        oCompiler.frAddText m_aFiles(lIdx).Name, IIf(lIdx = lFile, Join(aNew, vbCrLf), SourceText(File:=lIdx))
-    Next
-    '--- the first text of a file is used
-    For lIdx = 1 To m_lUnsaved
-        oCompiler.frAddText m_aUnsaved(lIdx).Name, m_aUnsaved(lIdx).Text
-    Next
-    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True, KeepState:=True
+    If m_oStart Is Nothing Then
+        Set oCompiler = New cCompiler
+        For lIdx = 1 To m_lFiles
+            oCompiler.frAddText m_aFiles(lIdx).Name, IIf(lIdx = lFile, Join(aNew, vbCrLf), SourceText(File:=lIdx))
+        Next
+        '--- the first text of a file is used
+        For lIdx = 1 To m_lUnsaved
+            oCompiler.frAddText m_aUnsaved(lIdx).Name, m_aUnsaved(lIdx).Text
+        Next
+        oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True, KeepState:=True
+    Else
+        Set oCompiler = m_oStart
+    End If
     Set m_oCompiler = oCompiler
     m_bMapped = False
+    m_bEdited = False
     oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
@@ -2240,6 +2416,7 @@ Private Sub pvKeepProgram()
         Next
         m_oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True, KeepState:=True
         m_bMapped = False
+        m_bEdited = False
     End If
     If Not m_bMapped Then
         m_oCompiler.frGetProgram m_uKept

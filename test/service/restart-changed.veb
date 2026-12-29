@@ -1,0 +1,27 @@
+' A program that starts and goes on without being compiled again
+Private m_lTotal        As Long
+
+Class cBox
+    Public Function CountCalls() As Long
+        Static lCalls   As Long
+
+        lCalls = lCalls + 1
+        CountCalls = lCalls
+    End Function
+End Class
+
+Function AddUp(ByVal lStep As Long) As Long
+    m_lTotal = m_lTotal + lStep
+    AddUp = m_lTotal
+End Function
+
+Sub Main()
+    Dim oBox            As cBox
+    Dim sText           As String
+
+    Set oBox = New cBox
+    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()
+    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()
+    sText = sText & " " & AddUp(3) & " " & oBox.CountCalls()
+    Debug.Print sText
+End Sub

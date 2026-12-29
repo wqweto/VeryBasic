@@ -1,0 +1,62 @@
+args: serve restart-changed.veb
+self: no
+--- input
+1	check
+2	text	restart-changed.veb	' A program that starts and goes on without being compiled again\r\nPrivate m_lTotal        As Long\r\n\r\nClass cBox\r\n    Public Function CountCalls() As Long\r\n        Static lCalls   As Long\r\n\r\n        lCalls = lCalls + 1\r\n        CountCalls = lCalls\r\n    End Function\r\nEnd Class\r\n\r\nFunction AddUp(ByVal lStep As Long) As Long\r\n    m_lTotal = m_lTotal + lStep\r\n    AddUp = m_lTotal\r\nEnd Function\r\n\r\nSub Main()\r\n    Dim oBox            As cBox\r\n    Dim sText           As String\r\n\r\n    sText = "first"\r\n    Set oBox = New cBox\r\n    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(3) & " " & oBox.CountCalls()\r\n    Debug.Print sText\r\nEnd Sub\r\n
+3	start		inline
+4	go	2
+41	wait
+5	go	2
+51	wait
+6	go	2
+61	wait
+7	text	restart-changed.veb	' A program that starts and goes on without being compiled again\r\nPrivate m_lTotal        As Long\r\n\r\nClass cBox\r\n    Public Function CountCalls() As Long\r\n        Static lCalls   As Long\r\n\r\n        lCalls = lCalls + 100\r\n        CountCalls = lCalls\r\n    End Function\r\nEnd Class\r\n\r\nFunction AddUp(ByVal lStep As Long) As Long\r\n    m_lTotal = m_lTotal + 10 * lStep\r\n    AddUp = m_lTotal\r\nEnd Function\r\n\r\nSub Main()\r\n    Dim oBox            As cBox\r\n    Dim sText           As String\r\n\r\n    sText = "first"\r\n    Set oBox = New cBox\r\n    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(3) & " " & oBox.CountCalls()\r\n    Debug.Print sText\r\nEnd Sub\r\n
+8	stack
+9	go	2
+91	wait
+10	text	restart-changed.veb	' A program that starts and goes on without being compiled again\r\nPrivate m_lTotal        As Long\r\n\r\nClass cBox\r\n    Public Function CountCalls() As Long\r\n        Static lCalls   As Long\r\n\r\n        lCalls = lCalls + 100\r\n        CountCalls = lCalls\r\n    End Function\r\nEnd Class\r\n\r\nFunction AddUp(ByVal lStep As Long) As Long\r\n    m_lTotal = m_lTotal + 10 * lStep\r\n    AddUp = m_lTotal\r\nEnd Function\r\n\r\nSub Main()\r\n    Dim oBox            As cBox\r\n    Dim sText           As String\r\n\r\n    sText = "first"\r\n    Set oBox = New cBox\r\n    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(nothere) & " " & oBox.CountCalls()\r\n    Debug.Print sText\r\nEnd Sub\r\n
+11	describe	restart-changed.veb	24	28
+12	uses	restart-changed.veb	13	10
+13	text	restart-changed.veb	' A program that starts and goes on without being compiled again\r\nPrivate m_lTotal        As Long\r\n\r\nClass cBox\r\n    Public Function CountCalls() As Long\r\n        Static lCalls   As Long\r\n\r\n        Static lOther   As Long\r\n        lOther = 7\r\n        lCalls = lCalls + 100\r\n        CountCalls = lCalls\r\n    End Function\r\nEnd Class\r\n\r\nFunction AddUp(ByVal lStep As Long) As Long\r\n    m_lTotal = m_lTotal + 10 * lStep\r\n    AddUp = m_lTotal\r\nEnd Function\r\n\r\nSub Main()\r\n    Dim oBox            As cBox\r\n    Dim sText           As String\r\n\r\n    sText = "first"\r\n    Set oBox = New cBox\r\n    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(3) * 2 & " " & oBox.CountCalls()\r\n    Debug.Print sText\r\nEnd Sub\r\n
+14	go	0
+141	wait
+15	text	restart-changed.veb	' A program that starts and goes on without being compiled again\r\nPrivate m_lTotal        As Long\r\n\r\nClass cBox\r\n    Public Function CountCalls() As Long\r\n        Static lCalls   As Long\r\n\r\n        lCalls = lCalls + 1\r\n        CountCalls = lCalls\r\n    End Function\r\nEnd Class\r\n\r\nFunction AddUp(ByVal lStep As Long) As Long\r\n    m_lTotal = m_lTotal + lStep\r\n    AddUp = m_lTotal\r\nEnd Function\r\n\r\nSub Main()\r\n    Dim oBox            As cBox\r\n    Dim sText           As String\r\n\r\n    sText = "first"\r\n    Set oBox = New cBox\r\n    sText = sText & " " & AddUp(1) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(2) & " " & oBox.CountCalls()\r\n    sText = sText & " " & AddUp(3) & " " & oBox.CountCalls()\r\n    Debug.Print sText\r\nEnd Sub\r\n
+16	start		inline
+17	go	0
+171	wait
+18	quit
+--- output
+1	ok	0
+2	ok	0
+3	ok
+0	stopped	step	0		0	1	Main	restart-changed.veb	18	0
+4	ok
+0	running
+0	stopped	step	0		0	1	Main	restart-changed.veb	22	0
+5	ok
+0	running
+0	stopped	step	0		0	1	Main	restart-changed.veb	23	0
+6	ok
+0	running
+0	stopped	step	0		0	1	Main	restart-changed.veb	24	0
+7	ok	0
+8	ok	1	Main	restart-changed.veb	24
+9	ok
+0	running
+0	stopped	step	0		0	1	Main	restart-changed.veb	25	0
+10	ok	1	error	restart-changed.veb	26	33	'nothere' is not declared
+11	ok	Function AddUp(ByVal lStep As Long) As Long	restart-changed.veb	13	10	5
+12	ok	Function AddUp(ByVal lStep As Long) As Long	5	restart-changed.veb	13	10	5	restart-changed.veb	15	5	5	restart-changed.veb	24	27	5	restart-changed.veb	25	27	5	restart-changed.veb	26	27	5
+13	ok	0
+14	ok
+0	running
+0	printed	first 10 100 30 200 120 300\r\n
+0	ended	0
+15	ok	0
+16	ok
+0	stopped	step	0		0	1	Main	restart-changed.veb	18	0
+17	ok
+0	running
+0	printed	first 1 1 3 2 6 3\r\n
+0	ended	0
+18	ok
