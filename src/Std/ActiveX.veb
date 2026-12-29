@@ -914,6 +914,9 @@ Public Class ActiveXHost
             If Base.frIsElement And m_oBag Is Nothing Then
                 Call pBag.InitNew()
             Else
+                '--- some controls read nothing more without their size, which is not kept with the form
+                pvGetBag().frAddMissing "_ExtentX", CLng(Base.frWidth * LNG_HIMETRIC_PER_INCH / pvGetDpi())
+                pvGetBag().frAddMissing "_ExtentY", CLng(Base.frHeight * LNG_HIMETRIC_PER_INCH / pvGetDpi())
                 Call pBag.Load(pvGetBag(), 0)
             End If
         ElseIf TypeOf m_oControl Is OleTypes.IPersistStreamInit Then
@@ -1578,6 +1581,17 @@ Private Class cControlBag
 
     Friend Sub frAddData(sName As String, baData() As Byte)
         m_cItems.Add Array(sName, baData, True)
+    End Sub
+
+    Friend Sub frAddMissing(sName As String, vValue As Variant)
+        Dim vElem           As Variant
+
+        For Each vElem In m_cItems
+            If StrComp(vElem(0), sName, vbTextCompare) = 0 Then
+                Exit Sub
+            End If
+        Next
+        frAdd sName, vValue
     End Sub
 
     '--- an object that the control has given reads its data itself, for others one of their class is made
