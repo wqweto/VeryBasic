@@ -1,0 +1,96 @@
+> open parameters.veb
+> goto 15 1
+> type With New Counter : .Init Nothing, 
+> show parameters
+  Init(oForm As Object, *sLibName As String*, sModuleName As String, sTitle As String, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
+> show place of parameters
+  above
+> type "a,(", "", 
+> show parameters
+  Init(oForm As Object, sLibName As String, sModuleName As String, *sTitle As String*, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
+> type "", 1, "", True, 7, 
+> show parameters
+  Init(oForm As Object, sLibName As String, sModuleName As String, sTitle As String, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
+> corner left top
+> key Esc
+> type 8, 
+> show place of parameters
+  below
+> type M
+> show place of parameters
+  below, beside the names
+> key Esc
+> key Esc
+> corner right bottom
+> type , 
+> show place of parameters
+  above
+> type M
+> show place of parameters
+  above, beside the names
+> show names
+  *  m_aItems | variable
+     Main | procedure
+     Me | keyword
+     MessageBeep | procedure
+     Mid | procedure
+     MidB | procedure
+     Minute | procedure
+     MkDir | procedure
+     Mod | keyword
+     Month | procedure
+     MonthName | procedure
+     MsgBox | procedure
+   12 rows
+> key Esc
+> corner right top
+> type , 
+> show place of parameters
+  below
+> corner left bottom
+> type 9, 
+> show place of parameters
+  above
+> line 15
+> goto 15 1
+> type Main _
+> key Enter
+> show parameters
+  Main()
+> line 15 pvList "x", _
+> goto 16 1
+> type 2, 
+> show parameters
+  pvList(sFirst As String, *ParamArray Others() As Variant*)
+> show place of parameters
+  above
+> type 3, 4, 
+> show parameters
+  pvList(sFirst As String, *ParamArray Others() As Variant*)
+> line 15
+> line 16
+> goto 16 1
+> type MessageBeep 
+> show parameters
+  MessageBeep(*ByVal uType As Long*) As Long
+> line 16
+> goto 16 1
+> type x = m_aItems(
+> show parameters
+  nothing
+> line 16
+> goto 16 1
+> type x = InStr(1, 
+> show parameters
+  InStr(As Long, *As String*, As String, [As Long]) As Long
+> key Esc
+> show parameters
+  nothing
+> corner right bottom
+> hover 3 23
+  nothing
+> show tip
+  Public Function Init(oForm As Object, sLibName As String, sModuleName As String, sTitle As String, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
+> show place of tip
+  above
+  asks: Save the changes in parameters.veb?

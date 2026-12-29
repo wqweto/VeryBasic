@@ -9,10 +9,10 @@
 Import "std\Forms.veb"
 Import "std\ComctlLib.veb"
 Import "CodeEdit.veb"
-Import "Dialogs.veb"
 Import "Documents.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
+Import "Tip.veb"
 Import "fMainDebug.veb"
 
 '=========================================================================
@@ -138,7 +138,7 @@ Partial Class fMain
 
         lLine = Split(m_sHover, " ")(0)
         m_oHoverEdit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
-        m_oTip.Show m_oHoverEdit.hWnd, lX, lY + m_oHoverEdit.LineHeight + 4, sText
+        m_oTip.Show m_oHoverEdit.hWnd, lX, lY, lY + m_oHoverEdit.LineHeight, sText
         m_sHover = vbNullString
     End Sub
 

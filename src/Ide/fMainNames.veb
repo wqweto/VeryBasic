@@ -14,7 +14,19 @@ Import "Dialogs.veb"
 Import "Documents.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
+Import "Tip.veb"
 Import "fMainDebug.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -46,6 +58,10 @@ Partial Class fMain
     '--- parameters
     Private m_oParameters               As Tip
     Private m_oParametersEdit           As CodeEdit
+    Private m_sParametersText           As String
+    Private m_lParametersIndex          As Long
+    Private m_lParametersColumn         As Long
+    Private m_sParametersPlace          As String
     '--- earlier places
     Private m_cBack                     As Collection
 
@@ -200,11 +216,24 @@ Partial Class fMain
     Private Sub pvPlaceNames()
         Dim lX              As Long
         Dim lY              As Long
+        Dim lTop            As Long
+        Dim lBottom         As Long
         Dim lHeight         As Long
 
         m_oNamesEdit.GetPosition m_lNamesLine, m_lNamesStart, lX, lY
+        lTop = lY
+        lBottom = lY + m_oNamesEdit.LineHeight
+        If LenB(m_oParameters.Text) <> 0 And m_oParametersEdit Is m_oNamesEdit Then
+            '--- the parameters stay visible
+            If m_oParameters.IsAbove Then
+                m_oNamesEdit.GetPosition pvGetStatementLine(m_oNamesEdit), 1, 0, lTop
+                lTop = lTop - m_oParameters.Room
+            Else
+                lBottom = lBottom + m_oParameters.Room
+            End If
+        End If
         lHeight = Limit(grdNames.RowCount, 1, LNG_SHOWN_NAMES) * grdNames.RowHeight + 2
-        grdNames.ShowAt m_oNamesEdit.hWnd, lX - 6, lY + m_oNamesEdit.LineHeight + 1, lY - 1, LNG_NAMES_WIDTH, lHeight
+        grdNames.ShowAt m_oNamesEdit.hWnd, lX - 6, lBottom + 1, lTop - 1, LNG_NAMES_WIDTH, lHeight
     End Sub
 
     '--- after the caret was moved
@@ -271,57 +300,133 @@ Partial Class fMain
         pvPostPlace "parameters", "parameters", m_oParametersEdit, m_oParametersEdit.Line, m_oParametersEdit.Column
     End Sub
 
+    '--- the tip stays where it was opened while the call is the same. A variable that is an array also has parentheses, and
+    '--- a place where it is declared
     Private Sub pvShowParameters(Fields() As String)
         Dim sText           As String
-        Dim lX              As Long
-        Dim lY              As Long
+        Dim bProcedure      As Boolean
 
         If Fields(0) = "ok" And m_oParametersEdit Is pvGetActiveEdit() Then
-            sText = Fields(2)
+            sText = pvGetCallText(Fields(2), bProcedure)
+            If Not bProcedure And LenB(Fields(3)) <> 0 Then
+                sText = vbNullString
+            End If
         End If
         If InStr(sText, "(") = 0 Then
             m_oParameters.Hide
         ElseIf m_oParametersEdit.HasFocus Then
-            sText = sText & vbCrLf & "> " & pvGetParameter(sText, CLng(Fields(1)))
-            If sText <> m_oParameters.Text Then
-                m_oParametersEdit.GetPosition m_oParametersEdit.Line, m_oParametersEdit.Column, lX, lY
-                '--- above the line, because the names are below it
-                m_oParameters.Show m_oParametersEdit.hWnd, lX, lY - 2 * m_oParametersEdit.LineHeight - 8, sText
+            If LenB(m_oParameters.Text) = 0 Or sText <> m_sParametersText Then
+                m_lParametersColumn = m_oParametersEdit.Column
             End If
+            m_sParametersText = sText
+            m_lParametersIndex = CLng(Fields(1))
+            pvPlaceParameters
+            '--- a test has no time
+            tmrParameters.Enabled = Not m_bTest
         End If
     End Sub
 
-    '--- one of the parameters in a declaration, the last one if it is a ParamArray
-    Private Function pvGetParameter(sText As String, ByVal lIndex As Long) As String
+    '--- above the statement with the caret, because the names are below it
+    Private Sub pvPlaceParameters()
+        Dim lStart          As Long
+        Dim lLength         As Long
+        Dim lX              As Long
+        Dim lTop            As Long
+        Dim lBottom         As Long
+
+        With m_oParametersEdit
+            m_sParametersPlace = pvGetParametersPlace()
+            If .Line < .TopLine Or .Line > .TopLine + .VisibleLines Then
+                m_oParameters.Hide
+            Else
+                .GetPosition pvGetStatementLine(m_oParametersEdit), 1, lX, lTop
+                .GetPosition .Line, m_lParametersColumn, lX, lBottom
+                pvFindParameter m_sParametersText, m_lParametersIndex, lStart, lLength
+                m_oParameters.Show .hWnd, lX, lTop, lBottom + .LineHeight, m_sParametersText, Above:=True, IsCall:=True, BoldStart:=lStart, BoldLength:=lLength
+                If grdNames.IsVisible Then
+                    pvPlaceNames
+                End If
+            End If
+        End With
+    End Sub
+
+    '--- changes when the text is scrolled or the window is moved
+    Private Function pvGetParametersPlace() As String
+        Dim uPoint          As POINTAPI
+
+        m_oParametersEdit.GetPosition m_oParametersEdit.Line, m_lParametersColumn, uPoint.X, uPoint.Y
+        Call ClientToScreen(m_oParametersEdit.hWnd, uPoint)
+        pvGetParametersPlace = uPoint.X & " " & uPoint.Y
+    End Function
+
+    '--- the first visible line of the statement with the caret
+    Private Function pvGetStatementLine(oEdit As CodeEdit) As Long
+        pvGetStatementLine = oEdit.Line
+        Do While pvGetStatementLine > oEdit.TopLine
+            If Not RTrim$(oEdit.LineText(pvGetStatementLine - 1)) Like "* _" Then
+                Exit Do
+            End If
+            pvGetStatementLine = pvGetStatementLine - 1
+        Loop
+    End Function
+
+    '--- as in VB6, the declaration without the words before the name and without the library
+    Private Function pvGetCallText(ByVal sText As String, bProcedure As Boolean) As String
+        Dim lPos            As Long
+
+        sText = Replace(Replace(Replace(sText, "( ", "("), "[ ", "["), ",  ", ", ")
+        Do
+            lPos = InStr(sText, " ")
+            Select Case LCase$(Left$(sText, IIf(lPos > 0, lPos - 1, 0)))
+            Case "public", "private", "friend", "static", "declare", "ptrsafe", "default"
+                sText = Mid$(sText, lPos + 1)
+            Case "function", "sub", "property", "event"
+                sText = Mid$(sText, lPos + 1)
+                bProcedure = True
+            Case "get", "let", "set"
+                sText = Mid$(sText, lPos + 1)
+            Case Else
+                Exit Do
+            End Select
+        Loop
+        If lPos > 0 And lPos < InStr(sText, "(") Then
+            sText = Left$(sText, lPos - 1) & Mid$(sText, InStr(sText, "("))
+        End If
+        pvGetCallText = sText
+    End Function
+
+    '--- one of the parameters in a declaration, the last one if it is a ParamArray. Without a length if there is none
+    Private Sub pvFindParameter(sText As String, ByVal lIndex As Long, lStart As Long, lLength As Long)
         Dim lPos            As Long
         Dim lDepth          As Long
-        Dim lStart          As Long
+        Dim bQuoted         As Boolean
         Dim sChar           As String
 
         lStart = InStr(sText, "(") + 1
         For lPos = lStart To Len(sText)
             sChar = Mid$(sText, lPos, 1)
-            Select Case sChar
-            Case "("
+            If sChar = """" Then
+                bQuoted = Not bQuoted
+            ElseIf bQuoted Then
+                '--- a default value
+            ElseIf sChar = "(" Then
                 lDepth = lDepth + 1
-            Case ")"
+            ElseIf sChar = ")" Then
                 lDepth = lDepth - 1
-            End Select
-            If lDepth < 0 Or (lDepth = 0 And sChar = ",") Then
-                pvGetParameter = Trim$(Mid$(sText, lStart, lPos - lStart))
+            End If
+            If lDepth < 0 Or (lDepth = 0 And sChar = "," And Not bQuoted) Then
+                lLength = lPos - lStart
                 If lIndex = 0 Or lDepth < 0 Then
                     Exit For
                 End If
                 lIndex = lIndex - 1
-                lStart = lPos + 1
+                lStart = lPos + 2
             End If
         Next
-        If lIndex > 0 And InStr(1, pvGetParameter, "ParamArray", vbTextCompare) = 0 Then
-            pvGetParameter = "too many arguments"
-        ElseIf LenB(pvGetParameter) = 0 Then
-            pvGetParameter = "no arguments"
+        If lIndex > 0 And InStr(1, Mid$(sText, lStart, lLength), "ParamArray", vbTextCompare) = 0 Then
+            lLength = 0
         End If
-    End Function
+    End Sub
 
     '--- declarations
 
@@ -680,6 +785,19 @@ Partial Class fMain
     '=========================================================================
     ' Control events
     '=========================================================================
+
+    '--- the parameters go with their line when it moves, and away when the user is somewhere else
+    Private Sub tmrParameters_Timer()
+        If LenB(m_oParameters.Text) = 0 Then
+            tmrParameters.Enabled = False
+        ElseIf Not m_oParametersEdit Is pvGetActiveEdit() Then
+            m_oParameters.Hide
+        ElseIf Not m_oParametersEdit.HasFocus Then
+            m_oParameters.Hide
+        ElseIf pvGetParametersPlace() <> m_sParametersPlace Then
+            pvPlaceParameters
+        End If
+    End Sub
 
     '--- before the editor
     Private Sub m_oDocs_KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)

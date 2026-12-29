@@ -87,7 +87,6 @@ Private Const HTCLIENT                  As Long = 1
 '--- for SetWindowPos
 Private Const SWP_NOACTIVATE            As Long = &H10
 Private Const SWP_SHOWWINDOW            As Long = &H40
-Private Const SPI_GETWORKAREA           As Long = &H30
 Private Const MONITOR_DEFAULTTONEAREST  As Long = 2
 Private Const SM_CXVSCROLL              As Long = 2
 Private Const EM_SETSEL                 As Long = &HB1
@@ -144,7 +143,6 @@ Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal c
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
 Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
-Private Declare Function SystemParametersInfo Lib "user32" Alias "SystemParametersInfoW" (ByVal uiAction As Long, ByVal uiParam As Long, pvParam As RECT, ByVal fWinIni As Long) As Long
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
 Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As LongPtr, ByVal cch As Long) As Long
@@ -557,17 +555,18 @@ Public Class ListGrid
     '--- a popup at a place of another window, or above lAbove if there is no room below
     Public Sub ShowAt(ByVal hOther As LongPtr, ByVal lLeft As Long, ByVal lTop As Long, ByVal lAbove As Long, ByVal lWidth As Long, ByVal lHeight As Long)
         Dim uPoint          As POINTAPI
-        Dim uArea           As RECT
+        Dim uInfo           As MONITORINFO
 
         uPoint.X = lLeft
         uPoint.Y = lTop
         Call ClientToScreen(hOther, uPoint)
-        Call SystemParametersInfo(SPI_GETWORKAREA, 0, uArea, 0)
-        If uPoint.Y + lHeight > uArea.Bottom And uPoint.Y < uArea.Bottom Then
+        uInfo.cbSize = LenB(uInfo)
+        Call GetMonitorInfo(MonitorFromWindow(hOther, MONITOR_DEFAULTTONEAREST), uInfo)
+        If uPoint.Y + lHeight > uInfo.rcWork.Bottom And uPoint.Y < uInfo.rcWork.Bottom Then
             uPoint.Y = uPoint.Y - lTop + lAbove - lHeight
         End If
-        If uPoint.X + lWidth > uArea.Right And uPoint.X < uArea.Right Then
-            uPoint.X = uArea.Right - lWidth
+        If uPoint.X + lWidth > uInfo.rcWork.Right And uPoint.X < uInfo.rcWork.Right Then
+            uPoint.X = uInfo.rcWork.Right - lWidth
         End If
         m_bVisible = True
         Call SetWindowPos(m_hWnd, 0, uPoint.X, uPoint.Y, lWidth, lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)

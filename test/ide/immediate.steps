@@ -44,12 +44,12 @@
   
 > type oItem.Init(
 > show parameters
-  Public Sub Init(sName As String, ByVal lCount As Long)
-  > sName As String
+  Init(*sName As String*, ByVal lCount As Long)
 > type "b", 
 > show parameters
-  Public Sub Init(sName As String, ByVal lCount As Long)
-  > ByVal lCount As Long
+  Init(sName As String, *ByVal lCount As Long*)
+> show place of parameters
+  above
 > type 1)
 > show parameters
   nothing
@@ -144,12 +144,10 @@
    5 rows
 > type Init 
 > show parameters
-  Public Sub Init(sName As String, ByVal lCount As Long)
-  > sName As String
+  Init(*sName As String*, ByVal lCount As Long)
 > type "z", 
 > show parameters
-  Public Sub Init(sName As String, ByVal lCount As Long)
-  > ByVal lCount As Long
+  Init(sName As String, *ByVal lCount As Long*)
 > type 1: Debug.Print .Name: End With
 > key Enter
 > show immediate

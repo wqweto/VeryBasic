@@ -20,6 +20,7 @@ Partial Class fMain
     Private WithEvents tmrWatch         As Timer
     Private WithEvents tmrHover         As Timer
     Private WithEvents tmrTip           As Timer
+    Private WithEvents tmrParameters    As Timer
     Private WithEvents tmrImmediate     As Timer
     Private WithEvents picNotice        As PictureBox
     Private WithEvents labNotice        As Label
@@ -103,6 +104,9 @@ Partial Class fMain
         Set tmrTip = AddControl(New Timer, "tmrTip")
         tmrTip.Enabled = False
         tmrTip.Interval = 100
+        Set tmrParameters = AddControl(New Timer, "tmrParameters")
+        tmrParameters.Enabled = False
+        tmrParameters.Interval = 100
         Set tmrImmediate = AddControl(New Timer, "tmrImmediate")
         tmrImmediate.Enabled = False
         tmrImmediate.Interval = 200

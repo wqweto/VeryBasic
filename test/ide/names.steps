@@ -11,8 +11,7 @@
 > show line 29
   lSum = oCounter.Advance(3,
 > show parameters
-  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
-  > Optional ByVal Twice As Boolean
+  Advance(ByVal lStep As Long, *Optional ByVal Twice As Boolean*) As Long
 > type  True)
 > show parameters
   nothing
@@ -56,12 +55,10 @@
      Total | variable
 > type Advance 
 > show parameters
-  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
-  > ByVal lStep As Long
+  Advance(*ByVal lStep As Long*, Optional ByVal Twice As Boolean) As Long
 > type 2, 
 > show parameters
-  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
-  > Optional ByVal Twice As Boolean
+  Advance(ByVal lStep As Long, *Optional ByVal Twice As Boolean*) As Long
 > key Esc
 > line 31
 > hover 28 22

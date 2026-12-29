@@ -1,0 +1,17 @@
+Public Class Counter
+    '--- a call that does not fit in one line
+    Public Function Init(oForm As Object, sLibName As String, sModuleName As String, sTitle As String, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
+    End Function
+End Class
+
+Private Declare Function MessageBeep Lib "user32" (ByVal uType As Long) As Long
+
+Private m_aItems(0 To 3)                As Long
+
+Private Sub pvList(sFirst As String, ParamArray Others() As Variant)
+End Sub
+
+Sub Main()
+
+    Console.WriteLine "end"
+End Sub

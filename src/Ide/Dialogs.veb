@@ -2,8 +2,7 @@
 '
 ' VeryBasic
 '
-' Questions of the IDE to the user and the small window with a text next to
-' the mouse. A test gives the answers in advance
+' Questions of the IDE to the user. A test gives the answers in advance
 '
 '=========================================================================
 Import "Folders.veb"
@@ -17,42 +16,9 @@ Private Const OFN_OVERWRITEPROMPT       As Long = &H2
 Private Const OFN_HIDEREADONLY          As Long = &H4
 Private Const OFN_PATHMUSTEXIST         As Long = &H800
 Private Const OFN_FILEMUSTEXIST         As Long = &H1000
-Private Const WS_POPUP                  As Long = &H80000000
-Private Const TTS_ALWAYSTIP             As Long = 1
-Private Const TTS_NOPREFIX              As Long = 2
-Private Const TTF_TRACK                 As Long = &H20
-Private Const TTF_ABSOLUTE              As Long = &H80
-'--- messages of a tooltip
-Private Const TTM_TRACKACTIVATE         As Long = &H411
-Private Const TTM_TRACKPOSITION         As Long = &H412
-Private Const TTM_SETMAXTIPWIDTH        As Long = &H418
-Private Const TTM_ADDTOOL               As Long = &H432
-Private Const TTM_UPDATETIPTEXT         As Long = &H439
 
-Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
-Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As LongPtr, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
-Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function GetOpenFileName Lib "comdlg32" Alias "GetOpenFileNameW" (lpofn As OPENFILENAME) As Long
 Private Declare Function GetSaveFileName Lib "comdlg32" Alias "GetSaveFileNameW" (lpofn As OPENFILENAME) As Long
-Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
-
-Private Type POINTAPI
-    X                   As Long
-    Y                   As Long
-End Type
-
-Private Type TOOLINFO
-    cbSize              As Long
-    uFlags              As Long
-    hWnd                As LongPtr
-    uId                 As LongPtr
-    Left                As Long
-    Top                 As Long
-    Right               As Long
-    Bottom              As Long
-    hInst               As LongPtr
-    lpszText            As LongPtr
-End Type
 
 Private Type OPENFILENAME
     lStructSize         As Long
@@ -85,7 +51,6 @@ End Type
 '=========================================================================
 
 Private Const LNG_MAX_FILE              As Long = 4096
-Private Const LNG_TIP_WIDTH             As Long = 700
 
 Private m_cAnswers                  As Collection
 
@@ -200,71 +165,3 @@ End Function
 Public Function TakeDialogAnswer(sTitle As String, sText As String) As Boolean
     TakeDialogAnswer = pvTakeAnswer(sText, sTitle)
 End Function
-
-Public Class Tip
-    '=========================================================================
-    ' Constants and member variables
-    '=========================================================================
-
-    Private m_hWnd                      As LongPtr
-    Private m_uTool                     As TOOLINFO
-    Private m_sText                     As String
-
-    '=========================================================================
-    ' Properties
-    '=========================================================================
-
-    '--- empty while it is hidden
-    Public Property Get Text() As String
-        Text = m_sText
-    End Property
-
-    '=========================================================================
-    ' Methods
-    '=========================================================================
-
-    Public Sub Create(ByVal hParent As LongPtr)
-        Dim sText           As String
-
-        m_hWnd = CreateWindowEx(0, "tooltips_class32", 0, WS_POPUP Or TTS_ALWAYSTIP Or TTS_NOPREFIX, 0, 0, 0, 0, hParent, 0, App.hInstance, 0)
-        sText = " "
-        '--- without the last field, which older versions of Windows do not know
-        m_uTool.cbSize = LenB(m_uTool)
-        m_uTool.uFlags = TTF_TRACK Or TTF_ABSOLUTE
-        m_uTool.hWnd = hParent
-        m_uTool.uId = 1
-        m_uTool.lpszText = StrPtr(sText)
-        Call SendMessage(m_hWnd, TTM_ADDTOOL, 0, VarPtr(m_uTool))
-        Call SendMessage(m_hWnd, TTM_SETMAXTIPWIDTH, 0, LNG_TIP_WIDTH)
-        m_uTool.lpszText = 0
-    End Sub
-
-    Public Sub Destroy()
-        If m_hWnd <> 0 Then
-            Call DestroyWindow(m_hWnd)
-            m_hWnd = 0
-        End If
-    End Sub
-
-    '--- at a place of a window. A test only keeps the text
-    Public Sub Show(ByVal hWnd As LongPtr, ByVal lX As Long, ByVal lY As Long, sText As String)
-        Dim uPoint          As POINTAPI
-
-        m_sText = sText
-        uPoint.X = lX
-        uPoint.Y = lY
-        Call ClientToScreen(hWnd, uPoint)
-        m_uTool.lpszText = StrPtr(m_sText)
-        Call SendMessage(m_hWnd, TTM_UPDATETIPTEXT, 0, VarPtr(m_uTool))
-        Call SendMessage(m_hWnd, TTM_TRACKPOSITION, 0, (uPoint.Y And &H7FFF&) * &H10000 Or (uPoint.X And &HFFFF&))
-        Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 1, VarPtr(m_uTool))
-        m_uTool.lpszText = 0
-    End Sub
-
-    Public Sub Hide()
-        If LenB(m_sText) <> 0 Then
-            m_sText = vbNullString
-            Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 0, VarPtr(m_uTool))
-        End If
-    End Sub
-End Class

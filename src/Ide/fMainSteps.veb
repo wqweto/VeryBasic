@@ -12,7 +12,34 @@ Import "Commands.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
 Import "ListGrid.veb"
+Import "Tip.veb"
 Import "fMainDebug.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+Private Declare Function IntersectRect Lib "user32" (lpDestRect As RECT, lpSrc1Rect As RECT, lpSrc2Rect As RECT) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_CORNER                As Long = 40
 
 Partial Class fMain
     '=========================================================================
@@ -39,6 +66,9 @@ Partial Class fMain
         Case "line"
             pvFocusEditor
             m_oDoc.Edit.ReplaceRange CLng(aWords(0)), 1, CLng(aWords(0)), Len(m_oDoc.Edit.LineText(CLng(aWords(0)))) + 1, Mid$(sRest, Len(aWords(0)) + 2)
+        Case "corner"
+            '--- the caret goes to a corner of the screen
+            pvMoveToCorner InStr(sRest, "right") > 0, InStr(sRest, "bottom") > 0
         Case "tab"
             Set tabFiles.SelectedItem = tabFiles.Tabs(CLng(sRest))
         Case "margin"
@@ -91,7 +121,7 @@ Partial Class fMain
                 DoStep = "no button"
             End If
         Case "show"
-            DoStep = pvGetShown(aWords(0), Val(aWords(1)))
+            DoStep = pvGetShown(IIf(aWords(0) = "place" And LenB(aWords(1)) <> 0, sRest, aWords(0)), Val(aWords(1)))
         Case Else
             DoStep = "Unknown step " & sCommand
         End Select
@@ -125,6 +155,48 @@ Partial Class fMain
         Case "value"
             Set pvGetGrid = grdTip
         End Select
+    End Function
+
+    Private Sub pvMoveToCorner(ByVal bRight As Boolean, ByVal bBottom As Boolean)
+        Dim uCaret          As RECT
+
+        pvGetCaretLine uCaret
+        Left = Left + (IIf(bRight, Screen.Width \ Screen.TwipsPerPixelX - LNG_CORNER, LNG_CORNER) - uCaret.Left) * Screen.TwipsPerPixelX
+        Top = Top + (IIf(bBottom, Screen.Height \ Screen.TwipsPerPixelY - LNG_CORNER, LNG_CORNER) - uCaret.Top) * Screen.TwipsPerPixelY
+    End Sub
+
+    '--- from the caret to the right, on the screen
+    Private Sub pvGetCaretLine(uRect As RECT)
+        Dim oEdit           As CodeEdit
+        Dim uPoint          As POINTAPI
+
+        Set oEdit = pvGetActiveEdit()
+        oEdit.GetPosition oEdit.Line, oEdit.Column, uPoint.X, uPoint.Y
+        Call ClientToScreen(oEdit.hWnd, uPoint)
+        uRect.Left = uPoint.X
+        uRect.Top = uPoint.Y
+        uRect.Right = Screen.Width \ Screen.TwipsPerPixelX
+        uRect.Bottom = uPoint.Y + oEdit.LineHeight
+    End Sub
+
+    '--- the side of the line, and what is wrong with the place
+    Private Function pvGetTipPlace(oTip As Tip) As String
+        Dim uTip            As RECT
+        Dim uOther          As RECT
+        Dim uCommon         As RECT
+
+        If LenB(oTip.Text) <> 0 Then
+            Call GetWindowRect(oTip.hWnd, uTip)
+            pvGetCaretLine uOther
+            pvGetTipPlace = IIf(uTip.Bottom <= uOther.Top, "above", IIf(uTip.Top >= uOther.Bottom, "below", "over the line"))
+            If uTip.Left < 0 Or uTip.Top < 0 Or uTip.Right > Screen.Width \ Screen.TwipsPerPixelX Or uTip.Bottom > Screen.Height \ Screen.TwipsPerPixelY Then
+                pvGetTipPlace = pvGetTipPlace & ", not whole"
+            End If
+            If grdNames.IsVisible Then
+                Call GetWindowRect(grdNames.hWnd, uOther)
+                pvGetTipPlace = pvGetTipPlace & IIf(IntersectRect(uCommon, uTip, uOther) <> 0, ", over the names", ", beside the names")
+            End If
+        End If
     End Function
 
     Private Function pvGetToolPlace(ByVal lNumber As Long) As Long
@@ -166,6 +238,8 @@ Partial Class fMain
             End If
         Case "marks"
             pvGetShown = pvGetMarks()
+        Case "place of tip"
+            pvGetShown = pvGetTipPlace(m_oTip)
         Case "tip"
             pvGetShown = m_oTip.Text
         Case "tool"
@@ -178,8 +252,10 @@ Partial Class fMain
             pvGetShown = Replace(Replace(pvPackBreaks(), vbTab, " | "), vbLf, vbCrLf)
         Case "settings"
             pvGetShown = PackSettings(m_uSettings)
+        Case "place of parameters"
+            pvGetShown = pvGetTipPlace(m_oParameters)
         Case "parameters"
-            pvGetShown = m_oParameters.Text
+            pvGetShown = m_oParameters.MarkedText
         Case "names"
             If grdNames.IsVisible Then
                 pvGetShown = pvGetRows(grdNames, Count:=IIf(lNumber = 0, 12, lNumber))
