@@ -62,7 +62,8 @@ Public Function ImportControls(sId As String, sFile As String, sProject As Strin
         cLines.Add STR_INDENT & "End Sub"
         cLines.Add "End Class"
     Next
-    sText = ConcatCollection(cLines, vbCrLf) & vbCrLf
+    cLines.Add vbNullString
+    sText = ConcatCollection(cLines, vbCrLf)
     ImportControls = True
 End Function
 
