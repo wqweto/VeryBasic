@@ -396,6 +396,46 @@ Public Function FindProcedureLine(aLines() As String, ByVal lLine As Long) As Lo
     Next
 End Function
 
+'--- what is after With for the names on a line that start with a dot, and lLine becomes the one of that With. Empty when there
+'--- is none, or when it makes a new object
+Public Function FindWithExpression(aLines() As String, lLine As Long) As String
+    Dim lIdx            As Long
+    Dim sText           As String
+    Dim lDepth          As Long
+
+    For lIdx = IIf(lLine > UBound(aLines), UBound(aLines), lLine - 1) To 1 Step -1
+        sText = Trim$(Replace(aLines(lIdx), vbTab, " "))
+        If LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Or pvIsProcedureEnd(aLines(lIdx)) Then
+            Exit For
+        ElseIf LCase$(sText) & " " Like "end with[ ':]*" Then
+            lDepth = lDepth + 1
+        ElseIf LCase$(sText) Like "with *" And lDepth > 0 Then
+            lDepth = lDepth - 1
+        ElseIf LCase$(sText) Like "with *" Then
+            lLine = lIdx
+            sText = pvCutComment(Mid$(sText, 6))
+            If Not LCase$(sText) Like "new *" Then
+                FindWithExpression = sText
+            End If
+            Exit For
+        End If
+    Next
+End Function
+
+Private Function pvCutComment(sText As String) As String
+    Dim lPos            As Long
+
+    pvCutComment = Trim$(sText)
+    lPos = InStr(sText, "'")
+    Do While lPos > 0
+        If UBound(Split(Left$(sText, lPos), """")) Mod 2 = 0 Then
+            pvCutComment = Trim$(Left$(sText, lPos - 1))
+            Exit Do
+        End If
+        lPos = InStr(lPos + 1, sText, "'")
+    Loop
+End Function
+
 '--- the name of the class around a line
 Public Function FindClassName(aLines() As String, ByVal lLine As Long) As String
     Dim lIdx            As Long

@@ -1,0 +1,35 @@
+Private Class Item
+    Public Title        As String
+    Public Child        As Item
+End Class
+
+Private m_oItem As Item
+
+Private Property Get Current() As Item
+    Set Current = m_oItem
+End Property
+
+Private Function pvGetLate() As Object
+    Set pvGetLate = m_oItem
+End Function
+
+Sub Main()
+    Set m_oItem = New Item
+    Set m_oItem.Child = New Item
+    m_oItem.Title = "outer"
+    m_oItem.Child.Title = "inner"
+    With Current '--- it's an object
+        .Title = .Title & "!"
+        With .Child
+            .Title = .Title & "?"
+        End With
+        .Title = .Title & "."
+    End With
+    With New Item
+        .Title = "new"
+    End With
+    With pvGetLate()
+        .Title = "late"
+    End With
+    Console.WriteLine .5 & "end"
+End Sub

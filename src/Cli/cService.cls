@@ -1343,22 +1343,28 @@ Private Sub pvRemoveStop(sText As String)
     Next
 End Sub
 
-'--- a name under the mouse comes with the word read, and calls no functions
+'--- a name under the mouse comes with the word read, and calls no functions. One that starts with a dot has the object of the
+'--- With around the call, but on another line it gets what is after With there, and the answer has the whole expression
 Private Sub pvAnswerWatch(ByVal lDepth As Long)
     Dim bOnlyReads      As Boolean
+    Dim sText           As String
     Dim uItem           As UcsInspectItem
     Dim uList           As UcsInspectList
     Dim sError          As String
 
     bOnlyReads = (m_aFields(6) = "read")
-    If Left$(m_aFields(3), 1) = "." And LenB(m_aFields(4)) <> 0 Then
+    sText = m_aFields(3)
+    If Left$(sText, 1) = "." And LenB(m_aFields(4)) <> 0 Then
         If Not m_oSession.frIsSameWith(lDepth, pvFindSessionFile(m_aFields(4)), pvGetNumber(5)) Then
-            pvSendError STR_ERR_OTHER_WITH
-            Exit Sub
+            sText = pvAddWith(sText, pvFindSessionFile(m_aFields(4)), pvGetNumber(5))
+            If Left$(sText, 1) = "." Then
+                pvSendError STR_ERR_OTHER_WITH
+                Exit Sub
+            End If
         End If
     End If
-    If Not m_oSession.frFindVariable(lDepth, m_aFields(3), uItem, OnlyReads:=bOnlyReads) Then
-        If Not m_oSession.frHoldValue(lDepth, m_aFields(3), uItem, sError, OnlyReads:=bOnlyReads) Then
+    If Not m_oSession.frFindVariable(lDepth, sText, uItem, OnlyReads:=bOnlyReads) Then
+        If Not m_oSession.frHoldValue(lDepth, sText, uItem, sError, OnlyReads:=bOnlyReads) Then
             pvSendError sError
             pvFlushPrinted
             Exit Sub
@@ -1376,10 +1382,28 @@ Private Sub pvAnswerWatch(ByVal lDepth As Long)
     ElseIf LenB(uItem.TypeName) <> 0 Then
         uList.Items(1).TypeName = uItem.TypeName
     End If
-    uList.Items(1).Name = m_aFields(3)
+    uList.Items(1).Name = sText
     pvAnswerItems uList
     pvFlushPrinted
 End Sub
+
+'--- still with a dot at the start when there is no such object
+Private Function pvAddWith(ByVal sText As String, ByVal lFile As Long, ByVal lLine As Long) As String
+    Dim aLines()        As String
+    Dim sWith           As String
+
+    If lFile > 0 Then
+        SplitLines m_oSession.SourceText(File:=lFile), aLines
+        Do While Left$(sText, 1) = "."
+            sWith = FindWithExpression(aLines, lLine)
+            If LenB(sWith) = 0 Then
+                Exit Do
+            End If
+            sText = sWith & sText
+        Loop
+    End If
+    pvAddWith = sText
+End Function
 
 Private Sub pvAnswerItems(uList As UcsInspectList)
     Dim lIdx            As Long

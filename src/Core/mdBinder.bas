@@ -1390,12 +1390,18 @@ Private Function pvIsPictureCall(ByVal lNode As Long) As Boolean
 End Function
 
 '--- a member that is found when the program runs
-Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum) As Boolean
+'--- IsKnown is for a member that was found in a type, any other one can be a function
+Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eAccess As UcsAccessEnum, Optional ByVal IsKnown As Boolean) As Boolean
     Dim lArg            As Long
     Dim lValue          As Long
     Dim bNamed          As Boolean
 
     g_bHasCalls = True
+    If eAccess = ucsAccLate And Not IsKnown Then
+        If Not pvCheckOnlyReads(lCallee, False) Then
+            Exit Function
+        End If
+    End If
     pvBindLate = True
     If lNode = lCallee Then
         lCallee = WrapNode(lNode, ucsNodCall)
@@ -1496,7 +1502,7 @@ Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Lon
     If uMember.IsDirect Then
         pvFinishLibraryMember = pvFinishDirectMember(lNode, lCallee, eAccess, uMember, eMode)
         Exit Function
-    ElseIf Not pvBindLate(lNode, lCallee, eAccess) Then
+    ElseIf Not pvBindLate(lNode, lCallee, eAccess, IsKnown:=True) Then
         Exit Function
     End If
     pvFinishLibraryMember = pvCheckOnlyReads(lCallee, (uMember.Kind And ucsMbrGet) <> 0 Or GetCollectionMember(ucsMbrGet & "," & uMember.ParamCount & "," & uMember.Name, lCount) <> ucsColNone)
@@ -1725,11 +1731,19 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             pvBindMember = pvBindLibraryMember(lNode, lCallee, pvFindLibraryType(eType), GetNameText(lName), eMode)
             Exit Function
         ElseIf GetSlot(eType) = ucsTypObj Or eType = ucsTypVar Then
-            pvBindMember = pvBindLate(lNode, lCallee, ucsAccLate)
+            pvBindMember = pvBindLate(lNode, lCallee, ucsAccLate, IsKnown:=pvIsCollectionValue(eType, GetNameText(lName)))
             Exit Function
         End If
     End Select
     ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
+End Function
+
+Private Function pvIsCollectionValue(ByVal eType As UcsDataTypeEnum, sName As String) As Boolean
+    If GetKind(eType) = ucsKndExternal Then
+        If LCase$(g_uOutput.Types(eType).Name) = "collection" Then
+            pvIsCollectionValue = (LCase$(sName) = "count" Or LCase$(sName) = "item")
+        End If
+    End If
 End Function
 
 '--- an expression of the debugger, which can use private members too
@@ -1888,7 +1902,7 @@ Private Function pvBindInterfaceField(ByVal lNode As Long, ByVal lCallee As Long
     lName = g_uTree.Nodes(lCallee).NameId
     lMember = WrapNode(lCallee, ucsNodCall)
     g_uTree.Nodes(lMember).NameId = InternName(g_uOutput.Types(g_aSymbols(lSymbol).Owner).Name & "." & GetNameText(lName))
-    If pvBindLate(lCallee, lMember, ucsAccLate) Then
+    If pvBindLate(lCallee, lMember, ucsAccLate, IsKnown:=True) Then
         g_uTree.Nodes(lCallee).NameId = lName
         g_uTree.Nodes(lCallee).DataType = g_aSymbols(lSymbol).DataType
         pvBindInterfaceField = pvFinishPath(lNode, lCallee, eMode)

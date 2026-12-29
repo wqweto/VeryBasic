@@ -55,7 +55,6 @@ Partial Class fMain
     '--- question
     Private m_sAsked                    As String
     Private m_oAskedEdit                As CodeEdit
-    Private m_sAskedName                As String
     '--- list with the value
     Private m_sTipName                  As String
     Private m_oTipEdit                  As CodeEdit
@@ -86,7 +85,6 @@ Partial Class fMain
         If LenB(sName) <> 0 And Not sName Like "#*" Then
             m_sAsked = m_sHover
             Set m_oAskedEdit = m_oHoverEdit
-            m_sAskedName = sName
             If m_oHoverEdit Is edtImmediate Then
                 m_oService.Post "value", "watch", m_lCall, sName, vbNullString, vbNullString, "read"
             Else
@@ -152,7 +150,8 @@ Partial Class fMain
         Dim sWord           As String
 
         pvCloseTip
-        m_sTipName = m_sAskedName
+        '--- it can be longer than the name under the mouse
+        m_sTipName = Fields(3)
         Set m_oTipEdit = m_oHoverEdit
         m_lTipTop = m_oTipEdit.TopLine
         m_lTipLine = Split(m_sHover, " ")(0)

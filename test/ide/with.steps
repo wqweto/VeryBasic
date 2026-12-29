@@ -29,9 +29,9 @@
 > hover 19 12
   nothing
 > show value
-  nothing
+     oOther.Count | 0 | Long
 > show tip
-  Count As Long
+  nothing
 > do code
 > goto 1
 > key F5
@@ -44,7 +44,7 @@
 > hover 16 12
   nothing
 > show value
-  nothing
+     m_oItem.Title | "first!" | String
 > do immediate
 > type ? .title
 > key Enter

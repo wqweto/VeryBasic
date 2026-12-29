@@ -19,7 +19,7 @@
 > hover 64 38
   nothing
 > show value
-     .Size | 1 | Long
+  nothing
 > hover 66 24
   nothing
 > show value
@@ -67,7 +67,7 @@
 > hover 67 47
   nothing
 > show value
-     oLate.Size | 1 | Long
+  nothing
 > hover 68 24
   nothing
 > show value

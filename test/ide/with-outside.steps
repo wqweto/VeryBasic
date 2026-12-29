@@ -1,0 +1,76 @@
+> open with-outside.veb
+> goto 21
+> key F9
+> goto 24
+> key F9
+> goto 32
+> key F9
+> key F5
+> show place
+  with-outside.veb, Ln 21, Col 1
+> hover 22 11
+  nothing
+> show value
+     Current.Title | "outer" | String
+> hover 24 15
+  nothing
+> show value
+     Current.Child.Title | "inner" | String
+> hover 26 11
+  nothing
+> show value
+     Current.Title | "outer" | String
+> hover 29 11
+  nothing
+> show value
+  nothing
+> hover 32 11
+  nothing
+> show value
+  nothing
+> key F5
+> show place
+  with-outside.veb, Ln 24, Col 1
+> hover 22 11
+  nothing
+> show value
+     Current.Title | "outer!" | String
+> hover 24 15
+  nothing
+> show value
+     .Title | "inner" | String
+> hover 26 11
+  nothing
+> show value
+     Current.Title | "outer!" | String
+> hover 29 11
+  nothing
+> show value
+  nothing
+> hover 32 11
+  nothing
+> show value
+  nothing
+> key F5
+> show place
+  with-outside.veb, Ln 32, Col 1
+> hover 22 11
+  nothing
+> show value
+     Current.Title | "outer!." | String
+> hover 24 15
+  nothing
+> show value
+     Current.Child.Title | "inner?" | String
+> hover 26 11
+  nothing
+> show value
+     Current.Title | "outer!." | String
+> hover 29 11
+  nothing
+> show value
+  nothing
+> hover 32 11
+  nothing
+> show value
+  nothing
