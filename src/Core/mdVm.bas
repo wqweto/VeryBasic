@@ -1151,13 +1151,7 @@ End Function
 
 '--- code outside the program can call it while an instruction runs. The slots of the current procedure are kept
 Private Sub pvSaveState(uState As UcsStateType)
-    uState.Position = m_lPos
-    uState.Base = m_lBase
-    uState.Top = m_lTop
-    uState.Floor = m_lFloor
-    uState.PendingFloor = g_lPendingFloor
-    uState.InStatement = m_bInStatement
-    uState.Error = m_eError
+    pvKeepState uState
     g_lPendingFloor = g_lPending
     m_lFloor = m_lFrame
     m_lTop = m_lStackStart - LNG_SLOT
@@ -1179,6 +1173,35 @@ Private Sub pvSaveState(uState As UcsStateType)
     m_lReserved = 0
     m_lBase = m_lTop
 End Sub
+
+Private Sub pvKeepState(uState As UcsStateType)
+    uState.Position = m_lPos
+    uState.Base = m_lBase
+    uState.Top = m_lTop
+    uState.Floor = m_lFloor
+    uState.PendingFloor = g_lPendingFloor
+    uState.InStatement = m_bInStatement
+    uState.Error = m_eError
+End Sub
+
+'--- a member of an object from outside. After an access violation in it the calls of the program that it has made are gone
+Public Function InvokeOutside(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lKinds As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
+    Dim uState          As UcsStateType
+    Dim lFrame          As Long
+
+    pvKeepState uState
+    lFrame = m_lFrame
+    InvokeOutside = InvokeGuarded(lpObject, lMember, lKinds, lpParams, lpResult, lpInfo)
+    If HasFault() Then
+#If STUB = 0 Then
+        If m_lFrame > lFrame Then
+            EndWatches lFrame + 1
+        End If
+#End If
+        m_lFrame = lFrame
+        pvRestoreState uState
+    End If
+End Function
 
 Private Sub pvRestoreState(uState As UcsStateType)
     m_lPos = uState.Position

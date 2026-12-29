@@ -1,0 +1,10 @@
+args: run outside-fault.veb
+self: no
+vb6: no
+--- output
+fine kept 4
+-2147417848 Access violation in an object of another program, kept 4
+-2147417848 Access violation in an object of another program, kept 4
+fine kept 8
+fine kept 12
+next -2147417848

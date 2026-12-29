@@ -39,7 +39,7 @@
 - names, scopes, types and layout of UDTs and classes in the compiler - `src/Core/mdSymbols.bas`; meaning of expressions - `src/Core/mdBinder.bas`, `BindExpression`; code for them - `src/Core/mdEmitter.bas`
 - Variants - `src/Core/mdVariants.bas`; UDT values and their release - `src/Core/mdMemory.bas`; arrays - `src/Core/mdArrays.bas`; objects of program classes, their COM interface - `src/Core/mdObjects.bas`
 - files opened by number, `Print #`, `Input #`, `Get` and `Put` - `src/Core/mdFileNumbers.bas`; parsing them - `mdParser.pvParseFileStatement`, calls behind them - `File:` names in `build/builtins.txt`
-- late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`
+- late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`, access violations in COM objects - `src/Core/mdGuard.bas`
 - `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`, for methods of objects `GetMethodAddress`; the procedure a callback runs - `mdVm.HandleCallback`; code of the addresses in built files - `mdLinker.pvAddNativeSections`
 - interfaces and classes of Windows for `Import Library "ComTypes"`, also for the compiler itself and the IDE - `src/Core/ComTypes.odl`, `build/make-typelib.ps1` makes `ComTypes.tlb` with `mktyplib.exe`, `library.veb` puts it in `veb.exe`, test - `test/lang/com-types.veb`
 - arrays that cannot change while `With` or a procedure uses an element - `mdArrays.LockArray`, instruction `ArrayLock`, `mdEmitter.pvEmitLocks`; native code - `LOCK_ARRAY` in `src/Native/native.h`; test - `test/lang/array-locks.veb`

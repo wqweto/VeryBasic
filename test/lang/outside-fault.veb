@@ -1,0 +1,78 @@
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDest As Any, lpSource As Any, ByVal cb As LongPtr)
+
+Private m_aTable(0 To 6)            As LongPtr
+Private m_aObject(0 To 0)           As LongPtr
+Private m_lFaults                   As Long
+Private m_lCalls                    As Long
+
+Private Function pvQuery(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Long
+    lpObject = lpThis
+End Function
+
+Private Function pvCount(ByVal lpThis As LongPtr) As Long
+    pvCount = 1
+End Function
+
+Private Function pvNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, ByVal lpNames As LongPtr, ByVal lCount As Long, ByVal lLocale As Long, lId As Long) As Long
+    lId = 1
+End Function
+
+Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpIid As LongPtr, ByVal lLocale As Long, ByVal nFlags As Integer, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
+    pvDeeper 3
+End Function
+
+'--- the access violation is in a call of the program that the object has made
+Private Sub pvDeeper(ByVal lDepth As Long)
+    Dim lTemp           As Long
+    Dim sText           As String
+
+    sText = "depth " & lDepth
+    If lDepth > 0 Then
+        pvDeeper lDepth - 1
+    ElseIf m_lFaults > 0 Then
+        m_lFaults = m_lFaults - 1
+        CopyMemory lTemp, ByVal 0, 4
+    End If
+    m_lCalls = m_lCalls + 1
+End Sub
+
+Private Function pvTry(oItem As Object) As String
+    Dim sBefore         As String
+
+    sBefore = "kept"
+    On Error GoTo EH
+    oItem.Go
+    pvTry = "fine " & sBefore
+    Exit Function
+EH:
+    pvTry = Err.Number & " " & Err.Description & ", " & sBefore
+End Function
+
+Sub Main()
+    Dim oItem           As Object
+    Dim lpItem          As LongPtr
+    Dim lIdx            As Long
+
+    m_aTable(0) = AddressOf pvQuery
+    m_aTable(1) = AddressOf pvCount
+    m_aTable(2) = AddressOf pvCount
+    m_aTable(5) = AddressOf pvNames
+    m_aTable(6) = AddressOf pvInvoke
+    m_aObject(0) = VarPtr(m_aTable(0))
+    lpItem = VarPtr(m_aObject(0))
+    CopyMemory oItem, lpItem, LenB(lpItem)
+    Console.WriteLine pvTry(oItem) & " " & m_lCalls
+    m_lFaults = 2
+    Console.WriteLine pvTry(oItem) & " " & m_lCalls
+    Console.WriteLine pvTry(oItem) & " " & m_lCalls
+    Console.WriteLine pvTry(oItem) & " " & m_lCalls
+    m_lFaults = 1000
+    For lIdx = 1 To 1000
+        pvTry oItem
+    Next
+    Console.WriteLine pvTry(oItem) & " " & m_lCalls
+    On Error Resume Next
+    m_lFaults = 1
+    oItem.Go
+    Console.WriteLine "next " & Err.Number
+End Sub

@@ -130,6 +130,7 @@ End Type
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Public Const STR_NEWENUM               As String = "_NewEnum"
 Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
+Private Const STR_FAULT                 As String = "Access violation in an object of another program"
 Private Const STR_METHOD_FAILED         As String = "Method '%1' of object '%2' failed"
 
 Public g_aLateCalls()               As UcsLateCallType
@@ -441,17 +442,24 @@ Private Function pvGetMemberIds(oObject As Object, aNames() As LongPtr, ByVal lC
     pvGetMemberIds = CallInterface(ObjPtr(oObject), IDX_GET_IDS_OF_NAMES, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
 End Function
 
-'--- an empty text can have no address, but not all objects expect that. VB6 turns the access violation in them into an error
+'--- IDispatch.Invoke itself, see mdGuard
+Public Function InvokeDispatch(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lKinds As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
+    Dim aIid(0 To 3)    As Long
+    Dim lArgument       As Long
+
+    InvokeDispatch = CallInterface(lpObject, IDX_INVOKE, lMember, VarPtr(aIid(0)), GetUserDefaultLCID(), lKinds, lpParams, lpResult, lpInfo, VarPtr(lArgument))
+End Function
+
 Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs() As Variant, ByVal lCount As Long, aIds() As Long, ByVal lNamed As Long, vResult As Variant) As UcsErrorEnum
     Dim uParams         As DISPPARAMS
     Dim lPut            As Long
-    Dim aIid(0 To 3)    As Long
     Dim uInfo           As EXCEPINFO
     Dim hResult         As Long
     Dim aNamed()        As Long
     Dim lIdx            As Long
-    Dim lArgument       As Long
 
+#If VeryBasic Then
+    '--- not all objects expect an empty text without an address, and here InvokeGuarded does not help yet
     For lIdx = 0 To lCount - 1
         If g_uMem.Longs(VarPtr(aArgs(lIdx)) \ 4) = vbString Then
             If g_uMem.Pointers(VarPtr(aArgs(lIdx)) \ 4 + LNG_VARIANT_DATA) = 0 Then
@@ -459,6 +467,7 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
             End If
         End If
     Next
+#End If
     ReDim aNamed(0 To lNamed) As Long
     For lIdx = 1 To lNamed
         aNamed(lNamed - lIdx) = aIds(lIdx)
@@ -474,7 +483,7 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
     ElseIf eKind = ucsMbrMethod Then
         eKind = ucsMbrMethod Or ucsMbrGet
     End If
-    hResult = CallInterface(ObjPtr(oObject), IDX_INVOKE, aIds(0), VarPtr(aIid(0)), GetUserDefaultLCID(), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo), VarPtr(lArgument))
+    hResult = InvokeOutside(ObjPtr(oObject), aIds(0), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo))
     If hResult = DISP_E_EXCEPTION Then
         g_uErr.IsRaised = False
         SetError pvGetExceptionNumber(uInfo), g_uErr.Line
@@ -486,6 +495,12 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
         g_uErr.HelpContext = uInfo.dwHelpContext
         g_uErr.IsRaised = True
         pvInvoke = g_uErr.Number
+    ElseIf HasFault() Then
+        g_uErr.IsRaised = False
+        SetError hResult, g_uErr.Line
+        g_uErr.Description = STR_FAULT
+        g_uErr.IsRaised = True
+        pvInvoke = hResult
     ElseIf hResult <> 0 Then
         pvInvoke = GetAutomationError(hResult)
     End If
