@@ -107,6 +107,8 @@ Public g_lUnit                      As Long
 Public g_eClass                     As UcsDataTypeEnum
 Public g_bModuleScope               As Boolean
 Public g_bFailed                    As Boolean
+'--- changes with every program, for a compiler that wants to use what it has left here
+Public g_lState                     As Long
 
 Private m_aModuleNames()            As Long
 Private m_aTypeNames()              As Long
@@ -159,6 +161,7 @@ Public Sub InitSymbols()
     Dim uDiags          As UcsDiagnostics
     Dim uProgram        As UcsProgram
 
+    g_lState = g_lState + 1
     g_uTree = uTree
     ReDim g_uTree.Tokens(1 To 1) As UcsToken
     ReDim g_uTree.Nodes(0 To 0) As UcsNode
@@ -184,6 +187,7 @@ Public Sub TerminateSymbols()
     Dim uTree           As UcsSyntaxTree
     Dim uProgram        As UcsProgram
 
+    g_lState = g_lState + 1
     g_uTree = uTree
     g_uOutput = uProgram
     Erase g_aSymbols
@@ -208,8 +212,13 @@ Public Function AddUnit(uTree As UcsSyntaxTree, sFile As String) As Long
     If g_lUnits = 1 Then
         g_uTree = uTree
     Else
-        ReDim Preserve g_uTree.Tokens(1 To lTokens + uTree.TokenCount) As UcsToken
-        ReDim Preserve g_uTree.Nodes(0 To lNodes + uTree.NodeCount) As UcsNode
+        '--- with room for the next files, otherwise each of them moves the whole tree
+        If lTokens + uTree.TokenCount > UBound(g_uTree.Tokens) Then
+            ReDim Preserve g_uTree.Tokens(1 To (3 * (lTokens + uTree.TokenCount)) \ 2) As UcsToken
+        End If
+        If lNodes + uTree.NodeCount > UBound(g_uTree.Nodes) Then
+            ReDim Preserve g_uTree.Nodes(0 To (3 * (lNodes + uTree.NodeCount)) \ 2) As UcsNode
+        End If
         For lIdx = 1 To uTree.TokenCount
             g_uTree.Tokens(lTokens + lIdx) = uTree.Tokens(lIdx)
         Next

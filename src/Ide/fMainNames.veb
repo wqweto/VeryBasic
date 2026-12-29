@@ -46,8 +46,6 @@ Partial Class fMain
     '--- lists that were asked for and have not come yet
     Private m_lNamesAsked               As Long
     Private m_oParameters               As Tip
-    '--- where the text about a name was asked for, as line and column
-    Private m_sHover                    As String
     '--- places before each jump: file, line and column with tabs between them
     Private m_cBack                     As Collection
 
@@ -65,7 +63,9 @@ Partial Class fMain
             pvAskParameters
         Case "describe"
             m_sHover = m_oDoc.Edit.Line & " " & m_oDoc.Edit.Column
-            pvAskDescription m_oDoc, m_oDoc.Edit.Line, m_oDoc.Edit.Column
+            If LenB(m_sAsked) = 0 Then
+                pvAskDescription
+            End If
         Case "definition"
             pvGoToDefinition m_oDoc.Edit.Line, m_oDoc.Edit.Column
         Case "back"
@@ -286,25 +286,6 @@ Partial Class fMain
     End Function
 
     '--- declarations
-
-    Private Sub pvAskDescription(oDoc As Document, ByVal lLine As Long, ByVal lColumn As Long)
-        m_oService.Post "describe", "describe", oDoc.File, lLine, lColumn, oDoc.Edit.Text
-    End Sub
-
-    Private Sub pvShowDescription(Fields() As String)
-        Dim lLine           As Long
-        Dim lX              As Long
-        Dim lY              As Long
-
-        If Fields(0) = "ok" And LenB(m_sHover) <> 0 And Not m_oDoc Is Nothing Then
-            If LenB(Fields(1)) <> 0 Then
-                lLine = Split(m_sHover, " ")(0)
-                m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
-                m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, Fields(1)
-            End If
-        End If
-        m_sHover = vbNullString
-    End Sub
 
     Private Sub pvGoToDefinition(ByVal lLine As Long, ByVal lColumn As Long)
         Dim aAnswer()       As String

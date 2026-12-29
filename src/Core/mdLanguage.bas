@@ -14,7 +14,7 @@ DefObj A-Z
 '=========================================================================
 
 '--- what is asked while a program is compiled: the names that fit at a place, or what a name there means and where
-'--- else it is used
+'--- else it is used. With ucsQryNotes the answers about all names are kept for later, see AskNotes
 Public Enum UcsQueryEnum
     ucsQryNone = 0
     ucsQryNames
@@ -22,6 +22,7 @@ Public Enum UcsQueryEnum
     ucsQryEvents
     ucsQryUse
     ucsQryUses
+    ucsQryNotes
 End Enum
 
 '--- Level is 1 for the members of a class
@@ -63,6 +64,12 @@ Private Type UcsNamePart
     Key                 As Long
 End Type
 
+'--- the description of a name without a declaration in the source
+Private Type UcsNoteType
+    Token               As Long
+    Text                As String
+End Type
+
 Public g_eQuery                     As UcsQueryEnum
 Public g_lQueryName                 As Long
 
@@ -79,6 +86,8 @@ Private m_lNames                    As Long
 Private m_aKeys()                   As Long
 Private m_aParts()                  As UcsNamePart
 Private m_lParts                    As Long
+Private m_aNotes()                  As UcsNoteType
+Private m_lNotes                    As Long
 Private m_aPlaces()                 As UcsPlace
 Private m_lPlaces                   As Long
 Private m_sText                     As String
@@ -526,6 +535,14 @@ Public Sub EndQuery()
     Erase m_aSeen
     Erase m_aKeys
     Erase m_aParts
+    Erase m_aNotes
+End Sub
+
+'--- asks about a name of the program that was compiled with ucsQryNotes and is still there
+Public Sub AskNotes(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long, aTexts() As String)
+    StartQuery eQuery, sFile, lLine, lColumn
+    FinishQuery aTexts
+    g_eQuery = ucsQryNone
 End Sub
 
 '--- False if the file is not a part of the program
@@ -551,11 +568,13 @@ Public Sub InitQuery()
     ReDim m_aKeys(0 To g_uTree.TokenCount) As Long
     m_lParts = 0
     ReDim m_aParts(1 To 16) As UcsNamePart
+    m_lNotes = 0
+    ReDim m_aNotes(1 To 16) As UcsNoteType
 End Sub
 
 '--- the code of the other procedures has nothing for the answer
 Public Function NeedsProcedure(ByVal lNode As Long) As Boolean
-    If g_eQuery = ucsQryNone Or g_eQuery = ucsQryUses Or g_uTree.Nodes(lNode).NameId = 0 Then
+    If g_eQuery = ucsQryNone Or g_eQuery >= ucsQryUses Or g_uTree.Nodes(lNode).NameId = 0 Then
         NeedsProcedure = True
     ElseIf m_lLine >= g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line And m_lLine <= g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line Then
         NeedsProcedure = pvIsQueryUnit(g_lUnit)
@@ -907,12 +926,43 @@ End Sub
 
 '--- the binder has found what the name in this node stands for
 Public Sub NoteName(ByVal lNode As Long, ByVal lSymbol As Long)
+    Dim lKey            As Long
+
     If g_eQuery >= ucsQryUse Then
         If g_aSymbols(lSymbol).NameId <> 0 Then
-            NoteNode lNode, pvGetKey(lSymbol)
+            lKey = pvGetKey(lSymbol)
+            If g_eQuery = ucsQryNotes And lKey < 0 Then
+                Select Case g_aSymbols(lSymbol).Kind
+                Case ucsSymConstant, ucsSymProcedure, ucsSymGlobal
+                    '--- those of type libraries are gone after the procedure
+                    pvAddNote lNode, pvGetSymbolText(lSymbol)
+                    lKey = 0
+                End Select
+            End If
+            NoteNode lNode, lKey
         End If
     End If
 End Sub
+
+Private Sub pvAddNote(ByVal lNode As Long, sText As String)
+    m_lNotes = m_lNotes + 1
+    If m_lNotes > UBound(m_aNotes) Then
+        ReDim Preserve m_aNotes(1 To 2 * m_lNotes) As UcsNoteType
+    End If
+    m_aNotes(m_lNotes).Token = g_uTree.Nodes(lNode).Token
+    m_aNotes(m_lNotes).Text = sText
+End Sub
+
+Private Function pvFindNote(ByVal lToken As Long) As String
+    Dim lIdx            As Long
+
+    For lIdx = m_lNotes To 1 Step -1
+        If m_aNotes(lIdx).Token = lToken Then
+            pvFindNote = m_aNotes(lIdx).Text
+            Exit For
+        End If
+    Next
+End Function
 
 Public Sub NoteNode(ByVal lNode As Long, ByVal lKey As Long)
     If g_eQuery >= ucsQryUse Then
@@ -940,7 +990,9 @@ End Sub
 Public Sub NoteLibraryMember(ByVal lNode As Long, uMember As UcsLibraryMember)
     Dim lToken          As Long
 
-    If g_eQuery >= ucsQryUse Then
+    If g_eQuery = ucsQryNotes Then
+        pvAddNote lNode, pvGetLibraryText(uMember)
+    ElseIf g_eQuery >= ucsQryUse Then
         lToken = g_uTree.Nodes(lNode).Token
         If g_uTree.Tokens(lToken).Line = m_lLine And g_uTree.Tokens(lToken).Column <= m_lColumn And g_uTree.Tokens(lToken).Column + g_uTree.Tokens(lToken).Size >= m_lColumn Then
             If pvIsQueryUnit(g_lUnit) Then
@@ -1011,6 +1063,9 @@ Private Sub pvFindUses(ByVal lUnit As Long, aTexts() As String)
     End If
     If lKey = 0 Then
         m_sText = m_sLibraryText
+        If LenB(m_sText) = 0 Then
+            m_sText = pvFindNote(lToken)
+        End If
         Exit Sub
     End If
     m_sText = pvGetDescription(lKey, aTexts)
@@ -1092,7 +1147,8 @@ Private Sub pvListUses(ByVal lKey As Long)
         m_aKeys(0) = 0
     End If
     pvNoteLoopNames lKey, 0
-    For lIdx = 1 To g_uTree.TokenCount
+    '--- without the tokens of expressions that were compiled later
+    For lIdx = 1 To UBound(m_aKeys)
         If m_aKeys(lIdx) = lKey And lIdx <> g_uTree.Nodes(lKey).Token Then
             pvAddTokenPlace lIdx
         End If
@@ -1113,7 +1169,7 @@ Private Function pvNoteLoopNames(ByVal lKey As Long, ByVal lName As Long) As Lon
     Dim lToken          As Long
 
     For lNode = 1 To g_uTree.NodeCount
-        If g_uTree.Nodes(lNode).Kind = ucsNodFor Or g_uTree.Nodes(lNode).Kind = ucsNodForEach Then
+        If (g_uTree.Nodes(lNode).Kind = ucsNodFor Or g_uTree.Nodes(lNode).Kind = ucsNodForEach) And g_uTree.Nodes(lNode).EndToken < UBound(m_aKeys) Then
             lVariable = m_aKeys(g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).Token)
             lToken = g_uTree.Nodes(lNode).EndToken
             If g_uTree.Tokens(lToken).Kind = ucsTokKeyword And lToken < g_uTree.TokenCount Then

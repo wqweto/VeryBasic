@@ -438,7 +438,9 @@ Private Sub pvHandleNames()
     Dim eQuery          As UcsQueryEnum
 
     sText = m_aFields(5)
-    If LenB(sText) = 0 Then
+    If pvAskSession(sText) Then
+        Exit Sub
+    ElseIf LenB(sText) = 0 Then
         If Not pvReadText(m_aFields(2), sText) Then
             pvSendError Replace(GetErrorText(ucsErrCannotRead), "%1", m_aFields(2))
             Exit Sub
@@ -465,6 +467,25 @@ Private Sub pvHandleNames()
         pvAnswerUses
     End Select
 End Sub
+
+'--- the program that is debugged has the answer already, if the text is the same
+Private Function pvAskSession(sText As String) As Boolean
+    Dim lFile           As Long
+
+    If pvHasSession() And (m_aFields(1) = "describe" Or m_aFields(1) = "uses") Then
+        lFile = pvFindSessionFile(m_aFields(2))
+        If lFile > 0 Then
+            pvAskSession = m_oSession.frAskNotes(IIf(m_aFields(1) = "uses", ucsQryUses, ucsQryUse), lFile, pvGetNumber(3), pvGetNumber(4), sText)
+        End If
+    End If
+    If pvAskSession Then
+        If m_aFields(1) = "uses" Then
+            pvAnswerUses
+        Else
+            pvAnswerDescription
+        End If
+    End If
+End Function
 
 '--- a file that the program does not have is compiled alone
 Private Sub pvAskCompiler(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long)

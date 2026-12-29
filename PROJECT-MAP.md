@@ -61,6 +61,7 @@
 - console debugger commands - `src/Cli/mdDebugger.bas`, `pvRunCommand`
 - debug client, live editing, versions of procedures - `src/Core/cDebugSession.cls`, `ApplyText`
 - which line is which after an edit - `src/Core/mdLineMap.bas`, `MapLines`; where a paused statement continues - `cDebugSession.pvMapStatement`
+- expressions of the debugger without compiling the whole program: the kept program - `cDebugSession.pvKeepProgram`, `cCompiler.CompileFile` with `KeepState`, `frCompileEvaluator`; meaning of its names - `mdLanguage.AskNotes`, `cService.pvAskSession`; name under the mouse in the IDE - `fMainDebug.pvAskHover`
 - breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
 - fields and elements of variables for the debugger - `src/Core/mdInspect.bas`, `ListItems`

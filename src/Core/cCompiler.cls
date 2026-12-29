@@ -36,6 +36,7 @@ Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
+Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
 
 Private Type UcsLoopType
     NameId              As Long
@@ -89,18 +90,25 @@ Private m_cTests                    As Collection
 Private m_uScope                    As UcsScopeType
 '--- names and values of Attribute App.*, one after the other
 Private m_cSettings                 As Collection
+'--- with KeepState the number of what stays in mdSymbols after compiling, and there the procedure for expressions
+Private m_bKeepState                As Boolean
+Private m_lState                    As Long
+Private m_lEvaluator                As Long
 
 '=========================================================================
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean, Optional ByVal KeepState As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
     m_bIsLibrary = IsLibrary
     m_bTesting = Testing
     m_bX64 = IsX64
+    m_bKeepState = KeepState
+    m_lState = 0
+    m_lEvaluator = 0
     If pvReadText(sFile, sText) Then
         CompileFile = CompileText(sFile, sText, Debugging:=Debugging)
     Else
@@ -127,22 +135,164 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     pvLoadUnit sFile, sText
     m_bIsLibrary = m_bIsLibrary Or (UCase$(frGetSetting("Type")) = "DLL")
     pvLoadLibraries
+    If m_bKeepState Then
+        g_eQuery = ucsQryNotes
+    End If
     If g_eQuery <> ucsQryNone Then
         InitQuery
     End If
     pvCompileProgram
-    If g_eQuery <> ucsQryNone Then
+    If m_bKeepState Then
+        g_eQuery = ucsQryNone
+    ElseIf g_eQuery <> ucsQryNone Then
         FinishQuery m_aUnitTexts
     End If
     pvCheckAttributes
     SortDiagnostics g_uDiags
     SortDiagnostics g_uWarnings
-    m_uProgram = g_uOutput
     m_uDiags = g_uDiags
     m_uWarnings = g_uWarnings
-    TerminateSymbols
+    If m_bKeepState Then
+        m_lState = g_lState
+    Else
+        m_uProgram = g_uOutput
+        TerminateSymbols
+    End If
     CompileText = (m_uDiags.Count = 0)
 End Function
+
+'--- True until another program is compiled, after CompileFile with KeepState
+Friend Property Get frHasState() As Boolean
+    frHasState = (m_lState <> 0 And m_lState = g_lState)
+End Property
+
+Friend Sub frFreeState()
+    If frHasState Then
+        EndQuery
+        TerminateSymbols
+    End If
+End Sub
+
+'--- what a name of the kept program means, for GetQueryPlaces
+Friend Sub frAskNotes(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long)
+    AskNotes eQuery, sFile, lLine, lColumn, m_aUnitTexts
+    g_lUnit = 1
+    g_eClass = ucsTypNone
+End Sub
+
+'--- compiles the text of the procedure STR_EVALUATE as if it was in this file and class of the kept program. The class is
+'--- one of frSetScope. Only the first error is returned
+Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sText As String, uProcedure As UcsProcedure, sError As String) As Boolean
+    Dim uTree           As UcsSyntaxTree
+    Dim uEmpty          As UcsProcedure
+    Dim lDiags          As Long
+    Dim lWarnings       As Long
+    Dim lSymbols        As Long
+    Dim lUnits          As Long
+    Dim lMethod         As Long
+    Dim lNode           As Long
+
+    uProcedure = uEmpty
+    lDiags = g_uDiags.Count
+    lWarnings = g_uWarnings.Count
+    lSymbols = g_lSymbols
+    lUnits = g_lUnits
+    lMethod = 1
+    Do While GetUsedMethod(lMethod) <> 0
+        lMethod = lMethod + 1
+    Loop
+    g_eAddressType = ucsTypNone
+    g_lUnit = lUnit
+    g_eClass = pvFindScopeType(eClass)
+    ParseSource sText, uTree, g_uDiags
+    '--- a copy of the name, because the array grows
+    AddUnit uTree, CStr(g_aUnits(lUnit).FileName)
+    lNode = g_uTree.Nodes(g_aUnits(g_lUnits).Root).FirstChild
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodProcedure And GetNodeName(lNode) = STR_EVALUATE Then
+            pvCompileEvaluator lNode
+            uProcedure = g_uOutput.Procedures(m_lEvaluator)
+            Exit Do
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+    g_lUnit = 1
+    g_eClass = ucsTypNone
+    Do While GetUsedMethod(lMethod) <> 0
+        pvCompileMethod GetUsedMethod(lMethod)
+        lMethod = lMethod + 1
+    Loop
+    sError = pvFindFirstError(lDiags + 1)
+    frCompileEvaluator = (uProcedure.CodeSize > 0 And g_uDiags.Count = lDiags)
+    g_uDiags.Count = lDiags
+    g_uWarnings.Count = lWarnings
+    RemoveLocals lSymbols + 1
+    g_lUnits = lUnits
+End Function
+
+'--- not a method of the class, but it can use everything in it
+Private Sub pvCompileEvaluator(ByVal lNode As Long)
+    Dim lSymbol         As Long
+
+    lSymbol = AddSymbol(ucsSymProcedure, g_uTree.Nodes(lNode).NameId, lNode)
+    LinkSymbol lSymbol
+    If m_lEvaluator = 0 Then
+        m_lEvaluator = AllocProcedure(lNode)
+    End If
+    g_uTree.Nodes(lNode).Index = m_lEvaluator
+    g_aSymbols(lSymbol).Index = m_lEvaluator
+    pvResolveSignature lNode
+    g_bModuleScope = False
+    pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, False
+    g_bModuleScope = True
+    RemoveLocals g_lSymbols + 1
+    pvCompileProcedure lNode, 0
+End Sub
+
+Private Function pvFindFirstError(ByVal lFirst As Long) As String
+    Dim lIdx            As Long
+    Dim lBest           As Long
+
+    pvFindFirstError = STR_ERR_EVALUATE
+    For lIdx = lFirst To g_uDiags.Count
+        If lBest = 0 Then
+            lBest = lIdx
+        ElseIf g_uDiags.Items(lIdx).Line < g_uDiags.Items(lBest).Line Or (g_uDiags.Items(lIdx).Line = g_uDiags.Items(lBest).Line And g_uDiags.Items(lIdx).Column < g_uDiags.Items(lBest).Column) Then
+            lBest = lIdx
+        End If
+        pvFindFirstError = g_uDiags.Items(lBest).Text
+    Next
+End Function
+
+'--- adds to a program from frGetProgram the types, variables and procedures that expressions have needed since then
+Friend Sub frGetAdded(uProgram As UcsProgram)
+    Dim lIdx            As Long
+
+    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
+        uProgram.Types(lIdx).IsAddressed = g_uOutput.Types(lIdx).IsAddressed
+    Next
+    If g_uOutput.TypeCount > uProgram.TypeCount Then
+        ReDim Preserve uProgram.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount) As UcsTypeInfo
+        For lIdx = LNG_TYPE_FIRST + uProgram.TypeCount To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
+            uProgram.Types(lIdx) = g_uOutput.Types(lIdx)
+        Next
+        uProgram.TypeCount = g_uOutput.TypeCount
+    End If
+    If g_uOutput.GlobalCount > uProgram.GlobalCount Then
+        ReDim Preserve uProgram.Globals(0 To g_uOutput.GlobalCount) As UcsVariable
+        For lIdx = uProgram.GlobalCount To g_uOutput.GlobalCount - 1
+            uProgram.Globals(lIdx) = g_uOutput.Globals(lIdx)
+        Next
+        uProgram.GlobalCount = g_uOutput.GlobalCount
+    End If
+    If g_uOutput.ProcedureCount > uProgram.ProcedureCount Then
+        ReDim Preserve uProgram.Procedures(1 To g_uOutput.ProcedureCount) As UcsProcedure
+        For lIdx = uProgram.ProcedureCount + 1 To g_uOutput.ProcedureCount
+            uProgram.Procedures(lIdx) = g_uOutput.Procedures(lIdx)
+        Next
+        uProgram.ProcedureCount = g_uOutput.ProcedureCount
+    End If
+End Sub
 
 '--- the text of a file that is not saved yet, before compiling
 Friend Sub frAddText(sFile As String, sText As String)
@@ -166,7 +316,11 @@ Friend Sub frSetScope(aTypes() As UcsTypeInfo, aFiles() As String, aLocals() As 
 End Sub
 
 Friend Sub frGetProgram(uProgram As UcsProgram)
-    uProgram = m_uProgram
+    If frHasState Then
+        uProgram = g_uOutput
+    Else
+        uProgram = m_uProgram
+    End If
 End Sub
 
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)

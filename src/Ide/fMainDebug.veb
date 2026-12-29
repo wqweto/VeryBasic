@@ -65,6 +65,10 @@ Partial Class fMain
     Private m_cWatches                  As Collection
     '--- values at the last stop, by the path of the variable
     Private m_cOldValues                As Collection
+    '--- line and column under the mouse, and those that the service was asked about, until it answers
+    Private m_sHover                    As String
+    Private m_sAsked                    As String
+    Private m_sAskedName                As String
 
     '=========================================================================
     ' Methods
@@ -171,6 +175,7 @@ Partial Class fMain
             oDoc.NeedsSending = True
         Next
         m_lNamesAsked = 0
+        m_sAsked = vbNullString
         If LenB(m_sMain) <> 0 Then
             m_oService.Post "check", "open", m_sMain
         End If
@@ -855,6 +860,77 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- the name under the mouse
+
+    '--- a value, an error of the line or a declaration. Only one question at a time, and nothing waits for the answer
+    Private Sub pvAskHover()
+        Dim lLine           As Long
+        Dim lColumn         As Long
+        Dim sName           As String
+
+        If LenB(m_sAsked) <> 0 Or m_oDoc Is Nothing Then
+            Exit Sub
+        End If
+        lLine = Split(m_sHover, " ")(0)
+        lColumn = Split(m_sHover, " ")(1)
+        If m_eState = ucsSteStopped And m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 Then
+            sName = pvGetExpression(lLine, lColumn)
+        End If
+        If LenB(sName) <> 0 Then
+            m_sAsked = m_sHover
+            m_sAskedName = sName
+            m_oService.Post "value", "watch", m_lCall, sName
+        Else
+            pvAskDescription
+        End If
+    End Sub
+
+    Private Sub pvAskDescription()
+        Dim lLine           As Long
+        Dim lColumn         As Long
+        Dim sText           As String
+
+        lLine = Split(m_sHover, " ")(0)
+        lColumn = Split(m_sHover, " ")(1)
+        sText = pvFindError(m_oDoc, lLine)
+        If LenB(sText) <> 0 Then
+            pvShowHover sText
+        ElseIf m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oDoc.Edit.GetWordAt(lLine, lColumn)) <> 0 Then
+            m_sAsked = m_sHover
+            m_oService.Post "describe", "describe", m_oDoc.File, lLine, lColumn, IIf(m_oDoc.NeedsSending, m_oDoc.Edit.Text, vbNullString)
+        End If
+    End Sub
+
+    Private Sub pvShowAnswer(sTag As String, Fields() As String)
+        Dim bSame           As Boolean
+
+        bSame = (m_sAsked = m_sHover)
+        m_sAsked = vbNullString
+        If LenB(m_sHover) = 0 Or m_oDoc Is Nothing Then
+            Exit Sub
+        ElseIf Not bSame Then
+            '--- the mouse is at another place now
+            pvAskHover
+        ElseIf sTag = "value" And Fields(0) = "ok" Then
+            pvShowHover m_sAskedName & " = " & Fields(5) & IIf(LenB(Fields(4)) <> 0, "  (" & Fields(4) & ")", vbNullString)
+        ElseIf sTag = "value" Then
+            pvAskDescription
+        ElseIf Fields(0) = "ok" And LenB(Fields(1)) <> 0 Then
+            pvShowHover Fields(1)
+        End If
+    End Sub
+
+    Private Sub pvShowHover(sText As String)
+        Dim lLine           As Long
+        Dim lX              As Long
+        Dim lY              As Long
+
+        lLine = Split(m_sHover, " ")(0)
+        m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
+        m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, sText
+        m_sHover = vbNullString
+    End Sub
+
     '--- the Immediate pane
 
     Private Sub pvAddImmediate(ByVal sText As String)
@@ -958,8 +1034,8 @@ Partial Class fMain
             pvShowNames Fields
         Case "parameters"
             pvShowParameters Fields
-        Case "describe"
-            pvShowDescription Fields
+        Case "value", "describe"
+            pvShowAnswer Tag, Fields
         Case "go"
             If Fields(0) <> "ok" Then
                 pvShowStatus Fields(1)
@@ -993,38 +1069,14 @@ Partial Class fMain
         End If
     End Sub
 
-    '--- an error of the line, or a value
     Private Sub m_oDocs_Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
-        Dim sText           As String
-        Dim sName           As String
-        Dim aAnswer()       As String
-        Dim lX              As Long
-        Dim lY              As Long
-
         m_oTip.Hide
         m_sHover = vbNullString
-        If Line = 0 Then
-            Exit Sub
-        End If
-        sText = pvFindError(Doc, Line)
-        If m_eState = ucsSteStopped Then
-            sName = pvGetExpression(Line, Column)
-            If LenB(sName) <> 0 And Doc.Edit.GetKindAt(Line, Column) = 0 Then
-                aAnswer = m_oService.Ask("watch", m_lCall, sName)
-                If aAnswer(0) = "ok" Then
-                    sText = sName & " = " & aAnswer(5) & IIf(LenB(aAnswer(4)) <> 0, "  (" & aAnswer(4) & ")", vbNullString)
-                End If
-            End If
-        End If
-        If LenB(sText) <> 0 Then
-            Doc.Edit.GetPosition Line, Column, lX, lY
-            m_oTip.Show Doc.Edit.hWnd, lX, lY + Doc.Edit.LineHeight + 4, sText
-        ElseIf Doc.Edit.GetKindAt(Line, Column) = 0 And LenB(Doc.Edit.GetWordAt(Line, Column)) <> 0 Then
+        If Line > 0 Then
             m_sHover = Line & " " & Column
-            pvAskDescription Doc, Line, Column
+            pvAskHover
         End If
     End Sub
-
     Private Sub cmdNotice_Click(Index As Integer)
         Select Case Index
         Case 0

@@ -124,6 +124,7 @@ Private Const LNG_PIPE_BUFFER           As Long = 65536
 Private Const LNG_MAPPING_SIZE          As Long = 4096
 Private Const LNG_PATH_SIZE             As Long = 1024
 Private Const LNG_MAX_SPINS             As Long = 100
+Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
 
 '--- one compiled form of a procedure. Lines says where its statements are in the current text, negative with
 '--- the line before it for a deleted one. TextLines says where they were in UcsRoutineType.Text
@@ -278,6 +279,12 @@ Private m_aIgnored()                As Long
 Private m_lIgnored                  As Long
 Private m_bHasHandler               As Boolean
 Private m_lEvaluateIndex            As Long
+'--- keeps the program that was compiled last, so that an expression does not need all of it again. The numbers of what
+'--- expressions add to it are mapped too
+Private m_oCompiler                 As cCompiler
+Private m_uKept                     As UcsProgram
+Private m_uMaps                     As UcsMapsType
+Private m_bMapped                   As Boolean
 Private m_uPatch                    As UcsPatchType
 Private m_uMethods                  As UcsMessage
 Private m_lMethods                  As Long
@@ -500,7 +507,13 @@ End Function
 
 Public Sub EndSession()
     Dim uMessage        As UcsMessage
+    Dim uEmpty          As UcsProgram
 
+    If Not m_oCompiler Is Nothing Then
+        m_oCompiler.frFreeState
+        Set m_oCompiler = Nothing
+        m_uKept = uEmpty
+    End If
     If m_hPipe <> 0 Then
         If m_eState = ucsSesStopped Or m_eState = ucsSesEnded Then
             StartMessage uMessage, ucsMsgQuit
@@ -1018,6 +1031,17 @@ Private Sub pvReceiveItems(uMessage As UcsMessage, uList As UcsInspectList)
         End With
     Next
 End Sub
+
+'--- what a name in a file of the program means, for GetQueryPlaces. An empty text is the one that the program has. False
+'--- for another text
+Friend Function frAskNotes(ByVal eQuery As UcsQueryEnum, ByVal lFile As Long, ByVal lLine As Long, ByVal lColumn As Long, sText As String) As Boolean
+    If LenB(sText) <> 0 And sText <> SourceText(File:=lFile) Then
+        Exit Function
+    End If
+    pvKeepProgram
+    m_oCompiler.frAskNotes eQuery, m_aFiles(lFile).Name, lLine, lColumn
+    frAskNotes = HasQueryFile()
+End Function
 
 '--- the address and type of a variable, or its text when the expression is only a value
 Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem) As Boolean
@@ -1642,7 +1666,9 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     For lIdx = 1 To m_lUnsaved
         oCompiler.frAddText m_aUnsaved(lIdx).Name, m_aUnsaved(lIdx).Text
     Next
-    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
+    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True, KeepState:=True
+    Set m_oCompiler = oCompiler
+    m_bMapped = False
     oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
@@ -2086,13 +2112,13 @@ Private Sub pvMapGlobals(uProgram As UcsProgram, uMaps As UcsMapsType)
     Next
 End Sub
 
-Private Sub pvMapProcedures(uProgram As UcsProgram, uMaps As UcsMapsType)
+Private Sub pvMapProcedures(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal lFirst As Long)
     Dim lIdx            As Long
     Dim lRoutine        As Long
     Dim lCount          As Long
 
-    ReDim uMaps.Procedures(0 To uProgram.ProcedureCount) As Long
-    For lIdx = 1 To uProgram.ProcedureCount
+    ReDim Preserve uMaps.Procedures(0 To uProgram.ProcedureCount) As Long
+    For lIdx = lFirst To uProgram.ProcedureCount
         '--- they are in almost the same order
         For lCount = 1 To m_lRoutines
             lRoutine = lRoutine Mod m_lRoutines + 1
@@ -2105,11 +2131,11 @@ Private Sub pvMapProcedures(uProgram As UcsProgram, uMaps As UcsMapsType)
 End Sub
 
 '--- an evaluator can be the first to use a method of an interface without IDispatch
-Private Sub pvAddMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
+Private Sub pvAddMethods(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal lFirst As Long)
     Dim lIdx            As Long
     Dim lIndex          As Long
 
-    For lIdx = 1 To uProgram.ProcedureCount
+    For lIdx = lFirst To uProgram.ProcedureCount
         If uMaps.Procedures(lIdx) = 0 And uProgram.Procedures(lIdx).IsLibrary And uProgram.Procedures(lIdx).StartLine = 0 Then
             pvRenumberLocals uProgram.Procedures(lIdx), uMaps
             pvRenumberCode uProgram.Procedures(lIdx), uProgram, uMaps
@@ -2172,42 +2198,121 @@ Private Function pvMapField(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal 
     pvMapField = uMaps.Types(eType) * LNG_TYPE_FACTOR + pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name)
 End Function
 
-'--- compiles an expression or a statement with the variables of a version of a procedure
-Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean) As Boolean
-    Dim oCompiler       As cCompiler
-    Dim lFile           As Long
-    Dim lLine           As Long
-    Dim uProgram        As UcsProgram
-    Dim uMaps           As UcsMapsType
+'--- the program that is kept is compiled again only if the compiler was used for something else
+Private Sub pvKeepProgram()
+    Dim lIdx            As Long
+    Dim uEmpty          As UcsMapsType
+
+    If Not m_oCompiler Is Nothing Then
+        If Not m_oCompiler.frHasState Then
+            Set m_oCompiler = Nothing
+        End If
+    End If
+    If m_oCompiler Is Nothing Then
+        Set m_oCompiler = New cCompiler
+        For lIdx = 1 To m_lFiles
+            m_oCompiler.frAddText m_aFiles(lIdx).Name, SourceText(File:=lIdx)
+        Next
+        m_oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True, KeepState:=True
+        m_bMapped = False
+    End If
+    If Not m_bMapped Then
+        m_oCompiler.frGetProgram m_uKept
+        m_uMaps = uEmpty
+        pvMapFiles m_oCompiler, m_uKept, m_uMaps
+        pvMapTypes m_uKept, m_uMaps, False
+        pvMapGlobals m_uKept, m_uMaps
+        pvMapProcedures m_uKept, m_uMaps, 1
+        pvAddMethods m_uKept, m_uMaps, 1
+        '--- their code is not needed any more
+        ReDim m_uKept.Procedures(1 To m_uKept.ProcedureCount + 1) As UcsProcedure
+        m_bMapped = True
+    End If
+End Sub
+
+'--- numbers for what the last expression has added to the kept program
+Private Sub pvMapAdded()
+    Dim lTypes          As Long
+    Dim lGlobals        As Long
+    Dim lProcedures     As Long
     Dim lIdx            As Long
 
-    Set oCompiler = New cCompiler
-    pvAddTexts oCompiler, lVersion, sText, IsStatement, lFile, lLine
-    pvSetScope oCompiler, lVersion, sText
-    oCompiler.CompileFile m_aFiles(1).Name, Debugging:=True
-    oCompiler.frGetProgram uProgram
-    For lIdx = 1 To uProgram.ProcedureCount
-        If Right$(uProgram.Procedures(lIdx).Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
-            uEvaluator.Procedure = uProgram.Procedures(lIdx)
+    lTypes = m_uKept.TypeCount
+    lGlobals = m_uKept.GlobalCount
+    lProcedures = m_uKept.ProcedureCount
+    m_oCompiler.frGetAdded m_uKept
+    If m_uKept.TypeCount > lTypes Then
+        ReDim Preserve m_uMaps.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_uKept.TypeCount) As Long
+        For lIdx = LNG_TYPE_FIRST + lTypes To LNG_TYPE_FIRST + m_uKept.TypeCount - 1
+            m_uKept.Types(lIdx).File = m_uMaps.Files(m_uKept.Types(lIdx).File)
+        Next
+        For lIdx = LNG_TYPE_FIRST + lTypes To LNG_TYPE_FIRST + m_uKept.TypeCount - 1
+            pvMapType m_uKept, m_uMaps, lIdx
+        Next
+    End If
+    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_uKept.TypeCount - 1
+        If m_uKept.Types(lIdx).IsAddressed And m_uMaps.Types(lIdx) <> ucsTypNone Then
+            m_aTypeStates(m_uMaps.Types(lIdx)).IsAddressed = True
         End If
     Next
-    With uEvaluator
-        .DataType = ucsTypNone
-        If .Procedure.CodeSize = 0 Or .Procedure.HasErrors Then
-            sError = pvFindEvaluateError(oCompiler, uProgram, m_aFiles(lFile).Name, lLine)
-            Exit Function
+    If m_uKept.GlobalCount > lGlobals Then
+        ReDim Preserve m_uMaps.Globals(0 To m_uKept.GlobalCount) As Long
+        For lIdx = lGlobals To m_uKept.GlobalCount - 1
+            m_uMaps.Globals(lIdx) = pvFindGlobal(m_uKept.Globals(lIdx).Name, m_uMaps.Files(m_uKept.Globals(lIdx).File))
+        Next
+    End If
+    If m_uKept.ProcedureCount > lProcedures Then
+        For lIdx = lProcedures + 1 To m_uKept.ProcedureCount
+            m_uKept.Procedures(lIdx).File = m_uMaps.Files(m_uKept.Procedures(lIdx).File)
+        Next
+        pvMapProcedures m_uKept, m_uMaps, lProcedures + 1
+        pvAddMethods m_uKept, m_uMaps, lProcedures + 1
+    End If
+End Sub
+
+'--- compiles an expression or a statement with the variables of a version of a procedure
+Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean) As Boolean
+    Dim sSource         As String
+    Dim lUnit           As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim bCompiled       As Boolean
+    Dim lIdx            As Long
+
+    pvKeepProgram
+    sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
+    If IsStatement Then
+        sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
+    End If
+    eClass = ucsTypNone
+    With m_aRoutines(m_aVersions(lVersion).Routine)
+        For lIdx = 1 To UBound(m_uKept.Files)
+            If m_uMaps.Files(lIdx) = .File Then
+                lUnit = lIdx
+            End If
+        Next
+        If Not .IsDeleted And pvHasMe(lVersion) Then
+            eClass = m_aVersions(lVersion).Procedure.Locals(0).DataType
         End If
-        sError = vbNullString
-        pvMapFiles oCompiler, uProgram, uMaps
-        pvMapTypes uProgram, uMaps, False
-        pvMapGlobals uProgram, uMaps
-        pvMapProcedures uProgram, uMaps
-        pvAddMethods uProgram, uMaps
-        pvRenumberLocals .Procedure, uMaps
-        pvRenumberCode .Procedure, uProgram, uMaps
-        .DataType = oCompiler.frGetAddressType()
+    End With
+    uEvaluator.DataType = ucsTypNone
+    If lUnit = 0 Then
+        sError = STR_ERR_EVALUATE
+        Exit Function
+    End If
+    pvSetScope m_oCompiler, lVersion, sText
+    bCompiled = m_oCompiler.frCompileEvaluator(lUnit, eClass, sSource, uEvaluator.Procedure, sError)
+    pvMapAdded
+    If Not bCompiled Then
+        Exit Function
+    End If
+    sError = vbNullString
+    With uEvaluator
+        .Procedure.File = m_uMaps.Files(.Procedure.File)
+        pvRenumberLocals .Procedure, m_uMaps
+        pvRenumberCode .Procedure, m_uKept, m_uMaps
+        .DataType = m_oCompiler.frGetAddressType()
         If .DataType >= LNG_TYPE_FIRST Then
-            .DataType = uMaps.Types(.DataType)
+            .DataType = m_uMaps.Types(.DataType)
         End If
         ReDim .Slots(0 To .Procedure.ParamCount) As Long
         For lIdx = 0 To .Procedure.ParamCount - 1
@@ -2216,44 +2321,6 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
     End With
     pvCompileEvaluator = True
 End Function
-
-'--- the text of the files, with a procedure for Evaluate in one of them. In a class it stands before the end
-Private Sub pvAddTexts(oCompiler As cCompiler, ByVal lVersion As Long, sText As String, ByVal bStatement As Boolean, lFile As Long, lLine As Long)
-    Dim sSource         As String
-    Dim lIdx            As Long
-    Dim aLines()        As String
-
-    sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
-    If bStatement Then
-        sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
-    End If
-    With m_aRoutines(m_aVersions(lVersion).Routine)
-        lFile = .File
-        aLines = m_aFiles(lFile).Lines
-        lLine = UBound(aLines) + 1
-        If Not .IsDeleted And pvHasMe(lVersion) Then
-            For lIdx = .StartLine To UBound(aLines)
-                If LCase$(Trim$(aLines(lIdx))) Like "end class*" Then
-                    aLines(lIdx) = sSource & vbCrLf & aLines(lIdx)
-                    lLine = lIdx
-                    Exit For
-                End If
-            Next
-        End If
-    End With
-    If lLine > UBound(aLines) Then
-        ReDim Preserve aLines(1 To lLine) As String
-        aLines(lLine) = sSource
-    End If
-    For lIdx = 1 To m_lFiles
-        If lIdx = lFile Then
-            oCompiler.frAddText m_aFiles(lIdx).Name, Join(aLines, vbCrLf)
-        Else
-            oCompiler.frAddText m_aFiles(lIdx).Name, SourceText(File:=lIdx)
-        End If
-    Next
-End Sub
-
 Private Function pvHasMe(ByVal lVersion As Long) As Boolean
     With m_aVersions(lVersion).Procedure
         If .ParamCount > 0 Then
@@ -2299,19 +2366,6 @@ Private Function pvFindVersionSlot(ByVal lVersion As Long, sName As String) As L
             End If
         Next
     End With
-End Function
-
-Private Function pvFindEvaluateError(oCompiler As cCompiler, uProgram As UcsProgram, sFile As String, ByVal lLine As Long) As String
-    Dim uDiags          As UcsDiagnostics
-    Dim lIdx            As Long
-
-    pvFindEvaluateError = "Cannot be calculated here"
-    oCompiler.frGetDiagnostics uDiags
-    For lIdx = uDiags.Count To 1 Step -1
-        If uDiags.Items(lIdx).Line >= lLine And uDiags.Items(lIdx).Line <= lLine + 2 And uProgram.Files(uDiags.Items(lIdx).File) = sFile Then
-            pvFindEvaluateError = uDiags.Items(lIdx).Text
-        End If
-    Next
 End Function
 
 '--- matching procedures and variables

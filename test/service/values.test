@@ -25,6 +25,13 @@ self: no
 14	exec	0	lIdx = 3
 15	eval	0	lIdx
 16	eval	0	nothere
+161	describe	values.veb	40	17
+162	describe	values.veb	36	14
+163	uses	values.veb	37	6
+164	parameters	values.veb	40	22
+165	eval	0	lIdx + m_lTotal
+166	exec	0	For lIdx = 1 To 3: Next lIdx
+167	uses	values.veb	48	10
 17	next	values.veb	48
 171	stack
 18	go	3
@@ -60,6 +67,13 @@ self: no
 14	ok	
 15	ok	3
 16	error	'nothere' is not declared
+161	ok	Function AddUp(ByVal lCount As Long) As Long	values.veb	45	10	5
+162	ok	
+163	ok	aGrid(0 To 1, 1 To 2) As Double	2	values.veb	24	9	5	values.veb	37	5	5
+164	ok	0	Function AddUp(ByVal lCount As Long) As Long	values.veb	45	10	5
+165	ok	3
+166	ok	
+167	ok	lIdx As Long	3	values.veb	46	9	4	values.veb	48	9	4	values.veb	49	25	4
 17	ok
 0	stopped	step	0		0	2	AddUp	values.veb	48	Main	values.veb	40	0
 171	ok	2	AddUp	values.veb	48	Main	values.veb	40

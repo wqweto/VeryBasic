@@ -33,9 +33,17 @@
      
 > expand watches 1
 > hover 41 28
+  nothing
+> show tip
   aNumbers = (1 To 250) 1 4 9 16 25 36 49 64 81 100 ...  (Long())
 > hover 42 24
+  nothing
+> show tip
   oRoot.Child = {cNode}  (cNode)
+> hover 39 20
+  nothing
+> show tip
+  Private Function MakeNode(sName As String) As cNode
 > hover 34 3
   nothing
 > edit locals 2 "changed"
