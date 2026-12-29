@@ -509,11 +509,9 @@ Public Sub EndSession()
     Dim uMessage        As UcsMessage
     Dim uEmpty          As UcsProgram
 
-    If Not m_oCompiler Is Nothing Then
-        m_oCompiler.frFreeState
-        Set m_oCompiler = Nothing
-        m_uKept = uEmpty
-    End If
+    '--- the compiler keeps the program for frGetCompiler
+    m_uKept = uEmpty
+    m_bMapped = False
     If m_hPipe <> 0 Then
         If m_eState = ucsSesStopped Or m_eState = ucsSesEnded Then
             StartMessage uMessage, ucsMsgQuit
@@ -1042,6 +1040,33 @@ Friend Function frAskNotes(ByVal eQuery As UcsQueryEnum, ByVal lFile As Long, By
     m_oCompiler.frAskNotes eQuery, m_aFiles(lFile).Name, lLine, lColumn
     frAskNotes = HasQueryFile()
 End Function
+
+'--- the compiler with the program as it is now
+Friend Function frKeepCompiler() As cCompiler
+    pvKeepProgram
+    Set frKeepCompiler = m_oCompiler
+End Function
+
+'--- Nothing if it was used for something else in the meantime. Also after the program has ended
+Friend Function frGetCompiler() As cCompiler
+    If Not m_oCompiler Is Nothing Then
+        If m_oCompiler.frHasState Then
+            Set frGetCompiler = m_oCompiler
+        End If
+    End If
+End Function
+
+'--- what fits in an expression or a statement for a frame, or what a name there means, for GetQueryNames and GetQueryPlaces
+Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lDepth As Long, sText As String, ByVal lColumn As Long)
+    Dim uEvaluator      As UcsEvaluatorType
+    Dim sError          As String
+
+    '--- compiling the program would end the query
+    pvKeepProgram
+    StartQuery eQuery, m_aFiles(m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).File).Name, 2, lColumn
+    pvCompileEvaluator m_aFrames(lDepth).Version, sText, uEvaluator, sError, IsStatement:=True
+    g_eQuery = ucsQryNone
+End Sub
 
 '--- the address and type of a variable, or its text when the expression is only a value
 Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem) As Boolean
@@ -2321,6 +2346,7 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
     End With
     pvCompileEvaluator = True
 End Function
+
 Private Function pvHasMe(ByVal lVersion As Long) As Boolean
     With m_aVersions(lVersion).Procedure
         If .ParamCount > 0 Then

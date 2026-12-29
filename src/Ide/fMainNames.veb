@@ -8,6 +8,7 @@
 '=========================================================================
 Import "std\Forms.veb"
 Import "std\ComctlLib.veb"
+Import "CodeEdit.veb"
 Import "Commands.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
@@ -36,7 +37,7 @@ Partial Class fMain
     '--- the names that fit at m_lNamesLine from m_lNamesStart on
     Private m_aNames()                  As UcsName
     Private m_lNames                    As Long
-    Private m_oNamesDoc                 As Document
+    Private m_oNamesEdit                As CodeEdit
     Private m_lNamesLine                As Long
     Private m_lNamesStart               As Long
     '--- the list was opened while a word was typed, so it takes only Tab and names that were selected
@@ -46,6 +47,7 @@ Partial Class fMain
     '--- lists that were asked for and have not come yet
     Private m_lNamesAsked               As Long
     Private m_oParameters               As Tip
+    Private m_oParametersEdit           As CodeEdit
     '--- places before each jump: file, line and column with tabs between them
     Private m_cBack                     As Collection
 
@@ -62,7 +64,8 @@ Partial Class fMain
         Case "parameters"
             pvAskParameters
         Case "describe"
-            m_sHover = m_oDoc.Edit.Line & " " & m_oDoc.Edit.Column
+            Set m_oHoverEdit = pvGetActiveEdit()
+            m_sHover = m_oHoverEdit.Line & " " & m_oHoverEdit.Column
             If LenB(m_sAsked) = 0 Then
                 pvAskDescription
             End If
@@ -79,19 +82,37 @@ Partial Class fMain
         End Select
     End Function
 
+    '--- the document, or the Immediate pane
+    Private Function pvGetActiveEdit() As CodeEdit
+        If edtImmediate.HasFocus Then
+            Set pvGetActiveEdit = edtImmediate
+        ElseIf Not m_oDoc Is Nothing Then
+            Set pvGetActiveEdit = m_oDoc.Edit
+        End If
+    End Function
+
+    '--- a question about a place. In the Immediate pane it is in one line, for the call whose variables are seen
+    Private Sub pvPostPlace(sTag As String, sCommand As String, oEdit As CodeEdit, ByVal lLine As Long, ByVal lColumn As Long, Optional ByVal IfChanged As Boolean)
+        If oEdit Is edtImmediate Then
+            m_oService.Post sTag, sCommand, vbNullString, m_lCall, lColumn, oEdit.LineText(lLine)
+        Else
+            m_oService.Post sTag, sCommand, m_oDoc.File, lLine, lColumn, IIf(IfChanged And Not m_oDoc.NeedsSending, vbNullString, oEdit.Text)
+        End If
+    End Sub
+
     '--- the list of names
 
     Private Sub pvAskNames(ByVal bAuto As Boolean)
         pvCloseNames
-        If m_oDoc.Edit.IsReadOnly Then
+        If pvGetActiveEdit().IsReadOnly Then
             Exit Sub
         End If
         m_bNamesAuto = bAuto
         m_bNamesAtOnce = False
-        Set m_oNamesDoc = m_oDoc
-        m_lNamesLine = m_oDoc.Edit.Line
+        Set m_oNamesEdit = pvGetActiveEdit()
+        m_lNamesLine = m_oNamesEdit.Line
         m_lNamesAsked = m_lNamesAsked + 1
-        m_oService.Post "names", "complete", m_oDoc.File, m_lNamesLine, m_oDoc.Edit.Column, m_oDoc.Edit.Text
+        pvPostPlace "names", "complete", m_oNamesEdit, m_lNamesLine, m_oNamesEdit.Column
     End Sub
 
     '--- only if the caret is still in the same word
@@ -99,11 +120,11 @@ Partial Class fMain
         Dim lIdx            As Long
 
         m_lNamesAsked = m_lNamesAsked - 1
-        If Fields(0) <> "ok" Or m_oNamesDoc Is Nothing Or m_lNamesAsked > 0 Then
+        If Fields(0) <> "ok" Or m_oNamesEdit Is Nothing Or m_lNamesAsked > 0 Then
             Exit Sub
-        ElseIf Not m_oNamesDoc Is m_oDoc Or Not m_oDoc.Edit.HasFocus Then
+        ElseIf Not m_oNamesEdit Is pvGetActiveEdit() Or Not m_oNamesEdit.HasFocus Then
             Exit Sub
-        ElseIf m_oDoc.Edit.Line <> m_lNamesLine Then
+        ElseIf m_oNamesEdit.Line <> m_lNamesLine Then
             Exit Sub
         End If
         m_lNamesStart = CLng(Fields(1))
@@ -183,14 +204,30 @@ Partial Class fMain
         Dim lY              As Long
         Dim lHeight         As Long
 
-        m_oDoc.Edit.GetPosition m_lNamesLine, m_lNamesStart, lX, lY
+        m_oNamesEdit.GetPosition m_lNamesLine, m_lNamesStart, lX, lY
         lHeight = Limit(grdNames.RowCount, 1, LNG_SHOWN_NAMES) * grdNames.RowHeight + 2
-        grdNames.ShowAt m_oDoc.Edit.hWnd, lX - 6, lY + m_oDoc.Edit.LineHeight + 1, lY - 1, LNG_NAMES_WIDTH, lHeight
+        grdNames.ShowAt m_oNamesEdit.hWnd, lX - 6, lY + m_oNamesEdit.LineHeight + 1, lY - 1, LNG_NAMES_WIDTH, lHeight
+    End Sub
+
+    '--- after the caret was moved
+    Private Sub pvMoveInNames(oEdit As CodeEdit)
+        If grdNames.IsVisible And oEdit Is m_oNamesEdit Then
+            If Not pvIsInNames() Then
+                pvCloseNames
+            ElseIf LenB(pvGetNamesWord()) = 0 Or oEdit.HasSelection Then
+                grdNames.Row = 0
+            Else
+                pvFilterNames
+            End If
+        End If
+        If LenB(m_oParameters.Text) <> 0 And oEdit Is m_oParametersEdit Then
+            pvAskParameters
+        End If
     End Sub
 
     Private Function pvIsInNames() As Boolean
-        If m_oNamesDoc Is m_oDoc And Not m_oDoc Is Nothing Then
-            With m_oDoc.Edit
+        If Not m_oNamesEdit Is Nothing And m_oNamesEdit Is pvGetActiveEdit() Then
+            With m_oNamesEdit
                 If .Line = m_lNamesLine And .Column >= m_lNamesStart Then
                     pvIsInNames = Not pvGetNamesWord() Like "*[!A-Za-z0-9_]*"
                 End If
@@ -199,11 +236,11 @@ Partial Class fMain
     End Function
 
     Private Function pvGetNamesWord() As String
-        pvGetNamesWord = Mid$(m_oDoc.Edit.LineText(m_lNamesLine), m_lNamesStart, m_oDoc.Edit.Column - m_lNamesStart)
+        pvGetNamesWord = Mid$(m_oNamesEdit.LineText(m_lNamesLine), m_lNamesStart, m_oNamesEdit.Column - m_lNamesStart)
     End Function
 
     Private Sub pvCloseNames()
-        Set m_oNamesDoc = Nothing
+        Set m_oNamesEdit = Nothing
         If grdNames.IsVisible Then
             grdNames.Show False
         End If
@@ -211,26 +248,29 @@ Partial Class fMain
 
     '--- the selected name takes the place of the word
     Private Sub pvTakeName()
+        Dim oEdit           As CodeEdit
         Dim sName           As String
         Dim lRow            As Long
         Dim lStart          As Long
         Dim lEnd            As Long
 
+        Set oEdit = m_oNamesEdit
         lRow = IIf(grdNames.Row = 0, 1, grdNames.Row)
         sName = grdNames.Text(lRow)
-        lEnd = m_lNamesStart + Len(m_oDoc.Edit.GetWordAt(m_lNamesLine, m_oDoc.Edit.Column, Start:=lStart))
-        If lEnd < m_oDoc.Edit.Column Then
-            lEnd = m_oDoc.Edit.Column
+        lEnd = m_lNamesStart + Len(oEdit.GetWordAt(m_lNamesLine, oEdit.Column, Start:=lStart))
+        If lEnd < oEdit.Column Then
+            lEnd = oEdit.Column
         End If
         lStart = m_lNamesStart
         pvCloseNames
-        m_oDoc.Edit.ReplaceRange m_oDoc.Edit.Line, lStart, m_oDoc.Edit.Line, lEnd, sName
+        oEdit.ReplaceRange oEdit.Line, lStart, oEdit.Line, lEnd, sName
     End Sub
 
     '--- parameters of the call around the caret
 
     Private Sub pvAskParameters()
-        m_oService.Post "parameters", "parameters", m_oDoc.File, m_oDoc.Edit.Line, m_oDoc.Edit.Column, m_oDoc.Edit.Text
+        Set m_oParametersEdit = pvGetActiveEdit()
+        pvPostPlace "parameters", "parameters", m_oParametersEdit, m_oParametersEdit.Line, m_oParametersEdit.Column
     End Sub
 
     Private Sub pvShowParameters(Fields() As String)
@@ -238,17 +278,17 @@ Partial Class fMain
         Dim lX              As Long
         Dim lY              As Long
 
-        If Fields(0) = "ok" And Not m_oDoc Is Nothing Then
+        If Fields(0) = "ok" And m_oParametersEdit Is pvGetActiveEdit() Then
             sText = Fields(2)
         End If
         If InStr(sText, "(") = 0 Then
             m_oParameters.Hide
-        ElseIf m_oDoc.Edit.HasFocus Then
+        ElseIf m_oParametersEdit.HasFocus Then
             sText = sText & vbCrLf & "> " & pvGetParameter(sText, CLng(Fields(1)))
             If sText <> m_oParameters.Text Then
-                m_oDoc.Edit.GetPosition m_oDoc.Edit.Line, m_oDoc.Edit.Column, lX, lY
+                m_oParametersEdit.GetPosition m_oParametersEdit.Line, m_oParametersEdit.Column, lX, lY
                 '--- above the line, because the names are below it
-                m_oParameters.Show m_oDoc.Edit.hWnd, lX, lY - 2 * m_oDoc.Edit.LineHeight - 8, sText
+                m_oParameters.Show m_oParametersEdit.hWnd, lX, lY - 2 * m_oParametersEdit.LineHeight - 8, sText
             End If
         End If
     End Sub
@@ -526,44 +566,42 @@ Partial Class fMain
         End If
     End Function
 
-    '=========================================================================
-    ' Control events
-    '=========================================================================
+    '--- typing, the same in documents and in the Immediate pane
 
-    '--- before the editor. The list has the keys while it is open
-    Private Sub m_oDocs_KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
-        If KeyCode = vbKeyEscape And grdTip.IsVisible Then
+    '--- True for a key of the list, which has them while it is open
+    Private Function pvHandleNamesKey(ByVal lKey As Long, ByVal lShift As Long) As Boolean
+        If lKey = vbKeyEscape And grdTip.IsVisible Then
             pvCloseTip
-            Handled = True
-        ElseIf KeyCode = vbKeyEscape And LenB(m_oParameters.Text) <> 0 And Not grdNames.IsVisible Then
+            pvHandleNamesKey = True
+        ElseIf lKey = vbKeyEscape And LenB(m_oParameters.Text) <> 0 And Not grdNames.IsVisible Then
             m_oParameters.Hide
-            Handled = True
-        ElseIf grdNames.IsVisible And Shift = 0 Then
-            Select Case KeyCode
+            pvHandleNamesKey = True
+        ElseIf grdNames.IsVisible And lShift = 0 Then
+            Select Case lKey
             Case vbKeyUp, vbKeyDown, vbKeyPageUp, vbKeyPageDown
-                Handled = grdNames.HandleKey(KeyCode)
+                pvHandleNamesKey = grdNames.HandleKey(lKey)
                 m_bNamesAuto = False
             Case vbKeyEscape
                 pvCloseNames
-                Handled = True
+                pvHandleNamesKey = True
             Case vbKeyTab
                 pvTakeName
-                Handled = True
+                pvHandleNamesKey = True
             Case vbKeyReturn
                 If m_bNamesAuto Or grdNames.Row = 0 Then
                     pvCloseNames
                 Else
                     '--- a word that is already whole does not take the key
-                    Handled = (StrComp(pvGetNamesWord(), grdNames.Text(grdNames.Row), vbTextCompare) <> 0)
+                    pvHandleNamesKey = (StrComp(pvGetNamesWord(), grdNames.Text(grdNames.Row), vbTextCompare) <> 0)
                     pvTakeName
                 End If
             End Select
         End If
-    End Sub
+    End Function
 
     '--- a character that ends the word takes the selected name before it is written
-    Private Sub m_oDocs_KeyPress(Doc As Document, ByVal KeyAscii As Long, Handled As Boolean)
-        If grdNames.IsVisible And Not m_bNamesAuto And Not ChrW$(KeyAscii) Like "[A-Za-z0-9_]" Then
+    Private Sub pvEndNamesWord(ByVal lChar As Long)
+        If grdNames.IsVisible And Not m_bNamesAuto And Not ChrW$(lChar) Like "[A-Za-z0-9_]" Then
             If grdNames.Row > 0 And pvIsInNames() Then
                 If LenB(pvGetNamesWord()) <> 0 Then
                     pvTakeName
@@ -572,20 +610,20 @@ Partial Class fMain
         End If
     End Sub
 
-    Private Sub m_oDocs_Typed(Doc As Document, ByVal KeyAscii As Long)
+    Private Sub pvHandleTyped(oEdit As CodeEdit, ByVal lChar As Long)
         Dim lKind           As Long
         Dim sLine           As String
 
         If grdNames.IsVisible Then
             pvFilterNames
         End If
-        sLine = Left$(Doc.Edit.LineText(Doc.Edit.Line), Doc.Edit.Column - 1)
-        lKind = Doc.Edit.GetKindAt(Doc.Edit.Line, Doc.Edit.Column - 1)
+        sLine = Left$(oEdit.LineText(oEdit.Line), oEdit.Column - 1)
+        lKind = oEdit.GetKindAt(oEdit.Line, oEdit.Column - 1)
         If lKind = ucsClrComment Or lKind = ucsClrString Then
             '--- in a comment or in a string
             Exit Sub
         End If
-        Select Case ChrW$(KeyAscii)
+        Select Case ChrW$(lChar)
         Case "."
             If Not sLine Like "*#." Then
                 pvAskNames bAuto:=False
@@ -603,7 +641,7 @@ Partial Class fMain
                 pvAskParameters
             End If
         Case Else
-            If Not grdNames.IsVisible And m_oNamesDoc Is Nothing And ChrW$(KeyAscii) Like "[A-Za-z]" Then
+            If Not grdNames.IsVisible And m_oNamesEdit Is Nothing And ChrW$(lChar) Like "[A-Za-z]" Then
                 If Not Right$(" " & sLine, 2) Like "[A-Za-z0-9_]?" Then
                     pvAskNames bAuto:=True
                 End If
@@ -611,6 +649,22 @@ Partial Class fMain
         End Select
     End Sub
 
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- before the editor
+    Private Sub m_oDocs_KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        Handled = pvHandleNamesKey(KeyCode, Shift)
+    End Sub
+
+    Private Sub m_oDocs_KeyPress(Doc As Document, ByVal KeyAscii As Long, Handled As Boolean)
+        pvEndNamesWord KeyAscii
+    End Sub
+
+    Private Sub m_oDocs_Typed(Doc As Document, ByVal KeyAscii As Long)
+        pvHandleTyped Doc.Edit, KeyAscii
+    End Sub
     Private Sub m_oDocs_WordClick(Doc As Document, ByVal Line As Long, ByVal Column As Long)
         If IsReady("definition") Then
             pvGoToDefinition Line, Column

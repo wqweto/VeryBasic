@@ -41,7 +41,7 @@ self: no
 21	quit
 --- output
 1	ok	0
-2	ok	2	values.veb	std\\Console.veb
+2	ok	4	values.veb	std\\Console.veb	std\\App.veb	std\\ErrObject.veb
 3	ok
 0	stopped	step	0		0	1	Main	values.veb	23	0
 4	ok	0

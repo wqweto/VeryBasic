@@ -48,11 +48,16 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `exec` | Depth, statement | |
 | `stopat` | Depth, variable, anything to remove it | The program stops when the variable changes. Its value now |
 | `ignore` | Error number or `all`, for `all` also `on` or `off` | Turns it on and off for errors that the program handles, or sets it |
+| `large` | | For tests: the program counts as a large one, see below |
 | `quit` | | The service ends together with the program |
 
 **Variables** are the number of all of them and a list of (name, type, value, number). The number is for `items`, 0 if there is nothing inside. It is valid until the program goes on or its text changes.
 
 A **place** is a file, a line, a column and optionally the text of the file, if it is not the one that `text` has sent. The names are found by the compiler, so a statement with an error, or an error somewhere else in the file, does not matter.
+
+For a line of the Immediate pane the file is empty, the line is the depth of the call and the text is only this line. It can start with `?` or `Print`. Without a program that is debugged the names are those of the file where it starts.
+
+After `open`, `text` or `check` the compiled program stays in memory. A change inside of procedures compiles only them, for the names and for the errors. When something else has changed and the program takes long to compile, the answer to `text` comes after some time without commands, at most 3 seconds and the time for compiling. Until then the names are those of the last program that was compiled.
 
 ## Events
 

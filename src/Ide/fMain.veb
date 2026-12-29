@@ -1268,18 +1268,7 @@ Class fMain
         If Doc Is m_oDoc Then
             pvCloseTip
             pvShowPlace
-            If grdNames.IsVisible Then
-                If Not pvIsInNames() Then
-                    pvCloseNames
-                ElseIf LenB(pvGetNamesWord()) = 0 Or Doc.Edit.HasSelection Then
-                    grdNames.Row = 0
-                Else
-                    pvFilterNames
-                End If
-            End If
-            If LenB(m_oParameters.Text) <> 0 Then
-                pvAskParameters
-            End If
+            pvMoveInNames Doc.Edit
         End If
     End Sub
 

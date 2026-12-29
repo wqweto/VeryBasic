@@ -1,0 +1,34 @@
+' Changes inside of procedures and outside of them
+Private Const LNG_STEP  As Long = 2
+
+Class cBox
+    Private m_lSize     As Long
+
+    Public Sub Grow(ByVal lStep As Long)
+        Static lCount   As Long
+
+        lCount = lCount + 1
+        m_lSize = m_lSize + lStep * LNG_STEP
+    End Sub
+
+    Public Function GetSize() As Long
+        GetSize = m_lSize + lWrong
+    End Function
+End Class
+
+#Const WITH_TEXT = True
+#If WITH_TEXT Then
+Sub ShowText()
+    Dim oBox            As cBox
+
+    Set oBox = New cBox
+    oBox.Grow 1
+#If WITH_TEXT Then
+    Debug.Print oBox.GetSize()
+#End If
+End Sub
+#End If
+
+Sub Main()
+    ShowText
+End Sub

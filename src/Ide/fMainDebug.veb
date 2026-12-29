@@ -573,7 +573,7 @@ Partial Class fMain
         Dim sName           As String
         Dim aAnswer()       As String
 
-        sName = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        sName = pvGetExpression(m_oDoc.Edit, m_oDoc.Edit.Line, m_oDoc.Edit.Column)
         If AskText("Stop when this variable changes:", sName) Then
             aAnswer = m_oService.Ask("stopat", m_lCall, sName)
             pvShowStatus IIf(aAnswer(0) = "ok", sName & " = ", vbNullString) & aAnswer(1)
@@ -872,7 +872,7 @@ Partial Class fMain
         sExpression = Text
         If LenB(sExpression) = 0 Then
             If Not m_oDoc Is Nothing Then
-                sExpression = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+                sExpression = pvGetExpression(m_oDoc.Edit, m_oDoc.Edit.Line, m_oDoc.Edit.Column)
             End If
             If Not AskText("Expression to watch:", sExpression) Then
                 Exit Sub
@@ -908,23 +908,23 @@ Partial Class fMain
     End Sub
 
     '--- the selected text, or the name at this place with all before it
-    Private Function pvGetExpression(ByVal lLine As Long, ByVal lColumn As Long) As String
+    Private Function pvGetExpression(oEdit As CodeEdit, ByVal lLine As Long, ByVal lColumn As Long) As String
         Dim lStart          As Long
         Dim sText           As String
 
-        If m_oDoc.Edit.HasSelection And lLine = m_oDoc.Edit.Line Then
-            pvGetExpression = m_oDoc.Edit.SelectedText
+        If oEdit.HasSelection And lLine = oEdit.Line Then
+            pvGetExpression = oEdit.SelectedText
             If InStr(pvGetExpression, vbCr) = 0 Then
                 Exit Function
             End If
         End If
-        pvGetExpression = m_oDoc.Edit.GetWordAt(lLine, lColumn, Start:=lStart)
+        pvGetExpression = oEdit.GetWordAt(lLine, lColumn, Start:=lStart)
         If LenB(pvGetExpression) <> 0 Then
-            sText = Left$(m_oDoc.Edit.LineText(lLine), lStart - 1)
+            sText = Left$(oEdit.LineText(lLine), lStart - 1)
             Do While Right$(sText, 1) = "."
                 sText = pvCutExpression(Left$(sText, Len(sText) - 1))
             Loop
-            pvGetExpression = Mid$(m_oDoc.Edit.LineText(lLine), Len(sText) + 1, lStart - 1 - Len(sText)) & pvGetExpression
+            pvGetExpression = Mid$(oEdit.LineText(lLine), Len(sText) + 1, lStart - 1 - Len(sText)) & pvGetExpression
         End If
     End Function
 
@@ -953,7 +953,7 @@ Partial Class fMain
         Dim sName           As String
         Dim aAnswer()       As String
 
-        sName = pvGetExpression(m_oDoc.Edit.Line, m_oDoc.Edit.Column)
+        sName = pvGetExpression(m_oDoc.Edit, m_oDoc.Edit.Line, m_oDoc.Edit.Column)
         If LenB(sName) <> 0 Then
             aAnswer = m_oService.Ask("eval", m_lCall, sName)
             If AskUser(sName & " = " & aAnswer(1) & vbCrLf & vbCrLf & "Add it to the watches?", vbYesNo) = vbYes Then
@@ -1179,10 +1179,35 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- the list of names has the keys while it is open
     Private Sub edtImmediate_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
-        If KeyCode = vbKeyReturn And Shift = 0 Then
+        Handled = pvHandleNamesKey(KeyCode, Shift)
+        If Not Handled And KeyCode = vbKeyReturn And Shift = 0 Then
             Handled = True
+            m_oParameters.Hide
             pvRunImmediate
         End If
+    End Sub
+
+    Private Sub edtImmediate_KeyPress(ByVal KeyAscii As Long, Handled As Boolean)
+        pvEndNamesWord KeyAscii
+    End Sub
+
+    Private Sub edtImmediate_Typed(ByVal KeyAscii As Long)
+        pvHandleTyped edtImmediate, KeyAscii
+    End Sub
+
+    Private Sub edtImmediate_Change()
+        m_oTip.Hide
+        pvCloseTip
+    End Sub
+
+    Private Sub edtImmediate_CaretMove()
+        pvCloseTip
+        pvMoveInNames edtImmediate
+    End Sub
+
+    Private Sub edtImmediate_Hover(ByVal Line As Long, ByVal Column As Long)
+        pvStartHover edtImmediate, Line, Column
     End Sub
 End Class

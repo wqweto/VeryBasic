@@ -1,0 +1,156 @@
+> open tips.veb
+> do immediate
+> type ?Main
+> key Esc
+> show names
+  nothing
+> hover immediate 1 3
+  nothing
+> show tip
+  Sub Main()
+> key Tab
+> key Enter
+> goto 49
+> key F9
+> key F5
+> show place
+  tips.veb, Ln 49, Col 1
+> do immediate
+> type ?oIt
+> show names
+  *  oItem | variable
+> do names
+> type .
+> show names
+     GetText | procedure
+     Init | procedure
+     m_cItems | variable
+     m_uPlace | variable
+     Name | variable
+> type m_u
+> key Tab
+> type .
+> show names 3
+     Marks | variable
+     X | variable
+> key Esc
+> type X
+> key Enter
+> show immediate
+  ?Main   
+  The program is not stopped
+  ?oItem.m_uPlace.X
+  2
+  
+> type oItem.Init(
+> show parameters
+  Public Sub Init(sName As String, ByVal lCount As Long)
+  > sName As String
+> type "b", 
+> show parameters
+  Public Sub Init(sName As String, ByVal lCount As Long)
+  > ByVal lCount As Long
+> type 1)
+> show parameters
+  nothing
+> hover immediate 5 8
+  nothing
+> show tip
+  Public Sub Init(sName As String, ByVal lCount As Long)
+> show value
+  nothing
+> hover immediate 4 1
+  nothing
+> show value
+  nothing
+> hover immediate 5 3
+  nothing
+> show value
+   + oItem | {cItem} | cItem
+> doubleclick value 1
+> show value
+  *- oItem | {cItem} | cItem
+       Name | "a" | String
+     + m_uPlace | {X=2, Marks=(1 To 2) 0 0} | UcsPlace
+     + m_cItems | {Collection} | Collection
+> doubleclick value 1
+> show value
+  *+ oItem | {cItem} | cItem
+> doubleclick value 1
+> edit value 2 "new"
+> show value
+   - oItem | {cItem} | cItem
+       Name | "new" | String
+     + m_uPlace | {X=2, Marks=(1 To 2) 0 0} | UcsPlace
+     + m_cItems | {Collection} | Collection
+> key Esc
+> key Esc
+> key Enter
+> type sText = 
+> type vIt
+> key Tab
+> type (1)
+> key Enter
+> type ? sText, 
+> type Str
+> show names 4
+  *  Str | procedure
+     StrComp | procedure
+     StrConv | procedure
+     String | keyword
+   6 rows
+> key Esc
+> do immediate
+> key Esc
+> show immediate
+  ?Main   
+  The program is not stopped
+  ?oItem.m_uPlace.X
+  2
+  oItem.Init("b", 1)
+  Wrong number of arguments for 'Init'
+  sText = vItems(1)
+  ? sText, Str
+> show locals
+   + oItem | {cItem} | cItem
+   + vItems | (0 To 2) {cItem} 5 (0 To 1) "x" 1.5 | Variant
+   + aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
+     sText | "5" | String !
+> doubleclick locals 2
+> show locals
+   + oItem | {cItem} | cItem
+  *- vItems | (0 To 2) {cItem} 5 (0 To 1) "x" 1.5 | Variant
+     + (0) | {cItem} | Variant
+       (1) | 5 | Variant
+     + (2) | (0 To 1) "x" 1.5 | Variant
+   + aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
+     sText | "5" | String !
+> doubleclick locals 4
+> doubleclick locals 2
+> show locals
+   + oItem | {cItem} | cItem
+  *+ vItems | (0 To 2) {cItem} 5 (0 To 1) "x" 1.5 | Variant
+   + aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
+     sText | "5" | String !
+> doubleclick locals 1
+> key F5
+> do immediate
+> key Enter
+> type aL
+> show names
+     ByVal | keyword
+     Call | keyword
+     CallByName | procedure
+     DateSerial | procedure
+     DateValue | procedure
+     False | keyword
+     Optional | keyword
+     TimeSerial | procedure
+     TimeValue | procedure
+     Val | procedure
+     vbAlias | constant
+     vbApplicationModal | constant
+   31 rows
+> type o
+> show names
+     vbSModeStandalone | constant

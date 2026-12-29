@@ -28,6 +28,7 @@ DefObj A-Z
 
 Private Const WM_APP                        As Long = &H8000&
 
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
 Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
 
 '=========================================================================
@@ -45,6 +46,12 @@ Private Const STR_ERR_NO_ITEM           As String = "This variable was found bef
 '--- the ones that can be handled before the program stops. PAUSING ones need a short pause
 Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses "
 Private Const STR_PAUSING               As String = " text close breaks stopat ignore "
+Private Const STR_PRINT                 As String = "Debug.Print "
+'--- milliseconds. When compiling takes longer than the first one, the errors after a change of declarations wait until
+'--- there are no commands for some time, and until then names come from the last program
+Private Const LNG_LARGE                 As Long = 400
+Private Const LNG_MAX_QUIET             As Long = 3000
+Private Const LNG_SLEEP                 As Long = 15
 
 '--- the text of a file that is open in the IDE
 Private Type UcsTextType
@@ -53,6 +60,7 @@ Private Type UcsTextType
 End Type
 
 Private WithEvents m_oSession       As cDebugSession
+Private m_sDebugged                 As String
 Private m_sFile                     As String
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
@@ -68,6 +76,13 @@ Private m_aFields()                 As String
 Private m_cAnswer                   As Collection
 Private m_cQueue                    As Collection
 Private m_bCompiled                 As Boolean
+'--- the last program or file that was compiled, as long as mdSymbols has it
+Private m_oCompiler                 As cCompiler
+Private m_sCompiled                 As String
+Private m_lDuration                 As Long
+Private m_bIsLarge                  As Boolean
+'--- the numbers of the commands that wait for the errors
+Private m_cPending                  As Collection
 Private m_bGoesOn                   As Boolean
 Private m_bRuns                     As Boolean
 Private m_bWaits                    As Boolean
@@ -83,6 +98,7 @@ Public Sub RunService(sFile As String)
 
     m_sFile = sFile
     Set m_cQueue = New Collection
+    Set m_cPending = New Collection
     Do While Not m_bQuit
         If m_cQueue.Count > 0 Then
             sLine = m_cQueue.Item(1)
@@ -91,6 +107,9 @@ Public Sub RunService(sFile As String)
             sLine = vbNullString
             m_bGoesOn = False
             pvContinue ucsRunFree, vbNullString, 0
+        ElseIf pvIsQuiet() Then
+            sLine = vbNullString
+            pvCompileErrors Not pvHasSession()
         ElseIf Not ReadInputLine(sLine) Then
             Exit Do
         End If
@@ -101,6 +120,23 @@ Public Sub RunService(sFile As String)
         Set m_oSession = Nothing
     End If
 End Sub
+
+'--- True when the errors that wait can be found now, without a command that would wait for them
+Private Function pvIsQuiet() As Boolean
+    Dim lLeft           As Long
+
+    If m_cPending.Count > 0 Then
+        lLeft = IIf(m_lDuration < LNG_MAX_QUIET And Not m_bIsLarge, m_lDuration, LNG_MAX_QUIET)
+        Do While lLeft > 0 And Not pvHasSession()
+            If HasInputLine() Then
+                Exit Function
+            End If
+            Call Sleep(LNG_SLEEP)
+            lLeft = lLeft - LNG_SLEEP
+        Loop
+        pvIsQuiet = Not HasInputLine() Or pvHasSession()
+    End If
+End Function
 
 '--- an edit of a running program has stopped it for a moment
 Private Function pvIsPausedToGoOn() As Boolean
@@ -127,6 +163,10 @@ Private Sub pvHandleLine(sLine As String)
     Select Case m_aFields(1)
     Case "window"
         m_hWnd = pvGetNumber(2)
+        pvSendLine
+    Case "large"
+        '--- for tests, as if the program was too large to be compiled after each change
+        m_bIsLarge = True
         pvSendLine
     Case "wait"
         '--- for tests, what follows is read after the program has stopped
@@ -159,7 +199,16 @@ Private Sub pvHandleFiles()
     Case "text"
         pvSetText m_aFields(2), m_aFields(3)
         pvApplyText m_aFields(2), m_aFields(3)
-        pvAnswerErrors Not pvHasSession()
+        If pvHasSession() Then
+            pvAnswerErrors False
+        ElseIf pvCheckChanges() Then
+            m_cPending.Add m_aFields(0)
+            pvSendErrors
+        ElseIf pvIsLarge() And LenB(m_sCompiled) <> 0 Then
+            m_cPending.Add m_aFields(0)
+        Else
+            pvAnswerErrors True
+        End If
     Case "close"
         pvRemoveText m_aFields(2)
         pvSendLine
@@ -293,6 +342,48 @@ Private Function pvFindSessionFile(sFile As String) As Long
 End Function
 
 Private Sub pvAnswerErrors(ByVal bCompile As Boolean)
+    m_cPending.Add m_aFields(0)
+    pvCompileErrors bCompile
+End Sub
+
+Private Function pvIsLarge() As Boolean
+    pvIsLarge = (m_bIsLarge Or m_lDuration > LNG_LARGE)
+End Function
+
+'--- the errors after a change inside of procedures
+Private Function pvCheckChanges() As Boolean
+    Dim oCompiler       As cCompiler
+    Dim uDiags          As UcsDiagnostics
+    Dim uWarnings       As UcsDiagnostics
+
+    Set oCompiler = pvGetCompiler()
+    If Not oCompiler Is Nothing And m_sCompiled = m_sFile Then
+        oCompiler.frClearTexts
+        pvAddTexts oCompiler
+        If oCompiler.frCheckChanges(uDiags, uWarnings) Then
+            pvSetErrors uDiags, uWarnings
+            pvCheckChanges = True
+        End If
+    End If
+End Function
+
+'--- Nothing if the program has to be compiled first. After a session it is the one of the debugger
+Private Function pvGetCompiler() As cCompiler
+    If Not m_oCompiler Is Nothing Then
+        If m_oCompiler.frHasState Then
+            Set pvGetCompiler = m_oCompiler
+        End If
+    End If
+    If pvGetCompiler Is Nothing And Not m_oSession Is Nothing Then
+        Set pvGetCompiler = m_oSession.frGetCompiler()
+        If Not pvGetCompiler Is Nothing Then
+            Set m_oCompiler = pvGetCompiler
+            m_sCompiled = m_sDebugged
+        End If
+    End If
+End Function
+
+Private Sub pvCompileErrors(ByVal bCompile As Boolean)
     Dim lIdx            As Long
 
     If bCompile Then
@@ -305,6 +396,24 @@ Private Sub pvAnswerErrors(ByVal bCompile As Boolean)
             m_aDiagFiles(lIdx) = m_oSession.FileName(lIdx)
         Next
     End If
+    pvSendErrors
+End Sub
+
+'--- to all commands that wait for them
+Private Sub pvSendErrors()
+    Dim vElem           As Variant
+
+    For Each vElem In m_cPending
+        pvStartAnswer CStr(vElem)
+        pvAddErrors
+        pvSendLine
+    Next
+    Set m_cPending = New Collection
+End Sub
+
+Private Sub pvAddErrors()
+    Dim lIdx            As Long
+
     m_cAnswer.Add m_uDiags.Count
     For lIdx = 1 To m_uDiags.Count
         With m_uDiags.Items(lIdx)
@@ -315,26 +424,39 @@ Private Sub pvAnswerErrors(ByVal bCompile As Boolean)
             m_cAnswer.Add .Text
         End With
     Next
-    pvSendLine
+End Sub
+
+Private Sub pvCompile()
+    Dim uDiags          As UcsDiagnostics
+    Dim uWarnings       As UcsDiagnostics
+
+    pvKeepFile m_sFile
+    m_bCompiled = True
+    m_oCompiler.frGetFiles m_aDiagFiles
+    m_oCompiler.frGetDiagnostics uDiags
+    m_oCompiler.frGetWarnings uWarnings
+    pvSetErrors uDiags, uWarnings
+    m_bWindowed = (m_oCompiler.frGetSetting("Windowed") = CStr(True))
+End Sub
+
+'--- compiles a file so that it can be asked and checked later. The program that was kept is gone
+Private Sub pvKeepFile(sFile As String)
+    Dim dblTimer        As Double
+
+    dblTimer = Timer
+    Set m_oCompiler = New cCompiler
+    pvAddTexts m_oCompiler
+    m_oCompiler.CompileFile sFile, KeepState:=True
+    m_sCompiled = sFile
+    m_lDuration = Abs(Timer - dblTimer) * 1000
 End Sub
 
 '--- warnings come after the errors
-Private Sub pvCompile()
-    Dim oCompiler       As cCompiler
-    Dim uProgram        As UcsProgram
-    Dim uWarnings       As UcsDiagnostics
+Private Sub pvSetErrors(uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics)
     Dim lIdx            As Long
 
-    Set oCompiler = New cCompiler
-    pvAddTexts oCompiler
-    m_bCompiled = True
-    oCompiler.CompileFile m_sFile
-    oCompiler.frGetProgram uProgram
-    m_aDiagFiles = uProgram.Files
-    oCompiler.frGetDiagnostics m_uDiags
-    oCompiler.frGetWarnings uWarnings
+    m_uDiags = uDiags
     m_lErrors = m_uDiags.Count
-    m_bWindowed = (oCompiler.frGetSetting("Windowed") = CStr(True))
     If uWarnings.Count > 0 Then
         ReDim Preserve m_uDiags.Items(1 To m_lErrors + uWarnings.Count) As UcsDiagnostic
         For lIdx = 1 To uWarnings.Count
@@ -438,7 +560,10 @@ Private Sub pvHandleNames()
     Dim eQuery          As UcsQueryEnum
 
     sText = m_aFields(5)
-    If pvAskSession(sText) Then
+    If LenB(m_aFields(2)) = 0 Then
+        pvHandleStatement
+        Exit Sub
+    ElseIf pvAskNotes(sText) Then
         Exit Sub
     ElseIf LenB(sText) = 0 Then
         If Not pvReadText(m_aFields(2), sText) Then
@@ -449,14 +574,14 @@ Private Sub pvHandleNames()
     Select Case m_aFields(1)
     Case "complete"
         eQuery = PrepareNames(sText, pvGetNumber(3), pvGetNumber(4), sPrepared, lName)
-        pvAskCompiler eQuery, sPrepared, pvGetNumber(4)
+        pvAskCompiler eQuery, sPrepared, pvGetNumber(4), IsStatement:=True
         pvAnswerNames lName
     Case "describe"
         pvAskCompiler ucsQryUse, sText, pvGetNumber(4)
         pvAnswerDescription
     Case "parameters"
         If PrepareCall(sText, pvGetNumber(3), pvGetNumber(4), sPrepared, lName, lArgument) Then
-            pvAskCompiler ucsQryUse, sPrepared, lName
+            pvAskCompiler ucsQryUse, sPrepared, lName, IsStatement:=True
         Else
             pvAskCompiler ucsQryNone, vbNullString, 0
         End If
@@ -468,17 +593,92 @@ Private Sub pvHandleNames()
     End Select
 End Sub
 
-'--- the program that is debugged has the answer already, if the text is the same
-Private Function pvAskSession(sText As String) As Boolean
-    Dim lFile           As Long
+'--- without a file the text is a line of the Immediate pane, and instead of the number of the line there is the one of the
+'--- call. When the program is not debugged the names are those of the file where it starts
+Private Sub pvHandleStatement()
+    Dim sText           As String
+    Dim lSkip           As Long
+    Dim lColumn         As Long
+    Dim eQuery          As UcsQueryEnum
+    Dim sPrepared       As String
+    Dim lName           As Long
+    Dim lArgument       As Long
 
-    If pvHasSession() And (m_aFields(1) = "describe" Or m_aFields(1) = "uses") Then
-        lFile = pvFindSessionFile(m_aFields(2))
-        If lFile > 0 Then
-            pvAskSession = m_oSession.frAskNotes(IIf(m_aFields(1) = "uses", ucsQryUses, ucsQryUse), lFile, pvGetNumber(3), pvGetNumber(4), sText)
+    sText = m_aFields(5)
+    lSkip = InStr(sText, "?")
+    If lSkip = 0 Or LenB(Trim$(Left$(sText, IIf(lSkip > 0, lSkip - 1, 0)))) <> 0 Then
+        lSkip = 0
+        If LCase$(LTrim$(sText)) Like "print *" Then
+            lSkip = InStr(1, sText, "print", vbTextCompare) + 4
         End If
     End If
-    If pvAskSession Then
+    lColumn = pvGetNumber(4)
+    If lSkip > 0 And lColumn > lSkip Then
+        sText = STR_PRINT & Mid$(sText, lSkip + 1)
+        lSkip = Len(STR_PRINT) - lSkip
+        lColumn = lColumn + lSkip
+    Else
+        lSkip = 0
+    End If
+    Select Case m_aFields(1)
+    Case "complete"
+        eQuery = PrepareNames(sText, 1, lColumn, sPrepared, lName)
+        pvAskStatement eQuery, sPrepared, lColumn
+        pvAnswerNames lName - lSkip
+    Case "parameters"
+        If PrepareCall(sText, 1, lColumn, sPrepared, lName, lArgument) Then
+            pvAskStatement ucsQryUse, sPrepared, lName
+        Else
+            pvAskStatement ucsQryNone, vbNullString, 0
+        End If
+        m_cAnswer.Add lArgument
+        pvAnswerDescription
+    Case Else
+        pvAskStatement ucsQryUse, sText, lColumn
+        pvAnswerDescription
+    End Select
+End Sub
+
+Private Sub pvAskStatement(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long)
+    StartQuery ucsQryNone, vbNullString, 0, 0
+    If eQuery = ucsQryNone Then
+        '--- there are no names
+    ElseIf Not pvHasSession() Then
+        If pvGetCompiler() Is Nothing Or m_sCompiled <> m_sFile Then
+            pvCompile
+        End If
+        If m_oCompiler.frHasState Then
+            m_oCompiler.frAskStatement eQuery, 1, ucsTypNone, sText, lColumn
+        End If
+    ElseIf m_oSession.State = ucsSesStopped And pvGetNumber(3) < m_oSession.FrameCount Then
+        m_oSession.frAskStatement eQuery, pvGetNumber(3), sText, lColumn
+    End If
+End Sub
+
+'--- the program has the answer already, if the text is the one that was compiled
+Private Function pvAskNotes(sText As String) As Boolean
+    Dim lFile           As Long
+    Dim eQuery          As UcsQueryEnum
+
+    If m_aFields(1) = "describe" Or m_aFields(1) = "uses" Then
+        eQuery = IIf(m_aFields(1) = "uses", ucsQryUses, ucsQryUse)
+        If pvHasSession() Then
+            lFile = pvFindSessionFile(m_aFields(2))
+            If lFile > 0 Then
+                pvAskNotes = m_oSession.frAskNotes(eQuery, lFile, pvGetNumber(3), pvGetNumber(4), sText)
+            End If
+        ElseIf Not pvGetCompiler() Is Nothing Then
+            If eQuery = ucsQryUse Or m_sCompiled = m_sFile Then
+                pvAskNotes = pvAskKept(eQuery, sText)
+            End If
+        End If
+        If Not pvAskNotes And eQuery = ucsQryUses And LenB(sText) = 0 And Not pvHasSession() And LenB(m_sFile) <> 0 Then
+            '--- in the whole program, so all of it has to be new
+            pvCompile
+            pvAskNotes = pvAskKept(eQuery, sText)
+        End If
+    End If
+    If pvAskNotes Then
         If m_aFields(1) = "uses" Then
             pvAnswerUses
         Else
@@ -487,26 +687,78 @@ Private Function pvAskSession(sText As String) As Boolean
     End If
 End Function
 
-'--- a file that the program does not have is compiled alone
-Private Sub pvAskCompiler(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long)
+Private Function pvAskKept(ByVal eQuery As UcsQueryEnum, sText As String) As Boolean
+    m_oCompiler.frClearTexts
+    pvAddTexts m_oCompiler
+    pvAskKept = m_oCompiler.frAskSame(eQuery, m_aFields(2), pvGetNumber(3), pvGetNumber(4), sText)
+End Function
+
+'--- first the program that was compiled already is asked. A file that it does not have is compiled alone
+Private Sub pvAskCompiler(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long, Optional ByVal IsStatement As Boolean)
     Dim oCompiler       As cCompiler
 
+    If eQuery = ucsQryNone Then
+        StartQuery eQuery, m_aFields(2), pvGetNumber(3), lColumn
+        Exit Sub
+    ElseIf eQuery <> ucsQryUses Then
+        If pvAskChanged(eQuery, sText, lColumn, IsStatement) Then
+            Exit Sub
+        End If
+    End If
     StartQuery eQuery, m_aFields(2), pvGetNumber(3), lColumn
-    If eQuery <> ucsQryNone Then
+    Set oCompiler = New cCompiler
+    oCompiler.frAddText m_aFields(2), sText
+    pvAddTexts oCompiler
+    oCompiler.CompileFile m_sFile
+    If Not HasQueryFile() Then
         Set oCompiler = New cCompiler
         oCompiler.frAddText m_aFields(2), sText
         pvAddTexts oCompiler
-        oCompiler.CompileFile m_sFile
-        If Not HasQueryFile() Then
-            Set oCompiler = New cCompiler
-            oCompiler.frAddText m_aFields(2), sText
-            pvAddTexts oCompiler
-            oCompiler.CompileFile m_aFields(2)
-        End If
+        oCompiler.CompileFile m_aFields(2)
     End If
     EndQuery
 End Sub
 
+'--- False if the declarations of the program have changed and it is not large, so it can be compiled as it is now
+Private Function pvAskChanged(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long, ByVal bStatement As Boolean) As Boolean
+    Dim oCompiler       As cCompiler
+    Dim aFiles()        As String
+    Dim sFile           As String
+    Dim lIdx            As Long
+
+    If pvHasSession() Then
+        If pvFindSessionFile(m_aFields(2)) > 0 Then
+            pvAskChanged = m_oSession.frKeepCompiler().frAskChanged(eQuery, m_aFields(2), sText, pvGetNumber(3), lColumn, bStatement, True)
+        End If
+        Exit Function
+    End If
+    Set oCompiler = pvGetCompiler()
+    If LenB(m_sFile) <> 0 And Not m_bCompiled And (oCompiler Is Nothing Or m_sCompiled <> m_sFile) Then
+        pvCompile
+        Set oCompiler = m_oCompiler
+    End If
+    sFile = m_aFields(2)
+    If LenB(m_sFile) <> 0 Then
+        If m_sCompiled = m_sFile And Not oCompiler Is Nothing Then
+            oCompiler.frGetFiles aFiles
+        Else
+            aFiles = m_aDiagFiles
+        End If
+        For lIdx = 1 To UBound(aFiles)
+            If StrComp(GetFullPath(aFiles(lIdx)), GetFullPath(sFile), vbTextCompare) = 0 Then
+                sFile = m_sFile
+                Exit For
+            End If
+        Next
+    End If
+    If oCompiler Is Nothing Or m_sCompiled <> sFile Then
+        pvKeepFile sFile
+        Set oCompiler = m_oCompiler
+    End If
+    oCompiler.frClearTexts
+    pvAddTexts oCompiler
+    pvAskChanged = oCompiler.frAskChanged(eQuery, m_aFields(2), sText, pvGetNumber(3), lColumn, bStatement, pvIsLarge())
+End Function
 Private Sub pvAnswerNames(ByVal lStart As Long)
     Dim aNames()        As UcsNameItem
     Dim lCount          As Long
@@ -640,6 +892,7 @@ Private Sub pvStartProgram()
     Set oOld = m_oSession
     pvEndSession
     Set m_oSession = New cDebugSession
+    m_sDebugged = m_sFile
     m_oSession.PausesByKey = False
     For lIdx = 1 To m_lTexts
         m_oSession.frAddText m_aTexts(lIdx).File, m_aTexts(lIdx).Text

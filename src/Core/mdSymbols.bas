@@ -286,10 +286,14 @@ End Function
 
 '--- a node that is not in the source, reported at the place of another one
 Public Function AddNode(ByVal eKind As UcsNodeEnum, ByVal lPlace As Long) As Long
+    Dim uEmpty          As UcsNode
+
     If g_uTree.NodeCount >= UBound(g_uTree.Nodes) Then
         ReDim Preserve g_uTree.Nodes(0 To 2 * g_uTree.NodeCount + 1) As UcsNode
     End If
     g_uTree.NodeCount = g_uTree.NodeCount + 1
+    '--- there can be something left from an expression
+    g_uTree.Nodes(g_uTree.NodeCount) = uEmpty
     g_uTree.Nodes(g_uTree.NodeCount).Kind = eKind
     g_uTree.Nodes(g_uTree.NodeCount).Token = g_uTree.Nodes(lPlace).Token
     g_uTree.Nodes(g_uTree.NodeCount).DataType = ucsTypNone

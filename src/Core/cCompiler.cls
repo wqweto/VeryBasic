@@ -37,6 +37,7 @@ Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-00
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+Private Const STR_STATEMENT             As String = "Veb__Statement"
 
 Private Type UcsLoopType
     NameId              As Long
@@ -77,6 +78,8 @@ Private m_bStaticLocals             As Boolean
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
 Private m_aUnitTexts()              As String
+'--- of the files on the disk when they were read, empty for the texts of an editor
+Private m_aStamps()                 As String
 '--- the DLL made from object files, and the first Declare that uses one
 Private m_sObjectDll                As String
 Private m_lObjectNode               As Long
@@ -147,7 +150,7 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     ElseIf g_eQuery <> ucsQryNone Then
         FinishQuery m_aUnitTexts
     End If
-    pvCheckAttributes
+    pvCheckAttributes 1
     SortDiagnostics g_uDiags
     SortDiagnostics g_uWarnings
     m_uDiags = g_uDiags
@@ -166,12 +169,6 @@ Friend Property Get frHasState() As Boolean
     frHasState = (m_lState <> 0 And m_lState = g_lState)
 End Property
 
-Friend Sub frFreeState()
-    If frHasState Then
-        EndQuery
-        TerminateSymbols
-    End If
-End Sub
 
 '--- what a name of the kept program means, for GetQueryPlaces
 Friend Sub frAskNotes(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long)
@@ -183,52 +180,142 @@ End Sub
 '--- compiles the text of the procedure STR_EVALUATE as if it was in this file and class of the kept program. The class is
 '--- one of frSetScope. Only the first error is returned
 Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sText As String, uProcedure As UcsProcedure, sError As String) As Boolean
-    Dim uTree           As UcsSyntaxTree
     Dim uEmpty          As UcsProcedure
     Dim lDiags          As Long
     Dim lWarnings       As Long
-    Dim lSymbols        As Long
-    Dim lUnits          As Long
-    Dim lMethod         As Long
-    Dim lNode           As Long
 
     uProcedure = uEmpty
     lDiags = g_uDiags.Count
     lWarnings = g_uWarnings.Count
-    lSymbols = g_lSymbols
-    lUnits = g_lUnits
-    lMethod = 1
-    Do While GetUsedMethod(lMethod) <> 0
-        lMethod = lMethod + 1
-    Loop
     g_eAddressType = ucsTypNone
-    g_lUnit = lUnit
-    g_eClass = pvFindScopeType(eClass)
-    ParseSource sText, uTree, g_uDiags
-    '--- a copy of the name, because the array grows
-    AddUnit uTree, CStr(g_aUnits(lUnit).FileName)
-    lNode = g_uTree.Nodes(g_aUnits(g_lUnits).Root).FirstChild
-    Do While lNode <> 0
-        If g_uTree.Nodes(lNode).Kind = ucsNodProcedure And GetNodeName(lNode) = STR_EVALUATE Then
-            pvCompileEvaluator lNode
-            uProcedure = g_uOutput.Procedures(m_lEvaluator)
-            Exit Do
-        End If
-        lNode = g_uTree.Nodes(lNode).NextNode
-    Loop
-    g_lUnit = 1
-    g_eClass = ucsTypNone
-    Do While GetUsedMethod(lMethod) <> 0
-        pvCompileMethod GetUsedMethod(lMethod)
-        lMethod = lMethod + 1
-    Loop
+    If pvCompileAgain(lUnit, pvFindScopeType(eClass), sText, 0) Then
+        uProcedure = g_uOutput.Procedures(m_lEvaluator)
+    End If
     sError = pvFindFirstError(lDiags + 1)
     frCompileEvaluator = (uProcedure.CodeSize > 0 And g_uDiags.Count = lDiags)
     g_uDiags.Count = lDiags
     g_uWarnings.Count = lWarnings
+End Function
+
+'--- compiles a text with one procedure, as a part of this file and class of the kept program. The program does not
+'--- change, except for the types and library methods that were not used before. A query looks in the text too
+Private Function pvCompileAgain(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sText As String, ByVal lSkipped As Long) As Boolean
+    Dim lSymbols        As Long
+    Dim lUnits          As Long
+    Dim lTokens         As Long
+    Dim lNodes          As Long
+    Dim lGlobals        As Long
+    Dim lFields         As Long
+    Dim lMethod         As Long
+    Dim uTree           As UcsSyntaxTree
+    Dim lNode           As Long
+    Dim bEvaluator      As Boolean
+
+    lSymbols = g_lSymbols
+    lUnits = g_lUnits
+    lTokens = g_uTree.TokenCount
+    lNodes = g_uTree.NodeCount
+    lGlobals = g_uOutput.GlobalCount
+    If eClass <> ucsTypNone Then
+        lFields = g_uOutput.Types(eClass).FieldCount
+    End If
+    lMethod = 1
+    Do While GetUsedMethod(lMethod) <> 0
+        lMethod = lMethod + 1
+    Loop
+    ParseSource sText, uTree, g_uDiags
+    '--- a copy of the name, because the array grows
+    AddUnit uTree, CStr(g_aUnits(lUnit).FileName)
+    ReDim Preserve m_aUnitTexts(1 To g_lUnits) As String
+    m_aUnitTexts(g_lUnits) = sText
+    If g_eQuery <> ucsQryNone Then
+        ExtendQuery g_lUnits, lSkipped
+    End If
+    lNode = pvFindProcedureNode(g_aUnits(g_lUnits).Root)
+    g_lUnit = lUnit
+    g_eClass = eClass
+    If lNode <> 0 Then
+        bEvaluator = (GetNodeName(lNode) = STR_EVALUATE)
+        If m_lEvaluator = 0 Then
+            m_lEvaluator = AllocProcedure(lNode)
+        End If
+        g_uTree.Nodes(lNode).Index = m_lEvaluator
+        If bEvaluator Then
+            pvCompileEvaluator lNode
+        Else
+            pvCompileChanged lNode
+        End If
+        pvCompileAgain = True
+    End If
+    pvCheckAttributes lNodes + 1
+    If g_eQuery <> ucsQryNone Then
+        FinishQueryAt lUnit, eClass, m_aUnitTexts
+    End If
+    g_lUnit = 1
+    g_eClass = ucsTypNone
     RemoveLocals lSymbols + 1
     g_lUnits = lUnits
+    ReDim Preserve m_aUnitTexts(1 To lUnits) As String
+    If Not bEvaluator Then
+        '--- static variables, which are there already
+        g_uOutput.GlobalCount = lGlobals
+        If eClass <> ucsTypNone Then
+            g_uOutput.Types(eClass).FieldCount = lFields
+        End If
+    End If
+    If GetUsedMethod(lMethod) = 0 Then
+        g_uTree.TokenCount = lTokens
+        g_uTree.NodeCount = lNodes
+    End If
+    Do While GetUsedMethod(lMethod) <> 0
+        pvCompileMethod GetUsedMethod(lMethod)
+        lMethod = lMethod + 1
+    Loop
 End Function
+
+'--- the first one with a name, also in a class
+Private Function pvFindProcedureNode(ByVal lParent As Long) As Long
+    Dim lNode           As Long
+
+    lNode = g_uTree.Nodes(lParent).FirstChild
+    Do While lNode <> 0 And pvFindProcedureNode = 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodProcedure And g_uTree.Nodes(lNode).NameId <> 0 Then
+            pvFindProcedureNode = lNode
+        ElseIf g_uTree.Nodes(lNode).Kind = ucsNodClass Then
+            pvFindProcedureNode = pvFindProcedureNode(lNode)
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Function
+
+'--- takes the place of the one with its name in the program, if there is such a one. Its code goes to m_lEvaluator
+Private Sub pvCompileChanged(ByVal lNode As Long)
+    Dim lSymbol         As Long
+    Dim uEmpty          As UcsProcedure
+
+    lSymbol = FindDeclared(g_uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind <> ucsSymProcedure Or g_aSymbols(lSymbol).IsEvent Then
+            lSymbol = 0
+        End If
+    End If
+    If lSymbol = 0 Then
+        lSymbol = AddSymbol(ucsSymProcedure, g_uTree.Nodes(lNode).NameId, lNode)
+        LinkSymbol lSymbol
+        g_aSymbols(lSymbol).Index = m_lEvaluator
+    End If
+    g_uTree.Nodes(lNode).Symbol = lSymbol
+    pvResolveSignature lNode
+    g_bModuleScope = False
+    pvDeclareStatics lNode, g_uTree.Nodes(lNode).LastChild, (g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0
+    g_bModuleScope = True
+    RemoveLocals g_lSymbols + 1
+    pvCompileProcedure lNode, 0
+    '--- nothing can call it
+    uEmpty.Name = STR_STATEMENT
+    uEmpty.File = 1
+    g_uOutput.Procedures(m_lEvaluator) = uEmpty
+End Sub
 
 '--- not a method of the class, but it can use everything in it
 Private Sub pvCompileEvaluator(ByVal lNode As Long)
@@ -236,10 +323,6 @@ Private Sub pvCompileEvaluator(ByVal lNode As Long)
 
     lSymbol = AddSymbol(ucsSymProcedure, g_uTree.Nodes(lNode).NameId, lNode)
     LinkSymbol lSymbol
-    If m_lEvaluator = 0 Then
-        m_lEvaluator = AllocProcedure(lNode)
-    End If
-    g_uTree.Nodes(lNode).Index = m_lEvaluator
     g_aSymbols(lSymbol).Index = m_lEvaluator
     pvResolveSignature lNode
     g_bModuleScope = False
@@ -263,6 +346,318 @@ Private Function pvFindFirstError(ByVal lFirst As Long) As String
         pvFindFirstError = g_uDiags.Items(lBest).Text
     Next
 End Function
+
+'--- what fits at a place in a newer text of a file, or what a name there means. Only the procedure around the place is
+'--- compiled. IsStatement is True if the text is from PrepareNames or PrepareCall. False without an answer: when another
+'--- file or program was compiled, or without IsStale when something has changed outside of procedures
+Friend Function frAskChanged(ByVal eQuery As UcsQueryEnum, sFile As String, sText As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal IsStatement As Boolean, ByVal IsStale As Boolean) As Boolean
+    Dim lUnit           As Long
+    Dim aLines()        As String
+    Dim lFirst          As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim sSource         As String
+    Dim lSkipped        As Long
+    Dim aOld()          As String
+    Dim aMap()          As Long
+    Dim lDiags          As Long
+    Dim lWarnings       As Long
+
+    If Not frHasState Then
+        Exit Function
+    End If
+    lUnit = pvFindUnit(sFile)
+    If lUnit = 0 Then
+        Exit Function
+    End If
+    SplitLines sText, aLines
+    If Not IsStale Then
+        If Not pvHasSameNames(lUnit, aLines) Then
+            Exit Function
+        End If
+    End If
+    If IsStatement Then
+        '--- on the first of its lines
+        Do While lLine > 1 And LenB(Trim$(aLines(lLine))) = 0
+            lLine = lLine - 1
+        Loop
+    End If
+    lFirst = FindProcedureLine(aLines, lLine)
+    eClass = pvFindClassType(lUnit, FindClassName(aLines, IIf(lFirst <> 0, lFirst, lLine)))
+    lDiags = g_uDiags.Count
+    lWarnings = g_uWarnings.Count
+    If lFirst <> 0 And eQuery = ucsQryUse Then
+        If lLine < lFirst + CountHeaderLines(aLines, lFirst) Then
+            '--- a name in a declaration, also of the events that it is connected to
+            lFirst = 0
+        End If
+    End If
+    If eQuery = ucsQryTypes Or eQuery = ucsQryEvents Then
+        StartQuery eQuery, sFile, lLine, lColumn
+        FinishQueryAt lUnit, eClass, m_aUnitTexts
+    ElseIf lFirst <> 0 Then
+        sSource = GetProcedureText(aLines, lFirst, IIf(eClass <> ucsTypNone, FindClassName(aLines, lFirst), vbNullString), lSkipped)
+        StartQuery eQuery, sFile, lLine - lSkipped, lColumn
+        pvCompileAgain lUnit, eClass, sSource, lSkipped
+    ElseIf IsStatement Then
+        frAskStatement eQuery, lUnit, eClass, aLines(lLine), lColumn
+    Else
+        pvMapUnit aLines, m_aUnitTexts(lUnit), aMap
+        If lLine > UBound(aMap) Then
+            lLine = 0
+        End If
+        If aMap(lLine) <> 0 Then
+            AskNotes eQuery, sFile, aMap(lLine), lColumn, m_aUnitTexts
+        Else
+            '--- a new line, nothing is known about it
+            StartQuery eQuery, sFile, lLine, lColumn
+        End If
+    End If
+    g_eQuery = ucsQryNone
+    g_lUnit = 1
+    g_eClass = ucsTypNone
+    g_uDiags.Count = lDiags
+    g_uWarnings.Count = lWarnings
+    If eQuery = ucsQryUse Then
+        '--- the declaration can be in the same file, below the change
+        SplitLines m_aUnitTexts(lUnit), aOld
+        pvMapUnit aOld, sText, aMap
+        MovePlaces CStr(g_aUnits(lUnit).FileName), aMap
+    End If
+    frAskChanged = True
+End Function
+
+'--- what a name of the kept program means and where it is. False if some text is not the one that was compiled. An empty
+'--- text is the one of frAddText or of the file
+Friend Function frAskSame(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long, sText As String) As Boolean
+    Dim lUnit           As Long
+    Dim lIdx            As Long
+    Dim sNew            As String
+
+    lUnit = pvFindUnit(sFile)
+    If lUnit = 0 Then
+        Exit Function
+    ElseIf LenB(sText) <> 0 And sText <> m_aUnitTexts(lUnit) Then
+        Exit Function
+    End If
+    For lIdx = 1 To g_lUnits
+        If lIdx <> lUnit Or LenB(sText) = 0 Then
+            If pvGetNewText(lIdx, sNew) Then
+                Exit Function
+            End If
+        End If
+    Next
+    frAskNotes eQuery, sFile, lLine, lColumn
+    frAskSame = True
+End Function
+
+'--- the same for a statement that is alone, in a file and class of the kept program
+Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sStatement As String, ByVal lColumn As Long)
+    Dim lDiags          As Long
+    Dim lWarnings       As Long
+
+    lDiags = g_uDiags.Count
+    lWarnings = g_uWarnings.Count
+    StartQuery eQuery, CStr(g_aUnits(lUnit).FileName), 2, lColumn
+    pvCompileAgain lUnit, eClass, "Private Sub " & STR_STATEMENT & "()" & vbCrLf & sStatement & vbCrLf & "End Sub", 0
+    g_eQuery = ucsQryNone
+    g_uDiags.Count = lDiags
+    g_uWarnings.Count = lWarnings
+End Sub
+
+'--- where each line is in a newer text
+Private Sub pvMapUnit(aLines() As String, sNew As String, aMap() As Long)
+    Dim aNew()          As String
+    Dim aWeights()      As Long
+
+    SplitLines sNew, aNew
+    ReDim aMap(0 To UBound(aLines)) As Long
+    ReDim aWeights(0 To UBound(aLines)) As Long
+    MapLines aLines, 1, UBound(aLines), aNew, 1, UBound(aNew), aWeights, aMap
+End Sub
+
+Private Function pvFindUnit(sFile As String) As Long
+    Dim sPath           As String
+    Dim lIdx            As Long
+
+    sPath = GetFullPath(sFile)
+    For lIdx = 1 To g_lUnits
+        If StrComp(GetFullPath(g_aUnits(lIdx).FileName), sPath, vbTextCompare) = 0 Then
+            pvFindUnit = lIdx
+            Exit For
+        End If
+    Next
+End Function
+
+Private Function pvFindClassType(ByVal lUnit As Long, sClass As String) As UcsDataTypeEnum
+    Dim lSymbol         As Long
+
+    pvFindClassType = ucsTypNone
+    If LenB(sClass) <> 0 Then
+        g_lUnit = lUnit
+        g_eClass = ucsTypNone
+        lSymbol = FindTypeSymbol(InternName(sClass))
+        If lSymbol <> 0 Then
+            If g_aSymbols(lSymbol).Kind = ucsSymType And GetKind(g_aSymbols(lSymbol).DataType) = ucsKndClass Then
+                pvFindClassType = g_aSymbols(lSymbol).DataType
+            End If
+        End If
+    End If
+End Function
+
+'--- the text of a file now, False if it is still the one that was compiled
+Private Function pvGetNewText(ByVal lUnit As Long, sText As String) As Boolean
+    Dim sPath           As String
+    Dim lIdx            As Long
+
+    If Not g_aUnits(lUnit).IsLibrary Then
+        sPath = GetFullPath(g_aUnits(lUnit).FileName)
+        For lIdx = 1 To m_lTexts
+            If StrComp(m_aTexts(lIdx).File, sPath, vbTextCompare) = 0 Then
+                sText = m_aTexts(lIdx).Text
+                pvGetNewText = (sText <> m_aUnitTexts(lUnit))
+                Exit Function
+            End If
+        Next
+        If LenB(m_aStamps(lUnit)) = 0 Or GetFileStamp(sPath) <> m_aStamps(lUnit) Then
+            If Not ReadSourceFile(sPath, sText) Then
+                sText = vbNullString
+            End If
+            pvGetNewText = (sText <> m_aUnitTexts(lUnit))
+        End If
+    End If
+End Function
+
+'--- True if all files, and these lines of one of them, have the declarations that were compiled
+Private Function pvHasSameNames(ByVal lUnit As Long, aLines() As String) As Boolean
+    Dim aOld()          As String
+    Dim aChanges()      As UcsEditedType
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim sText           As String
+    Dim aNew()          As String
+
+    ReDim aChanges(1 To 16) As UcsEditedType
+    SplitLines m_aUnitTexts(lUnit), aOld
+    If Not AddChanges(lUnit, aOld, aLines, aChanges, lCount) Then
+        Exit Function
+    End If
+    For lIdx = 1 To g_lUnits
+        If lIdx <> lUnit Then
+            If pvGetNewText(lIdx, sText) Then
+                SplitLines m_aUnitTexts(lIdx), aOld
+                SplitLines sText, aNew
+                If Not AddChanges(lIdx, aOld, aNew, aChanges, lCount) Then
+                    Exit Function
+                End If
+            End If
+        End If
+    Next
+    pvHasSameNames = True
+End Function
+
+'--- the errors and warnings with the newer texts of frAddText. Only the procedures that have changed are compiled. False
+'--- if something else has changed too
+Friend Function frCheckChanges(uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics) As Boolean
+    Dim aChanges()      As UcsEditedType
+    Dim lCount          As Long
+    Dim uNew            As UcsDiagnostics
+    Dim uNewWarnings    As UcsDiagnostics
+    Dim lUnit           As Long
+    Dim sText           As String
+    Dim aOld()          As String
+    Dim aNew()          As String
+    Dim lIdx            As Long
+
+    If Not frHasState Then
+        Exit Function
+    End If
+    ReDim aChanges(1 To 16) As UcsEditedType
+    For lUnit = 1 To g_lUnits
+        If pvGetNewText(lUnit, sText) Then
+            lIdx = lCount + 1
+            SplitLines m_aUnitTexts(lUnit), aOld
+            SplitLines sText, aNew
+            If Not AddChanges(lUnit, aOld, aNew, aChanges, lCount) Then
+                Exit Function
+            End If
+            For lIdx = lIdx To lCount
+                pvCheckChange aNew, aChanges(lIdx), uNew, uNewWarnings
+            Next
+        End If
+    Next
+    pvMoveDiagnostics m_uDiags, aChanges, lCount, uDiags
+    pvMoveDiagnostics m_uWarnings, aChanges, lCount, uWarnings
+    pvAddDiagnostics uDiags, uNew, 1, 0, 0, 0
+    pvAddDiagnostics uWarnings, uNewWarnings, 1, 0, 0, 0
+    SortDiagnostics uDiags
+    SortDiagnostics uWarnings
+    frCheckChanges = True
+End Function
+
+Private Sub pvCheckChange(aLines() As String, uChange As UcsEditedType, uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics)
+    Dim lDiags          As Long
+    Dim lWarnings       As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim sSource         As String
+    Dim lSkipped        As Long
+
+    lDiags = g_uDiags.Count
+    lWarnings = g_uWarnings.Count
+    eClass = pvFindClassType(uChange.File, FindClassName(aLines, uChange.NewFirst))
+    sSource = GetProcedureText(aLines, uChange.NewFirst, IIf(eClass <> ucsTypNone, FindClassName(aLines, uChange.NewFirst), vbNullString), lSkipped)
+    pvCompileAgain uChange.File, eClass, sSource, 0
+    '--- what is wrong with the header has not changed
+    pvAddDiagnostics uDiags, g_uDiags, lDiags + 1, uChange.File, lSkipped, uChange.NewFirst + uChange.HeaderLines
+    pvAddDiagnostics uWarnings, g_uWarnings, lWarnings + 1, uChange.File, lSkipped, uChange.NewFirst + uChange.HeaderLines
+    g_uDiags.Count = lDiags
+    g_uWarnings.Count = lWarnings
+End Sub
+
+'--- those from lFirst on that are not before lLine, as parts of a file if there is lFile
+Private Sub pvAddDiagnostics(uTarget As UcsDiagnostics, uSource As UcsDiagnostics, ByVal lFirst As Long, ByVal lFile As Long, ByVal lSkipped As Long, ByVal lLine As Long)
+    Dim lIdx            As Long
+    Dim uItem           As UcsDiagnostic
+
+    For lIdx = lFirst To uSource.Count
+        uItem = uSource.Items(lIdx)
+        If lFile <> 0 Then
+            uItem.File = lFile
+            uItem.Line = uItem.Line + lSkipped
+        End If
+        If uItem.Line >= lLine Then
+            '--- makes the room
+            AddDiagnostic uTarget, uItem.Number, uItem.Line, uItem.Column
+            uTarget.Items(uTarget.Count) = uItem
+        End If
+    Next
+End Sub
+
+'--- without those in the bodies that have changed, the others go where their lines are now
+Private Sub pvMoveDiagnostics(uSource As UcsDiagnostics, aChanges() As UcsEditedType, ByVal lCount As Long, uTarget As UcsDiagnostics)
+    Dim uEmpty          As UcsDiagnostics
+    Dim lIdx            As Long
+    Dim lLine           As Long
+    Dim lJdx            As Long
+
+    uTarget = uEmpty
+    For lIdx = 1 To uSource.Count
+        lLine = uSource.Items(lIdx).Line
+        For lJdx = 1 To lCount
+            If aChanges(lJdx).File = uSource.Items(lIdx).File Then
+                If uSource.Items(lIdx).Line > aChanges(lJdx).OldLast Then
+                    lLine = lLine + (aChanges(lJdx).NewLast - aChanges(lJdx).NewFirst) - (aChanges(lJdx).OldLast - aChanges(lJdx).OldFirst)
+                ElseIf uSource.Items(lIdx).Line >= aChanges(lJdx).OldFirst + aChanges(lJdx).HeaderLines Then
+                    lLine = 0
+                    Exit For
+                End If
+            End If
+        Next
+        If lLine <> 0 Then
+            AddDiagnostic uTarget, uSource.Items(lIdx).Number, lLine, uSource.Items(lIdx).Column, File:=uSource.Items(lIdx).File
+            uTarget.Items(uTarget.Count).Text = uSource.Items(lIdx).Text
+        End If
+    Next
+End Sub
 
 '--- adds to a program from frGetProgram the types, variables and procedures that expressions have needed since then
 Friend Sub frGetAdded(uProgram As UcsProgram)
@@ -302,6 +697,11 @@ Friend Sub frAddText(sFile As String, sText As String)
     m_aTexts(m_lTexts).Text = sText
 End Sub
 
+'--- before the texts are given again, for a program that is kept
+Friend Sub frClearTexts()
+    m_lTexts = 0
+End Sub
+
 '--- the text that was compiled, by the number of the file in the program
 Friend Function frGetText(ByVal lFile As Long) As String
     frGetText = m_aUnitTexts(lFile)
@@ -320,6 +720,14 @@ Friend Sub frGetProgram(uProgram As UcsProgram)
         uProgram = g_uOutput
     Else
         uProgram = m_uProgram
+    End If
+End Sub
+
+Friend Sub frGetFiles(aFiles() As String)
+    If frHasState Then
+        aFiles = g_uOutput.Files
+    Else
+        aFiles = m_uProgram.Files
     End If
 End Sub
 
@@ -381,6 +789,17 @@ Private Function pvReadText(sFile As String, sText As String) As Boolean
     End If
 End Function
 
+Private Function pvGetStamp(sFile As String) As String
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lTexts
+        If StrComp(m_aTexts(lIdx).File, GetFullPath(sFile), vbTextCompare) = 0 Then
+            Exit Function
+        End If
+    Next
+    pvGetStamp = GetFileStamp(sFile)
+End Function
+
 '--- the parts of the standard library that need no Import
 Private Sub pvLoadLibraries()
     Dim vElem           As Variant
@@ -389,8 +808,8 @@ Private Sub pvLoadLibraries()
     Dim sText           As String
 
     For Each vElem In Split(STR_AUTO_IMPORTS, " ")
-        '--- when debugging each of them can be needed later
-        If g_bDebug Or HasName(CStr(vElem)) Then
+        '--- when debugging or editing each of them can be needed later
+        If g_bDebug Or m_bKeepState Or HasName(CStr(vElem)) Then
             For lIdx = 1 To g_lUnits
                 If g_aUnits(lIdx).NameId = InternName(CStr(vElem)) Then
                     Exit For
@@ -438,6 +857,10 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
     g_uOutput.Files(lUnit) = sFile
     ReDim Preserve m_aUnitTexts(1 To lUnit) As String
     m_aUnitTexts(lUnit) = sText
+    ReDim Preserve m_aStamps(1 To lUnit) As String
+    If m_bKeepState And Not IsLibraryFile(sFile) Then
+        m_aStamps(lUnit) = pvGetStamp(sFile)
+    End If
     For lFirst = lFirst To g_uDiags.Count
         g_uDiags.Items(lFirst).File = lUnit
     Next
@@ -471,11 +894,11 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
 End Function
 
 '--- attributes in all files, those of VB6 that are about forms are accepted too
-Private Sub pvCheckAttributes()
+Private Sub pvCheckAttributes(ByVal lFirst As Long)
     Dim lNode           As Long
     Dim sName           As String
 
-    For lNode = 1 To g_uTree.NodeCount
+    For lNode = lFirst To g_uTree.NodeCount
         If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
             sName = GetNodeName(lNode)
             If pvIsAppAttribute(lNode) Then

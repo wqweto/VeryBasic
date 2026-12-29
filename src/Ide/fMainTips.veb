@@ -8,6 +8,7 @@
 '=========================================================================
 Import "std\Forms.veb"
 Import "std\ComctlLib.veb"
+Import "CodeEdit.veb"
 Import "Dialogs.veb"
 Import "Documents.veb"
 Import "ListGrid.veb"
@@ -51,11 +52,13 @@ Partial Class fMain
 
     '--- line and column under the mouse, and those that the service was asked about, until it answers
     Private m_sHover                    As String
+    Private m_oHoverEdit                As CodeEdit
     Private m_sAsked                    As String
+    Private m_oAskedEdit                As CodeEdit
     Private m_sAskedName                As String
     '--- the expression in the list and the place of its last name
     Private m_sTipName                  As String
-    Private m_oTipDoc                   As Document
+    Private m_oTipEdit                  As CodeEdit
     Private m_lTipLine                  As Long
     Private m_lTipColumn                As Long
     Private m_lTipEnd                   As Long
@@ -77,11 +80,12 @@ Partial Class fMain
         End If
         lLine = Split(m_sHover, " ")(0)
         lColumn = Split(m_sHover, " ")(1)
-        If m_eState = ucsSteStopped And m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 Then
-            sName = pvGetExpression(lLine, lColumn)
+        If m_eState = ucsSteStopped And m_oHoverEdit.GetKindAt(lLine, lColumn) = 0 Then
+            sName = pvGetExpression(m_oHoverEdit, lLine, lColumn)
         End If
-        If LenB(sName) <> 0 Then
+        If LenB(sName) <> 0 And Not sName Like "#*" Then
             m_sAsked = m_sHover
+            Set m_oAskedEdit = m_oHoverEdit
             m_sAskedName = sName
             m_oService.Post "value", "watch", m_lCall, sName
         Else
@@ -96,19 +100,22 @@ Partial Class fMain
 
         lLine = Split(m_sHover, " ")(0)
         lColumn = Split(m_sHover, " ")(1)
-        sText = pvFindError(m_oDoc, lLine)
+        If Not m_oHoverEdit Is edtImmediate Then
+            sText = pvFindError(m_oDoc, lLine)
+        End If
         If LenB(sText) <> 0 Then
             pvShowHover sText
-        ElseIf m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oDoc.Edit.GetWordAt(lLine, lColumn)) <> 0 Then
+        ElseIf m_oHoverEdit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oHoverEdit.GetWordAt(lLine, lColumn)) <> 0 Then
             m_sAsked = m_sHover
-            m_oService.Post "describe", "describe", m_oDoc.File, lLine, lColumn, IIf(m_oDoc.NeedsSending, m_oDoc.Edit.Text, vbNullString)
+            Set m_oAskedEdit = m_oHoverEdit
+            pvPostPlace "describe", "describe", m_oHoverEdit, lLine, lColumn, IfChanged:=True
         End If
     End Sub
 
     Private Sub pvShowAnswer(sTag As String, Fields() As String)
         Dim bSame           As Boolean
 
-        bSame = (m_sAsked = m_sHover)
+        bSame = (m_sAsked = m_sHover And m_oAskedEdit Is m_oHoverEdit)
         m_sAsked = vbNullString
         If LenB(m_sHover) = 0 Or m_oDoc Is Nothing Then
             Exit Sub
@@ -130,8 +137,8 @@ Partial Class fMain
         Dim lY              As Long
 
         lLine = Split(m_sHover, " ")(0)
-        m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
-        m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, sText
+        m_oHoverEdit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
+        m_oTip.Show m_oHoverEdit.hWnd, lX, lY + m_oHoverEdit.LineHeight + 4, sText
         m_sHover = vbNullString
     End Sub
 
@@ -142,10 +149,10 @@ Partial Class fMain
 
         pvCloseTip
         m_sTipName = m_sAskedName
-        Set m_oTipDoc = m_oDoc
-        m_lTipTop = m_oDoc.Edit.TopLine
+        Set m_oTipEdit = m_oHoverEdit
+        m_lTipTop = m_oTipEdit.TopLine
         m_lTipLine = Split(m_sHover, " ")(0)
-        sWord = m_oDoc.Edit.GetWordAt(m_lTipLine, CLng(Split(m_sHover, " ")(1)), Start:=m_lTipColumn)
+        sWord = m_oTipEdit.GetWordAt(m_lTipLine, CLng(Split(m_sHover, " ")(1)), Start:=m_lTipColumn)
         m_lTipEnd = m_lTipColumn + Len(sWord)
         m_sHover = vbNullString
         m_lOutside = 0
@@ -176,8 +183,8 @@ Partial Class fMain
         Dim lX              As Long
         Dim lY              As Long
 
-        m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipColumn, lX, lY
-        grdTip.ShowRows m_oTipDoc.Edit.hWnd, lX, lY, m_oTipDoc.Edit.LineHeight
+        m_oTipEdit.GetPosition m_lTipLine, m_lTipColumn, lX, lY
+        grdTip.ShowRows m_oTipEdit.hWnd, lX, lY, m_oTipEdit.LineHeight
     End Sub
 
     '--- after the program has changed something, the numbers of the rows are not valid any more
@@ -200,7 +207,7 @@ Partial Class fMain
                 tmrTip.Enabled = False
                 grdTip.Show False
                 grdTip.Clear
-                Set m_oTipDoc = Nothing
+                Set m_oTipEdit = Nothing
             End If
         End If
     End Sub
@@ -218,11 +225,36 @@ Partial Class fMain
         Call GetWindowRect(grdTip.hWnd, uRect)
         pvIsNearTip = (uMouse.X >= uRect.Left - lNear And uMouse.X < uRect.Right + lNear And uMouse.Y >= uRect.Top - lNear And uMouse.Y < uRect.Bottom + lNear)
         If Not pvIsNearTip Then
-            m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipColumn, uStart.X, uStart.Y
-            m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipEnd, uEnd.X, uEnd.Y
-            Call ClientToScreen(m_oTipDoc.Edit.hWnd, uStart)
-            Call ClientToScreen(m_oTipDoc.Edit.hWnd, uEnd)
-            pvIsNearTip = (uMouse.X >= uStart.X And uMouse.X < uEnd.X And uMouse.Y >= uStart.Y And uMouse.Y < uStart.Y + m_oTipDoc.Edit.LineHeight)
+            m_oTipEdit.GetPosition m_lTipLine, m_lTipColumn, uStart.X, uStart.Y
+            m_oTipEdit.GetPosition m_lTipLine, m_lTipEnd, uEnd.X, uEnd.Y
+            Call ClientToScreen(m_oTipEdit.hWnd, uStart)
+            Call ClientToScreen(m_oTipEdit.hWnd, uEnd)
+            pvIsNearTip = (uMouse.X >= uStart.X And uMouse.X < uEnd.X And uMouse.Y >= uStart.Y And uMouse.Y < uStart.Y + m_oTipEdit.LineHeight)
+        End If
+    End Function
+
+    '--- the mouse has stopped, line 0 when it goes away. With a value open only another name closes it, tmrTip looks where
+    '--- the mouse is
+    Private Sub pvStartHover(oEdit As CodeEdit, ByVal lLine As Long, ByVal lColumn As Long)
+        m_oTip.Hide
+        m_sHover = vbNullString
+        If lLine = 0 Or grdTip.IsEditing Then
+            Exit Sub
+        ElseIf grdTip.IsVisible And oEdit Is m_oTipEdit And lLine = m_lTipLine And lColumn >= m_lTipColumn And lColumn <= m_lTipEnd Then
+            Exit Sub
+        End If
+        pvCloseTip
+        Set m_oHoverEdit = oEdit
+        m_sHover = lLine & " " & lColumn
+        pvAskHover
+    End Sub
+
+    '--- False if its document is not in front any more
+    Private Function pvIsTipShown() As Boolean
+        If m_oTipEdit Is edtImmediate Then
+            pvIsTipShown = (tabInfo.SelectedItem.Index = ucsInfImmediate)
+        ElseIf Not m_oDoc Is Nothing Then
+            pvIsTipShown = (m_oTipEdit Is m_oDoc.Edit)
         End If
     End Function
 
@@ -230,18 +262,8 @@ Partial Class fMain
     ' Control events
     '=========================================================================
 
-    '--- with a value open only another name closes it, tmrTip looks where the mouse is
     Private Sub m_oDocs_Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
-        m_oTip.Hide
-        m_sHover = vbNullString
-        If Line = 0 Or grdTip.IsEditing Then
-            Exit Sub
-        ElseIf grdTip.IsVisible And Line = m_lTipLine And Column >= m_lTipColumn And Column <= m_lTipEnd Then
-            Exit Sub
-        End If
-        pvCloseTip
-        m_sHover = Line & " " & Column
-        pvAskHover
+        pvStartHover Doc.Edit, Line, Column
     End Sub
 
     Private Sub tmrTip_Timer()
@@ -250,9 +272,9 @@ Partial Class fMain
         ElseIf grdTip.IsEditing Or GetAsyncKeyState(vbKeyLButton) < 0 Then
             '--- the user is busy with it
             m_lOutside = 0
-        ElseIf Not m_oTipDoc Is m_oDoc Or (GetForegroundWindow() <> hWnd And GetForegroundWindow() <> grdTip.hWnd) Then
+        ElseIf Not pvIsTipShown() Or (GetForegroundWindow() <> hWnd And GetForegroundWindow() <> grdTip.hWnd) Then
             pvCloseTip
-        ElseIf m_oDoc.Edit.TopLine <> m_lTipTop Then
+        ElseIf m_oTipEdit.TopLine <> m_lTipTop Then
             '--- the text was scrolled
             pvCloseTip
         ElseIf pvIsNearTip() Then
@@ -292,7 +314,9 @@ Partial Class fMain
 
     '--- the window of the list must not stay active
     Private Sub grdTip_EditEnded(ByVal HadFocus As Boolean)
-        If HadFocus Then
+        If HadFocus And m_oTipEdit Is edtImmediate Then
+            edtImmediate.SetFocus
+        ElseIf HadFocus Then
             pvFocusEditor
         End If
     End Sub

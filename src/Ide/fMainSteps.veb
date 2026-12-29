@@ -44,7 +44,11 @@ Partial Class fMain
         Case "margin"
             m_oDocs_MarginClick m_oDoc, CLng(aWords(0)), LenB(aWords(1)) <> 0
         Case "hover"
-            m_oDocs_Hover m_oDoc, CLng(aWords(0)), CLng(aWords(1))
+            If aWords(0) = "immediate" Then
+                edtImmediate_Hover CLng(aWords(1)), CLng(aWords(2))
+            Else
+                m_oDocs_Hover m_oDoc, CLng(aWords(0)), CLng(aWords(1))
+            End If
             DoStep = IIf(LenB(m_oTip.Text) <> 0, m_oTip.Text, "nothing")
         Case "expand"
             pvGetGrid(aWords(0)).Expand CLng(aWords(1))
@@ -52,6 +56,8 @@ Partial Class fMain
             pvGetGrid(aWords(0)).Collapse CLng(aWords(1))
         Case "pick"
             pvGetGrid(aWords(0)).Pick CLng(aWords(1))
+        Case "doubleclick"
+            pvGetGrid(aWords(0)).DoubleClick CLng(aWords(1))
         Case "choose"
             pvGetGrid(aWords(0)).Choose CLng(aWords(1))
         Case "edit"

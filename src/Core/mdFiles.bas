@@ -32,6 +32,7 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function DeleteFile Lib "kernel32" Alias "DeleteFileW" (ByVal lpFileName As LongPtr) As Long
 Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+Private Declare Function GetFileAttributesEx Lib "kernel32" Alias "GetFileAttributesExW" (ByVal lpFileName As LongPtr, ByVal fInfoLevelId As Long, lpFileInformation As Long) As Long
 Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As LongPtr, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
 Private Declare Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
 Private Declare Function GetTempPath Lib "kernel32" Alias "GetTempPathW" (ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr) As Long
@@ -177,6 +178,16 @@ Public Function GetFullPath(sFile As String) As String
     GetFullPath = String$(lSize, 0)
     lSize = GetFullPathName(StrPtr(sFile), lSize, StrPtr(GetFullPath), 0)
     GetFullPath = Left$(GetFullPath, lSize)
+End Function
+
+'--- changes when something writes the file, empty without a file
+Public Function GetFileStamp(sFile As String) As String
+    Dim aInfo(0 To 8)   As Long
+
+    If GetFileAttributesEx(StrPtr(sFile), 0, aInfo(0)) <> 0 Then
+        '--- the time of the last write and the size
+        GetFileStamp = aInfo(5) & " " & aInfo(6) & " " & aInfo(8)
+    End If
 End Function
 
 Public Function DecodeText(ByVal lCodePage As Long, baBuffer() As Byte, ByVal lStart As Long, ByVal lSize As Long) As String

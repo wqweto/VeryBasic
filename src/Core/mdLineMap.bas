@@ -3,11 +3,26 @@ Attribute VB_Name = "mdLineMap"
 '
 ' VeryBasic
 '
-' Finds where the lines of a text went after an edit
+' Finds where the lines of a text went after an edit, and the procedures in
+' them, also when the text has errors
 '
 '=========================================================================
 Option Explicit
 DefObj A-Z
+
+'=========================================================================
+' Public enums
+'=========================================================================
+
+'--- a procedure with the same header and another body. File is for the caller
+Public Type UcsEditedType
+    File                As Long
+    OldFirst            As Long
+    OldLast             As Long
+    NewFirst            As Long
+    NewLast             As Long
+    HeaderLines         As Long
+End Type
 
 '=========================================================================
 ' Constants and member variables
@@ -166,4 +181,248 @@ Private Function pvGetSimilarity(sOld As String, sNew As String, ByVal lWeight A
         lEnd = lEnd + 1
     Loop
     pvGetSimilarity = 1 + (lStart + lEnd) * (LNG_EQUAL_SCORE \ 2) \ lMax
+End Function
+
+'--- procedures
+
+'--- adds those that are not the same in both texts. False if anything outside of their bodies is different
+Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As String, aChanges() As UcsEditedType, lCount As Long) As Boolean
+    Dim lOld            As Long
+    Dim lNew            As Long
+    Dim uChange         As UcsEditedType
+
+    lOld = 1
+    lNew = 1
+    Do While lOld <= UBound(aOld) And lNew <= UBound(aNew)
+        If aOld(lOld) <> aNew(lNew) Then
+            Exit Function
+        End If
+        If LenB(pvGetProcedureWord(aOld(lOld))) <> 0 Then
+            uChange.File = lFile
+            uChange.OldFirst = lOld
+            uChange.OldLast = pvFindEnd(aOld, lOld)
+            uChange.NewFirst = lNew
+            uChange.NewLast = pvFindEnd(aNew, lNew)
+            uChange.HeaderLines = CountHeaderLines(aOld, lOld)
+            If uChange.OldLast = 0 Or uChange.NewLast = 0 Then
+                Exit Function
+            End If
+            If Not pvIsSameRange(aOld, uChange.OldFirst, uChange.OldLast, aNew, uChange.NewFirst, uChange.NewLast) Then
+                If Not pvIsSameHeader(aOld, aNew, uChange) Then
+                    Exit Function
+                End If
+                lCount = lCount + 1
+                If lCount > UBound(aChanges) Then
+                    ReDim Preserve aChanges(1 To 2 * lCount) As UcsEditedType
+                End If
+                aChanges(lCount) = uChange
+            End If
+            lOld = uChange.OldLast
+            lNew = uChange.NewLast
+        End If
+        lOld = lOld + 1
+        lNew = lNew + 1
+    Loop
+    AddChanges = (lOld > UBound(aOld) And lNew > UBound(aNew))
+End Function
+
+Private Function pvIsSameRange(aOld() As String, ByVal lOldFirst As Long, ByVal lOldLast As Long, aNew() As String, ByVal lNewFirst As Long, ByVal lNewLast As Long) As Boolean
+    Dim lIdx            As Long
+
+    If lOldLast - lOldFirst = lNewLast - lNewFirst Then
+        For lIdx = 0 To lOldLast - lOldFirst
+            If aOld(lOldFirst + lIdx) <> aNew(lNewFirst + lIdx) Then
+                Exit Function
+            End If
+        Next
+        pvIsSameRange = True
+    End If
+End Function
+
+'--- also the attributes inside, and no #If that ends outside
+Private Function pvIsSameHeader(aOld() As String, aNew() As String, uChange As UcsEditedType) As Boolean
+    Dim lDepth          As Long
+    Dim sOld            As String
+    Dim sNew            As String
+
+    If uChange.HeaderLines <= uChange.NewLast - uChange.NewFirst Then
+        If pvIsSameRange(aOld, uChange.OldFirst, uChange.OldFirst + uChange.HeaderLines - 1, aNew, uChange.NewFirst, uChange.NewFirst + uChange.HeaderLines - 1) Then
+            sOld = pvGetAttributes(aOld, uChange.OldFirst, uChange.OldLast, lDepth)
+            If lDepth = 0 Then
+                sNew = pvGetAttributes(aNew, uChange.NewFirst, uChange.NewLast, lDepth)
+                pvIsSameHeader = (lDepth = 0 And sOld = sNew)
+            End If
+        End If
+    End If
+End Function
+
+Private Function pvGetAttributes(aLines() As String, ByVal lFirst As Long, ByVal lLast As Long, lDepth As Long) As String
+    Dim lIdx            As Long
+
+    For lIdx = lFirst To lLast
+        lDepth = lDepth + pvGetDepth(aLines(lIdx))
+        If LCase$(Left$(LTrim$(aLines(lIdx)), 10)) = "attribute " Then
+            pvGetAttributes = pvGetAttributes & aLines(lIdx) & vbLf
+        End If
+    Next
+End Function
+
+'--- 1 for #If and -1 for #End If
+Private Function pvGetDepth(sLine As String) As Long
+    Dim sText           As String
+
+    If InStr(sLine, "#") > 0 Then
+        sText = LCase$(Replace(Left$(LTrim$(sLine), 10), " ", vbNullString))
+        If Left$(sText, 3) = "#if" Then
+            pvGetDepth = 1
+        ElseIf Left$(sText, 6) = "#endif" Then
+            pvGetDepth = -1
+        End If
+    End If
+End Function
+
+'--- Sub, Function or Property if a procedure starts on this line
+Private Function pvGetProcedureWord(sLine As String) As String
+    Dim sText           As String
+    Dim lPos            As Long
+
+    sText = LTrim$(sLine)
+    Do While sText Like "[PpFfSs]*"
+        lPos = InStr(sText, " ")
+        If lPos = 0 Then
+            Exit Do
+        End If
+        Select Case LCase$(Left$(sText, lPos - 1))
+        Case "public", "private", "friend", "static"
+            sText = LTrim$(Mid$(sText, lPos + 1))
+        Case "sub", "function", "property"
+            pvGetProcedureWord = Left$(sText, lPos - 1)
+            Exit Do
+        Case Else
+            Exit Do
+        End Select
+    Loop
+End Function
+
+Private Function pvIsProcedureEnd(sLine As String) As Boolean
+    Dim sText           As String
+
+    sText = LTrim$(sLine)
+    If sText Like "[Ee][Nn][Dd] *" Then
+        sText = LCase$(LTrim$(Mid$(sText, 4)))
+        pvIsProcedureEnd = (sText Like "sub*" Or sText Like "function*" Or sText Like "property*")
+    End If
+End Function
+
+'--- 0 if another one starts before the end
+Private Function pvFindEnd(aLines() As String, ByVal lFirst As Long) As Long
+    Dim lIdx            As Long
+
+    If InStr(1, aLines(lFirst), "End " & pvGetProcedureWord(aLines(lFirst)), vbTextCompare) > 0 Then
+        pvFindEnd = lFirst
+        Exit Function
+    End If
+    For lIdx = lFirst + 1 To UBound(aLines)
+        If pvIsProcedureEnd(aLines(lIdx)) Then
+            pvFindEnd = lIdx
+            Exit For
+        ElseIf LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+            Exit For
+        End If
+    Next
+End Function
+
+Public Function CountHeaderLines(aLines() As String, ByVal lFirst As Long) As Long
+    CountHeaderLines = 1
+    Do While lFirst + CountHeaderLines <= UBound(aLines)
+        If Right$(RTrim$(aLines(lFirst + CountHeaderLines - 1)), 2) <> " _" Then
+            Exit Do
+        End If
+        CountHeaderLines = CountHeaderLines + 1
+    Loop
+End Function
+
+'--- the first line of the procedure around a line, 0 outside of procedures
+Public Function FindProcedureLine(aLines() As String, ByVal lLine As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = IIf(lLine > UBound(aLines), UBound(aLines), lLine) To 1 Step -1
+        If LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+            FindProcedureLine = lIdx
+            Exit For
+        ElseIf lIdx < lLine And pvIsProcedureEnd(aLines(lIdx)) Then
+            Exit For
+        End If
+    Next
+End Function
+
+'--- the name of the class around a line
+Public Function FindClassName(aLines() As String, ByVal lLine As Long) As String
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    For lIdx = IIf(lLine > UBound(aLines), UBound(aLines), lLine) - 1 To 1 Step -1
+        If InStr(1, aLines(lIdx), "class ", vbTextCompare) > 0 Or InStr(1, aLines(lIdx), "end class", vbTextCompare) > 0 Then
+            sText = LTrim$(aLines(lIdx))
+            Do While LCase$(sText) Like "public *" Or LCase$(sText) Like "private *" Or LCase$(sText) Like "partial *"
+                sText = LTrim$(Mid$(sText, InStr(sText, " ") + 1))
+            Loop
+            If LCase$(sText) Like "class *" Then
+                FindClassName = Split(Replace(LTrim$(Mid$(sText, 7)), "'", " ") & " ", " ")(0)
+                Exit For
+            ElseIf LCase$(sText) Like "end class*" Then
+                Exit For
+            End If
+        End If
+    Next
+End Function
+
+'--- a procedure alone in its class, with all lines that start with # before it. If it has no end it gets one. Skipped is
+'--- what has to be added to a line of the new text
+Public Function GetProcedureText(aLines() As String, ByVal lFirst As Long, sClass As String, lSkipped As Long) As String
+    Dim aText()         As String
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lDepth          As Long
+    Dim lLast           As Long
+
+    ReDim aText(1 To UBound(aLines) + 4) As String
+    For lIdx = 1 To lFirst - 1
+        If Left$(LTrim$(aLines(lIdx)), 1) = "#" Then
+            lCount = lCount + 1
+            aText(lCount) = aLines(lIdx)
+            lDepth = lDepth + pvGetDepth(aLines(lIdx))
+        End If
+    Next
+    If LenB(sClass) <> 0 Then
+        lCount = lCount + 1
+        aText(lCount) = "Class " & sClass
+    End If
+    lSkipped = lFirst - 1 - lCount
+    lLast = pvFindEnd(aLines, lFirst)
+    lIdx = lFirst
+    Do While lIdx <= UBound(aLines) And (lIdx <= lLast Or lLast = 0)
+        If lIdx > lFirst And lLast = 0 Then
+            If LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+                Exit Do
+            End If
+        End If
+        lCount = lCount + 1
+        aText(lCount) = aLines(lIdx)
+        lDepth = lDepth + pvGetDepth(aLines(lIdx))
+        lIdx = lIdx + 1
+    Loop
+    If lLast = 0 Then
+        lCount = lCount + 1
+        aText(lCount) = "End " & pvGetProcedureWord(aLines(lFirst))
+    End If
+    If LenB(sClass) <> 0 Then
+        lCount = lCount + 1
+        aText(lCount) = "End Class"
+    End If
+    ReDim Preserve aText(1 To lCount) As String
+    GetProcedureText = Join(aText, vbCrLf) & vbCrLf
+    For lIdx = 1 To lDepth
+        GetProcedureText = GetProcedureText & "#End If" & vbCrLf
+    Next
 End Function

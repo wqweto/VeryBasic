@@ -44,6 +44,7 @@ Public Type UcsPlace
     Line                As Long
     Column              As Long
     Size                As Long
+    IsFresh             As Boolean
 End Type
 
 '=========================================================================
@@ -86,6 +87,11 @@ Private m_lNames                    As Long
 Private m_aKeys()                   As Long
 Private m_aParts()                  As UcsNamePart
 Private m_lParts                    As Long
+'--- the tokens of the program itself. After them are those of a procedure that is compiled again, which is a file of its
+'--- own for a moment, with the number m_lFresh and fewer lines
+Private m_lTokens                   As Long
+Private m_lFresh                    As Long
+Private m_lSkipped                  As Long
 Private m_aNotes()                  As UcsNoteType
 Private m_lNotes                    As Long
 Private m_aPlaces()                 As UcsPlace
@@ -242,7 +248,7 @@ Private Function pvGetHead(sText As String, ByVal lLine As Long, ByVal lColumn A
     Dim lIdx            As Long
 
     aLines = Split(Replace(sText, vbCrLf, vbLf), vbLf)
-    If lLine < 1 Or lLine > UBound(aLines) + 1 Then
+    If lLine < 1 Or lLine > UBound(aLines) + 1 Or lColumn < 1 Then
         Exit Function
     End If
     lFirst = lLine - 1
@@ -515,6 +521,7 @@ End Function
 '--- the query while the program is compiled
 
 Public Sub StartQuery(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long)
+    m_lFresh = 0
     g_eQuery = eQuery
     g_lQueryName = InternName(STR_QUERY)
     m_sFile = GetFullPath(sFile)
@@ -524,6 +531,7 @@ Public Sub StartQuery(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine
     m_bListed = False
     m_lNames = 0
     ReDim m_aNames(1 To 256) As UcsNameItem
+    ReDim m_aSeen(0 To GetNameCount() + 256) As Boolean
     m_lPlaces = 0
     ReDim m_aPlaces(1 To 16) As UcsPlace
     m_sText = vbNullString
@@ -565,11 +573,28 @@ End Sub
 '--- when the files are loaded
 Public Sub InitQuery()
     ReDim m_aSeen(0 To GetNameCount() + 256) As Boolean
-    ReDim m_aKeys(0 To g_uTree.TokenCount) As Long
+    m_lTokens = g_uTree.TokenCount
+    ReDim m_aKeys(0 To m_lTokens) As Long
     m_lParts = 0
     ReDim m_aParts(1 To 16) As UcsNamePart
     m_lNotes = 0
     ReDim m_aNotes(1 To 16) As UcsNoteType
+End Sub
+
+'--- after a procedure was added to a program that is kept, as a file of its own. Skipped is GetProcedureText's
+Public Sub ExtendQuery(ByVal lUnit As Long, ByVal lSkipped As Long)
+    Dim lIdx            As Long
+
+    m_lFresh = lUnit
+    m_lSkipped = lSkipped
+    If g_eQuery >= ucsQryUse Then
+        If g_uTree.TokenCount > UBound(m_aKeys) Then
+            ReDim Preserve m_aKeys(0 To (3 * g_uTree.TokenCount) \ 2) As Long
+        End If
+        For lIdx = m_lTokens + 1 To g_uTree.TokenCount
+            m_aKeys(lIdx) = 0
+        Next
+    End If
 End Sub
 
 '--- the code of the other procedures has nothing for the answer
@@ -595,11 +620,16 @@ Public Sub FinishQuery(aTexts() As String)
             Exit For
         End If
     Next
-    If Not m_bHasFile Then
-        Exit Sub
+    If m_bHasFile Then
+        FinishQueryAt lUnit, pvFindClassAt(lUnit), aTexts
     End If
+End Sub
+
+'--- as if the place was in this file and class
+Public Sub FinishQueryAt(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, aTexts() As String)
+    m_bHasFile = True
     g_lUnit = lUnit
-    g_eClass = pvFindClassAt(lUnit)
+    g_eClass = eClass
     g_bModuleScope = True
     Select Case g_eQuery
     Case ucsQryNames
@@ -614,7 +644,7 @@ Public Sub FinishQuery(aTexts() As String)
         pvListEvents
         pvSortNames
     Case ucsQryUse, ucsQryUses
-        pvFindUses lUnit, aTexts
+        pvFindUses IIf(m_lFresh <> 0, m_lFresh, lUnit), aTexts
     End Select
 End Sub
 
@@ -819,7 +849,7 @@ Private Sub pvListMembers(ByVal eType As UcsDataTypeEnum, ByVal eOuter As UcsDat
 
     For lIdx = 1 To g_lSymbols
         If g_aSymbols(lIdx).Owner = eType Then
-            If IsPublicMember(lIdx) Then
+            If IsPublicMember(lIdx) Or pvIsPrivateMember(lIdx) Then
                 If eType = eOuter Then
                     pvAddSymbol lIdx
                 ElseIf IsBaseMember(lIdx, eOuter) Then
@@ -829,6 +859,15 @@ Private Sub pvListMembers(ByVal eType As UcsDataTypeEnum, ByVal eOuter As UcsDat
         End If
     Next
 End Sub
+
+'--- for the debugger, which can use them. Not the static variables, which have no name in the class
+Private Function pvIsPrivateMember(ByVal lSymbol As Long) As Boolean
+    If IsEvaluating() And Not g_aSymbols(lSymbol).IsPublic And Not g_aSymbols(lSymbol).IsEvent Then
+        If g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure Then
+            pvIsPrivateMember = (FindDeclared(g_aSymbols(lSymbol).NameId, g_aSymbols(lSymbol).Unit, g_aSymbols(lSymbol).Owner) = lSymbol)
+        End If
+    End If
+End Function
 
 Public Sub ListEnumMembers(ByVal lEnum As Long)
     Dim lIdx            As Long
@@ -1148,7 +1187,7 @@ Private Sub pvListUses(ByVal lKey As Long)
     End If
     pvNoteLoopNames lKey, 0
     '--- without the tokens of expressions that were compiled later
-    For lIdx = 1 To UBound(m_aKeys)
+    For lIdx = 1 To m_lTokens
         If m_aKeys(lIdx) = lKey And lIdx <> g_uTree.Nodes(lKey).Token Then
             pvAddTokenPlace lIdx
         End If
@@ -1188,9 +1227,16 @@ End Function
 
 '--- without the character of the type
 Private Sub pvAddTokenPlace(ByVal lToken As Long)
+    Dim lUnit           As Long
+
+    lUnit = GetTokenUnit(lToken)
     With g_uTree.Tokens(lToken)
-        pvAddPlace g_aUnits(GetTokenUnit(lToken)).FileName, .Line, .Column, IIf(.IsBracketed, .Size, Len(GetNameText(.NameId)))
+        pvAddPlace g_aUnits(lUnit).FileName, .Line, .Column, IIf(.IsBracketed, .Size, Len(GetNameText(.NameId)))
     End With
+    If m_lFresh <> 0 And lUnit = m_lFresh Then
+        m_aPlaces(m_lPlaces).Line = m_aPlaces(m_lPlaces).Line + m_lSkipped
+        m_aPlaces(m_lPlaces).IsFresh = True
+    End If
 End Sub
 
 Private Sub pvAddPlace(sFile As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal lSize As Long)
@@ -1202,6 +1248,22 @@ Private Sub pvAddPlace(sFile As String, ByVal lLine As Long, ByVal lColumn As Lo
     m_aPlaces(m_lPlaces).Line = lLine
     m_aPlaces(m_lPlaces).Column = lColumn
     m_aPlaces(m_lPlaces).Size = lSize
+    m_aPlaces(m_lPlaces).IsFresh = False
+End Sub
+
+'--- lines of a file from the text that was compiled to a newer one, 0 are those that are gone
+Public Sub MovePlaces(sFile As String, aMap() As Long)
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lPlaces
+        If Not m_aPlaces(lIdx).IsFresh And StrComp(m_aPlaces(lIdx).File, sFile, vbTextCompare) = 0 Then
+            If m_aPlaces(lIdx).Line <= UBound(aMap) Then
+                If aMap(m_aPlaces(lIdx).Line) <> 0 Then
+                    m_aPlaces(lIdx).Line = aMap(m_aPlaces(lIdx).Line)
+                End If
+            End If
+        End If
+    Next
 End Sub
 
 '--- what the user sees about a name

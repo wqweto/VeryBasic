@@ -59,6 +59,7 @@ Private Const GWL_USERDATA              As Long = -21
 Private Const GWL_WNDPROC               As Long = -4
 '--- window messages
 Private Const WM_SIZE                   As Long = &H5
+Private Const WM_ACTIVATE               As Long = &H6
 Private Const WM_SETFOCUS               As Long = &H7
 Private Const WM_KILLFOCUS              As Long = &H8
 Private Const WM_PAINT                  As Long = &HF
@@ -68,6 +69,7 @@ Private Const WM_MOUSEACTIVATE          As Long = &H21
 Private Const WM_SETFONT                As Long = &H30
 Private Const WM_CONTEXTMENU            As Long = &H7B
 Private Const WM_NCDESTROY              As Long = &H82
+Private Const WM_NCACTIVATE             As Long = &H86
 Private Const WM_GETDLGCODE             As Long = &H87
 Private Const WM_KEYDOWN                As Long = &H100
 Private Const WM_CHAR                   As Long = &H102
@@ -322,6 +324,7 @@ Public Class ListGrid
     '=========================================================================
 
     Private m_hWnd                      As LongPtr
+    Private m_hOwner                    As LongPtr
     Private m_hFont                     As LongPtr
     Private m_hBold                     As LongPtr
     Private m_hMemory                   As LongPtr
@@ -357,6 +360,8 @@ Public Class ListGrid
     Private m_sTitle                    As String
     '--- one click is enough, so a double click does nothing more
     Private m_bOpensAtOnce              As Boolean
+    '--- the first click of a double click has already opened or closed the row
+    Private m_bToggled                  As Boolean
 
     '=========================================================================
     ' Properties
@@ -495,6 +500,7 @@ Public Class ListGrid
         pvRegisterClass
         m_bPopup = IsPopup Or IsTip
         m_bTip = IsTip
+        m_hOwner = hParent
         m_lIndent = InPixels(LNG_INDENT)
         If m_bPopup Then
             m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
@@ -855,6 +861,12 @@ Public Class ListGrid
         RaiseEvent Chosen(lRow)
     End Sub
 
+    '--- on the name in a row, both clicks
+    Public Sub DoubleClick(ByVal lRow As Long)
+        pvHandleClick lRow, m_lWidth, True
+        pvHandleDoubleClick lRow, 0
+    End Sub
+
     '--- with the text box
     Public Sub ChangeText(ByVal lRow As Long, sText As String)
         StartEdit lRow, Text:=sText
@@ -1146,6 +1158,12 @@ Public Class ListGrid
             Redraw
         Case WM_GETDLGCODE
             lResult = DLGC_WANTALLKEYS
+        Case WM_ACTIVATE
+            '--- the text box makes a tip the active window, but the title of its owner has to look as if nothing has changed
+            If m_bTip And ((wParam And &HFFFF&) <> 0 Or lParam <> m_hOwner) Then
+                Call SendMessage(m_hOwner, WM_NCACTIVATE, Abs((wParam And &HFFFF&) <> 0), 0)
+            End If
+            frHandleMessage = False
         Case WM_MOUSEACTIVATE
             If m_bPopup Then
                 lResult = MA_NOACTIVATE
@@ -1319,13 +1337,7 @@ Public Class ListGrid
             End If
         Case WM_LBUTTONDBLCLK
             If lRow >= 1 And lRow <= m_lRows Then
-                If m_bTip Then
-                    pvHandleClick lRow, lX, True
-                ElseIf m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
-                    StartEdit lRow
-                ElseIf Not m_bOpensAtOnce Then
-                    RaiseEvent Chosen(lRow)
-                End If
+                pvHandleDoubleClick lRow, lX
             End If
         Case WM_MOUSEMOVE
             If m_lDrag > 0 Then
@@ -1354,13 +1366,31 @@ Public Class ListGrid
         lSign = LNG_TEXT_GAP + m_aRows(lRow).Level * m_lIndent
         pvSelect lRow
         If bLeft Then
-            If m_aRows(lRow).State <> 0 And (m_bTip Or (lX >= lSign - 3 And lX < lSign + m_lIndent)) Then
+            m_bToggled = (m_aRows(lRow).State <> 0 And (m_bTip Or (lX >= lSign - 3 And lX < lSign + m_lIndent)))
+            If m_bToggled Then
                 Toggle lRow
             ElseIf m_bTip And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
                 StartEdit lRow
             Else
                 RaiseEvent Clicked(lRow)
             End If
+        End If
+    End Sub
+
+    '--- opens or closes the row, or edits a value that does not open
+    Private Sub pvHandleDoubleClick(ByVal lRow As Long, ByVal lX As Long)
+        If m_bToggled Then
+            '--- once is enough
+            m_bToggled = False
+        ElseIf m_bTip Then
+            pvHandleClick lRow, lX, True
+        ElseIf m_aRows(lRow).State <> 0 And Not m_bOpensAtOnce Then
+            pvSelect lRow
+            Toggle lRow
+        ElseIf m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
+            StartEdit lRow
+        ElseIf Not m_bOpensAtOnce Then
+            RaiseEvent Chosen(lRow)
         End If
     End Sub
 
