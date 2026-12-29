@@ -11,6 +11,7 @@ self: no
 8	locals	2
 9	immediate	0	?lStep; m_lCount
 10	immediate	0	AddStep 100
+101	wait
 11	stack
 12	go	0
 13	wait
@@ -28,6 +29,7 @@ self: no
 25	immediate	0	?1 \ 0
 26	immediate	0	?""
 27	immediate	0	Finish
+271	wait
 28	next	inside.veb	15
 29	go	0
 30	wait
@@ -37,15 +39,18 @@ self: no
 34	go	0
 35	wait
 36	immediate	0	Finish
+361	wait
 37	go	0
 38	wait
 39	immediate	0	AddStep 1
+391	wait
 40	start		inline
 41	breaks	inside.veb	3	5	0			14	0			21	0		
 42	go	0
 43	wait
 44	stack
 45	immediate	0	AddStep 1
+451	wait
 46	end
 47	stack
 48	start		inline
@@ -53,6 +58,7 @@ self: no
 50	go	0
 51	wait
 52	immediate	0	AddStep 1
+521	wait
 53	quit
 --- output
 1	ok	0
