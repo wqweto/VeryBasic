@@ -1,0 +1,98 @@
+Import "std\Forms.veb"
+
+Private m_bLoaded                   As Boolean
+
+Private Class fTest
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents labOne            As Label
+    Public Number                       As Long
+
+    Private Sub Form_CreateControls()
+        Caption = "Test"
+        BorderStyle = vbFixedDialog
+        Set labOne = AddControl(New Label, "labOne")
+    End Sub
+
+    Private Sub Form_Load()
+        m_bLoaded = True
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
+Private Sub pvShow(oForm As fTest, sText As String)
+    Console.WriteLine sText & " " & m_bLoaded
+    Unload oForm
+    m_bLoaded = False
+End Sub
+
+'--- every property of a form and of its controls loads it, as in VB6
+Sub Main()
+    Dim oForm           As fTest
+    Dim oItem           As Object
+    Dim lValue          As Long
+    Dim sText           As String
+
+    Set oForm = New fTest
+    Set oItem = oForm.Controls
+    pvShow oForm, "Controls"
+    Set oForm = New fTest
+    lValue = oForm.Count
+    pvShow oForm, "Count"
+    Set oForm = New fTest
+    sText = oForm.Name
+    pvShow oForm, "Name"
+    Set oForm = New fTest
+    oForm.Tag = "a"
+    pvShow oForm, "Tag"
+    Set oForm = New fTest
+    sText = oForm.Caption
+    pvShow oForm, "Caption"
+    Set oForm = New fTest
+    Set oItem = oForm.ActiveControl
+    pvShow oForm, "ActiveControl"
+    Set oForm = New fTest
+    lValue = oForm.HasDC
+    pvShow oForm, "HasDC"
+    Set oForm = New fTest
+    lValue = oForm.BorderStyle
+    pvShow oForm, "BorderStyle"
+    Set oForm = New fTest
+    oForm.KeyPreview = True
+    pvShow oForm, "KeyPreview"
+    Set oForm = New fTest
+    Set oItem = oForm.Icon
+    pvShow oForm, "Icon"
+    Set oForm = New fTest
+    lValue = oForm.Visible
+    pvShow oForm, "Visible"
+    Set oForm = New fTest
+    Set oItem = oForm.Font
+    pvShow oForm, "Font"
+    Set oForm = New fTest
+    lValue = oForm.ScaleMode
+    pvShow oForm, "ScaleMode"
+    Set oForm = New fTest
+    lValue = oForm.MousePointer
+    pvShow oForm, "MousePointer"
+    Set oForm = New fTest
+    sText = oForm.labOne.Caption
+    pvShow oForm, "a control"
+    Set oForm = New fTest
+    sText = TypeName(oForm)
+    pvShow oForm, "TypeName"
+    Set oForm = New fTest
+    Set oItem = oForm.labOne
+    pvShow oForm, "the control itself"
+    Set oForm = New fTest
+    lValue = oForm.Number
+    pvShow oForm, "its own variable"
+End Sub

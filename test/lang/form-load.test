@@ -1,0 +1,22 @@
+args: run form-load.veb
+self: no
+vb6: no
+--- output
+Controls True
+Count True
+Name True
+Tag True
+Caption True
+ActiveControl True
+HasDC True
+BorderStyle True
+KeyPreview True
+Icon True
+Visible True
+Font True
+ScaleMode True
+MousePointer True
+a control True
+TypeName False
+the control itself False
+its own variable False

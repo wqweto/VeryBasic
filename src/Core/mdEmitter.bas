@@ -1514,11 +1514,14 @@ Private Sub pvAddCopy(ByVal lSlot As Long, ByVal lNode As Long)
     m_aCopies(m_lCopies).SourceType = ucsTypObj
 End Sub
 
-'--- a function of a DLL can put an object in the variable, and gives another of its interfaces
+'--- a function of a DLL can put an object in the variable, and gives another of its interfaces. As IUnknown every one is right,
+'--- and the program can need it as it is for the next call
 Private Sub pvAddCast(ByVal lArg As Long, ByVal lParam As Long)
     If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Or GetKind(g_uTree.Nodes(lArg).DataType) <> ucsKndExternal Then
         Exit Sub
     ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) <> 0 Or (g_uTree.Nodes(lParam).Flags And (ucsFlgByVal Or ucsFlgAny)) = ucsFlgByVal Then
+        Exit Sub
+    ElseIf g_uOutput.Types(g_uTree.Nodes(lArg).DataType).Name = STR_IUNKNOWN Then
         Exit Sub
     End If
     If IsPassedByRef(lArg) Then

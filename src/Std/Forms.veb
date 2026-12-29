@@ -2488,11 +2488,13 @@ Public Class ControlBase
     '=========================================================================
 
     Public Property Get Name() As String
+        Use
         Name = m_sName
     End Property
 
     '--- of a control in an array
     Public Property Get Index() As Integer
+        Use
         If m_lIndex = LNG_NO_INDEX Then
             On Error GoTo 0
             Err.Raise ERR_NOT_AN_ARRAY, , "Object not an array"
@@ -2501,27 +2503,33 @@ Public Class ControlBase
     End Property
 
     Public Property Get Tag() As String
+        Use
         Tag = m_sTag
     End Property
 
     Public Property Let Tag(ByVal sValue As String)
+        Use
         m_sTag = sValue
     End Property
 
     Public Property Get ToolTipText() As String
+        Use
         ToolTipText = m_sToolTip
     End Property
 
     Public Property Let ToolTipText(ByVal sValue As String)
+        Use
         m_sToolTip = sValue
     End Property
 
     '--- only kept, the texts go from left to right
     Public Property Get RightToLeft() As Boolean
+        Use
         RightToLeft = m_bRightToLeft
     End Property
 
     Public Property Let RightToLeft(ByVal bValue As Boolean)
+        Use
         m_bRightToLeft = bValue
     End Property
 
@@ -2535,12 +2543,14 @@ Public Class ControlBase
 
     '--- the form or the user control that has the control
     Public Property Get Parent() As Object
+        Use
         If Not m_oTop Is Nothing Then
             Set Parent = m_oTop.frGetOwner()
         End If
     End Property
 
     Public Property Get Container() As Object
+        Use
         If Not m_oContainer Is Nothing Then
             Set Container = m_oContainer.frGetOwner()
         End If
@@ -2568,6 +2578,7 @@ Public Class ControlBase
 
     '--- of a form or a user control
     Public Property Get Controls() As ControlsCollection
+        Use
         Set Controls = m_oControls
     End Property
 
@@ -2584,6 +2595,7 @@ Public Class ControlBase
     End Property
 
     Public Property Let Left(ByVal sngValue As Single)
+        Use
         Move sngValue
     End Property
 
@@ -2593,6 +2605,7 @@ Public Class ControlBase
     End Property
 
     Public Property Let Top(ByVal sngValue As Single)
+        Use
         Move Left, sngValue
     End Property
 
@@ -2602,6 +2615,7 @@ Public Class ControlBase
     End Property
 
     Public Property Let Width(ByVal sngValue As Single)
+        Use
         Move Left, Top, sngValue
     End Property
 
@@ -2611,6 +2625,7 @@ Public Class ControlBase
     End Property
 
     Public Property Let Height(ByVal sngValue As Single)
+        Use
         Move Left, Top, Width, sngValue
     End Property
 
@@ -2672,11 +2687,13 @@ Public Class ControlBase
     End Property
 
     Public Property Get TabIndex() As Integer
+        Use
         TabIndex = m_lTabIndex
     End Property
 
     '--- the controls from this place on move
     Public Property Let TabIndex(ByVal nValue As Integer)
+        Use
         If m_bReady Then
             m_oTop.frShiftTabs m_lTabIndex, nValue
         End If
@@ -2684,36 +2701,44 @@ Public Class ControlBase
     End Property
 
     Public Property Get TabStop() As Boolean
+        Use
         TabStop = m_bTabStop
     End Property
 
     Public Property Let TabStop(ByVal bValue As Boolean)
+        Use
         m_bTabStop = bValue
     End Property
 
     '--- Enter and Escape use it from other controls
     Public Property Get Default() As Boolean
+        Use
         Default = m_bIsDefault
     End Property
 
     Public Property Let Default(ByVal bValue As Boolean)
+        Use
         m_bIsDefault = bValue
     End Property
 
     Public Property Get Cancel() As Boolean
+        Use
         Cancel = m_bIsCancel
     End Property
 
     Public Property Let Cancel(ByVal bValue As Boolean)
+        Use
         m_bIsCancel = bValue
     End Property
 
     '--- the control that loses the focus to this one gets the event Validate
     Public Property Get CausesValidation() As Boolean
+        Use
         CausesValidation = m_bValidates
     End Property
 
     Public Property Let CausesValidation(ByVal bValue As Boolean)
+        Use
         m_bValidates = bValue
     End Property
 
@@ -2752,30 +2777,36 @@ Public Class ControlBase
     End Property
 
     Public Property Get BorderStyle() As Integer
+        Use
         BorderStyle = m_lBorderStyle
     End Property
 
     Public Property Let BorderStyle(ByVal nValue As Integer)
+        Use
         m_lBorderStyle = nValue
         pvChangeFrame
     End Property
 
     Public Property Get Appearance() As Integer
+        Use
         Appearance = m_lAppearance
     End Property
 
     Public Property Let Appearance(ByVal nValue As Integer)
+        Use
         m_lAppearance = nValue
         pvChangeFrame
     End Property
 
     Public Property Get MousePointer() As MousePointerConstants
+        Use
         MousePointer = m_ePointer
     End Property
 
     Public Property Let MousePointer(ByVal eValue As MousePointerConstants)
         Dim uPoint          As POINTAPI
 
+        Use
         m_ePointer = eValue
         If m_hWnd <> 0 Then
             Call GetCursorPos(uPoint)
@@ -2785,23 +2816,28 @@ Public Class ControlBase
     End Property
 
     Public Property Get MouseIcon() As StdPicture
+        Use
         Set MouseIcon = pvUsePicture(m_oMouseIcon)
     End Property
 
     Public Property Set MouseIcon(ByVal oValue As StdPicture)
+        Use
         Set m_oMouseIcon = oValue
     End Property
 
     Public Property Let MouseIcon(ByVal oValue As StdPicture)
+        Use
         Set MouseIcon = oValue
     End Property
 
     '--- only files from other programs can be dropped
     Public Property Get OLEDropMode() As OLEDropConstants
+        Use
         OLEDropMode = m_eDropMode
     End Property
 
     Public Property Let OLEDropMode(ByVal eValue As OLEDropConstants)
+        Use
         m_eDropMode = eValue
         If m_hWnd <> 0 Then
             Call DragAcceptFiles(m_hWnd, Abs(eValue <> vbOLEDropNone))
@@ -2810,63 +2846,77 @@ Public Class ControlBase
 
     '--- vbAutomatic starts to drag with the left button, then the control has no events of the mouse
     Public Property Get DragMode() As DragModeConstants
+        Use
         DragMode = m_eDragStart
     End Property
 
     Public Property Let DragMode(ByVal eValue As DragModeConstants)
+        Use
         m_eDragStart = eValue
     End Property
 
     Public Property Get DragIcon() As StdPicture
+        Use
         Set DragIcon = pvUsePicture(m_oDragIcon)
     End Property
 
     Public Property Set DragIcon(ByVal oValue As StdPicture)
+        Use
         Set m_oDragIcon = oValue
     End Property
 
     Public Property Let DragIcon(ByVal oValue As StdPicture)
+        Use
         Set DragIcon = oValue
     End Property
 
     '--- only kept, there are no help files
     Public Property Get HelpContextID() As Long
+        Use
         HelpContextID = m_lHelpId
     End Property
 
     Public Property Let HelpContextID(ByVal lValue As Long)
+        Use
         m_lHelpId = lValue
     End Property
 
     Public Property Get WhatsThisHelpID() As Long
+        Use
         WhatsThisHelpID = m_lWhatsThisId
     End Property
 
     Public Property Let WhatsThisHelpID(ByVal lValue As Long)
+        Use
         m_lWhatsThisId = lValue
     End Property
 
     '--- nothing can be dragged out
     Public Property Get OLEDragMode() As OLEDragConstants
+        Use
         OLEDragMode = m_eDragMode
     End Property
 
     Public Property Let OLEDragMode(ByVal eValue As OLEDragConstants)
+        Use
         m_eDragMode = eValue
     End Property
 
     '--- the side of the container where the control is
     Public Property Get Align() As AlignConstants
+        Use
         Align = m_eAlign
     End Property
 
     Public Property Let Align(ByVal eValue As AlignConstants)
+        Use
         m_eAlign = eValue
         pvAlign
     End Property
 
     '--- until it is set it is the one of the container
     Public Property Get Font() As StdFont
+        Use
         If m_oFont Is Nothing Then
             If m_oContainer Is Nothing Then
                 Set m_oFont = pvCopyFont(Nothing)
@@ -2885,6 +2935,7 @@ Public Class ControlBase
 
     '--- a text is the name of a font
     Public Property Let Font(ByVal vValue As Variant)
+        Use
         If IsObject(vValue) Then
             Set Font = vValue
         Else
@@ -2893,50 +2944,62 @@ Public Class ControlBase
     End Property
 
     Public Property Get FontName() As String
+        Use
         FontName = Font.Name
     End Property
 
     Public Property Let FontName(ByVal sValue As String)
+        Use
         Font.Name = sValue
     End Property
 
     Public Property Get FontSize() As Single
+        Use
         FontSize = Font.Size
     End Property
 
     Public Property Let FontSize(ByVal sngValue As Single)
+        Use
         Font.Size = sngValue
     End Property
 
     Public Property Get FontBold() As Boolean
+        Use
         FontBold = Font.Bold
     End Property
 
     Public Property Let FontBold(ByVal bValue As Boolean)
+        Use
         Font.Bold = bValue
     End Property
 
     Public Property Get FontItalic() As Boolean
+        Use
         FontItalic = Font.Italic
     End Property
 
     Public Property Let FontItalic(ByVal bValue As Boolean)
+        Use
         Font.Italic = bValue
     End Property
 
     Public Property Get FontUnderline() As Boolean
+        Use
         FontUnderline = Font.Underline
     End Property
 
     Public Property Let FontUnderline(ByVal bValue As Boolean)
+        Use
         Font.Underline = bValue
     End Property
 
     Public Property Get FontStrikethru() As Boolean
+        Use
         FontStrikethru = Font.Strikethrough
     End Property
 
     Public Property Let FontStrikethru(ByVal bValue As Boolean)
+        Use
         Font.Strikethrough = bValue
     End Property
 
@@ -4692,6 +4755,7 @@ Public Class Surface
 
     '--- each window has one of its own, it does not have to be released
     Public Property Get hDC() As LongPtr
+        Base.Use
         If Base.frKind = ucsCtkPrinter Then
             If m_hDC = 0 Then
                 RaiseEvent BaseOpen
@@ -4709,29 +4773,36 @@ Public Class Surface
     End Property
 
     Public Property Get HasDC() As Boolean
+        Base.Use
         HasDC = True
     End Property
 
     Public Property Get AutoRedraw() As Boolean
+        Base.Use
         AutoRedraw = m_bAutoRedraw
     End Property
 
     Public Property Let AutoRedraw(ByVal bValue As Boolean)
+        Base.Use
         m_bAutoRedraw = bValue
     End Property
 
     Public Property Get ClipControls() As Boolean
+        Base.Use
         ClipControls = True
     End Property
 
     Public Property Let ClipControls(ByVal bValue As Boolean)
+        Base.Use
     End Property
 
     Public Property Get Picture() As StdPicture
+        Base.Use
         Set Picture = pvUsePicture(m_oPicture)
     End Property
 
     Public Property Set Picture(ByVal oValue As StdPicture)
+        Base.Use
         Set m_oPicture = oValue
         If m_hMemory <> 0 Then
             pvClearMemory
@@ -4740,6 +4811,7 @@ Public Class Surface
     End Property
 
     Public Property Let Picture(ByVal oValue As StdPicture)
+        Base.Use
         Set Picture = oValue
     End Property
 
@@ -4751,6 +4823,7 @@ Public Class Surface
         Dim hBitmap         As LongPtr
         Dim hOld            As LongPtr
 
+        Base.Use
         Call GetClientRect(Base.hWnd, uRect)
         hScreen = GetDC(0)
         hCopy = CreateCompatibleDC(hScreen)
@@ -4766,26 +4839,32 @@ Public Class Surface
     End Property
 
     Public Property Get CurrentX() As Single
+        Base.Use
         CurrentX = m_sngCurrentX
     End Property
 
     Public Property Let CurrentX(ByVal sngValue As Single)
+        Base.Use
         m_sngCurrentX = sngValue
     End Property
 
     Public Property Get CurrentY() As Single
+        Base.Use
         CurrentY = m_sngCurrentY
     End Property
 
     Public Property Let CurrentY(ByVal sngValue As Single)
+        Base.Use
         m_sngCurrentY = sngValue
     End Property
 
     Public Property Get DrawWidth() As Integer
+        Base.Use
         DrawWidth = m_lDrawWidth
     End Property
 
     Public Property Let DrawWidth(ByVal nValue As Integer)
+        Base.Use
         If nValue < 1 Then
             On Error GoTo 0
             Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
@@ -4794,46 +4873,57 @@ Public Class Surface
     End Property
 
     Public Property Get DrawMode() As DrawModeConstants
+        Base.Use
         DrawMode = m_eDrawMode
     End Property
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
+        Base.Use
         m_eDrawMode = eValue
     End Property
 
     Public Property Get DrawStyle() As DrawStyleConstants
+        Base.Use
         DrawStyle = m_eDrawStyle
     End Property
 
     Public Property Let DrawStyle(ByVal eValue As DrawStyleConstants)
+        Base.Use
         m_eDrawStyle = eValue
     End Property
 
     Public Property Get FillColor() As Long
+        Base.Use
         FillColor = m_clrFill
     End Property
 
     Public Property Let FillColor(ByVal clrValue As Long)
+        Base.Use
         m_clrFill = clrValue
     End Property
 
     Public Property Get FillStyle() As FillStyleConstants
+        Base.Use
         FillStyle = m_eFillStyle
     End Property
 
     Public Property Let FillStyle(ByVal eValue As FillStyleConstants)
+        Base.Use
         m_eFillStyle = eValue
     End Property
 
     Public Property Get FontTransparent() As Boolean
+        Base.Use
         FontTransparent = m_bFontTransparent
     End Property
 
     Public Property Let FontTransparent(ByVal bValue As Boolean)
+        Base.Use
         m_bFontTransparent = bValue
     End Property
 
     Public Property Get ScaleMode() As ScaleModeConstants
+        Base.Use
         ScaleMode = Base.frScaleMode
     End Property
 
@@ -4842,6 +4932,7 @@ Public Class Surface
         Dim dblX            As Double
         Dim dblY            As Double
 
+        Base.Use
         dblX = pvGetX(m_sngCurrentX)
         dblY = pvGetY(m_sngCurrentY)
         Base.frScaleMode = eValue
@@ -4851,18 +4942,22 @@ Public Class Surface
     End Property
 
     Public Property Get ScaleLeft() As Single
+        Base.Use
         ScaleLeft = Base.frGetScaleLeft()
     End Property
 
     Public Property Let ScaleLeft(ByVal sngValue As Single)
+        Base.Use
         Base.frSetScale Base.frToPixelsX(1), Base.frToPixelsY(1), sngValue, Base.frGetScaleTop()
     End Property
 
     Public Property Get ScaleTop() As Single
+        Base.Use
         ScaleTop = Base.frGetScaleTop()
     End Property
 
     Public Property Let ScaleTop(ByVal sngValue As Single)
+        Base.Use
         Base.frSetScale Base.frToPixelsX(1), Base.frToPixelsY(1), Base.frGetScaleLeft(), sngValue
     End Property
 
@@ -4870,6 +4965,7 @@ Public Class Surface
         Dim lWidth          As Long
         Dim lHeight         As Long
 
+        Base.Use
         pvGetSize lWidth, lHeight
         ScaleWidth = Base.frFromPixelsX(lWidth)
     End Property
@@ -4878,6 +4974,7 @@ Public Class Surface
         Dim lWidth          As Long
         Dim lHeight         As Long
 
+        Base.Use
         pvGetSize lWidth, lHeight
         If sngValue <> 0 And lWidth > 0 Then
             Base.frSetScale lWidth / sngValue, Base.frToPixelsY(1), Base.frGetScaleLeft(), Base.frGetScaleTop()
@@ -4888,6 +4985,7 @@ Public Class Surface
         Dim lWidth          As Long
         Dim lHeight         As Long
 
+        Base.Use
         pvGetSize lWidth, lHeight
         ScaleHeight = Base.frFromPixelsY(lHeight)
     End Property
@@ -4896,6 +4994,7 @@ Public Class Surface
         Dim lWidth          As Long
         Dim lHeight         As Long
 
+        Base.Use
         pvGetSize lWidth, lHeight
         If sngValue <> 0 And lHeight > 0 Then
             Base.frSetScale Base.frToPixelsX(1), lHeight / sngValue, Base.frGetScaleLeft(), Base.frGetScaleTop()
@@ -5530,43 +5629,53 @@ Public Class Form
     End Property
 
     Public Property Get BorderStyle() As FormBorderStyleConstants
+        Surface.Use
         BorderStyle = pvBase.BorderStyle
     End Property
 
     '--- only from the designer, as in VB6
     Public Property Let BorderStyle(ByVal eValue As FormBorderStyleConstants)
+        Surface.Use
         pvBase.BorderStyle = eValue
     End Property
 
     Public Property Get MaxButton() As Boolean
+        Surface.Use
         MaxButton = m_bMaxButton
     End Property
 
     Public Property Let MaxButton(ByVal bValue As Boolean)
+        Surface.Use
         m_bMaxButton = bValue
     End Property
 
     Public Property Get MinButton() As Boolean
+        Surface.Use
         MinButton = m_bMinButton
     End Property
 
     Public Property Let MinButton(ByVal bValue As Boolean)
+        Surface.Use
         m_bMinButton = bValue
     End Property
 
     Public Property Get ControlBox() As Boolean
+        Surface.Use
         ControlBox = m_bControlBox
     End Property
 
     Public Property Let ControlBox(ByVal bValue As Boolean)
+        Surface.Use
         m_bControlBox = bValue
     End Property
 
     Public Property Get KeyPreview() As Boolean
+        Surface.Use
         KeyPreview = m_bKeyPreview
     End Property
 
     Public Property Let KeyPreview(ByVal bValue As Boolean)
+        Surface.Use
         m_bKeyPreview = bValue
     End Property
 
@@ -5577,31 +5686,38 @@ Public Class Form
 
     '--- only kept, there are no screens with a palette
     Public Property Get Palette() As StdPicture
+        Surface.Use
         Set Palette = m_oPalette
     End Property
 
     Public Property Set Palette(ByVal oValue As StdPicture)
+        Surface.Use
         Set m_oPalette = oValue
     End Property
 
     Public Property Get PaletteMode() As PaletteModeConstants
+        Surface.Use
         PaletteMode = m_ePaletteMode
     End Property
 
     Public Property Let PaletteMode(ByVal eValue As PaletteModeConstants)
+        Surface.Use
         m_ePaletteMode = eValue
     End Property
 
     '--- a window with a title can always be moved
     Public Property Get Moveable() As Boolean
+        Surface.Use
         Moveable = True
     End Property
 
     Public Property Let Moveable(ByVal bValue As Boolean)
+        Surface.Use
     End Property
 
     '--- until it is set it depends on the border
     Public Property Get ShowInTaskbar() As Boolean
+        Surface.Use
         If m_lInTaskbar <> vbUseDefault Then
             ShowInTaskbar = (m_lInTaskbar <> 0)
         Else
@@ -5610,27 +5726,33 @@ Public Class Form
     End Property
 
     Public Property Let ShowInTaskbar(ByVal bValue As Boolean)
+        Surface.Use
         m_lInTaskbar = bValue
     End Property
 
     Public Property Get StartUpPosition() As StartUpPositionConstants
+        Surface.Use
         StartUpPosition = m_eStartUp
     End Property
 
     Public Property Let StartUpPosition(ByVal eValue As StartUpPositionConstants)
+        Surface.Use
         m_eStartUp = eValue
     End Property
 
     Public Property Get Icon() As StdPicture
+        Surface.Use
         Set Icon = pvUsePicture(m_oIcon)
     End Property
 
     Public Property Set Icon(ByVal oValue As StdPicture)
+        Surface.Use
         Set m_oIcon = oValue
         pvSetIcon
     End Property
 
     Public Property Let Icon(ByVal oValue As StdPicture)
+        Surface.Use
         Set Icon = oValue
     End Property
 
@@ -5659,12 +5781,14 @@ Public Class Form
     End Property
 
     Public Property Get Visible() As Boolean
+        Surface.Use
         If pvBase.frHasWindow() Then
             Visible = (IsWindowVisible(hWnd) <> 0)
         End If
     End Property
 
     Public Property Let Visible(ByVal bValue As Boolean)
+        Surface.Use
         If bValue Then
             Show
         Else
@@ -5675,49 +5799,60 @@ Public Class Form
     '--- the controls are what a form stands for, as in Form1!Text1
     Public Property Get Controls() As ControlsCollection
         Attribute Controls.VB_UserMemId = 0
+        Surface.Use
         Set Controls = pvBase.Controls
     End Property
 
     Public Property Get Count() As Integer
+        Surface.Use
         Count = pvBase.Controls.Count
     End Property
 
     Public Property Get NewEnum() As IUnknown
         Attribute NewEnum.VB_UserMemId = -4
+        Surface.Use
         Set NewEnum = pvBase.Controls.NewEnum
     End Property
 
     '--- the place of a form is always in twips
 
     Public Property Get Left() As Single
+        Surface.Use
         Left = pvGetPlace().Left * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Public Property Let Left(ByVal sngValue As Single)
+        Surface.Use
         Move sngValue
     End Property
 
     Public Property Get Top() As Single
+        Surface.Use
         Top = pvGetPlace().Top * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Public Property Let Top(ByVal sngValue As Single)
+        Surface.Use
         Move Left, sngValue
     End Property
 
     Public Property Get Width() As Single
+        Surface.Use
         Width = (pvGetPlace().Right - pvGetPlace().Left) * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Public Property Let Width(ByVal sngValue As Single)
+        Surface.Use
         Move Left, Top, sngValue
     End Property
 
     Public Property Get Height() As Single
+        Surface.Use
         Height = (pvGetPlace().Bottom - pvGetPlace().Top) * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Public Property Let Height(ByVal sngValue As Single)
+        Surface.Use
         Move Left, Top, Width, sngValue
     End Property
 

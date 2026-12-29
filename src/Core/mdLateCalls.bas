@@ -441,6 +441,7 @@ Private Function pvGetMemberIds(oObject As Object, aNames() As LongPtr, ByVal lC
     pvGetMemberIds = CallInterface(ObjPtr(oObject), IDX_GET_IDS_OF_NAMES, VarPtr(aIid(0)), VarPtr(aNames(0)), lCount, GetUserDefaultLCID(), VarPtr(aIds(0)))
 End Function
 
+'--- an empty text can have no address, but not all objects expect that. VB6 turns the access violation in them into an error
 Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs() As Variant, ByVal lCount As Long, aIds() As Long, ByVal lNamed As Long, vResult As Variant) As UcsErrorEnum
     Dim uParams         As DISPPARAMS
     Dim lPut            As Long
@@ -451,6 +452,13 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
     Dim lIdx            As Long
     Dim lArgument       As Long
 
+    For lIdx = 0 To lCount - 1
+        If g_uMem.Longs(VarPtr(aArgs(lIdx)) \ 4) = vbString Then
+            If g_uMem.Pointers(VarPtr(aArgs(lIdx)) \ 4 + LNG_VARIANT_DATA) = 0 Then
+                aArgs(lIdx) = ""
+            End If
+        End If
+    Next
     ReDim aNamed(0 To lNamed) As Long
     For lIdx = 1 To lNamed
         aNamed(lNamed - lIdx) = aIds(lIdx)

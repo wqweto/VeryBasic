@@ -1,0 +1,20 @@
+Private Declare Function WICCreateImagingFactory_Proxy Lib "windowscodecs" (ByVal SDKVersion As Long, ppIImagingFactory As IUnknown) As Long
+Private Declare Function CreateBitmapScaler Lib "windowscodecs" Alias "IWICImagingFactory_CreateBitmapScaler_Proxy" (ByVal pFactory As IUnknown, ppIBitmapScaler As IUnknown) As Long
+Private Declare Function CreateScalerAddress Lib "windowscodecs" Alias "IWICImagingFactory_CreateBitmapScaler_Proxy" (ByVal pFactory As IUnknown, ppIBitmapScaler As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDest As Any, ByVal lpSource As LongPtr, ByVal cb As LongPtr)
+
+'--- the interface that a function of a DLL gives stays the same in a variable As IUnknown, the next function needs its table
+Sub Main()
+    Dim pFactory        As IUnknown
+    Dim pScaler         As IUnknown
+    Dim lpScaler        As LongPtr
+    Dim lpFirst         As LongPtr
+    Dim lpSecond        As LongPtr
+
+    Console.WriteLine Hex$(WICCreateImagingFactory_Proxy(&H237, pFactory))
+    Console.WriteLine Hex$(CreateBitmapScaler(pFactory, pScaler))
+    Console.WriteLine Hex$(CreateScalerAddress(pFactory, lpScaler))
+    CopyMemory lpFirst, ObjPtr(pScaler), LenB(lpFirst)
+    CopyMemory lpSecond, lpScaler, LenB(lpSecond)
+    Console.WriteLine lpFirst = lpSecond
+End Sub
