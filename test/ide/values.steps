@@ -34,12 +34,16 @@
 > expand watches 1
 > hover 41 28
   nothing
+> show value
+   + aNumbers | (1 To 250) 1 4 9 16 25 36 49 64 81 100 ... | Long()
 > show tip
-  aNumbers = (1 To 250) 1 4 9 16 25 36 49 64 81 100 ...  (Long())
+  nothing
 > hover 42 24
   nothing
+> show value
+   + oRoot.Child | {cNode} | cNode
 > show tip
-  oRoot.Child = {cNode}  (cNode)
+  nothing
 > hover 39 20
   nothing
 > show tip

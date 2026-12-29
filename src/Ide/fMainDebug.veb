@@ -14,6 +14,7 @@ Import "Documents.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
 Import "fBreakpoint.veb"
+Import "fMainTips.veb"
 
 '=========================================================================
 ' Public enums
@@ -65,10 +66,7 @@ Partial Class fMain
     Private m_cWatches                  As Collection
     '--- values at the last stop, by the path of the variable
     Private m_cOldValues                As Collection
-    '--- line and column under the mouse, and those that the service was asked about, until it answers
-    Private m_sHover                    As String
-    Private m_sAsked                    As String
-    Private m_sAskedName                As String
+
 
     '=========================================================================
     ' Methods
@@ -184,6 +182,7 @@ Partial Class fMain
     Private Sub pvSetState(ByVal eState As UcsStateEnum)
         If eState <> m_eState Then
             m_eState = eState
+            pvCloseTip
             pvShowTitle
             pvShowTools
         End If
@@ -301,6 +300,7 @@ Partial Class fMain
             Exit Sub
         End If
         m_lCall = lCall
+        pvCloseTip
         pvClearPlaces
         Set oDoc = pvOpenDocument(m_aCalls(lCall).File, Line:=m_aCalls(lCall).Line)
         pvShowCalls
@@ -595,6 +595,7 @@ Partial Class fMain
     '--- rows that were open stay open. A value that has changed is red
     Private Sub pvFillValues(oGrid As ListGrid, ByVal vFields As Variant, cNew As Collection)
         Dim cPaths          As Collection
+        Dim cCounts         As Collection
         Dim lRow            As Long
         Dim lTop            As Long
         Dim lIdx            As Long
@@ -603,12 +604,14 @@ Partial Class fMain
 
         aFields = vFields
         Set cPaths = oGrid.GetOpenPaths()
+        Set cCounts = pvCountOpenItems(oGrid)
         lRow = oGrid.Row
         lTop = oGrid.TopRow
         oGrid.Clear
         If aFields(0) = "ok" Then
             pvAddValues oGrid, 1, 0, aFields, vbNullString, 0
             oGrid.OpenPaths cPaths
+            pvShowSameItems oGrid, cCounts
             oGrid.Row = lRow
             oGrid.TopRow = lTop
             For lIdx = 1 To oGrid.RowCount
@@ -618,6 +621,56 @@ Partial Class fMain
                 End If
             Next
         End If
+    End Sub
+
+    '--- how many items of the open rows are there, by the path of the row
+    Private Function pvCountOpenItems(oGrid As ListGrid) As Collection
+        Dim lRow            As Long
+
+        Set pvCountOpenItems = New Collection
+        For lRow = 1 To oGrid.RowCount
+            If oGrid.State(lRow) = ucsRowOpen And Not ContainsKey(pvCountOpenItems, oGrid.GetPath(lRow)) Then
+                pvCountOpenItems.Add pvFindLastItem(oGrid, lRow, Count:=True), oGrid.GetPath(lRow)
+            End If
+        Next
+    End Function
+
+    '--- the last row right below an open one, or the number of them
+    Private Function pvFindLastItem(oGrid As ListGrid, ByVal lParent As Long, Optional ByVal Count As Boolean) As Long
+        Dim lRow            As Long
+        Dim lCount          As Long
+
+        lRow = lParent + 1
+        Do While oGrid.Level(lRow) > oGrid.Level(lParent)
+            If oGrid.Level(lRow) = oGrid.Level(lParent) + 1 Then
+                lCount = lCount + 1
+                pvFindLastItem = lRow
+            End If
+            lRow = lRow + 1
+        Loop
+        If Count Then
+            pvFindLastItem = lCount
+        End If
+    End Function
+
+    '--- the pages of long lists that were there before the rows were filled again
+    Private Sub pvShowSameItems(oGrid As ListGrid, cCounts As Collection)
+        Dim lRow            As Long
+        Dim lCount          As Long
+        Dim lLast           As Long
+
+        For lRow = 1 To oGrid.RowCount
+            If oGrid.State(lRow) = ucsRowOpen And ContainsKey(cCounts, oGrid.GetPath(lRow)) Then
+                lCount = cCounts.Item(oGrid.GetPath(lRow))
+                Do While pvFindLastItem(oGrid, lRow, Count:=True) < lCount
+                    lLast = pvFindLastItem(oGrid, lRow)
+                    If oGrid.Text(lLast) <> "..." Then
+                        Exit Do
+                    End If
+                    pvShowMore oGrid, lLast
+                Loop
+            End If
+        Next
     End Sub
 
     '--- number of all, number of those here, then name, type, value and number of each one
@@ -700,14 +753,63 @@ Partial Class fMain
     End Sub
 
     Private Sub pvChangeValue(oGrid As ListGrid, ByVal lRow As Long, sText As String)
+        Dim sPath           As String
+        Dim sVariables      As String
+        Dim bObject         As Boolean
+        Dim cStatements     As Collection
+        Dim vElem           As Variant
         Dim aAnswer()       As String
 
         If m_eState = ucsSteStopped And sText <> oGrid.Text(lRow, Column:=1) Then
-            aAnswer = m_oService.Ask("exec", m_lCall, oGrid.Tag(lRow) & " = " & sText)
+            sPath = pvGetValuePath(oGrid, lRow, sVariables)
+            bObject = (oGrid.Text(lRow, Column:=1) = "Nothing" Or oGrid.Text(lRow, Column:=1) Like "{*}" Or LCase$(sText) = "nothing" Or LCase$(sText) Like "new *")
+            Set cStatements = New Collection
+            If bObject Then
+                cStatements.Add sVariables & "Set " & sPath & " = " & sText
+            End If
+            cStatements.Add sVariables & sPath & " = " & sText
+            If LenB(sVariables) <> 0 Then
+                '--- the class can be one that is not visible here
+                If bObject Then
+                    cStatements.Add "Set " & oGrid.Tag(lRow) & " = " & sText
+                End If
+                cStatements.Add oGrid.Tag(lRow) & " = " & sText
+            End If
+            For Each vElem In cStatements
+                aAnswer = m_oService.Ask("exec", m_lCall, vElem)
+                If aAnswer(0) = "ok" Then
+                    Exit For
+                End If
+            Next
             pvShowStatus IIf(aAnswer(0) = "ok", vbNullString, aAnswer(1))
             pvUpdatePlace
         End If
     End Sub
+    '--- an object in a Variant or a collection gets a variable of its class, where its private members are known too
+    Private Function pvGetValuePath(oGrid As ListGrid, ByVal lRow As Long, sVariables As String) As String
+        Dim lParent         As Long
+        Dim sMember         As String
+        Dim sValue          As String
+        Dim sName           As String
+
+        pvGetValuePath = oGrid.Tag(lRow)
+        If oGrid.Level(lRow) = 0 Then
+            Exit Function
+        End If
+        lParent = lRow - 1
+        Do While oGrid.Level(lParent) >= oGrid.Level(lRow)
+            lParent = lParent - 1
+        Loop
+        sMember = Mid$(oGrid.Tag(lRow), Len(oGrid.Tag(lParent)) + 1)
+        pvGetValuePath = pvGetValuePath(oGrid, lParent, sVariables)
+        sValue = oGrid.Text(lParent, Column:=1)
+        If Left$(sMember, 1) = "." And (oGrid.Text(lParent, Column:=2) = "Variant" Or oGrid.Text(lParent, Column:=2) = "Object") And sValue Like "{*}" Then
+            sName = "oVebItem" & lParent
+            sVariables = sVariables & "Dim " & sName & " As " & Mid$(sValue, 2, Len(sValue) - 2) & vbCrLf & "Set " & sName & " = " & pvGetValuePath & vbCrLf
+            pvGetValuePath = sName
+        End If
+        pvGetValuePath = pvGetValuePath & sMember
+    End Function
 
     '--- an expression in a row, the last row is for a new one
     Private Sub pvShowWatches()
@@ -860,77 +962,6 @@ Partial Class fMain
         End If
     End Sub
 
-    '--- the name under the mouse
-
-    '--- a value, an error of the line or a declaration. Only one question at a time, and nothing waits for the answer
-    Private Sub pvAskHover()
-        Dim lLine           As Long
-        Dim lColumn         As Long
-        Dim sName           As String
-
-        If LenB(m_sAsked) <> 0 Or m_oDoc Is Nothing Then
-            Exit Sub
-        End If
-        lLine = Split(m_sHover, " ")(0)
-        lColumn = Split(m_sHover, " ")(1)
-        If m_eState = ucsSteStopped And m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 Then
-            sName = pvGetExpression(lLine, lColumn)
-        End If
-        If LenB(sName) <> 0 Then
-            m_sAsked = m_sHover
-            m_sAskedName = sName
-            m_oService.Post "value", "watch", m_lCall, sName
-        Else
-            pvAskDescription
-        End If
-    End Sub
-
-    Private Sub pvAskDescription()
-        Dim lLine           As Long
-        Dim lColumn         As Long
-        Dim sText           As String
-
-        lLine = Split(m_sHover, " ")(0)
-        lColumn = Split(m_sHover, " ")(1)
-        sText = pvFindError(m_oDoc, lLine)
-        If LenB(sText) <> 0 Then
-            pvShowHover sText
-        ElseIf m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oDoc.Edit.GetWordAt(lLine, lColumn)) <> 0 Then
-            m_sAsked = m_sHover
-            m_oService.Post "describe", "describe", m_oDoc.File, lLine, lColumn, IIf(m_oDoc.NeedsSending, m_oDoc.Edit.Text, vbNullString)
-        End If
-    End Sub
-
-    Private Sub pvShowAnswer(sTag As String, Fields() As String)
-        Dim bSame           As Boolean
-
-        bSame = (m_sAsked = m_sHover)
-        m_sAsked = vbNullString
-        If LenB(m_sHover) = 0 Or m_oDoc Is Nothing Then
-            Exit Sub
-        ElseIf Not bSame Then
-            '--- the mouse is at another place now
-            pvAskHover
-        ElseIf sTag = "value" And Fields(0) = "ok" Then
-            pvShowHover m_sAskedName & " = " & Fields(5) & IIf(LenB(Fields(4)) <> 0, "  (" & Fields(4) & ")", vbNullString)
-        ElseIf sTag = "value" Then
-            pvAskDescription
-        ElseIf Fields(0) = "ok" And LenB(Fields(1)) <> 0 Then
-            pvShowHover Fields(1)
-        End If
-    End Sub
-
-    Private Sub pvShowHover(sText As String)
-        Dim lLine           As Long
-        Dim lX              As Long
-        Dim lY              As Long
-
-        lLine = Split(m_sHover, " ")(0)
-        m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
-        m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, sText
-        m_sHover = vbNullString
-    End Sub
-
     '--- the Immediate pane
 
     Private Sub pvAddImmediate(ByVal sText As String)
@@ -1069,14 +1100,6 @@ Partial Class fMain
         End If
     End Sub
 
-    Private Sub m_oDocs_Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
-        m_oTip.Hide
-        m_sHover = vbNullString
-        If Line > 0 Then
-            m_sHover = Line & " " & Column
-            pvAskHover
-        End If
-    End Sub
     Private Sub cmdNotice_Click(Index As Integer)
         Select Case Index
         Case 0

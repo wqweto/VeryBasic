@@ -19,6 +19,7 @@ Partial Class fMain
     Private WithEvents tmrText          As Timer
     Private WithEvents tmrWatch         As Timer
     Private WithEvents tmrHover         As Timer
+    Private WithEvents tmrTip           As Timer
     Private WithEvents picNotice        As PictureBox
     Private WithEvents labNotice        As Label
     Private WithEvents cmdNotice()      As CommandButton
@@ -38,6 +39,7 @@ Partial Class fMain
     Private WithEvents grdErrors        As ListGrid
     Private WithEvents grdFound         As ListGrid
     Private WithEvents grdNames         As ListGrid
+    Private WithEvents grdTip           As ListGrid
     Private WithEvents edtImmediate     As CodeEdit
 
     Private Sub pvCreateControls()
@@ -97,6 +99,9 @@ Partial Class fMain
         Set tmrHover = AddControl(New Timer, "tmrHover")
         tmrHover.Enabled = False
         tmrHover.Interval = 100
+        Set tmrTip = AddControl(New Timer, "tmrTip")
+        tmrTip.Enabled = False
+        tmrTip.Interval = 100
         For lIdx = 1 To 3
             Set picSplit(lIdx) = AddControl(New PictureBox, "picSplit", Index:=lIdx)
             picSplit(lIdx).BorderStyle = vbBSNone
@@ -174,6 +179,8 @@ Partial Class fMain
         grdFound.Create hWnd, "Text|File|Line", "650|200|150"
         Set grdNames = New ListGrid
         grdNames.Create hWnd, "Name|Kind", "720|280", IsPopup:=True
+        Set grdTip = New ListGrid
+        grdTip.Create hWnd, "Name|Value|Type", "300|500|200", IsTip:=True
         Set edtImmediate = New CodeEdit
         edtImmediate.Create hWnd, "Consolas", 10
     End Sub
@@ -187,6 +194,7 @@ Partial Class fMain
         grdErrors.Destroy
         grdFound.Destroy
         grdNames.Destroy
+        grdTip.Destroy
         edtImmediate.Destroy
     End Sub
 End Class

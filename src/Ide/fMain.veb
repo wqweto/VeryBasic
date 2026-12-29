@@ -25,6 +25,7 @@ Import "fMainExplorer.veb"
 Import "fMainFind.veb"
 Import "fMainNames.veb"
 Import "fMainSteps.veb"
+Import "fMainTips.veb"
 
 '=========================================================================
 ' Public enums
@@ -194,6 +195,7 @@ Class fMain
 
     Public Sub DoCommand(ByVal sName As String)
         m_oTip.Hide
+        pvCloseTip
         pvCloseNames
         If Not IsReady(sName) Then
             Exit Sub
@@ -1050,6 +1052,7 @@ Class fMain
 
     Private Sub Form_Unload(Cancel As Integer)
         pvSaveSettings
+        pvCloseTip
         tmrWatch.Enabled = False
         WatchFolder vbNullString
         m_bLoaded = False
@@ -1252,6 +1255,7 @@ Class fMain
     '--- a running program gets the text when the caret leaves the line, so names that are not finished do not hurt
     Private Sub m_oDocs_Change(Doc As Document)
         m_oTip.Hide
+        pvCloseTip
         pvFillTabs
         If m_eState = ucsSteEdit Then
             tmrText.Enabled = False
@@ -1262,6 +1266,7 @@ Class fMain
 
     Private Sub m_oDocs_CaretMove(Doc As Document)
         If Doc Is m_oDoc Then
+            pvCloseTip
             pvShowPlace
             If grdNames.IsVisible Then
                 If Not pvIsInNames() Then

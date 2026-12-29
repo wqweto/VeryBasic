@@ -1,0 +1,166 @@
+> open tips.veb
+> goto 49
+> key F9
+> key F5
+> show place
+  tips.veb, Ln 49, Col 1
+> hover 50 18
+  nothing
+> show value
+   + oItem | {cItem} | cItem
+> expand value 1
+> expand value 3
+> expand value 5
+> expand value 8
+> expand value 9
+> expand value 11
+> show value
+   - oItem | {cItem} | cItem
+       Name | "a" | String
+     - m_uPlace | {X=2, Marks=(1 To 2) 0 0} | UcsPlace
+         X | 2 | Long
+       - Marks | (1 To 2) 0 0 | Integer()
+           (1) | 0 | Integer
+           (2) | 0 | Integer
+     - m_cItems | {Collection} | Collection
+       - (1) | {cItem} | Variant
+           Name | "a1" | String
+         - m_uPlace | {X=0, Marks=(1 To 2) 0 0} | UcsPlace
+             X | 0 | Long
+           + Marks | (1 To 2) 0 0 | Integer()
+         + m_cItems | {Collection} | Collection
+       + (2) | {cItem} | Variant
+         (3) | "end" | Variant
+> edit value 4 7
+> edit value 7 3
+> edit value 10 "changed"
+> edit value 12 5
+> edit value 2 "root"
+> show status
+  nothing
+> show value
+   - oItem | {cItem} | cItem
+       Name | "root" | String
+     - m_uPlace | {X=7, Marks=(1 To 2) 0 3} | UcsPlace
+         X | 7 | Long
+       - Marks | (1 To 2) 0 3 | Integer()
+           (1) | 0 | Integer
+           (2) | 3 | Integer
+     - m_cItems | {Collection} | Collection
+       - (1) | {cItem} | Variant
+           Name | "changed" | String
+         - m_uPlace | {X=5, Marks=(1 To 2) 0 0} | UcsPlace
+             X | 5 | Long
+           + Marks | (1 To 2) 0 0 | Integer()
+         + m_cItems | {Collection} | Collection
+       + (2) | {cItem} | Variant
+         (3) | "end" | Variant
+> edit value 2 nothere
+> show status
+  'nothere' is not declared
+> edit value 16 "last"
+> show value 1
+   - oItem | {cItem} | cItem
+   16 rows
+> show status
+  Object doesn't support this property or method
+> collapse value 1
+> show value
+   + oItem | {cItem} | cItem
+> key Esc
+> show value
+  nothing
+> hover 49 25
+  nothing
+> expand value 1
+> show value 3
+   - aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
+       (1) | 0 | Long
+       (2) | 0 | Long
+   102 rows
+> pick value 102
+> show value 1
+   - aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
+   202 rows
+> edit value 4 33
+> show value 4
+   - aLong | (1 To 250) 0 0 33 0 0 0 0 0 0 0 ... | Long()
+       (1) | 0 | Long
+       (2) | 0 | Long
+       (3) | 33 | Long
+   202 rows
+> hover 49 36
+  nothing
+> expand value 1
+> expand value 4
+> expand value 2
+> expand value 4
+> show value
+   - vItems | (0 To 2) {cItem} 5 (0 To 1) "x" 1.5 | Variant
+     - (0) | {cItem} | Variant
+         Name | "root" | String
+       - m_uPlace | {X=7, Marks=(1 To 2) 0 3} | UcsPlace
+           X | 7 | Long
+         + Marks | (1 To 2) 0 3 | Integer()
+       + m_cItems | {Collection} | Collection
+       (1) | 5 | Variant
+     - (2) | (0 To 1) "x" 1.5 | Variant
+         (0) | "x" | Variant
+         (1) | 1.5 | Variant
+> edit value 3 "late"
+> edit value 5 8
+> edit value 8 "five"
+> edit value 11 2.5
+> show value
+   - vItems | (0 To 2) {cItem} "five" (0 To 1) "x" 2.5 | Variant
+     - (0) | {cItem} | Variant
+         Name | "late" | String
+       - m_uPlace | {X=8, Marks=(1 To 2) 0 3} | UcsPlace
+           X | 8 | Long
+         + Marks | (1 To 2) 0 3 | Integer()
+       + m_cItems | {Collection} | Collection
+       (1) | "five" | Variant
+     - (2) | (0 To 1) "x" 2.5 | Variant
+         (0) | "x" | Variant
+         (1) | 2.5 | Variant
+> hover 49 18
+  nothing
+> show value
+     sText | "text" | String
+> edit value 1 "tip"
+> show value
+     sText | "tip" | String
+> hover 45 21
+  nothing
+> show value
+  nothing
+> show tip
+  Private Class cItem
+> hover 50 18
+  nothing
+> expand value 1
+> edit value 1 nothing
+> show value
+     oItem | Nothing | cItem
+> edit value 1 New cItem
+> show value
+   + oItem | {cItem} | cItem
+> edit value 1 vItems(0)
+> show status
+  nothing
+> show value
+   + oItem | {cItem} | cItem
+> expand value 1
+> show value
+   - oItem | {cItem} | cItem
+       Name | "late" | String
+     + m_uPlace | {X=8, Marks=(1 To 2) 0 3} | UcsPlace
+     + m_cItems | {Collection} | Collection
+> key F8
+> show value
+  nothing
+> key F8
+> key F5
+> show immediate
+  tip 33 five
+  late 8 3 [changed 5 0] [a2 0 0] 2

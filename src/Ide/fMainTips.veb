@@ -1,0 +1,299 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part about the name under the mouse: its value
+' in a list whose rows open and can be changed, or its declaration
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Dialogs.veb"
+Import "Documents.veb"
+Import "ListGrid.veb"
+Import "Service.veb"
+Import "fMainDebug.veb"
+
+'=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function GetAsyncKeyState Lib "user32" (ByVal vKey As Long) As Integer
+Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
+Private Declare Function GetForegroundWindow Lib "user32" () As LongPtr
+Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- how far from the list the mouse can be, and how many times it can be seen outside before the list goes away
+Private Const LNG_NEAR                  As Long = 8
+Private Const LNG_MAX_OUTSIDE           As Long = 5
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- line and column under the mouse, and those that the service was asked about, until it answers
+    Private m_sHover                    As String
+    Private m_sAsked                    As String
+    Private m_sAskedName                As String
+    '--- the expression in the list and the place of its last name
+    Private m_sTipName                  As String
+    Private m_oTipDoc                   As Document
+    Private m_lTipLine                  As Long
+    Private m_lTipColumn                As Long
+    Private m_lTipEnd                   As Long
+    Private m_lTipTop                   As Long
+    Private m_lOutside                  As Long
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a value, an error of the line or a declaration. Only one question at a time, and nothing waits for the answer
+    Private Sub pvAskHover()
+        Dim lLine           As Long
+        Dim lColumn         As Long
+        Dim sName           As String
+
+        If LenB(m_sAsked) <> 0 Or m_oDoc Is Nothing Then
+            Exit Sub
+        End If
+        lLine = Split(m_sHover, " ")(0)
+        lColumn = Split(m_sHover, " ")(1)
+        If m_eState = ucsSteStopped And m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 Then
+            sName = pvGetExpression(lLine, lColumn)
+        End If
+        If LenB(sName) <> 0 Then
+            m_sAsked = m_sHover
+            m_sAskedName = sName
+            m_oService.Post "value", "watch", m_lCall, sName
+        Else
+            pvAskDescription
+        End If
+    End Sub
+
+    Private Sub pvAskDescription()
+        Dim lLine           As Long
+        Dim lColumn         As Long
+        Dim sText           As String
+
+        lLine = Split(m_sHover, " ")(0)
+        lColumn = Split(m_sHover, " ")(1)
+        sText = pvFindError(m_oDoc, lLine)
+        If LenB(sText) <> 0 Then
+            pvShowHover sText
+        ElseIf m_oDoc.Edit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oDoc.Edit.GetWordAt(lLine, lColumn)) <> 0 Then
+            m_sAsked = m_sHover
+            m_oService.Post "describe", "describe", m_oDoc.File, lLine, lColumn, IIf(m_oDoc.NeedsSending, m_oDoc.Edit.Text, vbNullString)
+        End If
+    End Sub
+
+    Private Sub pvShowAnswer(sTag As String, Fields() As String)
+        Dim bSame           As Boolean
+
+        bSame = (m_sAsked = m_sHover)
+        m_sAsked = vbNullString
+        If LenB(m_sHover) = 0 Or m_oDoc Is Nothing Then
+            Exit Sub
+        ElseIf Not bSame Then
+            '--- the mouse is at another place now
+            pvAskHover
+        ElseIf sTag = "value" And Fields(0) = "ok" And m_eState = ucsSteStopped Then
+            pvOpenTip Fields
+        ElseIf sTag = "value" Then
+            pvAskDescription
+        ElseIf Fields(0) = "ok" And LenB(Fields(1)) <> 0 Then
+            pvShowHover Fields(1)
+        End If
+    End Sub
+
+    Private Sub pvShowHover(sText As String)
+        Dim lLine           As Long
+        Dim lX              As Long
+        Dim lY              As Long
+
+        lLine = Split(m_sHover, " ")(0)
+        m_oDoc.Edit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
+        m_oTip.Show m_oDoc.Edit.hWnd, lX, lY + m_oDoc.Edit.LineHeight + 4, sText
+        m_sHover = vbNullString
+    End Sub
+
+    '--- the list with a value
+
+    Private Sub pvOpenTip(Fields() As String)
+        Dim sWord           As String
+
+        pvCloseTip
+        m_sTipName = m_sAskedName
+        Set m_oTipDoc = m_oDoc
+        m_lTipTop = m_oDoc.Edit.TopLine
+        m_lTipLine = Split(m_sHover, " ")(0)
+        sWord = m_oDoc.Edit.GetWordAt(m_lTipLine, CLng(Split(m_sHover, " ")(1)), Start:=m_lTipColumn)
+        m_lTipEnd = m_lTipColumn + Len(sWord)
+        m_sHover = vbNullString
+        m_lOutside = 0
+        pvFillTip Fields
+        '--- a test has no mouse
+        tmrTip.Enabled = Not m_bTest
+    End Sub
+
+    '--- rows that were open stay open
+    Private Sub pvFillTip(Fields() As String)
+        Dim cPaths          As Collection
+        Dim cCounts         As Collection
+        Dim lTop            As Long
+
+        Set cPaths = grdTip.GetOpenPaths()
+        Set cCounts = pvCountOpenItems(grdTip)
+        lTop = grdTip.TopRow
+        grdTip.StartFill
+        pvAddValues grdTip, 1, 0, Fields, vbNullString, 0
+        grdTip.OpenPaths cPaths
+        pvShowSameItems grdTip, cCounts
+        grdTip.EndFill
+        pvPlaceTip
+        grdTip.TopRow = lTop
+    End Sub
+
+    Private Sub pvPlaceTip()
+        Dim lX              As Long
+        Dim lY              As Long
+
+        m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipColumn, lX, lY
+        grdTip.ShowRows m_oTipDoc.Edit.hWnd, lX, lY, m_oTipDoc.Edit.LineHeight
+    End Sub
+
+    '--- after the program has changed something, the numbers of the rows are not valid any more
+    Private Sub pvRefreshTip()
+        Dim aAnswer()       As String
+
+        If grdTip.IsVisible Then
+            aAnswer = m_oService.Ask("watch", m_lCall, m_sTipName)
+            If aAnswer(0) = "ok" Then
+                pvFillTip aAnswer
+            Else
+                pvCloseTip
+            End If
+        End If
+    End Sub
+
+    Private Sub pvCloseTip()
+        If Not grdTip Is Nothing Then
+            If grdTip.IsVisible Then
+                tmrTip.Enabled = False
+                grdTip.Show False
+                grdTip.Clear
+                Set m_oTipDoc = Nothing
+            End If
+        End If
+    End Sub
+
+    '--- over the name or the list, and on the way from one to the other
+    Private Function pvIsNearTip() As Boolean
+        Dim uMouse          As POINTAPI
+        Dim uRect           As RECT
+        Dim uStart          As POINTAPI
+        Dim uEnd            As POINTAPI
+        Dim lNear           As Long
+
+        lNear = InPixels(LNG_NEAR)
+        Call GetCursorPos(uMouse)
+        Call GetWindowRect(grdTip.hWnd, uRect)
+        pvIsNearTip = (uMouse.X >= uRect.Left - lNear And uMouse.X < uRect.Right + lNear And uMouse.Y >= uRect.Top - lNear And uMouse.Y < uRect.Bottom + lNear)
+        If Not pvIsNearTip Then
+            m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipColumn, uStart.X, uStart.Y
+            m_oTipDoc.Edit.GetPosition m_lTipLine, m_lTipEnd, uEnd.X, uEnd.Y
+            Call ClientToScreen(m_oTipDoc.Edit.hWnd, uStart)
+            Call ClientToScreen(m_oTipDoc.Edit.hWnd, uEnd)
+            pvIsNearTip = (uMouse.X >= uStart.X And uMouse.X < uEnd.X And uMouse.Y >= uStart.Y And uMouse.Y < uStart.Y + m_oTipDoc.Edit.LineHeight)
+        End If
+    End Function
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- with a value open only another name closes it, tmrTip looks where the mouse is
+    Private Sub m_oDocs_Hover(Doc As Document, ByVal Line As Long, ByVal Column As Long)
+        m_oTip.Hide
+        m_sHover = vbNullString
+        If Line = 0 Or grdTip.IsEditing Then
+            Exit Sub
+        ElseIf grdTip.IsVisible And Line = m_lTipLine And Column >= m_lTipColumn And Column <= m_lTipEnd Then
+            Exit Sub
+        End If
+        pvCloseTip
+        m_sHover = Line & " " & Column
+        pvAskHover
+    End Sub
+
+    Private Sub tmrTip_Timer()
+        If Not grdTip.IsVisible Then
+            tmrTip.Enabled = False
+        ElseIf grdTip.IsEditing Or GetAsyncKeyState(vbKeyLButton) < 0 Then
+            '--- the user is busy with it
+            m_lOutside = 0
+        ElseIf Not m_oTipDoc Is m_oDoc Or (GetForegroundWindow() <> hWnd And GetForegroundWindow() <> grdTip.hWnd) Then
+            pvCloseTip
+        ElseIf m_oDoc.Edit.TopLine <> m_lTipTop Then
+            '--- the text was scrolled
+            pvCloseTip
+        ElseIf pvIsNearTip() Then
+            m_lOutside = 0
+        Else
+            m_lOutside = m_lOutside + 1
+            If m_lOutside >= LNG_MAX_OUTSIDE Then
+                pvCloseTip
+            End If
+        End If
+    End Sub
+
+    Private Sub grdTip_Opening(ByVal Row As Long)
+        pvOpenValue grdTip, Row
+        If Not grdTip.IsFilling Then
+            pvPlaceTip
+        End If
+    End Sub
+
+    Private Sub grdTip_Closing(ByVal Row As Long)
+        pvPlaceTip
+    End Sub
+
+    Private Sub grdTip_Clicked(ByVal Row As Long)
+        If grdTip.Text(Row) = "..." Then
+            pvShowMore grdTip, Row
+            pvPlaceTip
+        End If
+    End Sub
+
+    Private Sub grdTip_Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+        If Text <> grdTip.Text(Row, Column:=1) Then
+            pvChangeValue grdTip, Row, Text
+            pvRefreshTip
+        End If
+    End Sub
+
+    '--- the window of the list must not stay active
+    Private Sub grdTip_EditEnded(ByVal HadFocus As Boolean)
+        If HadFocus Then
+            pvFocusEditor
+        End If
+    End Sub
+End Class

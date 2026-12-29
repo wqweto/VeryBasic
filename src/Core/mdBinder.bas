@@ -1328,7 +1328,7 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
         If lSymbol = 0 And FindObjectField(eType) <> 0 Then
             pvWrapObject lNode
             pvBindDefault = pvBindDefault(lNode, eMode)
-        ElseIf Not pvIsValueDefault(lSymbol) And Right$(g_uProc.Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
+        ElseIf Not pvIsValueDefault(lSymbol) And pvIsEvaluating() Then
             '--- the debugger shows the object
             ReportError ucsErrWrongType, lNode, Param:=GetTypeText(ucsTypVar)
         ElseIf Not pvIsValueDefault(lSymbol) Then
@@ -1678,7 +1678,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Case ucsKndClass
         lSymbol = FindDeclared(lName, 0, eType)
         If lSymbol <> 0 Then
-            If g_aSymbols(lSymbol).IsPublic And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure) Then
+            If (g_aSymbols(lSymbol).IsPublic Or pvIsEvaluating()) And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure) Then
                 pvBindMember = pvBindClassMember(lNode, lCallee, lSymbol, eMode)
                 Exit Function
             End If
@@ -1722,6 +1722,11 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         End If
     End Select
     ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
+End Function
+
+'--- an expression of the debugger, which can use private members too
+Private Function pvIsEvaluating() As Boolean
+    pvIsEvaluating = (Right$(g_uProc.Name, Len(STR_EVALUATE)) = STR_EVALUATE)
 End Function
 
 '--- With UserControl, whose members can be those of the control
@@ -2030,7 +2035,7 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
 
     lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, lUnit, ucsTypNone)
     If lSymbol <> 0 Then
-        If Not g_aSymbols(lSymbol).IsPublic And lUnit <> g_lUnit Then
+        If Not g_aSymbols(lSymbol).IsPublic And lUnit <> g_lUnit And Not pvIsEvaluating() Then
             lSymbol = 0
         End If
     End If
@@ -2530,7 +2535,7 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
         g_uTree.Nodes(lNode).DataType = GetPointerType()
     Case ucsBltVarPtr
         g_uTree.Nodes(lNode).DataType = GetPointerType()
-        If HasAddress(lArg) And Right$(g_uProc.Name, Len(STR_EVALUATE)) = STR_EVALUATE Then
+        If HasAddress(lArg) And pvIsEvaluating() Then
             g_eAddressType = g_uTree.Nodes(lArg).DataType
         Else
             pvMarkAddressed lArg

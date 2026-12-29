@@ -86,6 +86,8 @@ Private Const HTCLIENT                  As Long = 1
 Private Const SWP_NOACTIVATE            As Long = &H10
 Private Const SWP_SHOWWINDOW            As Long = &H40
 Private Const SPI_GETWORKAREA           As Long = &H30
+Private Const MONITOR_DEFAULTTONEAREST  As Long = 2
+Private Const SM_CXVSCROLL              As Long = 2
 Private Const EM_SETSEL                 As Long = &HB1
 '--- for SetScrollInfo
 Private Const SB_VERT                   As Long = 1
@@ -115,12 +117,16 @@ Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint A
 Private Declare Function ExtTextOut Lib "gdi32" Alias "ExtTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal wOptions As Long, lpRect As RECT, ByVal lpString As LongPtr, ByVal nCount As Long, ByVal lpDx As LongPtr) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetFocus Lib "user32" () As LongPtr
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
+Private Declare Function GetMonitorInfo Lib "user32" Alias "GetMonitorInfoW" (ByVal hMonitor As LongPtr, lpmi As MONITORINFO) As Long
 Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
+Private Declare Function GetSystemMetrics Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
 Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT, ByVal bErase As Long) As Long
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
+Private Declare Function MonitorFromWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal dwFlags As Long) As LongPtr
 Private Declare Function MoveWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal bRepaint As Long) As Long
 Private Declare Function Polyline Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
@@ -153,6 +159,13 @@ Private Type RECT
     Top                 As Long
     Right               As Long
     Bottom              As Long
+End Type
+
+Private Type MONITORINFO
+    cbSize              As Long
+    rcMonitor           As RECT
+    rcWork              As RECT
+    dwFlags             As Long
 End Type
 
 Private Type PAINTSTRUCT
@@ -207,6 +220,13 @@ Private Const CLR_LINE                  As Long = &HDCDCDC
 Private Const CLR_SELECTED_BACK         As Long = &HD77800
 Private Const CLR_SELECTED_TEXT         As Long = &HFFFFFF
 Private Const CLR_INACTIVE_BACK         As Long = &HE8E0D8
+Private Const CLR_MOUSE_BACK            As Long = &HF8E8D8
+'--- of a tip, on an ordinary screen
+Private Const STR_MAX_WIDTHS            As String = "300 420 220"
+Private Const LNG_MIN_WIDTH             As Long = 40
+Private Const LNG_MIN_TIP_ROWS          As Long = 8
+Private Const LNG_MAX_TIP_ROWS          As Long = 20
+Private Const LNG_MAX_MEASURED          As Long = 200
 
 '--- Item is a number for the owner of the list, Icon is a name in Icons.veb
 Public Type UcsGridRow
@@ -292,6 +312,8 @@ Public Class ListGrid
     Public Event Opening(ByVal Row As Long)
     Public Event Closing(ByVal Row As Long)
     Public Event Edited(ByVal Row As Long, ByVal Column As Long, ByVal Text As String)
+    '--- after Edited too. HadFocus is False when the user has gone to another window
+    Public Event EditEnded(ByVal HadFocus As Boolean)
     Public Event KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
     Public Event ContextMenu(ByVal Row As Long)
 
@@ -324,6 +346,10 @@ Public Class ListGrid
     Private m_bEnding                   As Boolean
     '--- a window of its own that never has the focus
     Private m_bPopup                    As Boolean
+    '--- a popup with the size of its rows. The one under the mouse is selected, and one click opens or edits it
+    Private m_bTip                      As Boolean
+    Private m_bAbove                    As Boolean
+    Private m_aWidths(0 To 3)           As Long
     Private m_bVisible                  As Boolean
     Private m_bFilling                  As Boolean
     Private m_lIndent                   As Long
@@ -437,6 +463,14 @@ Public Class ListGrid
         IsVisible = m_bVisible
     End Property
 
+    Public Property Get IsFilling() As Boolean
+        IsFilling = m_bFilling
+    End Property
+
+    Public Property Get IsEditing() As Boolean
+        IsEditing = (m_hEdit <> 0)
+    End Property
+
     Public Property Get RowHeight() As Long
         RowHeight = m_lRowHeight
     End Property
@@ -454,14 +488,15 @@ Public Class ListGrid
     '=========================================================================
 
     '--- sHeaders has the names of the columns with | between them, or nothing. sShares has their parts of the width
-    Public Sub Create(ByVal hParent As LongPtr, sHeaders As String, sShares As String, Optional ByVal IsPopup As Boolean)
+    Public Sub Create(ByVal hParent As LongPtr, sHeaders As String, sShares As String, Optional ByVal IsPopup As Boolean, Optional ByVal IsTip As Boolean)
         Dim vElem           As Variant
         Dim lIdx            As Long
 
         pvRegisterClass
-        m_bPopup = IsPopup
+        m_bPopup = IsPopup Or IsTip
+        m_bTip = IsTip
         m_lIndent = InPixels(LNG_INDENT)
-        If IsPopup Then
+        If m_bPopup Then
             m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         Else
             m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
@@ -527,6 +562,89 @@ Public Class ListGrid
         m_bVisible = True
         Call SetWindowPos(m_hWnd, 0, uPoint.X, uPoint.Y, lWidth, lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)
     End Sub
+
+    '--- a tip below a line of another window, or above it if there is no room. While it is visible it stays on that side
+    '--- and does not get narrower
+    Public Sub ShowRows(ByVal hOther As LongPtr, ByVal lLeft As Long, ByVal lTop As Long, ByVal lLineHeight As Long)
+        Dim uInfo           As MONITORINFO
+        Dim uPoint          As POINTAPI
+        Dim lRoom           As Long
+        Dim lShown          As Long
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+
+        uInfo.cbSize = LenB(uInfo)
+        Call GetMonitorInfo(MonitorFromWindow(hOther, MONITOR_DEFAULTTONEAREST), uInfo)
+        uPoint.X = lLeft
+        uPoint.Y = lTop
+        Call ClientToScreen(hOther, uPoint)
+        lRoom = uInfo.rcWork.Bottom - uPoint.Y - lLineHeight
+        If Not m_bVisible Then
+            Erase m_aWidths
+            m_bAbove = (lRoom < LNG_MIN_TIP_ROWS * m_lRowHeight And uPoint.Y - uInfo.rcWork.Top > lRoom)
+        End If
+        If m_bAbove Then
+            lRoom = uPoint.Y - uInfo.rcWork.Top
+        End If
+        lShown = (lRoom - 2) \ m_lRowHeight
+        If lShown > LNG_MAX_TIP_ROWS Then
+            lShown = LNG_MAX_TIP_ROWS
+        End If
+        If lShown > m_lRows Then
+            lShown = m_lRows
+        End If
+        If lShown < 1 Then
+            lShown = 1
+        End If
+        lWidth = pvFitColumns() + 2 + IIf(lShown < m_lRows, GetSystemMetrics(SM_CXVSCROLL), 0)
+        lHeight = lShown * m_lRowHeight + 2
+        If uPoint.X + lWidth > uInfo.rcWork.Right Then
+            uPoint.X = uInfo.rcWork.Right - lWidth
+        End If
+        m_bVisible = True
+        Call SetWindowPos(m_hWnd, 0, uPoint.X, IIf(m_bAbove, uPoint.Y - lHeight, uPoint.Y + lLineHeight), lWidth, lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)
+        Redraw
+    End Sub
+
+    '--- the width of all columns when each of them has room for its texts
+    Private Function pvFitColumns() As Long
+        Dim aMax()          As String
+        Dim hDC             As LongPtr
+        Dim lRow            As Long
+        Dim lColumn         As Long
+        Dim sText           As String
+        Dim uSize           As POINTAPI
+        Dim lWidth          As Long
+
+        aMax = Split(STR_MAX_WIDTHS, " ")
+        hDC = GetDC(m_hWnd)
+        Call SelectObject(hDC, m_hFont)
+        For lRow = 1 To m_lRows
+            For lColumn = 0 To m_lColumns - 1
+                sText = Left$(m_aRows(lRow).Texts(lColumn), LNG_MAX_MEASURED)
+                Call GetTextExtentPoint32(hDC, sText, Len(sText), uSize)
+                lWidth = uSize.X + 3 * LNG_TEXT_GAP
+                If lColumn = 0 Then
+                    lWidth = lWidth + (m_aRows(lRow).Level + 1) * m_lIndent
+                ElseIf lWidth < InPixels(LNG_MIN_WIDTH) Then
+                    lWidth = InPixels(LNG_MIN_WIDTH)
+                End If
+                If lWidth > InPixels(CLng(aMax(lColumn))) Then
+                    lWidth = InPixels(CLng(aMax(lColumn)))
+                End If
+                If lWidth > m_aWidths(lColumn) Then
+                    m_aWidths(lColumn) = lWidth
+                End If
+            Next
+        Next
+        Call ReleaseDC(m_hWnd, hDC)
+        For lColumn = 0 To m_lColumns - 1
+            pvFitColumns = pvFitColumns + m_aWidths(lColumn)
+        Next
+        For lColumn = 0 To m_lColumns - 1
+            m_aShares(lColumn) = m_aWidths(lColumn) * LNG_ALL_SHARES \ pvFitColumns
+        Next
+    End Function
 
     '--- without drawing until EndFill
     Public Sub StartFill()
@@ -697,6 +815,7 @@ Public Class ListGrid
     Public Sub StartEdit(ByVal lRow As Long, Optional Text As String, Optional ByVal Column As Long = -1)
         Dim lColumn         As Long
         Dim lLeft           As Long
+        Dim lRight          As Long
 
         pvEndEdit False
         If lRow < 1 Or lRow > m_lRows Then
@@ -713,7 +832,8 @@ Public Class ListGrid
         m_lRow = lRow
         pvShowRow
         lLeft = pvGetColumnLeft(lColumn)
-        m_hEdit = CreateWindowEx(0, "Edit", IIf(LenB(Text) <> 0, Text, m_aRows(lRow).Texts(lColumn)), WS_CHILD Or WS_VISIBLE Or WS_BORDER Or ES_AUTOHSCROLL, lLeft, pvGetHeaderHeight() + (lRow - m_lTop) * m_lRowHeight - 1, pvGetColumnLeft(lColumn + 1) - lLeft, m_lRowHeight + 2, m_hWnd, 0, App.hInstance, 0)
+        lRight = IIf(m_bTip, m_lWidth, pvGetColumnLeft(lColumn + 1))
+        m_hEdit = CreateWindowEx(0, "Edit", IIf(LenB(Text) <> 0, Text, m_aRows(lRow).Texts(lColumn)), WS_CHILD Or WS_VISIBLE Or WS_BORDER Or ES_AUTOHSCROLL, lLeft, pvGetHeaderHeight() + (lRow - m_lTop) * m_lRowHeight - 1, lRight - lLeft, m_lRowHeight + 2, m_hWnd, 0, App.hInstance, 0)
         m_lpOldProc = SetWindowLong(m_hEdit, GWL_WNDPROC, AddressOf pvEditProc)
         Call SendMessage(m_hEdit, WM_SETFONT, m_hFont, 0)
         Call SetFocusWindow(m_hEdit)
@@ -756,11 +876,13 @@ Public Class ListGrid
     Private Sub pvEndEdit(ByVal bAccept As Boolean)
         Dim sText           As String
         Dim lLength         As Long
+        Dim bFocus          As Boolean
 
         If m_hEdit = 0 Or m_bEnding Then
             Exit Sub
         End If
         m_bEnding = True
+        bFocus = (GetFocus() = m_hEdit)
         lLength = GetWindowTextLength(m_hEdit)
         sText = String$(lLength, 0)
         Call GetWindowText(m_hEdit, StrPtr(sText), lLength + 1)
@@ -771,6 +893,7 @@ Public Class ListGrid
         If bAccept Then
             RaiseEvent Edited(m_lRow, m_lEditColumn, sText)
         End If
+        RaiseEvent EditEnded(bFocus)
     End Sub
 
     Private Function pvGetHeaderHeight() As Long
@@ -876,7 +999,9 @@ Public Class ListGrid
 
         With m_aRows(lRow)
             clrText = .Color
-            If lRow = m_lRow Then
+            If lRow = m_lRow And m_bTip Then
+                pvFill 0, lY, m_lWidth, lY + m_lRowHeight, CLR_MOUSE_BACK
+            ElseIf lRow = m_lRow Then
                 pvFill 0, lY, m_lWidth, lY + m_lRowHeight, IIf(m_bFocus Or m_bPopup, CLR_SELECTED_BACK, CLR_INACTIVE_BACK)
                 If m_bFocus Or m_bPopup Then
                     clrText = CLR_SELECTED_TEXT
@@ -1180,7 +1305,10 @@ Public Class ListGrid
         End If
         Select Case wMsg
         Case WM_LBUTTONDOWN, WM_RBUTTONDOWN
-            If Not m_bPopup Then
+            If m_bTip Then
+                '--- the text box keeps the focus here
+                pvEndEdit True
+            ElseIf Not m_bPopup Then
                 Call SetFocusWindow(m_hWnd)
             End If
             m_lDrag = pvFindBorder(lX, lY)
@@ -1191,7 +1319,9 @@ Public Class ListGrid
             End If
         Case WM_LBUTTONDBLCLK
             If lRow >= 1 And lRow <= m_lRows Then
-                If m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
+                If m_bTip Then
+                    pvHandleClick lRow, lX, True
+                ElseIf m_lColumns > 1 And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
                     StartEdit lRow
                 ElseIf Not m_bOpensAtOnce Then
                     RaiseEvent Chosen(lRow)
@@ -1200,6 +1330,8 @@ Public Class ListGrid
         Case WM_MOUSEMOVE
             If m_lDrag > 0 Then
                 pvMoveBorder lX
+            ElseIf m_bTip And m_hEdit = 0 And lRow >= 1 And lRow < m_lTop + pvGetVisibleRows() Then
+                pvSelect lRow
             End If
         Case WM_LBUTTONUP
             If m_lDrag > 0 Then
@@ -1222,8 +1354,10 @@ Public Class ListGrid
         lSign = LNG_TEXT_GAP + m_aRows(lRow).Level * m_lIndent
         pvSelect lRow
         If bLeft Then
-            If m_aRows(lRow).State <> 0 And lX >= lSign - 3 And lX < lSign + m_lIndent Then
+            If m_aRows(lRow).State <> 0 And (m_bTip Or (lX >= lSign - 3 And lX < lSign + m_lIndent)) Then
                 Toggle lRow
+            ElseIf m_bTip And lX >= pvGetColumnLeft(1) And m_aRows(lRow).CanEdit Then
+                StartEdit lRow
             Else
                 RaiseEvent Clicked(lRow)
             End If

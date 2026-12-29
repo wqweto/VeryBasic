@@ -116,6 +116,8 @@ Partial Class fMain
             Set pvGetGrid = grdErrors
         Case "found"
             Set pvGetGrid = grdFound
+        Case "value"
+            Set pvGetGrid = grdTip
         End Select
     End Function
 
@@ -183,7 +185,7 @@ Partial Class fMain
                 End If
             Next
         Case Else
-            pvGetShown = pvGetRows(pvGetGrid(sPart))
+            pvGetShown = pvGetRows(pvGetGrid(sPart), Count:=lNumber)
         End Select
         If LenB(pvGetShown) = 0 Then
             pvGetShown = "nothing"

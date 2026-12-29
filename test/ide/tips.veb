@@ -1,0 +1,51 @@
+'--- values under the mouse: objects, arrays, collections and what is private in them
+Private Type UcsPlace
+    X                   As Long
+    Marks(1 To 2)       As Integer
+End Type
+
+Private Class cItem
+    Public Name         As String
+    Private m_uPlace    As UcsPlace
+    Private m_cItems    As Collection
+
+    Public Sub Init(sName As String, ByVal lCount As Long)
+        Dim lIdx            As Long
+        Dim oItem           As cItem
+
+        Name = sName
+        m_uPlace.X = lCount
+        Set m_cItems = New Collection
+        For lIdx = 1 To lCount
+            Set oItem = New cItem
+            oItem.Init sName & lIdx, 0
+            m_cItems.Add oItem
+        Next
+        m_cItems.Add "end"
+    End Sub
+
+    Public Function GetText() As String
+        Dim vElem           As Variant
+
+        GetText = Name & " " & m_uPlace.X & " " & m_uPlace.Marks(2)
+        For Each vElem In m_cItems
+            If IsObject(vElem) Then
+                GetText = GetText & " [" & vElem.GetText() & "]"
+            End If
+        Next
+    End Function
+End Class
+
+Sub Main()
+    Dim oItem           As cItem
+    Dim vItems          As Variant
+    Dim aLong(1 To 250) As Long
+    Dim sText           As String
+
+    Set oItem = New cItem
+    oItem.Init "a", 2
+    vItems = Array(oItem, 5, Array("x", 1.5))
+    sText = "text"
+    Debug.Print sText; aLong(3); vItems(1)
+    Debug.Print oItem.GetText(); UBound(vItems)
+End Sub

@@ -532,7 +532,10 @@ Partial Class fMain
 
     '--- before the editor. The list has the keys while it is open
     Private Sub m_oDocs_KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
-        If KeyCode = vbKeyEscape And LenB(m_oParameters.Text) <> 0 And Not grdNames.IsVisible Then
+        If KeyCode = vbKeyEscape And grdTip.IsVisible Then
+            pvCloseTip
+            Handled = True
+        ElseIf KeyCode = vbKeyEscape And LenB(m_oParameters.Text) <> 0 And Not grdNames.IsVisible Then
             m_oParameters.Hide
             Handled = True
         ElseIf grdNames.IsVisible And Shift = 0 Then
