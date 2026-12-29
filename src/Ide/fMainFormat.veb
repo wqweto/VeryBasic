@@ -1,0 +1,137 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Main window of the IDE, the part that writes a statement as VB6 does it
+' when the caret leaves it: spaces, keywords and the case of names
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "Documents.veb"
+Import "Service.veb"
+Import "fMainDebug.veb"
+
+Partial Class fMain
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    '--- questions
+    Private m_lFormats                  As Long
+    Private m_cFormatted                As Collection
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the lines were changed and the caret is on another one. A statement with _ is left when the caret is out of all of
+    '--- its lines
+    Private Sub pvLeaveLines(oDoc As Document, ByVal lFirst As Long, ByVal lLast As Long)
+        If Not m_uSettings.IsFormatted Or oDoc.Edit.IsReadOnly Then
+            pvSendLeft oDoc
+            Exit Sub
+        End If
+        If oDoc.FirstLeft > 0 Then
+            lFirst = Limit(lFirst, 1, oDoc.FirstLeft)
+            lLast = IIf(lLast > oDoc.LastLeft, lLast, oDoc.LastLeft)
+        End If
+        oDoc.FirstLeft = lFirst
+        oDoc.LastLeft = lLast
+        If Not pvIsInStatement(oDoc, lLast) Then
+            oDoc.FirstLeft = 0
+            m_lFormats = m_lFormats + 1
+            m_cFormatted.Add Array(oDoc.File, lFirst, lLast, oDoc.Edit.Text), "#" & m_lFormats
+            m_oService.Post "format " & m_lFormats, "format", oDoc.File, lFirst, lLast, oDoc.Edit.Text
+        End If
+    End Sub
+
+    '--- True if the caret is in the same statement as the line
+    Private Function pvIsInStatement(oDoc As Document, ByVal lLine As Long) As Boolean
+        Dim lIdx            As Long
+
+        pvIsInStatement = True
+        For lIdx = Limit(oDoc.Edit.Line, 1, lLine) To IIf(oDoc.Edit.Line > lLine, oDoc.Edit.Line, lLine) - 1
+            If Not RTrim$(oDoc.Edit.LineText(lIdx)) Like "* _" Then
+                pvIsInStatement = False
+            End If
+        Next
+    End Function
+
+    '--- a running program gets the text after that
+    Private Sub pvSendLeft(oDoc As Document)
+        If oDoc.NeedsSending And m_eState <> ucsSteEdit Then
+            pvSendText oDoc
+        End If
+    End Sub
+
+    Private Sub pvShowFormatted(ByVal lNumber As Long, Fields() As String)
+        Dim vAsked          As Variant
+        Dim oDoc            As Document
+
+        vAsked = m_cFormatted.Item("#" & lNumber)
+        m_cFormatted.Remove "#" & lNumber
+        Set oDoc = m_oDocs.Find(CStr(vAsked(0)))
+        If oDoc Is Nothing Then
+            Exit Sub
+        End If
+        If Fields(0) = "ok" Then
+            If oDoc.Edit.Line >= vAsked(1) And oDoc.Edit.Line <= vAsked(2) And oDoc Is m_oDoc Then
+                '--- the caret is back, so this waits until it goes away again
+                oDoc.FirstLeft = vAsked(1)
+                oDoc.LastLeft = vAsked(2)
+            Else
+                pvReplaceLines oDoc, CStr(vAsked(3)), Fields
+            End If
+        End If
+        pvSendLeft oDoc
+    End Sub
+
+    '--- a line that has changed in the meantime stays as it is. sText is what the compiler was asked about
+    Private Sub pvReplaceLines(oDoc As Document, sText As String, Fields() As String)
+        Dim aLines()        As String
+        Dim lIdx            As Long
+        Dim lField          As Long
+        Dim lLine           As Long
+        Dim oOther          As Document
+
+        aLines = Split(sText, vbCrLf)
+        oDoc.Edit.StartGroup
+        For lIdx = 0 To CLng(Fields(1)) - 1
+            lField = 2 + 3 * lIdx
+            lLine = CLng(Fields(lField + 1))
+            If StrComp(GetFullName(Fields(lField)), oDoc.File, vbTextCompare) = 0 Then
+                If oDoc.Edit.LineText(lLine) = aLines(lLine - 1) Then
+                    oDoc.Edit.ReplaceLine lLine, Fields(lField + 2)
+                End If
+            Else
+                '--- a file that is not open keeps the name as it was
+                Set oOther = m_oDocs.Find(GetFullName(Fields(lField)))
+                If Not oOther Is Nothing Then
+                    If StrComp(oOther.Edit.LineText(lLine), Fields(lField + 2), vbTextCompare) = 0 Then
+                        oOther.Edit.ReplaceLine lLine, Fields(lField + 2)
+                    End If
+                End If
+            End If
+        Next
+        oDoc.Edit.EndGroup
+    End Sub
+
+    '--- before the text is saved or runs, also with the caret in the changed line
+    Private Sub pvFormatChanged(oDoc As Document)
+        Dim lFirst          As Long
+        Dim lLast           As Long
+        Dim sText           As String
+
+        If oDoc.Edit.TakeChanged(lFirst, lLast) Or oDoc.FirstLeft > 0 Then
+            If oDoc.FirstLeft > 0 Then
+                lFirst = IIf(lFirst = 0, oDoc.FirstLeft, Limit(lFirst, 1, oDoc.FirstLeft))
+                lLast = IIf(lLast > oDoc.LastLeft, lLast, oDoc.LastLeft)
+                oDoc.FirstLeft = 0
+            End If
+            If m_uSettings.IsFormatted And Not oDoc.Edit.IsReadOnly Then
+                sText = oDoc.Edit.Text
+                pvReplaceLines oDoc, sText, m_oService.Ask("format", oDoc.File, lFirst, lLast, sText)
+            End If
+        End If
+    End Sub
+End Class

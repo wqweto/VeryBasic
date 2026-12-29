@@ -1,0 +1,121 @@
+> open format.veb
+> goto 22
+> type for lidx=1 to 3:addup lidx*2:next
+> show line 22
+  for lidx=1 to 3:addup lidx*2:next
+> key Down
+> show line 22
+  For lidx = 1 To 3: AddUp lidx * 2: Next
+> line 22 
+> goto 22
+> type with citems
+> key Enter
+> type .add ucsclrred,"x"
+> key Enter
+> type end with
+> key Enter
+> type addup _
+> key Enter
+> show line 25
+      addup _
+> type 1+2
+> show line 25
+      addup _
+> key Enter
+> show text
+  Private m_lTotal As Long
+  
+  Enum UcsColor
+      ucsClrRed = 1
+  End Enum
+  
+  Private Sub AddUp(ByVal lStep As Long)
+      Dim lIdx            As Long
+  
+      For lIdx = 1 To lStep
+          m_lTotal = m_lTotal + lIdx
+      Next
+  End Sub
+  
+  Sub Main()
+      Dim cItems          As Collection
+  
+      Set cItems = New Collection
+      With cItems
+          .Add 1
+      End With
+  With cItems
+      .Add ucsClrRed, "x"
+      End With
+      AddUp _
+      1 + 2
+      
+      AddUp 3
+      Debug.Print m_lTotal; cItems.Count
+  End Sub
+> do undo
+> show line 25
+      addup _
+> show line 26
+      1+2
+> show selected
+  27: 
+> do undo
+> show line 25
+      addup _
+> do redo
+> do redo
+  not possible now
+> show line 26
+      1 + 2
+> type if lidx=1 the
+> key Enter
+> show line 27
+      if lidx=1 the
+> goto 1 1
+> line 1 Private M_lTotal As Long
+> key Down
+> show text
+  Private M_lTotal As Long
+  
+  Enum UcsColor
+      ucsClrRed = 1
+  End Enum
+  
+  Private Sub AddUp(ByVal lStep As Long)
+      Dim lIdx            As Long
+  
+      For lIdx = 1 To lStep
+          M_lTotal = M_lTotal + lIdx
+      Next
+  End Sub
+  
+  Sub Main()
+      Dim cItems          As Collection
+  
+      Set cItems = New Collection
+      With cItems
+          .Add 1
+      End With
+  With cItems
+      .Add ucsClrRed, "x"
+      End With
+      AddUp _
+      1 + 2
+      if lidx=1 the
+      
+      AddUp 3
+      Debug.Print M_lTotal; cItems.Count
+  End Sub
+> goto 1 1
+> line 1 Private m_lTotal As Long
+> goto 27 1
+> line 27
+> line 28     set  citems=nothing
+> do save
+> show line 28
+      Set cItems = Nothing
+> do settings
+  asks: Settings
+> show settings
+  Consolas|10|0|0|1

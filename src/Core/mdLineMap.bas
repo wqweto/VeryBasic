@@ -195,7 +195,7 @@ Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As Stri
     lOld = 1
     lNew = 1
     Do While lOld <= UBound(aOld) And lNew <= UBound(aNew)
-        If aOld(lOld) <> aNew(lNew) Then
+        If Not pvIsSameLine(aOld(lOld), aNew(lNew)) Then
             Exit Function
         End If
         If LenB(pvGetProcedureWord(aOld(lOld))) <> 0 Then
@@ -252,13 +252,27 @@ Public Sub MapChanges(aOld() As String, aNew() As String, aChanges() As UcsEdite
     Next
 End Sub
 
-Private Function pvIsSameRange(aOld() As String, ByVal lOldFirst As Long, ByVal lOldLast As Long, aNew() As String, ByVal lNewFirst As Long, ByVal lNewLast As Long) As Boolean
+'--- the case of names does not matter, that of a text does
+Private Function pvIsSameLine(sOld As String, sNew As String) As Boolean
+    pvIsSameLine = (sOld = sNew)
+    If Not pvIsSameLine And Len(sOld) = Len(sNew) Then
+        If InStr(sOld, """") = 0 Then
+            pvIsSameLine = (StrComp(sOld, sNew, vbTextCompare) = 0)
+        End If
+    End If
+End Function
+
+Private Function pvIsSameRange(aOld() As String, ByVal lOldFirst As Long, ByVal lOldLast As Long, aNew() As String, ByVal lNewFirst As Long, ByVal lNewLast As Long, Optional ByVal IgnoreCase As Boolean) As Boolean
     Dim lIdx            As Long
 
     If lOldLast - lOldFirst = lNewLast - lNewFirst Then
         For lIdx = 0 To lOldLast - lOldFirst
             If aOld(lOldFirst + lIdx) <> aNew(lNewFirst + lIdx) Then
-                Exit Function
+                If Not IgnoreCase Then
+                    Exit Function
+                ElseIf Not pvIsSameLine(aOld(lOldFirst + lIdx), aNew(lNewFirst + lIdx)) Then
+                    Exit Function
+                End If
             End If
         Next
         pvIsSameRange = True
@@ -272,7 +286,7 @@ Private Function pvIsSameHeader(aOld() As String, aNew() As String, uChange As U
     Dim sNew            As String
 
     If uChange.HeaderLines <= uChange.NewLast - uChange.NewFirst Then
-        If pvIsSameRange(aOld, uChange.OldFirst, uChange.OldFirst + uChange.HeaderLines - 1, aNew, uChange.NewFirst, uChange.NewFirst + uChange.HeaderLines - 1) Then
+        If pvIsSameRange(aOld, uChange.OldFirst, uChange.OldFirst + uChange.HeaderLines - 1, aNew, uChange.NewFirst, uChange.NewFirst + uChange.HeaderLines - 1, IgnoreCase:=True) Then
             sOld = pvGetAttributes(aOld, uChange.OldFirst, uChange.OldLast, lDepth)
             If lDepth = 0 Then
                 sNew = pvGetAttributes(aNew, uChange.NewFirst, uChange.NewLast, lDepth)
@@ -463,14 +477,14 @@ Public Function GetModuleText(aLines() As String, ByVal lLine As Long, sName As 
 
     lFirst = lLine
     Do While lFirst > 1
-        If pvIsDeclaration(aLines(lFirst - 1)) Then
+        If IsDeclaration(aLines(lFirst - 1)) Then
             Exit Do
         End If
         lFirst = lFirst - 1
     Loop
     lLast = lLine
     Do While lLast < UBound(aLines)
-        If pvIsDeclaration(aLines(lLast + 1)) Then
+        If IsDeclaration(aLines(lLast + 1)) Then
             Exit Do
         End If
         lLast = lLast + 1
@@ -484,17 +498,81 @@ Public Function GetModuleText(aLines() As String, ByVal lLine As Long, sName As 
 End Function
 
 '--- also the end of one, and what is only for the compiler
-Private Function pvIsDeclaration(sLine As String) As Boolean
+Public Function IsDeclaration(sLine As String) As Boolean
     Dim sText           As String
     Dim sWord           As String
 
     sText = LCase$(LTrim$(sLine))
     sWord = Split(sText & " ", " ")(0)
     If Left$(sText, 1) = "#" Then
-        pvIsDeclaration = True
+        IsDeclaration = True
     ElseIf sWord = "end" Then
-        pvIsDeclaration = (InStr(" sub function property class type enum ", " " & Split(LTrim$(Mid$(sText, 4)) & " ", " ")(0) & " ") > 0)
+        IsDeclaration = (InStr(" sub function property class type enum ", " " & Split(LTrim$(Mid$(sText, 4)) & " ", " ")(0) & " ") > 0)
     ElseIf LenB(sWord) <> 0 Then
-        pvIsDeclaration = (InStr(" import attribute option public private friend partial global declare sub function property class type enum event implements ", " " & sWord & " ") > 0)
+        IsDeclaration = (InStr(" import attribute option public private friend partial global declare sub function property class type enum event implements ", " " & sWord & " ") > 0)
+    End If
+End Function
+
+'--- the first and the last line of the statement on this line, which can have _ at the end of its lines
+Public Sub FindStatementLines(aLines() As String, ByVal lLine As Long, lFirst As Long, lLast As Long)
+    lFirst = lLine
+    Do While lFirst > 1
+        If Not pvIsContinuedLine(aLines(lFirst - 1)) Then
+            Exit Do
+        End If
+        lFirst = lFirst - 1
+    Loop
+    lLast = lLine
+    Do While lLast < UBound(aLines)
+        If Not pvIsContinuedLine(aLines(lLast)) Then
+            Exit Do
+        End If
+        lLast = lLast + 1
+    Loop
+End Sub
+
+Private Function pvIsContinuedLine(sLine As String) As Boolean
+    pvIsContinuedLine = (Right$(RTrim$(sLine), 2) = " _")
+End Function
+
+'--- Type or Enum if the line is one of its members, Sub inside of a procedure
+Public Function GetBlockWord(aLines() As String, ByVal lLine As Long) As String
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    For lIdx = lLine - 1 To 1 Step -1
+        sText = LCase$(LTrim$(aLines(lIdx)))
+        Do While sText Like "public *" Or sText Like "private *"
+            sText = LTrim$(Mid$(sText, InStr(sText, " ") + 1))
+        Loop
+        If sText Like "type *" Then
+            GetBlockWord = "Type"
+        ElseIf sText Like "enum *" Then
+            GetBlockWord = "Enum"
+        ElseIf pvIsProcedureEnd(aLines(lIdx)) Or sText Like "end type*" Or sText Like "end enum*" Or sText Like "class *" Or sText Like "end class*" Then
+            Exit For
+        ElseIf LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+            GetBlockWord = "Sub"
+        End If
+        If LenB(GetBlockWord) <> 0 Then
+            Exit For
+        End If
+    Next
+End Function
+
+'--- True if the statement can declare a name, also a label
+Public Function HasDeclaration(aLines() As String, ByVal lLine As Long) As Boolean
+    Dim sText           As String
+
+    sText = LCase$(LTrim$(aLines(lLine)))
+    If IsDeclaration(sText) Or InStr(sText, ":") > 0 Then
+        HasDeclaration = True
+    ElseIf InStr(" dim const static #const ", " " & Split(sText & " ", " ")(0) & " ") > 0 Then
+        HasDeclaration = True
+    Else
+        Select Case GetBlockWord(aLines, lLine)
+        Case "Type", "Enum"
+            HasDeclaration = True
+        End Select
     End If
 End Function

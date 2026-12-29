@@ -81,7 +81,7 @@
 > do settings
   asks: Settings
 > show settings
-  Courier New|12|1|1
+  Courier New|12|1|1|1
 > margin 9
 > show breaks
   find.veb | 9 | 0 |  | 

@@ -47,6 +47,7 @@
 - Order local variable declarations by how early each is used in the procedure
 - Align API consts data-types at column 45
 - Align module variables data-types at column 37, module consts at 41 (without STR_MODULE_NAME)
+- Group module variables by meaning, not in the order they were added: each group under a `'---` line with a short name of one to three words, such as `'--- tokens` or `'--- lines and blocks`. A new variable goes into its group, an array stays next to its count. Do the same with module consts when there are more than a few
 - Declare API consts local to a routine if not used in any other routine
 - Group API consts by what they are under a `'---` divider naming the group, sorted by value, no blank lines between groups, group names on a single line; keep it that way whenever a const is added
 - API declares use "dllname" without the .dll suffix, always Unicode versions (aliased to names without the W suffix)
@@ -77,5 +78,5 @@
 - Drop hungarian notation on optional parameters i.e. `Optional Max As Long` not `lMax`
 - Instead of `For lIdx = 1 To m_cItems.Count` prefer `For Each` loops as these are significantly faster with `VBA.Collections`
 - Don't use any error handler in `Class_Terminate` (or methods called by it) as this will clear current values in `Err` object
-- Inside procedure bodies don't write comments more than one line long. Procedure banners can be two lines long. Don't put comments on consts, member variables, UDTs and enums
+- Inside procedure bodies don't write comments more than one line long. Procedure banners can be two lines long. Never explain a single const, member variable, UDT or enum with a comment, only the names of the groups are there. When something about it is not clear from its name, find a better name or write it in the banner of the procedure that uses it
 - Add only one line to the `Modifications` list of a stored procedure, trigger or view per checkin, describing the main change; don't add lines for minor follow-up changes

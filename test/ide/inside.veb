@@ -16,7 +16,7 @@ End Function
 Sub CountForever()
     '--- in one line, so it is known where it stops
 
-    Do : m_lCount = m_lCount + 1 : Loop
+    Do: m_lCount = m_lCount + 1: Loop
 End Sub
 
 Sub Main()

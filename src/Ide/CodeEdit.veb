@@ -379,7 +379,7 @@ Public Class CodeEdit
     Public Event Change()
     Public Event CaretMove()
     '--- the caret leaves a line that was changed
-    Public Event LineLeft(ByVal Line As Long)
+    Public Event LineLeft(ByVal FirstLine As Long, ByVal Line As Long)
     Public Event KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
     Public Event KeyPress(ByVal KeyAscii As Long, Handled As Boolean)
     '--- after a character was typed
@@ -428,6 +428,7 @@ Public Class CodeEdit
     Private m_lRedo                     As Long
     Private m_lSaved                    As Long
     Private m_lChanged                  As Long
+    Private m_lFirstChanged             As Long
     Private m_bReadOnly                 As Boolean
     Private m_bFocus                    As Boolean
     Private m_bSelecting                As Boolean
@@ -725,7 +726,15 @@ Public Class CodeEdit
         pvAddUndo lLine, lColumn, sOld, sText, Typed
         pvChange lLine, lColumn, lEndLine, lEndColumn, sText, uEnd
         pvSetCaret uEnd.Y, uEnd.X, False
+        If m_lChanged = 0 Then
+            m_lFirstChanged = uEnd.Y
+        End If
         m_lChanged = uEnd.Y
+        If Left$(sText, 2) = vbCrLf And LenB(sOld) = 0 And uEnd.X > Len(m_aLines(uEnd.Y).Text) Then
+            '--- a new line after this one, which is as it was
+            lLine = lLine + 1
+        End If
+        m_lFirstChanged = pvGetMin(m_lFirstChanged, lLine)
         RaiseEvent Change
     End Sub
 
@@ -737,16 +746,37 @@ Public Class CodeEdit
         ReplaceRange uFrom.Y, uFrom.X, uTo.Y, uTo.X, sText, Typed:=Typed
     End Sub
 
-    '--- a word gets the case of its declaration. The caret stays, undo does not know about it
-    Public Sub FixCase(ByVal lLine As Long, sText As String)
-        If lLine <= m_lLines Then
-            If StrComp(m_aLines(lLine).Text, sText, vbTextCompare) = 0 And m_aLines(lLine).Text <> sText Then
-                m_aLines(lLine).Text = sText
-                m_aLines(lLine).Runs = vbNullString
-                pvRedrawLines lLine, lLine
+    '--- another text of a line, for undo too. The caret and the selection stay where they are
+    Public Sub ReplaceLine(ByVal lLine As Long, sText As String)
+        Dim sOld            As String
+        Dim uEnd            As POINTAPI
+
+        If lLine >= 1 And lLine <= m_lLines And Not m_bReadOnly Then
+            sOld = m_aLines(lLine).Text
+            If sOld <> sText Then
+                pvAddUndo lLine, 1, sOld, sText, False
+                pvChange lLine, 1, lLine, Len(sOld) + 1, sText, uEnd
+                If m_lLine = lLine Then
+                    m_lColumn = pvGetMin(m_lColumn, Len(sText) + 1)
+                    pvPlaceCaret
+                End If
+                If m_lAnchorLine = lLine Then
+                    m_lAnchorColumn = pvGetMin(m_lAnchorColumn, Len(sText) + 1)
+                End If
+                RaiseEvent Change
             End If
         End If
     End Sub
+
+    '--- the lines that were changed since the caret came to them, False if there are none. They are not reported any more
+    Public Function TakeChanged(lFirst As Long, lLast As Long) As Boolean
+        If m_lChanged <> 0 Then
+            lFirst = m_lFirstChanged
+            lLast = m_lChanged
+            m_lChanged = 0
+            TakeChanged = True
+        End If
+    End Function
 
     '--- changes until EndGroup are undone together
     Public Sub StartGroup()
@@ -785,6 +815,7 @@ Public Class CodeEdit
             pvSetCaret .CaretLine, .CaretColumn, False
         End With
         m_lChanged = m_lLine
+        m_lFirstChanged = m_lLine
     End Sub
 
     Public Sub Redo()
@@ -814,6 +845,7 @@ Public Class CodeEdit
         End With
         pvSetCaret uEnd.Y, uEnd.X, False
         m_lChanged = m_lLine
+        m_lFirstChanged = m_lLine
     End Sub
 
     Public Sub Copy()
@@ -1558,10 +1590,10 @@ Public Class CodeEdit
         End If
         pvShowCaretLine
         pvPlaceCaret
-        If m_lChanged <> 0 And m_lChanged <> m_lLine Then
+        If m_lChanged <> 0 And m_lChanged <> m_lLine And m_lGroup = 0 Then
             lOldLine = m_lChanged
             m_lChanged = 0
-            RaiseEvent LineLeft(lOldLine)
+            RaiseEvent LineLeft(m_lFirstChanged, lOldLine)
         End If
         RaiseEvent CaretMove
     End Sub

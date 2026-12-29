@@ -549,6 +549,187 @@ Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lUnit As Long, ByV
     g_uWarnings.Count = lWarnings
 End Sub
 
+'--- how the names in these lines of a newer text of a file are written where they are declared, also in the newer texts of
+'--- the other files. The lines get them
+Friend Sub frFixCases(sFile As String, aLines() As String, ByVal lFirst As Long, ByVal lLast As Long)
+    Dim lUnit           As Long
+    Dim lProcedure      As Long
+    Dim sSource         As String
+    Dim lSkipped        As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim lDiags          As Long
+    Dim lWarnings       As Long
+    Dim aCases()        As UcsCaseType
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim cTexts          As Collection
+
+    lUnit = pvFindUnit(sFile)
+    If lUnit = 0 Then
+        Exit Sub
+    End If
+    lDiags = g_uDiags.Count
+    lWarnings = g_uWarnings.Count
+    lProcedure = FindProcedureLine(aLines, lFirst)
+    eClass = pvFindClassType(lUnit, FindClassName(aLines, IIf(lProcedure <> 0, lProcedure, lFirst)))
+    If lProcedure <> 0 Then
+        sSource = GetProcedureText(aLines, lProcedure, IIf(eClass <> ucsTypNone, FindClassName(aLines, lProcedure), vbNullString), lSkipped)
+    ElseIf LenB(GetBlockWord(aLines, lFirst)) = 0 And Not IsDeclaration(aLines(lFirst)) Then
+        sSource = GetModuleText(aLines, lFirst, STR_STATEMENT, lSkipped)
+    Else
+        lSkipped = lFirst - 1
+        sSource = aLines(lFirst)
+        For lIdx = lFirst + 1 To lLast
+            sSource = sSource & vbCrLf & aLines(lIdx)
+        Next
+    End If
+    StartQuery ucsQryCases, sFile, lFirst - lSkipped, lLast - lSkipped
+    pvCompileAgain lUnit, eClass, sSource, lSkipped
+    GetQueryCases aCases, lCount
+    g_eQuery = ucsQryNone
+    g_lUnit = 1
+    g_eClass = ucsTypNone
+    g_uDiags.Count = lDiags
+    g_uWarnings.Count = lWarnings
+    Set cTexts = New Collection
+    For lIdx = 1 To lCount
+        With aCases(lIdx)
+            If .Unit > g_lUnits Then
+                '--- in the same procedure
+                pvFindCase aLines, .UnitLine + lSkipped, .Name
+            ElseIf .Unit > 0 Then
+                pvFindNewCase .Unit, IIf(.Unit = lUnit, Join(aLines, vbCrLf), vbNullString), .UnitLine, .Name, cTexts
+            End If
+            If StrComp(Mid$(aLines(.Line), .Column, Len(.Name)), .Name, vbTextCompare) = 0 Then
+                Mid$(aLines(.Line), .Column, Len(.Name)) = .Name
+            End If
+        End With
+    Next
+End Sub
+
+'--- a name that is declared on this line of a newer text has a new case. Gives the lines in the newer texts of the other
+'--- files that use it, each as a file, a line and its text
+Friend Function frSpreadName(sFile As String, aLines() As String, ByVal lLine As Long, ByVal sName As String) As Collection
+    Dim lUnit           As Long
+    Dim aMap()          As Long
+    Dim aOld()          As String
+    Dim sOld            As String
+    Dim aPlaces()       As UcsPlace
+    Dim lCount          As Long
+    Dim sText           As String
+    Dim lIdx            As Long
+    Dim lOther          As Long
+    Dim sNew            As String
+    Dim aNew()          As String
+
+    Set frSpreadName = New Collection
+    lUnit = pvFindUnit(sFile)
+    If lUnit = 0 Then
+        Exit Function
+    End If
+    pvMapUnit aLines, m_aUnitTexts(lUnit), aMap
+    If aMap(lLine) = 0 Then
+        Exit Function
+    End If
+    SplitLines m_aUnitTexts(lUnit), aOld
+    sOld = sName
+    pvFindCase aOld, aMap(lLine), sOld
+    If sOld = sName Then
+        Exit Function
+    End If
+    frAskNotes ucsQryUses, sFile, aMap(lLine), InStr(aOld(aMap(lLine)), sOld) + 1
+    GetQueryPlaces aPlaces, lCount, sText
+    For lIdx = 2 To lCount
+        lOther = pvFindUnit(aPlaces(lIdx).File)
+        If lOther <> lUnit And lOther <> 0 Then
+            If Not g_aUnits(lOther).IsLibrary Then
+                If Not pvGetNewText(lOther, sNew) Then
+                    sNew = m_aUnitTexts(lOther)
+                End If
+                SplitLines m_aUnitTexts(lOther), aOld
+                SplitLines sNew, aNew
+                pvMapUnit aOld, sNew, aMap
+                If aMap(aPlaces(lIdx).Line) <> 0 Then
+                    sNew = pvReplaceCase(aNew(aMap(aPlaces(lIdx).Line)), sName)
+                    If sNew <> aNew(aMap(aPlaces(lIdx).Line)) Then
+                        frSpreadName.Add Array(aPlaces(lIdx).File, aMap(aPlaces(lIdx).Line), sNew)
+                    End If
+                End If
+            End If
+        End If
+    Next
+End Function
+
+Private Function pvReplaceCase(sLine As String, sName As String) As String
+    Dim lPos            As Long
+
+    pvReplaceCase = " " & sLine & " "
+    lPos = InStr(1, pvReplaceCase, sName, vbTextCompare)
+    Do While lPos > 0
+        If Not IsNameChar(Mid$(pvReplaceCase, lPos - 1, 1)) And Not IsNameChar(Mid$(pvReplaceCase, lPos + Len(sName), 1)) Then
+            Mid$(pvReplaceCase, lPos, Len(sName)) = sName
+        End If
+        lPos = InStr(lPos + 1, pvReplaceCase, sName, vbTextCompare)
+    Loop
+    pvReplaceCase = Mid$(pvReplaceCase, 2, Len(sLine))
+End Function
+
+'--- how a name is written on a line, it stays as it is if it is not there
+Private Sub pvFindCase(aLines() As String, ByVal lLine As Long, sName As String)
+    Dim lPos            As Long
+    Dim sLine           As String
+
+    If lLine >= 1 And lLine <= UBound(aLines) Then
+        sLine = " " & aLines(lLine) & " "
+        lPos = InStr(1, sLine, sName, vbTextCompare)
+        Do While lPos > 0
+            If Not IsNameChar(Mid$(sLine, lPos - 1, 1)) And Not IsNameChar(Mid$(sLine, lPos + Len(sName), 1)) Then
+                sName = Mid$(sLine, lPos, Len(sName))
+                Exit Do
+            End If
+            lPos = InStr(lPos + 1, sLine, sName, vbTextCompare)
+        Loop
+    End If
+End Sub
+
+'--- the same for a line of the text that was compiled. The lines of a newer text are kept in the collection
+Private Sub pvFindNewCase(ByVal lUnit As Long, sText As String, ByVal lLine As Long, sName As String, cTexts As Collection)
+    Dim sNew            As String
+    Dim aOld()          As String
+    Dim aMap()          As Long
+    Dim vElem           As Variant
+    Dim aNew()          As String
+
+    For Each vElem In cTexts
+        If vElem(0) = lUnit Then
+            Exit For
+        End If
+    Next
+    If IsEmpty(vElem) Then
+        SplitLines m_aUnitTexts(lUnit), aOld
+        sNew = sText
+        If LenB(sNew) = 0 Then
+            If Not pvGetNewText(lUnit, sNew) Then
+                sNew = m_aUnitTexts(lUnit)
+            End If
+        End If
+        If sNew = m_aUnitTexts(lUnit) Then
+            ReDim aMap(0 To 0) As Long
+        Else
+            pvMapUnit aOld, sNew, aMap
+        End If
+        SplitLines sNew, aNew
+        vElem = Array(lUnit, aNew, aMap)
+        cTexts.Add vElem
+    End If
+    aNew = vElem(1)
+    aMap = vElem(2)
+    If UBound(aMap) > 0 Then
+        lLine = aMap(lLine)
+    End If
+    pvFindCase aNew, lLine, sName
+End Sub
+
 '--- where each line is in a newer text
 Private Sub pvMapUnit(aLines() As String, sNew As String, aMap() As Long)
     Dim aNew()          As String

@@ -1417,6 +1417,7 @@ Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eA
         End If
         lArg = g_uTree.Nodes(lArg).NextNode
     Loop
+    NoteCollectionMember lCallee
     g_uTree.Nodes(lNode).Access = eAccess
     g_uTree.Nodes(lNode).DataType = ucsTypVar
     g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId

@@ -57,7 +57,7 @@ veb build
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
-| `veb fmt [files]` | Fixes indentation and the case of names |
+| `veb fmt [files]` | Fixes indentation, spaces and the case of names as VB6 does |
 | `veb new <name>` | Creates a folder with a new program |
 | `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, also from its forms and user controls, and lists what has to be changed by hand |
 | `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
@@ -99,6 +99,7 @@ The debugger also has:
 - the keys of VB6 for running, steps and breakpoints, those of newer tools work too
 - edits while the program is stopped or runs, with the values of variables next to the lines that use them
 - names, parameters and declarations while typing, all uses of a name, and renaming
+- each line written as VB6 does it when the caret leaves it, with the case of names as they are declared
 - find and replace, also in all files of the program
 - build, tests, formatting and import of VB6 projects from the menus
 

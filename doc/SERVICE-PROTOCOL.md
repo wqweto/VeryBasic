@@ -13,7 +13,7 @@
 
 After `window` the service posts `WM_APP` to that window whenever there is something to read.
 
-While the program runs, `pause`, `end`, `quit` and the commands about names (`complete`, `describe`, `parameters`, `uses`) are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
+While the program runs, `pause`, `end`, `quit` and the commands about names (`complete`, `describe`, `parameters`, `uses`, `format`) are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
 
 ## Commands
 
@@ -32,6 +32,7 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `describe` | Place of a name | Its declaration as text, then file, line, column and size of the name in it. There is no file for names that are built in, and nothing at all for unknown ones |
 | `parameters` | Place in the arguments of a call | Number of the argument from 0, then as for `describe` for the procedure |
 | `uses` | Place of a name | Its declaration as text, list of (file, line, column, size). The declaration comes first |
+| `format` | File, first line, last line, text of the file | List of (file, line, text) with the lines that change: the statements on these lines as VB6 writes them. A statement with an error stays as it is. The names get the case of their declarations, and when a declaration on these lines has a new case, it goes to the lines that use it, also in other files whose text the service has |
 | `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement. There are no breakpoints yet |
 | `go` | 0 run, 1 step into, 2 step over, 3 step out; file and line where it stops once | Events `running`, then `stopped` or `ended` |
 | `handler` | | Goes on in the error handler of the program and stops there |

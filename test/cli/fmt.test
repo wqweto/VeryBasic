@@ -88,7 +88,7 @@ EH:
     ' the end
 End Sub
 Function GetSign(ByVal lValue As Long) As Long
-    If lValue<0 Then Return -1
-    Return:Debug.Print 1
-    Return (lValue)+ -1
+    If lValue < 0 Then Return -1
+    Return: Debug.Print 1
+    Return (lValue) + -1
 End Function

@@ -1,0 +1,8 @@
+' For format-names.test
+Public g_lShared         As Long
+
+Public Class cBox
+    Public Property Get SizeNow() As Long
+        SizeNow = g_lShared
+    End Property
+End Class

@@ -1,0 +1,32 @@
+Import "format-names-other.veb"
+Import Library "OLE Automation"
+Private m_lModule       As Long
+Private Const LNG_CONST As Long = 5
+
+Enum UcsTest
+    ucsTstOne = 1
+End Enum
+
+Type UcsRec
+    lField              As Long
+End Type
+
+Private Sub DoWork(ByVal lParam As Long)
+    Dim lIdx            As Long
+    Dim uRec            As UcsRec
+
+    lIdx = lParam + LNG_CONST
+    uRec.lField = ucsTstOne
+    m_lModule = lIdx
+End Sub
+
+Sub Main()
+    Dim lIdx            As Long
+    Dim oBox            As cBox
+    Dim pFont           As IFont
+    Dim cItems          As Collection
+
+    lIdx = oBox.SizeNow + g_lShared
+    'here
+    DoWork lParam:=lIdx
+End Sub

@@ -35,7 +35,7 @@ Public Enum Comctl2Constants
     cc2OLEDropEffectNone = 0
     cc2OLEDropEffectCopy = 1
     cc2OLEDropEffectMove = 2
-    cc2OLEDropEffectScroll = -2147483648
+    cc2OLEDropEffectScroll = -2147483648#
     cc2BadFileNameOrNumber = 52
     cc2FileNotFound = 53
     cc2InvalidPropertyValue = 380

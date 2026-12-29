@@ -54,7 +54,7 @@ Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [optio
                                                     "  repl [file]                Runs statements while they are entered" & vbCrLf & _
                                                     "  test [file] [name]         Runs the tests, procedures like Sub TestAdd()" & vbCrLf & _
                                                     "  check [file]               Reports errors and warnings without running" & vbCrLf & _
-                                                    "  fmt [files]                Fixes indentation and the case of names" & vbCrLf & _
+                                                    "  fmt [files]                Fixes indentation, spaces and the case of names" & vbCrLf & _
                                                     "  new <name>                 Creates a folder with a new program" & vbCrLf & _
                                                     "  import <project> [folder]  Makes .veb files from a VB6 project" & vbCrLf & _
                                                     "  res <file>                 Makes a .res file from a list of icons, texts and data" & vbCrLf & _

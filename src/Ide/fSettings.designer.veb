@@ -9,6 +9,7 @@ Partial Class fSettings
     Private WithEvents labColors        As Label
     Private WithEvents cboColors        As ComboBox
     Private WithEvents chkKeep          As CheckBox
+    Private WithEvents chkFormat        As CheckBox
     Private WithEvents cmdOk            As CommandButton
     Private WithEvents cmdCancel        As CommandButton
 
@@ -21,7 +22,7 @@ Partial Class fSettings
         ShowInTaskbar = False
         StartUpPosition = vbStartUpOwner
         ClientWidth = 5400
-        ClientHeight = 2700
+        ClientHeight = 3030
         Set labFont = AddControl(New Label, "labFont")
         labFont.Caption = "&Font of the editor:"
         labFont.Move 180, 150, 3600, 240
@@ -41,13 +42,16 @@ Partial Class fSettings
         Set chkKeep = AddControl(New CheckBox, "chkKeep")
         chkKeep.Caption = "&Open the last program at the start"
         chkKeep.Move 180, 1680, 5040, 270
+        Set chkFormat = AddControl(New CheckBox, "chkFormat")
+        chkFormat.Caption = "&Format each line when the caret leaves it"
+        chkFormat.Move 180, 2010, 5040, 270
         Set cmdOk = AddControl(New CommandButton, "cmdOk")
         cmdOk.Caption = "OK"
         cmdOk.Default = True
-        cmdOk.Move 2700, 2160, 1200, 360
+        cmdOk.Move 2700, 2490, 1200, 360
         Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
         cmdCancel.Caption = "Cancel"
         cmdCancel.Cancel = True
-        cmdCancel.Move 4020, 2160, 1200, 360
+        cmdCancel.Move 4020, 2490, 1200, 360
     End Sub
 End Class

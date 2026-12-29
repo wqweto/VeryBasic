@@ -18,6 +18,7 @@ Public Type UcsSettings
     FontSize            As Long
     IsDark              As Boolean
     IsLastOpened        As Boolean
+    IsFormatted         As Boolean
 End Type
 
 '=========================================================================
@@ -34,13 +35,13 @@ Private Const LNG_MAX_FONT_SIZE         As Long = 40
 
 '--- as one text for the registry and for tests
 Public Function PackSettings(uSettings As UcsSettings) As String
-    PackSettings = uSettings.FontName & "|" & uSettings.FontSize & "|" & Abs(uSettings.IsDark) & "|" & Abs(uSettings.IsLastOpened)
+    PackSettings = uSettings.FontName & "|" & uSettings.FontSize & "|" & Abs(uSettings.IsDark) & "|" & Abs(uSettings.IsLastOpened) & "|" & Abs(uSettings.IsFormatted)
 End Function
 
 Public Function UnpackSettings(sText As String) As UcsSettings
     Dim aParts()        As String
 
-    aParts = Split(sText & "|||", "|")
+    aParts = Split(sText & "||||", "|")
     UnpackSettings.FontName = IIf(LenB(aParts(0)) <> 0, aParts(0), "Consolas")
     UnpackSettings.FontSize = Val(aParts(1))
     If UnpackSettings.FontSize < LNG_MIN_FONT_SIZE Or UnpackSettings.FontSize > LNG_MAX_FONT_SIZE Then
@@ -48,6 +49,8 @@ Public Function UnpackSettings(sText As String) As UcsSettings
     End If
     UnpackSettings.IsDark = (aParts(2) = "1")
     UnpackSettings.IsLastOpened = (aParts(3) = "1")
+    '--- also when it was never set
+    UnpackSettings.IsFormatted = (aParts(4) <> "0")
 End Function
 
 Public Function AskSettings(oOwner As Object, uSettings As UcsSettings) As Boolean
@@ -93,9 +96,10 @@ Class fSettings
         cboSize.Text = uSettings.FontSize
         cboColors.ListIndex = Abs(uSettings.IsDark)
         chkKeep.Value = Abs(uSettings.IsLastOpened)
+        chkFormat.Value = Abs(uSettings.IsFormatted)
         Show vbModal, oOwner
         If m_bOk Then
-            uSettings = UnpackSettings(Trim$(cboFont.Text) & "|" & cboSize.Text & "|" & cboColors.ListIndex & "|" & chkKeep.Value)
+            uSettings = UnpackSettings(Trim$(cboFont.Text) & "|" & cboSize.Text & "|" & cboColors.ListIndex & "|" & chkKeep.Value & "|" & chkFormat.Value)
             frAsk = True
         End If
         Unload Me

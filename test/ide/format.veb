@@ -1,0 +1,25 @@
+Private m_lTotal As Long
+
+Enum UcsColor
+    ucsClrRed = 1
+End Enum
+
+Private Sub AddUp(ByVal lStep As Long)
+    Dim lIdx            As Long
+
+    For lIdx = 1 To lStep
+        m_lTotal = m_lTotal + lIdx
+    Next
+End Sub
+
+Sub Main()
+    Dim cItems          As Collection
+
+    Set cItems = New Collection
+    With cItems
+        .Add 1
+    End With
+
+    AddUp 3
+    Debug.Print m_lTotal; cItems.Count
+End Sub

@@ -11,7 +11,7 @@ Commands:
   repl [file]                Runs statements while they are entered
   test [file] [name]         Runs the tests, procedures like Sub TestAdd()
   check [file]               Reports errors and warnings without running
-  fmt [files]                Fixes indentation and the case of names
+  fmt [files]                Fixes indentation, spaces and the case of names
   new <name>                 Creates a folder with a new program
   import <project> [folder]  Makes .veb files from a VB6 project
   res <file>                 Makes a .res file from a list of icons, texts and data

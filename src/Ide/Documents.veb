@@ -50,6 +50,9 @@ Public Class Document
     Public IsNew                        As Boolean
     '--- the compiler has an older text
     Public NeedsSending                 As Boolean
+    '--- changed lines whose statement still has the caret
+    Public FirstLeft                    As Long
+    Public LastLeft                     As Long
     Public WithEvents Edit              As CodeEdit
     Private m_oOwner                    As Documents
 
@@ -116,8 +119,8 @@ Public Class Document
         m_oOwner.frRaiseCaretMove Me
     End Sub
 
-    Private Sub Edit_LineLeft(ByVal Line As Long)
-        m_oOwner.frRaiseLineLeft Me, Line
+    Private Sub Edit_LineLeft(ByVal FirstLine As Long, ByVal Line As Long)
+        m_oOwner.frRaiseLineLeft Me, FirstLine, Line
     End Sub
 
     Private Sub Edit_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
@@ -157,7 +160,7 @@ Public Class Documents
 
     Public Event Change(Doc As Document)
     Public Event CaretMove(Doc As Document)
-    Public Event LineLeft(Doc As Document, ByVal Line As Long)
+    Public Event LineLeft(Doc As Document, ByVal FirstLine As Long, ByVal Line As Long)
     Public Event KeyDown(Doc As Document, ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
     Public Event KeyPress(Doc As Document, ByVal KeyAscii As Long, Handled As Boolean)
     Public Event Typed(Doc As Document, ByVal KeyAscii As Long)
@@ -243,8 +246,8 @@ Public Class Documents
         RaiseEvent CaretMove(oDoc)
     End Sub
 
-    Friend Sub frRaiseLineLeft(oDoc As Document, ByVal lLine As Long)
-        RaiseEvent LineLeft(oDoc, lLine)
+    Friend Sub frRaiseLineLeft(oDoc As Document, ByVal lFirst As Long, ByVal lLine As Long)
+        RaiseEvent LineLeft(oDoc, lFirst, lLine)
     End Sub
 
     Friend Sub frRaiseKeyDown(oDoc As Document, ByVal lKey As Long, ByVal lShift As Long, bHandled As Boolean)

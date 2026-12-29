@@ -44,7 +44,7 @@ Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
 '--- the ones that can be handled before the program stops. PAUSING ones need a short pause
-Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses "
+Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses format "
 Private Const STR_PAUSING               As String = " text close breaks stopat ignore "
 Private Const STR_PRINT                 As String = "Debug.Print "
 '--- milliseconds. When compiling takes longer than the first one, the errors after a change of declarations wait until
@@ -183,6 +183,8 @@ Private Sub pvHandleLine(sLine As String)
         m_bWaits = pvIsRunning()
     Case "open", "text", "close", "check", "files", "read", "save", "outline", "breaks"
         pvHandleFiles
+    Case "format"
+        pvFormatLines
     Case "complete", "describe", "parameters", "uses"
         pvHandleNames
     Case "start", "go", "next", "handler", "pause", "end", "quit"
@@ -261,6 +263,100 @@ Private Function pvReadText(sFile As String, sText As String) As Boolean
     End If
 End Function
 
+'--- the statements on these lines of a file as VB6 writes them, with the names as they are declared. When a declaration on
+'--- them has another case, it goes to all places where the name is used. The answer has the lines that change
+Private Sub pvFormatLines()
+    Dim aOld()          As String
+    Dim aLines()        As String
+    Dim lLine           As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim oCompiler       As cCompiler
+    Dim cNames          As Collection
+    Dim cOther          As Collection
+    Dim vElem           As Variant
+    Dim vOther          As Variant
+
+    SplitLines m_aFields(5), aOld
+    aLines = aOld
+    Set oCompiler = pvGetNamesCompiler(m_aFields(2))
+    Set cNames = New Collection
+    lLine = pvGetNumber(3)
+    Do While lLine <= pvGetNumber(4) And lLine >= 1 And lLine <= UBound(aLines)
+        FindStatementLines aLines, lLine, lFirst, lLast
+        If pvFormatStatement(aLines, lFirst, lLast) Then
+            If Not oCompiler Is Nothing Then
+                oCompiler.frFixCases m_aFields(2), aLines, lFirst, lLast
+            End If
+            If HasDeclaration(aLines, lFirst) Then
+                SplitLines SpreadNames(Join(aLines, vbCrLf), lFirst, lLast, cNames), aLines
+            End If
+        End If
+        lLine = lLast + 1
+    Loop
+    Set cOther = New Collection
+    For lLine = 1 To UBound(aLines)
+        If aLines(lLine) <> aOld(lLine) Then
+            cOther.Add Array(m_aFields(2), lLine, aLines(lLine))
+        End If
+    Next
+    If Not oCompiler Is Nothing Then
+        For Each vElem In cNames
+            For Each vOther In oCompiler.frSpreadName(m_aFields(2), aLines, vElem(0), vElem(1))
+                If pvFindText(CStr(vOther(0))) > 0 Then
+                    cOther.Add vOther
+                End If
+            Next
+        Next
+    End If
+    m_cAnswer.Add cOther.Count
+    For Each vElem In cOther
+        For Each vOther In vElem
+            m_cAnswer.Add vOther
+        Next
+    Next
+    pvSendLine
+End Sub
+
+'--- False if there is an error in it
+Private Function pvFormatStatement(aLines() As String, ByVal lFirst As Long, ByVal lLast As Long) As Boolean
+    Dim sText           As String
+    Dim lIdx            As Long
+    Dim sFormatted      As String
+    Dim aNew()          As String
+
+    sText = aLines(lFirst)
+    For lIdx = lFirst + 1 To lLast
+        sText = sText & vbCrLf & aLines(lIdx)
+    Next
+    If LenB(Trim$(sText)) <> 0 Then
+        pvFormatStatement = FormatStatement(sText, GetBlockWord(aLines, lFirst), sFormatted)
+    End If
+    If pvFormatStatement Then
+        SplitLines sFormatted, aNew
+        For lIdx = lFirst To lLast
+            aLines(lIdx) = aNew(lIdx - lFirst + 1)
+        Next
+    End If
+End Function
+
+'--- the last program, Nothing if the file is not a part of it
+Private Function pvGetNamesCompiler(sFile As String) As cCompiler
+    If pvHasSession() Then
+        If pvFindSessionFile(sFile) > 0 Then
+            Set pvGetNamesCompiler = m_oSession.frKeepCompiler()
+        End If
+    Else
+        If pvGetCompiler() Is Nothing And LenB(m_sFile) <> 0 Then
+            pvCompile
+        End If
+        Set pvGetNamesCompiler = pvGetCompiler()
+        If Not pvGetNamesCompiler Is Nothing Then
+            pvGetNamesCompiler.frClearTexts
+            pvAddTexts pvGetNamesCompiler
+        End If
+    End If
+End Function
 Private Sub pvAnswerOutline(sFile As String)
     Dim sText           As String
     Dim aItems()        As UcsOutlineItem

@@ -14,7 +14,8 @@ DefObj A-Z
 '=========================================================================
 
 '--- what is asked while a program is compiled: the names that fit at a place, or what a name there means and where
-'--- else it is used. With ucsQryNotes the answers about all names are kept for later, see AskNotes
+'--- else it is used. With ucsQryNotes the answers about all names are kept for later, see AskNotes. With ucsQryCases how
+'--- the names on some lines are written where they are declared
 Public Enum UcsQueryEnum
     ucsQryNone = 0
     ucsQryNames
@@ -23,6 +24,7 @@ Public Enum UcsQueryEnum
     ucsQryUse
     ucsQryUses
     ucsQryNotes
+    ucsQryCases
 End Enum
 
 '--- Level is 1 for the members of a class
@@ -45,6 +47,15 @@ Public Type UcsPlace
     Column              As Long
     Size                As Long
     IsFresh             As Boolean
+End Type
+
+'--- Name is how a library writes it. Otherwise the declaration is in this file of the program and on this line
+Public Type UcsCaseType
+    Line                As Long
+    Column              As Long
+    Name                As String
+    Unit                As Long
+    UnitLine            As Long
 End Type
 
 '=========================================================================
@@ -94,8 +105,11 @@ Private m_lFresh                    As Long
 Private m_lSkipped                  As Long
 Private m_aNotes()                  As UcsNoteType
 Private m_lNotes                    As Long
+Private m_lProgramNotes             As Long
 Private m_aPlaces()                 As UcsPlace
 Private m_lPlaces                   As Long
+Private m_aCases()                  As UcsCaseType
+Private m_lCases                    As Long
 Private m_sText                     As String
 Private m_sLibraryText              As String
 
@@ -534,6 +548,7 @@ End Function
 
 Public Sub StartQuery(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long)
     m_lFresh = 0
+    m_lProgramNotes = m_lNotes
     g_eQuery = eQuery
     g_lQueryName = InternName(STR_QUERY)
     m_sFile = GetFullPath(sFile)
@@ -657,8 +672,144 @@ Public Sub FinishQueryAt(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, a
         pvSortNames
     Case ucsQryUse, ucsQryUses
         pvFindUses IIf(m_lFresh <> 0, m_lFresh, lUnit), aTexts
+    Case ucsQryCases
+        pvFindCases
     End Select
 End Sub
+
+'--- of the lines from Line to Column in StartQuery
+Public Sub GetQueryCases(aCases() As UcsCaseType, lCount As Long)
+    aCases = m_aCases
+    lCount = m_lCases
+End Sub
+
+'--- for the names in the text that was added last
+Private Sub pvFindCases()
+    Dim lToken          As Long
+
+    m_lCases = 0
+    ReDim m_aCases(1 To 16) As UcsCaseType
+    For lToken = m_lTokens + 1 To g_uTree.TokenCount
+        If lToken > g_aUnits(m_lFresh - 1).LastToken And g_uTree.Tokens(lToken).Line >= m_lLine And g_uTree.Tokens(lToken).Line <= m_lColumn Then
+            If g_uTree.Tokens(lToken).Kind = ucsTokName Then
+                pvFindCase lToken
+            End If
+        End If
+    Next
+    '--- the notes about this text are not for the program
+    m_lNotes = m_lProgramNotes
+End Sub
+
+Private Sub pvFindCase(ByVal lToken As Long)
+    Dim lKey            As Long
+    Dim bAfterDot       As Boolean
+    Dim lNode           As Long
+    Dim lSymbol         As Long
+
+    lKey = m_aKeys(lToken)
+    If lToken > 1 Then
+        bAfterDot = (g_uTree.Tokens(lToken - 1).Kind = ucsTokDot)
+        If g_uTree.Tokens(lToken - 1).Kind = ucsTokBang Then
+            '--- a key, its case can matter
+            Exit Sub
+        End If
+    End If
+    If lKey = 0 And bAfterDot And lToken > 3 Then
+        '--- Library.Type
+        Select Case g_uTree.Tokens(lToken - 3).NameId
+        Case ucsKwdAs, ucsKwdNew
+            pvAddTypeCase lToken
+            Exit Sub
+        End Select
+    End If
+    If lKey = 0 And Not bAfterDot And g_uTree.Tokens(lToken + 1).Kind = ucsTokAssign Then
+        For lNode = 1 To g_uTree.NodeCount
+            If g_uTree.Nodes(lNode).NameId = g_uTree.Tokens(lToken).NameId And g_uTree.Nodes(lNode).Kind = ucsNodParameter And g_uTree.Nodes(lNode).Token <> 0 Then
+                lKey = lNode
+                Exit For
+            End If
+        Next
+    ElseIf lKey = 0 And Not bAfterDot And LenB(pvFindNote(lToken)) = 0 And Not pvIsDeclared(lToken) Then
+        '--- the types in declarations and the constants in them
+        Select Case g_uTree.Tokens(lToken - 1).NameId
+        Case ucsKwdAs, ucsKwdNew, ucsKwdImplements
+            lSymbol = FindTypeSymbol(g_uTree.Tokens(lToken).NameId)
+            If lSymbol = 0 Then
+                pvAddTypeCase lToken
+                Exit Sub
+            End If
+        Case Else
+            lSymbol = FindSymbol(g_uTree.Tokens(lToken).NameId, 0)
+        End Select
+        If lSymbol <> 0 Then
+            lKey = pvGetKey(lSymbol)
+        End If
+    End If
+    If lKey > 0 Then
+        If g_uTree.Nodes(lKey).Token <> lToken Then
+            pvAddCase lToken, vbNullString, g_uTree.Nodes(lKey).Token
+        End If
+    ElseIf lKey < 0 Then
+        If g_aSymbols(-lKey).Kind = ucsSymUnit Then
+            pvAddCase lToken, GetUnitTitle(g_aUnits(g_aSymbols(-lKey).Index).FileName), 0
+        End If
+    ElseIf LenB(pvFindNote(lToken)) <> 0 Then
+        pvAddCase lToken, pvFindNote(lToken), 0
+    End If
+End Sub
+
+'--- a type of a library
+Private Sub pvAddTypeCase(ByVal lToken As Long)
+    Dim lType           As Long
+    Dim uType           As UcsLibraryType
+
+    lType = FindLibraryType(0, GetNameText(g_uTree.Tokens(lToken).NameId))
+    If lType <> 0 Then
+        GetLibraryType lType, uType
+        pvAddCase lToken, Mid$(uType.Name, InStrRev(uType.Name, ".") + 1), 0
+    End If
+End Sub
+
+'--- the name of a declaration in the added text itself
+Private Function pvIsDeclared(ByVal lToken As Long) As Boolean
+    Dim lNode           As Long
+
+    For lNode = g_uTree.NodeCount To 1 Step -1
+        If g_uTree.Nodes(lNode).Token = lToken And g_uTree.Nodes(lNode).NameId = g_uTree.Tokens(lToken).NameId Then
+            Select Case g_uTree.Nodes(lNode).Kind
+            Case ucsNodClass, ucsNodType, ucsNodEnum, ucsNodProcedure, ucsNodDeclare, ucsNodEvent, ucsNodVariable, ucsNodConstant, ucsNodField, ucsNodParameter
+                pvIsDeclared = True
+                Exit For
+            End Select
+        ElseIf g_uTree.Nodes(lNode).Token <= m_lTokens And g_uTree.Nodes(lNode).Token <> 0 Then
+            Exit For
+        End If
+    Next
+End Function
+
+Private Sub pvAddCase(ByVal lToken As Long, sName As String, ByVal lDeclaration As Long)
+    m_lCases = m_lCases + 1
+    If m_lCases > UBound(m_aCases) Then
+        ReDim Preserve m_aCases(1 To 2 * m_lCases) As UcsCaseType
+    End If
+    With m_aCases(m_lCases)
+        .Line = g_uTree.Tokens(lToken).Line + m_lSkipped
+        .Column = g_uTree.Tokens(lToken).Column + Abs(g_uTree.Tokens(lToken).IsBracketed)
+        .Name = sName
+        If lDeclaration <> 0 Then
+            .Name = GetNameText(g_uTree.Tokens(lDeclaration).NameId)
+            .Unit = GetTokenUnit(lDeclaration)
+            .UnitLine = g_uTree.Tokens(lDeclaration).Line
+        End If
+    End With
+End Sub
+
+Public Function GetUnitTitle(sFile As String) As String
+    GetUnitTitle = Mid$(sFile, InStrRev(sFile, "\") + 1)
+    If InStrRev(GetUnitTitle, ".") > 1 Then
+        GetUnitTitle = Left$(GetUnitTitle, InStrRev(GetUnitTitle, ".") - 1)
+    End If
+End Function
 
 Private Function pvFindClassAt(ByVal lUnit As Long) As UcsDataTypeEnum
     Dim lNode           As Long
@@ -1041,13 +1192,33 @@ End Sub
 Public Sub NoteLibraryMember(ByVal lNode As Long, uMember As UcsLibraryMember)
     Dim lToken          As Long
 
-    If g_eQuery = ucsQryNotes Then
+    If g_eQuery = ucsQryCases Then
+        pvAddNote lNode, uMember.Name
+    ElseIf g_eQuery = ucsQryNotes Then
         pvAddNote lNode, pvGetLibraryText(uMember)
     ElseIf g_eQuery >= ucsQryUse Then
         lToken = g_uTree.Nodes(lNode).Token
         If g_uTree.Tokens(lToken).Line = m_lLine And g_uTree.Tokens(lToken).Column <= m_lColumn And g_uTree.Tokens(lToken).Column + g_uTree.Tokens(lToken).Size >= m_lColumn Then
             If pvIsQueryUnit(g_lUnit) Then
                 m_sLibraryText = pvGetLibraryText(uMember)
+            End If
+        End If
+    End If
+End Sub
+
+'--- the members of a Collection are known without a type library
+Public Sub NoteCollectionMember(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+    Dim lPos            As Long
+
+    If g_eQuery = ucsQryCases And g_uTree.Nodes(lNode).Kind = ucsNodMember Then
+        eType = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).DataType
+        If GetKind(eType) = ucsKndExternal Then
+            If LCase$(g_uOutput.Types(eType).Name) = "collection" Then
+                lPos = InStr(1, " " & STR_COLLECTION_MEMBERS & " ", " " & GetNodeName(lNode) & " ", vbTextCompare)
+                If lPos > 0 Then
+                    pvAddNote lNode, Mid$(STR_COLLECTION_MEMBERS, lPos, Len(GetNodeName(lNode)))
+                End If
             End If
         End If
     End If

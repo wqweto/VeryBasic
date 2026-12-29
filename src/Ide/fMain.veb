@@ -23,6 +23,7 @@ Import "fSettings.veb"
 Import "fMainDebug.veb"
 Import "fMainExplorer.veb"
 Import "fMainFind.veb"
+Import "fMainFormat.veb"
 Import "fMainNames.veb"
 Import "fMainSteps.veb"
 Import "fMainTips.veb"
@@ -495,6 +496,7 @@ Class fMain
             End If
             sFile = GetFullName(sFile)
         End If
+        pvFormatChanged oDoc
         aAnswer = m_oService.Ask("save", sFile, oDoc.Edit.Text)
         If aAnswer(0) <> "ok" Then
             AskUser aAnswer(1), vbExclamation
@@ -1270,12 +1272,13 @@ Class fMain
             pvShowPlace
             pvMoveInNames Doc.Edit
         End If
+        If Doc.FirstLeft > 0 Then
+            pvLeaveLines Doc, Doc.FirstLeft, Doc.LastLeft
+        End If
     End Sub
 
-    Private Sub m_oDocs_LineLeft(Doc As Document, ByVal Line As Long)
-        If Doc.NeedsSending And m_eState <> ucsSteEdit Then
-            pvSendText Doc
-        End If
+    Private Sub m_oDocs_LineLeft(Doc As Document, ByVal FirstLine As Long, ByVal Line As Long)
+        pvLeaveLines Doc, FirstLine, Line
     End Sub
 
     '=========================================================================
@@ -1290,6 +1293,7 @@ Class fMain
         Set m_cProgram = New Collection
         Set m_cPlaces = New Collection
         Set m_cBack = New Collection
+        Set m_cFormatted = New Collection
         Set m_cWatches = New Collection
         m_lFilesWidth = InPixels(LNG_FILES_WIDTH)
         m_lBottomHeight = InPixels(LNG_BOTTOM_HEIGHT)
