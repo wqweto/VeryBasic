@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 9. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 10. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -43,7 +43,7 @@ The debugger sends one command at a time. The host answers every command except 
 | 2 | Start | Procedure. It stops at the first statement | Stopped, Ended |
 | 3 | Resume | Mode: 0 run, 1 step into, 2 step over, 3 step out, 4 go on to the handler of the error and stop at its first statement | Stopped, Ended |
 | 4 | SetBreakpoints | News, List of (procedure, statement, id, hits, condition as Evaluator, log as Evaluator). Replaces all earlier ones | |
-| 5 | SetStatement | Statement of the current call that runs next | Stopped |
+| 5 | SetStatement | Depth of the call, 0 for the current one, statement of the last version of its procedure that runs next. The calls that it has made end. Nothing changes if code outside of the program has called one of them | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
 | 8 | Evaluate | Depth of the call, procedure number, News, Procedure, List of slots, type, 1 if it may stop | Evaluated, Ended, Stopped |

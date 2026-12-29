@@ -1,0 +1,68 @@
+> open nextcall.veb
+> goto 2
+> do toggle
+> key F5
+> show calls
+  *  Inner | nextcall.veb | 2
+     Outer | nextcall.veb | 6
+     Main | nextcall.veb | 13
+> show call
+  Inner yellow bold
+> choose calls 3
+> show call
+  Main green bold
+> goto 14
+> key Ctrl+F9
+> show status
+  Stopped
+> show marks
+  2 break, 14 current
+> show calls
+  *  Main | nextcall.veb | 14
+> show locals
+     lSum | 0 | Long
+> do immediate
+> type ? Outer(3)
+> key Enter
+> show calls
+  *  Inner | nextcall.veb | 2
+     Outer | nextcall.veb | 6
+     [Immediate]
+     Main | nextcall.veb | 14
+> do code
+> goto 15
+> key Ctrl+F9
+> show status
+  Code outside of the program or the Immediate pane has called the procedures after this one
+> show calls
+  *  Inner | nextcall.veb | 2
+     Outer | nextcall.veb | 6
+     [Immediate]
+     Main | nextcall.veb | 14
+> goto 7
+> do next
+> show calls
+  *  Outer | nextcall.veb | 7
+     [Immediate]
+     Main | nextcall.veb | 14
+> key F5
+> show immediate
+  ? Outer(3)
+  100
+  
+> show calls
+  *  Main | nextcall.veb | 14
+> key Shift+F5
+> show title
+  nextcall.veb - VeryBasic
+> key F8
+> show title
+  nextcall.veb - VeryBasic [stopped]
+> key Ctrl+Shift+F5
+> show calls
+  *  Inner | nextcall.veb | 2
+     Outer | nextcall.veb | 6
+     Main | nextcall.veb | 13
+> key Shift+F5
+> show title
+  nextcall.veb - VeryBasic

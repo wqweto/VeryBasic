@@ -16,7 +16,8 @@ DefObj A-Z
 Private Const STR_HELP                  As String = "c [ms]         Continue, at most for this time. A key pauses the program" & vbCrLf & _
                                                     "s, n, o        Step into, over, out" & vbCrLf & _
                                                     "u <line>       Run until the line" & vbCrLf & _
-                                                    "g <line>       Set the next statement, without running" & vbCrLf & _
+                                                    "g <line>       Set the next statement, without running. In a call of the" & vbCrLf & _
+                                                    "               stack the ones that it has made end" & vbCrLf & _
                                                     "b [line]       Set or remove a breakpoint, list all" & vbCrLf & _
                                                     "b <line> [hits <number>] [if <condition>] [log <text>]" & vbCrLf & _
                                                     "               Stop from this hit on, when the condition is true, or only" & vbCrLf & _
@@ -188,6 +189,7 @@ End Sub
 '--- the commands that need a running program
 Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
     Dim lNumber         As Long
+    Dim lDepth          As Long
 
     Select Case sCommand
     Case "c"
@@ -211,11 +213,15 @@ Private Sub pvRunLiveCommand(sCommand As String, sArgs As String)
             WriteOutput "No statement on this line" & vbCrLf
         End If
     Case "g"
-        If m_oSession.SetNextLine(pvReadNumber(sArgs)) Then
+        lNumber = pvReadNumber(sArgs)
+        lDepth = m_oSession.FindCall(lNumber, File:=m_lFile, Depth:=m_lDepth)
+        If lDepth < 0 Then
+            WriteOutput "No statement of the procedures in the call stack on this line" & vbCrLf
+        ElseIf m_oSession.SetNextLine(lNumber, Depth:=lDepth) Then
             m_lDepth = 0
             pvPrintPlace
         Else
-            WriteOutput "No statement of the current procedure on this line" & vbCrLf
+            WriteOutput "Code outside of the program has called the procedures after this one" & vbCrLf
         End If
     Case "f"
         lNumber = pvReadNumber(sArgs)

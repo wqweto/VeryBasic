@@ -38,7 +38,7 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `handler` | | Goes on in the error handler of the program and stops there |
 | `pause` | | Event `stopped` when the program reaches its next statement |
 | `end` | | Event `ended` |
-| `next` | File, line of the current procedure that runs next | Event `stopped` |
+| `next` | File, line that runs next, number of the call that comes first when several have this line. It can be in every procedure of the call stack, the calls that it has made end | Event `stopped` |
 | `breaks` | File, list of (line, hits, condition, log), which are all breakpoints of the file | List of lines without a statement |
 | `stack` | | List of (procedure, file, line), the current one first |
 | `locals` | Depth of the call, 0 for the current one | Variables |

@@ -1,0 +1,115 @@
+args: debug --inline next-call.veb
+vb6: no
+--- input
+x all
+b 25
+c
+k
+g 65
+k
+n
+n
+c
+? aNumbers
+c
+k
+g 64
+b 25
+b 47
+b 53
+n
+c
+k
+f 2
+g 49
+k
+n
+c
+g 69
+k
+g 2
+c
+--- output
+Main, line 57: Sub Main()
+> x all
+The program does not stop at these errors when it handles them:
+  all
+> b 25
+> c
+Breakpoint
+Inner, line 25: lItem = lItem + 1
+> k
+* 0  Inner, line 25: lItem = lItem + 1
+  1  Main, line 63: Console.WriteLine "a" & vElem & Outer(Inner(1, "x" & vElem, aNumbers(0)))
+> g 65
+Main, line 65: ReDim aNumbers(0 To 3) As Long
+> k
+* 0  Main, line 65: ReDim aNumbers(0 To 3) As Long
+> n
+end of inner
+end of with
+Main, line 66: Next
+> n
+Main, line 63: Console.WriteLine "a" & vElem & Outer(Inner(1, "x" & vElem, aNumbers(0)))
+> c
+Breakpoint
+Inner, line 25: lItem = lItem + 1
+> ? aNumbers
+Error: 'aNumbers' is not declared
+> c
+end of with
+end of inner
+Breakpoint
+Inner, line 25: lItem = lItem + 1
+> k
+* 0  Inner, line 25: lItem = lItem + 1
+  1  Outer, line 40: Outer = Inner(lValue, "text " & lValue, aItems(1))
+  2  Main, line 63: Console.WriteLine "a" & vElem & Outer(Inner(1, "x" & vElem, aNumbers(0)))
+> g 64
+Main, line 64: Console.WriteLine "error " & Err.Number
+> b 25
+> b 47
+> b 53
+> n
+end of inner
+end of with
+end of outer
+error 0
+Main, line 65: ReDim aNumbers(0 To 3) As Long
+> c
+Breakpoint
+Repeat, line 47: Console.WriteLine "deepest"
+> k
+* 0  Repeat, line 47: Console.WriteLine "deepest"
+  1  Repeat, line 45: Repeat = Repeat(lLevel - 1) + 1
+  2  Repeat, line 45: Repeat = Repeat(lLevel - 1) + 1
+  3  Repeat, line 45: Repeat = Repeat(lLevel - 1) + 1
+  4  Main, line 67: Console.WriteLine "sum " & Repeat(3)
+> f 2
+Repeat, line 45: Repeat = Repeat(lLevel - 1) + 1
+> g 49
+Repeat, line 49: Console.WriteLine "level " & lLevel
+> k
+* 0  Repeat, line 49: Console.WriteLine "level " & lLevel
+  1  Repeat, line 45: Repeat = Repeat(lLevel - 1) + 1
+  2  Main, line 67: Console.WriteLine "sum " & Repeat(3)
+> n
+level 2
+Repeat, line 50: End Function
+> c
+level 3
+sum 1
+Breakpoint
+CodePageProc, line 53: m_lCount = m_lCount + 1
+> g 69
+Code outside of the program has called the procedures after this one
+> k
+* 0  CodePageProc, line 53: m_lCount = m_lCount + 1
+  1  EnumSystemCodePages, line 11: Private Declare Function EnumSystemCodePages Lib "kernel32" Alias "EnumSystemCodePagesW" (ByVal lpEnumProc As LongPtr, ByVal dwFlags As Long) As Long
+  2  Main, line 68: EnumSystemCodePages AddressOf CodePageProc, 1
+> g 2
+No statement of the procedures in the call stack on this line
+> c
+count 1
+The program has ended with exit code 0
+> 

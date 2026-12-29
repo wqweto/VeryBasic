@@ -592,7 +592,7 @@ windows, editor                       compiler and debug client                 
 | Right | Calls, variables as a tree that opens objects, UDTs and arrays, watches |
 | Bottom | Immediate, errors, search results, output of `Debug.Print` |
 
-Keys are those of VB6: `F5` run, `F8` step into, `Shift+F8` over, `Ctrl+Shift+F8` out, `Ctrl+F8` to the cursor, `F9` breakpoint, `Ctrl+F9` next statement, `Shift+F2` definition, `Ctrl+Space` completion, `Ctrl+J` list of members, `Ctrl+I` parameters. `F10`, `F11`, `Shift+F11` and `F12` of newer tools work too.
+Most keys are those of VB6: `F5` run, `F8` step into, `Shift+F8` over, `Ctrl+Shift+F8` out, `Ctrl+F8` to the cursor, `F9` breakpoint, `Ctrl+F9` next statement, `Shift+F5` end, `Ctrl+Shift+F5` restart, `Shift+F2` definition, `Ctrl+Space` completion, `Ctrl+J` list of members, `Ctrl+I` parameters. `F10`, `F11`, `Shift+F11` and `F12` of newer tools work too.
 
 **Editor.** An own control, drawn with GDI into a bitmap of the visible lines. It keeps the text as an array of lines with the state of the scanner at the end of each, so a change colors only what follows until the state is the same again. It has undo, selection, the mouse wheel, Unicode text through the input method, a margin with breakpoints and the current line, and underlined errors. It changes the indentation of a new line, but nothing the user has typed; names get the case of their declaration when the cursor leaves the line, as in VB6.
 

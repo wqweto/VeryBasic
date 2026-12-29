@@ -39,7 +39,9 @@ Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hW
 Private Const STR_ERR_COMMAND           As String = "Unknown command"
 Private Const STR_ERR_NOT_STOPPED       As String = "The program is not stopped"
 Private Const STR_ERR_NO_PROGRAM        As String = "There is no program"
-Private Const STR_ERR_NO_STATEMENT      As String = "No statement of the current procedure on this line"
+Private Const STR_ERR_NO_STATEMENT      As String = "No statement of the procedures in the call stack on this line"
+Private Const STR_ERR_NO_LINE           As String = "No statement on this line"
+Private Const STR_ERR_OUTSIDE           As String = "Code outside of the program or the Immediate pane has called the procedures after this one"
 Private Const STR_ERR_NO_FILE           As String = "The file is not part of the program"
 Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
@@ -916,6 +918,8 @@ End Sub
 '--- running
 
 Private Sub pvHandleRun()
+    Dim lDepth          As Long
+
     Select Case m_aFields(1)
     Case "quit"
         m_bQuit = True
@@ -945,11 +949,13 @@ Private Sub pvHandleRun()
         pvStartProgram
     Case "next"
         If pvIsStopped() Then
-            If pvFindSessionFile(m_aFields(2)) <> m_oSession.FrameFile(0) Then
+            lDepth = m_oSession.FindCall(pvGetNumber(3), File:=pvFindSessionFile(m_aFields(2)), Depth:=pvGetNumber(4))
+            If lDepth < 0 Then
                 pvSendError STR_ERR_NO_STATEMENT
-            ElseIf Not m_oSession.SetNextLine(pvGetNumber(3)) Then
-                pvSendError STR_ERR_NO_STATEMENT
+            ElseIf Not m_oSession.SetNextLine(pvGetNumber(3), Depth:=lDepth) Then
+                pvSendError STR_ERR_OUTSIDE
             Else
+                m_lItems = 0
                 pvSendLine
                 pvReportState
             End If
@@ -1049,7 +1055,7 @@ Private Sub pvContinue(ByVal eMode As UcsRunModeEnum, ByVal sFile As String, ByV
             pvSendError STR_ERR_NO_FILE
             Exit Sub
         ElseIf Not m_oSession.HasStatement(lLine, File:=lFile) Then
-            pvSendError STR_ERR_NO_STATEMENT
+            pvSendError STR_ERR_NO_LINE
             Exit Sub
         End If
     End If

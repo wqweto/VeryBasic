@@ -41,9 +41,9 @@ The program has not stopped at an error
 > f 9
 No such call
 > g 99
-No statement of the current procedure on this line
+No statement of the procedures in the call stack on this line
 > g 5
-No statement of the current procedure on this line
+No statement of the procedures in the call stack on this line
 > b 1
 No statement on this line
 > u 7

@@ -89,8 +89,8 @@ Private Const STR_COMMANDS          As String = _
     "&Run" & vbLf & _
     ".&Start|F5|run" & vbLf & _
     ".&Break|Ctrl+Break|break" & vbLf & _
-    ".&End||end" & vbLf & _
-    ".&Restart|Shift+F5|restart" & vbLf & _
+    ".&End|Shift+F5|end" & vbLf & _
+    ".&Restart|Ctrl+Shift+F5|restart" & vbLf & _
     ".-" & vbLf & _
     ".&Tests of This File|Ctrl+Shift+T|tests" & vbLf & _
     ".&Arguments...||arguments" & vbLf & _

@@ -164,7 +164,11 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         SetIgnoredErrors lDepth <> 0, aNumbers, UBound(aNumbers)
         ClearMessage uMessage
     Case ucsMsgSetStatement
-        SetNextStatement ReadLong(uMessage)
+        lDepth = ReadLong(uMessage)
+        If lDepth > 0 Then
+            ReleaseHeldItems
+        End If
+        SetNextStatement lDepth, ReadLong(uMessage)
         pvAnswerStop uMessage, ucsStpNone
     Case ucsMsgGetLocals
         lDepth = ReadLong(uMessage)

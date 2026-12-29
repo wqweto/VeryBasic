@@ -1,0 +1,70 @@
+Option Explicit
+
+Private Class Holder
+    Public Name As String
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end of " & Name
+    End Sub
+End Class
+
+Private Declare Function EnumSystemCodePages Lib "kernel32" Alias "EnumSystemCodePagesW" (ByVal lpEnumProc As LongPtr, ByVal dwFlags As Long) As Long
+
+Private m_lCount As Long
+
+Private Function Hold(sName As String) As Holder
+    Set Hold = New Holder
+    Hold.Name = sName
+End Function
+
+Private Function Inner(ByVal lValue As Long, sText As String, lItem As Long) As Long
+    Dim oInner As Holder
+
+    Set oInner = Hold("inner")
+    With Hold("with")
+        lItem = lItem + 1
+        Inner = lValue + lItem
+    End With
+End Function
+
+Private Function Outer(ByVal lValue As Long) As Long
+    Dim oOuter As Holder
+
+    Set oOuter = Hold("outer")
+    On Error GoTo EH
+    Err.Raise 5
+    Exit Function
+EH:
+    Dim aItems() As Long
+    ReDim aItems(0 To 2) As Long
+    Outer = Inner(lValue, "text " & lValue, aItems(1))
+End Function
+
+Private Function Repeat(ByVal lLevel As Long) As Long
+    If lLevel > 0 Then
+        Repeat = Repeat(lLevel - 1) + 1
+    Else
+        Console.WriteLine "deepest"
+    End If
+    Console.WriteLine "level " & lLevel
+End Function
+
+Private Function CodePageProc(ByVal lpName As LongPtr) As Long
+    m_lCount = m_lCount + 1
+    CodePageProc = 0
+End Function
+
+Sub Main()
+    Dim aNumbers() As Long
+    Dim vElem As Variant
+
+    ReDim aNumbers(0 To 1) As Long
+    For Each vElem In Array(10, 20)
+        Console.WriteLine "a" & vElem & Outer(Inner(1, "x" & vElem, aNumbers(0)))
+        Console.WriteLine "error " & Err.Number
+        ReDim aNumbers(0 To 3) As Long
+    Next
+    Console.WriteLine "sum " & Repeat(3)
+    EnumSystemCodePages AddressOf CodePageProc, 1
+    Console.WriteLine "count " & m_lCount
+End Sub

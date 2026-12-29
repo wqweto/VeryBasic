@@ -336,16 +336,27 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- the call whose variables are seen has an arrow, with the colors of its line in the editor. The selected row can be
+    '--- another one
     Private Sub pvShowCalls()
         Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+        Dim uEmpty          As UcsGridRow
 
         grdCalls.Clear
         For lIdx = 0 To m_lCalls - 1
-            If m_aCalls(lIdx).Name = STR_IMMEDIATE Then
-                grdCalls.AddText m_aCalls(lIdx).Name, Item:=lIdx
-            Else
-                grdCalls.AddText m_aCalls(lIdx).Name, GetFileTitle(m_aCalls(lIdx).File), CStr(m_aCalls(lIdx).Line), Item:=lIdx
+            uRow = uEmpty
+            uRow.Texts(0) = m_aCalls(lIdx).Name
+            uRow.Item = lIdx
+            If uRow.Texts(0) <> STR_IMMEDIATE Then
+                uRow.Texts(1) = GetFileTitle(m_aCalls(lIdx).File)
+                uRow.Texts(2) = CStr(m_aCalls(lIdx).Line)
             End If
+            If lIdx = m_lCall Then
+                uRow.IsBold = True
+                uRow.Arrow = IIf(lIdx = 0, ucsArwYellow, ucsArwGreen)
+            End If
+            grdCalls.Add uRow
         Next
         grdCalls.Row = m_lCall + 1
     End Sub
@@ -596,10 +607,11 @@ Partial Class fMain
         Next
     End Sub
 
-    '--- the compiler tells the new place as if the program has stopped there
+    '--- in the selected call, or in the nearest one with a statement on the line. The calls that it has made end. The compiler
+    '--- tells the new place as if the program has stopped there
     Private Sub pvSetNext()
         pvSendTexts
-        m_oService.Post "next", "next", m_oDoc.File, m_oDoc.Edit.Line
+        m_oService.Post "next", "next", m_oDoc.File, m_oDoc.Edit.Line, m_lCall
         pvSetState ucsSteRunning
     End Sub
 

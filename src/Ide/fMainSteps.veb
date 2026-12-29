@@ -260,6 +260,12 @@ Partial Class fMain
             If grdNames.IsVisible Then
                 pvGetShown = pvGetRows(grdNames, Count:=IIf(lNumber = 0, 12, lNumber))
             End If
+        Case "call"
+            For lIdx = 1 To grdCalls.RowCount
+                If grdCalls.Arrow(lIdx) <> ucsArwNone Then
+                    pvGetShown = pvGetShown & grdCalls.Text(lIdx) & IIf(grdCalls.Arrow(lIdx) = ucsArwYellow, " yellow", " green") & IIf(grdCalls.IsBold(lIdx), " bold", vbNullString)
+                End If
+            Next
         Case "notes"
             For lIdx = 1 To m_oDoc.Edit.LineCount
                 If LenB(m_oDoc.Edit.Note(lIdx)) <> 0 Then

@@ -67,7 +67,7 @@ Value [Get], line 5: Private Property Get Value() As Long
 Breakpoint
 Value [Let], line 9: Private Property Let Value(ByVal lValue As Long)
 > g 13
-No statement of the current procedure on this line
+No statement of the procedures in the call stack on this line
 > c
 Breakpoint
 DoNothing, line 21: Private Sub DoNothing()

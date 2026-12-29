@@ -803,11 +803,16 @@ Public Sub UpdateWatchFlag()
     g_uMem.Bytes(m_lFlags * 4 + ucsPfgWatch) = Abs(HasWatches())
 End Sub
 
-'--- 0 is the current one, as if the program has not come to it yet
-Public Sub SetNextStatement(ByVal lStatement As Long)
+'--- in a call that has made others, which end without running further. Its statements are those of its last version. 0 is
+'--- the current one, as if the program has not come to it yet
+Public Sub SetNextStatement(ByVal lDepth As Long, ByVal lStatement As Long)
     If lStatement = 0 Then
         m_bInStatement = False
         Exit Sub
+    ElseIf lDepth > 0 Then
+        If Not pvLeaveCalls(m_lFrame - lDepth) Then
+            Exit Sub
+        End If
     End If
     m_lStopPosition = 0
     m_eError = ucsErrNone
@@ -816,6 +821,35 @@ Public Sub SetNextStatement(ByVal lStatement As Long)
         m_lPos = .CodeStart + .Statements(lStatement)
     End With
 End Sub
+
+'--- until lFrame is the current one, at the start of the statement that has called. False if code outside of the program or
+'--- the Immediate pane is between them, because it still waits for its call
+Private Function pvLeaveCalls(ByVal lFrame As Long) As Boolean
+    Dim lCallee         As LongPtr
+    Dim lPos            As Long
+    Dim lStatement      As Long
+
+    If lFrame <= m_lFloor Or (m_bEvaluating And lFrame <= m_lImmediateFrame) Then
+        Exit Function
+    End If
+    Do While m_lFrame > lFrame
+        If m_aFrames(m_lFrame).IsHandling Then
+            ClearError
+        End If
+        lCallee = m_lBase
+        lPos = m_aFrames(m_lFrame).CallPosition
+        pvUnwind m_lFrame - 1
+        pvDropStack m_aFrames(m_lFrame).Procedure, lPos, m_lBase, lCallee
+    Loop
+    lStatement = pvFindStatement(m_aFrames(m_lFrame).Procedure, lPos)
+    pvClearTemps m_aFrames(m_lFrame).Procedure, lStatement, m_lBase
+    With m_aLoaded(m_aFrames(m_lFrame).Procedure)
+        m_lPos = .CodeStart + .Statements(lStatement)
+        m_lTop = m_lBase + (.LocalCount - 1) * LNG_SLOT
+    End With
+    UpdateCurrentFrame
+    pvLeaveCalls = True
+End Function
 
 '--- runs a procedure whose parameters are references to the slots of a frame. ucsStpNone if it ends the program. With
 '--- MayStop the procedures that it calls can be debugged before this returns

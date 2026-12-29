@@ -5,7 +5,7 @@ c
 x
 x
 c
-g 13
+g 2
 x
 c
 x
@@ -25,8 +25,8 @@ Main, line 15: Console.WriteLine "number " & Err.Number
 number 11
 Error 11: Division by zero
 Item.Divide, line 5: Divide = 10 \ lValue
-> g 13
-No statement of the current procedure on this line
+> g 2
+No statement of the procedures in the call stack on this line
 > x
 The program has ended with exit code 1
 > c

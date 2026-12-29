@@ -1,0 +1,106 @@
+args: debug --inline next-call.veb
+vb6: no
+--- input
+x all
+b 25
+c
+i 64 Console.WriteLine "new"
+k
+g 64
+k
+n
+n
+c
+d 63
+k
+g 63
+k
+b 7
+n
+k
+g 64
+n
+k
+b 25
+b 7
+e 64 Console.WriteLine "error
+g 63
+c
+e 64 ReDim aNumbers(0 To 5) As Long
+c
+--- output
+Main, line 57: Sub Main()
+> x all
+The program does not stop at these errors when it handles them:
+  all
+> b 25
+> c
+Breakpoint
+Inner, line 25: lItem = lItem + 1
+> i 64 Console.WriteLine "new"
+Inner, line 25: lItem = lItem + 1
+> k
+* 0  Inner, line 25: lItem = lItem + 1
+  1  Main, line 63: Console.WriteLine "a" & vElem & Outer(Inner(1, "x" & vElem, aNumbers(0)))
+> g 64
+Main, line 64: Console.WriteLine "new"
+> k
+* 0  Main, line 64: Console.WriteLine "new"
+> n
+end of inner
+end of with
+new
+Main, line 65: Console.WriteLine "error " & Err.Number
+> n
+error 0
+Main, line 66: ReDim aNumbers(0 To 3) As Long
+> c
+Breakpoint
+Inner, line 25: lItem = lItem + 1
+> d 63
+Inner, line 25: lItem = lItem + 1
+> k
+* 0  Inner, line 25: lItem = lItem + 1
+  1  Main, deleted line
+> g 63
+Main, line 63: Console.WriteLine "new"
+> k
+* 0  Main, line 63: Console.WriteLine "new"
+> b 7
+> n
+Breakpoint
+Holder.Class_Terminate, line 7: Console.WriteLine "end of " & Name
+> k
+* 0  Holder.Class_Terminate, line 7: Console.WriteLine "end of " & Name
+  1  Main, line 63: Console.WriteLine "new"
+> g 64
+Main, line 64: Console.WriteLine "error " & Err.Number
+> n
+Breakpoint
+Holder.Class_Terminate, line 7: Console.WriteLine "end of " & Name
+> k
+* 0  Holder.Class_Terminate, line 7: Console.WriteLine "end of " & Name
+  1  Main, line 64: Console.WriteLine "error " & Err.Number
+> b 25
+> b 7
+> e 64 Console.WriteLine "error
+next-call.veb(64,19): error 1004: Closing quote is missing
+Holder.Class_Terminate, line 7: Console.WriteLine "end of " & Name
+> g 63
+Main, line 63: Console.WriteLine "new"
+> c
+This procedure has errors, correct them to continue
+Main, line 63: Console.WriteLine "new"
+> e 64 ReDim aNumbers(0 To 5) As Long
+Main, line 63: Console.WriteLine "new"
+> c
+new
+deepest
+level 0
+level 1
+level 2
+level 3
+sum 3
+count 1
+The program has ended with exit code 0
+> 

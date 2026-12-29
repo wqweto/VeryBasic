@@ -89,7 +89,7 @@ The debugger also has:
 - breakpoints with a condition or a hit count, or that only log a message
 - data breakpoints, which stop when a variable changes
 - a stop at the line with an error, even under `On Error Resume Next`, or only at errors that the program does not handle, with a list of errors to ignore
-- Set Next Statement, watches and an Immediate window that can call the functions of the program
+- Set Next Statement, also in the procedures that have called the current one, watches and an Immediate window that can call the functions of the program
 
 ## The IDE
 

@@ -1,0 +1,16 @@
+Private Function Inner(ByVal lValue As Long) As Long
+    Inner = lValue + 1
+End Function
+
+Private Function Outer(ByVal lValue As Long) As Long
+    Outer = Inner(lValue) * 2
+    Outer = Outer + 100
+End Function
+
+Sub Main()
+    Dim lSum            As Long
+
+    lSum = Outer(1)
+    Console.WriteLine "sum " & lSum
+    lSum = -1
+End Sub

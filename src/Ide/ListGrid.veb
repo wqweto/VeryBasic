@@ -31,6 +31,12 @@ Public Enum UcsRowColorEnum
     ucsRowPurple = &H703070
 End Enum
 
+Public Enum UcsRowArrowEnum
+    ucsArwNone
+    ucsArwYellow
+    ucsArwGreen
+End Enum
+
 '=========================================================================
 ' API
 '=========================================================================
@@ -129,6 +135,7 @@ Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpR
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
 Private Declare Function MonitorFromWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal dwFlags As Long) As LongPtr
 Private Declare Function MoveWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal bRepaint As Long) As Long
+Private Declare Function Polygon Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
 Private Declare Function Polyline Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
 Private Declare Function ReleaseCapture Lib "user32" () As Long
@@ -224,6 +231,9 @@ Private Const CLR_SELECTED_BACK         As Long = &HD77800
 Private Const CLR_SELECTED_TEXT         As Long = &HFFFFFF
 Private Const CLR_INACTIVE_BACK         As Long = &HE8E0D8
 Private Const CLR_MOUSE_BACK            As Long = &HF8E8D8
+Private Const CLR_ARROW_LINE            As Long = &H404040
+Private Const CLR_ARROW_YELLOW          As Long = &H20D0FF
+Private Const CLR_ARROW_GREEN           As Long = &H50C050
 '--- tips
 Private Const STR_MAX_WIDTHS            As String = "300 420 220"
 Private Const LNG_MIN_WIDTH             As Long = 40
@@ -245,6 +255,7 @@ Public Type UcsGridRow
     CanEdit             As Boolean
     Icon                As String
     IsBold              As Boolean
+    Arrow               As UcsRowArrowEnum
 End Type
 
 '=========================================================================
@@ -335,6 +346,7 @@ Public Class ListGrid
     Private m_bPopup                    As Boolean
     Private m_bTip                      As Boolean
     Private m_bOpensAtOnce              As Boolean
+    Private m_bHasArrows                As Boolean
     Private m_sTitle                    As String
     '--- drawing
     Private m_hMemory                   As LongPtr
@@ -375,6 +387,11 @@ Public Class ListGrid
 
     Public Property Let OpensAtOnce(ByVal bValue As Boolean)
         m_bOpensAtOnce = bValue
+    End Property
+
+    '--- a place for an arrow at the start of each row
+    Public Property Let HasArrows(ByVal bValue As Boolean)
+        m_bHasArrows = bValue
     End Property
 
     Public Property Get Title() As String
@@ -452,6 +469,10 @@ Public Class ListGrid
 
     Public Property Get IsBold(ByVal lRow As Long) As Boolean
         IsBold = m_aRows(lRow).IsBold
+    End Property
+
+    Public Property Get Arrow(ByVal lRow As Long) As UcsRowArrowEnum
+        Arrow = m_aRows(lRow).Arrow
     End Property
 
     Public Property Get Color(ByVal lRow As Long) As Long
@@ -1027,6 +1048,12 @@ Public Class ListGrid
             If .State <> 0 Then
                 pvDrawSign lLeft - m_lIndent, lY, .State = ucsRowOpen, clrText
             End If
+            If m_bHasArrows Then
+                If .Arrow <> ucsArwNone Then
+                    pvDrawArrow lLeft, lY, IIf(.Arrow = ucsArwYellow, CLR_ARROW_YELLOW, CLR_ARROW_GREEN)
+                End If
+                lLeft = lLeft + m_lRowHeight \ 2 + LNG_TEXT_GAP
+            End If
             If LenB(.Icon) <> 0 Then
                 DrawIcon m_hMemory, .Icon, lLeft, lY + (m_lRowHeight - GetIconSize()) \ 2
                 lLeft = lLeft + GetIconSize() + LNG_TEXT_GAP
@@ -1051,6 +1078,27 @@ Public Class ListGrid
             End If
         Next
     End Function
+
+    Private Sub pvDrawArrow(ByVal lLeft As Long, ByVal lY As Long, ByVal clrArrow As Long)
+        Dim aPoints(0 To 2) As POINTAPI
+        Dim hPen            As LongPtr
+        Dim hBrush          As LongPtr
+        Dim lSize           As Long
+
+        lSize = m_lRowHeight \ 3
+        lY = lY + m_lRowHeight \ 2
+        aPoints(0).X = lLeft
+        aPoints(0).Y = lY - lSize
+        aPoints(1).X = lLeft + lSize
+        aPoints(1).Y = lY
+        aPoints(2).X = lLeft
+        aPoints(2).Y = lY + lSize
+        hPen = SelectObject(m_hMemory, CreatePen(PS_SOLID, 1, CLR_ARROW_LINE))
+        hBrush = SelectObject(m_hMemory, CreateSolidBrush(clrArrow))
+        Call Polygon(m_hMemory, aPoints(0), 3)
+        Call DeleteObject(SelectObject(m_hMemory, hBrush))
+        Call DeleteObject(SelectObject(m_hMemory, hPen))
+    End Sub
 
     '--- a triangle to the right or down
     Private Sub pvDrawSign(ByVal lLeft As Long, ByVal lY As Long, ByVal bOpen As Boolean, ByVal clrSign As Long)

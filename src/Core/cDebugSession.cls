@@ -625,22 +625,63 @@ Public Sub ContinueProgram(ByVal eMode As UcsRunModeEnum, Optional ByVal UntilLi
     End If
 End Sub
 
-Public Function SetNextLine(ByVal lLine As Long) As Boolean
+'--- the depth of a call that has a statement on the line: the one at Depth, or else the nearest one. -1 if there is none
+Public Function FindCall(ByVal lLine As Long, Optional ByVal File As Long = 1, Optional ByVal Depth As Long) As Long
+    FindCall = -1
+    If m_eState <> ucsSesStopped Then
+        Exit Function
+    End If
+    If Depth < m_lFrames And pvIsCallLine(Depth, File, lLine) Then
+        FindCall = Depth
+        Exit Function
+    End If
+    For Depth = 0 To m_lFrames - 1
+        If pvIsCallLine(Depth, File, lLine) Then
+            FindCall = Depth
+            Exit Function
+        End If
+    Next
+End Function
+
+Private Function pvIsCallLine(ByVal lDepth As Long, ByVal lFile As Long, ByVal lLine As Long) As Boolean
+    If Not pvIsImmediate(lDepth) Then
+        If FrameFile(lDepth) = lFile Then
+            pvIsCallLine = (pvFindLine(pvGetLastVersion(m_aFrames(lDepth).Version), lLine) <> 0)
+        End If
+    End If
+End Function
+
+'--- a call moves to it when its next statement runs
+Private Function pvGetLastVersion(ByVal lVersion As Long) As Long
+    pvGetLastVersion = lVersion
+    Do While m_aVersions(pvGetLastVersion).NewIndex <> 0
+        pvGetLastVersion = m_aVersions(pvGetLastVersion).NewIndex
+    Loop
+End Function
+
+'--- in the call that FindCall gives. The ones that it has made end, False if they cannot, because code outside of the
+'--- program or the Immediate pane is between them
+Public Function SetNextLine(ByVal lLine As Long, Optional ByVal Depth As Long) As Boolean
     Dim lStatement      As Long
+    Dim lTotal          As Long
     Dim uMessage        As UcsMessage
 
     If m_eState <> ucsSesStopped Then
         Exit Function
     End If
-    lStatement = pvFindLine(m_aFrames(0).Version, lLine)
+    lStatement = pvFindLine(pvGetLastVersion(m_aFrames(Depth).Version), lLine)
     If lStatement = 0 Then
         Exit Function
     End If
+    lTotal = m_lFrameTotal
     StartMessage uMessage, ucsMsgSetStatement
+    AddLong uMessage, Depth
     AddLong uMessage, lStatement
     pvSendCommand uMessage
-    m_eReason = ucsStpStep
-    SetNextLine = True
+    If m_lFrameTotal = lTotal - Depth Then
+        m_eReason = ucsStpStep
+        SetNextLine = True
+    End If
 End Function
 
 '--- a breakpoint on the statement where the program has stopped stops it once more
@@ -649,6 +690,7 @@ Public Sub ReenterStatement()
 
     If m_eState = ucsSesStopped Then
         StartMessage uMessage, ucsMsgSetStatement
+        AddLong uMessage, 0
         AddLong uMessage, 0
         pvSendCommand uMessage
     End If

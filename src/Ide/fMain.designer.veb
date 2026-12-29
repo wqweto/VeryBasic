@@ -181,6 +181,7 @@ Partial Class fMain
         grdWatches.Create hWnd, "Expression|Value|Type", "300|500|200"
         Set grdCalls = New ListGrid
         grdCalls.Create hWnd, "Procedure|File|Line", "500|350|150"
+        grdCalls.HasArrows = True
         Set grdErrors = New ListGrid
         grdErrors.Create hWnd, "Text|File|Line", "650|200|150"
         Set grdFound = New ListGrid

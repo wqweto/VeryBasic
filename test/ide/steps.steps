@@ -48,7 +48,7 @@
 > goto 11
 > do next
 > show status
-  No statement of the current procedure on this line
+  No statement of the procedures in the call stack on this line
 > do immediate
 > type ? AddSquare(2)
 > key Enter
