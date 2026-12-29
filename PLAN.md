@@ -21,6 +21,7 @@ License: MIT.
 | 1 | Language, VM, debugger, `veb` command line, EXE and DLL output | VB6 |
 | 2 | Visual debugger and IDE | VeryBasic, running on the phase 1 VM |
 | 3 | Native code through C, x64, self-hosting | VeryBasic, with a little C |
+| 4 | Optimizing compiler: native programs without the VM | VeryBasic, with a little C |
 
 ### Not in scope
 
@@ -37,7 +38,7 @@ License: MIT.
 | Topic | Decision |
 |---|---|
 | Compiler and VM | Written in VB6, later compiled by VeryBasic itself |
-| Native code | Phase 3: VeryBasic generates C, compiled by TCC, Pelles C, Visual Studio, GCC or Clang |
+| Native code | Phase 3: VeryBasic generates C, compiled by TCC, Pelles C, Visual Studio, GCC or Clang. Phase 4: native programs have no VM, no slots and no bytecode |
 | Structure | `Core` and command line are separate, sharing source files; no DLL to register |
 | Debugged program | Runs in its own process, controlled over a named pipe |
 | Source of truth | Plain text; bytecode is regenerated per changed procedure |
@@ -701,7 +702,7 @@ N5, programs for x64, is `veb build --x64`:
 - **Running and debugging.** `bin\veb-x64.exe` is `veb.exe` from the same source, built with `--x64` by `build/make-x64.ps1`. `veb run --x64`, and the same for `debug`, `repl` and `test`, starts it in the same console. `test/run-tests.ps1 -X64` runs all tests with it. It has no C compiler of its own, so native code for x64 is built with `veb.exe`. In the IDE, Run > Program for x64 changes what a program is run, tested and built for. `veb-ide.exe` itself has 32 bits, its service is then `veb-x64.exe serve`.
 - **Differences of Windows.** `x / 0` with Variants is error 11 there, and 6 in x86.
 
-Clang and Pelles C are in the table but not tried yet.
+Clang builds the benchmarks for x86 with the right results, but the language tests have not been run with it. Pelles C is in the table but not tried yet.
 
 What needs care:
 
@@ -710,6 +711,138 @@ What needs care:
 - **Errors.** `On Error` and `Resume`, including the release of strings and objects on the way out, follow the tables from section 5.
 - **Depth of calls.** Native calls use the stack of the process. Error 28 comes from a check at the start of each procedure that calls others, not from a crash.
 - **Windows XP.** A trial build with Visual Studio 2026 showed that its linker accepts XP as the target, but the standard C library pulls in functions XP does not have. Generated code therefore does not use that library.
+
+### Phase 4 - Optimizing compiler
+
+```
+ .veb --> bytecode --> C source, with the runtime --> OBJ --> linker --> EXE or DLL without VM and bytecode
+     \--> VM: run, debug, test, live editing
+```
+
+**Why.** The native code of phase 3 still lives in the world of the VM: strings, `Variant`, objects and UDTs are in its slots, objects are created by it, and the built file has the VM and the bytecode in it. All of this is there for debugging and live editing, which a native program does not have. In phase 4 a native program has no VM, no slots and no bytecode, and its code is made for speed only.
+
+**What stays.** The VM and the debugger do not change. Bytecode stays the input of the C generator, inside the compiler only, so that both ways share one set of rules for types, conversions and the order of evaluation. Where it loses something that makes code faster, such as the bounds of a fixed array, this is added to it. `veb build` without `--native` makes the same files as before.
+
+**Where time is lost now.** Larger versions of the benchmarks, x86, in ms with the start of the program, Clang 18, Intel Core i9-12900K:
+
+| | TCC | Visual Studio | Clang | VB6 native |
+|---|---|---|---|---|
+| `loop` | 600 | 267 | 192 | 190 |
+| `calls` | 403 | 242 | 252 | 139 |
+| `double` | 717 | 197 | 132 | 1646 |
+| `records` | 228 | 68 | 61 | 230 |
+| `arrays` | 450 | 214 | 203 | 276 |
+| `objects` | 322 | 157 | 166 | 699 |
+| `variants` | 501 | 189 | 270 | 366 |
+| `string` | 182 | 204 | 123 | 309 |
+| Sum of an array of 1000 `Long`, 200,000 times | 633 | 285 | 126 | 138 |
+
+Trials with C code changed by hand, with Clang:
+
+- **Calls.** With an error that leaves the procedure at once, as in VB6, instead of an error number that each caller checks, and without `-mstackrealign`, `calls` needs 145 ms instead of 250. With the check of the stack it needs 163 ms. Leaving out only this check, or returning the result and the error in registers, gains nothing. The way back after an error was not part of the trial.
+- **Arrays.** With the bounds as constants and the address of the data in a variable, the sum needs 78 ms instead of 126, with all checks. `--unchecked` needs 72 ms.
+
+**Why not LLVM IR.** The object files of five benchmarks have the same instructions, whether Clang gets the C code or the unoptimized IR of it. So what counts is what the code says, and C can say it for Visual Studio and TCC too. IR would be a second generator and a second version of the runtime. It is looked at again after N10, and only if something measured cannot be expressed in C.
+
+#### How a native program works
+
+| Topic | Phase 3 | Phase 4 |
+|---|---|---|
+| Values | Slots of the VM | C variables with the types of Windows: `BSTR`, `VARIANT`, `SAFEARRAY`, addresses of objects, structures |
+| Runtime | Table of addresses in the VM | C functions in the same program, only those that are used |
+| Objects | Created and destroyed by the VM | A constant table of methods for each class, made by the compiler |
+| `Class_Terminate` | Waits in a list until the VM can run it | Called by the last `Release`, as in VB6 |
+| Errors | A number that each caller checks | Decided by N7 |
+| Built file | Stub with VM and bytecode | Only the program and the runtime it needs; no `msvbvm60.dll` |
+
+**COM outside, direct calls inside.** Objects are COM objects for everyone else: `IUnknown`, `IDispatch`, one table for each interface, connection points, `IErrorInfo`. Inside the program a method is called directly when the class is known, with its result in a register, and small ones can be put into the caller. The tables point to small entries that turn an error into an `HRESULT`. Calling through the table everywhere, as VB6 does, would bring back the slow calls: `objects` needs 699 ms in VB6.
+
+**Start and COM.**
+
+- **EXE.** The start calls `OleInitialize`, runs `Main` and calls `OleUninitialize` at the end.
+- **DLL.** The program that uses it initializes COM for its threads. The DLL never does this. Today the runtime without `msvbvm60.dll` calls `OleInitialize` in a DLL too, on a thread of the other program, which is wrong.
+- **Runtime.** Nobody has to initialize it. `DllMain` does only what is safe there: no COM, no `LoadLibrary` and no code of the program. The first `DllGetClassObject` or new object on a thread prepares the module variables of this thread and runs `Main`.
+- **Several DLLs** in one process have separate runtimes and use each other only through COM.
+
+**Threads.** A class of a DLL lives in a single-threaded apartment, in one of two ways:
+
+| | `Apartment` | `Single` |
+|---|---|---|
+| Objects live | In the apartment that creates them | In the main apartment of the process |
+| Module variables | A copy for each thread, and `Main` runs for each of them, as in VB6 | One copy |
+| Calls from other threads | Through a proxy, to the thread of the object | Through a proxy, all to the main thread |
+| Clients in the multithreaded apartment | COM makes one apartment for all these objects | COM uses the main apartment |
+
+- An EXE and a `Single` DLL use ordinary static variables. An `Apartment` DLL gets the address of its copy once for each procedure that needs it, with `TlsAlloc`, because `__declspec(thread)` does not work on Windows XP in a DLL that is loaded later.
+- Reference counts are not atomic, because an object is only called on its own thread. An entry in a table that is called on another one returns `RPC_E_WRONG_THREAD`.
+- Callbacks from other threads are refused, as now.
+- A DLL with bytecode stays `Single`, because the VM runs on one thread. This difference is documented.
+
+#### Milestones
+
+| | Content | Done when |
+|---|---|---|
+| **N7** Errors | A trial of the ways to leave a procedure after an error, measured with every compiler | One way is chosen and written down here with its numbers |
+| **N8** No VM | Native programs with their own objects, late calls, events, type libraries, files, forms and DLL files | Every language test gives the same output without the VM, and the built file has no bytecode |
+| **N9** No slots | Strings, Variants, objects, UDTs and arrays in C variables | The generated C has no slots and no stack of its own, and no test leaks |
+| **N10** Speed | Arrays, loops, calls, reference counts, runtime compiled with the program, `veb build --optimize` | No benchmark is slower than VB6 native code with `--optimize` |
+| **N11** One generator | The native code of phase 3 is removed | `--native` uses only the new code, also for the stubs, `veb-x64.exe` and the compiler built by itself |
+
+Until N11 the new code is made with an internal option, and `--native` works as before. Each step is a commit of its own with its tests, for x86 and x64.
+
+**N7 - Errors.** First, because it decides what every procedure and every call looks like.
+
+1. Add larger benchmarks, long enough that the start of the program does not matter: calls that have strings to release, an error that is raised and handled in a loop, small methods, the sum of an array.
+2. Generate three variants for the benchmarks:
+   - error numbers as now, with less code around them;
+   - a list of procedures that have a handler or something to release, and a jump to the last one. All others pay nothing. It works the same with every compiler;
+   - exceptions of Windows, as in VB6. They need tables and helper functions of the C compiler that the linker does not support yet, and TCC may not have them for x86.
+3. Measure them with TCC, Visual Studio and Clang, x86 and x64, including the cost of an error itself.
+4. Choose. The second one is expected to win. It is only taken if `calls` gets close to VB6 while `string` and `objects`, which are faster than VB6 now, do not lose what they have. Otherwise error numbers stay.
+5. The line for the error message is passed where the error is raised, so it costs nothing without an error. An error in the standard library still shows the line of the program that called it.
+6. An error never passes code of others: callbacks and entries of COM tables always end it.
+
+**N8 - No VM.** The option `--runtime`, which builds the stubs, already makes C code without the VM. Of the 162 language tests and benchmarks 138 were tried with it as far as C code, and 54 of them miss nothing that the generator knows about. They were not linked or run. What is missing most: `NewObject`, `CallLate`, `EnsureObject`, `CastObject`, `TypeOf`, `StoreSink`, `LateRef`, methods of type libraries, `Get` and `Put`.
+
+1. **Start.** EXE without a stub from an ordinary program, with icon, version, manifest, command line and the message for an error that is not handled. The runtime is `src/Runtime` and `src/Native/own.h`, linked with only what is used. For TCC it comes as finished object files, so building stays fast.
+2. **Tests.** `test/check-build.ps1` gets a switch for the new code and a list of tests that cannot pass yet. The list only gets shorter.
+3. **Classes.** Tables of methods, fields, `New`, `As New`, `Class_Initialize`, `Class_Terminate` from the last `Release`, `Is`, `TypeOf`, `TypeName`, `Collection`.
+4. **`Implements`.** A table for each interface and `QueryInterface`.
+5. **`Declare`, `AddressOf` and type libraries.** Direct calls through import tables or on first use, methods of interfaces, objects from outside.
+6. **Late calls.** `IDispatch` of the program's classes with names known at compile time, default members, `CallByName`, named and missing arguments.
+7. **Events.** Of the program's classes, with direct calls of the handlers, and of COM objects with sinks and connection points.
+8. **The rest.** Files, `Like`, ANSI conversions of UDTs, control arrays, `Debug.Print`, and what the list of tests still shows. After this forms and the whole standard library work.
+9. **DLL.** Class factory, tables, type library, registration with `ThreadingModel`, `IErrorInfo`, the two steps of the start, module variables for each thread. A test client in C++ with several apartments of both kinds, next to those in VB6 and `client.vbs`.
+10. **Check with VB6** what happens to objects in module variables when their thread ends. `DllMain` cannot release them.
+
+**N9 - No slots.** The helper functions take addresses already, so most of them stay when a value moves from a slot to a C variable.
+
+1. Strings and temporary strings, with one owner that is known at compile time.
+2. Variants as structures.
+3. Objects. A parameter or a temporary value takes a reference only when the object could go away during its use.
+4. UDTs as C structures, and the descriptors of fixed arrays.
+5. Variables passed `ByRef`, which are now in memory of the VM, become `&` of a C variable.
+6. In procedures with `On Error` the variables have to be right after a jump. Only those are kept in memory.
+7. The stack of the VM and its limits are gone. Error 28 comes from the stack of the process.
+
+**N10 - Speed.** Each step is measured before and after, and is left out if it gains nothing.
+
+1. **Arrays.** Constant bounds and element sizes for fixed arrays. For others the descriptor is read once and again after `ReDim`, `Erase` or a call that could change it. A check of the bounds before a loop instead of in it, when nothing in between can be seen from outside.
+2. **Loops.** The direction of `For` is known for a constant step, and no check for overflow is made where the limits exclude it.
+3. **Calls.** No check of the stack in procedures that call nothing. The stack is aligned only where Windows calls the program, not in each procedure. Small procedures and methods in their callers.
+4. **References.** No `AddRef` and `Release` pairs around calls with a local variable that nothing else can change.
+5. **Runtime.** With an optimizing compiler the C code of the runtime is compiled in one file with the program, so that its functions can be put into the callers. The linker needs no link-time code generation for that.
+6. **`veb build --optimize`.** Uses Clang, or Visual Studio when there is no Clang, and says which one. Without both it is an error, and nothing else is taken silently. `--cc` still chooses a compiler by name. `--native` alone stays TCC and a fast build. Clang is not part of `veb`: `clang.exe` alone has 120 MB.
+7. **Clang gets full support.** All language tests, the DLL tests and the compiler built by itself run with it, x86 and x64.
+
+**N11 - One generator.** The table of addresses in `native.h`, the entries between VM and native code and their part of the stubs are removed. The stubs with the VM are only for bytecode. `doc/BENCHMARKS.md`, `README.md` and the section about phase 3 are brought up to date.
+
+What needs care:
+
+- **Two implementations.** Late calls, events and objects exist in the VM and in the runtime. Every language test runs both ways, and a difference from VB6 found in one is tested in both.
+- **`Class_Terminate` at another moment.** In the VM it waits for the end of an instruction. Tests with VB6 decide what is right, for the order and for errors in it.
+- **`Collection`.** Native programs for x86 no longer use the one of VB6. The own one has the same interface, so it can be passed to components made with VB6.
+- **Size.** A program with forms has the whole runtime. The size of the built files is recorded with the benchmarks.
 
 ### Possible later: own native code generator
 
@@ -735,6 +868,7 @@ If depending on C compilers becomes a burden, VeryBasic can generate machine cod
 | Enlarging UDTs while outside code holds a pointer | Address use is tracked where possible, and the user is warned |
 | Five C compilers multiply the testing | Two support levels, one header for all differences |
 | Native code behaves differently from the VM | Generated from the same bytecode, one written specification, every test runs both ways |
+| Phase 4 is long, and native builds are worse in between | The old native code stays the default until N11, and each step has its tests |
 | VB6 code with ANSI declares is pasted in and passes the wrong kind of string | Warning in `veb check`, `Option Declare Ansi` |
 | A callback has the wrong calling convention and crashes the program | Warning in `veb check`; in the debugger only the host process ends |
 | An OBJ file relies on something the linker does not support | Reported when compiling, not when running |
@@ -751,3 +885,5 @@ Work can start with the proposed answers. The last column shows when each one be
 | 2 | Can one `veb build` produce several outputs, or is there a file that lists them | No, one file per build | M6 |
 | 3 | Can overflow and array bounds checks be switched off in native builds, as in VB6 | Yes, but they are on by default | N2 |
 | 4 | Does the IDE get a form designer | Not for now | |
+| 5 | How do the classes of a native DLL use threads when nothing is said | `Apartment`, as in VB6; `Single` with an attribute | N8 |
+| 6 | Can native programs for x86 do without `msvbvm60.dll` and its `Collection` | Yes, with the runtime of VeryBasic | N8 |
