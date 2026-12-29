@@ -45,6 +45,7 @@ Private Const STR_PLATFORM              As String = "x64"
 #Else
 Private Const STR_PLATFORM              As String = "x86"
 #End If
+'--- help
 Private Const STR_USAGE_COMMANDS        As String = "Usage: veb <command> [options] [file]" & vbCrLf & vbCrLf & _
                                                     "Commands:" & vbCrLf & _
                                                     "  run [file] [args]          Runs a program" & vbCrLf & _
@@ -90,14 +91,16 @@ Private Const STR_USAGE_OPTIONS         As String = "Options of run, debug, repl
                                                     "Options of res:" & vbCrLf & _
                                                     "  -o <file>        Sets the name of the new file" & vbCrLf
 Private Const STR_USAGE                 As String = STR_USAGE_COMMANDS & STR_USAGE_BUILD & STR_USAGE_OPTIONS
+'--- files
 Private Const STR_IDE                   As String = "veb-ide.exe"
-Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
-Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
 Private Const STR_DEFAULT_FILE          As String = "main.veb"
+'--- messages
+Private Const STR_LEAKS                 As String = "%1 blocks in %2 runs"
+Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
 Private Const STR_ERR_UNKNOWN_COMMAND   As String = "error: unknown command '%1', see 'veb help'"
 Private Const STR_ERR_UNKNOWN_OPTION    As String = "error: unexpected '%1', see 'veb help'"
 Private Const STR_ERR_NO_VALUE          As String = "error: a value is missing after '%1'"
-
+'--- leaks
 Private Const LNG_LEAK_RUNS             As Long = 20
 Private Const LNG_LEAK_SERIES           As Long = 3
 

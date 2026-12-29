@@ -14,20 +14,15 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+'--- file
 Private Const STR_EXTENSION             As String = ".res"
 Private Const STR_ERR_NO_FILE           As String = "error: a file is missing, for example 'veb res resources.veb'"
 Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
+'--- resources
 Private Const LNG_LANGUAGE              As Long = 1033
 Private Const LNG_STRINGS               As Long = 16
 Private Const LNG_MAX_STRING            As Long = 65535
 Private Const LNG_BITMAP_HEADER         As Long = 14
-
-Private Type UcsTextType
-    Id                  As Long
-    Language            As Long
-    Text                As String
-    IsDone              As Boolean
-End Type
 
 Private m_sFile                     As String
 Private m_uTree                     As UcsSyntaxTree
@@ -35,6 +30,13 @@ Private m_uDiags                    As UcsDiagnostics
 Private m_lLanguage                 As Long
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
+
+Private Type UcsTextType
+    Id                  As Long
+    Language            As Long
+    Text                As String
+    IsDone              As Boolean
+End Type
 
 '=========================================================================
 ' Functions

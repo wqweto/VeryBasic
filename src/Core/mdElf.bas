@@ -64,16 +64,30 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+'--- errors
 Private Const STR_ERR_DAMAGED           As String = "the file is damaged"
 Private Const STR_ERR_MACHINE           As String = "it is not an object file for x86 or x64"
 Private Const STR_ERR_RELOCATION        As String = "relocation %1 of ELF is not supported"
+'--- names
 Private Const STR_STACK                 As String = "__chkstk"
-Private Const STR_EXCEPTIONS            As String = ".pdata"
 Public Const STR_TCC_STACK              As String = "__tccstk"
+Private Const STR_EXCEPTIONS            As String = ".pdata"
+'--- header
 Private Const LNG_ELF_SIGNATURE         As Long = &H464C457F
 Private Const LNG_ELF_32_BITS           As Long = 1
 Private Const LNG_ELF_64_BITS           As Long = 2
 Private Const LNG_MAX_ALIGN             As Long = 14
+
+'--- input
+Private m_baFile()                  As Byte
+Private m_lFile                     As Long
+Private m_aSections()               As UcsElfSectionType
+Private m_lSections                 As Long
+Private m_bX64                      As Boolean
+Private m_uLayout                   As UcsElfLayoutType
+'--- output
+Private m_baOut()                   As Byte
+Private m_lOut                      As Long
 
 Private Enum UcsElfHeaderEnum
     ucsElfClass = 4
@@ -118,15 +132,6 @@ Private Type UcsElfSectionType
     Align               As Long
     Number              As Long
 End Type
-
-Private m_baFile()                  As Byte
-Private m_lFile                     As Long
-Private m_baOut()                   As Byte
-Private m_lOut                      As Long
-Private m_aSections()               As UcsElfSectionType
-Private m_lSections                 As Long
-Private m_bX64                      As Boolean
-Private m_uLayout                   As UcsElfLayoutType
 
 '=========================================================================
 ' Functions

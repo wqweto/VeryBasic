@@ -14,50 +14,70 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
-'--- the library of a control in the file and the file of the standard library with its class
+'--- libraries
 Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|richtextlib=richtextlib|"
 Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg richtextlib"
-'--- a group with items: the collection and the class of its items
+Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
-'--- names of properties that are different in the file
+'--- properties
 Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|currentdate=Value|readonly=Locked|"
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
-'--- the number of the library is in the high word
-Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
-'--- in 1/100 of a millimeter, not in twips
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
 Private Const STR_NO_PLACE              As String = " commondialog imagelist timer "
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hasdc hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowlist windowless "
+Private Const STR_EXTENDER              As String = " align cancel causesvalidation default helpcontextid tabindex tabstop tag tooltiptext visible whatsthishelpid "
+Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
+'--- written code
+Private Const STR_HEADER                As String = "'--- made by veb import from %1"
 Private Const STR_INDENT                As String = "    "
 Private Const STR_LINE_BREAK            As String = " & vbCrLf"
-Private Const STR_HEADER                As String = "'--- made by veb import from %1"
-Private Const STR_FONT_ID               As String = "{0BE35203-8F91-11CE-9DE3-00AA004BB851}"
+Private Const LNG_BYTES_IN_LINE         As Long = 40
+Private Const LNG_TEXT_IN_LINE          As Long = 200
+'--- notes
 Private Const STR_PLACE                 As String = "%1(%2): %3"
 Private Const STR_NO_CONTROL            As String = "%1 is not supported, the control %2 is left out"
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
-'--- have no meaning here, or are not needed to show the control
-Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hasdc hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowlist windowless "
-'--- what a form gives to each control, everything else belongs to the user control itself
-Private Const STR_EXTENDER              As String = " align cancel causesvalidation default helpcontextid tabindex tabstop tag tooltiptext visible whatsthishelpid "
-Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
-Private Const LNG_BYTES_IN_LINE         As Long = 40
-Private Const LNG_TEXT_IN_LINE          As Long = 200
+'--- pictures
+Private Const LNG_PICTURE_ID            As Long = &HE35204
 Private Const LNG_PICTURE_HEADER        As Long = 12
 Private Const LNG_PICTURE_SIGNATURE     As Long = &H746C
-Private Const LNG_CONTROL_HEADER        As Long = 28
-Private Const LNG_PICTURE_ID            As Long = &HE35204
+'--- fonts
+Private Const STR_FONT_ID               As String = "{0BE35203-8F91-11CE-9DE3-00AA004BB851}"
 Private Const LNG_FONT_ID               As Long = &HE35203
 Private Const LNG_FONT_HEADER           As Long = 31
-Private Const LNG_ARRAY_ID              As Long = &HE87400
-Private Const LNG_ARRAY_BYTES           As Long = &H10011
-Private Const LNG_ARRAY_HEADER          As Long = 32
 Private Const LNG_FONT_SCALE            As Long = 10000
 Private Const LNG_WEIGHT_NORMAL         As Long = 400
 Private Const LNG_WEIGHT_BOLD           As Long = 700
+'--- other data
+Private Const LNG_CONTROL_HEADER        As Long = 28
+Private Const LNG_ARRAY_ID              As Long = &HE87400
+Private Const LNG_ARRAY_BYTES           As Long = &H10011
+Private Const LNG_ARRAY_HEADER          As Long = 32
 Private Const LNG_LONG_TEXT             As Long = 255
+Private Const LNG_NO_INDEX              As Long = -1
+'--- units
 Private Const LNG_TWIPS_PER_INCH        As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
-Private Const LNG_NO_INDEX              As Long = -1
+
+'--- source
+Private m_sFile                     As String
+Private m_sProject                  As String
+Private m_sDataFile                 As String
+Private m_baData()                  As Byte
+'--- controls
+Private m_aControls()               As UcsControlType
+Private m_lControls                 As Long
+Private m_aProperties()             As UcsPropertyType
+Private m_lProperties               As Long
+'--- library
+Private m_sBase                     As String
+Private m_sControls                 As String
+Private m_sMembers                  As String
+'--- result
+Private m_cCode                     As Collection
+Private m_cConstants                As Collection
+Private m_cNotes                    As Collection
 
 Private Enum UcsPicturePartEnum
     ucsPicSignature = 4
@@ -108,22 +128,6 @@ Private Type UcsPropertyType
     IsOwn               As Boolean
     Line                As Long
 End Type
-
-Private m_aControls()               As UcsControlType
-Private m_lControls                 As Long
-Private m_aProperties()             As UcsPropertyType
-Private m_lProperties               As Long
-Private m_cCode                     As Collection
-Private m_cConstants                As Collection
-Private m_cNotes                    As Collection
-Private m_sFile                     As String
-Private m_sProject                  As String
-Private m_sControls                 As String
-Private m_sDataFile                 As String
-Private m_baData()                  As Byte
-Private m_sBase                     As String
-'--- the classes of the library with their bases and properties, as |class.base=class| and |class.property=Let|
-Private m_sMembers                  As String
 
 '=========================================================================
 ' Functions

@@ -185,10 +185,15 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- numbers of the types in the table of the program
+'--- numbers of types
 Public Const LNG_TYPE_FIRST             As Long = 64
 Public Const LNG_TYPE_FACTOR            As Long = 65536
-'--- values of UcsVariable.Role, the following ones are for temporary values
+'--- types of built-in functions
+Public Const LNG_TYPE_SAME              As Long = -2
+Public Const LNG_TYPE_STRINGS           As Long = -3
+Public Const LNG_TYPE_REF               As Long = -4
+Public Const LNG_TYPE_ARGUMENTS         As Long = -5
+'--- roles of variables
 Public Const LNG_ROLE_LIMIT             As Long = 1
 Public Const LNG_ROLE_STEP              As Long = 2
 Public Const LNG_ROLE_SELECT            As Long = 3
@@ -198,14 +203,9 @@ Public Const LNG_ROLE_ITEM              As Long = 6
 Public Const LNG_ROLE_SOURCE            As Long = 7
 Public Const LNG_ROLE_LOCK              As Long = 8
 Public Const LNG_ROLE_TEMP              As Long = 9
-'--- the procedure that the debugger adds to calculate something
+'--- names
 Public Const STR_EVALUATE               As String = "Veb__Immediate"
 Public Const STR_ME                     As String = "Me"
-'--- types that only built-in functions have: that of the argument, String(), an address, all other arguments
-Public Const LNG_TYPE_SAME              As Long = -2
-Public Const LNG_TYPE_STRINGS           As Long = -3
-Public Const LNG_TYPE_REF               As Long = -4
-Public Const LNG_TYPE_ARGUMENTS         As Long = -5
 
 Private m_aBuiltins()               As UcsBuiltinType
 Private m_lBuiltins                 As Long
@@ -391,6 +391,7 @@ Private Sub pvSetDefault(uParam As UcsBuiltinParam, sValue As String)
     End Select
 End Sub
 
+'--- some types are only for built-in functions: that of the argument, String(), an address, all other arguments
 Private Function pvGetParamType(sName As String) As UcsDataTypeEnum
     Select Case sName
     Case "Bool"

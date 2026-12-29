@@ -81,8 +81,40 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- limits and sizes
 Private Const LNG_MAX_BASES             As Long = 5
 Private Const LNG_ADDRESS32             As Long = 4
+'--- names
+Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
+Public Const STR_PADDING                As String = "(padding) "
+
+'--- source
+Public g_uTree                      As UcsSyntaxTree
+Public g_aUnits()                   As UcsUnitType
+Public g_lUnits                     As Long
+'--- result
+Public g_uOutput                    As UcsProgram
+Public g_uDiags                     As UcsDiagnostics
+Public g_uWarnings                  As UcsDiagnostics
+Public g_lState                     As Long
+'--- symbols
+Public g_aSymbols()                 As UcsSymbolType
+Public g_lSymbols                   As Long
+'--- current place
+Public g_lUnit                      As Long
+Public g_eClass                     As UcsDataTypeEnum
+Public g_bModuleScope               As Boolean
+Public g_bFailed                    As Boolean
+'--- names
+Private m_aModuleNames()            As Long
+Private m_aTypeNames()              As Long
+Private m_aLocalNames()             As Long
+Private m_aLinked()                 As Long
+Private m_lLinked                   As Long
+'--- types and library
+Private m_aTypeData()               As UcsTypeDataType
+Private m_aLibraryMethods()         As Long
+Private m_lLibraryMethods           As Long
 
 Private Type UcsTypeDataType
     Node                As Long
@@ -93,35 +125,6 @@ Private Type UcsTypeDataType
     ObjectName          As Long
     IsOpen              As Boolean
 End Type
-
-Public g_uTree                      As UcsSyntaxTree
-Public g_uDiags                     As UcsDiagnostics
-Public g_uWarnings                  As UcsDiagnostics
-Public g_uOutput                    As UcsProgram
-Public g_aUnits()                   As UcsUnitType
-Public g_lUnits                     As Long
-Public g_aSymbols()                 As UcsSymbolType
-Public g_lSymbols                   As Long
-'--- where the code that is compiled now belongs
-Public g_lUnit                      As Long
-Public g_eClass                     As UcsDataTypeEnum
-Public g_bModuleScope               As Boolean
-Public g_bFailed                    As Boolean
-'--- changes with every program, for a compiler that wants to use what it has left here
-Public g_lState                     As Long
-
-Private m_aModuleNames()            As Long
-Private m_aTypeNames()              As Long
-Private m_aLocalNames()             As Long
-Private m_aLinked()                 As Long
-Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
-'--- the start of the names of fields that only take space
-Public Const STR_PADDING                As String = "(padding) "
-
-Private m_lLinked                   As Long
-Private m_aTypeData()               As UcsTypeDataType
-Private m_aLibraryMethods()         As Long
-Private m_lLibraryMethods           As Long
 
 '=========================================================================
 ' Error management

@@ -31,18 +31,20 @@ Private Declare Function LoadTypeLibEx Lib "oleaut32" (ByVal szFile As LongPtr, 
 ' Constants and member variables
 '=========================================================================
 
+'--- names
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 Private Const STR_STANDARD_LIBRARY      As String = "stdole2.tlb"
 Private Const STR_RESULT_NAME           As String = "RetVal"
+'--- methods
 Private Const LNG_DISPATCH_METHODS      As Long = 7
 Private Const LNG_PARAM_ARRAY           As Long = -1
 Private Const LNG_MAX_PARTS             As Long = 511
 
+'--- library
 Private m_uPackage                  As UcsPackage
-'--- by the number of the shared class
 Private m_aInterfaces()             As ICreateTypeInfo
 Private m_pDispatch                 As ITypeInfo
-'--- parts of the description of one function, they have to stay in place until it is added
+'--- current function
 Private m_aParts(0 To LNG_MAX_PARTS) As TYPEDESC
 Private m_lParts                    As Long
 

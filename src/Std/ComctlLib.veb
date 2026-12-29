@@ -742,20 +742,24 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const LNG_PROGRESS_STEPS    As Long = 10000
+'--- status bar
 Private Const LNG_PANEL_WIDTH       As Long = 96
 Private Const LNG_PANEL_GAP         As Long = 2
-Private Const LNG_GRIP_WIDTH        As Long = 18
 Private Const LNG_PANEL_MARGIN      As Long = 12
 Private Const LNG_PANEL_INTERVAL    As Long = 500
-Private Const LNG_IMAGES_GROW       As Long = 8
-Private Const LNG_SEPARATOR_WIDTH   As Long = 8
+Private Const LNG_GRIP_WIDTH        As Long = 18
+'--- lists
+Private Const LNG_COLUMN_WIDTH      As Long = 1440
+Private Const LNG_INDENTATION       As Long = 10
 Private Const LNG_COMBO_HEIGHT      As Long = 16
 Private Const LNG_LIST_HEIGHT       As Long = 160
-Private Const LNG_INDENTATION       As Long = 10
-Private Const LNG_COLUMN_WIDTH      As Long = 1440
+'--- images
+Private Const LNG_IMAGES_GROW       As Long = 8
 Private Const LNG_MASK_COLOR        As Long = &HC0C0C0
 Private Const LNG_COLOR_MASK        As Long = &HFFFFFF
+'--- other controls
+Private Const LNG_PROGRESS_STEPS    As Long = 10000
+Private Const LNG_SEPARATOR_WIDTH   As Long = 8
 
 '--- what a list asks the control that has it. The answer or the new value is in a Variant
 Private Enum UcsListActionEnum
@@ -1152,17 +1156,21 @@ Public Class Slider
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- value
     Private m_lMin                      As Long
     Private m_lMax                      As Long
     Private m_lValue                    As Long
     Private m_lSmallChange              As Long
     Private m_lLargeChange              As Long
-    Private m_eOrientation              As OrientationConstants
-    Private m_eTickStyle                As TickStyleConstants
-    Private m_lTickFrequency            As Long
+    '--- selection
     Private m_bSelectRange              As Boolean
     Private m_lSelStart                 As Long
     Private m_lSelLength                As Long
+    '--- look
+    Private m_eOrientation              As OrientationConstants
+    Private m_eTickStyle                As TickStyleConstants
+    Private m_lTickFrequency            As Long
+    '--- tip
     Private m_sText                     As String
     Private m_sTip                      As String
     Private m_eTextPosition             As TextPositionConstants
@@ -1624,9 +1632,11 @@ Public Class ImageList
 
     Private Base                        As ControlBase
     Attribute VB_Base = "Base"
+    '--- images
     Private m_oImages                   As ListImages
     Private WithEvents m_oList          As ItemList
     Private m_hImages                   As LongPtr
+    '--- look
     Private m_lWidth                    As Long
     Private m_lHeight                   As Long
     Private m_clrMask                   As Long
@@ -1822,6 +1832,7 @@ End Class
 '--- VB6 lets a program use members that a tab does not have, which is an error when it runs
 Public Class Tab
     Attribute VB_Customizable = True
+
     '=========================================================================
     ' Constants and member variables
     '=========================================================================
@@ -1972,15 +1983,17 @@ Public Class TabStrip
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- tabs
     Private m_oTabs                     As Tabs
     Private WithEvents m_oList          As ItemList
-    Private WithEvents m_oImages        As ImageList
     Private m_lSelected                 As Long
+    Private WithEvents m_oImages        As ImageList
+    '--- look
+    Private m_eStyle                    As TabStyleConstants
     Private m_bMultiRow                 As Boolean
     Private m_bShowTips                 As Boolean
-    Private m_eStyle                    As TabStyleConstants
+    '--- size in pixels
     Private m_eWidthStyle               As TabWidthStyleConstants
-    '--- in pixels
     Private m_dblFixedWidth             As Double
     Private m_dblFixedHeight            As Double
 
@@ -2258,16 +2271,18 @@ Public Class Panel
 
     Private Base                        As ItemBase
     Attribute VB_Base = "Base"
+    '--- content
     Private m_sText                     As String
     Private m_sToolTip                  As String
-    Private m_eAlignment                As PanelAlignmentConstants
-    Private m_eAutoSize                 As PanelAutoSizeConstants
-    Private m_eBevel                    As PanelBevelConstants
+    Private m_oPicture                  As StdPicture
     Private m_eStyle                    As PanelStyleConstants
     Private m_bEnabled                  As Boolean
     Private m_bVisible                  As Boolean
-    Private m_oPicture                  As StdPicture
-    '--- in pixels
+    '--- look
+    Private m_eAlignment                As PanelAlignmentConstants
+    Private m_eAutoSize                 As PanelAutoSizeConstants
+    Private m_eBevel                    As PanelBevelConstants
+    '--- place in pixels
     Private m_dblLeft                   As Double
     Private m_dblWidth                  As Double
     Private m_dblMinWidth               As Double
@@ -2788,16 +2803,19 @@ Public Class Node
 
     Private Base                        As ItemBase
     Attribute VB_Base = "Base"
+    '--- content
     Private m_sText                     As String
     Private m_vImage                    As Variant
     Private m_vSelectedImage            As Variant
     Private m_vExpandedImage            As Variant
-    Private m_bSorted                   As Boolean
+    '--- state
+    Private m_hItem                     As LongPtr
     Private m_bExpanded                 As Boolean
+    Private m_bSorted                   As Boolean
+    '--- look
     Private m_bBold                     As Boolean
     Private m_clrFore                   As Long
     Private m_clrBack                   As Long
-    Private m_hItem                     As LongPtr
 
     '=========================================================================
     ' Properties
@@ -3031,7 +3049,6 @@ Public Class Nodes
 
     Private List                        As ItemList
     Attribute VB_Base = "List"
-    '--- where the next node goes
     Private m_oRelative                 As Node
     Private m_eRelation                 As TreeRelationshipConstants
 
@@ -3125,24 +3142,26 @@ Public Class TreeView
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- nodes
     Private m_oNodes                    As Nodes
     Private WithEvents m_oList          As ItemList
     Private WithEvents m_oImages        As ImageList
+    Private m_sSeparator                As String
+    Private m_bSorted                   As Boolean
+    '--- look
     Private m_eStyle                    As TreeStyleConstants
     Private m_eLineStyle                As TreeLineStyleConstants
-    Private m_eLabelEdit                As LabelEditConstants
-    Private m_bHideSelection            As Boolean
-    Private m_bSorted                   As Boolean
-    Private m_sSeparator                As String
-    '--- in pixels
     Private m_dblIndentation            As Double
-    '--- the nodes in the window are not those in the list at the moment
-    Private m_bClearing                 As Boolean
-    Private m_bCheckboxes               As Boolean
+    Private m_bHideSelection            As Boolean
     Private m_bFullRow                  As Boolean
     Private m_bHotTracking              As Boolean
-    Private m_bSingleSel                As Boolean
     Private m_bScroll                   As Boolean
+    '--- behavior
+    Private m_eLabelEdit                As LabelEditConstants
+    Private m_bCheckboxes               As Boolean
+    Private m_bSingleSel                As Boolean
+    '--- state
+    Private m_bClearing                 As Boolean
     Private m_bClicked                  As Boolean
 
     '=========================================================================
@@ -4012,12 +4031,14 @@ Public Class ListItem
 
     Private Base                        As ItemBase
     Attribute VB_Base = "Base"
-    Private m_oSubItems                 As ListSubItems
-    Private WithEvents m_oList          As ItemList
+    '--- content
     Private m_sText                     As String
     Private m_sToolTip                  As String
     Private m_vIcon                     As Variant
     Private m_vSmallIcon                As Variant
+    Private m_oSubItems                 As ListSubItems
+    Private WithEvents m_oList          As ItemList
+    '--- look
     Private m_clrFore                   As Long
     Private m_bBold                     As Boolean
     Private m_bGhosted                  As Boolean
@@ -4306,37 +4327,41 @@ Public Class ListView
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- items
     Private m_oItems                    As ListItems
     Private WithEvents m_oList          As ItemList
-    Private m_oColumns                  As ColumnHeaders
-    Private WithEvents m_oColumnList    As ItemList
     Private WithEvents m_oIcons         As ImageList
     Private WithEvents m_oSmallIcons    As ImageList
+    '--- columns
+    Private m_oColumns                  As ColumnHeaders
+    Private WithEvents m_oColumnList    As ItemList
     Private m_oColumnIcons              As ImageList
-    Private m_oPicture                  As StdPicture
+    Private m_bHideHeaders              As Boolean
+    Private m_bReorder                  As Boolean
+    '--- order
+    Private m_bSorted                   As Boolean
+    Private m_lSortKey                  As Long
+    Private m_eSortOrder                As ListSortOrderConstants
+    '--- look
     Private m_eView                     As ListViewConstants
     Private m_eArrange                  As ListArrangeConstants
-    Private m_eLabelEdit                As ListLabelEditConstants
-    Private m_eSortOrder                As ListSortOrderConstants
+    Private m_oPicture                  As StdPicture
     Private m_ePictureAlignment         As ListPictureAlignmentConstants
     Private m_eTextBackground           As ListTextBackgroundConstants
-    Private m_lSortKey                  As Long
-    Private m_bSorted                   As Boolean
-    Private m_bMultiSelect              As Boolean
     Private m_bHideSelection            As Boolean
-    Private m_bHideHeaders              As Boolean
     Private m_bLabelWrap                As Boolean
-    Private m_bReorder                  As Boolean
-    Private m_bCheckboxes               As Boolean
     Private m_bFlatScrollBar            As Boolean
     Private m_bFullRow                  As Boolean
     Private m_bGridLines                As Boolean
+    '--- behavior
+    Private m_eLabelEdit                As ListLabelEditConstants
+    Private m_bMultiSelect              As Boolean
+    Private m_bCheckboxes               As Boolean
     Private m_bHotTracking              As Boolean
     Private m_bHoverSelection           As Boolean
-    '--- the program changes an item, not the user
+    '--- state
     Private m_bChanging                 As Boolean
     Private m_bClicked                  As Boolean
-    '--- the control reads it after the event is over
     Private m_sAnswer                   As String
 
     '=========================================================================
@@ -5368,18 +5393,21 @@ Public Class Button
 
     Private Base                        As ItemBase
     Attribute VB_Base = "Base"
-    Private m_oMenus                    As ButtonMenus
-    Private WithEvents m_oMenuList      As ItemList
+    '--- content
     Private m_sCaption                  As String
     Private m_sToolTip                  As String
     Private m_sDescription              As String
     Private m_vImage                    As Variant
-    Private m_eStyle                    As ButtonStyleConstants
+    '--- menu
+    Private m_oMenus                    As ButtonMenus
+    Private WithEvents m_oMenuList      As ItemList
+    '--- state
     Private m_eValue                    As ValueConstants
     Private m_bEnabled                  As Boolean
     Private m_bVisible                  As Boolean
     Private m_bMixed                    As Boolean
-    '--- in pixels, for placeholders
+    '--- look
+    Private m_eStyle                    As ButtonStyleConstants
     Private m_dblWidth                  As Double
 
     '=========================================================================
@@ -5613,21 +5641,24 @@ Public Class Toolbar
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- buttons
     Private m_oButtons                  As Buttons
     Private WithEvents m_oList          As ItemList
+    Private m_lCount                    As Long
+    '--- images
     Private WithEvents m_oImages        As ImageList
     Private WithEvents m_oHotImages     As ImageList
     Private WithEvents m_oDisabledImages As ImageList
+    '--- look
     Private m_eStyle                    As ToolbarStyleConstants
     Private m_eTextAlignment            As ToolbarTextAlignConstants
-    Private m_bShowTips                 As Boolean
     Private m_bWrappable                As Boolean
     Private m_bAllowCustomize           As Boolean
-    '--- in pixels
+    '--- size in pixels
     Private m_dblButtonWidth            As Double
     Private m_dblButtonHeight           As Double
-    Private m_lCount                    As Long
-    '--- the tip reads it after the event is over
+    '--- tips
+    Private m_bShowTips                 As Boolean
     Private m_sTip                      As String
 
     '=========================================================================

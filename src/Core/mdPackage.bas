@@ -43,19 +43,15 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- the resource with the package, its type has a name of its own
+'--- package
 Public Const STR_PACKAGE_TYPE           As String = "VERYBASIC"
 Public Const LNG_PACKAGE_RESOURCE       As Long = 1
-'--- instead of a library, for functions that the linker has put in the file. Their name is a number
-Public Const STR_LINKED_LIBRARY         As String = "*"
-'--- the section with the data of the linked code. It starts with a header, see mdNative, then come the addresses of
-'--- the functions and the data of the callbacks
-Public Const STR_NATIVE_SECTION         As String = ".vebd"
-
-'--- the first number of a member that is a field, methods come before it
-Public Const LNG_FIELD_ID               As Long = &H10000
-
 Private Const LNG_PACKAGE_VERSION       As Long = 2
+'--- linked code
+Public Const STR_LINKED_LIBRARY         As String = "*"
+Public Const STR_NATIVE_SECTION         As String = ".vebd"
+'--- fields
+Public Const LNG_FIELD_ID               As Long = &H10000
 
 '=========================================================================
 ' Functions

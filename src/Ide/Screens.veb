@@ -44,7 +44,6 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- pixels in the size of an ordinary screen
 Private Const LNG_ORDINARY              As Long = 96
 Private Const LNG_POINTS_PER_INCH       As Long = 72
 

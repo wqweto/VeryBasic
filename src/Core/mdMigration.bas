@@ -16,6 +16,11 @@ DefObj A-Z
 
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
+Private m_aForwards()               As UcsForwardType
+Private m_lForwards                 As Long
+Private m_lCopies                   As Long
+Private m_lLost                     As Long
+
 '--- where values have moved. IsKept is for variables whose old place is not used again, IsCopy for a reference
 '--- to a variable that has not moved yet, which takes the value back when it does
 Private Type UcsForwardType
@@ -29,11 +34,6 @@ Private Type UcsForwardType
     IsKept              As Boolean
     IsCopy              As Boolean
 End Type
-
-Private m_aForwards()               As UcsForwardType
-Private m_lForwards                 As Long
-Private m_lCopies                   As Long
-Private m_lLost                     As Long
 
 '=========================================================================
 ' Functions

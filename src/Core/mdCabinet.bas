@@ -13,6 +13,7 @@ Option Explicit
 DefObj A-Z
 
 #If VeryBasic Then
+
 '=========================================================================
 ' API
 '=========================================================================
@@ -29,17 +30,20 @@ Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal
 Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 
 #End If
+
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
 
-'--- MSCF, and a number for the program that made the file
+'--- numbers in headers
 Public Const LNG_CABINET_SIGNATURE      As Long = &H4643534D
 Public Const LNG_CABINET_MARK           As Long = &H4256
+Public Const LNG_CABINET_MSZIP          As Long = 1
+'--- sizes of headers
 Public Const LNG_CABINET_HEADER         As Long = 36
 Public Const LNG_CABINET_FOLDER         As Long = 8
 Public Const LNG_CABINET_FILE           As Long = 16
-Public Const LNG_CABINET_MSZIP          As Long = 1
+'--- places in headers
 Public Const LNG_CABINET_FLAGS          As Long = 30
 Public Const LNG_CABINET_SET            As Long = 32
 Public Const LNG_FOLDER_BLOCKS          As Long = 4
@@ -53,28 +57,48 @@ Private m_lOpened                   As Long
 Private m_baOutput()                As Byte
 Private m_lOutput                   As Long
 #Else
-Private Const STR_LENGTH_ORDER          As String = "16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15"
+'--- headers
 Private Const LNG_FOLDER_METHOD         As Long = 6
 Private Const LNG_BLOCK_HEADER          As Long = 8
 Private Const LNG_BLOCK_PACKED          As Long = 4
 Private Const LNG_BLOCK_FULL            As Long = 6
 Private Const LNG_BLOCK_SIGNATURE       As Long = &H4B43
 Private Const LNG_STORED_HEADER         As Long = 4
+'--- Huffman tables
 Private Const LNG_MAX_BITS              As Long = 15
 Private Const LNG_FAST_BITS             As Long = 10
 Private Const LNG_FAST_SIZE             As Long = 1024
+Private Const LNG_ENTRY_SCALE           As Long = 16
+Private Const LNG_KEPT_BITS             As Long = 30
+'--- codes
 Private Const LNG_LITERALS              As Long = 288
 Private Const LNG_DISTANCES             As Long = 32
 Private Const LNG_END_OF_BLOCK          As Long = 256
 Private Const LNG_LENGTH_CODES          As Long = 29
 Private Const LNG_DISTANCE_CODES        As Long = 30
+Private Const LNG_MIN_LENGTH            As Long = 3
+Private Const LNG_MAX_LENGTH            As Long = 258
+'--- lengths of codes
+Private Const STR_LENGTH_ORDER          As String = "16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15"
 Private Const LNG_ORDER_CODES           As Long = 19
 Private Const LNG_REPEAT_LAST           As Long = 16
 Private Const LNG_REPEAT_ZERO           As Long = 17
-Private Const LNG_MIN_LENGTH            As Long = 3
-Private Const LNG_MAX_LENGTH            As Long = 258
-Private Const LNG_ENTRY_SCALE           As Long = 16
-Private Const LNG_KEPT_BITS             As Long = 30
+
+'--- input
+Private m_lPosition                 As Long
+Private m_lEnd                      As Long
+Private m_lBits                     As Long
+Private m_lBitCount                 As Long
+Private m_bFailed                   As Boolean
+'--- tables
+Private m_aPowers(0 To LNG_KEPT_BITS) As Long
+Private m_aLengthBase(0 To LNG_LENGTH_CODES - 1) As Long
+Private m_aLengthBits(0 To LNG_LENGTH_CODES - 1) As Long
+Private m_aDistanceBase(0 To LNG_DISTANCE_CODES - 1) As Long
+Private m_aDistanceBits(0 To LNG_DISTANCE_CODES - 1) As Long
+'--- current block
+Private m_uLiterals                 As UcsCodeType
+Private m_uDistances                As UcsCodeType
 
 '--- Fast has the symbol and the length of the code that starts with some bits, or 0 for a longer code
 Private Type UcsCodeType
@@ -82,19 +106,6 @@ Private Type UcsCodeType
     Counts(0 To LNG_MAX_BITS) As Long
     Symbols(0 To LNG_LITERALS - 1) As Long
 End Type
-
-Private m_lPosition                 As Long
-Private m_lEnd                      As Long
-Private m_lBits                     As Long
-Private m_lBitCount                 As Long
-Private m_bFailed                   As Boolean
-Private m_aPowers(0 To LNG_KEPT_BITS) As Long
-Private m_aLengthBase(0 To LNG_LENGTH_CODES - 1) As Long
-Private m_aLengthBits(0 To LNG_LENGTH_CODES - 1) As Long
-Private m_aDistanceBase(0 To LNG_DISTANCE_CODES - 1) As Long
-Private m_aDistanceBits(0 To LNG_DISTANCE_CODES - 1) As Long
-Private m_uLiterals                 As UcsCodeType
-Private m_uDistances                As UcsCodeType
 #End If
 
 '=========================================================================

@@ -679,16 +679,18 @@ Public Class UpDown
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- value
     Private m_lValue                    As Long
     Private m_lMin                      As Long
     Private m_lMax                      As Long
     Private m_lIncrement                As Long
     Private m_nAcceleration             As Integer
     Private m_bWrap                     As Boolean
+    '--- look
     Private m_eAlignment                As Comctl2Constants
     Private m_eOrientation              As Comctl2Constants
+    '--- buddy
     Private m_oBuddy                    As Object
-    '--- until all controls are there
     Private m_sBuddy                    As String
     Private m_sBuddyProperty            As String
     Private m_bAutoBuddy                As Boolean
@@ -1060,15 +1062,16 @@ Public Class DTPicker
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- value
     Private m_dValue                    As Date
     Private m_bNull                     As Boolean
     Private m_dMin                      As Date
     Private m_dMax                      As Date
+    '--- look
     Private m_eFormat                   As FormatConstants
     Private m_sFormat                   As String
     Private m_bCheckBox                 As Boolean
     Private m_bUpDown                   As Boolean
-    '--- text, title, text of the title, month and days of other months
     Private m_aColors(MCSC_TEXT To MCSC_TRAILINGTEXT) As Long
 
     '=========================================================================
@@ -1457,28 +1460,29 @@ Public Class MonthView
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- selection
     Private m_dSelStart                 As Date
     Private m_dSelEnd                   As Date
-    Private m_dMin                      As Date
-    Private m_dMax                      As Date
     Private m_bMultiSelect              As Boolean
     Private m_nMaxSelCount              As Integer
+    '--- range
+    Private m_dMin                      As Date
+    Private m_dMax                      As Date
+    Private m_nScrollRate               As Integer
+    '--- look
     Private m_nColumns                  As Integer
     Private m_nRows                     As Integer
-    Private m_nScrollRate               As Integer
     Private m_bShowToday                As Boolean
     Private m_bShowWeekNumbers          As Boolean
     Private m_eStartOfWeek              As DayConstants
-    '--- title, text of the title, month and days of other months
     Private m_aColors(MCSC_TITLEBK To MCSC_TRAILINGTEXT) As Long
-    '--- the days on the screen and which of them are bold
+    '--- shown days
     Private m_dFirst                    As Date
     Private m_lDays                     As Long
     Private m_aBold(0 To LNG_LAST_DAY)  As Boolean
     Private m_bAskingBold               As Boolean
-    '--- the form is loaded, the program can answer now
     Private m_bShown                    As Boolean
-    '--- the last date where the mouse was pressed
+    '--- mouse
     Private m_sngX                      As Single
     Private m_sngY                      As Single
 

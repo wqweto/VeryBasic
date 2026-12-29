@@ -16,7 +16,6 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
-    '--- questions
     Private m_lFormats                  As Long
     Private m_cFormatted                As Collection
 

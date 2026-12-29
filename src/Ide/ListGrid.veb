@@ -206,15 +206,18 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- window
 Private Const STR_CLASS                 As String = "VeryBasicListGrid"
+Private Const LNG_START_SIZE            As Long = 100
+Private Const LNG_WHEEL_STEP            As Long = 40
+Private Const LNG_FIRST_CHAR            As Long = 32
+'--- columns and text
 Private Const LNG_INDENT                As Long = 14
 Private Const LNG_TEXT_GAP              As Long = 4
-Private Const LNG_START_SIZE            As Long = 100
 Private Const LNG_ALL_SHARES            As Long = 1000
 Private Const LNG_MIN_SHARE             As Long = 50
 Private Const LNG_MAX_TEXT              As Long = 500
-Private Const LNG_WHEEL_STEP            As Long = 40
-Private Const LNG_FIRST_CHAR            As Long = 32
+'--- colors
 Private Const CLR_BACK                  As Long = &HFFFFFF
 Private Const CLR_HEADER_BACK           As Long = &HF0F0F0
 Private Const CLR_HEADER_TEXT           As Long = &H505050
@@ -223,12 +226,15 @@ Private Const CLR_SELECTED_BACK         As Long = &HD77800
 Private Const CLR_SELECTED_TEXT         As Long = &HFFFFFF
 Private Const CLR_INACTIVE_BACK         As Long = &HE8E0D8
 Private Const CLR_MOUSE_BACK            As Long = &HF8E8D8
-'--- of a tip, on an ordinary screen
+'--- tips
 Private Const STR_MAX_WIDTHS            As String = "300 420 220"
 Private Const LNG_MIN_WIDTH             As Long = 40
 Private Const LNG_MIN_TIP_ROWS          As Long = 8
 Private Const LNG_MAX_TIP_ROWS          As Long = 20
 Private Const LNG_MAX_MEASURED          As Long = 200
+
+Private m_aGrids()                  As ListGrid
+Private m_lGrids                    As Long
 
 '--- Item is a number for the owner of the list, Icon is a name in Icons.veb
 Public Type UcsGridRow
@@ -242,9 +248,6 @@ Public Type UcsGridRow
     Icon                As String
     IsBold              As Boolean
 End Type
-
-Private m_aGrids()                  As ListGrid
-Private m_lGrids                    As Long
 
 '=========================================================================
 ' Functions
@@ -323,45 +326,46 @@ Public Class ListGrid
     ' Constants and member variables
     '=========================================================================
 
+    '--- window
     Private m_hWnd                      As LongPtr
     Private m_hOwner                    As LongPtr
-    Private m_hFont                     As LongPtr
-    Private m_hBold                     As LongPtr
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    Private m_bVisible                  As Boolean
+    Private m_bFocus                    As Boolean
+    '--- kind of list
+    Private m_bPopup                    As Boolean
+    Private m_bTip                      As Boolean
+    Private m_bOpensAtOnce              As Boolean
+    Private m_sTitle                    As String
+    '--- drawing
     Private m_hMemory                   As LongPtr
     Private m_hBitmap                   As LongPtr
     Private m_hOldBitmap                As LongPtr
-    Private m_lWidth                    As Long
-    Private m_lHeight                   As Long
+    Private m_hFont                     As LongPtr
+    Private m_hBold                     As LongPtr
     Private m_lRowHeight                As Long
+    Private m_lIndent                   As Long
+    '--- rows
     Private m_aRows()                   As UcsGridRow
     Private m_lRows                     As Long
     Private m_lTop                      As Long
     Private m_lRow                      As Long
-    Private m_bFocus                    As Boolean
-    '--- headers and widths in thousandths of the window. Without headers there is only one column
+    Private m_bFilling                  As Boolean
+    Private m_bToggled                  As Boolean
+    '--- columns
     Private m_aHeaders()                As String
     Private m_lColumns                  As Long
     Private m_aShares(0 To 3)           As Long
     Private m_lDrag                     As Long
+    '--- size of a tip
+    Private m_aWidths(0 To 3)           As Long
+    Private m_bAbove                    As Boolean
+    '--- text box
     Private m_hEdit                     As LongPtr
     Private m_lEditColumn               As Long
     Private m_lpOldProc                 As LongPtr
     Private m_bEnding                   As Boolean
-    '--- a window of its own that never has the focus
-    Private m_bPopup                    As Boolean
-    '--- a popup with the size of its rows. The one under the mouse is selected, and one click opens or edits it
-    Private m_bTip                      As Boolean
-    Private m_bAbove                    As Boolean
-    Private m_aWidths(0 To 3)           As Long
-    Private m_bVisible                  As Boolean
-    Private m_bFilling                  As Boolean
-    Private m_lIndent                   As Long
-    '--- above a list with one column
-    Private m_sTitle                    As String
-    '--- one click is enough, so a double click does nothing more
-    Private m_bOpensAtOnce              As Boolean
-    '--- the first click of a double click has already opened or closed the row
-    Private m_bToggled                  As Boolean
 
     '=========================================================================
     ' Properties

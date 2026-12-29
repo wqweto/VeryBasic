@@ -14,6 +14,13 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+Private m_uTree                     As UcsSyntaxTree
+Private m_uDiags                    As UcsDiagnostics
+Private m_aConstants()              As UcsConditionConstant
+Private m_lConstants                As Long
+Private m_lToken                    As Long
+Private m_bFailed                   As Boolean
+
 Private Type UcsConditionType
     Line                As Long
     IsActive            As Boolean
@@ -26,13 +33,6 @@ Private Type UcsConditionConstant
     NameId              As Long
     Value               As Variant
 End Type
-
-Private m_uTree                     As UcsSyntaxTree
-Private m_uDiags                    As UcsDiagnostics
-Private m_aConstants()              As UcsConditionConstant
-Private m_lConstants                As Long
-Private m_lToken                    As Long
-Private m_bFailed                   As Boolean
 
 '=========================================================================
 ' Functions

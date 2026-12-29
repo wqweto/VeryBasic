@@ -46,14 +46,15 @@ End Enum
 ' Constants and member variables
 '=========================================================================
 
+'--- names
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
 Private Const STR_OWNER                 As String = "_Owner"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_CONTROL_ARRAY         As String = "GetControlArray"
 Private Const STR_ADDRESS               As String = "VarPtr"
+'--- limits
 Private Const LNG_MAX_DEFAULTS          As Long = 5
 
-'--- the procedure that is compiled now, its name also stands for the result
 Public g_lProcSymbol                As Long
 Public g_lResultSymbol              As Long
 Public g_lMeSymbol                  As Long

@@ -11,14 +11,17 @@
 ' API
 '=========================================================================
 
+'--- windows
 Private Const GWL_USERDATA              As Long = -21
 Private Const HWND_MESSAGE              As Long = -3
 Private Const WM_APP                    As Long = &H8000&
+'--- text
 Private Const CP_UTF8                   As Long = 65001
+'--- processes
+Private Const WAIT_OBJECT_0             As Long = 0
 Private Const HANDLE_FLAG_INHERIT       As Long = 1
 Private Const STARTF_USESTDHANDLES      As Long = &H100
 Private Const CREATE_NO_WINDOW          As Long = &H8000000
-Private Const WAIT_OBJECT_0             As Long = 0
 
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
@@ -90,16 +93,18 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- names
 Private Const STR_CLASS                 As String = "VeryBasicService"
 Private Const STR_RUNNER                As String = "veb-x64.exe"
+Private Const LNG_MAX_PATH              As Long = 1024
+'--- pipe
+Private Const LNG_PIPE_SIZE             As Long = &H100000
 Private Const LNG_BUFFER                As Long = 65536
+Private Const LNG_LINE_FEED             As Long = 10
+'--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 20000
 Private Const LNG_QUIT_TIMEOUT          As Long = 1000
-Private Const LNG_PIPE_SIZE             As Long = &H100000
-Private Const LNG_MAX_PATH              As Long = 1024
-Private Const LNG_LINE_FEED             As Long = 10
 
-'--- the only one, for the window procedure
 Private m_oService                  As Service
 
 '=========================================================================
@@ -159,15 +164,16 @@ Public Class Service
     ' Constants and member variables
     '=========================================================================
 
-    Private m_hWnd                      As LongPtr
+    '--- process
+    Private m_hProcess                  As LongPtr
     Private m_hInput                    As LongPtr
     Private m_hOutput                   As LongPtr
-    Private m_hProcess                  As LongPtr
+    Private m_hWnd                      As LongPtr
+    '--- questions
     Private m_lNumber                   As Long
-    '--- tags of what was posted, by number
     Private m_cPosted                   As Collection
-    '--- lines that came while Ask was waiting for another one
     Private m_cWaiting                  As Collection
+    '--- input
     Private m_baBuffer()                As Byte
     Private m_lSize                     As Long
 

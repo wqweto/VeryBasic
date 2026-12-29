@@ -245,38 +245,40 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- files and settings
 Private Const LNG_MAX_PATH              As Long = 260
 Private Const INVALID_HANDLE            As Long = -1
 Private Const STR_SETTINGS              As String = "Software\VB and VBA Program Settings\"
-
+'--- input box
 Private Const LNG_EDIT_ID               As Long = 4900
 Private Const LNG_PROMPT_ID             As Long = 4901
 Private Const LNG_BUTTON_CLASS          As Long = &H80
 Private Const LNG_EDIT_CLASS            As Long = &H81
 Private Const LNG_STATIC_CLASS          As Long = &H82
 Private Const LNG_TWIPS_PER_PIXEL       As Long = 15
+'--- file attributes
 Private Const LNG_SET_ATTRIBUTES        As Long = FILE_ATTRIBUTE_READONLY Or FILE_ATTRIBUTE_HIDDEN Or FILE_ATTRIBUTE_SYSTEM Or FILE_ATTRIBUTE_ARCHIVE
 Private Const LNG_ALL_ATTRIBUTES        As Long = LNG_SET_ATTRIBUTES Or FILE_ATTRIBUTE_DIRECTORY
+
+'--- Dir
+Private m_hFind                     As LongPtr
+Private m_uFind                     As WIN32_FIND_DATA
+Private m_lAttributes               As Long
+'--- AppActivate
+Private m_sTitle                    As String
+Private m_lProcess                  As Long
+Private m_hFound                    As LongPtr
+Private m_bExact                    As Boolean
+'--- InputBox
+Private m_sPrompt                   As String
+Private m_sInput                    As String
+Private m_bInputDone                As Boolean
 
 Private Enum UcsShiftEnum
     ucsShtShift = 1
     ucsShtCtrl = 2
     ucsShtAlt = 4
 End Enum
-
-'--- the search of Dir that can continue
-Private m_hFind                     As LongPtr
-Private m_uFind                     As WIN32_FIND_DATA
-Private m_lAttributes               As Long
-'--- the window that AppActivate looks for
-Private m_sTitle                    As String
-Private m_lProcess                  As Long
-Private m_hFound                    As LongPtr
-Private m_bExact                    As Boolean
-'--- the open InputBox
-Private m_sPrompt                   As String
-Private m_sInput                    As String
-Private m_bInputDone                As Boolean
 
 '=========================================================================
 ' Functions

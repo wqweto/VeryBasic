@@ -68,6 +68,39 @@ Private Const STR_ARRAY_MEMBERS         As String = "Count Item LBound UBound"
 Private Const STR_COLLECTION_MEMBERS    As String = "Add Count Item Remove"
 Private Const LNG_MAX_BASES             As Long = 5
 
+'--- query
+Public g_eQuery                     As UcsQueryEnum
+Public g_lQueryName                 As Long
+'--- question
+Private m_sFile                     As String
+Private m_lLine                     As Long
+Private m_lColumn                   As Long
+Private m_bHasFile                  As Boolean
+'--- list of names
+Private m_aNames()                  As UcsNameItem
+Private m_lNames                    As Long
+Private m_aSeen()                   As Boolean
+Private m_bListed                   As Boolean
+Private m_bMembers                  As Boolean
+'--- meaning of names
+Private m_aKeys()                   As Long
+Private m_aParts()                  As UcsNamePart
+Private m_lParts                    As Long
+Private m_aNotes()                  As UcsNoteType
+Private m_lNotes                    As Long
+'--- procedure compiled again
+Private m_lTokens                   As Long
+Private m_lProgramNotes             As Long
+Private m_lFresh                    As Long
+Private m_lSkipped                  As Long
+'--- answer
+Private m_aPlaces()                 As UcsPlace
+Private m_lPlaces                   As Long
+Private m_aCases()                  As UcsCaseType
+Private m_lCases                    As Long
+Private m_sText                     As String
+Private m_sLibraryText              As String
+
 '--- a part of the name of an event handler, which is the name of a variable or of an event
 Private Type UcsNamePart
     Token               As Long
@@ -82,40 +115,10 @@ Private Type UcsNoteType
     Text                As String
 End Type
 
-Public g_eQuery                     As UcsQueryEnum
-Public g_lQueryName                 As Long
-
-Private m_sFile                     As String
-Private m_lLine                     As Long
-Private m_lColumn                   As Long
-Private m_bHasFile                  As Boolean
-Private m_bListed                   As Boolean
-Private m_bMembers                  As Boolean
-Private m_aSeen()                   As Boolean
-Private m_aNames()                  As UcsNameItem
-Private m_lNames                    As Long
-'--- for each token the node of the declaration it stands for, or a symbol without a declaration as a negative number
-Private m_aKeys()                   As Long
-Private m_aParts()                  As UcsNamePart
-Private m_lParts                    As Long
-'--- the tokens of the program itself. After them are those of a procedure that is compiled again, which is a file of its
-'--- own for a moment, with the number m_lFresh and fewer lines
-Private m_lTokens                   As Long
-Private m_lFresh                    As Long
-Private m_lSkipped                  As Long
-Private m_aNotes()                  As UcsNoteType
-Private m_lNotes                    As Long
-Private m_lProgramNotes             As Long
-Private m_aPlaces()                 As UcsPlace
-Private m_lPlaces                   As Long
-Private m_aCases()                  As UcsCaseType
-Private m_lCases                    As Long
-Private m_sText                     As String
-Private m_sLibraryText              As String
-
 '=========================================================================
 ' Functions
 '=========================================================================
+
 '--- classes, procedures, types and enums in the order of the text
 Public Sub ListOutline(sText As String, aItems() As UcsOutlineItem, lCount As Long)
     Dim uTree           As UcsSyntaxTree

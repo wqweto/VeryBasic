@@ -119,15 +119,91 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const LNG_ROLE_BYREF            As Long = -1
+'--- process and pipe
 Private Const LNG_START_TIMEOUT         As Long = 15000
 Private Const LNG_END_TIMEOUT           As Long = 1000
+Private Const LNG_MAX_SPINS             As Long = 100
 Private Const LNG_PIPE_BUFFER           As Long = 65536
 Private Const LNG_MAPPING_SIZE          As Long = 4096
 Private Const LNG_PATH_SIZE             As Long = 1024
-Private Const LNG_MAX_SPINS             As Long = 100
-Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+'--- expressions
+Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const STR_IMMEDIATE             As String = "[Immediate]"
+Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+
+'--- files
+Private m_aFiles()                  As UcsFileType
+Private m_lFiles                    As Long
+Private m_lEdited                   As Long
+Private m_aUnsaved()                As UcsUnsavedType
+Private m_lUnsaved                  As Long
+Private m_uDiags                    As UcsDiagnostics
+Private m_sResourceFile             As String
+'--- program
+Private m_aTypes()                  As UcsTypeInfo
+Private m_aTypeStates()             As UcsTypeStateType
+Private m_lTypes                    As Long
+Private m_aVersions()               As UcsVersionType
+Private m_lVersions                 As Long
+Private m_aRoutines()               As UcsRoutineType
+Private m_lRoutines                 As Long
+Private m_aGlobals()                As UcsGlobalType
+Private m_lGlobals                  As Long
+'--- breakpoints and watches
+Private m_aBreaks()                 As UcsBreakType
+Private m_lBreaks                   As Long
+Private m_aWatches()                As UcsWatchType
+Private m_lWatches                  As Long
+Private m_aChanges()                As UcsChangeType
+Private m_lChanges                  As Long
+Private m_lLastId                   As Long
+'--- ignored errors
+Private m_bIgnoreAll                As Boolean
+Private m_aIgnored()                As Long
+Private m_lIgnored                  As Long
+'--- expressions
+Private m_aEvaluateIndex()          As Long
+Private m_lLevels                   As Long
+Private m_lLevel                    As Long
+Private m_uAnswer                   As UcsMessage
+Private m_bEvaluated                As Boolean
+Private m_bWasCompiled              As Boolean
+'--- kept program
+Private m_oStart                    As cCompiler
+Private m_oCompiler                 As cCompiler
+Private m_uKept                     As UcsProgram
+Private m_uMaps                     As UcsMapsType
+Private m_bMapped                   As Boolean
+Private m_bEdited                   As Boolean
+'--- edits
+Private m_uPatch                    As UcsPatchType
+Private m_uMethods                  As UcsMessage
+Private m_lMethods                  As Long
+Private m_cNotes                    As Collection
+'--- state
+Private m_eState                    As UcsSessionStateEnum
+Private m_eReason                   As UcsStopEnum
+Private m_eError                    As UcsErrorEnum
+Private m_sErrorText                As String
+Private m_bHasHandler               As Boolean
+Private m_lExitCode                 As Long
+Private m_bWasEnded                 As Boolean
+Private m_aFrames()                 As UcsFrameType
+Private m_lFrames                   As Long
+Private m_lFrameTotal               As Long
+'--- process and pipe
+Private m_hProcess                  As LongPtr
+Private m_hJob                      As LongPtr
+Private m_hPipe                     As LongPtr
+Private m_hMapping                  As LongPtr
+Private m_lpView                    As LongPtr
+Private m_eAnswer                   As UcsMessageEnum
+'--- console
+Private m_bInline                   As Boolean
+Private m_bWindowed                 As Boolean
+Private m_bPausesByKey              As Boolean
+Private m_bEchoPrinted              As Boolean
+Private m_sPrinted                  As String
 
 '--- one compiled form of a procedure. Lines says where its statements are in the current text, negative with
 '--- the line before it for a deleted one. TextLines says where they were in UcsRoutineType.Text
@@ -254,75 +330,6 @@ Private Type UcsPatchType
     Broken              As UcsMessage
     BrokenCount         As Long
 End Type
-
-Private m_aFiles()                  As UcsFileType
-Private m_lFiles                    As Long
-Private m_lEdited                   As Long
-Private m_aUnsaved()                As UcsUnsavedType
-Private m_lUnsaved                  As Long
-Private m_aTypes()                  As UcsTypeInfo
-Private m_aTypeStates()             As UcsTypeStateType
-Private m_lTypes                    As Long
-Private m_uDiags                    As UcsDiagnostics
-Private m_aVersions()               As UcsVersionType
-Private m_lVersions                 As Long
-Private m_aRoutines()               As UcsRoutineType
-Private m_lRoutines                 As Long
-Private m_aGlobals()                As UcsGlobalType
-Private m_lGlobals                  As Long
-Private m_aBreaks()                 As UcsBreakType
-Private m_lBreaks                   As Long
-Private m_aWatches()                As UcsWatchType
-Private m_lWatches                  As Long
-Private m_aChanges()                As UcsChangeType
-Private m_lChanges                  As Long
-Private m_lLastId                   As Long
-Private m_bIgnoreAll                As Boolean
-Private m_aIgnored()                As Long
-Private m_lIgnored                  As Long
-Private m_bHasHandler               As Boolean
-'--- the numbers for the code of Evaluate. One that has stopped inside keeps its number while others run
-Private m_aEvaluateIndex()          As Long
-Private m_lLevels                   As Long
-Private m_lLevel                    As Long
-Private m_eAnswer                   As UcsMessageEnum
-Private m_uAnswer                   As UcsMessage
-Private m_bEvaluated                As Boolean
-Private m_bWasCompiled              As Boolean
-'--- keeps the program that was compiled last, so that an expression does not need all of it again. The numbers of what
-'--- expressions add to it are mapped too
-Private m_oCompiler                 As cCompiler
-Private m_uKept                     As UcsProgram
-Private m_uMaps                     As UcsMapsType
-Private m_bMapped                   As Boolean
-'--- procedures have changed since the program was compiled, and only their code was replaced
-Private m_bEdited                   As Boolean
-'--- a program that is compiled already, for the start
-Private m_oStart                    As cCompiler
-Private m_uPatch                    As UcsPatchType
-Private m_uMethods                  As UcsMessage
-Private m_lMethods                  As Long
-Private m_eState                    As UcsSessionStateEnum
-Private m_eReason                   As UcsStopEnum
-Private m_eError                    As UcsErrorEnum
-Private m_sErrorText                As String
-Private m_lExitCode                 As Long
-Private m_aFrames()                 As UcsFrameType
-Private m_lFrames                   As Long
-Private m_lFrameTotal               As Long
-Private m_hPipe                     As LongPtr
-Private m_hMapping                  As LongPtr
-Private m_lpView                    As LongPtr
-Private m_hJob                      As LongPtr
-Private m_hProcess                  As LongPtr
-Private m_bInline                   As Boolean
-Private m_bWindowed                 As Boolean
-Private m_sResourceFile             As String
-Private m_bEchoPrinted              As Boolean
-Private m_bPausesByKey              As Boolean
-Private m_bWasEnded                 As Boolean
-Private m_sPrinted                  As String
-Private m_cNotes                    As Collection
 
 '=========================================================================
 ' Properties
@@ -3202,7 +3209,6 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
     Next
     pvIsSameCode = True
 End Function
-
 
 '--- statements
 

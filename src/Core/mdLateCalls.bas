@@ -133,7 +133,6 @@ Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08
 Private Const STR_METHOD_FAILED         As String = "Method '%1' of object '%2' failed"
 
 Public g_aLateCalls()               As UcsLateCallType
-
 Private m_lLateCalls                As Long
 Private m_lpCollection              As LongPtr
 Private m_aNextTypes(0 To 2)        As Integer

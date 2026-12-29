@@ -79,21 +79,21 @@ Private Const LNG_VALUE_DATA            As Long = 2
 #End If
 Private Const LNG_VALUE_SIZE            As Long = 4
 Private Const LNG_PAGE_SIZE             As Long = 4096
-'--- entry points in a page of code, and the size of each one and of its data
 Private Const LNG_PAGE_ENTRIES          As Long = 128
 #If Win64 Then
 Private Const LNG_RESERVED_PAGES        As Long = 65536
 Private Const LNG_UNWIND_TABLE          As Long = 3072
 #End If
+'--- bindings
 Private Const LNG_SIMPLE_ARGUMENTS      As Long = 16
 Public Const LNG_FIRST_BINDING          As Long = &H40000000
 Private Const LNG_WAITING_BINDINGS      As Long = 1024
 Public Const LNG_ENTRY_SIZE             As Long = 16
+'--- common code
 Public Const LNG_COMMON_SIZE64          As Long = 116
 Public Const STR_COMMON_UNWIND64        As String = "0118010018A20000"
-'--- places in the header of the data for callbacks: the thread of the program, the function that they reach, calls
-'--- from other threads. The rest are only for linked code: its address, the number of functions and of callbacks,
-'--- for a DLL whether it has started, the start of compiled code, and for a DLL the four functions that Windows calls
+Private Const STR_PAD                   As String = "00000000"
+'--- header of callbacks
 Public Const LNG_NATIVE_THREAD          As Long = 0
 Public Const LNG_NATIVE_ENTRY           As Long = 1
 Public Const LNG_NATIVE_REFUSED         As Long = 2
@@ -105,7 +105,32 @@ Public Const LNG_NATIVE_START           As Long = 7
 Public Const LNG_NATIVE_HANDLERS        As Long = 8
 Public Const LNG_NATIVE_BINDINGS        As Long = 12
 Public Const LNG_NATIVE_HEADER          As Long = 13
-Private Const STR_PAD                   As String = "00000000"
+
+'--- functions
+Private m_aNatives()                As UcsNativeType
+Private m_lNatives                  As Long
+Private m_aSimpleKinds(0 To LNG_SIMPLE_ARGUMENTS) As Integer
+Private m_lpSimpleKinds             As LongPtr
+'--- callbacks
+Public g_eCallbackError             As UcsErrorEnum
+Private m_aCallbacks()              As Long
+Private m_lCallbacks                As Long
+Private m_aBindings()               As UcsBindingType
+Private m_lBindings                 As Long
+'--- waiting calls
+Private m_lFirstWaiting             As Long
+Private m_lLastWaiting              As Long
+Private m_lWaiting                  As Long
+#If STUB = 0 Then
+Private m_aMethodEntries(0 To LNG_MAX_METHODS - 1) As Long
+#End If
+Private m_cBoundObjects             As Collection
+Private m_cPages                    As Collection
+Private m_lpEntry                   As LongPtr
+Private m_lNative                   As LongPtr
+#If STUB And OWN = 0 Then
+Private m_pCompiled                 As cCompiled
+#End If
 
 '--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
 Private Type UcsNativeType
@@ -130,32 +155,6 @@ Private Type UcsBindingType
     Entry               As Long
     NextBinding         As Long
 End Type
-
-Public g_eCallbackError             As UcsErrorEnum
-
-Private m_aNatives()                As UcsNativeType
-Private m_lNatives                  As Long
-Private m_aSimpleKinds(0 To LNG_SIMPLE_ARGUMENTS) As Integer
-Private m_lpSimpleKinds             As LongPtr
-'--- callbacks. A page of code has LNG_PAGE_ENTRIES entry points, their data is in a page after it. In a built file
-'--- both are sections of the file
-Private m_aCallbacks()              As Long
-Private m_lCallbacks                As Long
-Private m_aBindings()               As UcsBindingType
-Private m_lBindings                 As Long
-Private m_lFirstWaiting             As Long
-Private m_lLastWaiting              As Long
-Private m_lWaiting                  As Long
-#If STUB = 0 Then
-Private m_aMethodEntries(0 To LNG_MAX_METHODS - 1) As Long
-#End If
-Private m_cBoundObjects             As Collection
-Private m_cPages                    As Collection
-Private m_lpEntry                   As LongPtr
-Private m_lNative                   As LongPtr
-#If STUB And OWN = 0 Then
-Private m_pCompiled                 As cCompiled
-#End If
 
 '=========================================================================
 ' Functions
@@ -618,6 +617,7 @@ Public Function FindLibraryFunction(sLibrary As String, sName As String) As Long
     End If
 End Function
 
+'--- a function that the linker has put in the file has a number for a name
 Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
     Dim hModule         As LongPtr
 
@@ -983,6 +983,8 @@ Public Sub SetMethodSize(ByVal lSlot As Long, ByVal lArgSize As Long, ByVal bRea
     pvFillEntry pvGetMethodEntry(lSlot), -1 - lSlot, lArgSize, bReal
 End Sub
 
+'--- all callbacks need the thread, the entry and the count of refused calls from other threads. The rest is only for linked
+'--- code. Whether it has started and the handlers, which are four functions that Windows calls, are only for a DLL
 Private Sub pvInitHeader()
     g_uMem.Longs(m_lNative + LNG_NATIVE_THREAD * LNG_PLACE) = GetCurrentThreadId()
     g_uMem.Pointers(m_lNative + LNG_NATIVE_ENTRY * LNG_PLACE) = m_lpEntry

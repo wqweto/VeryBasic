@@ -14,6 +14,36 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+'--- delayed arguments
+Private Const LNG_DELAYED_VALUE         As Long = 0
+Private Const LNG_DELAYED_PARAM         As Long = 1
+Private Const LNG_DELAYED_VARIANT       As Long = 2
+Private Const LNG_DELAYED_REFERENCE     As Long = 3
+'--- operands of PushSpecial
+Private Const LNG_SPECIAL_MISSING       As Long = 2
+'--- lines
+Private Const LNG_NO_LINE               As Long = -1
+
+'--- procedure
+Public g_uProc                      As UcsProcedure
+Public g_bDebug                     As Boolean
+Public g_bTesting                   As Boolean
+Private m_lStack                    As Long
+Private m_lPendingLine              As Long
+Private m_bLocksArrays              As Boolean
+'--- jumps
+Private m_aLabels()                 As Long
+Private m_lLabels                   As Long
+Private m_aFixups()                 As UcsFixupType
+Private m_lFixups                   As Long
+'--- calls
+Private m_aCopies()                 As UcsCopyType
+Private m_lCopies                   As Long
+Private m_aDelayed()                As UcsDelayedType
+Private m_lDelayed                  As Long
+Private m_aTemps()                  As Long
+Private m_lTemps                    As Long
+
 Private Type UcsFixupType
     Position            As Long
     Label               As Long
@@ -35,33 +65,6 @@ Private Type UcsDelayedType
     Param               As Long
     Position            As Long
 End Type
-
-'--- how a delayed argument is passed
-Private Const LNG_DELAYED_VALUE         As Long = 0
-Private Const LNG_DELAYED_PARAM         As Long = 1
-Private Const LNG_DELAYED_VARIANT       As Long = 2
-Private Const LNG_DELAYED_REFERENCE     As Long = 3
-'--- operands of PushSpecial
-Private Const LNG_SPECIAL_MISSING       As Long = 2
-
-Public g_uProc                      As UcsProcedure
-Public g_bDebug                     As Boolean
-Public g_bTesting                   As Boolean
-Private m_lStack                    As Long
-Private m_aLabels()                 As Long
-Private m_lLabels                   As Long
-Private m_aFixups()                 As UcsFixupType
-Private m_lFixups                   As Long
-Private m_lPendingLine              As Long
-Private m_aCopies()                 As UcsCopyType
-Private m_lCopies                   As Long
-Private m_aDelayed()                As UcsDelayedType
-Private m_lDelayed                  As Long
-Private m_aTemps()                  As Long
-Private m_lTemps                    As Long
-Private m_bLocksArrays              As Boolean
-
-Private Const LNG_NO_LINE               As Long = -1
 
 '=========================================================================
 ' Functions
@@ -632,7 +635,6 @@ Private Function pvAddConstant(vValue As Variant) As Long
     pvAddConstant = g_uProc.ConstantCount
     g_uProc.ConstantCount = g_uProc.ConstantCount + 1
 End Function
-
 
 '--- variables, fields and elements
 

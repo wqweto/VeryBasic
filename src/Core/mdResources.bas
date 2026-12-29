@@ -24,20 +24,24 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+'--- names and languages
 Private Const STR_DEFAULT_ICON          As String = "VEB"
 Private Const STR_MANIFEST_NAMESPACE    As String = "urn:schemas-microsoft-com:asm.v1"
 Private Const LNG_LANGUAGE              As Long = 1033
+'--- entries
 Private Const LNG_NAMED_FLAG            As Long = &H80000000
+Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
 Private Const LNG_MEMORY_FLAGS          As Long = &H1030
 Private Const LNG_EMPTY_HEADER          As Long = 32
-Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
 Private Const LNG_DIRECTORY_SIZE        As Long = 16
 Private Const LNG_DIRECTORY_ENTRY       As Long = 8
 Private Const LNG_DATA_ENTRY            As Long = 16
+'--- icons
 Private Const LNG_DIB_HEADER            As Long = 40
 Private Const LNG_DIB_PLANES            As Long = 12
 Private Const LNG_PIXEL_BITS            As Long = 32
 Private Const LNG_FULL_SIZE             As Long = 256
+'--- version
 Private Const LNG_VERSION_SIGNATURE     As Long = &HFEEF04BD
 Private Const LNG_VERSION_STRUCTURE     As Long = &H10000
 Private Const LNG_VERSION_SIZE          As Long = 52
@@ -46,6 +50,10 @@ Private Const LNG_VERSION_NT_WINDOWS    As Long = &H40004
 Private Const LNG_VERSION_PROGRAM       As Long = 1
 Private Const LNG_VERSION_LIBRARY       As Long = 2
 Private Const LNG_VERSION_TRANSLATION   As Long = &H4B00409
+
+Private m_aItems()                  As UcsResource
+Private m_lItems                    As Long
+Private m_uOutput                   As UcsMessage
 
 Private Enum UcsIconGroupEnum
     ucsIgrKind = 2
@@ -57,10 +65,6 @@ Private Enum UcsIconGroupEnum
     ucsIgrFileEntry = 16
     ucsIgrEntry = 14
 End Enum
-
-Private m_aItems()                  As UcsResource
-Private m_lItems                    As Long
-Private m_uOutput                   As UcsMessage
 
 '=========================================================================
 ' Functions

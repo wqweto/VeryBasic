@@ -26,7 +26,6 @@ Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_EXCEPTION              As Long = &H80020009
 Private Const DISP_E_UNKNOWNNAME            As Long = &H80020006
-
 '--- for CoCreateInstance
 Private Const CLSCTX_SERVER                 As Long = 5
 '--- for HeapWalk
@@ -64,21 +63,39 @@ Public Const LNG_OBJECT_HEADER          As Long = 32
 #Else
 Public Const LNG_OBJECT_HEADER          As Long = 24
 #End If
+'--- objects
 Private Const LNG_EXTENSION_HEADER      As Long = 8
+Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
 Private Const LNG_TERMINATED            As Long = 1
-'--- see pvGetIDsOfNames
+Private Const LNG_BOUND                 As Long = 2
+'--- numbers of names
 Private Const LNG_LEVEL_ID              As Long = &H1000000
 Private Const LNG_EXTERNAL_ID           As Long = &H40000000
 Private Const LNG_GROW_IDS              As Long = 32
+'--- interfaces
 Public Const LNG_DEFAULT_METHODS        As Long = 226
-'--- the interfaces of forms and user controls in VB6, with the places in their tables and the sizes that are not 8
+Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
+'--- VB6 forms
 Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
 Private Const STR_FORM_SIZES            As String = " 168=4 169=56 170=4 171=20 172=36 173=4 174=4 175=72 176=36 177=4 178=28 179=128 180=16 181=20 182=72 183=44 184=44 185=12 186=12 187=4 188=4 189=4 "
 Private Const STR_CONTROL_SIZES         As String = " 174=12 175=12 206=4 208=4 213=72 214=36 215=4 216=28 217=128 218=16 219=20 220=72 221=44 222=44 223=12 224=12 226=4 227=4 228=20 229=12 230=12 231=44 232=20 "
-Private Const LNG_BOUND                 As Long = 2
-Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
-Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
-Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
+
+'--- methods
+Private m_aMethods()                As LongPtr
+Private m_lpMethods                 As LongPtr
+Private m_hHeap                     As LongPtr
+'--- objects to release
+Public g_lPending                   As Long
+Public g_lPendingFloor              As Long
+Private m_aPending()                As LongPtr
+Private m_lSorted                   As Long
+'--- interfaces
+Private m_sInterface                As String
+Private m_aInterface(0 To 3)        As Long
+Private m_aExternalIds()            As Long
+Private m_lExternalIds              As Long
+Private m_bHasDefaults              As Boolean
 
 Private Enum UcsObjectPartEnum
 #If Win64 Then
@@ -109,22 +126,6 @@ Private Enum UcsExceptionPartEnum
     ucsExiResult = 7
 #End If
 End Enum
-
-Private m_aMethods()                As LongPtr
-Private m_lpMethods                 As LongPtr
-Private m_hHeap                     As LongPtr
-'--- objects without references, that wait for the end of the instruction. The first ones, up to the floor, wait
-'--- for the end of the Class_Terminate that runs
-Public g_lPending                   As Long
-Public g_lPendingFloor              As Long
-
-Private m_aPending()                As LongPtr
-Private m_lSorted                   As Long
-Private m_sInterface                As String
-Private m_aInterface(0 To 3)        As Long
-Private m_bHasDefaults              As Boolean
-Private m_aExternalIds()            As Long
-Private m_lExternalIds              As Long
 
 '=========================================================================
 ' Functions
@@ -168,7 +169,8 @@ Public Sub AddDefaultMethods()
     End If
 End Sub
 
-'--- what such a method removes from the stack on x86. Most have the object and one argument
+'--- what such a method removes from the stack on x86. Most have the object and one argument, for the others the size is after
+'--- the place in the table
 Public Function GetDefaultMethodSize(ByVal lpObject As LongPtr, ByVal lSlot As Long) As Long
     Dim sSizes          As String
     Dim lPos            As Long

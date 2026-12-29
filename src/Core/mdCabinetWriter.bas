@@ -62,15 +62,15 @@ Private Const LNG_MAX_SIZE              As Long = &H7FFFFFFF
 Private Const LNG_CABINET               As Long = 1
 Private Const LNG_INPUT                 As Long = 2
 
+Private m_aFiles()                  As UcsMemoryFileType
+Private m_lFiles                    As Long
+
 '--- a file has a letter for a name, that of its number
 Private Type UcsMemoryFileType
     Data()              As Byte
     Size                As Long
     Place               As Long
 End Type
-
-Private m_aFiles()                  As UcsMemoryFileType
-Private m_lFiles                    As Long
 #Else
 Private Const STR_TOOL                  As String = "makecab.exe"
 Private Const STR_ARGUMENTS             As String = "/D CompressionType=MSZIP ""%1"" ""%2"""

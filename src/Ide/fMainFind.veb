@@ -53,7 +53,6 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
-    '--- Enter searches in all files
     Private m_bFindAll                  As Boolean
 
     '=========================================================================

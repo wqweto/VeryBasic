@@ -138,6 +138,7 @@ Public Enum PrinterOrientationConstants
     cdlPortrait = 1
     cdlLandscape = 2
 End Enum
+
 '=========================================================================
 ' API
 '=========================================================================
@@ -261,7 +262,6 @@ End Type
 Private Const LNG_LAST_ERROR            As Long = 32767
 Private Const LNG_MIN_FILE_SIZE         As Long = 260
 Private Const LNG_TWIPS_PER_POINT       As Long = 20
-'--- a place in DEVMODE
 Private Const LNG_MODE_ORIENTATION      As Long = 76
 
 Private Enum UcsDialogActionEnum
@@ -283,8 +283,7 @@ Public Class CommonDialog
     ' Constants and member variables
     '=========================================================================
 
-    '--- places in PRINTDLG, which has no gaps
-    Private Const LNG_PRINT_SIZE        As Long = 66
+    '--- places in PRINTDLG
     Private Const LNG_PRINT_OWNER       As Long = 4
     Private Const LNG_PRINT_MODE        As Long = 8
     Private Const LNG_PRINT_NAMES       As Long = 12
@@ -295,27 +294,33 @@ Public Class CommonDialog
     Private Const LNG_PRINT_MIN         As Long = 28
     Private Const LNG_PRINT_MAX         As Long = 30
     Private Const LNG_PRINT_COPIES      As Long = 32
+    Private Const LNG_PRINT_SIZE        As Long = 66
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- all dialogs
+    Private m_sDialogTitle              As String
+    Private m_lFlags                    As Long
+    Private m_bCancelError              As Boolean
+    '--- files
     Private m_sFileName                 As String
     Private m_sFileTitle                As String
-    Private m_sDialogTitle              As String
     Private m_sFilter                   As String
     Private m_nFilterIndex              As Integer
     Private m_sDefaultExt               As String
     Private m_sInitDir                  As String
     Private m_nMaxFileSize              As Integer
-    Private m_lFlags                    As Long
-    Private m_bCancelError              As Boolean
+    '--- color
     Private m_clrColor                  As Long
     Private m_aCustom(0 To 15)          As Long
+    '--- font
     Private m_sFontName                 As String
     Private m_sngFontSize               As Single
     Private m_bFontBold                 As Boolean
     Private m_bFontItalic               As Boolean
     Private m_bFontUnderline            As Boolean
     Private m_bFontStrikeThru           As Boolean
+    '--- printer
     Private m_nMin                      As Integer
     Private m_nMax                      As Integer
     Private m_nFromPage                 As Integer
@@ -324,6 +329,7 @@ Public Class CommonDialog
     Private m_eOrientation              As PrinterOrientationConstants
     Private m_bPrinterDefault           As Boolean
     Private m_hDC                       As LongPtr
+    '--- help
     Private m_sHelpFile                 As String
     Private m_nHelpCommand              As Integer
     Private m_lHelpContext              As Long

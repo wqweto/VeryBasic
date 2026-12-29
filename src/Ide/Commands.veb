@@ -22,7 +22,7 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- top menus without a dot, items as .caption|keys|name. An * is before keys that the editor handles itself
+'--- menus and keys
 Private Const STR_COMMANDS          As String = _
     "&File" & vbLf & _
     ".&New|Ctrl+N|new" & vbLf & _
@@ -117,7 +117,6 @@ Private Const STR_COMMANDS          As String = _
     ".Break on Unhan&dled Errors||breakunhandled" & vbLf & _
     "&Help" & vbLf & _
     ".&About VeryBasic||about" & vbLf
-'--- the menu of the explorer
 Private Const STR_EXPLORER          As String = _
     "Explorer" & vbLf & _
     ".&Open|*Enter|exopen" & vbLf & _
@@ -133,7 +132,6 @@ Private Const STR_EXPLORER          As String = _
     ".&Delete|*Del|exdelete" & vbLf & _
     ".-" & vbLf & _
     ".R&efresh||exrefresh"
-'--- other keys for the same, as in Visual Studio
 Private Const STR_MORE_KEYS         As String = "F11=into F10=over Shift+F11=out Ctrl+F10=runto Ctrl+Shift+F10=next Ctrl+Pause=break Ctrl+Cancel=break Ctrl+J=names F12=definition Ctrl+Shift+E=files"
 
 Private m_aMenus()                  As String
@@ -145,6 +143,7 @@ Private m_cKeys                     As Collection
 ' Functions
 '=========================================================================
 
+'--- top menus are without a dot, items are .caption|keys|name. An * is before keys that the editor handles itself
 Public Sub LoadCommands(aMenus() As String, aCommands() As UcsCommand)
     Dim vElem           As Variant
     Dim aParts()        As String

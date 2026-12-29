@@ -43,11 +43,8 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
-    '--- without \ at the end, empty if only files are open
     Private m_sFolder                   As String
-    '--- files of the program that the compiler has found
     Private m_cProgram                  As Collection
-    '--- the user has chosen the start file, so opening others does not change it
     Private m_bChosenStart              As Boolean
 
     '=========================================================================

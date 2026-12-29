@@ -31,7 +31,6 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Private Const STR_CLASSES               As String = "Software\Classes\"
-'--- the proxy of Windows that reads type libraries
 Private Const STR_PROXY                 As String = "{00020424-0000-0000-C000-000000000046}"
 Private Const STR_VERSION               As String = "1.0"
 Private Const STR_USER                  As String = "user"

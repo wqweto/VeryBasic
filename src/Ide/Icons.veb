@@ -43,7 +43,6 @@ Private Const LNG_MIDDLE_SIZE           As Long = 24
 Private Const LNG_LARGE_SIZE            As Long = 32
 Private Const LNG_HUGE_SIZE             As Long = 48
 
-'--- handles by name, they stay until the end of the IDE
 Private m_cIcons                    As Collection
 
 '=========================================================================

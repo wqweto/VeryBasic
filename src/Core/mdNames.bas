@@ -110,15 +110,15 @@ Private Const STR_KEYWORDS              As String = "AddressOf And As Boolean By
                                                     "Until Variant Wend While With WithEvents Xor"
 Private Const LNG_BUCKETS               As Long = 4096
 
+Private m_aNames()                  As UcsNameType
+Private m_lCount                    As Long
+Private m_aBuckets()                As Long
+
 Private Type UcsNameType
     Text                As String
     Key                 As String
     NextName            As Long
 End Type
-
-Private m_aNames()                  As UcsNameType
-Private m_lCount                    As Long
-Private m_aBuckets()                As Long
 
 '=========================================================================
 ' Functions

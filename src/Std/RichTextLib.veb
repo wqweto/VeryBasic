@@ -118,6 +118,7 @@ Public Enum DisplayTypeConstants
     rtfDisplayContent = 0
     rtfDisplayIcon = 1
 End Enum
+
 '=========================================================================
 ' API
 '=========================================================================
@@ -292,13 +293,16 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- control
 Private Const STR_MODULE                As String = "riched32.dll"
 Private Const STR_CLASS                 As String = "RICHEDIT"
 Private Const STR_RTF                   As String = "{\rtf"
-Private Const LNG_NO_LIMIT              As Long = &H7FFFFFFF
+'--- units
 Private Const LNG_TWIPS_PER_INCH        As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
 Private Const LNG_TWIPS_PER_POINT       As Long = 20
+'--- text
+Private Const LNG_NO_LIMIT              As Long = &H7FFFFFFF
 Private Const LNG_BLOCK_SIZE            As Long = 65536
 Private Const LNG_LAST_TAB              As Long = 31
 
@@ -325,19 +329,20 @@ Public Class RichTextBox
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
-    '--- the text from the designer
+    '--- text
     Private m_sText                     As String
     Private m_sFileName                 As String
-    Private m_bHideSelection            As Boolean
+    Private m_lMaxLength                As Long
     Private m_bLocked                   As Boolean
+    '--- look
+    Private m_bHideSelection            As Boolean
     Private m_bMultiLine                As Boolean
+    Private m_eScrollBars               As ScrollBarsConstants
     Private m_bDisableNoScroll          As Boolean
     Private m_bAutoVerbMenu             As Boolean
-    Private m_eScrollBars               As ScrollBarsConstants
-    Private m_lMaxLength                As Long
-    '--- in twips
     Private m_lRightMargin              As Long
     Private m_lBulletIndent             As Long
+    '--- stream
     Private m_baStream()                As Byte
     Private m_lStreamSize               As Long
     Private m_lStreamPos                As Long

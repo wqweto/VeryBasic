@@ -55,26 +55,38 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
-'--- the same as vbFileAttr
+'--- modes
 Public Const LNG_MODE_INPUT             As Long = 1
 Public Const LNG_MODE_OUTPUT            As Long = 2
 Public Const LNG_MODE_RANDOM            As Long = 4
 Public Const LNG_MODE_APPEND            As Long = 8
 Public Const LNG_MODE_BINARY            As Long = 32
-'--- of Access and Lock
+'--- access and locks
 Public Const LNG_ACCESS_READ            As Long = 1
 Public Const LNG_ACCESS_WRITE           As Long = 2
+Private Const LNG_WHOLE_FILE            As Long = &H7FFFFFFF
+'--- file numbers
 Private Const LNG_MAX_FILES             As Long = 512
 Private Const LNG_FIRST_HIGH            As Long = 256
+Public Const LNG_FILE_OMITTED           As Long = &H80000000
+'--- records and buffers
 Private Const LNG_DEFAULT_RECORD        As Long = 128
 Private Const LNG_MAX_RECORD            As Long = 32767
 Private Const LNG_BUFFER_SIZE           As Long = 4096
+'--- text
 Private Const LNG_END_OF_TEXT           As Long = 26
-Private Const LNG_WHOLE_FILE            As Long = &H7FFFFFFF
 Private Const LNG_ENGLISH               As Long = &H409
 Private Const STR_NUMBER_START          As String = "0123456789+-.&"
-'--- an argument that is left out
-Public Const LNG_FILE_OMITTED           As Long = &H80000000
+
+'--- files
+Private m_aFiles()                  As UcsFileType
+Private m_lFiles                    As Long
+Private m_lInputFile                As Long
+'--- Get and Put
+Private m_baData()                  As Byte
+Private m_lCapacity                 As Long
+Private m_lData                     As Long
+Private m_lTaken                    As Long
 
 Private Enum UcsInputKindEnum
     ucsInpNumber
@@ -95,15 +107,6 @@ Private Type UcsFileType
     BufferStart         As Long
     BufferSize          As Long
 End Type
-
-Private m_aFiles()                  As UcsFileType
-Private m_lFiles                    As Long
-'--- the bytes of one Get or Put
-Private m_baData()                  As Byte
-Private m_lCapacity                 As Long
-Private m_lData                     As Long
-Private m_lTaken                    As Long
-Private m_lInputFile                As Long
 
 '=========================================================================
 ' Functions

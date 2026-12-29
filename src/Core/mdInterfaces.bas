@@ -44,6 +44,18 @@ Private Const LNG_VIEW_SIZE             As Long = 32
 Private Const STR_IID_IERRORINFO        As String = "{1CF2B120-547D-101B-8E65-08002B2BD119}"
 Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
 
+'--- tables of methods
+Private m_aDirect(0 To IDX_RELEASE + LNG_MAX_METHODS) As LongPtr
+Private m_lpDirect                  As LongPtr
+Private m_aDispatch(0 To IDX_INVOKE + LNG_MAX_METHODS) As LongPtr
+Private m_lpDispatch                As LongPtr
+Private m_lEntries                  As Long
+Private m_aSupport(0 To IDX_SUPPORTS_ERROR_INFO) As LongPtr
+Private m_lpSupport                 As LongPtr
+'--- views
+Private m_aLinks()                  As UcsLinkType
+Private m_lLinks                    As Long
+
 Private Enum UcsViewPartEnum
 #If Win64 Then
     ucsVwpObject = 2
@@ -63,18 +75,6 @@ Private Type UcsLinkType
     Serial              As Long
     Methods()           As Long
 End Type
-
-'--- the methods after those of IUnknown or IDispatch have the same addresses in all tables, the view tells which
-'--- method is called
-Private m_aDirect(0 To IDX_RELEASE + LNG_MAX_METHODS) As LongPtr
-Private m_aDispatch(0 To IDX_INVOKE + LNG_MAX_METHODS) As LongPtr
-Private m_lpDirect                  As LongPtr
-Private m_lpDispatch                As LongPtr
-Private m_lEntries                  As Long
-Private m_aLinks()                  As UcsLinkType
-Private m_lLinks                    As Long
-Private m_aSupport(0 To IDX_SUPPORTS_ERROR_INFO) As LongPtr
-Private m_lpSupport                 As LongPtr
 
 '=========================================================================
 ' Functions

@@ -14,9 +14,11 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+'--- program
 Private Const STR_FILE                  As String = "repl.veb"
 Private Const STR_START_TEXT            As String = "Sub Main()" & vbCrLf & "End Sub" & vbCrLf
 Private Const LNG_START_LINES           As Long = 2
+'--- console
 Private Const STR_BANNER                As String = "VeryBasic, help shows what can be entered" & vbCrLf
 Private Const STR_HELP                  As String = "? <expression>  Prints a value" & vbCrLf & _
                                                     "<statement>     Runs it, such as x = 5 or Beep. For, If and other blocks can" & vbCrLf & _
@@ -29,6 +31,9 @@ Private Const STR_HELP                  As String = "? <expression>  Prints a va
 Private Const STR_PROMPT                As String = "> "
 Private Const STR_PROMPT_MORE           As String = "... "
 
+Private m_oSession                  As cDebugSession
+Private m_uModule                   As UcsModuleType
+
 '--- Key is the name in lower case, for a Property also with Get, Let or Set
 Private Type UcsDeclarationType
     Key                 As String
@@ -40,9 +45,6 @@ Private Type UcsModuleType
     Items()             As UcsDeclarationType
     Count               As Long
 End Type
-
-Private m_oSession                  As cDebugSession
-Private m_uModule                   As UcsModuleType
 
 '=========================================================================
 ' Functions

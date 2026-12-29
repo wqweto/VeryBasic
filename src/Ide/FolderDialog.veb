@@ -101,7 +101,6 @@ End Type
 
 Private Const STR_IID_ITEM              As String = "{43826D1E-E718-42EE-BC55-A1E261C37BFE}"
 Private Const STR_IID_DATA              As String = "{0000010E-0000-0000-C000-000000000046}"
-'--- no file has such a name
 Private Const STR_FILTER                As String = "*.:"
 
 Private m_lpOldProc                 As LongPtr
@@ -147,7 +146,7 @@ Private Function pvCreateDialog() As FileOpenDialog
 EH:
 End Function
 
-'--- for Windows XP
+'--- for Windows XP. No file has a name like the filter, so only folders are shown
 Public Function PickOldFolder(ByVal hOwner As LongPtr, sTitle As String, sFolder As String) As String
     Dim uDialog         As OPENFILENAME
     Dim sFilter         As String

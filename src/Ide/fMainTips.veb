@@ -41,7 +41,6 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-'--- how far from the list the mouse can be, and how many times it can be seen outside before the list goes away
 Private Const LNG_NEAR                  As Long = 8
 Private Const LNG_MAX_OUTSIDE           As Long = 5
 
@@ -50,13 +49,14 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
-    '--- line and column under the mouse, and those that the service was asked about, until it answers
+    '--- mouse
     Private m_sHover                    As String
     Private m_oHoverEdit                As CodeEdit
+    '--- question
     Private m_sAsked                    As String
     Private m_oAskedEdit                As CodeEdit
     Private m_sAskedName                As String
-    '--- the expression in the list and the place of its last name
+    '--- list with the value
     Private m_sTipName                  As String
     Private m_oTipEdit                  As CodeEdit
     Private m_lTipLine                  As Long
@@ -266,6 +266,7 @@ Partial Class fMain
         pvStartHover Doc.Edit, Line, Column
     End Sub
 
+    '--- the list goes away when the mouse is seen outside several times
     Private Sub tmrTip_Timer()
         If Not grdTip.IsVisible Then
             tmrTip.Enabled = False

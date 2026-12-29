@@ -69,16 +69,20 @@ Private Declare Function GetStackStart Lib "own" Alias "vb_stack_start" () As Lo
 ' Constants and member variables
 '=========================================================================
 
+'--- stack
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_STACK_SLOTS           As Long = 1048576
 Private Const LNG_CHUNK_SLOTS           As Long = 4096
-Private Const LNG_MAX_FRAMES            As Long = 262143
-Private Const LNG_HANDLER_NEXT          As Long = -1
 Private Const LNG_SPARE_SLOTS           As Long = 256
-Private Const STR_BAD_ADDRESS           As String = "<invalid address>"
+Private Const LNG_MAX_FRAMES            As Long = 262143
+'--- errors
+Private Const LNG_HANDLER_NEXT          As Long = -1
 Private Const STR_ERR_ADDRESSES         As String = "Too many addresses of methods, Attribute App.MaxMethodAddresses sets their number"
+'--- shown values
+Private Const STR_BAD_ADDRESS           As String = "<invalid address>"
 Private Const LNG_MAX_ITEMS             As Long = 10
 Private Const LNG_MAX_TEXT              As Long = 200
+'--- calls
 Private Const LNG_MAX_ARGUMENTS         As Long = 63
 #If Win64 Then
 Private Const LNG_REGISTERS             As Long = 4
@@ -128,6 +132,71 @@ Private Enum UcsCompiledPartEnum
     ucsCpaRefused = 32
 End Enum
 #End If
+
+'--- program
+Private m_aCode()                   As LongPtr
+Private m_lCodeSize                 As Long
+Private m_aLoaded()                 As UcsLoadedType
+Private m_aGlobals()                As UcsGlobalType
+Private m_lGlobals                  As Long
+'--- calls
+Private m_aFrames()                 As UcsFrameType
+Private m_lFrame                    As Long
+Private m_lFloor                    As Long
+'--- stack
+Private m_lpStack                   As LongPtr
+Private m_lStackStart               As LongPtr
+Private m_lStackLimit               As LongPtr
+Private m_lReserved                 As LongPtr
+'--- memory
+Private m_cChunks                   As Collection
+Private m_lChunkNext                As LongPtr
+Private m_lChunkFree                As Long
+Private m_cStrings                  As Collection
+Private m_cArrays                   As Collection
+Private m_bReleased                 As Boolean
+'--- stopped program
+Private m_lPos                      As Long
+Private m_lBase                     As LongPtr
+Private m_lTop                      As LongPtr
+Private m_bInStatement              As Boolean
+#If STUB_DLL Then
+Private m_bFinishing                As Boolean
+#End If
+#If STUB Then
+'--- compiled code
+Private m_aCompiled(0 To ucsCpaRefused) As LongPtr
+Private m_lExecuted                 As Long
+Private m_lState                    As LongPtr
+Private m_lNextGlobal               As LongPtr
+'--- its error
+Private m_lFault                    As Long
+Private m_lFaultPosition            As Long
+#End If
+'--- errors
+Private m_eError                    As UcsErrorEnum
+Private m_bErrorStop                As Boolean
+Private m_bRaising                  As Boolean
+Private m_bMustHandle               As Boolean
+'--- debugger
+Private m_bDebugging                As Boolean
+Private m_lFlags                    As LongPtr
+Private m_eRunMode                  As UcsRunModeEnum
+Private m_lRunFrame                 As Long
+Private m_bRunLibrary               As Boolean
+Private m_lStopPosition             As Long
+Private m_aBreaks()                 As Long
+Private m_lBreaks                   As Long
+Private m_lLastProcedure            As Long
+Private m_lLastPosition             As Long
+Private m_bHasOld                   As Boolean
+'--- expressions
+Private m_bEvaluating               As Boolean
+Private m_bMayStop                  As Boolean
+Private m_lImmediateFrame           As Long
+'--- source lines
+Private m_aFiles()                  As String
+Private m_aSources()                As UcsSourceType
 
 Private Enum UcsProgramFlagEnum
     ucsPfgPause = 0
@@ -215,68 +284,6 @@ Private Type UcsSourceType
     File                As Long
     Statements()        As UcsStatement
 End Type
-
-Private m_aCode()                   As LongPtr
-Private m_lCodeSize                 As Long
-Private m_aLoaded()                 As UcsLoadedType
-Private m_aGlobals()                As UcsGlobalType
-Private m_lGlobals                  As Long
-Private m_aFrames()                 As UcsFrameType
-Private m_lFrame                    As Long
-Private m_lFloor                    As Long
-Private m_lpStack                   As LongPtr
-Private m_lStackStart               As LongPtr
-Private m_lStackLimit               As LongPtr
-Private m_cChunks                   As Collection
-Private m_cStrings                  As Collection
-Private m_cArrays                   As Collection
-Private m_lChunkNext                As LongPtr
-Private m_lChunkFree                As Long
-'--- state of a program that is not running at the moment
-Private m_lPos                      As Long
-Private m_lBase                     As LongPtr
-Private m_lTop                      As LongPtr
-Private m_bInStatement              As Boolean
-'--- arguments up to here are in use while a call for one of them runs
-Private m_lReserved                 As LongPtr
-Private m_bReleased                 As Boolean
-#If STUB_DLL Then
-Private m_bFinishing                As Boolean
-#End If
-#If STUB Then
-'--- compiled code has these addresses, see vb_vm in native.h. At m_lState it keeps its first free slot and the end of
-'--- the values that are left after a failed call, m_lFault is the procedure with the error that is on its way
-Private m_aCompiled(0 To ucsCpaRefused) As LongPtr
-Private m_lExecuted                 As Long
-Private m_lState                    As LongPtr
-Private m_lNextGlobal               As LongPtr
-Private m_lFault                    As Long
-Private m_lFaultPosition            As Long
-#End If
-Private m_eError                    As UcsErrorEnum
-'--- debugging. The bytes at the address m_lFlags are those of UcsProgramFlagEnum: pause requested, step, a frame needs
-'--- its new procedure, variables are watched
-Private m_lFlags                    As LongPtr
-Private m_bDebugging                As Boolean
-Private m_lStopPosition             As Long
-Private m_eRunMode                  As UcsRunModeEnum
-Private m_lRunFrame                 As Long
-Private m_bRunLibrary               As Boolean
-Private m_bEvaluating               As Boolean
-'--- code from the Immediate pane stops at breakpoints too, but not in its own procedure, which has this frame
-Private m_bMayStop                  As Boolean
-Private m_lImmediateFrame           As Long
-Private m_bHasOld                   As Boolean
-Private m_lLastProcedure            As Long
-Private m_lLastPosition             As Long
-'--- an error on its way to its handler
-Private m_bErrorStop                As Boolean
-Private m_bRaising                  As Boolean
-Private m_bMustHandle               As Boolean
-Private m_aBreaks()                 As Long
-Private m_lBreaks                   As Long
-Private m_aFiles()                  As String
-Private m_aSources()                As UcsSourceType
 
 '=========================================================================
 ' Functions

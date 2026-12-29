@@ -16,21 +16,23 @@ DefObj A-Z
 Private Const LNG_PRIORITY_NOT          As Long = 6
 Private Const LNG_PRIORITY_NEG          As Long = 13
 
+'--- source
+Private m_uTree                     As UcsSyntaxTree
+Private m_uDiags                    As UcsDiagnostics
+Private m_lToken                    As Long
+'--- statement
+Private m_bFailed                   As Boolean
+Private m_bNotClosed                As Boolean
+Private m_bNextPending              As Boolean
+Private m_bLabelAlone               As Boolean
+Private m_lStartBlock               As Long
+
 Private Enum UcsPathEnum
     ucsPthValue
     ucsPthTarget
     ucsPthReDim
     ucsPthName
 End Enum
-
-Private m_uTree                     As UcsSyntaxTree
-Private m_uDiags                    As UcsDiagnostics
-Private m_lToken                    As Long
-Private m_bFailed                   As Boolean
-Private m_bNotClosed                As Boolean
-Private m_bNextPending              As Boolean
-Private m_bLabelAlone               As Boolean
-Private m_lStartBlock               As Long
 
 '=========================================================================
 ' Functions

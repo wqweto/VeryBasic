@@ -47,8 +47,10 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 ' Constants and member variables
 '=========================================================================
 
+'--- folders and copies
 Public Const STR_LIBRARY_FOLDER         As String = "std\"
 Private Const LNG_MAX_COPIES            As Long = 10
+'--- UTF-8 mark
 Private Const LNG_MARK_SIZE             As Long = 3
 Private Const LNG_MARK_FIRST            As Long = &HEF
 Private Const LNG_MARK_SECOND           As Long = &HBB

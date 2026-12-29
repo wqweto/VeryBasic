@@ -1363,10 +1363,15 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- windows
 Private Const STR_CLASS             As String = "VeryBasicForm"
 Private Const STR_SLOT              As String = "VeryBasicSlot"
+Private Const LNG_FIRST_SLOT        As Long = 100
+Private Const LNG_NO_INDEX          As Long = -1
+'--- fonts
 Private Const STR_FONT              As String = "MS Sans Serif"
 Private Const DBL_FONT_SIZE         As Double = 8.25
+'--- units
 Private Const LNG_TWIPS_PER_INCH    As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH As Long = 2540
 Private Const LNG_POINTS_PER_INCH   As Long = 72
@@ -1376,34 +1381,72 @@ Private Const LNG_COLUMNS_PER_INCH  As Long = 12
 Private Const DBL_MM_PER_INCH       As Double = 25.4
 Private Const DBL_CM_PER_INCH       As Double = 2.54
 Private Const LNG_NORMAL_DPI        As Long = 96
-Private Const LNG_BOX_SIZE          As Long = 13
-Private Const LNG_PATH_SIZE         As Long = 1024
-Private Const LNG_LABEL_SIZE        As Long = 64
+'--- drawing
 Private Const LNG_ARC_LENGTH        As Long = 10000
 Private Const LNG_PIXEL_BITS        As Long = 32
 Private Const LNG_COLOR_MASK        As Long = &HFFFFFF
-Private Const LNG_FIRST_COLUMN      As Long = 1000
-Private Const LNG_FIRST_SLOT        As Long = 100
 Private Const LNG_NO_COLOR          As Long = -1
-Private Const LNG_NO_INDEX          As Long = -1
+'--- sizes
+Private Const LNG_BOX_SIZE          As Long = 13
+Private Const LNG_PATH_SIZE         As Long = 1024
+Private Const LNG_LABEL_SIZE        As Long = 64
+Private Const LNG_FIRST_COLUMN      As Long = 1000
 '--- errors
 Private Const ERR_INVALID_CALL      As Long = 5
 Private Const ERR_SEPARATOR         As Long = 59
-Private Const ERR_NO_INDEX          As Long = 340
-Private Const ERR_NO_CONTROL        As Long = 730
-Private Const ERR_NO_FORMAT         As Long = 461
-Private Const ERR_INVALID_INDEX     As Long = 381
-Private Const ERR_READ_ONLY         As Long = 383
-Private Const ERR_NOT_AN_ARRAY      As Long = 343
-Private Const ERR_PATH_NOT_FOUND    As Long = 76
 Private Const ERR_NO_DEVICE         As Long = 68
+Private Const ERR_PATH_NOT_FOUND    As Long = 76
+Private Const ERR_NO_INDEX          As Long = 340
+Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_DESIGN_TIME       As Long = 362
 Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
+Private Const ERR_INVALID_INDEX     As Long = 381
+Private Const ERR_READ_ONLY         As Long = 383
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
+Private Const ERR_NO_FORMAT         As Long = 461
 Private Const ERR_INVALID_PICTURE   As Long = 481
 Private Const ERR_PRINTER           As Long = 482
+Private Const ERR_NO_CONTROL        As Long = 730
+
+'--- controls
+Private m_aSlots()                  As ControlBase
+Private m_lSlots                    As Long
+Private m_cReady                    As Collection
+Private m_oCreating                 As ControlBase
+Private m_hParking                  As LongPtr
+Private m_oTwips                    As ControlBase
+'--- screen and fonts
+Private m_oScreen                   As ScreenObject
+Private m_lDpi                      As Long
+Private m_cFonts                    As Collection
+Private m_cFontNames                As Collection
+Private m_oClipboard                As ClipboardObject
+Private m_oPrinters                 As PrintersCollection
+'--- forms
+Private m_cForms                    As Collection
+Private m_cUnloaded                 As Collection
+Private m_lDepth                    As Long
+Private m_bRunning                  As Boolean
+Private m_lModals                   As Long
+'--- dragging
+Private m_oDragged                  As ControlBase
+Private m_oDragOver                 As ControlBase
+Private m_uDragPoint                As POINTAPI
+'--- focus
+Private m_oFocusHost                As ControlBase
+Private m_hHostFocus                As LongPtr
+Private m_oKeeper                   As ControlBase
+Private m_bKeepsFocus               As Boolean
+'--- keys
+Private m_lSkipChar                 As Long
+Private m_lSkipKey                  As Long
+'--- tip
+Private m_hTip                      As LongPtr
+Private m_uTip                      As TOOLINFO
+Private m_oTipControl               As ControlBase
+Private m_sTipText                  As String
 
 Public Enum UcsControlKindEnum
     ucsCtkForm
@@ -1420,46 +1463,6 @@ Private Enum UcsFormStateEnum
     ucsFrsLoaded
     ucsFrsUnloading
 End Enum
-
-'--- controls with a window, a timer or a menu item have a number, which is also the one of the timer or the item
-Private m_aSlots()                  As ControlBase
-Private m_lSlots                    As Long
-'--- Nothing before the first control and at the end of the program, when the array is not there
-Private m_cReady                    As Collection
-Private m_oCreating                 As ControlBase
-Private m_hParking                  As LongPtr
-Private m_lDpi                      As Long
-Private m_cFonts                    As Collection
-Private m_cFontNames                As Collection
-Private m_oScreen                   As ScreenObject
-Private m_oClipboard                As ClipboardObject
-Private m_oPrinters                 As PrintersCollection
-Private m_cForms                    As Collection
-'--- the control that the user drags and the one under the mouse
-Private m_oDragged                  As ControlBase
-Private m_oDragOver                 As ControlBase
-Private m_uDragPoint                As POINTAPI
-'--- forms that were unloaded while one of their windows still handles a message
-Private m_cUnloaded                 As Collection
-Private m_lDepth                    As Long
-Private m_bRunning                  As Boolean
-Private m_lModals                   As Long
-'--- the key that moved the focus, its WM_CHAR and WM_KEYUP are not for the control
-Private m_lSkipChar                 As Long
-Private m_lSkipKey                  As Long
-'--- the control of another library that has the focus
-Private m_oFocusHost                As ControlBase
-Private m_hHostFocus                As LongPtr
-'--- the control that did not let the focus go, until it has it again
-Private m_oKeeper                   As ControlBase
-Private m_bKeepsFocus               As Boolean
-'--- the window with the text for the control under the mouse
-Private m_hTip                      As LongPtr
-Private m_uTip                      As TOOLINFO
-Private m_oTipControl               As ControlBase
-Private m_sTipText                  As String
-'--- the scale of controls that are not on a form yet
-Private m_oTwips                    As ControlBase
 
 '=========================================================================
 ' Properties
@@ -2409,6 +2412,7 @@ Public Class ControlBase
     ' Constants and member variables
     '=========================================================================
 
+    '--- window
     Private m_eKind                     As UcsControlKindEnum
     Private m_hWnd                      As LongPtr
     Private m_lSlot                     As Long
@@ -2416,62 +2420,68 @@ Public Class ControlBase
     Private m_bReady                    As Boolean
     Private m_bStarted                  As Boolean
     Private m_bNeedsLoad                As Boolean
+    '--- owner
     Private m_lpOwner                   As LongPtr
     Private m_oContainer                As ControlBase
     Private m_oTop                      As ControlBase
-    '--- all controls of a form, on the top, and those that are directly in a container, the first one is in front
+    Private m_sName                     As String
+    Private m_lIndex                    As Long
+    Private m_bIsElement                As Boolean
+    '--- controls inside
     Private m_oControls                 As ControlsCollection
     Private m_cChildren                 As Collection
     Private m_oActive                   As ControlBase
     Private m_oCapture                  As ControlBase
-    Private m_sName                     As String
-    Private m_lIndex                    As Long
-    Private m_bIsElement                As Boolean
+    '--- control of another library
+    Private m_bIsHost                   As Boolean
+    Private m_oObject                   As Object
+    '--- focus and keys
+    Private m_lTabIndex                 As Long
+    Private m_bTabStop                  As Boolean
+    Private m_bCanGetFocus              As Boolean
     Private m_bIsDefault                As Boolean
     Private m_bIsCancel                 As Boolean
     Private m_bValidates                As Boolean
-    '--- the control inside the window is from another library
-    Private m_bIsHost                   As Boolean
-    Private m_oObject                   As Object
+    '--- dragging
     Private m_eDropMode                 As OLEDropConstants
     Private m_eDragMode                 As OLEDragConstants
     Private m_eDragStart                As DragModeConstants
     Private m_oDragIcon                 As StdPicture
+    '--- help and texts
     Private m_lHelpId                   As Long
     Private m_lWhatsThisId              As Long
-    '--- pixels for an inch of paper
-    Private m_lDpiX                     As Long
-    Private m_lDpiY                     As Long
     Private m_sTag                      As String
     Private m_sToolTip                  As String
     Private m_bRightToLeft              As Boolean
-    '--- in pixels of the container
+    '--- place in pixels
     Private m_dblLeft                   As Double
     Private m_dblTop                    As Double
     Private m_dblWidth                  As Double
     Private m_dblHeight                 As Double
+    Private m_eAlign                    As AlignConstants
+    Private m_bAligning                 As Boolean
+    '--- state
     Private m_bVisible                  As Boolean
     Private m_bEnabled                  As Boolean
-    Private m_bTabStop                  As Boolean
-    Private m_bCanGetFocus              As Boolean
     Private m_bClicksOnUp               As Boolean
     Private m_bHitTest                  As Boolean
-    Private m_lTabIndex                 As Long
+    '--- look
     Private m_clrBack                   As Long
     Private m_clrFore                   As Long
     Private m_lBorderStyle              As Long
     Private m_lAppearance               As Long
-    Private m_eAlign                    As AlignConstants
-    Private m_bAligning                 As Boolean
+    Private WithEvents m_oFont          As StdFont
+    '--- mouse
     Private m_ePointer                  As MousePointerConstants
     Private m_oMouseIcon                As StdPicture
-    Private WithEvents m_oFont          As StdFont
-    '--- pixels for one unit of the scale
+    '--- scale
     Private m_eScaleMode                As ScaleModeConstants
     Private m_dblFactorX                As Double
     Private m_dblFactorY                As Double
     Private m_dblScaleLeft              As Double
     Private m_dblScaleTop               As Double
+    Private m_lDpiX                     As Long
+    Private m_lDpiY                     As Long
 
     '=========================================================================
     ' Properties
@@ -4496,7 +4506,6 @@ Public Class ControlsCollection
     '=========================================================================
 
     Private m_cItems                    As Collection
-    '--- the address of the form, which has this list
     Private m_lpTop                     As LongPtr
 
     '=========================================================================
@@ -4653,8 +4662,8 @@ Public Class Surface
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- kept drawing
     Private m_hDC                       As LongPtr
-    '--- what is drawn with AutoRedraw is kept here
     Private m_hMemory                   As LongPtr
     Private m_hBitmap                   As LongPtr
     Private m_hOldBitmap                As LongPtr
@@ -4662,18 +4671,20 @@ Public Class Surface
     Private m_lBitmapHeight             As Long
     Private m_clrMemory                 As Long
     Private m_bAutoRedraw               As Boolean
+    '--- pictures
     Private m_oPicture                  As StdPicture
     Private m_oImage                    As StdPicture
+    '--- place
     Private m_sngCurrentX               As Single
     Private m_sngCurrentY               As Single
+    Private m_bUserScale                As Boolean
+    '--- pen and brush
     Private m_lDrawWidth                As Long
     Private m_eDrawMode                 As DrawModeConstants
     Private m_eDrawStyle                As DrawStyleConstants
     Private m_clrFill                   As Long
     Private m_eFillStyle                As FillStyleConstants
     Private m_bFontTransparent          As Boolean
-    '--- of a scale with a size of its own, which follows the size of the window
-    Private m_bUserScale                As Boolean
 
     '=========================================================================
     ' Properties
@@ -5477,29 +5488,31 @@ Public Class Form
 
     Private WithEvents Surface          As Surface
     Attribute VB_Base = "Surface"
+    '--- state
     Private m_eState                    As UcsFormStateEnum
+    Private m_eWindowState              As FormWindowStateConstants
+    Private m_bWasShown                 As Boolean
+    Private m_bActivates                As Boolean
+    Private m_bModal                    As Boolean
+    Private m_cDisabled                 As Collection
+    '--- border
     Private m_sCaption                  As String
+    Private m_oIcon                     As StdPicture
     Private m_bMaxButton                As Boolean
     Private m_bMinButton                As Boolean
     Private m_bControlBox               As Boolean
-    Private m_bKeyPreview               As Boolean
     Private m_lInTaskbar                As Long
+    Private m_hMenu                     As LongPtr
+    '--- place
     Private m_eStartUp                  As StartUpPositionConstants
-    Private m_ePaletteMode              As PaletteModeConstants
-    Private m_oPalette                  As StdPicture
-    Private m_eWindowState              As FormWindowStateConstants
-    Private m_oIcon                     As StdPicture
-    '--- the size of the inside, until there is a window
     Private m_dblClientLeft             As Double
     Private m_dblClientTop              As Double
-    Private m_hMenu                     As LongPtr
-    Private m_bModal                    As Boolean
-    Private m_cDisabled                 As Collection
-    Private m_bWasShown                 As Boolean
-    '--- it was activated before it could be seen, the event waits for that
-    Private m_bActivates                As Boolean
     Private m_lLastWidth                As Long
     Private m_lLastHeight               As Long
+    '--- other properties
+    Private m_bKeyPreview               As Boolean
+    Private m_ePaletteMode              As PaletteModeConstants
+    Private m_oPalette                  As StdPicture
 
     '=========================================================================
     ' Properties
@@ -6493,7 +6506,6 @@ Public Class ControlArray
     Private Const VT_OBJECTS_BYREF      As Integer = &H6009
     Private Const LNG_VALUE_OFFSET      As Long = 8
 
-    '--- not a copy, it sees elements that are loaded later
     Private m_vItems                    As Variant
     Private m_oOwner                    As Object
     Private m_cLoaded                   As Collection
@@ -6705,6 +6717,7 @@ Public Class Printer
     ' Constants and member variables
     '=========================================================================
 
+    '--- places in DEVMODE
     Private Const LNG_FIELDS            As Long = 72
     Private Const LNG_ORIENTATION       As Long = 76
     Private Const LNG_PAPER_SIZE        As Long = 78
@@ -6719,17 +6732,19 @@ Public Class Printer
 
     Private WithEvents Surface          As Surface
     Attribute VB_Base = "Surface"
+    '--- printer
     Private m_sDevice                   As String
     Private m_sOutput                   As String
-    '--- the settings, a DEVMODE
+    Private m_bTrackDefault             As Boolean
+    '--- settings
     Private m_baMode()                  As Byte
     Private m_lModeSize                 As Long
     Private m_bChanged                  As Boolean
+    '--- document
     Private m_hDC                       As LongPtr
     Private m_bDocument                 As Boolean
     Private m_bPage                     As Boolean
     Private m_nPage                     As Integer
-    Private m_bTrackDefault             As Boolean
 
     '=========================================================================
     ' Properties
@@ -7735,18 +7750,22 @@ Public Class UserControl
 
     Private WithEvents Surface          As Surface
     Attribute VB_Base = "Surface"
+    '--- state
     Private m_oBag                      As PropertyBag
-    Private m_bCanGetFocus              As Boolean
-    Private m_bKeyPreview               As Boolean
     Private m_bStarted                  As Boolean
-    Private m_sAccessKeys               As String
     Private WithEvents m_oTimer         As Timer
     Private m_cReads                    As Collection
-    Private m_ePaletteMode              As PaletteModeConstants
-    Private m_oPalette                  As StdPicture
+    '--- keys
+    Private m_bCanGetFocus              As Boolean
+    Private m_bKeyPreview               As Boolean
+    Private m_sAccessKeys               As String
+    '--- look
     Private m_eBackStyle                As BackFillStyleConstants
     Private m_oMaskPicture              As StdPicture
     Private m_clrMask                   As Long
+    Private m_ePaletteMode              As PaletteModeConstants
+    Private m_oPalette                  As StdPicture
+    '--- behavior
     Private m_lClipBehavior             As Long
     Private m_lHitBehavior              As Long
 
@@ -7853,7 +7872,6 @@ Public Class UserControl
     Public Property Let AccessKeys(ByVal sValue As String)
         m_sAccessKeys = sValue
     End Property
-
 
     Public Property Get ContainerHwnd() As LongPtr
         ContainerHwnd = pvBase.frContainer.hWnd
@@ -8335,13 +8353,14 @@ Public Class Label
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- text
     Private m_sCaption                  As String
     Private m_eAlignment                As AlignmentConstants
-    Private m_bAutoSize                 As Boolean
     Private m_bWordWrap                 As Boolean
-    Private m_eBackStyle                As BackFillStyleConstants
     Private m_bUseMnemonic              As Boolean
-    '--- what the text was measured with
+    Private m_eBackStyle                As BackFillStyleConstants
+    '--- size
+    Private m_bAutoSize                 As Boolean
     Private m_hFont                     As LongPtr
     Private m_dblWidth                  As Double
 
@@ -8612,11 +8631,12 @@ Public Class Line
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
-    '--- in pixels
+    '--- place in pixels
     Private m_dblX1                     As Double
     Private m_dblY1                     As Double
     Private m_dblX2                     As Double
     Private m_dblY2                     As Double
+    '--- look
     Private m_clrBorder                 As Long
     Private m_lBorderWidth              As Long
     Private m_eDrawMode                 As DrawModeConstants
@@ -9478,7 +9498,6 @@ Public Class CommandButton
         Base.frSetText sValue
     End Property
 
-
     Public Property Get Value() As Boolean
         Attribute Value.VB_UserMemId = 0
         Value = False
@@ -9735,15 +9754,17 @@ Public Class TextBox
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- text
     Private m_sText                     As String
     Private m_lMaxLength                As Long
-    Private m_eAlignment                As AlignmentConstants
     Private m_bLocked                   As Boolean
+    Private m_bChanging                 As Boolean
+    '--- look
+    Private m_eAlignment                As AlignmentConstants
     Private m_bMultiLine                As Boolean
     Private m_eScrollBars               As ScrollBarConstants
     Private m_sPasswordChar             As String
     Private m_bHideSelection            As Boolean
-    Private m_bChanging                 As Boolean
 
     '=========================================================================
     ' Properties
@@ -10376,13 +10397,13 @@ Public Class ListBox
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- items
     Private m_oItems                    As cItemList
     Private m_bSorted                   As Boolean
-    '--- 0 for one item, 1 for many, 2 for many with Shift and Ctrl
     Private m_lMultiSelect              As Long
-    Private m_eStyle                    As ListBoxConstants
-    '--- only for check boxes, the last one is not used
     Private m_aChecked()                As Boolean
+    '--- look
+    Private m_eStyle                    As ListBoxConstants
     Private m_bIntegral                 As Boolean
     Private m_lColumns                  As Long
 
@@ -10705,7 +10726,6 @@ Public Class ScrollBase
     Private m_lValue                    As Long
     Private m_lSmallChange              As Long
     Private m_lLargeChange              As Long
-    '--- arrows that do not work: 1 is the first one, 2 the last one
     Private m_lDisabled                 As Long
 
     '=========================================================================
@@ -11063,7 +11083,6 @@ Public Class DirListBox
     Attribute VB_Base = "Base"
     Private m_sPath                     As String
     Private m_bFilled                   As Boolean
-    '--- how many rows are before the first folder inside
     Private m_lLevels                   As Long
 
     '=========================================================================

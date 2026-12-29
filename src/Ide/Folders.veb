@@ -10,27 +10,28 @@
 ' API
 '=========================================================================
 
+'--- attributes
 Private Const FILE_ATTRIBUTE_HIDDEN     As Long = &H2
 Private Const FILE_ATTRIBUTE_DIRECTORY  As Long = &H10
 Private Const INVALID_ATTRIBUTES        As Long = -1
+'--- CreateFile
 Private Const INVALID_HANDLE            As Long = -1
-Private Const WAIT_OBJECT_0             As Long = 0
-'--- for CreateFile
 Private Const GENERIC_READ              As Long = &H80000000
 Private Const FILE_SHARE_ALL            As Long = 7
 Private Const OPEN_EXISTING             As Long = 3
-'--- for FindFirstChangeNotification
+'--- FindFirstChangeNotification
+Private Const WAIT_OBJECT_0             As Long = 0
 Private Const FILE_NOTIFY_CHANGE_FILE_NAME As Long = 1
 Private Const FILE_NOTIFY_CHANGE_DIR_NAME As Long = 2
-'--- for FindFirstFile
+'--- FindFirstFile
 Private Const MAX_PATH                  As Long = 260
-'--- for SHFileOperation
+'--- SHFileOperation
 Private Const FO_DELETE                 As Long = 3
 Private Const FOF_SILENT                As Long = &H4
 Private Const FOF_NOCONFIRMATION        As Long = &H10
 Private Const FOF_ALLOWUNDO             As Long = &H40
 Private Const FOF_NOERRORUI             As Long = &H400
-'--- for ShellExecute
+'--- ShellExecute
 Private Const SW_SHOWNORMAL             As Long = 1
 
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long

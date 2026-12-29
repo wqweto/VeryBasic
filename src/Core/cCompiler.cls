@@ -26,18 +26,58 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
-Private Const LNG_MAX_IMPORTS           As Long = 1000
+'--- files and imports
 Private Const STR_FILE_EXTENSION        As String = ".veb"
+Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
+Private Const LNG_MAX_IMPORTS           As Long = 1000
+'--- attributes
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
-Private Const STR_OBJECT_FILE           As String = ".obj"
-Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+'--- names
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
-Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
 Private Const STR_STATEMENT             As String = "Veb__Statement"
+Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
+'--- errors
+Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+
+'--- options
+Private m_bBuilding                 As Boolean
+Private m_bIsLibrary                As Boolean
+Private m_bTesting                  As Boolean
+Private m_bX64                      As Boolean
+Private m_bKeepState                As Boolean
+Private m_cSettings                 As Collection
+'--- texts
+Private m_aTexts()                  As UcsTextType
+Private m_lTexts                    As Long
+Private m_aUnitTexts()              As String
+Private m_aStamps()                 As String
+'--- result
+Private m_uProgram                  As UcsProgram
+Private m_uDiags                    As UcsDiagnostics
+Private m_uWarnings                 As UcsDiagnostics
+Private m_cTests                    As Collection
+'--- object files
+Private m_sObjectDll                As String
+Private m_lObjectNode               As Long
+Private m_bObjectFailed             As Boolean
+'--- current procedure
+Private m_aLoops()                  As UcsLoopType
+Private m_lLoops                    As Long
+Private m_aNamedLabels()            As UcsNamedLabelType
+Private m_lNamedLabels              As Long
+Private m_bHasJumps                 As Boolean
+Private m_bStaticLocals             As Boolean
+'--- kept program
+Private m_lState                    As Long
+Private m_lEvaluator                As Long
+Private m_uScope                    As UcsScopeType
+Private m_uCompiled                 As UcsProcedure
+Private m_bSameStatics              As Boolean
+Private m_bReuseStatics             As Boolean
 
 Private Type UcsLoopType
     NameId              As Long
@@ -65,42 +105,6 @@ Private Type UcsNamedLabelType
     Node                As Long
     IsPlaced            As Boolean
 End Type
-
-Private m_uProgram                  As UcsProgram
-Private m_uDiags                    As UcsDiagnostics
-Private m_uWarnings                 As UcsDiagnostics
-Private m_aLoops()                  As UcsLoopType
-Private m_lLoops                    As Long
-Private m_aNamedLabels()            As UcsNamedLabelType
-Private m_lNamedLabels              As Long
-Private m_bHasJumps                 As Boolean
-Private m_bStaticLocals             As Boolean
-Private m_aTexts()                  As UcsTextType
-Private m_lTexts                    As Long
-Private m_aUnitTexts()              As String
-'--- of the files on the disk when they were read, empty for the texts of an editor
-Private m_aStamps()                 As String
-'--- the DLL made from object files, and the first Declare that uses one
-Private m_sObjectDll                As String
-Private m_lObjectNode               As Long
-Private m_bObjectFailed             As Boolean
-'--- for a built file: object files become part of it, and the program asks Windows for its path
-Private m_bBuilding                 As Boolean
-Private m_bIsLibrary                As Boolean
-Private m_bTesting                  As Boolean
-Private m_bX64                      As Boolean
-Private m_cTests                    As Collection
-Private m_uScope                    As UcsScopeType
-'--- names and values of Attribute App.*, one after the other
-Private m_cSettings                 As Collection
-'--- with KeepState the number of what stays in mdSymbols after compiling, and there the procedure for expressions
-Private m_bKeepState                As Boolean
-Private m_lState                    As Long
-Private m_lEvaluator                As Long
-'--- the last procedure that was compiled again, and False if it has other static variables than before
-Private m_uCompiled                 As UcsProcedure
-Private m_bSameStatics              As Boolean
-Private m_bReuseStatics             As Boolean
 
 '=========================================================================
 ' Methods
@@ -172,7 +176,6 @@ End Function
 Friend Property Get frHasState() As Boolean
     frHasState = (m_lState <> 0 And m_lState = g_lState)
 End Property
-
 
 '--- what a name of the kept program means, for GetQueryPlaces
 Friend Sub frAskNotes(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine As Long, ByVal lColumn As Long)
@@ -1259,7 +1262,6 @@ Private Function pvFillSettings(sText As String) As String
     pvFillSettings = Replace(pvFillSettings, "@Minor@", CStr(Val(aVersion(1))))
     pvFillSettings = Replace(pvFillSettings, "@Revision@", CStr(Val(aVersion(2))))
 End Function
-
 
 Private Function pvLoadUnit(sFile As String, sText As String) As Long
     Dim uTree           As UcsSyntaxTree

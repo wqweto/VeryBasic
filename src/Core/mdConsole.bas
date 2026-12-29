@@ -44,11 +44,8 @@ Private Const LNG_INPUT_CHUNK           As Long = 4096
 Private Const LNG_MAX_RECORDS           As Long = 64
 Private Const LNG_RECORD_SIZE           As Long = 5
 
-'--- set by a built program that has no console
 Public g_bWindowed                  As Boolean
-'--- text for another program, whatever the console uses
 Public g_bUtf8Only                  As Boolean
-
 Private m_baInput()                 As Byte
 Private m_lInputPos                 As Long
 Private m_lInputSize                As Long

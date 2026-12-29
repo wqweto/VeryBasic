@@ -216,22 +216,30 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- window and words
 Private Const STR_CLASS                 As String = "VeryBasicCodeEdit"
 Private Const STR_KEYWORDS              As String = " addressof alias and any array as attribute base boolean byref byte byval call case class cdecl close compare const currency date debug declare dim do double each else elseif empty end enum eqv erase error event exit explicit false for friend function get gosub goto if imp implements import in input integer is let lib like line lock long longptr loop lset me mod name new next not nothing null object on open option optional or output paramarray partial preserve print private property ptrsafe public put raiseevent random read redim resume return rset seek select set shared single static step stop string sub text then to true type typeof until unlock variant wend while with withevents write xor "
+'--- text
 Private Const LNG_TAB                   As Long = 4
 Private Const LNG_MAX_UNDO              As Long = 20000
+Private Const LNG_START_SIZE            As Long = 100
+'--- timers
 Private Const LNG_SCROLL_TIMER          As Long = 1
 Private Const LNG_HOVER_TIMER           As Long = 2
 Private Const LNG_SCROLL_TIME           As Long = 50
 Private Const LNG_HOVER_TIME            As Long = 400
+'--- drawing
 Private Const LNG_POINTS_PER_INCH       As Long = 72
-Private Const LNG_START_SIZE            As Long = 100
 Private Const LNG_MAX_RUN               As Long = 1024
 Private Const LNG_RUN_SIZE              As Long = 3
 Private Const LNG_MARGIN_GAP            As Long = 4
+'--- scrolling
 Private Const LNG_MIN_COLUMNS           As Long = 250
 Private Const LNG_PAGE_COLUMNS          As Long = 20
 Private Const LNG_WHEEL_STEP            As Long = 40
+
+Private m_aEdits()                  As CodeEdit
+Private m_lEdits                    As Long
 
 Private Enum UcsCharEnum
     ucsChrTab = 9
@@ -271,9 +279,6 @@ Private Type UcsUndoType
     '--- changes with the same number are undone together, 0 for one alone
     Group               As Long
 End Type
-
-Private m_aEdits()                  As CodeEdit
-Private m_lEdits                    As Long
 
 '=========================================================================
 ' Functions
@@ -395,45 +400,51 @@ Public Class CodeEdit
     ' Constants and member variables
     '=========================================================================
 
+    '--- window
     Private m_hWnd                      As LongPtr
-    Private m_hFont                     As LongPtr
+    Private m_lWidth                    As Long
+    Private m_lHeight                   As Long
+    Private m_bFocus                    As Boolean
+    Private m_bReadOnly                 As Boolean
+    '--- drawing
     Private m_hMemory                   As LongPtr
     Private m_hBitmap                   As LongPtr
     Private m_hOldBitmap                As LongPtr
-    Private m_lWidth                    As Long
-    Private m_lHeight                   As Long
+    Private m_aColors(0 To ucsClrNote)  As Long
+    Private m_aBrushes(0 To ucsClrNote) As LongPtr
+    '--- font
+    Private m_hFont                     As LongPtr
     Private m_sFontName                 As String
     Private m_lFontSize                 As Long
     Private m_lCharWidth                As Long
     Private m_lLineHeight               As Long
     Private m_lMargin                   As Long
     Private m_aWidths()                 As Long
-    Private m_aColors(0 To ucsClrNote)  As Long
-    Private m_lGroup                    As Long
-    Private m_lLastGroup                As Long
-    Private m_aBrushes(0 To ucsClrNote) As LongPtr
+    '--- text
     Private m_aLines()                  As UcsLineType
     Private m_lLines                    As Long
     Private m_lTop                      As Long
     Private m_lLeft                     As Long
-    '--- the selection goes from the anchor to the caret
+    '--- caret and selection
     Private m_lLine                     As Long
     Private m_lColumn                   As Long
     Private m_lAnchorLine               As Long
     Private m_lAnchorColumn             As Long
-    '--- the visual column that Up and Down try to keep
     Private m_lWanted                   As Long
+    '--- changes
+    Private m_lChanged                  As Long
+    Private m_lFirstChanged             As Long
+    '--- undo
     Private m_aUndo()                   As UcsUndoType
     Private m_lUndo                     As Long
     Private m_lRedo                     As Long
     Private m_lSaved                    As Long
-    Private m_lChanged                  As Long
-    Private m_lFirstChanged             As Long
-    Private m_bReadOnly                 As Boolean
-    Private m_bFocus                    As Boolean
-    Private m_bSelecting                As Boolean
+    Private m_lGroup                    As Long
+    Private m_lLastGroup                As Long
+    '--- mouse
     Private m_lMouseX                   As Long
     Private m_lMouseY                   As Long
+    Private m_bSelecting                As Boolean
     Private m_bHovers                   As Boolean
 
     '=========================================================================

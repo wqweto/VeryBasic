@@ -47,30 +47,28 @@ Private Type UcsCall
     Line                As Long
 End Type
 
-
 Partial Class fMain
     '=========================================================================
     ' Constants and member variables
     '=========================================================================
 
+    '--- state
     Private m_eState                    As UcsStateEnum
-    '--- what to do after the start, empty to stay at the first statement
+    Private m_lErrorNumber              As Long
+    Private m_lInside                   As Long
+    '--- start
+    Private m_sArguments                As String
     Private m_sAfterStart               As String
     Private m_sAfterFile                As String
     Private m_lAfterLine                As Long
     Private m_bRestart                  As Boolean
-    Private m_sArguments                As String
+    '--- calls
     Private m_aCalls()                  As UcsCall
     Private m_lCalls                    As Long
-    '--- the one whose variables are seen
     Private m_lCall                     As Long
-    Private m_lErrorNumber              As Long
+    '--- values
     Private m_cWatches                  As Collection
-    '--- lines of the Immediate pane that wait, because the program has stopped in what they have called
-    Private m_lInside                   As Long
-    '--- values at the last stop, by the path of the variable
     Private m_cOldValues                As Collection
-
 
     '=========================================================================
     ' Methods
@@ -1050,6 +1048,7 @@ Partial Class fMain
             pvShowTools
         End If
     End Sub
+
     '=========================================================================
     ' Control events
     '=========================================================================

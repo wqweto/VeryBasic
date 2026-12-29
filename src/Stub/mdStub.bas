@@ -26,7 +26,6 @@ Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 
 Private Const STR_ERR_NO_PROGRAM        As String = "There is no program in this file. It is used by 'veb build'"
 Private Const STR_ERR_INTERNAL          As String = "Internal error %1: %2"
-
 Private Const LNG_MAX_PATH              As Long = 32768
 
 '=========================================================================

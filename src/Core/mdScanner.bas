@@ -195,11 +195,14 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 
 Private Const LCID_ENGLISH              As Long = &H409
 
+'--- source
 Private m_sText                     As String
 Private m_aChars()                  As Integer
+'--- place
 Private m_lPos                      As Long
 Private m_lLine                     As Long
 Private m_lLineStart                As Long
+'--- context
 Private m_lRemName                  As Long
 Private m_lParens                   As Long
 Private m_lArrayParens              As Long

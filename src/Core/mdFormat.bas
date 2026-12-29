@@ -15,28 +15,53 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+'--- indentation
 Private Const LNG_INDENT                As Long = 4
+'--- words
 Private Const STR_OPTION_WORDS          As String = "Explicit Base Compare Text Binary Ansi Module"
 Private Const STR_DECLARE_WORDS         As String = "Ansi PtrSafe CDecl Lib Alias"
 Private Const STR_FILE_WORDS            As String = "Open Close Get Put Seek Print Write Input Line Name Lock Unlock"
 Private Const STR_OPEN_WORDS            As String = "Input Output Append Binary Random Access Read Write Lock Shared Len"
 Private Const STR_STATEMENT_WORDS       As String = "Attribute Erase LSet RSet DefBool DefByte DefCur DefDate DefDbl DefInt DefLng DefObj DefSng DefStr DefVar"
+'--- names
 Private Const STR_KNOWN_NAMES           As String = "Any CBool CByte CCur CDate CDbl CInt CLng CSng CStr CVar Close Collection Debug Empty Err GoSub Load Null Print Reset Spc Tab Unload VBA7 VeryBasic Width Win32 Win64"
 Private Const STR_LIBRARY_MODULES       As String = "App Console"
-
-'--- letters of open blocks: P procedure, C Class, T Type, E Enum, S Select, B any other
+'--- open blocks
 Private Const STR_BLOCK_PROCEDURE       As String = "P"
 Private Const STR_BLOCK_CLASS           As String = "C"
 Private Const STR_BLOCK_TYPE            As String = "T"
 Private Const STR_BLOCK_ENUM            As String = "E"
 Private Const STR_BLOCK_OTHER           As String = "B"
-
-'--- what is before a token on its line. After a colon and before As in declarations more spaces keep their column
+'--- space before tokens
 Private Const LNG_GAP_NONE              As Long = 0
 Private Const LNG_GAP_SPACE             As Long = 1
 Private Const LNG_GAP_COLUMN            As Long = 2
+'--- numbers and statements
 Private Const LNG_MAX_DIGITS            As Long = 15
 Private Const STR_FRAME                 As String = "Veb__Statement"
+
+'--- source
+Private m_sText                     As String
+Private m_uTree                     As UcsSyntaxTree
+Private m_bKeepIndent               As Boolean
+'--- tokens
+Private m_aRoles()                  As UcsRoleEnum
+Private m_aIsDeclaration()          As Boolean
+Private m_aGaps()                   As Long
+Private m_aKeepsColumn()            As Boolean
+'--- lines and blocks
+Private m_aLines()                  As UcsLineType
+Private m_lLines                    As Long
+Private m_sBlocks                   As String
+Private m_aSaved()                  As String
+Private m_lSaved                    As Long
+'--- names
+Private m_aScopes()                 As UcsScopeType
+Private m_lScopes                   As Long
+Private m_aDeclared()               As String
+Private m_aArguments()              As String
+Private m_aLocals()                 As String
+Private m_aKnown()                  As String
 
 '--- Fixed is a word whose case is already right, Member one that is written only after a dot. Local declares a name for one procedure
 Private Enum UcsRoleEnum
@@ -70,29 +95,6 @@ Private Type UcsScopeType
     First               As Long
     Last                As Long
 End Type
-
-'--- source
-Private m_sText                     As String
-Private m_uTree                     As UcsSyntaxTree
-Private m_bKeepIndent               As Boolean
-'--- tokens
-Private m_aRoles()                  As UcsRoleEnum
-Private m_aIsDeclaration()          As Boolean
-Private m_aGaps()                   As Long
-Private m_aKeepsColumn()            As Boolean
-'--- lines and blocks
-Private m_aLines()                  As UcsLineType
-Private m_lLines                    As Long
-Private m_sBlocks                   As String
-Private m_aSaved()                  As String
-Private m_lSaved                    As Long
-'--- names
-Private m_aScopes()                 As UcsScopeType
-Private m_lScopes                   As Long
-Private m_aDeclared()               As String
-Private m_aArguments()              As String
-Private m_aLocals()                 As String
-Private m_aKnown()                  As String
 
 '=========================================================================
 ' Functions
@@ -897,6 +899,7 @@ Private Sub pvMeasureGaps()
     Next
 End Sub
 
+'--- after a colon and before As in declarations more spaces keep their column
 Private Function pvGetGap(ByVal lLeft As Long, ByVal lRight As Long, ByVal lCallee As Long, ByVal lUnary As Long) As Long
     Dim eLeft           As UcsTokenEnum
     Dim eRight          As UcsTokenEnum

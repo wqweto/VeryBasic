@@ -34,21 +34,19 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
-    '--- the names that fit at m_lNamesLine from m_lNamesStart on
+    '--- list of names
     Private m_aNames()                  As UcsName
     Private m_lNames                    As Long
     Private m_oNamesEdit                As CodeEdit
     Private m_lNamesLine                As Long
     Private m_lNamesStart               As Long
-    '--- the list was opened while a word was typed, so it takes only Tab and names that were selected
     Private m_bNamesAuto                As Boolean
-    '--- a name that is alone is taken at once
     Private m_bNamesAtOnce              As Boolean
-    '--- lists that were asked for and have not come yet
     Private m_lNamesAsked               As Long
+    '--- parameters
     Private m_oParameters               As Tip
     Private m_oParametersEdit           As CodeEdit
-    '--- places before each jump: file, line and column with tabs between them
+    '--- earlier places
     Private m_cBack                     As Collection
 
     '=========================================================================

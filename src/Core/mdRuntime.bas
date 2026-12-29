@@ -66,17 +66,23 @@ Public Const LNG_SLOT_SIZE              As Long = 16
 Public Const LNG_VARIANT_SIZE           As Long = 16
 Public Const LNG_VARIANT_HIGH           As Long = 3
 #End If
+'--- values
 Public Const LNG_VARIANT_DATA           As Long = 2
 Public Const LNG_MIN_LONG               As Long = &H80000000
 Public Const LNG_MAX_LONG               As Long = &H7FFFFFFF
 Private Const LNG_EXPONENT_MASK         As Long = &H7FF00000
+'--- safe operands
 Public Const DBL_SAFE_ADD               As Double = 8E+307
 Public Const DBL_SAFE_MUL               As Double = 1E+150
 Public Const DBL_SAFE_DIV               As Double = 1E-150
-
+'--- limits of types
 Private Const DBL_MAX_SINGLE            As Double = 3.40282356779733E+38
 Private Const DBL_MIN_DATE              As Double = -657435
 Private Const DBL_MAX_DATE              As Double = 2958466
+
+Public g_uMem                       As UcsMemoryType
+Public g_bMapped                    As Boolean
+Private m_aHeaders(0 To 9)          As SAFEARRAY1D
 
 '--- the whole address space seen as arrays, an element is found at its address divided by its size
 Public Type UcsMemoryType
@@ -91,11 +97,6 @@ Public Type UcsMemoryType
     Variants()          As Variant
     Pointers()          As LongPtr
 End Type
-
-Public g_uMem                       As UcsMemoryType
-Public g_bMapped                    As Boolean
-
-Private m_aHeaders(0 To 9)          As SAFEARRAY1D
 
 '=========================================================================
 ' Functions

@@ -28,13 +28,13 @@ Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByV
 ' Constants and member variables
 '=========================================================================
 
+'--- interfaces
 Private Const STR_IID_CONTAINER         As String = "{B196B284-BAB4-101A-B69C-00AA00341D07}"
-'--- methods of IConnectionPointContainer and IConnectionPoint
+'--- places of methods
 Private Const LNG_FIND_CONNECTION_POINT As Long = 4
 Private Const LNG_ADVISE                As Long = 5
 Private Const LNG_UNADVISE              As Long = 6
-'--- places in a sink: the address of its methods, references, type of the variable or 0 when it is disconnected, owner,
-'--- 1 for an element of an array and its index
+'--- places in a sink
 #If Win64 Then
 Private Const LNG_SINK_REFERENCES       As Long = 2
 Private Const LNG_SINK_TYPE             As Long = 3
@@ -52,6 +52,12 @@ Private Const LNG_SINK_SIZE             As Long = 24
 #End If
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
+Private m_aConnections()            As UcsConnectionType
+Private m_lConnections              As Long
+Private m_lSerial                   As Long
+Private m_aMethods(0 To IDX_INVOKE) As LongPtr
+Private m_lpMethods                 As LongPtr
+
 '--- Owner is the object with the variable or 0. Index is for an element of an array, which Variable has. Sink, Point
 '--- and Cookie are for objects from outside
 Private Type UcsConnectionType
@@ -66,12 +72,6 @@ Private Type UcsConnectionType
     Point               As LongPtr
     Cookie              As Long
 End Type
-
-Private m_aConnections()            As UcsConnectionType
-Private m_lConnections              As Long
-Private m_lSerial                   As Long
-Private m_aMethods(0 To IDX_INVOKE) As LongPtr
-Private m_lpMethods                 As LongPtr
 
 '=========================================================================
 ' Functions
@@ -291,6 +291,8 @@ End Function
 
 '--- objects from outside
 
+'--- a sink starts with the address of its methods. Its type is 0 after it is disconnected, LNG_SINK_ELEMENT is 1
+'--- for an element of an array
 Private Function pvAdvise(uConnection As UcsConnectionType) As Boolean
     Dim lpContainer     As LongPtr
     Dim aEvents(0 To 3) As Long

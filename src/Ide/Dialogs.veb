@@ -87,7 +87,6 @@ End Type
 Private Const LNG_MAX_FILE              As Long = 4096
 Private Const LNG_TIP_WIDTH             As Long = 700
 
-'--- not Nothing in a test. The first one is used next
 Private m_cAnswers                  As Collection
 
 '=========================================================================

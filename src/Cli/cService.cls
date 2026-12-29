@@ -35,6 +35,7 @@ Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hW
 ' Constants and member variables
 '=========================================================================
 
+'--- errors
 Private Const STR_ERR_COMMAND           As String = "Unknown command"
 Private Const STR_ERR_NOT_STOPPED       As String = "The program is not stopped"
 Private Const STR_ERR_NO_PROGRAM        As String = "There is no program"
@@ -43,52 +44,53 @@ Private Const STR_ERR_NO_FILE           As String = "The file is not part of the
 Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
-'--- the ones that can be handled before the program stops. PAUSING ones need a short pause
+'--- commands
 Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses format "
 Private Const STR_PAUSING               As String = " text close breaks stopat ignore "
 Private Const STR_PRINT                 As String = "Debug.Print "
-'--- milliseconds. When compiling takes longer than the first one, the errors after a change of declarations wait until
-'--- there are no commands for some time, and until then names come from the last program
+'--- times in milliseconds
 Private Const LNG_LARGE                 As Long = 400
 Private Const LNG_MAX_QUIET             As Long = 3000
 Private Const LNG_SLEEP                 As Long = 15
+
+'--- texts
+Private m_sFile                     As String
+Private m_aTexts()                  As UcsTextType
+Private m_lTexts                    As Long
+'--- errors
+Private m_uDiags                    As UcsDiagnostics
+Private m_aDiagFiles()              As String
+Private m_lErrors                   As Long
+Private m_bWindowed                 As Boolean
+'--- last program
+Private m_oCompiler                 As cCompiler
+Private m_sCompiled                 As String
+Private m_bCompiled                 As Boolean
+Private m_lDuration                 As Long
+Private m_bIsLarge                  As Boolean
+'--- session
+Private WithEvents m_oSession       As cDebugSession
+Private m_sDebugged                 As String
+Private m_bRuns                     As Boolean
+Private m_bGoesOn                   As Boolean
+Private m_bWasInside                As Boolean
+'--- open variables
+Private m_aItems()                  As UcsInspectItem
+Private m_lItems                    As Long
+'--- commands and answers
+Private m_hWnd                      As LongPtr
+Private m_aFields()                 As String
+Private m_cAnswer                   As Collection
+Private m_cQueue                    As Collection
+Private m_cPending                  As Collection
+Private m_bWaits                    As Boolean
+Private m_bQuit                     As Boolean
 
 '--- the text of a file that is open in the IDE
 Private Type UcsTextType
     File                As String
     Text                As String
 End Type
-
-Private WithEvents m_oSession       As cDebugSession
-Private m_sDebugged                 As String
-Private m_sFile                     As String
-Private m_aTexts()                  As UcsTextType
-Private m_lTexts                    As Long
-Private m_uDiags                    As UcsDiagnostics
-Private m_aDiagFiles()              As String
-Private m_lErrors                   As Long
-Private m_bWindowed                 As Boolean
-Private m_hWnd                      As LongPtr
-'--- variables that can be opened, since the program has stopped
-Private m_aItems()                  As UcsInspectItem
-Private m_lItems                    As Long
-Private m_aFields()                 As String
-Private m_cAnswer                   As Collection
-Private m_cQueue                    As Collection
-Private m_bCompiled                 As Boolean
-'--- the last program or file that was compiled, as long as mdSymbols has it
-Private m_oCompiler                 As cCompiler
-Private m_sCompiled                 As String
-Private m_lDuration                 As Long
-Private m_bIsLarge                  As Boolean
-'--- the numbers of the commands that wait for the errors
-Private m_cPending                  As Collection
-Private m_bGoesOn                   As Boolean
-Private m_bRuns                     As Boolean
-'--- the program has stopped in a procedure that the Immediate pane has called
-Private m_bWasInside                As Boolean
-Private m_bWaits                    As Boolean
-Private m_bQuit                     As Boolean
 
 '=========================================================================
 ' Methods
@@ -452,6 +454,8 @@ Private Sub pvAnswerErrors(ByVal bCompile As Boolean)
     pvCompileErrors bCompile
 End Sub
 
+'--- the errors after a change of declarations then wait until there are no commands for some time, and until then names
+'--- come from the last program
 Private Function pvIsLarge() As Boolean
     pvIsLarge = (m_bIsLarge Or m_lDuration > LNG_LARGE)
 End Function
@@ -1444,7 +1448,8 @@ Private Sub m_oSession_StoppedInside()
     m_bWasInside = True
 End Sub
 
-'--- while the program runs. What has to wait for it is done when it stops
+'--- while the program runs. What has to wait for it is done when it stops, the commands in STR_PAUSING need only a
+'--- short pause
 Private Sub m_oSession_Waiting()
     Dim sLine           As String
     Dim sCommand        As String

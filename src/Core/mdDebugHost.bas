@@ -33,7 +33,6 @@ Private Declare Function UnmapViewOfFile Lib "kernel32" (ByVal lpBaseAddress As 
 '=========================================================================
 
 Public Const STR_PIPE_PREFIX            As String = "\\.\pipe\"
-
 Private Const LNG_MAX_FRAMES            As Long = 200
 
 Private m_hPipe                     As LongPtr

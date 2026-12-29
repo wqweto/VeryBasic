@@ -20,21 +20,25 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 ' Constants and member variables
 '=========================================================================
 
+'--- files
 Private Const STR_START_FILE            As String = "main"
 Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
+'--- libraries
 Private Const STR_CONTROLS              As String = "Import ""std\%1.veb"""
 Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|mscomctl.ocx=ComctlLib|comct232.ocx=MSComCtl2|mscomct2.ocx=MSComCtl2|comdlg32.ocx=MSComDlg|richtx32.ocx=RichTextLib|"
 Private Const STR_LIBRARY_NAMES         As String = "|comctllib=ComctlLib|mscomctllib=ComctlLib|comctl2=MSComCtl2|mscomctl2=MSComCtl2|richtextlib=RichTextLib|"
+Private Const STR_CONSTANTS             As String = "|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
+Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
+'--- source
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
-Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
+'--- messages
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
-Private Const STR_CONSTANTS             As String = "|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
@@ -42,10 +46,14 @@ Private Const STR_REASON_OCX            As String = "its controls are not regist
 Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
 Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
+'--- errors
 Private Const STR_ERR_NO_PROJECT        As String = "error: a project is missing, for example 'veb import shop.vbp'"
 Private Const STR_ERR_READ              As String = "error: cannot read %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
 Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
+
+Private m_aEdits()                  As UcsEditType
+Private m_lEdits                    As Long
 
 Private Type UcsProjectType
     File                As String
@@ -76,9 +84,6 @@ Private Type UcsEditType
     Size                As Long
     Text                As String
 End Type
-
-Private m_aEdits()                  As UcsEditType
-Private m_lEdits                    As Long
 
 '=========================================================================
 ' Functions

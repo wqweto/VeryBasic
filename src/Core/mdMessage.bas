@@ -58,7 +58,6 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 '=========================================================================
 
 Public Const LNG_PROTOCOL_VERSION       As Long = 9
-
 Private Const LNG_MAX_SIZE              As Long = 268435456
 
 Private Enum UcsVariableFlagEnum

@@ -19,13 +19,8 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 ' Constants and member variables
 '=========================================================================
 
+'--- new program
 Private Const STR_START_FILE            As String = "main.veb"
-Private Const STR_FORMATTED             As String = "%1 formatted"
-Private Const STR_NOT_FORMATTED         As String = "%1 is not formatted"
-Private Const STR_CREATED               As String = "%1 created"
-Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
-Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
-Private Const STR_ERR_NO_NAME           As String = "error: a name is missing, for example 'veb new shop'"
 Private Const STR_PROGRAM               As String = "Attribute App.Title = ""%1""" & vbCrLf & vbCrLf & _
                                                     "Sub Main()" & vbCrLf & _
                                                     "    Console.WriteLine GetGreeting(""world"")" & vbCrLf & _
@@ -51,6 +46,13 @@ Private Const STR_LIBRARY               As String = "Attribute App.Title = ""%1"
                                                     "    Dim oGreeter As New cGreeter" & vbCrLf & vbCrLf & _
                                                     "    Debug.Assert oGreeter.GetGreeting(""test"") = ""Hello, test!""" & vbCrLf & _
                                                     "End Sub" & vbCrLf
+'--- messages
+Private Const STR_FORMATTED             As String = "%1 formatted"
+Private Const STR_NOT_FORMATTED         As String = "%1 is not formatted"
+Private Const STR_CREATED               As String = "%1 created"
+Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
+Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
+Private Const STR_ERR_NO_NAME           As String = "error: a name is missing, for example 'veb new shop'"
 
 '=========================================================================
 ' Functions

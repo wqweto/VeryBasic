@@ -37,6 +37,10 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_PRINT_ZONE            As Long = 14
 Private Const DBL_MAX_EXP               As Double = 709.782712893384
 
+Public g_sProgramFile               As String
+Public g_sCommand                   As String
+Private m_sPrinted                  As String
+
 '--- the result of the function that runs, in the variable for its type
 Private Type UcsResultType
     Text                As String
@@ -47,12 +51,6 @@ Private Type UcsResultType
     Mixed               As Variant
     Address             As LongPtr
 End Type
-
-'--- set before the program starts
-Public g_sProgramFile               As String
-Public g_sCommand                   As String
-'--- what Debug.Print has written, taken by the debugger
-Private m_sPrinted                  As String
 
 '=========================================================================
 ' Functions

@@ -47,15 +47,22 @@ Private Declare Sub MD5Update Lib "advapi32" (ByVal lpContext As LongPtr, ByVal 
 ' Constants and member variables
 '=========================================================================
 
+'--- stubs
 Private Const STR_PROGRAM_STUB          As String = "stub-x86.exe"
-Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
 Private Const STR_LIBRARY_STUB          As String = "stub-x86.dll"
 Private Const STR_PROGRAM_STUB64        As String = "stub-x64.exe"
 Private Const STR_LIBRARY_STUB64        As String = "stub-x64.dll"
+'--- files and resources
+Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
 Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_COMPILER             As String = "COMPILER"
 Private Const STR_COMPILER_MARK         As String = "@compiler:"
+Private Const LNG_COMPRESSED_SIZE       As Long = 16384
+'--- method addresses
+Private Const LNG_METHOD_ADDRESSES      As Long = 1024
+Private Const LNG_MAX_ADDRESSES         As Long = 65536
+'--- errors
 Private Const STR_ERR_NO_STUB           As String = "error: cannot find '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_ICON              As String = "error: cannot use '%1' as an icon"
 Private Const STR_ERR_MANIFEST          As String = "error: cannot use '%1' as a manifest"
@@ -68,9 +75,6 @@ Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class 
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
 Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
 Private Const STR_ERR_ADDRESSES         As String = "error: MaxMethodAddresses is '%1' but has to be from 1 to %2"
-Private Const LNG_COMPRESSED_SIZE       As Long = 16384
-Private Const LNG_METHOD_ADDRESSES      As Long = 1024
-Private Const LNG_MAX_ADDRESSES         As Long = 65536
 
 '=========================================================================
 ' Functions

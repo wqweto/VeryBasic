@@ -118,7 +118,6 @@ End Type
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_IID_ICLASSFACTORY2    As String = "{B196B28F-BAB4-101A-B69C-00AA00341D07}"
-'--- in the files of VB6 it stands for an array
 Private Const STR_CLSID_ARRAY           As String = "{B1E87400-01F9-11D0-B3DE-00A0C90F2731}"
 Private Const LNG_RECORD_HEADER         As Long = 20
 #If Win64 Then
@@ -133,6 +132,7 @@ Private Const ERR_CANNOT_CREATE         As Long = 429
 Private Const ERR_NO_CLASS              As Long = &H800401F3
 
 Private m_oLicenses                     As LicensesCollection
+Private m_aSinkTable(0 To ucsSnkInvoke) As LongPtr
 
 '--- a sink is an object of COM that gets all events of a control. Host is the address of its ActiveXHost, 0 at the end
 Private Type UcsSinkType
@@ -152,7 +152,6 @@ Private Enum UcsSinkMethodEnum
     ucsSnkInvoke
 End Enum
 
-Private m_aSinkTable(0 To ucsSnkInvoke) As LongPtr
 '=========================================================================
 ' Functions
 '=========================================================================
@@ -482,7 +481,6 @@ End Class
 Public Class EventParameter
     Public Name         As String
     Private m_vValue    As Variant
-    '--- the address of a variable that the event can change, and its type
     Private m_lpTarget  As LongPtr
     Private m_nType     As Integer
 
@@ -584,16 +582,18 @@ Public Class ActiveXHost
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
-    Private m_oSite                     As cControlSite
-    Private m_oBag                      As cControlBag
+    '--- control
     Private m_oControl                  As IUnknown
     Private m_pObject                   As OleTypes.IOleObject
     Private m_pInPlace                  As OleTypes.IOleInPlaceObject
+    Private m_oSite                     As cControlSite
+    Private m_oBag                      As cControlBag
+    '--- state
     Private m_bHidden                   As Boolean
     Private m_bLoaded                   As Boolean
     Private m_lWidth                    As Long
     Private m_lHeight                   As Long
-    '--- for ObjectEvent
+    '--- events
     Private m_pEvents                   As OleTypes.ITypeInfo
     Private m_pPoint                    As OleTypes.IConnectionPoint
     Private m_lpSink                    As LongPtr
@@ -1566,7 +1566,6 @@ Private Class cControlBag
     ' Constants and member variables
     '=========================================================================
 
-    '--- arrays of a name, a value and True for data
     Private m_cItems                    As Collection
 
     '=========================================================================

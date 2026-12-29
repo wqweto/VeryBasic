@@ -40,6 +40,12 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 
+Public g_uPackage                   As UcsPackage
+Private m_aClasses()                As UcsClassType
+Private m_aFactories()              As UcsFactoryType
+Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As LongPtr
+Private m_lpTypeLibrary             As LongPtr
+
 '--- the ids are copies in the form that Windows uses
 Private Type UcsClassType
     ClassId(0 To 3)     As Long
@@ -52,13 +58,6 @@ Private Type UcsFactoryType
     MethodsAddress      As LongPtr
     ClassIndex          As Long
 End Type
-
-Public g_uPackage                   As UcsPackage
-
-Private m_aClasses()                As UcsClassType
-Private m_aFactories()              As UcsFactoryType
-Private m_aFactoryMethods(0 To IDX_LOCK_SERVER) As LongPtr
-Private m_lpTypeLibrary             As LongPtr
 
 '=========================================================================
 ' Functions

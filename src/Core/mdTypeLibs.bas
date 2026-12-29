@@ -118,18 +118,33 @@ Private Declare Function VariantCopy Lib "oleaut32" (ByVal lpDestination As Long
 ' Constants and member variables
 '=========================================================================
 
+'--- limits
 Private Const LNG_MAX_NAMES             As Long = 64
 Private Const LNG_MAX_KEY               As Long = 260
 Private Const LNG_MAX_VALUE             As Long = 1024
 Private Const LNG_GUID_TEXT             As Long = 38
-Private Const LNG_PARAM_ARRAY           As Long = -1
+'--- types
 Private Const STR_COM_TYPES             As String = "ComTypes"
 Private Const STR_LONG_PTR              As String = "LONG_PTR"
+Private Const LNG_PARAM_ARRAY           As Long = -1
+'--- controls
 Private Const STR_CONTROL_SUFFIX        As String = "Ctl"
 Private Const STR_CONTROL_CATEGORY      As String = "{40FC6ED4-2438-11CF-A3DB-080036F12502}"
+'--- interfaces
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Public Const STR_IUNKNOWN               As String = "IUnknown"
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
+
+'--- libraries
+Private m_aLibraries()              As UcsTypeLibraryType
+Private m_lLibraries                As Long
+Private m_aTypes()                  As UcsLibraryType
+Private m_lTypes                    As Long
+'--- members of one type
+Private m_aTable()                  As UcsLibraryMember
+Private m_lTable                    As Long
+Private m_lTableType                As Long
+Private m_lTableFirst               As Long
 
 '--- IsImported is set by the program that is compiled now, IsShared if its names need no prefix
 Private Type UcsTypeLibraryType
@@ -143,15 +158,6 @@ Private Type UcsTypeLibraryType
     HasAppTypes         As Boolean
     AppTypes            As Collection
 End Type
-
-Private m_aLibraries()              As UcsTypeLibraryType
-Private m_lLibraries                As Long
-Private m_aTypes()                  As UcsLibraryType
-Private m_lTypes                    As Long
-Private m_aTable()                  As UcsLibraryMember
-Private m_lTable                    As Long
-Private m_lTableType                As Long
-Private m_lTableFirst               As Long
 
 '=========================================================================
 ' Functions

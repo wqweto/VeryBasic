@@ -107,49 +107,94 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+'--- file header
 Private Const LNG_DOS_NEW_HEADER        As Long = &H3C
 Private Const LNG_DOS_SIZE              As Long = &H40
-Private Const LNG_NAME_SIZE             As Long = 8
-Private Const LNG_DEFAULT_ALIGN         As Long = 16
+Private Const LNG_HEADER_SIZE           As Long = &H400
+Private Const LNG_DIRECTORIES64         As Long = 16
 Private Const LNG_LINKER_VERSION        As Long = 6
 Private Const LNG_WINDOWS_VERSION       As Long = 4
 Private Const LNG_WINDOWS_VERSION64     As Long = &H20005
-Private Const LNG_STACK_RESERVE         As Long = &H100000
-Private Const LNG_STACK_COMMIT          As Long = &H1000
-Private Const LNG_HIGHLOW               As Long = &H3000
-Private Const LNG_DIR64                 As Long = &HA000&
-Private Const LNG_IMAGE_BASE            As Long = &H10000000
+'--- sections
+Private Const LNG_NAME_SIZE             As Long = 8
 Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
-Private Const LNG_HEADER_SIZE           As Long = &H400
+Private Const LNG_DEFAULT_ALIGN         As Long = 16
+Private Const LNG_EXCEPTION_SIZE        As Long = 12
+'--- addresses
+Private Const LNG_IMAGE_BASE            As Long = &H10000000
 Private Const LNG_PROGRAM_BASE          As Long = &H400000
 Private Const LNG_LIBRARY_BASE          As Long = &H10000000
 Private Const LNG_PROGRAM_BASE64        As Long = &H40000000
 Private Const LNG_LIBRARY_BASE64        As Long = &H80000000
 Private Const LNG_IMAGE_BASE64_HIGH     As Long = 1
-Private Const LNG_DIRECTORIES64         As Long = 16
-Private Const LNG_EXCEPTION_SIZE        As Long = 12
-Private Const LNG_BUCKETS               As Long = 1024
-Private Const LNG_HASH_FACTOR           As Long = 31
-Private Const LNG_SLASH                 As Long = 47
+Private Const LNG_HIGHLOW               As Long = &H3000
+Private Const LNG_DIR64                 As Long = &HA000&
+'--- stack
+Private Const LNG_STACK_RESERVE         As Long = &H100000
+Private Const LNG_STACK_COMMIT          As Long = &H1000
 Private Const LNG_NATIVE_STACK          As Long = &H4000000
 Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
 Private Const STR_TCC_STACK_CODE64      As String = "48872C2455488D6C2408514889E94863C04881E900100000488501482D00100000483D001000007DE84829C14885014889E04889CC488B08FF6008"
+'--- symbols
+Private Const LNG_BUCKETS               As Long = 1024
+Private Const LNG_HASH_FACTOR           As Long = 31
+Private Const LNG_SLASH                 As Long = 47
 Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
-'--- parts of the DLL, exceptions are added to the constants when all of them are known
+'--- parts of the DLL
 Private Const LNG_PART_EXCEPTIONS       As Long = -1
 Private Const LNG_PART_CODE             As Long = 0
 Private Const LNG_PART_CONST            As Long = 1
 Private Const LNG_PART_DATA             As Long = 2
 Private Const LNG_PART_RESOURCE         As Long = 3
 Private Const LNG_PART_RELOC            As Long = 4
-'--- instead of the section of a symbol
+'--- special sections and objects
 Private Const LNG_SECTION_NONE          As Long = 0
 Private Const LNG_SECTION_ABSOLUTE      As Long = -1
 Private Const LNG_SECTION_IMPORT        As Long = -2
 Private Const LNG_SECTION_STUB          As Long = -3
-'--- the object with the code that the linker adds
 Private Const LNG_OBJECT_EXTRA          As Long = 0
+
+'--- object files
+Private m_aObjects()                As UcsObjectType
+Private m_lObjects                  As Long
+Private m_aSections()               As UcsSectionType
+Private m_lSections                 As Long
+Private m_aSymbols()                As UcsLinkSymbolType
+Private m_lSymbols                  As Long
+Private m_aBuckets()                As Long
+Private m_aFixups()                 As UcsFixupType
+Private m_lFixups                   As Long
+'--- progress
+Private m_aWaiting()                As Long
+Private m_lWaiting                  As Long
+Private m_lResolved                 As Long
+Private m_lRead                     As Long
+Private m_sError                    As String
+'--- imports
+Private m_aKnown()                  As UcsImportType
+Private m_lKnown                    As Long
+Private m_aImports()                As UcsImportType
+Private m_lImports                  As Long
+'--- image
+Private m_aParts(0 To 4)            As UcsPartType
+Private m_lImageBase                As Long
+Private m_lImageBaseHigh            As Long
+Private m_lImportTable              As Long
+Private m_lImportSize               As Long
+Private m_lExportTable              As Long
+Private m_lExportSize               As Long
+Private m_lExceptions               As Long
+Private m_lExceptionsSize           As Long
+'--- built file
+Private m_bProgram                  As Boolean
+Private m_bRuntime                  As Boolean
+Private m_sLibrary                  As String
+Private m_uStub                     As UcsBufferType
+Private m_lStubEnd                  As Long
+Private m_lStart                    As Long
+Private m_lHeadSection              As Long
+Private m_lNativeStart              As Long
 
 Private Enum UcsProgramHeaderEnum
     ucsPehSections = 6
@@ -261,47 +306,6 @@ Private Type UcsPartType
     Address             As Long
     Size                As Long
 End Type
-
-Private m_aObjects()                As UcsObjectType
-Private m_lObjects                  As Long
-Private m_aSections()               As UcsSectionType
-Private m_lSections                 As Long
-Private m_aSymbols()                As UcsLinkSymbolType
-Private m_lSymbols                  As Long
-Private m_aBuckets()                As Long
-Private m_aFixups()                 As UcsFixupType
-Private m_lFixups                   As Long
-Private m_aWaiting()                As Long
-Private m_lWaiting                  As Long
-'--- functions of the Declare statements, and the ones that object files need
-Private m_aKnown()                  As UcsImportType
-Private m_lKnown                    As Long
-Private m_aImports()                As UcsImportType
-Private m_lImports                  As Long
-Private m_aParts(0 To 4)            As UcsPartType
-'--- places in the image
-Private m_lImportTable              As Long
-Private m_lImportSize               As Long
-Private m_lExportTable              As Long
-Private m_lExportSize               As Long
-Private m_lExceptions               As Long
-Private m_lExceptionsSize           As Long
-Private m_sError                    As String
-'--- for a program: its stub, the resources that come first, the section that has to be the first one of its part.
-'--- A DLL has a name for its table of exports
-Private m_bProgram                  As Boolean
-Private m_bRuntime                  As Boolean
-Private m_sLibrary                  As String
-Private m_uStub                     As UcsBufferType
-Private m_lImageBase                As Long
-Private m_lImageBaseHigh            As Long
-Private m_lStubEnd                  As Long
-Private m_lStart                    As Long
-Private m_lHeadSection              As Long
-'--- symbols and sections before these are ready. Then the function that starts compiled code
-Private m_lResolved                 As Long
-Private m_lRead                     As Long
-Private m_lNativeStart              As Long
 
 '=========================================================================
 ' Functions
@@ -978,7 +982,8 @@ Private Function pvAddThunk(sName As String, ByVal lPointer As Long) As Long
     pvAddFixup m_aSymbols(pvAddThunk).Section, 2, pvGetCodeKind(), lPointer
 End Function
 
-'--- the data that mdNative expects in a built file, and the code of the callbacks
+'--- what mdNative expects in a built file: a header, the addresses of the functions and the data of the callbacks. Then
+'--- the code of the callbacks
 Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Long, ByVal lBindings As Long, ByVal lCount As Long)
     Dim lPlace          As Long
     Dim lEntryData      As Long

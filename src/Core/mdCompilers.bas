@@ -81,18 +81,19 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- errors
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
 Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
 Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
-
+'--- built-in compiler
 Private Const STR_RUNTIME_FOLDER        As String = "Runtime\"
 Private Const STR_BUILT_IN              As String = "tcc"
 Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
 Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
-
+'--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 600000
 
 '--- Places are paths, * is any folder. Without a path the file is searched in PATH

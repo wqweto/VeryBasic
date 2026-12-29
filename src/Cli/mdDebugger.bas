@@ -40,20 +40,23 @@ Private Const STR_HELP_MORE             As String = "k              Call stack" 
                                                     "r              Start the program again, with the text as it is now" & vbCrLf & _
                                                     "q              End the program and the debugger" & vbCrLf
 
+'--- session
+Private m_oSession                  As cDebugSession
+Private m_bInline                   As Boolean
+Private m_bHold                     As Boolean
+'--- texts
+Private m_sFile                     As String
+Private m_aTexts()                  As UcsTextType
+Private m_lTexts                    As Long
+'--- shown place
+Private m_lFile                     As Long
+Private m_lDepth                    As Long
+
 '--- the text of the user, which the program gets when it is applied
 Private Type UcsTextType
     Lines()             As String
     IsChanged           As Boolean
 End Type
-
-Private m_oSession                  As cDebugSession
-Private m_sFile                     As String
-Private m_aTexts()                  As UcsTextType
-Private m_lTexts                    As Long
-Private m_lFile                     As Long
-Private m_bInline                   As Boolean
-Private m_bHold                     As Boolean
-Private m_lDepth                    As Long
 
 '=========================================================================
 ' Functions

@@ -47,7 +47,7 @@
 - Order local variable declarations by how early each is used in the procedure
 - Align API consts data-types at column 45
 - Align module variables data-types at column 37, module consts at 41 (without STR_MODULE_NAME)
-- Group module variables by meaning, not in the order they were added: each group under a `'---` line with a short name of one to three words, such as `'--- tokens` or `'--- lines and blocks`. A new variable goes into its group, an array stays next to its count. Do the same with module consts when there are more than a few
+- Group module variables by meaning, not in the order they were added: each group under a `'---` line with a short name of one to three words, such as `'--- tokens` or `'--- lines and blocks`. A new variable goes into its group, an array stays next to its count. Do the same with module consts when there are more than a few. No blank lines between the groups, nor between public and private ones
 - Declare API consts local to a routine if not used in any other routine
 - Group API consts by what they are under a `'---` divider naming the group, sorted by value, no blank lines between groups, group names on a single line; keep it that way whenever a const is added
 - API declares use "dllname" without the .dll suffix, always Unicode versions (aliased to names without the W suffix)
@@ -62,7 +62,7 @@
 - All `Long` const hex literals between &H8000 and &HFFFF must use the & type character (e.g. &H8000&) or risk being sign-extended
 - Never use `Next Var` i.e. just `Next`
 - Always omit `ByRef`; specify `ByVal` only when needed
-- Order of procedures in module: public events/enums/types, API declares, member variables and private enums/types, properties, methods, event handlers, base class events (e.g. Class_Terminate)
+- Order of procedures in module: public events/enums/types, API declares, consts, member variables, private enums/types (after the variables that use them, but a type used in another type goes before it, and an enum used for the bounds of an array before the array), properties, methods, event handlers, base class events (e.g. Class_Terminate)
 - Within properties/methods order by visibility: public, friend, private
 - Use `pv` prefix for private procedures and `fr` for friend ones
 - Name procedures Verb+[Adj+]Noun: `Get` for cheap values, `Count`/`Calc`/`Build`/`Measure` where work happens, `Hit` for point lookups, `Handle` for message reactions, `Track`/`End` for drag pairs, `Is`/`Has`/`Needs`/`Uses` for predicates
@@ -71,7 +71,7 @@
 - ReDim uses explicit data-type i.e. `ReDim aName(0 To 100) As String`
 - Write code which works with `Break on All Errors` setting in the IDE i.e. don't depend on `On Error Resume Next` for normal workflow
 - Put `DefObj A-Z` on all modules so untyped vars/params do not remain of Variant type
-- Put `Public enums`, `Public events`, `API`, `Constants and member variables`, `Error management`, `Properties`, `Methods`, `Functions`, `Control events`, `Base class events`, `Interface Xxx` separators in all modules in this order
+- Put `Public enums`, `Public events`, `API`, `Constants and member variables`, `Error management`, `Properties`, `Methods`, `Functions`, `Control events`, `Base class events`, `Interface Xxx` separators in all modules in this order, with one blank line before and after each separator. Only the first one in a `Class` block of a `.veb` file has no blank line before it
 - Classes have `Methods` section, standard modules have `Functions` section
 - Keep `API` section ordered by consts first, then declares, types last
 - Always use named params for optional parameters and boolean flags

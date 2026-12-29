@@ -34,6 +34,7 @@ Private Declare Function GetModuleHandleEx Lib "kernel32" Alias "GetModuleHandle
 ' Constants and member variables
 '=========================================================================
 
+'--- attributes
 Public Const Comments               As String = "@Comments@"
 Public Const CompanyName            As String = "@CompanyName@"
 Public Const FileDescription        As String = "@FileDescription@"
@@ -42,7 +43,7 @@ Public Const Major                  As Integer = @Major@
 Public Const Minor                  As Integer = @Minor@
 Public Const ProductName            As String = "@ProductName@"
 Public Const Revision               As Integer = @Revision@
-
+'--- program
 Private Const STR_FILE              As String = "@File@"
 Private Const STR_TITLE             As String = "@Title@"
 Private Const LNG_MAX_PATH          As Long = 32768

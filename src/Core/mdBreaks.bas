@@ -43,6 +43,21 @@ Private Declare Function ReadProcessMemory Lib "kernel32" (ByVal hProcess As Lon
 Private Const LNG_THIS_PROCESS          As Long = -1
 Private Const LNG_MAX_KEY               As Long = 65536
 
+'--- breakpoints
+Private m_aRules()                  As UcsRuleType
+Private m_lRules                    As Long
+Private m_aCounts()                 As Long
+'--- watches
+Private m_aWatches()                As UcsWatchType
+Private m_lWatches                  As Long
+Private m_aChanges()                As UcsChangeType
+Private m_lChanges                  As Long
+Private m_bHasNews                  As Boolean
+'--- ignored errors
+Private m_bIgnoreAll                As Boolean
+Private m_aIgnored()                As Long
+Private m_lIgnored                  As Long
+
 '--- Hits is the number of the first hit that stops
 Private Type UcsRuleType
     Position            As Long
@@ -65,18 +80,6 @@ Private Type UcsWatchType
     Text                As String
     IsActive            As Boolean
 End Type
-
-Private m_aRules()                  As UcsRuleType
-Private m_lRules                    As Long
-Private m_aCounts()                 As Long
-Private m_aWatches()                As UcsWatchType
-Private m_lWatches                  As Long
-Private m_aChanges()                As UcsChangeType
-Private m_lChanges                  As Long
-Private m_bHasNews                  As Boolean
-Private m_bIgnoreAll                As Boolean
-Private m_aIgnored()                As Long
-Private m_lIgnored                  As Long
 
 '=========================================================================
 ' Functions

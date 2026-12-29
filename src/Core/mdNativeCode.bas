@@ -21,19 +21,61 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
+'--- files and names
 Private Const STR_HEADER                As String = "native.h"
 Private Const STR_OWN_HEADER            As String = "own.h"
 Private Const STR_OWN_LIBRARY           As String = "own"
 Private Const STR_MEMORY                As String = "g_uMem"
 Public Const STR_NATIVE_START           As String = "vb_start"
-
+'--- expressions
 Private Const LNG_MAX_EXPRESSION        As Long = 200
-'--- fewer values of a Select Case are compared one after the other. A range is a value for each number in it
+'--- Select Case
 Private Const LNG_MIN_SWITCH            As Long = 4
 Private Const LNG_MAX_RANGE             As Long = 256
-'--- the runtime calls functions of its own source, whose arguments are above the stack
+'--- own functions
 Private Const LNG_OWN_ARGUMENTS         As Long = 8
 Private Const LNG_OWN_STACK             As Long = &H1000000
+
+'--- program
+Private m_aInfo()                   As UcsNativeInfo
+Private m_aOffsets()                As Long
+Private m_lSlotSize                 As Long
+Private m_lObjectHeader             As Long
+Private m_bOwn                      As Boolean
+'--- memory operands
+Private m_cMemory                   As Collection
+Private m_eMemory                   As UcsDataTypeEnum
+Private m_sMemory                   As String
+'--- current procedure
+Private m_lProcedure                As Long
+Private m_lLocals                   As Long
+Private m_lNext                     As Long
+Private m_lLock                     As Long
+Private m_bReachable                As Boolean
+Private m_aTargets()                As Boolean
+Private m_aReferences()             As Long
+Private m_aInSwitch()               As Boolean
+'--- its values
+Private m_aStack()                  As UcsStackEntry
+Private m_lDepth                    As Long
+Private m_aStates()                 As String
+Private m_aInMemory()               As Boolean
+Private m_aDrops()                  As String
+'--- its text
+Private m_cBody                     As Collection
+Private m_cTemps                    As Collection
+Private m_aTexts()                  As Boolean
+Private m_cTexts                    As Collection
+Private m_aConstants()              As Long
+Private m_lConstants                As Long
+'--- what it needs
+Private m_bUsesSlots                As Boolean
+Private m_bUsesMe                   As Boolean
+Private m_bHasOwned                 As Boolean
+Private m_bHasCalls                 As Boolean
+Private m_bHasHandler               As Boolean
+Private m_bHasFailures              As Boolean
+Private m_bHasEnd                   As Boolean
 
 '--- InSlots is for a procedure that gets its arguments in slots, because the VM has to release some of them
 Private Type UcsNativeInfo
@@ -60,43 +102,6 @@ Private Type UcsStackEntry
     HasTemp             As Boolean
     Owner               As UcsOwnerEnum
 End Type
-
-Private m_aInfo()                   As UcsNativeInfo
-Private m_aOffsets()                As Long
-Private m_lSlotSize                 As Long
-Private m_lObjectHeader             As Long
-Private m_bOwn                      As Boolean
-Private m_cMemory                   As Collection
-Private m_eMemory                   As UcsDataTypeEnum
-Private m_sMemory                   As String
-'--- the current procedure
-Private m_lProcedure                As Long
-Private m_lLocals                   As Long
-Private m_lNext                     As Long
-Private m_lLock                     As Long
-Private m_aTexts()                  As Boolean
-Private m_cTexts                    As Collection
-Private m_cBody                     As Collection
-Private m_cTemps                    As Collection
-Private m_aConstants()              As Long
-Private m_lConstants                As Long
-Private m_aStack()                  As UcsStackEntry
-Private m_lDepth                    As Long
-Private m_aTargets()                As Boolean
-Private m_aReferences()             As Long
-Private m_aInSwitch()               As Boolean
-Private m_aStates()                 As String
-Private m_aInMemory()               As Boolean
-Private m_bReachable                As Boolean
-Private m_bUsesSlots                As Boolean
-Private m_bHasOwned                 As Boolean
-Private m_bHasCalls                 As Boolean
-Private m_bHasHandler               As Boolean
-Private m_bHasFailures              As Boolean
-Private m_bHasEnd                   As Boolean
-Private m_bUsesMe                   As Boolean
-'--- for the runtime: the values on the stack before the instructions that can fail, a letter for each
-Private m_aDrops()                  As String
 
 '=========================================================================
 ' Functions
@@ -300,6 +305,7 @@ Private Sub pvGenerateEntries(uProgram As UcsProgram, cLines As Collection)
     cLines.Add vbNullString
 End Sub
 
+'--- the runtime calls functions of its own source, whose arguments are above the stack
 Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long, cLines As Collection)
     Dim lPos            As Long
     Dim lIdx            As Long

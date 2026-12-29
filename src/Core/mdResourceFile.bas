@@ -84,9 +84,11 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
+'--- strings and numbers
 Private Const LNG_STRINGS               As Long = 16
 Private Const LNG_MIN_WORD              As Long = -32768
 Private Const LNG_MAX_WORD              As Long = 65535
+'--- bitmaps
 Private Const LNG_MAX_PALETTE_BITS      As Long = 8
 Private Const LNG_MAX_COLORS            As Long = 256
 Private Const LNG_CORE_BITS             As Long = 10
@@ -95,13 +97,15 @@ Private Const LNG_INFO_COMPRESSION      As Long = 16
 Private Const LNG_INFO_COLORS           As Long = 32
 
 #If STUB = 0 Then
+'--- entries
 Private Const LNG_ENTRY_SIZE            As Long = 32
-Private Const LNG_ENGLISH               As Long = 9
-Private Const LNG_ENGLISH_US            As Long = 1033
-Private Const LNG_PRIMARY_MASK          As Long = &H3FF
 Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
 Private Const LNG_AFTER_NAMES           As Long = 16
 Private Const LNG_LANGUAGE_PLACE        As Long = 6
+'--- languages
+Private Const LNG_ENGLISH               As Long = 9
+Private Const LNG_ENGLISH_US            As Long = 1033
+Private Const LNG_PRIMARY_MASK          As Long = &H3FF
 
 Private m_sFile                     As String
 Private m_bRead                     As Boolean

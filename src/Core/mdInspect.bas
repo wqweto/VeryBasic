@@ -38,7 +38,6 @@ End Type
 Private Const LNG_PAGE                  As Long = 100
 Private Const LNG_FIRST_ADDRESS         As Long = 65536
 
-'--- copies of the items of collections. They are kept while the program is stopped
 Private m_aHeld()                   As Variant
 Private m_lHeld                     As Long
 

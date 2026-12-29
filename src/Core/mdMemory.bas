@@ -29,9 +29,13 @@ Private Declare Sub FillMemory Lib "kernel32" Alias "RtlFillMemory" (ByVal lpDes
 ' Constants and member variables
 '=========================================================================
 
-'--- more parts of a UDT than this are copied field by field
 Private Const LNG_MAX_OWNED             As Long = 256
 Private Const LNG_SMALL_RECORD          As Long = 256
+
+Public g_aTypes()                   As UcsTypeInfo
+Public g_lTypesSerial               As Long
+Private m_aOwned()                  As UcsOwnedType
+Private m_lOwned                    As Long
 
 '--- the strings, Variants, objects and arrays in a UDT, also inside its fields. Count is -1 when there are too many. The
 '--- list is valid while Serial is g_lTypesSerial
@@ -41,13 +45,6 @@ Private Type UcsOwnedType
     Offsets()           As Long
     Types()             As Long
 End Type
-
-'--- the types of the running program, from LNG_TYPE_FIRST on
-Public g_aTypes()                   As UcsTypeInfo
-Public g_lTypesSerial               As Long
-
-Private m_aOwned()                  As UcsOwnedType
-Private m_lOwned                    As Long
 
 '=========================================================================
 ' Functions
@@ -344,6 +341,7 @@ Private Function pvFindOwned(ByVal eType As UcsDataTypeEnum) As Boolean
     pvFindOwned = (m_aOwned(eType).Count >= 0)
 End Function
 
+'--- a UDT with more parts than LNG_MAX_OWNED is copied field by field
 Private Sub pvAddOwned(ByVal eList As UcsDataTypeEnum, ByVal eType As UcsDataTypeEnum, ByVal lOffset As Long)
     Dim eOwned          As UcsDataTypeEnum
     Dim lIdx            As Long
