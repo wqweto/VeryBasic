@@ -2,12 +2,14 @@
 '
 ' VeryBasic
 '
-' Small window of the IDE with a text next to a line: the declaration of the
-' name under the mouse, or the parameters of a call with the current one in
-' bold. It stays on the screen and does not cover the line
+' Text next to a line of the editor: the declaration of the name under the
+' mouse, or the parameters of a call with the current one in bold. It is a
+' standard tooltip whose text and size are ours, so it looks like the others.
+' It stays on the screen and does not cover the line
 '
 '=========================================================================
 Import "std\Forms.veb"
+Import "CodeEdit.veb"
 Import "Screens.veb"
 Import "fMain.veb"
 
@@ -16,50 +18,58 @@ Import "fMain.veb"
 '=========================================================================
 
 Private Const TRANSPARENT               As Long = 1
-Private Const IDC_ARROW                 As Long = 32512
-Private Const SW_HIDE                   As Long = 0
-Private Const SWP_NOACTIVATE            As Long = &H10
-Private Const SWP_SHOWWINDOW            As Long = &H40
-Private Const MONITOR_DEFAULTTONEAREST  As Long = 2
-'--- window styles
-Private Const WS_BORDER                 As Long = &H800000
 Private Const WS_POPUP                  As Long = &H80000000
-Private Const WS_EX_TOOLWINDOW          As Long = &H80
-Private Const WS_EX_NOACTIVATE          As Long = &H8000000
-Private Const CS_DROPSHADOW             As Long = &H20000
-'--- system colors
-Private Const COLOR_INFOTEXT            As Long = 23
-Private Const COLOR_INFOBK              As Long = 24
-'--- window messages
-Private Const WM_PAINT                  As Long = &HF
-Private Const WM_ERASEBKGND             As Long = &H14
-Private Const WM_NCHITTEST              As Long = &H84
-Private Const HTTRANSPARENT             As Long = -1
+Private Const HWND_MESSAGE              As Long = -3
+Private Const WM_NOTIFY                 As Long = &H4E
+Private Const MONITOR_DEFAULTTONEAREST  As Long = 2
+'--- for SetWindowPos
+Private Const SWP_NOZORDER              As Long = 4
+Private Const SWP_NOACTIVATE            As Long = &H10
+'--- tooltip styles
+Private Const TTS_ALWAYSTIP             As Long = 1
+Private Const TTS_NOPREFIX              As Long = 2
+Private Const TTF_TRACK                 As Long = &H20
+Private Const TTF_ABSOLUTE              As Long = &H80
+Private Const TTF_TRANSPARENT           As Long = &H100
+'--- tooltip messages
+Private Const TTM_TRACKACTIVATE         As Long = &H411
+Private Const TTM_TRACKPOSITION         As Long = &H412
+Private Const TTM_ADJUSTRECT            As Long = &H41F
+Private Const TTM_ADDTOOL               As Long = &H432
+Private Const TTN_SHOW                  As Long = -521
+Private Const NM_CUSTOMDRAW             As Long = -12
+'--- theme of tooltips
+Private Const TTP_STANDARD              As Long = 1
+Private Const TTSS_NORMAL               As Long = 1
+'--- custom draw
+Private Const CDDS_PREPAINT             As Long = 1
+Private Const CDDS_POSTPAINT            As Long = 2
+Private Const CDRF_NOTIFYPOSTPAINT      As Long = &H10
 
-Private Declare Function BeginPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As LongPtr
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
+Private Declare Function CloseThemeData Lib "uxtheme" (ByVal hTheme As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDestination As Any, lpSource As Any, ByVal cbLength As Long)
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As LongPtr, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
-Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
-Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetMonitorInfo Lib "user32" Alias "GetMonitorInfoW" (ByVal hMonitor As LongPtr, lpmi As MONITORINFO) As Long
-Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
-Private Declare Function GetSysColorBrush Lib "user32" (ByVal nIndex As Long) As LongPtr
 Private Declare Function GetTextExtentExPoint Lib "gdi32" Alias "GetTextExtentExPointW" (ByVal hDC As LongPtr, ByVal lpszStr As String, ByVal cchString As Long, ByVal nMaxExtent As Long, lpnFit As Long, ByVal alpDx As LongPtr, lpSize As POINTAPI) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetTextColor Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function GetThemeBackgroundRegion Lib "uxtheme" (ByVal hTheme As LongPtr, ByVal hDC As LongPtr, ByVal iPartId As Long, ByVal iStateId As Long, lpRect As RECT, hRegion As LongPtr) As Long
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, ByVal lpRect As LongPtr, ByVal bErase As Long) As Long
-Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
 Private Declare Function MonitorFromRect Lib "user32" (lpRect As RECT, ByVal dwFlags As Long) As LongPtr
+Private Declare Function OpenThemeData Lib "uxtheme" (ByVal hWnd As LongPtr, ByVal pszClassList As String) As LongPtr
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
 Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function SetBkMode Lib "gdi32" (ByVal hDC As LongPtr, ByVal nBkMode As Long) As Long
 Private Declare Function SetTextColor Lib "gdi32" (ByVal hDC As LongPtr, ByVal crColor As Long) As Long
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
-Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
+Private Declare Function SetWindowRgn Lib "user32" (ByVal hWnd As LongPtr, ByVal hRgn As LongPtr, ByVal bRedraw As Long) As Long
 Private Declare Function TextOut Lib "gdi32" Alias "TextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpString As String, ByVal nCount As Long) As Long
 
 Private Type POINTAPI
@@ -81,13 +91,26 @@ Private Type MONITORINFO
     dwFlags             As Long
 End Type
 
-Private Type PAINTSTRUCT
+Private Type TOOLINFO
+    cbSize              As Long
+    uFlags              As Long
+    hWnd                As LongPtr
+    uId                 As LongPtr
+    Rect                As RECT
+    hInst               As LongPtr
+    lpszText            As LongPtr
+End Type
+
+Private Type NMHDR
+    hWndFrom            As LongPtr
+    idFrom              As LongPtr
+    Code                As Long
+End Type
+
+Private Type NMCUSTOMDRAW
+    Header              As NMHDR
+    dwDrawStage         As Long
     hDC                 As LongPtr
-    fErase              As Long
-    rcPaint             As RECT
-    fRestore            As Long
-    fIncUpdate          As Long
-    rgbReserved(0 To 31) As Byte
 End Type
 
 Private Type WNDCLASS
@@ -107,56 +130,70 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const STR_CLASS                 As String = "VeryBasicTip"
+Private Const STR_CLASS                 As String = "VeryBasicTipOwner"
+Private Const STR_TOOLTIP               As String = "tooltips_class32"
 Private Const LNG_MAX_WIDTH             As Long = 700
-Private Const LNG_MARGIN                As Long = 5
 Private Const LNG_INDENT                As Long = 16
 Private Const LNG_DISTANCE              As Long = 3
 
 Private m_cTips                     As Collection
+Private m_hOwner                    As LongPtr
 
 '=========================================================================
 ' Functions
 '=========================================================================
 
+'--- the corners of all tooltips, for a window whose size has changed. An old look of Windows has no theme
+Public Sub RoundTip(ByVal hWnd As LongPtr, ByVal lWidth As Long, ByVal lHeight As Long)
+    Dim hTheme          As LongPtr
+    Dim uRect           As RECT
+    Dim hRegion         As LongPtr
+
+    hTheme = OpenThemeData(hWnd, "TOOLTIP")
+    If hTheme <> 0 Then
+        uRect.Right = lWidth
+        uRect.Bottom = lHeight
+        If GetThemeBackgroundRegion(hTheme, 0, TTP_STANDARD, TTSS_NORMAL, uRect, hRegion) = 0 Then
+            Call SetWindowRgn(hWnd, hRegion, 1)
+        End If
+        Call CloseThemeData(hTheme)
+    End If
+End Sub
+
+'--- all tooltips tell the same hidden window what happens to them
 Private Sub pvAddTip(oTip As Tip)
     m_cTips.Add oTip, "#" & oTip.hWnd
 End Sub
 
-Private Sub pvRegisterClass()
+Private Sub pvCreateOwner()
     Dim uClass          As WNDCLASS
     Dim sName           As String
 
     If m_cTips Is Nothing Then
         Set m_cTips = New Collection
         sName = STR_CLASS
-        uClass.Style = CS_DROPSHADOW
-        uClass.lpfnWndProc = AddressOf pvTipProc
+        uClass.lpfnWndProc = AddressOf pvOwnerProc
         uClass.hInstance = App.hInstance
-        uClass.hCursor = LoadCursor(0, IDC_ARROW)
         uClass.lpszClassName = StrPtr(sName)
         Call RegisterClass(uClass)
+        m_hOwner = CreateWindowEx(0, STR_CLASS, 0, 0, 0, 0, 0, 0, HWND_MESSAGE, 0, App.hInstance, 0)
     End If
 End Sub
 
-'--- clicks go to the window below
-Private Function pvTipProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Function pvOwnerProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    Dim uHeader         As NMHDR
     Dim oTip            As Tip
 
-    Select Case wMsg
-    Case WM_PAINT
+    If wMsg = WM_NOTIFY Then
+        Call CopyMemory(uHeader, ByVal lParam, LenB(uHeader))
         For Each oTip In m_cTips
-            If oTip.hWnd = hWnd Then
-                oTip.frPaint
+            If oTip.hWnd = uHeader.hWndFrom Then
+                pvOwnerProc = oTip.frNotify(uHeader.Code, lParam)
             End If
         Next
-    Case WM_ERASEBKGND
-        pvTipProc = 1
-    Case WM_NCHITTEST
-        pvTipProc = HTTRANSPARENT
-    Case Else
-        pvTipProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
-    End Select
+    Else
+        pvOwnerProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
+    End If
 End Function
 
 Public Class Tip
@@ -169,16 +206,22 @@ Public Class Tip
     Private m_hFont                     As LongPtr
     Private m_hBold                     As LongPtr
     Private m_lLineHeight               As Long
+    Private m_uTool                     As TOOLINFO
+    Private m_uEdges                    As RECT
     '--- text
     Private m_sText                     As String
     Private m_lBoldStart                As Long
     Private m_lBoldLength               As Long
+    Private m_aColors()                 As Long
+    Private m_clrText                   As Long
     '--- lines
     Private m_aStarts()                 As Long
     Private m_aLengths()                As Long
     Private m_lLines                    As Long
     '--- place
     Private m_bAbove                    As Boolean
+    Private m_lLeft                     As Long
+    Private m_lTop                      As Long
     Private m_lWidth                    As Long
     Private m_lHeight                   As Long
 
@@ -219,12 +262,22 @@ Public Class Tip
     '=========================================================================
 
     Public Sub Create(ByVal hParent As LongPtr)
+        Dim sText           As String
         Dim hDC             As LongPtr
         Dim uSize           As POINTAPI
 
-        pvRegisterClass
-        m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, 0, WS_POPUP Or WS_BORDER, 0, 0, 0, 0, hParent, 0, App.hInstance, 0)
+        pvCreateOwner
+        m_hWnd = CreateWindowEx(0, STR_TOOLTIP, 0, WS_POPUP Or TTS_ALWAYSTIP Or TTS_NOPREFIX, 0, 0, 0, 0, hParent, 0, App.hInstance, 0)
         pvAddTip Me
+        '--- its own text is a space, the real one is drawn after it
+        sText = " "
+        m_uTool.cbSize = LenB(m_uTool)
+        m_uTool.uFlags = TTF_TRACK Or TTF_ABSOLUTE Or TTF_TRANSPARENT
+        m_uTool.hWnd = m_hOwner
+        m_uTool.uId = 1
+        m_uTool.lpszText = StrPtr(sText)
+        Call SendMessage(m_hWnd, TTM_ADDTOOL, 0, VarPtr(m_uTool))
+        m_uTool.lpszText = 0
         m_hFont = CreateIconFont()
         m_hBold = CreateIconFont(Bold:=True)
         hDC = GetDC(m_hWnd)
@@ -244,9 +297,9 @@ Public Class Tip
         End If
     End Sub
 
-    '--- next to the lines of a window between lTop and lBottom, on the other side if there is no room. The parameters of a
+    '--- next to the lines of an editor between lTop and lBottom, on the other side if there is no room. The parameters of a
     '--- call are not broken in two lines when they fit in one
-    Public Sub Show(ByVal hOther As LongPtr, ByVal lLeft As Long, ByVal lTop As Long, ByVal lBottom As Long, sText As String, Optional ByVal Above As Boolean, Optional ByVal IsCall As Boolean, Optional ByVal BoldStart As Long, Optional ByVal BoldLength As Long)
+    Public Sub Show(oEdit As CodeEdit, ByVal lLeft As Long, ByVal lTop As Long, ByVal lBottom As Long, sText As String, Optional ByVal IsCode As Boolean, Optional ByVal Above As Boolean, Optional ByVal IsCall As Boolean, Optional ByVal BoldStart As Long, Optional ByVal BoldLength As Long)
         Dim uInfo           As MONITORINFO
         Dim uPoint          As POINTAPI
         Dim uLines          As RECT
@@ -256,9 +309,10 @@ Public Class Tip
         m_sText = sText
         m_lBoldStart = BoldStart
         m_lBoldLength = BoldLength
+        pvSetColors oEdit, IsCode
         uPoint.X = lLeft
         uPoint.Y = lTop
-        Call ClientToScreen(hOther, uPoint)
+        Call ClientToScreen(oEdit.hWnd, uPoint)
         uLines.Left = uPoint.X
         uLines.Top = uPoint.Y
         uLines.Right = uPoint.X + 1
@@ -276,23 +330,54 @@ Public Class Tip
             If m_lHeight > IIf(Above, lAbove, lBelow) And IIf(Above, lBelow, lAbove) > IIf(Above, lAbove, lBelow) Then
                 m_bAbove = Not Above
             End If
-            uPoint.Y = IIf(m_bAbove, uLines.Top - InPixels(LNG_DISTANCE) - m_lHeight, uLines.Bottom + InPixels(LNG_DISTANCE))
-            uPoint.X = Limit(uPoint.X, .Left, .Right - m_lWidth)
-            uPoint.Y = Limit(uPoint.Y, .Top, .Bottom - m_lHeight)
+            m_lLeft = Limit(uPoint.X, .Left, .Right - m_lWidth)
+            m_lTop = Limit(IIf(m_bAbove, uLines.Top - InPixels(LNG_DISTANCE) - m_lHeight, uLines.Bottom + InPixels(LNG_DISTANCE)), .Top, .Bottom - m_lHeight)
         End With
-        Call SetWindowPos(m_hWnd, 0, uPoint.X, uPoint.Y, m_lWidth, m_lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)
-        Call InvalidateRect(m_hWnd, 0, 0)
+        Call SendMessage(m_hWnd, TTM_TRACKPOSITION, 0, 0)
+        Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 1, VarPtr(m_uTool))
+        pvPlace
+        Call InvalidateRect(m_hWnd, 0, 1)
+    End Sub
+
+    Private Sub pvPlace()
+        Call SetWindowPos(m_hWnd, 0, m_lLeft, m_lTop, m_lWidth, m_lHeight, SWP_NOACTIVATE Or SWP_NOZORDER)
+        RoundTip m_hWnd, m_lWidth, m_lHeight
+    End Sub
+
+    '--- the colors of the editor for each character, -1 for the one of all tooltips. A [ is only around optional parameters
+    Private Sub pvSetColors(oEdit As CodeEdit, ByVal bCode As Boolean)
+        Dim lIdx            As Long
+        Dim sRuns           As String
+        Dim lColor          As Long
+        Dim lJdx            As Long
+
+        ReDim m_aColors(1 To Len(m_sText) + 1) As Long
+        For lIdx = 1 To UBound(m_aColors)
+            m_aColors(lIdx) = -1
+        Next
+        If bCode Then
+            sRuns = SplitColors(Replace(m_sText, "[", "("))
+            For lIdx = 1 To Len(sRuns) Step 3
+                lColor = AscW(Mid$(sRuns, lIdx + 2, 1))
+                If lColor <> ucsClrText Then
+                    For lJdx = AscW(Mid$(sRuns, lIdx, 1)) + 1 To AscW(Mid$(sRuns, lIdx, 1)) + AscW(Mid$(sRuns, lIdx + 1, 1))
+                        m_aColors(lJdx) = oEdit.GetColor(lColor)
+                    Next
+                End If
+            Next
+        End If
     End Sub
 
     Public Sub Hide()
         If LenB(m_sText) <> 0 Then
             m_sText = vbNullString
-            Call ShowWindow(m_hWnd, SW_HIDE)
+            Call SendMessage(m_hWnd, TTM_TRACKACTIVATE, 0, VarPtr(m_uTool))
         End If
     End Sub
 
     '--- all parameters are measured in bold, so that the lines are the same when another one is the current one
     Private Sub pvBreakLines(ByVal lMaxWidth As Long, ByVal bIsCall As Boolean)
+        Dim uNone           As RECT
         Dim hDC             As LongPtr
         Dim uSize           As POINTAPI
         Dim lPos            As Long
@@ -302,6 +387,10 @@ Public Class Tip
         Dim lIdx            As Long
         Dim lWidth          As Long
 
+        '--- what the theme of Windows leaves around the text
+        m_uEdges = uNone
+        Call SendMessage(m_hWnd, TTM_ADJUSTRECT, 1, VarPtr(m_uEdges))
+        lMaxWidth = lMaxWidth - (m_uEdges.Right - m_uEdges.Left)
         hDC = GetDC(m_hWnd)
         m_lLines = 0
         lPos = 1
@@ -311,7 +400,7 @@ Public Class Tip
                 lEnd = Len(m_sText) + 1
             End If
             Call SelectObject(hDC, IIf(bIsCall, m_hBold, m_hFont))
-            Call GetTextExtentExPoint(hDC, Mid$(m_sText, lPos, lEnd - lPos), lEnd - lPos, Limit(lMaxWidth - 2 - 2 * InPixels(LNG_MARGIN) - pvGetIndent(m_lLines + 1), 1, lMaxWidth), lFit, 0, uSize)
+            Call GetTextExtentExPoint(hDC, Mid$(m_sText, lPos, lEnd - lPos), lEnd - lPos, Limit(lMaxWidth - pvGetIndent(m_lLines + 1), 1, lMaxWidth), lFit, 0, uSize)
             lNext = lPos + lFit
             If lNext < lEnd Then
                 lNext = pvFindBreak(lPos, IIf(lFit = 0, lPos + 1, lNext), bIsCall)
@@ -331,8 +420,8 @@ Public Class Tip
             End If
         Next
         Call ReleaseDC(m_hWnd, hDC)
-        m_lWidth = m_lWidth + InPixels(LNG_MARGIN) + 2
-        m_lHeight = m_lLines * m_lLineHeight + 2 * InPixels(LNG_DISTANCE) + 2
+        m_lWidth = m_lWidth + m_uEdges.Right
+        m_lHeight = m_lLines * m_lLineHeight + m_uEdges.Bottom - m_uEdges.Top
     End Sub
 
     '--- where the next line starts: after a parameter, else after a word, else at the first character that does not fit
@@ -366,20 +455,22 @@ Public Class Tip
         Dim bBold           As Boolean
         Dim uSize           As POINTAPI
 
-        lX = InPixels(LNG_MARGIN) + pvGetIndent(lLine)
+        lX = pvGetIndent(lLine) - m_uEdges.Left
         lPos = m_aStarts(lLine)
         lEnd = lPos + m_aLengths(lLine)
         Do While lPos < lEnd
-            lNext = lEnd
-            bBold = (lPos >= m_lBoldStart And lPos < m_lBoldStart + m_lBoldLength)
-            If bBold Then
-                lNext = Limit(m_lBoldStart + m_lBoldLength, lPos, lEnd)
-            ElseIf m_lBoldLength > 0 And lPos < m_lBoldStart Then
-                lNext = Limit(m_lBoldStart, lPos, lEnd)
-            End If
+            bBold = pvIsBold(lPos)
+            lNext = lPos + 1
+            Do While lNext < lEnd
+                If pvIsBold(lNext) <> bBold Or m_aColors(lNext) <> m_aColors(lPos) Then
+                    Exit Do
+                End If
+                lNext = lNext + 1
+            Loop
             Call SelectObject(hDC, IIf(bBold, m_hBold, m_hFont))
             If IsVisible Then
-                Call TextOut(hDC, lX, InPixels(LNG_DISTANCE) + (lLine - 1) * m_lLineHeight, Mid$(m_sText, lPos, lNext - lPos), lNext - lPos)
+                Call SetTextColor(hDC, IIf(m_aColors(lPos) = -1, m_clrText, m_aColors(lPos)))
+                Call TextOut(hDC, lX, (lLine - 1) * m_lLineHeight - m_uEdges.Top, Mid$(m_sText, lPos, lNext - lPos), lNext - lPos)
             End If
             Call GetTextExtentPoint32(hDC, Mid$(m_sText, lPos, lNext - lPos), lNext - lPos, uSize)
             lX = lX + uSize.X
@@ -388,25 +479,33 @@ Public Class Tip
         pvDrawLine = lX
     End Function
 
+    Private Function pvIsBold(ByVal lPos As Long) As Boolean
+        pvIsBold = (lPos >= m_lBoldStart And lPos < m_lBoldStart + m_lBoldLength)
+    End Function
+
     '=========================================================================
     ' Control events
     '=========================================================================
 
-    Friend Sub frPaint()
-        Dim uPaint          As PAINTSTRUCT
-        Dim hDC             As LongPtr
-        Dim uRect           As RECT
+    '--- the size is ours when it appears, and the text comes after the background
+    Friend Function frNotify(ByVal lCode As Long, ByVal lParam As LongPtr) As LongPtr
+        Dim uDraw           As NMCUSTOMDRAW
         Dim lIdx            As Long
 
-        hDC = BeginPaint(m_hWnd, uPaint)
-        uRect.Right = m_lWidth
-        uRect.Bottom = m_lHeight
-        Call FillRect(hDC, uRect, GetSysColorBrush(COLOR_INFOBK))
-        Call SetBkMode(hDC, TRANSPARENT)
-        Call SetTextColor(hDC, GetSysColor(COLOR_INFOTEXT))
-        For lIdx = 1 To m_lLines
-            pvDrawLine hDC, lIdx, IsVisible:=True
-        Next
-        Call EndPaint(m_hWnd, uPaint)
-    End Sub
+        If lCode = TTN_SHOW Then
+            pvPlace
+            frNotify = 1
+        ElseIf lCode = NM_CUSTOMDRAW Then
+            Call CopyMemory(uDraw, ByVal lParam, LenB(uDraw))
+            If uDraw.dwDrawStage = CDDS_PREPAINT Then
+                m_clrText = GetTextColor(uDraw.hDC)
+                frNotify = CDRF_NOTIFYPOSTPAINT
+            ElseIf uDraw.dwDrawStage = CDDS_POSTPAINT Then
+                Call SetBkMode(uDraw.hDC, TRANSPARENT)
+                For lIdx = 1 To m_lLines
+                    pvDrawLine uDraw.hDC, lIdx, IsVisible:=True
+                Next
+            End If
+        End If
+    End Function
 End Class

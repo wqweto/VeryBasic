@@ -87,6 +87,7 @@ Private Const WM_LBUTTONDBLCLK          As Long = &H203
 Private Const WM_RBUTTONDOWN            As Long = &H204
 Private Const WM_MOUSEWHEEL             As Long = &H20A
 Private Const WM_CAPTURECHANGED         As Long = &H215
+Private Const WM_MOUSELEAVE             As Long = &H2A3
 Private Const DLGC_WANTALLKEYS          As Long = 4
 Private Const HTCLIENT                  As Long = 1
 '--- for SetScrollInfo
@@ -101,6 +102,8 @@ Private Const SB_PAGEUP                 As Long = 2
 Private Const SB_PAGEDOWN               As Long = 3
 Private Const SB_THUMBPOSITION          As Long = 4
 Private Const SB_THUMBTRACK             As Long = 5
+'--- for TrackMouseEvent
+Private Const TME_LEAVE                 As Long = 2
 '--- for SetClipboardData
 Private Const CF_UNICODETEXT            As Long = 13
 Private Const GMEM_MOVEABLE             As Long = 2
@@ -166,6 +169,7 @@ Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nID
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
 Private Declare Function ShowCaret Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
+Private Declare Function TrackMouseEvent Lib "user32" (lpEventTrack As TRACKMOUSEINFO) As Long
 Private Declare Function UpdateWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 
 Private Type POINTAPI
@@ -178,6 +182,13 @@ Private Type RECT
     Top                 As Long
     Right               As Long
     Bottom              As Long
+End Type
+
+Private Type TRACKMOUSEINFO
+    cbSize              As Long
+    dwFlags             As Long
+    hWndTrack           As LongPtr
+    dwHoverTime         As Long
 End Type
 
 Private Type PAINTSTRUCT
@@ -343,6 +354,95 @@ Private Function pvIsWord(ByVal lChar As Long) As Boolean
     End Select
 End Function
 
+'--- parts with the same color: for each of them the characters before it, its length and UcsEditColorEnum
+Public Function SplitColors(sText As String) As String
+    Dim lLength         As Long
+    Dim lPos            As Long
+    Dim lStart          As Long
+    Dim lColor          As Long
+    Dim sRuns           As String
+
+    lLength = Len(sText)
+    lPos = 1
+    Do While lPos <= lLength
+        lStart = lPos
+        Select Case AscW(Mid$(sText, lPos, 1))
+        Case ucsChrSpace, ucsChrTab
+            Do
+                lPos = lPos + 1
+                If lPos > lLength Then
+                    Exit Do
+                End If
+            Loop While Mid$(sText, lPos, 1) = " "
+            '--- nothing to draw
+            lStart = lPos
+        Case ucsChrQuote
+            Do
+                lPos = InStr(lPos + 1, sText, """")
+                If lPos = 0 Then
+                    lPos = lLength + 1
+                ElseIf Mid$(sText, lPos + 1, 1) <> """" Then
+                    lPos = lPos + 1
+                    Exit Do
+                Else
+                    lPos = lPos + 1
+                End If
+            Loop While lPos <= lLength
+            lColor = ucsClrString
+        Case ucsChrApostrophe
+            lPos = lLength + 1
+            lColor = ucsClrComment
+        Case ucsChrUpperA To ucsChrUpperZ, ucsChrUnderscore, ucsChrLowerA To ucsChrLowerZ, Is >= ucsChrOtherLetters
+            Do
+                lPos = lPos + 1
+                If lPos > lLength Then
+                    Exit Do
+                End If
+            Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
+            lColor = pvGetWordColor(sText, lStart, lPos)
+            If lColor = ucsClrComment Then
+                lPos = lLength + 1
+            End If
+        Case ucsChr0 To ucsChr9
+            Do
+                lPos = lPos + 1
+                If lPos > lLength Then
+                    Exit Do
+                End If
+            Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
+            lColor = ucsClrNumber
+        Case Else
+            lPos = lPos + 1
+            lColor = ucsClrText
+        End Select
+        If lPos > lStart Then
+            sRuns = sRuns & ChrW$(lStart - 1) & ChrW$(lPos - lStart) & ChrW$(lColor)
+        End If
+    Loop
+    If LenB(sRuns) = 0 Then
+        '--- a line of spaces
+        sRuns = ChrW$(0) & ChrW$(0) & ChrW$(0)
+    End If
+    SplitColors = sRuns
+End Function
+
+'--- a member with the name of a keyword is not one, and Rem starts a comment
+Private Function pvGetWordColor(sText As String, ByVal lStart As Long, ByVal lEnd As Long) As Long
+    Dim sWord           As String
+
+    sWord = LCase$(Mid$(sText, lStart, lEnd - lStart))
+    If lStart > 1 Then
+        If Mid$(sText, lStart - 1, 1) = "." Or Mid$(sText, lStart - 1, 1) = "[" Then
+            Exit Function
+        End If
+    End If
+    If sWord = "rem" And LenB(Trim$(Left$(sText, lStart - 1))) = 0 Then
+        pvGetWordColor = ucsClrComment
+    ElseIf InStr(STR_KEYWORDS, " " & sWord & " ") > 0 Then
+        pvGetWordColor = ucsClrKeyword
+    End If
+End Function
+
 Public Function GetClipboardText() As String
     Dim hData           As LongPtr
     Dim lpText          As LongPtr
@@ -446,6 +546,7 @@ Public Class CodeEdit
     Private m_lMouseY                   As Long
     Private m_bSelecting                As Boolean
     Private m_bHovers                   As Boolean
+    Private m_bTracksMouse              As Boolean
 
     '=========================================================================
     ' Properties
@@ -669,6 +770,10 @@ Public Class CodeEdit
             pvCreateCaret
         End If
     End Sub
+
+    Public Function GetColor(ByVal lIndex As UcsEditColorEnum) As Long
+        GetColor = m_aColors(lIndex)
+    End Function
 
     Public Sub SetColor(ByVal lIndex As UcsEditColorEnum, ByVal clrValue As Long)
         If m_aBrushes(lIndex) <> 0 Then
@@ -1184,99 +1289,12 @@ Public Class CodeEdit
 
     '--- parts of a line with the same color, as they are needed
     Private Sub pvColorLine(ByVal lLine As Long)
-        Dim sText           As String
-        Dim lLength         As Long
-        Dim lPos            As Long
-        Dim lStart          As Long
-        Dim lColor          As Long
-        Dim sRuns           As String
-
         With m_aLines(lLine)
-            If LenB(.Runs) <> 0 Or LenB(.Text) = 0 Then
-                Exit Sub
+            If LenB(.Runs) = 0 And LenB(.Text) <> 0 Then
+                .Runs = SplitColors(.Text)
             End If
-            sText = .Text
         End With
-        lLength = Len(sText)
-        lPos = 1
-        Do While lPos <= lLength
-            lStart = lPos
-            Select Case AscW(Mid$(sText, lPos, 1))
-            Case ucsChrSpace, ucsChrTab
-                Do
-                    lPos = lPos + 1
-                    If lPos > lLength Then
-                        Exit Do
-                    End If
-                Loop While Mid$(sText, lPos, 1) = " "
-                '--- nothing to draw
-                lStart = lPos
-            Case ucsChrQuote
-                Do
-                    lPos = InStr(lPos + 1, sText, """")
-                    If lPos = 0 Then
-                        lPos = lLength + 1
-                    ElseIf Mid$(sText, lPos + 1, 1) <> """" Then
-                        lPos = lPos + 1
-                        Exit Do
-                    Else
-                        lPos = lPos + 1
-                    End If
-                Loop While lPos <= lLength
-                lColor = ucsClrString
-            Case ucsChrApostrophe
-                lPos = lLength + 1
-                lColor = ucsClrComment
-            Case ucsChrUpperA To ucsChrUpperZ, ucsChrUnderscore, ucsChrLowerA To ucsChrLowerZ, Is >= ucsChrOtherLetters
-                Do
-                    lPos = lPos + 1
-                    If lPos > lLength Then
-                        Exit Do
-                    End If
-                Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
-                lColor = pvGetWordColor(sText, lStart, lPos)
-                If lColor = ucsClrComment Then
-                    lPos = lLength + 1
-                End If
-            Case ucsChr0 To ucsChr9
-                Do
-                    lPos = lPos + 1
-                    If lPos > lLength Then
-                        Exit Do
-                    End If
-                Loop While pvIsWord(AscW(Mid$(sText, lPos, 1)))
-                lColor = ucsClrNumber
-            Case Else
-                lPos = lPos + 1
-                lColor = ucsClrText
-            End Select
-            If lPos > lStart Then
-                sRuns = sRuns & ChrW$(lStart - 1) & ChrW$(lPos - lStart) & ChrW$(lColor)
-            End If
-        Loop
-        If LenB(sRuns) = 0 Then
-            '--- a line of spaces
-            sRuns = ChrW$(0) & ChrW$(0) & ChrW$(0)
-        End If
-        m_aLines(lLine).Runs = sRuns
     End Sub
-
-    '--- a member with the name of a keyword is not one, and Rem starts a comment
-    Private Function pvGetWordColor(sText As String, ByVal lStart As Long, ByVal lEnd As Long) As Long
-        Dim sWord           As String
-
-        sWord = LCase$(Mid$(sText, lStart, lEnd - lStart))
-        If lStart > 1 Then
-            If Mid$(sText, lStart - 1, 1) = "." Or Mid$(sText, lStart - 1, 1) = "[" Then
-                Exit Function
-            End If
-        End If
-        If sWord = "rem" And LenB(Trim$(Left$(sText, lStart - 1))) = 0 Then
-            pvGetWordColor = ucsClrComment
-        ElseIf InStr(STR_KEYWORDS, " " & sWord & " ") > 0 Then
-            pvGetWordColor = ucsClrKeyword
-        End If
-    End Function
 
     '--- drawing
 
@@ -2039,8 +2057,10 @@ Public Class CodeEdit
             pvCreateCaret
         Case WM_KILLFOCUS
             m_bFocus = False
+            pvEndHover
             Call DestroyCaret()
         Case WM_KEYDOWN, WM_SYSKEYDOWN
+            pvEndHover
             frHandleMessage = pvHandleKey(CLng(wParam))
         Case WM_CHAR
             pvHandleChar CLng(wParam)
@@ -2150,12 +2170,14 @@ Public Class CodeEdit
             ElseIf lX <> m_lMouseX Or lY <> m_lMouseY Then
                 m_lMouseX = lX
                 m_lMouseY = lY
-                If m_bHovers Then
-                    m_bHovers = False
-                    RaiseEvent Hover(0, 0)
-                End If
+                pvEndHover
                 Call SetTimer(m_hWnd, LNG_HOVER_TIMER, LNG_HOVER_TIME, 0)
+                pvTrackMouse
             End If
+        Case WM_MOUSELEAVE
+            m_bTracksMouse = False
+            m_lMouseX = -1
+            pvEndHover
         Case WM_LBUTTONUP
             If m_bSelecting Then
                 Call ReleaseCapture()
@@ -2166,6 +2188,7 @@ Public Class CodeEdit
         Case WM_TIMER
             pvHandleTimer CLng(wParam)
         Case WM_MOUSEWHEEL
+            pvEndHover
             pvScrollTo m_lTop - pvGetHigh(wParam) \ LNG_WHEEL_STEP, m_lLeft
         Case WM_SETCURSOR
             pvHandleMouse = pvSetCursor(CLng(lParam))
@@ -2213,6 +2236,26 @@ Public Class CodeEdit
             Call SetTimer(m_hWnd, LNG_SCROLL_TIMER, LNG_SCROLL_TIME, 0)
         Else
             Call KillTimer(m_hWnd, LNG_SCROLL_TIMER)
+        End If
+    End Sub
+
+    '--- Windows tells once that the mouse has left the window
+    Private Sub pvTrackMouse()
+        Dim uTrack          As TRACKMOUSEINFO
+
+        If Not m_bTracksMouse Then
+            uTrack.cbSize = LenB(uTrack)
+            uTrack.dwFlags = TME_LEAVE
+            uTrack.hWndTrack = m_hWnd
+            m_bTracksMouse = (TrackMouseEvent(uTrack) <> 0)
+        End If
+    End Sub
+
+    Private Sub pvEndHover()
+        Call KillTimer(m_hWnd, LNG_HOVER_TIMER)
+        If m_bHovers Then
+            m_bHovers = False
+            RaiseEvent Hover(0, 0)
         End If
     End Sub
 

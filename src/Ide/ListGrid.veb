@@ -9,6 +9,7 @@
 Import "std\Forms.veb"
 Import "Icons.veb"
 Import "Screens.veb"
+Import "Tip.veb"
 
 '=========================================================================
 ' Public enums
@@ -55,6 +56,7 @@ Private Const WS_EX_TOOLWINDOW          As Long = &H80
 Private Const WS_EX_NOACTIVATE          As Long = &H8000000
 Private Const ES_AUTOHSCROLL            As Long = &H80
 Private Const CS_DBLCLKS                As Long = 8
+Private Const CS_DROPSHADOW             As Long = &H20000
 Private Const IDC_ARROW                 As Long = 32512
 Private Const IDC_SIZEWE                As Long = 32644
 '--- for ShowWindow
@@ -75,6 +77,7 @@ Private Const WM_MOUSEACTIVATE          As Long = &H21
 Private Const WM_SETFONT                As Long = &H30
 Private Const WM_CONTEXTMENU            As Long = &H7B
 Private Const WM_NCDESTROY              As Long = &H82
+Private Const WM_NCPAINT                As Long = &H85
 Private Const WM_NCACTIVATE             As Long = &H86
 Private Const WM_GETDLGCODE             As Long = &H87
 Private Const WM_KEYDOWN                As Long = &H100
@@ -106,10 +109,18 @@ Private Const SB_PAGEUP                 As Long = 2
 Private Const SB_PAGEDOWN               As Long = 3
 Private Const SB_THUMBPOSITION          As Long = 4
 Private Const SB_THUMBTRACK             As Long = 5
+'--- system colors
+Private Const COLOR_INFOTEXT            As Long = 23
+Private Const COLOR_INFOBK              As Long = 24
+'--- theme of tooltips
+Private Const TTP_STANDARD              As Long = 1
+Private Const TTSS_NORMAL               As Long = 1
+Private Const TMT_TEXTCOLOR             As Long = 3803
 
 Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function BeginPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As LongPtr
 Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
+Private Declare Function CloseThemeData Lib "uxtheme" (ByVal hTheme As LongPtr) As Long
 Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
 Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
 Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal nWidth As Long, ByVal crColor As Long) As LongPtr
@@ -120,7 +131,9 @@ Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVa
 Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
 Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function DrawThemeBackground Lib "uxtheme" (ByVal hTheme As LongPtr, ByVal hDC As LongPtr, ByVal iPartId As Long, ByVal iStateId As Long, lpRect As RECT, ByVal lpClipRect As LongPtr) As Long
 Private Declare Function EndPaint Lib "user32" (ByVal hWnd As LongPtr, lpPaint As PAINTSTRUCT) As Long
+Private Declare Function ExcludeClipRect Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As Long
 Private Declare Function ExtTextOut Lib "gdi32" Alias "ExtTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal wOptions As Long, lpRect As RECT, ByVal lpString As LongPtr, ByVal nCount As Long, ByVal lpDx As LongPtr) As Long
 Private Declare Function FillRect Lib "user32" (ByVal hDC As LongPtr, lpRect As RECT, ByVal hBrush As LongPtr) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
@@ -128,13 +141,18 @@ Private Declare Function GetFocus Lib "user32" () As LongPtr
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
 Private Declare Function GetMonitorInfo Lib "user32" Alias "GetMonitorInfoW" (ByVal hMonitor As LongPtr, lpmi As MONITORINFO) As Long
 Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVal nBar As Long, lpScrollInfo As SCROLLINFO) As Long
+Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetSystemMetrics Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
+Private Declare Function GetThemeColor Lib "uxtheme" (ByVal hTheme As LongPtr, ByVal iPartId As Long, ByVal iStateId As Long, ByVal iPropId As Long, clrResult As Long) As Long
+Private Declare Function GetWindowDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT, ByVal bErase As Long) As Long
 Private Declare Function LoadCursor Lib "user32" Alias "LoadCursorW" (ByVal hInstance As LongPtr, ByVal lpCursorName As LongPtr) As LongPtr
 Private Declare Function MonitorFromWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal dwFlags As Long) As LongPtr
 Private Declare Function MoveWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal bRepaint As Long) As Long
+Private Declare Function OpenThemeData Lib "uxtheme" (ByVal hWnd As LongPtr, ByVal pszClassList As String) As LongPtr
 Private Declare Function Polygon Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
 Private Declare Function Polyline Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI, ByVal nCount As Long) As Long
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
@@ -213,6 +231,7 @@ End Type
 
 '--- window
 Private Const STR_CLASS                 As String = "VeryBasicListGrid"
+Private Const STR_TIP_CLASS             As String = "VeryBasicListTip"
 Private Const LNG_START_SIZE            As Long = 100
 Private Const LNG_WHEEL_STEP            As Long = 40
 Private Const LNG_FIRST_CHAR            As Long = 32
@@ -272,6 +291,10 @@ Private Sub pvRegisterClass()
         uClass.lpfnWndProc = AddressOf pvGridProc
         uClass.hInstance = App.hInstance
         uClass.hCursor = LoadCursor(0, IDC_ARROW)
+        uClass.lpszClassName = StrPtr(sName)
+        Call RegisterClass(uClass)
+        sName = STR_TIP_CLASS
+        uClass.Style = CS_DBLCLKS Or CS_DROPSHADOW
         uClass.lpszClassName = StrPtr(sName)
         Call RegisterClass(uClass)
     End If
@@ -368,9 +391,10 @@ Public Class ListGrid
     Private m_lColumns                  As Long
     Private m_aShares(0 To 3)           As Long
     Private m_lDrag                     As Long
-    '--- size of a tip
+    '--- tip
     Private m_aWidths(0 To 3)           As Long
     Private m_bAbove                    As Boolean
+    Private m_clrTip                    As Long
     '--- text box
     Private m_hEdit                     As LongPtr
     Private m_lEditColumn               As Long
@@ -526,7 +550,7 @@ Public Class ListGrid
         m_hOwner = hParent
         m_lIndent = InPixels(LNG_INDENT)
         If m_bPopup Then
-            m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, STR_CLASS, vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
+            m_hWnd = CreateWindowEx(WS_EX_TOOLWINDOW Or WS_EX_NOACTIVATE, IIf(IsTip, STR_TIP_CLASS, STR_CLASS), vbNullString, WS_POPUP Or WS_BORDER Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         Else
             m_hWnd = CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE Or WS_VSCROLL, 0, 0, LNG_START_SIZE, LNG_START_SIZE, hParent, 0, App.hInstance, 0)
         End If
@@ -633,6 +657,7 @@ Public Class ListGrid
         End If
         m_bVisible = True
         Call SetWindowPos(m_hWnd, 0, uPoint.X, IIf(m_bAbove, uPoint.Y - lHeight, uPoint.Y + lLineHeight), lWidth, lHeight, SWP_NOACTIVATE Or SWP_SHOWWINDOW)
+        RoundTip m_hWnd, lWidth, lHeight
         Redraw
     End Sub
 
@@ -971,7 +996,11 @@ Public Class ListGrid
             Call SetBkMode(m_hMemory, TRANSPARENT)
         End If
         If m_hMemory <> 0 Then
-            pvFill 0, 0, m_lWidth, m_lHeight, CLR_BACK
+            If m_bTip Then
+                pvDrawTipBack m_hMemory, -1, m_lWidth + 1, m_lHeight + 1
+            Else
+                pvFill 0, 0, m_lWidth, m_lHeight, CLR_BACK
+            End If
             For lIdx = 0 To pvGetVisibleRows()
                 If m_lTop + lIdx <= m_lRows Then
                     pvDrawRow m_lTop + lIdx, pvGetHeaderHeight() + lIdx * m_lRowHeight
@@ -981,6 +1010,41 @@ Public Class ListGrid
             Call BitBlt(hDC, 0, 0, m_lWidth, m_lHeight, m_hMemory, 0, 0, SRCCOPY)
         End If
         Call EndPaint(m_hWnd, uPaint)
+    End Sub
+
+    '--- the background of all tooltips with its border and the color for their text. An old look of Windows has no theme
+    Private Sub pvDrawTipBack(ByVal hDC As LongPtr, ByVal lStart As Long, ByVal lRight As Long, ByVal lBottom As Long)
+        Dim uRect           As RECT
+        Dim hTheme          As LongPtr
+        Dim hBrush          As LongPtr
+
+        uRect.Left = lStart
+        uRect.Top = lStart
+        uRect.Right = lRight
+        uRect.Bottom = lBottom
+        m_clrTip = GetSysColor(COLOR_INFOTEXT)
+        hBrush = CreateSolidBrush(GetSysColor(COLOR_INFOBK))
+        hTheme = OpenThemeData(m_hWnd, "TOOLTIP")
+        If hTheme <> 0 Then
+            Call GetThemeColor(hTheme, TTP_STANDARD, TTSS_NORMAL, TMT_TEXTCOLOR, m_clrTip)
+            Call DrawThemeBackground(hTheme, hDC, TTP_STANDARD, TTSS_NORMAL, uRect, 0)
+            Call CloseThemeData(hTheme)
+        ElseIf hDC = m_hMemory Then
+            Call FillRect(hDC, uRect, hBrush)
+        End If
+        Call DeleteObject(hBrush)
+    End Sub
+
+    '--- after the scroll bar, only the pixels at the edge
+    Private Sub pvDrawTipBorder()
+        Dim uRect           As RECT
+        Dim hDC             As LongPtr
+
+        Call GetWindowRect(m_hWnd, uRect)
+        hDC = GetWindowDC(m_hWnd)
+        Call ExcludeClipRect(hDC, 1, 1, uRect.Right - uRect.Left - 1, uRect.Bottom - uRect.Top - 1)
+        pvDrawTipBack hDC, 0, uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
+        Call ReleaseDC(m_hWnd, hDC)
     End Sub
 
     Private Sub pvFill(ByVal lLeft As Long, ByVal lTop As Long, ByVal lRight As Long, ByVal lBottom As Long, ByVal clrFill As Long)
@@ -1035,6 +1099,9 @@ Public Class ListGrid
 
         With m_aRows(lRow)
             clrText = .Color
+            If m_bTip And clrText = ucsRowBlack Then
+                clrText = m_clrTip
+            End If
             If lRow = m_lRow And m_bTip Then
                 pvFill 0, lY, m_lWidth, lY + m_lRowHeight, CLR_MOUSE_BACK
             ElseIf lRow = m_lRow Then
@@ -1208,6 +1275,11 @@ Public Class ListGrid
             pvPaint
         Case WM_ERASEBKGND
             lResult = 1
+        Case WM_NCPAINT
+            lResult = DefWindowProc(m_hWnd, wMsg, wParam, lParam)
+            If m_bTip Then
+                pvDrawTipBorder
+            End If
         Case WM_SIZE
             m_lWidth = CLng(lParam And &HFFFF&)
             m_lHeight = CLng((lParam \ &H10000) And &HFFFF&)

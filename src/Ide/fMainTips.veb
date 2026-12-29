@@ -108,7 +108,7 @@ Partial Class fMain
             sText = pvFindError(m_oDoc, lLine)
         End If
         If LenB(sText) <> 0 Then
-            pvShowHover sText
+            pvShowHover sText, IsCode:=False
         ElseIf m_oHoverEdit.GetKindAt(lLine, lColumn) = 0 And LenB(m_oHoverEdit.GetWordAt(lLine, lColumn)) <> 0 Then
             m_sAsked = m_sHover
             Set m_oAskedEdit = m_oHoverEdit
@@ -131,18 +131,18 @@ Partial Class fMain
         ElseIf sTag = "value" Then
             pvAskDescription
         ElseIf Fields(0) = "ok" And LenB(Fields(1)) <> 0 Then
-            pvShowHover Fields(1)
+            pvShowHover Fields(1), IsCode:=True
         End If
     End Sub
 
-    Private Sub pvShowHover(sText As String)
+    Private Sub pvShowHover(sText As String, ByVal IsCode As Boolean)
         Dim lLine           As Long
         Dim lX              As Long
         Dim lY              As Long
 
         lLine = Split(m_sHover, " ")(0)
         m_oHoverEdit.GetPosition lLine, CLng(Split(m_sHover, " ")(1)), lX, lY
-        m_oTip.Show m_oHoverEdit.hWnd, lX, lY, lY + m_oHoverEdit.LineHeight, sText
+        m_oTip.Show m_oHoverEdit, lX, lY, lY + m_oHoverEdit.LineHeight, sText, IsCode:=IsCode
         m_sHover = vbNullString
     End Sub
 

@@ -353,7 +353,7 @@ Partial Class fMain
                 .GetPosition pvGetStatementLine(m_oParametersEdit), 1, lX, lTop
                 .GetPosition .Line, m_lParametersColumn, lX, lBottom
                 pvFindParameter m_sParametersText, m_lParametersIndex, lStart, lLength
-                m_oParameters.Show .hWnd, lX, lTop, lBottom + .LineHeight, m_sParametersText, Above:=True, IsCall:=True, BoldStart:=lStart, BoldLength:=lLength
+                m_oParameters.Show m_oParametersEdit, lX, lTop, lBottom + .LineHeight, m_sParametersText, IsCode:=True, Above:=True, IsCall:=True, BoldStart:=lStart, BoldLength:=lLength
                 If grdNames.IsVisible Then
                     pvPlaceNames
                 End If
@@ -863,6 +863,7 @@ Partial Class fMain
     Private Sub m_oDocs_Typed(Doc As Document, ByVal KeyAscii As Long)
         pvHandleTyped Doc.Edit, KeyAscii
     End Sub
+
     Private Sub m_oDocs_WordClick(Doc As Document, ByVal Line As Long, ByVal Column As Long)
         If IsReady("definition") Then
             pvGoToDefinition Doc.Edit, Line, Column

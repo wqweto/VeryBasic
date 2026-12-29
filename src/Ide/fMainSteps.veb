@@ -19,9 +19,15 @@ Import "fMainDebug.veb"
 ' API
 '=========================================================================
 
+'--- window messages
+Private Const WM_TIMER                  As Long = &H113
+Private Const WM_MOUSEMOVE              As Long = &H200
+Private Const WM_MOUSELEAVE             As Long = &H2A3
+
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function IntersectRect Lib "user32" (lpDestRect As RECT, lpSrc1Rect As RECT, lpSrc2Rect As RECT) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 
 Private Type POINTAPI
     X                   As Long
@@ -40,6 +46,7 @@ End Type
 '=========================================================================
 
 Private Const LNG_CORNER                As Long = 40
+Private Const LNG_HOVER_TIMER           As Long = 2
 
 Partial Class fMain
     '=========================================================================
@@ -80,6 +87,10 @@ Partial Class fMain
                 m_oDocs_Hover m_oDoc, CLng(aWords(0)), CLng(aWords(1))
             End If
             DoStep = IIf(LenB(m_oTip.Text) <> 0, m_oTip.Text, "nothing")
+        Case "rest"
+            pvRestMouse CLng(aWords(0)), CLng(aWords(1))
+        Case "leave"
+            Call SendMessage(m_oDoc.Edit.hWnd, WM_MOUSELEAVE, 0, 0)
         Case "expand"
             pvGetGrid(aWords(0)).Expand CLng(aWords(1))
         Case "collapse"
@@ -162,6 +173,16 @@ Partial Class fMain
             Set pvGetGrid = grdTip
         End Select
     End Function
+
+    '--- with the messages of Windows, where hover calls only what follows
+    Private Sub pvRestMouse(ByVal lLine As Long, ByVal lColumn As Long)
+        Dim lX              As Long
+        Dim lY              As Long
+
+        m_oDoc.Edit.GetPosition lLine, lColumn, lX, lY
+        Call SendMessage(m_oDoc.Edit.hWnd, WM_MOUSEMOVE, 0, (lY + 1) * &H10000 + lX + 1)
+        Call SendMessage(m_oDoc.Edit.hWnd, WM_TIMER, LNG_HOVER_TIMER, 0)
+    End Sub
 
     Private Sub pvMoveToCorner(ByVal bRight As Boolean, ByVal bBottom As Boolean)
         Dim uCaret          As RECT

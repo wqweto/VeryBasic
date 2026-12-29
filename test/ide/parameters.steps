@@ -93,4 +93,8 @@
   Public Function Init(oForm As Object, sLibName As String, sModuleName As String, sTitle As String, ByVal lHelpContextId As Long, Optional ByVal Mask As String = "a,b)", Optional ByVal IsVisible As Boolean) As Boolean
 > show place of tip
   above
+> rest 3 23
+> leave
+> show tip
+  nothing
   asks: Save the changes in parameters.veb?
