@@ -610,6 +610,36 @@ Partial Class fMain
         End If
     End Sub
 
+    '--- True after the first name in a statement, whose arguments can come next. The compiler knows if it has any
+    Private Function pvIsFirstName(sLine As String) As Boolean
+        Dim vElem           As Variant
+        Dim sText           As String
+        Dim lPos            As Long
+        Dim lStart          As Long
+        Dim lDepth          As Long
+        Dim sChar           As String
+
+        For Each vElem In Array(":", " then ", " else ")
+            lPos = InStrRev(LCase$(sLine), vElem)
+            If lPos > 0 And lPos + Len(vElem) > lStart Then
+                lStart = lPos + Len(vElem)
+            End If
+        Next
+        '--- without the arguments in parentheses, as in aItems(lIdx + 1).Add
+        For lPos = IIf(lStart = 0, 1, lStart) To Len(sLine)
+            sChar = Mid$(sLine, lPos, 1)
+            If sChar = "(" Then
+                lDepth = lDepth + 1
+            ElseIf sChar = ")" Then
+                lDepth = lDepth - 1
+            ElseIf lDepth = 0 Then
+                sText = sText & sChar
+            End If
+        Next
+        sText = Trim$(sText)
+        pvIsFirstName = (lDepth = 0 And LenB(sText) <> 0 And InStr(sText, " ") = 0)
+    End Function
+
     Private Sub pvHandleTyped(oEdit As CodeEdit, ByVal lChar As Long)
         Dim lKind           As Long
         Dim sLine           As String
@@ -637,7 +667,7 @@ Partial Class fMain
         Case " "
             If LCase$(sLine) Like "* as " Or LCase$(sLine) Like "* new " Or LCase$(sLine) Like "*raiseevent " Or LCase$(sLine) Like "*implements " Then
                 pvAskNames bAuto:=False
-            ElseIf InStr(Trim$(sLine), " ") = 0 And lKind = 0 Then
+            ElseIf lKind = 0 And pvIsFirstName(sLine) Then
                 pvAskParameters
             End If
         Case Else

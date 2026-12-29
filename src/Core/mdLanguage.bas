@@ -204,7 +204,7 @@ Public Function PrepareNames(sText As String, ByVal lLine As Long, ByVal lColumn
     m_bMembers = (lPath < lName)
     PrepareNames = pvGetNamesKind(uTree, lPath)
     If PrepareNames = ucsQryNames Then
-        sPrepared = pvReplaceStatement(aLines, lFirst, lLast, STR_PRINT & Mid$(sHead, uTree.Tokens(lPath).Position))
+        sPrepared = pvReplaceStatement(aLines, lFirst, lLast, pvGetBefore(uTree, sHead, lPath) & STR_PRINT & Mid$(sHead, uTree.Tokens(lPath).Position))
     End If
 End Function
 
@@ -237,10 +237,22 @@ Public Function PrepareCall(sText As String, ByVal lLine As Long, ByVal lColumn 
             Exit Function
         End If
     End If
-    sPath = pvJoinLines(sPath & Mid$(sHead, uTree.Tokens(lPath).Position, uTree.Tokens(lCallee).Position - uTree.Tokens(lPath).Position))
+    sPath = pvJoinLines(pvGetBefore(uTree, sHead, lPath) & sPath & Mid$(sHead, uTree.Tokens(lPath).Position, uTree.Tokens(lCallee).Position - uTree.Tokens(lPath).Position))
     lName = Len(sPath) + 1
     sPrepared = pvReplaceStatement(aLines, lFirst, lLast, sPath & Mid$(sHead, uTree.Tokens(lCallee).Position, uTree.Tokens(lCallee).Size))
     PrepareCall = True
+End Function
+
+'--- the statements before this one on the same line, such as With, whose object can be needed
+Private Function pvGetBefore(uTree As UcsSyntaxTree, sHead As String, ByVal lPath As Long) As String
+    Dim lIdx            As Long
+
+    For lIdx = lPath - 1 To 1 Step -1
+        If uTree.Tokens(lIdx).Kind = ucsTokColon Then
+            pvGetBefore = Left$(sHead, uTree.Tokens(lIdx).Position) & " "
+            Exit For
+        End If
+    Next
 End Function
 
 '--- the statement up to the cursor and the lines it is on, from 0

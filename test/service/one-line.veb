@@ -1,0 +1,14 @@
+Class cBox
+    Public Sub Init(ByVal lSize As Long, Optional sName As String)
+    End Sub
+    Public Function GetSize() As Long
+    End Function
+End Class
+
+Sub Main()
+    Dim oOuter As cBox
+    Set oOuter = New cBox
+    With oOuter
+        ' here
+    End With
+End Sub

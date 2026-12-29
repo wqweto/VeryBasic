@@ -1,0 +1,40 @@
+args: serve one-line.veb
+self: no
+--- input
+1	check
+2	complete	one-line.veb	12	26	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        With New cBox : .\r\n    End With\r\nEnd Sub\r\n
+3	complete		0	18	With New cBox : .
+4	parameters	one-line.veb	12	31	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        With New cBox : .Init \r\n    End With\r\nEnd Sub\r\n
+5	parameters		0	23	With New cBox : .Init 
+6	parameters	one-line.veb	12	33	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        With New cBox: .Init(1, \r\n    End With\r\nEnd Sub\r\n
+7	parameters		0	25	With New cBox: .Init(1, 
+8	parameters	one-line.veb	12	42	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        With New cBox : .Init 5, "a: b", \r\n    End With\r\nEnd Sub\r\n
+9	parameters		0	34	With New cBox : .Init 5, "a: b", 
+10	complete	one-line.veb	12	32	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        Dim oNew As cBox: oNew.\r\n    End With\r\nEnd Sub\r\n
+11	complete		0	24	Dim oNew As cBox: oNew.
+12	parameters	one-line.veb	12	47	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        If oOuter Is Nothing Then oOuter.Init \r\n    End With\r\nEnd Sub\r\n
+13	parameters		0	39	If oOuter Is Nothing Then oOuter.Init 
+14	parameters	one-line.veb	12	37	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        If lStart = 1 Then .Init 2, \r\n    End With\r\nEnd Sub\r\n
+15	parameters		0	29	If lStart = 1 Then .Init 2, 
+16	complete	one-line.veb	12	14	Class cBox\r\n    Public Sub Init(ByVal lSize As Long, Optional sName As String)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nSub Main()\r\n    Dim oOuter As cBox\r\n    Set oOuter = New cBox\r\n    With oOuter\r\n        10: .\r\n    End With\r\nEnd Sub\r\n
+17	complete		0	6	10: .
+99	quit
+--- output
+1	ok	0
+2	ok	26	2	procedure	GetSize	procedure	Init
+3	ok	18	2	procedure	GetSize	procedure	Init
+4	ok	0	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+5	ok	0	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+6	ok	1	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+7	ok	1	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+8	ok	2	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+9	ok	2	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+10	ok	32	2	procedure	GetSize	procedure	Init
+11	ok	24	2	procedure	GetSize	procedure	Init
+12	ok	0	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+13	ok	0	
+14	ok	1	Public Sub Init(ByVal lSize As Long, Optional sName As String)	one-line.veb	2	16	4
+15	ok	1	
+16	ok	14	2	procedure	GetSize	procedure	Init
+17	ok	6	0
+99	ok

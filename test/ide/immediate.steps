@@ -133,6 +133,38 @@
    + aLong | (1 To 250) 0 0 0 0 0 0 0 0 0 0 ... | Long()
      sText | "5" | String !
 > doubleclick locals 1
+> do immediate
+> key Enter
+> type With New cItem : .
+> show names 4
+     GetText | procedure
+     Init | procedure
+     m_cItems | variable
+     m_uPlace | variable
+   5 rows
+> type Init 
+> show parameters
+  Public Sub Init(sName As String, ByVal lCount As Long)
+  > sName As String
+> type "z", 
+> show parameters
+  Public Sub Init(sName As String, ByVal lCount As Long)
+  > ByVal lCount As Long
+> type 1: Debug.Print .Name: End With
+> key Enter
+> show immediate
+  ?Main   
+  The program is not stopped
+  ?oItem.m_uPlace.X
+  2
+  oItem.Init("b", 1)
+  Wrong number of arguments for 'Init'
+  sText = vItems(1)
+  ? sText, Str
+  Wrong number of arguments for 'Str'
+  With New cItem : .Init "z", 1: Debug.Print .Name: End With
+  z
+  
 > key F5
 > do immediate
 > key Enter

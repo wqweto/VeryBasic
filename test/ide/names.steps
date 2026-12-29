@@ -49,6 +49,21 @@
 > show line 31
       Measure
 > line 31
+> goto 31
+> type With New Counter : .
+> show names
+     Advance | procedure
+     Total | variable
+> type Advance 
+> show parameters
+  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+  > ByVal lStep As Long
+> type 2, 
+> show parameters
+  Public Function Advance(ByVal lStep As Long, Optional ByVal Twice As Boolean) As Long
+  > Optional ByVal Twice As Boolean
+> key Esc
+> line 31
 > hover 28 22
   nothing
 > show tip
