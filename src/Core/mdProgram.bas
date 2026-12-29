@@ -27,13 +27,16 @@ Public Type UcsVariable
 End Type
 
 '--- Skip is set for the first statement after an Else or ElseIf on line SkipLine. It is the statement after
-'--- End If, where code from above that line continues
+'--- End If, where code from above that line continues. WithSlot is the variable of the With around it, or -1, and WithName
+'--- the module when the With has one
 Public Type UcsStatement
     Position            As Long
     Line                As Long
     Column              As Long
     Skip                As Long
     SkipLine            As Long
+    WithSlot            As Long
+    WithName            As String
 End Type
 
 Public Enum UcsTypeKindEnum
@@ -206,6 +209,7 @@ Public Const LNG_ROLE_TEMP              As Long = 9
 '--- names
 Public Const STR_EVALUATE               As String = "Veb__Immediate"
 Public Const STR_ME                     As String = "Me"
+Public Const STR_WITH                   As String = "Veb__With"
 
 Private m_aBuiltins()               As UcsBuiltinType
 Private m_lBuiltins                 As Long

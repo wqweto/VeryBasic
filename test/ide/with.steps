@@ -1,0 +1,58 @@
+> open with.veb
+> goto 15
+> do toggle
+> goto 19
+> do toggle
+> key F5
+> do immediate
+> type ? .title
+> key Enter
+> type .Count = 12
+> key Enter
+> type ? .C
+> show names
+  *  Count | variable
+> key Esc
+> type ount
+> key Enter
+> show immediate
+  ? .Title
+  first
+  .Count = 12
+  ? .Count
+  12
+  
+> hover 16 12
+  nothing
+> show value
+     .Title | "first" | String
+> hover 19 12
+  nothing
+> show value
+  nothing
+> show tip
+  Count As Long
+> do code
+> goto 1
+> key F5
+> show place
+  with.veb, Ln 19, Col 1
+> hover 19 12
+  nothing
+> show value
+     .Count | 0 | Long
+> hover 16 12
+  nothing
+> show value
+  nothing
+> do immediate
+> type ? .title
+> key Enter
+> show immediate
+  ? .Title
+  first
+  .Count = 12
+  ? .Count
+  12
+  ? .Title
+  other

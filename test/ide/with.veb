@@ -1,0 +1,22 @@
+Private Class Item
+    Public Title        As String
+    Public Count        As Long
+End Class
+
+Private m_oItem As New Item
+
+Sub Main()
+    Dim oOther          As Item
+
+    Set oOther = New Item
+    oOther.Title = "other"
+    m_oItem.Title = "first"
+    With m_oItem
+        .Count = 1
+        .Title = .Title & "!"
+    End With
+    With oOther
+        .Count = .Count + 5
+    End With
+    Console.WriteLine "end"
+End Sub

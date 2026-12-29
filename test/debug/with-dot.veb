@@ -1,0 +1,60 @@
+Private Type UcsPoint
+    X                   As Long
+    Name                As String
+End Type
+
+Private Class Item
+    Public Title        As String
+    Public Child        As Item
+    Public Count        As Long
+
+    Public Function Add(ByVal lValue As Long) As Long
+        Count = Count + lValue
+        Add = Count
+    End Function
+
+    Public Sub Fill()
+        With Me
+            Stop
+        End With
+    End Sub
+End Class
+
+Private m_lMade As Long
+
+Private Function pvMake(sTitle As String) As Item
+    m_lMade = m_lMade + 1
+    Set pvMake = New Item
+    pvMake.Title = sTitle
+End Function
+
+Sub Main()
+    Dim uPoint As UcsPoint
+    Dim aPoints(0 To 2) As UcsPoint
+    Dim vItem As Variant
+
+    uPoint.X = 5
+    aPoints(1).Name = "second"
+    With pvMake("outer")
+        Set .Child = pvMake("inner")
+        With .Child
+            .Count = 3
+        End With
+        .Count = 7
+        .Child.Fill
+    End With
+    With uPoint
+        .X = 6
+    End With
+    With aPoints(1)
+        .X = 8
+    End With
+    Set vItem = pvMake("late")
+    With vItem
+        .Count = 9
+    End With
+    With Err
+        .Clear
+    End With
+    Console.WriteLine "made " & m_lMade
+End Sub

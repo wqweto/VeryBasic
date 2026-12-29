@@ -48,7 +48,7 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `stack` | | List of (procedure, file, line), the current one first |
 | `locals` | Depth of the call, 0 for the current one | Variables |
 | `globals` | | Variables of the modules |
-| `watch` | Depth, expression | One variable |
+| `watch` | Depth, expression, optionally the file and the line where it is. A name that starts with a dot is that of the With where the call is, on a line of another With it is an error | One variable |
 | `items` | Number of a variable, how many items to leave out at the start | Variables inside it, at most 100 |
 | `eval` | Depth, expression | Its value as text |
 | `exec` | Depth, statement | |

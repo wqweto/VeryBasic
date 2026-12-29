@@ -187,6 +187,14 @@ Public Sub StartStatement(ByVal lToken As Long)
         .Position = g_uProc.CodeSize
         .Line = g_uTree.Tokens(lToken).Line
         .Column = g_uTree.Tokens(lToken).Column
+        .WithSlot = -1
+        If g_lWithName <> 0 Then
+            .WithName = GetNameText(g_lWithName)
+        ElseIf g_lWithSymbol <> 0 Then
+            If g_aSymbols(g_lWithSymbol).DataType <> ucsTypNone Then
+                .WithSlot = g_aSymbols(g_lWithSymbol).Index
+            End If
+        End If
     End With
     Emit ucsOpcStmt
     If m_lPendingLine <> LNG_NO_LINE Then

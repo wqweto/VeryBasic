@@ -45,6 +45,7 @@ Private Const STR_ERR_OUTSIDE           As String = "Code outside of the program
 Private Const STR_ERR_NO_FILE           As String = "The file is not part of the program"
 Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
+Private Const STR_ERR_OTHER_WITH        As String = "The program is not in this With now"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
 '--- commands
 Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses format locate libraries types members search "
@@ -1349,6 +1350,12 @@ Private Sub pvAnswerWatch(ByVal lDepth As Long)
     Dim sResult         As String
     Dim sType           As String
 
+    If Left$(m_aFields(3), 1) = "." And LenB(m_aFields(4)) <> 0 Then
+        If Not m_oSession.frIsSameWith(lDepth, pvFindSessionFile(m_aFields(4)), pvGetNumber(5)) Then
+            pvSendError STR_ERR_OTHER_WITH
+            Exit Sub
+        End If
+    End If
     If m_oSession.frFindVariable(lDepth, m_aFields(3), uParent) Then
         m_oSession.frListItems uParent, uList, First:=-1
         If uList.Count = 1 Then

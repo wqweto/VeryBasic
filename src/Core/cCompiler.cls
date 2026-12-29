@@ -96,6 +96,7 @@ Private Type UcsScopeType
     Files()             As String
     Locals()            As UcsVariable
     LocalCount          As Long
+    WithName            As String
 End Type
 
 '--- a label of the source; Label is its number in mdEmitter
@@ -1127,12 +1128,13 @@ Friend Function frGetText(ByVal lFile As Long) As String
     frGetText = m_aUnitTexts(lFile)
 End Function
 
-'--- variables that become ByRef parameters of the procedure STR_EVALUATE
-Friend Sub frSetScope(aTypes() As UcsTypeInfo, aFiles() As String, aLocals() As UcsVariable, ByVal lCount As Long)
+'--- variables that become ByRef parameters of the procedure STR_EVALUATE. STR_WITH is the one of With, WithName its module
+Friend Sub frSetScope(aTypes() As UcsTypeInfo, aFiles() As String, aLocals() As UcsVariable, ByVal lCount As Long, sWithName As String)
     m_uScope.Types = aTypes
     m_uScope.Files = aFiles
     m_uScope.Locals = aLocals
     m_uScope.LocalCount = lCount
+    m_uScope.WithName = sWithName
 End Sub
 
 Friend Sub frGetProgram(uProgram As UcsProgram)
@@ -3231,8 +3233,14 @@ Private Sub pvDeclareScope()
             g_aSymbols(lSymbol).Index = AddLocal(m_uScope.Locals(lIdx).Name, eType, IsByRef:=True)
             LinkLocal lSymbol
             g_uProc.ParamCount = g_uProc.ParamCount + 1
+            If m_uScope.Locals(lIdx).Name = STR_WITH Then
+                g_lWithSymbol = lSymbol
+            End If
         End If
     Next
+    If LenB(m_uScope.WithName) <> 0 Then
+        g_lWithName = InternName(m_uScope.WithName)
+    End If
 End Sub
 
 '--- the type of the program that is the same as one of the debugger, ucsTypNone if there is no such type now
@@ -4160,8 +4168,8 @@ Private Sub pvCompileWith(ByVal lNode As Long)
         '--- there is no object, the name is put before each dot
         g_lWithName = g_uTree.Nodes(lExpr).NameId
         pvCompileBlock lBody
-        g_lWithName = lOuterName
         StartStatement g_uTree.Nodes(lNode).EndToken
+        g_lWithName = lOuterName
         Exit Sub
     End If
     lSymbol = AddSymbol(ucsSymLocal, 0, 0)
@@ -4181,9 +4189,9 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     g_lWithName = 0
     g_lWithSymbol = lSymbol
     pvCompileBlock lBody
+    StartStatement g_uTree.Nodes(lNode).EndToken
     g_lWithSymbol = lOuter
     g_lWithName = lOuterName
-    StartStatement g_uTree.Nodes(lNode).EndToken
     If g_aSymbols(lSymbol).DataType <> ucsTypNone And Not bRecord Then
         Emit ucsOpcClearLocal, g_aSymbols(lSymbol).Index
     End If

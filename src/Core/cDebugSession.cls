@@ -1182,7 +1182,7 @@ Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lDepth As Long, sT
     '--- compiling the program would end the query
     pvKeepProgram
     StartQuery eQuery, m_aFiles(m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).File).Name, 2, lColumn
-    pvCompileEvaluator m_aFrames(lDepth).Version, sText, uEvaluator, sError, IsStatement:=True
+    pvCompileEvaluator m_aFrames(lDepth).Version, sText, uEvaluator, sError, IsStatement:=True, Statement:=pvGetFrameStatement(lDepth)
     g_eQuery = ucsQryNone
 End Sub
 
@@ -1193,7 +1193,7 @@ Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As U
     Dim sError          As String
 
     lDepth = pvSkipImmediate(lDepth)
-    If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError) And uEvaluator.DataType <> ucsTypNone Then
+    If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError, Statement:=pvGetFrameStatement(lDepth)) And uEvaluator.DataType <> ucsTypNone Then
         If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult) Then
             uItem.DataType = uEvaluator.DataType
             uItem.Address = sResult
@@ -1210,10 +1210,10 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
 
     m_bWasCompiled = False
     lDepth = pvSkipImmediate(lDepth)
-    If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement) Then
+    If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement, Statement:=pvGetFrameStatement(lDepth)) Then
         '--- a UDT or an array has no text of its own, but its variable can be shown
         If Not IsStatement Then
-            pvCompileEvaluator m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError
+            pvCompileEvaluator m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError, Statement:=pvGetFrameStatement(lDepth)
         End If
         If uEvaluator.DataType = ucsTypNone Then
             Exit Function
@@ -1229,13 +1229,16 @@ End Function
 Friend Function frWatchValue(ByVal lDepth As Long, sText As String, sResult As String, sType As String) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
     Dim lVersion        As Long
+    Dim lStatement      As Long
     Dim lPos            As Long
 
     sType = vbNullString
-    lVersion = m_aFrames(pvSkipImmediate(lDepth)).Version
-    If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult) Then
-        If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, WithType:=True) Then
-            frWatchValue = pvRunEvaluator(pvSkipImmediate(lDepth), uEvaluator, ucsTypNone, sResult)
+    lDepth = pvSkipImmediate(lDepth)
+    lVersion = m_aFrames(lDepth).Version
+    lStatement = pvGetFrameStatement(lDepth)
+    If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, Statement:=lStatement) Then
+        If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, WithType:=True, Statement:=lStatement) Then
+            frWatchValue = pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult)
             If frWatchValue Then
                 lPos = InStr(sResult, vbTab)
                 sType = Left$(sResult, lPos - 1)
@@ -1248,6 +1251,31 @@ Friend Function frWatchValue(ByVal lDepth As Long, sText As String, sResult As S
         End If
     End If
     frWatchValue = Evaluate(lDepth, sText, sResult)
+End Function
+
+'--- False when a name that starts with a dot means something else on this line than where the call is now
+Friend Function frIsSameWith(ByVal lDepth As Long, ByVal lFile As Long, ByVal lLine As Long) As Boolean
+    Dim lStatement      As Long
+    Dim lIdx            As Long
+
+    lDepth = pvSkipImmediate(lDepth)
+    If FrameFile(lDepth) <> lFile Then
+        Exit Function
+    End If
+    lStatement = pvGetFrameStatement(lDepth)
+    With m_aVersions(m_aFrames(lDepth).Version)
+        For lIdx = 1 To .Procedure.StatementCount
+            If .Lines(lIdx) > lLine Then
+                Exit For
+            ElseIf .Lines(lIdx) > 0 Then
+                frIsSameWith = (.Procedure.Statements(lIdx).WithSlot = .Procedure.Statements(lStatement).WithSlot And .Procedure.Statements(lIdx).WithName = .Procedure.Statements(lStatement).WithName)
+            End If
+        Next
+    End With
+End Function
+
+Private Function pvGetFrameStatement(ByVal lDepth As Long) As Long
+    pvGetFrameStatement = FindStatement(m_aVersions(m_aFrames(lDepth).Version).Procedure, m_aFrames(lDepth).Position)
 End Function
 
 '--- True for the code of the Immediate pane between the calls that it has made and the program below it
@@ -2657,7 +2685,7 @@ Private Sub pvMapAdded()
 End Sub
 
 '--- compiles an expression or a statement with the variables of a version of a procedure
-Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean, Optional ByVal WithType As Boolean) As Boolean
+Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean, Optional ByVal WithType As Boolean, Optional ByVal Statement As Long) As Boolean
     Dim sSource         As String
     Dim lUnit           As Long
     Dim eClass          As UcsDataTypeEnum
@@ -2688,7 +2716,7 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
         sError = STR_ERR_EVALUATE
         Exit Function
     End If
-    pvSetScope m_oCompiler, lVersion, sText
+    pvSetScope m_oCompiler, lVersion, sText, Statement
     bCompiled = m_oCompiler.frCompileEvaluator(lUnit, eClass, sSource, uEvaluator.Procedure, sError)
     pvMapAdded
     If Not bCompiled Then
@@ -2705,7 +2733,11 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
         End If
         ReDim .Slots(0 To .Procedure.ParamCount) As Long
         For lIdx = 0 To .Procedure.ParamCount - 1
-            .Slots(lIdx) = pvFindVersionSlot(lVersion, .Procedure.Locals(lIdx).Name)
+            If .Procedure.Locals(lIdx).Name = STR_WITH Then
+                .Slots(lIdx) = m_aVersions(lVersion).Procedure.Statements(Statement).WithSlot
+            Else
+                .Slots(lIdx) = pvFindVersionSlot(lVersion, .Procedure.Locals(lIdx).Name)
+            End If
         Next
     End With
     pvCompileEvaluator = True
@@ -2720,14 +2752,16 @@ Private Function pvHasMe(ByVal lVersion As Long) As Boolean
 End Function
 
 '--- the variables of the frame. Those of a UDT that was replaced can be used after the call has moved to new code
-Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As String)
+'--- with a statement also the With around it, for names that start with a dot
+Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As String, ByVal lStatement As Long)
     Dim aLocals()       As UcsVariable
     Dim lIdx            As Long
     Dim lCount          As Long
+    Dim sWithName       As String
     Dim aNames()        As String
 
     With m_aVersions(lVersion).Procedure
-        ReDim aLocals(0 To .LocalCount) As UcsVariable
+        ReDim aLocals(0 To .LocalCount + 1) As UcsVariable
         For lIdx = 0 To .LocalCount - 1
             '--- in a call of the function itself its name is not the result
             If LenB(.Locals(lIdx).Name) <> 0 And .Locals(lIdx).Name <> STR_ME And (lIdx <> .ResultSlot Or InStr(1, sText, .Locals(lIdx).Name & "(", vbTextCompare) = 0) Then
@@ -2737,12 +2771,23 @@ Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As 
                 End If
             End If
         Next
+        If lStatement > 0 Then
+            sWithName = .Statements(lStatement).WithName
+            lIdx = .Statements(lStatement).WithSlot
+            If lIdx >= 0 Then
+                If Not pvIsOldType(.Locals(lIdx).DataType) Then
+                    aLocals(lCount) = .Locals(lIdx)
+                    aLocals(lCount).Name = STR_WITH
+                    lCount = lCount + 1
+                End If
+            End If
+        End If
     End With
     ReDim aNames(0 To m_lFiles) As String
     For lIdx = 1 To m_lFiles
         aNames(lIdx) = m_aFiles(lIdx).Name
     Next
-    oCompiler.frSetScope m_aTypes, aNames, aLocals, lCount
+    oCompiler.frSetScope m_aTypes, aNames, aLocals, lCount, sWithName
 End Sub
 
 Private Function pvFindVersionSlot(ByVal lVersion As Long, sName As String) As Long

@@ -1,0 +1,129 @@
+args: debug --inline with-dot.veb
+vb6: no
+--- input
+b 39
+b 41
+b 43
+b 47
+b 50
+b 54
+b 57
+c
+? .Title
+? .title & .Add(2) & .Add(2)
+n
+c
+! .Count = 40
+? .Count
+n
+? .Count
+n
+? .Count
+? .Child.Count
+c
+? .Title
+f 1
+? .Title
+f 0
+c
+? .X
+! .X = 60
+? uPoint.X
+? .Name = ""
+c
+? .Name
+? .X
+c
+? .Title
+? .Nothing
+c
+? .Number
+n
+n
+? .X
+c
+--- output
+Main, line 31: Sub Main()
+> b 39
+> b 41
+> b 43
+> b 47
+> b 50
+> b 54
+> b 57
+> c
+Breakpoint
+Main, line 39: Set .Child = pvMake("inner")
+> ? .Title
+outer
+> ? .title & .Add(2) & .Add(2)
+outer24
+> n
+Main, line 40: With .Child
+> c
+Breakpoint
+Main, line 41: .Count = 3
+> ! .Count = 40
+> ? .Count
+40
+> n
+Main, line 42: End With
+> ? .Count
+3
+> n
+Breakpoint
+Main, line 43: .Count = 7
+> ? .Count
+4
+> ? .Child.Count
+3
+> c
+Breakpoint
+Item.Fill, line 18: Stop
+> ? .Title
+inner
+> f 1
+Main, line 44: .Child.Fill
+> ? .Title
+outer
+> f 0
+Item.Fill, line 18: Stop
+> c
+Breakpoint
+Main, line 47: .X = 6
+> ? .X
+5
+> ! .X = 60
+> ? uPoint.X
+60
+> ? .Name = ""
+True
+> c
+Breakpoint
+Main, line 50: .X = 8
+> ? .Name
+second
+> ? .X
+0
+> c
+Breakpoint
+Main, line 54: .Count = 9
+> ? .Title
+late
+> ? .Nothing
+Error: Object doesn't support this property or method
+> c
+Breakpoint
+Main, line 57: .Clear
+> ? .Number
+0
+> n
+Main, line 58: End With
+> n
+Main, line 59: Console.WriteLine "made " & m_lMade
+> ? .X
+Error: A reference that starts with a dot is outside of With
+> c
+made 3
+The program has ended with exit code 0
+> 

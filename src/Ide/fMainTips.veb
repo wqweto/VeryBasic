@@ -87,7 +87,11 @@ Partial Class fMain
             m_sAsked = m_sHover
             Set m_oAskedEdit = m_oHoverEdit
             m_sAskedName = sName
-            m_oService.Post "value", "watch", m_lCall, sName
+            If m_oHoverEdit Is edtImmediate Then
+                m_oService.Post "value", "watch", m_lCall, sName
+            Else
+                m_oService.Post "value", "watch", m_lCall, sName, m_oDoc.File, lLine
+            End If
         Else
             pvAskDescription
         End If
