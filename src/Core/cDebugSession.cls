@@ -1186,15 +1186,18 @@ Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lDepth As Long, sT
     g_eQuery = ucsQryNone
 End Sub
 
-'--- the address and type of a variable, or its text when the expression is only a value
-Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem) As Boolean
+'--- the address and type of a variable. False without WithCalls when it is a part of what a property returns, because an
+'--- object that nothing else refers to is gone after that
+Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem, Optional ByVal OnlyReads As Boolean, Optional ByVal WithCalls As Boolean) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
     Dim sResult         As String
     Dim sError          As String
 
     lDepth = pvSkipImmediate(lDepth)
-    If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError, Statement:=pvGetFrameStatement(lDepth)) And uEvaluator.DataType <> ucsTypNone Then
-        If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult) Then
+    If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError, Statement:=pvGetFrameStatement(lDepth), OnlyReads:=OnlyReads) And uEvaluator.DataType <> ucsTypNone Then
+        If m_oCompiler.frHasCalls And Not WithCalls Then
+            Exit Function
+        ElseIf pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult, KeepHeld:=True) Then
             uItem.DataType = uEvaluator.DataType
             uItem.Address = sResult
             frFindVariable = True
@@ -1225,32 +1228,33 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     m_bWasCompiled = True
 End Function
 
-'--- the value of an expression as the one of a variable is shown: a text is in quotes, and the type is known
-Friend Function frWatchValue(ByVal lDepth As Long, sText As String, sResult As String, sType As String) As Boolean
+'--- the value of an expression, which is kept until the program goes on, so it can be opened as a variable. A UDT is looked
+'--- at where it is. With OnlyReads properties are called, but no functions
+Friend Function frHoldValue(ByVal lDepth As Long, sText As String, uItem As UcsInspectItem, sError As String, Optional ByVal OnlyReads As Boolean) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
-    Dim lVersion        As Long
-    Dim lStatement      As Long
+    Dim sResult         As String
     Dim lPos            As Long
 
-    sType = vbNullString
     lDepth = pvSkipImmediate(lDepth)
-    lVersion = m_aFrames(lDepth).Version
-    lStatement = pvGetFrameStatement(lDepth)
-    If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, Statement:=lStatement) Then
-        If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, WithType:=True, Statement:=lStatement) Then
-            frWatchValue = pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult)
-            If frWatchValue Then
-                lPos = InStr(sResult, vbTab)
-                sType = Left$(sResult, lPos - 1)
-                sResult = Mid$(sResult, lPos + 1)
-                If sType = "String" Then
-                    sResult = """" & Replace(sResult, """", """""") & """"
-                End If
+    If pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, sError, HoldsValue:=True, Statement:=pvGetFrameStatement(lDepth), OnlyReads:=OnlyReads) Then
+        If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult, KeepHeld:=True) Then
+            lPos = InStr(sResult, vbTab)
+            If lPos > 0 Then
+                uItem.DataType = ucsTypVar
+                uItem.Address = Left$(sResult, lPos - 1)
+                uItem.TypeName = Mid$(sResult, lPos + 1)
+                frHoldValue = True
             End If
-            Exit Function
+        Else
+            sError = sResult
         End If
+    ElseIf frFindVariable(lDepth, sText, uItem, OnlyReads:=OnlyReads, WithCalls:=True) Then
+        frHoldValue = True
+    ElseIf Not OnlyReads Then
+        frHoldValue = Evaluate(lDepth, sText, sError)
+        uItem.DataType = ucsTypNone
+        uItem.Text = sError
     End If
-    frWatchValue = Evaluate(lDepth, sText, sResult)
 End Function
 
 '--- False when a name that starts with a dot means something else on this line than where the call is now
@@ -1294,8 +1298,9 @@ Private Function pvSkipImmediate(ByVal lDepth As Long) As Long
     Loop
 End Function
 
-'--- with a type the result of the code is the address of a variable, and the text its value
-Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluatorType, ByVal eType As UcsDataTypeEnum, sResult As String, Optional ByVal MayStop As Boolean) As Boolean
+'--- with a type the result of the code is the address of a variable, and the text its value. With KeepHeld the items that
+'--- were listed before can still be opened
+Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluatorType, ByVal eType As UcsDataTypeEnum, sResult As String, Optional ByVal MayStop As Boolean, Optional ByVal KeepHeld As Boolean) As Boolean
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
     Dim eReason         As UcsStopEnum
@@ -1316,6 +1321,7 @@ Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluator
     sErrorText = m_sErrorText
     bHasHandler = m_bHasHandler
     StartMessage uMessage, ucsMsgEvaluate
+    AddLong uMessage, Abs(KeepHeld)
     AddLong uMessage, lDepth
     AddLong uMessage, m_aEvaluateIndex(m_lLevel)
     pvAddTypes uMessage
@@ -2685,7 +2691,7 @@ Private Sub pvMapAdded()
 End Sub
 
 '--- compiles an expression or a statement with the variables of a version of a procedure
-Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean, Optional ByVal WithType As Boolean, Optional ByVal Statement As Long) As Boolean
+Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean, Optional ByVal HoldsValue As Boolean, Optional ByVal Statement As Long, Optional ByVal OnlyReads As Boolean) As Boolean
     Dim sSource         As String
     Dim lUnit           As Long
     Dim eClass          As UcsDataTypeEnum
@@ -2696,9 +2702,10 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
     sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
     If IsStatement Then
         sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
-    ElseIf WithType Then
-        sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & "Dim " & STR_VALUE & " As Variant" & vbCrLf & STR_VALUE & " = (" & sText & ")" & vbCrLf & _
-            STR_EVALUATE & " = TypeName(" & STR_VALUE & ") & vbTab & CStr(" & STR_VALUE & ")" & vbCrLf & "End Function"
+    ElseIf HoldsValue Then
+        '--- Array takes an object as it is, not its default member
+        sSource = "Private Function " & STR_EVALUATE & "() As Variant" & vbCrLf & "Dim " & STR_VALUE & " As Variant" & vbCrLf & STR_VALUE & " = Array(" & sText & ")" & vbCrLf & _
+            STR_EVALUATE & " = Array(" & STR_VALUE & "(0), TypeName(" & STR_VALUE & "(0)))" & vbCrLf & "End Function"
     End If
     eClass = ucsTypNone
     With m_aRoutines(m_aVersions(lVersion).Routine)
@@ -2717,7 +2724,7 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
         Exit Function
     End If
     pvSetScope m_oCompiler, lVersion, sText, Statement
-    bCompiled = m_oCompiler.frCompileEvaluator(lUnit, eClass, sSource, uEvaluator.Procedure, sError)
+    bCompiled = m_oCompiler.frCompileEvaluator(lUnit, eClass, sSource, uEvaluator.Procedure, sError, OnlyReads:=OnlyReads)
     pvMapAdded
     If Not bCompiled Then
         Exit Function

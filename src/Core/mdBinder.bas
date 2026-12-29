@@ -61,6 +61,8 @@ Public g_lMeSymbol                  As Long
 Public g_lWithSymbol                As Long
 Public g_lWithName                  As Long
 Public g_eAddressType               As UcsDataTypeEnum
+Public g_bOnlyReads                 As Boolean
+Public g_bHasCalls                  As Boolean
 
 '=========================================================================
 ' Functions
@@ -1393,6 +1395,7 @@ Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eA
     Dim lValue          As Long
     Dim bNamed          As Boolean
 
+    g_bHasCalls = True
     pvBindLate = True
     If lNode = lCallee Then
         lCallee = WrapNode(lNode, ucsNodCall)
@@ -1496,7 +1499,8 @@ Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Lon
     ElseIf Not pvBindLate(lNode, lCallee, eAccess) Then
         Exit Function
     End If
-    pvFinishLibraryMember = True
+    pvFinishLibraryMember = pvCheckOnlyReads(lCallee, (uMember.Kind And ucsMbrGet) <> 0 Or GetCollectionMember(ucsMbrGet & "," & uMember.ParamCount & "," & uMember.Name, lCount) <> ucsColNone)
+    lCount = 0
     lArg = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
     Do While lArg <> 0
         lIdx = lCount
@@ -1552,7 +1556,9 @@ Private Function pvFinishDirectMember(ByVal lNode As Long, ByVal lCallee As Long
         lBase = g_uTree.Nodes(lCallee).FirstChild
     End If
     lMethod = GetLibraryMethod(g_uTree.Nodes(lBase).DataType, uMember)
-    If lMethod = 0 Then
+    If Not pvCheckOnlyReads(lCallee, (uMember.Kind And ucsMbrGet) <> 0) Then
+        Exit Function
+    ElseIf lMethod = 0 Then
         ReportError ucsErrNotSupported, lCallee, Param:=uMember.Name
         Exit Function
     End If
@@ -2149,6 +2155,9 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
     Dim lParam          As Long
 
     lName = g_uTree.Nodes(lCallee).NameId
+    If Not pvCheckOnlyReads(lCallee, (g_uTree.Nodes(lProcedure).Flags And ucsFlgGet) <> 0) Then
+        Exit Function
+    End If
     pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet, g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare)
     If pvFinishInvoke And g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare Then
         pvCheckConventions lCallee, lProcedure
@@ -2176,6 +2185,15 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
     ElseIf eMode = ucsBndValue And g_uTree.Nodes(lNode).DataType = ucsTypNone Then
         ReportError ucsErrNoValue, lCallee, Param:=GetNameText(lName)
         pvFinishInvoke = False
+    End If
+End Function
+
+'--- what is only under the mouse can read properties, but a function would change something without being asked to
+Private Function pvCheckOnlyReads(ByVal lNode As Long, ByVal bProperty As Boolean) As Boolean
+    g_bHasCalls = True
+    pvCheckOnlyReads = (bProperty Or Not g_bOnlyReads)
+    If Not pvCheckOnlyReads Then
+        ReportError ucsErrNoValue, lNode, Param:=GetNodeName(lNode)
     End If
 End Function
 
@@ -2458,6 +2476,14 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
         ReportError ucsErrNotSupported, lCallee, Param:=GetBuiltinName(eBuiltin)
         Exit Function
     End If
+    Select Case eBuiltin
+    Case ucsBltArray, ucsBltTypeName, ucsBltVarPtr, ucsBltErl, ucsBltErrDescription, ucsBltErrHelpContext, ucsBltErrHelpFile, ucsBltErrLastDllError, ucsBltErrNumber, ucsBltErrSource
+        '--- the code around an expression that is only read, and what is a property
+    Case Else
+        If Not pvCheckOnlyReads(lCallee, False) Then
+            Exit Function
+        End If
+    End Select
     GetBuiltin eBuiltin, uBuiltin
     lParams = uBuiltin.ParamCount
     If eMode >= ucsBndLet Then

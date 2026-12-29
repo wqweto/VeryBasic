@@ -1343,38 +1343,41 @@ Private Sub pvRemoveStop(sText As String)
     Next
 End Sub
 
-'--- a variable can be opened, any other expression has only a text
+'--- a name under the mouse comes with the word read, and calls no functions
 Private Sub pvAnswerWatch(ByVal lDepth As Long)
+    Dim bOnlyReads      As Boolean
+    Dim uItem           As UcsInspectItem
     Dim uList           As UcsInspectList
-    Dim uParent         As UcsInspectItem
-    Dim sResult         As String
-    Dim sType           As String
+    Dim sError          As String
 
+    bOnlyReads = (m_aFields(6) = "read")
     If Left$(m_aFields(3), 1) = "." And LenB(m_aFields(4)) <> 0 Then
         If Not m_oSession.frIsSameWith(lDepth, pvFindSessionFile(m_aFields(4)), pvGetNumber(5)) Then
             pvSendError STR_ERR_OTHER_WITH
             Exit Sub
         End If
     End If
-    If m_oSession.frFindVariable(lDepth, m_aFields(3), uParent) Then
-        m_oSession.frListItems uParent, uList, First:=-1
-        If uList.Count = 1 Then
-            uList.Items(1).Name = m_aFields(3)
-            pvAnswerItems uList
+    If Not m_oSession.frFindVariable(lDepth, m_aFields(3), uItem, OnlyReads:=bOnlyReads) Then
+        If Not m_oSession.frHoldValue(lDepth, m_aFields(3), uItem, sError, OnlyReads:=bOnlyReads) Then
+            pvSendError sError
+            pvFlushPrinted
             Exit Sub
         End If
     End If
-    If m_oSession.frWatchValue(lDepth, m_aFields(3), sResult, sType) Then
+    If uItem.DataType <> ucsTypNone Then
+        m_oSession.frListItems uItem, uList, First:=-1
+    End If
+    If uList.Count = 0 Then
+        '--- only a text
         ReDim uList.Items(1 To 1) As UcsInspectItem
-        uList.Items(1).Name = m_aFields(3)
-        uList.Items(1).TypeName = sType
-        uList.Items(1).Text = sResult
+        uList.Items(1) = uItem
         uList.Count = 1
         uList.Total = 1
-        pvAnswerItems uList
-    Else
-        pvSendError sResult
+    ElseIf LenB(uItem.TypeName) <> 0 Then
+        uList.Items(1).TypeName = uItem.TypeName
     End If
+    uList.Items(1).Name = m_aFields(3)
+    pvAnswerItems uList
     pvFlushPrinted
 End Sub
 

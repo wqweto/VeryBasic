@@ -1,0 +1,105 @@
+> open properties.veb
+> goto 64
+> key F9
+> key F5
+> show place
+  properties.veb, Ln 64, Col 1
+> hover 63 11
+  nothing
+> show value
+   + Common | {Item} | Item
+> expand value 1
+> expand value 4
+> show value
+   - Common | {Item} | Item
+     + Place | {X=7, Marks=(1 To 2) 0 0} | UcsPlace
+       Title | "first" | String
+     - Parts | {Collection} | Collection
+         (1) | "p1" | Variant
+> hover 64 38
+  nothing
+> show value
+     .Size | 1 | Long
+> hover 66 24
+  nothing
+> show value
+   + Fresh | {Item} | Item
+> expand value 1
+> show value
+   - Fresh | {Item} | Item
+     + Place | {X=0, Marks=(1 To 2) 0 0} | UcsPlace
+       Title | "fresh" | String
+       Parts | Nothing | Collection
+> hover 66 30
+  nothing
+> show value
+     Fresh.Title | "fresh" | String
+> hover 66 38
+  nothing
+> show value
+  nothing
+> show tip
+  Private Function CountUp() As Long
+> hover 66 57
+  nothing
+> show value
+   + List | (0 To 2) 1 "a" {Item} | Variant()
+> expand value 1
+> expand value 4
+> show value
+   - List | (0 To 2) 1 "a" {Item} | Variant()
+       (0) | 1 | Variant
+       (1) | "a" | Variant
+     - (2) | {Item} | Variant
+       + Place | {X=7, Marks=(1 To 2) 0 0} | UcsPlace
+         Title | "first" | String
+       + Parts | {Collection} | Collection
+> hover 66 65
+  nothing
+> show value
+     Caption | "text" | String
+> hover 67 30
+  nothing
+> show value
+  nothing
+> show tip
+  nothing
+> hover 67 47
+  nothing
+> show value
+     oLate.Size | 1 | Long
+> hover 68 24
+  nothing
+> show value
+  nothing
+> show tip
+  Private Property Get Failing() As Object
+> hover 68 65
+  nothing
+> show value
+   + m_oItem.Self | {Item} | Item
+> hover 68 70
+  nothing
+> show value
+   + m_oItem.Self.Place | {X=7, Marks=(1 To 2) 0 0} | UcsPlace
+> expand value 1
+> show value
+   - m_oItem.Self.Place | {X=7, Marks=(1 To 2) 0 0} | UcsPlace
+       X | 7 | Long
+     + Marks | (1 To 2) 0 0 | Integer()
+> hover 68 87
+  nothing
+> show value
+     cItems.Count | 1 | Long
+> hover 68 95
+  nothing
+> show value
+  nothing
+> show tip
+  Timer() As Single
+> do immediate
+> type ? m_lCalls & m_oItem.Title
+> key Enter
+> show immediate
+  ? m_lCalls & m_oItem.Title
+  0first

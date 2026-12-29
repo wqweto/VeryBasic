@@ -189,7 +189,7 @@ Public Function GetCollectionMember(sText As String, lCount As Long) As UcsColle
 
     aParts = Split(sText, ",")
     lCount = CLng(aParts(1))
-    If UBound(aParts) <> 2 Or CLng(aParts(0)) <> ucsMbrMethod Then
+    If UBound(aParts) <> 2 Or (CLng(aParts(0)) And (ucsMbrMethod Or ucsMbrGet)) = 0 Then
         Exit Function
     End If
     Select Case LCase$(Mid$(aParts(2), InStr(aParts(2), ".") + 1))
@@ -198,7 +198,7 @@ Public Function GetCollectionMember(sText As String, lCount As Long) As UcsColle
             GetCollectionMember = ucsColItem
         End If
     Case "add"
-        If lCount >= 1 And lCount <= 4 Then
+        If lCount >= 1 And lCount <= 4 And CLng(aParts(0)) = ucsMbrMethod Then
             GetCollectionMember = ucsColAdd
         End If
     Case "count"
@@ -206,7 +206,7 @@ Public Function GetCollectionMember(sText As String, lCount As Long) As UcsColle
             GetCollectionMember = ucsColCount
         End If
     Case "remove"
-        If lCount = 1 Then
+        If lCount = 1 And CLng(aParts(0)) = ucsMbrMethod Then
             GetCollectionMember = ucsColRemove
         End If
     End Select

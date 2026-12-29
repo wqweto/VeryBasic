@@ -51,6 +51,20 @@ Public Sub ReleaseHeldItems()
     m_lHeld = 0
 End Sub
 
+'--- takes a value and its type as an array in the Variant at lTop, and returns the address of the value and the type
+Public Function HoldValue(ByVal lTop As LongPtr) As String
+    m_lHeld = m_lHeld + 1
+    ReDim Preserve m_aHeld(1 To m_lHeld) As Variant
+    MoveVariant VarPtr(m_aHeld(m_lHeld)) \ 4, lTop
+    g_uMem.Longs(lTop) = 0
+    HoldValue = pvGetHeldAddress() & vbTab & m_aHeld(m_lHeld)(1)
+End Function
+
+'--- of the first element of the last array
+Private Function pvGetHeldAddress() As LongPtr
+    pvGetHeldAddress = g_uMem.Pointers(g_uMem.Pointers(VarPtr(m_aHeld(m_lHeld)) \ 4 + LNG_VARIANT_DATA) \ 4 + ucsArpData)
+End Function
+
 '--- lFirst is the number of the first item, counted from 0
 Public Sub ListItems(uParent As UcsInspectItem, ByVal lFirst As Long, uList As UcsInspectList)
     Dim lpValue         As LongPtr
@@ -294,7 +308,7 @@ Private Function pvHoldItem(cItems As Collection, ByVal lIndex As Long) As LongP
     m_lHeld = m_lHeld + 1
     ReDim Preserve m_aHeld(1 To m_lHeld) As Variant
     m_aHeld(m_lHeld) = aHolder
-    pvHoldItem = g_uMem.Pointers(g_uMem.Pointers(VarPtr(m_aHeld(m_lHeld)) \ 4 + LNG_VARIANT_DATA) \ 4 + ucsArpData)
+    pvHoldItem = pvGetHeldAddress()
 End Function
 
 '--- of the UDT at lpValue or of lpObject

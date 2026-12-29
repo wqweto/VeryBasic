@@ -193,7 +193,6 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         UpdateCurrentFrame
         pvAnswerStop uMessage, ucsStpNone
     Case ucsMsgEvaluate
-        ReleaseHeldItems
         pvEvaluate uMessage
     Case Else
         pvHandleMessage = False
@@ -469,6 +468,9 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     Dim sResult         As String
     Dim lpValue         As LongPtr
 
+    If ReadLong(uMessage) = 0 Then
+        ReleaseHeldItems
+    End If
     lDepth = ReadLong(uMessage)
     lProcedure = ReadLong(uMessage)
     pvReadTypes uMessage

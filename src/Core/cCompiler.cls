@@ -187,7 +187,7 @@ End Sub
 
 '--- compiles the text of the procedure STR_EVALUATE as if it was in this file and class of the kept program. The class is
 '--- one of frSetScope. Only the first error is returned
-Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sText As String, uProcedure As UcsProcedure, sError As String) As Boolean
+Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, sText As String, uProcedure As UcsProcedure, sError As String, Optional ByVal OnlyReads As Boolean) As Boolean
     Dim uEmpty          As UcsProcedure
     Dim lDiags          As Long
     Dim lWarnings       As Long
@@ -196,9 +196,12 @@ Friend Function frCompileEvaluator(ByVal lUnit As Long, ByVal eClass As UcsDataT
     lDiags = g_uDiags.Count
     lWarnings = g_uWarnings.Count
     g_eAddressType = ucsTypNone
+    g_bOnlyReads = OnlyReads
+    g_bHasCalls = False
     If pvCompileAgain(lUnit, pvFindScopeType(eClass), sText, 0) Then
         uProcedure = g_uOutput.Procedures(m_lEvaluator)
     End If
+    g_bOnlyReads = False
     sError = pvFindFirstError(lDiags + 1)
     frCompileEvaluator = (uProcedure.CodeSize > 0 And g_uDiags.Count = lDiags)
     g_uDiags.Count = lDiags
@@ -1156,6 +1159,11 @@ End Sub
 Friend Sub frGetDiagnostics(uDiags As UcsDiagnostics)
     uDiags = m_uDiags
 End Sub
+
+'--- False if STR_EVALUATE only looks at variables
+Friend Function frHasCalls() As Boolean
+    frHasCalls = g_bHasCalls
+End Function
 
 '--- the type of the variable in STR_EVALUATE whose address is taken with VarPtr
 Friend Function frGetAddressType() As UcsDataTypeEnum

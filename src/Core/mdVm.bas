@@ -924,6 +924,8 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
         ElseIf m_aLoaded(lProcedure).ResultType = ucsTypStr Then
             sResult = g_uMem.Strings(m_lTop)
             g_uMem.Strings(m_lTop) = vbNullString
+        ElseIf m_aLoaded(lProcedure).ResultType = ucsTypVar Then
+            sResult = HoldValue(m_lTop)
         End If
     End If
     m_bEvaluating = bEvaluating
@@ -3924,7 +3926,7 @@ Private Function pvUseLibraryObject(ByVal lCall As Long, ByVal lpObject As LongP
 
     If GetLibraryObject(lpObject) <> 0 Then
         lKinds = g_aLateCalls(lCall).Kind
-        If (lKinds And (ucsMbrLet Or ucsMbrSet)) = 0 Then
+        If lKinds = ucsMbrMethod Then
             lKinds = ucsMbrMethod Or ucsMbrGet
         End If
         lpOwner = FindOwner(lpObject, g_aLateCalls(lCall).Name, lKinds)
@@ -4002,7 +4004,7 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     Dim lOldTop         As LongPtr
 
     lKinds = g_aLateCalls(lCall).Kind
-    If eOpcode <> ucsOpcLateStore Then
+    If eOpcode <> ucsOpcLateStore And lKinds <> ucsMbrGet Then
         lKinds = ucsMbrMethod Or ucsMbrGet
     End If
     lpTarget = lpObject
@@ -4153,6 +4155,7 @@ End Sub
 '--- the member has no parameters, so the arguments are for the default member of the object that it gives
 Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As LongPtr, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
     Dim uCall           As UcsLateCallType
+    Dim lKinds          As Long
     Dim eType           As UcsDataTypeEnum
     Dim lMember         As Long
     Dim aParams(0 To 3) As LongPtr
@@ -4160,8 +4163,9 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
     Dim eError          As UcsErrorEnum
 
     uCall = g_aLateCalls(lCall)
+    lKinds = IIf(uCall.Kind = ucsMbrGet, ucsMbrGet, ucsMbrMethod Or ucsMbrGet)
     If IsView(lpObject) Then
-        lMember = FindInterfaceMethod(GetViewType(lpObject), uCall.Name, ucsMbrMethod Or ucsMbrGet)
+        lMember = FindInterfaceMethod(GetViewType(lpObject), uCall.Name, lKinds)
         If lMember = 0 Then
             pvUseResult = ucsErrNoMember
             Exit Function
@@ -4178,7 +4182,7 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
         End If
     End If
     If lMember = 0 Then
-        lMember = FindMethod(eType, uCall.Name, ucsMbrMethod Or ucsMbrGet)
+        lMember = FindMethod(eType, uCall.Name, lKinds)
         If lMember = 0 Then
             pvUseResult = ucsErrNoMember
             Exit Function
@@ -4188,7 +4192,7 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
         End If
     End If
     m_lReserved = lTop
-    eError = InvokeMember(lpObject, lMember, ucsMbrMethod Or ucsMbrGet, VarPtr(aParams(0)), VarPtr(vResult))
+    eError = InvokeMember(lpObject, lMember, lKinds, VarPtr(aParams(0)), VarPtr(vResult))
     m_lReserved = 0
     If eError <> ucsErrNone Then
         g_uErr.IsRaised = True

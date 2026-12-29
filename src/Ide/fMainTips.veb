@@ -88,9 +88,9 @@ Partial Class fMain
             Set m_oAskedEdit = m_oHoverEdit
             m_sAskedName = sName
             If m_oHoverEdit Is edtImmediate Then
-                m_oService.Post "value", "watch", m_lCall, sName
+                m_oService.Post "value", "watch", m_lCall, sName, vbNullString, vbNullString, "read"
             Else
-                m_oService.Post "value", "watch", m_lCall, sName, m_oDoc.File, lLine
+                m_oService.Post "value", "watch", m_lCall, sName, m_oDoc.File, lLine, "read"
             End If
         Else
             pvAskDescription
@@ -196,7 +196,7 @@ Partial Class fMain
         Dim aAnswer()       As String
 
         If grdTip.IsVisible Then
-            aAnswer = m_oService.Ask("watch", m_lCall, m_sTipName)
+            aAnswer = m_oService.Ask("watch", m_lCall, m_sTipName, vbNullString, vbNullString, "read")
             If aAnswer(0) = "ok" Then
                 pvFillTip aAnswer
             Else

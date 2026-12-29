@@ -1122,7 +1122,7 @@ Private Sub pvEmitCall(ByVal lNode As Long)
         End If
     Case ucsAccLate, ucsAccLateIndex
         lCount = pvEmitLateArguments(lNode)
-        Emit IIf(g_uTree.Nodes(lNode).Access = ucsAccLate, ucsOpcCallLate, ucsOpcLateIndex), pvAddLateCall(lNode, ucsMbrMethod, lCount), -lCount
+        Emit IIf(g_uTree.Nodes(lNode).Access = ucsAccLate, ucsOpcCallLate, ucsOpcLateIndex), pvAddLateCall(lNode, IIf(g_bOnlyReads, ucsMbrGet, ucsMbrMethod), lCount), -lCount
         EmitConversion ucsTypVar, g_uTree.Nodes(lNode).DataType
     Case Else
         lCount = pvEmitArguments(lNode)
@@ -1671,7 +1671,7 @@ Private Sub pvEmitVariantRef(ByVal lNode As Long)
         Emit ucsOpcRefToVar, g_uTree.Nodes(lNode).DataType
     ElseIf g_uTree.Nodes(lNode).Access = ucsAccLateIndex Then
         lCount = pvEmitLateArguments(lNode)
-        Emit ucsOpcLateRef, pvAddLateCall(lNode, ucsMbrMethod, lCount), -lCount
+        Emit ucsOpcLateRef, pvAddLateCall(lNode, IIf(g_bOnlyReads, ucsMbrGet, ucsMbrMethod), lCount), -lCount
     Else
         EmitExpression lNode, ucsTypVar
     End If

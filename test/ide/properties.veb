@@ -1,0 +1,69 @@
+Public Type UcsPlace
+    X                   As Long
+    Marks(1 To 2)       As Integer
+End Type
+
+Private Class Item
+    Public Place        As UcsPlace
+    Public Title        As String
+    Public Parts        As New Collection
+
+    Public Property Get Size() As Long
+        Size = Parts.Count
+    End Property
+
+    Public Property Get Self() As Item
+        Set Self = Me
+    End Property
+
+    Public Function Change() As String
+        Title = "changed"
+        Change = Title
+    End Function
+End Class
+
+Private m_lCalls As Long
+Private m_oItem As New Item
+
+Private Property Get Common() As Object
+    Set Common = m_oItem
+End Property
+
+Private Property Get Fresh() As Item
+    Set Fresh = New Item
+    Fresh.Title = "fresh"
+End Property
+
+Private Property Get List() As Variant
+    List = Array(1, "a", m_oItem)
+End Property
+
+Private Property Get Caption() As String
+    Caption = "text"
+End Property
+
+Private Property Get Failing() As Object
+    Err.Raise 5
+End Property
+
+Private Function CountUp() As Long
+    m_lCalls = m_lCalls + 1
+    CountUp = m_lCalls
+End Function
+
+Sub Main()
+    Dim oLate           As Object
+    Dim cItems          As Collection
+
+    m_oItem.Title = "first"
+    m_oItem.Parts.Add "p1"
+    m_oItem.Place.X = 7
+    Set oLate = m_oItem
+    Set cItems = m_oItem.Parts
+    With Common
+        Console.WriteLine .Title & .Size
+    End With
+    Console.WriteLine Fresh.Title & CountUp() & UBound(List) & Caption
+    Console.WriteLine oLate.Change() & oLate.Size & m_oItem.Change()
+    Console.WriteLine Failing.Title & Common.Place.X & m_oItem.Self.Place.X & cItems.Count & Timer
+End Sub
