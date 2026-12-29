@@ -1,0 +1,358 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Object Browser: the types of the type libraries that the program imports,
+' their members and the types of the parameters
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "ListGrid.veb"
+Import "Screens.veb"
+Import "Service.veb"
+Import "fMain.veb"
+Import "fBrowser.designer.veb"
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_ALL                   As String = "<All Libraries>"
+'--- sizes
+Private Const LNG_GAP                   As Long = 6
+Private Const LNG_LIBRARY_WIDTH         As Long = 240
+Private Const LNG_BUTTON_WIDTH          As Long = 80
+Private Const LNG_TEXT_HEIGHT           As Long = 96
+Private Const LNG_TYPES_SHARE           As Long = 40
+
+Public Class fBrowser
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private m_oService                  As Service
+    Private m_bOpen                     As Boolean
+    Private m_bFilling                  As Boolean
+    '--- fields of the answers for the rows
+    Private m_aTypes()                  As String
+    Private m_aMembers()                As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Friend Property Get frIsOpen() As Boolean
+        frIsOpen = m_bOpen
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a place is the name of a library and a type with a dot between them, or nothing
+    Friend Sub frOpen(oOwner As Object, oService As Service, sPlace As String, sMember As String)
+        Set m_oService = oService
+        If Not m_bOpen Then
+            Move oOwner.Left + (oOwner.Width - Width) / 2, oOwner.Top + (oOwner.Height - Height) / 2
+            Show vbModeless, oOwner
+        End If
+        pvFillLibraries
+        If LenB(sPlace) <> 0 Then
+            pvShowPlace Left$(sPlace, InStr(sPlace, ".") - 1), Mid$(sPlace, InStr(sPlace, ".") + 1), sMember
+        ElseIf grdTypes.Row = 0 Then
+            grdTypes.Row = 1
+            pvFillMembers
+        End If
+        ZOrder
+        If LenB(sMember) <> 0 Then
+            grdMembers.SetFocus
+        Else
+            grdTypes.SetFocus
+        End If
+    End Sub
+
+    Friend Sub frClose()
+        If m_bOpen Then
+            Unload Me
+        End If
+    End Sub
+
+    '--- for tests: the library, the selected type and member with their text
+    Friend Function frGetShown() As String
+        frGetShown = cboLibrary.Text & ", " & grdTypes.RowCount & " types, " & grdTypes.Text(grdTypes.Row) & ", " & grdMembers.RowCount & " members, " & grdMembers.Text(grdMembers.Row) & vbCrLf & txtText.Text
+    End Function
+
+    Friend Sub frFind(sText As String)
+        txtFind.Text = sText
+        pvFindNext
+    End Sub
+
+    Friend Function frGetGrid(sName As String) As ListGrid
+        Set frGetGrid = IIf(sName = "types", grdTypes, grdMembers)
+    End Function
+
+    '--- the same library stays selected
+    Private Sub pvFillLibraries()
+        Dim aFields()       As String
+        Dim lIdx            As Long
+        Dim sOld            As String
+        Dim bSame           As Boolean
+
+        aFields = m_oService.Ask("libraries")
+        bSame = (cboLibrary.ListCount = Val(aFields(1)) + 1)
+        For lIdx = 1 To Val(aFields(1))
+            If bSame Then
+                bSame = (cboLibrary.List(lIdx) = aFields(3 + (lIdx - 1) * 5))
+            End If
+        Next
+        If Not bSame Then
+            sOld = cboLibrary.Text
+            m_bFilling = True
+            cboLibrary.Clear
+            cboLibrary.AddItem STR_ALL
+            For lIdx = 1 To Val(aFields(1))
+                cboLibrary.AddItem aFields(3 + (lIdx - 1) * 5)
+            Next
+            cboLibrary.ListIndex = 0
+            For lIdx = 1 To cboLibrary.ListCount - 1
+                If cboLibrary.List(lIdx) = sOld Then
+                    cboLibrary.ListIndex = lIdx
+                End If
+            Next
+            m_bFilling = False
+            pvFillTypes
+        End If
+    End Sub
+
+    Private Sub pvFillTypes()
+        Dim lLibrary        As Long
+        Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+
+        grdTypes.StartFill
+        grdMembers.Clear
+        txtText.Text = vbNullString
+        For lLibrary = 1 To cboLibrary.ListCount - 1
+            If cboLibrary.ListIndex = 0 Or cboLibrary.ListIndex = lLibrary Then
+                m_aTypes = m_oService.Ask("types", cboLibrary.List(lLibrary))
+                For lIdx = 0 To Val(m_aTypes(1)) - 1
+                    uRow.Texts(0) = m_aTypes(3 + lIdx * 5)
+                    uRow.Icon = pvGetIcon(m_aTypes(2 + lIdx * 5))
+                    uRow.Color = IIf(m_aTypes(6 + lIdx * 5) = "1", ucsRowGray, ucsRowBlack)
+                    uRow.Tag = cboLibrary.List(lLibrary) & vbTab & m_aTypes(2 + lIdx * 5) & vbTab & m_aTypes(5 + lIdx * 5)
+                    grdTypes.Add uRow
+                Next
+            End If
+        Next
+        grdTypes.EndFill
+    End Sub
+
+    Private Function pvGetIcon(sKind As String) As String
+        Select Case sKind
+        Case "class", "interface"
+            pvGetIcon = "class"
+        Case "enum", "type", "alias"
+            pvGetIcon = "type"
+        Case "module"
+            pvGetIcon = "program"
+        Case "procedure"
+            pvGetIcon = "procedure"
+        Case "event"
+            pvGetIcon = "run"
+        Case Else
+            pvGetIcon = "locals"
+        End Select
+    End Function
+
+    '--- of the selected type
+    Private Sub pvFillMembers()
+        Dim lIdx            As Long
+        Dim uRow            As UcsGridRow
+
+        grdMembers.StartFill
+        If grdTypes.Row > 0 Then
+            m_aMembers = m_oService.Ask("members", pvGetLibrary(), grdTypes.Text(grdTypes.Row))
+            For lIdx = 0 To Val(m_aMembers(1)) - 1
+                uRow.Texts(0) = m_aMembers(3 + lIdx * 5)
+                uRow.Icon = pvGetIcon(m_aMembers(2 + lIdx * 5))
+                uRow.Color = IIf(m_aMembers(6 + lIdx * 5) = "1", ucsRowGray, ucsRowBlack)
+                grdMembers.Add uRow
+            Next
+        End If
+        grdMembers.EndFill
+        pvShowText
+    End Sub
+
+    Private Function pvGetLibrary() As String
+        pvGetLibrary = Split(grdTypes.Tag(grdTypes.Row), vbTab)(0)
+    End Function
+
+    '--- of the selected member, or of the type
+    Private Sub pvShowText()
+        Dim aTag()          As String
+        Dim lField          As Long
+        Dim sHelp           As String
+
+        If grdTypes.Row = 0 Then
+            Exit Sub
+        End If
+        aTag = Split(grdTypes.Tag(grdTypes.Row), vbTab)
+        If grdMembers.Row > 0 Then
+            lField = 2 + (grdMembers.Row - 1) * 5
+            sHelp = m_aMembers(lField + 3)
+            txtText.Text = m_aMembers(lField + 2) & vbCrLf & "    Member of " & aTag(0) & "." & grdTypes.Text(grdTypes.Row) & IIf(LenB(sHelp) <> 0, vbCrLf & sHelp, vbNullString)
+        Else
+            txtText.Text = UCase$(Left$(aTag(1), 1)) & Mid$(aTag(1), 2) & " " & grdTypes.Text(grdTypes.Row) & vbCrLf & "    Member of " & aTag(0) & IIf(LenB(aTag(2)) <> 0, vbCrLf & aTag(2), vbNullString)
+        End If
+    End Sub
+
+    Private Sub pvShowPlace(sLibrary As String, sType As String, sMember As String)
+        Dim lIdx            As Long
+
+        If cboLibrary.ListIndex > 0 And StrComp(cboLibrary.Text, sLibrary, vbTextCompare) <> 0 Then
+            For lIdx = 1 To cboLibrary.ListCount - 1
+                If StrComp(cboLibrary.List(lIdx), sLibrary, vbTextCompare) = 0 Then
+                    '--- fills the types
+                    cboLibrary.ListIndex = lIdx
+                End If
+            Next
+        End If
+        For lIdx = 1 To grdTypes.RowCount
+            If StrComp(grdTypes.Text(lIdx), sType, vbTextCompare) = 0 And StrComp(Split(grdTypes.Tag(lIdx), vbTab)(0), sLibrary, vbTextCompare) = 0 Then
+                grdTypes.Row = lIdx
+                pvFillMembers
+                Exit For
+            End If
+        Next
+        For lIdx = 1 To grdMembers.RowCount
+            If LenB(sMember) <> 0 And StrComp(grdMembers.Text(lIdx), sMember, vbTextCompare) = 0 Then
+                grdMembers.Row = lIdx
+                pvShowText
+                Exit For
+            End If
+        Next
+    End Sub
+
+    '--- after the selected place, then from the start
+    Private Sub pvFindNext()
+        Dim aFields()       As String
+        Dim sOnly           As String
+
+        If LenB(txtFind.Text) = 0 Then
+            Exit Sub
+        End If
+        sOnly = IIf(cboLibrary.ListIndex > 0, cboLibrary.Text, vbNullString)
+        If grdTypes.Row > 0 Then
+            aFields = m_oService.Ask("search", sOnly, txtFind.Text, pvGetLibrary(), grdTypes.Text(grdTypes.Row), grdMembers.Text(grdMembers.Row))
+        End If
+        If grdTypes.Row = 0 Then
+            aFields = m_oService.Ask("search", sOnly, txtFind.Text)
+        ElseIf LenB(aFields(1)) = 0 Then
+            aFields = m_oService.Ask("search", sOnly, txtFind.Text)
+        End If
+        If LenB(aFields(1)) <> 0 Then
+            pvShowPlace aFields(1), aFields(2), aFields(3)
+        Else
+            txtText.Text = "'" & txtFind.Text & "' is not found"
+        End If
+    End Sub
+
+    Private Sub pvArrange()
+        Dim lGap            As Long
+        Dim lTop            As Long
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim lTypes          As Long
+
+        lGap = InPixels(LNG_GAP)
+        lWidth = ScaleWidth - 2 * lGap
+        cboLibrary.Move lGap, lGap, InPixels(LNG_LIBRARY_WIDTH)
+        cmdFind.Move ScaleWidth - lGap - InPixels(LNG_BUTTON_WIDTH), lGap, InPixels(LNG_BUTTON_WIDTH), cboLibrary.Height
+        txtFind.Move cboLibrary.Left + cboLibrary.Width + lGap, lGap, Limit(cmdFind.Left - 2 * lGap - cboLibrary.Left - cboLibrary.Width, 1, lWidth), cboLibrary.Height
+        lTop = cboLibrary.Top + cboLibrary.Height + lGap
+        lHeight = Limit(ScaleHeight - lTop - InPixels(LNG_TEXT_HEIGHT) - 2 * lGap, 1, ScaleHeight)
+        lTypes = lWidth * LNG_TYPES_SHARE \ 100
+        grdTypes.Move lGap, lTop, lTypes, lHeight
+        grdMembers.Move 2 * lGap + lTypes, lTop, Limit(lWidth - lTypes - lGap, 1, lWidth), lHeight
+        txtText.Move lGap, lTop + lHeight + lGap, lWidth, InPixels(LNG_TEXT_HEIGHT)
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+    End Sub
+
+    Private Sub Form_Load()
+        pvCreateWindows
+        m_bOpen = True
+        pvArrange
+    End Sub
+
+    Private Sub Form_Resize()
+        If m_bOpen And WindowState <> vbMinimized Then
+            pvArrange
+        End If
+    End Sub
+
+    Private Sub Form_Unload(Cancel As Integer)
+        m_bOpen = False
+        pvDestroyWindows
+    End Sub
+
+    Private Sub cboLibrary_Click()
+        If m_bOpen And Not m_bFilling Then
+            pvFillTypes
+        End If
+    End Sub
+
+    Private Sub cmdFind_Click()
+        pvFindNext
+    End Sub
+
+    Private Sub txtFind_KeyPress(KeyAscii As Integer)
+        If KeyAscii = vbKeyReturn Then
+            KeyAscii = 0
+            pvFindNext
+        ElseIf KeyAscii = vbKeyEscape Then
+            KeyAscii = 0
+            Unload Me
+        End If
+    End Sub
+
+    Private Sub grdTypes_Selected(ByVal Row As Long)
+        pvFillMembers
+    End Sub
+
+    Private Sub grdMembers_Selected(ByVal Row As Long)
+        pvShowText
+    End Sub
+
+    Private Sub grdTypes_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        If KeyCode = vbKeyEscape Then
+            Handled = True
+            Unload Me
+        End If
+    End Sub
+
+    Private Sub grdMembers_KeyDown(ByVal KeyCode As Long, ByVal Shift As Long, Handled As Boolean)
+        grdTypes_KeyDown KeyCode, Shift, Handled
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

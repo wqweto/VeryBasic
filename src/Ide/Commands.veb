@@ -80,6 +80,7 @@ Private Const STR_COMMANDS          As String = _
     ".Call &Stack|Ctrl+L|calls" & vbLf & _
     ".&Errors|Ctrl+E|errors" & vbLf & _
     ".F&ound||found" & vbLf & _
+    ".Object &Browser|Ctrl+F2|browser" & vbLf & _
     ".-" & vbLf & _
     ".&Definition|Shift+F2|definition" & vbLf & _
     ".Last &Position|Ctrl+Shift+F2|back" & vbLf & _

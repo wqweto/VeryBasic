@@ -1,0 +1,50 @@
+Import "std\Forms.veb"
+Import "ListGrid.veb"
+Import "Screens.veb"
+
+Partial Class fBrowser
+    Private WithEvents cboLibrary       As ComboBox
+    Private WithEvents txtFind          As TextBox
+    Private WithEvents cmdFind          As CommandButton
+    Private WithEvents txtText          As TextBox
+    Private WithEvents grdTypes         As ListGrid
+    Private WithEvents grdMembers       As ListGrid
+
+    Private Sub pvCreateControls()
+        Caption = "Object Browser"
+        Set Font = GetIconFont()
+        ScaleMode = vbPixels
+        ShowInTaskbar = False
+        StartUpPosition = vbStartUpManual
+        ClientWidth = InPixels(760) * Screen.TwipsPerPixelX
+        ClientHeight = InPixels(520) * Screen.TwipsPerPixelY
+        Set cboLibrary = AddControl(New ComboBox, "cboLibrary")
+        cboLibrary.Font = Font
+        cboLibrary.Style = vbComboDropdownList
+        Set txtFind = AddControl(New TextBox, "txtFind")
+        txtFind.Font = Font
+        Set cmdFind = AddControl(New CommandButton, "cmdFind")
+        cmdFind.Font = Font
+        cmdFind.Caption = "&Find"
+        Set txtText = AddControl(New TextBox, "txtText")
+        txtText.Font = Font
+        txtText.MultiLine = True
+        txtText.Locked = True
+        txtText.ScrollBars = vbVertical
+    End Sub
+
+    '--- windows of the IDE itself, made when the form has its window
+    Private Sub pvCreateWindows()
+        Set grdTypes = New ListGrid
+        grdTypes.Create hWnd, "Types", "1000"
+        grdTypes.Title = "Types"
+        Set grdMembers = New ListGrid
+        grdMembers.Create hWnd, "Members", "1000"
+        grdMembers.Title = "Members"
+    End Sub
+
+    Private Sub pvDestroyWindows()
+        grdTypes.Destroy
+        grdMembers.Destroy
+    End Sub
+End Class

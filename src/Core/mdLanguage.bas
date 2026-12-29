@@ -100,6 +100,8 @@ Private m_aCases()                  As UcsCaseType
 Private m_lCases                    As Long
 Private m_sText                     As String
 Private m_sLibraryText              As String
+Private m_sPlaceType                As String
+Private m_sPlaceMember              As String
 
 '--- a part of the name of an event handler, which is the name of a variable or of an event
 Private Type UcsNamePart
@@ -113,6 +115,8 @@ End Type
 Private Type UcsNoteType
     Token               As Long
     Text                As String
+    PlaceType           As String
+    PlaceMember         As String
 End Type
 
 '=========================================================================
@@ -566,6 +570,8 @@ Public Sub StartQuery(ByVal eQuery As UcsQueryEnum, sFile As String, ByVal lLine
     ReDim m_aPlaces(1 To 16) As UcsPlace
     m_sText = vbNullString
     m_sLibraryText = vbNullString
+    m_sPlaceType = vbNullString
+    m_sPlaceMember = vbNullString
 End Sub
 
 Public Sub EndQuery()
@@ -598,6 +604,12 @@ Public Sub GetQueryPlaces(aPlaces() As UcsPlace, lCount As Long, sText As String
     aPlaces = m_aPlaces
     lCount = m_lPlaces
     sText = m_sText
+End Sub
+
+'--- the type of a type library, with the name of the library, and its member. Empty when the name comes from somewhere else
+Public Sub GetQueryLibraryPlace(sType As String, sMember As String)
+    sType = m_sPlaceType
+    sMember = m_sPlaceMember
 End Sub
 
 '--- when the files are loaded
@@ -1156,6 +1168,8 @@ Private Sub pvAddNote(ByVal lNode As Long, sText As String)
     End If
     m_aNotes(m_lNotes).Token = g_uTree.Nodes(lNode).Token
     m_aNotes(m_lNotes).Text = sText
+    m_aNotes(m_lNotes).PlaceType = vbNullString
+    m_aNotes(m_lNotes).PlaceMember = vbNullString
 End Sub
 
 Private Function pvFindNote(ByVal lToken As Long) As String
@@ -1164,6 +1178,10 @@ Private Function pvFindNote(ByVal lToken As Long) As String
     For lIdx = m_lNotes To 1 Step -1
         If m_aNotes(lIdx).Token = lToken Then
             pvFindNote = m_aNotes(lIdx).Text
+            If LenB(m_aNotes(lIdx).PlaceType) <> 0 Then
+                m_sPlaceType = m_aNotes(lIdx).PlaceType
+                m_sPlaceMember = m_aNotes(lIdx).PlaceMember
+            End If
             Exit For
         End If
     Next
@@ -1192,18 +1210,22 @@ Public Sub NoteField(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum, ByVal 
 End Sub
 
 '--- members from type libraries have no declaration that can be shown
-Public Sub NoteLibraryMember(ByVal lNode As Long, uMember As UcsLibraryMember)
+Public Sub NoteLibraryMember(ByVal lNode As Long, ByVal lType As Long, uMember As UcsLibraryMember)
     Dim lToken          As Long
 
     If g_eQuery = ucsQryCases Then
         pvAddNote lNode, uMember.Name
     ElseIf g_eQuery = ucsQryNotes Then
         pvAddNote lNode, pvGetLibraryText(uMember)
+        m_aNotes(m_lNotes).PlaceType = GetLibraryTypeName(lType)
+        m_aNotes(m_lNotes).PlaceMember = uMember.Name
     ElseIf g_eQuery >= ucsQryUse Then
         lToken = g_uTree.Nodes(lNode).Token
         If g_uTree.Tokens(lToken).Line = m_lLine And g_uTree.Tokens(lToken).Column <= m_lColumn And g_uTree.Tokens(lToken).Column + g_uTree.Tokens(lToken).Size >= m_lColumn Then
             If pvIsQueryUnit(g_lUnit) Then
                 m_sLibraryText = pvGetLibraryText(uMember)
+                m_sPlaceType = GetLibraryTypeName(lType)
+                m_sPlaceMember = uMember.Name
             End If
         End If
     End If
@@ -1291,6 +1313,14 @@ Private Sub pvFindUses(ByVal lUnit As Long, aTexts() As String)
         If LenB(m_sText) = 0 Then
             m_sText = pvFindNote(lToken)
         End If
+    End If
+    If lKey <= 0 And LenB(m_sPlaceType) = 0 Then
+        pvFindLibraryPlace lToken, lKey
+    End If
+    If lKey = 0 Then
+        If LenB(m_sText) = 0 Then
+            m_sText = m_sPlaceType
+        End If
         Exit Sub
     End If
     m_sText = pvGetDescription(lKey, aTexts)
@@ -1302,6 +1332,21 @@ Private Sub pvFindUses(ByVal lUnit As Long, aTexts() As String)
         pvAddTokenPlace g_uTree.Nodes(lKey).Token
         If g_eQuery = ucsQryUses Then
             pvListUses lKey
+        End If
+    End If
+End Sub
+
+'--- a type, a constant or a function of a module in a type library
+Private Sub pvFindLibraryPlace(ByVal lToken As Long, ByVal lKey As Long)
+    If lKey < 0 Then
+        If g_aSymbols(-lKey).Kind = ucsSymUnit Or g_aSymbols(-lKey).Kind = ucsSymBuiltin Or g_aSymbols(-lKey).Kind = ucsSymConversion Then
+            Exit Sub
+        End If
+    End If
+    If g_uTree.Tokens(lToken).Kind = ucsTokName Then
+        If Not FindLibraryPlace(GetNameText(g_uTree.Tokens(lToken).NameId), m_sPlaceType, m_sPlaceMember) Then
+            m_sPlaceType = vbNullString
+            m_sPlaceMember = vbNullString
         End If
     End If
 End Sub
@@ -1557,6 +1602,11 @@ Private Function pvGetSymbolText(ByVal lSymbol As Long) As String
         End If
     Case ucsSymUnit
         pvGetSymbolText = g_aUnits(g_aSymbols(lSymbol).Index).FileName
+    Case ucsSymProcedure
+        pvGetSymbolText = GetLibraryFunctionText(sName)
+        If LenB(pvGetSymbolText) = 0 Then
+            pvGetSymbolText = sName
+        End If
     Case Else
         pvGetSymbolText = sName
     End Select
@@ -1588,21 +1638,9 @@ Public Function GetBuiltinText(ByVal eBuiltin As UcsBuiltinEnum, sName As String
 End Function
 
 Private Function pvGetLibraryText(uMember As UcsLibraryMember) As String
-    Dim lIdx            As Long
-    Dim sParam          As String
-
-    pvGetLibraryText = uMember.Name & "("
-    For lIdx = 0 To uMember.ParamCount - 1
-        sParam = uMember.ParamNames(lIdx)
-        If lIdx >= uMember.RequiredCount Then
-            sParam = "[" & sParam & "]"
-        End If
-        pvGetLibraryText = pvGetLibraryText & IIf(lIdx > 0, ", ", vbNullString) & sParam
-    Next
-    pvGetLibraryText = pvGetLibraryText & ")"
-    If LenB(uMember.TypeName) <> 0 Then
-        pvGetLibraryText = pvGetLibraryText & " As " & uMember.TypeName
-    ElseIf uMember.DataType <> ucsTypNone Then
-        pvGetLibraryText = pvGetLibraryText & " As " & GetTypeText(uMember.DataType)
+    If uMember.Info Is Nothing Then
+        pvGetLibraryText = uMember.Name
+    Else
+        pvGetLibraryText = GetMemberText(uMember.Info, uMember.Index)
     End If
 End Function

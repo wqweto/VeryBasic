@@ -30,7 +30,8 @@ End Type
 
 '--- a member of an interface. Kind is one of UcsMemberEnum, TypeName is set when the value is an object from a library.
 '--- Offset is the place in the table for a direct one, Params has its parameters and the last one is for the result.
-'--- Owner is only for a function of a DLL that a module describes, with the names of the library and the module
+'--- Owner is only for a function of a DLL that a module describes, with the names of the library and the module. Info and
+'--- Index are its place in the library, see GetMemberText
 Public Type UcsLibraryMember
     Name                As String
     Owner               As String
@@ -52,6 +53,8 @@ Public Type UcsLibraryMember
     HasStatus           As Boolean
     HasResult           As Boolean
     Params()            As UcsLibraryParam
+    Info                As ITypeInfo
+    Index               As Long
 End Type
 
 '--- ClassId is empty if objects cannot be created. Info is for the members, EventInfo for the events of a class.
@@ -332,6 +335,62 @@ End Function
 Public Sub GetLibraryType(ByVal lType As Long, uType As UcsLibraryType)
     uType = m_aTypes(lType)
 End Sub
+
+Public Function GetLibraryTypeName(ByVal lType As Long) As String
+    GetLibraryTypeName = m_aTypes(lType).Name
+End Function
+
+'--- the libraries by numbers from 1, False after the last one. Nothing for one that this program does not import
+Public Function GetImportedLibrary(ByVal lIndex As Long, sName As String, pLibrary As ITypeLib) As Boolean
+    sName = vbNullString
+    Set pLibrary = Nothing
+    If lIndex <= m_lLibraries Then
+        GetImportedLibrary = True
+        If m_aLibraries(lIndex).IsImported Then
+            sName = m_aLibraries(lIndex).Name
+            Set pLibrary = m_aLibraries(lIndex).Library
+        End If
+    End If
+End Function
+
+'--- the type with a name, or the enum or module with a member. First in the libraries whose names need no prefix
+Public Function FindLibraryPlace(sName As String, sType As String, sMember As String) As Boolean
+    Dim lPass           As Long
+    Dim lIdx            As Long
+    Dim lHash           As Long
+    Dim pInfo           As ITypeInfo
+    Dim pComp           As ITypeComp
+    Dim eKind           As DESCKIND
+    Dim lpDesc          As LongPtr
+
+    lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
+    For lPass = 1 To 2
+        For lIdx = 1 To m_lLibraries
+            If m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared = (lPass = 1) Then
+                Set pInfo = Nothing
+                sMember = vbNullString
+                If m_aLibraries(lIdx).Comp.BindType(sName, lHash, pInfo, pComp) <> 0 Or pInfo Is Nothing Then
+                    eKind = DESCKIND_NONE
+                    sMember = sName
+                    If m_aLibraries(lIdx).Comp.Bind(sName, lHash, 0, pInfo, eKind, lpDesc) = 0 Then
+                        If eKind = DESCKIND_FUNCDESC Then
+                            pInfo.ReleaseFuncDesc lpDesc
+                        ElseIf eKind = DESCKIND_VARDESC Then
+                            pInfo.ReleaseVarDesc lpDesc
+                        Else
+                            Set pInfo = Nothing
+                        End If
+                    End If
+                End If
+                If Not pInfo Is Nothing Then
+                    sType = m_aLibraries(lIdx).Name & "." & pvGetName(pInfo)
+                    FindLibraryPlace = True
+                    Exit Function
+                End If
+            End If
+        Next
+    Next
+End Function
 
 '--- the type with the full name, as it is in the table of types of the program
 Public Function FindTypeByName(sName As String) As Long
@@ -1109,6 +1168,8 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
     If (uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) = 0 Then
         uMember.Id = uDesc.memid
         uMember.Kind = uDesc.invkind
+        Set uMember.Info = uType.Info
+        uMember.Index = lIndex
         uMember.ParamCount = uDesc.cParams
         lNames = uType.Info.GetNames(uMember.Id, aNames(0), LNG_MAX_NAMES)
         uMember.Name = aNames(0)
@@ -1182,6 +1243,8 @@ Private Sub pvAddDirectFunction(uType As UcsLibraryType, ByVal pInfo As ITypeInf
     Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
     If (uDesc.wFuncFlags And FUNCFLAG_FRESTRICTED) = 0 Then
         pvReadDirectFunction pInfo, uDesc, uMember
+        Set uMember.Info = pInfo
+        uMember.Index = lIndex
         uType.MemberCount = uType.MemberCount + 1
         uType.Members(uType.MemberCount) = uMember
     End If
@@ -1434,6 +1497,8 @@ Private Sub pvAddVariable(uType As UcsLibraryType, ByVal lIndex As Long)
     Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
     uMember.Id = uDesc.memid
     uMember.Kind = ucsMbrGet
+    Set uMember.Info = uType.Info
+    uMember.Index = -1 - lIndex
     uType.Info.GetNames uMember.Id, sName, 1
     uMember.Name = sName
     ReDim uMember.ParamNames(0 To 0) As String

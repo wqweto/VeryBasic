@@ -94,8 +94,12 @@ Partial Class fMain
             pvGetGrid(aWords(0)).ChangeText CLng(aWords(1)), Mid$(sRest, Len(aWords(0)) + Len(aWords(1)) + 3)
         Case "find"
             txtFind.Text = sRest
+        Case "close"
+            m_oBrowser.frClose
         Case "replace"
             txtReplace.Text = sRest
+        Case "browse"
+            m_oBrowser.frFind sRest
         Case "check"
             chkCase.Value = Abs(InStr(sRest, "case") > 0)
             chkWord.Value = Abs(InStr(sRest, "word") > 0)
@@ -152,6 +156,8 @@ Partial Class fMain
             Set pvGetGrid = grdErrors
         Case "found"
             Set pvGetGrid = grdFound
+        Case "types", "members"
+            Set pvGetGrid = m_oBrowser.frGetGrid(sName)
         Case "value"
             Set pvGetGrid = grdTip
         End Select
@@ -266,6 +272,13 @@ Partial Class fMain
                     pvGetShown = pvGetShown & grdCalls.Text(lIdx) & IIf(grdCalls.Arrow(lIdx) = ucsArwYellow, " yellow", " green") & IIf(grdCalls.IsBold(lIdx), " bold", vbNullString)
                 End If
             Next
+        Case "browser"
+            pvGetShown = "closed"
+            If Not m_oBrowser Is Nothing Then
+                If m_oBrowser.frIsOpen Then
+                    pvGetShown = m_oBrowser.frGetShown()
+                End If
+            End If
         Case "notes"
             For lIdx = 1 To m_oDoc.Edit.LineCount
                 If LenB(m_oDoc.Edit.Note(lIdx)) <> 0 Then

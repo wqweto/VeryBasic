@@ -1105,6 +1105,8 @@ Partial Class fMain
             pvShowNames Fields
         Case "parameters"
             pvShowParameters Fields
+        Case "parametername"
+            pvShowParameters Split(Fields(0) & vbTab & "-1" & vbTab & Fields(1) & vbTab & Fields(2), vbTab)
         Case "immediate"
             pvShowImmediate Fields
         Case "value", "describe"
@@ -1163,12 +1165,6 @@ Partial Class fMain
             m_oService.Post vbNullString, "ignore", m_lErrorNumber
             DoCommand "run"
         End Select
-    End Sub
-
-    Private Sub grdCalls_Clicked(ByVal Row As Long)
-        If m_eState = ucsSteStopped Then
-            pvShowCall Row - 1
-        End If
     End Sub
 
     Private Sub grdCalls_Chosen(ByVal Row As Long)

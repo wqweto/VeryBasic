@@ -29,7 +29,7 @@
 > edit watches 2 m_lCount * 2
 > show watches
    + oRoot.Child | {cNode} | cNode
-  *  m_lCount * 2 | 4
+  *  m_lCount * 2 | 4 | Long
      
 > expand watches 1
 > hover 41 28
@@ -69,7 +69,7 @@
        Name | "child" | String
        Child | Nothing | cNode
      + m_uPlace | {X=5, Y=0} | UcsPoint
-  *  m_lCount * 2 | 4
+  *  m_lCount * 2 | 4 | Long
      
 > do immediate
 > type ? sText

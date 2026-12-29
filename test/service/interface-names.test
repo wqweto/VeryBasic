@@ -8,5 +8,5 @@ self: no
 --- output
 1	ok	11	14	procedure	AddRefHfont	property	Bold	property	Charset	procedure	Clone	property	hFont	procedure	IsEqual	property	Italic	property	Name	procedure	ReleaseHfont	procedure	SetRatio	property	Size	property	Strikethrough	property	Underline	property	Weight
 2	ok	9	4	variable	Data1	variable	Data2	variable	Data3	variable	Data4
-3	ok	0	Clone(ppfont)
-4	ok	Bold()
+3	ok	0	Clone(ppfont As IFont)
+4	ok	Bold As Boolean

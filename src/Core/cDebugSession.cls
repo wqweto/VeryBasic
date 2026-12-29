@@ -129,6 +129,7 @@ Private Const LNG_PATH_SIZE             As Long = 1024
 '--- expressions
 Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const STR_IMMEDIATE             As String = "[Immediate]"
+Private Const STR_VALUE                 As String = "Veb__Value"
 Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
 
 '--- files
@@ -1222,6 +1223,31 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     End If
     Evaluate = pvRunEvaluator(lDepth, uEvaluator, uEvaluator.DataType, Result, MayStop:=MayStop)
     m_bWasCompiled = True
+End Function
+
+'--- the value of an expression as the one of a variable is shown: a text is in quotes, and the type is known
+Friend Function frWatchValue(ByVal lDepth As Long, sText As String, sResult As String, sType As String) As Boolean
+    Dim uEvaluator      As UcsEvaluatorType
+    Dim lVersion        As Long
+    Dim lPos            As Long
+
+    sType = vbNullString
+    lVersion = m_aFrames(pvSkipImmediate(lDepth)).Version
+    If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult) Then
+        If pvCompileEvaluator(lVersion, sText, uEvaluator, sResult, WithType:=True) Then
+            frWatchValue = pvRunEvaluator(pvSkipImmediate(lDepth), uEvaluator, ucsTypNone, sResult)
+            If frWatchValue Then
+                lPos = InStr(sResult, vbTab)
+                sType = Left$(sResult, lPos - 1)
+                sResult = Mid$(sResult, lPos + 1)
+                If sType = "String" Then
+                    sResult = """" & Replace(sResult, """", """""") & """"
+                End If
+            End If
+            Exit Function
+        End If
+    End If
+    frWatchValue = Evaluate(lDepth, sText, sResult)
 End Function
 
 '--- True for the code of the Immediate pane between the calls that it has made and the program below it
@@ -2631,7 +2657,7 @@ Private Sub pvMapAdded()
 End Sub
 
 '--- compiles an expression or a statement with the variables of a version of a procedure
-Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean) As Boolean
+Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEvaluator As UcsEvaluatorType, sError As String, Optional ByVal IsStatement As Boolean, Optional ByVal WithType As Boolean) As Boolean
     Dim sSource         As String
     Dim lUnit           As Long
     Dim eClass          As UcsDataTypeEnum
@@ -2642,6 +2668,9 @@ Private Function pvCompileEvaluator(ByVal lVersion As Long, sText As String, uEv
     sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & STR_EVALUATE & " = CStr((" & sText & "))" & vbCrLf & "End Function"
     If IsStatement Then
         sSource = "Private Sub " & STR_EVALUATE & "()" & vbCrLf & sText & vbCrLf & "End Sub"
+    ElseIf WithType Then
+        sSource = "Private Function " & STR_EVALUATE & "() As String" & vbCrLf & "Dim " & STR_VALUE & " As Variant" & vbCrLf & STR_VALUE & " = (" & sText & ")" & vbCrLf & _
+            STR_EVALUATE & " = TypeName(" & STR_VALUE & ") & vbTab & CStr(" & STR_VALUE & ")" & vbCrLf & "End Function"
     End If
     eClass = ucsTypNone
     With m_aRoutines(m_aVersions(lVersion).Routine)

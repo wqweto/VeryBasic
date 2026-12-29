@@ -33,6 +33,7 @@ Module=mdParser; ..\Core\mdParser.bas
 Module=mdElf; ..\Core\mdElf.bas
 Module=mdLinker; ..\Core\mdLinker.bas
 Module=mdTypeLibs; ..\Core\mdTypeLibs.bas
+Module=mdBrowser; ..\Core\mdBrowser.bas
 Module=mdSymbols; ..\Core\mdSymbols.bas
 Module=mdBinder; ..\Core\mdBinder.bas
 Module=mdEmitter; ..\Core\mdEmitter.bas

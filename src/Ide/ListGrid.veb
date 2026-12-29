@@ -651,7 +651,7 @@ Public Class ListGrid
         Call SelectObject(hDC, m_hFont)
         For lRow = 1 To m_lRows
             For lColumn = 0 To m_lColumns - 1
-                sText = Left$(m_aRows(lRow).Texts(lColumn), LNG_MAX_MEASURED)
+                sText = Left$(IIf(lColumn = 0, pvGetNameText(lRow), m_aRows(lRow).Texts(lColumn)), LNG_MAX_MEASURED)
                 Call GetTextExtentPoint32(hDC, sText, Len(sText), uSize)
                 lWidth = uSize.X + 3 * LNG_TEXT_GAP
                 If lColumn = 0 Then
@@ -1058,12 +1058,20 @@ Public Class ListGrid
                 DrawIcon m_hMemory, .Icon, lLeft, lY + (m_lRowHeight - GetIconSize()) \ 2
                 lLeft = lLeft + GetIconSize() + LNG_TEXT_GAP
             End If
-            pvDrawText .Texts(0), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
+            pvDrawText pvGetNameText(lRow), lLeft, lY, pvGetColumnLeft(1) - 2, clrText
             For lIdx = 1 To m_lColumns - 1
                 pvDrawText .Texts(lIdx), pvGetColumnLeft(lIdx) + LNG_TEXT_GAP, lY, pvGetColumnLeft(lIdx + 1) - 2, clrText
             Next
         End With
     End Sub
+
+    '--- in a tip nothing else shows where the value starts, which can be an empty text
+    Private Function pvGetNameText(ByVal lRow As Long) As String
+        pvGetNameText = m_aRows(lRow).Texts(0)
+        If m_bTip And m_aRows(lRow).CanEdit Then
+            pvGetNameText = pvGetNameText & " ="
+        End If
+    End Function
 
     '--- a place for the sign, also in rows without one
     Private Function pvHasLevels() As Boolean

@@ -20,10 +20,10 @@
      Main | inside.veb | 26
 > show locals
      lStep | 7 | Long
-> pick calls 3
+> choose calls 3
 > show locals
      lMain | 7 | Long
-> pick calls 1
+> choose calls 1
 > do immediate
 > type ?lStep; m_lCount
 > key Enter

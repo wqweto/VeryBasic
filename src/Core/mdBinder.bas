@@ -1463,7 +1463,7 @@ Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long,
         End If
         Exit Function
     End If
-    NoteLibraryMember lCallee, uMember
+    NoteLibraryMember lCallee, lType, uMember
     If lNode <> lCallee And eChosen < ucsBndLet And uMember.ParamCount = 0 And Not uMember.HasParamArray And (uMember.DataType = ucsTypObj Or uMember.DataType = ucsTypVar) Then
         If g_uTree.Nodes(lCallee).NextNode <> 0 Then
             '--- the arguments are the indexes of the result

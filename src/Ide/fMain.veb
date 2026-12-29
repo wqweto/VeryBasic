@@ -248,6 +248,8 @@ Class fMain
             pvSetPlatform Not m_bX64
         Case "arguments"
             AskText "Arguments for the program:", m_sArguments
+        Case "browser"
+            pvShowBrowser vbNullString, vbNullString
         Case "about"
             AskUser "VeryBasic " & App.Major & "." & App.Minor & "." & App.Revision & vbCrLf & vbCrLf & "The language of VB6 with its own compiler and debugger." & vbCrLf & vbCrLf & "Some icons by Yusuke Kamiyamane, licensed under a Creative Commons Attribution 3.0 License.", vbInformation
         Case Else
@@ -1060,6 +1062,9 @@ Class fMain
     Private Sub Form_Unload(Cancel As Integer)
         pvSaveSettings
         pvCloseTip
+        If Not m_oBrowser Is Nothing Then
+            m_oBrowser.frClose
+        End If
         tmrWatch.Enabled = False
         WatchFolder vbNullString
         m_bLoaded = False

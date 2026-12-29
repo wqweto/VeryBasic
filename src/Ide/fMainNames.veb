@@ -15,6 +15,7 @@ Import "Documents.veb"
 Import "ListGrid.veb"
 Import "Service.veb"
 Import "Tip.veb"
+Import "fBrowser.veb"
 Import "fMainDebug.veb"
 
 '=========================================================================
@@ -62,8 +63,10 @@ Partial Class fMain
     Private m_lParametersIndex          As Long
     Private m_lParametersColumn         As Long
     Private m_sParametersPlace          As String
-    '--- earlier places
+    Private m_bParametersByKey          As Boolean
+    '--- other places
     Private m_cBack                     As Collection
+    Private m_oBrowser                  As fBrowser
 
     '=========================================================================
     ' Methods
@@ -76,6 +79,7 @@ Partial Class fMain
             pvAskNames bAuto:=False
             m_bNamesAtOnce = True
         Case "parameters"
+            m_bParametersByKey = True
             pvAskParameters
         Case "describe"
             Set m_oHoverEdit = pvGetActiveEdit()
@@ -84,7 +88,9 @@ Partial Class fMain
                 pvAskDescription
             End If
         Case "definition"
-            pvGoToDefinition m_oDoc.Edit.Line, m_oDoc.Edit.Column
+            If Not pvGetActiveEdit() Is Nothing Then
+                pvGoToDefinition pvGetActiveEdit(), pvGetActiveEdit().Line, pvGetActiveEdit().Column
+            End If
         Case "back"
             pvGoBack
         Case "uses"
@@ -312,12 +318,17 @@ Partial Class fMain
                 sText = vbNullString
             End If
         End If
-        If InStr(sText, "(") = 0 Then
+        If InStr(sText, "(") = 0 And m_bParametersByKey And CLng(Val(Fields(1))) >= 0 And Not pvGetActiveEdit() Is Nothing Then
+            '--- outside of the arguments the name at the caret is asked
+            m_bParametersByKey = False
+            pvPostPlace "parametername", "describe", m_oParametersEdit, m_oParametersEdit.Line, m_oParametersEdit.Column
+        ElseIf InStr(sText, "(") = 0 Then
             m_oParameters.Hide
         ElseIf m_oParametersEdit.HasFocus Then
             If LenB(m_oParameters.Text) = 0 Or sText <> m_sParametersText Then
                 m_lParametersColumn = m_oParametersEdit.Column
             End If
+            m_bParametersByKey = False
             m_sParametersText = sText
             m_lParametersIndex = CLng(Fields(1))
             pvPlaceParameters
@@ -402,6 +413,10 @@ Partial Class fMain
         Dim bQuoted         As Boolean
         Dim sChar           As String
 
+        If lIndex < 0 Then
+            '--- the caret is on the name
+            Exit Sub
+        End If
         lStart = InStr(sText, "(") + 1
         For lPos = lStart To Len(sText)
             sChar = Mid$(sText, lPos, 1)
@@ -430,23 +445,60 @@ Partial Class fMain
 
     '--- declarations
 
-    Private Sub pvGoToDefinition(ByVal lLine As Long, ByVal lColumn As Long)
+    '--- in a file, or in the Object Browser for a name of a type library
+    Private Sub pvGoToDefinition(oEdit As CodeEdit, ByVal lLine As Long, ByVal lColumn As Long)
         Dim aAnswer()       As String
+        Dim aLibrary()      As String
         Dim sPlace          As String
 
         pvSendTexts
-        aAnswer = m_oService.Ask("describe", m_oDoc.File, lLine, lColumn)
+        aAnswer = pvAskPlace("describe", oEdit, lLine, lColumn)
+        If aAnswer(0) = "ok" And LenB(aAnswer(2)) = 0 Then
+            aLibrary = pvAskPlace("locate", oEdit, lLine, lColumn)
+            If aLibrary(0) = "ok" And LenB(aLibrary(1)) <> 0 Then
+                pvShowBrowser aLibrary(1), aLibrary(2)
+                Exit Sub
+            End If
+        End If
         If aAnswer(0) <> "ok" Then
             pvShowStatus aAnswer(1)
         ElseIf LenB(aAnswer(2)) = 0 Then
             pvShowStatus IIf(LenB(aAnswer(1)) <> 0, aAnswer(1) & " is built in", "There is no name here")
         Else
-            sPlace = m_oDoc.File & vbTab & lLine & vbTab & lColumn
+            If Not m_oDoc Is Nothing Then
+                sPlace = m_oDoc.File & vbTab & m_oDoc.Edit.Line & vbTab & m_oDoc.Edit.Column
+                If oEdit Is m_oDoc.Edit Then
+                    sPlace = m_oDoc.File & vbTab & lLine & vbTab & lColumn
+                End If
+            End If
             If Not pvOpenDocument(GetFullName(aAnswer(2)), Line:=CLng(aAnswer(3)), Column:=CLng(aAnswer(4))) Is Nothing Then
-                pvAddBack sPlace
+                If LenB(sPlace) <> 0 Then
+                    pvAddBack sPlace
+                End If
                 pvShowStatus aAnswer(1)
             End If
         End If
+    End Sub
+
+    Private Function pvAskPlace(sCommand As String, oEdit As CodeEdit, ByVal lLine As Long, ByVal lColumn As Long) As String()
+        If oEdit Is edtImmediate Then
+            pvAskPlace = m_oService.Ask(sCommand, vbNullString, m_lCall, lColumn, oEdit.LineText(lLine))
+        Else
+            pvAskPlace = m_oService.Ask(sCommand, m_oDoc.File, lLine, lColumn)
+        End If
+    End Function
+
+    '--- a place is the name of a library and a type, or nothing
+    Private Sub pvShowBrowser(sPlace As String, sMember As String)
+        If Not m_oBrowser Is Nothing Then
+            If Not m_oBrowser.frIsOpen Then
+                Set m_oBrowser = Nothing
+            End If
+        End If
+        If m_oBrowser Is Nothing Then
+            Set m_oBrowser = New fBrowser
+        End If
+        m_oBrowser.frOpen Me, m_oService, sPlace, sMember
     End Sub
 
     Private Sub pvAddBack(sPlace As String)
@@ -813,7 +865,7 @@ Partial Class fMain
     End Sub
     Private Sub m_oDocs_WordClick(Doc As Document, ByVal Line As Long, ByVal Column As Long)
         If IsReady("definition") Then
-            pvGoToDefinition Line, Column
+            pvGoToDefinition Doc.Edit, Line, Column
         End If
     End Sub
 

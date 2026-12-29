@@ -1,0 +1,56 @@
+args: serve browser.veb
+vb6: no
+--- input
+1	check
+2	locate	browser.veb	13	24
+3	describe	browser.veb	13	24
+4	locate	browser.veb	11	16
+5	locate	browser.veb	8	30
+6	describe	browser.veb	8	30
+7	locate	browser.veb	13	10
+8	libraries
+9	members	ComTypes	TYPEKIND
+10	members	ComTypes	IPersistStream
+11	members	ComTypes	LONG_PTR
+12	members	ComTypes	Missing
+13	types	Missing
+14	search		typelib
+15	search	ComTypes	typelib	ComTypes	ITypeLib
+16	search		nothing like this
+17	start
+18	breaks	browser.veb	1	16	0
+19	go	0
+191	wait
+20	watch	0	Product
+21	watch	0	"a" & 1
+22	watch	0	Len(Product) + 1.5
+23	locate		0	9	?pInfo.GetNames
+24	quit
+--- output
+1	ok	0
+2	ok	ComTypes.ITypeInfo	GetTypeAttr
+3	ok	GetTypeAttr() As LongPtr
+4	ok	ComTypes.TYPEKIND	TKIND_COCLASS
+5	ok	ComTypes.ITypeInfo	
+6	ok	ComTypes.ITypeInfo
+7	ok		
+8	ok	1	library	ComTypes		VeryBasic COM Types	0
+9	ok	8	constant	TKIND_ALIAS	Const TKIND_ALIAS = 6 (&H6)		0	constant	TKIND_COCLASS	Const TKIND_COCLASS = 5 (&H5)		0	constant	TKIND_DISPATCH	Const TKIND_DISPATCH = 4 (&H4)		0	constant	TKIND_ENUM	Const TKIND_ENUM = 0 (&H0)		0	constant	TKIND_INTERFACE	Const TKIND_INTERFACE = 3 (&H3)		0	constant	TKIND_MODULE	Const TKIND_MODULE = 2 (&H2)		0	constant	TKIND_RECORD	Const TKIND_RECORD = 1 (&H1)		0	constant	TKIND_UNION	Const TKIND_UNION = 7 (&H7)		0
+10	ok	5	procedure	GetClassID	Function GetClassID() As UUID		0	procedure	GetSizeMax	Function GetSizeMax(pcbSize As LongPtr) As Long		0	procedure	IsDirty	Function IsDirty() As Long		0	procedure	Load	Function Load(pStm As IUnknown) As Long		0	procedure	Save	Function Save(pStm As IUnknown, fClearDirty As Long) As Long		0
+11	ok	1	alias	LONG_PTR	LONG_PTR = Long		0
+12	ok	0
+13	ok	0
+14	ok	ComTypes	ICreateTypeLib	
+15	ok
+16	ok
+17	ok
+0	stopped	step	0		0	1	Main	browser.veb	7	0
+18	ok	0
+19	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	browser.veb	16	0
+20	ok	1	1	Product	String	""	0
+21	ok	1	1	"a" & 1	String	"a1"	0
+22	ok	1	1	Len(Product) + 1.5	Double	1.5	0
+23	ok	ComTypes.ITypeInfo	GetNames
+24	ok

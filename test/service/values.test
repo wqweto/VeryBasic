@@ -62,7 +62,7 @@ self: no
 11	ok	1	1	oSecond	cNode	{cNode}	9
 121	error	This variable was found before the program went on
 122	error	This variable was found before the program went on
-12	ok	1	1	m_lTotal + 1		1	0
+12	ok	1	1	m_lTotal + 1	Long	1	0
 13	ok	200
 14	ok	
 15	ok	3

@@ -1,0 +1,18 @@
+Import Library "ComTypes"
+
+Private m_sName                     As String
+
+Public Property Get Product() As String
+    Product = m_sName
+End Property
+
+Sub Main()
+    Dim pInfo           As ITypeInfo
+    Dim lKind           As Long
+
+    lKind = TKIND_COCLASS
+    If Not pInfo Is Nothing Then
+        lKind = pInfo.GetNames(0, m_sName, 1)
+    End If
+    Console.WriteLine "end"
+End Sub

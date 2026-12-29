@@ -13,7 +13,7 @@
 
 After `window` the service posts `WM_APP` to that window whenever there is something to read.
 
-While the program runs, `pause`, `end`, `quit` and the commands about names (`complete`, `describe`, `parameters`, `uses`, `format`) are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
+While the program runs, `pause`, `end`, `quit` and the commands about names (`complete`, `describe`, `parameters`, `uses`, `format`, `locate`) or about type libraries are handled at once. `text`, `close`, `breaks`, `stopat` and `ignore` stop it for a moment without an event. All other commands wait until it stops.
 
 ## Commands
 
@@ -31,6 +31,11 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `complete` | Place | Column where the unfinished word starts, list of (kind, name) with all names that fit there, sorted. Kinds are `variable`, `constant`, `procedure`, `property`, `event`, `class`, `type`, `enum`, `module` and `keyword` |
 | `describe` | Place of a name | Its declaration as text, then file, line, column and size of the name in it. There is no file for names that are built in, and nothing at all for unknown ones |
 | `parameters` | Place in the arguments of a call | Number of the argument from 0, then as for `describe` for the procedure |
+| `locate` | Place of a name | For a name of a type library its type with the name of the library in front, as in `ADODB.Connection`, and its member. Both are empty for other names |
+| `libraries` | | List of items, one for each type library that the program imports |
+| `types` | Library | List of items: the types of the library, sorted by name |
+| `members` | Library, type | List of items: the members of the type, sorted by name |
+| `search` | Library or nothing for all, text, library, type and member where the search starts | Library, type and member of the next name with the text, nothing after the last one |
 | `uses` | Place of a name | Its declaration as text, list of (file, line, column, size). The declaration comes first |
 | `format` | File, first line, last line, text of the file | List of (file, line, text) with the lines that change: the statements on these lines as VB6 writes them. A statement with an error stays as it is. The names get the case of their declarations, and when a declaration on these lines has a new case, it goes to the lines that use it, also in other files whose text the service has |
 | `start` | Arguments for the program, `inline` if it shares the console of the service | Event `stopped` at the first statement. There are no breakpoints yet |
@@ -54,6 +59,8 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `quit` | | The service ends together with the program |
 
 **Variables** are the number of all of them and a list of (name, type, value, number). The number is for `items`, 0 if there is nothing inside. It is valid until the program goes on or its text changes.
+
+**Items** of type libraries are a kind, a name, the declaration, the help text of the library and 1 for a hidden one. Kinds are `library`, `class`, `interface`, `enum`, `type`, `module`, `alias`, and for members `procedure`, `property`, `event`, `constant` and `field`.
 
 A **place** is a file, a line, a column and optionally the text of the file, if it is not the one that `text` has sent. The names are found by the compiler, so a statement with an error, or an error somewhere else in the file, does not matter.
 

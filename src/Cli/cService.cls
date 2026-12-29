@@ -47,7 +47,7 @@ Private Const STR_ERR_NO_CALL           As String = "No such call"
 Private Const STR_ERR_CANNOT_WRITE      As String = "Cannot write the file '%1'"
 Private Const STR_ERR_NO_ITEM           As String = "This variable was found before the program went on"
 '--- commands
-Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses format "
+Private Const STR_AT_ONCE               As String = " pause end quit wait complete describe parameters uses format locate libraries types members search "
 Private Const STR_PAUSING               As String = " text close breaks stopat ignore "
 Private Const STR_PRINT                 As String = "Debug.Print "
 '--- times in milliseconds
@@ -189,8 +189,10 @@ Private Sub pvHandleLine(sLine As String)
         pvHandleFiles
     Case "format"
         pvFormatLines
-    Case "complete", "describe", "parameters", "uses"
+    Case "complete", "describe", "parameters", "uses", "locate"
         pvHandleNames
+    Case "libraries", "types", "members", "search"
+        pvHandleLibraries
     Case "start", "go", "next", "handler", "pause", "end", "quit"
         pvHandleRun
     Case "eval", "exec", "immediate", "stack", "locals", "globals", "items", "watch", "stopat", "ignore"
@@ -699,6 +701,9 @@ Private Sub pvHandleNames()
         End If
         m_cAnswer.Add lArgument
         pvAnswerDescription
+    Case "locate"
+        pvAskCompiler ucsQryUse, sText, pvGetNumber(4)
+        pvAnswerLibraryPlace
     Case "uses"
         pvAskCompiler ucsQryUses, sText, pvGetNumber(4)
         pvAnswerUses
@@ -741,7 +746,11 @@ Private Sub pvHandleStatement()
         pvAnswerDescription
     Case Else
         pvAskStatement ucsQryUse, sText, lColumn
-        pvAnswerDescription
+        If m_aFields(1) = "locate" Then
+            pvAnswerLibraryPlace
+        Else
+            pvAnswerDescription
+        End If
     End Select
 End Sub
 
@@ -893,6 +902,16 @@ Private Sub pvAnswerDescription()
     pvSendLine
 End Sub
 
+Private Sub pvAnswerLibraryPlace()
+    Dim sType           As String
+    Dim sMember         As String
+
+    GetQueryLibraryPlace sType, sMember
+    m_cAnswer.Add sType
+    m_cAnswer.Add sMember
+    pvSendLine
+End Sub
+
 Private Sub pvAnswerUses()
     Dim aPlaces()       As UcsPlace
     Dim lCount          As Long
@@ -913,6 +932,40 @@ Private Sub pvAddPlace(uPlace As UcsPlace)
     m_cAnswer.Add uPlace.Line
     m_cAnswer.Add uPlace.Column
     m_cAnswer.Add uPlace.Size
+End Sub
+
+'--- type libraries of the program that was compiled last
+
+Private Sub pvHandleLibraries()
+    Dim aItems()        As UcsBrowserItem
+    Dim lCount          As Long
+    Dim lIdx            As Long
+
+    Select Case m_aFields(1)
+    Case "libraries"
+        ListBrowserLibraries aItems, lCount
+    Case "types"
+        ListBrowserTypes m_aFields(2), aItems, lCount
+    Case "members"
+        ListBrowserMembers m_aFields(2), m_aFields(3), aItems, lCount
+    Case "search"
+        If FindBrowserText(m_aFields(2), m_aFields(3), m_aFields(4), m_aFields(5), m_aFields(6)) Then
+            m_cAnswer.Add m_aFields(4)
+            m_cAnswer.Add m_aFields(5)
+            m_cAnswer.Add m_aFields(6)
+        End If
+        pvSendLine
+        Exit Sub
+    End Select
+    m_cAnswer.Add lCount
+    For lIdx = 1 To lCount
+        m_cAnswer.Add aItems(lIdx).Kind
+        m_cAnswer.Add aItems(lIdx).Name
+        m_cAnswer.Add aItems(lIdx).Text
+        m_cAnswer.Add aItems(lIdx).Help
+        m_cAnswer.Add Abs(aItems(lIdx).IsHidden)
+    Next
+    pvSendLine
 End Sub
 
 '--- running
@@ -1294,6 +1347,7 @@ Private Sub pvAnswerWatch(ByVal lDepth As Long)
     Dim uList           As UcsInspectList
     Dim uParent         As UcsInspectItem
     Dim sResult         As String
+    Dim sType           As String
 
     If m_oSession.frFindVariable(lDepth, m_aFields(3), uParent) Then
         m_oSession.frListItems uParent, uList, First:=-1
@@ -1303,9 +1357,10 @@ Private Sub pvAnswerWatch(ByVal lDepth As Long)
             Exit Sub
         End If
     End If
-    If m_oSession.Evaluate(lDepth, m_aFields(3), sResult) Then
+    If m_oSession.frWatchValue(lDepth, m_aFields(3), sResult, sType) Then
         ReDim uList.Items(1 To 1) As UcsInspectItem
         uList.Items(1).Name = m_aFields(3)
+        uList.Items(1).TypeName = sType
         uList.Items(1).Text = sResult
         uList.Count = 1
         uList.Total = 1
