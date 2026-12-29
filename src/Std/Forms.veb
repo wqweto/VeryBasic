@@ -4734,6 +4734,7 @@ Public Class Surface
     Private m_lBitmapHeight             As Long
     Private m_clrMemory                 As Long
     Private m_bAutoRedraw               As Boolean
+    Private m_bHasNoDC                  As Boolean
     '--- pictures
     Private m_oPicture                  As StdPicture
     Private m_oImage                    As StdPicture
@@ -4772,9 +4773,15 @@ Public Class Surface
         End If
     End Property
 
+    '--- only kept, there is always a DC
     Public Property Get HasDC() As Boolean
         Base.Use
-        HasDC = True
+        HasDC = Not m_bHasNoDC
+    End Property
+
+    Public Property Let HasDC(ByVal bValue As Boolean)
+        Base.Use
+        m_bHasNoDC = Not bValue
     End Property
 
     Public Property Get AutoRedraw() As Boolean
