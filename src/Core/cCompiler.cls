@@ -432,6 +432,7 @@ Friend Function frAskChanged(ByVal eQuery As UcsQueryEnum, sFile As String, sTex
     Dim lSkipped        As Long
     Dim aOld()          As String
     Dim aMap()          As Long
+    Dim lOld            As Long
     Dim lDiags          As Long
     Dim lWarnings       As Long
     Dim aPlaces()       As UcsPlace
@@ -474,18 +475,19 @@ Friend Function frAskChanged(ByVal eQuery As UcsQueryEnum, sFile As String, sTex
         sSource = GetProcedureText(aLines, lFirst, IIf(eClass <> ucsTypNone, FindClassName(aLines, lFirst), vbNullString), lSkipped)
         StartQuery eQuery, sFile, lLine - lSkipped, lColumn
         pvCompileAgain lUnit, eClass, sSource, lSkipped
-    ElseIf IsStatement Then
-        frAskStatement eQuery, lUnit, eClass, aLines(lLine), lColumn
     Else
-        pvMapUnit aLines, m_aUnitTexts(lUnit), aMap
-        If lLine > UBound(aMap) Then
-            lLine = 0
+        If Not IsStatement Then
+            pvMapUnit aLines, m_aUnitTexts(lUnit), aMap
+            If lLine <= UBound(aMap) Then
+                lOld = aMap(lLine)
+            End If
         End If
-        If aMap(lLine) <> 0 Then
-            AskNotes eQuery, sFile, aMap(lLine), lColumn, m_aUnitTexts
+        If lOld <> 0 Then
+            AskNotes eQuery, sFile, lOld, lColumn, m_aUnitTexts
         Else
-            '--- a new line, nothing is known about it
-            StartQuery eQuery, sFile, lLine, lColumn
+            sSource = GetModuleText(aLines, lLine, STR_STATEMENT, lSkipped)
+            StartQuery eQuery, sFile, lLine - lSkipped, lColumn
+            pvCompileAgain lUnit, eClass, sSource, lSkipped
         End If
     End If
     g_eQuery = ucsQryNone

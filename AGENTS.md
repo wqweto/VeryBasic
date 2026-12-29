@@ -14,6 +14,14 @@
 - One line per entry: `topic - path, object name or command`; update an existing entry instead of adding a similar one
 - Don't record line numbers, task progress, customer-specific findings or passwords
 
+## Tests
+
+- Before a commit run only the suite that covers the change, on x86: `test\run-tests.ps1 -Folder lang`, `debug` or `service`, `test\check-ide.ps1` for the IDE, `test\check-build.ps1 -Extra` for built EXE and DLL files; add `-Filter` when one part is enough
+- After a larger change run `build\build.ps1`, which has the short tests
+- Run `build\build.ps1 -AllTests` only before a push, or after a large change in the compiler, the VM or native code
+- Don't add x64, `-Self`, leaks or random edits to the first two, unless the change is about them
+- Say in every report which tests were run and which were not
+
 ## Explaining code
 
 - End answers about code with a bold "Where in the code:" section (reply language) linking every mentioned place by topic as `description: [file.cls:12-34](Src/Common/file.cls#L12-L34)` spanning the relevant block in the original source

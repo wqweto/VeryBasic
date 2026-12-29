@@ -1,0 +1,37 @@
+args: serve module-code.veb
+self: no
+--- input
+1	check
+2	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .\r\nend With\r\nDebug.Print 1\r\n
+3	parameters	module-code.veb	10	11	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+4	describe	module-code.veb	10	8	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+5	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nDim oNew As cBox\r\noNew.\r\nDebug.Print 1\r\n
+6	large
+7	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .\r\nend With\r\nDebug.Print 1\r\n
+8	parameters	module-code.veb	10	11	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+9	describe	module-code.veb	10	8	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+10	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nDim oNew As cBox\r\noNew.\r\nDebug.Print 1\r\n
+11	start		inline
+12	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .\r\nend With\r\nDebug.Print 1\r\n
+13	parameters	module-code.veb	10	11	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+14	describe	module-code.veb	10	8	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nwith new cBox\r\n    .Init \r\nend With\r\nDebug.Print 1\r\n
+15	complete	module-code.veb	10	6	Class cBox\r\n    Public Sub Init(ByVal lSize As Long)\r\n    End Sub\r\n    Public Function GetSize() As Long\r\n    End Function\r\nEnd Class\r\n\r\nDim oFirst As cBox\r\nDim oNew As cBox\r\noNew.\r\nDebug.Print 1\r\n
+16	quit
+--- output
+1	ok	0
+2	ok	6	2	procedure	GetSize	procedure	Init
+3	ok	0	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+4	ok	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+5	ok	6	2	procedure	GetSize	procedure	Init
+6	ok
+7	ok	6	2	procedure	GetSize	procedure	Init
+8	ok	0	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+9	ok	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+10	ok	6	2	procedure	GetSize	procedure	Init
+11	ok
+0	stopped	step	0		0	1	(module)	module-code.veb	10	0
+12	ok	6	2	procedure	GetSize	procedure	Init
+13	ok	0	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+14	ok	Public Sub Init(ByVal lSize As Long)	module-code.veb	2	16	4
+15	ok	6	2	procedure	GetSize	procedure	Init
+16	ok

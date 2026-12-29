@@ -452,3 +452,49 @@ Public Function GetProcedureText(aLines() As String, ByVal lFirst As Long, sClas
         GetProcedureText = GetProcedureText & "#End If" & vbCrLf
     Next
 End Function
+
+'--- the code outside of procedures around a line as a procedure with this name, because the line can need the statements
+'--- before it, such as With. It ends where a declaration starts
+Public Function GetModuleText(aLines() As String, ByVal lLine As Long, sName As String, lSkipped As Long) As String
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim aText()         As String
+    Dim lIdx            As Long
+
+    lFirst = lLine
+    Do While lFirst > 1
+        If pvIsDeclaration(aLines(lFirst - 1)) Then
+            Exit Do
+        End If
+        lFirst = lFirst - 1
+    Loop
+    lLast = lLine
+    Do While lLast < UBound(aLines)
+        If pvIsDeclaration(aLines(lLast + 1)) Then
+            Exit Do
+        End If
+        lLast = lLast + 1
+    Loop
+    ReDim aText(lFirst To lLast) As String
+    For lIdx = lFirst To lLast
+        aText(lIdx) = aLines(lIdx)
+    Next
+    lSkipped = lFirst - 2
+    GetModuleText = "Private Sub " & sName & "()" & vbCrLf & Join(aText, vbCrLf) & vbCrLf & "End Sub"
+End Function
+
+'--- also the end of one, and what is only for the compiler
+Private Function pvIsDeclaration(sLine As String) As Boolean
+    Dim sText           As String
+    Dim sWord           As String
+
+    sText = LCase$(LTrim$(sLine))
+    sWord = Split(sText & " ", " ")(0)
+    If Left$(sText, 1) = "#" Then
+        pvIsDeclaration = True
+    ElseIf sWord = "end" Then
+        pvIsDeclaration = (InStr(" sub function property class type enum ", " " & Split(LTrim$(Mid$(sText, 4)) & " ", " ")(0) & " ") > 0)
+    ElseIf LenB(sWord) <> 0 Then
+        pvIsDeclaration = (InStr(" import attribute option public private friend partial global declare sub function property class type enum event implements ", " " & sWord & " ") > 0)
+    End If
+End Function

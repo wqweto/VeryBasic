@@ -1,0 +1,10 @@
+Class cBox
+    Public Sub Init(ByVal lSize As Long)
+    End Sub
+    Public Function GetSize() As Long
+    End Function
+End Class
+
+Dim oFirst As cBox
+' here
+Debug.Print 1
