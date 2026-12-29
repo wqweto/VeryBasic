@@ -46,6 +46,6 @@ library TestOpen
     interface ITestDispatch : ITestUnknown {
         long GetTypeInfoCount([in] long* Count);
         long GetTypeInfo([in] long Index, [in] long Locale, [in] LONG_PTR* Info);
-        long GetIDsOfNames([in] void* Id, [in] LONG_PTR* Names, [in] long Count, [in] long Locale, [in] long* Result);
+        long GetIDsOfNames([in] void* Id, [in] LPWSTR* Names, [in] long Count, [in] long Locale, [in] long* Result);
     };
 };

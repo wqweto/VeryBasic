@@ -1,0 +1,30 @@
+args: debug --inline outside-error.veb
+vb6: no
+--- input
+c
+k
+x
+c
+c
+--- output
+Main, line 43: Sub Main()
+> c
+library True
+Error 5: Invalid procedure call or argument
+Own.Index [Get], line 7: Err.Raise 5
+> k
+* 0  Own.Index [Get], line 7: Err.Raise 5
+  1  DispCallFunc, line 3: Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Integer, prgpvarg As LongPtr, pvargResult As Variant) As Long
+  2  pvCall, line 39: DispCallFunc ObjPtr(oObject), lPlace * LenB(lPlace), 4, vbLong, UBound(aValues) + 1, aKinds(0), aPlaces(0), vResult
+  3  Ask, line 23: Ask = pvCall(oObject, 6, lId, VarPtr(aId(0)), 0&, 2&, VarPtr(aParams(0)), VarPtr(vResult), VarPtr(aInfo(0)), 0&)
+  4  Main, line 48: Console.WriteLine "own " & (Ask(New Own, "Index") < 0)
+> x
+pvCall, line 40: pvCall = vResult
+> c
+own True
+Error 343: Object not an array
+Main, line 50: Console.WriteLine oText.Index
+> c
+Error 343: Object not an array
+Main, line 50: Console.WriteLine oText.Index
+> 

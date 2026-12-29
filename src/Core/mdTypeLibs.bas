@@ -639,7 +639,8 @@ Private Sub pvAddTableMethods(ByVal pInfo As ITypeInfo)
     Next
 End Sub
 
-'--- a text that is not a BSTR comes from the caller without its length, so a procedure cannot have it as a String
+'--- a text that is not a BSTR comes from the caller without its length, so a procedure cannot have it as a String. An address
+'--- of one is only an address
 Private Sub pvRefusePlainTexts(uDesc As FUNCDESC, uMember As UcsLibraryMember)
     Dim lIdx            As Long
     Dim uParam          As ELEMDESC
@@ -648,6 +649,10 @@ Private Sub pvRefusePlainTexts(uDesc As FUNCDESC, uMember As UcsLibraryMember)
         uParam = pvReadParam(uDesc, lIdx)
         If uParam.tdesc.vt = VT_LPWSTR Or uParam.tdesc.vt = VT_LPSTR Then
             uMember.Params(lIdx).IsKnown = False
+        ElseIf uParam.tdesc.vt = VT_PTR Then
+            If pvReadType(uParam.tdesc.lptdesc).vt = VT_LPWSTR Then
+                uMember.Params(lIdx).DataType = GetPointerType()
+            End If
         End If
     Next
 End Sub
@@ -1252,8 +1257,10 @@ Private Sub pvSetDirectParam(ByVal pInfo As ITypeInfo, uDesc As ELEMDESC, uParam
 
     pvResolveParam pInfo, uDesc.tdesc, uParam, lDepth
     If lDepth = 1 And uParam.DataType = ucsTypStr And (uParam.Flags And ucsFlgBuffer) <> 0 Then
-        '--- the memory of the text belongs to nobody that is known here
-        uParam.DataType = GetPointerType()
+        If (uDesc.wParamFlags And PARAMFLAG_FOUT) <> 0 Then
+            '--- the memory of the text belongs to nobody that is known here
+            uParam.DataType = GetPointerType()
+        End If
         uParam.Flags = 0
     ElseIf lDepth > 1 Or uParam.DimCount > 0 Or (lDepth > 0 And Not uParam.IsKnown) Then
         uParam.IsKnown = True

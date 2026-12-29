@@ -596,6 +596,11 @@ Private Sub pvSettle(ByVal eStop As UcsStopEnum)
                 '--- compiled code has called it
                 Exit Do
             End If
+#Else
+            If m_lFrame = m_lFloor + 1 Then
+                '--- code outside has called it and still waits
+                Exit Do
+            End If
 #End If
             '--- an error in a DLL or in the standard library belongs to the statement that calls it
             pvDropStack m_aFrames(m_lFrame).Procedure, m_lPos, m_lBase, lEnd
@@ -2144,9 +2149,21 @@ Private Function pvStopsAtError(ByVal eError As UcsErrorEnum) As Boolean
     If lFrame > 0 Then
         pvStopsAtError = Not m_aLoaded(m_aFrames(lFrame).Procedure).IsLibrary
     Else
-        pvStopsAtError = (m_lFloor > 0 And Not m_bMustHandle)
+        pvStopsAtError = (m_lFloor > 0 And Not m_bMustHandle And Not pvIsInLibrary())
     End If
     m_bErrorStop = pvStopsAtError
+End Function
+
+'--- code outside has called the standard library and gets the error as a number, no statement of the program has failed
+Private Function pvIsInLibrary() As Boolean
+    Dim lFrame          As Long
+
+    For lFrame = m_lFloor + 1 To m_lFrame
+        If Not m_aLoaded(m_aFrames(lFrame).Procedure).IsLibrary And Not m_aLoaded(m_aFrames(lFrame).Procedure).IsNative Then
+            Exit Function
+        End If
+    Next
+    pvIsInLibrary = True
 End Function
 #End If
 

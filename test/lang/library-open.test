@@ -2,7 +2,7 @@ args: run library-open.veb
 vb6: no
 --- output
 1
-0 True
+0 True Go
 80020006
 own one True own two False cBag
 a=1;b=2;

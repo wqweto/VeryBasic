@@ -339,7 +339,7 @@ Private Function pvJoinLines(sText As String) As String
     Dim aLines()        As String
     Dim lIdx            As Long
 
-    aLines = Split(sText, vbCrLf)
+    aLines = Split(Replace(sText, vbCrLf, vbLf), vbLf)
     For lIdx = 0 To UBound(aLines) - 1
         aLines(lIdx) = RTrim$(aLines(lIdx))
         If Right$(aLines(lIdx), 2) = " _" Then

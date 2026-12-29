@@ -44,7 +44,7 @@ Sub Main()
     Dim pDispatch       As ITestDispatch
     Dim lCount          As Long
     Dim sName           As String
-    Dim lpName          As LongPtr
+    Dim vName           As Variant
     Dim aId(0 To 3)     As Long
     Dim oBag            As PropertyBag
     Dim aNumbers()      As Long
@@ -55,11 +55,9 @@ Sub Main()
     Console.WriteLine lCount - pUnknown.Release
     Set pDispatch = oItem
     sName = "Go"
-    lpName = StrPtr(sName)
-    Console.WriteLine pDispatch.GetIDsOfNames(aId(0), lpName, 1, 0, lCount) & " " & (lCount > 0)
-    sName = "Missing"
-    lpName = StrPtr(sName)
-    Console.WriteLine Hex$(pDispatch.GetIDsOfNames(aId(0), lpName, 1, 0, lCount))
+    Console.WriteLine pDispatch.GetIDsOfNames(aId(0), sName, 1, 0, lCount) & " " & (lCount > 0) & " " & sName
+    vName = "Missing"
+    Console.WriteLine Hex$(pDispatch.GetIDsOfNames(aId(0), CStr(vName), 1, 0, lCount))
     Set oBag = pvMakeBag()
     Console.WriteLine oBag.ReadProperty("one") & " " & oBag.ReadProperty("two", 5) & " " & TypeName(oBag)
     oBag.WriteProperty "a", 1
