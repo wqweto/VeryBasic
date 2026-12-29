@@ -1,0 +1,91 @@
+Option Explicit
+
+'--- numbers of types that only other languages make, for example the unsigned OLE_COLOR of a control
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpTo As LongPtr, ByVal lpFrom As LongPtr, ByVal cbLength As Long)
+
+Private Const VT_BYREF                  As Integer = &H4000
+
+Private Sub SetKind(vValue As Variant, ByVal nKind As Integer)
+    CopyMemory VarPtr(vValue), VarPtr(nKind), 2
+End Sub
+
+Private Function MakeWhole(ByVal nKind As Integer, ByVal lLow As Long, ByVal lHigh As Long) As Variant
+    Dim vValue          As Variant
+
+    CopyMemory VarPtr(vValue) + 8, VarPtr(lLow), 4
+    CopyMemory VarPtr(vValue) + 12, VarPtr(lHigh), 4
+    SetKind vValue, nKind
+    CopyMemory VarPtr(MakeWhole), VarPtr(vValue), 16
+    SetKind vValue, 0
+End Function
+
+Private Function Show(sName As String, sValue As String) As String
+    Show = " " & sName & " " & IIf(Err.Number = 0, sValue, "error " & Err.Number)
+    Err.Clear
+End Function
+
+Private Sub ConvertWhole(ByVal nKind As Integer, ByVal lLow As Long, ByVal lHigh As Long)
+    Dim vValue          As Variant
+    Dim sLine           As String
+    Dim lValue          As Long
+    Dim dblValue        As Double
+    Dim sText           As String
+    Dim bValue          As Boolean
+    Dim bytValue        As Byte
+    Dim nValue          As Integer
+    Dim cyValue         As Currency
+
+    vValue = MakeWhole(nKind, lLow, lHigh)
+    On Error Resume Next
+    lValue = vValue
+    sLine = nKind & " " & Hex$(lLow) & ":" & Show("Long", CStr(lValue))
+    dblValue = vValue
+    sLine = sLine & Show("Double", CStr(dblValue))
+    sText = vValue
+    sLine = sLine & Show("String", sText)
+    bValue = vValue
+    sLine = sLine & Show("Boolean", CStr(bValue))
+    bytValue = vValue
+    sLine = sLine & Show("Byte", CStr(bytValue))
+    nValue = vValue
+    sLine = sLine & Show("Integer", CStr(nValue))
+    cyValue = vValue
+    sLine = sLine & Show("Currency", CStr(cyValue))
+    Console.WriteLine sLine & Show("text", vValue & "x")
+End Sub
+
+'--- the Variant gets the new value, the variable behind it stays
+Private Sub ReferToWhole(ByVal nKind As Integer)
+    Dim aValues(0 To 2) As Long
+    Dim vValue          As Variant
+    Dim lpValue         As LongPtr
+    Dim lValue          As Long
+
+    aValues(0) = -2
+    aValues(2) = 77
+    lpValue = VarPtr(aValues(0))
+    CopyMemory VarPtr(vValue) + 8, VarPtr(lpValue), LenB(lpValue)
+    SetKind vValue, nKind Or VT_BYREF
+    lValue = vValue
+    vValue = 7
+    Console.WriteLine nKind & " refers to " & lValue & ", then " & TypeName(vValue) & " " & vValue & ", " & aValues(0) & " " & aValues(1) & " " & aValues(2)
+End Sub
+
+Sub Main()
+    Dim vKind           As Variant
+
+    On Error GoTo EH
+    For Each vKind In Array(16, 18, 19, 21, 22, 23)
+        ConvertWhole vKind, 5, 0
+        ConvertWhole vKind, -1, 0
+        ConvertWhole vKind, &H80000014, 0
+        ConvertWhole vKind, 300, 0
+    Next
+    For Each vKind In Array(16, 18, 19, 22, 23)
+        ReferToWhole vKind
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

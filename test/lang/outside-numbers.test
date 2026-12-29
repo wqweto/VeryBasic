@@ -1,0 +1,31 @@
+args: run outside-numbers.veb
+--- output
+16 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+16 FFFFFFFF: Long -1 Double -1 String -1 Boolean True Byte 255 Integer -1 Currency -1 text -1x
+16 80000014: Long 20 Double 20 String 20 Boolean True Byte 20 Integer 20 Currency 20 text 20x
+16 12C: Long 44 Double 44 String 44 Boolean True Byte 44 Integer 44 Currency 44 text 44x
+18 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+18 FFFFFFFF: Long 65535 Double 65535 String 65535 Boolean True Byte error 6 Integer -1 Currency 65535 text 65535x
+18 80000014: Long 20 Double 20 String 20 Boolean True Byte 20 Integer 20 Currency 20 text 20x
+18 12C: Long 300 Double 300 String 300 Boolean True Byte error 6 Integer 300 Currency 300 text 300x
+19 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+19 FFFFFFFF: Long -1 Double 4294967295 String 4294967295 Boolean True Byte error 6 Integer error 6 Currency 4294967295 text 4294967295x
+19 80000014: Long -2147483628 Double 2147483668 String 2147483668 Boolean True Byte error 6 Integer error 6 Currency 2147483668 text 2147483668x
+19 12C: Long 300 Double 300 String 300 Boolean True Byte error 6 Integer 300 Currency 300 text 300x
+21 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+21 FFFFFFFF: Long error 6 Double 4294967295 String 4294967295 Boolean True Byte error 6 Integer error 6 Currency 4294967295 text 4294967295x
+21 80000014: Long error 6 Double 2147483668 String 2147483668 Boolean True Byte error 6 Integer error 6 Currency 2147483668 text 2147483668x
+21 12C: Long 300 Double 300 String 300 Boolean True Byte error 6 Integer 300 Currency 300 text 300x
+22 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+22 FFFFFFFF: Long -1 Double -1 String -1 Boolean True Byte error 6 Integer -1 Currency -1 text -1x
+22 80000014: Long -2147483628 Double -2147483628 String -2147483628 Boolean True Byte error 6 Integer error 6 Currency -2147483628 text -2147483628x
+22 12C: Long 300 Double 300 String 300 Boolean True Byte error 6 Integer 300 Currency 300 text 300x
+23 5: Long 5 Double 5 String 5 Boolean True Byte 5 Integer 5 Currency 5 text 5x
+23 FFFFFFFF: Long -1 Double 4294967295 String 4294967295 Boolean True Byte error 6 Integer error 6 Currency 4294967295 text 4294967295x
+23 80000014: Long -2147483628 Double 2147483668 String 2147483668 Boolean True Byte error 6 Integer error 6 Currency 2147483668 text 2147483668x
+23 12C: Long 300 Double 300 String 300 Boolean True Byte error 6 Integer 300 Currency 300 text 300x
+16 refers to -2, then Integer 7, -2 0 77
+18 refers to 65534, then Integer 7, -2 0 77
+19 refers to -2, then Integer 7, -2 0 77
+22 refers to -2, then Integer 7, -2 0 77
+23 refers to -2, then Integer 7, -2 0 77

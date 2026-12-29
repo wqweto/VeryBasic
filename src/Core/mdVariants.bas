@@ -30,13 +30,21 @@ Private Const VT_BOOL                       As Long = 11
 Private Const VT_VARIANT                    As Long = 12
 Private Const VT_UNKNOWN                    As Long = 13
 Private Const VT_DECIMAL                    As Long = 14
+Private Const VT_I1                         As Long = 16
 Private Const VT_UI1                        As Long = 17
+Private Const VT_UI2                        As Long = 18
+Private Const VT_UI4                        As Long = 19
 Private Const VT_I8                         As Long = 20
+Private Const VT_UI8                        As Long = 21
+Private Const VT_INT                        As Long = 22
+Private Const VT_UINT                       As Long = 23
 Private Const VT_ARRAY                      As Long = &H2000
 Private Const VT_BYREF                      As Long = &H4000
 '--- HRESULT
 Private Const DISP_E_PARAMNOTFOUND          As Long = &H80020004
+Private Const DISP_E_OVERFLOW               As Long = &H8002000A
 
+Private Declare Function VariantChangeType Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvarSrc As LongPtr, ByVal wFlags As Integer, ByVal vt As Integer) As Long
 Private Declare Function VariantClear Lib "oleaut32" (ByVal pvarg As LongPtr) As Long
 Private Declare Function VariantCopy Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
 Private Declare Function VariantCopyInd Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
@@ -95,7 +103,7 @@ Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As
 
     lTarget = lpValue \ 4
     lKind = g_uMem.Ints(lpValue \ 2)
-    If (lKind And VT_BYREF) <> 0 Then
+    If (lKind And VT_BYREF) <> 0 And Not pvIsWholeKind(lKind And Not VT_BYREF) Then
         eType = GetVariantType(lKind And Not VT_BYREF)
         StoreVariant = ConvertFromVariant(eType, lTop)
         If StoreVariant = ucsErrNone Then
@@ -340,12 +348,48 @@ Public Function ConvertFromVariant(ByVal eTo As UcsDataTypeEnum, ByVal lTop As L
         dblValue = g_uMem.Variants(lTop \ LNG_SLOT)
         g_uMem.Doubles(lTop \ 2) = dblValue
         ConvertFromVariant = ConvertSlot(ucsTypDbl, eTo, lTop)
+    ElseIf pvIsWholeKind(lKind) Then
+        ConvertFromVariant = pvConvertWhole(eTo, lTop)
     Else
         ReleaseVariant lTop
         ConvertFromVariant = IIf(lKind = VT_NULL, ucsErrInvalidNull, ucsErrTypeMismatch)
     End If
     If ConvertFromVariant <> ucsErrNone Then
         g_uMem.Longs(lTop) = VT_EMPTY
+    End If
+End Function
+
+'--- whole numbers that only other languages make
+Private Function pvIsWholeKind(ByVal lKind As Long) As Boolean
+    Select Case lKind
+    Case VT_I1, VT_UI2, VT_UI4, VT_UI8, VT_INT, VT_UINT
+        pvIsWholeKind = True
+#If Win64 = 0 Then
+    Case VT_I8
+        pvIsWholeKind = True
+#End If
+    End Select
+End Function
+
+'--- as in VB6 the type of the same size takes all the bits, so that a system color in an OLE_COLOR is a negative Long
+Private Function pvConvertWhole(ByVal eTo As UcsDataTypeEnum, ByVal lTop As LongPtr) As UcsErrorEnum
+    Dim lKind           As Long
+    Dim hResult         As Long
+
+    lKind = g_uMem.Ints(lTop * 2)
+    If eTo = ucsTypLong And (lKind = VT_UI4 Or lKind = VT_UINT) Then
+        g_uMem.Longs(lTop) = VT_I4
+    ElseIf eTo = ucsTypInt And lKind = VT_UI2 Then
+        g_uMem.Longs(lTop) = VT_I2
+    ElseIf eTo = ucsTypByte And lKind = VT_I1 Then
+        g_uMem.Longs(lTop) = VT_UI1
+    Else
+        hResult = VariantChangeType(lTop * 4, lTop * 4, 0, GetVariantKind(eTo))
+    End If
+    If hResult = 0 Then
+        pvConvertWhole = ConvertFromVariant(eTo, lTop)
+    Else
+        pvConvertWhole = IIf(hResult = DISP_E_OVERFLOW, ucsErrOverflow, ucsErrTypeMismatch)
     End If
 End Function
 
