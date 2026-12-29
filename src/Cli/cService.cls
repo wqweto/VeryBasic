@@ -85,6 +85,8 @@ Private m_bIsLarge                  As Boolean
 Private m_cPending                  As Collection
 Private m_bGoesOn                   As Boolean
 Private m_bRuns                     As Boolean
+'--- the program has stopped in a procedure that the Immediate pane has called
+Private m_bWasInside                As Boolean
 Private m_bWaits                    As Boolean
 Private m_bQuit                     As Boolean
 
@@ -100,17 +102,7 @@ Public Sub RunService(sFile As String)
     Set m_cQueue = New Collection
     Set m_cPending = New Collection
     Do While Not m_bQuit
-        If m_cQueue.Count > 0 Then
-            sLine = m_cQueue.Item(1)
-            m_cQueue.Remove 1
-        ElseIf pvIsPausedToGoOn() Then
-            sLine = vbNullString
-            m_bGoesOn = False
-            pvContinue ucsRunFree, vbNullString, 0
-        ElseIf pvIsQuiet() Then
-            sLine = vbNullString
-            pvCompileErrors Not pvHasSession()
-        ElseIf Not ReadInputLine(sLine) Then
+        If Not pvTakeLine(sLine) Then
             Exit Do
         End If
         pvHandleLine sLine
@@ -120,6 +112,24 @@ Public Sub RunService(sFile As String)
         Set m_oSession = Nothing
     End If
 End Sub
+
+'--- the next command, empty after something that was done without one. False if the IDE is gone
+Private Function pvTakeLine(sLine As String) As Boolean
+    pvTakeLine = True
+    If m_cQueue.Count > 0 Then
+        sLine = m_cQueue.Item(1)
+        m_cQueue.Remove 1
+    ElseIf pvIsPausedToGoOn() Then
+        sLine = vbNullString
+        m_bGoesOn = False
+        pvContinue ucsRunFree, vbNullString, 0
+    ElseIf pvIsQuiet() Then
+        sLine = vbNullString
+        pvCompileErrors Not pvHasSession()
+    Else
+        pvTakeLine = ReadInputLine(sLine)
+    End If
+End Function
 
 '--- True when the errors that wait can be found now, without a command that would wait for them
 Private Function pvIsQuiet() As Boolean
@@ -177,7 +187,7 @@ Private Sub pvHandleLine(sLine As String)
         pvHandleNames
     Case "start", "go", "next", "handler", "pause", "end", "quit"
         pvHandleRun
-    Case "eval", "exec", "stack", "locals", "globals", "items", "watch", "stopat", "ignore"
+    Case "eval", "exec", "immediate", "stack", "locals", "globals", "items", "watch", "stopat", "ignore"
         If m_aFields(1) = "ignore" Or pvIsStopped() Then
             pvHandleValues
         End If
@@ -605,13 +615,7 @@ Private Sub pvHandleStatement()
     Dim lArgument       As Long
 
     sText = m_aFields(5)
-    lSkip = InStr(sText, "?")
-    If lSkip = 0 Or LenB(Trim$(Left$(sText, IIf(lSkip > 0, lSkip - 1, 0)))) <> 0 Then
-        lSkip = 0
-        If LCase$(LTrim$(sText)) Like "print *" Then
-            lSkip = InStr(1, sText, "print", vbTextCompare) + 4
-        End If
-    End If
+    lSkip = pvGetPrintSize(sText)
     lColumn = pvGetNumber(4)
     If lSkip > 0 And lColumn > lSkip Then
         sText = STR_PRINT & Mid$(sText, lSkip + 1)
@@ -962,7 +966,10 @@ End Sub
 Private Sub pvEndRun()
     m_bRuns = False
     m_bWaits = False
-    pvReportState
+    If Not m_oSession.IsEvaluated Then
+        '--- otherwise the program is where it was before the Immediate pane
+        pvReportState
+    End If
 End Sub
 
 Private Sub pvReportState()
@@ -1039,7 +1046,7 @@ Private Sub pvHandleValues()
     Dim bOk             As Boolean
 
     lDepth = pvGetNumber(2)
-    If m_aFields(1) = "eval" Or m_aFields(1) = "exec" Or m_aFields(1) = "locals" Or m_aFields(1) = "watch" Then
+    If InStr(" eval exec immediate locals watch ", " " & m_aFields(1) & " ") > 0 Then
         If lDepth < 0 Or lDepth >= m_oSession.FrameCount Then
             pvSendError STR_ERR_NO_CALL
             Exit Sub
@@ -1066,6 +1073,8 @@ Private Sub pvHandleValues()
         If m_oSession.State <> ucsSesStopped Then
             pvReportState
         End If
+    Case "immediate"
+        pvRunImmediate lDepth, m_aFields(3)
     Case "stack"
         pvAddFrames m_cAnswer
         pvSendLine
@@ -1110,6 +1119,59 @@ Private Sub pvHandleValues()
         pvSendLine
     End Select
 End Sub
+
+'--- a line of the Immediate pane: the answer has a value, or it is empty after a statement. ByVal, because other commands
+'--- come while the program is debugged inside
+Private Sub pvRunImmediate(ByVal lDepth As Long, ByVal sText As String)
+    Dim sNumber         As String
+    Dim lSkip           As Long
+    Dim sResult         As String
+    Dim bOk             As Boolean
+
+    sNumber = m_aFields(0)
+    m_bRuns = True
+    m_bWasInside = False
+    m_lItems = 0
+    lSkip = pvGetPrintSize(sText)
+    bOk = m_oSession.Evaluate(lDepth, Mid$(sText, lSkip + 1), sResult, IsStatement:=(lSkip = 0), MayStop:=True)
+    If lSkip > 0 And Not bOk And Not m_oSession.WasCompiled Then
+        '--- more than one value, or with ; at the end
+        lSkip = 0
+        bOk = m_oSession.Evaluate(lDepth, STR_PRINT & Mid$(sText, pvGetPrintSize(sText) + 1), sResult, IsStatement:=True, MayStop:=True)
+    End If
+    m_bRuns = False
+    m_bWaits = False
+    m_lItems = 0
+    pvFlushPrinted
+    If m_oSession.State <> ucsSesStopped Then
+        If Not m_bWasInside Then
+            pvReportState
+        End If
+    ElseIf m_bWasInside Then
+        '--- back to where it was before
+        pvReportState
+    End If
+    m_bWasInside = False
+    ReDim m_aFields(0 To 8) As String
+    m_aFields(0) = sNumber
+    If bOk Then
+        pvStartAnswer sNumber
+        m_cAnswer.Add sResult
+        m_cAnswer.Add Abs(lSkip > 0)
+        pvSendLine
+    Else
+        pvSendError sResult
+    End If
+End Sub
+
+'--- the characters up to the end of ? or Print, 0 for a statement
+Private Function pvGetPrintSize(sText As String) As Long
+    If Left$(LTrim$(sText), 1) = "?" Then
+        pvGetPrintSize = InStr(sText, "?")
+    ElseIf LCase$(LTrim$(sText)) Like "print *" Then
+        pvGetPrintSize = InStr(1, sText, "print", vbTextCompare) + 4
+    End If
+End Function
 
 Private Sub pvRemoveStop(sText As String)
     Dim lIdx            As Long
@@ -1253,6 +1315,38 @@ End Sub
 '=========================================================================
 ' Control events
 '=========================================================================
+
+'--- a procedure called by the Immediate pane has stopped. It is debugged with the same commands until it has ended
+Private Sub m_oSession_StoppedInside()
+    Dim sLine           As String
+    Dim sCommand        As String
+
+    m_bRuns = False
+    m_bWaits = False
+    pvReportState
+    Do While m_oSession.State = ucsSesStopped And Not m_oSession.IsEvaluated
+        If m_bQuit Then
+            m_oSession.EndProgram
+        ElseIf Not pvTakeLine(sLine) Then
+            m_bQuit = True
+        Else
+            sCommand = Split(sLine & vbTab & vbTab, vbTab)(1)
+            If sCommand = "start" Or sCommand = "open" Then
+                '--- for another session, after this one is not in use any more
+                If m_cQueue.Count > 0 Then
+                    m_cQueue.Add sLine, Before:=1
+                Else
+                    m_cQueue.Add sLine
+                End If
+                m_oSession.EndProgram
+            Else
+                pvHandleLine sLine
+            End If
+        End If
+    Loop
+    m_bRuns = True
+    m_bWasInside = True
+End Sub
 
 '--- while the program runs. What has to wait for it is done when it stops
 Private Sub m_oSession_Waiting()

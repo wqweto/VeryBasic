@@ -39,12 +39,14 @@ Private Declare Function SetForegroundWindow Lib "user32" (ByVal hWnd As LongPtr
 
 Private Const LNG_MAX_NOTE              As Long = 40
 Private Const STR_NO_STATEMENT          As String = "No statement on this line"
+Private Const STR_IMMEDIATE             As String = "[Immediate]"
 
 Private Type UcsCall
     Name                As String
     File                As String
     Line                As Long
 End Type
+
 
 Partial Class fMain
     '=========================================================================
@@ -64,6 +66,8 @@ Partial Class fMain
     Private m_lCall                     As Long
     Private m_lErrorNumber              As Long
     Private m_cWatches                  As Collection
+    '--- lines of the Immediate pane that wait, because the program has stopped in what they have called
+    Private m_lInside                   As Long
     '--- values at the last stop, by the path of the variable
     Private m_cOldValues                As Collection
 
@@ -86,6 +90,7 @@ Partial Class fMain
             pvRun "0", File:=m_oDoc.File, Line:=m_oDoc.Edit.Line
         Case "break"
             m_oService.Post vbNullString, "pause"
+            pvShowStatus "The program will stop at its next statement"
         Case "end", "restart"
             m_bRestart = (sName = "restart")
             pvSetState ucsSteRunning
@@ -173,6 +178,7 @@ Partial Class fMain
             oDoc.NeedsSending = True
         Next
         m_lNamesAsked = 0
+        m_lInside = 0
         m_sAsked = vbNullString
         If LenB(m_sMain) <> 0 Then
             m_oService.Post "check", "open", m_sMain
@@ -203,6 +209,8 @@ Partial Class fMain
                 Exit Sub
             End If
         End If
+        tmrImmediate.Enabled = False
+        m_lInside = pvCountInside()
         pvSetState ucsSteStopped
         m_lErrorNumber = 0
         Select Case Fields(1)
@@ -227,6 +235,17 @@ Partial Class fMain
         pvActivate
         pvShowCall 0
     End Sub
+
+    '--- the calls that are code of the Immediate pane
+    Private Function pvCountInside() As Long
+        Dim lIdx            As Long
+
+        For lIdx = 0 To m_lCalls - 1
+            If m_aCalls(lIdx).Name = STR_IMMEDIATE Then
+                pvCountInside = pvCountInside + 1
+            End If
+        Next
+    End Function
 
     '--- the window of the program is in front now
     Private Sub pvActivate()
@@ -253,6 +272,8 @@ Partial Class fMain
     Private Sub pvHandleEnd(sText As String)
         m_lCalls = 0
         m_lErrorNumber = 0
+        tmrImmediate.Enabled = False
+        m_lInside = 0
         pvSetState ucsSteEdit
         pvClearPlaces
         pvShowNotice vbNullString, False
@@ -302,7 +323,9 @@ Partial Class fMain
         m_lCall = lCall
         pvCloseTip
         pvClearPlaces
-        Set oDoc = pvOpenDocument(m_aCalls(lCall).File, Line:=m_aCalls(lCall).Line)
+        If m_aCalls(lCall).Name <> STR_IMMEDIATE Then
+            Set oDoc = pvOpenDocument(m_aCalls(lCall).File, Line:=m_aCalls(lCall).Line)
+        End If
         pvShowCalls
         pvShowValues
         If Not oDoc Is Nothing Then
@@ -316,7 +339,11 @@ Partial Class fMain
 
         grdCalls.Clear
         For lIdx = 0 To m_lCalls - 1
-            grdCalls.AddText m_aCalls(lIdx).Name, GetFileTitle(m_aCalls(lIdx).File), CStr(m_aCalls(lIdx).Line), Item:=lIdx
+            If m_aCalls(lIdx).Name = STR_IMMEDIATE Then
+                grdCalls.AddText m_aCalls(lIdx).Name, Item:=lIdx
+            Else
+                grdCalls.AddText m_aCalls(lIdx).Name, GetFileTitle(m_aCalls(lIdx).File), CStr(m_aCalls(lIdx).Line), Item:=lIdx
+            End If
         Next
         grdCalls.Row = m_lCall + 1
     End Sub
@@ -977,50 +1004,43 @@ Partial Class fMain
         edtImmediate.GoToPlace lLast, Column:=Len(edtImmediate.LineText(lLast)) + 1
     End Sub
 
-    '--- a ? or Print shows a value, anything else is a statement
+    '--- the compiler knows if it is a value or a statement. Nothing waits for the answer, because what is called can show a
+    '--- window, stop at a breakpoint or run for a long time
     Private Sub pvRunImmediate()
         Dim sText           As String
-        Dim aAnswer()       As String
-        Dim sResult         As String
 
         sText = Trim$(edtImmediate.LineText(edtImmediate.Line))
         If LenB(sText) = 0 Then
             pvAddImmediate vbCrLf
             Exit Sub
         End If
-        If m_eState <> ucsSteStopped Then
+        If m_eState <> ucsSteStopped Or tmrImmediate.Enabled Then
             pvAddImmediate "The program is not stopped" & vbCrLf
             Exit Sub
         End If
         pvSendTexts
-        If Left$(sText, 1) = "?" Or LCase$(sText) Like "print *" Then
-            aAnswer = m_oService.Ask("eval", m_lCall, Trim$(Mid$(sText, IIf(Left$(sText, 1) = "?", 2, 7))))
-            sResult = aAnswer(1) & vbCrLf
-            If aAnswer(0) <> "ok" Then
-                '--- more than one value, or with ; at the end
-                aAnswer = m_oService.Ask("exec", m_lCall, "Debug.Print " & Trim$(Mid$(sText, IIf(Left$(sText, 1) = "?", 2, 7))))
-                sResult = IIf(aAnswer(0) = "ok", vbNullString, aAnswer(1) & vbCrLf)
-            End If
-        Else
-            aAnswer = m_oService.Ask("exec", m_lCall, sText)
-            If LenB(aAnswer(1)) <> 0 Then
-                sResult = aAnswer(1) & vbCrLf
-            End If
-        End If
-        '--- what the statement itself has printed comes first
+        m_oService.Post "immediate", "immediate", m_lCall, sText
+        '--- what the statement itself prints comes on the next line
         edtImmediate.GoToPlace edtImmediate.LineCount, Column:=Len(edtImmediate.LineText(edtImmediate.LineCount)) + 1
         If LenB(edtImmediate.LineText(edtImmediate.LineCount)) <> 0 Then
             edtImmediate.ReplaceSelection vbCrLf
         End If
-        m_oService.HandleWaiting
-        If LenB(sResult) <> 0 Then
-            pvAddImmediate sResult
-        End If
-        If m_eState = ucsSteStopped Then
-            pvUpdatePlace
-        End If
+        tmrImmediate.Enabled = True
+        pvShowTools
     End Sub
 
+    Private Sub pvShowImmediate(Fields() As String)
+        If Fields(0) <> "ok" Or Fields(2) = "1" Then
+            pvAddImmediate Fields(1) & vbCrLf
+        End If
+        If m_eState = ucsSteStopped Or (m_eState = ucsSteRunning And m_lCalls > 0) Then
+            tmrImmediate.Enabled = False
+            m_lInside = pvCountInside()
+            pvSetState ucsSteStopped
+            pvUpdatePlace
+            pvShowTools
+        End If
+    End Sub
     '=========================================================================
     ' Control events
     '=========================================================================
@@ -1065,6 +1085,8 @@ Partial Class fMain
             pvShowNames Fields
         Case "parameters"
             pvShowParameters Fields
+        Case "immediate"
+            pvShowImmediate Fields
         Case "value", "describe"
             pvShowAnswer Tag, Fields
         Case "go"
@@ -1098,6 +1120,14 @@ Partial Class fMain
         Else
             pvToggleBreak Doc, Line
         End If
+    End Sub
+
+    '--- what the Immediate pane has called takes some time, so it is a program that runs
+    Private Sub tmrImmediate_Timer()
+        tmrImmediate.Enabled = False
+        pvSetState ucsSteRunning
+        pvClearPlaces
+        pvShowStatus "Running"
     End Sub
 
     Private Sub cmdNotice_Click(Index As Integer)

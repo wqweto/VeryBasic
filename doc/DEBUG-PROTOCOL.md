@@ -1,6 +1,6 @@
 # Debug protocol
 
-Version 8. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
+Version 9. The debugger (`src/Core/cDebugSession.cls`) and the host that runs the program (`src/Core/mdDebugHost.bas`) are two processes of `veb.exe`. The messages are defined in `src/Core/mdMessage.bas`.
 
 The debugger has the source text, the compiler and all names. The host knows procedures and types by number, statements by number and variables by slot, so nothing in this protocol refers to lines. The names of members and parameters are there for calls that are found while the program runs, and to show values.
 
@@ -46,12 +46,13 @@ The debugger sends one command at a time. The host answers every command except 
 | 5 | SetStatement | Statement of the current call that runs next | Stopped |
 | 6 | GetLocals | Depth of the call, 0 for the current one | Values, one for each slot |
 | 7 | GetGlobals | | Values, one for each module variable |
-| 8 | Evaluate | Depth of the call, procedure number, News, Procedure, List of slots, type | Evaluated, Ended |
+| 8 | Evaluate | Depth of the call, procedure number, News, Procedure, List of slots, type, 1 if it may stop | Evaluated, Ended, Stopped |
 | 9 | Quit | | |
 | 10 | SetWatches | News, List of (id, call, type of the variable, address as Evaluator, value as Evaluator). Replaces all earlier ones | Values, two for each watch |
 | 11 | SetIgnored | 1 to ignore every error that is handled, List of error numbers | |
 | 12 | GetVariables | Depth of the call, or -1 for the module variables | Items, one for each slot or module variable |
 | 13 | ListItems | Type, address and in place of an item, number of the first one inside it. -1 stands for the item itself | Items, at most 100 |
+| 14 | GetStop | | Stopped, with the reason 0 and the calls as they are now |
 
 ### From the host
 
@@ -151,4 +152,6 @@ The current call moves to the new version at once. Each of the others moves when
 
 ## Evaluate
 
-The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. In a class it is a method, so that `Me` and private members can be used. The result of an expression is always text. A UDT or an array has no text of its own, so for them the code returns the address of the variable and **type** is its type; otherwise it is -1. Breakpoints are ignored while it runs. The answer is **Ended** if the text ends the program.
+The debugger compiles the text as a procedure with one `ByRef` parameter for each variable of the call. The list has the slot for each parameter, so assignments change the variables themselves. In a class it is a method, so that `Me` and private members can be used. The result of an expression is always text. A UDT or an array has no text of its own, so for them the code returns the address of the variable and **type** is its type; otherwise it is -1. The answer is **Ended** if the text ends the program.
+
+Breakpoints are ignored while it runs, unless it may stop. Then a breakpoint, a pause or compile errors in a procedure that it has called give the answer **Stopped**, and the program is debugged as usual, also with other **Evaluate** commands. The list of calls has the procedures that the text has called, then the procedure number of the text itself, then the calls of the program below it. The one right below waits before the statement at its position. **Evaluated** is the answer to the **Resume** after which the text comes to its end. After it the program is where it was before, and **GetStop** gives its calls, because edits can have changed them.

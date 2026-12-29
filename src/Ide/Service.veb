@@ -319,10 +319,10 @@ Public Class Service
         frRead
     End Sub
 
-    '--- something was posted and has no answer yet
-    Public Property Get IsBusy() As Boolean
+    '--- something was posted and has no answer yet. Except is the number of those that wait for the user
+    Public Property Get IsBusy(Optional ByVal Except As Long) As Boolean
         If Not m_cPosted Is Nothing Then
-            IsBusy = (m_cPosted.Count > 0 Or m_cWaiting.Count > 0)
+            IsBusy = (m_cPosted.Count > Except Or m_cWaiting.Count > 0)
             If IsBusy And pvHasEnded() Then
                 Call PostMessage(m_hWnd, WM_APP, 0, 0)
             End If

@@ -263,6 +263,9 @@ Private m_eRunMode                  As UcsRunModeEnum
 Private m_lRunFrame                 As Long
 Private m_bRunLibrary               As Boolean
 Private m_bEvaluating               As Boolean
+'--- code from the Immediate pane stops at breakpoints too, but not in its own procedure, which has this frame
+Private m_bMayStop                  As Boolean
+Private m_lImmediateFrame           As Long
 Private m_bHasOld                   As Boolean
 Private m_lLastProcedure            As Long
 Private m_lLastPosition             As Long
@@ -807,8 +810,9 @@ Public Sub SetNextStatement(ByVal lStatement As Long)
     End With
 End Sub
 
-'--- runs a procedure whose parameters are references to the slots of a frame. ucsStpNone if it ends the program
-Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, aSlots() As Long, sResult As String) As UcsStopEnum
+'--- runs a procedure whose parameters are references to the slots of a frame. ucsStpNone if it ends the program. With
+'--- MayStop the procedures that it calls can be debugged before this returns
+Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, aSlots() As Long, sResult As String, Optional ByVal MayStop As Boolean) As UcsStopEnum
     Dim lPos            As Long
     Dim lBase           As LongPtr
     Dim lTop            As LongPtr
@@ -820,9 +824,15 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     Dim bAddress        As Boolean
     Dim uErr            As UcsErrorState
     Dim bErrorStop      As Boolean
+    Dim bEvaluating     As Boolean
+    Dim bMayStop        As Boolean
+    Dim lImmediate      As Long
 
     uErr = g_uErr
     bErrorStop = m_bErrorStop
+    bEvaluating = m_bEvaluating
+    bMayStop = m_bMayStop
+    lImmediate = m_lImmediateFrame
     lPos = m_lPos
     lBase = m_lBase
     lTop = m_lTop
@@ -852,9 +862,14 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
     m_eError = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
     m_bInStatement = False
     m_bEvaluating = True
+    m_bMayStop = MayStop
+    m_lImmediateFrame = m_lFrame
     EvaluateInFrame = ucsStpError
     If m_eError = ucsErrNone Then
         EvaluateInFrame = ResumeVm(ucsRunFree)
+        Do While MayStop And EvaluateInFrame > ucsStpError And m_lFrame > m_lImmediateFrame
+            EvaluateInFrame = ResumeVm(WaitForDebugger(EvaluateInFrame))
+        Loop
         If m_lFrame > m_lFloor Then
             pvUnwind m_lFloor
             If EvaluateInFrame = ucsStpEnded Then
@@ -865,7 +880,9 @@ Public Function EvaluateInFrame(ByVal lDepth As Long, ByVal lProcedure As Long, 
             g_uMem.Strings(m_lTop) = vbNullString
         End If
     End If
-    m_bEvaluating = False
+    m_bEvaluating = bEvaluating
+    m_bMayStop = bMayStop
+    m_lImmediateFrame = lImmediate
     m_lFloor = lFloor
     m_bInStatement = True
     m_lPos = lPos
@@ -2016,9 +2033,11 @@ Private Function pvCheckStatement(lPos As Long, lBase As LongPtr, lTop As LongPt
     End If
     If m_aCode(lPos) = ucsOpcBroken Then
         pvCheckStatement = ucsStpBroken
-    ElseIf g_uMem.Bytes(m_lFlags * 4 + ucsPfgPause) <> 0 And (Not bHidden Or m_bEvaluating) Then
+    ElseIf g_uMem.Bytes(m_lFlags * 4 + ucsPfgPause) <> 0 And (Not bHidden Or (m_bEvaluating And Not m_bMayStop)) Then
         pvCheckStatement = ucsStpPause
-    ElseIf Not m_bEvaluating And pvCheckStatement = ucsStpNone Then
+    ElseIf m_bEvaluating And (Not m_bMayStop Or m_lFrame = m_lImmediateFrame) Then
+        '--- it only runs to its end
+    ElseIf pvCheckStatement = ucsStpNone Then
         If m_aCode(lPos) = ucsOpcBreak Then
             m_lPos = lPos
             m_lBase = lBase
@@ -2300,7 +2319,7 @@ Private Function pvRun() As UcsStopEnum
             If Not m_bDebugging Then
                 eStop = ucsStpEnded
                 Exit Do
-            ElseIf m_bEvaluating Or m_lStopPosition = lPos Then
+            ElseIf (m_bEvaluating And Not m_bMayStop) Or m_lStopPosition = lPos Then
                 m_lStopPosition = 0
                 lPos = lPos + 1
             Else

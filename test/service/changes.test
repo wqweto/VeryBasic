@@ -24,6 +24,7 @@ self: no
 20	complete		0	8	?Main: S
 21	complete		5	3	?a
 22	go	0
+221	wait
 23	quit
 --- output
 1	ok	1	error	changes.veb	15	29	'lWrong' is not declared

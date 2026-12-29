@@ -1,0 +1,28 @@
+'--- breakpoints in code that the Immediate pane calls while the program is stopped
+Private m_lCount        As Long
+
+Sub AddStep(ByVal lStep As Long)
+    m_lCount = m_lCount + lStep
+End Sub
+
+Function AddUp(ByVal lStep As Long) As Long
+    Dim lOld            As Long
+
+    lOld = m_lCount
+    AddStep lStep
+    AddUp = lOld + m_lCount
+End Function
+
+Sub CountForever()
+    '--- in one line, so it is known where it stops
+
+    Do : m_lCount = m_lCount + 1 : Loop
+End Sub
+
+Sub Main()
+    Dim lMain           As Long
+
+    lMain = 7
+    m_lCount = 1
+    Debug.Print lMain; m_lCount
+End Sub

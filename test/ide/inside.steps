@@ -1,0 +1,97 @@
+> open inside.veb
+> goto 5
+> key F9
+> goto 26
+> key F9
+> key F5
+> show place
+  inside.veb, Ln 26, Col 1
+> do immediate
+> type ?AddUp(lMain)
+> key Enter
+> show place
+  inside.veb, Ln 5, Col 1
+> show status
+  Breakpoint
+> show calls
+  *  AddStep | inside.veb | 5
+     AddUp | inside.veb | 12
+     [Immediate]
+     Main | inside.veb | 26
+> show locals
+     lStep | 7 | Long
+> pick calls 3
+> show locals
+     lMain | 7 | Long
+> pick calls 1
+> do immediate
+> type ?lStep; m_lCount
+> key Enter
+> type AddStep 100
+> key Enter
+> show calls
+  *  AddStep | inside.veb | 5
+     [Immediate]
+     AddStep | inside.veb | 5
+     AddUp | inside.veb | 12
+     [Immediate]
+     Main | inside.veb | 26
+> key F5
+> show calls
+  *  AddStep | inside.veb | 5
+     AddUp | inside.veb | 12
+     [Immediate]
+     Main | inside.veb | 26
+> show immediate
+  ?AddUp(lMain)
+  ?lStep; m_lCount
+   7  0 
+  AddStep 100
+  
+> key Shift+F8
+> show place
+  inside.veb, Ln 6, Col 1
+> key Ctrl+Shift+F8
+> show place
+  inside.veb, Ln 13, Col 1
+> line 13     AddUp = lOld + m_lCount + 1000
+> goto 12
+> key F5
+> show place
+  inside.veb, Ln 26, Col 1
+> show calls
+  *  Main | inside.veb | 26
+> show immediate
+  ?AddUp(lMain)
+  ?lStep; m_lCount
+   7  0 
+  AddStep 100
+  1107
+  
+> show globals
+     m_lCount | 107 | Long
+> do immediate
+> type CountForever
+> start show status
+> key Enter
+> sleep 1
+> show title
+  inside.veb - VeryBasic [running]
+> do break
+> show status
+  Break
+> show place
+  inside.veb, Ln 19, Col 1
+> show calls
+  *  CountForever | inside.veb | 19
+     [Immediate]
+     Main | inside.veb | 26
+> show immediate
+  ?AddUp(lMain)
+  ?lStep; m_lCount
+   7  0 
+  AddStep 100
+  1107
+  CountForever
+  
+  asks: Save the changes in inside.veb?

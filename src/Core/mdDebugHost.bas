@@ -185,6 +185,10 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         pvAnswerVariables uMessage
     Case ucsMsgListItems
         pvAnswerItems uMessage
+    Case ucsMsgGetStop
+        '--- after code that was debugged in the meantime, with edits
+        UpdateCurrentFrame
+        pvAnswerStop uMessage, ucsStpNone
     Case ucsMsgEvaluate
         ReleaseHeldItems
         pvEvaluate uMessage
@@ -469,7 +473,7 @@ Private Sub pvEvaluate(uMessage As UcsMessage)
     pvReadMap uMessage, aSlots, 0
     LoadProcedure lProcedure, uProcedure
     eType = ReadLong(uMessage)
-    eStop = EvaluateInFrame(lDepth, lProcedure, aSlots, sResult)
+    eStop = EvaluateInFrame(lDepth, lProcedure, aSlots, sResult, MayStop:=(ReadLong(uMessage) <> 0))
     If eStop = ucsStpEnded And eType <> ucsTypNone Then
         lpValue = sResult
         sResult = FormatMemory(eType, lpValue)

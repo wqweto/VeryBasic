@@ -1,0 +1,134 @@
+args: serve inside.veb
+self: no
+--- input
+1	check
+2	start		inline
+3	breaks	inside.veb	3	5	0			14	0			21	0		
+4	go	0
+5	wait
+6	immediate	0	?AddUp(lMain)
+7	locals	0
+8	locals	2
+9	immediate	0	?lStep; m_lCount
+10	immediate	0	AddStep 100
+11	stack
+12	go	0
+13	wait
+14	watch	2	lMain
+15	complete		2	5	?lMa
+16	go	2
+17	wait
+18	go	3
+19	wait
+20	eval	0	AddUp(1)
+21	go	0
+22	wait
+23	stack
+24	immediate	0	?nothing
+25	immediate	0	?1 \ 0
+26	immediate	0	?""
+27	immediate	0	Finish
+28	next	inside.veb	15
+29	go	0
+30	wait
+31	stack
+32	start		inline
+33	breaks	inside.veb	3	5	0			14	0			21	0		
+34	go	0
+35	wait
+36	immediate	0	Finish
+37	go	0
+38	wait
+39	immediate	0	AddStep 1
+40	start		inline
+41	breaks	inside.veb	3	5	0			14	0			21	0		
+42	go	0
+43	wait
+44	stack
+45	immediate	0	AddStep 1
+46	end
+47	stack
+48	start		inline
+49	breaks	inside.veb	3	5	0			14	0			21	0		
+50	go	0
+51	wait
+52	immediate	0	AddStep 1
+53	quit
+--- output
+1	ok	0
+2	ok
+0	stopped	step	0		0	1	Main	inside.veb	18	0
+3	ok	0
+4	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+0	stopped	breakpoint	0		0	4	AddStep	inside.veb	5	AddUp	inside.veb	9	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+7	ok	1	1	lStep	Long	0	0
+8	ok	1	1	lMain	Long	0	0
+0	printed	 0  0 \r\n
+9	ok		0
+0	stopped	breakpoint	0		0	6	AddStep	inside.veb	5	[Immediate]	inside.veb	0	AddStep	inside.veb	5	AddUp	inside.veb	9	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+11	ok	6	AddStep	inside.veb	5	[Immediate]	inside.veb	0	AddStep	inside.veb	5	AddUp	inside.veb	9	[Immediate]	inside.veb	0	Main	inside.veb	21
+12	ok
+0	running
+0	stopped	breakpoint	0		0	4	AddStep	inside.veb	5	AddUp	inside.veb	9	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+10	ok		0
+14	ok	1	1	lMain	Long	0	0
+15	ok	2	414	procedure	Abs	keyword	AddressOf	procedure	AddStep	procedure	AddUp	keyword	And	module	App	procedure	AppActivate	procedure	Array	keyword	As	procedure	Asc	procedure	AscB	procedure	AscW	procedure	Atn	procedure	Beep	keyword	Boolean	keyword	ByRef	keyword	Byte	keyword	ByVal	keyword	Call	procedure	CallByName	keyword	Case	procedure	CBool	procedure	CByte	procedure	CCur	procedure	CDate	procedure	CDbl	procedure	CDec	procedure	ChDir	procedure	ChDrive	procedure	Choose	procedure	Chr	procedure	ChrB	procedure	ChrW	procedure	CInt	keyword	Class	procedure	CLng	procedure	CLngPtr	procedure	Command	module	Console	keyword	Const	procedure	Cos	procedure	CreateObject	procedure	CSng	procedure	CStr	procedure	CurDir	keyword	Currency	procedure	CVar	procedure	CVDate	procedure	CVErr	keyword	Date	procedure	DateAdd	procedure	DateDiff	procedure	DatePart	procedure	DateSerial	procedure	DateValue	procedure	Day	procedure	DDB	module	Debug	keyword	Declare	procedure	DeleteSetting	keyword	Dim	procedure	Dir	keyword	Do	procedure	DoEvents	keyword	Double	keyword	Each	keyword	Else	keyword	ElseIf	constant	Empty	keyword	End	keyword	Enum	procedure	Environ	procedure	EOF	keyword	Eqv	procedure	Erl	module	Err	module	ErrObject	procedure	Error	keyword	Event	keyword	Exit	procedure	Exp	keyword	False	procedure	FileAttr	procedure	FileCopy	procedure	FileDateTime	procedure	FileLen	procedure	Filter	procedure	Finish	procedure	Fix	keyword	For	procedure	Format	procedure	FormatCurrency	procedure	FormatDateTime	procedure	FormatNumber	procedure	FormatPercent	procedure	FreeFile	keyword	Friend	keyword	Function	procedure	FV	procedure	GetAttr	procedure	GetObject	procedure	GetSetting	keyword	GoTo	procedure	Hex	procedure	Hour	keyword	If	procedure	IIf	keyword	Imp	keyword	Implements	keyword	Import	keyword	In	procedure	Input	procedure	InputB	procedure	InputBox	module	inside	procedure	InStr	procedure	InStrB	procedure	InStrRev	procedure	Int	keyword	Integer	procedure	IPmt	keyword	Is	procedure	IsArray	procedure	IsDate	procedure	IsEmpty	procedure	IsError	procedure	IsMissing	procedure	IsNull	procedure	IsNumeric	procedure	IsObject	procedure	Join	procedure	Kill	procedure	LBound	procedure	LCase	procedure	Left	procedure	LeftB	procedure	Len	procedure	LenB	keyword	Let	keyword	Like	variable	lMain	procedure	LoadPicture	procedure	LoadResData	procedure	LoadResPicture	procedure	LoadResString	procedure	Loc	procedure	LOF	procedure	Log	keyword	Long	keyword	LongPtr	keyword	Loop	procedure	LTrim	variable	m_lCount	procedure	Main	keyword	Me	procedure	Mid	procedure	MidB	procedure	Minute	procedure	MkDir	keyword	Mod	procedure	Month	procedure	MonthName	procedure	MsgBox	keyword	New	keyword	Next	keyword	Not	keyword	Nothing	procedure	Now	procedure	NPer	constant	Null	keyword	Object	procedure	ObjPtr	procedure	Oct	keyword	On	keyword	Option	keyword	Optional	keyword	Or	keyword	ParamArray	procedure	Pmt	procedure	PPmt	keyword	Preserve	keyword	Private	keyword	Property	keyword	Public	procedure	PV	procedure	QBColor	keyword	RaiseEvent	procedure	Randomize	procedure	Rate	keyword	ReDim	procedure	Replace	procedure	Reset	keyword	Resume	procedure	RGB	procedure	Right	procedure	RightB	procedure	RmDir	procedure	Rnd	procedure	Round	procedure	RTrim	procedure	SavePicture	procedure	SaveSetting	procedure	Second	procedure	Seek	keyword	Select	procedure	SendKeys	keyword	Set	procedure	SetAttr	procedure	Sgn	procedure	Shell	procedure	Sin	keyword	Single	procedure	SLN	procedure	Space	procedure	Split	procedure	Sqr	keyword	Static	keyword	Step	procedure	Str	procedure	StrComp	procedure	StrConv	keyword	String	procedure	StrPtr	procedure	StrReverse	keyword	Sub	procedure	Switch	procedure	SYD	procedure	Tan	keyword	Then	procedure	Time	procedure	Timer	procedure	TimeSerial	procedure	TimeValue	keyword	To	procedure	Trim	keyword	True	keyword	Type	procedure	TypeName	keyword	TypeOf	procedure	UBound	procedure	UCase	keyword	Until	procedure	Val	keyword	Variant	procedure	VarPtr	procedure	VarType	constant	vbAbort	constant	vbAbortRetryIgnore	constant	vbAlias	constant	vbApplicationModal	constant	vbArchive	constant	vbArray	constant	vbBack	constant	vbBinaryCompare	constant	vbBlack	constant	vbBlue	constant	vbBoolean	constant	vbByte	constant	vbCalGreg	constant	vbCalHijri	constant	vbCancel	constant	vbCr	constant	vbCritical	constant	vbCrLf	constant	vbCurrency	constant	vbCyan	constant	vbDatabaseCompare	constant	vbDataObject	constant	vbDate	constant	vbDecimal	constant	vbDefaultButton1	constant	vbDefaultButton2	constant	vbDefaultButton3	constant	vbDefaultButton4	constant	vbDirectory	constant	vbDouble	constant	vbEmpty	constant	vbError	constant	vbExclamation	constant	vbFalse	constant	vbFirstFourDays	constant	vbFirstFullWeek	constant	vbFirstJan1	constant	vbFormFeed	constant	vbFriday	constant	vbFromUnicode	constant	vbGeneralDate	constant	vbGet	constant	vbGreen	constant	vbHidden	constant	vbHide	constant	vbHiragana	constant	vbIgnore	constant	vbIMEAlphaDbl	constant	vbIMEAlphaSng	constant	vbIMEDisable	constant	vbIMEHiragana	constant	vbIMEKatakanaDbl	constant	vbIMEKatakanaSng	constant	vbIMEModeAlpha	constant	vbIMEModeAlphaFull	constant	vbIMEModeDisable	constant	vbIMEModeHangul	constant	vbIMEModeHangulFull	constant	vbIMEModeHiragana	constant	vbIMEModeKatakana	constant	vbIMEModeKatakanaHalf	constant	vbIMEModeNoControl	constant	vbIMEModeOff	constant	vbIMEModeOn	constant	vbIMENoOp	constant	vbIMEOff	constant	vbIMEOn	constant	vbInformation	constant	vbInteger	constant	vbKatakana	constant	vbLet	constant	vbLf	constant	vbLogAuto	constant	vbLogEventTypeError	constant	vbLogEventTypeInformation	constant	vbLogEventTypeWarning	constant	vbLogOff	constant	vbLogOverwrite	constant	vbLogThreadID	constant	vbLogToFile	constant	vbLogToNT	constant	vbLong	constant	vbLongDate	constant	vbLongTime	constant	vbLowerCase	constant	vbLPColor	constant	vbLPCustom	constant	vbLPDefault	constant	vbLPLarge	constant	vbLPLargeShell	constant	vbLPMonochrome	constant	vbLPSmall	constant	vbLPSmallShell	constant	vbLPVGAColor	constant	vbMagenta	constant	vbMaximizedFocus	constant	vbMethod	constant	vbMinimizedFocus	constant	vbMinimizedNoFocus	constant	vbMonday	constant	vbMsgBoxHelpButton	constant	vbMsgBoxRight	constant	vbMsgBoxRtlReading	constant	vbMsgBoxSetForeground	constant	vbNarrow	constant	vbNewLine	constant	vbNo	constant	vbNormal	constant	vbNormalFocus	constant	vbNormalNoFocus	constant	vbNull	constant	vbNullChar	constant	vbNullString	constant	vbObject	constant	vbObjectError	constant	vbOK	constant	vbOKCancel	constant	vbOKOnly	constant	vbProperCase	constant	vbQuestion	constant	vbReadOnly	constant	vbRed	constant	vbResBitmap	constant	vbResCursor	constant	vbResIcon	constant	vbRetry	constant	vbRetryCancel	constant	vbSaturday	constant	vbSet	constant	vbShortDate	constant	vbShortTime	constant	vbSingle	constant	vbSModeAutomation	constant	vbSModeStandalone	constant	vbString	constant	vbSunday	constant	vbSystem	constant	vbSystemModal	constant	vbTab	constant	vbTextCompare	constant	vbThursday	constant	vbTrue	constant	vbTuesday	constant	vbUnicode	constant	vbUpperCase	constant	vbUseCompareOption	constant	vbUseDefault	constant	vbUserDefinedType	constant	vbUseSystem	constant	vbUseSystemDayOfWeek	constant	vbVariant	constant	vbVerticalTab	constant	vbVolume	constant	vbWednesday	constant	vbWhite	constant	vbWide	constant	vbYellow	constant	vbYes	constant	vbYesNo	constant	vbYesNoCancel	procedure	Weekday	procedure	WeekdayName	keyword	Wend	keyword	While	keyword	With	keyword	WithEvents	keyword	Xor	procedure	Year
+16	ok
+0	running
+0	stopped	step	0		0	4	AddStep	inside.veb	6	AddUp	inside.veb	9	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+18	ok
+0	running
+0	stopped	step	0		0	3	AddUp	inside.veb	10	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+20	ok	101
+21	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+6	ok	101	1
+23	ok	1	Main	inside.veb	21
+24	error	Type mismatch, 'Variant' expected
+25	error	Division by zero
+26	ok		1
+0	stopped	breakpoint	0		0	3	Finish	inside.veb	14	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+28	ok
+0	stopped	step	0		0	3	Finish	inside.veb	15	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+29	ok
+0	running
+0	ended	0
+27	error	The program has ended
+31	error	The program is not stopped
+32	ok
+0	stopped	step	0		0	1	Main	inside.veb	18	0
+33	ok	0
+34	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+0	stopped	breakpoint	0		0	3	Finish	inside.veb	14	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+37	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+36	error	Division by zero
+0	stopped	breakpoint	0		0	3	AddStep	inside.veb	5	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+39	error	The program has ended
+40	ok
+0	stopped	step	0		0	1	Main	inside.veb	18	0
+41	ok	0
+42	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+44	ok	1	Main	inside.veb	21
+0	stopped	breakpoint	0		0	3	AddStep	inside.veb	5	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+46	ok
+0	ended	1
+45	error	The program has ended
+47	error	The program is not stopped
+48	ok
+0	stopped	step	0		0	1	Main	inside.veb	18	0
+49	ok	0
+50	ok
+0	running
+0	stopped	breakpoint	0		0	1	Main	inside.veb	21	0
+0	stopped	breakpoint	0		0	3	AddStep	inside.veb	5	[Immediate]	inside.veb	0	Main	inside.veb	21	0
+53	ok
+52	error	The program has ended

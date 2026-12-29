@@ -1,0 +1,23 @@
+' Code of the Immediate pane that stops at breakpoints
+Private m_lCount        As Long
+
+Sub AddStep(ByVal lStep As Long)
+    m_lCount = m_lCount + lStep
+End Sub
+
+Function AddUp(ByVal lStep As Long) As Long
+    AddStep lStep
+    AddUp = m_lCount
+End Function
+
+Sub Finish()
+    m_lCount = 1 \ m_lCount
+    End
+End Sub
+
+Sub Main()
+    Dim lMain           As Long
+
+    lMain = 7
+    Debug.Print lMain; m_lCount
+End Sub

@@ -40,6 +40,8 @@ End Enum
 
 '--- comes often while the program runs, so that the windows of the debugger can go on
 Public Event Waiting()
+'--- code of Evaluate with MayStop has stopped. Until the event returns it can be debugged as usual, see IsEvaluated
+Public Event StoppedInside()
 
 '=========================================================================
 ' API
@@ -125,6 +127,7 @@ Private Const LNG_MAPPING_SIZE          As Long = 4096
 Private Const LNG_PATH_SIZE             As Long = 1024
 Private Const LNG_MAX_SPINS             As Long = 100
 Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+Private Const STR_IMMEDIATE             As String = "[Immediate]"
 
 '--- one compiled form of a procedure. Lines says where its statements are in the current text, negative with
 '--- the line before it for a deleted one. TextLines says where they were in UcsRoutineType.Text
@@ -278,7 +281,14 @@ Private m_bIgnoreAll                As Boolean
 Private m_aIgnored()                As Long
 Private m_lIgnored                  As Long
 Private m_bHasHandler               As Boolean
-Private m_lEvaluateIndex            As Long
+'--- the numbers for the code of Evaluate. One that has stopped inside keeps its number while others run
+Private m_aEvaluateIndex()          As Long
+Private m_lLevels                   As Long
+Private m_lLevel                    As Long
+Private m_eAnswer                   As UcsMessageEnum
+Private m_uAnswer                   As UcsMessage
+Private m_bEvaluated                As Boolean
+Private m_bWasCompiled              As Boolean
 '--- keeps the program that was compiled last, so that an expression does not need all of it again. The numbers of what
 '--- expressions add to it are mapped too
 Private m_oCompiler                 As cCompiler
@@ -392,15 +402,32 @@ Property Get FrameCount() As Long
 End Property
 
 Property Get FrameName(ByVal lDepth As Long) As String
-    FrameName = m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).Name
+    FrameName = STR_IMMEDIATE
+    If Not pvIsImmediate(lDepth) Then
+        FrameName = m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).Name
+    End If
 End Property
 
+'--- for code of the Immediate pane that of the call whose variables it uses
 Property Get FrameFile(ByVal lDepth As Long) As Long
-    FrameFile = m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).File
+    FrameFile = m_aRoutines(m_aVersions(m_aFrames(pvSkipImmediate(lDepth)).Version).Routine).File
+End Property
+
+'--- True in StoppedInside, when the code of Evaluate has come to its end
+Property Get IsEvaluated() As Boolean
+    IsEvaluated = m_bEvaluated
+End Property
+
+'--- False if the last Evaluate did not run, because of an error in its text
+Property Get WasCompiled() As Boolean
+    WasCompiled = m_bWasCompiled
 End Property
 
 '--- 0 if the line is no longer in the text
 Property Get FrameLine(ByVal lDepth As Long) As Long
+    If pvIsImmediate(lDepth) Then
+        Exit Property
+    End If
     With m_aVersions(m_aFrames(lDepth).Version)
         If Not m_aRoutines(.Routine).IsDeleted Then
             FrameLine = .Lines(FindStatement(.Procedure, m_aFrames(lDepth).Position))
@@ -413,6 +440,9 @@ End Property
 
 '--- a function of a type library has no text
 Property Get FrameHasText(ByVal lDepth As Long) As Boolean
+    If pvIsImmediate(lDepth) Then
+        Exit Property
+    End If
     With m_aVersions(m_aFrames(lDepth).Version)
         FrameHasText = m_aRoutines(.Routine).IsDeleted
         If Not FrameHasText Then
@@ -579,7 +609,10 @@ Public Sub ContinueProgram(ByVal eMode As UcsRunModeEnum, Optional ByVal UntilLi
     pvSetPauseFlag False
     StartMessage uMessage, ucsMsgResume
     AddLong uMessage, eMode
-    pvSendCommand uMessage, Timeout:=Timeout
+    If pvSendCommand(uMessage, Timeout:=Timeout) And m_eAnswer = ucsMsgEvaluated Then
+        m_uAnswer = uMessage
+        m_bEvaluated = True
+    End If
     If UntilLine <> 0 And m_eState = ucsSesStopped Then
         pvSendBreakpoints
     End If
@@ -695,7 +728,7 @@ Public Function AddWatch(ByVal lDepth As Long, sText As String, Result As String
     m_lLastId = m_lLastId + 1
     uWatch.Id = m_lLastId
     uWatch.Text = sText
-    uWatch.Call = m_lFrameTotal - lDepth
+    uWatch.Call = m_lFrameTotal - pvSkipImmediate(lDepth)
     pvCompileWatch uWatch
     If uWatch.IsCompiled Then
         m_lWatches = m_lWatches + 1
@@ -913,6 +946,7 @@ Public Function GetLocals(ByVal lDepth As Long) As Collection
     Dim sValue          As String
 
     Set GetLocals = New Collection
+    lDepth = pvSkipImmediate(lDepth)
     StartMessage uMessage, ucsMsgGetLocals
     AddLong uMessage, lDepth
     If Not pvSendCommand(uMessage) Then
@@ -971,7 +1005,7 @@ Friend Sub frGetVariables(ByVal lDepth As Long, uList As UcsInspectList)
     Dim lCount          As Long
 
     StartMessage uMessage, ucsMsgGetVariables
-    AddLong uMessage, lDepth
+    AddLong uMessage, pvSkipImmediate(lDepth)
     pvReceiveItems uMessage, uList
     For lIdx = 1 To uList.Count
         If LenB(uList.Items(lIdx).Name) <> 0 Then
@@ -1094,6 +1128,7 @@ Friend Sub frAskStatement(ByVal eQuery As UcsQueryEnum, ByVal lDepth As Long, sT
     Dim uEvaluator      As UcsEvaluatorType
     Dim sError          As String
 
+    lDepth = pvSkipImmediate(lDepth)
     '--- compiling the program would end the query
     pvKeepProgram
     StartQuery eQuery, m_aFiles(m_aRoutines(m_aVersions(m_aFrames(lDepth).Version).Routine).File).Name, 2, lColumn
@@ -1107,6 +1142,7 @@ Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As U
     Dim sResult         As String
     Dim sError          As String
 
+    lDepth = pvSkipImmediate(lDepth)
     If pvCompileEvaluator(m_aFrames(lDepth).Version, "VarPtr(" & sText & ")", uEvaluator, sError) And uEvaluator.DataType <> ucsTypNone Then
         If pvRunEvaluator(lDepth, uEvaluator, ucsTypNone, sResult) Then
             uItem.DataType = uEvaluator.DataType
@@ -1116,11 +1152,14 @@ Friend Function frFindVariable(ByVal lDepth As Long, sText As String, uItem As U
     End If
 End Function
 
-'--- an expression or a statement, with the variables of a frame. On failure the result is the error
-Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean) As Boolean
+'--- an expression or a statement, with the variables of a frame. On failure the result is the error. With MayStop the
+'--- procedures that it calls can stop, see StoppedInside
+Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String, Optional ByVal IsStatement As Boolean, Optional ByVal MayStop As Boolean) As Boolean
     Dim uEvaluator      As UcsEvaluatorType
     Dim sError          As String
 
+    m_bWasCompiled = False
+    lDepth = pvSkipImmediate(lDepth)
     If Not pvCompileEvaluator(m_aFrames(lDepth).Version, sText, uEvaluator, Result, IsStatement:=IsStatement) Then
         '--- a UDT or an array has no text of its own, but its variable can be shown
         If Not IsStatement Then
@@ -1132,26 +1171,68 @@ Public Function Evaluate(ByVal lDepth As Long, sText As String, Result As String
     Else
         uEvaluator.DataType = ucsTypNone
     End If
-    Evaluate = pvRunEvaluator(lDepth, uEvaluator, uEvaluator.DataType, Result)
+    Evaluate = pvRunEvaluator(lDepth, uEvaluator, uEvaluator.DataType, Result, MayStop:=MayStop)
+    m_bWasCompiled = True
+End Function
+
+'--- True for the code of the Immediate pane between the calls that it has made and the program below it
+Private Function pvIsImmediate(ByVal lDepth As Long) As Boolean
+    pvIsImmediate = (m_aVersions(m_aFrames(lDepth).Version).Routine = 0)
+End Function
+
+'--- such code has no variables of its own, only those of the call below it
+Private Function pvSkipImmediate(ByVal lDepth As Long) As Long
+    pvSkipImmediate = lDepth
+    Do While pvSkipImmediate >= 0 And pvSkipImmediate < m_lFrames - 1
+        If Not pvIsImmediate(pvSkipImmediate) Then
+            Exit Do
+        End If
+        pvSkipImmediate = pvSkipImmediate + 1
+    Loop
 End Function
 
 '--- with a type the result of the code is the address of a variable, and the text its value
-Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluatorType, ByVal eType As UcsDataTypeEnum, sResult As String) As Boolean
+Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluatorType, ByVal eType As UcsDataTypeEnum, sResult As String, Optional ByVal MayStop As Boolean) As Boolean
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
+    Dim eReason         As UcsStopEnum
+    Dim eError          As UcsErrorEnum
+    Dim sErrorText      As String
+    Dim bHasHandler     As Boolean
+    Dim bInside         As Boolean
 
-    If m_lEvaluateIndex = 0 Then
-        m_lEvaluateIndex = pvAddVersion()
+    If m_lLevel >= m_lLevels Then
+        m_lLevels = m_lLevel + 1
+        ReDim Preserve m_aEvaluateIndex(0 To m_lLevel) As Long
     End If
+    If m_aEvaluateIndex(m_lLevel) = 0 Then
+        m_aEvaluateIndex(m_lLevel) = pvAddVersion()
+    End If
+    eReason = m_eReason
+    eError = m_eError
+    sErrorText = m_sErrorText
+    bHasHandler = m_bHasHandler
     StartMessage uMessage, ucsMsgEvaluate
     AddLong uMessage, lDepth
-    AddLong uMessage, m_lEvaluateIndex
+    AddLong uMessage, m_aEvaluateIndex(m_lLevel)
     pvAddTypes uMessage
     AddProcedure uMessage, uEvaluator.Procedure
     pvAddMap uMessage, uEvaluator.Slots, 0, uEvaluator.Procedure.ParamCount
     AddLong uMessage, eType
+    AddLong uMessage, Abs(MayStop)
     pvSetPauseFlag False
-    If Not pvSendCommand(uMessage) Then
+    bInside = pvSendCommand(uMessage)
+    If bInside And m_eState = ucsSesStopped And m_eAnswer = ucsMsgStopped Then
+        pvDebugInside uMessage
+        bInside = (m_eState = ucsSesStopped)
+        If bInside Then
+            m_eReason = eReason
+            m_eError = eError
+            m_sErrorText = sErrorText
+            m_bHasHandler = bHasHandler
+        End If
+    End If
+    If Not bInside Then
         sResult = "The program has ended"
         Exit Function
     ElseIf m_eState = ucsSesEnded Then
@@ -1173,6 +1254,27 @@ Private Function pvRunEvaluator(ByVal lDepth As Long, uEvaluator As UcsEvaluator
         sResult = "Interrupted"
     End Select
 End Function
+
+'--- a procedure that Evaluate has called has stopped. Returns when all of the code has run, with the answer to Evaluate
+Private Sub pvDebugInside(uAnswer As UcsMessage)
+    Dim uMessage        As UcsMessage
+
+    m_lLevel = m_lLevel + 1
+    m_bEvaluated = False
+    RaiseEvent StoppedInside
+    Do While m_eState = ucsSesStopped And Not m_bEvaluated
+        '--- nobody debugs it
+        ContinueProgram ucsRunFree
+    Loop
+    m_bEvaluated = False
+    m_lLevel = m_lLevel - 1
+    uAnswer = m_uAnswer
+    If m_eState = ucsSesStopped Then
+        '--- the calls of the program below it, which can have been edited
+        StartMessage uMessage, ucsMsgGetStop
+        pvSendCommand uMessage
+    End If
+End Sub
 
 '--- brings a new text into the program. Errors are in frGetDiagnostics, the program keeps running without them
 Public Sub ApplyText(sText As String, Optional ByVal File As Long = 1)
@@ -1351,7 +1453,8 @@ Private Function pvSendCommand(uMessage As UcsMessage, Optional ByVal Timeout As
     End If
     m_eState = ucsSesStopped
     pvSendCommand = True
-    Select Case ReadLong(uMessage)
+    m_eAnswer = ReadLong(uMessage)
+    Select Case m_eAnswer
     Case ucsMsgStopped
         pvReadStop uMessage
     Case ucsMsgEnded
@@ -1406,6 +1509,12 @@ Private Sub pvReadStop(uMessage As UcsMessage)
     For lIdx = 0 To m_lFrames - 1
         m_aFrames(lIdx).Version = ReadLong(uMessage)
         m_aFrames(lIdx).Position = ReadLong(uMessage)
+        If lIdx > 0 Then
+            If pvIsImmediate(lIdx - 1) Then
+                '--- it has not called this code, it waits before its next statement
+                m_aFrames(lIdx).Position = m_aFrames(lIdx).Position + 1
+            End If
+        End If
     Next
     pvReadChanges uMessage
     lLost = ReadLong(uMessage)

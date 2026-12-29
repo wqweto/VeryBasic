@@ -65,6 +65,7 @@
 - breakpoint conditions, watches and ignored errors in the VM - `src/Core/mdBreaks.bas`; stops before error handlers - `mdVm.pvStopsAtError`
 - debug agent in the process of the program - `src/Core/mdDebugHost.bas`; how a running call moves to new code - `mdVm.pvMigrateFrame`
 - fields and elements of variables for the debugger - `src/Core/mdInspect.bas`, `ListItems`
+- breakpoints in what the Immediate pane calls - `mdVm.EvaluateInFrame` with `MayStop`, `cDebugSession.pvDebugInside`, event `StoppedInside`, `cService.pvRunImmediate`, in the IDE `fMainDebug.pvRunImmediate`
 - edits of a paused program that compile and replace only the changed procedures - `cDebugSession.pvUpdateProcedures`, `cCompiler.frCompileChanges`; a start without compiling again - `frUseCompiler`, `cService.pvStartProgram`
 - names, declarations and errors after a change without compiling the whole program - `cCompiler.frAskChanged`, `frCheckChanges`, `pvCompileAgain`, the procedures that differ - `mdLineMap.AddChanges`; when it is not enough - `cService.pvAskChanged`, `pvIsQuiet`; names in the Immediate pane - `cService.pvHandleStatement`
 - compiler and debugger for the IDE, `veb serve` - `src/Cli/cService.cls`, described in `doc/SERVICE-PROTOCOL.md`, tests in `test/service`

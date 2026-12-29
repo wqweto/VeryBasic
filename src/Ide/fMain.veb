@@ -172,7 +172,7 @@ Class fMain
 
     '--- WhileRunning is for steps that do not wait for the program
     Public Property Get IsBusy(Optional ByVal WhileRunning As Boolean) As Boolean
-        IsBusy = (tmrText.Enabled Or m_eState = ucsSteStarting Or ((m_oService.IsBusy Or m_eState = ucsSteRunning) And Not WhileRunning))
+        IsBusy = (tmrText.Enabled Or m_eState = ucsSteStarting Or ((m_oService.IsBusy(Except:=m_lInside) Or m_eState = ucsSteRunning) And Not WhileRunning))
     End Property
 
     '=========================================================================
@@ -297,7 +297,7 @@ Class fMain
         Case "restart", "end"
             IsReady = (m_eState <> ucsSteEdit)
         Case "break"
-            IsReady = (m_eState = ucsSteRunning)
+            IsReady = (m_eState = ucsSteRunning Or tmrImmediate.Enabled)
         Case "out", "next", "shownext", "stopat", "quickwatch"
             IsReady = (m_eState = ucsSteStopped)
         Case "saveall"
