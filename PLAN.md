@@ -892,6 +892,35 @@ What needs care:
 
 If depending on C compilers becomes a burden, VeryBasic can generate machine code itself, with simple optimizations. The bytecode would not change, and the C output would serve as the reference. Not decided.
 
+### Possible later: tasks and channels
+
+Procedures that run at the same time and pass values to each other, as in Go. Postponed: it makes some programs more comfortable to write, such as a form that stays alive during long work, but opens no new kind of program, and imported VB6 code gains nothing. The price is work in the compiler, the VM, the runtime, the debugger and the tests. It is worth another look when a real program needs it that a `Timer` or a second process does not serve well.
+
+```vb
+Private WithEvents m_chFound As Channel(Of String)
+
+Private Sub cmdFind_Click()
+    Set m_chFound = New Channel(Of String)
+    Call New FindFiles(txtFolder.Text, m_chFound)
+End Sub
+
+Private Sub m_chFound_Arrived(ByVal Value As String)
+    lstFound.AddItem Value
+End Sub
+```
+
+The design so far:
+
+- **Tasks.** `Call New Proc(...)` starts a thread, `Set oTask = Call New Proc(...)` also gives its `Wait`, `Result` and `Cancel`. An error in the task is raised by `Wait`. A task is never killed.
+- **No shared memory.** Each task has its own module variables, as each thread of an `Apartment` DLL has now. So there are no locks, and reference counts stay as they are. Programs without tasks pay nothing.
+- **Channels.** `Channel(Of Type)`, also `Channel(Of Variant)`, with the syntax of twinBASIC but without generics. `Send`, `Receive`, `Close`, `For Each` until it is closed, and a `Size` after which the sender waits. After `Close` the values left are still received, and `Send` is an error.
+- **`Select Channel`** waits for several channels, with `Case chLines.Receive(sLine)`, `Case chOut.Send(sNext)`, `Case chLines.Closed`, `Case After 500` and `Case Else`.
+- **Events.** `Arrived` and `Closed` of a channel and `Done` and `Failed` of a task come through the message loop, so a form never waits.
+- **What can be sent.** Values, arrays and UDTs are copied. Objects are not shared. Later `Move` can hand over an array or an object of a class of the program that nothing else holds, and the sender is left with `Nothing`. Forms, controls and outside COM objects stay on their thread.
+- **VM.** Tasks take turns on its one thread, with the same results but no more speed. Only native programs run them on several processors.
+
+The IDE does not need this to stop waiting for `veb serve`. There it helps to measure which questions take over 50 ms, to ask the frequent ones without waiting for the answer, and to end a check of the program as soon as newer text arrives.
+
 ## 10. Testing
 
 - **VB6 as the reference.** Tests that are also valid VB6 are compiled and run with VB6 once, and the output is stored with the test. New syntax has hand-written expected output.
