@@ -112,7 +112,7 @@ What is new:
 - any number of classes in a file, and `WithEvents` in modules and for arrays
 - classes in several files with `Partial Class`
 - files joined with `Import` instead of a project file, and settings such as title and version in `Attribute App.*`
-- initial values, `Dim lCount As Long = 5`, and local variables that take their type from one, `Dim nCount = 5`
+- initial values, `Dim lCount As Long = 5`, and variables that take their type from one, `Dim nCount = 5`, in procedures and outside of them
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks, and callbacks to a method of an object, `AddressOf Me.WndProc`
@@ -126,7 +126,7 @@ What is new:
 
 What is different:
 
-- Every variable has to be declared, with a type or, for a local one, with an initial value.
+- Every variable has to be declared, with a type or, unless it is a field, with an initial value.
 - `Declare` passes Unicode strings. `Declare Ansi` does what VB6 does, and `Option Declare Ansi` sets it for a whole file.
 
 What is missing:

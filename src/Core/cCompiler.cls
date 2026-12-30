@@ -1491,6 +1491,10 @@ Private Sub pvCompileProgram()
     Else
         lMain = pvFindStart()
     End If
+    For lUnit = 2 To g_lUnits
+        pvInferTypes lUnit
+    Next
+    pvInferTypes 1
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvCompileItems g_aUnits(lUnit).Root, lMain
@@ -2763,6 +2767,65 @@ Private Sub pvEvaluateConstants(ByVal lParent As Long)
     Loop
 End Sub
 
+'--- module variables that take their type from the initial value, in the order in which they get it. After an error nothing is
+'--- left to assign
+Private Sub pvInferTypes(ByVal lUnit As Long)
+    Dim lNode           As Long
+    Dim lTarget         As Long
+    Dim lSymbol         As Long
+    Dim lErrors         As Long
+    Dim eType           As UcsDataTypeEnum
+
+    g_lUnit = lUnit
+    lNode = g_uTree.Nodes(g_uTree.Nodes(g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild).FirstChild).FirstChild
+    Do While lNode <> 0
+        If pvIsInitialValue(lNode) Then
+            lTarget = g_uTree.Nodes(lNode).FirstChild
+            lSymbol = FindDeclared(g_uTree.Nodes(lTarget).NameId, lUnit, ucsTypNone)
+            If pvNeedsType(lSymbol) Then
+                lErrors = g_uDiags.Count
+                eType = pvInferType(g_uTree.Nodes(lTarget).NextNode, g_aSymbols(lSymbol).Node)
+                If eType <> ucsTypNone Then
+                    g_aSymbols(lSymbol).DataType = eType
+                    g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType = eType
+                    g_uOutput.Globals(g_aSymbols(lSymbol).Index).DataType = eType
+                    g_uTree.Nodes(lNode).DataType = eType
+                Else
+                    If g_uDiags.Count = lErrors Then
+                        '--- it uses a variable that gets its type later
+                        ReportError ucsErrMissingType, g_aSymbols(lSymbol).Node, Param:=GetNodeName(lTarget)
+                    End If
+                    g_uTree.Nodes(lNode).Kind = ucsNodAttribute
+                End If
+            End If
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+    g_lUnit = 1
+End Sub
+
+Private Function pvNeedsType(ByVal lSymbol As Long) As Boolean
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymGlobal And g_aSymbols(lSymbol).DataType = ucsTypNone Then
+            With g_uTree.Nodes(g_aSymbols(lSymbol).Node)
+                pvNeedsType = (.TypeNode = 0 And (.Flags And (ucsFlgArray Or ucsFlgWithEvents)) = 0)
+            End With
+        End If
+    End If
+End Function
+
+'--- the type that a value gives to its variable. Nothing and Variants give none
+Private Function pvInferType(ByVal lExpr As Long, ByVal lVariable As Long) As UcsDataTypeEnum
+    pvInferType = ucsTypNone
+    If BindExpression(lExpr) Then
+        pvInferType = GetValueType(lExpr)
+        If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or pvInferType = ucsTypVar Then
+            ReportError ucsErrMissingType, lVariable, Param:=GetNodeName(lVariable)
+            pvInferType = ucsTypNone
+        End If
+    End If
+End Function
+
 '--- the program starts in Main, or in the code outside procedures. The initial values of module variables come
 '--- before both. Returns the node of Main if the start code has to call it
 Private Function pvFindStart() As Long
@@ -3416,12 +3479,9 @@ Private Sub pvCompileVariable(ByVal lNode As Long)
                 lTarget = lExpr
             End If
         End If
-    ElseIf BindExpression(lExpr) Then
-        eType = GetValueType(lExpr)
-        If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or eType = ucsTypVar Then
-            ReportError ucsErrMissingType, lNode, Param:=GetNodeName(lNode)
-            eType = ucsTypNone
-        Else
+    Else
+        eType = pvInferType(lExpr, lNode)
+        If eType <> ucsTypNone Then
             lTarget = lExpr
         End If
         g_uTree.Nodes(lNode).DataType = eType
@@ -3633,9 +3693,19 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     eFlags = g_uTree.Nodes(lNode).Flags
     If (eFlags And (ucsFlgLeft Or ucsFlgRight)) <> 0 Then
         pvCompileAlign lNode, lTarget, lExpr
+    ElseIf pvIsInitialValue(lNode) And g_uTree.Nodes(lNode).DataType <> ucsTypNone Then
+        pvStoreInferred lTarget, lExpr
     Else
         pvAssignValue lTarget, lExpr, eFlags
     End If
+End Sub
+
+'--- the variable has taken its type from this value, which has its names already
+Private Sub pvStoreInferred(ByVal lTarget As Long, ByVal lExpr As Long)
+    If BindExpression(lTarget) Then
+        EmitAssign lTarget, lExpr, ucsMbrLet
+    End If
+    ClearTemps
 End Sub
 
 Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFlags As UcsNodeFlagEnum)

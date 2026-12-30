@@ -1,6 +1,8 @@
 args: run inferred.veb
 vb6: no
 --- output
+Long String Double Item Item
+101 title 101 50.5 module new
 Integer String Double Item Item
 Boolean Currency Long Integer
 firstabc52.5True1.5

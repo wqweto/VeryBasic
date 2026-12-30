@@ -2,9 +2,14 @@ args: check inferred-errors.veb
 vb6: no
 exit: 1
 --- error
-inferred-errors.veb(2,15): error 1012: Type of 'm_lModule' is missing, add As
-inferred-errors.veb(5,9): error 1012: Type of 'vFirst' is missing, add As
-inferred-errors.veb(6,9): error 1012: Type of 'oNothing' is missing, add As
-inferred-errors.veb(7,9): error 1012: Type of 'aItems' is missing, add As
-inferred-errors.veb(8,17): error 1010: 'lSelf' is not declared
-inferred-errors.veb(9,20): error 1010: 'Missing' is not declared
+inferred-errors.veb(2,5): error 1012: Type of 'm_lSelf' is missing, add As
+inferred-errors.veb(3,9): error 1012: Type of 'm_lEarly' is missing, add As
+inferred-errors.veb(5,9): error 1012: Type of 'm_oNothing' is missing, add As
+inferred-errors.veb(7,9): error 1012: Type of 'm_vCopy' is missing, add As
+inferred-errors.veb(8,26): error 1013: Unknown type 'Unknown'
+inferred-errors.veb(9,20): error 1012: Type of 'm_aItems' is missing, add As
+inferred-errors.veb(12,9): error 1012: Type of 'vFirst' is missing, add As
+inferred-errors.veb(13,9): error 1012: Type of 'oNothing' is missing, add As
+inferred-errors.veb(14,9): error 1012: Type of 'aItems' is missing, add As
+inferred-errors.veb(15,17): error 1010: 'lSelf' is not declared
+inferred-errors.veb(16,20): error 1010: 'Missing' is not declared

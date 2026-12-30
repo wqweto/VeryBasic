@@ -1,4 +1,4 @@
-' Local variables with a type taken from their first value
+' Variables with a type taken from their first value
 Option Explicit
 
 Enum ColorKind
@@ -13,12 +13,20 @@ Class Item
     Public Name As String
 End Class
 
+Private m_lStart = 100& + 1
+Private m_sTitle = "title " & m_lStart, m_dblHalf = m_lStart / 2
+Public g_oItem = MakeItem("module")
+Dim oModule = New Item
+
 Function MakeItem(ByVal sName As String) As Item
     Set MakeItem = New Item
     MakeItem.Name = sName
 End Function
 
 Sub Main()
+    Console.WriteLine TypeName(m_lStart) & " " & TypeName(m_sTitle) & " " & TypeName(m_dblHalf) & " " & TypeName(g_oItem) & " " & TypeName(oModule)
+    oModule.Name = "new"
+    Console.WriteLine m_lStart & " " & m_sTitle & " " & m_dblHalf & " " & g_oItem.Name & " " & oModule.Name
     Dim lCount = 5
     Dim sText = "abc" & lCount
     Dim dblHalf = lCount / 2

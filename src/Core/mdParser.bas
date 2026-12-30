@@ -210,7 +210,7 @@ Private Sub pvParseVariables(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagE
             Exit Do
         End If
         pvAddChild lParent, lNode
-        If Not pvIsToken(ucsTokEqual) Or bModule Then
+        If Not pvIsToken(ucsTokEqual) Or (bModule And (m_uTree.Nodes(lNode).Flags And (ucsFlgArray Or ucsFlgWithEvents)) <> 0) Then
             pvCheckHasType lNode
         End If
         If pvIsToken(ucsTokEqual) And m_uTree.Nodes(lParent).Kind <> ucsNodClass And (m_uTree.Nodes(lNode).Flags And ucsFlgStatic) = 0 Then
@@ -219,6 +219,7 @@ Private Sub pvParseVariables(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagE
                 '--- the start code assigns the initial values of module variables
                 lAssign = pvAddNode(ucsNodAssign, m_uTree.Nodes(lNode).Token)
                 m_uTree.Nodes(lAssign).Flags = ucsFlgPrivate
+                m_uTree.Nodes(lAssign).DataType = ucsTypNone
                 lTarget = pvAddNode(ucsNodName, m_uTree.Nodes(lNode).Token)
                 m_uTree.Nodes(lTarget).NameId = m_uTree.Nodes(lNode).NameId
                 pvAddChild lAssign, lTarget

@@ -1,5 +1,12 @@
 Option Explicit
-Dim m_lModule = 5
+Dim m_lSelf = m_lSelf + 1
+Private m_lEarly = m_lLate
+Private m_lLate = 5
+Private m_oNothing = Nothing
+Private m_vValue As Variant
+Private m_vCopy = m_vValue
+Private m_oUnknown = New Unknown
+Private m_aItems() = m_lLate
 Sub Main()
     Dim vValue As Variant
     Dim vFirst = vValue

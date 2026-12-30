@@ -166,7 +166,7 @@ What is new compared to a `.bas` file:
 
 ### 4.3 Types
 
-- **Always declared.** `Option Explicit` is always on. A missing `As` is an error for variables, parameters, return values and fields, unless a local variable has an initial value.
+- **Always declared.** `Option Explicit` is always on. A missing `As` is an error for variables, parameters, return values and fields, unless a variable has an initial value. Module variables get their types in the order in which they get their values, so one can only use those before it.
 - **Variant is a choice.** `Variant` and `Object` work as in VB6 but have to be written out. An initial value of type `Variant` does not infer a type.
 - **Literals are as in VB6.** `Dim n = 5` is an `Integer`, `Dim l = 5&` is a `Long`, and `32767 + 1` overflows.
 - **Available types:** `Boolean`, `Byte`, `Integer`, `Long`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, `String`, `String * N`, `Object`, `Variant`, enums, UDTs, classes, arrays with any lower bound.
