@@ -370,9 +370,12 @@ Private Sub pvFindProjects(uProject As UcsProjectType)
     End If
     For Each vElem In uProject.Sources
         If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+            sText = LCase$(sText)
             For lMember = 1 To m_lMembers
-                If InStr(1, sText, " " & m_aMembers(lMember).Name & ".", vbTextCompare) <> 0 And StrComp(m_aMembers(lMember).Name, uProject.Name, vbTextCompare) <> 0 Then
-                    pvUseMember uProject, lMember
+                If StrComp(m_aMembers(lMember).Name, uProject.Name, vbTextCompare) <> 0 Then
+                    If InStr(sText, " " & LCase$(m_aMembers(lMember).Name) & ".") <> 0 Then
+                        pvUseMember uProject, lMember
+                    End If
                 End If
             Next
         End If
@@ -402,8 +405,9 @@ Private Function pvCreatesByName(uProject As UcsProjectType) As Boolean
 
     For Each vElem In uProject.Texts
         If ReadSourceFile(CStr(vElem), sText) Then
-            For Each vWord In Split(STR_CREATE_WORDS, " ")
-                If InStr(1, sText, vWord, vbTextCompare) <> 0 Then
+            sText = LCase$(sText)
+            For Each vWord In Split(LCase$(STR_CREATE_WORDS), " ")
+                If InStr(sText, vWord) <> 0 Then
                     pvCreatesByName = True
                     Exit Function
                 End If

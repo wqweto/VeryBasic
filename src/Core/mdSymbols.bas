@@ -68,6 +68,7 @@ Public Type UcsSymbolType
     State               As UcsStateEnum
     Value               As Variant
     NextSame            As Long
+    NextHash            As Long
 End Type
 
 '--- a source file. IsShared is set when it is imported without a prefix, IsPrefix when all files can use its name, IsProject
@@ -84,6 +85,7 @@ Public Type UcsUnitType
     IsRuntime           As Boolean
     IsProject           As Boolean
     Project             As Long
+    PathId              As Long
     BaseIndex           As Long
     IsTextCompare       As Boolean
     IsAnsi              As Boolean
@@ -97,6 +99,8 @@ End Type
 Private Const LNG_MAX_BASES             As Long = 5
 Private Const LNG_ADDRESS32             As Long = 4
 Private Const LNG_RANK                  As Long = &H10000
+Private Const LNG_HASH_MASK             As Long = &H1FFFF
+Private Const LNG_HASH_FACTOR           As Long = 37
 '--- names
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
 Public Const STR_RUNTIME_ENUMS          As String = " applicationstartconstants colorconstants loadpicturecolorconstants loadpicturesizeconstants loadresconstants logeventtypeconstants logmodeconstants varianttypeconstants vbappwinstyle vbcalendar vbcalltype vbcomparemethod vbdatetimeformat vbdayofweek vbfileattribute vbfirstweekofyear vbmsgboxresult vbmsgboxstyle vbstrconv vbtristate vbvartype "
@@ -123,6 +127,8 @@ Public g_bModuleScope               As Boolean
 Public g_bFailed                    As Boolean
 '--- names
 Private m_aModuleNames()            As Long
+Private m_aHash()                   As Long
+Private m_aExternals()              As Long
 Private m_aTypeNames()              As Long
 Private m_aLocalNames()             As Long
 Private m_aLinked()                 As Long
@@ -208,6 +214,7 @@ Public Sub InitSymbols()
     g_lUnits = 0
     g_lProjects = 0
     ReDim m_aViews(0 To 0, 0 To 0) As UcsViewEnum
+    ReDim m_aExternals(1 To 1024) As Long
     ReDim g_aSymbols(1 To 1024) As UcsSymbolType
     g_lSymbols = 0
     g_lUnit = 0
@@ -226,6 +233,8 @@ Public Sub TerminateSymbols()
     g_uOutput = uProgram
     Erase g_aSymbols
     Erase m_aModuleNames
+    Erase m_aHash
+    Erase m_aExternals
     Erase m_aTypeNames
     Erase m_aLocalNames
     Erase m_aTypeData
@@ -386,15 +395,30 @@ Public Function AddSymbol(ByVal eKind As UcsSymbolEnum, ByVal lName As Long, ByV
     AddSymbol = g_lSymbols
 End Function
 
-'--- makes the symbol visible by its name
+'--- makes the symbol visible by its name: one table has the names of files and classes, another one the names outside classes
 Public Sub LinkSymbol(ByVal lSymbol As Long)
     Dim lName           As Long
+    Dim lPlace          As Long
 
     lName = g_aSymbols(lSymbol).NameId
-    pvGrowNames m_aModuleNames, lName
-    g_aSymbols(lSymbol).NextSame = m_aModuleNames(lName)
-    m_aModuleNames(lName) = lSymbol
+    If g_aSymbols(lSymbol).Owner = ucsTypNone Then
+        pvGrowNames m_aModuleNames, lName
+        g_aSymbols(lSymbol).NextSame = m_aModuleNames(lName)
+        m_aModuleNames(lName) = lSymbol
+    End If
+    lPlace = pvGetPlace(lName, g_aSymbols(lSymbol).Unit, g_aSymbols(lSymbol).Owner)
+    g_aSymbols(lSymbol).NextHash = m_aHash(lPlace)
+    m_aHash(lPlace) = lSymbol
 End Sub
+
+'--- the unit counts only for a name outside classes
+Private Function pvGetPlace(ByVal lName As Long, ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum) As Long
+    If eClass = ucsTypNone Then
+        pvGetPlace = (lName + LNG_HASH_FACTOR * (lUnit + 2)) And LNG_HASH_MASK
+    Else
+        pvGetPlace = (lName + LNG_HASH_FACTOR * eClass) And LNG_HASH_MASK
+    End If
+End Function
 
 Private Sub pvGrowNames(aNames() As Long, ByVal lName As Long)
     If lName > UBound(aNames) Then
@@ -404,6 +428,7 @@ End Sub
 
 Public Sub InitNames()
     ReDim m_aModuleNames(1 To GetNameCount() + 256) As Long
+    ReDim m_aHash(0 To LNG_HASH_MASK) As Long
     ReDim m_aTypeNames(1 To GetNameCount() + 256) As Long
     ReDim m_aLocalNames(1 To GetNameCount() + 256) As Long
     ReDim m_aLinked(1 To 64) As Long
@@ -428,6 +453,7 @@ End Sub
 Public Sub RemoveLocals(ByVal lFirst As Long)
     Dim lIdx            As Long
     Dim lName           As Long
+    Dim lPlace          As Long
 
     For lIdx = 1 To m_lLinked
         m_aLocalNames(m_aLinked(lIdx)) = 0
@@ -439,6 +465,10 @@ Public Sub RemoveLocals(ByVal lFirst As Long)
         If lName > 0 And lName <= UBound(m_aModuleNames) Then
             If m_aModuleNames(lName) = lIdx Then
                 m_aModuleNames(lName) = g_aSymbols(lIdx).NextSame
+            End If
+            lPlace = pvGetPlace(lName, g_aSymbols(lIdx).Unit, g_aSymbols(lIdx).Owner)
+            If m_aHash(lPlace) = lIdx Then
+                m_aHash(lPlace) = g_aSymbols(lIdx).NextHash
             End If
         End If
     Next
@@ -456,10 +486,10 @@ End Function
 Public Function FindDeclared(ByVal lName As Long, ByVal lUnit As Long, ByVal eClass As UcsDataTypeEnum, Optional ByVal IsEvent As Boolean) As Long
     Dim lOther          As Long
 
-    If lName > 0 And lName <= UBound(m_aModuleNames) Then
-        FindDeclared = m_aModuleNames(lName)
+    If lName > 0 Then
+        FindDeclared = m_aHash(pvGetPlace(lName, lUnit, eClass))
         Do While FindDeclared <> 0
-            If g_aSymbols(FindDeclared).Owner = eClass Then
+            If g_aSymbols(FindDeclared).NameId = lName And g_aSymbols(FindDeclared).Owner = eClass Then
                 If eClass <> ucsTypNone Or g_aSymbols(FindDeclared).Unit = lUnit Then
                     If g_aSymbols(FindDeclared).IsEvent = IsEvent Then
                         Exit Do
@@ -467,11 +497,18 @@ Public Function FindDeclared(ByVal lName As Long, ByVal lUnit As Long, ByVal eCl
                     lOther = FindDeclared
                 End If
             End If
-            FindDeclared = g_aSymbols(FindDeclared).NextSame
+            FindDeclared = g_aSymbols(FindDeclared).NextHash
         Loop
         If FindDeclared = 0 Then
             FindDeclared = lOther
         End If
+    End If
+End Function
+
+'--- the last one with the name outside classes, NextSame leads to the others
+Private Function pvGetFirstSame(ByVal lName As Long) As Long
+    If lName > 0 And lName <= UBound(m_aModuleNames) Then
+        pvGetFirstSame = m_aModuleNames(lName)
     End If
 End Function
 
@@ -494,8 +531,10 @@ End Function
 '--- locals, the class, the file, the other files and at the end the built-in names. lNode is for the error
 Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     Dim lEvent          As Long
-    Dim lIdx            As Long
+    Dim lNext           As Long
     Dim lFound          As Long
+    Dim lUnit           As Long
+    Dim lLast           As Long
     Dim eView           As UcsViewEnum
     Dim lRank           As Long
     Dim lBest           As Long
@@ -522,26 +561,33 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         FindSymbol = FindDeclared(lName, g_lUnit, ucsTypNone)
     End If
     If FindSymbol = 0 Then
-        For lIdx = 1 To g_lUnits
-            eView = GetUnitView(lIdx)
-            If eView <> ucsVewNone And lIdx <> g_lUnit And (g_aUnits(g_lUnit).IsRuntime Or Not g_aUnits(lIdx).IsRuntime) Then
-                lFound = FindDeclared(lName, lIdx, ucsTypNone)
-                If lFound <> 0 Then
-                    If Not g_aSymbols(lFound).IsPublic Or (eView = ucsVewTypes And g_aSymbols(lFound).EnumNode = 0) Then
-                        lFound = 0
-                    End If
+        lNext = pvGetFirstSame(lName)
+        Do While lNext <> 0
+            lFound = lNext
+            lNext = g_aSymbols(lFound).NextSame
+            lUnit = g_aSymbols(lFound).Unit
+            If lUnit <= 0 Or lUnit = g_lUnit Or lUnit = lLast Or Not g_aSymbols(lFound).IsPublic Then
+                '--- built in, a file, or not the last one of its file
+                lFound = 0
+            Else
+                eView = GetUnitView(lUnit)
+                If eView = ucsVewNone Or (eView = ucsVewTypes And g_aSymbols(lFound).EnumNode = 0) Then
+                    lFound = 0
+                ElseIf g_aUnits(lUnit).IsRuntime And Not g_aUnits(g_lUnit).IsRuntime Then
+                    lFound = 0
                 End If
-                If lFound <> 0 Then
-                    lRank = GetUnitRank(lIdx)
-                End If
-                If lFound <> 0 And FindSymbol <> 0 Then
+            End If
+            If lUnit > 0 Then
+                lLast = lUnit
+            End If
+            If lFound <> 0 Then
+                lRank = GetUnitRank(lUnit)
+                If FindSymbol <> 0 Then
                     If lRank < lBest Then
                         lFound = 0
                     ElseIf lRank > lBest Then
                         bAmbiguous = False
-                    ElseIf pvIsSameDeclare(FindSymbol, lFound) Then
-                        lFound = 0
-                    Else
+                    ElseIf Not pvIsSameDeclare(FindSymbol, lFound) Then
                         bAmbiguous = True
                     End If
                 End If
@@ -550,7 +596,7 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                     lBest = lRank
                 End If
             End If
-        Next
+        Loop
         If bAmbiguous And lNode <> 0 Then
             ReportError ucsErrAmbiguousName, lNode, Param:=GetNameText(lName)
             FindSymbol = 0
@@ -594,7 +640,7 @@ Public Function FindUnit(ByVal lName As Long) As Long
     Dim eView           As UcsViewEnum
     Dim eBest           As UcsViewEnum
 
-    lSymbol = FindDeclared(lName, -1, ucsTypNone)
+    lSymbol = pvGetFirstSame(lName)
     Do While lSymbol <> 0
         If g_aSymbols(lSymbol).Unit = -1 Then
             lUnit = g_aSymbols(lSymbol).Index
@@ -615,7 +661,7 @@ End Function
 
 '--- a name behind that of a file. Behind the name of another project it is a constant of an enum, from any of its files
 Public Function FindUnitName(ByVal lName As Long, ByVal lUnit As Long) As Long
-    Dim lIdx            As Long
+    Dim lSymbol         As Long
 
     FindUnitName = FindDeclared(lName, lUnit, ucsTypNone)
     If Not g_aUnits(lUnit).IsProject Then
@@ -626,18 +672,18 @@ Public Function FindUnitName(ByVal lName As Long, ByVal lUnit As Long) As Long
             FindUnitName = 0
         End If
     End If
-    For lIdx = 1 To g_lUnits
-        If FindUnitName <> 0 Then
-            Exit For
-        ElseIf g_aUnits(lIdx).Project = g_aUnits(lUnit).Project And lIdx <> lUnit Then
-            FindUnitName = FindDeclared(lName, lIdx, ucsTypNone)
-            If FindUnitName <> 0 Then
-                If g_aSymbols(FindUnitName).EnumNode = 0 Or Not g_aSymbols(FindUnitName).IsPublic Then
-                    FindUnitName = 0
+    If FindUnitName = 0 Then
+        '--- that of the first file is the last one here
+        lSymbol = pvGetFirstSame(lName)
+        Do While lSymbol <> 0
+            If g_aSymbols(lSymbol).Unit > 0 And g_aSymbols(lSymbol).EnumNode <> 0 And g_aSymbols(lSymbol).IsPublic Then
+                If g_aUnits(g_aSymbols(lSymbol).Unit).Project = g_aUnits(lUnit).Project Then
+                    FindUnitName = lSymbol
                 End If
             End If
-        End If
-    Next
+            lSymbol = g_aSymbols(lSymbol).NextSame
+        Loop
+    End If
 End Function
 
 '--- what the current file sees of another one without a prefix
@@ -837,17 +883,18 @@ Public Function GetFixedType(ByVal lLength As Long) As UcsDataTypeEnum
 End Function
 
 Public Function GetExternalType(sName As String) As UcsDataTypeEnum
-    Dim lIdx            As Long
+    Dim lName           As Long
     Dim lType           As Long
     Dim uType           As UcsLibraryType
 
-    For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
-        If g_uOutput.Types(lIdx).Kind = ucsKndExternal And g_uOutput.Types(lIdx).Name = sName Then
-            GetExternalType = lIdx
-            Exit Function
-        End If
-    Next
+    lName = InternName(sName)
+    pvGrowNames m_aExternals, lName
+    If m_aExternals(lName) <> 0 Then
+        GetExternalType = m_aExternals(lName)
+        Exit Function
+    End If
     GetExternalType = AddType(ucsKndExternal, sName)
+    m_aExternals(lName) = GetExternalType
     lType = FindTypeByName(sName)
     If lType <> 0 Then
         GetLibraryType lType, uType
@@ -1842,16 +1889,33 @@ End Sub
 
 '--- the default member has the attribute VB_UserMemId = 0, Value of a method symbol keeps the number
 Public Function FindDefaultMember(ByVal eType As UcsDataTypeEnum) As Long
-    Dim lIdx            As Long
+    Dim lPart           As Long
+    Dim lNode           As Long
+    Dim lSymbol         As Long
 
-    For lIdx = 1 To g_lSymbols
-        If g_aSymbols(lIdx).Owner = eType And (g_aSymbols(lIdx).Kind = ucsSymProcedure Or g_aSymbols(lIdx).Kind = ucsSymField) Then
-            If Not IsEmpty(g_aSymbols(lIdx).Value) Then
-                If g_aSymbols(lIdx).Value = 0 Then
-                    FindDefaultMember = lIdx
-                    Exit For
+    If eType >= LNG_TYPE_FIRST Then
+        lPart = m_aTypeData(eType).Node
+    End If
+    Do While lPart <> 0
+        lNode = g_uTree.Nodes(lPart).FirstChild
+        Do While lNode <> 0
+            lSymbol = 0
+            Select Case g_uTree.Nodes(lNode).Kind
+            Case ucsNodProcedure, ucsNodDeclare, ucsNodVariable
+                lSymbol = g_uTree.Nodes(lNode).Symbol
+            End Select
+            If lSymbol > 0 Then
+                If g_aSymbols(lSymbol).Owner = eType And (g_aSymbols(lSymbol).Kind = ucsSymProcedure Or g_aSymbols(lSymbol).Kind = ucsSymField) Then
+                    If Not IsEmpty(g_aSymbols(lSymbol).Value) Then
+                        If g_aSymbols(lSymbol).Value = 0 Then
+                            FindDefaultMember = lSymbol
+                            Exit Function
+                        End If
+                    End If
                 End If
             End If
-        End If
-    Next
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+        lPart = g_uTree.Nodes(lPart).Index
+    Loop
 End Function

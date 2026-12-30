@@ -43,6 +43,7 @@ Private m_aDelayed()                As UcsDelayedType
 Private m_lDelayed                  As Long
 Private m_aTemps()                  As Long
 Private m_lTemps                    As Long
+Private m_lReceiver                 As Long
 
 Private Type UcsFixupType
     Position            As Long
@@ -1681,9 +1682,13 @@ End Sub
 Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
     Dim lCallee         As Long
     Dim lArg            As Long
+    Dim bKeep           As Boolean
+    Dim lSlot           As Long
     Dim lDelayed        As Long
     Dim lValue          As Long
 
+    '--- an object that the result is a part of has to live until the end of the statement, as the recordset of rs.Clone!ID.Value
+    bKeep = (m_lReceiver = lNode Or GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj)
     lCallee = g_uTree.Nodes(lNode).FirstChild
     lArg = g_uTree.Nodes(lCallee).NextNode
     If g_uTree.Nodes(lNode).Access = ucsAccLate Then
@@ -1692,11 +1697,20 @@ Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
     If HasAddress(lCallee) And GetSlot(g_uTree.Nodes(lCallee).DataType) <> ucsTypRec Then
         EmitAddress lCallee
         Emit ucsOpcRefToVar, g_uTree.Nodes(lCallee).DataType
-    ElseIf g_uTree.Nodes(lCallee).Access = ucsAccLateIndex Then
+    ElseIf g_uTree.Nodes(lCallee).Access = ucsAccLateIndex And GetSlot(g_uTree.Nodes(lCallee).DataType) <> ucsTypObj Then
+        m_lReceiver = lCallee
         pvEmitVariantRef lCallee
     Else
+        m_lReceiver = lCallee
         EmitExpression lCallee, ucsTypVar
+        If bKeep Then
+            lSlot = pvAddTemp(ucsTypVar)
+            Emit ucsOpcStoreLocalBool + ucsTypVar, lSlot, -1
+            Emit ucsOpcPushLocalRef, lSlot, 1
+            Emit ucsOpcRefToVar, ucsTypVar
+        End If
     End If
+    m_lReceiver = 0
     lDelayed = m_lDelayed
     Do While lArg <> 0
         lValue = lArg

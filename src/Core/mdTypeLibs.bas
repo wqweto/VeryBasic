@@ -143,6 +143,8 @@ Private m_aLibraries()              As UcsTypeLibraryType
 Private m_lLibraries                As Long
 Private m_aTypes()                  As UcsLibraryType
 Private m_lTypes                    As Long
+Private m_aTypeNames()              As Long
+Private m_lNamed                    As Long
 Private m_aSeen()                   As UcsSeenLibraryType
 Private m_lSeen                     As Long
 '--- members of one type
@@ -184,6 +186,7 @@ Public Sub InitTypeLibs()
     If m_lTypes = 0 Then
         '--- without a library too, so its members are none
         m_lTypes = 1
+        ReDim m_aTypeNames(1 To 1024) As Long
         ReDim m_aTypes(1 To 32) As UcsLibraryType
         m_aTypes(1).Name = STR_IUNKNOWN
         m_aTypes(1).DataType = ucsTypObj
@@ -442,14 +445,25 @@ End Function
 
 '--- the type with the full name, as it is in the table of types of the program
 Public Function FindTypeByName(sName As String) As Long
+    Dim lName           As Long
     Dim lIdx            As Long
 
-    For lIdx = 1 To m_lTypes
-        If m_aTypes(lIdx).Name = sName Then
-            FindTypeByName = lIdx
-            Exit Function
+    lName = InternName(sName)
+    If lName > UBound(m_aTypeNames) Then
+        ReDim Preserve m_aTypeNames(1 To 2 * lName) As Long
+    End If
+    '--- types are only added
+    For m_lNamed = m_lNamed + 1 To m_lTypes
+        lIdx = InternName(m_aTypes(m_lNamed).Name)
+        If lIdx > UBound(m_aTypeNames) Then
+            ReDim Preserve m_aTypeNames(1 To 2 * lIdx) As Long
+        End If
+        If m_aTypeNames(lIdx) = 0 Then
+            m_aTypeNames(lIdx) = m_lNamed
         End If
     Next
+    m_lNamed = m_lTypes
+    FindTypeByName = m_aTypeNames(lName)
 End Function
 
 '--- True if a library has objects whose members are visible without the name of the object

@@ -1315,6 +1315,7 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
     g_aUnits(lUnit).NameId = InternName(pvGetUnitName(sFile))
     g_aUnits(lUnit).IsShared = (lUnit = 1)
     g_aUnits(lUnit).IsLibrary = IsLibraryFile(sFile)
+    g_aUnits(lUnit).PathId = InternName(GetFullPath(sFile))
     g_aUnits(lUnit).IsProject = IsProject
     g_aUnits(lUnit).Project = Project
     lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
@@ -1440,6 +1441,7 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     Dim lIdx            As Long
     Dim sText           As String
     Dim bProject        As Boolean
+    Dim lPath           As Long
 
     If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
         If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode), IIf(g_aUnits(lUnit).IsLibrary, -1, g_aUnits(lUnit).Project)) Then
@@ -1452,8 +1454,9 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
         sFile = sFile & STR_FILE_EXTENSION
     End If
     bProject = (g_uTree.Nodes(lNode).Flags And ucsFlgProject) <> 0 And Not IsLibraryFile(sFile)
+    lPath = InternName(GetFullPath(sFile))
     For lIdx = 1 To g_lUnits
-        If StrComp(GetFullPath(g_aUnits(lIdx).FileName), GetFullPath(sFile), vbTextCompare) = 0 Then
+        If g_aUnits(lIdx).PathId = lPath Then
             Exit For
         End If
     Next

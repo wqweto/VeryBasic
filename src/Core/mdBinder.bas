@@ -692,6 +692,15 @@ Private Function pvGetDigitText(ByVal lArg As Long) As String
     End If
 End Function
 
+'--- the value of a hexadecimal digit
+Private Function pvGetDigit(ByVal lChar As Long) As Long
+    If lChar <= ucsChr9 Then
+        pvGetDigit = lChar - ucsChr0
+    Else
+        pvGetDigit = (lChar And &HDF&) - ucsChrUpperA + 10
+    End If
+End Function
+
 '--- each byte becomes an element of its own, for an array with elements that are not constant
 Private Sub pvSplitDigits(ByVal lNode As Long)
     Dim lArg            As Long
@@ -731,7 +740,7 @@ Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataT
     Dim lArg            As Long
     Dim vValue          As Variant
     Dim bFound          As Boolean
-    Dim sDigits         As String
+    Dim baDigits()      As Byte
     Dim lPos            As Long
 
     pvEvaluateArray = True
@@ -741,12 +750,13 @@ Private Function pvEvaluateArray(ByVal lNode As Long, ByVal eElement As UcsDataT
     Do While lArg <> 0
         bFound = False
         If pvGetDigits(lArg, eElement) > 0 Then
-            sDigits = pvGetDigitText(lArg)
-            For lPos = 1 To Len(sDigits) - 2 Step 2
-                vArray(lIdx) = CByte("&H" & Mid$(sDigits, lPos, 2))
+            '--- two bytes of the text for each digit
+            baDigits = pvGetDigitText(lArg)
+            For lPos = 0 To UBound(baDigits) - 7 Step 4
+                vArray(lIdx) = CByte(16 * pvGetDigit(baDigits(lPos)) + pvGetDigit(baDigits(lPos + 2)))
                 lIdx = lIdx + 1
             Next
-            vValue = CByte("&H" & Mid$(sDigits, lPos, 2))
+            vValue = CByte(16 * pvGetDigit(baDigits(lPos)) + pvGetDigit(baDigits(lPos + 2)))
             bFound = True
         ElseIf (g_uTree.Nodes(lArg).Flags And ucsFlgConstant) <> 0 Then
             vValue = g_uTree.Nodes(lArg).Value
@@ -1465,6 +1475,14 @@ Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eA
     Dim lValue          As Long
     Dim bNamed          As Boolean
 
+    If eAccess = ucsAccLate And lNode <> lCallee And (g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0 Then
+        '--- the key after ! is for the result
+        g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags And Not ucsFlgBang
+        If pvBindLate(lCallee, WrapNode(lCallee, ucsNodCall), eAccess, IsKnown:=IsKnown) Then
+            pvBindLate = pvBindLate(lNode, lCallee, ucsAccLateIndex)
+        End If
+        Exit Function
+    End If
     g_bHasCalls = True
     If eAccess = ucsAccLate And Not IsKnown Then
         If Not pvCheckOnlyReads(lCallee, False) Then

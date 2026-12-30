@@ -108,7 +108,7 @@ Private Const STR_KEYWORDS              As String = "AddressOf And As Boolean By
                                                     "Let Like Long LongPtr Loop Me Mod New Next Not Nothing Object On Option Optional Or ParamArray Preserve Private Property Public " & _
                                                     "RaiseEvent ReDim Resume Select Set Single Static Step String Sub Then To True Type TypeOf " & _
                                                     "Until Variant Wend While With WithEvents Xor"
-Private Const LNG_BUCKETS               As Long = 4096
+Private Const LNG_BUCKETS               As Long = 65536
 
 Private m_aNames()                  As UcsNameType
 Private m_lCount                    As Long
@@ -117,6 +117,7 @@ Private m_aBuckets()                As Long
 Private Type UcsNameType
     Text                As String
     Key                 As String
+    Hash                As Long
     NextName            As Long
 End Type
 
@@ -191,20 +192,35 @@ Private Function pvAddName(sText As String) As Long
     Dim sKey            As String
     Dim baKey()         As Byte
     Dim lIdx            As Long
+    Dim lChar           As Long
     Dim lHash           As Long
     Dim lName           As Long
 
-    sKey = LCase$(sText)
-    baKey = sKey
-    For lIdx = 0 To UBound(baKey)
-        lHash = (lHash * 31 + baKey(lIdx)) And &HFFFFFF
+    '--- most texts are written as the first one, so the small letters are needed only for the others
+    baKey = sText
+    For lIdx = 0 To UBound(baKey) Step 2
+        lChar = baKey(lIdx)
+        If baKey(lIdx + 1) <> 0 Or lChar > ucsChrDelete Then
+            lChar = 0
+        ElseIf lChar >= ucsChrUpperA And lChar <= ucsChrUpperZ Then
+            lChar = lChar + ucsChrLowerA - ucsChrUpperA
+        End If
+        lHash = (lHash * 31 + lChar) And &HFFFFFF
     Next
-    lHash = lHash And (LNG_BUCKETS - 1)
-    lName = m_aBuckets(lHash)
+    lName = m_aBuckets(lHash And (LNG_BUCKETS - 1))
     Do While lName <> 0
-        If m_aNames(lName).Key = sKey Then
-            pvAddName = lName
-            Exit Function
+        If m_aNames(lName).Hash = lHash Then
+            If m_aNames(lName).Text = sText Then
+                pvAddName = lName
+                Exit Function
+            End If
+            If LenB(sKey) = 0 Then
+                sKey = LCase$(sText)
+            End If
+            If m_aNames(lName).Key = sKey Then
+                pvAddName = lName
+                Exit Function
+            End If
         End If
         lName = m_aNames(lName).NextName
     Loop
@@ -214,9 +230,10 @@ Private Function pvAddName(sText As String) As Long
     m_lCount = m_lCount + 1
     With m_aNames(m_lCount)
         .Text = sText
-        .Key = sKey
-        .NextName = m_aBuckets(lHash)
+        .Key = LCase$(sText)
+        .Hash = lHash
+        .NextName = m_aBuckets(lHash And (LNG_BUCKETS - 1))
     End With
-    m_aBuckets(lHash) = m_lCount
+    m_aBuckets(lHash And (LNG_BUCKETS - 1)) = m_lCount
     pvAddName = m_lCount
 End Function

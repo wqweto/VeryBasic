@@ -832,19 +832,23 @@ Private Sub pvWriteScale(ByVal lControl As Long, sVariable As String)
 
     For lIdx = 1 To m_lProperties
         With m_aProperties(lIdx)
-            If .Control = lControl And LCase$(.Name) = "scalemode" Then
-                sMode = .Value
-                bUser = (Val(sMode) = 0)
-                If Not bUser Then
-                    pvAddCode 0, sVariable & ".ScaleMode = " & sMode & pvGetComment(lIdx)
+            If .Control = lControl Then
+                If LCase$(.Name) = "scalemode" Then
+                    sMode = .Value
+                    bUser = (Val(sMode) = 0)
+                    If Not bUser Then
+                        pvAddCode 0, sVariable & ".ScaleMode = " & sMode & pvGetComment(lIdx)
+                    End If
                 End If
             End If
         End With
     Next
     For lIdx = 1 To m_lProperties
         With m_aProperties(lIdx)
-            If .Control = lControl And bUser And LCase$(.Name) <> "scalemode" And InStr(STR_SCALE, " " & LCase$(.Name) & " ") <> 0 Then
-                pvAddCode 0, sVariable & "." & .Name & " = " & .Value
+            If .Control = lControl And bUser Then
+                If LCase$(.Name) <> "scalemode" And InStr(STR_SCALE, " " & LCase$(.Name) & " ") <> 0 Then
+                    pvAddCode 0, sVariable & "." & .Name & " = " & .Value
+                End If
             End If
         End With
     Next

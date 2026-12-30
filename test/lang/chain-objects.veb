@@ -1,0 +1,63 @@
+' The recordset behind a field has to live as long as the statement, also when nothing else has it
+Option Explicit
+Import Library "{2A75196C-D9EB-4129-B803-931327F72D5C}"
+
+Private Sub Fill(rs As Recordset)
+    rs.Fields.Append "ID", adInteger
+    rs.Fields.Append "Name", adVarWChar, 20
+    rs.Open
+    rs.AddNew
+    rs!ID = 5
+    rs!Name = "five"
+    rs.Update
+    rs.AddNew
+    rs!ID = 6
+    rs!Name = "six"
+    rs.Update
+End Sub
+
+Private Function GetLast(rs As Recordset) As Recordset
+    Set GetLast = rs.Clone
+    GetLast.MoveLast
+End Function
+
+Private Sub ShowField(oField As Field, sMore As String)
+    Print1 oField.Name & "=" & oField.Value & " " & sMore
+End Sub
+
+Private Sub ShowAll()
+    Dim rs As New Recordset
+    Dim oLate As Object
+    Dim lIdx As Long
+    Dim vValue As Variant
+
+    On Error GoTo EH
+    Fill rs
+    Print1 rs.Clone!ID.Value & " " & rs.Clone.Fields("Name").Value & " " & rs.Clone.Fields(0).Name
+    Print1 GetLast(rs)!ID.Value & " " & GetLast(rs)!Name & " " & GetLast(rs).Fields!ID.Type
+    ShowField rs.Clone!ID, rs.Clone!Name.Value
+    Set oLate = rs
+    Print1 oLate.Clone!ID.Value & " " & oLate.Clone.Fields("Name").Value
+    For lIdx = 1 To 3
+        If rs.Clone!ID.Value + lIdx > 6 Then
+            Print1 "over " & lIdx
+        End If
+    Next
+    vValue = rs.Clone!Name.Value
+    GetLast(rs)!ID.Value = 60
+    rs.MoveLast
+    Print1 vValue & " " & rs!ID.Value
+    With rs.Clone
+        Print1 !ID.Value & " " & .Fields!Name.ActualSize
+    End With
+    Exit Sub
+EH:
+    Print1 "error " & Err.Number & " " & Err.Description
+End Sub
+Private Sub Print1(sText As String)
+    Console.WriteLine sText
+End Sub
+
+Sub Main()
+    ShowAll
+End Sub

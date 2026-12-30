@@ -1,0 +1,11 @@
+args: run chain-objects.veb
+vb6: no
+--- output
+5 five ID
+6 six 3
+ID=5 five
+5 five
+over 2
+over 3
+five 60
+5 8
