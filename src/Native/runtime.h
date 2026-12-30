@@ -302,11 +302,16 @@ static vb_local vb_only;
 #define vb_limit LOCAL(limit)
 #define vb_thread LOCAL(thread)
 
-/* the function of a Declare. An error that is not 0 is returned with the name still unknown */
+/* the function of a Declare, whose name can be a number, #410. An error that is not 0 is returned with the name still unknown */
 static vb_i4 own_find(vb_ptr *f, const char *library, const char *name)
 {
     vb_ptr h = LoadLibraryA(library);
+    vb_i4 n = 0;
     if (h == 0) return 48;
+    if (name[0] == '#') {
+        while (*++name != 0) n = n * 10 + *name - '0';
+        name = (const char *)(vb_ptr)n;
+    }
     *f = GetProcAddress(h, name);
     return *f == 0 ? 453 : 0;
 }
@@ -2170,8 +2175,12 @@ X_TEST(iserror, t == 10)
 X_TEST(isobject, t == 9 || t == 13)
 X_TEST(ismissing, t == 10 && I4(v + 8) == (vb_i4)0x80020004)
 
+static vb_i4 own_is_collection(vb_ptr o);
+static void own_shape_collection(vb_ptr o);
+
 static vb_i4 x_objptr(vb_ptr a)
 {
+    if (own_is_collection(P(a))) own_shape_collection(P(a));
     own_release_reference(P(a));
     return 0;
 }
@@ -2250,16 +2259,23 @@ static vb_i4 own_let_side(vb_ptr a, vb_i4 right)
 static vb_i4 x_letlset(vb_ptr a) { return own_let_side(a, 0); }
 static vb_i4 x_letrset(vb_ptr a) { return own_let_side(a, 1); }
 
-/* Collection. The items are in a list, the ones with a key are also in a table by the key without its case */
+/* Collection. The items are in a list, the ones with a key are also in a table by the key without its case. Up to flag the
+   fields are where VB6 has them, because there is code that reads them for the keys, after ObjPtr */
 typedef struct vb_item {
     vb_i4 value[VB_VARIANT / 4];
-    struct vb_item *next;
-    struct vb_item *previous;
-    struct vb_item *same;
     vb_ptr key;
+    struct vb_item *previous;
+    struct vb_item *next;
+#if VB_WORD == 4
+    vb_i4 unknown;
+#endif
+    struct vb_item *parent;
+    struct vb_item *right;
+    struct vb_item *left;
+    vb_i4 flag;
+    struct vb_item *same;
     vb_ptr folded;
     vb_u4 hash;
-    vb_i4 filler[2];
 } vb_item;
 
 typedef struct vb_enum {
@@ -2270,12 +2286,20 @@ typedef struct vb_enum {
     struct vb_enum *next;
 } vb_enum;
 
+/* up to unused as in VB6. The keys are in a tree only after ObjPtr, has_tree says that it is up to date */
 typedef struct vb_list {
     void **methods;
+    void *interfaces[2];
     vb_i4 references;
     vb_i4 count;
+    vb_ptr unknown;
     vb_item *first;
     vb_item *last;
+    vb_ptr unknown2;
+    vb_item *root;
+    vb_item *end;
+    vb_ptr unused;
+    vb_i4 has_tree;
     /* the item that was found by its number, because the next one is needed mostly after it */
     vb_item *near_item;
     vb_i4 near_number;
@@ -2345,6 +2369,111 @@ static vb_i4 own_add_key(vb_list *l, vb_item *x)
     return 1;
 }
 
+/* the tree of the keys, in the order of StrComp without the case. It ends at an item that is not in the list */
+static vb_item own_tree_end;
+
+static vb_i4 own_compare_keys(vb_item *x, vb_item *y)
+{
+    return f_CompareStringW(VB_LOCALE, 0x30001, x->folded, VB_SIZE(x->folded) >> 1, y->folded, VB_SIZE(y->folded) >> 1) - 2;
+}
+
+static void own_add_leaf(vb_list *l, vb_item *x)
+{
+    vb_item **place = &l->root, *parent = l->end;
+    vb_i4 depth = 0;
+    x->left = x->right = l->end;
+    while (*place != l->end) {
+        parent = *place;
+        place = own_compare_keys(x, parent) < 0 ? &parent->left : &parent->right;
+        depth++;
+    }
+    x->parent = parent;
+    *place = x;
+    /* keys in order make a list of the tree, it is made again when it is needed */
+    if (depth > 48) l->has_tree = 0;
+}
+
+static void own_replace_leaf(vb_list *l, vb_item *x, vb_item *y)
+{
+    if (x->parent == l->end) l->root = y;
+    else if (x->parent->left == x) x->parent->left = y;
+    else x->parent->right = y;
+    if (y != l->end) y->parent = x->parent;
+}
+
+static void own_remove_leaf(vb_list *l, vb_item *x)
+{
+    vb_item *y;
+    if (x->left == l->end) {
+        own_replace_leaf(l, x, x->right);
+    } else if (x->right == l->end) {
+        own_replace_leaf(l, x, x->left);
+    } else {
+        for (y = x->right; y->left != l->end; y = y->left) { }
+        if (y->parent != x) {
+            own_replace_leaf(l, y, y->right);
+            y->right = x->right;
+            y->right->parent = y;
+        }
+        own_replace_leaf(l, x, y);
+        y->left = x->left;
+        y->left->parent = y;
+    }
+}
+
+/* n sorted items, linked through right */
+static vb_item *own_make_tree(vb_list *l, vb_item **next, vb_i4 n, vb_item *parent)
+{
+    vb_item *x, *left;
+    if (n == 0) return l->end;
+    left = own_make_tree(l, next, n / 2, l->end);
+    x = *next;
+    *next = x->right;
+    x->parent = parent;
+    x->left = left;
+    if (left != l->end) left->parent = x;
+    x->right = own_make_tree(l, next, n - n / 2 - 1, x);
+    return x;
+}
+
+/* merges sorted lists of 1, 2, 4... items */
+static void own_make_keys(vb_list *l)
+{
+    vb_item *parts[32], *x, *y, *first, **last;
+    vb_i4 i, n = 0;
+    for (i = 0; i < 32; i++) parts[i] = 0;
+    for (x = l->first; ; x = x->next) {
+        y = 0;
+        if (x != 0) {
+            if (x->folded == 0) continue;
+            y = x;
+            y->right = 0;
+            n++;
+        }
+        for (i = 0; i < 32; i++) {
+            if (parts[i] == 0) {
+                if (x == 0) continue;
+                parts[i] = y;
+                break;
+            }
+            first = 0;
+            last = &first;
+            while (parts[i] != 0 && y != 0) {
+                vb_item **from = own_compare_keys(y, parts[i]) < 0 ? &y : &parts[i];
+                *last = *from;
+                last = &(*from)->right;
+                *from = *last;
+            }
+            *last = y != 0 ? y : parts[i];
+            parts[i] = 0;
+            y = first;
+        }
+        if (x == 0) break;
+    }
+    l->root = own_make_tree(l, &y, n, l->end);
+    l->has_tree = 1;
+}
+
 /* by the key or the number in a Variant */
 static vb_i4 own_find_item(vb_list *l, vb_ptr v, vb_item **r)
 {
@@ -2408,6 +2537,7 @@ static void own_delete_item(vb_list *l, vb_item *x)
         vb_item **i = &l->table[x->hash & (l->table_size - 1)];
         while (*i != x) i = &(*i)->same;
         *i = x->same;
+        if (l->has_tree) own_remove_leaf(l, x);
     }
     if (x->previous != 0) x->previous->next = x->next; else l->first = x->next;
     if (x->next != 0) x->next->previous = x->previous; else l->last = x->previous;
@@ -2514,6 +2644,7 @@ static vb_i4 VB_CALL list_add(vb_ptr self, vb_ptr item, vb_ptr key, vb_ptr befor
         x->folded = folded;
         x->hash = own_hash(folded);
         own_add_key(l, x);
+        if (l->has_tree) own_add_leaf(l, x);
     }
     return 0;
 }
@@ -2693,6 +2824,7 @@ static vb_i4 x_new_collection(vb_ptr a)
     if (l == 0) return VB_ERR_MEMORY;
     l->methods = list_methods;
     l->references = 1;
+    l->root = l->end = &own_tree_end;
     P(a) = (vb_ptr)l;
     return 0;
 }
@@ -2706,6 +2838,12 @@ static vb_i4 x_ensure_collection(vb_ptr a)
 static vb_i4 own_is_collection(vb_ptr o)
 {
     return -(o != 0 && P(o) == (vb_ptr)list_methods);
+}
+
+/* for code that reads the keys of a Collection of VB6 */
+static void own_shape_collection(vb_ptr o)
+{
+    if (!((vb_list *)o)->has_tree) own_make_keys((vb_list *)o);
 }
 
 /* the Collection of a VB6 program that uses a DLL has the same methods in the same order */

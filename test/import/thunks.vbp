@@ -1,0 +1,9 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#stdole2.tlb#OLE Automation
+Module=mdThunks; mdThunks.bas
+Module=mdLog; mdLog.bas
+Class=cThunks; cThunks.cls
+Startup="Sub Main"
+Name="ThunkTest"
+ExeName32="thunks.exe"
+CompilationType=0

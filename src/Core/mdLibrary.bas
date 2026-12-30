@@ -599,6 +599,9 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             uResult.Address = .Pointers(lArg)
             If eBuiltin = ucsBltStrPtr Then
                 uResult.Address = .Pointers(uResult.Address \ 4)
+            ElseIf eBuiltin = ucsBltObjPtr And uResult.Address <> 0 Then
+                '--- makes the tree of the keys of a Collection
+                uResult.Address = ObjPtr(GetObjectAt(uResult.Address))
             End If
 #If Win64 = 0 Then
             uResult.Whole = uResult.Address

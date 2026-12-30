@@ -131,6 +131,7 @@ What is different:
 
 - Every variable has to be declared, with a type or, unless it is a field, with an initial value.
 - `Declare` passes Unicode strings. `Declare Ansi` does what VB6 does, and `Option Declare Ansi` sets it for a whole file.
+- The operands of an expression are calculated from left to right. VB6 does the same with most types, but with `Double`, `f() ^ g()` calls `g` first, and the order for `Is` depends on whether it compiles to native code.
 
 What is missing:
 

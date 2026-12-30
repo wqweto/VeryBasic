@@ -1,0 +1,55 @@
+' The precedence of operators, compared with VB6
+Option Explicit
+
+Private Sub P(sName As String, vValue As Variant)
+    Console.WriteLine sName & " = " & vValue
+End Sub
+
+Sub Main()
+    Dim a As Double
+    Dim b As Double
+    Dim c As Double
+    Dim i As Long
+    Dim j As Long
+    Dim k As Long
+
+    a = 2
+    b = 3
+    c = 2
+    i = 100
+    j = 7
+    k = 2
+    P "2^3^2", a ^ b ^ c
+    P "-2^2", -a ^ c
+    P "2^-1", a ^ -1
+    P "2^-1*4", a ^ -1 * 4
+    P "2^-2^2", a ^ -c ^ c
+    P "2^-c*3", a ^ -c * b
+    P "2^-c\1", a ^ -c \ 1
+    P "-7\2", -j \ k
+    P "-7 Mod 4", -j Mod 4
+    P "100\7*2", i \ j * k
+    P "100*7\3", i * j \ 3
+    P "100\7/2", i \ j / k
+    P "100/7\2", i / j \ k
+    P "100\7\2", i \ j \ k
+    P "100\7 Mod 4", i \ j Mod 4
+    P "100 Mod 7\2", i Mod j \ k
+    P "100 Mod 7*2", i Mod j * k
+    P "2*3^2", k * b ^ c
+    P "100\2^3", i \ a ^ b
+    P "2^3\3", a ^ b \ 3
+    P "2^3 Mod 3", a ^ b Mod 3
+    P "-2^2\3", -a ^ c \ 3
+    P "2*-3^2", a * -b ^ c
+    P "100\-3^2", i \ -b ^ c
+    P "100\-3*2", i \ -3 * k
+    P "5+7\2-1", 5 + j \ k - 1
+    P "1&2+3", 1 & 2 + 3
+    P "7.5\2.5", 7.5 \ 2.5
+    P "8.5\1", 8.5 \ 1
+    P "9.5 Mod 4", 9.5 Mod 4
+    P "Not 1=2", Not 1 = 2
+    P "Not 5 And 3", Not 5 And 3
+    P "1 Or 2 And 4", 1 Or 2 And 4
+End Sub

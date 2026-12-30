@@ -39,6 +39,8 @@ Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
+'--- windows, timers and hooks with methods as callbacks
+Private Const LNG_ADDRESSES             As Long = 8192
 '--- messages
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
@@ -63,6 +65,7 @@ Private m_lEdits                    As Long
 '--- group of projects
 Private m_aMembers()                As UcsMemberType
 Private m_lMembers                  As Long
+Private m_bHasCallbacks             As Boolean
 
 Private Enum UcsMemberEnum
     ucsMemFound
@@ -148,6 +151,7 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     Set uProject.Files = New Collection
     Set uProject.Texts = New Collection
     m_lMembers = 0
+    m_bHasCallbacks = False
     If LCase$(Right$(sProject, Len(STR_GROUP))) = STR_GROUP Then
         lMember = pvReadGroup(uProject, GetFullPath(sProject), sText)
         If lMember = 0 Then
@@ -615,6 +619,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     If uProject.IsLargeAddress Then
         sText = sText & "Attribute App.LargeAddressAware = True" & vbCrLf
     End If
+    If m_bHasCallbacks And Not uProject.IsImported Then
+        sText = sText & "Attribute App.MaxMethodAddresses = " & LNG_ADDRESSES & vbCrLf
+    End If
     sText = sText & vbCrLf
     For Each vElem In uProject.Libraries
         sText = sText & vElem & vbCrLf
@@ -709,6 +716,9 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(sText), uProject.Notes)
     End If
     pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
+    If ReplaceThunks(sText, sHeader) Then
+        m_bHasCallbacks = True
+    End If
     If LenB(sClass) <> 0 Then
         If Right$(sText, 2) <> vbCrLf And LenB(sText) <> 0 Then
             sText = sText & vbCrLf

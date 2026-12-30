@@ -1,0 +1,27 @@
+args: run thunks.veb
+--- output
+first 1 5 6 False
+handled 11
+first 2 5 6 False
+not handled 0
+next 33
+second 2 1 2 False
+first 2 1 2 False
+two 0
+second 2 1 2 False
+other 0
+released inside 44
+first WM_NCDESTROY
+second WM_NCDESTROY
+second ends
+gone 0
+timer set True
+first timer True
+timer set False
+first timer True
+first timer True
+first timer True
+first hook 0 1 2 False
+window True
+window False
+first ends

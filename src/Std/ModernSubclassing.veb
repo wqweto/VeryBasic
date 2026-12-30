@@ -1,0 +1,328 @@
+Attribute VB_Name = "ModernSubclassing"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' What the Modern Subclassing Thunk (MST) of many VB6 projects does, without
+' machine code made at run time. veb import puts these functions behind the
+' ones that such a project has
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- messages
+Private Const WM_NCDESTROY                  As Long = &H82
+'--- for DispCallFunc
+Private Const CC_STDCALL                    As Long = 4
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDst As LongPtr, ByVal lpSrc As LongPtr, ByVal ByteLength As LongPtr)
+Private Declare Function CallNextHookEx Lib "user32" (ByVal hHook As LongPtr, ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DefSubclassProc Lib "comctl32" Alias "#413" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
+Private Declare Function GetModuleHandle Lib "kernel32" Alias "GetModuleHandleW" (ByVal lpModuleName As LongPtr) As LongPtr
+Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
+Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
+Private Declare Function RemoveWindowSubclass Lib "comctl32" Alias "#412" (ByVal hWnd As LongPtr, ByVal pfnSubclass As LongPtr, ByVal uIdSubclass As LongPtr) As Long
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
+Private Declare Function SetWindowsHookEx Lib "user32" Alias "SetWindowsHookExW" (ByVal idHook As Long, ByVal lpfn As LongPtr, ByVal hmod As LongPtr, ByVal dwThreadId As Long) As LongPtr
+Private Declare Function SetWindowSubclass Lib "comctl32" Alias "#410" (ByVal hWnd As LongPtr, ByVal pfnSubclass As LongPtr, ByVal uIdSubclass As LongPtr, ByVal dwRefData As LongPtr) As Long
+Private Declare Function UnhookWindowsHookEx Lib "user32" (ByVal hHook As LongPtr) As Long
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- the table of methods and the count of references
+Private Const LNG_HEADER_PLACES             As Long = 2
+'--- calls through a pointer
+Private Const LNG_MAX_PARAMS                As Long = 5
+#If Win64 Then
+Private Const VT_POINTER                As Long = 20
+#Else
+Private Const VT_POINTER                As Long = 3
+#End If
+'--- windows and timers, an index in the list is the number for Windows
+Private m_aThunks()                 As UcsThunkType
+Private m_lThunks                   As Long
+
+Private Enum UcsThunkEnum
+    ucsThkFree
+    ucsThkWindow
+    ucsThkTimer
+    ucsThkHook
+    ucsThkCleanup
+End Enum
+
+'--- places after the header of the object that the machine code makes
+Private Enum UcsPlaceEnum
+    ucsPlcTimer
+    ucsPlcHook
+    ucsPlcObject
+End Enum
+
+'--- Callback is 0 when the owner has ended
+Private Type UcsThunkType
+    Kind                As UcsThunkEnum
+    Handle              As LongPtr
+    Callback            As LongPtr
+    Owner               As LongPtr
+    Serial              As Long
+End Type
+
+'=========================================================================
+' Properties
+'=========================================================================
+
+'--- 0 is the number of a timer that has not fired, 2 the address of the owner
+Public Property Get ThunkPrivateData(pThunk As IUnknown, Optional ByVal Index As Long) As LongPtr
+    Dim oThunk          As cModernThunk
+
+    If pThunk Is Nothing Then
+        Exit Property
+    ElseIf TypeOf pThunk Is cModernThunk Then
+        Set oThunk = pThunk
+        ThunkPrivateData = oThunk.frGetData(Index)
+    Else
+        CopyMemory VarPtr(ThunkPrivateData), ObjPtr(pThunk) + (LNG_HEADER_PLACES + Index) * LenB(ThunkPrivateData), LenB(ThunkPrivateData)
+    End If
+End Property
+
+Public Property Let ThunkPrivateData(pThunk As IUnknown, Optional ByVal Index As Long, ByVal lValue As LongPtr)
+    Dim oThunk          As cModernThunk
+
+    If pThunk Is Nothing Then
+        Exit Property
+    ElseIf TypeOf pThunk Is cModernThunk Then
+        Set oThunk = pThunk
+        oThunk.frSetData Index, lValue
+    Else
+        CopyMemory ObjPtr(pThunk) + (LNG_HEADER_PLACES + Index) * LenB(lValue), VarPtr(lValue), LenB(lValue)
+    End If
+End Property
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- AddressOf with a method of the result gives the callback for the functions below
+Public Function InitAddressOfMethod(pObj As Object, ByVal MethodParamCount As Long) As Object
+    Set InitAddressOfMethod = pObj
+End Function
+
+'--- the callback has the parameters of a window procedure and Handled. The window has it as long as the result exists
+Public Function InitSubclassingThunk(ByVal hWnd As LongPtr, pObj As Object, ByVal pfnCallback As LongPtr) As IUnknown
+    Dim oThunk          As cModernThunk
+
+    Set oThunk = New cModernThunk
+    If oThunk.frInit(ucsThkWindow, hWnd, ObjPtr(pObj), pfnCallback) Then
+        Set InitSubclassingThunk = oThunk
+    End If
+End Function
+
+Public Function InitHookingThunk(ByVal idHook As Long, pObj As Object, ByVal pfnCallback As LongPtr) As IUnknown
+    Dim oThunk          As cModernThunk
+
+    Set oThunk = New cModernThunk
+    If oThunk.frInit(ucsThkHook, idHook, ObjPtr(pObj), pfnCallback) Then
+        Set InitHookingThunk = oThunk
+    End If
+End Function
+
+Public Function InitFireOnceTimerThunk(pObj As Object, ByVal pfnCallback As LongPtr, Optional ByVal Delay As Long) As IUnknown
+    Dim oThunk          As cModernThunk
+
+    Set oThunk = New cModernThunk
+    If oThunk.frInit(ucsThkTimer, Delay, ObjPtr(pObj), pfnCallback) Then
+        Set InitFireOnceTimerThunk = oThunk
+    End If
+End Function
+
+'--- the function gets the handle when the last reference to the result ends
+Public Function InitCleanupThunk(ByVal hHandle As LongPtr, sModuleName As String, sProcName As String) As IUnknown
+    Dim oThunk          As cModernThunk
+    Dim baName()        As Byte
+    Dim lpProc          As LongPtr
+
+    If Left$(sProcName, 1) = "#" Then
+        lpProc = GetProcAddress(GetModuleHandle(StrPtr(sModuleName)), Val(Mid$(sProcName, 2)))
+    Else
+        baName = StrConv(sProcName & vbNullChar, vbFromUnicode)
+        lpProc = GetProcAddress(GetModuleHandle(StrPtr(sModuleName)), VarPtr(baName(0)))
+    End If
+    If lpProc <> 0 Then
+        Set oThunk = New cModernThunk
+        oThunk.frInit ucsThkCleanup, hHandle, 0, lpProc
+        Set InitCleanupThunk = oThunk
+    End If
+End Function
+
+Public Function CallNextHookProc(pHook As IUnknown, ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    CallNextHookProc = CallNextHookEx(ThunkPrivateData(pHook, ucsPlcHook), nCode, wParam, lParam)
+End Function
+
+Private Function pvAddThunk() As Long
+    For pvAddThunk = 1 To m_lThunks
+        If m_aThunks(pvAddThunk).Kind = ucsThkFree Then
+            Exit Function
+        End If
+    Next
+    m_lThunks = pvAddThunk
+    If m_lThunks = 1 Then
+        ReDim m_aThunks(1 To 32) As UcsThunkType
+    ElseIf m_lThunks > UBound(m_aThunks) Then
+        ReDim Preserve m_aThunks(1 To 2 * m_lThunks) As UcsThunkType
+    End If
+End Function
+
+'--- the owner can be released or make other thunks in the callback, so nothing of the list is used after it
+Private Function pvSubclassProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, ByVal lThunk As LongPtr, ByVal dwRefData As LongPtr) As LongPtr
+    Dim bHandled        As Boolean
+
+    If m_aThunks(CLng(lThunk)).Callback <> 0 Then
+        pvSubclassProc = pvCallProc(m_aThunks(CLng(lThunk)).Callback, LNG_MAX_PARAMS, hWnd, wMsg, wParam, lParam, VarPtr(bHandled))
+    End If
+    If Not bHandled Then
+        pvSubclassProc = DefSubclassProc(hWnd, wMsg, wParam, lParam)
+    End If
+    If wMsg = WM_NCDESTROY Then
+        Call RemoveWindowSubclass(hWnd, AddressOf pvSubclassProc, lThunk)
+    End If
+End Function
+
+'--- a timer that has ended can still have a message in the queue
+Private Sub pvTimerProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal idEvent As LongPtr, ByVal dwTime As Long)
+    Dim lIdx            As Long
+    Dim lSerial         As Long
+
+    Call KillTimer(0, idEvent)
+    For lIdx = 1 To m_lThunks
+        If m_aThunks(lIdx).Kind = ucsThkTimer And m_aThunks(lIdx).Handle = idEvent Then
+            lSerial = m_aThunks(lIdx).Serial
+            If m_aThunks(lIdx).Callback <> 0 Then
+                pvCallProc m_aThunks(lIdx).Callback, 0, 0, 0, 0, 0, 0
+            End If
+            If m_aThunks(lIdx).Serial = lSerial Then
+                m_aThunks(lIdx).Handle = 0
+            End If
+            Exit For
+        End If
+    Next
+End Sub
+
+Private Function pvCallProc(ByVal lpProc As LongPtr, ByVal lCount As Long, ByVal vParam1 As Variant, ByVal vParam2 As Variant, ByVal vParam3 As Variant, ByVal vParam4 As Variant, ByVal vParam5 As Variant) As LongPtr
+    Dim aTypes(0 To LNG_MAX_PARAMS - 1) As Integer
+    Dim aParams(0 To LNG_MAX_PARAMS - 1) As LongPtr
+    Dim vResult         As Variant
+
+    aParams(0) = VarPtr(vParam1)
+    aParams(1) = VarPtr(vParam2)
+    aParams(2) = VarPtr(vParam3)
+    aParams(3) = VarPtr(vParam4)
+    aParams(4) = VarPtr(vParam5)
+    aTypes(0) = VarType(vParam1)
+    aTypes(1) = VarType(vParam2)
+    aTypes(2) = VarType(vParam3)
+    aTypes(3) = VarType(vParam4)
+    aTypes(4) = VarType(vParam5)
+    If DispCallFunc(0, lpProc, CC_STDCALL, VT_POINTER, lCount, aTypes(0), aParams(0), vResult) = 0 Then
+        pvCallProc = vResult
+    End If
+End Function
+
+'--- ends the subclassing, the timer or the hook in Class_Terminate
+Public Class cModernThunk
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_lThunk                    As Long
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Function frInit(ByVal eKind As UcsThunkEnum, ByVal hHandle As LongPtr, ByVal lpOwner As LongPtr, ByVal pfnCallback As LongPtr) As Boolean
+        m_lThunk = pvAddThunk()
+        With m_aThunks(m_lThunk)
+            .Kind = eKind
+            .Handle = hHandle
+            .Callback = pfnCallback
+            .Owner = lpOwner
+        End With
+        Select Case eKind
+        Case ucsThkWindow
+            frInit = (SetWindowSubclass(hHandle, AddressOf pvSubclassProc, m_lThunk, 0) <> 0)
+        Case ucsThkTimer
+            m_aThunks(m_lThunk).Handle = SetTimer(0, 0, CLng(hHandle), AddressOf pvTimerProc)
+            frInit = (m_aThunks(m_lThunk).Handle <> 0)
+        Case ucsThkHook
+            m_aThunks(m_lThunk).Handle = SetWindowsHookEx(CLng(hHandle), AddressOf Me.frHookProc, 0, GetCurrentThreadId())
+            frInit = (m_aThunks(m_lThunk).Handle <> 0)
+        Case ucsThkCleanup
+            frInit = True
+        End Select
+    End Function
+
+    Friend Function frGetData(ByVal lIndex As Long) As LongPtr
+        With m_aThunks(m_lThunk)
+            If lIndex = ucsPlcObject Then
+                frGetData = .Owner
+            ElseIf (lIndex = ucsPlcTimer And .Kind = ucsThkTimer) Or (lIndex = ucsPlcHook And .Kind = ucsThkHook) Then
+                frGetData = .Handle
+            End If
+        End With
+    End Function
+
+    Friend Sub frSetData(ByVal lIndex As Long, ByVal lValue As LongPtr)
+        If lIndex = ucsPlcObject Then
+            m_aThunks(m_lThunk).Owner = lValue
+            If lValue = 0 Then
+                m_aThunks(m_lThunk).Callback = 0
+            End If
+        End If
+    End Sub
+
+    Friend Function frHookProc(ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+        Dim bHandled        As Boolean
+
+        If nCode >= 0 And m_aThunks(m_lThunk).Callback <> 0 Then
+            frHookProc = pvCallProc(m_aThunks(m_lThunk).Callback, LNG_MAX_PARAMS - 1, nCode, wParam, lParam, VarPtr(bHandled), 0)
+        End If
+        If Not bHandled Then
+            frHookProc = CallNextHookEx(m_aThunks(m_lThunk).Handle, nCode, wParam, lParam)
+        End If
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Terminate()
+        Dim uEmpty          As UcsThunkType
+        Dim uThunk          As UcsThunkType
+
+        If m_lThunk <> 0 Then
+            uThunk = m_aThunks(m_lThunk)
+            uEmpty.Serial = uThunk.Serial + 1
+            m_aThunks(m_lThunk) = uEmpty
+            Select Case uThunk.Kind
+            Case ucsThkWindow
+                Call RemoveWindowSubclass(uThunk.Handle, AddressOf pvSubclassProc, m_lThunk)
+            Case ucsThkTimer
+                If uThunk.Handle <> 0 Then
+                    Call KillTimer(0, uThunk.Handle)
+                End If
+            Case ucsThkHook
+                Call UnhookWindowsHookEx(uThunk.Handle)
+            Case ucsThkCleanup
+                pvCallProc uThunk.Callback, 1, uThunk.Handle, 0, 0, 0, 0
+            End Select
+        End If
+    End Sub
+End Class

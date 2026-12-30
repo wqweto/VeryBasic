@@ -1,0 +1,182 @@
+' What veb import puts in place of the machine code of the Modern Subclassing Thunk
+Option Explicit
+
+Import "std\ModernSubclassing.veb"
+
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As LongPtr, ByVal lpWindowName As LongPtr, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function DefSubclassProc Lib "comctl32" Alias "#413" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function IsWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As LongPtr)
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+
+Private Const WM_NCDESTROY As Long = &H82
+Private Const WM_USER As Long = &H400
+Private Const WH_GETMESSAGE As Long = 3
+
+Private Type UcsMessageType
+    hWnd As LongPtr
+    Number As Long
+    wParam As LongPtr
+    lParam As LongPtr
+    Time As Long
+    X As Long
+    Y As Long
+End Type
+
+Private Class cWatch
+    Public Name As String
+    Public Again As Long
+    Private m_pSubclass As IUnknown
+    Private m_pTimer As IUnknown
+    Private m_pHook As IUnknown
+
+    Private Property Get pvAddressOf() As cWatch
+        Set pvAddressOf = InitAddressOfMethod(Me, 0)
+    End Property
+
+    Public Property Get HasTimer() As Boolean
+        HasTimer = (ThunkPrivateData(m_pTimer) <> 0)
+    End Property
+
+    Public Sub Attach(ByVal hWnd As LongPtr)
+        Set m_pSubclass = InitSubclassingThunk(hWnd, Me, AddressOf pvAddressOf.WatchProc)
+    End Sub
+
+    Public Sub Detach()
+        Set m_pSubclass = Nothing
+    End Sub
+
+    Public Sub StartTimer(ByVal lDelay As Long)
+        Set m_pTimer = InitFireOnceTimerThunk(Me, AddressOf pvAddressOf.TimerProc, Delay:=lDelay)
+    End Sub
+
+    Public Sub StopTimer()
+        ThunkPrivateData(m_pTimer, 2) = 0
+        Set m_pTimer = Nothing
+    End Sub
+
+    Public Sub StartHook()
+        Set m_pHook = InitHookingThunk(WH_GETMESSAGE, Me, AddressOf pvAddressOf.HookProc)
+    End Sub
+
+    Public Sub StopHook()
+        Set m_pHook = Nothing
+    End Sub
+
+    Public Function WatchProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Handled As Boolean) As LongPtr
+        Select Case wMsg
+        Case WM_USER + 1
+            Console.WriteLine Name & " 1 " & wParam & " " & lParam & " " & Handled
+            Handled = True
+            WatchProc = 11
+        Case WM_USER + 2
+            Console.WriteLine Name & " 2 " & wParam & " " & lParam & " " & Handled
+            WatchProc = 22
+        Case WM_USER + 3
+            Handled = True
+            WatchProc = DefSubclassProc(hWnd, wMsg, wParam, lParam) + 33
+        Case WM_USER + 4
+            Detach
+            Handled = True
+            WatchProc = 44
+        Case WM_NCDESTROY
+            Console.WriteLine Name & " WM_NCDESTROY"
+        End Select
+    End Function
+
+    Public Function TimerProc() As Long
+        Console.WriteLine Name & " timer " & HasTimer
+        If Again > 0 Then
+            Again = Again - 1
+            StartTimer 20
+        End If
+    End Function
+
+    Public Function HookProc(ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Handled As Boolean) As LongPtr
+        Dim uMessage As UcsMessageType
+
+        CopyMemory uMessage, ByVal lParam, LenB(uMessage)
+        If uMessage.Number = WM_USER + 10 And wParam = 1 Then
+            Console.WriteLine Name & " hook " & nCode & " " & uMessage.wParam & " " & uMessage.lParam & " " & Handled
+            Handled = True
+            HookProc = CallNextHookProc(m_pHook, nCode, wParam, lParam)
+        End If
+    End Function
+
+    Private Sub Class_Terminate()
+        Console.WriteLine Name & " ends"
+    End Sub
+End Class
+
+Private Function NewWindow() As LongPtr
+    NewWindow = CreateWindowEx(0, StrPtr("Static"), 0, 0, 0, 0, 10, 10, 0, 0, 0, 0)
+End Function
+
+Private Sub Wait(ByVal lTime As Long)
+    Dim lIdx As Long
+
+    For lIdx = 1 To lTime \ 10
+        Sleep 10
+        DoEvents
+    Next
+End Sub
+
+Sub Main()
+    Dim oWatch As cWatch
+    Dim oOther As cWatch
+    Dim hWnd As LongPtr
+    Dim hOther As LongPtr
+    Dim pClean As IUnknown
+
+    On Error GoTo EH
+    Set oWatch = New cWatch
+    oWatch.Name = "first"
+    hWnd = NewWindow()
+    oWatch.Attach hWnd
+    Console.WriteLine "handled " & SendMessage(hWnd, WM_USER + 1, 5, 6)
+    Console.WriteLine "not handled " & SendMessage(hWnd, WM_USER + 2, 5, 6)
+    Console.WriteLine "next " & SendMessage(hWnd, WM_USER + 3, 5, 6)
+    Set oOther = New cWatch
+    oOther.Name = "second"
+    oOther.Attach hWnd
+    Console.WriteLine "two " & SendMessage(hWnd, WM_USER + 2, 1, 2)
+    oWatch.Detach
+    Console.WriteLine "other " & SendMessage(hWnd, WM_USER + 2, 1, 2)
+    oWatch.Attach hWnd
+    Console.WriteLine "released inside " & SendMessage(hWnd, WM_USER + 4, 1, 2)
+    oWatch.Attach hWnd
+    Call DestroyWindow(hWnd)
+    hWnd = NewWindow()
+    oOther.Attach hWnd
+    Set oOther = Nothing
+    Console.WriteLine "gone " & SendMessage(hWnd, WM_USER + 2, 1, 2)
+    oWatch.StartTimer 30
+    Console.WriteLine "timer set " & oWatch.HasTimer
+    Wait 200
+    Console.WriteLine "timer set " & oWatch.HasTimer
+    oWatch.StartTimer 30
+    oWatch.StopTimer
+    Wait 200
+    oWatch.Again = 2
+    oWatch.StartTimer 20
+    Wait 300
+    oWatch.StartHook
+    Call PostMessage(hWnd, WM_USER + 10, 1, 2)
+    Wait 50
+    oWatch.StopHook
+    Call PostMessage(hWnd, WM_USER + 10, 3, 4)
+    Wait 50
+    hOther = NewWindow()
+    Set pClean = InitCleanupThunk(hOther, "user32", "DestroyWindow")
+    Console.WriteLine "window " & (IsWindow(hOther) <> 0)
+    Set pClean = Nothing
+    Console.WriteLine "window " & (IsWindow(hOther) <> 0)
+    Set oWatch = Nothing
+    Call DestroyWindow(hWnd)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

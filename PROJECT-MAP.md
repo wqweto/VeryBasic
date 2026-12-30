@@ -22,6 +22,8 @@
 - objects of a chain such as `rs.Clone!ID.Value`, kept until the end of the statement - `mdEmitter.pvEmitLateArguments`; test - `test/lang/chain-objects.veb`
 - resources of several projects - `mdResourceFile.ReadProjectResources`, `cCompiler.pvCheckResourceFile`; test - `test/lang/projects-resources.veb`
 - memory as arrays, up to 4 GB - `mdRuntime.pvMapArray`; `App.LargeAddressAware` - `mdLinker.SetLargeAddressAware`; test - `test/lang/large-addresses.veb`
+- Modern Subclassing Thunk (MST) of VB6 projects - `src/Cli/mdThunkImport.bas`, `ReplaceThunks`; what takes its place - `src/Std/ModernSubclassing.veb`; tests - `test/lang/thunks.veb`, `test/import/thunks.vbp`
+- memory of a `Collection` as in VB6, for programs that read its keys after `ObjPtr` - `own_shape_collection` in `src/Native/runtime.h`, test - `test/lang/collection-memory.veb`
 - `veb import` for VB6 projects - `src/Cli/mdProjectImport.bas`, `ImportProject`; groups - `pvReadGroup`, `pvImportUsed`; forms, user controls and `.frx` files - `src/Cli/mdFormImport.bas`, `ImportDesigner`; projects for its tests - `test/import`, `test\check-import.ps1`, with `-Vb6` compared with VB6
 - error numbers and texts - `src/Core/mdErrors.bas`
 - keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match

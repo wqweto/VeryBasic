@@ -1,0 +1,126 @@
+' Programs for VB6 read the keys of a Collection from its memory, after ObjPtr
+Option Explicit
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+
+#If Win64 Then
+Private Const FIRST_ITEM As Long = &H28
+Private Const ROOT_ITEM As Long = &H40
+Private Const END_ITEM As Long = &H48
+Private Const ITEM_KEY As Long = &H18
+Private Const ITEM_RIGHT As Long = &H38
+Private Const ITEM_LEFT As Long = &H40
+#Else
+Private Const FIRST_ITEM As Long = &H18
+Private Const ROOT_ITEM As Long = &H24
+Private Const END_ITEM As Long = &H28
+Private Const ITEM_KEY As Long = &H10
+Private Const ITEM_RIGHT As Long = &H24
+Private Const ITEM_LEFT As Long = &H28
+#End If
+
+Private Function Peek(ByVal lPtr As LongPtr) As LongPtr
+    Call CopyMemory(Peek, ByVal lPtr, LenB(Peek))
+End Function
+
+Private Function GetText(ByVal lPtr As LongPtr) As String
+    Dim sTemp As String
+
+    Call CopyMemory(ByVal VarPtr(sTemp), ByVal lPtr + ITEM_KEY, LenB(lPtr))
+    GetText = sTemp
+    lPtr = 0
+    Call CopyMemory(ByVal VarPtr(sTemp), lPtr, LenB(lPtr))
+End Function
+
+Private Function ListKeys(oCol As Collection) As String
+    Dim lPtr As LongPtr
+    Dim lIdx As Long
+
+    lPtr = ObjPtr(oCol)
+    For lIdx = 1 To oCol.Count
+        lPtr = Peek(lPtr + FIRST_ITEM)
+        ListKeys = ListKeys & "[" & GetText(lPtr) & "]"
+    Next
+End Function
+
+Private Function SortKeys(ByVal lPtr As LongPtr, ByVal lEnd As LongPtr) As String
+    If lPtr <> lEnd Then
+        SortKeys = SortKeys(Peek(lPtr + ITEM_LEFT), lEnd) & "[" & GetText(lPtr) & "]" & SortKeys(Peek(lPtr + ITEM_RIGHT), lEnd)
+    End If
+End Function
+
+Private Function GetSorted(oCol As Collection) As String
+    GetSorted = SortKeys(Peek(ObjPtr(oCol) + ROOT_ITEM), Peek(ObjPtr(oCol) + END_ITEM))
+End Function
+
+Private Function HasKey(oCol As Collection, sKey As String) As Boolean
+    Dim lPtr As LongPtr
+    Dim lEnd As LongPtr
+
+    lPtr = Peek(ObjPtr(oCol) + ROOT_ITEM)
+    lEnd = Peek(ObjPtr(oCol) + END_ITEM)
+    Do While lPtr <> lEnd
+        Select Case StrComp(sKey, GetText(lPtr), vbTextCompare)
+        Case Is < 0
+            lPtr = Peek(lPtr + ITEM_LEFT)
+        Case Is > 0
+            lPtr = Peek(lPtr + ITEM_RIGHT)
+        Case Else
+            HasKey = True
+            Exit Do
+        End Select
+    Loop
+End Function
+
+Private Sub ShowAll(oCol As Collection)
+    Console.WriteLine oCol.Count & " " & ListKeys(oCol) & " " & GetSorted(oCol)
+End Sub
+
+Public Sub Main()
+    Dim oCol As Collection
+    Dim lIdx As Long
+    Dim lCount As Long
+    Dim sKeys As String
+
+    On Error GoTo EH
+    Set oCol = New Collection
+    ShowAll oCol
+    oCol.Add 1, "ccc"
+    oCol.Add 2, "aaa"
+    oCol.Add 3
+    oCol.Add 4, "Bbb"
+    ShowAll oCol
+    oCol.Add 5, "eee", Before:=1
+    oCol.Add 6, "AB"
+    oCol.Add 7, "a-c"
+    oCol.Add 8, "zz"
+    oCol.Add 9, "Z1"
+    ShowAll oCol
+    oCol.Remove "CCC"
+    oCol.Remove 1
+    ShowAll oCol
+    oCol.Remove "bbb"
+    oCol.Add 10, "ccc", After:=2
+    ShowAll oCol
+    Console.WriteLine HasKey(oCol, "AAA") & " " & HasKey(oCol, "bbb") & " " & HasKey(oCol, "z1") & " " & HasKey(oCol, "")
+    '--- many changes
+    Set oCol = New Collection
+    For lIdx = 1 To 3000
+        oCol.Add lIdx, "k" & Format$((lIdx * 7919&) Mod 10007, "00000")
+        If HasKey(oCol, "K" & Format$((lIdx * 7919&) Mod 10007, "00000")) Then
+            lCount = lCount + 1
+        End If
+        If lIdx Mod 3 = 0 Then
+            oCol.Remove (lIdx * 31&) Mod oCol.Count + 1
+        End If
+    Next
+    sKeys = GetSorted(oCol)
+    Console.WriteLine lCount & " " & oCol.Count & " " & Len(sKeys) & " " & Left$(sKeys, 40) & " " & Right$(sKeys, 40)
+    Do While oCol.Count > 0
+        oCol.Remove (oCol.Count * 31&) Mod oCol.Count + 1
+    Loop
+    ShowAll oCol
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

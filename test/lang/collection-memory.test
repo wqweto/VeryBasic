@@ -1,0 +1,10 @@
+args: run collection-memory.veb
+--- output
+0  
+4 [ccc][aaa][][Bbb] [aaa][Bbb][ccc]
+9 [eee][ccc][aaa][][Bbb][AB][a-c][zz][Z1] [aaa][AB][a-c][Bbb][ccc][eee][Z1][zz]
+7 [aaa][][Bbb][AB][a-c][zz][Z1] [aaa][AB][a-c][Bbb][Z1][zz]
+7 [aaa][][ccc][AB][a-c][zz][Z1] [aaa][AB][a-c][ccc][Z1][zz]
+True False True False
+3000 2000 16000 [k00007][k00008][k00009][k00017][k00026] [k09985][k09995][k09996][k09997][k10005]
+0  

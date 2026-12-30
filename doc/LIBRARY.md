@@ -463,3 +463,10 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.RunForms` | `Sub RunForms()` |
 | `Forms.TrackHostFocus` | `Sub TrackHostFocus()` |
 | `Forms.GetToolTip` | `Function GetToolTip() As String` |
+| `ModernSubclassing.ThunkPrivateData` | `Property Get ThunkPrivateData(pThunk As IUnknown, Optional ByVal Index As Long) As LongPtr` |
+| `ModernSubclassing.InitAddressOfMethod` | `Function InitAddressOfMethod(pObj As Object, ByVal MethodParamCount As Long) As Object` |
+| `ModernSubclassing.InitSubclassingThunk` | `Function InitSubclassingThunk(ByVal hWnd As LongPtr, pObj As Object, ByVal pfnCallback As LongPtr) As IUnknown` |
+| `ModernSubclassing.InitHookingThunk` | `Function InitHookingThunk(ByVal idHook As Long, pObj As Object, ByVal pfnCallback As LongPtr) As IUnknown` |
+| `ModernSubclassing.InitFireOnceTimerThunk` | `Function InitFireOnceTimerThunk(pObj As Object, ByVal pfnCallback As LongPtr, Optional ByVal Delay As Long) As IUnknown` |
+| `ModernSubclassing.InitCleanupThunk` | `Function InitCleanupThunk(ByVal hHandle As LongPtr, sModuleName As String, sProcName As String) As IUnknown` |
+| `ModernSubclassing.CallNextHookProc` | `Function CallNextHookProc(pHook As IUnknown, ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr` |
