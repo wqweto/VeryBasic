@@ -59,7 +59,7 @@ veb build
 | `veb check [file]` | Reports errors and warnings without running |
 | `veb fmt [files]` | Fixes indentation, spaces and the case of names as VB6 does |
 | `veb new <name>` | Creates a folder with a new program |
-| `veb import <project.vbp> [folder]` | Makes `.veb` files from a VB6 project, also from its forms and user controls, and lists what has to be changed by hand |
+| `veb import <project> [folder]` | Makes `.veb` files from a VB6 project or a group of projects, `.vbp` or `.vbg`, also from its forms and user controls, and lists what has to be changed by hand |
 | `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
@@ -113,7 +113,7 @@ What is new:
 
 - any number of classes in a file, and `WithEvents` in modules and for arrays
 - classes in several files with `Partial Class`
-- files joined with `Import` instead of a project file, and settings such as title and version in `Attribute App.*`
+- files joined with `Import` instead of a project file, `Import Project` for a library with names of its own, and settings such as title and version in `Attribute App.*`
 - initial values, `Dim lCount As Long = 5`, and variables that take their type from one, `Dim nCount = 5`, in procedures and outside of them
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE

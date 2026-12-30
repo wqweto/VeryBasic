@@ -1,0 +1,23 @@
+' Members of a class with Attribute VB_GlobalNameSpace, and the order of projects with the same names
+Option Explicit
+Import Project "projects\shop.veb"
+Import Project "projects\other.veb"
+
+Private Sub ShowMore()
+    CountNames "ink"
+    Console.WriteLine CountNames("pen") & " " & LastName
+End Sub
+
+Sub Main()
+    Console.WriteLine CountNames & " " & LastName
+    ShowMore
+    LastName = "own"
+    Console.WriteLine Shop.LastName & " " & Shop.CountNames & " " & Names!last
+    Shop.LastName = "again"
+    Console.WriteLine LastName
+    With Shop.Names
+        Console.WriteLine .Count
+    End With
+    Console.WriteLine osOpen & " " & osClosed & " " & Other.osClosed & " " & osLater
+    Console.WriteLine OrderState.osClosed & " " & Other.OrderState.osClosed & " " & TypeName(New cStock)
+End Sub

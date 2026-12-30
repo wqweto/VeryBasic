@@ -2636,6 +2636,8 @@ static vb_i4 VB_CALL list_invoke(vb_ptr self, vb_i4 member, vb_ptr id, vb_i4 loc
     VB_ALIGN vb_i4 v[VB_VARIANT / 4];
     vb_ptr arg[4];
     vb_i4 i, n, e = 0;
+    /* no member can be assigned */
+    if ((flags & 12) != 0) return (vb_i4)0x80020003;
     for (i = 0; i < 4; i++) arg[i] = (vb_ptr)missing;
     n = p->count - p->named_count;
     if (n > 4) return (vb_i4)0x8002000E;

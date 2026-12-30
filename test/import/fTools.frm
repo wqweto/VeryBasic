@@ -218,7 +218,22 @@ Private Sub Form_Load()
     tvItems.Nodes.Add , , "other", "Other"
     ShowNodes
     Log oNode.FullPath & " " & oNode.Root & " " & oNode.Parent.Key & " " & oNode.Tag & " " & oNode.Visible
+    tvItems.Nodes.Add , , "from", "From"
+    tvItems.Nodes.Add "from", tvwChild, "node", "Node"
+    tvItems.Nodes.Add "node", tvwChild, "leaf", "Leaf"
+    tvItems.Nodes.Add "node", tvwChild, "second", "Second"
+    tvItems.Nodes.Add , , "to", "To"
+    tvItems.Nodes.Add "to", tvwChild, "old", "Old"
+    tvItems.Nodes.Add "to", tvwChild, "new", "New"
+    Set tvItems.Nodes("node").Parent = tvItems.Nodes("to")
+    Log "moved " & tvItems.Nodes("leaf").FullPath & " " & tvItems.Nodes("node").Index & " " & tvItems.Nodes("from").Children & " " & tvItems.Nodes("to").Children
+    ShowNodes
     On Error Resume Next
+    Set tvItems.Nodes("to").Parent = tvItems.Nodes("leaf")
+    Log "cycle " & Err.Number & " " & tvItems.Nodes("leaf").FullPath
+    Err.Clear
+    tvItems.Nodes.Remove "from"
+    tvItems.Nodes.Remove "to"
     tbPages.Tabs.Add , "two", "again"
     Log "key " & Err.Number
     Err.Clear

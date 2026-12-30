@@ -1,0 +1,23 @@
+Option Explicit
+
+Public Class cShopGlobals
+    Attribute VB_GlobalNameSpace = True
+
+    Public LastName As String
+    Private m_lCount As Long
+
+    Public Function CountNames(Optional sName As String = "none") As Long
+        m_lCount = m_lCount + 1
+        LastName = sName
+        CountNames = m_lCount
+    End Function
+
+    Public Property Get Names() As Collection
+        Set Names = New Collection
+        Names.Add LastName, "last"
+    End Property
+
+    Private Sub Class_Initialize()
+        Console.WriteLine "globals"
+    End Sub
+End Class

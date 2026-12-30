@@ -30,6 +30,7 @@ Private Const STR_SCALE                 As String = " scaleheight scaleleft scal
 '--- written code
 Private Const STR_HEADER                As String = "'--- made by veb import from %1"
 Private Const STR_INDENT                As String = "    "
+Private Const STR_BASE_PREFIX           As String = "Base"
 Private Const STR_LINE_BREAK            As String = " & vbCrLf"
 Private Const LNG_BYTES_IN_LINE         As Long = 40
 Private Const LNG_TEXT_IN_LINE          As Long = 200
@@ -63,6 +64,7 @@ Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
 '--- source
 Private m_sFile                     As String
 Private m_sProject                  As String
+Private m_sProjects                 As String
 Private m_sDataFile                 As String
 Private m_baData()                  As Byte
 '--- controls
@@ -72,6 +74,7 @@ Private m_aProperties()             As UcsPropertyType
 Private m_lProperties               As Long
 '--- library
 Private m_sBase                     As String
+Private m_sBaseName                 As String
 Private m_sControls                 As String
 Private m_sMembers                  As String
 '--- result
@@ -133,9 +136,10 @@ End Type
 ' Functions
 '=========================================================================
 
-'--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair.
-'--- Returns the text of the designer part, empty for other files
-Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, cNotes As Collection) As String
+'--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair, and
+'--- sProjects the other projects with controls. sMembers has the names of the members in the code, between spaces. Returns the
+'--- text of the designer part, empty for other files
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cNotes As Collection) As String
     pvParseHeader sHeader
     If m_lControls = 0 Then
         Exit Function
@@ -147,9 +151,11 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
         pvAddNote m_aControls(1).Line, STR_NO_CONTROL, m_aControls(1).Library & "." & m_sBase, m_aControls(1).Name
         Exit Function
     End If
+    m_sBaseName = IIf(InStr(sMembers, " " & LCase$(m_sBase) & " ") <> 0, STR_BASE_PREFIX, vbNullString) & m_sBase
     pvReadLibrary
     m_sProject = LCase$(sProject)
     m_sControls = sControls
+    m_sProjects = sProjects
     m_sDataFile = vbNullString
     Set m_cCode = New Collection
     Set m_cConstants = New Collection
@@ -186,8 +192,8 @@ Private Function pvGetDesignerText(sClass As String) As String
     cLines.Add "Option Explicit"
     cLines.Add vbNullString
     cLines.Add "Partial Class " & sClass
-    cLines.Add STR_INDENT & "Private WithEvents " & pvPad(m_sBase, 17) & "As " & m_sBase
-    cLines.Add STR_INDENT & "Attribute VB_Base = """ & m_sBase & """"
+    cLines.Add STR_INDENT & "Private WithEvents " & pvPad(m_sBaseName, 17) & "As " & m_sBase
+    cLines.Add STR_INDENT & "Attribute VB_Base = """ & m_sBaseName & """"
     sNames = "|"
     For lIdx = 2 To m_lControls
         With m_aControls(lIdx)
@@ -202,12 +208,12 @@ Private Function pvGetDesignerText(sClass As String) As String
     Next
     cLines.Add vbNullString
     cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
-    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = New " & m_sBase
-    cLines.Add STR_INDENT & STR_INDENT & m_sBase & ".Attach Me"
+    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBaseName & " = New " & m_sBase
+    cLines.Add STR_INDENT & STR_INDENT & m_sBaseName & ".Attach Me"
     cLines.Add STR_INDENT & "End Sub"
     cLines.Add vbNullString
     cLines.Add STR_INDENT & "Private Sub Class_Terminate()"
-    cLines.Add STR_INDENT & STR_INDENT & m_sBase & ".Detach"
+    cLines.Add STR_INDENT & STR_INDENT & m_sBaseName & ".Detach"
     cLines.Add STR_INDENT & "End Sub"
     cLines.Add vbNullString
     cLines.Add STR_INDENT & "Private Sub " & m_sBase & "_CreateControls()"
@@ -367,6 +373,9 @@ Private Sub pvFindMissing()
             .IsUser = (LCase$(.Library) = m_sProject Or .IsHosted)
             If .IsHosted Then
                 .ClassName = FindPair(m_sControls, .Library) & "." & .ClassName
+            ElseIf LenB(FindPair(m_sProjects, .Library)) <> 0 Then
+                .IsUser = True
+                .ClassName = .Library & "." & .ClassName
             End If
             If m_aControls(.Parent).IsMissing Then
                 .IsMissing = True
@@ -465,7 +474,7 @@ End Sub
 Private Function pvGetVariable(ByVal lControl As Long) As String
     With m_aControls(lControl)
         If lControl = 1 Then
-            pvGetVariable = m_sBase
+            pvGetVariable = m_sBaseName
         Else
             pvGetVariable = QuoteName(.Name)
             If .Index <> LNG_NO_INDEX Then
@@ -500,7 +509,7 @@ Private Sub pvWriteNewControl(ByVal lControl As Long)
                 pvAddCode 0, "ReDim " & QuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
             End If
         End If
-        sText = "Set " & pvGetVariable(lControl) & " = " & m_sBase & ".AddControl(New " & .ClassName & ", """ & .Name & """"
+        sText = "Set " & pvGetVariable(lControl) & " = " & m_sBaseName & ".AddControl(New " & .ClassName & ", """ & .Name & """"
         If .Parent <> 1 Then
             sText = sText & ", " & pvGetVariable(.Parent)
         End If

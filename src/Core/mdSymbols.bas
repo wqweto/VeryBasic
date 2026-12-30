@@ -96,9 +96,12 @@ End Type
 '--- limits and sizes
 Private Const LNG_MAX_BASES             As Long = 5
 Private Const LNG_ADDRESS32             As Long = 4
+Private Const LNG_RANK                  As Long = &H10000
 '--- names
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
+Public Const STR_RUNTIME_ENUMS          As String = " applicationstartconstants colorconstants loadpicturecolorconstants loadpicturesizeconstants loadresconstants logeventtypeconstants logmodeconstants varianttypeconstants vbappwinstyle vbcalendar vbcalltype vbcomparemethod vbdatetimeformat vbdayofweek vbfileattribute vbfirstweekofyear vbmsgboxresult vbmsgboxstyle vbstrconv vbtristate vbvartype "
 Public Const STR_PADDING                As String = "(padding) "
+Private Const STR_GLOBAL_OBJECT         As String = "Veb__Global%1_%2"
 
 '--- source
 Public g_uTree                      As UcsSyntaxTree
@@ -125,10 +128,21 @@ Private m_aLocalNames()             As Long
 Private m_aLinked()                 As Long
 Private m_lLinked                   As Long
 Private m_aViews()                  As UcsViewEnum
+Private m_aOrders()                 As Long
 '--- types and library
 Private m_aTypeData()               As UcsTypeDataType
 Private m_aLibraryMethods()         As Long
 Private m_lLibraryMethods           As Long
+'--- classes with global names
+Private m_aGlobals()                As UcsGlobalType
+Private m_lGlobals                  As Long
+
+'--- a class whose members another project uses without an object, and the variable with the object for this project
+Private Type UcsGlobalType
+    Symbol              As Long
+    Project             As Long
+    Variable            As Long
+End Type
 
 Private Type UcsTypeDataType
     Node                As Long
@@ -395,6 +409,8 @@ Public Sub InitNames()
     m_lLinked = 0
     ReDim m_aLibraryMethods(1 To 16) As Long
     m_lLibraryMethods = 0
+    ReDim m_aGlobals(1 To 1) As UcsGlobalType
+    m_lGlobals = 0
 End Sub
 
 Public Sub LinkLocal(ByVal lSymbol As Long)
@@ -480,7 +496,8 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     Dim lIdx            As Long
     Dim lFound          As Long
     Dim eView           As UcsViewEnum
-    Dim eBest           As UcsViewEnum
+    Dim lRank           As Long
+    Dim lBest           As Long
     Dim bAmbiguous      As Boolean
 
     If g_eQuery = ucsQryNames And lName = g_lQueryName Then
@@ -513,11 +530,13 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                         lFound = 0
                     End If
                 End If
+                If lFound <> 0 Then
+                    lRank = GetUnitRank(lIdx)
+                End If
                 If lFound <> 0 And FindSymbol <> 0 Then
-                    '--- the own project comes first, then the others and the library
-                    If eView < eBest Then
+                    If lRank < lBest Then
                         lFound = 0
-                    ElseIf eView > eBest Then
+                    ElseIf lRank > lBest Then
                         bAmbiguous = False
                     ElseIf pvIsSameDeclare(FindSymbol, lFound) Then
                         lFound = 0
@@ -527,7 +546,7 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                 End If
                 If lFound <> 0 Then
                     FindSymbol = lFound
-                    eBest = eView
+                    lBest = lRank
                 End If
             End If
         Next
@@ -631,13 +650,24 @@ Public Function GetUnitView(ByVal lUnit As Long) As UcsViewEnum
     End If
 End Function
 
+'--- the higher number comes first when two files have the same name: the own project, then the others in the order of their
+'--- imports, then the library
+Public Function GetUnitRank(ByVal lUnit As Long) As Long
+    GetUnitRank = LNG_RANK * GetUnitView(lUnit)
+    If GetUnitRank = LNG_RANK * ucsVewTypes Then
+        GetUnitRank = GetUnitRank - m_aOrders(g_aUnits(g_lUnit).Project, g_aUnits(lUnit).Project)
+    End If
+End Function
+
 '--- after all files are loaded. A project sees its own files, those it imports itself, and the types of projects that it imports
 Public Sub PrepareViews()
     Dim lUnit           As Long
     Dim lNode           As Long
+    Dim lOrder          As Long
     Dim lOther          As Long
     Dim lProject        As Long
 
+    ReDim m_aOrders(0 To g_lProjects, 0 To g_lProjects) As Long
     ReDim m_aViews(0 To g_lProjects, 0 To g_lUnits) As UcsViewEnum
     m_aViews(0, 1) = ucsVewAll
     For lUnit = 1 To g_lUnits
@@ -651,6 +681,11 @@ Public Sub PrepareViews()
                 If (g_uTree.Nodes(lNode).Flags And ucsFlgProject) = 0 Then
                     m_aViews(lProject, g_uTree.Nodes(lNode).Index) = ucsVewAll
                 Else
+                    lOrder = lOrder + 1
+                    lOther = g_aUnits(g_uTree.Nodes(lNode).Index).Project
+                    If m_aOrders(lProject, lOther) = 0 Then
+                        m_aOrders(lProject, lOther) = lOrder
+                    End If
                     For lOther = 1 To g_lUnits
                         If g_aUnits(lOther).Project = g_aUnits(g_uTree.Nodes(lNode).Index).Project And m_aViews(lProject, lOther) = ucsVewNone Then
                             m_aViews(lProject, lOther) = ucsVewTypes
@@ -1047,6 +1082,79 @@ Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
     End If
 End Function
 
+'--- a class with Attribute VB_GlobalNameSpace = True: a variable As New for each project that imports its own
+Public Sub AddGlobalClass(ByVal lSymbol As Long)
+    Dim lProject        As Long
+    Dim lUnit           As Long
+    Dim eClass          As UcsDataTypeEnum
+
+    lUnit = g_aSymbols(lSymbol).Unit
+    eClass = g_eClass
+    g_eClass = ucsTypNone
+    For lProject = 0 To UBound(m_aViews, 1)
+        If m_aViews(lProject, lUnit) = ucsVewTypes Then
+            m_lGlobals = m_lGlobals + 1
+            ReDim Preserve m_aGlobals(1 To m_lGlobals) As UcsGlobalType
+            m_aGlobals(m_lGlobals).Symbol = lSymbol
+            m_aGlobals(m_lGlobals).Project = lProject
+            m_aGlobals(m_lGlobals).Variable = AddSymbol(ucsSymGlobal, InternName(Replace(Replace(STR_GLOBAL_OBJECT, "%1", lProject), "%2", lSymbol)), 0)
+            With g_aSymbols(m_aGlobals(m_lGlobals).Variable)
+                .Unit = 0
+                .DataType = g_aSymbols(lSymbol).DataType
+                .IsNew = True
+                .Index = AddProgramVariable(GetNameText(g_aSymbols(lSymbol).NameId), .DataType)
+            End With
+            LinkSymbol m_aGlobals(m_lGlobals).Variable
+        End If
+    Next
+    g_eClass = eClass
+End Sub
+
+Public Function HasGlobalClasses() As Boolean
+    HasGlobalClasses = (m_lGlobals > 0)
+End Function
+
+'--- the variable with the object that has such a member, or 0. Unit is the first file of the only project to look in
+Public Function FindGlobalObject(ByVal lName As Long, Optional ByVal Unit As Long) As Long
+    Dim lIdx            As Long
+    Dim lOther          As Long
+    Dim lRank           As Long
+    Dim lBest           As Long
+
+    For lIdx = 1 To m_lGlobals
+        lOther = g_aSymbols(m_aGlobals(lIdx).Symbol).Unit
+        If m_aGlobals(lIdx).Project = g_aUnits(g_lUnit).Project And Not g_aUnits(g_lUnit).IsLibrary Then
+            lRank = GetUnitRank(lOther)
+            If Unit <> 0 Then
+                If g_aUnits(lOther).Project <> g_aUnits(Unit).Project Then
+                    lRank = 0
+                End If
+            End If
+            If lRank > lBest Then
+                If IsPublicMember(FindDeclared(lName, 0, g_aSymbols(m_aGlobals(lIdx).Symbol).DataType)) Then
+                    FindGlobalObject = m_aGlobals(lIdx).Variable
+                    lBest = lRank
+                End If
+            End If
+        End If
+    Next
+End Function
+
+'--- the types with global names that the current file sees, for a list of them. ucsTypNone after the last one
+Public Function GetGlobalType(ByVal lIndex As Long) As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    GetGlobalType = ucsTypNone
+    For lIdx = 1 To m_lGlobals
+        If m_aGlobals(lIdx).Project = g_aUnits(g_lUnit).Project And Not g_aUnits(g_lUnit).IsLibrary Then
+            lIndex = lIndex - 1
+            If lIndex = 0 Then
+                GetGlobalType = g_aSymbols(m_aGlobals(lIdx).Symbol).DataType
+            End If
+        End If
+    Next
+End Function
+
 '--- a global variable As New of a class whose object is there without a variable, such as DBEngine
 Private Function pvAddAppObject(ByVal lName As Long) As Long
     Dim lType           As Long
@@ -1127,12 +1235,11 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
             End If
         ElseIf g_eClass <> ucsTypNone And g_aSymbols(lSymbol).Owner = g_eClass Then
             '--- also in another part of the class
-            lRank = ucsVewAll + 3
+            lRank = LNG_RANK * ucsVewAll + 3
         ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
-            lRank = ucsVewAll + IIf(g_aSymbols(lSymbol).Owner = ucsTypNone, 2, 1)
+            lRank = LNG_RANK * ucsVewAll + IIf(g_aSymbols(lSymbol).Owner = ucsTypNone, 2, 1)
         ElseIf g_aSymbols(lSymbol).IsPublic Then
-            '--- the own project comes first, then the others and the library
-            lRank = GetUnitView(g_aSymbols(lSymbol).Unit)
+            lRank = GetUnitRank(g_aSymbols(lSymbol).Unit)
         End If
         If lRank > lBest Then
             FindTypeSymbol = lSymbol
@@ -1218,8 +1325,10 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             Select Case LCase$(GetNodeName(lNode))
             Case "collection"
                 ResolveType = GetExternalType("Collection")
-            Case "applicationstartconstants", "colorconstants", "loadpicturecolorconstants", "loadpicturesizeconstants", "loadresconstants", "logeventtypeconstants", "logmodeconstants", "varianttypeconstants", "vbappwinstyle", "vbcalendar", "vbcalltype", "vbcomparemethod", "vbdatetimeformat", "vbdayofweek", "vbfileattribute", "vbfirstweekofyear", "vbmsgboxresult", "vbmsgboxstyle", "vbstrconv", "vbtristate", "vbvartype"
-                ResolveType = ucsTypLong
+            Case Else
+                If InStr(STR_RUNTIME_ENUMS, " " & LCase$(GetNodeName(lNode)) & " ") <> 0 Then
+                    ResolveType = ucsTypLong
+                End If
             End Select
         End If
         If ResolveType = ucsTypNone And g_uDiags.Count = lErrors Then

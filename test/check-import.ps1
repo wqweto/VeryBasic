@@ -1,7 +1,8 @@
 # Imports the projects of test\import that have a .txt file, runs them and compares the output with this file
 #
-# With -Vb6 the projects are also built with VB6 and the differences between the outputs are shown. Not all of them are
-# errors: Visible of controls while the form is loading, rounded positions, events that VB6 does not raise for sent clicks
+# A project next to a group with the same name is not used. With -Vb6 the projects, but not the groups, are also built with VB6
+# and the differences between the outputs are shown. Not all of them are errors: Visible of controls while the form is loading,
+# rounded positions, events that VB6 does not raise for sent clicks
 # Several projects run at once, in Windows PowerShell only one
 param(
     [string]$Filter = '*',
@@ -27,7 +28,9 @@ $sWork = {
     $sIde = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE"
     $sName = $oFile.BaseName
     $sOther = ''
-    $oImport = Invoke-Program $sVeb "import `"$([IO.Path]::ChangeExtension($oFile.FullName, '.vbp'))`" $sName" $sFolder -Timeout $Timeout
+    $sProject = [IO.Path]::ChangeExtension($oFile.FullName, '.vbg')
+    if (-not (Test-Path $sProject)) { $sProject = [IO.Path]::ChangeExtension($oFile.FullName, '.vbp') }
+    $oImport = Invoke-Program $sVeb "import `"$sProject`" $sName" $sFolder -Timeout $Timeout
     $sActual = Format-Output "$($oImport.Output)$($oImport.Error)"
     if ($oImport.Exit -eq '0') {
         $oFormat = Invoke-Program $sVeb "fmt --check $(@(Get-ChildItem (Join-Path $sFolder $sName) -Filter '*.veb' | Where-Object { $_.Name -like '*.designer.veb' -or $_.Name -eq 'main.veb' } | ForEach-Object { $_.Name }) -join ' ')" (Join-Path $sFolder $sName) -Timeout $Timeout
@@ -37,7 +40,7 @@ $sWork = {
         $oBuild = Invoke-Program $sVeb "build main.veb -o `"$sFolder\$sName.exe`"" (Join-Path $sFolder $sName) -Timeout $Timeout
         $oBuilt = Invoke-Program $(if ($oBuild.Exit -eq '0') { "$sFolder\$sName.exe" } else { $sVeb }) '' $sFolder -Timeout $Timeout
         if ($oBuilt.Output -cne $oResult.Output) { $sActual += "`nbuilt: $($oBuild.Error)$($oBuilt.Output)$($oBuilt.Error)" }
-        if ($Vb6) {
+        if ($Vb6 -and $sProject -like '*.vbp') {
             $sCopy = "$sFolder\$sName-vb6"
             Copy-Item (Join-Path $sRoot 'test\import') $sCopy -Recurse
             $null = Invoke-Program $sIde "/make $sName.vbp /out vb6.log /outdir ." $sCopy -Timeout 60

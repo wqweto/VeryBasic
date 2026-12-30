@@ -869,6 +869,11 @@ Public Sub ListVisibleNames()
         eType = g_aSymbols(lSymbol).DataType
         pvListMembers eType, g_eClass
     Next
+    lIdx = 1
+    Do While GetGlobalType(lIdx) <> ucsTypNone
+        pvListMembers GetGlobalType(lIdx), GetGlobalType(lIdx)
+        lIdx = lIdx + 1
+    Loop
     pvAddName "module", "Debug"
 End Sub
 

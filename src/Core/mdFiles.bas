@@ -166,10 +166,23 @@ End Function
 
 '--- a path that is relative to the folder of another file
 Public Function CombinePath(sBaseFile As String, sPath As String) As String
+    Dim sFolder         As String
+    Dim sLast           As String
+
     If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Or IsLibraryFile(sPath) Then
         CombinePath = sPath
     Else
-        CombinePath = Left$(sBaseFile, InStrRev(sBaseFile, "\")) & sPath
+        sFolder = Left$(sBaseFile, InStrRev(sBaseFile, "\"))
+        CombinePath = sPath
+        Do While Left$(CombinePath, 3) = "..\" And Len(sFolder) > 1
+            sLast = Mid$(sFolder, InStrRev(sFolder, "\", Len(sFolder) - 1) + 1)
+            If sLast = "..\" Or sLast = ".\" Or sLast = "\" Or Right$(sLast, 2) = ":\" Then
+                Exit Do
+            End If
+            sFolder = Left$(sFolder, Len(sFolder) - Len(sLast))
+            CombinePath = Mid$(CombinePath, 4)
+        Loop
+        CombinePath = sFolder & CombinePath
     End If
 End Function
 

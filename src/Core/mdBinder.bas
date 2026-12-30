@@ -64,6 +64,8 @@ Public g_eAddressType               As UcsDataTypeEnum
 Public g_bOnlyReads                 As Boolean
 Public g_bHasCalls                  As Boolean
 
+Private m_lEnum                     As Long
+
 '=========================================================================
 ' Functions
 '=========================================================================
@@ -74,6 +76,7 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     Dim lUnit           As Long
     Dim eClass          As UcsDataTypeEnum
     Dim bScope          As Boolean
+    Dim lEnum           As Long
     Dim lExpr           As Long
     Dim eType           As UcsDataTypeEnum
     Dim vValue          As Variant
@@ -93,6 +96,8 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     lUnit = g_lUnit
     eClass = g_eClass
     bScope = g_bModuleScope
+    lEnum = m_lEnum
+    m_lEnum = g_aSymbols(lSymbol).EnumNode
     g_lUnit = g_aSymbols(lSymbol).Unit
     g_eClass = g_aSymbols(lSymbol).Scope
     '--- a constant of the module does not see the names of the procedure that uses it
@@ -124,6 +129,7 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
     Else
         g_aSymbols(lSymbol).State = ucsStaFailed
     End If
+    m_lEnum = lEnum
     g_lUnit = lUnit
     g_eClass = eClass
     g_bModuleScope = bScope
@@ -997,6 +1003,11 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
             pvBindPath = pvBindPath(lNode, eMode)
             Exit Function
         End If
+        lSymbol = pvFindOwnMember(g_uTree.Nodes(lCallee).NameId)
+        If lSymbol <> 0 Then
+            pvBindPath = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+            Exit Function
+        End If
         lSymbol = FindSymbol(g_uTree.Nodes(lCallee).NameId, lCallee)
         If lSymbol = 0 Then
             '--- reported
@@ -1028,21 +1039,45 @@ Private Function pvBindPath(ByVal lNode As Long, ByVal eMode As UcsBindEnum) As 
     End Select
 End Function
 
-'--- OpenDatabase is DBEngine.OpenDatabase, a library can have objects whose members are used without them
+'--- in the value of a constant of an enum the names of this enum come first, others can have the same ones
+Private Function pvFindOwnMember(ByVal lName As Long) As Long
+    Dim lNode           As Long
+
+    If m_lEnum <> 0 Then
+        lNode = g_uTree.Nodes(m_lEnum).FirstChild
+        Do While lNode <> 0 And pvFindOwnMember = 0
+            If g_uTree.Nodes(lNode).NameId = lName Then
+                pvFindOwnMember = g_uTree.Nodes(lNode).Symbol
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    End If
+End Function
+
+'--- OpenDatabase is DBEngine.OpenDatabase, a library or another project can have objects whose members are used without them
 Private Function pvWrapAppObject(ByVal lNode As Long) As Boolean
+    Dim lVariable       As Long
     Dim lType           As Long
     Dim uType           As UcsLibraryType
     Dim lBase           As Long
 
     If g_aUnits(g_lUnit).IsLibrary Or g_uTree.Nodes(lNode).FirstChild <> 0 Then
         Exit Function
-    ElseIf Not HasAppObjects() Then
+    ElseIf Not HasAppObjects() And Not HasGlobalClasses() Then
         Exit Function
     ElseIf FindSymbol(g_uTree.Nodes(lNode).NameId, 0) <> 0 Then
         Exit Function
     End If
-    lType = FindAppObject(GetNodeName(lNode), IsMember:=True)
-    If lType <> 0 Then
+    lVariable = FindGlobalObject(g_uTree.Nodes(lNode).NameId)
+    If lVariable = 0 Then
+        lType = FindAppObject(GetNodeName(lNode), IsMember:=True)
+    End If
+    If lVariable <> 0 Then
+        lBase = WrapNode(lNode, ucsNodMember)
+        g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lBase).NameId
+        g_uTree.Nodes(lBase).NameId = g_aSymbols(lVariable).NameId
+        pvWrapAppObject = True
+    ElseIf lType <> 0 Then
         GetLibraryType lType, uType
         lBase = WrapNode(lNode, ucsNodMember)
         g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lBase).NameId
@@ -1083,7 +1118,7 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Dim sPrefix         As String
 
     NoteName lCallee, lSymbol
-    If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And (lNode = lCallee Or eMode = ucsBndLet) Then
+    If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And (lNode = lCallee Or eMode = ucsBndLet Or (g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0) Then
         lSymbol = g_lResultSymbol
     End If
     Select Case g_aSymbols(lSymbol).Kind
@@ -1198,6 +1233,8 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
 
     eType = g_uTree.Nodes(lCallee).DataType
     lArg = g_uTree.Nodes(lCallee).NextNode
+    '--- from here on the key is an ordinary argument
+    g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags And Not ucsFlgBang
     If eMode = ucsBndCall And (lArg = 0 Or GetSlot(eType) <> ucsTypObj) Then
         ReportError IIf(GetSlot(eType) = ucsTypArr, ucsErrNotProcedure, IIf(eType = ucsTypVar, ucsErrNotProcedure, ucsErrNotArray)), lCallee, Param:=GetNodeName(lCallee)
         Exit Function
@@ -1471,6 +1508,7 @@ Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long,
     Dim bFound          As Boolean
     Dim uMember         As UcsLibraryMember
     Dim uType           As UcsLibraryType
+    Dim bInner          As Boolean
 
     eAccess = IIf(LenB(sName) = 0, ucsAccLateIndex, ucsAccLate)
     eChosen = eMode
@@ -1496,7 +1534,8 @@ Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long,
         Exit Function
     End If
     NoteLibraryMember lCallee, lType, uMember
-    If lNode <> lCallee And eChosen < ucsBndLet And uMember.ParamCount = 0 And Not uMember.HasParamArray And (uMember.DataType = ucsTypObj Or uMember.DataType = ucsTypVar) Then
+    bInner = (uMember.ParamCount = 0 And Not uMember.HasParamArray) Or (g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0
+    If lNode <> lCallee And eChosen < ucsBndLet And bInner And (uMember.DataType = ucsTypObj Or uMember.DataType = ucsTypVar) Then
         If g_uTree.Nodes(lCallee).NextNode <> 0 Then
             '--- the arguments are the indexes of the result
             If pvFinishLibraryMember(lCallee, WrapNode(lCallee, ucsNodCall), eAccess, uMember, ucsBndValue) Then
@@ -1998,7 +2037,7 @@ Private Function pvBindQualified(ByVal lNode As Long, ByVal lCallee As Long, ByV
         If g_aSymbols(lType).Kind = ucsSymEnum Then
             lSymbol = FindEnumMember(lType, g_uTree.Nodes(lCallee).NameId)
         End If
-    ElseIf InStr(STR_RUNTIME_LIBRARIES & STR_RUNTIME_MODULES, " " & LCase$(GetNodeName(lBase)) & " ") <> 0 Then
+    ElseIf InStr(STR_RUNTIME_LIBRARIES & STR_RUNTIME_MODULES & STR_RUNTIME_ENUMS, " " & LCase$(GetNodeName(lBase)) & " ") <> 0 Then
         lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
         If lSymbol <> 0 Then
             '--- the name alone is enough from here on
@@ -2115,6 +2154,15 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
         '--- VB.LoadPicture is built in, the other names of VB are in the library
         lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
     End If
+    If lSymbol = 0 And g_aUnits(lUnit).IsProject Then
+        lSymbol = FindGlobalObject(g_uTree.Nodes(lCallee).NameId, Unit:=lUnit)
+        If lSymbol <> 0 Then
+            '--- the object takes the place of the project
+            g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId = g_aSymbols(lSymbol).NameId
+            pvBindUnitMember = pvBindPath(lNode, eMode)
+            Exit Function
+        End If
+    End If
     If lSymbol = 0 And FindTypeLibrary(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)) <> 0 Then
         '--- a file with the classes of controls has the name of their library
         pvBindUnitMember = pvBindLibraryName(lNode, lCallee, FindTypeLibrary(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)), vbNullString, eMode)
@@ -2139,10 +2187,17 @@ Private Function pvBindInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Dim eChosen         As UcsBindEnum
     Dim lProcedure      As Long
     Dim lIndex          As Long
+    Dim bBang           As Boolean
     Dim bInner          As Boolean
 
     eChosen = eMode
-    If eMode = ucsBndSet And g_aSymbols(lSymbol).SetNode <> 0 Then
+    '--- the key after ! is always for the result
+    bBang = ((g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0)
+    If bBang And eMode >= ucsBndLet And g_aSymbols(lSymbol).Node <> 0 Then
+        eChosen = ucsBndValue
+        lProcedure = g_aSymbols(lSymbol).Node
+        lIndex = g_aSymbols(lSymbol).Index
+    ElseIf eMode = ucsBndSet And g_aSymbols(lSymbol).SetNode <> 0 Then
         lProcedure = g_aSymbols(lSymbol).SetNode
         lIndex = g_aSymbols(lSymbol).SetIndex
     ElseIf eMode = ucsBndLet And g_aSymbols(lSymbol).LetNode <> 0 Then
@@ -2166,7 +2221,7 @@ Private Function pvBindInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             End Select
         End If
     End If
-    If lNode <> lCallee And Not pvHasParameters(lProcedure, eChosen) Then
+    If lNode <> lCallee And (bBang Or Not pvHasParameters(lProcedure, eChosen)) Then
         If g_uTree.Nodes(lCallee).NextNode <> 0 Then
             Select Case GetSlot(g_uTree.Nodes(lProcedure).DataType)
             Case ucsTypObj, ucsTypVar, ucsTypArr
@@ -2190,7 +2245,7 @@ Private Function pvBindInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     If pvBindInvoke And eMode >= ucsBndLet And eChosen = ucsBndValue Then
         If eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
             pvBindInvoke = pvBindDefault(lNode, eMode)
-        ElseIf eMode = ucsBndSet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj And g_aSymbols(lSymbol).Owner <> ucsTypNone Then
+        ElseIf eMode = ucsBndSet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
             '--- VB6 finds only at run time that the property cannot be set
             ReportWarning ucsWrnReadOnly, lNode, Param:=GetNodeName(lCallee)
             pvBindInvoke = pvBindDefault(lNode, eMode)

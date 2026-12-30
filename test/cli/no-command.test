@@ -13,7 +13,7 @@ Commands:
   check [file]               Reports errors and warnings without running
   fmt [files]                Fixes indentation, spaces and the case of names
   new <name>                 Creates a folder with a new program
-  import <project> [folder]  Makes .veb files from a VB6 project
+  import <project> [folder]  Makes .veb files from a VB6 project or group
   res <file>                 Makes a .res file from a list of icons, texts and data
   disasm [file]              Shows the bytecode
   help                       Shows this text

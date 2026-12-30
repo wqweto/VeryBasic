@@ -1,0 +1,44 @@
+' Names that several enums have, properties without Set and keys after functions
+Option Explicit
+
+Private Enum FirstEnum
+    c_One = 1
+    [_]
+    c_Last = [_] - 1
+End Enum
+
+Private Enum SecondEnum
+    c_Two = 10
+    c_Three
+    [_]
+    c_LastTwo = [_] - 1
+End Enum
+
+Private Property Get Own() As Object
+    Set Own = New Collection
+End Property
+
+Private Function Pick(ByVal lValue As Long) As Collection
+    Set Pick = New Collection
+    Pick.Add lValue, "a"
+    Console.WriteLine Pick!a
+End Function
+
+Private Function PickAny(Optional ByVal lValue As Long = 5) As Collection
+    Set PickAny = Pick(lValue)
+End Function
+
+Private Sub TrySet()
+    On Error GoTo EH
+    Set Own = Nothing
+    Console.WriteLine "set"
+    Exit Sub
+EH:
+    Console.WriteLine Err.Number
+End Sub
+
+Sub Main()
+    Console.WriteLine c_Last & " " & c_LastTwo
+    TrySet
+    Console.WriteLine PickAny!a & " " & PickAny(6)!a
+End Sub

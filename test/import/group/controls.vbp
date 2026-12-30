@@ -1,0 +1,8 @@
+Type=Control
+Reference=*\Arules.vbp
+UserControl=ucGauge.ctl
+Module=mdShared; mdShared.bas
+Module=mdLog; ..\mdLog.bas
+Startup="Sub Main"
+ExeName32="gauges.ocx"
+Name="Gauges"

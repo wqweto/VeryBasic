@@ -1,0 +1,13 @@
+args: run projects-globals.veb
+vb6: no
+--- output
+stock starts
+shop starts, shop a+ 1
+globals
+1 none
+3 pen
+own 4 none
+again
+1
+1 5 15 16
+5 15 cStock

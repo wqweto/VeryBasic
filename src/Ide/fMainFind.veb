@@ -377,7 +377,7 @@ Partial Class fMain
         Dim sOutput         As String
         Dim bOk             As Boolean
 
-        sProject = AskFileName(hWnd, "Import VB6 Project", vbNullString, sFilter:="VB6 projects (*.vbp)|*.vbp|")
+        sProject = AskFileName(hWnd, "Import VB6 Project", vbNullString, sFilter:="VB6 projects (*.vbp;*.vbg)|*.vbp;*.vbg|")
         If LenB(sProject) = 0 Then
             Exit Sub
         End If

@@ -15,6 +15,21 @@ expanded True 1
 5 aa Deep children 0 False False next - previous - child - first Deep last Deep
 6 other Other children 0 False False next - previous Root child - first Root last Other
 Root\Alpha\Deep Root a 5 False
+moved To\Node\Leaf 8 0 3
+1 root Root children 3 True False next Other previous - child Alpha first Root last To
+2 b Beta children 0 False False next Gamma previous Alpha child - first Alpha last Gamma
+3 a Alpha children 1 False False next Beta previous - child Deep first Alpha last Gamma
+4  Gamma children 0 False False next - previous Beta child - first Alpha last Gamma
+5 aa Deep children 0 False False next - previous - child - first Deep last Deep
+6 other Other children 0 False False next From previous Root child - first Root last To
+7 from From children 0 False False next To previous Other child - first Root last To
+8 node Node children 2 False False next Old previous - child Leaf first Node last New
+9 leaf Leaf children 0 False False next Second previous - child - first Leaf last Second
+10 second Second children 0 False False next - previous Leaf child - first Leaf last Second
+11 to To children 3 False False next - previous From child Node first Root last To
+12 old Old children 0 False False next New previous Node child - first Node last New
+13 new New children 0 False False next - previous Old child - first Node last New
+cycle 35614 To\Node\Leaf
 key 35602
 key 35603
 key 35601

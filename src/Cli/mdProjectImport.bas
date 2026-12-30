@@ -3,8 +3,8 @@ Attribute VB_Name = "mdProjectImport"
 '
 ' VeryBasic
 '
-' veb import: makes .veb files from a VB6 project. What cannot be converted
-' is listed, the rest is found by compiling the result
+' veb import: makes .veb files from a VB6 project or a group of projects. What
+' cannot be converted is listed, the rest is found by compiling the result
 '
 '=========================================================================
 Option Explicit
@@ -22,6 +22,8 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 
 '--- files
 Private Const STR_START_FILE            As String = "main"
+Private Const STR_START_PROJECT         As String = "startupproject"
+Private Const STR_GROUP                 As String = ".vbg"
 Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
@@ -43,18 +45,42 @@ Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
 Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
 Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
-Private Const STR_REASON_PROJECT        As String = "references to projects are not supported"
+Private Const STR_REASON_PROJECT        As String = "the project cannot be read"
+Private Const STR_REASON_UNUSED         As String = "the program does not use this project"
+Private Const STR_REASON_RESOURCES      As String = "a program has only one resource file"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
 Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
 '--- errors
 Private Const STR_ERR_NO_PROJECT        As String = "error: a project is missing, for example 'veb import shop.vbp'"
+Private Const STR_ERR_NO_START          As String = "error: %1 has no project that can be read"
 Private Const STR_ERR_READ              As String = "error: cannot read %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write %1"
 Private Const STR_ERR_CREATE            As String = "error: cannot create %1"
 
+'--- edits
 Private m_aEdits()                  As UcsEditType
 Private m_lEdits                    As Long
+'--- group of projects
+Private m_aMembers()                As UcsMemberType
+Private m_lMembers                  As Long
 
+Private Enum UcsMemberEnum
+    ucsMemFound
+    ucsMemUsed
+    ucsMemReady
+End Enum
+
+'--- a project of the group. Output is the name of the file that VB6 makes from it
+Private Type UcsMemberType
+    File                As String
+    Name                As String
+    Output              As String
+    Text                As String
+    State               As UcsMemberEnum
+End Type
+
+'--- Names are those of the files in the folder of the project, Files all of the program. Projects has the name of each project
+'--- that it uses and its number in the group, as in FindPair. IsImported is set for these projects
 Private Type UcsProjectType
     File                As String
     Name                As String
@@ -64,8 +90,11 @@ Private Type UcsProjectType
     Libraries           As Collection
     Notes               As Collection
     Names               As Collection
+    Files               As Collection
     Conditions          As String
     ResourceFile        As String
+    StartFile           As String
+    Projects            As String
     Imports             As String
     StartModule         As String
     StartForm           As String
@@ -75,6 +104,8 @@ Private Type UcsProjectType
     ControlLibraries    As String
     ControlFiles        As Collection
     IsLibrary           As Boolean
+    IsImported          As Boolean
+    HasMain             As Boolean
     IsConsole           As Boolean
 End Type
 
@@ -89,18 +120,19 @@ End Type
 ' Functions
 '=========================================================================
 
-'--- True if the new program compiles. Without a folder it gets the name of the project
+'--- True if the new program compiles. Without a folder it gets the name of the project. The projects that it uses go to folders
+'--- in its own
 Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     Dim uProject        As UcsProjectType
     Dim sText           As String
     Dim vElem           As Variant
+    Dim lMember         As Long
 
     If LenB(sProject) = 0 Then
         WriteErrorOutput STR_ERR_NO_PROJECT & vbCrLf
         Exit Function
     End If
-    uProject.File = GetFullPath(sProject)
-    If Not ReadSourceFile(uProject.File, sText) Then
+    If Not ReadSourceFile(GetFullPath(sProject), sText) Then
         WriteErrorOutput Replace(STR_ERR_READ, "%1", sProject) & vbCrLf
         Exit Function
     End If
@@ -108,6 +140,42 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     If LenB(sFolder) = 0 Then
         uProject.Folder = pvGetBaseName(sProject)
     End If
+    uProject.StartFile = STR_START_FILE
+    Set uProject.Notes = New Collection
+    Set uProject.Files = New Collection
+    m_lMembers = 0
+    If LCase$(Right$(sProject, Len(STR_GROUP))) = STR_GROUP Then
+        lMember = pvReadGroup(uProject, GetFullPath(sProject), sText)
+        If lMember = 0 Then
+            WriteErrorOutput Replace(STR_ERR_NO_START, "%1", sProject) & vbCrLf
+            Exit Function
+        End If
+    Else
+        lMember = pvAddMember(GetFullPath(sProject), sText)
+    End If
+    If Not pvImportMember(uProject, lMember) Then
+        Exit Function
+    End If
+    WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION), "%2", uProject.Files.Count - pvCountImported()) & vbCrLf
+    For lMember = 1 To m_lMembers
+        If m_aMembers(lMember).State = ucsMemFound Then
+            pvAddNote uProject, Mid$(m_aMembers(lMember).File, InStrRev(m_aMembers(lMember).File, "\") + 1), STR_REASON_UNUSED
+        End If
+    Next
+    For Each vElem In uProject.Notes
+        WriteOutput vElem & vbCrLf
+    Next
+    ImportProject = pvCheckResult(uProject)
+End Function
+
+Private Function pvImportMember(uProject As UcsProjectType, ByVal lMember As Long) As Boolean
+    Dim sText           As String
+    Dim vElem           As Variant
+
+    m_aMembers(lMember).State = ucsMemUsed
+    uProject.File = m_aMembers(lMember).File
+    '--- a copy, because the references can add members
+    sText = m_aMembers(lMember).Text
     pvReadProject uProject, sText
     If CreateDirectory(StrPtr(GetFullPath(uProject.Folder)), 0) = 0 Then
         WriteErrorOutput Replace(STR_ERR_CREATE, "%1", uProject.Folder) & vbCrLf
@@ -123,17 +191,185 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
             Exit Function
         End If
     Next
-    If Not pvImportResources(uProject) Then
+    If Not pvImportUsed(uProject) Then
         Exit Function
-    ElseIf Not pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
-        Exit Function
+    ElseIf Not uProject.IsImported Then
+        If Not pvImportResources(uProject) Then
+            Exit Function
+        End If
     End If
-    WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION), "%2", uProject.Names.Count - 1) & vbCrLf
-    For Each vElem In uProject.Notes
-        WriteOutput vElem & vbCrLf
-    Next
-    ImportProject = pvCheckResult(uProject)
+    pvImportMember = pvWriteFile(uProject, uProject.StartFile, pvGetStartText(uProject))
+    m_aMembers(lMember).State = ucsMemReady
 End Function
+
+'--- the projects that this one uses. All of them are in folders next to each other in that of the program
+Private Function pvImportUsed(uProject As UcsProjectType) As Boolean
+    Dim uOther          As UcsProjectType
+    Dim uEmpty          As UcsProjectType
+    Dim vElem           As Variant
+    Dim lMember         As Long
+    Dim sRoot           As String
+
+    sRoot = uProject.Folder
+    If uProject.IsImported Then
+        sRoot = Left$(sRoot, InStrRev(sRoot, "\") - 1)
+    End If
+    For Each vElem In Split(uProject.Projects, "|")
+        If LenB(vElem) <> 0 Then
+            lMember = Split(vElem, "=")(1)
+            If m_aMembers(lMember).State = ucsMemFound Then
+                uOther = uEmpty
+                uOther.IsImported = True
+                uOther.StartFile = m_aMembers(lMember).Name
+                uOther.Folder = sRoot & "\" & m_aMembers(lMember).Name
+                uOther.ResourceFile = uProject.ResourceFile
+                Set uOther.Notes = uProject.Notes
+                Set uOther.Files = uProject.Files
+                If Not pvImportMember(uOther, lMember) Then
+                    Exit Function
+                End If
+                uProject.ResourceFile = uOther.ResourceFile
+            End If
+        End If
+    Next
+    pvImportUsed = True
+End Function
+
+Private Function pvCountImported() As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lMembers
+        If m_aMembers(lIdx).State = ucsMemReady Then
+            pvCountImported = pvCountImported + 1
+        End If
+    Next
+End Function
+
+'--- group of projects
+
+'--- returns the one that starts, or the first EXE when the group does not say which one it is
+Private Function pvReadGroup(uProject As UcsProjectType, sFile As String, sText As String) As Long
+    Dim vElem           As Variant
+    Dim lPos            As Long
+    Dim sName           As String
+    Dim sPath           As String
+    Dim sProject        As String
+    Dim lMember         As Long
+
+    For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
+        lPos = InStr(vElem, "=")
+        sName = LCase$(Trim$(Split(vElem & "=", "=")(0)))
+        If lPos > 0 And (sName = "project" Or sName = STR_START_PROJECT) Then
+            sPath = Trim$(Replace(Mid$(vElem, lPos + 1), """", vbNullString))
+            If Not ReadSourceFile(CombinePath(sFile, sPath), sProject) Then
+                pvAddNote uProject, sPath, STR_REASON_PROJECT
+            Else
+                lMember = pvAddMember(GetFullPath(CombinePath(sFile, sPath)), sProject)
+                If sName = STR_START_PROJECT Then
+                    pvReadGroup = lMember
+                End If
+            End If
+        End If
+    Next
+    For lMember = 1 To m_lMembers
+        If pvReadGroup = 0 And LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) = "exe" Then
+            pvReadGroup = lMember
+        End If
+    Next
+    If pvReadGroup = 0 And m_lMembers > 0 Then
+        pvReadGroup = 1
+    End If
+End Function
+
+Private Function pvAddMember(sFile As String, sText As String) As Long
+    For pvAddMember = 1 To m_lMembers
+        If StrComp(m_aMembers(pvAddMember).File, sFile, vbTextCompare) = 0 Then
+            Exit Function
+        End If
+    Next
+    m_lMembers = pvAddMember
+    ReDim Preserve m_aMembers(1 To m_lMembers) As UcsMemberType
+    With m_aMembers(m_lMembers)
+        .File = sFile
+        .Text = sText
+        .State = ucsMemFound
+        .Name = pvFindSetting(sText, "Name")
+        If LenB(.Name) = 0 Then
+            .Name = pvGetBaseName(sFile)
+        End If
+        .Output = LCase$(pvFindSetting(sText, "ExeName32"))
+    End With
+End Function
+
+'--- the value in a line of the project file
+Private Function pvFindSetting(sText As String, sName As String) As String
+    Dim vElem           As Variant
+
+    For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
+        If StrComp(Left$(vElem, Len(sName) + 1), sName & "=", vbTextCompare) = 0 Then
+            pvFindSetting = Trim$(Replace(Mid$(vElem, Len(sName) + 2), """", vbNullString))
+            Exit Function
+        End If
+    Next
+End Function
+
+'--- True if the file is a project that can be used, or was made by VB6 from one of the group
+Private Function pvAddProject(uProject As UcsProjectType, sFile As String, ByVal IsProject As Boolean) As Boolean
+    Dim lMember         As Long
+    Dim sText           As String
+    Dim sName           As String
+
+    If IsProject Then
+        If Not ReadSourceFile(CombinePath(uProject.File, sFile), sText) Then
+            pvAddNote uProject, sFile, STR_REASON_PROJECT
+            Exit Function
+        End If
+        lMember = pvAddMember(GetFullPath(CombinePath(uProject.File, sFile)), sText)
+    Else
+        sName = LCase$(Mid$(sFile, InStrRev(sFile, "\") + 1))
+        For lMember = m_lMembers To 1 Step -1
+            If LenB(sName) <> 0 And (sName = m_aMembers(lMember).Output Or pvGetBaseName(sName) = LCase$(m_aMembers(lMember).Name)) Then
+                Exit For
+            End If
+        Next
+    End If
+    If lMember > 0 Then
+        pvAddProject = pvUseMember(uProject, lMember)
+    End If
+End Function
+
+'--- False for the project itself and for one that uses it
+Private Function pvUseMember(uProject As UcsProjectType, ByVal lMember As Long) As Boolean
+    Dim sPair           As String
+
+    If m_aMembers(lMember).State <> ucsMemUsed Then
+        sPair = LCase$(m_aMembers(lMember).Name) & "=" & lMember & "|"
+        If InStr(uProject.Projects, "|" & sPair) = 0 Then
+            uProject.Projects = uProject.Projects & sPair
+        End If
+        pvUseMember = True
+    End If
+End Function
+
+'--- when the reference is to a file of another computer, the name of the project is still in the forms and declarations
+Private Sub pvFindProjects(uProject As UcsProjectType)
+    Dim vElem           As Variant
+    Dim sText           As String
+    Dim lMember         As Long
+
+    If m_lMembers < 2 Then
+        Exit Sub
+    End If
+    For Each vElem In uProject.Sources
+        If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+            For lMember = 1 To m_lMembers
+                If InStr(1, sText, " " & m_aMembers(lMember).Name & ".", vbTextCompare) <> 0 And StrComp(m_aMembers(lMember).Name, uProject.Name, vbTextCompare) <> 0 Then
+                    pvUseMember uProject, lMember
+                End If
+            Next
+        End If
+    Next
+End Sub
 
 '--- project file
 
@@ -145,11 +381,11 @@ Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
     Set uProject.Settings = New Collection
     Set uProject.Sources = New Collection
     Set uProject.Libraries = New Collection
-    Set uProject.Notes = New Collection
     Set uProject.Names = New Collection
     Set uProject.ControlFiles = New Collection
     uProject.ControlLibraries = "|"
-    uProject.Names.Add STR_START_FILE
+    uProject.Projects = "|"
+    pvAddName uProject, uProject.StartFile
     For Each vElem In Split(Replace(sText, vbCr, vbNullString), vbLf)
         sLine = vElem
         lPos = InStr(sLine, "=")
@@ -157,6 +393,7 @@ Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
             pvReadSetting uProject, Trim$(Left$(sLine, lPos - 1)), Trim$(Mid$(sLine, lPos + 1))
         End If
     Next
+    pvFindProjects uProject
 End Sub
 
 Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As String)
@@ -182,12 +419,21 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "object"
         sId = Split(sText & "#", "#")(0)
         sText = Trim$(Mid$(sText, InStr(sText, ";") + 1))
-        pvAddControls uProject, sId, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
+        If UCase$(Left$(sText, 3)) = "*\A" Then
+            pvAddProject uProject, Mid$(sText, 4), IsProject:=True
+        ElseIf Not pvAddProject(uProject, sText, IsProject:=False) Then
+            pvAddControls uProject, sId, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
+        End If
     Case "resfile32"
-        uProject.ResourceFile = sText
+        If LenB(uProject.ResourceFile) <> 0 Then
+            pvAddNote uProject, sText, STR_REASON_RESOURCES
+        Else
+            uProject.ResourceFile = CombinePath(uProject.File, sText)
+        End If
     Case "reference"
         pvReadReference uProject, sText
     Case "startup"
+        uProject.HasMain = (LCase$(sText) = "sub main")
         If LCase$(sText) <> "sub main" And Left$(sText, 1) <> "(" And LenB(sText) <> 0 Then
             uProject.StartForm = sText
         End If
@@ -238,13 +484,15 @@ Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
     Dim sLibrary        As String
 
     If UCase$(Left$(sText, 3)) <> "*\G" Then
-        pvAddNote uProject, Mid$(sText, 4), STR_REASON_PROJECT
+        pvAddProject uProject, Mid$(sText, 4), IsProject:=True
         Exit Sub
     End If
     aParts = Split(Mid$(sText, 4) & "####", "#")
     sId = aParts(0)
     sLibrary = FindPair(STR_CONTROL_FILES, Mid$(aParts(3), InStrRev(aParts(3), "\") + 1))
-    If LenB(sLibrary) <> 0 Then
+    If pvAddProject(uProject, aParts(3), IsProject:=False) Then
+        '--- made from a project of the group
+    ElseIf LenB(sLibrary) <> 0 Then
         pvAddControls uProject, sId, aParts(3), sLibrary
     ElseIf UCase$(sId) <> STR_STDOLE Then
         pvAddLibrary uProject, sId, aParts(1), aParts(4)
@@ -300,7 +548,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "FileDescription", pvGetSetting(uProject, "versionfiledescription")
     pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
-    pvAddAttribute sText, "ResFile", uProject.ResourceFile
+    If Not uProject.IsImported Then
+        pvAddAttribute sText, "ResFile", uProject.ResourceFile
+    End If
     If uProject.IsLibrary Then
         pvAddAttribute sText, "Type", "DLL"
         If pvGetSetting(uProject, "threadingmodel") = "0" Then
@@ -316,17 +566,34 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     If uProject.HasForms Or uProject.UsesForms Then
         sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
     End If
-    sText = sText & uProject.Controls & uProject.Imports
-    If LenB(uProject.StartForm) <> 0 Then
+    sText = sText & uProject.Controls & pvGetProjectImports(uProject) & uProject.Imports
+    If uProject.IsImported Then
+        If uProject.HasMain And LenB(uProject.StartModule) <> 0 Then
+            sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "    " & QuoteName(uProject.StartModule) & ".Main" & vbCrLf & "End Sub" & vbCrLf
+        End If
+    ElseIf LenB(uProject.StartForm) <> 0 Then
         sText = sText & vbCrLf & QuoteName(uProject.StartForm) & ".Show" & vbCrLf
     ElseIf LenB(uProject.StartModule) <> 0 Then
         sText = sText & vbCrLf & QuoteName(uProject.StartModule) & ".Main" & vbCrLf
     End If
-    If uProject.HasForms And LenB(uProject.StartForm & uProject.StartModule) <> 0 Then
+    If uProject.HasForms And LenB(uProject.StartForm & uProject.StartModule) <> 0 And Not uProject.IsImported Then
         '--- as long as there are forms
         sText = sText & "RunForms" & vbCrLf
     End If
     pvGetStartText = sText
+End Function
+
+'--- the first file of a project has its name, which is also the prefix of its types
+Private Function pvGetProjectImports(uProject As UcsProjectType) As String
+    Dim vElem           As Variant
+    Dim sName           As String
+
+    For Each vElem In Split(uProject.Projects, "|")
+        If LenB(vElem) <> 0 Then
+            sName = m_aMembers(Split(vElem, "=")(1)).Name
+            pvGetProjectImports = pvGetProjectImports & "Import Project """ & IIf(uProject.IsImported, "..\", vbNullString) & sName & "\" & sName & STR_EXTENSION & """" & vbCrLf
+        End If
+    Next
 End Function
 
 Private Sub pvAddAttribute(sText As String, sName As String, sValue As String)
@@ -347,10 +614,10 @@ Private Function pvImportResources(uProject As UcsProjectType) As Boolean
     uProject.ResourceFile = vbNullString
     If LenB(sSource) = 0 Then
         Exit Function
-    ElseIf Not ReadBinaryFile(CombinePath(uProject.File, sSource), baFile) Then
-        pvAddNote uProject, sSource, STR_REASON_READ
-    ElseIf Not ReadResourceFile(CombinePath(uProject.File, sSource), aItems, lCount) Then
-        pvAddNote uProject, sSource, STR_REASON_RESOURCE
+    ElseIf Not ReadBinaryFile(sSource, baFile) Then
+        pvAddNote uProject, Mid$(sSource, InStrRev(sSource, "\") + 1), STR_REASON_READ
+    ElseIf Not ReadResourceFile(sSource, aItems, lCount) Then
+        pvAddNote uProject, Mid$(sSource, InStrRev(sSource, "\") + 1), STR_REASON_RESOURCE
     Else
         uProject.ResourceFile = Mid$(sSource, InStrRev(sSource, "\") + 1)
         If Not WriteBinaryFile(uProject.Folder & "\" & uProject.ResourceFile, baFile, UBound(baFile) + 1) Then
@@ -381,7 +648,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
     If LenB(sStart) <> 0 Then
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Notes)
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(sText), uProject.Notes)
     End If
     pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
     If LenB(sClass) <> 0 Then
@@ -412,6 +679,26 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     End If
     uProject.Imports = uProject.Imports & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
     pvImportSource = pvWriteFile(uProject, sName, sText)
+End Function
+
+'--- the names after the words of a declaration, in small letters
+Private Function pvGetMembers(sText As String) As String
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+
+    ScanSource sText, uTree, uDiags
+    pvGetMembers = " "
+    For lIdx = 2 To uTree.TokenCount
+        If uTree.Tokens(lIdx).Kind = ucsTokName And uTree.Tokens(IIf(lIdx < uTree.TokenCount, lIdx + 1, lIdx)).Kind <> ucsTokDot Then
+            Select Case LCase$(GetNameText(uTree.Tokens(lIdx - 1).NameId))
+            Case "function", "sub", "get", "let", "set", "public", "private", "withevents", "dim"
+                If InStr(pvGetMembers, " " & LCase$(GetNameText(uTree.Tokens(lIdx).NameId)) & " ") = 0 Then
+                    pvGetMembers = pvGetMembers & LCase$(GetNameText(uTree.Tokens(lIdx).NameId)) & " "
+                End If
+            End Select
+        End If
+    Next
 End Function
 
 '--- the lines before the attributes of a class. Returns its name, or nothing for a module
@@ -756,8 +1043,13 @@ Private Function pvGetUniqueName(uProject As UcsProjectType, sName As String) As
         lCount = lCount + 1
         pvGetUniqueName = sName & lCount
     Loop
-    uProject.Names.Add pvGetUniqueName
+    pvAddName uProject, pvGetUniqueName
 End Function
+
+Private Sub pvAddName(uProject As UcsProjectType, sName As String)
+    uProject.Names.Add sName
+    uProject.Files.Add IIf(uProject.IsImported, uProject.StartFile & "\", vbNullString) & sName
+End Sub
 
 Private Function pvHasName(cNames As Collection, sName As String) As Boolean
     Dim vElem           As Variant
@@ -797,7 +1089,7 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
             Exit For
         End If
     Next
-    For Each vElem In uProject.Names
+    For Each vElem In uProject.Files
         pvPrintDeclared CStr(vElem), cDeclared
     Next
     If Not pvCheckResult Then
@@ -857,7 +1149,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
     Dim bMissing        As Boolean
 
     oCompiler.frGetProgram uProgram
-    For Each vElem In uProject.Names
+    For Each vElem In uProject.Files
         sFile = GetFullPath(uProject.Folder & "\" & vElem & STR_EXTENSION)
         uFound = uEmpty
         ReDim uFound.Items(0 To uDiags.Count) As UcsDiagnostic

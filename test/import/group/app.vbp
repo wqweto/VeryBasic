@@ -1,0 +1,13 @@
+Type=Exe
+Reference=*\G{5D8A7A31-6C5A-4C0B-9C39-0C1B8E2F7A10}#1.0#0#..\..\old\rules.dll#Rules
+Object=*\Acontrols.vbp
+Form=fGroup.frm
+Class=cItem; cItem.cls
+Module=mdLog; ..\mdLog.bas
+Startup="fGroup"
+ExeName32="app.exe"
+Name="App1"
+Title="Group"
+MajorVer=1
+MinorVer=0
+RevisionVer=0

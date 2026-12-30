@@ -1,0 +1,7 @@
+Type=OleDll
+Class=cItem; rulesitem.cls
+Class=cRules; cRules.cls
+Class=cGlobals; cGlobals.cls
+Startup="(None)"
+ExeName32="rules.dll"
+Name="ShopRules"

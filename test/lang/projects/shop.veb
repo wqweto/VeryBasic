@@ -2,6 +2,7 @@
 Option Explicit
 Import "shopcode.veb"
 Import "shopitem.veb"
+Import "shopglobals.veb"
 Import Project "stock.veb"
 
 Public g_lCount As Long

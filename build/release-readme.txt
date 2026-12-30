@@ -16,7 +16,7 @@ or add the folder to the PATH and use the console:
     veb build
 
 "veb help" shows all commands. "veb import project.vbp" converts a program of
-VB6.
+VB6, or a group of projects.
 
 
 Files

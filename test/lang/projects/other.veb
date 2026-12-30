@@ -1,0 +1,10 @@
+Option Explicit
+
+Public Enum OrderState
+    osOpen = 11
+    osClosed = 15
+    osLater = 16
+End Enum
+
+Public Class cStock
+End Class

@@ -791,6 +791,7 @@ Private Enum UcsListActionEnum
     ucsLstGetPosition
     ucsLstSetPosition
     ucsLstGetParent
+    ucsLstSetParent
 End Enum
 
 '=========================================================================
@@ -2939,6 +2940,22 @@ Public Class Node
         Set Parent = frGetRelation(TVGN_PARENT)
     End Property
 
+    '--- moves the node with everything under it
+    Public Property Set Parent(ByVal oValue As Node)
+        Dim oOther          As Node
+        Dim vParent         As Variant
+
+        Set oOther = oValue
+        Do While Not oOther Is Nothing
+            If oOther Is Me Then
+                Err.Raise ccWouldIntroduceCycle, , "This would introduce a cycle"
+            End If
+            Set oOther = oOther.Parent
+        Loop
+        Set vParent = oValue
+        Base.frAct Me, ucsLstSetParent, vParent
+    End Property
+
     '--- the first one
     Public Property Get Child() As Node
         Set Child = frGetRelation(TVGN_CHILD)
@@ -3389,34 +3406,42 @@ Public Class TreeView
     End Function
 
     Private Sub pvInsert(oNode As Node)
-        Dim uInsert         As TVINSERTSTRUCT
-        Dim sText           As String
         Dim oRelative       As Node
         Dim oParent         As Node
+        Dim hInsertAfter    As LongPtr
 
         Set oRelative = m_oNodes.frRelative
-        uInsert.hParent = TVI_ROOT
-        uInsert.hInsertAfter = TVI_LAST
+        hInsertAfter = TVI_LAST
         If Not oRelative Is Nothing Then
             Set oParent = oRelative
             If m_oNodes.frRelation <> tvwChild Then
                 Set oParent = oRelative.Parent
             End If
-            If Not oParent Is Nothing Then
-                uInsert.hParent = oParent.frItem
-            End If
             Select Case m_oNodes.frRelation
             Case tvwFirst
-                uInsert.hInsertAfter = TVI_FIRST
+                hInsertAfter = TVI_FIRST
             Case tvwNext
-                uInsert.hInsertAfter = oRelative.frItem
+                hInsertAfter = oRelative.frItem
             Case tvwPrevious
-                uInsert.hInsertAfter = TVI_FIRST
+                hInsertAfter = TVI_FIRST
                 If Not oRelative.Previous Is Nothing Then
-                    uInsert.hInsertAfter = oRelative.Previous.frItem
+                    hInsertAfter = oRelative.Previous.frItem
                 End If
             End Select
         End If
+        pvInsertItem oNode, oParent, hInsertAfter
+        pvUpdateParent oParent
+    End Sub
+
+    Private Sub pvInsertItem(oNode As Node, oParent As Node, ByVal hInsertAfter As LongPtr)
+        Dim uInsert         As TVINSERTSTRUCT
+        Dim sText           As String
+
+        uInsert.hParent = TVI_ROOT
+        If Not oParent Is Nothing Then
+            uInsert.hParent = oParent.frItem
+        End If
+        uInsert.hInsertAfter = hInsertAfter
         sText = oNode.Text
         uInsert.Item.Mask = TVIF_TEXT Or TVIF_PARAM Or TVIF_IMAGE Or TVIF_SELECTEDIMAGE
         uInsert.Item.pszText = StrPtr(sText)
@@ -3424,6 +3449,10 @@ Public Class TreeView
         uInsert.Item.iSelectedImage = I_IMAGECALLBACK
         uInsert.Item.lParam = ObjPtr(oNode)
         oNode.frItem = SendMessage(Base.hWnd, TVM_INSERTITEM, 0, VarPtr(uInsert))
+    End Sub
+
+    '--- after it gets a node, Nothing is the tree
+    Private Sub pvUpdateParent(oParent As Node)
         If oParent Is Nothing Then
             Sorted = m_bSorted
         Else
@@ -3433,6 +3462,50 @@ Public Class TreeView
             If oParent.Expanded Then
                 pvExpand oParent
             End If
+        End If
+    End Sub
+
+    Private Sub pvMove(oNode As Node, ByVal oParent As Node)
+        Dim oSelected       As Node
+
+        Set oSelected = pvGetNext(TVGN_CARET, 0)
+        m_bClearing = True
+        pvMoveItem oNode, oParent, TVI_FIRST
+        If Not oSelected Is Nothing Then
+            Call SendMessage(Base.hWnd, TVM_SELECTITEM, TVGN_CARET, oSelected.frItem)
+        End If
+        m_bClearing = False
+        pvUpdateParent oParent
+    End Sub
+
+    '--- the window cannot move items, so all of them are made again
+    Private Sub pvMoveItem(oNode As Node, oParent As Node, ByVal hInsertAfter As LongPtr)
+        Dim cNodes          As Collection
+        Dim oChild          As Node
+        Dim hItem           As LongPtr
+        Dim bChecked        As Boolean
+
+        Set cNodes = New Collection
+        Set oChild = oNode.Child
+        Do While Not oChild Is Nothing
+            cNodes.Add oChild
+            Set oChild = oChild.[Next]
+        Loop
+        bChecked = oNode.Checked
+        hItem = oNode.frItem
+        pvInsertItem oNode, oParent, hInsertAfter
+        For Each oChild In cNodes
+            pvMoveItem oChild, oNode, TVI_LAST
+        Next
+        Call SendMessage(Base.hWnd, TVM_DELETEITEM, 0, hItem)
+        If oNode.Bold Then
+            oNode.Bold = True
+        End If
+        If bChecked Then
+            oNode.Checked = True
+        End If
+        If oNode.Expanded Then
+            pvExpand oNode
         End If
     End Sub
 
@@ -3605,6 +3678,8 @@ Public Class TreeView
             End If
         Case ucsLstGetRelation
             Set Value = pvGetNext(Value, oNode.frItem)
+        Case ucsLstSetParent
+            pvMove oNode, Value
         Case ucsLstGetPath
             Do While Not oNode.Parent Is Nothing
                 Set oNode = oNode.Parent

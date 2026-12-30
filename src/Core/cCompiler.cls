@@ -1793,7 +1793,15 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
             End If
         Case ucsNodImplements
             pvDeclareInterface lNode
-        Case ucsNodType, ucsNodAttribute, ucsNodOption
+        Case ucsNodAttribute
+            If g_eClass <> ucsTypNone And LCase$(GetNodeName(lNode)) = "vb_globalnamespace" Then
+                If g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
+                    If CBool(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value) Then
+                        AddGlobalClass g_uTree.Nodes(lParent).Symbol
+                    End If
+                End If
+            End If
+        Case ucsNodType, ucsNodOption
             '--- nothing to declare
         Case Else
             ReportUnsupported lNode
@@ -2446,6 +2454,11 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
 
     sVariable = GetNodeName(lVariable)
     lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
+    If lSymbol = 0 And g_eClass <> ucsTypNone And FindBaseField(g_eClass) = g_uTree.Nodes(lVariable).Symbol Then
+        '--- Form_Load is right for any name of the variable with the form
+        sVariable = GetShortName(g_uOutput.Types(g_aSymbols(g_uTree.Nodes(lVariable).Symbol).DataType).Name)
+        lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
+    End If
     If lSymbol = 0 Then
         Exit Sub
     ElseIf g_aSymbols(lSymbol).Kind <> ucsSymProcedure Then
