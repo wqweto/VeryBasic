@@ -1,0 +1,7 @@
+args: run timer-error.veb
+exit: timeout
+timeout: 2
+--- output
+timer 1
+--- error
+windows: Timer test | OK | timer-error.veb(26,9): error 13: Type mismatch

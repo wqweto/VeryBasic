@@ -43,6 +43,7 @@ Private Const LNG_MAX_EXPRESSION        As Long = 200
 Private Const LNG_MIN_SWITCH            As Long = 4
 Private Const LNG_MAX_RANGE             As Long = 256
 '--- own functions
+Private Const LNG_WINDOW_ARGUMENTS      As Long = 4
 Private Const LNG_POOL_SIZE             As Long = 1024
 Private Const LNG_MAX_CHECKED           As Long = 40
 Private Const LNG_MAX_INLINE            As Long = 4096
@@ -3654,6 +3655,7 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "static void own_end_program(vb_i4 e)"
     cLines.Add "{"
     cLines.Add "    vb_handler c;"
+    cLines.Add "    vb_failed = 1;"
     cLines.Add "    VB_CATCH(c)"
     cLines.Add "    if (!own_enter(c.registers)) own_show_error(e);"
     cLines.Add "    f_ExitProcess(1);"
@@ -4008,6 +4010,23 @@ Private Function pvIsClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnu
     End Select
 End Function
 
+'--- what a callback returns after the error that ends the program. One with four numbers can be for the messages of a window
+Private Function pvGetIgnored(uProcedure As UcsProcedure, ByVal lFirst As Long, sResult As String) As String
+    Dim lIdx            As Long
+    Dim bNumbers        As Boolean
+
+    If sResult = "void" Then
+        Exit Function
+    End If
+    bNumbers = (uProcedure.ParamCount - lFirst = LNG_WINDOW_ARGUMENTS And sResult = "vb_ptr")
+    For lIdx = lFirst To uProcedure.ParamCount - 1
+        If uProcedure.Locals(lIdx).IsByRef Or uProcedure.Locals(lIdx).DataType < ucsTypBool Or uProcedure.Locals(lIdx).DataType > ucsTypPtr Then
+            bNumbers = False
+        End If
+    Next
+    pvGetIgnored = IIf(bNumbers, " own_ignore_message(l" & lFirst & ", (vb_i4)l" & lFirst + 1 & ", l" & lFirst + 2 & ", l" & lFirst + 3 & ")", " none")
+End Function
+
 '--- the body of a function that others call. An error does not leave it: it ends the program, or without a Result it is a
 '--- status. Refused is the condition for a call that is not made
 Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, sRefused As String, sResult As String, cLines As Collection, Optional ByVal IsMethod As Boolean, Optional ByVal IsShared As Boolean)
@@ -4066,6 +4085,7 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, s
         Next
     End With
     If LenB(sRefused) <> 0 Then
+        cLines.Add "    if (vb_failed) return" & pvGetIgnored(uProgram.Procedures(lProcedure), Abs(IsMethod), sResult) & ";"
         cLines.Add "    if (" & sRefused & ") return" & IIf(eResult = ucsTypNone, vbNullString, " none") & ";"
     End If
     If IsMethod Then

@@ -1383,6 +1383,29 @@ Public Function BindPictureTarget(ByVal lTarget As Long, ByVal lExpr As Long) As
     End If
 End Function
 
+'--- a control with a picture is this picture where one is needed, as in PaintPicture Image1, 0, 0
+Public Function BindPictureValue(ByVal lExpr As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
+    Dim lSymbol         As Long
+
+    BindPictureValue = True
+    If GetKind(eTarget) = ucsKndExternal And GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndClass Then
+        lSymbol = FindDefaultMember(g_uTree.Nodes(lExpr).DataType)
+        If lSymbol <> 0 And pvIsPictureType(eTarget) Then
+            If g_aSymbols(lSymbol).Node <> 0 Then
+                If pvIsPictureType(g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType) Then
+                    BindPictureValue = pvBindDefault(lExpr, ucsBndValue)
+                End If
+            End If
+        End If
+    End If
+End Function
+
+Private Function pvIsPictureType(ByVal eType As UcsDataTypeEnum) As Boolean
+    If GetKind(eType) = ucsKndExternal Then
+        pvIsPictureType = (InStr("|stdole.StdPicture|stdole.Picture|stdole.IPicture|", "|" & FormatTypeName(g_uOutput.Types, eType) & "|") <> 0)
+    End If
+End Function
+
 Private Function pvIsPictureCall(ByVal lNode As Long) As Boolean
     If g_uTree.Nodes(lNode).Access = ucsAccBuiltin Then
         pvIsPictureCall = (InStr("|LoadPicture|LoadResPicture|", "|" & GetBuiltinName(g_uTree.Nodes(lNode).Index) & "|") <> 0)
@@ -2356,6 +2379,9 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
     End If
     If GetSlot(eType) = ucsTypObj Then
         BindArgument = BindObject(lArg)
+        If BindArgument Then
+            BindArgument = BindPictureValue(lArg, eType)
+        End If
     ElseIf eType = ucsTypVar Or eType >= LNG_TYPE_FIRST Then
         BindArgument = BindExpression(lArg)
     Else

@@ -1,0 +1,38 @@
+Attribute App.Title = "Timer test"
+Attribute App.Windowed = True
+Option Explicit
+
+Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal Msg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SetTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr, ByVal uElapse As Long, ByVal lpTimerFunc As LongPtr) As LongPtr
+#If Win64 Then
+Private Declare Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongPtrW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+#Else
+Private Declare Function SetWindowLongPtr Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
+#End If
+
+Private Const GWL_WNDPROC           As Long = -4
+Private Const WM_TIMER              As Long = &H113
+
+Private m_lpOld                     As LongPtr
+Private m_lCount                    As Long
+
+'--- the message box of the error handles messages too, but the program gets no more of them
+Private Function WndProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    If wMsg = WM_TIMER Then
+        m_lCount = m_lCount + 1
+        Console.WriteLine "timer " & m_lCount
+        Err.Raise 13
+    End If
+    WndProc = CallWindowProc(m_lpOld, hWnd, wMsg, wParam, lParam)
+End Function
+
+Public Sub Main()
+    Dim hWnd            As LongPtr
+
+    hWnd = CreateWindowEx(0, "STATIC", "Window", 0, 0, 0, 100, 100, 0, 0, App.hInstance, 0)
+    m_lpOld = SetWindowLongPtr(hWnd, GWL_WNDPROC, AddressOf WndProc)
+    Call SetTimer(hWnd, 1, 20, 0)
+    Call SendMessage(hWnd, WM_TIMER, 1, 0)
+End Sub

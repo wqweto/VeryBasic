@@ -10,6 +10,7 @@ Private Class fPicture
     Private WithEvents Form             As Form
     Attribute VB_Base = "Form"
     Public WithEvents picDraw           As PictureBox
+    Public WithEvents imgOther          As Image
 
     Private Sub Class_Initialize()
         Set Form = New Form
@@ -26,8 +27,14 @@ Private Class fPicture
         picDraw.ScaleMode = vbPixels
         picDraw.BackColor = vbRed
         picDraw.AutoRedraw = True
+        Set imgOther = Form.AddControl(New Image, "imgOther")
     End Sub
 End Class
+
+'--- a control is its picture where one is needed
+Private Sub ShowPicture(ByVal oPicture As StdPicture)
+    Console.WriteLine TypeName(oPicture) & " " & oPicture.Type & " " & oPicture.Width
+End Sub
 
 Sub Main()
     Dim oForm           As New fPicture
@@ -39,6 +46,13 @@ Sub Main()
     Console.WriteLine oPicture.Type & " " & Hex$(oForm.picDraw.Point(0, 0)) & " " & Hex$(oForm.picDraw.Point(1, 0)) & " " & Hex$(oForm.picDraw.Point(2, 0))
     oForm.picDraw.Cls
     Set oForm.picDraw.Picture = oPicture
+    Console.WriteLine Hex$(oForm.picDraw.Point(0, 0)) & " " & Hex$(oForm.picDraw.Point(1, 0)) & " " & Hex$(oForm.picDraw.Point(2, 0))
+    Set oForm.imgOther.Picture = oForm.picDraw
+    Set oPicture = oForm.imgOther
+    ShowPicture oPicture
+    ShowPicture oForm.imgOther
+    Set oForm.picDraw.Picture = Nothing
+    oForm.picDraw.PaintPicture oForm.imgOther, 0, 0
     Console.WriteLine Hex$(oForm.picDraw.Point(0, 0)) & " " & Hex$(oForm.picDraw.Point(1, 0)) & " " & Hex$(oForm.picDraw.Point(2, 0))
     Unload oForm
 End Sub

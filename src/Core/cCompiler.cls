@@ -3740,6 +3740,9 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
         ElseIf bTarget Then
             bTarget = BindPictureTarget(lTarget, lExpr)
             eType = g_uTree.Nodes(lTarget).DataType
+            If bTarget Then
+                bTarget = BindPictureValue(lExpr, eType)
+            End If
         End If
         If bTarget Then
             If GetSlot(eType) <> ucsTypObj And eType <> ucsTypVar Then

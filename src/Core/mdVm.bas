@@ -52,9 +52,13 @@ Private Const MEM_RELEASE                   As Long = &H8000&
 Private Const E_NOTIMPL                     As Long = &H80004001
 '--- for Variants
 Private Const VT_BYREF                      As Long = &H4000
+'--- for window procedures
+Private Const LNG_WINDOW_ARGUMENTS          As Long = 4
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
+Private Declare Function IsWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
 Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
 Private Declare Function VirtualFree Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal dwFreeType As Long) As Long
@@ -118,6 +122,7 @@ Private m_eError                    As UcsErrorEnum
 Private m_bErrorStop                As Boolean
 Private m_bRaising                  As Boolean
 Private m_bMustHandle               As Boolean
+Private m_bFailed                   As Boolean
 '--- debugger
 Private m_bDebugging                As Boolean
 Private m_lFlags                    As LongPtr
@@ -1179,6 +1184,7 @@ Private Function pvRunNested(Optional ByVal MustHandle As Boolean) As UcsErrorEn
         If eStop = ucsStpError And Not m_bDebugging Then
             pvSettle eStop
             pvGetFault uFault
+            m_bFailed = True
             ReportFault uFault.Text
             pvEndProcess 1
         End If
@@ -3198,7 +3204,23 @@ Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr
             Exit Function
         End If
     End If
+    If m_bFailed Then
+        g_uMem.Pointers(lpResult \ 4) = pvIgnoreMessage(m_aLoaded(lProcedure).ParamCount - Abs(lpObject <> 0), lpArgs \ 4)
+        Exit Function
+    End If
     pvCallFromOutside lProcedure, lpObject, 0, lpArgs, False, lpResult
+End Function
+
+'--- while the program shows the error that ends it, no code of it runs any more. Its windows still draw themselves
+Private Function pvIgnoreMessage(ByVal lCount As Long, ByVal lArgs As LongPtr) As LongPtr
+    Dim lStep           As Long
+
+    If lCount = LNG_WINDOW_ARGUMENTS Then
+        lStep = LenB(lArgs) \ 4
+        If IsWindow(g_uMem.Pointers(lArgs)) <> 0 Then
+            pvIgnoreMessage = DefWindowProc(g_uMem.Pointers(lArgs), g_uMem.Longs(lArgs + lStep), g_uMem.Pointers(lArgs + 2 * lStep), g_uMem.Pointers(lArgs + 3 * lStep))
+        End If
+    End If
 End Function
 
 '--- a method of an interface from a type library that a class of the program implements

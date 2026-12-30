@@ -2247,6 +2247,15 @@ static vb_i4 own_is_other_thread(void)
     return 1;
 }
 
+/* while the program shows the error that ends it, no code of it runs any more. Its windows still draw themselves */
+static vb_i4 vb_failed;
+static vb_ptr own_ignore_message(vb_ptr window, vb_i4 message, vb_ptr w, vb_ptr l)
+{
+    vb_i4 (VB_CALL *test)(vb_ptr) = (vb_i4 (VB_CALL *)(vb_ptr))own_get("user32", "IsWindow");
+    vb_ptr (VB_CALL *run)(vb_ptr, vb_i4, vb_ptr, vb_ptr) = (vb_ptr (VB_CALL *)(vb_ptr, vb_i4, vb_ptr, vb_ptr))own_get("user32", "DefWindowProcW");
+    return test(window) ? run(window, message, w, l) : 0;
+}
+
 #ifdef VB_LEAKS
 /* for test\check-leaks.ps1. A program that releases everything leaves the same number of blocks after each run. Windows
    sometimes takes memory for itself once, a leak is there in each series */
