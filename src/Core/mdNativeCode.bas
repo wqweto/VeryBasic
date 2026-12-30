@@ -1511,8 +1511,11 @@ Private Sub pvAddFirstCall(uProgram As UcsProgram, aParts() As String, sTypes As
     End If
     lResult = uProgram.Procedures(m_lProcedure).ResultSlot
     sKind = Right$(aParts(1), 1)
-    pvAdd "CHECK(" & lPos & ", own_call_first((vb_ptr)f, " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & lCount & ", " & pvGetResultCode(sKind) & ", w))"
-    If lResult >= 0 Then
+    '--- a function with a status gets the address for its result as the last argument
+    pvAdd "CHECK(" & lPos & ", own_call_first((vb_ptr)f, " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & Left$(aParts(1), Len(aParts(1)) - 1) & "N"", " & lCount & ", " & IIf(InStr(aParts(0), "H") <> 0, 3, pvGetResultCode(sKind)) & ", w))"
+    If InStr(aParts(0), "H") <> 0 Then
+        pvAdd "y = (vb_i4)w[" & lCount & "];"
+    ElseIf lResult >= 0 Then
         sKind = "*(" & pvGetNativeType(sKind, IsResult:=True) & " *)&w[" & lCount & "];"
         If m_aInMemory(lResult) Then
             pvAdd pvGetValueAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & pvGetLocal(lResult) & ") = " & sKind
