@@ -12,6 +12,7 @@ Attribute App.Manifest = "ide.manifest"
 Attribute App.Windowed = True
 Attribute App.ResFile = "ide.res"
 Import "std\Forms.veb"
+Import "Crash.veb"
 Import "Screens.veb"
 Import "fMain.veb"
 Import "Steps.veb"
@@ -29,6 +30,7 @@ Sub Main()
         sCommand = Trim$(Mid$(sCommand, 6))
     End If
     sFile = Trim$(Replace(sCommand, """", vbNullString))
+    RecordCrashes IIf(Left$(sFile, 8) = "--steps ", CurDir$, Environ$("TEMP")), Quiet:=(Left$(sFile, 8) = "--steps ")
     Set oMain = New fMain
     If Left$(sFile, 8) = "--steps " Then
         oMain.IsTest = True

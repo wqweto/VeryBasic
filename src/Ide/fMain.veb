@@ -16,6 +16,7 @@ Import "FolderDialog.veb"
 Import "Folders.veb"
 Import "Icons.veb"
 Import "ListGrid.veb"
+Import "Llvm.veb"
 Import "Service.veb"
 Import "Tip.veb"
 Import "fMain.designer.veb"
@@ -274,8 +275,10 @@ Class fMain
             IsReady = bEditor
         Case "find", "replace", "findnext", "findprevious", "format", "tests"
             IsReady = bEditor
-        Case "build"
+        Case "build", "buildnative", "buildoptimized"
             IsReady = (LenB(m_sMain) <> 0)
+        Case "installllvm"
+            IsReady = CanInstallLlvm()
         Case "startfile", "rename"
             IsReady = bEditor And m_eState = ucsSteEdit
         Case "import"

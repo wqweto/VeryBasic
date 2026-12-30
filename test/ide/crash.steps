@@ -1,0 +1,4 @@
+> open crash.veb
+> crash
+exit -1073741819  
+crash dump

@@ -36,6 +36,10 @@ Private Const STR_COMMANDS          As String = _
     ".Save A&ll|Ctrl+Shift+S|saveall" & vbLf & _
     ".-" & vbLf & _
     ".&Build|Ctrl+Shift+B|build" & vbLf & _
+    ".Build Nati&ve Code||buildnative" & vbLf & _
+    ".Build O&ptimized||buildoptimized" & vbLf & _
+    ".Install LLV&M...||installllvm" & vbLf & _
+    ".-" & vbLf & _
     ".&Import VB6 Project...||import" & vbLf & _
     ".Se&ttings...||settings" & vbLf & _
     ".-" & vbLf & _

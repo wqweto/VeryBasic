@@ -1,7 +1,7 @@
 # Runs the IDE with every *.steps file of the ide folder, which has what the user does, each after "> ", and what they see
 #
 # The steps are in src\Ide\Steps.veb and src\Ide\fMainSteps.veb
-# With -X64 the IDE itself is made again as a program of 64 bits
+# With -X64 the IDE itself is made again as a program of 64 bits, with bytecode. Then crash.steps is left out, it is for native code
 # With -Update the actual text is written in the tests that fail, check them after that
 param(
     [string]$Filter = '*',
@@ -25,7 +25,7 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
     Write-Host '  skipped, PowerShell 7 is needed'
     exit 0
 }
-$aRuns = @(Get-ChildItem (Join-Path $PSScriptRoot 'ide') -Filter '*.steps' | Where-Object { $_.BaseName -like $Filter } | ForEach-Object -ThrottleLimit $Parallel -Parallel {
+$aRuns = @(Get-ChildItem (Join-Path $PSScriptRoot 'ide') -Filter '*.steps' | Where-Object { $_.BaseName -like $Filter -and -not ($X64 -and $_.BaseName -eq 'crash') } | ForEach-Object -ThrottleLimit $Parallel -Parallel {
     . $using:sRunner
     #--- the programs can be saved by a test, so each one has a folder of its own
     $sFolder = Join-Path ([IO.Path]::GetTempPath()) "veb-ide-$PID-$($_.BaseName)"
@@ -35,6 +35,7 @@ $aRuns = @(Get-ChildItem (Join-Path $PSScriptRoot 'ide') -Filter '*.steps' | Whe
     $oResult = Invoke-Program $using:Exe "--steps $($_.Name)" $sFolder -Timeout $using:Timeout
     $sActual = $oResult.Output.Replace("`r", '').Replace("$sFolder\", '').TrimEnd() + "`n"
     if ($oResult.Exit -ne '0' -or $oResult.Error) { $sActual += "exit $($oResult.Exit) $($oResult.Error) $($oResult.Windows)`n" }
+    if (Test-Path (Join-Path $sFolder '*.dmp')) { $sActual += "crash dump`n" }
     Remove-Item -Recurse $sFolder
     [pscustomobject]@{ File = $_; Expected = $sExpected; Actual = $sActual }
 } | Sort-Object { $_.File.Name })

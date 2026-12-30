@@ -1,0 +1,34 @@
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+Import "Screens.veb"
+
+Partial Class fDownload
+    Private WithEvents labFile          As Label
+    Private WithEvents prgSize          As ProgressBar
+    Private WithEvents cmdCancel        As CommandButton
+    Private WithEvents tmrRead          As Timer
+
+    Private Sub pvCreateControls()
+        BorderStyle = vbFixedDialog
+        Caption = "VeryBasic"
+        Set Font = GetIconFont()
+        MaxButton = False
+        MinButton = False
+        ShowInTaskbar = False
+        StartUpPosition = vbStartUpOwner
+        ClientWidth = 6000
+        ClientHeight = 1470
+        Set labFile = AddControl(New Label, "labFile")
+        labFile.UseMnemonic = False
+        labFile.Move 180, 150, 5640, 240
+        Set prgSize = AddControl(New ProgressBar, "prgSize")
+        prgSize.Move 180, 450, 5640, 270
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
+        cmdCancel.Caption = "Cancel"
+        cmdCancel.Cancel = True
+        cmdCancel.Move 4620, 930, 1200, 360
+        Set tmrRead = AddControl(New Timer, "tmrRead")
+        tmrRead.Enabled = False
+        tmrRead.Interval = 1
+    End Sub
+End Class

@@ -64,6 +64,8 @@ veb build
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
 
+The File menu of the IDE has the three kinds of `veb build`: with bytecode, as native code and optimized. File > Install LLVM downloads the setup of Clang from GitHub, compares its hash with the one there and runs it. Build Optimized offers the same when no optimizing compiler is installed.
+
 ## Editing a paused program
 
 `Discount` below takes 1% instead of 10%. The session stops inside it, corrects the line and continues, without starting again:
@@ -145,7 +147,7 @@ What is missing:
 
 ## Working on VeryBasic
 
-Building it needs Windows, Visual Basic 6.0, PowerShell and a C compiler, which is Visual Studio, GCC or TCC. `build\build.cmd -NoTest` puts the result in `bin`: `veb.exe`, `veb-ide.exe`, `veb-x64.exe`, which runs and debugs programs of 64 bits, and the folder `Runtime` with what `veb build` makes programs from.
+Building it needs Windows, Visual Basic 6.0, PowerShell and a C compiler, which is Visual Studio, GCC or TCC. `build\build.cmd -NoTest` puts the result in `bin`: `veb.exe`, `veb-ide.exe`, `veb-x64.exe`, which runs and debugs programs of 64 bits, and the folder `Runtime` with what `veb build` makes programs from. The IDE is a native program, optimized in a release.
 
 `build\build.cmd` without options also runs the short tests, on a separate desktop so that their windows do not get in the way, and with `-AllTests` all of them. `build\make-release.ps1` does this too and makes the ZIP of a release, whose version is set with `build\set-version.ps1`.
 

@@ -1,0 +1,7 @@
+args: run llvm.veb
+--- output
+True
+23.1.7 LLVM-23.1.7-win64.msi 1021 05 https://example.com/LLVM-23.1.7-win64.msi
+False
+False
+0 64

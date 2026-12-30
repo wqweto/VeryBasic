@@ -104,6 +104,7 @@ Private Const LNG_LINE_FEED             As Long = 10
 '--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 20000
 Private Const LNG_QUIT_TIMEOUT          As Long = 1000
+Private Const LNG_PAUSE                 As Long = 10
 
 Private m_oService                  As Service
 
@@ -218,8 +219,8 @@ Public Class Service
         End If
     End Function
 
-    '--- another veb.exe with these arguments. True if it ends without errors
-    Public Function RunTool(sArguments As String, sOutput As String) As Boolean
+    '--- another veb.exe with these arguments. True if it ends without errors. HandleEvents is for one that can take long
+    Public Function RunTool(sArguments As String, sOutput As String, Optional ByVal HandleEvents As Boolean) As Boolean
         Dim uSecurity       As SECURITY_ATTRIBUTES
         Dim uStartup        As STARTUPINFO
         Dim uProcess        As PROCESS_INFORMATION
@@ -243,7 +244,13 @@ Public Class Service
         Else
             Call CloseHandle(hWrite)
             ReDim baOutput(0 To LNG_BUFFER) As Byte
-            Do While ReadFile(hRead, VarPtr(baOutput(lSize)), LNG_BUFFER, lRead, 0) <> 0
+            Do
+                If HandleEvents Then
+                    pvWaitOutput hRead, uProcess.hProcess
+                End If
+                If ReadFile(hRead, VarPtr(baOutput(lSize)), LNG_BUFFER, lRead, 0) = 0 Then
+                    Exit Do
+                End If
                 lSize = lSize + lRead
                 ReDim Preserve baOutput(0 To lSize + LNG_BUFFER) As Byte
             Loop
@@ -257,6 +264,21 @@ Public Class Service
         sOutput = String$(MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, 0, 0), 0)
         Call MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, StrPtr(sOutput), Len(sOutput))
     End Function
+
+    '--- until there is something to read or the process has ended
+    Private Sub pvWaitOutput(ByVal hRead As LongPtr, ByVal hProcess As LongPtr)
+        Dim lSize           As Long
+
+        Do While PeekNamedPipe(hRead, 0, 0, 0, lSize, 0) <> 0
+            If lSize <> 0 Then
+                Exit Do
+            End If
+            DoEvents
+            If WaitForSingleObject(hProcess, LNG_PAUSE) = WAIT_OBJECT_0 Then
+                Exit Do
+            End If
+        Loop
+    End Sub
 
     Private Sub pvCreateWindow()
         Dim uClass          As WNDCLASS

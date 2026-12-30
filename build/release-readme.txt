@@ -28,8 +28,12 @@ Files
     Runtime         what "veb build" makes programs from. Built programs do
                     not need any of these files
 
-Windows XP is the oldest version. veb.exe, the IDE and the 32-bit programs use
-msvbvm60.dll, which is a part of Windows.
+"veb build --optimize" uses Clang, or Visual Studio, when one of them is
+installed. File > Install LLVM in the IDE downloads Clang from GitHub and
+installs it.
+
+Windows XP is the oldest version. veb.exe and the 32-bit programs without
+native code use msvbvm60.dll, which is a part of Windows.
 
 
 Licenses

@@ -1,0 +1,124 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Downloads a file and shows how much of it is here
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "fDownload.designer.veb"
+Import "Llvm.veb"
+
+Public Class fDownload
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const LNG_MEGABYTE          As Long = 1048576
+    Private Const DBL_SLICE             As Double = 0.05
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private m_uInstaller                As UcsInstaller
+    Private m_oDownload                 As Download
+    Private m_lFile                     As Long
+    Private m_lSize                     As Long
+    Private m_bDone                     As Boolean
+    Private m_bCancelled                As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- Error is empty also when the user has changed their mind
+    Friend Function frDownload(oOwner As Object, uInstaller As UcsInstaller, sFile As String, sError As String) As Boolean
+        m_uInstaller = uInstaller
+        labFile.Caption = "Connecting"
+        prgSize.Max = uInstaller.Size \ LNG_MEGABYTE + 1
+        m_lFile = FreeFile
+        Open sFile For Output As #m_lFile
+        Close #m_lFile
+        Open sFile For Binary Access Write As #m_lFile
+        tmrRead.Enabled = True
+        Show vbModal, oOwner
+        tmrRead.Enabled = False
+        Close #m_lFile
+        If Not m_oDownload Is Nothing And Not m_bCancelled Then
+            sError = m_oDownload.Error
+        End If
+        Set m_oDownload = Nothing
+        frDownload = m_bDone
+        If Not m_bDone Then
+            Kill sFile
+        End If
+        Unload Me
+    End Function
+
+    Private Sub pvShowSize()
+        labFile.Caption = "Downloading " & m_uInstaller.File & ", " & m_lSize \ LNG_MEGABYTE & " of " & m_uInstaller.Size \ LNG_MEGABYTE & " MB"
+        prgSize.Value = m_lSize \ LNG_MEGABYTE
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        If UnloadMode = vbFormControlMenu Then
+            Cancel = 1
+            cmdCancel_Click
+        End If
+    End Sub
+
+    '--- a short time for the file and then the messages of the window
+    Private Sub tmrRead_Timer()
+        Dim dblStart        As Double
+        Dim baBlock()       As Byte
+
+        If m_oDownload Is Nothing Then
+            Set m_oDownload = New Download
+            If Not m_oDownload.Start(m_uInstaller.Address) Then
+                Hide
+                Exit Sub
+            End If
+        End If
+        dblStart = Timer
+        Do While Abs(Timer - dblStart) < DBL_SLICE
+            If Not m_oDownload.Read(baBlock) Then
+                m_bDone = (LenB(m_oDownload.Error) = 0)
+                Hide
+                Exit Sub
+            End If
+            Put #m_lFile, , baBlock
+            m_lSize = m_lSize + UBound(baBlock) + 1
+            If m_lSize > m_uInstaller.Size Then
+                '--- not the file that GitHub has described
+                Hide
+                Exit Sub
+            End If
+        Loop
+        pvShowSize
+    End Sub
+
+    Private Sub cmdCancel_Click()
+        m_bCancelled = True
+        Hide
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

@@ -1,0 +1,26 @@
+Import "..\..\src\Ide\Llvm.veb"
+
+'--- what GitHub answers, without most of the fields. The last release has only files for Linux and ARM, one is not final, and
+'--- an old one has no hash
+Private Function GetReleases() As String
+    GetReleases = "[{""tag_name"": ""llvmorg-23.1.8"", ""assets"": [" & GetFile("LLVM-23.1.8-Linux-X64.tar.xz", "sha256:01") & "," & GetFile("LLVM-23.1.8-woa64.msi", "sha256:02") & "]}," & _
+        "{""tag_name"": ""llvmorg-22.1.8"", ""assets"": [" & GetFile("LLVM-22.1.8-win64.exe", "sha256:03") & "]}," & _
+        "{""tag_name"": ""llvmorg-23.1.7"", ""assets"": [" & GetFile("LLVM-23.1.7-win64.msi.jsonl", "sha256:04") & "," & GetFile("LLVM-23.1.7-win64.msi", "sha256:05") & "]}," & _
+        "{""tag_name"": ""llvmorg-24.1.0-rc3"", ""assets"": [" & GetFile("LLVM-24.1.0-rc3-win64.exe", "sha256:06") & "," & GetFile("LLVM-24.0.0.3-win64.msi", "sha256:07") & "]}," & _
+        "{""tag_name"": ""llvmorg-25.1.0"", ""assets"": [" & GetFile("LLVM-25.1.0-win64.exe", vbNullString) & "]}]"
+End Function
+
+Private Function GetFile(sName As String, sHash As String) As String
+    GetFile = "{""name"": """ & sName & """, ""uploader"": {""login"": ""somebody""}, ""size"": " & 1000 + Len(sName) & ", ""digest"": " & IIf(LenB(sHash) <> 0, """" & sHash & """", "null") & _
+        ", ""browser_download_url"": ""https://example.com/" & sName & """}"
+End Function
+
+Sub Main()
+    Dim uInstaller      As UcsInstaller
+
+    Console.WriteLine FindInstaller(GetReleases(), uInstaller)
+    Console.WriteLine uInstaller.Version & " " & uInstaller.File & " " & uInstaller.Size & " " & uInstaller.Hash & " " & uInstaller.Address
+    Console.WriteLine FindInstaller(Replace(GetReleases(), "win64", "other"), uInstaller)
+    Console.WriteLine FindInstaller("{}", uInstaller)
+    Console.WriteLine LenB(GetFileHash("missing.txt")) & " " & Len(GetFileHash("llvm.veb"))
+End Sub

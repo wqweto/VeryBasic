@@ -26,7 +26,13 @@
 > do build
 > show status
   Built x64.exe
+> do buildnative
+> show status
+  Built x64.exe
 > do x64
+> do buildnative
+> show status
+  Built x64.exe
 > show title
   x64.veb - VeryBasic
 > do runto

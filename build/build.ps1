@@ -1,6 +1,7 @@
 # Generates the opcode files, compiles all VB6 projects into bin and runs the short tests: the language, the IDE and built files
 #
-# With -AllTests it runs all of them, also with Core on its own VM, veb-x64.exe, native code, other compilers, leaks and VB6 programs
+# With -AllTests it runs all of them, also with Core on its own VM, veb-x64.exe, native code, other compilers, leaks and VB6 programs,
+# and the IDE is made with an optimizing compiler, as in a release
 param(
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
     [switch]$NoTest,
@@ -78,12 +79,14 @@ foreach ($oItem in $aProjects) {
 Write-Host 'Icons'
 & (Join-Path $PSScriptRoot 'make-icons.ps1')
 
-Write-Host 'Compile src\Ide\main.veb'
-$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb -o `"$(Join-Path $sBin 'veb-ide.exe')`"" $sRoot -Timeout 60
-if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
-
 Write-Host 'Compile the C compiler'
 & (Join-Path $PSScriptRoot 'make-tcc.ps1')
+
+#--- native code. The one of a release is optimized, and all tests run with it
+Write-Host 'Compile src\Ide\main.veb'
+$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb $(if ($AllTests) { '--optimize' } else { '--native' }) -o `"$(Join-Path $sBin 'veb-ide.exe')`"" $sRoot -Timeout 180
+if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
+$oResult.Output.TrimEnd().Split("`n") | Select-Object -Skip 1 | ForEach-Object { "  $_" } | Write-Host
 
 Write-Host 'Compile the stubs without msvbvm60.dll, for x86 and x64, and veb-x64.exe'
 $oStart = New-Object Diagnostics.ProcessStartInfo (Get-Process -Id $PID).Path, "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $PSScriptRoot 'make-x64.ps1')`""

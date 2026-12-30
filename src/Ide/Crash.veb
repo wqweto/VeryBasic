@@ -1,0 +1,89 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' When the IDE crashes, the place and the stack are left in a file for a
+' debugger. Nothing is sent anywhere. Only as native code: with the VM a crash
+' is inside of it and it cannot run anything more
+'
+'=========================================================================
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- for CreateFile
+Private Const CREATE_ALWAYS             As Long = 2
+Private Const FILE_ATTRIBUTE_NORMAL     As Long = &H80
+Private Const GENERIC_WRITE             As Long = &H40000000
+Private Const INVALID_HANDLE_VALUE      As Long = -1
+'--- for MiniDumpWriteDump
+Private Const MiniDumpNormal            As Long = 0
+'--- for MessageBox
+Private Const MB_ICONERROR              As Long = &H10
+Private Const MB_TASKMODAL              As Long = &H2000
+'--- results
+Private Const EXCEPTION_EXECUTE_HANDLER As Long = 1
+
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
+Private Declare Function FindResource Lib "kernel32" Alias "FindResourceW" (ByVal hModule As LongPtr, ByVal lpName As LongPtr, ByVal lpType As String) As LongPtr
+Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
+Private Declare Function MessageBox Lib "user32" Alias "MessageBoxW" (ByVal hWnd As LongPtr, ByVal lpText As LongPtr, ByVal lpCaption As LongPtr, ByVal uType As Long) As Long
+Private Declare Function MiniDumpWriteDump Lib "dbghelp" (ByVal hProcess As LongPtr, ByVal ProcessId As Long, ByVal hFile As LongPtr, ByVal DumpType As Long, ExceptionParam As Long, ByVal UserStreamParam As LongPtr, ByVal CallbackParam As LongPtr) As Long
+Private Declare Function SetUnhandledExceptionFilter Lib "kernel32" (ByVal lpTopLevelExceptionFilter As LongPtr) As LongPtr
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_TITLE             As String = "VeryBasic"
+'--- bytecode in a built file
+Private Const STR_PACKAGE_TYPE      As String = "VERYBASIC"
+Private Const LNG_PACKAGE_RESOURCE  As Long = 1
+
+Private m_sFile                     As String
+Private m_sMessage                  As String
+Private m_bQuiet                    As Boolean
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- the texts are ready before a crash, because after it little can be used
+Public Sub RecordCrashes(sFolder As String, Optional ByVal Quiet As Boolean)
+    If Not pvIsNative() Then
+        Exit Sub
+    End If
+    m_sFile = sFolder & "\veb-ide-" & GetCurrentProcessId() & ".dmp"
+    m_sMessage = "The IDE has crashed. What it was doing is in the file" & vbCrLf & vbCrLf & m_sFile
+    m_bQuiet = Quiet
+    Call SetUnhandledExceptionFilter(AddressOf pvHandleException)
+End Sub
+
+'--- without bytecode, and not in veb.exe
+Private Function pvIsNative() As Boolean
+    pvIsNative = (FindResource(App.hInstance, LNG_PACKAGE_RESOURCE, STR_PACKAGE_TYPE) = 0 And LCase$(App.EXEName) <> "veb" And LCase$(App.EXEName) <> "veb-x64")
+End Function
+
+'--- MINIDUMP_EXCEPTION_INFORMATION is the thread and the address after it, without a gap for x64 too
+Private Function pvHandleException(ByVal lpPointers As LongPtr) As Long
+    Dim hFile           As LongPtr
+    Dim aInfo(0 To 3)   As Long
+
+    Call SetUnhandledExceptionFilter(0)
+    hFile = CreateFile(StrPtr(m_sFile), GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    If hFile <> INVALID_HANDLE_VALUE Then
+        aInfo(0) = GetCurrentThreadId()
+        CopyMemory VarPtr(aInfo(1)), VarPtr(lpPointers), LenB(lpPointers)
+        Call MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hFile, MiniDumpNormal, aInfo(0), 0, 0)
+        Call CloseHandle(hFile)
+        If Not m_bQuiet Then
+            Call MessageBox(0, StrPtr(m_sMessage), StrPtr(STR_TITLE), MB_ICONERROR Or MB_TASKMODAL)
+        End If
+    End If
+    pvHandleException = EXCEPTION_EXECUTE_HANDLER
+End Function

@@ -12,8 +12,10 @@ Import "Dialogs.veb"
 Import "Documents.veb"
 Import "Folders.veb"
 Import "ListGrid.veb"
+Import "Llvm.veb"
 Import "Screens.veb"
 Import "Service.veb"
+Import "fDownload.veb"
 Import "fMainDebug.veb"
 Import "fMainNames.veb"
 
@@ -53,6 +55,11 @@ Partial Class fMain
     ' Constants and member variables
     '=========================================================================
 
+    '--- building
+    Private Const STR_OPTIMIZE          As String = "--optimize "
+    Private Const STR_NO_OPTIMIZER      As String = "cannot find Clang"
+    Private Const LNG_MEGABYTE          As Long = 1048576
+    '--- search
     Private m_bFindAll                  As Boolean
 
     '=========================================================================
@@ -71,7 +78,13 @@ Partial Class fMain
                 pvFindNext bBack:=(sName = "findprevious")
             End If
         Case "build"
-            pvBuild
+            pvBuild vbNullString
+        Case "buildnative"
+            pvBuild "--native "
+        Case "buildoptimized"
+            pvBuild STR_OPTIMIZE
+        Case "installllvm"
+            pvInstallLlvm
         Case "tests"
             pvRunTests
         Case "import"
@@ -262,32 +275,92 @@ Partial Class fMain
 
     '--- commands of veb.exe, which reads the files from the disk
 
-    Private Sub pvBuild()
+    '--- the window shows changes but takes no commands until the end
+    Private Function pvRunTool(sArguments As String, sOutput As String) As Boolean
+        Screen.MousePointer = vbHourglass
+        Enabled = False
+        pvRunTool = m_oService.RunTool(sArguments, sOutput, HandleEvents:=True)
+        Enabled = True
+        Screen.MousePointer = vbDefault
+    End Function
+
+    Private Sub pvBuild(sOptions As String)
         Dim sOutput         As String
+        Dim bBuilt          As Boolean
 
         If Not pvSaveAll() Then
             Exit Sub
         End If
         pvShowStatus "Building"
-        Screen.MousePointer = vbHourglass
-        If m_oService.RunTool("build " & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput) Then
-            pvShowStatus "Built " & Split(sOutput, vbCrLf)(0)
+        bBuilt = pvRunTool("build " & sOptions & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput)
+        If Not bBuilt And sOptions = STR_OPTIMIZE And InStr(sOutput, STR_NO_OPTIMIZER) > 0 And CanInstallLlvm() Then
+            If pvInstallLlvm() Then
+                pvShowStatus "Building"
+                bBuilt = pvRunTool("build " & sOptions & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput)
+            End If
+        End If
+        If bBuilt Then
+            '--- the file, and the compiler that --optimize has chosen
+            pvShowStatus "Built " & Replace(Left$(sOutput, Len(sOutput) - Len(vbCrLf)), vbCrLf, ". ")
         Else
             pvShowStatus "Not built"
             pvShowOutput sOutput
         End If
-        Screen.MousePointer = vbDefault
     End Sub
 
+    '--- a file that is here from the last time is not downloaded again
+    Private Function pvInstallLlvm() As Boolean
+        Dim uInstaller      As UcsInstaller
+        Dim sError          As String
+        Dim sFile           As String
+        Dim oForm           As fDownload
+
+        pvShowStatus "Looking for LLVM on GitHub"
+        Screen.MousePointer = vbHourglass
+        Enabled = False
+        GetLastInstaller uInstaller, sError
+        Enabled = True
+        Screen.MousePointer = vbDefault
+        pvShowStatus vbNullString
+        If LenB(sError) = 0 Then
+            If AskUser(IIf(LenB(GetLlvmPath()) <> 0, "LLVM is already installed in " & Replace(GetLlvmPath(), "\bin\clang.exe", vbNullString) & "." & vbCrLf & vbCrLf, vbNullString) & _
+                    "Clang, the C compiler of LLVM, makes optimized programs. Download LLVM " & uInstaller.Version & " from GitHub, " & uInstaller.Size \ LNG_MEGABYTE & " MB, and install it?", vbYesNo Or vbQuestion) <> vbYes Then
+                Exit Function
+            End If
+            sFile = Environ$("TEMP") & "\" & uInstaller.File
+            If GetFileHash(sFile) <> uInstaller.Hash Then
+                Set oForm = New fDownload
+                If Not oForm.frDownload(Me, uInstaller, sFile, sError) Then
+                    If LenB(sError) = 0 Then
+                        Exit Function
+                    End If
+                ElseIf GetFileHash(sFile) <> uInstaller.Hash Then
+                    Kill sFile
+                    sError = "The file is not the one that GitHub has described"
+                End If
+            End If
+        End If
+        If LenB(sError) = 0 Then
+            pvShowStatus "Installing LLVM " & uInstaller.Version
+            Enabled = False
+            pvInstallLlvm = RunInstaller(hWnd, sFile)
+            Enabled = True
+            If pvInstallLlvm Then
+                Kill sFile
+            End If
+            pvShowStatus "LLVM " & uInstaller.Version & IIf(pvInstallLlvm, " is installed", " is not installed")
+        Else
+            pvShowStatus "LLVM is not installed"
+            AskUser sError, vbExclamation
+        End If
+    End Function
     Private Sub pvRunTests()
         Dim sOutput         As String
 
         If Not pvSaveAll() Then
             Exit Sub
         End If
-        Screen.MousePointer = vbHourglass
-        m_oService.RunTool "test " & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_oDoc.File & """", sOutput
-        Screen.MousePointer = vbDefault
+        pvRunTool "test " & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_oDoc.File & """", sOutput
         pvShowStatus "Tests of " & m_oDoc.Title
         pvShowOutput sOutput
     End Sub
@@ -312,9 +385,7 @@ Partial Class fMain
         If Not AskText("Folder for the new files:", sFolder) Then
             Exit Sub
         End If
-        Screen.MousePointer = vbHourglass
-        bOk = m_oService.RunTool("import """ & sProject & """ """ & sFolder & """", sOutput)
-        Screen.MousePointer = vbDefault
+        bOk = pvRunTool("import """ & sProject & """ """ & sFolder & """", sOutput)
         pvShowOutput sOutput
         pvShowStatus IIf(bOk, "Imported", "Imported with errors")
         If IsOnDisk(sFolder & "\main.veb") Then

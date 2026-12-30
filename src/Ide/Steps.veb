@@ -19,6 +19,7 @@ Private Const WM_KEYDOWN                As Long = &H100
 Private Const WM_CHAR                   As Long = &H102
 Private Const WM_SYSKEYDOWN             As Long = &H104
 
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (lpMsg As MSG) As LongPtr
 Private Declare Function GetFocus Lib "user32" () As LongPtr
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
@@ -135,6 +136,9 @@ Private Sub pvDoStep(oMain As fMain, sStep As String)
     Select Case sCommand
     Case "answer"
         AddAnswer sRest
+    Case "crash"
+        '--- there is nothing at this address
+        CopyMemory 1, VarPtr(lKey), LenB(lKey)
     Case "wait"
     Case "sleep"
         sngStart = Timer

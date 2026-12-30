@@ -1,0 +1,370 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Finds the setup of LLVM in its releases on GitHub and runs it. Clang from there makes the optimized programs
+'
+'=========================================================================
+Import "Folders.veb"
+
+'=========================================================================
+' Public types
+'=========================================================================
+
+'--- Hash is SHA-256, as GitHub has calculated it
+Public Type UcsInstaller
+    Version             As String
+    File                As String
+    Address             As String
+    Size                As Long
+    Hash                As String
+End Type
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- for InternetOpenUrl
+Private Const INTERNET_FLAG_NO_UI           As Long = &H200
+Private Const INTERNET_FLAG_NO_COOKIES      As Long = &H80000
+Private Const INTERNET_FLAG_SECURE          As Long = &H800000
+Private Const INTERNET_FLAG_NO_CACHE_WRITE  As Long = &H4000000
+Private Const INTERNET_FLAG_RELOAD          As Long = &H80000000
+'--- for HttpQueryInfo
+Private Const HTTP_QUERY_STATUS_CODE        As Long = 19
+Private Const HTTP_QUERY_FLAG_NUMBER        As Long = &H20000000
+Private Const HTTP_STATUS_OK                As Long = 200
+'--- for InternetSetOption
+Private Const INTERNET_OPTION_CONNECT_TIMEOUT As Long = 2
+Private Const INTERNET_OPTION_RECEIVE_TIMEOUT As Long = 6
+'--- for CryptAcquireContext and hashes
+Private Const HP_HASHVAL                    As Long = 2
+Private Const PROV_RSA_AES                  As Long = 24
+Private Const CALG_SHA_256                  As Long = &H800C&
+Private Const CRYPT_VERIFYCONTEXT           As Long = &HF0000000
+'--- for ShellExecuteEx
+Private Const SW_SHOWNORMAL                 As Long = 1
+Private Const SEE_MASK_NOCLOSEPROCESS       As Long = &H40
+Private Const SEE_MASK_NOASYNC              As Long = &H100
+'--- results
+Private Const WAIT_OBJECT_0                 As Long = 0
+Private Const ERROR_SUCCESS_REBOOT_INITIATED As Long = 1641
+Private Const ERROR_SUCCESS_REBOOT_REQUIRED As Long = 3010
+
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function CryptAcquireContext Lib "advapi32" Alias "CryptAcquireContextW" (phProv As LongPtr, ByVal szContainer As LongPtr, ByVal szProvider As LongPtr, ByVal dwProvType As Long, ByVal dwFlags As Long) As Long
+Private Declare Function CryptCreateHash Lib "advapi32" (ByVal hProv As LongPtr, ByVal Algid As Long, ByVal hKey As LongPtr, ByVal dwFlags As Long, phHash As LongPtr) As Long
+Private Declare Function CryptDestroyHash Lib "advapi32" (ByVal hHash As LongPtr) As Long
+Private Declare Function CryptGetHashParam Lib "advapi32" (ByVal hHash As LongPtr, ByVal dwParam As Long, ByVal pbData As LongPtr, pdwDataLen As Long, ByVal dwFlags As Long) As Long
+Private Declare Function CryptHashData Lib "advapi32" (ByVal hHash As LongPtr, ByVal pbData As LongPtr, ByVal dwDataLen As Long, ByVal dwFlags As Long) As Long
+Private Declare Function CryptReleaseContext Lib "advapi32" (ByVal hProv As LongPtr, ByVal dwFlags As Long) As Long
+Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
+Private Declare Function HttpQueryInfo Lib "wininet" Alias "HttpQueryInfoW" (ByVal hRequest As LongPtr, ByVal dwInfoLevel As Long, lpBuffer As Long, lpdwBufferLength As Long, ByVal lpdwIndex As LongPtr) As Long
+Private Declare Function InternetCloseHandle Lib "wininet" (ByVal hInternet As LongPtr) As Long
+Private Declare Function InternetOpen Lib "wininet" Alias "InternetOpenW" (ByVal lpszAgent As String, ByVal dwAccessType As Long, ByVal lpszProxy As LongPtr, ByVal lpszProxyBypass As LongPtr, ByVal dwFlags As Long) As LongPtr
+Private Declare Function InternetOpenUrl Lib "wininet" Alias "InternetOpenUrlW" (ByVal hInternet As LongPtr, ByVal lpszUrl As String, ByVal lpszHeaders As LongPtr, ByVal dwHeadersLength As Long, ByVal dwFlags As Long, ByVal dwContext As LongPtr) As LongPtr
+Private Declare Function InternetReadFile Lib "wininet" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal dwNumberOfBytesToRead As Long, lpdwNumberOfBytesRead As Long) As Long
+Private Declare Function InternetSetOption Lib "wininet" Alias "InternetSetOptionW" (ByVal hInternet As LongPtr, ByVal dwOption As Long, lpBuffer As Long, ByVal dwBufferLength As Long) As Long
+Private Declare Sub RtlGetNtVersionNumbers Lib "ntdll" (dwMajor As Long, dwMinor As Long, dwBuild As Long)
+Private Declare Function ShellExecuteEx Lib "shell32" Alias "ShellExecuteExW" (lpExecInfo As SHELLEXECUTEINFO) As Long
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
+
+Private Type SHELLEXECUTEINFO
+    cbSize              As Long
+    fMask               As Long
+    hWnd                As LongPtr
+    lpVerb              As LongPtr
+    lpFile              As LongPtr
+    lpParameters        As LongPtr
+    lpDirectory         As LongPtr
+    nShow               As Long
+    hInstApp            As LongPtr
+    lpIDList            As LongPtr
+    lpClass             As LongPtr
+    hKeyClass           As LongPtr
+    dwHotKey            As Long
+    hIcon               As LongPtr
+    hProcess            As LongPtr
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+'--- place of the releases
+Private Const STR_RELEASES              As String = "https://api.github.com/repos/llvm/llvm-project/releases?per_page=10"
+Private Const STR_AGENT                 As String = "Mozilla/5.0"
+Private Const STR_FOLDER                As String = "\LLVM\bin\clang.exe"
+'--- sizes in bytes
+Private Const LNG_BLOCK                 As Long = 65536
+Private Const LNG_HASH_BLOCK            As Long = &H100000
+Private Const LNG_HASH_SIZE             As Long = 32
+'--- times in milliseconds
+Private Const LNG_TIMEOUT               As Long = 30000
+Private Const LNG_PAUSE                 As Long = 20
+'--- Windows for the setup
+Private Const LNG_MIN_WINDOWS           As Long = 10
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- the setup is only for Windows 10 and later with 64 bits
+Public Function CanInstallLlvm() As Boolean
+    Dim lMajor          As Long
+    Dim lMinor          As Long
+    Dim lBuild          As Long
+
+    Call RtlGetNtVersionNumbers(lMajor, lMinor, lBuild)
+    CanInstallLlvm = (lMajor >= LNG_MIN_WINDOWS And LenB(Environ$("ProgramW6432")) <> 0)
+End Function
+
+'--- where the setup puts it, empty when it is not there
+Public Function GetLlvmPath() As String
+    GetLlvmPath = Environ$("ProgramW6432") & STR_FOLDER
+    If Not IsOnDisk(GetLlvmPath) Then
+        GetLlvmPath = vbNullString
+    End If
+End Function
+
+'--- the last version that has a setup. Error is empty when there is one
+Public Function GetLastInstaller(uInstaller As UcsInstaller, sError As String) As Boolean
+    Dim sText           As String
+
+    sText = pvReadAddress(STR_RELEASES, sError)
+    If LenB(sError) = 0 Then
+        GetLastInstaller = FindInstaller(sText, uInstaller)
+        If Not GetLastInstaller Then
+            sError = "GitHub has no setup of LLVM for this Windows"
+        End If
+    End If
+End Function
+
+'--- Text is what GitHub knows about the releases. A new release can have files only for other systems, so it looks at all of
+'--- them. The setup is LLVM-23.1.7-win64.msi, and .exe before version 23
+Public Function FindInstaller(sText As String, uInstaller As UcsInstaller) As Boolean
+    Dim vElem           As Variant
+    Dim aParts()        As String
+    Dim sFile           As String
+    Dim sHash           As String
+    Dim dblVersion      As Double
+    Dim dblLast         As Double
+
+    For Each vElem In Split(Replace(sText, """: ", """:"), """name"":""LLVM-")
+        sFile = "LLVM-" & Split(vElem & """", """")(0)
+        aParts = Split(sFile, "-")
+        If UBound(aParts) = 2 Then
+            sHash = pvGetField(CStr(vElem), "digest")
+            If (LCase$(aParts(2)) = "win64.msi" Or LCase$(aParts(2)) = "win64.exe") And Left$(sHash, 7) = "sha256:" Then
+                dblVersion = pvGetVersion(aParts(1))
+                If dblVersion > dblLast Then
+                    dblLast = dblVersion
+                    uInstaller.Version = aParts(1)
+                    uInstaller.File = sFile
+                    uInstaller.Address = pvGetField(CStr(vElem), "browser_download_url")
+                    uInstaller.Size = CLng(Val(pvGetField(CStr(vElem), "size")))
+                    uInstaller.Hash = Mid$(sHash, 8)
+                    FindInstaller = True
+                End If
+            End If
+        End If
+    Next
+End Function
+
+'--- the first one with this name, a text or a number
+Private Function pvGetField(sText As String, sName As String) As String
+    Dim lPos            As Long
+
+    lPos = InStr(sText, """" & sName & """:")
+    If lPos > 0 Then
+        lPos = lPos + Len(sName) + 3
+        If Mid$(sText, lPos, 1) = """" Then
+            pvGetField = Split(Mid$(sText, lPos + 1, 1000) & """", """")(0)
+        Else
+            pvGetField = Split(Mid$(sText, lPos, 100) & ",", ",")(0)
+        End If
+    End If
+End Function
+
+'--- 0 when there are more or less than three numbers, as those of versions that are not final
+Private Function pvGetVersion(sVersion As String) As Double
+    Dim aParts()        As String
+
+    aParts = Split(sVersion, ".")
+    If UBound(aParts) = 2 Then
+        pvGetVersion = Val(aParts(0)) * 1000000 + Val(aParts(1)) * 1000 + Val(aParts(2))
+    End If
+End Function
+
+'--- a small file as text
+Private Function pvReadAddress(sAddress As String, sError As String) As String
+    Dim oDownload       As Download
+    Dim baBlock()       As Byte
+    Dim cTexts          As Collection
+
+    Set oDownload = New Download
+    Set cTexts = New Collection
+    If oDownload.Start(sAddress) Then
+        Do While oDownload.Read(baBlock)
+            cTexts.Add StrConv(baBlock, vbUnicode)
+            DoEvents
+        Loop
+    End If
+    sError = oDownload.Error
+    pvReadAddress = pvConcatTexts(cTexts)
+End Function
+
+Private Function pvConcatTexts(cTexts As Collection) As String
+    Dim aTexts()        As String
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+
+    ReDim aTexts(0 To cTexts.Count) As String
+    For Each vElem In cTexts
+        aTexts(lIdx) = vElem
+        lIdx = lIdx + 1
+    Next
+    pvConcatTexts = Join(aTexts, vbNullString)
+End Function
+
+'--- SHA-256 as text, empty when the file cannot be read
+Public Function GetFileHash(sFile As String) As String
+    Dim hProvider       As LongPtr
+    Dim hHash           As LongPtr
+    Dim lFile           As Long
+    Dim baBlock()       As Byte
+    Dim lLeft           As Long
+    Dim lSize           As Long
+    Dim lIdx            As Long
+
+    If Not IsOnDisk(sFile) Then
+        Exit Function
+    ElseIf CryptAcquireContext(hProvider, 0, 0, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) = 0 Then
+        Exit Function
+    End If
+    If CryptCreateHash(hProvider, CALG_SHA_256, 0, 0, hHash) <> 0 Then
+        lFile = FreeFile
+        Open sFile For Binary Access Read As #lFile
+        lLeft = LOF(lFile)
+        Do While lLeft > 0
+            lSize = IIf(lLeft < LNG_HASH_BLOCK, lLeft, LNG_HASH_BLOCK)
+            ReDim baBlock(0 To lSize - 1) As Byte
+            Get #lFile, , baBlock
+            Call CryptHashData(hHash, VarPtr(baBlock(0)), lSize, 0)
+            lLeft = lLeft - lSize
+            DoEvents
+        Loop
+        Close #lFile
+        lSize = LNG_HASH_SIZE
+        ReDim baBlock(0 To lSize - 1) As Byte
+        If CryptGetHashParam(hHash, HP_HASHVAL, VarPtr(baBlock(0)), lSize, 0) <> 0 Then
+            For lIdx = 0 To lSize - 1
+                GetFileHash = GetFileHash & LCase$(Right$("0" & Hex$(baBlock(lIdx)), 2))
+            Next
+        End If
+        Call CryptDestroyHash(hHash)
+    End If
+    Call CryptReleaseContext(hProvider, 0)
+End Function
+
+'--- returns when the setup ends, which shows its own progress. Windows asks for the rights that it needs
+Public Function RunInstaller(ByVal hOwner As LongPtr, sFile As String) As Boolean
+    Dim uInfo           As SHELLEXECUTEINFO
+    Dim sProgram        As String
+    Dim sArguments      As String
+    Dim lExitCode       As Long
+
+    If LCase$(Right$(sFile, 4)) = ".msi" Then
+        sProgram = "msiexec.exe"
+        sArguments = "/i """ & sFile & """ /passive /norestart"
+    Else
+        sProgram = sFile
+        sArguments = "/S"
+    End If
+    uInfo.cbSize = LenB(uInfo)
+    uInfo.fMask = SEE_MASK_NOCLOSEPROCESS Or SEE_MASK_NOASYNC
+    uInfo.hWnd = hOwner
+    uInfo.lpFile = StrPtr(sProgram)
+    uInfo.lpParameters = StrPtr(sArguments)
+    uInfo.nShow = SW_SHOWNORMAL
+    If ShellExecuteEx(uInfo) <> 0 And uInfo.hProcess <> 0 Then
+        Do While WaitForSingleObject(uInfo.hProcess, LNG_PAUSE) <> WAIT_OBJECT_0
+            DoEvents
+        Loop
+        Call GetExitCodeProcess(uInfo.hProcess, lExitCode)
+        Call CloseHandle(uInfo.hProcess)
+        RunInstaller = (lExitCode = 0 Or lExitCode = ERROR_SUCCESS_REBOOT_REQUIRED Or lExitCode = ERROR_SUCCESS_REBOOT_INITIATED)
+    End If
+End Function
+
+'--- one file from the internet, in blocks
+Public Class Download
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_hSession                  As LongPtr
+    Private m_hRequest                  As LongPtr
+    Private m_sError                    As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- empty while everything is as it should be
+    Public Property Get Error() As String
+        Error = m_sError
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function Start(sAddress As String) As Boolean
+        Dim lStatus         As Long
+        Dim lSize           As Long
+
+        m_hSession = InternetOpen(STR_AGENT, 0, 0, 0, 0)
+        Call InternetSetOption(m_hSession, INTERNET_OPTION_CONNECT_TIMEOUT, LNG_TIMEOUT, 4)
+        Call InternetSetOption(m_hSession, INTERNET_OPTION_RECEIVE_TIMEOUT, LNG_TIMEOUT, 4)
+        m_hRequest = InternetOpenUrl(m_hSession, sAddress, 0, 0, INTERNET_FLAG_RELOAD Or INTERNET_FLAG_NO_CACHE_WRITE Or INTERNET_FLAG_NO_COOKIES Or INTERNET_FLAG_NO_UI Or INTERNET_FLAG_SECURE, 0)
+        If m_hRequest = 0 Then
+            m_sError = "Cannot connect to " & Split(sAddress & "//", "/")(2) & ", error " & Err.LastDllError
+            Exit Function
+        End If
+        lSize = LenB(lStatus)
+        Call HttpQueryInfo(m_hRequest, HTTP_QUERY_STATUS_CODE Or HTTP_QUERY_FLAG_NUMBER, lStatus, lSize, 0)
+        If lStatus <> HTTP_STATUS_OK Then
+            m_sError = Split(sAddress & "//", "/")(2) & " answers with the error " & lStatus
+            Exit Function
+        End If
+        Start = True
+    End Function
+
+    '--- False at the end or after an error
+    Public Function Read(baBlock() As Byte) As Boolean
+        Dim lRead           As Long
+
+        ReDim baBlock(0 To LNG_BLOCK - 1) As Byte
+        If InternetReadFile(m_hRequest, VarPtr(baBlock(0)), LNG_BLOCK, lRead) = 0 Then
+            m_sError = "The connection was lost, error " & Err.LastDllError
+        ElseIf lRead > 0 Then
+            ReDim Preserve baBlock(0 To lRead - 1) As Byte
+            Read = True
+        End If
+    End Function
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Terminate()
+        If m_hRequest <> 0 Then
+            Call InternetCloseHandle(m_hRequest)
+        End If
+        If m_hSession <> 0 Then
+            Call InternetCloseHandle(m_hSession)
+        End If
+    End Sub
+End Class
