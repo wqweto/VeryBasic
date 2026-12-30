@@ -309,9 +309,11 @@ Private Function pvGetDesignerText(sClass As String) As String
     sNames = "|"
     For lIdx = 2 To m_lControls
         With m_aControls(lIdx)
-            If Not .IsMissing And InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
-                sNames = sNames & LCase$(.Name) & "|"
-                cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
+            If Not .IsMissing Then
+                If InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
+                    sNames = sNames & LCase$(.Name) & "|"
+                    cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
+                End If
             End If
         End With
     Next
@@ -608,12 +610,14 @@ Private Sub pvWriteNewControl(ByVal lControl As Long)
             lFirst = .Index
             lLast = .Index
             For lIdx = 2 To m_lControls
-                If LCase$(m_aControls(lIdx).Name) = LCase$(.Name) And Not m_aControls(lIdx).IsMissing Then
-                    bFound = bFound Or lIdx < lControl
-                    If m_aControls(lIdx).Index < lFirst Then
-                        lFirst = m_aControls(lIdx).Index
-                    ElseIf m_aControls(lIdx).Index > lLast Then
-                        lLast = m_aControls(lIdx).Index
+                If Not m_aControls(lIdx).IsMissing Then
+                    If LCase$(m_aControls(lIdx).Name) = LCase$(.Name) Then
+                        bFound = bFound Or lIdx < lControl
+                        If m_aControls(lIdx).Index < lFirst Then
+                            lFirst = m_aControls(lIdx).Index
+                        ElseIf m_aControls(lIdx).Index > lLast Then
+                            lLast = m_aControls(lIdx).Index
+                        End If
                     End If
                 End If
             Next
@@ -775,9 +779,11 @@ Private Function pvHasControl(sName As String) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 2 To m_lControls
-        If LCase$(m_aControls(lIdx).Name) = LCase$(sName) And Not m_aControls(lIdx).IsMissing Then
-            pvHasControl = True
-            Exit Function
+        If Not m_aControls(lIdx).IsMissing Then
+            If LCase$(m_aControls(lIdx).Name) = LCase$(sName) Then
+                pvHasControl = True
+                Exit Function
+            End If
         End If
     Next
 End Function
@@ -791,8 +797,10 @@ Private Function pvAddIndex(sName As String, ByVal lControl As Long) As String
         Exit Function
     End If
     For lIdx = 1 To m_lProperties
-        If m_aProperties(lIdx).Control = lControl And LCase$(m_aProperties(lIdx).Name) = "buddyindex" Then
-            pvAddIndex = Left$(sName, Len(sName) - 1) & "(" & m_aProperties(lIdx).Value & ")"""
+        If m_aProperties(lIdx).Control = lControl Then
+            If LCase$(m_aProperties(lIdx).Name) = "buddyindex" Then
+                pvAddIndex = Left$(sName, Len(sName) - 1) & "(" & m_aProperties(lIdx).Value & ")"""
+            End If
         End If
     Next
 End Function
@@ -810,8 +818,10 @@ Private Sub pvWritePlace(ByVal lControl As Long)
         With m_aProperties(lIdx)
             If .Control = lControl And LenB(.Group) = 0 Then
                 lPos = InStr("left|top|width|height", LCase$(.Name))
-                If lPos > 0 And InStr("|left|top|width|height|", "|" & LCase$(.Name) & "|") <> 0 Then
-                    aPlace(Switch(lPos = 1, 0, lPos = 6, 1, lPos = 10, 2, True, 3)) = .Value
+                If lPos > 0 Then
+                    If InStr("|left|top|width|height|", "|" & LCase$(.Name) & "|") <> 0 Then
+                        aPlace(Switch(lPos = 1, 0, lPos = 6, 1, lPos = 10, 2, True, 3)) = .Value
+                    End If
                 End If
             End If
         End With
@@ -846,8 +856,10 @@ Private Sub pvWriteScale(ByVal lControl As Long, sVariable As String)
     For lIdx = 1 To m_lProperties
         With m_aProperties(lIdx)
             If .Control = lControl And bUser Then
-                If LCase$(.Name) <> "scalemode" And InStr(STR_SCALE, " " & LCase$(.Name) & " ") <> 0 Then
-                    pvAddCode 0, sVariable & "." & .Name & " = " & .Value
+                If LCase$(.Name) <> "scalemode" Then
+                    If InStr(STR_SCALE, " " & LCase$(.Name) & " ") <> 0 Then
+                        pvAddCode 0, sVariable & "." & .Name & " = " & .Value
+                    End If
                 End If
             End If
         End With
@@ -1174,8 +1186,10 @@ Private Function pvFindItemData(ByVal lControl As Long) As Long
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lProperties
-        If m_aProperties(lIdx).Control = lControl And LCase$(m_aProperties(lIdx).Name) = "itemdata" Then
-            pvFindItemData = lIdx
+        If m_aProperties(lIdx).Control = lControl Then
+            If LCase$(m_aProperties(lIdx).Name) = "itemdata" Then
+                pvFindItemData = lIdx
+            End If
         End If
     Next
 End Function

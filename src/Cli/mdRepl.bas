@@ -291,8 +291,10 @@ Private Sub pvAddDeclaration(uModule As UcsModuleType, sKey As String, sName As 
 
     For lIdx = 1 To uModule.Count
         bReplaced = (uModule.Items(lIdx).Key = sKey)
-        If LenB(sName) <> 0 And StrComp(uModule.Items(lIdx).Name, sName, vbTextCompare) = 0 Then
-            bReplaced = bReplaced Or InStr(sKey, " ") = 0 Or InStr(uModule.Items(lIdx).Key, " ") = 0
+        If LenB(sName) <> 0 Then
+            If StrComp(uModule.Items(lIdx).Name, sName, vbTextCompare) = 0 Then
+                bReplaced = bReplaced Or InStr(sKey, " ") = 0 Or InStr(uModule.Items(lIdx).Key, " ") = 0
+            End If
         End If
         If Not bReplaced Then
             lCount = lCount + 1

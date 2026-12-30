@@ -793,9 +793,11 @@ Private Function pvFindClass(sName As String, ByVal HasProject As Boolean) As Uc
     pvFindClass = ucsTypNone
     For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
         If g_aTypes(eType).Kind = ucsKndClass Then
-            If StrComp(IIf(HasProject, g_aTypes(eType).ProgId, g_aTypes(eType).Name), sName, vbTextCompare) = 0 And LenB(sName) <> 0 Then
-                pvFindClass = eType
-                Exit Function
+            If LenB(sName) <> 0 Then
+                If StrComp(IIf(HasProject, g_aTypes(eType).ProgId, g_aTypes(eType).Name), sName, vbTextCompare) = 0 Then
+                    pvFindClass = eType
+                    Exit Function
+                End If
             End If
         End If
     Next

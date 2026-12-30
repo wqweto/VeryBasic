@@ -2000,9 +2000,11 @@ Private Sub pvGenerateAppend(ByVal lPos As Long)
     lValue = m_lDepth - 2
     pvOwnTexts lValue
     m_bHasFailures = True
-    If m_aStack(lValue).Owner = ucsOwnBorrowed And InStr(m_aStack(lValue).Text, "(vb_ptr)t") <> 1 Then
-        '--- the text can be a part of the variable that grows
-        pvOwnText lValue
+    If m_aStack(lValue).Owner = ucsOwnBorrowed Then
+        If InStr(m_aStack(lValue).Text, "(vb_ptr)t") <> 1 Then
+            '--- the text can be a part of the variable that grows
+            pvOwnText lValue
+        End If
     End If
     pvAdd "CHECK(" & lPos & ", vb_append(" & m_aStack(lValue + 1).Text & ", " & pvGetText(lValue) & "))"
     pvReleaseText lValue
@@ -3949,9 +3951,11 @@ Private Function pvFindLink(uClass As UcsTypeInfo, uInterface As UcsTypeInfo, By
 
     sName = GetShortName(uInterface.Name) & "_" & uInterface.Methods(lMethod).Name
     For lIdx = 1 To uClass.MethodCount
-        If uClass.Methods(lIdx).Kind = uInterface.Methods(lMethod).Kind And StrComp(uClass.Methods(lIdx).Name, sName, vbTextCompare) = 0 Then
-            pvFindLink = uClass.Methods(lIdx).Procedure
-            Exit For
+        If uClass.Methods(lIdx).Kind = uInterface.Methods(lMethod).Kind Then
+            If StrComp(uClass.Methods(lIdx).Name, sName, vbTextCompare) = 0 Then
+                pvFindLink = uClass.Methods(lIdx).Procedure
+                Exit For
+            End If
         End If
     Next
 End Function

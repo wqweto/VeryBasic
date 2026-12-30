@@ -2276,8 +2276,10 @@ Private Function pvFindType(uType As UcsTypeInfo) As UcsDataTypeEnum
                     pvFindType = eType
                 End If
             Case Else
-                If m_aTypes(eType).File = uType.File And StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 And (uType.Kind <> ucsKndSink Or m_aTypes(eType).ElementType = uType.ElementType) Then
-                    pvFindType = eType
+                If m_aTypes(eType).File = uType.File And (uType.Kind <> ucsKndSink Or m_aTypes(eType).ElementType = uType.ElementType) Then
+                    If StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 Then
+                        pvFindType = eType
+                    End If
                 End If
             End Select
             If pvFindType <> ucsTypNone Then
@@ -2305,10 +2307,12 @@ Private Sub pvMapRecord(uProgram As UcsProgram, uMaps As UcsMapsType, uType As U
     uType.FieldCount = lCount
     If eFound <> ucsTypNone And m_uDiags.Count > 0 Then
         For lIdx = 1 To m_aTypes(eFound).FieldCount
-            If pvFindField(uType, m_aTypes(eFound).Fields(lIdx).Name) = 0 And Not pvIsOldType(m_aTypes(eFound).Fields(lIdx).DataType) Then
-                uType.FieldCount = uType.FieldCount + 1
-                ReDim Preserve uType.Fields(1 To uType.FieldCount) As UcsFieldType
-                uType.Fields(uType.FieldCount) = m_aTypes(eFound).Fields(lIdx)
+            If Not pvIsOldType(m_aTypes(eFound).Fields(lIdx).DataType) Then
+                If pvFindField(uType, m_aTypes(eFound).Fields(lIdx).Name) = 0 Then
+                    uType.FieldCount = uType.FieldCount + 1
+                    ReDim Preserve uType.Fields(1 To uType.FieldCount) As UcsFieldType
+                    uType.Fields(uType.FieldCount) = m_aTypes(eFound).Fields(lIdx)
+                End If
             End If
         Next
     End If
@@ -2435,9 +2439,11 @@ Private Function pvFindClassField(uType As UcsTypeInfo, uField As UcsFieldType) 
     Dim lIdx            As Long
 
     For lIdx = uType.FieldCount To 1 Step -1
-        If uType.Fields(lIdx).DataType = uField.DataType And StrComp(uType.Fields(lIdx).Name, uField.Name, vbTextCompare) = 0 Then
-            pvFindClassField = lIdx
-            Exit For
+        If uType.Fields(lIdx).DataType = uField.DataType Then
+            If StrComp(uType.Fields(lIdx).Name, uField.Name, vbTextCompare) = 0 Then
+                pvFindClassField = lIdx
+                Exit For
+            End If
         End If
     Next
 End Function
@@ -3324,8 +3330,10 @@ Private Function pvIsSameCode(uOld As UcsProcedure, uNew As UcsProcedure) As Boo
         If uOld.Locals(lIdx).DataType <> uNew.Locals(lIdx).DataType Then
             Exit Function
         End If
-        If lIdx <> uNew.ResultSlot And LCase$(uOld.Locals(lIdx).Name) <> LCase$(uNew.Locals(lIdx).Name) Then
-            Exit Function
+        If lIdx <> uNew.ResultSlot Then
+            If LCase$(uOld.Locals(lIdx).Name) <> LCase$(uNew.Locals(lIdx).Name) Then
+                Exit Function
+            End If
         End If
         If lIdx < uNew.ParamCount Then
             If uOld.Locals(lIdx).IsOptional <> uNew.Locals(lIdx).IsOptional Or uOld.Locals(lIdx).IsParamArray <> uNew.Locals(lIdx).IsParamArray Or Not IsSameConstant(uOld.Locals(lIdx).Value, uNew.Locals(lIdx).Value) Then

@@ -365,18 +365,24 @@ Private Function pvAddStatic(ByVal lNode As Long, sName As String, ByVal eType A
     If m_bReuseStatics And g_eClass = ucsTypNone Then
         For lIdx = 0 To g_uOutput.GlobalCount - 1
             With g_uOutput.Globals(lIdx)
-                If .File = g_lUnit And .DataType = eType And StrComp(.Name, sName, vbTextCompare) = 0 Then
-                    pvAddStatic = lIdx
-                    Exit Function
+                If .File = g_lUnit And .DataType = eType Then
+                    If StrComp(.Name, sName, vbTextCompare) = 0 Then
+                        pvAddStatic = lIdx
+                        Exit Function
+                    End If
                 End If
             End With
         Next
     ElseIf m_bReuseStatics Then
         For lIdx = 1 To g_uOutput.Types(g_eClass).FieldCount
             With g_uOutput.Types(g_eClass).Fields(lIdx)
-                If .DataType = eType And .IsNew = pvIsNew(lNode) And StrComp(.Name, sName, vbTextCompare) = 0 Then
-                    pvAddStatic = lIdx
-                    Exit Function
+                If .DataType = eType Then
+                    If .IsNew = pvIsNew(lNode) Then
+                        If StrComp(.Name, sName, vbTextCompare) = 0 Then
+                            pvAddStatic = lIdx
+                            Exit Function
+                        End If
+                    End If
                 End If
             End With
         Next
@@ -393,8 +399,10 @@ Private Function pvCountStatics(sPrefix As String) As Long
 
     If g_eClass = ucsTypNone Then
         For lIdx = 0 To g_uOutput.GlobalCount - 1
-            If g_uOutput.Globals(lIdx).File = g_lUnit And StrComp(Left$(g_uOutput.Globals(lIdx).Name, Len(sPrefix)), sPrefix, vbTextCompare) = 0 Then
-                pvCountStatics = pvCountStatics + 1
+            If g_uOutput.Globals(lIdx).File = g_lUnit Then
+                If StrComp(Left$(g_uOutput.Globals(lIdx).Name, Len(sPrefix)), sPrefix, vbTextCompare) = 0 Then
+                    pvCountStatics = pvCountStatics + 1
+                End If
             End If
         Next
     Else
@@ -1816,10 +1824,12 @@ Private Sub pvDeclareItems(ByVal lParent As Long)
         Case ucsNodImplements
             pvDeclareInterface lNode
         Case ucsNodAttribute
-            If g_eClass <> ucsTypNone And LCase$(GetNodeName(lNode)) = "vb_globalnamespace" Then
-                If g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
-                    If CBool(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value) Then
-                        AddGlobalClass g_uTree.Nodes(lParent).Symbol
+            If g_eClass <> ucsTypNone Then
+                If LCase$(GetNodeName(lNode)) = "vb_globalnamespace" Then
+                    If g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Kind = ucsNodLiteral Then
+                        If CBool(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value) Then
+                            AddGlobalClass g_uTree.Nodes(lParent).Symbol
+                        End If
                     End If
                 End If
             End If
@@ -2476,10 +2486,12 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
 
     sVariable = GetNodeName(lVariable)
     lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
-    If lSymbol = 0 And g_eClass <> ucsTypNone And FindBaseField(g_eClass) = g_uTree.Nodes(lVariable).Symbol Then
-        '--- Form_Load is right for any name of the variable with the form
-        sVariable = GetShortName(g_uOutput.Types(g_aSymbols(g_uTree.Nodes(lVariable).Symbol).DataType).Name)
-        lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
+    If lSymbol = 0 And g_eClass <> ucsTypNone Then
+        If FindBaseField(g_eClass) = g_uTree.Nodes(lVariable).Symbol Then
+            '--- Form_Load is right for any name of the variable with the form
+            sVariable = GetShortName(g_uOutput.Types(g_aSymbols(g_uTree.Nodes(lVariable).Symbol).DataType).Name)
+            lSymbol = FindDeclared(InternName(sVariable & "_" & sEvent), g_lUnit, g_eClass)
+        End If
     End If
     If lSymbol = 0 Then
         Exit Sub
@@ -2720,14 +2732,16 @@ Private Sub pvResolveDeclareParameter(ByVal lParam As Long, ByVal eDeclare As Uc
         ReportError ucsErrExpected, lParam, Param:="CDecl"
     End If
     If lType <> 0 Then
-        If LCase$(GetNodeName(lType)) = "any" And FindTypeSymbol(g_uTree.Nodes(lType).NameId) = 0 Then
-            If (eFlags And ucsFlgByVal) <> 0 Then
-                eFlags = eFlags Or ucsFlgBuffer
+        If LCase$(GetNodeName(lType)) = "any" Then
+            If FindTypeSymbol(g_uTree.Nodes(lType).NameId) = 0 Then
+                If (eFlags And ucsFlgByVal) <> 0 Then
+                    eFlags = eFlags Or ucsFlgBuffer
+                End If
+                eFlags = (eFlags And Not ucsFlgArray) Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
+                g_uTree.Nodes(lParam).TypeNode = 0
+                g_uTree.Nodes(lParam).DataType = GetPointerType()
+                lType = 0
             End If
-            eFlags = (eFlags And Not ucsFlgArray) Or ucsFlgAny Or ucsFlgByVal Or (eDeclare And ucsFlgAnsi)
-            g_uTree.Nodes(lParam).TypeNode = 0
-            g_uTree.Nodes(lParam).DataType = GetPointerType()
-            lType = 0
         End If
     End If
     If (eFlags And (ucsFlgByVal Or ucsFlgAny Or ucsFlgArray)) = ucsFlgByVal Then
@@ -2781,9 +2795,15 @@ Private Sub pvCheckBases()
     For lNode = 1 To g_uTree.NodeCount
         If g_uTree.Nodes(lNode).Kind = ucsNodAttribute Then
             eType = g_uTree.Nodes(lNode).DataType
-            If LCase$(GetNodeName(lNode)) = "vb_base" And eType >= LNG_TYPE_FIRST Then
-                If Not pvIsBaseName(eType, g_uTree.Nodes(lNode).Symbol) And Not IsObjectAlias(eType) And FindClassAlias(eType) = 0 Then
-                    ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object"
+            If eType >= LNG_TYPE_FIRST Then
+                If LCase$(GetNodeName(lNode)) = "vb_base" Then
+                    If Not pvIsBaseName(eType, g_uTree.Nodes(lNode).Symbol) Then
+                        If Not IsObjectAlias(eType) Then
+                            If FindClassAlias(eType) = 0 Then
+                                ReportError ucsErrExpected, g_uTree.Nodes(lNode).LastChild, Param:="name of a variable with an object"
+                            End If
+                        End If
+                    End If
                 End If
             End If
         End If
@@ -3121,9 +3141,11 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_aSymbols(g_lResultSymbol).Index = AddLocal(IIf(g_uTree.Nodes(lNode).NameId = 0, vbNullString, GetNodeName(lNode)), eType)
         g_uProc.ResultSlot = g_aSymbols(g_lResultSymbol).Index
     End If
-    If g_bDebug And g_uTree.Nodes(lNode).NameId <> 0 And GetNodeName(lNode) <> STR_EVALUATE Then
-        '--- for a breakpoint on the line of the procedure
-        StartStatement g_uTree.Nodes(lNode).Token
+    If g_bDebug And g_uTree.Nodes(lNode).NameId <> 0 Then
+        If GetNodeName(lNode) <> STR_EVALUATE Then
+            '--- for a breakpoint on the line of the procedure
+            StartStatement g_uTree.Nodes(lNode).Token
+        End If
     End If
     If g_uTree.Nodes(lNode).NameId = 0 Then
         For lIdx = 2 To g_lUnits
@@ -3415,15 +3437,17 @@ Private Sub pvDeclareScope()
     For lIdx = 0 To m_uScope.LocalCount - 1
         eType = pvFindScopeType(m_uScope.Locals(lIdx).DataType)
         lName = InternName(m_uScope.Locals(lIdx).Name)
-        If eType <> ucsTypNone And FindLocal(lName) = 0 Then
-            lSymbol = AddSymbol(ucsSymLocal, lName, 0)
-            g_aSymbols(lSymbol).DataType = eType
-            g_aSymbols(lSymbol).IsByRef = True
-            g_aSymbols(lSymbol).Index = AddLocal(m_uScope.Locals(lIdx).Name, eType, IsByRef:=True)
-            LinkLocal lSymbol
-            g_uProc.ParamCount = g_uProc.ParamCount + 1
-            If m_uScope.Locals(lIdx).Name = STR_WITH Then
-                g_lWithSymbol = lSymbol
+        If eType <> ucsTypNone Then
+            If FindLocal(lName) = 0 Then
+                lSymbol = AddSymbol(ucsSymLocal, lName, 0)
+                g_aSymbols(lSymbol).DataType = eType
+                g_aSymbols(lSymbol).IsByRef = True
+                g_aSymbols(lSymbol).Index = AddLocal(m_uScope.Locals(lIdx).Name, eType, IsByRef:=True)
+                LinkLocal lSymbol
+                g_uProc.ParamCount = g_uProc.ParamCount + 1
+                If m_uScope.Locals(lIdx).Name = STR_WITH Then
+                    g_lWithSymbol = lSymbol
+                End If
             End If
         End If
     Next
@@ -3457,10 +3481,12 @@ Private Function pvFindScopeType(ByVal eType As UcsDataTypeEnum) As UcsDataTypeE
             Exit Function
         End If
         For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
-            If g_uOutput.Types(lIdx).Kind = m_uScope.Types(eType).Kind And StrComp(g_uOutput.Types(lIdx).Path, m_uScope.Types(eType).Path, vbTextCompare) = 0 Then
-                If StrComp(g_uOutput.Files(g_uOutput.Types(lIdx).File), m_uScope.Files(m_uScope.Types(eType).File), vbTextCompare) = 0 Then
-                    pvFindScopeType = lIdx
-                    Exit For
+            If g_uOutput.Types(lIdx).Kind = m_uScope.Types(eType).Kind Then
+                If StrComp(g_uOutput.Types(lIdx).Path, m_uScope.Types(eType).Path, vbTextCompare) = 0 Then
+                    If StrComp(g_uOutput.Files(g_uOutput.Types(lIdx).File), m_uScope.Files(m_uScope.Types(eType).File), vbTextCompare) = 0 Then
+                        pvFindScopeType = lIdx
+                        Exit For
+                    End If
                 End If
             End If
         Next
@@ -3605,18 +3631,20 @@ Private Sub pvCompileVariable(ByVal lNode As Long)
         g_uTree.Nodes(lNode).DataType = eType
     End If
     pvDeclareLocal lNode
-    If lTarget <> 0 And FindLocal(g_uTree.Nodes(lNode).NameId) = g_uTree.Nodes(lNode).Symbol And g_uTree.Nodes(lNode).Symbol <> 0 Then
-        lTarget = AddNode(ucsNodName, lNode)
-        g_uTree.Nodes(lTarget).NameId = g_uTree.Nodes(lNode).NameId
-        If GetKind(eType) = ucsKndArray Then
-            If g_uOutput.Types(eType).DimCount > 0 Then
-                ReportError ucsErrReadOnly, lNode, Param:=GetNodeName(lNode)
+    If lTarget <> 0 And g_uTree.Nodes(lNode).Symbol <> 0 Then
+        If FindLocal(g_uTree.Nodes(lNode).NameId) = g_uTree.Nodes(lNode).Symbol Then
+            lTarget = AddNode(ucsNodName, lNode)
+            g_uTree.Nodes(lTarget).NameId = g_uTree.Nodes(lNode).NameId
+            If GetKind(eType) = ucsKndArray Then
+                If g_uOutput.Types(eType).DimCount > 0 Then
+                    ReportError ucsErrReadOnly, lNode, Param:=GetNodeName(lNode)
+                End If
             End If
+            If BindExpression(lTarget) Then
+                EmitAssign lTarget, lExpr, ucsMbrLet
+            End If
+            ClearTemps
         End If
-        If BindExpression(lTarget) Then
-            EmitAssign lTarget, lExpr, ucsMbrLet
-        End If
-        ClearTemps
     End If
 End Sub
 

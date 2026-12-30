@@ -1616,9 +1616,11 @@ Public Function FindClassById(sId As String) As UcsDataTypeEnum
     FindClassById = ucsTypNone
     For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(eType).Kind = ucsKndClass Then
-            If LenB(sId) <> 0 And g_uOutput.Types(eType).ClassId = UCase$(sId) Then
-                FindClassById = eType
-                Exit For
+            If LenB(sId) <> 0 Then
+                If g_uOutput.Types(eType).ClassId = UCase$(sId) Then
+                    FindClassById = eType
+                    Exit For
+                End If
             End If
         End If
     Next

@@ -819,8 +819,10 @@ Private Function pvHidesMethod(ByVal eType As UcsDataTypeEnum, ByVal lName As Lo
 
     lSymbol = FindDeclared(lName, 0, eType)
     If eMode = ucsBndCall And lSymbol <> 0 Then
-        If g_aSymbols(lSymbol).Kind = ucsSymField And FindBaseMember(eType, lName) <> 0 Then
-            pvHidesMethod = (g_aSymbols(FindBaseMember(eType, lName)).Kind = ucsSymProcedure)
+        If g_aSymbols(lSymbol).Kind = ucsSymField Then
+            If FindBaseMember(eType, lName) <> 0 Then
+                pvHidesMethod = (g_aSymbols(FindBaseMember(eType, lName)).Kind = ucsSymProcedure)
+            End If
         End If
     End If
 End Function
@@ -1411,10 +1413,12 @@ End Function
 '--- Image1 without Set is its picture when a property takes a picture
 Public Function BindAssignedObject(ByVal lExpr As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
     BindAssignedObject = BindExpression(lExpr)
-    If BindAssignedObject And pvFindLibraryType(eTarget) <> 0 And g_uTree.Nodes(lExpr).Kind <> ucsNodNothing Then
-        If GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndClass Then
-            If pvIsValueDefault(pvFindDefault(lExpr)) Then
-                BindAssignedObject = pvBindDefault(lExpr, ucsBndValue)
+    If BindAssignedObject And g_uTree.Nodes(lExpr).Kind <> ucsNodNothing Then
+        If pvFindLibraryType(eTarget) <> 0 Then
+            If GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndClass Then
+                If pvIsValueDefault(pvFindDefault(lExpr)) Then
+                    BindAssignedObject = pvBindDefault(lExpr, ucsBndValue)
+                End If
             End If
         End If
     End If
@@ -1739,12 +1743,14 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     If g_uTree.Nodes(lBase).Kind = ucsNodName And Not pvIsBaseMember(lBase) Then
         lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
         If lSymbol <> 0 Then
-            If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone And FindUnit(g_uTree.Nodes(lBase).NameId) <> 0 Then
-                '--- a file can have a procedure with its own name
-                lUnit = g_aSymbols(FindUnit(g_uTree.Nodes(lBase).NameId)).Index
-                If FindUnitName(lName, lUnit) <> 0 Then
-                    pvBindMember = pvBindUnitMember(lNode, lCallee, lUnit, eMode)
-                    Exit Function
+            If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone Then
+                If FindUnit(g_uTree.Nodes(lBase).NameId) <> 0 Then
+                    '--- a file can have a procedure with its own name
+                    lUnit = g_aSymbols(FindUnit(g_uTree.Nodes(lBase).NameId)).Index
+                    If FindUnitName(lName, lUnit) <> 0 Then
+                        pvBindMember = pvBindUnitMember(lNode, lCallee, lUnit, eMode)
+                        Exit Function
+                    End If
                 End If
             End If
         End If
@@ -1870,9 +1876,11 @@ Private Sub pvListMembers(ByVal lBase As Long)
         lName = g_uTree.Nodes(lBase).NameId
         lSymbol = FindSymbol(lName, 0)
         lType = FindTypeSymbol(lName)
-        If lType <> 0 And FindLocal(lName) = 0 Then
-            If g_aSymbols(lType).Kind = ucsSymEnum Then
-                ListEnumMembers lType
+        If lType <> 0 Then
+            If FindLocal(lName) = 0 Then
+                If g_aSymbols(lType).Kind = ucsSymEnum Then
+                    ListEnumMembers lType
+                End If
             End If
         End If
         If lSymbol = 0 Then
@@ -1891,8 +1899,10 @@ Private Sub pvListMembers(ByVal lBase As Long)
             ListUnitNames g_aSymbols(lSymbol).Index
             Exit Sub
         Case ucsSymProcedure
-            If g_aSymbols(lSymbol).Owner = ucsTypNone And FindUnit(lName) <> 0 Then
-                ListUnitNames g_aSymbols(FindUnit(lName)).Index
+            If g_aSymbols(lSymbol).Owner = ucsTypNone Then
+                If FindUnit(lName) <> 0 Then
+                    ListUnitNames g_aSymbols(FindUnit(lName)).Index
+                End If
             End If
         End Select
     End If
@@ -2008,8 +2018,10 @@ End Function
 
 '--- the parts of VBA, as in VBA.Strings.Len
 Private Function pvIsRuntimeModule(ByVal lBase As Long, sName As String) As Boolean
-    If LCase$(GetNodeName(lBase)) = "vba" And InStr(STR_RUNTIME_MODULES, " " & LCase$(sName) & " ") <> 0 Then
-        pvIsRuntimeModule = (FindSymbol(g_uTree.Nodes(lBase).NameId, 0) = 0)
+    If LCase$(GetNodeName(lBase)) = "vba" Then
+        If InStr(STR_RUNTIME_MODULES, " " & LCase$(sName) & " ") <> 0 Then
+            pvIsRuntimeModule = (FindSymbol(g_uTree.Nodes(lBase).NameId, 0) = 0)
+        End If
     End If
 End Function
 
@@ -2094,8 +2106,10 @@ Private Function pvIsEnumMember(ByVal lBase As Long, ByVal lName As Long) As Boo
     Dim lType           As Long
 
     lType = FindTypeSymbol(g_uTree.Nodes(lBase).NameId)
-    If lType <> 0 And FindLocal(g_uTree.Nodes(lBase).NameId) = 0 Then
-        pvIsEnumMember = (FindEnumMember(lType, lName) <> 0)
+    If lType <> 0 Then
+        If FindLocal(g_uTree.Nodes(lBase).NameId) = 0 Then
+            pvIsEnumMember = (FindEnumMember(lType, lName) <> 0)
+        End If
     End If
 End Function
 
@@ -2177,9 +2191,11 @@ Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, By
             lSymbol = 0
         End If
     End If
-    If lSymbol = 0 And LCase$(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)) = "vb" Then
-        '--- VB.LoadPicture is built in, the other names of VB are in the library
-        lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
+    If lSymbol = 0 Then
+        If LCase$(GetNodeName(g_uTree.Nodes(lCallee).FirstChild)) = "vb" Then
+            '--- VB.LoadPicture is built in, the other names of VB are in the library
+            lSymbol = pvFindRuntimeName(g_uTree.Nodes(lCallee).NameId)
+        End If
     End If
     If lSymbol = 0 And g_aUnits(lUnit).IsProject Then
         lSymbol = FindGlobalObject(g_uTree.Nodes(lCallee).NameId, Unit:=lUnit)
@@ -2784,8 +2800,10 @@ Private Function pvPlaceNamed(ByVal lCallee As Long, uBuiltin As UcsBuiltinType)
     ReDim aArgs(0 To uBuiltin.ParamCount) As Long
     Do While lArg <> 0
         For lIdx = lCount To uBuiltin.ParamCount - 1
-            If StrComp(uBuiltin.Params(lIdx).Name, GetNodeName(lArg), vbTextCompare) = 0 And g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
-                Exit For
+            If g_uTree.Nodes(lArg).Kind = ucsNodNamedArgument Then
+                If StrComp(uBuiltin.Params(lIdx).Name, GetNodeName(lArg), vbTextCompare) = 0 Then
+                    Exit For
+                End If
             End If
         Next
         If lIdx >= uBuiltin.ParamCount Then
@@ -2822,9 +2840,11 @@ End Function
 Private Function pvBindCondition(ByVal lArg As Long) As Boolean
     If BindExpression(lArg) Then
         If GetKind(g_uTree.Nodes(lArg).DataType) = ucsKndClass Then
-            If pvFindDefault(lArg) = 0 And FindObjectField(g_uTree.Nodes(lArg).DataType) = 0 Then
-                If Not pvBindLate(lArg, WrapNode(lArg, ucsNodCall), ucsAccLateIndex) Then
-                    Exit Function
+            If pvFindDefault(lArg) = 0 Then
+                If FindObjectField(g_uTree.Nodes(lArg).DataType) = 0 Then
+                    If Not pvBindLate(lArg, WrapNode(lArg, ucsNodCall), ucsAccLateIndex) Then
+                        Exit Function
+                    End If
                 End If
             End If
         End If

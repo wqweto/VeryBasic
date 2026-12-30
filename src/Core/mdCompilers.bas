@@ -384,8 +384,10 @@ Private Function pvFindCompiler(uCompiler As UcsCompilerType) As String
                 End If
             Next
         Next
-        If LenB(pvFindCompiler) <> 0 And InStr(vPlace, "*") = 0 Then
-            Exit Function
+        If LenB(pvFindCompiler) <> 0 Then
+            If InStr(vPlace, "*") = 0 Then
+                Exit Function
+            End If
         End If
     Next
 End Function

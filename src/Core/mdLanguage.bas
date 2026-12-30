@@ -1506,10 +1506,12 @@ Public Sub MovePlaces(sFile As String, aMap() As Long)
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lPlaces
-        If Not m_aPlaces(lIdx).IsFresh And StrComp(m_aPlaces(lIdx).File, sFile, vbTextCompare) = 0 Then
-            If m_aPlaces(lIdx).Line <= UBound(aMap) Then
-                If aMap(m_aPlaces(lIdx).Line) <> 0 Then
-                    m_aPlaces(lIdx).Line = aMap(m_aPlaces(lIdx).Line)
+        If Not m_aPlaces(lIdx).IsFresh Then
+            If StrComp(m_aPlaces(lIdx).File, sFile, vbTextCompare) = 0 Then
+                If m_aPlaces(lIdx).Line <= UBound(aMap) Then
+                    If aMap(m_aPlaces(lIdx).Line) <> 0 Then
+                        m_aPlaces(lIdx).Line = aMap(m_aPlaces(lIdx).Line)
+                    End If
                 End If
             End If
         End If

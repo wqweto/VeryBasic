@@ -427,8 +427,11 @@ Public Class LicensesCollection
             oInfo.LicenseKey = pvRequestKey(ProgId)
         End If
         If LenB(oInfo.LicenseKey) = 0 Then
-            On Error GoTo 0
-            Err.Raise ERR_NO_KEY, , "License information for this component not found"
+            '--- a control of the program itself needs none
+            If Not HasClassVar(ProgId) Then
+                On Error GoTo 0
+                Err.Raise ERR_NO_KEY, , "License information for this component not found"
+            End If
         End If
         m_cItems.Add oInfo, ProgId
         Add = oInfo.LicenseKey

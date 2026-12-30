@@ -57,6 +57,8 @@ Private Sub Form_Load()
     Dim oItem           As cItem
     Dim oOther          As ShopRules.cItem
     Dim oRules          As New cRules
+    Dim oExt            As VBControlExtender
+    Dim ucNew           As Gauges.ucGauge
 
     Total = Total + 1
     Log ucOne.Value & " " & ucOne.Style & " " & (ucOne.Style = gsRound) & " " & ucOne.Left & " " & ucOne.Width
@@ -69,6 +71,12 @@ Private Sub Form_Load()
     Set oOther = oRules.MakeItem
     Log oItem.Describe & ", " & oOther.Describe
     Log CreateObject("Shop" & "Named.cNamed").Describe & " " & TypeName(CreateObject("ShopRules.cItem"))
+    Set oExt = Controls.Add("Gauges" & ".ucGauge", "ucNew")
+    oExt.Move 120, 1500, 900, 300
+    oExt.Visible = True
+    oExt.object.Value = 77
+    Set ucNew = oExt.object
+    Log oExt.Name & " " & oExt.Width & " " & ucNew.Value & " " & ucNew.Describe & " " & (TypeOf oExt Is VBControlExtender) & " " & TypeName(Controls("ucNew"))
     Log FormatLimit(5) & " " & ShopRules.FormatLimit(6) & " " & Me.Form.Count
     Unload Me
 End Sub

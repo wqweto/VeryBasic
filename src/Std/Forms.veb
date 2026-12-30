@@ -4655,7 +4655,12 @@ Public Class ControlsCollection
         Case "vb.vscrollbar"
             Set Add = New VScrollBar
         Case Else
-            Set Add = CreateActiveXControl(ProgID)
+            If HasClassVar(ProgID) Then
+                '--- a user control of a project of the program
+                Set Add = CreateClassVar(ProgID)
+            Else
+                Set Add = CreateActiveXControl(ProgID)
+            End If
         End Select
         Set oTop = pvGetObject(m_lpTop)
         oTop.frAddNew Add, Name, Container

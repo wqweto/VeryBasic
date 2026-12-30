@@ -1033,9 +1033,11 @@ Private Function pvAddType(ByVal pInfo As ITypeInfo) As Long
     uType.DataType = ucsTypNone
     ReDim uType.Members(1 To 1) As UcsLibraryMember
     pvGetAttributes pInfo, uAttr
-    If pvGetId(uAttr) = STR_IID_IUNKNOWN And Not pvHasOpenMethods(pInfo) Then
-        pvAddType = FindTypeByName(STR_IUNKNOWN)
-        Exit Function
+    If pvGetId(uAttr) = STR_IID_IUNKNOWN Then
+        If Not pvHasOpenMethods(pInfo) Then
+            pvAddType = FindTypeByName(STR_IUNKNOWN)
+            Exit Function
+        End If
     End If
     Select Case uAttr.typekind
     Case TKIND_ENUM

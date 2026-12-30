@@ -11,5 +11,6 @@ own abc100 1003 ucOne, own abc4 1003 ucMany, ucGauge
 a+b 1
 item of the program, item of the rules
 made by its name cItem
+ucNew 900 77 own abc77 1004 ucNew True ucGauge
 limit 5 limit 6 0
 exit 0

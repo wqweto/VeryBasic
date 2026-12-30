@@ -475,9 +475,11 @@ Private Function pvJoinLines() As String
                     Exit Do
                 End Select
             Loop
-            If lEnd = .TextStart + 1 And lColumn = 0 And Mid$(m_sText, .TextStart, 1) = "_" Then
-                '--- without the space the line would not continue
-                lColumn = 1
+            If lEnd = .TextStart + 1 And lColumn = 0 Then
+                If Mid$(m_sText, .TextStart, 1) = "_" Then
+                    '--- without the space the line would not continue
+                    lColumn = 1
+                End If
             End If
             If lEnd > .TextStart Then
                 aParts(lIdx) = Space$(lColumn) & pvGetLineText(m_aLines(lIdx), lEnd)

@@ -177,9 +177,11 @@ Public Function IsFileOpen(sFile As String) As Boolean
     If m_lFiles > 0 And LenB(sFile) <> 0 Then
         sFull = GetFullPath(sFile)
         For lIdx = 1 To m_lFiles
-            If m_aFiles(lIdx).Handle <> 0 And StrComp(m_aFiles(lIdx).File, sFull, vbTextCompare) = 0 Then
-                IsFileOpen = True
-                Exit For
+            If m_aFiles(lIdx).Handle <> 0 Then
+                If StrComp(m_aFiles(lIdx).File, sFull, vbTextCompare) = 0 Then
+                    IsFileOpen = True
+                    Exit For
+                End If
             End If
         Next
     End If

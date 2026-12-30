@@ -609,8 +609,10 @@ Private Sub pvAddSharedClass(uPackage As UcsPackage, uClass As UcsSharedClassTyp
             If .Methods(lIdx).IsPublic Then
                 '--- both parts of a property have the same number
                 For lFirst = 1 To lIdx - 1
-                    If .Methods(lFirst).IsPublic And StrComp(.Methods(lFirst).Name, .Methods(lIdx).Name, vbTextCompare) = 0 Then
-                        Exit For
+                    If .Methods(lFirst).IsPublic Then
+                        If StrComp(.Methods(lFirst).Name, .Methods(lIdx).Name, vbTextCompare) = 0 Then
+                            Exit For
+                        End If
                     End If
                 Next
                 lMember = lFirst

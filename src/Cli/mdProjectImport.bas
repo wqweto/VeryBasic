@@ -280,8 +280,10 @@ Private Function pvReadGroup(uProject As UcsProjectType, sFile As String, sText 
         End If
     Next
     For lMember = 1 To m_lMembers
-        If pvReadGroup = 0 And LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) = "exe" Then
-            pvReadGroup = lMember
+        If pvReadGroup = 0 Then
+            If LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) = "exe" Then
+                pvReadGroup = lMember
+            End If
         End If
     Next
     If pvReadGroup = 0 And m_lMembers > 0 Then
@@ -388,12 +390,14 @@ Private Function pvFindNamed(uProject As UcsProjectType) As Boolean
     Dim lMember         As Long
 
     For lMember = 1 To m_lMembers
-        If m_aMembers(lMember).State = ucsMemFound And LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) <> "exe" Then
-            If pvCreatesByName(uProject) Then
-                pvFindNamed = pvUseMember(uProject, lMember)
-                uProject.Named = uProject.Named & " " & lMember & " "
+        If m_aMembers(lMember).State = ucsMemFound Then
+            If LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) <> "exe" Then
+                If pvCreatesByName(uProject) Then
+                    pvFindNamed = pvUseMember(uProject, lMember)
+                    uProject.Named = uProject.Named & " " & lMember & " "
+                End If
+                Exit Function
             End If
-            Exit Function
         End If
     Next
 End Function
@@ -997,22 +1001,24 @@ Private Sub pvFindMain(uProject As UcsProjectType, sText As String, sName As Str
     ParseSource sText, uTree, uDiags
     lNode = uTree.Nodes(uTree.Root).FirstChild
     Do While lNode <> 0
-        If uTree.Nodes(lNode).Kind = ucsNodProcedure And uTree.Nodes(lNode).NameId = InternName("Main") Then
-            uProject.StartModule = pvGetModuleName(uTree, sName)
-            lToken = uTree.Nodes(lNode).Token
-            m_lEdits = 0
-            Do While lToken > 1
-                lToken = lToken - 1
-                With uTree.Tokens(lToken)
-                    If .Kind <> ucsTokKeyword Then
-                        Exit Do
-                    ElseIf .NameId = ucsKwdPrivate Then
-                        pvAddEdit .Position, .Size, "Public"
-                    End If
-                End With
-            Loop
-            sText = pvApplyEdits(sText)
-            Exit Do
+        If uTree.Nodes(lNode).Kind = ucsNodProcedure Then
+            If uTree.Nodes(lNode).NameId = InternName("Main") Then
+                uProject.StartModule = pvGetModuleName(uTree, sName)
+                lToken = uTree.Nodes(lNode).Token
+                m_lEdits = 0
+                Do While lToken > 1
+                    lToken = lToken - 1
+                    With uTree.Tokens(lToken)
+                        If .Kind <> ucsTokKeyword Then
+                            Exit Do
+                        ElseIf .NameId = ucsKwdPrivate Then
+                            pvAddEdit .Position, .Size, "Public"
+                        End If
+                    End With
+                Loop
+                sText = pvApplyEdits(sText)
+                Exit Do
+            End If
         End If
         lNode = uTree.Nodes(lNode).NextNode
     Loop
@@ -1343,8 +1349,10 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
     End If
     sName = GetNameText(uTree.Tokens(lToken).NameId)
     For lIdx = 2 To 3
-        If InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 And Mid$(sName, lIdx + 1, 1) Like "[A-Z]" Then
-            Exit Function
+        If InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 Then
+            If Mid$(sName, lIdx + 1, 1) Like "[A-Z]" Then
+                Exit Function
+            End If
         End If
     Next
     If LCase$(Left$(sName, 2)) = "vb" Then
