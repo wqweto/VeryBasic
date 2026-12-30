@@ -611,6 +611,9 @@ typedef struct {
     vb_i4 result;
 } vb_exception;
 
+#ifdef VB_DIRECT
+static vb_i4 own_value(vb_ptr a);
+#else
 static vb_i4 own_value(vb_ptr a)
 {
     static const vb_i4 dispatch[4] = {0x20400, 0, 0xC0, 0x46000000}, none[4] = {0, 0, 0, 0};
@@ -643,6 +646,7 @@ static vb_i4 own_value(vb_ptr a)
     MOVE(a, (vb_ptr)r)
     return VT(a) == 9 || VT(a) == 13 || VT(a) & 0x4000 ? own_value(a) : 0;
 }
+#endif
 
 static vb_i4 x_value_var(vb_ptr a)
 {
@@ -2098,6 +2102,19 @@ static void vb_class_name(vb_ptr o, vb_ptr variable)
         }
         if (name != 0) f_SysFreeString(name);
     }
+}
+
+/* the same for an object in a Variant, 0 if it has none */
+static vb_i4 vb_variant_class(vb_ptr a, vb_ptr variable)
+{
+    static const struct { vb_i4 n; vb_u2 s[8]; } nothing = {14, {78, 111, 116, 104, 105, 110, 103, 0}};
+    vb_ptr o;
+    a = vb_target(a);
+    if ((VT(a) & 0xBFFF) != 9 && (VT(a) & 0xBFFF) != 13) return 0;
+    o = VT(a) & 0x4000 ? P(P(a + 8)) : P(a + 8);
+    if (o == 0) vb_store_text(variable, (vb_ptr)nothing.s);
+    else vb_class_name(o, variable);
+    return 1;
 }
 
 /* an array of String without elements */

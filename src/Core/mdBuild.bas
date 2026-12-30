@@ -152,9 +152,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     pvShortenFiles uPackage.Program
     pvRemoveUnused uPackage.Program
     Set cFunctions = New Collection
-    If Not uOptions.IsDirect Then
-        pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
-    End If
+    pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
     If lBindings > 0 And LenB(oCompiler.frGetSetting("MaxMethodAddresses")) <> 0 Then
         lBindings = pvGetAddressCount(oCompiler.frGetSetting("MaxMethodAddresses"))
         If lBindings = 0 Then
@@ -183,7 +181,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
     End If
     If uOptions.IsNative Then
-        If Not pvCompileNative(uPackage, uOptions, sText) Then
+        If Not pvCompileNative(uPackage, uOptions, lBindings, sText) Then
             Exit Function
         ElseIf LenB(uOptions.CodeFile) <> 0 Then
             BuildProgram = True
@@ -191,7 +189,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     End If
     If uOptions.IsRuntime Or uOptions.IsDirect Then
-        LinkRuntime sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
+        LinkRuntime cFunctions, sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
     Else
         LinkProgram baStub, cFunctions, lCallbacks, lBindings, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
@@ -230,13 +228,13 @@ Public Function ReplaceExtension(sFile As String, sExtension As String) As Strin
 End Function
 
 '--- C code for the program, which a compiler turns into an object file for the linker
-Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, sText As String) As Boolean
+Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, ByVal lBindings As Long, sText As String) As Boolean
     Dim cLines          As Collection
     Dim baCode()        As Byte
     Dim sObject         As String
 
     Set cLines = New Collection
-    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsDirect:=uOptions.IsDirect, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory
+    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsDirect:=uOptions.IsDirect, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings)
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)

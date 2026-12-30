@@ -106,6 +106,8 @@ typedef struct {
 #define O_TYPE(o) I4((o) + VB_WORD + 4)
 #define O_ENDED(o) I4((o) + VB_WORD + 8)
 #define O_VIEWS(o) P((o) + (VB_WORD == 8 ? 24 : 16))
+#define O_ENDING 1
+#define O_BOUND 2
 #define FIELD(o, c, i) ((o) + O_HEADER + (c)->fields[(i) - 1].offset)
 
 static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r);
@@ -317,13 +319,61 @@ static void own_release_field(vb_i4 t, vb_ptr a)
     else if (own_is_owned(t)) OWN_RELEASE(t, a);
 }
 
+/* AddressOf with a method. Each procedure has a number of functions, which know their object by its place. The object is
+   not kept, so its places are free after its end */
+typedef struct vb_pool {
+    vb_ptr *objects;
+    void *const *functions;
+    vb_i4 count;
+    struct vb_pool *next;
+    vb_i4 listed;
+} vb_pool;
+static vb_pool *vb_pools;
+
+static void own_unbind(vb_ptr o)
+{
+    vb_pool *x;
+    vb_i4 i;
+    for (x = vb_pools; x != 0; x = x->next) {
+        for (i = 0; i < x->count; i++) {
+            if (x->objects[i] == o) x->objects[i] = 0;
+        }
+    }
+}
+
+static vb_i4 x_method_address(vb_ptr a, vb_pool *x)
+{
+    vb_ptr o = P(a);
+    vb_i4 i, place = -1;
+    if (o == 0) return VB_ERR_NOTHING;
+    if (!own_is_own(o)) return VB_ERR_MEMBER;
+    if (!x->listed) {
+        x->listed = 1;
+        x->next = vb_pools;
+        vb_pools = x;
+    }
+    for (i = 0; i < x->count; i++) {
+        if (x->objects[i] == o) {
+            place = i;
+            break;
+        }
+        if (x->objects[i] == 0 && place < 0) place = i;
+    }
+    if (place < 0) return VB_ERR_MEMORY;
+    x->objects[place] = o;
+    O_ENDED(o) |= O_BOUND;
+    own_release_reference(o);
+    P(a) = (vb_ptr)x->functions[place];
+    return 0;
+}
+
 /* the last reference is gone. Class_Terminate runs once and can keep the object */
 static void own_destroy(vb_ptr o)
 {
     const vb_class *c = CLASS(O_TYPE(o));
     vb_i4 i;
-    if (!O_ENDED(o)) {
-        O_ENDED(o) = 1;
+    if (!(O_ENDED(o) & O_ENDING)) {
+        O_ENDED(o) |= O_ENDING;
         if (c->end != 0) {
             vb_ptr b = vb_top;
             O_REFERENCES(o) = 2;
@@ -335,6 +385,7 @@ static void own_destroy(vb_ptr o)
         }
     }
     O_REFERENCES(o) = 1;
+    if (O_ENDED(o) & O_BOUND) own_unbind(o);
     while (O_VIEWS(o) != 0) {
         vb_ptr v = O_VIEWS(o);
         O_VIEWS(o) = (vb_ptr)((vb_view *)v)->next;
@@ -853,6 +904,30 @@ static vb_i4 own_dispatch(vb_ptr o, vb_i4 kind, vb_ptr args, vb_i4 n, const vb_i
     h = VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, ids[0], (vb_ptr)none, VB_LOCALE, kind, (vb_ptr)&params, r, (vb_ptr)&info, (vb_ptr)&bad);
     if ((vb_u4)h == 0x80020009u) return own_take_exception(&info);
     return own_automation_error(h);
+}
+
+/* an object is replaced by the value of its default member. One without IDispatch stays */
+static vb_i4 own_value(vb_ptr a)
+{
+    static const vb_i4 member[1] = {0};
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_ptr o, d;
+    vb_i4 e;
+    if (VT(a) & 0x4000) {
+        r[0] = 0;
+        own_load_var((vb_ptr)r, a);
+        MOVE(a, (vb_ptr)r)
+    }
+    if (VT(a) != 9 && VT(a) != 13) return 0;
+    if ((o = P(a + 8)) == 0) return VB_ERR_NOTHING;
+    if ((d = own_query(own_find_owner(o, 0, 0, M_METHOD | M_GET), id_dispatch)) == 0) return 0;
+    e = own_dispatch(d, M_METHOD, vb_top, 0, member, 0, (vb_ptr)r);
+    own_release_reference(d);
+    if (e != 0) return e;
+    own_release_var(a);
+    own_load_var(a, (vb_ptr)r);
+    own_release_var((vb_ptr)r);
+    return 0;
 }
 
 /* For Each with an object that is an enumerator or gives one */

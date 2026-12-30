@@ -43,6 +43,7 @@ Private Const LNG_MAX_RANGE             As Long = 256
 '--- own functions
 Private Const LNG_OWN_ARGUMENTS         As Long = 8
 Private Const LNG_OWN_STACK             As Long = &H1000000
+Private Const LNG_POOL_SIZE             As Long = 256
 
 '--- program
 Private m_aInfo()                   As UcsNativeInfo
@@ -54,6 +55,7 @@ Private m_bDirect                   As Boolean
 '--- names and tables of a program without a VM
 Private m_aNames()                  As String
 Private m_lOtherNames               As Long
+Private m_lPoolSize                 As Long
 Private m_cNameLines                As Collection
 Private m_aIsListed()               As Boolean
 '--- memory operands
@@ -96,6 +98,7 @@ Private Type UcsNativeInfo
     HasCode             As Boolean
     InSlots             As Boolean
     IsCallback          As Boolean
+    IsBound             As Boolean
     CodeStart           As Long
 End Type
 
@@ -122,13 +125,14 @@ End Type
 '=========================================================================
 
 '--- the C code for a program that is ready to be built, line by line. The result is the number of its functions
-Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean, Optional ByVal IsDirect As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean) As Long
+Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsRuntime As Boolean, Optional ByVal IsDirect As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean, Optional ByVal PoolSize As Long) As Long
     Dim sText           As String
     Dim lIdx            As Long
     Dim lSize           As Long
 
     m_bOwn = IsRuntime Or IsDirect
     m_bDirect = IsDirect
+    m_lPoolSize = IIf(PoolSize > 0, PoolSize, LNG_POOL_SIZE)
     m_lSlotSize = GetSlotSize()
     '--- LNG_OBJECT_HEADER of the target
     m_lObjectHeader = 16 + 2 * GetPointerSize()
@@ -213,6 +217,8 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
             Do While lPos < .CodeSize And m_bOwn
                 If .Code(lPos) = ucsOpcProcAddress Then
                     m_aInfo(.Code(lPos + 1)).IsCallback = True
+                ElseIf .Code(lPos) = ucsOpcMethodAddress Then
+                    m_aInfo(.Code(lPos + 1)).IsBound = True
                 End If
                 lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
             Loop
@@ -728,6 +734,65 @@ Private Function pvGetConstantText(uProcedure As UcsProcedure, ByVal lConstant A
         pvAddTextConstant m_cTexts, pvGetConstantText, CStr(uProcedure.Constants(lConstant))
     End If
     pvGetConstantText = "(vb_ptr)" & pvGetConstantText & ".s"
+End Function
+
+'--- the address of a variable with an array that is part of the C code. In front of the array is the type of its elements, as
+'--- Windows keeps it
+Private Function pvGetConstantArray(uProcedure As UcsProcedure, ByVal lConstant As Long) As String
+    Dim vArray          As Variant
+    Dim lKind           As Long
+    Dim lCount          As Long
+    Dim lFirst          As Long
+    Dim lSize           As Long
+    Dim cValues         As Collection
+    Dim lIdx            As Long
+    Dim aData()         As Long
+    Dim lpData          As LongPtr
+    Dim sName           As String
+
+    sName = "k" & m_lProcedure & "_" & lConstant
+    pvGetConstantArray = "((vb_ptr)&" & sName & "p)"
+    If m_aTexts(lConstant) Then
+        Exit Function
+    End If
+    m_aTexts(lConstant) = True
+    vArray = uProcedure.Constants(lConstant)
+    lKind = VarType(vArray) And Not vbArray
+    lFirst = LBound(vArray)
+    lCount = UBound(vArray) - lFirst + 1
+    Set cValues = New Collection
+    If lKind = vbString Then
+        lSize = GetPointerSize()
+        For lIdx = lFirst To UBound(vArray)
+            pvAddTextConstant m_cTexts, sName & "_" & lIdx - lFirst, CStr(vArray(lIdx))
+            cValues.Add "(vb_ptr)" & sName & "_" & lIdx - lFirst & ".s"
+        Next
+        m_cTexts.Add "static const vb_ptr " & sName & "d[] = { " & ConcatCollection(cValues, ", ") & " };"
+    Else
+        lSize = Choose(lKind + 1, 0, 0, 2, 4, 4, 8, 8, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 8)
+        ReDim aData(0 To lCount * lSize \ 4) As Long
+        lpData = pvGetArrayData(vArray)
+        If lpData <> 0 Then
+            Call CopyMemory(VarPtr(aData(0)), lpData, lCount * lSize)
+        End If
+        For lIdx = 0 To UBound(aData)
+            cValues.Add pvGetLong(aData(lIdx))
+        Next
+        m_cTexts.Add "static const VB_ALIGN vb_i4 " & sName & "d[] = { " & ConcatCollection(cValues, ", ") & " };"
+    End If
+    m_cTexts.Add "static const struct { vb_i4 pad[3]; vb_i4 kind; vb_u2 dims; vb_u2 flags; vb_i4 size; vb_i4 locks; vb_ptr data; vb_i4 count; vb_i4 first; } " & _
+        sName & " = { { 0, 0, 0 }, " & lKind & ", 1, 0x92, " & lSize & ", 0, (vb_ptr)" & sName & "d, " & lCount & ", " & lFirst & " };"
+    m_cTexts.Add "static const vb_ptr " & sName & "p = (vb_ptr)&" & sName & ".dims;"
+End Function
+
+'--- where the elements of an array in a Variant are
+Private Function pvGetArrayData(vArray As Variant) As LongPtr
+    Dim lpArray         As LongPtr
+
+    Call CopyMemory(VarPtr(lpArray), VarPtr(vArray) + 8, LenB(lpArray))
+    If lpArray <> 0 Then
+        Call CopyMemory(VarPtr(pvGetArrayData), lpArray + 8 + LenB(lpArray), LenB(lpArray))
+    End If
 End Function
 
 '--- the result of the VM or of another procedure is in the slot at the top
@@ -1327,8 +1392,8 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         pvAdd "if (" & sValue & " == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
         sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))P(P(" & sValue & ") + " & aParts(3) & "))"
     ElseIf aParts(3) = STR_LINKED_LIBRARY Then
-        m_cTexts.Add "extern " & sKind & IIf(InStr(aParts(0), "C") <> 0, " VB_CDECL ", " VB_CALL ") & aParts(2) & "(" & Mid$(sTypes, 3) & ");"
-        sFunction = aParts(2)
+        m_cTexts.Add "extern vb_ptr vb_links[];"
+        sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))vb_links[" & aParts(2) & "])"
     Else
         m_cTemps.Add "static " & sPointer & "f)(" & Mid$(sTypes, 3) & ")"
         Set m_cNameLines = m_cTexts
@@ -2772,6 +2837,15 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         If m_bDirect Then
             sCall = "x_" & IIf(eOpcode = ucsOpcCompareText, "compare", "like") & "_text(" & sPlace & ")"
         End If
+    Case ucsOpcMethodAddress
+        If m_bDirect Then
+            sCall = "x_method_address(" & sPlace & ", &u" & lOperand & ")"
+        End If
+    Case ucsOpcPushConstRef
+        If m_bDirect Then
+            pvPush ucsTypPtr, pvGetConstantArray(uProgram.Procedures(m_lProcedure), lOperand)
+            Exit Sub
+        End If
     Case ucsOpcTypeOf, ucsOpcStoreSink, ucsOpcStoreSinkElement, ucsOpcCallVirtual
         If m_bDirect Then
             sCall = "x_" & Switch(eOpcode = ucsOpcTypeOf, "type_of", eOpcode = ucsOpcStoreSink, "store_sink", eOpcode = ucsOpcStoreSinkElement, "store_sink_element", eOpcode = ucsOpcCallVirtual, "virtual") & "(" & sPlace & ", " & lOperand & ")"
@@ -2967,6 +3041,54 @@ Private Sub pvReleaseArguments(ByVal lFirst As Long)
             pvAdd "RELEASE_VAR(" & pvGetPlace(lIdx) & ")"
         End Select
     Next
+End Sub
+
+'--- the functions for AddressOf with a method. The object of each one is in the list with the same number
+Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines As Collection)
+    Dim eResult         As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim sResult         As String
+    Dim sParams         As String
+    Dim sArguments      As String
+    Dim cNames          As Collection
+
+    If LenB(pvListProcedure(uProgram, lProcedure, cLines)) < 4 Then
+        Exit Sub
+    End If
+    eResult = ucsTypNone
+    sResult = "void"
+    With uProgram.Procedures(lProcedure)
+        If .ResultSlot >= 0 Then
+            eResult = pvGetSlotType(uProgram, lProcedure, .ResultSlot)
+            sResult = IIf(eResult <= ucsTypPtr, "vb_ptr", pvGetOutsideType(eResult))
+        End If
+        For lIdx = 1 To .ParamCount - 1
+            eType = pvGetSlotType(uProgram, lProcedure, lIdx)
+            sParams = sParams & ", " & pvGetOutsideType(eType) & " l" & lIdx
+            sArguments = sArguments & ", l" & lIdx
+        Next
+        cLines.Add "static vb_ptr u" & lProcedure & "o[" & m_lPoolSize & "];"
+        cLines.Add "static " & sResult & " z" & lProcedure & "(vb_i4 i" & sParams & ")"
+        cLines.Add "{"
+        cLines.Add "    vb_i4 n = " & .ParamCount & ", e;"
+        cLines.Add "    vb_ptr b, self = u" & lProcedure & "o[i];"
+        If eResult <> ucsTypNone Then
+            cLines.Add "    static const " & pvGetOutsideType(eResult) & " none;"
+        End If
+        cLines.Add "    if (own_is_other_thread() || self == 0 || O_REFERENCES(self) <= 0) return" & IIf(eResult = ucsTypNone, vbNullString, " none") & ";"
+        cLines.Add "    b = own_start_call(self, n);"
+        cLines.Add "    {"
+        pvAddOutsideCall uProgram, lProcedure, 1, False, eResult, cLines
+        cLines.Add "}"
+        Set cNames = New Collection
+        For lIdx = 0 To m_lPoolSize - 1
+            cLines.Add "static " & sResult & IIf(.IsCDecl, " VB_CDECL", " VB_CALL") & " z" & lProcedure & "_" & lIdx & "(" & IIf(LenB(sParams) = 0, "void", Mid$(sParams, 3)) & ") { " & IIf(eResult = ucsTypNone, vbNullString, "return ") & "z" & lProcedure & "(" & lIdx & sArguments & "); }"
+            cNames.Add "(void *)z" & lProcedure & "_" & lIdx
+        Next
+    End With
+    cLines.Add "static void *const z" & lProcedure & "f[] = { " & ConcatCollection(cNames, ", ") & " };"
+    cLines.Add "static vb_pool u" & lProcedure & " = { u" & lProcedure & "o, z" & lProcedure & "f, " & m_lPoolSize & ", 0, 0 };"
 End Sub
 
 '--- a call from another thread is refused, and the statement that has called the DLL gets an error
@@ -3202,6 +3324,9 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).IsCallback Then
             pvListProcedure uProgram, lIdx, cBody
+        End If
+        If m_aInfo(lIdx).IsBound Then
+            pvAddPool uProgram, lIdx, cBody
         End If
     Next
     cLines.Add ConcatCollection(m_cNameLines, vbCrLf)
