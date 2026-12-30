@@ -1,0 +1,1399 @@
+/* What a program without a VM needs for its classes: objects that are COM objects for everyone else, calls by name and
+   events. native.h and own.h come before it, the tables with the names after it */
+
+#define VB_ERR_INTERFACE 430
+#define VB_ERR_NO_NAMED 446
+#define VB_ERR_NAME 448
+#define VB_ERR_OPTIONAL 449
+#define VB_ERR_ARGUMENTS 450
+#define VB_ERR_NO_RESULT 451
+#define VB_ERR_EVENTS 459
+#define VB_MAX_ERROR 65535
+
+/* kinds of members, those of IDispatch */
+#define M_METHOD 1
+#define M_GET 2
+#define M_LET 4
+#define M_SET 8
+
+/* what the program knows about its procedures and classes. A text is the address of its first character */
+#define F_BYREF 1
+#define F_OPTIONAL 2
+#define F_REST 4
+#define F_PUBLIC 1
+#define F_DEFAULT 2
+#define F_ENUMERATOR 4
+
+/* a default value: the type of a Variant, a text, and the bits of a number */
+typedef struct {
+    vb_i4 type;
+    vb_ptr text;
+    vb_i4 bits[2];
+} vb_value;
+
+typedef struct {
+    vb_ptr name;
+    vb_i4 type;
+    vb_i4 flags;
+    const vb_value *value;
+} vb_param;
+
+/* the entry takes its arguments from slots and leaves the result there */
+typedef struct {
+    vb_i4 (VB_ENTRY *entry)(vb_ptr b);
+    vb_i4 count;
+    vb_i4 result;
+    const vb_param *params;
+} vb_procedure;
+
+typedef struct {
+    vb_ptr name;
+    vb_i4 type;
+    vb_i4 offset;
+    vb_i4 flags;
+} vb_field;
+
+/* target is the procedure of the class that this one implements, or the event */
+typedef struct {
+    vb_ptr name;
+    vb_i4 kind;
+    vb_i4 flags;
+    vb_i4 id;
+    vb_i4 number;
+    vb_i4 target;
+    const vb_procedure *procedure;
+} vb_member;
+
+typedef struct {
+    vb_ptr name;
+    vb_i4 kind;
+    vb_i4 size;
+    vb_i4 field_count;
+    const vb_field *fields;
+    vb_i4 method_count;
+    const vb_member *methods;
+    vb_i4 interface_count;
+    const vb_i4 *interfaces;
+    vb_i4 base_field;
+    vb_i4 object_field;
+    vb_i4 base;
+    vb_i4 element;
+    const vb_procedure *start;
+    const vb_procedure *end;
+    const vb_i4 *class_id;
+    const vb_i4 *interface_id;
+} vb_class;
+#define C_CLASS 2
+#define C_EXTERNAL 5
+#define C_SINK 6
+static const vb_class *const *vb_classes;
+#define CLASS(t) (vb_classes[(t) - VB_FIRST_TYPE])
+
+/* a call by name. The names are those of the last arguments */
+typedef struct {
+    vb_i4 kind;
+    vb_i4 count;
+    vb_ptr name;
+    vb_ptr interface_name;
+    vb_i4 named_count;
+    const vb_ptr *named;
+} vb_call_name;
+
+/* an object starts with the address of its methods */
+#define O_HEADER (16 + 2 * VB_WORD)
+#define O_REFERENCES(o) I4((o) + VB_WORD)
+#define O_TYPE(o) I4((o) + VB_WORD + 4)
+#define O_ENDED(o) I4((o) + VB_WORD + 8)
+#define O_VIEWS(o) P((o) + (VB_WORD == 8 ? 24 : 16))
+#define FIELD(o, c, i) ((o) + O_HEADER + (c)->fields[(i) - 1].offset)
+
+static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r);
+static vb_i4 own_is_own(vb_ptr o)
+{
+    return o != 0 && *(vb_ptr *)P(o) == (vb_ptr)object_query;
+}
+
+static vb_ptr own_get_class_name(vb_ptr o)
+{
+    return own_is_own(o) ? CLASS(O_TYPE(o))->name : 0;
+}
+
+/* errors of COM have the numbers of VB6 */
+static vb_i4 own_automation_error(vb_i4 h)
+{
+    if (h == 0) return 0;
+    switch ((vb_u4)h) {
+    case 0x80004001u: return 445;
+    case 0x80004002u: return VB_ERR_INTERFACE;
+    case 0x80030002u: return 432;
+    case 0x80030003u: return 76;
+    case 0x80030005u: case 0x80070005u: return 70;
+    case 0x80030020u: return 75;
+    case 0x80030050u: return 58;
+    case 0x80030070u: return 61;
+    case 0x80040154u: case 0x800401F3u: case 0x80080005u: return VB_ERR_CREATE;
+    case 0x8007000Eu: return VB_ERR_MEMORY;
+    case 0x80070057u: return VB_ERR_CALL;
+    case 0x800706BAu: return 462;
+    case 0x80020003u: case 0x80020006u: return VB_ERR_MEMBER;
+    case 0x80020005u: case 0x80028CA0u: return VB_ERR_TYPE;
+    case 0x80020007u: return VB_ERR_NO_NAMED;
+    case 0x8002000Au: return VB_ERR_OVERFLOW;
+    case 0x8002000Bu: return VB_ERR_SUBSCRIPT;
+    case 0x8002000Eu: return VB_ERR_ARGUMENTS;
+    case 0x8002000Fu: return VB_ERR_OPTIONAL;
+    }
+    return ((vb_u4)h & 0xFFFF0000u) == 0x800A0000u ? h & 0xFFFF : h;
+}
+
+/* names. Most are the same letter by letter, others are compared as StrComp does it */
+static vb_i4 own_same_characters(vb_ptr x, vb_i4 n, vb_ptr y, vb_i4 m)
+{
+    vb_i4 i;
+    if (n != m) return 0;
+    for (i = 0; i < n; i++) {
+        vb_u4 c = VT(x + i * 2), d = VT(y + i * 2);
+        if (c == d) continue;
+        if (c > 127 || d > 127) return f_CompareStringW(VB_LOCALE, 1, x, n, y, m) == 2;
+        if ((c | 32) != (d | 32) || (c | 32) < 97 || (c | 32) > 122) return 0;
+    }
+    return 1;
+}
+
+static vb_i4 own_same_text(vb_ptr x, vb_ptr y)
+{
+    return own_same_characters(x, VB_SIZE(x) >> 1, y, VB_SIZE(y) >> 1);
+}
+
+static vb_i4 own_length(vb_ptr s)
+{
+    vb_i4 n = 0;
+    while (VT(s + n * 2) != 0) n++;
+    return n;
+}
+
+/* members of a class, 0 if there is none. Without a name it is the default member */
+static vb_i4 own_find_method(const vb_class *c, vb_ptr name, vb_i4 length, vb_i4 kinds)
+{
+    vb_i4 i;
+    for (i = 1; i <= c->method_count; i++) {
+        const vb_member *m = &c->methods[i - 1];
+        if ((m->kind & kinds) == 0 || !(m->flags & F_PUBLIC)) continue;
+        if (length == 0 ? m->flags & F_DEFAULT : own_same_characters(m->name, VB_SIZE(m->name) >> 1, name, length)) return i;
+    }
+    return 0;
+}
+
+static vb_i4 own_find_field(const vb_class *c, vb_ptr name, vb_i4 length)
+{
+    vb_i4 i;
+    if (length == 0) return 0;
+    for (i = 1; i <= c->field_count; i++) {
+        if (c->fields[i - 1].flags & F_PUBLIC && own_same_characters(c->fields[i - 1].name, VB_SIZE(c->fields[i - 1].name) >> 1, name, length)) return i;
+    }
+    return 0;
+}
+
+/* the name of a type without the name of its library */
+static vb_ptr own_short_name(vb_ptr name, vb_i4 *length)
+{
+    vb_i4 i, n = VB_SIZE(name) >> 1, first = 0;
+    for (i = 0; i < n; i++) {
+        if (VT(name + i * 2) == '.') first = i + 1;
+    }
+    *length = n - first;
+    return name + first * 2;
+}
+
+/* a method that stands for the one of an implemented class: Class_Name. Without the name of a class all are searched */
+static vb_i4 own_find_implementation(const vb_class *c, vb_ptr class_name, vb_ptr name, vb_i4 kinds)
+{
+    vb_i4 i, j, n, k = VB_SIZE(name) >> 1;
+    for (i = 0; i < c->interface_count; i++) {
+        vb_ptr full = CLASS(c->interfaces[i])->name, part = own_short_name(full, &n);
+        if (VB_SIZE(class_name) != 0 && !own_same_characters(full, VB_SIZE(full) >> 1, class_name, (VB_SIZE(class_name) >> 1) - 1)) continue;
+        for (j = 1; j <= c->method_count; j++) {
+            const vb_member *m = &c->methods[j - 1];
+            if ((m->kind & kinds) == 0 || VB_SIZE(m->name) >> 1 != n + 1 + k || VT(m->name + n * 2) != '_') continue;
+            if (own_same_characters(m->name, n, part, n) && own_same_characters(m->name + n * 2 + 2, k, name, k)) return j;
+        }
+    }
+    return 0;
+}
+
+/* the procedure of a class for a method of another one that it implements */
+static const vb_procedure *own_find_virtual(const vb_class *c, vb_i4 number)
+{
+    vb_i4 i;
+    for (i = 0; i < c->method_count; i++) {
+        if (c->methods[i].target == number || c->methods[i].number == number) return c->methods[i].procedure;
+    }
+    return 0;
+}
+
+/* the object in the field that VB_Base names, and the one from a type library */
+static vb_ptr own_base(vb_ptr o)
+{
+    const vb_class *c;
+    if (!own_is_own(o)) return 0;
+    c = CLASS(O_TYPE(o));
+    return c->base_field == 0 ? 0 : P(FIELD(o, c, c->base_field));
+}
+
+static vb_ptr own_library_object(vb_ptr o)
+{
+    const vb_class *c;
+    if (!own_is_own(o)) return 0;
+    c = CLASS(O_TYPE(o));
+    return c->object_field == 0 ? 0 : P(FIELD(o, c, c->object_field));
+}
+
+/* another interface of an object, with a reference */
+static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
+{
+    vb_ptr r = 0;
+    if (o == 0 || id == 0 || VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)id, (vb_ptr)&r) != 0) return 0;
+    return r;
+}
+
+/* the program ends with a message about the error, and the text of the current error */
+static void own_end_program(vb_i4 e);
+static void own_error_text(vb_ptr variable);
+static vb_i4 vb_pending_error;
+
+/* calls. The arguments are in the slots from b on, where the procedure takes them away and leaves its result */
+static vb_i4 own_run(const vb_procedure *q, vb_ptr b)
+{
+    vb_ptr top = vb_top;
+    vb_i4 e;
+    vb_top = b;
+    e = q->entry(b);
+    vb_top = top;
+    return e;
+}
+
+static vb_i4 own_has_memory(vb_i4 t)
+{
+    return KIND(t) == K_FIXED;
+}
+
+static void *vb_object_table[7];
+
+/* releases a field. A UDT and a fixed-length text are in the object itself */
+static void own_release_field(vb_i4 t, vb_ptr a)
+{
+    if (KIND(t) == K_RECORD || KIND(t) == K_TEXT) own_clear(t, a);
+    else if (own_is_owned(t)) OWN_RELEASE(t, a);
+}
+
+/* the last reference is gone. Class_Terminate runs once and can keep the object */
+static void own_destroy(vb_ptr o)
+{
+    const vb_class *c = CLASS(O_TYPE(o));
+    vb_i4 i;
+    if (!O_ENDED(o)) {
+        O_ENDED(o) = 1;
+        if (c->end != 0) {
+            vb_ptr b = vb_top;
+            O_REFERENCES(o) = 2;
+            P(b) = o;
+            i = own_run(c->end, b);
+            vb_top = b;
+            if (i != 0) vb_pending_error = i;
+            if (--O_REFERENCES(o) != 0) return;
+        }
+    }
+    O_REFERENCES(o) = 1;
+    for (i = 1; i <= c->field_count; i++) own_release_field(c->fields[i - 1].type, FIELD(o, c, i));
+    FREE(o);
+}
+
+static void VB_CALL own_add_reference(vb_ptr o)
+{
+    if (o == 0) return;
+    if (own_is_own(o)) O_REFERENCES(o)++;
+    else (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[1](o);
+}
+
+static void VB_CALL own_release_reference(vb_ptr o)
+{
+    if (o == 0) return;
+    if (!own_is_own(o)) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[2](o);
+    else if (--O_REFERENCES(o) == 0) own_destroy(o);
+}
+
+/* the methods that every object has */
+static vb_ptr own_view(vb_ptr o, vb_ptr id);
+
+static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+{
+    vb_ptr o;
+    *r = 0;
+    if (own_same_id(id, id_unknown) || own_same_id(id, id_dispatch)) {
+        O_REFERENCES(self)++;
+        *r = self;
+        return 0;
+    }
+    if ((*r = own_view(self, id)) != 0) return 0;
+    o = own_library_object(self);
+    if (o != 0) return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)r);
+    return (vb_i4)0x80004002;
+}
+
+static vb_i4 VB_CALL object_add_reference(vb_ptr self)
+{
+    return ++O_REFERENCES(self);
+}
+
+static vb_i4 VB_CALL object_release(vb_ptr self)
+{
+    vb_i4 n = O_REFERENCES(self) - 1;
+    own_release_reference(self);
+    return n;
+}
+
+static vb_i4 VB_CALL object_info_count(vb_ptr self, vb_i4 *r)
+{
+    *r = 0;
+    return 0;
+}
+
+static vb_i4 VB_CALL object_info(vb_ptr self, vb_i4 n, vb_i4 locale, vb_ptr *r)
+{
+    *r = 0;
+    return (vb_i4)0x80004001;
+}
+
+static vb_i4 own_find_names(vb_ptr o, const vb_ptr *names, vb_i4 n, vb_i4 *r)
+{
+    static const vb_i4 none[4];
+    return VB_METHOD(o, 5, (vb_ptr, vb_ptr, vb_ptr, vb_i4, vb_i4, vb_ptr))(o, (vb_ptr)none, (vb_ptr)names, n, VB_LOCALE, (vb_ptr)r);
+}
+
+static vb_i4 own_is_newenum(vb_ptr name, vb_i4 length)
+{
+    static const vb_u2 text[8] = {'_', 'N', 'e', 'w', 'E', 'n', 'u', 'm'};
+    vb_i4 i;
+    if (length != 8) return 0;
+    for (i = 0; i < 8; i++) {
+        if (VT(name + i * 2) != text[i]) return 0;
+    }
+    return 1;
+}
+
+/* an object from outside knows the name, or it has a default member. The name ends with a zero */
+static vb_i4 own_has_member(vb_ptr o, vb_ptr name, vb_i4 length)
+{
+    vb_i4 id, r = 0;
+    vb_ptr d;
+    if (length == 0 || own_is_newenum(name, length)) return 1;
+    if ((d = own_query(o, id_dispatch)) != 0) {
+        r = own_find_names(d, &name, 1, &id) == 0;
+        own_release_reference(d);
+    }
+    return r;
+}
+
+/* the object that has the member, this one or one that VB_Base names. The members of one from a type library come after
+   those of the object itself and of its base */
+static vb_ptr own_find_owner(vb_ptr o, vb_ptr name, vb_i4 length, vb_i4 kinds)
+{
+    vb_ptr other = own_library_object(o), found = own_is_own(o) ? o : 0;
+    vb_i4 level = 0;
+    while (found != 0) {
+        const vb_class *c;
+        if (++level == 3 && other != 0 && own_has_member(other, name, length)) return other;
+        if (!own_is_own(found)) break;
+        c = CLASS(O_TYPE(found));
+        if (own_find_field(c, name, length) != 0 || own_find_method(c, name, length, kinds) != 0) return found;
+        found = own_base(found);
+    }
+    return level < 3 && other != 0 && own_has_member(other, name, length) ? other : o;
+}
+
+/* classes */
+static vb_i4 own_find_interface(const vb_class *c, vb_i4 t)
+{
+    vb_i4 i;
+    for (i = 0; i < c->interface_count; i++) {
+        if (c->interfaces[i] == t) return 1;
+    }
+    return 0;
+}
+
+static vb_i4 own_is_instance(vb_ptr o, vb_i4 t)
+{
+    const vb_class *c;
+    vb_ptr p;
+    if (CLASS(t)->kind == C_SINK) t = CLASS(t)->element;
+    c = CLASS(t);
+    if (own_is_own(o)) {
+        if (O_TYPE(o) == t || own_find_interface(CLASS(O_TYPE(o)), t)) return 1;
+        return c->kind == C_EXTERNAL && c->interface_id != 0 && (own_same_id((vb_ptr)c->interface_id, id_unknown) || own_same_id((vb_ptr)c->interface_id, id_dispatch));
+    }
+    if (c->interface_id != 0) {
+        p = own_query(o, c->interface_id);
+        own_release_reference(p);
+        return p != 0;
+    }
+    if (c->kind == C_EXTERNAL) {
+        vb_ptr name = 0;
+        vb_i4 r;
+        vb_class_name(o, (vb_ptr)&name);
+        r = own_same_text(name, c->name);
+        if (name != 0) f_SysFreeString(name);
+        return r;
+    }
+    return 0;
+}
+
+static vb_i4 own_is_kind(vb_ptr o, vb_i4 t)
+{
+    vb_ptr other = own_library_object(o);
+    if (t == T_OBJ) return 1;
+    while (o != 0) {
+        if (own_is_instance(o, t)) return 1;
+        o = own_base(o);
+    }
+    return other != 0 && own_is_instance(other, t);
+}
+
+static vb_i4 own_replace(vb_ptr a, vb_ptr found)
+{
+    vb_ptr o = P(a);
+    if (found == 0) return VB_ERR_TYPE;
+    P(a) = found;
+    own_release_reference(o);
+    return 0;
+}
+
+/* the object in the slot becomes one of the class, which can be the one that VB_Base names, or gives its interface */
+static vb_i4 x_cast(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o = P(a), found = o, other;
+    const vb_class *c;
+    if (o == 0) return 0;
+    if (t < VB_FIRST_TYPE) return own_replace(a, own_query(o, id_dispatch));
+    c = CLASS(t);
+    if (c->kind == C_SINK) c = CLASS(c->element);
+    if (!own_is_own(o)) {
+        if (c->interface_id != 0) return own_replace(a, own_query(o, c->interface_id));
+        return own_is_instance(o, t) ? 0 : VB_ERR_TYPE;
+    }
+    while (found != 0 && !own_is_instance(found, t)) found = own_base(found);
+    if (c->kind == C_EXTERNAL && c->interface_id != 0) {
+        if (found == 0 && (other = own_library_object(o)) != 0) return own_replace(a, own_query(other, c->interface_id));
+        if (found != 0) return own_replace(a, own_query(found, c->interface_id));
+    }
+    if (found == 0) return VB_ERR_TYPE;
+    if (found != o) {
+        own_add_reference(found);
+        own_replace(a, found);
+    }
+    return 0;
+}
+
+static vb_i4 x_type_of(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o = P(a);
+    vb_i4 r = o != 0 && own_is_kind(o, t);
+    P(a) = 0;
+    own_release_reference(o);
+    I4(a) = -r;
+    return o == 0 ? VB_ERR_NOTHING : 0;
+}
+
+static vb_i4 own_create(vb_i4 t, vb_ptr *r)
+{
+    const vb_class *c = CLASS(t);
+    vb_ptr o, b = vb_top;
+    vb_i4 i, h;
+    *r = 0;
+    if (c->kind == C_EXTERNAL) {
+        if (c->class_id == 0) return VB_ERR_CREATE;
+        h = f_CoCreateInstance((vb_ptr)c->class_id, 0, 5, (vb_ptr)c->interface_id, (vb_ptr)r);
+        return own_automation_error(h);
+    }
+    o = NEW(O_HEADER + c->size);
+    if (o == 0) return VB_ERR_MEMORY;
+    P(o) = (vb_ptr)vb_object_table;
+    O_REFERENCES(o) = 1;
+    O_TYPE(o) = t;
+    for (i = 1; i <= c->field_count; i++) {
+        if (own_has_memory(c->fields[i - 1].type)) P(FIELD(o, c, i)) = own_allocate(c->fields[i - 1].type);
+    }
+    if (c->start != 0) {
+        O_REFERENCES(o)++;
+        P(b) = o;
+        h = own_run(c->start, b);
+        vb_top = b;
+        if (h != 0) {
+            /* Class_Terminate runs also for an object whose Class_Initialize has failed */
+            own_release_reference(o);
+            return h;
+        }
+    }
+    *r = o;
+    return 0;
+}
+
+static vb_i4 x_new(vb_ptr a, vb_i4 t)
+{
+    return own_create(t, (vb_ptr *)a);
+}
+
+/* the address of a variable As New is in the slot */
+static vb_i4 x_ensure(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o, v = P(a);
+    vb_i4 e;
+    if (P(v) != 0) return 0;
+    if ((e = own_create(t, &o)) != 0) return e;
+    if (KIND(t) == K_SINK) return VB_ERR_CREATE;
+    P(v) = o;
+    return 0;
+}
+
+/* a method of a class that others implement. The arguments are from b on, the first one is the object */
+static vb_i4 x_virtual(vb_ptr b, vb_i4 number)
+{
+    const vb_procedure *q;
+    if (P(b) == 0) return VB_ERR_NOTHING;
+    if (!own_is_own(P(b)) || (q = own_find_virtual(CLASS(O_TYPE(P(b))), number)) == 0) return VB_ERR_MEMBER;
+    return own_run(q, b);
+}
+
+/* arguments of calls by name */
+static void own_load_default(vb_ptr a, const vb_param *q)
+{
+    I4(a) = 0;
+    I4(a + 4) = 0;
+    if (q->value != 0) {
+        I4(a) = q->value->type;
+        if (q->value->type == 8) P(a + 8) = vb_copy(q->value->text);
+        else COPY_BYTES(a + 8, q->value->bits, 8);
+    } else if (own_slot(q->type) == T_VAR) {
+        I4(a) = 10;
+        I4(a + 8) = (vb_i4)0x80020004;
+    } else if (own_slot(q->type) == T_OBJ) {
+        I4(a) = 9;
+        P(a + 8) = 0;
+    }
+}
+
+/* the Variant is the missing argument, or refers to it */
+static vb_i4 own_is_left_out(vb_ptr a)
+{
+    a = vb_target(a);
+    return VT(a) == 10 && I4(a + 8) == (vb_i4)0x80020004;
+}
+
+/* the variable with the array of a Variant, 0 if it has none */
+static vb_ptr own_find_array(vb_ptr a)
+{
+    a = vb_target(a);
+    if ((VT(a) & 0x2000) == 0) return 0;
+    return VT(a) & 0x4000 ? P(a + 8) : a + 8;
+}
+
+/* a Variant in the slot becomes a value for a parameter or a field */
+static vb_i4 own_take_value(vb_ptr a, vb_i4 t)
+{
+    vb_i4 e;
+    if (own_slot(t) == T_VAR) {
+        if (VT(a) & 0x4000) {
+            VB_ALIGN vb_i4 v[VB_VARIANT / 4];
+            own_load_var((vb_ptr)v, a);
+            MOVE(a, (vb_ptr)v)
+        }
+        return 0;
+    }
+    if ((e = own_conv_var(a, own_slot(t))) != 0) return e;
+    if (KIND(t) == K_OBJECT && (e = x_cast(a, t)) != 0) {
+        own_release_reference(P(a));
+        P(a) = 0;
+    }
+    return e;
+}
+
+/* the value for a parameter goes to the slot a. The one for ByRef stays in its holder */
+static vb_i4 own_push_argument(const vb_param *q, vb_ptr holder, vb_ptr a)
+{
+    vb_i4 t = own_slot(q->type), e;
+    vb_ptr v;
+    I4(a) = 0;
+    P(a) = 0;
+    if (t == T_REC) return VB_ERR_TYPE;
+    if (t == T_ARR) {
+        if ((v = own_find_array(holder)) == 0) return VB_ERR_TYPE;
+        if (P(v) != 0 && own_slot(own_element(P(v))) != own_slot(TYPE(q->type).element)) return VB_ERR_TYPE;
+        P(a) = v;
+        return 0;
+    }
+    if (!(q->flags & F_BYREF)) {
+        own_load_var(a, holder);
+        if ((e = own_take_value(a, q->type)) != 0) P(a) = 0;
+        return e;
+    }
+    if (t == T_VAR) {
+        P(a) = vb_target(holder);
+        return 0;
+    }
+    if (VT(holder) == (0x4000 | own_kind(q->type))) {
+        v = P(holder + 8);
+        if (KIND(q->type) != K_OBJECT || P(v) == 0 || own_is_instance(P(v), q->type)) {
+            P(a) = v;
+            return 0;
+        }
+    }
+    own_load_var(a, holder);
+    if ((e = own_take_value(a, q->type)) != 0) {
+        P(a) = 0;
+        return e;
+    }
+    own_release_var(holder);
+    I4(holder) = own_kind(q->type);
+    I4(holder + 4) = 0;
+    I8(holder + 8) = I8(a);
+    P(a) = holder + 8;
+    return 0;
+}
+
+#define MAX_ARGUMENTS 60
+
+/* calls a procedure with the Variants in the n slots after args. A property gets its value as the last one. The result is
+   a Variant */
+static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_call_name *call, vb_ptr args, vb_i4 n, vb_ptr index, vb_ptr r)
+{
+    vb_i4 shift = self != 0, first = shift + (index != 0), params = q->count - first, rest = 0, values = 0, named = call->named_count, spares = 0, i, j, e = 0;
+    const vb_param *p = q->params + first - 1;
+    vb_ptr holders[MAX_ARGUMENTS + 1], top = vb_top, b;
+    if (params > MAX_ARGUMENTS) return VB_ERR_ARGUMENTS;
+    for (i = params; i > 0 && rest == 0; i--) {
+        if (p[i].flags & F_REST) rest = i;
+    }
+    if (rest != 0) {
+        if (named > 0) return VB_ERR_NO_NAMED;
+    } else if (n > params) {
+        return VB_ERR_ARGUMENTS;
+    }
+    if (call->kind & (M_LET | M_SET) && n > 0) values = 1;
+    for (i = 0; i <= params; i++) holders[i] = 0;
+    for (i = 1; i <= n - named; i++) {
+        vb_ptr a = args + i * VB_SLOT;
+        if (i > n - values) holders[params] = a;
+        else if ((rest == 0 || i < rest) && !own_is_left_out(a)) holders[i] = a;
+    }
+    for (; i <= n; i++) {
+        vb_ptr name = call->named[i - n + named - 1];
+        for (j = 1; j <= params && !own_same_text(p[j].name, name); j++) { }
+        if (j > params || holders[j] != 0) return VB_ERR_NAME;
+        holders[j] = args + i * VB_SLOT;
+    }
+    if (top + (params * 2 + first + 1) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
+    if (rest != 0) {
+        /* the arguments become an array of Variant that refers to nothing */
+        vb_i4 bounds[2];
+        vb_ptr v;
+        bounds[0] = 0;
+        bounds[1] = n - values - rest;
+        if (bounds[1] < -1) bounds[1] = -1;
+        if ((e = own_new_array(T_VAR, bounds, 1, &v)) != 0) return e;
+        for (i = 0; i <= bounds[1]; i++) {
+            vb_ptr a = args + (rest + i) * VB_SLOT;
+            MOVE(A_DATA(v) + i * VB_VARIANT, a)
+            I4(a) = 0;
+        }
+        b = top + spares++ * VB_SLOT;
+        I4(b) = 0x200C;
+        I4(b + 4) = 0;
+        P(b + 8) = v;
+        holders[rest] = b;
+    }
+    for (i = 1; i <= params; i++) {
+        if (holders[i] != 0) continue;
+        if (!(p[i].flags & F_OPTIONAL)) {
+            e = VB_ERR_OPTIONAL;
+            break;
+        }
+        b = top + spares++ * VB_SLOT;
+        own_load_default(b, &p[i]);
+        holders[i] = b;
+    }
+    b = top + spares * VB_SLOT;
+    if (e == 0) {
+        vb_top = b + (q->count + 1) * VB_SLOT;
+        if (self != 0) {
+            P(b) = self;
+            own_add_reference(self);
+        }
+        if (index != 0) {
+            if (q->params[shift].flags & F_BYREF) P(b + shift * VB_SLOT) = index;
+            else I4(b + shift * VB_SLOT) = I4(index);
+        }
+        for (i = 1; i <= params && e == 0; i++) e = own_push_argument(&p[i], holders[i], b + (first + i - 1) * VB_SLOT);
+        if (e != 0) {
+            for (i--, j = 1; j < i; j++) {
+                if (!(p[j].flags & F_BYREF)) OWN_RELEASE(own_slot(p[j].type), b + (first + j - 1) * VB_SLOT);
+            }
+            own_release_reference(self);
+        } else {
+            e = own_run(q, b);
+            if (e == 0) {
+                if (q->result < 0) {
+                    I4(b) = 0;
+                    I4(b + 4) = 0;
+                } else if (own_slot(q->result) == T_REC) {
+                    OWN_RELEASE(q->result, b);
+                    e = VB_ERR_TYPE;
+                } else {
+                    x_conv(b, q->result, T_VAR);
+                }
+                if (e == 0) {
+                    if (r != 0) MOVE(r, b)
+                    else own_release_var(b);
+                }
+            }
+        }
+    }
+    vb_top = b;
+    for (i = 0; i < spares; i++) own_release_var(top + i * VB_SLOT);
+    vb_top = top;
+    return e;
+}
+
+/* Err gets what another object says about its error */
+static vb_i4 own_take_exception(vb_exception *info)
+{
+    vb_i4 e = info->code;
+    if (e == 0) e = own_automation_error(info->result);
+    own_clear_error();
+    vb_err.number = e;
+    vb_err.description = info->description;
+    vb_err.source = info->source;
+    vb_err.help_file = info->help_file;
+    vb_err.help_context = info->help_context;
+    vb_err.raised = 1;
+    return e;
+}
+
+/* IDispatch.Invoke of an object. The last argument comes first, and the names have their numbers after the one of the
+   member */
+static vb_i4 own_dispatch(vb_ptr o, vb_i4 kind, vb_ptr args, vb_i4 n, const vb_i4 *ids, vb_i4 named, vb_ptr r)
+{
+    static const vb_i4 none[4];
+    vb_i4 names[MAX_ARGUMENTS], put = -3, h, i, bad = 0;
+    vb_params params;
+    vb_exception info;
+    own_zero((vb_ptr)&info, sizeof(info));
+    own_zero((vb_ptr)&params, sizeof(params));
+    for (i = 0; i < n; i++) {
+        /* not all objects expect an empty text without an address */
+        if (VT(args + i * VB_VARIANT) == 8 && P(args + i * VB_VARIANT + 8) == 0) P(args + i * VB_VARIANT + 8) = vm.new_text(0, 0);
+    }
+    for (i = 1; i <= named; i++) names[named - i] = ids[i];
+    params.args = args;
+    params.count = n;
+    params.named_count = named;
+    params.named = (vb_ptr)names;
+    if (kind == M_LET || kind == M_SET) {
+        params.named_count = 1;
+        params.named = (vb_ptr)&put;
+    } else if (kind == M_METHOD) {
+        kind = M_METHOD | M_GET;
+    }
+    I4(r) = 0;
+    h = VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, ids[0], (vb_ptr)none, VB_LOCALE, kind, (vb_ptr)&params, r, (vb_ptr)&info, (vb_ptr)&bad);
+    if ((vb_u4)h == 0x80020009u) return own_take_exception(&info);
+    return own_automation_error(h);
+}
+
+static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b);
+
+/* an element of the array in a Variant as a Variant that refers to it, when the array has a variable */
+static vb_i4 own_late_reference(vb_ptr b, vb_i4 n)
+{
+    vb_ptr element;
+    vb_i4 t, e;
+    if (!(VT(b) & 0x4000)) return x_late_index(b, n);
+    if ((e = own_find_element(b, n, &element, &t)) != 0) return e;
+    I4(b) = 0x4000 | own_kind(t);
+    I4(b + 4) = 0;
+    P(b + 8) = element;
+    return 0;
+}
+
+/* the object in the slot b is called through IDispatch, and the result takes its place */
+static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
+{
+    vb_ptr o = own_query(P(vb_target(b) + 8), id_dispatch), args = vb_top, names[MAX_ARGUMENTS + 1];
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_i4 ids[MAX_ARGUMENTS + 1], i, e = 0, n = call->count;
+    if (o == 0) return VB_ERR_OBJECT;
+    if (VT(vb_target(b)) & 0x4000) return VB_ERR_OBJECT;
+    names[0] = call->name;
+    for (i = 1; i <= call->named_count; i++) names[i] = call->named[i - 1];
+    ids[0] = 0;
+    if (own_is_newenum(call->name, VB_SIZE(call->name) >> 1)) ids[0] = -4;
+    else if (VB_SIZE(call->name) != 0) e = own_automation_error(own_find_names(o, names, call->named_count + 1, ids));
+    if (e == 0) {
+        vb_top = args + (n + 1) * VB_SLOT;
+        for (i = 0; i < n; i++) {
+            MOVE(args + i * VB_VARIANT, b + (n - i) * VB_SLOT)
+            I4(b + (n - i) * VB_SLOT) = 0;
+        }
+        e = own_dispatch(o, call->kind, args, n, ids, call->named_count, (vb_ptr)r);
+        for (i = 0; i < n; i++) own_release_var(args + i * VB_VARIANT);
+        vb_top = args;
+    }
+    own_release_reference(o);
+    if (e == 0) {
+        own_release_var(b);
+        MOVE(b, (vb_ptr)r)
+    }
+    return e;
+}
+
+/* the member has no parameters, so the arguments are for the default member of the object that it gives */
+static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr b)
+{
+    vb_call_name part = *call;
+    vb_ptr top = vb_top;
+    vb_i4 e;
+    if (VB_SIZE(call->name) == 0 || call->named_count > 0) return VB_ERR_ARGUMENTS;
+    part.kind = call->kind == M_GET ? M_GET : M_METHOD | M_GET;
+    part.count = 0;
+    vb_top = top + VB_SLOT;
+    I4(top) = 9;
+    I4(top + 4) = 0;
+    P(top + 8) = o;
+    own_add_reference(o);
+    e = own_late(0, &part, top);
+    if (e != 0) {
+        own_release_var(top);
+        vb_err.raised = vb_err.number == e;
+    } else if (VT(vb_target(top)) != 9 && VT(vb_target(top)) != 13) {
+        own_release_var(top);
+        e = VB_ERR_NO_RESULT;
+    } else if (P(vb_target(top) + 8) == 0) {
+        e = VB_ERR_MEMBER;
+    } else {
+        own_release_var(b);
+        MOVE(b, top)
+        vb_top = top;
+        part = *call;
+        part.name = 0;
+        part.interface_name = 0;
+        return own_late(op, &part, b);
+    }
+    vb_top = top;
+    return e;
+}
+
+/* a member of an object of the program. op is 2 when the last argument is a value to store */
+static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr b)
+{
+    vb_i4 kinds = call->kind, length = VB_SIZE(call->name) >> 1, i = 0, f = 0, e, n = call->count;
+    const vb_class *c;
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_ptr last = b + n * VB_SLOT, top = vb_top;
+    if (op != 2 && kinds != M_GET) kinds = M_METHOD | M_GET;
+    o = own_find_owner(o, call->name, length, kinds);
+    if (!own_is_own(o)) return VB_ERR_MEMBER;
+    c = CLASS(O_TYPE(o));
+    if (VB_SIZE(call->interface_name) != 0) i = own_find_implementation(c, call->interface_name, call->name, kinds);
+    if (i == 0) f = own_find_field(c, call->name, length);
+    if (i == 0 && f == 0) i = own_find_method(c, call->name, length, kinds);
+    if (i == 0 && f == 0) i = own_find_implementation(c, 0, call->name, kinds);
+    if (f != 0) {
+        vb_i4 t = c->fields[f - 1].type;
+        vb_ptr a = FIELD(o, c, f);
+        if (own_slot(t) == T_REC) return VB_ERR_ARGUMENTS;
+        if (n != (op == 2)) return own_use_result(op, call, o, b);
+        if (op == 2) {
+            if (call->kind == M_LET && t == T_VAR && (VT(vb_target(last)) == 9 || VT(vb_target(last)) == 13) && P(vb_target(last) + 8) != 0) {
+                /* without Set it is the value of the object */
+                if ((e = own_value(last)) != 0) return e;
+            }
+            vb_top = top + VB_SLOT;
+            MOVE(top, last)
+            I4(last) = 0;
+            e = own_take_value(top, t);
+            vb_top = top;
+            if (e != 0) return e;
+            if (own_slot(t) == T_VAR) {
+                own_release_var(a);
+                MOVE(a, top)
+            } else if (own_is_owned(t)) {
+                vb_ptr old = P(a);
+                P(a) = P(top);
+                P(top) = old;
+                OWN_RELEASE(own_slot(t), top);
+            } else {
+                COPY_BYTES(a, top, own_size(t));
+            }
+            own_release_var(b);
+            return 0;
+        }
+        if (own_slot(t) == T_VAR) {
+            own_load_var((vb_ptr)r, a);
+        } else {
+            vb_ptr v = (vb_ptr)r;
+            I8(v) = 0;
+            if (own_slot(t) == T_ARR) P(v) = own_copy_array(P(a));
+            else own_copy(own_slot(t), a, v);
+            if (own_slot(t) == T_BOOL || t == T_INT) I4(v) = I2(v);
+            x_conv(v, t, T_VAR);
+        }
+        own_release_var(b);
+        MOVE(b, (vb_ptr)r)
+        return 0;
+    }
+    if (i == 0) return op == 2 && n > 1 ? own_use_result(op, call, o, b) : VB_ERR_MEMBER;
+    if (c->methods[i - 1].procedure->count == 1 + (op == 2) && n >= c->methods[i - 1].procedure->count) return own_use_result(op, call, o, b);
+    r[0] = 0;
+    e = own_invoke_procedure(c->methods[i - 1].procedure, o, call, b, n, 0, (vb_ptr)r);
+    if (e != 0) return e;
+    for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    if (op == 2) own_release_var((vb_ptr)r);
+    else MOVE(b, (vb_ptr)r)
+    return 0;
+}
+
+/* op: 0 gives a value, 1 one that refers to the element if there is one, 2 stores the last argument. The object or the
+   array is in the slot b under the arguments */
+static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b)
+{
+    vb_ptr a = vb_target(b), o, other;
+    vb_i4 kinds, n = call->count, i, e;
+    if (VT(a) != 9 && VT(a) != 13 && VT(a) != 0x4009 && VT(a) != 0x400D) {
+        if (VB_SIZE(call->name) != 0) return VB_ERR_OBJECT;
+        if (op == 2) return x_late_store(b, n);
+        if (op == 0) return x_late_index(b, n);
+        return own_late_reference(b, n);
+    }
+    o = VT(a) & 0x4000 ? P(P(a + 8)) : P(a + 8);
+    if (o == 0) return VB_ERR_NOTHING;
+    if (VT(b) & 0x4000) {
+        /* the slot gets the object itself */
+        own_add_reference(o);
+        I4(b) = 9;
+        I4(b + 4) = 0;
+        P(b + 8) = o;
+    }
+    if ((other = own_library_object(o)) != 0) {
+        kinds = call->kind == M_METHOD ? M_METHOD | M_GET : call->kind;
+        other = own_find_owner(o, call->name, VB_SIZE(call->name) >> 1, kinds);
+        if (!own_is_own(other)) {
+            own_add_reference(other);
+            own_release_reference(o);
+            I4(b) = 13;
+            P(b + 8) = other;
+            o = other;
+        }
+    }
+    if (own_is_own(o)) return own_call_member(op, call, o, b);
+    if ((e = own_invoke_object(call, b)) != 0) return e;
+    for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    if (op == 2) own_release_var(b);
+    return 0;
+}
+
+static vb_i4 x_late(vb_ptr b, vb_i4 op, const vb_call_name *call)
+{
+    return own_late(op, call, b);
+}
+
+/* the methods for others */
+#define ID_FIELD 0x10000
+#define ID_LEVEL 0x1000000
+#define ID_EXTERNAL 0x40000000
+static vb_i4 vb_external_ids[256], vb_external_count;
+
+static vb_i4 VB_CALL object_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb_i4 n, vb_i4 locale, vb_i4 *r)
+{
+    vb_i4 length, kinds = M_METHOD | M_GET | M_LET | M_SET, level = 0, i, j, k, h;
+    vb_ptr owner, o = self;
+    const vb_class *c;
+    if (n < 1) return (vb_i4)0x80004005;
+    length = own_length(names[0]);
+    owner = own_find_owner(self, names[0], length, kinds);
+    if (!own_is_own(owner)) {
+        h = own_find_names(owner, names, n, r);
+        if (h == 0) {
+            for (i = 0; i < vb_external_count && vb_external_ids[i] != r[0]; i++) { }
+            if (i == 256) return (vb_i4)0x80020006;
+            if (i == vb_external_count) vb_external_ids[vb_external_count++] = r[0];
+            r[0] = ID_EXTERNAL + i;
+        }
+        return h;
+    }
+    while (o != owner) {
+        level++;
+        o = own_base(o);
+    }
+    c = CLASS(O_TYPE(o));
+    k = own_find_method(c, names[0], length, kinds);
+    if (k == 0) {
+        k = own_find_field(c, names[0], length);
+        if (k == 0 || n > 1) return (vb_i4)0x80020006;
+        k += ID_FIELD;
+    }
+    for (i = 1; i < n; i++) {
+        const vb_procedure *q = c->methods[k - 1].procedure;
+        length = own_length(names[i]);
+        for (j = 1; j < q->count && !own_same_characters(q->params[j].name, VB_SIZE(q->params[j].name) >> 1, names[i], length); j++) { }
+        if (j == q->count) return (vb_i4)0x80020006;
+        r[i] = j;
+    }
+    r[0] = k + level * ID_LEVEL;
+    return 0;
+}
+
+/* the name of a member by its number, empty for the default one. 0 if there is none */
+static vb_i4 own_member_name(const vb_class *c, vb_i4 id, vb_ptr *name)
+{
+    vb_i4 i;
+    *name = 0;
+    if (id == -4) {
+        for (i = 0; i < c->method_count; i++) {
+            if (c->methods[i].flags & F_ENUMERATOR) {
+                *name = c->methods[i].name;
+                return 1;
+            }
+        }
+        if (c->base_field != 0 && KIND(c->fields[c->base_field - 1].type) == K_OBJECT) return own_member_name(CLASS(c->fields[c->base_field - 1].type), id, name);
+    }
+    if (id < 0) {
+        for (i = 0; i < c->method_count; i++) {
+            if (c->methods[i].id == id) {
+                *name = c->methods[i].name;
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (id == 0) return 1;
+    if (id > ID_FIELD && id <= ID_FIELD + c->field_count) *name = c->fields[id - ID_FIELD - 1].name;
+    else if (id <= c->method_count) *name = c->methods[id - 1].name;
+    return *name != 0;
+}
+
+/* what is in Err goes to the caller */
+static void own_give_exception(vb_exception *info, vb_i4 e)
+{
+    vb_ptr text = 0;
+    own_zero((vb_ptr)info, sizeof(vb_exception));
+    own_set_error(e);
+    if (e > 0 && e <= VB_MAX_ERROR) info->code = (vb_u2)e;
+    else info->result = e;
+    own_error_text((vb_ptr)&text);
+    info->description = text;
+    info->source = vb_copy(vb_err.source);
+    info->help_file = vb_copy(vb_err.help_file);
+    info->help_context = vb_err.help_context;
+    vb_err.raised = 0;
+}
+
+static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale, vb_i4 flags, vb_params *params, vb_ptr r, vb_exception *info, vb_i4 *bad)
+{
+    vb_ptr o = self, b = vb_top, named[MAX_ARGUMENTS], library = own_library_object(self);
+    vb_i4 e, i, n = params->count, op;
+    vb_call_name call;
+    flags &= 0xFFFF;
+    if (id == 0 && library != 0) {
+        o = own_find_owner(self, 0, 0, M_METHOD | M_GET | M_LET | M_SET);
+    } else if (id >= ID_EXTERNAL) {
+        o = library;
+        id = vb_external_ids[id - ID_EXTERNAL];
+    } else {
+        for (; id > ID_LEVEL; id -= ID_LEVEL) o = own_base(o);
+    }
+    if (o == 0) return (vb_i4)0x80020003;
+    if (!own_is_own(o)) return VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, id, iid, locale, flags, (vb_ptr)params, r, (vb_ptr)info, (vb_ptr)bad);
+    if (n > MAX_ARGUMENTS) return (vb_i4)0x8002000E;
+    own_zero((vb_ptr)&call, sizeof(call));
+    if (!own_member_name(CLASS(O_TYPE(o)), id, &call.name)) return (vb_i4)0x80020003;
+    if (flags & M_METHOD) flags |= M_GET;
+    call.kind = flags;
+    call.count = n;
+    op = flags & (M_LET | M_SET) ? 2 : 0;
+    if (op == 0 && params->named_count > 0) {
+        i = own_find_method(CLASS(O_TYPE(o)), call.name, VB_SIZE(call.name) >> 1, flags);
+        if (i == 0) return (vb_i4)0x80020003;
+        call.named_count = params->named_count;
+        call.named = named;
+        for (e = 0; e < call.named_count; e++) {
+            vb_i4 k = I4(params->named + e * 4);
+            const vb_procedure *q = CLASS(O_TYPE(o))->methods[i - 1].procedure;
+            named[call.named_count - 1 - e] = k > 0 && k < q->count ? q->params[k].name : 0;
+        }
+    }
+    if (b + (n + 2) * VB_SLOT > vm.stack_end) return (vb_i4)0x80004005;
+    vb_top = b + (n + 1) * VB_SLOT;
+    I4(b) = 9;
+    I4(b + 4) = 0;
+    P(b + 8) = o;
+    own_add_reference(o);
+    for (i = 1; i <= n; i++) {
+        vb_ptr from = params->args + (n - i) * VB_VARIANT, to = b + i * VB_SLOT;
+        if (VT(from) & 0x4000) MOVE(to, from)
+        else own_load_var(to, from);
+    }
+    e = own_call_member(op, &call, o, b);
+    if (e == 0) {
+        if (op == 0) {
+            if (r != 0) MOVE(r, b)
+            else own_release_var(b);
+        }
+    } else {
+        for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    }
+    vb_top = b;
+    if (e == 0) return 0;
+    if (e == VB_ERR_MEMBER && !vb_err.raised) return (vb_i4)0x80020003;
+    if (info != 0) own_give_exception(info, e);
+    return (vb_i4)0x80020009;
+}
+
+static void *vb_object_table[7] = {(void *)object_query, (void *)object_add_reference, (void *)object_release, (void *)object_info_count, (void *)object_info, (void *)object_find_names, (void *)object_invoke};
+
+/* events. A connection belongs to a variable and is known by its number, because handlers can make and end others */
+typedef struct {
+    vb_i4 serial;
+    vb_i4 type;
+    vb_ptr source;
+    vb_ptr owner;
+    vb_ptr variable;
+    vb_i4 element;
+    vb_i4 index;
+    vb_ptr sink;
+    vb_ptr point;
+    vb_i4 cookie;
+} vb_connection;
+static vb_connection *vb_connections;
+static vb_i4 vb_connection_count, vb_connection_size, vb_serial;
+
+/* what an object from outside calls for its events */
+typedef struct {
+    void **methods;
+    vb_i4 references;
+    vb_i4 type;
+    vb_ptr owner;
+    vb_i4 element;
+    vb_i4 index;
+} vb_sink;
+
+static const vb_member *own_find_handler(vb_i4 t, vb_i4 event)
+{
+    const vb_class *c = CLASS(t);
+    vb_i4 i;
+    for (i = 0; i < c->method_count; i++) {
+        if (c->methods[i].target == event) return &c->methods[i];
+    }
+    return 0;
+}
+
+static vb_i4 VB_CALL sink_query(vb_sink *self, vb_ptr id, vb_ptr *r)
+{
+    *r = 0;
+    if (!own_same_id(id, id_unknown) && !own_same_id(id, id_dispatch) && (self->type == 0 || !own_same_id(id, CLASS(self->type)->interface_id))) return (vb_i4)0x80004002;
+    self->references++;
+    *r = (vb_ptr)self;
+    return 0;
+}
+
+static vb_i4 VB_CALL sink_add_reference(vb_sink *self) { return ++self->references; }
+static vb_i4 VB_CALL sink_release(vb_sink *self)
+{
+    vb_i4 n = --self->references;
+    if (n == 0) FREE((vb_ptr)self);
+    return n;
+}
+static vb_i4 VB_CALL sink_find_names(vb_sink *self, vb_ptr id, vb_ptr names, vb_i4 n, vb_i4 locale, vb_ptr r) { return (vb_i4)0x80004001; }
+static vb_i4 VB_CALL sink_invoke(vb_sink *self, vb_i4 id, vb_ptr iid, vb_i4 locale, vb_i4 flags, vb_params *params, vb_ptr r, vb_exception *info, vb_i4 *bad)
+{
+    static const vb_call_name call = {M_METHOD, 0, 0, 0, 0, 0};
+    const vb_member *m = self->type == 0 ? 0 : own_find_handler(self->type, id);
+    vb_ptr b = vb_top;
+    vb_i4 i, n = params->count, e;
+    if (m == 0) return (vb_i4)0x80020003;
+    vb_top = b + (n + 1) * VB_SLOT;
+    I4(b) = 0;
+    for (i = 1; i <= n; i++) {
+        vb_ptr from = params->args + (n - i) * VB_VARIANT, to = b + i * VB_SLOT;
+        if (VT(from) & 0x4000) MOVE(to, from)
+        else own_load_var(to, from);
+    }
+    e = own_invoke_procedure(m->procedure, self->owner, &call, b, n, self->element ? (vb_ptr)&self->index : 0, 0);
+    if (e != 0) own_end_program(e);
+    for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    vb_top = b;
+    return 0;
+}
+static void *vb_sink_table[7] = {(void *)sink_query, (void *)sink_add_reference, (void *)sink_release, (void *)object_info_count, (void *)object_info, (void *)sink_find_names, (void *)sink_invoke};
+
+static vb_i4 own_advise(vb_connection *x)
+{
+    static const vb_i4 id[4] = {(vb_i4)0xB196B284, 0x101ABAB4, (vb_i4)0xAA009CB6, 0x071D3400};
+    vb_ptr container = own_query(x->source, id);
+    vb_sink *s;
+    x->point = 0;
+    if (container == 0) return 0;
+    if (VB_METHOD(container, 4, (vb_ptr, vb_ptr, vb_ptr))(container, (vb_ptr)CLASS(x->type)->interface_id, (vb_ptr)&x->point) != 0) x->point = 0;
+    own_release_reference(container);
+    if (x->point == 0) return 0;
+    s = (vb_sink *)NEW(sizeof(vb_sink));
+    s->methods = vb_sink_table;
+    s->references = 1;
+    s->type = x->type;
+    s->owner = x->owner;
+    s->element = x->element;
+    s->index = x->index;
+    x->sink = (vb_ptr)s;
+    if (VB_METHOD(x->point, 5, (vb_ptr, vb_ptr, vb_ptr))(x->point, x->sink, (vb_ptr)&x->cookie) == 0) return 1;
+    own_release_reference(x->point);
+    sink_release(s);
+    return 0;
+}
+
+static vb_i4 own_connect(vb_i4 t, vb_ptr owner, vb_ptr variable, vb_ptr o, vb_i4 element, vb_i4 index)
+{
+    vb_connection x;
+    vb_ptr other;
+    own_zero((vb_ptr)&x, sizeof(x));
+    x.type = t;
+    x.source = o;
+    x.owner = owner;
+    x.variable = variable;
+    x.element = element;
+    x.index = index;
+    if (CLASS(t)->interface_id != 0 && !own_advise(&x)) return VB_ERR_EVENTS;
+    x.serial = ++vb_serial;
+    if (vb_connection_count == vb_connection_size) {
+        vb_connection *old = vb_connections;
+        vb_connection_size = vb_connection_size * 2 + 16;
+        vb_connections = (vb_connection *)NEW(vb_connection_size * sizeof(vb_connection));
+        if (old != 0) {
+            COPY_BYTES(vb_connections, old, vb_connection_count * sizeof(vb_connection));
+            FREE((vb_ptr)old);
+        }
+    }
+    vb_connections[vb_connection_count++] = x;
+    if (CLASS(t)->interface_id == 0 && CLASS(t)->base != 0 && (other = own_library_object(o)) != 0) return own_connect(CLASS(t)->base, owner, variable, other, element, index);
+    return 0;
+}
+
+static void own_disconnect_at(vb_i4 i)
+{
+    vb_connection x = vb_connections[i];
+    vb_connection_count--;
+    for (; i < vb_connection_count; i++) vb_connections[i] = vb_connections[i + 1];
+    if (x.point != 0) {
+        ((vb_sink *)x.sink)->type = 0;
+        VB_METHOD(x.point, 6, (vb_ptr, vb_i4))(x.point, x.cookie);
+        own_release_reference(x.point);
+        sink_release((vb_sink *)x.sink);
+    }
+}
+
+static void own_disconnect(vb_ptr variable)
+{
+    vb_i4 i;
+    for (i = vb_connection_count - 1; i >= 0; i--) {
+        if (vb_connections[i].variable == variable) own_disconnect_at(i);
+    }
+}
+
+static void own_disconnect_elements(vb_ptr variable, vb_i4 first, vb_i4 last)
+{
+    vb_i4 i;
+    for (i = vb_connection_count - 1; i >= 0; i--) {
+        if (vb_connections[i].variable == variable && vb_connections[i].element && vb_connections[i].index >= first && vb_connections[i].index <= last) own_disconnect_at(i);
+    }
+}
+
+/* in the slots are the object, the owner of the variable and the address of the variable */
+static vb_i4 x_store_sink(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o = P(a), owner = P(a + VB_SLOT), variable = P(a + 2 * VB_SLOT);
+    vb_i4 e = 0;
+    OWN_RELEASE(t, variable);
+    if (o != 0) e = own_connect(t, owner, variable, o, 0, 0);
+    if (e == 0) P(variable) = o;
+    return e;
+}
+
+/* the same with an index at the end. The array can move later, so an element is known by the variable and its index */
+static vb_i4 x_store_sink_element(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o = P(a), variable = P(a + 2 * VB_SLOT), v = P(variable), old;
+    vb_i4 index = I4(a + 3 * VB_SLOT);
+    vb_u4 i;
+    if (v == 0 || A_DIMS(v) != 1 || (i = (vb_u4)index - (vb_u4)A_FIRST(v, 0)) >= (vb_u4)A_COUNT(v, 0)) return VB_ERR_SUBSCRIPT;
+    own_disconnect_elements(variable, index, index);
+    if (o != 0) own_connect(t, P(a + VB_SLOT), variable, o, 1, index);
+    old = P(A_DATA(v) + i * A_SIZE(v));
+    P(A_DATA(v) + i * A_SIZE(v)) = o;
+    own_release_reference(old);
+    return 0;
+}
+
+/* the events of the object that VB_Base names are also those of the one that has it */
+static vb_i4 own_is_base_of(vb_ptr o, vb_ptr base)
+{
+    while (o != 0) {
+        o = own_base(o);
+        if (o == base) return o != 0;
+    }
+    return 0;
+}
+
+/* an event is a procedure, whose parameters are at b, the object first. The handlers have the same parameters. As in VB6,
+   the one who raises the event does not get their errors */
+static vb_i4 x_next_event(vb_ptr b, vb_i4 event, const vb_param *params, vb_i4 count)
+{
+    vb_i4 limit = vb_serial, serial = 0, i, j, e, shift;
+    vb_ptr top = vb_top, a;
+    for (i = 0; i < vb_connection_count; i++) {
+        vb_connection x = vb_connections[i];
+        const vb_member *m;
+        if (x.serial > limit) break;
+        if (x.serial <= serial || (m = own_find_handler(x.type, event)) == 0) continue;
+        if (CLASS(x.type)->interface_id != 0 || x.source != P(b) && !own_is_base_of(x.source, P(b))) continue;
+        serial = x.serial;
+        shift = (x.owner != 0) + (x.element != 0);
+        if (m->procedure->count - shift != count - 1) return VB_ERR_ARGUMENTS;
+        if (top + (m->procedure->count + 2) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
+        a = top;
+        I4(a) = x.index;
+        top += VB_SLOT;
+        if (x.owner != 0) {
+            P(top) = x.owner;
+            own_add_reference(x.owner);
+        }
+        if (x.element) {
+            if (m->procedure->params[shift - 1].flags & F_BYREF) P(top + (shift - 1) * VB_SLOT) = a;
+            else I4(top + (shift - 1) * VB_SLOT) = x.index;
+        }
+        vb_top = top + (m->procedure->count + 1) * VB_SLOT;
+        for (j = 1; j < count; j++) {
+            vb_ptr to = top + (shift + j - 1) * VB_SLOT, from = b + j * VB_SLOT;
+            if (params[j].flags & F_BYREF || !own_is_owned(params[j].type)) MOVE(to, from)
+            else own_copy(params[j].type, from, to);
+        }
+        e = own_run(m->procedure, top);
+        if (e != 0) own_end_program(e);
+        if (m->procedure->result >= 0) OWN_RELEASE(own_slot(m->procedure->result), top);
+        vb_top = top -= VB_SLOT;
+        /* the list can be another one now */
+        for (i = -1; i + 1 < vb_connection_count && vb_connections[i + 1].serial <= serial; i++) { }
+    }
+    return 0;
+}
+
+/* interfaces from type libraries that a class implements */
+static vb_ptr own_view(vb_ptr o, vb_ptr id)
+{
+    return 0;
+}

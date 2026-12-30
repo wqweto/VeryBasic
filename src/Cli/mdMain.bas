@@ -349,6 +349,10 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 '--- how stub-x86.exe is made without VB6, see build\make-runtime.ps1
                 uOptions.IsRuntime = True
                 uOptions.IsNative = True
+            Case "--direct"
+                '--- a program without a VM, until this is what --native does
+                uOptions.IsDirect = True
+                uOptions.IsNative = True
             Case "--memory"
                 '--- how veb.exe is made for x64, the arrays of g_uMem take addresses as indexes
                 uOptions.HasMemory = True
@@ -394,7 +398,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim sText           As String
 
     Set oCompiler = New cCompiler
-    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary, IsX64:=uOptions.IsX64) Then
+    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary, IsX64:=uOptions.IsX64, IsDirect:=uOptions.IsDirect) Then
         oCompiler.frGetDiagnostics uDiags
         PrintDiagnostics oCompiler, uDiags
         pvBuildFile = ucsExtFailed

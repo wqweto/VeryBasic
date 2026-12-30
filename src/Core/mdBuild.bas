@@ -15,7 +15,7 @@ DefObj A-Z
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
 '--- comes with veb. CodeFile is for the C code, without making a program. IsRuntime is for the runtime itself, which
-'--- has no stub
+'--- has no stub, IsDirect for a program without a VM
 Public Type UcsBuildOptions
     Output              As String
     IsLibrary           As Boolean
@@ -23,6 +23,7 @@ Public Type UcsBuildOptions
     IsNative            As Boolean
     IsUnchecked         As Boolean
     IsRuntime           As Boolean
+    IsDirect            As Boolean
     HasMemory           As Boolean
     IsUncompressed      As Boolean
     IsX64               As Boolean
@@ -110,7 +111,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     ElseIf InStr(Mid$(sOutput, InStrRev(sOutput, "\") + 1), ".") = 0 Then
         sOutput = sOutput & sExtension
     End If
-    If Not uOptions.IsRuntime Then
+    If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
         If Not ReadBinaryFile(FindRuntimeFile(sStub), baStub) Then
             sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
             Exit Function
@@ -162,13 +163,13 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     lMethods = pvCountMethods(uPackage.Program)
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
-        If Not uOptions.IsRuntime Then
+        If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
             If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
                 Exit Function
             End If
         End If
     End If
-    If Not uOptions.IsRuntime Then
+    If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
         WritePackage uMessage, uPackage
         If Not uOptions.IsUncompressed And uMessage.Size >= LNG_COMPRESSED_SIZE Then
             ReDim Preserve uMessage.Buffer(0 To uMessage.Size - 1) As Byte
@@ -180,15 +181,15 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
     End If
     If uOptions.IsNative Then
-        If Not pvCompileNative(uPackage.Program, uOptions, sText) Then
+        If Not pvCompileNative(uPackage, uOptions, sText) Then
             Exit Function
         ElseIf LenB(uOptions.CodeFile) <> 0 Then
             BuildProgram = True
             Exit Function
         End If
     End If
-    If uOptions.IsRuntime Then
-        LinkRuntime sLibrary, baImage, sText
+    If uOptions.IsRuntime Or uOptions.IsDirect Then
+        LinkRuntime sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
     Else
         LinkProgram baStub, cFunctions, lCallbacks, lBindings, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
@@ -227,20 +228,20 @@ Public Function ReplaceExtension(sFile As String, sExtension As String) As Strin
 End Function
 
 '--- C code for the program, which a compiler turns into an object file for the linker
-Private Function pvCompileNative(uProgram As UcsProgram, uOptions As UcsBuildOptions, sText As String) As Boolean
+Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, sText As String) As Boolean
     Dim cLines          As Collection
     Dim baCode()        As Byte
     Dim sObject         As String
 
     Set cLines = New Collection
-    GenerateNativeCode uProgram, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory
+    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsDirect:=uOptions.IsDirect, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
         sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))
         Exit Function
     End If
-    If uOptions.IsRuntime Then
+    If uOptions.IsRuntime Or uOptions.IsDirect Then
         AddKnownFunction "kernel32", "GetProcAddress"
         AddKnownFunction "kernel32", "LoadLibraryA"
     End If
@@ -362,6 +363,7 @@ Private Sub pvRemoveUnused(uProgram As UcsProgram)
             pvUseProcedure lIdx, baUsed, aWaiting, lWaiting
         End If
     Next
+    pvUseProcedure FindReportProcedure(uProgram), baUsed, aWaiting, lWaiting
     For lType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         For lIdx = 1 To uProgram.Types(lType).MethodCount
             pvUseProcedure uProgram.Types(lType).Methods(lIdx).Procedure, baUsed, aWaiting, lWaiting
@@ -371,7 +373,7 @@ Private Sub pvRemoveUnused(uProgram As UcsProgram)
     Next
     Do While lWaiting > 0
         lWaiting = lWaiting - 1
-        pvUseCalled uProgram.Procedures(aWaiting(lWaiting)), baUsed, aWaiting, lWaiting
+        pvUseCalled uProgram, uProgram.Procedures(aWaiting(lWaiting)), baUsed, aWaiting, lWaiting
     Loop
     uEmpty.ResultSlot = -1
     ReDim uEmpty.Code(0 To 0) As Long
@@ -394,13 +396,16 @@ Private Sub pvUseProcedure(ByVal lProcedure As Long, baUsed() As Byte, aWaiting(
     End If
 End Sub
 
-Private Sub pvUseCalled(uProcedure As UcsProcedure, baUsed() As Byte, aWaiting() As Long, lWaiting As Long)
+Private Sub pvUseCalled(uProgram As UcsProgram, uProcedure As UcsProcedure, baUsed() As Byte, aWaiting() As Long, lWaiting As Long)
     Dim lPos            As Long
 
     Do While lPos < uProcedure.CodeSize
         Select Case GetOpcodeOperand(uProcedure.Code(lPos))
         Case ucsOpdNone
             lPos = lPos + 1
+        Case ucsOpdBuiltin
+            pvUseProcedure FindRuntimeProcedure(uProgram, uProcedure.Code(lPos + 1)), baUsed, aWaiting, lWaiting
+            lPos = lPos + 2
         Case ucsOpdProc
             pvUseProcedure uProcedure.Code(lPos + 1), baUsed, aWaiting, lWaiting
             lPos = lPos + 2

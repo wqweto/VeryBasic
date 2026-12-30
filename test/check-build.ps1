@@ -8,6 +8,7 @@
 # With -X64 they are programs for x64, with the stubs of build\make-runtime.ps1. x64: no is for the other tests
 # With -Exe bin\veb-x64.exe -X64 -Compiler tcc it checks that veb-x64.exe leaves the native code to veb.exe
 # With -Extra only the .built files
+# With -Direct the programs have no VM. The tests in direct-missing.txt do not pass yet, with -Update the list is made again
 # With -Exe another veb.exe builds them, with the stub in its folder
 param(
     [string]$Filter = '*',
@@ -16,15 +17,17 @@ param(
     [string]$Compiler,
     [string]$Exe,
     [switch]$X64,
-    [switch]$Extra
+    [switch]$Extra,
+    [switch]$Direct,
+    [switch]$Update
 )
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $sRoot = Split-Path $PSScriptRoot
 $sLibrary = Join-Path $sRoot 'build\run-program.ps1'
 $sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
-$sBuilt = Join-Path (Split-Path $sVeb) "built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })$(if ($sVeb -like '*-x64.exe') { '-self' })"
-$sNative = (@($(if ($Compiler) { "--cc `"$Compiler`"" }), $(if ($X64) { '--x64' })) -join ' ').Trim()
+$sBuilt = Join-Path (Split-Path $sVeb) "built$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })$(if ($Direct) { '-direct' })$(if ($sVeb -like '*-x64.exe') { '-self' })"
+$sNative = (@($(if ($Compiler) { "--cc `"$Compiler`"" }), $(if ($X64) { '--x64' }), $(if ($Direct) { '--direct' })) -join ' ').Trim()
 New-Item -ItemType Directory -Force $sBuilt | Out-Null
 if ($Compiler) {
     #--- a computer without the compiler can still build VeryBasic
@@ -69,6 +72,9 @@ $aRuns = @($aTests | ForEach-Object -ThrottleLimit $Parallel -Parallel {
 } | Sort-Object { $_.Test.Name })
 $lPassed = 0
 $lFailed = 0
+$sMissing = Join-Path $PSScriptRoot 'direct-missing.txt'
+$aMissing = @(if ($Direct -and -not $Update -and (Test-Path $sMissing)) { [IO.File]::ReadAllLines($sMissing) })
+$aFailed = @()
 foreach ($oRun in $aRuns) {
     $aProblems = @()
     if ($null -eq $oRun.Result) {
@@ -85,13 +91,20 @@ foreach ($oRun in $aRuns) {
         $sActual = "$($oInfo.FileVersionRaw) $($oInfo.ProductVersionRaw) $($oInfo.FileDescription)"
         if ($sActual -cne $oRun.Test.Version) { $aProblems += "    version: $sActual" }
     }
-    if ($aProblems.Count -eq 0) {
+    if ($aProblems.Count -ne 0) { $aFailed += $oRun.Test.Name }
+    if ($aMissing -contains $oRun.Test.Name) {
+        if ($aProblems.Count -eq 0) { "  $($oRun.Test.Name) passes now, take it out of direct-missing.txt" }
+    } elseif ($aProblems.Count -eq 0) {
         $lPassed++
+    } elseif ($Update) {
+        $lFailed++
+        "  $($oRun.Test.Name): $((($aProblems -join ' ') -replace '\s+', ' ').PadRight(160).Substring(0, 160).TrimEnd())"
     } else {
         $lFailed++
         "  FAILED $($oRun.Test.Name)"
         $aProblems
     }
 }
-"  $lPassed passed, $lFailed failed"
+"  $lPassed passed, $lFailed failed$(if ($aMissing.Count) { ", $($aMissing.Count) are missing" })"
+if ($Direct -and $Update) { [IO.File]::WriteAllText($sMissing, (@($aFailed | Sort-Object) -join "`n") + "`n") }
 exit [int]($lFailed -ne 0 -or $lPassed -eq 0)

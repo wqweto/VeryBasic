@@ -158,6 +158,9 @@ Private Declare Function VkKeyScan Lib "user32" Alias "VkKeyScanW" (ByVal ch As 
 #If OWN Then
 Private Declare Sub CopyErrorText Lib "own" Alias "vb_copy_error" (ByVal lpVariable As LongPtr)
 Private Declare Function GetErrorNumber Lib "own" Alias "vb_error_number" () As Long
+#If DIRECT Then
+Private Declare Sub CopyClassName Lib "own" Alias "vb_class_name" (ByVal lpObject As LongPtr, ByVal lpVariable As LongPtr)
+#End If
 Private Declare Function IsCollection Lib "own" Alias "own_acts_as_collection" (ByVal lpObject As LongPtr) As Long
 #End If
 
@@ -868,7 +871,11 @@ End Sub
 Public Function OwnMsgBox(sPrompt As String, ByVal lButtons As Long, vTitle As Variant, vHelpFile As Variant, vContext As Variant) As Long
     Dim sTitle          As String
 
+#If DIRECT Then
+    sTitle = "@Title@"
+#Else
     sTitle = App.Title
+#End If
     If Not IsMissing(vTitle) Then
         sTitle = vTitle
     End If
@@ -1212,6 +1219,9 @@ Private Function pvGetClassName(vValue As Variant) As String
         Exit Function
     End If
 #End If
+#If DIRECT Then
+    Call CopyClassName(ObjPtr(oObject), VarPtr(pvGetClassName))
+#Else
     lpObject = ObjPtr(oObject)
     '--- a Variant can have an object without IDispatch
     pvSetId uObject, &H20400, 0, &HC0, &H46000000
@@ -1241,4 +1251,5 @@ Private Function pvGetClassName(vValue As Variant) As String
             pvGetClassName = sName
         End If
     End If
+#End If
 End Function

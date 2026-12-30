@@ -513,7 +513,7 @@ End Function
 
 '--- the bytes of a program without a stub, which starts with the function given to AddNativeObject. It can be the stub
 '--- of other programs. A DLL has the name Library, and this function is its DllGetClassObject
-Public Function LinkRuntime(sLibrary As String, baImage() As Byte, sText As String) As Boolean
+Public Function LinkRuntime(sLibrary As String, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
 
     m_sError = vbNullString
@@ -528,6 +528,9 @@ Public Function LinkRuntime(sLibrary As String, baImage() As Byte, sText As Stri
     pvPlaceSections
     pvApplyFixups
     pvWriteImage uImage
+    If Not IsWindowed Then
+        uImage.Data(LNG_DOS_SIZE + ucsPehSubsystem) = IMAGE_SUBSYSTEM_WINDOWS_CUI
+    End If
     ReDim baImage(0 To uImage.Size - 1) As Byte
     Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
     sText = m_sError
@@ -1732,7 +1735,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvAddWord uImage, IMAGE_DLL_DYNAMIC_BASE Or IMAGE_DLL_NX_COMPAT Or IIf(g_bX64, IMAGE_DLL_HIGH_ENTROPY_VA, 0)
     For lIdx = 0 To 3
         '--- the stack, then the heap
-        pvAddLong uImage, IIf((lIdx And 1) = 0, LNG_STACK_RESERVE, LNG_STACK_COMMIT)
+        pvAddLong uImage, IIf((lIdx And 1) = 0, IIf(lIdx = 0 And bProgram, LNG_NATIVE_STACK, LNG_STACK_RESERVE), LNG_STACK_COMMIT)
         If g_bX64 Then
             pvAddLong uImage, 0
         End If

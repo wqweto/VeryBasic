@@ -31,6 +31,8 @@ Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
+Private Const STR_RUNTIME_FILES         As String = "mdErrors mdOwnDates mdOwnNumbers mdOwnProgram mdOwnSystem mdOwnText"
+Private Const STR_RUNTIME_CONSTANTS     As String = "#Const OWN = 1" & vbCrLf & "#Const DIRECT = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 '--- attributes
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
@@ -48,6 +50,7 @@ Private m_bBuilding                 As Boolean
 Private m_bIsLibrary                As Boolean
 Private m_bTesting                  As Boolean
 Private m_bX64                      As Boolean
+Private m_bIsDirect                 As Boolean
 Private m_bKeepState                As Boolean
 Private m_cSettings                 As Collection
 '--- texts
@@ -111,13 +114,14 @@ End Type
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean, Optional ByVal KeepState As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean, Optional ByVal KeepState As Boolean, Optional ByVal IsDirect As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
     m_bIsLibrary = IsLibrary
     m_bTesting = Testing
     m_bX64 = IsX64
+    m_bIsDirect = IsDirect
     m_bKeepState = KeepState
     m_lState = 0
     m_lEvaluator = 0
@@ -1255,6 +1259,16 @@ Private Sub pvLoadLibraries()
             End If
         End If
     Next
+    If m_bIsDirect Then
+        For Each vElem In Split(STR_RUNTIME_FILES, " ")
+            sFile = STR_LIBRARY_FOLDER & vElem & STR_FILE_EXTENSION
+            If pvReadText(sFile, sText) Then
+                lIdx = pvLoadUnit(sFile, STR_RUNTIME_CONSTANTS & sText)
+                g_aUnits(lIdx).IsRuntime = True
+                g_aUnits(lIdx).IsShared = True
+            End If
+        Next
+    End If
 End Sub
 
 '--- the values that are known only to the compiler stand between @ signs in the text

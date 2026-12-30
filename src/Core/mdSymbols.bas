@@ -72,6 +72,7 @@ Public Type UcsUnitType
     IsShared            As Boolean
     IsLibrary           As Boolean
     IsPrefix            As Boolean
+    IsRuntime           As Boolean
     BaseIndex           As Long
     IsTextCompare       As Boolean
     IsAnsi              As Boolean
@@ -489,7 +490,7 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         bLibrary = g_aUnits(g_lUnit).IsLibrary
         For lIdx = 1 To g_lUnits
             '--- the names of the program are not seen in the library
-            If g_aUnits(lIdx).IsShared And lIdx <> g_lUnit And (g_aUnits(lIdx).IsLibrary Or Not bLibrary) Then
+            If g_aUnits(lIdx).IsShared And lIdx <> g_lUnit And (g_aUnits(lIdx).IsLibrary Or Not bLibrary) And (g_aUnits(g_lUnit).IsRuntime Or Not g_aUnits(lIdx).IsRuntime) Then
                 lFound = FindDeclared(lName, lIdx, ucsTypNone)
                 If lFound <> 0 Then
                     If Not g_aSymbols(lFound).IsPublic Then
@@ -550,9 +551,11 @@ End Function
 Public Function FindUnit(ByVal lName As Long) As Long
     FindUnit = FindDeclared(lName, -1, ucsTypNone)
     If FindUnit <> 0 Then
-        If Not g_aUnits(g_aSymbols(FindUnit).Index).IsShared And Not g_aUnits(g_aSymbols(FindUnit).Index).IsPrefix Then
-            FindUnit = 0
-        End If
+        With g_aUnits(g_aSymbols(FindUnit).Index)
+            If (Not .IsShared And Not .IsPrefix) Or (.IsRuntime And Not g_aUnits(g_lUnit).IsRuntime) Then
+                FindUnit = 0
+            End If
+        End With
     End If
 End Function
 

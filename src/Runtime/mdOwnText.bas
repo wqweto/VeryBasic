@@ -34,6 +34,9 @@ Private Const LOCALE_NOUSEROVERRIDE         As Long = &H80000000
 '--- types of a Variant
 Private Const VT_BSTR                       As Long = 8
 
+#If DIRECT Then
+Private Declare Sub SetNoTexts Lib "own" Alias "vb_no_texts" (ByVal lpVariant As LongPtr)
+#End If
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function CompareString Lib "kernel32" Alias "CompareStringW" (ByVal Locale As Long, ByVal dwCmpFlags As Long, ByVal lpString1 As LongPtr, ByVal cchCount1 As Long, ByVal lpString2 As LongPtr, ByVal cchCount2 As Long) As Long
 Private Declare Function GetLocaleInfo Lib "kernel32" Alias "GetLocaleInfoW" (ByVal Locale As Long, ByVal LCType As Long, lpLCData As Long, ByVal cchData As Long) As Long
@@ -417,6 +420,14 @@ Public Function OwnSplit(sText As String, sDelimiter As String, ByVal lLimit As 
     OwnSplit = aParts
 End Function
 
+#If DIRECT Then
+Private Function pvGetNoTexts() As String()
+    Dim vArray          As Variant
+
+    Call SetNoTexts(VarPtr(vArray))
+    pvGetNoTexts = vArray
+End Function
+#Else
 Private Function pvGetNoTexts() As String()
     Dim aBounds(0 To 1) As Long
     Dim lpArray         As LongPtr
@@ -428,6 +439,7 @@ Private Function pvGetNoTexts() As String()
         pvGetNoTexts = vArray
     End If
 End Function
+#End If
 
 Public Function OwnJoin(vParts As Variant, sDelimiter As String) As String
     Dim lIdx            As Long

@@ -34,6 +34,7 @@
 #define K_ARRAY 3
 #define K_FIXED 4
 #define K_OBJECT 5
+#define K_SINK 6
 typedef struct {
     vb_i4 kind;
     vb_i4 size;
@@ -56,9 +57,11 @@ static const vb_type *vb_types;
     X(kernel32, vb_i4, GetLastError, (void)) \
     X(kernel32, void, SetLastError, (vb_i4)) \
     X(kernel32, vb_ptr, GetModuleHandleW, (vb_ptr)) \
+    X(kernel32, vb_i4, CompareStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, vb_i4, LCMapStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, void, ExitProcess, (vb_u4)) \
     X(ole32, vb_i4, OleInitialize, (vb_ptr)) \
+    X(ole32, vb_i4, CoCreateInstance, (vb_ptr, vb_ptr, vb_u4, vb_ptr, vb_ptr)) \
     X(oleaut32, vb_ptr, SysAllocStringByteLen, (vb_ptr, vb_u4)) \
     X(oleaut32, void, SysFreeString, (vb_ptr)) \
     X(oleaut32, vb_i4, SysReAllocStringLen, (vb_ptr, vb_ptr, vb_u4)) \
@@ -151,6 +154,15 @@ static void own_zero(vb_ptr p, vb_i4 n)
 }
 
 /* for new_text and free_text, which are used directly */
+#ifdef VB_DIRECT
+static void VB_CALL own_add_reference(vb_ptr o);
+static void VB_CALL own_release_reference(vb_ptr o);
+static void own_disconnect(vb_ptr variable);
+#undef ADD_REFERENCE
+#undef RELEASE_REFERENCE
+#define ADD_REFERENCE(o) own_add_reference(o);
+#define RELEASE_REFERENCE(o) own_release_reference(o);
+#else
 static void VB_CALL own_add_reference(vb_ptr o)
 {
     if (o != 0) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[1](o);
@@ -160,6 +172,7 @@ static void VB_CALL own_release_reference(vb_ptr o)
 {
     if (o != 0) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[2](o);
 }
+#endif
 
 static vb_i4 own_error(vb_i4 h)
 {
@@ -188,7 +201,7 @@ static vb_i4 own_slot(vb_i4 t)
 {
     switch (KIND(t)) {
     case 0: return t;
-    case K_OBJECT: return T_OBJ;
+    case K_OBJECT: case K_SINK: return T_OBJ;
     case K_ARRAY: case K_FIXED: return T_ARR;
     }
     return T_REC;
@@ -323,6 +336,9 @@ static void VB_CALL own_release(vb_i4 t, vb_ptr top)
         I4(a) = 0;
         break;
     case T_OBJ:
+#ifdef VB_DIRECT
+        if (KIND(t) == K_SINK) own_disconnect(a);
+#endif
         P(a) = 0;
         own_release_reference(v);
         break;
@@ -733,6 +749,25 @@ static vb_i4 VB_CALL own_convert(vb_i4 from, vb_i4 to, vb_ptr top)
 {
     return x_conv(top << 2, from, to);
 }
+
+#ifdef VB_DIRECT
+static vb_i4 x_cast(vb_ptr a, vb_i4 t);
+
+/* objects whose interface can be without IDispatch keep it in a Variant */
+static vb_i4 x_conv_direct(vb_ptr a, vb_i4 from, vb_i4 to)
+{
+    vb_i4 e;
+    if (from == T_OBJ) return own_conv_var(a, T_OBJ);
+    if (to == T_VAR) {
+        P(a + 8) = P(a);
+        I4(a) = 13;
+        I4(a + 4) = 0;
+        return 0;
+    }
+    if ((e = x_cast(a, T_OBJ)) != 0) return e;
+    return x_conv(a, T_OBJ, to);
+}
+#endif
 
 /* a Variant that stays as it is, but has to hold an object */
 static vb_i4 x_need_object(vb_ptr a)
@@ -1178,6 +1213,39 @@ static void VB_CALL own_forget(void)
     own_clear_error();
 }
 
+#ifdef VB_DIRECT
+/* the lines of each procedure of the program, none for the library: position, line, column and file of each statement */
+static const vb_i4 *const *vb_places;
+static vb_i4 vb_fault_procedure, vb_fault_position;
+
+/* the inner procedure counts, but not one of the library */
+static void own_fault(vb_i4 n, vb_i4 p)
+{
+    if (vb_fault_procedure == 0 || vb_places[vb_fault_procedure] == 0) {
+        vb_fault_procedure = n;
+        vb_fault_position = p;
+    }
+}
+
+static const vb_i4 *own_find_place(void)
+{
+    static const vb_i4 none[4];
+    const vb_i4 *s = vb_places[vb_fault_procedure];
+    if (s == 0) return none;
+    while (s[4] <= vb_fault_position) s += 4;
+    return s;
+}
+
+/* Err after an error that nobody has handled */
+static void own_set_error(vb_i4 e)
+{
+    if (!vb_err.raised) {
+        own_clear_error();
+        vb_err.number = e;
+    }
+}
+#endif
+
 /* the statement with the position p */
 static vb_i4 own_handle(const vb_i4 *s, vb_i4 p, vb_i4 e)
 {
@@ -1186,6 +1254,9 @@ static vb_i4 own_handle(const vb_i4 *s, vb_i4 p, vb_i4 e)
         vb_err.number = e;
     }
     vb_err.raised = 0;
+#ifdef VB_DIRECT
+    vb_fault_procedure = 0;
+#endif
     vb_drop = -1;
     for (; s[2] >= 0 && s[2] <= p; s += 2) { }
     return s[0];
@@ -1907,6 +1978,58 @@ static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)
     MOVE(a, (vb_ptr)r)
     return 0;
 }
+
+#ifdef VB_DIRECT
+/* the name of a class of the program, 0 for other objects */
+static vb_ptr own_get_class_name(vb_ptr o);
+
+/* TypeName of an object from its type information */
+static void vb_class_name(vb_ptr o, vb_ptr variable)
+{
+    static const vb_i4 provide[4] = {(vb_i4)0xB196B283, 0x101ABAB4, (vb_i4)0xAA009CB6, 0x71D3400};
+    static const struct { vb_i4 n; vb_u2 s[8]; } unknown = {14, {85, 110, 107, 110, 111, 119, 110, 0}}, object = {12, {79, 98, 106, 101, 99, 116, 0, 0}};
+    vb_ptr p = 0, info = 0, name = own_get_class_name(o);
+    if (name != 0) {
+        vb_store_text(variable, name);
+        return;
+    }
+    if (VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)id_dispatch, (vb_ptr)&p) < 0 || p == 0) {
+        vb_store_text(variable, (vb_ptr)unknown.s);
+        return;
+    }
+    own_release_reference(p);
+    vb_store_text(variable, (vb_ptr)object.s);
+    p = 0;
+    if (VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)provide, (vb_ptr)&p) >= 0 && p != 0) {
+        VB_METHOD(p, 3, (vb_ptr, vb_ptr))(p, (vb_ptr)&info);
+        own_release_reference(p);
+    }
+    if (info == 0) VB_METHOD(o, 4, (vb_ptr, vb_i4, vb_i4, vb_ptr))(o, 0, VB_LOCALE, (vb_ptr)&info);
+    if (info != 0) {
+        VB_METHOD(info, 12, (vb_ptr, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(info, -1, (vb_ptr)&name, 0, 0, 0);
+        own_release_reference(info);
+        if (VB_SIZE(name) != 0) {
+            if (VT(name) == 95 && VB_SIZE(name) > 2) {
+                p = vm.new_text(name + 2, I4(name - 4) - 2);
+                f_SysFreeString(name);
+                name = p;
+            }
+            vb_store_text(variable, name);
+        }
+        if (name != 0) f_SysFreeString(name);
+    }
+}
+
+/* an array of String without elements */
+static void vb_no_texts(vb_ptr a)
+{
+    static const vb_i4 bounds[2] = {0, -1};
+    vb_ptr v = 0;
+    own_new_array(T_STR, bounds, 1, &v);
+    I4(a) = 0x2008;
+    P(a + 8) = v;
+}
+#endif
 
 /* the start of the program */
 #define VB_FIND(dll, type, name, params) f_##name = (type (VB_CALL *)params)own_get(#dll, #name);
