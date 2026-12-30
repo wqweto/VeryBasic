@@ -45,7 +45,6 @@ End Type
 ' Constants and member variables
 '=========================================================================
 
-Private Const LNG_CORNER                As Long = 40
 Private Const LNG_HOVER_TIMER           As Long = 2
 
 Partial Class fMain
@@ -186,10 +185,13 @@ Partial Class fMain
 
     Private Sub pvMoveToCorner(ByVal bRight As Boolean, ByVal bBottom As Boolean)
         Dim uCaret          As RECT
+        Dim lSpace          As Long
 
         pvGetCaretLine uCaret
-        Left = Left + (IIf(bRight, Screen.Width \ Screen.TwipsPerPixelX - LNG_CORNER, LNG_CORNER) - uCaret.Left) * Screen.TwipsPerPixelX
-        Top = Top + (IIf(bBottom, Screen.Height \ Screen.TwipsPerPixelY - LNG_CORNER, LNG_CORNER) - uCaret.Top) * Screen.TwipsPerPixelY
+        '--- too small for a tip at any DPI
+        lSpace = uCaret.Bottom - uCaret.Top
+        Left = Left + (IIf(bRight, Screen.Width \ Screen.TwipsPerPixelX - lSpace, lSpace) - uCaret.Left) * Screen.TwipsPerPixelX
+        Top = Top + (IIf(bBottom, Screen.Height \ Screen.TwipsPerPixelY - lSpace, lSpace) - uCaret.Top) * Screen.TwipsPerPixelY
     End Sub
 
     '--- from the caret to the right, on the screen
