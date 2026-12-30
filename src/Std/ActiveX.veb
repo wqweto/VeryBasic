@@ -361,6 +361,15 @@ Public Function CreateActiveXControl(sClass As String) As Object
     Set CreateActiveXControl = oControl
 End Function
 
+'--- what a control of the program tells about its place, as if it is of an OCX
+Public Function CreateControlSite(oBase As ControlBase) As OleTypes.IOleClientSite
+    Dim oSite           As cControlSite
+
+    Set oSite = New cControlSite
+    oSite.frInit oBase
+    Set CreateControlSite = oSite
+End Function
+
 '--- a control that is known only when the program runs
 Public Class ActiveXControl
     Private Host        As ActiveXHost
@@ -885,9 +894,10 @@ Public Class ActiveXHost
         Set frBase = Base
     End Property
 
-    '--- a control without a window of its own uses the one of its container
+    '--- the parent for the window that the control makes. After that, and for a control without a window, it is the one of the
+    '--- container, as in VB6
     Friend Function frGetWindow() As LongPtr
-        If Not m_bHidden Then
+        If Not m_bHidden And m_pInPlace Is Nothing Then
             frGetWindow = Base.hWnd
         ElseIf Not Base.frContainer Is Nothing Then
             frGetWindow = Base.frContainer.hWnd
@@ -915,7 +925,7 @@ Public Class ActiveXHost
             Exit Sub
         End If
         Set m_oSite = New cControlSite
-        m_oSite.frInit Me
+        m_oSite.frInit Base, Host:=Me
         m_pObject.SetClientSite m_oSite
         If TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
             Set pBag = m_oControl
@@ -957,8 +967,9 @@ Public Class ActiveXHost
     ' Control events
     '=========================================================================
 
+    '--- a control without a window can need the one of the form as soon as it has its properties
     Private Sub Base_BaseStart()
-        If Not m_bLoaded Then
+        If Not m_bLoaded And Not m_bHidden Then
             pvLoad
         End If
     End Sub
@@ -967,10 +978,13 @@ Public Class ActiveXHost
     Private Sub Base_BaseReady()
         Dim uRect           As RECT
 
-        If m_pObject Is Nothing Or m_bHidden Then
+        If m_pObject Is Nothing Then
             Exit Sub
         ElseIf Not m_bLoaded Then
             pvLoad
+        End If
+        If m_bHidden Then
+            Exit Sub
         End If
         uRect.Right = Base.frWidth
         uRect.Bottom = Base.frHeight
@@ -1165,6 +1179,7 @@ Private Class cControlSite
     ' Constants and member variables
     '=========================================================================
 
+    Private m_lpBase                    As LongPtr
     Private m_lpHost                    As LongPtr
     Private m_oFrame                    As cControlFrame
 
@@ -1246,11 +1261,12 @@ Private Class cControlSite
     ' Methods
     '=========================================================================
 
-    '--- the control has this object, so the host is not kept by it
-    Friend Sub frInit(oHost As ActiveXHost)
-        m_lpHost = ObjPtr(oHost)
+    '--- the control has this object, so neither the control nor the host is kept by it. A control of the program has no host
+    Friend Sub frInit(oBase As ControlBase, Optional Host As ActiveXHost)
+        m_lpBase = ObjPtr(oBase)
+        m_lpHost = ObjPtr(Host)
         Set m_oFrame = New cControlFrame
-        m_oFrame.frInit oHost
+        m_oFrame.frInit oBase
     End Sub
 
     Private Function pvHost() As ActiveXHost
@@ -1263,7 +1279,12 @@ Private Class cControlSite
     End Function
 
     Private Function pvBase() As ControlBase
-        Set pvBase = pvHost.frBase
+        Dim oBase           As ControlBase
+        Dim lpNull          As LongPtr
+
+        Call CopyMemory(oBase, m_lpBase, LenB(m_lpBase))
+        Set pvBase = oBase
+        Call CopyMemory(oBase, lpNull, LenB(lpNull))
     End Function
 
     '=========================================================================
@@ -1279,10 +1300,18 @@ Private Class cControlSite
     End Function
 
     Private Function IOleClientSite_GetContainer(ByVal ppContainer As LongPtr) As Long
-        If ppContainer <> 0 Then
+        Dim oContainer      As cControlContainer
+        Dim pContainer      As OleTypes.IOleContainer
+
+        If pvBase.frTop Is Nothing Then
             pvPutObject ppContainer, 0
+            IOleClientSite_GetContainer = E_NOINTERFACE
+        Else
+            Set oContainer = New cControlContainer
+            Set oContainer.Whole = pvBase.frTop.frGetOwner()
+            Set pContainer = oContainer
+            pvPutObject ppContainer, ObjPtr(pContainer)
         End If
-        IOleClientSite_GetContainer = E_NOINTERFACE
     End Function
 
     Private Function IOleClientSite_ShowObject() As Long
@@ -1302,7 +1331,11 @@ Private Class cControlSite
     Private Function IOleInPlaceSite_GetWindow(ByVal phwnd As LongPtr) As Long
         Dim hWnd            As LongPtr
 
-        hWnd = pvHost.frGetWindow()
+        If m_lpHost <> 0 Then
+            hWnd = pvHost.frGetWindow()
+        ElseIf Not pvBase.frContainer Is Nothing Then
+            hWnd = pvBase.frContainer.hWnd
+        End If
         Call CopyMemory(ByVal phwnd, hWnd, LenB(hWnd))
     End Function
 
@@ -1328,8 +1361,13 @@ Private Class cControlSite
         Set pFrame = m_oFrame
         pvPutObject ppFrame, ObjPtr(pFrame)
         pvPutObject ppDoc, 0
-        uRect.Right = pvBase.frWidth
-        uRect.Bottom = pvBase.frHeight
+        If m_lpHost = 0 Then
+            '--- not in a window of its own
+            uRect.Left = pvBase.frLeft
+            uRect.Top = pvBase.frTopEdge
+        End If
+        uRect.Right = uRect.Left + pvBase.frWidth
+        uRect.Bottom = uRect.Top + pvBase.frHeight
         Call CopyMemory(ByVal lprcPosRect, uRect, LenB(uRect))
         Call CopyMemory(ByVal lprcClipRect, uRect, LenB(uRect))
         uInfo.cb = LenB(uInfo)
@@ -1359,8 +1397,10 @@ Private Class cControlSite
     Private Function IOleInPlaceSite_OnPosRectChange(ByVal lprcPosRect As LongPtr) As Long
         Dim uRect           As RECT
 
-        Call CopyMemory(uRect, ByVal lprcPosRect, LenB(uRect))
-        pvHost.frResize uRect
+        If m_lpHost <> 0 Then
+            Call CopyMemory(uRect, ByVal lprcPosRect, LenB(uRect))
+            pvHost.frResize uRect
+        End If
     End Function
 
     '=========================================================================
@@ -1473,6 +1513,42 @@ Private Class cControlSite
     End Function
 End Class
 
+'--- the form or the user control around a control. It answers for the object itself when the control asks for another interface
+Private Class cControlContainer
+    Implements OleTypes.IOleContainer
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Public Whole                        As Object
+    Attribute VB_Base = "Whole"
+
+    '=========================================================================
+    ' Interface IOleContainer
+    '=========================================================================
+
+    Private Function IOleContainer_ParseDisplayName(ByVal pbc As LongPtr, ByVal pszDisplayName As LongPtr, ByVal pchEaten As LongPtr, ByVal ppmkOut As LongPtr) As Long
+        IOleContainer_ParseDisplayName = E_NOTIMPL
+    End Function
+
+    Private Function IOleContainer_EnumObjects(ByVal grfFlags As Long, ByVal ppenum As LongPtr) As Long
+        Dim oList           As cControlList
+        Dim oControl        As Object
+        Dim pEnum           As OleTypes.IEnumUnknown
+
+        Set oList = New cControlList
+        For Each oControl In Whole.Controls
+            oList.frAdd oControl
+        Next
+        Set pEnum = oList
+        pvPutObject ppenum, ObjPtr(pEnum)
+    End Function
+
+    Private Function IOleContainer_LockContainer(ByVal fLock As Long) As Long
+    End Function
+End Class
+
 '--- controls for a control that asks for them
 Private Class cControlList
     Implements OleTypes.IEnumUnknown
@@ -1561,18 +1637,23 @@ Private Class cControlFrame
     ' Methods
     '=========================================================================
 
-    Friend Sub frInit(oHost As ActiveXHost)
-        m_lpBase = ObjPtr(oHost.frBase)
+    Friend Sub frInit(oBase As ControlBase)
+        m_lpBase = ObjPtr(oBase)
     End Sub
 
-    Private Sub pvPutWindow(ByVal phwnd As LongPtr)
+    Private Function pvBase() As ControlBase
         Dim oBase           As ControlBase
         Dim lpNull          As LongPtr
-        Dim hWnd            As LongPtr
 
         Call CopyMemory(oBase, m_lpBase, LenB(m_lpBase))
-        hWnd = oBase.frGetForm().hWnd
+        Set pvBase = oBase
         Call CopyMemory(oBase, lpNull, LenB(lpNull))
+    End Function
+
+    Private Sub pvPutWindow(ByVal phwnd As LongPtr)
+        Dim hWnd            As LongPtr
+
+        hWnd = pvBase.frGetForm().hWnd
         Call CopyMemory(ByVal phwnd, hWnd, LenB(hWnd))
     End Sub
 
@@ -1600,6 +1681,12 @@ Private Class cControlFrame
     End Function
 
     Private Function IOleInPlaceFrame_SetActiveObject(ByVal pActiveObject As OleTypes.IOleInPlaceActiveObject, ByVal pszObjName As LongPtr) As Long
+        Dim oForm           As ControlBase
+
+        Set oForm = pvBase.frGetForm()
+        If Not oForm Is Nothing Then
+            oForm.frSetActiveObject pvBase, pActiveObject
+        End If
     End Function
 
     Private Function IOleInPlaceFrame_InsertMenus(ByVal hmenuShared As LongPtr, ByVal lpMenuWidths As LongPtr) As Long
@@ -1787,6 +1874,7 @@ Private Class cControlBag
         Dim nType           As Integer
         Dim lSize           As Long
         Dim baValue()       As Byte
+        Dim vValue          As Variant
 
         Call CopyMemory(nType, baData(LNG_RECORD_HEADER), LenB(nType))
         Call CopyMemory(lSize, baData(LNG_RECORD_HEADER + 4), LenB(lSize))
@@ -1794,7 +1882,9 @@ Private Class cControlBag
         If nType = VT_UI1 And lSize > 0 And LNG_RECORD_HEADER + LNG_ARRAY_HEADER + lSize <= UBound(baData) + 1 Then
             ReDim baValue(0 To lSize - 1) As Byte
             Call CopyMemory(baValue(0), baData(LNG_RECORD_HEADER + LNG_ARRAY_HEADER), lSize)
-            pvReadArray = VariantCopy(lpValue, baValue)
+            '--- an array itself is only an address for the function
+            vValue = baValue
+            pvReadArray = VariantCopy(lpValue, vValue)
         End If
     End Function
 

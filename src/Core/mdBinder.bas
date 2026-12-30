@@ -48,6 +48,7 @@ End Enum
 
 '--- names
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
+Private Const STR_EXTENDER_MEMBERS      As String = " Align Cancel CausesValidation Container Default Drag DragIcon DragMode Height HelpContextID Index Left Move Name Object Parent SetFocus ShowWhatsThis TabIndex TabStop Tag ToolTipText Top Visible WhatsThisHelpID Width ZOrder "
 Private Const STR_OWNER                 As String = "_Owner"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_CONTROL_ARRAY         As String = "GetControlArray"
@@ -611,6 +612,10 @@ Public Function CheckConversion(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnu
     If pvIsTypedArray(lNode, eTo) Then
         CheckConversion = pvBindTypedArray(lNode, GetElement(eTo))
         Exit Function
+    ElseIf eTo = ucsTypVar And GetKind(g_uTree.Nodes(lNode).DataType) = ucsKndArray Then
+        If GetSinkType(lNode) <> 0 Then
+            pvBindControlArray lNode
+        End If
     End If
     CheckConversion = CanConvert(g_uTree.Nodes(lNode).DataType, eTo, lNode)
     If Not CheckConversion Then
@@ -929,11 +934,6 @@ End Function
 
 Public Function HasAddress(ByVal lNode As Long) As Boolean
     HasAddress = (g_uTree.Nodes(lNode).Access >= ucsAccVariable And g_uTree.Nodes(lNode).Access <= ucsAccMember)
-End Function
-
-'--- the object that has the member gets the value as it is, also an object without Set
-Public Function IsLateMember(ByVal lNode As Long) As Boolean
-    IsLateMember = (g_uTree.Nodes(lNode).Access = ucsAccLate Or g_uTree.Nodes(lNode).Access = ucsAccLateIndex)
 End Function
 
 Public Function IsConstantArray(ByVal lNode As Long) As Boolean
@@ -1769,6 +1769,12 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     End If
     If Not BindExpression(lBase) Then
         Exit Function
+    End If
+    eType = FindExtenderClass(g_uTree.Nodes(lBase).DataType)
+    If eType <> 0 And InStr(1, STR_EXTENDER_MEMBERS, " " & GetNameText(lName) & " ", vbTextCompare) <> 0 Then
+        '--- also when the control has a member with the same name
+        WrapNode lBase, ucsNodParen
+        g_uTree.Nodes(lBase).DataType = eType
     End If
     eType = g_uTree.Nodes(lBase).DataType
     If HasObjectMember(eType, lName) Then

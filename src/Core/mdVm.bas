@@ -72,6 +72,7 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_STACK_SLOTS           As Long = 1048576
 Private Const LNG_CHUNK_SLOTS           As Long = 4096
 Private Const LNG_SPARE_SLOTS           As Long = 256
+Private Const LNG_ARGUMENT_SLOTS        As Long = 128
 Private Const LNG_MAX_FRAMES            As Long = 262143
 '--- errors
 Private Const LNG_HANDLER_NEXT          As Long = -1
@@ -217,6 +218,7 @@ Private Type UcsStateType
     PendingFloor        As Long
     InStatement         As Boolean
     Error               As UcsErrorEnum
+    Reserved            As LongPtr
 End Type
 
 Private Type UcsGlobalType
@@ -912,11 +914,14 @@ Public Function InvokeMember(ByVal lpObject As LongPtr, ByVal lMember As Long, B
     eOpcode = IIf((lFlags And (ucsMbrLet Or ucsMbrSet)) <> 0, ucsOpcLateStore, ucsOpcCallLate)
     lFirst = m_lTop + LNG_SLOT
     g_uMem.Longs(lFirst) = 0
+    '--- the methods of an argument can be code of the program too, also those that count its references
+    m_lReserved = lFirst + (2 * g_uMem.Longs(lpParams \ 4 + ucsPrmCount) + LNG_ARGUMENT_SLOTS) * LNG_SLOT
     InvokeMember = pvLoadArguments(lpObject, lMember, lFlags, lpParams, lFirst)
     m_lTop = lFirst + g_aLateCalls(0).ArgCount * LNG_SLOT
     If InvokeMember = ucsErrNone Then
         InvokeMember = pvCallMember(eOpcode, 0, lpObject, lFirst, m_lPos, m_lBase, m_lTop)
     End If
+    m_lReserved = 0
     If InvokeMember <> ucsErrNone Then
         Do While m_lTop >= lFirst
             ReleaseVariant m_lTop
@@ -1020,6 +1025,7 @@ Public Function HandleEvent(ByVal lProcedure As Long, ByVal lpOwner As LongPtr, 
     lFirst = m_lTop + LNG_SLOT
     g_uMem.Longs(lFirst) = 0
     uCall.ArgCount = g_uMem.Longs(lpParams \ 4 + ucsPrmCount)
+    m_lReserved = lFirst + (2 * uCall.ArgCount + LNG_ARGUMENT_SLOTS) * LNG_SLOT
     lArgs = lFirst
     If HasIndex Then
         '--- the first argument is the place of the object in its array
@@ -1038,6 +1044,7 @@ Public Function HandleEvent(ByVal lProcedure As Long, ByVal lpOwner As LongPtr, 
         lExtra = CLng((m_lTop - lFirst) \ LNG_SLOT) + 1 - m_aLoaded(lProcedure).ParamCount
         HandleEvent = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
     End If
+    m_lReserved = 0
     If HandleEvent = ucsErrNone Then
         If m_lFrame > m_lFloor Then
             m_aFrames(m_lFrame).Extra = lExtra
@@ -1089,6 +1096,7 @@ Private Sub pvKeepState(uState As UcsStateType)
     uState.PendingFloor = g_lPendingFloor
     uState.InStatement = m_bInStatement
     uState.Error = m_eError
+    uState.Reserved = m_lReserved
 End Sub
 
 '--- a member of an object from outside. After an access violation in it the calls of the program that it has made are gone
@@ -1118,6 +1126,7 @@ Private Sub pvRestoreState(uState As UcsStateType)
     g_lPendingFloor = uState.PendingFloor
     m_bInStatement = uState.InStatement
     m_eError = uState.Error
+    m_lReserved = uState.Reserved
 #If STUB_DLL Then
     FinishPending
 #End If
@@ -3264,6 +3273,7 @@ Private Function pvCallFromOutside(ByVal lProcedure As Long, ByVal lpObject As L
     Dim uState          As UcsStateType
     Dim lCount          As Long
     Dim lSpare          As LongPtr
+    Dim lReserved       As LongPtr
     Dim lIdx            As Long
     Dim eType           As UcsDataTypeEnum
     Dim bByRef          As Boolean
@@ -3271,6 +3281,9 @@ Private Function pvCallFromOutside(ByVal lProcedure As Long, ByVal lpObject As L
     pvSaveState uState
     lCount = m_aLoaded(lProcedure).ParamCount
     lSpare = m_lTop + LNG_SLOT
+    '--- the methods of an argument can be code of the program too, also those that count its references
+    lReserved = lSpare + 2 * (lCount + 1) * LNG_SLOT
+    m_lReserved = lReserved
     m_lTop = m_lTop + lCount * LNG_SLOT
     m_lBase = m_lTop
     If lpObject <> 0 Then
@@ -3290,6 +3303,7 @@ Private Function pvCallFromOutside(ByVal lProcedure As Long, ByVal lpObject As L
         lpArgs = lpArgs + GetArgumentSize(eType, bByRef)
     Next
     m_eError = pvEnterProcedure(lProcedure, m_lPos, m_lPos, m_lBase, m_lTop)
+    m_lReserved = 0
     If m_eError <> ucsErrNone Then
         For lIdx = 0 To lCount - 1
             If Not m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then
@@ -3312,6 +3326,7 @@ Private Function pvCallFromOutside(ByVal lProcedure As Long, ByVal lpObject As L
         pvCallFromOutside = m_eError
         SetError m_eError, g_uErr.Line
     End If
+    m_lReserved = lReserved
     lCount = m_aLoaded(lProcedure).ParamCount
     For lIdx = 0 To lCount - 1
         If m_aLoaded(lProcedure).Locals(lIdx).IsByRef Then

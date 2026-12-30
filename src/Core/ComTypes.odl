@@ -169,11 +169,18 @@ library ComTypes
     interface IOleInPlaceUIWindow;
     interface IPropertyBag;
 
+    [odl, uuid(0000011B-0000-0000-C000-000000000046)]
+    interface IOleContainer : IUnknown {
+        long ParseDisplayName([in] LONG_PTR pbc, [in] LONG_PTR pszDisplayName, [in] LONG_PTR pchEaten, [in] LONG_PTR ppmkOut);
+        long EnumObjects([in] long grfFlags, [in] LONG_PTR ppenum);
+        long LockContainer([in] long fLock);
+    }
+
     [odl, uuid(00000112-0000-0000-C000-000000000046)]
     interface IOleObject : IUnknown {
         HRESULT SetClientSite([in] IOleClientSite *pClientSite);
         HRESULT GetClientSite([out, retval] IOleClientSite **ppClientSite);
-        HRESULT SetHostNames([in] LPWSTR szContainerApp, [in] LPWSTR szContainerObj);
+        HRESULT SetHostNames([in] LONG_PTR szContainerApp, [in] LONG_PTR szContainerObj);
         long Close([in] long dwSaveOption);
         HRESULT SetMoniker([in] long dwWhichMoniker, [in] LONG_PTR pmk);
         HRESULT GetMoniker([in] long dwAssign, [in] long dwWhichMoniker, [out, retval] LONG_PTR *ppmk);

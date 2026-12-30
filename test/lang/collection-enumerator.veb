@@ -1,0 +1,38 @@
+Private Class cList
+    Private m_cItems As Collection
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+        m_cItems.Add "x"
+        m_cItems.Add "y"
+    End Sub
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+End Class
+
+Sub Main()
+    Dim o As New cList
+    Dim v As Variant
+    Dim p As IUnknown
+    Dim pOther As IUnknown
+    Dim cItems As Collection
+    Set p = o.NewEnum
+    Console.WriteLine "enum " & (p Is Nothing)
+    Set pOther = p
+    Set p = Nothing
+    Set pOther = Nothing
+    Set cItems = New Collection
+    cItems.Add 1
+    Set p = cItems.[_NewEnum]
+    Set pOther = p
+    Console.WriteLine pOther Is p
+    Set p = Nothing
+    Set pOther = Nothing
+    Console.WriteLine cItems.Count
+    Console.WriteLine "released"
+    For Each v In o
+        Console.WriteLine v
+    Next
+    Console.WriteLine "done"
+End Sub

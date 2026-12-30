@@ -43,6 +43,7 @@ Public Const LNG_MAX_METHODS            As Long = 1024
 Private Const LNG_VIEW_SIZE             As Long = 32
 Private Const STR_IID_IERRORINFO        As String = "{1CF2B120-547D-101B-8E65-08002B2BD119}"
 Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
+Private Const STR_IID_CONTAINER         As String = "{0000011B-0000-0000-C000-000000000046}"
 
 '--- tables of methods
 Private m_aDirect(0 To IDX_RELEASE + LNG_MAX_METHODS) As LongPtr
@@ -364,6 +365,9 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
         AddReference lpThis
         lpObject = lpThis
         pvQueryInterface = S_OK
+    ElseIf g_aTypes(GetViewType(lpThis)).InterfaceId = STR_IID_CONTAINER And GetLibraryObject(GetViewObject(lpThis)) <> 0 Then
+        '--- the form, which is a class of the program without this interface
+        pvQueryInterface = CallInterface(GetLibraryObject(GetViewObject(lpThis)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     Else
         pvQueryInterface = CallInterface(GetViewObject(lpThis), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     End If

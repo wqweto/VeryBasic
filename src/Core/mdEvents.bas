@@ -20,7 +20,6 @@ Private Const S_OK                          As Long = 0
 Private Const E_NOTIMPL                     As Long = &H80004001
 Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const E_FAIL                        As Long = &H80004005
-Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
 
@@ -395,7 +394,8 @@ Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal 
         lMethod = pvFindMethod(eType, lMember)
     End If
     If lMethod = 0 Then
-        pvInvoke = DISP_E_MEMBERNOTFOUND
+        '--- S_OK as in VB6, for ADO an error means that the program does not agree
+        pvInvoke = 0
     ElseIf HandleEvent(g_aTypes(eType).Methods(lMethod).Procedure, g_uMem.Pointers(lpThis \ 4 + LNG_SINK_OWNER), lpParams, HasIndex:=(g_uMem.Longs(lpThis \ 4 + LNG_SINK_ELEMENT) <> 0), Index:=g_uMem.Longs(lpThis \ 4 + LNG_SINK_INDEX)) <> ucsErrNone Then
         pvInvoke = E_FAIL
     End If

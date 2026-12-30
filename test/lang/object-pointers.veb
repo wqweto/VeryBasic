@@ -1,0 +1,61 @@
+Import "std\Forms.veb"
+
+#If Win64 Then
+    Private Const PTR_SIZE          As Long = 8
+#Else
+    Private Const PTR_SIZE          As Long = 4
+#End If
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+'--- the DLL of Office for the one of VB6
+Private Declare PtrSafe Function ArrPtr Lib "vbe7" Alias "VarPtr" (Ptr() As Any) As LongPtr
+
+Public Class ctxField
+    Private WithEvents UserControl As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+        UserControl.BackColor = vbRed
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+        Console.WriteLine "Terminate"
+    End Sub
+End Class
+
+'--- the usual way in VB6 from the object of a user control to its UserControl
+Private Function pvToUserControl(oControl As Object) As UserControl
+    Dim oPointer        As UserControl
+
+    Call CopyMemory(oPointer, ObjPtr(oControl), PTR_SIZE)
+    Set pvToUserControl = oPointer
+    Call CopyMemory(oPointer, 0 + CLngPtr(0), PTR_SIZE)
+End Function
+
+Private Sub Test()
+    Dim oField          As ctxField
+    Dim aEmpty()        As Long
+    Dim aValues()       As Long
+    Dim lpArray         As LongPtr
+
+    Set oField = New ctxField
+    Console.WriteLine pvToUserControl(oField).BackColor = vbRed
+    Console.WriteLine TypeName(pvToUserControl(oField))
+    Set oField = Nothing
+    Call CopyMemory(lpArray, ByVal ArrPtr(aEmpty), PTR_SIZE)
+    Console.WriteLine lpArray
+    ReDim aValues(1 To 5) As Long
+    Call CopyMemory(lpArray, ByVal ArrPtr(aValues), PTR_SIZE)
+    Console.WriteLine lpArray <> 0
+End Sub
+
+Sub Main()
+    On Error GoTo EH
+    Test
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

@@ -420,6 +420,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 |---|---|
 | `ActiveX.Licenses` | `Property Get Licenses() As LicensesCollection` |
 | `ActiveX.CreateActiveXControl` | `Function CreateActiveXControl(sClass As String) As Object` |
+| `ActiveX.CreateControlSite` | `Function CreateControlSite(oBase As ControlBase) As OleTypes.IOleClientSite` |
 | `App.Comments` | `Const Comments As String` |
 | `App.CompanyName` | `Const CompanyName As String` |
 | `App.FileDescription` | `Const FileDescription As String` |
@@ -462,6 +463,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.MakeFont` | `Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont` |
 | `Forms.MakePicture` | `Function MakePicture(baImage() As Byte) As StdPicture` |
 | `Forms.RunForms` | `Sub RunForms()` |
+| `Forms.DoEvents` | `Function DoEvents() As Integer` |
 | `Forms.TrackHostFocus` | `Sub TrackHostFocus()` |
 | `Forms.GetToolTip` | `Function GetToolTip() As String` |
 | `ModernSubclassing.ThunkPrivateData` | `Property Get ThunkPrivateData(pThunk As IUnknown, Optional ByVal Index As Long) As LongPtr` |

@@ -1,0 +1,87 @@
+Import "std\Forms.veb"
+
+Public Class ctxNote
+    Private WithEvents UserControl As UserControl
+    Attribute VB_Base = "UserControl"
+    Private m_bVisible As Boolean
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Public Property Get Visible() As Boolean
+        Visible = m_bVisible
+    End Property
+
+    Public Property Let Visible(ByVal bValue As Boolean)
+        Console.WriteLine "Own Visible " & bValue
+        m_bVisible = bValue
+        Extender.Visible = bValue
+        UserControl.Extender.Visible = bValue
+    End Property
+
+    Friend Property Get Extender() As VBControlExtender
+        Set Extender = UserControl.Extender
+    End Property
+
+    Public Function Hello() As String
+        Hello = "Hello from " & Extender.Name
+    End Function
+End Class
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public ctxNote1 As ctxNote
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set ctxNote1 = New ctxNote
+        Form.AddControl ctxNote1, "ctxNote1"
+    End Sub
+
+    Private Sub pvFind(oResult As VBControlExtender)
+        Set oResult = Form.Controls("ctxNote1")
+    End Sub
+
+    Public Sub Test()
+        Dim oExt            As VBControlExtender
+        Dim oObject         As Object
+        Dim oNote           As ctxNote
+
+        Form.Show
+        Console.WriteLine oExt Is Nothing
+        pvFind oExt
+        Console.WriteLine TypeName(oExt) & " " & oExt.Name & " " & oExt.Hello & " " & (oExt Is ctxNote1) & " " & (TypeOf oExt Is VBControlExtender) & " " & (TypeOf oExt Is ctxNote)
+        oExt.Visible = False
+        Console.WriteLine oExt.Visible & " " & ctxNote1.Visible
+        ctxNote1.Visible = True
+        Console.WriteLine oExt.Visible & " " & ctxNote1.Visible
+        Set oObject = oExt
+        Set oNote = oExt
+        Console.WriteLine oObject.Hello & ", " & oNote.Hello
+        With oExt
+            .Move 100, 200, 300, 400
+            Console.WriteLine .Left & " " & .Top & " " & .Width & " " & .Height & " " & .Hello
+        End With
+        Set oExt = Nothing
+        On Error Resume Next
+        Console.WriteLine oExt.Name
+        Console.WriteLine Err.Number
+        Form.Detach
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Unload oForm
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

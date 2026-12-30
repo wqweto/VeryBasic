@@ -103,6 +103,9 @@ Private Const LNG_HASH_MASK             As Long = &H1FFFF
 Private Const LNG_HASH_FACTOR           As Long = 37
 '--- names
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
+Private Const STR_EXTENDER              As String = "VB.VBControlExtender"
+Private Const STR_CONTROL_FILES         As String = " ComctlLib MSComCtl2 MSComDlg RichTextLib "
+Private Const STR_CONTROL_LIBRARIES     As String = "|mscomctllib=ComctlLib|comctl2=MSComCtl2|"
 Public Const STR_RUNTIME_ENUMS          As String = " applicationstartconstants colorconstants loadpicturecolorconstants loadpicturesizeconstants loadresconstants logeventtypeconstants logmodeconstants varianttypeconstants vbappwinstyle vbcalendar vbcalltype vbcomparemethod vbdatetimeformat vbdayofweek vbfileattribute vbfirstweekofyear vbmsgboxresult vbmsgboxstyle vbstrconv vbtristate vbvartype "
 Public Const STR_PADDING                As String = "(padding) "
 Private Const STR_GLOBAL_OBJECT         As String = "Veb__Global%1_%2"
@@ -1099,7 +1102,10 @@ Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Lon
     If lType <> 0 Then
         GetLibraryType lType, uType
         If uType.IsObject Then
-            pvResolveLibraryType = GetExternalType(uType.Name)
+            pvResolveLibraryType = pvFindReplacement(uType.Name)
+            If pvResolveLibraryType = ucsTypNone Then
+                pvResolveLibraryType = GetExternalType(uType.Name)
+            End If
         ElseIf uType.IsRecord Then
             pvResolveLibraryType = GetLibraryRecord(uType.Name)
         Else
@@ -1107,6 +1113,41 @@ Private Function pvResolveLibraryType(ByVal lNode As Long, ByVal lLibrary As Lon
         End If
         If pvResolveLibraryType = ucsTypNone Then
             ReportError ucsErrNotSupported, lNode, Param:=uType.Name
+        End If
+    End If
+End Function
+
+'--- a type library can have another name for a control of an OCX. The program has its own class for it when it imports the file of
+'--- the standard library in the place of that OCX
+Private Function pvFindReplacement(sName As String) As UcsDataTypeEnum
+    Dim lPos            As Long
+    Dim sLibrary        As String
+    Dim lFound          As Long
+    Dim lSymbol         As Long
+
+    pvFindReplacement = ucsTypNone
+    lPos = InStr(sName, ".")
+    If lPos = 0 Then
+        Exit Function
+    End If
+    sLibrary = Left$(sName, lPos - 1)
+    If FindTypeLibrary(sLibrary) <> 0 Then
+        Exit Function
+    End If
+    lFound = InStr(1, STR_CONTROL_LIBRARIES, "|" & sLibrary & "=", vbTextCompare)
+    If lFound <> 0 Then
+        sLibrary = Mid$(STR_CONTROL_LIBRARIES, lFound + Len(sLibrary) + 2)
+        sLibrary = Left$(sLibrary, InStr(sLibrary, "|") - 1)
+    End If
+    lSymbol = FindSymbol(InternName(sLibrary), 0)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymUnit Then
+            If g_aUnits(g_aSymbols(lSymbol).Index).IsLibrary Then
+                lSymbol = FindTypeSymbol(InternName(Mid$(sName, lPos + 1)), Unit:=g_aSymbols(lSymbol).Index)
+                If lSymbol <> 0 Then
+                    pvFindReplacement = g_aSymbols(lSymbol).DataType
+                End If
+            End If
         End If
     End If
 End Function
@@ -1349,6 +1390,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 ResolveType = ucsTypObj
             ElseIf FindClassAlias(ResolveType) <> 0 Then
                 ResolveType = FindClassAlias(ResolveType)
+                g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgWithEvents
             End If
         ElseIf lUnit = 0 Or FindTypeLibrary(GetNameText(lPrefix)) <> 0 Then
             If lPrefix <> 0 Then
@@ -1399,6 +1441,9 @@ Public Function ResolveDeclared(ByVal lNode As Long) As UcsDataTypeEnum
     ResolveDeclared = g_uTree.Nodes(lNode).DataType
     If g_uTree.Nodes(lNode).TypeNode <> 0 Then
         ResolveDeclared = ResolveType(g_uTree.Nodes(lNode).TypeNode)
+        If ((g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).Flags And Not g_uTree.Nodes(lNode).Flags) And ucsFlgWithEvents) <> 0 Then
+            ResolveDeclared = pvGetExtenderType(ResolveDeclared)
+        End If
     End If
     If ResolveDeclared <> ucsTypNone And (g_uTree.Nodes(lNode).Flags And ucsFlgArray) <> 0 Then
         ReDim aBounds(0 To 1) As Long
@@ -1561,7 +1606,12 @@ Public Function GetProgId(ByVal eType As UcsDataTypeEnum) As String
     With g_aSymbols(m_aTypeData(eType).Symbol)
         lUnit = .Unit
         If lUnit > 0 And .Owner = ucsTypNone And .IsPublic Then
-            If g_aUnits(lUnit).Project <> 0 Then
+            If g_aUnits(lUnit).IsLibrary Then
+                '--- Controls.Add of the standard library knows the names that the OCX has for them
+                If InStr(1, STR_CONTROL_FILES, " " & GetNameText(g_aUnits(lUnit).NameId) & " ", vbTextCompare) <> 0 Then
+                    GetProgId = GetNameText(g_aUnits(lUnit).NameId) & "." & GetNameText(.NameId)
+                End If
+            ElseIf g_aUnits(lUnit).Project <> 0 Then
                 For lIdx = 1 To g_lUnits
                     If g_aUnits(lIdx).IsProject And g_aUnits(lIdx).Project = g_aUnits(lUnit).Project Then
                         GetProgId = GetNameText(g_aUnits(lIdx).NameId) & "." & GetNameText(.NameId)
@@ -1765,6 +1815,22 @@ Public Function FindClassAlias(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnu
                     FindClassAlias = g_aSymbols(lSymbol).DataType
                 End If
             End If
+        End If
+    End If
+End Function
+
+'--- a class that is only another name for one gives a variable the whole object, of which it knows some members by itself. The
+'--- other class is in ElementType
+Private Function pvGetExtenderType(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    pvGetExtenderType = GetExternalType(STR_EXTENDER)
+    g_uOutput.Types(pvGetExtenderType).ElementType = eType
+End Function
+
+'--- 0 for any other type
+Public Function FindExtenderClass(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    If GetKind(eType) = ucsKndExternal Then
+        If g_uOutput.Types(eType).Name = STR_EXTENDER Then
+            FindExtenderClass = g_uOutput.Types(eType).ElementType
         End If
     End If
 End Function

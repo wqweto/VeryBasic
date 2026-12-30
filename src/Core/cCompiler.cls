@@ -29,6 +29,7 @@ DefObj A-Z
 '--- files and imports
 Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_OBJECT_FILE           As String = ".obj"
+Private Const STR_RUNTIME_LIBRARY       As String = "msvbvm60"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
 Private Const STR_APP_OBJECT            As String = "App"
@@ -40,6 +41,7 @@ Private Const LNG_MAX_IMPORTS           As Long = 10000
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 '--- names
+Private Const STR_OBJECT_EVENT          As String = "BaseObject"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 Private Const STR_STATEMENT             As String = "Veb__Statement"
@@ -2504,6 +2506,14 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
     End If
     If lEvent <> 0 Then
         bFits = pvIsSameSignature(lNode, lEvent, HasIndex:=bElement)
+        If Not bFits Then
+            '--- a handler for the object in the control gets the parameters that the OCX has
+            lCount = pvFindEvent(g_uOutput.Types(eSink).ElementType, STR_OBJECT_EVENT & sEvent)
+            If lCount <> 0 Then
+                bFits = pvIsSameSignature(lNode, lCount, HasIndex:=bElement)
+                lTarget = g_uTree.Nodes(lCount).Index
+            End If
+        End If
     Else
         lParam = g_uTree.Nodes(lNode).FirstChild
         Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
@@ -2523,6 +2533,17 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
         ReportError ucsErrWrongHandler, lNode, Param:=GetNodeName(lNode)
     End If
 End Sub
+
+Private Function pvFindEvent(ByVal eType As UcsDataTypeEnum, sName As String) As Long
+    Dim vElem           As Variant
+
+    For Each vElem In GetClassEvents(eType)
+        If StrComp(GetNodeName(vElem), sName, vbTextCompare) = 0 Then
+            pvFindEvent = vElem
+            Exit Function
+        End If
+    Next
+End Function
 
 '--- HasIndex is for a first parameter that only the first one has
 Private Function pvIsSameSignature(ByVal lFirst As Long, ByVal lSecond As Long, Optional ByVal HasIndex As Boolean) As Boolean
@@ -3303,13 +3324,21 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         sOptions = sOptions & "C"
     End If
     StartStatement g_uTree.Nodes(lNode).Token
-    EmitNativeCall sOptions & "|" & sKinds & "|" & Replace(g_uTree.Nodes(lNode).Value, "|" & STR_OBJECT_FILE, "|" & m_sObjectDll)
+    EmitNativeCall sOptions & "|" & sKinds & "|" & Replace(pvGetDeclareText(g_uTree.Nodes(lNode).Value), "|" & STR_OBJECT_FILE, "|" & m_sObjectDll)
     Emit ucsOpcRet
     FinishCode
     g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
     RemoveLocals lFirstSymbol
     g_bModuleScope = True
 End Sub
+
+'--- the name and the library of a function. What is in the DLL of VBA, for modules that are for Office too, is in the one of VB6
+Private Function pvGetDeclareText(ByVal sText As String) As String
+    pvGetDeclareText = sText
+    If LCase$(Mid$(sText, InStr(sText, "|") + 1)) Like "vbe[67]*" Then
+        pvGetDeclareText = Left$(sText, InStr(sText, "|")) & STR_RUNTIME_LIBRARY
+    End If
+End Function
 
 '--- of an interface without IDispatch or a function, see GetLibraryMethod. It has no lines, so errors are at the
 '--- place of the call
@@ -3897,7 +3926,7 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
                 End If
             End If
         End If
-    ElseIf pvBindAssigned(lExpr, IIf(bTarget, IIf(eType = ucsTypVar And Not HasAddress(lTarget) And IsLateMember(lTarget), ucsTypObj, eType), ucsTypNone)) And bTarget Then
+    ElseIf pvBindAssigned(lExpr, IIf(bTarget, IIf(eType = ucsTypVar And Not HasAddress(lTarget), ucsTypObj, eType), ucsTypNone)) And bTarget Then
         If Not CheckConversion(lExpr, eType) Then
             '--- reported
         ElseIf GetKind(eType) = ucsKndArray And HasAddress(lTarget) Then

@@ -134,6 +134,7 @@ static vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r);
 /* ISupportErrorInfo is the same for all objects */
 static const vb_i4 id_support[4] = {(vb_i4)0xDF0B3D60, 0x101B548F, 0x0008658E, 0x19D12B2B};
 static vb_ptr own_get_support(void);
+static const vb_i4 id_container[4] = {0x11B, 0, 0xC0, 0x46000000};
 
 /* an interface from a type library that a class implements has an address of its own, which lives as long as the object */
 typedef struct vb_view {
@@ -482,15 +483,20 @@ static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
         return 0;
     }
 #endif
-    if ((*r = own_view(self, id)) != 0) {
-        own_add_reference(self);
-        return 0;
+    if ((*r = own_view(self, id)) == 0) {
+        /* an object that is a part of this one asks it, the base has the object that answers */
+        o = own_library_object(own_base(self));
+        if (o == 0) o = own_library_object(self);
+        if (o != 0 && VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)r) == 0) return 0;
+        *r = 0;
     }
-    /* an object that is a part of this one asks it, the base has the object that answers */
-    o = own_library_object(own_base(self));
-    if (o == 0) o = own_library_object(self);
-    if (o != 0) return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)r);
-    return (vb_i4)0x80004002;
+    for (o = own_base(self); *r == 0 && o != 0; o = own_base(o)) *r = own_view(o, id);
+    for (o = self; *r == 0 && o != 0; o = own_base(o)) {
+        if (CLASS(O_TYPE(o))->class_id != 0 && own_same_id(id, CLASS(O_TYPE(o))->class_id)) *r = self;
+    }
+    if (*r == 0) return (vb_i4)0x80004002;
+    own_add_reference(*r);
+    return 0;
 }
 
 static vb_i4 VB_CALL object_add_reference(vb_ptr self)
@@ -658,7 +664,8 @@ static vb_i4 x_cast(vb_ptr a, vb_i4 t)
     }
     while (found != 0 && !own_is_instance(found, t)) found = own_base(found);
     if (c->kind == C_EXTERNAL && c->interface_id != 0) {
-        if (found == 0 && (other = own_library_object(o)) != 0) return own_replace(a, own_query(other, c->interface_id));
+        /* the object of a library knows it better than the base */
+        if (found != o && (other = own_query(own_library_object(o), c->interface_id)) != 0) return own_replace(a, other);
         if (found != 0) return own_replace(a, own_query(found, c->interface_id));
     }
     if (found == 0) return VB_ERR_TYPE;
@@ -1494,12 +1501,38 @@ static void own_give_exception(vb_exception *info, vb_i4 e)
     vb_err.raised = 0;
 }
 
+/* what is in Err stays there after a call from outside that has failed, its caller tells the program about the error */
+typedef struct { vb_i4 v[sizeof(vb_err) / 4]; } vb_kept_error;
+
+static void own_keep_error(vb_kept_error *kept)
+{
+    COPY_BYTES((vb_ptr)kept, (vb_ptr)&vb_err, sizeof(vb_err));
+    vb_err.source = vb_copy(vb_err.source);
+    vb_err.description = vb_copy(vb_err.description);
+    vb_err.help_file = vb_copy(vb_err.help_file);
+}
+
+static void own_drop_error(vb_kept_error *kept, vb_i4 restore)
+{
+    vb_kept_error now;
+    if (restore) {
+        own_clear_error();
+        COPY_BYTES((vb_ptr)&vb_err, (vb_ptr)kept, sizeof(vb_err));
+        return;
+    }
+    COPY_BYTES((vb_ptr)&now, (vb_ptr)&vb_err, sizeof(vb_err));
+    COPY_BYTES((vb_ptr)&vb_err, (vb_ptr)kept, sizeof(vb_err));
+    own_clear_error();
+    COPY_BYTES((vb_ptr)&vb_err, (vb_ptr)&now, sizeof(vb_err));
+}
+
 static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale, vb_i4 flags, vb_params *params, vb_ptr r, vb_exception *info, vb_i4 *bad)
 {
     SLOTS(slots, MAX_ARGUMENTS + 2);
     vb_ptr o = self, b = (vb_ptr)slots, named[MAX_ARGUMENTS], library = own_library_object(self);
     vb_i4 e, i, n = params->count, op;
     vb_call_name call;
+    vb_kept_error kept;
 #ifdef VB_LIBRARY
     if (O_THREAD(self) != f_GetCurrentThreadId()) return (vb_i4)0x8001010E;
 #endif
@@ -1541,6 +1574,7 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
         if (VT(from) & 0x4000) MOVE(to, from)
         else own_load_var(to, from);
     }
+    own_keep_error(&kept);
     e = own_call_member(op, &call, o, b);
     if (e == 0) {
         if (op == 0) {
@@ -1550,10 +1584,14 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     } else {
         for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
     }
-    if (e == 0) return 0;
-    if (e == VB_ERR_MEMBER && !vb_err.raised) return (vb_i4)0x80020003;
-    if (info != 0) own_give_exception(info, e);
-    return (vb_i4)0x80020009;
+    if (e == VB_ERR_MEMBER && !vb_err.raised) {
+        e = (vb_i4)0x80020003;
+    } else if (e != 0) {
+        if (info != 0) own_give_exception(info, e);
+        e = (vb_i4)0x80020009;
+    }
+    own_drop_error(&kept, e != 0);
+    return e;
 }
 
 static void *vb_object_table[7] = {(void *)object_query, (void *)object_add_reference, (void *)object_release, (void *)object_info_count, (void *)object_info, (void *)object_find_names, (void *)object_invoke};
@@ -1620,7 +1658,8 @@ static vb_i4 VB_CALL sink_invoke(vb_sink *self, vb_i4 id, vb_ptr iid, vb_i4 loca
     SLOTS(slots, MAX_ARGUMENTS + 1);
     vb_ptr b = (vb_ptr)slots;
     vb_i4 i, n = params->count, e;
-    if (m == 0) return (vb_i4)0x80020003;
+    /* as in VB6, for ADO an error means that the program does not agree */
+    if (m == 0) return 0;
     if (n > MAX_ARGUMENTS) return (vb_i4)0x8002000E;
     I4(b) = 0;
     for (i = 1; i <= n; i++) {
@@ -2218,6 +2257,11 @@ static vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r)
     if (own_same_id(id, id_support)) {
         *r = (vb_ptr)&vb_support;
         return 0;
+    }
+    if (own_same_id((vb_ptr)CLASS(((vb_view *)self)->type)->interface_id, id_container) && !own_same_id(id, id_container)) {
+        /* the form, which is a class of the program without this interface */
+        vb_ptr o = own_library_object(((vb_view *)self)->object);
+        if (o != 0) return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)r);
     }
     if (own_same_id(id, CLASS(((vb_view *)self)->type)->interface_id)) {
         own_add_reference(((vb_view *)self)->object);

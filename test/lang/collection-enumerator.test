@@ -1,0 +1,9 @@
+args: run collection-enumerator.veb
+--- output
+enum False
+True
+1
+released
+x
+y
+done

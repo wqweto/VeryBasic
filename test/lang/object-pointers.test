@@ -1,0 +1,7 @@
+args: run object-pointers.veb
+--- output
+True
+UserControl
+Terminate
+0
+True

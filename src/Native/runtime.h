@@ -2673,6 +2673,11 @@ static vb_i4 VB_CALL enum_query(vb_ptr self, vb_ptr id, vb_ptr *r)
     return 0;
 }
 
+static vb_i4 VB_CALL enum_add_reference(vb_ptr self)
+{
+    return ++((vb_enum *)self)->references;
+}
+
 static vb_i4 VB_CALL enum_release(vb_ptr self)
 {
     vb_enum *e = (vb_enum *)self, **p;
@@ -2710,7 +2715,7 @@ static vb_i4 VB_CALL enum_reset(vb_ptr self)
 }
 
 static vb_i4 VB_CALL enum_clone(vb_ptr self, vb_ptr *r);
-static void *enum_methods[7] = {(void *)enum_query, (void *)list_add_reference, (void *)enum_release, (void *)enum_next, (void *)enum_skip, (void *)enum_reset, (void *)enum_clone};
+static void *enum_methods[7] = {(void *)enum_query, (void *)enum_add_reference, (void *)enum_release, (void *)enum_next, (void *)enum_skip, (void *)enum_reset, (void *)enum_clone};
 
 static vb_i4 VB_CALL list_enum(vb_ptr self, vb_ptr *r)
 {

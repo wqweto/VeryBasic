@@ -1,0 +1,5 @@
+args: run form-control-names.veb
+--- output
+ImageList imlNew 0
+TreeView trvNew 0
+True

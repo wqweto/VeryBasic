@@ -1,0 +1,11 @@
+args: run object-variants.veb
+--- output
+module class cItem
+module collection Collection
+module nothing Nothing
+class 1 cItem
+class 2 Collection
+cItem
+Collection
+Nothing
+Error 13 Type mismatch

@@ -1,0 +1,90 @@
+args: run property-bag-format.veb
+--- output
+# nothing in it: 
+# byte: 93B20000 1C000000 11000200 62200C00 00000000 61006200 05000000 
+# integer: 93B20000 1C000000 02000200 62200C00 00000000 61006200 05000000 
+# long: 93B20000 1C000000 03000200 62200C00 00000000 61006200 05000000 
+# single: 93B20000 1C000000 04000200 62200C00 00000000 61006200 0000C03F 
+# double: 93B20000 20000000 05000200 62200C00 00000000 61006200 00000000 0000F83F 
+# currency: 93B20000 20000000 06000200 62200C00 00000000 61006200 983A0000 00000000 
+# string: 93B20000 24000000 08000200 62200C00 00000000 61006200 03000000 61006200 63000000 
+# string4: 93B20000 24000000 08000200 62200C00 00000000 61006200 04000000 61006200 63006400 
+# string0: 93B20000 1C000000 08000200 62200C00 00000000 61006200 00000000 
+# string bg: 93B20000 24000000 08000200 62200C00 00000000 61006200 03000000 10041104 7A000000 
+# bool: 93B20000 1C000000 0B000200 62200C00 00000000 61006200 FFFF0000 
+# empty: 93B20000 18000000 00000200 62200C00 00000000 61006200 
+# null: 93B20000 18000000 01000200 62200C00 00000000 61006200 
+# error: 93B20000 1C000000 0A000200 62200C00 00000000 61006200 05000A80 
+# decimal: 93B20000 28000000 0E000200 62200C00 00000000 61006200 0E000100 00000000 0F000000 00000000 
+# nothing: 93B20000 28000000 09000200 62200C00 00000000 61006200 00000000 00000000 00000000 00000000 
+# bytes: 93B20000 28000000 11200200 62200C00 00000000 61006200 01000300 00000000 00006162 63000000 
+# no bytes: 93B20000 24000000 11200200 62200C00 00000000 61006200 01000000 00000000 00000000 
+# longs error 328 Illegal parameter.  Can't write arrays
+# two dims error 328 Illegal parameter.  Can't write arrays
+# texts error 328 Illegal parameter.  Can't write arrays
+# variants error 328 Illegal parameter.  Can't write arrays
+# collection error 330 Illegal parameter.  Can't write object because it does not support persistence.
+# several: 93B20000 5C000000 02000100 61000000 10000000 61000100 08000800 BB5766E2 24000000 6C006F00 6E006700 6E006100 6D006500 01000000 78000000 02000100 61000000 10000000 61000200 02000100 10040000 BCFFFFFF 10040300  A=1 x
+# again: 1x Integer
+# added: 93B20000 70000000 02000100 61000000 10000000 61000100 08000800 BB5766E2 24000000 6C006F00 6E006700 6E006100 6D006500 01000000 78000000 02000100 61000000 10000000 61000200 02000100 10040000 10000000 10040300 02000300 76A00CB8 ACFFFFFF 6E006500 77000500 
+# bad: 5 Invalid procedure call or argument
+# text: 13 Type mismatch
+new 0
+different 36
+both empty 60
+Byte() -1
+Byte() 2
+Byte()
+cleared 0
+array none size 36
+    read Byte()
+array empty default size 36
+    read Byte()
+array same size 36
+    read Byte()
+array other size 36
+    read Byte()
+empty empty size 32
+    read Byte()
+array and text size 36
+    read Byte()
+text and array size 28
+    read String
+array and Empty size 36
+    read Byte()
+longs error 328 Illegal parameter.  Can't write arrays
+longs both error 328 Illegal parameter.  Can't write arrays
+strings error 328 Illegal parameter.  Can't write arrays
+variants error 328 Illegal parameter.  Can't write arrays
+null size 0
+    read String
+null number size 0
+    read String
+number null size 24
+    read Integer
+empty size 0
+    read String
+empty 0 size 0
+    read String
+0 empty size 0
+    read String
+text number size 0
+    read String
+number text size 0
+    read String
+number text2 size 24
+    read Integer
+date size 0
+    read String
+bool size 0
+    read String
+currency size 0
+    read String
+error size 0
+    read String
+nothing size 0
+    read String
+nothing number size 40
+nothing number error 91 Object variable or With block variable not set
+decimal size 0
+    read String

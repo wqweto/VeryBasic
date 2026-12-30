@@ -162,7 +162,6 @@ Public Sub AddDefaultMethods()
     Next
     m_bHasDefaults = (lIdx <= UBound(g_aTypes))
     If m_bHasDefaults Then
-
         For lIdx = 0 To LNG_DEFAULT_METHODS - 1
             m_aMethods(IDX_INVOKE + 1 + lIdx) = AddMethodEntry(lIdx)
         Next
@@ -516,6 +515,18 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
         End If
         lpFound = GetBaseObject(lpFound)
     Loop
+    If lpFound <> GetViewObject(g_uMem.Pointers(lTop)) And GetTypeKind(g_aTypes, eType) = ucsKndExternal And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+        '--- the object of a library knows it better than the base
+        lpView = GetLibraryObject(GetViewObject(g_uMem.Pointers(lTop)))
+        If lpView <> 0 Then
+            lpView = QueryObject(lpView, g_aTypes(eType).InterfaceId)
+        End If
+        If lpView <> 0 Then
+            ReleaseReference g_uMem.Pointers(lTop)
+            g_uMem.Pointers(lTop) = lpView
+            Exit Function
+        End If
+    End If
     If lpFound = 0 And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
         lpFound = GetLibraryObject(GetViewObject(g_uMem.Pointers(lTop)))
         If lpFound <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
@@ -818,6 +829,8 @@ End Function
 
 '--- an interface from a type library has a view of its own
 Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Long
+    Dim lpOther         As LongPtr
+
     lpObject = 0
     pvQueryInterface = E_NOINTERFACE
     If Not g_bMapped Then
@@ -833,20 +846,33 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
 #End If
     Else
         lpObject = FindViewById(lpThis, lpIid)
+        If lpObject = 0 Then
+            '--- the object of the class is a part of this one and asks it, the base has the object that answers
+            lpOther = GetLibraryObject(GetBaseObject(lpThis))
+            If lpOther = 0 Then
+                lpOther = GetLibraryObject(lpThis)
+            End If
+            If lpOther <> 0 Then
+                If CallInterface(lpOther, IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject)) = S_OK Then
+                    pvQueryInterface = S_OK
+                    Exit Function
+                End If
+            End If
+            lpObject = 0
+        End If
+        lpOther = GetBaseObject(lpThis)
+        Do While lpObject = 0 And lpOther <> 0
+            lpObject = FindViewById(lpOther, lpIid)
+            lpOther = GetBaseObject(lpOther)
+        Loop
+        If lpObject = 0 And m_bHasDefaults Then
+            If HasClassId(lpThis, GetIdText(lpIid)) Then
+                lpObject = lpThis
+            End If
+        End If
         If lpObject <> 0 Then
             AddReference lpObject
             pvQueryInterface = S_OK
-        ElseIf GetLibraryObject(GetBaseObject(lpThis)) <> 0 Then
-            '--- the object of the class is a part of this one and asks it, the base has the object that answers
-            pvQueryInterface = CallInterface(GetLibraryObject(GetBaseObject(lpThis)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
-        ElseIf GetLibraryObject(lpThis) <> 0 Then
-            pvQueryInterface = CallInterface(GetLibraryObject(lpThis), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
-        ElseIf m_bHasDefaults Then
-            If HasClassId(lpThis, GetIdText(lpIid)) Then
-                AddReference lpThis
-                lpObject = lpThis
-                pvQueryInterface = S_OK
-            End If
         End If
     End If
 End Function
@@ -1040,8 +1066,10 @@ End Function
 
 '--- what IDispatch.Invoke does for an object or a view. lpInfo is the address of EXCEPINFO or 0
 Public Function CallMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
+    Dim uErr            As UcsErrorState
     Dim eError          As UcsErrorEnum
 
+    uErr = g_uErr
     eError = InvokeMember(lpObject, lMember, lFlags And &HFFFF&, lpParams, lpResult)
     If eError = ucsErrNoMember Then
         CallMember = DISP_E_MEMBERNOTFOUND
@@ -1050,6 +1078,8 @@ Public Function CallMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByV
         If lpInfo <> 0 Then
             pvFillException lpInfo \ 4, eError
         End If
+        '--- the caller tells the program about it
+        g_uErr = uErr
     End If
 End Function
 

@@ -14,6 +14,7 @@ DefObj A-Z
 
 Import "std\ActiveX.veb"
 Import Library "stdole2.tlb"
+Import Library "ComTypes" As OleTypes
 
 '=========================================================================
 ' Public enums
@@ -800,6 +801,8 @@ Private Const SWP_NOMOVE                    As Long = &H2
 Private Const SWP_NOZORDER                  As Long = &H4
 Private Const SWP_NOACTIVATE                As Long = &H10
 Private Const SWP_FRAMECHANGED              As Long = &H20
+'--- messages that are taken
+Private Const PM_REMOVE                     As Long = &H1
 '--- parents of windows
 Private Const GA_PARENT                     As Long = 1
 '--- messages and styles of a window for tips
@@ -820,6 +823,7 @@ Private Const WM_DESTROY                    As Long = &H2
 Private Const WM_KILLFOCUS                  As Long = &H8
 Private Const WM_PAINT                      As Long = &HF
 Private Const WM_CLOSE                      As Long = &H10
+Private Const WM_QUIT                       As Long = &H12
 Private Const WM_ERASEBKGND                 As Long = &H14
 Private Const WM_SETCURSOR                  As Long = &H20
 Private Const WM_SETFONT                    As Long = &H30
@@ -1101,6 +1105,7 @@ Private Declare Function CreatePen Lib "gdi32" (ByVal nPenStyle As Long, ByVal n
 Private Declare Function CreatePopupMenu Lib "user32" () As LongPtr
 Private Declare Function CreateRectRgn Lib "gdi32" (ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long) As LongPtr
 Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As LongPtr
+Private Declare Function CreateMemoryStream Lib "ole32" Alias "CreateStreamOnHGlobal" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As IUnknown) As Long
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -1144,6 +1149,9 @@ Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW"
 Private Declare Function GetKeyState Lib "user32" (ByVal nVirtKey As Long) As Integer
 Private Declare Function GetLogicalDrives Lib "kernel32" () As Long
 Private Declare Function GetMenuItemCount Lib "user32" (ByVal hMenu As LongPtr) As Long
+Private Declare Function PeekMessage Lib "user32" Alias "PeekMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long, ByVal wRemoveMsg As Long) As Long
+Private Declare Sub PostQuitMessage Lib "user32" (ByVal nExitCode As Long)
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
 Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (lpMsg As MSG, ByVal hWnd As LongPtr, ByVal wMsgFilterMin As Long, ByVal wMsgFilterMax As Long) As Long
 Private Declare Function GetObjectAPI Lib "gdi32" Alias "GetObjectW" (ByVal hObject As LongPtr, ByVal nCount As Long, lpObject As Any) As Long
 Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
@@ -1162,6 +1170,10 @@ Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVa
 Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As LongPtr, ByVal nMaxCount As Long) As Long
 Private Declare Function GetWindowTextLength Lib "user32" Alias "GetWindowTextLengthW" (ByVal hWnd As LongPtr) As Long
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+Private Declare Function GetHGlobalFromStream Lib "ole32" (ByVal pstm As IUnknown, phglobal As LongPtr) As Long
+Private Declare Function OleLoadFromStream Lib "ole32" (ByVal pStm As IUnknown, iidInterface As Any, ppvObj As Object) As Long
+Private Declare Function VariantChangeType Lib "oleaut32" (ByVal lpDst As LongPtr, vSrc As Variant, ByVal wFlags As Integer, ByVal vt As Integer) As Long
 Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
@@ -1391,6 +1403,10 @@ Private Const LNG_BOX_SIZE          As Long = 13
 Private Const LNG_PATH_SIZE         As Long = 1024
 Private Const LNG_LABEL_SIZE        As Long = 64
 Private Const LNG_FIRST_COLUMN      As Long = 1000
+'--- results
+Private Const S_OK                  As Long = 0
+Private Const S_FALSE               As Long = 1
+Private Const E_NOTIMPL             As Long = &H80004001
 '--- errors
 Private Const ERR_INVALID_CALL      As Long = 5
 Private Const ERR_SEPARATOR         As Long = 59
@@ -1688,6 +1704,21 @@ Public Sub RunForms()
     m_bRunning = False
 End Sub
 
+'--- instead of the one of the language, so that the controls get their keys as in the loop of the forms
+Public Function DoEvents() As Integer
+    Dim uMsg            As MSG
+
+    Do While PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) <> 0
+        If uMsg.Message = WM_QUIT Then
+            Call PostQuitMessage(CLng(uMsg.wParam))
+            Exit Do
+        End If
+        pvHandleMessage uMsg
+    Loop
+    Call Sleep(0)
+    DoEvents = pvGetForms().Count
+End Function
+
 Private Sub pvHandleMessage(uMsg As MSG)
     If uMsg.Message >= WM_KEYDOWN And uMsg.Message <= WM_KEYLAST Then
         If pvTranslateHost(uMsg) Then
@@ -1702,15 +1733,19 @@ End Sub
 '--- a key for a control of another library. It can use the key itself, the form gets the others as from its own controls
 Private Function pvTranslateHost(uMsg As MSG) As Boolean
     Dim oHost           As ControlBase
+    Dim bAsked          As Boolean
     Dim nKey            As Integer
 
     Set oHost = pvFindOuter(uMsg.hWnd)
     If oHost Is Nothing Then
         Exit Function
-    ElseIf Not oHost.frIsHost Then
-        Exit Function
     End If
-    pvTranslateHost = oHost.frTranslate(VarPtr(uMsg))
+    bAsked = oHost.frGetForm().frTranslateActive(uMsg.hWnd, VarPtr(uMsg), pvTranslateHost)
+    If Not oHost.frIsHost Then
+        Exit Function
+    ElseIf Not bAsked Then
+        pvTranslateHost = oHost.frTranslate(VarPtr(uMsg))
+    End If
     If Not pvTranslateHost And (uMsg.Message = WM_KEYDOWN Or uMsg.Message = WM_SYSKEYDOWN Or uMsg.Message = WM_KEYUP) Then
         nKey = CInt(uMsg.wParam)
         pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, vbNullString, nKey, pvGetShift()) Or nKey = 0
@@ -2368,6 +2403,11 @@ End Function
 
 '--- what forms and all controls share. The events whose names start with Base are for the classes of the library
 Public Class ControlBase
+    Attribute VB_InterfaceId = "{FCFB3D25-A0FA-1068-A738-08002B3371B5}"
+    Implements OleTypes.IOleObject
+    Implements OleTypes.IOleInPlaceActiveObject
+    Implements OleTypes.IOleInPlaceObject
+
     '=========================================================================
     ' Public events
     '=========================================================================
@@ -2413,6 +2453,12 @@ Public Class ControlBase
     Public Event BaseRelease()
     Public Event BaseTranslate(ByVal lpMessage As LongPtr, Handled As Boolean)
     Public Event BaseActivate()
+    '--- with the parameters that the object of an OCX has, for a WithEvents variable of its type. The place is in pixels
+    Public Event BaseObjectKeyDown(KeyCode As Integer, ByVal Shift As Integer)
+    Public Event BaseObjectKeyUp(KeyCode As Integer, ByVal Shift As Integer)
+    Public Event BaseObjectMouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Long, ByVal Y As Long)
+    Public Event BaseObjectMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Long, ByVal Y As Long)
+    Public Event BaseObjectMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Long, ByVal Y As Long)
     '--- the background of a window with bErase, then the rest. For a control without a window Left and Top are its place
     Public Event BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
 
@@ -2444,6 +2490,9 @@ Public Class ControlBase
     '--- control of another library
     Private m_bIsHost                   As Boolean
     Private m_oObject                   As Object
+    Private m_pSite                     As OleTypes.IOleClientSite
+    Private m_pKeyObject                As OleTypes.IOleInPlaceActiveObject
+    Private m_oKeyControl               As ControlBase
     '--- focus and keys
     Private m_lTabIndex                 As Long
     Private m_bTabStop                  As Boolean
@@ -2766,6 +2815,9 @@ Public Class ControlBase
 
     Public Property Let BackColor(ByVal clrValue As Long)
         Use
+        If m_eKind = ucsCtkGraphic And m_clrBack = clrValue Then
+            Exit Property
+        End If
         m_clrBack = clrValue
         frChange
         RaiseEvent BaseChange
@@ -2778,6 +2830,9 @@ Public Class ControlBase
 
     Public Property Let ForeColor(ByVal clrValue As Long)
         Use
+        If m_eKind = ucsCtkGraphic And m_clrFore = clrValue Then
+            Exit Property
+        End If
         m_clrFore = clrValue
         '--- what is drawn already keeps its color
         If m_eKind = ucsCtkNative Or m_eKind = ucsCtkGraphic Then
@@ -3329,6 +3384,35 @@ Public Class ControlBase
         RaiseEvent BaseTranslate(lpMessage, frTranslate)
     End Function
 
+    '--- for the form: what a control or the program wants to see the keys of the control first. Nothing after the control
+    Friend Sub frSetActiveObject(oControl As ControlBase, ByVal pObject As OleTypes.IOleInPlaceActiveObject)
+        If Not pObject Is Nothing Then
+            Set m_pKeyObject = pObject
+            Set m_oKeyControl = oControl
+        ElseIf m_oKeyControl Is oControl Then
+            Set m_pKeyObject = Nothing
+            Set m_oKeyControl = Nothing
+        End If
+    End Sub
+
+    '--- False if there is no such object for the control with the window
+    Friend Function frTranslateActive(ByVal hWnd As LongPtr, ByVal lpMessage As LongPtr, Handled As Boolean) As Boolean
+        Dim pObject         As OleTypes.IOleInPlaceActiveObject
+
+        If Not m_oKeyControl Is Nothing Then
+            If m_oKeyControl.frIsAround(hWnd) Then
+                '--- it can be another one after the call
+                Set pObject = m_pKeyObject
+                Handled = (pObject.TranslateAccelerator(lpMessage) = S_OK)
+                frTranslateActive = True
+            End If
+        End If
+    End Function
+
+    Friend Function frIsAround(ByVal hWnd As LongPtr) As Boolean
+        frIsAround = pvHasFocus(hWnd)
+    End Function
+
     '--- the focus is on a window inside
     Friend Sub frRaiseHostFocus(ByVal bSet As Boolean)
         If bSet Then
@@ -3400,6 +3484,9 @@ Public Class ControlBase
         Set m_oTop = Nothing
         Set m_oActive = Nothing
         Set m_oCapture = Nothing
+        Set m_pKeyObject = Nothing
+        Set m_oKeyControl = Nothing
+        Set m_pSite = Nothing
         Set m_oObject = Nothing
         m_bReady = False
         m_bStarted = False
@@ -4210,8 +4297,10 @@ Public Class ControlBase
         Select Case wMsg
         Case WM_LBUTTONDOWN
             RaiseEvent MouseDown(nButton, pvGetShift(), sngX, sngY)
+            RaiseEvent BaseObjectMouseDown(nButton, pvGetShift(), lX, lY)
         Case WM_LBUTTONUP
             RaiseEvent MouseUp(nButton, pvGetShift(), sngX, sngY)
+            RaiseEvent BaseObjectMouseUp(nButton, pvGetShift(), lX, lY)
             If m_bClicksOnUp And nButton = vbLeftButton And bInside Then
                 RaiseEvent Click
             End If
@@ -4219,6 +4308,7 @@ Public Class ControlBase
             RaiseEvent DblClick
         Case Else
             RaiseEvent MouseMove(nButton, pvGetShift(), sngX, sngY)
+            RaiseEvent BaseObjectMouseMove(nButton, pvGetShift(), lX, lY)
         End Select
     End Sub
 
@@ -4264,8 +4354,10 @@ Public Class ControlBase
         If Not pvHandleKey And nKey <> 0 Then
             If wMsg = WM_KEYDOWN Or wMsg = WM_SYSKEYDOWN Then
                 RaiseEvent KeyDown(nKey, nShift)
+                RaiseEvent BaseObjectKeyDown(nKey, nShift)
             Else
                 RaiseEvent KeyUp(nKey, nShift)
+                RaiseEvent BaseObjectKeyUp(nKey, nShift)
             End If
         End If
         If nKey = 0 Then
@@ -4574,6 +4666,151 @@ Public Class ControlBase
         m_lAppearance = vb3D
         frScaleMode = vbTwips
     End Sub
+
+    '=========================================================================
+    ' Interface IOleObject
+    '=========================================================================
+
+    Private Sub IOleObject_SetClientSite(ByVal pClientSite As OleTypes.IOleClientSite)
+        pvRaiseNoMethod
+    End Sub
+
+    Private Function IOleObject_GetClientSite() As OleTypes.IOleClientSite
+        If m_pSite Is Nothing And Not m_oContainer Is Nothing Then
+            Set m_pSite = CreateControlSite(Me)
+        End If
+        Set IOleObject_GetClientSite = m_pSite
+    End Function
+
+    Private Sub IOleObject_SetHostNames(ByVal szContainerApp As LongPtr, ByVal szContainerObj As LongPtr)
+    End Sub
+
+    Private Function IOleObject_Close(ByVal dwSaveOption As Long) As Long
+        IOleObject_Close = E_NOTIMPL
+    End Function
+
+    Private Sub IOleObject_SetMoniker(ByVal dwWhichMoniker As Long, ByVal pmk As LongPtr)
+        pvRaiseNoMethod
+    End Sub
+
+    Private Function IOleObject_GetMoniker(ByVal dwAssign As Long, ByVal dwWhichMoniker As Long) As LongPtr
+        pvRaiseNoMethod
+    End Function
+
+    Private Sub IOleObject_InitFromData(ByVal pDataObject As LongPtr, ByVal fCreation As Long, ByVal dwReserved As Long)
+        pvRaiseNoMethod
+    End Sub
+
+    Private Function IOleObject_GetClipboardData(ByVal dwReserved As Long) As LongPtr
+        pvRaiseNoMethod
+    End Function
+
+    Private Function IOleObject_DoVerb(ByVal iVerb As Long, ByVal lpmsg As LongPtr, ByVal pActiveSite As OleTypes.IOleClientSite, ByVal lindex As Long, ByVal hwndParent As LongPtr, ByVal lprcPosRect As LongPtr) As Long
+        IOleObject_DoVerb = E_NOTIMPL
+    End Function
+
+    Private Function IOleObject_EnumVerbs() As LongPtr
+        pvRaiseNoMethod
+    End Function
+
+    Private Sub IOleObject_Update()
+    End Sub
+
+    Private Function IOleObject_IsUpToDate() As Long
+    End Function
+
+    Private Function IOleObject_GetUserClassID() As OleTypes.UUID
+        pvRaiseNoMethod
+    End Function
+
+    Private Function IOleObject_GetUserType(ByVal dwFormOfType As Long) As LongPtr
+        pvRaiseNoMethod
+    End Function
+
+    Private Function IOleObject_SetExtent(ByVal dwDrawAspect As Long, ByVal psizel As LongPtr) As Long
+        IOleObject_SetExtent = E_NOTIMPL
+    End Function
+
+    Private Function IOleObject_GetExtent(ByVal dwDrawAspect As Long, ByVal psizel As LongPtr) As Long
+        IOleObject_GetExtent = E_NOTIMPL
+    End Function
+
+    Private Function IOleObject_Advise(ByVal pAdvSink As LongPtr) As Long
+        pvRaiseNoMethod
+    End Function
+
+    Private Sub IOleObject_Unadvise(ByVal dwConnection As Long)
+        pvRaiseNoMethod
+    End Sub
+
+    Private Function IOleObject_EnumAdvise() As LongPtr
+        pvRaiseNoMethod
+    End Function
+
+    Private Function IOleObject_GetMiscStatus(ByVal dwAspect As Long, pdwStatus As Long) As Long
+        IOleObject_GetMiscStatus = E_NOTIMPL
+    End Function
+
+    Private Sub IOleObject_SetColorScheme(ByVal pLogpal As LongPtr)
+    End Sub
+
+    Private Sub pvRaiseNoMethod()
+        On Error GoTo 0
+        Err.Raise E_NOTIMPL
+    End Sub
+
+    '=========================================================================
+    ' Interface IOleInPlaceActiveObject
+    '=========================================================================
+
+    Private Function IOleInPlaceActiveObject_GetWindow() As LongPtr
+        IOleInPlaceActiveObject_GetWindow = m_hWnd
+    End Function
+
+    Private Sub IOleInPlaceActiveObject_ContextSensitiveHelp(ByVal fEnterMode As Long)
+    End Sub
+
+    '--- the form gives the key to the control after that
+    Private Function IOleInPlaceActiveObject_TranslateAccelerator(ByVal lpmsg As LongPtr) As Long
+        IOleInPlaceActiveObject_TranslateAccelerator = S_FALSE
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnFrameWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnDocWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_ResizeBorder(ByVal prcBorder As LongPtr, ByVal pUIWindow As LongPtr, ByVal fFrameWindow As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_EnableModeless(ByVal fEnable As Long) As Long
+    End Function
+
+    '=========================================================================
+    ' Interface IOleInPlaceObject
+    '=========================================================================
+
+    Private Function IOleInPlaceObject_GetWindow() As LongPtr
+        IOleInPlaceObject_GetWindow = m_hWnd
+    End Function
+
+    Private Sub IOleInPlaceObject_ContextSensitiveHelp(ByVal fEnterMode As Long)
+    End Sub
+
+    Private Function IOleInPlaceObject_InPlaceDeactivate() As Long
+    End Function
+
+    Private Function IOleInPlaceObject_UIDeactivate() As Long
+    End Function
+
+    '--- the window has its place already
+    Private Function IOleInPlaceObject_SetObjectRects(ByVal lprcPosRect As LongPtr, ByVal lprcClipRect As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceObject_ReactivateAndUndo() As Long
+        IOleInPlaceObject_ReactivateAndUndo = E_NOTIMPL
+    End Function
 End Class
 
 '--- what a form gives to each control, with its name in VB6
@@ -4632,8 +4869,10 @@ Public Class ControlsCollection
 
     '--- the names of the classes are those of VB6, such as VB.TextBox
     Public Function Add(ByVal ProgID As String, ByVal Name As String, Optional ByVal Container As Object) As Object
+        Dim sClass          As String
         Dim oTop            As ControlBase
 
+        sClass = pvGetClassName(LCase$(ProgID))
         Select Case LCase$(ProgID)
         Case "vb.checkbox"
             Set Add = New CheckBox
@@ -4674,9 +4913,9 @@ Public Class ControlsCollection
         Case "vb.vscrollbar"
             Set Add = New VScrollBar
         Case Else
-            If HasClassVar(ProgID) Then
-                '--- a user control of a project of the program
-                Set Add = CreateClassVar(ProgID)
+            If HasClassVar(sClass) Then
+                '--- a user control of a project of the program, or a control of the standard library
+                Set Add = CreateClassVar(sClass)
             Else
                 Set Add = CreateActiveXControl(ProgID)
             End If
@@ -4717,6 +4956,41 @@ Public Class ControlsCollection
     Friend Sub frClear()
         Set m_cItems = New Collection
     End Sub
+
+    '--- a control of an OCX that has a class in the standard library. The version at the end of the name does not matter
+    Private Function pvGetClassName(ByVal sProgId As String) As String
+        Dim aParts()        As String
+
+        pvGetClassName = sProgId
+        aParts = Split(sProgId, ".")
+        If UBound(aParts) < 1 Then
+            Exit Function
+        ElseIf UBound(aParts) = 2 And IsNumeric(aParts(UBound(aParts))) Then
+            sProgId = aParts(0) & "." & aParts(1)
+        End If
+        Select Case sProgId
+        Case "comctl.imagelistctrl", "mscomctllib.imagelistctrl"
+            pvGetClassName = "ComctlLib.ImageList"
+        Case "comctl.listviewctrl", "mscomctllib.listviewctrl"
+            pvGetClassName = "ComctlLib.ListView"
+        Case "comctl.progctrl", "mscomctllib.progctrl"
+            pvGetClassName = "ComctlLib.ProgressBar"
+        Case "comctl.sbarctrl", "mscomctllib.sbarctrl"
+            pvGetClassName = "ComctlLib.StatusBar"
+        Case "comctl.treectrl", "mscomctllib.treectrl"
+            pvGetClassName = "ComctlLib.TreeView"
+        Case "mscomctllib.imagecomboctl"
+            pvGetClassName = "ComctlLib.ImageCombo"
+        Case "comctl.slider", "comctl.tabstrip", "comctl.toolbar", "mscomctllib.slider", "mscomctllib.tabstrip", "mscomctllib.toolbar"
+            pvGetClassName = "ComctlLib." & aParts(1)
+        Case "comctl2.animation", "comctl2.updown", "mscomctl2.animation", "mscomctl2.dtpicker", "mscomctl2.flatscrollbar", "mscomctl2.monthview", "mscomctl2.updown"
+            pvGetClassName = "MSComCtl2." & aParts(1)
+        Case "richtext.richtextctrl"
+            pvGetClassName = "RichTextLib.RichTextBox"
+        Case "mscomdlg.commondialog"
+            pvGetClassName = sProgId
+        End Select
+    End Function
 
     '=========================================================================
     ' Base class events
@@ -7678,143 +7952,464 @@ Public Class PropertyBag
     ' Constants and member variables
     '=========================================================================
 
-    Private m_cItems                    As Collection
+    '--- the bytes are those of VB6, because programs keep them in files and databases
+    Private Const LNG_SIGNATURE         As Long = &HB293&
+    Private Const LNG_HEADER            As Long = 8
+    '--- in front of the name of a value: type, length of the name, its hash and the distance to the next value
+    Private Const LNG_RECORD            As Long = 12
+    Private Const LNG_NEXT              As Long = 8
+    '--- after the name of an array: dimensions, size and first index
+    Private Const LNG_ARRAY             As Long = 10
+    Private Const LNG_CLASS_ID          As Long = 16
+    Private Const LNG_VARIANT_DATA      As Long = 8
+    Private Const LNG_DECIMAL_SIZE      As Long = 16
+    Private Const VT_LONGLONG           As Long = 20
+    '--- errors
+    Private Const ERR_INVALID_CALL      As Long = 5
+    Private Const ERR_TYPE_MISMATCH     As Long = 13
+    Private Const ERR_NOT_FOUND         As Long = 327
+    Private Const ERR_NO_ARRAYS         As Long = 328
+    Private Const ERR_NOT_PERSISTENT    As Long = 330
+    Private Const STR_ERR_NOT_FOUND     As String = "Data value named '%1' not found"
+    Private Const STR_ERR_NO_ARRAYS     As String = "Illegal parameter.  Can't write arrays"
+    Private Const STR_ERR_NOT_PERSISTENT As String = "Illegal parameter.  Can't write object because it does not support persistence."
+
+    Private m_baData()                  As Byte
+    Private m_lSize                     As Long
+    Private m_lLast                     As Long
 
     '=========================================================================
     ' Properties
     '=========================================================================
 
-    '--- the names and the values as bytes. An object has none, the bag that gets them is without it
     Public Property Get Contents() As Variant
-        Dim vElem           As Variant
-        Dim sText           As String
-        Dim baText()        As Byte
+        Dim baResult()      As Byte
 
-        For Each vElem In m_cItems
-            If Not IsObject(vElem(1)) And Not IsArray(vElem(1)) Then
-                sText = sText & pvPackText(CStr(vElem(0))) & ChrW$(VarType(vElem(1)))
-                Select Case VarType(vElem(1))
-                Case vbSingle, vbDouble, vbCurrency, vbDecimal
-                    sText = sText & pvPackText(Str$(vElem(1)))
-                Case vbDate
-                    sText = sText & pvPackText(Str$(CDbl(vElem(1))))
-                Case vbBoolean
-                    sText = sText & pvPackText(Str$(CLng(vElem(1))))
-                Case vbEmpty, vbNull, vbError
-                    sText = sText & pvPackText(vbNullString)
-                Case Else
-                    sText = sText & pvPackText(CStr(vElem(1)))
-                End Select
-            End If
-        Next
-        baText = sText
-        Contents = baText
+        baResult = vbNullString
+        If m_lSize > 0 Then
+            baResult = m_baData
+            ReDim Preserve baResult(0 To m_lSize - 1) As Byte
+        End If
+        Contents = baResult
     End Property
 
     Public Property Let Contents(ByVal vValue As Variant)
-        Dim baText()        As Byte
-        Dim sText           As String
-        Dim sName           As String
+        Dim baData()        As Byte
+        Dim lSize           As Long
         Dim lPos            As Long
-        Dim lType           As Long
-        Dim sPart           As String
+        Dim lLast           As Long
+        Dim lNext           As Long
 
-        baText = vValue
-        sText = baText
-        Set m_cItems = New Collection
-        lPos = 1
-        Do While lPos < Len(sText)
-            sName = pvUnpackText(sText, lPos)
-            lType = AscW(Mid$(sText, lPos, 1))
-            lPos = lPos + 1
-            sPart = pvUnpackText(sText, lPos)
-            Select Case lType
-            Case vbString
-                m_cItems.Add Array(sName, sPart)
-            Case vbByte
-                m_cItems.Add Array(sName, CByte(Val(sPart)))
-            Case vbInteger
-                m_cItems.Add Array(sName, CInt(Val(sPart)))
-            Case vbLong
-                m_cItems.Add Array(sName, CLng(Val(sPart)))
-            Case vbSingle
-                m_cItems.Add Array(sName, CSng(Val(sPart)))
-            Case vbCurrency
-                m_cItems.Add Array(sName, CCur(Val(sPart)))
-            Case vbDate
-                m_cItems.Add Array(sName, CDate(Val(sPart)))
-            Case vbBoolean
-                m_cItems.Add Array(sName, CBool(Val(sPart)))
-            Case vbEmpty, vbNull, vbError
-                m_cItems.Add Array(sName, Empty)
-            Case Else
-                m_cItems.Add Array(sName, Val(sPart))
-            End Select
-        Loop
+        If VarType(vValue) <> vbArray + vbByte Or Not pvHasBounds(vValue) Then
+            On Error GoTo 0
+            Err.Raise ERR_TYPE_MISMATCH
+        End If
+        baData = vValue
+        lSize = UBound(baData) + 1
+        If lSize > 0 Then
+            lPos = LNG_HEADER
+            Do While pvIsRecord(baData, lSize, lPos)
+                lLast = lPos
+                Call CopyMemory(lNext, baData(lPos + LNG_NEXT), LenB(lNext))
+                If lNext <= 0 Then
+                    Exit Do
+                End If
+                lPos = lPos + lNext
+            Loop
+            If lPos <> lLast Then
+                On Error GoTo 0
+                Err.Raise ERR_INVALID_CALL
+            End If
+        End If
+        m_baData = baData
+        m_lSize = 0
+        If lSize > 0 Then
+            Call CopyMemory(m_lSize, baData(4), LenB(m_lSize))
+        End If
+        m_lLast = lLast
     End Property
+
+    Private Function pvIsRecord(baData() As Byte, ByVal lSize As Long, ByVal lPos As Long) As Boolean
+        Dim aHeader(0 To 1) As Long
+        Dim nLength         As Integer
+
+        If lPos + LNG_RECORD <= lSize Then
+            Call CopyMemory(aHeader(0), baData(0), LNG_HEADER)
+            If aHeader(0) = LNG_SIGNATURE And aHeader(1) <= lSize And lPos + LNG_RECORD <= aHeader(1) Then
+                Call CopyMemory(nLength, baData(lPos + 2), LenB(nLength))
+                pvIsRecord = (nLength >= 0 And lPos + LNG_RECORD + 2 * nLength <= aHeader(1))
+            End If
+        End If
+    End Function
 
     '=========================================================================
     ' Methods
     '=========================================================================
 
-    '--- the length comes first, in two characters
-    Private Function pvPackText(sText As String) As String
-        pvPackText = ChrW$(Len(sText) And &H7FFF) & ChrW$(Len(sText) \ &H8000&) & sText
-    End Function
-
-    Private Function pvUnpackText(sText As String, lPos As Long) As String
-        Dim lSize           As Long
-
-        lSize = AscW(Mid$(sText, lPos, 1)) + AscW(Mid$(sText, lPos + 1, 1)) * &H8000&
-        pvUnpackText = Mid$(sText, lPos + 2, lSize)
-        lPos = lPos + 2 + lSize
-    End Function
-
+    '--- the first one with this name, an object is made again each time
     Public Function ReadProperty(ByVal Name As String, Optional ByVal DefaultValue As Variant) As Variant
-        Dim vElem           As Variant
+        Dim lPos            As Long
+        Dim nType           As Integer
+        Dim oObject         As Object
 
-        For Each vElem In m_cItems
-            If StrComp(vElem(0), Name, vbTextCompare) = 0 Then
-                If IsObject(vElem(1)) Then
-                    Set ReadProperty = vElem(1)
-                Else
-                    ReadProperty = vElem(1)
-                End If
-                Exit Function
+        lPos = pvFind(pvFoldName(Name))
+        If lPos = 0 Then
+            If IsMissing(DefaultValue) Then
+                On Error GoTo 0
+                Err.Raise ERR_NOT_FOUND, , Replace(STR_ERR_NOT_FOUND, "%1", Name)
+            ElseIf IsObject(DefaultValue) Then
+                Set ReadProperty = DefaultValue
+            Else
+                ReadProperty = DefaultValue
             End If
-        Next
-        If IsObject(DefaultValue) Then
-            Set ReadProperty = DefaultValue
-        ElseIf Not IsMissing(DefaultValue) Then
-            ReadProperty = DefaultValue
+            Exit Function
         End If
+        Call CopyMemory(nType, m_baData(lPos), LenB(nType))
+        lPos = lPos + LNG_RECORD + LenB(Name)
+        Select Case nType
+        Case vbObject, vbDataObject
+            Set oObject = pvReadObject(lPos)
+            Set ReadProperty = oObject
+        Case vbString
+            ReadProperty = pvReadText(lPos)
+        Case vbArray + vbByte
+            ReadProperty = pvReadArray(lPos)
+        Case vbDecimal
+            Call CopyMemory(ByVal VarPtr(ReadProperty), m_baData(lPos), LNG_DECIMAL_SIZE)
+            Call CopyMemory(ByVal VarPtr(ReadProperty), nType, LenB(nType))
+        Case Else
+            Call CopyMemory(ByVal VarPtr(ReadProperty) + LNG_VARIANT_DATA, m_baData(lPos), pvGetSize(nType))
+            Call CopyMemory(ByVal VarPtr(ReadProperty), nType, LenB(nType))
+        End Select
     End Function
 
-    '--- a value that is the same as the default one is left out
+    '--- a value that is the same as the default one is left out, one with a name that is there already is added
     Public Sub WriteProperty(ByVal Name As String, ByVal Value As Variant, Optional ByVal DefaultValue As Variant)
-        Dim lIdx            As Long
+        Dim lStart          As Long
+        Dim nType           As Integer
+        Dim nLength         As Integer
+        Dim lValue          As Long
 
-        For lIdx = 1 To m_cItems.Count
-            If StrComp(m_cItems.Item(lIdx)(0), Name, vbTextCompare) = 0 Then
-                m_cItems.Remove lIdx
-                Exit For
-            End If
-        Next
-        If Not IsMissing(DefaultValue) And Not IsObject(Value) And Not IsObject(DefaultValue) Then
-            If Value = DefaultValue Then
+        If Not IsMissing(DefaultValue) Then
+            If pvIsDefault(Value, DefaultValue) Then
                 Exit Sub
             End If
         End If
-        m_cItems.Add Array(Name, Value)
+        nType = VarType(Value)
+        If IsObject(Value) Then
+            nType = vbObject
+            pvCheckObject Value
+        ElseIf IsArray(Value) And nType <> vbArray + vbByte Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_ARRAYS, , STR_ERR_NO_ARRAYS
+        End If
+        Name = pvFoldName(Name)
+        If m_lSize = 0 Then
+            pvAdd LNG_HEADER
+            lValue = LNG_SIGNATURE
+            Call CopyMemory(m_baData(0), lValue, LenB(lValue))
+        End If
+        lStart = m_lSize
+        pvAdd LNG_RECORD + LenB(Name)
+        nLength = Len(Name)
+        lValue = pvGetHash(Name)
+        Call CopyMemory(m_baData(lStart), nType, LenB(nType))
+        Call CopyMemory(m_baData(lStart + 2), nLength, LenB(nLength))
+        Call CopyMemory(m_baData(lStart + 4), lValue, LenB(lValue))
+        If nLength > 0 Then
+            Call CopyMemory(m_baData(lStart + LNG_RECORD), ByVal StrPtr(Name), LenB(Name))
+        End If
+        pvWriteValue nType, Value
+        pvAdd (4 - m_lSize Mod 4) Mod 4
+        Call CopyMemory(m_baData(4), m_lSize, LenB(m_lSize))
+        '--- the last one leads back to the first
+        If m_lLast <> 0 Then
+            lValue = lStart - m_lLast
+            Call CopyMemory(m_baData(m_lLast + LNG_NEXT), lValue, LenB(lValue))
+        End If
+        lValue = LNG_HEADER - lStart
+        Call CopyMemory(m_baData(lStart + LNG_NEXT), lValue, LenB(lValue))
+        m_lLast = lStart
     End Sub
 
-    '=========================================================================
-    ' Base class events
-    '=========================================================================
+    '--- the default value is converted to the type of the value first
+    Private Function pvIsDefault(vValue As Variant, vDefault As Variant) As Boolean
+        Dim vOther          As Variant
 
-    Private Sub Class_Initialize()
-        Set m_cItems = New Collection
+        If IsObject(vValue) Then
+            If IsObject(vDefault) Then
+                pvIsDefault = (vValue Is vDefault)
+            End If
+        ElseIf IsArray(vValue) Or IsObject(vDefault) Or IsArray(vDefault) Then
+            If IsArray(vValue) And IsArray(vDefault) Then
+                pvIsDefault = Not (pvHasBounds(vValue) Or pvHasBounds(vDefault))
+            End If
+        ElseIf IsNull(vValue) Or IsEmpty(vValue) Then
+            pvIsDefault = True
+        ElseIf IsError(vValue) Then
+            If IsError(vDefault) Then
+                pvIsDefault = (CLng(vValue) = CLng(vDefault))
+            End If
+        ElseIf VariantChangeType(VarPtr(vOther), vDefault, 0, VarType(vValue)) = 0 Then
+            pvIsDefault = (vOther = vValue)
+        End If
+    End Function
+
+    '--- the position of its record, 0 if there is none
+    Private Function pvFind(sName As String) As Long
+        Dim lHash           As Long
+        Dim aRecord(0 To 2) As Long
+        Dim lLength         As Long
+        Dim sFound          As String
+
+        If m_lSize = 0 Then
+            Exit Function
+        End If
+        lHash = pvGetHash(sName)
+        lLength = Len(sName)
+        sFound = Space$(lLength)
+        pvFind = LNG_HEADER
+        Do
+            Call CopyMemory(aRecord(0), m_baData(pvFind), LNG_RECORD)
+            If aRecord(1) = lHash And (aRecord(0) And &HFFFF0000) \ &H10000 = lLength Then
+                If lLength > 0 Then
+                    Call CopyMemory(ByVal StrPtr(sFound), m_baData(pvFind + LNG_RECORD), 2 * lLength)
+                End If
+                If sFound = sName Then
+                    Exit Function
+                End If
+            End If
+            If aRecord(2) <= 0 Then
+                pvFind = 0
+                Exit Do
+            End If
+            pvFind = pvFind + aRecord(2)
+        Loop
+    End Function
+
+    '--- only the letters of English
+    Private Function pvFoldName(sName As String) As String
+        Dim lIdx            As Long
+
+        pvFoldName = LCase$(sName)
+        For lIdx = 1 To Len(sName)
+            If (AscW(Mid$(sName, lIdx, 1)) And &HFFFF&) > 127 Then
+                Mid$(pvFoldName, lIdx, 1) = Mid$(sName, lIdx, 1)
+            End If
+        Next
+    End Function
+
+    '--- turns 13 bits to the left before each character
+    Private Function pvGetHash(sName As String) As Long
+        Dim lIdx            As Long
+        Dim lLow            As Long
+
+        For lIdx = 1 To Len(sName)
+            lLow = (pvGetHash And &H3FFFF) * &H2000&
+            If (pvGetHash And &H40000) <> 0 Then
+                lLow = lLow Or &H80000000
+            End If
+            pvGetHash = lLow Or ((pvGetHash And &HFFF80000) \ &H80000 And &H1FFF&)
+            pvGetHash = pvGetHash Xor (AscW(Mid$(sName, lIdx, 1)) And &HFFFF&)
+        Next
+    End Function
+
+    Private Function pvGetSize(ByVal nType As Integer) As Long
+        Select Case nType
+        Case vbByte
+            pvGetSize = 1
+        Case vbInteger, vbBoolean
+            pvGetSize = 2
+        Case vbLong, vbSingle, vbError
+            pvGetSize = 4
+        Case vbDouble, vbCurrency, vbDate, VT_LONGLONG
+            pvGetSize = 8
+        End Select
+    End Function
+
+    Private Sub pvAdd(ByVal lSize As Long)
+        m_lSize = m_lSize + lSize
+        If m_lLast = 0 And m_lSize = lSize Then
+            ReDim m_baData(0 To 255 + lSize) As Byte
+        ElseIf m_lSize > UBound(m_baData) + 1 Then
+            ReDim Preserve m_baData(0 To 2 * m_lSize) As Byte
+        End If
     End Sub
+
+    Private Sub pvAddData(ByVal lpData As LongPtr, ByVal lSize As Long)
+        If lSize > 0 Then
+            pvAdd lSize
+            Call CopyMemory(m_baData(m_lSize - lSize), ByVal lpData, lSize)
+        End If
+    End Sub
+
+    Private Sub pvWriteValue(ByVal nType As Integer, vValue As Variant)
+        Dim sText           As String
+        Dim baValue()       As Byte
+        Dim lSize           As Long
+        Dim nDims           As Integer
+        Dim lFirst          As Long
+
+        Select Case nType
+        Case vbObject
+            pvWriteObject vValue
+        Case vbString
+            sText = vValue
+            lSize = Len(sText)
+            pvAddData VarPtr(lSize), LenB(lSize)
+            pvAddData StrPtr(sText), LenB(sText)
+        Case vbArray + vbByte
+            nDims = Abs(pvHasBounds(vValue))
+            pvAddData VarPtr(nDims), LenB(nDims)
+            If nDims = 0 Then
+                Exit Sub
+            End If
+            baValue = vValue
+            lFirst = LBound(baValue)
+            lSize = UBound(baValue) - lFirst + 1
+            pvAddData VarPtr(lSize), LenB(lSize)
+            pvAddData VarPtr(lFirst), LenB(lFirst)
+            If lSize > 0 Then
+                pvAddData VarPtr(baValue(lFirst)), lSize
+            End If
+        Case vbDecimal
+            pvAddData VarPtr(vValue), LNG_DECIMAL_SIZE
+        Case Else
+            pvAddData VarPtr(vValue) + LNG_VARIANT_DATA, pvGetSize(nType)
+        End Select
+    End Sub
+
+    Private Function pvReadText(ByVal lPos As Long) As String
+        Dim lSize           As Long
+
+        Call CopyMemory(lSize, m_baData(lPos), LenB(lSize))
+        If lSize > 0 Then
+            pvReadText = Space$(lSize)
+            Call CopyMemory(ByVal StrPtr(pvReadText), m_baData(lPos + LenB(lSize)), LenB(pvReadText))
+        End If
+    End Function
+
+    Private Function pvReadArray(ByVal lPos As Long) As Byte()
+        Dim nDims           As Integer
+        Dim lSize           As Long
+        Dim lFirst          As Long
+        Dim baValue()       As Byte
+
+        Call CopyMemory(nDims, m_baData(lPos), LenB(nDims))
+        If nDims <> 0 Then
+            Call CopyMemory(lSize, m_baData(lPos + 2), LenB(lSize))
+            Call CopyMemory(lFirst, m_baData(lPos + 6), LenB(lFirst))
+            baValue = vbNullString
+            If lSize > 0 Then
+                ReDim baValue(lFirst To lFirst + lSize - 1) As Byte
+                Call CopyMemory(baValue(lFirst), m_baData(lPos + LNG_ARRAY), lSize)
+            End If
+        End If
+        pvReadArray = baValue
+    End Function
+
+    '--- False for an array without ReDim
+    Private Function pvHasBounds(vArray As Variant) As Boolean
+        Dim lpArray         As LongPtr
+
+        Call CopyMemory(lpArray, ByVal VarPtr(vArray) + LNG_VARIANT_DATA, LenB(lpArray))
+        pvHasBounds = (lpArray <> 0)
+    End Function
+
+    '--- an object keeps itself in a stream, after the number of its class
+    Private Sub pvCheckObject(vValue As Variant)
+        If vValue Is Nothing Then
+            Exit Sub
+        ElseIf TypeOf vValue Is OleTypes.IPersistStream Then
+            Exit Sub
+        ElseIf Not TypeOf vValue Is OleTypes.IPersistStreamInit Then
+            On Error GoTo 0
+            Err.Raise ERR_NOT_PERSISTENT, , STR_ERR_NOT_PERSISTENT
+        End If
+    End Sub
+
+    Private Sub pvWriteObject(vValue As Variant)
+        Dim pStream         As OleTypes.IPersistStream
+        Dim pInit           As OleTypes.IPersistStreamInit
+        Dim uClass          As OleTypes.UUID
+        Dim oMemory         As IUnknown
+        Dim hMemory         As LongPtr
+        Dim lSize           As Long
+        Dim hResult         As Long
+
+        If vValue Is Nothing Then
+            pvAddData VarPtr(uClass), LNG_CLASS_ID
+            Exit Sub
+        End If
+        Call CreateMemoryStream(0, 1, oMemory)
+        If TypeOf vValue Is OleTypes.IPersistStream Then
+            Set pStream = vValue
+            uClass = pStream.GetClassID()
+            hResult = pStream.Save(oMemory, 1)
+        Else
+            Set pInit = vValue
+            uClass = pInit.GetClassID()
+            hResult = pInit.Save(oMemory, 1)
+        End If
+        If hResult < 0 Then
+            On Error GoTo 0
+            Err.Raise hResult
+        End If
+        lSize = pvGetPosition(oMemory)
+        Call GetHGlobalFromStream(oMemory, hMemory)
+        pvAddData VarPtr(uClass), LNG_CLASS_ID
+        pvAddData GlobalLock(hMemory), lSize
+        Call GlobalUnlock(hMemory)
+    End Sub
+
+    '--- how much is in the stream after something was written in it
+    Private Function pvGetPosition(oMemory As IUnknown) As Long
+        Const IDX_SEEK      As Long = 5
+        Const STREAM_SEEK_CUR As Long = 1
+        Const CC_STDCALL    As Long = 4
+        Dim aTypes(0 To 2)  As Integer
+        Dim aParams(0 To 2) As LongPtr
+        Dim aValues(0 To 2) As Variant
+        Dim cyPosition      As Currency
+        Dim lIdx            As Long
+        Dim vResult         As Variant
+
+        aValues(0) = CCur(0)
+        aValues(1) = STREAM_SEEK_CUR
+        aValues(2) = VarPtr(cyPosition)
+        For lIdx = 0 To UBound(aValues)
+            aTypes(lIdx) = VarType(aValues(lIdx))
+            aParams(lIdx) = VarPtr(aValues(lIdx))
+        Next
+        Call DispCallFunc(ObjPtr(oMemory), IDX_SEEK * LenB(aParams(0)), CC_STDCALL, vbLong, UBound(aValues) + 1, aTypes(0), aParams(0), vResult)
+        '--- a Currency is a number of 64 bits divided by 10000
+        pvGetPosition = CLng(cyPosition * 10000)
+    End Function
+
+    Private Function pvReadObject(ByVal lPos As Long) As Object
+        Dim uClass          As OleTypes.UUID
+        Dim uDispatch       As OleTypes.UUID
+        Dim hMemory         As LongPtr
+        Dim oMemory         As IUnknown
+        Dim hResult         As Long
+
+        Call CopyMemory(uClass, m_baData(lPos), LNG_CLASS_ID)
+        If uClass.Data1 = 0 And uClass.Data2 = 0 And uClass.Data3 = 0 Then
+            Exit Function
+        End If
+        hMemory = GlobalAlloc(GMEM_MOVEABLE, m_lSize - lPos)
+        Call CopyMemory(ByVal GlobalLock(hMemory), m_baData(lPos), m_lSize - lPos)
+        Call GlobalUnlock(hMemory)
+        Call CreateMemoryStream(hMemory, 1, oMemory)
+        uDispatch.Data1 = &H20400
+        uDispatch.Data4(0) = &HC0
+        uDispatch.Data4(7) = &H46
+        hResult = OleLoadFromStream(oMemory, uDispatch, pvReadObject)
+        If hResult < 0 Then
+            On Error GoTo 0
+            Err.Raise hResult
+        End If
+    End Function
 End Class
 
 '--- the browser of the user opens the address
@@ -8014,7 +8609,7 @@ Public Class UserControl
     End Property
 
     '--- the control as the form sees it
-    Public Property Get Extender() As Object
+    Public Property Get Extender() As VBControlExtender
         Set Extender = pvBase.frGetOwner()
     End Property
 
@@ -8483,8 +9078,10 @@ Public Class Frame
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        m_sCaption = sValue
-        Base.frChange
+        If m_sCaption <> sValue Then
+            m_sCaption = sValue
+            Base.frChange
+        End If
     End Property
 
     '=========================================================================
@@ -8590,8 +9187,10 @@ Public Class Label
     End Property
 
     Public Property Let Alignment(ByVal eValue As AlignmentConstants)
-        m_eAlignment = eValue
-        Base.frChange
+        If m_eAlignment <> eValue Then
+            m_eAlignment = eValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get AutoSize() As Boolean
@@ -8617,8 +9216,10 @@ Public Class Label
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
-        m_eBackStyle = eValue
-        Base.frChange
+        If m_eBackStyle <> eValue Then
+            m_eBackStyle = eValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get UseMnemonic() As Boolean
@@ -8626,8 +9227,10 @@ Public Class Label
     End Property
 
     Public Property Let UseMnemonic(ByVal bValue As Boolean)
-        m_bUseMnemonic = bValue
-        Base.frChange
+        If m_bUseMnemonic <> bValue Then
+            m_bUseMnemonic = bValue
+            Base.frChange
+        End If
     End Property
 
     '=========================================================================
@@ -8857,8 +9460,13 @@ Public Class Line
     End Property
 
     Public Property Let X1(ByVal sngValue As Single)
-        m_dblX1 = pvToX(sngValue)
-        pvPlace
+        Dim dblValue        As Double
+
+        dblValue = pvToX(sngValue)
+        If m_dblX1 <> dblValue Then
+            m_dblX1 = dblValue
+            pvPlace
+        End If
     End Property
 
     Public Property Get Y1() As Single
@@ -8866,8 +9474,13 @@ Public Class Line
     End Property
 
     Public Property Let Y1(ByVal sngValue As Single)
-        m_dblY1 = pvToY(sngValue)
-        pvPlace
+        Dim dblValue        As Double
+
+        dblValue = pvToY(sngValue)
+        If m_dblY1 <> dblValue Then
+            m_dblY1 = dblValue
+            pvPlace
+        End If
     End Property
 
     Public Property Get X2() As Single
@@ -8875,8 +9488,13 @@ Public Class Line
     End Property
 
     Public Property Let X2(ByVal sngValue As Single)
-        m_dblX2 = pvToX(sngValue)
-        pvPlace
+        Dim dblValue        As Double
+
+        dblValue = pvToX(sngValue)
+        If m_dblX2 <> dblValue Then
+            m_dblX2 = dblValue
+            pvPlace
+        End If
     End Property
 
     Public Property Get Y2() As Single
@@ -8884,8 +9502,13 @@ Public Class Line
     End Property
 
     Public Property Let Y2(ByVal sngValue As Single)
-        m_dblY2 = pvToY(sngValue)
-        pvPlace
+        Dim dblValue        As Double
+
+        dblValue = pvToY(sngValue)
+        If m_dblY2 <> dblValue Then
+            m_dblY2 = dblValue
+            pvPlace
+        End If
     End Property
 
     Public Property Get BorderColor() As Long
@@ -8893,8 +9516,10 @@ Public Class Line
     End Property
 
     Public Property Let BorderColor(ByVal clrValue As Long)
-        m_clrBorder = clrValue
-        Base.frChange
+        If m_clrBorder <> clrValue Then
+            m_clrBorder = clrValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get BorderWidth() As Integer
@@ -8902,8 +9527,10 @@ Public Class Line
     End Property
 
     Public Property Let BorderWidth(ByVal nValue As Integer)
-        m_lBorderWidth = nValue
-        pvPlace
+        If m_lBorderWidth <> nValue Then
+            m_lBorderWidth = nValue
+            pvPlace
+        End If
     End Property
 
     Public Property Get DrawMode() As DrawModeConstants
@@ -8911,8 +9538,10 @@ Public Class Line
     End Property
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
-        m_eDrawMode = eValue
-        Base.frChange
+        If m_eDrawMode <> eValue Then
+            m_eDrawMode = eValue
+            Base.frChange
+        End If
     End Property
 
     '=========================================================================
@@ -9001,8 +9630,10 @@ Public Class Shape
     End Property
 
     Public Property Let Shape(ByVal eValue As ShapeConstants)
-        m_eShape = eValue
-        Base.frChange
+        If m_eShape <> eValue Then
+            m_eShape = eValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get BackStyle() As BackFillStyleConstants
@@ -9010,8 +9641,10 @@ Public Class Shape
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
-        m_eBackStyle = eValue
-        Base.frChange
+        If m_eBackStyle <> eValue Then
+            m_eBackStyle = eValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get BorderColor() As Long
@@ -9019,8 +9652,10 @@ Public Class Shape
     End Property
 
     Public Property Let BorderColor(ByVal clrValue As Long)
-        m_clrBorder = clrValue
-        Base.frChange
+        If m_clrBorder <> clrValue Then
+            m_clrBorder = clrValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get BorderWidth() As Integer
@@ -9028,8 +9663,10 @@ Public Class Shape
     End Property
 
     Public Property Let BorderWidth(ByVal nValue As Integer)
-        m_lBorderWidth = nValue
-        Base.frChange
+        If m_lBorderWidth <> nValue Then
+            m_lBorderWidth = nValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get FillColor() As Long
@@ -9037,8 +9674,10 @@ Public Class Shape
     End Property
 
     Public Property Let FillColor(ByVal clrValue As Long)
-        m_clrFill = clrValue
-        Base.frChange
+        If m_clrFill <> clrValue Then
+            m_clrFill = clrValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get FillStyle() As FillStyleConstants
@@ -9046,8 +9685,10 @@ Public Class Shape
     End Property
 
     Public Property Let FillStyle(ByVal eValue As FillStyleConstants)
-        m_eFillStyle = eValue
-        Base.frChange
+        If m_eFillStyle <> eValue Then
+            m_eFillStyle = eValue
+            Base.frChange
+        End If
     End Property
 
     Public Property Get DrawMode() As DrawModeConstants
@@ -9055,8 +9696,10 @@ Public Class Shape
     End Property
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
-        m_eDrawMode = eValue
-        Base.frChange
+        If m_eDrawMode <> eValue Then
+            m_eDrawMode = eValue
+            Base.frChange
+        End If
     End Property
 
     '=========================================================================
@@ -9502,8 +10145,10 @@ Private Class ButtonBase
     End Property
 
     Public Property Let MaskColor(ByVal clrValue As Long)
-        m_clrMask = clrValue
-        Inner.frChange
+        If m_clrMask <> clrValue Then
+            m_clrMask = clrValue
+            Inner.frChange
+        End If
     End Property
 
     Public Property Get UseMaskColor() As Boolean
@@ -9511,8 +10156,10 @@ Private Class ButtonBase
     End Property
 
     Public Property Let UseMaskColor(ByVal bValue As Boolean)
-        m_bUseMask = bValue
-        Inner.frChange
+        If m_bUseMask <> bValue Then
+            m_bUseMask = bValue
+            Inner.frChange
+        End If
     End Property
 
     '=========================================================================

@@ -1,0 +1,56 @@
+Import "std\Forms.veb"
+Import "std\ComctlLib.veb"
+
+'--- a control of an OCX by its name is a class of the standard library. Setting a line to what it is draws nothing
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents linTop As Line
+    Private m_lPaints As Long
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Form_Paint()
+        m_lPaints = m_lPaints + 1
+        linTop.X1 = 100
+        linTop.Y1 = 200
+        linTop.X2 = 1000
+        linTop.Y2 = 200
+        linTop.BorderColor = vbRed
+        linTop.Visible = True
+    End Sub
+
+    Public Sub Test()
+        Dim oExt            As VBControlExtender
+        Dim oList           As ComctlLib.ImageList
+        Dim lIdx            As Long
+
+        Set oExt = Form.Controls.Add("COMCTL.ImageListCtrl", "imlNew")
+        Set oList = oExt.Object
+        Console.WriteLine TypeName(oList) & " " & oExt.Name & " " & oList.ListImages.Count
+        Set oExt = Form.Controls.Add("MSComctlLib.TreeCtrl.2", "trvNew")
+        Console.WriteLine TypeName(oExt) & " " & oExt.Name & " " & oExt.Nodes.Count
+        Set linTop = Form.Controls.Add("VB.Line", "linTop")
+        Form.Show
+        For lIdx = 1 To 20
+            DoEvents
+        Next
+        Console.WriteLine m_lPaints < 10
+        Form.Detach
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Unload oForm
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

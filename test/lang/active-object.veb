@@ -1,0 +1,146 @@
+Import "std\Forms.veb"
+Import Library "ComTypes" As OleTypes
+
+Private Const WM_KEYDOWN            As Long = &H100
+Private Const WM_CHAR               As Long = &H102
+Private Const S_FALSE               As Long = 1
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Function SetFocusTo Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+
+'--- sees the keys before the control and keeps those of F2
+Private Class cHook
+    Implements OleTypes.IOleInPlaceActiveObject
+
+    Public Real As OleTypes.IOleInPlaceActiveObject
+
+    Private Function IOleInPlaceActiveObject_GetWindow() As LongPtr
+    End Function
+
+    Private Sub IOleInPlaceActiveObject_ContextSensitiveHelp(ByVal fEnterMode As Long)
+    End Sub
+
+    Private Function IOleInPlaceActiveObject_TranslateAccelerator(ByVal lpmsg As LongPtr) As Long
+        Dim lMessage        As Long
+        Dim lpKey           As LongPtr
+
+        Call CopyMemory(lMessage, ByVal lpmsg + LenB(lpmsg), LenB(lMessage))
+        Call CopyMemory(lpKey, ByVal lpmsg + 2 * LenB(lpmsg), LenB(lpKey))
+        Console.WriteLine "Hook " & Hex$(lMessage) & " " & lpKey
+        If lMessage = WM_KEYDOWN And lpKey = vbKeyF2 Then
+            Exit Function
+        End If
+        IOleInPlaceActiveObject_TranslateAccelerator = Real.TranslateAccelerator(lpmsg)
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnFrameWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnDocWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_ResizeBorder(ByVal prcBorder As LongPtr, ByVal pUIWindow As LongPtr, ByVal fFrameWindow As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_EnableModeless(ByVal fEnable As Long) As Long
+    End Function
+End Class
+
+Public Class ctxField
+    Private WithEvents UserControl As UserControl
+    Attribute VB_Base = "UserControl"
+    Public WithEvents txtText As TextBox
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+        Set txtText = New TextBox
+        UserControl.AddControl txtText, "txtText"
+    End Sub
+
+    Private Sub txtText_KeyDown(KeyCode As Integer, Shift As Integer)
+        Console.WriteLine "KeyDown " & KeyCode
+    End Sub
+End Class
+
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public ctxField1 As ctxField
+    Public txtOther As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Set ctxField1 = New ctxField
+        Form.AddControl ctxField1, "ctxField1"
+        Set txtOther = New TextBox
+        Form.AddControl txtOther, "txtOther"
+    End Sub
+
+    Private Sub pvSend(ByVal hWnd As LongPtr, ByVal lKey As Long)
+        Call SetFocusTo(hWnd)
+        Call PostMessage(hWnd, WM_KEYDOWN, lKey, 0)
+        DoEvents
+    End Sub
+
+    Private Function pvGetFrame(oControl As Object) As OleTypes.IOleInPlaceFrame
+        Dim pObject         As OleTypes.IOleObject
+        Dim pSite           As OleTypes.IOleInPlaceSite
+        Dim hWnd            As LongPtr
+        Dim lpDoc           As LongPtr
+        Dim aRect(0 To 3)   As Long
+        Dim aInfo(0 To 7)   As Long
+
+        Set pObject = oControl
+        Set pSite = pObject.GetClientSite()
+        Call pSite.GetWindow(VarPtr(hWnd))
+        Console.WriteLine "Window of the form " & (hWnd = Form.hWnd)
+        Call pSite.GetWindowContext(VarPtr(pvGetFrame), VarPtr(lpDoc), VarPtr(aRect(0)), VarPtr(aRect(0)), VarPtr(aInfo(0)))
+        Console.WriteLine "Document " & lpDoc
+    End Function
+
+    Public Sub Test()
+        Dim pObject         As OleTypes.IOleObject
+        Dim pSite           As OleTypes.IOleControlSite
+        Dim oExtender       As Object
+        Dim pFrame          As OleTypes.IOleInPlaceFrame
+        Dim oHook           As cHook
+
+        Form.Show
+        Console.WriteLine (TypeOf ctxField1 Is OleTypes.IOleObject) & " " & (TypeOf txtOther Is OleTypes.IOleInPlaceActiveObject)
+        Set pObject = txtOther
+        Set pSite = pObject.GetClientSite()
+        Call pSite.GetExtendedControl(VarPtr(oExtender))
+        Console.WriteLine TypeName(oExtender) & " " & oExtender.Name
+        Set pObject = Form
+        Console.WriteLine pObject.GetClientSite() Is Nothing
+        Set oHook = New cHook
+        Set oHook.Real = ctxField1
+        Set pFrame = pvGetFrame(ctxField1)
+        Call pFrame.SetActiveObject(oHook, 0)
+        pvSend ctxField1.txtText.hWnd, vbKeyF2
+        pvSend ctxField1.txtText.hWnd, vbKeyF3
+        '--- of another control
+        pvSend txtOther.hWnd, vbKeyF2
+        '--- only the control itself can take it back
+        Call pvGetFrame(txtOther).SetActiveObject(Nothing, 0)
+        pvSend ctxField1.txtText.hWnd, vbKeyF2
+        Call pFrame.SetActiveObject(Nothing, 0)
+        pvSend ctxField1.txtText.hWnd, vbKeyF2
+        Form.Detach
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Unload oForm
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

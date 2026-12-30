@@ -21,6 +21,9 @@ Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
 Private Const LNG_DELAYED_VARIANT       As Long = 2
 Private Const LNG_DELAYED_REFERENCE     As Long = 3
+'--- copies after a call
+Private Const LNG_COPY_CAST             As Long = -1
+Private Const LNG_COPY_ADDRESS          As Long = -2
 '--- operands of PushSpecial
 Private Const LNG_SPECIAL_MISSING       As Long = 2
 '--- lines
@@ -554,7 +557,9 @@ Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTy
         '--- the operand tells the elements of an array
         Emit ucsOpcConvBool + eToSlot, IIf(eFromSlot = ucsTypArr Or IsDirectType(g_uOutput.Types, eFrom), eFrom, eFromSlot)
     End If
-    If eToSlot = ucsTypObj And (eTo >= LNG_TYPE_FIRST Or IsDirectType(g_uOutput.Types, eFrom) Or IsPartType(eFrom)) Then
+    If FindExtenderClass(eTo) <> 0 Then
+        '--- any object
+    ElseIf eToSlot = ucsTypObj And (eTo >= LNG_TYPE_FIRST Or IsDirectType(g_uOutput.Types, eFrom) Or IsPartType(eFrom)) Then
         Emit ucsOpcCastObject, eTo
     ElseIf eToSlot = ucsTypArr And eFromSlot = ucsTypVar Then
         Emit ucsOpcCastArray, eTo
@@ -1328,6 +1333,7 @@ Private Sub pvEmitDelayed(ByVal lFirst As Long)
             pvEmitArgument uDelayed.Node, uDelayed.Param
         Case LNG_DELAYED_VARIANT
             pvEmitVariantRef uDelayed.Node
+            pvAddObjectCast uDelayed.Node
         Case LNG_DELAYED_REFERENCE
             pvEmitReference uDelayed.Node, uDelayed.Param
         Case Else
@@ -1375,6 +1381,7 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         Emit ucsOpcClearLocal, lSlot
         Emit ucsOpcStoreLocalVar, lSlot, -1
         Emit ucsOpcPushLocalRef, lSlot, 1
+        pvAddObjectCast lArg
         Exit Sub
     ElseIf eType = ucsTypVar And g_uTree.Nodes(lArg).Access = ucsAccLateIndex Then
         pvEmitElementRef lArg
@@ -1566,7 +1573,9 @@ End Sub
 '--- a function of a DLL can put an object in the variable, and gives another of its interfaces. As IUnknown every one is right,
 '--- and the program can need it as it is for the next call
 Private Sub pvAddCast(ByVal lArg As Long, ByVal lParam As Long)
-    If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Or GetKind(g_uTree.Nodes(lArg).DataType) <> ucsKndExternal Then
+    If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Then
+        Exit Sub
+    ElseIf GetKind(g_uTree.Nodes(lArg).DataType) <> ucsKndExternal And Not pvIsLibraryClass(g_uTree.Nodes(lArg).DataType) Then
         Exit Sub
     ElseIf (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) <> 0 Or (g_uTree.Nodes(lParam).Flags And (ucsFlgByVal Or ucsFlgAny)) = ucsFlgByVal Then
         Exit Sub
@@ -1574,7 +1583,45 @@ Private Sub pvAddCast(ByVal lArg As Long, ByVal lParam As Long)
         Exit Sub
     End If
     If IsPassedByRef(lArg) Then
-        pvAddCopy -1, lArg
+        pvAddCopy IIf(GetKind(g_uTree.Nodes(lArg).DataType) = ucsKndClass, LNG_COPY_ADDRESS, LNG_COPY_CAST), lArg
+    End If
+End Sub
+
+Private Function pvIsLibraryClass(ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lSymbol         As Long
+
+    If GetKind(eType) = ucsKndClass Then
+        lSymbol = g_uTree.Nodes(GetTypeNode(eType)).Symbol
+        If lSymbol <> 0 Then
+            pvIsLibraryClass = g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary
+        End If
+    End If
+End Function
+
+'--- the address of a user control in a variable for UserControl, without a reference. The one of the part that it stands for
+'--- comes in its place
+Private Sub pvEmitAddressCast(ByVal lArg As Long)
+    Dim lSlot           As Long
+
+    EmitLoad lArg
+    EmitConversion ucsTypObj, g_uTree.Nodes(lArg).DataType
+    lSlot = pvAddTemp(ucsTypObj)
+    Emit ucsOpcStoreLocalObj, lSlot, -1
+    EmitAddress lArg
+    Emit ucsOpcPushLocalRef, lSlot, 1
+    EmitConstant GetPointerSize(), ucsTypLong, ucsTypLong
+    Emit ucsOpcCallBuiltin, ucsBltLetBytes, -3
+End Sub
+
+'--- a Variant that refers to the variable can get any object
+Private Sub pvAddObjectCast(ByVal lArg As Long)
+    Dim eType           As UcsDataTypeEnum
+
+    eType = g_uTree.Nodes(lArg).DataType
+    If GetSlot(eType) = ucsTypObj And eType >= LNG_TYPE_FIRST And Not IsDirectType(g_uOutput.Types, eType) And IsPassedByRef(lArg) Then
+        If Not pvIsInPlace(lArg) And FindExtenderClass(eType) = 0 Then
+            pvAddCopy LNG_COPY_CAST, lArg
+        End If
     End If
 End Sub
 
@@ -1584,14 +1631,18 @@ Private Sub pvEmitCopies(ByVal lFirst As Long)
     Do While m_lCopies > lFirst
         lCopy = m_aCopies(m_lCopies)
         m_lCopies = m_lCopies - 1
-        If lCopy.DataType <> ucsTypNone Then
+        If lCopy.Slot = LNG_COPY_ADDRESS Then
+            pvEmitAddressCast lCopy.Node
+        ElseIf lCopy.DataType <> ucsTypNone Then
             Emit ucsOpcLoadLocalBool + GetSlot(lCopy.DataType), lCopy.Slot, 1
-        ElseIf lCopy.Slot < 0 Then
+        ElseIf lCopy.Slot = LNG_COPY_CAST Then
             EmitLoad lCopy.Node
         Else
             Emit IIf(GetSlot(GetValueType(lCopy.Node)) = ucsTypObj, ucsOpcLoadLocalObj, ucsOpcLoadLocalStr), lCopy.Slot, 1
         End If
-        If lCopy.DataType <> ucsTypNone Then
+        If lCopy.Slot = LNG_COPY_ADDRESS Then
+            '--- done
+        ElseIf lCopy.DataType <> ucsTypNone Then
             EmitConversion lCopy.DataType, ucsTypVar
             EmitStore lCopy.Node
         ElseIf GetSlot(GetValueType(lCopy.Node)) = ucsTypObj Then
@@ -1767,6 +1818,7 @@ Private Function pvEmitLateArguments(ByVal lNode As Long) As Long
         End If
         If Not pvDelayArgument(lValue, LNG_DELAYED_VARIANT) Then
             pvEmitVariantRef lValue
+            pvAddObjectCast lValue
         End If
         pvEmitLateArguments = pvEmitLateArguments + 1
         lArg = g_uTree.Nodes(lArg).NextNode

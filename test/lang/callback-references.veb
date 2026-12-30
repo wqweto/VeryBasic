@@ -1,0 +1,80 @@
+Import Library "ComTypes" As OleTypes
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+
+'--- an object that is only memory, the first element has the address of the methods
+Private m_aMethods(0 To 9)  As LongPtr
+Private m_aHook(0 To 1)     As LongPtr
+Private m_lCount            As Long
+
+Private Class cWindow
+    Implements OleTypes.IOleInPlaceUIWindow
+
+    Public Tag As String
+
+    Private Function IOleInPlaceUIWindow_GetWindow(ByVal phwnd As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_GetBorder(ByVal lprectBorder As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_RequestBorderSpace(ByVal pborderwidths As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_SetBorderSpace(ByVal pborderwidths As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceUIWindow_SetActiveObject(ByVal pActiveObject As OleTypes.IOleInPlaceActiveObject, ByVal pszObjName As LongPtr) As Long
+        Console.WriteLine "SetActiveObject " & Tag & " " & (ObjPtr(pActiveObject) = VarPtr(m_aHook(0))) & " " & pszObjName
+    End Function
+End Class
+
+'--- uses the stack
+Private Function pvSum(ByVal lCount As Long, ByVal sText As String) As Long
+    Dim aValues(0 To 10) As Long
+
+    aValues(lCount Mod 10) = Len(sText)
+    If lCount > 0 Then
+        pvSum = aValues(lCount Mod 10) + pvSum(lCount - 1, sText & "x")
+    End If
+End Function
+
+Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal riid As LongPtr, ByVal ppObject As LongPtr) As Long
+    Call CopyMemory(ByVal ppObject, lpThis, LenB(lpThis))
+    m_lCount = m_lCount + 1
+End Function
+
+Private Function pvAddRef(ByVal lpThis As LongPtr) As Long
+    m_lCount = m_lCount + 1
+    pvAddRef = pvSum(20, "a") - pvSum(20, "a") + m_lCount
+End Function
+
+Private Function pvRelease(ByVal lpThis As LongPtr) As Long
+    m_lCount = m_lCount - 1
+    pvRelease = pvSum(20, "a") - pvSum(20, "a") + m_lCount
+End Function
+
+Sub Main()
+    Dim oWindow         As cWindow
+    Dim pWindow         As OleTypes.IOleInPlaceUIWindow
+    Dim pHook           As OleTypes.IOleInPlaceActiveObject
+    Dim lpHook          As LongPtr
+
+    m_aMethods(0) = AddressOf pvQueryInterface
+    m_aMethods(1) = AddressOf pvAddRef
+    m_aMethods(2) = AddressOf pvRelease
+    m_aHook(0) = VarPtr(m_aMethods(0))
+    lpHook = VarPtr(m_aHook(0))
+    m_lCount = 1
+    Call CopyMemory(pHook, lpHook, LenB(lpHook))
+    Set oWindow = New cWindow
+    oWindow.Tag = "first"
+    Set pWindow = oWindow
+    Console.WriteLine pWindow.SetActiveObject(pHook, 1234)
+    Console.WriteLine pWindow.SetActiveObject(pHook, 5678)
+    Set pHook = Nothing
+    Console.WriteLine "References " & m_lCount
+End Sub

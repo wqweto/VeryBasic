@@ -1,0 +1,176 @@
+Import "std\Forms.veb"
+
+'--- the format of PropertyBag.Contents is that of VB6, the output is the same as there
+Private Function E() As Byte()
+    E = ""
+End Function
+
+Private Function B(ByVal sText As String) As Byte()
+    B = StrConv(sText, vbFromUnicode)
+End Function
+
+Private Sub T(sName As String, vValue As Variant, Optional vDefault As Variant)
+    Dim oBag As PropertyBag
+    Dim vRead As Variant
+
+    On Error GoTo EH
+    Set oBag = New PropertyBag
+    oBag.WriteProperty "V", vValue, vDefault
+    Console.WriteLine sName & " size " & (UBound(oBag.Contents) + 1)
+    vRead = oBag.ReadProperty("V", "none")
+    Console.WriteLine "    read " & TypeName(vRead)
+    Exit Sub
+EH:
+    Console.WriteLine sName & " error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Direct()
+    Dim oBag As New PropertyBag
+    Dim ba() As Byte
+    Dim aL(0 To 2) As Long
+    Dim vA As Variant
+    Dim vRead As Variant
+
+    On Error GoTo EH
+    Console.WriteLine "new " & (UBound(oBag.Contents) + 1)
+    ba = B("abc")
+    oBag.WriteProperty "A", ba, E()
+    Console.WriteLine "different " & (UBound(oBag.Contents) + 1)
+    oBag.WriteProperty "C", E(), E()
+    Console.WriteLine "both empty " & (UBound(oBag.Contents) + 1)
+    vRead = oBag.ReadProperty("C")
+    Console.WriteLine TypeName(vRead) & " " & UBound(vRead)
+    vRead = oBag.ReadProperty("A", E())
+    Console.WriteLine TypeName(vRead) & " " & UBound(vRead)
+    Console.WriteLine TypeName(oBag.ReadProperty("X", ba))
+    oBag.Contents = E()
+    Console.WriteLine "cleared " & (UBound(oBag.Contents) + 1)
+    Exit Sub
+EH:
+    Console.WriteLine "direct error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Function Dump(oBag As PropertyBag) As String
+    Dim ba() As Byte
+    Dim lIdx As Long
+
+    ba = oBag.Contents
+    For lIdx = 0 To UBound(ba)
+        If lIdx < 220 Then Dump = Dump & Right$("0" & Hex$(ba(lIdx)), 2) & IIf(lIdx Mod 4 = 3, " ", "")
+    Next
+End Function
+
+Private Sub D(sName As String, vValue As Variant)
+    Dim oBag As New PropertyBag
+
+    On Error GoTo EH
+    oBag.WriteProperty "Ab", vValue
+    Console.WriteLine "# " & sName & ": " & Dump(oBag)
+    Exit Sub
+EH:
+    Console.WriteLine "# " & sName & " error " & Err.Number & " " & Err.Description
+End Sub
+
+Private Sub Dumps()
+    Dim oBag As New PropertyBag
+    Dim aLongs(1 To 3) As Long
+    Dim aTwo(0 To 1, 2 To 4) As Integer
+    Dim aText(0 To 1) As String
+    Dim ba() As Byte
+
+    Console.WriteLine "# nothing in it: " & Dump(oBag)
+    D "byte", CByte(5)
+    D "integer", 5
+    D "long", 5&
+    D "single", 1.5!
+    D "double", 1.5
+    D "currency", CCur(1.5)
+    D "string", "abc"
+    D "string4", "abcd"
+    D "string0", ""
+    D "string bg", ChrW$(1040) & ChrW$(1041) & "z"
+    D "bool", True
+    D "empty", Empty
+    D "null", Null
+    D "error", CVErr(5)
+    D "decimal", CDec("1.5")
+    D "nothing", Nothing
+    ba = StrConv("abc", vbFromUnicode)
+    D "bytes", ba
+    D "no bytes", E()
+    aLongs(1) = 7: aLongs(3) = 9
+    D "longs", aLongs
+    aTwo(1, 3) = 6
+    D "two dims", aTwo
+    aText(0) = "q": aText(1) = "wer"
+    D "texts", aText
+    D "variants", Array(1, "ab", Null)
+    D "collection", New Collection
+    Set oBag = New PropertyBag
+    oBag.WriteProperty "A", 1
+    oBag.WriteProperty "LongName", "x"
+    oBag.WriteProperty "A", 2
+    oBag.WriteProperty ChrW$(1040), 3
+    Console.WriteLine "# several: " & Dump(oBag) & " A=" & oBag.ReadProperty("a") & " " & oBag.ReadProperty("LONGNAME")
+    ba = oBag.Contents
+    Set oBag = New PropertyBag
+    oBag.Contents = ba
+    Console.WriteLine "# again: " & oBag.ReadProperty("A") & oBag.ReadProperty("LongName") & " " & TypeName(oBag.ReadProperty("A"))
+    oBag.WriteProperty "New", 5
+    Console.WriteLine "# added: " & Dump(oBag)
+    On Error Resume Next
+    ba(0) = 99
+    oBag.Contents = ba
+    Console.WriteLine "# bad: " & Err.Number & " " & Err.Description
+    Err.Clear
+    oBag.Contents = "abc"
+    Console.WriteLine "# text: " & Err.Number & " " & Err.Description
+    Err.Clear
+    Set oBag = New PropertyBag
+    Console.WriteLine "# missing: " & TypeName(oBag.ReadProperty("Q")) & " " & Err.Number
+End Sub
+
+Public Sub Main()
+    Dim ba() As Byte
+    Dim baNone() As Byte
+    Dim aL(0 To 2) As Long
+    Dim aText(0 To 1) As String
+
+    Dumps
+    ba = B("abc")
+    Direct
+    T "array none", ba
+    T "array empty default", ba, E()
+    T "array same", ba, B("abc")
+    T "array other", ba, B("abd")
+    T "empty empty", E(), E()
+    T "array and text", ba, "x"
+    T "text and array", "x", ba
+    T "array and Empty", ba, Empty
+    T "longs", aL
+    T "longs both", aL, aL
+    T "strings", aText
+    T "variants", Array(1, "a", Null)
+    T "null", Null, Null
+    T "null number", Null, 1
+    T "number null", 1, Null
+    T "empty", Empty, Empty
+    T "empty 0", Empty, 0
+    T "0 empty", 0, Empty
+    T "text number", "1", 1
+    T "number text", 1, "1"
+    T "number text2", 1, "x"
+    T "date", #1/2/2020#, 43832
+    T "bool", True, -1
+    T "currency", CCur(1.5), 1.5
+    T "error", CVErr(5), CVErr(5)
+    T "nothing", Nothing, Nothing
+    T "nothing number", Nothing, 0
+    T "decimal", CDec("1.5"), 1.5
+End Sub
+
+Private Sub PrintLine(sText As String)
+    Open Environ$("BAG_OUT") For Append As #1
+    Print #1, sText
+    Close #1
+End Sub

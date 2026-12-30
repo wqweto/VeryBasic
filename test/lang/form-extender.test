@@ -1,0 +1,10 @@
+args: run form-extender.veb
+--- output
+True
+ctxNote ctxNote1 Hello from ctxNote1 True True True
+False False
+Own Visible True
+True True
+Hello from ctxNote1, Hello from ctxNote1
+100 200 300 400 Hello from ctxNote1
+91

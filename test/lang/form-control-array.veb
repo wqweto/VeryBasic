@@ -1,0 +1,63 @@
+Import "std\Forms.veb"
+
+'--- an array of controls is an object where a value is needed
+Public Class frmMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents txtItem() As TextBox
+    Public WithEvents labOther() As Label
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        ReDim txtItem(1 To 3) As TextBox
+        Set txtItem(1) = Form.AddControl(New TextBox, "txtItem", Index:=1)
+        Set txtItem(3) = Form.AddControl(New TextBox, "txtItem", Index:=3)
+        ReDim labOther(0 To 0) As Label
+        Set labOther(0) = Form.AddControl(New Label, "labOther", Index:=0)
+    End Sub
+
+    Private Sub pvDescribe(Value As Variant)
+        Dim oElem           As Object
+        Dim sNames          As String
+
+        Console.WriteLine IsObject(Value) & " " & IsArray(Value) & " " & Value.Count & " " & Value.LBound & " " & Value.UBound
+        For Each oElem In Value
+            sNames = sNames & " " & oElem.Name & ":" & oElem.Index
+        Next
+        Console.WriteLine Mid$(sNames, 2)
+        Console.WriteLine TypeName(Value(Value.LBound)) & " " & Value.Item(Value.UBound).Index
+    End Sub
+
+    Public Sub Test()
+        Dim oArray          As Object
+        Dim vArray          As Variant
+
+        Form.Show
+        pvDescribe txtItem
+        pvDescribe labOther
+        Set oArray = txtItem
+        Load txtItem(2)
+        txtItem(2).Text = "two"
+        Console.WriteLine oArray.Count & " " & oArray(2).Text
+        Unload txtItem(2)
+        Set vArray = txtItem
+        Console.WriteLine vArray.Count & " " & txtItem.Count
+        On Error Resume Next
+        Console.WriteLine oArray(2).Text
+        Console.WriteLine Err.Number & " " & Err.Description
+        Form.Detach
+    End Sub
+End Class
+
+Sub Main()
+    Dim oForm           As frmMain
+
+    On Error GoTo EH
+    Set oForm = New frmMain
+    oForm.Test
+    Unload oForm
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

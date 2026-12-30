@@ -1,0 +1,51 @@
+'--- objects that go through Variants, as in VB6
+Private Class cItem
+    Public Name As String
+
+    Public Property Get Value() As String
+        Attribute Value.VB_UserMemId = 0
+        Value = "default"
+    End Property
+
+    Public Property Let Prop(ByVal lIdx As Long, vValue As Variant)
+        Console.WriteLine "class " & lIdx & " " & TypeName(vValue)
+    End Property
+End Class
+
+Private Property Let Json(oJson As Object, ByVal sKey As String, vValue As Variant)
+    Console.WriteLine "module " & sKey & " " & TypeName(vValue)
+End Property
+
+Private Sub PutIn(RetVal As Variant, vValue As Variant)
+    Set RetVal = vValue
+End Sub
+
+Sub Main()
+    Dim oItem           As cItem
+    Dim oObject         As Object
+    Dim cItems          As Collection
+    Dim oEmpty          As Object
+
+    On Error GoTo EH
+    Set oItem = New cItem
+    Set cItems = New Collection
+    '--- a property with a Variant gets the object and not its default value
+    Json(oObject, "class") = oItem
+    Json(oObject, "collection") = cItems
+    Json(oObject, "nothing") = oEmpty
+    oItem.Prop(1) = oItem
+    oItem.Prop(2) = cItems
+    '--- the variable gets an object of its own type back
+    Set oItem = Nothing
+    PutIn oItem, New cItem
+    Console.WriteLine TypeName(oItem)
+    PutIn oObject, cItems
+    Console.WriteLine TypeName(oObject)
+    PutIn oItem, Nothing
+    Console.WriteLine TypeName(oItem)
+    PutIn oItem, cItems
+    Console.WriteLine "not here"
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

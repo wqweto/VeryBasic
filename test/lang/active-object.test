@@ -1,0 +1,14 @@
+args: run active-object.veb
+--- output
+True True
+TextBox txtOther
+True
+Window of the form True
+Document 0
+Hook 100 113
+Hook 100 114
+KeyDown 114
+Window of the form True
+Document 0
+Hook 100 113
+KeyDown 113
