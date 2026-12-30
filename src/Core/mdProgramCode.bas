@@ -112,7 +112,9 @@ Private Type UcsNativeInfo
     CodeStart           As Long
 End Type
 
-'--- a String is borrowed when it still belongs to a variable. Then its slot has 0, and it is copied only when needed
+'--- a String is borrowed when it still belongs to a variable, and is copied only when needed. An object or a
+'--- Variant is borrowed from a parameter or a variable that nobody else can change, as long as only calls and calculations
+'--- use it. For a Variant the text is an address
 Private Enum UcsOwnerEnum
     ucsOwnSlot
     ucsOwnBorrowed
@@ -121,13 +123,16 @@ End Enum
 
 '--- a value on the stack. Text is an expression without side effects, empty for a value in a slot. It has variables of
 '--- the procedure and, when HasTemp is set, the temporary variable of the same place. Condition is the text of a Bool
-'--- as C needs it, Owner is only for a String
+'--- as C needs it, Owner is only for a String or an object. ArrayType is for the address of a variable with an array, ArrayData for the
+'--- address of its elements if it is always the same
 Private Type UcsStackEntry
     DataType            As UcsDataTypeEnum
     Text                As String
     Condition           As String
     HasTemp             As Boolean
     Owner               As UcsOwnerEnum
+    ArrayType           As UcsDataTypeEnum
+    ArrayData           As String
 End Type
 
 '=========================================================================
@@ -168,6 +173,11 @@ Public Function GenerateProgramCode(uProgram As UcsProgram, cLines As Collection
     pvReadMemory uProgram
     cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
     cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        If pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType) > 0 Then
+            cLines.Add "static VB_ALIGN vb_i4 ga" & lIdx & "[(VB_HEAD(" & pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType) & ") + " & GetTypeSize(uProgram.Types, uProgram.Globals(lIdx).DataType) & " + 3) / 4];"
+        End If
+    Next
     cLines.Add vbNullString
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).HasCode Then
@@ -418,6 +428,7 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
                 m_sState = pvGetStackState()
                 bFailures = m_bHasFailures
                 m_bHasFailures = False
+                pvOwnObjects uProgram, lPos
                 If Not pvGenerateSwitch(uProgram.Procedures(lProcedure), lPos) Then
                     pvGenerateInstruction uProgram, lPos
                 End If
@@ -459,22 +470,28 @@ End Sub
 Private Sub pvPlaceRecords(uProgram As UcsProgram, uProcedure As UcsProcedure)
     Dim lIdx            As Long
     Dim lSize           As Long
+    Dim lDims           As Long
 
     ReDim m_aInline(0 To uProcedure.LocalCount) As Long
     m_lInline = pvGetSlotCount(uProcedure) * m_lSlotSize
     For lIdx = uProcedure.ParamCount To uProcedure.LocalCount - 1
         If lIdx <> uProcedure.ResultSlot And Not uProcedure.Locals(lIdx).IsByRef Then
-            Select Case GetTypeKind(uProgram.Types, uProcedure.Locals(lIdx).DataType)
-            Case ucsKndRecord, ucsKndFixedString
-                lSize = GetTypeSize(uProgram.Types, uProcedure.Locals(lIdx).DataType)
+            lDims = pvGetDimensions(uProgram, uProcedure.Locals(lIdx).DataType)
+            If lDims > 0 Or pvNeedsMemory(uProgram.Types, uProcedure.Locals(lIdx).DataType) Then
+                lSize = GetTypeSize(uProgram.Types, uProcedure.Locals(lIdx).DataType) + IIf(lDims > 0, pvGetArrayHead(lDims), 0)
                 If lSize <= LNG_MAX_INLINE Then
                     m_aInline(lIdx) = m_lInline
                     m_lInline = m_lInline + ((lSize + 7) And Not 7)
                 End If
-            End Select
+            End If
         End If
     Next
 End Sub
+
+'--- VB_HEAD in runtime.h
+Private Function pvGetArrayHead(ByVal lDims As Long) As Long
+    pvGetArrayHead = 16 + ((8 + 2 * GetPointerSize() + 8 * lDims + 15) And Not 15)
+End Function
 
 '--- one more than the values of an expression, for a result
 Private Function pvGetSlotCount(uProcedure As UcsProcedure) As Long
@@ -552,7 +569,11 @@ Private Sub pvAddValue(uProgram As UcsProgram, uVariable As UcsVariable, ByVal l
         Exit Sub
     ElseIf m_aInline(lSlot) <> 0 Then
         If IsOwnedType(uProgram.Types, uVariable.DataType) Then
-            cValues.Add uVariable.DataType & ", " & m_aInline(lSlot)
+            If GetSlotType(uProgram.Types, uVariable.DataType) = ucsTypArr Then
+                cValues.Add uVariable.DataType & ", " & lSlot * m_lSlotSize
+            Else
+                cValues.Add uVariable.DataType & ", " & m_aInline(lSlot)
+            End If
         End If
     ElseIf GetSlotType(uProgram.Types, uVariable.DataType) = ucsTypRec Then
         cValues.Add (uVariable.DataType Or &H10000) & ", " & lSlot * m_lSlotSize
@@ -931,15 +952,61 @@ Private Sub pvOwnText(ByVal lIndex As Long)
         If .DataType = ucsTypStr And .Owner <> ucsOwnSlot Then
             sSlot = "P(" & pvGetPlace(lIndex) & ")"
             pvAdd IIf(.Owner = ucsOwnMaybe, "if (" & sSlot & " == 0) ", vbNullString) & sSlot & " = vb_copy(" & .Text & ");"
-            .Text = vbNullString
-            .Owner = ucsOwnSlot
-            .HasTemp = False
-            If lIndex < Len(m_sState) Then
-                Mid$(m_sState, lIndex + 1, 1) = "s"
-            End If
+            pvSetOwned lIndex, "s"
+        ElseIf .DataType = ucsTypObj And .Owner = ucsOwnBorrowed Then
+            pvAdd "LOAD_VALUE(" & pvGetPlace(lIndex) & ", " & .Text & ")"
+            pvSetOwned lIndex, "o"
+        ElseIf .DataType = ucsTypVar And .Owner = ucsOwnBorrowed Then
+            pvAdd "LOAD_VAR(" & pvGetPlace(lIndex) & ", " & .Text & ")"
+            pvSetOwned lIndex, "v"
         End If
     End With
 End Sub
+
+Private Sub pvSetOwned(ByVal lIndex As Long, sKind As String)
+    With m_aStack(lIndex)
+        .Text = vbNullString
+        .Owner = ucsOwnSlot
+        .HasTemp = False
+    End With
+    If lIndex < Len(m_sState) Then
+        Mid$(m_sState, lIndex + 1, 1) = sKind
+    End If
+End Sub
+
+'--- an instruction needs its objects and Variants in slots. A call and a calculation can use borrowed ones
+Private Sub pvOwnObjects(uProgram As UcsProgram, ByVal lPos As Long)
+    Dim lPops           As Long
+    Dim ePush           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    Select Case uProgram.Procedures(m_lProcedure).Code(lPos)
+    Case ucsOpcCall, ucsOpcCallMethod
+        Exit Sub
+    Case ucsOpcAddLong And LNG_OPCODE_FAMILY To (ucsOpcGeLong And LNG_OPCODE_FAMILY) + LNG_OPCODE_TYPES - 1
+        If pvIsFastVariant(uProgram.Procedures(m_lProcedure).Code(lPos)) Then
+            Exit Sub
+        End If
+    End Select
+    pvGetEffect uProgram, m_lProcedure, lPos, lPops, ePush
+    For lIdx = IIf(lPops > m_lDepth, 0, m_lDepth - lPops) To m_lDepth - 1
+        If m_aStack(lIdx).DataType = ucsTypObj Or m_aStack(lIdx).DataType = ucsTypVar Then
+            pvOwnText lIdx
+        End If
+    Next
+End Sub
+
+'--- see pvCalculateVariants
+Private Function pvIsFastVariant(ByVal eOpcode As UcsOpcodeEnum) As Boolean
+    If (eOpcode And LNG_OPCODE_TYPE) = ucsTypVar Then
+        Select Case eOpcode And LNG_OPCODE_FAMILY
+        Case ucsOpcNegVar And LNG_OPCODE_FAMILY, ucsOpcNotVar And LNG_OPCODE_FAMILY, ucsOpcPowVar And LNG_OPCODE_FAMILY, ucsOpcEqvVar And LNG_OPCODE_FAMILY, ucsOpcImpVar And LNG_OPCODE_FAMILY
+            pvIsFastVariant = False
+        Case Else
+            pvIsFastVariant = True
+        End Select
+    End If
+End Function
 
 Private Sub pvOwnTexts(ByVal lCount As Long)
     Dim lIdx            As Long
@@ -1212,8 +1279,12 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     '--- addresses
     Case ucsOpcPushLocalRef
         pvPush ucsTypPtr, "(" & pvGetLocal(lOperand) & ")"
+        If Not uProgram.Procedures(m_lProcedure).Locals(lOperand).IsByRef Then
+            pvSetArray uProgram, uProgram.Procedures(m_lProcedure).Locals(lOperand).DataType, pvGetLocalData(uProgram, lOperand)
+        End If
     Case ucsOpcPushGlobalRef
         pvPush ucsTypPtr, "G(" & m_aOffsets(lOperand) & ")"
+        pvSetArray uProgram, uProgram.Globals(lOperand).DataType, "((vb_ptr)ga" & lOperand & " + VB_HEAD(" & pvGetDimensions(uProgram, uProgram.Globals(lOperand).DataType) & "))"
     Case ucsOpcPushParamRef
         If LenB(m_sMemory) <> 0 And lOperand >= uProgram.Procedures(m_lProcedure).ParamCount And uProgram.Procedures(m_lProcedure).Locals(lOperand).DataType = m_eMemory Then
             '--- With g_uMem
@@ -1227,11 +1298,16 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
             sName = pvPushTemp(ucsTypPtr)
             pvAdd sName & " = " & pvGetPointer(lOperand) & ";"
         End If
+        If uProgram.Procedures(m_lProcedure).Locals(lOperand).IsByRef Then
+            pvSetArray uProgram, uProgram.Procedures(m_lProcedure).Locals(lOperand).DataType, vbNullString
+        End If
     Case ucsOpcFieldRef
         uTop = pvPop()
         pvPush ucsTypPtr, "(" & uTop.Text & " + " & pvGetFieldOffset(uProgram, lOperand) & ")", HasTemp:=uTop.HasTemp
+        pvSetFieldArray uProgram, lOperand
     Case ucsOpcMeFieldRef
         pvPush ucsTypPtr, "(" & pvGetLocalValue(0) & " + " & (pvGetFieldOffset(uProgram, lOperand) + m_lObjectHeader) & ")"
+        pvSetFieldArray uProgram, lOperand
     Case ucsOpcObjectFieldRef, ucsOpcCheckRef
         pvUseTemp m_lDepth - 1
         uTop = pvPop()
@@ -1241,6 +1317,7 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
             pvPush ucsTypPtr, uTop.Text, HasTemp:=True
         Else
             pvPush ucsTypPtr, "(" & uTop.Text & " + " & (pvGetFieldOffset(uProgram, lOperand) + m_lObjectHeader) & ")", HasTemp:=True
+            pvSetFieldArray uProgram, lOperand
         End If
     Case ucsOpcPushNothing
         pvPushTemp ucsTypObj
@@ -1766,6 +1843,40 @@ Private Function pvGetResultCode(sKind As String) As Long
     End Select
 End Function
 
+'--- the value on top is the address of a variable with this type
+Private Sub pvSetArray(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, sData As String)
+    If GetTypeKind(uProgram.Types, eType) = ucsKndArray Then
+        With m_aStack(m_lDepth - 1)
+            .ArrayType = eType
+            If uProgram.Types(eType).DimCount > 0 Then
+                .ArrayData = sData
+            End If
+        End With
+    End If
+End Sub
+
+Private Sub pvSetFieldArray(uProgram As UcsProgram, ByVal lField As Long)
+    pvSetArray uProgram, uProgram.Types(lField \ LNG_TYPE_FACTOR).Fields(lField Mod LNG_TYPE_FACTOR).DataType, vbNullString
+End Sub
+
+Private Function pvGetDimensions(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum) As Long
+    If GetTypeKind(uProgram.Types, eType) = ucsKndArray Then
+        pvGetDimensions = uProgram.Types(eType).DimCount
+    End If
+End Function
+
+'--- the elements of a local array with fixed bounds, in the frame or in memory of their own
+Private Function pvGetLocalData(uProgram As UcsProgram, ByVal lSlot As Long) As String
+    Dim lDims           As Long
+
+    lDims = pvGetDimensions(uProgram, uProgram.Procedures(m_lProcedure).Locals(lSlot).DataType)
+    If m_aInline(lSlot) <> 0 Then
+        pvGetLocalData = "(b + " & m_aInline(lSlot) & " + VB_HEAD(" & lDims & "))"
+    ElseIf lDims > 0 And Not m_bHasHandler Then
+        pvGetLocalData = "ad" & lSlot
+    End If
+End Function
+
 '--- the address of an array element
 Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As Long, ByVal lPos As Long)
     Dim lDims           As Long
@@ -1774,6 +1885,8 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     Dim lCount          As Long
     Dim sBase           As String
     Dim sName           As String
+    Dim eArray          As UcsDataTypeEnum
+    Dim sSize           As String
 
     m_bHasFailures = True
     If eOpcode = ucsOpcFixedRef Then
@@ -1783,6 +1896,21 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     End If
     lFirst = m_lDepth - lDims
     sBase = m_aStack(lFirst - 1).Text
+    eArray = m_aStack(lFirst - 1).ArrayType
+    sSize = "A_SIZE(v)"
+    If eOpcode = ucsOpcElementRef And eArray <> 0 Then
+        If uProgram.Types(eArray).DimCount = lDims Then
+            '--- the bounds are known
+            eOpcode = ucsOpcFixedRef
+            lOperand = eArray
+            sBase = m_aStack(lFirst - 1).ArrayData
+            If LenB(sBase) = 0 Then
+                sBase = "A_DATA(P(" & m_aStack(lFirst - 1).Text & "))"
+            End If
+        Else
+            sSize = GetTypeSize(uProgram.Types, uProgram.Types(eArray).ElementType)
+        End If
+    End If
     m_lDepth = lFirst - 1
     sName = pvPushTemp(ucsTypPtr)
     lCount = pvFindMemory(sBase)
@@ -1804,7 +1932,7 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
         For lIdx = 0 To lDims - 1
             pvAdd "x = (vb_u4)" & m_aStack(lFirst + lDims - 1 - lIdx).Text & " - (vb_u4)A_FIRST(v, " & lIdx & "); if (VB_OUTSIDE(x >= (vb_u4)A_COUNT(v, " & lIdx & "))) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = " & IIf(lIdx = 0, vbNullString, "n * A_COUNT(v, " & lIdx & ") + ") & "x;"
         Next
-        pvAdd sName & " = A_DATA(v) + (vb_ptr)((vb_uptr)n * A_SIZE(v)); }"
+        pvAdd sName & " = A_DATA(v) + (vb_ptr)((vb_uptr)n * " & sSize & "); }"
     End If
 End Sub
 
@@ -1926,6 +2054,11 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
         m_lDepth = lFirst
         pvPushTemp ePush
     Case ucsBltLBound, ucsBltUBound
+        If pvFindBound(uProgram, lFirst, eBuiltin = ucsBltUBound, sLine) Then
+            m_lDepth = lFirst
+            pvPush ucsTypLong, sLine
+            Exit Function
+        End If
         sName = pvGetResultTemp(ucsTypLong, lPops)
         m_bHasFailures = True
         pvAdd "{ vb_ptr v = P(" & m_aStack(lFirst).Text & "); vb_i4 n = " & m_aStack(lFirst + 1).Text & "; if (v == 0 || n < 1 || n > VT(v)) FAIL(" & lPos & ", VB_ERR_SUBSCRIPT) n = VT(v) - n; " & sName & " = A_FIRST(v, n)" & IIf(eBuiltin = ucsBltUBound, " + A_COUNT(v, n) - 1", vbNullString) & "; }"
@@ -1934,6 +2067,21 @@ Private Function pvGenerateBuiltin(uProgram As UcsProgram, ByVal eBuiltin As Ucs
     Case Else
         pvGenerateBuiltin = False
     End Select
+End Function
+
+'--- a bound of an array that never changes
+Private Function pvFindBound(uProgram As UcsProgram, ByVal lIndex As Long, ByVal bUpper As Boolean, sText As String) As Boolean
+    Dim eArray          As UcsDataTypeEnum
+    Dim sDimension      As String
+
+    eArray = m_aStack(lIndex).ArrayType
+    sDimension = m_aStack(lIndex + 1).Text
+    If eArray <> 0 And Len(sDimension) = 1 Then
+        If sDimension Like "[1-9]" And uProgram.Types(eArray).DimCount >= Val(sDimension) Then
+            sText = pvGetLong(uProgram.Types(eArray).Bounds(2 * (Val(sDimension) - 1) - bUpper))
+            pvFindBound = True
+        End If
+    End If
 End Function
 
 '--- the memory for a short text that is on the stack
@@ -1964,7 +2112,19 @@ Private Function pvGenerateOwned(uProgram As UcsProgram, ByVal eOpcode As UcsOpc
     Case ucsOpcPopLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGeneratePop(lPos, eType)
     Case ucsOpcLoadLocalLong And LNG_OPCODE_FAMILY
-        pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, IIf(pvIsValue(lOperand, eType), "l" & lOperand, pvGetLocal(lOperand)), IsValue:=pvIsValue(lOperand, eType))
+        If eType = ucsTypObj And Not m_aIsShared(lOperand) Then
+            pvPushTemp ucsTypObj
+            m_aStack(m_lDepth - 1).Text = pvGetLocalValue(lOperand)
+            m_aStack(m_lDepth - 1).Owner = ucsOwnBorrowed
+            pvGenerateOwned = True
+        ElseIf eType = ucsTypVar And Not m_aIsShared(lOperand) Then
+            pvPushTemp ucsTypVar
+            m_aStack(m_lDepth - 1).Text = pvGetLocal(lOperand)
+            m_aStack(m_lDepth - 1).Owner = ucsOwnBorrowed
+            pvGenerateOwned = True
+        Else
+            pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, IIf(pvIsValue(lOperand, eType), "l" & lOperand, pvGetLocal(lOperand)), IsValue:=pvIsValue(lOperand, eType))
+        End If
     Case ucsOpcLoadGlobalLong And LNG_OPCODE_FAMILY
         pvGenerateOwned = pvGenerateLoad(uProgram, lPos, eType, "G(" & m_aOffsets(lOperand) & ")")
     Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
@@ -2111,7 +2271,7 @@ Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As Uc
     If eFamily = (ucsOpcNegVar And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcNotVar And LNG_OPCODE_FAMILY) Then
         Exit Function
     End If
-    sPlaces = pvGetPlace(lLeft) & ", " & pvGetPlace(lLeft + 1)
+    sPlaces = pvGetStackValue(lLeft) & ", " & pvGetStackValue(lLeft + 1)
     sOperator = pvGetComparison(eFamily)
     If LenB(sOperator) <> 0 Then
         '--- mostly the result is needed for a jump only
@@ -2120,13 +2280,19 @@ Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As Uc
         pvCalculateVariants = True
         If uProgram.Procedures(m_lProcedure).Code(lTest) = ucsOpcTestVar And Not m_aTargets(lTest) Then
             pvOwnTexts lLeft
-            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) " & sName & " = -(" & sName & sOperator & "0); else {"
+            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
+            pvReleaseArguments lLeft
+            pvAdd sName & " = -(" & sName & sOperator & "0);"
+            pvAdd "} else {"
             pvExecute uProgram, lPos, Harmless:=True
             pvExecute uProgram, lTest, Harmless:=True
             pvAdd "}"
             m_lNext = lTest + 1
         Else
-            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) VAR_BOOL(" & pvGetPlace(lLeft) & ", -(" & sName & sOperator & "0)) else {"
+            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
+            pvReleaseArguments lLeft
+            pvAdd "VAR_BOOL(" & pvGetPlace(lLeft) & ", -(" & sName & sOperator & "0))"
+            pvAdd "} else {"
             pvExecute uProgram, lPos
             pvAdd "}"
         End If
@@ -2154,7 +2320,7 @@ Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As Uc
     Case Else
         Exit Function
     End Select
-    pvExecuteElse uProgram, lPos, "vb_" & sOperator & ", " & sPlaces & ")"
+    pvExecuteElse uProgram, lPos, "vb_" & sOperator & ", " & pvGetPlace(lLeft) & ", " & sPlaces & ")"
     pvCalculateVariants = True
 End Function
 
@@ -2173,8 +2339,12 @@ Private Function pvConvertOwned(uProgram As UcsProgram, ByVal lPos As Long, ByVa
         pvExecuteElse uProgram, lPos, "VT(" & sSlot & ") == " & GetVariantKind(ucsTypObj) & IIf(eTo = ucsTypObj, " && ((P(" & sSlot & ") = P(" & sSlot & " + 8)), 1)", vbNullString)
         Exit Function
     ElseIf eTo = ucsTypVar And pvIsNumber(eFrom) Then
-        pvAdd pvGetSlotAccess(eFrom) & "(" & sSlot & " + 8) = " & m_aStack(lPlace).Text & ";"
-        pvAdd "I4(" & sSlot & ") = " & GetVariantKind(eFrom) & ";"
+        If pvGetSlotAccess(eFrom) = "I4" Then
+            pvAdd "PUT_I4(" & sSlot & " + 8, " & m_aStack(lPlace).Text & ")"
+        Else
+            pvAdd pvGetSlotAccess(eFrom) & "(" & sSlot & " + 8) = " & m_aStack(lPlace).Text & ";"
+        End If
+        pvAdd "I8(" & sSlot & ") = " & GetVariantKind(eFrom) & ";"
     ElseIf eTo = ucsTypVar And (eSlot = ucsTypStr Or eSlot = ucsTypObj) And Not IsDirectType(uProgram.Types, eFrom) Then
         pvOwnText lPlace
         pvAdd "P(" & sSlot & " + 8) = P(" & sSlot & "); I4(" & sSlot & ") = " & GetVariantKind(eSlot) & ";"
@@ -2625,7 +2795,7 @@ Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCa
     pvOwnShared 0, m_lDepth - 1
     If bMethod Then
         m_bHasFailures = True
-        pvAdd "if (P(" & pvGetPlace(lFirst) & ") == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
+        pvAdd "if (" & pvGetStackValue(lFirst) & " == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
     End If
     If Not m_aInfo(lCallee).HasCode Then
         pvAddMissing uProgram.Procedures(lCallee).Name
@@ -2661,9 +2831,11 @@ End Sub
 Private Function pvGetStackValue(ByVal lIndex As Long) As String
     Select Case m_aStack(lIndex).DataType
     Case ucsTypVar
-        pvGetStackValue = pvGetPlace(lIndex)
+        pvGetStackValue = IIf(m_aStack(lIndex).Owner = ucsOwnBorrowed, m_aStack(lIndex).Text, pvGetPlace(lIndex))
     Case ucsTypStr
         pvGetStackValue = pvGetText(lIndex)
+    Case ucsTypObj
+        pvGetStackValue = IIf(m_aStack(lIndex).Owner = ucsOwnBorrowed, m_aStack(lIndex).Text, "P(" & pvGetPlace(lIndex) & ")")
     Case Else
         If pvIsNumber(m_aStack(lIndex).DataType) Then
             pvGetStackValue = m_aStack(lIndex).Text
@@ -2682,7 +2854,7 @@ Private Sub pvAddCallText(uProgram As UcsProgram, ByVal lPos As Long, sFunction 
 
     pvMarkPosition uProgram, lPos, IsLibrary:=bLibrary
     For lIdx = lFirst To m_lDepth - 1
-        If m_aStack(lIdx).DataType = ucsTypStr Then
+        If m_aStack(lIdx).DataType = ucsTypStr Or m_aStack(lIdx).DataType = ucsTypObj Or m_aStack(lIdx).DataType = ucsTypVar Then
             bOwned = bOwned Or m_aStack(lIdx).Owner <> ucsOwnBorrowed
         Else
             bOwned = bOwned Or Not pvIsNumber(m_aStack(lIdx).DataType)
@@ -2774,6 +2946,11 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
                 cLines.Add "    " & pvGetTypeText(pvGetSlotType(uProgram, lProcedure, lIdx)) & " l" & lIdx & " = 0;"
             End If
         Next
+        For lIdx = .ParamCount To .LocalCount - 1
+            If m_aInline(lIdx) = 0 And pvGetDimensions(uProgram, .Locals(lIdx).DataType) > 0 And Not .Locals(lIdx).IsByRef And Not m_bHasHandler Then
+                cLines.Add "    vb_ptr ad" & lIdx & ";"
+            End If
+        Next
         For Each vElem In m_cTemps
             cLines.Add "    " & vElem & ";"
         Next
@@ -2782,7 +2959,7 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
             If Not .IsLibrary Then
                 lFirst = m_lStart + pvFindDeepest(uProgram.Procedures(lProcedure), lProcedure)
             End If
-            cLines.Add "    if ((vb_uptr)&p < (vb_uptr)vb_limit) own_raise(" & lFirst & ", VB_ERR_STACK);"
+            cLines.Add "    VB_CHECK_STACK(" & lFirst & ")"
         End If
         For lIdx = 0 To .LocalCount - 1
             If m_aInMemory(lIdx) Then
@@ -2790,13 +2967,20 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
                 If lIdx < .ParamCount Then
                     pvAddParameter eType, "b + " & lIdx * m_lSlotSize, "l" & lIdx, m_aIsCopied(lIdx), cLines
                 ElseIf m_aInline(lIdx) <> 0 Then
-                    cLines.Add "    own_zero(b + " & m_aInline(lIdx) & ", " & GetTypeSize(uProgram.Types, .Locals(lIdx).DataType) & ");"
-                    cLines.Add "    P(b + " & lIdx * m_lSlotSize & ") = b + " & m_aInline(lIdx) & ";"
+                    cLines.Add "    own_zero(b + " & m_aInline(lIdx) & pvGetZeroSize(uProgram, .Locals(lIdx).DataType) & ");"
+                    If eType = ucsTypArr Then
+                        cLines.Add "    P(b + " & lIdx * m_lSlotSize & ") = own_place_array(" & .Locals(lIdx).DataType & ", b + " & m_aInline(lIdx) & ");"
+                    Else
+                        cLines.Add "    P(b + " & lIdx * m_lSlotSize & ") = b + " & m_aInline(lIdx) & ";"
+                    End If
                 Else
                     cLines.Add "    CLEAR(b + " & lIdx * m_lSlotSize & ")"
                     If Not .Locals(lIdx).IsByRef Then
                         If pvNeedsMemory(uProgram.Types, .Locals(lIdx).DataType) Then
                             cLines.Add "    P(b + " & lIdx * m_lSlotSize & ") = own_allocate(" & .Locals(lIdx).DataType & ");"
+                            If eType = ucsTypArr And Not m_bHasHandler Then
+                                cLines.Add "    ad" & lIdx & " = A_DATA(P(b + " & lIdx * m_lSlotSize & "));"
+                            End If
                         End If
                     End If
                 End If
@@ -2829,6 +3013,17 @@ Private Function pvFindDeepest(uProcedure As UcsProcedure, ByVal lProcedure As L
         End Select
         lPos = lPos + 2 + (GetOpcodeOperand(uProcedure.Code(lPos)) = ucsOpdNone)
     Loop
+End Function
+
+'--- the second argument for a UDT, or for the descriptor of an array and its elements
+Private Function pvGetZeroSize(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum) As String
+    Dim lDims           As Long
+
+    lDims = pvGetDimensions(uProgram, eType)
+    If lDims > 0 Then
+        pvGetZeroSize = " + VB_HEAD(" & lDims & ")"
+    End If
+    pvGetZeroSize = pvGetZeroSize & ", " & GetTypeSize(uProgram.Types, eType)
 End Function
 
 '--- a parameter in a slot. Without a copy the slot only shows where the value of the caller is
@@ -2926,7 +3121,11 @@ Private Sub pvAddRelease(uProgram As UcsProgram, uVariable As UcsVariable, ByVal
     ElseIf m_aInline(lSlot) = 0 Then
         cLines.Add "    " & pvGetRelease(uProgram, uVariable.DataType, "b + " & lSlot * m_lSlotSize)
     ElseIf IsOwnedType(uProgram.Types, uVariable.DataType) Then
-        cLines.Add "    own_clear(" & uVariable.DataType & ", b + " & m_aInline(lSlot) & ");"
+        If GetSlotType(uProgram.Types, uVariable.DataType) = ucsTypArr Then
+            cLines.Add "    own_release_array(P(b + " & lSlot * m_lSlotSize & "));"
+        Else
+            cLines.Add "    own_clear(" & uVariable.DataType & ", b + " & m_aInline(lSlot) & ");"
+        End If
     End If
 End Sub
 
@@ -2990,7 +3189,7 @@ Private Function pvGetStackState() As String
     Dim lIdx            As Long
 
     For lIdx = 0 To m_lDepth - 1
-        pvGetStackState = pvGetStackState & IIf(m_aStack(lIdx).DataType = ucsTypStr And m_aStack(lIdx).Owner = ucsOwnBorrowed, "-", Mid$("---------sov-a", m_aStack(lIdx).DataType + 1, 1))
+        pvGetStackState = pvGetStackState & IIf(m_aStack(lIdx).Owner = ucsOwnBorrowed, "-", Mid$("---------sov-a", m_aStack(lIdx).DataType + 1, 1))
     Next
 End Function
 
@@ -3273,9 +3472,13 @@ Private Sub pvReleaseArguments(ByVal lFirst As Long)
         Case ucsTypStr
             pvReleaseText lIdx
         Case ucsTypObj
-            pvAdd "RELEASE_OBJECT(" & pvGetPlace(lIdx) & ")"
+            If m_aStack(lIdx).Owner <> ucsOwnBorrowed Then
+                pvAdd "RELEASE_OBJECT(" & pvGetPlace(lIdx) & ")"
+            End If
         Case ucsTypVar
-            pvAdd "RELEASE_VAR(" & pvGetPlace(lIdx) & ")"
+            If m_aStack(lIdx).Owner <> ucsOwnBorrowed Then
+                pvAdd "RELEASE_VAR(" & pvGetPlace(lIdx) & ")"
+            End If
         Case ucsTypArr
             pvAdd "own_release(T_ARR, " & pvGetPlace(lIdx) & ");"
         End Select
@@ -3365,7 +3568,7 @@ Private Sub pvAddFixedArrays(uProgram As UcsProgram, cLines As Collection)
     For lIdx = 0 To uProgram.GlobalCount - 1
         If GetTypeKind(uProgram.Types, uProgram.Globals(lIdx).DataType) = ucsKndArray Then
             If pvNeedsMemory(uProgram.Types, uProgram.Globals(lIdx).DataType) Then
-                cLines.Add "    P(G(" & m_aOffsets(lIdx) & ")) = own_allocate(" & uProgram.Globals(lIdx).DataType & ");"
+                cLines.Add "    P(G(" & m_aOffsets(lIdx) & ")) = own_place_array(" & uProgram.Globals(lIdx).DataType & ", (vb_ptr)ga" & lIdx & ");"
             End If
         End If
     Next

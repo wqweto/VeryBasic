@@ -10,7 +10,7 @@ typedef int vb_i4;
 typedef unsigned int vb_u4;
 typedef float vb_r4;
 typedef double vb_r8;
-#if defined(_MSC_VER) || defined(__POCC__)
+#if defined(_MSC_VER) && !defined(__clang__) || defined(__POCC__)
 typedef __int64 vb_i8;
 typedef unsigned __int64 vb_u8;
 #define VB_CALL __stdcall
@@ -368,10 +368,11 @@ VB_NORETURN static void own_raise(vb_i4 position, vb_i4 e);
 
 /* the end of the stack of the process */
 static vb_ptr vb_limit;
+#define VB_CHECK_STACK(n) if ((vb_uptr)&p < (vb_uptr)vb_limit) own_raise(n, VB_ERR_STACK);
 
 #define VB_FINITE(x) ((x) - (x) == 0)
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && !defined(__clang__)
 __int64 __emul(int, int);
 #pragma intrinsic(__emul)
 #define VB_MUL(x, y) __emul(x, y)
@@ -456,12 +457,13 @@ VB_INLINE vb_i4 vb_round(vb_r8 x)
 /* values in slots. A number in a Variant has nothing to release */
 #define VT(a) (*(vb_u2 *)(a))
 #define VB_PLAIN(t) ((t) < 32 && (0x120CFF >> (t) & 1))
+/* MOVE reads the parts one by one, because a read of 16 bytes waits for the two writes that often come just before it */
 #ifdef _WIN64
 #define CLEAR(a) { I8(a) = 0; I8((a) + 8) = 0; I8((a) + 16) = 0; }
-#define MOVE(a, from) { I8(a) = I8(from); I8((a) + 8) = I8((from) + 8); I8((a) + 16) = I8((from) + 16); }
+#define MOVE(a, from) { vb_i8 vb_1 = *(volatile vb_i8 *)(from), vb_2 = *(volatile vb_i8 *)((from) + 8); I8((a) + 16) = I8((from) + 16); I8((a) + 8) = vb_2; I8(a) = vb_1; }
 #else
 #define CLEAR(a) { I4(a) = 0; I4((a) + 4) = 0; I4((a) + 8) = 0; }
-#define MOVE(a, from) { I8(a) = I8(from); I8((a) + 8) = I8((from) + 8); }
+#define MOVE(a, from) { vb_i8 vb_1 = *(volatile vb_i8 *)(from); I8((a) + 8) = I8((from) + 8); I8(a) = vb_1; }
 #endif
 #define RELEASE(type, a) { if (P(a) != 0) own_release(type, a); }
 /* an odd address is a lock and not an array, see LockArray in mdArrays */
@@ -612,11 +614,13 @@ VB_INLINE vb_i4 vb_load_var(vb_ptr a, vb_ptr from)
         return 1;
     }
     if (t != 8) return 0;
-    I4(a) = 8;
-    I4(a + 4) = 0;
+    I8(a) = 8;
     P(a + 8) = vb_copy(P(from + 8));
     return 1;
 }
+
+static void own_load_var(vb_ptr a, vb_ptr from);
+#define LOAD_VAR(a, from) if (!vb_load_var(a, from)) own_load_var(a, from);
 
 VB_INLINE vb_i4 vb_store_var(vb_ptr a, vb_ptr from)
 {
@@ -648,12 +652,15 @@ VB_INLINE vb_i4 vb_var_type(vb_ptr a, vb_i4 *r)
 #define VB_IS_WHOLE(t) ((t) == 2 || (t) == 3)
 #define VB_WHOLE(a) (VT(a) == 2 ? I2((a) + 8) : I4((a) + 8))
 #define VB_REAL(a) (VT(a) == 5 ? R8((a) + 8) : (vb_r8)VB_WHOLE(a))
-#define VAR_I2(a, x) { I4(a) = 2; I4((a) + 8) = x; }
-#define VAR_I4(a, x) { I4(a) = 3; I4((a) + 8) = x; }
-#define VAR_R8(a, x) { R8((a) + 8) = x; I4(a) = 5; }
-#define VAR_BOOL(a, x) { I4(a) = 11; I4((a) + 8) = x; }
+/* all 8 bytes are written, because MOVE reads them at once */
+#define PUT_I4(a, x) I8(a) = (vb_u4)(x);
+#define VAR_I2(a, x) { I8(a) = 2; PUT_I4((a) + 8, x) }
+#define VAR_I4(a, x) { I8(a) = 3; PUT_I4((a) + 8, x) }
+#define VAR_R8(a, x) { R8((a) + 8) = x; I8(a) = 5; }
+#define VAR_BOOL(a, x) { I8(a) = 11; PUT_I4((a) + 8, x) }
 
-VB_INLINE vb_i4 vb_calculate_var(vb_i4 op, vb_ptr a, vb_ptr b)
+/* r gets the result, it can be the place of a */
+VB_INLINE vb_i4 vb_calculate_var(vb_i4 op, vb_ptr r, vb_ptr a, vb_ptr b)
 {
     vb_u4 t = VT(a), u = VT(b);
     vb_r8 z, x, y;
@@ -663,7 +670,7 @@ VB_INLINE vb_i4 vb_calculate_var(vb_i4 op, vb_ptr a, vb_ptr b)
         vb_i8 s = op == '+' ? (vb_i8)v + w : op == '-' ? (vb_i8)v - w : VB_MUL(v, w);
         if (s == (vb_i4)s) {
             v = (vb_i4)s;
-            if (t == 2 && u == 2 && v == (vb_i2)v) VAR_I2(a, v) else VAR_I4(a, v)
+            if (t == 2 && u == 2 && v == (vb_i2)v) VAR_I2(r, v) else VAR_I4(r, v)
             return 1;
         }
     }
@@ -676,19 +683,19 @@ VB_INLINE vb_i4 vb_calculate_var(vb_i4 op, vb_ptr a, vb_ptr b)
         z = op == '+' ? x + y : op == '-' ? x - y : x * y;
     }
     if (!VB_FINITE(z)) return 0;
-    VAR_R8(a, z)
+    VAR_R8(r, z)
     return 1;
 }
 
 /* whole numbers and And, Or, Xor, \ and Mod */
-VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr a, vb_ptr b)
+VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr r, vb_ptr a, vb_ptr b)
 {
     vb_u4 t = VT(a), u = VT(b);
     vb_i4 x, y;
     if (t == 11 && u == 11 && op != '\\' && op != '%') {
         x = I2(a + 8);
         y = I2(b + 8);
-        VAR_BOOL(a, op == '&' ? x & y : op == '|' ? x | y : x ^ y)
+        VAR_BOOL(r, op == '&' ? x & y : op == '|' ? x | y : x ^ y)
         return 1;
     }
     if (!VB_IS_WHOLE(t) || !VB_IS_WHOLE(u)) return 0;
@@ -700,7 +707,7 @@ VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr a, vb_ptr b)
     } else {
         x = op == '&' ? x & y : op == '|' ? x | y : x ^ y;
     }
-    if (t == 2 && u == 2) VAR_I2(a, x) else VAR_I4(a, x)
+    if (t == 2 && u == 2) VAR_I2(r, x) else VAR_I4(r, x)
     return 1;
 }
 
@@ -710,8 +717,6 @@ VB_INLINE vb_i4 vb_compare_var(vb_ptr a, vb_ptr b, vb_i4 *r)
     vb_u4 t = VT(a), u = VT(b);
     if (t == 8 && u == 8) {
         *r = vb_compare(P(a + 8), P(b + 8));
-        RELEASE_TEXT(a + 8)
-        RELEASE_TEXT(b + 8)
         return 1;
     }
     if (VB_IS_WHOLE(t) && VB_IS_WHOLE(u)) {
@@ -954,6 +959,13 @@ static void own_release_array(vb_ptr v)
         A_FLAGS(v) |= 0x1000;
         return;
     }
+    if (A_FLAGS(v) & 2) {
+        vb_i4 t = own_element(v), i, n;
+        if (!own_is_owned(t)) return;
+        n = own_count(v);
+        for (i = 0; i < n; i++) own_clear(t, A_DATA(v) + i * A_SIZE(v));
+        return;
+    }
     if (A_FLAGS(v) & 1) {
         f_SafeArrayDestroyDescriptor(v);
         return;
@@ -1030,6 +1042,28 @@ static vb_ptr own_allocate(vb_i4 t)
     vb_ptr v = 0;
     if (KIND(t) != K_FIXED) return NEW(TYPE(t).size);
     if (own_new_array(TYPE(t).element, TYPE(t).list, TYPE(t).count, &v) == 0) A_FLAGS(v) |= 0x10;
+    return v;
+}
+
+/* an array with bounds in memory of the program, which is filled with zeros. The elements come after the descriptor */
+#define VB_HEAD(dims) (16 + ((8 + 2 * VB_WORD + 8 * (dims) + 15) & ~15))
+static vb_ptr own_place_array(vb_i4 t, vb_ptr memory)
+{
+    vb_i4 element = TYPE(t).element, s = own_slot(element), i, n = TYPE(t).count;
+    vb_ptr v = memory + 16;
+#ifdef VB_LEAKS
+    own_zero(memory, VB_HEAD(n) + own_size(t));
+#endif
+    I4(v - 4) = s == T_REC ? element : own_kind(element);
+    A_DIMS(v) = (vb_u2)n;
+    A_FLAGS(v) = (vb_u2)(0x12 | (s == T_REC ? 0 : 0x80) | (s == T_STR ? 0x100 : s == T_OBJ ? 0x400 : s == T_VAR ? 0x800 : 0));
+    A_SIZE(v) = own_size(element);
+    A_LOCKS(v) = 0;
+    A_DATA(v) = memory + VB_HEAD(n);
+    for (i = 0; i < n; i++) {
+        A_COUNT(v, n - 1 - i) = TYPE(t).list[2 * i + 1] - TYPE(t).list[2 * i] + 1;
+        A_FIRST(v, n - 1 - i) = TYPE(t).list[2 * i];
+    }
     return v;
 }
 

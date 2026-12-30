@@ -263,7 +263,7 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     aCompilers(2).Places = "|%SystemDrive%\msys64\mingw32\bin|%SystemDrive%\MinGW\bin|%ProgramFiles%\CodeBlocks\MinGW\bin|%ProgramFiles(x86)%\CodeBlocks\MinGW\bin|%SystemDrive%\msys64\ucrt64\bin|%SystemDrive%\msys64\mingw64\bin|%SystemDrive%\Strawberry\c\bin"
     aCompilers(3).Name = "clang"
     aCompilers(3).Files = "clang.exe"
-    aCompilers(3).Arguments = "--target=i686-w64-mingw32 -mstackrealign " & STR_GNU
+    aCompilers(3).Arguments = "--target=i686-pc-windows-msvc " & STR_GNU
     aCompilers(3).Places = "|%ProgramFiles%\LLVM\bin|%ProgramFiles(x86)%\LLVM\bin|%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\Llvm\bin|%SystemDrive%\msys64\clang64\bin"
     aCompilers(4).Name = "pelles"
     aCompilers(4).Files = "pocc.exe"

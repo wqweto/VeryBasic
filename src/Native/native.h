@@ -9,7 +9,7 @@ typedef int vb_i4;
 typedef unsigned int vb_u4;
 typedef float vb_r4;
 typedef double vb_r8;
-#if defined(_MSC_VER) || defined(__POCC__)
+#if defined(_MSC_VER) && !defined(__clang__) || defined(__POCC__)
 typedef __int64 vb_i8;
 typedef unsigned __int64 vb_u8;
 #define VB_CALL __stdcall
@@ -162,7 +162,7 @@ static VB_ALIGN vb_i4 vb_x[VB_SLOT / 2];
 #define VB_FINITE(x) ((x) - (x) == 0)
 #define VB_PENDING() (*vm.pending > *vm.floor)
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && !defined(__clang__)
 __int64 __emul(int, int);
 #pragma intrinsic(__emul)
 #define VB_MUL(x, y) __emul(x, y)
