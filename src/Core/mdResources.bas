@@ -107,6 +107,25 @@ Public Function AddResourceFile(sFile As String) As Boolean
     End If
 End Function
 
+'--- those of the projects that the program imports, after its own
+Public Sub AddProjectResources(sFiles As String)
+    Dim aFiles()        As String
+    Dim lFile           As Long
+    Dim aItems()        As UcsResource
+    Dim lCount          As Long
+    Dim sSame           As String
+    Dim lIdx            As Long
+
+    aFiles = Split(sFiles, STR_FILE_SEPARATOR)
+    For lFile = 1 To UBound(aFiles)
+        If ReadProjectResources(aFiles(lFile), m_aItems, m_lItems, aItems, lCount, sSame) Then
+            For lIdx = 1 To lCount
+                pvInsertItem aItems(lIdx)
+            Next
+        End If
+    Next
+End Sub
+
 '--- a resource with all of its fields. False if the same one is there already
 Public Function AddResourceItem(uItem As UcsResource) As Boolean
     AddResourceItem = pvInsertItem(uItem)

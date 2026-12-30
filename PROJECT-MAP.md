@@ -18,6 +18,7 @@
 - `Import Project`: what files see of other projects - `mdSymbols.PrepareViews`, `GetUnitView`, `GetUnitRank`; classes with global names - `AddGlobalClass`, `mdBinder.pvWrapAppObject`; `Main` of projects - `cCompiler.pvCallProjectMains`; tests - `test/lang/projects*`
 - reports of ActiveReports - `src/Cli/mdReportImport.bas`, `mdFormImport.pvImportReport`; an object that is a part of one of the program - `ActiveXDesigner` in `src/Std/ActiveX.veb`, `mdObjects.pvQueryWhole`, `mdSymbols.IsPartType`
 - classes of projects for `CreateObject` - `mdSymbols.GetProgId`, `mdLibrary.pvFindClass`, `own_find_class` in `src/Native/program.h`
+- resources of several projects - `mdResourceFile.ReadProjectResources`, `cCompiler.pvCheckResourceFile`; test - `test/lang/projects-resources.veb`
 - memory as arrays, up to 4 GB - `mdRuntime.pvMapArray`; `App.LargeAddressAware` - `mdLinker.SetLargeAddressAware`; test - `test/lang/large-addresses.veb`
 - `veb import` for VB6 projects - `src/Cli/mdProjectImport.bas`, `ImportProject`; groups - `pvReadGroup`, `pvImportUsed`; forms, user controls and `.frx` files - `src/Cli/mdFormImport.bas`, `ImportDesigner`; projects for its tests - `test/import`, `test\check-import.ps1`, with `-Vb6` compared with VB6
 - error numbers and texts - `src/Core/mdErrors.bas`

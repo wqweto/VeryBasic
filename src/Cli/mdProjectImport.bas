@@ -48,7 +48,6 @@ Private Const STR_REASON_FORM           As String = "only forms, user controls a
 Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
 Private Const STR_REASON_PROJECT        As String = "the project cannot be read"
 Private Const STR_REASON_UNUSED         As String = "the program does not use this project"
-Private Const STR_REASON_RESOURCES      As String = "a program has only one resource file"
 Private Const STR_REASON_READ           As String = "the file cannot be read"
 Private Const STR_REASON_RESOURCE       As String = "it is not a 32-bit resource file"
 '--- errors
@@ -204,9 +203,9 @@ Private Function pvImportMember(uProject As UcsProjectType, ByVal lMember As Lon
                 Exit Function
             End If
         Loop
-        If Not pvImportResources(uProject) Then
-            Exit Function
-        End If
+    End If
+    If Not pvImportResources(uProject) Then
+        Exit Function
     End If
     pvImportMember = pvWriteFile(uProject, uProject.StartFile, pvGetStartText(uProject))
     m_aMembers(lMember).State = ucsMemReady
@@ -232,14 +231,12 @@ Private Function pvImportUsed(uProject As UcsProjectType) As Boolean
                 uOther.IsImported = True
                 uOther.StartFile = m_aMembers(lMember).Name
                 uOther.Folder = sRoot & "\" & m_aMembers(lMember).Name
-                uOther.ResourceFile = uProject.ResourceFile
                 Set uOther.Notes = uProject.Notes
                 Set uOther.Files = uProject.Files
                 Set uOther.Texts = uProject.Texts
                 If Not pvImportMember(uOther, lMember) Then
                     Exit Function
                 End If
-                uProject.ResourceFile = uOther.ResourceFile
             End If
         End If
     Next
@@ -478,11 +475,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
             pvAddControls uProject, sId, sText, FindPair(STR_CONTROL_FILES, Mid$(sText, InStrRev(sText, "\") + 1))
         End If
     Case "resfile32"
-        If LenB(uProject.ResourceFile) <> 0 Then
-            pvAddNote uProject, sText, STR_REASON_RESOURCES
-        Else
-            uProject.ResourceFile = CombinePath(uProject.File, sText)
-        End If
+        uProject.ResourceFile = CombinePath(uProject.File, sText)
     Case "reference"
         pvReadReference uProject, sText
     Case "startup"
@@ -602,9 +595,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "FileDescription", pvGetSetting(uProject, "versionfiledescription")
     pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
-    If Not uProject.IsImported Then
-        pvAddAttribute sText, "ResFile", uProject.ResourceFile
-    End If
+    pvAddAttribute sText, "ResFile", uProject.ResourceFile
     If uProject.IsLibrary Then
         pvAddAttribute sText, "Type", "DLL"
         If pvGetSetting(uProject, "threadingmodel") = "0" Then

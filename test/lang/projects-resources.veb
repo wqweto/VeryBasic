@@ -1,0 +1,29 @@
+' Each project has a resource file, with some of the same numbers
+Option Explicit
+Attribute App.ResFile = "projects\main-res.res"
+Import "std\Forms.veb"
+Import Project "projects\paint.veb"
+
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function DrawIconEx Lib "user32" (ByVal hDC As LongPtr, ByVal xLeft As Long, ByVal yTop As Long, ByVal hIcon As LongPtr, ByVal cxWidth As Long, ByVal cyWidth As Long, ByVal istepIfAniCur As Long, ByVal hbrFlickerFreeDraw As LongPtr, ByVal diFlags As Long) As Long
+Private Declare Function GetPixel Lib "gdi32" (ByVal hDC As LongPtr, ByVal x As Long, ByVal y As Long) As Long
+
+Private Function GetColor(oPicture As StdPicture) As String
+    Dim hDC As LongPtr
+
+    hDC = CreateCompatibleDC(GetDC(0))
+    Call SelectObject(hDC, CreateCompatibleBitmap(GetDC(0), 16, 16))
+    Call DrawIconEx(hDC, 0, 0, oPicture.Handle, 16, 16, 0, 0, 3)
+    GetColor = Hex$(GetPixel(hDC, 8, 8))
+End Function
+
+Sub Main()
+    Dim oPaint As New cPaint
+
+    Console.WriteLine LoadResString(100) & ", " & LoadResString(101) & ", " & StrConv(LoadResData(7, "TEXT"), vbUnicode)
+    Console.WriteLine oPaint.Describe()
+    Console.WriteLine GetColor(LoadResPicture(5, vbResIcon)) & " " & GetColor(oPaint.GetIcon())
+End Sub

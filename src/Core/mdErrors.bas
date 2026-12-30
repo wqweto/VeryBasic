@@ -149,6 +149,7 @@ Public Enum UcsErrorEnum
     ucsWrnResource = 2007
     ucsWrnReadOnly = 2008
     ucsWrnNoDefault = 2009
+    ucsWrnSameResource = 2010
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -316,6 +317,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "A LongPtr has 64 bits in an x64 program, too many for %1"
     Case ucsWrnReadOnly
         GetErrorText = "'%1' cannot be assigned, this will be error 438 when the program runs"
+    Case ucsWrnSameResource
+        GetErrorText = "Other resources come before some of this file, which have the same type and number: %1"
     Case ucsWrnNoDefault
         GetErrorText = "An object of class '%1' has no value, this will be an error when the program runs. Objects are assigned with Set"
     Case ucsWrnResource

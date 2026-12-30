@@ -102,6 +102,10 @@ Private Const LNG_ENTRY_SIZE            As Long = 32
 Private Const LNG_NUMBER_MARK           As Long = &HFFFF&
 Private Const LNG_AFTER_NAMES           As Long = 16
 Private Const LNG_LANGUAGE_PLACE        As Long = 6
+Public Const STR_FILE_SEPARATOR         As String = "|"
+'--- groups of icons and cursors
+Private Const LNG_GROUP_FIRST           As Long = 18
+Private Const LNG_GROUP_ENTRY           As Long = 14
 '--- languages
 Private Const LNG_ENGLISH               As Long = 9
 Private Const LNG_ENGLISH_US            As Long = 1033
@@ -381,6 +385,7 @@ End Sub
 
 '--- finds the same resource as Windows does in a built file. With a name the number is not used
 Private Function pvFindData(ByVal lKind As Long, sKind As String, ByVal lId As Long, sId As String, lpData As LongPtr, lSize As Long) As Boolean
+    Dim sSame           As String
     Dim lIdx            As Long
     Dim lRank           As Long
     Dim lBest           As Long
@@ -388,7 +393,7 @@ Private Function pvFindData(ByVal lKind As Long, sKind As String, ByVal lId As L
     lpData = 0
     If Not m_bRead And LenB(m_sFile) <> 0 Then
         m_bRead = True
-        ReadResourceFile m_sFile, m_aItems, m_lItems
+        ReadResourceFiles m_sFile, m_aItems, m_lItems, sSame
     End If
     For lIdx = 1 To m_lItems
         If pvIsSame(lKind, sKind, m_aItems(lIdx).Kind, m_aItems(lIdx).KindName) Then
@@ -437,6 +442,167 @@ Private Function pvGetRank(ByVal lLanguage As Long) As Long
 End Function
 
 '--- file
+
+'--- the file of the program, which can be empty, and those of its projects. sSame has the resources of the last file that are
+'--- left out because others have their numbers
+Public Sub ReadResourceFiles(sFiles As String, aItems() As UcsResource, lCount As Long, sSame As String)
+    Dim aFiles()        As String
+    Dim lIdx            As Long
+    Dim aOthers()       As UcsResource
+    Dim lOthers         As Long
+    Dim lItem           As Long
+
+    aFiles = Split(sFiles, STR_FILE_SEPARATOR)
+    If Not ReadResourceFile(aFiles(0), aItems, lCount) Then
+        lCount = 0
+        ReDim aItems(1 To 16) As UcsResource
+    End If
+    For lIdx = 1 To UBound(aFiles)
+        If ReadProjectResources(aFiles(lIdx), aItems, lCount, aOthers, lOthers, sSame) Then
+            For lItem = 1 To lOthers
+                lCount = lCount + 1
+                If lCount > UBound(aItems) Then
+                    ReDim Preserve aItems(1 To 2 * lCount) As UcsResource
+                End If
+                aItems(lCount) = aOthers(lItem)
+            Next
+        End If
+    Next
+End Sub
+
+'--- what a file adds to the resources that are there already. The pictures of icons and cursors get other numbers, which only
+'--- their groups know
+Public Function ReadProjectResources(sFile As String, aBase() As UcsResource, ByVal lBase As Long, aItems() As UcsResource, lCount As Long, sSame As String) As Boolean
+    Dim lIdx            As Long
+    Dim lKept           As Long
+
+    sSame = vbNullString
+    If Not ReadResourceFile(sFile, aItems, lCount) Then
+        Exit Function
+    End If
+    pvMovePictures RT_ICON, RT_GROUP_ICON, aBase, lBase, aItems, lCount
+    pvMovePictures RT_CURSOR, RT_GROUP_CURSOR, aBase, lBase, aItems, lCount
+    For lIdx = 1 To lCount
+        If aItems(lIdx).Kind = RT_VERSION Or aItems(lIdx).Kind = RT_MANIFEST Then
+            '--- of the DLL that the project would be
+        ElseIf pvHasItem(aBase, lBase, aItems(lIdx), sSame) Then
+            '--- it is there, or its strings are in the other block now
+        Else
+            lKept = lKept + 1
+            If lKept < lIdx Then
+                aItems(lKept) = aItems(lIdx)
+            End If
+        End If
+    Next
+    lCount = lKept
+    ReadProjectResources = True
+End Function
+
+Private Function pvGetItemText(ByVal lNumber As Long, sName As String) As String
+    pvGetItemText = IIf(LenB(sName) <> 0, sName, CStr(lNumber))
+End Function
+
+'--- True if it is not needed any more. sSame gets its name when the other one is different
+Private Function pvHasItem(aBase() As UcsResource, ByVal lBase As Long, uItem As UcsResource, sSame As String) As Boolean
+    Dim lIdx            As Long
+    Dim sNames          As String
+
+    For lIdx = 1 To lBase
+        If aBase(lIdx).Kind = uItem.Kind And aBase(lIdx).Id = uItem.Id Then
+            If aBase(lIdx).KindName = uItem.KindName And aBase(lIdx).IdName = uItem.IdName Then
+                pvHasItem = True
+                If uItem.Kind = RT_STRING And LenB(uItem.KindName) = 0 Then
+                    sNames = pvMergeStrings(aBase(lIdx), uItem)
+                ElseIf Not pvIsSameData(aBase(lIdx), uItem) Then
+                    sNames = pvGetItemText(uItem.Kind, uItem.KindName) & " " & pvGetItemText(uItem.Id, uItem.IdName)
+                End If
+            End If
+        End If
+    Next
+    If LenB(sNames) <> 0 Then
+        sSame = sSame & IIf(LenB(sSame) <> 0, ", ", vbNullString) & sNames
+    End If
+End Function
+
+Private Function pvIsSameData(uLeft As UcsResource, uRight As UcsResource) As Boolean
+    If uLeft.Size = uRight.Size Then
+        pvIsSameData = True
+        If uLeft.Size > 0 Then
+            pvIsSameData = (InStrB(1, uLeft.Data, uRight.Data, vbBinaryCompare) = 1)
+        End If
+    End If
+End Function
+
+'--- 16 strings are one resource. Those that the first one does not have are added to it, the numbers of others are returned
+Private Function pvMergeStrings(uBase As UcsResource, uItem As UcsResource) As String
+    Dim aBase()         As String
+    Dim aItem()         As String
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    aBase = pvSplitStrings(uBase)
+    aItem = pvSplitStrings(uItem)
+    For lIdx = 0 To LNG_STRINGS - 1
+        If LenB(aBase(lIdx)) = 0 Then
+            aBase(lIdx) = aItem(lIdx)
+        ElseIf LenB(aItem(lIdx)) <> 0 And aItem(lIdx) <> aBase(lIdx) Then
+            pvMergeStrings = pvMergeStrings & IIf(LenB(pvMergeStrings) <> 0, ", ", vbNullString) & "string " & (uItem.Id - 1) * LNG_STRINGS + lIdx
+        End If
+        sText = sText & ChrW$(Len(aBase(lIdx))) & aBase(lIdx)
+    Next
+    uBase.Data = sText
+    uBase.Size = LenB(sText)
+End Function
+
+Private Function pvSplitStrings(uItem As UcsResource) As String()
+    Dim aTexts(0 To LNG_STRINGS - 1) As String
+    Dim lIdx            As Long
+    Dim lPlace          As Long
+    Dim lSize           As Long
+
+    For lIdx = 0 To LNG_STRINGS - 1
+        If lPlace + 2 > uItem.Size Then
+            Exit For
+        End If
+        lSize = pvGetWord(uItem.Data, lPlace)
+        lPlace = lPlace + 2
+        If lSize > 0 And lPlace + 2 * lSize <= uItem.Size Then
+            aTexts(lIdx) = String$(lSize, 0)
+            Call CopyMemory(StrPtr(aTexts(lIdx)), VarPtr(uItem.Data(lPlace)), 2 * lSize)
+        End If
+        lPlace = lPlace + 2 * lSize
+    Next
+    pvSplitStrings = aTexts
+End Function
+
+'--- by the highest number that is used, in the pictures and in the entries of the groups
+Private Sub pvMovePictures(ByVal lKind As Long, ByVal lGroup As Long, aBase() As UcsResource, ByVal lBase As Long, aItems() As UcsResource, ByVal lCount As Long)
+    Dim lIdx            As Long
+    Dim lLast           As Long
+    Dim lPlace          As Long
+    Dim lId             As Long
+
+    For lIdx = 1 To lBase
+        If aBase(lIdx).Kind = lKind And LenB(aBase(lIdx).KindName) = 0 And aBase(lIdx).Id > lLast Then
+            lLast = aBase(lIdx).Id
+        End If
+    Next
+    If lLast = 0 Then
+        Exit Sub
+    End If
+    For lIdx = 1 To lCount
+        If LenB(aItems(lIdx).KindName) <> 0 Then
+            '--- a type of the program
+        ElseIf aItems(lIdx).Kind = lKind Then
+            aItems(lIdx).Id = aItems(lIdx).Id + lLast
+        ElseIf aItems(lIdx).Kind = lGroup Then
+            For lPlace = LNG_GROUP_FIRST To aItems(lIdx).Size - 2 Step LNG_GROUP_ENTRY
+                lId = pvGetWord(aItems(lIdx).Data, lPlace) + lLast
+                Call CopyMemory(VarPtr(aItems(lIdx).Data(lPlace)), VarPtr(lId), 2)
+            Next
+        End If
+    Next
+End Sub
 
 '--- False if it is not a 32-bit resource file. The items have numbers from 1
 Public Function ReadResourceFile(sFile As String, aItems() As UcsResource, lCount As Long) As Boolean

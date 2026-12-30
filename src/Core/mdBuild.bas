@@ -98,6 +98,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     Dim sStub           As String
     Dim sOutput         As String
     Dim baStub()        As Byte
+    Dim sFile           As String
     Dim sLibrary        As String
     Dim lMethods        As Long
     Dim uMessage        As UcsMessage
@@ -124,8 +125,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     End If
     InitResources
-    If LenB(uPackage.Program.ResourceFile) <> 0 Then
-        If Not AddResourceFile(uPackage.Program.ResourceFile) Then
+    sFile = Split(uPackage.Program.ResourceFile & STR_FILE_SEPARATOR, STR_FILE_SEPARATOR)(0)
+    If LenB(sFile) <> 0 Then
+        If Not AddResourceFile(sFile) Then
             sText = Replace(STR_ERR_RESOURCES, "%1", oCompiler.frGetSetting("ResFile"))
             Exit Function
         End If
@@ -149,6 +151,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
+    AddProjectResources uPackage.Program.ResourceFile
     AddVersionInfo oCompiler.frGetSetting("Version"), uOptions.IsLibrary, pvGetVersionTexts(oCompiler, sOutput)
     uPackage.Title = oCompiler.frGetSetting("Title")
     If LenB(uPackage.Title) = 0 Then

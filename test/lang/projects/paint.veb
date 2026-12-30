@@ -1,0 +1,12 @@
+Option Explicit
+Attribute App.ResFile = "paint-res.res"
+
+Public Class cPaint
+    Public Function Describe() As String
+        Describe = LoadResString(102) & ", " & LoadResString(500) & ", " & LoadResString(101) & ", " & StrConv(LoadResData(8, "TEXT"), vbUnicode)
+    End Function
+
+    Public Function GetIcon() As StdPicture
+        Set GetIcon = LoadResPicture(6, vbResIcon)
+    End Function
+End Class

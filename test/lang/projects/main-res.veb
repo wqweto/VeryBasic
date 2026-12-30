@@ -1,0 +1,4 @@
+Attribute Res.Icon(5) = "red.ico"
+Attribute Res.String(100) = "main 100"
+Attribute Res.String(101) = "main 101"
+Attribute Res.Data(7, "TEXT") = "main-res.txt"

@@ -1,0 +1,6 @@
+Attribute Res.Icon(6) = "blue.ico"
+Attribute Res.String(101) = "paint 101"
+Attribute Res.String(102) = "paint 102"
+Attribute Res.String(500) = "paint 500"
+Attribute Res.Data(7, "TEXT") = "paint-res.txt"
+Attribute Res.Data(8, "TEXT") = "paint-res.txt"

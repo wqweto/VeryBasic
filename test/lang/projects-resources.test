@@ -1,0 +1,8 @@
+args: run projects-resources.veb
+vb6: no
+--- output
+main 100, main 101, of the program
+
+paint 102, paint 500, main 101, of the project
+
+FF FF0000

@@ -1366,22 +1366,41 @@ Private Sub pvCheckAttributes(ByVal lFirst As Long)
     Next
 End Sub
 
-'--- the program gets the full path, the file is read when it is used
+'--- the program gets the full path, the file is read when it is used. Those of other projects follow it
 Private Sub pvCheckResourceFile(ByVal lNode As Long)
+    Dim lUnit           As Long
     Dim sFile           As String
+    Dim sPath           As String
     Dim baFile()        As Byte
     Dim aItems()        As UcsResource
     Dim lCount          As Long
+    Dim sSame           As String
 
-    sFile = frGetSetting("ResFile")
+    For lUnit = 1 To g_lUnits
+        If lNode <= g_aUnits(lUnit).LastNode Then
+            Exit For
+        End If
+    Next
+    If lUnit > g_lUnits Then
+        Exit Sub
+    ElseIf lUnit > 1 And Not g_aUnits(lUnit).IsProject Then
+        Exit Sub
+    End If
+    sFile = CStr(g_uTree.Nodes(g_uTree.Nodes(lNode).LastChild).Value)
     If LenB(sFile) = 0 Then
         Exit Sub
     End If
-    g_uOutput.ResourceFile = GetFullPath(CombinePath(g_aUnits(1).FileName, sFile))
-    If Not ReadBinaryFile(g_uOutput.ResourceFile, baFile) Then
+    sPath = GetFullPath(CombinePath(g_aUnits(lUnit).FileName, sFile))
+    g_uOutput.ResourceFile = IIf(lUnit > 1, g_uOutput.ResourceFile & STR_FILE_SEPARATOR, vbNullString) & sPath
+    If Not ReadBinaryFile(sPath, baFile) Then
         ReportError ucsErrCannotRead, lNode, Param:=sFile
-    ElseIf Not ReadResourceFile(g_uOutput.ResourceFile, aItems, lCount) Then
+    ElseIf Not ReadResourceFile(sPath, aItems, lCount) Then
         ReportError ucsErrNoResourceFile, lNode, Param:=sFile
+    ElseIf lUnit > 1 Then
+        ReadResourceFiles g_uOutput.ResourceFile, aItems, lCount, sSame
+        If LenB(sSame) <> 0 Then
+            ReportWarning ucsWrnSameResource, lNode, Param:=sSame
+        End If
     End If
 End Sub
 

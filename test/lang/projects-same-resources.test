@@ -1,0 +1,4 @@
+args: check projects-resources.veb
+vb6: no
+--- error
+projects\paint.veb(2,1): warning 2010: Other resources come before some of this file, which have the same type and number: TEXT 7, string 101
