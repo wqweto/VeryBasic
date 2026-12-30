@@ -353,6 +353,9 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 '--- a program without a VM, until this is what --native does
                 uOptions.IsDirect = True
                 uOptions.IsNative = True
+            Case "--leaks"
+                '--- for test\check-leaks.ps1, the program runs many times and looks for memory that is left
+                uOptions.IsLeakTest = True
             Case "--memory"
                 '--- how veb.exe is made for x64, the arrays of g_uMem take addresses as indexes
                 uOptions.HasMemory = True

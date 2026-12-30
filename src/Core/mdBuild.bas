@@ -24,6 +24,7 @@ Public Type UcsBuildOptions
     IsUnchecked         As Boolean
     IsRuntime           As Boolean
     IsDirect            As Boolean
+    IsLeakTest          As Boolean
     HasMemory           As Boolean
     IsUncompressed      As Boolean
     IsX64               As Boolean
@@ -234,8 +235,12 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
-    ShareNativeClasses uPackage
-    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsDirect:=uOptions.IsDirect, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings)
+    If uOptions.IsDirect Then
+        ShareNativeClasses uPackage
+        GenerateProgramCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
+    Else
+        GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory
+    End If
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)

@@ -1,5 +1,5 @@
 /* What a program without a VM needs for its classes: objects that are COM objects for everyone else, calls by name and
-   events. native.h and own.h come before it, the tables with the names after it */
+   events. runtime.h comes before it, the tables with the names after it */
 
 #define VB_ERR_INTERFACE 430
 #define VB_ERR_NO_NAMED 446
@@ -38,9 +38,11 @@ typedef struct {
     const vb_value *value;
 } vb_param;
 
-/* the entry takes its arguments from slots and leaves the result there */
+/* the entry takes its arguments from slots, which stay with the caller, and gives the result to a slot. The code is the
+   procedure itself */
 typedef struct {
-    vb_i4 (VB_ENTRY *entry)(vb_ptr b);
+    void (VB_ENTRY *entry)(vb_ptr b, vb_ptr r);
+    vb_ptr code;
     vb_i4 count;
     vb_i4 result;
     const vb_param *params;
@@ -313,15 +315,22 @@ static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
 static void own_end_program(vb_i4 e);
 static void own_error_text(vb_ptr variable);
 
-/* calls. The arguments are in the slots from b on, where the procedure takes them away and leaves its result */
-static vb_i4 own_run(const vb_procedure *q, vb_ptr b)
+#define MAX_ARGUMENTS 60
+/* an array of slots */
+#define SLOTS(name, n) vb_ptr name[(n) * VB_SLOT / VB_WORD]
+
+/* calls a procedure that has no way to give an error to its caller */
+static vb_i4 own_run(const vb_procedure *q, vb_ptr b, vb_ptr r)
 {
-    vb_ptr top = vb_top;
-    vb_i4 e;
-    vb_top = b;
-    e = q->entry(b);
-    vb_top = top;
-    return e;
+    vb_handler c;
+    VB_CATCH(c)
+    if (own_enter(c.registers)) {
+        VB_LEAVE(c)
+        return c.error;
+    }
+    q->entry(b, r);
+    VB_LEAVE(c)
+    return 0;
 }
 
 static vb_i4 own_has_memory(vb_i4 t)
@@ -335,7 +344,7 @@ static void *vb_object_table[7];
 static void own_release_field(vb_i4 t, vb_ptr a)
 {
     if (KIND(t) == K_RECORD || KIND(t) == K_TEXT) own_clear(t, a);
-    else if (own_is_owned(t)) OWN_RELEASE(t, a);
+    else if (own_is_owned(t) || own_slot(t) == T_ARR) own_release(t, a);
 }
 
 /* an error with a text of its own */
@@ -345,7 +354,7 @@ static vb_i4 own_fail_text(vb_i4 e, const char *text)
     while (text[n] != 0) n++;
     own_clear_error();
     vb_err.number = e;
-    vb_err.description = vm.new_text(0, n * 2);
+    vb_err.description = f_SysAllocStringByteLen(0, n * 2);
     for (i = 0; i < n; i++) VT(vb_err.description + i * 2) = (vb_u2)text[i];
     vb_err.raised = 1;
     return e;
@@ -410,11 +419,8 @@ static void own_destroy(vb_ptr o)
     if (!(O_ENDED(o) & O_ENDING)) {
         O_ENDED(o) |= O_ENDING;
         if (c->end != 0) {
-            vb_ptr b = vb_top;
-            O_REFERENCES(o) = 2;
-            P(b) = o;
-            i = own_run(c->end, b);
-            vb_top = b;
+            O_REFERENCES(o) = 1;
+            i = own_run(c->end, (vb_ptr)&o, 0);
             /* as in VB6 nobody can handle it */
             if (i != 0) own_end_program(i);
             if (--O_REFERENCES(o) != 0) return;
@@ -431,14 +437,14 @@ static void own_destroy(vb_ptr o)
     FREE(o);
 }
 
-static void VB_CALL own_add_reference(vb_ptr o)
+static void own_add_reference(vb_ptr o)
 {
     if (o == 0) return;
     if (own_is_own(o)) O_REFERENCES(o)++;
     else (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[1](o);
 }
 
-static void VB_CALL own_release_reference(vb_ptr o)
+static void own_release_reference(vb_ptr o)
 {
     if (o == 0) return;
     if (!own_is_own(o)) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[2](o);
@@ -644,10 +650,14 @@ static vb_i4 x_type_of(vb_ptr a, vb_i4 t)
     return o == 0 ? VB_ERR_NOTHING : 0;
 }
 
+/* an error in Class_Initialize releases the new object, so its Class_Terminate runs too */
+static const vb_i4 own_new_values[] = {T_OBJ, 0, -1};
+static const vb_plan own_new_plan = {sizeof(vb_frame), 0, own_new_values, 0, 0};
+
 static vb_i4 own_create(vb_i4 t, vb_ptr *r)
 {
     const vb_class *c = CLASS(t);
-    vb_ptr o, b = vb_top;
+    vb_ptr o;
     vb_i4 i, h;
     *r = 0;
     if (c->kind == C_EXTERNAL) {
@@ -664,15 +674,14 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
         if (own_has_memory(c->fields[i - 1].type)) P(FIELD(o, c, i)) = own_allocate(c->fields[i - 1].type);
     }
     if (c->start != 0) {
-        O_REFERENCES(o)++;
-        P(b) = o;
-        h = own_run(c->start, b);
-        vb_top = b;
-        if (h != 0) {
-            /* Class_Terminate runs also for an object whose Class_Initialize has failed */
-            own_release_reference(o);
-            return h;
-        }
+        struct { vb_frame f; vb_ptr o; } x;
+        x.f.previous = vb_frames;
+        x.f.plan = &own_new_plan;
+        x.f.position = 0;
+        x.o = o;
+        vb_frames = &x.f;
+        c->start->entry((vb_ptr)&x.o, 0);
+        vb_frames = x.f.previous;
     }
     *r = o;
     return 0;
@@ -695,13 +704,14 @@ static vb_i4 x_ensure(vb_ptr a, vb_i4 t)
     return 0;
 }
 
-/* a method of a class that others implement. The arguments are from b on, the first one is the object */
-static vb_i4 x_virtual(vb_ptr b, vb_i4 number)
+/* the code of a method of a class that others implement */
+static vb_i4 own_find_code(vb_ptr o, vb_i4 number, vb_ptr *code)
 {
     const vb_procedure *q;
-    if (P(b) == 0) return VB_ERR_NOTHING;
-    if (!own_is_own(P(b)) || (q = own_find_virtual(CLASS(O_TYPE(P(b))), number)) == 0) return VB_ERR_MEMBER;
-    return own_run(q, b);
+    if (o == 0) return VB_ERR_NOTHING;
+    if (!own_is_own(o) || (q = own_find_virtual(CLASS(O_TYPE(o)), number)) == 0) return VB_ERR_MEMBER;
+    *code = q->code;
+    return 0;
 }
 
 /* arguments of calls by name */
@@ -814,15 +824,16 @@ static vb_i4 own_push_argument(const vb_param *q, vb_ptr holder, vb_ptr a)
     return 0;
 }
 
-#define MAX_ARGUMENTS 60
-
 /* calls a procedure with the Variants in the n slots after args. A property gets its value as the last one. The result is
    a Variant */
 static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_call_name *call, vb_ptr args, vb_i4 n, vb_ptr index, vb_ptr r)
 {
     vb_i4 shift = self != 0, first = shift + (index != 0), params = q->count - first, rest = 0, values = 0, named = call->named_count, spares = 0, i, j, e = 0;
     const vb_param *p = q->params + first - 1;
-    vb_ptr holders[MAX_ARGUMENTS + 1], top = vb_top, b;
+    SLOTS(spare, MAX_ARGUMENTS + 2);
+    SLOTS(slots, MAX_ARGUMENTS + 3);
+    SLOTS(result, 1);
+    vb_ptr holders[MAX_ARGUMENTS + 1], top = (vb_ptr)spare, b;
     if (params > MAX_ARGUMENTS) return VB_ERR_ARGUMENTS;
     for (i = params; i > 0 && rest == 0; i--) {
         if (p[i].flags & F_REST) rest = i;
@@ -845,7 +856,6 @@ static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_c
         if (j > params || holders[j] != 0) return VB_ERR_NAME;
         holders[j] = args + i * VB_SLOT;
     }
-    if (top + (params * 2 + first + 1) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
     if (rest != 0) {
         /* the arguments become an array of Variant that refers to nothing */
         vb_i4 bounds[2];
@@ -875,45 +885,40 @@ static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_c
         own_load_default(b, &p[i]);
         holders[i] = b;
     }
-    b = top + spares * VB_SLOT;
+    b = (vb_ptr)slots;
     if (e == 0) {
-        vb_top = b + (q->count + 1) * VB_SLOT;
-        if (self != 0) {
-            P(b) = self;
-            own_add_reference(self);
-        }
+        if (self != 0) P(b) = self;
         if (index != 0) {
             if (q->params[shift].flags & F_BYREF) P(b + shift * VB_SLOT) = index;
             else I4(b + shift * VB_SLOT) = I4(index);
         }
         for (i = 1; i <= params && e == 0; i++) e = own_push_argument(&p[i], holders[i], b + (first + i - 1) * VB_SLOT);
         if (e != 0) {
-            for (i--, j = 1; j < i; j++) {
-                if (!(p[j].flags & F_BYREF)) OWN_RELEASE(own_slot(p[j].type), b + (first + j - 1) * VB_SLOT);
-            }
-            own_release_reference(self);
+            i--;
         } else {
-            e = own_run(q, b);
+            vb_ptr s = (vb_ptr)result;
+            e = own_run(q, b, s);
             if (e == 0) {
                 if (q->result < 0) {
-                    I4(b) = 0;
-                    I4(b + 4) = 0;
+                    I4(s) = 0;
+                    I4(s + 4) = 0;
                 } else if (own_slot(q->result) == T_REC) {
-                    OWN_RELEASE(q->result, b);
+                    own_release(q->result, s);
                     e = VB_ERR_TYPE;
                 } else {
-                    own_make_variant(b, q->result);
+                    own_make_variant(s, q->result);
                 }
                 if (e == 0) {
-                    if (r != 0) MOVE(r, b)
-                    else own_release_var(b);
+                    if (r != 0) MOVE(r, s)
+                    else own_release_var(s);
                 }
             }
         }
+        for (j = 1; j < i; j++) {
+            if (!(p[j].flags & F_BYREF)) own_release(own_slot(p[j].type), b + (first + j - 1) * VB_SLOT);
+        }
     }
-    vb_top = b;
     for (i = 0; i < spares; i++) own_release_var(top + i * VB_SLOT);
-    vb_top = top;
     return e;
 }
 
@@ -944,7 +949,7 @@ static vb_i4 own_dispatch(vb_ptr o, vb_i4 kind, vb_ptr args, vb_i4 n, const vb_i
     own_zero((vb_ptr)&params, sizeof(params));
     for (i = 0; i < n; i++) {
         /* not all objects expect an empty text without an address */
-        if (VT(args + i * VB_VARIANT) == 8 && P(args + i * VB_VARIANT + 8) == 0) P(args + i * VB_VARIANT + 8) = vm.new_text(0, 0);
+        if (VT(args + i * VB_VARIANT) == 8 && P(args + i * VB_VARIANT + 8) == 0) P(args + i * VB_VARIANT + 8) = f_SysAllocStringByteLen(0, 0);
     }
     for (i = 1; i <= named; i++) names[named - i] = ids[i];
     params.args = args;
@@ -978,7 +983,7 @@ static vb_i4 own_value(vb_ptr a)
     if (VT(a) != 9 && VT(a) != 13) return 0;
     if ((o = P(a + 8)) == 0) return VB_ERR_NOTHING;
     if ((d = own_query(own_find_owner(o, 0, 0, M_METHOD | M_GET), id_dispatch)) == 0) return 0;
-    e = own_dispatch(d, M_METHOD, vb_top, 0, member, 0, (vb_ptr)r);
+    e = own_dispatch(d, M_METHOD, 0, 0, member, 0, (vb_ptr)r);
     own_release_reference(d);
     if (e != 0) return e;
     own_release_var(a);
@@ -996,7 +1001,7 @@ static vb_i4 own_get_enumerator(vb_ptr o, vb_ptr *r)
     vb_i4 e;
     if ((*r = own_query(o, id_enum)) != 0) return 0;
     if ((d = own_query(o, id_dispatch)) == 0) return VB_ERR_MEMBER;
-    e = own_dispatch(d, M_METHOD, vb_top, 0, member, 0, (vb_ptr)v);
+    e = own_dispatch(d, M_METHOD, 0, 0, member, 0, (vb_ptr)v);
     own_release_reference(d);
     if (e != 0) return e;
     if ((VT(v) == 9 || VT(v) == 13) && P(v + 2) != 0) *r = own_query(P(v + 2), id_enum);
@@ -1022,7 +1027,8 @@ static vb_i4 own_late_reference(vb_ptr b, vb_i4 n)
 /* the object in the slot b is called through IDispatch, and the result takes its place */
 static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
 {
-    vb_ptr o = P(vb_target(b) + 8), args = vb_top, names[MAX_ARGUMENTS + 1];
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr o = P(vb_target(b) + 8), args = (vb_ptr)slots, names[MAX_ARGUMENTS + 1];
     VB_ALIGN vb_i4 r[VB_VARIANT / 4];
     vb_i4 ids[MAX_ARGUMENTS + 1], i, e = 0, n = call->count;
     if (VT(vb_target(b)) & 0x4000) return VB_ERR_OBJECT;
@@ -1036,14 +1042,12 @@ static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
     if (own_is_newenum(call->name, VB_SIZE(call->name) >> 1)) ids[0] = -4;
     else if (VB_SIZE(call->name) != 0) e = own_automation_error(own_find_names(o, names, call->named_count + 1, ids));
     if (e == 0) {
-        vb_top = args + (n + 1) * VB_SLOT;
         for (i = 0; i < n; i++) {
             MOVE(args + i * VB_VARIANT, b + (n - i) * VB_SLOT)
             I4(b + (n - i) * VB_SLOT) = 0;
         }
         e = own_dispatch(o, call->kind, args, n, ids, call->named_count, (vb_ptr)r);
         for (i = 0; i < n; i++) own_release_var(args + i * VB_VARIANT);
-        vb_top = args;
     }
     own_release_reference(o);
     if (e == 0) {
@@ -1057,12 +1061,12 @@ static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
 static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr b)
 {
     vb_call_name part = *call;
-    vb_ptr top = vb_top;
+    SLOTS(slots, 1);
+    vb_ptr top = (vb_ptr)slots;
     vb_i4 e;
     if (VB_SIZE(call->name) == 0 || call->named_count > 0) return VB_ERR_ARGUMENTS;
     part.kind = call->kind == M_GET ? M_GET : M_METHOD | M_GET;
     part.count = 0;
-    vb_top = top + VB_SLOT;
     I4(top) = 9;
     I4(top + 4) = 0;
     P(top + 8) = o;
@@ -1079,13 +1083,11 @@ static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr
     } else {
         own_release_var(b);
         MOVE(b, top)
-        vb_top = top;
         part = *call;
         part.name = 0;
         part.interface_name = 0;
         return own_late(op, &part, b);
     }
-    vb_top = top;
     return e;
 }
 
@@ -1095,7 +1097,8 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
     vb_i4 kinds = call->kind, length = VB_SIZE(call->name) >> 1, i = 0, f = 0, e, n = call->count;
     const vb_class *c;
     VB_ALIGN vb_i4 r[VB_VARIANT / 4];
-    vb_ptr last = b + n * VB_SLOT, top = vb_top;
+    SLOTS(slots, 1);
+    vb_ptr last = b + n * VB_SLOT, top = (vb_ptr)slots;
     if (op != 2 && kinds != M_GET) kinds = M_METHOD | M_GET;
     o = own_find_owner(o, call->name, length, kinds);
     if (!own_is_own(o)) return VB_ERR_MEMBER;
@@ -1114,11 +1117,9 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
                 /* without Set it is the value of the object */
                 if ((e = own_value(last)) != 0) return e;
             }
-            vb_top = top + VB_SLOT;
             MOVE(top, last)
             I4(last) = 0;
             e = own_take_value(top, t);
-            vb_top = top;
             if (e != 0) return e;
             if (own_slot(t) == T_VAR) {
                 own_release_var(a);
@@ -1127,7 +1128,7 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
                 vb_ptr old = P(a);
                 P(a) = P(top);
                 P(top) = old;
-                OWN_RELEASE(own_slot(t), top);
+                own_release(own_slot(t), top);
             } else {
                 COPY_BYTES(a, top, own_size(t));
             }
@@ -1322,12 +1323,14 @@ static void own_give_exception(vb_exception *info, vb_i4 e)
     info->source = vb_copy(vb_err.source);
     info->help_file = vb_copy(vb_err.help_file);
     info->help_context = vb_err.help_context;
+    vb_fault = 0;
     vb_err.raised = 0;
 }
 
 static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale, vb_i4 flags, vb_params *params, vb_ptr r, vb_exception *info, vb_i4 *bad)
 {
-    vb_ptr o = self, b = vb_top, named[MAX_ARGUMENTS], library = own_library_object(self);
+    SLOTS(slots, MAX_ARGUMENTS + 2);
+    vb_ptr o = self, b = (vb_ptr)slots, named[MAX_ARGUMENTS], library = own_library_object(self);
     vb_i4 e, i, n = params->count, op;
     vb_call_name call;
     flags &= 0xFFFF;
@@ -1359,8 +1362,6 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
             named[call.named_count - 1 - e] = k > 0 && k < q->count ? q->params[k].name : 0;
         }
     }
-    if (b + (n + 2) * VB_SLOT > vm.stack_end) return (vb_i4)0x80004005;
-    vb_top = b + (n + 1) * VB_SLOT;
     I4(b) = 9;
     I4(b + 4) = 0;
     P(b + 8) = o;
@@ -1379,7 +1380,6 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     } else {
         for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
     }
-    vb_top = b;
     if (e == 0) return 0;
     if (e == VB_ERR_MEMBER && !vb_err.raised) return (vb_i4)0x80020003;
     if (info != 0) own_give_exception(info, e);
@@ -1445,10 +1445,11 @@ static vb_i4 VB_CALL sink_invoke(vb_sink *self, vb_i4 id, vb_ptr iid, vb_i4 loca
 {
     static const vb_call_name call = {M_METHOD, 0, 0, 0, 0, 0};
     const vb_member *m = self->type == 0 ? 0 : own_find_handler(self->type, id);
-    vb_ptr b = vb_top;
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr b = (vb_ptr)slots;
     vb_i4 i, n = params->count, e;
     if (m == 0) return (vb_i4)0x80020003;
-    vb_top = b + (n + 1) * VB_SLOT;
+    if (n > MAX_ARGUMENTS) return (vb_i4)0x8002000E;
     I4(b) = 0;
     for (i = 1; i <= n; i++) {
         vb_ptr from = params->args + (n - i) * VB_VARIANT, to = b + i * VB_SLOT;
@@ -1458,7 +1459,6 @@ static vb_i4 VB_CALL sink_invoke(vb_sink *self, vb_i4 id, vb_ptr iid, vb_i4 loca
     e = own_invoke_procedure(m->procedure, self->owner, &call, b, n, self->element ? (vb_ptr)&self->index : 0, 0);
     if (e != 0) own_end_program(e);
     for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
-    vb_top = b;
     return 0;
 }
 static void *vb_sink_table[7] = {(void *)sink_query, (void *)sink_add_reference, (void *)sink_release, (void *)object_info_count, (void *)object_info, (void *)sink_find_names, (void *)sink_invoke};
@@ -1548,7 +1548,7 @@ static vb_i4 x_store_sink(vb_ptr a, vb_i4 t)
 {
     vb_ptr o = P(a), owner = P(a + VB_SLOT), variable = P(a + 2 * VB_SLOT);
     vb_i4 e = 0;
-    OWN_RELEASE(t, variable);
+    own_release(t, variable);
     if (o != 0) e = own_connect(t, owner, variable, o, 0, 0);
     if (e == 0) P(variable) = o;
     return e;
@@ -1584,7 +1584,9 @@ static vb_i4 own_is_base_of(vb_ptr o, vb_ptr base)
 static vb_i4 x_next_event(vb_ptr b, vb_i4 event, const vb_param *params, vb_i4 count)
 {
     vb_i4 limit = vb_serial, serial = 0, i, j, e, shift;
-    vb_ptr top = vb_top, a;
+    SLOTS(slots, MAX_ARGUMENTS + 4);
+    SLOTS(result, 1);
+    vb_ptr top = (vb_ptr)slots;
     for (i = 0; i < vb_connection_count; i++) {
         vb_connection x = vb_connections[i];
         const vb_member *m;
@@ -1594,28 +1596,19 @@ static vb_i4 x_next_event(vb_ptr b, vb_i4 event, const vb_param *params, vb_i4 c
         serial = x.serial;
         shift = (x.owner != 0) + (x.element != 0);
         if (m->procedure->count - shift != count - 1) return VB_ERR_ARGUMENTS;
-        if (top + (m->procedure->count + 2) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
-        a = top;
-        I4(a) = x.index;
-        top += VB_SLOT;
         if (x.owner != 0) {
             P(top) = x.owner;
             own_add_reference(x.owner);
         }
         if (x.element) {
-            if (m->procedure->params[shift - 1].flags & F_BYREF) P(top + (shift - 1) * VB_SLOT) = a;
+            if (m->procedure->params[shift - 1].flags & F_BYREF) P(top + (shift - 1) * VB_SLOT) = (vb_ptr)&x.index;
             else I4(top + (shift - 1) * VB_SLOT) = x.index;
         }
-        vb_top = top + (m->procedure->count + 1) * VB_SLOT;
-        for (j = 1; j < count; j++) {
-            vb_ptr to = top + (shift + j - 1) * VB_SLOT, from = b + j * VB_SLOT;
-            if (params[j].flags & F_BYREF || !own_is_owned(params[j].type)) MOVE(to, from)
-            else own_copy(params[j].type, from, to);
-        }
-        e = own_run(m->procedure, top);
+        for (j = 1; j < count; j++) MOVE(top + (shift + j - 1) * VB_SLOT, b + j * VB_SLOT)
+        e = own_run(m->procedure, top, (vb_ptr)result);
         if (e != 0) own_end_program(e);
-        if (m->procedure->result >= 0) OWN_RELEASE(own_slot(m->procedure->result), top);
-        vb_top = top -= VB_SLOT;
+        own_release_reference(x.owner);
+        if (m->procedure->result >= 0) own_release(own_slot(m->procedure->result), (vb_ptr)result);
         /* the list can be another one now */
         for (i = -1; i + 1 < vb_connection_count && vb_connections[i + 1].serial <= serial; i++) { }
     }
@@ -1715,21 +1708,20 @@ static vb_i4 x_switch(vb_ptr a)
 /* CallByName with the object, the name, the kind and an array of Variant */
 static vb_i4 x_callbyname(vb_ptr a)
 {
-    vb_ptr o = P(a), name = P(a + VB_SLOT), v = P(a + 3 * VB_SLOT), d, args = vb_top, names[1];
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr o = P(a), name = P(a + VB_SLOT), v = P(a + 3 * VB_SLOT), d, args = (vb_ptr)slots, names[1];
     VB_ALIGN vb_i4 r[VB_VARIANT / 4];
     vb_i4 i, e, id, n = own_count(v);
     if (o == 0) return VB_ERR_NOTHING;
-    if (args + (n + 1) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
+    if (n > MAX_ARGUMENTS) return VB_ERR_ARGUMENTS;
     o = own_find_owner(o, name, VB_SIZE(name) >> 1, M_METHOD | M_GET | M_LET | M_SET);
     if ((d = own_query(o, id_dispatch)) == 0) return VB_ERR_INTERFACE;
     names[0] = name;
     e = own_automation_error(own_find_names(d, names, 1, &id));
     if (e == 0) {
-        vb_top = args + (n + 1) * VB_SLOT;
         for (i = 0; i < n; i++) own_load_var(args + (n - 1 - i) * VB_VARIANT, A_DATA(v) + i * VB_VARIANT);
         e = own_dispatch(d, I4(a + 2 * VB_SLOT), args, n, &id, 0, (vb_ptr)r);
         for (i = 0; i < n; i++) own_release_var(args + i * VB_VARIANT);
-        vb_top = args;
     }
     own_release_reference(d);
     if (e != 0) return e;
@@ -1759,7 +1751,7 @@ static vb_i4 x_createclassvar(vb_ptr a)
 /* fixed-length texts, from or to an address */
 static vb_i4 x_load_fixed(vb_ptr a, vb_i4 t)
 {
-    P(a) = vm.new_text(P(a), TYPE(t).size);
+    P(a) = f_SysAllocStringByteLen(P(a), TYPE(t).size);
     return P(a) == 0 ? VB_ERR_SPACE : 0;
 }
 
@@ -1814,7 +1806,7 @@ static vb_ptr own_to_ansi(vb_ptr s)
     vb_ptr r;
     if (s == 0) return 0;
     n = m == 0 ? 0 : f_WideCharToMultiByte(0, 0, s, m, 0, 0, 0, 0);
-    r = vm.new_text(0, n);
+    r = f_SysAllocStringByteLen(0, n);
     if (n > 0) f_WideCharToMultiByte(0, 0, s, m, r, n, 0, 0);
     return r;
 }
@@ -1826,7 +1818,7 @@ static void own_from_ansi(vb_ptr variable, vb_ptr bytes)
     vb_ptr r = 0, old = P(variable);
     if (bytes != 0) {
         n = m == 0 ? 0 : f_MultiByteToWideChar(0, 0, bytes, m, 0, 0);
-        r = vm.new_text(0, n * 2);
+        r = f_SysAllocStringByteLen(0, n * 2);
         if (n > 0) f_MultiByteToWideChar(0, 0, bytes, m, r, n);
         f_SysFreeString(bytes);
     }
@@ -1858,7 +1850,7 @@ static vb_i4 own_take_status(vb_ptr o, const vb_i4 *id, vb_ptr name, vb_i4 h)
             }
         }
         n = 29 + end - first + (first > 0 ? first - 1 - second : 0);
-        vb_err.description = s = vm.new_text(0, n * 2);
+        vb_err.description = s = f_SysAllocStringByteLen(0, n * 2);
         COPY_BYTES(s, parts, 16);
         s += 16;
         COPY_BYTES(s, name + first * 2, (end - first) * 2);
@@ -1916,7 +1908,8 @@ static vb_i4 own_call_first(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4
    Variant. The kinds are described in mdNative */
 static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 ansi, vb_ptr b, vb_i4 result_type, vb_ptr r)
 {
-    vb_ptr top = vb_top, v, pointers[MAX_ARGUMENTS], texts[MAX_ARGUMENTS];
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr top = (vb_ptr)slots, v, pointers[MAX_ARGUMENTS], texts[MAX_ARGUMENTS];
     vb_u2 types[MAX_ARGUMENTS];
     VB_ALIGN vb_i4 x[VB_VARIANT / 4];
     vb_i4 i, n = 0, h, count;
@@ -1963,7 +1956,6 @@ static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 
         }
         types[n] = VT(a) == 8 || VT(a) == 9 ? (VB_WORD == 8 ? 20 : 3) : VT(a);
     }
-    vb_top = top + (n + 1) * VB_SLOT;
     x[0] = 0;
     h = f_DispCallFunc(0, f, cdecl_call ? 1 : 4, result_type == 0 ? 0 : result_type, n, (vb_ptr)types, (vb_ptr)pointers, (vb_ptr)x);
     vb_dll_error = f_GetLastError();
@@ -1973,7 +1965,6 @@ static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 
     for (i = n - count; i < n; i++) {
         if (VT(pointers[i]) >= 8) own_release_var(pointers[i]);
     }
-    vb_top = top;
     if (h != 0) return own_automation_error(h);
     if (result_type != 0) I8(r) = I8(x + 2);
     return 0;
@@ -2001,6 +1992,7 @@ static vb_i4 own_leave_error(vb_i4 e)
         own_release_reference(x);
     }
     if (text != 0) f_SysFreeString(text);
+    vb_fault = 0;
     vb_err.raised = 0;
     return e > 0 && e <= VB_MAX_ERROR ? (vb_i4)(0x800A0000u | e) : e;
 }
@@ -2091,7 +2083,8 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
     vb_view *v = (vb_view *)self;
     const vb_class *c = CLASS(v->type);
     const vb_member *m = 0;
-    vb_ptr b = vb_top, named[MAX_ARGUMENTS];
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr b = (vb_ptr)slots, named[MAX_ARGUMENTS];
     vb_call_name call;
     vb_i4 i, n = params->count, e;
     flags &= 0xFFFF;
@@ -2112,7 +2105,6 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
             named[call.named_count - 1 - i] = k > 0 && k < m->procedure->count ? m->procedure->params[k].name : 0;
         }
     }
-    vb_top = b + (n + 1) * VB_SLOT;
     I4(b) = 0;
     for (i = 1; i <= n; i++) {
         vb_ptr from = params->args + (n - i) * VB_VARIANT, to = b + i * VB_SLOT;
@@ -2121,7 +2113,6 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
     }
     e = own_invoke_procedure(m->procedure, v->object, &call, b, n, 0, r);
     for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
-    vb_top = b;
     if (e == 0) return 0;
     if (info != 0) own_give_exception(info, e);
     return (vb_i4)0x80020009;
@@ -2164,26 +2155,69 @@ static vb_i4 own_is_other_thread(void)
     return 1;
 }
 
-/* calls from outside. The arguments are in the slots from b on, the object first. What a ByRef parameter without an
-   address refers to is in front of them, because the procedure uses the slots after its arguments */
-#define OUT_PLACE(i) (b - ((i) + 1) * VB_SLOT)
-#define OUT_END(n) vb_top = b - ((n) + 1) * VB_SLOT;
-static vb_ptr own_start_call(vb_ptr o, vb_i4 count)
+#ifdef VB_LEAKS
+/* for test\check-leaks.ps1. A program that releases everything leaves the same number of blocks after each run. Windows
+   sometimes takes memory for itself once, a leak is there in each series */
+static vb_i4 own_list_blocks(vb_ptr *list, vb_i4 size)
 {
-    vb_ptr b = vb_top + (count + 1) * VB_SLOT;
-    own_zero(vb_top, 2 * (count + 1) * VB_SLOT);
-    vb_top = b + (count + 1) * VB_SLOT;
-    if (o != 0) {
-        P(b) = own_unview(o);
-        own_add_reference(P(b));
+    vb_i4 (VB_CALL *find)(vb_i4, vb_ptr) = (vb_i4 (VB_CALL *)(vb_i4, vb_ptr))own_get("kernel32", "GetProcessHeaps");
+    vb_i4 (VB_CALL *walk)(vb_ptr, vb_ptr) = (vb_i4 (VB_CALL *)(vb_ptr, vb_ptr))own_get("kernel32", "HeapWalk");
+    vb_ptr heaps[64], entry[8];
+    vb_i4 i, n = 0, count = find(64, (vb_ptr)heaps);
+    for (i = 0; i < count && i < 64; i++) {
+        entry[0] = 0;
+        while (walk(heaps[i], (vb_ptr)entry)) {
+            if (!(VT((vb_ptr)entry + VB_WORD + 6) & 4)) continue;
+            if (n < size) list[n] = entry[0];
+            n++;
+        }
     }
-    return b;
+    return n;
 }
-#define OUT_REFERENCE(i, l) P(b + (i) * VB_SLOT) = (l) != 0 ? (l) : OUT_PLACE(i);
-#define OUT_HOLDER(i, l, t) { vb_ptr h = OUT_PLACE(i); if ((l) != 0 && P(l) != 0) { P(h) = P(l); own_add_reference(P(h)); x_cast(h, t); } P(b + (i) * VB_SLOT) = h; }
-#define OUT_TEXT(i, l) P(b + (i) * VB_SLOT) = vb_copy(l);
-#define OUT_OBJECT(i, l) { P(b + (i) * VB_SLOT) = l; own_add_reference(l); }
-#define OUT_VARIANT(i, l) own_load_var(b + (i) * VB_SLOT, (vb_ptr)&l);
+
+/* the start of each block that one run leaves, as text */
+static void own_show_leaks(vb_i4 (*run)(void))
+{
+    vb_i4 (VB_CALL *write)(vb_ptr, const char *, vb_i4, vb_ptr, vb_ptr) = (vb_i4 (VB_CALL *)(vb_ptr, const char *, vb_i4, vb_ptr, vb_ptr))own_get("kernel32", "WriteFile");
+    vb_ptr out = ((vb_ptr (VB_CALL *)(vb_i4))own_get("kernel32", "GetStdHandle"))(-12), *before = (vb_ptr *)NEW(0x100000), *after = (vb_ptr *)NEW(0x100000);
+    vb_i4 i, j, k, size = 0x100000 / VB_WORD, n, m;
+    char s[66];
+    n = own_list_blocks(before, size);
+    run();
+    m = own_list_blocks(after, size);
+    for (i = 0; i < m && i < size; i++) {
+        for (j = 0; j < n && j < size && before[j] != after[i]; j++) { }
+        if (j < n && j < size) continue;
+        for (k = 0; k < 64; k++) s[k] = U1(after[i] + k) >= 32 && U1(after[i] + k) < 127 ? (char)U1(after[i] + k) : (char)46;
+        s[64] = 10;
+        write(out, s, 65, (vb_ptr)&k, 0);
+    }
+}
+
+/* the library keeps some windows for itself */
+static vb_i4 VB_CALL own_close_window(vb_ptr window, vb_ptr unused)
+{
+    ((vb_i4 (VB_CALL *)(vb_ptr))own_get("user32", "DestroyWindow"))(window);
+    return 1;
+}
+
+static vb_i4 own_find_leaks(vb_i4 (*run)(void))
+{
+    vb_i4 series, i, before = 0, after = 0;
+    ((vb_i4 (VB_CALL *)(vb_i4))own_get("imm32", "ImmDisableIME"))(-1);
+    for (series = 0; series < 9; series++) {
+        before = after;
+        for (i = 0; i < 20; i++) {
+            run();
+            ((vb_i4 (VB_CALL *)(vb_i4, vb_ptr, vb_ptr))own_get("user32", "EnumThreadWindows"))(vb_thread, (vb_ptr)own_close_window, 0);
+        }
+        after = own_list_blocks(0, 0);
+        if (series > 0 && after - before < 20) return 0;
+    }
+    own_show_leaks(run);
+    return 1000 + (after - before) / 20;
+}
+#endif
 
 #ifdef VB_LIBRARY
 /* a DLL. The compiler makes a function for each method and each public variable of the classes that others can use */
@@ -2246,7 +2280,8 @@ static vb_i4 own_get_field(vb_ptr o, vb_i4 f, vb_ptr r)
 /* the value stays with the caller */
 static vb_i4 own_put_field(vb_ptr o, vb_i4 f, vb_i4 kind, vb_i4 type, vb_ptr value)
 {
-    vb_ptr b = vb_top;
+    SLOTS(slots, 2);
+    vb_ptr b = (vb_ptr)slots;
     vb_call_name call;
     vb_i4 e;
     VB_ALIGN vb_i4 v[VB_VARIANT / 4];
@@ -2260,7 +2295,6 @@ static vb_i4 own_put_field(vb_ptr o, vb_i4 f, vb_i4 kind, vb_i4 type, vb_ptr val
         P(v + 2) = value;
         value = (vb_ptr)v;
     }
-    vb_top = b + 3 * VB_SLOT;
     I4(b) = 9;
     I4(b + 4) = 0;
     P(b + 8) = o;
@@ -2271,7 +2305,6 @@ static vb_i4 own_put_field(vb_ptr o, vb_i4 f, vb_i4 kind, vb_i4 type, vb_ptr val
         own_release_var(b + VB_SLOT);
         own_release_var(b);
     }
-    vb_top = b;
     return e == 0 ? 0 : own_leave_error(e);
 }
 
@@ -2313,12 +2346,20 @@ static vb_i4 VB_CALL factory_keep(vb_ptr self) { return 1; }
 static vb_i4 VB_CALL factory_lock(vb_ptr self, vb_i4 lock) { return 0; }
 static vb_i4 VB_CALL factory_create(vb_ptr self, vb_ptr outer, vb_ptr id, vb_ptr *r)
 {
+    vb_handler c;
     vb_ptr o;
     vb_i4 e;
     *r = 0;
     if (outer != 0) return (vb_i4)0x80040110;
     if (own_is_other_thread()) return (vb_i4)0x8001010E;
-    if ((e = own_create(((vb_factory *)self)->shared->type, &o)) != 0) return own_leave_error(e);
+    VB_CATCH(c)
+    if (own_enter(c.registers)) {
+        VB_LEAVE(c)
+        return own_leave_error(c.error);
+    }
+    e = own_create(((vb_factory *)self)->shared->type, &o);
+    VB_LEAVE(c)
+    if (e != 0) return own_leave_error(e);
     e = object_query(o, id, r);
     own_release_reference(o);
     return e;

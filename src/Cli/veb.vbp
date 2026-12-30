@@ -45,6 +45,7 @@ Module=mdPackage; ..\Core\mdPackage.bas
 Module=mdResources; ..\Core\mdResources.bas
 Module=mdTypeLibWriter; ..\Core\mdTypeLibWriter.bas
 Module=mdNativeCode; ..\Core\mdNativeCode.bas
+Module=mdProgramCode; ..\Core\mdProgramCode.bas
 Module=mdCompilers; ..\Core\mdCompilers.bas
 Module=mdCabinetWriter; ..\Core\mdCabinetWriter.bas
 Module=mdBuild; ..\Core\mdBuild.bas

@@ -3,6 +3,8 @@ Private m_lDepth As Long
 Private Sub Recurse()
     m_lDepth = m_lDepth + 1
     Recurse
+    '--- without this a C compiler makes a loop of it
+    m_lDepth = m_lDepth - 1
 End Sub
 
 Sub Main()
