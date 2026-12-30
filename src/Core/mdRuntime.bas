@@ -420,7 +420,21 @@ Private Sub pvMapArray(ByVal lIdx As Long, ByVal lSize As Long)
         .cDims = 1
         .fFeatures = FADF_STATIC Or FADF_FIXEDSIZE
         .cbElements = lSize
+#If VeryBasic = 0 Then
+        '--- 4 GB, an address in the second half is a negative number
+        .lLbound = &H80000000 \ lSize
+        .pvData = &H80000000
+        Select Case lSize
+        Case 1
+            .cElements = &HFFFFFFFF
+        Case 2
+            .cElements = &H80000000
+        Case Else
+            .cElements = 2 * (&H40000000 \ lSize)
+        End Select
+#Else
         .cElements = &H7FFFFFFF \ lSize
+#End If
     End With
     lpHeader = VarPtr(m_aHeaders(lIdx))
     Call CopyMemory(VarPtr(g_uMem) + lIdx * LenB(lpHeader), VarPtr(lpHeader), LenB(lpHeader))

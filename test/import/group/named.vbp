@@ -1,0 +1,7 @@
+Type=OleDll
+Class=cNamed; cNamed.cls
+Startup="Sub Main"
+Module=mdNamed; mdNamed.bas
+Module=mdLog; ..\mdLog.bas
+ExeName32="named.dll"
+Name="ShopNamed"

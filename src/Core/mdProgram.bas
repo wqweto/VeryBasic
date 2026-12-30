@@ -124,6 +124,7 @@ Public Type UcsTypeInfo
     Terminate           As Long
     ClassId             As String
     InterfaceId         As String
+    ProgId              As String
     IsDirect            As Boolean
     FirstMethod         As Long
 End Type

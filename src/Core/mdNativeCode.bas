@@ -4210,7 +4210,7 @@ Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, c
         cLines.Add "static const vb_class c" & eType & " = { " & pvGetNameText(.Name) & ", " & .Kind & ", " & .Size & ", " & _
             cFields.Count & ", " & IIf(cFields.Count > 0, "f" & eType, "0") & ", " & cMethods.Count & ", " & IIf(cMethods.Count > 0, "m" & eType, "0") & ", " & _
             cInterfaces.Count & ", " & IIf(cInterfaces.Count > 0, "i" & eType, "0") & ", " & .BaseField & ", " & .ObjectField & ", " & .BaseField & ", " & .ElementType & ", " & _
-            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & " };"
+            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & ", " & IIf(LenB(.ProgId) <> 0, pvGetNameText(.ProgId), "0") & " };"
     End With
 End Sub
 

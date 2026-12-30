@@ -1,7 +1,8 @@
-group\main.veb created, source files: 9
+group\main.veb created, source files: 12
 control.vbp: not imported, the program does not use this project
 fGroup.veb: declared variables: Total
 controls start
+named starts
 40 7 True 120 1200
 changed 100
 changed 1 4
@@ -9,5 +10,6 @@ changed 0 9
 own abc100 1003 ucOne, own abc4 1003 ucMany, ucGauge
 a+b 1
 item of the program, item of the rules
+made by its name cItem
 limit 5 limit 6 0
 exit 0

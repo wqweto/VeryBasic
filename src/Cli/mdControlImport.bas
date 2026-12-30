@@ -58,7 +58,7 @@ Public Function ImportControls(sId As String, sFile As String, sProject As Strin
         cLines.Add vbNullString
         cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
         cLines.Add STR_INDENT & STR_INDENT & "Set Host = New ActiveXHost"
-        cLines.Add STR_INDENT & STR_INDENT & "Set Object = Host.CreateControl(""" & cIds.Item(lIdx) & """" & pvGetLicense(cIds.Item(lIdx)) & ")"
+        cLines.Add STR_INDENT & STR_INDENT & "Set Object = Host.CreateControl(""" & cIds.Item(lIdx) & """" & GetLicense(cIds.Item(lIdx)) & ")"
         cLines.Add STR_INDENT & "End Sub"
         cLines.Add "End Class"
     Next
@@ -68,7 +68,7 @@ Public Function ImportControls(sId As String, sFile As String, sProject As Strin
 End Function
 
 '--- VB6 puts the license key in the program that it makes, here it is an argument
-Private Function pvGetLicense(ByVal sClass As String) As String
+Public Function GetLicense(ByVal sClass As String) As String
     Dim uClass          As UUID
     Dim uFactory        As UUID
     Dim pFactory        As IClassFactory2
@@ -78,7 +78,7 @@ Private Function pvGetLicense(ByVal sClass As String) As String
     Call CLSIDFromString(StrPtr(STR_IID_ICLASSFACTORY2), uFactory)
     If CoGetClassObject(uClass, CLSCTX_SERVER, 0, uFactory, pFactory) = 0 Then
         If pFactory.RequestLicKey(0, sKey) = 0 And LenB(sKey) <> 0 Then
-            pvGetLicense = ", """ & Replace(sKey, """", """""") & """"
+            GetLicense = ", """ & Replace(sKey, """", """""") & """"
         End If
     End If
 End Function

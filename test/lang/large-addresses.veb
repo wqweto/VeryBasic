@@ -1,0 +1,93 @@
+' With LargeAddressAware a program works with addresses above 2 GB, which are negative numbers in 32 bits
+Option Explicit
+Attribute App.LargeAddressAware = True
+
+Private Const MEM_RESERVE As Long = &H2000
+Private Const PAGE_NOACCESS As Long = 1
+
+Private Type Pair
+    Number As Double
+    Text As String
+    Items() As Variant
+End Type
+
+Class Box
+    Public Value As Variant
+    Private m_uPair As Pair
+
+    Public Property Get Text() As String
+        Text = m_uPair.Text
+    End Property
+
+    Public Property Let Text(sValue As String)
+        m_uPair.Text = sValue & "!"
+        ReDim m_uPair.Items(1 To 3)
+        m_uPair.Items(2) = sValue
+        m_uPair.Number = Len(m_uPair.Items(2)) / 2
+    End Property
+
+    Public Property Get Number() As Double
+        Number = m_uPair.Number
+    End Property
+End Class
+
+Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
+
+'--- takes everything below 2 GB. Nothing changes in 64 bits
+Private Sub FillLow()
+    Dim lSize As Long
+    Dim lpBlock As LongPtr
+
+    lSize = &H4000000
+    Do While lSize >= &H10000 And Len(lpBlock) = 4
+        lpBlock = VirtualAlloc(0, lSize, MEM_RESERVE, PAGE_NOACCESS)
+        If lpBlock <= 0 Then
+            lSize = lSize \ 2
+        End If
+    Loop
+End Sub
+
+Private Sub ChangeAll(aNumbers() As Long, sText As String, vValue As Variant)
+    aNumbers(UBound(aNumbers)) = 7
+    sText = sText & "more"
+    vValue = Array(vValue, sText)
+End Sub
+
+Sub Main()
+    Dim aNumbers() As Long
+    Dim baData() As Byte
+    Dim sText As String
+    Dim vValue As Variant
+    Dim oBox As Box
+    Dim cItems As New Collection
+    Dim lIdx As Long
+    Dim lSum As Long
+    Dim dblValue As Double
+
+    FillLow
+    ReDim aNumbers(1 To 1000000)
+    ReDim baData(0 To 2000000)
+    Console.WriteLine (VarPtr(aNumbers(1)) < 0 Or Len(VarPtr(lIdx)) = 8)
+    For lIdx = 1 To UBound(aNumbers)
+        aNumbers(lIdx) = lIdx Mod 10
+        baData(lIdx) = lIdx And 1
+    Next
+    For lIdx = 1 To UBound(aNumbers)
+        lSum = lSum + aNumbers(lIdx) + baData(lIdx)
+    Next
+    Console.WriteLine lSum
+    sText = String$(1000000, "x")
+    vValue = 5
+    ChangeAll aNumbers, sText, vValue
+    Console.WriteLine Len(sText) & " " & Right$(sText, 5) & " " & aNumbers(1000000) & " " & vValue(0) & " " & Len(vValue(1))
+    For lIdx = 1 To 2000
+        Set oBox = New Box
+        oBox.Text = "box " & lIdx
+        oBox.Value = CDec(lIdx) / 4
+        cItems.Add oBox, "k" & lIdx
+    Next
+    Console.WriteLine cItems("k1999").Text & " " & cItems(1999).Value & " " & cItems(1999).Number & " " & TypeName(cItems(3))
+    Call CopyMemory(dblValue, 2.5, 8)
+    Console.WriteLine dblValue & " " & StrReverse(Mid$(sText, 999999, 6)) & " " & Replace(Left$(sText, 5), "x", "ab")
+End Sub

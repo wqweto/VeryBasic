@@ -999,6 +999,12 @@ Public Function OwnCreateObject(sClass As String, sServer As String) As Object
     Dim uServer         As COSERVERINFO
     Dim uResult         As MULTI_QI
 
+    If LenB(sServer) = 0 Then
+        If HasClassVar(sClass) Then
+            Set OwnCreateObject = CreateClassVar(sClass)
+            Exit Function
+        End If
+    End If
     pvFindClass sClass, uClass
     '--- IDispatch
     pvSetId uObject, &H20400, 0, &HC0, &H46000000

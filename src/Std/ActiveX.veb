@@ -200,8 +200,13 @@ Private Function pvGetDpi() As Long
     Call ReleaseDC(0, hDC)
 End Function
 
-'--- the key is empty when the control does not need one, or when it is registered for this computer
 Private Function pvCreateControl(sClass As String, ByVal sKey As String) As Object
+    Set pvCreateControl = pvCreateObject(sClass, sKey, 0)
+End Function
+
+'--- the key is empty when the control does not need one, or when it is registered for this computer. With an owner the object
+'--- becomes a part of it, and only what this function returns is a reference to the object itself
+Private Function pvCreateObject(sClass As String, ByVal sKey As String, ByVal lpOwner As LongPtr) As IUnknown
     Dim uClass          As OleTypes.UUID
     Dim uFactory        As OleTypes.UUID
     Dim uUnknown        As OleTypes.UUID
@@ -219,17 +224,17 @@ Private Function pvCreateControl(sClass As String, ByVal sKey As String) As Obje
         hResult = CoGetClassObject(uClass, CLSCTX_SERVER, 0, uFactory, lpObject)
         If hResult = S_OK Then
             Set pFactory = pvTakeObject(lpObject)
-            hResult = pFactory.CreateInstanceLic(0, 0, uUnknown, sKey, VarPtr(lpObject))
+            hResult = pFactory.CreateInstanceLic(lpOwner, 0, uUnknown, sKey, VarPtr(lpObject))
         End If
     End If
     If lpObject = 0 Then
-        hResult = CoCreateInstance(uClass, 0, CLSCTX_SERVER, uUnknown, lpObject)
+        hResult = CoCreateInstance(uClass, lpOwner, CLSCTX_SERVER, uUnknown, lpObject)
     End If
     If hResult <> S_OK Then
         On Error GoTo 0
         Err.Raise ERR_CANNOT_CREATE, , "ActiveX component can't create object " & sClass & " (" & Hex$(hResult) & ")"
     End If
-    Set pvCreateControl = pvTakeObject(lpObject)
+    Set pvCreateObject = pvTakeObject(lpObject)
 End Function
 
 '--- the keys that the program has for controls that it adds itself
@@ -1061,6 +1066,87 @@ Public Class ActiveXHost
 
     Private Sub Class_Initialize()
         Set Base = New ControlBase
+    End Sub
+End Class
+
+'--- the object of a designer, such as a report, which reads what the designer has stored. It is a part of the object of the
+'--- program, so both live as long as anything outside uses one of them. veb import writes the classes that do this
+Public Class ActiveXDesigner
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Inner                       As IUnknown
+    Attribute VB_Base = "Inner"
+    Private m_oBag                      As cControlBag
+    Private m_lpOwner                   As LongPtr
+    Private m_sName                     As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- that of the class
+    Public Property Get Name() As String
+        Name = m_sName
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function CreateDesigner(ByVal Owner As Object, ByVal ClassName As String, Optional ByVal LicenseKey As String) As IUnknown
+        m_lpOwner = ObjPtr(Owner)
+        m_sName = TypeName(Owner)
+        Set Inner = pvCreateObject(ClassName, LicenseKey, m_lpOwner)
+        Set CreateDesigner = Inner
+    End Function
+
+    Public Sub StoreProperty(ByVal Name As String, ByVal Value As Variant)
+        m_oBag.frAdd Name, Value
+    End Sub
+
+    '--- the data of a file next to the designer: its size, the class and what an object of the class has written
+    Public Sub StoreData(ByVal Name As String, Data() As Byte)
+        m_oBag.frAddData Name, Data
+    End Sub
+
+    '--- at the end the variable with the object is no reference of the owner to itself any more
+    Public Sub LoadDesigner()
+        Dim pBag            As OleTypes.IPersistPropertyBag
+        Dim hResult         As Long
+        Dim oOwner          As IUnknown
+
+        Set pBag = Inner
+        hResult = pBag.Load(m_oBag, 0)
+        If hResult < 0 Then
+            On Error GoTo 0
+            Err.Raise hResult
+        End If
+        Set pBag = Nothing
+        Set m_oBag = Nothing
+        Call CopyMemory(oOwner, m_lpOwner, LenB(m_lpOwner))
+        Set oOwner = Nothing
+    End Sub
+
+    '--- before the variable is released, for the reference that LoadDesigner has taken away
+    Public Sub UnloadDesigner()
+        Dim oCopy           As IUnknown
+        Dim oOwner          As IUnknown
+        Dim lpNull          As LongPtr
+
+        Call CopyMemory(oCopy, m_lpOwner, LenB(m_lpOwner))
+        Set oOwner = oCopy
+        Call CopyMemory(oCopy, lpNull, LenB(lpNull))
+        Call CopyMemory(oOwner, lpNull, LenB(lpNull))
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_oBag = New cControlBag
     End Sub
 End Class
 

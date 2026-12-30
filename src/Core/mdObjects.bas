@@ -399,9 +399,11 @@ End Function
 
 '--- TypeOf, a form of the program is also a Form
 Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As Boolean
+    Dim lpFirst         As LongPtr
     Dim lpOther         As LongPtr
 
     lpObject = GetViewObject(lpObject)
+    lpFirst = lpObject
     lpOther = GetLibraryObject(lpObject)
     IsKindOf = (eType = ucsTypObj)
     Do While lpObject <> 0 And Not IsKindOf
@@ -410,6 +412,21 @@ Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEn
     Loop
     If lpOther <> 0 And Not IsKindOf Then
         IsKindOf = IsInstance(lpOther, eType)
+    ElseIf Not IsKindOf And lpFirst <> 0 And Not IsOwnObject(lpFirst) Then
+        lpOther = pvQueryWhole(lpFirst)
+        If lpOther <> 0 Then
+            IsKindOf = IsKindOf(lpOther, eType)
+            ReleaseReference lpOther
+        End If
+    End If
+End Function
+
+'--- the object of the program that the one from a library is a part of, with a reference of its own, or 0
+Private Function pvQueryWhole(ByVal lpObject As LongPtr) As LongPtr
+    pvQueryWhole = QueryDispatch(lpObject)
+    If pvQueryWhole <> 0 And Not IsOwnObject(pvQueryWhole) Then
+        ReleaseReference pvQueryWhole
+        pvQueryWhole = 0
     End If
 End Function
 
@@ -485,6 +502,14 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
     Dim lpView          As LongPtr
 
     lpFound = GetViewObject(g_uMem.Pointers(lTop))
+    If lpFound <> 0 And Not IsOwnObject(lpFound) Then
+        lpFound = pvQueryWhole(lpFound)
+        If lpFound <> 0 Then
+            ReleaseReference g_uMem.Pointers(lTop)
+            g_uMem.Pointers(lTop) = lpFound
+        End If
+        lpFound = g_uMem.Pointers(lTop)
+    End If
     Do While lpFound <> 0
         If IsInstance(lpFound, eType) Then
             Exit Do
@@ -579,7 +604,10 @@ Public Function GetExternalName(ByVal lpObject As LongPtr) As String
     End If
     lpObject = QueryDispatch(lpObject)
     GetExternalName = "Unknown"
-    If lpObject <> 0 Then
+    If IsOwnObject(lpObject) Then
+        GetExternalName = g_aTypes(GetObjectType(lpObject)).Name
+        ReleaseReference lpObject
+    ElseIf lpObject <> 0 Then
         GetExternalName = TypeName(GetObjectAt(lpObject))
         ReleaseReference lpObject
     End If
@@ -594,7 +622,7 @@ Public Function IsSameObject(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr
     lpSecond = GetViewObject(lpSecond)
     If lpFirst = lpSecond Then
         IsSameObject = True
-    ElseIf lpFirst <> 0 And lpSecond <> 0 And Not IsOwnObject(lpFirst) And Not IsOwnObject(lpSecond) Then
+    ElseIf lpFirst <> 0 And lpSecond <> 0 And Not (IsOwnObject(lpFirst) And IsOwnObject(lpSecond)) Then
         lpLeft = QueryObject(lpFirst, STR_IID_IUNKNOWN)
         lpRight = QueryObject(lpSecond, STR_IID_IUNKNOWN)
         ReleaseReference lpLeft
@@ -808,6 +836,9 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
         If lpObject <> 0 Then
             AddReference lpObject
             pvQueryInterface = S_OK
+        ElseIf GetLibraryObject(GetBaseObject(lpThis)) <> 0 Then
+            '--- the object of the class is a part of this one and asks it, the base has the object that answers
+            pvQueryInterface = CallInterface(GetLibraryObject(GetBaseObject(lpThis)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
         ElseIf GetLibraryObject(lpThis) <> 0 Then
             pvQueryInterface = CallInterface(GetLibraryObject(lpThis), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
         ElseIf m_bHasDefaults Then

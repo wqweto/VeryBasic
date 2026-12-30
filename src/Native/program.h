@@ -99,6 +99,7 @@ typedef struct {
     const vb_i4 *interface_id;
     const vb_shared *shared;
     vb_i4 is_direct;
+    vb_ptr prog_id;
 } vb_class;
 #define C_CLASS 2
 #define C_EXTERNAL 5
@@ -485,7 +486,9 @@ static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
         own_add_reference(self);
         return 0;
     }
-    o = own_library_object(self);
+    /* an object that is a part of this one asks it, the base has the object that answers */
+    o = own_library_object(own_base(self));
+    if (o == 0) o = own_library_object(self);
     if (o != 0) return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)r);
     return (vb_i4)0x80004002;
 }
@@ -601,10 +604,26 @@ static vb_i4 own_is_instance(vb_ptr o, vb_i4 t)
     return 0;
 }
 
+/* the object of the program that the one from a library is a part of, with a reference of its own, or 0 */
+static vb_ptr own_query_whole(vb_ptr o)
+{
+    vb_ptr p = own_query(o, id_dispatch);
+    if (p != 0 && !own_is_own(p)) {
+        own_release_reference(p);
+        p = 0;
+    }
+    return p;
+}
+
 static vb_i4 own_is_kind(vb_ptr o, vb_i4 t)
 {
     vb_ptr other = own_library_object(o = own_unview(o));
     if (t == T_OBJ) return 1;
+    if (o != 0 && !own_is_own(o) && !own_is_instance(o, t) && (other = own_query_whole(o)) != 0) {
+        vb_i4 r = own_is_kind(other, t);
+        own_release_reference(other);
+        return r;
+    }
     while (o != 0) {
         if (own_is_instance(o, t)) return 1;
         o = own_base(o);
@@ -632,7 +651,10 @@ static vb_i4 x_cast(vb_ptr a, vb_i4 t)
     if (c->kind == C_SINK) c = CLASS(c->element);
     if (!own_is_own(o)) {
         if (c->interface_id != 0) return own_replace(a, own_query(o, c->interface_id));
-        return own_is_instance(o, t) ? 0 : VB_ERR_TYPE;
+        if (own_is_instance(o, t)) return 0;
+        if ((other = own_query_whole(o)) == 0) return VB_ERR_TYPE;
+        own_replace(a, other);
+        return x_cast(a, t);
     }
     while (found != 0 && !own_is_instance(found, t)) found = own_base(found);
     if (c->kind == C_EXTERNAL && c->interface_id != 0) {
@@ -1819,20 +1841,40 @@ static vb_i4 x_callbyname(vb_ptr a)
     return 0;
 }
 
+/* with the name of its project in front, as other programs know a class of a DLL, or without it. 0 if there is none */
+static vb_i4 own_find_class(vb_ptr name, vb_i4 has_project)
+{
+    vb_i4 t;
+    vb_ptr s;
+    for (t = VB_FIRST_TYPE; t < VB_FIRST_TYPE + vb_type_count; t++) {
+        if (CLASS(t) == 0 || CLASS(t)->kind != C_CLASS) continue;
+        s = has_project ? CLASS(t)->prog_id : CLASS(t)->name;
+        if (s != 0 && own_same_text(s, name)) return t;
+    }
+    return 0;
+}
+
 /* an object of a class of the program by its name, for Forms.Add */
 static vb_i4 x_createclassvar(vb_ptr a)
 {
     vb_ptr name = P(a), o;
-    vb_i4 t, e;
-    for (t = VB_FIRST_TYPE; t < VB_FIRST_TYPE + vb_type_count; t++) {
-        if (CLASS(t) != 0 && CLASS(t)->kind == C_CLASS && own_same_text(CLASS(t)->name, name)) {
-            if ((e = own_create(t, &o)) != 0) return e;
-            if (name != 0) f_SysFreeString(name);
-            P(a) = o;
-            return 0;
-        }
-    }
-    return VB_ERR_CREATE;
+    vb_i4 e, t = own_find_class(name, 0);
+    if (t == 0) t = own_find_class(name, 1);
+    if (t == 0) return VB_ERR_CREATE;
+    if ((e = own_create(t, &o)) != 0) return e;
+    if (name != 0) f_SysFreeString(name);
+    P(a) = o;
+    return 0;
+}
+
+static vb_i4 x_hasclassvar(vb_ptr a)
+{
+    vb_ptr name = P(a);
+    vb_i4 r = own_find_class(name, 1) != 0;
+    if (name != 0) f_SysFreeString(name);
+    P(a) = 0;
+    I4(a) = -r;
+    return 0;
 }
 
 /* fixed-length texts, from or to an address */

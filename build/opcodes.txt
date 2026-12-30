@@ -15,7 +15,7 @@
 #
 # Increase the format number when an existing instruction changes or is removed.
 
-format 3
+format 4
 
 types Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Rec Arr
 

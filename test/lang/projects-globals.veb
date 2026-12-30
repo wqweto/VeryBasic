@@ -8,6 +8,15 @@ Private Sub ShowMore()
     Console.WriteLine CountNames("pen") & " " & LastName
 End Sub
 
+'--- as other programs make an object of a DLL
+Private Sub ShowNamed(sName As String)
+    On Error GoTo EH
+    Console.WriteLine sName & " " & TypeName(CreateObject(sName))
+    Exit Sub
+EH:
+    Console.WriteLine sName & " " & Err.Number
+End Sub
+
 Sub Main()
     Console.WriteLine CountNames & " " & LastName
     ShowMore
@@ -19,5 +28,9 @@ Sub Main()
         Console.WriteLine .Count
     End With
     Console.WriteLine osOpen & " " & osClosed & " " & Other.osClosed & " " & osLater
+    ShowNamed "Shop.cItem"
+    ShowNamed "other.CSTOCK"
+    ShowNamed "Shop.cNothing"
+    ShowNamed "cItem"
     Console.WriteLine OrderState.osClosed & " " & Other.OrderState.osClosed & " " & TypeName(New cStock)
 End Sub

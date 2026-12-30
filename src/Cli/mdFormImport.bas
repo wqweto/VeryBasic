@@ -39,6 +39,7 @@ Private Const STR_PLACE                 As String = "%1(%2): %3"
 Private Const STR_NO_CONTROL            As String = "%1 is not supported, the control %2 is left out"
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
+Private Const STR_NO_REPORT             As String = "%1 is left out, ActiveReports cannot read it or is not registered on this computer"
 '--- pictures
 Private Const LNG_PICTURE_ID            As Long = &HE35204
 Private Const LNG_PICTURE_HEADER        As Long = 12
@@ -147,7 +148,10 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     m_sBase = m_aControls(1).ClassName
     m_sFile = sFile
     Set m_cNotes = cNotes
-    If m_sBase <> "Form" And m_sBase <> "UserControl" Then
+    If StrComp(m_sBase, STR_REPORT_CLASS, vbTextCompare) = 0 Then
+        ImportDesigner = pvImportReport(sClass, sMembers)
+        Exit Function
+    ElseIf m_sBase <> "Form" And m_sBase <> "UserControl" Then
         pvAddNote m_aControls(1).Line, STR_NO_CONTROL, m_aControls(1).Library & "." & m_sBase, m_aControls(1).Name
         Exit Function
     End If
@@ -166,6 +170,114 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     ImportDesigner = pvGetDesignerText(sClass)
     Set m_cNotes = Nothing
     Set m_cCode = Nothing
+    Set m_cConstants = Nothing
+    Erase m_baData
+End Function
+
+'--- a report of ActiveReports: its own data and a variable for each section and control in it
+Private Function pvImportReport(sClass As String, sMembers As String) As String
+    Dim lIdx            As Long
+    Dim lData           As Long
+    Dim lOffset         As Long
+    Dim lSize           As Long
+    Dim baData()        As Byte
+    Dim lByte           As Long
+    Dim cExtents        As Collection
+    Dim cMembers        As Collection
+    Dim sConstant       As String
+    Dim cLines          As Collection
+    Dim vElem           As Variant
+    Dim sSection        As String
+
+    m_sBase = "ActiveReport"
+    m_sDataFile = vbNullString
+    Set m_cConstants = New Collection
+    Set cExtents = New Collection
+    For lIdx = 1 To m_lProperties
+        With m_aProperties(lIdx)
+            Select Case LCase$(.Name)
+            Case "sectiondata"
+                If pvIsData(.Value) Then
+                    If pvFindData(lIdx, lOffset) Then
+                        lData = lIdx
+                    End If
+                End If
+            Case "_extentx", "_extenty"
+                cExtents.Add Array(.Name, CLng(Val(.Value)))
+            End Select
+        End With
+    Next
+    If lData = 0 Then
+        Exit Function
+    End If
+    '--- the first number is the size of the rest
+    lSize = pvReadNumber(lOffset, 4) + 4
+    If lOffset + lSize > UBound(m_baData) + 1 Then
+        lSize = UBound(m_baData) + 1 - lOffset
+    End If
+    ReDim baData(0 To lSize - 1) As Byte
+    For lByte = 0 To lSize - 1
+        baData(lByte) = m_baData(lOffset + lByte)
+    Next
+    If Not ReadReportMembers(baData, cExtents, cMembers) Then
+        pvAddNote m_aControls(1).Line, STR_NO_REPORT, m_aControls(1).Name, vbNullString
+        Exit Function
+    End If
+    sConstant = pvAddBytes(lData, lOffset, lSize)
+    Set cLines = New Collection
+    cLines.Add Replace(STR_HEADER, "%1", pvGetFileName(m_sFile))
+    cLines.Add "Option Explicit"
+    cLines.Add vbNullString
+    cLines.Add "Import ""std\ActiveX.veb"""
+    cLines.Add vbNullString
+    cLines.Add "Partial Class " & sClass
+    cLines.Add STR_INDENT & "Private Designer    As ActiveXDesigner"
+    cLines.Add STR_INDENT & "Attribute VB_Base = ""Designer"""
+    cLines.Add STR_INDENT & "Private WithEvents " & pvPad(m_sBase, 17) & "As " & STR_REPORT_PREFIX & m_sBase
+    cLines.Add STR_INDENT & "Attribute VB_Base = """ & m_sBase & """"
+    For Each vElem In cMembers
+        cLines.Add STR_INDENT & "Public " & pvPad(IIf(LenB(vElem(0)) = 0, "WithEvents ", vbNullString) & QuoteName(CStr(vElem(1))), 29) & "As " & vElem(2)
+    Next
+    cLines.Add m_cConstants.Item(1)
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
+    cLines.Add STR_INDENT & STR_INDENT & "Set Designer = New ActiveXDesigner"
+    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = Designer.CreateDesigner(Me, """ & STR_REPORT_CLASS & """" & GetLicense(STR_REPORT_CLASS) & ")"
+    For Each vElem In cExtents
+        cLines.Add STR_INDENT & STR_INDENT & "Designer.StoreProperty """ & vElem(0) & """, " & vElem(1)
+    Next
+    cLines.Add STR_INDENT & STR_INDENT & "Designer.StoreData ""SectionData"", " & sConstant
+    cLines.Add STR_INDENT & STR_INDENT & "Designer.LoadDesigner"
+    For Each vElem In cMembers
+        If LenB(vElem(0)) = 0 Then
+            If LenB(sSection) <> 0 Then
+                cLines.Add STR_INDENT & STR_INDENT & "End With"
+            End If
+            sSection = vElem(1)
+            cLines.Add STR_INDENT & STR_INDENT & "Set " & QuoteName(sSection) & " = " & m_sBase & ".Sections(""" & sSection & """)"
+            cLines.Add STR_INDENT & STR_INDENT & "With " & QuoteName(sSection) & ".Controls"
+        Else
+            cLines.Add STR_INDENT & STR_INDENT & STR_INDENT & "Set " & QuoteName(CStr(vElem(1))) & " = .Item(""" & vElem(1) & """)"
+        End If
+    Next
+    If LenB(sSection) <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & "End With"
+    End If
+    If InStr(sMembers, " activereport_initialize ") <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & "ActiveReport_Initialize"
+    End If
+    cLines.Add STR_INDENT & "End Sub"
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub Class_Terminate()"
+    If InStr(sMembers, " activereport_terminate ") <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & "ActiveReport_Terminate"
+    End If
+    cLines.Add STR_INDENT & STR_INDENT & "Designer.UnloadDesigner"
+    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = Nothing"
+    cLines.Add STR_INDENT & "End Sub"
+    cLines.Add "End Class"
+    cLines.Add vbNullString
+    pvImportReport = ConcatCollection(cLines, vbCrLf)
     Set m_cConstants = Nothing
     Erase m_baData
 End Function

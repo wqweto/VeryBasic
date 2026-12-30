@@ -61,6 +61,7 @@ Module=mdTestRunner; mdTestRunner.bas
 Module=mdSourceTools; mdSourceTools.bas
 Module=mdProjectImport; mdProjectImport.bas
 Module=mdControlImport; mdControlImport.bas
+Module=mdReportImport; mdReportImport.bas
 Module=mdFormImport; mdFormImport.bas
 Module=mdResourceCompiler; mdResourceCompiler.bas
 Module=mdPlatform; mdPlatform.bas
@@ -97,4 +98,4 @@ ThreadPerObject=0
 MaxNumberOfThreads=1
 
 [VBCompiler]
-LinkSwitches=/SUBSYSTEM:CONSOLE
+LinkSwitches=/SUBSYSTEM:CONSOLE /LARGEADDRESSAWARE

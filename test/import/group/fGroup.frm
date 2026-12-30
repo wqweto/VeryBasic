@@ -68,6 +68,7 @@ Private Sub Form_Load()
     Set oItem = New cItem
     Set oOther = oRules.MakeItem
     Log oItem.Describe & ", " & oOther.Describe
+    Log CreateObject("Shop" & "Named.cNamed").Describe & " " & TypeName(CreateObject("ShopRules.cItem"))
     Log FormatLimit(5) & " " & ShopRules.FormatLimit(6) & " " & Me.Form.Count
     Unload Me
 End Sub

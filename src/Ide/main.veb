@@ -10,6 +10,7 @@ Attribute App.Version = "1.1.0"
 Attribute App.Icon = "ide.ico"
 Attribute App.Manifest = "ide.manifest"
 Attribute App.Windowed = True
+Attribute App.LargeAddressAware = True
 Attribute App.ResFile = "ide.res"
 Import "std\Forms.veb"
 Import "Crash.veb"

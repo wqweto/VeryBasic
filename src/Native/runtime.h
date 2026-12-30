@@ -2779,6 +2779,12 @@ static void vb_class_name(vb_ptr o, vb_ptr variable)
         vb_store_text(variable, (vb_ptr)unknown.s);
         return;
     }
+    if ((name = own_get_class_name(own_unview(p))) != 0) {
+        /* o is a part of an object of the program */
+        vb_store_text(variable, name);
+        own_release_reference(p);
+        return;
+    }
     vb_store_text(variable, (vb_ptr)object.s);
     d = p;
     p = 0;

@@ -152,6 +152,7 @@ Private Type UcsTypeDataType
     BaseName            As Long
     ObjectName          As Long
     IsOpen              As Boolean
+    IsPart              As Boolean
 End Type
 
 '=========================================================================
@@ -1066,6 +1067,7 @@ End Function
 '--- constants and functions of type libraries become symbols when they are used for the first time
 Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
     Dim vValue          As Variant
+    Dim bAppObject      As Boolean
 
     If FindLibraryConstant(0, vbNullString, GetNameText(lName), vValue) Then
         pvFindLibrarySymbol = AddLibraryConstant(lName, vValue)
@@ -1074,11 +1076,15 @@ Private Function pvFindLibrarySymbol(ByVal lName As Long) As Long
     End If
     If pvFindLibrarySymbol = 0 And Not g_aUnits(g_lUnit).IsLibrary Then
         pvFindLibrarySymbol = pvAddAppObject(lName)
+        bAppObject = True
     End If
     If pvFindLibrarySymbol <> 0 Then
         g_aSymbols(pvFindLibrarySymbol).Unit = 0
         g_aSymbols(pvFindLibrarySymbol).Owner = ucsTypNone
-        LinkSymbol pvFindLibrarySymbol
+        If g_lProjects = 0 Or bAppObject Then
+            '--- another project can have another library with the name
+            LinkSymbol pvFindLibrarySymbol
+        End If
     End If
 End Function
 
@@ -1494,6 +1500,42 @@ End Sub
 Public Function IsInterface(ByVal eType As UcsDataTypeEnum) As Boolean
     If GetKind(eType) = ucsKndClass Then
         IsInterface = m_aTypeData(eType).IsInterface
+    End If
+End Function
+
+'--- the name that CreateObject has for a public class of another project, empty for the classes of the program
+Public Function GetProgId(ByVal eType As UcsDataTypeEnum) As String
+    Dim lUnit           As Long
+    Dim lIdx            As Long
+
+    If m_aTypeData(eType).Symbol = 0 Then
+        Exit Function
+    End If
+    With g_aSymbols(m_aTypeData(eType).Symbol)
+        lUnit = .Unit
+        If lUnit > 0 And .Owner = ucsTypNone And .IsPublic Then
+            If g_aUnits(lUnit).Project <> 0 Then
+                For lIdx = 1 To g_lUnits
+                    If g_aUnits(lIdx).IsProject And g_aUnits(lIdx).Project = g_aUnits(lUnit).Project Then
+                        GetProgId = GetNameText(g_aUnits(lIdx).NameId) & "." & GetNameText(.NameId)
+                    End If
+                Next
+            End If
+        End If
+    End With
+End Function
+
+'--- an object of this library type can be a part of an object of the program, see ActiveXDesigner. Its interface leads to the
+'--- object of the program only when it is asked for IDispatch
+Public Sub SetPartType(ByVal eType As UcsDataTypeEnum)
+    If eType >= LNG_TYPE_FIRST Then
+        m_aTypeData(eType).IsPart = True
+    End If
+End Sub
+
+Public Function IsPartType(ByVal eType As UcsDataTypeEnum) As Boolean
+    If eType >= LNG_TYPE_FIRST Then
+        IsPartType = m_aTypeData(eType).IsPart
     End If
 End Function
 

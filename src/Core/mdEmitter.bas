@@ -551,7 +551,7 @@ Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTy
         '--- the operand tells the elements of an array
         Emit ucsOpcConvBool + eToSlot, IIf(eFromSlot = ucsTypArr Or IsDirectType(g_uOutput.Types, eFrom), eFrom, eFromSlot)
     End If
-    If eToSlot = ucsTypObj And (eTo >= LNG_TYPE_FIRST Or IsDirectType(g_uOutput.Types, eFrom)) Then
+    If eToSlot = ucsTypObj And (eTo >= LNG_TYPE_FIRST Or IsDirectType(g_uOutput.Types, eFrom) Or IsPartType(eFrom)) Then
         Emit ucsOpcCastObject, eTo
     ElseIf eToSlot = ucsTypArr And eFromSlot = ucsTypVar Then
         Emit ucsOpcCastArray, eTo

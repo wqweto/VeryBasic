@@ -177,6 +177,7 @@ Beep            -       -
 Command         Str     -
 CreateObject    Obj     Str,Str=""
 CreateClassVar  Obj     Str
+HasClassVar     Bool    Str
 DeleteSetting   -       Str,Str="",Str=""
 DoEvents        Int     -
 Environ         Str     Var

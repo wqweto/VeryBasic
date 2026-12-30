@@ -10,4 +10,8 @@ own 4 none
 again
 1
 1 5 15 16
+Shop.cItem cItem
+other.CSTOCK cStock
+Shop.cNothing 429
+cItem 429
 5 15 cStock

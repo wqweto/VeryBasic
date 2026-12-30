@@ -143,11 +143,19 @@ Private m_aLibraries()              As UcsTypeLibraryType
 Private m_lLibraries                As Long
 Private m_aTypes()                  As UcsLibraryType
 Private m_lTypes                    As Long
+Private m_aSeen()                   As UcsSeenLibraryType
+Private m_lSeen                     As Long
 '--- members of one type
 Private m_aTable()                  As UcsLibraryMember
 Private m_lTable                    As Long
 Private m_lTableType                As Long
 Private m_lTableFirst               As Long
+
+'--- a library whose names need no prefix in the files of a project, in the order of the imports
+Private Type UcsSeenLibraryType
+    Library             As Long
+    Project             As Long
+End Type
 
 '--- IsImported is set by the program that is compiled now, IsShared if its names need no prefix
 Private Type UcsTypeLibraryType
@@ -187,10 +195,13 @@ Public Sub InitTypeLibs()
     For lIdx = 1 To m_lLibraries
         m_aLibraries(lIdx).IsImported = False
     Next
+    ReDim m_aSeen(1 To 8) As UcsSeenLibraryType
+    m_lSeen = 0
 End Sub
 
-'--- the source is a description from the registry, a file or a GUID. Without a prefix its names can be used alone
-Public Function ImportTypeLibrary(sSource As String, sFile As String, sPrefix As String) As Boolean
+'--- the source is a description from the registry, a file or a GUID. Without a prefix its names can be used alone in the files of
+'--- the project, or in all files when it is below 0
+Public Function ImportTypeLibrary(sSource As String, sFile As String, sPrefix As String, ByVal lProject As Long) As Boolean
     Dim lIdx            As Long
     Dim pLibrary        As ITypeLib
 
@@ -214,11 +225,46 @@ Public Function ImportTypeLibrary(sSource As String, sFile As String, sPrefix As
         .IsImported = True
         If LenB(sPrefix) = 0 Then
             .IsShared = True
+            pvAddSeen lIdx, lProject
         Else
             .Prefix = sPrefix
         End If
     End With
     ImportTypeLibrary = True
+End Function
+
+Private Sub pvAddSeen(ByVal lLibrary As Long, ByVal lProject As Long)
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lSeen
+        If m_aSeen(lIdx).Library = lLibrary And m_aSeen(lIdx).Project = lProject Then
+            Exit Sub
+        End If
+    Next
+    m_lSeen = m_lSeen + 1
+    If m_lSeen > UBound(m_aSeen) Then
+        ReDim Preserve m_aSeen(1 To 2 * m_lSeen) As UcsSeenLibraryType
+    End If
+    m_aSeen(m_lSeen).Library = lLibrary
+    m_aSeen(m_lSeen).Project = lProject
+End Sub
+
+'--- how many places have to be searched, one for a library that is given
+Private Function pvCountSeen(ByVal lLibrary As Long) As Long
+    pvCountSeen = IIf(lLibrary <> 0, 1, m_lSeen)
+End Function
+
+'--- the library at a place, or 0 if the current file does not see it without a prefix
+Private Function pvGetSeen(ByVal lPlace As Long, ByVal lLibrary As Long) As Long
+    pvGetSeen = lLibrary
+    If lLibrary = 0 Then
+        pvGetSeen = m_aSeen(lPlace).Library
+        If g_lUnit > 0 And g_lUnit <= g_lUnits And m_aSeen(lPlace).Project >= 0 Then
+            If g_aUnits(g_lUnit).Project <> m_aSeen(lPlace).Project And Not g_aUnits(g_lUnit).IsLibrary Then
+                pvGetSeen = 0
+            End If
+        End If
+    End If
 End Function
 
 '--- 0 if no imported library has the name
@@ -314,14 +360,16 @@ End Function
 
 '--- the number of a type, 0 if there is none. Without a library all imported ones are searched
 Public Function FindLibraryType(ByVal lLibrary As Long, sName As String) As Long
+    Dim lPlace          As Long
     Dim lIdx            As Long
     Dim lHash           As Long
     Dim pInfo           As ITypeInfo
     Dim pComp           As ITypeComp
 
     lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
-    For lIdx = 1 To m_lLibraries
-        If lIdx = lLibrary Or (lLibrary = 0 And m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared) Then
+    For lPlace = 1 To pvCountSeen(lLibrary)
+        lIdx = pvGetSeen(lPlace, lLibrary)
+        If lIdx <> 0 Then
             If m_aLibraries(lIdx).Comp.BindType(sName, lHash, pInfo, pComp) = 0 Then
                 If Not pInfo Is Nothing Then
                     FindLibraryType = pvAddType(pInfo)
@@ -406,10 +454,12 @@ End Function
 
 '--- True if a library has objects whose members are visible without the name of the object
 Public Function HasAppObjects() As Boolean
+    Dim lPlace          As Long
     Dim lIdx            As Long
 
-    For lIdx = 1 To m_lLibraries
-        If m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared And Not HasAppObjects Then
+    For lPlace = 1 To m_lSeen
+        lIdx = pvGetSeen(lPlace, 0)
+        If lIdx <> 0 And Not HasAppObjects Then
             If Not m_aLibraries(lIdx).HasAppTypes Then
                 pvLoadAppTypes lIdx
             End If
@@ -420,6 +470,7 @@ End Function
 
 '--- the class of such an object by its own name or by the name of a member, 0 if there is none
 Public Function FindAppObject(sName As String, Optional ByVal IsMember As Boolean) As Long
+    Dim lPlace          As Long
     Dim lIdx            As Long
     Dim vElem           As Variant
     Dim uMember         As UcsLibraryMember
@@ -427,8 +478,9 @@ Public Function FindAppObject(sName As String, Optional ByVal IsMember As Boolea
     If Not HasAppObjects() Then
         Exit Function
     End If
-    For lIdx = 1 To m_lLibraries
-        If m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared Then
+    For lPlace = 1 To m_lSeen
+        lIdx = pvGetSeen(lPlace, 0)
+        If lIdx <> 0 Then
             If Not m_aLibraries(lIdx).HasAppTypes Then
                 pvLoadAppTypes lIdx
             End If
@@ -469,6 +521,7 @@ End Sub
 
 '--- the value of an enum or a module. With a name of an enum only that one is searched
 Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sName As String, vValue As Variant) As Boolean
+    Dim lPlace          As Long
     Dim lIdx            As Long
     Dim lHash           As Long
     Dim pInfo           As ITypeInfo
@@ -477,8 +530,9 @@ Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sNa
     Dim uDesc           As VARDESC
 
     lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
-    For lIdx = 1 To m_lLibraries
-        If lIdx = lLibrary Or (lLibrary = 0 And m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared) Then
+    For lPlace = 1 To pvCountSeen(lLibrary)
+        lIdx = pvGetSeen(lPlace, lLibrary)
+        If lIdx <> 0 Then
             Set pInfo = Nothing
             eKind = DESCKIND_NONE
             If m_aLibraries(lIdx).Comp.Bind(sName, lHash, 0, pInfo, eKind, lpDesc) = 0 And eKind = DESCKIND_VARDESC Then
@@ -500,6 +554,7 @@ End Function
 
 '--- a function of a DLL. With a name of a module only that one is searched
 Public Function FindModuleFunction(ByVal lLibrary As Long, sModule As String, sName As String, uMember As UcsLibraryMember) As Boolean
+    Dim lPlace          As Long
     Dim lIdx            As Long
     Dim lHash           As Long
     Dim pInfo           As ITypeInfo
@@ -508,8 +563,9 @@ Public Function FindModuleFunction(ByVal lLibrary As Long, sModule As String, sN
     Dim uDesc           As FUNCDESC
 
     lHash = LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sName))
-    For lIdx = 1 To m_lLibraries
-        If lIdx = lLibrary Or (lLibrary = 0 And m_aLibraries(lIdx).IsImported And m_aLibraries(lIdx).IsShared) Then
+    For lPlace = 1 To pvCountSeen(lLibrary)
+        lIdx = pvGetSeen(lPlace, lLibrary)
+        If lIdx <> 0 Then
             Set pInfo = Nothing
             eKind = DESCKIND_NONE
             If m_aLibraries(lIdx).Comp.Bind(sName, lHash, 0, pInfo, eKind, lpDesc) = 0 Then

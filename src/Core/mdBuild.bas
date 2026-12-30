@@ -209,6 +209,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         sText = Replace(STR_ERR_LINK, "%1", sText)
         Exit Function
     End If
+    If oCompiler.frGetSetting("LargeAddressAware") = CStr(True) Then
+        SetLargeAddressAware baImage
+    End If
     If Not WriteBinaryFile(sOutput, baImage, UBound(baImage) + 1) Then
         sText = Replace(STR_ERR_WRITE, "%1", sOutput)
         Exit Function

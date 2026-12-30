@@ -562,6 +562,17 @@ Public Function LinkNative(sLibrary As String, ByVal IsWindowed As Boolean, baIm
     LinkNative = (LenB(m_sError) = 0)
 End Function
 
+'--- a program of 32 bits gets 4 GB of memory from Windows of 64 bits instead of 2
+Public Sub SetLargeAddressAware(baImage() As Byte)
+    Const LNG_HEADER_PLACE As Long = &H3C
+    Const LNG_FLAGS_OFFSET As Long = 22
+    Dim lPlace          As Long
+
+    Call CopyMemory(VarPtr(lPlace), VarPtr(baImage(LNG_HEADER_PLACE)), LenB(lPlace))
+    lPlace = lPlace + LNG_FLAGS_OFFSET
+    baImage(lPlace) = baImage(lPlace) Or IMAGE_FILE_LARGE_ADDRESS_AWARE
+End Sub
+
 '--- the addresses of the functions of object files, which the C code knows as vb_links
 Public Sub AddFunctionLinks(cFunctions As Collection)
     Dim lPlace          As Long

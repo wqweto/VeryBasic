@@ -3,3 +3,4 @@ Project=group\rules.vbp
 StartupProject=group\app.vbp
 Project=group\controls.vbp
 Project=control.vbp
+Project=group\named.vbp

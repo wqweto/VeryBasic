@@ -36,6 +36,7 @@ Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-00
 '--- source
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
+Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
 '--- messages
@@ -43,7 +44,7 @@ Private Const STR_IMPORTED              As String = "%1 created, source files: %
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
-Private Const STR_REASON_FORM           As String = "only forms and user controls are supported"
+Private Const STR_REASON_FORM           As String = "only forms, user controls and ActiveReports are supported"
 Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
 Private Const STR_REASON_PROJECT        As String = "the project cannot be read"
 Private Const STR_REASON_UNUSED         As String = "the program does not use this project"
@@ -95,6 +96,8 @@ Private Type UcsProjectType
     ResourceFile        As String
     StartFile           As String
     Projects            As String
+    Named               As String
+    Texts               As Collection
     Imports             As String
     StartModule         As String
     StartForm           As String
@@ -107,6 +110,7 @@ Private Type UcsProjectType
     IsImported          As Boolean
     HasMain             As Boolean
     IsConsole           As Boolean
+    IsLargeAddress      As Boolean
 End Type
 
 '--- a part of the source that is replaced, with Size 0 the text is only added
@@ -143,6 +147,7 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     uProject.StartFile = STR_START_FILE
     Set uProject.Notes = New Collection
     Set uProject.Files = New Collection
+    Set uProject.Texts = New Collection
     m_lMembers = 0
     If LCase$(Right$(sProject, Len(STR_GROUP))) = STR_GROUP Then
         lMember = pvReadGroup(uProject, GetFullPath(sProject), sText)
@@ -194,6 +199,11 @@ Private Function pvImportMember(uProject As UcsProjectType, ByVal lMember As Lon
     If Not pvImportUsed(uProject) Then
         Exit Function
     ElseIf Not uProject.IsImported Then
+        Do While pvFindNamed(uProject)
+            If Not pvImportUsed(uProject) Then
+                Exit Function
+            End If
+        Loop
         If Not pvImportResources(uProject) Then
             Exit Function
         End If
@@ -225,6 +235,7 @@ Private Function pvImportUsed(uProject As UcsProjectType) As Boolean
                 uOther.ResourceFile = uProject.ResourceFile
                 Set uOther.Notes = uProject.Notes
                 Set uOther.Files = uProject.Files
+                Set uOther.Texts = uProject.Texts
                 If Not pvImportMember(uOther, lMember) Then
                     Exit Function
                 End If
@@ -371,6 +382,39 @@ Private Sub pvFindProjects(uProject As UcsProjectType)
     Next
 End Sub
 
+'--- a program that creates objects by name can need every library of the group, the names are often made of constants. The
+'--- program imports them for all other projects, so that nobody sees their types without the name of the project
+Private Function pvFindNamed(uProject As UcsProjectType) As Boolean
+    Dim lMember         As Long
+
+    For lMember = 1 To m_lMembers
+        If m_aMembers(lMember).State = ucsMemFound And LCase$(pvFindSetting(m_aMembers(lMember).Text, "Type")) <> "exe" Then
+            If pvCreatesByName(uProject) Then
+                pvFindNamed = pvUseMember(uProject, lMember)
+                uProject.Named = uProject.Named & " " & lMember & " "
+            End If
+            Exit Function
+        End If
+    Next
+End Function
+
+Private Function pvCreatesByName(uProject As UcsProjectType) As Boolean
+    Dim vElem           As Variant
+    Dim vWord           As Variant
+    Dim sText           As String
+
+    For Each vElem In uProject.Texts
+        If ReadSourceFile(CStr(vElem), sText) Then
+            For Each vWord In Split(STR_CREATE_WORDS, " ")
+                If InStr(1, sText, vWord, vbTextCompare) <> 0 Then
+                    pvCreatesByName = True
+                    Exit Function
+                End If
+            Next
+        End If
+    Next
+End Function
+
 '--- project file
 
 Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
@@ -414,8 +458,17 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "form", "usercontrol"
         uProject.Sources.Add sText
         uProject.HasForms = True
-    Case "propertypage", "userdocument", "designer"
+    Case "propertypage", "userdocument"
         pvAddNote uProject, sText, STR_REASON_FORM
+    Case "designer"
+        If Not ReadSourceFile(CombinePath(uProject.File, sText), sId) Then
+            pvAddNote uProject, sText, STR_REASON_READ
+        ElseIf InStr(1, sId, "Begin " & STR_REPORT_CLASS, vbTextCompare) = 0 Then
+            pvAddNote uProject, sText, STR_REASON_FORM
+        Else
+            uProject.Sources.Add sText
+            pvAddLibrary uProject, STR_REPORT_LIBRARY, "1.0", "DDActiveReports"
+        End If
     Case "object"
         sId = Split(sText & "#", "#")(0)
         sText = Trim$(Mid$(sText, InStr(sText, ";") + 1))
@@ -441,6 +494,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         uProject.Conditions = pvGetConditions(sText)
     Case "linkswitches"
         uProject.IsConsole = InStr(1, sText, "/SUBSYSTEM:CONSOLE", vbTextCompare) <> 0
+        uProject.IsLargeAddress = InStr(1, sText, "/LARGEADDRESSAWARE", vbTextCompare) <> 0
     Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname", "threadingmodel"
         uProject.Settings.Add Array(LCase$(sName), Replace(sText, """""", """"))
     End Select
@@ -559,6 +613,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     ElseIf Not uProject.IsConsole Then
         sText = sText & "Attribute App.Windowed = True" & vbCrLf
     End If
+    If uProject.IsLargeAddress Then
+        sText = sText & "Attribute App.LargeAddressAware = True" & vbCrLf
+    End If
     sText = sText & vbCrLf
     For Each vElem In uProject.Libraries
         sText = sText & vElem & vbCrLf
@@ -591,7 +648,8 @@ Private Function pvGetProjectImports(uProject As UcsProjectType) As String
     For Each vElem In Split(uProject.Projects, "|")
         If LenB(vElem) <> 0 Then
             sName = m_aMembers(Split(vElem, "=")(1)).Name
-            pvGetProjectImports = pvGetProjectImports & "Import Project """ & IIf(uProject.IsImported, "..\", vbNullString) & sName & "\" & sName & STR_EXTENSION & """" & vbCrLf
+            pvGetProjectImports = pvGetProjectImports & "Import Project """ & IIf(uProject.IsImported, "..\", vbNullString) & sName & "\" & sName & STR_EXTENSION & """" & _
+                IIf(InStr(uProject.Named, " " & Split(vElem, "=")(1) & " ") <> 0, " As " & sName, vbNullString) & vbCrLf
         End If
     Next
 End Function
@@ -645,6 +703,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         pvImportSource = True
         Exit Function
     End If
+    uProject.Texts.Add CombinePath(uProject.File, sSource)
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
     If LenB(sStart) <> 0 Then

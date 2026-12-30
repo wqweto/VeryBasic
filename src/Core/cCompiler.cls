@@ -35,9 +35,9 @@ Private Const STR_APP_OBJECT            As String = "App"
 Private Const STR_RUNTIME_FILES         As String = "mdCabinet mdErrors mdFileNumbers mdResourceFile mdOwnDates mdOwnFiles mdOwnMemory mdOwnNative mdOwnNumbers mdOwnProgram mdOwnSystem mdOwnText"
 Private Const STR_LIBRARY_FILES         As String = "mdOwnLibrary mdRegistration"
 Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf
-Private Const LNG_MAX_IMPORTS           As Long = 1000
+Private Const LNG_MAX_IMPORTS           As Long = 10000
 '--- attributes
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 '--- names
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
@@ -1423,7 +1423,7 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     Dim bProject        As Boolean
 
     If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
-        If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode)) Then
+        If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode), IIf(g_aUnits(lUnit).IsLibrary, -1, g_aUnits(lUnit).Project)) Then
             ReportError ucsErrNoLibrary, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
         End If
         Exit Sub
@@ -2787,6 +2787,7 @@ Private Sub pvCompleteClasses()
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndClass Then
+            g_uOutput.Types(lIdx).ProgId = GetProgId(lIdx)
             CalcLayout g_uOutput.Types, lIdx
             lSymbol = FindBaseField(lIdx)
             If lSymbol <> 0 Then
@@ -2795,6 +2796,11 @@ Private Sub pvCompleteClasses()
             lSymbol = FindObjectField(lIdx)
             If lSymbol <> 0 Then
                 g_uOutput.Types(lIdx).ObjectField = g_aSymbols(lSymbol).Index
+                If FindBaseField(lIdx) <> 0 Then
+                    If FindObjectField(g_aSymbols(FindBaseField(lIdx)).DataType) <> 0 Then
+                        SetPartType g_aSymbols(lSymbol).DataType
+                    End If
+                End If
             End If
         End If
     Next

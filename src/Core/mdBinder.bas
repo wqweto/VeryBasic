@@ -819,6 +819,7 @@ End Function
 Private Function pvIsBaseMember(ByVal lNode As Long) As Boolean
     Dim lName           As Long
     Dim lSymbol         As Long
+    Dim uMember         As UcsLibraryMember
 
     If g_uTree.Nodes(lNode).Kind <> ucsNodName Or g_eClass = ucsTypNone Then
         Exit Function
@@ -835,6 +836,14 @@ Private Function pvIsBaseMember(ByVal lNode As Long) As Boolean
         End If
     End If
     pvIsBaseMember = (FindBaseMember(g_eClass, lName) <> 0)
+    If Not pvIsBaseMember Then
+        lSymbol = FindObjectField(g_eClass)
+        If lSymbol <> 0 Then
+            If pvFindLibraryType(g_aSymbols(lSymbol).DataType) <> 0 Then
+                pvIsBaseMember = FindLibraryMember(pvFindLibraryType(g_aSymbols(lSymbol).DataType), GetNameText(lName), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet, uMember)
+            End If
+        End If
+    End If
 End Function
 
 '--- Left(Text, 1) in a form is the function, because its property Left has no arguments

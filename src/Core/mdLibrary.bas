@@ -747,12 +747,17 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltCommand
             uResult.Text = g_sCommand
         Case ucsBltCreateObject
-            If LenB(.Strings(lArg + LNG_SLOT)) = 0 Then
-                Set oObject = CreateObject(.Strings(lArg))
-            Else
+            If LenB(.Strings(lArg + LNG_SLOT)) <> 0 Then
                 Set oObject = CreateObject(.Strings(lArg), .Strings(lArg + LNG_SLOT))
+            ElseIf pvFindClass(.Strings(lArg), HasProject:=True) <> ucsTypNone Then
+                uResult.Address = pvCreateClass(.Strings(lArg))
+                Exit Function
+            Else
+                Set oObject = CreateObject(.Strings(lArg))
             End If
             uResult.Address = pvKeepObject(oObject)
+        Case ucsBltHasClassVar
+            uResult.Whole = (pvFindClass(.Strings(lArg), HasProject:=True) <> ucsTypNone)
         Case ucsBltCreateClassVar
             uResult.Address = pvCreateClass(.Strings(lArg))
         Case ucsBltGetObject
@@ -781,17 +786,28 @@ Private Function pvCallProgram(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
     End With
 End Function
 
+'--- with the name of its project in front, as other programs know a class of a DLL, or without it
+Private Function pvFindClass(sName As String, ByVal HasProject As Boolean) As UcsDataTypeEnum
+    Dim eType           As UcsDataTypeEnum
+
+    pvFindClass = ucsTypNone
+    For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
+        If g_aTypes(eType).Kind = ucsKndClass Then
+            If StrComp(IIf(HasProject, g_aTypes(eType).ProgId, g_aTypes(eType).Name), sName, vbTextCompare) = 0 And LenB(sName) <> 0 Then
+                pvFindClass = eType
+                Exit Function
+            End If
+        End If
+    Next
+End Function
+
 '--- an object of a class of the program by its name, for Forms.Add
 Private Function pvCreateClass(sName As String) As LongPtr
     Dim eType           As UcsDataTypeEnum
     Dim eError          As UcsErrorEnum
 
-    For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
-        If g_aTypes(eType).Kind = ucsKndClass And StrComp(g_aTypes(eType).Name, sName, vbTextCompare) = 0 Then
-            Exit For
-        End If
-    Next
-    If eType > UBound(g_aTypes) Then
+    eType = pvFindClass(sName, HasProject:=(InStr(sName, ".") <> 0))
+    If eType = ucsTypNone Then
         On Error GoTo 0
         Err.Raise ucsErrCannotCreate
     End If
