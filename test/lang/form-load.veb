@@ -28,6 +28,25 @@ Private Class fTest
     End Sub
 End Class
 
+Private Class fClosed
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Form_Load()
+        Console.WriteLine "load"
+        Unload Me
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
 Private Sub pvShow(oForm As fTest, sText As String)
     Console.WriteLine sText & " " & m_bLoaded
     Unload oForm
@@ -37,6 +56,7 @@ End Sub
 '--- every property of a form and of its controls loads it, as in VB6
 Sub Main()
     Dim oForm           As fTest
+    Dim oClosed         As fClosed
     Dim oItem           As Object
     Dim lValue          As Long
     Dim sText           As String
@@ -95,4 +115,7 @@ Sub Main()
     Set oForm = New fTest
     lValue = oForm.Number
     pvShow oForm, "its own variable"
+    Set oClosed = New fClosed
+    oClosed.Show
+    oClosed.Show vbModal
 End Sub

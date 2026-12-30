@@ -15,7 +15,7 @@ Own.Index [Get], line 7: Err.Raise 5
 > k
 * 0  Own.Index [Get], line 7: Err.Raise 5
   1  DispCallFunc, line 3: Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Integer, prgpvarg As LongPtr, pvargResult As Variant) As Long
-  2  pvCall, line 39: DispCallFunc ObjPtr(oObject), lPlace * LenB(lPlace), 4, vbLong, UBound(aValues) + 1, aKinds(0), aPlaces(0), vResult
+  2  pvCall, line 39: DispCallFunc ObjPtr(oObject), lPlace * LenB(aPlaces(0)), 4, vbLong, UBound(aValues) + 1, aKinds(0), aPlaces(0), vResult
   3  Ask, line 23: Ask = pvCall(oObject, 6, lId, VarPtr(aId(0)), 0&, 2&, VarPtr(aParams(0)), VarPtr(vResult), VarPtr(aInfo(0)), 0&)
   4  Main, line 48: Console.WriteLine "own " & (Ask(New Own, "Index") < 0)
 > x

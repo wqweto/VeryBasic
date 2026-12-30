@@ -5911,7 +5911,7 @@ Public Class Form
         If Modal = vbModeless And m_lModals > 0 Then
             On Error GoTo 0
             Err.Raise ERR_MODAL_ACTIVE, , "Can't show non-modal form when modal form is displayed"
-        ElseIf Modal = vbModal And Visible Then
+        ElseIf Modal = vbModal And pvIsShown() Then
             On Error GoTo 0
             Err.Raise ERR_MODAL_SHOWN, , "Form already displayed; can't show modally"
         End If
@@ -5944,6 +5944,13 @@ Public Class Form
             End If
         End If
     End Sub
+
+    '--- Visible would load the form, and one that its own Load has unloaded would be loaded again
+    Private Function pvIsShown() As Boolean
+        If m_eState = ucsFrsLoaded Then
+            pvIsShown = Visible
+        End If
+    End Function
 
     Public Sub Hide()
         Surface.Use

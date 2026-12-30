@@ -138,6 +138,7 @@ What is missing:
 
 - Programs of 32 bits need the VB6 runtime, which is part of Windows. Those of 64 bits, made with `--x64`, do not.
 - Windows XP is the oldest version.
+- An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports.
 - Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all but one are at least as fast, with an optimizing C compiler all of them, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 

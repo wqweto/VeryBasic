@@ -6,7 +6,7 @@ End Property
 '--- a place in the source for each kind of name
 Sub Main()
     Dim pInfo           As ITypeInfo
-    Dim lKind           As Long
+    Dim lKind           As LongPtr
 
     lKind = TKIND_COCLASS
     If Not pInfo Is Nothing Then

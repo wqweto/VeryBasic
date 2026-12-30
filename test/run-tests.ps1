@@ -9,6 +9,7 @@
 #   self: no, if -Self has to skip it
 #   leaks: no, if check-leaks.ps1 has to skip it
 #   native: no, if check-self.ps1 has to skip it
+#   own: no, if check-build.ps1 has to skip it with the stubs that do not use msvbvm60.dll
 #   --- output
 #   expected standard output
 #   --- error
@@ -43,7 +44,7 @@ if ($Self) {
 }
 
 function Read-Test([string]$Path) {
-    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; x64 = ''; self = ''; leaks = ''; native = ''; output = @(); error = @() }
+    $oTest = @{ args = ''; exit = '0'; input = ''; vb6 = ''; x64 = ''; self = ''; leaks = ''; native = ''; own = ''; output = @(); error = @() }
     $sSection = ''
     foreach ($sLine in [IO.File]::ReadAllLines($Path)) {
         if ($sLine -match '^--- (input|output|error)$') {
@@ -52,7 +53,7 @@ function Read-Test([string]$Path) {
             $oTest.input += "$sLine`n"
         } elseif ($sSection -ne '') {
             $oTest[$sSection] += $sLine
-        } elseif ($sLine -match '^(args|exit|input|vb6|x64|self|leaks|native):\s*(.*)$') {
+        } elseif ($sLine -match '^(args|exit|input|vb6|x64|self|leaks|native|own):\s*(.*)$') {
             $oTest[$Matches[1]] = $(if ($Matches[1] -eq 'input') { $Matches[2].Replace('\n', "`n") } else { $Matches[2] })
         } elseif ($sLine.Trim() -ne '') {
             throw "${Path}: Unknown line '$sLine'"

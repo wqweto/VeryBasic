@@ -8,6 +8,7 @@ Sub Main()
     Dim pFactory        As IUnknown
     Dim pScaler         As IUnknown
     Dim lpScaler        As LongPtr
+    Dim pOther          As IUnknown
     Dim lpFirst         As LongPtr
     Dim lpSecond        As LongPtr
 
@@ -17,4 +18,6 @@ Sub Main()
     CopyMemory lpFirst, ObjPtr(pScaler), LenB(lpFirst)
     CopyMemory lpSecond, lpScaler, LenB(lpSecond)
     Console.WriteLine lpFirst = lpSecond
+    '--- the second one is released with this variable
+    CopyMemory pOther, VarPtr(lpScaler), LenB(lpScaler)
 End Sub

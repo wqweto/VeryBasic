@@ -389,7 +389,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     End If
     sHeader = sHeader & uProject.Conditions
     If LenB(sDesigner) <> 0 Then
-        If Not pvWriteFile(uProject, sName & STR_DESIGNER, sDesigner) Then
+        If Not pvWriteFile(uProject, sName & STR_DESIGNER, FormatSource(sDesigner)) Then
             Exit Function
         End If
         sHeader = sHeader & "Import """ & sName & STR_DESIGNER & STR_EXTENSION & """" & vbCrLf

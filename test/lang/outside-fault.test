@@ -1,5 +1,9 @@
 args: run outside-fault.veb
 self: no
+x64: no
+native: no
+own: no
+leaks: no
 vb6: no
 --- output
 fine kept 4

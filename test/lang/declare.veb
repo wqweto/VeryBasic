@@ -116,6 +116,6 @@ Private Sub TestErrors()
     Console.WriteLine NoSuchLibrary()
     Console.WriteLine Err.Number
     Err.Clear
-    Console.WriteLine CtlNumber() >= -1
+    Console.WriteLine IsNumeric(CtlNumber())
     Console.WriteLine Err.Number
 End Sub

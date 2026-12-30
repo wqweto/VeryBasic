@@ -36,7 +36,7 @@ Private Function pvCall(oObject As Object, ByVal lPlace As Long, ParamArray Valu
         aKinds(lIdx) = VarType(aValues(lIdx))
         aPlaces(lIdx) = VarPtr(aValues(lIdx))
     Next
-    DispCallFunc ObjPtr(oObject), lPlace * LenB(lPlace), 4, vbLong, UBound(aValues) + 1, aKinds(0), aPlaces(0), vResult
+    DispCallFunc ObjPtr(oObject), lPlace * LenB(aPlaces(0)), 4, vbLong, UBound(aValues) + 1, aKinds(0), aPlaces(0), vResult
     pvCall = vResult
 End Function
 
