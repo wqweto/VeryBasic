@@ -29,6 +29,8 @@ Private Const WAIT_OBJECT_0                 As Long = 0
 
 Private Declare Function BuiltInCompile Lib "veb-tcc-x86" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function BuiltInCompile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
+Private Declare Function BuiltInCompileFile Lib "veb-tcc-x86" Alias "_veb_tcc_compile_file@16" (ByVal lpFile As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
+Private Declare Function BuiltInCompileFile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile_file@16" (ByVal lpFile As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As LongPtr, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
@@ -95,6 +97,7 @@ Private Const STR_RUNTIME_FOLDER        As String = "Runtime\"
 Private Const STR_BUILT_IN              As String = "tcc"
 Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
 Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
+Private Const LNG_MAX_CODE              As Long = &H2000000
 '--- the ones of --optimize, the first that is installed
 Public Const STR_OPTIMIZERS             As String = "clang|vs"
 '--- times in milliseconds
@@ -223,9 +226,10 @@ Public Function RunTool(sExe As String, sArguments As String, sResult As String,
     DeleteTemporaryFile sLog
 End Function
 
-'--- in this process, only the object file is written on the disk
+'--- in this process, only the object file is written on the disk, and the code of a large program
 Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
     Dim sLibrary        As String
+    Dim sFile           As String
     Dim lSize           As Long
     Dim baText(0 To 8191) As Byte
     Dim lResult         As Long
@@ -242,13 +246,28 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
         Exit Function
     End If
     sObject = GetTemporaryName(baCode, OwnName:=True) & ".obj"
-    '--- C code ends with a zero
-    lSize = UBound(baCode) + 1
-    ReDim Preserve baCode(0 To lSize) As Byte
-    If bX64 Then
-        lResult = BuiltInCompile64(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+    If UBound(baCode) > LNG_MAX_CODE Then
+        '--- in memory there would be two copies of it
+        If Not SaveTemporaryFile(baCode, ".c", sFile, OwnName:=True) Then
+            sText = STR_ERR_TEMPORARY
+            Exit Function
+        End If
+        Erase baCode
+        If bX64 Then
+            lResult = BuiltInCompileFile64(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+        Else
+            lResult = BuiltInCompileFile(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+        End If
+        DeleteTemporaryFile sFile
     Else
-        lResult = BuiltInCompile(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+        '--- C code ends with a zero
+        lSize = UBound(baCode) + 1
+        ReDim Preserve baCode(0 To lSize) As Byte
+        If bX64 Then
+            lResult = BuiltInCompile64(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+        Else
+            lResult = BuiltInCompile(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+        End If
     End If
     pvRunBuiltIn = (lResult = 0)
     If Not pvRunBuiltIn Then

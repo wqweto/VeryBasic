@@ -256,6 +256,33 @@ Public Function ReplaceExtension(sFile As String, sExtension As String) As Strin
     ReplaceExtension = ReplaceExtension & sExtension
 End Function
 
+'--- the lines as one text for the C compiler, which needs much memory for a large program. So they are released here
+Private Sub pvTakeBytes(cLines As Collection, baText() As Byte)
+    Dim vElem           As Variant
+    Dim lSize           As Long
+    Dim baLine()        As Byte
+    Dim lPos            As Long
+
+    For Each vElem In cLines
+        lSize = lSize + Len(vElem) + 2
+    Next
+    ReDim baText(0 To lSize - 1) As Byte
+    For Each vElem In cLines
+        If LenB(vElem) <> 0 Then
+            baLine = StrConv(vElem, vbFromUnicode)
+            Call CopyMemory(VarPtr(baText(lPos)), VarPtr(baLine(0)), UBound(baLine) + 1)
+            lPos = lPos + UBound(baLine) + 1
+        End If
+        baText(lPos) = ucsChrReturn
+        baText(lPos + 1) = ucsChrLineFeed
+        lPos = lPos + 2
+    Next
+    If lPos < lSize Then
+        ReDim Preserve baText(0 To lPos - 1) As Byte
+    End If
+    Set cLines = Nothing
+End Sub
+
 '--- C code for the program, which a compiler turns into an object file for the linker
 Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, cFunctions As Collection, ByVal lBindings As Long, sText As String) As Boolean
     Dim cLines          As Collection
@@ -265,7 +292,7 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     Set cLines = New Collection
     ShareNativeClasses uPackage
     GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
-    baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
+    pvTakeBytes cLines, baCode
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
         sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))

@@ -152,8 +152,8 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     Dim lHeader         As Long
 
     m_baFile = baFile
+    Erase baFile
     m_lFile = UBound(m_baFile) + 1
-    ReDim m_baOut(0 To m_lFile + 1023) As Byte
     m_lOut = 0
     m_bX64 = (pvGetWord(ucsElfMachine) = EM_X86_64)
     If m_baFile(ucsElfClass) <> IIf(m_bX64, LNG_ELF_64_BITS, LNG_ELF_32_BITS) Or (Not m_bX64 And pvGetWord(ucsElfMachine) <> EM_386) Then
@@ -195,6 +195,7 @@ Public Function ConvertElfFile(baFile() As Byte) As String
         ConvertElfFile = STR_ERR_DAMAGED
         Exit Function
     End If
+    ReDim m_baOut(0 To pvCalcSize(lSymbols, lCount) - 1) As Byte
     pvAddWord IIf(m_bX64, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386)
     pvAddWord lCount
     For lIdx = 1 To ucsCofSize \ 4 - 1
@@ -216,10 +217,28 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     pvSetLong ucsCofSymbols, m_lOut
     pvSetLong ucsCofSymbolCount, m_aSections(lSymbols).Size \ m_uLayout.SymbolSize
     pvAddSymbols m_aSections(lSymbols)
-    ReDim Preserve m_baOut(0 To m_lOut - 1) As Byte
-    baFile = m_baOut
     Erase m_baFile
+    If UBound(m_baOut) >= m_lOut Then
+        ReDim Preserve m_baOut(0 To m_lOut - 1) As Byte
+    End If
+    baFile = m_baOut
     Erase m_baOut
+End Function
+
+'--- the file of a large program has hundreds of MB, so the buffer has its final size from the start
+Private Function pvCalcSize(ByVal lSymbols As Long, ByVal lCount As Long) As Long
+    Dim lIdx            As Long
+
+    pvCalcSize = ucsCofSize + lCount * ucsShdSize + (m_aSections(lSymbols).Size \ m_uLayout.SymbolSize) * ucsCrcSymbolSize + 4 + m_aSections(m_aSections(lSymbols).Link).Size
+    For lIdx = 0 To m_lSections - 1
+        With m_aSections(lIdx)
+            If .Kind = SHT_REL Or .Kind = SHT_RELA Then
+                pvCalcSize = pvCalcSize + (.Size \ m_uLayout.RelocSize + 1) * ucsCrcRelocSize
+            ElseIf .Number <> 0 And .Kind <> SHT_NOBITS Then
+                pvCalcSize = pvCalcSize + .Size
+            End If
+        End With
+    Next
 End Function
 
 Private Sub pvFillLayout()

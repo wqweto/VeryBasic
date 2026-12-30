@@ -144,6 +144,8 @@ Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
 Private Const STR_LIBRARY_MAIN          As String = "DllMain"
 Private Const STR_LIBRARY_FUNCTIONS     As String = "DllCanUnloadNow DllInstall DllRegisterServer DllUnregisterServer"
 Private Const STR_LINKS                 As String = "vb_links"
+'--- buffers
+Private Const LNG_FULL_GROWTH           As Long = &H1000000
 '--- parts of the DLL
 Private Const LNG_PART_EXCEPTIONS       As Long = -1
 Private Const LNG_PART_CODE             As Long = 0
@@ -379,7 +381,9 @@ Public Function AddObjectFile(sFile As String, sText As String) As Boolean
             If IsElfFile(.Buffer.Data) Then
                 m_sError = ConvertElfFile(.Buffer.Data)
             End If
-            .Buffer.Size = UBound(.Buffer.Data) + 1
+            If LenB(m_sError) = 0 Then
+                .Buffer.Size = UBound(.Buffer.Data) + 1
+            End If
         End If
     End With
     If LenB(m_sError) = 0 Then
@@ -551,7 +555,10 @@ Public Function LinkNative(sLibrary As String, ByVal IsWindowed As Boolean, baIm
         pvAddSymbol STR_LIBRARY_START, LNG_OBJECT_EXTRA, m_aSymbols(m_lNativeStart).Section, m_aSymbols(m_lNativeStart).Value, IMAGE_SYM_CLASS_EXTERNAL
     End If
     pvPlaceSections
+    pvReleaseObjects
     pvApplyFixups
+    ReDim m_aFixups(1 To 1) As UcsFixupType
+    m_lFixups = 0
     pvWriteImage uImage
     If Not IsWindowed Then
         uImage.Data(LNG_DOS_SIZE + ucsPehSubsystem) = IMAGE_SUBSYSTEM_WINDOWS_CUI
@@ -561,6 +568,16 @@ Public Function LinkNative(sLibrary As String, ByVal IsWindowed As Boolean, baIm
     sText = m_sError
     LinkNative = (LenB(m_sError) = 0)
 End Function
+
+'--- the parts of the program have all that is needed from the files
+Private Sub pvReleaseObjects()
+    Dim lIdx            As Long
+    Dim uEmpty          As UcsBufferType
+
+    For lIdx = 1 To m_lObjects
+        m_aObjects(lIdx).Buffer = uEmpty
+    Next
+End Sub
 
 '--- a program of 32 bits gets 4 GB of memory from Windows of 64 bits instead of 2
 Public Sub SetLargeAddressAware(baImage() As Byte)
@@ -696,6 +713,9 @@ Private Sub pvReadSymbols(ByVal lObject As Long, ByVal lTable As Long, ByVal lCo
     Dim lSection        As Long
 
     lTexts = lTable + lCount * ucsCrcSymbolSize
+    If m_lSymbols + lCount > UBound(m_aSymbols) Then
+        ReDim Preserve m_aSymbols(1 To pvCalcGrowth(m_lSymbols + lCount)) As UcsLinkSymbolType
+    End If
     For lIdx = 0 To lCount - 1
         lPos = lTable + lIdx * ucsCrcSymbolSize
         '--- the numbers of symbols count the additional records too
@@ -733,7 +753,7 @@ Private Function pvAddSymbol(sName As String, ByVal lObject As Long, ByVal lSect
 
     m_lSymbols = m_lSymbols + 1
     If m_lSymbols > UBound(m_aSymbols) Then
-        ReDim Preserve m_aSymbols(1 To 2 * m_lSymbols) As UcsLinkSymbolType
+        ReDim Preserve m_aSymbols(1 To pvCalcGrowth(m_lSymbols)) As UcsLinkSymbolType
     End If
     m_aSymbols(m_lSymbols) = uEmpty
     With m_aSymbols(m_lSymbols)
@@ -1284,6 +1304,9 @@ Private Sub pvReadRelocations(ByVal lSection As Long)
 
     lObject = m_aSections(lSection).Object
     lPos = m_aSections(lSection).RelocStart
+    If m_lFixups + m_aSections(lSection).RelocCount > UBound(m_aFixups) Then
+        ReDim Preserve m_aFixups(1 To pvCalcGrowth(m_lFixups + m_aSections(lSection).RelocCount)) As UcsFixupType
+    End If
     For lIdx = 1 To m_aSections(lSection).RelocCount
         lSymbol = m_aObjects(lObject).FirstSymbol + pvGetLong(m_aObjects(lObject).Buffer, lPos + ucsCrcRelocSymbol) + 1
         If lSymbol <= m_aObjects(lObject).FirstSymbol Or lSymbol > m_lSymbols Then
@@ -1344,7 +1367,7 @@ Private Sub pvAddFixup(ByVal lSection As Long, ByVal lOffset As Long, ByVal eKin
     End If
     m_lFixups = m_lFixups + 1
     If m_lFixups > UBound(m_aFixups) Then
-        ReDim Preserve m_aFixups(1 To 2 * m_lFixups) As UcsFixupType
+        ReDim Preserve m_aFixups(1 To pvCalcGrowth(m_lFixups)) As UcsFixupType
     End If
     With m_aFixups(m_lFixups)
         .Section = lSection
@@ -1740,6 +1763,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     Dim bProgram        As Boolean
     Dim lEntry          As Long
     Dim lStart          As Long
+    Dim uEmpty          As UcsBufferType
 
     For lIdx = 0 To UBound(m_aParts)
         If m_aParts(lIdx).Size > 0 Then
@@ -1815,6 +1839,11 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvSetLong uImage, lStart + ucsPehExceptionsSize, m_lExceptionsSize
     '--- sections
     lStart = LNG_HEADER_SIZE
+    For lIdx = 0 To UBound(m_aParts)
+        lStart = lStart + pvAlign(m_aParts(lIdx).Buffer.Size, LNG_FILE_ALIGN)
+    Next
+    ReDim Preserve uImage.Data(0 To lStart) As Byte
+    lStart = LNG_HEADER_SIZE
     pvAddSectionHeader uImage, ".text", LNG_PART_CODE, IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE Or IMAGE_SCN_MEM_READ, lStart
     pvAddSectionHeader uImage, ".rdata", LNG_PART_CONST, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ, lStart
     pvAddSectionHeader uImage, ".data", LNG_PART_DATA, IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_MEM_READ Or IMAGE_SCN_MEM_WRITE, lStart
@@ -1824,6 +1853,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     For lIdx = 0 To UBound(m_aParts)
         pvAddData uImage, m_aParts(lIdx).Buffer, 0, m_aParts(lIdx).Buffer.Size
         pvAlignBuffer uImage, LNG_FILE_ALIGN
+        m_aParts(lIdx).Buffer = uEmpty
     Next
 End Sub
 
@@ -2001,6 +2031,11 @@ End Function
 
 '--- bytes
 
+'--- twice as much is too much when a program has hundreds of MB
+Private Function pvCalcGrowth(ByVal lSize As Long) As Long
+    pvCalcGrowth = lSize + IIf(lSize < LNG_FULL_GROWTH, lSize, lSize \ 8)
+End Function
+
 Private Function pvAlign(ByVal lSize As Long, ByVal lAlign As Long) As Long
     pvAlign = ((lSize + lAlign - 1) \ lAlign) * lAlign
 End Function
@@ -2025,7 +2060,7 @@ Private Sub pvAddZeros(uBuffer As UcsBufferType, ByVal lSize As Long)
         If .Size = 0 Then
             ReDim .Data(0 To 255 + lSize) As Byte
         ElseIf .Size + lSize > UBound(.Data) Then
-            ReDim Preserve .Data(0 To 2 * (.Size + lSize)) As Byte
+            ReDim Preserve .Data(0 To pvCalcGrowth(.Size + lSize)) As Byte
         End If
         .Size = .Size + lSize
     End With

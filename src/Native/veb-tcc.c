@@ -45,9 +45,10 @@ static void veb_add_message(void *opaque, const char *message)
     to->used += length + 2;
 }
 
-/* code ends with a zero. The result is 0 when the object file was written, otherwise text has the errors */
-__declspec(dllexport) int __stdcall veb_tcc_compile(const char *code, const WCHAR *object, char *text, int size)
+/* code ends with a zero, or file has it. The result is 0 when the object file was written, otherwise text has the errors */
+static int veb_compile(const char *code, const WCHAR *file, const WCHAR *object, char *text, int size)
 {
+    char path[MAX_PATH * 3];
     veb_messages messages = { text, size, 0 };
     char name[MAX_PATH * 3];
     TCCState *state;
@@ -57,13 +58,26 @@ __declspec(dllexport) int __stdcall veb_tcc_compile(const char *code, const WCHA
         text[0] = 0;
     if (!WideCharToMultiByte(CP_UTF8, 0, object, -1, name, sizeof(name), NULL, NULL))
         return result;
+    if (file && !WideCharToMultiByte(CP_UTF8, 0, file, -1, path, sizeof(path), NULL, NULL))
+        return result;
     state = tcc_new();
     if (!state)
         return result;
     tcc_set_error_func(state, &messages, veb_add_message);
     if (tcc_set_options(state, "-w -nostdinc -nostdlib") >= 0 && tcc_set_output_type(state, TCC_OUTPUT_OBJ) >= 0
-            && tcc_compile_string(state, code) >= 0)
+            && (file ? tcc_add_file(state, path) : tcc_compile_string(state, code)) >= 0)
         result = tcc_output_file(state, name);
     tcc_delete(state);
     return result;
+}
+
+__declspec(dllexport) int __stdcall veb_tcc_compile(const char *code, const WCHAR *object, char *text, int size)
+{
+    return veb_compile(code, NULL, object, text, size);
+}
+
+/* for much code, which is read in small parts and not kept in memory */
+__declspec(dllexport) int __stdcall veb_tcc_compile_file(const WCHAR *file, const WCHAR *object, char *text, int size)
+{
+    return veb_compile(NULL, file, object, text, size);
 }
