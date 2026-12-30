@@ -1325,7 +1325,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     If InStr(aParts(0), "M") <> 0 Then
         sValue = "P(" & pvGetLocal(0) & ")"
         pvAdd "if (" & sValue & " == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
-        sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))(*(vb_ptr **)" & sValue & ")[" & aParts(3) & "])"
+        sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))P(P(" & sValue & ") + " & aParts(3) & "))"
     ElseIf aParts(3) = STR_LINKED_LIBRARY Then
         m_cTexts.Add "extern " & sKind & IIf(InStr(aParts(0), "C") <> 0, " VB_CDECL ", " VB_CALL ") & aParts(2) & "(" & Mid$(sTypes, 3) & ");"
         sFunction = aParts(2)
@@ -1359,6 +1359,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         If InStr(aParts(0), "M") = 0 Then
             pvAdd "vb_dll_error = f_GetLastError();"
         End If
+        pvAdd "if (vb_refused != 0) { vb_refused = 0; FAIL(" & lPos & ", VB_ERR_THREAD) }"
     End If
     For Each vElem In cAfter
         pvAdd CStr(vElem)
@@ -2509,10 +2510,7 @@ Private Sub pvGenerateFailure(uProgram As UcsProgram, ByVal lProcedure As Long, 
     End If
     If m_bHasHandler Then
         cLines.Add "    if (h != 0 && !hs) {"
-        If m_bDirect Then
-            cLines.Add "        vb_err.line = ln;"
-        End If
-        cLines.Add "        ep = " & IIf(m_bOwn, "own_handle(s" & lProcedure & ", p, e);", "vm.handle(" & lProcedure & ", p, VB_TOP(b), e, ln);")
+        cLines.Add "        ep = " & IIf(m_bOwn, "own_handle(s" & lProcedure & ", p, e);" & IIf(m_bDirect, " vb_err.line = ln;", vbNullString), "vm.handle(" & lProcedure & ", p, VB_TOP(b), e, ln);")
         cLines.Add "        if (h == VB_NEXT) p = " & pvGetNextCall(lProcedure) & "; else { p = h; hs = 1; }"
         If Not m_bOwn Then
             cLines.Add "        if (VB_PENDING()) vm.finish();"
@@ -2971,12 +2969,49 @@ Private Sub pvReleaseArguments(ByVal lFirst As Long)
     Next
 End Sub
 
+'--- a call from another thread is refused, and the statement that has called the DLL gets an error
+Private Sub pvAddCallback(uProgram As UcsProgram, ByVal lProcedure As Long, cLines As Collection)
+    Dim eResult         As UcsDataTypeEnum
+
+    eResult = ucsTypNone
+    If uProgram.Procedures(lProcedure).ResultSlot >= 0 Then
+        eResult = pvGetSlotType(uProgram, lProcedure, uProgram.Procedures(lProcedure).ResultSlot)
+    End If
+    cLines.Add pvGetCallback(uProgram, lProcedure)
+    cLines.Add "{"
+    cLines.Add "    vb_i4 n = " & uProgram.Procedures(lProcedure).ParamCount & ", e;"
+    cLines.Add "    vb_ptr b;"
+    If eResult <> ucsTypNone Then
+        cLines.Add "    static const " & pvGetOutsideType(eResult) & " none;"
+    End If
+    cLines.Add "    if (own_is_other_thread()) return" & IIf(eResult = ucsTypNone, vbNullString, " none") & ";"
+    cLines.Add "    b = own_start_call(0, n);"
+    cLines.Add "    {"
+    pvAddOutsideCall uProgram, lProcedure, 0, False, eResult, cLines
+    cLines.Add "}"
+End Sub
+
 '--- the function that Windows calls for a procedure used with AddressOf
 Private Function pvGetCallback(uProgram As UcsProgram, ByVal lProcedure As Long) As String
     Dim lIdx            As Long
     Dim eType           As UcsDataTypeEnum
     Dim sResult         As String
 
+    If m_bDirect Then
+        With uProgram.Procedures(lProcedure)
+            For lIdx = 0 To .ParamCount - 1
+                pvGetCallback = pvGetCallback & ", " & pvGetOutsideType(pvGetSlotType(uProgram, lProcedure, lIdx)) & " l" & lIdx
+            Next
+            sResult = "void"
+            If .ResultSlot >= 0 Then
+                eType = pvGetSlotType(uProgram, lProcedure, .ResultSlot)
+                '--- whole numbers fill the register
+                sResult = IIf(eType <= ucsTypPtr, "vb_ptr", pvGetOutsideType(eType))
+            End If
+            pvGetCallback = "static " & sResult & IIf(.IsCDecl, " VB_CDECL w", " VB_CALL w") & lProcedure & "(" & IIf(LenB(pvGetCallback) = 0, "void", Mid$(pvGetCallback, 3)) & ")"
+        End With
+        Exit Function
+    End If
     If m_aInfo(lProcedure).InSlots Then
         pvGetCallback = "static void VB_CALL w" & lProcedure & "(void)"
         Exit Function
@@ -3016,7 +3051,9 @@ Private Sub pvGenerateRuntimeStart(uProgram As UcsProgram, ByVal bLibrary As Boo
     Dim bResult         As Boolean
 
     For lIdx = 1 To uProgram.ProcedureCount
-        If m_aInfo(lIdx).IsCallback Then
+        If m_aInfo(lIdx).IsCallback And m_bDirect Then
+            pvAddCallback uProgram, lIdx, cLines
+        ElseIf m_aInfo(lIdx).IsCallback Then
             If (m_aInfo(lIdx).InSlots And Not uProgram.Procedures(lIdx).IsLibrary) Or Not m_aInfo(lIdx).HasCode Then
                 cLines.Add "#error the runtime cannot use AddressOf " & uProgram.Procedures(lIdx).Name
             End If
@@ -3058,6 +3095,7 @@ Private Sub pvPrepareGlobals(uProgram As UcsProgram, cLines As Collection)
     If m_bDirect Then
         cLines.Add "    vb_places = vb_place_list;"
         cLines.Add "    vb_classes = vb_class_list;"
+        cLines.Add "    vb_tables = vb_table_list;"
         cLines.Add "    vb_type_count = " & UBound(uProgram.Types) - LNG_TYPE_FIRST + 1 & ";"
     End If
     cLines.Add "    own_start(" & LNG_OWN_STACK & ");"
@@ -3101,7 +3139,7 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "    if (e == 0) {"
     For lIdx = 0 To uProgram.GlobalCount - 1
         If HasOwnedValue(uProgram.Globals(lIdx).DataType) Then
-            cLines.Add "        OWN_RELEASE(" & uProgram.Globals(lIdx).DataType & ", G(" & m_aOffsets(lIdx) & "));"
+            cLines.Add "        own_release_field(" & uProgram.Globals(lIdx).DataType & ", G(" & m_aOffsets(lIdx) & "));"
         End If
     Next
     cLines.Add "    }"
@@ -3143,6 +3181,7 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     Dim cBody           As Collection
     Dim cClasses        As Collection
     Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
 
     ReDim m_aNames(0 To 1023) As String
     m_lOtherNames = 0
@@ -3159,10 +3198,193 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
             cClasses.Add "0"
         End Select
     Next
+    pvAddInterfaces uProgram, cBody
+    For lIdx = 1 To uProgram.ProcedureCount
+        If m_aInfo(lIdx).IsCallback Then
+            pvListProcedure uProgram, lIdx, cBody
+        End If
+    Next
     cLines.Add ConcatCollection(m_cNameLines, vbCrLf)
     cLines.Add ConcatCollection(cBody, vbCrLf)
     cLines.Add "static const vb_class *const vb_class_list[] = { " & ConcatCollection(cClasses, ", ") & " };"
 End Sub
+
+'--- the methods of the interfaces from type libraries that the classes implement, in the order of their tables
+Private Sub pvAddInterfaces(uProgram As UcsProgram, cLines As Collection)
+    Dim eClass          As UcsDataTypeEnum
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim cTables         As Collection
+    Dim sName           As String
+    Dim cMethods        As Collection
+    Dim lMethod         As Long
+
+    Set cTables = New Collection
+    For eClass = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(eClass).Kind = ucsKndClass Then
+            For lIdx = 1 To uProgram.Types(eClass).InterfaceCount
+                eType = uProgram.Types(eClass).Interfaces(lIdx)
+                If uProgram.Types(eType).FirstMethod <> 0 Then
+                    sName = eClass & "_" & eType
+                    Set cMethods = New Collection
+                    cMethods.Add "(void *)view_query, (void *)view_add_reference, (void *)view_release"
+                    If uProgram.Types(eType).FirstMethod > 3 Then
+                        cMethods.Add "(void *)object_info_count, (void *)object_info, (void *)view_find_names, (void *)view_invoke"
+                    End If
+                    For lMethod = 1 To uProgram.Types(eType).MethodCount
+                        pvAddOutsideMethod uProgram, "j" & sName & "_" & lMethod, pvFindLink(uProgram.Types(eClass), uProgram.Types(eType), lMethod), uProgram.Types(eType).Methods(lMethod).HasStatus, uProgram.Types(eType).Methods(lMethod).ArgSize, cLines
+                        cMethods.Add "(void *)j" & sName & "_" & lMethod
+                    Next
+                    cLines.Add "static void *const w" & sName & "[] = { " & ConcatCollection(cMethods, ", ") & " };"
+                    cTables.Add "{ " & eClass & ", " & eType & ", w" & sName & " }"
+                End If
+            Next
+        End If
+    Next
+    cTables.Add "{ 0, 0, 0 }"
+    cLines.Add "static const vb_table vb_table_list[] = { " & ConcatCollection(cTables, ", ") & " };"
+End Sub
+
+'--- the procedure of the class for a method of the interface, 0 if there is none
+Private Function pvFindLink(uClass As UcsTypeInfo, uInterface As UcsTypeInfo, ByVal lMethod As Long) As Long
+    Dim sName           As String
+    Dim lIdx            As Long
+
+    sName = GetShortName(uInterface.Name) & "_" & uInterface.Methods(lMethod).Name
+    For lIdx = 1 To uClass.MethodCount
+        If uClass.Methods(lIdx).Kind = uInterface.Methods(lMethod).Kind And StrComp(uClass.Methods(lIdx).Name, sName, vbTextCompare) = 0 Then
+            pvFindLink = uClass.Methods(lIdx).Procedure
+            Exit For
+        End If
+    Next
+End Function
+
+'--- a function with the convention of COM that calls a method of the program. With a status the result goes to an address,
+'--- and errors become an HRESULT
+Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lProcedure As Long, ByVal bStatus As Boolean, ByVal lArgSize As Long, cLines As Collection)
+    Dim lIdx            As Long
+    Dim sParams         As String
+    Dim eResult         As UcsDataTypeEnum
+    Dim sResult         As String
+
+    If lProcedure = 0 Then
+        For lIdx = 2 To lArgSize \ GetPointerSize()
+            sParams = sParams & ", vb_ptr l" & lIdx
+        Next
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self" & sParams & ") { return (vb_i4)0x80004001; }"
+        Exit Sub
+    End If
+    eResult = ucsTypNone
+    With uProgram.Procedures(lProcedure)
+        If .ResultSlot >= 0 Then
+            eResult = pvGetSlotType(uProgram, lProcedure, .ResultSlot)
+        End If
+        For lIdx = 1 To .ParamCount - 1
+            sParams = sParams & ", " & pvGetOutsideType(pvGetSlotType(uProgram, lProcedure, lIdx)) & " l" & lIdx
+        Next
+        sResult = "vb_i4"
+        If bStatus And eResult <> ucsTypNone Then
+            sParams = sParams & ", vb_ptr r"
+        ElseIf Not bStatus Then
+            sResult = IIf(eResult = ucsTypNone, "void", pvGetOutsideType(eResult))
+        End If
+        cLines.Add "static " & sResult & " VB_CALL " & sName & "(vb_ptr self" & sParams & ")"
+        cLines.Add "{"
+        cLines.Add "    vb_i4 n = " & .ParamCount & ", e;"
+        cLines.Add "    vb_ptr b = own_start_call(self, n);"
+    End With
+    pvAddOutsideCall uProgram, lProcedure, 1, bStatus, eResult, cLines
+End Sub
+
+'--- the body of such a function, after its first two variables
+Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lFirst As Long, ByVal bStatus As Boolean, ByVal eResult As UcsDataTypeEnum, cLines As Collection)
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim sSlot           As String
+
+    If Not bStatus And eResult <> ucsTypNone Then
+        cLines.Add "    " & pvGetOutsideType(eResult) & " r;"
+    End If
+    With uProgram.Procedures(lProcedure)
+        For lIdx = lFirst To .ParamCount - 1
+            eType = pvGetSlotType(uProgram, lProcedure, lIdx)
+            sSlot = "b + " & lIdx * m_lSlotSize
+            If .Locals(lIdx).IsByRef Then
+                cLines.Add "    OUT_REFERENCE(" & lIdx & ", l" & lIdx & ")"
+            Else
+                Select Case eType
+                Case ucsTypStr
+                    cLines.Add "    OUT_TEXT(" & lIdx & ", l" & lIdx & ")"
+                Case ucsTypObj
+                    cLines.Add "    OUT_OBJECT(" & lIdx & ", l" & lIdx & ")"
+                Case ucsTypVar
+                    cLines.Add "    OUT_VARIANT(" & lIdx & ", l" & lIdx & ")"
+                Case ucsTypRec, ucsTypArr
+                    cLines.Add "    P(" & sSlot & ") = l" & lIdx & ";"
+                Case Else
+                    cLines.Add "    " & pvGetSlotAccess(eType) & "(" & sSlot & ") = l" & lIdx & ";"
+                End Select
+            End If
+        Next
+        cLines.Add "    e = own_run(&q" & lProcedure & ", b);"
+        For lIdx = lFirst To .ParamCount - 1
+            If .Locals(lIdx).IsByRef And IsOwnedType(uProgram.Types, .Locals(lIdx).DataType) And pvGetSlotTypeOf(uProgram, .Locals(lIdx).DataType) <> ucsTypRec Then
+                cLines.Add "    if (l" & lIdx & " == 0) OWN_RELEASE(" & .Locals(lIdx).DataType & ", b + (n + " & lIdx & ") * VB_SLOT);"
+            End If
+        Next
+    End With
+    cLines.Add "    vb_top = b;"
+    If bStatus Then
+        cLines.Add "    if (e != 0) return own_leave_error(e);"
+        If eResult <> ucsTypNone Then
+            Select Case eResult
+            Case ucsTypVar
+                cLines.Add "    if (r != 0) *(vb_variant *)r = *(vb_variant *)b;"
+            Case ucsTypRec
+                cLines.Add "    if (P(b) != 0) { if (r != 0) COPY_BYTES(r, P(b), " & GetTypeSize(uProgram.Types, uProgram.Procedures(lProcedure).Locals(uProgram.Procedures(lProcedure).ResultSlot).DataType) & "); FREE(P(b)); }"
+            Case Is >= ucsTypStr
+                cLines.Add "    if (r != 0) P(r) = P(b);"
+            Case Else
+                cLines.Add "    if (r != 0) " & pvGetAccess(eResult) & "(r) = " & pvGetSlotAccess(eResult) & "(b);"
+            End Select
+        End If
+        cLines.Add "    return 0;"
+    Else
+        cLines.Add "    if (e != 0) own_end_program(e);"
+        If eResult <> ucsTypNone Then
+            Select Case eResult
+            Case ucsTypVar
+                cLines.Add "    r = *(vb_variant *)b;"
+            Case Is >= ucsTypStr
+                cLines.Add "    r = P(b);"
+            Case Else
+                cLines.Add "    r = " & pvGetSlotAccess(eResult) & "(b);"
+            End Select
+            cLines.Add "    return r;"
+        End If
+    End If
+    cLines.Add "}"
+End Sub
+
+Private Function pvGetSlotTypeOf(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    pvGetSlotTypeOf = GetSlotType(uProgram.Types, eType)
+End Function
+
+'--- the type of a parameter or a result in a function that others call
+Private Function pvGetOutsideType(ByVal eType As UcsDataTypeEnum) As String
+    Select Case eType
+    Case ucsTypBool, ucsTypInt
+        pvGetOutsideType = "vb_i2"
+    Case ucsTypByte
+        pvGetOutsideType = "vb_u1"
+    Case ucsTypVar
+        pvGetOutsideType = "vb_variant"
+    Case Is >= ucsTypStr
+        pvGetOutsideType = "vb_ptr"
+    Case Else
+        pvGetOutsideType = pvGetTypeText(eType)
+    End Select
+End Function
 
 Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, cLines As Collection)
     Dim lIdx            As Long
@@ -3179,10 +3401,12 @@ Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, c
         For lIdx = 1 To .FieldCount
             cFields.Add "{ " & pvGetNameText(IIf(.Fields(lIdx).IsPublic, .Fields(lIdx).Name, vbNullString)) & ", " & .Fields(lIdx).DataType & ", " & .Fields(lIdx).Offset & ", " & Abs(.Fields(lIdx).IsPublic) & " }"
         Next
-        If .Kind <> ucsKndExternal Then
+        If .Kind <> ucsKndExternal Or .FirstMethod <> 0 Then
             For lIdx = 1 To .MethodCount
-                cMethods.Add "{ " & pvGetNameText(.Methods(lIdx).Name) & ", " & .Methods(lIdx).Kind & ", " & (Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)) & ", " & .Methods(lIdx).MemberId & ", " & .Methods(lIdx).Procedure & ", " & .Methods(lIdx).Target & ", " & pvListProcedure(uProgram, .Methods(lIdx).Procedure, cLines) & " }"
+                cMethods.Add "{ " & pvGetNameText(.Methods(lIdx).Name) & ", " & .Methods(lIdx).Kind & ", " & (Abs(.Methods(lIdx).IsPublic) + 2 * Abs(.Methods(lIdx).IsDefault) + 4 * Abs(.Methods(lIdx).IsEnumerator)) & ", " & .Methods(lIdx).MemberId & ", " & .Methods(lIdx).Procedure & ", " & .Methods(lIdx).Target & ", " & pvListProcedure(uProgram, .Methods(lIdx).Procedure, cLines) & ", " & pvGetNameText(IIf(.Kind = ucsKndExternal, .Methods(lIdx).ParamNames, vbNullString)) & " }"
             Next
+        End If
+        If .Kind <> ucsKndExternal Then
             sStart = pvListProcedure(uProgram, .Initialize, cLines)
             sEnd = pvListProcedure(uProgram, .Terminate, cLines)
         End If

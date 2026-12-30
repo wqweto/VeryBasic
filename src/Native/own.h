@@ -55,6 +55,7 @@ static const vb_type *vb_types;
     X(kernel32, vb_ptr, VirtualAlloc, (vb_ptr, vb_uptr, vb_u4, vb_u4)) \
     X(kernel32, vb_uptr, VirtualQuery, (vb_ptr, vb_ptr, vb_uptr)) \
     X(kernel32, vb_i4, GetLastError, (void)) \
+    X(kernel32, vb_i4, GetCurrentThreadId, (void)) \
     X(kernel32, void, SetLastError, (vb_i4)) \
     X(kernel32, vb_ptr, GetModuleHandleW, (vb_ptr)) \
     X(kernel32, vb_i4, CompareStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
@@ -90,6 +91,8 @@ static const vb_type *vb_types;
     X(oleaut32, vb_i4, VarNot, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, DispCallFunc, (vb_ptr, vb_uptr, vb_i4, vb_i4, vb_u4, vb_ptr, vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, GetErrorInfo, (vb_u4, vb_ptr)) \
+    X(oleaut32, vb_i4, SetErrorInfo, (vb_u4, vb_ptr)) \
+    X(oleaut32, vb_i4, CreateErrorInfo, (vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocData, (vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocDescriptor, (vb_u4, vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocDescriptorEx, (vb_i4, vb_u4, vb_ptr)) \
@@ -163,6 +166,8 @@ static void own_zero(vb_ptr p, vb_i4 n)
 static void VB_CALL own_add_reference(vb_ptr o);
 static void VB_CALL own_release_reference(vb_ptr o);
 static void own_disconnect(vb_ptr variable);
+static void own_disconnect_elements(vb_ptr variable, vb_i4 first, vb_i4 last);
+static vb_i4 own_get_enumerator(vb_ptr o, vb_ptr *r);
 #undef ADD_REFERENCE
 #undef RELEASE_REFERENCE
 #define ADD_REFERENCE(o) own_add_reference(o);
@@ -348,6 +353,9 @@ static void VB_CALL own_release(vb_i4 t, vb_ptr top)
         own_release_reference(v);
         break;
     case T_ARR:
+#ifdef VB_DIRECT
+        if (t >= VB_FIRST_TYPE && KIND(TYPE(t).element) == K_SINK) own_disconnect(a);
+#endif
         P(a) = 0;
         own_release_array(v);
         break;
@@ -495,6 +503,9 @@ static vb_i4 x_load_var(vb_ptr a, vb_ptr from)
 }
 
 static vb_i4 x_conv(vb_ptr a, vb_i4 from, vb_i4 to);
+#ifdef VB_DIRECT
+static vb_i4 x_cast(vb_ptr a, vb_i4 t);
+#endif
 
 static void own_release_var(vb_ptr a)
 {
@@ -503,9 +514,20 @@ static void own_release_var(vb_ptr a)
     I4(a) = 0;
 }
 
+#ifdef VB_DIRECT
+/* whole numbers that only objects from outside have */
+static vb_i4 own_is_outside(vb_i4 t)
+{
+    return t == 16 || t == 18 || t == 19 || (t == 20 && VB_WORD == 4) || t == 21 || t == 22 || t == 23;
+}
+#endif
+
 /* the slot at a is empty after that */
 static vb_i4 x_store_var(vb_ptr to, vb_ptr a)
 {
+#ifdef VB_DIRECT
+    if (VT(to) & 0x4000 && own_is_outside(VT(to) & 0xBFFF)) I4(to) = 0;
+#endif
     if (VT(to) & 0x4000) {
         vb_i4 t = own_type(VT(to) & 0xBFFF), e;
         vb_ptr p = P(to + 8);
@@ -723,6 +745,17 @@ static vb_i4 x_conv(vb_ptr a, vb_i4 from, vb_i4 to)
     VB_ALIGN vb_i4 v[VB_VARIANT / 4];
     vb_i4 e;
     if (from == to) return 0;
+#ifdef VB_DIRECT
+    if (from == T_VAR && to == T_OBJ && (VT(vb_target(a)) & 0xBFFF) == 13) {
+        /* an object without IDispatch is no Object */
+        if ((e = own_conv_var(a, T_OBJ)) == 0 && P(a) != 0 && x_cast(a, T_OBJ) != 0) {
+            own_release_reference(P(a));
+            P(a) = 0;
+            e = VB_ERR_OBJECT;
+        }
+        return e;
+    }
+#endif
     if (from == T_VAR) return own_conv_var(a, own_slot(to));
     if (to == T_VAR) {
         I8(a + 8) = I8(a);
@@ -756,13 +789,19 @@ static vb_i4 VB_CALL own_convert(vb_i4 from, vb_i4 to, vb_ptr top)
 }
 
 #ifdef VB_DIRECT
-static vb_i4 x_cast(vb_ptr a, vb_i4 t);
-
 /* objects whose interface can be without IDispatch keep it in a Variant */
 static vb_i4 x_conv_direct(vb_ptr a, vb_i4 from, vb_i4 to)
 {
     vb_i4 e;
     if (from == T_OBJ) return own_conv_var(a, T_OBJ);
+    if (to == T_OBJ) {
+        if ((e = own_conv_var(a, T_OBJ)) != 0) return e;
+        if ((e = x_cast(a, from)) != 0) {
+            own_release_reference(P(a));
+            P(a) = 0;
+        }
+        return e;
+    }
     if (to == T_VAR) {
         P(a + 8) = P(a);
         I4(a) = 13;
@@ -1009,6 +1048,21 @@ static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
     }
     v = P(p);
     if (v != 0 && (A_FLAGS(v) & 0x10 || A_LOCKS(v) != 0)) return VB_ERR_LOCKED;
+#ifdef VB_DIRECT
+    if (KIND(element) == K_SINK && preserve && v != 0 && n == 1 && bounds[0] < A_FIRST(v, 0)) {
+        /* the elements of a control array keep their numbers */
+        vb_i4 added = A_FIRST(v, 0) - bounds[0], count = A_COUNT(v, 0);
+        r[0] = count + added;
+        r[1] = bounds[0];
+        if (f_SafeArrayRedim(v, (vb_ptr)r) == 0) {
+            for (i = count - 1; i >= 0; i--) {
+                P(A_DATA(v) + (i + added) * VB_WORD) = P(A_DATA(v) + i * VB_WORD);
+                P(A_DATA(v) + i * VB_WORD) = 0;
+            }
+        }
+    }
+    if (KIND(element) == K_SINK) own_disconnect_elements(p, preserve ? bounds[1] + 1 : -2147483647 - 1, 2147483647);
+#endif
     if (preserve && v != 0) {
         /* only the last upper bound can change */
         if (A_DIMS(v) != n) return VB_ERR_SUBSCRIPT;
@@ -1040,6 +1094,9 @@ static vb_i4 x_erase(vb_ptr a, vb_i4 t)
     v = P(p);
     if (v == 0) return 0;
     if (A_LOCKS(v) != 0) return VB_ERR_LOCKED;
+#ifdef VB_DIRECT
+    if (t >= VB_FIRST_TYPE && KIND(TYPE(t).element) == K_SINK) own_disconnect(p);
+#endif
     if (!(A_FLAGS(v) & 0x10)) {
         P(p) = 0;
         own_release_array(v);
@@ -1145,11 +1202,19 @@ static vb_i4 x_each_start(vb_ptr s, vb_ptr a)
         I4(s + 8 + VB_WORD) = 0;
         return 0;
     }
-    if ((VT(p) & 0xBFFF) != 9) return VB_ERR_TYPE;
+    if ((VT(p) & 0xBFFF) != 9 && (VT(p) & 0xBFFF) != 13) return VB_ERR_TYPE;
     o = VT(p) & 0x4000 ? P(P(p + 8)) : P(p + 8);
     if (o == 0) return VB_ERR_NOTHING;
+#ifdef VB_DIRECT
+    if (P(o) != vm.collection) {
+        vb_i4 e = own_get_enumerator(o, &r);
+        if (e != 0) return e;
+    } else
+    if (VB_METHOD(o, 11, (vb_ptr, vb_ptr))(o, (vb_ptr)&r) < 0) return VB_ERR_MEMORY;
+#else
     if (P(o) != vm.collection) return VB_ERR_MEMBER;
     if (VB_METHOD(o, 11, (vb_ptr, vb_ptr))(o, (vb_ptr)&r) < 0) return VB_ERR_MEMORY;
+#endif
     I4(s) = 13;
     I4(s + 4) = 0;
     P(s + 8) = r;
@@ -2088,13 +2153,44 @@ static vb_ptr own_get(const char *library, const char *name)
 static vb_ptr own_stack_start;
 static vb_ptr vb_stack_start(void) { return own_stack_start; }
 
+#ifdef VB_TRACE
+/* writes where an access violation is, as distances from own_crash, and what looks like return addresses */
+static vb_i4 VB_CALL own_crash(vb_ptr x)
+{
+    vb_ptr context = P(x + VB_WORD), at, sp, i;
+    vb_i4 n = 0;
+    if (I4(P(x)) != (vb_i4)0xC0000005) return 0;
+    at = P(context + (VB_WORD == 8 ? 0xF8 : 0xB8));
+    sp = P(context + (VB_WORD == 8 ? 0x98 : 0xC4));
+    own_trace(1000000001, (vb_i4)(at - (vb_ptr)own_crash) + 0x40000000);
+    for (i = 0; i < 400 && n < 40; i++) {
+        vb_ptr v = P(sp + i * VB_WORD);
+        if (v > (vb_ptr)own_crash - 0x300000 && v < (vb_ptr)own_crash + 0x300000) {
+            own_trace(1000000002, (vb_i4)(v - (vb_ptr)own_crash) + 0x40000000);
+            n++;
+        }
+    }
+    f_ExitProcess(99);
+    return 0;
+}
+#endif
+
 static vb_ptr own_no_methods;
 static vb_i4 own_no_pending;
+#ifdef VB_DIRECT
+static vb_i4 vb_thread;
+#endif
 static void own_start(vb_i4 stack)
 {
     vb_ptr info[7];
     VB_IMPORTS(VB_FIND, VB_FIND_C)
+#ifdef VB_TRACE
+    ((vb_ptr (VB_CALL *)(vb_i4, vb_ptr))own_get("kernel32", "AddVectoredExceptionHandler"))(1, (vb_ptr)own_crash);
+#endif
     own_heap = f_GetProcessHeap();
+#ifdef VB_DIRECT
+    vb_thread = f_GetCurrentThreadId();
+#endif
     vm.calculate = own_calculate;
     vm.convert = own_convert;
     vm.release = own_release;

@@ -462,6 +462,11 @@ Public Sub OwnKill(sFile As String)
     Dim bFound          As Boolean
     Dim lResult         As Long
 
+#If DIRECT Then
+    If IsFileOpen(sFile) Then
+        CheckError ucsErrFileOpen
+    End If
+#End If
     sFolder = Left$(sFile, InStrRev(Replace(sFile, "/", "\"), "\"))
     hFind = FindFirstFile(StrPtr(sFile), uData)
     If hFind = INVALID_HANDLE Then
