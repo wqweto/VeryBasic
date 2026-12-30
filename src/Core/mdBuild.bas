@@ -181,7 +181,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         AddResource 0, LNG_PACKAGE_RESOURCE, uMessage.Buffer, uMessage.Size, KindName:=STR_PACKAGE_TYPE
     End If
     If uOptions.IsNative Then
-        If Not pvCompileNative(uPackage, uOptions, lBindings, sText) Then
+        If Not pvCompileNative(uPackage, uOptions, cFunctions, lBindings, sText) Then
             Exit Function
         ElseIf LenB(uOptions.CodeFile) <> 0 Then
             BuildProgram = True
@@ -189,7 +189,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         End If
     End If
     If uOptions.IsRuntime Or uOptions.IsDirect Then
-        LinkRuntime cFunctions, sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
+        LinkRuntime sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
     Else
         LinkProgram baStub, cFunctions, lCallbacks, lBindings, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
@@ -228,7 +228,7 @@ Public Function ReplaceExtension(sFile As String, sExtension As String) As Strin
 End Function
 
 '--- C code for the program, which a compiler turns into an object file for the linker
-Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, ByVal lBindings As Long, sText As String) As Boolean
+Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, cFunctions As Collection, ByVal lBindings As Long, sText As String) As Boolean
     Dim cLines          As Collection
     Dim baCode()        As Byte
     Dim sObject         As String
@@ -244,6 +244,9 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     If uOptions.IsRuntime Or uOptions.IsDirect Then
         AddKnownFunction "kernel32", "GetProcAddress"
         AddKnownFunction "kernel32", "LoadLibraryA"
+    End If
+    If uOptions.IsDirect Then
+        AddFunctionLinks cFunctions
     End If
     If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
         pvAddCompilerName sObject

@@ -446,7 +446,7 @@ static vb_ptr own_copy_array(vb_ptr v)
     if (v == 0) return 0;
     t = own_element(v);
     if (t < VB_FIRST_TYPE && t != T_VAR) {
-        if (f_SafeArrayCopy(v, (vb_ptr)&r) == 0) A_FLAGS(r) &= ~0x11;
+        if (f_SafeArrayCopy(v, (vb_ptr)&r) == 0 && r != 0) A_FLAGS(r) &= ~0x11;
         return r;
     }
     n = A_DIMS(v);
@@ -2066,13 +2066,14 @@ static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)
 #ifdef VB_DIRECT
 /* the name of a class of the program, 0 for other objects */
 static vb_ptr own_get_class_name(vb_ptr o);
+static vb_ptr own_unview(vb_ptr o);
 
 /* TypeName of an object from its type information */
 static void vb_class_name(vb_ptr o, vb_ptr variable)
 {
     static const vb_i4 provide[4] = {(vb_i4)0xB196B283, 0x101ABAB4, (vb_i4)0xAA009CB6, 0x71D3400};
     static const struct { vb_i4 n; vb_u2 s[8]; } unknown = {14, {85, 110, 107, 110, 111, 119, 110, 0}}, object = {12, {79, 98, 106, 101, 99, 116, 0, 0}};
-    vb_ptr p = 0, info = 0, name = own_get_class_name(o);
+    vb_ptr p = 0, d, info = 0, name = own_get_class_name(own_unview(o));
     if (name != 0) {
         vb_store_text(variable, name);
         return;
@@ -2081,14 +2082,15 @@ static void vb_class_name(vb_ptr o, vb_ptr variable)
         vb_store_text(variable, (vb_ptr)unknown.s);
         return;
     }
-    own_release_reference(p);
     vb_store_text(variable, (vb_ptr)object.s);
+    d = p;
     p = 0;
     if (VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)provide, (vb_ptr)&p) >= 0 && p != 0) {
         VB_METHOD(p, 3, (vb_ptr, vb_ptr))(p, (vb_ptr)&info);
         own_release_reference(p);
     }
-    if (info == 0) VB_METHOD(o, 4, (vb_ptr, vb_i4, vb_i4, vb_ptr))(o, 0, VB_LOCALE, (vb_ptr)&info);
+    if (info == 0) VB_METHOD(d, 4, (vb_ptr, vb_i4, vb_i4, vb_ptr))(d, 0, VB_LOCALE, (vb_ptr)&info);
+    own_release_reference(d);
     if (info != 0) {
         VB_METHOD(info, 12, (vb_ptr, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(info, -1, (vb_ptr)&name, 0, 0, 0);
         own_release_reference(info);

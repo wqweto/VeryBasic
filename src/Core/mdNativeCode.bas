@@ -43,7 +43,7 @@ Private Const LNG_MAX_RANGE             As Long = 256
 '--- own functions
 Private Const LNG_OWN_ARGUMENTS         As Long = 8
 Private Const LNG_OWN_STACK             As Long = &H1000000
-Private Const LNG_POOL_SIZE             As Long = 256
+Private Const LNG_POOL_SIZE             As Long = 1024
 
 '--- program
 Private m_aInfo()                   As UcsNativeInfo
@@ -56,6 +56,8 @@ Private m_bDirect                   As Boolean
 Private m_aNames()                  As String
 Private m_lOtherNames               As Long
 Private m_lPoolSize                 As Long
+Private m_lPools                    As Long
+Private m_lLastPool                 As Long
 Private m_cNameLines                As Collection
 Private m_aIsListed()               As Boolean
 '--- memory operands
@@ -218,11 +220,28 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
                 If .Code(lPos) = ucsOpcProcAddress Then
                     m_aInfo(.Code(lPos + 1)).IsCallback = True
                 ElseIf .Code(lPos) = ucsOpcMethodAddress Then
-                    m_aInfo(.Code(lPos + 1)).IsBound = True
+                    pvBindProcedure uProgram, .Code(lPos + 1)
                 End If
                 lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
             Loop
         End With
+    Next
+End Sub
+
+'--- the class of the object chooses the procedure, when others implement this one
+Private Sub pvBindProcedure(uProgram As UcsProgram, ByVal lProcedure As Long)
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    m_aInfo(lProcedure).IsBound = True
+    For eType = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(eType).Kind = ucsKndClass Then
+            For lIdx = 1 To uProgram.Types(eType).MethodCount
+                If uProgram.Types(eType).Methods(lIdx).Target = lProcedure Then
+                    m_aInfo(uProgram.Types(eType).Methods(lIdx).Procedure).IsBound = True
+                End If
+            Next
+        End If
     Next
 End Sub
 
@@ -780,7 +799,8 @@ Private Function pvGetConstantArray(uProcedure As UcsProcedure, ByVal lConstant 
         Next
         m_cTexts.Add "static const VB_ALIGN vb_i4 " & sName & "d[] = { " & ConcatCollection(cValues, ", ") & " };"
     End If
-    m_cTexts.Add "static const struct { vb_i4 pad[3]; vb_i4 kind; vb_u2 dims; vb_u2 flags; vb_i4 size; vb_i4 locks; vb_ptr data; vb_i4 count; vb_i4 first; } " & _
+    '--- Windows writes in it while it copies the array
+    m_cTexts.Add "static struct { vb_i4 pad[3]; vb_i4 kind; vb_u2 dims; vb_u2 flags; vb_i4 size; vb_i4 locks; vb_ptr data; vb_i4 count; vb_i4 first; } " & _
         sName & " = { { 0, 0, 0 }, " & lKind & ", 1, 0x92, " & lSize & ", 0, (vb_ptr)" & sName & "d, " & lCount & ", " & lFirst & " };"
     m_cTexts.Add "static const vb_ptr " & sName & "p = (vb_ptr)&" & sName & ".dims;"
 End Function
@@ -1401,6 +1421,10 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         sValue = "k" & m_lProcedure & "[0] = " & pvGetNameText(aParts(3)) & "; k" & m_lProcedure & "[1] = " & pvGetNameText(aParts(2)) & ";"
         pvAdd "if (f == 0) { " & sValue & " CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_FIND_FUNCTION) & "((vb_ptr)&k" & m_lProcedure & "[0], (vb_ptr)&k" & m_lProcedure & "[1], " & CLng(bAnsi) & ", (vb_ptr)&f)) }"
         sFunction = "f"
+    End If
+    If aParts(1) Like "*P?" Then
+        Set cBefore = New Collection
+        Set cAfter = New Collection
     End If
     For Each vElem In cBefore
         pvAdd CStr(vElem)
@@ -2839,7 +2863,7 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         End If
     Case ucsOpcMethodAddress
         If m_bDirect Then
-            sCall = "x_method_address(" & sPlace & ", &u" & lOperand & ")"
+            sCall = "x_method_address(" & sPlace & ", " & lOperand & ")"
         End If
     Case ucsOpcPushConstRef
         If m_bDirect Then
@@ -3088,7 +3112,9 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
         Next
     End With
     cLines.Add "static void *const z" & lProcedure & "f[] = { " & ConcatCollection(cNames, ", ") & " };"
-    cLines.Add "static vb_pool u" & lProcedure & " = { u" & lProcedure & "o, z" & lProcedure & "f, " & m_lPoolSize & ", 0, 0 };"
+    m_lPools = m_lPools + 1
+    cLines.Add "static vb_pool u" & lProcedure & " = { u" & lProcedure & "o, z" & lProcedure & "f, " & m_lPoolSize & ", " & lProcedure & ", " & IIf(m_lPools > 1, "&u" & m_lLastPool, "0") & " };"
+    m_lLastPool = lProcedure
 End Sub
 
 '--- a call from another thread is refused, and the statement that has called the DLL gets an error
@@ -3218,6 +3244,7 @@ Private Sub pvPrepareGlobals(uProgram As UcsProgram, cLines As Collection)
         cLines.Add "    vb_places = vb_place_list;"
         cLines.Add "    vb_classes = vb_class_list;"
         cLines.Add "    vb_tables = vb_table_list;"
+        cLines.Add "    vb_pools = " & IIf(m_lPools > 0, "&u" & m_lLastPool, "0") & ";"
         cLines.Add "    vb_type_count = " & UBound(uProgram.Types) - LNG_TYPE_FIRST + 1 & ";"
     End If
     cLines.Add "    own_start(" & LNG_OWN_STACK & ");"
@@ -3306,6 +3333,7 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     Dim lIdx            As Long
 
     ReDim m_aNames(0 To 1023) As String
+    m_lPools = 0
     m_lOtherNames = 0
     Set m_cNameLines = New Collection
     Set cBody = New Collection
@@ -3411,7 +3439,7 @@ Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lP
         If bStatus And eResult <> ucsTypNone Then
             sParams = sParams & ", vb_ptr r"
         ElseIf Not bStatus Then
-            sResult = IIf(eResult = ucsTypNone, "void", pvGetOutsideType(eResult))
+            sResult = pvGetOutsideType(eResult)
         End If
         cLines.Add "static " & sResult & " VB_CALL " & sName & "(vb_ptr self" & sParams & ")"
         cLines.Add "{"
@@ -3498,6 +3526,8 @@ End Function
 '--- the type of a parameter or a result in a function that others call
 Private Function pvGetOutsideType(ByVal eType As UcsDataTypeEnum) As String
     Select Case eType
+    Case ucsTypNone
+        pvGetOutsideType = "void"
     Case ucsTypBool, ucsTypInt
         pvGetOutsideType = "vb_i2"
     Case ucsTypByte

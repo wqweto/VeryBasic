@@ -514,7 +514,7 @@ End Function
 
 '--- the bytes of a program without a stub, which starts with the function given to AddNativeObject. It can be the stub
 '--- of other programs. A DLL has the name Library, and this function is its DllGetClassObject
-Public Function LinkRuntime(cFunctions As Collection, sLibrary As String, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
+Public Function LinkRuntime(sLibrary As String, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
 
     m_sError = vbNullString
@@ -522,7 +522,6 @@ Public Function LinkRuntime(cFunctions As Collection, sLibrary As String, ByVal 
     m_sLibrary = sLibrary
     m_lImageBase = IIf(g_bX64, LNG_PROGRAM_BASE64, LNG_PROGRAM_BASE)
     m_lImageBaseHigh = IIf(g_bX64, LNG_IMAGE_BASE64_HIGH, 0)
-    pvAddLinks cFunctions
     If LenB(sLibrary) <> 0 Then
         m_lImageBase = IIf(g_bX64, LNG_LIBRARY_BASE64, LNG_LIBRARY_BASE)
         pvAddSymbol STR_LIBRARY_START, LNG_OBJECT_EXTRA, m_aSymbols(m_lNativeStart).Section, m_aSymbols(m_lNativeStart).Value, IMAGE_SYM_CLASS_EXTERNAL
@@ -540,7 +539,7 @@ Public Function LinkRuntime(cFunctions As Collection, sLibrary As String, ByVal 
 End Function
 
 '--- the addresses of the functions of object files, which the C code knows as vb_links
-Private Sub pvAddLinks(cFunctions As Collection)
+Public Sub AddFunctionLinks(cFunctions As Collection)
     Dim lPlace          As Long
     Dim lData           As Long
     Dim lIdx            As Long
@@ -548,10 +547,9 @@ Private Sub pvAddLinks(cFunctions As Collection)
 
     If cFunctions.Count > 0 Then
         lPlace = GetPointerSize()
-        lData = pvAddExtraSection(STR_LINKS, LNG_PART_DATA, String$(2 * cFunctions.Count * lPlace, "0"))
-        If Not g_bX64 Then
-            pvAddSymbol "_" & STR_LINKS, LNG_OBJECT_EXTRA, m_aSymbols(lData).Section, m_aSymbols(lData).Value, IMAGE_SYM_CLASS_EXTERNAL
-        End If
+        lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * cFunctions.Count * lPlace, "0"))
+        '--- as the C compiler writes the name
+        pvAddSymbol IIf(g_bX64, vbNullString, "_") & STR_LINKS, LNG_OBJECT_EXTRA, m_aSymbols(lData).Section, m_aSymbols(lData).Value, IMAGE_SYM_CLASS_EXTERNAL
         For Each vElem In cFunctions
             pvAddFixup m_aSymbols(lData).Section, lIdx * lPlace, ucsFixAddress, pvFindName(CStr(vElem))
             lIdx = lIdx + 1

@@ -319,14 +319,27 @@ static void own_release_field(vb_i4 t, vb_ptr a)
     else if (own_is_owned(t)) OWN_RELEASE(t, a);
 }
 
+/* an error with a text of its own */
+static vb_i4 own_fail_text(vb_i4 e, const char *text)
+{
+    vb_i4 i, n = 0;
+    while (text[n] != 0) n++;
+    own_clear_error();
+    vb_err.number = e;
+    vb_err.description = vm.new_text(0, n * 2);
+    for (i = 0; i < n; i++) VT(vb_err.description + i * 2) = (vb_u2)text[i];
+    vb_err.raised = 1;
+    return e;
+}
+
 /* AddressOf with a method. Each procedure has a number of functions, which know their object by its place. The object is
    not kept, so its places are free after its end */
 typedef struct vb_pool {
     vb_ptr *objects;
     void *const *functions;
     vb_i4 count;
+    vb_i4 number;
     struct vb_pool *next;
-    vb_i4 listed;
 } vb_pool;
 static vb_pool *vb_pools;
 
@@ -341,17 +354,20 @@ static void own_unbind(vb_ptr o)
     }
 }
 
-static vb_i4 x_method_address(vb_ptr a, vb_pool *x)
+static vb_i4 x_method_address(vb_ptr a, vb_i4 number)
 {
     vb_ptr o = P(a);
+    const vb_class *c;
+    vb_pool *x;
     vb_i4 i, place = -1;
     if (o == 0) return VB_ERR_NOTHING;
     if (!own_is_own(o)) return VB_ERR_MEMBER;
-    if (!x->listed) {
-        x->listed = 1;
-        x->next = vb_pools;
-        vb_pools = x;
+    c = CLASS(O_TYPE(o));
+    for (i = 0; i < c->method_count; i++) {
+        if (c->methods[i].target == number) number = c->methods[i].number;
     }
+    for (x = vb_pools; x != 0 && x->number != number; x = x->next) { }
+    if (x == 0) return VB_ERR_MEMBER;
     for (i = 0; i < x->count; i++) {
         if (x->objects[i] == o) {
             place = i;
@@ -359,7 +375,7 @@ static vb_i4 x_method_address(vb_ptr a, vb_pool *x)
         }
         if (x->objects[i] == 0 && place < 0) place = i;
     }
-    if (place < 0) return VB_ERR_MEMORY;
+    if (place < 0) return own_fail_text(VB_ERR_MEMORY, "Too many addresses of methods, Attribute App.MaxMethodAddresses sets their number");
     x->objects[place] = o;
     O_ENDED(o) |= O_BOUND;
     own_release_reference(o);
@@ -1099,6 +1115,36 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
     return 0;
 }
 
+/* a member of an interface that a class of the program implements */
+static vb_i4 own_find_interface_method(const vb_class *c, vb_ptr name, vb_i4 length, vb_i4 kinds);
+static const vb_member *own_find_link(vb_i4 t, vb_i4 type, const vb_member *m);
+static vb_i4 own_find_part(vb_ptr names, vb_ptr name, vb_i4 length);
+static vb_i4 own_call_view(vb_i4 op, const vb_call_name *call, vb_view *v, vb_ptr b)
+{
+    vb_call_name part = *call;
+    const vb_class *c = CLASS(v->type);
+    const vb_member *m;
+    vb_ptr named[MAX_ARGUMENTS];
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_i4 kinds = call->kind, i, k, e, n = call->count;
+    if (op != 2 && kinds != M_GET) kinds = M_METHOD | M_GET;
+    i = own_find_interface_method(c, call->name, VB_SIZE(call->name) >> 1, kinds);
+    if (i == 0 || (m = own_find_link(O_TYPE(v->object), v->type, &c->methods[i - 1])) == 0 || m->procedure == 0) return VB_ERR_MEMBER;
+    if (m->procedure->count == 1 + (op == 2) && n >= m->procedure->count) return own_use_result(op, call, (vb_ptr)v, b);
+    for (k = 0; k < call->named_count; k++) {
+        vb_i4 place = own_find_part(c->methods[i - 1].params, call->named[k], VB_SIZE(call->named[k]) >> 1) + 1;
+        named[k] = place > 0 && place < m->procedure->count ? m->procedure->params[place].name : call->named[k];
+    }
+    part.named = named;
+    r[0] = 0;
+    e = own_invoke_procedure(m->procedure, v->object, &part, b, n, 0, (vb_ptr)r);
+    if (e != 0) return e;
+    for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    if (op == 2) own_release_var((vb_ptr)r);
+    else MOVE(b, (vb_ptr)r)
+    return 0;
+}
+
 /* op: 0 gives a value, 1 one that refers to the element if there is one, 2 stores the last argument. The object or the
    array is in the slot b under the arguments */
 static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b)
@@ -1120,6 +1166,7 @@ static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b)
         I4(b + 4) = 0;
         P(b + 8) = o;
     }
+    if (own_is_view(o)) return own_call_view(op, call, (vb_view *)o, b);
     if ((other = own_library_object(o)) != 0) {
         kinds = call->kind == M_METHOD ? M_METHOD | M_GET : call->kind;
         other = own_find_owner(o, call->name, VB_SIZE(call->name) >> 1, kinds);
@@ -1802,7 +1849,7 @@ static vb_i4 own_take_status(vb_ptr o, const vb_i4 *id, vb_ptr name, vb_i4 h)
    Variant. The kinds are described in mdNative */
 static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 ansi, vb_ptr b, vb_i4 result_type, vb_ptr r)
 {
-    vb_ptr top = vb_top, v, pointers[MAX_ARGUMENTS];
+    vb_ptr top = vb_top, v, pointers[MAX_ARGUMENTS], texts[MAX_ARGUMENTS];
     vb_u2 types[MAX_ARGUMENTS];
     VB_ALIGN vb_i4 x[VB_VARIANT / 4];
     vb_i4 i, n = 0, h, count;
@@ -1811,7 +1858,12 @@ static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 
         char k = kinds[n];
         types[n] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : VB_WORD == 8 && k != 76 && k != 79 && k != 73 && k != 66 ? 20 : 3;
         I4(a) = types[n];
-        I8(a + 8) = k == 84 ? P(P(b + n * VB_SLOT)) : I8(b + n * VB_SLOT);
+        I8(a + 8) = I8(b + n * VB_SLOT);
+        texts[n] = 0;
+        if (k == 84) {
+            P(a + 8) = P(P(b + n * VB_SLOT));
+            if (ansi) P(a + 8) = texts[n] = own_to_ansi(P(a + 8));
+        }
         pointers[n] = a;
     }
     v = P(P(b + n * VB_SLOT));
@@ -1848,6 +1900,9 @@ static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 
     x[0] = 0;
     h = f_DispCallFunc(0, f, cdecl_call ? 1 : 4, result_type == 0 ? 0 : result_type, n, (vb_ptr)types, (vb_ptr)pointers, (vb_ptr)x);
     vb_dll_error = f_GetLastError();
+    for (i = 0; i < n - count; i++) {
+        if (texts[i] != 0) own_from_ansi(P(b + i * VB_SLOT), texts[i]);
+    }
     for (i = n - count; i < n; i++) {
         if (VT(pointers[i]) >= 8) own_release_var(pointers[i]);
     }
