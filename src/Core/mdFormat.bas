@@ -494,7 +494,8 @@ Private Function pvStartsWithLabel(uLine As UcsLineType) As Boolean
     End If
 End Function
 
-'--- without the indentation. A comment after the code keeps its column if there is room
+'--- without the indentation. A comment after the code keeps its column if there is room. A line in #If that is not code stays
+'--- as it is
 Private Function pvGetLineText(uLine As UcsLineType, ByVal lEnd As Long) As String
     Dim lToken          As Long
     Dim lPos            As Long
@@ -505,6 +506,10 @@ Private Function pvGetLineText(uLine As UcsLineType, ByVal lEnd As Long) As Stri
     If lToken <> 0 Then
 
         Do While m_uTree.Tokens(lToken).Kind > ucsTokEndOfLine And m_uTree.Tokens(lToken).Position < lEnd
+            If m_uTree.Tokens(lToken).Kind = ucsTokInvalid Then
+                pvGetLineText = Mid$(m_sText, uLine.TextStart, lEnd - uLine.TextStart)
+                Exit Function
+            End If
             lGap = m_aGaps(lToken)
             If lToken = uLine.FirstToken Then
                 lGap = 0

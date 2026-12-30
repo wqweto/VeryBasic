@@ -9,6 +9,9 @@ Private Declare PtrSafe Function gettickcount Lib "kernel32" () As Long
 Private Declare Function gettickcount Lib "kernel32" () As Long
 #End If
 #Const MAX_ITEMS = 3
+#If False Then
+/__/  __  _ __
+#End If
 Private Const LNG_MAX As Long = &HFF&
 '--- a comment of a type
 Public Type UcsItem

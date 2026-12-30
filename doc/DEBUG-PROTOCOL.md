@@ -40,7 +40,7 @@ The debugger sends one command at a time. The host answers every command except 
 | Number | Message | Fields | Answer |
 |---|---|---|---|
 | 1 | Patch | See below | Stopped |
-| 2 | Start | Procedure. It stops at the first statement | Stopped, Ended |
+| 2 | Start | Procedure, title of the program as Text. It stops at the first statement | Stopped, Ended |
 | 3 | Resume | Mode: 0 run, 1 step into, 2 step over, 3 step out, 4 go on to the handler of the error and stop at its first statement | Stopped, Ended |
 | 4 | SetBreakpoints | News, List of (procedure, statement, id, hits, condition as Evaluator, log as Evaluator). Replaces all earlier ones | |
 | 5 | SetStatement | Depth of the call, 0 for the current one, statement of the last version of its procedure that runs next. The calls that it has made end. Nothing changes if code outside of the program has called one of them | Stopped |

@@ -132,9 +132,10 @@ End Function
 
 '--- the message is replaced with the answer, which is empty for some of them
 Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolean) As Boolean
+    Dim lIdx            As Long
+    Dim sTitle          As String
     Dim lDepth          As Long
     Dim aNumbers()      As Long
-    Dim lIdx            As Long
 
     pvHandleMessage = True
     Select Case ReadLong(uMessage)
@@ -143,7 +144,13 @@ Private Function pvHandleMessage(uMessage As UcsMessage, ByVal bNested As Boolea
         pvAnswerStop uMessage, ucsStpNone
     Case ucsMsgStart
         ReleaseHeldItems
-        StartVm ReadLong(uMessage)
+        lIdx = ReadLong(uMessage)
+        sTitle = ReadText(uMessage)
+        If LenB(sTitle) <> 0 Then
+            '--- MsgBox shows it when it has no other one
+            App.Title = sTitle
+        End If
+        StartVm lIdx
         pvAnswerStop uMessage, ResumeVm(ucsRunInto)
     Case ucsMsgResume
         ReleaseHeldItems

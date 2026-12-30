@@ -450,6 +450,7 @@ Private Function pvProcessFile(sCommand As String, sFile As String, ByVal IsX64 
         PrintDiagnostics oCompiler, uDiags
     End If
     oCompiler.frGetProgram uProgram
+    pvSetTitle oCompiler.frGetSetting("Title")
     Set oCompiler = Nothing
     Select Case sCommand
     Case "run"
@@ -460,6 +461,13 @@ Private Function pvProcessFile(sCommand As String, sFile As String, ByVal IsX64 
         pvProcessFile = pvFindLeaks(uProgram)
     End Select
 End Function
+
+'--- MsgBox shows it when it has no other title
+Private Sub pvSetTitle(sTitle As String)
+    If LenB(sTitle) <> 0 Then
+        App.Title = sTitle
+    End If
+End Sub
 
 '--- for the tests. A program that releases everything leaves the same number of blocks after each run
 Private Function pvFindLeaks(uProgram As UcsProgram) As UcsExitCodeEnum

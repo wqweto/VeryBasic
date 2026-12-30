@@ -7,6 +7,9 @@ private declare ptrsafe function gettickcount lib "kernel32" () as long
 private declare function gettickcount lib "kernel32" () as long
 #end if
 #const MAX_ITEMS = 3
+#if False then
+  /__/  __  _ __
+ #end if
 private const LNG_MAX as long = &hff&
 '--- a comment of a type
 public type UcsItem

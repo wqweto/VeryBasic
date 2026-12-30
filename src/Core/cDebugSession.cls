@@ -140,6 +140,7 @@ Private m_aUnsaved()                As UcsUnsavedType
 Private m_lUnsaved                  As Long
 Private m_uDiags                    As UcsDiagnostics
 Private m_sResourceFile             As String
+Private m_sTitle                    As String
 '--- program
 Private m_aTypes()                  As UcsTypeInfo
 Private m_aTypeStates()             As UcsTypeStateType
@@ -535,6 +536,7 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
             If m_aRoutines(lIdx).Fresh = lStart Then
                 StartMessage uMessage, ucsMsgStart
                 AddLong uMessage, m_aRoutines(lIdx).Index
+                AddText uMessage, m_sTitle
                 pvSendCommand uMessage
                 StartSession = True
                 Exit Function
@@ -2093,6 +2095,7 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     pvUpdateText = uProgram.StartProcedure
     pvClearPatch
     m_sResourceFile = uProgram.ResourceFile
+    m_sTitle = oCompiler.frGetSetting("Title")
     pvMapFiles oCompiler, uProgram, uMaps
     For lIdx = 1 To m_uDiags.Count
         m_uDiags.Items(lIdx).File = uMaps.Files(m_uDiags.Items(lIdx).File)
