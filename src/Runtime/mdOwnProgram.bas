@@ -14,19 +14,6 @@ DefObj A-Z
 #If DIRECT Then
 
 '=========================================================================
-' Public enums
-'=========================================================================
-
-Public Enum UcsCharacterEnum
-    ucsChrTab = 9
-    ucsChrReturn = 13
-    ucsChrSpace = 32
-    ucsChr0 = 48
-    ucsChr9 = 57
-    ucsChrUpperA = 65
-End Enum
-
-'=========================================================================
 ' API
 '=========================================================================
 
@@ -41,21 +28,12 @@ Private Declare Function GetConsoleOutputCP Lib "kernel32" () As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function PathGetArgs Lib "shlwapi" Alias "PathGetArgsW" (ByVal pszPath As LongPtr) As LongPtr
+Private Declare Function SetLocalTime Lib "kernel32" (lpSystemTime As Integer) As Long
+Private Declare Function VariantTimeToSystemTime Lib "oleaut32" (ByVal vtime As Date, lpSystemTime As Integer) As Long
 Private Declare Function WideCharToMultiByte Lib "kernel32" (ByVal CodePage As Long, ByVal dwFlags As Long, ByVal lpWideCharStr As LongPtr, ByVal cchWideChar As Long, ByVal lpMultiByteStr As LongPtr, ByVal cbMultiByte As Long, ByVal lpDefaultChar As LongPtr, ByVal lpUsedDefaultChar As LongPtr) As Long
 Private Declare Function WriteConsole Lib "kernel32" Alias "WriteConsoleW" (ByVal hConsoleOutput As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfCharsToWrite As Long, lpNumberOfCharsWritten As Long, ByVal lpReserved As LongPtr) As Long
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
-
-'=========================================================================
-' Constants and member variables
-'=========================================================================
-
-#If Win64 Then
-Public Const LNG_VARIANT_SIZE           As Long = 24
-#Else
-Public Const LNG_VARIANT_SIZE           As Long = 16
-#End If
-Public Const LNG_VARIANT_DATA           As Long = 2
 
 '=========================================================================
 ' Functions
@@ -98,6 +76,26 @@ Private Sub pvWriteError(sText As String)
     ReDim baText(0 To lSize) As Byte
     lSize = WideCharToMultiByte(lCodePage, 0, StrPtr(sText), Len(sText), VarPtr(baText(0)), lSize, 0, 0)
     Call WriteFile(hError, VarPtr(baText(0)), lSize, lWritten, 0)
+End Sub
+
+'--- Date = and Time =, only for a user that has the right to change the clock
+
+Public Sub OwnLetDate(ByVal dValue As Date)
+    pvSetClock CDate(Int(CDbl(dValue)) + CDbl(OwnTime()))
+End Sub
+
+Public Sub OwnLetTime(ByVal dValue As Date)
+    pvSetClock CDate(CDbl(OwnDate()) + CDbl(dValue) - Fix(CDbl(dValue)))
+End Sub
+
+Private Sub pvSetClock(ByVal dValue As Date)
+    Dim aTime(0 To 7)   As Integer
+
+    If VariantTimeToSystemTime(dValue, aTime(0)) = 0 Then
+        CheckError ucsErrInvalidCall
+    ElseIf SetLocalTime(aTime(0)) = 0 Then
+        CheckError ucsErrPermissionDenied
+    End If
 End Sub
 
 '--- everything after the name of the program, as it was typed

@@ -1392,6 +1392,333 @@ static vb_i4 x_next_event(vb_ptr b, vb_i4 event, const vb_param *params, vb_i4 c
     return 0;
 }
 
+/* functions with addresses of arrays, for arrays of controls: the elements that are there */
+static vb_i4 x_arraycountvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a));
+    vb_i4 i, n = 0, count = own_count(v);
+    for (i = 0; i < count; i++) n += P(A_DATA(v) + i * A_SIZE(v)) != 0;
+    I4(a) = n;
+    return 0;
+}
+
+static vb_i4 x_arrayitemvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a)), o = 0;
+    vb_i4 i, count = own_count(v);
+    for (i = 0; i < count && o == 0; i++) o = P(A_DATA(v) + i * A_SIZE(v));
+    own_add_reference(o);
+    P(a) = o;
+    return 0;
+}
+
+/* the bounds after Load or Unload of the element with this index */
+static vb_i4 x_arrayfirstvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a));
+    vb_i4 index = I4(a + VB_SLOT);
+    if (v == 0) return VB_ERR_SUBSCRIPT;
+    I4(a) = index < A_FIRST(v, 0) ? index : A_FIRST(v, 0);
+    return 0;
+}
+
+static vb_i4 x_arraylastvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a));
+    vb_i4 index = I4(a + VB_SLOT), last;
+    if (v == 0) return VB_ERR_SUBSCRIPT;
+    last = A_FIRST(v, 0) + A_COUNT(v, 0) - 1;
+    if (index < 0) return 341;
+    if (index >= A_FIRST(v, 0) && index <= last && P(A_DATA(v) + (index - A_FIRST(v, 0)) * A_SIZE(v)) != 0) return 360;
+    I4(a) = index > last ? index : last;
+    return 0;
+}
+
+static vb_i4 x_arraytrimvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a));
+    vb_i4 i, last;
+    if (v == 0) return VB_ERR_SUBSCRIPT;
+    last = A_FIRST(v, 0);
+    for (i = 0; i < A_COUNT(v, 0); i++) {
+        if (P(A_DATA(v) + i * A_SIZE(v)) != 0) last = A_FIRST(v, 0) + i;
+    }
+    I4(a) = last;
+    return 0;
+}
+
+/* Array() with Option Base 1 */
+static vb_i4 x_arrayfrom1var(vb_ptr a)
+{
+    if (P(a) != 0) A_FIRST(P(a), 0) = 1;
+    return x_array(a);
+}
+
+static vb_i4 x_letbytes(vb_ptr a)
+{
+    COPY_BYTES(P(a), P(a + VB_SLOT), I4(a + 2 * VB_SLOT));
+    return 0;
+}
+
+/* pairs of a condition and a value */
+static vb_i4 x_switch(vb_ptr a)
+{
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4], c[VB_VARIANT / 4];
+    vb_ptr v = P(a);
+    vb_i4 i, e, n = own_count(v);
+    if (n & 1) return VB_ERR_CALL;
+    r[0] = 1;
+    r[1] = 0;
+    for (i = 0; i < n; i += 2) {
+        own_load_var((vb_ptr)c, A_DATA(v) + i * VB_VARIANT);
+        if ((e = own_conv_var((vb_ptr)c, T_BOOL)) != 0) return e;
+        if (c[0] != 0) {
+            own_load_var((vb_ptr)r, A_DATA(v) + (i + 1) * VB_VARIANT);
+            break;
+        }
+    }
+    own_release_array(v);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+
+/* CallByName with the object, the name, the kind and an array of Variant */
+static vb_i4 x_callbyname(vb_ptr a)
+{
+    vb_ptr o = P(a), name = P(a + VB_SLOT), v = P(a + 3 * VB_SLOT), d, args = vb_top, names[1];
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_i4 i, e, id, n = own_count(v);
+    if (o == 0) return VB_ERR_NOTHING;
+    if (args + (n + 1) * VB_SLOT > vm.stack_end) return VB_ERR_STACK;
+    o = own_find_owner(o, name, VB_SIZE(name) >> 1, M_METHOD | M_GET | M_LET | M_SET);
+    if ((d = own_query(o, id_dispatch)) == 0) return VB_ERR_INTERFACE;
+    names[0] = name;
+    e = own_automation_error(own_find_names(d, names, 1, &id));
+    if (e == 0) {
+        vb_top = args + (n + 1) * VB_SLOT;
+        for (i = 0; i < n; i++) own_load_var(args + (n - 1 - i) * VB_VARIANT, A_DATA(v) + i * VB_VARIANT);
+        e = own_dispatch(d, I4(a + 2 * VB_SLOT), args, n, &id, 0, (vb_ptr)r);
+        for (i = 0; i < n; i++) own_release_var(args + i * VB_VARIANT);
+        vb_top = args;
+    }
+    own_release_reference(d);
+    if (e != 0) return e;
+    own_release_reference(P(a));
+    if (name != 0) f_SysFreeString(name);
+    own_release_array(v);
+    MOVE(a, (vb_ptr)r)
+    return 0;
+}
+
+/* an object of a class of the program by its name, for Forms.Add */
+static vb_i4 x_createclassvar(vb_ptr a)
+{
+    vb_ptr name = P(a), o;
+    vb_i4 t, e;
+    for (t = VB_FIRST_TYPE; t < VB_FIRST_TYPE + vb_type_count; t++) {
+        if (CLASS(t) != 0 && CLASS(t)->kind == C_CLASS && own_same_text(CLASS(t)->name, name)) {
+            if ((e = own_create(t, &o)) != 0) return e;
+            if (name != 0) f_SysFreeString(name);
+            P(a) = o;
+            return 0;
+        }
+    }
+    return VB_ERR_CREATE;
+}
+
+/* fixed-length texts, from or to an address */
+static vb_i4 x_load_fixed(vb_ptr a, vb_i4 t)
+{
+    P(a) = vm.new_text(P(a), TYPE(t).size);
+    return P(a) == 0 ? VB_ERR_SPACE : 0;
+}
+
+static vb_i4 x_store_fixed(vb_ptr a, vb_i4 t)
+{
+    vb_ptr s = P(a), to = P(a + VB_SLOT);
+    vb_i4 n = VB_SIZE(s), i, size = TYPE(t).size;
+    if (n > size) n = size;
+    if (n > 0) COPY_BYTES(to, s, n);
+    for (i = n; i < size; i += 2) VT(to + i) = 32;
+    if (s != 0) f_SysFreeString(s);
+    P(a) = 0;
+    return 0;
+}
+
+/* comparisons of texts without regard to case */
+static vb_i4 x_compare_text(vb_ptr a)
+{
+    vb_ptr x = P(a), y = P(a + VB_SLOT);
+    vb_i4 n = VB_SIZE(x) >> 1, m = VB_SIZE(y) >> 1, r;
+    if (n == 0 || m == 0) r = (n > m) - (n < m);
+    else r = f_CompareStringW(VB_LOCALE, 0x30001, x, n, y, m) - 2;
+    if (x != 0) f_SysFreeString(x);
+    if (y != 0) f_SysFreeString(y);
+    P(a + VB_SLOT) = 0;
+    I4(a) = r;
+    return 0;
+}
+
+static vb_i4 x_like_text(vb_ptr a)
+{
+    vb_i4 i;
+    for (i = 0; i < 2; i++) {
+        vb_ptr s = P(a + i * VB_SLOT);
+        if (s != 0) {
+            P(a + i * VB_SLOT) = own_fold(s);
+            f_SysFreeString(s);
+        }
+    }
+    return x_like(a);
+}
+
+/* calls of functions and methods from outside */
+typedef struct {
+    vb_ptr d[VB_VARIANT / VB_WORD];
+} vb_variant;
+
+/* a text as bytes, and back. An empty one without an address stays so */
+static vb_ptr own_to_ansi(vb_ptr s)
+{
+    vb_i4 n, m = VB_SIZE(s) >> 1;
+    vb_ptr r;
+    if (s == 0) return 0;
+    n = m == 0 ? 0 : f_WideCharToMultiByte(0, 0, s, m, 0, 0, 0, 0);
+    r = vm.new_text(0, n);
+    if (n > 0) f_WideCharToMultiByte(0, 0, s, m, r, n, 0, 0);
+    return r;
+}
+
+/* the variable gets the text, whose bytes are released */
+static void own_from_ansi(vb_ptr variable, vb_ptr bytes)
+{
+    vb_i4 n, m = VB_SIZE(bytes);
+    vb_ptr r = 0, old = P(variable);
+    if (bytes != 0) {
+        n = m == 0 ? 0 : f_MultiByteToWideChar(0, 0, bytes, m, 0, 0);
+        r = vm.new_text(0, n * 2);
+        if (n > 0) f_MultiByteToWideChar(0, 0, bytes, m, r, n);
+        f_SysFreeString(bytes);
+    }
+    P(variable) = r;
+    if (old != 0) f_SysFreeString(old);
+}
+
+/* a method that is not called through IDispatch has failed. The object can have left a text for it. The name has the
+   library, the interface and the method */
+static vb_i4 own_take_status(vb_ptr o, const vb_i4 *id, vb_ptr name, vb_i4 h)
+{
+    static const vb_i4 support[4] = {(vb_i4)0xDF0B3D60, 0x101B548F, 0x2B00658E, 0x19D12B};
+    static const vb_u2 parts[] = {'M', 'e', 't', 'h', 'o', 'd', ' ', 39, 39, ' ', 'o', 'f', ' ', 'o', 'b', 'j', 'e', 'c', 't', ' ', 39, 39, ' ', 'f', 'a', 'i', 'l', 'e', 'd'};
+    vb_ptr s, info = 0, text = 0;
+    vb_i4 e, i, first = 0, second = 0, end = VB_SIZE(name) >> 1, n;
+    if (h >= 0) return 0;
+    e = own_automation_error(h);
+    if (id != 0 && (s = own_query(o, support)) != 0) {
+        if (VB_METHOD(s, 3, (vb_ptr, vb_ptr))(s, (vb_ptr)id) == 0) f_GetErrorInfo(0, (vb_ptr)&info);
+        own_release_reference(s);
+    }
+    own_clear_error();
+    vb_err.number = e;
+    if (e < 0 || e >= 1000) {
+        for (i = 0; i < end; i++) {
+            if (VT(name + i * 2) == ' ') end = i;
+            else if (VT(name + i * 2) == '.') {
+                second = first;
+                first = i + 1;
+            }
+        }
+        n = 29 + end - first + (first > 0 ? first - 1 - second : 0);
+        vb_err.description = s = vm.new_text(0, n * 2);
+        COPY_BYTES(s, parts, 16);
+        s += 16;
+        COPY_BYTES(s, name + first * 2, (end - first) * 2);
+        s += (end - first) * 2;
+        COPY_BYTES(s, (vb_ptr)parts + 16, 26);
+        s += 26;
+        if (first > 0) {
+            COPY_BYTES(s, name + second * 2, (first - 1 - second) * 2);
+            s += (first - 1 - second) * 2;
+        }
+        COPY_BYTES(s, (vb_ptr)parts + 42, 16);
+    }
+    if (info != 0) {
+        VB_METHOD(info, 5, (vb_ptr, vb_ptr))(info, (vb_ptr)&text);
+        if (VB_SIZE(text) != 0) {
+            MOVE_TEXT((vb_ptr)&vb_err.description, (vb_ptr)&text)
+        } else if (text != 0) {
+            f_SysFreeString(text);
+        }
+        VB_METHOD(info, 4, (vb_ptr, vb_ptr))(info, (vb_ptr)&vb_err.source);
+        VB_METHOD(info, 6, (vb_ptr, vb_ptr))(info, (vb_ptr)&vb_err.help_file);
+        VB_METHOD(info, 7, (vb_ptr, vb_ptr))(info, (vb_ptr)&vb_err.help_context);
+        own_release_reference(info);
+    }
+    own_error_text((vb_ptr)&text);
+    MOVE_TEXT((vb_ptr)&vb_err.description, (vb_ptr)&text)
+    vb_err.raised = 1;
+    return e;
+}
+
+/* a function with any number of arguments. The fixed ones are in the slots from b on, the others in an array of
+   Variant. The kinds are described in mdNative */
+static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 ansi, vb_ptr b, vb_i4 result_type, vb_ptr r)
+{
+    vb_ptr top = vb_top, v, pointers[MAX_ARGUMENTS];
+    vb_u2 types[MAX_ARGUMENTS];
+    VB_ALIGN vb_i4 x[VB_VARIANT / 4];
+    vb_i4 i, n = 0, h, count;
+    for (; kinds[n] != 80; n++) {
+        vb_ptr a = top + n * VB_VARIANT;
+        char k = kinds[n];
+        types[n] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : VB_WORD == 8 && k != 76 && k != 79 && k != 73 && k != 66 ? 20 : 3;
+        I4(a) = types[n];
+        I8(a + 8) = k == 84 ? P(P(b + n * VB_SLOT)) : I8(b + n * VB_SLOT);
+        pointers[n] = a;
+    }
+    v = P(P(b + n * VB_SLOT));
+    count = own_count(v);
+    if (n + count > MAX_ARGUMENTS) return VB_ERR_ARGUMENTS;
+    for (i = 0; i < count; i++, n++) {
+        vb_ptr a = top + n * VB_VARIANT;
+        own_load_var(a, A_DATA(v) + i * VB_VARIANT);
+        pointers[n] = a;
+        switch (VT(a)) {
+        case 4:
+            VAR_R8(a, R4(a + 8))
+            break;
+        case 2: case 11:
+            VAR_I4(a, I2(a + 8))
+            break;
+        case 17:
+            VAR_I4(a, U1(a + 8))
+            break;
+        case 7:
+            VT(a) = 5;
+            break;
+        case 8:
+            if (ansi) {
+                vb_ptr s = P(a + 8);
+                P(a + 8) = own_to_ansi(s);
+                if (s != 0) f_SysFreeString(s);
+            }
+            break;
+        }
+        types[n] = VT(a) == 8 || VT(a) == 9 ? (VB_WORD == 8 ? 20 : 3) : VT(a);
+    }
+    vb_top = top + (n + 1) * VB_SLOT;
+    x[0] = 0;
+    h = f_DispCallFunc(0, f, cdecl_call ? 1 : 4, result_type == 0 ? 0 : result_type, n, (vb_ptr)types, (vb_ptr)pointers, (vb_ptr)x);
+    vb_dll_error = f_GetLastError();
+    for (i = n - count; i < n; i++) {
+        if (VT(pointers[i]) >= 8) own_release_var(pointers[i]);
+    }
+    vb_top = top;
+    if (h != 0) return own_automation_error(h);
+    if (result_type != 0) I8(r) = I8(x + 2);
+    return 0;
+}
+
 /* interfaces from type libraries that a class implements */
 static vb_ptr own_view(vb_ptr o, vb_ptr id)
 {

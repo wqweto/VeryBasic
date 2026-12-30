@@ -152,7 +152,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     pvShortenFiles uPackage.Program
     pvRemoveUnused uPackage.Program
     Set cFunctions = New Collection
-    pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
+    If Not uOptions.IsDirect Then
+        pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
+    End If
     If lBindings > 0 And LenB(oCompiler.frGetSetting("MaxMethodAddresses")) <> 0 Then
         lBindings = pvGetAddressCount(oCompiler.frGetSetting("MaxMethodAddresses"))
         If lBindings = 0 Then
@@ -398,8 +400,12 @@ End Sub
 
 Private Sub pvUseCalled(uProgram As UcsProgram, uProcedure As UcsProcedure, baUsed() As Byte, aWaiting() As Long, lWaiting As Long)
     Dim lPos            As Long
+    Dim vElem           As Variant
 
     Do While lPos < uProcedure.CodeSize
+        For Each vElem In FindInstructionProcedures(uProgram, uProcedure.Code(lPos))
+            pvUseProcedure CLng(vElem), baUsed, aWaiting, lWaiting
+        Next
         Select Case GetOpcodeOperand(uProcedure.Code(lPos))
         Case ucsOpdNone
             lPos = lPos + 1

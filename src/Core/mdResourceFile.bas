@@ -355,12 +355,20 @@ Private Function pvFindData(ByVal lKind As Long, sKind As String, ByVal lId As L
     Dim hResource       As LongPtr
 
     lpData = 0
-    hResource = FindResource(App.hInstance, IIf(LenB(sId) <> 0, StrPtr(sId), lId), IIf(LenB(sKind) <> 0, StrPtr(sKind), lKind))
+    hResource = FindResource(pvGetInstance(), IIf(LenB(sId) <> 0, StrPtr(sId), lId), IIf(LenB(sKind) <> 0, StrPtr(sKind), lKind))
     If hResource <> 0 Then
-        lSize = SizeofResource(App.hInstance, hResource)
-        lpData = LockResource(LoadResource(App.hInstance, hResource))
+        lSize = SizeofResource(pvGetInstance(), hResource)
+        lpData = LockResource(LoadResource(pvGetInstance(), hResource))
         pvFindData = (lpData <> 0)
     End If
+End Function
+
+Private Function pvGetInstance() As LongPtr
+#If DIRECT Then
+    pvGetInstance = GetInstanceHandle()
+#Else
+    pvGetInstance = App.hInstance
+#End If
 End Function
 #Else
 '--- the file of the next program, read when it is needed

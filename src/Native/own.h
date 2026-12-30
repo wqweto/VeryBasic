@@ -60,6 +60,8 @@ static const vb_type *vb_types;
     X(kernel32, vb_i4, CompareStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, vb_i4, LCMapStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, void, ExitProcess, (vb_u4)) \
+    X(kernel32, vb_i4, MultiByteToWideChar, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
+    X(kernel32, vb_i4, WideCharToMultiByte, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4, vb_ptr, vb_ptr)) \
     X(ole32, vb_i4, OleInitialize, (vb_ptr)) \
     X(ole32, vb_i4, CoCreateInstance, (vb_ptr, vb_ptr, vb_u4, vb_ptr, vb_ptr)) \
     X(oleaut32, vb_ptr, SysAllocStringByteLen, (vb_ptr, vb_u4)) \
@@ -86,6 +88,8 @@ static const vb_type *vb_types;
     X(oleaut32, vb_i4, VarCmp, (vb_ptr, vb_ptr, vb_u4, vb_u4)) \
     X(oleaut32, vb_i4, VarNeg, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, VarNot, (vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, DispCallFunc, (vb_ptr, vb_uptr, vb_i4, vb_i4, vb_u4, vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, GetErrorInfo, (vb_u4, vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocData, (vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocDescriptor, (vb_u4, vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayAllocDescriptorEx, (vb_i4, vb_u4, vb_ptr)) \
@@ -110,6 +114,7 @@ static struct {
     vb_ptr help_file;
     vb_i4 help_context;
     vb_i4 raised;
+    vb_i4 line;
 } vb_err;
 static vb_i4 vb_dll_error;
 
@@ -1309,6 +1314,16 @@ static vb_i4 x_err_raise(vb_ptr a)
     vb_err.raised = 1;
     return n;
 }
+#ifdef VB_DIRECT
+static vb_i4 x_erl(vb_ptr a) { I4(a) = vb_err.line; return 0; }
+static vb_i4 x_err_helpcontext(vb_ptr a) { I4(a) = vb_err.help_context; return 0; }
+static vb_i4 x_err_helpfile(vb_ptr a) { P(a) = vb_copy(vb_err.help_file); return 0; }
+static vb_i4 x_leterr_number(vb_ptr a) { vb_err.number = I4(a); return 0; }
+static vb_i4 x_leterr_helpcontext(vb_ptr a) { vb_err.help_context = I4(a); return 0; }
+static vb_i4 x_leterr_description(vb_ptr a) { MOVE_TEXT((vb_ptr)&vb_err.description, a) P(a) = 0; return 0; }
+static vb_i4 x_leterr_source(vb_ptr a) { MOVE_TEXT((vb_ptr)&vb_err.source, a) P(a) = 0; return 0; }
+static vb_i4 x_leterr_helpfile(vb_ptr a) { MOVE_TEXT((vb_ptr)&vb_err.help_file, a) P(a) = 0; return 0; }
+#endif
 static vb_i4 x_err_clear(vb_ptr a) { own_clear_error(); return 0; }
 static vb_i4 x_err_number(vb_ptr a) { I4(a) = vb_err.number; return 0; }
 static vb_i4 x_err_lastdllerror(vb_ptr a) { I4(a) = vb_dll_error; return 0; }
@@ -2028,6 +2043,37 @@ static void vb_no_texts(vb_ptr a)
     own_new_array(T_STR, bounds, 1, &v);
     I4(a) = 0x2008;
     P(a + 8) = v;
+}
+#endif
+
+#ifdef VB_DIRECT
+/* for mdOwnMemory.bas: the number of types, or a part of one */
+static vb_i4 vb_type_count;
+static vb_i4 vb_type_part(vb_i4 t, vb_i4 part, vb_i4 index)
+{
+    if (t == 0) return vb_type_count;
+    switch (part) {
+    case 1: return TYPE(t).kind;
+    case 2: return TYPE(t).size;
+    case 3: return TYPE(t).element;
+    case 4: return TYPE(t).count;
+    }
+    return TYPE(t).list[index];
+}
+
+static vb_i4 vb_new_array(vb_i4 t, vb_ptr bounds, vb_i4 dims, vb_ptr r)
+{
+    return own_new_array(t, (const vb_i4 *)bounds, dims, (vb_ptr *)r);
+}
+
+static void vb_clear_array(vb_i4 t, vb_ptr variable)
+{
+    OWN_RELEASE(t, variable);
+}
+
+static vb_ptr vb_instance(void)
+{
+    return f_GetModuleHandleW(0);
 }
 #endif
 

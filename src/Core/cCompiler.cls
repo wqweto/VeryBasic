@@ -31,8 +31,8 @@ Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
-Private Const STR_RUNTIME_FILES         As String = "mdErrors mdOwnDates mdOwnNumbers mdOwnProgram mdOwnSystem mdOwnText"
-Private Const STR_RUNTIME_CONSTANTS     As String = "#Const OWN = 1" & vbCrLf & "#Const DIRECT = 1" & vbCrLf
+Private Const STR_RUNTIME_FILES         As String = "mdCabinet mdErrors mdFileNumbers mdResourceFile mdOwnDates mdOwnFiles mdOwnMemory mdOwnNative mdOwnNumbers mdOwnProgram mdOwnSystem mdOwnText"
+Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf & "#Const DIRECT = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 '--- attributes
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "

@@ -28,6 +28,11 @@ Private Const STR_PROGRAM_HEADER        As String = "program.h"
 Private Const STR_OWN_LIBRARY           As String = "own"
 Private Const STR_MEMORY                As String = "g_uMem"
 Private Const STR_REPORT                As String = "OwnReportFault"
+Private Const STR_GET_VALUE             As String = "OwnGetValue"
+Private Const STR_PUT_VALUE             As String = "OwnPutValue"
+Private Const STR_FIND_FUNCTION         As String = "OwnFindFunction"
+Private Const STR_TO_ANSI               As String = "OwnRecordToAnsi"
+Private Const STR_FROM_ANSI             As String = "OwnAnsiToRecord"
 Private Const STR_ERROR_TEXT            As String = "OwnErrDescription"
 Public Const STR_NATIVE_START           As String = "vb_start"
 '--- expressions
@@ -149,7 +154,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         m_aOffsets(lIdx) = lSize
         lSize = lSize + GetGlobalSlots(uProgram.Types, uProgram.Globals(lIdx).DataType) * m_lSlotSize
     Next
-    pvReadMemory uProgram, IsRuntime Or HasMemory
+    pvReadMemory uProgram, IsRuntime Or IsDirect Or HasMemory
     cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
     cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
     cLines.Add vbNullString
@@ -1166,7 +1171,10 @@ Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long,
     Dim vElem           As Variant
 
     aParts = Split(uProgram.Procedures(m_lProcedure).Constants(lOperand), "|")
-    If Not pvIsDirectCall(Join(aParts, "|")) Then
+    If m_bDirect And (Not uProgram.Procedures(m_lProcedure).IsLibrary Or Not pvIsDirectCall(Join(aParts, "|"))) Then
+        pvGenerateOutsideCall uProgram, aParts, lPos
+        Exit Sub
+    ElseIf Not pvIsDirectCall(Join(aParts, "|")) Then
         If m_bOwn Then
             pvAddMissing "Declare " & aParts(2)
         Else
@@ -1229,6 +1237,173 @@ Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long,
     pvAdd "f = (" & pvGetNativeType(sKind, IsResult:=True) & " (" & IIf(InStr(aParts(0), "C") <> 0, "VB_CDECL", "VB_CALL") & " *)(" & Mid$(sTypes, 3) & "))vm.function(" & m_lProcedure & ", " & lPos & ");"
     pvAdd "}"
 End Sub
+
+'--- a function of a DLL or an object file, or a method of an interface, from a program without a VM. All arguments are in the
+'--- order of the parameters, see mdNative for the letters
+Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, ByVal lPos As Long)
+    Dim bAnsi           As Boolean
+    Dim bStatus         As Boolean
+    Dim bResult         As Boolean
+    Dim sResultKind     As String
+    Dim lResult         As Long
+    Dim sResult         As String
+    Dim lIdx            As Long
+    Dim sKind           As String
+    Dim eType           As UcsDataTypeEnum
+    Dim sValue          As String
+    Dim sTypes          As String
+    Dim sArguments      As String
+    Dim cBefore         As Collection
+    Dim cAfter          As Collection
+    Dim sFunction       As String
+    Dim sPointer        As String
+    Dim vElem           As Variant
+
+    bAnsi = (InStr(aParts(0), "A") <> 0)
+    bStatus = (InStr(aParts(0), "H") <> 0)
+    bResult = (InStr(aParts(0), "R") <> 0)
+    sResultKind = Right$(aParts(1), 1)
+    lResult = uProgram.Procedures(m_lProcedure).ResultSlot
+    m_bHasFailures = True
+    m_bHasCalls = True
+    Set cBefore = New Collection
+    Set cAfter = New Collection
+    For lIdx = 0 To Len(aParts(1)) - 2
+        sKind = Mid$(aParts(1), lIdx + 1, 1)
+        eType = pvGetSlotType(uProgram, m_lProcedure, lIdx)
+        If m_aInMemory(lIdx) Then
+            sValue = pvGetValueAccess(eType) & "(" & pvGetLocal(lIdx) & ")"
+        Else
+            sValue = "l" & lIdx
+        End If
+        Select Case sKind
+        Case "V"
+            sTypes = sTypes & ", vb_variant"
+            sArguments = sArguments & ", *(vb_variant *)(" & pvGetLocal(lIdx) & ")"
+        Case "T", "U"
+            sTypes = sTypes & ", vb_ptr"
+            If bAnsi Then
+                m_cTemps.Add "vb_ptr z" & lIdx
+                cBefore.Add "z" & lIdx & " = own_to_ansi(P(" & sValue & "));"
+                sArguments = sArguments & IIf(sKind = "T", ", z", ", (vb_ptr)&z") & lIdx
+                cAfter.Add "own_from_ansi(" & sValue & ", z" & lIdx & ");"
+            Else
+                sArguments = sArguments & IIf(sKind = "T", ", P(" & sValue & ")", ", " & sValue)
+            End If
+        Case "E"
+            sTypes = sTypes & ", vb_ptr"
+            m_cTemps.Add "vb_ptr z" & lIdx
+            eType = uProgram.Procedures(m_lProcedure).Locals(lIdx).DataType
+            cBefore.Add "z" & lIdx & " = 0;"
+            cBefore.Add "CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_TO_ANSI) & "(" & sValue & ", " & eType & ", (vb_ptr)&z" & lIdx & "))"
+            sArguments = sArguments & ", z" & lIdx
+            cAfter.Add "CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_FROM_ANSI) & "((vb_ptr)&z" & lIdx & ", " & eType & ", " & sValue & "))"
+            cAfter.Add "RELEASE_TEXT((vb_ptr)&z" & lIdx & ")"
+        Case Else
+            sTypes = sTypes & ", " & pvGetNativeType(sKind)
+            sArguments = sArguments & ", " & sValue
+        End Select
+    Next
+    If lResult >= 0 Then
+        sResult = pvGetLocal(lResult)
+        If bResult Then
+            sTypes = sTypes & ", vb_ptr"
+            sArguments = sArguments & ", " & IIf(sResultKind = "E", "P(" & sResult & ")", sResult)
+        End If
+    End If
+    If LenB(sTypes) = 0 Then
+        sTypes = ", void"
+    End If
+    If bStatus Then
+        sKind = "vb_i4"
+    ElseIf sResultKind = "V" Then
+        sKind = "vb_variant"
+    Else
+        sKind = pvGetNativeType(sResultKind, IsResult:=True)
+    End If
+    sPointer = sKind & " (" & IIf(InStr(aParts(0), "C") <> 0, "VB_CDECL", "VB_CALL") & " *"
+    If InStr(aParts(0), "M") <> 0 Then
+        sValue = "P(" & pvGetLocal(0) & ")"
+        pvAdd "if (" & sValue & " == 0) FAIL(" & lPos & ", VB_ERR_NOTHING)"
+        sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))(*(vb_ptr **)" & sValue & ")[" & aParts(3) & "])"
+    ElseIf aParts(3) = STR_LINKED_LIBRARY Then
+        m_cTexts.Add "extern " & sKind & IIf(InStr(aParts(0), "C") <> 0, " VB_CDECL ", " VB_CALL ") & aParts(2) & "(" & Mid$(sTypes, 3) & ");"
+        sFunction = aParts(2)
+    Else
+        m_cTemps.Add "static " & sPointer & "f)(" & Mid$(sTypes, 3) & ")"
+        Set m_cNameLines = m_cTexts
+        m_cTexts.Add "static vb_ptr k" & m_lProcedure & "[2];"
+        sValue = "k" & m_lProcedure & "[0] = " & pvGetNameText(aParts(3)) & "; k" & m_lProcedure & "[1] = " & pvGetNameText(aParts(2)) & ";"
+        pvAdd "if (f == 0) { " & sValue & " CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_FIND_FUNCTION) & "((vb_ptr)&k" & m_lProcedure & "[0], (vb_ptr)&k" & m_lProcedure & "[1], " & CLng(bAnsi) & ", (vb_ptr)&f)) }"
+        sFunction = "f"
+    End If
+    For Each vElem In cBefore
+        pvAdd CStr(vElem)
+    Next
+    If aParts(1) Like "*P?" Then
+        pvAdd "CHECK(" & lPos & ", own_call_rest((vb_ptr)" & sFunction & ", " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & Abs(bAnsi) & ", b, " & pvGetResultCode(sResultKind) & ", " & IIf(lResult >= 0, sResult, "0") & "))"
+    Else
+        sFunction = sFunction & "(" & Mid$(sArguments, 3) & ")"
+        If bStatus Then
+            m_cTemps.Add "vb_i4 y"
+            pvAdd "y = " & sFunction & ";"
+        ElseIf lResult < 0 Then
+            pvAdd sFunction & ";"
+        ElseIf sResultKind = "V" Then
+            pvAdd "RELEASE_VAR(" & sResult & ") *(vb_variant *)(" & sResult & ") = " & sFunction & ";"
+        ElseIf m_aInMemory(lResult) Then
+            pvAdd pvGetValueAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & sResult & ") = " & sFunction & ";"
+        Else
+            pvAdd "l" & lResult & " = " & sFunction & ";"
+        End If
+        If InStr(aParts(0), "M") = 0 Then
+            pvAdd "vb_dll_error = f_GetLastError();"
+        End If
+    End If
+    For Each vElem In cAfter
+        pvAdd CStr(vElem)
+    Next
+    If sResultKind = "T" And bAnsi And lResult >= 0 Then
+        pvAdd "{ vb_ptr w = P(" & sResult & "); P(" & sResult & ") = 0; own_from_ansi(" & sResult & ", w); }"
+    End If
+    If bResult Then
+        If sResultKind = "O" Or sResultKind = "I" Then
+            pvAdd "I4(" & sResult & ") = I2(" & sResult & ");"
+        ElseIf sResultKind = "B" Then
+            pvAdd "I4(" & sResult & ") = U1(" & sResult & ");"
+        End If
+    End If
+    If bStatus Then
+        If bResult And sResultKind <> "E" Then
+            pvAdd "if (y < 0) P(" & sResult & ") = 0;"
+        End If
+        eType = uProgram.Procedures(m_lProcedure).Locals(0).DataType
+        Set m_cNameLines = m_cTexts
+        sValue = "0"
+        If eType >= LNG_TYPE_FIRST Then
+            sValue = "CLASS(" & eType & ")->interface_id"
+        End If
+        pvAdd "CHECK(" & lPos & ", own_take_status(P(" & pvGetLocal(0) & "), " & sValue & ", " & pvGetNameText(aParts(2)) & ", y))"
+    End If
+End Sub
+
+'--- the type of a Variant for the result of a call
+Private Function pvGetResultCode(sKind As String) As Long
+    Select Case sKind
+    Case "-"
+        pvGetResultCode = 0
+    Case "S"
+        pvGetResultCode = 4
+    Case "R", "D"
+        pvGetResultCode = 5
+    Case "C"
+        pvGetResultCode = 6
+    Case "L", "O", "I", "B"
+        pvGetResultCode = 3
+    Case Else
+        pvGetResultCode = IIf(GetPointerSize() = 8, 20, 3)
+    End Select
+End Function
 
 '--- the address of an array element
 Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As Long, ByVal lPos As Long)
@@ -2334,6 +2509,9 @@ Private Sub pvGenerateFailure(uProgram As UcsProgram, ByVal lProcedure As Long, 
     End If
     If m_bHasHandler Then
         cLines.Add "    if (h != 0 && !hs) {"
+        If m_bDirect Then
+            cLines.Add "        vb_err.line = ln;"
+        End If
         cLines.Add "        ep = " & IIf(m_bOwn, "own_handle(s" & lProcedure & ", p, e);", "vm.handle(" & lProcedure & ", p, VB_TOP(b), e, ln);")
         cLines.Add "        if (h == VB_NEXT) p = " & pvGetNextCall(lProcedure) & "; else { p = h; hs = 1; }"
         If Not m_bOwn Then
@@ -2369,7 +2547,7 @@ Private Sub pvReadMemory(uProgram As UcsProgram, ByVal bHasMemory As Boolean)
     m_sMemory = vbNullString
     If bHasMemory Then
         For lIdx = 0 To uProgram.GlobalCount - 1
-            If uProgram.Globals(lIdx).Name = STR_MEMORY Then
+            If uProgram.Globals(lIdx).Name = STR_MEMORY And (Not m_bDirect Or IsLibraryFile(uProgram.Files(uProgram.Globals(lIdx).File))) Then
                 m_eMemory = uProgram.Globals(lIdx).DataType
                 m_sMemory = "G(" & m_aOffsets(lIdx) & ")"
                 With uProgram.Types(uProgram.Globals(lIdx).DataType)
@@ -2566,6 +2744,36 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
             '--- an interface without IDispatch, or a class
             sCall = vbNullString
         End If
+    Case ucsOpcFileGet, ucsOpcFilePut
+        If m_bDirect Then
+            pvAdd "CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, IIf(eOpcode = ucsOpcFileGet, STR_GET_VALUE, STR_PUT_VALUE)) & "(I4(" & sPlace & "), I4(" & pvGetPlace(lFirst + 1) & "), " & lOperand & ", P(" & pvGetPlace(lFirst + 2) & ")))"
+            m_bHasFailures = True
+            m_aDrops(lPos) = pvGetStackState()
+            m_lDepth = lFirst
+            Exit Sub
+        End If
+    Case ucsOpcRecordToAnsi, ucsOpcAnsiToRecord
+        If m_bDirect Then
+            If eOpcode = ucsOpcRecordToAnsi Then
+                pvAdd "{ vb_ptr z = 0; CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_TO_ANSI) & "(P(" & sPlace & "), " & lOperand & ", (vb_ptr)&z)) P(" & sPlace & ") = z; }"
+            Else
+                pvAdd "CHECK(" & lPos & ", p" & pvFindOwnProcedure(uProgram, STR_FROM_ANSI) & "(" & sPlace & ", " & lOperand & ", P(" & pvGetPlace(lFirst + 1) & ")))"
+                pvAdd "RELEASE_TEXT(" & sPlace & ")"
+            End If
+            m_bHasFailures = True
+            m_aDrops(lPos) = pvGetStackState()
+            m_lDepth = lFirst
+            pvPushSlot ePush
+            Exit Sub
+        End If
+    Case ucsOpcLoadFixed, ucsOpcStoreFixed
+        If m_bDirect Then
+            sCall = "x_" & IIf(eOpcode = ucsOpcLoadFixed, "load", "store") & "_fixed(" & sPlace & ", " & lOperand & ")"
+        End If
+    Case ucsOpcCompareText, ucsOpcLikeText
+        If m_bDirect Then
+            sCall = "x_" & IIf(eOpcode = ucsOpcCompareText, "compare", "like") & "_text(" & sPlace & ")"
+        End If
     Case ucsOpcTypeOf, ucsOpcStoreSink, ucsOpcStoreSinkElement, ucsOpcCallVirtual
         If m_bDirect Then
             sCall = "x_" & Switch(eOpcode = ucsOpcTypeOf, "type_of", eOpcode = ucsOpcStoreSink, "store_sink", eOpcode = ucsOpcStoreSinkElement, "store_sink_element", eOpcode = ucsOpcCallVirtual, "virtual") & "(" & sPlace & ", " & lOperand & ")"
@@ -2710,6 +2918,23 @@ Public Function FindRuntimeProcedure(uProgram As UcsProgram, ByVal eBuiltin As U
     FindRuntimeProcedure = pvFindOwnProcedure(uProgram, IIf(eBuiltin = ucsBltInStr, "FindText", "Own" & sName))
 End Function
 
+'--- the procedures that the code of an instruction can call
+Public Function FindInstructionProcedures(uProgram As UcsProgram, ByVal eOpcode As UcsOpcodeEnum) As Collection
+    Dim vElem           As Variant
+
+    Set FindInstructionProcedures = New Collection
+    Select Case eOpcode
+    Case ucsOpcFileGet
+        FindInstructionProcedures.Add pvFindOwnProcedure(uProgram, STR_GET_VALUE)
+    Case ucsOpcFilePut
+        FindInstructionProcedures.Add pvFindOwnProcedure(uProgram, STR_PUT_VALUE)
+    Case ucsOpcCallNative, ucsOpcRecordToAnsi, ucsOpcAnsiToRecord
+        For Each vElem In Array(STR_FIND_FUNCTION, STR_TO_ANSI, STR_FROM_ANSI)
+            FindInstructionProcedures.Add pvFindOwnProcedure(uProgram, CStr(vElem))
+        Next
+    End Select
+End Function
+
 '--- the one that shows the error that ends a program without a VM
 Public Function FindReportProcedure(uProgram As UcsProgram) As Long
     FindReportProcedure = pvFindOwnProcedure(uProgram, STR_REPORT)
@@ -2833,6 +3058,7 @@ Private Sub pvPrepareGlobals(uProgram As UcsProgram, cLines As Collection)
     If m_bDirect Then
         cLines.Add "    vb_places = vb_place_list;"
         cLines.Add "    vb_classes = vb_class_list;"
+        cLines.Add "    vb_type_count = " & UBound(uProgram.Types) - LNG_TYPE_FIRST + 1 & ";"
     End If
     cLines.Add "    own_start(" & LNG_OWN_STACK & ");"
     For lIdx = 0 To uProgram.GlobalCount - 1
