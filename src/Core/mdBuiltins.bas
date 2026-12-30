@@ -99,6 +99,7 @@ Public Enum UcsBuiltinEnum
     ucsBltArray
     ucsBltArrayFrom1Var
     ucsBltArrayCountVar
+    ucsBltArrayElementVar
     ucsBltArrayFirstVar
     ucsBltArrayItemVar
     ucsBltArrayLastVar
@@ -298,6 +299,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Array", ucsTypVar, "Arr"
     AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
     AddBuiltin "ArrayCountVar", ucsTypLong, "Ref"
+    AddBuiltin "ArrayElementVar", ucsTypObj, "Ref,Long"
     AddBuiltin "ArrayFirstVar", ucsTypLong, "Ref,Long"
     AddBuiltin "ArrayItemVar", ucsTypObj, "Ref"
     AddBuiltin "ArrayLastVar", ucsTypLong, "Ref,Long"

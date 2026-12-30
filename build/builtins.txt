@@ -99,6 +99,7 @@ group Values
 Array           Var     Arr
 ArrayFrom1Var   Var     Arr
 ArrayCountVar   Long    Ref
+ArrayElementVar Obj     Ref,Long
 ArrayFirstVar   Long    Ref,Long
 ArrayItemVar    Obj     Ref
 ArrayLastVar    Long    Ref,Long

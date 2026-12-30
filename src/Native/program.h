@@ -679,6 +679,65 @@ static vb_i4 x_type_of(vb_ptr a, vb_i4 t)
     return o == 0 ? VB_ERR_NOTHING : 0;
 }
 
+#ifdef VB_HOST
+/* controls that VB6 has compiled call the methods of a form or of a user control by their places in its table. There is a
+   method for each of them that returns an error. It removes the arguments, which have a size of 8 unless it is in a list */
+#define DEFAULT_METHODS 226
+#define DEFAULT_METHOD(n) typedef struct { vb_i4 v[(n) / 4]; } default_size_##n; \
+    static vb_i4 VB_CALL default_##n(default_size_##n arguments) { return (vb_i4)0x80004001; }
+DEFAULT_METHOD(4)
+DEFAULT_METHOD(8)
+DEFAULT_METHOD(12)
+DEFAULT_METHOD(16)
+DEFAULT_METHOD(20)
+DEFAULT_METHOD(28)
+DEFAULT_METHOD(36)
+DEFAULT_METHOD(44)
+DEFAULT_METHOD(56)
+DEFAULT_METHOD(72)
+DEFAULT_METHOD(128)
+static const vb_u1 default_form[][2] = {{168, 4}, {169, 56}, {170, 4}, {171, 20}, {172, 36}, {173, 4}, {174, 4}, {175, 72}, {176, 36}, {177, 4}, {178, 28}, {179, 128}, {180, 16}, {181, 20}, {182, 72}, {183, 44}, {184, 44}, {185, 12}, {186, 12}, {187, 4}, {188, 4}, {189, 4}, {0, 0}};
+static const vb_u1 default_control[][2] = {{174, 12}, {175, 12}, {206, 4}, {208, 4}, {213, 72}, {214, 36}, {215, 4}, {216, 28}, {217, 128}, {218, 16}, {219, 20}, {220, 72}, {221, 44}, {222, 44}, {223, 12}, {224, 12}, {226, 4}, {227, 4}, {228, 20}, {229, 12}, {230, 12}, {231, 44}, {232, 20}, {0, 0}};
+/* the interface _Form of VB6 */
+static const vb_i4 id_form[4] = {0x33AD4F39, 0x11CF6699, (vb_i4)0xAA000CB7, (vb_i4)0x93D36000};
+static void *vb_form_table[7 + DEFAULT_METHODS];
+static void *vb_control_table[7 + DEFAULT_METHODS];
+
+static void *own_find_default(const vb_u1 sizes[][2], vb_i4 place)
+{
+    vb_i4 n = 8;
+    for (; (*sizes)[0] != 0; sizes++) if ((*sizes)[0] == place) n = (*sizes)[1];
+    switch (n) {
+    case 4: return (void *)default_4;
+    case 12: return (void *)default_12;
+    case 16: return (void *)default_16;
+    case 20: return (void *)default_20;
+    case 28: return (void *)default_28;
+    case 36: return (void *)default_36;
+    case 44: return (void *)default_44;
+    case 56: return (void *)default_56;
+    case 72: return (void *)default_72;
+    case 128: return (void *)default_128;
+    }
+    return (void *)default_8;
+}
+
+static vb_ptr own_find_table(const vb_class *c)
+{
+    vb_i4 i;
+    if (vb_control_table[0] == 0) {
+        for (i = 6 + DEFAULT_METHODS; i >= 0; i--) {
+            vb_form_table[i] = i < 7 ? vb_object_table[i] : own_find_default(default_form, i);
+            vb_control_table[i] = i < 7 ? vb_object_table[i] : own_find_default(default_control, i);
+        }
+    }
+    for (;; c = CLASS(c->fields[c->base_field - 1].type)) {
+        if (c->class_id != 0 && own_same_id((vb_ptr)c->class_id, id_form)) return (vb_ptr)vb_form_table;
+        if (c->base_field == 0 || KIND(c->fields[c->base_field - 1].type) != K_OBJECT) return (vb_ptr)vb_control_table;
+    }
+}
+#endif
+
 /* an error in Class_Initialize releases the new object, so its Class_Terminate runs too */
 static const vb_i4 own_new_values[] = {T_OBJ, 0, -1};
 static const vb_plan own_new_plan = {sizeof(vb_frame), 0, own_new_values, 0, 0};
@@ -696,7 +755,11 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
     }
     o = NEW(O_HEADER + c->size);
     if (o == 0) return VB_ERR_MEMORY;
+#ifdef VB_HOST
+    P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : own_find_table(c);
+#else
     P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : (vb_ptr)vb_object_table;
+#endif
     O_REFERENCES(o) = 1;
     O_TYPE(o) = t;
 #ifdef VB_LIBRARY
@@ -1739,6 +1802,17 @@ static vb_i4 x_arrayitemvar(vb_ptr a)
     vb_ptr v = P(P(a)), o = 0;
     vb_i4 i, count = own_count(v);
     for (i = 0; i < count && o == 0; i++) o = P(A_DATA(v) + i * A_SIZE(v));
+    own_add_reference(o);
+    P(a) = o;
+    return 0;
+}
+
+/* 0 for an element that is not there */
+static vb_i4 x_arrayelementvar(vb_ptr a)
+{
+    vb_ptr v = P(P(a)), o = 0;
+    vb_i4 i = v == 0 ? -1 : I4(a + VB_SLOT) - A_FIRST(v, 0);
+    if (i >= 0 && i < own_count(v)) o = P(A_DATA(v) + i * A_SIZE(v));
     own_add_reference(o);
     P(a) = o;
     return 0;

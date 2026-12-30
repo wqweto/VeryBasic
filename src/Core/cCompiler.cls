@@ -3842,6 +3842,14 @@ Private Sub pvCompileAssign(ByVal lNode As Long)
     ElseIf pvIsInitialValue(lNode) And g_uTree.Nodes(lNode).DataType <> ucsTypNone Then
         pvStoreInferred lTarget, lExpr
     Else
+        If pvIsInitialValue(lNode) Then
+            '--- an object goes to its variable and not to its default member
+            If BindExpression(lTarget, ucsBndSet) Then
+                If GetSlot(g_uTree.Nodes(lTarget).DataType) = ucsTypObj Then
+                    eFlags = eFlags Or ucsFlgSet
+                End If
+            End If
+        End If
         pvAssignValue lTarget, lExpr, eFlags
     End If
 End Sub

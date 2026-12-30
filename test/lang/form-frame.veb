@@ -1,0 +1,71 @@
+' The frame of a form: without a control box it has a title only when it has a caption, and the inside keeps its size
+Option Explicit
+
+Import "std\Forms.veb"
+
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As Long
+
+Private Const GWL_STYLE As Long = -16
+Private Const WS_CAPTION As Long = &HC00000
+Private Const WS_BORDER As Long = &H800000
+
+Class fFrame
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        With Form
+            .BorderStyle = g_eBorder
+            .ControlBox = g_bBox
+            .Caption = g_sCaption
+            .ClientWidth = 4500
+            .ClientHeight = 3000
+        End With
+    End Sub
+End Class
+
+Private g_eBorder As FormBorderStyleConstants
+Private g_bBox As Boolean
+Private g_sCaption As String
+
+Private Function GetFrame(oForm As fFrame) As String
+    Dim lStyle As Long
+
+    lStyle = GetWindowLong(oForm.hWnd, GWL_STYLE)
+    GetFrame = Switch((lStyle And WS_CAPTION) = WS_CAPTION, "title", (lStyle And WS_BORDER) <> 0, "border", True, "none") & " " & oForm.ScaleWidth & "x" & oForm.ScaleHeight
+End Function
+
+Private Sub Show(ByVal eBorder As FormBorderStyleConstants, ByVal bBox As Boolean, sCaption As String)
+    Dim oForm As fFrame
+    Dim sResult As String
+
+    g_eBorder = eBorder
+    g_bBox = bBox
+    g_sCaption = sCaption
+    Set oForm = New fFrame
+    sResult = GetFrame(oForm)
+    oForm.Caption = "New"
+    sResult = sResult & ", " & GetFrame(oForm)
+    oForm.Caption = ""
+    Console.WriteLine eBorder & " " & bBox & " [" & sCaption & "] " & sResult & ", " & GetFrame(oForm)
+    Unload oForm
+End Sub
+
+Sub Main()
+    Dim lBorder As Long
+
+    For lBorder = 0 To 5
+        Show lBorder, False, ""
+        Show lBorder, False, "Text"
+        Show lBorder, True, ""
+    Next
+End Sub

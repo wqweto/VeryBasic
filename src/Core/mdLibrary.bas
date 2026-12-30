@@ -578,6 +578,8 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             .Pointers(lArg) = 0
         Case ucsBltArrayCountVar
             uResult.Whole = pvCountObjects(.Pointers(.Pointers(lArg) \ 4))
+        Case ucsBltArrayElementVar
+            uResult.Address = pvGetObject(.Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT))
         Case ucsBltArrayFirstVar, ucsBltArrayLastVar, ucsBltArrayTrimVar
             pvCallArray = pvGetControlBound(eBuiltin, .Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), uResult.Whole)
         Case ucsBltArrayItemVar
@@ -700,6 +702,20 @@ Private Function pvGetControlBound(ByVal eBuiltin As UcsBuiltinEnum, ByVal lpArr
             End If
         Next
     End Select
+End Function
+
+'--- 0 for an element that is not there
+Private Function pvGetObject(ByVal lpArray As LongPtr, ByVal lIndex As Long) As LongPtr
+    If lpArray = 0 Then
+        Exit Function
+    End If
+    lIndex = lIndex - g_uMem.Longs(lpArray \ 4 + ucsArpLower)
+    If lIndex >= 0 And lIndex < CountArrayElements(lpArray) Then
+        pvGetObject = g_uMem.Pointers(GetItemAddress(lpArray, lIndex) \ 4)
+        If pvGetObject <> 0 Then
+            AddReference pvGetObject
+        End If
+    End If
 End Function
 
 Private Function pvGetFirstObject(ByVal lpArray As LongPtr) As LongPtr

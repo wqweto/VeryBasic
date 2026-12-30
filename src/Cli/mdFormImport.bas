@@ -58,6 +58,7 @@ Private Const LNG_ARRAY_BYTES           As Long = &H10011
 Private Const LNG_ARRAY_HEADER          As Long = 32
 Private Const LNG_LONG_TEXT             As Long = 255
 Private Const LNG_NO_INDEX              As Long = -1
+Private Const LNG_FIXED_DIALOG          As Long = 3
 '--- units
 Private Const LNG_TWIPS_PER_INCH        As Long = 1440
 Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
@@ -164,6 +165,7 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     Set m_cCode = New Collection
     Set m_cConstants = New Collection
     pvFindMissing
+    pvAddTaskbar
     pvWriteProperties 1
     pvWriteChildren 1
     pvWriteControlNames
@@ -475,6 +477,26 @@ Private Sub pvAddProperty(ByVal lControl As Long, sGroup As String, sGroupId As 
             m_aControls(lControl).Index = Val(sValue)
         End If
     End With
+End Sub
+
+'--- VB6 writes ShowInTaskbar for a dialog only when it is off, here that is what a dialog has until it is set
+Private Sub pvAddTaskbar()
+    Dim lIdx            As Long
+    Dim bDialog         As Boolean
+
+    For lIdx = 1 To m_lProperties
+        If m_aProperties(lIdx).Control = 1 And LenB(m_aProperties(lIdx).Group) = 0 Then
+            Select Case LCase$(m_aProperties(lIdx).Name)
+            Case "showintaskbar"
+                Exit Sub
+            Case "borderstyle"
+                bDialog = (Val(m_aProperties(lIdx).Value) >= LNG_FIXED_DIALOG)
+            End Select
+        End If
+    Next
+    If bDialog Then
+        pvAddProperty 1, vbNullString, vbNullString, "ShowInTaskbar", "-1  'True", m_aControls(1).Line
+    End If
 End Sub
 
 '--- controls of classes that are not there, with everything on them

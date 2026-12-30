@@ -3926,7 +3926,7 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
         End If
     ElseIf eSlot = ucsTypVar Then
         g_uMem.Pointers(lTop) = GetVariantTarget(lHolder * 4)
-    ElseIf Not IsVariantRef(lHolder, eSlot) Or pvNeedsCast(eType, lHolder) Then
+    ElseIf pvNeedsCast(eType, eSlot, lHolder) Then
         LoadVariant lTop, lHolder * 4
         eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, eSlot), lTop)
         If eError = ucsErrNone Then
@@ -3951,12 +3951,14 @@ Private Function pvPushArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
     pvPushArgument = eError
 End Function
 
-'--- True if the Variant refers to an object that does not have the interface of the type at the same address
-Private Function pvNeedsCast(ByVal eType As UcsDataTypeEnum, ByVal lHolder As LongPtr) As Boolean
+'--- False if the Variant refers to a variable of this type. An object there needs the interface of the type at the same address
+Private Function pvNeedsCast(ByVal eType As UcsDataTypeEnum, ByVal eSlot As UcsDataTypeEnum, ByVal lHolder As LongPtr) As Boolean
     Dim lpObject        As LongPtr
     Dim lpFound         As LongPtr
 
-    If GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
+    If Not IsVariantRef(lHolder, eSlot) Then
+        pvNeedsCast = True
+    ElseIf GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
         lpObject = g_uMem.Pointers(g_uMem.Pointers(lHolder + LNG_VARIANT_DATA) \ 4)
         If lpObject <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
             lpFound = QueryObject(lpObject, g_aTypes(eType).InterfaceId)

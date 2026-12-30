@@ -1,0 +1,75 @@
+' An element of a control array that is not loaded is an object, whose members give error 340. The output is that of VB6
+Option Explicit
+
+Import "std\Forms.veb"
+
+Class fArr
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents cmd() As CommandButton
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ReDim cmd(0 To 0) As CommandButton
+        Set cmd(0) = Form.AddControl(New CommandButton, "cmd", Index:=0)
+        cmd(0).Caption = "zero"
+    End Sub
+End Class
+
+Private Function ByObject(ByVal oItem As Object) As String
+    ByObject = TypeName(oItem)
+    On Error Resume Next
+    ByObject = ByObject & " " & oItem.Index
+    ByObject = ByObject & " error " & Err.Number
+End Function
+
+Private Function ByButton(ByVal oItem As CommandButton) As String
+    ByButton = ByObject(oItem)
+End Function
+
+Private Function ByVariant(ByVal vItem As Variant) As String
+    ByVariant = TypeName(vItem)
+End Function
+
+Private Sub ShowError(sText As String)
+    Console.WriteLine sText & " " & Err.Number & " " & Err.Description
+    Err.Clear
+End Sub
+
+Sub Main()
+    Dim oForm As fArr = New fArr
+    Dim oItem As Object
+    Dim oButton As CommandButton
+    Dim lIdx As Long
+
+    On Error Resume Next
+    For lIdx = 0 To 2 Step 2
+        Console.WriteLine ByObject(oForm.cmd(lIdx)) & ", " & ByButton(oForm.cmd(lIdx)) & ", " & ByVariant(oForm.cmd(lIdx))
+        ShowError "arguments"
+        Set oItem = oForm.cmd(lIdx)
+        Set oButton = oForm.cmd(lIdx)
+        Console.WriteLine TypeName(oItem) & " " & (oButton Is Nothing) & " " & (oForm.cmd(lIdx) Is Nothing)
+        ShowError "set"
+        Console.WriteLine "caption " & oForm.cmd(lIdx).Caption
+        ShowError "caption"
+        oForm.cmd(lIdx).Tag = "x"
+        ShowError "tag"
+        With oForm.cmd(lIdx)
+            Console.WriteLine "width " & (.Width > 0)
+            ShowError "with"
+        End With
+    Next
+    Load oForm.cmd(2)
+    Console.WriteLine "loaded " & ByObject(oForm.cmd(2)) & ", " & ByObject(oForm.cmd(1))
+    Unload oForm.cmd(2)
+    Console.WriteLine "unloaded " & ByObject(oForm.cmd(2)) & ", " & oForm.cmd.Count & " " & oForm.cmd.UBound
+    Set oForm = Nothing
+End Sub

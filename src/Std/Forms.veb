@@ -1316,7 +1316,7 @@ Private Type TOOLINFO
     uFlags              As Long
     hWnd                As LongPtr
     uId                 As LongPtr
-    Rect                As RECT
+    RECT                As RECT
     hInst               As LongPtr
     lpszText            As LongPtr
 End Type
@@ -1536,6 +1536,14 @@ Public Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal l
     If oFrom.frIsReady Then
         oBase.frShowElement
     End If
+End Sub
+
+'--- the compiler calls it for each element that is used. One that is not in the array is a new control without a name
+Public Sub CheckElement(ByVal oControl As Object, ByVal lIndex As Long)
+    Dim oBase           As ControlBase
+
+    Set oBase = oControl
+    oBase.frCheckElement lIndex
 End Sub
 
 Public Sub UnloadElement(ByVal oControl As Object)
@@ -1846,7 +1854,7 @@ Private Sub pvSetTip(oTarget As ControlBase, ByVal hWnd As LongPtr)
     m_uTip.cbSize = LenB(m_uTip)
     m_uTip.hWnd = hWnd
     m_uTip.uId = 1
-    m_uTip.Rect = uRect
+    m_uTip.RECT = uRect
     m_uTip.lpszText = StrPtr(m_sTipText)
     If LenB(m_sTipText) <> 0 Then
         Call SendMessage(m_hTip, TTM_ADDTOOL, 0, VarPtr(m_uTip))
@@ -2426,6 +2434,7 @@ Public Class ControlBase
     Private m_oTop                      As ControlBase
     Private m_sName                     As String
     Private m_lIndex                    As Long
+    Private m_bIsMissing                As Boolean
     Private m_bIsElement                As Boolean
     '--- controls inside
     Private m_oControls                 As ControlsCollection
@@ -3191,8 +3200,18 @@ Public Class ControlBase
     Public Sub OLEDrag()
     End Sub
 
+    Friend Sub frCheckElement(ByVal lIndex As Long)
+        If LenB(m_sName) = 0 Then
+            m_bIsMissing = True
+            m_lIndex = lIndex
+        End If
+    End Sub
+
     Public Sub Use()
-        If m_bNeedsLoad Then
+        If m_bIsMissing Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_INDEX, , "Control array element '" & m_lIndex & "' doesn't exist"
+        ElseIf m_bNeedsLoad Then
             m_bNeedsLoad = False
             RaiseEvent BaseUse
         ElseIf Not m_oTop Is Nothing Then
@@ -5638,6 +5657,7 @@ Public Class Form
         Surface.Use
         m_sCaption = sValue
         pvBase.frSetText sValue
+        pvChangeFrame
     End Property
 
     Public Property Get BorderStyle() As FormBorderStyleConstants
@@ -6148,15 +6168,19 @@ Public Class Form
         If BorderStyle = 0 Then
             lStyle = WS_POPUP
         Else
-            lStyle = WS_CAPTION
             If m_bControlBox Then
-                lStyle = lStyle Or WS_SYSMENU
-                If BorderStyle <= vbSizable And m_bMinButton Then
-                    lStyle = lStyle Or WS_MINIMIZEBOX
-                End If
-                If BorderStyle <= vbSizable And m_bMaxButton Then
-                    lStyle = lStyle Or WS_MAXIMIZEBOX
-                End If
+                lStyle = WS_CAPTION Or WS_SYSMENU
+            ElseIf LenB(m_sCaption) <> 0 Then
+                lStyle = WS_CAPTION
+            Else
+                '--- Windows adds a title to a window that is not a popup one
+                lStyle = WS_POPUP Or WS_BORDER
+            End If
+            If BorderStyle <> vbFixedDialog And m_bMinButton Then
+                lStyle = lStyle Or WS_MINIMIZEBOX
+            End If
+            If BorderStyle <> vbFixedDialog And m_bMaxButton Then
+                lStyle = lStyle Or WS_MAXIMIZEBOX
             End If
         End If
         Select Case BorderStyle
@@ -6170,6 +6194,26 @@ Public Class Form
         End If
         If ShowInTaskbar Then
             lExStyle = lExStyle Or WS_EX_APPWINDOW
+        End If
+    End Sub
+
+    '--- without a control box there is a title only when it has text. The size of the inside stays
+    Private Sub pvChangeFrame()
+        Dim lStyle          As Long
+        Dim lExStyle        As Long
+        Dim lOld            As LongPtr
+        Dim uRect           As RECT
+
+        If Not pvBase.frHasWindow() Or m_bControlBox Or BorderStyle = 0 Then
+            Exit Sub
+        End If
+        pvGetStyles lStyle, lExStyle
+        lOld = GetWindowLong(hWnd, GWL_STYLE)
+        If (lOld And WS_CAPTION) <> (lStyle And WS_CAPTION) Then
+            Call GetClientRect(hWnd, uRect)
+            Call AdjustWindowRectEx(uRect, lStyle, Abs(pvHasMenuBar()), lExStyle)
+            Call SetWindowLong(hWnd, GWL_STYLE, (lOld And Not WS_CAPTION) Or (lStyle And WS_CAPTION))
+            Call SetWindowPos(hWnd, 0, 0, 0, uRect.Right - uRect.Left, uRect.Bottom - uRect.Top, SWP_NOMOVE Or SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_FRAMECHANGED)
         End If
     End Sub
 

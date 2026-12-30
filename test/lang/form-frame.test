@@ -1,0 +1,20 @@
+args: run form-frame.veb
+--- output
+0 False [] none 4500x3000, none 4500x3000, none 4500x3000
+0 False [Text] none 4500x3000, none 4500x3000, none 4500x3000
+0 True [] none 4500x3000, none 4500x3000, none 4500x3000
+1 False [] border 4500x3000, title 4500x3000, border 4500x3000
+1 False [Text] title 4500x3000, title 4500x3000, border 4500x3000
+1 True [] title 4500x3000, title 4500x3000, title 4500x3000
+2 False [] border 4500x3000, title 4500x3000, border 4500x3000
+2 False [Text] title 4500x3000, title 4500x3000, border 4500x3000
+2 True [] title 4500x3000, title 4500x3000, title 4500x3000
+3 False [] border 4500x3000, title 4500x3000, border 4500x3000
+3 False [Text] title 4500x3000, title 4500x3000, border 4500x3000
+3 True [] title 4500x3000, title 4500x3000, title 4500x3000
+4 False [] border 4500x3000, title 4500x3000, border 4500x3000
+4 False [Text] title 4500x3000, title 4500x3000, border 4500x3000
+4 True [] title 4500x3000, title 4500x3000, title 4500x3000
+5 False [] border 4500x3000, title 4500x3000, border 4500x3000
+5 False [Text] title 4500x3000, title 4500x3000, border 4500x3000
+5 True [] title 4500x3000, title 4500x3000, title 4500x3000

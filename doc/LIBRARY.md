@@ -455,6 +455,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.Load` | `Sub Load(ByVal oObject As Object)` |
 | `Forms.Unload` | `Sub Unload(ByVal oObject As Object)` |
 | `Forms.LoadElement` | `Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal lIndex As Long)` |
+| `Forms.CheckElement` | `Sub CheckElement(ByVal oControl As Object, ByVal lIndex As Long)` |
 | `Forms.UnloadElement` | `Sub UnloadElement(ByVal oControl As Object)` |
 | `Forms.Tab` | `Function Tab(Optional ByVal Column As Long) As Variant` |
 | `Forms.Spc` | `Function Spc(ByVal Count As Long) As Variant` |

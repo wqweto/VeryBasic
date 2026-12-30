@@ -1,0 +1,18 @@
+args: run late-library-object.veb
+--- output
+1
+useval Tahoma
+use Arial
+use Tahoma
+use Tahoma
+2
+use Tahoma
+3
+set Arial
+set Tahoma
+4
+set Tahoma
+5 Tahoma
+set Tahoma
+set Tahoma
+end

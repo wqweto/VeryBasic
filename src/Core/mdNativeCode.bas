@@ -163,6 +163,12 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     If FindLeaks Then
         cLines.Add "#define VB_LEAKS"
     End If
+    For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(lIdx).ObjectField <> 0 Then
+            cLines.Add "#define VB_HOST"
+            Exit For
+        End If
+    Next
     m_bIsLibrary = IsLibrary
     m_bIsApartment = (IsLibrary And m_aLibraryTexts(3) = STR_APARTMENT)
     If IsLibrary Then

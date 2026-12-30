@@ -14,6 +14,8 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
+'--- library
+Private Const STR_CHECK_ELEMENT         As String = "CheckElement"
 '--- delayed arguments
 Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
@@ -755,6 +757,8 @@ Private Sub pvEmitPointer(ByVal lNode As Long)
         Else
             Emit ucsOpcLoadLocalPtr, g_aSymbols(lSymbol).Index, 1
         End If
+    ElseIf pvIsControl(lNode) Then
+        Emit ucsOpcLoadLocalPtr, pvEmitControl(lNode), 1
     ElseIf HasAddress(lNode) Then
         EmitAddress lNode
         Emit ucsOpcLoadIndPtr
@@ -780,6 +784,8 @@ Public Sub EmitLoad(ByVal lNode As Long)
         Emit ucsOpcLoadFixed, eType
     ElseIf eSlot = ucsTypRec Then
         EmitAddress lNode
+    ElseIf pvIsControl(lNode) Then
+        Emit ucsOpcLoadLocalObj, pvEmitControl(lNode), 1
     ElseIf pvIsInPlace(lNode) Then
         Emit ucsOpcLoadLocalArr, pvEmitView(lNode), 1
     ElseIf g_uTree.Nodes(lNode).Access <> ucsAccVariable Or (g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0 Then
@@ -794,6 +800,46 @@ Public Sub EmitLoad(ByVal lNode As Long)
     End If
 End Sub
 
+Private Function pvIsControl(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Access = ucsAccElement And g_uTree.Nodes(lNode).Index = 1 Then
+        If GetSinkType(lNode) <> 0 Then
+            If FindBaseField(g_uTree.Nodes(lNode).DataType) <> 0 Then
+                pvIsControl = (pvFindCheck() <> 0)
+            End If
+        End If
+    End If
+End Function
+
+'--- the procedure of the library with the forms
+Private Function pvFindCheck() As Long
+    Dim lSymbol         As Long
+
+    lSymbol = FindSymbol(InternName(STR_CHECK_ELEMENT), 0)
+    If lSymbol <> 0 Then
+        If g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
+            pvFindCheck = lSymbol
+        End If
+    End If
+End Function
+
+'--- an element of a control array, returns its slot. As in VB6 there is an object for one that is not loaded, whose members give
+'--- error 340
+Private Function pvEmitControl(ByVal lNode As Long) As Long
+    Dim lSlot           As Long
+
+    lSlot = pvFixIndex(lNode)
+    pvEmitControl = pvAddTemp(g_uTree.Nodes(lNode).DataType)
+    EmitAddress g_uTree.Nodes(lNode).FirstChild
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcCallBuiltin, ucsBltArrayElementVar, -1
+    Emit ucsOpcStoreLocalObj, pvEmitControl, -1
+    Emit ucsOpcPushLocalRef, pvEmitControl, 1
+    Emit ucsOpcEnsureObject, g_uTree.Nodes(lNode).DataType
+    Emit ucsOpcLoadIndObj
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcCall, g_aSymbols(pvFindCheck()).Index, -2
+End Function
+
 '--- Load and Unload of an element of a control array, lProcedure is the one in the library
 Public Sub EmitElementLoad(ByVal lNode As Long, ByVal lProcedure As Long)
     Dim lArray          As Long
@@ -806,7 +852,8 @@ Public Sub EmitElementLoad(ByVal lNode As Long, ByVal lProcedure As Long)
     Emit ucsOpcCallBuiltin, ucsBltArrayItemVar
     Emit ucsOpcNewObject, g_uTree.Nodes(lNode).DataType, 1
     EmitStore lNode
-    EmitLoad lNode
+    EmitAddress lNode
+    Emit ucsOpcLoadIndObj
     Emit ucsOpcLoadLocalLong, lSlot, 1
     Emit ucsOpcCall, lProcedure, -3
 End Sub
@@ -815,7 +862,8 @@ Public Sub EmitElementUnload(ByVal lNode As Long, ByVal lProcedure As Long)
     Dim lSlot           As Long
 
     lSlot = pvFixIndex(lNode)
-    EmitLoad lNode
+    EmitAddress lNode
+    Emit ucsOpcLoadIndObj
     Emit ucsOpcCall, lProcedure, -1
     Emit ucsOpcPushNothing, , 1
     EmitStore lNode

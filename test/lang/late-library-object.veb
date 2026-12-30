@@ -1,0 +1,66 @@
+' An object of a library goes to a ByRef parameter of its type in a call that is found at run time
+Option Explicit
+Import Library "{00020430-0000-0000-C000-000000000046}#2.0"
+
+Class cFoot
+    Private m_oFont As StdFont
+
+    Public Property Get Font() As StdFont
+        Set Font = m_oFont
+    End Property
+
+    Public Property Let Font(oFont As StdFont)
+        Console.WriteLine "let " & oFont.Name
+        Set m_oFont = oFont
+    End Property
+
+    Public Property Set Font(oFont As StdFont)
+        Console.WriteLine "set " & oFont.Name
+        Set m_oFont = oFont
+    End Property
+
+    Public Sub Use(oFont As StdFont)
+        Console.WriteLine "use " & oFont.Name
+    End Sub
+
+    Public Sub UseVal(ByVal oFont As StdFont)
+        Console.WriteLine "useval " & oFont.Name
+    End Sub
+End Class
+
+Private Function GetFont() As StdFont
+    Set GetFont = New StdFont
+    GetFont.Name = "Arial"
+End Function
+
+Sub Main()
+    Dim oFoot As cFoot
+    Dim oCtl As Object
+    Dim oFont As StdFont
+    Dim oAny As Object
+    Dim vFont As Variant
+
+    Set oFoot = New cFoot
+    Set oCtl = oFoot
+    Set oFont = New StdFont
+    oFont.Name = "Tahoma"
+    Set oAny = oFont
+    Set vFont = oFont
+    Console.WriteLine "1"
+    oCtl.UseVal oFont
+    oCtl.Use GetFont()
+    oCtl.Use oAny
+    oCtl.Use vFont
+    Console.WriteLine "2"
+    oCtl.Use oFont
+    Console.WriteLine "3"
+    Set oCtl.Font = GetFont()
+    Set oCtl.Font = oAny
+    Console.WriteLine "4"
+    Set oCtl.Font = oFont
+    Console.WriteLine "5 " & oCtl.Font.Name
+    Set oCtl.Font = oCtl.Font
+    Set oFont = oCtl.Font
+    Set oCtl.Font = oFont
+    Console.WriteLine "end"
+End Sub

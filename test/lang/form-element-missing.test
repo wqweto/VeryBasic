@@ -1,0 +1,20 @@
+args: run form-element-missing.veb
+--- output
+CommandButton 0 error 0, CommandButton 0 error 0, CommandButton
+arguments 0 
+CommandButton False False
+set 0 
+caption zero
+caption 0 
+tag 0 
+width False
+with 0 
+CommandButton error 340, CommandButton error 340, CommandButton
+arguments 340 Control array element '2' doesn't exist
+CommandButton False False
+set 0 
+caption 340 Control array element '2' doesn't exist
+tag 340 Control array element '2' doesn't exist
+with 340 Control array element '2' doesn't exist
+loaded CommandButton 2 error 0, CommandButton error 340
+unloaded CommandButton error 340, 1 0
