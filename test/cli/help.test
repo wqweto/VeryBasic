@@ -27,9 +27,11 @@ Options of build:
   --windowed       Makes a program without a console
   --x64            Makes a program for 64-bit Windows
   --native         Makes machine code, which is faster than bytecode
-  --optimize       Makes the fastest machine code, with Clang or Visual Studio
+  --optimize       Makes optimized machine code, with Clang or Visual Studio
   --cc <compiler>  Makes machine code with this C compiler: vs, gcc, clang,
                    pelles or a path
+  --cc-options <options>  Adds these to the command line of the C compiler,
+                   for example "-O2 -march=native"
   --emit-c <file>  Saves the C code of the machine code and makes no program
   --unchecked      Makes machine code without checks for the range of a Long
                    and for the indexes of arrays

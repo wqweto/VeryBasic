@@ -53,7 +53,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks for small code, because it is nearly always as fast. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -64,7 +64,7 @@ veb build
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
 
-The File menu of the IDE has the three kinds of `veb build`: with bytecode, as native code and optimized. File > Install LLVM downloads the setup of Clang from GitHub, compares its hash with the one there and runs it. Build Optimized offers the same when no optimizing compiler is installed.
+The File menu of the IDE has the three kinds of `veb build`: with bytecode, as native code and optimized. Help > Install LLVM downloads the setup of Clang from GitHub, compares its hash with the one there and runs it. Build Optimized offers the same when no optimizing compiler is installed.
 
 ## Editing a paused program
 

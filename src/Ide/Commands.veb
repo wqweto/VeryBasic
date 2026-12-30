@@ -38,7 +38,6 @@ Private Const STR_COMMANDS          As String = _
     ".&Build|Ctrl+Shift+B|build" & vbLf & _
     ".Build Nati&ve Code||buildnative" & vbLf & _
     ".Build O&ptimized||buildoptimized" & vbLf & _
-    ".Install LLV&M...||installllvm" & vbLf & _
     ".-" & vbLf & _
     ".&Import VB6 Project...||import" & vbLf & _
     ".Se&ttings...||settings" & vbLf & _
@@ -121,6 +120,8 @@ Private Const STR_COMMANDS          As String = _
     ".Break on &All Errors||breakall" & vbLf & _
     ".Break on Unhan&dled Errors||breakunhandled" & vbLf & _
     "&Help" & vbLf & _
+    ".&Install LLVM...||installllvm" & vbLf & _
+    ".-" & vbLf & _
     ".&About VeryBasic||about" & vbLf
 Private Const STR_EXPLORER          As String = _
     "Explorer" & vbLf & _

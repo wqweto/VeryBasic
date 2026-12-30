@@ -29,7 +29,7 @@ Files
                     not need any of these files
 
 "veb build --optimize" uses Clang, or Visual Studio, when one of them is
-installed. File > Install LLVM in the IDE downloads Clang from GitHub and
+installed. Help > Install LLVM in the IDE downloads Clang from GitHub and
 installs it.
 
 Windows XP is the oldest version. veb.exe and the 32-bit programs without

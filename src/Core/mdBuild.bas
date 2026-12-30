@@ -14,7 +14,8 @@ DefObj A-Z
 '=========================================================================
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
-'--- comes with veb. CodeFile is for the C code, without making a program. With IsOptimized the result names the compiler.
+'--- comes with veb, and Arguments are added to its command line. CodeFile is for the C code, without making a program.
+'--- With IsOptimized the result names the compiler.
 '--- HasMemory is for a program that uses the arrays of g_uMem with addresses, such as the VM, IsLeakTest for one that looks
 '--- for memory that is left
 Public Type UcsBuildOptions
@@ -29,6 +30,7 @@ Public Type UcsBuildOptions
     IsUncompressed      As Boolean
     IsX64               As Boolean
     Compiler            As String
+    Arguments           As String
     CodeFile            As String
 End Type
 
@@ -269,7 +271,7 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     AddKnownFunction "kernel32", "TlsFree"
     AddKnownFunction "kernel32", "TlsSetValue"
     AddFunctionLinks cFunctions
-    If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
+    If CompileCode(baCode, uOptions.Compiler, uOptions.Arguments, uOptions.IsX64, sObject, sText) Then
         uOptions.Compiler = pvAddCompilerName(sObject)
         pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
         DeleteTemporaryFile sObject

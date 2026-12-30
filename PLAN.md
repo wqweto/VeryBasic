@@ -531,7 +531,7 @@ Without a file name the commands use `main.veb` in the current folder. `run`, `d
 
 Redirected output uses the code page of the console, so that `veb run x.veb | find "..."` works in cmd, and UTF-8 when there is no console.
 
-Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler. Phase 4 adds `veb build --optimize`, which is native code made with Clang, or with Visual Studio when there is no Clang.
+Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler. Phase 4 adds `veb build --optimize`, which is native code made with Clang, or with Visual Studio when there is no Clang, and `--cc-options` with more options for the C compiler.
 
 Tests are procedures without parameters, public or private, in the file and in what it imports. `Main` and code outside procedures do not run. Each test starts with new module variables that have their initial values. It fails at a run-time error or at a `Debug.Assert` that is False, which no error handler gets.
 
@@ -750,6 +750,8 @@ Trials with C code changed by hand, with Clang:
 
 **Result.** All five milestones are done. A native program has no VM, no slots and no bytecode, `--optimize` makes the fast ones, and no benchmark is slower than VB6 native code: `loop` and `calls` need the same time, the others from less than a tenth to two thirds of it (`doc/BENCHMARKS.md`). The language tests pass with TCC, Visual Studio and Clang, x86 and x64, and so do the tests of DLL files and those of the compiler built by itself.
 
+**In the IDE.** The File menu builds with bytecode, as native code and optimized. Help > Install LLVM asks GitHub for the releases of LLVM, because the last one often has no files for Windows yet, takes the newest setup for x64, compares its SHA-256 with the one that GitHub gives, and runs it with the rights that Windows asks for. Nothing is downloaded without a question. The IDE of a release is itself an optimized native program: it starts faster, needs about half of the processor time of the one with bytecode, and does not need `msvbvm60.dll`. It has 4 MB instead of 1 MB. After a crash it leaves a minidump in the folder for temporary files.
+
 #### How a native program works
 
 | Topic | Phase 3 | Phase 4 |
@@ -870,6 +872,8 @@ What turned out differently: Variants and UDTs with something to release stay in
 5. **Runtime.** With an optimizing compiler the C code of the runtime is compiled in one file with the program, so that its functions can be put into the callers. The linker needs no link-time code generation for that.
 6. **`veb build --optimize`.** Uses Clang, or Visual Studio when there is no Clang, and says which one. Without both it is an error, and nothing else is taken silently. `--cc` still chooses a compiler by name. `--native` alone stays TCC and a fast build. Clang is not part of `veb`: `clang.exe` alone has 120 MB.
 7. **Clang gets full support.** All language tests, the DLL tests and the compiler built by itself run with it, x86 and x64.
+
+**Size.** The compilers get `-Os`, and Visual Studio `/O1`. Compared with `-O2` a procedure with texts, Variants and `On Error` has 2.2 KB of code instead of 3.9, VB6 needs about 1. Only two of 14 benchmarks are slower, `sum`, which `-O2` unrolls, and `late`, and none is slower than VB6. The rest of the difference to VB6 are the fast ways for texts, Variants and arrays, which are in the procedure and not in a call of `msvbvm60.dll`, the tables for errors, and the runtime, which is in the file. `--cc-options -O2` gives the last part of the speed back.
 
 What was left out: checks of bounds before a loop instead of in it. `sum`, where they would help most, needs 42 ms with the checks in the loop and 108 in VB6. LLVM IR is not needed either, because nothing measured was impossible to say in C.
 

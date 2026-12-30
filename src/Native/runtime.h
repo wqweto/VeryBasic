@@ -398,7 +398,9 @@ __asm__(".globl " VB_NAME("own_enter") "\n" VB_NAME("own_enter") ":\nmov 4(%esp)
     ".globl " VB_NAME("own_jump") "\n" VB_NAME("own_jump") ":\nmov 4(%esp),%edx\nmov (%edx),%ebx\nmov 4(%edx),%esi\nmov 8(%edx),%edi\nmov 12(%edx),%ebp\nmov 16(%edx),%esp\nmov $1,%eax\nmov 20(%edx),%ecx\njmp *%ecx\n");
 #endif
 #elif !defined(_WIN64)
-__declspec(naked) static vb_i4 __cdecl own_enter(vb_ptr *registers)
+/* this compiler looks which registers a function changes and keeps values in the others, but after own_jump they have
+   something else. It cannot look behind a pointer */
+__declspec(naked) static vb_i4 __cdecl own_enter_code(vb_ptr *registers)
 {
     __asm {
         mov eax, [esp + 4]
@@ -414,6 +416,7 @@ __declspec(naked) static vb_i4 __cdecl own_enter(vb_ptr *registers)
         ret
     }
 }
+static vb_i4 (__cdecl *volatile own_enter)(vb_ptr *registers) = own_enter_code;
 __declspec(naked) VB_NORETURN static void __cdecl own_jump(vb_ptr *registers)
 {
     __asm {

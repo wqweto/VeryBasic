@@ -70,9 +70,11 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --windowed       Makes a program without a console" & vbCrLf & _
                                                     "  --x64            Makes a program for 64-bit Windows" & vbCrLf & _
                                                     "  --native         Makes machine code, which is faster than bytecode" & vbCrLf & _
-                                                    "  --optimize       Makes the fastest machine code, with Clang or Visual Studio" & vbCrLf & _
+                                                    "  --optimize       Makes optimized machine code, with Clang or Visual Studio" & vbCrLf & _
                                                     "  --cc <compiler>  Makes machine code with this C compiler: vs, gcc, clang," & vbCrLf & _
                                                     "                   pelles or a path" & vbCrLf & _
+                                                    "  --cc-options <options>  Adds these to the command line of the C compiler," & vbCrLf & _
+                                                    "                   for example ""-O2 -march=native""" & vbCrLf & _
                                                     "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
                                                     "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
                                                     "                   and for the indexes of arrays" & vbCrLf & _
@@ -359,7 +361,7 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
             Case "--unchecked"
                 uOptions.IsUnchecked = True
                 uOptions.IsNative = True
-            Case "-o", "--cc", "--emit-c"
+            Case "-o", "--cc", "--cc-options", "--emit-c"
                 If lIdx = cArgs.Count Then
                     WriteErrorOutput Replace(STR_ERR_NO_VALUE, "%1", cArgs.Item(lIdx)) & vbCrLf
                     Exit Function
@@ -369,6 +371,8 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                     uOptions.Output = GetFullPath(cArgs.Item(lIdx + 1))
                 Case "--cc"
                     uOptions.Compiler = cArgs.Item(lIdx + 1)
+                Case "--cc-options"
+                    uOptions.Arguments = cArgs.Item(lIdx + 1)
                 Case Else
                     uOptions.CodeFile = GetFullPath(cArgs.Item(lIdx + 1))
                 End Select

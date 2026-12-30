@@ -85,6 +85,7 @@ End Type
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
 Private Const STR_ERR_NO_OPTIMIZER      As String = "cannot find Clang or Visual Studio. Use --cc with the path of a C compiler"
+Private Const STR_ERR_ARGUMENTS         As String = "the C compiler that comes with veb has no options. Use --optimize, or --cc with another one"
 Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
@@ -116,15 +117,20 @@ Public Function IsBuiltInCompiler(sCompiler As String) As Boolean
     IsBuiltInCompiler = (LenB(sCompiler) = 0 Or LCase$(sCompiler) = STR_BUILT_IN)
 End Function
 
-'--- Compiler is a name, a path or empty for the one that comes with veb. Text has the errors
-Public Function CompileCode(baCode() As Byte, sCompiler As String, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
+'--- Compiler is a name, a path or empty for the one that comes with veb. Its size of the code is the default, because it is
+'--- as fast as -O2 nearly everywhere. Arguments come after the ones of veb, so they can change them. Text has the errors
+Public Function CompileCode(baCode() As Byte, sCompiler As String, sArguments As String, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
     Dim aCompilers()    As UcsCompilerType
     Dim lCompiler       As Long
     Dim sExe            As String
     Dim sFile           As String
 
     If IsBuiltInCompiler(sCompiler) Then
-        CompileCode = pvRunBuiltIn(baCode, bX64, sObject, sText)
+        If LenB(sArguments) <> 0 Then
+            sText = STR_ERR_ARGUMENTS
+        Else
+            CompileCode = pvRunBuiltIn(baCode, bX64, sObject, sText)
+        End If
         Exit Function
     End If
     If bX64 Then
@@ -142,7 +148,7 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, ByVal bX64 As
     End If
     sObject = Left$(sFile, InStrRev(sFile, ".")) & aCompilers(lCompiler).Name & ".obj"
     DeleteTemporaryFile sObject
-    CompileCode = RunTool(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject), sObject, sText)
+    CompileCode = RunTool(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject) & IIf(LenB(sArguments) <> 0, " " & sArguments, vbNullString), sObject, sText)
     DeleteTemporaryFile sFile
 End Function
 
@@ -252,12 +258,12 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
 End Function
 
 Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
-    Const STR_GNU       As String = "-c -O2 -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
+    Const STR_GNU       As String = "-c -Os -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
 
     ReDim aCompilers(1 To 5) As UcsCompilerType
     aCompilers(1).Name = "vs"
     aCompilers(1).Files = "cl.exe"
-    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Arguments = "/nologo /c /TC /O1 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
     aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin"
     aCompilers(2).Name = "gcc"
@@ -270,7 +276,7 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     aCompilers(3).Places = "|%ProgramFiles%\LLVM\bin|%ProgramFiles(x86)%\LLVM\bin|%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\Llvm\bin|%SystemDrive%\msys64\clang64\bin"
     aCompilers(4).Name = "pelles"
     aCompilers(4).Files = "pocc.exe"
-    aCompilers(4).Arguments = "/c /Tx86-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(4).Arguments = "/c /Tx86-coff /Os /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(4).Places = "%ProgramFiles%\PellesC\Bin|%ProgramFiles(x86)%\PellesC\Bin"
     '--- only with a path, the name is for the one that comes with veb
     aCompilers(5).Name = STR_BUILT_IN
@@ -280,17 +286,17 @@ End Sub
 
 '--- Windows needs the tables for exceptions there, because no function has a frame of its own
 Private Sub pvFillCompilers64(aCompilers() As UcsCompilerType)
-    Const STR_GNU       As String = "-c -O2 -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
+    Const STR_GNU       As String = "-c -Os -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
 
     pvFillCompilers aCompilers
-    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Arguments = "/nologo /c /TC /O1 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin\x86_amd64|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin\x86_amd64"
     aCompilers(2).Files = "x86_64-w64-mingw32-gcc.exe|gcc.exe"
     aCompilers(2).Arguments = "-m64 " & STR_GNU
     aCompilers(2).Places = "|%SystemDrive%\msys64\ucrt64\bin|%SystemDrive%\msys64\mingw64\bin|%ProgramFiles%\CodeBlocks\MinGW\bin|%SystemDrive%\Strawberry\c\bin"
     aCompilers(3).Arguments = "--target=x86_64-w64-mingw32 " & STR_GNU
-    aCompilers(4).Arguments = "/c /Tx64-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(4).Arguments = "/c /Tx64-coff /Os /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(5).Files = "x86_64-win32-tcc.exe|tcc.exe"
     aCompilers(5).Arguments = "-m64 -c -w -o ""%2"" ""%1"""
 End Sub

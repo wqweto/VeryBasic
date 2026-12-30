@@ -2595,6 +2595,12 @@ Private Sub pvResolveDeclare(ByVal lNode As Long)
         '--- the names of functions are case-sensitive
         vAlias = Mid$(m_aUnitTexts(g_lUnit), .Position, .Size)
     End With
+    If Left$(vAlias, 1) = "[" Then
+        vAlias = Split(Mid$(vAlias, 2), "]")(0)
+    ElseIf vAlias Like "*[%&!#@$]" Then
+        '--- the character is its type
+        vAlias = Left$(vAlias, Len(vAlias) - 1)
+    End If
     If EvaluateNode(lChild, ucsTypStr, vLibrary) Then
         lChild = g_uTree.Nodes(lChild).NextNode
         If lChild <> 0 And g_uTree.Nodes(lChild).Kind <> ucsNodParameter Then
