@@ -1,0 +1,18 @@
+Option Explicit
+Import Project "projects\shop.veb"
+Import Project "projects\tools.veb" As Tools
+Import "projects\two.veb"
+Import Project "projects\two.veb"
+
+Sub Main()
+    Dim oStock As cStock
+    Dim oTool As cTool
+    Dim sText As String
+
+    sText = GetTitle()
+    sText = Shop.GetTitle()
+    sText = shopcode.Describe("a")
+    sText = Tools.TOOL_NAME
+    Shop.Main
+    sText = Two
+End Sub

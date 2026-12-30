@@ -138,6 +138,7 @@ Public Enum UcsErrorEnum
     ucsErrNoPictureFile = 1052
     ucsErrOnlyResources = 1053
     ucsErrNotCompressed = 1054
+    ucsErrOtherProject = 1055
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -285,6 +286,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "There is no class '%1' in this file or in a file that imports it"
     Case ucsErrNoPictureFile
         GetErrorText = "'%1' does not have a picture of this type"
+    Case ucsErrOtherProject
+        GetErrorText = "'%1' is already a file of a project and cannot start another one"
     Case ucsErrOnlyResources
         GetErrorText = "Only attributes of Res can be in a file with resources"
     Case ucsErrNotCompressed

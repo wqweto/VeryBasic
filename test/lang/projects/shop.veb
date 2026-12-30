@@ -1,0 +1,16 @@
+' A project of its own: outside only its types are seen
+Option Explicit
+Import "shopcode.veb"
+Import "shopitem.veb"
+Import Project "stock.veb"
+
+Public g_lCount As Long
+
+Public Sub Main()
+    g_lCount = 100
+    Console.WriteLine "shop starts, " & Replace("a-b", "-", "+")
+End Sub
+
+Public Function GetTitle() As String
+    GetTitle = "title"
+End Function

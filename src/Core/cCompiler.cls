@@ -55,6 +55,7 @@ Private m_bX64                      As Boolean
 Private m_bIsNative                 As Boolean
 Private m_bKeepState                As Boolean
 Private m_cSettings                 As Collection
+Private m_cProjects                 As Collection
 '--- texts
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
@@ -150,9 +151,11 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     InitSymbols
     InitTypeLibs
     Set m_cSettings = New Collection
+    Set m_cProjects = New Collection
     pvLoadUnit sFile, sText
     m_bIsLibrary = m_bIsLibrary Or (UCase$(frGetSetting("Type")) = "DLL")
     pvLoadLibraries
+    PrepareViews
     If m_bKeepState Then
         g_eQuery = ucsQryNotes
     End If
@@ -1289,7 +1292,7 @@ Private Function pvFillSettings(sText As String) As String
     pvFillSettings = Replace(pvFillSettings, "@Revision@", CStr(Val(aVersion(2))))
 End Function
 
-Private Function pvLoadUnit(sFile As String, sText As String) As Long
+Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Project As Long, Optional ByVal IsProject As Boolean) As Long
     Dim uTree           As UcsSyntaxTree
     Dim lFirst          As Long
     Dim lUnit           As Long
@@ -1312,6 +1315,8 @@ Private Function pvLoadUnit(sFile As String, sText As String) As Long
     g_aUnits(lUnit).NameId = InternName(pvGetUnitName(sFile))
     g_aUnits(lUnit).IsShared = (lUnit = 1)
     g_aUnits(lUnit).IsLibrary = IsLibraryFile(sFile)
+    g_aUnits(lUnit).IsProject = IsProject
+    g_aUnits(lUnit).Project = Project
     lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
     Do While lNode <> 0
         Select Case g_uTree.Nodes(lNode).Kind
@@ -1410,11 +1415,12 @@ Private Function pvGetUnitName(sFile As String) As String
     End If
 End Function
 
-'--- a file is loaded once. The node keeps the number of its unit
+'--- a file is loaded once and belongs to the project that is the first to import it. The node keeps the number of its unit
 Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     Dim sFile           As String
     Dim lIdx            As Long
     Dim sText           As String
+    Dim bProject        As Boolean
 
     If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
         If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode)) Then
@@ -1426,6 +1432,7 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     If InStr(Mid$(sFile, InStrRev(sFile, "\") + 1), ".") = 0 Then
         sFile = sFile & STR_FILE_EXTENSION
     End If
+    bProject = (g_uTree.Nodes(lNode).Flags And ucsFlgProject) <> 0 And Not IsLibraryFile(sFile)
     For lIdx = 1 To g_lUnits
         If StrComp(GetFullPath(g_aUnits(lIdx).FileName), GetFullPath(sFile), vbTextCompare) = 0 Then
             Exit For
@@ -1436,7 +1443,16 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
             ReportError ucsErrCannotRead, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
             Exit Sub
         End If
-        lIdx = pvLoadUnit(sFile, sText)
+        If bProject Then
+            g_lProjects = g_lProjects + 1
+            lIdx = pvLoadUnit(sFile, sText, Project:=g_lProjects, IsProject:=True)
+            m_cProjects.Add lIdx
+        Else
+            lIdx = pvLoadUnit(sFile, sText, Project:=g_aUnits(lUnit).Project)
+        End If
+    ElseIf bProject And Not g_aUnits(lIdx).IsProject Then
+        ReportError ucsErrOtherProject, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
+        Exit Sub
     End If
     g_uTree.Nodes(lNode).Index = lIdx
     If g_uTree.Nodes(lNode).NameId = 0 Then
@@ -2873,20 +2889,9 @@ Private Function pvFindStart() As Long
             lNode = g_uTree.Nodes(lNode).NextNode
         Loop
     Next
-    lMain = FindDeclared(InternName("Main"), 1, ucsTypNone)
+    lMain = pvFindMain(1)
     If lMain <> 0 Then
-        If g_aSymbols(lMain).Kind = ucsSymProcedure Then
-            lMain = g_aSymbols(lMain).Node
-        Else
-            lMain = 0
-        End If
-    End If
-    If lMain <> 0 Then
-        If g_uTree.Nodes(g_uTree.Nodes(lMain).FirstChild).Kind = ucsNodParameter Then
-            ReportError ucsErrMainArguments, lMain
-        ElseIf g_uTree.Nodes(lMain).DataType <> ucsTypNone And g_uTree.Nodes(lMain).DataType <> ucsTypLong Then
-            ReportError ucsErrMainArguments, lMain
-        End If
+        pvCheckMain lMain
         g_uOutput.StartProcedure = g_uTree.Nodes(lMain).Index
         If lCode <> 0 Then
             ReportError ucsErrMainAndCode, lCode
@@ -2895,13 +2900,44 @@ Private Function pvFindStart() As Long
         ReportError ucsErrNoMain, g_aUnits(1).Root
         Exit Function
     End If
-    If lCode <> 0 Or bValues Or lMain = 0 Then
+    If lCode <> 0 Or bValues Or lMain = 0 Or pvHasProjectMain() Then
         lStart = pvAddStart()
         If lMain <> 0 Then
             g_uTree.Nodes(lStart).DataType = g_uTree.Nodes(lMain).DataType
             pvFindStart = lMain
         End If
     End If
+End Function
+
+'--- the node of Main in a file, or 0
+Private Function pvFindMain(ByVal lUnit As Long) As Long
+    Dim lSymbol         As Long
+
+    lSymbol = FindDeclared(InternName("Main"), lUnit, ucsTypNone)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymProcedure Then
+            pvFindMain = g_aSymbols(lSymbol).Node
+        End If
+    End If
+End Function
+
+Private Sub pvCheckMain(ByVal lMain As Long)
+    If g_uTree.Nodes(g_uTree.Nodes(lMain).FirstChild).Kind = ucsNodParameter Then
+        ReportError ucsErrMainArguments, lMain
+    ElseIf g_uTree.Nodes(lMain).DataType <> ucsTypNone And g_uTree.Nodes(lMain).DataType <> ucsTypLong Then
+        ReportError ucsErrMainArguments, lMain
+    End If
+End Sub
+
+Private Function pvHasProjectMain() As Boolean
+    Dim vElem           As Variant
+
+    For Each vElem In m_cProjects
+        If pvFindMain(vElem) <> 0 Then
+            pvCheckMain pvFindMain(vElem)
+            pvHasProjectMain = True
+        End If
+    Next
 End Function
 
 Private Function pvAddStart() As Long
@@ -3052,6 +3088,9 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         For lIdx = 2 To g_lUnits
             pvCompileInitialValues lIdx
         Next
+        If Not m_bTesting Then
+            pvCallProjectMains
+        End If
     End If
     If g_uTree.Nodes(lNode).NameId = 0 And m_bTesting Then
         pvCompileInitialValues 1
@@ -3076,6 +3115,22 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     g_uOutput.Procedures(g_uTree.Nodes(lNode).Index) = g_uProc
     RemoveLocals lFirstSymbol
     g_bModuleScope = True
+End Sub
+
+'--- a project that another one imports comes before it
+Private Sub pvCallProjectMains()
+    Dim vElem           As Variant
+    Dim lMain           As Long
+
+    For Each vElem In m_cProjects
+        lMain = pvFindMain(vElem)
+        If lMain <> 0 Then
+            Emit ucsOpcCall, g_uTree.Nodes(lMain).Index, Abs(g_uTree.Nodes(lMain).DataType <> ucsTypNone)
+            If g_uTree.Nodes(lMain).DataType <> ucsTypNone Then
+                Emit ucsOpcPopBool + g_uTree.Nodes(lMain).DataType, , -1
+            End If
+        End If
+    Next
 End Sub
 
 '--- returns the node after the last one

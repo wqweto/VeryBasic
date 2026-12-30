@@ -1,0 +1,37 @@
+' Files of other projects
+Option Explicit
+Import Project "projects\shop.veb"
+Import Project "projects\tools.veb" As Tools
+
+Private g_lCount As Long
+
+Class cItem
+    Public Function Describe() As String
+        Describe = "main"
+    End Function
+End Class
+
+Private Function GetTitle() As String
+    GetTitle = "main title"
+End Function
+
+Sub Main()
+    Dim oItem As cItem
+    Dim oOther As Shop.cItem
+    Dim oTool As New Tools.cTool
+    Dim oThird As Tools.cItem
+    Dim eState As OrderState
+
+    Console.WriteLine "main starts"
+    Set oItem = New cItem
+    Set oOther = New Shop.cItem
+    oOther.Name = "pen"
+    Set oThird = oTool.MakeItem
+    Console.WriteLine oItem.Describe() & ", " & oOther.Describe() & ", " & oThird.Describe()
+    g_lCount = g_lCount + 1
+    Console.WriteLine oOther.Describe() & ", " & g_lCount
+    Console.WriteLine Replace("a-b-c", "-", "+") & " " & GetTitle()
+    eState = osClosed
+    Console.WriteLine eState & " " & Shop.osOpen & " " & Shop.OrderState.osClosed & " " & OrderState.osOpen & " " & ikSmall
+    Console.WriteLine oOther.GetStock().Count & " " & TypeName(oOther) & " " & (TypeOf oOther Is Shop.cItem)
+End Sub

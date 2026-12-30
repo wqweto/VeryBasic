@@ -35,6 +35,14 @@ Public Enum UcsStateEnum
     ucsStaFailed
 End Enum
 
+'--- what a file sees of another one, a higher number comes first
+Public Enum UcsViewEnum
+    ucsVewNone
+    ucsVewLibrary
+    ucsVewTypes
+    ucsVewAll
+End Enum
+
 '--- Index is the number of the slot, the module variable, the field, the procedure, or in a class the method.
 '--- A property has one for each of its procedures. Owner is the class, Scope the one whose names a constant can use
 Public Type UcsSymbolType
@@ -62,7 +70,8 @@ Public Type UcsSymbolType
     NextSame            As Long
 End Type
 
-'--- a source file. IsShared is set when it is imported without a prefix, IsPrefix when all files can use its name
+'--- a source file. IsShared is set when it is imported without a prefix, IsPrefix when all files can use its name, IsProject
+'--- for the first file of a project
 Public Type UcsUnitType
     FileName            As String
     NameId              As Long
@@ -73,6 +82,8 @@ Public Type UcsUnitType
     IsLibrary           As Boolean
     IsPrefix            As Boolean
     IsRuntime           As Boolean
+    IsProject           As Boolean
+    Project             As Long
     BaseIndex           As Long
     IsTextCompare       As Boolean
     IsAnsi              As Boolean
@@ -93,6 +104,7 @@ Public Const STR_PADDING                As String = "(padding) "
 Public g_uTree                      As UcsSyntaxTree
 Public g_aUnits()                   As UcsUnitType
 Public g_lUnits                     As Long
+Public g_lProjects                  As Long
 '--- result
 Public g_uOutput                    As UcsProgram
 Public g_uDiags                     As UcsDiagnostics
@@ -112,6 +124,7 @@ Private m_aTypeNames()              As Long
 Private m_aLocalNames()             As Long
 Private m_aLinked()                 As Long
 Private m_lLinked                   As Long
+Private m_aViews()                  As UcsViewEnum
 '--- types and library
 Private m_aTypeData()               As UcsTypeDataType
 Private m_aLibraryMethods()         As Long
@@ -178,6 +191,8 @@ Public Sub InitSymbols()
     ReDim m_aTypeData(LNG_TYPE_FIRST To LNG_TYPE_FIRST + 15) As UcsTypeDataType
     ReDim g_aUnits(1 To 1) As UcsUnitType
     g_lUnits = 0
+    g_lProjects = 0
+    ReDim m_aViews(0 To 0, 0 To 0) As UcsViewEnum
     ReDim g_aSymbols(1 To 1024) As UcsSymbolType
     g_lSymbols = 0
     g_lUnit = 0
@@ -462,9 +477,11 @@ End Function
 '--- locals, the class, the file, the other files and at the end the built-in names. lNode is for the error
 Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
     Dim lEvent          As Long
-    Dim bLibrary        As Boolean
     Dim lIdx            As Long
     Dim lFound          As Long
+    Dim eView           As UcsViewEnum
+    Dim eBest           As UcsViewEnum
+    Dim bAmbiguous      As Boolean
 
     If g_eQuery = ucsQryNames And lName = g_lQueryName Then
         ListVisibleNames
@@ -487,35 +504,38 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
         FindSymbol = FindDeclared(lName, g_lUnit, ucsTypNone)
     End If
     If FindSymbol = 0 Then
-        bLibrary = g_aUnits(g_lUnit).IsLibrary
         For lIdx = 1 To g_lUnits
-            '--- the names of the program are not seen in the library
-            If g_aUnits(lIdx).IsShared And lIdx <> g_lUnit And (g_aUnits(lIdx).IsLibrary Or Not bLibrary) And (g_aUnits(g_lUnit).IsRuntime Or Not g_aUnits(lIdx).IsRuntime) Then
+            eView = GetUnitView(lIdx)
+            If eView <> ucsVewNone And lIdx <> g_lUnit And (g_aUnits(g_lUnit).IsRuntime Or Not g_aUnits(lIdx).IsRuntime) Then
                 lFound = FindDeclared(lName, lIdx, ucsTypNone)
                 If lFound <> 0 Then
-                    If Not g_aSymbols(lFound).IsPublic Then
+                    If Not g_aSymbols(lFound).IsPublic Or (eView = ucsVewTypes And g_aSymbols(lFound).EnumNode = 0) Then
                         lFound = 0
                     End If
                 End If
                 If lFound <> 0 And FindSymbol <> 0 Then
-                    '--- a name of the library comes after those of the program
-                    If g_aUnits(lIdx).IsLibrary And Not g_aUnits(g_aSymbols(FindSymbol).Unit).IsLibrary Then
+                    '--- the own project comes first, then the others and the library
+                    If eView < eBest Then
                         lFound = 0
-                    ElseIf Not g_aUnits(lIdx).IsLibrary And g_aUnits(g_aSymbols(FindSymbol).Unit).IsLibrary Then
-                        FindSymbol = 0
+                    ElseIf eView > eBest Then
+                        bAmbiguous = False
                     ElseIf pvIsSameDeclare(FindSymbol, lFound) Then
                         lFound = 0
-                    ElseIf lNode <> 0 Then
-                        ReportError ucsErrAmbiguousName, lNode, Param:=GetNameText(lName)
-                        FindSymbol = 0
-                        Exit Function
+                    Else
+                        bAmbiguous = True
                     End If
                 End If
                 If lFound <> 0 Then
                     FindSymbol = lFound
+                    eBest = eView
                 End If
             End If
         Next
+        If bAmbiguous And lNode <> 0 Then
+            ReportError ucsErrAmbiguousName, lNode, Param:=GetNameText(lName)
+            FindSymbol = 0
+            Exit Function
+        End If
     End If
     If FindSymbol = 0 Then
         FindSymbol = FindDeclared(lName, 0, ucsTypNone)
@@ -547,17 +567,101 @@ Private Function pvIsSameDeclare(ByVal lSymbol As Long, ByVal lOther As Long) As
     End If
 End Function
 
-'--- the names of the files themselves are always visible
+'--- the names of the files themselves are always visible, of another project only that of its first file
 Public Function FindUnit(ByVal lName As Long) As Long
-    FindUnit = FindDeclared(lName, -1, ucsTypNone)
-    If FindUnit <> 0 Then
-        With g_aUnits(g_aSymbols(FindUnit).Index)
-            If (Not .IsShared And Not .IsPrefix) Or (.IsRuntime And Not g_aUnits(g_lUnit).IsRuntime) Then
-                FindUnit = 0
+    Dim lSymbol         As Long
+    Dim lUnit           As Long
+    Dim eView           As UcsViewEnum
+    Dim eBest           As UcsViewEnum
+
+    lSymbol = FindDeclared(lName, -1, ucsTypNone)
+    Do While lSymbol <> 0
+        If g_aSymbols(lSymbol).Unit = -1 Then
+            lUnit = g_aSymbols(lSymbol).Index
+            eView = GetUnitView(lUnit)
+            If eView = ucsVewTypes And Not g_aUnits(lUnit).IsProject Then
+                eView = ucsVewNone
+            ElseIf eView = ucsVewNone And g_aUnits(lUnit).IsPrefix Then
+                eView = ucsVewLibrary
             End If
-        End With
+            If eView > eBest And (g_aUnits(g_lUnit).IsRuntime Or Not g_aUnits(lUnit).IsRuntime) Then
+                FindUnit = lSymbol
+                eBest = eView
+            End If
+        End If
+        lSymbol = g_aSymbols(lSymbol).NextSame
+    Loop
+End Function
+
+'--- a name behind that of a file. Behind the name of another project it is a constant of an enum, from any of its files
+Public Function FindUnitName(ByVal lName As Long, ByVal lUnit As Long) As Long
+    Dim lIdx            As Long
+
+    FindUnitName = FindDeclared(lName, lUnit, ucsTypNone)
+    If Not g_aUnits(lUnit).IsProject Then
+        Exit Function
+    End If
+    If FindUnitName <> 0 And g_aUnits(lUnit).Project <> g_aUnits(g_lUnit).Project And GetUnitView(lUnit) <> ucsVewAll Then
+        If g_aSymbols(FindUnitName).EnumNode = 0 Then
+            FindUnitName = 0
+        End If
+    End If
+    For lIdx = 1 To g_lUnits
+        If FindUnitName <> 0 Then
+            Exit For
+        ElseIf g_aUnits(lIdx).Project = g_aUnits(lUnit).Project And lIdx <> lUnit Then
+            FindUnitName = FindDeclared(lName, lIdx, ucsTypNone)
+            If FindUnitName <> 0 Then
+                If g_aSymbols(FindUnitName).EnumNode = 0 Or Not g_aSymbols(FindUnitName).IsPublic Then
+                    FindUnitName = 0
+                End If
+            End If
+        End If
+    Next
+End Function
+
+'--- what the current file sees of another one without a prefix
+Public Function GetUnitView(ByVal lUnit As Long) As UcsViewEnum
+    If g_aUnits(lUnit).IsLibrary Then
+        If g_aUnits(lUnit).IsShared Then
+            GetUnitView = ucsVewLibrary
+        End If
+    ElseIf Not g_aUnits(g_lUnit).IsLibrary And lUnit <= UBound(m_aViews, 2) Then
+        GetUnitView = m_aViews(g_aUnits(g_lUnit).Project, lUnit)
     End If
 End Function
+
+'--- after all files are loaded. A project sees its own files, those it imports itself, and the types of projects that it imports
+Public Sub PrepareViews()
+    Dim lUnit           As Long
+    Dim lNode           As Long
+    Dim lOther          As Long
+    Dim lProject        As Long
+
+    ReDim m_aViews(0 To g_lProjects, 0 To g_lUnits) As UcsViewEnum
+    m_aViews(0, 1) = ucsVewAll
+    For lUnit = 1 To g_lUnits
+        lProject = g_aUnits(lUnit).Project
+        If g_aUnits(lUnit).IsProject Then
+            m_aViews(lProject, lUnit) = ucsVewAll
+        End If
+        lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+        Do While lNode <> 0 And Not g_aUnits(lUnit).IsLibrary
+            If g_uTree.Nodes(lNode).Kind = ucsNodImport And g_uTree.Nodes(lNode).Index <> 0 And g_uTree.Nodes(lNode).NameId = 0 Then
+                If (g_uTree.Nodes(lNode).Flags And ucsFlgProject) = 0 Then
+                    m_aViews(lProject, g_uTree.Nodes(lNode).Index) = ucsVewAll
+                Else
+                    For lOther = 1 To g_lUnits
+                        If g_aUnits(lOther).Project = g_aUnits(g_uTree.Nodes(lNode).Index).Project And m_aViews(lProject, lOther) = ucsVewNone Then
+                            m_aViews(lProject, lOther) = ucsVewTypes
+                        End If
+                    Next
+                End If
+            End If
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Next
+End Sub
 
 '--- types
 
@@ -1017,19 +1121,18 @@ Public Function FindTypeSymbol(ByVal lName As Long, Optional ByVal Unit As Long)
         lRank = 0
         If Unit <> 0 Then
             If g_aSymbols(lSymbol).Unit = Unit And (g_aSymbols(lSymbol).IsPublic Or Unit = g_lUnit) Then
-                lRank = 1
+                lRank = 2
+            ElseIf g_aUnits(Unit).IsProject And g_aSymbols(lSymbol).IsPublic Then
+                lRank = Abs(g_aUnits(g_aSymbols(lSymbol).Unit).Project = g_aUnits(Unit).Project)
             End If
         ElseIf g_eClass <> ucsTypNone And g_aSymbols(lSymbol).Owner = g_eClass Then
             '--- also in another part of the class
-            lRank = 5
+            lRank = ucsVewAll + 3
         ElseIf g_aSymbols(lSymbol).Unit = g_lUnit Then
-            lRank = IIf(g_aSymbols(lSymbol).Owner = ucsTypNone, 4, 3)
-        ElseIf g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared Then
-            '--- the library comes after the files of the program
-            lRank = IIf(g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary, 1, 2)
-            If lRank = 2 And g_aUnits(g_lUnit).IsLibrary Then
-                lRank = 0
-            End If
+            lRank = ucsVewAll + IIf(g_aSymbols(lSymbol).Owner = ucsTypNone, 2, 1)
+        ElseIf g_aSymbols(lSymbol).IsPublic Then
+            '--- the own project comes first, then the others and the library
+            lRank = GetUnitView(g_aSymbols(lSymbol).Unit)
         End If
         If lRank > lBest Then
             FindTypeSymbol = lSymbol

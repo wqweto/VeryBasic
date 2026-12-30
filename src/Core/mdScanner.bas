@@ -137,6 +137,7 @@ Public Enum UcsNodeFlagEnum
     ucsFlgLeft = &H800000
     ucsFlgRight = &H1000000
     ucsFlgLibrary = &H2000000
+    ucsFlgProject = &H4000000
     ucsFlgBuffer = &H4000000
     ucsFlgAny = &H8000000
     ucsFlgPartial = &H10000000

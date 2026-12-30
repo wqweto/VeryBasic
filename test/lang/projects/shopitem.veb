@@ -1,0 +1,20 @@
+Option Explicit
+
+Public Class cItem
+    Public Enum ItemKind
+        ikNone
+        ikSmall = 3
+    End Enum
+
+    Public Name As String
+
+    Public Function Describe() As String
+        g_lCount = g_lCount + 1
+        Describe = shopcode.Describe(Name) & " " & g_lCount & " " & Replace("x-y", "-", "+") & " " & Shop.osOpen
+    End Function
+
+    Public Function GetStock() As cStock
+        Set GetStock = New cStock
+        GetStock.Count = 7
+    End Function
+End Class

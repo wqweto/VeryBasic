@@ -770,7 +770,7 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
     Case ucsKwdOption
         pvFixWords STR_OPTION_WORDS, lToken + 1, lEnd - 1
     Case ucsKwdImport
-        pvFixWords "Library", lToken + 1, lToken + 1
+        pvFixWords "Library Project", lToken + 1, lToken + 1
     Case ucsKwdOn
         pvFixWords "Local Error", lToken + 1, lToken + 2
     Case Else

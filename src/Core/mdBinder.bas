@@ -261,7 +261,7 @@ Private Function pvBindAddress(ByVal lNode As Long, ByVal lPath As Long) As Bool
             End If
         End If
         If lUnit <> 0 Then
-            lSymbol = FindDeclared(g_uTree.Nodes(lPath).NameId, lUnit, ucsTypNone)
+            lSymbol = FindUnitName(g_uTree.Nodes(lPath).NameId, lUnit)
             If lSymbol <> 0 And lUnit <> g_lUnit Then
                 If Not g_aSymbols(lSymbol).IsPublic Then
                     lSymbol = 0
@@ -1647,6 +1647,14 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             Exit Function
         End If
         If g_uTree.Nodes(lBase).FirstChild <> 0 Then
+            lSymbol = pvFindUnitEnum(g_uTree.Nodes(lBase).FirstChild, g_uTree.Nodes(lBase).NameId, lName)
+            If lSymbol <> 0 Then
+                '--- the name alone is enough from here on
+                g_uTree.Nodes(lCallee).Kind = ucsNodName
+                g_uTree.Nodes(lCallee).FirstChild = 0
+                pvBindMember = pvBindSymbol(lNode, lCallee, lSymbol, eMode)
+                Exit Function
+            End If
             lLibrary = FindTypeLibrary(GetNodeName(g_uTree.Nodes(lBase).FirstChild))
         End If
         If lLibrary <> 0 Then
@@ -1668,7 +1676,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aSymbols(lSymbol).Owner = ucsTypNone And FindUnit(g_uTree.Nodes(lBase).NameId) <> 0 Then
                 '--- a file can have a procedure with its own name
                 lUnit = g_aSymbols(FindUnit(g_uTree.Nodes(lBase).NameId)).Index
-                If FindDeclared(lName, lUnit, ucsTypNone) <> 0 Then
+                If FindUnitName(lName, lUnit) <> 0 Then
                     pvBindMember = pvBindUnitMember(lNode, lCallee, lUnit, eMode)
                     Exit Function
                 End If
@@ -2025,6 +2033,25 @@ Private Function pvIsEnumMember(ByVal lBase As Long, ByVal lName As Long) As Boo
     End If
 End Function
 
+'--- a constant behind the names of a file or project and of its enum, as in Shop.OrderState.Closed
+Private Function pvFindUnitEnum(ByVal lBase As Long, ByVal lEnum As Long, ByVal lName As Long) As Long
+    Dim lSymbol         As Long
+    Dim lType           As Long
+
+    lSymbol = FindSymbol(g_uTree.Nodes(lBase).NameId, 0)
+    If lSymbol <> 0 Then
+        If g_aSymbols(lSymbol).Kind = ucsSymUnit Then
+            lType = FindTypeSymbol(lEnum, Unit:=g_aSymbols(lSymbol).Index)
+        End If
+    End If
+    If lType <> 0 Then
+        pvFindUnitEnum = FindEnumMember(lType, lName)
+    End If
+    If pvFindUnitEnum <> 0 Then
+        NoteName lBase, lSymbol
+    End If
+End Function
+
 '--- a constant or a function behind the name of a type library, of an enum or of a module
 Private Function pvBindLibraryName(ByVal lNode As Long, ByVal lCallee As Long, ByVal lLibrary As Long, sEnum As String, ByVal eMode As UcsBindEnum) As Boolean
     Dim vValue          As Variant
@@ -2069,7 +2096,7 @@ Private Function pvIsOnlyLibrary(ByVal lBase As Long, ByVal lName As Long) As Bo
     pvIsOnlyLibrary = (lSymbol = 0)
     If lSymbol <> 0 Then
         If g_aSymbols(lSymbol).Kind = ucsSymUnit Then
-            pvIsOnlyLibrary = (FindDeclared(lName, g_aSymbols(lSymbol).Index, ucsTypNone) = 0 And FindTypeSymbol(lName, Unit:=g_aSymbols(lSymbol).Index) = 0)
+            pvIsOnlyLibrary = (FindUnitName(lName, g_aSymbols(lSymbol).Index) = 0 And FindTypeSymbol(lName, Unit:=g_aSymbols(lSymbol).Index) = 0)
         End If
     End If
 End Function
@@ -2078,7 +2105,7 @@ End Function
 Private Function pvBindUnitMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal lUnit As Long, ByVal eMode As UcsBindEnum) As Boolean
     Dim lSymbol         As Long
 
-    lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, lUnit, ucsTypNone)
+    lSymbol = FindUnitName(g_uTree.Nodes(lCallee).NameId, lUnit)
     If lSymbol <> 0 Then
         If Not g_aSymbols(lSymbol).IsPublic And lUnit <> g_lUnit And Not IsEvaluating() Then
             lSymbol = 0

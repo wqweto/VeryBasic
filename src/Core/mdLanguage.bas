@@ -897,12 +897,17 @@ Private Function pvIsVisible(ByVal lSymbol As Long) As Boolean
             pvIsVisible = Not (g_aSymbols(lSymbol).Kind = ucsSymBuiltin And Right$(GetNameText(lName), 3) = "Var")
         Case -1
             '--- a file
-            pvIsVisible = g_aUnits(g_aSymbols(lSymbol).Index).IsPrefix Or Not g_aUnits(g_aSymbols(lSymbol).Index).IsLibrary
+            pvIsVisible = g_aUnits(g_aSymbols(lSymbol).Index).IsPrefix Or (Not g_aUnits(g_aSymbols(lSymbol).Index).IsLibrary And FindUnit(lName) = lSymbol)
         Case g_lUnit
             pvIsVisible = (g_aSymbols(lSymbol).Owner = g_eClass Or g_aSymbols(lSymbol).Owner = ucsTypNone)
         Case Else
             If g_aSymbols(lSymbol).Owner = ucsTypNone Then
-                pvIsVisible = g_aSymbols(lSymbol).IsPublic And g_aUnits(g_aSymbols(lSymbol).Unit).IsShared
+                Select Case GetUnitView(g_aSymbols(lSymbol).Unit)
+                Case ucsVewAll, ucsVewLibrary
+                    pvIsVisible = g_aSymbols(lSymbol).IsPublic
+                Case ucsVewTypes
+                    pvIsVisible = g_aSymbols(lSymbol).IsPublic And g_aSymbols(lSymbol).EnumNode <> 0
+                End Select
             Else
                 '--- another part of the class
                 pvIsVisible = (g_aSymbols(lSymbol).Owner = g_eClass)
@@ -1058,12 +1063,21 @@ Public Sub ListEnumMembers(ByVal lEnum As Long)
     Next
 End Sub
 
-'--- the public names of a file, 0 for those that are built in
+'--- the public names of a file, 0 for those that are built in. Of a project its types and their constants
 Public Sub ListUnitNames(ByVal lUnit As Long)
     Dim lIdx            As Long
+    Dim lOther          As Long
 
     m_bListed = True
     For lIdx = 1 To g_lSymbols
+        lOther = g_aSymbols(lIdx).Unit
+        If lUnit > 0 And lOther > 0 And lOther <> lUnit And g_aSymbols(lIdx).IsPublic Then
+            If g_aUnits(lUnit).IsProject And g_aUnits(lOther).Project = g_aUnits(lUnit).Project Then
+                If g_aSymbols(lIdx).Kind = ucsSymType Or g_aSymbols(lIdx).Kind = ucsSymEnum Or g_aSymbols(lIdx).EnumNode <> 0 Then
+                    pvAddSymbol lIdx
+                End If
+            End If
+        End If
         If g_aSymbols(lIdx).Unit = lUnit And g_aSymbols(lIdx).Owner = ucsTypNone And g_aSymbols(lIdx).Kind <> ucsSymLocal And g_aSymbols(lIdx).Kind <> ucsSymUnit Then
             If g_aSymbols(lIdx).IsPublic Or lUnit = 0 Or lUnit = g_lUnit Then
                 pvAddSymbol lIdx

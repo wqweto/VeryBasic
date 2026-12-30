@@ -1,0 +1,12 @@
+args: check projects-errors.veb
+vb6: no
+exit: 1
+--- error
+projects-errors.veb(5,1): error 1055: 'projects\two.veb' is already a file of a project and cannot start another one
+projects-errors.veb(8,19): error 1013: Unknown type 'cStock'
+projects-errors.veb(9,18): error 1013: Unknown type 'cTool'
+projects-errors.veb(12,13): error 1010: 'GetTitle' is not declared
+projects-errors.veb(13,18): error 1032: There is no member 'GetTitle'
+projects-errors.veb(14,13): error 1010: 'shopcode' is not declared
+projects-errors.veb(15,19): error 1032: There is no member 'TOOL_NAME'
+projects-errors.veb(16,10): error 1032: There is no member 'Main'

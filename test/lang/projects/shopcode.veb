@@ -1,0 +1,18 @@
+Option Explicit
+
+Public Enum OrderState
+    osOpen = 1
+    osClosed = 5
+End Enum
+
+Private m_lCalls As Long
+
+'--- hides the one of the language, but only in this project
+Public Function Replace(sText As String, sFind As String, sNew As String) As String
+    m_lCalls = m_lCalls + 1
+    Replace = "shop " & Split(sText, sFind)(0) & sNew & " " & m_lCalls
+End Function
+
+Public Function Describe(sName As String) As String
+    Describe = "shop:" & sName
+End Function

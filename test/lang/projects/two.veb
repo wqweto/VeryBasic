@@ -1,0 +1,5 @@
+Option Explicit
+
+Public Function Two() As String
+    Two = "two"
+End Function

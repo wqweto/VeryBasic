@@ -1,0 +1,10 @@
+Option Explicit
+
+Public Class cStock
+    Public Count As Long
+End Class
+
+Private Function Main() As Long
+    Console.WriteLine "stock starts"
+    Main = 5
+End Function

@@ -655,6 +655,8 @@ Private Sub pvParseImport(ByVal lParent As Long)
     m_lToken = m_lToken + 1
     If pvAcceptWord("library") Then
         m_uTree.Nodes(lNode).Flags = ucsFlgLibrary
+    ElseIf pvAcceptWord("project") Then
+        m_uTree.Nodes(lNode).Flags = ucsFlgProject
     End If
     If Not pvIsToken(ucsTokLiteral) Or m_uTree.Tokens(m_lToken).DataType <> ucsTypStr Then
         pvFail ucsErrExpected, Param:="name of a file"

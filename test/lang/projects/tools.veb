@@ -1,0 +1,15 @@
+Option Explicit
+
+Public Const TOOL_NAME As String = "not seen"
+
+Public Class cItem
+    Public Function Describe() As String
+        Describe = "tools"
+    End Function
+End Class
+
+Public Class cTool
+    Public Function MakeItem() As cItem
+        Set MakeItem = New cItem
+    End Function
+End Class
