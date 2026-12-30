@@ -152,6 +152,7 @@ Private Const LNG_PART_DATA             As Long = 2
 Private Const LNG_PART_RESOURCE         As Long = 3
 Private Const LNG_PART_RELOC            As Long = 4
 '--- special sections and objects
+Private Const LNG_FIRST_SPECIAL         As Long = &HFFFE&
 Private Const LNG_SECTION_NONE          As Long = 0
 Private Const LNG_SECTION_ABSOLUTE      As Long = -1
 Private Const LNG_SECTION_IMPORT        As Long = -2
@@ -461,6 +462,9 @@ Public Function AddNativeObject(sFile As String, sStart As String, sText As Stri
         If ResolveObjectFiles(sText) Then
             m_lNativeStart = pvFindName(FindObjectFunction(sFile, sStart))
             AddNativeObject = (m_lNativeStart <> 0)
+            If Not AddNativeObject Then
+                sText = "the start of the program is missing"
+            End If
             sSymbol = FindObjectFunction(sFile, "vb_" & STR_LIBRARY_MAIN)
             If LenB(sSymbol) <> 0 Then
                 m_lLibraryMain = pvFindName(sSymbol)
@@ -694,7 +698,7 @@ Private Sub pvReadSymbols(ByVal lObject As Long, ByVal lTable As Long, ByVal lCo
                 .Value = pvGetLong(m_aObjects(lObject).Buffer, lPos + ucsCrcValue)
                 .Class = m_aObjects(lObject).Buffer.Data(lPos + ucsCrcClass)
                 lSection = pvGetWord(m_aObjects(lObject).Buffer, lPos + ucsCrcSection)
-                If lSection >= &H8000& Then
+                If lSection >= LNG_FIRST_SPECIAL Then
                     .Section = LNG_SECTION_ABSOLUTE
                 ElseIf lSection > 0 Then
                     .Section = m_aObjects(lObject).FirstSection + lSection
