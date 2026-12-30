@@ -1,0 +1,28 @@
+'--- a handler in each call, and an error in some of them
+Private Function Check(ByVal lValue As Long) As Long
+    Dim sText As String
+
+    If lValue Mod 100 = 0 Then
+        sText = "value " & lValue
+        Err.Raise vbObjectError, , sText
+    End If
+    Check = lValue And 3
+End Function
+
+Private Function TryValue(ByVal lValue As Long) As Long
+    On Error GoTo EH
+    TryValue = Check(lValue)
+    Exit Function
+EH:
+    TryValue = -1
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    For lIdx = 1 To 5000000
+        lSum = lSum + TryValue(lIdx)
+    Next
+    Console.WriteLine lSum
+End Sub

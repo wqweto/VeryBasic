@@ -1,0 +1,34 @@
+'--- arrays that get their size later, as parameters
+Private Function Multiply(aLeft() As Double, aRight() As Double, ByVal lRow As Long, ByVal lColumn As Long) As Double
+    Dim lIdx As Long
+
+    For lIdx = LBound(aLeft, 2) To UBound(aLeft, 2)
+        Multiply = Multiply + aLeft(lRow, lIdx) * aRight(lIdx, lColumn)
+    Next
+End Function
+
+Sub Main()
+    Dim aLeft() As Double
+    Dim aRight() As Double
+    Dim lRow As Long
+    Dim lColumn As Long
+    Dim lRound As Long
+    Dim dblSum As Double
+
+    ReDim aLeft(0 To 99, 0 To 99) As Double
+    ReDim aRight(0 To 99, 0 To 99) As Double
+    For lRow = 0 To 99
+        For lColumn = 0 To 99
+            aLeft(lRow, lColumn) = lRow + lColumn
+            aRight(lRow, lColumn) = lRow - lColumn
+        Next
+    Next
+    For lRound = 1 To 10
+        For lRow = 0 To 99
+            For lColumn = 0 To 99
+                dblSum = dblSum + Multiply(aLeft, aRight, lRow, lColumn)
+            Next
+        Next
+    Next
+    Console.WriteLine CLng(dblSum / 1000)
+End Sub

@@ -1,0 +1,17 @@
+'--- a loop over an array with fixed bounds
+Sub Main()
+    Dim aData(0 To 999) As Long
+    Dim lRound As Long
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    For lIdx = 0 To 999
+        aData(lIdx) = lIdx * 7
+    Next
+    For lRound = 1 To 100000
+        For lIdx = 0 To 999
+            lSum = lSum Xor (aData(lIdx) + lRound)
+        Next
+    Next
+    Console.WriteLine lSum
+End Sub
