@@ -51,7 +51,7 @@ $aTests = @(foreach ($oFile in $aFiles | Where-Object { $_.BaseName -like $Filte
     $sFile = $Matches[1]
     $sArguments = $Matches[2]
     if ($X64 -and $sText -match '(?m)^x64: no$') { continue }
-    if ($sVeb -like '*\own\veb.exe' -and $sText -match '(?m)^own: no$') { continue }
+    if (($sVeb -like '*\own\veb.exe' -or $Direct) -and $sText -match '(?m)^own: no$') { continue }
     $sExit = $(if ($sText -match '(?m)^exit: (\w+)$') { $Matches[1] } else { '0' })
     $sOptions = $(if ($sText -match '(?m)^build: (.+)$') { $Matches[1] } else { '' })
     $sVersion = $(if ($sText -match '(?m)^version: (.+)$') { $Matches[1] } else { '' })

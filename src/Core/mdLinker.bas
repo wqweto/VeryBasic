@@ -548,8 +548,10 @@ Public Sub AddFunctionLinks(cFunctions As Collection)
     If cFunctions.Count > 0 Then
         lPlace = GetPointerSize()
         lData = pvAddExtraSection(vbNullString, LNG_PART_DATA, String$(2 * cFunctions.Count * lPlace, "0"))
-        '--- as the C compiler writes the name
-        pvAddSymbol IIf(g_bX64, vbNullString, "_") & STR_LINKS, LNG_OBJECT_EXTRA, m_aSymbols(lData).Section, m_aSymbols(lData).Value, IMAGE_SYM_CLASS_EXTERNAL
+        '--- TCC writes the name without a line in front, as all compilers do for x64
+        For Each vElem In Array(STR_LINKS, "_" & STR_LINKS)
+            pvAddSymbol CStr(vElem), LNG_OBJECT_EXTRA, m_aSymbols(lData).Section, m_aSymbols(lData).Value, IMAGE_SYM_CLASS_EXTERNAL
+        Next
         For Each vElem In cFunctions
             pvAddFixup m_aSymbols(lData).Section, lIdx * lPlace, ucsFixAddress, pvFindName(CStr(vElem))
             lIdx = lIdx + 1

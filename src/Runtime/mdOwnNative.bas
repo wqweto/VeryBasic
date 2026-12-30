@@ -16,6 +16,7 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+Private Declare Function GetIdentity Lib "own" Alias "vb_identity" () As LongPtr
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
 Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
@@ -39,6 +40,13 @@ Public Sub OwnFindFunction(sLibrary As String, sName As String, ByVal bAnsi As B
     Dim hModule         As LongPtr
     Dim sText           As String
 
+#If Win64 Then
+    If sName = "VarPtr" And LCase$(sLibrary) Like "msvbvm60*" Then
+        '--- the usual way to get the address of an array variable, there is no such DLL for x64
+        lpAddress = GetIdentity()
+        Exit Sub
+    End If
+#End If
     If InStr(sLibrary, "\") = 0 Then
         sFolder = String$(LNG_MAX_PATH, 0)
         sFolder = Left$(sFolder, GetModuleFileName(GetInstanceHandle(), StrPtr(sFolder), Len(sFolder)))

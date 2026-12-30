@@ -44,6 +44,7 @@ Private Const LNG_MAX_RANGE             As Long = 256
 Private Const LNG_OWN_ARGUMENTS         As Long = 8
 Private Const LNG_OWN_STACK             As Long = &H1000000
 Private Const LNG_POOL_SIZE             As Long = 1024
+Private Const LNG_MAX_CHECKED           As Long = 40
 
 '--- program
 Private m_aInfo()                   As UcsNativeInfo
@@ -1343,6 +1344,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     Dim sFunction       As String
     Dim sPointer        As String
     Dim vElem           As Variant
+    Dim bChecked        As Boolean
 
     bAnsi = (InStr(aParts(0), "A") <> 0)
     bStatus = (InStr(aParts(0), "H") <> 0)
@@ -1432,6 +1434,12 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     If aParts(1) Like "*P?" Then
         pvAdd "CHECK(" & lPos & ", own_call_rest((vb_ptr)" & sFunction & ", " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & Abs(bAnsi) & ", b, " & pvGetResultCode(sResultKind) & ", " & IIf(lResult >= 0, sResult, "0") & "))"
     Else
+        bChecked = (sFunction = "f" And GetPointerSize() = 4 And InStr(aParts(1), "V") = 0 And Len(aParts(1)) <= LNG_MAX_CHECKED)
+        If bChecked Then
+            pvAdd "if (!g) {"
+            pvAddFirstCall uProgram, aParts, sTypes, sArguments, lPos
+            pvAdd "} else {"
+        End If
         sFunction = sFunction & "(" & Mid$(sArguments, 3) & ")"
         If bStatus Then
             m_cTemps.Add "vb_i4 y"
@@ -1447,6 +1455,9 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         End If
         If InStr(aParts(0), "M") = 0 Then
             pvAdd "vb_dll_error = f_GetLastError();"
+        End If
+        If bChecked Then
+            pvAdd "}"
         End If
         pvAdd "if (vb_refused != 0) { vb_refused = 0; FAIL(" & lPos & ", VB_ERR_THREAD) }"
     End If
@@ -1474,6 +1485,40 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
             sValue = "CLASS(" & eType & ")->interface_id"
         End If
         pvAdd "CHECK(" & lPos & ", own_take_status(P(" & pvGetLocal(0) & "), " & sValue & ", " & pvGetNameText(aParts(2)) & ", y))"
+    End If
+End Sub
+
+'--- the first call on x86, see own_call_first
+Private Sub pvAddFirstCall(uProgram As UcsProgram, aParts() As String, sTypes As String, sArguments As String, ByVal lPos As Long)
+    Dim aTypes()        As String
+    Dim aValues()       As String
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lResult         As Long
+    Dim sKind           As String
+
+    aTypes = Split(sTypes, ", ")
+    aValues = Split(sArguments, ", ")
+    lCount = UBound(aValues)
+    m_cTemps.Add "static vb_i4 g"
+    pvAdd "vb_i8 w[" & lCount + 1 + Abs(lCount < 0) & "];"
+    pvAdd "g = 1;"
+    For lIdx = 1 To lCount
+        pvAdd "w[" & lIdx - 1 & "] = 0; *(" & aTypes(lIdx) & " *)&w[" & lIdx - 1 & "] = " & aValues(lIdx) & ";"
+    Next
+    If lCount < 0 Then
+        lCount = 0
+    End If
+    lResult = uProgram.Procedures(m_lProcedure).ResultSlot
+    sKind = Right$(aParts(1), 1)
+    pvAdd "CHECK(" & lPos & ", own_call_first((vb_ptr)f, " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & lCount & ", " & pvGetResultCode(sKind) & ", w))"
+    If lResult >= 0 Then
+        sKind = "*(" & pvGetNativeType(sKind, IsResult:=True) & " *)&w[" & lCount & "];"
+        If m_aInMemory(lResult) Then
+            pvAdd pvGetValueAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & pvGetLocal(lResult) & ") = " & sKind
+        Else
+            pvAdd "l" & lResult & " = " & sKind
+        End If
     End If
 End Sub
 

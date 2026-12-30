@@ -2155,6 +2155,10 @@ static void vb_clear_array(vb_i4 t, vb_ptr variable)
     OWN_RELEASE(t, variable);
 }
 
+/* the address of a function that gives back its argument */
+static vb_ptr VB_CALL own_return(vb_ptr x) { return x; }
+static vb_ptr vb_identity(void) { return (vb_ptr)own_return; }
+
 static vb_ptr vb_instance(void)
 {
     return f_GetModuleHandleW(0);

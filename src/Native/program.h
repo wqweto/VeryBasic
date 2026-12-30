@@ -157,6 +157,7 @@ static vb_i4 own_automation_error(vb_i4 h)
     if (h == 0) return 0;
     switch ((vb_u4)h) {
     case 0x80004001u: return 445;
+    case 0x80020010u: return 49;
     case 0x80004002u: return VB_ERR_INTERFACE;
     case 0x80030002u: return 432;
     case 0x80030003u: return 76;
@@ -1843,6 +1844,29 @@ static vb_i4 own_take_status(vb_ptr o, const vb_i4 *id, vb_ptr name, vb_i4 h)
     MOVE_TEXT((vb_ptr)&vb_err.description, (vb_ptr)&text)
     vb_err.raised = 1;
     return e;
+}
+
+/* the first call of a function, where Windows sees if the convention is wrong. The arguments have 8 bytes each, and the
+   result comes after them */
+static vb_i4 own_call_first(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 n, vb_i4 result_type, vb_i8 *w)
+{
+    vb_ptr pointers[MAX_ARGUMENTS];
+    vb_u2 types[MAX_ARGUMENTS];
+    VB_ALIGN vb_i4 x[MAX_ARGUMENTS][VB_VARIANT / 4], r[VB_VARIANT / 4];
+    vb_i4 i, h;
+    for (i = 0; i < n; i++) {
+        char k = kinds[i];
+        types[i] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : 3;
+        x[i][0] = types[i];
+        *(vb_i8 *)&x[i][2] = w[i];
+        pointers[i] = (vb_ptr)x[i];
+    }
+    r[0] = 0;
+    f_SetLastError(0);
+    h = f_DispCallFunc(0, f, cdecl_call ? 1 : 4, result_type, n, (vb_ptr)types, (vb_ptr)pointers, (vb_ptr)r);
+    vb_dll_error = f_GetLastError();
+    w[n] = *(vb_i8 *)&r[2];
+    return own_automation_error(h);
 }
 
 /* a function with any number of arguments. The fixed ones are in the slots from b on, the others in an array of
