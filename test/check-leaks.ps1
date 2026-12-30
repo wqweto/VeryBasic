@@ -19,7 +19,7 @@ $aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang') -Filter "$Filter.veb"
 . $sLibrary
 if ($Native) {
     #--- their forms are still open at the end, where some controls of Windows keep memory
-    $aFiles = @($aFiles | Where-Object { $_.BaseName -notin 'control-array-object', 'listview', 'toolbar' } | Where-Object { [IO.File]::ReadAllText([IO.Path]::ChangeExtension($_.FullName, '.test')) -notmatch '(?m)^(own|native): no|^exit: [^0]|^--- error\r?\n\S' })
+    $aFiles = @($aFiles | Where-Object { $_.BaseName -notin 'control-array-object', 'listview', 'toolbar' } | Where-Object { [IO.File]::ReadAllText([IO.Path]::ChangeExtension($_.FullName, '.test')) -notmatch '(?m)^exit: [^0]|^--- error\r?\n\S' })
     $aFiles | ForEach-Object -ThrottleLimit $Parallel -Parallel {
         . $using:sLibrary
         $oResult = Invoke-Program $using:sExe "build $($_.Name) $using:sOptions -o `"$using:sFolder\$($_.BaseName).exe`"" $_.DirectoryName -Timeout 60

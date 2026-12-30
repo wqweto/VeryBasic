@@ -37,7 +37,7 @@ Private Const STR_LIBRARY_FILES         As String = "mdOwnLibrary mdRegistration
 Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 '--- attributes
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 '--- names
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"

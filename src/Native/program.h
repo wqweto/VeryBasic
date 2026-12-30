@@ -122,6 +122,7 @@ typedef struct {
 #define O_TYPE(o) I4((o) + VB_WORD + 4)
 #define O_ENDED(o) I4((o) + VB_WORD + 8)
 #define O_VIEWS(o) P((o) + (VB_WORD == 8 ? 24 : 16))
+#define O_THREAD(o) I4((o) + 20)
 #define O_ENDING 1
 #define O_BOUND 2
 #define FIELD(o, c, i) ((o) + O_HEADER + (c)->fields[(i) - 1].offset)
@@ -370,6 +371,12 @@ typedef struct vb_pool {
     struct vb_pool *next;
 } vb_pool;
 static vb_pool *vb_pools;
+/* with several apartments the objects are after the module variables */
+#ifdef VB_APARTMENT
+#define POOL(x) ((vb_ptr *)(own_get_local() + VB_LOCAL_HEAD + (vb_ptr)(x)->objects))
+#else
+#define POOL(x) (x)->objects
+#endif
 
 static void own_unbind(vb_ptr o)
 {
@@ -377,7 +384,7 @@ static void own_unbind(vb_ptr o)
     vb_i4 i;
     for (x = vb_pools; x != 0; x = x->next) {
         for (i = 0; i < x->count; i++) {
-            if (x->objects[i] == o) x->objects[i] = 0;
+            if (POOL(x)[i] == o) POOL(x)[i] = 0;
         }
     }
 }
@@ -397,14 +404,14 @@ static vb_i4 x_method_address(vb_ptr a, vb_i4 number)
     for (x = vb_pools; x != 0 && x->number != number; x = x->next) { }
     if (x == 0) return VB_ERR_MEMBER;
     for (i = 0; i < x->count; i++) {
-        if (x->objects[i] == o) {
+        if (POOL(x)[i] == o) {
             place = i;
             break;
         }
-        if (x->objects[i] == 0 && place < 0) place = i;
+        if (POOL(x)[i] == 0 && place < 0) place = i;
     }
     if (place < 0) return own_fail_text(VB_ERR_MEMORY, "Too many addresses of methods, Attribute App.MaxMethodAddresses sets their number");
-    x->objects[place] = o;
+    POOL(x)[place] = o;
     O_ENDED(o) |= O_BOUND;
     own_release_reference(o);
     P(a) = (vb_ptr)x->functions[place];
@@ -670,6 +677,9 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
     P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : (vb_ptr)vb_object_table;
     O_REFERENCES(o) = 1;
     O_TYPE(o) = t;
+#ifdef VB_LIBRARY
+    O_THREAD(o) = vb_thread;
+#endif
     for (i = 1; i <= c->field_count; i++) {
         if (own_has_memory(c->fields[i - 1].type)) P(FIELD(o, c, i)) = own_allocate(c->fields[i - 1].type);
     }
@@ -937,12 +947,83 @@ static vb_i4 own_take_exception(vb_exception *info)
     return e;
 }
 
+/* calls IDispatch.Invoke of an object from outside. As in VB6, an access violation in it that it does not handle itself is an
+   error. It can come from a procedure of the program that the object has called. For x64 this would need tables */
+static vb_i4 own_invoke(vb_ptr o, vb_i4 id, vb_i4 kind, vb_params *params, vb_ptr r, vb_exception *info)
+{
+    static const vb_i4 none[4];
+    vb_i4 bad = 0;
+    return VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, id, (vb_ptr)none, VB_LOCALE, kind, (vb_ptr)params, r, (vb_ptr)info, (vb_ptr)&bad);
+}
+
+#ifdef _WIN64
+#define own_invoke_outside own_invoke
+#else
+#if defined(_MSC_VER) && !defined(__clang__)
+unsigned long __readfsdword(unsigned long offset);
+void __writefsdword(unsigned long offset, unsigned long value);
+#pragma intrinsic(__readfsdword, __writefsdword)
+#define VB_GET_CHAIN(x) x = (vb_ptr)__readfsdword(0);
+#define VB_SET_CHAIN(x) __writefsdword(0, x);
+#else
+#define VB_GET_CHAIN(x) __asm__ volatile("movl %%fs:0, %0" : "=r"(x));
+#define VB_SET_CHAIN(x) __asm__ volatile("movl %0, %%fs:0" : : "r"((vb_ptr)(x)) : "memory");
+#endif
+
+/* Windows knows the first two parts */
+typedef struct {
+    vb_ptr next;
+    vb_ptr handler;
+    vb_handler c;
+} vb_guard;
+
+static vb_i4 VB_CDECL own_guard_call(vb_ptr record, vb_guard *g, vb_ptr context, vb_ptr dispatcher)
+{
+    /* RtlUnwind does not keep the registers */
+    vb_guard *volatile keep = g;
+    if (I4(record) != (vb_i4)0xC0000005 || I4(record + 4) & 6) return 1;
+    f_RtlUnwind((vb_ptr)g, 0, record, 0);
+    g = keep;
+    while (vb_frames != &g->c.f) {
+        vb_frame *f = vb_frames;
+        const vb_i4 *v = f->plan->values;
+        vb_frames = f->previous;
+        for (; v != 0 && v[0] >= 0; v += 2) own_release_value(v[0], (vb_ptr)f + f->plan->size + v[1]);
+    }
+    own_jump(g->c.registers);
+    return 1;
+}
+
+static vb_i4 own_invoke_outside(vb_ptr o, vb_i4 id, vb_i4 kind, vb_params *params, vb_ptr r, vb_exception *info)
+{
+    vb_guard g;
+    vb_i4 h;
+    VB_GET_CHAIN(g.next)
+    g.handler = (vb_ptr)own_guard_call;
+    VB_CATCH(g.c)
+    if (own_enter(g.c.registers)) {
+        static const char text[] = "Access violation in an object of another program";
+        vb_i4 i;
+        own_zero((vb_ptr)info, sizeof(vb_exception));
+        info->result = (vb_i4)0x80010108;
+        info->description = f_SysAllocStringByteLen(0, 2 * (sizeof(text) - 1));
+        for (i = 0; text[i] != 0; i++) VT(info->description + i * 2) = (vb_u2)text[i];
+        h = (vb_i4)0x80020009;
+    } else {
+        VB_SET_CHAIN(&g)
+        h = own_invoke(o, id, kind, params, r, info);
+    }
+    VB_SET_CHAIN(g.next)
+    VB_LEAVE(g.c)
+    return h;
+}
+#endif
+
 /* IDispatch.Invoke of an object. The last argument comes first, and the names have their numbers after the one of the
    member */
 static vb_i4 own_dispatch(vb_ptr o, vb_i4 kind, vb_ptr args, vb_i4 n, const vb_i4 *ids, vb_i4 named, vb_ptr r)
 {
-    static const vb_i4 none[4];
-    vb_i4 names[MAX_ARGUMENTS], put = -3, h, i, bad = 0;
+    vb_i4 names[MAX_ARGUMENTS], put = -3, h, i;
     vb_params params;
     vb_exception info;
     own_zero((vb_ptr)&info, sizeof(info));
@@ -963,7 +1044,7 @@ static vb_i4 own_dispatch(vb_ptr o, vb_i4 kind, vb_ptr args, vb_i4 n, const vb_i
         kind = M_METHOD | M_GET;
     }
     I4(r) = 0;
-    h = VB_METHOD(o, 6, (vb_ptr, vb_i4, vb_ptr, vb_i4, vb_i4, vb_ptr, vb_ptr, vb_ptr, vb_ptr))(o, ids[0], (vb_ptr)none, VB_LOCALE, kind, (vb_ptr)&params, r, (vb_ptr)&info, (vb_ptr)&bad);
+    h = own_is_own(o) ? own_invoke(o, ids[0], kind, &params, r, &info) : own_invoke_outside(o, ids[0], kind, &params, r, &info);
     if ((vb_u4)h == 0x80020009u) return own_take_exception(&info);
     return own_automation_error(h);
 }
@@ -1239,7 +1320,8 @@ static vb_i4 x_late(vb_ptr b, vb_i4 op, const vb_call_name *call)
 #define ID_FIELD 0x10000
 #define ID_LEVEL 0x1000000
 #define ID_EXTERNAL 0x40000000
-static vb_i4 vb_external_ids[256], vb_external_count;
+#define vb_external_ids LOCAL(external_ids)
+#define vb_external_count LOCAL(external_count)
 
 static vb_i4 VB_CALL object_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb_i4 n, vb_i4 locale, vb_i4 *r)
 {
@@ -1333,6 +1415,9 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     vb_ptr o = self, b = (vb_ptr)slots, named[MAX_ARGUMENTS], library = own_library_object(self);
     vb_i4 e, i, n = params->count, op;
     vb_call_name call;
+#ifdef VB_LIBRARY
+    if (O_THREAD(self) != f_GetCurrentThreadId()) return (vb_i4)0x8001010E;
+#endif
     flags &= 0xFFFF;
     if (id == 0 && library != 0) {
         o = own_find_owner(self, 0, 0, M_METHOD | M_GET | M_LET | M_SET);
@@ -1401,8 +1486,10 @@ typedef struct {
     vb_ptr point;
     vb_i4 cookie;
 } vb_connection;
-static vb_connection *vb_connections;
-static vb_i4 vb_connection_count, vb_connection_size, vb_serial;
+#define vb_connections (*(vb_connection **)&LOCAL(connections))
+#define vb_connection_count LOCAL(connection_count)
+#define vb_connection_size LOCAL(connection_size)
+#define vb_serial LOCAL(serial)
 
 /* what an object from outside calls for its events */
 typedef struct {
@@ -2150,7 +2237,12 @@ static vb_ptr own_view(vb_ptr o, vb_ptr id)
 static volatile vb_i4 vb_refused;
 static vb_i4 own_is_other_thread(void)
 {
+#ifdef VB_APARTMENT
+    /* each thread that has created objects has an apartment */
+    if (own_get_local() != 0) return 0;
+#else
     if (f_GetCurrentThreadId() == vb_thread) return 0;
+#endif
     vb_refused++;
     return 1;
 }
@@ -2330,6 +2422,16 @@ static vb_i4 VB_CALL shared_info(vb_ptr self, vb_i4 n, vb_i4 locale, vb_ptr *r)
     return VB_METHOD(types, 6, (vb_ptr, vb_ptr, vb_ptr))(types, (vb_ptr)CLASS(O_TYPE(self))->shared->interface_id, (vb_ptr)r);
 }
 
+/* an object is only for the thread that has created it. COM calls it there */
+#define VB_WRONG_THREAD (vb_i4)0x8001010E
+static vb_i4 own_is_wrong_thread(vb_ptr self)
+{
+    return O_THREAD(own_unview(self)) != f_GetCurrentThreadId();
+}
+
+/* runs Main for the first object of the DLL, or of the apartment. False if it has failed */
+static vb_i4 own_is_ready(void);
+
 /* class factories live as long as the DLL */
 typedef struct {
     void *const *methods;
@@ -2351,7 +2453,10 @@ static vb_i4 VB_CALL factory_create(vb_ptr self, vb_ptr outer, vb_ptr id, vb_ptr
     vb_i4 e;
     *r = 0;
     if (outer != 0) return (vb_i4)0x80040110;
-    if (own_is_other_thread()) return (vb_i4)0x8001010E;
+#ifndef VB_APARTMENT
+    if (own_is_other_thread()) return VB_WRONG_THREAD;
+#endif
+    if (!own_is_ready()) return (vb_i4)0x8000FFFF;
     VB_CATCH(c)
     if (own_enter(c.registers)) {
         VB_LEAVE(c)

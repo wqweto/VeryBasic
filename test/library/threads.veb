@@ -1,0 +1,61 @@
+' Four threads with an apartment each, then one in the multithreaded apartment. The arguments are the id of the class and the
+' threading model of the DLL. When all threads share one apartment, only the largest numbers are always the same
+#If Win64 Then
+    Private Declare Function RunThreads CDecl Lib "threads-x64.obj" Alias "run_threads" (aId As Long, aModels As Long, ByVal lCount As Long, aJobs As Long) As Long
+#Else
+    Private Declare Function RunThreads CDecl Lib "threads.obj" Alias "run_threads" (aId As Long, aModels As Long, ByVal lCount As Long, aJobs As Long) As Long
+#End If
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal sText As LongPtr, aId As Long) As Long
+'--- what threads.c needs
+Private Declare Function CoInitializeEx Lib "ole32" (ByVal lpReserved As LongPtr, ByVal lModel As Long) As Long
+Private Declare Sub CoUninitialize Lib "ole32" ()
+Private Declare Function CoCreateInstance Lib "ole32" (ByVal lpId As LongPtr, ByVal lpOuter As LongPtr, ByVal lContext As Long, ByVal lpInterface As LongPtr, ByVal lpObject As LongPtr) As Long
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function CreateEventW Lib "kernel32" (ByVal lpSecurity As LongPtr, ByVal lManual As Long, ByVal lState As Long, ByVal lpName As LongPtr) As LongPtr
+Private Declare Function CreateThread Lib "kernel32" (ByVal lpSecurity As LongPtr, ByVal lStack As LongPtr, ByVal lpStart As LongPtr, ByVal lpParameter As LongPtr, ByVal lFlags As Long, ByVal lpId As LongPtr) As LongPtr
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
+Private Declare Function SetEvent Lib "kernel32" (ByVal hEvent As LongPtr) As Long
+Private Declare Function WaitForMultipleObjects Lib "kernel32" (ByVal lCount As Long, ByVal lpHandles As LongPtr, ByVal lAll As Long, ByVal lTime As Long) As Long
+Private Declare Function DispatchMessageW Lib "user32" (ByVal lpMessage As LongPtr) As LongPtr
+Private Declare Function MsgWaitForMultipleObjects Lib "user32" (ByVal lCount As Long, ByVal lpHandles As LongPtr, ByVal lAll As Long, ByVal lTime As Long, ByVal lMask As Long) As Long
+Private Declare Function PeekMessageW Lib "user32" (ByVal lpMessage As LongPtr, ByVal hWnd As LongPtr, ByVal lFirst As Long, ByVal lLast As Long, ByVal lRemove As Long) As Long
+
+Private Function GetLargest(aJobs() As Long, ByVal lPart As Long) As Long
+    Dim lIdx As Long
+
+    For lIdx = lPart To UBound(aJobs) Step 8
+        If aJobs(lIdx) > GetLargest Then
+            GetLargest = aJobs(lIdx)
+        End If
+    Next
+End Function
+
+Private Sub Show(sTitle As String, ByVal lModel As Long, ByVal lCount As Long)
+    Dim aId(0 To 3) As Long
+    Dim aModels() As Long
+    Dim aJobs() As Long
+    Dim lIdx As Long
+
+    CLSIDFromString StrPtr(Split(Command$)(0)), aId(0)
+    ReDim aModels(0 To lCount - 1) As Long
+    ReDim aJobs(0 To 8 * lCount - 1) As Long
+    For lIdx = 0 To lCount - 1
+        aModels(lIdx) = lModel
+    Next
+    RunThreads aId(0), aModels(0), lCount, aJobs(0)
+    Console.WriteLine sTitle
+    For lIdx = 0 To 8 * lCount - 1 Step 8
+        Console.Write "  error " & Hex$(aJobs(lIdx + 2)) & ", own thread " & aJobs(lIdx + 3) & ", Main " & aJobs(lIdx + 4) & ", work " & aJobs(lIdx + 7)
+        If Split(Command$)(1) = "Apartment" Then
+            Console.Write ", count " & aJobs(lIdx + 5) & ", kept " & aJobs(lIdx + 6)
+        End If
+        Console.WriteLine
+    Next
+    Console.WriteLine "  largest count " & GetLargest(aJobs, 5) & ", kept " & GetLargest(aJobs, 6)
+End Sub
+
+Sub Main()
+    Show "four apartments", 2, 4
+    Show "again", 2, 4
+    Show "multithreaded", 0, 1
+End Sub

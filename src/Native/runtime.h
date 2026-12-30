@@ -160,6 +160,7 @@ static const vb_type *vb_types;
     X(kernel32, vb_i4, CompareStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, vb_i4, LCMapStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, void, ExitProcess, (vb_u4)) \
+    X(kernel32, void, RtlUnwind, (vb_ptr, vb_ptr, vb_ptr, vb_ptr)) \
     X(kernel32, vb_i4, MultiByteToWideChar, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, vb_i4, WideCharToMultiByte, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4, vb_ptr, vb_ptr)) \
     X(ole32, vb_i4, OleInitialize, (vb_ptr)) \
@@ -208,17 +209,98 @@ VB_IMPORTS(VB_DECLARE, VB_DECLARE_C)
 vb_ptr VB_CALL LoadLibraryA(const char *name);
 vb_ptr VB_CALL GetProcAddress(vb_ptr library, const char *name);
 
-/* the current error. The runtime has its texts */
-static struct {
-    vb_i4 number;
-    vb_ptr source;
-    vb_ptr description;
-    vb_ptr help_file;
-    vb_i4 help_context;
-    vb_i4 raised;
-    vb_i4 line;
-} vb_err;
-static vb_i4 vb_dll_error;
+/* what each thread of a DLL has for itself, when its classes can be used in several apartments. After it come the module
+   variables of the program. An EXE has it only once */
+typedef struct {
+    /* the current error. The runtime has its texts */
+    struct {
+        vb_i4 number;
+        vb_ptr source;
+        vb_ptr description;
+        vb_ptr help_file;
+        vb_i4 help_context;
+        vb_i4 raised;
+        vb_i4 line;
+    } error;
+    vb_i4 dll_error;
+    /* where the last error was, and where the program has called the library the last time */
+    vb_i4 fault;
+    vb_i4 site;
+    struct vb_frame *frames;
+    /* the end of the stack */
+    vb_ptr limit;
+    vb_i4 thread;
+    /* events */
+    void *connections;
+    vb_i4 connection_count;
+    vb_i4 connection_size;
+    vb_i4 serial;
+    /* the members of objects from outside, for IDispatch */
+    vb_i4 external_ids[256];
+    vb_i4 external_count;
+    /* 0 before Main, 1 when it has failed, 2 after it */
+    vb_i4 state;
+} vb_local;
+#define VB_LOCAL_HEAD ((sizeof(vb_local) + 15) & ~15)
+
+#ifdef VB_APARTMENT
+/* read from the block that Windows has for the thread, because TlsGetValue changes the last error */
+vb_i4 VB_CALL TlsAlloc(void);
+vb_i4 VB_CALL TlsFree(vb_i4 index);
+vb_i4 VB_CALL TlsSetValue(vb_i4 index, vb_ptr value);
+static vb_i4 vb_tls;
+#ifdef _WIN64
+#define VB_TLS_FIRST 0x1480
+#define VB_TLS_OTHER 0x1780
+#else
+#define VB_TLS_FIRST 0xE10
+#define VB_TLS_OTHER 0xF94
+#endif
+#if defined(_MSC_VER) && !defined(__clang__)
+#ifdef _WIN64
+unsigned __int64 __readgsqword(unsigned long offset);
+#pragma intrinsic(__readgsqword)
+#define VB_READ_BLOCK(offset) (vb_ptr)__readgsqword(offset)
+#else
+unsigned long __readfsdword(unsigned long offset);
+#pragma intrinsic(__readfsdword)
+#define VB_READ_BLOCK(offset) (vb_ptr)__readfsdword(offset)
+#endif
+#else
+VB_INLINE vb_ptr own_read_block(vb_ptr offset)
+{
+    vb_ptr r;
+#ifdef _WIN64
+    __asm__ volatile("movq %%gs:(%1), %0" : "=r"(r) : "r"(offset));
+#else
+    __asm__ volatile("movl %%fs:(%1), %0" : "=r"(r) : "r"(offset));
+#endif
+    return r;
+}
+#define VB_READ_BLOCK(offset) own_read_block(offset)
+#endif
+static vb_ptr own_find_local(void)
+{
+    vb_ptr other = VB_READ_BLOCK(VB_TLS_OTHER);
+    return other == 0 ? 0 : P(other + (vb_tls - 64) * VB_WORD);
+}
+VB_INLINE vb_ptr own_get_local(void)
+{
+    vb_i4 i = vb_tls;
+    return i < 64 ? VB_READ_BLOCK(VB_TLS_FIRST + i * VB_WORD) : own_find_local();
+}
+#define LOCAL(name) (((vb_local *)own_get_local())->name)
+#else
+static vb_local vb_only;
+#define LOCAL(name) (vb_only.name)
+#endif
+#define vb_err LOCAL(error)
+#define vb_dll_error LOCAL(dll_error)
+#define vb_fault LOCAL(fault)
+#define vb_site LOCAL(site)
+#define vb_frames LOCAL(frames)
+#define vb_limit LOCAL(limit)
+#define vb_thread LOCAL(thread)
 
 /* the function of a Declare. An error that is not 0 is returned with the name still unknown */
 static vb_i4 own_find(vb_ptr *f, const char *library, const char *name)
@@ -283,7 +365,6 @@ typedef struct vb_frame {
     const vb_plan *plan;
     vb_ptr position;
 } vb_frame;
-static vb_frame *vb_frames;
 
 /* target is where errors continue, 0 for nowhere. At is the statement that Resume needs, while an error is handled */
 typedef struct {
@@ -366,8 +447,6 @@ static const vb_plan own_catch_plan = {0, 0, 0, 0, 1};
 #define VB_ENTER(x, q) { x.previous = vb_frames; x.plan = &q; x.position = 0; vb_frames = &x; }
 VB_NORETURN static void own_raise(vb_i4 position, vb_i4 e);
 
-/* the end of the stack of the process */
-static vb_ptr vb_limit;
 #define VB_CHECK_STACK(n) if ((vb_uptr)&p < (vb_uptr)vb_limit) own_raise(n, VB_ERR_STACK);
 
 #define VB_FINITE(x) ((x) - (x) == 0)
@@ -1895,9 +1974,8 @@ static void own_clear_error(void)
 }
 
 /* the statements of the program, not those of the library: position, line, column and file. The positions of all
-   procedures follow each other. vb_site is where the program has called the library the last time */
+   procedures follow each other */
 static const vb_i4 *vb_places;
-static vb_i4 vb_fault, vb_site;
 
 static const vb_i4 *own_find_place(void)
 {
@@ -2817,18 +2895,25 @@ static vb_i4 VB_CALL own_crash(vb_ptr x)
 }
 #endif
 
-static vb_i4 vb_thread;
-static void own_start(void)
+/* for the current thread */
+static void own_start_thread(void)
 {
     vb_ptr info[7];
+    vb_thread = f_GetCurrentThreadId();
+    f_VirtualQuery((vb_ptr)&info, (vb_ptr)info, sizeof(info));
+    vb_limit = info[1] + 0x10000;
+}
+
+static void own_start(void)
+{
     VB_IMPORTS(VB_FIND, VB_FIND_C)
 #ifdef VB_TRACE
     ((vb_ptr (VB_CALL *)(vb_i4, vb_ptr))own_get("kernel32", "AddVectoredExceptionHandler"))(1, (vb_ptr)own_crash);
 #endif
     own_heap = f_GetProcessHeap();
-    vb_thread = f_GetCurrentThreadId();
-    f_VirtualQuery((vb_ptr)&info, (vb_ptr)info, sizeof(info));
-    vb_limit = info[1] + 0x10000;
+#ifndef VB_APARTMENT
+    own_start_thread();
+#endif
 #ifndef VB_LIBRARY
     f_OleInitialize(0);
 #endif

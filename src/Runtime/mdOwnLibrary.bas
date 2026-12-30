@@ -35,6 +35,7 @@ Public Type UcsPackage
     Title               As String
     LibraryName         As String
     LibraryId           As String
+    ThreadingModel      As String
     Classes()           As UcsSharedClassType
     ClassCount          As Long
 End Type
@@ -63,6 +64,7 @@ Private Sub pvPreparePackage()
     g_uPackage.LibraryName = pvGetText(0, 0)
     g_uPackage.LibraryId = pvGetText(0, 1)
     g_uPackage.Title = pvGetText(0, 2)
+    g_uPackage.ThreadingModel = pvGetText(0, 3)
     g_uPackage.ClassCount = CountClasses()
     ReDim g_uPackage.Classes(1 To g_uPackage.ClassCount) As UcsSharedClassType
     For lIdx = 1 To g_uPackage.ClassCount

@@ -35,6 +35,7 @@ Public Type UcsPackage
     Program             As UcsProgram
     LibraryName         As String
     LibraryId           As String
+    ThreadingModel      As String
     Classes()           As UcsSharedClassType
     ClassCount          As Long
 End Type

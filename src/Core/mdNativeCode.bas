@@ -27,6 +27,7 @@ Private Const STR_PROGRAM_HEADER        As String = "program.h"
 Private Const STR_OWN_LIBRARY           As String = "own"
 Private Const STR_MEMORY                As String = "g_uMem"
 Public Const STR_NATIVE_START           As String = "vb_start"
+Public Const STR_APARTMENT              As String = "Apartment"
 Private Const STR_REGISTER              As String = "OwnRegister"
 Private Const STR_REPORT                As String = "OwnReportFault"
 Private Const STR_GET_VALUE             As String = "OwnGetValue"
@@ -61,7 +62,9 @@ Private m_cNameLines                As Collection
 Private m_aShared()                 As UcsSharedClassType
 Private m_lShared                   As Long
 Private m_bIsLibrary                As Boolean
-Private m_aLibraryTexts(0 To 2)     As String
+Private m_bIsApartment              As Boolean
+Private m_lLocalSize                As Long
+Private m_aLibraryTexts(0 To 3)     As String
 Private m_aIsListed()               As Boolean
 '--- memory operands
 Private m_cMemory                   As Collection
@@ -159,8 +162,12 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         cLines.Add "#define VB_LEAKS"
     End If
     m_bIsLibrary = IsLibrary
+    m_bIsApartment = (IsLibrary And m_aLibraryTexts(3) = STR_APARTMENT)
     If IsLibrary Then
         cLines.Add "#define VB_LIBRARY"
+        If m_bIsApartment Then
+            cLines.Add "#define VB_APARTMENT"
+        End If
     Else
         m_lShared = 0
     End If
@@ -174,11 +181,16 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         lSize = lSize + GetGlobalSlots(uProgram.Types, uProgram.Globals(lIdx).DataType) * m_lSlotSize
     Next
     pvReadMemory uProgram, HasMemory
-    cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
-    cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
+    If m_bIsApartment Then
+        cLines.Add "#define G(n) (own_get_local() + VB_LOCAL_HEAD + n)"
+    Else
+        cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
+        cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
+    End If
+    m_lLocalSize = lSize
     For lIdx = 0 To uProgram.GlobalCount - 1
         If pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType) > 0 Then
-            cLines.Add "static VB_ALIGN vb_i4 ga" & lIdx & "[(VB_HEAD(" & pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType) & ") + " & GetTypeSize(uProgram.Types, uProgram.Globals(lIdx).DataType) & " + 3) / 4];"
+            pvAddVariable "ga" & lIdx, pvGetArrayHead(pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType)) + GetTypeSize(uProgram.Types, uProgram.Globals(lIdx).DataType), cLines
         End If
     Next
     cLines.Add vbNullString
@@ -207,6 +219,17 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     Set m_cBody = Nothing
     Set m_cTemps = Nothing
 End Function
+
+'--- memory with this name. Each apartment of a DLL has its own, after the module variables
+Private Sub pvAddVariable(sName As String, ByVal lSize As Long, cLines As Collection)
+    If m_bIsApartment Then
+        m_lLocalSize = (m_lLocalSize + 15) And Not 15
+        cLines.Add "#define " & sName & " ((vb_ptr *)G(" & m_lLocalSize & "))"
+        m_lLocalSize = m_lLocalSize + lSize
+    Else
+        cLines.Add "static VB_ALIGN vb_ptr " & sName & "[" & (lSize + GetPointerSize() - 1) \ GetPointerSize() & "];"
+    End If
+End Sub
 
 Private Sub pvReadProcedures(uProgram As UcsProgram)
     Dim lIdx            As Long
@@ -3470,6 +3493,7 @@ Public Sub ShareNativeClasses(uPackage As UcsPackage)
     m_aLibraryTexts(0) = uPackage.LibraryName
     m_aLibraryTexts(1) = uPackage.LibraryId
     m_aLibraryTexts(2) = uPackage.Title
+    m_aLibraryTexts(3) = uPackage.ThreadingModel
 End Sub
 
 '--- when there is a library they are in it, and the program can have others with the same names
@@ -3514,6 +3538,7 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
     Dim sResult         As String
     Dim sParams         As String
     Dim sArguments      As String
+    Dim lPlace          As Long
     Dim cNames          As Collection
 
     If LenB(pvListProcedure(uProgram, lProcedure, cLines)) < 4 Then
@@ -3526,7 +3551,8 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
             sParams = sParams & ", " & pvGetOutsideType(eType) & " l" & lIdx
             sArguments = sArguments & ", l" & lIdx
         Next
-        cLines.Add "static vb_ptr u" & lProcedure & "o[" & m_lPoolSize & "];"
+        pvAddVariable "u" & lProcedure & "o", m_lPoolSize * GetPointerSize(), cLines
+        lPlace = m_lLocalSize - m_lPoolSize * GetPointerSize()
         cLines.Add "static " & sResult & " z" & lProcedure & "(vb_i4 i" & sParams & ")"
         cLines.Add "{"
         cLines.Add "    vb_ptr self = u" & lProcedure & "o[i];"
@@ -3540,7 +3566,7 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
     End With
     cLines.Add "static void *const z" & lProcedure & "f[] = { " & ConcatCollection(cNames, ", ") & " };"
     m_lPools = m_lPools + 1
-    cLines.Add "static vb_pool u" & lProcedure & " = { u" & lProcedure & "o, z" & lProcedure & "f, " & m_lPoolSize & ", " & lProcedure & ", " & IIf(m_lPools > 1, "&u" & m_lLastPool, "0") & " };"
+    cLines.Add "static vb_pool u" & lProcedure & " = { " & IIf(m_bIsApartment, "(vb_ptr *)" & lPlace, "u" & lProcedure & "o") & ", z" & lProcedure & "f, " & m_lPoolSize & ", " & lProcedure & ", " & IIf(m_lPools > 1, "&u" & m_lLastPool, "0") & " };"
     m_lLastPool = lProcedure
 End Sub
 
@@ -3665,38 +3691,63 @@ End Sub
 Private Sub pvGenerateLibraryStart(uProgram As UcsProgram, cLines As Collection)
     Dim vElem           As Variant
 
+    '--- the tables are the same for all threads, so it does not matter if two of them write these addresses at once
     cLines.Add "static void own_open_library(void)"
     cLines.Add "{"
-    cLines.Add "    static vb_i4 done;"
-    cLines.Add "    if (done) return;"
-    cLines.Add "    done = 1;"
-    pvPrepareStart uProgram, cLines
-    pvAddFixedArrays uProgram, cLines
+    If m_bIsApartment Then
+        cLines.Add "    vb_ptr memory;"
+        cLines.Add "    if (own_get_local() != 0) return;"
+    Else
+        cLines.Add "    static vb_i4 done;"
+        cLines.Add "    if (done) return;"
+        cLines.Add "    done = 1;"
+    End If
     cLines.Add "    vb_library_texts = vb_library_text_list;"
     cLines.Add "    vb_library_classes = vb_library_class_list;"
     cLines.Add "    vb_library_count = " & m_lShared & ";"
+    pvPrepareStart uProgram, cLines
+    If m_bIsApartment Then
+        cLines.Add "    memory = NEW(VB_LOCAL_HEAD + " & m_lLocalSize + 16 & ");"
+        cLines.Add "    TlsSetValue(vb_tls, memory);"
+        cLines.Add "    own_start_thread();"
+    End If
+    pvAddFixedArrays uProgram, cLines
+    cLines.Add "}"
+    cLines.Add "static vb_i4 own_is_ready(void)"
+    cLines.Add "{"
+    cLines.Add "    vb_handler c;"
+    cLines.Add "    own_open_library();"
+    cLines.Add "    if (LOCAL(state) != 0) return LOCAL(state) == 2;"
+    cLines.Add "    LOCAL(state) = 1;"
+    cLines.Add "    VB_CATCH(c)"
+    cLines.Add "    if (own_enter(c.registers)) {"
+    cLines.Add "        VB_LEAVE(c)"
+    cLines.Add "        own_show_error(c.error);"
+    cLines.Add "        return 0;"
+    cLines.Add "    }"
+    cLines.Add "    p" & uProgram.StartProcedure & "();"
+    cLines.Add "    VB_LEAVE(c)"
+    cLines.Add "    LOCAL(state) = 2;"
+    cLines.Add "    return 1;"
     cLines.Add "}"
     cLines.Add "vb_i4 VB_ENTRY " & STR_NATIVE_START & "(vb_ptr c, vb_ptr i, vb_ptr r)"
     cLines.Add "{"
-    cLines.Add "    static vb_i4 state;"
     cLines.Add "    P(r) = 0;"
-    cLines.Add "    if (state == 0) {"
-    cLines.Add "        vb_handler c;"
-    cLines.Add "        own_open_library();"
-    cLines.Add "        state = 1;"
-    cLines.Add "        VB_CATCH(c)"
-    cLines.Add "        if (own_enter(c.registers)) {"
-    cLines.Add "            VB_LEAVE(c)"
-    cLines.Add "            own_show_error(c.error);"
-    cLines.Add "        } else {"
-    cLines.Add "            p" & uProgram.StartProcedure & "();"
-    cLines.Add "            VB_LEAVE(c)"
-    cLines.Add "            state = 2;"
-    cLines.Add "        }"
-    cLines.Add "    }"
-    cLines.Add "    if (state == 1) return (vb_i4)0x8000FFFF;"
-    cLines.Add "    return own_get_factory(c, i, (vb_ptr *)r);"
+    cLines.Add "    return own_is_ready() ? own_get_factory(c, i, (vb_ptr *)r) : (vb_i4)0x8000FFFF;"
     cLines.Add "}"
+    If m_bIsApartment Then
+        '--- as in VB6, objects in module variables are not released with their thread
+        cLines.Add "vb_i4 VB_ENTRY vb_DllMain(vb_ptr module, vb_i4 reason, vb_ptr reserved)"
+        cLines.Add "{"
+        cLines.Add "    if (reason == 1) return (vb_tls = TlsAlloc()) >= 0;"
+        cLines.Add "    if (reason == 3 && own_get_local() != 0) {"
+        cLines.Add "        FREE(own_get_local());"
+        cLines.Add "        TlsSetValue(vb_tls, 0);"
+        cLines.Add "    }"
+        cLines.Add "    if (reason == 0 && reserved == 0) TlsFree(vb_tls);"
+        cLines.Add "    return 1;"
+        cLines.Add "}"
+    End If
     For Each vElem In Array("DllRegisterServer(void)|1, 0, 0", "DllUnregisterServer(void)|2, 0, 0", "DllInstall(vb_i4 install, vb_ptr text)|3, install, text")
         cLines.Add "vb_i4 VB_ENTRY vb_" & Split(vElem, "|")(0)
         cLines.Add "{"
@@ -3774,7 +3825,7 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     pvAddInterfaces uProgram, cBody
     If m_bIsLibrary Then
         cShared.Add "0"
-        cBody.Add "static const vb_ptr vb_library_text_list[] = { " & pvGetNameText(m_aLibraryTexts(0)) & ", " & pvGetNameText(m_aLibraryTexts(1)) & ", " & pvGetNameText(m_aLibraryTexts(2)) & " };"
+        cBody.Add "static const vb_ptr vb_library_text_list[] = { " & pvGetNameText(m_aLibraryTexts(0)) & ", " & pvGetNameText(m_aLibraryTexts(1)) & ", " & pvGetNameText(m_aLibraryTexts(2)) & ", " & pvGetNameText(m_aLibraryTexts(3)) & " };"
         cBody.Add "static const vb_shared *const vb_library_class_list[] = { " & ConcatCollection(cShared, ", ") & " };"
     End If
     For lIdx = 1 To uProgram.ProcedureCount
@@ -3826,22 +3877,22 @@ Private Sub pvAddOutsideField(uProgram As UcsProgram, sName As String, ByVal eCl
     sPlace = "self + O_HEADER + " & uProgram.Types(eClass).Fields(lField).Offset
     If eKind = ucsMbrGet Then
         If pvIsNumber(eSlot) Then
-            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { if (r == 0) return (vb_i4)0x80004003; " & pvGetAccess(eSlot) & "(r) = " & pvGetAccess(eSlot) & "(" & sPlace & "); return 0; }"
+            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { if (own_is_wrong_thread(self)) return VB_WRONG_THREAD; if (r == 0) return (vb_i4)0x80004003; " & pvGetAccess(eSlot) & "(r) = " & pvGetAccess(eSlot) & "(" & sPlace & "); return 0; }"
         Else
-            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { return own_get_field(self, " & lField & ", r); }"
+            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { if (own_is_wrong_thread(self)) return VB_WRONG_THREAD; return own_get_field(self, " & lField & ", r); }"
         End If
         Exit Sub
     End If
     If pvIsNumber(eSlot) Then
-        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, " & pvGetOutsideType(eSlot) & " l1) { " & pvGetAccess(eSlot) & "(" & sPlace & ") = l1; return 0; }"
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, " & pvGetOutsideType(eSlot) & " l1) { if (own_is_wrong_thread(self)) return VB_WRONG_THREAD; " & pvGetAccess(eSlot) & "(" & sPlace & ") = l1; return 0; }"
     ElseIf eSlot = ucsTypVar Then
-        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_variant l1) { return own_put_field(self, " & lField & ", " & eKind & ", 12, (vb_ptr)&l1); }"
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_variant l1) { if (own_is_wrong_thread(self)) return VB_WRONG_THREAD; return own_put_field(self, " & lField & ", " & eKind & ", 12, (vb_ptr)&l1); }"
     Else
         sKind = "own_kind(" & eType & ")"
         If eSlot = ucsTypArr Then
             sKind = "0x2000 | own_kind(" & uProgram.Types(eType).ElementType & ")"
         End If
-        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr l1) { return own_put_field(self, " & lField & ", " & eKind & ", " & sKind & ", l1); }"
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr l1) { if (own_is_wrong_thread(self)) return VB_WRONG_THREAD; return own_put_field(self, " & lField & ", " & eKind & ", " & sKind & ", l1); }"
     End If
 End Sub
 
@@ -3923,6 +3974,9 @@ Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lP
         End If
         cLines.Add "static " & sResult & " VB_CALL " & sName & "(vb_ptr self" & sParams & ")"
         cLines.Add "{"
+        If m_bIsLibrary And sResult = "vb_i4" And bStatus Then
+            cLines.Add "    if (own_is_wrong_thread(self)) return VB_WRONG_THREAD;"
+        End If
         For lIdx = 1 To .ParamCount - 1
             If IsShared And pvIsClass(uProgram, .Locals(lIdx).DataType) Then
                 If .Locals(lIdx).IsByRef Then

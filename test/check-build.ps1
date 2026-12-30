@@ -4,7 +4,7 @@
 #   build: options for veb build
 #   timeout: seconds, for a program that stays open. Its exit code is timeout, and --- error has the text of its windows
 #   version: what Windows shows as file version, product version and description
-# With -Compiler, a name or a path for veb build --cc, the programs become machine code. native: no is for the other tests
+# With -Compiler, a name or a path for veb build --cc, the programs become machine code.
 # With -X64 they are programs for x64, with the stubs of build\make-runtime.ps1. x64: no is for the other tests
 # With -Exe bin\veb-x64.exe -X64 -Compiler tcc it checks that veb-x64.exe leaves the native code to veb.exe
 # With -Extra only the .built files
@@ -48,8 +48,6 @@ $aTests = @(foreach ($oFile in $aFiles | Where-Object { $_.BaseName -like $Filte
     $sFile = $Matches[1]
     $sArguments = $Matches[2]
     if ($X64 -and $sText -match '(?m)^x64: no$') { continue }
-    if ($sVeb -like '*\own\veb.exe' -and $sText -match '(?m)^own: no$') { continue }
-    if ($Compiler -and $sText -match '(?m)^native: no$') { continue }
     $sExit = $(if ($sText -match '(?m)^exit: (\w+)$') { $Matches[1] } else { '0' })
     $sOptions = $(if ($sText -match '(?m)^build: (.+)$') { $Matches[1] } else { '' })
     $sVersion = $(if ($sText -match '(?m)^version: (.+)$') { $Matches[1] } else { '' })

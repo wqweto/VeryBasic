@@ -113,6 +113,9 @@ Private Function pvAddKeys(ByVal hRoot As LongPtr) As Boolean
                 sPath = "CLSID\" & .ClassId
                 pvSetKey sPath, vbNullString, sProgram
                 pvSetKey sPath & "\InprocServer32", vbNullString, g_sProgramFile
+                If LenB(g_uPackage.ThreadingModel) <> 0 Then
+                    pvSetKey sPath & "\InprocServer32", "ThreadingModel", g_uPackage.ThreadingModel
+                End If
                 pvSetKey sPath & "\ProgID", vbNullString, sProgram
                 pvSetKey sPath & "\Programmable", vbNullString, vbNullString
                 pvSetKey sPath & "\TypeLib", vbNullString, g_uPackage.LibraryId

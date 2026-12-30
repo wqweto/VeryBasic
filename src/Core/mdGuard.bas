@@ -5,8 +5,8 @@ Attribute VB_Name = "mdGuard"
 '
 ' Calls of objects from other programs that survive an access violation in
 ' them. VB6 catches it around each late-bound call and makes an error of it,
-' so the call is made inside of such a call. The runtime of this language
-' cannot do that yet
+' as native code does, so the call is made inside of such a call. For x64
+' native code cannot do that yet
 '
 '=========================================================================
 Option Explicit
@@ -25,7 +25,7 @@ Private Const RPC_E_DISCONNECTED            As Long = &H80010108
 '=========================================================================
 
 Private m_bFault                    As Boolean
-#If VeryBasic = 0 Then
+#If Win64 = 0 Then
 '--- guard object
 Private m_aTable(0 To IDX_INVOKE)   As LongPtr
 Private m_aGuard(0 To 0)            As LongPtr
@@ -47,7 +47,7 @@ End Type
 ' Functions
 '=========================================================================
 
-#If VeryBasic Then
+#If Win64 Then
 Public Function InvokeGuarded(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lKinds As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
     InvokeGuarded = InvokeDispatch(lpObject, lMember, lKinds, lpParams, lpResult, lpInfo)
 End Function

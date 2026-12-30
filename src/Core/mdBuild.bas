@@ -77,6 +77,8 @@ Private Const STR_COMPILED              As String = "Compiled with %1"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
 Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
+Private Const STR_SINGLE                As String = "Single"
+Private Const STR_ERR_THREADING         As String = "error: ThreadingModel is '%1' but has to be Apartment or Single"
 Private Const STR_ERR_ADDRESSES         As String = "error: MaxMethodAddresses is '%1' but has to be from 1 to %2"
 
 '=========================================================================
@@ -162,6 +164,10 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
+    If Not pvReadThreading(uPackage, oCompiler.frGetSetting("ThreadingModel"), uOptions.IsLibrary And uOptions.IsNative And Not uOptions.HasMemory) Then
+        sText = Replace(STR_ERR_THREADING, "%1", oCompiler.frGetSetting("ThreadingModel"))
+        Exit Function
+    End If
     lMethods = pvCountMethods(uPackage.Program)
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
@@ -212,6 +218,14 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     BuildProgram = True
 End Function
 
+'--- the VM runs on one thread, so a DLL with bytecode has to be Single
+Private Function pvReadThreading(uPackage As UcsPackage, sModel As String, ByVal bNative As Boolean) As Boolean
+    pvReadThreading = (LenB(sModel) = 0 Or LCase$(sModel) = LCase$(STR_SINGLE) Or LCase$(sModel) = LCase$(STR_APARTMENT))
+    If bNative And LCase$(sModel) <> LCase$(STR_SINGLE) Then
+        uPackage.ThreadingModel = STR_APARTMENT
+    End If
+End Function
+
 '--- what has compiled this program, for veb version
 Public Function GetCompilerName() As String
     Dim hResource       As LongPtr
@@ -251,6 +265,9 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     End If
     AddKnownFunction "kernel32", "GetProcAddress"
     AddKnownFunction "kernel32", "LoadLibraryA"
+    AddKnownFunction "kernel32", "TlsAlloc"
+    AddKnownFunction "kernel32", "TlsFree"
+    AddKnownFunction "kernel32", "TlsSetValue"
     AddFunctionLinks cFunctions
     If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
         uOptions.Compiler = pvAddCompilerName(sObject)

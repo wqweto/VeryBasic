@@ -1,0 +1,58 @@
+' A DLL for several threads. Each apartment has module variables of its own, unless the DLL is Single
+Attribute App.Type = "DLL"
+
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
+
+Private m_lMains As Long
+Private m_lCount As Long
+Private m_aValues(0 To 9) As Long
+Private m_oKept As cValue
+
+Private Sub Main()
+    m_lMains = m_lMains + 1
+End Sub
+
+Private Class cValue
+    Public Text As String
+End Class
+
+Class cCounter
+    Attribute VB_Exposed = True
+
+    Public Function Add(ByVal lValue As Long) As Long
+        m_lCount = m_lCount + lValue
+        Add = m_lCount
+    End Function
+
+    Public Function GetThread() As Long
+        GetThread = GetCurrentThreadId()
+    End Function
+
+    Public Function GetMains() As Long
+        GetMains = m_lMains
+    End Function
+
+    '--- an object stays in a module variable when the thread ends
+    Public Function Keep(ByVal lValue As Long) As Long
+        Set m_oKept = New cValue
+        m_oKept.Text = "kept " & lValue
+        m_aValues(lValue Mod 10) = m_aValues(lValue Mod 10) + 1
+        Keep = m_aValues(lValue Mod 10)
+    End Function
+
+    '--- errors and texts, which use the variables of the runtime
+    Public Function Work(ByVal lRounds As Long) As Long
+        Dim lIdx As Long
+        Dim sText As String
+
+        On Error Resume Next
+        For lIdx = 1 To lRounds
+            sText = "round " & lIdx
+            Err.Raise 1000 + lIdx Mod 7, , sText
+            If Err.Number = 1000 + lIdx Mod 7 And Err.Description = sText Then
+                Work = Work + 1
+            End If
+            Err.Clear
+        Next
+    End Function
+End Class

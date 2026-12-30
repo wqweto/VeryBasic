@@ -9,7 +9,6 @@
 #   self: no, if -Self has to skip it
 #   leaks: no, if check-leaks.ps1 has to skip it
 #   native: no, if check-self.ps1 has to skip it
-#   own: no, if check-build.ps1 has to skip it with the stubs that do not use msvbvm60.dll
 #   --- output
 #   expected standard output
 #   --- error

@@ -4,7 +4,7 @@ A language based on the VB6 core, with its own compiler, interpreter and debugge
 
 The debugger comes first. While a program is paused you can change any line, add, delete or change functions, UDTs and classes, and carry on from the same place. An edit never ends the session, and a crash in the program never takes down the debugger.
 
-**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code works without installing a C compiler, and is mostly faster than VB6 P-code. What comes next is in [PLAN.md](PLAN.md).
+**Status:** the language, the debugger and the command line tools work. The IDE edits, debugs and builds programs. Native code works without installing a C compiler, and is mostly faster than that of VB6 with an optimizing one. What comes next is in [PLAN.md](PLAN.md).
 
 ## Example
 
@@ -53,7 +53,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code. `--cc vs`, or `gcc`, `clang`, `pelles` or a path, uses a C compiler that is installed, which makes faster programs. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -136,11 +136,12 @@ What is missing:
 
 ## Limits
 
-- Programs of 32 bits need the VB6 runtime, which is part of Windows. Those of 64 bits, made with `--x64`, do not.
+- Programs of 32 bits with bytecode need the VB6 runtime, which is part of Windows. Native programs and those of 64 bits, made with `--x64`, do not.
+- The objects of a DLL with bytecode are all on the first thread. In a native DLL each thread has its own objects and module variables, as in VB6, unless it has `Attribute App.ThreadingModel = "Single"`.
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports.
-- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all but one are at least as fast, with an optimizing C compiler all of them, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 

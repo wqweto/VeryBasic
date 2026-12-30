@@ -195,7 +195,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         uProject.Conditions = pvGetConditions(sText)
     Case "linkswitches"
         uProject.IsConsole = InStr(1, sText, "/SUBSYSTEM:CONSOLE", vbTextCompare) <> 0
-    Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname"
+    Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname", "threadingmodel"
         uProject.Settings.Add Array(LCase$(sName), Replace(sText, """""", """"))
     End Select
 End Sub
@@ -303,6 +303,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "ResFile", uProject.ResourceFile
     If uProject.IsLibrary Then
         pvAddAttribute sText, "Type", "DLL"
+        If pvGetSetting(uProject, "threadingmodel") = "0" Then
+            pvAddAttribute sText, "ThreadingModel", "Single"
+        End If
     ElseIf Not uProject.IsConsole Then
         sText = sText & "Attribute App.Windowed = True" & vbCrLf
     End If

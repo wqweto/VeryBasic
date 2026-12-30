@@ -141,6 +141,7 @@ Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_HASH_FACTOR           As Long = 31
 Private Const LNG_SLASH                 As Long = 47
 Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
+Private Const STR_LIBRARY_MAIN          As String = "DllMain"
 Private Const STR_LIBRARY_FUNCTIONS     As String = "DllCanUnloadNow DllInstall DllRegisterServer DllUnregisterServer"
 Private Const STR_LINKS                 As String = "vb_links"
 '--- parts of the DLL
@@ -197,6 +198,7 @@ Private m_lStubEnd                  As Long
 Private m_lStart                    As Long
 Private m_lHeadSection              As Long
 Private m_lNativeStart              As Long
+Private m_lLibraryMain              As Long
 
 Private Enum UcsProgramHeaderEnum
     ucsPehSections = 6
@@ -343,6 +345,7 @@ Public Sub InitLinker()
     m_lResolved = 0
     m_lRead = 0
     m_lNativeStart = 0
+    m_lLibraryMain = 0
 End Sub
 
 Public Function HasObjectFiles() As Boolean
@@ -458,6 +461,10 @@ Public Function AddNativeObject(sFile As String, sStart As String, sText As Stri
         If ResolveObjectFiles(sText) Then
             m_lNativeStart = pvFindName(FindObjectFunction(sFile, sStart))
             AddNativeObject = (m_lNativeStart <> 0)
+            sSymbol = FindObjectFunction(sFile, "vb_" & STR_LIBRARY_MAIN)
+            If LenB(sSymbol) <> 0 Then
+                m_lLibraryMain = pvFindName(sSymbol)
+            End If
             For Each vElem In Split(STR_LIBRARY_FUNCTIONS, " ")
                 sSymbol = FindObjectFunction(sFile, "vb_" & vElem)
                 If LenB(sSymbol) <> 0 Then
@@ -1727,6 +1734,8 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     bProgram = (m_bNative And LenB(m_sLibrary) = 0)
     If bProgram Then
         lEntry = pvGetSymbolAddress(m_lNativeStart)
+    ElseIf m_lLibraryMain <> 0 Then
+        lEntry = pvGetSymbolAddress(m_lLibraryMain)
     End If
     '--- the header for DOS
     pvAddWord uImage, IMAGE_DOS_SIGNATURE
