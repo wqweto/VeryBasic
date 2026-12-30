@@ -59,7 +59,7 @@ veb build
 | `veb check [file]` | Reports errors and warnings without running |
 | `veb fmt [files]` | Fixes indentation, spaces and the case of names as VB6 does |
 | `veb new <name>` | Creates a folder with a new program |
-| `veb import <project> [folder]` | Makes `.veb` files from a VB6 project or a group of projects, `.vbp` or `.vbg`, also from its forms and user controls, and lists what has to be changed by hand |
+| `veb import <project> [folder]` | Makes `.veb` files from a VB6 project or a group of projects, `.vbp` or `.vbg`, also from its forms, user controls and reports of ActiveReports, and lists what has to be changed by hand |
 | `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
@@ -118,6 +118,7 @@ What is new:
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
 - `cdecl` callbacks, and callbacks to a method of an object, `AddressOf Me.WndProc`
+- 4 GB of memory for a program of 32 bits, `Attribute App.LargeAddressAware = True`
 - `AddressOf` in any expression, `uClass.lpfnWndProc = AddressOf WndProc`, without a function that only returns its argument
 - a UDT read as another type, `ShowFirst ByVal VarPtr(uSecond)`, without `CopyMemory`
 - `Return lSize` in a function, which gives the result and leaves it, as in C. `GetSize = lSize` works too
