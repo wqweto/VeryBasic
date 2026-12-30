@@ -1,4 +1,4 @@
-# Compiles the stubs again without msvbvm60.dll: converts their source and the runtime to .veb files in bin\stub-source and
+# Compiles the stubs again as native code without msvbvm60.dll: converts their source to .veb files in bin\stub-source and
 # builds stub-x86.exe and stub-x86.dll in bin\own\Runtime with bin\veb.exe. The copy of the compiler in bin\own then builds with these
 # stubs. The same source gives stub-x64.exe and stub-x64.dll in bin\Runtime, for programs of 64 bits
 # -Compiler is an optimizing C compiler. When it is not installed the one that comes with veb is used
@@ -10,13 +10,12 @@ $sRoot = Split-Path $PSScriptRoot
 $sOwn = Join-Path $sRoot 'bin\own'
 New-Item -ItemType Directory -Force "$sOwn\Runtime", "$sRoot\bin\Runtime" | Out-Null
 
-#--- the class that only VB6 needs and the one that calls compiled code are left out
+#--- the class that only VB6 needs is left out
 function Convert-Source([string]$Project, [string]$Start, [string]$Constants, [string]$Folder) {
     New-Item -ItemType Directory -Force $Folder | Out-Null
     Get-ChildItem $Folder -Filter *.veb | Remove-Item
     $sProject = Join-Path $sRoot $Project
-    $aFiles = @(Select-String -Path $sProject -Pattern '^(?:Module|Class)=(?!cCompiled;|cStub;)\w+; (.+)$' | ForEach-Object { Join-Path (Split-Path $sProject) $_.Matches[0].Groups[1].Value })
-    $aFiles += @(Get-ChildItem (Join-Path $sRoot 'src\Runtime') -Filter *.bas | ForEach-Object { $_.FullName })
+    $aFiles = @(Select-String -Path $sProject -Pattern '^(?:Module|Class)=(?!cStub;)\w+; (.+)$' | ForEach-Object { Join-Path (Split-Path $sProject) $_.Matches[0].Groups[1].Value })
     $aNames = @()
     foreach ($sFile in $aFiles) {
         $sText = [IO.File]::ReadAllText($sFile)
@@ -36,8 +35,8 @@ function Convert-Source([string]$Project, [string]$Start, [string]$Constants, [s
 }
 
 $sFolder = Join-Path $sRoot 'bin\stub-source'
-Convert-Source 'src\Stub\stub.vbp' 'mdStub' "#Const STUB = 1`r`n#Const OWN = 1`r`n" "$sFolder\program"
-Convert-Source 'src\Stub\library.vbp' 'mdStubLibrary' "#Const STUB = 1`r`n#Const STUB_DLL = 1`r`n#Const OWN = 1`r`n" "$sFolder\library"
+Convert-Source 'src\Stub\stub.vbp' 'mdStub' "#Const STUB = 1`r`n" "$sFolder\program"
+Convert-Source 'src\Stub\library.vbp' 'mdStubLibrary' "#Const STUB = 1`r`n#Const STUB_DLL = 1`r`n" "$sFolder\library"
 if ($NoCompile) { exit 0 }
 $aCommands = foreach ($sPlatform in 'x86', 'x64') {
     $sTarget = $(if ($sPlatform -eq 'x64') { "$sRoot\bin\Runtime\stub-x64" } else { "$sOwn\Runtime\stub-x86" })
@@ -48,10 +47,10 @@ $aCommands = foreach ($sPlatform in 'x86', 'x64') {
 $aErrors = @($aCommands | ForEach-Object -ThrottleLimit 4 -Parallel {
     . (Join-Path $using:PSScriptRoot 'run-program.ps1')
     $sVeb = Join-Path $using:sRoot 'bin\veb.exe'
-    $oResult = Invoke-Program $sVeb "$_ --runtime --cc `"$using:Compiler`"" $using:sRoot -Timeout 280
+    $oResult = Invoke-Program $sVeb "$_ --memory --windowed --cc `"$using:Compiler`"" $using:sRoot -Timeout 280
     if ($oResult.Error -like '*cannot find the C compiler*') {
         Write-Host "  $using:Compiler is not installed"
-        $oResult = Invoke-Program $sVeb "$_ --runtime --cc tcc" $using:sRoot -Timeout 280
+        $oResult = Invoke-Program $sVeb "$_ --memory --windowed --cc tcc" $using:sRoot -Timeout 280
     }
     if ($oResult.Exit -ne '0') { "$_`n$($oResult.Error)" }
 })

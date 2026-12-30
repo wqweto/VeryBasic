@@ -48,9 +48,6 @@ Private Const MEM_RESERVE                   As Long = &H2000
 Private Const MEM_RELEASE                   As Long = &H8000&
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
-#If OWN Then
-Private Declare Function CallFunction Lib "own" Alias "vb_call" (ByVal lpFunction As LongPtr, ByVal lParam As LongPtr) As Long
-#End If
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, ByVal pvargResult As LongPtr) As Long
 Private Declare Function FlushInstructionCache Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal dwSize As LongPtr) As Long
 Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
@@ -101,10 +98,9 @@ Public Const LNG_NATIVE_CODE            As Long = 3
 Public Const LNG_NATIVE_FUNCTIONS       As Long = 4
 Public Const LNG_NATIVE_CALLBACKS       As Long = 5
 Public Const LNG_NATIVE_STARTED         As Long = 6
-Public Const LNG_NATIVE_START           As Long = 7
-Public Const LNG_NATIVE_HANDLERS        As Long = 8
-Public Const LNG_NATIVE_BINDINGS        As Long = 12
-Public Const LNG_NATIVE_HEADER          As Long = 13
+Public Const LNG_NATIVE_HANDLERS        As Long = 7
+Public Const LNG_NATIVE_BINDINGS        As Long = 11
+Public Const LNG_NATIVE_HEADER          As Long = 12
 
 '--- functions
 Private m_aNatives()                As UcsNativeType
@@ -128,9 +124,6 @@ Private m_cBoundObjects             As Collection
 Private m_cPages                    As Collection
 Private m_lpEntry                   As LongPtr
 Private m_lNative                   As LongPtr
-#If STUB And OWN = 0 Then
-Private m_pCompiled                 As cCompiled
-#End If
 
 '--- Kinds has a letter for each parameter and the last one for the result, see GetNativeKind
 Private Type UcsNativeType
@@ -992,60 +985,6 @@ Private Sub pvInitHeader()
 End Sub
 
 #If STUB Then
-'--- compiled code calls the function by its address after the first time
-Public Function GetNativeAddress(ByVal lCall As Long) As LongPtr
-    GetNativeAddress = m_aNatives(lCall).Address
-End Function
-
-Public Function GetRefusedVariable() As LongPtr
-    GetRefusedVariable = (m_lNative + LNG_NATIVE_REFUSED * LNG_PLACE) * 4
-End Function
-
-'--- the function that a program made with --native has, 0 when there is none
-Public Function GetCompiledStart() As LongPtr
-    If m_lNative <> 0 Then
-        GetCompiledStart = g_uMem.Pointers(m_lNative + LNG_NATIVE_START * LNG_PLACE)
-    End If
-End Function
-
-#If OWN Then
-Public Sub SetCompiledObject(ByVal lpObject As LongPtr)
-    '--- only a stub that is made with VB6 needs it
-End Sub
-
-Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As LongPtr) As Long
-    CallCompiled = CallFunction(lpFunction, lParam)
-End Function
-#Else
-'--- the object is in the code of the program, so it does not count its references
-Public Sub SetCompiledObject(ByVal lpObject As LongPtr)
-    Dim pCompiled       As cCompiled
-
-    Call CopyMemory(VarPtr(pCompiled), VarPtr(lpObject), LenB(lpObject))
-    Set m_pCompiled = pCompiled
-End Sub
-
-'--- a function with one parameter, that returns an error number
-Public Function CallCompiled(ByVal lpFunction As LongPtr, ByVal lParam As LongPtr) As Long
-    CallCompiled = m_pCompiled.CallProcedure(lpFunction, lParam)
-End Function
-#End If
-
-'--- the same before there is an object
-Public Function StartCompiled(ByVal lpFunction As LongPtr, ByVal lParam As LongPtr) As Long
-    Dim aValue(0 To 3)  As LongPtr
-    Dim nKind           As Integer
-    Dim lpValue         As LongPtr
-    Dim aResult(0 To 3) As LongPtr
-
-    aValue(LNG_VALUE_DATA) = lParam
-    nKind = VT_ARGUMENT
-    lpValue = VarPtr(aValue(0))
-    If DispCallFunc(0, lpFunction, CC_STDCALL, VT_I4, 1, VarPtr(nKind), VarPtr(lpValue), VarPtr(aResult(0))) = 0 Then
-        StartCompiled = pvGetStatus(aResult(LNG_VALUE_DATA))
-    End If
-End Function
-
 '--- the linker has made as many of them as the program can need
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
     pvGetEntryCode = g_uMem.Pointers(m_lNative + LNG_NATIVE_CODE * LNG_PLACE) + lIndex * LNG_ENTRY_SIZE

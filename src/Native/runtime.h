@@ -635,7 +635,8 @@ VB_INLINE vb_i4 vb_store_var(vb_ptr a, vb_ptr from)
 #define VB_VALUE(t) (((t) & 0x4000) == 0 && (t) != 9 && (t) != 13)
 VB_INLINE vb_ptr vb_target(vb_ptr a)
 {
-    return VT(a) == 0x400C ? P(a + 8) : a;
+    while (VT(a) == 0x400C) a = P(a + 8);
+    return a;
 }
 
 /* the type of a Variant that has no object, which can have a default member */
@@ -2630,16 +2631,6 @@ static vb_i4 own_as_collection(vb_ptr o, vb_ptr *r)
     return VB_METHOD(o, 0, (vb_ptr, vb_ptr, vb_ptr))(o, (vb_ptr)id_collection, (vb_ptr)r);
 }
 
-/* for TypeName, so also for the parameters of the program */
-static vb_i4 own_acts_as_collection(vb_ptr o)
-{
-    vb_ptr r = 0;
-    if (own_is_collection(o)) return -1;
-    if (o == 0 || own_as_collection(o, &r) < 0) return 0;
-    own_release_reference(r);
-    return -1;
-}
-
 /* only a Collection is known here */
 static vb_i4 x_cast_collection(vb_ptr a)
 {
@@ -2804,9 +2795,6 @@ static vb_ptr own_get(const char *library, const char *name)
     return GetProcAddress(LoadLibraryA(library), name);
 }
 
-static vb_ptr own_stack_start;
-static vb_ptr vb_stack_start(void) { return own_stack_start; }
-
 #ifdef VB_TRACE
 /* writes where an access violation is, as distances from own_crash, and what looks like return addresses */
 static vb_i4 VB_CALL own_crash(vb_ptr x)
@@ -2840,8 +2828,7 @@ static void own_start(void)
     own_heap = f_GetProcessHeap();
     vb_thread = f_GetCurrentThreadId();
     f_VirtualQuery((vb_ptr)&info, (vb_ptr)info, sizeof(info));
-    own_stack_start = info[1];
-    vb_limit = own_stack_start + 0x10000;
+    vb_limit = info[1] + 0x10000;
 #ifndef VB_LIBRARY
     f_OleInitialize(0);
 #endif

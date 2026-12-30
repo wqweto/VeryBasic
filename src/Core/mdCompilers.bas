@@ -84,6 +84,7 @@ End Type
 '--- errors
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
+Private Const STR_ERR_NO_OPTIMIZER      As String = "cannot find Clang or Visual Studio. Use --cc with the path of a C compiler"
 Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
@@ -93,6 +94,8 @@ Private Const STR_RUNTIME_FOLDER        As String = "Runtime\"
 Private Const STR_BUILT_IN              As String = "tcc"
 Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
 Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
+'--- the ones of --optimize, the first that is installed
+Public Const STR_OPTIMIZERS             As String = "clang|vs"
 '--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 600000
 
@@ -296,6 +299,7 @@ End Sub
 Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As String, sExe As String, sText As String) As Long
     Dim lIdx            As Long
     Dim sName           As String
+    Dim vElem           As Variant
 
     If InStr(sCompiler, "\") <> 0 Or LCase$(Right$(sCompiler, 4)) = ".exe" Then
         '--- by the name of the file, clang.exe has the letters of cl.exe too
@@ -313,6 +317,16 @@ Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As 
             lIdx = 0
         End If
         pvChooseCompiler = lIdx
+        Exit Function
+    End If
+    If sCompiler = STR_OPTIMIZERS Then
+        For Each vElem In Split(sCompiler, "|")
+            pvChooseCompiler = pvChooseCompiler(aCompilers, CStr(vElem), sExe, sText)
+            If pvChooseCompiler <> 0 Then
+                Exit Function
+            End If
+        Next
+        sText = STR_ERR_NO_OPTIMIZER
         Exit Function
     End If
     For lIdx = 1 To UBound(aCompilers)

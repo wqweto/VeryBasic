@@ -31,9 +31,10 @@ Private Const STR_FILE_EXTENSION        As String = ".veb"
 Private Const STR_OBJECT_FILE           As String = ".obj"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_AUTO_IMPORTS          As String = "Console App " & STR_ERR_OBJECT
+Private Const STR_APP_OBJECT            As String = "App"
 Private Const STR_RUNTIME_FILES         As String = "mdCabinet mdErrors mdFileNumbers mdResourceFile mdOwnDates mdOwnFiles mdOwnMemory mdOwnNative mdOwnNumbers mdOwnProgram mdOwnSystem mdOwnText"
 Private Const STR_LIBRARY_FILES         As String = "mdOwnLibrary mdRegistration"
-Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf & "#Const DIRECT = 1" & vbCrLf
+Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 1000
 '--- attributes
 Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LegalCopyright Manifest MaxMethodAddresses ProductName ResFile Title Type Version Windowed "
@@ -51,7 +52,7 @@ Private m_bBuilding                 As Boolean
 Private m_bIsLibrary                As Boolean
 Private m_bTesting                  As Boolean
 Private m_bX64                      As Boolean
-Private m_bIsDirect                 As Boolean
+Private m_bIsNative                 As Boolean
 Private m_bKeepState                As Boolean
 Private m_cSettings                 As Collection
 '--- texts
@@ -115,14 +116,14 @@ End Type
 ' Methods
 '=========================================================================
 
-Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean, Optional ByVal KeepState As Boolean, Optional ByVal IsDirect As Boolean) As Boolean
+Public Function CompileFile(sFile As String, Optional ByVal Debugging As Boolean, Optional ByVal Building As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal Testing As Boolean, Optional ByVal IsX64 As Boolean, Optional ByVal KeepState As Boolean, Optional ByVal IsNative As Boolean) As Boolean
     Dim sText           As String
 
     m_bBuilding = Building
     m_bIsLibrary = IsLibrary
     m_bTesting = Testing
     m_bX64 = IsX64
-    m_bIsDirect = IsDirect
+    m_bIsNative = IsNative
     m_bKeepState = KeepState
     m_lState = 0
     m_lEvaluator = 0
@@ -1244,7 +1245,7 @@ Private Sub pvLoadLibraries()
 
     For Each vElem In Split(STR_AUTO_IMPORTS, " ")
         '--- when debugging or editing each of them can be needed later
-        If g_bDebug Or m_bKeepState Or HasName(CStr(vElem)) Then
+        If g_bDebug Or m_bKeepState Or HasName(CStr(vElem)) Or (m_bIsNative And vElem = STR_APP_OBJECT) Then
             For lIdx = 1 To g_lUnits
                 If g_aUnits(lIdx).NameId = InternName(CStr(vElem)) Then
                     Exit For
@@ -1260,7 +1261,7 @@ Private Sub pvLoadLibraries()
             End If
         End If
     Next
-    If m_bIsDirect Then
+    If m_bIsNative Then
         For Each vElem In Split(STR_RUNTIME_FILES & IIf(m_bIsLibrary, " " & STR_LIBRARY_FILES, vbNullString), " ")
             sFile = STR_LIBRARY_FOLDER & vElem & STR_FILE_EXTENSION
             If pvReadText(sFile, sText) Then

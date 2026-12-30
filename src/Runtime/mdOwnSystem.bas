@@ -155,14 +155,9 @@ Private Declare Function SystemParametersInfo Lib "user32" Alias "SystemParamete
 Private Declare Function SystemTimeToVariantTime Lib "oleaut32" (lpSystemTime As Any, pvtime As Date) As Long
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function VkKeyScan Lib "user32" Alias "VkKeyScanW" (ByVal ch As Integer) As Integer
-#If OWN Then
 Private Declare Sub CopyErrorText Lib "own" Alias "vb_copy_error" (ByVal lpVariable As LongPtr)
 Private Declare Function GetErrorNumber Lib "own" Alias "vb_error_number" () As Long
-#If DIRECT Then
 Private Declare Function GetVariantClass Lib "own" Alias "vb_variant_class" (ByVal lpVariant As LongPtr, ByVal lpVariable As LongPtr) As Long
-#End If
-Private Declare Function IsCollection Lib "own" Alias "own_acts_as_collection" (ByVal lpObject As LongPtr) As Long
-#End If
 
 Private Type FILETIME
     Low                 As Long
@@ -462,11 +457,9 @@ Public Sub OwnKill(sFile As String)
     Dim bFound          As Boolean
     Dim lResult         As Long
 
-#If DIRECT Then
     If IsFileOpen(sFile) Then
         CheckError ucsErrFileOpen
     End If
-#End If
     sFolder = Left$(sFile, InStrRev(Replace(sFile, "/", "\"), "\"))
     hFind = FindFirstFile(StrPtr(sFile), uData)
     If hFind = INVALID_HANDLE Then
@@ -500,6 +493,7 @@ End Function
 Public Function OwnDir(vPattern As Variant, ByVal lAttributes As Long) As String
     Dim sPattern        As String
 
+    OwnDir = ""
     If IsMissing(vPattern) Then
         pvCheckArgument m_hFind <> 0
         If FindNextFile(m_hFind, m_uFind) = 0 Then
@@ -642,6 +636,8 @@ Public Function OwnEnviron(vName As Variant) As String
         If lSize > 0 Then
             OwnEnviron = String$(lSize - 1, 0)
             Call GetEnvironmentVariable(StrPtr(CStr(vName)), StrPtr(OwnEnviron), lSize)
+        Else
+            OwnEnviron = ""
         End If
         Exit Function
     End If
@@ -876,16 +872,7 @@ End Sub
 Public Function OwnMsgBox(sPrompt As String, ByVal lButtons As Long, vTitle As Variant, vHelpFile As Variant, vContext As Variant) As Long
     Dim sTitle          As String
 
-#If DIRECT Then
-    sTitle = "@Title@"
-    If LenB(sTitle) = 0 Then
-        sTitle = OwnGetProgramFile()
-        sTitle = Mid$(sTitle, InStrRev(sTitle, "\") + 1)
-        sTitle = Left$(sTitle, InStrRev(sTitle, ".") - 1)
-    End If
-#Else
     sTitle = App.Title
-#End If
     If Not IsMissing(vTitle) Then
         sTitle = vTitle
     End If
@@ -1160,15 +1147,13 @@ Public Function OwnError(vNumber As Variant) As String
     End If
 End Function
 
-#If OWN Then
-'--- Err is part of own.h, which has no texts
+'--- Err is part of runtime.h, which has no texts
 Public Function OwnErrDescription() As String
     Call CopyErrorText(VarPtr(OwnErrDescription))
     If LenB(OwnErrDescription) = 0 And GetErrorNumber() <> 0 Then
         OwnErrDescription = OwnError(GetErrorNumber())
     End If
 End Function
-#End If
 
 Public Function OwnCVErr(ByVal lNumber As Long) As Variant
     Dim aSlot(0 To 5)   As Long
@@ -1184,15 +1169,11 @@ End Function
 Public Function OwnTypeName(vValue As Variant) As String
     Dim lKind           As Long
 
-#If DIRECT Then
     If GetVariantClass(VarPtr(vValue), VarPtr(OwnTypeName)) <> 0 Then
         Exit Function
     End If
-#End If
     lKind = VarType(vValue)
-    If IsObject(vValue) Then
-        OwnTypeName = pvGetClassName(vValue)
-    ElseIf (lKind And vbArray) <> 0 Then
+    If (lKind And vbArray) <> 0 Then
         OwnTypeName = pvGetKindName(lKind And Not vbArray) & "()"
     Else
         OwnTypeName = pvGetKindName(lKind)
@@ -1209,60 +1190,4 @@ Private Function pvGetKindName(ByVal lKind As Long) As String
     Else
         pvRaise ucsErrInvalidVariable
     End If
-End Function
-
-'--- the class that the object names, or else its default interface without an underscore
-Private Function pvGetClassName(vValue As Variant) As String
-    Const IDX_GET_CLASS_INFO As Long = 3
-    Const IDX_GET_TYPE_INFO As Long = 4
-    Const IDX_GET_DOCUMENTATION As Long = 12
-    Dim oObject         As Object
-    Dim lpObject        As LongPtr
-    Dim lpProvide       As LongPtr
-    Dim lpInfo          As LongPtr
-    Dim uObject         As UUID
-    Dim sName           As String
-
-    Set oObject = vValue
-    If oObject Is Nothing Then
-        pvGetClassName = "Nothing"
-        Exit Function
-    End If
-#If OWN Then
-    If IsCollection(ObjPtr(oObject)) <> 0 Then
-        pvGetClassName = "Collection"
-        Exit Function
-    End If
-#End If
-#If DIRECT = 0 Then
-    lpObject = ObjPtr(oObject)
-    '--- a Variant can have an object without IDispatch
-    pvSetId uObject, &H20400, 0, &HC0, &H46000000
-    If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(uObject), VarPtr(lpProvide)) < 0 Or lpProvide = 0 Then
-        pvGetClassName = "Unknown"
-        Exit Function
-    End If
-    CallInterface lpProvide, IDX_RELEASE
-    lpProvide = 0
-    pvGetClassName = "Object"
-    '--- IProvideClassInfo
-    pvSetId uObject, &HB196B283, &H101ABAB4, &HAA009CB6, &H71D3400
-    If CallInterface(lpObject, IDX_QUERY_INTERFACE, VarPtr(uObject), VarPtr(lpProvide)) >= 0 And lpProvide <> 0 Then
-        CallInterface lpProvide, IDX_GET_CLASS_INFO, VarPtr(lpInfo)
-        CallInterface lpProvide, IDX_RELEASE
-    End If
-    If lpInfo = 0 Then
-        CallInterface lpObject, IDX_GET_TYPE_INFO, 0, GetUserDefaultLCID(), VarPtr(lpInfo)
-    End If
-    If lpInfo <> 0 Then
-        CallInterface lpInfo, IDX_GET_DOCUMENTATION, -1, VarPtr(sName), 0, 0, 0
-        CallInterface lpInfo, IDX_RELEASE
-        If Left$(sName, 1) = "_" Then
-            sName = Mid$(sName, 2)
-        End If
-        If LenB(sName) <> 0 Then
-            pvGetClassName = sName
-        End If
-    End If
-#End If
 End Function

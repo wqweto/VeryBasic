@@ -212,11 +212,6 @@ Public Function GetCollectionMember(sText As String, lCount As Long) As UcsColle
     End Select
 End Function
 
-'--- the methods of a Collection, by which it is recognized
-Public Function GetCollectionTable() As LongPtr
-    GetCollectionTable = m_lpCollection
-End Function
-
 '--- the most used object from outside. A call that does not look for names is several times faster
 Private Function pvCallCollection(cItems As Collection, ByVal eMember As UcsCollectionEnum, ByVal lCount As Long, ByVal lFirst As LongPtr) As UcsErrorEnum
     Const VT_BYREF      As Long = &H4000

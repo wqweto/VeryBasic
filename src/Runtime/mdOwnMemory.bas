@@ -11,8 +11,6 @@ Attribute VB_Name = "mdOwnMemory"
 Option Explicit
 DefObj A-Z
 
-#If DIRECT Then
-
 '=========================================================================
 ' Public enums
 '=========================================================================
@@ -287,4 +285,3 @@ Public Sub CheckError(ByVal eNumber As Long)
     On Error GoTo 0
     Err.Raise eNumber
 End Sub
-#End If

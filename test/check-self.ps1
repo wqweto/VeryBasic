@@ -44,8 +44,8 @@ if ($Exe) {
     #--- nothing of VB6 is left then: the compiler, its stub and the source of the stub are all from VeryBasic
     New-Item -ItemType Directory -Force (Join-Path $sFolder 'Runtime') | Out-Null
     Copy-Item (Join-Path (Split-Path $sVeb) 'Runtime\stub-x86.*') (Join-Path $sFolder 'Runtime') -Force
-    Compare-Code '..\stub-source\program\mdStub.veb --runtime' 'stub-exe'
-    Compare-Code '..\stub-source\library\mdStubLibrary.veb --runtime --dll' 'stub-dll'
+    Compare-Code '..\stub-source\program\mdStub.veb --memory' 'stub-exe'
+    Compare-Code '..\stub-source\library\mdStubLibrary.veb --memory --dll' 'stub-dll'
 }
 Write-Host '  the same C code'
 if ($Exe) {

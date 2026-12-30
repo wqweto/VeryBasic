@@ -70,8 +70,9 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --windowed       Makes a program without a console" & vbCrLf & _
                                                     "  --x64            Makes a program for 64-bit Windows" & vbCrLf & _
                                                     "  --native         Makes machine code, which is faster than bytecode" & vbCrLf & _
-                                                    "  --cc <compiler>  Makes machine code with an installed C compiler, for faster" & vbCrLf & _
-                                                    "                   programs: vs, gcc, clang, pelles or a path" & vbCrLf & _
+                                                    "  --optimize       Makes the fastest machine code, with Clang or Visual Studio" & vbCrLf & _
+                                                    "  --cc <compiler>  Makes machine code with this C compiler: vs, gcc, clang," & vbCrLf & _
+                                                    "                   pelles or a path" & vbCrLf & _
                                                     "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
                                                     "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
                                                     "                   and for the indexes of arrays" & vbCrLf & _
@@ -341,23 +342,18 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsLibrary = True
             Case "--native"
                 uOptions.IsNative = True
+            Case "--optimize"
+                uOptions.IsNative = True
+                uOptions.IsOptimized = True
             Case "--uncompressed"
                 uOptions.IsUncompressed = True
             Case "--x64"
                 uOptions.IsX64 = True
-            Case "--runtime"
-                '--- how stub-x86.exe is made without VB6, see build\make-runtime.ps1
-                uOptions.IsRuntime = True
-                uOptions.IsNative = True
-            Case "--direct"
-                '--- a program without a VM, until this is what --native does
-                uOptions.IsDirect = True
-                uOptions.IsNative = True
             Case "--leaks"
                 '--- for test\check-leaks.ps1, the program runs many times and looks for memory that is left
                 uOptions.IsLeakTest = True
             Case "--memory"
-                '--- how veb.exe is made for x64, the arrays of g_uMem take addresses as indexes
+                '--- how veb.exe is made for x64, and the programs with the VM, see build\make-runtime.ps1
                 uOptions.HasMemory = True
                 uOptions.IsNative = True
             Case "--unchecked"
@@ -389,6 +385,9 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(2)) & vbCrLf
         Exit Function
     End If
+    If uOptions.IsOptimized And LenB(uOptions.Compiler) = 0 Then
+        uOptions.Compiler = STR_OPTIMIZERS
+    End If
 #If Win64 Then
     uOptions.IsX64 = True
 #End If
@@ -401,7 +400,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
     Dim sText           As String
 
     Set oCompiler = New cCompiler
-    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary, IsX64:=uOptions.IsX64, IsDirect:=uOptions.IsDirect) Then
+    If Not oCompiler.CompileFile(sFile, Building:=True, IsLibrary:=uOptions.IsLibrary, IsX64:=uOptions.IsX64, IsNative:=uOptions.IsNative) Then
         oCompiler.frGetDiagnostics uDiags
         PrintDiagnostics oCompiler, uDiags
         pvBuildFile = ucsExtFailed

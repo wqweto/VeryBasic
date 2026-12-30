@@ -14,16 +14,16 @@ DefObj A-Z
 '=========================================================================
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
-'--- comes with veb. CodeFile is for the C code, without making a program. IsRuntime is for the runtime itself, which
-'--- has no stub, IsDirect for a program without a VM
+'--- comes with veb. CodeFile is for the C code, without making a program. With IsOptimized the result names the compiler.
+'--- HasMemory is for a program that uses the arrays of g_uMem with addresses, such as the VM, IsLeakTest for one that looks
+'--- for memory that is left
 Public Type UcsBuildOptions
     Output              As String
     IsLibrary           As Boolean
     IsWindowed          As Boolean
     IsNative            As Boolean
     IsUnchecked         As Boolean
-    IsRuntime           As Boolean
-    IsDirect            As Boolean
+    IsOptimized         As Boolean
     IsLeakTest          As Boolean
     HasMemory           As Boolean
     IsUncompressed      As Boolean
@@ -73,6 +73,7 @@ Private Const STR_ERR_RESERVED          As String = "error: '%1' has a resource 
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
 Private Const STR_ERR_COMPILER          As String = "error: %1"
 Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
+Private Const STR_COMPILED              As String = "Compiled with %1"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
 Private Const STR_ERR_SHARED_TYPE       As String = "error: '%1' uses a type that other programs cannot use, '%2'"
 Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type library, &H%1"
@@ -112,7 +113,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     ElseIf InStr(Mid$(sOutput, InStrRev(sOutput, "\") + 1), ".") = 0 Then
         sOutput = sOutput & sExtension
     End If
-    If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
+    If Not uOptions.IsNative Then
         If Not ReadBinaryFile(FindRuntimeFile(sStub), baStub) Then
             sText = Replace(STR_ERR_NO_STUB, "%1", sStub)
             Exit Function
@@ -164,13 +165,15 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     lMethods = pvCountMethods(uPackage.Program)
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
-        If Not uOptions.IsRuntime Then
-            If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
+        If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
+            If Not uOptions.HasMemory Then
                 Exit Function
             End If
+            '--- the part of a DLL with bytecode that is always the same has no classes
+            sText = vbNullString
         End If
     End If
-    If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
+    If Not uOptions.IsNative Then
         WritePackage uMessage, uPackage
         If Not uOptions.IsUncompressed And uMessage.Size >= LNG_COMPRESSED_SIZE Then
             ReDim Preserve uMessage.Buffer(0 To uMessage.Size - 1) As Byte
@@ -189,8 +192,8 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
-    If uOptions.IsRuntime Or uOptions.IsDirect Then
-        LinkRuntime sLibrary, uOptions.IsRuntime Or uOptions.IsWindowed, baImage, sText
+    If uOptions.IsNative Then
+        LinkNative sLibrary, uOptions.IsWindowed, baImage, sText
     Else
         LinkProgram baStub, cFunctions, lCallbacks, lBindings, lMethods, uOptions.IsWindowed, sLibrary, baImage, sText
     End If
@@ -203,6 +206,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         Exit Function
     End If
     sText = GetFullPath(sOutput)
+    If uOptions.IsOptimized Then
+        sText = sText & vbCrLf & Replace(STR_COMPILED, "%1", uOptions.Compiler)
+    End If
     BuildProgram = True
 End Function
 
@@ -235,27 +241,19 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
-    If uOptions.IsDirect Then
-        ShareNativeClasses uPackage
-        GenerateProgramCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
-    Else
-        GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory
-    End If
+    ShareNativeClasses uPackage
+    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
         sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))
         Exit Function
     End If
-    If uOptions.IsRuntime Or uOptions.IsDirect Then
-        AddKnownFunction "kernel32", "GetProcAddress"
-        AddKnownFunction "kernel32", "LoadLibraryA"
-    End If
-    If uOptions.IsDirect Then
-        AddFunctionLinks cFunctions
-    End If
+    AddKnownFunction "kernel32", "GetProcAddress"
+    AddKnownFunction "kernel32", "LoadLibraryA"
+    AddFunctionLinks cFunctions
     If CompileCode(baCode, uOptions.Compiler, uOptions.IsX64, sObject, sText) Then
-        pvAddCompilerName sObject
+        uOptions.Compiler = pvAddCompilerName(sObject)
         pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
         DeleteTemporaryFile sObject
         If Not pvCompileNative Then
@@ -266,19 +264,19 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     End If
 End Function
 
-'--- the text of native.h with the name and the version, as a resource. Two of the versions are one number
-Private Sub pvAddCompilerName(sObject As String)
+'--- the text of runtime.h with the name and the version, as a resource. Two of the versions are one number
+Private Function pvAddCompilerName(sObject As String) As String
     Dim baObject()      As Byte
     Dim lPos            As Long
     Dim sName           As String
     Dim aParts()        As String
 
     If Not ReadBinaryFile(sObject, baObject) Then
-        Exit Sub
+        Exit Function
     End If
     lPos = InStrB(baObject, StrConv(STR_COMPILER_MARK, vbFromUnicode))
     If lPos = 0 Then
-        Exit Sub
+        Exit Function
     End If
     lPos = lPos + Len(STR_COMPILER_MARK)
     sName = StrConv(MidB$(baObject, lPos, InStrB(lPos, baObject, ChrB$(0)) - lPos), vbUnicode)
@@ -288,11 +286,12 @@ Private Sub pvAddCompilerName(sObject As String)
     ElseIf sName Like "TinyCC ###" Then
         sName = "TinyCC 0." & Mid$(sName, 8, 1) & "." & Mid$(sName, 9)
     End If
+    pvAddCompilerName = sName
     baObject = StrConv(sName, vbFromUnicode)
     If Not HasResource(0, 1, KindName:=STR_COMPILER) Then
         AddResource 0, 1, baObject, UBound(baObject) + 1, KindName:=STR_COMPILER
     End If
-End Sub
+End Function
 
 '--- a resource from the file of the user with a place that is taken
 Private Function pvFindReserved(ByVal bLibrary As Boolean, ByVal bIcon As Boolean, ByVal bManifest As Boolean) As String

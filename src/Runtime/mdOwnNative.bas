@@ -10,8 +10,6 @@ Attribute VB_Name = "mdOwnNative"
 Option Explicit
 DefObj A-Z
 
-#If DIRECT Then
-
 '=========================================================================
 ' API
 '=========================================================================
@@ -37,13 +35,11 @@ Public Sub OwnFindFunction(sLibrary As String, sName As String, ByVal bAnsi As B
     Dim hModule         As LongPtr
     Dim sText           As String
 
-#If Win64 Then
     If sName = "VarPtr" And LCase$(sLibrary) Like "msvbvm60*" Then
-        '--- the usual way to get the address of an array variable, there is no such DLL for x64
+        '--- the usual way to get the address of an array variable, which does not need that DLL
         lpAddress = GetIdentity()
         Exit Sub
     End If
-#End If
     If InStr(sLibrary, "\") = 0 Then
         sFolder = OwnGetProgramFile()
         sFolder = Left$(sFolder, InStrRev(sFolder, "\")) & sLibrary
@@ -240,4 +236,3 @@ End Function
 Private Function pvAlign(ByVal lOffset As Long, ByVal lAlign As Long) As Long
     pvAlign = ((lOffset + lAlign - 1) \ lAlign) * lAlign
 End Function
-#End If

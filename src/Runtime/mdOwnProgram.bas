@@ -11,8 +11,6 @@ Attribute VB_Name = "mdOwnProgram"
 Option Explicit
 DefObj A-Z
 
-#If DIRECT Then
-
 '=========================================================================
 ' API
 '=========================================================================
@@ -119,8 +117,9 @@ Public Function OwnCommand() As String
     Dim sText           As String
 
     lpText = PathGetArgs(GetCommandLine())
-    sText = String$(lstrlen(lpText), 0)
-    Call CopyMemory(StrPtr(sText), lpText, LenB(sText))
-    OwnCommand = Trim$(sText)
+    If lstrlen(lpText) <> 0 Then
+        sText = String$(lstrlen(lpText), 0)
+        Call CopyMemory(StrPtr(sText), lpText, LenB(sText))
+        OwnCommand = Trim$(sText)
+    End If
 End Function
-#End If

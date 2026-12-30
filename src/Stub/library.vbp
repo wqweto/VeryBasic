@@ -30,7 +30,6 @@ Module=mdSharedClasses; mdSharedClasses.bas
 Module=mdRegistration; mdRegistration.bas
 Module=mdStubLibrary; mdStubLibrary.bas
 Class=cStub; cStub.cls
-Class=cCompiled; cCompiled.cls
 Startup="Sub Main"
 HelpFile=""
 Title="VeryBasicStub"

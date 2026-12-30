@@ -34,9 +34,7 @@ Private Const LOCALE_NOUSEROVERRIDE         As Long = &H80000000
 '--- types of a Variant
 Private Const VT_BSTR                       As Long = 8
 
-#If DIRECT Then
 Private Declare Sub SetNoTexts Lib "own" Alias "vb_no_texts" (ByVal lpVariant As LongPtr)
-#End If
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function CompareString Lib "kernel32" Alias "CompareStringW" (ByVal Locale As Long, ByVal dwCmpFlags As Long, ByVal lpString1 As LongPtr, ByVal cchCount1 As Long, ByVal lpString2 As LongPtr, ByVal cchCount2 As Long) As Long
 Private Declare Function GetLocaleInfo Lib "kernel32" Alias "GetLocaleInfoW" (ByVal Locale As Long, ByVal LCType As Long, lpLCData As Long, ByVal cchData As Long) As Long
@@ -240,6 +238,8 @@ Public Function OwnMidB(sText As String, ByVal lStart As Long, ByVal lCount As L
     If lSize > 0 Then
         OwnMidB = pvAllocText(lSize)
         Call CopyMemory(StrPtr(OwnMidB), StrPtr(sText) + lStart - 1, lSize)
+    Else
+        OwnMidB = ""
     End If
 End Function
 
@@ -358,6 +358,8 @@ Public Function OwnReplace(sText As String, sFind As String, sReplace As String,
         On Error GoTo 0
         Err.Raise ucsErrInvalidCall
     End If
+    '--- never vbNullString, as in VB6
+    OwnReplace = ""
     If lStart > Len(sText) Then
         Exit Function
     End If
@@ -420,26 +422,12 @@ Public Function OwnSplit(sText As String, sDelimiter As String, ByVal lLimit As 
     OwnSplit = aParts
 End Function
 
-#If DIRECT Then
 Private Function pvGetNoTexts() As String()
     Dim vArray          As Variant
 
     Call SetNoTexts(VarPtr(vArray))
     pvGetNoTexts = vArray
 End Function
-#Else
-Private Function pvGetNoTexts() As String()
-    Dim aBounds(0 To 1) As Long
-    Dim lpArray         As LongPtr
-    Dim vArray          As Variant
-
-    aBounds(1) = -1
-    If CreateArray(ucsTypStr, aBounds, 1, lpArray, CanBeEmpty:=True) = ucsErrNone Then
-        SetVariantArray VarPtr(vArray) \ 4, lpArray
-        pvGetNoTexts = vArray
-    End If
-End Function
-#End If
 
 Public Function OwnJoin(vParts As Variant, sDelimiter As String) As String
     Dim lIdx            As Long
@@ -491,6 +479,7 @@ Private Function pvMapText(sText As String, ByVal lFlags As Long, ByVal lLocale 
     Dim lCount          As Long
 
     If Len(sText) = 0 Then
+        pvMapText = ""
         Exit Function
     End If
     lCount = LCMapString(lLocale, lFlags, StrPtr(sText), Len(sText), 0, 0)
@@ -572,6 +561,8 @@ Private Function pvToUnicode(sText As String, ByVal lCodePage As Long) As String
         lCount = MultiByteToWideChar(lCodePage, 0, StrPtr(sText), LenB(sText), 0, 0)
         pvToUnicode = pvAllocText(lCount * 2)
         Call MultiByteToWideChar(lCodePage, 0, StrPtr(sText), LenB(sText), StrPtr(pvToUnicode), lCount)
+    Else
+        pvToUnicode = ""
     End If
 End Function
 
@@ -582,6 +573,8 @@ Private Function pvFromUnicode(sText As String, ByVal lCodePage As Long) As Stri
         lCount = WideCharToMultiByte(lCodePage, 0, StrPtr(sText), Len(sText), 0, 0, 0, 0)
         pvFromUnicode = pvAllocText(lCount)
         Call WideCharToMultiByte(lCodePage, 0, StrPtr(sText), Len(sText), StrPtr(pvFromUnicode), lCount, 0, 0)
+    Else
+        pvFromUnicode = ""
     End If
 End Function
 

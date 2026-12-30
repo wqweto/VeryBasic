@@ -364,7 +364,7 @@ Private Function pvFindData(ByVal lKind As Long, sKind As String, ByVal lId As L
 End Function
 
 Private Function pvGetInstance() As LongPtr
-#If DIRECT Then
+#If OWN Then
     pvGetInstance = GetInstanceHandle()
 #Else
     pvGetInstance = App.hInstance

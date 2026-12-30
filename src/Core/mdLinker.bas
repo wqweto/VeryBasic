@@ -190,7 +190,7 @@ Private m_lExceptions               As Long
 Private m_lExceptionsSize           As Long
 '--- built file
 Private m_bProgram                  As Boolean
-Private m_bRuntime                  As Boolean
+Private m_bNative                   As Boolean
 Private m_sLibrary                  As String
 Private m_uStub                     As UcsBufferType
 Private m_lStubEnd                  As Long
@@ -334,7 +334,7 @@ Public Sub InitLinker()
     ReDim m_aImports(1 To 16) As UcsImportType
     m_sError = vbNullString
     m_bProgram = False
-    m_bRuntime = False
+    m_bNative = False
     m_sLibrary = vbNullString
     m_lImageBase = LNG_IMAGE_BASE
     m_lImageBaseHigh = 0
@@ -512,7 +512,7 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     m_lStart = pvGetLong(m_uStub, m_lStubEnd + ucsShdAddress)
     WriteResources m_lStart, uResources.Data, uResources.Size
     m_sLibrary = sLibrary
-    If cFunctions.Count > 0 Or lCallbacks > 0 Or lBindings > 0 Or lMethods > 0 Or LenB(sLibrary) <> 0 Or m_lNativeStart <> 0 Then
+    If cFunctions.Count > 0 Or lCallbacks > 0 Or lBindings > 0 Or lMethods > 0 Or LenB(sLibrary) <> 0 Then
         pvAddNativeSections cFunctions, lCallbacks, lBindings, lCallbacks + lBindings + lMethods
     End If
     m_lStart = pvAlign(m_lStart + uResources.Size, LNG_PAGE_SIZE)
@@ -525,13 +525,13 @@ Public Function LinkProgram(baStub() As Byte, cFunctions As Collection, ByVal lC
     LinkProgram = (LenB(m_sError) = 0)
 End Function
 
-'--- the bytes of a program without a stub, which starts with the function given to AddNativeObject. It can be the stub
-'--- of other programs. A DLL has the name Library, and this function is its DllGetClassObject
-Public Function LinkRuntime(sLibrary As String, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
+'--- the bytes of a native program, which starts with the function given to AddNativeObject. A DLL has the name Library, and
+'--- this function is its DllGetClassObject
+Public Function LinkNative(sLibrary As String, ByVal IsWindowed As Boolean, baImage() As Byte, sText As String) As Boolean
     Dim uImage          As UcsBufferType
 
     m_sError = vbNullString
-    m_bRuntime = True
+    m_bNative = True
     m_sLibrary = sLibrary
     m_lImageBase = IIf(g_bX64, LNG_PROGRAM_BASE64, LNG_PROGRAM_BASE)
     m_lImageBaseHigh = IIf(g_bX64, LNG_IMAGE_BASE64_HIGH, 0)
@@ -548,7 +548,7 @@ Public Function LinkRuntime(sLibrary As String, ByVal IsWindowed As Boolean, baI
     ReDim baImage(0 To uImage.Size - 1) As Byte
     Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
     sText = m_sError
-    LinkRuntime = (LenB(m_sError) = 0)
+    LinkNative = (LenB(m_sError) = 0)
 End Function
 
 '--- the addresses of the functions of object files, which the C code knows as vb_links
@@ -1040,9 +1040,6 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_FUNCTIONS * lPlace, cFunctions.Count
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_CALLBACKS * lPlace, lCallbacks
     pvSetLong m_aObjects(LNG_OBJECT_EXTRA).Buffer, m_aSections(m_lHeadSection).Start + LNG_NATIVE_BINDINGS * lPlace, lBindings
-    If m_lNativeStart <> 0 Then
-        pvAddFixup m_lHeadSection, LNG_NATIVE_START * lPlace, ucsFixAddress, m_lNativeStart
-    End If
     lIdx = LNG_NATIVE_HEADER
     For Each vElem In cFunctions
         pvAddFixup m_lHeadSection, lIdx * lPlace, ucsFixAddress, pvFindName(CStr(vElem))
@@ -1354,16 +1351,16 @@ Private Sub pvPlaceSections()
     m_aParts(LNG_PART_CONST).Address = pvAlign(m_lStart + m_aParts(LNG_PART_CODE).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_CONST, Uninitialized:=False
     pvPlaceExceptions
-    If Not m_bProgram And Not m_bRuntime Then
+    If Not m_bProgram And Not m_bNative Then
         pvAddImportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
-    If (Not m_bProgram And Not m_bRuntime) Or LenB(m_sLibrary) <> 0 Then
+    If (Not m_bProgram And Not m_bNative) Or LenB(m_sLibrary) <> 0 Then
         pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
     pvFinishPart LNG_PART_CONST
     m_aParts(LNG_PART_DATA).Address = pvAlign(m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_DATA, Uninitialized:=False
-    If m_bProgram Or m_bRuntime Then
+    If m_bProgram Or m_bNative Then
         '--- Windows XP writes the addresses without making a section writable that the stub does not have
         pvAddImportTable m_aParts(LNG_PART_DATA).Buffer, m_aParts(LNG_PART_DATA).Address
     End If
@@ -1371,7 +1368,7 @@ Private Sub pvPlaceSections()
     '--- variables without initial values take no place in the file
     pvPlacePart LNG_PART_DATA, Uninitialized:=True
     m_aParts(LNG_PART_RELOC).Address = pvAlign(m_aParts(LNG_PART_DATA).Address + m_aParts(LNG_PART_DATA).Size, LNG_PAGE_SIZE)
-    If m_bRuntime Then
+    If m_bNative Then
         With m_aParts(LNG_PART_RESOURCE)
             .Address = m_aParts(LNG_PART_RELOC).Address
             WriteResources .Address, .Buffer.Data, .Buffer.Size
@@ -1727,7 +1724,7 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
             lCount = lCount + 1
         End If
     Next
-    bProgram = (m_bRuntime And LenB(m_sLibrary) = 0)
+    bProgram = (m_bNative And LenB(m_sLibrary) = 0)
     If bProgram Then
         lEntry = pvGetSymbolAddress(m_lNativeStart)
     End If
@@ -1877,10 +1874,6 @@ Private Sub pvWriteProgram(uResources As UcsBufferType, ByVal bWindowed As Boole
     pvSetLong uImage, lDirectories + ucsPehBoundImports, 0
     pvSetLong uImage, lDirectories + ucsPehBoundImportsSize, 0
     uImage.Data(lHeader + ucsPehSubsystem) = IIf(bWindowed, IMAGE_SUBSYSTEM_WINDOWS_GUI, IMAGE_SUBSYSTEM_WINDOWS_CUI)
-    If m_lNativeStart <> 0 Then
-        '--- compiled code keeps its calls on the stack of the thread
-        pvSetLong uImage, lHeader + ucsPehStackReserve, LNG_NATIVE_STACK
-    End If
 End Sub
 
 '--- lPlace is where the header of the section goes

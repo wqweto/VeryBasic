@@ -11,8 +11,6 @@ Attribute VB_Name = "mdOwnFiles"
 Option Explicit
 DefObj A-Z
 
-#If DIRECT Then
-
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
@@ -168,4 +166,3 @@ Public Function OwnLoadResPicture(vId As Variant, ByVal nFormat As Integer) As O
     CheckError GetResourcePicture(vId, nFormat, lpPicture)
     g_uMem.Pointers(VarPtr(OwnLoadResPicture) \ 4) = lpPicture
 End Function
-#End If

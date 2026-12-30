@@ -27,7 +27,6 @@ Module=mdMessage; ..\Core\mdMessage.bas
 Module=mdPackage; ..\Core\mdPackage.bas
 Module=mdStubPackage; mdStubPackage.bas
 Module=mdStub; mdStub.bas
-Class=cCompiled; cCompiled.cls
 Startup="Sub Main"
 HelpFile=""
 Title="stub"

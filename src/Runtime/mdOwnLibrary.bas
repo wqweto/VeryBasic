@@ -10,8 +10,6 @@ Attribute VB_Name = "mdOwnLibrary"
 Option Explicit
 DefObj A-Z
 
-#If DIRECT Then
-
 '=========================================================================
 ' API
 '=========================================================================
@@ -81,4 +79,3 @@ Private Function pvGetText(ByVal lClass As Long, ByVal lPart As Long) As String
     Call CopyLibraryText(lClass, lPart, VarPtr(sText))
     pvGetText = sText
 End Function
-#End If

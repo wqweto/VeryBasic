@@ -5,14 +5,13 @@
 #
 # With -Compiler, a name or a path for veb build --cc, the DLL has machine code. With -Exe another veb.exe builds it, with
 # the stub in its folder. With -X64 the DLL and its client are for x64. VB6 cannot make that client, veb builds it from the
-# same source, and cscript.exe runs client.vbs. With -Direct the programs have no VM
+# same source, and cscript.exe runs client.vbs
 param(
     [string]$Compiler,
     [string]$Vb6 = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\VB98\VB6.EXE",
     [string]$Exe,
     [int]$Timeout = 60,
     [switch]$X64,
-    [switch]$Direct,
     [switch]$Update
 )
 Set-StrictMode -Version 2
@@ -22,8 +21,8 @@ $sRoot = Split-Path $PSScriptRoot
 $sVeb = $(if ($Exe) { (Resolve-Path $Exe).Path } else { Join-Path $sRoot 'bin\veb.exe' })
 $sSource = Join-Path $PSScriptRoot 'library'
 $sTypes = Join-Path $PSScriptRoot 'lang\TestTypes.tlb'
-$sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })$(if ($Direct) { '-direct' })"
-$sNative = -join @($(if ($Compiler) { " --cc `"$Compiler`"" }), $(if ($X64) { ' --x64' }), $(if ($Direct) { ' --direct' }))
+$sFolder = Join-Path $sRoot "bin\library$(if ($Exe) { '-' + (Split-Path (Split-Path $sVeb) -Leaf) })$(if ($Compiler) { '-' + [IO.Path]::GetFileNameWithoutExtension($Compiler) })$(if ($X64) { '-x64' })"
+$sNative = -join @($(if ($Compiler) { " --cc `"$Compiler`"" }), $(if ($X64) { ' --x64' }))
 $sRegister = Join-Path $env:windir 'SysWOW64\regsvr32.exe'
 if ($X64 -or -not (Test-Path $sRegister)) { $sRegister = Join-Path $env:windir 'System32\regsvr32.exe' }
 New-Item -ItemType Directory -Force $sFolder | Out-Null
