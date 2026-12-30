@@ -39,5 +39,11 @@ args: run select-numbers.veb
 -1 minus
 -3 minus
 -4 
+1 one end
+2 two four five end
+3 three end
+4 four five end
+5 five end
+6 end
 9
 11 6111 1234

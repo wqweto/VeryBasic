@@ -78,6 +78,7 @@ Private m_lLock                     As Long
 Private m_bReachable                As Boolean
 Private m_aTargets()                As Boolean
 Private m_aReferences()             As Long
+Private m_aIsAfterJump()            As Boolean
 Private m_aInSwitch()               As Boolean
 '--- its values
 Private m_aStack()                  As UcsStackEntry
@@ -631,6 +632,7 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
 
     ReDim m_aTargets(0 To uProcedure.CodeSize) As Boolean
     ReDim m_aReferences(0 To uProcedure.CodeSize) As Long
+    ReDim m_aIsAfterJump(0 To uProcedure.CodeSize) As Boolean
     ReDim m_aInSwitch(0 To uProcedure.CodeSize) As Boolean
     ReDim m_aStates(0 To uProcedure.CodeSize) As String
     ReDim m_aInMemory(0 To uProcedure.LocalCount + 4) As Boolean
@@ -680,6 +682,8 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
             ElseIf InStr(aParts(0), "R") <> 0 And uProcedure.ResultSlot >= 0 Then
                 pvUseMemory uProcedure.ResultSlot
             End If
+        Case ucsOpcJump
+            m_aIsAfterJump(lPos + 2) = True
         End Select
         lPos = lPos + 2 + (GetOpcodeOperand(uProcedure.Code(lPos)) = ucsOpdNone)
     Loop
@@ -1428,8 +1432,8 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     End Select
 End Sub
 
-'--- the whole numbers of a Select Case. The comparisons after the first one are then without code, except where
-'--- something else jumps to them
+'--- the whole numbers of a Select Case. The comparisons after the first one are then without code, up to one that is reached
+'--- in another way, as in a row of If statements with the same variable
 Private Function pvGenerateSwitch(uProcedure As UcsProcedure, ByVal lPos As Long) As Boolean
     Dim lSlot           As Long
     Dim eType           As UcsDataTypeEnum
@@ -1440,6 +1444,7 @@ Private Function pvGenerateSwitch(uProcedure As UcsProcedure, ByVal lPos As Long
     Dim lFirst          As Long
     Dim lLast           As Long
     Dim lJump           As Long
+    Dim bReached        As Boolean
     Dim vElem           As Variant
 
     eType = uProcedure.Code(lPos) And LNG_OPCODE_TYPE
@@ -1452,8 +1457,11 @@ Private Function pvGenerateSwitch(uProcedure As UcsProcedure, ByVal lPos As Long
     lNext = lPos
     Do While pvReadCase(uProcedure, lNext, lSlot, eType, lTest, lFirst, lLast, lJump)
         m_aInSwitch(lTest) = True
-        If lNext <> lPos And m_aReferences(lNext) = 1 Then
-            cPlaces.Add lNext
+        If lNext <> lPos And m_aReferences(lNext) > 0 Then
+            bReached = bReached Or m_aReferences(lNext) > 1 Or Not m_aIsAfterJump(lNext)
+            If Not bReached Then
+                cPlaces.Add lNext
+            End If
         End If
         If uProcedure.Code(lJump) = ucsOpcJumpIf Then
             pvAddCases cCases, lFirst, lLast, uProcedure.Code(lJump + 1)
@@ -2944,7 +2952,7 @@ Private Sub pvGenerateHandling(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
         If eOpcode = ucsOpcResumeAt Then
             pvJumpTo lOperand, vbNullString
         Else
-            pvAdd "p = " & IIf(eOpcode = ucsOpcResume, "frame.f.at", "own_next(s" & m_lProcedure & ", frame.f.at)") & ";"
+            pvAdd "p = " & IIf(eOpcode = ucsOpcResume, "frame.f.at", "own_next(xl" & m_lProcedure & ", frame.f.at)") & ";"
             pvAdd "goto again;"
         End If
         m_bReachable = False
@@ -3127,12 +3135,12 @@ Private Sub pvGenerateEnd(uProgram As UcsProgram, ByVal lProcedure As Long, cLin
     End If
     If m_bHasHandler Then
         cLines.Add "caught:;"
-        cLines.Add "    frame.f.at = own_handle(s" & lProcedure & ", (vb_i4)frame.f.f.position, frame.f.error);"
+        cLines.Add "    frame.f.at = own_handle(xl" & lProcedure & ", (vb_i4)frame.f.f.position, frame.f.error);"
         cLines.Add "    vb_err.line = frame.f.line;"
         If m_bHasKept Then
             cLines.Add "    own_release_kept(xk" & lProcedure & ", frame.f.at, b);"
         End If
-        cLines.Add "    if (frame.f.target == VB_NEXT) p = own_next(s" & lProcedure & ", frame.f.at); else { p = frame.f.target; frame.f.handled = 1; }"
+        cLines.Add "    if (frame.f.target == VB_NEXT) p = own_next(xl" & lProcedure & ", frame.f.at); else { p = frame.f.target; frame.f.handled = 1; }"
         cLines.Add "again:;"
         cLines.Add "    switch (p) {"
         For lIdx = 0 To uProgram.Procedures(lProcedure).CodeSize - 1
@@ -3264,7 +3272,7 @@ Private Sub pvAddStatements(uProcedure As UcsProcedure, ByVal lProcedure As Long
             cValues.Add .Statements(lIdx).Position & ", " & .Statements(lNext).Position & ","
         Next
     End With
-    cLines.Add "static const vb_i4 s" & lProcedure & "[] = { " & ConcatCollection(cValues, " ") & " -1, -1 };"
+    cLines.Add "static const vb_i4 xl" & lProcedure & "[] = { " & ConcatCollection(cValues, " ") & " -1, -1 };"
 End Sub
 
 '--- a function of the C headers executes the instruction, with its arguments from the place of the first one on

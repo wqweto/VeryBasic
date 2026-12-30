@@ -129,6 +129,29 @@ Skip:
     Console.WriteLine lIdx & " " & lSum & " " & Err.Number
 End Sub
 
+'--- not a Select Case, a branch can change the value and the next comparison is reached from two places
+Private Function GetRow(ByVal lValue As Long) As String
+    If lValue = 1 Then
+        GetRow = GetRow & "one "
+    End If
+    If lValue = 2 Then
+        GetRow = GetRow & "two "
+        lValue = 4
+    End If
+    If lValue = 3 Then
+        GetRow = GetRow & "three "
+        lValue = 1
+    End If
+    If lValue = 4 Then
+        GetRow = GetRow & "four "
+        lValue = 5
+    End If
+    If lValue = 5 Then
+        GetRow = GetRow & "five "
+    End If
+    GetRow = GetRow & "end"
+End Function
+
 Private Sub Main()
     Dim vElem           As Variant
 
@@ -143,6 +166,9 @@ Private Sub Main()
     Next
     For Each vElem In Array(1, 4, 6, 77, 101, 50, 51, 53, -1, -3, -4)
         Console.WriteLine vElem & " " & GetMixed(vElem, 77)
+    Next
+    For Each vElem In Array(1, 2, 3, 4, 5, 6)
+        Console.WriteLine vElem & " " & GetRow(vElem)
     Next
     Console.WriteLine m_lCalls
     ShowChanges
