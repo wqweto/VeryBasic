@@ -53,7 +53,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks for small code, because it is nearly always as fast. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks Clang and GCC for small code (`-Os`), which is nearly always as fast. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -142,8 +142,8 @@ What is missing:
 - The objects of a DLL with bytecode are all on the first thread. In a native DLL each thread has its own objects and module variables, as in VB6, unless it has `Attribute App.ThreadingModel = "Single"`.
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
-- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports.
-- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports. Of all 3668 projects there, also those with DirectX, other libraries or files that are missing in their ZIP, it is 64%, and each of these 2341 can be made as native code, except for a few DLL files without a public class.
+- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 

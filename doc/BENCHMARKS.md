@@ -4,22 +4,22 @@ Times of the programs in `test/bench`, measured with `test\bench\run-bench.ps1` 
 
 | Program | What it does | veb, ms | veb native, ms | veb optimized, ms | VB6 P-code, ms | VB6 native, ms | veb / P-code | veb native / P-code |
 |---|---|---|---|---|---|---|---|---|
-| `append` | Adds to a text that grows to 60,000 characters | 282 | 3 | 3 | 62 | 58 | 4.5 | 0.05 |
-| `arrays` | Table of prime numbers in a `Byte` array | 172 | 9 | 2 | 22 | 5 | 7.8 | 0.41 |
-| `calls` | Recursive function | 303 | 12 | 4 | 115 | 4 | 2.6 | 0.10 |
-| `collections` | `Collection` with keys and `For Each` | 481 | 43 | 29 | 231 | 227 | 2.1 | 0.19 |
-| `declares` | A `Declare` function | 975 | 6 | 3 | 10 | 4 | 97.5 | 0.60 |
-| `double` | `Double` arithmetic | 287 | 35 | 6 | 116 | 82 | 2.5 | 0.30 |
-| `errors` | A handler in each call, 50,000 errors | 1448 | 88 | 29 | 784 | 392 | 1.8 | 0.11 |
-| `events` | An event of a class with one handler | 129 | 14 | 3 | 68 | 47 | 1.9 | 0.21 |
-| `late` | Methods of a class through `As Object` | 145 | 25 | 11 | 116 | 106 | 1.3 | 0.22 |
-| `loop` | `Long` arithmetic in a loop | 404 | 30 | 9 | 75 | 10 | 5.4 | 0.40 |
-| `matrix` | Arrays of `Double` as parameters | 698 | 106 | 23 | 184 | 116 | 3.8 | 0.58 |
-| `objects` | Methods and properties of a class | 150 | 4 | 1 | 66 | 19 | 2.3 | 0.06 |
-| `records` | Fields of UDTs in an array | 66 | 2 | 0 | 14 | 5 | 4.7 | 0.14 |
-| `string` | Short strings | 455 | 77 | 49 | 170 | 144 | 2.7 | 0.45 |
-| `sum` | A loop over an array with fixed bounds | 3259 | 220 | 24 | 611 | 59 | 5.3 | 0.36 |
-| `variants` | Arithmetic with `Variant` | 1144 | 89 | 30 | 93 | 87 | 12.3 | 0.96 |
+| `append` | Adds to a text that grows to 60,000 characters | 300 | 8 | 2 | 60 | 58 | 5.0 | 0.13 |
+| `arrays` | Table of prime numbers in a `Byte` array | 171 | 10 | 2 | 23 | 6 | 7.4 | 0.43 |
+| `calls` | Recursive function | 303 | 13 | 3 | 118 | 4 | 2.6 | 0.11 |
+| `collections` | `Collection` with keys and `For Each` | 468 | 42 | 29 | 231 | 225 | 2.0 | 0.18 |
+| `declares` | A `Declare` function | 955 | 7 | 4 | 10 | 6 | 95.5 | 0.70 |
+| `double` | `Double` arithmetic | 277 | 35 | 6 | 112 | 82 | 2.5 | 0.31 |
+| `errors` | A handler in each call, 50,000 errors | 1458 | 94 | 38 | 814 | 397 | 1.8 | 0.12 |
+| `events` | An event of a class with one handler | 124 | 15 | 5 | 70 | 46 | 1.8 | 0.21 |
+| `late` | Methods of a class through `As Object` | 145 | 24 | 10 | 116 | 108 | 1.3 | 0.21 |
+| `loop` | `Long` arithmetic in a loop | 381 | 29 | 9 | 78 | 8 | 4.9 | 0.37 |
+| `matrix` | Arrays of `Double` as parameters | 700 | 105 | 20 | 182 | 122 | 3.8 | 0.58 |
+| `objects` | Methods and properties of a class | 151 | 6 | 4 | 65 | 17 | 2.3 | 0.09 |
+| `records` | Fields of UDTs in an array | 68 | 4 | 0 | 14 | 5 | 4.9 | 0.29 |
+| `string` | Short strings | 452 | 75 | 45 | 169 | 147 | 2.7 | 0.44 |
+| `sum` | A loop over an array with fixed bounds | 3160 | 235 | 42 | 615 | 60 | 5.1 | 0.38 |
+| `variants` | Arithmetic with `Variant` | 1140 | 91 | 31 | 90 | 86 | 12.7 | 1.01 |
 
 In the VM the difference is small where the work is done by library functions. It is largest where each instruction does little: tight loops, array elements, `Variant` arithmetic, and calls of small functions of Windows.
 
@@ -27,27 +27,27 @@ Many of the programs are too short to tell optimized code from that of VB6. This
 
 | | Clang | Visual Studio | VB6 native |
 |---|---|---|---|
-| `loop`, 200 million rounds | 160 | 213 | 158 |
-| `calls`, Fibonacci of 38 | 107 | 123 | 107 |
-| `double`, 60 million rounds | 64 | 90 | 948 |
-| `records`, 20 million fields | 21 | 28 | 196 |
-| `arrays`, 60 tables | 209 | 257 | 322 |
-| `objects`, 40 million rounds | 56 | 74 | 1324 |
-| `variants`, 15 million rounds | 168 | 136 | 495 |
-| `string`, 4 million texts | 187 | 281 | 584 |
-| `sum`, 200 million elements | 42 | 74 | 108 |
-| `matrix`, 100 products | 201 | 214 | 1120 |
-| `errors`, 10 million calls | 56 | 67 | 793 |
-| `collections`, 6 million items | 69 | 76 | 316 |
-| `events`, 6 million events | 63 | 69 | 850 |
-| `late`, 4 million calls | 185 | 209 | 2109 |
+| `loop`, 200 million rounds | 159 | 230 | 159 |
+| `calls`, Fibonacci of 38 | 124 | 149 | 109 |
+| `double`, 60 million rounds | 65 | 93 | 966 |
+| `records`, 20 million fields | 21 | 29 | 201 |
+| `arrays`, 60 tables | 205 | 266 | 316 |
+| `objects`, 40 million rounds | 55 | 75 | 1321 |
+| `variants`, 15 million rounds | 173 | 139 | 496 |
+| `string`, 4 million texts | 184 | 284 | 565 |
+| `sum`, 200 million elements | 75 | 76 | 110 |
+| `matrix`, 100 products | 193 | 210 | 1125 |
+| `errors`, 10 million calls | 64 | 66 | 795 |
+| `collections`, 6 million items | 75 | 78 | 319 |
+| `events`, 6 million events | 78 | 71 | 843 |
+| `late`, 4 million calls | 224 | 216 | 2100 |
 
-Nothing is slower than VB6. `loop` and `calls` are the same, because there both do the same work: arithmetic with a check for overflow, and calls with a check of the stack. The programs of VB6 have all checks too.
+Clang gets `-Os`, because it makes a third less code and is nearly always as fast as `-O2`, which `--cc-options -O2` chooses. It is slower in `calls`, which needs 107 ms with `-O2`, the same as VB6, in `sum`, 42 ms, and a little in `late`. `loop` and `calls` are the only ones where VB6 is as fast, because there both do the same work: arithmetic with a check for overflow, and calls with a check of the stack. The programs of VB6 have all checks too.
 
 Sizes of built files for x86, in KB. Those with bytecode are the stub and the program, and need `msvbvm60.dll`. Native ones need only DLL files of Windows.
 
 | | bytecode | `--native` | `--optimize` |
 |---|---|---|---|
-| `calls` | 312 | 198 | 63 |
-| `string` | 312 | 200 | 64 |
-| `veb-ide.exe` | 1052 | 4644 | 3994 |
+| `calls` | 312 | 198 | 56 |
+| `string` | 312 | 200 | 56 |
+| `veb-ide.exe` | 1052 | 4756 | 3312 |

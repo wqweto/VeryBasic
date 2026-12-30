@@ -117,8 +117,8 @@ Public Function IsBuiltInCompiler(sCompiler As String) As Boolean
     IsBuiltInCompiler = (LenB(sCompiler) = 0 Or LCase$(sCompiler) = STR_BUILT_IN)
 End Function
 
-'--- Compiler is a name, a path or empty for the one that comes with veb. Its size of the code is the default, because it is
-'--- as fast as -O2 nearly everywhere. Arguments come after the ones of veb, so they can change them. Text has the errors
+'--- Compiler is a name, a path or empty for the one that comes with veb. Clang and GCC make small code, nearly as fast as with
+'--- -O2, but for Visual Studio /O1 is much slower. Arguments come after the ones of veb and can change them. Text has the errors
 Public Function CompileCode(baCode() As Byte, sCompiler As String, sArguments As String, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
     Dim aCompilers()    As UcsCompilerType
     Dim lCompiler       As Long
@@ -263,7 +263,7 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     ReDim aCompilers(1 To 5) As UcsCompilerType
     aCompilers(1).Name = "vs"
     aCompilers(1).Files = "cl.exe"
-    aCompilers(1).Arguments = "/nologo /c /TC /O1 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
     aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin"
     aCompilers(2).Name = "gcc"
@@ -276,7 +276,7 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     aCompilers(3).Places = "|%ProgramFiles%\LLVM\bin|%ProgramFiles(x86)%\LLVM\bin|%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\Llvm\bin|%SystemDrive%\msys64\clang64\bin"
     aCompilers(4).Name = "pelles"
     aCompilers(4).Files = "pocc.exe"
-    aCompilers(4).Arguments = "/c /Tx86-coff /Os /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(4).Arguments = "/c /Tx86-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(4).Places = "%ProgramFiles%\PellesC\Bin|%ProgramFiles(x86)%\PellesC\Bin"
     '--- only with a path, the name is for the one that comes with veb
     aCompilers(5).Name = STR_BUILT_IN
@@ -289,14 +289,14 @@ Private Sub pvFillCompilers64(aCompilers() As UcsCompilerType)
     Const STR_GNU       As String = "-c -Os -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
 
     pvFillCompilers aCompilers
-    aCompilers(1).Arguments = "/nologo /c /TC /O1 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin\x86_amd64|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin\x86_amd64"
     aCompilers(2).Files = "x86_64-w64-mingw32-gcc.exe|gcc.exe"
     aCompilers(2).Arguments = "-m64 " & STR_GNU
     aCompilers(2).Places = "|%SystemDrive%\msys64\ucrt64\bin|%SystemDrive%\msys64\mingw64\bin|%ProgramFiles%\CodeBlocks\MinGW\bin|%SystemDrive%\Strawberry\c\bin"
     aCompilers(3).Arguments = "--target=x86_64-w64-mingw32 " & STR_GNU
-    aCompilers(4).Arguments = "/c /Tx64-coff /Os /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(4).Arguments = "/c /Tx64-coff /Ot /Ze /Zl /fp:precise /Fo""%2"" ""%1"""
     aCompilers(5).Files = "x86_64-win32-tcc.exe|tcc.exe"
     aCompilers(5).Arguments = "-m64 -c -w -o ""%2"" ""%1"""
 End Sub
