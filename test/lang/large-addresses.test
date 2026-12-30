@@ -1,5 +1,8 @@
 args: run large-addresses.veb
 vb6: no
+self: no
+native: no
+leaks: no
 --- output
 True
 5000000

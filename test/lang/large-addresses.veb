@@ -63,12 +63,14 @@ Sub Main()
     Dim cItems As New Collection
     Dim lIdx As Long
     Dim lSum As Long
+    Dim lpData As LongPtr
     Dim dblValue As Double
 
     FillLow
     ReDim aNumbers(1 To 1000000)
     ReDim baData(0 To 2000000)
-    Console.WriteLine (VarPtr(aNumbers(1)) < 0 Or Len(VarPtr(lIdx)) = 8)
+    lpData = VarPtr(aNumbers(1))
+    Console.WriteLine (lpData < 0 Or Len(lpData) = 8)
     For lIdx = 1 To UBound(aNumbers)
         aNumbers(lIdx) = lIdx Mod 10
         baData(lIdx) = lIdx And 1
