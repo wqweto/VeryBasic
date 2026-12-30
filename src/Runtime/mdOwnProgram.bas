@@ -25,6 +25,7 @@ Private Const CP_UTF8                       As Long = 65001
 Private Declare Function GetCommandLine Lib "kernel32" Alias "GetCommandLineW" () As LongPtr
 Private Declare Function GetConsoleMode Lib "kernel32" (ByVal hConsoleHandle As LongPtr, lpMode As Long) As Long
 Private Declare Function GetConsoleOutputCP Lib "kernel32" () As Long
+Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function GetStdHandle Lib "kernel32" (ByVal nStdHandle As Long) As LongPtr
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
 Private Declare Function PathGetArgs Lib "shlwapi" Alias "PathGetArgsW" (ByVal pszPath As LongPtr) As LongPtr
@@ -36,8 +37,22 @@ Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const LNG_MAX_PATH              As Long = 32768
+
+'=========================================================================
 ' Functions
 '=========================================================================
+
+'--- the file of the program or of the DLL
+Public Function OwnGetProgramFile() As String
+    Dim sFile           As String
+
+    sFile = String$(LNG_MAX_PATH, 0)
+    OwnGetProgramFile = Left$(sFile, GetModuleFileName(GetInstanceHandle(), StrPtr(sFile), Len(sFile)))
+End Function
 
 '--- the error that ends the program, as the VM shows it. Err has it already
 Public Sub OwnReportFault(sFile As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal lNumber As Long, ByVal bWindowed As Boolean)

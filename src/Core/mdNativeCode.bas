@@ -27,6 +27,7 @@ Private Const STR_OWN_HEADER            As String = "own.h"
 Private Const STR_PROGRAM_HEADER        As String = "program.h"
 Private Const STR_OWN_LIBRARY           As String = "own"
 Private Const STR_MEMORY                As String = "g_uMem"
+Private Const STR_REGISTER              As String = "OwnRegister"
 Private Const STR_REPORT                As String = "OwnReportFault"
 Private Const STR_GET_VALUE             As String = "OwnGetValue"
 Private Const STR_PUT_VALUE             As String = "OwnPutValue"
@@ -60,6 +61,9 @@ Private m_lPoolSize                 As Long
 Private m_lPools                    As Long
 Private m_lLastPool                 As Long
 Private m_cNameLines                As Collection
+Private m_aShared()                 As UcsSharedClassType
+Private m_lShared                   As Long
+Private m_aLibraryTexts(0 To 2)     As String
 Private m_aIsListed()               As Boolean
 '--- memory operands
 Private m_cMemory                   As Collection
@@ -146,6 +150,11 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     If m_bDirect Then
         cLines.Add "#define VB_DIRECT"
     End If
+    If m_bDirect And IsLibrary Then
+        cLines.Add "#define VB_LIBRARY"
+    ElseIf m_bDirect Then
+        m_lShared = 0
+    End If
     GetLibraryText STR_HEADER, sText
     cLines.Add sText
     If m_bOwn Then
@@ -184,7 +193,10 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     Next
     If m_bDirect Then
         pvAddPlaces uProgram, cLines
-        pvGenerateProgramStart uProgram, IsWindowed, cLines
+        pvGenerateProgramStart uProgram, IsWindowed Or IsLibrary, cLines
+        If IsLibrary Then
+            pvGenerateLibraryStart uProgram, cLines
+        End If
     ElseIf m_bOwn Then
         pvGenerateRuntimeStart uProgram, IsLibrary, cLines
     Else
@@ -3084,6 +3096,20 @@ Public Function FindReportProcedure(uProgram As UcsProgram) As Long
     FindReportProcedure = pvFindOwnProcedure(uProgram, STR_REPORT)
 End Function
 
+'--- the one that adds a DLL to the registry, 0 if the program is not a DLL
+Public Function FindRegisterProcedure(uProgram As UcsProgram) As Long
+    FindRegisterProcedure = pvFindOwnProcedure(uProgram, STR_REGISTER)
+End Function
+
+'--- the classes that other programs can use, for the next call of GenerateNativeCode
+Public Sub ShareNativeClasses(uPackage As UcsPackage)
+    m_lShared = uPackage.ClassCount
+    m_aShared = uPackage.Classes
+    m_aLibraryTexts(0) = uPackage.LibraryName
+    m_aLibraryTexts(1) = uPackage.LibraryId
+    m_aLibraryTexts(2) = uPackage.Title
+End Sub
+
 '--- when there is a library they are in it, and the program can have others with the same names
 Private Function pvFindOwnProcedure(uProgram As UcsProgram, sName As String) As Long
     Dim lIdx            As Long
@@ -3316,15 +3342,22 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "    p" & pvFindOwnProcedure(uProgram, STR_ERROR_TEXT) & "(b);"
     cLines.Add "    P(variable) = P(b);"
     cLines.Add "}"
-    cLines.Add "static void own_end_program(vb_i4 e)"
+    cLines.Add "static void own_show_error(vb_i4 e)"
     cLines.Add "{"
     cLines.Add "    const vb_i4 *s = own_find_place();"
     cLines.Add "    vb_ptr f = vb_files[s[3]];"
-    cLines.Add "    if (e == VB_END) f_ExitProcess(0);"
     cLines.Add "    own_set_error(e);"
     cLines.Add "    p" & FindReportProcedure(uProgram) & "((vb_ptr)&f, s[1], s[2], e, " & Abs(bWindowed) & ");"
+    cLines.Add "}"
+    cLines.Add "static void own_end_program(vb_i4 e)"
+    cLines.Add "{"
+    cLines.Add "    if (e == VB_END) f_ExitProcess(0);"
+    cLines.Add "    own_show_error(e);"
     cLines.Add "    f_ExitProcess(1);"
     cLines.Add "}"
+    If m_lShared > 0 Then
+        Exit Sub
+    End If
     cLines.Add "void VB_ENTRY " & STR_NATIVE_START & "(void)"
     cLines.Add "{"
     cLines.Add "    vb_i4 e, r = 0;"
@@ -3342,6 +3375,47 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "    }"
     cLines.Add "    f_ExitProcess(r);"
     cLines.Add "}"
+    cLines.Add vbNullString
+End Sub
+
+'--- the functions that Windows calls in a DLL. The registry needs no code of the program, the first class runs its start
+Private Sub pvGenerateLibraryStart(uProgram As UcsProgram, cLines As Collection)
+    Dim vElem           As Variant
+
+    cLines.Add "static void own_open_library(void)"
+    cLines.Add "{"
+    cLines.Add "    static vb_i4 done;"
+    cLines.Add "    if (done) return;"
+    cLines.Add "    done = 1;"
+    pvPrepareGlobals uProgram, cLines
+    cLines.Add "    vb_library_texts = vb_library_text_list;"
+    cLines.Add "    vb_library_classes = vb_library_class_list;"
+    cLines.Add "    vb_library_count = " & m_lShared & ";"
+    cLines.Add "}"
+    cLines.Add "vb_i4 VB_ENTRY " & STR_NATIVE_START & "(vb_ptr c, vb_ptr i, vb_ptr r)"
+    cLines.Add "{"
+    cLines.Add "    static vb_i4 state;"
+    cLines.Add "    vb_i4 e;"
+    cLines.Add "    P(r) = 0;"
+    cLines.Add "    if (state == 0) {"
+    cLines.Add "        own_open_library();"
+    cLines.Add "        state = 1;"
+    cLines.Add "        e = p" & uProgram.StartProcedure & "(" & IIf(m_aInfo(uProgram.StartProcedure).InSlots, "vb_top", vbNullString) & ");"
+    cLines.Add "        if (e != 0) own_show_error(e);"
+    cLines.Add "        else state = 2;"
+    cLines.Add "    }"
+    cLines.Add "    if (state == 1) return (vb_i4)0x8000FFFF;"
+    cLines.Add "    return own_get_factory(c, i, (vb_ptr *)r);"
+    cLines.Add "}"
+    For Each vElem In Array("DllRegisterServer(void)|1, 0, 0", "DllUnregisterServer(void)|2, 0, 0", "DllInstall(vb_i4 install, vb_ptr text)|3, install, text")
+        cLines.Add "vb_i4 VB_ENTRY vb_" & Split(vElem, "|")(0)
+        cLines.Add "{"
+        cLines.Add "    vb_i4 r = 0;"
+        cLines.Add "    own_open_library();"
+        cLines.Add "    return p" & FindRegisterProcedure(uProgram) & "(" & Split(vElem, "|")(1) & ", &r) == 0 ? r : (vb_i4)0x80040201;"
+        cLines.Add "}"
+    Next
+    cLines.Add "vb_i4 VB_ENTRY vb_DllCanUnloadNow(void) { return 1; }"
     cLines.Add vbNullString
 End Sub
 
@@ -3377,8 +3451,9 @@ End Function
 Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     Dim cBody           As Collection
     Dim cClasses        As Collection
-    Dim eType           As UcsDataTypeEnum
+    Dim cShared         As Collection
     Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
 
     ReDim m_aNames(0 To 1023) As String
     m_lPools = 0
@@ -3386,7 +3461,12 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     Set m_cNameLines = New Collection
     Set cBody = New Collection
     Set cClasses = New Collection
+    Set cShared = New Collection
     ReDim m_aIsListed(0 To uProgram.ProcedureCount) As Boolean
+    For lIdx = 1 To m_lShared
+        pvShareClass uProgram, m_aShared(lIdx), cBody
+        cShared.Add "&s" & m_aShared(lIdx).DataType
+    Next
     For eType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         Select Case uProgram.Types(eType).Kind
         Case ucsKndClass, ucsKndExternal, ucsKndSink
@@ -3397,6 +3477,10 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
         End Select
     Next
     pvAddInterfaces uProgram, cBody
+    If m_lShared > 0 Then
+        cBody.Add "static const vb_ptr vb_library_text_list[] = { " & pvGetNameText(m_aLibraryTexts(0)) & ", " & pvGetNameText(m_aLibraryTexts(1)) & ", " & pvGetNameText(m_aLibraryTexts(2)) & " };"
+        cBody.Add "static const vb_shared *const vb_library_class_list[] = { " & ConcatCollection(cShared, ", ") & " };"
+    End If
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).IsCallback Then
             pvListProcedure uProgram, lIdx, cBody
@@ -3408,6 +3492,61 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     cLines.Add ConcatCollection(m_cNameLines, vbCrLf)
     cLines.Add ConcatCollection(cBody, vbCrLf)
     cLines.Add "static const vb_class *const vb_class_list[] = { " & ConcatCollection(cClasses, ", ") & " };"
+End Sub
+
+'--- a class that other programs can use. The methods are called through its table, in the order of the type library
+Private Sub pvShareClass(uProgram As UcsProgram, uClass As UcsSharedClassType, cLines As Collection)
+    Dim cMethods        As Collection
+    Dim lIdx            As Long
+    Dim sName           As String
+    Dim lProcedure      As Long
+
+    Set cMethods = New Collection
+    cMethods.Add "(void *)object_query, (void *)object_add_reference, (void *)object_release, (void *)shared_info_count, (void *)shared_info, (void *)object_find_names, (void *)object_invoke"
+    For lIdx = 0 To uClass.MemberCount - 1
+        sName = "k" & uClass.DataType & "_" & lIdx
+        If uClass.Targets(lIdx) > LNG_FIELD_ID Then
+            pvAddOutsideField uProgram, sName, uClass.DataType, uClass.Targets(lIdx) - LNG_FIELD_ID, uClass.Kinds(lIdx), cLines
+        Else
+            lProcedure = uProgram.Types(uClass.DataType).Methods(uClass.Targets(lIdx)).Procedure
+            pvListProcedure uProgram, lProcedure, cLines
+            pvAddOutsideMethod uProgram, sName, lProcedure, True, 0, cLines, IsShared:=True
+        End If
+        cMethods.Add "(void *)" & sName
+    Next
+    cLines.Add "static void *const t" & uClass.DataType & "[] = { " & ConcatCollection(cMethods, ", ") & " };"
+    cLines.Add "static const vb_shared s" & uClass.DataType & " = { " & pvGetNameText(uClass.Name) & ", " & pvGetNameText(uClass.ClassId) & ", " & pvGetNameText(uClass.InterfaceId) & ", " & uClass.DataType & ", " & Abs(uClass.IsCreatable) & ", { " & pvGetIdValues(uClass.ClassId) & " }, { " & pvGetIdValues(uClass.InterfaceId) & " }, t" & uClass.DataType & " };"
+End Sub
+
+'--- a public variable of a class is a property for others
+Private Sub pvAddOutsideField(uProgram As UcsProgram, sName As String, ByVal eClass As UcsDataTypeEnum, ByVal lField As Long, ByVal eKind As UcsMemberEnum, cLines As Collection)
+    Dim eType           As UcsDataTypeEnum
+    Dim eSlot           As UcsDataTypeEnum
+    Dim sPlace          As String
+    Dim sKind           As String
+
+    eType = uProgram.Types(eClass).Fields(lField).DataType
+    eSlot = GetSlotType(uProgram.Types, eType)
+    sPlace = "self + O_HEADER + " & uProgram.Types(eClass).Fields(lField).Offset
+    If eKind = ucsMbrGet Then
+        If pvIsNumber(eSlot) Then
+            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { if (r == 0) return (vb_i4)0x80004003; " & pvGetAccess(eSlot) & "(r) = " & pvGetAccess(eSlot) & "(" & sPlace & "); return 0; }"
+        Else
+            cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr r) { return own_get_field(self, " & lField & ", r); }"
+        End If
+        Exit Sub
+    End If
+    If pvIsNumber(eSlot) Then
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, " & pvGetOutsideType(eSlot) & " l1) { " & pvGetAccess(eSlot) & "(" & sPlace & ") = l1; return 0; }"
+    ElseIf eSlot = ucsTypVar Then
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_variant l1) { return own_put_field(self, " & lField & ", " & eKind & ", 12, (vb_ptr)&l1); }"
+    Else
+        sKind = "own_kind(" & eType & ")"
+        If eSlot = ucsTypArr Then
+            sKind = "0x2000 | own_kind(" & uProgram.Types(eType).ElementType & ")"
+        End If
+        cLines.Add "static vb_i4 VB_CALL " & sName & "(vb_ptr self, vb_ptr l1) { return own_put_field(self, " & lField & ", " & eKind & ", " & sKind & ", l1); }"
+    End If
 End Sub
 
 '--- the methods of the interfaces from type libraries that the classes implement, in the order of their tables
@@ -3461,8 +3600,8 @@ Private Function pvFindLink(uClass As UcsTypeInfo, uInterface As UcsTypeInfo, By
 End Function
 
 '--- a function with the convention of COM that calls a method of the program. With a status the result goes to an address,
-'--- and errors become an HRESULT
-Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lProcedure As Long, ByVal bStatus As Boolean, ByVal lArgSize As Long, cLines As Collection)
+'--- and errors become an HRESULT. IsShared is for classes of a DLL, whose clients can give any object
+Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lProcedure As Long, ByVal bStatus As Boolean, ByVal lArgSize As Long, cLines As Collection, Optional ByVal IsShared As Boolean)
     Dim lIdx            As Long
     Dim sParams         As String
     Dim eResult         As UcsDataTypeEnum
@@ -3492,16 +3631,34 @@ Private Sub pvAddOutsideMethod(uProgram As UcsProgram, sName As String, ByVal lP
         cLines.Add "static " & sResult & " VB_CALL " & sName & "(vb_ptr self" & sParams & ")"
         cLines.Add "{"
         cLines.Add "    vb_i4 n = " & .ParamCount & ", e;"
-        cLines.Add "    vb_ptr b = own_start_call(self, n);"
+        cLines.Add "    vb_ptr b;"
+        For lIdx = 1 To .ParamCount - 1
+            If IsShared And pvIsClass(uProgram, .Locals(lIdx).DataType) Then
+                If .Locals(lIdx).IsByRef Then
+                    cLines.Add "    if (l" & lIdx & " != 0 && !own_fits(P(l" & lIdx & "), " & .Locals(lIdx).DataType & ")) return own_leave_error(VB_ERR_TYPE);"
+                Else
+                    cLines.Add "    if (!own_fits(l" & lIdx & ", " & .Locals(lIdx).DataType & ")) return own_leave_error(VB_ERR_TYPE);"
+                End If
+            End If
+        Next
+        cLines.Add "    b = own_start_call(self, n);"
     End With
-    pvAddOutsideCall uProgram, lProcedure, 1, bStatus, eResult, cLines
+    pvAddOutsideCall uProgram, lProcedure, 1, bStatus, eResult, cLines, IsShared:=IsShared
 End Sub
 
+Private Function pvIsClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum) As Boolean
+    Select Case GetTypeKind(uProgram.Types, eType)
+    Case ucsKndClass, ucsKndExternal
+        pvIsClass = True
+    End Select
+End Function
+
 '--- the body of such a function, after its first two variables
-Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lFirst As Long, ByVal bStatus As Boolean, ByVal eResult As UcsDataTypeEnum, cLines As Collection)
+Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lFirst As Long, ByVal bStatus As Boolean, ByVal eResult As UcsDataTypeEnum, cLines As Collection, Optional ByVal IsShared As Boolean)
     Dim lIdx            As Long
     Dim eType           As UcsDataTypeEnum
     Dim sSlot           As String
+    Dim bHeld           As Boolean
 
     If Not bStatus And eResult <> ucsTypNone Then
         cLines.Add "    " & pvGetOutsideType(eResult) & " r;"
@@ -3510,7 +3667,10 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, B
         For lIdx = lFirst To .ParamCount - 1
             eType = pvGetSlotType(uProgram, lProcedure, lIdx)
             sSlot = "b + " & lIdx * m_lSlotSize
-            If .Locals(lIdx).IsByRef Then
+            bHeld = (IsShared And .Locals(lIdx).IsByRef And GetTypeKind(uProgram.Types, .Locals(lIdx).DataType) = ucsKndExternal)
+            If bHeld Then
+                cLines.Add "    OUT_HOLDER(" & lIdx & ", l" & lIdx & ", " & .Locals(lIdx).DataType & ")"
+            ElseIf .Locals(lIdx).IsByRef Then
                 cLines.Add "    OUT_REFERENCE(" & lIdx & ", l" & lIdx & ")"
             Else
                 Select Case eType
@@ -3518,6 +3678,9 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, B
                     cLines.Add "    OUT_TEXT(" & lIdx & ", l" & lIdx & ")"
                 Case ucsTypObj
                     cLines.Add "    OUT_OBJECT(" & lIdx & ", l" & lIdx & ")"
+                    If IsShared And pvIsClass(uProgram, .Locals(lIdx).DataType) Then
+                        cLines.Add "    x_cast(" & sSlot & ", " & .Locals(lIdx).DataType & ");"
+                    End If
                 Case ucsTypVar
                     cLines.Add "    OUT_VARIANT(" & lIdx & ", l" & lIdx & ")"
                 Case ucsTypRec, ucsTypArr
@@ -3529,12 +3692,19 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, B
         Next
         cLines.Add "    e = own_run(&q" & lProcedure & ", b);"
         For lIdx = lFirst To .ParamCount - 1
-            If .Locals(lIdx).IsByRef And IsOwnedType(uProgram.Types, .Locals(lIdx).DataType) And pvGetSlotTypeOf(uProgram, .Locals(lIdx).DataType) <> ucsTypRec Then
-                cLines.Add "    if (l" & lIdx & " == 0) OWN_RELEASE(" & .Locals(lIdx).DataType & ", b + (n + " & lIdx & ") * VB_SLOT);"
+            If IsShared And .Locals(lIdx).IsByRef And GetTypeKind(uProgram.Types, .Locals(lIdx).DataType) = ucsKndExternal Then
+                cLines.Add "    own_return_object(l" & lIdx & ", OUT_PLACE(" & lIdx & "));"
+            ElseIf .Locals(lIdx).IsByRef And IsOwnedType(uProgram.Types, .Locals(lIdx).DataType) And pvGetSlotTypeOf(uProgram, .Locals(lIdx).DataType) <> ucsTypRec Then
+                cLines.Add "    if (l" & lIdx & " == 0) OWN_RELEASE(" & .Locals(lIdx).DataType & ", OUT_PLACE(" & lIdx & "));"
             End If
         Next
     End With
-    cLines.Add "    vb_top = b;"
+    cLines.Add "    OUT_END(n)"
+    If IsShared And eResult = ucsTypObj Then
+        If GetTypeKind(uProgram.Types, uProgram.Procedures(lProcedure).Locals(uProgram.Procedures(lProcedure).ResultSlot).DataType) = ucsKndExternal Then
+            cLines.Add "    if (e == 0) own_give_object(b);"
+        End If
+    End If
     If bStatus Then
         cLines.Add "    if (e != 0) return own_leave_error(e);"
         If eResult <> ucsTypNone Then
@@ -3628,9 +3798,22 @@ Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, c
         cLines.Add "static const vb_class c" & eType & " = { " & pvGetNameText(.Name) & ", " & .Kind & ", " & .Size & ", " & _
             cFields.Count & ", " & IIf(cFields.Count > 0, "f" & eType, "0") & ", " & cMethods.Count & ", " & IIf(cMethods.Count > 0, "m" & eType, "0") & ", " & _
             cInterfaces.Count & ", " & IIf(cInterfaces.Count > 0, "i" & eType, "0") & ", " & .BaseField & ", " & .ObjectField & ", " & .BaseField & ", " & .ElementType & ", " & _
-            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & " };"
+            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & " };"
     End With
 End Sub
+
+'--- the address of the part that other programs see, 0 if there is none
+Private Function pvGetShared(ByVal eType As UcsDataTypeEnum) As String
+    Dim lIdx            As Long
+
+    pvGetShared = "0"
+    For lIdx = 1 To m_lShared
+        If m_aShared(lIdx).DataType = eType Then
+            pvGetShared = "&s" & eType
+            Exit For
+        End If
+    Next
+End Function
 
 Private Sub pvAddList(cLines As Collection, sName As String, cValues As Collection)
     If cValues.Count > 0 Then

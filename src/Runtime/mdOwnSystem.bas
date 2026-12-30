@@ -878,6 +878,11 @@ Public Function OwnMsgBox(sPrompt As String, ByVal lButtons As Long, vTitle As V
 
 #If DIRECT Then
     sTitle = "@Title@"
+    If LenB(sTitle) = 0 Then
+        sTitle = OwnGetProgramFile()
+        sTitle = Mid$(sTitle, InStrRev(sTitle, "\") + 1)
+        sTitle = Left$(sTitle, InStrRev(sTitle, ".") - 1)
+    End If
 #Else
     sTitle = App.Title
 #End If

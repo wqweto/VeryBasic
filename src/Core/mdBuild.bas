@@ -163,7 +163,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     lMethods = pvCountMethods(uPackage.Program)
     If uOptions.IsLibrary Then
         sLibrary = Mid$(sOutput, InStrRev(sOutput, "\") + 1)
-        If Not uOptions.IsRuntime And Not uOptions.IsDirect Then
+        If Not uOptions.IsRuntime Then
             If Not pvShareClasses(uPackage, sLibrary, lMethods, sText) Then
                 Exit Function
             End If
@@ -234,6 +234,7 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     Dim sObject         As String
 
     Set cLines = New Collection
+    ShareNativeClasses uPackage
     GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsRuntime:=uOptions.IsRuntime, IsDirect:=uOptions.IsDirect, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings)
     baCode = StrConv(ConcatCollection(cLines, vbCrLf), vbFromUnicode)
     If LenB(uOptions.CodeFile) <> 0 Then
@@ -367,6 +368,7 @@ Private Sub pvRemoveUnused(uProgram As UcsProgram)
         End If
     Next
     pvUseProcedure FindReportProcedure(uProgram), baUsed, aWaiting, lWaiting
+    pvUseProcedure FindRegisterProcedure(uProgram), baUsed, aWaiting, lWaiting
     For lType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         For lIdx = 1 To uProgram.Types(lType).MethodCount
             pvUseProcedure uProgram.Types(lType).Methods(lIdx).Procedure, baUsed, aWaiting, lWaiting

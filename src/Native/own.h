@@ -58,6 +58,7 @@ static const vb_type *vb_types;
     X(kernel32, vb_i4, GetCurrentThreadId, (void)) \
     X(kernel32, void, SetLastError, (vb_i4)) \
     X(kernel32, vb_ptr, GetModuleHandleW, (vb_ptr)) \
+    X(kernel32, vb_i4, GetModuleFileNameW, (vb_ptr, vb_ptr, vb_u4)) \
     X(kernel32, vb_i4, CompareStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, vb_i4, LCMapStringW, (vb_u4, vb_u4, vb_ptr, vb_i4, vb_ptr, vb_i4)) \
     X(kernel32, void, ExitProcess, (vb_u4)) \
@@ -90,6 +91,7 @@ static const vb_type *vb_types;
     X(oleaut32, vb_i4, VarNeg, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, VarNot, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, DispCallFunc, (vb_ptr, vb_uptr, vb_i4, vb_i4, vb_u4, vb_ptr, vb_ptr, vb_ptr)) \
+    X(oleaut32, vb_i4, LoadTypeLibEx, (vb_ptr, vb_i4, vb_ptr)) \
     X(oleaut32, vb_i4, GetErrorInfo, (vb_u4, vb_ptr)) \
     X(oleaut32, vb_i4, SetErrorInfo, (vb_u4, vb_ptr)) \
     X(oleaut32, vb_i4, CreateErrorInfo, (vb_ptr)) \
@@ -99,7 +101,6 @@ static const vb_type *vb_types;
     X(oleaut32, vb_i4, SafeArrayCopy, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayDestroy, (vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayDestroyDescriptor, (vb_ptr)) \
-    X(oleaut32, vb_i4, SafeArrayGetVartype, (vb_ptr, vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayRedim, (vb_ptr, vb_ptr)) \
     Y(msvcrt, vb_r8, pow, (vb_r8, vb_r8))
 #define VB_DECLARE(dll, type, name, params) static type (VB_CALL *f_##name)params;
@@ -254,8 +255,11 @@ static void own_clear(vb_i4 t, vb_ptr p);
 
 static vb_i4 own_element(vb_ptr v)
 {
-    vb_i4 n = 0;
-    if (f_SafeArrayGetVartype(v, (vb_ptr)&n) == 0 && (n & 0xFFFF) != 0) return own_type(n & 0xFFFF);
+    vb_i4 f = A_FLAGS(v);
+    if (f & 0x80) return own_type(I4(v - 4) & 0xFFFF);
+    if (f & 0x100) return T_STR;
+    if (f & 0x600) return T_OBJ;
+    if (f & 0x820) return T_VAR;
     return I4(v - 4);
 }
 
@@ -2066,6 +2070,7 @@ static vb_i4 x_collection(vb_ptr a, vb_i4 member, vb_i4 n)
 #ifdef VB_DIRECT
 /* the name of a class of the program, 0 for other objects */
 static vb_ptr own_get_class_name(vb_ptr o);
+static vb_ptr own_get_collection_name(void);
 static vb_ptr own_unview(vb_ptr o);
 
 /* TypeName of an object from its type information */
@@ -2103,6 +2108,10 @@ static void vb_class_name(vb_ptr o, vb_ptr variable)
             vb_store_text(variable, name);
         }
         if (name != 0) f_SysFreeString(name);
+    } else if (own_as_collection(o, &p) == 0) {
+        /* of another program made with VeryBasic */
+        vb_store_text(variable, own_get_collection_name());
+        own_release_reference(p);
     }
 }
 
@@ -2159,9 +2168,16 @@ static void vb_clear_array(vb_i4 t, vb_ptr variable)
 static vb_ptr VB_CALL own_return(vb_ptr x) { return x; }
 static vb_ptr vb_identity(void) { return (vb_ptr)own_return; }
 
+/* the module of the program. For a DLL it is not the one that has started the process */
 static vb_ptr vb_instance(void)
 {
+#ifdef VB_LIBRARY
+    vb_ptr info[7];
+    f_VirtualQuery((vb_ptr)own_return, (vb_ptr)info, sizeof(info));
+    return info[1];
+#else
     return f_GetModuleHandleW(0);
+#endif
 }
 #endif
 
@@ -2237,5 +2253,7 @@ static void own_start(vb_i4 stack)
     vb_top = f_VirtualAlloc(0, stack, 0x3000, 4);
     vm.stack_end = vb_top + stack;
     vb_drop = -1;
+#ifndef VB_LIBRARY
     f_OleInitialize(0);
+#endif
 }

@@ -19,14 +19,11 @@ DefObj A-Z
 Private Declare Function GetIdentity Lib "own" Alias "vb_identity" () As LongPtr
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
 Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
-Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
-
-Private Const LNG_MAX_PATH              As Long = 32768
 
 Private m_lpNull                    As LongPtr
 
@@ -48,8 +45,7 @@ Public Sub OwnFindFunction(sLibrary As String, sName As String, ByVal bAnsi As B
     End If
 #End If
     If InStr(sLibrary, "\") = 0 Then
-        sFolder = String$(LNG_MAX_PATH, 0)
-        sFolder = Left$(sFolder, GetModuleFileName(GetInstanceHandle(), StrPtr(sFolder), Len(sFolder)))
+        sFolder = OwnGetProgramFile()
         sFolder = Left$(sFolder, InStrRev(sFolder, "\")) & sLibrary
         hModule = LoadLibrary(StrPtr(sFolder))
     End If

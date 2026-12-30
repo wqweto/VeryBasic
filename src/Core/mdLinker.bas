@@ -141,6 +141,7 @@ Private Const LNG_BUCKETS               As Long = 1024
 Private Const LNG_HASH_FACTOR           As Long = 31
 Private Const LNG_SLASH                 As Long = 47
 Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
+Private Const STR_LIBRARY_FUNCTIONS     As String = "DllCanUnloadNow DllInstall DllRegisterServer DllUnregisterServer"
 Private Const STR_LINKS                 As String = "vb_links"
 '--- parts of the DLL
 Private Const LNG_PART_EXCEPTIONS       As Long = -1
@@ -446,12 +447,24 @@ Public Function LinkObjectFiles(sFile As String, sText As String) As Boolean
     LinkObjectFiles = (LenB(m_sError) = 0)
 End Function
 
-'--- the file with the compiled code of the program. Start is its only function that can be found by name
+'--- the file with the compiled code of the program. Start is a function in it. The ones for the exports of a DLL have
+'--- names that start with vb_
 Public Function AddNativeObject(sFile As String, sStart As String, sText As String) As Boolean
+    Dim vElem           As Variant
+    Dim sSymbol         As String
+    Dim lSymbol         As Long
+
     If AddObjectFile(sFile, sText) Then
         If ResolveObjectFiles(sText) Then
             m_lNativeStart = pvFindName(FindObjectFunction(sFile, sStart))
             AddNativeObject = (m_lNativeStart <> 0)
+            For Each vElem In Split(STR_LIBRARY_FUNCTIONS, " ")
+                sSymbol = FindObjectFunction(sFile, "vb_" & vElem)
+                If LenB(sSymbol) <> 0 Then
+                    lSymbol = pvFindName(sSymbol)
+                    pvAddSymbol CStr(vElem), LNG_OBJECT_EXTRA, m_aSymbols(lSymbol).Section, m_aSymbols(lSymbol).Value, IMAGE_SYM_CLASS_EXTERNAL
+                End If
+            Next
         End If
     End If
 End Function

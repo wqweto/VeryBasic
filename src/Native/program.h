@@ -65,6 +65,18 @@ typedef struct {
     vb_ptr params;
 } vb_member;
 
+/* what other programs see of a class in a DLL. The methods come after those of IDispatch */
+typedef struct {
+    vb_ptr name;
+    vb_ptr class_text;
+    vb_ptr interface_text;
+    vb_i4 type;
+    vb_i4 creatable;
+    vb_i4 class_id[4];
+    vb_i4 interface_id[4];
+    void *const *methods;
+} vb_shared;
+
 typedef struct {
     vb_ptr name;
     vb_i4 kind;
@@ -83,6 +95,8 @@ typedef struct {
     const vb_procedure *end;
     const vb_i4 *class_id;
     const vb_i4 *interface_id;
+    const vb_shared *shared;
+    vb_i4 is_direct;
 } vb_class;
 #define C_CLASS 2
 #define C_EXTERNAL 5
@@ -138,10 +152,15 @@ static vb_i4 own_is_own(vb_ptr o)
     return o != 0 && *(vb_ptr *)P(o) == (vb_ptr)object_query;
 }
 
-static vb_ptr own_get_class_name(vb_ptr o)
+static vb_ptr own_get_collection_name(void)
 {
     static const struct { vb_i4 n; vb_u2 s[11]; } collection = {20, {'C', 'o', 'l', 'l', 'e', 'c', 't', 'i', 'o', 'n', 0}};
-    if (own_is_collection(o)) return (vb_ptr)collection.s;
+    return (vb_ptr)collection.s;
+}
+
+static vb_ptr own_get_class_name(vb_ptr o)
+{
+    if (own_is_collection(o)) return own_get_collection_name();
     return own_is_own(o) ? CLASS(O_TYPE(o))->name : 0;
 }
 
@@ -293,7 +312,6 @@ static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
 /* the program ends with a message about the error, and the text of the current error */
 static void own_end_program(vb_i4 e);
 static void own_error_text(vb_ptr variable);
-static vb_i4 vb_pending_error;
 
 /* calls. The arguments are in the slots from b on, where the procedure takes them away and leaves its result */
 static vb_i4 own_run(const vb_procedure *q, vb_ptr b)
@@ -397,7 +415,8 @@ static void own_destroy(vb_ptr o)
             P(b) = o;
             i = own_run(c->end, b);
             vb_top = b;
-            if (i != 0) vb_pending_error = i;
+            /* as in VB6 nobody can handle it */
+            if (i != 0) own_end_program(i);
             if (--O_REFERENCES(o) != 0) return;
         }
     }
@@ -442,6 +461,13 @@ static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
         *r = own_get_support();
         return 0;
     }
+#ifdef VB_LIBRARY
+    if (CLASS(O_TYPE(self))->shared != 0 && own_same_id(id, CLASS(O_TYPE(self))->shared->interface_id)) {
+        O_REFERENCES(self)++;
+        *r = self;
+        return 0;
+    }
+#endif
     if ((*r = own_view(self, id)) != 0) {
         own_add_reference(self);
         return 0;
@@ -631,7 +657,7 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
     }
     o = NEW(O_HEADER + c->size);
     if (o == 0) return VB_ERR_MEMORY;
-    P(o) = (vb_ptr)vb_object_table;
+    P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : (vb_ptr)vb_object_table;
     O_REFERENCES(o) = 1;
     O_TYPE(o) = t;
     for (i = 1; i <= c->field_count; i++) {
@@ -709,6 +735,20 @@ static vb_ptr own_find_array(vb_ptr a)
     a = vb_target(a);
     if ((VT(a) & 0x2000) == 0) return 0;
     return VT(a) & 0x4000 ? P(a + 8) : a + 8;
+}
+
+/* the value in the slot becomes a Variant. An object whose interface can be without IDispatch is asked for it */
+static void own_make_variant(vb_ptr a, vb_i4 t)
+{
+    vb_ptr o = P(a), d;
+    x_conv(a, t, T_VAR);
+    if (KIND(t) != K_OBJECT || !CLASS(t)->is_direct || o == 0) return;
+    if ((d = own_query(o, id_dispatch)) != 0) {
+        own_release_reference(o);
+        P(a + 8) = d;
+    } else {
+        I4(a) = 13;
+    }
 }
 
 /* a Variant in the slot becomes a value for a parameter or a field */
@@ -862,7 +902,7 @@ static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_c
                     OWN_RELEASE(q->result, b);
                     e = VB_ERR_TYPE;
                 } else {
-                    x_conv(b, q->result, T_VAR);
+                    own_make_variant(b, q->result);
                 }
                 if (e == 0) {
                     if (r != 0) MOVE(r, b)
@@ -982,11 +1022,14 @@ static vb_i4 own_late_reference(vb_ptr b, vb_i4 n)
 /* the object in the slot b is called through IDispatch, and the result takes its place */
 static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
 {
-    vb_ptr o = own_query(P(vb_target(b) + 8), id_dispatch), args = vb_top, names[MAX_ARGUMENTS + 1];
+    vb_ptr o = P(vb_target(b) + 8), args = vb_top, names[MAX_ARGUMENTS + 1];
     VB_ALIGN vb_i4 r[VB_VARIANT / 4];
     vb_i4 ids[MAX_ARGUMENTS + 1], i, e = 0, n = call->count;
-    if (o == 0) return VB_ERR_OBJECT;
     if (VT(vb_target(b)) & 0x4000) return VB_ERR_OBJECT;
+    /* another interface of the same object can have other members */
+    if (VT(vb_target(b)) == 9) own_add_reference(o);
+    else o = own_query(o, id_dispatch);
+    if (o == 0) return VB_ERR_OBJECT;
     names[0] = call->name;
     for (i = 1; i <= call->named_count; i++) names[i] = call->named[i - 1];
     ids[0] = 0;
@@ -1099,7 +1142,7 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
             if (own_slot(t) == T_ARR) P(v) = own_copy_array(P(a));
             else own_copy(own_slot(t), a, v);
             if (own_slot(t) == T_BOOL || t == T_INT) I4(v) = I2(v);
-            x_conv(v, t, T_VAR);
+            own_make_variant(v, t);
         }
         own_release_var(b);
         MOVE(b, (vb_ptr)r)
@@ -1163,7 +1206,7 @@ static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b)
     if (VT(b) & 0x4000) {
         /* the slot gets the object itself */
         own_add_reference(o);
-        I4(b) = 9;
+        I4(b) = VT(a) & 0xBFFF;
         I4(b + 4) = 0;
         P(b + 8) = o;
     }
@@ -2122,19 +2165,180 @@ static vb_i4 own_is_other_thread(void)
 }
 
 /* calls from outside. The arguments are in the slots from b on, the object first. What a ByRef parameter without an
-   address refers to is after them */
+   address refers to is in front of them, because the procedure uses the slots after its arguments */
+#define OUT_PLACE(i) (b - ((i) + 1) * VB_SLOT)
+#define OUT_END(n) vb_top = b - ((n) + 1) * VB_SLOT;
 static vb_ptr own_start_call(vb_ptr o, vb_i4 count)
 {
-    vb_ptr b = vb_top;
-    vb_top = b + 2 * (count + 1) * VB_SLOT;
-    own_zero(b, 2 * (count + 1) * VB_SLOT);
+    vb_ptr b = vb_top + (count + 1) * VB_SLOT;
+    own_zero(vb_top, 2 * (count + 1) * VB_SLOT);
+    vb_top = b + (count + 1) * VB_SLOT;
     if (o != 0) {
         P(b) = own_unview(o);
         own_add_reference(P(b));
     }
     return b;
 }
-#define OUT_REFERENCE(i, l) P(b + (i) * VB_SLOT) = (l) != 0 ? (l) : b + (n + (i)) * VB_SLOT;
+#define OUT_REFERENCE(i, l) P(b + (i) * VB_SLOT) = (l) != 0 ? (l) : OUT_PLACE(i);
+#define OUT_HOLDER(i, l, t) { vb_ptr h = OUT_PLACE(i); if ((l) != 0 && P(l) != 0) { P(h) = P(l); own_add_reference(P(h)); x_cast(h, t); } P(b + (i) * VB_SLOT) = h; }
 #define OUT_TEXT(i, l) P(b + (i) * VB_SLOT) = vb_copy(l);
 #define OUT_OBJECT(i, l) { P(b + (i) * VB_SLOT) = l; own_add_reference(l); }
 #define OUT_VARIANT(i, l) own_load_var(b + (i) * VB_SLOT, (vb_ptr)&l);
+
+#ifdef VB_LIBRARY
+/* a DLL. The compiler makes a function for each method and each public variable of the classes that others can use */
+static const vb_shared *const *vb_library_classes;
+static const vb_ptr *vb_library_texts;
+static vb_i4 vb_library_count;
+
+/* for mdOwnLibrary.bas: the texts of a class, or those of the library for class 0 */
+static vb_i4 vb_library_size(void) { return vb_library_count; }
+static vb_i4 vb_library_text(vb_i4 class_index, vb_i4 part, vb_ptr variable)
+{
+    const vb_shared *s = class_index == 0 ? 0 : vb_library_classes[class_index - 1];
+    vb_ptr text = s == 0 ? vb_library_texts[part] : part == 0 || part == 3 && s->creatable ? s->name : part == 1 ? s->class_text : part == 2 ? s->interface_text : 0;
+    vb_store_text(variable, text);
+    return 0;
+}
+
+/* an object from outside can stand for one of the type */
+static vb_i4 own_fits(vb_ptr o, vb_i4 t)
+{
+    return o == 0 || own_is_kind(o, t);
+}
+
+/* the type library says IDispatch for objects of other libraries. Only an enumerator does not have it */
+static void own_give_object(vb_ptr variable)
+{
+    vb_ptr o = P(variable), d = own_query(o, id_dispatch);
+    if (d == 0) return;
+    P(variable) = d;
+    own_release_reference(o);
+}
+
+/* the variable of the caller gets the object back in the same way */
+static void own_return_object(vb_ptr variable, vb_ptr holder)
+{
+    if (variable != 0) {
+        vb_ptr old = P(variable);
+        P(variable) = P(holder);
+        own_give_object(variable);
+        own_release_reference(old);
+    } else {
+        own_release_reference(P(holder));
+    }
+    P(holder) = 0;
+}
+
+static vb_i4 own_get_field(vb_ptr o, vb_i4 f, vb_ptr r)
+{
+    const vb_class *c = CLASS(O_TYPE(o));
+    vb_i4 t = c->fields[f - 1].type;
+    vb_ptr a = FIELD(o, c, f);
+    if (r == 0) return (vb_i4)0x80004003;
+    if (own_slot(t) == T_ARR) P(r) = own_copy_array(P(a));
+    else if (own_slot(t) == T_VAR) own_load_var(r, a);
+    else own_copy(own_slot(t), a, r);
+    if (KIND(t) == K_OBJECT && CLASS(t)->kind == C_EXTERNAL) own_give_object(r);
+    return 0;
+}
+
+/* the value stays with the caller */
+static vb_i4 own_put_field(vb_ptr o, vb_i4 f, vb_i4 kind, vb_i4 type, vb_ptr value)
+{
+    vb_ptr b = vb_top;
+    vb_call_name call;
+    vb_i4 e;
+    VB_ALIGN vb_i4 v[VB_VARIANT / 4];
+    own_zero((vb_ptr)&call, sizeof(call));
+    call.kind = kind;
+    call.count = 1;
+    call.name = CLASS(O_TYPE(o))->fields[f - 1].name;
+    if (type != 12) {
+        v[0] = type;
+        v[1] = 0;
+        P(v + 2) = value;
+        value = (vb_ptr)v;
+    }
+    vb_top = b + 3 * VB_SLOT;
+    I4(b) = 9;
+    I4(b + 4) = 0;
+    P(b + 8) = o;
+    own_add_reference(o);
+    own_load_var(b + VB_SLOT, value);
+    e = own_call_member(2, &call, o, b);
+    if (e != 0) {
+        own_release_var(b + VB_SLOT);
+        own_release_var(b);
+    }
+    vb_top = b;
+    return e == 0 ? 0 : own_leave_error(e);
+}
+
+static vb_i4 VB_CALL shared_info_count(vb_ptr self, vb_i4 *r)
+{
+    *r = 1;
+    return 0;
+}
+
+/* the description is in the resources of the DLL */
+static vb_i4 VB_CALL shared_info(vb_ptr self, vb_i4 n, vb_i4 locale, vb_ptr *r)
+{
+    static vb_ptr types;
+    if (r == 0) return (vb_i4)0x80004003;
+    *r = 0;
+    if (types == 0) {
+        vb_ptr name = NEW(0x10000);
+        f_GetModuleFileNameW(vb_instance(), name, 0x7FFF);
+        n = f_LoadTypeLibEx(name, 2, (vb_ptr)&types);
+        FREE(name);
+        if (n != 0) return n;
+    }
+    return VB_METHOD(types, 6, (vb_ptr, vb_ptr, vb_ptr))(types, (vb_ptr)CLASS(O_TYPE(self))->shared->interface_id, (vb_ptr)r);
+}
+
+/* class factories live as long as the DLL */
+typedef struct {
+    void *const *methods;
+    const vb_shared *shared;
+} vb_factory;
+
+static vb_i4 VB_CALL factory_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+{
+    static const vb_i4 id_factory[4] = {1, 0, 0xC0, 0x46000000};
+    *r = own_same_id(id, id_unknown) || own_same_id(id, id_factory) ? self : 0;
+    return *r != 0 ? 0 : (vb_i4)0x80004002;
+}
+static vb_i4 VB_CALL factory_keep(vb_ptr self) { return 1; }
+static vb_i4 VB_CALL factory_lock(vb_ptr self, vb_i4 lock) { return 0; }
+static vb_i4 VB_CALL factory_create(vb_ptr self, vb_ptr outer, vb_ptr id, vb_ptr *r)
+{
+    vb_ptr o;
+    vb_i4 e;
+    *r = 0;
+    if (outer != 0) return (vb_i4)0x80040110;
+    if (own_is_other_thread()) return (vb_i4)0x8001010E;
+    if ((e = own_create(((vb_factory *)self)->shared->type, &o)) != 0) return own_leave_error(e);
+    e = object_query(o, id, r);
+    own_release_reference(o);
+    return e;
+}
+static void *const vb_factory_table[5] = {(void *)factory_query, (void *)factory_keep, (void *)factory_keep, (void *)factory_create, (void *)factory_lock};
+
+static vb_i4 own_get_factory(vb_ptr id, vb_ptr iid, vb_ptr *r)
+{
+    static vb_factory *factories;
+    vb_i4 i;
+    if (factories == 0) {
+        factories = (vb_factory *)NEW(vb_library_count * sizeof(vb_factory));
+        for (i = 0; i < vb_library_count; i++) {
+            factories[i].methods = vb_factory_table;
+            factories[i].shared = vb_library_classes[i];
+        }
+    }
+    for (i = 0; i < vb_library_count; i++) {
+        if (factories[i].shared->creatable && own_same_id(id, factories[i].shared->class_id)) return factory_query((vb_ptr)&factories[i], iid, r);
+    }
+    return (vb_i4)0x80040111;
+}
+#endif
