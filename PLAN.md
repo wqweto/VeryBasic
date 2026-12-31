@@ -312,6 +312,8 @@ A second `Attribute VB_Base` can name a variable with an object from a type libr
 
 `Attribute App.ThreadingModel = "Single"` puts all objects of a native DLL on the first thread of the process, with one copy of the module variables. Without it the DLL is `Apartment`: each thread has its own objects and module variables, as in VB6. A DLL with bytecode is always `Single`. See phase 4 in section 9.
 
+A native EXE can run its procedures on threads that it starts itself. It is `Apartment` when it calls `CreateThread` and has a procedure for `AddressOf`, or when `Attribute App.ThreadingModel` says so, and `"Single"` switches this off. See "Threads of an EXE" in section 9.
+
 `Attribute App.LargeAddressAware = True` lets a program of 32 bits use 4 GB of memory on Windows of 64 bits instead of 2, as `/LARGEADDRESSAWARE` does in VB6. Addresses above 2 GB are negative numbers, so a program that compares or adds addresses has to be ready for them. `veb.exe` and the IDE have it.
 
 `Attribute App.ResFile = "shop.res"` names a 32-bit resource file for `LoadResString`, `LoadResData` and `LoadResPicture`. `veb run` and the debugger read the file itself, and `veb build` copies its resources into the EXE or DLL, where the API functions of Windows find them too. The version in it is ignored, `App.Version` is used. Icon 1 is the one of the program, so it cannot be in the file together with `App.Icon`.
@@ -446,7 +448,7 @@ Rules for the VM:
 - **Nested runs.** The VM can be entered again while an API call is in progress. The new frames go on the same VM stack above a marker, so the call stack shows the callback, the API call and its caller together.
 - **Errors stay inside.** An error cannot pass through C code. If the callback does not handle it, the program ends with the error message, as in VB6. `On Error` in the procedure that made the API call does not see it. The debugger still stops at the failing line first.
 - **`End` in a callback** ends the process at once, because the C code in between cannot be unwound.
-- **Other threads.** The VM runs on one thread. A native program does the same on a thread it was not started on. On any other the stub returns 0 without entering the VM and counts the call. The program gets an error after its current API call returns, instead of crashing as in VB6.
+- **Other threads.** The VM runs on one thread, the one that the program was started on. On any other the stub returns 0 without entering the VM and counts the call. The program gets an error after its current API call returns, instead of crashing as in VB6. `CreateThread` with a procedure of the program gives the error at once, because a program that waits for its thread would never return from the wait. A native program without threads of its own does the same, one with them is described in "Threads of an EXE" in section 9.
 - **Memory.** `veb run` and `veb debug` create stubs in memory that is never writable and executable at the same time. In built files the linker writes them, and they reach the VB6 function and the thread number through two variables that are set at the start.
 
 A trial from VB6, both P-code and native, confirmed this design. `qsort` from `msvcrt` sorted 1000 numbers through a `cdecl` stub, and a call from another thread was refused. `DispCallFunc` reported a `cdecl` function called as `stdcall`, and called a `stdcall` function correctly as `cdecl`. A callback with the wrong convention crashed the process.
@@ -807,10 +809,18 @@ Trials with C code changed by hand, with Clang:
 | Calls from other threads | Through a proxy, to the thread of the object | Through a proxy, all to the main thread |
 | Clients in the multithreaded apartment | COM makes one apartment for all these objects | COM uses the main apartment |
 
-- An EXE and a `Single` DLL use ordinary static variables. An `Apartment` DLL has the variables of the program and of the runtime in one block for each thread. A procedure that needs them gets its address once, with `TlsAlloc`, because `__declspec(thread)` does not work on Windows XP in a DLL that is loaded later.
+- An EXE without threads of its own and a `Single` DLL use ordinary static variables. An `Apartment` DLL has the variables of the program and of the runtime in one block for each thread. A procedure that needs them gets its address once, with `TlsAlloc`, because `__declspec(thread)` does not work on Windows XP in a DLL that is loaded later.
 - Reference counts are not atomic, because an object is only called on its own thread. An entry in a table that is called on another one returns `RPC_E_WRONG_THREAD`.
-- Callbacks from other threads are refused, as now.
+- Callbacks from threads without objects of the DLL are refused.
 - A DLL with bytecode stays `Single`, because the VM runs on one thread. This difference is documented.
+
+**Threads of an EXE.** VB6 programs that work on another thread keep the class for it in an ActiveX DLL. The new thread asks for it with `CLSIDFromProgID` and `CoCreateInstance`, which gives the DLL its variables for this thread, and `CoMarshalInterThreadInterfaceInStream` hands the object over to the first one. When all projects are in one EXE there is no DLL, so a native program does the same by itself:
+
+- **Apartments.** Each thread that calls the program gets a block with its own module variables, as in an `Apartment` DLL, and it is freed when the thread ends. This makes module variables a little slower, so only programs with threads have it.
+- **Starts.** On a new thread the initial values of module variables are not set, and they are all empty. The `Main` of an imported project runs with the first object of one of its public classes, as VB6 does it for a DLL. The code of the main file does not run again.
+- **Own classes for COM.** `CLSIDFromProgID` and `CoCreateInstance`, from a `Declare` or from a type library, find the public classes of imported projects before those in the registry, under the same names as `CreateObject`.
+- **Objects of other threads.** A variable of a class can hold a proxy for an object of this class that another thread has made. A public method that is called with one packs its arguments in Variants and goes through `IDispatch`, so arrays, texts and `ByRef` work, UDTs give error 13 and public variables of the class error 430. Classes of the standard library, such as forms, and interfaces that a class implements cannot be used like this.
+- **Limits.** The program has to initialize COM on its thread and run a message loop there, as in VB6. An error that nothing handles ends the whole program. On Windows XP the memory of a thread stays until the end of the program.
 
 #### Milestones
 

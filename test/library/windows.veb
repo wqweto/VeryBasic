@@ -1,0 +1,95 @@
+' Three threads with a form each. All forms use one window class, and each thread has its own Forms
+Import "std\Forms.veb"
+
+Private Declare Function CreateThread Lib "kernel32" (ByVal lpSecurity As LongPtr, ByVal lStack As LongPtr, ByVal lpStart As LongPtr, lParameter As Any, ByVal lFlags As Long, lpId As Long) As LongPtr
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal lTime As Long) As Long
+Private Declare Function OleInitialize Lib "ole32" (ByVal lpReserved As LongPtr) As Long
+
+Private Type UcsResult
+    Clicks As Long
+    Text As Long
+    Count As Long
+End Type
+
+Class CMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents cmdGo As CommandButton
+    Private WithEvents tmrTick As Timer
+    Private txtName As TextBox
+    Public Clicks As Long
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set cmdGo = Form.AddControl(New CommandButton, "cmdGo")
+        Set txtName = Form.AddControl(New TextBox, "txtName")
+        Set tmrTick = Form.AddControl(New Timer, "tmrTick")
+    End Sub
+
+    Public Sub Run(ByVal lLimit As Long)
+        Form.Show
+        tmrTick.Interval = 20
+        tmrTick.Enabled = True
+        Do While Clicks < lLimit
+            DoEvents
+        Loop
+        tmrTick.Enabled = False
+        txtName.Text = "done " & Clicks
+    End Sub
+
+    Public Property Get TextSize() As Long
+        TextSize = Len(txtName.Text)
+    End Property
+
+    Public Sub Finish()
+        Unload Me
+    End Sub
+
+    Private Sub tmrTick_Timer()
+        cmdGo.Value = True
+    End Sub
+
+    Private Sub cmdGo_Click()
+        Clicks = Clicks + 1
+    End Sub
+End Class
+
+Private Function pvThread(uResult As UcsResult) As Long
+    Dim oMain As New CMain
+
+    OleInitialize 0
+    oMain.Run 10
+    uResult.Clicks = oMain.Clicks
+    uResult.Text = oMain.TextSize
+    uResult.Count = Forms.Count
+    oMain.Finish
+End Function
+
+Sub Main()
+    Dim oMain As New CMain
+    Dim hThread As LongPtr
+    Dim hOther As LongPtr
+    Dim uResult As UcsResult
+    Dim uOther As UcsResult
+    Dim lId As Long
+
+    On Error GoTo EH
+    hThread = CreateThread(0, 0, AddressOf pvThread, uResult, 0, lId)
+    hOther = CreateThread(0, 0, AddressOf pvThread, uOther, 0, lId)
+    oMain.Run 15
+    Console.WriteLine WaitForSingleObject(hThread, 5000) & " " & WaitForSingleObject(hOther, 5000)
+    Console.WriteLine uResult.Clicks & " " & uResult.Text & " " & uResult.Count & ", " & uOther.Clicks & " " & uOther.Text & " " & uOther.Count
+    Console.WriteLine oMain.Clicks & " " & oMain.TextSize & " " & Forms.Count
+    oMain.Finish
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

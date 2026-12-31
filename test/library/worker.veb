@@ -1,0 +1,89 @@
+' A project of its own, with a class that a thread of the program creates
+Private m_lMains As Long
+Private m_lObjects As Long
+
+Public Enum UcsWorkerKind
+    ucsWkrNormal
+End Enum
+
+Public Class CPoint
+    Public X As Long
+End Class
+
+Public Class CWorker
+    Private m_lSum As Long
+    Public Name As String
+
+    Private Sub Class_Initialize()
+        m_lObjects = m_lObjects + 1
+    End Sub
+
+    Public Property Get Mains() As Long
+        Mains = m_lMains
+    End Property
+
+    Public Property Get Objects() As Long
+        Objects = m_lObjects
+    End Property
+
+    Public Property Get ThreadID() As Long
+        ThreadID = App.ThreadID
+    End Property
+
+    Public Property Get Title(ByVal lIndex As Long) As String
+        Title = Name & lIndex
+    End Property
+
+    Public Property Let Title(ByVal lIndex As Long, sValue As String)
+        Name = sValue & lIndex
+    End Property
+
+    Public Property Get Me_() As CWorker
+        Set Me_ = Me
+    End Property
+
+    Public Function Add(ByVal lValue As Long, Optional ByVal Factor As Long = 2) As Long
+        m_lSum = m_lSum + lValue * Factor
+        Add = m_lSum
+    End Function
+
+    Public Function Fill(baData() As Byte, sText As String, vValue As Variant, ByVal vCopy As Variant, dblValue As Double, dValue As Date, bValue As Boolean, oItem As CWorker) As Boolean
+        Dim lIdx As Long
+
+        ReDim baData(0 To 4) As Byte
+        For lIdx = 0 To 4
+            baData(lIdx) = lIdx * 3
+        Next
+        sText = sText & "|" & vCopy
+        vValue = Array(1, "two", vValue)
+        dblValue = dblValue * 2
+        dValue = dValue + 1
+        bValue = Not bValue
+        Set oItem = Me
+        Fill = True
+    End Function
+
+    Public Function Join_(ParamArray aItems() As Variant) As Variant
+        Dim vItem As Variant
+
+        For Each vItem In aItems
+            Join_ = Join_ & "[" & vItem & "]"
+        Next
+        If UBound(aItems) >= 0 Then
+            aItems(0) = "changed"
+        End If
+    End Function
+
+    Public Sub Fail()
+        Err.Raise vbObjectError + 513, "worker", "Something is wrong"
+    End Sub
+
+    Public Function CallBack(oSink As Object, ByVal lValue As Long) As Long
+        oSink.Done App.ThreadID, lValue * 2
+        CallBack = oSink.Count
+    End Function
+End Class
+
+Sub Main()
+    m_lMains = m_lMains + 1
+End Sub

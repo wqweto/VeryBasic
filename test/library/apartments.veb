@@ -1,0 +1,208 @@
+' A thread of the program with an object of its own class, which the first thread uses through COM
+Import Project "worker.veb" As Worker
+
+Private Const INFINITE As Long = -1
+Private Const COWAIT_DEFAULT As Long = 0
+
+Private Type UcsParams
+    Id(0 To 3) As Long
+    Stream As LongPtr
+    Ready As LongPtr
+    Result As Long
+    ThreadID As Long
+End Type
+
+Private Type MSG
+    hWnd As LongPtr
+    Message As Long
+    wParam As LongPtr
+    lParam As LongPtr
+    Time As Long
+    X As Long
+    Y As Long
+End Type
+
+Private Declare Function CreateThread Lib "kernel32" (ByVal lpSecurity As LongPtr, ByVal lStack As LongPtr, ByVal lpStart As LongPtr, ByVal lpParameter As LongPtr, ByVal lFlags As Long, lpId As Long) As LongPtr
+Private Declare Function CreateEvent Lib "kernel32" Alias "CreateEventW" (ByVal lpSecurity As LongPtr, ByVal lManual As Long, ByVal lState As Long, ByVal lpName As LongPtr) As LongPtr
+Private Declare Function SetEvent Lib "kernel32" (ByVal hEvent As LongPtr) As Long
+Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
+Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal lTime As Long) As Long
+Private Declare Function CLSIDFromProgID Lib "ole32" (ByVal lpszProgID As LongPtr, aId As Long) As Long
+Private Declare Function CoCreateInstance Lib "ole32" (aId As Long, ByVal lpOuter As LongPtr, ByVal lContext As Long, aInterface As Long, oResult As Any) As Long
+Private Declare Function CoInitialize Lib "ole32" (ByVal lpReserved As LongPtr) As Long
+Private Declare Sub CoUninitialize Lib "ole32" ()
+Private Declare Function CoMarshalInterThreadInterfaceInStream Lib "ole32" (aInterface As Long, ByVal oObject As IUnknown, lpStream As LongPtr) As Long
+Private Declare Function CoGetInterfaceAndReleaseStream Lib "ole32" (ByVal lpStream As LongPtr, aInterface As Long, oResult As Any) As Long
+Private Declare Function CoWaitForMultipleHandles Lib "ole32" (ByVal lFlags As Long, ByVal lTime As Long, ByVal lCount As Long, hHandle As LongPtr, lIndex As Long) As Long
+Private Declare Function GetMessage Lib "user32" Alias "GetMessageW" (uMessage As MSG, ByVal hWnd As LongPtr, ByVal lFirst As Long, ByVal lLast As Long) As Long
+Private Declare Function DispatchMessage Lib "user32" Alias "DispatchMessageW" (uMessage As MSG) As LongPtr
+Private Declare Function PostThreadMessage Lib "user32" Alias "PostThreadMessageW" (ByVal lId As Long, ByVal lMessage As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+
+Private m_lThreads As Long
+
+Public Class CSink
+    Public Count As Long
+    Public Text As String
+
+    Public Sub Done(ByVal lThread As Long, ByVal lValue As Long)
+        Count = Count + 1
+        Text = Text & lValue & IIf(lThread <> App.ThreadID, " from another thread", " from this thread") & ";"
+    End Sub
+End Class
+
+Private Sub pvGetUnknownId(aId() As Long)
+    aId(0) = 0
+    aId(2) = &HC0
+    aId(3) = &H46000000
+End Sub
+
+Private Function pvThread(uParams As UcsParams) As Long
+    Dim oWorker As IUnknown
+    Dim aId(0 To 3) As Long
+    Dim uMessage As MSG
+
+    On Error GoTo EH
+    m_lThreads = m_lThreads + 1
+    CoInitialize 0
+    pvGetUnknownId aId
+    uParams.ThreadID = App.ThreadID
+    uParams.Result = CLSIDFromProgID(StrPtr("Worker.CWorker"), uParams.Id(0))
+    If uParams.Result >= 0 Then
+        uParams.Result = CoCreateInstance(uParams.Id(0), 0, 1, aId(0), oWorker)
+    End If
+    If uParams.Result >= 0 Then
+        uParams.Result = CoMarshalInterThreadInterfaceInStream(aId(0), oWorker, uParams.Stream)
+    End If
+    Set oWorker = Nothing
+    SetEvent uParams.Ready
+    Do While GetMessage(uMessage, 0, 0, 0) > 0
+        DispatchMessage uMessage
+    Loop
+    CoUninitialize
+    pvThread = m_lThreads
+    Exit Function
+EH:
+    uParams.Result = Err.Number
+    SetEvent uParams.Ready
+End Function
+
+Private Sub pvUseThread()
+    Dim uParams As UcsParams
+    Dim hThread As LongPtr
+    Dim lIndex As Long
+    Dim aId(0 To 3) As Long
+    Dim oUnknown As IUnknown
+    Dim oWorker As Worker.CWorker
+    Dim oItem As Worker.CWorker
+    Dim oObject As Object
+    Dim oSink As CSink
+    Dim oPoint As Worker.CPoint
+    Dim baData() As Byte
+    Dim sText As String
+    Dim vValue As Variant
+    Dim dblValue As Double
+    Dim dValue As Date
+    Dim bValue As Boolean
+    Dim lThread As Long
+
+    uParams.Ready = CreateEvent(0, 0, 0, 0)
+    hThread = CreateThread(0, 0, AddressOf pvThread, VarPtr(uParams), 0, lThread)
+    Console.WriteLine "wait " & CoWaitForMultipleHandles(COWAIT_DEFAULT, 10000, 1, uParams.Ready, lIndex)
+    Console.WriteLine "result " & Hex$(uParams.Result) & ", other thread " & (uParams.ThreadID <> App.ThreadID)
+    pvGetUnknownId aId
+    Console.WriteLine "object " & Hex$(CoGetInterfaceAndReleaseStream(uParams.Stream, aId(0), oUnknown))
+    Set oWorker = oUnknown
+    Set oUnknown = Nothing
+    Console.WriteLine "mains " & oWorker.Mains & ", objects " & oWorker.Objects & ", its thread " & (oWorker.ThreadID = lThread)
+    Console.WriteLine "add " & oWorker.Add(5) & " " & oWorker.Add(5, Factor:=3)
+    oWorker.Title(3) = "name"
+    Console.WriteLine "title " & oWorker.Title(7)
+    sText = "text"
+    vValue = 5
+    dblValue = 1.5
+    dValue = #1/2/2003#
+    Console.WriteLine "fill " & oWorker.Fill(baData, sText, vValue, "copy", dblValue, dValue, bValue, oItem)
+    Console.WriteLine UBound(baData) & " " & baData(4) & " " & sText & " " & vValue(1) & vValue(2) & " " & dblValue & " " & Format$(dValue, "yyyy-mm-dd") & " " & bValue
+    Console.WriteLine "same object " & (oItem Is oWorker) & " " & (TypeOf oItem Is Worker.CWorker) & " " & (TypeOf oItem Is Worker.CPoint)
+    oItem.Add 1
+    vValue = "first"
+    Console.WriteLine "list " & oWorker.Join_(vValue, 2, "three") & " " & vValue & " " & oWorker.Join_
+    Set oObject = oWorker
+    Console.WriteLine "late " & oObject.Add(1) & " " & TypeName(oObject)
+    Set oItem = oObject
+    Console.WriteLine "back " & oItem.Me_.Add(1)
+    Set oSink = New CSink
+    Console.WriteLine "callback " & oWorker.CallBack(oSink, 21) & " " & oSink.Text
+    On Error Resume Next
+    oWorker.Fail
+    Console.WriteLine Hex$(Err.Number) & " " & Err.Source & " " & Err.Description
+    Err.Clear
+    Set oPoint = oObject
+    Console.WriteLine "wrong class " & Err.Number
+    Err.Clear
+    sText = oWorker.Name
+    Console.WriteLine "field " & Err.Number
+    Err.Clear
+    On Error GoTo 0
+    Set oItem = Nothing
+    Set oObject = Nothing
+    Set oWorker = Nothing
+    PostThreadMessage lThread, &H12, 0, 0
+    Console.WriteLine "end " & WaitForSingleObject(hThread, 10000)
+    CloseHandle hThread
+    CloseHandle uParams.Ready
+End Sub
+
+Private Function pvCount(lResult As Long) As Long
+    Dim oWorker As New Worker.CWorker
+    Dim lIdx As Long
+
+    For lIdx = 1 To 1000
+        oWorker.Add lIdx, Factor:=1
+        m_lThreads = m_lThreads + 1
+    Next
+    lResult = oWorker.Add(0) + m_lThreads
+End Function
+
+'--- eight threads at a time, each with its own variables
+Private Sub pvUseMany()
+    Dim aThreads(0 To 7) As LongPtr
+    Dim aResults(0 To 7) As Long
+    Dim lRun As Long
+    Dim lIdx As Long
+    Dim lId As Long
+    Dim lWrong As Long
+
+    For lRun = 1 To 20
+        For lIdx = 0 To 7
+            aResults(lIdx) = 0
+            aThreads(lIdx) = CreateThread(0, 0, AddressOf pvCount, VarPtr(aResults(lIdx)), 0, lId)
+        Next
+        For lIdx = 0 To 7
+            If WaitForSingleObject(aThreads(lIdx), 10000) <> 0 Or aResults(lIdx) <> 501500 Then
+                lWrong = lWrong + 1
+            End If
+            CloseHandle aThreads(lIdx)
+        Next
+    Next
+    Console.WriteLine "many " & lWrong & " " & m_lThreads
+End Sub
+
+Private Function pvCountMains() As Long
+    Dim oWorker As New Worker.CWorker
+
+    pvCountMains = oWorker.Mains
+End Function
+
+Sub Main()
+    On Error GoTo EH
+    m_lThreads = 100
+    Console.WriteLine "mains " & pvCountMains()
+    pvUseThread
+    pvUseThread
+    Console.WriteLine "threads here " & m_lThreads
+    pvUseMany
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

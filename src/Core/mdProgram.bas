@@ -125,6 +125,7 @@ Public Type UcsTypeInfo
     ClassId             As String
     InterfaceId         As String
     ProgId              As String
+    Project             As Long
     IsDirect            As Boolean
     FirstMethod         As Long
 End Type
@@ -161,6 +162,8 @@ Public Type UcsProgram
     Types()             As UcsTypeInfo
     TypeCount           As Long
     ResourceFile        As String
+    ProjectMains()      As Long
+    ProjectCount        As Long
 End Type
 
 '--- IsMissing is set when a Variant without a value is passed for an argument that is left out

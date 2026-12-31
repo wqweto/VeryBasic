@@ -139,6 +139,7 @@ What is new:
 - initial values, `Dim lCount As Long = 5`, and variables that take their type from one, `Dim nCount = 5`, in procedures and outside of them
 - arrays with values, `Dim aSizes() As Long = Array(16, 32)`, constants that are arrays, and bytes as long hexadecimal numbers, `Array(&H1234567890ABCDEF)`
 - `Declare` for `cdecl` functions and for C code in `.obj` files, which become part of the EXE
+- threads in one native EXE, with `CreateThread` and the classes of imported projects, for which VB6 needs an ActiveX DLL
 - `cdecl` callbacks, and callbacks to a method of an object, `AddressOf Me.WndProc`
 - 4 GB of memory for a program of 32 bits, `Attribute App.LargeAddressAware = True`
 - `AddressOf` in any expression, `uClass.lpfnWndProc = AddressOf WndProc`, without a function that only returns its argument
@@ -164,6 +165,7 @@ What is missing:
 
 - Programs of 32 bits with bytecode need the VB6 runtime, which is part of Windows. Native programs and those of 64 bits, made with `--x64`, do not.
 - The objects of a DLL with bytecode are all on the first thread. In a native DLL each thread has its own objects and module variables, as in VB6, unless it has `Attribute App.ThreadingModel = "Single"`.
+- Only native programs can run code on threads that they start with `CreateThread`. Each thread has its own module variables, and its objects are used through COM. In a program with bytecode `CreateThread` gives an error.
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub` and data binding. Of all 3668 projects there, also those with DirectX, other libraries or files that are missing in their ZIP, it is 64%, and each of these 2341 can be made as native code, except for a few DLL files without a public class.

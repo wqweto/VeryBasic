@@ -1,6 +1,8 @@
 # Uses a DLL from several threads at the same time, through COM and a manifest, so nothing is registered. The program is
 # test\library\threads.veb with threads.c, which the compiler that comes with veb turns into an object file. The DLL is
 # counter.veb, once with an apartment for each thread and once as Single, where all objects are on the first thread
+# apartments.veb is an EXE that starts its own threads and uses the objects that they have made. worker.veb has their class.
+# windows.veb has a form on each of its threads
 # With -Compiler another C compiler makes the DLL. With -X64 all of it is for x64
 param([string]$Compiler = 'tcc', [string]$Exe, [int]$Timeout = 60, [switch]$X64, [switch]$Update)
 Set-StrictMode -Version 2
@@ -18,6 +20,16 @@ $sClass = '{9A5EE09C-1FD4-3A45-9576-A5E42E568BED}'
 function Invoke-Veb([string]$Arguments) {
     $oResult = Invoke-Program $sVeb $Arguments $sFolder -Timeout $Timeout
     if ($oResult.Exit -ne '0') { throw "veb $Arguments failed: $($oResult.Output)$($oResult.Error)" }
+}
+
+function Compare-Output([string]$Name, [string]$Actual) {
+    $sFile = Join-Path $sSource "$Name.txt"
+    if ($Update) { [IO.File]::WriteAllText($sFile, $Actual.Replace("`n", "`r`n")) }
+    if ($Actual -cne [IO.File]::ReadAllText($sFile).Replace("`r", '')) {
+        "  FAILED $Name"
+        $Actual
+        $script:lFailed++
+    }
 }
 
 New-Item -ItemType Directory -Force $sFolder | Out-Null
@@ -56,13 +68,13 @@ foreach ($sModel in 'Apartment', 'Single') {
     [IO.File]::WriteAllText("$sTarget\threads.exe.manifest", "<assembly xmlns=`"urn:schemas-microsoft-com:asm.v1`" manifestVersion=`"1.0`"><assemblyIdentity type=`"win32`" name=`"threads`" version=`"1.0.0.0`"/><file name=`"counter.dll`"><comClass clsid=`"$sClass`"$sThreading/></file></assembly>")
     $oResult = Invoke-Program "$sTarget\threads.exe" "$sClass $sModel" $sTarget -Timeout $Timeout
     $sActual = "exit $($oResult.Exit)`n$($oResult.Output)$($oResult.Error)".Replace("`r", '')
-    $sFile = Join-Path $sSource "threads-$($sModel.ToLower()).txt"
-    if ($Update) { [IO.File]::WriteAllText($sFile, $sActual.Replace("`n", "`r`n")) }
-    if ($sActual -cne [IO.File]::ReadAllText($sFile).Replace("`r", '')) {
-        "  FAILED $sModel"
-        $sActual
-        $lFailed++
-    }
+    Compare-Output "threads-$($sModel.ToLower())" $sActual
 }
-"  $(2 - $lFailed) passed, $lFailed failed"
-exit [int]($lFailed -ne 0)
+Copy-Item "$sSource\apartments.veb", "$sSource\windows.veb", "$sSource\worker.veb" $sFolder -Force
+foreach ($sName in 'apartments', 'windows') {
+    Invoke-Veb "build $sName.veb --native $sOptions"
+    $oResult = Invoke-Program "$sFolder\$sName.exe" '' $sFolder -Timeout $Timeout
+    Compare-Output $sName "exit $($oResult.Exit)`n$($oResult.Output)$($oResult.Error)".Replace("`r", '')
+}
+"  $(4 - $script:lFailed) passed, $script:lFailed failed"
+exit [int]($script:lFailed -ne 0)

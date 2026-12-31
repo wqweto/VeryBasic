@@ -1640,6 +1640,20 @@ Public Function GetProgId(ByVal eType As UcsDataTypeEnum) As String
     End With
 End Function
 
+'--- 1 for the classes of the program, more for those of the projects that it imports, 0 for the ones of the library
+Public Function GetTypeProject(ByVal eType As UcsDataTypeEnum) As Long
+    Dim lUnit           As Long
+
+    If m_aTypeData(eType).Symbol <> 0 Then
+        lUnit = g_aSymbols(m_aTypeData(eType).Symbol).Unit
+        If lUnit > 0 Then
+            If Not g_aUnits(lUnit).IsLibrary Then
+                GetTypeProject = g_aUnits(lUnit).Project + 1
+            End If
+        End If
+    End If
+End Function
+
 '--- an object of this library type can be a part of an object of the program, see ActiveXDesigner. Its interface leads to the
 '--- object of the program only when it is asked for IDispatch
 Public Sub SetPartType(ByVal eType As UcsDataTypeEnum)

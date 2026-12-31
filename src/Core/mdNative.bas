@@ -90,6 +90,9 @@ Public Const LNG_ENTRY_SIZE             As Long = 16
 Public Const LNG_COMMON_SIZE64          As Long = 116
 Public Const STR_COMMON_UNWIND64        As String = "0118010018A20000"
 Private Const STR_PAD                   As String = "00000000"
+'--- threads
+Private Const LNG_THREAD_ARGUMENTS      As Long = 6
+Private Const STR_CREATE_THREAD         As String = "CreateThread"
 '--- header of callbacks
 Public Const LNG_NATIVE_THREAD          As Long = 0
 Public Const LNG_NATIVE_ENTRY           As Long = 1
@@ -140,6 +143,7 @@ Private Type UcsNativeType
     Offset              As Long
     HasStatus           As Boolean
     HasResult           As Boolean
+    IsThread            As Boolean
 End Type
 
 Private Type UcsBindingType
@@ -238,6 +242,7 @@ Public Function AddNativeCall(sText As String) As Long
         End If
         .HasStatus = (InStr(aParts(0), "H") <> 0)
         .HasResult = (InStr(aParts(0), "R") <> 0)
+        .IsThread = (.Name = STR_CREATE_THREAD And .Count = LNG_THREAD_ARGUMENTS)
         If .HasStatus Then
             .ResultKind = VT_I4
         End If
@@ -269,6 +274,13 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
     ElseIf m_aNatives(lCall).Address = 0 Then
         CallNative = pvFindFunction(m_aNatives(lCall))
         If CallNative <> ucsErrNone Then
+            Exit Function
+        End If
+    End If
+    If m_aNatives(lCall).IsThread Then
+        If pvIsCallback(g_uMem.Pointers(lBase + 2 * LNG_SLOT)) Then
+            '--- a program that waits for what the thread does would never get to the error of a refused call
+            CallNative = ucsErrOtherThread
             Exit Function
         End If
     End If
@@ -846,6 +858,17 @@ Public Function GetCallbackAddress(ByVal lProcedure As Long, ByVal lArgSize As L
         pvFillEntry lIdx, lProcedure, lArgSize, bReal
     End If
     GetCallbackAddress = pvGetEntryCode(lIdx)
+End Function
+
+Private Function pvIsCallback(ByVal lpFunction As LongPtr) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 0 To m_lCallbacks - 1
+        If pvGetEntryCode(lIdx) = lpFunction Then
+            pvIsCallback = True
+            Exit Function
+        End If
+    Next
 End Function
 
 Private Function pvAddEntry(ByVal lNumber As Long) As Long

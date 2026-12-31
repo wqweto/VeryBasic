@@ -1,4 +1,6 @@
 Option Explicit
+'--- without it a native program can run code on other threads, see test\library\apartments.veb
+Attribute App.ThreadingModel = "Single"
 
 Private Type POINT
     X As Long

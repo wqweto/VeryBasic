@@ -99,6 +99,7 @@ typedef struct {
     const vb_shared *shared;
     vb_i4 is_direct;
     vb_ptr prog_id;
+    vb_i4 project;
 } vb_class;
 #define C_CLASS 2
 #define C_EXTERNAL 5
@@ -120,6 +121,13 @@ typedef struct {
 /* for a call from outside: the number of a wrong argument, or that the member itself has failed */
 #define PLACE_UNKNOWN (-1)
 #define PLACE_NONE (-2)
+
+#ifdef VB_THREADS
+/* an EXE where each thread has its own objects and module variables, as in a DLL. A thread gets them when it calls the
+   program for the first time, and the Main of a project runs with the first object of one of its classes */
+VB_CODE void own_open_thread(vb_i4 other);
+VB_CODE void own_start_project(vb_i4 project);
+#endif
 
 /* an object starts with the address of its methods */
 #define O_HEADER (16 + 2 * VB_WORD)
@@ -633,6 +641,37 @@ static vb_i4 own_find_interface(const vb_class *c, vb_i4 t)
     return 0;
 }
 
+#ifdef VB_THREADS
+/* what a proxy gives for an object of another thread. The name is only for this process and this program */
+#define ID_CLASS 0x50000000
+static void own_make_class_name(vb_u2 *s)
+{
+    vb_u4 x = f_GetCurrentProcessId();
+    vb_i4 i;
+    s[0] = 'V'; s[1] = 'e'; s[2] = 'b';
+    for (i = 0; i < 16; i++) {
+        vb_u4 c = x >> (i & 7) * 4 & 15;
+        s[3 + i] = (vb_u2)(c < 10 ? '0' + c : 'A' + c - 10);
+        if (i == 7) x = (vb_u4)(vb_uptr)vb_object_table;
+    }
+    s[19] = 0;
+}
+
+/* the class of an object of the program that is on another thread, 0 for any other object */
+static vb_i4 own_find_names(vb_ptr o, const vb_ptr *names, vb_i4 n, vb_i4 *r);
+static vb_i4 own_far_class(vb_ptr o)
+{
+    vb_u2 s[20];
+    vb_ptr name = (vb_ptr)s, d;
+    vb_i4 id = 0, h;
+    if (o == 0 || own_is_own(o) || own_is_collection(o) || (d = own_query(o, id_dispatch)) == 0) return 0;
+    own_make_class_name(s);
+    h = own_find_names(d, &name, 1, &id);
+    own_release_reference(d);
+    return h == 0 && (id & 0x7F000000) == ID_CLASS ? id & 0xFFFFFF : 0;
+}
+#endif
+
 static vb_i4 own_is_instance(vb_ptr o, vb_i4 t)
 {
     const vb_class *c;
@@ -646,6 +685,9 @@ static vb_i4 own_is_instance(vb_ptr o, vb_i4 t)
         return c->kind == C_EXTERNAL && c->interface_id != 0 && (own_same_id((vb_ptr)c->interface_id, id_unknown) || own_same_id((vb_ptr)c->interface_id, id_dispatch));
     }
     if (own_is_collection(o) && c->kind == C_EXTERNAL && own_same_text(c->name, own_get_class_name(o))) return 1;
+#ifdef VB_THREADS
+    if (c->kind == C_CLASS) return c->project != 0 && own_far_class(o) == t;
+#endif
     if (c->interface_id != 0) {
         p = own_query(o, c->interface_id);
         own_release_reference(p);
@@ -728,6 +770,9 @@ static vb_i4 x_cast(vb_ptr a, vb_i4 t)
     c = CLASS(t);
     if (c->kind == C_SINK) c = CLASS(c->element);
     if (!own_is_own(o)) {
+#ifdef VB_THREADS
+        if (c->kind == C_CLASS && own_is_instance(o, t)) return own_replace(a, own_query(o, id_dispatch));
+#endif
         if (c->interface_id != 0) {
             other = own_query(o, c->interface_id);
             return own_replace(a, other != 0 ? other : own_query_part(o, c));
@@ -851,6 +896,9 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
         h = f_CoCreateInstance((vb_ptr)c->class_id, 0, 5, (vb_ptr)c->interface_id, (vb_ptr)r);
         return own_automation_error(h);
     }
+#ifdef VB_THREADS
+    if (c->project != 0 && !(LOCAL(projects)[c->project >> 5 & 7] >> (c->project & 31) & 1)) own_start_project(c->project);
+#endif
     o = NEW(O_HEADER + c->size);
     if (o == 0) return VB_ERR_MEMORY;
 #ifdef VB_HOST
@@ -1518,6 +1566,17 @@ static vb_i4 VB_CALL object_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb
     if (n < 1) return (vb_i4)0x80004005;
     for (i = 0; i < n; i++) r[i] = -1;
     length = own_length(names[0]);
+#ifdef VB_THREADS
+    if (n == 1 && length == 19) {
+        vb_u2 s[20];
+        own_make_class_name(s);
+        for (i = 0; i < 19 && VT(names[0] + i * 2) == s[i]; i++) { }
+        if (i == 19) {
+            r[0] = ID_CLASS | O_TYPE(self);
+            return 0;
+        }
+    }
+#endif
     owner = own_find_owner(self, names[0], length, kinds);
     if (!own_is_own(owner)) {
         h = own_find_names(owner, names, n, r);
@@ -2087,6 +2146,107 @@ static vb_i4 own_find_class(vb_ptr name, vb_i4 has_project)
     return 0;
 }
 
+/* CLSIDFromProgID and CoCreateInstance for programs that use them with their own classes. These are found before those of
+   other programs, as CreateObject does it */
+static const vb_i4 id_mark[3] = {0x4A1C9E57, (vb_i4)0xD2036BA8, 0x7185F43E};
+static vb_i4 own_leave_error(vb_i4 e);
+static vb_i4 VB_CALL own_class_from_name(vb_ptr name, vb_ptr id)
+{
+    static vb_i4 (VB_CALL *f)(vb_ptr, vb_ptr);
+    vb_i4 t, n = name == 0 ? 0 : own_length(name);
+    for (t = VB_FIRST_TYPE; n > 0 && t < VB_FIRST_TYPE + vb_type_count; t++) {
+        vb_ptr s = CLASS(t) == 0 || CLASS(t)->kind != C_CLASS ? 0 : CLASS(t)->prog_id;
+        if (s == 0 || !own_same_characters(s, VB_SIZE(s) >> 1, name, n)) continue;
+        I4(id) = t;
+        COPY_BYTES(id + 4, id_mark, 12);
+        return 0;
+    }
+    if (f == 0) f = (vb_i4 (VB_CALL *)(vb_ptr, vb_ptr))own_get("ole32", "CLSIDFromProgID");
+    return f(name, id);
+}
+
+static vb_i4 VB_CALL own_create_by_id(vb_ptr id, vb_ptr outer, vb_i4 context, vb_ptr iid, vb_ptr *r)
+{
+    vb_handler c;
+    vb_ptr o = 0;
+    vb_i4 e;
+    if (id == 0 || r == 0 || I4(id + 4) != id_mark[0] || I4(id + 8) != id_mark[1] || I4(id + 12) != id_mark[2]) return f_CoCreateInstance(id, outer, context, iid, (vb_ptr)r);
+    *r = 0;
+    if (outer != 0) return (vb_i4)0x80040110;
+    VB_CATCH(c)
+    if (own_enter(c.registers)) {
+        VB_LEAVE(c)
+        return own_leave_error(c.error);
+    }
+    e = own_create(I4(id), &o);
+    VB_LEAVE(c)
+    if (e != 0) return own_leave_error(e);
+    e = object_query(o, iid, r);
+    own_release_reference(o);
+    return e;
+}
+
+#ifdef VB_THREADS
+/* a method of a class, called with an object of another thread. The parameters are at the addresses, and the result goes to
+   r as a procedure returns it */
+static void own_call_far(vb_ptr o, vb_i4 type, vb_i4 member, const vb_ptr *a, vb_ptr r)
+{
+    const vb_member *m = &CLASS(type)->methods[member - 1];
+    const vb_procedure *q = m->procedure;
+    VB_ALIGN vb_i4 list[(MAX_ARGUMENTS + 1) * VB_VARIANT / 4], args[(MAX_ARGUMENTS + 1) * VB_VARIANT / 4], result[VB_VARIANT / 4];
+    vb_i4 i, j, n = 0, e = 0;
+    for (i = 1; i < q->count && e == 0; i++) {
+        const vb_param *p = &q->params[i];
+        vb_i4 is_direct = KIND(p->type) == K_OBJECT && CLASS(p->type)->is_direct;
+        vb_i4 s = own_slot(p->type), count = p->flags & F_REST ? own_count(P(a[i - 1])) : 1;
+        if (n + count > MAX_ARGUMENTS) e = VB_ERR_ARGUMENTS;
+        else if (s == T_REC) e = VB_ERR_TYPE;
+        for (j = 0; j < count && e == 0; j++, n++) {
+            vb_ptr x = (vb_ptr)list + n * VB_VARIANT, v = p->flags & F_REST ? A_DATA(P(a[i - 1])) + j * VB_VARIANT : a[i - 1];
+            CLEAR(x)
+            if (p->flags & F_REST || (p->flags & F_BYREF && s == T_VAR)) {
+                v = vb_target(v);
+                if (VT(v) & 0x4000) {
+                    MOVE(x, v)
+                } else {
+                    VT(x) = 0x400C;
+                    P(x + 8) = v;
+                }
+            } else if (s == T_ARR) {
+                VT(x) = (vb_u2)(0x6000 | own_kind(TYPE(p->type).element));
+                P(x + 8) = v;
+            } else if (p->flags & F_BYREF) {
+                VT(x) = (vb_u2)(0x4000 | (is_direct ? 13 : own_kind(p->type)));
+                P(x + 8) = v;
+            } else if (s == T_VAR) {
+                own_load_var(x, v);
+            } else {
+                VT(x) = (vb_u2)(is_direct ? 13 : own_kind(p->type));
+                COPY_BYTES(x + 8, v, own_size(s));
+            }
+        }
+    }
+    for (i = 0; i < n; i++) MOVE((vb_ptr)args + i * VB_VARIANT, (vb_ptr)list + (n - 1 - i) * VB_VARIANT)
+    result[0] = 0;
+    if (e == 0) e = own_dispatch(o, m->kind, (vb_ptr)args, n, &member, 0, (vb_ptr)result);
+    for (i = 0; i < n; i++) {
+        vb_ptr x = (vb_ptr)args + (n - 1 - i) * VB_VARIANT, was = (vb_ptr)list + i * VB_VARIANT;
+        const vb_param *p = &q->params[i + 1 < q->count ? i + 1 : q->count - 1];
+        /* a text without an address has got one */
+        if (VT(was) == 8 && P(was + 8) == 0 && P(x + 8) != 0) f_SysFreeString(P(x + 8));
+        else if (!(p->flags & (F_BYREF | F_REST)) && own_slot(p->type) == T_VAR) own_release_var(x);
+        else if ((VT(was) == 0x4009 || VT(was) == 0x400D) && KIND(p->type) == K_OBJECT && P(P(was + 8)) != 0 && e == 0) e = x_cast(P(was + 8), p->type);
+    }
+    if (e == 0 && q->result >= 0) {
+        e = own_take_value((vb_ptr)result, q->result);
+        if (e == 0) MOVE(r, (vb_ptr)result)
+    } else {
+        own_release_var((vb_ptr)result);
+    }
+    if (e != 0) own_raise(0, e);
+}
+#endif
+
 /* an object of a class of the program by its name, for Forms.Add */
 static vb_i4 x_createclassvar(vb_ptr a)
 {
@@ -2570,12 +2730,49 @@ static vb_i4 own_is_other_thread(void)
 #ifdef VB_APARTMENT
     /* each thread that has created objects has an apartment */
     if (own_get_local() != 0) return 0;
+#ifdef VB_THREADS
+    own_open_thread(1);
+    return 0;
+#endif
 #else
     if (f_GetCurrentThreadId() == vb_thread) return 0;
 #endif
     vb_refused++;
     return 1;
 }
+
+#if defined(VB_THREADS) && !defined(VB_PART)
+/* the memory of a thread is released with it, but as in VB6 not the objects in its module variables. Before Vista there is
+   nothing that tells the program about the end of a thread */
+static vb_i4 vb_end_index;
+static vb_i4 (VB_CALL *vb_set_end)(vb_i4, vb_ptr);
+static void VB_CALL own_close_thread(vb_ptr memory)
+{
+    if (memory == 0) return;
+    if (own_get_local() == memory) TlsSetValue(vb_tls, 0);
+    FREE(memory);
+}
+
+/* the first thread runs the Main of all projects itself */
+static void own_add_thread(vb_i4 size, vb_i4 other)
+{
+    vb_ptr memory;
+    vb_i4 i;
+    if (!other) {
+        vb_i4 (VB_CALL *f)(void (VB_CALL *)(vb_ptr)) = (vb_i4 (VB_CALL *)(void (VB_CALL *)(vb_ptr)))own_get("kernel32", "FlsAlloc");
+        vb_tls = TlsAlloc();
+        if (f != 0 && (vb_end_index = f(own_close_thread)) != -1) vb_set_end = (vb_i4 (VB_CALL *)(vb_i4, vb_ptr))own_get("kernel32", "FlsSetValue");
+    }
+    memory = NEW(VB_LOCAL_HEAD + size);
+    TlsSetValue(vb_tls, memory);
+    own_start_thread();
+    if (other) {
+        if (vb_set_end != 0) vb_set_end(vb_end_index, memory);
+    } else {
+        for (i = 0; i < 8; i++) LOCAL(projects)[i] = -1;
+    }
+}
+#endif
 
 /* while the program shows the error that ends it, no code of it runs any more. Its windows still draw themselves */
 VB_SHARE vb_i4 vb_failed;

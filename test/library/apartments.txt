@@ -1,0 +1,38 @@
+exit 0
+mains 1
+wait 0
+result 0, other thread True
+object 0
+mains 1, objects 1, its thread True
+add 10 25
+title name37
+fill True
+4 12 text|copy two5 3 2003-01-03 True
+same object True True False
+list [first][2][three] changed 
+late 29 Object
+back 31
+callback 1 42 from another thread;
+80040201 worker Something is wrong
+wrong class 13
+field 430
+end 0
+wait 0
+result 0, other thread True
+object 0
+mains 1, objects 1, its thread True
+add 10 25
+title name37
+fill True
+4 12 text|copy two5 3 2003-01-03 True
+same object True True False
+list [first][2][three] changed 
+late 29 Object
+back 31
+callback 1 42 from another thread;
+80040201 worker Something is wrong
+wrong class 13
+field 430
+end 0
+threads here 100
+many 0 100

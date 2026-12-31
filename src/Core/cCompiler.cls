@@ -2901,6 +2901,7 @@ Private Sub pvCompleteClasses()
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndClass Then
             g_uOutput.Types(lIdx).ProgId = GetProgId(lIdx)
+            g_uOutput.Types(lIdx).Project = GetTypeProject(lIdx)
             CalcLayout g_uOutput.Types, lIdx
             lSymbol = FindBaseField(lIdx)
             If lSymbol <> 0 Then
@@ -3254,14 +3255,18 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     g_bModuleScope = True
 End Sub
 
-'--- a project that another one imports comes before it
+'--- a project that another one imports comes before it. Other threads of a native EXE call the procedures later, so their
+'--- numbers are kept for GetTypeProject - 1
 Private Sub pvCallProjectMains()
     Dim vElem           As Variant
     Dim lMain           As Long
 
+    g_uOutput.ProjectCount = g_lProjects
+    ReDim g_uOutput.ProjectMains(0 To g_lProjects) As Long
     For Each vElem In m_cProjects
         lMain = pvFindMain(vElem)
         If lMain <> 0 Then
+            g_uOutput.ProjectMains(g_aUnits(vElem).Project) = g_uTree.Nodes(lMain).Index
             Emit ucsOpcCall, g_uTree.Nodes(lMain).Index, Abs(g_uTree.Nodes(lMain).DataType <> ucsTypNone)
             If g_uTree.Nodes(lMain).DataType <> ucsTypNone Then
                 Emit ucsOpcPopBool + g_uTree.Nodes(lMain).DataType, , -1

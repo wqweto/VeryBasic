@@ -183,7 +183,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
             Exit Function
         End If
     End If
-    If Not pvReadThreading(uPackage, oCompiler.frGetSetting("ThreadingModel"), uOptions.IsLibrary And uOptions.IsNative And Not uOptions.HasMemory) Then
+    If Not pvReadThreading(uPackage, oCompiler.frGetSetting("ThreadingModel"), uOptions.IsNative And Not uOptions.HasMemory, uOptions.IsLibrary) Then
         sText = Replace(STR_ERR_THREADING, "%1", oCompiler.frGetSetting("ThreadingModel"))
         Exit Function
     End If
@@ -243,11 +243,38 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
 End Function
 
 '--- the VM runs on one thread, so a DLL with bytecode has to be Single
-Private Function pvReadThreading(uPackage As UcsPackage, sModel As String, ByVal bNative As Boolean) As Boolean
+Private Function pvReadThreading(uPackage As UcsPackage, sModel As String, ByVal bNative As Boolean, ByVal bLibrary As Boolean) As Boolean
     pvReadThreading = (LenB(sModel) = 0 Or LCase$(sModel) = LCase$(STR_SINGLE) Or LCase$(sModel) = LCase$(STR_APARTMENT))
     If bNative And LCase$(sModel) <> LCase$(STR_SINGLE) Then
-        uPackage.ThreadingModel = STR_APARTMENT
+        If bLibrary Or LenB(sModel) <> 0 Then
+            uPackage.ThreadingModel = STR_APARTMENT
+        ElseIf pvStartsThreads(uPackage.Program) Then
+            uPackage.ThreadingModel = STR_APARTMENT
+        End If
     End If
+End Function
+
+'--- the program itself, and not its library, calls CreateThread and has a procedure for AddressOf
+Private Function pvStartsThreads(uProgram As UcsProgram) As Boolean
+    Dim lIdx            As Long
+    Dim lPos            As Long
+    Dim bCreates        As Boolean
+    Dim bHasAddress     As Boolean
+
+    For lIdx = 1 To uProgram.ProcedureCount
+        With uProgram.Procedures(lIdx)
+            lPos = IIf(.IsLibrary, .CodeSize, 0)
+            Do While lPos < .CodeSize
+                If .Code(lPos) = ucsOpcProcAddress Then
+                    bHasAddress = True
+                ElseIf .Code(lPos) = ucsOpcCallNative Then
+                    bCreates = bCreates Or IsNativeFunction(CStr(.Constants(.Code(lPos + 1))), "kernel32", "CreateThread")
+                End If
+                lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
+            Loop
+        End With
+    Next
+    pvStartsThreads = bCreates And bHasAddress
 End Function
 
 '--- what has compiled this program, for veb version

@@ -88,6 +88,7 @@ Private m_aShared()                 As UcsSharedClassType
 Private m_lShared                   As Long
 Private m_bIsLibrary                As Boolean
 Private m_bIsApartment              As Boolean
+Private m_bIsThreaded               As Boolean
 Private m_lLocalSize                As Long
 Private m_aLibraryTexts(0 To 3)     As String
 Private m_aIsListed()               As Boolean
@@ -197,14 +198,18 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         End If
     Next
     m_bIsLibrary = IsLibrary
-    m_bIsApartment = (IsLibrary And m_aLibraryTexts(3) = STR_APARTMENT)
+    m_bIsApartment = (m_aLibraryTexts(3) = STR_APARTMENT)
+    m_bIsThreaded = (m_bIsApartment And Not IsLibrary)
     If IsLibrary Then
         cLines.Add "#define VB_LIBRARY"
-        If m_bIsApartment Then
-            cLines.Add "#define VB_APARTMENT"
-        End If
     Else
         m_lShared = 0
+    End If
+    If m_bIsApartment Then
+        cLines.Add "#define VB_APARTMENT"
+    End If
+    If m_bIsThreaded Then
+        cLines.Add "#define VB_THREADS"
     End If
     GetLibraryText STR_HEADER, sText
     cLines.Add sText
@@ -287,7 +292,7 @@ Private Sub pvStartUnit(uLayout As UcsNativeLayout, cLines As Collection)
     uLayout.Units(uLayout.UnitCount) = cLines.Count + 1
 End Sub
 
-'--- memory with this name. Each apartment of a DLL has its own, after the module variables
+'--- memory with this name. Each apartment has its own, after the module variables
 Private Sub pvAddVariable(sName As String, ByVal lSize As Long, cLines As Collection)
     If m_bIsApartment Then
         m_lLocalSize = (m_lLocalSize + 15) And Not 15
@@ -1480,6 +1485,10 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         If eOpcode = ucsOpcCheckRef Then
             pvPush ucsTypPtr, uTop.Text, HasTemp:=True
         Else
+            If m_bIsThreaded And Not uProgram.Procedures(m_lProcedure).IsLibrary Then
+                '--- the fields of an object of another thread are not here
+                pvAdd "if (!own_is_own(" & uTop.Text & ")) FAIL(" & lPos & ", VB_ERR_INTERFACE)"
+            End If
             pvPush ucsTypPtr, "(" & uTop.Text & " + " & (pvGetFieldOffset(uProgram, lOperand) + m_lObjectHeader) & ")", HasTemp:=True
             pvSetFieldArray uProgram, lOperand
         End If
@@ -1777,7 +1786,11 @@ Private Sub pvGenerateNativeCall(uProgram As UcsProgram, ByVal lOperand As Long,
     End If
     m_cTemps.Add "static " & pvGetNativeType(sKind, IsResult:=True) & " (" & IIf(InStr(aParts(0), "C") <> 0, "VB_CDECL", "VB_CALL") & " *f)(" & Mid$(sTypes, 3) & ")"
     m_bHasFailures = True
-    pvAdd "if (f == 0) CHECK(" & lPos & ", own_find((vb_ptr *)&f, """ & aParts(3) & """, """ & aParts(2) & """))"
+    If LenB(pvGetReplacement(aParts)) <> 0 Then
+        pvAdd "*(void **)&f = (void *)" & pvGetReplacement(aParts) & ";"
+    Else
+        pvAdd "if (f == 0) CHECK(" & lPos & ", own_find((vb_ptr *)&f, """ & aParts(3) & """, """ & aParts(2) & """))"
+    End If
     pvAdd sResult & "f(" & Mid$(sArguments, 3) & ");"
     pvAdd "vb_dll_error = f_GetLastError();"
 End Sub
@@ -1891,7 +1904,11 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         sValue = "k" & m_lProcedure & "[0] = " & pvGetNameText(aParts(3)) & "; k" & m_lProcedure & "[1] = " & pvGetNameText(aParts(2)) & ";"
         pvMarkPosition uProgram, lPos, IsLibrary:=True
         bLibrary = False
-        pvAdd "if (f == 0) { " & sValue & " p" & pvFindOwnProcedure(uProgram, STR_FIND_FUNCTION) & "((vb_ptr)&k" & m_lProcedure & "[0], (vb_ptr)&k" & m_lProcedure & "[1], " & CLng(bAnsi) & ", (vb_ptr)&f); }"
+        If LenB(pvGetReplacement(aParts)) <> 0 Then
+            pvAdd "*(void **)&f = (void *)" & pvGetReplacement(aParts) & ";"
+        Else
+            pvAdd "if (f == 0) { " & sValue & " p" & pvFindOwnProcedure(uProgram, STR_FIND_FUNCTION) & "((vb_ptr)&k" & m_lProcedure & "[0], (vb_ptr)&k" & m_lProcedure & "[1], " & CLng(bAnsi) & ", (vb_ptr)&f); }"
+        End If
         sFunction = "f"
     End If
     If bLibrary Then
@@ -1960,6 +1977,27 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         pvAdd "CHECK(" & lPos & ", own_take_status(" & sValue & ", " & pvGetNameText(aParts(2)) & ", y))"
     End If
 End Sub
+
+'--- a program with threads creates its own classes with the functions that know only registered ones
+Private Function pvGetReplacement(aParts() As String) As String
+    If m_bIsThreaded Then
+        If IsNativeFunction(Join(aParts, "|"), "ole32", "CLSIDFromProgID") Then
+            pvGetReplacement = "own_class_from_name"
+        ElseIf IsNativeFunction(Join(aParts, "|"), "ole32", "CoCreateInstance") Then
+            pvGetReplacement = "own_create_by_id"
+        End If
+    End If
+End Function
+
+'--- the text of a call is described in mdNative.AddNativeCall
+Public Function IsNativeFunction(sCall As String, sLibrary As String, sName As String) As Boolean
+    Dim aParts()        As String
+
+    aParts = Split(sCall, "|")
+    If aParts(2) = sName Then
+        IsNativeFunction = (LCase$(aParts(3)) = sLibrary Or LCase$(aParts(3)) = sLibrary & ".dll")
+    End If
+End Function
 
 '--- the first call on x86, see own_call_first
 Private Sub pvAddFirstCall(uProgram As UcsProgram, aParts() As String, sTypes As String, sArguments As String, ByVal lPos As Long)
@@ -3138,6 +3176,9 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
             cLines.Add "    " & vElem & ";"
         Next
         cLines.Add "    vb_i4 e = 0, p = 0;"
+        If m_bIsThreaded And Not .IsLibrary And .ParamCount > 0 Then
+            pvAddFarCall uProgram, lProcedure, cLines
+        End If
         If m_bHasCalls Then
             If Not .IsLibrary Then
                 lFirst = m_lStart + pvFindDeepest(uProgram.Procedures(lProcedure), lProcedure)
@@ -3177,6 +3218,47 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
         cLines.Add "    frame.f.target = frame.f.handled = frame.f.at = frame.f.line = 0;"
         cLines.Add "    if (own_enter(frame.f.registers)) goto caught;"
     End If
+End Sub
+
+'--- a public method can have an object of another thread, which gets the call through COM
+Private Sub pvAddFarCall(uProgram As UcsProgram, ByVal lProcedure As Long, cLines As Collection)
+    Dim eClass          As UcsDataTypeEnum
+    Dim lMember         As Long
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim sArguments      As String
+    Dim sCall           As String
+
+    eClass = uProgram.Procedures(lProcedure).Locals(0).DataType
+    If Not pvIsClass(uProgram, eClass) Then
+        Exit Sub
+    End If
+    For lIdx = 1 To uProgram.Types(eClass).MethodCount
+        If uProgram.Types(eClass).Methods(lIdx).Procedure = lProcedure And uProgram.Types(eClass).Methods(lIdx).IsPublic Then
+            lMember = lIdx
+        End If
+    Next
+    If lMember = 0 Then
+        Exit Sub
+    End If
+    For lIdx = 1 To uProgram.Procedures(lProcedure).ParamCount - 1
+        eType = pvGetSlotType(uProgram, lProcedure, lIdx)
+        If pvIsNumber(eType) And Not uProgram.Procedures(lProcedure).Locals(lIdx).IsByRef Or eType = ucsTypStr Or eType = ucsTypObj Then
+            sArguments = sArguments & "(vb_ptr)&l" & lIdx & ", "
+        Else
+            sArguments = sArguments & "l" & lIdx & ", "
+        End If
+    Next
+    sCall = "own_call_far(l0, " & eClass & ", " & lMember & ", a, "
+    eType = pvGetResultType(uProgram, lProcedure)
+    If eType = ucsTypNone Then
+        sCall = sCall & "0); return;"
+    ElseIf eType = ucsTypVar Then
+        sCall = sCall & "r); return;"
+    Else
+        sCall = sCall & "(vb_ptr)w); return " & pvGetValueAccess(eType) & "((vb_ptr)w);"
+    End If
+    cLines.Add "    if (l0 != 0 && !own_is_own(l0)) { vb_ptr a[] = { " & sArguments & "0 }; VB_ALIGN vb_i4 w[VB_SLOT / 4]; " & sCall & " }"
 End Sub
 
 '--- the call that most likely has used the whole stack: of the procedure itself, or the first one
@@ -3842,6 +3924,9 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     If m_bIsLibrary Then
         Exit Sub
     End If
+    If m_bIsThreaded Then
+        pvGenerateThreadStart uProgram, cLines
+    End If
     cLines.Add "static vb_i4 own_run_program(void)"
     cLines.Add "{"
     cLines.Add "    vb_i4 r = 0;"
@@ -3866,6 +3951,9 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "{"
     cLines.Add "    vb_handler c;"
     pvPrepareStart uProgram, cLines
+    If m_bIsThreaded Then
+        cLines.Add "    own_open_thread(0);"
+    End If
     cLines.Add "    VB_CATCH(c)"
     cLines.Add "    if (own_enter(c.registers)) own_end_program(c.error);"
     cLines.Add "#ifdef VB_LEAKS"
@@ -3874,6 +3962,29 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "    f_ExitProcess(own_run_program());"
     cLines.Add "}"
     cLines.Add vbNullString
+End Sub
+
+'--- for each thread that calls the program
+Private Sub pvGenerateThreadStart(uProgram As UcsProgram, cLines As Collection)
+    Dim lIdx            As Long
+
+    cLines.Add "VB_CODE void own_open_thread(vb_i4 other)"
+    cLines.Add "{"
+    cLines.Add "    own_add_thread(" & m_lLocalSize + 16 & ", other);"
+    cLines.Add "    if (!other) return;"
+    pvAddFixedArrays uProgram, cLines
+    cLines.Add "}"
+    cLines.Add "VB_CODE void own_start_project(vb_i4 project)"
+    cLines.Add "{"
+    cLines.Add "    LOCAL(projects)[project >> 5 & 7] |= 1 << (project & 31);"
+    cLines.Add "    switch (project) {"
+    For lIdx = 1 To uProgram.ProjectCount
+        If uProgram.ProjectMains(lIdx) <> 0 Then
+            cLines.Add "    case " & lIdx + 1 & ": p" & uProgram.ProjectMains(lIdx) & "(); break;"
+        End If
+    Next
+    cLines.Add "    }"
+    cLines.Add "}"
 End Sub
 
 '--- the functions that Windows calls in a DLL. The registry needs no code of the program, the first class runs its start
@@ -4224,7 +4335,8 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, s
     Set cAfter = New Collection
     eResult = pvGetResultType(uProgram, lProcedure)
     cLines.Add "    vb_handler c;"
-    cLines.Add "    vb_i4 site = vb_site;"
+    '--- a new thread has no place for it before the first call
+    cLines.Add "    vb_i4 site" & IIf(LenB(sRefused) = 0, " = vb_site", vbNullString) & ";"
     If eResult <> ucsTypNone Then
         cLines.Add "    " & IIf(LenB(sResult) <> 0, sResult, pvGetOutsideType(eResult)) & " q;"
     End If
@@ -4267,6 +4379,7 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, s
     If LenB(sRefused) <> 0 Then
         cLines.Add "    if (vb_failed) return" & pvGetIgnored(uProgram.Procedures(lProcedure), Abs(IsMethod), sResult) & ";"
         cLines.Add "    if (" & sRefused & ") return" & IIf(eResult = ucsTypNone, vbNullString, " none") & ";"
+        cLines.Add "    site = vb_site;"
     End If
     If IsMethod Then
         '--- the caller of a method can release the object
@@ -4390,7 +4503,7 @@ Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, c
         cLines.Add "static const vb_class c" & eType & " = { " & pvGetNameText(.Name) & ", " & .Kind & ", " & .Size & ", " & _
             cFields.Count & ", " & IIf(cFields.Count > 0, "f" & eType, "0") & ", " & cMethods.Count & ", " & IIf(cMethods.Count > 0, "m" & eType, "0") & ", " & _
             cInterfaces.Count & ", " & IIf(cInterfaces.Count > 0, "i" & eType, "0") & ", " & .BaseField & ", " & .ObjectField & ", " & .BaseField & ", " & .ElementType & ", " & _
-            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & ", " & IIf(LenB(.ProgId) <> 0, pvGetNameText(.ProgId), "0") & " };"
+            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & ", " & IIf(LenB(.ProgId) <> 0, pvGetNameText(.ProgId), "0") & ", " & .Project & " };"
     End With
 End Sub
 

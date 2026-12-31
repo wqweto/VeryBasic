@@ -172,6 +172,7 @@ VB_SHARE const vb_type *vb_types;
     X(kernel32, vb_uptr, VirtualQuery, (vb_ptr, vb_ptr, vb_uptr)) \
     X(kernel32, vb_i4, GetLastError, (void)) \
     X(kernel32, vb_i4, GetCurrentThreadId, (void)) \
+    X(kernel32, vb_i4, GetCurrentProcessId, (void)) \
     X(kernel32, void, SetLastError, (vb_i4)) \
     X(kernel32, vb_ptr, GetModuleHandleW, (vb_ptr)) \
     X(kernel32, vb_i4, GetModuleFileNameW, (vb_ptr, vb_ptr, vb_u4)) \
@@ -228,7 +229,7 @@ vb_ptr VB_CALL LoadLibraryA(const char *name);
 vb_ptr VB_CALL GetProcAddress(vb_ptr library, const char *name);
 
 /* what each thread of a DLL has for itself, when its classes can be used in several apartments. After it come the module
-   variables of the program. An EXE has it only once */
+   variables of the program. An EXE without threads has it only once */
 typedef struct {
     /* the current error. The runtime has its texts */
     struct {
@@ -258,6 +259,8 @@ typedef struct {
     vb_i4 external_count;
     /* 0 before Main, 1 when it has failed, 2 after it */
     vb_i4 state;
+    /* a bit for each project whose Main has run on this thread */
+    vb_i4 projects[8];
 } vb_local;
 #define VB_LOCAL_HEAD ((sizeof(vb_local) + 15) & ~15)
 

@@ -782,6 +782,8 @@ Private Const WS_EX_APPWINDOW               As Long = &H40000
 '--- window class styles
 Private Const CS_DBLCLKS                    As Long = &H8
 Private Const CS_OWNDC                      As Long = &H20
+'--- error of RegisterClass
+Private Const ERROR_CLASS_ALREADY_EXISTS    As Long = 1410
 '--- data of a window
 Private Const GWL_EXSTYLE                   As Long = -20
 Private Const GWL_STYLE                     As Long = -16
@@ -1089,7 +1091,9 @@ Private Declare Function DocumentProperties Lib "winspool.drv" Alias "DocumentPr
 Private Declare Function EndDocument Lib "gdi32" Alias "EndDoc" (ByVal hDC As LongPtr) As Long
 Private Declare Function EndPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function GetProfileString Lib "kernel32" Alias "GetProfileStringW" (ByVal lpAppName As String, ByVal lpKeyName As LongPtr, ByVal lpDefault As String, ByVal lpReturned As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function FindWindowEx Lib "user32" Alias "FindWindowExW" (ByVal hWndParent As LongPtr, ByVal hWndChildAfter As LongPtr, ByVal lpszClass As String, ByVal lpszWindow As LongPtr) As LongPtr
 Private Declare Function GetWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal uCmd As Long) As LongPtr
+Private Declare Function GetWindowThreadProcessId Lib "user32" (ByVal hWnd As LongPtr, lpdwProcessId As Long) As Long
 Private Declare Function OpenPrinter Lib "winspool.drv" Alias "OpenPrinterW" (ByVal pPrinterName As String, hPrinter As LongPtr, ByVal lpDefault As LongPtr) As Long
 Private Declare Function ResetDC Lib "gdi32" Alias "ResetDCW" (ByVal hDC As LongPtr, lpMode As Any) As LongPtr
 Private Declare Function StartDocument Lib "gdi32" Alias "StartDocW" (ByVal hDC As LongPtr, lpInfo As DOCINFO) As Long
@@ -2021,12 +2025,30 @@ Private Sub pvInitClass()
     uClass.WndProc = AddressOf pvWindowProc
     uClass.hInstance = App.hInstance
     uClass.ClassName = StrPtr(sClass)
-    '--- a program that has run before in the same process can leave it behind
+    '--- a program that has run before in the same process can leave it behind. Another thread can use it now
     Call UnregisterClass(sClass, uClass.hInstance)
     If RegisterClass(uClass) = 0 Then
-        Err.Raise vbObjectError, , "Cannot register the window class"
+        If Err.LastDllError <> ERROR_CLASS_ALREADY_EXISTS Or pvHasWindow(sClass) Then
+            Err.Raise vbObjectError, , "Cannot register the window class"
+        End If
     End If
 End Sub
+
+'--- of this class on the current thread
+Private Function pvHasWindow(sClass As String) As Boolean
+    Dim hWnd            As LongPtr
+    Dim lProcess        As Long
+
+    Do
+        hWnd = FindWindowEx(0, hWnd, sClass, 0)
+        If hWnd <> 0 Then
+            If GetWindowThreadProcessId(hWnd, lProcess) = App.ThreadID Then
+                pvHasWindow = True
+                Exit Function
+            End If
+        End If
+    Loop While hWnd <> 0
+End Function
 
 '--- the names of the files, or of the folders, in a folder
 Private Function pvListFolder(sFolder As String, sPattern As String, ByVal bFolders As Boolean, ByVal lHidden As Long) As Collection
