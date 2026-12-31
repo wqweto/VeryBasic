@@ -50,6 +50,10 @@ library TestTypes
     module TestOle {
         [entry("CLSIDFromString")]
         HRESULT __stdcall ParseId([in] LPWSTR Text, [out, retval] UUID* Result);
+        [entry("StringFromCLSID")]
+        HRESULT __stdcall FormatId([in] UUID* Id, [out, retval] LONG_PTR* Result);
+        [entry("CoTaskMemFree")]
+        void __stdcall FreeText([in] LONG_PTR Text);
     };
 
     [dllname("oleaut32")]

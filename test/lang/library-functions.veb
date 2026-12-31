@@ -8,6 +8,7 @@ Sub Main()
     Dim vFrom           As Variant
     Dim vTo             As Variant
     Dim uId             As UUID
+    Dim lpText          As LongPtr
     Dim ePlace          As TestShape
     Dim oPlace          As TestTypes.ITestShape
 
@@ -26,6 +27,9 @@ Sub Main()
     '--- the result is the last parameter, an HRESULT raises an error
     uId = ParseId("{00020430-0000-0000-C000-000000000046}")
     Console.WriteLine Hex$(uId.Data1) & " " & uId.Data4(7)
+    lpText = FormatId(uId)
+    Console.WriteLine lpText <> 0
+    FreeText lpText
     vFrom = "text"
     CopyValue vTo, vFrom
     Console.WriteLine vTo & " " & (ePlace Is Nothing) & " " & (oPlace Is Nothing)

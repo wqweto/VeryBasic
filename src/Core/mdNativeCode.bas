@@ -1823,13 +1823,14 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         If bResult And sResultKind <> "E" Then
             pvAdd "if (y < 0) P(" & sResult & ") = 0;"
         End If
-        eType = uProgram.Procedures(m_lProcedure).Locals(0).DataType
         Set m_cNameLines = m_cTexts
-        sValue = "0"
-        If eType >= LNG_TYPE_FIRST Then
-            sValue = "CLASS(" & eType & ")->interface_id"
+        sValue = "0, 0"
+        If InStr(aParts(0), "M") <> 0 Then
+            '--- a function of a module has no object that knows more about the error
+            eType = uProgram.Procedures(m_lProcedure).Locals(0).DataType
+            sValue = pvGetLocalValue(0) & ", " & IIf(eType >= LNG_TYPE_FIRST, "CLASS(" & eType & ")->interface_id", "0")
         End If
-        pvAdd "CHECK(" & lPos & ", own_take_status(" & pvGetLocalValue(0) & ", " & sValue & ", " & pvGetNameText(aParts(2)) & ", y))"
+        pvAdd "CHECK(" & lPos & ", own_take_status(" & sValue & ", " & pvGetNameText(aParts(2)) & ", y))"
     End If
 End Sub
 
