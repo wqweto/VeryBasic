@@ -72,6 +72,7 @@ Private m_uProgram                  As UcsProgram
 Private m_uDiags                    As UcsDiagnostics
 Private m_uWarnings                 As UcsDiagnostics
 Private m_cTests                    As Collection
+Private m_aEvents()                 As Collection
 '--- object files
 Private m_sObjectDll                As String
 Private m_lObjectNode               As Long
@@ -1560,12 +1561,15 @@ Private Sub pvCompileProgram()
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvResolveItems g_aUnits(lUnit).Root
-        ReportProgress STR_PROGRESS, Share:=0.05 + 0.1 * lUnit / g_lUnits
+        ReportProgress STR_PROGRESS, Share:=0.05 + 0.05 * lUnit / g_lUnits
     Next
+    ReDim m_aEvents(LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount) As Collection
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvConnectEvents g_aUnits(lUnit).Root
+        ReportProgress STR_PROGRESS, Share:=0.1 + 0.05 * lUnit / g_lUnits
     Next
+    Erase m_aEvents
     pvCheckBases
     pvCompleteClasses
     If HasObjectFiles() And Not m_bObjectFailed Then
@@ -1582,6 +1586,7 @@ Private Sub pvCompileProgram()
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvEvaluateConstants g_aUnits(lUnit).Root
+        ReportProgress STR_PROGRESS, Share:=0.15 + 0.05 * lUnit / g_lUnits
     Next
     g_lUnit = 1
     If m_bTesting Then
@@ -1592,12 +1597,12 @@ Private Sub pvCompileProgram()
     End If
     For lUnit = 2 To g_lUnits
         pvInferTypes lUnit
-        ReportProgress STR_PROGRESS, Share:=0.15 + 0.05 * lUnit / g_lUnits
+        ReportProgress STR_PROGRESS, Share:=0.2 + 0.05 * lUnit / g_lUnits
     Next
     pvInferTypes 1
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
-        ReportProgress STR_PROGRESS, Share:=0.2 + 0.8 * lUnit / g_lUnits
+        ReportProgress STR_PROGRESS, Share:=0.25 + 0.75 * lUnit / g_lUnits
         pvCompileItems g_aUnits(lUnit).Root, lMain
     Next
     g_lUnit = 1
@@ -2485,7 +2490,15 @@ Private Sub pvConnectClassEvents(ByVal eSink As UcsDataTypeEnum, ByVal lNode As 
             eBase = g_aSymbols(FindBaseField(eType)).DataType
         End If
     End If
-    Set cEvents = GetClassEvents(eType)
+    '--- each control of the same class needs the same list
+    If eType > UBound(m_aEvents) Then
+        Set cEvents = GetClassEvents(eType)
+    Else
+        If m_aEvents(eType) Is Nothing Then
+            Set m_aEvents(eType) = GetClassEvents(eType)
+        End If
+        Set cEvents = m_aEvents(eType)
+    End If
     sNames = "|"
     If lType <> 0 Then
         For Each vElem In cEvents

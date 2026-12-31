@@ -131,6 +131,7 @@ Private Const LNG_ROLE_BYREF            As Long = -1
 Private Const STR_IMMEDIATE             As String = "[Immediate]"
 Private Const STR_VALUE                 As String = "Veb__Value"
 Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+Private Const STR_STARTING              As String = "Starting"
 
 '--- files
 Private m_aFiles()                  As UcsFileType
@@ -147,6 +148,7 @@ Private m_aTypeStates()             As UcsTypeStateType
 Private m_lTypes                    As Long
 Private m_aVersions()               As UcsVersionType
 Private m_lVersions                 As Long
+Private m_bHasOldCode               As Boolean
 Private m_aRoutines()               As UcsRoutineType
 Private m_lRoutines                 As Long
 Private m_aGlobals()                As UcsGlobalType
@@ -311,8 +313,15 @@ Private Type UcsTypeStateType
     Levels              As Long
 End Type
 
+'--- the fields of a type of the program, 0 for one that was not needed yet
+Private Type UcsFieldMapType
+    Count               As Long
+    Numbers()           As Long
+End Type
+
 '--- the numbers of the session for those of a program that was just compiled
 Private Type UcsMapsType
+    Fields()            As UcsFieldMapType
     Files()             As Long
     Types()             As Long
     Procedures()        As Long
@@ -2093,14 +2102,17 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     oCompiler.frGetProgram uProgram
     oCompiler.frGetDiagnostics m_uDiags
     pvUpdateText = uProgram.StartProcedure
+    ReportProgress STR_STARTING, Share:=0
     pvClearPatch
     m_sResourceFile = uProgram.ResourceFile
     m_sTitle = oCompiler.frGetSetting("Title")
     pvMapFiles oCompiler, uProgram, uMaps
+    ReportProgress STR_STARTING, Share:=0.2
     For lIdx = 1 To m_uDiags.Count
         m_uDiags.Items(lIdx).File = uMaps.Files(m_uDiags.Items(lIdx).File)
     Next
     pvMapTypes uProgram, uMaps, True
+    ReportProgress STR_STARTING, Share:=0.3
     For lIdx = 1 To uProgram.ProcedureCount
         pvRenumberLocals uProgram.Procedures(lIdx), uMaps
     Next
@@ -2109,6 +2121,7 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
     pvMoveLines aMap
     pvReviveRoutines uProgram
     pvUpdateGlobals uProgram
+    m_bHasOldCode = (m_lVersions > 0)
     pvMapGlobals uProgram, uMaps
     '--- all procedures get their numbers before the calls to them are changed
     ReDim aGood(0 To m_lRoutines) As Boolean
@@ -2131,7 +2144,10 @@ Private Function pvUpdateText(ByVal lFile As Long, sText As String) As Long
         ElseIf m_aRoutines(lIdx).HasErrors And Not m_aRoutines(lIdx).IsDeleted Then
             pvBreakVersions lIdx
         End If
+        ReportProgress STR_STARTING, Share:=0.4 + 0.25 * lIdx / m_lRoutines
     Next
+    '--- also for a procedure that is changed alone later
+    m_bHasOldCode = True
     pvSendPatch
 End Function
 
@@ -2141,17 +2157,28 @@ End Function
 Private Sub pvMapFiles(oCompiler As cCompiler, uProgram As UcsProgram, uMaps As UcsMapsType)
     Dim lIdx            As Long
     Dim lFile           As Long
+    Dim aFiles()        As Long
 
     ReDim uMaps.Files(0 To UBound(uProgram.Files)) As Long
+    For lFile = 1 To m_lFiles
+        InternName m_aFiles(lFile).Name
+    Next
     For lIdx = 1 To UBound(uProgram.Files)
-        For lFile = 1 To m_lFiles
-            If StrComp(m_aFiles(lFile).Name, uProgram.Files(lIdx), vbTextCompare) = 0 Then
-                Exit For
+        InternName uProgram.Files(lIdx)
+    Next
+    ReDim aFiles(0 To GetNameCount()) As Long
+    For lFile = m_lFiles To 1 Step -1
+        aFiles(InternName(m_aFiles(lFile).Name)) = lFile
+    Next
+    For lIdx = 1 To UBound(uProgram.Files)
+        lFile = aFiles(InternName(uProgram.Files(lIdx)))
+        If lFile = 0 Then
+            m_lFiles = m_lFiles + 1
+            If m_lFiles > UBound(m_aFiles) Then
+                ReDim Preserve m_aFiles(1 To 2 * m_lFiles) As UcsFileType
             End If
-        Next
-        If lFile > m_lFiles Then
-            m_lFiles = lFile
-            ReDim Preserve m_aFiles(1 To m_lFiles) As UcsFileType
+            lFile = m_lFiles
+            aFiles(InternName(uProgram.Files(lIdx))) = lFile
             m_aFiles(lFile).Name = uProgram.Files(lIdx)
             SplitLines oCompiler.frGetText(lIdx), m_aFiles(lFile).Lines
         End If
@@ -2185,6 +2212,7 @@ Private Sub pvMapTypes(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal bUpda
     Dim lIdx            As Long
 
     ReDim uMaps.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount) As Long
+    ReDim uMaps.Fields(LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount) As UcsFieldMapType
     For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
         pvMapType uProgram, uMaps, eType
     Next
@@ -2277,7 +2305,7 @@ Private Function pvFindType(uType As UcsTypeInfo) As UcsDataTypeEnum
                 End If
             Case Else
                 If m_aTypes(eType).File = uType.File And (uType.Kind <> ucsKndSink Or m_aTypes(eType).ElementType = uType.ElementType) Then
-                    If StrComp(m_aTypes(eType).Path, uType.Path, vbTextCompare) = 0 Then
+                    If pvIsSameName(m_aTypes(eType).Path, uType.Path) Then
                         pvFindType = eType
                     End If
                 End If
@@ -2369,7 +2397,7 @@ Private Function pvFindField(uType As UcsTypeInfo, sName As String) As Long
     Dim lIdx            As Long
 
     For lIdx = uType.FieldCount To 1 Step -1
-        If StrComp(uType.Fields(lIdx).Name, sName, vbTextCompare) = 0 Then
+        If pvIsSameName(uType.Fields(lIdx).Name, sName) Then
             pvFindField = lIdx
             If Not uType.Fields(lIdx).IsDeleted Then
                 Exit For
@@ -2397,7 +2425,10 @@ Private Sub pvUpdateClass(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal eT
         For lIdx = 1 To uProgram.Types(eType).FieldCount
             uField = uProgram.Types(eType).Fields(lIdx)
             uField.DataType = pvMapType(uProgram, uMaps, uField.DataType)
-            lField = pvFindClassField(m_aTypes(eClass), uField)
+            lField = 0
+            If Not bFirst Then
+                lField = pvFindClassField(m_aTypes(eClass), uField)
+            End If
             If uField.DataType = ucsTypNone Then
                 '--- an error, the old field stays as it is
                 lField = pvFindField(m_aTypes(eClass), uField.Name)
@@ -2440,7 +2471,7 @@ Private Function pvFindClassField(uType As UcsTypeInfo, uField As UcsFieldType) 
 
     For lIdx = uType.FieldCount To 1 Step -1
         If uType.Fields(lIdx).DataType = uField.DataType Then
-            If StrComp(uType.Fields(lIdx).Name, uField.Name, vbTextCompare) = 0 Then
+            If pvIsSameName(uType.Fields(lIdx).Name, uField.Name) Then
                 pvFindClassField = lIdx
                 Exit For
             End If
@@ -2622,8 +2653,22 @@ Private Sub pvRenumberCode(uProcedure As UcsProcedure, uProgram As UcsProgram, u
     End With
 End Sub
 
+'--- a field is searched by its name only once, the code can use it thousands of times
 Private Function pvMapField(uProgram As UcsProgram, uMaps As UcsMapsType, ByVal eType As UcsDataTypeEnum, ByVal lField As Long) As Long
-    pvMapField = uMaps.Types(eType) * LNG_TYPE_FACTOR + pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name)
+    If uMaps.Fields(eType).Count = 0 Then
+        uMaps.Fields(eType).Count = uProgram.Types(eType).FieldCount
+        ReDim uMaps.Fields(eType).Numbers(0 To uProgram.Types(eType).FieldCount) As Long
+    End If
+    If uMaps.Fields(eType).Numbers(lField) = 0 And Not m_bHasOldCode And lField <= m_aTypes(uMaps.Types(eType)).FieldCount Then
+        '--- all fields have their first numbers
+        If pvIsSameName(m_aTypes(uMaps.Types(eType)).Fields(lField).Name, uProgram.Types(eType).Fields(lField).Name) Then
+            uMaps.Fields(eType).Numbers(lField) = lField
+        End If
+    End If
+    If uMaps.Fields(eType).Numbers(lField) = 0 Then
+        uMaps.Fields(eType).Numbers(lField) = pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name)
+    End If
+    pvMapField = uMaps.Types(eType) * LNG_TYPE_FACTOR + uMaps.Fields(eType).Numbers(lField)
 End Function
 
 '--- the program that is kept is compiled again only if the compiler was used for something else
@@ -2672,6 +2717,7 @@ Private Sub pvMapAdded()
     m_oCompiler.frGetAdded m_uKept
     If m_uKept.TypeCount > lTypes Then
         ReDim Preserve m_uMaps.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_uKept.TypeCount) As Long
+        ReDim Preserve m_uMaps.Fields(LNG_TYPE_FIRST To LNG_TYPE_FIRST + m_uKept.TypeCount) As UcsFieldMapType
         For lIdx = LNG_TYPE_FIRST + lTypes To LNG_TYPE_FIRST + m_uKept.TypeCount - 1
             m_uKept.Types(lIdx).File = m_uMaps.Files(m_uKept.Types(lIdx).File)
         Next
@@ -2971,7 +3017,7 @@ Private Function pvFindProcedure(uProgram As UcsProgram, uRoutine As UcsRoutineT
     For lCount = 1 To uProgram.ProcedureCount
         lStart = lStart Mod uProgram.ProcedureCount + 1
         If uProgram.Procedures(lStart).File = uRoutine.File Then
-            If StrComp(uProgram.Procedures(lStart).Name, uRoutine.Name, vbTextCompare) = 0 Then
+            If pvIsSameName(uProgram.Procedures(lStart).Name, uRoutine.Name) Then
                 pvFindProcedure = lStart
                 Exit For
             End If
@@ -3152,13 +3198,20 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
     End If
 End Sub
 
+'--- most names have another length, which is much faster to see
+Private Function pvIsSameName(sFirst As String, sSecond As String) As Boolean
+    If LenB(sFirst) = LenB(sSecond) Then
+        pvIsSameName = (StrComp(sFirst, sSecond, vbTextCompare) = 0)
+    End If
+End Function
+
 Private Function pvFindGlobal(sName As String, ByVal lFile As Long) As Long
     Dim lIdx            As Long
 
     pvFindGlobal = -1
     For lIdx = 0 To m_lGlobals - 1
         If Not m_aGlobals(lIdx).IsDeleted And m_aGlobals(lIdx).File = lFile Then
-            If StrComp(m_aGlobals(lIdx).Name, sName, vbTextCompare) = 0 Then
+            If pvIsSameName(m_aGlobals(lIdx).Name, sName) Then
                 pvFindGlobal = lIdx
                 Exit Function
             End If
@@ -3232,11 +3285,13 @@ Private Sub pvReplaceRoutine(ByVal lRoutine As Long, uProcedure As UcsProcedure,
         .Source = lIndex
         .HasErrors = False
     End With
-    For lIdx = 1 To m_lVersions
-        If m_aVersions(lIdx).Routine = lRoutine And m_aVersions(lIdx).NewIndex = 0 And lIdx <> lIndex Then
-            pvReplaceVersion lIdx, lIndex
-        End If
-    Next
+    If m_bHasOldCode Then
+        For lIdx = 1 To m_lVersions
+            If m_aVersions(lIdx).Routine = lRoutine And m_aVersions(lIdx).NewIndex = 0 And lIdx <> lIndex Then
+                pvReplaceVersion lIdx, lIndex
+            End If
+        Next
+    End If
     AddLong m_uPatch.Loads, lIndex
     AddProcedure m_uPatch.Loads, m_aVersions(lIndex).Procedure
     m_uPatch.LoadCount = m_uPatch.LoadCount + 1

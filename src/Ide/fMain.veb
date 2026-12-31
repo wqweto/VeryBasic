@@ -155,6 +155,8 @@ Class fMain
     Private m_lSplit                    As Long
     Private m_bSplitPressed             As Boolean
     Private m_bArranging                As Boolean
+    '--- status
+    Private m_sStatus                   As String
     '--- window
     Private m_oTip                      As Tip
     Private m_uSettings                 As UcsSettings
@@ -824,6 +826,9 @@ Class fMain
         prgMain.Visible = labProgress.Visible
         prgMain.Refresh
         picTools.Refresh
+        '--- what was there before comes back at the end
+        staMain.Panels(1).Text = IIf(LenB(sText) <> 0, sText & IIf(lPercent >= 0, ", " & lPercent & "%", vbNullString), m_sStatus)
+        staMain.Refresh
     End Sub
 
     Private Sub pvArrangeNotice()
@@ -892,7 +897,8 @@ Class fMain
     End Sub
 
     Private Sub pvShowStatus(sText As String)
-        staMain.Panels(1).Text = Replace(sText, vbCrLf, " ")
+        m_sStatus = Replace(sText, vbCrLf, " ")
+        staMain.Panels(1).Text = m_sStatus
     End Sub
 
     Private Sub pvShowPlace()
