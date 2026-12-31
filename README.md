@@ -59,7 +59,7 @@ veb build
 | `veb check [file]` | Reports errors and warnings without running |
 | `veb fmt [files]` | Fixes indentation, spaces and the case of names as VB6 does |
 | `veb new <name>` | Creates a folder with a new program |
-| `veb import <project> [folder]` | Makes `.veb` files from a VB6 project or a group of projects, `.vbp` or `.vbg`, also from its forms, user controls and reports of ActiveReports, and lists what has to be changed by hand |
+| `veb import <project> [folder]` | Makes `.veb` files from a VB6 project or a group of projects, `.vbp` or `.vbg`, also from its forms, user controls and ActiveX designers, such as `DataReport` and `DataEnvironment`, and lists what has to be changed by hand |
 | `veb res <file>` | Makes a `.res` file from lines such as `Attribute Res.Icon(1) = "shop.ico"` |
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
@@ -166,7 +166,7 @@ What is missing:
 - The objects of a DLL with bytecode are all on the first thread. In a native DLL each thread has its own objects and module variables, as in VB6, unless it has `Attribute App.ThreadingModel = "Single"`.
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
-- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub`, data binding and reports. Of all 3668 projects there, also those with DirectX, other libraries or files that are missing in their ZIP, it is 64%, and each of these 2341 can be made as native code, except for a few DLL files without a public class.
+- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub` and data binding. Of all 3668 projects there, also those with DirectX, other libraries or files that are missing in their ZIP, it is 64%, and each of these 2341 can be made as native code, except for a few DLL files without a public class.
 - Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic

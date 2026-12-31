@@ -1,0 +1,10 @@
+addin\main.veb created, source files: 3
+initialize
+Connect
+connected True 1 3
+result 0
+disconnected 1
+result 0
+terminate
+done
+exit 0

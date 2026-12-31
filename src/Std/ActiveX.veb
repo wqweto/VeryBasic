@@ -25,6 +25,14 @@ Private Const E_NOTIMPL                     As Long = &H80004001
 Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const INPLACE_E_NOTOOLSPACE         As Long = &H800401A1
 Private Const E_INVALIDARG                  As Long = &H80070057
+'--- for DispCallFunc
+Private Const CC_STDCALL                    As Long = 4
+Private Const IDX_QUERY_INTERFACE           As Long = 0
+Private Const IDX_ADD_REF                   As Long = 1
+Private Const IDX_RELEASE                   As Long = 2
+Private Const IDX_GET_IDS_OF_NAMES          As Long = 5
+Private Const IDX_INVOKE                    As Long = 6
+Private Const DISP_E_EXCEPTION              As Long = &H80020009
 '--- OLEMISC
 Private Const OLEMISC_INVISIBLEATRUNTIME    As Long = &H400
 Private Const OLEMISC_NOUIACTIVATE          As Long = &H4000
@@ -62,6 +70,7 @@ Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, pcl
 Private Declare Function CoCreateInstance Lib "ole32" (rclsid As OleTypes.UUID, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As OleTypes.UUID, ppv As LongPtr) As Long
 Private Declare Function CoGetClassObject Lib "ole32" (rclsid As OleTypes.UUID, ByVal dwClsContext As Long, ByVal pvReserved As LongPtr, riid As OleTypes.UUID, ppv As LongPtr) As Long
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As LongPtr) As Long
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
 Private Declare Function GetFocus Lib "user32" () As LongPtr
@@ -101,6 +110,18 @@ Private Type OLEINPLACEFRAMEINFO
     hwndFrame           As LongPtr
     haccel              As LongPtr
     cAccelEntries       As Long
+End Type
+
+Private Type EXCEPINFO
+    wCode               As Integer
+    wReserved           As Integer
+    bstrSource          As String
+    bstrDescription     As String
+    bstrHelpFile        As String
+    dwHelpContext       As Long
+    pvReserved          As LongPtr
+    pfnDeferredFillIn   As LongPtr
+    scode               As Long
 End Type
 
 '--- the start of a DISPPARAMS
@@ -236,6 +257,105 @@ Private Function pvCreateObject(sClass As String, ByVal sKey As String, ByVal lp
     End If
     Set pvCreateObject = pvTakeObject(lpObject)
 End Function
+
+'--- what a designer has written for the program
+Private Sub pvLoadState(oObject As IUnknown, baState() As Byte)
+    Dim pPersist        As OleTypes.IPersistStreamInit
+    Dim hMemory         As LongPtr
+    Dim lpStream        As LongPtr
+    Dim hResult         As Long
+
+    Set pPersist = oObject
+    If UBound(baState) = 0 Then
+        hResult = pPersist.InitNew()
+    Else
+        hMemory = GlobalAlloc(GMEM_MOVEABLE, UBound(baState) + 1)
+        Call CopyMemory(ByVal GlobalLock(hMemory), baState(0), UBound(baState) + 1)
+        Call GlobalUnlock(hMemory)
+        '--- the stream frees the memory
+        Call CreateStreamOnHGlobal(hMemory, 1, lpStream)
+        hResult = pPersist.Load(pvTakeObject(lpStream))
+    End If
+    If hResult < 0 And hResult <> E_NOTIMPL Then
+        On Error GoTo 0
+        Err.Raise hResult
+    End If
+End Sub
+
+'--- the inner object calls the one of the program for everything but its first interface, so it gives its IDispatch here and
+'--- not through a variable. The last argument comes first
+Private Sub pvCallMember(ByVal lpObject As LongPtr, sName As String, ByVal eKind As VbCallType, vArguments As Variant, vResult As Variant, Optional ByVal HasResult As Boolean = True)
+    Dim uDispatch       As OleTypes.UUID
+    Dim uNull           As OleTypes.UUID
+    Dim lpDispatch      As LongPtr
+    Dim hResult         As Long
+    Dim lpName          As LongPtr
+    Dim lMember         As Long
+    Dim aValues()       As Variant
+    Dim lIdx            As Long
+    Dim uParams         As DISPPARAMS
+    Dim uError          As EXCEPINFO
+    Dim lArgument       As Long
+
+    Call CLSIDFromString(StrPtr(STR_IID_IDISPATCH), uDispatch)
+    hResult = pvCallMethod(lpObject, IDX_QUERY_INTERFACE, Array(VarPtr(uDispatch), VarPtr(lpDispatch)))
+    If hResult < 0 Then
+        On Error GoTo 0
+        Err.Raise hResult
+    End If
+    lpName = StrPtr(sName)
+    hResult = pvCallMethod(lpDispatch, IDX_GET_IDS_OF_NAMES, Array(VarPtr(uNull), VarPtr(lpName), 1&, GetUserDefaultLCID(), VarPtr(lMember)))
+    If hResult >= 0 Then
+        ReDim aValues(0 To UBound(vArguments) + 1) As Variant
+        For lIdx = 0 To UBound(vArguments)
+            If IsObject(vArguments(lIdx)) Then
+                Set aValues(UBound(vArguments) - lIdx) = vArguments(lIdx)
+            Else
+                aValues(UBound(vArguments) - lIdx) = vArguments(lIdx)
+            End If
+        Next
+        uParams.rgvarg = VarPtr(aValues(0))
+        uParams.cArgs = UBound(vArguments) + 1
+        hResult = pvCallMethod(lpDispatch, IDX_INVOKE, Array(lMember, VarPtr(uNull), GetUserDefaultLCID(), CLng(eKind), VarPtr(uParams), IIf(HasResult, VarPtr(vResult), 0), VarPtr(uError), VarPtr(lArgument)))
+    End If
+    pvCallMethod lpDispatch, IDX_RELEASE, Array()
+    If hResult = DISP_E_EXCEPTION Then
+        On Error GoTo 0
+        Err.Raise IIf(uError.wCode <> 0, uError.wCode And &HFFFF&, uError.scode), , uError.bstrDescription
+    ElseIf hResult < 0 Then
+        On Error GoTo 0
+        Err.Raise hResult
+    End If
+End Sub
+
+'--- a method of an interface by its place
+Private Function pvCallMethod(ByVal lpObject As LongPtr, ByVal lMethod As Long, vArguments As Variant) As Long
+    Dim aTypes(0 To 7)  As Integer
+    Dim aPlaces(0 To 7) As LongPtr
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+
+    For lIdx = 0 To UBound(vArguments)
+        aTypes(lIdx) = VarType(vArguments(lIdx))
+        aPlaces(lIdx) = VarPtr(vArguments(lIdx))
+    Next
+    Call DispCallFunc(lpObject, lMethod * LenB(lpObject), CC_STDCALL, vbLong, UBound(vArguments) + 1, aTypes(0), aPlaces(0), vResult)
+    pvCallMethod = vResult
+End Function
+
+'--- how many references the object has, which only AddRef and Release tell
+Private Function pvCountReferences(ByVal lpObject As LongPtr) As Long
+    pvCallMethod lpObject, IDX_ADD_REF, Array()
+    pvCountReferences = pvCallMethod(lpObject, IDX_RELEASE, Array())
+End Function
+
+Private Sub pvChangeReferences(ByVal lpObject As LongPtr, ByVal lCount As Long)
+    Dim lIdx            As Long
+
+    For lIdx = 1 To Abs(lCount)
+        pvCallMethod lpObject, IIf(lCount > 0, IDX_ADD_REF, IDX_RELEASE), Array()
+    Next
+End Sub
 
 '--- the keys that the program has for controls that it adds itself
 Public Property Get Licenses() As LicensesCollection
@@ -605,6 +725,7 @@ Public Class ActiveXHost
     Private m_pInPlace                  As OleTypes.IOleInPlaceObject
     Private m_oSite                     As cControlSite
     Private m_oBag                      As cControlBag
+    Private m_lpDesigner                As LongPtr
     '--- state
     Private m_bHidden                   As Boolean
     Private m_bLoaded                   As Boolean
@@ -801,6 +922,25 @@ Public Class ActiveXHost
         Base.frSetHost CreateControl
     End Function
 
+    '--- the object of a designer already has its properties. It is used only while the form has a window, because its interfaces
+    '--- keep the object of the program
+    Friend Sub frSetDesigner(ByVal lpDesigner As LongPtr)
+        m_lpDesigner = lpDesigner
+        Base.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True
+    End Sub
+
+    Private Sub pvTakeDesigner()
+        Dim oObject         As IUnknown
+        Dim lpNull          As LongPtr
+
+        Call CopyMemory(oObject, m_lpDesigner, LenB(m_lpDesigner))
+        Set m_oControl = oObject
+        Call CopyMemory(oObject, lpNull, LenB(lpNull))
+        If TypeOf m_oControl Is OleTypes.IOleObject Then
+            Set m_pObject = m_oControl
+        End If
+    End Sub
+
     '--- a property from the designer that the control reads itself
     Public Sub StoreProperty(ByVal Name As String, ByVal Value As Variant)
         pvGetBag().frAdd Name, Value
@@ -927,7 +1067,9 @@ Public Class ActiveXHost
         Set m_oSite = New cControlSite
         m_oSite.frInit Base, Host:=Me
         m_pObject.SetClientSite m_oSite
-        If TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
+        If m_lpDesigner <> 0 Then
+            Exit Sub
+        ElseIf TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
             Set pBag = m_oControl
             If Base.frIsElement And m_oBag Is Nothing Then
                 Call pBag.InitNew()
@@ -969,7 +1111,7 @@ Public Class ActiveXHost
 
     '--- a control without a window can need the one of the form as soon as it has its properties
     Private Sub Base_BaseStart()
-        If Not m_bLoaded And Not m_bHidden Then
+        If Not m_bLoaded And Not m_bHidden And m_lpDesigner = 0 Then
             pvLoad
         End If
     End Sub
@@ -978,6 +1120,9 @@ Public Class ActiveXHost
     Private Sub Base_BaseReady()
         Dim uRect           As RECT
 
+        If m_lpDesigner <> 0 Then
+            pvTakeDesigner
+        End If
         If m_pObject Is Nothing Then
             Exit Sub
         ElseIf Not m_bLoaded Then
@@ -1086,8 +1231,8 @@ Public Class ActiveXHost
     End Sub
 End Class
 
-'--- the object of a designer, such as a report, which reads what the designer has stored. It is a part of the object of the
-'--- program, so both live as long as anything outside uses one of them. veb import writes the classes that do this
+'--- the object of an ActiveX designer that has no window. It is a part of the object of the program, so both live as long as
+'--- anything outside uses one of them. veb import writes the classes that do this
 Public Class ActiveXDesigner
     '=========================================================================
     ' Constants and member variables
@@ -1095,8 +1240,8 @@ Public Class ActiveXDesigner
 
     Private Inner                       As IUnknown
     Attribute VB_Base = "Inner"
-    Private m_oBag                      As cControlBag
     Private m_lpOwner                   As LongPtr
+    Private m_lReferences               As Long
     Private m_sName                     As String
 
     '=========================================================================
@@ -1112,50 +1257,114 @@ Public Class ActiveXDesigner
     ' Methods
     '=========================================================================
 
-    Public Function CreateDesigner(ByVal Owner As Object, ByVal ClassName As String, Optional ByVal LicenseKey As String) As IUnknown
+    '--- State is what the designer has written for the program, one element of 0 when it has nothing
+    Public Function CreateDesigner(ByVal Owner As Object, ByVal ClassName As String, State() As Byte, Optional ByVal LicenseKey As String) As IUnknown
         m_lpOwner = ObjPtr(Owner)
+        m_lReferences = pvCountReferences(m_lpOwner)
         m_sName = TypeName(Owner)
         Set Inner = pvCreateObject(ClassName, LicenseKey, m_lpOwner)
+        pvLoadState Inner, State
         Set CreateDesigner = Inner
     End Function
 
-    Public Sub StoreProperty(ByVal Name As String, ByVal Value As Variant)
-        m_oBag.frAdd Name, Value
+    '--- a member that the user has added to the designer, only the object itself knows it
+    Public Function CallMember(ByVal MemberName As String, ByVal CallKind As VbCallType, ParamArray Arguments() As Variant) As Variant
+        Dim vArguments      As Variant
+
+        vArguments = Arguments
+        pvCallMember ObjPtr(Inner), MemberName, CallKind, vArguments, CallMember
+    End Function
+
+    '--- the same for a member without a result, which some objects do not want to be asked for
+    Public Sub RunMember(ByVal MemberName As String, ParamArray Arguments() As Variant)
+        Dim vArguments      As Variant
+        Dim vNone           As Variant
+
+        vArguments = Arguments
+        pvCallMember ObjPtr(Inner), MemberName, VbMethod, vArguments, vNone, HasResult:=False
     End Sub
 
-    '--- the data of a file next to the designer: its size, the class and what an object of the class has written
-    Public Sub StoreData(ByVal Name As String, Data() As Byte)
-        m_oBag.frAddData Name, Data
+    '--- the references that the object has got from its own variables and their events do not count
+    Public Sub ReleaseOwner(ByVal Owner As Object)
+        m_lReferences = pvCountReferences(m_lpOwner) - m_lReferences
+        pvChangeReferences m_lpOwner, -m_lReferences
     End Sub
 
-    '--- at the end the variable with the object is no reference of the owner to itself any more
-    Public Sub LoadDesigner()
-        Dim pBag            As OleTypes.IPersistPropertyBag
-        Dim hResult         As Long
-        Dim oOwner          As IUnknown
-
-        Set pBag = Inner
-        hResult = pBag.Load(m_oBag, 0)
-        If hResult < 0 Then
-            On Error GoTo 0
-            Err.Raise hResult
-        End If
-        Set pBag = Nothing
-        Set m_oBag = Nothing
-        Call CopyMemory(oOwner, m_lpOwner, LenB(m_lpOwner))
-        Set oOwner = Nothing
-    End Sub
-
-    '--- before the variable is released, for the reference that LoadDesigner has taken away
+    '--- before the variables are released, for the references that ReleaseOwner has taken away
     Public Sub UnloadDesigner()
-        Dim oCopy           As IUnknown
-        Dim oOwner          As IUnknown
-        Dim lpNull          As LongPtr
+        pvChangeReferences m_lpOwner, m_lReferences
+    End Sub
+End Class
 
-        Call CopyMemory(oCopy, m_lpOwner, LenB(m_lpOwner))
-        Set oOwner = oCopy
-        Call CopyMemory(oCopy, lpNull, LenB(lpNull))
-        Call CopyMemory(oOwner, lpNull, LenB(lpNull))
+'--- the same for one that has a window, such as a report that shows itself. It fills a form, which has the events and most of
+'--- the properties
+Public Class ActiveXDesignerForm
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private Inner                       As IUnknown
+    Attribute VB_Base = "Inner"
+    Private m_oControl                  As cDesignerControl
+    Private m_lpOwner                   As LongPtr
+    Private m_lReferences               As Long
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Function CreateDesigner(ByVal Owner As Object, ByVal ClassName As String, State() As Byte, Optional ByVal LicenseKey As String) As IUnknown
+        m_lpOwner = ObjPtr(Owner)
+        m_lReferences = pvCountReferences(m_lpOwner)
+        Set Inner = pvCreateObject(ClassName, LicenseKey, m_lpOwner)
+        pvLoadState Inner, State
+        Set CreateDesigner = Inner
+    End Function
+
+    '--- a member that the user has added to the designer, only the object itself knows it
+    Public Function CallMember(ByVal MemberName As String, ByVal CallKind As VbCallType, ParamArray Arguments() As Variant) As Variant
+        Dim vArguments      As Variant
+
+        vArguments = Arguments
+        pvCallMember ObjPtr(Inner), MemberName, CallKind, vArguments, CallMember
+    End Function
+
+    '--- the same for a member without a result, which some objects do not want to be asked for
+    Public Sub RunMember(ByVal MemberName As String, ParamArray Arguments() As Variant)
+        Dim vArguments      As Variant
+        Dim vNone           As Variant
+
+        vArguments = Arguments
+        pvCallMember ObjPtr(Inner), MemberName, VbMethod, vArguments, vNone, HasResult:=False
+    End Sub
+
+    '--- the references that the object has got from its own variables and their events do not count
+    Public Sub ReleaseOwner(ByVal Owner As Object)
+        m_lReferences = pvCountReferences(m_lpOwner) - m_lReferences
+        pvChangeReferences m_lpOwner, -m_lReferences
+    End Sub
+
+    Public Sub UnloadDesigner()
+        pvChangeReferences m_lpOwner, m_lReferences
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    '--- also after the form was unloaded
+    Private Sub Form_CreateControls()
+        Set m_oControl = New cDesignerControl
+        m_oControl.frSetDesigner ObjPtr(Inner)
+        Form.AddControl m_oControl, "Designer"
+    End Sub
+
+    Private Sub Form_Resize()
+        If ScaleWidth > 0 And ScaleHeight > 0 Then
+            m_oControl.Move 0, 0, ScaleWidth, ScaleHeight
+        End If
     End Sub
 
     '=========================================================================
@@ -1163,7 +1372,26 @@ Public Class ActiveXDesigner
     '=========================================================================
 
     Private Sub Class_Initialize()
-        Set m_oBag = New cControlBag
+        Set Form = New Form
+        Form.frSetDesigner
+    End Sub
+End Class
+
+Private Class cDesignerControl
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Host                        As ActiveXHost
+    Attribute VB_Base = "Host"
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frSetDesigner(ByVal lpDesigner As LongPtr)
+        Set Host = New ActiveXHost
+        Host.frSetDesigner lpDesigner
     End Sub
 End Class
 

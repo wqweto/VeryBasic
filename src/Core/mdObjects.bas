@@ -568,10 +568,50 @@ Public Function CastExternal(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
 
     lpFound = QueryObject(g_uMem.Pointers(lTop), g_aTypes(eType).InterfaceId)
     If lpFound = 0 Then
+        lpFound = pvQueryOwnPart(g_uMem.Pointers(lTop), eType)
+    End If
+    If lpFound = 0 Then
         CastExternal = ucsErrTypeMismatch
     Else
         ReleaseReference g_uMem.Pointers(lTop)
         g_uMem.Pointers(lTop) = lpFound
+    End If
+End Function
+
+'--- IDispatch of the object of an ActiveX designer that has only the events of its class, for the field of the object that it
+'--- is a part of. 0 for any other object
+Private Function pvQueryOwnPart(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEnum) As LongPtr
+    Dim lpDispatch      As LongPtr
+    Dim lpWhole         As LongPtr
+    Dim eOther          As UcsDataTypeEnum
+
+    '--- its first interface is the only one that knows nothing of the whole object
+    lpDispatch = QueryDispatch(lpObject)
+    If lpDispatch = 0 Then
+        Exit Function
+    End If
+    lpWhole = pvQueryWhole(lpDispatch)
+    If lpWhole <> 0 Then
+        With g_aTypes(GetObjectType(lpWhole))
+            If .ObjectField <> 0 Then
+                eOther = .Fields(.ObjectField).DataType
+                If pvGetPlainType(eOther) = pvGetPlainType(eType) Then
+                    pvQueryOwnPart = lpDispatch
+                End If
+            End If
+        End With
+        ReleaseReference lpWhole
+    End If
+    If pvQueryOwnPart = 0 Then
+        ReleaseReference lpDispatch
+    End If
+End Function
+
+'--- without the events that a variable has
+Private Function pvGetPlainType(ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
+    pvGetPlainType = eType
+    If GetTypeKind(g_aTypes, eType) = ucsKndSink Then
+        pvGetPlainType = g_aTypes(eType).ElementType
     End If
 End Function
 

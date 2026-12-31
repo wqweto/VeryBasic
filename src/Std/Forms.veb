@@ -1442,6 +1442,7 @@ Private m_oClipboard                As ClipboardObject
 Private m_oPrinters                 As PrintersCollection
 '--- forms
 Private m_cForms                    As Collection
+Private m_cDesigners                As Collection
 Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
 Private m_bRunning                  As Boolean
@@ -1695,7 +1696,7 @@ Public Sub RunForms()
     Dim uMsg            As MSG
 
     m_bRunning = True
-    Do While pvGetForms().Count > 0
+    Do While pvGetForms().Count + pvGetDesigners().Count > 0
         If GetMessage(uMsg, 0, 0, 0) <= 0 Then
             Exit Do
         End If
@@ -1809,6 +1810,14 @@ Private Sub pvKeepFocus()
     m_bKeepsFocus = False
     Set m_oKeeper = Nothing
 End Sub
+
+'--- windows of ActiveX designers, which Forms does not have
+Private Function pvGetDesigners() As Collection
+    If m_cDesigners Is Nothing Then
+        Set m_cDesigners = New Collection
+    End If
+    Set pvGetDesigners = m_cDesigners
+End Function
 
 Private Function pvGetForms() As Collection
     If m_cForms Is Nothing Then
@@ -5896,6 +5905,7 @@ Public Class Form
     Private m_eState                    As UcsFormStateEnum
     Private m_eWindowState              As FormWindowStateConstants
     Private m_bWasShown                 As Boolean
+    Private m_bIsDesigner               As Boolean
     Private m_bActivates                As Boolean
     Private m_bModal                    As Boolean
     Private m_cDisabled                 As Collection
@@ -6188,9 +6198,22 @@ Public Class Form
     Public Sub Attach(ByVal oForm As Object)
         pvBase.frSetOwner oForm
         pvCreateControls
-        pvBase.frNeedsLoad = True
+        pvBase.frNeedsLoad = Not m_bIsDesigner
         RaiseEvent Initialize
     End Sub
+
+    '--- the window of an ActiveX designer is loaded only by Load and Show
+    Friend Sub frSetDesigner()
+        m_bIsDesigner = True
+    End Sub
+
+    Private Function pvGetList() As Collection
+        If m_bIsDesigner Then
+            Set pvGetList = pvGetDesigners()
+        Else
+            Set pvGetList = pvGetForms()
+        End If
+    End Function
 
     '--- called when the form is released
     Public Sub Detach()
@@ -6304,7 +6327,7 @@ Public Class Form
         End If
         m_eState = ucsFrsLoading
         pvBase.frNeedsLoad = False
-        pvGetForms().Add pvBase.frGetOwner()
+        pvGetList().Add pvBase.frGetOwner()
         pvPlaceWindow
         pvBase.frCreateWindow IIf(ShowInTaskbar, 0, pvGetParking())
         m_eState = ucsFrsLoaded
@@ -6344,18 +6367,18 @@ Public Class Form
         If m_hMenu <> 0 Then
             m_hMenu = 0
         End If
-        For lIdx = 1 To pvGetForms().Count
-            If pvGetForms().Item(lIdx) Is oOwner Then
-                pvGetForms().Remove lIdx
+        For lIdx = 1 To pvGetList().Count
+            If pvGetList().Item(lIdx) Is oOwner Then
+                pvGetList().Remove lIdx
                 Exit For
             End If
         Next
         m_eState = ucsFrsNone
         pvBase.frClear
-        If pvGetForms().Count > 0 Or Not m_bRunning Then
+        If pvGetForms().Count + pvGetDesigners().Count > 0 Or Not m_bRunning Then
             '--- the next use loads the form with the properties from the designer
             pvCreateControls
-            pvBase.frNeedsLoad = True
+            pvBase.frNeedsLoad = Not m_bIsDesigner
         End If
     End Sub
 
@@ -6591,19 +6614,22 @@ Public Class Form
 
     '--- the other forms do not take part until it is hidden
     Private Sub pvStartModal()
+        Dim vList           As Variant
         Dim vElem           As Variant
         Dim oForm           As Form
 
         m_bModal = True
         m_lModals = m_lModals + 1
         Set m_cDisabled = New Collection
-        For Each vElem In pvGetForms()
-            Set oForm = vElem
-            If Not oForm Is Me Then
-                If EnableWindow(oForm.hWnd, 0) = 0 Then
-                    m_cDisabled.Add oForm.hWnd
+        For Each vList In Array(pvGetForms(), pvGetDesigners())
+            For Each vElem In vList
+                Set oForm = vElem
+                If Not oForm Is Me Then
+                    If EnableWindow(oForm.hWnd, 0) = 0 Then
+                        m_cDisabled.Add oForm.hWnd
+                    End If
                 End If
-            End If
+            Next
         Next
     End Sub
 

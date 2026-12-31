@@ -648,6 +648,26 @@ static vb_i4 own_replace(vb_ptr a, vb_ptr found)
     return 0;
 }
 
+/* IDispatch of the object of an ActiveX designer that has only the events of its class, for the field of the object that it is
+   a part of. 0 for any other object */
+static vb_ptr own_query_part(vb_ptr o, const vb_class *c)
+{
+    /* its first interface is the only one that knows nothing of the whole object */
+    vb_ptr dispatch = own_query(o, id_dispatch), whole = dispatch == 0 ? 0 : own_query_whole(dispatch);
+    vb_i4 r = 0;
+    if (whole != 0) {
+        const vb_class *w = CLASS(O_TYPE(whole));
+        if (w->object_field != 0) {
+            vb_i4 t = w->fields[w->object_field - 1].type;
+            if (t >= VB_FIRST_TYPE) r = (CLASS(t)->kind == C_SINK ? CLASS(CLASS(t)->element) : CLASS(t)) == c;
+        }
+        own_release_reference(whole);
+    }
+    if (r) return dispatch;
+    own_release_reference(dispatch);
+    return 0;
+}
+
 /* the object in the slot becomes one of the class, which can be the one that VB_Base names, or gives its interface */
 static vb_i4 x_cast(vb_ptr a, vb_i4 t)
 {
@@ -658,7 +678,10 @@ static vb_i4 x_cast(vb_ptr a, vb_i4 t)
     c = CLASS(t);
     if (c->kind == C_SINK) c = CLASS(c->element);
     if (!own_is_own(o)) {
-        if (c->interface_id != 0) return own_replace(a, own_query(o, c->interface_id));
+        if (c->interface_id != 0) {
+            other = own_query(o, c->interface_id);
+            return own_replace(a, other != 0 ? other : own_query_part(o, c));
+        }
         if (own_is_instance(o, t)) return 0;
         if ((other = own_query_whole(o)) == 0) return VB_ERR_TYPE;
         own_replace(a, other);

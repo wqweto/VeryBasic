@@ -1,0 +1,8 @@
+Type=Exe
+Reference=*\G{AC0714F2-3D04-11D1-AE7D-00A0C90F26F4}#1.0#0#..\MSADDNDR.TLB#Microsoft Add-In Designer
+Module=mdAddin; mdAddin.bas
+Module=mdLog; mdLog.bas
+Designer=Connect.Dsr
+Startup="Sub Main"
+ExeName32="addin.exe"
+Name="Addins"

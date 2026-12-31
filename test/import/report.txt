@@ -1,0 +1,20 @@
+report\main.veb created, source files: 3
+initialize Items
+Items "of" today
+3 2 7000 Arial
+  Header labTitle RptLabel
+  Detail txtName RptTextBox
+  Detail txtPrice RptTextBox
+  Footer fncTotal RptLine
+shown True Items forms 0
+| Changed
+| Bread                                   5
+| Milk                                    4
+| Cheese                                  6
+query close 0 1
+unloaded, forms 0
+initialize Items
+new Items "of" today rptItems
+terminate
+terminate
+exit 0

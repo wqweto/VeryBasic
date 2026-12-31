@@ -27,6 +27,12 @@ Private Const STR_NO_PLACE              As String = " commondialog imagelist tim
 Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowlist windowless "
 Private Const STR_EXTENDER              As String = " align cancel causesvalidation default helpcontextid tabindex tabstop tag tooltiptext visible whatsthishelpid "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
+'--- designers. A class that only another program can use has the name of this program. The properties are those of the form
+Private Const STR_HOSTS                 As String = "|{17016cee-e118-11d0-94b8-00a0c91110ed}=Internet Information Server|{90290ccd-f27d-11d0-8031-00c04fb6c701}=Internet Explorer|"
+Private Const STR_WINDOW                As String = "Designer"
+Private Const STR_WINDOW_PROPERTIES     As String = " borderstyle caption clientheight clientleft clienttop clientwidth controlbox icon keypreview linktopic maxbutton mdichild minbutton moveable scaleheight scalewidth showintaskbar startupposition visible windowstate "
+Private Const STR_WINDOW_EVENTS         As String = "Activate=Activate() Deactivate=Deactivate() Resize=Resize() QueryClose=QueryUnload(Cancel_As_Integer,_UnloadMode_As_Integer)"
+Private Const LNG_BINDING_NAME          As Long = 8
 '--- written code
 Private Const STR_HEADER                As String = "'--- made by veb import from %1"
 Private Const STR_INDENT                As String = "    "
@@ -39,7 +45,9 @@ Private Const STR_PLACE                 As String = "%1(%2): %3"
 Private Const STR_NO_CONTROL            As String = "%1 is not supported, the control %2 is left out"
 Private Const STR_NO_PROPERTY           As String = "%1 of %2 is not supported"
 Private Const STR_NO_DATA               As String = "the value of %1 cannot be read from %2"
-Private Const STR_NO_REPORT             As String = "%1 is left out, ActiveReports cannot read it or is not registered on this computer"
+Private Const STR_NO_DESIGNER           As String = "%1 is left out, its designer %2 cannot read it or is not registered on this computer"
+Private Const STR_NO_EVENTS             As String = "events of %1 are not supported, %2_%3 is not called"
+Private Const STR_NEEDS_HOST            As String = "%1 is left out, it works only inside of %2"
 '--- pictures
 Private Const LNG_PICTURE_ID            As Long = &HE35204
 Private Const LNG_PICTURE_HEADER        As Long = 12
@@ -140,8 +148,8 @@ End Type
 
 '--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair, and
 '--- sProjects the other projects with controls. sMembers has the names of the members in the code, between spaces. Returns the
-'--- text of the designer part, empty for other files
-Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cNotes As Collection) As String
+'--- text of the designer part, empty for other files. cLibraries gets the ones that it needs
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cLibraries As Collection, cNotes As Collection) As String
     pvParseHeader sHeader
     If m_lControls = 0 Then
         Exit Function
@@ -149,8 +157,8 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     m_sBase = m_aControls(1).ClassName
     m_sFile = sFile
     Set m_cNotes = cNotes
-    If StrComp(m_sBase, STR_REPORT_CLASS, vbTextCompare) = 0 Then
-        ImportDesigner = pvImportReport(sClass, sMembers)
+    If m_sBase Like "{*}" Then
+        ImportDesigner = pvImportObject(sClass, sMembers, cLibraries)
         Exit Function
     ElseIf m_sBase <> "Form" And m_sBase <> "UserControl" Then
         pvAddNote m_aControls(1).Line, STR_NO_CONTROL, m_aControls(1).Library & "." & m_sBase, m_aControls(1).Name
@@ -176,56 +184,45 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     Erase m_baData
 End Function
 
-'--- a report of ActiveReports: its own data and a variable for each section and control in it
-Private Function pvImportReport(sClass As String, sMembers As String) As String
+'--- an ActiveX designer: what its object loads, the members that the user has added, and a form when it is not invisible
+Private Function pvImportObject(sClass As String, sMembers As String, cLibraries As Collection) As String
+    Dim sId             As String
     Dim lIdx            As Long
-    Dim lData           As Long
-    Dim lOffset         As Long
-    Dim lSize           As Long
-    Dim baData()        As Byte
-    Dim lByte           As Long
-    Dim cExtents        As Collection
-    Dim cMembers        As Collection
-    Dim sConstant       As String
+    Dim uDesigner       As UcsDesignerType
+    Dim sLicense        As String
+    Dim sSource         As String
     Dim cLines          As Collection
     Dim vElem           As Variant
-    Dim sSection        As String
+    Dim bEvents         As Boolean
+    Dim cStart          As Collection
+    Dim cWindow         As Collection
 
-    m_sBase = "ActiveReport"
+    sId = m_sBase
+    If LenB(FindPair(STR_HOSTS, sId)) <> 0 Then
+        pvAddNote m_aControls(1).Line, STR_NEEDS_HOST, m_aControls(1).Name, FindPair(STR_HOSTS, sId)
+        Exit Function
+    End If
     m_sDataFile = vbNullString
     Set m_cConstants = New Collection
-    Set cExtents = New Collection
+    Set m_cCode = New Collection
+    ClearDesignerValues
     For lIdx = 1 To m_lProperties
-        With m_aProperties(lIdx)
-            Select Case LCase$(.Name)
-            Case "sectiondata"
-                If pvIsData(.Value) Then
-                    If pvFindData(lIdx, lOffset) Then
-                        lData = lIdx
-                    End If
-                End If
-            Case "_extentx", "_extenty"
-                cExtents.Add Array(.Name, CLng(Val(.Value)))
-            End Select
-        End With
+        pvAddDesignerValue lIdx
     Next
-    If lData = 0 Then
+    If Not ReadDesigner(sId, uDesigner) Then
+        pvAddNote m_aControls(1).Line, STR_NO_DESIGNER, m_aControls(1).Name, sId
         Exit Function
     End If
-    '--- the first number is the size of the rest
-    lSize = pvReadNumber(lOffset, 4) + 4
-    If lOffset + lSize > UBound(m_baData) + 1 Then
-        lSize = UBound(m_baData) + 1 - lOffset
-    End If
-    ReDim baData(0 To lSize - 1) As Byte
-    For lByte = 0 To lSize - 1
-        baData(lByte) = m_baData(lOffset + lByte)
+    For Each vElem In uDesigner.Libraries
+        cLibraries.Add vElem
     Next
-    If Not ReadReportMembers(baData, cExtents, cMembers) Then
-        pvAddNote m_aControls(1).Line, STR_NO_REPORT, m_aControls(1).Name, vbNullString
-        Exit Function
-    End If
-    sConstant = pvAddBytes(lData, lOffset, lSize)
+    m_sBase = pvGetDesignerName(uDesigner, sMembers)
+    m_sBaseName = STR_WINDOW
+    sLicense = GetLicense(uDesigner.ClassId)
+    '--- the window keeps only its own properties
+    sSource = pvGetDataSource()
+    pvAddState uDesigner.State
+    Set cStart = New Collection
     Set cLines = New Collection
     cLines.Add Replace(STR_HEADER, "%1", pvGetFileName(m_sFile))
     cLines.Add "Option Explicit"
@@ -233,56 +230,259 @@ Private Function pvImportReport(sClass As String, sMembers As String) As String
     cLines.Add "Import ""std\ActiveX.veb"""
     cLines.Add vbNullString
     cLines.Add "Partial Class " & sClass
-    cLines.Add STR_INDENT & "Private Designer    As ActiveXDesigner"
+    If uDesigner.IsVisible Then
+        cLines.Add STR_INDENT & "Private WithEvents Designer         As ActiveXDesignerForm"
+    Else
+        cLines.Add STR_INDENT & "Private Designer    As ActiveXDesigner"
+    End If
     cLines.Add STR_INDENT & "Attribute VB_Base = ""Designer"""
-    cLines.Add STR_INDENT & "Private WithEvents " & pvPad(m_sBase, 17) & "As " & STR_REPORT_PREFIX & m_sBase
+    If LenB(uDesigner.TypeText) <> 0 Then
+        cLines.Add STR_INDENT & "Private " & IIf(uDesigner.HasEvents, "WithEvents ", vbNullString) & pvPad(m_sBase, 17) & "As " & uDesigner.TypeText
+    Else
+        '--- only for its interfaces, all of its members are written below
+        cLines.Add STR_INDENT & "Private " & pvPad(m_sBase, 28) & "As IUnknown"
+        pvNoteEvents sMembers
+    End If
     cLines.Add STR_INDENT & "Attribute VB_Base = """ & m_sBase & """"
-    For Each vElem In cMembers
-        cLines.Add STR_INDENT & "Public " & pvPad(IIf(LenB(vElem(0)) = 0, "WithEvents ", vbNullString) & QuoteName(CStr(vElem(1))), 29) & "As " & vElem(2)
-    Next
-    cLines.Add m_cConstants.Item(1)
-    cLines.Add vbNullString
-    cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
-    cLines.Add STR_INDENT & STR_INDENT & "Set Designer = New ActiveXDesigner"
-    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = Designer.CreateDesigner(Me, """ & STR_REPORT_CLASS & """" & GetLicense(STR_REPORT_CLASS) & ")"
-    For Each vElem In cExtents
-        cLines.Add STR_INDENT & STR_INDENT & "Designer.StoreProperty """ & vElem(0) & """, " & vElem(1)
-    Next
-    cLines.Add STR_INDENT & STR_INDENT & "Designer.StoreData ""SectionData"", " & sConstant
-    cLines.Add STR_INDENT & STR_INDENT & "Designer.LoadDesigner"
-    For Each vElem In cMembers
-        If LenB(vElem(0)) = 0 Then
-            If LenB(sSection) <> 0 Then
-                cLines.Add STR_INDENT & STR_INDENT & "End With"
+    For Each vElem In uDesigner.Members
+        If vElem(2) = INVOKE_PROPERTYGET And LenB(vElem(3)) = 0 And InStr(vElem(1), ".") <> 0 Then
+            '--- a variable can have events, and its members need no search by name
+            bEvents = (InStr(sMembers, " " & LCase$(vElem(0)) & "_") <> 0)
+            If bEvents Or uDesigner.IsOwnClass Then
+                cLines.Add STR_INDENT & "Public " & pvPad(IIf(bEvents, "WithEvents ", vbNullString) & QuoteName(CStr(vElem(0))), 29) & "As " & vElem(1)
+                cStart.Add "Set " & QuoteName(CStr(vElem(0))) & " = Designer.CallMember(""" & vElem(0) & """, VbGet)"
             End If
-            sSection = vElem(1)
-            cLines.Add STR_INDENT & STR_INDENT & "Set " & QuoteName(sSection) & " = " & m_sBase & ".Sections(""" & sSection & """)"
-            cLines.Add STR_INDENT & STR_INDENT & "With " & QuoteName(sSection) & ".Controls"
-        Else
-            cLines.Add STR_INDENT & STR_INDENT & STR_INDENT & "Set " & QuoteName(CStr(vElem(1))) & " = .Item(""" & vElem(1) & """)"
         End If
     Next
-    If LenB(sSection) <> 0 Then
-        cLines.Add STR_INDENT & STR_INDENT & "End With"
+    Set cWindow = New Collection
+    If uDesigner.IsVisible Then
+        pvWriteWindow sMembers, cWindow
     End If
-    If InStr(sMembers, " activereport_initialize ") <> 0 Then
-        cLines.Add STR_INDENT & STR_INDENT & "ActiveReport_Initialize"
+    For Each vElem In m_cConstants
+        cLines.Add vElem
+    Next
+    For Each vElem In uDesigner.Members
+        If Not (vElem(2) = INVOKE_PROPERTYGET And LenB(vElem(3)) = 0 And InStr(vElem(1), ".") <> 0 And (InStr(sMembers, " " & LCase$(vElem(0)) & "_") <> 0 Or uDesigner.IsOwnClass)) Then
+            pvWriteDesignerMember vElem, cLines
+        End If
+    Next
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub Class_Initialize()"
+    cLines.Add STR_INDENT & STR_INDENT & "Set Designer = New ActiveXDesigner" & IIf(uDesigner.IsVisible, "Form", vbNullString)
+    cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = Designer.CreateDesigner(Me, """ & uDesigner.ClassId & """, " & m_sBase & "_State" & sLicense & ")"
+    For Each vElem In cStart
+        cLines.Add STR_INDENT & STR_INDENT & vElem
+    Next
+    cLines.Add STR_INDENT & STR_INDENT & "Designer.ReleaseOwner Me"
+    If uDesigner.IsVisible Then
+        cLines.Add STR_INDENT & STR_INDENT & STR_WINDOW & ".Attach Me"
+    End If
+    If LenB(sSource) <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & ".DataSource = " & sSource
+    End If
+    If InStr(sMembers, " " & LCase$(m_sBase) & "_initialize ") <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & m_sBase & "_Initialize"
     End If
     cLines.Add STR_INDENT & "End Sub"
     cLines.Add vbNullString
     cLines.Add STR_INDENT & "Private Sub Class_Terminate()"
-    If InStr(sMembers, " activereport_terminate ") <> 0 Then
-        cLines.Add STR_INDENT & STR_INDENT & "ActiveReport_Terminate"
+    If InStr(sMembers, " " & LCase$(m_sBase) & "_terminate ") <> 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & m_sBase & "_Terminate"
+    End If
+    If uDesigner.IsVisible Then
+        cLines.Add STR_INDENT & STR_INDENT & STR_WINDOW & ".Detach"
     End If
     cLines.Add STR_INDENT & STR_INDENT & "Designer.UnloadDesigner"
     cLines.Add STR_INDENT & STR_INDENT & "Set " & m_sBase & " = Nothing"
     cLines.Add STR_INDENT & "End Sub"
+    For Each vElem In cWindow
+        cLines.Add vElem
+    Next
     cLines.Add "End Class"
     cLines.Add vbNullString
-    pvImportReport = ConcatCollection(cLines, vbCrLf)
+    pvImportObject = ConcatCollection(cLines, vbCrLf)
     Set m_cConstants = Nothing
+    Set m_cCode = Nothing
     Erase m_baData
 End Function
+
+'--- the procedures for events of an object that has no type
+Private Sub pvNoteEvents(sMembers As String)
+    Dim vElem           As Variant
+    Dim sName           As String
+
+    For Each vElem In Filter(Split(sMembers, " "), LCase$(m_sBase) & "_")
+        sName = Mid$(vElem, Len(m_sBase) + 2)
+        If Left$(vElem, Len(m_sBase) + 1) = LCase$(m_sBase) & "_" And sName <> "initialize" And sName <> "terminate" Then
+            pvAddNote m_aControls(1).Line, Replace(STR_NO_EVENTS, "%3", sName), m_aControls(1).Name, m_sBase
+        End If
+    Next
+End Sub
+
+'--- a property of the designer itself or of an object inside of it. Those of the form are for the window
+Private Sub pvAddDesignerValue(ByVal lProperty As Long)
+    Dim lOffset         As Long
+    Dim lSize           As Long
+    Dim baData()        As Byte
+    Dim lIdx            As Long
+    Dim lPos            As Long
+    Dim sGroup          As String
+    Dim sText           As String
+
+    With m_aProperties(lProperty)
+        If LenB(.Group) <> 0 Then
+            lPos = InStrRev(.Group, ".")
+            If lPos > 0 Then
+                sGroup = "." & Left$(.Group, lPos - 1)
+            End If
+            AddDesignerValue sGroup, Mid$(.Group, lPos + 1), ucsDsvGroup, .GroupId
+            sGroup = "." & .Group
+        ElseIf LCase$(.Name) = "bindings" Or (Not .IsOwn And InStr(STR_WINDOW_PROPERTIES, " " & LCase$(.Name) & " ") <> 0) Then
+            Exit Sub
+        End If
+        If Not pvIsData(.Value) Then
+            If Left$(.Value, 1) = """" Then
+                AddDesignerValue sGroup, .Name, ucsDsvValue, Replace(Mid$(.Value, 2, Len(.Value) - 2), """""", """")
+            ElseIf Left$(.Value, 2) = "&H" Then
+                AddDesignerValue sGroup, .Name, ucsDsvValue, CLng(.Value)
+            ElseIf Val(.Value) = Int(Val(.Value)) And Abs(Val(.Value)) < 2147483648# Then
+                AddDesignerValue sGroup, .Name, ucsDsvValue, CLng(Val(.Value))
+            Else
+                AddDesignerValue sGroup, .Name, ucsDsvValue, Val(.Value)
+            End If
+        ElseIf pvFindData(lProperty, lOffset) Then
+            If Left$(.Value, 1) = "$" Then
+                If pvReadText(lOffset, sText) Then
+                    AddDesignerValue sGroup, .Name, ucsDsvValue, sText
+                End If
+                Exit Sub
+            End If
+            '--- the first number is the size of the rest
+            lSize = pvReadNumber(lOffset, 4) + 4
+            If lOffset + lSize > UBound(m_baData) + 1 Then
+                lSize = UBound(m_baData) + 1 - lOffset
+            End If
+            ReDim baData(0 To lSize - 1) As Byte
+            For lIdx = 0 To lSize - 1
+                baData(lIdx) = m_baData(lOffset + lIdx)
+            Next
+            AddDesignerValue sGroup, .Name, ucsDsvData, baData
+        End If
+    End With
+End Sub
+
+'--- the name in front of the events, which is that of the class or of its registration
+Private Function pvGetDesignerName(uDesigner As UcsDesignerType, sMembers As String) As String
+    Dim vElem           As Variant
+
+    For Each vElem In uDesigner.Names
+        If LenB(pvGetDesignerName) = 0 Or InStr(sMembers, " " & LCase$(vElem) & "_") <> 0 Then
+            pvGetDesignerName = vElem
+        End If
+    Next
+End Function
+
+'--- another designer that this one shows, as DataSource in the properties
+Private Function pvGetDataSource() As String
+    Dim lIdx            As Long
+    Dim lOffset         As Long
+
+    For lIdx = 1 To m_lProperties
+        If LenB(m_aProperties(lIdx).Group) = 0 And LCase$(m_aProperties(lIdx).Name) = "bindings" Then
+            If pvFindData(lIdx, lOffset) Then
+                Call pvDecodeText(lOffset + LNG_BINDING_NAME + 1, m_baData(lOffset + LNG_BINDING_NAME), pvGetDataSource)
+            End If
+        End If
+    Next
+End Function
+
+Private Sub pvAddState(baState() As Byte)
+    Dim cLines          As Collection
+    Dim lIdx            As Long
+    Dim lCount          As Long
+    Dim sDigits         As String
+    Dim lByte           As Long
+
+    Set cLines = New Collection
+    cLines.Add STR_INDENT & "Private Const " & m_sBase & "_State() As Byte = Array( _"
+    For lIdx = 0 To UBound(baState) Step LNG_BYTES_IN_LINE
+        lCount = LNG_BYTES_IN_LINE
+        If lCount > UBound(baState) + 1 - lIdx Then
+            lCount = UBound(baState) + 1 - lIdx
+        End If
+        sDigits = String$(2 * lCount, "0")
+        For lByte = 0 To lCount - 1
+            Mid$(sDigits, 2 * lByte + 1, 2) = Right$("0" & Hex$(baState(lIdx + lByte)), 2)
+        Next
+        cLines.Add STR_INDENT & STR_INDENT & "&H" & sDigits & IIf(lIdx + lCount <= UBound(baState), ", _", ")")
+    Next
+    m_cConstants.Add ConcatCollection(cLines, vbCrLf)
+End Sub
+
+'--- a member that only the object at run time has, called by its name. A parameter with a question mark can be left out
+Private Sub pvWriteDesignerMember(vMember As Variant, cLines As Collection)
+    Dim vElem           As Variant
+    Dim sParams         As String
+    Dim sArguments      As String
+    Dim sKind           As String
+    Dim sCall           As String
+
+    If LenB(vMember(3)) <> 0 Then
+        For Each vElem In Split(vMember(3), "|")
+            sParams = sParams & ", " & IIf(Left$(vElem, 1) = "?", "Optional ", vbNullString) & QuoteName(Replace(vElem, "?", vbNullString)) & " As Variant"
+            sArguments = sArguments & ", " & QuoteName(Replace(vElem, "?", vbNullString))
+        Next
+    End If
+    sCall = "Designer.CallMember(""" & vMember(0) & """, " & IIf(vMember(2) = INVOKE_FUNC, "VbMethod", "VbGet") & sArguments & ")"
+    sKind = IIf(vMember(2) = INVOKE_FUNC, IIf(LenB(vMember(1)) <> 0, "Function", "Sub"), "Property")
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Public " & sKind & IIf(sKind = "Property", " Get ", " ") & QuoteName(CStr(vMember(0))) & "(" & Mid$(sParams, 3) & ")" & IIf(LenB(vMember(1)) <> 0, " As " & vMember(1), vbNullString)
+    If LenB(vMember(1)) = 0 Then
+        cLines.Add STR_INDENT & STR_INDENT & "Designer.RunMember """ & vMember(0) & """" & sArguments
+    Else
+        cLines.Add STR_INDENT & STR_INDENT & IIf(vMember(1) <> "Variant", "Set ", vbNullString) & QuoteName(CStr(vMember(0))) & " = " & sCall
+    End If
+    cLines.Add STR_INDENT & "End " & sKind
+End Sub
+
+'--- the form around the designer: its properties and the events that the code of the designer has
+Private Sub pvWriteWindow(sMembers As String, cLines As Collection)
+    Dim lIdx            As Long
+    Dim vElem           As Variant
+    Dim sEvent          As String
+    Dim sName           As String
+    Dim sParams         As String
+
+    pvReadLibrary
+    m_aControls(1).ClassName = "Form"
+    For lIdx = m_lProperties To 1 Step -1
+        If LenB(m_aProperties(lIdx).Group) <> 0 Or m_aProperties(lIdx).IsOwn Or InStr(STR_WINDOW_PROPERTIES, " " & LCase$(m_aProperties(lIdx).Name) & " ") = 0 Then
+            m_aProperties(lIdx) = m_aProperties(m_lProperties)
+            m_lProperties = m_lProperties - 1
+        End If
+    Next
+    vElem = m_sBase
+    m_sBase = "Form"
+    pvWriteProperties 1
+    m_sBase = vElem
+    cLines.Add vbNullString
+    cLines.Add STR_INDENT & "Private Sub " & STR_WINDOW & "_CreateControls()"
+    For Each vElem In m_cCode
+        cLines.Add STR_INDENT & STR_INDENT & vElem
+    Next
+    cLines.Add STR_INDENT & "End Sub"
+    For Each vElem In Split(STR_WINDOW_EVENTS, " ")
+        sEvent = Left$(vElem, InStr(vElem, "=") - 1)
+        sName = Mid$(vElem, Len(sEvent) + 2, InStr(vElem, "(") - Len(sEvent) - 2)
+        sParams = Replace(Replace(Mid$(vElem, InStr(vElem, "(") + 1), ")", vbNullString), "_", " ")
+        If InStr(sMembers, " " & LCase$(m_sBase & "_" & sEvent) & " ") <> 0 Then
+            cLines.Add vbNullString
+            cLines.Add STR_INDENT & "Private Sub " & STR_WINDOW & "_" & sName & "(" & sParams & ")"
+            cLines.Add STR_INDENT & STR_INDENT & RTrim$(m_sBase & "_" & sEvent & " " & Replace(sParams, " As Integer", vbNullString))
+            cLines.Add STR_INDENT & "End Sub"
+        End If
+    Next
+End Sub
 
 '--- the second part of |name=second|
 Public Function FindPair(sPairs As String, ByVal sName As String) As String

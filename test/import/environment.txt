@@ -1,0 +1,22 @@
+environment\main.veb created, source files: 5
+environment starts
+2 commands, 1 connections, 2 recordsets
+will connect
+SELECT Name, Price FROM Items ORDER BY Name
+state 0
+  Bread 2
+  Cheese 9
+  Milk 3
+  Cheese 9
+  Milk 3
+connection 1
+| Items "of" today
+| Bread                                   2
+| Cheese                                  9
+| Milk                                    3
+UserConnection1
+before connect
+connected, error True
+error 40002
+environment ends
+exit 0

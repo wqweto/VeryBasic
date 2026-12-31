@@ -344,6 +344,23 @@ library ComTypes
         long GetClassInfo([in] LONG_PTR ppTI);
     }
 
+    /* the type changes with what the user has put on a designer */
+    [odl, uuid(468CFB80-B4F9-11CF-80DD-00AA00614895)]
+    interface IProvideDynamicClassInfo : IProvideClassInfo {
+        long GetDynamicClassInfo([in] LONG_PTR ppTI, [in] LONG_PTR pdwCookie);
+        long FreezeShape();
+    }
+
+    /* a designer of VB6 has another class for the program, and gives what that one loads */
+    [odl, uuid(51AAE3E0-7486-11CF-A0C2-00AA0062BE57)]
+    interface IActiveDesigner : IUnknown {
+        long GetRuntimeClassID([in] LONG_PTR pclsid);
+        long GetRuntimeMiscStatusFlags([in] LONG_PTR pdwMiscFlags);
+        long QueryPersistenceInterface([in] UUID *riidPersist);
+        long SaveRuntimeState([in] UUID *riidPersist, [in] UUID *riidObjStgMed, [in] IUnknown *pObjStgMed);
+        long GetExtensibilityObject([in] LONG_PTR ppvObjOut);
+    }
+
     [odl, uuid(B196B284-BAB4-101A-B69C-00AA00341D07)]
     interface IConnectionPointContainer : IUnknown {
         long EnumConnectionPoints([in] LONG_PTR ppEnum);

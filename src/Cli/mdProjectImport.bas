@@ -46,7 +46,7 @@ Private Const STR_IMPORTED              As String = "%1 created, source files: %
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
-Private Const STR_REASON_FORM           As String = "only forms, user controls and ActiveReports are supported"
+Private Const STR_REASON_FORM           As String = "only forms, user controls and ActiveX designers are supported"
 Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
 Private Const STR_REASON_PROJECT        As String = "the project cannot be read"
 Private Const STR_REASON_UNUSED         As String = "the program does not use this project"
@@ -472,11 +472,8 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "designer"
         If Not ReadSourceFile(CombinePath(uProject.File, sText), sId) Then
             pvAddNote uProject, sText, STR_REASON_READ
-        ElseIf InStr(1, sId, "Begin " & STR_REPORT_CLASS, vbTextCompare) = 0 Then
-            pvAddNote uProject, sText, STR_REASON_FORM
         Else
             uProject.Sources.Add sText
-            pvAddLibrary uProject, STR_REPORT_LIBRARY, "1.0", "DDActiveReports"
         End If
     Case "object"
         sId = Split(sText & "#", "#")(0)
@@ -698,7 +695,9 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     Dim sName           As String
     Dim sStart          As String
     Dim sClass          As String
+    Dim cLibraries      As Collection
     Dim sDesigner       As String
+    Dim vElem           As Variant
     Dim sHeader         As String
     Dim lPos            As Long
     Dim uTree           As UcsSyntaxTree
@@ -713,7 +712,11 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
     If LenB(sStart) <> 0 Then
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(sText), uProject.Notes)
+        Set cLibraries = New Collection
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(sText), cLibraries, uProject.Notes)
+        For Each vElem In cLibraries
+            pvAddLibrary uProject, CStr(vElem(0)), CStr(vElem(1)), CStr(vElem(2))
+        Next
     End If
     pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
     If ReplaceThunks(sText, sHeader) Then
