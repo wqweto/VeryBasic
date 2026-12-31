@@ -2594,15 +2594,17 @@ static vb_i4 VB_CALL shared_info_count(vb_ptr self, vb_i4 *r)
 /* the description is in the resources of the DLL */
 static vb_i4 VB_CALL shared_info(vb_ptr self, vb_i4 n, vb_i4 locale, vb_ptr *r)
 {
-    static vb_ptr types;
+    static volatile vb_ptr types;
+    vb_ptr loaded = 0;
     if (r == 0) return (vb_i4)0x80004003;
     *r = 0;
     if (types == 0) {
         vb_ptr name = NEW(0x10000);
         f_GetModuleFileNameW(vb_instance(), name, 0x7FFF);
-        n = f_LoadTypeLibEx(name, 2, (vb_ptr)&types);
+        n = f_LoadTypeLibEx(name, 2, (vb_ptr)&loaded);
         FREE(name);
         if (n != 0) return n;
+        types = loaded;
     }
     return VB_METHOD(types, 6, (vb_ptr, vb_ptr, vb_ptr))(types, (vb_ptr)CLASS(O_TYPE(self))->shared->interface_id, (vb_ptr)r);
 }
@@ -2656,16 +2658,21 @@ static vb_i4 VB_CALL factory_create(vb_ptr self, vb_ptr outer, vb_ptr id, vb_ptr
 }
 static void *const vb_factory_table[5] = {(void *)factory_query, (void *)factory_keep, (void *)factory_keep, (void *)factory_create, (void *)factory_lock};
 
+/* other threads see the list only when it is filled, volatile keeps this order. Two threads can make one at the same time,
+   and both lists stay */
 static vb_i4 own_get_factory(vb_ptr id, vb_ptr iid, vb_ptr *r)
 {
-    static vb_factory *factories;
+    static vb_factory *volatile list;
+    vb_factory *factories = list;
     vb_i4 i;
     if (factories == 0) {
-        factories = (vb_factory *)NEW(vb_library_count * sizeof(vb_factory));
+        volatile vb_factory *made = (vb_factory *)NEW(vb_library_count * sizeof(vb_factory));
         for (i = 0; i < vb_library_count; i++) {
-            factories[i].methods = vb_factory_table;
-            factories[i].shared = vb_library_classes[i];
+            made[i].methods = vb_factory_table;
+            made[i].shared = vb_library_classes[i];
         }
+        factories = (vb_factory *)made;
+        list = factories;
     }
     for (i = 0; i < vb_library_count; i++) {
         if (factories[i].shared->creatable && own_same_id(id, factories[i].shared->class_id)) return factory_query((vb_ptr)&factories[i], iid, r);
