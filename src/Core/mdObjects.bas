@@ -678,8 +678,21 @@ Public Function IsSameObject(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr
         lpRight = QueryObject(lpSecond, STR_IID_IUNKNOWN)
         ReleaseReference lpLeft
         ReleaseReference lpRight
+        lpFirst = lpLeft
+        lpSecond = lpRight
         IsSameObject = (lpLeft = lpRight)
     End If
+    If Not IsSameObject And lpFirst <> 0 And lpSecond <> 0 Then
+        IsSameObject = pvIsBase(lpFirst, lpSecond) Or pvIsBase(lpSecond, lpFirst)
+    End If
+End Function
+
+'--- a form and what Attribute VB_Base names in it are one object
+Private Function pvIsBase(ByVal lpObject As LongPtr, ByVal lpBase As LongPtr) As Boolean
+    Do While lpObject <> 0 And lpObject <> lpBase
+        lpObject = GetBaseObject(lpObject)
+    Loop
+    pvIsBase = (lpObject <> 0)
 End Function
 
 '--- a new object of a class from a type library. The result is an HRESULT

@@ -1,0 +1,51 @@
+Option Explicit
+
+Class cBase
+    Public Value As Long
+End Class
+
+Class cDerived
+    Private Base As cBase
+    Attribute VB_Base = "Base"
+
+    Private Sub Class_Initialize()
+        Set Base = New cBase
+    End Sub
+End Class
+
+Sub Show(sName As String, oBase As cBase)
+    If oBase Is Nothing Then
+        Console.WriteLine sName & " nothing"
+    Else
+        Console.WriteLine sName & " " & TypeName(oBase) & " " & oBase.Value
+    End If
+End Sub
+
+Function GetBase(oFrom As cDerived) As cBase
+    Set GetBase = oFrom
+End Function
+
+Sub Test(oFrom As cDerived)
+    Dim oBase As cBase
+    Dim aBases(0 To 1) As cBase
+    Dim oNone As cDerived
+
+    On Error GoTo EH
+    Set oBase = oFrom
+    Show "set", oBase
+    Show "argument", oFrom
+    Show "function", GetBase(oFrom)
+    Set aBases(1) = oFrom
+    Show "element", aBases(1)
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub
+
+Dim oValue As cDerived
+
+Test Nothing
+Test oValue
+Set oValue = New cDerived
+oValue.Value = 5
+Test oValue

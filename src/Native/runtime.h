@@ -1971,6 +1971,15 @@ static vb_i4 x_each_next(vb_ptr s, vb_ptr a)
     return 0;
 }
 
+static vb_ptr own_base(vb_ptr o);
+
+/* one of them is the object that Attribute VB_Base of the other names */
+static vb_i4 own_is_base(vb_ptr o, vb_ptr base)
+{
+    while (o != 0 && o != base) o = own_base(o);
+    return o != 0;
+}
+
 static vb_i4 x_is_same(vb_ptr a)
 {
     static const vb_i4 unknown[4] = {0, 0, 0xC0, 0x46000000};
@@ -1979,7 +1988,7 @@ static vb_i4 x_is_same(vb_ptr a)
     if (!r && x != 0 && y != 0) {
         VB_METHOD(x, 0, (vb_ptr, vb_ptr, vb_ptr))(x, (vb_ptr)unknown, (vb_ptr)&v);
         VB_METHOD(y, 0, (vb_ptr, vb_ptr, vb_ptr))(y, (vb_ptr)unknown, (vb_ptr)&w);
-        r = v == w;
+        r = v == w || (v != 0 && w != 0 && (own_is_base(v, w) || own_is_base(w, v)));
         own_release_reference(v);
         own_release_reference(w);
     }

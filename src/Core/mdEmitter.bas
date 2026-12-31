@@ -16,6 +16,7 @@ DefObj A-Z
 
 '--- library
 Private Const STR_CHECK_ELEMENT         As String = "CheckElement"
+Private Const STR_FIND_OWNER            As String = "_FindOwner"
 '--- delayed arguments
 Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
@@ -326,6 +327,11 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
             EmitConstant g_uTree.Nodes(lNode).Value, eType, eTarget
         End If
         Exit Sub
+    ElseIf (g_uTree.Nodes(lNode).Flags And ucsFlgCast) <> 0 Then
+        If pvEmitCast(lNode, lLeft) Then
+            EmitConversion eType, eTarget
+            Exit Sub
+        End If
     End If
     Select Case g_uTree.Nodes(lNode).Kind
     Case ucsNodParen
@@ -839,14 +845,40 @@ Private Function pvIsControl(ByVal lNode As Long) As Boolean
     End If
 End Function
 
-'--- the procedure of the library with the forms
-Private Function pvFindCheck() As Long
+'--- the base of an object, or the object that has this one as its base, where the object can be Nothing. False if the
+'--- library with the forms does not have what this needs
+Private Function pvEmitCast(ByVal lNode As Long, ByVal lObject As Long) As Boolean
     Dim lSymbol         As Long
 
-    lSymbol = FindSymbol(InternName(STR_CHECK_ELEMENT), 0)
+    If g_uTree.Nodes(lNode).Access = ucsAccMember Then
+        EmitExpression lObject, g_uTree.Nodes(lObject).DataType
+        Emit ucsOpcCastObject, g_uTree.Nodes(lNode).DataType
+        pvEmitCast = True
+    Else
+        lSymbol = pvFindLibraryProcedure(STR_FIND_OWNER)
+        If lSymbol <> 0 Then
+            If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
+                lObject = g_uTree.Nodes(lObject).FirstChild
+            End If
+            EmitExpression lObject, g_uTree.Nodes(lObject).DataType
+            Emit ucsOpcCall, g_aSymbols(lSymbol).Index
+            pvEmitCast = True
+        End If
+    End If
+End Function
+
+Private Function pvFindCheck() As Long
+    pvFindCheck = pvFindLibraryProcedure(STR_CHECK_ELEMENT)
+End Function
+
+'--- a procedure of the library with the forms
+Private Function pvFindLibraryProcedure(sName As String) As Long
+    Dim lSymbol         As Long
+
+    lSymbol = FindSymbol(InternName(sName), 0)
     If lSymbol <> 0 Then
         If g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
-            pvFindCheck = lSymbol
+            pvFindLibraryProcedure = lSymbol
         End If
     End If
 End Function

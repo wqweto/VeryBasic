@@ -1563,6 +1563,13 @@ Public Sub CheckElement(ByVal oControl As Object, ByVal lIndex As Long)
     oBase.frCheckElement lIndex
 End Sub
 
+'--- the compiler calls it for a variable As Form that goes to one of a class of the program
+Public Function [_FindOwner](ByVal oForm As Form) As Object
+    If Not oForm Is Nothing Then
+        Set [_FindOwner] = oForm.[_Owner]
+    End If
+End Function
+
 Public Sub UnloadElement(ByVal oControl As Object)
     Dim oBase           As ControlBase
 

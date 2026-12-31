@@ -1,0 +1,59 @@
+Option Explicit
+Import "std\Forms.veb"
+
+Class frmGrid
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+        Form.Caption = "Grid"
+    End Sub
+End Class
+
+Dim m_oGrid As frmGrid
+
+Property Get GridForm() As frmGrid
+    Set GridForm = m_oGrid
+End Property
+
+Sub Take(oFirst As VB.Form, oSecond As VB.Form)
+    Console.WriteLine "forms " & (oFirst Is Nothing) & " " & (oSecond Is Nothing)
+End Sub
+
+Sub TakeGrid(ByVal oGrid As frmGrid)
+    Console.WriteLine "grid " & (oGrid Is Nothing)
+End Sub
+
+Sub Test(sName As String)
+    Dim oForm As VB.Form
+    Dim oGrid As frmGrid
+
+    On Error GoTo EH
+    Console.WriteLine sName
+    Set oForm = GridForm
+    Take oForm, GridForm
+    Console.WriteLine "same " & (oForm Is GridForm)
+    Set oGrid = oForm
+    TakeGrid oGrid
+    TakeGrid oForm
+    '--- a member still needs an object
+    Console.WriteLine oForm.Caption
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub
+
+On Error GoTo EH
+Test "nothing"
+Set m_oGrid = New frmGrid
+Test "new"
+Load m_oGrid
+Test "loaded"
+Unload m_oGrid
+Set m_oGrid = Nothing
+Test "nothing again"
+End
+EH:
+Console.WriteLine "error " & Err.Number & " " & Err.Description

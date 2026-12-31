@@ -1,0 +1,26 @@
+args: run form-nothing.veb
+--- output
+nothing
+forms True True
+same True
+grid True
+grid True
+error 91
+new
+forms False False
+same True
+grid False
+grid False
+Grid
+loaded
+forms False False
+same True
+grid False
+grid False
+Grid
+nothing again
+forms True True
+same True
+grid True
+grid True
+error 91

@@ -1,0 +1,14 @@
+args: run base-nothing.veb
+--- output
+set nothing
+argument nothing
+function nothing
+element nothing
+set nothing
+argument nothing
+function nothing
+element nothing
+set cBase 5
+argument cBase 5
+function cBase 5
+element cBase 5

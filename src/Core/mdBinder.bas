@@ -620,14 +620,25 @@ Private Sub pvBindUnary(ByVal lNode As Long, ByVal lOperand As Long)
     g_uTree.Nodes(lNode).Flags = ucsFlgConstant
 End Sub
 
-'--- False with an error if a value of the node can never have the type
+'--- False with an error if a value of the node can never have the type. Nothing stays Nothing between a class and its base,
+'--- only for a member of it that is an error
 Public Function CheckConversion(ByVal lNode As Long, ByVal eTo As UcsDataTypeEnum) As Boolean
+    Dim bIsMe           As Boolean
+
+    If g_lMeSymbol <> 0 Then
+        bIsMe = (g_uTree.Nodes(lNode).Symbol = g_lMeSymbol)
+    End If
     Do While HasBaseType(g_uTree.Nodes(lNode).DataType, eTo)
         pvWrapBase lNode
+        If Not bIsMe Then
+            g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgCast
+        End If
     Loop
     If HasBaseType(eTo, g_uTree.Nodes(lNode).DataType) And g_uTree.Nodes(lNode).Kind <> ucsNodNothing Then
         '--- a variable As Form can have a form of this class
-        pvWrapOwner lNode
+        If pvWrapOwner(lNode) Then
+            g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgCast
+        End If
     End If
     If pvIsTypedArray(lNode, eTo) Then
         CheckConversion = pvBindTypedArray(lNode, GetElement(eTo))
