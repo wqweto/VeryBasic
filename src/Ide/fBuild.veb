@@ -1,0 +1,178 @@
+'=========================================================================
+'
+' VeryBasic
+'
+' Asks for the file to build and for the compiler
+'
+'=========================================================================
+Import "std\Forms.veb"
+Import "Dialogs.veb"
+Import "fBuild.designer.veb"
+
+'=========================================================================
+' Public types
+'=========================================================================
+
+Public Enum UcsBuildEnum
+    ucsBldBytecode
+    ucsBldTcc
+    ucsBldLlvm
+    ucsBldStudio
+End Enum
+
+Public Type UcsBuild
+    File                As String
+    Kind                As UcsBuildEnum
+    HasPdb              As Boolean
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_KINDS                 As String = "bytecode tcc llvm vs"
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+'--- as one text for the registry and for tests
+Public Function PackBuild(uBuild As UcsBuild) As String
+    PackBuild = uBuild.File & "|" & Split(STR_KINDS, " ")(uBuild.Kind) & "|" & Abs(uBuild.HasPdb)
+End Function
+
+Public Function UnpackBuild(sText As String) As UcsBuild
+    Dim aParts()        As String
+    Dim lIdx            As Long
+
+    aParts = Split(sText & "||", "|")
+    UnpackBuild.File = aParts(0)
+    For lIdx = 0 To UBound(Split(STR_KINDS, " "))
+        If Split(STR_KINDS, " ")(lIdx) = aParts(1) Then
+            UnpackBuild.Kind = lIdx
+        End If
+    Next
+    UnpackBuild.HasPdb = (aParts(2) = "1")
+End Function
+
+'--- the options of veb build. Bytecode has no lines that a debugger of Windows could show
+Public Function GetBuildOptions(uBuild As UcsBuild) As String
+    GetBuildOptions = Split("|--native |--optimize --cc clang |--optimize --cc vs ", "|")(uBuild.Kind)
+    If uBuild.HasPdb And uBuild.Kind <> ucsBldBytecode Then
+        GetBuildOptions = GetBuildOptions & "--pdb "
+    End If
+End Function
+
+'--- an answer of a test can be without a file
+Public Function AskBuild(oOwner As Object, uBuild As UcsBuild) As Boolean
+    Dim oForm           As fBuild
+    Dim sAnswer         As String
+    Dim sFile           As String
+
+    If TakeDialogAnswer("Build", sAnswer) Then
+        AskBuild = (sAnswer <> "cancel")
+        If AskBuild Then
+            sFile = uBuild.File
+            uBuild = UnpackBuild(sAnswer)
+            If LenB(uBuild.File) = 0 Then
+                uBuild.File = sFile
+            End If
+        End If
+    Else
+        Set oForm = New fBuild
+        AskBuild = oForm.frAsk(oOwner, uBuild)
+    End If
+End Function
+
+Class fBuild
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private m_bOk                       As Boolean
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Function frAsk(oOwner As Object, uBuild As UcsBuild) As Boolean
+        Dim lIdx            As Long
+
+        txtFile.Text = uBuild.File
+        optKind(uBuild.Kind).Value = True
+        chkPdb.Value = Abs(uBuild.HasPdb)
+        pvShowPdb
+        Show vbModal, oOwner
+        If m_bOk Then
+            uBuild.File = Trim$(txtFile.Text)
+            For lIdx = 0 To optKind.UBound
+                If optKind(lIdx).Value Then
+                    uBuild.Kind = lIdx
+                End If
+            Next
+            uBuild.HasPdb = (chkPdb.Value = vbChecked)
+            frAsk = True
+        End If
+        Unload Me
+    End Function
+
+    Private Sub pvShowPdb()
+        chkPdb.Enabled = Not optKind(ucsBldBytecode).Value
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Form_CreateControls()
+        pvCreateControls
+    End Sub
+
+    Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)
+        If UnloadMode = vbFormControlMenu Then
+            Cancel = 1
+            Hide
+        End If
+    End Sub
+
+    Private Sub optKind_Click(Index As Integer)
+        pvShowPdb
+    End Sub
+
+    Private Sub txtFile_Change()
+        cmdBuild.Enabled = (LenB(Trim$(txtFile.Text)) <> 0)
+    End Sub
+
+    Private Sub cmdBrowse_Click()
+        Dim sFile           As String
+
+        sFile = AskFileName(hWnd, "Build", txtFile.Text, IsSave:=True, sFilter:="Programs (*.exe)|*.exe|Libraries (*.dll)|*.dll|")
+        If LenB(sFile) <> 0 Then
+            txtFile.Text = sFile
+        End If
+    End Sub
+
+    Private Sub cmdBuild_Click()
+        m_bOk = True
+        Hide
+    End Sub
+
+    Private Sub cmdCancel_Click()
+        Hide
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class

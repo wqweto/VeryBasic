@@ -281,6 +281,8 @@ Partial Class fMain
             pvGetShown = Replace(Replace(pvPackBreaks(), vbTab, " | "), vbLf, vbCrLf)
         Case "settings"
             pvGetShown = PackSettings(m_uSettings)
+        Case "build"
+            pvGetShown = PackBuild(m_uBuild)
         Case "place of parameters"
             pvGetShown = pvGetTipPlace(m_oParameters)
         Case "parameters"

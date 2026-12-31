@@ -34,6 +34,8 @@ Options of build:
   --cc-options <options>  Adds these to the command line of the C compiler,
                    for example "-O2 -march=native"
   --emit-c <file>  Saves the C code of the machine code and makes no program
+  --pdb            Makes machine code and a PDB file for debuggers of Windows,
+                   with the names and the lines of the .veb files
   --unchecked      Makes machine code without checks for the range of a Long
                    and for the indexes of arrays
   --uncompressed   Leaves the bytecode in the new file as it is

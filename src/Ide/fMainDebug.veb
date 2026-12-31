@@ -1082,6 +1082,8 @@ Partial Class fMain
             pvAddImmediate Fields(1)
         Case "note"
             pvShowStatus Fields(1)
+        Case "progress"
+            pvShowProgress Fields(1) & IIf(LenB(Fields(3)) <> 0, " " & Fields(3), vbNullString), Val(Fields(2))
         End Select
     End Sub
 
@@ -1133,6 +1135,7 @@ Partial Class fMain
     End Sub
 
     Private Sub m_oService_Lost()
+        pvShowProgress vbNullString, 0
         pvStartService
         m_bRestart = False
         pvHandleEnd "The compiler has ended unexpectedly and was started again"

@@ -1,0 +1,23 @@
+Function CountLetters(sText As String, ByVal lTimes As Long) As Long
+    Dim oItem           As New cItem
+
+    CountLetters = Len(sText) + oItem.Price
+    If lTimes > 1 Then
+        CountLetters = CountLetters + CountLetters(sText & "a", lTimes - 1) * CountLetters(sText, 1)
+    End If
+End Function
+
+Class cItem
+    Private m_lPrice    As Long
+
+    Property Get Price() As Long
+        Price = m_lPrice
+    End Property
+
+    Private Sub Class_Initialize()
+        m_lPrice = 1
+        If m_lPrice = 0 Then
+            m_lPrice = 2
+        End If
+    End Sub
+End Class

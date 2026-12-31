@@ -80,6 +80,7 @@ After `open`, `text` or `check` the compiled program stays in memory. A change i
 | `lost` | The process of the program is gone |
 | `printed` | Text from `Debug.Print` |
 | `note` | What the user has to know about an edit |
+| `progress` | What is done now, how much of it in percent or -1 when nobody knows, and the name of a file or nothing. Only after `window`, for work of more than 0.3 seconds, also before the answer to a command. At the end the first field is empty. `veb build --progress` writes the same lines |
 
 ## Example
 

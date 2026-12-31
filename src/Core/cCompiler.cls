@@ -46,8 +46,9 @@ Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 Private Const STR_STATEMENT             As String = "Veb__Statement"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
-'--- errors
+'--- messages
 Private Const STR_ERR_EVALUATE          As String = "Cannot be calculated here"
+Private Const STR_PROGRESS              As String = "Compiling"
 
 '--- options
 Private m_bBuilding                 As Boolean
@@ -58,6 +59,9 @@ Private m_bIsNative                 As Boolean
 Private m_bKeepState                As Boolean
 Private m_cSettings                 As Collection
 Private m_cProjects                 As Collection
+'--- progress
+Private m_dblLoaded                 As Double
+Private m_dblLoadShare              As Double
 '--- texts
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
@@ -154,7 +158,11 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     InitTypeLibs
     Set m_cSettings = New Collection
     Set m_cProjects = New Collection
+    m_dblLoaded = 0
+    m_dblLoadShare = 1
     pvLoadUnit sFile, sText
+    '--- what the compiler loads by itself is not counted
+    m_dblLoadShare = 0
     m_bIsLibrary = m_bIsLibrary Or (UCase$(frGetSetting("Type")) = "DLL")
     pvLoadLibraries
     PrepareViews
@@ -1307,7 +1315,10 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
     Dim lFirst          As Long
     Dim lUnit           As Long
     Dim lNode           As Long
+    Dim dblStart        As Double
+    Dim dblShare        As Double
 
+    ReportProgress "Loading", Share:=m_dblLoaded, Detail:=Mid$(sFile, InStrRev(sFile, "\") + 1)
     lFirst = g_uDiags.Count + 1
     ParseSource sText, uTree, g_uDiags
     lUnit = AddUnit(uTree, sFile)
@@ -1328,6 +1339,11 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
     g_aUnits(lUnit).PathId = InternName(GetFullPath(sFile))
     g_aUnits(lUnit).IsProject = IsProject
     g_aUnits(lUnit).Project = Project
+    '--- it and each file that it imports have an equal part of its share
+    dblStart = m_dblLoaded
+    dblShare = m_dblLoadShare
+    m_dblLoadShare = dblShare / (pvCountImports(lUnit) + 1)
+    m_dblLoaded = dblStart + m_dblLoadShare
     lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
     Do While lNode <> 0
         Select Case g_uTree.Nodes(lNode).Kind
@@ -1351,7 +1367,21 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
         End Select
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
+    m_dblLoaded = dblStart + dblShare
+    m_dblLoadShare = dblShare
     pvLoadUnit = lUnit
+End Function
+
+Private Function pvCountImports(ByVal lUnit As Long) As Long
+    Dim lNode           As Long
+
+    lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodImport Then
+            pvCountImports = pvCountImports + 1
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
 End Function
 
 '--- attributes in all files, those of VB6 that are about forms are accepted too
@@ -1452,7 +1482,9 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
     Dim sText           As String
     Dim bProject        As Boolean
     Dim lPath           As Long
+    Dim dblStart        As Double
 
+    dblStart = m_dblLoaded
     If (g_uTree.Nodes(lNode).Flags And ucsFlgLibrary) <> 0 Then
         If Not ImportTypeLibrary(CStr(g_uTree.Nodes(lNode).Value), g_aUnits(lUnit).FileName, GetNodeName(lNode), IIf(g_aUnits(lUnit).IsLibrary, -1, g_aUnits(lUnit).Project)) Then
             ReportError ucsErrNoLibrary, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
@@ -1486,6 +1518,7 @@ Private Sub pvImportUnit(ByVal lUnit As Long, ByVal lNode As Long)
         ReportError ucsErrOtherProject, lNode, Param:=CStr(g_uTree.Nodes(lNode).Value)
         Exit Sub
     End If
+    m_dblLoaded = dblStart + m_dblLoadShare
     g_uTree.Nodes(lNode).Index = lIdx
     If g_uTree.Nodes(lNode).NameId = 0 Then
         g_aUnits(lIdx).IsShared = True
@@ -1521,11 +1554,13 @@ Private Sub pvCompileProgram()
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvDeclareItems g_aUnits(lUnit).Root
+        ReportProgress STR_PROGRESS, Share:=0.05 * lUnit / g_lUnits
     Next
     CompleteTypes
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
         pvResolveItems g_aUnits(lUnit).Root
+        ReportProgress STR_PROGRESS, Share:=0.05 + 0.1 * lUnit / g_lUnits
     Next
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
@@ -1557,10 +1592,12 @@ Private Sub pvCompileProgram()
     End If
     For lUnit = 2 To g_lUnits
         pvInferTypes lUnit
+        ReportProgress STR_PROGRESS, Share:=0.15 + 0.05 * lUnit / g_lUnits
     Next
     pvInferTypes 1
     For lUnit = 1 To g_lUnits
         g_lUnit = lUnit
+        ReportProgress STR_PROGRESS, Share:=0.2 + 0.8 * lUnit / g_lUnits
         pvCompileItems g_aUnits(lUnit).Root, lMain
     Next
     g_lUnit = 1

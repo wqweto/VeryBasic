@@ -76,6 +76,8 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --cc-options <options>  Adds these to the command line of the C compiler," & vbCrLf & _
                                                     "                   for example ""-O2 -march=native""" & vbCrLf & _
                                                     "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
+                                                    "  --pdb            Makes machine code and a PDB file for debuggers of Windows," & vbCrLf & _
+                                                    "                   with the names and the lines of the .veb files" & vbCrLf & _
                                                     "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
                                                     "                   and for the indexes of arrays" & vbCrLf & _
                                                     "  --uncompressed   Leaves the bytecode in the new file as it is" & vbCrLf & vbCrLf
@@ -143,7 +145,9 @@ Private Function pvRunCommand(cArgs As Collection) As Long
     Dim uOptions        As UcsBuildOptions
     Dim bOption         As Boolean
     Dim bPrint          As Boolean
+    Dim bPdb            As Boolean
     Dim oService        As cService
+    Dim sText           As String
 
     If cArgs.Count > 0 Then
         sCommand = cArgs.Item(1)
@@ -229,8 +233,9 @@ Private Function pvRunCommand(cArgs As Collection) As Long
             pvRunCommand = ucsExtFailed
         End If
         Exit Function
-    ElseIf sCommand = "check" Or sCommand = "disasm" Then
+    ElseIf sCommand = "check" Or sCommand = "disasm" Or sCommand = STR_BUILT_IN_COMMAND Then
         bOption = pvTakeOption(cArgs, "--x64")
+        bPdb = pvTakeOption(cArgs, "--pdb")
     End If
     sFile = IIf(sCommand = "repl", vbNullString, STR_DEFAULT_FILE)
     If cArgs.Count > 0 Then
@@ -273,6 +278,14 @@ Private Function pvRunCommand(cArgs As Collection) As Long
         End If
     Case "run", "check", "disasm", "leaks"
         pvRunCommand = pvProcessFile(sCommand, sFile, IsX64:=bOption)
+    Case STR_BUILT_IN_COMMAND
+        '--- started by another veb.exe for a part of a large program
+        If cArgs.Count > 0 Then
+            If Not CompileWithBuiltIn(sFile, cArgs.Item(1), IsX64:=bOption, HasLines:=bPdb, sText:=sText) Then
+                WriteErrorOutput sText & vbCrLf
+                pvRunCommand = ucsExtFailed
+            End If
+        End If
     Case "help", "--help", "-h"
         WriteOutput STR_USAGE
     Case "version", "--version"
@@ -358,6 +371,13 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 '--- how veb.exe is made for x64, and the programs with the VM, see build\make-runtime.ps1
                 uOptions.HasMemory = True
                 uOptions.IsNative = True
+            Case "--pdb"
+                uOptions.HasPdb = True
+                uOptions.IsNative = True
+            Case "--progress"
+                '--- started by the IDE
+                g_bUtf8Only = True
+                StartProgress 0
             Case "--unchecked"
                 uOptions.IsUnchecked = True
                 uOptions.IsNative = True
@@ -418,6 +438,7 @@ Private Function pvBuildFile(sFile As String, uOptions As UcsBuildOptions) As Uc
         WriteErrorOutput sText & vbCrLf
         pvBuildFile = ucsExtFailed
     End If
+    EndProgress
 End Function
 
 '--- what Command returns in the program

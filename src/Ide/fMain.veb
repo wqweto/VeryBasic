@@ -21,6 +21,7 @@ Import "Service.veb"
 Import "Tip.veb"
 Import "fMain.designer.veb"
 Import "Screens.veb"
+Import "fBuild.veb"
 Import "fSettings.veb"
 Import "fMainDebug.veb"
 Import "fMainExplorer.veb"
@@ -96,6 +97,10 @@ Class fMain
     Private Const LNG_TOOL              As Long = 32
     Private Const LNG_TOOL_GAP          As Long = 4
     Private Const LNG_TOOL_SEPARATOR    As Long = 9
+    Private Const LNG_PROGRESS_BAR      As Long = 160
+    Private Const LNG_PROGRESS_TEXT     As Long = 280
+    Private Const LNG_PROGRESS_HEIGHT   As Long = 16
+    Private Const LNG_PROGRESS_STEP     As Long = 4
     '--- bars and buttons
     Private Const LNG_TABS              As Long = 24
     Private Const LNG_BAR               As Long = 30
@@ -135,10 +140,13 @@ Class fMain
     Private m_sMain                     As String
     Private m_bX64                      As Boolean
     Private m_bUnhandled                As Boolean
+    Private m_uBuild                    As UcsBuild
+    Private m_sBuiltMain                As String
     '--- menus
     Private m_aMenus()                  As String
     Private m_aCommands()               As UcsCommand
     Private m_lTool                     As Long
+    Private m_lToolsEnd                 As Long
     Private m_bPressed                  As Boolean
     '--- panes
     Private m_lFilesWidth               As Long
@@ -275,7 +283,7 @@ Class fMain
             IsReady = bEditor
         Case "find", "replace", "findnext", "findprevious", "format", "tests"
             IsReady = bEditor
-        Case "build", "buildnative", "buildoptimized"
+        Case "build"
             IsReady = (LenB(m_sMain) <> 0)
         Case "installllvm"
             IsReady = CanInstallLlvm()
@@ -753,6 +761,7 @@ Class fMain
         '--- what is drawn in the toolbar has the size of an ordinary screen
         picTools.Move 0, 0, lWidth, lTop
         picTools.Scale 0, 0, FromPixels(lWidth), LNG_TOOL + LNG_TOOL_GAP
+        pvArrangeProgress FromPixels(lWidth)
         staMain.Move 0, lHeight - lStatus, lWidth, lStatus
         lBottom = lHeight - lStatus - m_lBottomHeight
         lSplit = lWidth * m_lValuesShare \ LNG_ALL_SHARES
@@ -790,6 +799,31 @@ Class fMain
         Next
         edtImmediate.Move lSplit + LNG_GAP, lTop, lWidth - lSplit - LNG_GAP, lHeight - lStatus - lTop
         m_bArranging = False
+    End Sub
+
+    '--- on the right side of the toolbar, as in VB6
+    Private Sub pvArrangeProgress(ByVal lWidth As Long)
+        Dim lLeft           As Long
+        Dim lTop            As Long
+
+        lLeft = lWidth - LNG_PROGRESS_BAR - 2 * LNG_TOOL_GAP
+        lTop = (LNG_TOOL + LNG_TOOL_GAP - LNG_PROGRESS_HEIGHT) \ 2
+        prgMain.Move lLeft, lTop, LNG_PROGRESS_BAR, LNG_PROGRESS_HEIGHT
+        lWidth = Limit(lLeft - 3 * LNG_TOOL_GAP - m_lToolsEnd, 0, LNG_PROGRESS_TEXT)
+        labProgress.Move lLeft - 2 * LNG_TOOL_GAP - lWidth, lTop, lWidth, LNG_PROGRESS_HEIGHT
+    End Sub
+
+    '--- an empty text at the end. The bar goes round when nobody knows how far it is
+    Private Sub pvShowProgress(sText As String, ByVal lPercent As Long)
+        If lPercent >= 0 Or Not tmrProgress.Enabled Then
+            prgMain.Value = Limit(lPercent, 0, 100)
+        End If
+        tmrProgress.Enabled = (LenB(sText) <> 0 And lPercent < 0)
+        labProgress.Caption = sText
+        labProgress.Visible = (LenB(sText) <> 0)
+        prgMain.Visible = labProgress.Visible
+        prgMain.Refresh
+        picTools.Refresh
     End Sub
 
     Private Sub pvArrangeNotice()
@@ -894,6 +928,7 @@ Class fMain
                 lX = lX + LNG_TOOL
             End If
         Next
+        m_lToolsEnd = lX
         picTools.Refresh
     End Sub
 
@@ -952,6 +987,8 @@ Class fMain
         m_bX64 = (GetSetting(STR_APP, STR_SECTION, "X64", vbNullString) = "1" And LenB(GetRunnerPath()) <> 0)
         m_bUnhandled = (GetSetting(STR_APP, STR_SECTION, "Unhandled", vbNullString) = "1")
         pvUnpackBreaks GetSetting(STR_APP, STR_SECTION, "Breakpoints", vbNullString)
+        m_uBuild = UnpackBuild(GetSetting(STR_APP, STR_SECTION, "Build", vbNullString))
+        m_sBuiltMain = GetSetting(STR_APP, STR_SECTION, "BuildMain", vbNullString)
         For lIdx = 1 To LNG_MAX_RECENT
             sFile = GetSetting(STR_APP, STR_SECTION, "File" & lIdx, vbNullString)
             If LenB(sFile) <> 0 Then
@@ -994,6 +1031,8 @@ Class fMain
         SaveSetting STR_APP, STR_SECTION, "Folder", m_sFolder
         SaveSetting STR_APP, STR_SECTION, "Settings", PackSettings(m_uSettings)
         SaveSetting STR_APP, STR_SECTION, "Breakpoints", pvPackBreaks()
+        SaveSetting STR_APP, STR_SECTION, "Build", PackBuild(m_uBuild)
+        SaveSetting STR_APP, STR_SECTION, "BuildMain", m_sBuiltMain
         SaveSetting STR_APP, STR_SECTION, "X64", CStr(Abs(m_bX64))
         SaveSetting STR_APP, STR_SECTION, "Unhandled", CStr(Abs(m_bUnhandled))
         lMaximized = Abs(WindowState = vbMaximized)
@@ -1032,6 +1071,10 @@ Class fMain
         If Not m_bTest Then
             pvShowStatus "Ready"
         End If
+    End Sub
+
+    Private Sub tmrProgress_Timer()
+        prgMain.Value = (prgMain.Value + LNG_PROGRESS_STEP) Mod 100
     End Sub
 
     Private Sub Form_Resize()

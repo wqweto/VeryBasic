@@ -23,16 +23,29 @@
 > show immediate
    64  8 bytes
   
+> answer |bytecode|0
 > do build
+  asks: Build
 > show status
   Built x64.exe
-> do buildnative
+> answer other.exe|tcc|1
+> do build
+  asks: Build
 > show status
-  Built x64.exe
+  Built other.exe
+> show build
+  other.exe|tcc|1
 > do x64
-> do buildnative
+> answer |tcc|0
+> do build
+  asks: Build
 > show status
-  Built x64.exe
+  Built other.exe
+> answer cancel
+> do build
+  asks: Build
+> show build
+  other.exe|tcc|0
 > show title
   x64.veb - VeryBasic
 > do runto

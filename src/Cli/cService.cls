@@ -561,7 +561,9 @@ Private Sub pvKeepFile(sFile As String)
     dblTimer = Timer
     Set m_oCompiler = New cCompiler
     pvAddTexts m_oCompiler
+    pvStartProgress
     m_oCompiler.CompileFile sFile, Debugging:=True, KeepState:=True
+    EndProgress
     m_sCompiled = sFile
     m_lDuration = Abs(Timer - dblTimer) * 1000
 End Sub
@@ -1070,7 +1072,9 @@ Private Sub pvStartProgram()
     For lIdx = 1 To m_lTexts
         m_oSession.frAddText m_aTexts(lIdx).File, m_aTexts(lIdx).Text
     Next
+    pvStartProgress
     m_oSession.StartSession m_sFile, sText, Inline:=(m_aFields(3) = "inline"), Windowed:=m_bWindowed
+    EndProgress
     If m_oSession.State = ucsSesStopped And Not oOld Is Nothing Then
         m_oSession.frCopySettings oOld
         For lIdx = m_oSession.frGetBreakCount() To 1 Step -1
@@ -1477,6 +1481,13 @@ Private Sub pvSendError(sText As String)
     m_cAnswer.Add "error"
     m_cAnswer.Add sText
     pvSendLine
+End Sub
+
+'--- only for the IDE, which has a window
+Private Sub pvStartProgress()
+    If m_hWnd <> 0 Then
+        StartProgress m_hWnd
+    End If
 End Sub
 
 Private Sub pvSendEvent(sEvent As String, Optional Text As String)

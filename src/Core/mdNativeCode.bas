@@ -62,12 +62,21 @@ Private Const LNG_WINDOW_ARGUMENTS      As Long = 4
 Private Const LNG_POOL_SIZE             As Long = 1024
 Private Const LNG_MAX_CHECKED           As Long = 40
 Private Const LNG_MAX_INLINE            As Long = 4096
+'--- lines for a PDB file
+Private Const STR_LINE                  As String = "#line "
+Private Const LNG_MAX_JOINED            As Long = 4000
 
 '--- program
 Private m_aInfo()                   As UcsNativeInfo
 Private m_aOffsets()                As Long
 Private m_lSlotSize                 As Long
 Private m_lObjectHeader             As Long
+Private m_bHasLines                 As Boolean
+'--- procedures of the runtime
+Private m_aRuntime()                As Long
+Private m_aOwnNames()               As String
+Private m_aOwnNumbers()             As Long
+Private m_lOwn                      As Long
 '--- names and tables of a program without a VM
 Private m_aNames()                  As String
 Private m_lOtherNames               As Long
@@ -164,11 +173,12 @@ End Type
 '=========================================================================
 
 '--- the C code for a program that is ready to be built, line by line. The result is the number of its functions
-Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, uLayout As UcsNativeLayout, Optional ByVal Unchecked As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean, Optional ByVal PoolSize As Long, Optional ByVal FindLeaks As Boolean) As Long
+Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, uLayout As UcsNativeLayout, Optional ByVal Unchecked As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean, Optional ByVal PoolSize As Long, Optional ByVal FindLeaks As Boolean, Optional ByVal HasLines As Boolean) As Long
     Dim sText           As String
     Dim lIdx            As Long
     Dim lSize           As Long
 
+    m_bHasLines = HasLines
     m_lPoolSize = IIf(PoolSize > 0, PoolSize, LNG_POOL_SIZE)
     m_lSlotSize = GetSlotSize()
     '--- LNG_OBJECT_HEADER of the target
@@ -255,6 +265,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
             pvStartUnit uLayout, cLines
             pvGenerateProcedure uProgram, lIdx, cLines
             GenerateNativeCode = GenerateNativeCode + 1
+            ReportProgress "Making C code", Share:=lIdx / uProgram.ProcedureCount
         End If
     Next
     uLayout.UnitsEnd = cLines.Count
@@ -461,6 +472,7 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     Dim lIdx            As Long
     Dim lStatement      As Long
     Dim bFailures       As Boolean
+    Dim cText           As Collection
 
     m_lProcedure = lProcedure
     m_lStart = m_aInfo(lProcedure).CodeStart
@@ -502,7 +514,11 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
                 If .Statements(lStatement).Position = lPos Then
                     m_lStatement = lPos
                     If m_bReachable Then
-                        m_cBody.Add "    /* line " & .Statements(lStatement).Line & " */"
+                        If m_bHasLines Then
+                            pvAddLineMark uProgram.Procedures(lProcedure), .Statements(lStatement).Line, m_cBody
+                        Else
+                            m_cBody.Add "    /* line " & .Statements(lStatement).Line & " */"
+                        End If
                     End If
                     lStatement = lStatement + 1
                 End If
@@ -540,14 +556,66 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     End If
     pvAddPlan uProgram, lProcedure, cLines
     cLines.Add "/* " & pvGetPlainText(uProgram.Procedures(lProcedure).Name) & " */"
-    cLines.Add pvGetPrototype(uProgram, lProcedure)
-    cLines.Add "{"
-    pvGenerateStart uProgram, lProcedure, cLines
-    If m_cBody.Count > 0 Then
-        cLines.Add ConcatCollection(m_cBody, vbCrLf)
+    Set cText = cLines
+    If m_bHasLines Then
+        Set cText = New Collection
+        pvAddLineMark uProgram.Procedures(lProcedure), uProgram.Procedures(lProcedure).StartLine, cText
     End If
-    pvGenerateEnd uProgram, lProcedure, cLines
-    cLines.Add "}"
+    cText.Add pvGetPrototype(uProgram, lProcedure)
+    cText.Add "{"
+    pvGenerateStart uProgram, lProcedure, cText
+    If m_cBody.Count > 0 Then
+        cText.Add ConcatCollection(m_cBody, vbCrLf)
+    End If
+    If m_bHasLines Then
+        pvAddLineMark uProgram.Procedures(lProcedure), uProgram.Procedures(lProcedure).EndLine, cText
+    End If
+    pvGenerateEnd uProgram, lProcedure, cText
+    cText.Add "}"
+    If m_bHasLines Then
+        pvJoinLines cText, cLines
+    End If
+End Sub
+
+'--- what follows is from this line of the .veb file. The files of the standard library are not on the disk
+Private Sub pvAddLineMark(uProcedure As UcsProcedure, ByVal lLine As Long, cText As Collection)
+    If lLine > 0 And Not uProcedure.IsLibrary Then
+        cText.Add STR_LINE & lLine & " """ & Replace(STR_LINE_FILE, "%1", uProcedure.File) & """"
+    End If
+End Sub
+
+'--- compilers count the lines after a mark, so all C code of a statement has to be on one line, or on more with the same mark
+Private Sub pvJoinLines(cText As Collection, cLines As Collection)
+    Dim cJoined         As Collection
+    Dim sMark           As String
+    Dim lSize           As Long
+    Dim vElem           As Variant
+
+    Set cJoined = New Collection
+    For Each vElem In Split(ConcatCollection(cText, vbCrLf), vbCrLf)
+        If Left$(vElem, Len(STR_LINE)) = STR_LINE Or lSize > LNG_MAX_JOINED Then
+            pvAddJoined cJoined, sMark, cLines
+            lSize = 0
+        End If
+        If Left$(vElem, Len(STR_LINE)) = STR_LINE Then
+            sMark = vElem
+        Else
+            cJoined.Add vElem
+            lSize = lSize + Len(vElem)
+        End If
+    Next
+    pvAddJoined cJoined, sMark, cLines
+    cLines.Add STR_LINE & "1 """ & Replace(STR_LINE_FILE, "%1", 0) & """"
+End Sub
+
+Private Sub pvAddJoined(cJoined As Collection, sMark As String, cLines As Collection)
+    If cJoined.Count > 0 Then
+        If LenB(sMark) <> 0 Then
+            cLines.Add sMark
+        End If
+        cLines.Add ConcatCollection(cJoined, " ")
+        Set cJoined = New Collection
+    End If
 End Sub
 
 '--- UDTs and texts with a fixed length are in the structure of the procedure, after its slots
@@ -3521,9 +3589,27 @@ End Sub
 Public Function FindRuntimeProcedure(uProgram As UcsProgram, ByVal eBuiltin As UcsBuiltinEnum) As Long
     Dim sName           As String
 
+    FindRuntimeProcedure = m_aRuntime(eBuiltin)
+    If FindRuntimeProcedure >= 0 Then
+        Exit Function
+    End If
     sName = Replace(Replace(Replace(GetBuiltinName(eBuiltin), ".", vbNullString), ":", vbNullString), "_", vbNullString)
-    FindRuntimeProcedure = pvFindOwnProcedure(uProgram, IIf(eBuiltin = ucsBltInStr, "FindText", "Own" & sName))
+    m_aRuntime(eBuiltin) = pvSearchOwnProcedure(uProgram, IIf(eBuiltin = ucsBltInStr, "FindText", "Own" & sName))
+    FindRuntimeProcedure = m_aRuntime(eBuiltin)
 End Function
+
+'--- the numbers that were found are for this program. A large one asks for each of them many thousand times
+Public Sub StartRuntimeSearch()
+    Dim lIdx            As Long
+
+    ReDim m_aRuntime(0 To GetBuiltinCount()) As Long
+    For lIdx = 0 To UBound(m_aRuntime)
+        m_aRuntime(lIdx) = -1
+    Next
+    m_lOwn = 0
+    ReDim m_aOwnNames(0 To 15) As String
+    ReDim m_aOwnNumbers(0 To 15) As Long
+End Sub
 
 '--- the procedures that the code of an instruction can call
 Public Function FindInstructionProcedures(uProgram As UcsProgram, ByVal eOpcode As UcsOpcodeEnum) As Collection
@@ -3562,14 +3648,33 @@ Public Sub ShareNativeClasses(uPackage As UcsPackage)
     m_aLibraryTexts(3) = uPackage.ThreadingModel
 End Sub
 
-'--- when there is a library they are in it, and the program can have others with the same names
 Private Function pvFindOwnProcedure(uProgram As UcsProgram, sName As String) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 0 To m_lOwn - 1
+        If m_aOwnNames(lIdx) = sName Then
+            pvFindOwnProcedure = m_aOwnNumbers(lIdx)
+            Exit Function
+        End If
+    Next
+    pvFindOwnProcedure = pvSearchOwnProcedure(uProgram, sName)
+    If m_lOwn > UBound(m_aOwnNames) Then
+        ReDim Preserve m_aOwnNames(0 To 2 * m_lOwn) As String
+        ReDim Preserve m_aOwnNumbers(0 To 2 * m_lOwn) As Long
+    End If
+    m_aOwnNames(m_lOwn) = sName
+    m_aOwnNumbers(m_lOwn) = pvFindOwnProcedure
+    m_lOwn = m_lOwn + 1
+End Function
+
+'--- when there is a library they are in it, and the program can have others with the same names
+Private Function pvSearchOwnProcedure(uProgram As UcsProgram, sName As String) As Long
     Dim lIdx            As Long
 
     For lIdx = 1 To uProgram.ProcedureCount
         If StrComp(uProgram.Procedures(lIdx).Name, sName, vbTextCompare) = 0 Then
             If uProgram.Procedures(lIdx).IsLibrary Then
-                pvFindOwnProcedure = lIdx
+                pvSearchOwnProcedure = lIdx
                 Exit For
             End If
         End If

@@ -33,6 +33,8 @@ Private Declare Function BuiltInCompile Lib "veb-tcc-x86" Alias "_veb_tcc_compil
 Private Declare Function BuiltInCompile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function BuiltInCompileFile Lib "veb-tcc-x86" Alias "_veb_tcc_compile_file@16" (ByVal lpFile As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function BuiltInCompileFile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile_file@16" (ByVal lpFile As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
+Private Declare Sub BuiltInSetLines Lib "veb-tcc-x86" Alias "_veb_tcc_set_lines@4" (ByVal lHasLines As Long)
+Private Declare Sub BuiltInSetLines64 Lib "veb-tcc-x64" Alias "_veb_tcc_set_lines@4" (ByVal lHasLines As Long)
 Private Declare Function CloseHandle Lib "kernel32" (ByVal hObject As LongPtr) As Long
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, lpSecurityAttributes As SECURITY_ATTRIBUTES, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function CreateProcess Lib "kernel32" Alias "CreateProcessW" (ByVal lpApplicationName As LongPtr, ByVal lpCommandLine As LongPtr, ByVal lpProcessAttributes As LongPtr, ByVal lpThreadAttributes As LongPtr, ByVal bInheritHandles As Long, ByVal dwCreationFlags As Long, ByVal lpEnvironment As LongPtr, ByVal lpCurrentDirectory As LongPtr, lpStartupInfo As STARTUPINFO, lpProcessInformation As PROCESS_INFORMATION) As Long
@@ -107,6 +109,7 @@ Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler 
 Private Const STR_ERR_NO_OPTIMIZER      As String = "cannot find Clang or Visual Studio. Use --cc with the path of a C compiler"
 Private Const STR_ERR_ARGUMENTS         As String = "the C compiler that comes with veb has no options. Use --optimize, or --cc with another one"
 Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
+Private Const STR_ERR_NO_LINES          As String = "a PDB file needs TCC, Clang or Visual Studio"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
 Private Const STR_ERR_FAILED            As String = "%1 has failed:"
 Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
@@ -115,8 +118,12 @@ Private Const STR_RUNTIME_FOLDER        As String = "Runtime\"
 Private Const STR_BUILT_IN              As String = "tcc"
 Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
 Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
+Private Const STR_OWN_PROGRAM           As String = "\veb.exe"
+Public Const STR_BUILT_IN_COMMAND       As String = "tcc"
 Private Const LNG_MAX_CODE              As Long = &H2000000
+Private Const LNG_TEXT_SIZE             As Long = 8192
 '--- messages of a compiler
+Private Const STR_PROGRESS              As String = "Compiling C code"
 Private Const STR_LOG_EXTENSION         As String = ".log"
 '--- the ones of --optimize, the first that is installed
 Public Const STR_OPTIMIZERS             As String = "clang|vs"
@@ -177,6 +184,33 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, sArguments As
     End If
 End Function
 
+'--- the one that comes with veb runs in another veb.exe for this, which cannot be started when the program is not veb.exe
+Public Function CanCompileFiles(sCompiler As String) As Boolean
+    CanCompileFiles = Not IsBuiltInCompiler(sCompiler)
+    If Not CanCompileFiles Then
+        CanCompileFiles = (LCase$(Right$(pvGetProgramPath(), Len(STR_OWN_PROGRAM))) = STR_OWN_PROGRAM)
+    End If
+End Function
+
+'--- what veb.exe does when another one has started it for a file
+Public Function CompileWithBuiltIn(sFile As String, sObject As String, ByVal IsX64 As Boolean, ByVal HasLines As Boolean, sText As String) As Boolean
+    Dim baText(0 To LNG_TEXT_SIZE - 1) As Byte
+    Dim lResult         As Long
+
+    If Not pvLoadBuiltIn(IsX64, HasLines, sText) Then
+        Exit Function
+    End If
+    If IsX64 Then
+        lResult = BuiltInCompileFile64(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+    Else
+        lResult = BuiltInCompileFile(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
+    End If
+    CompileWithBuiltIn = (lResult = 0)
+    If Not CompileWithBuiltIn Then
+        sText = STR_ERR_CODE & vbCrLf & DecodeText(0, baText, 0, InStrB(baText, ChrB$(0)) - 1)
+    End If
+End Function
+
 '--- Files has the names of temporary files, which are deleted. Objects gets the ones of the object files in the same order.
 '--- Functions of a part have their own sections, so that the linker can leave out the ones without use
 Public Function CompileFiles(cFiles As Collection, sCompiler As String, sArguments As String, ByVal bX64 As Boolean, cObjects As Collection, sText As String) As Boolean
@@ -194,10 +228,27 @@ Public Function CompileFiles(cFiles As Collection, sCompiler As String, sArgumen
         pvFillCompilers aCompilers
     End If
     Set cObjects = New Collection
-    lCompiler = pvChooseCompiler(aCompilers, sCompiler, sExe, sText)
+    If IsBuiltInCompiler(sCompiler) Then
+        lCompiler = UBound(aCompilers)
+        aCompilers(lCompiler).Arguments = STR_BUILT_IN_COMMAND & IIf(bX64, " --x64", vbNullString) & IIf(HasPdb(), " --pdb", vbNullString) & " ""%1"" ""%2"""
+        sExe = pvGetProgramPath()
+        If LenB(sArguments) <> 0 Then
+            sText = STR_ERR_ARGUMENTS
+            lCompiler = 0
+        End If
+    Else
+        lCompiler = pvChooseCompiler(aCompilers, sCompiler, sExe, sText)
+    End If
+    If lCompiler <> 0 And HasPdb() And Not IsBuiltInCompiler(sCompiler) Then
+        sOptions = pvGetLineOptions(aCompilers(lCompiler).Name, bX64)
+        If LenB(sOptions) = 0 Then
+            sText = STR_ERR_NO_LINES
+            lCompiler = 0
+        End If
+    End If
     If lCompiler <> 0 Then
         If cFiles.Count > 1 And (aCompilers(lCompiler).Name = "gcc" Or aCompilers(lCompiler).Name = "clang") Then
-            sOptions = " -ffunction-sections"
+            sOptions = sOptions & " -ffunction-sections"
         End If
         If LenB(sArguments) <> 0 Then
             sOptions = sOptions & " " & sArguments
@@ -221,16 +272,25 @@ Public Function CompileFiles(cFiles As Collection, sCompiler As String, sArgumen
     Next
 End Function
 
+'--- for the lines of the source. Debuggers need the frames of 32-bit code to find the callers. Empty when it cannot do it
+Private Function pvGetLineOptions(sName As String, ByVal bX64 As Boolean) As String
+    Select Case sName
+    Case "vs"
+        pvGetLineOptions = " /Z7" & IIf(bX64, vbNullString, " /Oy-")
+    Case "clang"
+        pvGetLineOptions = " -gcodeview -gline-tables-only" & IIf(bX64, vbNullString, " -fno-omit-frame-pointer")
+    Case STR_BUILT_IN
+        pvGetLineOptions = " -g1"
+    End Select
+End Function
+
 '--- a file that comes with veb is beside veb.exe, or where it is when veb runs in another way. Empty when it is missing
 '--- the stubs and the C compiler are in a folder beside veb.exe
 Public Function FindRuntimeFile(sName As String) As String
-    Const LNG_PATH_SIZE As Long = 1000
     Dim sFolder         As String
     Dim vElem           As Variant
 
-    '--- App.Path of VB6 has only the characters of the code page
-    sFolder = String$(LNG_PATH_SIZE, 0)
-    sFolder = Left$(sFolder, GetModuleFileName(0, StrPtr(sFolder), Len(sFolder)))
+    sFolder = pvGetProgramPath()
     sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
     For Each vElem In Array(sFolder, App.Path & "\", App.Path & "\..\", App.Path & "\..\..\bin\")
         If pvIsFile(vElem & STR_RUNTIME_FOLDER & sName) Then
@@ -238,6 +298,14 @@ Public Function FindRuntimeFile(sName As String) As String
             Exit Function
         End If
     Next
+End Function
+
+'--- App.Path of VB6 has only the characters of the code page
+Private Function pvGetProgramPath() As String
+    Const LNG_PATH_SIZE As Long = 1000
+
+    pvGetProgramPath = String$(LNG_PATH_SIZE, 0)
+    pvGetProgramPath = Left$(pvGetProgramPath, GetModuleFileName(0, StrPtr(pvGetProgramPath), Len(pvGetProgramPath)))
 End Function
 
 '--- without a window, its messages go to a file. True if it has written Result
@@ -266,6 +334,11 @@ Private Function pvRunTools(sExe As String, cCommands As Collection, cResults As
     lNext = 1
     pvRunTools = True
     Do While pvRunTools And (lTools > 0 Or lNext <= cCommands.Count)
+        If cCommands.Count > 1 Then
+            ReportProgress STR_PROGRESS, Share:=(lNext - 1 - lTools) / cCommands.Count
+        Else
+            ReportProgress STR_PROGRESS
+        End If
         If lTools < lMax And lNext <= cCommands.Count Then
             pvRunTools = pvStartTool(aTools(lTools), sExe, CStr(cCommands.Item(lNext)), CStr(cResults.Item(lNext)), sText)
             If pvRunTools Then
@@ -378,15 +451,11 @@ Private Function pvEndTool(uTool As UcsToolType, sText As String) As Boolean
     End If
     DeleteTemporaryFile sLog
 End Function
-'--- in this process, only the object file is written on the disk, and the code of a large program
-Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
-    Dim sLibrary        As String
-    Dim sFile           As String
-    Dim lSize           As Long
-    Dim baText(0 To 8191) As Byte
-    Dim lResult         As Long
 
-    '--- once it is loaded from its path, the Declare finds it by its name
+'--- once the library is loaded from its path, the Declare finds it by its name
+Private Function pvLoadBuiltIn(ByVal bX64 As Boolean, ByVal bLines As Boolean, sText As String) As Boolean
+    Dim sLibrary        As String
+
     sLibrary = FindRuntimeFile(IIf(bX64, STR_BUILT_IN_LIBRARY64, STR_BUILT_IN_LIBRARY))
     If LenB(sLibrary) <> 0 Then
         If LoadLibrary(StrPtr(sLibrary)) = 0 Then
@@ -397,6 +466,27 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
         sText = Replace(STR_ERR_NO_LIBRARY, "%1", IIf(bX64, STR_BUILT_IN_LIBRARY64, STR_BUILT_IN_LIBRARY))
         Exit Function
     End If
+    If bX64 Then
+        Call BuiltInSetLines64(Abs(bLines))
+    Else
+        Call BuiltInSetLines(Abs(bLines))
+    End If
+    pvLoadBuiltIn = True
+End Function
+
+'--- in this process, only the object file is written on the disk, and the code of a large program
+Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
+    Dim sFile           As String
+    Dim lSize           As Long
+    Dim baText(0 To LNG_TEXT_SIZE - 1) As Byte
+    Dim lResult         As Long
+
+    ReportProgress STR_PROGRESS
+    If UBound(baCode) <= LNG_MAX_CODE Then
+        If Not pvLoadBuiltIn(bX64, HasPdb(), sText) Then
+            Exit Function
+        End If
+    End If
     sObject = GetTemporaryName(baCode, OwnName:=True) & ".obj"
     If UBound(baCode) > LNG_MAX_CODE Then
         '--- in memory there would be two copies of it
@@ -405,11 +495,7 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
             Exit Function
         End If
         Erase baCode
-        If bX64 Then
-            lResult = BuiltInCompileFile64(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
-        Else
-            lResult = BuiltInCompileFile(StrPtr(sFile), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
-        End If
+        pvRunBuiltIn = CompileWithBuiltIn(sFile, sObject, bX64, HasPdb(), sText)
         DeleteTemporaryFile sFile
     Else
         '--- C code ends with a zero
@@ -420,10 +506,12 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
         Else
             lResult = BuiltInCompile(VarPtr(baCode(0)), StrPtr(sObject), VarPtr(baText(0)), UBound(baText) + 1)
         End If
+        pvRunBuiltIn = (lResult = 0)
+        If Not pvRunBuiltIn Then
+            sText = STR_ERR_CODE & vbCrLf & DecodeText(0, baText, 0, InStrB(baText, ChrB$(0)) - 1)
+        End If
     End If
-    pvRunBuiltIn = (lResult = 0)
     If Not pvRunBuiltIn Then
-        sText = STR_ERR_CODE & vbCrLf & DecodeText(0, baText, 0, InStrB(baText, ChrB$(0)) - 1)
         DeleteTemporaryFile sObject
     End If
 End Function

@@ -111,6 +111,12 @@ Private Const IMAGE_REL_AMD64_REL32         As Long = 4
 Private Const IMAGE_REL_AMD64_REL32_5       As Long = 9
 Private Const IMAGE_REL_AMD64_SECTION       As Long = 10
 Private Const IMAGE_REL_AMD64_SECREL        As Long = 11
+'--- debug information
+Private Const IMAGE_DEBUG_TYPE_CODEVIEW     As Long = 2
+Private Const IMAGE_SIZEOF_DEBUG_DIRECTORY  As Long = 28
+Private Const DEBUG_S_LINES                 As Long = &HF2
+Private Const DEBUG_S_STRINGTABLE           As Long = &HF3
+Private Const DEBUG_S_FILECHKSMS            As Long = &HF4
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
@@ -132,6 +138,11 @@ Private Const LNG_PAGE_SIZE             As Long = &H1000
 Private Const LNG_FILE_ALIGN            As Long = &H200
 Private Const LNG_DEFAULT_ALIGN         As Long = 16
 Private Const LNG_EXCEPTION_SIZE        As Long = 12
+'--- lines of the source
+Private Const STR_CODEVIEW              As String = ".debug$S"
+Private Const LNG_LINE_SIZE             As Long = 12
+Private Const LNG_MAX_LINE              As Long = &HFFFFFF
+Private Const LNG_NO_LINE               As Long = &HF00000
 '--- addresses
 Private Const LNG_IMAGE_BASE            As Long = &H10000000
 Private Const LNG_PROGRAM_BASE          As Long = &H400000
@@ -206,6 +217,7 @@ Private m_lExportTable              As Long
 Private m_lExportSize               As Long
 Private m_lExceptions               As Long
 Private m_lExceptionsSize           As Long
+Private m_lDebug                    As Long
 '--- built file
 Private m_bProgram                  As Boolean
 Private m_bNative                   As Boolean
@@ -238,6 +250,8 @@ Private Enum UcsProgramHeaderEnum
     ucsPehExceptionsSize = 148
     ucsPehRelocations = 160
     ucsPehRelocationsSize = 164
+    ucsPehDebug = 168
+    ucsPehDebugSize = 172
     ucsPehBoundImports = 208
     ucsPehBoundImportsSize = 212
 End Enum
@@ -265,6 +279,13 @@ Private Enum UcsExportTableEnum
     ucsExtNames = 32
     ucsExtOrdinals = 36
     ucsExtSize = 40
+End Enum
+
+'--- the table is from mdElf
+Private Enum UcsLinesEnum
+    ucsLinNone
+    ucsLinCodeView
+    ucsLinTable
 End Enum
 
 Private Type UcsBufferType
@@ -295,6 +316,7 @@ Private Type UcsSectionType
     Selection           As Long
     IsDropped           As Boolean
     IsUsed              As Boolean
+    Lines               As UcsLinesEnum
     Address             As Long
 End Type
 
@@ -573,20 +595,227 @@ Public Function LinkNative(sLibrary As String, ByVal IsWindowed As Boolean, baIm
         m_lImageBase = IIf(g_bX64, LNG_LIBRARY_BASE64, LNG_LIBRARY_BASE)
         pvAddSymbol STR_LIBRARY_START, LNG_OBJECT_EXTRA, m_aSymbols(m_lNativeStart).Section, m_aSymbols(m_lNativeStart).Value, IMAGE_SYM_CLASS_EXTERNAL
     End If
+    ReportProgress "Linking", Share:=0.5
     pvPlaceSections
+    If HasPdb() Then
+        pvCollectFunctions
+        pvCollectLines
+    End If
     pvReleaseObjects
+    ReportProgress "Linking", Share:=0.65
     pvApplyFixups
     ReDim m_aFixups(1 To 1) As UcsFixupType
     m_lFixups = 0
+    ReportProgress "Linking", Share:=0.85
     pvWriteImage uImage
     If Not IsWindowed Then
         uImage.Data(LNG_DOS_SIZE + ucsPehSubsystem) = IMAGE_SUBSYSTEM_WINDOWS_CUI
+    End If
+    If HasPdb() Then
+        ReportProgress "Writing PDB file"
+        pvSavePdb uImage
     End If
     ReDim baImage(0 To uImage.Size - 1) As Byte
     Call CopyMemory(VarPtr(baImage(0)), VarPtr(uImage.Data(0)), uImage.Size)
     sText = m_sError
     LinkNative = (LenB(m_sError) = 0)
 End Function
+
+'--- all functions with a name, also the ones of the runtime. Compilers have names with a dot or a dollar for places in them
+Private Sub pvCollectFunctions()
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lSymbols
+        With m_aSymbols(lIdx)
+            If .Section > 0 And (.Class = IMAGE_SYM_CLASS_EXTERNAL Or .Class = IMAGE_SYM_CLASS_STATIC) And LenB(.Name) <> 0 Then
+                If m_aSections(.Section).IsUsed And m_aSections(.Section).Part = LNG_PART_CODE And InStr(.Name, ".") = 0 And InStr(.Name, "$") = 0 Then
+                    AddPdbFunction pvGetSymbolAddress(lIdx), pvGetPlainName(.Name)
+                End If
+            End If
+        End With
+    Next
+End Sub
+
+Private Sub pvCollectLines()
+    Dim lObject         As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim lTexts          As Long
+    Dim lFiles          As Long
+    Dim lIdx            As Long
+    Dim cFiles          As Collection
+
+    For lObject = 1 To m_lObjects
+        lFirst = m_aObjects(lObject).FirstSection + 1
+        lLast = m_lSections
+        If lObject < m_lObjects Then
+            lLast = m_aObjects(lObject + 1).FirstSection
+        End If
+        '--- the names of the files are only once in an object file
+        lTexts = 0
+        lFiles = 0
+        For lIdx = lFirst To lLast
+            If m_aSections(lIdx).Object = lObject And m_aSections(lIdx).Lines = ucsLinCodeView Then
+                If lTexts = 0 Then
+                    lTexts = pvFindCodeView(lIdx, DEBUG_S_STRINGTABLE)
+                End If
+                If lFiles = 0 Then
+                    lFiles = pvFindCodeView(lIdx, DEBUG_S_FILECHKSMS)
+                End If
+            End If
+        Next
+        Set cFiles = New Collection
+        For lIdx = lFirst To lLast
+            If m_aSections(lIdx).Object = lObject Then
+                If m_aSections(lIdx).Lines = ucsLinTable Then
+                    pvCollectTable lIdx
+                ElseIf m_aSections(lIdx).Lines = ucsLinCodeView And lTexts > 0 And lFiles > 0 Then
+                    pvCollectCodeView lIdx, lTexts, lFiles, cFiles
+                End If
+            End If
+        Next
+    Next
+End Sub
+
+'--- see mdElf.pvAddLines
+Private Sub pvCollectTable(ByVal lSection As Long)
+    Dim lObject         As Long
+    Dim lCode           As Long
+    Dim lPos            As Long
+
+    lObject = m_aSections(lSection).Object
+    lCode = m_aObjects(lObject).FirstSection + pvGetLong(m_aObjects(lObject).Buffer, m_aSections(lSection).Start)
+    If m_aSections(lCode).IsUsed Then
+        For lPos = m_aSections(lSection).Start + 4 To m_aSections(lSection).Start + m_aSections(lSection).Size - LNG_LINE_SIZE Step LNG_LINE_SIZE
+            AddPdbLine m_aSections(lCode).Address + pvGetLong(m_aObjects(lObject).Buffer, lPos), pvGetLong(m_aObjects(lObject).Buffer, lPos + 4), pvGetLong(m_aObjects(lObject).Buffer, lPos + 8)
+        Next
+    End If
+End Sub
+
+'--- the place of the first part of this kind, 0 if there is none. Each part has its kind and its size in front
+Private Function pvFindCodeView(ByVal lSection As Long, ByVal lKind As Long) As Long
+    Dim lPos            As Long
+    Dim lEnd            As Long
+
+    With m_aObjects(m_aSections(lSection).Object)
+        lPos = m_aSections(lSection).Start + 4
+        lEnd = m_aSections(lSection).Start + m_aSections(lSection).Size
+        Do While lPos + 8 <= lEnd
+            If pvGetLong(.Buffer, lPos) = lKind Then
+                pvFindCodeView = lPos + 8
+                Exit Do
+            End If
+            lPos = lPos + 8 + pvAlign(pvGetLong(.Buffer, lPos + 4), 4)
+        Loop
+    End With
+End Function
+
+'--- the lines of a function have a relocation for its address, then blocks for each file
+Private Sub pvCollectCodeView(ByVal lSection As Long, ByVal lTexts As Long, ByVal lFiles As Long, cFiles As Collection)
+    Dim lObject         As Long
+    Dim lPos            As Long
+    Dim lEnd            As Long
+    Dim lNext           As Long
+    Dim lReloc          As Long
+    Dim lSymbol         As Long
+
+    lObject = m_aSections(lSection).Object
+    With m_aObjects(lObject)
+        lPos = m_aSections(lSection).Start + 4
+        lEnd = m_aSections(lSection).Start + m_aSections(lSection).Size
+        Do While lPos + 8 <= lEnd
+            lNext = lPos + 8 + pvAlign(pvGetLong(.Buffer, lPos + 4), 4)
+            If pvGetLong(.Buffer, lPos) = DEBUG_S_LINES Then
+                lSymbol = pvFindRelocation(lSection, lPos + 8 - m_aSections(lSection).Start, lReloc)
+                If lSymbol > 0 Then
+                    If pvIsPlaced(lSymbol) Then
+                        pvCollectBlocks lObject, lPos + 20, lNext, pvGetSymbolAddress(lSymbol) + pvGetLong(.Buffer, lPos + 8), lTexts, lFiles, cFiles
+                    End If
+                End If
+            End If
+            lPos = lNext
+        Loop
+    End With
+End Sub
+
+'--- a block has the place of its file, the number of its lines and its size, then the offset and the number of each line
+Private Sub pvCollectBlocks(ByVal lObject As Long, ByVal lBlock As Long, ByVal lEnd As Long, ByVal lAddress As Long, ByVal lTexts As Long, ByVal lFiles As Long, cFiles As Collection)
+    Dim lFile           As Long
+    Dim lIdx            As Long
+    Dim lLine           As Long
+
+    With m_aObjects(lObject)
+        Do While lBlock + 12 <= lEnd
+            lFile = pvGetCodeViewFile(lObject, lTexts, lFiles + pvGetLong(.Buffer, lBlock), cFiles)
+            If lFile > 0 Then
+                For lIdx = 0 To pvGetLong(.Buffer, lBlock + 4) - 1
+                    lLine = pvGetLong(.Buffer, lBlock + 16 + lIdx * 8) And LNG_MAX_LINE
+                    If lLine < LNG_NO_LINE Then
+                        AddPdbLine lAddress + pvGetLong(.Buffer, lBlock + 12 + lIdx * 8), lFile, lLine
+                    End If
+                Next
+            End If
+            If pvGetLong(.Buffer, lBlock + 8) <= 0 Then
+                Exit Do
+            End If
+            lBlock = lBlock + pvGetLong(.Buffer, lBlock + 8)
+        Loop
+    End With
+End Sub
+
+Private Function pvIsPlaced(ByVal lSymbol As Long) As Boolean
+    If m_aSymbols(lSymbol).Section > 0 Then
+        pvIsPlaced = m_aSections(m_aSymbols(lSymbol).Section).IsUsed
+    End If
+End Function
+
+'--- the symbol of the relocation at this place. The search goes on from the last one, they are almost in order
+Private Function pvFindRelocation(ByVal lSection As Long, ByVal lOffset As Long, lReloc As Long) As Long
+    Dim lIdx            As Long
+    Dim lPos            As Long
+
+    With m_aSections(lSection)
+        For lIdx = 1 To .RelocCount
+            lPos = .RelocStart + lReloc * ucsCrcRelocSize
+            If pvGetLong(m_aObjects(.Object).Buffer, lPos) = lOffset Then
+                pvFindRelocation = m_aObjects(.Object).FirstSymbol + pvGetLong(m_aObjects(.Object).Buffer, lPos + ucsCrcRelocSymbol) + 1
+                Exit For
+            End If
+            lReloc = (lReloc + 1) Mod .RelocCount
+        Next
+    End With
+End Function
+
+'--- the number of the .veb file, 0 for the C code of the runtime. Place has the offset of its name
+Private Function pvGetCodeViewFile(ByVal lObject As Long, ByVal lTexts As Long, ByVal lPlace As Long, cFiles As Collection) As Long
+    Dim vElem           As Variant
+    Dim lName           As Long
+
+    For Each vElem In cFiles
+        If vElem(0) = lPlace Then
+            pvGetCodeViewFile = vElem(1)
+            Exit Function
+        End If
+    Next
+    lName = lTexts + pvGetLong(m_aObjects(lObject).Buffer, lPlace)
+    pvGetCodeViewFile = GetLineFile(pvGetText(m_aObjects(lObject).Buffer, lName, m_aObjects(lObject).Buffer.Size - lName))
+    cFiles.Add Array(lPlace, pvGetCodeViewFile)
+End Function
+
+'--- the headers of the sections are in the image that was just written
+Private Sub pvSavePdb(uImage As UcsBufferType)
+    Dim lCount          As Long
+    Dim lStart          As Long
+    Dim baHeaders()     As Byte
+
+    lCount = pvGetWord(uImage, LNG_DOS_SIZE + ucsPehSections)
+    lStart = LNG_DOS_SIZE + ucsPehOptional + pvGetWord(uImage, LNG_DOS_SIZE + ucsPehOptionalSize)
+    ReDim baHeaders(0 To lCount * ucsShdSize - 1) As Byte
+    Call CopyMemory(VarPtr(baHeaders(0)), VarPtr(uImage.Data(lStart)), lCount * ucsShdSize)
+    If Not SavePdb(baHeaders, lCount) Then
+        m_sError = "the PDB file cannot be written"
+    End If
+End Sub
 
 '--- the parts of the program have all that is needed from the files
 Private Sub pvReleaseObjects()
@@ -740,6 +969,10 @@ Private Sub pvReadSections(ByVal lObject As Long, ByVal lStart As Long, ByVal lC
         End With
         If Left$(sName, 6) = ".pdata" Then
             m_aSections(m_lSections).Part = LNG_PART_EXCEPTIONS
+        ElseIf sName = STR_CODEVIEW Then
+            m_aSections(m_lSections).Lines = ucsLinCodeView
+        ElseIf sName = STR_LINE_SECTION Then
+            m_aSections(m_lSections).Lines = ucsLinTable
         ElseIf Left$(sName, 4) = ".tls" Then
             m_sError = "thread-local variables are not supported"
         ElseIf Left$(sName, 5) = ".CRT$" Or Left$(sName, 6) = ".ctors" Then
@@ -1471,6 +1704,10 @@ Private Sub pvPlaceSections()
     If (Not m_bProgram And Not m_bNative) Or LenB(m_sLibrary) <> 0 Then
         pvAddExportTable m_aParts(LNG_PART_CONST).Buffer, m_aParts(LNG_PART_CONST).Address
     End If
+    m_lDebug = 0
+    If m_bNative And HasPdb() Then
+        pvAddDebugDirectory m_aParts(LNG_PART_CONST)
+    End If
     pvFinishPart LNG_PART_CONST
     m_aParts(LNG_PART_DATA).Address = pvAlign(m_aParts(LNG_PART_CONST).Address + m_aParts(LNG_PART_CONST).Size, LNG_PAGE_SIZE)
     pvPlacePart LNG_PART_DATA, Uninitialized:=False
@@ -1490,6 +1727,24 @@ Private Sub pvPlaceSections()
             m_aParts(LNG_PART_RELOC).Address = pvAlign(.Address + .Size, LNG_PAGE_SIZE)
         End With
     End If
+End Sub
+
+'--- tells debuggers which PDB file belongs to the program. The constants are in the file after the code
+Private Sub pvAddDebugDirectory(uPart As UcsPartType)
+    Dim uRecord         As UcsBufferType
+    Dim lFileStart      As Long
+
+    GetPdbRecord uRecord.Data
+    uRecord.Size = UBound(uRecord.Data) + 1
+    lFileStart = LNG_HEADER_SIZE + pvAlign(m_aParts(LNG_PART_CODE).Buffer.Size, LNG_FILE_ALIGN)
+    pvAlignBuffer uPart.Buffer, 4
+    m_lDebug = uPart.Address + uPart.Buffer.Size
+    pvAddZeros uPart.Buffer, 12
+    pvAddLong uPart.Buffer, IMAGE_DEBUG_TYPE_CODEVIEW
+    pvAddLong uPart.Buffer, uRecord.Size
+    pvAddLong uPart.Buffer, uPart.Address + uPart.Buffer.Size + 8
+    pvAddLong uPart.Buffer, lFileStart + uPart.Buffer.Size + 4
+    pvAddData uPart.Buffer, uRecord, 0, uRecord.Size
 End Sub
 
 Private Sub pvPlacePart(ByVal lPart As Long, ByVal Uninitialized As Boolean)
@@ -1906,6 +2161,10 @@ Private Sub pvWriteImage(uImage As UcsBufferType)
     pvSetLong uImage, lStart + ucsPehRelocationsSize, m_aParts(LNG_PART_RELOC).Size
     pvSetLong uImage, lStart + ucsPehExceptions, m_lExceptions
     pvSetLong uImage, lStart + ucsPehExceptionsSize, m_lExceptionsSize
+    If m_lDebug <> 0 Then
+        pvSetLong uImage, lStart + ucsPehDebug, m_lDebug
+        pvSetLong uImage, lStart + ucsPehDebugSize, IMAGE_SIZEOF_DEBUG_DIRECTORY
+    End If
     '--- sections
     lStart = LNG_HEADER_SIZE
     For lIdx = 0 To UBound(m_aParts)

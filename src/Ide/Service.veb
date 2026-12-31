@@ -101,6 +101,7 @@ Private Const LNG_MAX_PATH              As Long = 1024
 Private Const LNG_PIPE_SIZE             As Long = &H100000
 Private Const LNG_BUFFER                As Long = 65536
 Private Const LNG_LINE_FEED             As Long = 10
+Private Const STR_PROGRESS              As String = "0" & vbTab & "progress" & vbTab
 '--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 20000
 Private Const LNG_QUIT_TIMEOUT          As Long = 1000
@@ -229,6 +230,7 @@ Public Class Service
         Dim baOutput()      As Byte
         Dim lSize           As Long
         Dim lRead           As Long
+        Dim lStart          As Long
         Dim lExitCode       As Long
 
         uSecurity.nLength = LenB(uSecurity)
@@ -253,6 +255,7 @@ Public Class Service
                 End If
                 lSize = lSize + lRead
                 ReDim Preserve baOutput(0 To lSize + LNG_BUFFER) As Byte
+                pvTakeProgress baOutput, lSize, lStart
             Loop
             Call WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT)
             Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
@@ -261,9 +264,38 @@ Public Class Service
             RunTool = (lExitCode = 0)
         End If
         Call CloseHandle(hRead)
-        sOutput = String$(MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, 0, 0), 0)
-        Call MultiByteToWideChar(CP_UTF8, 0, VarPtr(baOutput(0)), lSize, StrPtr(sOutput), Len(sOutput))
+        sOutput = pvDecode(baOutput, 0, lSize)
     End Function
+
+    Private Function pvDecode(baText() As Byte, ByVal lStart As Long, ByVal lSize As Long) As String
+        If lSize > 0 Then
+            pvDecode = String$(MultiByteToWideChar(CP_UTF8, 0, VarPtr(baText(lStart)), lSize, 0, 0), 0)
+            Call MultiByteToWideChar(CP_UTF8, 0, VarPtr(baText(lStart)), lSize, StrPtr(pvDecode), Len(pvDecode))
+        End If
+    End Function
+
+    '--- the lines about progress are not a part of the output. Start is the first line that was not looked at
+    Private Sub pvTakeProgress(baOutput() As Byte, lSize As Long, lStart As Long)
+        Dim lEnd            As Long
+        Dim sLine           As String
+
+        Do
+            lEnd = InStrB(lStart + 1, baOutput, ChrB$(LNG_LINE_FEED))
+            If lEnd = 0 Or lEnd > lSize Then
+                Exit Do
+            End If
+            sLine = Replace(pvDecode(baOutput, lStart, lEnd - lStart - 1), vbCr, vbNullString)
+            If Left$(sLine, Len(STR_PROGRESS)) = STR_PROGRESS Then
+                lSize = lSize - (lEnd - lStart)
+                If lSize > lStart Then
+                    Call CopyMemory(VarPtr(baOutput(lStart)), VarPtr(baOutput(lEnd)), lSize - lStart)
+                End If
+                pvHandleLine sLine
+            Else
+                lStart = lEnd
+            End If
+        Loop
+    End Sub
 
     '--- until there is something to read or the process has ended
     Private Sub pvWaitOutput(ByVal hRead As LongPtr, ByVal hProcess As LongPtr)
@@ -376,8 +408,13 @@ Public Class Service
                         Call PostMessage(m_hWnd, WM_APP, 0, 0)
                     End If
                     Exit Function
+                ElseIf Left$(sLine, Len(STR_PROGRESS)) = STR_PROGRESS Then
+                    '--- the work goes on, and the user sees it
+                    sngStart = Timer
+                    pvHandleLine sLine
+                Else
+                    m_cWaiting.Add sLine
                 End If
-                m_cWaiting.Add sLine
             Loop
             If m_hProcess = 0 Then
                 Exit Do

@@ -10,6 +10,8 @@ Partial Class fMain
     Private WithEvents mnuTop()         As Menu
     Private WithEvents mnuItem()        As Menu
     Private WithEvents picTools         As PictureBox
+    Private WithEvents labProgress      As Label
+    Private WithEvents prgMain          As ProgressBar
     Private WithEvents imlTabs          As ImageList
     Private WithEvents tabFiles         As TabStrip
     Private WithEvents tabValues        As TabStrip
@@ -22,6 +24,7 @@ Partial Class fMain
     Private WithEvents tmrTip           As Timer
     Private WithEvents tmrParameters    As Timer
     Private WithEvents tmrImmediate     As Timer
+    Private WithEvents tmrProgress      As Timer
     Private WithEvents picNotice        As PictureBox
     Private WithEvents labNotice        As Label
     Private WithEvents cmdNotice()      As CommandButton
@@ -63,6 +66,13 @@ Partial Class fMain
         picTools.ScaleMode = vbPixels
         picTools.AutoRedraw = True
         picTools.TabStop = False
+        Set labProgress = AddControl(New Label, "labProgress", picTools)
+        labProgress.Font = Font
+        labProgress.Alignment = vbRightJustify
+        labProgress.UseMnemonic = False
+        labProgress.Visible = False
+        Set prgMain = AddControl(New ProgressBar, "prgMain", picTools)
+        prgMain.Visible = False
         Set imlTabs = AddControl(New ImageList, "imlTabs")
         FillImages imlTabs, Array("program", "form", "text", "image", "library", "new", "locals", "globals", "watches", "calls", "immediate", "error", "found")
         Set tabFiles = AddControl(New TabStrip, "tabFiles")
@@ -110,6 +120,9 @@ Partial Class fMain
         Set tmrImmediate = AddControl(New Timer, "tmrImmediate")
         tmrImmediate.Enabled = False
         tmrImmediate.Interval = 200
+        Set tmrProgress = AddControl(New Timer, "tmrProgress")
+        tmrProgress.Enabled = False
+        tmrProgress.Interval = 100
         For lIdx = 1 To 3
             Set picSplit(lIdx) = AddControl(New PictureBox, "picSplit", Index:=lIdx)
             picSplit(lIdx).BorderStyle = vbBSNone

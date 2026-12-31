@@ -15,6 +15,7 @@ Import "ListGrid.veb"
 Import "Llvm.veb"
 Import "Screens.veb"
 Import "Service.veb"
+Import "fBuild.veb"
 Import "fDownload.veb"
 Import "fMainDebug.veb"
 Import "fMainNames.veb"
@@ -56,8 +57,8 @@ Partial Class fMain
     '=========================================================================
 
     '--- building
-    Private Const STR_OPTIMIZE          As String = "--optimize "
-    Private Const STR_NO_OPTIMIZER      As String = "cannot find Clang"
+    Private Const STR_NO_COMPILER       As String = "cannot find the C compiler"
+    Private Const STR_LIBRARY_TYPE      As String = "Attribute App.Type = ""DLL"""
     Private Const LNG_MEGABYTE          As Long = 1048576
     '--- search
     Private m_bFindAll                  As Boolean
@@ -78,11 +79,7 @@ Partial Class fMain
                 pvFindNext bBack:=(sName = "findprevious")
             End If
         Case "build"
-            pvBuild vbNullString
-        Case "buildnative"
-            pvBuild "--native "
-        Case "buildoptimized"
-            pvBuild STR_OPTIMIZE
+            pvBuild
         Case "installllvm"
             pvInstallLlvm
         Case "tests"
@@ -282,21 +279,35 @@ Partial Class fMain
         pvRunTool = m_oService.RunTool(sArguments, sOutput, HandleEvents:=True)
         Enabled = True
         Screen.MousePointer = vbDefault
+        pvShowProgress vbNullString, 0
     End Function
 
-    Private Sub pvBuild(sOptions As String)
+    '--- the choices are kept for the next time, the file only for the same program
+    Private Sub pvBuild()
+        Dim uBuild          As UcsBuild
+        Dim sCommand        As String
         Dim sOutput         As String
         Dim bBuilt          As Boolean
 
         If Not pvSaveAll() Then
             Exit Sub
         End If
+        uBuild = m_uBuild
+        If m_sBuiltMain <> m_sMain Or LenB(uBuild.File) = 0 Then
+            uBuild.File = pvGetBuiltFile()
+        End If
+        If Not AskBuild(Me, uBuild) Then
+            Exit Sub
+        End If
+        m_uBuild = uBuild
+        m_sBuiltMain = m_sMain
+        sCommand = "build --progress " & GetBuildOptions(uBuild) & IIf(m_bX64, "--x64 ", vbNullString) & "-o """ & uBuild.File & """ """ & m_sMain & """"
         pvShowStatus "Building"
-        bBuilt = pvRunTool("build " & sOptions & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput)
-        If Not bBuilt And sOptions = STR_OPTIMIZE And InStr(sOutput, STR_NO_OPTIMIZER) > 0 And CanInstallLlvm() Then
+        bBuilt = pvRunTool(sCommand, sOutput)
+        If Not bBuilt And uBuild.Kind = ucsBldLlvm And InStr(sOutput, STR_NO_COMPILER) > 0 And CanInstallLlvm() Then
             If pvInstallLlvm() Then
                 pvShowStatus "Building"
-                bBuilt = pvRunTool("build " & sOptions & IIf(m_bX64, "--x64 ", vbNullString) & """" & m_sMain & """", sOutput)
+                bBuilt = pvRunTool(sCommand, sOutput)
             End If
         End If
         If bBuilt Then
@@ -307,6 +318,23 @@ Partial Class fMain
             pvShowOutput sOutput
         End If
     End Sub
+
+    '--- beside the program, with its name
+    Private Function pvGetBuiltFile() As String
+        Dim vElem           As Variant
+
+        pvGetBuiltFile = m_sMain
+        If InStrRev(m_sMain, ".") > InStrRev(m_sMain, "\") Then
+            pvGetBuiltFile = Left$(m_sMain, InStrRev(m_sMain, ".") - 1)
+        End If
+        For Each vElem In pvReadLines(m_sMain)
+            If StrComp(Trim$(vElem), STR_LIBRARY_TYPE, vbTextCompare) = 0 Then
+                pvGetBuiltFile = pvGetBuiltFile & ".dll"
+                Exit Function
+            End If
+        Next
+        pvGetBuiltFile = pvGetBuiltFile & ".exe"
+    End Function
 
     '--- a file that is here from the last time is not downloaded again
     Private Function pvInstallLlvm() As Boolean

@@ -74,7 +74,9 @@
       Debug.Assert AddTotal(1) = 3
   1 passed, 1 failed
   
+> answer |bytecode|0
 > do build
+  asks: Build
 > show status
   Built find.exe
 > answer Courier New|12|1|1

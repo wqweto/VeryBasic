@@ -1,0 +1,98 @@
+'--- finds its own procedures and lines in its PDB file, as a debugger does
+Import "pdb-other.veb"
+
+Private Const SYMOPT_UNDNAME        As Long = 2
+Private Const SYMOPT_LOAD_LINES     As Long = 16
+Private Const LNG_NAME_SIZE         As Long = 200
+
+Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
+Private Declare Function SymFromName Lib "dbghelp" Alias "SymFromNameW" (ByVal hProcess As LongPtr, ByVal Name As String, Symbol As SYMBOL_INFO) As Long
+Private Declare Function SymGetLineFromAddr Lib "dbghelp" Alias "SymGetLineFromAddrW64" (ByVal hProcess As LongPtr, ByVal qwAddr As Currency, pdwDisplacement As Long, Line As IMAGEHLP_LINE) As Long
+Private Declare Function SymGetLineNext Lib "dbghelp" Alias "SymGetLineNextW64" (ByVal hProcess As LongPtr, Line As IMAGEHLP_LINE) As Long
+Private Declare Function SymInitialize Lib "dbghelp" Alias "SymInitializeW" (ByVal hProcess As LongPtr, ByVal UserSearchPath As LongPtr, ByVal fInvadeProcess As Long) As Long
+Private Declare Function SymSetOptions Lib "dbghelp" (ByVal SymOptions As Long) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+
+Private Type SYMBOL_INFO
+    SizeOfStruct        As Long
+    TypeIndex           As Long
+    Reserved(0 To 1)    As Currency
+    Index               As Long
+    Size                As Long
+    ModBase             As Currency
+    Flags               As Long
+    Padding             As Long
+    Value               As Currency
+    Address             As Currency
+    Register            As Long
+    Scope               As Long
+    Tag                 As Long
+    NameLen             As Long
+    MaxNameLen          As Long
+    Name(0 To 201)      As Integer
+End Type
+
+Private Type IMAGEHLP_LINE
+    SizeOfStruct        As Long
+    Key                 As LongPtr
+    LineNumber          As Long
+    FileName            As LongPtr
+    Address             As Currency
+End Type
+
+Sub Main()
+    Call SymSetOptions(SYMOPT_UNDNAME Or SYMOPT_LOAD_LINES)
+    If SymInitialize(GetCurrentProcess(), 0, 1) = 0 Then
+        Console.WriteLine "no symbols, error " & Err.LastDllError
+        Exit Sub
+    End If
+    Console.WriteLine AddNumbers(2, 3) + AddNumbers(1, -1) + CountLetters("abc", 2)
+    '--- the last line of a function can also be one that the compiler has put into it
+    ShowLines "pdb.AddNumbers", 58, 65
+    ShowLines "pdb-other.CountLetters", 1, 8
+    ShowLines "cItem.Class_Initialize", 17, 22
+    ShowLines "cItem.Price.Get", 13, 15
+End Sub
+
+Function AddNumbers(ByVal lFirst As Long, _
+        ByVal lSecond As Long) As Long
+    If lFirst > 1000 Then
+        AddNumbers = CountLetters(String$(lFirst, 65), 1) _
+            + AddNumbers(lFirst - 1000, lSecond) * AddNumbers(1, 2)
+    End If
+    AddNumbers = AddNumbers + lFirst + lSecond
+End Function
+
+Private Sub ShowLines(sName As String, ByVal lFrom As Long, ByVal lTo As Long)
+    Dim uSymbol         As SYMBOL_INFO
+    Dim uLine           As IMAGEHLP_LINE
+    Dim lOffset         As Long
+    Dim cyEnd           As Currency
+    Dim sFile           As String
+    Dim lCount          As Long
+
+    uSymbol.SizeOfStruct = 88
+    uSymbol.MaxNameLen = LNG_NAME_SIZE
+    If SymFromName(GetCurrentProcess(), sName, uSymbol) = 0 Then
+        Console.WriteLine sName & " is missing, error " & Err.LastDllError
+        Exit Sub
+    End If
+    cyEnd = uSymbol.Address + uSymbol.Size / 10000
+    uLine.SizeOfStruct = LenB(uLine)
+    If SymGetLineFromAddr(GetCurrentProcess(), uSymbol.Address, lOffset, uLine) = 0 Then
+        Console.WriteLine sName & " has no lines, error " & Err.LastDllError
+        Exit Sub
+    End If
+    Do While uLine.Address < cyEnd
+        sFile = String$(lstrlen(uLine.FileName), 0)
+        Call CopyMemory(StrPtr(sFile), uLine.FileName, LenB(sFile))
+        If uLine.LineNumber >= lFrom And uLine.LineNumber <= lTo Then
+            lCount = lCount + 1
+        End If
+        If SymGetLineNext(GetCurrentProcess(), uLine) = 0 Then
+            Exit Do
+        End If
+    Loop
+    Console.WriteLine sName & " " & Mid$(sFile, InStrRev(sFile, "\") + 1) & " " & (lCount > 1) & " " & lOffset
+End Sub

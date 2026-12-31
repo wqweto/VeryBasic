@@ -15,7 +15,7 @@ DefObj A-Z
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
 '--- comes with veb, and Arguments are added to its command line. CodeFile is for the C code, without making a program.
-'--- With IsOptimized the result names the compiler.
+'--- With IsOptimized the result names the compiler. HasPdb is for a PDB file beside a native program.
 '--- HasMemory is for a program that uses the arrays of g_uMem with addresses, such as the VM, IsLeakTest for one that looks
 '--- for memory that is left
 Public Type UcsBuildOptions
@@ -27,6 +27,7 @@ Public Type UcsBuildOptions
     IsOptimized         As Boolean
     IsLeakTest          As Boolean
     HasMemory           As Boolean
+    HasPdb              As Boolean
     IsUncompressed      As Boolean
     IsX64               As Boolean
     Compiler            As String
@@ -59,6 +60,7 @@ Private Const STR_LIBRARY_STUB64        As String = "stub-x64.dll"
 '--- files and resources
 Private Const STR_PROGRAM_EXTENSION     As String = ".exe"
 Private Const STR_LIBRARY_EXTENSION     As String = ".dll"
+Private Const STR_PDB_EXTENSION         As String = ".pdb"
 Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_COMPILER             As String = "COMPILER"
 Private Const STR_COMPILER_MARK         As String = "@compiler:"
@@ -66,6 +68,7 @@ Private Const LNG_COMPRESSED_SIZE       As Long = 16384
 '--- C code of a large program
 Private Const LNG_MAX_CODE              As Long = &H2000000
 Private Const LNG_PART_SIZE             As Long = &H800000
+Private Const LNG_BUILT_IN_PART_SIZE    As Long = &H4000000
 '--- method addresses
 Private Const LNG_METHOD_ADDRESSES      As Long = 1024
 Private Const LNG_MAX_ADDRESSES         As Long = 65536
@@ -167,7 +170,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         uPackage.Title = ReplaceExtension(Mid$(sOutput, InStrRev(sOutput, "\") + 1), vbNullString)
     End If
     uPackage.IsWindowed = uOptions.IsWindowed
+    InitPdb IIf(uOptions.HasPdb, ReplaceExtension(GetFullPath(sOutput), STR_PDB_EXTENSION), vbNullString), uPackage.Program
     pvShortenFiles uPackage.Program
+    StartRuntimeSearch
     pvRemoveUnused uPackage.Program
     Set cFunctions = New Collection
     pvCollectNative uPackage.Program, cFunctions, lCallbacks, lBindings
@@ -196,6 +201,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     If Not uOptions.IsNative Then
         WritePackage uMessage, uPackage
         If Not uOptions.IsUncompressed And uMessage.Size >= LNG_COMPRESSED_SIZE Then
+            ReportProgress "Compressing"
             ReDim Preserve uMessage.Buffer(0 To uMessage.Size - 1) As Byte
             '--- when it fails the program is as good without it
             CompressData uMessage.Buffer, sText
@@ -224,6 +230,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     If oCompiler.frGetSetting("LargeAddressAware") = CStr(True) Then
         SetLargeAddressAware baImage
     End If
+    ReportProgress "Writing " & Mid$(sOutput, InStrRev(sOutput, "\") + 1)
     If Not WriteBinaryFile(sOutput, baImage, UBound(baImage) + 1) Then
         sText = Replace(STR_ERR_WRITE, "%1", sOutput)
         Exit Function
@@ -294,7 +301,7 @@ End Sub
 
 '--- a large program in several temporary files, the one with the tables is the first. Other compilers than the one that comes
 '--- with veb need much more memory and time for it in one file. VB_PART and VB_PARTS are explained in runtime.h
-Private Function pvSaveParts(cLines As Collection, uLayout As UcsNativeLayout, cFiles As Collection) As Boolean
+Private Function pvSaveParts(cLines As Collection, uLayout As UcsNativeLayout, ByVal lPartSize As Long, cFiles As Collection) As Boolean
     Dim uHead           As UcsTextBuffer
     Dim uMain           As UcsTextBuffer
     Dim uPart           As UcsTextBuffer
@@ -322,7 +329,7 @@ Private Function pvSaveParts(cLines As Collection, uLayout As UcsNativeLayout, c
             ElseIf lUnit <= uLayout.UnitCount Then
                 If uLayout.Units(lUnit) = lLine Then
                     lUnit = lUnit + 1
-                    If uPart.Size > LNG_PART_SIZE Then
+                    If uPart.Size > lPartSize Then
                         pvSaveParts = pvSaveParts And pvSaveText(uPart, cFiles)
                     End If
                 End If
@@ -418,13 +425,15 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     Dim sObject         As String
     Dim bCompiled       As Boolean
     Dim vElem           As Variant
+    Dim lCount          As Long
 
     Set cLines = New Collection
     ShareNativeClasses uPackage
-    GenerateNativeCode uPackage.Program, cLines, uLayout, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
-    If LenB(uOptions.CodeFile) = 0 And Not IsBuiltInCompiler(uOptions.Compiler) Then
+    GenerateNativeCode uPackage.Program, cLines, uLayout, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest, HasLines:=HasPdb()
+    If LenB(uOptions.CodeFile) = 0 And CanCompileFiles(uOptions.Compiler) Then
         If pvIsLargeCode(cLines) Then
-            If Not pvSaveParts(cLines, uLayout, cFiles) Then
+            '--- TCC cannot leave out the functions of the runtime that a part does not use
+            If Not pvSaveParts(cLines, uLayout, IIf(IsBuiltInCompiler(uOptions.Compiler), LNG_BUILT_IN_PART_SIZE, LNG_PART_SIZE), cFiles) Then
                 sText = Replace(STR_ERR_COMPILER, "%1", STR_ERR_TEMPORARY)
                 Exit Function
             End If
@@ -458,6 +467,8 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
         For Each vElem In cObjects
             If vElem <> sObject And pvCompileNative Then
                 pvCompileNative = AddObjectFile(CStr(vElem), sText, IsPart:=True)
+                lCount = lCount + 1
+                ReportProgress "Linking", Share:=0.4 * lCount / cObjects.Count
             End If
         Next
         If pvCompileNative Then

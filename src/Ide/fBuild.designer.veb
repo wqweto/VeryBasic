@@ -1,0 +1,58 @@
+Import "std\Forms.veb"
+Import "Screens.veb"
+
+Partial Class fBuild
+    Private WithEvents labFile          As Label
+    Private WithEvents txtFile          As TextBox
+    Private WithEvents cmdBrowse        As CommandButton
+    Private WithEvents labKind          As Label
+    Private WithEvents optKind()        As OptionButton
+    Private WithEvents chkPdb           As CheckBox
+    Private WithEvents cmdBuild         As CommandButton
+    Private WithEvents cmdCancel        As CommandButton
+
+    Private Sub pvCreateControls()
+        Dim lIdx            As Long
+        Dim vElem           As Variant
+
+        ReDim optKind(0 To 3) As OptionButton
+
+        BorderStyle = vbFixedDialog
+        Caption = "Build"
+        Set Font = GetIconFont()
+        MaxButton = False
+        MinButton = False
+        ShowInTaskbar = False
+        StartUpPosition = vbStartUpOwner
+        ClientWidth = 6600
+        ClientHeight = 3900
+        Set labFile = AddControl(New Label, "labFile")
+        labFile.Caption = "&File:"
+        labFile.Move 180, 150, 6240, 240
+        Set txtFile = AddControl(New TextBox, "txtFile")
+        txtFile.Move 180, 390, 5760, 330
+        Set cmdBrowse = AddControl(New CommandButton, "cmdBrowse")
+        cmdBrowse.Caption = "..."
+        cmdBrowse.Move 6000, 390, 420, 330
+        Set labKind = AddControl(New Label, "labKind")
+        labKind.Caption = "Compile to:"
+        labKind.Move 180, 930, 6240, 240
+        For Each vElem In Array("&Bytecode, for the interpreter in the built file", "Native code with &TCC, which is a part of VeryBasic", "Native code with &LLVM, optimized", "Native code with &Visual Studio, optimized")
+            Set optKind(lIdx) = AddControl(New OptionButton, "optKind", Index:=lIdx)
+            optKind(lIdx).Caption = vElem
+            optKind(lIdx).Move 360, 1200 + lIdx * 330, 6060, 270
+            lIdx = lIdx + 1
+        Next
+        Set chkPdb = AddControl(New CheckBox, "chkPdb")
+        chkPdb.Caption = "&PDB file with procedures and lines, for debuggers of Windows"
+        chkPdb.Move 180, 2700, 6240, 270
+        Set cmdBuild = AddControl(New CommandButton, "cmdBuild")
+        cmdBuild.Caption = "Build"
+        cmdBuild.Default = True
+        cmdBuild.Move 3900, 3330, 1200, 360
+        Set cmdCancel = AddControl(New CommandButton, "cmdCancel")
+        cmdCancel.Caption = "Cancel"
+        cmdCancel.Cancel = True
+        cmdCancel.Move 5220, 3330, 1200, 360
+    End Sub
+End Class

@@ -53,7 +53,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks Clang and GCC for small code (`-Os`), which is nearly always as fast. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks Clang and GCC for small code (`-Os`), which is nearly always as fast. `--pdb` adds a PDB file with the procedures and lines of the `.veb` files, for debuggers and profilers of Windows. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -64,7 +64,7 @@ veb build
 
 Without a file the commands use `main.veb` in the current folder. `run`, `debug`, `repl` and `test` run a program of 64 bits with `--x64` before the file, for example `veb run --x64 shop.veb`. In the IDE this is Run > Program for x64. `veb help` shows the options.
 
-The File menu of the IDE has the three kinds of `veb build`: with bytecode, as native code and optimized. Help > Install LLVM downloads the setup of Clang from GitHub, compares its hash with the one there and runs it. Build Optimized offers the same when no optimizing compiler is installed.
+File > Build in the IDE asks for the file and for what to compile to: bytecode, or native code with TCC, LLVM or Visual Studio, also with a PDB file. The toolbar shows how far loading, compiling and building are. Help > Install LLVM downloads the setup of Clang from GitHub, compares its hash with the one there and runs it. A build with LLVM offers the same when it is not installed.
 
 ## Editing a paused program
 
@@ -103,7 +103,29 @@ The debugger also has:
 - names, parameters and declarations while typing, all uses of a name, and renaming
 - each line written as VB6 does it when the caret leaves it, with the case of names as they are declared
 - find and replace, also in all files of the program
-- build, tests, formatting and import of VB6 projects from the menus
+- build, tests, formatting and import of VB6 projects from the menus, with their progress in the toolbar
+
+## Build times
+
+For a program with 1,060,719 lines:
+
+| | Lines | |
+|---|---:|---:|
+| Code | 601,004 | 57% |
+| Comments | 218,971 | 21% |
+| Layout and attributes | 181,681 | 17% |
+| Empty | 59,063 | 6% |
+
+A complete build into a single EXE, on an Intel Core i9-12900K with 32 GB. The memory is that of `veb` and of all C compilers that run at the same time.
+
+| `veb build` | Time, min:s | Size | Peak memory |
+|---|---:|---:|---:|
+| `--uncompressed`, bytecode | 0:22 | 85.73 MB | 1.68 GB |
+| bytecode, compressed | 0:52 | 15.13 MB | 1.60 GB |
+| `--native`, TCC | 0:57 | 303.19 MB | 2.24 GB |
+| `--native --pdb`, TCC with a PDB file of 91.54 MB | 1:13 | 303.19 MB | 2.65 GB |
+| `--optimize`, Clang 18 with `-Os` | 4:58 | 223.39 MB | 2.85 GB |
+| `--optimize --cc vs`, Visual Studio with `/O1` | 5:26 | 204.22 MB | 8.17 GB |
 
 ## Compared to VB6
 

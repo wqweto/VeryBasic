@@ -43,11 +43,17 @@ Private Const R_X86_64_RELATIVE             As Long = 8
 Private Const IMAGE_SCN_CNT_CODE            As Long = &H20
 Private Const IMAGE_SCN_CNT_INITIALIZED_DATA As Long = &H40
 Private Const IMAGE_SCN_CNT_UNINITIALIZED_DATA As Long = &H80
+Private Const IMAGE_SCN_LNK_REMOVE          As Long = &H800
 Private Const IMAGE_SCN_ALIGN_1BYTES        As Long = &H100000
 Private Const IMAGE_SCN_LNK_NRELOC_OVFL     As Long = &H1000000
 Private Const IMAGE_SCN_MEM_EXECUTE         As Long = &H20000000
 Private Const IMAGE_SCN_MEM_READ            As Long = &H40000000
 Private Const IMAGE_SCN_MEM_WRITE           As Long = &H80000000
+'--- stabs
+Private Const N_FUN                         As Long = &H24
+Private Const N_SLINE                       As Long = &H44
+Private Const N_SO                          As Long = &H64
+Private Const N_SOL                         As Long = &H84
 '--- classes of COFF symbols
 Private Const IMAGE_SYM_CLASS_EXTERNAL      As Long = 2
 Private Const IMAGE_SYM_CLASS_STATIC        As Long = 3
@@ -72,6 +78,9 @@ Private Const STR_ERR_RELOCATION        As String = "relocation %1 of ELF is not
 Private Const STR_STACK                 As String = "__chkstk"
 Public Const STR_TCC_STACK              As String = "__tccstk"
 Private Const STR_EXCEPTIONS            As String = ".pdata"
+Private Const STR_STABS                 As String = ".stab"
+Public Const STR_LINE_SECTION           As String = ".vblines"
+Private Const LNG_STAB_SIZE             As Long = 12
 '--- header
 Private Const LNG_ELF_SIGNATURE         As Long = &H464C457F
 Private Const LNG_ELF_32_BITS           As Long = 1
@@ -149,6 +158,7 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     Dim lPos            As Long
     Dim lCount          As Long
     Dim lSymbols        As Long
+    Dim lStabs          As Long
     Dim lHeader         As Long
 
     m_baFile = baFile
@@ -191,18 +201,27 @@ Public Function ConvertElfFile(baFile() As Byte) As String
         End With
         lPos = lPos + m_uLayout.SectionSize
     Next
+    If HasPdb() Then
+        For lIdx = 1 To m_lSections - 1
+            If m_aSections(lIdx).Number = 0 And m_aSections(lIdx).Size > 0 Then
+                If pvIsNamed(m_aSections(lIdx), STR_STABS) Then
+                    lStabs = lIdx
+                End If
+            End If
+        Next
+    End If
     If lSymbols = 0 Then
         ConvertElfFile = STR_ERR_DAMAGED
         Exit Function
     End If
-    ReDim m_baOut(0 To pvCalcSize(lSymbols, lCount) - 1) As Byte
+    ReDim m_baOut(0 To pvCalcSize(lSymbols, lCount, lStabs) - 1) As Byte
     pvAddWord IIf(m_bX64, IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386)
-    pvAddWord lCount
+    pvAddWord lCount + Abs(lStabs <> 0)
     For lIdx = 1 To ucsCofSize \ 4 - 1
         pvAddLong 0
     Next
     lHeader = m_lOut
-    For lIdx = 1 To lCount * ucsShdSize \ 4
+    For lIdx = 1 To (lCount + Abs(lStabs <> 0)) * ucsShdSize \ 4
         pvAddLong 0
     Next
     For lIdx = 0 To m_lSections - 1
@@ -213,6 +232,9 @@ Public Function ConvertElfFile(baFile() As Byte) As String
             End If
         End If
     Next
+    If lStabs <> 0 Then
+        pvAddLines lStabs, m_aSections(lSymbols), lHeader + lCount * ucsShdSize
+    End If
     pvRenameHelper m_aSections(m_aSections(lSymbols).Link)
     pvSetLong ucsCofSymbols, m_lOut
     pvSetLong ucsCofSymbolCount, m_aSections(lSymbols).Size \ m_uLayout.SymbolSize
@@ -225,11 +247,15 @@ Public Function ConvertElfFile(baFile() As Byte) As String
     Erase m_baOut
 End Function
 
-'--- the file of a large program has hundreds of MB, so the buffer has its final size from the start
-Private Function pvCalcSize(ByVal lSymbols As Long, ByVal lCount As Long) As Long
+'--- the file of a large program has hundreds of MB, so the buffer has its final size from the start. A line needs as much as
+'--- its stab
+Private Function pvCalcSize(ByVal lSymbols As Long, ByVal lCount As Long, ByVal lStabs As Long) As Long
     Dim lIdx            As Long
 
     pvCalcSize = ucsCofSize + lCount * ucsShdSize + (m_aSections(lSymbols).Size \ m_uLayout.SymbolSize) * ucsCrcSymbolSize + 4 + m_aSections(m_aSections(lSymbols).Link).Size
+    If lStabs <> 0 Then
+        pvCalcSize = pvCalcSize + ucsShdSize + 4 + m_aSections(lStabs).Size
+    End If
     For lIdx = 0 To m_lSections - 1
         With m_aSections(lIdx)
             If .Kind = SHT_REL Or .Kind = SHT_RELA Then
@@ -331,6 +357,82 @@ Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As 
             Exit Function
         End If
     Next
+End Function
+
+'--- a section for the linker with the lines of the C code: the number of the section with the code, then for each line its
+'--- offset there, its file and its number
+Private Sub pvAddLines(ByVal lStabs As Long, uSymbols As UcsElfSectionType, ByVal lHeader As Long)
+    Dim lIdx            As Long
+    Dim lRelocs         As Long
+    Dim lRelocsEnd      As Long
+    Dim lStart          As Long
+    Dim lPos            As Long
+    Dim lFile           As Long
+    Dim lSymbol         As Long
+    Dim lFunction       As Long
+    Dim lSection        As Long
+
+    For lIdx = 1 To m_lSections - 1
+        If (m_aSections(lIdx).Kind = SHT_REL Or m_aSections(lIdx).Kind = SHT_RELA) And m_aSections(lIdx).Info = lStabs Then
+            lRelocs = m_aSections(lIdx).Offset
+            lRelocsEnd = lRelocs + m_aSections(lIdx).Size
+        End If
+    Next
+    For lIdx = 1 To Len(STR_LINE_SECTION)
+        m_baOut(lHeader + lIdx - 1) = Asc(Mid$(STR_LINE_SECTION, lIdx, 1))
+    Next
+    lStart = m_lOut
+    pvAddLong 0
+    For lIdx = 0 To m_aSections(lStabs).Size \ LNG_STAB_SIZE - 1
+        lPos = m_aSections(lStabs).Offset + lIdx * LNG_STAB_SIZE
+        Select Case m_baFile(lPos + 4)
+        Case N_SO, N_SOL
+            lFile = GetLineFile(pvGetText(m_aSections(m_aSections(lStabs).Link).Offset + pvGetLong(lPos)))
+        Case N_FUN
+            '--- its address is that of the symbol in the relocation
+            Do While lRelocs < lRelocsEnd
+                If pvGetLong(lRelocs) >= lPos + 8 - m_aSections(lStabs).Offset Then
+                    Exit Do
+                End If
+                lRelocs = lRelocs + m_uLayout.RelocSize
+            Loop
+            If lRelocs < lRelocsEnd Then
+                If m_bX64 Then
+                    lSymbol = pvGetLong(lRelocs + 12)
+                Else
+                    lSymbol = (pvGetLong(lRelocs + 4) And &HFFFFFF00) \ 256
+                End If
+                lSymbol = uSymbols.Offset + lSymbol * m_uLayout.SymbolSize
+                lFunction = pvGetLong(lSymbol + m_uLayout.SymbolValue)
+                lSection = pvGetWord(lSymbol + m_uLayout.SymbolSection)
+                If lSection > 0 And lSection < m_lSections Then
+                    pvSetLong lStart, m_aSections(lSection).Number
+                End If
+            End If
+        Case N_SLINE
+            If lFile > 0 Then
+                pvAddLong lFunction + pvGetLong(lPos + 8)
+                pvAddLong lFile
+                pvAddLong pvGetWord(lPos + 6)
+            End If
+        End Select
+    Next
+    pvSetLong lHeader + ucsShdRawSize, m_lOut - lStart
+    pvSetLong lHeader + ucsShdRawStart, lStart
+    pvSetLong lHeader + ucsShdFlags, IMAGE_SCN_LNK_REMOVE Or IMAGE_SCN_CNT_INITIALIZED_DATA Or IMAGE_SCN_ALIGN_1BYTES
+End Sub
+
+'--- a name with a zero at the end
+Private Function pvGetText(ByVal lPos As Long) As String
+    Dim lSize           As Long
+
+    Do While lPos + lSize < m_lFile
+        If m_baFile(lPos + lSize) = 0 Then
+            Exit Do
+        End If
+        lSize = lSize + 1
+    Loop
+    pvGetText = DecodeText(0, m_baFile, lPos, lSize)
 End Function
 
 Private Function pvIsNamed(uSection As UcsElfSectionType, sName As String) As Boolean

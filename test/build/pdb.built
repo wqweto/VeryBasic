@@ -1,0 +1,8 @@
+args: run pdb.veb
+build: --native --pdb
+--- output
+29
+pdb.AddNumbers pdb.veb True 0
+pdb-other.CountLetters pdb-other.veb True 0
+cItem.Class_Initialize pdb-other.veb True 0
+cItem.Price.Get pdb-other.veb True 0
