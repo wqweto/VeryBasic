@@ -26,6 +26,8 @@ Private Const STARTF_USESTDHANDLES          As Long = &H100
 Private Const CREATE_NO_WINDOW              As Long = &H8000000
 '--- for WaitForSingleObject
 Private Const WAIT_OBJECT_0                 As Long = 0
+'--- for SetHandleInformation
+Private Const HANDLE_FLAG_INHERIT           As Long = 1
 
 Private Declare Function BuiltInCompile Lib "veb-tcc-x86" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
 Private Declare Function BuiltInCompile64 Lib "veb-tcc-x64" Alias "_veb_tcc_compile@16" (ByVal lpCode As LongPtr, ByVal lpObject As LongPtr, ByVal lpText As LongPtr, ByVal lSize As Long) As Long
@@ -40,9 +42,12 @@ Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVa
 Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
 Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As LongPtr) As Long
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
+Private Declare Function GlobalMemoryStatusEx Lib "kernel32" (lpBuffer As MEMORYSTATUSEX) As Long
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
 Private Declare Function SetEnvironmentVariable Lib "kernel32" Alias "SetEnvironmentVariableW" (ByVal lpName As LongPtr, ByVal lpValue As LongPtr) As Long
+Private Declare Function SetHandleInformation Lib "kernel32" (ByVal hObject As LongPtr, ByVal dwMask As Long, ByVal dwFlags As Long) As Long
 Private Declare Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
+Private Declare Function WaitForMultipleObjects Lib "kernel32" (ByVal nCount As Long, lpHandles As LongPtr, ByVal bWaitAll As Long, ByVal dwMilliseconds As Long) As Long
 Private Declare Function WaitForSingleObject Lib "kernel32" (ByVal hHandle As LongPtr, ByVal dwMilliseconds As Long) As Long
 
 Private Type SECURITY_ATTRIBUTES
@@ -79,6 +84,19 @@ Private Type PROCESS_INFORMATION
     dwThreadId          As Long
 End Type
 
+'--- the sizes are in units of 10000 bytes
+Private Type MEMORYSTATUSEX
+    dwLength            As Long
+    dwMemoryLoad        As Long
+    ullTotalPhys        As Currency
+    ullAvailPhys        As Currency
+    ullTotalPageFile    As Currency
+    ullAvailPageFile    As Currency
+    ullTotalVirtual     As Currency
+    ullAvailVirtual     As Currency
+    ullAvailExtendedVirtual As Currency
+End Type
+
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
@@ -98,10 +116,15 @@ Private Const STR_BUILT_IN              As String = "tcc"
 Private Const STR_BUILT_IN_LIBRARY      As String = "veb-tcc-x86.dll"
 Private Const STR_BUILT_IN_LIBRARY64    As String = "veb-tcc-x64.dll"
 Private Const LNG_MAX_CODE              As Long = &H2000000
+'--- messages of a compiler
+Private Const STR_LOG_EXTENSION         As String = ".log"
 '--- the ones of --optimize, the first that is installed
 Public Const STR_OPTIMIZERS             As String = "clang|vs"
 '--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 600000
+'--- compilers at the same time
+Private Const LNG_MAX_TOOLS             As Long = 8
+Private Const DBL_TOOL_MEMORY           As Double = 2000000000#
 
 '--- Places are paths, * is any folder. Without a path the file is searched in PATH
 Private Type UcsCompilerType
@@ -109,6 +132,13 @@ Private Type UcsCompilerType
     Files               As String
     Arguments           As String
     Places              As String
+End Type
+
+Private Type UcsToolType
+    Result              As String
+    Exe                 As String
+    LogHandle           As LongPtr
+    ProcessHandle       As LongPtr
 End Type
 
 '=========================================================================
@@ -123,10 +153,9 @@ End Function
 '--- Compiler is a name, a path or empty for the one that comes with veb. Clang and GCC make small code, nearly as fast as with
 '--- -O2, but for Visual Studio /O1 is much slower. Arguments come after the ones of veb and can change them. Text has the errors
 Public Function CompileCode(baCode() As Byte, sCompiler As String, sArguments As String, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
-    Dim aCompilers()    As UcsCompilerType
-    Dim lCompiler       As Long
-    Dim sExe            As String
     Dim sFile           As String
+    Dim cFiles          As Collection
+    Dim cObjects        As Collection
 
     If IsBuiltInCompiler(sCompiler) Then
         If LenB(sArguments) <> 0 Then
@@ -136,23 +165,60 @@ Public Function CompileCode(baCode() As Byte, sCompiler As String, sArguments As
         End If
         Exit Function
     End If
+    If Not SaveTemporaryFile(baCode, ".c", sFile, OwnName:=True) Then
+        sText = STR_ERR_TEMPORARY
+        Exit Function
+    End If
+    Set cFiles = New Collection
+    cFiles.Add sFile
+    CompileCode = CompileFiles(cFiles, sCompiler, sArguments, bX64, cObjects, sText)
+    If CompileCode Then
+        sObject = cObjects.Item(1)
+    End If
+End Function
+
+'--- Files has the names of temporary files, which are deleted. Objects gets the ones of the object files in the same order.
+'--- Functions of a part have their own sections, so that the linker can leave out the ones without use
+Public Function CompileFiles(cFiles As Collection, sCompiler As String, sArguments As String, ByVal bX64 As Boolean, cObjects As Collection, sText As String) As Boolean
+    Dim aCompilers()    As UcsCompilerType
+    Dim lCompiler       As Long
+    Dim sExe            As String
+    Dim sOptions        As String
+    Dim sObject         As String
+    Dim cCommands       As Collection
+    Dim vElem           As Variant
+
     If bX64 Then
         pvFillCompilers64 aCompilers
     Else
         pvFillCompilers aCompilers
     End If
+    Set cObjects = New Collection
     lCompiler = pvChooseCompiler(aCompilers, sCompiler, sExe, sText)
-    If lCompiler = 0 Then
-        Exit Function
+    If lCompiler <> 0 Then
+        If cFiles.Count > 1 And (aCompilers(lCompiler).Name = "gcc" Or aCompilers(lCompiler).Name = "clang") Then
+            sOptions = " -ffunction-sections"
+        End If
+        If LenB(sArguments) <> 0 Then
+            sOptions = sOptions & " " & sArguments
+        End If
+        Set cCommands = New Collection
+        For Each vElem In cFiles
+            sObject = Left$(vElem, InStrRev(vElem, ".")) & aCompilers(lCompiler).Name & ".obj"
+            DeleteTemporaryFile sObject
+            cObjects.Add sObject
+            cCommands.Add Replace(Replace(aCompilers(lCompiler).Arguments, "%1", vElem), "%2", sObject) & sOptions
+        Next
+        CompileFiles = pvRunTools(sExe, cCommands, cObjects, sText)
+        If Not CompileFiles Then
+            For Each vElem In cObjects
+                DeleteTemporaryFile CStr(vElem)
+            Next
+        End If
     End If
-    If Not SaveTemporaryFile(baCode, ".c", sFile, OwnName:=True) Then
-        sText = STR_ERR_TEMPORARY
-        Exit Function
-    End If
-    sObject = Left$(sFile, InStrRev(sFile, ".")) & aCompilers(lCompiler).Name & ".obj"
-    DeleteTemporaryFile sObject
-    CompileCode = RunTool(sExe, Replace(Replace(aCompilers(lCompiler).Arguments, "%1", sFile), "%2", sObject) & IIf(LenB(sArguments) <> 0, " " & sArguments, vbNullString), sObject, sText)
-    DeleteTemporaryFile sFile
+    For Each vElem In cFiles
+        DeleteTemporaryFile CStr(vElem)
+    Next
 End Function
 
 '--- a file that comes with veb is beside veb.exe, or where it is when veb runs in another way. Empty when it is missing
@@ -176,47 +242,134 @@ End Function
 
 '--- without a window, its messages go to a file. True if it has written Result
 Public Function RunTool(sExe As String, sArguments As String, sResult As String, sText As String) As Boolean
-    Dim sLog            As String
+    Dim uTool           As UcsToolType
+
+    If pvStartTool(uTool, sExe, sArguments, sResult, sText) Then
+        If uTool.ProcessHandle <> 0 Then
+            Call WaitForSingleObject(uTool.ProcessHandle, LNG_TIMEOUT)
+        End If
+        RunTool = pvEndTool(uTool, sText)
+    End If
+End Function
+
+'--- as many at the same time as the processors and the free memory allow. After an error the other ones are stopped
+Private Function pvRunTools(sExe As String, cCommands As Collection, cResults As Collection, sText As String) As Boolean
+    Dim lMax            As Long
+    Dim aTools(0 To LNG_MAX_TOOLS) As UcsToolType
+    Dim lTools          As Long
+    Dim lNext           As Long
+    Dim aHandles(0 To LNG_MAX_TOOLS) As LongPtr
+    Dim lIdx            As Long
+    Dim sOther          As String
+
+    lMax = pvCalcToolCount()
+    lNext = 1
+    pvRunTools = True
+    Do While pvRunTools And (lTools > 0 Or lNext <= cCommands.Count)
+        If lTools < lMax And lNext <= cCommands.Count Then
+            pvRunTools = pvStartTool(aTools(lTools), sExe, CStr(cCommands.Item(lNext)), CStr(cResults.Item(lNext)), sText)
+            If pvRunTools Then
+                If aTools(lTools).ProcessHandle = 0 Then
+                    pvRunTools = pvEndTool(aTools(lTools), sText)
+                Else
+                    lTools = lTools + 1
+                End If
+            End If
+            lNext = lNext + 1
+        Else
+            For lIdx = 0 To lTools - 1
+                aHandles(lIdx) = aTools(lIdx).ProcessHandle
+            Next
+            lIdx = WaitForMultipleObjects(lTools, aHandles(0), 0, LNG_TIMEOUT) - WAIT_OBJECT_0
+            If lIdx < 0 Or lIdx >= lTools Then
+                lIdx = 0
+            End If
+            pvRunTools = pvEndTool(aTools(lIdx), sText)
+            lTools = lTools - 1
+            aTools(lIdx) = aTools(lTools)
+        End If
+    Loop
+    For lIdx = 0 To lTools - 1
+        pvEndTool aTools(lIdx), sOther
+    Next
+End Function
+
+Private Function pvCalcToolCount() As Long
+    Dim uMemory         As MEMORYSTATUSEX
+    Dim dblCount        As Double
+
+    pvCalcToolCount = Val(Environ$("NUMBER_OF_PROCESSORS"))
+    uMemory.dwLength = LenB(uMemory)
+    If GlobalMemoryStatusEx(uMemory) <> 0 Then
+        dblCount = CDbl(uMemory.ullAvailPhys) * 10000 / DBL_TOOL_MEMORY
+        If dblCount < pvCalcToolCount Then
+            pvCalcToolCount = Int(dblCount)
+        End If
+    End If
+    If pvCalcToolCount > LNG_MAX_TOOLS Then
+        pvCalcToolCount = LNG_MAX_TOOLS
+    ElseIf pvCalcToolCount < 1 Then
+        pvCalcToolCount = 1
+    End If
+End Function
+
+'--- True with a ProcessHandle of 0 when only the program cannot be started, pvEndTool tells it
+Private Function pvStartTool(uTool As UcsToolType, sExe As String, sArguments As String, sResult As String, sText As String) As Boolean
     Dim uSecurity       As SECURITY_ATTRIBUTES
-    Dim hLog            As LongPtr
     Dim uStartup        As STARTUPINFO
     Dim uProcess        As PROCESS_INFORMATION
     Dim sPath           As String
     Dim sCommand        As String
-    Dim lExitCode       As Long
-    Dim baLog()         As Byte
 
-    sLog = sResult & ".log"
+    uTool.Exe = sExe
+    uTool.Result = sResult
+    uTool.ProcessHandle = 0
     uSecurity.nLength = LenB(uSecurity)
     uSecurity.bInheritHandle = 1
-    hLog = CreateFile(StrPtr(sLog), GENERIC_WRITE, FILE_SHARE_READ, uSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
-    If hLog = INVALID_HANDLE_VALUE Then
+    uTool.LogHandle = CreateFile(StrPtr(sResult & STR_LOG_EXTENSION), GENERIC_WRITE, FILE_SHARE_READ, uSecurity, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0)
+    If uTool.LogHandle = INVALID_HANDLE_VALUE Then
         sText = STR_ERR_TEMPORARY
         Exit Function
     End If
     uStartup.cb = LenB(uStartup)
     uStartup.dwFlags = STARTF_USESTDHANDLES
-    uStartup.hStdOutput = hLog
-    uStartup.hStdError = hLog
+    uStartup.hStdOutput = uTool.LogHandle
+    uStartup.hStdError = uTool.LogHandle
     sCommand = """" & sExe & """ " & sArguments
     '--- parts of GCC are in other folders, but their libraries are only here
     sPath = Environ$("PATH")
     Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(Left$(sExe, InStrRev(sExe, "\") - 1) & ";" & sPath))
-    lExitCode = -1
     If CreateProcess(StrPtr(sExe), StrPtr(sCommand), 0, 0, 1, CREATE_NO_WINDOW, 0, StrPtr(Left$(sResult, InStrRev(sResult, "\"))), uStartup, uProcess) <> 0 Then
-        If WaitForSingleObject(uProcess.hProcess, LNG_TIMEOUT) = WAIT_OBJECT_0 Then
-            Call GetExitCodeProcess(uProcess.hProcess, lExitCode)
-        Else
-            Call TerminateProcess(uProcess.hProcess, 1)
-        End If
+        uTool.ProcessHandle = uProcess.hProcess
         Call CloseHandle(uProcess.hThread)
-        Call CloseHandle(uProcess.hProcess)
     End If
     Call SetEnvironmentVariable(StrPtr("PATH"), StrPtr(sPath))
-    Call CloseHandle(hLog)
-    RunTool = (lExitCode = 0 And pvIsFile(sResult))
-    If Not RunTool Then
-        sText = Replace(STR_ERR_FAILED, "%1", sExe)
+    '--- the next program does not get this file
+    Call SetHandleInformation(uTool.LogHandle, HANDLE_FLAG_INHERIT, 0)
+    pvStartTool = True
+End Function
+
+'--- a program that still runs is stopped
+Private Function pvEndTool(uTool As UcsToolType, sText As String) As Boolean
+    Dim lExitCode       As Long
+    Dim sLog            As String
+    Dim baLog()         As Byte
+
+    lExitCode = -1
+    If uTool.ProcessHandle <> 0 Then
+        If WaitForSingleObject(uTool.ProcessHandle, 0) = WAIT_OBJECT_0 Then
+            Call GetExitCodeProcess(uTool.ProcessHandle, lExitCode)
+        Else
+            Call TerminateProcess(uTool.ProcessHandle, 1)
+            Call WaitForSingleObject(uTool.ProcessHandle, LNG_TIMEOUT)
+        End If
+        Call CloseHandle(uTool.ProcessHandle)
+    End If
+    Call CloseHandle(uTool.LogHandle)
+    sLog = uTool.Result & STR_LOG_EXTENSION
+    pvEndTool = (lExitCode = 0 And pvIsFile(uTool.Result))
+    If Not pvEndTool Then
+        sText = Replace(STR_ERR_FAILED, "%1", uTool.Exe)
         If ReadBinaryFile(sLog, baLog) Then
             If UBound(baLog) >= 0 Then
                 sText = sText & vbCrLf & DecodeText(0, baLog, 0, UBound(baLog) + 1)
@@ -225,7 +378,6 @@ Public Function RunTool(sExe As String, sArguments As String, sResult As String,
     End If
     DeleteTemporaryFile sLog
 End Function
-
 '--- in this process, only the object file is written on the disk, and the code of a large program
 Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject As String, sText As String) As Boolean
     Dim sLibrary        As String
@@ -282,8 +434,9 @@ Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
     ReDim aCompilers(1 To 5) As UcsCompilerType
     aCompilers(1).Name = "vs"
     aCompilers(1).Files = "cl.exe"
-    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
-    aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|" & _
+    aCompilers(1).Arguments = "/nologo /c /TC /bigobj /O2 /GS- /Gs1000000 /W0 /Zl /arch:SSE2 /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x86|" & _
+        "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x86|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin"
     aCompilers(2).Name = "gcc"
     aCompilers(2).Files = "i686-w64-mingw32-gcc.exe|gcc.exe"
@@ -308,8 +461,9 @@ Private Sub pvFillCompilers64(aCompilers() As UcsCompilerType)
     Const STR_GNU       As String = "-c -Os -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
 
     pvFillCompilers aCompilers
-    aCompilers(1).Arguments = "/nologo /c /TC /O2 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
-    aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|" & _
+    aCompilers(1).Arguments = "/nologo /c /TC /bigobj /O2 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""
+    aCompilers(1).Places = "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx64\x64|" & _
+        "%ProgramFiles%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|%ProgramFiles(x86)%\Microsoft Visual Studio\*\*\VC\Tools\MSVC\*\bin\Hostx86\x64|" & _
         "%ProgramFiles(x86)%\Microsoft Visual Studio 14.0\VC\bin\x86_amd64|%ProgramFiles(x86)%\Microsoft Visual Studio 12.0\VC\bin\x86_amd64"
     aCompilers(2).Files = "x86_64-w64-mingw32-gcc.exe|gcc.exe"
     aCompilers(2).Arguments = "-m64 " & STR_GNU

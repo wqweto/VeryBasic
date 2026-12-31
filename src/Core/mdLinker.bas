@@ -21,6 +21,17 @@ Public Enum UcsCoffHeaderEnum
     ucsCofSize = 20
 End Enum
 
+'--- files made with /bigobj
+Public Enum UcsBigHeaderEnum
+    ucsBigVersion = 4
+    ucsBigMachine = 6
+    ucsBigClassId = 12
+    ucsBigSectionCount = 44
+    ucsBigSymbols = 48
+    ucsBigSymbolCount = 52
+    ucsBigSize = 56
+End Enum
+
 Public Enum UcsSectionHeaderEnum
     ucsShdVirtualSize = 8
     ucsShdAddress = 12
@@ -137,9 +148,12 @@ Private Const LNG_NATIVE_STACK          As Long = &H4000000
 Private Const STR_TCC_STACK_CODE        As String = "872C24558D6C24045189E981E90010000085012D001000003D001000007DEC29C1850189E089CC8B08FF6004"
 Private Const STR_TCC_STACK_CODE64      As String = "48872C2455488D6C2408514889E94863C04881E900100000488501482D00100000483D001000007DE84829C14885014889E04889CC488B08FF6008"
 '--- symbols
-Private Const LNG_BUCKETS               As Long = 1024
+Private Const LNG_BUCKETS               As Long = 65536
 Private Const LNG_HASH_FACTOR           As Long = 31
 Private Const LNG_SLASH                 As Long = 47
+Private Const LNG_BIG_SYMBOL_SIZE       As Long = 20
+Private Const LNG_BIG_EXTRA             As Long = 2
+Private Const STR_BIG_CLASS_ID          As String = "C7A1BAD1EEBAA94BAF20FAF66AA4DCB8"
 Private Const STR_LIBRARY_START         As String = "DllGetClassObject"
 Private Const STR_LIBRARY_MAIN          As String = "DllMain"
 Private Const STR_LIBRARY_FUNCTIONS     As String = "DllCanUnloadNow DllInstall DllRegisterServer DllUnregisterServer"
@@ -264,6 +278,8 @@ Private Type UcsObjectType
     Buffer              As UcsBufferType
     FirstSection        As Long
     FirstSymbol         As Long
+    IsBig               As Boolean
+    IsPart              As Boolean
 End Type
 
 '--- Start is a place in the file, 0 when there is no data
@@ -355,8 +371,8 @@ Public Function HasObjectFiles() As Boolean
     HasObjectFiles = (m_lObjects > 0)
 End Function
 
-'--- Text says what is wrong when the result is False
-Public Function AddObjectFile(sFile As String, sText As String) As Boolean
+'--- Text says what is wrong when the result is False. IsPart is for code of the program itself, only what is used stays
+Public Function AddObjectFile(sFile As String, sText As String, Optional ByVal IsPart As Boolean) As Boolean
     Dim lIdx            As Long
 
     For lIdx = 1 To m_lObjects
@@ -372,6 +388,7 @@ Public Function AddObjectFile(sFile As String, sText As String) As Boolean
     End If
     With m_aObjects(m_lObjects)
         .File = sFile
+        .IsPart = IsPart
         .Buffer.Size = 0
         .FirstSection = m_lSections
         .FirstSymbol = m_lSymbols
@@ -492,7 +509,9 @@ Public Function ResolveObjectFiles(sText As String) As Boolean
     pvDefineSymbols
     For lIdx = m_lResolved + 1 To m_lSymbols
         If m_aSymbols(lIdx).Class = IMAGE_SYM_CLASS_EXTERNAL And m_aSymbols(lIdx).Section > 0 Then
-            pvUseSection m_aSymbols(lIdx).Section
+            If Not m_aObjects(m_aSymbols(lIdx).Object).IsPart Then
+                pvUseSection m_aSymbols(lIdx).Section
+            End If
         End If
     Next
     Do While m_lRead < m_lWaiting And LenB(m_sError) = 0
@@ -613,12 +632,17 @@ End Sub
 
 '--- reading object files
 
+'--- a file made with /bigobj has another header and numbers of sections with 32 bits
 Private Sub pvReadHeader(ByVal lObject As Long)
     Dim lMachine        As Long
     Dim lSections       As Long
     Dim lSymbols        As Long
     Dim lTable          As Long
+    Dim lStart          As Long
+    Dim lSymbolSize     As Long
 
+    m_aObjects(lObject).IsBig = False
+    lSymbolSize = ucsCrcSymbolSize
     With m_aObjects(lObject).Buffer
         If .Size < ucsCofSize Then
             m_sError = "it is not an object file"
@@ -627,22 +651,53 @@ Private Sub pvReadHeader(ByVal lObject As Long)
         lMachine = pvGetWord(m_aObjects(lObject).Buffer, 0)
         lSections = pvGetWord(m_aObjects(lObject).Buffer, ucsCofSectionCount)
         If lMachine = 0 And lSections = &HFFFF& Then
-            m_sError = "object files made with /GL or /bigobj are not supported"
-            Exit Sub
-        ElseIf lMachine <> pvGetMachine() Then
+            If Not pvIsBigObject(m_aObjects(lObject).Buffer) Then
+                m_sError = "object files made with /GL are not supported"
+                Exit Sub
+            End If
+            m_aObjects(lObject).IsBig = True
+            lSymbolSize = LNG_BIG_SYMBOL_SIZE
+            lMachine = pvGetWord(m_aObjects(lObject).Buffer, ucsBigMachine)
+            lSections = pvGetLong(m_aObjects(lObject).Buffer, ucsBigSectionCount)
+            lTable = pvGetLong(m_aObjects(lObject).Buffer, ucsBigSymbols)
+            lSymbols = pvGetLong(m_aObjects(lObject).Buffer, ucsBigSymbolCount)
+            lStart = ucsBigSize
+        Else
+            lTable = pvGetLong(m_aObjects(lObject).Buffer, ucsCofSymbols)
+            lSymbols = pvGetLong(m_aObjects(lObject).Buffer, ucsCofSymbolCount)
+            lStart = ucsCofSize + pvGetWord(m_aObjects(lObject).Buffer, ucsCofOptionalSize)
+        End If
+        If lMachine <> pvGetMachine() Then
             m_sError = "it is not an object file for " & IIf(g_bX64, "x64", "x86")
             Exit Sub
         End If
-        lTable = pvGetLong(m_aObjects(lObject).Buffer, ucsCofSymbols)
-        lSymbols = pvGetLong(m_aObjects(lObject).Buffer, ucsCofSymbolCount)
-        If lTable < 0 Or lSymbols < 0 Or lSymbols > .Size \ ucsCrcSymbolSize Or ucsCofSize + lSections * ucsShdSize > .Size Or lTable + lSymbols * ucsCrcSymbolSize > .Size Then
+        If lTable < 0 Or lSymbols < 0 Or lSymbols > .Size \ lSymbolSize Or lSections < 0 Or lSections > .Size \ ucsShdSize Then
+            m_sError = "the file is damaged"
+            Exit Sub
+        ElseIf lStart + lSections * ucsShdSize > .Size Or lTable + lSymbols * lSymbolSize > .Size Then
             m_sError = "the file is damaged"
             Exit Sub
         End If
     End With
-    pvReadSections lObject, ucsCofSize + pvGetWord(m_aObjects(lObject).Buffer, ucsCofOptionalSize), lSections, lTable + lSymbols * ucsCrcSymbolSize
+    pvReadSections lObject, lStart, lSections, lTable + lSymbols * lSymbolSize
     pvReadSymbols lObject, lTable, lSymbols
 End Sub
+
+Private Function pvIsBigObject(uBuffer As UcsBufferType) As Boolean
+    Dim lIdx            As Long
+
+    If uBuffer.Size < ucsBigSize Then
+        Exit Function
+    ElseIf pvGetWord(uBuffer, ucsBigVersion) < 2 Then
+        Exit Function
+    End If
+    For lIdx = 0 To Len(STR_BIG_CLASS_ID) \ 2 - 1
+        If uBuffer.Data(ucsBigClassId + lIdx) <> CByte("&H" & Mid$(STR_BIG_CLASS_ID, 2 * lIdx + 1, 2)) Then
+            Exit Function
+        End If
+    Next
+    pvIsBigObject = True
+End Function
 
 Private Sub pvReadSections(ByVal lObject As Long, ByVal lStart As Long, ByVal lCount As Long, ByVal lTexts As Long)
     Dim lIdx            As Long
@@ -711,34 +766,48 @@ Private Sub pvReadSymbols(ByVal lObject As Long, ByVal lTable As Long, ByVal lCo
     Dim lSkip           As Long
     Dim lPos            As Long
     Dim lSection        As Long
+    Dim lSymbolSize     As Long
+    Dim lExtra          As Long
 
-    lTexts = lTable + lCount * ucsCrcSymbolSize
+    lSymbolSize = ucsCrcSymbolSize
+    If m_aObjects(lObject).IsBig Then
+        lSymbolSize = LNG_BIG_SYMBOL_SIZE
+        lExtra = LNG_BIG_EXTRA
+    End If
+    lTexts = lTable + lCount * lSymbolSize
     If m_lSymbols + lCount > UBound(m_aSymbols) Then
         ReDim Preserve m_aSymbols(1 To pvCalcGrowth(m_lSymbols + lCount)) As UcsLinkSymbolType
     End If
     For lIdx = 0 To lCount - 1
-        lPos = lTable + lIdx * ucsCrcSymbolSize
+        lPos = lTable + lIdx * lSymbolSize
         '--- the numbers of symbols count the additional records too
         pvAddSymbol vbNullString, lObject, LNG_SECTION_NONE, 0, 0
         If lSkip > 0 Then
             lSkip = lSkip - 1
         Else
-            lSkip = m_aObjects(lObject).Buffer.Data(lPos + ucsCrcAuxCount)
+            lSkip = m_aObjects(lObject).Buffer.Data(lPos + lExtra + ucsCrcAuxCount)
             With m_aSymbols(m_lSymbols)
                 .Name = pvGetName(m_aObjects(lObject).Buffer, lPos, lTexts, False)
                 .Value = pvGetLong(m_aObjects(lObject).Buffer, lPos + ucsCrcValue)
-                .Class = m_aObjects(lObject).Buffer.Data(lPos + ucsCrcClass)
-                lSection = pvGetWord(m_aObjects(lObject).Buffer, lPos + ucsCrcSection)
-                If lSection >= LNG_FIRST_SPECIAL Then
+                .Class = m_aObjects(lObject).Buffer.Data(lPos + lExtra + ucsCrcClass)
+                If m_aObjects(lObject).IsBig Then
+                    lSection = pvGetLong(m_aObjects(lObject).Buffer, lPos + ucsCrcSection)
+                Else
+                    lSection = pvGetWord(m_aObjects(lObject).Buffer, lPos + ucsCrcSection)
+                    If lSection >= LNG_FIRST_SPECIAL Then
+                        lSection = LNG_SECTION_ABSOLUTE
+                    End If
+                End If
+                If lSection < 0 Then
                     .Section = LNG_SECTION_ABSOLUTE
                 ElseIf lSection > 0 Then
                     .Section = m_aObjects(lObject).FirstSection + lSection
                 End If
                 If .Class = IMAGE_SYM_CLASS_WEAK_EXTERNAL And lSkip > 0 Then
                     '--- the symbol to use when no other file has this one
-                    .Target = m_aObjects(lObject).FirstSymbol + pvGetLong(m_aObjects(lObject).Buffer, lPos + ucsCrcSymbolSize) + 1
+                    .Target = m_aObjects(lObject).FirstSymbol + pvGetLong(m_aObjects(lObject).Buffer, lPos + lSymbolSize) + 1
                 ElseIf .Class = IMAGE_SYM_CLASS_STATIC And .Value = 0 And .Section > 0 And lSkip > 0 Then
-                    m_aSections(.Section).Selection = m_aObjects(lObject).Buffer.Data(lPos + ucsCrcSymbolSize + ucsCrcAuxSelection)
+                    m_aSections(.Section).Selection = m_aObjects(lObject).Buffer.Data(lPos + lSymbolSize + ucsCrcAuxSelection)
                 End If
                 If .Name Like "*__CxxFrameHand*" Or .Name Like "*_CxxThrowException*" Then
                     m_sError = "C++ exceptions are not supported"

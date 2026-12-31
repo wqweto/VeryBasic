@@ -63,6 +63,9 @@ Private Const STR_TYPE_LIBRARY          As String = "TYPELIB"
 Private Const STR_COMPILER             As String = "COMPILER"
 Private Const STR_COMPILER_MARK         As String = "@compiler:"
 Private Const LNG_COMPRESSED_SIZE       As Long = 16384
+'--- C code of a large program
+Private Const LNG_MAX_CODE              As Long = &H2000000
+Private Const LNG_PART_SIZE             As Long = &H800000
 '--- method addresses
 Private Const LNG_METHOD_ADDRESSES      As Long = 1024
 Private Const LNG_MAX_ADDRESSES         As Long = 65536
@@ -74,6 +77,7 @@ Private Const STR_ERR_RESOURCES         As String = "error: the same resource is
 Private Const STR_ERR_RESERVED          As String = "error: '%1' has a resource that the program needs for itself, %2"
 Private Const STR_ERR_LINK              As String = "error: cannot link: %1"
 Private Const STR_ERR_COMPILER          As String = "error: %1"
+Private Const STR_ERR_TEMPORARY         As String = "a file cannot be written in the folder for temporary files"
 Private Const STR_ERR_WRITE             As String = "error: cannot write '%1'"
 Private Const STR_COMPILED              As String = "Compiled with %1"
 Private Const STR_ERR_NO_CLASSES        As String = "error: a DLL needs a class with Attribute VB_Exposed = True"
@@ -82,6 +86,11 @@ Private Const STR_ERR_TYPE_LIBRARY      As String = "error: cannot make the type
 Private Const STR_SINGLE                As String = "Single"
 Private Const STR_ERR_THREADING         As String = "error: ThreadingModel is '%1' but has to be Apartment or Single"
 Private Const STR_ERR_ADDRESSES         As String = "error: MaxMethodAddresses is '%1' but has to be from 1 to %2"
+
+Private Type UcsTextBuffer
+    Data()              As Byte
+    Size                As Long
+End Type
 
 '=========================================================================
 ' Functions
@@ -283,16 +292,147 @@ Private Sub pvTakeBytes(cLines As Collection, baText() As Byte)
     Set cLines = Nothing
 End Sub
 
-'--- C code for the program, which a compiler turns into an object file for the linker
+'--- a large program in several temporary files, the one with the tables is the first. Other compilers than the one that comes
+'--- with veb need much more memory and time for it in one file. VB_PART and VB_PARTS are explained in runtime.h
+Private Function pvSaveParts(cLines As Collection, uLayout As UcsNativeLayout, cFiles As Collection) As Boolean
+    Dim uHead           As UcsTextBuffer
+    Dim uMain           As UcsTextBuffer
+    Dim uPart           As UcsTextBuffer
+    Dim lLine           As Long
+    Dim lUnit           As Long
+    Dim vElem           As Variant
+    Dim sMacro          As String
+    Dim vFile           As Variant
+
+    Set cFiles = New Collection
+    lUnit = 1
+    pvSaveParts = True
+    For Each vElem In cLines
+        lLine = lLine + 1
+        If lLine <= uLayout.HeadEnd Then
+            pvAddText uHead, CStr(vElem)
+        ElseIf lLine <= uLayout.TablesEnd Or lLine > uLayout.UnitsEnd Then
+            If uMain.Size = 0 Then
+                pvStartText uMain, "#define VB_PARTS", uHead
+            End If
+            pvAddText uMain, CStr(vElem)
+        Else
+            If lLine = uLayout.FrameMacro Then
+                sMacro = vElem
+            ElseIf lUnit <= uLayout.UnitCount Then
+                If uLayout.Units(lUnit) = lLine Then
+                    lUnit = lUnit + 1
+                    If uPart.Size > LNG_PART_SIZE Then
+                        pvSaveParts = pvSaveParts And pvSaveText(uPart, cFiles)
+                    End If
+                End If
+            End If
+            If uPart.Size = 0 Then
+                pvStartText uPart, "#define VB_PART", uHead
+                If LenB(sMacro) <> 0 And lLine <> uLayout.FrameMacro Then
+                    pvAddText uPart, sMacro
+                End If
+            End If
+            pvAddText uPart, CStr(vElem)
+        End If
+    Next
+    Set cLines = Nothing
+    pvSaveParts = pvSaveParts And pvSaveText(uMain, cFiles, IsFirst:=True)
+    pvSaveParts = pvSaveParts And pvSaveText(uPart, cFiles)
+    If Not pvSaveParts Then
+        For Each vFile In cFiles
+            DeleteTemporaryFile CStr(vFile)
+        Next
+    End If
+End Function
+
+Private Sub pvStartText(uBuffer As UcsTextBuffer, sLine As String, uHead As UcsTextBuffer)
+    pvAddText uBuffer, sLine
+    pvReserve uBuffer, uHead.Size
+    Call CopyMemory(VarPtr(uBuffer.Data(uBuffer.Size)), VarPtr(uHead.Data(0)), uHead.Size)
+    uBuffer.Size = uBuffer.Size + uHead.Size
+End Sub
+
+Private Sub pvAddText(uBuffer As UcsTextBuffer, sLine As String)
+    Dim baLine()        As Byte
+
+    pvReserve uBuffer, Len(sLine) + 2
+    If LenB(sLine) <> 0 Then
+        baLine = StrConv(sLine, vbFromUnicode)
+        Call CopyMemory(VarPtr(uBuffer.Data(uBuffer.Size)), VarPtr(baLine(0)), UBound(baLine) + 1)
+        uBuffer.Size = uBuffer.Size + UBound(baLine) + 1
+    End If
+    uBuffer.Data(uBuffer.Size) = ucsChrReturn
+    uBuffer.Data(uBuffer.Size + 1) = ucsChrLineFeed
+    uBuffer.Size = uBuffer.Size + 2
+End Sub
+
+Private Sub pvReserve(uBuffer As UcsTextBuffer, ByVal lSize As Long)
+    If uBuffer.Size = 0 Then
+        ReDim uBuffer.Data(0 To LNG_PART_SIZE + lSize) As Byte
+    ElseIf uBuffer.Size + lSize > UBound(uBuffer.Data) + 1 Then
+        ReDim Preserve uBuffer.Data(0 To uBuffer.Size + uBuffer.Size \ 2 + lSize) As Byte
+    End If
+End Sub
+
+'--- the buffer is empty after this
+Private Function pvSaveText(uBuffer As UcsTextBuffer, cFiles As Collection, Optional ByVal IsFirst As Boolean) As Boolean
+    Dim sFile           As String
+
+    pvSaveText = True
+    If uBuffer.Size > 0 Then
+        ReDim Preserve uBuffer.Data(0 To uBuffer.Size - 1) As Byte
+        pvSaveText = SaveTemporaryFile(uBuffer.Data, ".c", sFile, OwnName:=True)
+        If pvSaveText Then
+            If IsFirst And cFiles.Count > 0 Then
+                cFiles.Add sFile, Before:=1
+            Else
+                cFiles.Add sFile
+            End If
+        End If
+        Erase uBuffer.Data
+        uBuffer.Size = 0
+    End If
+End Function
+
+Private Function pvIsLargeCode(cLines As Collection) As Boolean
+    Dim vElem           As Variant
+    Dim lSize           As Long
+
+    For Each vElem In cLines
+        lSize = lSize + Len(vElem) + 2
+        If lSize > LNG_MAX_CODE Then
+            pvIsLargeCode = True
+            Exit Function
+        End If
+    Next
+End Function
+
+'--- C code for the program, which a compiler turns into object files for the linker
 Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOptions, cFunctions As Collection, ByVal lBindings As Long, sText As String) As Boolean
     Dim cLines          As Collection
+    Dim uLayout         As UcsNativeLayout
     Dim baCode()        As Byte
+    Dim cFiles          As Collection
+    Dim cObjects        As Collection
     Dim sObject         As String
+    Dim bCompiled       As Boolean
+    Dim vElem           As Variant
 
     Set cLines = New Collection
     ShareNativeClasses uPackage
-    GenerateNativeCode uPackage.Program, cLines, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
-    pvTakeBytes cLines, baCode
+    GenerateNativeCode uPackage.Program, cLines, uLayout, Unchecked:=uOptions.IsUnchecked, IsWindowed:=uPackage.IsWindowed, IsLibrary:=uOptions.IsLibrary, HasMemory:=uOptions.HasMemory, PoolSize:=IIf(lBindings = LNG_METHOD_ADDRESSES, 0, lBindings), FindLeaks:=uOptions.IsLeakTest
+    If LenB(uOptions.CodeFile) = 0 And Not IsBuiltInCompiler(uOptions.Compiler) Then
+        If pvIsLargeCode(cLines) Then
+            If Not pvSaveParts(cLines, uLayout, cFiles) Then
+                sText = Replace(STR_ERR_COMPILER, "%1", STR_ERR_TEMPORARY)
+                Exit Function
+            End If
+        End If
+    End If
+    If cFiles Is Nothing Then
+        pvTakeBytes cLines, baCode
+    End If
     If LenB(uOptions.CodeFile) <> 0 Then
         pvCompileNative = WriteBinaryFile(uOptions.CodeFile, baCode, UBound(baCode) + 1)
         sText = IIf(pvCompileNative, uOptions.CodeFile, Replace(STR_ERR_WRITE, "%1", uOptions.CodeFile))
@@ -304,10 +444,28 @@ Private Function pvCompileNative(uPackage As UcsPackage, uOptions As UcsBuildOpt
     AddKnownFunction "kernel32", "TlsFree"
     AddKnownFunction "kernel32", "TlsSetValue"
     AddFunctionLinks cFunctions
-    If CompileCode(baCode, uOptions.Compiler, uOptions.Arguments, uOptions.IsX64, sObject, sText) Then
+    If cFiles Is Nothing Then
+        bCompiled = CompileCode(baCode, uOptions.Compiler, uOptions.Arguments, uOptions.IsX64, sObject, sText)
+        Set cObjects = New Collection
+        cObjects.Add sObject
+    Else
+        bCompiled = CompileFiles(cFiles, uOptions.Compiler, uOptions.Arguments, uOptions.IsX64, cObjects, sText)
+    End If
+    If bCompiled Then
+        sObject = cObjects.Item(1)
         uOptions.Compiler = pvAddCompilerName(sObject)
-        pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
-        DeleteTemporaryFile sObject
+        pvCompileNative = True
+        For Each vElem In cObjects
+            If vElem <> sObject And pvCompileNative Then
+                pvCompileNative = AddObjectFile(CStr(vElem), sText, IsPart:=True)
+            End If
+        Next
+        If pvCompileNative Then
+            pvCompileNative = AddNativeObject(sObject, STR_NATIVE_START, sText)
+        End If
+        For Each vElem In cObjects
+            DeleteTemporaryFile CStr(vElem)
+        Next
         If Not pvCompileNative Then
             sText = Replace(STR_ERR_LINK, "%1", sText)
         End If

@@ -1,0 +1,8 @@
+args: run object-files-big.veb
+vb6: no
+x64: no
+--- output
+5
+6 7
+1040 21
+11 44 -1

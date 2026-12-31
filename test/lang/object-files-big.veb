@@ -1,0 +1,21 @@
+Option Explicit
+
+Private Declare Function add Lib "obj\sample-big.obj" (ByVal a As Long, ByVal b As Long) As Long
+Private Declare Function next_ Lib "obj\sample-big.obj" Alias "next" () As Long
+Private Declare Function use_other Lib "obj\sample-big.obj" (ByVal x As Long) As Long
+Private Declare Function other Lib "obj\other.obj" (ByVal x As Long) As Long
+Private Declare Function choose_ Lib "obj\sample-big.obj" Alias "choose" (ByVal x As Long) As Long
+'--- the object file needs it
+Private Declare Function lstrlenW Lib "kernel32" (ByVal lpString As LongPtr) As Long
+
+'--- a file made with /bigobj has other records for its sections and symbols
+Sub Main()
+    On Error GoTo EH
+    Console.WriteLine add(2, 3)
+    Console.WriteLine next_() & " " & next_()
+    Console.WriteLine use_other(20) & " " & other(1)
+    Console.WriteLine choose_(0) & " " & choose_(3) & " " & choose_(9)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

@@ -12,6 +12,21 @@ Option Explicit
 DefObj A-Z
 
 '=========================================================================
+' Public enums
+'=========================================================================
+
+'--- the lines of the C code for compiling it in several files. All of them need the ones to HeadEnd. A unit has the number of
+'--- its first line, and is a pool of method addresses or, after the line FrameMacro, a procedure
+Public Type UcsNativeLayout
+    HeadEnd             As Long
+    TablesEnd           As Long
+    FrameMacro          As Long
+    UnitsEnd            As Long
+    Units()             As Long
+    UnitCount           As Long
+End Type
+
+'=========================================================================
 ' API
 '=========================================================================
 
@@ -116,7 +131,9 @@ Private Type UcsNativeInfo
     HasCode             As Boolean
     IsCallback          As Boolean
     IsBound             As Boolean
+    IsEvent             As Boolean
     CodeStart           As Long
+    PoolPlace           As Long
 End Type
 
 '--- a String is borrowed when it still belongs to a variable, and is copied only when needed. An object or a
@@ -147,7 +164,7 @@ End Type
 '=========================================================================
 
 '--- the C code for a program that is ready to be built, line by line. The result is the number of its functions
-Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, Optional ByVal Unchecked As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean, Optional ByVal PoolSize As Long, Optional ByVal FindLeaks As Boolean) As Long
+Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection, uLayout As UcsNativeLayout, Optional ByVal Unchecked As Boolean, Optional ByVal IsWindowed As Boolean, Optional ByVal IsLibrary As Boolean, Optional ByVal HasMemory As Boolean, Optional ByVal PoolSize As Long, Optional ByVal FindLeaks As Boolean) As Long
     Dim sText           As String
     Dim lIdx            As Long
     Dim lSize           As Long
@@ -192,7 +209,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     If m_bIsApartment Then
         cLines.Add "#define G(n) (own_get_local() + VB_LOCAL_HEAD + n)"
     Else
-        cLines.Add "static VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
+        cLines.Add "VB_SHARE VB_ALIGN vb_i4 vb_globals[" & (lSize \ 4 + 4) & "];"
         cLines.Add "#define G(n) ((vb_ptr)vb_globals + n)"
     End If
     m_lLocalSize = lSize
@@ -209,24 +226,55 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         If m_aInfo(lIdx).IsCallback Then
             cLines.Add pvGetCallback(uProgram, lIdx) & ";"
         End If
+        If m_aInfo(lIdx).IsEvent Then
+            cLines.Add "VB_KNOWN(const vb_param a" & lIdx & "[" & uProgram.Procedures(lIdx).ParamCount & "])"
+        End If
+        If m_aInfo(lIdx).IsBound And m_aInfo(lIdx).HasCode Then
+            pvAddVariable "u" & lIdx & "o", m_lPoolSize * GetPointerSize(), cLines
+            m_aInfo(lIdx).PoolPlace = m_lLocalSize - m_lPoolSize * GetPointerSize()
+            cLines.Add "VB_KNOWN(vb_pool u" & lIdx & ")"
+        End If
     Next
+    uLayout.UnitCount = 0
+    ReDim uLayout.Units(1 To 2 * uProgram.ProcedureCount + 1) As Long
+    '--- a place for the names
+    cLines.Add vbNullString
+    uLayout.HeadEnd = cLines.Count
     pvAddTables uProgram, cLines
+    uLayout.TablesEnd = cLines.Count
+    For lIdx = 1 To uProgram.ProcedureCount
+        If m_aInfo(lIdx).IsBound And m_aInfo(lIdx).HasCode Then
+            pvStartUnit uLayout, cLines
+            pvAddPool uProgram, lIdx, cLines
+        End If
+    Next
     cLines.Add "#define b ((vb_ptr)frame.s)"
+    uLayout.FrameMacro = cLines.Count
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).HasCode Then
+            pvStartUnit uLayout, cLines
             pvGenerateProcedure uProgram, lIdx, cLines
             GenerateNativeCode = GenerateNativeCode + 1
         End If
     Next
+    uLayout.UnitsEnd = cLines.Count
     cLines.Add "#undef b"
     pvAddPlaces uProgram, cLines
     pvGenerateProgramStart uProgram, IsWindowed Or IsLibrary, cLines
     If IsLibrary Then
         pvGenerateLibraryStart uProgram, cLines
     End If
+    cLines.Add ConcatCollection(m_cNameLines, vbCrLf), After:=uLayout.HeadEnd
+    cLines.Remove uLayout.HeadEnd
+    Set m_cNameLines = Nothing
     Set m_cBody = Nothing
     Set m_cTemps = Nothing
 End Function
+
+Private Sub pvStartUnit(uLayout As UcsNativeLayout, cLines As Collection)
+    uLayout.UnitCount = uLayout.UnitCount + 1
+    uLayout.Units(uLayout.UnitCount) = cLines.Count + 1
+End Sub
 
 '--- memory with this name. Each apartment of a DLL has its own, after the module variables
 Private Sub pvAddVariable(sName As String, ByVal lSize As Long, cLines As Collection)
@@ -235,7 +283,7 @@ Private Sub pvAddVariable(sName As String, ByVal lSize As Long, cLines As Collec
         cLines.Add "#define " & sName & " ((vb_ptr *)G(" & m_lLocalSize & "))"
         m_lLocalSize = m_lLocalSize + lSize
     Else
-        cLines.Add "static VB_ALIGN vb_ptr " & sName & "[" & (lSize + GetPointerSize() - 1) \ GetPointerSize() & "];"
+        cLines.Add "VB_SHARE VB_ALIGN vb_ptr " & sName & "[" & (lSize + GetPointerSize() - 1) \ GetPointerSize() & "];"
     End If
 End Sub
 
@@ -257,6 +305,8 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
                     m_aInfo(.Code(lPos + 1)).IsCallback = True
                 ElseIf .Code(lPos) = ucsOpcMethodAddress Then
                     pvBindProcedure uProgram, .Code(lPos + 1)
+                ElseIf .Code(lPos) = ucsOpcNextEvent Then
+                    m_aInfo(lIdx).IsEvent = (.ParamCount > 0)
                 End If
                 lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
             Loop
@@ -367,7 +417,7 @@ Private Function pvGetSignature(uProgram As UcsProgram, ByVal lProcedure As Long
 End Function
 
 Private Function pvGetPrototype(uProgram As UcsProgram, ByVal lProcedure As Long) As String
-    pvGetPrototype = "static " & pvGetSignature(uProgram, lProcedure, "p" & lProcedure, WithNames:=True)
+    pvGetPrototype = "VB_CODE " & pvGetSignature(uProgram, lProcedure, "p" & lProcedure, WithNames:=True)
 End Function
 
 '--- a procedure with its arguments in slots, for calls by name
@@ -1758,7 +1808,6 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         sFunction = "((" & sPointer & ")(" & Mid$(sTypes, 3) & "))vb_links[" & aParts(2) & "])"
     Else
         m_cTemps.Add "static " & sPointer & "f)(" & Mid$(sTypes, 3) & ")"
-        Set m_cNameLines = m_cTexts
         m_cTexts.Add "static vb_ptr k" & m_lProcedure & "[2];"
         sValue = "k" & m_lProcedure & "[0] = " & pvGetNameText(aParts(3)) & "; k" & m_lProcedure & "[1] = " & pvGetNameText(aParts(2)) & ";"
         pvMarkPosition uProgram, lPos, IsLibrary:=True
@@ -1823,7 +1872,6 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         If bResult And sResultKind <> "E" Then
             pvAdd "if (y < 0) P(" & sResult & ") = 0;"
         End If
-        Set m_cNameLines = m_cTexts
         sValue = "0, 0"
         If InStr(aParts(0), "M") <> 0 Then
             '--- a function of a module has no object that knows more about the error
@@ -3556,12 +3604,8 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
     Dim sResult         As String
     Dim sParams         As String
     Dim sArguments      As String
-    Dim lPlace          As Long
     Dim cNames          As Collection
 
-    If LenB(pvListProcedure(uProgram, lProcedure, cLines)) < 4 Then
-        Exit Sub
-    End If
     sResult = pvGetCallbackResult(uProgram, lProcedure)
     With uProgram.Procedures(lProcedure)
         For lIdx = 1 To .ParamCount - 1
@@ -3569,8 +3613,6 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
             sParams = sParams & ", " & pvGetOutsideType(eType) & " l" & lIdx
             sArguments = sArguments & ", l" & lIdx
         Next
-        pvAddVariable "u" & lProcedure & "o", m_lPoolSize * GetPointerSize(), cLines
-        lPlace = m_lLocalSize - m_lPoolSize * GetPointerSize()
         cLines.Add "static " & sResult & " z" & lProcedure & "(vb_i4 i" & sParams & ")"
         cLines.Add "{"
         cLines.Add "    vb_ptr self = u" & lProcedure & "o[i];"
@@ -3584,7 +3626,7 @@ Private Sub pvAddPool(uProgram As UcsProgram, ByVal lProcedure As Long, cLines A
     End With
     cLines.Add "static void *const z" & lProcedure & "f[] = { " & ConcatCollection(cNames, ", ") & " };"
     m_lPools = m_lPools + 1
-    cLines.Add "static vb_pool u" & lProcedure & " = { " & IIf(m_bIsApartment, "(vb_ptr *)" & lPlace, "u" & lProcedure & "o") & ", z" & lProcedure & "f, " & m_lPoolSize & ", " & lProcedure & ", " & IIf(m_lPools > 1, "&u" & m_lLastPool, "0") & " };"
+    cLines.Add "VB_CODE vb_pool u" & lProcedure & " = { " & IIf(m_bIsApartment, "(vb_ptr *)" & m_aInfo(lProcedure).PoolPlace, "u" & lProcedure & "o") & ", z" & lProcedure & "f, " & m_lPoolSize & ", " & lProcedure & ", " & IIf(m_lPools > 1, "&u" & m_lLastPool, "0") & " };"
     m_lLastPool = lProcedure
 End Sub
 
@@ -3612,7 +3654,7 @@ Private Function pvGetCallback(uProgram As UcsProgram, ByVal lProcedure As Long)
         For lIdx = 0 To .ParamCount - 1
             pvGetCallback = pvGetCallback & ", " & pvGetOutsideType(pvGetSlotType(uProgram, lProcedure, lIdx)) & " l" & lIdx
         Next
-        pvGetCallback = "static " & pvGetCallbackResult(uProgram, lProcedure) & IIf(.IsCDecl, " VB_CDECL w", " VB_CALL w") & lProcedure & "(" & IIf(LenB(pvGetCallback) = 0, "void", Mid$(pvGetCallback, 3)) & ")"
+        pvGetCallback = "VB_CODE " & pvGetCallbackResult(uProgram, lProcedure) & IIf(.IsCDecl, " VB_CDECL w", " VB_CALL w") & lProcedure & "(" & IIf(LenB(pvGetCallback) = 0, "void", Mid$(pvGetCallback, 3)) & ")"
     End With
 End Function
 
@@ -3650,7 +3692,7 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
         End If
     Next
     pvAddTypes uProgram, cLines
-    cLines.Add "static void own_error_text(vb_ptr variable)"
+    cLines.Add "VB_CODE void own_error_text(vb_ptr variable)"
     cLines.Add "{"
     cLines.Add "    P(variable) = p" & pvFindOwnProcedure(uProgram, STR_ERROR_TEXT) & "();"
     cLines.Add "}"
@@ -3661,7 +3703,7 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "    own_set_error(e);"
     cLines.Add "    p" & FindReportProcedure(uProgram) & "((vb_ptr)&f, s[1], s[2], e, " & Abs(bWindowed) & ");"
     cLines.Add "}"
-    cLines.Add "static void own_end_program(vb_i4 e)"
+    cLines.Add "VB_CODE void own_end_program(vb_i4 e)"
     cLines.Add "{"
     cLines.Add "    vb_handler c;"
     cLines.Add "    vb_failed = 1;"
@@ -3732,7 +3774,7 @@ Private Sub pvGenerateLibraryStart(uProgram As UcsProgram, cLines As Collection)
     End If
     pvAddFixedArrays uProgram, cLines
     cLines.Add "}"
-    cLines.Add "static vb_i4 own_is_ready(void)"
+    cLines.Add "VB_CODE vb_i4 own_is_ready(void)"
     cLines.Add "{"
     cLines.Add "    vb_handler c;"
     cLines.Add "    own_open_library();"
@@ -3852,10 +3894,9 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
             pvListProcedure uProgram, lIdx, cBody
         End If
         If m_aInfo(lIdx).IsBound Then
-            pvAddPool uProgram, lIdx, cBody
+            pvListProcedure uProgram, lIdx, cBody
         End If
     Next
-    cLines.Add ConcatCollection(m_cNameLines, vbCrLf)
     cLines.Add ConcatCollection(cBody, vbCrLf)
     cLines.Add "static const vb_class *const vb_class_list[] = { " & ConcatCollection(cClasses, ", ") & " };"
 End Sub
@@ -4238,9 +4279,9 @@ Private Function pvGetShared(ByVal eType As UcsDataTypeEnum) As String
     Next
 End Function
 
-Private Sub pvAddList(cLines As Collection, sName As String, cValues As Collection)
+Private Sub pvAddList(cLines As Collection, sName As String, cValues As Collection, Optional ByVal IsShared As Boolean)
     If cValues.Count > 0 Then
-        cLines.Add "static const " & sName & "[] = { " & ConcatCollection(cValues, ", ") & " };"
+        cLines.Add IIf(IsShared, "VB_CODE", "static") & " const " & sName & "[] = { " & ConcatCollection(cValues, ", ") & " };"
     End If
 End Sub
 
@@ -4276,7 +4317,7 @@ Private Function pvListProcedure(uProgram As UcsProgram, ByVal lProcedure As Lon
         If .ResultSlot >= 0 Then
             eResult = .Locals(.ResultSlot).DataType
         End If
-        pvAddList cLines, "vb_param a" & lProcedure, cParams
+        pvAddList cLines, "vb_param a" & lProcedure, cParams, IsShared:=m_aInfo(lProcedure).IsEvent
         pvAddEntry uProgram, lProcedure, cLines
         cLines.Add "static const vb_procedure q" & lProcedure & " = { e" & lProcedure & ", (vb_ptr)p" & lProcedure & ", " & .ParamCount & ", " & eResult & ", " & IIf(cParams.Count > 0, "a" & lProcedure, "0") & " };"
     End With
@@ -4335,7 +4376,6 @@ Private Function pvGetCallName(uProcedure As UcsProcedure, ByVal lConstant As Lo
         aParts = Split(uProcedure.Constants(lConstant), ",")
         lPos = InStr(aParts(2), ".")
         Set cNamed = New Collection
-        Set m_cNameLines = m_cTexts
         For lIdx = 3 To UBound(aParts)
             cNamed.Add pvGetNameText(aParts(lIdx))
         Next

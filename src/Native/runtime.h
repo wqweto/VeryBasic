@@ -70,8 +70,25 @@ typedef vb_u4 vb_uptr;
 #else
 #define VB_COMPILER "Visual C++ " VB_TEXT(_MSC_FULL_VER)
 #endif
+#ifndef VB_PART
 extern const char vb_compiler[];
 const char vb_compiler[] = "@compiler:" VB_COMPILER;
+#endif
+/* a large program is compiled in several files, see mdBuild.pvSaveParts. VB_PARTS is for the one with the variables and the
+   tables, VB_PART for the others, which have only procedures. VB_SHARE is a variable, VB_CODE a function of all files */
+#if defined(VB_PART)
+#define VB_SHARE extern
+#define VB_CODE
+#define VB_KNOWN(x) extern x;
+#elif defined(VB_PARTS)
+#define VB_SHARE
+#define VB_CODE
+#define VB_KNOWN(x) extern x;
+#else
+#define VB_SHARE static
+#define VB_CODE static
+#define VB_KNOWN(x) static x;
+#endif
 #define VB_NEXT -1
 #define VB_ERR_OVERFLOW 6
 #define VB_ERR_SUBSCRIPT 9
@@ -141,7 +158,7 @@ typedef struct {
     vb_i4 count;
     const vb_i4 *list;
 } vb_type;
-static const vb_type *vb_types;
+VB_SHARE const vb_type *vb_types;
 #define TYPE(t) (vb_types[(t) - VB_FIRST_TYPE])
 #define KIND(t) ((t) < VB_FIRST_TYPE ? 0 : TYPE(t).kind)
 
@@ -202,8 +219,8 @@ static const vb_type *vb_types;
     X(oleaut32, vb_i4, SafeArrayDestroyDescriptor, (vb_ptr)) \
     X(oleaut32, vb_i4, SafeArrayRedim, (vb_ptr, vb_ptr)) \
     Y(msvcrt, vb_r8, pow, (vb_r8, vb_r8))
-#define VB_DECLARE(dll, type, name, params) static type (VB_CALL *f_##name)params;
-#define VB_DECLARE_C(dll, type, name, params) static type (VB_CDECL *f_##name)params;
+#define VB_DECLARE(dll, type, name, params) VB_SHARE type (VB_CALL *f_##name)params;
+#define VB_DECLARE_C(dll, type, name, params) VB_SHARE type (VB_CDECL *f_##name)params;
 VB_IMPORTS(VB_DECLARE, VB_DECLARE_C)
 
 vb_ptr VB_CALL LoadLibraryA(const char *name);
@@ -248,7 +265,7 @@ typedef struct {
 vb_i4 VB_CALL TlsAlloc(void);
 vb_i4 VB_CALL TlsFree(vb_i4 index);
 vb_i4 VB_CALL TlsSetValue(vb_i4 index, vb_ptr value);
-static vb_i4 vb_tls;
+VB_SHARE vb_i4 vb_tls;
 #ifdef _WIN64
 #define VB_TLS_FIRST 0x1480
 #define VB_TLS_OTHER 0x1780
@@ -291,7 +308,7 @@ VB_INLINE vb_ptr own_get_local(void)
 }
 #define LOCAL(name) (((vb_local *)own_get_local())->name)
 #else
-static vb_local vb_only;
+VB_SHARE vb_local vb_only;
 #define LOCAL(name) (vb_only.name)
 #endif
 #define vb_err LOCAL(error)
@@ -338,7 +355,7 @@ static void own_trace(vb_i4 line, vb_i4 e)
 #endif
 
 /* memory, filled with zeros */
-static vb_ptr own_heap;
+VB_SHARE vb_ptr own_heap;
 #define NEW(size) f_HeapAlloc(own_heap, 8, size)
 #define FREE(p) f_HeapFree(own_heap, 0, p)
 
@@ -387,7 +404,8 @@ typedef struct {
 #if !defined(_MSC_VER) || defined(__clang__)
 vb_i4 own_enter(vb_ptr *registers) VB_TWICE;
 VB_NORETURN void own_jump(vb_ptr *registers);
-#ifdef _WIN64
+#ifdef VB_PART
+#elif defined(_WIN64)
 __asm__(".globl own_enter\nown_enter:\nmov %rbx,(%rcx)\nmov %rbp,8(%rcx)\nmov %rdi,16(%rcx)\nmov %rsi,24(%rcx)\nmov %r12,32(%rcx)\nmov %r13,40(%rcx)\nmov %r14,48(%rcx)\nmov %r15,56(%rcx)\n"
     "lea 8(%rsp),%rax\nmov %rax,64(%rcx)\nmov (%rsp),%rax\nmov %rax,72(%rcx)\nmovups %xmm6,80(%rcx)\nmovups %xmm7,96(%rcx)\nxor %eax,%eax\nret\n"
     ".globl own_jump\nown_jump:\nmov (%rcx),%rbx\nmov 8(%rcx),%rbp\nmov 16(%rcx),%rdi\nmov 24(%rcx),%rsi\nmov 32(%rcx),%r12\nmov 40(%rcx),%r13\nmov 48(%rcx),%r14\nmov 56(%rcx),%r15\n"
@@ -821,7 +839,7 @@ VB_INLINE vb_i4 vb_compare_var(vb_ptr a, vb_ptr b, vb_i4 *r)
     return 0;
 }
 
-static void *list_methods[12];
+VB_SHARE void *list_methods[12];
 /* a member of a Collection by its place in the interface: 7 Item, 8 Add, 9 Count, 10 Remove. The Variant at a has the
    object, the n arguments are behind it. The result replaces the object */
 #define VB_METHOD(o, i, params) ((vb_i4 (VB_CALL *)params)(*(vb_ptr **)(o))[i])
@@ -1983,7 +2001,7 @@ static void own_clear_error(void)
 
 /* the statements of the program, not those of the library: position, line, column and file. The positions of all
    procedures follow each other */
-static const vb_i4 *vb_places;
+VB_SHARE const vb_i4 *vb_places;
 
 static const vb_i4 *own_find_place(void)
 {
@@ -2370,7 +2388,7 @@ static vb_i4 own_add_key(vb_list *l, vb_item *x)
 }
 
 /* the tree of the keys, in the order of StrComp without the case. It ends at an item that is not in the list */
-static vb_item own_tree_end;
+VB_SHARE vb_item own_tree_end;
 
 static vb_i4 own_compare_keys(vb_item *x, vb_item *y)
 {
@@ -2715,7 +2733,11 @@ static vb_i4 VB_CALL enum_reset(vb_ptr self)
 }
 
 static vb_i4 VB_CALL enum_clone(vb_ptr self, vb_ptr *r);
-static void *enum_methods[7] = {(void *)enum_query, (void *)enum_add_reference, (void *)enum_release, (void *)enum_next, (void *)enum_skip, (void *)enum_reset, (void *)enum_clone};
+#ifdef VB_PART
+extern void *enum_methods[7];
+#else
+VB_SHARE void *enum_methods[7] = {(void *)enum_query, (void *)enum_add_reference, (void *)enum_release, (void *)enum_next, (void *)enum_skip, (void *)enum_reset, (void *)enum_clone};
+#endif
 
 static vb_i4 VB_CALL list_enum(vb_ptr self, vb_ptr *r)
 {
@@ -2821,7 +2843,11 @@ static vb_i4 VB_CALL list_invoke(vb_ptr self, vb_i4 member, vb_ptr id, vb_i4 loc
     return 0;
 }
 
-static void *list_methods[12] = {(void *)list_query, (void *)list_add_reference, (void *)list_release, (void *)list_info_count, (void *)list_info, (void *)list_find_names, (void *)list_invoke, (void *)list_item, (void *)list_add, (void *)list_count, (void *)list_remove, (void *)list_enum};
+#ifdef VB_PART
+extern void *list_methods[12];
+#else
+VB_SHARE void *list_methods[12] = {(void *)list_query, (void *)list_add_reference, (void *)list_release, (void *)list_info_count, (void *)list_info, (void *)list_find_names, (void *)list_invoke, (void *)list_item, (void *)list_add, (void *)list_count, (void *)list_remove, (void *)list_enum};
+#endif
 
 static vb_i4 x_new_collection(vb_ptr a)
 {
@@ -2980,7 +3006,7 @@ static void vb_no_texts(vb_ptr a)
 }
 
 /* for mdOwnMemory.bas: the number of types, or a part of one */
-static vb_i4 vb_type_count;
+VB_SHARE vb_i4 vb_type_count;
 static vb_i4 vb_type_part(vb_i4 t, vb_i4 part, vb_i4 index)
 {
     if (t == 0) return vb_type_count;

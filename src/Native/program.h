@@ -104,7 +104,7 @@ typedef struct {
 #define C_CLASS 2
 #define C_EXTERNAL 5
 #define C_SINK 6
-static const vb_class *const *vb_classes;
+VB_SHARE const vb_class *const *vb_classes;
 #define CLASS(t) (vb_classes[(t) - VB_FIRST_TYPE])
 
 /* a call by name. The names are those of the last arguments */
@@ -128,8 +128,8 @@ typedef struct {
 #define O_BOUND 2
 #define FIELD(o, c, i) ((o) + O_HEADER + (c)->fields[(i) - 1].offset)
 
-static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r);
-static vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r);
+VB_CODE vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r);
+VB_CODE vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r);
 
 /* ISupportErrorInfo is the same for all objects */
 static const vb_i4 id_support[4] = {(vb_i4)0xDF0B3D60, 0x101B548F, 0x0008658E, 0x19D12B2B};
@@ -151,7 +151,7 @@ typedef struct {
     vb_i4 type;
     void *const *methods;
 } vb_table;
-static const vb_table *vb_tables;
+VB_SHARE const vb_table *vb_tables;
 static vb_i4 own_is_own(vb_ptr o)
 {
     return o != 0 && *(vb_ptr *)P(o) == (vb_ptr)object_query;
@@ -315,8 +315,8 @@ static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
 }
 
 /* the program ends with a message about the error, and the text of the current error */
-static void own_end_program(vb_i4 e);
-static void own_error_text(vb_ptr variable);
+VB_CODE void own_end_program(vb_i4 e);
+VB_CODE void own_error_text(vb_ptr variable);
 
 #define MAX_ARGUMENTS 60
 /* an array of slots */
@@ -341,7 +341,7 @@ static vb_i4 own_has_memory(vb_i4 t)
     return KIND(t) == K_FIXED;
 }
 
-static void *vb_object_table[7];
+VB_SHARE void *vb_object_table[7];
 
 /* releases a field. A UDT and a fixed-length text are in the object itself */
 static void own_release_field(vb_i4 t, vb_ptr a)
@@ -372,7 +372,7 @@ typedef struct vb_pool {
     vb_i4 number;
     struct vb_pool *next;
 } vb_pool;
-static vb_pool *vb_pools;
+VB_SHARE vb_pool *vb_pools;
 /* with several apartments the objects are after the module variables */
 #ifdef VB_APARTMENT
 #define POOL(x) ((vb_ptr *)(own_get_local() + VB_LOCAL_HEAD + (vb_ptr)(x)->objects))
@@ -463,7 +463,8 @@ static void own_release_reference(vb_ptr o)
 /* the methods that every object has */
 static vb_ptr own_view(vb_ptr o, vb_ptr id);
 
-static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+#ifndef VB_PART
+VB_CODE vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
 {
     vb_ptr o;
     *r = 0;
@@ -498,6 +499,7 @@ static vb_i4 VB_CALL object_query(vb_ptr self, vb_ptr id, vb_ptr *r)
     own_add_reference(*r);
     return 0;
 }
+#endif
 
 static vb_i4 VB_CALL object_add_reference(vb_ptr self)
 {
@@ -707,8 +709,8 @@ static const vb_u1 default_form[][2] = {{168, 4}, {169, 56}, {170, 4}, {171, 20}
 static const vb_u1 default_control[][2] = {{174, 12}, {175, 12}, {206, 4}, {208, 4}, {213, 72}, {214, 36}, {215, 4}, {216, 28}, {217, 128}, {218, 16}, {219, 20}, {220, 72}, {221, 44}, {222, 44}, {223, 12}, {224, 12}, {226, 4}, {227, 4}, {228, 20}, {229, 12}, {230, 12}, {231, 44}, {232, 20}, {0, 0}};
 /* the interface _Form of VB6 */
 static const vb_i4 id_form[4] = {0x33AD4F39, 0x11CF6699, (vb_i4)0xAA000CB7, (vb_i4)0x93D36000};
-static void *vb_form_table[7 + DEFAULT_METHODS];
-static void *vb_control_table[7 + DEFAULT_METHODS];
+VB_SHARE void *vb_form_table[7 + DEFAULT_METHODS];
+VB_SHARE void *vb_control_table[7 + DEFAULT_METHODS];
 
 static void *own_find_default(const vb_u1 sizes[][2], vb_i4 place)
 {
@@ -1594,7 +1596,11 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     return e;
 }
 
-static void *vb_object_table[7] = {(void *)object_query, (void *)object_add_reference, (void *)object_release, (void *)object_info_count, (void *)object_info, (void *)object_find_names, (void *)object_invoke};
+#ifdef VB_PART
+extern void *vb_object_table[7];
+#else
+VB_SHARE void *vb_object_table[7] = {(void *)object_query, (void *)object_add_reference, (void *)object_release, (void *)object_info_count, (void *)object_info, (void *)object_find_names, (void *)object_invoke};
+#endif
 
 /* events. A connection belongs to a variable and is known by its number, because handlers can make and end others */
 typedef struct {
@@ -1672,7 +1678,11 @@ static vb_i4 VB_CALL sink_invoke(vb_sink *self, vb_i4 id, vb_ptr iid, vb_i4 loca
     for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
     return 0;
 }
-static void *vb_sink_table[7] = {(void *)sink_query, (void *)sink_add_reference, (void *)sink_release, (void *)object_info_count, (void *)object_info, (void *)sink_find_names, (void *)sink_invoke};
+#ifdef VB_PART
+extern void *vb_sink_table[7];
+#else
+VB_SHARE void *vb_sink_table[7] = {(void *)sink_query, (void *)sink_add_reference, (void *)sink_release, (void *)object_info_count, (void *)object_info, (void *)sink_find_names, (void *)sink_invoke};
+#endif
 
 static vb_i4 own_advise(vb_connection *x)
 {
@@ -2243,7 +2253,11 @@ static vb_i4 VB_CALL support_query(vb_ptr self, vb_ptr id, vb_ptr *r);
 static vb_i4 VB_CALL support_keep(vb_ptr self) { return 1; }
 static vb_i4 VB_CALL support_ask(vb_ptr self, vb_ptr id) { return 0; }
 static void *const vb_support_table[4] = {(void *)support_query, (void *)support_keep, (void *)support_keep, (void *)support_ask};
-static void *const *vb_support = vb_support_table;
+#ifdef VB_PART
+extern void *const *vb_support;
+#else
+VB_SHARE void *const *vb_support = vb_support_table;
+#endif
 static vb_ptr own_get_support(void) { return (vb_ptr)&vb_support; }
 static vb_i4 VB_CALL support_query(vb_ptr self, vb_ptr id, vb_ptr *r)
 {
@@ -2251,7 +2265,8 @@ static vb_i4 VB_CALL support_query(vb_ptr self, vb_ptr id, vb_ptr *r)
     return *r != 0 ? 0 : (vb_i4)0x80004002;
 }
 
-static vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r)
+#ifndef VB_PART
+VB_CODE vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r)
 {
     *r = 0;
     if (own_same_id(id, id_support)) {
@@ -2270,6 +2285,7 @@ static vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r)
     }
     return object_query(((vb_view *)self)->object, id, r);
 }
+#endif
 
 static vb_i4 VB_CALL view_add_reference(vb_ptr self) { return object_add_reference(((vb_view *)self)->object); }
 static vb_i4 VB_CALL view_release(vb_ptr self) { return object_release(((vb_view *)self)->object); }
@@ -2394,7 +2410,7 @@ static vb_ptr own_view(vb_ptr o, vb_ptr id)
 
 /* calls of the program on other threads are refused and counted */
 #define VB_ERR_THREAD 51
-static volatile vb_i4 vb_refused;
+VB_SHARE volatile vb_i4 vb_refused;
 static vb_i4 own_is_other_thread(void)
 {
 #ifdef VB_APARTMENT
@@ -2408,7 +2424,7 @@ static vb_i4 own_is_other_thread(void)
 }
 
 /* while the program shows the error that ends it, no code of it runs any more. Its windows still draw themselves */
-static vb_i4 vb_failed;
+VB_SHARE vb_i4 vb_failed;
 static vb_ptr own_ignore_message(vb_ptr window, vb_i4 message, vb_ptr w, vb_ptr l)
 {
     vb_i4 (VB_CALL *test)(vb_ptr) = (vb_i4 (VB_CALL *)(vb_ptr))own_get("user32", "IsWindow");
@@ -2482,9 +2498,9 @@ static vb_i4 own_find_leaks(vb_i4 (*run)(void))
 
 #ifdef VB_LIBRARY
 /* a DLL. The compiler makes a function for each method and each public variable of the classes that others can use */
-static const vb_shared *const *vb_library_classes;
-static const vb_ptr *vb_library_texts;
-static vb_i4 vb_library_count;
+VB_SHARE const vb_shared *const *vb_library_classes;
+VB_SHARE const vb_ptr *vb_library_texts;
+VB_SHARE vb_i4 vb_library_count;
 
 /* for mdOwnLibrary.bas: the texts of a class, or those of the library for class 0 */
 static vb_i4 vb_library_size(void) { return vb_library_count; }
@@ -2599,7 +2615,7 @@ static vb_i4 own_is_wrong_thread(vb_ptr self)
 }
 
 /* runs Main for the first object of the DLL, or of the apartment. False if it has failed */
-static vb_i4 own_is_ready(void);
+VB_CODE vb_i4 own_is_ready(void);
 
 /* class factories live as long as the DLL */
 typedef struct {
