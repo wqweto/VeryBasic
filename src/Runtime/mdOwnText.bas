@@ -431,12 +431,14 @@ End Function
 
 Public Function OwnJoin(vParts As Variant, sDelimiter As String) As String
     Dim lIdx            As Long
+    Dim sPart           As String
 
     For lIdx = LBound(vParts) To UBound(vParts)
         If lIdx > LBound(vParts) Then
             OwnJoin = OwnJoin & sDelimiter
         End If
-        OwnJoin = OwnJoin & vParts(lIdx)
+        sPart = vParts(lIdx)
+        OwnJoin = OwnJoin & sPart
     Next
 End Function
 
@@ -657,7 +659,31 @@ Public Function OwnVal(sText As String) As Double
         On Error GoTo 0
         Err.Raise ucsErrOverflow
     End If
+    pvCheckSuffix sChar, OwnVal, bPoint Or lExponent <> 0
 End Function
+
+'--- a type character after the number limits it
+Private Sub pvCheckSuffix(sChar As String, ByVal dblValue As Double, ByVal bIsReal As Boolean)
+    Dim dblLimit        As Double
+
+    On Error GoTo 0
+    Select Case sChar
+    Case "%"
+        dblLimit = 32767
+    Case "&"
+        dblLimit = 2147483647#
+    Case "@"
+        dblLimit = 922337203685477#
+        bIsReal = False
+    Case Else
+        Exit Sub
+    End Select
+    If bIsReal Then
+        Err.Raise ucsErrTypeMismatch
+    ElseIf Abs(dblValue) >= dblLimit + 1 Then
+        Err.Raise ucsErrOverflow
+    End If
+End Sub
 
 '--- after the sign of a hexadecimal or octal number. Four hexadecimal digits are an Integer
 Private Function pvGetRadixValue(sText As String) As Double
@@ -685,10 +711,8 @@ Private Function pvGetRadixValue(sText As String) As Double
         ElseIf lDigit >= 0 And lDigit < 2 ^ lBits Then
             bStarted = True
             dblValue = dblValue * 2 ^ lBits + lDigit
-            If dblValue > 4294967295# Then
-                On Error GoTo 0
-                Err.Raise ucsErrOverflow
-            End If
+            '--- only the last 32 bits count
+            dblValue = dblValue - Int(dblValue / 4294967296#) * 4294967296#
         Else
             Exit For
         End If

@@ -1,0 +1,63 @@
+'--- as in VB6 a value with a type decides how it is compared with a Variant, and a Single with a Double as a Single
+Option Explicit
+
+Sub Main()
+    Dim vText           As Variant
+    Dim vNumber         As Variant
+    Dim vFlag           As Variant
+    Dim nValue          As Integer
+    Dim sText           As String
+    Dim bFlag           As Boolean
+    Dim sngValue        As Single
+    Dim dblValue        As Double
+    Dim cyValue         As Currency
+    Dim dValue          As Date
+
+    vText = "10"
+    vNumber = 10
+    vFlag = True
+    nValue = 10
+    sText = "10"
+    bFlag = True
+    Console.WriteLine "two Variants: " & (vText = vNumber) & " " & (vNumber < vText) & " " & (vText > vNumber)
+    Console.WriteLine "literals: " & (vText = 10) & " " & (vNumber = "10") & " " & (10 = vText) & " " & ("10" = vNumber)
+    Console.WriteLine "variables: " & (vText = nValue) & " " & (sText = vNumber) & " " & (vText <> nValue) & " " & (vText >= nValue)
+    Console.WriteLine "order: " & (vText > 9) & " " & (vText < 9) & " " & (vNumber > "9") & " " & (vNumber < "9")
+    Console.WriteLine "Boolean: " & (vText = bFlag) & " " & (vFlag = "True") & " " & (vFlag = "1") & " " & ("False" = vFlag)
+    vText = "abc"
+    Console.WriteLine "no number: " & (vText = 10) & " " & (vText > 10) & " " & (vText < 10)
+    vText = Empty
+    Console.WriteLine "Empty: " & (vText = 0) & " " & (vText = "") & " " & (vText < 1) & " " & (vText < "a")
+    vText = Null
+    Console.WriteLine "Null: " & TypeName(vText = 10) & " " & TypeName("a" < vText)
+    vText = "1.1.2000"
+    dValue = DateSerial(2000, 1, 1)
+    vNumber = dValue
+    Console.WriteLine "Date: " & (vNumber = dValue) & " " & (dValue <= vNumber) & " " & (vNumber = CDbl(dValue))
+    sngValue = 1.1
+    dblValue = 1.1
+    cyValue = 1.1
+    vNumber = sngValue
+    Console.WriteLine "Single: " & (sngValue = dblValue) & " " & (sngValue = 1.1) & " " & (cyValue = sngValue) & " " & (vNumber = dblValue) & " " & (sngValue < dblValue)
+    vText = "10"
+    Select Case vText
+    Case 5 To 9
+        Console.WriteLine "from 5 to 9"
+    Case 10
+        Console.WriteLine "case 10"
+    Case Else
+        Console.WriteLine "another case"
+    End Select
+    Select Case 10
+    Case vText
+        Console.WriteLine "case of a text"
+    Case Else
+        Console.WriteLine "another case"
+    End Select
+    On Error GoTo EH
+    vText = CVErr(5)
+    Console.WriteLine vText = 5
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub

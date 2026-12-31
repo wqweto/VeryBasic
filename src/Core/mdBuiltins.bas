@@ -67,6 +67,7 @@ Public Enum UcsBuiltinEnum
     ucsBltInt
     ucsBltLog
     ucsBltOct
+    ucsBltPartition
     ucsBltRandomize
     ucsBltRnd
     ucsBltRound
@@ -117,9 +118,11 @@ Public Enum UcsBuiltinEnum
     ucsBltIsNull
     ucsBltIsNumeric
     ucsBltIsObject
+    ucsBltKeepNullVar
     ucsBltLBound
     ucsBltLBoundVar
     ucsBltObjPtr
+    ucsBltSkipNullVar
     ucsBltStrPtr
     ucsBltSwitch
     ucsBltTypeName
@@ -130,7 +133,10 @@ Public Enum UcsBuiltinEnum
     ucsBltDDB
     ucsBltFV
     ucsBltIPmt
+    ucsBltIRR
+    ucsBltMIRR
     ucsBltNPer
+    ucsBltNPV
     ucsBltPmt
     ucsBltPPmt
     ucsBltPV
@@ -227,46 +233,47 @@ Public Sub LoadBuiltins()
     AddBuiltin "FormatDateTime", ucsTypStr, "Expression:Date,NamedFormat:Long=0"
     AddBuiltin "FormatNumber", ucsTypStr, "Expression:Var,NumDigitsAfterDecimal:Long=-1,IncludeLeadingDigit:Long=-2,UseParensForNegativeNumbers:Long=-2,GroupDigits:Long=-2"
     AddBuiltin "FormatPercent", ucsTypStr, "Expression:Var,NumDigitsAfterDecimal:Long=-1,IncludeLeadingDigit:Long=-2,UseParensForNegativeNumbers:Long=-2,GroupDigits:Long=-2"
-    AddBuiltin "InStr", ucsTypLong, "Long,Str,Str,Long=0"
-    AddBuiltin "InStrB", ucsTypLong, "Long,Str,Str,Long=0"
+    AddBuiltin "InStr", ucsTypLong, "Long,Str*,Str*,Long=0"
+    AddBuiltin "InStrB", ucsTypLong, "Long,Str*,Str*,Long=0"
     AddBuiltin "InStrRev", ucsTypLong, "StringCheck:Str,StringMatch:Str,Start:Long=-1,Compare:Long=0"
     AddBuiltin "Join", ucsTypStr, "SourceArray:Var,Delimiter:Str= "
-    AddBuiltin "LCase", ucsTypStr, "Str"
-    AddBuiltin "Left", ucsTypStr, "String:Str,Length:Long"
-    AddBuiltin "LeftB", ucsTypStr, "Str,Long"
-    AddBuiltin "Len", ucsTypLong, "Str"
-    AddBuiltin "LenB", ucsTypLong, "Str"
+    AddBuiltin "LCase", ucsTypStr, "Str*"
+    AddBuiltin "Left", ucsTypStr, "String:Str*,Length:Long"
+    AddBuiltin "LeftB", ucsTypStr, "Str*,Long"
+    AddBuiltin "Len", ucsTypLong, "Str*"
+    AddBuiltin "LenB", ucsTypLong, "Str*"
     AddBuiltin "Let:Bytes", ucsTypNone, "Ref,Ref,Long"
     AddBuiltin "Let:LSet", ucsTypNone, "Ref,Str"
     AddBuiltin "Let:Mid", ucsTypNone, "Ref,Long,Long=2147483647,Str"
     AddBuiltin "Let:MidB", ucsTypNone, "Ref,Long,Long=2147483647,Str"
     AddBuiltin "Let:RSet", ucsTypNone, "Ref,Str"
-    AddBuiltin "LTrim", ucsTypStr, "Str"
-    AddBuiltin "Mid", ucsTypStr, "String:Str,Start:Long,Length:Long=2147483647"
-    AddBuiltin "MidB", ucsTypStr, "Str,Long,Long=2147483647"
+    AddBuiltin "LTrim", ucsTypStr, "Str*"
+    AddBuiltin "Mid", ucsTypStr, "String:Str*,Start:Long,Length:Long=2147483647"
+    AddBuiltin "MidB", ucsTypStr, "Str*,Long,Long=2147483647"
     AddBuiltin "Replace", ucsTypStr, "Expression:Str,Find:Str,Replace:Str,Start:Long=1,Count:Long=-1,Compare:Long=0"
-    AddBuiltin "Right", ucsTypStr, "String:Str,Length:Long"
-    AddBuiltin "RightB", ucsTypStr, "Str,Long"
-    AddBuiltin "RTrim", ucsTypStr, "Str"
+    AddBuiltin "Right", ucsTypStr, "String:Str*,Length:Long"
+    AddBuiltin "RightB", ucsTypStr, "Str*,Long"
+    AddBuiltin "RTrim", ucsTypStr, "Str*"
     AddBuiltin "Space", ucsTypStr, "Number:Long"
     AddBuiltin "Split", LNG_TYPE_STRINGS, "Expression:Str,Delimiter:Str= ,Limit:Long=-1,Compare:Long=0"
-    AddBuiltin "Str", ucsTypStr, "Var"
-    AddBuiltin "StrComp", ucsTypInt, "String1:Str,String2:Str,Compare:Long=0"
-    AddBuiltin "StrConv", ucsTypStr, "String:Str,Conversion:Long,LocaleID:Long=0"
-    AddBuiltin "String", ucsTypStr, "Number:Long,Character:Var"
+    AddBuiltin "Str", ucsTypStr, "Var*"
+    AddBuiltin "StrComp", ucsTypInt, "String1:Str*,String2:Str*,Compare:Long=0"
+    AddBuiltin "StrConv", ucsTypStr, "String:Str*,Conversion:Long,LocaleID:Long=0"
+    AddBuiltin "String", ucsTypStr, "Number:Long,Character:Var*"
     AddBuiltin "StrReverse", ucsTypStr, "Str"
-    AddBuiltin "Trim", ucsTypStr, "Str"
-    AddBuiltin "UCase", ucsTypStr, "Str"
+    AddBuiltin "Trim", ucsTypStr, "Str*"
+    AddBuiltin "UCase", ucsTypStr, "Str*"
     AddBuiltin "Val", ucsTypDbl, "Str"
     AddBuiltin "Abs", LNG_TYPE_SAME, "Var"
     AddBuiltin "Atn", ucsTypDbl, "Dbl"
     AddBuiltin "Cos", ucsTypDbl, "Dbl"
     AddBuiltin "Exp", ucsTypDbl, "Dbl"
     AddBuiltin "Fix", LNG_TYPE_SAME, "Var"
-    AddBuiltin "Hex", ucsTypStr, "Var"
+    AddBuiltin "Hex", ucsTypStr, "Var*"
     AddBuiltin "Int", LNG_TYPE_SAME, "Var"
     AddBuiltin "Log", ucsTypDbl, "Dbl"
-    AddBuiltin "Oct", ucsTypStr, "Var"
+    AddBuiltin "Oct", ucsTypStr, "Var*"
+    AddBuiltin "Partition", ucsTypStr, "Long*,Long,Long,Long"
     AddBuiltin "Randomize", ucsTypNone, "Var=missing"
     AddBuiltin "Rnd", ucsTypSng, "Sng=1"
     AddBuiltin "Round", LNG_TYPE_SAME, "Number:Var,NumDigitsAfterDecimal:Long=0"
@@ -275,27 +282,27 @@ Public Sub LoadBuiltins()
     AddBuiltin "Sqr", ucsTypDbl, "Dbl"
     AddBuiltin "Tan", ucsTypDbl, "Dbl"
     AddBuiltin "Date", ucsTypDate, ""
-    AddBuiltin "DateAdd", ucsTypDate, "Interval:Str,Number:Dbl,Date:Date"
-    AddBuiltin "DateDiff", ucsTypLong, "Interval:Str,Date1:Date,Date2:Date,FirstDayOfWeek:Long=1,FirstWeekOfYear:Long=1"
-    AddBuiltin "DatePart", ucsTypInt, "Interval:Str,Date:Date,FirstDayOfWeek:Long=1,FirstWeekOfYear:Long=1"
+    AddBuiltin "DateAdd", ucsTypDate, "Interval:Str,Number:Dbl,Date:Date*"
+    AddBuiltin "DateDiff", ucsTypLong, "Interval:Str,Date1:Date*,Date2:Date*,FirstDayOfWeek:Long=1,FirstWeekOfYear:Long=1"
+    AddBuiltin "DatePart", ucsTypInt, "Interval:Str,Date:Date*,FirstDayOfWeek:Long=1,FirstWeekOfYear:Long=1"
     AddBuiltin "DateSerial", ucsTypDate, "Year:Int,Month:Int,Day:Int"
     AddBuiltin "DateValue", ucsTypDate, "Str"
-    AddBuiltin "Day", ucsTypInt, "Date"
-    AddBuiltin "Hour", ucsTypInt, "Date"
+    AddBuiltin "Day", ucsTypInt, "Date*"
+    AddBuiltin "Hour", ucsTypInt, "Date*"
     AddBuiltin "Let:Date", ucsTypNone, "Date"
     AddBuiltin "Let:Time", ucsTypNone, "Date"
-    AddBuiltin "Minute", ucsTypInt, "Date"
-    AddBuiltin "Month", ucsTypInt, "Date"
+    AddBuiltin "Minute", ucsTypInt, "Date*"
+    AddBuiltin "Month", ucsTypInt, "Date*"
     AddBuiltin "MonthName", ucsTypStr, "Month:Long,Abbreviate:Bool=False"
     AddBuiltin "Now", ucsTypDate, ""
-    AddBuiltin "Second", ucsTypInt, "Date"
+    AddBuiltin "Second", ucsTypInt, "Date*"
     AddBuiltin "Time", ucsTypDate, ""
     AddBuiltin "Timer", ucsTypSng, ""
     AddBuiltin "TimeSerial", ucsTypDate, "Hour:Int,Minute:Int,Second:Int"
     AddBuiltin "TimeValue", ucsTypDate, "Str"
-    AddBuiltin "Weekday", ucsTypInt, "Date:Date,FirstDayOfWeek:Long=1"
+    AddBuiltin "Weekday", ucsTypInt, "Date:Date*,FirstDayOfWeek:Long=1"
     AddBuiltin "WeekdayName", ucsTypStr, "Weekday:Long,Abbreviate:Bool=False,FirstDayOfWeek:Long=0"
-    AddBuiltin "Year", ucsTypInt, "Date"
+    AddBuiltin "Year", ucsTypInt, "Date*"
     AddBuiltin "Array", ucsTypVar, "Arr"
     AddBuiltin "ArrayFrom1Var", ucsTypVar, "Arr"
     AddBuiltin "ArrayCountVar", ucsTypLong, "Ref"
@@ -317,9 +324,11 @@ Public Sub LoadBuiltins()
     AddBuiltin "IsNull", ucsTypBool, "Var"
     AddBuiltin "IsNumeric", ucsTypBool, "Var"
     AddBuiltin "IsObject", ucsTypBool, "Var"
+    AddBuiltin "KeepNullVar", ucsTypVar, "Var,Ref,Ref"
     AddBuiltin "LBound", ucsTypLong, "Ref,Long=1"
     AddBuiltin "LBoundVar", ucsTypLong, "Ref,Long=1"
     AddBuiltin "ObjPtr", ucsTypLong, "Obj"
+    AddBuiltin "SkipNullVar", ucsTypVar, "Var"
     AddBuiltin "StrPtr", ucsTypLong, "Ref"
     AddBuiltin "Switch", ucsTypVar, "Arr"
     AddBuiltin "TypeName", ucsTypStr, "Var"
@@ -330,7 +339,10 @@ Public Sub LoadBuiltins()
     AddBuiltin "DDB", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=2"
     AddBuiltin "FV", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
     AddBuiltin "IPmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "IRR", ucsTypDbl, "Var,Dbl=0.1"
+    AddBuiltin "MIRR", ucsTypDbl, "Var,Dbl,Dbl"
     AddBuiltin "NPer", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
+    AddBuiltin "NPV", ucsTypDbl, "Dbl,Var"
     AddBuiltin "Pmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"
     AddBuiltin "PPmt", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0"
     AddBuiltin "PV", ucsTypDbl, "Dbl,Dbl,Dbl,Dbl=0,Long=0"

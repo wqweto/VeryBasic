@@ -2989,6 +2989,9 @@ Private Function pvInferType(ByVal lExpr As Long, ByVal lVariable As Long) As Uc
     pvInferType = ucsTypNone
     If BindExpression(lExpr) Then
         pvInferType = GetValueType(lExpr)
+        If KeepsNull(lExpr) Then
+            pvInferType = GetBuiltinType(g_uTree.Nodes(lExpr).Index)
+        End If
         If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Or pvInferType = ucsTypVar Then
             ReportError ucsErrMissingType, lVariable, Param:=GetNodeName(lVariable)
             pvInferType = ucsTypNone
@@ -4402,14 +4405,19 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
     lDone = AddLabel()
     pvStartLoop ucsKwdFor
     If bBound Then
-        '--- the second slot is for the element, the third one for the collection
+        '--- the second slot is for the element, the third one for the collection and the last one locks an array
         lSlot = AddLocal(vbNullString, ucsTypVar, Role:=LNG_ROLE_EACH)
         AddLocal vbNullString, ucsTypVar, Role:=LNG_ROLE_ITEM
         AddLocal vbNullString, ucsTypVar, Role:=LNG_ROLE_SOURCE
+        AddLocal vbNullString, GetDynamicArray(ucsTypByte), Role:=LNG_ROLE_LOCK
         EmitCollection lExpr
         Emit ucsOpcEachStart, lSlot, -1
         ClearTemps
         bSkip = (GetSinkType(lExpr) <> 0)
+        If bSkip Then
+            '--- the loop can load controls
+            Emit ucsOpcClearLocal, lSlot + 3
+        End If
         pvEmitNextItem lVariable, lSlot, lDone, bSkip
     End If
     PlaceLabel lStart
@@ -4435,6 +4443,7 @@ Private Sub pvCompileForEach(ByVal lNode As Long)
         Emit ucsOpcClearLocal, lSlot
         Emit ucsOpcClearLocal, lSlot + 1
         Emit ucsOpcClearLocal, lSlot + 2
+        Emit ucsOpcClearLocal, lSlot + 3
     End If
     m_lLoops = m_lLoops - 1
 End Sub

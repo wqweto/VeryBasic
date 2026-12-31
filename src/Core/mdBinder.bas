@@ -564,7 +564,7 @@ Private Function pvBindBinary(ByVal lNode As Long, ByVal lLeft As Long) As Boole
         bResult = pvBindScalar(lLeft)
         bResult = pvBindScalar(lRight) And bResult
         If eOperator = ucsOprLike Then
-            g_uTree.Nodes(lNode).DataType = ucsTypBool
+            g_uTree.Nodes(lNode).DataType = IIf(MayBeNull(lLeft) Or MayBeNull(lRight), ucsTypVar, ucsTypBool)
         ElseIf bResult Then
             GetBinaryTypes eOperator, GetValueType(lLeft), GetValueType(lRight), eCalc, eResult
             g_uTree.Nodes(lNode).DataType = eResult
@@ -2665,7 +2665,9 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     Dim lIdx            As Long
     Dim eParam          As UcsDataTypeEnum
     Dim lSize           As Long
+    Dim bKeepsNull      As Boolean
 
+    bKeepsNull = (g_uTree.Tokens(g_uTree.Nodes(lCallee).Token).DataType <> ucsTypStr)
     If eBuiltin = ucsBltNone Then
         ReportError IIf(eMode >= ucsBndLet, ucsErrNotVariable, ucsErrNotDeclared), lCallee, Param:=GetNodeName(lCallee)
         Exit Function
@@ -2721,8 +2723,8 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
         End If
         If eParam = LNG_TYPE_ARGUMENTS Then
             Do While lArg <> 0
-                If g_uTree.Nodes(lArg).Kind = ucsNodOmitted And eBuiltin = ucsBltFilePrint Then
-                    '--- a comma goes to the next zone
+                If g_uTree.Nodes(lArg).Kind = ucsNodOmitted And (eBuiltin = ucsBltFilePrint Or eBuiltin = ucsBltArray Or eBuiltin = ucsBltCallByName) Then
+                    '--- a comma goes to the next zone, elsewhere the argument is missing
                 ElseIf eBuiltin = ucsBltArray And HasLongDigits(lArg) Then
                     '--- good only for bytes, and it is not known yet where the array goes
                     g_uTree.Nodes(lArg).Flags = ucsFlgConstant
@@ -2807,6 +2809,36 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
     If pvBindBuiltin And eMode = ucsBndValue And g_uTree.Nodes(lNode).DataType = ucsTypNone Then
         ReportError ucsErrNoValue, lCallee, Param:=GetNodeName(lCallee)
         pvBindBuiltin = False
+    ElseIf pvBindBuiltin And bKeepsNull And g_uTree.Nodes(lNode).Kind <> ucsNodLiteral Then
+        For lIdx = GetFirstParam(eBuiltin, lArg) To lParams - 1
+            If uBuiltin.Params(lIdx).KeepsNull And MayBeNull(lArg) Then
+                g_uTree.Nodes(lNode).DataType = ucsTypVar
+            End If
+            If lArg <> 0 Then
+                lArg = g_uTree.Nodes(lArg).NextNode
+            End If
+        Next
+    End If
+End Function
+
+'--- a value whose type is not known before the program runs
+Public Function MayBeNull(ByVal lNode As Long) As Boolean
+    If lNode <> 0 Then
+        If g_uTree.Nodes(lNode).Kind <> ucsNodOmitted And (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) = 0 Then
+            MayBeNull = (GetValueType(lNode) = ucsTypVar)
+        Else
+            MayBeNull = IsNull(g_uTree.Nodes(lNode).Value)
+        End If
+    End If
+End Function
+
+'--- a function that gives Null when its argument is Null. Where the result needs a type, it is the one of the function
+Public Function KeepsNull(ByVal lNode As Long) As Boolean
+    Dim eType           As UcsDataTypeEnum
+
+    If g_uTree.Nodes(lNode).Access = ucsAccBuiltin And g_uTree.Nodes(lNode).DataType = ucsTypVar Then
+        eType = GetBuiltinType(g_uTree.Nodes(lNode).Index)
+        KeepsNull = (eType <> ucsTypVar And eType <> LNG_TYPE_SAME)
     End If
 End Function
 

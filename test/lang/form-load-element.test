@@ -5,7 +5,7 @@ leaks: no
 Change 1 run
 changed 2
 run 1500 255 False 5 txtItem
-Menu False
+Menu True
 1 5 3 7
 each 1
 each 3

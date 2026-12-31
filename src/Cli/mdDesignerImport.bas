@@ -628,7 +628,8 @@ Private Function pvSiteRefuse(ByVal lpThis As LongPtr) As Long
     pvSiteRefuse = E_NOTIMPL
 End Function
 
-Private Function pvSiteGetMoniker(ByVal lpThis As LongPtr, ByVal lAssign As Long, ByVal lWhich As Long, ByVal lpMoniker As LongPtr) As Long
+Private Function pvSiteGetMoniker(ByVal lpThis As LongPtr, ByVal lAssign As Long, ByVal lWhich As Long, lpMoniker As LongPtr) As Long
+    lpMoniker = 0
     pvSiteGetMoniker = E_NOTIMPL
 End Function
 

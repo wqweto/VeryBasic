@@ -68,6 +68,7 @@ Private Const DISPID_PROPERTYPUT            As Long = -3
 Private Const DISPID_VALUE                  As Long = 0
 '--- HRESULT
 Private Const E_NOTIMPL                     As Long = &H80004001
+Private Const E_ABORT                       As Long = &H80004004
 Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
@@ -77,6 +78,7 @@ Private Const DISP_E_EXCEPTION              As Long = &H80020009
 Private Const DISP_E_OVERFLOW               As Long = &H8002000A
 Private Const DISP_E_BADINDEX               As Long = &H8002000B
 Private Const DISP_E_BADPARAMCOUNT          As Long = &H8002000E
+Private Const DISP_E_DIVBYZERO              As Long = &H80020012
 Private Const DISP_E_PARAMNOTOPTIONAL       As Long = &H8002000F
 Private Const TYPE_E_TYPEMISMATCH           As Long = &H80028CA0
 Private Const STG_E_FILENOTFOUND            As Long = &H80030002
@@ -559,6 +561,10 @@ Public Function GetAutomationError(ByVal hResult As Long) As Long
         GetAutomationError = ucsErrNoAction
     Case E_NOINTERFACE
         GetAutomationError = ucsErrNoInterface
+    Case E_ABORT
+        GetAutomationError = ucsErrAborted
+    Case DISP_E_DIVBYZERO
+        GetAutomationError = ucsErrDivisionByZero
     Case STG_E_FILENOTFOUND
         GetAutomationError = ucsErrNoClassFile
     Case STG_E_PATHNOTFOUND
@@ -609,6 +615,8 @@ Public Function StartEach(ByVal lSlot As LongPtr, ByVal lTop As LongPtr) As UcsE
 
     ReleaseVariant lSlot
     ReleaseVariant lSlot + 2 * LNG_SLOT
+    ReleaseArray g_uMem.Pointers(lSlot + 3 * LNG_SLOT)
+    g_uMem.Pointers(lSlot + 3 * LNG_SLOT) = 0
     If GetVariantArray(GetVariantTarget(lTop * 4) \ 4, lpVariable) Then
         If g_uMem.Pointers(lpVariable \ 4) = 0 Then
             StartEach = ucsErrLoopNotStarted
@@ -618,6 +626,7 @@ Public Function StartEach(ByVal lSlot As LongPtr, ByVal lTop As LongPtr) As UcsE
             g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) = 0
         Else
             SetVariantArrayRef lSlot, lpVariable
+            g_uMem.Pointers(lSlot + 3 * LNG_SLOT) = LockArray(lpVariable)
         End If
         Exit Function
     End If
@@ -697,7 +706,13 @@ Public Function TakeNextItem(ByVal lSlot As LongPtr, bFound As Boolean) As UcsEr
 
     ReleaseVariant lSlot + LNG_SLOT
     If GetVariantArray(lSlot, lpVariable) Then
-        lpArray = g_uMem.Pointers(lpVariable \ 4)
+        lpArray = g_uMem.Pointers(lSlot + 3 * LNG_SLOT)
+        If lpArray <> 0 Then
+            '--- the address of a lock is odd
+            lpArray = lpArray - 1
+        Else
+            lpArray = g_uMem.Pointers(lpVariable \ 4)
+        End If
         bFound = (g_uMem.Longs(lSlot + LNG_VARIANT_HIGH) < CountArrayElements(lpArray))
         If bFound Then
             eElement = GetElementType(lpArray)

@@ -24,8 +24,14 @@ Private Const E_NOINTERFACE                 As Long = &H80004002
 Private Const E_FAIL                        As Long = &H80004005
 Private Const CLASS_E_CLASSNOTAVAILABLE     As Long = &H80040111
 Private Const DISP_E_MEMBERNOTFOUND         As Long = &H80020003
-Private Const DISP_E_EXCEPTION              As Long = &H80020009
+Private Const DISP_E_PARAMNOTFOUND          As Long = &H80020004
+Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
 Private Const DISP_E_UNKNOWNNAME            As Long = &H80020006
+Private Const DISP_E_NONAMEDARGS            As Long = &H80020007
+Private Const DISP_E_EXCEPTION              As Long = &H80020009
+Private Const DISP_E_OVERFLOW               As Long = &H8002000A
+Private Const DISP_E_BADPARAMCOUNT          As Long = &H8002000E
+Private Const DISP_E_PARAMNOTOPTIONAL       As Long = &H8002000F
 '--- for CoCreateInstance
 Private Const CLSCTX_SERVER                 As Long = 5
 '--- for HeapWalk
@@ -69,9 +75,13 @@ Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
 Private Const LNG_TERMINATED            As Long = 1
 Private Const LNG_BOUND                 As Long = 2
 '--- numbers of names
+Private Const DISPID_UNKNOWN            As Long = -1
 Private Const LNG_LEVEL_ID              As Long = &H1000000
 Private Const LNG_EXTERNAL_ID           As Long = &H40000000
 Private Const LNG_GROW_IDS              As Long = 32
+'--- place of a wrong argument
+Public Const LNG_PLACE_UNKNOWN          As Long = -1
+Public Const LNG_PLACE_NONE             As Long = -2
 '--- interfaces
 Public Const LNG_DEFAULT_METHODS        As Long = 226
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
@@ -889,9 +899,14 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
     If Not g_bMapped Then
         Exit Function
     End If
+    lpOther = GetErrorSupport(lpIid)
     If IsDispatchId(lpIid) Then
         AddReference lpThis
         lpObject = lpThis
+        pvQueryInterface = S_OK
+    ElseIf lpOther <> 0 Then
+        '--- it does not count its references
+        lpObject = lpOther
         pvQueryInterface = S_OK
 #If STUB_DLL Then
     ElseIf FindSharedInterface(lpThis, lpIid, lpObject) Then
@@ -972,11 +987,12 @@ End Function
 
 Private Function pvGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
     pvGetTypeInfo = E_NOTIMPL
+    If g_bMapped And lpInfo <> 0 Then
+        g_uMem.Pointers(lpInfo \ 4) = 0
 #If STUB_DLL Then
-    If g_bMapped Then
         pvGetTypeInfo = GetSharedTypeInfo(lpThis, lpInfo)
-    End If
 #End If
+    End If
 End Function
 
 '--- the first name is the member, the rest are its parameters. A member of an object that VB_Base names has its number and
@@ -1006,6 +1022,9 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     Loop
     eType = GetObjectType(lpThis)
     pvGetIDsOfNames = DISP_E_UNKNOWNNAME
+    For lIdx = 0 To lCount - 1
+        g_uMem.Longs(lpIds \ 4 + lIdx) = DISPID_UNKNOWN
+    Next
     lId = FindMethod(eType, GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
     If lId = 0 Then
         lId = FindField(eType, GetTextAt(g_uMem.Pointers(lpNames \ 4)))
@@ -1111,29 +1130,62 @@ Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal 
     If lpOwner = 0 Then
         pvInvoke = DISP_E_MEMBERNOTFOUND
     ElseIf IsOwnObject(lpOwner) Then
-        pvInvoke = CallMember(lpOwner, lMember, lFlags, lpParams, lpResult, lpInfo)
+        pvInvoke = CallMember(lpOwner, lMember, lFlags, lpParams, lpResult, lpInfo, lpArgument)
     Else
         pvInvoke = CallInterface(lpOwner, IDX_INVOKE, lMember, lpIid, lLocale, lFlags, lpParams, lpResult, lpInfo, lpArgument)
     End If
 End Function
 
-'--- what IDispatch.Invoke does for an object or a view. lpInfo is the address of EXCEPINFO or 0
-Public Function CallMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr) As Long
+'--- what IDispatch.Invoke does for an object or a view. lpInfo is the address of EXCEPINFO or 0, and the number of a wrong
+'--- argument goes to lpArgument
+Public Function CallMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
     Dim uErr            As UcsErrorState
     Dim eError          As UcsErrorEnum
+    Dim lPlace          As Long
 
     uErr = g_uErr
-    eError = InvokeMember(lpObject, lMember, lFlags And &HFFFF&, lpParams, lpResult)
-    If eError = ucsErrNoMember Then
-        CallMember = DISP_E_MEMBERNOTFOUND
-    ElseIf eError <> ucsErrNone Then
-        CallMember = DISP_E_EXCEPTION
+    If lpResult <> 0 Then
+        g_uMem.Longs(lpResult \ 4) = 0
+    End If
+    eError = InvokeMember(lpObject, lMember, lFlags And &HFFFF&, lpParams, lpResult, lPlace)
+    If eError = ucsErrNone Then
+        Exit Function
+    End If
+    CallMember = DISP_E_EXCEPTION
+    If lPlace <> LNG_PLACE_NONE Then
+        CallMember = pvGetArgumentResult(eError)
+    End If
+    If CallMember = DISP_E_EXCEPTION Then
         If lpInfo <> 0 Then
             pvFillException lpInfo \ 4, eError
         End If
-        '--- the caller tells the program about it
-        g_uErr = uErr
+    ElseIf (CallMember = DISP_E_TYPEMISMATCH Or CallMember = DISP_E_OVERFLOW) And lPlace >= 0 And lpArgument <> 0 Then
+        g_uMem.Longs(lpArgument \ 4) = lPlace
     End If
+    '--- the caller tells the program about it
+    g_uErr = uErr
+End Function
+
+'--- what is wrong with a call that has not reached the code of the member
+Private Function pvGetArgumentResult(ByVal eError As UcsErrorEnum) As Long
+    Select Case eError
+    Case ucsErrNoMember
+        pvGetArgumentResult = DISP_E_MEMBERNOTFOUND
+    Case ucsErrTypeMismatch
+        pvGetArgumentResult = DISP_E_TYPEMISMATCH
+    Case ucsErrOverflow
+        pvGetArgumentResult = DISP_E_OVERFLOW
+    Case ucsErrWrongArguments
+        pvGetArgumentResult = DISP_E_BADPARAMCOUNT
+    Case ucsErrNotOptional
+        pvGetArgumentResult = DISP_E_PARAMNOTOPTIONAL
+    Case ucsErrNoNamedArguments
+        pvGetArgumentResult = DISP_E_NONAMEDARGS
+    Case ucsErrNoSuchNamed
+        pvGetArgumentResult = DISP_E_PARAMNOTFOUND
+    Case Else
+        pvGetArgumentResult = DISP_E_EXCEPTION
+    End Select
 End Function
 
 '--- lInfo is the address of EXCEPINFO divided by 4
@@ -1143,10 +1195,9 @@ Private Sub pvFillException(ByVal lInfo As LongPtr, ByVal eError As UcsErrorEnum
     For lIdx = 0 To ucsExiResult
         g_uMem.Longs(lInfo + lIdx) = 0
     Next
+    g_uMem.Longs(lInfo + ucsExiResult) = eError
     If eError > 0 And eError <= LNG_MAX_ERROR Then
-        g_uMem.Longs(lInfo) = eError
-    Else
-        g_uMem.Longs(lInfo + ucsExiResult) = eError
+        g_uMem.Longs(lInfo + ucsExiResult) = LNG_FACILITY_VB Or eError
     End If
     g_uMem.Strings(lInfo + ucsExiSource) = g_uErr.Source
     g_uMem.Strings(lInfo + ucsExiDescription) = g_uErr.Description

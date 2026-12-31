@@ -58,6 +58,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `Int` | type of the argument | Variant |
 | `Log` | Double | Double |
 | `Oct` | String | Variant |
+| `Partition` | String | Long, Long, Long, Long |
 | `Randomize` |  | Variant [] |
 | `Rnd` | Single | Single [1] |
 | `Round` | type of the argument | Variant, Long [0] |
@@ -125,7 +126,10 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `DDB` | Double | Double, Double, Double, Double, Double [2] |
 | `FV` | Double | Double, Double, Double, Double [0], Long [0] |
 | `IPmt` | Double | Double, Double, Double, Double, Double [0], Long [0] |
+| `IRR` | Double | Variant, Double [0.1] |
+| `MIRR` | Double | Variant, Double, Double |
 | `NPer` | Double | Double, Double, Double, Double [0], Long [0] |
+| `NPV` | Double | Double, Variant |
 | `Pmt` | Double | Double, Double, Double, Double [0], Long [0] |
 | `PPmt` | Double | Double, Double, Double, Double, Double [0], Long [0] |
 | `PV` | Double | Double, Double, Double, Double [0], Long [0] |

@@ -1,0 +1,21 @@
+args: run raise-values.veb
+--- output
+5: 5 Invalid procedure call or argument
+3E8: 1000 Application-defined or object-defined error
+3EA: 1002 Application-defined or object-defined error
+9C40: 40000 Application-defined or object-defined error
+0: 5 Invalid procedure call or argument
+FFFF: 65535 Application-defined or object-defined error
+10000: 5 Invalid procedure call or argument
+80070005: 70 Permission denied
+8007000E: 7 Out of memory
+80004004: 287 Application-defined or object-defined error
+80020005: 13 Type mismatch
+80040154: 429 ActiveX component can't create object
+800A0009: 9 Subscript out of range
+80041234: -2147216844 Automation error
+5 mine me
+9 other me
+5 Invalid procedure call or argument
+7 Invalid procedure call or argument
+1234 in Class_Initialize True

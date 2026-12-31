@@ -1,0 +1,134 @@
+'--- what others get from IDispatch of an object of the program
+Option Explicit
+
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal lCc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgVt As Integer, prgpVarg As LongPtr, pvargResult As Variant) As Long
+Private Declare Sub SysFreeString Lib "oleaut32" (ByVal bstrString As LongPtr)
+
+Public Class Thing
+    Public X             As Long
+
+    Public Function Add(ByVal A As Long, Optional ByVal B As Long = 5) As Long
+        Add = A + B
+    End Function
+
+    Public Function Need(A As Integer, B As String) As Variant
+        Need = A & B
+    End Function
+
+    Public Sub Fail()
+        Err.Raise 13, "Mine", "Text"
+    End Sub
+
+    Public Property Get Ro() As Long
+        Ro = 7
+    End Property
+
+    Public Sub Nothingness()
+    End Sub
+
+    Public Function Self() As Thing
+        Set Self = Me
+    End Function
+End Class
+
+Private m_lpObject As LongPtr
+
+Private Function CallPtr(ByVal lpObject As LongPtr, ByVal lIndex As Long, ParamArray aArgs() As Variant) As Long
+    Dim aTypes(0 To 9)  As Integer
+    Dim aPtrs(0 To 9)   As LongPtr
+    Dim vArgs(0 To 9)   As Variant
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+    Dim lResult         As Long
+
+    For lIdx = 0 To UBound(aArgs)
+        vArgs(lIdx) = aArgs(lIdx)
+        aTypes(lIdx) = VarType(vArgs(lIdx))
+        aPtrs(lIdx) = VarPtr(vArgs(lIdx))
+    Next
+    lResult = DispCallFunc(lpObject, lIndex * 4, 4, vbLong, UBound(aArgs) + 1, aTypes(0), aPtrs(0), vResult)
+    CallPtr = lResult
+    If lResult = 0 Then
+        CallPtr = vResult
+    End If
+End Function
+
+Private Function Id(sName As String) As Long
+    Dim aIid(0 To 3)    As Long
+    Dim lpName          As LongPtr
+    Dim lResult         As Long
+    Dim lId             As Long
+
+    lpName = StrPtr(sName)
+    lId = 777
+    lResult = CallPtr(m_lpObject, 5, VarPtr(aIid(0)), VarPtr(lpName), 1&, 0&, VarPtr(lId))
+    If lResult <> 0 Then
+        Console.WriteLine "id " & sName & " " & Hex(lResult) & " " & lId
+    End If
+    Id = lId
+End Function
+
+Private Sub Inv(sLabel As String, ByVal lId As Long, ByVal lFlags As Integer, ByVal bResult As Boolean, ParamArray aArgs() As Variant)
+    Dim aIid(0 To 3)    As Long
+    Dim aParams(0 To 3) As Long
+    Dim vItems()        As Variant
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+    Dim aError(0 To 7)  As Long
+    Dim lArg            As Long
+    Dim lResult         As Long
+    Dim lPut            As Long
+
+    lArg = 99
+    vResult = True
+    If UBound(aArgs) >= 0 Then
+        ReDim vItems(0 To UBound(aArgs))
+        For lIdx = 0 To UBound(aArgs)
+            vItems(UBound(aArgs) - lIdx) = aArgs(lIdx)
+        Next
+        aParams(0) = VarPtr(vItems(0))
+        aParams(2) = UBound(aArgs) + 1
+        If lFlags = vbLet Then
+            lPut = -3
+            aParams(1) = VarPtr(lPut)
+            aParams(3) = 1
+        End If
+    End If
+    lResult = CallPtr(m_lpObject, 6, lId, VarPtr(aIid(0)), 0&, lFlags, VarPtr(aParams(0)), IIf(bResult, VarPtr(vResult), 0&), VarPtr(aError(0)), VarPtr(lArg))
+    Console.WriteLine sLabel & " " & Hex(lResult) & " arg " & lArg & " " & TypeName(vResult) & " scode " & Hex(aError(7)) & " code " & (aError(0) And &HFFFF&) & " src " & (aError(1) <> 0) & " text " & (aError(2) <> 0)
+    For lIdx = 1 To 3
+        SysFreeString aError(lIdx)
+    Next
+End Sub
+
+Sub Main()
+    Dim oThing          As Thing
+    Dim lId             As Long
+
+    Set oThing = New Thing
+    m_lpObject = ObjPtr(oThing)
+    lId = Id("nothere")
+    lId = Id("")
+    Inv "add 2", Id("Add"), 1, True, 1&, 2&
+    Inv "add 1", Id("Add"), 1, True, 1&
+    Inv "add 0", Id("Add"), 1, True
+    Inv "add 3", Id("Add"), 1, True, 1&, 2&, 3&
+    Inv "add bad", Id("Add"), 1, True, "x", 2&
+    Inv "add bad2", Id("Add"), 1, True, 1&, "x"
+    Inv "add over", Id("Add"), 1, True, 1&, 1E+20
+    Inv "add noresult", Id("Add"), 1, False, 1&, 2&
+    Inv "need", Id("Need"), 1, True, 5, "x"
+    Inv "need long", Id("Need"), 1, True, 5&, 7
+    Inv "need 1", Id("Need"), 1, True, 5
+    Inv "fail", Id("Fail"), 1, True
+    Inv "sub", Id("Nothingness"), 1, True
+    Inv "self", Id("Self"), 1, True
+    Inv "badid", 4444, 1, True
+    Inv "getprop", Id("Ro"), 2, True
+    Inv "put", Id("X"), 4, False, 5&
+    Inv "put bad", Id("X"), 4, False, "zz"
+    Inv "get", Id("X"), 2, True
+    Inv "get|call", Id("X"), 3, True
+    Inv "default", 0, 2, True
+    Console.WriteLine oThing.X
+End Sub

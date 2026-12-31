@@ -375,6 +375,9 @@ End Function
 
 Private Function pvGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
     pvGetTypeInfo = E_NOTIMPL
+    If g_bMapped And lpInfo <> 0 Then
+        g_uMem.Pointers(lpInfo \ 4) = 0
+    End If
 End Function
 
 Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, ByVal lpNames As LongPtr, ByVal lCount As Long, ByVal lLocale As Long, ByVal lpIds As LongPtr) As Long

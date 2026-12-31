@@ -209,7 +209,7 @@ Private Function pvCallMember(ByVal lpThis As LongPtr, ByVal lClass As Long, ByV
 
     aParams(0) = VarPtr(aArgs(0))
     aParams(2) = UBound(aArgs)
-    eError = InvokeMember(lpThis, g_uPackage.Classes(lClass).Targets(lSlot), g_uPackage.Classes(lClass).Kinds(lSlot), VarPtr(aParams(0)), VarPtr(vResult))
+    eError = InvokeMember(lpThis, g_uPackage.Classes(lClass).Targets(lSlot), g_uPackage.Classes(lClass).Kinds(lSlot), VarPtr(aParams(0)), VarPtr(vResult), 0)
     If eError <> ucsErrNone Then
         pvCallMember = LeaveErrorInfo(eError)
         Exit Function

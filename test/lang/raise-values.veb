@@ -1,0 +1,45 @@
+'--- numbers and texts of Err.Raise, what is left out stays from the last error
+Option Explicit
+
+Public Class Failing
+    Private Sub Class_Initialize()
+        Err.Raise 1234, , "in Class_Initialize"
+    End Sub
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "never"
+    End Sub
+End Class
+
+Private Sub pvRaise(ByVal lNumber As Long)
+    Err.Raise lNumber
+End Sub
+
+Private Sub pvShow(ByVal lNumber As Long)
+    On Error Resume Next
+    pvRaise lNumber
+    Console.WriteLine Hex$(lNumber) & ": " & Err.Number & " " & Replace(Err.Description, vbCrLf, " | ")
+End Sub
+
+Sub Main()
+    Dim oFailing        As Failing
+    Dim vElem           As Variant
+
+    For Each vElem In Array(5, 1000, 1002, 40000, 0, 65535, 65536, &H80070005, &H8007000E, &H80004004, &H80020005, &H80040154, &H800A0009, &H80041234)
+        pvShow vElem
+    Next
+    On Error Resume Next
+    Err.Raise 13, "me", "mine"
+    Err.Raise 5
+    Console.WriteLine Err.Number & " " & Err.Description & " " & Err.Source
+    Err.Raise 9, , "other"
+    Console.WriteLine Err.Number & " " & Err.Description & " " & Err.Source
+    Err.Clear
+    Err.Raise 5
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Number = 7
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
+    Set oFailing = New Failing
+    Console.WriteLine Err.Number & " " & Err.Description & " " & (oFailing Is Nothing)
+End Sub

@@ -1,0 +1,18 @@
+args: run for-each-locks.veb
+--- output
+ReDim 10
+Erase 10
+after the loop 0
+store 10
+ReDim Preserve 10
+element 1 0
+store 10
+ReDim Preserve 10
+element 9 0
+store 10
+ReDim Preserve 10
+element 3 0
+after the loop 94 5 0
+after Exit Sub 0
+after GoTo 10
+after the procedure 0

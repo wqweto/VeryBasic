@@ -391,6 +391,9 @@ End Function
 
 Private Function pvGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
     pvGetTypeInfo = E_NOTIMPL
+    If g_bMapped And lpInfo <> 0 Then
+        g_uMem.Pointers(lpInfo \ 4) = 0
+    End If
 End Function
 
 '--- the first name is the member, the rest are its parameters. The numbers are those of the type library
@@ -404,6 +407,9 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
         Exit Function
     End If
     pvGetIDsOfNames = DISP_E_UNKNOWNNAME
+    For lIdx = 0 To lCount - 1
+        g_uMem.Longs(lpIds \ 4 + lIdx) = -1
+    Next
     lMethod = FindInterfaceMethod(GetViewType(lpThis), GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
     If lMethod = 0 Then
         Exit Function
@@ -422,7 +428,7 @@ End Function
 Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpIid As LongPtr, ByVal lLocale As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
     pvInvoke = E_FAIL
     If g_bMapped Then
-        pvInvoke = CallMember(lpThis, lMember, lFlags, lpParams, lpResult, lpInfo)
+        pvInvoke = CallMember(lpThis, lMember, lFlags, lpParams, lpResult, lpInfo, lpArgument)
     End If
 End Function
 

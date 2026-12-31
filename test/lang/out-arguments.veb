@@ -1,0 +1,68 @@
+'--- a method of an interface that fails leaves no address in the variable of the caller
+Option Explicit
+
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Integer, prgpvarg As LongPtr, pvargResult As Variant) As Long
+Private Declare Function IIDFromString Lib "ole32" (ByVal lpsz As LongPtr, lpiid As Long) As Long
+
+Public Class Plain
+    Public Name         As String
+End Class
+
+Public Class Whole
+    Implements Plain
+
+    Public Event Changed()
+
+    Private Property Get Plain_Name() As String
+    End Property
+
+    Private Property Let Plain_Name(ByVal sValue As String)
+    End Property
+End Class
+
+Private Function pvCall(ByVal lpObject As LongPtr, ByVal lIndex As Long, ParamArray vArgs() As Variant) As Long
+    Dim vItems          As Variant
+    Dim aTypes(0 To 4)  As Integer
+    Dim aItems(0 To 4)  As LongPtr
+    Dim lIdx            As Long
+    Dim vResult         As Variant
+
+    vItems = vArgs
+    For lIdx = 0 To UBound(vItems)
+        aTypes(lIdx) = VarType(vItems(lIdx))
+        aItems(lIdx) = VarPtr(vItems(lIdx))
+    Next
+    If DispCallFunc(lpObject, lIndex * LenB(lpObject), 4, vbLong, UBound(vItems) + 1, aTypes(0), aItems(0), vResult) = 0 Then
+        pvCall = vResult
+    End If
+End Function
+
+Private Sub pvQuery(sName As String, oObject As IUnknown)
+    Dim aId(0 To 3)     As Long
+    Dim lpFound         As LongPtr
+    Dim lResult         As Long
+
+    IIDFromString StrPtr("{12345678-0000-0000-C000-000000000046}"), aId(0)
+    lpFound = 1234
+    lResult = pvCall(ObjPtr(oObject), 0, VarPtr(aId(0)), VarPtr(lpFound))
+    Console.WriteLine sName & " " & Hex$(lResult) & " " & lpFound
+End Sub
+
+Sub Main()
+    Dim oWhole          As Whole
+    Dim oPlain          As Plain
+    Dim oItems          As Collection
+    Dim lpInfo          As LongPtr
+    Dim lResult         As Long
+
+    Set oWhole = New Whole
+    Set oPlain = oWhole
+    Set oItems = New Collection
+    pvQuery "class", oWhole
+    pvQuery "interface", oPlain
+    pvQuery "Collection", oItems
+    pvQuery "enumerator", oItems.[_NewEnum]
+    lpInfo = 1234
+    lResult = pvCall(ObjPtr(oWhole), 4, 0&, 0&, VarPtr(lpInfo))
+    Console.WriteLine "GetTypeInfo " & (lResult < 0) & " " & lpInfo
+End Sub

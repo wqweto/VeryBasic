@@ -1160,6 +1160,8 @@ Private Declare Function GetScrollInfo Lib "user32" (ByVal hWnd As LongPtr, ByVa
 Private Declare Function GetStockObject Lib "gdi32" (ByVal nIndex As Long) As LongPtr
 Private Declare Function GetSysColor Lib "user32" (ByVal nIndex As Long) As Long
 Private Declare Function GetSystemMetrics Lib "user32" (ByVal nIndex As Long) As Long
+Private Declare Function GetTabbedTextExtent Lib "user32" Alias "GetTabbedTextExtentW" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal nCount As Long, ByVal nTabPositions As Long, lpnTabStopPositions As Long) As Long
+Private Declare Function GetTextMetrics Lib "gdi32" Alias "GetTextMetricsW" (ByVal hDC As LongPtr, lptm As Long) As Long
 Private Declare Function GetTextExtentPoint32 Lib "gdi32" Alias "GetTextExtentPoint32W" (ByVal hDC As LongPtr, ByVal lpString As String, ByVal cbString As Long, lpSize As POINTAPI) As Long
 Private Declare Function GetVolumeInformation Lib "kernel32" Alias "GetVolumeInformationW" (ByVal lpRootPathName As String, ByVal lpVolumeNameBuffer As LongPtr, ByVal nVolumeNameSize As Long, ByVal lpVolumeSerialNumber As LongPtr, ByVal lpMaximumComponentLength As LongPtr, ByVal lpFileSystemFlags As LongPtr, ByVal lpFileSystemNameBuffer As LongPtr, ByVal nFileSystemNameSize As Long) As Long
 #If Win64 Then
@@ -1232,7 +1234,7 @@ Private Declare Function SetWindowText Lib "user32" Alias "SetWindowTextW" (ByVa
 Private Declare Function ShellExecute Lib "shell32" Alias "ShellExecuteW" (ByVal hWnd As LongPtr, ByVal lpOperation As String, ByVal lpFile As String, ByVal lpParameters As String, ByVal lpDirectory As String, ByVal nShowCmd As Long) As LongPtr
 Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal nCmdShow As Long) As Long
 Private Declare Function StretchBlt Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal dwRop As Long) As Long
-Private Declare Function TabbedTextOut Lib "user32" Alias "TabbedTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpString As String, ByVal nCount As Long, ByVal nTabPositions As Long, ByVal lpnTabStopPositions As LongPtr, ByVal nTabOrigin As Long) As Long
+Private Declare Function TabbedTextOut Lib "user32" Alias "TabbedTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpString As String, ByVal nCount As Long, ByVal nTabPositions As Long, lpnTabStopPositions As Long, ByVal nTabOrigin As Long) As Long
 Private Declare Function TrackPopupMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal wFlags As Long, ByVal X As Long, ByVal Y As Long, ByVal nReserved As Long, ByVal hWnd As LongPtr, ByVal lpRect As LongPtr) As Long
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function TransparentBlt Lib "gdi32" Alias "GdiTransparentBlt" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal crTransparent As Long) As Long
@@ -1403,12 +1405,16 @@ Private Const LNG_BOX_SIZE          As Long = 13
 Private Const LNG_PATH_SIZE         As Long = 1024
 Private Const LNG_LABEL_SIZE        As Long = 64
 Private Const LNG_FIRST_COLUMN      As Long = 1000
+Private Const LNG_FIRST_SPACE       As Long = 30000
 '--- results
 Private Const S_OK                  As Long = 0
 Private Const S_FALSE               As Long = 1
 Private Const E_NOTIMPL             As Long = &H80004001
+Private Const CO_E_CLASSSTRING      As Long = &H800401F3
+Private Const LNG_MAX_BORDER        As Long = 8192
 '--- errors
 Private Const ERR_INVALID_CALL      As Long = 5
+Private Const ERR_SUBSCRIPT         As Long = 9
 Private Const ERR_SEPARATOR         As Long = 59
 Private Const ERR_NO_DEVICE         As Long = 68
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
@@ -1419,11 +1425,18 @@ Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_INVALID_INDEX     As Long = 381
 Private Const ERR_READ_ONLY         As Long = 383
+Private Const ERR_NOT_MOVABLE       As Long = 384
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
+Private Const ERR_INVALID_OBJECT    As Long = 425
+Private Const ERR_CANNOT_CREATE     As Long = 429
 Private Const ERR_NO_FORMAT         As Long = 461
 Private Const ERR_INVALID_PICTURE   As Long = 481
 Private Const ERR_PRINTER           As Long = 482
+Private Const ERR_NO_CLASS          As Long = 711
+Private Const ERR_NAME_EXISTS       As Long = 727
+Private Const ERR_INVALID_NAME      As Long = 728
+Private Const ERR_NOT_REMOVABLE     As Long = 729
 Private Const ERR_NO_CONTROL        As Long = 730
 
 '--- controls
@@ -1657,7 +1670,7 @@ Public Function Tab(Optional ByVal Column As Long) As Variant
 End Function
 
 Public Function Spc(ByVal Count As Long) As Variant
-    Spc = Space$(Count)
+    Spc = CVErr(LNG_FIRST_SPACE + Count)
 End Function
 
 '--- for the designer part of a form
@@ -2041,6 +2054,31 @@ End Function
 Private Function pvAddSlash(sFolder As String) As String
     pvAddSlash = sFolder & IIf(Right$(sFolder, 1) = "\", vbNullString, "\")
 End Function
+
+'--- the value of a property
+Private Sub pvCheckValue(ByVal lValue As Long, ByVal lLow As Long, ByVal lHigh As Long)
+    If lValue < lLow Or lValue > lHigh Then
+        On Error GoTo 0
+        Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
+    End If
+End Sub
+
+'--- red, green and blue, a place in a palette or the number of a system color
+Private Sub pvCheckColor(ByVal clrValue As Long)
+    Dim lKind           As Long
+    Dim lLast           As Long
+
+    lKind = clrValue And &HFF000000
+    lLast = &HFFFFFF
+    If lKind = &H1000000 Then
+        lLast = &HFFFF&
+    ElseIf lKind = &H80000000 Then
+        lLast = vbInfoBackground And &HFFFFFF
+    ElseIf lKind <> 0 And lKind <> &H2000000 Then
+        lLast = -1
+    End If
+    pvCheckValue clrValue And &HFFFFFF, 0, lLast
+End Sub
 
 '--- the whole path of a folder that is there
 Private Function pvCheckFolder(sPath As String) As String
@@ -2634,7 +2672,10 @@ Public Class ControlBase
         Dim oBase           As ControlBase
 
         Use
-        Set oBase = oValue
+        If Not oValue Is Nothing Then
+            Set oBase = oValue
+        End If
+        pvCheckContainer oBase
         If Not oBase Is m_oContainer Then
             If Not m_oContainer Is Nothing Then
                 pvInvalidatePlace
@@ -2649,6 +2690,23 @@ Public Class ControlBase
             pvInvalidatePlace
         End If
     End Property
+
+    '--- something that can have controls and is not inside this one
+    Private Sub pvCheckContainer(ByVal oBase As ControlBase)
+        Dim bValid          As Boolean
+
+        If Not oBase Is Nothing Then
+            bValid = (oBase.frKind <> ucsCtkNative And oBase.frKind <> ucsCtkGraphic And oBase.frKind <> ucsCtkHidden)
+        End If
+        Do While Not oBase Is Nothing And bValid
+            bValid = Not oBase Is Me
+            Set oBase = oBase.frContainer
+        Loop
+        If Not bValid Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_OBJECT, , "Invalid object use"
+        End If
+    End Sub
 
     '--- of a form or a user control
     Public Property Get Controls() As ControlsCollection
@@ -2768,7 +2826,11 @@ Public Class ControlBase
     '--- the controls from this place on move
     Public Property Let TabIndex(ByVal nValue As Integer)
         Use
+        pvCheckValue nValue, 0, 32767
         If m_bReady Then
+            If nValue >= m_oTop.frCountTabs() Then
+                nValue = m_oTop.frCountTabs() - 1
+            End If
             m_oTop.frShiftTabs m_lTabIndex, nValue
         End If
         m_lTabIndex = nValue
@@ -2831,6 +2893,7 @@ Public Class ControlBase
 
     Public Property Let BackColor(ByVal clrValue As Long)
         Use
+        pvCheckColor clrValue
         If m_eKind = ucsCtkGraphic And m_clrBack = clrValue Then
             Exit Property
         End If
@@ -2846,6 +2909,7 @@ Public Class ControlBase
 
     Public Property Let ForeColor(ByVal clrValue As Long)
         Use
+        pvCheckColor clrValue
         If m_eKind = ucsCtkGraphic And m_clrFore = clrValue Then
             Exit Property
         End If
@@ -2863,6 +2927,7 @@ Public Class ControlBase
 
     Public Property Let BorderStyle(ByVal nValue As Integer)
         Use
+        pvCheckValue nValue, vbBSNone, IIf(m_eKind = ucsCtkForm, vbSizableToolWindow, IIf(m_eKind = ucsCtkGraphic And Not m_bHitTest, vbBSInsideSolid, vbBSSolid))
         m_lBorderStyle = nValue
         pvChangeFrame
     End Property
@@ -2874,6 +2939,7 @@ Public Class ControlBase
 
     Public Property Let Appearance(ByVal nValue As Integer)
         Use
+        pvCheckValue nValue, 0, 1
         m_lAppearance = nValue
         pvChangeFrame
     End Property
@@ -2887,6 +2953,9 @@ Public Class ControlBase
         Dim uPoint          As POINTAPI
 
         Use
+        If eValue <> vbCustom Then
+            pvCheckValue eValue, vbDefault, vbSizeAll
+        End If
         m_ePointer = eValue
         If m_hWnd <> 0 Then
             Call GetCursorPos(uPoint)
@@ -2990,6 +3059,7 @@ Public Class ControlBase
 
     Public Property Let Align(ByVal eValue As AlignConstants)
         Use
+        pvCheckValue eValue, vbAlignNone, vbAlignRight
         m_eAlign = eValue
         pvAlign
     End Property
@@ -3030,6 +3100,7 @@ Public Class ControlBase
 
     Public Property Let FontName(ByVal sValue As String)
         Use
+        pvCheckValue Abs(LenB(sValue) <> 0), 1, 1
         Font.Name = sValue
     End Property
 
@@ -3103,7 +3174,7 @@ Public Class ControlBase
         If Not oContainer Is Nothing Then
             Set oParent = oContainer
         End If
-        oBase.frAttach oControl, sName, lIndex, Me, oParent, m_oControls.Count
+        oBase.frAttach oControl, sName, lIndex, Me, oParent, IIf(m_bStarted, frCountTabs(), m_oControls.Count)
         oParent.frAddChild oBase
         m_oControls.frAdd oControl
     End Sub
@@ -3123,7 +3194,7 @@ Public Class ControlBase
         Dim oBase           As ControlBase
 
         Set oBase = oControl
-        oBase.frAttach oControl, oFrom.Name, lIndex, Me, oFrom.frContainer, m_oControls.Count
+        oBase.frAttach oControl, oFrom.Name, lIndex, Me, oFrom.frContainer, IIf(m_bStarted, frCountTabs(), m_oControls.Count)
         oBase.frCopyFrom oFrom
         oFrom.frContainer.frAddChild oBase
         m_oControls.frAdd oControl
@@ -3138,18 +3209,23 @@ Public Class ControlBase
     End Sub
 
     '--- hidden until the program shows it
-    Friend Sub frAddNew(oControl As Object, sName As String, oContainer As Object)
+    Friend Sub frAddNew(oControl As Object, sName As String, oContainer As Object, ByVal sngWidth As Single, ByVal sngHeight As Single)
         Dim oBase           As ControlBase
 
         pvAddControl oControl, sName, oContainer, LNG_NO_INDEX
         Set oBase = oControl
-        oBase.frSetNew
+        oBase.frSetNew sngWidth, sngHeight
         pvStartControl oBase
     End Sub
 
-    Friend Sub frSetNew()
+    '--- the size is in twips
+    Friend Sub frSetNew(ByVal sngWidth As Single, ByVal sngHeight As Single)
         m_bIsElement = True
         m_bVisible = False
+        If m_eKind <> ucsCtkHidden And m_dblWidth = 0 And m_dblHeight = 0 Then
+            m_dblWidth = sngWidth * frGetFactor(vbTwips, False)
+            m_dblHeight = sngHeight * frGetFactor(vbTwips, True)
+        End If
     End Sub
 
     Friend Property Get frIsElement() As Boolean
@@ -3158,7 +3234,7 @@ Public Class ControlBase
 
     Friend Sub frCopyFrom(oFrom As ControlBase)
         m_bIsElement = True
-        m_bVisible = False
+        m_bVisible = (oFrom.frVisible And TypeOf oFrom.frGetOwner() Is Menu)
         m_dblLeft = oFrom.frLeft
         m_dblTop = oFrom.frTopEdge
         m_dblWidth = oFrom.frWidth
@@ -4587,6 +4663,17 @@ Public Class ControlBase
         Next
     End Sub
 
+    '--- the controls that have a place in the order
+    Friend Function frCountTabs() As Long
+        Dim oControl        As ControlBase
+
+        For Each oControl In m_oControls
+            If oControl.frKind = ucsCtkWindow Or oControl.frKind = ucsCtkNative Or TypeOf oControl.frGetOwner() Is Label Then
+                frCountTabs = frCountTabs + 1
+            End If
+        Next
+    End Function
+
     Friend Sub frShiftTabs(ByVal lOld As Long, ByVal lNew As Long)
         Dim oControl        As ControlBase
 
@@ -4869,7 +4956,7 @@ Public Class ControlsCollection
             Err.Raise ERR_NO_CONTROL, , "Control '" & Index & "' not found"
         ElseIf Index < 0 Or Index >= m_cItems.Count Then
             On Error GoTo 0
-            Err.Raise ERR_NO_INDEX, , "Control array element '" & Index & "' doesn't exist"
+            Err.Raise ERR_SUBSCRIPT
         End If
         Set Item = m_cItems.Item(Index + 1)
     End Property
@@ -4886,8 +4973,13 @@ Public Class ControlsCollection
     '--- the names of the classes are those of VB6, such as VB.TextBox
     Public Function Add(ByVal ProgID As String, ByVal Name As String, Optional ByVal Container As Object) As Object
         Dim sClass          As String
+        Dim sngWidth        As Single
+        Dim sngHeight       As Single
         Dim oTop            As ControlBase
 
+        pvCheckName Name
+        sngWidth = 1200
+        sngHeight = 480
         sClass = pvGetClassName(LCase$(ProgID))
         Select Case LCase$(ProgID)
         Case "vb.checkbox"
@@ -4906,6 +4998,8 @@ Public Class ControlsCollection
             Set Add = New Frame
         Case "vb.hscrollbar"
             Set Add = New HScrollBar
+            sngWidth = 1275
+            sngHeight = 255
         Case "vb.image"
             Set Add = New Image
         Case "vb.label"
@@ -4928,24 +5022,72 @@ Public Class ControlsCollection
             Set Add = New Timer
         Case "vb.vscrollbar"
             Set Add = New VScrollBar
+            sngWidth = 255
+            sngHeight = 1275
         Case Else
+            sngWidth = 0
+            sngHeight = 0
             If HasClassVar(sClass) Then
                 '--- a user control of a project of the program, or a control of the standard library
                 Set Add = CreateClassVar(sClass)
             Else
-                Set Add = CreateActiveXControl(ProgID)
+                Set Add = pvCreateControl(ProgID)
             End If
         End Select
         Set oTop = pvGetObject(m_lpTop)
-        oTop.frAddNew Add, Name, Container
+        oTop.frAddNew Add, Name, Container, sngWidth, sngHeight
     End Function
 
-    Public Sub Remove(ByVal Index As Variant)
-        If IsObject(Index) Then
-            UnloadElement Index
-        Else
-            UnloadElement Item(Index)
+    Private Function pvCreateControl(sProgId As String) As Object
+        Dim lNumber         As Long
+        Dim sText           As String
+
+        On Error GoTo EH
+        Set pvCreateControl = CreateActiveXControl(sProgId)
+        Exit Function
+    EH:
+        lNumber = Err.Number
+        sText = Err.Description
+        If lNumber = CO_E_CLASSSTRING Or lNumber = ERR_CANNOT_CREATE Then
+            lNumber = ERR_NO_CLASS
+            sText = "Invalid class string." & vbCrLf & "Looking for object with ProgID: " & sProgId
         End If
+        On Error GoTo 0
+        Err.Raise lNumber, , sText
+    End Function
+
+    Private Sub pvCheckName(sName As String)
+        Dim oControl        As ControlBase
+
+        If LenB(sName) = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_NAME, , "'' is not a legal control name"
+        End If
+        For Each oControl In m_cItems
+            If StrComp(oControl.Name, sName, vbTextCompare) = 0 Then
+                On Error GoTo 0
+                Err.Raise ERR_NAME_EXISTS, , "There is already a control with the name '" & sName & "'"
+            End If
+        Next
+    End Sub
+
+    Public Sub Remove(ByVal Index As Variant)
+        Dim oControl        As Object
+        Dim oBase           As ControlBase
+
+        If IsObject(Index) Then
+            Set oControl = Index
+        Else
+            Set oControl = Item(Index)
+        End If
+        If Not oControl Is Nothing Then
+            Set oBase = oControl
+            If Not oBase.frIsElement Then
+                On Error GoTo 0
+                Err.Raise ERR_NOT_REMOVABLE, , "Controls.Remove can only remove controls added with Controls.Add"
+            End If
+        End If
+        UnloadElement oControl
     End Sub
 
     Friend Sub frInit(oTop As ControlBase)
@@ -5035,6 +5177,8 @@ Public Class Surface
     '=========================================================================
 
     Private Const LNG_ZONE_SIZE         As Long = 14
+    Private Const LNG_TAB_SIZE          As Long = 8
+    Private Const LNG_AVERAGE_WIDTH     As Long = 5
     Private Const DBL_PI                As Double = 3.14159265358979
 
     Private WithEvents Base             As ControlBase
@@ -5200,6 +5344,7 @@ Public Class Surface
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
         Base.Use
+        pvCheckValue eValue, vbBlackness, vbWhiteness
         m_eDrawMode = eValue
     End Property
 
@@ -5210,6 +5355,7 @@ Public Class Surface
 
     Public Property Let DrawStyle(ByVal eValue As DrawStyleConstants)
         Base.Use
+        pvCheckValue eValue, vbSolid, vbInsideSolid
         m_eDrawStyle = eValue
     End Property
 
@@ -5220,6 +5366,7 @@ Public Class Surface
 
     Public Property Let FillColor(ByVal clrValue As Long)
         Base.Use
+        pvCheckColor clrValue
         m_clrFill = clrValue
     End Property
 
@@ -5230,6 +5377,7 @@ Public Class Surface
 
     Public Property Let FillStyle(ByVal eValue As FillStyleConstants)
         Base.Use
+        pvCheckValue eValue, vbFSSolid, vbDiagonalCross
         m_eFillStyle = eValue
     End Property
 
@@ -5254,6 +5402,7 @@ Public Class Surface
         Dim dblY            As Double
 
         Base.Use
+        pvCheckValue eValue, vbUser, vbCentimeters
         dblX = pvGetX(m_sngCurrentX)
         dblY = pvGetY(m_sngCurrentY)
         Base.frScaleMode = eValue
@@ -5296,8 +5445,9 @@ Public Class Surface
         Dim lHeight         As Long
 
         Base.Use
+        pvCheckValue Abs(sngValue <> 0), 1, 1
         pvGetSize lWidth, lHeight
-        If sngValue <> 0 And lWidth > 0 Then
+        If lWidth > 0 Then
             Base.frSetScale lWidth / sngValue, Base.frToPixelsY(1), Base.frGetScaleLeft(), Base.frGetScaleTop()
         End If
     End Property
@@ -5316,8 +5466,9 @@ Public Class Surface
         Dim lHeight         As Long
 
         Base.Use
+        pvCheckValue Abs(sngValue <> 0), 1, 1
         pvGetSize lWidth, lHeight
-        If sngValue <> 0 And lHeight > 0 Then
+        If lHeight > 0 Then
             Base.frSetScale Base.frToPixelsX(1), lHeight / sngValue, Base.frGetScaleLeft(), Base.frGetScaleTop()
         End If
     End Property
@@ -5406,8 +5557,12 @@ Public Class Surface
             pvSortPair lLeft, lRight
             pvSortPair lTop, lBottom
             If (Flags And vbDrawFill) <> 0 Then
-                hPen = CreatePen(vbSolid, 1, pvGetColor(Color))
+                hPen = pvCreatePen(Color)
                 hBrush = CreateSolidBrush(pvGetColor(Color))
+                If lLeft = lRight And lTop = lBottom And m_lDrawWidth = 1 And m_eDrawStyle = vbSolid Then
+                    '--- Windows draws nothing
+                    Call SetPixel(hTarget, lLeft, lTop, pvGetColor(Color))
+                End If
             Else
                 hPen = pvCreatePen(Color)
                 hBrush = pvCreateBrush(m_eFillStyle, m_clrFill)
@@ -5418,11 +5573,8 @@ Public Class Surface
         Else
             hPen = SelectObject(hTarget, pvCreatePen(Color))
             Call MoveToEx(hTarget, lLeft, lTop, 0)
+            '--- as in VB6 without the last point
             Call LineTo(hTarget, lRight, lBottom)
-            If m_lDrawWidth = 1 And m_eDrawStyle = vbSolid Then
-                '--- Windows leaves out the last point
-                Call LineTo(hTarget, lRight + 1, lBottom)
-            End If
             hPen = SelectObject(hTarget, hPen)
         End If
         Call DeleteObject(hPen)
@@ -5476,6 +5628,10 @@ Public Class Surface
         If Color = LNG_NO_COLOR Then
             Color = Base.ForeColor
         End If
+        If Radius < 0 Or pvIsBadAngle(Start) Or pvIsBadAngle([End]) Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_CALL
+        End If
         hTarget = pvStartDrawing()
         dblX = pvGetX(X)
         dblY = pvGetY(Y)
@@ -5517,6 +5673,12 @@ Public Class Surface
         pvEndDrawing
     End Sub
 
+    Private Function pvIsBadAngle(vAngle As Variant) As Boolean
+        If Not IsMissing(vAngle) Then
+            pvIsBadAngle = (Abs(vAngle) > 2 * DBL_PI + 0.0001)
+        End If
+    End Function
+
     '--- CVErr(59) stands for a semicolon and an argument that is left out for one more comma. Without one of them
     '--- at the end comes a new line
     Public Sub Print(ParamArray Items() As Variant)
@@ -5532,7 +5694,9 @@ Public Class Surface
                 bNewLine = False
                 bJoined = True
             ElseIf IsError(Items(lIdx)) Then
-                If Items(lIdx) <> CVErr(ERR_SEPARATOR) Then
+                If CLng(Items(lIdx)) >= LNG_FIRST_SPACE Then
+                    m_sngCurrentX = m_sngCurrentX + (CLng(Items(lIdx)) - LNG_FIRST_SPACE) * pvGetColumnWidth()
+                ElseIf Items(lIdx) <> CVErr(ERR_SEPARATOR) Then
                     pvPrintColumn CLng(Items(lIdx)) - LNG_FIRST_COLUMN
                 End If
                 bNewLine = False
@@ -5664,17 +5828,29 @@ Public Class Surface
             pvPrintZone
             Exit Sub
         End If
-        sngLeft = Base.frGetScaleLeft() + (lColumn - 1) * TextWidth("0")
+        sngLeft = Base.frGetScaleLeft() + (lColumn - 1) * pvGetColumnWidth()
         If sngLeft < m_sngCurrentX Then
             m_sngCurrentY = m_sngCurrentY + TextHeight("X")
         End If
         m_sngCurrentX = sngLeft
     End Sub
 
+    Private Function pvGetColumnWidth() As Double
+        pvGetColumnWidth = Base.frFromPixelsX(pvMeasureText(vbTab).X / LNG_TAB_SIZE)
+    End Function
+
+    '--- a tabulator is as wide as 8 average characters of the font
+    Private Function pvGetTabSize(ByVal hTarget As LongPtr) As Long
+        Dim aMetrics(0 To 14) As Long
+
+        Call GetTextMetrics(hTarget, aMetrics(0))
+        pvGetTabSize = LNG_TAB_SIZE * aMetrics(LNG_AVERAGE_WIDTH)
+    End Function
+
     Private Sub pvPrintZone()
         Dim dblZone         As Double
 
-        dblZone = LNG_ZONE_SIZE * TextWidth("0")
+        dblZone = LNG_ZONE_SIZE * pvGetColumnWidth()
         m_sngCurrentX = Base.frGetScaleLeft() + (Int((m_sngCurrentX - Base.frGetScaleLeft()) / dblZone + 0.0001) + 1) * dblZone
     End Sub
 
@@ -5702,7 +5878,7 @@ Public Class Surface
             End If
             bNext = True
             sLine = vLine
-            Call TabbedTextOut(hTarget, CLng(pvGetX(m_sngCurrentX)), CLng(pvGetY(m_sngCurrentY)), sLine, Len(sLine), 0, 0, 0)
+            Call TabbedTextOut(hTarget, CLng(pvGetX(m_sngCurrentX)), CLng(pvGetY(m_sngCurrentY)), sLine, Len(sLine), 1, pvGetTabSize(hTarget), 0)
             m_sngCurrentX = m_sngCurrentX + TextWidth(sLine)
         Next
         Call SelectObject(hTarget, hFont)
@@ -5714,12 +5890,17 @@ Public Class Surface
         Dim uSize           As POINTAPI
         Dim vLine           As Variant
         Dim sLine           As String
+        Dim lSize           As Long
 
         hTarget = hDC
         hFont = SelectObject(hTarget, Base.frGetFont())
-        For Each vLine In Split(sText & IIf(LenB(sText) = 0, " ", vbNullString), vbCrLf)
+        For Each vLine In Split(Replace(Replace(sText, vbCrLf, vbLf), vbCr, vbLf) & IIf(LenB(sText) = 0, " ", vbNullString), vbLf)
             sLine = vLine
             Call GetTextExtentPoint32(hTarget, IIf(LenB(sLine) = 0, " ", sLine), IIf(LenB(sLine) = 0, 1, Len(sLine)), uSize)
+            If InStr(sLine, vbTab) <> 0 Then
+                lSize = GetTabbedTextExtent(hTarget, sLine, Len(sLine), 1, pvGetTabSize(hTarget))
+                uSize.X = lSize And &HFFFF&
+            End If
             If uSize.X > pvMeasureText.X And LenB(sLine) <> 0 And LenB(sText) <> 0 Then
                 pvMeasureText.X = uSize.X
             End If
@@ -6095,6 +6276,7 @@ Public Class Form
 
     Public Property Let WindowState(ByVal eValue As FormWindowStateConstants)
         Surface.Use
+        pvCheckValue eValue, vbNormal, vbMaximized
         m_eWindowState = eValue
         If pvBase.frHasWindow() Then
             If IsWindowVisible(hWnd) <> 0 Then
@@ -6302,13 +6484,21 @@ Public Class Form
         uPlace = pvGetPlace()
         lWidth = uPlace.Right - uPlace.Left
         lHeight = uPlace.Bottom - uPlace.Top
+        If pvBase.frHasWindow() Then
+            If IsWindowVisible(hWnd) <> 0 And (IsIconic(hWnd) <> 0 Or IsZoomed(hWnd) <> 0) Then
+                On Error GoTo 0
+                Err.Raise ERR_NOT_MOVABLE, , "A form can't be moved or sized while minimized or maximized"
+            End If
+        End If
         If Not IsMissing(Top) Then
             uPlace.Top = CLng(pvToPixels(Top))
         End If
         If Not IsMissing(Width) Then
+            pvCheckValue Sgn(Width), 0, 1
             lWidth = CLng(pvToPixels(Width))
         End If
         If Not IsMissing(Height) Then
+            pvCheckValue Sgn(Height), 0, 1
             lHeight = CLng(pvToPixels(Height))
         End If
         If pvBase.frHasWindow() Then
@@ -9007,6 +9197,12 @@ End Class
 
 Public Class PictureBox
     '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Change()
+
+    '=========================================================================
     ' Constants and member variables
     '=========================================================================
 
@@ -9035,6 +9231,9 @@ Public Class PictureBox
     Public Property Set Picture(ByVal oValue As StdPicture)
         Set Surface.Picture = oValue
         pvFit
+        If pvBase.frIsReady Then
+            RaiseEvent Change
+        End If
     End Property
 
     Public Property Let Picture(ByVal oValue As StdPicture)
@@ -9220,6 +9419,7 @@ Public Class Label
     End Property
 
     Public Property Let Alignment(ByVal eValue As AlignmentConstants)
+        pvCheckValue eValue, vbLeftJustify, vbCenter
         If m_eAlignment <> eValue Then
             m_eAlignment = eValue
             Base.frChange
@@ -9249,6 +9449,7 @@ Public Class Label
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
+        pvCheckValue eValue, 0, 1
         If m_eBackStyle <> eValue Then
             m_eBackStyle = eValue
             Base.frChange
@@ -9549,6 +9750,7 @@ Public Class Line
     End Property
 
     Public Property Let BorderColor(ByVal clrValue As Long)
+        pvCheckColor clrValue
         If m_clrBorder <> clrValue Then
             m_clrBorder = clrValue
             Base.frChange
@@ -9560,6 +9762,7 @@ Public Class Line
     End Property
 
     Public Property Let BorderWidth(ByVal nValue As Integer)
+        pvCheckValue nValue, 1, LNG_MAX_BORDER
         If m_lBorderWidth <> nValue Then
             m_lBorderWidth = nValue
             pvPlace
@@ -9571,6 +9774,7 @@ Public Class Line
     End Property
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
+        pvCheckValue eValue, vbBlackness, vbWhiteness
         If m_eDrawMode <> eValue Then
             m_eDrawMode = eValue
             Base.frChange
@@ -9663,6 +9867,7 @@ Public Class Shape
     End Property
 
     Public Property Let Shape(ByVal eValue As ShapeConstants)
+        pvCheckValue eValue, vbShapeRectangle, vbShapeRoundedSquare
         If m_eShape <> eValue Then
             m_eShape = eValue
             Base.frChange
@@ -9674,6 +9879,7 @@ Public Class Shape
     End Property
 
     Public Property Let BackStyle(ByVal eValue As BackFillStyleConstants)
+        pvCheckValue eValue, 0, 1
         If m_eBackStyle <> eValue Then
             m_eBackStyle = eValue
             Base.frChange
@@ -9685,6 +9891,7 @@ Public Class Shape
     End Property
 
     Public Property Let BorderColor(ByVal clrValue As Long)
+        pvCheckColor clrValue
         If m_clrBorder <> clrValue Then
             m_clrBorder = clrValue
             Base.frChange
@@ -9696,6 +9903,7 @@ Public Class Shape
     End Property
 
     Public Property Let BorderWidth(ByVal nValue As Integer)
+        pvCheckValue nValue, 1, LNG_MAX_BORDER
         If m_lBorderWidth <> nValue Then
             m_lBorderWidth = nValue
             Base.frChange
@@ -9707,6 +9915,7 @@ Public Class Shape
     End Property
 
     Public Property Let FillColor(ByVal clrValue As Long)
+        pvCheckColor clrValue
         If m_clrFill <> clrValue Then
             m_clrFill = clrValue
             Base.frChange
@@ -9718,6 +9927,7 @@ Public Class Shape
     End Property
 
     Public Property Let FillStyle(ByVal eValue As FillStyleConstants)
+        pvCheckValue eValue, vbFSSolid, vbDiagonalCross
         If m_eFillStyle <> eValue Then
             m_eFillStyle = eValue
             Base.frChange
@@ -9729,6 +9939,7 @@ Public Class Shape
     End Property
 
     Public Property Let DrawMode(ByVal eValue As DrawModeConstants)
+        pvCheckValue eValue, vbBlackness, vbWhiteness
         If m_eDrawMode <> eValue Then
             m_eDrawMode = eValue
             Base.frChange
@@ -9837,6 +10048,7 @@ Public Class Timer
 
     Public Property Let Interval(ByVal lValue As Long)
         Base.Use
+        pvCheckValue lValue, 0, 65535
         m_lInterval = lValue
         pvUpdate
     End Property
@@ -10448,6 +10660,7 @@ Public Class CheckBox
     '--- another value is also a click
     Public Property Let Value(ByVal eValue As CheckBoxConstants)
         Base.Use
+        pvCheckValue eValue, vbUnchecked, vbGrayed
         If m_eValue <> eValue Then
             m_eValue = eValue
             If Base.frHasWindow() Then
@@ -10473,6 +10686,7 @@ Public Class CheckBox
     End Property
 
     Public Property Let Alignment(ByVal eValue As AlignmentConstants)
+        pvCheckValue eValue, vbLeftJustify, vbRightJustify
         m_eAlignment = eValue
     End Property
 
@@ -10576,6 +10790,7 @@ Public Class OptionButton
     End Property
 
     Public Property Let Alignment(ByVal eValue As AlignmentConstants)
+        pvCheckValue eValue, vbLeftJustify, vbRightJustify
         m_eAlignment = eValue
     End Property
 
@@ -10680,6 +10895,7 @@ Public Class TextBox
     End Property
 
     Public Property Let MaxLength(ByVal lValue As Long)
+        pvCheckValue lValue, 0, 65535
         m_lMaxLength = lValue
         If Base.frHasWindow() Then
             Call SendMessage(Base.hWnd, EM_LIMITTEXT, lValue, 0)
@@ -10691,6 +10907,7 @@ Public Class TextBox
     End Property
 
     Public Property Let Alignment(ByVal eValue As AlignmentConstants)
+        pvCheckValue eValue, vbLeftJustify, vbCenter
         m_eAlignment = eValue
         If Base.frHasWindow() Then
             Call SetWindowLong(Base.hWnd, GWL_STYLE, (GetWindowLong(Base.hWnd, GWL_STYLE) And Not (ES_CENTER Or ES_RIGHT)) Or pvGetAlignment())
@@ -10730,6 +10947,7 @@ Public Class TextBox
     End Property
 
     Public Property Let PasswordChar(ByVal sValue As String)
+        pvCheckValue Len(sValue), 0, 1
         m_sPasswordChar = sValue
         If Base.frHasWindow() Then
             pvSetPassword
@@ -10754,6 +10972,7 @@ Public Class TextBox
     End Property
 
     Public Property Let SelStart(ByVal lValue As Long)
+        pvCheckValue lValue, 0, &H7FFFFFFF
         Call SendMessage(Base.hWnd, EM_SETSEL, lValue, lValue)
         Call SendMessage(Base.hWnd, EM_SCROLLCARET, 0, 0)
     End Property
@@ -10767,6 +10986,7 @@ Public Class TextBox
     End Property
 
     Public Property Let SelLength(ByVal lValue As Long)
+        pvCheckValue lValue, 0, &H7FFFFFFF
         Call SendMessage(Base.hWnd, EM_SETSEL, SelStart, SelStart + lValue)
     End Property
 
@@ -10774,8 +10994,11 @@ Public Class TextBox
         SelText = Mid$(Text, SelStart + 1, SelLength)
     End Property
 
+    '--- as in VB6 MaxLength is only for the user and for Text
     Public Property Let SelText(ByVal sValue As String)
+        Call SendMessage(Base.hWnd, EM_LIMITTEXT, 0, 0)
         Call SendMessageText(Base.hWnd, EM_REPLACESEL, 0, sValue)
+        Call SendMessage(Base.hWnd, EM_LIMITTEXT, m_lMaxLength, 0)
     End Property
 
     '=========================================================================
@@ -10900,9 +11123,8 @@ Private Class cItemList
     End Property
 
     Public Property Get Data(ByVal lIndex As Long) As Long
-        If lIndex < 0 Or lIndex >= Count Then
-            Exit Property
-        ElseIf m_oControl.frHasWindow() Then
+        CheckIndex lIndex
+        If m_oControl.frHasWindow() Then
             Data = pvSend(LNG_GET_DATA, lIndex, 0)
         Else
             Data = m_cItems.Item(lIndex + 1)(1)
@@ -10910,10 +11132,8 @@ Private Class cItemList
     End Property
 
     Public Property Let Data(ByVal lIndex As Long, ByVal lValue As Long)
-        If lIndex < 0 Or lIndex >= Count Then
-            On Error GoTo 0
-            Err.Raise ERR_INVALID_INDEX, , "Invalid property array index"
-        ElseIf m_oControl.frHasWindow() Then
+        CheckIndex lIndex
+        If m_oControl.frHasWindow() Then
             pvSend LNG_SET_DATA, lIndex, lValue
         Else
             m_cItems.Add Array(m_cItems.Item(lIndex + 1)(0), lValue), Before:=lIndex + 1
@@ -10924,6 +11144,13 @@ Private Class cItemList
     '=========================================================================
     ' Methods
     '=========================================================================
+
+    Public Sub CheckIndex(ByVal lIndex As Long)
+        If lIndex < 0 Or lIndex >= Count Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_INDEX, , "Invalid property array index"
+        End If
+    End Sub
 
     '--- vMessages has the numbers of the messages in the order of the constants above
     Public Sub Init(oControl As ControlBase, vMessages As Variant)
@@ -11040,7 +11267,12 @@ Public Class ComboBox
         If m_eStyle = vbComboDropdownList Then
             For lIdx = 0 To m_oItems.Count - 1
                 If StrComp(m_oItems.Text(lIdx), sValue, vbTextCompare) = 0 Then
-                    ListIndex = lIdx
+                    If ListIndex = lIdx And Base.frIsReady Then
+                        '--- also for the item that is selected
+                        Base.frRaiseClick
+                    Else
+                        ListIndex = lIdx
+                    End If
                     Exit Property
                 End If
             Next
@@ -11371,6 +11603,7 @@ Public Class ListBox
     End Property
 
     Public Property Get Selected(ByVal Index As Integer) As Boolean
+        m_oItems.CheckIndex Index
         If m_eStyle <> vbListBoxCheckbox Then
             Selected = (SendMessage(Base.hWnd, LB_GETSEL, Index, 0) > 0)
         ElseIf Index >= 0 And Index < m_oItems.Count Then
@@ -11379,6 +11612,7 @@ Public Class ListBox
     End Property
 
     Public Property Let Selected(ByVal Index As Integer, ByVal bValue As Boolean)
+        m_oItems.CheckIndex Index
         If m_eStyle = vbListBoxCheckbox Then
             If Selected(Index) <> bValue Then
                 pvToggle Index
@@ -11617,7 +11851,7 @@ Public Class ScrollBase
     '--- the largest one can be less than the smallest one, then the bar goes the other way
     Public Property Let Min(ByVal nValue As Integer)
         m_lMin = nValue
-        pvUpdate
+        pvKeepInside
     End Property
 
     Public Property Get Max() As Integer
@@ -11626,7 +11860,7 @@ Public Class ScrollBase
 
     Public Property Let Max(ByVal nValue As Integer)
         m_lMax = nValue
-        pvUpdate
+        pvKeepInside
     End Property
 
     Public Property Get SmallChange() As Integer
@@ -11634,6 +11868,7 @@ Public Class ScrollBase
     End Property
 
     Public Property Let SmallChange(ByVal nValue As Integer)
+        pvCheckValue nValue, 1, 32767
         m_lSmallChange = nValue
     End Property
 
@@ -11642,6 +11877,7 @@ Public Class ScrollBase
     End Property
 
     Public Property Let LargeChange(ByVal nValue As Integer)
+        pvCheckValue nValue, 1, 32767
         m_lLargeChange = nValue
         pvUpdate
     End Property
@@ -11681,16 +11917,34 @@ Public Class ScrollBase
         End If
     End Sub
 
-    '--- goes to the nearest end if the ends are different now
-    Friend Sub frLimitValue()
+    '--- the value goes to the nearest end without an event
+    Friend Sub frSetEnds(ByVal lMin As Long, ByVal lMax As Long)
         Dim lLow            As Long
         Dim lHigh           As Long
 
+        m_lMin = lMin
+        m_lMax = lMax
         lLow = IIf(m_lMin < m_lMax, m_lMin, m_lMax)
         lHigh = IIf(m_lMin < m_lMax, m_lMax, m_lMin)
         If Base.frIsReady Then
             m_lValue = IIf(m_lValue < lLow, lLow, IIf(m_lValue > lHigh, lHigh, m_lValue))
             pvUpdate
+        End If
+    End Sub
+
+    '--- the value goes to the nearest end
+    Private Sub pvKeepInside()
+        Dim lValue          As Long
+
+        lValue = m_lValue
+        If lValue < m_lMin And lValue < m_lMax Then
+            lValue = IIf(m_lMin < m_lMax, m_lMin, m_lMax)
+        ElseIf lValue > m_lMin And lValue > m_lMax Then
+            lValue = IIf(m_lMin > m_lMax, m_lMin, m_lMax)
+        End If
+        pvUpdate
+        If Base.frIsReady Then
+            pvSetValue lValue
         End If
     End Sub
 

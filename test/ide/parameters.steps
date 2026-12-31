@@ -36,12 +36,12 @@
      Mid | procedure
      MidB | procedure
      Minute | procedure
+     MIRR | procedure
      MkDir | procedure
      Mod | keyword
      Month | procedure
      MonthName | procedure
-     MsgBox | procedure
-   12 rows
+   13 rows
 > key Esc
 > corner right top
 > type , 

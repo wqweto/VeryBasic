@@ -16,4 +16,4 @@ True
 894
 1000 Here Text of it
 --- error
-variant-functions.veb(31,9): error 5: Invalid procedure call or argument
+variant-functions.veb(31,9): error 5: Text of it

@@ -8,7 +8,6 @@
 #define VB_ERR_ARGUMENTS 450
 #define VB_ERR_NO_RESULT 451
 #define VB_ERR_EVENTS 459
-#define VB_MAX_ERROR 65535
 
 /* kinds of members, those of IDispatch */
 #define M_METHOD 1
@@ -115,7 +114,12 @@ typedef struct {
     vb_ptr interface_name;
     vb_i4 named_count;
     const vb_ptr *named;
+    vb_i4 *place;
 } vb_call_name;
+
+/* for a call from outside: the number of a wrong argument, or that the member itself has failed */
+#define PLACE_UNKNOWN (-1)
+#define PLACE_NONE (-2)
 
 /* an object starts with the address of its methods */
 #define O_HEADER (16 + 2 * VB_WORD)
@@ -183,6 +187,8 @@ static vb_i4 own_automation_error(vb_i4 h)
     case 0x80004001u: return 445;
     case 0x80020010u: return 49;
     case 0x80004002u: return VB_ERR_INTERFACE;
+    case 0x80004004u: return 287;
+    case 0x80020012u: return VB_ERR_ZERO;
     case 0x80030002u: return 432;
     case 0x80030003u: return 76;
     case 0x80030005u: case 0x80070005u: return 70;
@@ -194,6 +200,7 @@ static vb_i4 own_automation_error(vb_i4 h)
     case 0x80070057u: return VB_ERR_CALL;
     case 0x800706BAu: return 462;
     case 0x80020003u: case 0x80020006u: return VB_ERR_MEMBER;
+    case 0x80020004u: return VB_ERR_NAME;
     case 0x80020005u: case 0x80028CA0u: return VB_ERR_TYPE;
     case 0x80020007u: return VB_ERR_NO_NAMED;
     case 0x8002000Au: return VB_ERR_OVERFLOW;
@@ -317,6 +324,49 @@ static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
 /* the program ends with a message about the error, and the text of the current error */
 VB_CODE void own_end_program(vb_i4 e);
 VB_CODE void own_error_text(vb_ptr variable);
+
+/* the text stays that of the old number */
+static void own_keep_text(void)
+{
+    vb_ptr text = 0;
+    if (vb_err.number == 0 || vb_err.description != 0) return;
+    own_error_text((vb_ptr)&text);
+    vb_err.description = text;
+}
+
+static vb_i4 x_leterr_number(vb_ptr a)
+{
+    own_keep_text();
+    vb_err.number = I4(a);
+    return 0;
+}
+
+/* as in VB6 what is left out stays from the last error, unless Err was cleared */
+static vb_i4 x_err_raise(vb_ptr a)
+{
+    vb_i4 i, e, n = I4(a);
+    vb_ptr s;
+    if (n == 0 || n > VB_MAX_ERROR) return VB_ERR_CALL;
+    if (n < 0) n = own_automation_error(n);
+    own_keep_text();
+    for (i = 1; i < 5; i++) {
+        s = a + i * VB_SLOT;
+        if (VT(s) == 10) continue;
+        if ((e = own_conv_var(s, i == 4 ? T_LONG : T_STR)) != 0) return e;
+        if (i == 4) {
+            vb_err.help_context = I4(s);
+        } else {
+            vb_ptr *t = i == 1 ? &vb_err.source : i == 2 ? &vb_err.description : &vb_err.help_file;
+            if (*t != 0) f_SysFreeString(*t);
+            *t = P(s);
+        }
+        P(s) = 0;
+    }
+    vb_err.number = n;
+    vb_err.raised = 1;
+    return n;
+}
+
 
 #define MAX_ARGUMENTS 60
 /* an array of slots */
@@ -711,6 +761,22 @@ static vb_i4 x_type_of(vb_ptr a, vb_i4 t)
     return o == 0 ? VB_ERR_NOTHING : 0;
 }
 
+/* a Variant without an object is of no class */
+static vb_i4 x_type_of_var(vb_ptr a, vb_i4 t)
+{
+    if (VT(a) & 0x4000) {
+        VB_ALIGN vb_i4 v[VB_VARIANT / 4];
+        own_load_var((vb_ptr)v, a);
+        MOVE(a, (vb_ptr)v)
+    }
+    if (VT(a) != 9 && VT(a) != 13) {
+        own_release_var(a);
+        return 0;
+    }
+    P(a) = P(a + 8);
+    return x_type_of(a, t);
+}
+
 #ifdef VB_HOST
 /* controls that VB6 has compiled call the methods of a form or of a user control by their places in its table. There is a
    method for each of them that returns an error. It removes the arguments, which have a size of 8 unless it is in a list */
@@ -770,7 +836,7 @@ static vb_ptr own_find_table(const vb_class *c)
 }
 #endif
 
-/* an error in Class_Initialize releases the new object, so its Class_Terminate runs too */
+/* an error in Class_Initialize releases the new object, which then has no Class_Terminate */
 static const vb_i4 own_new_values[] = {T_OBJ, 0, -1};
 static const vb_plan own_new_plan = {sizeof(vb_frame), 0, own_new_values, 0, 0};
 
@@ -807,7 +873,9 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
         x.f.position = 0;
         x.o = o;
         vb_frames = &x.f;
+        O_ENDED(o) |= O_ENDING;
         c->start->entry((vb_ptr)&x.o, 0);
+        O_ENDED(o) &= ~O_ENDING;
         vb_frames = x.f.previous;
     }
     *r = o;
@@ -1022,8 +1090,10 @@ static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_c
         for (i = 1; i <= params && e == 0; i++) e = own_push_argument(&p[i], holders[i], b + (first + i - 1) * VB_SLOT);
         if (e != 0) {
             i--;
+            if (call->place != 0) *call->place = holders[i] >= args && holders[i] <= args + n * VB_SLOT ? n - (vb_i4)((holders[i] - args) / VB_SLOT) : PLACE_UNKNOWN;
         } else {
             vb_ptr s = (vb_ptr)result;
+            if (call->place != 0) *call->place = PLACE_NONE;
             e = own_run(q, b, s);
             if (e == 0) {
                 if (q->result < 0) {
@@ -1446,6 +1516,7 @@ static vb_i4 VB_CALL object_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb
     vb_ptr owner, o = self;
     const vb_class *c;
     if (n < 1) return (vb_i4)0x80004005;
+    for (i = 0; i < n; i++) r[i] = -1;
     length = own_length(names[0]);
     owner = own_find_owner(self, names[0], length, kinds);
     if (!own_is_own(owner)) {
@@ -1515,8 +1586,7 @@ static void own_give_exception(vb_exception *info, vb_i4 e)
     vb_ptr text = 0;
     own_zero((vb_ptr)info, sizeof(vb_exception));
     own_set_error(e);
-    if (e > 0 && e <= VB_MAX_ERROR) info->code = (vb_u2)e;
-    else info->result = e;
+    info->result = e > 0 && e <= VB_MAX_ERROR ? (vb_i4)(0x800A0000u | e) : e;
     own_error_text((vb_ptr)&text);
     info->description = text;
     info->source = vb_copy(vb_err.source);
@@ -1524,6 +1594,25 @@ static void own_give_exception(vb_exception *info, vb_i4 e)
     info->help_context = vb_err.help_context;
     vb_fault = 0;
     vb_err.raised = 0;
+}
+
+/* the HRESULT of a call that has failed. One that has not reached the code of the member says what is wrong with it */
+static vb_i4 own_give_status(vb_i4 e, vb_i4 place, vb_exception *info, vb_i4 *bad)
+{
+    if (place != PLACE_NONE) {
+        switch (e) {
+        case VB_ERR_MEMBER: return (vb_i4)0x80020003;
+        case VB_ERR_NAME: return (vb_i4)0x80020004;
+        case VB_ERR_NO_NAMED: return (vb_i4)0x80020007;
+        case VB_ERR_ARGUMENTS: return (vb_i4)0x8002000E;
+        case VB_ERR_OPTIONAL: return (vb_i4)0x8002000F;
+        case VB_ERR_TYPE: case VB_ERR_OVERFLOW:
+            if (bad != 0 && place >= 0) *bad = place;
+            return (vb_i4)(e == VB_ERR_TYPE ? 0x80020005u : 0x8002000Au);
+        }
+    }
+    if (info != 0) own_give_exception(info, e);
+    return (vb_i4)0x80020009;
 }
 
 /* what is in Err stays there after a call from outside that has failed, its caller tells the program about the error */
@@ -1555,12 +1644,13 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
 {
     SLOTS(slots, MAX_ARGUMENTS + 2);
     vb_ptr o = self, b = (vb_ptr)slots, named[MAX_ARGUMENTS], library = own_library_object(self);
-    vb_i4 e, i, n = params->count, op;
+    vb_i4 e, i, n = params->count, op, place = PLACE_UNKNOWN;
     vb_call_name call;
     vb_kept_error kept;
 #ifdef VB_LIBRARY
     if (O_THREAD(self) != f_GetCurrentThreadId()) return (vb_i4)0x8001010E;
 #endif
+    if (r != 0) I4(r) = 0;
     flags &= 0xFFFF;
     if (id == 0 && library != 0) {
         o = own_find_owner(self, 0, 0, M_METHOD | M_GET | M_LET | M_SET);
@@ -1578,7 +1668,9 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     if (flags & M_METHOD) flags |= M_GET;
     call.kind = flags;
     call.count = n;
+    call.place = &place;
     op = flags & (M_LET | M_SET) ? 2 : 0;
+    if (op == 2) place = 0;
     if (op == 0 && params->named_count > 0) {
         i = own_find_method(CLASS(O_TYPE(o)), call.name, VB_SIZE(call.name) >> 1, flags);
         if (i == 0) return (vb_i4)0x80020003;
@@ -1609,12 +1701,7 @@ static vb_i4 VB_CALL object_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 loca
     } else {
         for (i = 0; i <= n; i++) own_release_var(b + i * VB_SLOT);
     }
-    if (e == VB_ERR_MEMBER && !vb_err.raised) {
-        e = (vb_i4)0x80020003;
-    } else if (e != 0) {
-        if (info != 0) own_give_exception(info, e);
-        e = (vb_i4)0x80020009;
-    }
+    if (e != 0) e = own_give_status(e, place, info, bad);
     own_drop_error(&kept, e != 0);
     return e;
 }
@@ -2056,6 +2143,49 @@ static vb_i4 x_compare_text(vb_ptr a)
     return 0;
 }
 
+/* one of the values had a type, which decides how they are compared. See CompareTyped in opcodes.txt for the mode */
+static vb_i4 x_compare_typed(vb_ptr a, vb_i4 mode)
+{
+    static const vb_i4 masks[6] = {2, 5, 1, 3, 4, 6};
+    vb_ptr b = a + VB_SLOT, typed = mode & 8 ? a : mode & 16 ? b : 0;
+    vb_i4 h, i;
+    if (!VB_VALUE(VT(a)) && (h = own_value(a)) != 0) return h;
+    if (!VB_VALUE(VT(b)) && (h = own_value(b)) != 0) return h;
+    if (VT(a) == 1 || VT(b) == 1) {
+        h = 3;
+    } else if (VT(a) == 8 && VT(b) == 8 || typed != 0 && VT(typed) == 8) {
+        /* a String makes a text of the other value */
+        SLOTS(slots, 2);
+        vb_ptr r = (vb_ptr)slots;
+        for (i = 0; i < 2; i++) {
+            own_load_var(r + i * VB_SLOT, a + i * VB_SLOT);
+            if ((h = own_conv_var(r + i * VB_SLOT, T_STR)) != 0) {
+                if (i != 0) RELEASE_TEXT(r)
+                return h;
+            }
+        }
+        if (mode & 32) {
+            if ((h = x_compare_text(r)) != 0) return h;
+            h = I4(r);
+        } else {
+            h = vb_compare(P(r), P(r + VB_SLOT));
+            RELEASE_TEXT(r)
+            RELEASE_TEXT(r + VB_SLOT)
+        }
+        h = h < 0 ? 0 : h == 0 ? 1 : 2;
+    } else {
+        if (typed != 0) VT(typed) |= 0x8000;
+        h = f_VarCmp(a, b, VB_LOCALE, mode & 32 ? 1 : 0);
+        if (typed != 0) VT(typed) &= 0x7FFF;
+        if (h < 0) return own_error(h);
+    }
+    own_release_var(a);
+    own_release_var(b);
+    if (h == 3) I4(a) = 1;
+    else VAR_BOOL(a, -((masks[mode & 7] >> h) & 1))
+    return 0;
+}
+
 static vb_i4 x_like_text(vb_ptr a)
 {
     vb_i4 i;
@@ -2341,6 +2471,7 @@ static vb_i4 VB_CALL view_find_names(vb_ptr self, vb_ptr id, vb_ptr *names, vb_i
 {
     const vb_class *c = CLASS(((vb_view *)self)->type);
     vb_i4 i, k;
+    for (i = 0; i < n; i++) r[i] = -1;
     if (n < 1 || (k = own_find_interface_method(c, names[0], own_length(names[0]), M_METHOD | M_GET | M_LET | M_SET)) == 0) return (vb_i4)0x80020006;
     r[0] = c->methods[k - 1].target;
     for (i = 1; i < n; i++) {
@@ -2372,7 +2503,7 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
     SLOTS(slots, MAX_ARGUMENTS + 1);
     vb_ptr b = (vb_ptr)slots, named[MAX_ARGUMENTS];
     vb_call_name call;
-    vb_i4 i, n = params->count, e;
+    vb_i4 i, n = params->count, e, place = PLACE_UNKNOWN;
     flags &= 0xFFFF;
     if (flags & M_METHOD) flags |= M_GET;
     for (i = 0; i < c->method_count && m == 0; i++) {
@@ -2383,6 +2514,8 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
     own_zero((vb_ptr)&call, sizeof(call));
     call.kind = flags;
     call.count = n;
+    call.place = &place;
+    if (r != 0) I4(r) = 0;
     if (!(flags & (M_LET | M_SET))) {
         call.named_count = params->named_count;
         call.named = named;
@@ -2399,9 +2532,7 @@ static vb_i4 VB_CALL view_invoke(vb_ptr self, vb_i4 id, vb_ptr iid, vb_i4 locale
     }
     e = own_invoke_procedure(m->procedure, v->object, &call, b, n, 0, r);
     for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
-    if (e == 0) return 0;
-    if (info != 0) own_give_exception(info, e);
-    return (vb_i4)0x80020009;
+    return e == 0 ? 0 : own_give_status(e, place, info, bad);
 }
 
 /* the view of an object for the interface with this id, without a new reference. 0 if its class does not implement it */

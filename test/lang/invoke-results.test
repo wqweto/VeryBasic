@@ -1,0 +1,27 @@
+args: run invoke-results.veb
+x64: no
+--- output
+id nothere 80020006 -1
+id  80020006 -1
+add 2 0 arg 99 Long scode 0 code 0 src False text False
+add 1 0 arg 99 Long scode 0 code 0 src False text False
+add 0 8002000F arg 99 Empty scode 0 code 0 src False text False
+add 3 8002000E arg 99 Empty scode 0 code 0 src False text False
+add bad 80020005 arg 1 Empty scode 0 code 0 src False text False
+add bad2 80020005 arg 0 Empty scode 0 code 0 src False text False
+add over 8002000A arg 0 Empty scode 0 code 0 src False text False
+add noresult 0 arg 99 Boolean scode 0 code 0 src False text False
+need 0 arg 99 String scode 0 code 0 src False text False
+need long 0 arg 99 String scode 0 code 0 src False text False
+need 1 8002000F arg 99 Empty scode 0 code 0 src False text False
+fail 80020009 arg 99 Empty scode 800A000D code 0 src True text True
+sub 0 arg 99 Empty scode 0 code 0 src False text False
+self 0 arg 99 Thing scode 0 code 0 src False text False
+badid 80020003 arg 99 Empty scode 0 code 0 src False text False
+getprop 0 arg 99 Long scode 0 code 0 src False text False
+put 0 arg 99 Boolean scode 0 code 0 src False text False
+put bad 80020005 arg 0 Boolean scode 0 code 0 src False text False
+get 0 arg 99 Long scode 0 code 0 src False text False
+get|call 0 arg 99 Long scode 0 code 0 src False text False
+default 80020003 arg 99 Empty scode 0 code 0 src False text False
+5

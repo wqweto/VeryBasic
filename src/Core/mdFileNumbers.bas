@@ -69,6 +69,7 @@ Private Const LNG_WHOLE_FILE            As Long = &H7FFFFFFF
 Private Const LNG_MAX_FILES             As Long = 512
 Private Const LNG_FIRST_HIGH            As Long = 256
 Public Const LNG_FILE_OMITTED           As Long = &H80000000
+Private Const LNG_LONG_TEXT             As Long = &HFFFF&
 '--- records and buffers
 Private Const LNG_DEFAULT_RECORD        As Long = 128
 Private Const LNG_MAX_RECORD            As Long = 32767
@@ -915,12 +916,16 @@ End Function
 Private Sub pvCollectText(sText As String, ByVal bDescribed As Boolean)
     Dim sBytes          As String
     Dim lSize           As Long
+    Dim lMark           As Long
 
     sBytes = StrConv(sText, vbFromUnicode)
     lSize = LenB(sBytes)
-    If bDescribed Then
+    If bDescribed And lSize < LNG_LONG_TEXT Then
         pvCollectBytes VarPtr(lSize), 2
-        lSize = lSize And &HFFFF&
+    ElseIf bDescribed Then
+        lMark = LNG_LONG_TEXT
+        pvCollectBytes VarPtr(lMark), 2
+        pvCollectBytes VarPtr(lSize), 4
     End If
     pvCollectBytes StrPtr(sBytes), lSize
 End Sub
@@ -1056,6 +1061,9 @@ Private Function pvReadText(ByVal lNumber As Long, ByVal bDescribed As Boolean, 
 
     If bDescribed Then
         pvReadText = pvReadBytes(lNumber, VarPtr(lSize), 2)
+        If pvReadText = ucsErrNone And lSize = LNG_LONG_TEXT Then
+            pvReadText = pvReadBytes(lNumber, VarPtr(lSize), 4)
+        End If
         If pvReadText <> ucsErrNone Then
             Exit Function
         End If

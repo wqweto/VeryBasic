@@ -1,0 +1,91 @@
+'--- results of functions in cases that are easy to miss, compared with VB6
+Option Explicit
+
+Public Class Thing
+    Public Name         As String
+End Class
+
+Private Type UcsItem
+    Text                As String
+    Number              As Long
+End Type
+
+Private Sub pvCount(ParamArray vItems() As Variant)
+    Console.WriteLine "items " & UBound(vItems) + 1 & " " & IsMissing(vItems)
+End Sub
+
+Sub Main()
+    Dim vItems          As Variant
+    Dim vValue          As Variant
+    Dim aValues(0 To 4) As Double
+    Dim oThing          As Thing
+
+    vItems = Array(1, , "c")
+    Console.WriteLine UBound(vItems) & " " & IsMissing(vItems(1)) & " " & vItems(2)
+    pvCount
+    pvCount 1, 2
+    '--- TypeOf of what is no object
+    For Each vValue In Array("text", 5, Empty, Null, CVErr(5), New Collection, New Thing)
+        Console.WriteLine TypeName(vValue) & " " & (TypeOf vValue Is Thing) & " " & (TypeOf vValue Is Object)
+    Next
+    Set oThing = New Thing
+    Console.WriteLine VarType(oThing) & " " & CInt("&HFFFF") & " " & CInt("&H8000") & " " & Val("&HFFFFFFFFF")
+    Console.WriteLine Partition(5, 0, 100, 10) & " " & Partition(-5, 0, 100, 10) & " " & Partition(105, 0, 100, 10) & " " & Partition(100, 0, 100, 10) & " " & Partition(7, 1, 22, 5)
+    aValues(0) = -70000
+    aValues(1) = 22000
+    aValues(2) = 25000
+    aValues(3) = 28000
+    aValues(4) = 31000
+    Console.WriteLine Round(IRR(aValues) * 1000000) & " " & Round(IRR(aValues, 0.3) * 1000000) & " " & Round(MIRR(aValues, 0.1, 0.12) * 1000000) & " " & Round(NPV(0.1, aValues) * 100)
+    pvPutLong
+    pvShowErrors
+End Sub
+
+'--- a text of 64 KB or more has a longer description in the file
+Private Sub pvPutLong()
+    Const STR_FILE      As String = "vb6-values.tmp"
+    Dim vElem           As Variant
+    Dim vText           As Variant
+    Dim vRead           As Variant
+    Dim uItem           As UcsItem
+    Dim uRead           As UcsItem
+
+    For Each vElem In Array(65534, 65535, 70000)
+        vText = String$(vElem, "z")
+        uItem.Text = vText
+        uItem.Number = vElem
+        Open STR_FILE For Binary As #1
+        Put #1, , vText
+        Put #1, , uItem
+        Console.Write LOF(1) & " "
+        Seek #1, 1
+        Get #1, , vRead
+        Get #1, , uRead
+        Close #1
+        Kill STR_FILE
+        Console.WriteLine (vText = vRead) & " " & (uItem.Text = uRead.Text) & " " & uRead.Number
+    Next
+    On Error Resume Next
+    Open STR_FILE For Output As #1
+    FileCopy STR_FILE, STR_FILE & "2"
+    Console.WriteLine "FileCopy " & Err.Number
+    Close #1
+    Kill STR_FILE
+End Sub
+
+Private Sub pvShowErrors()
+    Dim aNone()         As Double
+    Dim vValue          As Variant
+    Dim sText           As String
+
+    On Error Resume Next
+    sText = NPV(0.1, aNone)
+    Console.WriteLine "NPV " & Err.Number
+    Err.Clear
+    sText = Val("99999%")
+    Console.WriteLine "Val " & Err.Number
+    Err.Clear
+    Set vValue = Nothing
+    sText = TypeOf vValue Is Thing
+    Console.WriteLine "TypeOf " & Err.Number
+End Sub

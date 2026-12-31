@@ -1,0 +1,22 @@
+args: run vb6-values.veb
+--- output
+2 True c
+items 0 True
+items 2 False
+String False False
+Integer False False
+Empty False False
+Null False False
+Error False False
+Collection False True
+Thing True True
+9 -1 -32768 -1
+  0:  9    : -1 101:    100:100  6:10
+177436 177436 155127 1170126
+131078 True True 65534
+131088 True True 65535
+140018 True True 70000
+FileCopy 55
+NPV 5
+Val 6
+TypeOf 91

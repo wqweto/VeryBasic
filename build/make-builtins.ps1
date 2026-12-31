@@ -57,7 +57,7 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
         $sParams = ''
         if ($aParts[2] -ne '-') {
             $sParams = @($aParts[2].Split(',') | ForEach-Object {
-                $aItem = $_ -split '=', 2
+                $aItem = $_.Replace('*', '') -split '=', 2
                 $sItem = $oTypeText[$aItem[0]]
                 if ($aItem.Count -eq 2) { $sItem += $(if ($aItem[1] -eq 'missing') { ' []' } else { " [$($aItem[1])]" }) }
                 $sItem

@@ -2173,8 +2173,7 @@ Public Class FlatScrollBar
     End Property
 
     Public Property Let Min(ByVal nValue As Integer)
-        ScrollBase.Min = nValue
-        ScrollBase.frLimitValue
+        ScrollBase.frSetEnds nValue, ScrollBase.Max
     End Property
 
     Public Property Get Max() As Integer
@@ -2182,8 +2181,7 @@ Public Class FlatScrollBar
     End Property
 
     Public Property Let Max(ByVal nValue As Integer)
-        ScrollBase.Max = nValue
-        ScrollBase.frLimitValue
+        ScrollBase.frSetEnds ScrollBase.Min, nValue
     End Property
 
     Public Property Get SmallChange() As Integer

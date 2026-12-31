@@ -418,6 +418,137 @@ Public Function OwnRate(ByVal dblPeriods As Double, ByVal dblPayment As Double, 
     pvCheckArgument False
 End Function
 
+'--- the last item is the first one to be divided, so that each has the rate as many times as its place
+Private Function pvDiscount(vValues As Variant, ByVal dblRate As Double) As Double
+    Dim lIdx            As Long
+
+    For lIdx = UBound(vValues) To LBound(vValues) Step -1
+        pvDiscount = pvDiscount / (1 + dblRate) + vValues(lIdx)
+    Next
+End Function
+
+Private Function pvTakePayments(vValues As Variant, ByVal bPositive As Boolean) As Double()
+    Dim aResult()       As Double
+    Dim lIdx            As Long
+
+    aResult = vValues
+    For lIdx = LBound(aResult) To UBound(aResult)
+        If (aResult(lIdx) > 0) <> bPositive Then
+            aResult(lIdx) = 0
+        End If
+    Next
+    pvTakePayments = aResult
+End Function
+
+Private Sub pvCheckPayments(vValues As Variant)
+    Dim aValues()       As Double
+
+    aValues = vValues
+    On Error GoTo EH
+    If UBound(aValues) >= LBound(aValues) Then
+        Exit Sub
+    End If
+EH:
+    On Error GoTo 0
+    pvCheckArgument False
+End Sub
+
+Public Function OwnNPV(ByVal dblRate As Double, vValues As Variant) As Double
+    pvCheckPayments vValues
+    pvCheckArgument dblRate <> -1
+    OwnNPV = pvDiscount(vValues, dblRate) / (1 + dblRate)
+End Function
+
+Public Function OwnMIRR(vValues As Variant, ByVal dblFinance As Double, ByVal dblReinvest As Double) As Double
+    Dim lCount          As Long
+    Dim dblPaid         As Double
+    Dim dblGained       As Double
+
+    pvCheckPayments vValues
+    pvCheckArgument dblFinance <> -1 And dblReinvest <> -1
+    lCount = UBound(vValues) - LBound(vValues) + 1
+    pvCheckArgument lCount > 1
+    dblPaid = pvDiscount(pvTakePayments(vValues, bPositive:=False), dblFinance)
+    dblGained = pvDiscount(pvTakePayments(vValues, bPositive:=True), dblReinvest) * (1 + dblReinvest) ^ (lCount - 1)
+    If dblPaid = 0 Then
+        On Error GoTo 0
+        Err.Raise ucsErrDivisionByZero
+    End If
+    OwnMIRR = (-dblGained / dblPaid) ^ (1 / (lCount - 1)) - 1
+End Function
+
+Public Function OwnIRR(vValues As Variant, ByVal dblGuess As Double) As Double
+    Const DBL_STEP      As Double = 0.00001
+    Const DBL_EXACT     As Double = 0.0000001
+    Dim dblLimit        As Double
+    Dim dblRate         As Double
+    Dim dblResult       As Double
+    Dim dblOtherRate    As Double
+    Dim dblOther        As Double
+    Dim lIdx            As Long
+    Dim dblSwap         As Double
+
+    pvCheckPayments vValues
+    pvCheckArgument dblGuess > -1 And UBound(vValues) > LBound(vValues)
+    For lIdx = LBound(vValues) To UBound(vValues)
+        If Abs(vValues(lIdx)) > dblLimit Then
+            dblLimit = Abs(vValues(lIdx))
+        End If
+    Next
+    dblLimit = dblLimit * DBL_EXACT * 0.01
+    dblRate = dblGuess
+    dblResult = pvDiscount(vValues, dblRate)
+    dblOtherRate = dblRate + IIf(dblResult > 0, DBL_STEP, -DBL_STEP)
+    pvCheckArgument dblOtherRate > -1
+    dblOther = pvDiscount(vValues, dblOtherRate)
+    For lIdx = 0 To 39
+        If dblOther = dblResult Then
+            dblRate = dblRate + IIf(dblOtherRate > dblRate, -DBL_STEP, DBL_STEP)
+            dblResult = pvDiscount(vValues, dblRate)
+            pvCheckArgument dblOther <> dblResult
+        End If
+        dblRate = dblOtherRate - (dblOtherRate - dblRate) * dblOther / (dblOther - dblResult)
+        If dblRate <= -1 Then
+            dblRate = (dblOtherRate - 1) * 0.5
+        End If
+        dblResult = pvDiscount(vValues, dblRate)
+        If Abs(dblResult) < dblLimit And Abs(dblRate - dblOtherRate) < DBL_EXACT * 0.001 Then
+            OwnIRR = dblRate
+            Exit Function
+        End If
+        dblSwap = dblResult
+        dblResult = dblOther
+        dblOther = dblSwap
+        dblSwap = dblRate
+        dblRate = dblOtherRate
+        dblOtherRate = dblSwap
+    Next
+    pvCheckArgument False
+End Function
+
+'--- the range of the numbers in which one is, such as " 1: 5"
+Public Function OwnPartition(ByVal lNumber As Long, ByVal lStart As Long, ByVal lStop As Long, ByVal lInterval As Long) As String
+    Dim sLower          As String
+    Dim sUpper          As String
+    Dim lWidth          As Long
+
+    pvCheckArgument lStart >= 0 And lStop > lStart And lInterval >= 1
+    If lNumber < lStart Then
+        sUpper = lStart - 1
+    ElseIf lNumber > lStop Then
+        sLower = lStop + 1
+    Else
+        lNumber = lNumber - (lNumber - lStart) Mod lInterval
+        sLower = lNumber
+        sUpper = IIf(lNumber > lStop - lInterval + 1, lStop, lNumber + lInterval - 1)
+    End If
+    lWidth = Len(CStr(lStop + 1))
+    If Len(CStr(lStart - 1)) > lWidth Then
+        lWidth = Len(CStr(lStart - 1))
+    End If
+    OwnPartition = Right$(Space$(lWidth) & sLower, lWidth) & ":" & Right$(Space$(lWidth) & sUpper, lWidth)
+End Function
+
 '--- 0 when the rate is right
 Private Function pvCheckRate(ByVal dblRate As Double, ByVal dblPeriods As Double, ByVal dblPayment As Double, ByVal dblValue As Double, ByVal dblFuture As Double, ByVal lDue As Long) As Double
     Dim dblGrowth       As Double

@@ -1,0 +1,16 @@
+args: run null-functions.veb
+--- output
+[] [] []
+Null Null Null Null Null
+Null Null Null Null
+Null Null Null Null Null
+Null Null Null Null
+String Long Integer True
+[Text] 7 4 Te
+not equal
+no
+Null 3 abcd
+7 Text
+error 94
+error 94
+error 94

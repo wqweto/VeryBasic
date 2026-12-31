@@ -3,6 +3,7 @@
 # Functions:   name  result  parameters
 #   result       - or a type, Same for the type of the first argument, StrArr for String()
 #   parameters   - or types separated by commas. =value makes one optional, =missing passes a missing Variant.
+#                With * a Variant with Null makes the result Null, except for a name with $
 #                Ref is the address of a variable, Arr takes all remaining arguments as an array of Variant
 #   A name that starts with Let: assigns a property, one that starts with File: is used by a statement
 # Constants:   const  name  value
@@ -21,36 +22,36 @@ FormatCurrency  Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
 FormatDateTime  Str     Date,Long=0
 FormatNumber    Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
 FormatPercent   Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
-InStr           Long    Long,Str,Str,Long=0
-InStrB          Long    Long,Str,Str,Long=0
+InStr           Long    Long,Str*,Str*,Long=0
+InStrB          Long    Long,Str*,Str*,Long=0
 InStrRev        Long    Str,Str,Long=-1,Long=0
 Join            Str     Var,Str=" "
-LCase           Str     Str
-Left            Str     Str,Long
-LeftB           Str     Str,Long
-Len             Long    Str
-LenB            Long    Str
+LCase           Str     Str*
+Left            Str     Str*,Long
+LeftB           Str     Str*,Long
+Len             Long    Str*
+LenB            Long    Str*
 Let:Bytes       -       Ref,Ref,Long
 Let:LSet        -       Ref,Str
 Let:Mid         -       Ref,Long,Long=2147483647,Str
 Let:MidB        -       Ref,Long,Long=2147483647,Str
 Let:RSet        -       Ref,Str
-LTrim           Str     Str
-Mid             Str     Str,Long,Long=2147483647
-MidB            Str     Str,Long,Long=2147483647
+LTrim           Str     Str*
+Mid             Str     Str*,Long,Long=2147483647
+MidB            Str     Str*,Long,Long=2147483647
 Replace         Str     Str,Str,Str,Long=1,Long=-1,Long=0
-Right           Str     Str,Long
-RightB          Str     Str,Long
-RTrim           Str     Str
+Right           Str     Str*,Long
+RightB          Str     Str*,Long
+RTrim           Str     Str*
 Space           Str     Long
 Split           StrArr  Str,Str=" ",Long=-1,Long=0
-Str             Str     Var
-StrComp         Int     Str,Str,Long=0
-StrConv         Str     Str,Long,Long=0
-String          Str     Long,Var
+Str             Str     Var*
+StrComp         Int     Str*,Str*,Long=0
+StrConv         Str     Str*,Long,Long=0
+String          Str     Long,Var*
 StrReverse      Str     Str
-Trim            Str     Str
-UCase           Str     Str
+Trim            Str     Str*
+UCase           Str     Str*
 Val             Dbl     Str
 
 group Math
@@ -59,10 +60,11 @@ Atn             Dbl     Dbl
 Cos             Dbl     Dbl
 Exp             Dbl     Dbl
 Fix             Same    Var
-Hex             Str     Var
+Hex             Str     Var*
 Int             Same    Var
 Log             Dbl     Dbl
-Oct             Str     Var
+Oct             Str     Var*
+Partition       Str     Long*,Long,Long,Long
 Randomize       -       Var=missing
 Rnd             Sng     Sng=1
 Round           Same    Var,Long=0
@@ -73,27 +75,27 @@ Tan             Dbl     Dbl
 
 group Dates
 Date            Date    -
-DateAdd         Date    Str,Dbl,Date
-DateDiff        Long    Str,Date,Date,Long=1,Long=1
-DatePart        Int     Str,Date,Long=1,Long=1
+DateAdd         Date    Str,Dbl,Date*
+DateDiff        Long    Str,Date*,Date*,Long=1,Long=1
+DatePart        Int     Str,Date*,Long=1,Long=1
 DateSerial      Date    Int,Int,Int
 DateValue       Date    Str
-Day             Int     Date
-Hour            Int     Date
+Day             Int     Date*
+Hour            Int     Date*
 Let:Date        -       Date
 Let:Time        -       Date
-Minute          Int     Date
-Month           Int     Date
+Minute          Int     Date*
+Month           Int     Date*
 MonthName       Str     Long,Bool=False
 Now             Date    -
-Second          Int     Date
+Second          Int     Date*
 Time            Date    -
 Timer           Sng     -
 TimeSerial      Date    Int,Int,Int
 TimeValue       Date    Str
-Weekday         Int     Date,Long=1
+Weekday         Int     Date*,Long=1
 WeekdayName     Str     Long,Bool=False,Long=0
-Year            Int     Date
+Year            Int     Date*
 
 group Values
 Array           Var     Arr
@@ -117,9 +119,11 @@ IsMissing       Bool    Var
 IsNull          Bool    Var
 IsNumeric       Bool    Var
 IsObject        Bool    Var
+KeepNullVar     Var     Var,Ref,Ref
 LBound          Long    Ref,Long=1
 LBoundVar       Long    Ref,Long=1
 ObjPtr          Long    Obj
+SkipNullVar     Var     Var
 StrPtr          Long    Ref
 Switch          Var     Arr
 TypeName        Str     Var
@@ -132,7 +136,10 @@ group Finance
 DDB             Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=2
 FV              Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
 IPmt            Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0
+IRR             Dbl     Var,Dbl=0.1
+MIRR            Dbl     Var,Dbl,Dbl
 NPer            Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
+NPV             Dbl     Dbl,Var
 Pmt             Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0
 PPmt            Dbl     Dbl,Dbl,Dbl,Dbl,Dbl=0,Long=0
 PV              Dbl     Dbl,Dbl,Dbl,Dbl=0,Long=0

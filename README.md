@@ -158,7 +158,7 @@ What is different:
 What is missing:
 
 - a visual form designer, MDI forms, data binding and DDE
-- `GoSub`, so `Return` has another meaning, `Width #`, and `Spc` and `Tab` in `Print #`
+- `GoSub`, so `Return` has another meaning, `On ... GoTo` with a list of labels, `Width #`, and `Spc` and `Tab` in `Print #`
 
 ## Limits
 

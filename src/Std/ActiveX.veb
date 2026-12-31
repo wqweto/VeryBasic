@@ -450,6 +450,9 @@ Private Function pvSinkGetTypeInfoCount(ByVal lpThis As LongPtr, lCount As Long)
 End Function
 
 Private Function pvSinkGetTypeInfo(ByVal lpThis As LongPtr, ByVal lIndex As Long, ByVal lLocale As Long, ByVal lpInfo As LongPtr) As Long
+    If lpInfo <> 0 Then
+        pvPutObject lpInfo, 0
+    End If
     pvSinkGetTypeInfo = E_NOTIMPL
 End Function
 
@@ -1524,6 +1527,9 @@ Private Class cControlSite
     End Function
 
     Private Function IOleClientSite_GetMoniker(ByVal dwAssign As Long, ByVal dwWhichMoniker As Long, ByVal ppmk As LongPtr) As Long
+        If ppmk <> 0 Then
+            pvPutObject ppmk, 0
+        End If
         IOleClientSite_GetMoniker = E_NOTIMPL
     End Function
 
@@ -1757,6 +1763,9 @@ Private Class cControlContainer
     '=========================================================================
 
     Private Function IOleContainer_ParseDisplayName(ByVal pbc As LongPtr, ByVal pszDisplayName As LongPtr, ByVal pchEaten As LongPtr, ByVal ppmkOut As LongPtr) As Long
+        If ppmkOut <> 0 Then
+            pvPutObject ppmkOut, 0
+        End If
         IOleContainer_ParseDisplayName = E_NOTIMPL
     End Function
 

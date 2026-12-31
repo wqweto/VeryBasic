@@ -1,0 +1,8 @@
+Type=Exe
+Form=fValues.frm
+Module=mdValues; mdValues.bas
+Module=mdLog; mdLog.bas
+Startup="Sub Main"
+ExeName32="values.exe"
+Name="ValuesTest"
+CompilationType=-1

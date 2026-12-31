@@ -57,6 +57,7 @@ Public Enum UcsErrorEnum
     ucsErrInvalidPattern = 93
     ucsErrInvalidNull = 94
     ucsErrFriendCall = 97
+    ucsErrAborted = 287
     ucsErrBadResource = 325
     ucsErrNoResource = 326
     ucsErrNoElement = 340
@@ -180,6 +181,17 @@ Public Type UcsErrorState
     Line                As Long
     IsRaised            As Boolean
 End Type
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- for FormatMessage
+Private Const FORMAT_MESSAGE_MAX_WIDTH_MASK As Long = &HFF
+Private Const FORMAT_MESSAGE_IGNORE_INSERTS As Long = &H200
+Private Const FORMAT_MESSAGE_FROM_SYSTEM    As Long = &H1000
+
+Private Declare Function FormatMessage Lib "kernel32" Alias "FormatMessageW" (ByVal dwFlags As Long, ByVal lpSource As LongPtr, ByVal dwMessageId As Long, ByVal dwLanguageId As Long, ByVal lpBuffer As LongPtr, ByVal nSize As Long, ByVal lpArguments As LongPtr) As Long
 
 '=========================================================================
 ' Constants and member variables
@@ -471,9 +483,23 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
         pvGetRunTimeText = "Invalid picture"
     Case ucsErrInvalidPictureType
         pvGetRunTimeText = "Invalid picture type"
+    Case Is < 0
+        pvGetRunTimeText = pvGetSystemText(lNumber)
     Case Else
         pvGetRunTimeText = "Application-defined or object-defined error"
     End Select
+End Function
+
+'--- an HRESULT that is not an error of VB6
+Private Function pvGetSystemText(ByVal lNumber As Long) As String
+    Dim sText           As String
+
+    sText = String$(1024, 0)
+    sText = Left$(sText, FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM Or FORMAT_MESSAGE_IGNORE_INSERTS Or FORMAT_MESSAGE_MAX_WIDTH_MASK, 0, lNumber, 0, StrPtr(sText), Len(sText), 0))
+    pvGetSystemText = "Automation error"
+    If LenB(sText) <> 0 Then
+        pvGetSystemText = pvGetSystemText & vbCrLf & sText
+    End If
 End Function
 
 Public Sub ClearError()

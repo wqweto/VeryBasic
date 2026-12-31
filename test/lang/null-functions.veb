@@ -1,0 +1,49 @@
+'--- functions without $ give Null for a Variant with Null, and an error where the result needs a type
+Option Explicit
+
+Private m_sLog As String
+
+Private Function pvGet(ByVal vValue As Variant, sName As String) As Variant
+    m_sLog = m_sLog & sName
+    pvGet = vValue
+End Function
+
+Sub Main()
+    Dim vNull           As Variant
+    Dim vText           As Variant
+    Dim sText           As String
+    Dim lSize           As Long
+
+    vNull = Null
+    vText = "  Text "
+    Console.WriteLine "[" & Trim(vNull) & "] [" & Left(vNull, 3) & "] [" & UCase(vNull) & Mid(vNull, 2) & Right(vNull, 1) & "]"
+    Console.WriteLine TypeName(LTrim(vNull)) & " " & TypeName(LCase(vNull)) & " " & TypeName(Len(vNull)) & " " & TypeName(InStr(vNull, "a")) & " " & TypeName(InStr(1, "a", vNull))
+    Console.WriteLine TypeName(Year(vNull)) & " " & TypeName(DateAdd("d", 1, vNull)) & " " & TypeName(DateDiff("d", vNull, Date)) & " " & TypeName(Weekday(vNull))
+    Console.WriteLine TypeName(Hex(vNull)) & " " & TypeName(Str(vNull)) & " " & TypeName(StrComp("a", vNull)) & " " & TypeName(StrConv(vNull, vbUpperCase)) & " " & TypeName(String(3, vNull))
+    Console.WriteLine TypeName(vNull Like "a*") & " " & TypeName("a" Like vNull) & " " & TypeName(Trim(Null)) & " " & TypeName(Partition(vNull, 0, 10, 5))
+    Console.WriteLine TypeName(Trim(vText)) & " " & TypeName(Len(vText)) & " " & TypeName(Year(CVar(Now))) & " " & (vText Like "*T*")
+    Console.WriteLine "[" & Trim(vText) & "] " & Len(vText) & " " & Len(Trim(vText)) & " " & Left(Trim(vText), 2)
+    If Trim(vNull) = "" Then
+        Console.WriteLine "equal"
+    Else
+        Console.WriteLine "not equal"
+    End If
+    If Len(vNull) > 0 Then
+        Console.WriteLine "a text"
+    End If
+    Console.WriteLine IIf(vNull, "yes", "no")
+    '--- each argument is calculated once and in its order
+    Console.WriteLine TypeName(InStr(1, pvGet("abc", "a"), pvGet(Null, "b"))) & " " & InStr(1, pvGet("abc", "c"), pvGet("c", "d")) & " " & m_sLog
+    lSize = Len(vText)
+    sText = Trim(vText)
+    Console.WriteLine lSize & " " & sText
+    On Error Resume Next
+    sText = Trim(vNull)
+    Console.WriteLine "error " & Err.Number
+    Err.Clear
+    sText = Trim$(vNull) & "a"
+    Console.WriteLine "error " & Err.Number
+    Err.Clear
+    lSize = Len(vNull)
+    Console.WriteLine "error " & Err.Number
+End Sub

@@ -114,6 +114,7 @@ Private m_bReleased                 As Boolean
 Private m_lPos                      As Long
 Private m_lBase                     As LongPtr
 Private m_lTop                      As LongPtr
+Private m_lWrongPlace               As Long
 Private m_bInStatement              As Boolean
 #If STUB_DLL Then
 Private m_bFinishing                As Boolean
@@ -171,6 +172,7 @@ Private Type UcsLoadedType
     ResultSlot          As Long
     ResultType          As UcsDataTypeEnum
     IsCDecl             As Boolean
+    IsInitialize        As Boolean
     IsNative            As Boolean
     IsLibrary           As Boolean
     IsEvent             As Boolean
@@ -905,7 +907,7 @@ End Function
 #End If
 
 '--- a member of an object, called by code that is not in the program. lpParams is the address of DISPPARAMS
-Public Function InvokeMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr) As UcsErrorEnum
+Public Function InvokeMember(ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFlags As Long, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, lPlace As Long) As UcsErrorEnum
     Dim uState          As UcsStateType
     Dim eOpcode         As UcsOpcodeEnum
     Dim lFirst          As LongPtr
@@ -918,9 +920,11 @@ Public Function InvokeMember(ByVal lpObject As LongPtr, ByVal lMember As Long, B
     m_lReserved = lFirst + (2 * g_uMem.Longs(lpParams \ 4 + ucsPrmCount) + LNG_ARGUMENT_SLOTS) * LNG_SLOT
     InvokeMember = pvLoadArguments(lpObject, lMember, lFlags, lpParams, lFirst)
     m_lTop = lFirst + g_aLateCalls(0).ArgCount * LNG_SLOT
+    m_lWrongPlace = LNG_PLACE_UNKNOWN
     If InvokeMember = ucsErrNone Then
         InvokeMember = pvCallMember(eOpcode, 0, lpObject, lFirst, m_lPos, m_lBase, m_lTop)
     End If
+    lPlace = IIf(InvokeMember = ucsErrNone, LNG_PLACE_NONE, m_lWrongPlace)
     m_lReserved = 0
     If InvokeMember <> ucsErrNone Then
         Do While m_lTop >= lFirst
@@ -1160,6 +1164,7 @@ Public Function CreateSharedObject(ByVal eType As UcsDataTypeEnum, lpObject As L
     lpObject = CreateInstance(eType)
     If g_aTypes(eType).Initialize <> 0 Then
         pvSaveState uState
+        m_aLoaded(g_aTypes(eType).Initialize).IsInitialize = True
         CreateSharedObject = pvInjectCall(g_aTypes(eType).Initialize, lpObject, m_lPos, m_lBase, m_lTop)
         If CreateSharedObject = ucsErrNone And m_lFrame > m_lFloor Then
             CreateSharedObject = pvRunNested()
@@ -1611,6 +1616,10 @@ Private Sub pvUnwind(ByVal lFloor As Long)
     End If
 #End If
     Do While m_lFrame > lFloor
+        If m_aLoaded(m_aFrames(m_lFrame).Procedure).IsInitialize Then
+            '--- there is no Class_Terminate for this object
+            StartTerminate g_uMem.Pointers(m_lBase)
+        End If
         With m_aLoaded(m_aFrames(m_lFrame).Procedure)
             For lIdx = 0 To .OwnedCount - 1
                 ReleaseValue .OwnedTypes(lIdx), m_lBase + .OwnedSlots(lIdx)
@@ -2621,7 +2630,7 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
         eError = pvExecuteHandling(eOpcode, CLng(lOperand), lPos)
     Case ucsOpcFieldRef And LNG_OPCODE_FAMILY, ucsOpcReDim And LNG_OPCODE_FAMILY
         eError = pvExecuteMemory(eOpcode, CLng(lOperand), lBase, lTop, lPos)
-    Case ucsOpcPushSpecial And LNG_OPCODE_FAMILY, ucsOpcConcatVar And LNG_OPCODE_FAMILY
+    Case ucsOpcPushSpecial And LNG_OPCODE_FAMILY, ucsOpcConcatVar And LNG_OPCODE_FAMILY, ucsOpcCompareTyped And LNG_OPCODE_FAMILY
         eError = pvExecuteSpecial(eOpcode, CLng(lOperand), lBase, lTop, lPos)
 #If Win64 Then
     Case ucsOpcPushLong And LNG_OPCODE_FAMILY
@@ -2828,6 +2837,7 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
     Dim lpObject        As LongPtr
     Dim bResult         As Boolean
     Dim sText           As String
+    Dim lpValue         As LongPtr
 
     lpObject = g_uMem.Pointers(lTop)
     Select Case eOpcode
@@ -2910,6 +2920,24 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         eError = CompareTexts(eOpcode, lTop)
         If eError = ucsErrNone Then
             lPos = lPos + 1
+        End If
+    Case ucsOpcCompareTyped
+        eError = CompareVariants(lOperand, lTop)
+        If eError = ucsErrNone Then
+            lPos = lPos + 2
+        End If
+    Case ucsOpcTypeOfVar
+        lpValue = GetVariantObject(lTop)
+        bResult = False
+        If lpValue <> 0 Then
+            bResult = IsKindOf(lpValue, lOperand)
+        ElseIf IsVariantObject(lTop) Then
+            eError = ucsErrObjectNotSet
+        End If
+        If eError = ucsErrNone Then
+            ReleaseVariant lTop
+            g_uMem.Longs(lTop) = bResult
+            lPos = lPos + 2
         End If
     Case Else
         '--- these need the registers of the VM
@@ -3420,6 +3448,9 @@ Private Function pvCreateObject(ByVal eType As UcsDataTypeEnum, lpObject As Long
     If g_aTypes(eType).Kind = ucsKndClass Then
         lpObject = CreateInstance(eType)
         lProcedure = g_aTypes(eType).Initialize
+        If lProcedure <> 0 Then
+            m_aLoaded(lProcedure).IsInitialize = True
+        End If
     ElseIf g_aTypes(eType).Name = "Collection" Then
         Set oObject = New Collection
         lpObject = ObjPtr(oObject)
@@ -3609,6 +3640,7 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
                 End If
             End If
             eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, GetSlotType(g_aTypes, eType)), lTop)
+            m_lWrongPlace = 0
             If eError = ucsErrNone Then
                 eError = pvCastArgument(eType, lTop)
                 If eError <> ucsErrNone Then
@@ -3739,7 +3771,7 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
         End If
     End If
     m_lReserved = lTop
-    eError = InvokeMember(lpObject, lMember, lKinds, VarPtr(aParams(0)), VarPtr(vResult))
+    eError = InvokeMember(lpObject, lMember, lKinds, VarPtr(aParams(0)), VarPtr(vResult), 0)
     m_lReserved = 0
     If eError <> ucsErrNone Then
         g_uErr.IsRaised = True
@@ -3845,6 +3877,7 @@ Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, 
             lTop = lTop + LNG_SLOT
             eError = pvPushArgument(.Locals(lIdx + lShift).DataType, .Locals(lIdx + lShift).IsByRef, aHolders(lIdx), lTop)
             If eError <> ucsErrNone Then
+                m_lWrongPlace = lArgs - CLng((aHolders(lIdx) - lFirst) \ LNG_SLOT)
                 Exit For
             End If
         Next

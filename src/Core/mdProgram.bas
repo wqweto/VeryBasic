@@ -169,6 +169,7 @@ Public Type UcsBuiltinParam
     DataType            As UcsDataTypeEnum
     IsOptional          As Boolean
     IsMissing           As Boolean
+    KeepsNull           As Boolean
     Value               As Variant
 End Type
 
@@ -305,6 +306,10 @@ Public Sub AddBuiltin(sName As String, ByVal eType As UcsDataTypeEnum, sParams A
             If InStr(aParts(0), ":") <> 0 Then
                 .Params(.ParamCount).Name = Left$(aParts(0), InStr(aParts(0), ":") - 1)
                 aParts(0) = Mid$(aParts(0), InStr(aParts(0), ":") + 1)
+            End If
+            If Right$(aParts(0), 1) = "*" Then
+                .Params(.ParamCount).KeepsNull = True
+                aParts(0) = Left$(aParts(0), Len(aParts(0)) - 1)
             End If
             .Params(.ParamCount).DataType = pvGetParamType(aParts(0))
             If UBound(aParts) > 0 Then

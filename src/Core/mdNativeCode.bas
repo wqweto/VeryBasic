@@ -789,6 +789,7 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
                 If uProcedure.Code(lPos) = ucsOpcEachStart Or uProcedure.Code(lPos) = ucsOpcEachNext Then
                     pvUseMemory lSlot + 1
                     pvUseMemory lSlot + 2
+                    pvUseMemory lSlot + 3
                 End If
             End Select
         End Select
@@ -1140,6 +1141,10 @@ Private Sub pvOwnObjects(uProgram As UcsProgram, ByVal lPos As Long)
         Exit Sub
     Case ucsOpcAddLong And LNG_OPCODE_FAMILY To (ucsOpcGeLong And LNG_OPCODE_FAMILY) + LNG_OPCODE_TYPES - 1
         If pvIsFastVariant(uProgram.Procedures(m_lProcedure).Code(lPos)) Then
+            Exit Sub
+        End If
+    Case ucsOpcCompareTyped
+        If (uProgram.Procedures(m_lProcedure).Code(lPos + 1) And LNG_COMPARE_TEXT) = 0 Then
             Exit Sub
         End If
     End Select
@@ -1546,6 +1551,12 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         pvGenerateVirtual uProgram, lPos, lOperand
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         pvPush eOpcode And LNG_OPCODE_TYPE, pvGetConstant(uProgram.Procedures(m_lProcedure).Constants(lOperand))
+    Case ucsOpcCompareTyped
+        If (lOperand And LNG_COMPARE_TEXT) <> 0 Then
+            pvExecute uProgram, lPos
+        Else
+            pvCompareVariants uProgram, (ucsOpcEqLong And LNG_OPCODE_FAMILY) + (lOperand And LNG_COMPARE_OPERATOR) * LNG_OPCODE_TYPES, lPos, lPos + 2
+        End If
     Case Else
         If eOpcode = ucsOpcStoreLocalArr And lPos = m_lLock + 2 And lPos > 2 Then
             m_lDepth = m_lDepth - 1
@@ -2424,44 +2435,52 @@ Private Function pvGetComparison(ByVal eFamily As UcsOpcodeEnum) As String
     End Select
 End Function
 
-Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As UcsOpcodeEnum, ByVal lPos As Long) As Boolean
+'--- mostly the result is needed for a jump only, by the instruction at lTest
+Private Sub pvCompareVariants(uProgram As UcsProgram, ByVal eFamily As UcsOpcodeEnum, ByVal lPos As Long, ByVal lTest As Long)
     Dim lLeft           As Long
     Dim sPlaces         As String
     Dim sOperator       As String
     Dim sName           As String
-    Dim lTest           As Long
+
+    lLeft = m_lDepth - 2
+    sPlaces = pvGetStackValue(lLeft) & ", " & pvGetStackValue(lLeft + 1)
+    sOperator = pvGetComparison(eFamily)
+    sName = pvGetResultTemp(ucsTypBool, 2)
+    If uProgram.Procedures(m_lProcedure).Code(lTest) = ucsOpcTestVar And Not m_aTargets(lTest) Then
+        pvOwnTexts lLeft
+        pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
+        pvReleaseArguments lLeft
+        pvAdd sName & " = -(" & sName & sOperator & "0);"
+        pvAdd "} else {"
+        pvExecute uProgram, lPos, Harmless:=True
+        pvExecute uProgram, lTest, Harmless:=True
+        pvAdd "}"
+        m_lNext = lTest + 1
+    Else
+        pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
+        pvReleaseArguments lLeft
+        pvAdd "VAR_BOOL(" & pvGetPlace(lLeft) & ", -(" & sName & sOperator & "0))"
+        pvAdd "} else {"
+        pvExecute uProgram, lPos
+        pvAdd "}"
+    End If
+End Sub
+
+Private Function pvCalculateVariants(uProgram As UcsProgram, ByVal eFamily As UcsOpcodeEnum, ByVal lPos As Long) As Boolean
+    Dim lLeft           As Long
+    Dim sPlaces         As String
+    Dim sOperator       As String
 
     lLeft = m_lDepth - 2
     If eFamily = (ucsOpcNegVar And LNG_OPCODE_FAMILY) Or eFamily = (ucsOpcNotVar And LNG_OPCODE_FAMILY) Then
         Exit Function
     End If
-    sPlaces = pvGetStackValue(lLeft) & ", " & pvGetStackValue(lLeft + 1)
-    sOperator = pvGetComparison(eFamily)
-    If LenB(sOperator) <> 0 Then
-        '--- mostly the result is needed for a jump only
-        lTest = lPos + 1
-        sName = pvGetResultTemp(ucsTypBool, 2)
+    If LenB(pvGetComparison(eFamily)) <> 0 Then
+        pvCompareVariants uProgram, eFamily, lPos, lPos + 1
         pvCalculateVariants = True
-        If uProgram.Procedures(m_lProcedure).Code(lTest) = ucsOpcTestVar And Not m_aTargets(lTest) Then
-            pvOwnTexts lLeft
-            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
-            pvReleaseArguments lLeft
-            pvAdd sName & " = -(" & sName & sOperator & "0);"
-            pvAdd "} else {"
-            pvExecute uProgram, lPos, Harmless:=True
-            pvExecute uProgram, lTest, Harmless:=True
-            pvAdd "}"
-            m_lNext = lTest + 1
-        Else
-            pvAdd "if (vb_compare_var(" & sPlaces & ", &" & sName & ")) {"
-            pvReleaseArguments lLeft
-            pvAdd "VAR_BOOL(" & pvGetPlace(lLeft) & ", -(" & sName & sOperator & "0))"
-            pvAdd "} else {"
-            pvExecute uProgram, lPos
-            pvAdd "}"
-        End If
         Exit Function
     End If
+    sPlaces = pvGetStackValue(lLeft) & ", " & pvGetStackValue(lLeft + 1)
     Select Case eFamily
     Case ucsOpcAddVar And LNG_OPCODE_FAMILY
         sOperator = "calculate_var('+'"
@@ -3448,6 +3467,8 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         sCall = "x_test_var(" & sPlace & ")"
     Case ucsOpcConcatVar
         sCall = "x_concat_var(" & sPlace & ")"
+    Case ucsOpcCompareTyped
+        sCall = "x_compare_typed(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcIsSame
         sCall = "x_is_same(" & sPlace & ")"
     Case ucsOpcLike
@@ -3493,6 +3514,8 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
     Case ucsOpcPushConstRef
         pvPush ucsTypPtr, pvGetConstantArray(uProgram.Procedures(m_lProcedure), lOperand)
         Exit Sub
+    Case ucsOpcTypeOfVar
+        sCall = "x_type_of_var(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcTypeOf, ucsOpcStoreSink, ucsOpcStoreSinkElement
         sCall = "x_" & Switch(eOpcode = ucsOpcTypeOf, "type_of", eOpcode = ucsOpcStoreSink, "store_sink", eOpcode = ucsOpcStoreSinkElement, "store_sink_element") & "(" & sPlace & ", " & lOperand & ")"
     Case Else

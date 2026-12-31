@@ -1,0 +1,70 @@
+'--- the array of a For Each cannot change until the loop ends, or the procedure when it is left with GoTo
+Option Explicit
+
+Private m_aNumbers() As Long
+Private m_vItems As Variant
+
+Private Sub pvShow(sPlace As String)
+    Console.WriteLine sPlace & " " & Err.Number
+    Err.Clear
+End Sub
+
+Private Sub pvLeave()
+    Dim vElem           As Variant
+
+    For Each vElem In m_aNumbers
+        Exit Sub
+    Next
+End Sub
+
+Private Sub pvJump()
+    Dim vElem           As Variant
+
+    On Error Resume Next
+    For Each vElem In m_aNumbers
+        GoTo Outside
+    Next
+Outside:
+    ReDim m_aNumbers(0 To 7) As Long
+    pvShow "after GoTo"
+End Sub
+
+Sub Main()
+    Dim vElem           As Variant
+    Dim vOther          As Variant
+    Dim lCount          As Long
+
+    On Error Resume Next
+    ReDim m_aNumbers(0 To 2) As Long
+    m_vItems = Array(1, 2, 3)
+    For Each vElem In m_aNumbers
+        lCount = lCount + 1
+        ReDim m_aNumbers(0 To 5) As Long
+        pvShow "ReDim"
+        Erase m_aNumbers
+        pvShow "Erase"
+        Exit For
+    Next
+    ReDim m_aNumbers(0 To 3) As Long
+    pvShow "after the loop"
+    For Each vElem In m_vItems
+        lCount = lCount + 1
+        m_vItems = 5
+        pvShow "store"
+        ReDim Preserve m_vItems(0 To 5)
+        pvShow "ReDim Preserve"
+        m_vItems(1) = 9
+        pvShow "element " & vElem
+        For Each vOther In m_vItems
+            lCount = lCount + 10
+        Next
+    Next
+    m_vItems = 5
+    pvShow "after the loop " & lCount & " " & m_vItems
+    pvLeave
+    ReDim m_aNumbers(0 To 4) As Long
+    pvShow "after Exit Sub"
+    pvJump
+    ReDim m_aNumbers(0 To 4) As Long
+    pvShow "after the procedure"
+End Sub

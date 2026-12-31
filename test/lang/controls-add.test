@@ -10,4 +10,5 @@ Click cmdNew
 1
 late True True 50
 fraLate True True 5
-800401F3 Invalid class string: VB.Nothing
+2C7 Invalid class string.
+Looking for object with ProgID: VB.Nothing

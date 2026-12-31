@@ -44,6 +44,12 @@ End Enum
 ' Constants and member variables
 '=========================================================================
 
+'--- operand of CompareTyped
+Public Const LNG_COMPARE_OPERATOR       As Long = 7
+Public Const LNG_COMPARE_LEFT           As Long = 8
+Public Const LNG_COMPARE_RIGHT          As Long = 16
+Public Const LNG_COMPARE_TEXT           As Long = 32
+'--- target
 Public g_bX64                       As Boolean
 
 '=========================================================================
@@ -209,6 +215,8 @@ Private Function pvGetCompareType(ByVal eLeft As UcsDataTypeEnum, ByVal eRight A
         pvGetCompareType = ucsTypBool
     ElseIf eLeft = ucsTypBool And eRight = ucsTypByte Or eLeft = ucsTypByte And eRight = ucsTypBool Then
         pvGetCompareType = ucsTypByte
+    ElseIf eLeft = ucsTypSng And (pvIsFloating(eRight) Or eRight = ucsTypCur) Or eRight = ucsTypSng And (pvIsFloating(eLeft) Or eLeft = ucsTypCur) Then
+        pvGetCompareType = ucsTypSng
     ElseIf eLeft = ucsTypStr Or eRight = ucsTypStr Then
         pvGetCompareType = pvGetArithmeticType(ucsOprAdd, eLeft, eRight)
     ElseIf eLeft = ucsTypDate Or eRight = ucsTypDate Then

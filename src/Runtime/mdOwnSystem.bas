@@ -391,6 +391,8 @@ End Sub
 Public Sub OwnFileCopy(sFrom As String, sTo As String)
     If LenB(sFrom) = 0 Then
         pvRaise ucsErrPathAccess
+    ElseIf IsFileOpen(sFrom) Or IsFileOpen(sTo) Then
+        CheckError ucsErrFileOpen
     End If
     pvCheckName sFrom
     pvCheckFile CopyFile(StrPtr(sFrom), StrPtr(sTo), 0)
@@ -1156,7 +1158,9 @@ End Function
 '--- Err is part of runtime.h, which has no texts
 Public Function OwnErrDescription() As String
     Call CopyErrorText(VarPtr(OwnErrDescription))
-    If LenB(OwnErrDescription) = 0 And GetErrorNumber() <> 0 Then
+    If LenB(OwnErrDescription) = 0 And GetErrorNumber() < 0 Then
+        OwnErrDescription = GetErrorText(GetErrorNumber())
+    ElseIf LenB(OwnErrDescription) = 0 And GetErrorNumber() <> 0 Then
         OwnErrDescription = OwnError(GetErrorNumber())
     End If
 End Function

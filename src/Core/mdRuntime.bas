@@ -491,6 +491,10 @@ Private Function pvConvertFromString(ByVal eTo As UcsDataTypeEnum, ByVal lTop As
     Case Else
         eError = ParseNumber(sText, LOCALE_USER_DEFAULT, dblValue)
         If eError = ucsErrNone Then
+            If eTo = ucsTypInt And dblValue > 32767 And dblValue <= 65535 And InStr(sText, "&") <> 0 Then
+                '--- &HFFFF is -1
+                dblValue = dblValue - 65536
+            End If
             g_uMem.Doubles(lTop \ 2) = dblValue
             eError = pvConvertNumber(ucsTypDbl, eTo, lTop)
         End If

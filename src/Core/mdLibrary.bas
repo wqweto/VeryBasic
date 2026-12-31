@@ -236,6 +236,14 @@ Private Function pvCallMath(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
             uResult.Real = PV(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT))
         Case ucsBltRate
             uResult.Real = Rate(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2), .Doubles((lArg + 3 * LNG_SLOT) \ 2), .Longs(lArg + 4 * LNG_SLOT), .Doubles((lArg + 5 * LNG_SLOT) \ 2))
+        Case ucsBltIRR
+            uResult.Real = IRR(pvGetNumbers(.Variants(lArg \ LNG_SLOT)), .Doubles((lArg + LNG_SLOT) \ 2))
+        Case ucsBltMIRR
+            uResult.Real = MIRR(pvGetNumbers(.Variants(lArg \ LNG_SLOT)), .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2))
+        Case ucsBltNPV
+            uResult.Real = NPV(dblArg, pvGetNumbers(.Variants((lArg + LNG_SLOT) \ LNG_SLOT)))
+        Case ucsBltPartition
+            uResult.Text = Partition(.Longs(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT))
         Case ucsBltSLN
             uResult.Real = SLN(dblArg, .Doubles((lArg + LNG_SLOT) \ 2), .Doubles((lArg + 2 * LNG_SLOT) \ 2))
         Case ucsBltSYD
@@ -400,12 +408,26 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
             uResult.Whole = IsError(.Variants(lArg))
         Case ucsBltIsMissing
             uResult.Whole = IsMissingVariant(lArg * LNG_SLOT)
+            If IsArray(.Variants(lArg)) Then
+                '--- a ParamArray without arguments
+                uResult.Whole = (pvCountItems(lArg * LNG_SLOT) = 0)
+            End If
         Case ucsBltIsNull
             uResult.Whole = IsNull(.Variants(lArg))
         Case ucsBltIsNumeric
             uResult.Whole = IsNumeric(.Variants(lArg))
         Case ucsBltIsObject
             uResult.Whole = IsObject(.Variants(lArg))
+        Case ucsBltKeepNullVar
+            If IsNull(.Variants(.Pointers(lArg * LNG_SLOT + LNG_SLOT) \ LNG_SLOT_SIZE)) Or IsNull(.Variants(.Pointers(lArg * LNG_SLOT + 2 * LNG_SLOT) \ LNG_SLOT_SIZE)) Then
+                uResult.Mixed = Null
+            Else
+                LoadVariant VarPtr(uResult.Mixed) \ 4, lArg * LNG_SLOT_SIZE
+            End If
+        Case ucsBltSkipNullVar
+            If Not IsNull(.Variants(lArg)) Then
+                LoadVariant VarPtr(uResult.Mixed) \ 4, lArg * LNG_SLOT_SIZE
+            End If
         Case ucsBltOct
             uResult.Text = Oct$(.Variants(lArg))
         Case ucsBltRandomize
@@ -425,7 +447,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltTypeName
             uResult.Text = GetVariantTypeName(lArg * LNG_SLOT)
         Case ucsBltVarType
-            uResult.Whole = VarType(.Variants(lArg))
+            uResult.Whole = pvGetVarType(lArg * LNG_SLOT)
         Case Else
             pvCallVariant = pvCallText(eBuiltin, lArg, uResult)
         End Select
@@ -464,20 +486,19 @@ Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
     End With
 End Function
 
-'--- what is left out keeps its value if this is the same error again
+'--- as in VB6 what is left out keeps its value from the last error, unless Err was cleared
 Private Function pvRaiseError(ByVal lArg As LongPtr) As UcsErrorEnum
     Dim lNumber         As Long
     Dim uError          As UcsErrorState
 
     lNumber = g_uMem.Longs(lArg * LNG_SLOT)
-    If lNumber = 0 Then
+    If lNumber = 0 Or lNumber > LNG_MAX_ERROR Then
         pvRaiseError = ucsErrInvalidCall
         Exit Function
+    ElseIf lNumber < 0 Then
+        lNumber = GetAutomationError(lNumber)
     End If
-    uError.LastDllError = g_uErr.LastDllError
-    If lNumber = g_uErr.Number Then
-        uError = g_uErr
-    End If
+    uError = g_uErr
     uError.Number = lNumber
     If Not IsMissingVariant((lArg + 1) * LNG_SLOT) Then
         uError.Source = g_uMem.Variants(lArg + 1)
@@ -485,7 +506,8 @@ Private Function pvRaiseError(ByVal lArg As LongPtr) As UcsErrorEnum
     If Not IsMissingVariant((lArg + 2) * LNG_SLOT) Then
         uError.Description = g_uMem.Variants(lArg + 2)
     ElseIf LenB(uError.Description) = 0 Then
-        uError.Description = GetErrorText(lNumber)
+        '--- the numbers from 1000 up are errors of the compiler
+        uError.Description = GetErrorText(IIf(lNumber >= ucsErrAssertion, ucsErrAssertion - 1, lNumber))
     End If
     If Not IsMissingVariant((lArg + 3) * LNG_SLOT) Then
         uError.HelpFile = g_uMem.Variants(lArg + 3)
@@ -516,7 +538,11 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltDoEvents
             uResult.Whole = DoEvents()
         Case ucsBltFileCopy
-            FileCopy .Strings(lArg), .Strings(lArg + LNG_SLOT)
+            If IsFileOpen(.Strings(lArg)) Or IsFileOpen(.Strings(lArg + LNG_SLOT)) Then
+                pvCallSystem = ucsErrFileOpen
+            Else
+                FileCopy .Strings(lArg), .Strings(lArg + LNG_SLOT)
+            End If
         Case ucsBltFileDateTime
             uResult.Moment = FileDateTime(.Strings(lArg))
         Case ucsBltFileLen
@@ -564,6 +590,28 @@ Private Sub pvDeleteSetting(sApp As String, sSection As String, sKey As String)
         DeleteSetting sApp
     End If
 End Sub
+
+'--- the payments of the financial functions
+Private Function pvGetNumbers(vValues As Variant) As Double()
+    pvGetNumbers = vValues
+End Function
+
+'--- an object without a default member is one
+Private Function pvGetVarType(ByVal lArg As LongPtr) As Long
+    On Error GoTo EH
+    pvGetVarType = VarType(g_uMem.Variants(lArg \ LNG_SLOT))
+    Exit Function
+EH:
+    pvGetVarType = vbObject
+End Function
+
+Private Function pvCountItems(ByVal lArg As LongPtr) As Long
+    Dim lpVariable      As LongPtr
+
+    If GetVariantArray(GetVariantTarget(lArg * 4) \ 4, lpVariable) Then
+        pvCountItems = CountArrayElements(g_uMem.Pointers(lpVariable \ 4))
+    End If
+End Function
 
 '--- arrays and addresses
 

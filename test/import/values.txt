@@ -1,0 +1,518 @@
+values\main.veb created, source files: 3
+== text
+  Text2_Change 12345
+Text2.Text = [12345]
+Text2.SelStart = [0]
+Text2.SelStart = [5]
+Text2.SelLength = [0]
+Text2.SelLength = [0]
+Text2.SelText = [23]
+  Text2_Change 1zzzzzz45
+Text2.Text = [1zzzzzz45]
+Text2.SelStart = -1 ! 380 Invalid property value
+Text2.SelLength = -1 ! 380 Invalid property value
+  Text1_Change new
+Text1.SelStart = [0]
+Text1.Text = Null ! 94 Invalid use of Null
+Text1.MaxLength = -1 ! 380 Invalid property value
+Text1.MaxLength = 70000 ! 380 Invalid property value
+Text1.MaxLength = [0]
+Text1.PasswordChar = 'ab' ! 380 Invalid property value
+Text1.PasswordChar = []
+Text1.Alignment = 5 ! 380 Invalid property value
+  Text1_Change default
+Text1 = object
+Text1.Text & '' = [default]
+Len(Text1) = [7]
+Text1.Locked = [True]
+== combo
+Combo1.NewIndex = [2]
+Combo1.ListIndex = [-1]
+Combo1.Text = [Combo1]
+  Combo1_Click 1 a
+Combo1.ItemData(1) = [77]
+Combo1.ListIndex = [1]
+Combo1.Text = [changed]
+Combo1.List(99) = []
+Combo1.List(-1) = []
+Combo1.ItemData(99) ! 381 Invalid property array index
+Combo1.ListIndex = 99 ! 380 Invalid property value
+Combo1.ListIndex = -2 ! 380 Invalid property value
+  Combo1_Click -1 
+Combo1.Text = []
+  Combo1_Change c
+Combo1.ListIndex = [-1]
+Combo1.AddItem 'x', 99 ! 5 Invalid procedure call or argument
+Combo1.NewIndex = [0]
+Combo1.ListIndex = [-1]
+Combo1.RemoveItem 99 ! 5 Invalid procedure call or argument
+Combo1.NewIndex = [-1]
+Combo1.ListCount = [3]
+Combo1.ListCount = [4]
+Combo1.List(9) = 'added' ! 381 Invalid property array index
+Combo1.Text = []
+Combo1.NewIndex = [-1]
+  Combo2_Click 1 two
+Combo2.ListIndex = [1]
+  Combo2_Click 1 two
+Combo2.Text = 'none' ! 383 'Text' property is read-only
+Combo2.Text = [two]
+Combo2.Text = '' ! 383 'Text' property is read-only
+Combo2.ListIndex = [-1]
+Combo2.Text = []
+== list
+List1.ListIndex = [-1]
+List1.Selected(0) = [False]
+  List1_Click 1
+List1.ListIndex = [1]
+List1.SelCount = [1]
+  List1_Click -1
+List1.ListIndex = [-1]
+List1.Selected(99) = True ! 381 Invalid property array index
+List1.Selected(99) ! 381 Invalid property array index
+  List1_Click 2
+List1.Text = [c]
+List1 = object
+List1.ListIndex = [-1]
+List1.Text = []
+List1.NewIndex = [0]
+List1.List(0) = [z]
+List1.TopIndex = [0]
+List1.ItemData(0) = [5]
+List1.AddItem Null ! 94 Invalid use of Null
+List1.List(3) = [5]
+  List1_Click 2
+List1.ListIndex = [2]
+  List1_Click -1
+List1.ListIndex = [-1]
+List1.ListCount = [0]
+List1.NewIndex = [-1]
+== buttons
+  Check1_Click 1
+  Check1_Click 2
+Check1.Value = 3 ! 380 Invalid property value
+Check1.Value = True ! 380 Invalid property value
+  Check1_Click 0
+  optA1_Click TrueFalse
+  optA2_Click FalseTrue
+optA1.Value = [False]
+  optB_Click 1FalseTrue
+  optB_Click 0TrueFalse
+optA2.Value = [False]
+  Command1_Click 0
+Command1(0).Value = [False]
+  Command1_Click 0
+  Command1_Click 0
+mnuItem(0).Checked = [True]
+== scroll
+VScroll1.Max = [32767]
+VScroll1.LargeChange = [1]
+  VScroll1_Change 5
+VScroll1.Value = -1 ! 380 Invalid property value
+  VScroll1_Change 3
+VScroll1.Value = [3]
+VScroll1.Value = 4 ! 380 Invalid property value
+VScroll1.Value = [3]
+  VScroll1_Change 7
+VScroll1.Value = 11 ! 380 Invalid property value
+VScroll1.LargeChange = 0 ! 380 Invalid property value
+VScroll1.LargeChange = -1 ! 380 Invalid property value
+VScroll1.Max = 40000 ! 6 Overflow
+  VScroll1_Change 3
+Timer1.Interval = -1 ! 380 Invalid property value
+Timer1.Interval = 65536 ! 380 Invalid property value
+== arrays
+Command1.Count = [1]
+Command1.LBound = [0]
+Command1.UBound = [0]
+Load Command1(0) ! 360 Object already loaded
+Command1(3).Visible = [False]
+Command1(3).Caption = [Command1]
+Command1(3).Left = [240]
+Command1(3).TabIndex = [16]
+Command1(3).Index = [3]
+Command1.UBound = [3]
+Command1.Count = [2]
+Command1(2).Caption ! 340 Control array element '2' doesn't exist
+Load Command1(-1) ! 341 Invalid control array index
+Unload Command1(0) ! 362 Can't unload controls created at design time
+Controls.Count = [23]
+Command1.UBound = [0]
+Command1.Count = [1]
+Controls.Count = [22]
+mnuItem(1).Caption = [One]
+mnuItem(1).Visible = [True]
+== controls
+o.Visible = [False]
+o.Left & ' ' & o.Top & ' ' & o.Width & ' ' & o.Height = [0 0 1200 480]
+o.Text = []
+o.TabIndex = [16]
+o.Name = [txtNew]
+TypeName(o) = [TextBox]
+Set o = Controls.Add('VB.TextBox', 'txtNew') ! 727 There is already a control with the name 'txtNew'
+Set o = Controls.Add('VB.TextBox', '') ! 728 '' is not a legal control name
+Set o = Controls.Add('VB.Nope', 'x1') ! 711 Invalid class string.
+Looking for object with ProgID: VB.Nope
+Set o = Controls.Add('Nope.Nope', 'x1') ! 711 Invalid class string.
+Looking for object with ProgID: Nope.Nope
+o.Container.Name = [Frame1]
+o.Width & ' ' & o.Height & ' ' & o.Caption = [1200 480 ]
+Controls('txtnew').Name = [txtNew]
+Controls('nope').Name ! 730 Control 'nope' not found
+Controls(999).Name ! 9 Subscript out of range
+Controls(-1).Name ! 9 Subscript out of range
+Controls.Remove 'Text1' ! 729 Controls.Remove can only remove controls added with Controls.Add
+Controls.Remove 'nope' ! 730 Control 'nope' not found
+Controls.Count = [23]
+Label 1200 480
+PictureBox 1200 480
+Frame 1200 480
+CheckBox 1200 480
+OptionButton 1200 480
+ComboBox 1200 315
+HScrollBar 1275 255
+VScrollBar 255 1275
+Image 1200 480
+Shape 1200 480
+DirListBox 1200 480
+FileListBox 1200 480
+== props
+Text1.BackColor = -1 ! 380 Invalid property value
+Text1.BackColor = &H1FFFFFF ! 380 Invalid property value
+Text1.BackColor = &H80000099 ! 380 Invalid property value
+Text1.BackColor = [255]
+Text1.MousePointer = 98 ! 380 Invalid property value
+Text1.MousePointer = 16 ! 380 Invalid property value
+Text1.FontSize = 0 ! 380 Invalid property value
+Text1.FontSize = [8.25]
+Text1.FontSize = [8.25]
+Text1.FontName = '' ! 380 Invalid property value
+Text1.FontName = [Arial]
+Text1.Font = object
+Text1.Font.Weight = [400]
+Text1.Font.Weight = [700]
+Text1.FontBold = [True]
+Text1.FontBold = [False]
+ScaleMode = 9 ! 380 Invalid property value
+ScaleWidth = [600]
+Text1.Left = [16]
+DrawWidth = 0 ! 380 Invalid property value
+DrawWidth = 40000 ! 6 Overflow
+DrawStyle = 7 ! 380 Invalid property value
+DrawMode = 0 ! 380 Invalid property value
+DrawMode = 17 ! 380 Invalid property value
+FillStyle = 8 ! 380 Invalid property value
+ScaleWidth = 0 ! 380 Invalid property value
+ScaleMode = [0]
+Text1.Left = [2.666667]
+Text1.Left = [240]
+Picture1.Width = -5 ! 380 Invalid property value
+Picture1.Width = [1815]
+Text1.Left = 'x' ! 13 Type mismatch
+Text1.Visible = 'x' ! 13 Type mismatch
+Text1.Visible = [True]
+Text1.TabIndex = -1 ! 380 Invalid property value
+Text1.TabIndex = [16]
+Text2.TabIndex = [0]
+Text2.TabIndex = [1]
+Text1.Tag = [5]
+Text1.Left & ' ' & Text1.Top = [10 240]
+WindowState = 3 ! 380 Invalid property value
+Me.Width = -1 ! 380 Invalid property value
+Shape1.Shape = 6 ! 380 Invalid property value
+Shape1.BorderWidth = 0 ! 380 Invalid property value
+Shape1.BorderStyle = 7 ! 380 Invalid property value
+Line1.BorderWidth = 0 ! 380 Invalid property value
+Shape1.Width = -5 ! 380 Invalid property value
+Shape1.Width = [615]
+Image1.Width = -5 ! 380 Invalid property value
+Image1.Stretch = [True]
+Check1.Alignment = 2 ! 380 Invalid property value
+Label1.Alignment = 3 ! 380 Invalid property value
+Label1.BorderStyle = 2 ! 380 Invalid property value
+Text1.Appearance = 2 ! 380 Invalid property value
+Len(Text1.ToolTipText) = [200]
+Text1.Enabled = Null ! 94 Invalid use of Null
+Text1.hWnd <> 0 = [True]
+Text1.Parent.Name = [fValues]
+Text1.Container.Name = [fValues]
+txtIn.Container.Name = [Frame1]
+txtIn.Left & ' ' & txtIn.Top = [1560 480]
+txtIn.Container.Name = [Picture1]
+Set txtIn.Container = txtIn ! 425 Invalid object use
+Set txtIn.Container = Text1 ! 425 Invalid object use
+Set txtIn.Container = Nothing ! 425 Invalid object use
+Set Frame1.Container = Frame1 ! 425 Invalid object use
+== label
+  Label1_Change a longer text
+  Label1_Change two
+lines
+  Label1_Change two
+lines
+  Label1_Change twolines
+  Label1_Change 
+  Label1_Change   spaces  
+  Label1_Change a&b && c
+  Label1_Change some words that are too wide for it
+  Label1_Change right
+== draw
+Picture1.ScaleWidth & ' ' & Picture1.ScaleHeight = [117 85]
+Picture1.TextWidth('abc') & ' ' & Picture1.TextHeight('abc') = [18 13]
+Picture1.TextWidth('abc' & vbCrLf & 'abcdef') & ' ' & Picture1.TextHeight('abc' & vbCrLf & 'abcdef') = [33 26]
+Picture1.TextWidth('abc' & vbCr & 'abcdef') & ' ' & Picture1.TextHeight('abc' & vbCr & 'abcdef') = [33 26]
+Picture1.TextWidth('abc' & vbLf & 'abcdef') & ' ' & Picture1.TextHeight('abc' & vbLf & 'abcdef') = [33 26]
+Picture1.TextHeight('') & ' ' & Picture1.TextHeight(vbCrLf) & ' ' & Picture1.TextHeight(vbCrLf & vbCrLf) = [13 26 39]
+Picture1.TextWidth(vbTab) = [40]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [0 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [18 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [76 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [0 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [24 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [30 26]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [21 39]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [0 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [5 5]
+Hex(Picture1.Point(2, 2)) & ' ' & Hex(Picture1.Point(5, 5)) & ' ' & Hex(Picture1.Point(6, 6)) & ' ' & Hex(Picture1.Point(1, 1)) = [FF FF FFFFFF FFFFFF]
+Hex(Picture1.Point(10, 10)) & ' ' & Hex(Picture1.Point(11, 10)) = [FF0000 FFFFFF]
+Hex(Picture1.Point(12, 12)) & ' ' & Hex(Picture1.Point(13, 12)) = [FFFFFF FFFFFF]
+Hex(Picture1.Point(20, 20)) & ' ' & Hex(Picture1.Point(24, 20)) & ' ' & Hex(Picture1.Point(25, 20)) = [FF00 FF00 FFFFFF]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [25 30]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [31 31]
+Picture1.CurrentX & ' ' & Picture1.CurrentY & ' ' & Hex(Picture1.Point(40, 40)) = [40 40 FF]
+Picture1.CurrentX & ' ' & Picture1.CurrentY & ' ' & Hex(Picture1.Point(60, 50)) & ' ' & Hex(Picture1.Point(50, 40)) & ' ' & Hex(Picture1.Point(50, 50)) = [50 50 FF FF FFFFFF]
+Picture1.Circle (50, 50), -10, vbRed ! 5 Invalid procedure call or argument
+Picture1.Circle (50, 50), 10, vbRed, 0, 7 ! 5 Invalid procedure call or argument
+Picture1.Circle (50, 50), 10, vbRed, -7, 1 ! 5 Invalid procedure call or argument
+Hex(Picture1.Point(-1, -1)) = [FFFFFFFF]
+Hex(Picture1.Point(9999, 1)) = [FFFFFFFF]
+Picture1.Image.Width & ' ' & Picture1.Image.Height & ' ' & Picture1.Image.Type = [3096 2249 1]
+Picture1.Picture.Type & ' ' & (Picture1.Picture Is Nothing) & ' ' & Picture1.Picture.Handle = [0 False 0]
+Picture1.Picture = object
+Picture1.ScaleMode & ' ' & Picture1.ScaleWidth & ' ' & Picture1.ScaleHeight = [0 100 200]
+Picture1.ScaleMode = [1]
+  Picture1_Change
+Picture1.Picture Is Nothing = [False]
+  Picture1_Change
+Picture1.Picture.Handle = [0]
+Picture1.Picture = LoadPicture('nofile.bmp') ! 53 File not found: 'nofile.bmp'
+Picture1.Picture = LoadPicture('fProbe.frm') ! 53 File not found: 'fProbe.frm'
+== colors
+0 text 0
+0 fore 0
+0 shape 0
+0 fill 0
+0 label 0
+0 form 0
+FFFFFF text 0
+FFFFFF fore 0
+FFFFFF shape 0
+FFFFFF fill 0
+FFFFFF label 0
+FFFFFF form 0
+1000000 text 0
+1000000 fore 0
+1000000 shape 0
+1000000 fill 0
+1000000 label 0
+1000000 form 0
+2000000 text 0
+2000000 fore 0
+2000000 shape 0
+2000000 fill 0
+2000000 label 0
+2000000 form 0
+2FFFFFF text 0
+2FFFFFF fore 0
+2FFFFFF shape 0
+2FFFFFF fill 0
+2FFFFFF label 0
+2FFFFFF form 0
+3000000 text 380
+3000000 fore 380
+3000000 shape 380
+3000000 fill 380
+3000000 label 380
+3000000 form 380
+4000000 text 380
+4000000 fore 380
+4000000 shape 380
+4000000 fill 380
+4000000 label 380
+4000000 form 380
+7FFFFFFF text 380
+7FFFFFFF fore 380
+7FFFFFFF shape 380
+7FFFFFFF fill 380
+7FFFFFFF label 380
+7FFFFFFF form 380
+80000000 text 0
+80000000 fore 0
+80000000 shape 0
+80000000 fill 0
+80000000 label 0
+80000000 form 0
+80000018 text 0
+80000018 fore 0
+80000018 shape 0
+80000018 fill 0
+80000018 label 0
+80000018 form 0
+80000019 text 380
+80000019 fore 380
+80000019 shape 380
+80000019 fill 380
+80000019 label 380
+80000019 form 380
+8000001E text 380
+8000001E fore 380
+8000001E shape 380
+8000001E fill 380
+8000001E label 380
+8000001E form 380
+80000020 text 380
+80000020 fore 380
+80000020 shape 380
+80000020 fill 380
+80000020 label 380
+80000020 form 380
+81000000 text 380
+81000000 fore 380
+81000000 shape 380
+81000000 fill 380
+81000000 label 380
+81000000 form 380
+FF000000 text 380
+FF000000 fore 380
+FF000000 shape 380
+FF000000 fill 380
+FF000000 label 380
+FF000000 form 380
+FFFFFFFE text 380
+FFFFFFFE fore 380
+FFFFFFFE shape 380
+FFFFFFFE fill 380
+FFFFFFFE label 380
+FFFFFFFE form 380
+== pixels
+right .........|.........|..####...|.........|.........|
+left .........|.........|...####..|.........|.........|
+down .........|..#......|..#......|..#......|.........|.........|
+diag .........|..#......|...#.....|....#....|.........|.........|
+point .........|.........|.........|.........|.........|
+box .........|.........|..####...|..#..#...|..####...|.........|
+boxback .........|.........|..####...|..#..#...|..####...|.........|
+fill .........|.........|..####...|..####...|..####...|.........|
+box1 .........|.........|.........|.........|.........|.........|
+box2 .........|.........|..##.....|..##.....|.........|.........|
+box21 .........|.........|..##.....|.........|.........|.........|
+box14 .........|.........|..#......|..#......|..#......|..#......|.........|
+fill1 .........|.........|..#......|.........|.........|.........|
+fill41 .........|.........|..####...|.........|.........|.........|
+fill14 .........|.........|..#......|..#......|..#......|..#......|.........|
+w2 line .........|...####..|..#####..|.........|.........|.........|
+w2 box .........|.######..|.######..|.##..##..|.##..##..|.######..|.######..|.........|.........|
+w2 fill .........|.######..|.######..|.######..|.######..|.######..|.######..|.........|.........|
+w3 point .........|.........|...#.....|..###....|...#.....|.........|.........|
+circle3 ...........|...........|....###....|...#...#...|..#.....#..|..#.....#..|..#.....#..|...#...#...|....###....|...........|...........|
+circle1 ...........|...........|...........|...........|.....#.....|....#.#....|.....#.....|...........|...........|...........|...........|
+circle0 ...........|...........|...........|...........|...........|...........|...........|...........|...........|...........|...........|
+flat ...........|...........|...........|...#####...|..#.....#..|.#.......#.|..#.....#..|...#####...|...........|...........|...........|
+tall ...........|.....#.....|....#.#....|...#...#...|...#...#...|...#...#...|...#...#...|...#...#...|....#.#....|.....#.....|...........|
+disc ...........|...........|....###....|...#####...|..#######..|..#######..|..#######..|...#####...|....###....|...........|...........|
+fillbox .........|.........|..#####..|..#####..|..#####..|..#####..|..#####..|.........|.........|
+invisible box .........|.........|.........|.........|.........|.........|.........|.........|.........|
+twips .........|.........|..####...|.........|.........|
+== measure
+Picture1.TextWidth('a' & vbTab & 'b') & ' ' & Picture1.TextWidth('ab') & ' ' & Picture1.TextWidth(vbTab & vbTab) = [46 12 80]
+Picture1.TextWidth('a' & vbLf) & ' ' & Picture1.TextHeight('a' & vbLf) = [6 26]
+Picture1.TextWidth('a' & vbLf & vbCr & 'bb') & ' ' & Picture1.TextHeight('a' & vbLf & vbCr & 'bb') = [12 39]
+Picture1.TextHeight('a' & vbCr & vbCr & 'bb') = [39]
+Picture1.TextWidth('a' & Chr$(0) & 'b') = [15]
+Picture1.TextWidth('aaaaaaaaaaaaaaa' & vbTab & 'b') = [126]
+a 76 0
+abcdefghijklm 76 0
+abcdefghijklmn 146 0
+abcdefghijklmnop 146 0
+mmmmmmmm 76 0
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [6 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [45 0]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [20 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [35 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [35 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [75 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [145 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY & ' ' & Picture1.TextWidth('a') = [105 13 7]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [140 13]
+Picture1.CurrentX & ' ' & Picture1.CurrentY = [63 13]
+== ranges
+DrawStyle xx.......xxxxxxxxxxxxxx
+DrawMode xxx................xxxx
+FillStyle xx........xxxxxxxxxxxxx
+ScaleMode xx........xxxxxxxxxxxxx
+MousePointer xx................xxxxx
+MousePointer95 xxxx.xx
+Shape xx......xxxx
+BorderStyle xx.......xxx
+LineStyle xx.......xxx
+Label.BorderStyle xx..xxxxxxxx
+Picture.BorderStyle xx..xxxxxxxx
+Text.BorderStyle xx..xxxxxxxx
+Frame.BorderStyle xx..xxxxxxxx
+Image.BorderStyle xx..xxxxxxxx
+Label.BackStyle xx..xxxxxxxx
+Shape.BackStyle xx..xxxxxxxx
+Shape.DrawMode xxx................xxxx
+Shape.FillStyle xx........xxxxxxxxxxxxx
+Label.Alignment xx...xxxxxxx
+Check.Alignment xx..xxxxxxxx
+Align xx.....xxxxx
+DrawWidth 0 380
+BorderWidth 0 380
+SmallChange 0 380
+MaxLength 0 0
+DrawWidth 1 0
+BorderWidth 1 0
+SmallChange 1 0
+MaxLength 1 0
+DrawWidth 2 0
+BorderWidth 2 0
+SmallChange 2 0
+MaxLength 2 0
+DrawWidth 100 0
+BorderWidth 100 0
+SmallChange 100 0
+MaxLength 100 0
+DrawWidth 8192 0
+BorderWidth 8192 0
+SmallChange 8192 0
+MaxLength 8192 0
+DrawWidth 8193 0
+BorderWidth 8193 380
+SmallChange 8193 0
+MaxLength 8193 0
+DrawWidth 32767 0
+BorderWidth 32767 380
+SmallChange 32767 0
+MaxLength 32767 0
+DrawWidth 32768 6
+BorderWidth 32768 6
+SmallChange 32768 6
+MaxLength 32768 0
+== tabs
+Text1.TabIndex & Text2.TabIndex & Command1(0).TabIndex & List1.TabIndex = [0123]
+Text1.TabIndex & ' ' & Text2.TabIndex & ' ' & Command1(0).TabIndex & ' ' & Label1.TabIndex & ' ' & Picture1.TabIndex = [16 0 1 14 12]
+Text1.TabIndex & ' ' & Text2.TabIndex & ' ' & Label1.TabIndex = [0 1 15]
+Command1(1).TabIndex = [17]
+== scrolls
+  VScroll1_Change 50
+  VScroll1_Change 30
+VScroll1.Value = [30]
+VScroll1.Value = [30]
+VScroll1.Value = [30]
+  VScroll1_Change 60
+VScroll1.Value = [60]
+VScroll1.Value = [60]
+  VScroll1_Change 0
+VScroll1.Value = [0]
+end
+exit 0

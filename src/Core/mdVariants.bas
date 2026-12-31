@@ -40,10 +40,18 @@ Private Const VT_INT                        As Long = 22
 Private Const VT_UINT                       As Long = 23
 Private Const VT_ARRAY                      As Long = &H2000
 Private Const VT_BYREF                      As Long = &H4000
+Private Const VT_HARDTYPE                   As Integer = &H8000
+'--- for VarCmp
+Private Const VARCMP_LT                     As Long = 0
+Private Const VARCMP_EQ                     As Long = 1
+Private Const VARCMP_GT                     As Long = 2
+Private Const LOCALE_USER_DEFAULT           As Long = &H400
+Private Const NORM_IGNORECASE               As Long = 1
 '--- HRESULT
 Private Const DISP_E_PARAMNOTFOUND          As Long = &H80020004
 Private Const DISP_E_OVERFLOW               As Long = &H8002000A
 
+Private Declare Function VarCmp Lib "oleaut32" (ByVal pvarLeft As LongPtr, ByVal pvarRight As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long) As Long
 Private Declare Function VariantChangeType Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvarSrc As LongPtr, ByVal wFlags As Integer, ByVal vt As Integer) As Long
 Private Declare Function VariantClear Lib "oleaut32" (ByVal pvarg As LongPtr) As Long
 Private Declare Function VariantCopy Lib "oleaut32" (ByVal pvargDest As LongPtr, ByVal pvargSrc As LongPtr) As Long
@@ -63,7 +71,12 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 
 Public Sub ReleaseVariant(ByVal lTop As LongPtr)
     If g_uMem.Ints(lTop * 2) >= VT_BSTR Then
-        Call VariantClear(lTop * 4)
+        If pvIsLocked(lTop) Then
+            '--- the lock releases it
+            ReleaseArray g_uMem.Pointers(lTop + LNG_VARIANT_DATA)
+        Else
+            Call VariantClear(lTop * 4)
+        End If
     End If
     g_uMem.Longs(lTop) = VT_EMPTY
 End Sub
@@ -95,7 +108,14 @@ Public Sub LoadVariant(ByVal lTop As LongPtr, ByVal lpValue As LongPtr)
     End If
 End Sub
 
-'--- moves the value. An error is possible only when the variable behind the Variant has another type
+'--- it has an array that cannot change now
+Private Function pvIsLocked(ByVal lTop As LongPtr) As Boolean
+    If (g_uMem.Ints(lTop * 2) And (VT_ARRAY Or VT_BYREF)) = VT_ARRAY Then
+        pvIsLocked = IsArrayLocked(g_uMem.Pointers(lTop + LNG_VARIANT_DATA))
+    End If
+End Function
+
+'--- moves the value. An error is possible only when the variable behind the Variant has another type or a locked array
 Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lTarget         As LongPtr
     Dim lKind           As Long
@@ -109,6 +129,9 @@ Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As
         If StoreVariant = ucsErrNone Then
             StoreVariant = StoreValue(eType, g_uMem.Pointers(lTarget + LNG_VARIANT_DATA), lTop)
         End If
+        Exit Function
+    ElseIf pvIsLocked(lTarget) Then
+        StoreVariant = ucsErrArrayLocked
         Exit Function
     End If
     ReleaseVariant lTarget
@@ -622,3 +645,90 @@ Public Function CalculateVariants(ByVal eFamily As UcsOpcodeEnum, lTop As LongPt
 EH:
     CalculateVariants = Err.Number
 End Function
+
+'--- a comparison where one of the values had a type, lMode is described in opcodes.txt. After an error the operands stay
+Public Function CompareVariants(ByVal lMode As Long, lTop As LongPtr) As UcsErrorEnum
+    Dim lLeft           As LongPtr
+    Dim lOrder          As Long
+    Dim vResult         As Variant
+
+    On Error GoTo EH
+    lLeft = lTop - LNG_SLOT
+    pvTakeDefault lLeft
+    pvTakeDefault lTop
+    vResult = Null
+    If g_uMem.Ints(lLeft * 2) <> VT_NULL And g_uMem.Ints(lTop * 2) <> VT_NULL Then
+        CompareVariants = pvGetOrder(lMode, lLeft, lTop, lOrder)
+        If CompareVariants <> ucsErrNone Then
+            Exit Function
+        End If
+        Select Case ucsOprEq + (lMode And LNG_COMPARE_OPERATOR)
+        Case ucsOprEq
+            vResult = (lOrder = 0)
+        Case ucsOprNe
+            vResult = (lOrder <> 0)
+        Case ucsOprLt
+            vResult = (lOrder < 0)
+        Case ucsOprLe
+            vResult = (lOrder <= 0)
+        Case ucsOprGt
+            vResult = (lOrder > 0)
+        Case Else
+            vResult = (lOrder >= 0)
+        End Select
+    End If
+    ReleaseVariant lTop
+    lTop = lLeft
+    ReleaseVariant lTop
+    g_uMem.Variants(lTop \ LNG_SLOT) = vResult
+    Exit Function
+EH:
+    CompareVariants = Err.Number
+End Function
+
+'--- a String makes a text of the other value, any other type tells Windows how to read a text
+Private Function pvGetOrder(ByVal lMode As Long, ByVal lLeft As LongPtr, ByVal lRight As LongPtr, lOrder As Long) As UcsErrorEnum
+    Dim lTyped          As LongPtr
+    Dim bIsText         As Boolean
+    Dim lKind           As Long
+    Dim sLeft           As String
+    Dim sRight          As String
+    Dim lResult         As Long
+
+    bIsText = (g_uMem.Ints(lLeft * 2) = VT_BSTR And g_uMem.Ints(lRight * 2) = VT_BSTR)
+    If (lMode And (LNG_COMPARE_LEFT Or LNG_COMPARE_RIGHT)) <> 0 Then
+        lTyped = IIf((lMode And LNG_COMPARE_LEFT) <> 0, lLeft, lRight)
+        lKind = g_uMem.Ints(lTyped * 2)
+        bIsText = bIsText Or (lKind = VT_BSTR)
+    End If
+    If bIsText Then
+        sLeft = g_uMem.Variants(lLeft \ LNG_SLOT)
+        sRight = g_uMem.Variants(lRight \ LNG_SLOT)
+        lOrder = StrComp(sLeft, sRight, IIf((lMode And LNG_COMPARE_TEXT) <> 0, vbTextCompare, vbBinaryCompare))
+        Exit Function
+    End If
+    If lTyped <> 0 Then
+        g_uMem.Ints(lTyped * 2) = lKind Or VT_HARDTYPE
+    End If
+    lResult = VarCmp(lLeft * 4, lRight * 4, LOCALE_USER_DEFAULT, IIf((lMode And LNG_COMPARE_TEXT) <> 0, NORM_IGNORECASE, 0))
+    If lTyped <> 0 Then
+        g_uMem.Ints(lTyped * 2) = lKind
+    End If
+    If lResult >= VARCMP_LT And lResult <= VARCMP_GT Then
+        lOrder = lResult - VARCMP_EQ
+    Else
+        pvGetOrder = IIf(lResult = DISP_E_OVERFLOW, ucsErrOverflow, ucsErrTypeMismatch)
+    End If
+End Function
+
+'--- an object gives the value of its default member
+Private Sub pvTakeDefault(ByVal lTop As LongPtr)
+    Dim vValue          As Variant
+
+    pvTakeReferred lTop
+    If IsVariantObject(lTop) Then
+        vValue = g_uMem.Variants(lTop \ LNG_SLOT)
+        ReleaseVariant lTop
+        g_uMem.Variants(lTop \ LNG_SLOT) = vValue
+    End If
+End Sub

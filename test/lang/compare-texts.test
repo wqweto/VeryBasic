@@ -1,0 +1,6 @@
+args: run compare-texts.veb
+--- output
+True True True True False
+True 2 0 xBC
+found
+True True

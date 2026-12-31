@@ -205,7 +205,11 @@ The reference for all results is VB6 P-code, which is also what the VB6 IDE runs
 - `True \ "12"` and `True Mod "12"` convert the string to a number, not to `Boolean`.
 - A date that gets out of range is error 6 (Overflow), not 5.
 - The last digit of a division by `Currency` can differ, because VB6 keeps more precision.
+- `x Mod -1` is 0 also for the lowest `Long` and `Integer`, where VB6 reports error 6, and `Sin`, `Cos` and `Tan` take numbers of any size.
+- `Mid$(sText, 2) = sText` uses the text as it was before the statement, where VB6 copies what it has just written.
 - `a&b` without spaces joins strings, where VB6 reports an error.
+
+**Variants.** A value that has a type decides how it is compared with a `Variant`: `vText = 10` compares numbers and `vNumber = "10"` texts, while two Variants with a text and a number are never equal. `Single` is compared with `Double` and `Currency` as `Single`. Functions such as `Trim`, `Left`, `Len` or `Year` give `Null` when their argument is a `Variant` with `Null`. `Trim$` and an assignment to a variable with a type are error 94. An initial value of such a function still gives its variable a type: `Dim sText = Trim(vText)` is a `String`.
 
 **Return.** `Return lSize` in a function or a `Property Get` sets the result and leaves the procedure, as in C. An object needs no `Set`, also when the result is a `Variant`. `GetSize = lSize` with `Exit Function` works as before. A function needs a value after `Return`, a `Sub` cannot have one. `[Return]` is a name of the program.
 

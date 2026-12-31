@@ -1,0 +1,23 @@
+'--- Option Compare Text is also for the texts in Variants
+Option Explicit
+Option Compare Text
+
+Sub Main()
+    Dim vFirst          As Variant
+    Dim vSecond         As Variant
+    Dim sText           As String
+
+    vFirst = "ABC"
+    vSecond = "abc"
+    sText = "abc"
+    Console.WriteLine (vFirst = vSecond) & " " & (vFirst = sText) & " " & (vFirst = "abc") & " " & (vFirst < "b") & " " & (vFirst <> vSecond)
+    Console.WriteLine (vFirst Like "a*") & " " & InStr(vFirst, "b") & " " & StrComp(vFirst, vSecond) & " " & Replace(vFirst, "a", "x")
+    Select Case vFirst
+    Case "abc"
+        Console.WriteLine "found"
+    Case Else
+        Console.WriteLine "not found"
+    End Select
+    vFirst = 5
+    Console.WriteLine (vFirst = "5") & " " & (vFirst = 5)
+End Sub

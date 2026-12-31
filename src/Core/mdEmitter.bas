@@ -22,6 +22,7 @@ Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
 Private Const LNG_DELAYED_VARIANT       As Long = 2
 Private Const LNG_DELAYED_REFERENCE     As Long = 3
+Private Const LNG_DELAYED_NULL          As Long = 4
 '--- copies after a call
 Private Const LNG_COPY_CAST             As Long = -1
 Private Const LNG_COPY_ADDRESS          As Long = -2
@@ -72,6 +73,7 @@ Private Type UcsDelayedType
     Node                As Long
     Kind                As Long
     Param               As Long
+    Slot                As Long
     Position            As Long
 End Type
 
@@ -309,8 +311,31 @@ Public Sub EmitSlotCompare(ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, 
     Emit ucsOpcLoadLocalBool + eType, lSlot, 1
     EmitConversion eType, eCalc
     EmitExpression lExpr, eCalc
-    EmitOperator eOperator, eCalc
+    If eCalc = ucsTypVar Then
+        pvEmitCompare eOperator, eType, GetValueType(lExpr)
+    Else
+        EmitOperator eOperator, eCalc
+    End If
     EmitTest eResult
+End Sub
+
+'--- Variants. As in VB6 a value that has a type decides how it is compared with a Variant
+Private Sub pvEmitCompare(ByVal eOperator As UcsOperatorEnum, ByVal eLeft As UcsDataTypeEnum, ByVal eRight As UcsDataTypeEnum)
+    Dim lMode           As Long
+
+    If GetSlot(eLeft) < ucsTypObj Then
+        lMode = LNG_COMPARE_LEFT
+    ElseIf GetSlot(eRight) < ucsTypObj Then
+        lMode = LNG_COMPARE_RIGHT
+    End If
+    If g_aUnits(g_lUnit).IsTextCompare Then
+        lMode = lMode Or LNG_COMPARE_TEXT
+    End If
+    If lMode <> 0 Then
+        Emit ucsOpcCompareTyped, lMode Or (eOperator - ucsOprEq), -1
+    Else
+        EmitOperator eOperator, ucsTypVar
+    End If
 End Sub
 
 '--- values
@@ -363,8 +388,13 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Case ucsNodNew
         Emit ucsOpcNewObject, eType, 1
     Case ucsNodTypeOf
-        pvEmitObject lLeft
-        Emit ucsOpcTypeOf, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
+        If GetValueType(lLeft) = ucsTypVar Then
+            EmitExpression lLeft, ucsTypVar
+            Emit ucsOpcTypeOfVar, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
+        Else
+            pvEmitObject lLeft
+            Emit ucsOpcTypeOf, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
+        End If
     Case ucsNodAddressOf
         pvEmitProcedureAddress lNode, lLeft
     Case ucsNodOmitted
@@ -376,6 +406,10 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
             eType = GetValueType(lNode)
         ElseIf g_uTree.Nodes(lNode).Access = ucsAccArray Then
             pvEmitArray lNode
+        ElseIf KeepsNull(lNode) And GetSlot(eTarget) <> ucsTypVar Then
+            '--- Null is an error there
+            pvEmitCall lNode, SkipNull:=True
+            eType = GetBuiltinType(g_uTree.Nodes(lNode).Index)
         Else
             pvEmitCall lNode
             If GetSlot(eType) = ucsTypRec And GetSlot(eTarget) = ucsTypRec Then
@@ -436,6 +470,8 @@ Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight 
     Dim eOperator       As UcsOperatorEnum
     Dim eCalc           As UcsDataTypeEnum
     Dim eResult         As UcsDataTypeEnum
+    Dim lSlot           As Long
+    Dim lOther          As Long
 
     eOperator = g_uTree.Nodes(lNode).Operator
     If eOperator = ucsOprIs Then
@@ -444,15 +480,20 @@ Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight 
         Emit ucsOpcIsSame, , -1
         Exit Sub
     ElseIf eOperator = ucsOprLike Then
-        EmitExpression lLeft, ucsTypStr
-        EmitExpression lRight, ucsTypStr
+        lSlot = pvEmitNullable(lLeft, ucsTypStr)
+        lOther = pvEmitNullable(lRight, ucsTypStr)
         Emit IIf(g_aUnits(g_lUnit).IsTextCompare, ucsOpcLikeText, ucsOpcLike), , -1
+        pvEmitKeepNull ucsTypBool, lSlot, lOther
         Exit Sub
     End If
     GetBinaryTypes eOperator, GetValueType(lLeft), GetValueType(lRight), eCalc, eResult
     EmitExpression lLeft, eCalc
     EmitExpression lRight, eCalc
-    EmitOperator eOperator, eCalc
+    If eCalc = ucsTypVar And eOperator >= ucsOprEq And eOperator <= ucsOprGe Then
+        pvEmitCompare eOperator, GetValueType(lLeft), GetValueType(lRight)
+    Else
+        EmitOperator eOperator, eCalc
+    End If
     If eResult = ucsTypDate Then
         EmitConversion eCalc, eResult
     End If
@@ -1068,7 +1109,7 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
         End If
         Emit ucsOpcLateStore, pvAddLateCall(lTarget, eKind, lParams + 1), -lParams - 2
     Case ucsAccBuiltin
-        lParams = pvEmitBuiltinArguments(lTarget)
+        lParams = pvEmitBuiltinArguments(lTarget, False, 0, 0)
         EmitExpression lExpr, g_uTree.Nodes(lTarget).DataType
         Emit ucsOpcCallBuiltin, g_uTree.Nodes(lTarget).Index, -lParams - 1
     Case ucsAccProcedure, ucsAccMethod
@@ -1197,6 +1238,40 @@ End Sub
 
 '--- calls
 
+'--- the type is needed, but an argument with Null has to be the result. Then a variable without a name keeps it, whose slot
+'--- is returned, otherwise -1
+Private Function pvEmitNullable(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum) As Long
+    pvEmitNullable = -1
+    If MayBeNull(lArg) Then
+        pvEmitNullable = pvAddTemp(ucsTypVar)
+        pvEmitNullArgument lArg, eType, pvEmitNullable
+    Else
+        EmitExpression lArg, eType
+    End If
+End Function
+
+Private Sub pvEmitNullArgument(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum, ByVal lSlot As Long)
+    EmitExpression lArg, ucsTypVar
+    Emit ucsOpcStoreLocalVar, lSlot, -1
+    Emit ucsOpcLoadLocalVar, lSlot, 1
+    Emit ucsOpcCallBuiltin, ucsBltSkipNullVar
+    EmitConversion ucsTypVar, eType
+End Sub
+
+Private Sub pvEmitKeepNull(ByVal eType As UcsDataTypeEnum, ByVal lFirst As Long, ByVal lSecond As Long)
+    If lFirst < 0 Then
+        lFirst = lSecond
+    ElseIf lSecond < 0 Then
+        lSecond = lFirst
+    End If
+    If lFirst >= 0 Then
+        EmitConversion eType, ucsTypVar
+        Emit ucsOpcPushLocalRef, lFirst, 1
+        Emit ucsOpcPushLocalRef, lSecond, 1
+        Emit ucsOpcCallBuiltin, ucsBltKeepNullVar, -2
+    End If
+End Sub
+
 '--- the result, if there is one, is dropped
 Public Sub EmitCallStatement(ByVal lNode As Long)
     Dim eType           As UcsDataTypeEnum
@@ -1212,11 +1287,15 @@ Public Sub EmitCallStatement(ByVal lNode As Long)
     End If
 End Sub
 
-Private Sub pvEmitCall(ByVal lNode As Long)
+Private Sub pvEmitCall(ByVal lNode As Long, Optional ByVal SkipNull As Boolean)
     Dim lCopies         As Long
     Dim lResult         As Long
     Dim lCount          As Long
+    Dim lSlot           As Long
+    Dim lOther          As Long
 
+    lSlot = -1
+    lOther = -1
     If g_uTree.Nodes(lNode).DataType <> ucsTypNone Then
         lResult = 1
     End If
@@ -1225,11 +1304,12 @@ Private Sub pvEmitCall(ByVal lNode As Long)
     Case ucsAccConversion
         pvEmitConversion g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, g_uTree.Nodes(lNode).DataType
     Case ucsAccBuiltin
-        lCount = pvEmitBuiltinArguments(lNode)
+        lCount = pvEmitBuiltinArguments(lNode, KeepsNull(lNode) And Not SkipNull, lSlot, lOther)
         Emit ucsOpcCallBuiltin, g_uTree.Nodes(lNode).Index, lResult - lCount
         If GetBuiltinType(g_uTree.Nodes(lNode).Index) = LNG_TYPE_SAME Then
             EmitConversion ucsTypVar, g_uTree.Nodes(lNode).DataType
         End If
+        pvEmitKeepNull GetBuiltinType(g_uTree.Nodes(lNode).Index), lSlot, lOther
     Case ucsAccLate, ucsAccLateIndex
         lCount = pvEmitLateArguments(lNode)
         Emit IIf(g_uTree.Nodes(lNode).Access = ucsAccLate, ucsOpcCallLate, ucsOpcLateIndex), pvAddLateCall(lNode, IIf(g_bOnlyReads, ucsMbrGet, ucsMbrMethod), lCount), -lCount
@@ -1330,7 +1410,7 @@ Private Function pvEmitArguments(ByVal lNode As Long) As Long
 End Function
 
 '--- in VB6 the arguments with calls come first, after them the others see what the calls have changed
-Private Function pvDelayArgument(ByVal lArg As Long, ByVal lKind As Long, Optional ByVal Param As Long) As Boolean
+Private Function pvDelayArgument(ByVal lArg As Long, ByVal lKind As Long, Optional ByVal Param As Long, Optional ByVal Slot As Long) As Boolean
     Dim lNext           As Long
 
     If g_uTree.Nodes(lArg).Kind = ucsNodOmitted Or IsConstantExpression(lArg) Then
@@ -1357,6 +1437,7 @@ Private Function pvDelayArgument(ByVal lArg As Long, ByVal lKind As Long, Option
         .Node = lArg
         .Kind = lKind
         .Param = Param
+        .Slot = Slot
         .Position = m_lStack
     End With
     pvDelayArgument = True
@@ -1392,6 +1473,8 @@ Private Sub pvEmitDelayed(ByVal lFirst As Long)
             pvAddObjectCast uDelayed.Node
         Case LNG_DELAYED_REFERENCE
             pvEmitReference uDelayed.Node, uDelayed.Param
+        Case LNG_DELAYED_NULL
+            pvEmitNullArgument uDelayed.Node, uDelayed.Param, uDelayed.Slot
         Case Else
             EmitExpression uDelayed.Node, uDelayed.Param
         End Select
@@ -1719,7 +1802,8 @@ End Sub
 
 '--- built-in functions
 
-Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
+'--- with bKeepsNull the variables that keep the Variants which can be Null are returned too, -1 for none
+Private Function pvEmitBuiltinArguments(ByVal lNode As Long, ByVal bKeepsNull As Boolean, lFirstNull As Long, lSecondNull As Long) As Long
     Dim eBuiltin        As UcsBuiltinEnum
     Dim uBuiltin        As UcsBuiltinType
     Dim lArg            As Long
@@ -1766,6 +1850,15 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long) As Long
             End If
         ElseIf eBuiltin = ucsBltObjPtr Then
             pvEmitObject lArg
+        ElseIf eBuiltin = ucsBltIIf And lIdx = 0 And MayBeNull(lArg) Then
+            EmitExpression lArg, ucsTypVar
+            EmitTest ucsTypVar
+        ElseIf bKeepsNull And uBuiltin.Params(lIdx).KeepsNull And MayBeNull(lArg) Then
+            lSecondNull = lFirstNull
+            lFirstNull = pvAddTemp(ucsTypVar)
+            If Not pvDelayArgument(lArg, LNG_DELAYED_NULL, Param:=uBuiltin.Params(lIdx).DataType, Slot:=lFirstNull) Then
+                pvEmitNullArgument lArg, uBuiltin.Params(lIdx).DataType, lFirstNull
+            End If
         ElseIf Not pvDelayArgument(lArg, LNG_DELAYED_VALUE, Param:=uBuiltin.Params(lIdx).DataType) Then
             EmitExpression lArg, uBuiltin.Params(lIdx).DataType
         End If

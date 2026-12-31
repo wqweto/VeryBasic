@@ -1,0 +1,8 @@
+args: run out-arguments.veb
+vb6: no
+--- output
+class 80004002 0
+interface 80004002 0
+Collection 80004002 0
+enumerator 80004002 0
+GetTypeInfo True 0

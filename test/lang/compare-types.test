@@ -1,0 +1,15 @@
+args: run compare-types.veb
+--- output
+two Variants: False True True
+literals: True True True True
+variables: True True False True
+order: True False False True
+Boolean: True True False False
+no number: False True False
+Empty: True True True True
+Null: Null Null
+Date: True True True
+Single: True True True True False
+case 10
+case of a text
+error 13

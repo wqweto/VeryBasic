@@ -31,6 +31,10 @@
 - error numbers and texts - `src/Core/mdErrors.bas`
 - keywords and names - `src/Core/mdNames.bas`; order of `UcsKeywordEnum` and `STR_KEYWORDS` must match
 - result types of operators - `src/Core/mdTypes.bas`, `GetBinaryTypes`
+- a Variant compared with a value that has a type, `Option Compare Text` for Variants - `mdEmitter.pvEmitCompare`, instruction `CompareTyped`, `mdVariants.CompareVariants`, `x_compare_typed` in `src/Native/program.h`; tests - `test/lang/compare-types`, `compare-texts`
+- functions that give Null for Null - `*` in `build/builtins.txt`, `mdBinder.KeepsNull`, `mdEmitter.pvEmitKeepNull`; test - `test/lang/null-functions`
+- results of `IDispatch.Invoke` for wrong arguments - `mdObjects.CallMember`, `own_give_status` in `src/Native/program.h`; tests - `test/lang/invoke-results`, `out-arguments`
+- values of properties that VB6 refuses, drawing point by point - `pvCheckValue` in `src/Std/Forms.veb`; compared with VB6 through `test/import/values.vbp`
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
 - parser - `src/Core/mdParser.bas`, `ParseSource`; `#If` - `src/Core/mdConditions.bas`, `ApplyConditions`
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
@@ -54,7 +58,7 @@
 - late calls to COM objects - `src/Core/mdLateCalls.bas`, to objects of the program - `mdVm.pvCallMember`; calls that come from outside - `mdVm.InvokeMember`, access violations in COM objects - `src/Core/mdGuard.bas`
 - `Declare` calls and stubs for `AddressOf` - `src/Core/mdNative.bas`, `CallNative`, `GetCallbackAddress`, for methods of objects `GetMethodAddress`; the procedure a callback runs - `mdVm.HandleCallback`; code of the addresses in built files - `mdLinker.pvAddNativeSections`
 - interfaces and classes of Windows for `Import Library "ComTypes"`, also for the compiler itself and the IDE - `src/Core/ComTypes.odl`, `build/make-typelib.ps1` makes `ComTypes.tlb` with `mktyplib.exe`, `library.veb` puts it in `veb.exe`, test - `test/lang/com-types.veb`
-- arrays that cannot change while `With` or a procedure uses an element - `mdArrays.LockArray`, instruction `ArrayLock`, `mdEmitter.pvEmitLocks`; native code - `LOCK_ARRAY` in `src/Native/runtime.h`; test - `test/lang/array-locks.veb`
+- arrays that cannot change while `With`, `For Each` or a procedure uses them - `mdArrays.LockArray`, instruction `ArrayLock`, `mdEmitter.pvEmitLocks`; native code - `LOCK_ARRAY` in `src/Native/runtime.h`; test - `test/lang/array-locks.veb`, `for-each-locks`
 - type libraries (`Import Library`) - `src/Core/mdTypeLibs.bas`, `ImportTypeLibrary`, `FindLibraryMember`; their members in expressions - `mdBinder.pvBindLibraryMember`; interfaces without `IDispatch` (`IsDirect`) - `mdSymbols.GetLibraryMethod`, `mdNative.CallNative`, UDTs - `mdSymbols.GetLibraryRecord`, their objects in a Variant - `mdVariants.ConvertOperand`, used first in the debugger - `cDebugSession.pvAddMethods`
 - objects of type libraries that need no variable, such as `DBEngine` - `mdTypeLibs.FindAppObject`, `mdSymbols.pvAddAppObject`, `mdBinder.pvWrapAppObject`; test - `test/lang/library-globals`, `TestGlobals.odl`
 - functions of `module` sections in type libraries - `mdTypeLibs.FindModuleFunction`, `mdSymbols.AddLibraryFunction`; library names with `Ctl` - `mdTypeLibs.pvHasControlName`; type library of the tests - `test/lang/TestTypes.odl`, `build/make-typelib.ps1 -Name test\lang\TestTypes`

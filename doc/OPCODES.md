@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 4. Instructions: 373.
+Bytecode format: 4. Instructions: 375.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -141,6 +141,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 234 | CastObject |  | type | Obj | Obj | Error 13 if the object has another class. Obj stands for IDispatch |
 | 235 | IsSame |  |  | Obj,Obj | Bool | Is |
 | 236 | TypeOf |  | type | Obj | Bool | TypeOf |
+| 251 | TypeOfVar |  | type | Var | Bool | TypeOf; False for a Variant without an object |
 | 237 | CallMethod |  | proc | `*` | `*` | Calls a method of a class; error 91 if there is no object |
 | 238 | CallLate |  | const | `*` | Var | Calls a member by name, see mdLateCalls |
 | 239 | LateIndex |  | const | `*` | Var | Element of an array in a Variant, or default member of an object |
@@ -208,6 +209,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 242 | Like |  |  | Str,Str | Bool | Compares with a pattern |
 | 243 | LikeText |  |  | Str,Str | Bool | The same, ignoring case |
 | 244 | CompareText |  |  | Str,Str | Long | Compares ignoring case; -1, 0 or 1 |
+| 250 | CompareTyped |  | value | Var,Var | Var | Compares with the operator in the lowest 3 bits, from Eq to Ge. The value with a type, which decides how, is the first one with 8 and the second with 16. 32 ignores case |
 | 245 | LateRef |  | const | `*` | Var | LateIndex that gives a Variant that refers to the element, if there is one |
 | 246 | VarAddress |  | slot |  | Ref | Address of what a Variant in a local variable refers to, or of the variable itself |
 | 1D0 | Conv | Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr | type | S | T | Converts from the operand type; error 6 or 13 on failure. ConvVar Var and ConvObj Obj need a Variant with an object that can be without IDispatch, ConvObj with an interface without IDispatch gets it from a Variant |
