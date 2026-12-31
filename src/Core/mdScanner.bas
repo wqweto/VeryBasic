@@ -250,6 +250,16 @@ Public Sub ScanSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiag
     Erase m_aChars
 End Sub
 
+'--- without a copy of their nodes and tokens
+Public Sub SwapTrees(uFirst As UcsSyntaxTree, uSecond As UcsSyntaxTree)
+    Dim baBuffer()      As Byte
+
+    ReDim baBuffer(0 To LenB(uFirst) - 1) As Byte
+    Call CopyMemory(VarPtr(baBuffer(0)), VarPtr(uFirst), LenB(uFirst))
+    Call CopyMemory(VarPtr(uFirst), VarPtr(uSecond), LenB(uFirst))
+    Call CopyMemory(VarPtr(uSecond), VarPtr(baBuffer(0)), LenB(uFirst))
+End Sub
+
 '--- the elements of Array() can be hexadecimal numbers of any length, see pvBindTypedArray
 Private Sub pvTrackParens(uTree As UcsSyntaxTree)
     Select Case uTree.Tokens(uTree.TokenCount).Kind
@@ -538,7 +548,7 @@ Private Sub pvScanName(uToken As UcsToken)
     Do While pvIsNameStart(m_aChars(m_lPos)) Or pvIsDigit(m_aChars(m_lPos)) Or m_aChars(m_lPos) = ucsChrUnderscore
         m_lPos = m_lPos + 1
     Loop
-    uToken.NameId = InternName(Mid$(m_sText, uToken.Position, m_lPos - uToken.Position))
+    uToken.NameId = InternWord(m_aChars, uToken.Position, m_lPos - uToken.Position, m_sText)
     uToken.Kind = ucsTokName
     If uToken.NameId < ucsKwdMax Then
         uToken.Kind = ucsTokKeyword

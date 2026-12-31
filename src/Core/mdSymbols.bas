@@ -92,6 +92,12 @@ Public Type UcsUnitType
 End Type
 
 '=========================================================================
+' API
+'=========================================================================
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -246,6 +252,7 @@ End Sub
 '--- nodes and files
 
 '--- adds the tree of a file to the one of the program
+'--- takes the tokens and the nodes out of uTree
 Public Function AddUnit(uTree As UcsSyntaxTree, sFile As String) As Long
     Dim lTokens         As Long
     Dim lNodes          As Long
@@ -265,11 +272,13 @@ Public Function AddUnit(uTree As UcsSyntaxTree, sFile As String) As Long
         If lNodes + uTree.NodeCount > UBound(g_uTree.Nodes) Then
             ReDim Preserve g_uTree.Nodes(0 To (3 * (lNodes + uTree.NodeCount)) \ 2) As UcsNode
         End If
-        For lIdx = 1 To uTree.TokenCount
-            g_uTree.Tokens(lTokens + lIdx) = uTree.Tokens(lIdx)
-        Next
+        If uTree.TokenCount > 0 Then
+            pvSwapMemory VarPtr(g_uTree.Tokens(lTokens + 1)), VarPtr(uTree.Tokens(1)), uTree.TokenCount * CLng(VarPtr(uTree.Tokens(2)) - VarPtr(uTree.Tokens(1)))
+        End If
+        If uTree.NodeCount > 0 Then
+            pvSwapMemory VarPtr(g_uTree.Nodes(lNodes + 1)), VarPtr(uTree.Nodes(1)), uTree.NodeCount * CLng(VarPtr(uTree.Nodes(1)) - VarPtr(uTree.Nodes(0)))
+        End If
         For lIdx = 1 To uTree.NodeCount
-            g_uTree.Nodes(lNodes + lIdx) = uTree.Nodes(lIdx)
             With g_uTree.Nodes(lNodes + lIdx)
                 pvMoveLink .Token, lTokens
                 pvMoveLink .EndToken, lTokens
@@ -291,6 +300,15 @@ Public Function AddUnit(uTree As UcsSyntaxTree, sFile As String) As Long
     End With
     AddUnit = g_lUnits
 End Function
+
+Private Sub pvSwapMemory(ByVal lpFirst As LongPtr, ByVal lpSecond As LongPtr, ByVal lSize As Long)
+    Dim baBuffer()      As Byte
+
+    ReDim baBuffer(0 To lSize - 1) As Byte
+    Call CopyMemory(VarPtr(baBuffer(0)), lpFirst, lSize)
+    Call CopyMemory(lpFirst, lpSecond, lSize)
+    Call CopyMemory(lpSecond, VarPtr(baBuffer(0)), lSize)
+End Sub
 
 Private Sub pvMoveLink(lLink As Long, ByVal lOffset As Long)
     If lLink <> 0 Then

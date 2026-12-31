@@ -18,7 +18,7 @@
 - `Import Project`: what files see of other projects - `mdSymbols.PrepareViews`, `GetUnitView`, `GetUnitRank`; classes with global names - `AddGlobalClass`, `mdBinder.pvWrapAppObject`; `Main` of projects - `cCompiler.pvCallProjectMains`; tests - `test/lang/projects*`
 - ActiveX designers, `.dsr` - reading with the designer itself `src/Cli/mdDesignerImport.bas`, `ReadDesigner`, written code `mdFormImport.pvImportObject`; an object that is a part of one of the program - `ActiveXDesigner` and `ActiveXDesignerForm` in `src/Std/ActiveX.veb`, `mdObjects.pvQueryWhole` and `pvIsOwnPart`, `mdSymbols.IsPartType`; tests - `test/import`: `report`, `environment`, `addin`
 - classes of projects for `CreateObject` - `mdSymbols.GetProgId`, `mdLibrary.pvFindClass`, `own_find_class` in `src/Native/program.h`
-- lookup of names - `mdNames.InternName` (hash without regard to case), `mdSymbols.LinkSymbol`, `FindDeclared`, `pvGetPlace`; types of libraries by name - `mdSymbols.GetExternalType`, `mdTypeLibs.FindTypeByName`
+- lookup of names - `mdNames.InternName` (hash without regard to case), for a part of a source without a string `InternWord`, `mdSymbols.LinkSymbol`, `FindDeclared`, `pvGetPlace`; types of libraries by name - `mdSymbols.GetExternalType`, `mdTypeLibs.FindTypeByName`
 - objects of a chain such as `rs.Clone!ID.Value`, kept until the end of the statement - `mdEmitter.pvEmitLateArguments`; test - `test/lang/chain-objects.veb`
 - resources of several projects - `mdResourceFile.ReadProjectResources`, `cCompiler.pvCheckResourceFile`; test - `test/lang/projects-resources.veb`
 - memory as arrays, up to 4 GB - `mdRuntime.pvMapArray`; `App.LargeAddressAware` - `mdLinker.SetLargeAddressAware`; test - `test/lang/large-addresses.veb`

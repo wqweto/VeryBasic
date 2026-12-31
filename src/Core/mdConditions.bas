@@ -51,7 +51,7 @@ Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics, ByV
     If lIdx > uTree.TokenCount Then
         Exit Sub
     End If
-    m_uTree = uTree
+    SwapTrees m_uTree, uTree
     m_uDiags = uDiags
     ReDim m_aConstants(1 To 16) As UcsConditionConstant
     m_lConstants = 0
@@ -60,7 +60,7 @@ Public Sub ApplyConditions(uTree As UcsSyntaxTree, uDiags As UcsDiagnostics, ByV
     pvAddConstant InternName("VBA7"), -1#
     pvAddConstant InternName("VeryBasic"), -1#
     pvFilterTokens lFirst
-    uTree = m_uTree
+    SwapTrees uTree, m_uTree
     uDiags = m_uDiags
     m_uTree = uEmpty
 End Sub

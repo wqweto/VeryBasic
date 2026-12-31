@@ -53,7 +53,7 @@ Public Sub ParseSource(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDia
     m_bNotClosed = False
     m_bNextPending = False
     pvParseModule
-    uTree = m_uTree
+    SwapTrees uTree, m_uTree
     uDiags = m_uDiags
     m_uTree = uEmpty
 End Sub

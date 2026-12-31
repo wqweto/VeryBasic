@@ -12,6 +12,12 @@ Option Explicit
 DefObj A-Z
 
 '=========================================================================
+' API
+'=========================================================================
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -42,6 +48,7 @@ Private Const STR_FRAME                 As String = "Veb__Statement"
 
 '--- source
 Private m_sText                     As String
+Private m_aChars()                  As Integer
 Private m_uTree                     As UcsSyntaxTree
 Private m_bKeepIndent               As Boolean
 '--- tokens
@@ -49,6 +56,8 @@ Private m_aRoles()                  As UcsRoleEnum
 Private m_aIsDeclaration()          As Boolean
 Private m_aGaps()                   As Long
 Private m_aKeepsColumn()            As Boolean
+Private m_lNumber                   As Long
+Private m_bArrayItem                As Boolean
 '--- lines and blocks
 Private m_aLines()                  As UcsLineType
 Private m_lLines                    As Long
@@ -61,7 +70,9 @@ Private m_lScopes                   As Long
 Private m_aDeclared()               As String
 Private m_aArguments()              As String
 Private m_aLocals()                 As String
+Private m_bHasNames                 As Boolean
 Private m_aKnown()                  As String
+Private m_bHasKnown                 As Boolean
 
 '--- Fixed is a word whose case is already right, Member one that is written only after a dot. Local declares a name for one procedure
 Private Enum UcsRoleEnum
@@ -331,9 +342,19 @@ Public Function CountOpenBlocks(sText As String) As Long
     pvClear
 End Function
 
+'--- the arrays of names are kept, there are many more names than one source has
 Private Sub pvClear()
     Dim uEmpty          As UcsSyntaxTree
+    Dim lIdx            As Long
 
+    If m_bHasNames Then
+        For lIdx = 1 To m_uTree.TokenCount
+            m_aDeclared(m_uTree.Tokens(lIdx).NameId) = vbNullString
+            m_aArguments(m_uTree.Tokens(lIdx).NameId) = vbNullString
+            m_aLocals(m_uTree.Tokens(lIdx).NameId) = vbNullString
+        Next
+        m_bHasNames = False
+    End If
     m_uTree = uEmpty
     m_sText = vbNullString
     Erase m_aRoles
@@ -343,10 +364,28 @@ Private Sub pvClear()
     Erase m_aLines
     Erase m_aSaved
     Erase m_aScopes
-    Erase m_aDeclared
-    Erase m_aArguments
-    Erase m_aLocals
-    Erase m_aKnown
+    Erase m_aChars
+End Sub
+
+'--- they are empty here, except after an error
+Private Sub pvPrepareNames()
+    Static lSize        As Long
+
+    If m_bHasNames Or GetNameCount() > lSize Then
+        lSize = 2 * GetNameCount()
+        ReDim m_aDeclared(0 To lSize) As String
+        ReDim m_aArguments(0 To lSize) As String
+        ReDim m_aLocals(0 To lSize) As String
+    End If
+    m_bHasNames = True
+End Sub
+
+'--- with a 0 at the end
+Private Sub pvLoadChars()
+    ReDim m_aChars(1 To Len(m_sText) + 1) As Integer
+    If LenB(m_sText) <> 0 Then
+        Call CopyMemory(VarPtr(m_aChars(1)), StrPtr(m_sText), LenB(m_sText))
+    End If
 End Sub
 
 '--- another case and other spaces at the ends of lines must not change what the compiler reads
@@ -381,6 +420,7 @@ Private Sub pvReadLines()
     Dim lPos            As Long
     Dim lNext           As Long
 
+    pvLoadChars
     m_lLines = 0
     ReDim m_aLines(1 To 1024) As UcsLineType
     lPos = 1
@@ -415,7 +455,10 @@ End Function
 
 Private Function pvGetBreakSize(ByVal lPos As Long) As Long
     If lPos <= Len(m_sText) Then
-        pvGetBreakSize = IIf(Mid$(m_sText, lPos, 2) = vbCrLf, 2, 1)
+        pvGetBreakSize = 1
+        If m_aChars(lPos) = ucsChrReturn And m_aChars(lPos + 1) = ucsChrLineFeed Then
+            pvGetBreakSize = 2
+        End If
     End If
 End Function
 
@@ -423,10 +466,10 @@ Private Sub pvMeasureIndent(uLine As UcsLineType)
     uLine.TextStart = uLine.Start
     uLine.Column = 0
     Do While uLine.TextStart < uLine.Start + uLine.Size
-        Select Case Mid$(m_sText, uLine.TextStart, 1)
-        Case " "
+        Select Case m_aChars(uLine.TextStart)
+        Case ucsChrSpace
             uLine.Column = uLine.Column + 1
-        Case vbTab
+        Case ucsChrTab
             uLine.Column = (uLine.Column \ LNG_INDENT + 1) * LNG_INDENT
         Case Else
             Exit Do
@@ -468,8 +511,8 @@ Private Function pvJoinLines() As String
             End If
             lEnd = .Start + .Size
             Do While lEnd > .TextStart
-                Select Case Mid$(m_sText, lEnd - 1, 1)
-                Case " ", vbTab
+                Select Case m_aChars(lEnd - 1)
+                Case ucsChrSpace, ucsChrTab
                     lEnd = lEnd - 1
                 Case Else
                     Exit Do
@@ -501,12 +544,15 @@ End Function
 Private Function pvGetLineText(uLine As UcsLineType, ByVal lEnd As Long) As String
     Dim lToken          As Long
     Dim lPos            As Long
+    Dim lStart          As Long
     Dim lGap            As Long
+    Dim sToken          As String
 
     lToken = uLine.FirstToken
     lPos = uLine.TextStart
     If lToken <> 0 Then
-
+        '--- what stays as it is from lStart on is copied at once
+        lStart = lPos
         Do While m_uTree.Tokens(lToken).Kind > ucsTokEndOfLine And m_uTree.Tokens(lToken).Position < lEnd
             If m_uTree.Tokens(lToken).Kind = ucsTokInvalid Then
                 pvGetLineText = Mid$(m_sText, uLine.TextStart, lEnd - uLine.TextStart)
@@ -516,16 +562,24 @@ Private Function pvGetLineText(uLine As UcsLineType, ByVal lEnd As Long) As Stri
             If lToken = uLine.FirstToken Then
                 lGap = 0
             ElseIf lGap = LNG_GAP_COLUMN Then
-                lGap = m_uTree.Tokens(lToken).Position - uLine.TextStart - Len(pvGetLineText)
+                lGap = m_uTree.Tokens(lToken).Position - uLine.TextStart - Len(pvGetLineText) - (lPos - lStart)
                 If lGap < 1 Then
                     lGap = 1
                 End If
             End If
-            pvGetLineText = pvGetLineText & Space$(lGap) & pvGetTokenText(lToken)
+            If pvCanChange(lToken) Then
+                sToken = pvGetTokenText(lToken)
+                pvGetLineText = pvGetLineText & Mid$(m_sText, lStart, lPos - lStart) & Space$(lGap) & sToken
+                lStart = m_uTree.Tokens(lToken).Position + m_uTree.Tokens(lToken).Size
+            ElseIf Not pvIsGap(lPos, m_uTree.Tokens(lToken).Position, lGap) Then
+                pvGetLineText = pvGetLineText & Mid$(m_sText, lStart, lPos - lStart) & Space$(lGap)
+                lStart = m_uTree.Tokens(lToken).Position
+            End If
             lPos = m_uTree.Tokens(lToken).Position + m_uTree.Tokens(lToken).Size
             lToken = lToken + 1
         Loop
-        Do While lPos < lEnd And (Mid$(m_sText, lPos, 1) = " " Or Mid$(m_sText, lPos, 1) = vbTab)
+        pvGetLineText = pvGetLineText & Mid$(m_sText, lStart, lPos - lStart)
+        Do While lPos < lEnd And (m_aChars(lPos) = ucsChrSpace Or m_aChars(lPos) = ucsChrTab)
             lPos = lPos + 1
         Loop
         If lPos < lEnd Then
@@ -542,6 +596,20 @@ Private Function pvGetLineText(uLine As UcsLineType, ByVal lEnd As Long) As Stri
     pvGetLineText = pvGetLineText & Mid$(m_sText, lPos, lEnd - lPos)
     If lToken = 0 And LCase$(Left$(pvGetLineText, 4)) = "rem " Then
         Mid$(pvGetLineText, 1, 3) = "Rem"
+    End If
+End Function
+
+'--- True if there are as many spaces as there have to be and nothing else
+Private Function pvIsGap(ByVal lStart As Long, ByVal lEnd As Long, ByVal lSize As Long) As Boolean
+    Dim lIdx            As Long
+
+    If lEnd - lStart = lSize Then
+        For lIdx = lStart To lEnd - 1
+            If m_aChars(lIdx) <> ucsChrSpace Then
+                Exit Function
+            End If
+        Next
+        pvIsGap = True
     End If
 End Function
 
@@ -582,8 +650,8 @@ Private Sub pvReadBlocks()
     ReDim m_aRoles(1 To m_uTree.TokenCount + 1) As UcsRoleEnum
     ReDim m_aKeepsColumn(1 To m_uTree.TokenCount + 1) As Boolean
     ReDim m_aIsDeclaration(1 To m_uTree.TokenCount + 1) As Boolean
-    ReDim m_aDeclared(0 To GetNameCount()) As String
-    ReDim m_aArguments(0 To GetNameCount()) As String
+    pvPrepareNames
+    m_lNumber = 0
     ReDim m_aScopes(1 To 256) As UcsScopeType
     m_lScopes = 0
     ReDim m_aSaved(0 To 16) As String
@@ -980,10 +1048,18 @@ Private Function pvIsLibraryName(ByVal lToken As Long) As Boolean
     End If
 End Function
 
-'--- True for one of the numbers in Array(&H0001, &HFF), where the zeros can be bytes
+'--- True for one of the numbers in Array(&H0001, &HFF), where the zeros can be bytes. The next number after a comma gets the
+'--- same answer, there can be thousands of them
 Private Function pvIsArrayItem(ByVal lToken As Long) As Boolean
     Dim lIdx            As Long
 
+    If lToken > 2 And m_lNumber = lToken - 2 Then
+        If m_uTree.Tokens(lToken - 1).Kind = ucsTokComma Then
+            m_lNumber = lToken
+            pvIsArrayItem = m_bArrayItem
+            Exit Function
+        End If
+    End If
     For lIdx = lToken - 1 To 2 Step -1
         Select Case m_uTree.Tokens(lIdx).Kind
         Case ucsTokOpenParen
@@ -995,6 +1071,8 @@ Private Function pvIsArrayItem(ByVal lToken As Long) As Boolean
             Exit For
         End Select
     Next
+    m_lNumber = lToken
+    m_bArrayItem = pvIsArrayItem
 End Function
 
 Private Function pvFindOpen(ByVal lToken As Long) As Long
@@ -1016,12 +1094,16 @@ End Function
 '--- those that are there now. A tab counts as many
 Private Function pvGetSpaces(ByVal lToken As Long) As Long
     Dim lEnd            As Long
+    Dim lIdx            As Long
 
     lEnd = m_uTree.Tokens(lToken - 1).Position + m_uTree.Tokens(lToken - 1).Size
     pvGetSpaces = m_uTree.Tokens(lToken).Position - lEnd
-    If InStr(Mid$(m_sText, lEnd, pvGetSpaces), vbTab) > 0 Then
-        pvGetSpaces = LNG_INDENT
-    End If
+    For lIdx = lEnd To m_uTree.Tokens(lToken).Position - 1
+        If m_aChars(lIdx) = ucsChrTab Then
+            pvGetSpaces = LNG_INDENT
+            Exit For
+        End If
+    Next
 End Function
 
 Private Function pvIsAfterDot(ByVal lToken As Long) As Boolean
@@ -1130,6 +1212,29 @@ Private Function pvFindClose(ByVal lToken As Long) As Long
 End Function
 
 '--- numbers
+
+'--- False for a token that pvGetTokenText returns as it is: names, texts, and decimal numbers without zeros in front
+Private Function pvCanChange(ByVal lToken As Long) As Boolean
+    Dim lIdx            As Long
+
+    With m_uTree.Tokens(lToken)
+        Select Case .Kind
+        Case ucsTokLessEqual, ucsTokGreaterEqual, ucsTokNotEqual
+            pvCanChange = True
+        Case ucsTokLiteral
+            If m_aChars(.Position) = ucsChrQuote Then
+                Exit Function
+            End If
+            pvCanChange = (.Size > 9 Or (m_aChars(.Position) = ucsChr0 And .Size > 1))
+            For lIdx = .Position To .Position + .Size - 1
+                If m_aChars(lIdx) < ucsChr0 Or m_aChars(lIdx) > ucsChr9 Then
+                    pvCanChange = True
+                    Exit For
+                End If
+            Next
+        End Select
+    End With
+End Function
 
 Private Function pvGetTokenText(ByVal lToken As Long) As String
     Dim sNumber         As String
@@ -1366,11 +1471,18 @@ Private Sub pvAddScope(ByVal lFirst As Long, ByVal lLast As Long)
     m_aScopes(m_lScopes).Last = lLast
 End Sub
 
+Private Sub pvClearLocals(uScope As UcsScopeType)
+    Dim lToken          As Long
+
+    For lToken = uScope.First To uScope.Last
+        m_aLocals(m_uTree.Tokens(lToken).NameId) = vbNullString
+    Next
+End Sub
+
 Private Sub pvLoadLocals(uScope As UcsScopeType)
     Dim lToken          As Long
     Dim lName           As Long
 
-    ReDim m_aLocals(0 To UBound(m_aDeclared)) As String
     For lToken = uScope.First To uScope.Last
         If m_aRoles(lToken) = ucsRolLocal And m_uTree.Tokens(lToken).Kind = ucsTokName Then
             lName = m_uTree.Tokens(lToken).NameId
@@ -1423,17 +1535,19 @@ Private Sub pvFixNames()
     Dim bAfterDot       As Boolean
     Dim lScope          As Long
 
-    ReDim m_aLocals(0 To UBound(m_aDeclared)) As String
     For lToken = 1 To m_uTree.TokenCount
         If lScope < m_lScopes Then
             If lToken = m_aScopes(lScope + 1).First Then
+                If lScope > 0 Then
+                    pvClearLocals m_aScopes(lScope)
+                End If
                 lScope = lScope + 1
                 pvLoadLocals m_aScopes(lScope)
             End If
         End If
         If lScope > 0 Then
             If lToken = m_aScopes(lScope).Last Then
-                ReDim m_aLocals(0 To UBound(m_aDeclared)) As String
+                pvClearLocals m_aScopes(lScope)
             End If
         End If
         lName = m_uTree.Tokens(lToken).NameId
@@ -1509,6 +1623,9 @@ Private Sub pvLoadKnownNames()
     Dim lIdx            As Long
     Dim uConstant       As UcsConstantType
 
+    If m_bHasKnown Then
+        Exit Sub
+    End If
     ReDim m_aKnown(0 To 2048) As String
     For Each vElem In Split(STR_KNOWN_NAMES, " ")
         pvAddKnownName CStr(vElem)
@@ -1524,6 +1641,7 @@ Private Sub pvLoadKnownNames()
         pvAddKnownName CStr(vElem)
         pvAddModuleNames CStr(vElem)
     Next
+    m_bHasKnown = True
 End Sub
 
 Private Sub pvAddKnownName(sName As String)

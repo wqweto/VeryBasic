@@ -109,16 +109,23 @@ Private Const STR_KEYWORDS              As String = "AddressOf And As Boolean By
                                                     "RaiseEvent ReDim Resume Select Set Single Static Step String Sub Then To True Type TypeOf " & _
                                                     "Until Variant Wend While With WithEvents Xor"
 Private Const LNG_BUCKETS               As Long = 65536
+Private Const LNG_MAX_WORD              As Long = 255
 
 Private m_aNames()                  As UcsNameType
 Private m_lCount                    As Long
 Private m_aBuckets()                As Long
+Private m_aKeys()                   As Integer
+Private m_lKeys                     As Long
+Private m_aWord(0 To LNG_MAX_WORD)  As Integer
 
+'--- Position is that of the small letters in m_aKeys, 0 for a name that has other characters than those of ASCII
 Private Type UcsNameType
     Text                As String
     Key                 As String
     Hash                As Long
     NextName            As Long
+    Position            As Long
+    Size                As Long
 End Type
 
 '=========================================================================
@@ -131,12 +138,55 @@ Public Function InternName(sText As String) As Long
     If m_lCount = 0 Then
         ReDim m_aNames(1 To 1024) As UcsNameType
         ReDim m_aBuckets(0 To LNG_BUCKETS - 1) As Long
+        ReDim m_aKeys(1 To 16384) As Integer
         For Each vElem In Split(STR_KEYWORDS, " ")
             pvAddName CStr(vElem)
         Next
         Debug.Assert m_lCount = ucsKwdMax - 1
     End If
     InternName = pvAddName(sText)
+End Function
+
+'--- the same for a part of a source, given as its characters and as a text. Most names are already there, and are found without
+'--- a string for them
+Public Function InternWord(aChars() As Integer, ByVal lStart As Long, ByVal lSize As Long, sText As String) As Long
+    Dim lIdx            As Long
+    Dim lChar           As Long
+    Dim lHash           As Long
+    Dim lName           As Long
+    Dim lKey            As Long
+
+    If m_lCount <> 0 And lSize <= LNG_MAX_WORD Then
+        For lIdx = 0 To lSize - 1
+            lChar = aChars(lStart + lIdx)
+            If lChar < 0 Or lChar > ucsChrDelete Then
+                Exit For
+            ElseIf lChar >= ucsChrUpperA And lChar <= ucsChrUpperZ Then
+                lChar = lChar + ucsChrLowerA - ucsChrUpperA
+            End If
+            m_aWord(lIdx) = lChar
+            lHash = (lHash * 31 + lChar) And &HFFFFFF
+        Next
+        If lIdx = lSize Then
+            lName = m_aBuckets(lHash And (LNG_BUCKETS - 1))
+        End If
+        Do While lName <> 0
+            If m_aNames(lName).Hash = lHash And m_aNames(lName).Size = lSize And m_aNames(lName).Position <> 0 Then
+                lKey = m_aNames(lName).Position
+                For lIdx = 0 To lSize - 1
+                    If m_aKeys(lKey + lIdx) <> m_aWord(lIdx) Then
+                        Exit For
+                    End If
+                Next
+                If lIdx = lSize Then
+                    InternWord = lName
+                    Exit Function
+                End If
+            End If
+            lName = m_aNames(lName).NextName
+        Loop
+    End If
+    InternWord = InternName(Mid$(sText, lStart, lSize))
 End Function
 
 '--- True if some text has the name
@@ -233,7 +283,29 @@ Private Function pvAddName(sText As String) As Long
         .Key = LCase$(sText)
         .Hash = lHash
         .NextName = m_aBuckets(lHash And (LNG_BUCKETS - 1))
+        .Size = Len(sText)
+        .Position = pvAddKey(baKey)
     End With
     m_aBuckets(lHash And (LNG_BUCKETS - 1)) = m_lCount
     pvAddName = m_lCount
+End Function
+
+Private Function pvAddKey(baKey() As Byte) As Long
+    Dim lIdx            As Long
+    Dim lChar           As Long
+
+    Do While m_lKeys + UBound(baKey) \ 2 + 1 > UBound(m_aKeys)
+        ReDim Preserve m_aKeys(1 To 2 * UBound(m_aKeys)) As Integer
+    Loop
+    For lIdx = 0 To UBound(baKey) Step 2
+        lChar = baKey(lIdx)
+        If baKey(lIdx + 1) <> 0 Or lChar > ucsChrDelete Then
+            Exit Function
+        ElseIf lChar >= ucsChrUpperA And lChar <= ucsChrUpperZ Then
+            lChar = lChar + ucsChrLowerA - ucsChrUpperA
+        End If
+        m_aKeys(m_lKeys + lIdx \ 2 + 1) = lChar
+    Next
+    pvAddKey = m_lKeys + 1
+    m_lKeys = m_lKeys + UBound(baKey) \ 2 + 1
 End Function

@@ -15,6 +15,7 @@ DefObj A-Z
 '=========================================================================
 
 Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW" (ByVal lpPathName As LongPtr, ByVal lpSecurityAttributes As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
 '=========================================================================
 ' Constants and member variables
@@ -370,23 +371,63 @@ Private Sub pvFindProjects(uProject As UcsProjectType)
     Dim vElem           As Variant
     Dim sText           As String
     Dim lMember         As Long
+    Dim sNames          As String
+    Dim sFound          As String
 
     If m_lMembers < 2 Then
         Exit Sub
     End If
+    sNames = "|"
+    For lMember = 1 To m_lMembers
+        If StrComp(m_aMembers(lMember).Name, uProject.Name, vbTextCompare) <> 0 Then
+            sNames = sNames & LCase$(m_aMembers(lMember).Name) & "|"
+        End If
+    Next
     For Each vElem In uProject.Sources
         If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
-            sText = LCase$(sText)
+            sFound = pvFindQualifiers(sText, sNames)
             For lMember = 1 To m_lMembers
-                If StrComp(m_aMembers(lMember).Name, uProject.Name, vbTextCompare) <> 0 Then
-                    If InStr(sText, " " & LCase$(m_aMembers(lMember).Name) & ".") <> 0 Then
-                        pvUseMember uProject, lMember
-                    End If
+                If InStr(sFound, "|" & LCase$(m_aMembers(lMember).Name) & "|") <> 0 Then
+                    pvUseMember uProject, lMember
                 End If
             Next
         End If
     Next
 End Sub
+
+'--- those of the names that have a space before them and a dot after them, all in small letters
+Private Function pvFindQualifiers(sText As String, sNames As String) As String
+    Dim aChars()        As Integer
+    Dim lIdx            As Long
+    Dim lStart          As Long
+    Dim sName           As String
+
+    pvFindQualifiers = "|"
+    If LenB(sText) = 0 Then
+        Exit Function
+    End If
+    ReDim aChars(1 To Len(sText)) As Integer
+    Call CopyMemory(VarPtr(aChars(1)), StrPtr(sText), LenB(sText))
+    lStart = 1
+    For lIdx = 1 To UBound(aChars)
+        Select Case aChars(lIdx)
+        Case ucsChrDot
+            If lStart > 1 And lStart < lIdx Then
+                If aChars(lStart - 1) = ucsChrSpace Then
+                    sName = LCase$(Mid$(sText, lStart, lIdx - lStart)) & "|"
+                    If InStr(sNames, "|" & sName) <> 0 And InStr(pvFindQualifiers, "|" & sName) = 0 Then
+                        pvFindQualifiers = pvFindQualifiers & sName
+                    End If
+                End If
+            End If
+            lStart = lIdx + 1
+        Case ucsChrUpperA To ucsChrUpperZ, ucsChrLowerA To ucsChrLowerZ, ucsChr0 To ucsChr9, ucsChrUnderscore, Is < 0, Is > ucsChrDelete
+            '--- a part of the name
+        Case Else
+            lStart = lIdx + 1
+        End Select
+    Next
+End Function
 
 '--- a program that creates objects by name can need every library of the group, the names are often made of constants. The
 '--- program imports them for all other projects, so that nobody sees their types without the name of the project
@@ -711,14 +752,15 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     uProject.Texts.Add CombinePath(uProject.File, sSource)
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
+    ScanSource sText, uTree, uDiags
     If LenB(sStart) <> 0 Then
         Set cLibraries = New Collection
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(sText), cLibraries, uProject.Notes)
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes)
         For Each vElem In cLibraries
             pvAddLibrary uProject, CStr(vElem(0)), CStr(vElem(1)), CStr(vElem(2))
         Next
     End If
-    pvFixWords uProject, sText, sHeader, IsClass:=LenB(sClass) <> 0
+    pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0
     If ReplaceThunks(sText, sHeader) Then
         m_bHasCallbacks = True
     End If
@@ -739,26 +781,20 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         lPos = InStr(sText, vbCrLf) + 1
     End If
     sText = Left$(sText, lPos) & sHeader & Mid$(sText, lPos + 1)
-    pvAddTypes sText
-    If LenB(sClass) <> 0 Then
-        ParseSource sText, uTree, uDiags
-        If uDiags.Count = 0 Then
-            sText = FormatSource(sText)
-        End If
-    Else
-        pvFindMain uProject, sText, sName
+    pvAddTypes sText, uTree, uDiags
+    If LenB(sClass) = 0 Then
+        pvFindMain uProject, uTree, sText, sName
+    ElseIf uDiags.Count = 0 Then
+        sText = FormatSource(sText)
     End If
     uProject.Imports = uProject.Imports & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
     pvImportSource = pvWriteFile(uProject, sName, sText)
 End Function
 
 '--- the names after the words of a declaration, in small letters
-Private Function pvGetMembers(sText As String) As String
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
+Private Function pvGetMembers(uTree As UcsSyntaxTree) As String
     Dim lIdx            As Long
 
-    ScanSource sText, uTree, uDiags
     pvGetMembers = " "
     For lIdx = 2 To uTree.TokenCount
         If uTree.Tokens(lIdx).Kind = ucsTokName And uTree.Tokens(IIf(lIdx < uTree.TokenCount, lIdx + 1, lIdx)).Kind <> ucsTokDot Then
@@ -792,9 +828,7 @@ Private Function pvRemoveHeader(sText As String, sStart As String) As String
 End Function
 
 '--- words that mean something else in VeryBasic. In a class the options move before it
-Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As String, ByVal IsClass As Boolean)
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
+Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText As String, sHeader As String, ByVal IsClass As Boolean)
     Dim lIdx            As Long
     Dim bFirst          As Boolean
     Dim bDeclares       As Boolean
@@ -804,7 +838,6 @@ Private Sub pvFixWords(uProject As UcsProjectType, sText As String, sHeader As S
     Dim lProject        As Long
     Dim lEnd            As Long
 
-    ScanSource sText, uTree, uDiags
     lGlobal = InternName("Global")
     lDataObject = InternName("DataObject")
     lProject = InternName(uProject.Name)
@@ -894,11 +927,11 @@ Private Function pvFindEndOfLine(uTree As UcsSyntaxTree, ByVal lToken As Long) A
     Loop
 End Function
 
-'--- adds the types that VB6 takes from DefInt and the others, or Variant. The parser finds one in each line at a time
-Private Sub pvAddTypes(sText As String)
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
+'--- adds the types that VB6 takes from DefInt and the others, or Variant. The parser finds one in each line at a time. The tree
+'--- and the errors are those of the new text
+Private Sub pvAddTypes(sText As String, uTree As UcsSyntaxTree, uDiags As UcsDiagnostics)
     Dim uEmpty          As UcsDiagnostics
+    Dim bHasTypes       As Boolean
     Dim aTypes()        As String
     Dim lToken          As Long
     Dim lIdx            As Long
@@ -906,7 +939,6 @@ Private Sub pvAddTypes(sText As String)
     Dim sName           As String
 
     sPrefix = Left$(GetErrorText(ucsErrMissingType), InStr(GetErrorText(ucsErrMissingType), "%1") - 1)
-    aTypes = pvGetDefaultTypes(sText)
     Do
         uDiags = uEmpty
         ParseSource sText, uTree, uDiags
@@ -915,6 +947,10 @@ Private Sub pvAddTypes(sText As String)
         lToken = 1
         For lIdx = 1 To uDiags.Count
             If uDiags.Items(lIdx).Number = ucsErrMissingType Then
+                If Not bHasTypes Then
+                    aTypes = pvGetDefaultTypes(sText)
+                    bHasTypes = True
+                End If
                 Do While pvIsTokenBefore(uTree.Tokens(lToken), uDiags.Items(lIdx))
                     lToken = lToken + 1
                 Loop
@@ -1005,13 +1041,10 @@ Private Function pvGetDefaultType(aTypes() As String, sName As String) As String
 End Function
 
 '--- Main is called from the start file, so it cannot be private
-Private Sub pvFindMain(uProject As UcsProjectType, sText As String, sName As String)
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
+Private Sub pvFindMain(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText As String, sName As String)
     Dim lNode           As Long
     Dim lToken          As Long
 
-    ParseSource sText, uTree, uDiags
     lNode = uTree.Nodes(uTree.Root).FirstChild
     Do While lNode <> 0
         If uTree.Nodes(lNode).Kind = ucsNodProcedure Then

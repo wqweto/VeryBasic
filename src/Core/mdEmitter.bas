@@ -33,6 +33,8 @@ Private Const LNG_NO_LINE               As Long = -1
 Public g_uProc                      As UcsProcedure
 Public g_bDebug                     As Boolean
 Public g_bTesting                   As Boolean
+Private m_aKeys()                   As Long
+Private m_lFirstKey                 As Long
 Private m_lStack                    As Long
 Private m_lPendingLine              As Long
 Private m_bLocksArrays              As Boolean
@@ -88,6 +90,8 @@ Public Sub StartCode(sName As String)
     ReDim g_uProc.Statements(1 To 32) As UcsStatement
     ReDim g_uProc.Constants(0 To 15) As Variant
     ReDim g_uProc.Locals(0 To 15) As UcsVariable
+    m_lFirstKey = 0
+    ReDim m_aKeys(0 To 255) As Long
     m_lStack = 0
     m_lPendingLine = LNG_NO_LINE
     m_lLabels = 0
@@ -117,7 +121,11 @@ Public Function EvaluateExpression(ByVal lExpr As Long, ByVal eType As UcsDataTy
     Dim lStack          As Long
     Dim uProcedure      As UcsProcedure
 
+    If m_lFirstKey + g_uProc.ConstantCount = 0 Then
+        ReDim m_aKeys(0 To 255) As Long
+    End If
     uSaved = g_uProc
+    m_lFirstKey = m_lFirstKey + uSaved.ConstantCount
     lStack = m_lStack
     g_uProc = uProcedure
     g_uProc.ResultSlot = -1
@@ -132,6 +140,7 @@ Public Function EvaluateExpression(ByVal lExpr As Long, ByVal eType As UcsDataTy
     Emit ucsOpcRet
     uProcedure = g_uProc
     g_uProc = uSaved
+    m_lFirstKey = m_lFirstKey - uSaved.ConstantCount
     m_lStack = lStack
     EvaluateExpression = EvaluateProcedure(uProcedure, vValue)
 End Function
@@ -630,20 +639,35 @@ Public Function ConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnu
     End Select
 End Function
 
+'--- m_aKeys has a number for each constant, so that few of them are compared
 Private Function pvAddConstant(vValue As Variant) As Long
     Dim lIdx            As Long
+    Dim lKey            As Long
 
     If IsNullText(vValue) Then
         '--- not the same as an empty text for an API function
         pvAddConstant = pvAddConstant(Null)
         Exit Function
     End If
+    lKey = VarType(vValue)
+    If lKey = vbString Then
+        lKey = LenB(vValue)
+        If lKey <> 0 Then
+            lKey = (lKey And &H7FFF&) * &H10000 Or (AscW(vValue) And &HFF&) * &H100 Or (AscW(Right$(vValue, 1)) And &HFF&)
+        End If
+    End If
     For lIdx = 0 To g_uProc.ConstantCount - 1
-        If IsSameConstant(g_uProc.Constants(lIdx), vValue) Then
-            pvAddConstant = lIdx
-            Exit Function
+        If m_aKeys(m_lFirstKey + lIdx) = lKey Then
+            If IsSameConstant(g_uProc.Constants(lIdx), vValue) Then
+                pvAddConstant = lIdx
+                Exit Function
+            End If
         End If
     Next
+    If m_lFirstKey + g_uProc.ConstantCount > UBound(m_aKeys) Then
+        ReDim Preserve m_aKeys(0 To 2 * UBound(m_aKeys) + 1) As Long
+    End If
+    m_aKeys(m_lFirstKey + g_uProc.ConstantCount) = lKey
     If g_uProc.ConstantCount > UBound(g_uProc.Constants) Then
         ReDim Preserve g_uProc.Constants(0 To 2 * g_uProc.ConstantCount - 1) As Variant
     End If

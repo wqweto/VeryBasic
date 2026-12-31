@@ -398,25 +398,37 @@ End Function
 
 Private Sub pvAddState(baState() As Byte)
     Dim cLines          As Collection
+
+    Set cLines = New Collection
+    cLines.Add STR_INDENT & "Private Const " & m_sBase & "_State() As Byte = Array( _"
+    pvAddDigits baState, 0, UBound(baState) + 1, cLines
+    m_cConstants.Add ConcatCollection(cLines, vbCrLf)
+End Sub
+
+'--- the elements of an array of bytes, up to its closing parenthesis
+Private Sub pvAddDigits(baData() As Byte, ByVal lOffset As Long, ByVal lSize As Long, cLines As Collection)
+    Static aDigits(0 To 255) As String
     Dim lIdx            As Long
     Dim lCount          As Long
     Dim sDigits         As String
     Dim lByte           As Long
 
-    Set cLines = New Collection
-    cLines.Add STR_INDENT & "Private Const " & m_sBase & "_State() As Byte = Array( _"
-    For lIdx = 0 To UBound(baState) Step LNG_BYTES_IN_LINE
+    If LenB(aDigits(0)) = 0 Then
+        For lIdx = 0 To 255
+            aDigits(lIdx) = Right$("0" & Hex$(lIdx), 2)
+        Next
+    End If
+    For lIdx = 0 To lSize - 1 Step LNG_BYTES_IN_LINE
         lCount = LNG_BYTES_IN_LINE
-        If lCount > UBound(baState) + 1 - lIdx Then
-            lCount = UBound(baState) + 1 - lIdx
+        If lCount > lSize - lIdx Then
+            lCount = lSize - lIdx
         End If
         sDigits = String$(2 * lCount, "0")
         For lByte = 0 To lCount - 1
-            Mid$(sDigits, 2 * lByte + 1, 2) = Right$("0" & Hex$(baState(lIdx + lByte)), 2)
+            Mid$(sDigits, 2 * lByte + 1, 2) = aDigits(baData(lOffset + lIdx + lByte))
         Next
-        cLines.Add STR_INDENT & STR_INDENT & "&H" & sDigits & IIf(lIdx + lCount <= UBound(baState), ", _", ")")
+        cLines.Add STR_INDENT & STR_INDENT & "&H" & sDigits & IIf(lIdx + lCount < lSize, ", _", ")")
     Next
-    m_cConstants.Add ConcatCollection(cLines, vbCrLf)
 End Sub
 
 '--- a member that only the object at run time has, called by its name. A parameter with a question mark can be left out
@@ -552,14 +564,13 @@ End Function
 
 '--- a name that is a word of the language needs brackets
 Public Function QuoteName(sName As String) As String
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
-
-    ScanSource sName, uTree, uDiags
     QuoteName = sName
-    If uTree.Tokens(1).Kind = ucsTokKeyword Then
+    Select Case InternName(sName)
+    Case ucsKwdObject, ucsKwdStep
+        '--- keywords only in some places
+    Case Is < ucsKwdMax
         QuoteName = "[" & sName & "]"
-    End If
+    End Select
 End Function
 
 Private Sub pvAddCode(ByVal lIndent As Long, sText As String)
@@ -1443,26 +1454,12 @@ End Function
 '--- a constant with the bytes, its name is returned
 Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVal lSize As Long) As String
     Dim cLines          As Collection
-    Dim lIdx            As Long
-    Dim lCount          As Long
-    Dim sDigits         As String
-    Dim lByte           As Long
 
     With m_aControls(m_aProperties(lProperty).Control)
         pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & Replace(Replace(m_aProperties(lProperty).Name, "(", "_"), ")", vbNullString)
     End With
     Set cLines = New Collection
     cLines.Add STR_INDENT & "Private Const " & pvAddBytes & "() As Byte = Array( _"
-    For lIdx = 0 To lSize - 1 Step LNG_BYTES_IN_LINE
-        lCount = LNG_BYTES_IN_LINE
-        If lCount > lSize - lIdx Then
-            lCount = lSize - lIdx
-        End If
-        sDigits = String$(2 * lCount, "0")
-        For lByte = 0 To lCount - 1
-            Mid$(sDigits, 2 * lByte + 1, 2) = Right$("0" & Hex$(m_baData(lOffset + lIdx + lByte)), 2)
-        Next
-        cLines.Add STR_INDENT & STR_INDENT & "&H" & sDigits & IIf(lIdx + lCount < lSize, ", _", ")")
-    Next
+    pvAddDigits m_baData, lOffset, lSize, cLines
     m_cConstants.Add ConcatCollection(cLines, vbCrLf)
 End Function

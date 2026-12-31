@@ -168,6 +168,26 @@ Public Function EvaluateNode(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum
     If eType = ucsTypNone Then
         eType = g_uTree.Nodes(lExpr).DataType
     End If
+    If (g_uTree.Nodes(lExpr).Flags And ucsFlgConstant) <> 0 Then
+        '--- a number or a text needs no program
+        vValue = g_uTree.Nodes(lExpr).Value
+        If g_uTree.Nodes(lExpr).DataType <> eType Then
+            If Not ConvertConstant(vValue, g_uTree.Nodes(lExpr).DataType, eType) Then
+                vValue = Empty
+            End If
+        End If
+        Select Case eType
+        Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypSng, ucsTypDbl, ucsTypCur
+            EvaluateNode = (VarType(vValue) = GetVariantKind(eType))
+        Case ucsTypStr
+            If VarType(vValue) = vbString Then
+                EvaluateNode = (LenB(vValue) <> 0)
+            End If
+        End Select
+        If EvaluateNode Then
+            Exit Function
+        End If
+    End If
     eError = EvaluateExpression(lExpr, eType, vValue)
     If eError = ucsErrNone Then
         EvaluateNode = True
