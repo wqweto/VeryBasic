@@ -730,6 +730,9 @@ End Sub
 Private Function pvIsBlockEnd() As Boolean
     If pvIsToken(ucsTokEndOfFile) Or m_bNextPending Then
         pvIsBlockEnd = True
+    ElseIf pvIsPropertyName() Then
+        '--- a variable with this name
+        m_uTree.Tokens(m_lToken).Kind = ucsTokName
     ElseIf pvIsToken(ucsTokKeyword) Then
         Select Case m_uTree.Tokens(m_lToken).NameId
         Case ucsKwdElse, ucsKwdElseIf, ucsKwdNext, ucsKwdLoop, ucsKwdWend, ucsKwdCase, ucsKwdSub, ucsKwdFunction, ucsKwdPublic, ucsKwdPrivate
@@ -738,6 +741,17 @@ Private Function pvIsBlockEnd() As Boolean
             pvIsBlockEnd = True
         Case ucsKwdEnd
             pvIsBlockEnd = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokKeyword)
+        End Select
+    End If
+End Function
+
+Private Function pvIsPropertyName() As Boolean
+    If pvIsKeyword(ucsKwdProperty) Then
+        Select Case m_uTree.Tokens(m_lToken + 1).NameId
+        Case ucsKwdLet, ucsKwdSet
+            pvIsPropertyName = (m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokKeyword)
+        Case Else
+            pvIsPropertyName = (LCase$(GetNameText(m_uTree.Tokens(m_lToken + 1).NameId)) <> "get")
         End Select
     End If
 End Function
@@ -871,6 +885,10 @@ Private Function pvParseWordStatement(ByVal lBlock As Long) As Boolean
         Exit Function
     ElseIf pvIsWord("return") And m_uTree.Tokens(m_lToken + 1).Kind <> ucsTokEqual Then
         pvParseReturn lBlock
+        pvParseWordStatement = True
+        Exit Function
+    ElseIf pvIsGoSub() Then
+        pvAddChild lBlock, pvParseTarget(ucsNodGoSub)
         pvParseWordStatement = True
         Exit Function
     ElseIf pvParseFileStatement(lBlock) Then
@@ -1544,9 +1562,13 @@ Private Sub pvParseOnError(ByVal lBlock As Long)
     lNode = pvAddNode(ucsNodOnError, m_lToken)
     m_lToken = m_lToken + 1
     '--- On Local Error is the same
-    pvAcceptWord "local"
+    If pvIsWord("local") Then
+        If LCase$(GetNameText(m_uTree.Tokens(m_lToken + 1).NameId)) = "error" Then
+            m_lToken = m_lToken + 1
+        End If
+    End If
     If Not pvAcceptWord("error") Then
-        pvFail ucsErrExpected, Param:="Error"
+        pvParseOnJump lBlock
         Exit Sub
     End If
     If pvAcceptKeyword(ucsKwdResume) Then
@@ -1558,6 +1580,46 @@ Private Sub pvParseOnError(ByVal lBlock As Long)
     End If
     pvAddChild lBlock, lNode
 End Sub
+
+'--- On lIdx GoTo and On lIdx GoSub with a list of labels
+Private Sub pvParseOnJump(ByVal lBlock As Long)
+    Dim lNode           As Long
+    Dim eKind           As UcsNodeEnum
+
+    lNode = pvAddNode(ucsNodOnJump, m_lToken - 1)
+    pvAddChild lNode, pvParseExpression(1)
+    If pvIsKeyword(ucsKwdGoTo) Then
+        eKind = ucsNodGoTo
+    ElseIf pvIsWord("gosub") Then
+        eKind = ucsNodGoSub
+    Else
+        pvFail ucsErrExpected, Param:="Error, GoTo or GoSub"
+        Exit Sub
+    End If
+    Do
+        '--- first the word, then the commas
+        pvAddChild lNode, pvParseTarget(eKind)
+    Loop While pvIsToken(ucsTokComma)
+    pvAddChild lBlock, lNode
+End Sub
+
+'--- GoSub is a name of the program unless a label follows
+Private Function pvIsGoSub() As Boolean
+    If pvIsWord("gosub") Then
+        Select Case m_uTree.Tokens(m_lToken + 1).Kind
+        Case ucsTokName
+            pvIsGoSub = True
+        Case ucsTokLiteral
+            pvIsGoSub = (m_uTree.Tokens(m_lToken + 1).DataType = ucsTypInt Or m_uTree.Tokens(m_lToken + 1).DataType = ucsTypLong)
+        End Select
+    End If
+End Function
+
+Private Function pvParseTarget(ByVal eKind As UcsNodeEnum) As Long
+    pvParseTarget = pvAddNode(eKind, m_lToken)
+    m_lToken = m_lToken + 1
+    m_uTree.Nodes(pvParseTarget).NameId = pvParseLabelName()
+End Function
 
 Private Function pvParseLabelOrZero() As Long
     If pvIsLineNumber() Then
@@ -1708,7 +1770,7 @@ Private Sub pvParseFor(ByVal lBlock As Long)
     m_lToken = m_lToken + 1
     If pvIsToken(ucsTokName) Or pvIsToken(ucsTokDot) Then
         '--- children are the variable, the block, start, end and optionally the step
-        pvAddChild lNode, pvParsePath(ucsPthName)
+        pvAddChild lNode, pvParsePath(ucsPthValue)
         lBody = pvAddNode(ucsNodBlock, m_lToken)
         pvAddChild lNode, lBody
         If pvExpectToken(ucsTokEqual, "=") Then
@@ -1750,10 +1812,11 @@ Private Sub pvParseFor(ByVal lBlock As Long)
         Do While pvIsToken(ucsTokDot) Or m_uTree.Tokens(m_lToken + 1).Kind = ucsTokDot
             m_lToken = m_lToken + 1
         Loop
-        If m_uTree.Tokens(m_lToken).NameId <> m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId Then
-            pvFail ucsErrNextVariable, Param:=GetNameText(m_uTree.Nodes(m_uTree.Nodes(lNode).FirstChild).NameId)
+        If m_uTree.Tokens(m_lToken).NameId <> pvGetPathName(m_uTree.Nodes(lNode).FirstChild) Then
+            pvFail ucsErrNextVariable, Param:=GetNameText(pvGetPathName(m_uTree.Nodes(lNode).FirstChild))
         End If
         m_lToken = m_lToken + 1
+        pvSkipIndexes
         '--- Next with a list of variables ends the outer loops too
         If pvAcceptToken(ucsTokComma) Then
             m_bNextPending = pvIsToken(ucsTokName)
@@ -1762,6 +1825,31 @@ Private Sub pvParseFor(ByVal lBlock As Long)
             End If
         End If
     End If
+End Sub
+
+'--- the name of the array for an element
+Private Function pvGetPathName(ByVal lNode As Long) As Long
+    Do While m_uTree.Nodes(lNode).Kind = ucsNodCall
+        lNode = m_uTree.Nodes(lNode).FirstChild
+    Loop
+    pvGetPathName = m_uTree.Nodes(lNode).NameId
+End Function
+
+'--- those of an element after Next
+Private Sub pvSkipIndexes()
+    Dim lDepth          As Long
+
+    Do While pvIsToken(ucsTokOpenParen) Or lDepth > 0
+        If pvIsStatementEnd() Then
+            pvFail ucsErrExpected, Param:=")"
+            Exit Do
+        ElseIf pvIsToken(ucsTokOpenParen) Then
+            lDepth = lDepth + 1
+        ElseIf pvIsToken(ucsTokCloseParen) Then
+            lDepth = lDepth - 1
+        End If
+        m_lToken = m_lToken + 1
+    Loop
 End Sub
 
 Private Sub pvParseDo(ByVal lBlock As Long)
@@ -2177,8 +2265,17 @@ Private Function pvExpectKeyword(ByVal eKeyword As UcsKeywordEnum, sText As Stri
     End If
 End Function
 
+'--- a property can end with End Sub or End Function too, as in VB6
 Private Sub pvExpectEnd(ByVal eKeyword As UcsKeywordEnum, ByVal lStart As Long)
-    If pvIsKeyword(ucsKwdEnd) And m_uTree.Tokens(m_lToken + 1).NameId = eKeyword Then
+    Dim eFound          As UcsKeywordEnum
+
+    If pvIsKeyword(ucsKwdEnd) Then
+        eFound = m_uTree.Tokens(m_lToken + 1).NameId
+        If eKeyword = ucsKwdProperty And (eFound = ucsKwdSub Or eFound = ucsKwdFunction) Then
+            eFound = eKeyword
+        End If
+    End If
+    If eFound = eKeyword Then
         m_lToken = m_lToken + 2
     Else
         pvFailNotClosed "End " & GetNameText(eKeyword), lStart

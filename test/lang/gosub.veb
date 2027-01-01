@@ -1,0 +1,103 @@
+Option Explicit
+
+Private Function CountDown(ByVal lCount As Long) As Long
+    GoSub Down
+    Return lCount * 100
+Down:
+    If lCount > 0 Then
+        lCount = lCount - 1
+        GoSub Down
+        CountDown = CountDown + 1
+        Console.WriteLine "back " & CountDown
+    End If
+    Return
+End Function
+
+Private Sub ShowPlace(ByVal vPlace As Variant)
+    On Error GoTo EH
+    On vPlace GoTo First, 20, Third
+    Console.WriteLine vPlace & ": none"
+    Exit Sub
+First:
+    Console.WriteLine vPlace & ": first"
+    Exit Sub
+20  Console.WriteLine vPlace & ": second"
+    Exit Sub
+Third:
+    Console.WriteLine vPlace & ": third"
+    Exit Sub
+EH:
+    Console.WriteLine vPlace & ": error " & Err.Number & ", " & Err.Description
+End Sub
+
+Private Sub CallPlaces()
+    Dim lIdx As Long
+    Dim lSum As Long
+
+    For lIdx = 0 To 3
+        On lIdx GoSub 100, 200
+        If lIdx = 2 Then GoSub 100 Else GoSub 200: lSum = lSum + 1000
+        Console.WriteLine lIdx & ": " & lSum
+    Next
+    Exit Sub
+100 lSum = lSum + 1
+    Return
+200 lSum = lSum + 10: Return
+End Sub
+
+Private Sub ReturnAlone()
+    Dim lStep As Long
+
+    On Error GoTo EH
+    Return
+    Console.WriteLine "after"
+    lStep = 1
+    GoSub Failing
+    Console.WriteLine "end"
+    Exit Sub
+Failing:
+    Err.Raise 5
+    Return
+EH:
+    Console.WriteLine "error " & Err.Number & " at " & lStep
+    Resume Next
+End Sub
+
+Private Sub LeaveInside()
+    Dim cItems As New Collection
+
+    GoSub Inner
+Inner:
+    cItems.Add "x"
+    Console.WriteLine "items " & cItems.Count
+    If cItems.Count = 1 Then Return
+End Sub
+
+Private Sub UseNames()
+    Dim GoSub As Long
+    Dim Local As Long
+
+    GoSub = 2
+    Local = 1
+    On Local GoTo Done
+    Console.WriteLine "not here"
+Done:
+    Console.WriteLine "names " & GoSub
+End Sub
+
+Sub Main()
+    Console.WriteLine CountDown(3)
+    ShowPlace 0
+    ShowPlace 1
+    ShowPlace 1.5
+    ShowPlace "3"
+    ShowPlace 4
+    ShowPlace 255
+    ShowPlace 256
+    ShowPlace -1
+    ShowPlace "x"
+    CallPlaces
+    ReturnAlone
+    LeaveInside
+    UseNames
+End Sub

@@ -174,13 +174,13 @@
      DateSerial | procedure
      DateValue | procedure
      False | keyword
+     GetAllSettings | procedure
      Optional | keyword
      TimeSerial | procedure
      TimeValue | procedure
      Val | procedure
      vbAlias | constant
-     vbApplicationModal | constant
-   31 rows
+   32 rows
 > type o
 > show names
      vbSModeStandalone | constant

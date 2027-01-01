@@ -108,8 +108,10 @@ ArrayLastVar    Long    Ref,Long
 ArrayTrimVar    Long    Ref,Long
 CDec            Var     Var
 CallByName      Var     Obj,Str,Long,Arr
+CheckJumpVar    Long    Long
 Choose          Var     Dbl,Arr
 CVErr           Var     Long
+FailVar         Var     Long
 IIf             Var     Bool,Var,Var
 IsArray         Bool    Var
 IsDate          Bool    Var
@@ -123,6 +125,8 @@ KeepNullVar     Var     Var,Ref,Ref
 LBound          Long    Ref,Long=1
 LBoundVar       Long    Ref,Long=1
 ObjPtr          Long    Obj
+PopReturnVar    Long    Ref
+PushReturnVar   -       Ref,Long
 SkipNullVar     Var     Var
 StrPtr          Long    Ref
 Switch          Var     Arr
@@ -190,6 +194,7 @@ DeleteSetting   -       Str,Str="",Str=""
 DoEvents        Int     -
 Environ         Str     Var
 GetObject       Obj     Var=missing,Var=missing
+GetAllSettings  Var     Str,Str
 GetSetting      Str     Str,Str,Str,Str=""
 InputBox        Str     Str,Str="",Str="",Var=missing,Var=missing
 LoadPicture     Obj     Var=missing,Var=missing,Var=missing,Var=missing,Var=missing
@@ -433,6 +438,7 @@ names Shell PathName WindowStyle
 names GetSetting AppName Section Key Default
 names SaveSetting AppName Section Key Setting
 names DeleteSetting AppName Section Key
+names GetAllSettings AppName Section
 names CreateObject Class ServerName
 names GetObject PathName Class
 names Dir PathName Attributes

@@ -140,6 +140,7 @@ Private Declare Function RegCreateKeyEx Lib "advapi32" Alias "RegCreateKeyExW" (
 Private Declare Function RegDeleteKey Lib "advapi32" Alias "RegDeleteKeyW" (ByVal hKey As LongPtr, ByVal lpSubKey As LongPtr) As Long
 Private Declare Function RegDeleteValue Lib "advapi32" Alias "RegDeleteValueW" (ByVal hKey As LongPtr, ByVal lpValueName As LongPtr) As Long
 Private Declare Function RegEnumKey Lib "advapi32" Alias "RegEnumKeyW" (ByVal hKey As LongPtr, ByVal dwIndex As Long, ByVal lpName As LongPtr, ByVal cchName As Long) As Long
+Private Declare Function RegEnumValue Lib "advapi32" Alias "RegEnumValueW" (ByVal hKey As LongPtr, ByVal dwIndex As Long, ByVal lpValueName As LongPtr, lpcchValueName As Long, ByVal lpReserved As LongPtr, ByVal lpType As LongPtr, ByVal lpData As LongPtr, ByVal lpcbData As LongPtr) As Long
 Private Declare Function RegOpenKeyEx Lib "advapi32" Alias "RegOpenKeyExW" (ByVal hKey As LongPtr, ByVal lpSubKey As LongPtr, ByVal ulOptions As Long, ByVal samDesired As Long, phkResult As LongPtr) As Long
 Private Declare Function RegQueryValueEx Lib "advapi32" Alias "RegQueryValueExW" (ByVal hKey As LongPtr, ByVal lpValueName As LongPtr, ByVal lpReserved As LongPtr, lpType As Long, ByVal lpData As LongPtr, lpcbData As Long) As Long
 Private Declare Function RegSetValueEx Lib "advapi32" Alias "RegSetValueExW" (ByVal hKey As LongPtr, ByVal lpValueName As LongPtr, ByVal Reserved As Long, ByVal dwType As Long, ByVal lpData As LongPtr, ByVal cbData As Long) As Long
@@ -245,6 +246,7 @@ End Type
 
 '--- files and settings
 Private Const LNG_MAX_PATH              As Long = 260
+Private Const LNG_MAX_VALUE_NAME        As Long = 16384
 Private Const INVALID_HANDLE            As Long = -1
 Private Const STR_SETTINGS              As String = "Software\VB and VBA Program Settings\"
 '--- input box
@@ -569,6 +571,43 @@ Public Function OwnGetSetting(sApp As String, sSection As String, sKey As String
         OwnGetSetting = pvCutText(OwnGetSetting)
     End If
     Call RegCloseKey(hKey)
+End Function
+
+'--- the names and the values in two columns, Empty if there are none
+Public Function OwnGetAllSettings(sApp As String, sSection As String) As Variant
+    Dim hKey            As LongPtr
+    Dim sName           As String
+    Dim lSize           As Long
+    Dim cNames          As Collection
+    Dim aItems()        As String
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+
+    pvCheckArgument LenB(sApp) <> 0 And LenB(sSection) <> 0
+    If RegOpenKeyEx(HKEY_CURRENT_USER, StrPtr(pvGetSettingsKey(sApp, sSection)), 0, KEY_READ, hKey) <> 0 Then
+        Exit Function
+    End If
+    Set cNames = New Collection
+    Do
+        lSize = LNG_MAX_VALUE_NAME
+        sName = String$(lSize, 0)
+        If RegEnumValue(hKey, cNames.Count, StrPtr(sName), lSize, 0, 0, 0, 0) <> 0 Then
+            Exit Do
+        End If
+        cNames.Add Left$(sName, lSize)
+    Loop
+    Call RegCloseKey(hKey)
+    If cNames.Count > 0 Then
+        ReDim aItems(0 To cNames.Count - 1, 0 To 1) As String
+        For Each vElem In cNames
+            aItems(lIdx, 0) = vElem
+            If LenB(vElem) <> 0 Then
+                aItems(lIdx, 1) = OwnGetSetting(sApp, sSection, CStr(vElem), vbNullString)
+            End If
+            lIdx = lIdx + 1
+        Next
+        OwnGetAllSettings = aItems
+    End If
 End Function
 
 Public Sub OwnSaveSetting(sApp As String, sSection As String, sKey As String, sValue As String)

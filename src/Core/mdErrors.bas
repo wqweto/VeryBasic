@@ -151,6 +151,7 @@ Public Enum UcsErrorEnum
     ucsWrnReadOnly = 2008
     ucsWrnNoDefault = 2009
     ucsWrnSameResource = 2010
+    ucsWrnFails = 2011
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -331,6 +332,8 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' cannot be assigned, this will be error 438 when the program runs"
     Case ucsWrnSameResource
         GetErrorText = "Other resources come before some of this file, which have the same type and number: %1"
+    Case ucsWrnFails
+        GetErrorText = "VB6 accepts this, but it is an error when the program runs: %1"
     Case ucsWrnNoDefault
         GetErrorText = "An object of class '%1' has no value, this will be an error when the program runs. Objects are assigned with Set"
     Case ucsWrnResource

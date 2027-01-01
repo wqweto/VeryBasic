@@ -28,6 +28,12 @@ Public Enum AlignConstants
     vbAlignRight = 4
 End Enum
 
+Public Enum RecordsetTypeConstants
+    vbRSTypeTable = 0
+    vbRSTypeDynaset = 1
+    vbRSTypeSnapShot = 2
+End Enum
+
 Public Enum AlignmentConstants
     vbLeftJustify = 0
     vbRightJustify = 1
@@ -776,9 +782,14 @@ Private Const WS_POPUP                      As Long = &H80000000
 Private Const WS_EX_TOPMOST                 As Long = &H8
 '--- extended window styles
 Private Const WS_EX_DLGMODALFRAME           As Long = &H1
+Private Const WS_EX_MDICHILD                As Long = &H40
 Private Const WS_EX_TOOLWINDOW              As Long = &H80
 Private Const WS_EX_CLIENTEDGE              As Long = &H200
 Private Const WS_EX_APPWINDOW               As Long = &H40000
+'--- style of the window for MDI children, the first number of a child and the place that Windows gives to it
+Private Const MDIS_ALLCHILDSTYLES           As Long = &H1
+Private Const LNG_FIRST_CHILD               As Long = &HC000&
+Private Const CW_USEDEFAULT                 As Long = &H80000000
 '--- window class styles
 Private Const CS_DBLCLKS                    As Long = &H8
 Private Const CS_OWNDC                      As Long = &H20
@@ -787,6 +798,7 @@ Private Const ERROR_CLASS_ALREADY_EXISTS    As Long = 1410
 '--- data of a window
 Private Const GWL_EXSTYLE                   As Long = -20
 Private Const GWL_STYLE                     As Long = -16
+Private Const GWL_ID                        As Long = -12
 Private Const GWL_HWNDPARENT                As Long = -8
 Private Const GWL_WNDPROC                   As Long = -4
 '--- flags of PrintWindow
@@ -828,6 +840,7 @@ Private Const WM_CLOSE                      As Long = &H10
 Private Const WM_QUIT                       As Long = &H12
 Private Const WM_ERASEBKGND                 As Long = &H14
 Private Const WM_SETCURSOR                  As Long = &H20
+Private Const WM_MOUSEACTIVATE              As Long = &H21
 Private Const WM_SETFONT                    As Long = &H30
 Private Const WM_DRAWITEM                   As Long = &H2B
 Private Const WM_NOTIFY                     As Long = &H4E
@@ -862,6 +875,15 @@ Private Const WM_MBUTTONDOWN                As Long = &H207
 Private Const WM_MBUTTONUP                  As Long = &H208
 Private Const WM_MBUTTONDBLCLK              As Long = &H209
 Private Const WM_CAPTURECHANGED             As Long = &H215
+Private Const WM_MDIDESTROY                 As Long = &H221
+Private Const WM_MDIACTIVATE                As Long = &H222
+Private Const WM_MDINEXT                    As Long = &H224
+Private Const WM_MDITILE                    As Long = &H226
+Private Const WM_MDICASCADE                 As Long = &H227
+Private Const WM_MDIICONARRANGE             As Long = &H228
+Private Const WM_MDIGETACTIVE               As Long = &H229
+Private Const WM_MDISETMENU                 As Long = &H230
+Private Const WM_CHILD_ACTIVATED            As Long = &H8001&
 Private Const WM_DROPFILES                  As Long = &H233
 '--- parts of a window
 Private Const HTTRANSPARENT                 As Long = -1
@@ -1112,6 +1134,8 @@ Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As
 Private Declare Function CreateMemoryStream Lib "ole32" Alias "CreateStreamOnHGlobal" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As IUnknown) As Long
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DefFrameProc Lib "user32" Alias "DefFrameProcW" (ByVal hWnd As LongPtr, ByVal hWndMDIClient As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function DefMDIChildProc Lib "user32" Alias "DefMDIChildProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function DeleteMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal nPosition As Long, ByVal wFlags As Long) As Long
@@ -1202,6 +1226,7 @@ Private Declare Function OpenClipboard Lib "user32" (ByVal hWndNewOwner As LongP
 Private Declare Function Pie Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long, ByVal X4 As Long, ByVal Y4 As Long) As Long
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
 Private Declare Function ReleaseCapture Lib "user32" () As Long
+Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
 Private Declare Function PrintWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal hdcBlt As LongPtr, ByVal nFlags As Long) As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
 Private Declare Function RemoveProp Lib "user32" Alias "RemovePropW" (ByVal hWnd As LongPtr, ByVal lpString As String) As LongPtr
@@ -1240,6 +1265,7 @@ Private Declare Function ShowWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal n
 Private Declare Function StretchBlt Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal dwRop As Long) As Long
 Private Declare Function TabbedTextOut Lib "user32" Alias "TabbedTextOutW" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal lpString As String, ByVal nCount As Long, ByVal nTabPositions As Long, lpnTabStopPositions As Long, ByVal nTabOrigin As Long) As Long
 Private Declare Function TrackPopupMenu Lib "user32" (ByVal hMenu As LongPtr, ByVal wFlags As Long, ByVal X As Long, ByVal Y As Long, ByVal nReserved As Long, ByVal hWnd As LongPtr, ByVal lpRect As LongPtr) As Long
+Private Declare Function TranslateMDISysAccel Lib "user32" (ByVal hWndClient As LongPtr, lpMsg As MSG) As Long
 Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function TransparentBlt Lib "gdi32" Alias "GdiTransparentBlt" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal crTransparent As Long) As Long
 Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As String, ByVal hInstance As LongPtr) As Long
@@ -1357,6 +1383,11 @@ Private Type DRAWITEMSTRUCT
     itemData            As LongPtr
 End Type
 
+Private Type CLIENTCREATESTRUCT
+    hWindowMenu         As LongPtr
+    idFirstChild        As Long
+End Type
+
 '--- the name and the short name are together
 Private Type WIN32_FIND_DATA
     Attributes          As Long
@@ -1424,7 +1455,9 @@ Private Const ERR_NO_DEVICE         As Long = 68
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
 Private Const ERR_NO_INDEX          As Long = 340
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
+Private Const ERR_NO_UNLOAD         As Long = 361
 Private Const ERR_DESIGN_TIME       As Long = 362
+Private Const ERR_NO_MDI_FORM       As Long = 366
 Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_INVALID_INDEX     As Long = 381
@@ -1432,7 +1465,10 @@ Private Const ERR_READ_ONLY         As Long = 383
 Private Const ERR_NOT_MOVABLE       As Long = 384
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
+Private Const ERR_MODAL_MDI_FORM    As Long = 403
+Private Const ERR_MODAL_MDI_CHILD   As Long = 404
 Private Const ERR_INVALID_OBJECT    As Long = 425
+Private Const ERR_ONE_MDI_FORM      As Long = 426
 Private Const ERR_CANNOT_CREATE     As Long = 429
 Private Const ERR_NO_FORMAT         As Long = 461
 Private Const ERR_INVALID_PICTURE   As Long = 481
@@ -1464,6 +1500,12 @@ Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
 Private m_bRunning                  As Boolean
 Private m_lModals                   As Long
+Private m_hMdiClient                As LongPtr
+Private m_lpClientProc              As LongPtr
+Private m_oActiveChild              As Form
+'--- data
+Private m_cLinks                    As Collection
+Private m_oEngine                   As Object
 '--- dragging
 Private m_oDragged                  As ControlBase
 Private m_oDragOver                 As ControlBase
@@ -1552,6 +1594,9 @@ Public Sub Unload(ByVal oObject As Object)
     If TypeOf oObject Is Form Then
         Set oForm = oObject
         oForm.frUnload vbFormCode
+    ElseIf TypeOf oObject Is ControlArray Then
+        On Error GoTo 0
+        Err.Raise ERR_NO_UNLOAD, , "Can't load or unload this object"
     Else
         UnloadElement oObject
     End If
@@ -1748,12 +1793,58 @@ Private Sub pvHandleMessage(uMsg As MSG)
     If uMsg.Message >= WM_KEYDOWN And uMsg.Message <= WM_KEYLAST Then
         If pvTranslateHost(uMsg) Then
             Exit Sub
+        ElseIf m_hMdiClient <> 0 Then
+            If TranslateMDISysAccel(m_hMdiClient, uMsg) <> 0 Then
+                Exit Sub
+            End If
         End If
     End If
     Call TranslateMessage(uMsg)
     Call DispatchMessage(uMsg)
     pvTrackHost
+    If Not m_cLinks Is Nothing And uMsg.Message <> WM_MOUSEMOVE Then
+        pvSyncLinks
+    End If
 End Sub
+
+'--- the program can have moved to another record
+Private Sub pvSyncLinks()
+    Dim oLink           As cDataLink
+    Dim cLinks          As Collection
+
+    Set cLinks = New Collection
+    For Each oLink In m_cLinks
+        cLinks.Add oLink
+    Next
+    For Each oLink In cLinks
+        oLink.frSync
+    Next
+End Sub
+
+'--- Jet 4 or the engine of a newer Access
+Private Function pvGetEngine() As Object
+    Dim vElem           As Variant
+
+    If m_oEngine Is Nothing Then
+        For Each vElem In Array("DAO.DBEngine.36", "DAO.DBEngine.120", "DAO.DBEngine.35")
+            Set m_oEngine = pvTryObject(CStr(vElem))
+            If Not m_oEngine Is Nothing Then
+                Exit For
+            End If
+        Next
+    End If
+    If m_oEngine Is Nothing Then
+        On Error GoTo 0
+        Err.Raise ERR_CANNOT_CREATE, , "The data control needs DAO, which is not registered on this computer"
+    End If
+    Set pvGetEngine = m_oEngine
+End Function
+
+Private Function pvTryObject(sClass As String) As Object
+    On Error GoTo QH
+    Set pvTryObject = CreateObject(sClass)
+QH:
+End Function
 
 '--- a key for a control of another library. It can use the key itself, the form gets the others as from its own controls
 Private Function pvTranslateHost(uMsg As MSG) As Boolean
@@ -1848,6 +1939,37 @@ Private Function pvGetForms() As Collection
         Set m_cForms = New Collection
     End If
     Set pvGetForms = m_cForms
+End Function
+
+'--- the MDI form that is loaded, Nothing if there is none
+Private Function pvFindFrame() As Form
+    Dim oControl        As ControlBase
+
+    If m_hMdiClient <> 0 Then
+        Set oControl = pvFindControl(GetAncestor(m_hMdiClient, GA_PARENT))
+        If Not oControl Is Nothing Then
+            Set pvFindFrame = oControl.frGetOwner()
+        End If
+    End If
+End Function
+
+'--- the window around the MDI children. The form draws its background and gets its mouse messages
+Private Function pvClientProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+    Dim hFrame          As LongPtr
+    Dim oControl        As ControlBase
+
+    hFrame = GetAncestor(hWnd, GA_PARENT)
+    Set oControl = pvFindControl(hFrame)
+    If Not oControl Is Nothing Then
+        If wMsg = WM_ERASEBKGND Then
+            oControl.frDrawClient hWnd, wParam
+            pvClientProc = 1
+            Exit Function
+        ElseIf wMsg >= WM_MOUSEMOVE And wMsg <= WM_MBUTTONDBLCLK Then
+            Call SendMessage(hFrame, wMsg, wParam, lParam)
+        End If
+    End If
+    pvClientProc = CallWindowProc(m_lpClientProc, hWnd, wMsg, wParam, lParam)
 End Function
 
 Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -2550,6 +2672,8 @@ Public Class ControlBase
     Private m_bReady                    As Boolean
     Private m_bStarted                  As Boolean
     Private m_bNeedsLoad                As Boolean
+    Private m_hClient                   As LongPtr
+    Private m_bIsMdiChild               As Boolean
     '--- owner
     Private m_lpOwner                   As LongPtr
     Private m_oContainer                As ControlBase
@@ -2594,6 +2718,9 @@ Public Class ControlBase
     Private m_dblHeight                 As Double
     Private m_eAlign                    As AlignConstants
     Private m_bAligning                 As Boolean
+    '--- data
+    Private m_oLink                     As cDataLink
+    Private m_bDataChanged              As Boolean
     '--- state
     Private m_bVisible                  As Boolean
     Private m_bEnabled                  As Boolean
@@ -3042,6 +3169,110 @@ Public Class ControlBase
     End Property
 
     '--- only kept, there are no help files
+    '--- a Recordset, or an object that has one. The control shows the field of the current record
+    Public Property Get DataSource() As Object
+        If Not m_oLink Is Nothing Then
+            Set DataSource = m_oLink.frSource
+        End If
+    End Property
+
+    Public Property Set DataSource(ByVal oValue As Object)
+        Use
+        Set pvGetLink().frSource = oValue
+    End Property
+
+    Public Property Let DataSource(ByVal oValue As Object)
+        Set DataSource = oValue
+    End Property
+
+    Public Property Get DataMember() As String
+        If Not m_oLink Is Nothing Then
+            DataMember = m_oLink.frMember
+        End If
+    End Property
+
+    Public Property Let DataMember(ByVal sValue As String)
+        pvGetLink().frMember = sValue
+    End Property
+
+    Public Property Get DataField() As String
+        If Not m_oLink Is Nothing Then
+            DataField = m_oLink.frField
+        End If
+    End Property
+
+    Public Property Let DataField(ByVal sValue As String)
+        pvGetLink().frField = sValue
+    End Property
+
+    '--- an object with the property Format, or this text itself
+    Public Property Get DataFormat() As Object
+        If Not m_oLink Is Nothing Then
+            Set DataFormat = m_oLink.frFormat
+        End If
+    End Property
+
+    Public Property Set DataFormat(ByVal oValue As Object)
+        Set pvGetLink().frFormat = oValue
+    End Property
+
+    Public Property Let DataFormat(ByVal vValue As Variant)
+        Dim oFormat         As FieldFormat
+
+        If IsObject(vValue) Then
+            Set DataFormat = vValue
+        Else
+            Set oFormat = New FieldFormat
+            oFormat.Format = vValue
+            Set DataFormat = oFormat
+        End If
+    End Property
+
+    '--- True when the content is not that of the record any more
+    Public Property Get DataChanged() As Boolean
+        DataChanged = m_bDataChanged
+    End Property
+
+    Public Property Let DataChanged(ByVal bValue As Boolean)
+        m_bDataChanged = bValue
+    End Property
+
+    Private Function pvGetLink() As cDataLink
+        If m_oLink Is Nothing Then
+            Set m_oLink = New cDataLink
+            m_oLink.frInit Me
+            If m_cLinks Is Nothing Then
+                Set m_cLinks = New Collection
+            End If
+            m_cLinks.Add m_oLink
+        End If
+        Set pvGetLink = m_oLink
+    End Function
+
+    Private Sub pvRemoveLink()
+        Dim oLink           As cDataLink
+        Dim lIdx            As Long
+
+        If m_oLink Is Nothing Then
+            Exit Sub
+        End If
+        m_oLink.frEnd
+        '--- at the end of the program the list can be gone before the form
+        If Not m_cLinks Is Nothing Then
+            For Each oLink In m_cLinks
+                lIdx = lIdx + 1
+                If oLink Is m_oLink Then
+                    m_cLinks.Remove lIdx
+                    Exit For
+                End If
+            Next
+            If m_cLinks.Count = 0 Then
+                Set m_cLinks = Nothing
+            End If
+        End If
+        Set m_oLink = Nothing
+    End Sub
+
     Public Property Get HelpContextID() As Long
         Use
         HelpContextID = m_lHelpId
@@ -3386,6 +3617,9 @@ Public Class ControlBase
         ElseIf Not m_oTop Is Nothing Then
             m_oTop.frUseTop
         End If
+        If Not m_oLink Is Nothing Then
+            m_oLink.frSync
+        End If
     End Sub
 
     Friend Sub frUseTop()
@@ -3602,6 +3836,7 @@ Public Class ControlBase
         Set m_oKeyControl = Nothing
         Set m_pSite = Nothing
         Set m_oObject = Nothing
+        pvRemoveLink
         m_bReady = False
         m_bStarted = False
         m_bNeedsLoad = False
@@ -3665,8 +3900,17 @@ Public Class ControlBase
                 End If
             Next
         Next
+        If m_hClient <> 0 Then
+            Call SetWindowPos(m_hClient, HWND_BOTTOM, uRest.Left, uRest.Top, pvGetPositive(uRest.Right - uRest.Left), pvGetPositive(uRest.Bottom - uRest.Top), SWP_NOACTIVATE)
+        End If
         m_bAligning = False
     End Sub
+
+    Private Function pvGetPositive(ByVal lValue As Long) As Long
+        If lValue > 0 Then
+            pvGetPositive = lValue
+        End If
+    End Function
 
     '--- takes its part of the place that is left
     Friend Sub frPutAside(lLeft As Long, lTop As Long, lRight As Long, lBottom As Long)
@@ -3994,6 +4238,33 @@ Public Class ControlBase
         Next
     End Sub
 
+    '--- the window for MDI children, it takes what the controls with Align leave
+    Friend Sub frCreateClient(ByVal lStyle As Long)
+        Dim uCreate         As CLIENTCREATESTRUCT
+        Dim lpOld           As LongPtr
+
+        uCreate.idFirstChild = LNG_FIRST_CHILD
+        m_hClient = CreateWindowEx(WS_EX_CLIENTEDGE, "MDICLIENT", vbNullString, WS_CHILD Or WS_CLIPCHILDREN Or WS_CLIPSIBLINGS Or WS_VISIBLE Or MDIS_ALLCHILDSTYLES Or lStyle, 0, 0, 0, 0, m_hWnd, 0, App.hInstance, VarPtr(uCreate))
+        lpOld = SetWindowLong(m_hClient, GWL_WNDPROC, AddressOf pvClientProc)
+        m_lpClientProc = lpOld
+        m_hMdiClient = m_hClient
+    End Sub
+
+    Friend Property Get frClient() As LongPtr
+        frClient = m_hClient
+    End Property
+
+    Friend Property Let frIsMdiChild(ByVal bValue As Boolean)
+        m_bIsMdiChild = bValue
+    End Property
+
+    Friend Sub frDrawClient(ByVal hWnd As LongPtr, ByVal hDC As LongPtr)
+        Dim uRect           As RECT
+
+        Call GetClientRect(hWnd, uRect)
+        RaiseEvent BaseDraw(True, hDC, 0, 0, uRect.Right, uRect.Bottom)
+    End Sub
+
     '--- the first message of a window has come
     Friend Function frAttachWindow(ByVal hWnd As LongPtr) As Long
         m_hWnd = hWnd
@@ -4042,6 +4313,13 @@ Public Class ControlBase
             bHandled = pvHandleKey(wMsg, wParam)
         Case WM_SETFOCUS, WM_KILLFOCUS
             pvHandleFocus wMsg = WM_SETFOCUS, wParam
+            If m_bIsMdiChild And m_bReady Then
+                RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
+            End If
+        Case WM_MDIACTIVATE, WM_MOUSEACTIVATE, WM_CHILD_ACTIVATED
+            If m_bIsMdiChild And m_bReady Then
+                RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
+            End If
         Case WM_ERASEBKGND
             If m_eKind <> ucsCtkNative Then
                 pvDraw True, wParam
@@ -4059,6 +4337,9 @@ Public Class ControlBase
             End If
         Case WM_SIZE, WM_CLOSE, WM_ACTIVATE, WM_INITMENUPOPUP, WM_NCHITTEST
             If m_bReady Then
+                If wMsg = WM_SIZE And m_hClient <> 0 Then
+                    frAlignChildren
+                End If
                 RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
                 '--- the event Resize still finds the controls at their old place
                 If wMsg = WM_SIZE Then
@@ -4070,11 +4351,20 @@ Public Class ControlBase
         If Not bHandled And (m_hWnd <> 0 Or wMsg = WM_NCDESTROY) Then
             If m_lpOldProc <> 0 Then
                 frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
+            ElseIf m_hClient <> 0 And wMsg <> WM_SIZE Then
+                '--- it would give the whole window to the children
+                frHandleMessage = DefFrameProc(hWnd, m_hClient, wMsg, wParam, lParam)
+            ElseIf m_bIsMdiChild Then
+                frHandleMessage = DefMDIChildProc(hWnd, wMsg, wParam, lParam)
             Else
                 frHandleMessage = DefWindowProc(hWnd, wMsg, wParam, lParam)
             End If
         End If
         If wMsg = WM_NCDESTROY Then
+            If m_hClient <> 0 Then
+                m_hClient = 0
+                m_hMdiClient = 0
+            End If
             RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
             Call RemoveProp(hWnd, STR_SLOT)
             pvRemoveSlot m_lSlot
@@ -4581,6 +4871,9 @@ Public Class ControlBase
             frRaiseFocus True, hOther
             RaiseEvent GotFocus
         Else
+            If Not m_oLink Is Nothing Then
+                m_oLink.frSave
+            End If
             RaiseEvent LostFocus
             frRaiseFocus False, hOther
         End If
@@ -4939,12 +5232,273 @@ Public Class ControlBase
 End Class
 
 '--- what a form gives to each control, with its name in VB6
+'--- how a field is shown, for the property DataFormat
+Public Class FieldFormat
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_sFormat                   As String
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Format() As String
+        Attribute Format.VB_UserMemId = 0
+        Format = m_sFormat
+    End Property
+
+    Public Property Let Format(ByVal sValue As String)
+        m_sFormat = sValue
+    End Property
+End Class
+
+'--- between a control and a field of the current record. It asks the Recordset whenever the control is used and after each
+'--- message, so it does not depend on the events of one library
+Private Class cDataLink
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const STR_NONE              As String = "none"
+    Private Const STR_TEXT_TYPES        As String = " 8 10 12 129 130 200 201 202 203 "
+
+    Private m_oBase                     As ControlBase
+    Private m_oSource                   As Object
+    Private m_sMember                   As String
+    Private m_sField                    As String
+    Private m_oFormat                   As Object
+    '--- what the control shows
+    Private m_sShown                    As String
+    Private m_bBusy                     As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Friend Property Get frSource() As Object
+        Set frSource = m_oSource
+    End Property
+
+    Friend Property Set frSource(ByVal oValue As Object)
+        Set m_oSource = oValue
+        frReset
+    End Property
+
+    Friend Property Get frMember() As String
+        frMember = m_sMember
+    End Property
+
+    Friend Property Let frMember(ByVal sValue As String)
+        m_sMember = sValue
+        frReset
+    End Property
+
+    Friend Property Get frField() As String
+        frField = m_sField
+    End Property
+
+    Friend Property Let frField(ByVal sValue As String)
+        m_sField = sValue
+        frReset
+    End Property
+
+    Friend Property Get frFormat() As Object
+        Set frFormat = m_oFormat
+    End Property
+
+    Friend Property Set frFormat(ByVal oValue As Object)
+        Set m_oFormat = oValue
+        frReset
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(oBase As ControlBase)
+        Set m_oBase = oBase
+        m_sShown = STR_NONE
+    End Sub
+
+    Friend Sub frEnd()
+        Set m_oBase = Nothing
+        Set m_oSource = Nothing
+        Set m_oFormat = Nothing
+    End Sub
+
+    '--- the next use shows the field again
+    Friend Sub frReset()
+        m_sShown = STR_NONE
+    End Sub
+
+    '--- an error of the database leaves the control as it is
+    Friend Sub frSync()
+        Dim oRecords        As Object
+        Dim sShown          As String
+        Dim oData           As Data
+
+        If m_oBase Is Nothing Then
+            Exit Sub
+        ElseIf TypeOf m_oBase.frGetOwner() Is Data Then
+            Set oData = m_oBase.frGetOwner()
+            oData.frTrack
+            Exit Sub
+        End If
+        If m_bBusy Or LenB(m_sField) = 0 Or m_oSource Is Nothing Or m_oBase Is Nothing Then
+            Exit Sub
+        End If
+        On Error GoTo QH
+        m_bBusy = True
+        Set oRecords = pvGetRecords()
+        If Not oRecords Is Nothing Then
+            sShown = pvGetState(oRecords)
+            If sShown <> m_sShown Then
+                m_sShown = sShown
+                pvShow oRecords
+                m_oBase.DataChanged = False
+            End If
+        End If
+QH:
+        m_bBusy = False
+    End Sub
+
+    '--- what the user has changed goes to the record. With DAO a record needs Edit before and Update after it
+    Friend Sub frSave()
+        Dim oRecords        As Object
+        Dim bUpdate         As Boolean
+
+        If m_bBusy Or LenB(m_sField) = 0 Or m_oSource Is Nothing Or Not m_oBase.DataChanged Then
+            Exit Sub
+        End If
+        On Error GoTo QH
+        m_bBusy = True
+        Set oRecords = pvGetRecords()
+        If Not oRecords Is Nothing Then
+            If TypeOf m_oSource Is Data And oRecords.EditMode = 0 Then
+                If Not oRecords.EOF And Not oRecords.BOF Then
+                    oRecords.Edit
+                    bUpdate = True
+                End If
+            End If
+            oRecords.Fields(m_sField).Value = pvGetValue(oRecords.Fields(m_sField).Type)
+            If bUpdate Then
+                oRecords.Update
+            End If
+            m_oBase.DataChanged = False
+            m_sShown = pvGetState(oRecords)
+        End If
+QH:
+        m_bBusy = False
+    End Sub
+
+    '--- the source itself, its property Recordset or the one that a DataEnvironment has for a command
+    Private Function pvGetRecords() As Object
+        If InStr(1, TypeName(m_oSource), "Recordset", vbTextCompare) <> 0 Then
+            Set pvGetRecords = m_oSource
+        ElseIf LenB(m_sMember) <> 0 And Not TypeOf m_oSource Is Data Then
+            Set pvGetRecords = CallByName(m_oSource, "rs" & m_sMember, vbGet)
+        Else
+            Set pvGetRecords = m_oSource.Recordset
+        End If
+    End Function
+
+    '--- different for another record, except when it would look the same
+    Private Function pvGetState(oRecords As Object) As String
+        Dim vValue          As Variant
+
+        If oRecords.EditMode = 0 Then
+            If oRecords.EOF Or oRecords.BOF Then
+                pvGetState = "empty"
+                Exit Function
+            End If
+        End If
+        vValue = oRecords.Fields(m_sField).Value
+        If IsNull(vValue) Then
+            pvGetState = "null"
+        ElseIf IsArray(vValue) Then
+            pvGetState = "array " & UBound(vValue) & " " & oRecords.AbsolutePosition
+        Else
+            pvGetState = "value " & vValue
+        End If
+        pvGetState = pvGetState & " " & oRecords.EditMode
+    End Function
+
+    Private Function pvGetProperty() As String
+        Dim oOwner          As Object
+
+        Set oOwner = m_oBase.frGetOwner()
+        If TypeOf oOwner Is Label Then
+            pvGetProperty = "Caption"
+        ElseIf TypeOf oOwner Is CheckBox Then
+            pvGetProperty = "Value"
+        ElseIf TypeOf oOwner Is PictureBox Or TypeOf oOwner Is Image Then
+            pvGetProperty = "Picture"
+        Else
+            pvGetProperty = "Text"
+        End If
+    End Function
+
+    Private Sub pvShow(oRecords As Object)
+        Dim vValue          As Variant
+        Dim sProperty       As String
+
+        If Left$(m_sShown, 5) <> "empty" Then
+            vValue = oRecords.Fields(m_sField).Value
+        End If
+        sProperty = pvGetProperty()
+        Select Case sProperty
+        Case "Picture"
+            pvShowPicture vValue
+        Case "Value"
+            If IsNull(vValue) Or IsEmpty(vValue) Then
+                vValue = vbUnchecked
+            End If
+            CallByName m_oBase.frGetOwner(), sProperty, vbLet, Abs(CBool(vValue))
+        Case Else
+            If IsNull(vValue) Then
+                vValue = vbNullString
+            ElseIf Not m_oFormat Is Nothing Then
+                vValue = Format$(vValue, m_oFormat.Format)
+            End If
+            CallByName m_oBase.frGetOwner(), sProperty, vbLet, CStr(vValue)
+        End Select
+    End Sub
+
+    Private Sub pvShowPicture(vValue As Variant)
+        Dim baImage()       As Byte
+        Dim oPicture        As StdPicture
+
+        If IsArray(vValue) Then
+            baImage = vValue
+            Set oPicture = MakePicture(baImage)
+        End If
+        CallByName m_oBase.frGetOwner(), "Picture", vbSet, oPicture
+    End Sub
+
+    '--- without a text a number or a date is Null
+    Private Function pvGetValue(ByVal lType As Long) As Variant
+        pvGetValue = CallByName(m_oBase.frGetOwner(), pvGetProperty(), vbGet)
+        If VarType(pvGetValue) = vbString And InStr(STR_TEXT_TYPES, " " & lType & " ") = 0 Then
+            If LenB(pvGetValue) = 0 Then
+                pvGetValue = Null
+            End If
+        ElseIf pvGetProperty() = "Value" Then
+            pvGetValue = (pvGetValue = vbChecked)
+        End If
+    End Function
+End Class
+
 Public Class VBControlExtender
     Attribute VB_Base = "ControlBase"
 End Class
 
 '--- of a form, by name or by number
 Public Class ControlsCollection
+    '--- members that are not here are found when the program runs, as in VB6
+    Attribute VB_Customizable = True
+
     '=========================================================================
     ' Constants and member variables
     '=========================================================================
@@ -5942,7 +6496,7 @@ Public Class Surface
             lWidth = GetDeviceCaps(hDC, HORZRES)
             lHeight = GetDeviceCaps(hDC, VERTRES)
         ElseIf Base.frHasWindow() Then
-            Call GetClientRect(Base.hWnd, uRect)
+            Call GetClientRect(IIf(Base.frClient <> 0, Base.frClient, Base.hWnd), uRect)
             lWidth = uRect.Right
             lHeight = uRect.Bottom
         Else
@@ -6099,6 +6653,8 @@ Public Class Form
     '--- the designer part of the form makes its controls and sets their properties
     Public Event CreateControls()
     Public Event Deactivate()
+    '--- a form with MDIChild asks for the MDI form when none is loaded
+    Public Event GetMDIForm(Frame As Object)
     Public Event Initialize()
     Public Event Load()
     Public Event QueryUnload(Cancel As Integer, UnloadMode As Integer)
@@ -6119,6 +6675,11 @@ Public Class Form
     Private m_bActivates                As Boolean
     Private m_bModal                    As Boolean
     Private m_cDisabled                 As Collection
+    '--- MDI
+    Private m_bIsFrame                  As Boolean
+    Private m_bMDIChild                 As Boolean
+    Private m_bAutoShow                 As Boolean
+    Private m_bHasScrollBars            As Boolean
     '--- border
     Private m_sCaption                  As String
     Private m_oIcon                     As StdPicture
@@ -6193,6 +6754,22 @@ Public Class Form
     Public Property Let ControlBox(ByVal bValue As Boolean)
         Surface.Use
         m_bControlBox = bValue
+    End Property
+
+    Public Property Get MDIChild() As Boolean
+        Surface.Use
+        MDIChild = m_bMDIChild
+    End Property
+
+    '--- only from the designer, as in VB6
+    Public Property Let MDIChild(ByVal bValue As Boolean)
+        Surface.Use
+        If pvBase.frHasWindow() Then
+            On Error GoTo 0
+            Err.Raise ERR_READ_ONLY, , "'MDIChild' property is read-only"
+        End If
+        m_bMDIChild = bValue
+        pvBase.frIsMdiChild = bValue
     End Property
 
     Public Property Get KeyPreview() As Boolean
@@ -6426,6 +7003,161 @@ Public Class Form
         End If
     End Function
 
+    '--- MDI
+
+    Friend Sub frSetFrame()
+        m_bIsFrame = True
+        m_bAutoShow = True
+        m_bHasScrollBars = True
+        m_bControlBox = True
+        pvBase.BackColor = vbApplicationWorkspace
+    End Sub
+
+    Friend Property Get frIsFrame() As Boolean
+        frIsFrame = m_bIsFrame
+    End Property
+
+    Friend Property Get frAutoShow() As Boolean
+        frAutoShow = m_bAutoShow
+    End Property
+
+    Friend Property Let frAutoShow(ByVal bValue As Boolean)
+        m_bAutoShow = bValue
+    End Property
+
+    Friend Property Get frHasScrollBars() As Boolean
+        frHasScrollBars = m_bHasScrollBars
+    End Property
+
+    Friend Property Let frHasScrollBars(ByVal bValue As Boolean)
+        m_bHasScrollBars = bValue
+    End Property
+
+    '--- Nothing for a form without MDI children. It can be called for any form
+    Friend Function frGetActiveChild() As Form
+        Dim oControl        As ControlBase
+
+        If m_bIsFrame And pvBase.frClient <> 0 Then
+            Set oControl = pvFindControl(SendMessage(pvBase.frClient, WM_MDIGETACTIVE, 0, 0))
+            If Not oControl Is Nothing Then
+                Set frGetActiveChild = oControl.frGetOwner()
+            End If
+        End If
+    End Function
+
+    Friend Function frGetOwner() As Object
+        Set frGetOwner = pvBase.frGetOwner()
+    End Function
+
+    Friend Sub frArrange(ByVal eValue As FormArrangeConstants)
+        Surface.Use
+        pvCheckValue eValue, vbCascade, vbArrangeIcons
+        Select Case eValue
+        Case vbCascade
+            Call SendMessage(pvBase.frClient, WM_MDICASCADE, 0, 0)
+        Case vbArrangeIcons
+            Call SendMessage(pvBase.frClient, WM_MDIICONARRANGE, 0, 0)
+        Case Else
+            '--- the windows get the other direction there
+            Call SendMessage(pvBase.frClient, WM_MDITILE, Abs(eValue = vbTileHorizontal), 0)
+        End Select
+    End Sub
+
+    '--- the loaded forms that are inside of the MDI form
+    Private Function pvGetChildren() As Collection
+        Dim vElem           As Variant
+        Dim oForm           As Form
+
+        Set pvGetChildren = New Collection
+        For Each vElem In pvGetForms()
+            Set oForm = vElem
+            If oForm.MDIChild Then
+                pvGetChildren.Add oForm
+            End If
+        Next
+    End Function
+
+    '--- the items at the end of a menu with WindowList
+    Friend Sub frAppendWindows(ByVal hMenu As LongPtr)
+        Dim oForm           As Form
+        Dim oActive         As Form
+        Dim lCount          As Long
+
+        Set oActive = frGetActiveChild()
+        For Each oForm In pvGetChildren()
+            If oForm.Visible Then
+                lCount = lCount + 1
+                If lCount = 1 And GetMenuItemCount(hMenu) > 0 Then
+                    Call AppendMenu(hMenu, MF_SEPARATOR, 0, vbNullString)
+                End If
+                Call AppendMenu(hMenu, IIf(oForm Is oActive, MF_CHECKED, 0), GetWindowLong(oForm.hWnd, GWL_ID), IIf(lCount < 10, "&", vbNullString) & lCount & " " & oForm.Caption)
+            End If
+        Next
+    End Sub
+
+    '--- the form around this one. It is loaded with its first child
+    Private Function pvLoadFrame() As Form
+        Dim oFrame          As Object
+
+        Set pvLoadFrame = pvFindFrame()
+        If pvLoadFrame Is Nothing Then
+            RaiseEvent GetMDIForm(oFrame)
+            If oFrame Is Nothing Then
+                On Error GoTo 0
+                Err.Raise ERR_NO_MDI_FORM, , "No MDI form available to load"
+            End If
+            Set pvLoadFrame = oFrame
+            pvLoadFrame.frLoad
+        End If
+    End Function
+
+    '--- False when one of the children stays
+    Private Function pvUnloadChildren() As Boolean
+        Dim cForms          As Collection
+        Dim oForm           As Form
+
+        Set cForms = pvGetChildren()
+        For Each oForm In cForms
+            If Not oForm.frAskUnload(vbFormMDIForm) Then
+                Exit Function
+            End If
+        Next
+        For Each oForm In cForms
+            oForm.frUnload vbFormMDIForm, IsAsked:=True
+            If oForm.frIsLoaded() Then
+                Exit Function
+            End If
+        Next
+        pvUnloadChildren = True
+    End Function
+
+    Friend Sub frDeactivate()
+        RaiseEvent Deactivate
+    End Sub
+
+    Private Sub pvAnnounceChild()
+        If m_oActiveChild Is Me Or m_eState <> ucsFrsLoaded Then
+            Exit Sub
+        End If
+        If Not m_oActiveChild Is Nothing Then
+            m_oActiveChild.frDeactivate
+        End If
+        '--- the event can have unloaded it
+        If pvBase.frHasWindow() Then
+            Set m_oActiveChild = Me
+            pvActivate
+        End If
+    End Sub
+
+    Private Sub pvActivateChild()
+        Dim oFrame          As Form
+
+        Set oFrame = pvFindFrame()
+        If Not oFrame Is Nothing And pvBase.frHasWindow() Then
+            Call SendMessage(pvBase(oFrame).frClient, WM_MDIACTIVATE, hWnd, 0)
+        End If
+    End Sub
+
     '--- called when the form is released
     Public Sub Detach()
         RaiseEvent Terminate
@@ -6441,7 +7173,13 @@ Public Class Form
         Dim hActive         As LongPtr
         Dim uMsg            As MSG
 
-        If Modal = vbModeless And m_lModals > 0 Then
+        If Modal = vbModal And m_bIsFrame Then
+            On Error GoTo 0
+            Err.Raise ERR_MODAL_MDI_FORM, , "MDI forms cannot be shown modally"
+        ElseIf Modal = vbModal And m_bMDIChild Then
+            On Error GoTo 0
+            Err.Raise ERR_MODAL_MDI_CHILD, , "MDI child forms cannot be shown modally"
+        ElseIf Modal = vbModeless And m_lModals > 0 Then
             On Error GoTo 0
             Err.Raise ERR_MODAL_ACTIVE, , "Can't show non-modal form when modal form is displayed"
         ElseIf Modal = vbModal And pvIsShown() Then
@@ -6453,7 +7191,12 @@ Public Class Form
             '--- unloaded by its own Load
             Exit Sub
         End If
-        If Not OwnerForm Is Nothing Then
+        If m_bMDIChild Then
+            Set oOwner = pvFindFrame()
+            If Not oOwner.Visible Then
+                oOwner.Show
+            End If
+        ElseIf Not OwnerForm Is Nothing Then
             Set oOwner = OwnerForm
             Call SetWindowLong(hWnd, GWL_HWNDPARENT, oOwner.hWnd)
         ElseIf Modal = vbModal And GetActiveWindow() <> 0 Then
@@ -6486,9 +7229,20 @@ Public Class Form
     End Function
 
     Public Sub Hide()
+        Dim oFrame          As Form
+
         Surface.Use
         pvEndModal
+        If m_bMDIChild And IsWindowVisible(hWnd) <> 0 Then
+            Set oFrame = pvFindFrame()
+            If oFrame.frGetActiveChild() Is Me Then
+                Call SendMessage(pvBase(oFrame).frClient, WM_MDINEXT, hWnd, 0)
+            End If
+        End If
         Call ShowWindow(hWnd, SW_HIDE)
+        If m_bMDIChild Then
+            frUpdateMenu
+        End If
     End Sub
 
     '--- what is inside the frame, in its own size at the top of a page
@@ -6541,22 +7295,52 @@ Public Class Form
     End Sub
 
     Friend Sub frLoad()
+        Dim oFrame          As Form
+        Dim hParent         As LongPtr
+
         If m_eState <> ucsFrsNone Then
             Exit Sub
+        ElseIf m_bIsFrame And Not pvFindFrame() Is Nothing Then
+            On Error GoTo 0
+            Err.Raise ERR_ONE_MDI_FORM, , "Only one MDI Form allowed"
+        End If
+        If m_bMDIChild Then
+            Set oFrame = pvLoadFrame()
+            If m_eState <> ucsFrsNone Then
+                '--- its Load has loaded this one
+                Exit Sub
+            End If
         End If
         m_eState = ucsFrsLoading
         pvBase.frNeedsLoad = False
         pvGetList().Add pvBase.frGetOwner()
         pvPlaceWindow
-        pvBase.frCreateWindow IIf(ShowInTaskbar, 0, pvGetParking())
+        If m_bMDIChild Then
+            hParent = pvBase(oFrame).frClient
+        ElseIf Not ShowInTaskbar Then
+            hParent = pvGetParking()
+        End If
+        pvBase.frCreateWindow hParent
         m_eState = ucsFrsLoaded
         m_bWasShown = False
         m_bActivates = False
         m_lLastWidth = -1
         RaiseEvent Load
+        If m_bMDIChild And m_eState = ucsFrsLoaded Then
+            If oFrame.frAutoShow Then
+                Show
+            End If
+        End If
     End Sub
 
-    Friend Sub frUnload(ByVal eMode As QueryUnloadConstants)
+    Friend Function frAskUnload(ByVal eMode As QueryUnloadConstants) As Boolean
+        Dim nCancel         As Integer
+
+        RaiseEvent QueryUnload(nCancel, CInt(eMode))
+        frAskUnload = (nCancel = 0)
+    End Function
+
+    Friend Sub frUnload(ByVal eMode As QueryUnloadConstants, Optional ByVal IsAsked As Boolean)
         Dim nCancel         As Integer
         Dim oOwner          As Object
         Dim lIdx            As Long
@@ -6565,7 +7349,12 @@ Public Class Form
             Exit Sub
         End If
         m_eState = ucsFrsUnloading
-        RaiseEvent QueryUnload(nCancel, CInt(eMode))
+        If Not IsAsked Then
+            nCancel = Abs(Not frAskUnload(eMode))
+        End If
+        If nCancel = 0 And m_bIsFrame Then
+            nCancel = Abs(Not pvUnloadChildren())
+        End If
         If nCancel = 0 Then
             RaiseEvent Unload(nCancel)
         End If
@@ -6582,7 +7371,19 @@ Public Class Form
             m_cUnloaded.Add oOwner
         End If
         pvEndModal
-        Call DestroyWindow(hWnd)
+        If m_oActiveChild Is Me Then
+            Set m_oActiveChild = Nothing
+        End If
+        If m_bMDIChild Then
+            m_bKeepsFocus = True
+            Call SendMessage(m_hMdiClient, WM_MDIDESTROY, hWnd, 0)
+            m_bKeepsFocus = False
+            frUpdateMenu
+        Else
+            m_bKeepsFocus = m_bIsFrame
+            Call DestroyWindow(hWnd)
+            m_bKeepsFocus = False
+        End If
         If m_hMenu <> 0 Then
             m_hMenu = 0
         End If
@@ -6615,7 +7416,7 @@ Public Class Form
             Exit Function
         ElseIf wMsg = WM_KEYDOWN Or wMsg = WM_SYSKEYDOWN Then
             m_lSkipChar = 0
-            If pvUseShortcut(oBase, nKey, nShift) Then
+            If pvUseShortcut(pvGetMenuBase(), nKey, nShift) Then
                 m_lSkipChar = pvGetControlChar(nKey, nShift)
                 frHandleKey = True
                 Exit Function
@@ -6654,8 +7455,16 @@ Public Class Form
         End If
     End Sub
 
-    Private Function pvBase() As ControlBase
-        Set pvBase = Surface
+    Private Function pvBase(Optional ByVal oForm As Form) As ControlBase
+        If oForm Is Nothing Then
+            Set pvBase = Surface
+        Else
+            Set pvBase = oForm.frGetBase()
+        End If
+    End Function
+
+    Friend Function frGetBase() As ControlBase
+        Set frGetBase = Surface
     End Function
 
     Private Function pvToPixels(ByVal dblTwips As Double) As Double
@@ -6669,9 +7478,18 @@ Public Class Form
     End Sub
 
     Private Function pvGetPlace() As RECT
+        Dim uCorner         As POINTAPI
+
         Surface.Use
         If pvBase.frHasWindow() Then
             Call GetWindowRect(hWnd, pvGetPlace)
+            If m_bMDIChild Then
+                Call ScreenToClient(m_hMdiClient, uCorner)
+                pvGetPlace.Left = pvGetPlace.Left + uCorner.X
+                pvGetPlace.Top = pvGetPlace.Top + uCorner.Y
+                pvGetPlace.Right = pvGetPlace.Right + uCorner.X
+                pvGetPlace.Bottom = pvGetPlace.Bottom + uCorner.Y
+            End If
         Else
             pvGetPlace.Left = pvBase.frLeft
             pvGetPlace.Top = pvBase.frTopEdge
@@ -6708,7 +7526,10 @@ Public Class Form
         If BorderStyle >= vbFixedToolWindow Then
             lExStyle = lExStyle Or WS_EX_TOOLWINDOW
         End If
-        If ShowInTaskbar Then
+        If m_bMDIChild Then
+            lStyle = (lStyle And Not WS_POPUP) Or WS_CHILD Or WS_CLIPSIBLINGS
+            lExStyle = lExStyle Or WS_EX_MDICHILD
+        ElseIf ShowInTaskbar Then
             lExStyle = lExStyle Or WS_EX_APPWINDOW
         End If
     End Sub
@@ -6742,9 +7563,14 @@ Public Class Form
         Dim dblTop          As Double
 
         pvGetStyles lStyle, lExStyle
+        If m_bMDIChild And (BorderStyle = vbSizable Or BorderStyle = vbSizableToolWindow) Then
+            '--- Windows gives a place and a size to such a child, also in VB6
+            pvBase.frSetPlace CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT
+            Exit Sub
+        End If
         uRect.Right = pvBase.frWidth
         uRect.Bottom = pvBase.frHeight
-        Call AdjustWindowRectEx(uRect, lStyle, Abs(pvHasMenuBar()), lExStyle)
+        Call AdjustWindowRectEx(uRect, lStyle, Abs(pvHasMenuBar() And Not m_bMDIChild), lExStyle)
         dblLeft = m_dblClientLeft + uRect.Left
         dblTop = m_dblClientTop + uRect.Top
         If m_eStartUp = vbStartUpScreen Or m_eStartUp = vbStartUpOwner Then
@@ -6790,7 +7616,11 @@ Public Class Form
         End If
         '--- it can be closed by its own events
         If pvBase.frHasWindow() Then
-            Call SetForegroundWindow(hWnd)
+            If m_bMDIChild Then
+                pvActivateChild
+            Else
+                Call SetForegroundWindow(hWnd)
+            End If
             Call UpdateWindow(hWnd)
         End If
     End Sub
@@ -7067,6 +7897,58 @@ Public Class Form
 
     '--- menus
 
+    '--- an MDI child has its menus in the bar of the MDI form, where they take the place of the other ones
+    Private Function pvGetMenuBase() As ControlBase
+        Dim oForm           As Form
+
+        Set pvGetMenuBase = pvBase
+        If m_bIsFrame Then
+            Set oForm = frGetActiveChild()
+        ElseIf m_bMDIChild And Not pvHasMenuBar() Then
+            Set oForm = pvFindFrame()
+        End If
+        If Not oForm Is Nothing Then
+            If oForm.frHasMenuBar() Then
+                Set pvGetMenuBase = pvBase(oForm)
+            End If
+        End If
+    End Function
+
+    Friend Function frHasMenuBar() As Boolean
+        frHasMenuBar = pvHasMenuBar()
+    End Function
+
+    '--- Windows adds the buttons of a maximized child to the menu that it gets
+    Private Sub pvUpdateFrameMenu()
+        Dim hOld            As LongPtr
+        Dim oChild          As ControlBase
+        Dim oMenu           As Menu
+
+        If pvBase.frClient = 0 Or m_eState = ucsFrsUnloading Then
+            Exit Sub
+        End If
+        hOld = m_hMenu
+        m_hMenu = 0
+        For Each oChild In pvGetMenuBase().frChildren
+            If TypeOf oChild.frGetOwner() Is Menu Then
+                If m_hMenu = 0 Then
+                    m_hMenu = CreateMenu()
+                End If
+                Set oMenu = oChild.frGetOwner()
+                oMenu.frAppend m_hMenu
+            End If
+        Next
+        If m_hMenu = 0 Then
+            Call SetMenu(hWnd, 0)
+        Else
+            Call SendMessage(pvBase.frClient, WM_MDISETMENU, m_hMenu, 0)
+        End If
+        If hOld <> 0 Then
+            Call DestroyMenu(hOld)
+        End If
+        Call DrawMenuBar(hWnd)
+    End Sub
+
     Private Function pvHasMenuBar() As Boolean
         Dim oChild          As ControlBase
 
@@ -7081,8 +7963,18 @@ Public Class Form
     Friend Sub frUpdateMenu()
         Dim oChild          As ControlBase
         Dim oMenu           As Menu
+        Dim oFrame          As Form
 
-        If Not pvHasMenuBar() Then
+        If m_bIsFrame Then
+            pvUpdateFrameMenu
+            Exit Sub
+        ElseIf m_bMDIChild Then
+            Set oFrame = pvFindFrame()
+            If Not oFrame Is Nothing Then
+                oFrame.frUpdateMenu
+            End If
+            Exit Sub
+        ElseIf Not pvHasMenuBar() Then
             Call SetMenu(hWnd, 0)
             Exit Sub
         End If
@@ -7141,7 +8033,9 @@ Public Class Form
         Dim oControl        As ControlBase
 
         Set oControl = pvFindActive()
-        If oControl Is Nothing Then
+        If Not frGetActiveChild() Is Nothing Then
+            Call SetFocusTo(pvBase.frClient)
+        ElseIf oControl Is Nothing Then
             Call SetFocusTo(hWnd)
         Else
             Call SetFocusTo(oControl.hWnd)
@@ -7160,6 +8054,9 @@ Public Class Form
     End Sub
 
     Private Sub Surface_BaseReady()
+        If m_bIsFrame Then
+            pvBase.frCreateClient IIf(m_bHasScrollBars, WS_HSCROLL Or WS_VSCROLL, 0)
+        End If
         pvBase.frSetText m_sCaption
         pvSetIcon
         If pvHasMenuBar() Then
@@ -7169,6 +8066,14 @@ Public Class Form
 
     Private Sub Surface_BaseUse()
         frLoad
+    End Sub
+
+    Private Sub Surface_BaseChange()
+        If m_bIsFrame Then
+            If pvBase.frClient <> 0 Then
+                Call InvalidateRect(pvBase.frClient, ByVal 0&, 1)
+            End If
+        End If
     End Sub
 
     Private Sub Surface_BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
@@ -7181,7 +8086,23 @@ Public Class Form
                 pvCheckSize
             End If
         Case WM_INITMENUPOPUP
-            pvOpenMenu pvBase, wParam
+            pvOpenMenu pvGetMenuBase(), wParam
+        Case WM_MOUSEACTIVATE
+            If Not pvFindFrame().frGetActiveChild() Is Me Then
+                pvActivateChild
+            End If
+        Case WM_SETFOCUS
+            If m_oActiveChild Is Me And Not pvFindActive() Is Nothing Then
+                pvRestoreFocus
+            End If
+        Case WM_MDIACTIVATE
+            If lParam = hWnd Then
+                frUpdateMenu
+                '--- the events come later, as in VB6
+                Call PostMessage(hWnd, WM_CHILD_ACTIVATED, 0, 0)
+            End If
+        Case WM_CHILD_ACTIVATED
+            pvAnnounceChild
         Case WM_ACTIVATE
             If (wParam And &HFFFF&) = 0 Then
                 If m_eState <> ucsFrsUnloading And m_bWasShown Then
@@ -7309,6 +8230,73 @@ Public Class ControlArray
     End Sub
 End Class
 
+'--- App where an object is needed
+Public Class AppObject
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Comments() As String
+        Comments = App.Comments
+    End Property
+
+    Public Property Get CompanyName() As String
+        CompanyName = App.CompanyName
+    End Property
+
+    Public Property Get EXEName() As String
+        EXEName = App.EXEName
+    End Property
+
+    Public Property Get FileDescription() As String
+        FileDescription = App.FileDescription
+    End Property
+
+    Public Property Get HelpFile() As String
+        HelpFile = App.HelpFile
+    End Property
+
+    Public Property Get hInstance() As LongPtr
+        hInstance = App.hInstance
+    End Property
+
+    Public Property Get LegalCopyright() As String
+        LegalCopyright = App.LegalCopyright
+    End Property
+
+    Public Property Get Major() As Integer
+        Major = App.Major
+    End Property
+
+    Public Property Get Minor() As Integer
+        Minor = App.Minor
+    End Property
+
+    Public Property Get Path() As String
+        Path = App.Path
+    End Property
+
+    Public Property Get PrevInstance() As Boolean
+        PrevInstance = App.PrevInstance
+    End Property
+
+    Public Property Get ProductName() As String
+        ProductName = App.ProductName
+    End Property
+
+    Public Property Get Revision() As Integer
+        Revision = App.Revision
+    End Property
+
+    Public Property Get ThreadID() As Long
+        ThreadID = App.ThreadID
+    End Property
+
+    Public Property Get Title() As String
+        Title = App.Title
+    End Property
+End Class
+
 '--- the loaded forms
 Public Class FormsCollection
     '=========================================================================
@@ -7411,7 +8399,7 @@ Public Class ScreenObject
 
         Set oControl = pvFindControl(GetActiveWindow())
         If Not oControl Is Nothing Then
-            Set ActiveForm = oControl.frGetOwner()
+            Set ActiveForm = pvGetInner(oControl).frGetOwner()
         End If
     End Property
 
@@ -7420,9 +8408,27 @@ Public Class ScreenObject
 
         Set oControl = pvFindControl(GetActiveWindow())
         If Not oControl Is Nothing Then
-            Set ActiveControl = oControl.ActiveControl
+            Set ActiveControl = pvGetInner(oControl).ActiveControl
         End If
     End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- the active child of an MDI form
+    Private Function pvGetInner(ByVal oControl As ControlBase) As ControlBase
+        Dim oForm           As Form
+
+        Set pvGetInner = oControl
+        If oControl.frKind = ucsCtkForm Then
+            Set oForm = oControl.frGetOwner()
+            Set oForm = oForm.frGetActiveChild()
+            If Not oForm Is Nothing Then
+                Set pvGetInner = oForm.frGetBase()
+            End If
+        End If
+    End Function
 End Class
 
 '--- what the program draws goes to the default printer, or to one from Printers. The document starts with the first
@@ -8729,6 +9735,9 @@ Public Class AmbientProperties
         End If
     End Property
 
+    Public Property Get Palette() As StdPicture
+    End Property
+
     Public Property Get ScaleUnits() As String
         ScaleUnits = "Twip"
     End Property
@@ -8806,10 +9815,39 @@ Public Class UserControl
     '--- behavior
     Private m_lClipBehavior             As Long
     Private m_lHitBehavior              As Long
+    Private m_aPages()                  As String
 
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    '--- the names of the pages for its properties, numbers start from 0. Only a designer opens them
+    Public Property Get PropertyPages(ByVal Index As Integer) As String
+        pvCheckPage Index
+        PropertyPages = m_aPages(Index)
+    End Property
+
+    Public Property Let PropertyPages(ByVal Index As Integer, ByVal sValue As String)
+        pvCheckPage Index
+        m_aPages(Index) = sValue
+        If Index = UBound(m_aPages) And LenB(sValue) <> 0 Then
+            ReDim Preserve m_aPages(0 To Index + 1) As String
+        End If
+    End Property
+
+    Private Sub pvCheckPage(ByVal nIndex As Integer)
+        If pvIsNewList() Then
+            ReDim m_aPages(0 To 0) As String
+        End If
+        If nIndex < 0 Or nIndex > UBound(m_aPages) Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_INDEX, , "Invalid property array index"
+        End If
+    End Sub
+
+    Private Function pvIsNewList() As Boolean
+        pvIsNewList = (Not Not m_aPages) = 0
+    End Function
 
     '--- what is on the control, as in UserControl!Text1
     Public Property Get Controls() As ControlsCollection
@@ -10141,10 +11179,20 @@ Public Class Menu
     Private m_lKey                      As Long
     Private m_lShift                    As Long
     Private m_hPopup                    As LongPtr
+    Private m_bWindowList               As Boolean
 
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    '--- the menu ends with the children of the MDI form
+    Public Property Get WindowList() As Boolean
+        WindowList = m_bWindowList
+    End Property
+
+    Public Property Let WindowList(ByVal bValue As Boolean)
+        m_bWindowList = bValue
+    End Property
 
     Public Property Get Enabled() As Boolean
         Attribute Enabled.VB_UserMemId = 0
@@ -10256,7 +11304,7 @@ Public Class Menu
         If LenB(m_sKeyText) <> 0 Then
             sText = sText & vbTab & m_sKeyText
         End If
-        If Base.frChildren.Count > 0 Then
+        If Base.frChildren.Count > 0 Or m_bWindowList Then
             '--- the menu that has it destroys it
             m_hPopup = CreatePopupMenu()
             Call AppendMenu(hMenu, lFlags Or MF_POPUP, m_hPopup, sText)
@@ -10284,6 +11332,7 @@ Public Class Menu
     Private Sub pvFill()
         Dim oChild          As ControlBase
         Dim oItem           As Menu
+        Dim oFrame          As Form
 
         Do While GetMenuItemCount(m_hPopup) > 0
             Call DeleteMenu(m_hPopup, 0, MF_BYPOSITION)
@@ -10292,6 +11341,12 @@ Public Class Menu
             Set oItem = oChild.frGetOwner()
             oItem.frAppend m_hPopup
         Next
+        If m_bWindowList Then
+            Set oFrame = pvFindFrame()
+            If Not oFrame Is Nothing Then
+                oFrame.frAppendWindows m_hPopup
+            End If
+        End If
     End Sub
 
     '--- one in the menu bar can be seen now
@@ -10907,6 +11962,7 @@ Public Class TextBox
             m_bChanging = True
             Base.frSetText sValue
             m_bChanging = False
+            Base.DataChanged = True
             RaiseEvent Change
         End If
     End Property
@@ -11077,6 +12133,7 @@ Public Class TextBox
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
         If Message = WM_COMMAND And Code = EN_CHANGE And Not m_bChanging Then
+            Base.DataChanged = True
             RaiseEvent Change
         End If
     End Sub
@@ -12554,9 +13611,677 @@ Public Class FileListBox
 End Class
 
 '--- only the name, so programs that ask for such a form can be compiled
-Public Class MDIForm
+'--- the records of a table or a query of DAO, with buttons that move among them
+Public Class Data
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Error(DataErr As Integer, Response As Integer)
+    Public Event Reposition()
+    Public Event Validate(Action As Integer, Save As Integer)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private Const LNG_BUTTONS           As Long = 4
+    '--- the types of a Recordset in DAO
+    Private Const LNG_OPEN_TABLE        As Long = 1
+    Private Const LNG_OPEN_DYNASET      As Long = 2
+    Private Const LNG_OPEN_SNAPSHOT     As Long = 4
+    Private Const LNG_EDIT_ADD          As Long = 2
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    Private m_sCaption                  As String
+    Private m_lPressed                  As Long
+    '--- source
+    Private m_sDatabaseName             As String
+    Private m_sRecordSource             As String
+    Private m_sConnect                  As String
+    Private m_nRecordsetType            As Integer
+    Private m_lOptions                  As Long
+    Private m_bExclusive                As Boolean
+    Private m_bReadOnly                 As Boolean
+    Private m_lDefaultType              As Long
+    Private m_lDefaultCursorType        As Long
+    '--- at the ends
+    Private m_nBofAction                As Integer
+    Private m_nEofAction                As Integer
+    '--- records
+    Private m_oDatabase                 As Object
+    Private m_oRecordset                As Object
+    Private m_sPlace                    As String
+    Private m_bTracking                 As Boolean
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Caption() As String
+        Attribute Caption.VB_UserMemId = 0
+        Caption = m_sCaption
+    End Property
+
+    Public Property Let Caption(ByVal sValue As String)
+        m_sCaption = sValue
+        Base.frChange
+    End Property
+
+    Public Property Get DatabaseName() As String
+        DatabaseName = m_sDatabaseName
+    End Property
+
+    Public Property Let DatabaseName(ByVal sValue As String)
+        m_sDatabaseName = sValue
+    End Property
+
+    Public Property Get RecordSource() As String
+        RecordSource = m_sRecordSource
+    End Property
+
+    Public Property Let RecordSource(ByVal sValue As String)
+        m_sRecordSource = sValue
+    End Property
+
+    Public Property Get Connect() As String
+        Connect = m_sConnect
+    End Property
+
+    Public Property Let Connect(ByVal sValue As String)
+        m_sConnect = sValue
+    End Property
+
+    Public Property Get RecordsetType() As Integer
+        RecordsetType = m_nRecordsetType
+    End Property
+
+    Public Property Let RecordsetType(ByVal nValue As Integer)
+        pvCheckValue nValue, vbRSTypeTable, vbRSTypeSnapShot
+        m_nRecordsetType = nValue
+    End Property
+
+    Public Property Get Options() As Long
+        Options = m_lOptions
+    End Property
+
+    Public Property Let Options(ByVal lValue As Long)
+        m_lOptions = lValue
+    End Property
+
+    Public Property Get Exclusive() As Boolean
+        Exclusive = m_bExclusive
+    End Property
+
+    Public Property Let Exclusive(ByVal bValue As Boolean)
+        m_bExclusive = bValue
+    End Property
+
+    Public Property Get ReadOnly() As Boolean
+        ReadOnly = m_bReadOnly
+    End Property
+
+    Public Property Let ReadOnly(ByVal bValue As Boolean)
+        m_bReadOnly = bValue
+    End Property
+
+    '--- only kept, everything goes through Jet
+    Public Property Get DefaultType() As Long
+        DefaultType = m_lDefaultType
+    End Property
+
+    Public Property Let DefaultType(ByVal lValue As Long)
+        m_lDefaultType = lValue
+    End Property
+
+    Public Property Get DefaultCursorType() As Long
+        DefaultCursorType = m_lDefaultCursorType
+    End Property
+
+    Public Property Let DefaultCursorType(ByVal lValue As Long)
+        m_lDefaultCursorType = lValue
+    End Property
+
+    Public Property Get BOFAction() As Integer
+        BOFAction = m_nBofAction
+    End Property
+
+    Public Property Let BOFAction(ByVal nValue As Integer)
+        m_nBofAction = nValue
+    End Property
+
+    Public Property Get EOFAction() As Integer
+        EOFAction = m_nEofAction
+    End Property
+
+    Public Property Let EOFAction(ByVal nValue As Integer)
+        m_nEofAction = nValue
+    End Property
+
+    '--- opened when it is needed for the first time
+    Public Property Get Recordset() As Object
+        If m_oRecordset Is Nothing And LenB(m_sRecordSource) <> 0 And LenB(m_sDatabaseName) <> 0 Then
+            Refresh
+        Else
+            frTrack
+        End If
+        Set Recordset = m_oRecordset
+    End Property
+
+    Public Property Set Recordset(ByVal oValue As Object)
+        Set m_oRecordset = oValue
+        pvReposition
+    End Property
+
+    Public Property Get Database() As Object
+        If m_oDatabase Is Nothing And LenB(m_sDatabaseName) <> 0 Then
+            pvOpenDatabase
+        End If
+        Set Database = m_oDatabase
+    End Property
+
+    Public Property Get EditMode() As Integer
+        If Not m_oRecordset Is Nothing Then
+            EditMode = m_oRecordset.EditMode
+        End If
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- opens the records again, also after another source
+    Public Sub Refresh()
+        If LenB(m_sRecordSource) = 0 Or LenB(m_sDatabaseName) = 0 Then
+            Exit Sub
+        End If
+        pvOpenDatabase
+        If m_lOptions <> 0 Then
+            Set m_oRecordset = m_oDatabase.OpenRecordset(m_sRecordSource, pvGetOpenType(), m_lOptions)
+        Else
+            Set m_oRecordset = m_oDatabase.OpenRecordset(m_sRecordSource, pvGetOpenType())
+        End If
+        '--- from now on it is asked about its place like the controls about their fields
+        Base.DataMember = vbNullString
+        pvReposition
+    End Sub
+
+    Private Sub pvReposition()
+        m_sPlace = pvGetPlace()
+        RaiseEvent Reposition
+    End Sub
+
+    '--- a table has no numbers for its records
+    Private Function pvGetPlace() As String
+        On Error GoTo QH
+        If Not m_oRecordset Is Nothing Then
+            pvGetPlace = m_oRecordset.EOF & m_oRecordset.BOF & (m_oRecordset.EditMode = LNG_EDIT_ADD)
+            If Not m_oRecordset.EOF And Not m_oRecordset.BOF Then
+                If m_oRecordset.Bookmarkable Then
+                    pvGetPlace = pvGetPlace & CStr(m_oRecordset.Bookmark)
+                End If
+            End If
+        End If
+QH:
+    End Function
+
+    '--- the program can move by itself
+    Friend Sub frTrack()
+        If Not m_bTracking And Not m_oRecordset Is Nothing Then
+            m_bTracking = True
+            If pvGetPlace() <> m_sPlace Then
+                pvReposition
+            End If
+            m_bTracking = False
+        End If
+    End Sub
+
+    '--- the controls to the record
+    Public Sub UpdateRecord()
+        Dim oLink           As cDataLink
+
+        If Not m_cLinks Is Nothing Then
+            For Each oLink In m_cLinks
+                If oLink.frSource Is Me Then
+                    oLink.frSave
+                End If
+            Next
+        End If
+    End Sub
+
+    '--- and the record to the controls
+    Public Sub UpdateControls()
+        Dim oLink           As cDataLink
+
+        If Not m_cLinks Is Nothing Then
+            For Each oLink In m_cLinks
+                If oLink.frSource Is Me Then
+                    oLink.frReset
+                    oLink.frSync
+                End If
+            Next
+        End If
+    End Sub
+
+    Private Sub pvOpenDatabase()
+        Dim sConnect        As String
+
+        sConnect = m_sConnect
+        If LCase$(Left$(sConnect, 6)) = "access" Then
+            sConnect = Mid$(sConnect, 7)
+        End If
+        Set m_oRecordset = Nothing
+        Set m_oDatabase = pvGetEngine().OpenDatabase(m_sDatabaseName, m_bExclusive, m_bReadOnly, sConnect)
+    End Sub
+
+    '--- a query cannot be opened as a table
+    Private Function pvGetOpenType() As Long
+        Select Case m_nRecordsetType
+        Case vbRSTypeTable
+            pvGetOpenType = LNG_OPEN_TABLE
+        Case vbRSTypeSnapShot
+            pvGetOpenType = LNG_OPEN_SNAPSHOT
+        Case Else
+            pvGetOpenType = LNG_OPEN_DYNASET
+        End Select
+    End Function
+
+    '--- one of the four buttons
+    Private Sub pvMove(ByVal lButton As Long)
+        Dim nAction         As Integer
+        Dim nSave           As Integer
+
+        If Recordset Is Nothing Then
+            Exit Sub
+        End If
+        nAction = Choose(lButton, vbDataActionMoveFirst, vbDataActionMovePrevious, vbDataActionMoveNext, vbDataActionMoveLast)
+        nSave = True
+        RaiseEvent Validate(nAction, nSave)
+        If nAction = vbDataActionCancel Then
+            Exit Sub
+        ElseIf nSave <> 0 Then
+            UpdateRecord
+        End If
+        If m_oRecordset.EOF And m_oRecordset.BOF Then
+            Exit Sub
+        End If
+        Select Case nAction
+        Case vbDataActionMoveFirst
+            m_oRecordset.MoveFirst
+        Case vbDataActionMovePrevious
+            m_oRecordset.MovePrevious
+            If m_oRecordset.BOF And m_nBofAction = vbMoveFirst Then
+                m_oRecordset.MoveFirst
+            End If
+        Case vbDataActionMoveNext
+            m_oRecordset.MoveNext
+            If m_oRecordset.EOF And m_nEofAction = vbMoveLast Then
+                m_oRecordset.MoveLast
+            ElseIf m_oRecordset.EOF And m_nEofAction = vbAddNew Then
+                m_oRecordset.AddNew
+            End If
+        Case vbDataActionMoveLast
+            m_oRecordset.MoveLast
+        End Select
+        pvReposition
+        pvSyncLinks
+    End Sub
+
+    '--- two buttons at each side
+    Private Function pvGetButton(ByVal lX As Long) As Long
+        Dim lSize           As Long
+
+        lSize = Base.frHeight
+        If lX < 2 * lSize Then
+            pvGetButton = lX \ lSize + 1
+        ElseIf lX >= Base.frWidth - 2 * lSize Then
+            pvGetButton = LNG_BUTTONS - (Base.frWidth - 1 - lX) \ lSize
+        End If
+    End Function
+
+    Private Sub pvDrawButton(ByVal hDC As LongPtr, ByVal lButton As Long)
+        Const DFC_SCROLL    As Long = 3
+        Const DFCS_LEFT     As Long = 2
+        Const DFCS_RIGHT    As Long = 3
+        Const DFCS_PUSHED   As Long = &H200
+        Dim uRect           As RECT
+        Dim lSize           As Long
+
+        lSize = Base.frHeight
+        uRect.Left = IIf(lButton <= 2, (lButton - 1) * lSize, Base.frWidth - (LNG_BUTTONS + 1 - lButton) * lSize)
+        uRect.Right = uRect.Left + lSize
+        uRect.Bottom = lSize
+        Call DrawFrameControl(hDC, uRect, DFC_SCROLL, IIf(lButton <= 2, DFCS_LEFT, DFCS_RIGHT) Or IIf(m_lPressed = lButton, DFCS_PUSHED, 0))
+        If lButton = 1 Or lButton = LNG_BUTTONS Then
+            '--- a line at the end
+            uRect.Left = IIf(lButton = 1, uRect.Left + lSize \ 4, uRect.Right - lSize \ 4 - 1)
+            uRect.Right = uRect.Left + 1
+            uRect.Top = lSize \ 4
+            uRect.Bottom = lSize - lSize \ 4
+            pvFillRect hDC, uRect, vbButtonText
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseShow()
+        Dim nError          As Integer
+        Dim nResponse       As Integer
+
+        If m_oRecordset Is Nothing And LenB(m_sRecordSource) <> 0 And LenB(m_sDatabaseName) <> 0 Then
+            On Error GoTo EH
+            Refresh
+        End If
+        Exit Sub
+EH:
+        nError = Err.Number And &H7FFF
+        nResponse = vbDataErrDisplay
+        RaiseEvent Error(nError, nResponse)
+        If nResponse = vbDataErrDisplay Then
+            MsgBox Err.Description, vbExclamation
+        End If
+    End Sub
+
+    Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
+        Dim uRect           As RECT
+        Dim lIdx            As Long
+
+        uRect.Right = Width
+        uRect.Bottom = Height
+        If IsBackground Then
+            pvFillRect hDC, uRect, Base.BackColor
+            Exit Sub
+        End If
+        For lIdx = 1 To LNG_BUTTONS
+            pvDrawButton hDC, lIdx
+        Next
+        uRect.Left = 2 * Height
+        uRect.Right = Width - 2 * Height
+        Call DrawEdge(hDC, uRect, EDGE_SUNKEN, BF_RECT)
+        uRect.Left = uRect.Left + 4
+        uRect.Top = (Height - Base.frGetFactor(vbPoints, True) * Base.FontSize * 1.2) / 2
+        Call SetBkMode(hDC, TRANSPARENT)
+        Call SetTextColor(hDC, pvGetColor(Base.ForeColor))
+        Call SelectObject(hDC, Base.frGetFont())
+        Call DrawText(hDC, m_sCaption, Len(m_sCaption), uRect, DT_SINGLELINE Or DT_NOPREFIX)
+    End Sub
+
+    Private Sub Base_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        If Button = vbLeftButton Then
+            m_lPressed = pvGetButton(X * pvGetDpi() / LNG_TWIPS_PER_INCH)
+            Base.frChange
+        End If
+    End Sub
+
+    Private Sub Base_MouseUp(Button As Integer, Shift As Integer, X As Single, Y As Single)
+        Dim lPressed        As Long
+
+        If m_lPressed <> 0 Then
+            lPressed = m_lPressed
+            m_lPressed = 0
+            Base.frChange
+            If pvGetButton(X * pvGetDpi() / LNG_TWIPS_PER_INCH) = lPressed Then
+                pvMove lPressed
+            End If
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkWindow, vbWindowBackground, vbWindowText
+        m_nRecordsetType = vbRSTypeDynaset
+        m_sConnect = "Access"
+    End Sub
+End Class
+
+'--- another name for the controls on a control
+Public Class ContainedControls
+    Attribute VB_Base = "ControlsCollection"
+End Class
+
+'--- a page where VB6 shows the properties of a control. A program can use it as a form, SelectedControls is what it adds
+Public Class PropertyPage
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event ApplyChanges()
+    Public Event EditProperty(PropertyName As String)
+    Public Event SelectionChanged()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
     Private WithEvents Form             As Form
     Attribute VB_Base = "Form"
+    Private m_cSelected                 As Collection
+    Private m_bChanged                  As Boolean
+    Private m_nStandardSize             As Integer
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Changed() As Boolean
+        Changed = m_bChanged
+    End Property
+
+    Public Property Let Changed(ByVal bValue As Boolean)
+        m_bChanged = bValue
+    End Property
+
+    Public Property Get SelectedControls() As Collection
+        Set SelectedControls = m_cSelected
+    End Property
+
+    '--- only kept
+    Public Property Get StandardSize() As Integer
+        StandardSize = m_nStandardSize
+    End Property
+
+    Public Property Let StandardSize(ByVal nValue As Integer)
+        m_nStandardSize = nValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- what the buttons of the window around the page do
+    Public Sub Apply()
+        If m_bChanged Then
+            RaiseEvent ApplyChanges
+            m_bChanged = False
+        End If
+    End Sub
+
+    Public Sub SelectControls(ByVal Controls As Collection)
+        Set m_cSelected = Controls
+        RaiseEvent SelectionChanged
+    End Sub
+
+    Public Sub Edit(ByVal PropertyName As String)
+        RaiseEvent EditProperty(PropertyName)
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Set m_cSelected = New Collection
+    End Sub
+End Class
+
+'--- a document in the window of another program, such as a browser. There is none, so it is only a control
+Public Class UserDocument
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event Hide()
+    Public Event Scroll()
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+    Private m_eScrollBars               As ScrollBarConstants
+    Private m_bContinuous               As Boolean
+    Private m_sngMinWidth               As Single
+    Private m_sngMinHeight              As Single
+    Private m_sngSmallX                 As Single
+    Private m_sngSmallY                 As Single
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- only kept
+    Public Property Get ScrollBars() As ScrollBarConstants
+        ScrollBars = m_eScrollBars
+    End Property
+
+    Public Property Let ScrollBars(ByVal eValue As ScrollBarConstants)
+        m_eScrollBars = eValue
+    End Property
+
+    Public Property Get ContinuousScroll() As Boolean
+        ContinuousScroll = m_bContinuous
+    End Property
+
+    Public Property Let ContinuousScroll(ByVal bValue As Boolean)
+        m_bContinuous = bValue
+    End Property
+
+    Public Property Get MinWidth() As Single
+        MinWidth = m_sngMinWidth
+    End Property
+
+    Public Property Let MinWidth(ByVal sngValue As Single)
+        m_sngMinWidth = sngValue
+    End Property
+
+    Public Property Get MinHeight() As Single
+        MinHeight = m_sngMinHeight
+    End Property
+
+    Public Property Let MinHeight(ByVal sngValue As Single)
+        m_sngMinHeight = sngValue
+    End Property
+
+    Public Property Get HScrollSmallChange() As Single
+        HScrollSmallChange = m_sngSmallX
+    End Property
+
+    Public Property Let HScrollSmallChange(ByVal sngValue As Single)
+        m_sngSmallX = sngValue
+    End Property
+
+    Public Property Get VScrollSmallChange() As Single
+        VScrollSmallChange = m_sngSmallY
+    End Property
+
+    Public Property Let VScrollSmallChange(ByVal sngValue As Single)
+        m_sngSmallY = sngValue
+    End Property
+
+    '--- all of it can be seen
+    Public Property Get ViewportLeft() As Single
+    End Property
+
+    Public Property Get ViewportTop() As Single
+    End Property
+
+    Public Property Get ViewportWidth() As Single
+        ViewportWidth = UserControl.ScaleWidth
+    End Property
+
+    Public Property Get ViewportHeight() As Single
+        ViewportHeight = UserControl.ScaleHeight
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub SetViewport(ByVal Left As Single, ByVal Top As Single)
+        RaiseEvent Scroll
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+    End Sub
+End Class
+
+'--- the form around those with MDIChild
+Public Class MDIForm
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    '--- Nothing if there are no children
+    Public Property Get ActiveForm() As Object
+        If Not Form.frGetActiveChild() Is Nothing Then
+            Set ActiveForm = Form.frGetActiveChild().frGetOwner()
+        End If
+    End Property
+
+    Public Property Get AutoShowChildren() As Boolean
+        AutoShowChildren = Form.frAutoShow
+    End Property
+
+    Public Property Let AutoShowChildren(ByVal bValue As Boolean)
+        Form.frAutoShow = bValue
+    End Property
+
+    Public Property Get ScrollBars() As Boolean
+        ScrollBars = Form.frHasScrollBars
+    End Property
+
+    '--- only from the designer, as in VB6
+    Public Property Let ScrollBars(ByVal bValue As Boolean)
+        Form.frHasScrollBars = bValue
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Public Sub Arrange(ByVal Arrangement As FormArrangeConstants)
+        Form.frArrange Arrangement
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.frSetFrame
+    End Sub
 End Class
 
 '--- a variable of this type is for any control, as in VB6

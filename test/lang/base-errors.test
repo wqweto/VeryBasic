@@ -5,4 +5,3 @@ base-errors.veb(4,25): error 1002: Expected: name of a variable with an object
 base-errors.veb(10,25): error 1002: Expected: name of a variable with an object
 base-errors.veb(19,9): error 1010: 'Values' is not declared
 base-errors.veb(28,12): error 1032: There is no member 'Values'
-base-errors.veb(29,16): error 1031: Type mismatch, 'cTwo' expected

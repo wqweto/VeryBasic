@@ -84,6 +84,8 @@ Public Enum UcsNodeEnum
     ucsNodOnError
     ucsNodResume
     ucsNodGoTo
+    ucsNodGoSub
+    ucsNodOnJump
     ucsNodLabel
     ucsNodReDim
     ucsNodReDimItem

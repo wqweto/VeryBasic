@@ -1,0 +1,15 @@
+Type=Exe
+Form=fFrame.frm
+Form=fChild.frm
+Module=mdLog; mdLog.bas
+IconForm="fFrame"
+Startup="fFrame"
+ExeName32="mdi.exe"
+Name="MdiTest"
+Title="Mdi"
+CompatibleMode="0"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+CompilationType=0
+StartMode=0

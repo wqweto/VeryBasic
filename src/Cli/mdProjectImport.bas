@@ -28,6 +28,9 @@ Private Const STR_GROUP                 As String = ".vbg"
 Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
+Private Const STR_MDI_FORM              As String = "Begin VB.MDIForm "
+Private Const STR_MDI_CHILD             As String = "MDIChild "
+Private Const LNG_MAX_NAME              As Long = 64
 '--- libraries
 Private Const STR_CONTROLS              As String = "Import ""std\%1.veb"""
 Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|mscomctl.ocx=ComctlLib|comct232.ocx=MSComCtl2|mscomct2.ocx=MSComCtl2|comdlg32.ocx=MSComDlg|richtx32.ocx=RichTextLib|"
@@ -47,7 +50,6 @@ Private Const STR_IMPORTED              As String = "%1 created, source files: %
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
 Private Const STR_PROBLEMS              As String = "Places to change: %1"
 Private Const STR_NOT_IMPORTED          As String = "%1: not imported, %2"
-Private Const STR_REASON_FORM           As String = "only forms, user controls and ActiveX designers are supported"
 Private Const STR_REASON_OCX            As String = "its controls are not registered on this computer"
 Private Const STR_REASON_PROJECT        As String = "the project cannot be read"
 Private Const STR_REASON_UNUSED         As String = "the program does not use this project"
@@ -104,6 +106,7 @@ Private Type UcsProjectType
     Imports             As String
     StartModule         As String
     StartForm           As String
+    MdiForm             As String
     HasForms            As Boolean
     UsesForms           As Boolean
     Controls            As String
@@ -505,11 +508,9 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         uProject.Name = sText
     Case "module", "class"
         uProject.Sources.Add Trim$(Mid$(sText, InStr(sText, ";") + 1))
-    Case "form", "usercontrol"
+    Case "form", "usercontrol", "propertypage", "userdocument"
         uProject.Sources.Add sText
         uProject.HasForms = True
-    Case "propertypage", "userdocument"
-        pvAddNote uProject, sText, STR_REASON_FORM
     Case "designer"
         If Not ReadSourceFile(CombinePath(uProject.File, sText), sId) Then
             pvAddNote uProject, sText, STR_REASON_READ
@@ -755,7 +756,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     ScanSource sText, uTree, uDiags
     If LenB(sStart) <> 0 Then
         Set cLibraries = New Collection
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes)
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes, Frame:=pvFindMdiForm(uProject, sStart))
         For Each vElem In cLibraries
             pvAddLibrary uProject, CStr(vElem(0)), CStr(vElem(1)), CStr(vElem(2))
         Next
@@ -789,6 +790,40 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     End If
     uProject.Imports = uProject.Imports & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
     pvImportSource = pvWriteFile(uProject, sName, sText)
+End Function
+
+'--- the name of the MDI form of the project, empty when the form with this header is not one of its children
+Private Function pvFindMdiForm(uProject As UcsProjectType, sHeader As String) As String
+    Dim vElem           As Variant
+    Dim sText           As String
+    Dim lPos            As Long
+
+    If Not pvIsMdiChild(sHeader) Then
+        Exit Function
+    End If
+    If LenB(uProject.MdiForm) = 0 Then
+        For Each vElem In uProject.Sources
+            If LCase$(Right$(vElem, 4)) = ".frm" Then
+                If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+                    lPos = InStr(sText, STR_MDI_FORM)
+                    If lPos <> 0 Then
+                        uProject.MdiForm = Split(Replace(Trim$(Mid$(sText, lPos + Len(STR_MDI_FORM), LNG_MAX_NAME)), vbCr, " "), " ")(0)
+                        Exit For
+                    End If
+                End If
+            End If
+        Next
+    End If
+    pvFindMdiForm = uProject.MdiForm
+End Function
+
+Private Function pvIsMdiChild(sHeader As String) As Boolean
+    Dim lPos            As Long
+
+    lPos = InStr(1, sHeader, STR_MDI_CHILD, vbTextCompare)
+    If lPos <> 0 Then
+        pvIsMdiChild = (Val(Mid$(sHeader, InStr(lPos, sHeader, "=") + 1, LNG_MAX_NAME)) <> 0)
+    End If
 End Function
 
 '--- the names after the words of a declaration, in small letters

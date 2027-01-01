@@ -18,13 +18,14 @@ DefObj A-Z
 Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|richtextlib=richtextlib|"
 Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg richtextlib"
 Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
+Private Const STR_BASES                 As String = " Form MDIForm PropertyPage UserControl UserDocument "
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
 '--- properties
 Private Const STR_RENAMED               As String = "|allowreorder=AllowColumnReorder|button.imageindex=Image|button.imagekey=Image|colhdricons=ColumnHeaderIcons|tab.imageindex=Image|tab.imagekey=Image|columnheader.imageindex=Icon|columnheader.imagekey=Icon|currentdate=Value|readonly=Locked|"
 Private Const STR_IMAGE_LISTS           As String = " imagelist hotimagelist disabledimagelist icons smallicons columnheadericons "
 Private Const STR_HIMETRIC              As String = " buttonheight buttonwidth indentation minwidth tabfixedheight tabfixedwidth "
 Private Const STR_NO_PLACE              As String = " commondialog imagelist timer "
-Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowlist windowless "
+Private Const STR_IGNORED               As String = " _extentx _extenty _version alignable buddydispid clipbehavior controlcontainer controltype datafield dataformat datamember datasource defaultcancel dragicon dragmode editatdesigntime edgesupport forwardfocus fullheight fullwidth hitbehavior imagevartype imemode invisibleatruntime linkitem linkmode linktimeout linktopic lockcontrols maskcolor moveable negotiate negotiatemenus negotiateposition numbuttonmenus numbuttons numitems origbottom origleft origright origtop palette palettemode propertypages public righttoleft subitemindex textsave toolboxbitmap usemaskcolor whatsthisbutton whatsthishelp windowless "
 Private Const STR_EXTENDER              As String = " align cancel causesvalidation default helpcontextid tabindex tabstop tag tooltiptext visible whatsthishelpid "
 Private Const STR_SCALE                 As String = " scaleheight scaleleft scalemode scaletop scalewidth "
 '--- designers. A class that only another program can use has the name of this program. The properties are those of the form
@@ -85,6 +86,7 @@ Private m_lProperties               As Long
 '--- library
 Private m_sBase                     As String
 Private m_sBaseName                 As String
+Private m_sFrame                    As String
 Private m_sControls                 As String
 Private m_sMembers                  As String
 '--- result
@@ -148,8 +150,9 @@ End Type
 
 '--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair, and
 '--- sProjects the other projects with controls. sMembers has the names of the members in the code, between spaces. Returns the
-'--- text of the designer part, empty for other files. cLibraries gets the ones that it needs
-Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cLibraries As Collection, cNotes As Collection) As String
+'--- text of the designer part, empty for other files. cLibraries gets the ones that it needs. Frame is the MDI form of the project
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cLibraries As Collection, cNotes As Collection, Optional Frame As String) As String
+    m_sFrame = Frame
     pvParseHeader sHeader
     If m_lControls = 0 Then
         Exit Function
@@ -160,7 +163,7 @@ Public Function ImportDesigner(sHeader As String, sFile As String, sClass As Str
     If m_sBase Like "{*}" Then
         ImportDesigner = pvImportObject(sClass, sMembers, cLibraries)
         Exit Function
-    ElseIf m_sBase <> "Form" And m_sBase <> "UserControl" Then
+    ElseIf InStr(STR_BASES, " " & m_sBase & " ") = 0 Then
         pvAddNote m_aControls(1).Line, STR_NO_CONTROL, m_aControls(1).Library & "." & m_sBase, m_aControls(1).Name
         Exit Function
     End If
@@ -549,6 +552,12 @@ Private Function pvGetDesignerText(sClass As String) As String
         cLines.Add STR_INDENT & STR_INDENT & vElem
     Next
     cLines.Add STR_INDENT & "End Sub"
+    If LenB(m_sFrame) <> 0 Then
+        cLines.Add vbNullString
+        cLines.Add STR_INDENT & "Private Sub " & m_sBase & "_GetMDIForm(Frame As Object)"
+        cLines.Add STR_INDENT & STR_INDENT & "Set Frame = " & QuoteName(m_sFrame)
+        cLines.Add STR_INDENT & "End Sub"
+    End If
     cLines.Add "End Class"
     cLines.Add vbNullString
     pvGetDesignerText = ConcatCollection(cLines, vbCrLf)
@@ -883,6 +892,10 @@ Private Sub pvWriteProperties(ByVal lControl As Long)
             With m_aProperties(lIdx)
                 If LenB(.Group) = 0 Then
                     pvWriteProperty lIdx
+                ElseIf .Group = "DataFormat" And Not m_aControls(lControl).IsHosted Then
+                    If LCase$(.Name) = "format" And .Value <> """""" Then
+                        pvAddCode 1, ".DataFormat = " & .Value
+                    End If
                 ElseIf .Group <> sGroup Then
                     If UCase$(.GroupId) = STR_FONT_ID Or .Group = "Font" Then
                         pvWriteObject lControl, .Group, pvGetFont(lIdx), .Line
@@ -1001,6 +1014,10 @@ Private Sub pvWriteControlNames()
                     End If
                 ElseIf LCase$(.Name) = "buddycontrol" Then
                     pvAddCode 0, sTarget & pvAddIndex(.Value, .Control)
+                ElseIf LCase$(.Name) = "datasource" Then
+                    If pvHasControl(Replace(.Value, """", vbNullString)) Then
+                        pvAddCode 0, "Set " & sTarget & QuoteName(Replace(.Value, """", vbNullString))
+                    End If
                 End If
             End If
         End With
@@ -1124,7 +1141,7 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
     ElseIf InStr(STR_SCALE, sName) <> 0 And (lControl = 1 Or sClass = "picturebox") Then
         '--- written after the controls on it
-    ElseIf lControl = 1 And m_sBase = "UserControl" And InStr(" clientleft clienttop ", sName) <> 0 Then
+    ElseIf lControl = 1 And (m_sBase = "UserControl" Or m_sBase = "UserDocument") And InStr(" clientleft clienttop ", sName) <> 0 Then
         '--- the form has the place of a control
     ElseIf sClass = "line" And sName Like " [xy][12] " Then
         '--- also
@@ -1132,6 +1149,10 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteList lProperty
     ElseIf sName = " itemdata " Then
         '--- written after the list
+    ElseIf sName = " propertypages " Then
+        '--- only a designer opens them
+    ElseIf sName = " datasource " And Not m_aControls(lControl).IsHosted Then
+        '--- written after all controls
     ElseIf (InStr(STR_IMAGE_LISTS, sName) <> 0 Or sName = " buddycontrol ") And Not m_aControls(lControl).IsUser Then
         '--- written after all controls
     ElseIf InStr(" buddyindex buddyproperty ", sName) <> 0 And sClass = "updown" Then

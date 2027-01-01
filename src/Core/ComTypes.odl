@@ -211,6 +211,31 @@ library ComTypes
         long RequestNewObjectLayout();
     }
 
+    /* the objects in a RichEdit window, EM_GETOLEINTERFACE gives it */
+
+    [odl, uuid(00020D00-0000-0000-C000-000000000046)]
+    interface IRichEditOle : IUnknown {
+        HRESULT GetClientSite([out, retval] IOleClientSite **lplpolesite);
+        long GetObjectCount();
+        long GetLinkCount();
+        HRESULT GetObject([in] long iob, [in] LONG_PTR lpreobject, [in] long dwFlags);
+        HRESULT InsertObject([in] LONG_PTR lpreobject);
+    }
+
+    [odl, uuid(00020D03-0000-0000-C000-000000000046)]
+    interface IRichEditOleCallback : IUnknown {
+        long GetNewStorage([in] LONG_PTR lplpstg);
+        long GetInPlaceContext([in] LONG_PTR lplpFrame, [in] LONG_PTR lplpDoc, [in] LONG_PTR lpFrameInfo);
+        long ShowContainerUI([in] long fShow);
+        long QueryInsertObject([in] LONG_PTR lpclsid, [in] LONG_PTR lpstg, [in] long cp);
+        long DeleteObject([in] LONG_PTR lpoleobj);
+        long QueryAcceptData([in] LONG_PTR lpdataobj, [in] LONG_PTR lpcfFormat, [in] long reco, [in] long fReally, [in] LONG_PTR hMetaPict);
+        long ContextSensitiveHelp([in] long fEnterMode);
+        long GetClipboardData([in] LONG_PTR lpchrg, [in] long reco, [in] LONG_PTR lplpdataobj);
+        long GetDragDropEffect([in] long fDrag, [in] long grfKeyState, [in] LONG_PTR pdwEffect);
+        long GetContextMenu([in] long seltype, [in] LONG_PTR lpoleobj, [in] LONG_PTR lpchrg, [in] LONG_PTR lphmenu);
+    }
+
     [odl, uuid(00000119-0000-0000-C000-000000000046)]
     interface IOleInPlaceSite : IUnknown {
         long GetWindow([in] LONG_PTR phwnd);

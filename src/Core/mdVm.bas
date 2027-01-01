@@ -3424,6 +3424,9 @@ Private Sub pvStoreCallbackResult(ByVal eType As UcsDataTypeEnum, ByVal lTop As 
     Select Case GetSlotType(g_aTypes, eType)
     Case ucsTypNone
         '--- nothing
+    Case ucsTypVar, ucsTypRec, ucsTypArr
+        '--- does not fit in the registers
+        ReleaseValue eType, lTop
     Case ucsTypBool, ucsTypInt
         g_uMem.Pointers(lpResult \ 4) = g_uMem.Ints(lTop * 2)
     Case ucsTypByte

@@ -361,6 +361,7 @@ Private Const TVM_GETNEXTITEM               As Long = &H110A
 Private Const TVM_SELECTITEM                As Long = &H110B
 Private Const TVM_GETVISIBLECOUNT           As Long = &H1110
 Private Const TVM_HITTEST                   As Long = &H1111
+Private Const TVM_CREATEDRAGIMAGE           As Long = &H1112
 Private Const TVM_SORTCHILDREN              As Long = &H1113
 Private Const TVM_ENSUREVISIBLE             As Long = &H1114
 Private Const TVM_INSERTITEM                As Long = &H1132
@@ -419,6 +420,7 @@ Private Const LVM_GETITEMRECT               As Long = &H100E
 Private Const LVM_SETITEMPOSITION           As Long = &H100F
 Private Const LVM_HITTEST                   As Long = &H1012
 Private Const LVM_ENSUREVISIBLE             As Long = &H1013
+Private Const LVM_CREATEDRAGIMAGE           As Long = &H1021
 Private Const LVM_REDRAWITEMS               As Long = &H1015
 Private Const LVM_ARRANGE                   As Long = &H1016
 Private Const LVM_DELETECOLUMN              As Long = &H101C
@@ -470,6 +472,8 @@ Private Const TB_ISBUTTONCHECKED            As Long = &H40A
 Private Const TB_SETSTATE                   As Long = &H411
 Private Const TB_GETSTATE                   As Long = &H412
 Private Const TB_DELETEBUTTON               As Long = &H416
+Private Const TB_BUTTONCOUNT                As Long = &H418
+Private Const TB_CUSTOMIZE                  As Long = &H41B
 Private Const TB_GETITEMRECT                As Long = &H41D
 Private Const TB_BUTTONSTRUCTSIZE           As Long = &H41E
 Private Const TB_SETBUTTONSIZE              As Long = &H41F
@@ -480,8 +484,15 @@ Private Const TB_SETHOTIMAGELIST            As Long = &H434
 Private Const TB_SETDISABLEDIMAGELIST       As Long = &H436
 Private Const TB_GETBUTTONSIZE              As Long = &H43A
 Private Const TB_INSERTBUTTON               As Long = &H443
+Private Const TB_SAVERESTORE                As Long = &H44C
 Private Const TB_SETEXTENDEDSTYLE           As Long = &H454
+Private Const TBN_GETBUTTONINFO             As Long = -720
 Private Const TBN_DROPDOWN                  As Long = -710
+Private Const TBN_TOOLBARCHANGE             As Long = -708
+Private Const TBN_QUERYDELETE               As Long = -707
+Private Const TBN_QUERYINSERT               As Long = -706
+'--- where toolbars are kept
+Private Const HKEY_CURRENT_USER             As Long = &H80000001
 Private Const TTN_GETDISPINFO               As Long = -530
 '--- menus
 Private Const MF_GRAYED                     As Long = &H1
@@ -550,6 +561,7 @@ Private Declare Function ImageList_Create Lib "comctl32" (ByVal cx As Long, ByVa
 Private Declare Function ImageList_Destroy Lib "comctl32" (ByVal himl As LongPtr) As Long
 Private Declare Function ImageList_Draw Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal hdcDst As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal fStyle As Long) As Long
 Private Declare Function ImageList_GetIcon Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal lFlags As Long) As LongPtr
+Private Declare Function ImageList_Merge Lib "comctl32" (ByVal himl1 As LongPtr, ByVal i1 As Long, ByVal himl2 As LongPtr, ByVal i2 As Long, ByVal dx As Long, ByVal dy As Long) As LongPtr
 Private Declare Function ImageList_ReplaceIcon Lib "comctl32" (ByVal himl As LongPtr, ByVal lIndex As Long, ByVal hIcon As LongPtr) As Long
 Private Declare Function KillTimer Lib "user32" (ByVal hWnd As LongPtr, ByVal nIDEvent As LongPtr) As Long
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As StdPicture) As Long
@@ -721,6 +733,20 @@ Private Type NMTOOLBAR
     iItem               As Long
 End Type
 
+Private Type NMTOOLBARBUTTON
+    Header              As NMHDR
+    iItem               As Long
+    Button              As TBBUTTON
+    cchText             As Long
+    pszText             As LongPtr
+End Type
+
+Private Type TBSAVEPARAMS
+    hKey                As LongPtr
+    pszSubKey           As LongPtr
+    pszValueName        As LongPtr
+End Type
+
 Private Type DRAWITEMSTRUCT
     CtlType             As Long
     CtlID               As Long
@@ -837,6 +863,29 @@ Private Function pvCompareNumbers(ByVal lpFirst As LongPtr, ByVal lpSecond As Lo
     Set oFirst = pvGetObject(lpFirst)
     Set oSecond = pvGetObject(lpSecond)
     pvCompareNumbers = oFirst.Index - oSecond.Index
+End Function
+
+'--- the picture of an image. IPictureDisp is the interface that it has
+Private Function pvMakeIcon(ByVal hImages As LongPtr, ByVal lIndex As Long) As StdPicture
+    Dim uPicture        As PICTDESC
+    Dim aPictureId(0 To 3) As Long
+
+    aPictureId(0) = &H7BF80981
+    aPictureId(1) = &H101ABF32
+    aPictureId(2) = &HAA00BB8B
+    aPictureId(3) = &HAB0C3000
+    uPicture.cbSizeofstruct = LenB(uPicture)
+    uPicture.picType = vbPicTypeIcon
+    uPicture.hPicture = ImageList_GetIcon(hImages, lIndex, imlTransparent)
+    Call OleCreatePictureIndirect(uPicture, aPictureId(0), 1, pvMakeIcon)
+End Function
+
+'--- of a list with one image, which is not needed any more
+Private Function pvTakeIcon(ByVal hImages As LongPtr) As StdPicture
+    If hImages <> 0 Then
+        Set pvTakeIcon = pvMakeIcon(hImages, 0)
+        Call ImageList_Destroy(hImages)
+    End If
 End Function
 
 '--- the number of an image in Windows from its number or key, -1 without one
@@ -1516,6 +1565,87 @@ Public Class ProgressBar
     End Sub
 End Class
 
+'--- other names of the classes, which VB6 has too
+Public Class INode
+    Attribute VB_Base = "Node"
+End Class
+
+Public Class INodes
+    Attribute VB_Base = "Nodes"
+End Class
+
+Public Class IListItem
+    Attribute VB_Base = "ListItem"
+End Class
+
+Public Class IListItems
+    Attribute VB_Base = "ListItems"
+End Class
+
+Public Class IListSubItem
+    Attribute VB_Base = "ListSubItem"
+End Class
+
+Public Class IListSubItems
+    Attribute VB_Base = "ListSubItems"
+End Class
+
+Public Class IColumnHeader
+    Attribute VB_Base = "ColumnHeader"
+End Class
+
+Public Class IColumnHeaders
+    Attribute VB_Base = "ColumnHeaders"
+End Class
+
+Public Class IListImage
+    Attribute VB_Base = "ListImage"
+End Class
+
+Public Class IListImages
+    Attribute VB_Base = "ListImages"
+End Class
+
+Public Class ITab
+    Attribute VB_Base = "Tab"
+End Class
+
+Public Class ITabs
+    Attribute VB_Base = "Tabs"
+End Class
+
+Public Class IPanel
+    Attribute VB_Base = "Panel"
+End Class
+
+Public Class IPanels
+    Attribute VB_Base = "Panels"
+End Class
+
+Public Class IButton
+    Attribute VB_Base = "Button"
+End Class
+
+Public Class IButtons
+    Attribute VB_Base = "Buttons"
+End Class
+
+Public Class IButtonMenu
+    Attribute VB_Base = "ButtonMenu"
+End Class
+
+Public Class IButtonMenus
+    Attribute VB_Base = "ButtonMenus"
+End Class
+
+Public Class IComboItem
+    Attribute VB_Base = "ComboItem"
+End Class
+
+Public Class IComboItems
+    Attribute VB_Base = "ComboItems"
+End Class
+
 Public Class ListImage
     '=========================================================================
     ' Constants and member variables
@@ -1769,19 +1899,9 @@ Public Class ImageList
         End If
     End Sub
 
-    Private Function pvMakeIcon(ByVal lIndex As Long) As StdPicture
-        Dim uPicture        As PICTDESC
-        Dim aPictureId(0 To 3) As Long
-
-        '--- IPictureDisp
-        aPictureId(0) = &H7BF80981
-        aPictureId(1) = &H101ABF32
-        aPictureId(2) = &HAA00BB8B
-        aPictureId(3) = &HAB0C3000
-        uPicture.cbSizeofstruct = LenB(uPicture)
-        uPicture.picType = vbPicTypeIcon
-        uPicture.hPicture = ImageList_GetIcon(hImageList, lIndex, imlTransparent)
-        Call OleCreatePictureIndirect(uPicture, aPictureId(0), 1, pvMakeIcon)
+    '--- the second image on top of the first one
+    Public Function Overlay(ByVal Index1 As Variant, ByVal Index2 As Variant) As StdPicture
+        Set Overlay = pvTakeIcon(ImageList_Merge(hImageList, m_oImages.Item(Index1).Index - 1, hImageList, m_oImages.Item(Index2).Index - 1, 0, 0))
     End Function
 
     '=========================================================================
@@ -1806,7 +1926,7 @@ Public Class ImageList
             Call ImageList_Draw(hImageList, oImage.Index - 1, Value(0), Value(1), Value(2), Choose(Value(3) + 1, ILD_NORMAL, ILD_TRANSPARENT, ILD_SELECTED, ILD_FOCUS))
         Case ucsLstGetIcon
             Set oImage = oItem
-            Set Value = pvMakeIcon(oImage.Index - 1)
+            Set Value = pvMakeIcon(hImageList, oImage.Index - 1)
         End Select
     End Sub
 
@@ -3008,6 +3128,16 @@ Public Class Node
         EnsureVisible = Base.frAsk(Me, ucsLstShow, False)
     End Function
 
+    '--- the image and the text as an icon
+    Public Function CreateDragImage() As StdPicture
+        Dim vPicture        As Variant
+
+        Base.frAct Me, ucsLstGetIcon, vPicture
+        If IsObject(vPicture) Then
+            Set CreateDragImage = vPicture
+        End If
+    End Function
+
     Friend Function frGetRelation(ByVal lRelation As Long) As Node
         Dim vNode           As Variant
 
@@ -3690,6 +3820,8 @@ Public Class TreeView
             Value = (SendMessage(Base.hWnd, TVM_GETITEMRECT, 1, VarPtr(uRect)) <> 0)
         Case ucsLstShow
             Value = (SendMessage(Base.hWnd, TVM_ENSUREVISIBLE, 0, oNode.frItem) <> 0)
+        Case ucsLstGetIcon
+            Set Value = pvTakeIcon(SendMessage(Base.hWnd, TVM_CREATEDRAGIMAGE, 0, oNode.frItem))
         Case ucsLstSort
             pvSort oNode
         End Select
@@ -4285,6 +4417,16 @@ Public Class ListItem
             If lColumn <= m_oSubItems.Count Then
                 frGetIcon = m_oSubItems.Item(lColumn).ReportIcon
             End If
+        End If
+    End Function
+
+    '--- the image and the text as an icon
+    Public Function CreateDragImage() As StdPicture
+        Dim vPicture        As Variant
+
+        Base.frAct Me, ucsLstGetIcon, vPicture
+        If IsObject(vPicture) Then
+            Set CreateDragImage = vPicture
         End If
     End Function
 
@@ -5205,6 +5347,12 @@ Public Class ListView
         End Select
     End Sub
 
+    Private Function pvMakeDragImage(oItem As ListItem) As StdPicture
+        Dim uPoint          As POINTAPI
+
+        Set pvMakeDragImage = pvTakeIcon(SendMessage(Base.hWnd, LVM_CREATEDRAGIMAGE, oItem.Index - 1, VarPtr(uPoint)))
+    End Function
+
     Private Sub m_oList_Act(oItem As Object, ByVal Action As Long, Value As Variant)
         Dim oListItem       As ListItem
 
@@ -5264,6 +5412,8 @@ Public Class ListView
             Value = Base.frToUnitsY(pvGetRect(oListItem.Index).Bottom - pvGetRect(oListItem.Index).Top)
         Case ucsLstSetPosition
             Call SendMessage(Base.hWnd, LVM_SETITEMPOSITION, oListItem.Index - 1, (CLng(Base.frFromUnitsY(Value(1))) And &H7FFF) * &H10000 + (CLng(Base.frFromUnitsX(Value(0))) And &HFFFF&))
+        Case ucsLstGetIcon
+            Set Value = pvMakeDragImage(oListItem)
         Case ucsLstShow
             Value = (SendMessage(Base.hWnd, LVM_GETTOPINDEX, 0, 0) > oListItem.Index - 1 Or SendMessage(Base.hWnd, LVM_GETTOPINDEX, 0, 0) + SendMessage(Base.hWnd, LVM_GETCOUNTPERPAGE, 0, 0) < oListItem.Index)
             Call SendMessage(Base.hWnd, LVM_ENSUREVISIBLE, oListItem.Index - 1, 0)
@@ -5819,7 +5969,7 @@ Public Class Toolbar
         m_bShowTips = bValue
     End Property
 
-    '--- the window for changing the buttons is not there
+    '--- only kept, a double click does not open the window for changing the buttons
     Public Property Get AllowCustomize() As Boolean
         AllowCustomize = m_bAllowCustomize
     End Property
@@ -5850,6 +6000,62 @@ Public Class Toolbar
     '=========================================================================
     ' Methods
     '=========================================================================
+
+    '--- the window where the user chooses the buttons
+    Public Sub Customize()
+        Base.Use
+        Call SendMessage(Base.hWnd, TB_CUSTOMIZE, 0, 0)
+    End Sub
+
+    '--- the order of the buttons in the registry of the user
+    Public Sub SaveToolbar(ByVal Key As String, ByVal Subkey As String, ByVal Value As String)
+        pvSaveRestore Key, Subkey, Value, True
+    End Sub
+
+    Public Sub RestoreToolbar(ByVal Key As String, ByVal Subkey As String, ByVal Value As String)
+        pvSaveRestore Key, Subkey, Value, False
+        pvReadCount
+    End Sub
+
+    Private Sub pvSaveRestore(sKey As String, ByVal sSubkey As String, sValue As String, ByVal bSave As Boolean)
+        Dim uParams         As TBSAVEPARAMS
+
+        Base.Use
+        sSubkey = sKey & "\" & sSubkey
+        uParams.hKey = HKEY_CURRENT_USER
+        uParams.pszSubKey = StrPtr(sSubkey)
+        uParams.pszValueName = StrPtr(sValue)
+        Call SendMessage(Base.hWnd, TB_SAVERESTORE, Abs(bSave), VarPtr(uParams))
+    End Sub
+
+    Private Sub pvReadCount()
+        m_lCount = CLng(SendMessage(Base.hWnd, TB_BUTTONCOUNT, 0, 0))
+        Base.frChange
+        RaiseEvent Change
+    End Sub
+
+    '--- Windows asks for one button after the other
+    Private Function pvAnswerButton(ByVal lParam As LongPtr) As Boolean
+        Dim uInfo           As NMTOOLBARBUTTON
+        Dim oButton         As Button
+        Dim sText           As String
+
+        Call CopyMemory(uInfo, ByVal lParam, LenB(uInfo))
+        If uInfo.iItem >= 0 And uInfo.iItem < m_oButtons.Count Then
+            Set oButton = m_oButtons.Item(uInfo.iItem + 1)
+            pvFillButton oButton, uInfo.Button
+            sText = oButton.Caption
+            If LenB(sText) = 0 Then
+                sText = oButton.ToolTipText
+            End If
+            If uInfo.pszText <> 0 And uInfo.cchText > 0 Then
+                sText = Left$(sText, uInfo.cchText - 1) & vbNullChar
+                Call CopyMemory(ByVal uInfo.pszText, ByVal StrPtr(sText), LenB(sText))
+            End If
+            Call CopyMemory(ByVal lParam, uInfo, LenB(uInfo))
+            pvAnswerButton = True
+        End If
+    End Function
 
     Private Function pvGetSize(ByVal bHeight As Boolean) As Long
         Dim lSize           As Long
@@ -5894,6 +6100,19 @@ Public Class Toolbar
     Private Sub pvInsert(oButton As Button)
         Dim uButton         As TBBUTTON
         Dim sText           As String
+
+        pvFillButton oButton, uButton
+        If oButton.Style <> tbrSeparator And oButton.Style <> tbrPlaceholder Then
+            sText = oButton.Caption
+        End If
+        If LenB(sText) <> 0 Then
+            uButton.iString = StrPtr(sText)
+        End If
+        Call SendMessage(Base.hWnd, TB_INSERTBUTTON, m_lCount, VarPtr(uButton))
+        m_lCount = m_lCount + 1
+    End Sub
+
+    Private Sub pvFillButton(oButton As Button, uButton As TBBUTTON)
         Dim lStyle          As Long
 
         uButton.idCommand = oButton.Index
@@ -5907,13 +6126,7 @@ Public Class Toolbar
             If uButton.iBitmap < 0 Then
                 uButton.iBitmap = I_IMAGENONE
             End If
-            sText = oButton.Caption
-            If LenB(sText) <> 0 Then
-                uButton.iString = StrPtr(sText)
-            End If
         End If
-        Call SendMessage(Base.hWnd, TB_INSERTBUTTON, m_lCount, VarPtr(uButton))
-        m_lCount = m_lCount + 1
     End Sub
 
     Private Function pvGetState(oButton As Button) As Long
@@ -6093,6 +6306,12 @@ Public Class Toolbar
             pvDropDown m_oButtons.Item(uButton.iItem)
         ElseIf Message = WM_NOTIFY And Code = TTN_GETDISPINFO Then
             pvAnswerTip lParam
+        ElseIf Message = WM_NOTIFY And (Code = TBN_QUERYINSERT Or Code = TBN_QUERYDELETE) Then
+            Result = 1
+        ElseIf Message = WM_NOTIFY And Code = TBN_GETBUTTONINFO Then
+            Result = Abs(pvAnswerButton(lParam))
+        ElseIf Message = WM_NOTIFY And Code = TBN_TOOLBARCHANGE Then
+            pvReadCount
         End If
     End Sub
 

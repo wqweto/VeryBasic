@@ -1,0 +1,87 @@
+Import "std\Forms.veb"
+Option Explicit
+
+Private Type UcsVersion
+    Major               As Byte
+    Minor               As Byte
+    Build               As Integer
+End Type
+
+Private Class cFirst
+    Public Property Get Left() As Single
+        Left = 5
+    End Sub
+
+    Public Function CutText() As String
+        CutText = Left("abc", 2) & Left
+    End Function
+End Class
+
+Private Class cSecond
+    Public Value As Long
+End Class
+
+Private Declare Function GetVersion Lib "kernel32" () As UcsVersion
+Private Declare Function GetVersionNumber Lib "kernel32" Alias "GetVersion" () As Long
+Private Declare Function MulDivAny Lib "kernel32" Alias "MulDiv" (ByVal nNumber As Any, ByVal nNumerator As Long, ByVal nDenominator As Long) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+
+Private Sub Show(sWhat As String)
+    Console.WriteLine sWhat & ": " & Err.Number
+    Err.Clear
+End Sub
+
+Private Function GetMixed(ByVal lValue As Long) As Variant
+    GetMixed = lValue
+End Function
+
+Private Sub TakeSecond(ByVal oSecond As cSecond)
+    Console.WriteLine "taken"
+End Sub
+
+Private Function HasBytes(baData() As Byte) As Boolean
+    HasBytes = baData
+End Function
+
+Private Function JoinProperty(property As String) As String
+    property = property & "!"
+    JoinProperty = property
+End Function
+
+Sub Main()
+    Dim aSteps(0 To 2) As Long
+    Dim baData() As Byte
+    Dim oFirst As New cFirst
+    Dim vValue As Variant
+    Dim oApp As Object
+    Dim lIdx As Long
+
+    On Error Resume Next
+    Console.WriteLine "x" & Err.Descriptoin
+    Show "Err member"
+    vValue = Nothing
+    Show "Nothing without Set"
+    TakeSecond oFirst
+    Show "other class"
+    Error.Raise 5
+    Show "member of a function"
+    Environ("PATH") = "x"
+    Console.WriteLine "Environ fails " & (Err.Number <> 0)
+    Err.Clear
+    Set oApp = App
+    Console.WriteLine "App " & (oApp.Path = App.Path)
+    Show "App"
+    Console.WriteLine GetVersion.Major = (GetVersionNumber And 255)
+    Console.WriteLine MulDivAny(ByVal 1.5!, 1, 1)
+    Show "ByVal Single"
+    Console.WriteLine HasBytes(baData)
+    ReDim baData(0 To 1) As Byte
+    Console.WriteLine HasBytes(baData)
+    Console.WriteLine JoinProperty("text")
+    Console.WriteLine oFirst.CutText()
+    Console.WriteLine VBRUN.KeyCodeConstants.vbKeyEscape
+    For aSteps(1) = 1 To 3
+        lIdx = lIdx + aSteps(1)
+    Next aSteps(1)
+    Console.WriteLine lIdx & " " & aSteps(1)
+End Sub

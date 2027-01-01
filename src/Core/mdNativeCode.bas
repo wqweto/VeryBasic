@@ -1720,7 +1720,7 @@ Private Function pvIsDirectCall(sText As String) As Boolean
     Dim aParts()        As String
 
     aParts = Split(sText, "|")
-    If Not aParts(1) Like "*[VPE]*" And Not aParts(0) Like "*[MH]*" Then
+    If Not aParts(1) Like "*[VPE1-8]*" And Not aParts(0) Like "*[MH]*" Then
         pvIsDirectCall = (InStr(aParts(0), "A") = 0 Or Not aParts(1) Like "*[TU]*")
     End If
 End Function
@@ -1732,7 +1732,7 @@ Private Function pvGetNativeType(sKind As String, Optional ByVal IsResult As Boo
         pvGetNativeType = "vb_r4"
     Case "R", "D"
         pvGetNativeType = "vb_r8"
-    Case "C"
+    Case "C", "1" To "8"
         pvGetNativeType = "vb_i8"
     Case "-"
         pvGetNativeType = "void"
@@ -1924,7 +1924,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     If aParts(1) Like "*P?" Then
         pvAdd "CHECK(" & lPos & ", own_call_rest((vb_ptr)" & sFunction & ", " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & Abs(bAnsi) & ", b, " & pvGetResultCode(sResultKind) & ", " & IIf(lResult >= 0, sResult, "0") & "))"
     Else
-        bChecked = (sFunction = "f" And GetPointerSize() = 4 And InStr(aParts(1), "V") = 0 And Len(aParts(1)) <= LNG_MAX_CHECKED)
+        bChecked = (sFunction = "f" And GetPointerSize() = 4 And InStr(aParts(1), "V") = 0 And Not sResultKind Like "#" And Len(aParts(1)) <= LNG_MAX_CHECKED)
         If bChecked Then
             pvAdd "if (!g) {"
             pvAddFirstCall uProgram, aParts, sTypes, sArguments, lPos
@@ -1938,6 +1938,8 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
             pvAdd sFunction & ";"
         ElseIf sResultKind = "V" Then
             pvAdd "RELEASE_VAR(" & sResult & ") *(vb_variant *)(" & sResult & ") = " & sFunction & ";"
+        ElseIf sResultKind Like "#" Then
+            pvAdd "{ vb_i8 w = " & sFunction & "; COPY_BYTES(P(" & sResult & "), &w, " & sResultKind & "); }"
         ElseIf m_aInMemory(lResult) Then
             pvAdd pvGetValueAccess(pvGetSlotType(uProgram, m_lProcedure, lResult)) & "(" & sResult & ") = " & sFunction & ";"
         Else
@@ -4418,6 +4420,11 @@ Private Sub pvAddOutsideCall(uProgram As UcsProgram, ByVal lProcedure As Long, s
         cLines.Add "    " & vElem
     Next
     If LenB(sResult) <> 0 Then
+        If eResult = ucsTypRec Then
+            '--- it does not fit in the registers
+            cLines.Add "    if (q != 0) FREE(q);"
+            cLines.Add "    q = 0;"
+        End If
         cLines.Add "    return" & IIf(eResult = ucsTypNone, vbNullString, " q") & ";"
         Exit Sub
     End If

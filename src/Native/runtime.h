@@ -2161,6 +2161,44 @@ static vb_i4 x_keepnullvar(vb_ptr a)
     return 0;
 }
 
+/* what VB6 refuses only when it runs */
+static vb_i4 x_failvar(vb_ptr a) { return I4(a); }
+
+/* On x GoTo and On x GoSub */
+static vb_i4 x_checkjumpvar(vb_ptr a)
+{
+    return I4(a) < 0 || I4(a) > 255 ? 5 : 0;
+}
+
+/* the places to return to are the characters of a text */
+static vb_i4 x_pushreturnvar(vb_ptr a)
+{
+    vb_ptr v = P(a), x = P(v);
+    vb_i4 n = VB_SIZE(x);
+    vb_ptr r = f_SysAllocStringByteLen(0, n + 2);
+    if (r == 0) return VB_ERR_SPACE;
+    if (n != 0) COPY_BYTES(r, x, n);
+    VT(r + n) = (vb_u2)I4(a + VB_SLOT);
+    if (x != 0) f_SysFreeString(x);
+    P(v) = r;
+    return 0;
+}
+
+static vb_i4 x_popreturnvar(vb_ptr a)
+{
+    vb_ptr v = P(a), x = P(v), r = 0;
+    vb_i4 n = VB_SIZE(x);
+    if (n == 0) return 3;
+    if (n > 2) {
+        r = f_SysAllocStringByteLen(x, n - 2);
+        if (r == 0) return VB_ERR_SPACE;
+    }
+    I4(a) = VT(x + n - 2);
+    P(v) = r;
+    f_SysFreeString(x);
+    return 0;
+}
+
 static vb_i4 x_iif(vb_ptr a)
 {
     vb_ptr yes = a + VB_SLOT, no = yes + VB_SLOT;

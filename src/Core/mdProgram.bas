@@ -208,6 +208,7 @@ Public Const LNG_ROLE_SELECT            As Long = 3
 Public Const LNG_ROLE_WITH              As Long = 4
 Public Const LNG_ROLE_EACH              As Long = 5
 Public Const LNG_ROLE_ITEM              As Long = 6
+Public Const LNG_ROLE_RETURN            As Long = 7
 Public Const LNG_ROLE_SOURCE            As Long = 7
 Public Const LNG_ROLE_LOCK              As Long = 8
 Public Const LNG_ROLE_TEMP              As Long = 9

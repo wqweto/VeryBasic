@@ -107,8 +107,10 @@ Public Enum UcsBuiltinEnum
     ucsBltArrayTrimVar
     ucsBltCDec
     ucsBltCallByName
+    ucsBltCheckJumpVar
     ucsBltChoose
     ucsBltCVErr
+    ucsBltFailVar
     ucsBltIIf
     ucsBltIsArray
     ucsBltIsDate
@@ -122,6 +124,8 @@ Public Enum UcsBuiltinEnum
     ucsBltLBound
     ucsBltLBoundVar
     ucsBltObjPtr
+    ucsBltPopReturnVar
+    ucsBltPushReturnVar
     ucsBltSkipNullVar
     ucsBltStrPtr
     ucsBltSwitch
@@ -183,6 +187,7 @@ Public Enum UcsBuiltinEnum
     ucsBltDoEvents
     ucsBltEnviron
     ucsBltGetObject
+    ucsBltGetAllSettings
     ucsBltGetSetting
     ucsBltInputBox
     ucsBltLoadPicture
@@ -313,8 +318,10 @@ Public Sub LoadBuiltins()
     AddBuiltin "ArrayTrimVar", ucsTypLong, "Ref,Long"
     AddBuiltin "CDec", ucsTypVar, "Var"
     AddBuiltin "CallByName", ucsTypVar, "Obj,Str,Long,Arr"
+    AddBuiltin "CheckJumpVar", ucsTypLong, "Long"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
     AddBuiltin "CVErr", ucsTypVar, "Long"
+    AddBuiltin "FailVar", ucsTypVar, "Long"
     AddBuiltin "IIf", ucsTypVar, "Expression:Bool,TruePart:Var,FalsePart:Var"
     AddBuiltin "IsArray", ucsTypBool, "Var"
     AddBuiltin "IsDate", ucsTypBool, "Var"
@@ -328,6 +335,8 @@ Public Sub LoadBuiltins()
     AddBuiltin "LBound", ucsTypLong, "Ref,Long=1"
     AddBuiltin "LBoundVar", ucsTypLong, "Ref,Long=1"
     AddBuiltin "ObjPtr", ucsTypLong, "Obj"
+    AddBuiltin "PopReturnVar", ucsTypLong, "Ref"
+    AddBuiltin "PushReturnVar", ucsTypNone, "Ref,Long"
     AddBuiltin "SkipNullVar", ucsTypVar, "Var"
     AddBuiltin "StrPtr", ucsTypLong, "Ref"
     AddBuiltin "Switch", ucsTypVar, "Arr"
@@ -389,6 +398,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "DoEvents", ucsTypInt, ""
     AddBuiltin "Environ", ucsTypStr, "Var"
     AddBuiltin "GetObject", ucsTypObj, "PathName:Var=missing,Class:Var=missing"
+    AddBuiltin "GetAllSettings", ucsTypVar, "AppName:Str,Section:Str"
     AddBuiltin "GetSetting", ucsTypStr, "AppName:Str,Section:Str,Key:Str,Default:Str="
     AddBuiltin "InputBox", ucsTypStr, "Prompt:Str,Title:Str=,Default:Str=,XPos:Var=missing,YPos:Var=missing"
     AddBuiltin "LoadPicture", ucsTypObj, "FileName:Var=missing,Size:Var=missing,ColorDepth:Var=missing,X:Var=missing,Y:Var=missing"

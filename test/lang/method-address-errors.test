@@ -2,7 +2,6 @@ args: check method-address-errors.veb
 vb6: no
 exit: 1
 --- error
-method-address-errors.veb(13,21): error 1031: Type mismatch, 'Long' expected
 method-address-errors.veb(19,16): error 1003: Unexpected 'CDecl'
 method-address-errors.veb(32,30): error 1017: 'Done' is not a procedure
 method-address-errors.veb(44,28): error 1032: There is no member 'pvHide'

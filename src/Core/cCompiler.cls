@@ -83,6 +83,12 @@ Private m_lLoops                    As Long
 Private m_aNamedLabels()            As UcsNamedLabelType
 Private m_lNamedLabels              As Long
 Private m_bHasJumps                 As Boolean
+Private m_bHasGoSubs                As Boolean
+Private m_aReturns()                As Long
+Private m_lReturns                  As Long
+Private m_lReturnLabel              As Long
+Private m_lReturnStack              As Long
+Private m_lReturnSlot               As Long
 Private m_bStaticLocals             As Boolean
 '--- kept program
 Private m_lState                    As Long
@@ -3197,7 +3203,9 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_uProc.StartLine = g_uTree.Tokens(g_uTree.Nodes(lNode).Token).Line
         g_uProc.EndLine = g_uTree.Tokens(g_uTree.Nodes(lNode).EndToken).Line
     End If
-    m_bHasJumps = pvHasJumps(g_uTree.Nodes(lNode).LastChild)
+    m_bHasJumps = False
+    m_bHasGoSubs = False
+    pvFindJumps g_uTree.Nodes(lNode).LastChild
     m_bStaticLocals = ((g_uTree.Nodes(lNode).Flags And ucsFlgStatic) <> 0)
     If g_eClass <> ucsTypNone Then
         g_lMeSymbol = AddSymbol(ucsSymLocal, 0, 0)
@@ -3215,6 +3223,13 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         g_aSymbols(g_lResultSymbol).DataType = eType
         g_aSymbols(g_lResultSymbol).Index = AddLocal(IIf(g_uTree.Nodes(lNode).NameId = 0, vbNullString, GetNodeName(lNode)), eType)
         g_uProc.ResultSlot = g_aSymbols(g_lResultSymbol).Index
+    End If
+    If m_bHasGoSubs Then
+        m_lReturns = 0
+        ReDim m_aReturns(1 To 16) As Long
+        m_lReturnLabel = AddLabel()
+        m_lReturnStack = AddLocal(vbNullString, ucsTypStr, Role:=LNG_ROLE_RETURN)
+        m_lReturnSlot = AddLocal(vbNullString, ucsTypLong, Role:=LNG_ROLE_RETURN)
     End If
     If g_bDebug And g_uTree.Nodes(lNode).NameId <> 0 Then
         If GetNodeName(lNode) <> STR_EVALUATE Then
@@ -3244,6 +3259,13 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         End If
     End If
     Emit ucsOpcRet
+    If m_bHasGoSubs Then
+        PlaceLabel m_lReturnLabel
+        For lIdx = 1 To m_lReturns
+            pvEmitJumpIfEqual m_lReturnSlot, lIdx, m_aReturns(lIdx), JumpIfTrue:=True
+        Next
+        Emit ucsOpcRet
+    End If
     For lIdx = 1 To m_lNamedLabels
         If Not m_aNamedLabels(lIdx).IsPlaced Then
             ReportError ucsErrNoLabel, m_aNamedLabels(lIdx).Node, Param:=GetNameText(m_aNamedLabels(lIdx).NameId)
@@ -3368,9 +3390,12 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         sKinds = sKinds & "-"
         '--- a type that is not known is already reported
         g_bFailed = g_bFailed Or g_uTree.Nodes(lNode).TypeNode <> 0
-    ElseIf GetSlot(eType) = ucsTypRec Then
+    ElseIf GetSlot(eType) = ucsTypRec And GetTypeSize(g_uOutput.Types, eType) > LNG_MAX_RESULT Then
         '--- the calls are reported
         sKinds = sKinds & "-"
+    ElseIf GetSlot(eType) = ucsTypRec Then
+        sKinds = sKinds & GetTypeSize(g_uOutput.Types, eType)
+        g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
     Else
         sKinds = sKinds & GetNativeKind(GetSlot(eType))
         g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
@@ -3473,22 +3498,22 @@ Private Sub pvCompileInitialValues(ByVal lUnit As Long)
 End Sub
 
 '--- code that can enter a loop without its first line needs the checks of the debugger
-Private Function pvHasJumps(ByVal lNode As Long) As Boolean
-    Do While lNode <> 0
+Private Sub pvFindJumps(ByVal lNode As Long)
+    Do While lNode <> 0 And Not m_bHasGoSubs
         Select Case g_uTree.Nodes(lNode).Kind
         Case ucsNodGoTo, ucsNodOnError, ucsNodResume
-            pvHasJumps = True
+            m_bHasJumps = True
+        Case ucsNodGoSub
+            m_bHasJumps = True
+            m_bHasGoSubs = True
         Case Else
             If g_uTree.Nodes(lNode).FirstChild <> 0 Then
-                pvHasJumps = pvHasJumps(g_uTree.Nodes(lNode).FirstChild)
+                pvFindJumps g_uTree.Nodes(lNode).FirstChild
             End If
         End Select
-        If pvHasJumps Then
-            Exit Do
-        End If
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
-End Function
+End Sub
 
 Private Sub pvDeclareLocal(ByVal lNode As Long, Optional ByVal IsByRef As Boolean)
     Dim lName           As Long
@@ -3637,6 +3662,11 @@ Private Sub pvCompileBlock(ByVal lBlock As Long)
             pvCompileLabel lNode
         Case ucsNodGoTo, ucsNodOnError, ucsNodResume
             pvCompileJump lNode
+        Case ucsNodGoSub
+            StartStatement g_uTree.Nodes(lNode).Token
+            pvEmitGoSub lNode, pvAddReturn()
+        Case ucsNodOnJump
+            pvCompileOnJump lNode
         Case ucsNodReDim
             pvCompileReDim lNode
         Case ucsNodErase
@@ -3802,6 +3832,70 @@ Private Sub pvCompileJump(ByVal lNode As Long)
     End If
 End Sub
 
+'--- GoSub keeps the number of its place in m_aReturns, and Return goes there from the end of the procedure
+Private Function pvAddReturn() As Long
+    m_lReturns = m_lReturns + 1
+    If m_lReturns > UBound(m_aReturns) Then
+        ReDim Preserve m_aReturns(1 To 2 * m_lReturns) As Long
+    End If
+    m_aReturns(m_lReturns) = AddLabel()
+    pvAddReturn = m_lReturns
+End Function
+
+Private Sub pvEmitGoSub(ByVal lNode As Long, ByVal lReturn As Long)
+    Emit ucsOpcPushLocalRef, m_lReturnStack, 1
+    Emit ucsOpcPushLong, lReturn, 1
+    Emit ucsOpcCallBuiltin, ucsBltPushReturnVar, -2
+    EmitJump ucsOpcJump, m_aNamedLabels(pvFindNamedLabel(g_uTree.Nodes(lNode).NameId, lNode)).Label
+    PlaceLabel m_aReturns(lReturn)
+End Sub
+
+Private Sub pvEmitJumpIfEqual(ByVal lSlot As Long, ByVal lValue As Long, ByVal lLabel As Long, ByVal JumpIfTrue As Boolean)
+    Emit ucsOpcLoadLocalLong, lSlot, 1
+    Emit ucsOpcPushLong, lValue, 1
+    Emit ucsOpcEqLong, , -1
+    EmitJump IIf(JumpIfTrue, ucsOpcJumpIf, ucsOpcJumpIfNot), lLabel, -1
+End Sub
+
+'--- without a label for the number the next statement follows
+Private Sub pvCompileOnJump(ByVal lNode As Long)
+    Dim lExpr           As Long
+    Dim lSlot           As Long
+    Dim lLabel          As Long
+    Dim lIdx            As Long
+    Dim lNext           As Long
+    Dim lEnd            As Long
+
+    StartStatement g_uTree.Nodes(lNode).Token
+    lExpr = g_uTree.Nodes(lNode).FirstChild
+    If Not BindValue(lExpr) Then
+        Exit Sub
+    ElseIf Not CheckConversion(lExpr, ucsTypLong) Then
+        Exit Sub
+    End If
+    EmitExpression lExpr, ucsTypLong
+    Emit ucsOpcCallBuiltin, ucsBltCheckJumpVar
+    lSlot = AddLocal(vbNullString, ucsTypLong, Role:=LNG_ROLE_SELECT)
+    Emit ucsOpcStoreLocalLong, lSlot, -1
+    ClearTemps
+    lEnd = AddLabel()
+    lLabel = g_uTree.Nodes(lExpr).NextNode
+    Do While lLabel <> 0
+        lIdx = lIdx + 1
+        If g_uTree.Nodes(lLabel).Kind = ucsNodGoTo Then
+            pvEmitJumpIfEqual lSlot, lIdx, m_aNamedLabels(pvFindNamedLabel(g_uTree.Nodes(lLabel).NameId, lLabel)).Label, JumpIfTrue:=True
+        Else
+            lNext = AddLabel()
+            pvEmitJumpIfEqual lSlot, lIdx, lNext, JumpIfTrue:=False
+            pvEmitGoSub lLabel, pvAddReturn()
+            EmitJump ucsOpcJump, lEnd
+            PlaceLabel lNext
+        End If
+        lLabel = g_uTree.Nodes(lLabel).NextNode
+    Loop
+    PlaceLabel lEnd
+End Sub
+
 Private Sub pvCompileSelect(ByVal lNode As Long)
     Dim lExpr           As Long
     Dim lCase           As Long
@@ -3958,6 +4052,8 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
     If bTarget And g_uTree.Nodes(lExpr).Kind = ucsNodNothing And eType = ucsTypVar And Not HasAddress(lTarget) Then
         '--- a member that is found later takes Nothing without Set
         eFlags = eFlags Or ucsFlgSet
+    ElseIf bTarget And g_uTree.Nodes(lExpr).Kind = ucsNodNothing And (eFlags And ucsFlgSet) = 0 And (eType = ucsTypVar Or (GetKind(eType) = ucsKndExternal And HasAddress(lTarget))) Then
+        BindFailure lExpr, ucsErrObjectNotSet
     End If
     If (eFlags And ucsFlgSet) <> 0 Then
         If Not BindObject(lExpr) Then
@@ -4096,7 +4192,7 @@ Private Sub pvCompileLoad(ByVal lCall As Long, ByVal lSymbol As Long)
 
     lArg = g_uTree.Nodes(g_uTree.Nodes(lCall).FirstChild).NextNode
     bLoad = (LCase$(GetNameText(g_aSymbols(lSymbol).NameId)) = "load")
-    If Not BindExpression(lArg) Then
+    If Not BindObject(lArg) Then
         Exit Sub
     End If
     If g_uTree.Nodes(lArg).Access = ucsAccElement Then
@@ -4797,11 +4893,19 @@ Private Sub pvCompileExit(ByVal lNode As Long)
 End Sub
 
 '--- the value is assigned to the name of the function, an object with Set
+'--- alone it goes back to the last GoSub if the procedure has one, otherwise it leaves the procedure
 Private Sub pvCompileReturn(ByVal lNode As Long)
     Dim lExpr           As Long
     Dim lTarget         As Long
 
     StartStatement g_uTree.Nodes(lNode).Token
+    If m_bHasGoSubs And g_uTree.Nodes(lNode).FirstChild = 0 Then
+        Emit ucsOpcPushLocalRef, m_lReturnStack, 1
+        Emit ucsOpcCallBuiltin, ucsBltPopReturnVar
+        Emit ucsOpcStoreLocalLong, m_lReturnSlot, -1
+        EmitJump ucsOpcJump, m_lReturnLabel
+        Exit Sub
+    End If
     If g_aSymbols(g_lProcSymbol).NameId = 0 Then
         ReportError ucsErrExitOutside, lNode, Param:="Return"
         Exit Sub

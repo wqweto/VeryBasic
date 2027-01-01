@@ -1,0 +1,22 @@
+data\main.veb created, source files: 3
+fData.frm(20): Locked of Data is not supported
+load Name False
+reposition
+first: Ann|30.50|1|Ann|False
+1 Recordset 4
+reposition
+next: Bob|20.00|0|Bob|False
+reposition
+find: Cid||1|Cid|False
+changed True
+reposition
+back: Ann|30.50|1|Ann|False
+reposition
+last: Cyd||1|Cyd|False
+reposition
+new: ||0||False
+reposition
+query: Ann|30.50|1|Ann|False
+reposition
+error 3021 No current record.
+exit 0

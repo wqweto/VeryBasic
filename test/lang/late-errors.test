@@ -1,0 +1,18 @@
+args: run late-errors.veb
+--- output
+Err member: 438
+Nothing without Set: 91
+other class: 13
+member of a function: 424
+Environ fails True
+App True
+App: 0
+True
+1069547520
+ByVal Single: 0
+False
+True
+text!
+ab5
+27
+6 4

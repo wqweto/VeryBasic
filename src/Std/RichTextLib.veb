@@ -12,6 +12,7 @@ Option Explicit
 DefObj A-Z
 
 Import "std\Forms.veb"
+Import Library "ComTypes" As OleTypes
 
 '=========================================================================
 ' Public enums
@@ -147,17 +148,29 @@ Private Const EM_EXLINEFROMCHAR         As Long = WM_USER + 54
 Private Const EM_EXSETSEL               As Long = WM_USER + 55
 Private Const EM_FORMATRANGE            As Long = WM_USER + 57
 Private Const EM_GETCHARFORMAT          As Long = WM_USER + 58
+Private Const EM_GETOLEINTERFACE        As Long = WM_USER + 60
 Private Const EM_GETPARAFORMAT          As Long = WM_USER + 61
 Private Const EM_HIDESELECTION          As Long = WM_USER + 63
 Private Const EM_SETBKGNDCOLOR          As Long = WM_USER + 67
 Private Const EM_SETCHARFORMAT          As Long = WM_USER + 68
 Private Const EM_SETEVENTMASK           As Long = WM_USER + 69
 Private Const EM_SETPARAFORMAT          As Long = WM_USER + 71
+Private Const EM_SETOLECALLBACK         As Long = WM_USER + 70
 Private Const EM_SETTARGETDEVICE        As Long = WM_USER + 72
 Private Const EM_STREAMIN               As Long = WM_USER + 73
 Private Const EM_STREAMOUT              As Long = WM_USER + 74
 Private Const EM_SETTEXTEX              As Long = WM_USER + 97
 Private Const EM_FINDTEXT               As Long = WM_USER + 123
+'--- what is asked about an object
+Private Const REO_GETOBJ_NO_INTERFACES  As Long = 0
+'--- a storage in memory and answers about it
+Private Const STGM_READWRITE            As Long = &H2
+Private Const STGM_SHARE_EXCLUSIVE      As Long = &H10
+Private Const STGM_CREATE               As Long = &H1000
+Private Const S_OK                      As Long = 0
+Private Const E_NOTIMPL                 As Long = &H80004001
+'--- scales of a metafile
+Private Const MM_ANISOTROPIC            As Long = 8
 '--- its events and notifications
 Private Const ENM_CHANGE                As Long = &H1
 Private Const ENM_SELCHANGE             As Long = &H80000
@@ -208,6 +221,39 @@ Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hW
 Private Declare Function SendMessageAny Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, lParam As Any) As LongPtr
 Private Declare Function SendMessageText Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As String) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function CreateILockBytesOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, pplkbyt As IUnknown) As Long
+Private Declare Function StgCreateDocfileOnILockBytes Lib "ole32" (ByVal plkbyt As IUnknown, ByVal grfMode As Long, ByVal reserved As Long, ByVal ppstgOpen As LongPtr) As Long
+Private Declare Function BitBlt Lib "gdi32" (ByVal hDestDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal dwRop As Long) As Long
+Private Declare Function CreateCompatibleBitmap Lib "gdi32" (ByVal hDC As LongPtr, ByVal nWidth As Long, ByVal nHeight As Long) As LongPtr
+Private Declare Function CreateCompatibleDC Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function DeleteDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function DeleteObject Lib "gdi32" (ByVal hObject As LongPtr) As Long
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function PatBlt Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal dwRop As Long) As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function CreateMetaFile Lib "gdi32" Alias "CreateMetaFileW" (ByVal lpszFile As LongPtr) As LongPtr
+Private Declare Function CloseMetaFile Lib "gdi32" (ByVal hDC As LongPtr) As LongPtr
+Private Declare Function DeleteMetaFile Lib "gdi32" (ByVal hMF As LongPtr) As Long
+Private Declare Function GetMetaFileBitsEx Lib "gdi32" (ByVal hMF As LongPtr, ByVal nSize As Long, lpvData As Any) As Long
+Private Declare Function SetMapMode Lib "gdi32" (ByVal hDC As LongPtr, ByVal nMapMode As Long) As Long
+Private Declare Function SetWindowExtEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal nX As Long, ByVal nY As Long, ByVal lpSize As LongPtr) As Long
+Private Declare Function SetWindowOrgEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal nX As Long, ByVal nY As Long, ByVal lpPoint As LongPtr) As Long
+Private Declare Function SendMessageOle Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, lParam As OleTypes.IRichEditOle) As LongPtr
+
+Private Type REOBJECT
+    cbStruct            As Long
+    cp                  As Long
+    clsid(0 To 3)       As Long
+    poleobj             As LongPtr
+    pstg                As LongPtr
+    polesite            As LongPtr
+    sizelX              As Long
+    sizelY              As Long
+    dvaspect            As Long
+    dwFlags             As Long
+    dwUser              As Long
+End Type
 Private Declare Function StartDocument Lib "gdi32" Alias "StartDocW" (ByVal hDC As LongPtr, lpdi As DOCINFO) As Long
 Private Declare Function EndDocument Lib "gdi32" Alias "EndDoc" (ByVal hDC As LongPtr) As Long
 Private Declare Function StartPage Lib "gdi32" (ByVal hDC As LongPtr) As Long
@@ -314,7 +360,209 @@ Private Const LNG_LAST_TAB              As Long = 31
 ' Classes
 '=========================================================================
 
-'--- OLEObjects are not supported
+'--- the window asks it for a place where an object can keep its data. Without it there are no objects
+Private Class cObjectPlace
+    Implements OleTypes.IRichEditOleCallback
+
+    '=========================================================================
+    ' Interface IRichEditOleCallback
+    '=========================================================================
+
+    Private Function IRichEditOleCallback_GetNewStorage(ByVal lplpstg As LongPtr) As Long
+        Dim pBytes          As IUnknown
+
+        IRichEditOleCallback_GetNewStorage = CreateILockBytesOnHGlobal(0, 1, pBytes)
+        If IRichEditOleCallback_GetNewStorage = S_OK Then
+            IRichEditOleCallback_GetNewStorage = StgCreateDocfileOnILockBytes(pBytes, STGM_READWRITE Or STGM_SHARE_EXCLUSIVE Or STGM_CREATE, 0, lplpstg)
+        End If
+    End Function
+
+    Private Function IRichEditOleCallback_GetInPlaceContext(ByVal lplpFrame As LongPtr, ByVal lplpDoc As LongPtr, ByVal lpFrameInfo As LongPtr) As Long
+        IRichEditOleCallback_GetInPlaceContext = E_NOTIMPL
+    End Function
+
+    Private Function IRichEditOleCallback_ShowContainerUI(ByVal fShow As Long) As Long
+        IRichEditOleCallback_ShowContainerUI = E_NOTIMPL
+    End Function
+
+    Private Function IRichEditOleCallback_QueryInsertObject(ByVal lpclsid As LongPtr, ByVal lpstg As LongPtr, ByVal cp As Long) As Long
+        IRichEditOleCallback_QueryInsertObject = S_OK
+    End Function
+
+    Private Function IRichEditOleCallback_DeleteObject(ByVal lpoleobj As LongPtr) As Long
+        IRichEditOleCallback_DeleteObject = S_OK
+    End Function
+
+    Private Function IRichEditOleCallback_QueryAcceptData(ByVal lpdataobj As LongPtr, ByVal lpcfFormat As LongPtr, ByVal reco As Long, ByVal fReally As Long, ByVal hMetaPict As LongPtr) As Long
+        IRichEditOleCallback_QueryAcceptData = S_OK
+    End Function
+
+    Private Function IRichEditOleCallback_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+        IRichEditOleCallback_ContextSensitiveHelp = E_NOTIMPL
+    End Function
+
+    Private Function IRichEditOleCallback_GetClipboardData(ByVal lpchrg As LongPtr, ByVal reco As Long, ByVal lplpdataobj As LongPtr) As Long
+        IRichEditOleCallback_GetClipboardData = E_NOTIMPL
+    End Function
+
+    Private Function IRichEditOleCallback_GetDragDropEffect(ByVal fDrag As Long, ByVal grfKeyState As Long, ByVal pdwEffect As LongPtr) As Long
+        IRichEditOleCallback_GetDragDropEffect = S_OK
+    End Function
+
+    Private Function IRichEditOleCallback_GetContextMenu(ByVal seltype As Long, ByVal lpoleobj As LongPtr, ByVal lpchrg As LongPtr, ByVal lphmenu As LongPtr) As Long
+        IRichEditOleCallback_GetContextMenu = E_NOTIMPL
+    End Function
+End Class
+
+'--- a picture in the text or an object of another program
+Public Class OLEObject
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_sKey                      As String
+    Private m_sClass                    As String
+    Private m_lIndex                    As Long
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Key() As String
+        Key = m_sKey
+    End Property
+
+    Public Property Let Key(ByVal sValue As String)
+        m_sKey = sValue
+    End Property
+
+    Public Property Get Class() As String
+        [Class] = m_sClass
+    End Property
+
+    '--- the first one is 0
+    Public Property Get Index() As Long
+        Index = m_lIndex
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    Friend Sub frInit(ByVal lIndex As Long, sKey As String, sClass As String)
+        m_lIndex = lIndex
+        m_sKey = sKey
+        m_sClass = sClass
+    End Sub
+End Class
+
+'--- the window knows how many there are, here is only what it does not keep
+Public Class OLEObjects
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private m_oOwner                    As RichTextBox
+    Private m_cItems                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Count() As Long
+        Count = m_oOwner.frCountObjects()
+    End Property
+
+    '--- by its number from 0 or by its key
+    Public Property Get Item(ByVal Index As Variant) As OLEObject
+        Attribute Item.VB_UserMemId = 0
+        Dim oItem           As OLEObject
+
+        pvFill
+        If VarType(Index) = vbString Then
+            For Each oItem In m_cItems
+                If oItem.Key = Index Then
+                    Set Item = oItem
+                    Exit For
+                End If
+            Next
+        ElseIf Index >= 0 And Index < m_cItems.Count Then
+            Set Item = m_cItems.Item(Index + 1)
+        End If
+        If Item Is Nothing Then
+            On Error GoTo 0
+            Err.Raise rtfInvalidPropertyArrayIndex, , "Invalid property array index"
+        End If
+    End Property
+
+    Public Property Get NewEnum() As IUnknown
+        Attribute NewEnum.VB_UserMemId = -4
+        pvFill
+        Set NewEnum = m_cItems.[_NewEnum]
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a file or a picture, at the place of the selection
+    Public Function Add(Optional ByVal Index As Variant, Optional ByVal Key As Variant, Optional ByVal Source As Variant, Optional ByVal OLEClass As Variant) As OLEObject
+        Dim sKey            As String
+
+        If Not IsMissing(Key) Then
+            sKey = Key
+        End If
+        pvFill
+        m_oOwner.frInsertObject Source
+        If Count > m_cItems.Count Then
+            Set Add = New OLEObject
+            Add.frInit m_cItems.Count, sKey, "StaticMetafile"
+            m_cItems.Add Add
+        End If
+    End Function
+
+    Public Sub Clear()
+        Do While Count > 0
+            m_oOwner.frRemoveObject Count - 1
+        Loop
+        Set m_cItems = New Collection
+    End Sub
+
+    Public Sub Remove(ByVal Index As Variant)
+        Dim lIndex          As Long
+
+        lIndex = Item(Index).Index
+        m_oOwner.frRemoveObject lIndex
+        m_cItems.Remove lIndex + 1
+    End Sub
+
+    '--- those that come with a text have no key
+    Private Sub pvFill()
+        Dim oItem           As OLEObject
+
+        Do While m_cItems.Count > Count
+            m_cItems.Remove m_cItems.Count
+        Loop
+        Do While m_cItems.Count < Count
+            Set oItem = New OLEObject
+            oItem.frInit m_cItems.Count, vbNullString, vbNullString
+            m_cItems.Add oItem
+        Loop
+    End Sub
+
+    Friend Sub frInit(oOwner As RichTextBox)
+        Set m_oOwner = oOwner
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set m_cItems = New Collection
+    End Sub
+End Class
+
 Public Class RichTextBox
     '=========================================================================
     ' Public events
@@ -346,6 +594,9 @@ Public Class RichTextBox
     Private m_baStream()                As Byte
     Private m_lStreamSize               As Long
     Private m_lStreamPos                As Long
+    '--- objects
+    Private m_oObjects                  As OLEObjects
+    Private m_pPlace                    As OleTypes.IRichEditOleCallback
 
     '=========================================================================
     ' Properties
@@ -368,6 +619,15 @@ Public Class RichTextBox
         Else
             pvSetUnicode sValue, IsSelection:=False
         End If
+    End Property
+
+    '--- a new list each time, so that it does not keep the control. The keys stay with the control
+    Public Property Get OLEObjects() As OLEObjects
+        If m_oObjects Is Nothing Then
+            Set m_oObjects = New OLEObjects
+            m_oObjects.frInit Me
+        End If
+        Set OLEObjects = m_oObjects
     End Property
 
     '--- with everything else that the text has. Can be set to a text without it
@@ -960,6 +1220,91 @@ EH:
         End If
     End Sub
 
+    '--- objects
+
+    Private Function pvGetOle() As OleTypes.IRichEditOle
+        Base.Use
+        If SendMessageOle(Base.hWnd, EM_GETOLEINTERFACE, 0, pvGetOle) = 0 Then
+            pvRaiseValue
+        End If
+    End Function
+
+    Friend Function frCountObjects() As Long
+        frCountObjects = pvGetOle().GetObjectCount()
+    End Function
+
+    '--- a picture as a part of the text
+    Friend Sub frInsertObject(vSource As Variant)
+        Dim oPicture        As StdPicture
+
+        If IsObject(vSource) Then
+            Set oPicture = vSource
+        ElseIf Not IsMissing(vSource) Then
+            Set oPicture = LoadPicture(vSource)
+        End If
+        If oPicture Is Nothing Then
+            pvRaiseValue
+        ElseIf oPicture.Handle <> 0 Then
+            SelRTF = pvGetPictureRtf(oPicture)
+        End If
+    End Sub
+
+    Friend Sub frRemoveObject(ByVal lIndex As Long)
+        Dim uObject         As REOBJECT
+
+        uObject.cbStruct = LenB(uObject)
+        pvGetOle().GetObject lIndex, VarPtr(uObject), REO_GETOBJ_NO_INTERFACES
+        pvSetRange uObject.cp, uObject.cp + 1
+        Call SendMessageText(Base.hWnd, EM_REPLACESEL, 1, vbNullString)
+    End Sub
+
+    '--- the picture as a metafile of 16-bit Windows, which every version of the control can read
+    Private Function pvGetPictureRtf(oPicture As StdPicture) As String
+        Dim hDC             As LongPtr
+        Dim hScreen         As LongPtr
+        Dim hMemory         As LongPtr
+        Dim hBitmap         As LongPtr
+        Dim hOld            As LongPtr
+        Dim hFile           As LongPtr
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim baData()        As Byte
+        Dim lSize           As Long
+        Dim lIdx            As Long
+        Dim sDigits         As String
+
+        lWidth = CLng(oPicture.Width * LNG_TWIPS_PER_INCH / LNG_HIMETRIC_PER_INCH / Screen.TwipsPerPixelX)
+        lHeight = CLng(oPicture.Height * LNG_TWIPS_PER_INCH / LNG_HIMETRIC_PER_INCH / Screen.TwipsPerPixelY)
+        hDC = CreateMetaFile(0)
+        Call SetMapMode(hDC, MM_ANISOTROPIC)
+        Call SetWindowOrgEx(hDC, 0, 0, 0)
+        Call SetWindowExtEx(hDC, lWidth, lHeight, 0)
+        '--- only a bitmap like that of the screen gets into a metafile
+        hScreen = GetDC(0)
+        hMemory = CreateCompatibleDC(hScreen)
+        hBitmap = CreateCompatibleBitmap(hScreen, lWidth, lHeight)
+        Call ReleaseDC(0, hScreen)
+        hOld = SelectObject(hMemory, hBitmap)
+        Call PatBlt(hMemory, 0, 0, lWidth, lHeight, vbWhiteness)
+        Base.frDrawPicture hMemory, oPicture, 0, 0, lWidth, lHeight
+        Call BitBlt(hDC, 0, 0, lWidth, lHeight, hMemory, 0, 0, vbSrcCopy)
+        Call SelectObject(hMemory, hOld)
+        Call DeleteDC(hMemory)
+        Call DeleteObject(hBitmap)
+        hFile = CloseMetaFile(hDC)
+        lSize = GetMetaFileBitsEx(hFile, 0, ByVal 0&)
+        If lSize > 0 Then
+            ReDim baData(0 To lSize - 1) As Byte
+            Call GetMetaFileBitsEx(hFile, lSize, baData(0))
+            sDigits = String$(2 * lSize, "0")
+            For lIdx = 0 To lSize - 1
+                Mid$(sDigits, 2 * lIdx + 1, 2) = Right$("0" & Hex$(baData(lIdx)), 2)
+            Next
+        End If
+        Call DeleteMetaFile(hFile)
+        pvGetPictureRtf = "{\rtf1{\pict\wmetafile8\picw" & CLng(oPicture.Width) & "\pich" & CLng(oPicture.Height) & "\picwgoal" & lWidth * Screen.TwipsPerPixelX & "\pichgoal" & lHeight * Screen.TwipsPerPixelY & " " & sDigits & "}}"
+    End Function
+
     Private Sub pvRaiseValue()
         On Error GoTo 0
         Err.Raise rtfInvalidPropertyValue, , "Invalid property value"
@@ -1242,6 +1587,8 @@ EH:
     Private Sub Base_BaseReady()
         Dim sText           As String
 
+        Set m_pPlace = New cObjectPlace
+        Call SendMessage(Base.hWnd, EM_SETOLECALLBACK, 0, ObjPtr(m_pPlace))
         pvSetLimit
         pvSetBack
         If m_lRightMargin > 0 Then

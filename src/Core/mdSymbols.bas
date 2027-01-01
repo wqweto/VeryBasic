@@ -108,6 +108,8 @@ Private Const LNG_RANK                  As Long = &H10000
 Private Const LNG_HASH_MASK             As Long = &H1FFFF
 Private Const LNG_HASH_FACTOR           As Long = 37
 '--- names
+Public Const STR_APP_OBJECT             As String = "AppObject"
+Public Const LNG_MAX_RESULT             As Long = 8
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
 Private Const STR_EXTENDER              As String = "VB.VBControlExtender"
 Private Const STR_CONTROL_FILES         As String = " ComctlLib MSComCtl2 MSComDlg RichTextLib "
@@ -1085,13 +1087,66 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
         End If
         lLast = lParam
     Next
-    AllocProcedure GetLibraryMethod
+    pvAddLibraryMethod GetLibraryMethod
+End Function
+
+'--- a Declare where parameters As Any are ByVal with these types, ucsTypNone leaves one as it is
+Public Function GetTypedDeclare(ByVal lDeclare As Long, aTypes() As UcsDataTypeEnum) As Long
+    Dim sName           As String
+    Dim lIdx            As Long
+    Dim aParts()        As String
+    Dim lFrom           As Long
+    Dim lParam          As Long
+    Dim lLast           As Long
+
+    sName = g_uTree.Nodes(lDeclare).Value & "|" & lDeclare
+    For lIdx = 0 To UBound(aTypes)
+        sName = sName & "," & aTypes(lIdx)
+    Next
+    For lIdx = 1 To m_lLibraryMethods
+        If g_uTree.Nodes(m_aLibraryMethods(lIdx)).NameId = InternName(sName) Then
+            GetTypedDeclare = m_aLibraryMethods(lIdx)
+            Exit Function
+        End If
+    Next
+    aParts = Split(g_uTree.Nodes(lDeclare).Value, "|")
+    GetTypedDeclare = AddNode(ucsNodDeclare, 0)
+    g_uTree.Nodes(GetTypedDeclare).NameId = InternName(sName)
+    g_uTree.Nodes(GetTypedDeclare).DataType = g_uTree.Nodes(lDeclare).DataType
+    g_uTree.Nodes(GetTypedDeclare).Flags = g_uTree.Nodes(lDeclare).Flags
+    If UBound(aParts) = 1 Then
+        g_uTree.Nodes(GetTypedDeclare).Value = IIf((g_uTree.Nodes(lDeclare).Flags And ucsFlgAnsi) <> 0, "A", vbNullString) & IIf((g_uTree.Nodes(lDeclare).Flags And ucsFlgCDecl) <> 0, "C", vbNullString) & "|" & aParts(1) & "|" & aParts(0)
+    Else
+        g_uTree.Nodes(GetTypedDeclare).Value = g_uTree.Nodes(lDeclare).Value
+    End If
+    lFrom = g_uTree.Nodes(lDeclare).FirstChild
+    For lIdx = 0 To UBound(aTypes)
+        lParam = AddNode(ucsNodParameter, 0)
+        g_uTree.Nodes(lParam) = g_uTree.Nodes(lFrom)
+        g_uTree.Nodes(lParam).NextNode = 0
+        If aTypes(lIdx) <> ucsTypNone Then
+            g_uTree.Nodes(lParam).DataType = aTypes(lIdx)
+            g_uTree.Nodes(lParam).Flags = ucsFlgByVal
+        End If
+        If lLast = 0 Then
+            g_uTree.Nodes(GetTypedDeclare).FirstChild = lParam
+        Else
+            g_uTree.Nodes(lLast).NextNode = lParam
+        End If
+        lLast = lParam
+        lFrom = g_uTree.Nodes(lFrom).NextNode
+    Next
+    pvAddLibraryMethod GetTypedDeclare
+End Function
+
+Private Sub pvAddLibraryMethod(ByVal lNode As Long)
+    AllocProcedure lNode
     m_lLibraryMethods = m_lLibraryMethods + 1
     If m_lLibraryMethods > UBound(m_aLibraryMethods) Then
         ReDim Preserve m_aLibraryMethods(1 To 2 * m_lLibraryMethods) As Long
     End If
-    m_aLibraryMethods(m_lLibraryMethods) = GetLibraryMethod
-End Function
+    m_aLibraryMethods(m_lLibraryMethods) = lNode
+End Sub
 
 '--- the nodes of those that are used, 0 after the last one
 Public Function GetUsedMethod(ByVal lIndex As Long) As Long
@@ -1401,6 +1456,9 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
         If lPrefix = 0 Or lUnit <> 0 Then
             lSymbol = FindTypeSymbol(g_uTree.Nodes(lNode).NameId, Unit:=lUnit)
         End If
+        If lSymbol = 0 And LCase$(GetNodeName(lNode)) = "app" Then
+            lSymbol = FindTypeSymbol(InternName(STR_APP_OBJECT))
+        End If
         If lSymbol <> 0 Then
             NoteName lPath, lSymbol
             ResolveType = g_aSymbols(lSymbol).DataType
@@ -1408,7 +1466,9 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
                 ResolveType = ucsTypObj
             ElseIf FindClassAlias(ResolveType) <> 0 Then
                 ResolveType = FindClassAlias(ResolveType)
-                g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgWithEvents
+                If LCase$(GetNodeName(lNode)) <> "i" & LCase$(FormatTypeName(g_uOutput.Types, ResolveType)) Then
+                    g_uTree.Nodes(lNode).Flags = g_uTree.Nodes(lNode).Flags Or ucsFlgWithEvents
+                End If
             End If
         ElseIf lUnit = 0 Or FindTypeLibrary(GetNameText(lPrefix)) <> 0 Then
             If lPrefix <> 0 Then

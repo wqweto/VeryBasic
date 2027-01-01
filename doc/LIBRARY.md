@@ -175,6 +175,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `DoEvents` | Integer |  |
 | `Environ` | String | Variant |
 | `GetObject` | Object | Variant [], Variant [] |
+| `GetAllSettings` | Variant | String, String |
 | `GetSetting` | String | String, String, String, String [""] |
 | `InputBox` | String | String, String [""], String [""], Variant [], Variant [] |
 | `LoadPicture` | Object | Variant [], Variant [], Variant [], Variant [], Variant [] |

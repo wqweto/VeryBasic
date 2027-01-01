@@ -382,6 +382,8 @@ End Function
 
 '--- lArg is the address of the first argument divided by the size of a slot
 Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As LongPtr, uResult As UcsResultType) As UcsErrorEnum
+    Dim sText           As String
+
     With g_uMem
         Select Case eBuiltin
         Case ucsBltAbs
@@ -424,6 +426,26 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
             Else
                 LoadVariant VarPtr(uResult.Mixed) \ 4, lArg * LNG_SLOT_SIZE
             End If
+        Case ucsBltFailVar
+            pvCallVariant = .Longs(lArg * LNG_SLOT)
+            Exit Function
+        Case ucsBltCheckJumpVar
+            If .Longs(lArg * LNG_SLOT) < 0 Or .Longs(lArg * LNG_SLOT) > 255 Then
+                pvCallVariant = ucsErrInvalidCall
+                Exit Function
+            End If
+            uResult.Whole = .Longs(lArg * LNG_SLOT)
+        Case ucsBltPopReturnVar
+            sText = .Strings(.Pointers(lArg * LNG_SLOT) \ 4)
+            If LenB(sText) = 0 Then
+                pvCallVariant = ucsErrReturnWithoutGoSub
+                Exit Function
+            End If
+            uResult.Whole = AscW(Right$(sText, 1))
+            .Strings(.Pointers(lArg * LNG_SLOT) \ 4) = Left$(sText, Len(sText) - 1)
+        Case ucsBltPushReturnVar
+            sText = .Strings(.Pointers(lArg * LNG_SLOT) \ 4) & ChrW$(.Longs((lArg + 1) * LNG_SLOT))
+            .Strings(.Pointers(lArg * LNG_SLOT) \ 4) = sText
         Case ucsBltSkipNullVar
             If Not IsNull(.Variants(lArg)) Then
                 LoadVariant VarPtr(uResult.Mixed) \ 4, lArg * LNG_SLOT_SIZE
@@ -549,6 +571,8 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
             uResult.Whole = FileLen(.Strings(lArg))
         Case ucsBltGetAttr
             uResult.Whole = GetAttr(.Strings(lArg))
+        Case ucsBltGetAllSettings
+            uResult.Mixed = GetAllSettings(.Strings(lArg), .Strings(lArg + LNG_SLOT))
         Case ucsBltGetSetting
             uResult.Text = GetSetting(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Strings(lArg + 2 * LNG_SLOT), .Strings(lArg + 3 * LNG_SLOT))
         Case ucsBltKill

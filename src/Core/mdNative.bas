@@ -525,6 +525,9 @@ End Function
 
 Private Function pvGetResultKind(sKind As String) As Integer
     Select Case sKind
+    Case "1" To "8"
+        '--- a small UDT comes in the registers
+        pvGetResultKind = VT_CY
     Case "-"
         pvGetResultKind = VT_EMPTY
     Case "O"
@@ -555,7 +558,10 @@ Private Function pvGetResultKind(sKind As String) As Integer
 End Function
 
 Private Sub pvTakeResult(sKind As String, ByVal bAnsi As Boolean, aValues() As LongPtr, ByVal lFrom As Long, ByVal lResult As LongPtr)
-    If sKind = "V" Then
+    If sKind Like "#" Then
+        Call CopyMemory(g_uMem.Pointers(lResult), VarPtr(aValues(lFrom + LNG_VALUE_DATA)), CLng(sKind))
+        Exit Sub
+    ElseIf sKind = "V" Then
         ReleaseVariant lResult
         Call CopyMemory(lResult * 4, VarPtr(aValues(lFrom)), LNG_VARIANT_SIZE)
         Exit Sub
