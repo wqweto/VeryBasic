@@ -162,6 +162,8 @@ FileCopy        -       Str,Str
 FileDateTime    Date    Str
 FileLen         Long    Str
 FreeFile        Int     Long=0
+Spc             Var     Long
+Tab             Var     Long=-2147483648
 GetAttr         Long    Str
 Input           Str     Long,Long
 InputB          Str     Long,Long
@@ -181,6 +183,7 @@ File:Open       -       Str,Long,Long,Long,Long,Long=-2147483648
 File:Print      -       Long,Bool,Arr
 File:Rename     -       Str,Str
 File:Seek       -       Long,Long
+File:Width      -       Long,Long
 File:Write      -       Long,Bool,Arr
 
 group System

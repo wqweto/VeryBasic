@@ -1475,8 +1475,9 @@ Private Const LNG_NO_COLOR          As Long = -1
 Private Const LNG_BOX_SIZE          As Long = 13
 Private Const LNG_PATH_SIZE         As Long = 1024
 Private Const LNG_LABEL_SIZE        As Long = 64
-Private Const LNG_FIRST_COLUMN      As Long = 1000
-Private Const LNG_FIRST_SPACE       As Long = 30000
+Private Const LNG_NEXT_ZONE         As Long = 50000
+Private Const LNG_FIRST_COLUMN      As Long = 52000
+Private Const LNG_FIRST_SPACE       As Long = 58000
 '--- results
 Private Const S_OK                  As Long = 0
 Private Const S_FALSE               As Long = 1
@@ -1759,15 +1760,6 @@ Private Sub pvCopyProperties(oFrom As Object, oTo As Object)
 End Sub
 
 '--- handles messages until the last form is unloaded
-'--- the next two are for Print. Without Column it is the next print zone
-Public Function Tab(Optional ByVal Column As Long) As Variant
-    Tab = CVErr(LNG_FIRST_COLUMN + Column)
-End Function
-
-Public Function Spc(ByVal Count As Long) As Variant
-    Spc = CVErr(LNG_FIRST_SPACE + Count)
-End Function
-
 '--- for the designer part of a form
 Public Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont
     Set MakeFont = New StdFont
@@ -4805,7 +4797,7 @@ EH:
                 bHandled = True
             End If
         Case WM_DESTROY
-            If m_bIsHost Then
+            If m_bIsHost Or m_eKind = ucsCtkNative Then
                 RaiseEvent BaseRelease
             End If
         Case WM_SIZE, WM_CLOSE, WM_ACTIVATE, WM_INITMENUPOPUP, WM_NCHITTEST
@@ -6735,6 +6727,8 @@ Public Class Surface
             ElseIf IsError(Items(lIdx)) Then
                 If CLng(Items(lIdx)) >= LNG_FIRST_SPACE Then
                     m_sngCurrentX = m_sngCurrentX + (CLng(Items(lIdx)) - LNG_FIRST_SPACE) * pvGetColumnWidth()
+                ElseIf Items(lIdx) = CVErr(LNG_NEXT_ZONE) Then
+                    pvPrintColumn 0
                 ElseIf Items(lIdx) <> CVErr(ERR_SEPARATOR) Then
                     pvPrintColumn CLng(Items(lIdx)) - LNG_FIRST_COLUMN
                 End If
@@ -8804,6 +8798,10 @@ Public Class AppObject
 
     Public Property Get LegalCopyright() As String
         LegalCopyright = App.LegalCopyright
+    End Property
+
+    Public Property Get LegalTrademarks() As String
+        LegalTrademarks = App.LegalTrademarks
     End Property
 
     Public Property Get Major() As Integer

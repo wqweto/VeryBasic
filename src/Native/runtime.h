@@ -144,7 +144,8 @@ const char vb_compiler[] = "@compiler:" VB_COMPILER;
 #define T_REC 12
 #define T_ARR 13
 
-/* a type of the program. The list has the type and the offset of each field of a UDT, or the bounds of an array */
+/* a type of the program. The list has the type and the offset of each field of a UDT, or the bounds of an array. The
+   names are those of the UDT and of its fields, only for a program that puts a UDT in a Variant */
 #define K_RECORD 1
 #define K_TEXT 2
 #define K_ARRAY 3
@@ -158,6 +159,7 @@ typedef struct {
     vb_i4 element;
     vb_i4 count;
     const vb_i4 *list;
+    const vb_ptr *names;
 } vb_type;
 VB_SHARE const vb_type *vb_types;
 #define TYPE(t) (vb_types[(t) - VB_FIRST_TYPE])
@@ -1258,6 +1260,80 @@ static vb_i4 x_copy_record(vb_ptr a, vb_i4 t)
     own_clear(t, to);
     COPY_BYTES(to, v, TYPE(t).size);
     if (v != (vb_ptr)buffer) FREE(v);
+    return 0;
+}
+
+/* UDTs in a Variant. Windows copies and releases them with the methods of IRecordInfo */
+typedef struct {
+    const void *const *table;
+    vb_i4 references;
+    vb_i4 type;
+} vb_record_info;
+
+#define VB_INFO(a) ((vb_record_info *)(a))
+static vb_i4 VB_CALL r_add(vb_ptr o) { return ++VB_INFO(o)->references; }
+static vb_i4 VB_CALL r_query(vb_ptr o, vb_ptr id, vb_ptr *r) { *r = o; r_add(o); return 0; }
+static vb_i4 VB_CALL r_release(vb_ptr o)
+{
+    vb_i4 n = --VB_INFO(o)->references;
+    if (n == 0) FREE(o);
+    return n;
+}
+static vb_i4 VB_CALL r_init(vb_ptr o, vb_ptr p) { own_zero(p, TYPE(VB_INFO(o)->type).size); return 0; }
+static vb_i4 VB_CALL r_clear(vb_ptr o, vb_ptr p) { own_clear(VB_INFO(o)->type, p); return 0; }
+static vb_i4 VB_CALL r_copy(vb_ptr o, vb_ptr from, vb_ptr to)
+{
+    if (from == to) return 0;
+    own_clear(VB_INFO(o)->type, to);
+    own_copy(VB_INFO(o)->type, from, to);
+    return 0;
+}
+static vb_i4 VB_CALL r_guid(vb_ptr o, vb_ptr p) { own_zero(p, 16); return 0; }
+static vb_i4 VB_CALL r_name(vb_ptr o, vb_ptr *r) { *r = vb_copy(TYPE(VB_INFO(o)->type).names[0]); return 0; }
+static vb_i4 VB_CALL r_size(vb_ptr o, vb_i4 *r) { *r = TYPE(VB_INFO(o)->type).size; return 0; }
+static vb_i4 VB_CALL r_type_info(vb_ptr o, vb_ptr *r) { *r = 0; return 0x80004001; }
+static vb_i4 VB_CALL r_get(vb_ptr o, vb_ptr p, vb_ptr name, vb_ptr v) { return 0x80004001; }
+static vb_i4 VB_CALL r_get_reference(vb_ptr o, vb_ptr p, vb_ptr name, vb_ptr v, vb_ptr *r) { return 0x80004001; }
+static vb_i4 VB_CALL r_put(vb_ptr o, vb_i4 flags, vb_ptr p, vb_ptr name, vb_ptr v) { return 0x80004001; }
+static vb_i4 VB_CALL r_names(vb_ptr o, vb_i4 *n, vb_ptr names) { *n = 0; return 0; }
+static vb_i4 VB_CALL r_matches(vb_ptr o, vb_ptr other) { return VB_INFO(o)->table == VB_INFO(other)->table && VB_INFO(o)->type == VB_INFO(other)->type; }
+static vb_ptr VB_CALL r_create(vb_ptr o) { return NEW(TYPE(VB_INFO(o)->type).size); }
+static vb_i4 VB_CALL r_create_copy(vb_ptr o, vb_ptr from, vb_ptr *r)
+{
+    *r = r_create(o);
+    if (*r == 0) return 0x8007000E;
+    own_copy(VB_INFO(o)->type, from, *r);
+    return 0;
+}
+static vb_i4 VB_CALL r_destroy(vb_ptr o, vb_ptr p)
+{
+    if (p != 0) { own_clear(VB_INFO(o)->type, p); FREE(p); }
+    return 0;
+}
+static const void *const vb_record_table[19] = { (void *)r_query, (void *)r_add, (void *)r_release, (void *)r_init, (void *)r_clear, (void *)r_copy, (void *)r_guid, (void *)r_name, (void *)r_size, (void *)r_type_info, (void *)r_get, (void *)r_get_reference, (void *)r_put, (void *)r_put, (void *)r_names, (void *)r_matches, (void *)r_create, (void *)r_create_copy, (void *)r_destroy };
+
+static vb_i4 x_record_to_var(vb_ptr a, vb_i4 t)
+{
+    vb_ptr from = P(a), to = NEW(TYPE(t).size), info = NEW(sizeof(vb_record_info));
+    if (to == 0 || info == 0) return VB_ERR_MEMORY;
+    own_copy(t, from, to);
+    VB_INFO(info)->table = vb_record_table;
+    VB_INFO(info)->references = 1;
+    VB_INFO(info)->type = t;
+    I4(a) = 36;
+    I4(a + 4) = 0;
+    P(a + 8) = to;
+    P(a + 8 + VB_WORD) = info;
+    return 0;
+}
+
+static vb_i4 x_var_record(vb_ptr a, vb_i4 t)
+{
+    vb_ptr v = vb_target(P(a)), info;
+    if (VT(v) != 36) return 13;
+    info = P(v + 8 + VB_WORD);
+    if (VB_INFO(info)->table != vb_record_table || VB_INFO(info)->type != t) return 13;
+    P(a) = P(v + 8);
     return 0;
 }
 
@@ -3057,6 +3133,10 @@ static vb_i4 vb_variant_class(vb_ptr a, vb_ptr variable)
     static const struct { vb_i4 n; vb_u2 s[8]; } nothing = {14, {78, 111, 116, 104, 105, 110, 103, 0}};
     vb_ptr o;
     a = vb_target(a);
+    if (VT(a) == 36 && VB_INFO(P(a + 8 + VB_WORD))->table == vb_record_table) {
+        vb_store_text(variable, TYPE(VB_INFO(P(a + 8 + VB_WORD))->type).names[0]);
+        return 1;
+    }
     if ((VT(a) & 0xBFFF) != 9 && (VT(a) & 0xBFFF) != 13) return 0;
     o = VT(a) & 0x4000 ? P(P(a + 8)) : P(a + 8);
     if (o == 0) vb_store_text(variable, (vb_ptr)nothing.s);

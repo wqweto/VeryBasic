@@ -77,6 +77,12 @@ Private Const LNG_BUFFER_SIZE           As Long = 4096
 '--- text
 Private Const LNG_END_OF_TEXT           As Long = 26
 Private Const LNG_ENGLISH               As Long = &H409
+'--- Print
+Private Const LNG_PRINT_ZONE            As Long = 14
+Private Const LNG_MAX_WIDTH             As Long = 255
+Private Const LNG_PRINT_MOVE            As Long = 50000
+Private Const LNG_PRINT_COLUMN          As Long = 52000
+Private Const LNG_PRINT_SPACES          As Long = 58000
 Private Const STR_NUMBER_START          As String = "0123456789+-.&"
 
 '--- files
@@ -103,6 +109,7 @@ Private Type UcsFileType
     RecordLength        As Long
     Position            As Long
     Column              As Long
+    Width               As Long
     IsPastEnd           As Boolean
     Buffer()            As Byte
     BufferStart         As Long
@@ -444,6 +451,113 @@ Public Function PrintText(ByVal lNumber As Long, sText As String) As UcsErrorEnu
                 .Column = .Column + Len(sText)
             End If
         End With
+    End If
+End Function
+
+'--- Width #, 0 is for lines without a limit
+Public Function SetPrintWidth(ByVal lNumber As Long, ByVal lWidth As Long) As UcsErrorEnum
+    SetPrintWidth = pvCheckFile(lNumber)
+    If SetPrintWidth = ucsErrNone Then
+        If lWidth < 0 Or lWidth > LNG_MAX_WIDTH Then
+            SetPrintWidth = ucsErrInvalidCall
+        Else
+            m_aFiles(lNumber).Width = lWidth
+        End If
+    End If
+End Function
+
+Public Function GetPrintWidth(ByVal lNumber As Long) As Long
+    If pvCheckFile(lNumber) = ucsErrNone Then
+        GetPrintWidth = m_aFiles(lNumber).Width
+    End If
+End Function
+
+'--- what Tab and Spc give to Print: a value of CVErr that no error has. Without a column it is the next zone
+Public Function MakePrintColumn(ByVal lColumn As Long) As Variant
+    If lColumn = &H80000000 Then
+        MakePrintColumn = CVErr(LNG_PRINT_MOVE)
+    Else
+        MakePrintColumn = CVErr(LNG_PRINT_COLUMN + pvLimit(lColumn, 1, LNG_PRINT_SPACES - LNG_PRINT_COLUMN - 1))
+    End If
+End Function
+
+Public Function MakePrintSpaces(ByVal lCount As Long) As Variant
+    MakePrintSpaces = CVErr(LNG_PRINT_SPACES + pvLimit(lCount, 0, &HFFFF& - LNG_PRINT_SPACES))
+End Function
+
+Private Function pvLimit(ByVal lValue As Long, ByVal lFirst As Long, ByVal lLast As Long) As Long
+    pvLimit = lValue
+    If lValue < lFirst Then
+        pvLimit = lFirst
+    ElseIf lValue > lLast Then
+        pvLimit = lLast
+    End If
+End Function
+
+Public Function IsPrintMove(ByVal lError As Long) As Boolean
+    IsPrintMove = (lError >= LNG_PRINT_MOVE And lError <= &HFFFF&)
+End Function
+
+'--- adds an item to the text of Print. It goes to the next line if this one is too short, lColumn is where the text starts
+Public Sub AddPrintItem(sText As String, sItem As String, ByVal lColumn As Long, ByVal lWidth As Long)
+    Dim lSize           As Long
+
+    If lWidth > 0 Then
+        lSize = InStr(sItem, vbCr) - 1
+        If lSize < 0 Then
+            lSize = Len(sItem)
+        End If
+        If pvGetPlace(sText, lColumn) > 0 And pvGetPlace(sText, lColumn) + lSize > lWidth Then
+            sText = sText & vbCrLf
+        End If
+    End If
+    sText = sText & sItem
+End Sub
+
+'--- a comma has the number 0
+Public Sub AddPrintMove(sText As String, ByVal lError As Long, ByVal lColumn As Long, ByVal lWidth As Long)
+    Dim lPlace          As Long
+    Dim lCount          As Long
+
+    lPlace = pvGetPlace(sText, lColumn)
+    If lError >= LNG_PRINT_SPACES Then
+        lCount = lError - LNG_PRINT_SPACES
+        If lWidth > 0 Then
+            lCount = lCount Mod lWidth
+            If lPlace + lCount > lWidth Then
+                sText = sText & vbCrLf
+                lCount = lCount - (lWidth - lPlace)
+            End If
+        End If
+    ElseIf lError >= LNG_PRINT_COLUMN Then
+        lCount = lError - LNG_PRINT_COLUMN
+        If lWidth > 0 And lCount > lWidth Then
+            lCount = lCount Mod lWidth
+        End If
+        lCount = lCount - 1
+        If lCount < 0 Then
+            lCount = 0
+        End If
+        If lPlace > lCount Then
+            sText = sText & vbCrLf
+        Else
+            lCount = lCount - lPlace
+        End If
+    Else
+        lCount = LNG_PRINT_ZONE - lPlace Mod LNG_PRINT_ZONE
+        If lWidth > 0 And lPlace > 0 And lPlace + lCount + LNG_PRINT_ZONE > lWidth Then
+            '--- there is no place for one more zone
+            sText = sText & vbCrLf
+            lCount = 0
+        End If
+    End If
+    sText = sText & Space$(lCount)
+End Sub
+
+Private Function pvGetPlace(sText As String, ByVal lColumn As Long) As Long
+    pvGetPlace = lColumn + Len(sText)
+    If InStrRev(sText, vbLf) > 0 Then
+        pvGetPlace = Len(sText) - InStrRev(sText, vbLf)
     End If
 End Function
 

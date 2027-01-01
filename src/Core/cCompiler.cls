@@ -38,7 +38,7 @@ Private Const STR_LIBRARY_FILES         As String = "mdOwnLibrary mdRegistration
 Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 10000
 '--- attributes
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright LegalTrademarks Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 '--- names
 Private Const STR_OBJECT_EVENT          As String = "BaseObject"
@@ -1307,7 +1307,7 @@ Private Function pvFillSettings(sText As String) As String
     Dim aVersion()      As String
 
     pvFillSettings = Replace(sText, "@File@", IIf(m_bBuilding, vbNullString, GetFullPath(g_aUnits(1).FileName)))
-    For Each vElem In Array("Comments", "CompanyName", "FileDescription", "LegalCopyright", "ProductName", "Title")
+    For Each vElem In Array("Comments", "CompanyName", "FileDescription", "LegalCopyright", "LegalTrademarks", "ProductName", "Title")
         pvFillSettings = Replace(pvFillSettings, "@" & vElem & "@", Replace(frGetSetting(CStr(vElem)), """", """"""))
     Next
     aVersion = Split(frGetSetting("Version") & "...", ".")
@@ -2275,7 +2275,9 @@ Private Sub pvConnectMember(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum,
         '--- reported
     ElseIf g_uTree.Nodes(lMember).Kind = ucsNodVariable Then
         If eAccessor = ucsFlgGet And g_uTree.Nodes(lProcedure).DataType <> g_uTree.Nodes(lMember).DataType Then
-            ReportError ucsErrWrongHandler, lProcedure, Param:=sName
+            If Not (IsPictureType(g_uTree.Nodes(lProcedure).DataType) And IsPictureType(g_uTree.Nodes(lMember).DataType)) Then
+                ReportError ucsErrWrongHandler, lProcedure, Param:=sName
+            End If
         End If
     ElseIf Not pvIsSameSignature(lProcedure, lMember) Then
         ReportError ucsErrWrongHandler, lProcedure, Param:=sName
@@ -2649,6 +2651,9 @@ Private Function pvResolveConstant(ByVal lNode As Long) As UcsDataTypeEnum
                 ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:=GetTypeText(ucsTypStr)
                 pvResolveConstant = ucsTypNone
             End If
+        ElseIf GetKind(pvResolveConstant) = ucsKndFixedString Then
+            '--- EvaluateConstant gives the value its length
+            pvResolveConstant = ucsTypStr
         ElseIf pvResolveConstant >= LNG_TYPE_FIRST Or pvResolveConstant = ucsTypObj Then
             ReportError ucsErrWrongType, g_uTree.Nodes(lNode).TypeNode, Param:=GetTypeText(ucsTypVar)
             pvResolveConstant = ucsTypNone
@@ -4046,8 +4051,12 @@ End Sub
 Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFlags As UcsNodeFlagEnum)
     Dim bTarget         As Boolean
     Dim eType           As UcsDataTypeEnum
+    Dim bVariable       As Boolean
 
-    bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0, ucsBndSet, ucsBndLet))
+    If g_uTree.Nodes(lExpr).Kind = ucsNodNothing Then
+        bVariable = IsObjectVariable(lTarget)
+    End If
+    bTarget = BindExpression(lTarget, IIf((eFlags And ucsFlgSet) <> 0 Or bVariable, ucsBndSet, ucsBndLet))
     eType = g_uTree.Nodes(lTarget).DataType
     If bTarget And g_uTree.Nodes(lExpr).Kind = ucsNodNothing And eType = ucsTypVar And Not HasAddress(lTarget) Then
         '--- a member that is found later takes Nothing without Set

@@ -39,6 +39,7 @@ Public Const Comments               As String = "@Comments@"
 Public Const CompanyName            As String = "@CompanyName@"
 Public Const FileDescription        As String = "@FileDescription@"
 Public Const LegalCopyright         As String = "@LegalCopyright@"
+Public Const LegalTrademarks        As String = "@LegalTrademarks@"
 Public Const Major                  As Integer = @Major@
 Public Const Minor                  As Integer = @Minor@
 Public Const ProductName            As String = "@ProductName@"
@@ -47,12 +48,22 @@ Public Const Revision               As Integer = @Revision@
 Private Const STR_FILE              As String = "@File@"
 Private Const STR_TITLE             As String = "@Title@"
 Private Const LNG_MAX_PATH          As Long = 32768
+'--- calls to other programs
+Private Const LNG_BUSY_TIMEOUT      As Long = 10000
+Private Const LNG_PENDING_TIMEOUT   As Long = 5000
 
 Private m_hMutex                    As LongPtr
 Private m_bPrevious                 As Boolean
 Private m_bHidden                   As Boolean
 Private m_sHelpFile                 As String
 Private m_sTitle                    As String
+Private m_lMoreBusy                 As Long
+Private m_lMorePending              As Long
+Private m_bBusyError                As Boolean
+Private m_sBusyText                 As String
+Private m_sBusyTitle                As String
+Private m_sPendingText              As String
+Private m_sPendingTitle             As String
 
 '=========================================================================
 ' Properties
@@ -140,6 +151,66 @@ End Property
 
 Public Property Get NonModalAllowed() As Boolean
     NonModalAllowed = True
+End Property
+
+Public Property Get RetainedProject() As Boolean
+End Property
+
+'--- these are only kept, Windows waits for other programs by itself
+Public Property Get OleServerBusyTimeout() As Long
+    OleServerBusyTimeout = LNG_BUSY_TIMEOUT + m_lMoreBusy
+End Property
+
+Public Property Let OleServerBusyTimeout(ByVal lValue As Long)
+    m_lMoreBusy = lValue - LNG_BUSY_TIMEOUT
+End Property
+
+Public Property Get OleRequestPendingTimeout() As Long
+    OleRequestPendingTimeout = LNG_PENDING_TIMEOUT + m_lMorePending
+End Property
+
+Public Property Let OleRequestPendingTimeout(ByVal lValue As Long)
+    m_lMorePending = lValue - LNG_PENDING_TIMEOUT
+End Property
+
+Public Property Get OleServerBusyRaiseError() As Boolean
+    OleServerBusyRaiseError = m_bBusyError
+End Property
+
+Public Property Let OleServerBusyRaiseError(ByVal bValue As Boolean)
+    m_bBusyError = bValue
+End Property
+
+Public Property Get OleServerBusyMsgText() As String
+    OleServerBusyMsgText = m_sBusyText
+End Property
+
+Public Property Let OleServerBusyMsgText(ByVal sValue As String)
+    m_sBusyText = sValue
+End Property
+
+Public Property Get OleServerBusyMsgTitle() As String
+    OleServerBusyMsgTitle = IIf(LenB(m_sBusyTitle) = 0, Title, m_sBusyTitle)
+End Property
+
+Public Property Let OleServerBusyMsgTitle(ByVal sValue As String)
+    m_sBusyTitle = sValue
+End Property
+
+Public Property Get OleRequestPendingMsgText() As String
+    OleRequestPendingMsgText = m_sPendingText
+End Property
+
+Public Property Let OleRequestPendingMsgText(ByVal sValue As String)
+    m_sPendingText = sValue
+End Property
+
+Public Property Get OleRequestPendingMsgTitle() As String
+    OleRequestPendingMsgTitle = IIf(LenB(m_sPendingTitle) = 0, Title, m_sPendingTitle)
+End Property
+
+Public Property Let OleRequestPendingMsgTitle(ByVal sValue As String)
+    m_sPendingTitle = sValue
 End Property
 
 '=========================================================================

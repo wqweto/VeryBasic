@@ -1,0 +1,10 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#C:\Windows\SysWOW64\stdole2.tlb#OLE Automation
+Form=fNames.frm
+Module=mdNames; mdNames.bas
+Module=mdLog; mdLog.bas
+Class=cNames; cNames.cls
+UserControl=ucNames.ctl
+Startup="Sub Main"
+ExeName32="names.exe"
+Name="NamesTest"

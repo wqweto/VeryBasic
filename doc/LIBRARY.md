@@ -151,6 +151,8 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `FileDateTime` | Date | String |
 | `FileLen` | Long | String |
 | `FreeFile` | Integer | Long [0] |
+| `Spc` | Variant | Long |
+| `Tab` | Variant | Long [-2147483648] |
 | `GetAttr` | Long | String |
 | `Input` | String | Long, Long |
 | `InputB` | String | Long, Long |
@@ -430,6 +432,7 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `App.CompanyName` | `Const CompanyName As String` |
 | `App.FileDescription` | `Const FileDescription As String` |
 | `App.LegalCopyright` | `Const LegalCopyright As String` |
+| `App.LegalTrademarks` | `Const LegalTrademarks As String` |
 | `App.Major` | `Const Major As Integer` |
 | `App.Minor` | `Const Minor As Integer` |
 | `App.ProductName` | `Const ProductName As String` |
@@ -447,6 +450,14 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `App.StartMode` | `Property Get StartMode() As Long` |
 | `App.UnattendedApp` | `Property Get UnattendedApp() As Boolean` |
 | `App.NonModalAllowed` | `Property Get NonModalAllowed() As Boolean` |
+| `App.RetainedProject` | `Property Get RetainedProject() As Boolean` |
+| `App.OleServerBusyTimeout` | `Property Get OleServerBusyTimeout() As Long` |
+| `App.OleRequestPendingTimeout` | `Property Get OleRequestPendingTimeout() As Long` |
+| `App.OleServerBusyRaiseError` | `Property Get OleServerBusyRaiseError() As Boolean` |
+| `App.OleServerBusyMsgText` | `Property Get OleServerBusyMsgText() As String` |
+| `App.OleServerBusyMsgTitle` | `Property Get OleServerBusyMsgTitle() As String` |
+| `App.OleRequestPendingMsgText` | `Property Get OleRequestPendingMsgText() As String` |
+| `App.OleRequestPendingMsgTitle` | `Property Get OleRequestPendingMsgTitle() As String` |
 | `App.LogEvent` | `Sub LogEvent(ByVal LogBuffer As String, Optional ByVal EventType As Variant)` |
 | `App.StartLogging` | `Sub StartLogging(ByVal LogTarget As String, ByVal LogModes As Long)` |
 | `Console.Write` | `Sub Write(Optional ByVal Text As String)` |
@@ -463,8 +474,6 @@ Written in VeryBasic, in `src/Std`. Their names need no `Import` and are used wi
 | `Forms.LoadElement` | `Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal lIndex As Long)` |
 | `Forms.CheckElement` | `Sub CheckElement(ByVal oControl As Object, ByVal lIndex As Long)` |
 | `Forms.UnloadElement` | `Sub UnloadElement(ByVal oControl As Object)` |
-| `Forms.Tab` | `Function Tab(Optional ByVal Column As Long) As Variant` |
-| `Forms.Spc` | `Function Spc(ByVal Count As Long) As Variant` |
 | `Forms.MakeFont` | `Function MakeFont(sName As String, ByVal dblSize As Double, Optional ByVal Bold As Boolean, Optional ByVal Italic As Boolean, Optional ByVal Underline As Boolean, Optional ByVal Strikethrough As Boolean, Optional ByVal Weight As Integer, Optional ByVal Charset As Integer) As StdFont` |
 | `Forms.MakePicture` | `Function MakePicture(baImage() As Byte) As StdPicture` |
 | `Forms.RunForms` | `Sub RunForms()` |

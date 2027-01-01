@@ -1,0 +1,62 @@
+Option Explicit
+
+Private Const STR_SHORT As String * 2 = "abc"
+Private Const STR_LONG As String * 4 = "ab"
+
+Private Type UcsItem
+    Number As Long
+    Code As String * 5
+    Values(0 To 3) As Integer
+End Type
+
+Private m_lCalls As Long
+Private m_uItem As UcsItem
+
+'--- called for its value, and again inside as a statement
+Private Function CountCalls() As Long
+    m_lCalls = m_lCalls + 1
+    If m_lCalls < 3 Then
+        Call CountCalls
+    End If
+    If m_lCalls < 5 Then
+        CountCalls
+    End If
+    CountCalls = m_lCalls
+End Function
+
+Private Function GetItem() As UcsItem
+    Console.WriteLine "called"
+    GetItem = m_uItem
+End Function
+
+Private Sub ShowLabels()
+1   On Error GoTo EH
+2   Err.Raise 5
+3   Exit Sub
+4 EH:
+5   Console.WriteLine "line " & Erl & ", error " & Err.Number
+6   Resume Done
+7 Done: Console.WriteLine "done"
+End Sub
+
+Public Sub Main()
+    Dim lValue As Long
+    Dim aItems() As UcsItem
+
+    On Error GoTo EH
+    Console.WriteLine "[" & STR_SHORT & "] [" & STR_LONG & "]"
+    Console.WriteLine CountCalls & " calls"
+    '--- the size is known without a call
+    Console.WriteLine Len(GetItem) & ", " & Len(GetItem()) & ", " & Len(m_uItem)
+    ShowLabels
+    lValue = 3
+    Debug.Assert (lValue And 1) = 1
+    Debug.Assert(lValue And 1) = 1
+    Debug.Print(lValue And 1) = 1
+    Console.WriteLine IsEmpty(aItems) & ", " & App.OleServerBusyTimeout & ", " & App.RetainedProject
+    App.OleServerBusyTimeout = 100
+    Console.WriteLine App.OleServerBusyTimeout & App.LegalTrademarks
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

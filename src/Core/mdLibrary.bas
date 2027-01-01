@@ -34,7 +34,6 @@ End Type
 '=========================================================================
 
 Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
-Private Const LNG_PRINT_ZONE            As Long = 14
 Private Const DBL_MAX_EXP               As Double = 709.782712893384
 
 Public g_sProgramFile               As String
@@ -936,11 +935,17 @@ Private Function pvCallFile(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltFileOpen
             pvCallFile = OpenFile(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT), .Longs(lArg + 3 * LNG_SLOT), .Longs(lArg + 4 * LNG_SLOT), .Longs(lArg + 5 * LNG_SLOT))
         Case ucsBltFilePrint
-            pvCallFile = PrintText(.Longs(lArg), pvFormatPrint(.Pointers(lArg + 2 * LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2) <> 0, GetPrintColumn(.Longs(lArg))))
+            pvCallFile = PrintText(.Longs(lArg), pvFormatPrint(.Pointers(lArg + 2 * LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2) <> 0, GetPrintColumn(.Longs(lArg)), Width:=GetPrintWidth(.Longs(lArg))))
         Case ucsBltFileRename
             pvCallFile = RenameFile(.Strings(lArg), .Strings(lArg + LNG_SLOT))
         Case ucsBltFileSeek
             pvCallFile = SeekFile(.Longs(lArg), .Longs(lArg + LNG_SLOT))
+        Case ucsBltFileWidth
+            pvCallFile = SetPrintWidth(.Longs(lArg), .Longs(lArg + LNG_SLOT))
+        Case ucsBltSpc
+            uResult.Mixed = MakePrintSpaces(.Longs(lArg))
+        Case ucsBltTab
+            uResult.Mixed = MakePrintColumn(.Longs(lArg))
         Case ucsBltFileWrite
             pvCallFile = PrintText(.Longs(lArg), FormatWrite(.Pointers(lArg + 2 * LNG_SLOT), .Ints((lArg + LNG_SLOT) * 2) <> 0))
         Case Else
@@ -964,16 +969,23 @@ Private Sub pvPrint(sText As String)
 End Sub
 
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
-Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean, ByVal lColumn As Long) As String
+Private Function pvFormatPrint(ByVal lpArray As LongPtr, ByVal bNewLine As Boolean, ByVal lColumn As Long, Optional ByVal Width As Long) As String
     Dim lIdx            As Long
     Dim lItem           As LongPtr
+    Dim lError          As Long
 
     For lIdx = 0 To CountArrayElements(lpArray) - 1
         lItem = GetItemAddress(lpArray, lIdx) \ 4
+        lError = 0
+        If g_uMem.Ints(lItem * 2) = vbError Then
+            lError = g_uMem.Longs(lItem + LNG_VARIANT_DATA) And &HFFFF&
+        End If
         If IsMissingVariant(lItem) Then
-            pvFormatPrint = pvFormatPrint & Space$(LNG_PRINT_ZONE - (lColumn + Len(pvFormatPrint)) Mod LNG_PRINT_ZONE)
+            AddPrintMove pvFormatPrint, 0, lColumn, Width
+        ElseIf IsPrintMove(lError) Then
+            AddPrintMove pvFormatPrint, lError, lColumn, Width
         Else
-            pvFormatPrint = pvFormatPrint & pvFormatItem(lItem)
+            AddPrintItem pvFormatPrint, pvFormatItem(lItem), lColumn, Width
         End If
     Next
     If bNewLine Then

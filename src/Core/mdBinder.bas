@@ -48,6 +48,7 @@ End Enum
 
 '--- names
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
+Private Const STR_HIDDEN_METHODS        As String = " additem clear removeitem "
 Private Const STR_EXTENDER_MEMBERS      As String = " Align Cancel CausesValidation Container Default Drag DragIcon DragMode Height HelpContextID Index Left Move Name Object Parent SetFocus ShowWhatsThis TabIndex TabStop Tag ToolTipText Top Visible WhatsThisHelpID Width ZOrder "
 Private Const STR_OWNER                 As String = "_Owner"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
@@ -109,6 +110,13 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
         EvaluateConstant = pvEvaluateConstantArray(lExpr, eType, vValue)
     ElseIf lExpr <> 0 Then
         EvaluateConstant = EvaluateNode(lExpr, eType, vValue)
+        If EvaluateConstant And eType = ucsTypStr And g_uTree.Nodes(g_aSymbols(lSymbol).Node).TypeNode <> 0 Then
+            eType = ResolveDeclared(g_aSymbols(lSymbol).Node)
+            If GetKind(eType) = ucsKndFixedString Then
+                vValue = Left$(vValue & Space$(g_uOutput.Types(eType).Length), g_uOutput.Types(eType).Length)
+            End If
+            eType = ucsTypStr
+        End If
     ElseIf g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind = ucsNodConstant And eType = ucsTypLong Then
         '--- a member of an enum, Index is the one before it
         vValue = 0&
@@ -996,6 +1004,10 @@ Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataT
         CanConvert = True
     ElseIf GetKind(eFrom) = ucsKndRecord And GetKind(eTo) = ucsKndRecord Then
         CanConvert = pvIsSameRecord(eFrom, eTo)
+    ElseIf eFromSlot = ucsTypRec And eTo = ucsTypVar Then
+        CanConvert = (GetKind(eFrom) = ucsKndRecord)
+    ElseIf eFrom = ucsTypVar And eToSlot = ucsTypRec Then
+        CanConvert = (GetKind(eTo) = ucsKndRecord)
     ElseIf eFromSlot = ucsTypRec Or eToSlot = ucsTypRec Then
         CanConvert = False
     ElseIf eFromSlot = ucsTypVar Or eToSlot = ucsTypVar Then
@@ -1261,7 +1273,7 @@ Private Function pvBindSymbol(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Dim sPrefix         As String
 
     NoteName lCallee, lSymbol
-    If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And (lNode = lCallee Or eMode = ucsBndLet Or (g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0) Then
+    If lSymbol = g_lProcSymbol And g_lResultSymbol <> 0 And eMode <> ucsBndCall And (lNode = lCallee Or eMode = ucsBndLet Or (g_uTree.Nodes(lNode).Flags And ucsFlgBang) <> 0) Then
         lSymbol = g_lResultSymbol
     End If
     Select Case g_aSymbols(lSymbol).Kind
@@ -1556,6 +1568,21 @@ Private Function pvBindDefault(ByVal lNode As Long, ByVal eMode As UcsBindEnum) 
     End If
 End Function
 
+'--- Nothing without Set is for the default property in VB6, and an error when the program runs
+Public Function IsObjectVariable(ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+
+    If g_uTree.Nodes(lNode).Kind = ucsNodName Then
+        lSymbol = FindSymbol(g_uTree.Nodes(lNode).NameId, 0)
+        If lSymbol <> 0 Then
+            Select Case g_aSymbols(lSymbol).Kind
+            Case ucsSymGlobal, ucsSymLocal, ucsSymField
+                IsObjectVariable = (GetKind(g_aSymbols(lSymbol).DataType) = ucsKndExternal)
+            End Select
+        End If
+    End If
+End Function
+
 '--- Image1 without Set is its picture when a property takes a picture
 Public Function BindAssignedObject(ByVal lExpr As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
     BindAssignedObject = BindExpression(lExpr)
@@ -1596,9 +1623,9 @@ Public Function BindPictureValue(ByVal lExpr As Long, ByVal eTarget As UcsDataTy
     BindPictureValue = True
     If GetKind(eTarget) = ucsKndExternal And GetKind(g_uTree.Nodes(lExpr).DataType) = ucsKndClass Then
         lSymbol = FindDefaultMember(g_uTree.Nodes(lExpr).DataType)
-        If lSymbol <> 0 And pvIsPictureType(eTarget) Then
+        If lSymbol <> 0 And IsPictureType(eTarget) Then
             If g_aSymbols(lSymbol).Node <> 0 Then
-                If pvIsPictureType(g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType) Then
+                If IsPictureType(g_uTree.Nodes(g_aSymbols(lSymbol).Node).DataType) Then
                     BindPictureValue = pvBindDefault(lExpr, ucsBndValue)
                 End If
             End If
@@ -1606,9 +1633,9 @@ Public Function BindPictureValue(ByVal lExpr As Long, ByVal eTarget As UcsDataTy
     End If
 End Function
 
-Private Function pvIsPictureType(ByVal eType As UcsDataTypeEnum) As Boolean
+Public Function IsPictureType(ByVal eType As UcsDataTypeEnum) As Boolean
     If GetKind(eType) = ucsKndExternal Then
-        pvIsPictureType = (InStr("|stdole.StdPicture|stdole.Picture|stdole.IPicture|", "|" & FormatTypeName(g_uOutput.Types, eType) & "|") <> 0)
+        IsPictureType = (InStr("|stdole.StdPicture|stdole.Picture|stdole.IPicture|", "|" & FormatTypeName(g_uOutput.Types, eType) & "|") <> 0)
     End If
 End Function
 
@@ -1959,7 +1986,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     Case ucsKndClass
         lSymbol = FindDeclared(lName, 0, eType)
         If lSymbol <> 0 Then
-            If (g_aSymbols(lSymbol).IsPublic Or IsEvaluating()) And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure) Then
+            If (g_aSymbols(lSymbol).IsPublic Or IsEvaluating() Or pvIsOwnControl(lBase, lSymbol)) And (g_aSymbols(lSymbol).Kind = ucsSymField Or g_aSymbols(lSymbol).Kind = ucsSymProcedure) Then
                 pvBindMember = pvBindClassMember(lNode, lCallee, lSymbol, eMode)
                 Exit Function
             End If
@@ -2002,7 +2029,46 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             Exit Function
         End If
     End Select
+    If InStr(STR_HIDDEN_METHODS, " " & LCase$(GetNameText(lName)) & " ") <> 0 Then
+        If pvGetBaseName(eType) = "ControlBase" Then
+            If g_uOutput.Types(eType).Name <> "PictureBox" Then
+                '--- VB6 has these methods in all controls
+                BindFailure lNode, ucsErrNoMember
+                pvBindMember = True
+                Exit Function
+            End If
+        End If
+    End If
     ReportError ucsErrNoField, lCallee, Param:=GetNameText(lName)
+End Function
+
+'--- Me has also the controls of a user control, which are private
+Private Function pvIsOwnControl(ByVal lBase As Long, ByVal lSymbol As Long) As Boolean
+    If g_uTree.Nodes(lBase).Kind = ucsNodMe Then
+        pvIsOwnControl = (g_aSymbols(lSymbol).Kind = ucsSymField And g_aSymbols(lSymbol).SinkType <> ucsTypNone)
+    End If
+End Function
+
+'--- the class whose members this one has
+Private Function pvGetBaseName(ByVal eType As UcsDataTypeEnum) As String
+    Dim lSymbol         As Long
+
+    lSymbol = FindBaseField(eType)
+    If lSymbol <> 0 Then
+        pvGetBaseName = g_uOutput.Types(g_aSymbols(lSymbol).DataType).Name
+    End If
+End Function
+
+'--- a call to a control of the program is late in VB6, so a wrong type is an error when the program runs
+Private Function pvIsControlCall(ByVal lCallee As Long) As Boolean
+    Dim eType           As UcsDataTypeEnum
+
+    If g_uTree.Nodes(lCallee).Kind = ucsNodMember Then
+        eType = g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).DataType
+        If eType <> g_eClass Then
+            pvIsControlCall = (pvGetBaseName(eType) = "UserControl")
+        End If
+    End If
 End Function
 
 Private Function pvIsCollectionValue(ByVal eType As UcsDataTypeEnum, sName As String) As Boolean
@@ -2095,7 +2161,8 @@ Private Function pvBindArrayMember(ByVal lNode As Long, ByVal lCallee As Long, B
     Case "item"
         If lNode <> lCallee Then
             UnwrapNode lCallee
-            pvBindArrayMember = pvBindIndex(lNode, lCallee, eMode)
+            '--- as a statement it only finds the control
+            pvBindArrayMember = pvBindIndex(lNode, lCallee, IIf(eMode = ucsBndCall, ucsBndValue, eMode))
         Else
             ReportError ucsErrArgumentCount, lCallee, Param:=sName
         End If
@@ -2661,7 +2728,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
     g_uTree.Nodes(lLast).NextNode = lArg
     For lIdx = 1 To lParams
         If g_uTree.Nodes(aArgs(lIdx)).Kind <> ucsNodOmitted Then
-            If Not BindArgument(aArgs(lIdx), aParams(lIdx), IsDeclare:=bDeclare) Then
+            If Not BindArgument(aArgs(lIdx), aParams(lIdx), IsDeclare:=bDeclare, Callee:=lCallee) Then
                 pvBindArguments = False
             End If
         End If
@@ -2681,7 +2748,7 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
     Loop
 End Function
 
-Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional ByVal IsDeclare As Boolean) As Boolean
+Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional ByVal IsDeclare As Boolean, Optional ByVal Callee As Long) As Boolean
     Dim eType           As UcsDataTypeEnum
     Dim bByRef          As Boolean
     Dim eArg            As UcsDataTypeEnum
@@ -2737,6 +2804,11 @@ Public Function BindArgument(ByVal lArg As Long, ByVal lParam As Long, Optional 
         ElseIf eArg = ucsTypVar And eType < LNG_TYPE_FIRST And eType <> ucsTypObj Then
             '--- a function of a DLL gets a copy, and the Variant gets the new value
             BindArgument = IsDeclare
+        ElseIf Callee <> 0 And eArg < LNG_TYPE_FIRST And eType < LNG_TYPE_FIRST Then
+            If pvIsControlCall(Callee) Then
+                BindFailure lArg, ucsErrTypeMismatch
+                BindArgument = CheckConversion(lArg, eType)
+            End If
         End If
         If Not BindArgument Then
             ReportError ucsErrByRefType, lArg, Param:=GetTypeTitle(eType)
@@ -2762,6 +2834,9 @@ Private Function pvBindRecordAddress(ByVal lArg As Long, ByVal eType As UcsDataT
     Case ucsTypInt, ucsTypLong, ucsTypPtr
         g_uTree.Nodes(lArg).DataType = ucsTypPtr
         pvBindRecordAddress = CheckConversion(lExpr, ucsTypPtr)
+    Case ucsTypVar
+        '--- it can have an address or a UDT
+        ReportError ucsErrWrongType, lArg, Param:=GetTypeTitle(eType)
     Case Else
         g_uTree.Nodes(lArg).Kind = ucsNodParen
         g_uTree.Nodes(lArg).DataType = g_uTree.Nodes(lExpr).DataType
@@ -2886,6 +2961,15 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
         g_uTree.Nodes(lNode).DataType = GetDynamicArray(ucsTypStr)
     End If
     pvBindBuiltin = True
+    If eBuiltin = ucsBltIsEmpty And lArg <> 0 Then
+        If pvIsRecordArray(lArg) Then
+            g_uTree.Nodes(lNode).Kind = ucsNodLiteral
+            g_uTree.Nodes(lNode).Access = ucsAccNone
+            g_uTree.Nodes(lNode).Flags = ucsFlgConstant
+            g_uTree.Nodes(lNode).Value = False
+            Exit Function
+        End If
+    End If
     For lIdx = GetFirstParam(eBuiltin, lArg) To lParams - 1
         eParam = uBuiltin.Params(lIdx).DataType
         If eBuiltin = ucsBltLen Or eBuiltin = ucsBltLenB Then
@@ -3112,18 +3196,33 @@ Private Function pvBindBuiltinArgument(ByVal lArg As Long, ByVal eParam As UcsDa
 End Function
 
 '--- the size of a variable that is not a text, otherwise -1
+'--- a variable that cannot go to a Variant
+Private Function pvIsRecordArray(ByVal lNode As Long) As Boolean
+    Dim lSymbol         As Long
+
+    If g_uTree.Nodes(lNode).Kind = ucsNodName And g_uTree.Nodes(lNode).NextNode = 0 Then
+        lSymbol = FindSymbol(g_uTree.Nodes(lNode).NameId, 0)
+        If lSymbol <> 0 Then
+            If GetKind(g_aSymbols(lSymbol).DataType) = ucsKndArray Then
+                pvIsRecordArray = (GetKind(GetElement(g_aSymbols(lSymbol).DataType)) = ucsKndRecord)
+            End If
+        End If
+    End If
+End Function
+
 Private Function pvGetLength(ByVal lArg As Long, ByVal bBytes As Boolean) As Long
     Dim eType           As UcsDataTypeEnum
 
     pvGetLength = -1
     eType = g_uTree.Nodes(lArg).DataType
-    If HasAddress(lArg) Then
-        If GetKind(eType) = ucsKndRecord Then
-            pvGetLength = g_uOutput.Types(eType).Size
-            If Not bBytes Then
-                pvGetLength = pvCountBytes(eType)
-            End If
-        ElseIf eType <> ucsTypStr And eType <> ucsTypVar And eType < LNG_TYPE_FIRST Then
+    If GetKind(eType) = ucsKndRecord Then
+        '--- also of a function, which is not called
+        pvGetLength = g_uOutput.Types(eType).Size
+        If Not bBytes Then
+            pvGetLength = pvCountBytes(eType)
+        End If
+    ElseIf HasAddress(lArg) Then
+        If eType <> ucsTypStr And eType <> ucsTypVar And eType < LNG_TYPE_FIRST Then
             pvGetLength = GetTypeSize(g_uOutput.Types, eType)
         End If
     End If

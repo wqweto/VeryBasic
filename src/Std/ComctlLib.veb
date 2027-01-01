@@ -405,6 +405,7 @@ Private Const TVS_EDITLABELS                As Long = &H8
 Private Const TVS_DISABLEDRAGDROP           As Long = &H10
 Private Const TVS_SHOWSELALWAYS             As Long = &H20
 Private Const TVS_CHECKBOXES                As Long = &H100
+Private Const TVSIL_STATE                   As Long = 2
 Private Const TVS_TRACKSELECT               As Long = &H200
 Private Const TVS_SINGLEEXPAND              As Long = &H400
 Private Const TVS_FULLROWSELECT             As Long = &H1000
@@ -437,6 +438,7 @@ Private Const TVM_DELETEITEM                As Long = &H1101
 Private Const TVM_EXPAND                    As Long = &H1102
 Private Const TVM_GETITEMRECT               As Long = &H1104
 Private Const TVM_GETINDENT                 As Long = &H1106
+Private Const TVM_GETIMAGELIST              As Long = &H1108
 Private Const TVM_SETINDENT                 As Long = &H1107
 Private Const TVM_SETIMAGELIST              As Long = &H1109
 Private Const TVM_GETNEXTITEM               As Long = &H110A
@@ -3974,6 +3976,19 @@ Public Class TreeView
             RaiseEvent Expand(oNode)
         Else
             RaiseEvent Collapse(oNode)
+        End If
+    End Sub
+
+    '--- the window makes the images of the check boxes, but leaves them to the program
+    Private Sub Base_BaseRelease()
+        Dim hImages         As LongPtr
+
+        If m_bCheckboxes Then
+            hImages = SendMessage(Base.hWnd, TVM_GETIMAGELIST, TVSIL_STATE, 0)
+            If hImages <> 0 Then
+                Call SendMessage(Base.hWnd, TVM_SETIMAGELIST, TVSIL_STATE, 0)
+                Call ImageList_Destroy(hImages)
+            End If
         End If
     End Sub
 

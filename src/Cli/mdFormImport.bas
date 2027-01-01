@@ -15,10 +15,11 @@ DefObj A-Z
 '=========================================================================
 
 '--- libraries
-Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|richtextlib=richtextlib|"
-Private Const STR_LIBRARY_UNITS         As String = "|forms=VB|comctllib=ComctlLib|mscomctl2=MSComCtl2|mscomdlg=MSComDlg|richtextlib=RichTextLib|"
+Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|olecontainer=olecontainer|richtextlib=richtextlib|"
+Private Const STR_LIBRARY_UNITS         As String = "|forms=VB|comctllib=ComctlLib|mscomctl2=MSComCtl2|mscomdlg=MSComDlg|olecontainer=OleContainer|richtextlib=RichTextLib|"
 Private Const STR_PICTURES              As String = " icon picture mouseicon dragicon maskpicture palette disabledpicture downpicture "
-Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg richtextlib"
+Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg olecontainer richtextlib"
+Private Const STR_OLE_LIBRARY           As String = "OleContainer"
 Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
 Private Const STR_BASES                 As String = " Form MDIForm PropertyPage UserControl UserDocument "
 Private Const STR_ITEMS                 As String = "|panels=Panels Panel|tabs=Tabs Tab|images=ListImages ListImage|columnheader=ColumnHeaders ColumnHeader|buttons=Buttons Button|buttonmenus=ButtonMenus ButtonMenu|"
@@ -519,7 +520,10 @@ Private Function pvGetDesignerText(sClass As String) As String
     Dim vElem           As Variant
     Dim lIdx            As Long
     Dim sNames          As String
+    Dim sAccess         As String
 
+    '--- only the code of a control sees the controls in it
+    sAccess = IIf(m_sBase = "Form" Or m_sBase = "MDIForm", "Public", "Private")
     Set cLines = New Collection
     cLines.Add Replace(STR_HEADER, "%1", pvGetFileName(m_sFile))
     cLines.Add "Option Explicit"
@@ -533,7 +537,7 @@ Private Function pvGetDesignerText(sClass As String) As String
             If Not .IsMissing Then
                 If InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
                     sNames = sNames & LCase$(.Name) & "|"
-                    cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & pvGetTypeName(lIdx)
+                    cLines.Add STR_INDENT & sAccess & " WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & pvGetTypeName(lIdx)
                 End If
             End If
         End With
@@ -623,6 +627,9 @@ Private Sub pvParseHeader(sHeader As String)
             With m_aControls(m_lControls)
                 .Library = Left$(aParts(0), InStr(aParts(0) & ".", ".") - 1)
                 .ClassName = Mid$(aParts(0), InStr(aParts(0), ".") + 1)
+                If .Library = "VB" And .ClassName = "OLE" Then
+                    .Library = STR_OLE_LIBRARY
+                End If
                 .Name = aParts(1)
                 .Line = lLine
                 .Parent = lCurrent
@@ -1169,6 +1176,8 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         '--- every form has one, but only a source needs it
     ElseIf sName = " propertypages " Then
         '--- only a designer opens them
+    ElseIf sName = " oleobjectblob " And sClass = "ole" Then
+        pvWriteValue lProperty, vbNullString
     ElseIf sName = " datasource " And Not m_aControls(lControl).IsHosted Then
         '--- written after all controls
     ElseIf (InStr(STR_IMAGE_LISTS, sName) <> 0 Or sName = " buddycontrol ") And Not m_aControls(lControl).IsUser Then
@@ -1226,6 +1235,14 @@ Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional By
                 lSize = pvReadNumber(lOffset, 4)
                 If lOffset + 4 + lSize <= UBound(m_baData) + 1 Then
                     pvAddCode Indent, Replace(sTarget, ".StoreProperty ", ".StoreData ") & pvAddBytes(lProperty, lOffset, 4 + lSize)
+                Else
+                    pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
+                End If
+            ElseIf LCase$(.Name) = "oleobjectblob" Then
+                '--- the size of the header and that of the document
+                lSize = pvReadNumber(lOffset + 2, 4)
+                If lSize > 0 And lOffset + pvReadNumber(lOffset, 2) + lSize <= UBound(m_baData) + 1 Then
+                    pvAddCode Indent, ".StoreDocument " & pvAddBytes(lProperty, lOffset + pvReadNumber(lOffset, 2), lSize)
                 Else
                     pvAddNote .Line, STR_NO_DATA, .Name, m_sDataFile
                 End If
@@ -1506,7 +1523,7 @@ Private Function pvAddBytes(ByVal lProperty As Long, ByVal lOffset As Long, ByVa
     Dim cLines          As Collection
 
     With m_aControls(m_aProperties(lProperty).Control)
-        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & Replace(Replace(m_aProperties(lProperty).Name, "(", "_"), ")", vbNullString)
+        pvAddBytes = IIf(m_aProperties(lProperty).Control = 1, m_sBase, .Name) & IIf(.Index = LNG_NO_INDEX, vbNullString, "_" & .Index & "_") & "_" & Mid$(m_aProperties(lProperty).Group & "_", InStr(m_aProperties(lProperty).Group, ".") + 1) & Replace(Replace(Replace(m_aProperties(lProperty).Name, "(", "_"), ")", vbNullString), ":", "_")
     End With
     Set cLines = New Collection
     cLines.Add STR_INDENT & "Private Const " & pvAddBytes & "() As Byte = Array( _"

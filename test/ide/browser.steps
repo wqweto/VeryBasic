@@ -16,38 +16,38 @@
 > goto 15 25
 > key Shift+F2
 > show browser
-  <All Libraries>, 69 types, ITypeInfo, 19 members, GetNames
+  <All Libraries>, 72 types, ITypeInfo, 19 members, GetNames
   Function GetNames(memid As Long, rgBstrNames As String, cMaxNames As Long) As Long
       Member of ComTypes.ITypeInfo
 > goto 13 20
 > do definition
 > show browser
-  <All Libraries>, 69 types, TYPEKIND, 8 members, TKIND_COCLASS
+  <All Libraries>, 72 types, TYPEKIND, 8 members, TKIND_COCLASS
   Const TKIND_COCLASS = 5 (&H5)
       Member of ComTypes.TYPEKIND
 > goto 10 38
 > key Shift+F2
 > show browser
-  <All Libraries>, 69 types, ITypeInfo, 19 members, 
+  <All Libraries>, 72 types, ITypeInfo, 19 members, 
   Interface ITypeInfo
       Member of ComTypes
 > browse ConnectionPoint
 > show browser
-  <All Libraries>, 69 types, IConnectionPoint, 5 members, 
+  <All Libraries>, 72 types, IConnectionPoint, 5 members, 
   Interface IConnectionPoint
       Member of ComTypes
 > browse ConnectionPoint
 > show browser
-  <All Libraries>, 69 types, IConnectionPoint, 5 members, GetConnectionPointContainer
+  <All Libraries>, 72 types, IConnectionPoint, 5 members, GetConnectionPointContainer
   Function GetConnectionPointContainer(ppCPC As LongPtr) As Long
       Member of ComTypes.IConnectionPoint
 > browse nosuchname
 > show browser
-  <All Libraries>, 69 types, IConnectionPoint, 5 members, GetConnectionPointContainer
+  <All Libraries>, 72 types, IConnectionPoint, 5 members, GetConnectionPointContainer
   'nosuchname' is not found
 > pick types 3
 > show browser
-  <All Libraries>, 69 types, ELEMDESC, 3 members, 
+  <All Libraries>, 72 types, ELEMDESC, 3 members, 
   Type ELEMDESC
       Member of ComTypes
 > show members 4
@@ -56,7 +56,7 @@
      wParamFlags
 > pick members 2
 > show browser
-  <All Libraries>, 69 types, ELEMDESC, 3 members, tdesc
+  <All Libraries>, 72 types, ELEMDESC, 3 members, tdesc
   tdesc As TYPEDESC
       Member of ComTypes.ELEMDESC
 > close
@@ -64,7 +64,7 @@
   closed
 > key Ctrl+F2
 > show browser
-  <All Libraries>, 69 types, ARRAYDESC, 3 members, 
+  <All Libraries>, 72 types, ARRAYDESC, 3 members, 
   Type ARRAYDESC
       Member of ComTypes
 > goto 6 10
@@ -87,6 +87,6 @@
 > type ? pInfo.GetNames
 > key Shift+F2
 > show browser
-  <All Libraries>, 69 types, ITypeInfo, 19 members, GetNames
+  <All Libraries>, 72 types, ITypeInfo, 19 members, GetNames
   Function GetNames(memid As Long, rgBstrNames As String, cMaxNames As Long) As Long
       Member of ComTypes.ITypeInfo

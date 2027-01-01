@@ -1,0 +1,12 @@
+args: run print-columns.veb
+--- output
+[a   b    c|    d|]
+[              x             y|]
+[x|yz 5   -6 |]
+[abc  x        y|]
+[abcdefghijklmn|ijklm|nopqrst|]
+[ab  c     |d|]
+[ab            c|d|]
+[ab|cdefghij|klm|]
+done
+Error 52: Bad file name or number

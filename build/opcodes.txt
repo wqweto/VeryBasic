@@ -91,6 +91,8 @@ group Variables
 218  StoreFixed          type     Str,Ref -    Writes a fixed-length string
 219  ClearLocal          slot     -      -     Releases the value of a local variable
 21A  StoreRecord         slot     Rec    -     Moves the UDT returned by a function to a local variable
+252  RecordToVar         type     Ref    Var   A copy of a UDT in a Variant
+253  VarRecord           type     Ref    Ref   Address of the UDT in a Variant; error 13 if it has no UDT of this type
 24E  RecordToAnsi        type     Ref    Str   The bytes of a UDT with its text converted for a Declare Ansi
 24F  AnsiToRecord        type     Str,Ref -    Writes these bytes back to the UDT
 

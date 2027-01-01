@@ -211,6 +211,40 @@ library ComTypes
         long RequestNewObjectLayout();
     }
 
+    [odl, uuid(0000010F-0000-0000-C000-000000000046)]
+    interface IAdviseSink : IUnknown {
+        long OnDataChange([in] LONG_PTR pFormatetc, [in] LONG_PTR pStgmed);
+        long OnViewChange([in] long dwAspect, [in] long lindex);
+        long OnRename([in] LONG_PTR pmk);
+        long OnSave();
+        long OnClose();
+    }
+
+    /* documents inside of others */
+
+    [odl, uuid(0000000B-0000-0000-C000-000000000046)]
+    interface IStorage : IUnknown {
+        HRESULT CreateStream([in] LPWSTR pwcsName, [in] long grfMode, [in] long reserved1, [in] long reserved2, [out, retval] IUnknown **ppstm);
+        HRESULT OpenStream([in] LPWSTR pwcsName, [in] LONG_PTR reserved1, [in] long grfMode, [in] long reserved2, [out, retval] IUnknown **ppstm);
+        HRESULT CreateStorage([in] LPWSTR pwcsName, [in] long grfMode, [in] long reserved1, [in] long reserved2, [out, retval] IStorage **ppstg);
+        HRESULT OpenStorage([in] LPWSTR pwcsName, [in] LONG_PTR pstgPriority, [in] long grfMode, [in] LONG_PTR snbExclude, [in] long reserved, [out, retval] IStorage **ppstg);
+        HRESULT CopyTo([in] long ciidExclude, [in] LONG_PTR rgiidExclude, [in] LONG_PTR snbExclude, [in] IStorage *pstgDest);
+        HRESULT MoveElementTo([in] LPWSTR pwcsName, [in] IStorage *pstgDest, [in] LPWSTR pwcsNewName, [in] long grfFlags);
+        HRESULT Commit([in] long grfCommitFlags);
+        HRESULT Revert();
+    }
+
+    [odl, uuid(0000010A-0000-0000-C000-000000000046)]
+    interface IPersistStorage : IUnknown {
+        HRESULT GetClassID([out, retval] UUID *pClassID);
+        long IsDirty();
+        long InitNew([in] IStorage *pStg);
+        long Load([in] IStorage *pStg);
+        long Save([in] IStorage *pStgSave, [in] long fSameAsLoad);
+        long SaveCompleted([in] IStorage *pStgNew);
+        long HandsOffStorage();
+    }
+
     /* the objects in a RichEdit window, EM_GETOLEINTERFACE gives it */
 
     [odl, uuid(00020D00-0000-0000-C000-000000000046)]

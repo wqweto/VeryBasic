@@ -157,6 +157,8 @@ Public Enum UcsBuiltinEnum
     ucsBltFileDateTime
     ucsBltFileLen
     ucsBltFreeFile
+    ucsBltSpc
+    ucsBltTab
     ucsBltGetAttr
     ucsBltInput
     ucsBltInputB
@@ -176,6 +178,7 @@ Public Enum UcsBuiltinEnum
     ucsBltFilePrint
     ucsBltFileRename
     ucsBltFileSeek
+    ucsBltFileWidth
     ucsBltFileWrite
     ucsBltAppActivate
     ucsBltBeep
@@ -368,6 +371,8 @@ Public Sub LoadBuiltins()
     AddBuiltin "FileDateTime", ucsTypDate, "Str"
     AddBuiltin "FileLen", ucsTypLong, "Str"
     AddBuiltin "FreeFile", ucsTypInt, "Long=0"
+    AddBuiltin "Spc", ucsTypVar, "Long"
+    AddBuiltin "Tab", ucsTypVar, "Long=-2147483648"
     AddBuiltin "GetAttr", ucsTypLong, "Str"
     AddBuiltin "Input", ucsTypStr, "Long,Long"
     AddBuiltin "InputB", ucsTypStr, "Long,Long"
@@ -387,6 +392,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "File:Print", ucsTypNone, "Long,Bool,Arr"
     AddBuiltin "File:Rename", ucsTypNone, "Str,Str"
     AddBuiltin "File:Seek", ucsTypNone, "Long,Long"
+    AddBuiltin "File:Width", ucsTypNone, "Long,Long"
     AddBuiltin "File:Write", ucsTypNone, "Long,Bool,Arr"
     AddBuiltin "AppActivate", ucsTypNone, "Title:Str,Wait:Bool=False"
     AddBuiltin "Beep", ucsTypNone, ""

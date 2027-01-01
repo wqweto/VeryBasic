@@ -80,6 +80,7 @@ Sub Main()
     On Error GoTo EH
     Set oForm = New frmMain
     oForm.Test
+    Unload oForm
     Exit Sub
 EH:
     Console.WriteLine "Error " & Err.Number & ": " & Err.Description

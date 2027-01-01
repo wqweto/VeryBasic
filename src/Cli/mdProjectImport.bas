@@ -30,6 +30,8 @@ Private Const STR_EXTENSION             As String = ".veb"
 Private Const STR_DESIGNER              As String = ".designer"
 Private Const STR_FORMS                 As String = "std\Forms.veb"
 Private Const STR_MDI_FORM              As String = "Begin VB.MDIForm "
+Private Const STR_OLE_CONTROL           As String = "Begin VB.OLE "
+Private Const STR_OLE_FILE              As String = "std\OleContainer.veb"
 Private Const STR_MDI_CHILD             As String = "MDIChild "
 Private Const LNG_MAX_NAME              As Long = 64
 '--- libraries
@@ -38,6 +40,8 @@ Private Const STR_CONTROL_FILES         As String = "|comctl32.ocx=ComctlLib|msc
 Private Const STR_LIBRARY_NAMES         As String = "|comctllib=ComctlLib|mscomctllib=ComctlLib|comctl2=MSComCtl2|mscomctl2=MSComCtl2|richtextlib=RichTextLib|"
 Private Const STR_CONSTANTS             As String = "|lvw|tvw|tbr|sbr|img|tab|sld|prg|cdl|rtf|cc2|dtp|mvw|fsb|"
 Private Const STR_STDOLE                As String = "{00020430-0000-0000-C000-000000000046}"
+Private Const STR_CONTROL_LIBRARIES     As String = "ComctlLib MSComCtl2 RichTextLib MSComDlg"
+Private Const STR_FORM_MEMBERS          As String = " borderstyle clipcontrols controlbox currentx currenty drawmode drawstyle drawwidth fillcolor fillstyle forecolor hasdc hdc image keypreview maxbutton minbutton palette palettemode scalemode showintaskbar "
 '--- source
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
@@ -110,6 +114,8 @@ Private Type UcsProjectType
     MdiForm             As String
     FirstForm           As String
     ClassNames          As String
+    TypeNames           As String
+    Members             As String
     HasStartup          As Boolean
     HasForms            As Boolean
     UsesForms           As Boolean
@@ -505,8 +511,13 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     Dim lPos            As Long
 
     uProject.ClassNames = " "
+    uProject.TypeNames = " "
     For Each vElem In uProject.Sources
-        If LCase$(Right$(vElem, 4)) <> ".bas" Then
+        If LCase$(Right$(vElem, 4)) = ".bas" Then
+            If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+                pvReadTypeNames uProject, sText
+            End If
+        Else
             If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
                 lPos = InStr(1, sText, "Attribute VB_Name", vbTextCompare)
                 If lPos <> 0 Then
@@ -517,10 +528,27 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     Next
     If uProject.StartFile = STR_START_FILE And InStr(uProject.ClassNames, " " & STR_START_FILE & " ") <> 0 Then
         uProject.StartFile = STR_OTHER_START
-        Set uProject.Names = New Collection
-        uProject.Files.Remove uProject.Files.Count
+        pvRemoveName uProject.Names, STR_START_FILE
+        pvRemoveName uProject.Files, STR_START_FILE
         pvAddName uProject, uProject.StartFile
     End If
+End Sub
+
+'--- public UDTs, one of them can have the name of a control
+Private Sub pvReadTypeNames(uProject As UcsProjectType, sText As String)
+    Dim vElem           As Variant
+    Dim aWords()        As String
+
+    For Each vElem In Filter(Split(sText, vbLf), "Type ", Compare:=vbTextCompare)
+        aWords = Split(Trim$(Replace(Replace(vElem, vbCr, vbNullString), vbTab, " ")) & "   ", " ")
+        If LCase$(aWords(0)) = "public" Then
+            aWords(0) = aWords(1)
+            aWords(1) = aWords(2)
+        End If
+        If LCase$(aWords(0)) = "type" And LenB(aWords(1)) <> 0 Then
+            uProject.TypeNames = uProject.TypeNames & LCase$(aWords(1)) & " "
+        End If
+    Next
 End Sub
 
 Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As String)
@@ -570,7 +598,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "linkswitches"
         uProject.IsConsole = InStr(1, sText, "/SUBSYSTEM:CONSOLE", vbTextCompare) <> 0
         uProject.IsLargeAddress = InStr(1, sText, "/LARGEADDRESSAWARE", vbTextCompare) <> 0
-    Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionproductname", "threadingmodel"
+    Case "title", "majorver", "minorver", "revisionver", "versioncomments", "versioncompanyname", "versionlegalcopyright", "versionlegaltrademarks", "versionproductname", "threadingmodel"
         uProject.Settings.Add Array(LCase$(sName), Replace(sText, """""", """"))
     End Select
 End Sub
@@ -676,6 +704,7 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "CompanyName", pvGetSetting(uProject, "versioncompanyname")
     pvAddAttribute sText, "FileDescription", pvGetSetting(uProject, "versionfiledescription")
     pvAddAttribute sText, "LegalCopyright", pvGetSetting(uProject, "versionlegalcopyright")
+    pvAddAttribute sText, "LegalTrademarks", pvGetSetting(uProject, "versionlegaltrademarks")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
     pvAddAttribute sText, "ResFile", uProject.ResourceFile
     If uProject.IsLibrary Then
@@ -706,12 +735,12 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     End If
     If uProject.IsImported Then
         If uProject.HasMain And LenB(uProject.StartModule) <> 0 Then
-            sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "    " & QuoteName(uProject.StartModule) & ".Main" & vbCrLf & "End Sub" & vbCrLf
+            sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "    " & pvGetMainCall(uProject) & vbCrLf & "End Sub" & vbCrLf
         End If
     ElseIf LenB(uProject.StartForm) <> 0 Then
         sText = sText & vbCrLf & QuoteName(uProject.StartForm) & ".Show" & vbCrLf
     ElseIf LenB(uProject.StartModule) <> 0 Then
-        sText = sText & vbCrLf & QuoteName(uProject.StartModule) & ".Main" & vbCrLf
+        sText = sText & vbCrLf & pvGetMainCall(uProject) & vbCrLf
     ElseIf Not uProject.IsLibrary Then
         '--- only other programs use it
         sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "End Sub" & vbCrLf
@@ -805,10 +834,13 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     ScanSource sText, uTree, uDiags
     If LenB(sStart) <> 0 Then
         Set cLibraries = New Collection
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes, Frame:=pvFindMdiForm(uProject, sStart), ClassNames:=uProject.ClassNames)
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes, Frame:=pvFindMdiForm(uProject, sStart), ClassNames:=uProject.ClassNames & uProject.TypeNames)
         For Each vElem In cLibraries
             pvAddLibrary uProject, CStr(vElem(0)), CStr(vElem(1)), CStr(vElem(2))
         Next
+        If InStr(sStart, STR_OLE_CONTROL) <> 0 And InStr(uProject.Controls, STR_OLE_FILE) = 0 Then
+            uProject.Controls = uProject.Controls & "Import """ & STR_OLE_FILE & """" & vbCrLf
+        End If
     End If
     pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0, HasDesigner:=LenB(sDesigner) <> 0
     If ReplaceThunks(sText, sHeader) Then
@@ -878,16 +910,31 @@ End Function
 '--- the names after the words of a declaration, in small letters
 Private Function pvGetMembers(uTree As UcsSyntaxTree) As String
     Dim lIdx            As Long
+    Dim bEnum           As Boolean
+    Dim bMember         As Boolean
 
     pvGetMembers = " "
     For lIdx = 2 To uTree.TokenCount
         If uTree.Tokens(lIdx).Kind = ucsTokName And uTree.Tokens(IIf(lIdx < uTree.TokenCount, lIdx + 1, lIdx)).Kind <> ucsTokDot Then
             Select Case LCase$(GetNameText(uTree.Tokens(lIdx - 1).NameId))
             Case "function", "sub", "get", "let", "set", "public", "private", "withevents", "dim"
+                bMember = True
+            Case Else
+                '--- the constants of an Enum are names of the class too
+                bMember = (bEnum And uTree.Tokens(lIdx - 1).Kind = ucsTokEndOfLine)
+            End Select
+            If bMember Then
                 If InStr(pvGetMembers, " " & LCase$(GetNameText(uTree.Tokens(lIdx).NameId)) & " ") = 0 Then
                     pvGetMembers = pvGetMembers & LCase$(GetNameText(uTree.Tokens(lIdx).NameId)) & " "
                 End If
-            End Select
+            End If
+        ElseIf pvIsAfter(uTree, lIdx, ucsKwdEnum) Then
+            bEnum = True
+        ElseIf pvIsAfter(uTree, lIdx, ucsKwdEnd) Then
+            bEnum = False
+        End If
+        If uTree.Tokens(lIdx).Kind = ucsTokName And pvIsAfter(uTree, lIdx, ucsKwdEnum) Then
+            bEnum = True
         End If
     Next
 End Function
@@ -1036,7 +1083,9 @@ End Function
 
 '--- a name with a type after it, in a UDT
 Private Function pvIsField(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
-    If uTree.Tokens(lToken + 1).Kind = ucsTokKeyword Then
+    If lToken >= uTree.TokenCount Then
+        Exit Function
+    ElseIf uTree.Tokens(lToken + 1).Kind = ucsTokKeyword Then
         pvIsField = (uTree.Tokens(lToken + 1).NameId = ucsKwdAs)
     Else
         pvIsField = (uTree.Tokens(lToken + 1).Kind = ucsTokOpenParen)
@@ -1293,6 +1342,24 @@ Private Sub pvAddName(uProject As UcsProjectType, sName As String)
     uProject.Files.Add IIf(uProject.IsImported, uProject.StartFile & "\", vbNullString) & sName
 End Sub
 
+'--- a module can have the name of the library object that has the forms
+Private Function pvGetMainCall(uProject As UcsProjectType) As String
+    If LCase$(uProject.StartModule) <> "global" Then
+        pvGetMainCall = QuoteName(uProject.StartModule) & "."
+    End If
+    pvGetMainCall = pvGetMainCall & "Main"
+End Function
+
+Private Sub pvRemoveName(cNames As Collection, sName As String)
+    Dim lIdx            As Long
+
+    For lIdx = cNames.Count To 1 Step -1
+        If cNames.Item(lIdx) = sName Then
+            cNames.Remove lIdx
+        End If
+    Next
+End Sub
+
 Private Function pvHasName(cNames As Collection, sName As String) As Boolean
     Dim vElem           As Variant
 
@@ -1316,7 +1383,7 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
     Set cDeclared = New Collection
     For lPass = 1 To LNG_MAX_PASSES
         Set oCompiler = New cCompiler
-        pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
+        pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & uProject.StartFile & STR_EXTENSION)
         If pvCheckResult Then
             Exit For
         End If
@@ -1346,16 +1413,16 @@ Private Sub pvTryForms(uProject As UcsProjectType, oCompiler As cCompiler, uDiag
     Dim uOther          As UcsDiagnostics
 
     uProject.UsesForms = True
-    If pvWriteFile(uProject, STR_START_FILE, pvGetStartText(uProject)) Then
+    If pvWriteFile(uProject, uProject.StartFile, pvGetStartText(uProject)) Then
         Set oOther = New cCompiler
-        IsCompiled = oOther.CompileFile(uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION)
+        IsCompiled = oOther.CompileFile(uProject.Folder & "\" & uProject.StartFile & STR_EXTENSION)
         oOther.frGetDiagnostics uOther
         If IsCompiled Or uOther.Count < uDiags.Count Then
             Set oCompiler = oOther
             uDiags = uOther
         Else
             uProject.UsesForms = False
-            pvWriteFile uProject, STR_START_FILE, pvGetStartText(uProject)
+            pvWriteFile uProject, uProject.StartFile, pvGetStartText(uProject)
         End If
     End If
 End Sub
@@ -1396,8 +1463,11 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
         uFound = uEmpty
         ReDim uFound.Items(0 To uDiags.Count) As UcsDiagnostic
         For lIdx = 1 To uDiags.Count
+            If uDiags.Items(lIdx).Number = ucsErrNoField And LenB(uProject.Members) = 0 Then
+                pvReadMembers uProject
+            End If
             Select Case uDiags.Items(lIdx).Number
-            Case ucsErrNotDeclared, ucsErrNotVariable, ucsErrReadOnly, ucsErrLoopVariable
+            Case ucsErrNotDeclared, ucsErrNotVariable, ucsErrReadOnly, ucsErrLoopVariable, ucsErrNoField
                 If StrComp(GetFullPath(uProgram.Files(uDiags.Items(lIdx).File)), sFile, vbTextCompare) = 0 Then
                     uFound.Count = uFound.Count + 1
                     uFound.Items(uFound.Count) = uDiags.Items(lIdx)
@@ -1446,9 +1516,23 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
         Loop
         lNode = pvFindProcedure(uTree, uTree.Nodes(uTree.Root).FirstChild, lToken)
         bDeclare = (lNode <> 0)
-        If uFound.Items(lIdx).Number <> ucsErrNotDeclared And bDeclare Then
+        If uFound.Items(lIdx).Number = ucsErrNoField Then
+            If bDeclare And Not bExplicit And lToken > 3 Then
+                bDeclare = pvIsOtherName(uProject, uTree, lNode, lToken - 2, sText)
+            Else
+                bDeclare = False
+            End If
+            If bDeclare Then
+                '--- the name before the dot
+                lToken = lToken - 2
+            End If
+        ElseIf uFound.Items(lIdx).Number <> ucsErrNotDeclared And bDeclare Then
             '--- a name that VB6 does not have there, such as Index of a form
             bDeclare = uTree.Tokens(lToken + 1).Kind = ucsTokEqual And (pvIsStatementStart(uTree, lToken) Or pvIsAfter(uTree, lToken, ucsKwdSet) Or pvIsAfter(uTree, lToken, ucsKwdFor))
+            If uFound.Items(lIdx).Number = ucsErrNotVariable And Not bExplicit And Not pvIsStatementStart(uTree, lToken) Then
+                '--- a name of a class or a file where a value is needed
+                bDeclare = True
+            End If
             For lName = 1 To lBefore
                 '--- the declaration did not help
                 If cDeclared.Item(lName) = sFile & "/" & GetNameText(uTree.Tokens(lToken).NameId) Then
@@ -1479,6 +1563,70 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
         pvDeclareInFile = True
     End If
 End Function
+
+'--- a variable without a declaration can have the name of a class, of a file, or of what an MDI form does not have
+Private Function pvIsOtherName(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lProcedure As Long, ByVal lToken As Long, sText As String) As Boolean
+    Dim sName           As String
+    Dim vElem           As Variant
+    Dim sOther          As String
+    Dim lIdx            As Long
+
+    If uTree.Tokens(lToken).Kind <> ucsTokName Or uTree.Tokens(lToken + 1).Kind <> ucsTokDot Or uTree.Tokens(lToken - 1).Kind = ucsTokDot Then
+        Exit Function
+    End If
+    sName = LCase$(GetNameText(uTree.Tokens(lToken).NameId))
+    pvIsOtherName = (InStr(uProject.ClassNames, " " & sName & " ") <> 0)
+    If Not pvIsOtherName Then
+        For Each vElem In uProject.Sources
+            If LCase$(Right$(vElem, 4)) <> ".bas" And LCase$(pvGetBaseName(CStr(vElem))) = sName Then
+                pvIsOtherName = True
+            End If
+        Next
+    End If
+    If Not pvIsOtherName And InStr(STR_FORM_MEMBERS, " " & sName & " ") <> 0 Then
+        pvIsOtherName = (InStr(1, sText, "Attribute VB_Name = """ & uProject.MdiForm & """", vbTextCompare) <> 0 And LenB(uProject.MdiForm) <> 0)
+    End If
+    If Not pvIsOtherName Then
+        For Each vElem In Split(STR_CONTROL_LIBRARIES)
+            If InStr(1, uProject.Controls, vElem & STR_EXTENSION, vbTextCompare) <> 0 Then
+                GetLibraryText CStr(vElem), sOther
+                If InStr(1, sOther, vbCrLf & "Public Class " & sName & vbCrLf, vbTextCompare) <> 0 Then
+                    pvIsOtherName = True
+                End If
+            End If
+        Next
+    End If
+    If pvIsOtherName Then
+        '--- but not one that is declared
+        For lIdx = uTree.Nodes(lProcedure).Token To uTree.Nodes(lProcedure).EndToken
+            If uTree.Tokens(lIdx).NameId = uTree.Tokens(lToken).NameId And pvIsAfter(uTree, lIdx + 2, ucsKwdAs) Then
+                pvIsOtherName = False
+                Exit Function
+            End If
+        Next
+        pvIsOtherName = (InStr(uProject.Members, " " & sName & " ") = 0)
+    End If
+End Function
+
+'--- what all files declare. ParseSource starts the list of names again, so no other tree can be in use
+Private Sub pvReadMembers(uProject As UcsProjectType)
+    Dim vElem           As Variant
+    Dim sText           As String
+    Dim uTree           As UcsSyntaxTree
+    Dim uEmpty          As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim cMembers        As Collection
+
+    Set cMembers = New Collection
+    For Each vElem In uProject.Files
+        If ReadSourceFile(GetFullPath(uProject.Folder & "\" & vElem & STR_EXTENSION), sText) Then
+            uTree = uEmpty
+            ParseSource sText, uTree, uDiags
+            cMembers.Add pvGetMembers(uTree)
+        End If
+    Next
+    uProject.Members = ConcatCollection(cMembers, " ")
+End Sub
 
 Private Function pvGetDeclaration(uTree As UcsSyntaxTree, ByVal lToken As Long, aTypes() As String) As String
     Dim sName           As String
@@ -1531,7 +1679,8 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
         Exit Function
     End If
     sName = GetNameText(uTree.Tokens(lToken).NameId)
-    bConstant = uTree.Tokens(lToken + 1).Kind <> ucsTokDot And uTree.Tokens(lToken + 1).Kind <> ucsTokBang And Not pvIsReDim(uTree, lToken)
+    '--- with all libraries the constants are known
+    bConstant = Not HasObjects And uTree.Tokens(lToken + 1).Kind <> ucsTokDot And uTree.Tokens(lToken + 1).Kind <> ucsTokBang And Not pvIsReDim(uTree, lToken)
     For lIdx = 2 To 3
         If bConstant And InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 Then
             If Mid$(sName, lIdx + 1, 1) Like "[A-Z]" Then

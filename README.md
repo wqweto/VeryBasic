@@ -129,7 +129,7 @@ A complete build into a single EXE, on an Intel Core i9-12900K with 32 GB. The m
 
 ## Compared to VB6
 
-What works as in VB6: error handling, classes, events and `Implements`, also of interfaces from type libraries, forms, menus, user controls, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `RichTextBox` (`Import "std\RichTextLib.veb"`), `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar` (`Import "std\MSComCtl2.veb"`), controls from other OCX files (`Import "std\ActiveX.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
+What works as in VB6: error handling, classes, events and `Implements`, also of interfaces from type libraries, forms, MDI forms, menus, user controls, data binding, DDE, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `RichTextBox` (`Import "std\RichTextLib.veb"`), `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar` (`Import "std\MSComCtl2.veb"`), the OLE container (`Import "std\OleContainer.veb"`), controls from other OCX files (`Import "std\ActiveX.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, also with UDTs, `GoSub`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
 
 What is new:
 
@@ -158,8 +158,9 @@ What is different:
 
 What is missing:
 
-- a visual form designer, MDI forms, data binding and DDE
-- `GoSub`, so `Return` has another meaning, `On ... GoTo` with a list of labels, `Width #`, and `Spc` and `Tab` in `Print #`
+- a visual form designer
+- editing a document inside of an OLE container, it opens in its own window
+- arrays of UDTs in a `Variant`
 
 ## Limits
 
@@ -168,7 +169,7 @@ What is missing:
 - Only native programs can run code on threads that they start with `CreateThread`. Each thread has its own module variables, and its objects are used through COM. In a program with bytecode `CreateThread` gives an error.
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
-- Of 1375 VB6 projects from Planet Source Code that need no foreign controls, 91% import and compile without changes. Of 569 others, whose controls are in OCX files, it is 66%. The main reasons are MDI forms, `GoSub` and data binding. Of all 3668 projects there, also those with DirectX, other libraries or files that are missing in their ZIP, it is 64%, and each of these 2341 can be made as native code, except for a few DLL files without a public class.
+- Of 3668 VB6 projects from Planet Source Code, 2782 (76%) import and compile without changes. Of the other 886, 707 need type libraries or OCX files that are not on the test computer, such as DirectX 7 and 8, 45 have missing files, and 113 do not compile in VB6 either. Of the projects that VB6 compiles on this computer, as far as tried, one does not compile here.
 - Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic

@@ -8,6 +8,7 @@
 #define VB_ERR_ARGUMENTS 450
 #define VB_ERR_NO_RESULT 451
 #define VB_ERR_EVENTS 459
+#define VB_ERR_FIELD 461
 
 /* kinds of members, those of IDispatch */
 #define M_METHOD 1
@@ -1508,11 +1509,114 @@ static vb_i4 own_call_view(vb_i4 op, const vb_call_name *call, vb_view *v, vb_pt
 
 /* op: 0 gives a value, 1 one that refers to the element if there is one, 2 stores the last argument. The object or the
    array is in the slot b under the arguments */
+static vb_i4 x_load_fixed(vb_ptr a, vb_i4 t);
+static vb_i4 x_store_fixed(vb_ptr a, vb_i4 t);
+
+/* a field of a UDT in a Variant, or an element of an array in it */
+static vb_i4 own_use_record(vb_i4 op, const vb_call_name *call, vb_ptr b)
+{
+    vb_ptr v = vb_target(b), info = P(v + 8 + VB_WORD), p = P(v + 8), last = b + call->count * VB_SLOT, w, r;
+    vb_i4 t = VB_INFO(info)->type, n = call->count - (op == 2), count = TYPE(t).count, offset = 0, i, e;
+    const vb_ptr *names = TYPE(VB_INFO(info)->type).names;
+    SLOTS(slots, 2);
+    r = (vb_ptr)slots;
+    I4(r) = I4(r + 4) = 0;
+    for (i = 1; i <= count; i++) {
+        vb_ptr name = names[i];
+        if (own_same_characters(name, VB_SIZE(name) >> 1, call->name, VB_SIZE(call->name) >> 1)) break;
+    }
+    if (i > count) return VB_ERR_FIELD;
+    p += TYPE(t).list[2 * i - 1];
+    t = TYPE(t).list[2 * i - 2];
+    if (n > 0) {
+        for (i = 1; i <= n; i++) {
+            if ((e = own_conv_var(b + i * VB_SLOT, T_LONG)) != 0) return e;
+            w = b + i * VB_SLOT;
+            e = I4(w);
+            I4(w) = 3;
+            I4(w + 4) = 0;
+            I4(w + 8) = e;
+        }
+        if (KIND(t) == K_FIXED) {
+            if (TYPE(t).count != n) return VB_ERR_SUBSCRIPT;
+            for (i = n - 1; i >= 0; i--) {
+                vb_i4 size = TYPE(t).list[2 * i + 1] - TYPE(t).list[2 * i] + 1;
+                vb_u4 x = (vb_u4)I4(b + (i + 1) * VB_SLOT + 8) - (vb_u4)TYPE(t).list[2 * i];
+                if (x >= (vb_u4)size) return VB_ERR_SUBSCRIPT;
+                offset = offset * size + x;
+            }
+        } else if (KIND(t) == K_ARRAY) {
+            w = P(p);
+            if (w == 0 || A_DIMS(w) != n) return VB_ERR_SUBSCRIPT;
+            for (i = 0; i < n; i++) {
+                vb_u4 x = (vb_u4)I4(b + (n - i) * VB_SLOT + 8) - (vb_u4)A_FIRST(w, i);
+                if (x >= (vb_u4)A_COUNT(w, i)) return VB_ERR_SUBSCRIPT;
+                offset = offset * A_COUNT(w, i) + x;
+            }
+            p = A_DATA(w);
+        } else {
+            return VB_ERR_ARGUMENTS;
+        }
+        t = TYPE(t).element;
+        p += offset * own_size(t);
+    }
+    if (KIND(t) == K_FIXED) return VB_ERR_TYPE;
+    if (op == 2) {
+        if (KIND(t) == K_RECORD) {
+            P(r) = last;
+            if ((e = x_var_record(r, t)) != 0) return e;
+            P(r + VB_SLOT) = p;
+            if ((e = x_copy_record(r, t)) != 0) return e;
+            own_release_var(last);
+        } else if (KIND(t) == K_TEXT) {
+            if ((e = own_conv_var(last, T_STR)) != 0) return e;
+            P(r) = P(last);
+            P(r + VB_SLOT) = p;
+            I4(last) = 0;
+            if ((e = x_store_fixed(r, t)) != 0) return e;
+        } else {
+            MOVE(r, last)
+            I4(last) = 0;
+            if ((e = own_take_value(r, t)) != 0) return e;
+            if (own_slot(t) == T_VAR) {
+                own_release_var(p);
+                MOVE(p, r)
+            } else {
+                if (own_is_owned(t)) own_release(own_slot(t), p);
+                COPY_BYTES(p, r, own_size(t));
+            }
+        }
+    } else {
+        if (KIND(t) == K_RECORD) {
+            P(r) = p;
+            if ((e = x_record_to_var(r, t)) != 0) return e;
+        } else if (KIND(t) == K_TEXT) {
+            P(r) = p;
+            if ((e = x_load_fixed(r, t)) != 0) return e;
+            own_make_variant(r, T_STR);
+        } else if (own_slot(t) == T_VAR) {
+            own_load_var(r, p);
+        } else {
+            I8(r) = 0;
+            if (own_slot(t) == T_ARR) P(r) = own_copy_array(P(p));
+            else own_copy(own_slot(t), p, r);
+            if (own_slot(t) == T_BOOL || t == T_INT) I4(r) = I2(r);
+            own_make_variant(r, t);
+        }
+        own_release_var(b);
+        MOVE(b, r)
+    }
+    for (i = 1; i <= n; i++) own_release_var(b + i * VB_SLOT);
+    if (op == 2) own_release_var(b);
+    return 0;
+}
+
 static vb_i4 own_late(vb_i4 op, const vb_call_name *call, vb_ptr b)
 {
     vb_ptr a = vb_target(b), o, other;
     vb_i4 kinds, n = call->count, i, e;
     if (VT(a) != 9 && VT(a) != 13 && VT(a) != 0x4009 && VT(a) != 0x400D) {
+        if (VT(a) == 36 && VB_SIZE(call->name) != 0 && VB_INFO(P(a + 8 + VB_WORD))->table == vb_record_table) return own_use_record(op, call, b);
         if (VB_SIZE(call->name) != 0) return VB_ERR_OBJECT;
         if (op == 2) return x_late_store(b, n);
         if (op == 0) return x_late_index(b, n);

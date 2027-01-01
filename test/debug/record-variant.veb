@@ -1,0 +1,16 @@
+Option Explicit
+Private Type UcsItem
+    Number As Long
+    Text As String
+End Type
+Public Sub Main()
+    Dim uItem As UcsItem
+    Dim vItem As Variant
+    Dim cItems As New Collection
+    uItem.Number = 3
+    uItem.Text = "three"
+    vItem = uItem
+    cItems.Add uItem
+    Stop
+    Console.WriteLine vItem.Text
+End Sub

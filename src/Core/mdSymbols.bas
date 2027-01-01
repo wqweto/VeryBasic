@@ -610,6 +610,11 @@ Public Function FindSymbol(ByVal lName As Long, ByVal lNode As Long) As Long
                         lFound = 0
                     ElseIf lRank > lBest Then
                         bAmbiguous = False
+                    ElseIf g_aSymbols(FindSymbol).Kind = ucsSymGlobal And g_aSymbols(lFound).Kind = ucsSymProcedure And FindTypeSymbol(lName) <> 0 Then
+                        '--- as in VB6 a form is found before a procedure with its name
+                        lFound = 0
+                    ElseIf g_aSymbols(FindSymbol).Kind = ucsSymProcedure And g_aSymbols(lFound).Kind = ucsSymGlobal And FindTypeSymbol(lName) <> 0 Then
+                        bAmbiguous = False
                     ElseIf Not pvIsSameDeclare(FindSymbol, lFound) Then
                         bAmbiguous = True
                     End If

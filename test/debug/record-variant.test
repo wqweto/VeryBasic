@@ -1,0 +1,44 @@
+args: debug --inline record-variant.veb
+--- input
+c
+l
+w vItem
+w cItems(1)
+? vItem
+? vItem.Text
+? cItems(1).Number
+? TypeName(vItem)
+! vItem.Number = 8
+? vItem.Number
+w
+c
+--- output
+Main, line 6: Public Sub Main()
+> c
+Breakpoint
+Main, line 14: Stop
+> l
+  uItem As UcsItem = {Number=3, Text="three"}
+  vItem As Variant = {Number=3, Text="three"}
+  cItems As Collection = {Collection}
+> w vItem
+vItem = {Number=3, Text="three"}
+> w cItems(1)
+Error: Type mismatch
+> ? vItem
+Error: Type mismatch
+> ? vItem.Text
+three
+> ? cItems(1).Number
+3
+> ? TypeName(vItem)
+UcsItem
+> ! vItem.Number = 8
+> ? vItem.Number
+8
+> w
+  1  vItem
+> c
+three
+The program has ended with exit code 0
+> 

@@ -1,0 +1,32 @@
+args: run record-variants.veb
+--- output
+1, item 1, 1, UcsItem, 36
+2, item 2, 2, UcsItem, 36
+3, item 3, 3, UcsItem, 36
+item 2, 4, 3, ab  .
+item 2, 4
+77, item 2
+77, False, False, False, False
+items 4
+end of owner
+items 3
+3, item 3, 6, 4, True, any
+30, ab  , 300, 3, Nothing
+3, item 3, 0
+12, 34, 5, 6, False, True
+9, wxyz, wxyz
+in an array
+12
+1: 13, Type mismatch
+2: 13, Type mismatch
+3: 13, Type mismatch
+4: 13, Type mismatch
+5: 13, Type mismatch
+6: 461, Method or data member not found
+7: 9, Subscript out of range
+8: 9, Subscript out of range
+9: 13, Type mismatch
+10: 13, Type mismatch
+11: 450, Wrong number of arguments or invalid property assignment
+12: 13, Type mismatch
+13: 424, Object required

@@ -1,0 +1,6 @@
+Type=Exe
+Form=fContainer.frm
+Module=mdLog; mdLog.bas
+Startup="fContainer"
+ExeName32="container.exe"
+Name="ContainerTest"

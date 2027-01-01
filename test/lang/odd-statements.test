@@ -1,0 +1,9 @@
+args: run odd-statements.veb
+--- output
+[ab] [ab  ]
+5 calls
+17, 17, 17
+line 2, error 5
+done
+False, 10000, False
+100

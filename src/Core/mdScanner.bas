@@ -530,7 +530,7 @@ Private Function pvIsFileWord(uTree As UcsSyntaxTree, ByVal lToken As Long) As B
         End If
     End If
     Select Case LCase$(GetNameText(uTree.Tokens(lToken).NameId))
-    Case "close", "get", "put", "seek", "print", "write", "input", "lock", "unlock"
+    Case "close", "get", "put", "seek", "print", "write", "input", "lock", "unlock", "width"
         pvIsFileWord = True
     End Select
 End Function

@@ -36,6 +36,15 @@
 - results of `IDispatch.Invoke` for wrong arguments - `mdObjects.CallMember`, `own_give_status` in `src/Native/program.h`; tests - `test/lang/invoke-results`, `out-arguments`
 - values of properties that VB6 refuses, drawing point by point - `pvCheckValue` in `src/Std/Forms.veb`; compared with VB6 through `test/import/values.vbp`
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
+- `GoSub`, `On x GoTo` and `Return` - `mdParser.pvParseOnJump`, `cCompiler.pvFindJumps`, `pvEmitGoSub`, `pvAddReturn`, builtins `PushReturnVar`, `PopReturnVar`, `CheckJumpVar`; test - `test/lang/gosub`
+- statements that VB6 compiles although they always fail, warning 2011 - `mdBinder.BindFailure`, builtin `FailVar`; tests - `test/lang/late-errors`, `test/import/names.vbp`
+- UDTs in a Variant - `src/Core/mdRecords.bas` (`IRecordInfo`), instructions `RecordToVar`, `VarRecord`, fields by name - `mdVm.pvUseRecord`, in native code `vb_record_info` in `src/Native/runtime.h`, `own_use_record` in `program.h`; test - `test/lang/record-variants`
+- `Tab`, `Spc` and `Width #` - `mdFileNumbers.AddPrintItem`, `AddPrintMove`, `MakePrintColumn`, on forms `Surface.Print` in `src/Std/Forms.veb`; test - `test/lang/print-columns`
+- MDI forms - `MDIForm`, event `GetMDIForm` of `Form`, `frIsMdiChild`, `m_hMdiClient` in `src/Std/Forms.veb`; test - `test/import/mdi.vbp`
+- data binding, the control `Data`, `FieldFormat` - `cDataLink` in `src/Std/Forms.veb`; test - `test/import/data.vbp`
+- DDE - `ControlBase.pvOpenLink`, `frAnswerLink`, `Form.frOpenLink` in `src/Std/Forms.veb`; test - `test/import/links.vbp`
+- OLE container `VB.OLE` - `src/Std/OleContainer.veb`, document in the `.frx` file - `mdFormImport.pvWriteValue`; test - `test/import/container.vbp`
+- variables without a declaration in VB6 projects - `mdProjectImport.pvDeclareInFile`, `pvIsVariable`, names of classes and files as variables - `pvIsOtherName`; test - `test/import/implicit.vbp`, `names.vbp`
 - parser - `src/Core/mdParser.bas`, `ParseSource`; `#If` - `src/Core/mdConditions.bas`, `ApplyConditions`
 - built-in functions and constants - `build/builtins.txt`, `build/make-builtins.ps1` generates `src/Core/mdBuiltins.bas` and `doc/LIBRARY.md`
 - standard library (`Console`, `App`) - `src/Std`, inside `veb.exe` as `src/Core/library.res`, which the build makes from `library.veb` with `veb res`; reading - `src/Core/mdLibraryFiles.bas`, `GetLibraryText`; loading it and `Attribute App.*` - `cCompiler.pvLoadLibraries`, `pvFillSettings`

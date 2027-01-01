@@ -83,6 +83,7 @@ Public Enum UcsErrorEnum
     ucsErrKeyExists = 457
     ucsErrInvalidVariable = 458
     ucsErrNoEventSource = 459
+    ucsErrMissingField = 461
     ucsErrNoServer = 462
     ucsErrInvalidPicture = 481
     ucsErrInvalidPictureType = 485
@@ -480,6 +481,8 @@ Private Function pvGetRunTimeText(ByVal lNumber As Long) As String
         pvGetRunTimeText = "Variable uses an Automation type not supported in Visual Basic"
     Case ucsErrNoEventSource
         pvGetRunTimeText = "Object or class does not support the set of events"
+    Case ucsErrMissingField
+        pvGetRunTimeText = "Method or data member not found"
     Case ucsErrNoServer
         pvGetRunTimeText = "The remote server machine does not exist or is unavailable"
     Case ucsErrInvalidPicture

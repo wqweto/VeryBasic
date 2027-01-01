@@ -15,6 +15,7 @@ Module=mdBuiltins; ..\Core\mdBuiltins.bas
 Module=mdRuntime; ..\Core\mdRuntime.bas
 Module=mdVariants; ..\Core\mdVariants.bas
 Module=mdMemory; ..\Core\mdMemory.bas
+Module=mdRecords; ..\Core\mdRecords.bas
 Module=mdArrays; ..\Core\mdArrays.bas
 Module=mdMigration; ..\Core\mdMigration.bas
 Module=mdObjects; ..\Core\mdObjects.bas

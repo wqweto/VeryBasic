@@ -15,7 +15,6 @@ DefObj A-Z
 ' Constants and member variables
 '=========================================================================
 
-Private Const LNG_PRINT_ZONE            As Long = 14
 
 '=========================================================================
 ' Functions
@@ -94,8 +93,20 @@ Public Sub OwnFileSeek(ByVal lNumber As Long, ByVal lPosition As Long)
 End Sub
 
 Public Sub OwnFilePrint(ByVal lNumber As Long, ByVal bNewLine As Boolean, aItems() As Variant)
-    CheckError PrintText(lNumber, pvFormatPrint(aItems, bNewLine, GetPrintColumn(lNumber)))
+    CheckError PrintText(lNumber, pvFormatPrint(aItems, bNewLine, GetPrintColumn(lNumber), GetPrintWidth(lNumber)))
 End Sub
+
+Public Sub OwnFileWidth(ByVal lNumber As Long, ByVal lWidth As Long)
+    CheckError SetPrintWidth(lNumber, lWidth)
+End Sub
+
+Public Function OwnSpc(ByVal lCount As Long) As Variant
+    OwnSpc = MakePrintSpaces(lCount)
+End Function
+
+Public Function OwnTab(ByVal lColumn As Long) As Variant
+    OwnTab = MakePrintColumn(lColumn)
+End Function
 
 Public Sub OwnFileWrite(ByVal lNumber As Long, ByVal bNewLine As Boolean, aItems() As Variant)
     CheckError PrintText(lNumber, FormatWrite(pvGetArray(aItems), bNewLine))
@@ -117,14 +128,23 @@ Private Function pvGetArray(aItems() As Variant) As LongPtr
 End Function
 
 '--- as Debug.Print of VB6: numbers with a space on both sides, a comma goes to the next zone
-Private Function pvFormatPrint(aItems() As Variant, ByVal bNewLine As Boolean, ByVal lColumn As Long) As String
+Private Function pvFormatPrint(aItems() As Variant, ByVal bNewLine As Boolean, ByVal lColumn As Long, ByVal lWidth As Long) As String
     Dim lIdx            As Long
+    Dim lError          As Long
 
     For lIdx = 0 To CountArrayElements(pvGetArray(aItems)) - 1
+        lError = 0
         If IsMissing(aItems(lIdx)) Then
-            pvFormatPrint = pvFormatPrint & Space$(LNG_PRINT_ZONE - (lColumn + Len(pvFormatPrint)) Mod LNG_PRINT_ZONE)
+            AddPrintMove pvFormatPrint, 0, lColumn, lWidth
         Else
-            pvFormatPrint = pvFormatPrint & pvFormatItem(aItems(lIdx))
+            If VarType(aItems(lIdx)) = vbError Then
+                lError = CLng(aItems(lIdx)) And &HFFFF&
+            End If
+            If IsPrintMove(lError) Then
+                AddPrintMove pvFormatPrint, lError, lColumn, lWidth
+            Else
+                AddPrintItem pvFormatPrint, pvFormatItem(aItems(lIdx)), lColumn, lWidth
+            End If
         End If
     Next
     If bNewLine Then

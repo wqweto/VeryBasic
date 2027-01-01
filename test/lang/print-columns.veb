@@ -1,0 +1,47 @@
+Option Explicit
+
+Private Sub ShowFile(sFile As String, ByVal lWidth As Long)
+    Dim sText As String
+
+    Close #1
+    Open sFile For Binary As #1
+    sText = Space$(LOF(1))
+    Get #1, , sText
+    Close #1
+    Console.WriteLine "[" & Replace(sText, vbCrLf, "|") & "]"
+    Open sFile For Output As #1
+    Width #1, lWidth
+End Sub
+
+Public Sub Main()
+    Dim sFile As String
+
+    On Error GoTo EH
+    sFile = Environ$("TEMP") & "\veb-print-columns.txt"
+    Open sFile For Output As #1
+    Print #1, "a"; Spc(3); "b"; Tab(10); "c"; Tab(5); "d"
+    ShowFile sFile, 0
+    Print #1, Tab; "x"; Tab; "y"
+    ShowFile sFile, 0
+    Print #1, Tab(0); "x"; Tab(1); "y"; Tab(2); "z"; Spc(-1); 5; Tab(8); -6
+    ShowFile sFile, 0
+    Print #1, "abc"; Tab(6);
+    Print #1, "x", "y"
+    ShowFile sFile, 10
+    Print #1, "abcdefghijklmn"; "ijk"; "lm"; "nopqrst"
+    ShowFile sFile, 10
+    Print #1, "ab"; Tab(15); "c"; Spc(15); "d"
+    ShowFile sFile, 30
+    Print #1, "ab", "c", "d"
+    ShowFile sFile, 10
+    Print #1, "ab" & vbCrLf & "cdefgh"; "ij"; "klm"
+    ShowFile sFile, 0
+    Close #1
+    Kill sFile
+    Debug.Print Tab(3); "x"; Spc(2); "y"
+    Console.WriteLine "done"
+    Width #1, 10
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

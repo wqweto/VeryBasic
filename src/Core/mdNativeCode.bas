@@ -84,6 +84,7 @@ Private m_lPoolSize                 As Long
 Private m_lPools                    As Long
 Private m_lLastPool                 As Long
 Private m_cNameLines                As Collection
+Private m_bHasRecords               As Boolean
 Private m_aShared()                 As UcsSharedClassType
 Private m_lShared                   As Long
 Private m_bIsLibrary                As Boolean
@@ -3600,6 +3601,11 @@ Private Sub pvExecuteOwn(uProgram As UcsProgram, ByVal lPos As Long, ByVal lFirs
         Exit Sub
     Case ucsOpcTypeOfVar
         sCall = "x_type_of_var(" & sPlace & ", " & lOperand & ")"
+    Case ucsOpcRecordToVar
+        m_bHasRecords = True
+        sCall = "x_record_to_var(" & sPlace & ", " & lOperand & ")"
+    Case ucsOpcVarRecord
+        sCall = "x_var_record(" & sPlace & ", " & lOperand & ")"
     Case ucsOpcTypeOf, ucsOpcStoreSink, ucsOpcStoreSinkElement
         sCall = "x_" & Switch(eOpcode = ucsOpcTypeOf, "type_of", eOpcode = ucsOpcStoreSink, "store_sink", eOpcode = ucsOpcStoreSinkElement, "store_sink_element") & "(" & sPlace & ", " & lOperand & ")"
     Case Else
@@ -4103,6 +4109,7 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
     Dim lIdx            As Long
     Dim eType           As UcsDataTypeEnum
 
+    m_bHasRecords = False
     ReDim m_aNames(0 To 1023) As String
     m_lPools = 0
     m_lOtherNames = 0
@@ -4678,6 +4685,7 @@ End Sub
 Private Sub pvAddTypes(uProgram As UcsProgram, cLines As Collection)
     Dim cTypes          As Collection
     Dim lType           As Long
+    Dim sNames          As String
     Dim cValues         As Collection
     Dim lIdx            As Long
     Dim lKind           As Long
@@ -4687,6 +4695,7 @@ Private Sub pvAddTypes(uProgram As UcsProgram, cLines As Collection)
     For lType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         Set cValues = New Collection
         lCount = 0
+        sNames = "0"
         With uProgram.Types(lType)
             Select Case .Kind
             Case ucsKndRecord
@@ -4695,6 +4704,9 @@ Private Sub pvAddTypes(uProgram As UcsProgram, cLines As Collection)
                 For lIdx = 1 To .FieldCount
                     cValues.Add .Fields(lIdx).DataType & ", " & .Fields(lIdx).Offset
                 Next
+                If m_bHasRecords Then
+                    sNames = pvAddFieldNames(uProgram, lType, cLines)
+                End If
             Case ucsKndFixedString
                 lKind = 2
             Case ucsKndArray
@@ -4711,11 +4723,27 @@ Private Sub pvAddTypes(uProgram As UcsProgram, cLines As Collection)
             If cValues.Count > 0 Then
                 cLines.Add "static const vb_i4 y" & lType & "[] = { " & ConcatCollection(cValues, ", ") & " };"
             End If
-            cTypes.Add "    { " & lKind & ", " & GetTypeSize(uProgram.Types, lType) & ", " & Abs(IsOwnedType(uProgram.Types, lType)) & ", " & .ElementType & ", " & lCount & ", " & IIf(cValues.Count > 0, "y" & lType, "0") & " },"
+            cTypes.Add "    { " & lKind & ", " & GetTypeSize(uProgram.Types, lType) & ", " & Abs(IsOwnedType(uProgram.Types, lType)) & ", " & .ElementType & ", " & lCount & ", " & IIf(cValues.Count > 0, "y" & lType, "0") & ", " & sNames & " },"
         End With
     Next
     cLines.Add "static const vb_type vb_type_list[] = {"
     cLines.Add ConcatCollection(cTypes, vbCrLf)
-    cLines.Add "    { 0, 0, 0, 0, 0, 0 }"
+    cLines.Add "    { 0, 0, 0, 0, 0, 0, 0 }"
     cLines.Add "};"
 End Sub
+
+'--- the name of a UDT and those of its fields, for access by name to a UDT in a Variant
+Private Function pvAddFieldNames(uProgram As UcsProgram, ByVal lType As Long, cLines As Collection) As String
+    Dim cNames          As Collection
+    Dim lIdx            As Long
+
+    Set cNames = New Collection
+    With uProgram.Types(lType)
+        cNames.Add pvGetNameText(.Name)
+        For lIdx = 1 To .FieldCount
+            cNames.Add pvGetNameText(.Fields(lIdx).Name)
+        Next
+    End With
+    pvAddFieldNames = "y" & lType & "n"
+    cLines.Add "static const vb_ptr " & pvAddFieldNames & "[] = { " & ConcatCollection(cNames, ", ") & " };"
+End Function

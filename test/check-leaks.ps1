@@ -16,10 +16,11 @@ $aFiles = @(Get-ChildItem (Join-Path $PSScriptRoot 'lang') -Filter "$Filter.veb"
     $sTest = [IO.Path]::ChangeExtension($_.FullName, '.test')
     (Test-Path $sTest) -and [IO.File]::ReadAllText($sTest) -notmatch "(?m)^(input:|leaks: no|$(if ($X64) { 'x64: no|' })--- input)|args: (?!run )|^--- error\r?\n\S+: error 1\d\d\d:"
 })
+#--- its form is still open at the end, where the controls of comctl32.dll keep memory. Unload before the end releases it
+$aFiles = @($aFiles | Where-Object { $_.BaseName -ne 'control-array-object' })
 . $sLibrary
 if ($Native) {
-    #--- their forms are still open at the end, where some controls of Windows keep memory
-    $aFiles = @($aFiles | Where-Object { $_.BaseName -notin 'control-array-object', 'listview', 'toolbar' } | Where-Object { [IO.File]::ReadAllText([IO.Path]::ChangeExtension($_.FullName, '.test')) -notmatch '(?m)^exit: [^0]|^--- error\r?\n\S' })
+    $aFiles = @($aFiles | Where-Object { [IO.File]::ReadAllText([IO.Path]::ChangeExtension($_.FullName, '.test')) -notmatch '(?m)^exit: [^0]|^--- error\r?\n\S' })
     $aFiles | ForEach-Object -ThrottleLimit $Parallel -Parallel {
         . $using:sLibrary
         $oResult = Invoke-Program $using:sExe "build $($_.Name) $using:sOptions -o `"$using:sFolder\$($_.BaseName).exe`"" $_.DirectoryName -Timeout 60

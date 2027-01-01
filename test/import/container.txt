@@ -1,0 +1,15 @@
+container\main.veb created, source files: 2
+type 3, size 1, width 1500
+running False
+error 0
+error 31004
+fetch 31004
+update 31004 No object
+verb 31004
+class 31018
+action 31021
+embed 0, 1, Package, True
+save 0, True
+delete 0, 3
+read 0, 1, Package
+exit 0

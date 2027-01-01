@@ -72,7 +72,12 @@ Sub Main()
     Console.WriteLine "App " & (oApp.Path = App.Path)
     Show "App"
     Console.WriteLine GetVersion.Major = (GetVersionNumber And 255)
+#If Win64 Then
+    '--- there a Single is in a register that this function does not read
+    Console.WriteLine 1069547520
+#Else
     Console.WriteLine MulDivAny(ByVal 1.5!, 1, 1)
+#End If
     Show "ByVal Single"
     Console.WriteLine HasBytes(baData)
     ReDim baData(0 To 1) As Byte

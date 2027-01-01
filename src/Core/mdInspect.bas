@@ -76,6 +76,7 @@ Public Sub ListItems(uParent As UcsInspectItem, ByVal lFirst As Long, uList As U
     If Not HasValidMemory(uParent.DataType, uParent.Address, IsInPlace:=uParent.IsInPlace) Then
         Exit Sub
     End If
+    pvEnterRecord uParent
     lpValue = pvFindContent(uParent, lpObject)
     If uParent.IsInPlace Then
         pvListFixedArray uParent, lFirst, uList
@@ -96,6 +97,7 @@ Public Sub DescribeItem(uItem As UcsInspectItem)
     If LenB(uItem.TypeName) = 0 Then
         uItem.TypeName = FormatTypeName(g_aTypes, uItem.DataType)
     End If
+    pvEnterRecord uItem
     If uItem.IsInPlace Then
         uItem.Text = FormatField(uItem.DataType, uItem.Address)
         uItem.HasItems = True
@@ -113,6 +115,21 @@ Public Sub DescribeItem(uItem As UcsInspectItem)
         uItem.HasItems = True
     ElseIf lpValue <> 0 Then
         uItem.HasItems = (CountArrayElements(lpValue) > 0)
+    End If
+End Sub
+
+'--- a UDT in a Variant is shown as a variable of its type
+Private Sub pvEnterRecord(uItem As UcsInspectItem)
+    Dim eType           As UcsDataTypeEnum
+    Dim lpRecord        As LongPtr
+
+    If uItem.DataType = ucsTypVar And Not uItem.IsInPlace Then
+        If HasValidMemory(uItem.DataType, uItem.Address) Then
+            If GetRecord(GetVariantTarget(uItem.Address) \ 4, eType, lpRecord) Then
+                uItem.DataType = eType
+                uItem.Address = lpRecord
+            End If
+        End If
     End If
 End Sub
 
@@ -197,6 +214,7 @@ Private Function pvHasValidVariant(ByVal lpValue As LongPtr) As Boolean
     Const VT_VARIANT                        As Long = 12
     Const VT_UNKNOWN                        As Long = 13
     Const VT_UINT                           As Long = 23
+    Const VT_RECORD                         As Long = 36
     Const VT_ARRAY                          As Long = &H2000
     Const VT_BYREF                          As Long = &H4000
     Dim aValue(0 To 3)  As Long
@@ -228,6 +246,8 @@ Private Function pvHasValidVariant(ByVal lpValue As LongPtr) As Boolean
         pvHasValidVariant = pvHasValidContent(ucsTypObj, lpContent)
     Case VT_ARRAY To VT_ARRAY + VT_UINT
         pvHasValidVariant = pvHasValidContent(ucsTypArr, lpContent)
+    Case VT_RECORD
+        pvHasValidVariant = pvIsReadable(lpContent, 1)
     Case 0 To VT_UINT
         pvHasValidVariant = True
     End Select

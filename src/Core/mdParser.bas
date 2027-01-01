@@ -822,10 +822,11 @@ Private Sub pvParseStatement(ByVal lBlock As Long)
 End Sub
 
 '--- a name with a colon or a number, only at the start of a line
-Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
+Private Function pvParseLabel(ByVal lBlock As Long, Optional ByVal IsAfterNumber As Boolean) As Boolean
     Dim lNode           As Long
+    Dim bNumber         As Boolean
 
-    If m_lToken > 1 Then
+    If m_lToken > 1 And Not IsAfterNumber Then
         If m_uTree.Tokens(m_lToken - 1).Kind <> ucsTokEndOfLine Then
             Exit Function
         End If
@@ -835,9 +836,10 @@ Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
             '--- statements in VB6 too
             Exit Function
         End If
-    ElseIf Not pvIsLineNumber() Then
+    ElseIf IsAfterNumber Or Not pvIsLineNumber() Then
         Exit Function
     End If
+    bNumber = pvIsLineNumber()
     lNode = pvAddNode(ucsNodLabel, m_lToken)
     m_uTree.Nodes(lNode).NameId = pvParseLabelName()
     pvAddChild lBlock, lNode
@@ -845,7 +847,13 @@ Private Function pvParseLabel(ByVal lBlock As Long) As Boolean
         '--- 10 Next
         m_bLabelAlone = True
     ElseIf Not pvIsStatementEnd() Then
-        pvParseStatement lBlock
+        If bNumber Then
+            '--- 10 Done: has two of them
+            pvParseLabel = pvParseLabel(lBlock, IsAfterNumber:=True)
+        End If
+        If Not pvParseLabel Then
+            pvParseStatement lBlock
+        End If
     End If
     pvParseLabel = True
 End Function
@@ -953,7 +961,7 @@ Private Function pvParseFileStatement(ByVal lBlock As Long) As Boolean
     End If
     sWord = LCase$(GetNameText(m_uTree.Tokens(m_lToken).NameId))
     Select Case sWord
-    Case "print", "write", "input"
+    Case "print", "write", "input", "width"
         pvParseFileStatement = (m_uTree.Tokens(m_lToken + 1).Kind = ucsTokFileNumber)
     Case "line"
         If m_uTree.Tokens(m_lToken + 1).Kind = ucsTokName Then
@@ -1211,8 +1219,8 @@ Private Sub pvParseFileAction(ByVal lBlock As Long, sWord As String)
         If pvExpectKeyword(ucsKwdAs, "As") Then
             pvAddChild lCall, pvParseExpression(1)
         End If
-    Case "seek"
-        lCall = pvAddFileCall(lBlock, "Seek")
+    Case "seek", "width"
+        lCall = pvAddFileCall(lBlock, IIf(sWord = "seek", "Seek", "Width"))
         m_lToken = m_lToken + 1
         pvAddFileNumber lCall
         If pvExpectToken(ucsTokComma, ",") Then
@@ -2116,8 +2124,20 @@ Private Function pvIsPathIndex(ByVal ePath As UcsPathEnum) As Boolean
     Case ucsTokOpenParen
         pvIsPathIndex = True
     Case ucsTokEqual
-        pvIsPathIndex = (ePath = ucsPthTarget)
+        pvIsPathIndex = (ePath = ucsPthTarget And Not pvIsAfterDebug())
     End Select
+End Function
+
+'--- Debug.Assert(lFlags And 1) = 1 compares, it is not an assignment
+Private Function pvIsAfterDebug() As Boolean
+    If m_lToken > 3 Then
+        If m_uTree.Tokens(m_lToken - 2).Kind = ucsTokDot Then
+            Select Case LCase$(GetNameText(m_uTree.Tokens(m_lToken - 1).NameId))
+            Case "assert", "print"
+                pvIsAfterDebug = (LCase$(GetNameText(m_uTree.Tokens(m_lToken - 3).NameId)) = "debug")
+            End Select
+        End If
+    End If
 End Function
 
 Private Sub pvParseArguments(ByVal lCall As Long)

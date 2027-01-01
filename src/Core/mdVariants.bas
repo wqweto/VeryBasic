@@ -537,7 +537,10 @@ Public Function GetVariantTypeName(ByVal lTop As LongPtr) As String
     If IsOwnObject(lpObject) Then
         GetVariantTypeName = g_aTypes(GetObjectType(lpObject)).Name
     Else
-        GetVariantTypeName = TypeName(g_uMem.Variants(lTop \ LNG_SLOT))
+        GetVariantTypeName = GetRecordTypeName(GetVariantTarget(lTop * 4) \ 4)
+        If LenB(GetVariantTypeName) = 0 Then
+            GetVariantTypeName = TypeName(g_uMem.Variants(lTop \ LNG_SLOT))
+        End If
     End If
 End Function
 

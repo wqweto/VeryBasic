@@ -26,9 +26,8 @@ License: MIT.
 ### Not in scope
 
 - VBScript compatibility: `Eval`, `Execute`, `GetRef`, `WScript`, `.vbs` files, use as a Windows script engine
-- `GoSub`, `Width #`, and `Spc` and `Tab` in `Print #`
 - A visual form designer, so far; the designer part of a form is a file that one can read and change
-- MDI forms, data binding, `DDE` and OLE drag and drop
+- Editing a document inside of an OLE container
 - Stepping backwards in the debugger
 - Attaching the debugger to an already running EXE
 - Generics, lambdas, class inheritance, `Try/Catch`
@@ -54,7 +53,7 @@ License: MIT.
 | Standard library | Written in VeryBasic, part of `veb.exe`; starts with `Console` and `App` |
 | Oldest Windows | XP |
 | Bitness | x86; the bytecode does not depend on it, and x64 comes with native code |
-| `GoSub`, MDI forms | Not supported |
+| `GoSub`, MDI forms, data binding, DDE | Supported, so that VB6 projects compile without changes |
 | Form designer | Not for now |
 | Runtime in built programs | The stubs compiled by VB6 are the default, until there is an x64 runtime |
 | x64 | Real 64-bit addresses, for EXE and DLL files; `Long` stays 32 bits |
@@ -195,7 +194,9 @@ Variables declared outside procedures are module variables. The code itself is c
 - `Declare` (see 4.6), `AddressOf`, `VarPtr`, `StrPtr`, `ObjPtr`
 - `#If`, `Option Base`, `Option Compare`, labels and line numbers
 - COM objects, early bound through type libraries or late bound
-- `Line (1, 2)-(3, 4), vbRed, BF`, `PSet (1, 2)`, `Circle (1, 2), 5` and `Print a; b` of a form, which are calls of methods with these names in any class
+- `GoSub`, `On x GoTo` and `On x GoSub` with lists of labels
+- UDTs in a `Variant`, also in a `Collection`. Their fields are found by name, `vItem.Text = "a"`, and a `Variant` with another type is error 13. An array of UDTs cannot be in a `Variant`
+- `Tab` and `Spc` in all kinds of `Print`, and `Width #`- `Line (1, 2)-(3, 4), vbRed, BF`, `PSet (1, 2)`, `Circle (1, 2), 5` and `Print a; b` of a form, which are calls of methods with these names in any class
 - The VB6 function library: strings, math, dates, `Format`, `Collection`, `MsgBox`, `Command$` and so on
 
 Strings, arrays, variants and UDTs have the same memory layout as in VB6, so existing pointer techniques keep working.
@@ -213,6 +214,9 @@ The reference for all results is VB6 P-code, which is also what the VB6 IDE runs
 
 **Return.** `Return lSize` in a function or a `Property Get` sets the result and leaves the procedure, as in C. An object needs no `Set`, also when the result is a `Variant`. `GetSize = lSize` with `Exit Function` works as before. A function needs a value after `Return`, a `Sub` cannot have one. `[Return]` is a name of the program.
 
+**GoSub.** In a procedure with `GoSub` a `Return` without a value goes back to the statement after it. Each call has its own places to return to, in a hidden local variable, so it works with recursion, error handlers and edits while paused. Without `GoSub` a `Return` alone leaves the procedure, where VB6 reports error 3; `veb import` writes `Error 3` for it.
+
+**Errors that VB6 finds only when it runs.** A few statements compile in VB6 and always fail, such as `Text1.Clear`, `oPicture = Nothing` or a `Long` variable for a parameter `ByRef nValue As Integer` of a user control. They compile here too, with the warning 2011, and give the same error.
 **Names.** A bare word belongs to the language, the same word in brackets is a name of the program:
 
 - `[...]` can hold any characters except `]` and a line end, for example `[First Name]`, `[_x]` or `[Next]`. `[MyVar]` is the same name as `MyVar`. A type character can follow, as in `[First Name]$`.
@@ -382,8 +386,11 @@ End Class
 - Without a project file the program shows its first form itself: `fMain.Show`, then `RunForms`, which returns when all forms are unloaded.
 - `UserControl.Width` and `Height` are in twips and are seen only by the control itself. A form uses those of the control in its own scale, as with `Extender` in VB6. They are `Friend` members, which an object named in `VB_Base` shows only to the class that has it and to its own file.
 - `Set imgLogo = LoadPicture(...)` is for the default property of the control, a variable of its type cannot have a picture.
-- Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`.
-
+- An MDI form is a class with `Attribute VB_Base` for an `MDIForm`. A child gets its frame in the event `GetMDIForm(Frame As Object)`, which `veb import` writes. `Arrange`, `ActiveForm`, `AutoShowChildren`, the list of windows in a menu and merged menus work as in VB6.
+- `DataSource`, `DataField`, `DataMember` and `DataFormat` bind controls to a `Recordset`, a `DataEnvironment`, a class with `DataSourceBehavior` or the control `Data`, which needs the DAO of Access on the computer.
+- `LinkTopic`, `LinkItem`, `LinkMode` and the events `Link...` are DDE through DDEML. The service has the name in `App.Title`.
+- Property pages and user documents are imported with their code, without a container that shows them.
+- Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`. Between MDI children `LostFocus` comes in another order, and the menu changes later. `Validate` of `Data` does not come for a move by code. A program can have a DDE conversation with itself.
 ### 4.9 Standard library
 
 The standard library is a set of `.veb` files inside `veb.exe`. It can be stepped into and read like any other code, and built files contain only the parts that are used.
@@ -403,7 +410,8 @@ The standard library is a set of `.veb` files inside `veb.exe`. It can be steppe
 - `Forms` keeps the number of a control in the window property `VeryBasicSlot`. `GWL_USERDATA` of its windows is free for the program, as in VB6.
 - `std\ComctlLib.veb` has `ImageCombo`, `ImageList`, `ListView`, `ProgressBar`, `Slider`, `StatusBar`, `TabStrip`, `Toolbar` and `TreeView` for programs that use `comctl32.ocx` or `mscomctl.ocx`. They are made in the same way and do not need the OCX.
 - `std\MSComDlg.veb` has `CommonDialog` with the dialogs of Windows and the constants `cdl...`. `ShowPrinter` with `PrinterDefault` changes the object `Printer` and never the default printer of Windows. `Action` can only be written.
-- `std\RichTextLib.veb` has `RichTextBox`, the class `RICHEDIT` of `riched32.dll`. It counts the end of a line as two characters, as the control of VB6 does, which a newer one would not. There are no `OLEObjects`.
+- `std\RichTextLib.veb` has `RichTextBox`, the class `RICHEDIT` of `riched32.dll`. It counts the end of a line as two characters, as the control of VB6 does, which a newer one would not. `OLEObjects` adds files and pictures to the text.
+- `std\OleContainer.veb` has `OLE`, the container `VB.OLE`: `CreateEmbed`, `CreateLink`, `DoVerb`, `DataText`, `Object`, the clipboard and files. The document opens in a window of its own program. Files of `SaveToFile` have another format than in VB6, and `Picture` is missing.
 - `std\ActiveX.veb` puts controls from other ActiveX files on forms. `ActiveXHost` has what a form gives to each control and the interfaces of COM that a control expects: a place with a window, ambient properties, a property bag with the values from the designer, the extended control and `IVBGetControl`, by which controls that VB6 has compiled find those that are on them. A class for a control names an `ActiveXHost` and the object of the control in its two attributes `VB_Base`. `Controls.Add` makes one at run time, whose events all come as `ObjectEvent`. Controls of VB6 also call the methods of forms and user controls by their places in the table, so in a program with such controls each object has a table of that size, whose methods return an error. A program for x64 needs a control for x64.
 - `ToolTipText`, `CausesValidation` and the event `Validate` work for all controls. `Visible` of a control with a window is `False` as long as its form or its container is hidden, so in `Form_Load` only the style `WS_VISIBLE` of the window tells what the designer has set, as in VB6.
 - `std\MSComCtl2.veb` has the controls of `comct232.ocx` and `mscomct2.ocx`: `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar`, over the classes of `comctl32.dll`. The buddy of an `UpDown` is set after all controls of the form are made.

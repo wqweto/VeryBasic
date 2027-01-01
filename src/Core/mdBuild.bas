@@ -560,7 +560,7 @@ Private Function pvGetVersionTexts(oCompiler As cCompiler, sOutput As String) As
     Dim sValue          As String
 
     Set pvGetVersionTexts = New Collection
-    For Each vElem In Array("Comments", "CompanyName", "FileDescription", "FileVersion", "InternalName", "LegalCopyright", "OriginalFilename", "ProductName", "ProductVersion")
+    For Each vElem In Array("Comments", "CompanyName", "FileDescription", "FileVersion", "InternalName", "LegalCopyright", "LegalTrademarks", "OriginalFilename", "ProductName", "ProductVersion")
         Select Case vElem
         Case "FileDescription"
             sValue = oCompiler.frGetSetting("FileDescription")

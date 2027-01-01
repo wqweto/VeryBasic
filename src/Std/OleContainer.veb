@@ -1,0 +1,1088 @@
+Attribute VB_Name = "OleContainer"
+'=========================================================================
+'
+' VeryBasic standard library
+'
+' The OLE container of VB6, VB.OLE. It has one document of another program,
+' which opens in a window of its own: editing inside of the form is not
+' supported. Its picture is shown also without the other program
+'
+'=========================================================================
+Option Explicit
+DefObj A-Z
+
+Import "std\Forms.veb"
+Import Library "ComTypes" As OleTypes
+
+'=========================================================================
+' API
+'=========================================================================
+
+'--- HRESULT
+Private Const S_OK                          As Long = 0
+Private Const E_NOTIMPL                     As Long = &H80004001
+Private Const E_NOINTERFACE                 As Long = &H80004002
+'--- memory
+Private Const GMEM_MOVEABLE                 As Long = 2
+'--- documents
+Private Const STGM_READWRITE                As Long = 2
+Private Const STGM_SHARE_EXCLUSIVE          As Long = &H10
+Private Const STGM_CREATE                   As Long = &H1000
+Private Const STGC_DEFAULT                  As Long = 0
+'--- objects
+Private Const DVASPECT_CONTENT              As Long = 1
+Private Const DVASPECT_ICON                 As Long = 4
+Private Const OLERENDER_DRAW                As Long = 1
+Private Const OLECLOSE_SAVEIFDIRTY          As Long = 0
+Private Const OLECLOSE_NOSAVE               As Long = 1
+Private Const ADVF_NODATA                   As Long = 1
+Private Const TYMED_HGLOBAL                 As Long = 1
+Private Const TYMED_MFPICT                  As Long = 32
+'--- clipboard formats
+Private Const CF_TEXT                       As Long = 1
+Private Const CF_BITMAP                     As Long = 2
+Private Const CF_METAFILEPICT               As Long = 3
+Private Const CF_DIB                        As Long = 8
+Private Const CF_UNICODETEXT                As Long = 13
+'--- dialog
+Private Const IOF_SELECTCREATENEW           As Long = 2
+Private Const IOF_SELECTCREATEFROMFILE      As Long = 4
+Private Const IOF_CHECKLINK                 As Long = 8
+Private Const OLEUI_OK                      As Long = 1
+'--- others
+Private Const HKEY_CLASSES_ROOT             As Long = &H80000000
+Private Const LOGPIXELSX                    As Long = 88
+Private Const MAX_PATH                      As Long = 260
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
+Private Declare Sub CoTaskMemFree Lib "ole32" (ByVal pv As LongPtr)
+Private Declare Function CLSIDFromProgID Lib "ole32" (ByVal lpszProgID As LongPtr, pclsid As OleTypes.UUID) As Long
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, pclsid As OleTypes.UUID) As Long
+Private Declare Function CreateILockBytesOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, pplkbyt As IUnknown) As Long
+Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
+Private Declare Function GetHGlobalFromILockBytes Lib "ole32" (ByVal plkbyt As IUnknown, phglobal As LongPtr) As Long
+Private Declare Function GlobalAlloc Lib "kernel32" (ByVal uFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
+Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalSize Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
+Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
+Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function OleCreate Lib "ole32" (rclsid As OleTypes.UUID, riid As OleTypes.UUID, ByVal renderopt As Long, ByVal pFormatEtc As LongPtr, ByVal pClientSite As OleTypes.IOleClientSite, ByVal pStg As OleTypes.IStorage, ppvObj As OleTypes.IOleObject) As Long
+Private Declare Function OleCreateFromData Lib "ole32" (ByVal pSrcDataObj As OleTypes.IDataObject, riid As OleTypes.UUID, ByVal renderopt As Long, ByVal pFormatEtc As LongPtr, ByVal pClientSite As OleTypes.IOleClientSite, ByVal pStg As OleTypes.IStorage, ppvObj As OleTypes.IOleObject) As Long
+Private Declare Function OleCreateFromFile Lib "ole32" (rclsid As OleTypes.UUID, ByVal lpszFileName As LongPtr, riid As OleTypes.UUID, ByVal renderopt As Long, ByVal pFormatEtc As LongPtr, ByVal pClientSite As OleTypes.IOleClientSite, ByVal pStg As OleTypes.IStorage, ppvObj As OleTypes.IOleObject) As Long
+Private Declare Function OleCreateLinkToFile Lib "ole32" (ByVal lpszFileName As LongPtr, riid As OleTypes.UUID, ByVal renderopt As Long, ByVal pFormatEtc As LongPtr, ByVal pClientSite As OleTypes.IOleClientSite, ByVal pStg As OleTypes.IStorage, ppvObj As OleTypes.IOleObject) As Long
+Private Declare Function OleDraw Lib "ole32" (ByVal pUnknown As IUnknown, ByVal dwAspect As Long, ByVal hdcDraw As LongPtr, lprcBounds As RECT) As Long
+Private Declare Function OleFlushClipboard Lib "ole32" () As Long
+Private Declare Function OleGetClipboard Lib "ole32" (ppDataObj As OleTypes.IDataObject) As Long
+Private Declare Function OleIsRunning Lib "ole32" (ByVal pObject As OleTypes.IOleObject) As Long
+Private Declare Function OleLoad Lib "ole32" (ByVal pStg As OleTypes.IStorage, riid As OleTypes.UUID, ByVal pClientSite As OleTypes.IOleClientSite, ppvObj As OleTypes.IOleObject) As Long
+Private Declare Function OleQueryCreateFromData Lib "ole32" (ByVal pSrcDataObject As OleTypes.IDataObject) As Long
+Private Declare Function OleRun Lib "ole32" (ByVal pUnknown As IUnknown) As Long
+Private Declare Function OleSave Lib "ole32" (ByVal pPS As OleTypes.IPersistStorage, ByVal pStg As OleTypes.IStorage, ByVal fSameAsLoad As Long) As Long
+Private Declare Function OleSetClipboard Lib "ole32" (ByVal pDataObj As LongPtr) As Long
+Private Declare Function OleSetContainedObject Lib "ole32" (ByVal pUnknown As IUnknown, ByVal fContained As Long) As Long
+Private Declare Function OleUIInsertObject Lib "oledlg" Alias "OleUIInsertObjectW" (uInsert As OLEUIINSERTOBJECT) As Long
+Private Declare Function ProgIDFromCLSID Lib "ole32" (clsid As OleTypes.UUID, lplpszProgID As LongPtr) As Long
+Private Declare Function RegisterClipboardFormat Lib "user32" Alias "RegisterClipboardFormatW" (ByVal lpszFormat As LongPtr) As Long
+Private Declare Function RegQueryValue Lib "advapi32" Alias "RegQueryValueW" (ByVal hKey As LongPtr, ByVal lpSubKey As LongPtr, ByVal lpData As LongPtr, lpcbData As Long) As Long
+Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function ReleaseStgMedium Lib "ole32" (lpmedium As OleTypes.STGMEDIUM) As Long
+Private Declare Function StgCreateDocfileOnILockBytes Lib "ole32" (ByVal plkbyt As IUnknown, ByVal grfMode As Long, ByVal reserved As Long, ppstgOpen As OleTypes.IStorage) As Long
+Private Declare Function StgOpenStorageOnILockBytes Lib "ole32" (ByVal plkbyt As IUnknown, ByVal pstgPriority As LongPtr, ByVal grfMode As Long, ByVal snbExclude As LongPtr, ByVal reserved As Long, ppstgOpen As OleTypes.IStorage) As Long
+Private Declare Function StringFromCLSID Lib "ole32" (rclsid As OleTypes.UUID, lplpsz As LongPtr) As Long
+
+Private Type RECT
+    Left                As Long
+    Top                 As Long
+    Right               As Long
+    Bottom              As Long
+End Type
+
+Private Type OLEUIINSERTOBJECT
+    cbStruct            As Long
+    dwFlags             As Long
+    hWndOwner           As LongPtr
+    lpszCaption         As LongPtr
+    lpfnHook            As LongPtr
+    lCustData           As LongPtr
+    hInstance           As LongPtr
+    lpszTemplate        As LongPtr
+    hResource           As LongPtr
+    clsid               As OleTypes.UUID
+    lpszFile            As LongPtr
+    cchFile             As Long
+    cClsidExclude       As Long
+    lpClsidExclude      As LongPtr
+    iid                 As OleTypes.UUID
+    oleRender           As Long
+    lpFormatEtc         As LongPtr
+    lpIOleClientSite    As LongPtr
+    lpIStorage          As LongPtr
+    ppvObj              As LongPtr
+    sc                  As Long
+    hMetaPict           As LongPtr
+End Type
+
+'=========================================================================
+' Constants and member variables
+'=========================================================================
+
+Private Const STR_IID_IOLEOBJECT        As String = "{00000112-0000-0000-C000-000000000046}"
+Private Const STR_VERB_KEY              As String = "CLSID\%1\Verb\%2"
+Private Const LNG_HIMETRIC_PER_INCH     As Long = 2540
+Private Const LNG_MAX_VERBS             As Long = 32
+Private Const ERR_INVALID_VALUE         As Long = 380
+Private Const ERR_NO_OBJECT             As Long = 31004
+Private Const ERR_NO_SOURCE             As Long = 31018
+Private Const ERR_INVALID_ACTION        As Long = 31021
+Private Const ERR_CANNOT_ACTIVATE       As Long = 31027
+Private Const ERR_NOT_RUNNING           As Long = 31028
+Private Const ERR_CANNOT_LINK           As Long = 31031
+Private Const ERR_CANNOT_CREATE         As Long = 31032
+Private Const ERR_CANNOT_SAVE           As Long = 31036
+Private Const ERR_CANNOT_LOAD           As Long = 31037
+
+Private Enum UcsOleActionEnum
+    ucsOacCreateEmbed = 0
+    ucsOacCreateLink = 1
+    ucsOacCopy = 4
+    ucsOacPaste = 5
+    ucsOacUpdate = 6
+    ucsOacDoVerb = 7
+    ucsOacClose = 9
+    ucsOacDelete = 10
+    ucsOacSaveToFile = 11
+    ucsOacReadFromFile = 12
+    ucsOacInsertDialog = 14
+    ucsOacPasteDialog = 15
+    ucsOacFetchVerbs = 17
+    ucsOacSaveToOle1 = 18
+End Enum
+
+'=========================================================================
+' Functions
+'=========================================================================
+
+Private Function pvGetDpi() As Long
+    Dim hDC             As LongPtr
+
+    hDC = GetDC(0)
+    pvGetDpi = GetDeviceCaps(hDC, LOGPIXELSX)
+    Call ReleaseDC(0, hDC)
+End Function
+
+'--- a text of Windows, which is released
+Private Function pvTakeText(ByVal lpText As LongPtr) As String
+    If lpText <> 0 Then
+        pvTakeText = Space$(lstrlen(lpText))
+        CopyMemory ByVal StrPtr(pvTakeText), ByVal lpText, LenB(pvTakeText)
+        CoTaskMemFree lpText
+    End If
+End Function
+
+Private Function pvGetObjectId() As OleTypes.UUID
+    Call CLSIDFromString(StrPtr(STR_IID_IOLEOBJECT), pvGetObjectId)
+End Function
+
+'--- what the document tells the control that has it
+Private Class cOleSite
+    Implements OleTypes.IOleClientSite
+    Implements OleTypes.IAdviseSink
+
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event SaveObject()
+    Public Event Change(ByVal Code As Integer)
+
+    '=========================================================================
+    ' Interface IOleClientSite
+    '=========================================================================
+
+    Private Function IOleClientSite_SaveObject() As Long
+        RaiseEvent SaveObject
+        IOleClientSite_SaveObject = S_OK
+    End Function
+
+    Private Function IOleClientSite_GetMoniker(ByVal dwAssign As Long, ByVal dwWhichMoniker As Long, ByVal ppmk As LongPtr) As Long
+        IOleClientSite_GetMoniker = E_NOTIMPL
+    End Function
+
+    Private Function IOleClientSite_GetContainer(ByVal ppContainer As LongPtr) As Long
+        Dim lpNone          As LongPtr
+
+        If ppContainer <> 0 Then
+            CopyMemory ByVal ppContainer, lpNone, LenB(lpNone)
+        End If
+        IOleClientSite_GetContainer = E_NOINTERFACE
+    End Function
+
+    Private Function IOleClientSite_ShowObject() As Long
+        IOleClientSite_ShowObject = S_OK
+    End Function
+
+    Private Function IOleClientSite_OnShowWindow(ByVal fShow As Long) As Long
+        IOleClientSite_OnShowWindow = S_OK
+    End Function
+
+    Private Function IOleClientSite_RequestNewObjectLayout() As Long
+        IOleClientSite_RequestNewObjectLayout = E_NOTIMPL
+    End Function
+
+    '=========================================================================
+    ' Interface IAdviseSink
+    '=========================================================================
+
+    Private Function IAdviseSink_OnDataChange(ByVal pFormatetc As LongPtr, ByVal pStgmed As LongPtr) As Long
+        RaiseEvent Change(vbOLEChanged)
+    End Function
+
+    Private Function IAdviseSink_OnViewChange(ByVal dwAspect As Long, ByVal lindex As Long) As Long
+        RaiseEvent Change(vbOLEChanged)
+    End Function
+
+    Private Function IAdviseSink_OnRename(ByVal pmk As LongPtr) As Long
+        RaiseEvent Change(vbOLERenamed)
+    End Function
+
+    Private Function IAdviseSink_OnSave() As Long
+        RaiseEvent Change(vbOLESaved)
+    End Function
+
+    Private Function IAdviseSink_OnClose() As Long
+        RaiseEvent Change(vbOLEClosed)
+    End Function
+End Class
+
+Public Class OLE
+    '=========================================================================
+    ' Public events
+    '=========================================================================
+
+    Public Event ObjectMove(Left As Single, Top As Single, Width As Single, Height As Single)
+    Public Event Resize(HeightNew As Single, WidthNew As Single)
+    Public Event Updated(Code As Integer)
+
+    '=========================================================================
+    ' Constants and member variables
+    '=========================================================================
+
+    Private WithEvents Base             As ControlBase
+    Attribute VB_Base = "Base"
+    '--- document
+    Private m_pObject                   As OleTypes.IOleObject
+    Private m_pBytes                    As IUnknown
+    Private m_pStorage                  As OleTypes.IStorage
+    Private WithEvents m_oSite          As cOleSite
+    Private m_lCookie                   As Long
+    Private m_lDataCookie               As Long
+    Private m_eType                     As Integer
+    Private m_bClosing                  As Boolean
+    '--- source
+    Private m_sClass                    As String
+    Private m_sSourceDoc                As String
+    Private m_sSourceItem               As String
+    Private m_sHostName                 As String
+    Private m_sFormat                   As String
+    Private m_lFileNumber               As Long
+    '--- behavior
+    Private m_nAutoActivate             As Integer
+    Private m_bAutoVerbMenu             As Boolean
+    Private m_nDisplayType              As Integer
+    Private m_nSizeMode                 As Integer
+    Private m_nTypeAllowed              As Integer
+    Private m_nUpdateOptions            As Integer
+    Private m_lMiscFlags                As Long
+    Private m_lVerb                     As Long
+    Private m_bDropAllowed              As Boolean
+    Private m_nBackStyle                As Integer
+    '--- verbs
+    Private m_cVerbs                    As Collection
+
+    '=========================================================================
+    ' Properties
+    '=========================================================================
+
+    Public Property Get Object() As Object
+        If Not m_pObject Is Nothing Then
+            Call OleRun(m_pObject)
+            Set [Object] = m_pObject
+        End If
+    End Property
+
+    Public Property Get LpOleObject() As LongPtr
+        LpOleObject = ObjPtr(m_pObject)
+    End Property
+
+    Public Property Get Class() As String
+        [Class] = m_sClass
+    End Property
+
+    Public Property Let Class(ByVal sValue As String)
+        m_sClass = sValue
+    End Property
+
+    Public Property Get SourceDoc() As String
+        SourceDoc = m_sSourceDoc
+    End Property
+
+    Public Property Let SourceDoc(ByVal sValue As String)
+        m_sSourceDoc = sValue
+    End Property
+
+    Public Property Get SourceItem() As String
+        SourceItem = m_sSourceItem
+    End Property
+
+    Public Property Let SourceItem(ByVal sValue As String)
+        m_sSourceItem = sValue
+    End Property
+
+    Public Property Get HostName() As String
+        HostName = m_sHostName
+    End Property
+
+    Public Property Let HostName(ByVal sValue As String)
+        m_sHostName = sValue
+    End Property
+
+    Public Property Get Format() As String
+        [Format] = m_sFormat
+    End Property
+
+    Public Property Let Format(ByVal sValue As String)
+        m_sFormat = sValue
+    End Property
+
+    Public Property Get FileNumber() As Integer
+        FileNumber = m_lFileNumber
+    End Property
+
+    Public Property Let FileNumber(ByVal nValue As Integer)
+        m_lFileNumber = nValue
+    End Property
+
+    Public Property Get AutoActivate() As Integer
+        AutoActivate = m_nAutoActivate
+    End Property
+
+    Public Property Let AutoActivate(ByVal nValue As Integer)
+        pvCheckValue nValue, vbOLEActivateManual, vbOLEActivateAuto
+        m_nAutoActivate = nValue
+    End Property
+
+    Public Property Get AutoVerbMenu() As Boolean
+        AutoVerbMenu = m_bAutoVerbMenu
+    End Property
+
+    Public Property Let AutoVerbMenu(ByVal bValue As Boolean)
+        m_bAutoVerbMenu = bValue
+    End Property
+
+    Public Property Get BackStyle() As Integer
+        BackStyle = m_nBackStyle
+    End Property
+
+    Public Property Let BackStyle(ByVal nValue As Integer)
+        pvCheckValue nValue, 0, 1
+        m_nBackStyle = nValue
+        Base.frChange
+    End Property
+
+    Public Property Get DisplayType() As Integer
+        DisplayType = m_nDisplayType
+    End Property
+
+    Public Property Let DisplayType(ByVal nValue As Integer)
+        pvCheckValue nValue, vbOLEDisplayContent, vbOLEDisplayIcon
+        m_nDisplayType = nValue
+        Base.frChange
+    End Property
+
+    Public Property Get SizeMode() As Integer
+        SizeMode = m_nSizeMode
+    End Property
+
+    Public Property Let SizeMode(ByVal nValue As Integer)
+        pvCheckValue nValue, vbOLESizeClip, vbOLESizeZoom
+        m_nSizeMode = nValue
+        pvFit
+        Base.frChange
+    End Property
+
+    Public Property Get OLETypeAllowed() As Integer
+        OLETypeAllowed = m_nTypeAllowed
+    End Property
+
+    Public Property Let OLETypeAllowed(ByVal nValue As Integer)
+        pvCheckValue nValue, vbOLELinked, vbOLEEither
+        m_nTypeAllowed = nValue
+    End Property
+
+    Public Property Get OLEType() As Integer
+        OLEType = m_eType
+    End Property
+
+    Public Property Get OLEDropAllowed() As Boolean
+        OLEDropAllowed = m_bDropAllowed
+    End Property
+
+    Public Property Let OLEDropAllowed(ByVal bValue As Boolean)
+        m_bDropAllowed = bValue
+    End Property
+
+    Public Property Get UpdateOptions() As Integer
+        UpdateOptions = m_nUpdateOptions
+    End Property
+
+    Public Property Let UpdateOptions(ByVal nValue As Integer)
+        pvCheckValue nValue, vbOLEAutomatic, vbOLEManual
+        m_nUpdateOptions = nValue
+    End Property
+
+    Public Property Get MiscFlags() As Long
+        MiscFlags = m_lMiscFlags
+    End Property
+
+    Public Property Let MiscFlags(ByVal lValue As Long)
+        m_lMiscFlags = lValue
+    End Property
+
+    Public Property Get Verb() As Long
+        Verb = m_lVerb
+    End Property
+
+    Public Property Let Verb(ByVal lValue As Long)
+        m_lVerb = lValue
+    End Property
+
+    '--- 0 is the one of a double click, as in VB6
+    Public Property Get ObjectVerbs(ByVal Index As Integer) As String
+        If m_cVerbs Is Nothing Then
+            FetchVerbs
+        End If
+        If Index >= 0 And Index < m_cVerbs.Count Then
+            ObjectVerbs = m_cVerbs.Item(Index + 1)
+        End If
+    End Property
+
+    Public Property Get ObjectVerbFlags(ByVal Index As Integer) As Long
+        ObjectVerbFlags = 0
+    End Property
+
+    Public Property Get ObjectVerbsCount() As Integer
+        If m_cVerbs Is Nothing Then
+            FetchVerbs
+        End If
+        ObjectVerbsCount = m_cVerbs.Count
+    End Property
+
+    Public Property Get AppIsRunning() As Boolean
+        If Not m_pObject Is Nothing Then
+            AppIsRunning = (OleIsRunning(m_pObject) <> 0)
+        End If
+    End Property
+
+    Public Property Let AppIsRunning(ByVal bValue As Boolean)
+        pvCheckObject
+        If bValue Then
+            If OleRun(m_pObject) < 0 Then
+                Err.Raise ERR_CANNOT_ACTIVATE, , "Unable to activate object"
+            End If
+        ElseIf AppIsRunning Then
+            Close
+        End If
+    End Property
+
+    Public Property Get PasteOK() As Boolean
+        Dim pData           As OleTypes.IDataObject
+
+        If OleGetClipboard(pData) = S_OK Then
+            PasteOK = (OleQueryCreateFromData(pData) = S_OK)
+        End If
+    End Property
+
+    '--- a text in the format of the property Format
+    Public Property Get DataText() As String
+        Dim uFormat         As OleTypes.FORMATETC
+        Dim uMedium         As OleTypes.STGMEDIUM
+        Dim pData           As OleTypes.IDataObject
+        Dim baText()        As Byte
+        Dim lpText          As LongPtr
+        Dim lSize           As Long
+
+        pvCheckObject
+        Call OleRun(m_pObject)
+        Set pData = m_pObject
+        pvGetFormat uFormat, TYMED_HGLOBAL
+        uMedium = pData.GetData(uFormat)
+        lSize = CLng(GlobalSize(uMedium.hGlobal))
+        If lSize > 0 Then
+            ReDim baText(0 To lSize - 1) As Byte
+            lpText = GlobalLock(uMedium.hGlobal)
+            CopyMemory baText(0), ByVal lpText, lSize
+            Call GlobalUnlock(uMedium.hGlobal)
+            DataText = IIf(uFormat.cfFormat = CF_UNICODETEXT, CStr(baText), StrConv(baText, vbUnicode))
+            If InStr(DataText, vbNullChar) > 0 Then
+                DataText = Left$(DataText, InStr(DataText, vbNullChar) - 1)
+            End If
+        End If
+        Call ReleaseStgMedium(uMedium)
+    End Property
+
+    Public Property Let DataText(ByVal sValue As String)
+        Dim uFormat         As OleTypes.FORMATETC
+        Dim uMedium         As OleTypes.STGMEDIUM
+        Dim pData           As OleTypes.IDataObject
+        Dim baText()        As Byte
+        Dim lpText          As LongPtr
+
+        pvCheckObject
+        Call OleRun(m_pObject)
+        Set pData = m_pObject
+        pvGetFormat uFormat, TYMED_HGLOBAL
+        baText = sValue & vbNullChar
+        If uFormat.cfFormat <> CF_UNICODETEXT Then
+            baText = StrConv(sValue & vbNullChar, vbFromUnicode)
+        End If
+        uMedium.tymed = TYMED_HGLOBAL
+        uMedium.hGlobal = GlobalAlloc(GMEM_MOVEABLE, UBound(baText) + 1)
+        lpText = GlobalLock(uMedium.hGlobal)
+        CopyMemory ByVal lpText, baText(0), UBound(baText) + 1
+        Call GlobalUnlock(uMedium.hGlobal)
+        pData.SetData uFormat, uMedium, 1
+        pvChange vbOLEChanged
+    End Property
+
+    '--- a handle, which the caller has to release
+    Public Property Get Data() As LongPtr
+        Dim uFormat         As OleTypes.FORMATETC
+        Dim uMedium         As OleTypes.STGMEDIUM
+        Dim pData           As OleTypes.IDataObject
+
+        pvCheckObject
+        Set pData = m_pObject
+        pvGetFormat uFormat, IIf(pvGetFormatId() = CF_METAFILEPICT, TYMED_MFPICT, TYMED_HGLOBAL)
+        uMedium = pData.GetData(uFormat)
+        Data = uMedium.hGlobal
+    End Property
+
+    '--- the numbers of VB3
+    Public Property Let Action(ByVal nValue As Integer)
+        Select Case nValue
+        Case ucsOacCreateEmbed
+            CreateEmbed m_sSourceDoc
+        Case ucsOacCreateLink
+            CreateLink m_sSourceDoc
+        Case ucsOacCopy
+            Copy
+        Case ucsOacPaste
+            Paste
+        Case ucsOacUpdate
+            Update
+        Case ucsOacDoVerb
+            DoVerb m_lVerb
+        Case ucsOacClose
+            Close
+        Case ucsOacDelete
+            Delete
+        Case ucsOacSaveToFile, ucsOacSaveToOle1
+            SaveToFile m_lFileNumber
+        Case ucsOacReadFromFile
+            ReadFromFile m_lFileNumber
+        Case ucsOacInsertDialog
+            InsertObjDlg
+        Case ucsOacPasteDialog
+            PasteSpecialDlg
+        Case ucsOacFetchVerbs
+            FetchVerbs
+        Case Else
+            Err.Raise ERR_INVALID_ACTION, , "Invalid Action"
+        End Select
+    End Property
+
+    '=========================================================================
+    ' Methods
+    '=========================================================================
+
+    '--- a new document of the class, or a copy of the file
+    Public Sub CreateEmbed(ByVal SourceDoc As String, Optional ByVal ClassName As String)
+        Dim uClass          As OleTypes.UUID
+        Dim bFound          As Boolean
+        Dim lResult         As Long
+
+        If LenB(ClassName) <> 0 Then
+            m_sClass = ClassName
+        End If
+        If LenB(m_sClass) <> 0 Then
+            bFound = (CLSIDFromProgID(StrPtr(m_sClass), uClass) >= 0)
+        End If
+        If LenB(SourceDoc) = 0 And Not bFound Then
+            Err.Raise ERR_NO_SOURCE, , "Class is not set"
+        End If
+        pvStart
+        If LenB(SourceDoc) <> 0 Then
+            m_sSourceDoc = SourceDoc
+            lResult = OleCreateFromFile(uClass, StrPtr(SourceDoc), pvGetObjectId(), OLERENDER_DRAW, 0, m_oSite, m_pStorage, m_pObject)
+        Else
+            lResult = OleCreate(uClass, pvGetObjectId(), OLERENDER_DRAW, 0, m_oSite, m_pStorage, m_pObject)
+        End If
+        pvFinish lResult, vbOLEEmbedded
+    End Sub
+
+    Public Sub CreateLink(ByVal SourceDoc As String, Optional ByVal SourceItem As String)
+        If LenB(SourceDoc) = 0 Then
+            Err.Raise ERR_NO_SOURCE, , "SourceDoc is not set"
+        End If
+        m_sSourceDoc = SourceDoc
+        m_sSourceItem = SourceItem
+        pvStart
+        If LenB(SourceItem) <> 0 Then
+            SourceDoc = SourceDoc & "!" & SourceItem
+        End If
+        pvFinish OleCreateLinkToFile(StrPtr(SourceDoc), pvGetObjectId(), OLERENDER_DRAW, 0, m_oSite, m_pStorage, m_pObject), vbOLELinked
+    End Sub
+
+    Public Sub Copy()
+        Dim pData           As OleTypes.IDataObject
+
+        pvCheckObject
+        If Not AppIsRunning Then
+            Err.Raise ERR_NOT_RUNNING, , "Object not running"
+        End If
+        Set pData = m_pObject
+        Call OleSetClipboard(ObjPtr(pData))
+        '--- the document can be gone before somebody takes it
+        Call OleFlushClipboard
+    End Sub
+
+    Public Sub Paste()
+        Dim pData           As OleTypes.IDataObject
+
+        If OleGetClipboard(pData) <> S_OK Then
+            Err.Raise ERR_CANNOT_CREATE, , "Unable to create embedded object"
+        End If
+        pvStart
+        pvFinish OleCreateFromData(pData, pvGetObjectId(), OLERENDER_DRAW, 0, m_oSite, m_pStorage, m_pObject), vbOLEEmbedded
+    End Sub
+
+    '--- there is only one way to paste
+    Public Sub PasteSpecialDlg()
+        If PasteOK Then
+            Paste
+        End If
+    End Sub
+
+    Public Sub InsertObjDlg()
+        Dim uInsert         As OLEUIINSERTOBJECT
+        Dim sFile           As String
+        Dim lpText          As LongPtr
+
+        sFile = String$(MAX_PATH, 0)
+        uInsert.cbStruct = LenB(uInsert)
+        uInsert.dwFlags = IOF_SELECTCREATENEW
+        uInsert.hWndOwner = Base.hWnd
+        uInsert.lpszFile = StrPtr(sFile)
+        uInsert.cchFile = MAX_PATH
+        If OleUIInsertObject(uInsert) = OLEUI_OK Then
+            If (uInsert.dwFlags And IOF_SELECTCREATEFROMFILE) <> 0 Then
+                sFile = Left$(sFile, InStr(sFile, vbNullChar) - 1)
+                If (uInsert.dwFlags And IOF_CHECKLINK) <> 0 Then
+                    CreateLink sFile
+                Else
+                    CreateEmbed sFile
+                End If
+            ElseIf ProgIDFromCLSID(uInsert.clsid, lpText) >= 0 Then
+                CreateEmbed vbNullString, pvTakeText(lpText)
+                DoVerb vbOLEShow
+            End If
+        End If
+    End Sub
+
+    Public Sub DoVerb(Optional ByVal Verb As Long)
+        Dim uRect           As RECT
+        Dim lResult         As Long
+
+        pvCheckObject
+        uRect.Right = Base.frWidth
+        uRect.Bottom = Base.frHeight
+        If Verb > 0 Then
+            '--- the first one of the list is the verb 0
+            lResult = m_pObject.DoVerb(Verb - 1, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+        Else
+            lResult = m_pObject.DoVerb(Verb, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            If lResult < 0 And Verb < vbOLEHide Then
+                lResult = m_pObject.DoVerb(vbOLEPrimary, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            End If
+        End If
+        If lResult < 0 Then
+            Err.Raise ERR_CANNOT_ACTIVATE, , "Unable to activate object"
+        End If
+    End Sub
+
+    Public Sub Close()
+        pvCheckObject
+        Call m_pObject.Close(OLECLOSE_SAVEIFDIRTY)
+    End Sub
+
+    Public Sub Delete()
+        pvCheckObject
+        pvRemoveObject
+        Base.frChange
+    End Sub
+
+    Public Sub Update()
+        pvCheckObject
+        '--- events are only for what the other program does
+        m_bClosing = True
+        Call OleRun(m_pObject)
+        m_pObject.Update
+        m_bClosing = False
+        pvFit
+        Base.frChange
+    End Sub
+
+    Public Sub FetchVerbs()
+        Dim lIdx            As Long
+        Dim uClass          As OleTypes.UUID
+        Dim lpText          As LongPtr
+        Dim sClass          As String
+        Dim sText           As String
+        Dim lSize           As Long
+
+        pvCheckObject
+        Set m_cVerbs = New Collection
+        uClass = m_pObject.GetUserClassID()
+        If StringFromCLSID(uClass, lpText) < 0 Then
+            Exit Sub
+        End If
+        sClass = pvTakeText(lpText)
+        For lIdx = 0 To LNG_MAX_VERBS - 1
+            sText = String$(MAX_PATH, 0)
+            lSize = LenB(sText)
+            If RegQueryValue(HKEY_CLASSES_ROOT, StrPtr(Replace(Replace(STR_VERB_KEY, "%1", sClass), "%2", lIdx)), StrPtr(sText), lSize) <> 0 Then
+                Exit For
+            End If
+            '--- the name, the flags of the menu and those of the verb
+            m_cVerbs.Add Split(Left$(sText, InStr(sText, vbNullChar) - 1) & ",", ",")(0)
+        Next
+        If m_cVerbs.Count > 0 Then
+            m_cVerbs.Add m_cVerbs.Item(1), Before:=1
+        End If
+    End Sub
+
+    '--- the size and the document itself
+    Public Sub SaveToFile(ByVal FileNumber As Integer)
+        Dim hGlobal         As LongPtr
+        Dim lSize           As Long
+        Dim lpData          As LongPtr
+        Dim baData()        As Byte
+
+        pvCheckObject
+        pvSave
+        If GetHGlobalFromILockBytes(m_pBytes, hGlobal) < 0 Then
+            Err.Raise ERR_CANNOT_SAVE, , "Error saving to file"
+        End If
+        lSize = CLng(GlobalSize(hGlobal))
+        ReDim baData(0 To lSize - 1) As Byte
+        lpData = GlobalLock(hGlobal)
+        CopyMemory baData(0), ByVal lpData, lSize
+        Call GlobalUnlock(hGlobal)
+        Put #FileNumber, , m_eType
+        Put #FileNumber, , lSize
+        Put #FileNumber, , baData
+    End Sub
+
+    Public Sub SaveToOle1File(ByVal FileNumber As Integer)
+        SaveToFile FileNumber
+    End Sub
+
+    Public Sub ReadFromFile(ByVal FileNumber As Integer)
+        Dim nType           As Integer
+        Dim lSize           As Long
+        Dim baData()        As Byte
+
+        Get #FileNumber, , nType
+        Get #FileNumber, , lSize
+        If lSize <= 0 Or nType < vbOLELinked Or nType > vbOLEEmbedded Then
+            Err.Raise ERR_CANNOT_LOAD, , "Error loading from file"
+        End If
+        ReDim baData(0 To lSize - 1) As Byte
+        Get #FileNumber, , baData
+        StoreDocument baData, nType
+    End Sub
+
+    '--- called by the designer with the document in the .frx file
+    Public Sub StoreDocument(baData() As Byte, Optional ByVal DocumentType As Integer = vbOLEEmbedded)
+        Dim hGlobal         As LongPtr
+        Dim lpData          As LongPtr
+        Dim lResult         As Long
+
+        pvRemoveObject
+        Set m_oSite = New cOleSite
+        hGlobal = GlobalAlloc(GMEM_MOVEABLE, UBound(baData) + 1)
+        lpData = GlobalLock(hGlobal)
+        CopyMemory ByVal lpData, baData(0), UBound(baData) + 1
+        Call GlobalUnlock(hGlobal)
+        lResult = CreateILockBytesOnHGlobal(hGlobal, 1, m_pBytes)
+        If lResult < 0 Then
+            Call GlobalFree(hGlobal)
+        Else
+            lResult = StgOpenStorageOnILockBytes(m_pBytes, 0, STGM_READWRITE Or STGM_SHARE_EXCLUSIVE, 0, 0, m_pStorage)
+        End If
+        If lResult >= 0 Then
+            lResult = OleLoad(m_pStorage, pvGetObjectId(), m_oSite, m_pObject)
+        End If
+        If lResult < 0 Then
+            '--- the form opens without the document
+            pvRemoveObject
+        Else
+            pvFinish lResult, DocumentType
+        End If
+    End Sub
+
+    Private Sub pvCheckValue(ByVal nValue As Integer, ByVal nFirst As Integer, ByVal nLast As Integer)
+        If nValue < nFirst Or nValue > nLast Then
+            Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
+        End If
+    End Sub
+
+    Private Sub pvCheckObject()
+        If m_pObject Is Nothing Then
+            Err.Raise ERR_NO_OBJECT, , "No object"
+        End If
+    End Sub
+
+    '--- an empty document for a new object
+    Private Sub pvStart()
+        pvRemoveObject
+        Set m_oSite = New cOleSite
+        If CreateILockBytesOnHGlobal(0, 1, m_pBytes) >= 0 Then
+            Call StgCreateDocfileOnILockBytes(m_pBytes, STGM_READWRITE Or STGM_SHARE_EXCLUSIVE Or STGM_CREATE, 0, m_pStorage)
+        End If
+    End Sub
+
+    Private Sub pvFinish(ByVal lResult As Long, ByVal nType As Integer)
+        Dim pSink           As OleTypes.IAdviseSink
+        Dim uClass          As OleTypes.UUID
+        Dim lpText          As LongPtr
+
+        If lResult < 0 Or m_pObject Is Nothing Then
+            pvRemoveObject
+            If nType = vbOLELinked Then
+                Err.Raise ERR_CANNOT_LINK, , "Unable to create linked object"
+            End If
+            Err.Raise ERR_CANNOT_CREATE, , "Unable to create embedded object"
+        End If
+        m_eType = nType
+        Set m_cVerbs = Nothing
+        Set pSink = m_oSite
+        m_lCookie = m_pObject.Advise(ObjPtr(pSink))
+        pvAdviseData
+        Call OleSetContainedObject(m_pObject, 1)
+        m_pObject.SetHostNames StrPtr(IIf(LenB(m_sHostName) = 0, App.Title, m_sHostName)), 0
+        uClass = m_pObject.GetUserClassID()
+        If ProgIDFromCLSID(uClass, lpText) >= 0 Then
+            m_sClass = pvTakeText(lpText)
+        End If
+        pvFit
+        Base.frChange
+    End Sub
+
+    '--- not every document tells when it changes
+    Private Sub pvAdviseData()
+        Dim uFormat         As OleTypes.FORMATETC
+        Dim pData           As OleTypes.IDataObject
+
+        On Error GoTo QH
+        Set pData = m_pObject
+        uFormat.cfFormat = CF_METAFILEPICT
+        uFormat.dwAspect = DVASPECT_CONTENT
+        uFormat.lindex = -1
+        uFormat.tymed = TYMED_MFPICT
+        m_lDataCookie = pData.DAdvise(uFormat, ADVF_NODATA, m_oSite)
+QH:
+    End Sub
+
+    Private Sub pvRemoveObject()
+        Dim pObject         As OleTypes.IOleObject
+
+        If Not m_pObject Is Nothing Then
+            m_bClosing = True
+            Set pObject = m_pObject
+            Set m_pObject = Nothing
+            Call pObject.Close(OLECLOSE_NOSAVE)
+            If m_lCookie <> 0 Then
+                pObject.Unadvise m_lCookie
+            End If
+            pObject.SetClientSite Nothing
+            Set pObject = Nothing
+            m_bClosing = False
+        End If
+        m_lCookie = 0
+        m_lDataCookie = 0
+        m_eType = vbOLENone
+        Set m_oSite = Nothing
+        Set m_pStorage = Nothing
+        Set m_pBytes = Nothing
+        Set m_cVerbs = Nothing
+    End Sub
+
+    Private Sub pvSave()
+        Dim pPersist        As OleTypes.IPersistStorage
+
+        Set pPersist = m_pObject
+        If OleSave(pPersist, m_pStorage, 1) < 0 Then
+            Err.Raise ERR_CANNOT_SAVE, , "Error saving to file"
+        End If
+        Call pPersist.SaveCompleted(Nothing)
+        m_pStorage.Commit STGC_DEFAULT
+    End Sub
+
+    Private Sub pvChange(ByVal nCode As Integer)
+        pvFit
+        Base.frChange
+        RaiseEvent Updated(nCode)
+    End Sub
+
+    Private Function pvGetAspect() As Long
+        pvGetAspect = IIf(m_nDisplayType = vbOLEDisplayIcon, DVASPECT_ICON, DVASPECT_CONTENT)
+    End Function
+
+    '--- the size of the document in pixels
+    Private Function pvGetExtent(lWidth As Long, lHeight As Long) As Boolean
+        Dim aSize(0 To 1)   As Long
+
+        If Not m_pObject Is Nothing Then
+            If m_pObject.GetExtent(pvGetAspect(), VarPtr(aSize(0))) = S_OK Then
+                lWidth = Abs(aSize(0)) * pvGetDpi() \ LNG_HIMETRIC_PER_INCH
+                lHeight = Abs(aSize(1)) * pvGetDpi() \ LNG_HIMETRIC_PER_INCH
+                pvGetExtent = (lWidth > 0 And lHeight > 0)
+            End If
+        End If
+    End Function
+
+    Private Sub pvFit()
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim lBorder         As Long
+        Dim sngWidth        As Single
+        Dim sngHeight       As Single
+
+        If m_nSizeMode = vbOLESizeAutoSize Then
+            If pvGetExtent(lWidth, lHeight) Then
+                lBorder = IIf(Base.BorderStyle <> 0, 2, 0)
+                sngWidth = Base.frToUnitsX(lWidth + 2 * lBorder)
+                sngHeight = Base.frToUnitsY(lHeight + 2 * lBorder)
+                RaiseEvent Resize(sngHeight, sngWidth)
+                Base.frSetSize Base.frToPixelsX(sngWidth), Base.frToPixelsY(sngHeight)
+            End If
+        End If
+    End Sub
+
+    Private Function pvGetFormatId() As Long
+        Select Case UCase$(m_sFormat)
+        Case "", "CF_TEXT"
+            pvGetFormatId = CF_TEXT
+        Case "CF_BITMAP"
+            pvGetFormatId = CF_BITMAP
+        Case "CF_METAFILEPICT"
+            pvGetFormatId = CF_METAFILEPICT
+        Case "CF_DIB"
+            pvGetFormatId = CF_DIB
+        Case "CF_UNICODETEXT"
+            pvGetFormatId = CF_UNICODETEXT
+        Case Else
+            pvGetFormatId = RegisterClipboardFormat(StrPtr(m_sFormat))
+        End Select
+    End Function
+
+    Private Sub pvGetFormat(uFormat As OleTypes.FORMATETC, ByVal lMedium As Long)
+        Dim lFormat         As Long
+
+        lFormat = pvGetFormatId()
+        CopyMemory uFormat.cfFormat, lFormat, LenB(uFormat.cfFormat)
+        uFormat.dwAspect = DVASPECT_CONTENT
+        uFormat.lindex = -1
+        uFormat.tymed = lMedium
+    End Sub
+
+    '=========================================================================
+    ' Control events
+    '=========================================================================
+
+    Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
+        Base.frAddBorder Style, ExStyle
+    End Sub
+
+    Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
+        Dim uRect           As RECT
+        Dim lWidth          As Long
+        Dim lHeight         As Long
+        Dim dblScale        As Double
+
+        If IsBackground Or m_pObject Is Nothing Then
+            Exit Sub
+        End If
+        uRect.Left = Left
+        uRect.Top = Top
+        uRect.Right = Left + Width
+        uRect.Bottom = Top + Height
+        If m_nSizeMode <> vbOLESizeStretch Then
+            If pvGetExtent(lWidth, lHeight) Then
+                dblScale = 1
+                If m_nSizeMode = vbOLESizeZoom Then
+                    dblScale = IIf(Width / lWidth < Height / lHeight, Width / lWidth, Height / lHeight)
+                End If
+                uRect.Right = Left + CLng(lWidth * dblScale)
+                uRect.Bottom = Top + CLng(lHeight * dblScale)
+            End If
+        End If
+        Call OleDraw(m_pObject, pvGetAspect(), hDC, uRect)
+    End Sub
+
+    Private Sub Base_DblClick()
+        If m_nAutoActivate = vbOLEActivateDoubleclick And Not m_pObject Is Nothing Then
+            DoVerb m_lVerb
+        End If
+    End Sub
+
+    Private Sub Base_GotFocus()
+        If m_nAutoActivate = vbOLEActivateGetFocus And Not m_pObject Is Nothing Then
+            DoVerb m_lVerb
+        End If
+    End Sub
+
+    Private Sub m_oSite_SaveObject()
+        If Not m_bClosing And Not m_pObject Is Nothing Then
+            pvSave
+        End If
+    End Sub
+
+    Private Sub m_oSite_Change(ByVal Code As Integer)
+        If Not m_bClosing And Not m_pObject Is Nothing Then
+            pvChange Code
+        End If
+    End Sub
+
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlBase
+        Base.frInit ucsCtkWindow, vbWindowBackground, vbWindowText, CanGetFocus:=True, BorderStyle:=vbBSSolid
+        m_eType = vbOLENone
+        m_nAutoActivate = vbOLEActivateDoubleclick
+        m_bAutoVerbMenu = True
+        m_nTypeAllowed = vbOLEEither
+        m_nBackStyle = 1
+        m_sFormat = "CF_TEXT"
+    End Sub
+
+    Private Sub Class_Terminate()
+        pvRemoveObject
+    End Sub
+End Class

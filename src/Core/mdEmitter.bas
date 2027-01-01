@@ -344,9 +344,27 @@ End Sub
 Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Dim eType           As UcsDataTypeEnum
     Dim lLeft           As Long
+    Dim lSlot           As Long
 
     eType = g_uTree.Nodes(lNode).DataType
     lLeft = g_uTree.Nodes(lNode).FirstChild
+    If eTarget = ucsTypVar And eType >= LNG_TYPE_FIRST Then
+        If GetKind(eType) = ucsKndRecord Then
+            pvEmitRecord lNode
+            Emit ucsOpcRecordToVar, eType
+            Exit Sub
+        End If
+    ElseIf eType = ucsTypVar And eTarget >= LNG_TYPE_FIRST Then
+        If GetKind(eTarget) = ucsKndRecord Then
+            '--- the Variant stays until the end of the statement
+            EmitExpression lNode, ucsTypVar
+            lSlot = pvAddTemp(ucsTypVar)
+            Emit ucsOpcStoreLocalVar, lSlot, -1
+            Emit ucsOpcPushLocalRef, lSlot, 1
+            Emit ucsOpcVarRecord, eTarget
+            Exit Sub
+        End If
+    End If
     If (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
         If CheckDigits(lNode) Then
             EmitConstant g_uTree.Nodes(lNode).Value, eType, eTarget
@@ -1277,8 +1295,12 @@ Public Sub EmitCallStatement(ByVal lNode As Long)
     Dim eType           As UcsDataTypeEnum
     Dim eSlot           As UcsDataTypeEnum
 
-    pvEmitCall lNode
     eType = g_uTree.Nodes(lNode).DataType
+    If HasAddress(lNode) Then
+        EmitExpression lNode, eType
+    Else
+        pvEmitCall lNode
+    End If
     eSlot = GetSlot(eType)
     If eSlot = ucsTypRec Then
         Emit ucsOpcStoreRecord, pvAddTemp(eType), -1
@@ -1504,6 +1526,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         Exit Sub
     ElseIf g_uTree.Nodes(lArg).Kind = ucsNodByVal Then
         EmitExpression g_uTree.Nodes(lArg).FirstChild, GetPointerType()
+        Exit Sub
+    ElseIf GetSlot(eType) = ucsTypRec And eArg = ucsTypVar Then
+        EmitExpression lArg, eType
         Exit Sub
     ElseIf GetSlot(eType) = ucsTypRec Then
         pvEmitRecord lArg

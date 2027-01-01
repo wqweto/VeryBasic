@@ -1,0 +1,192 @@
+Option Explicit
+
+Private Type UcsPart
+    Number              As Long
+    Code                As String * 4
+End Type
+
+Private Type UcsItem
+    Number              As Long
+    Text                As String
+    Values()            As Long
+    Places(1 To 2, 0 To 1) As Integer
+    Part                As UcsPart
+    Parts()             As UcsPart
+    Any                 As Variant
+    Owner               As Object
+    IsOn                As Boolean
+End Type
+
+Private Type UcsOther
+    Number              As Long
+End Type
+
+Private Class cOwner
+    Public Name As String
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end of " & Name
+    End Sub
+End Class
+
+Private Function MakeItem(ByVal lNumber As Long) As UcsItem
+    MakeItem.Number = lNumber
+    MakeItem.Text = "item " & lNumber
+    ReDim MakeItem.Values(0 To lNumber) As Long
+    MakeItem.Values(lNumber) = lNumber * 2
+    MakeItem.Places(2, 1) = lNumber + 1
+    MakeItem.Part.Number = lNumber * 10
+    MakeItem.Part.Code = "ab"
+    ReDim MakeItem.Parts(1 To 2) As UcsPart
+    MakeItem.Parts(2).Number = lNumber * 100
+    MakeItem.Any = "any"
+    MakeItem.IsOn = True
+End Function
+
+Private Function GetAny(uItem As UcsItem) As Variant
+    GetAny = uItem
+End Function
+
+Private Sub ChangeAny(vItem As Variant)
+    Dim uItem As UcsItem
+
+    uItem = vItem
+    uItem.Number = 77
+    vItem = uItem
+End Sub
+
+Private Sub TestCopies()
+    Dim cItems As Collection
+    Dim uItem As UcsItem
+    Dim vItem As Variant
+    Dim vCopy As Variant
+    Dim aItems(1 To 2) As Variant
+    Dim lIdx As Long
+
+    Set cItems = New Collection
+    For lIdx = 1 To 3
+        cItems.Add MakeItem(lIdx), "K" & lIdx
+    Next
+    For Each vItem In cItems
+        uItem = vItem
+        Console.WriteLine uItem.Number & ", " & uItem.Text & ", " & UBound(uItem.Values) & ", " & TypeName(vItem) & ", " & VarType(vItem)
+    Next
+    uItem = cItems("K2")
+    Console.WriteLine uItem.Text & ", " & uItem.Values(2) & ", " & uItem.Places(2, 1) & ", " & uItem.Part.Code & "."
+    vItem = uItem
+    vCopy = vItem
+    uItem.Text = "changed"
+    uItem.Values(2) = 0
+    vItem = uItem
+    uItem = vCopy
+    Console.WriteLine uItem.Text & ", " & uItem.Values(2)
+    uItem = GetAny(uItem)
+    vItem = uItem
+    ChangeAny vItem
+    uItem = vItem
+    Console.WriteLine uItem.Number & ", " & uItem.Text
+    aItems(1) = uItem
+    aItems(2) = aItems(1)
+    aItems(1) = Empty
+    uItem = aItems(2)
+    Console.WriteLine uItem.Number & ", " & IsObject(vItem) & ", " & IsArray(vItem) & ", " & IsEmpty(vItem) & ", " & IsNull(vItem)
+    Set uItem.Owner = New cOwner
+    uItem.Owner.Name = "owner"
+    cItems.Add uItem
+    vItem = Empty
+    Set uItem.Owner = Nothing
+    Console.WriteLine "items " & cItems.Count
+    cItems.Remove 4
+    Console.WriteLine "items " & cItems.Count
+End Sub
+
+Private Sub TestFields()
+    Dim uItem As UcsItem
+    Dim vItem As Variant
+    Dim aItems(1 To 2) As Variant
+    Dim cItems As Collection
+    Dim uPart As UcsPart
+
+    uItem = MakeItem(3)
+    vItem = uItem
+    Console.WriteLine vItem.Number & ", " & vItem.Text & ", " & vItem.values(3) & ", " & vItem.Places(2, 1) & ", " & vItem.IsOn & ", " & vItem.Any
+    Console.WriteLine vItem.Part.Number & ", " & vItem.Part.Code & ", " & vItem.Parts(2).Number & ", " & UBound(vItem.Values) & ", " & TypeName(vItem.Owner)
+    vItem.Number = "12"
+    vItem.Text = 34
+    vItem.Values(0) = 5
+    vItem.Places(1, 0) = 6
+    vItem.IsOn = False
+    vItem.Any = Null
+    uPart.Number = 9
+    uPart.Code = "wxyz5"
+    vItem.Part = uPart
+    vItem.Parts(1) = uPart
+    Console.WriteLine uItem.Number & ", " & uItem.Text & ", " & uItem.Values(0)
+    uItem = vItem
+    Console.WriteLine uItem.Number & ", " & uItem.Text & ", " & uItem.Values(0) & ", " & uItem.Places(1, 0) & ", " & uItem.IsOn & ", " & IsNull(uItem.Any)
+    Console.WriteLine uItem.Part.Number & ", " & uItem.Part.Code & ", " & uItem.Parts(1).Code
+    aItems(1) = uItem
+    aItems(1).Text = "in an array"
+    Console.WriteLine aItems(1).Text
+    Set cItems = New Collection
+    cItems.Add uItem
+    cItems(1).Number = 1000
+    Console.WriteLine cItems(1).Number
+End Sub
+
+Private Sub ShowError(ByVal lCase As Long)
+    Dim uItem As UcsItem
+    Dim uOther As UcsOther
+    Dim vItem As Variant
+
+    On Error GoTo EH
+    vItem = MakeItem(1)
+    Select Case lCase
+    Case 1
+        uOther = vItem
+    Case 2
+        vItem = 5
+        uItem = vItem
+    Case 3
+        vItem = Empty
+        uItem = vItem
+    Case 4
+        Console.WriteLine vItem & "."
+    Case 5
+        Console.WriteLine (vItem = 1)
+    Case 6
+        Console.WriteLine vItem.None
+    Case 7
+        Console.WriteLine vItem.Values(2)
+    Case 8
+        Console.WriteLine vItem.Places(3, 0)
+    Case 9
+        vItem.Number = "x"
+    Case 10
+        vItem.Part = 5
+    Case 11
+        Console.WriteLine vItem.Number(1)
+    Case 12
+        Console.WriteLine vItem(1)
+    Case 13
+        Set uItem.Owner = vItem
+    End Select
+    Console.WriteLine lCase & ": no error"
+    Exit Sub
+EH:
+    Console.WriteLine lCase & ": " & Err.Number & ", " & Err.Description
+End Sub
+
+Public Sub Main()
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    TestCopies
+    TestFields
+    For lIdx = 1 To 13
+        ShowError lIdx
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & ": " & Err.Description
+End Sub

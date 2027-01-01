@@ -1,0 +1,15 @@
+names\main.veb created, source files: 5
+mdNames.veb: declared variables: fNames, cNames, dtpValue
+type 5
+class 424
+file 424
+count 0
+prefix 7
+clear 438
+add 438
+left 45, 0
+by reference 13
+number 9
+controls 1, 450, 6
+picture True, 6
+exit 0

@@ -1708,6 +1708,7 @@ End Function
 Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As LongPtr) As String
     Dim lTop            As LongPtr
     Dim lpVariable      As LongPtr
+    Dim eRecord         As UcsDataTypeEnum
 
     If eType = ucsTypNone Then
         Exit Function
@@ -1726,6 +1727,9 @@ Public Function FormatMemory(ByVal eType As UcsDataTypeEnum, ByVal lpValue As Lo
             Exit Function
         ElseIf IsVariantObject(lTop) Then
             FormatMemory = pvFormatObject(GetVariantObject(lTop))
+            Exit Function
+        ElseIf GetRecord(lTop, eRecord, lpVariable) Then
+            FormatMemory = pvFormatComplex(eRecord, lpVariable)
             Exit Function
         End If
     End If
@@ -2926,6 +2930,14 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
         If eError = ucsErrNone Then
             lPos = lPos + 2
         End If
+    Case ucsOpcRecordToVar
+        eError = MakeRecordVariant(lOperand, lTop)
+        lPos = lPos + 2
+    Case ucsOpcVarRecord
+        eError = FindRecord(lOperand, lTop)
+        If eError = ucsErrNone Then
+            lPos = lPos + 2
+        End If
     Case ucsOpcTypeOfVar
         lpValue = GetVariantObject(lTop)
         bResult = False
@@ -3471,12 +3483,15 @@ Private Function pvCallLate(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long,
     Dim lpObject        As LongPtr
     Dim lpVariable      As LongPtr
     Dim eError          As UcsErrorEnum
+    Dim eType           As UcsDataTypeEnum
 
     lFirst = lTop - g_aLateCalls(lCall).ArgCount * LNG_SLOT
     lpObject = GetVariantObject(lFirst)
     If lpObject = 0 Then
         If LenB(g_aLateCalls(lCall).Name) = 0 And GetVariantArray(GetVariantTarget(lFirst * 4) \ 4, lpVariable) Then
             eError = pvUseElement(eOpcode, lpVariable, lFirst, lTop)
+        ElseIf GetRecord(GetVariantTarget(lFirst * 4) \ 4, eType, lpVariable) Then
+            eError = pvUseRecord(eOpcode, lCall, eType, lpVariable, lFirst, lTop)
         ElseIf IsVariantObject(lFirst) Then
             eError = ucsErrObjectNotSet
         ElseIf LenB(g_aLateCalls(lCall).Name) = 0 Then
@@ -3574,6 +3589,101 @@ Private Function pvUseElement(ByVal eOpcode As UcsOpcodeEnum, ByVal lpVariable A
         MoveVariant lFirst, lTop + LNG_SLOT
     End If
     pvUseElement = eError
+End Function
+
+'--- a field of a UDT in a Variant, or an element of an array in it
+Private Function pvUseRecord(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal eType As UcsDataTypeEnum, ByVal lpRecord As LongPtr, ByVal lFirst As LongPtr, ByVal lTop As LongPtr) As UcsErrorEnum
+    Dim lField          As Long
+    Dim lpField         As LongPtr
+    Dim lDims           As Long
+    Dim lIdx            As Long
+    Dim eError          As UcsErrorEnum
+    Dim sText           As String
+    Dim lScratch        As LongPtr
+
+    lField = FindField(eType, g_aLateCalls(lCall).Name)
+    If lField = 0 Then
+        pvUseRecord = IIf(LenB(g_aLateCalls(lCall).Name) = 0, ucsErrTypeMismatch, ucsErrMissingField)
+        Exit Function
+    End If
+    lpField = lpRecord + g_aTypes(eType).Fields(lField).Offset
+    eType = g_aTypes(eType).Fields(lField).DataType
+    lScratch = lTop + LNG_SLOT
+    lDims = g_aLateCalls(lCall).ArgCount - Abs(eOpcode = ucsOpcLateStore)
+    If lDims > 0 Then
+        For lIdx = 1 To lDims
+            eError = ConvertFromVariant(ucsTypLong, lFirst + lIdx * LNG_SLOT)
+            If eError <> ucsErrNone Then
+                pvUseRecord = eError
+                Exit Function
+            End If
+            ConvertToVariant ucsTypLong, lFirst + lIdx * LNG_SLOT
+        Next
+        If GetTypeKind(g_aTypes, eType) <> ucsKndArray Then
+            eError = ucsErrWrongArguments
+        ElseIf g_aTypes(eType).DimCount = 0 Then
+            eError = GetElementAddress(g_uMem.Pointers(lpField \ 4), lFirst + LNG_SLOT + 2, lDims, lpField)
+        ElseIf g_aTypes(eType).DimCount = lDims Then
+            eError = GetFixedAddress(eType, lpField, lFirst + LNG_SLOT + 2, lpField)
+        Else
+            eError = ucsErrSubscript
+        End If
+        If eError <> ucsErrNone Then
+            pvUseRecord = eError
+            Exit Function
+        End If
+        eType = g_aTypes(eType).ElementType
+    End If
+    Select Case GetTypeKind(g_aTypes, eType)
+    Case ucsKndRecord
+        If eOpcode = ucsOpcLateStore Then
+            g_uMem.Pointers(lScratch) = lTop * 4
+            eError = FindRecord(eType, lScratch)
+            If eError = ucsErrNone Then
+                CopyItem eType, g_uMem.Pointers(lScratch), lpField
+            End If
+        Else
+            g_uMem.Pointers(lScratch) = lpField
+            eError = MakeRecordVariant(eType, lScratch)
+        End If
+    Case ucsKndFixedString
+        If eOpcode = ucsOpcLateStore Then
+            eError = ConvertFromVariant(ucsTypStr, lTop)
+            If eError = ucsErrNone Then
+                SetFixedString eType, lpField, g_uMem.Strings(lTop)
+                g_uMem.Strings(lTop) = vbNullString
+            End If
+        Else
+            sText = GetFixedString(eType, lpField)
+            g_uMem.Pointers(lScratch) = 0
+            g_uMem.Strings(lScratch) = sText
+            ConvertToVariant ucsTypStr, lScratch
+        End If
+    Case Else
+        If GetSlotType(g_aTypes, eType) = ucsTypRec Then
+            eError = ucsErrTypeMismatch
+        ElseIf eOpcode = ucsOpcLateStore Then
+            eError = ConvertFromVariant(IIf(IsDirectType(g_aTypes, eType), eType, GetSlotType(g_aTypes, eType)), lTop)
+            If eError = ucsErrNone Then
+                eError = pvCastArgument(eType, lTop)
+                If eError = ucsErrNone Then
+                    eError = StoreValue(eType, lpField, lTop)
+                End If
+                g_uMem.Pointers(lTop) = 0
+            End If
+        Else
+            LoadValue eType, lpField, lScratch
+            If eType <> ucsTypVar Then
+                ConvertSlot eType, ucsTypVar, lScratch
+            End If
+        End If
+    End Select
+    If eError = ucsErrNone And eOpcode <> ucsOpcLateStore Then
+        '--- the field is read before the UDT can be released
+        ReleaseVariant lFirst
+        MoveVariant lFirst, lScratch
+    End If
+    pvUseRecord = eError
 End Function
 
 '--- a member of an object of the program. The arguments stay on the stack under the call, where ByRef leads to them
