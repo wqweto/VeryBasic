@@ -3,4 +3,4 @@ self: no
 native: no
 x64: no
 --- output
-veb 1.4.2, x86, Visual Basic 6.0
+veb 1.5.0, x86, Visual Basic 6.0
