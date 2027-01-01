@@ -1,6 +1,6 @@
 # Benchmarks
 
-Times of the programs in `test/bench`, measured with `test\bench\run-bench.ps1` on an Intel Core i9-12900K, after phase 4. The scripts compile the same source with VB6, as P-code and as native code. The native code of VeryBasic is made with TCC, which comes with `veb` and is used by `--native`, and with Clang 18, by `--optimize`. The time of an empty program is subtracted, and each time is the best of three runs, so 5 ms more or less mean nothing.
+Times of the programs in `test/bench`, measured with `test\bench\run-bench.ps1` on an Intel Core i9-12900K, after phase 4. The scripts compile the same source with VB6, as P-code and as native code. The native code of VeryBasic is made with TCC, which comes with `veb` and is used by `--native`, and with Clang 18, by `--native llvm`. The time of an empty program is subtracted, and each time is the best of three runs, so 5 ms more or less mean nothing.
 
 | Program | What it does | veb, ms | veb native, ms | veb optimized, ms | VB6 P-code, ms | VB6 native, ms | veb / P-code | veb native / P-code |
 |---|---|---|---|---|---|---|---|---|
@@ -27,8 +27,8 @@ Many of the programs are too short to tell optimized code from that of VB6. This
 
 | | Clang | Visual Studio | VB6 native |
 |---|---|---|---|
-| `loop`, 200 million rounds | 159 | 230 | 159 |
-| `calls`, Fibonacci of 38 | 124 | 149 | 109 |
+| `loop`, 200 million rounds | 159 | 197 | 158 |
+| `calls`, Fibonacci of 38 | 118 | 114 | 119 |
 | `double`, 60 million rounds | 65 | 93 | 966 |
 | `records`, 20 million fields | 21 | 29 | 201 |
 | `arrays`, 60 tables | 205 | 266 | 316 |
@@ -42,11 +42,11 @@ Many of the programs are too short to tell optimized code from that of VB6. This
 | `events`, 6 million events | 78 | 71 | 843 |
 | `late`, 4 million calls | 224 | 216 | 2100 |
 
-Clang gets `-Os`, because it makes a third less code and is nearly always as fast as `-O2`, which `--cc-options -O2` chooses. It is slower in `calls`, which needs 107 ms with `-O2`, the same as VB6, in `sum`, 42 ms, and a little in `late`. `loop` and `calls` are the only ones where VB6 is as fast, because there both do the same work: arithmetic with a check for overflow, and calls with a check of the stack. The programs of VB6 have all checks too.
+Clang gets `-Os`, because it makes a third less code and is nearly always as fast as `-O2`, which `--cc-options -O2` chooses. It is slower in `sum`, which needs 42 ms with `-O2`, and a little in `late`. `loop` and `calls` are the only ones where VB6 is as fast, because there both do the same work: arithmetic with a check for overflow, and calls with a check of the stack. The programs of VB6 have all checks too.
 
 Sizes of built files for x86, in KB. Those with bytecode are the stub and the program, and need `msvbvm60.dll`. Native ones need only DLL files of Windows.
 
-| | bytecode | `--native` | `--optimize` |
+| | bytecode | `--native` | `--native llvm` |
 |---|---|---|---|
 | `calls` | 312 | 198 | 56 |
 | `string` | 312 | 200 | 56 |
@@ -57,77 +57,78 @@ Sizes of built files for x86, in KB. Those with bytecode are the stub and the pr
 The speed of the modules of [wqweto/SHA256](https://github.com/wqweto/SHA256), hashes and ciphers in plain VB6, on the same computer. Its `test/benchmark` was imported with `veb import` and not changed. The numbers are MB/s with blocks of 1 MB, more is better, the best of three runs, one program at a time.
 
 - VB6 is native code. Its projects have all optimizations on, so there are no checks of `Long` overflow and array bounds. The projects of twinBASIC have none either. They were made in October 2026 with its LLVM backend.
-- `--native` and `--optimize` keep these checks. The column without checks is `veb build --optimize --unchecked --cc-options -O2`, which is closest to the others. Here `-O2` is worth up to 40% more than `-Os`. All three are for x86.
-- twinBASIC compiles other code in many of the modules: its operators for shifts and rotations, and `LongLong`. VB6 and VeryBasic have neither and calculate the same with `And`, `*` and `\`, and with numbers of 64 bits in a `Variant`, which is why `sha512`, `blake2b` or `x25519` are slow in both. The modules need `LongLong` for x64, so there is no x64 column of VeryBasic.
-- In VB6, and in twinBASIC for x86, `ghash` and all rows with `gcm` use machine code with an instruction of the processor. They write a jump to it over the code of a procedure, which does nothing in VeryBasic, so there the work is done in Basic.
+- `--native`, which is TCC, and `--native llvm` keep these checks. The columns without checks are `veb build --native llvm --unchecked --cc-options -O2`, which is closest to the others. VB6 has 39 MB/s for `md5` and 12 MB/s for `sha256` when its projects keep the checks.
+- twinBASIC compiles other code in many of the modules: its operators for shifts and rotations. VB6 and VeryBasic have none and calculate the same with `And`, `*` and `\`. VeryBasic finds the functions of the modules that do this and puts the instruction of the processor in their place.
+- The modules use `LongLong` when `VBA7` says that there is one, as in VeryBasic and twinBASIC. VB6 has numbers of 64 bits only in a `Variant`, which is why `sha512`, `blake2b` or `x25519` are slow there. `argon2id` uses a `Variant` in VeryBasic for x86 too, because its module also looks at `WIN64`.
+- For x86, `ghash` and all rows with `gcm` use machine code with an instruction of the processor. The module writes a jump to it over the code of a procedure. For x64 it has none and does the work in Basic.
 - The rows with `sliced` are other modules for the same algorithm, for compilers without numbers of 64 bits.
 
-| | VB6 | `--native` | `--optimize` | `--optimize`, without checks | twinBASIC x86 | twinBASIC x64 |
-|---|---:|---:|---:|---:|---:|---:|
-| `md5` | 232 | 22.1 | 52.1 | 232 | 579 | 716 |
-| `sha1` | 109 | 10.4 | 35.0 | 173 | 420 | 408 |
-| `sha224` | 39.2 | 5.00 | 18.6 | 75.9 | 303 | 338 |
-| `sha256` | 38.9 | 5.00 | 18.7 | 75.8 | 303 | 339 |
-| `sha384` | 0.81 | 0.40 | 0.60 | 0.68 | 253 | 523 |
-| `sha384` sliced | 22.6 | 4.50 | 17.6 | 35.3 | 28.7 | 36.1 |
-| `sha512` | 0.81 | 0.40 | 0.60 | 0.68 | 252 | 524 |
-| `sha512` sliced | 22.6 | 4.50 | 17.7 | 35.5 | 29.0 | 36.2 |
-| `sha3-256` | 1.10 | 0.53 | 0.84 | 0.95 | 75.8 | 111 |
-| `sha3-256` sliced | 59.5 | 3.60 | 36.4 | 39.0 | 128 | 170 |
-| `sha3-512` | 0.58 | 0.28 | 0.44 | 0.50 | 42.5 | 63.2 |
-| `sha3-512` sliced | 32.1 | 1.90 | 19.7 | 21.0 | 72.3 | 98.0 |
-| `shake128` | 1.30 | 0.66 | 1.00 | 1.20 | 91.3 | 132 |
-| `shake128` sliced | 71.4 | 4.40 | 44.4 | 47.6 | 155 | 201 |
-| `ripemd160` | 15.3 | 6.90 | 19.4 | 111 | 220 | 264 |
-| `blake2s` | 66.7 | 8.20 | 25.4 | 90.0 | 108 | 163 |
-| `blake2b` | 1.50 | 0.76 | 1.10 | 1.20 | 143 | 274 |
-| `blake3` | 86.6 | 10.9 | 33.8 | 113 | 247 | 522 |
-| `ascon-hash` | 0.44 | 0.22 | 0.32 | 0.36 | 75.0 | 158 |
-| `ascon-hash` sliced | 36.1 | 4.30 | 56.0 | 58.9 | 119 | 130 |
-| `siphash24` | 3.80 | 1.90 | 2.80 | 3.10 | 527 | 1,800 |
-| `halfsiphash24` | 125 | 33.8 | 157 | 1,000 | 1,100 | 1,200 |
-| `hmac-sha256` | 38.5 | 5.00 | 18.6 | 73.4 | 279 | 308 |
-| `cmac-aes128` | 262 | 45.8 | 333 | 420 | 411 | 444 |
-| `ghash` | 861 | 11.3 | 296 | 321 | 852 | 262 |
-| `poly1305` | 65.5 | 8.00 | 66.7 | 104 | 58.6 | 65.9 |
-| `aes-128-cbc` | 327 | 45.4 | 334 | 422 | 402 | 438 |
-| `aes-128-ctr` | 312 | 42.9 | 341 | 438 | 400 | 448 |
-| `aes-128-gcm` | 227 | 8.50 | 157 | 186 | 272 | 165 |
-| `aes-128-ccm` | 142 | 22.0 | 167 | 215 | 201 | 222 |
-| `aes-128-eax` | 142 | 22.0 | 168 | 215 | 203 | 224 |
-| `aes-128-ocb` | 223 | 36.4 | 277 | 358 | 343 | 377 |
-| `aes-128-gcm-siv` | 209 | 8.80 | 144 | 173 | 247 | 155 |
-| `chacha20` | 37.9 | 14.2 | 48.1 | 307 | 230 | 349 |
-| `chacha20-poly1305` | 24.0 | 5.20 | 27.9 | 77.5 | 46.7 | 55.1 |
-| `ascon-aead` | 0.86 | 0.43 | 0.62 | 0.71 | 109 | 208 |
-| `ascon-aead` sliced | 58.7 | 6.70 | 99.7 | 106 | 178 | 208 |
-| `tea` | 106 | 12.9 | 35.8 | 171 | 373 | 414 |
-| `aes-256-cbc` | 246 | 33.2 | 256 | 319 | 308 | 328 |
-| `aes-256-ctr` | 238 | 32.1 | 260 | 330 | 306 | 335 |
-| `aes-256-gcm` | 185 | 8.10 | 137 | 163 | 225 | 147 |
-| `aes-128-cbc-dec` | 316 | 36.9 | 333 | 408 | 391 | 411 |
-| `aes-128-gcm-dec` | 224 | 5.30 | 152 | 182 | 268 | 161 |
-| `aes-128-ccm-dec` | 139 | 16.8 | 164 | 210 | 197 | 219 |
-| `aes-128-eax-dec` | 139 | 16.9 | 163 | 211 | 199 | 220 |
-| `aes-128-ocb-dec` | 220 | 30.4 | 274 | 354 | 338 | 367 |
-| `aes-128-gcm-siv-dec` | 205 | 5.10 | 142 | 171 | 244 | 151 |
-| `chacha20-poly1305-dec` | 19.0 | 2.50 | 22.8 | 74.4 | 41.1 | 49.6 |
-| `ascon-aead-dec` | 0.29 | 0.14 | 0.21 | 0.24 | 112 | 227 |
-| `ascon-aead-dec` sliced | 52.9 | 3.40 | 96.5 | 103 | 186 | 209 |
-| `tea-dec` | 101 | 8.50 | 29.9 | 132 | 329 | 342 |
-| `aes-256-gcm-dec` | 183 | 5.00 | 133 | 159 | 220 | 143 |
+| | VB6 | `--native` | `--native llvm` | without checks | without checks, x64 | twinBASIC x86 | twinBASIC x64 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `md5` | 232 | 31.2 | 57.4 | 347 | 358 | 579 | 716 |
+| `sha1` | 109 | 22.4 | 47.3 | 343 | 334 | 420 | 408 |
+| `sha224` | 39.2 | 10.9 | 24.6 | 182 | 159 | 303 | 338 |
+| `sha256` | 38.9 | 11.0 | 24.6 | 182 | 159 | 303 | 339 |
+| `sha384` | 0.81 | 10.2 | 28.5 | 33.0 | 39.2 | 253 | 523 |
+| `sha384` sliced | 22.6 | 4.60 | 16.7 | 36.1 | 37.5 | 28.7 | 36.1 |
+| `sha512` | 0.81 | 10.3 | 28.3 | 33.1 | 39.1 | 252 | 524 |
+| `sha512` sliced | 22.6 | 4.60 | 16.7 | 36.2 | 37.6 | 29.0 | 36.2 |
+| `sha3-256` | 1.10 | 7.80 | 55.5 | 66.5 | 101 | 75.8 | 111 |
+| `sha3-256` sliced | 59.5 | 4.50 | 95.5 | 110 | 128 | 128 | 170 |
+| `sha3-512` | 0.58 | 4.30 | 31.0 | 37.1 | 57.6 | 42.5 | 63.2 |
+| `sha3-512` sliced | 32.1 | 2.40 | 55.2 | 61.4 | 72.4 | 72.3 | 98.0 |
+| `shake128` | 1.30 | 9.50 | 67.0 | 80.2 | 121 | 91.3 | 132 |
+| `shake128` sliced | 71.4 | 5.60 | 114 | 133 | 154 | 155 | 201 |
+| `ripemd160` | 15.3 | 11.5 | 22.7 | 156 | 168 | 220 | 264 |
+| `blake2s` | 66.7 | 14.6 | 32.7 | 197 | 235 | 108 | 163 |
+| `blake2b` | 1.50 | 16.5 | 39.3 | 46.8 | 54.8 | 143 | 274 |
+| `blake3` | 86.6 | 19.2 | 43.2 | 214 | 300 | 247 | 522 |
+| `ascon-hash` | 0.44 | 7.10 | 18.5 | 19.2 | 33.4 | 75.0 | 158 |
+| `ascon-hash` sliced | 36.1 | 4.20 | 56.1 | 60.7 | 62.2 | 119 | 130 |
+| `siphash24` | 3.80 | 47.8 | 131 | 145 | 195 | 527 | 1,800 |
+| `halfsiphash24` | 125 | 33.8 | 154 | 1,000 | 1,200 | 1,100 | 1,200 |
+| `hmac-sha256` | 38.5 | 10.9 | 24.5 | 170 | 151 | 279 | 308 |
+| `cmac-aes128` | 262 | 45.5 | 330 | 426 | 482 | 411 | 444 |
+| `ghash` | 861 | 194 | 715 | 856 | 332 | 852 | 262 |
+| `poly1305` | 65.5 | 8.10 | 59.9 | 103 | 72.7 | 58.6 | 65.9 |
+| `aes-128-cbc` | 327 | 44.7 | 329 | 421 | 475 | 402 | 438 |
+| `aes-128-ctr` | 312 | 43.7 | 335 | 445 | 508 | 400 | 448 |
+| `aes-128-gcm` | 227 | 35.9 | 227 | 292 | 200 | 272 | 165 |
+| `aes-128-ccm` | 142 | 22.3 | 165 | 217 | 247 | 201 | 222 |
+| `aes-128-eax` | 142 | 22.2 | 166 | 217 | 247 | 203 | 224 |
+| `aes-128-ocb` | 223 | 36.5 | 283 | 362 | 398 | 343 | 377 |
+| `aes-128-gcm-siv` | 209 | 32.3 | 200 | 261 | 183 | 247 | 155 |
+| `chacha20` | 37.9 | 14.2 | 51.4 | 324 | 388 | 230 | 349 |
+| `chacha20-poly1305` | 24.0 | 5.10 | 27.7 | 78.1 | 61.3 | 46.7 | 55.1 |
+| `ascon-aead` | 0.86 | 10.4 | 24.3 | 24.8 | 52.0 | 109 | 208 |
+| `ascon-aead` sliced | 58.7 | 6.80 | 97.3 | 108 | 110 | 178 | 208 |
+| `tea` | 106 | 22.5 | 43.4 | 259 | 301 | 373 | 414 |
+| `aes-256-cbc` | 246 | 33.7 | 251 | 317 | 356 | 308 | 328 |
+| `aes-256-ctr` | 238 | 32.8 | 256 | 331 | 371 | 306 | 335 |
+| `aes-256-gcm` | 185 | 28.1 | 187 | 239 | 174 | 225 | 147 |
+| `aes-128-cbc-dec` | 316 | 37.2 | 329 | 411 | 413 | 391 | 411 |
+| `aes-128-gcm-dec` | 224 | 30.1 | 222 | 287 | 195 | 268 | 161 |
+| `aes-128-ccm-dec` | 139 | 17.1 | 162 | 212 | 241 | 197 | 219 |
+| `aes-128-eax-dec` | 139 | 17.2 | 162 | 212 | 241 | 199 | 220 |
+| `aes-128-ocb-dec` | 220 | 30.5 | 276 | 355 | 387 | 338 | 367 |
+| `aes-128-gcm-siv-dec` | 205 | 27.0 | 194 | 256 | 179 | 244 | 151 |
+| `chacha20-poly1305-dec` | 19.0 | 2.60 | 22.5 | 74.5 | 55.0 | 41.1 | 49.6 |
+| `ascon-aead-dec` | 0.29 | 6.20 | 19.4 | 20.0 | 45.9 | 112 | 227 |
+| `ascon-aead-dec` sliced | 52.9 | 3.50 | 95.9 | 106 | 106 | 186 | 209 |
+| `tea-dec` | 101 | 17.4 | 32.6 | 252 | 252 | 329 | 342 |
+| `aes-256-gcm-dec` | 183 | 23.0 | 182 | 234 | 169 | 220 | 143 |
 
 Operations per second:
 
-| | VB6 | `--native` | `--optimize` | `--optimize`, without checks | twinBASIC x86 | twinBASIC x64 |
-|---|---:|---:|---:|---:|---:|---:|
-| `x25519-keygen` | 46.5 | 22.6 | 40.5 | 48.2 | 868 | 1,730 |
-| `x25519-derive` | 46.1 | 22.5 | 40.4 | 47.9 | 867 | 1,722 |
-| `ed25519-sign` | 8.12 | 2.85 | 6.28 | 8.39 | 249 | 501 |
-| `ed25519-verify` | 8.17 | 2.85 | 6.30 | 8.46 | 249 | 503 |
-| `pbkdf2-sha256` | 134 | 19.3 | 92.4 | 223 | 530 | 712 |
-| `hkdf-sha256` | 65,164 | 9,560 | 71,269 | 107,453 | 247,481 | 338,935 |
-| `argon2id` | 4.91 | 2.30 | 3.46 | 3.78 | 963 | 1,685 |
-| `scrypt` | 24.7 | 8.01 | 27.3 | 70.6 | 184 | 250 |
+| | VB6 | `--native` | `--native llvm` | without checks | without checks, x64 | twinBASIC x86 | twinBASIC x64 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `x25519-keygen` | 46.5 | 84.4 | 271 | 1,053 | 2,545 | 868 | 1,730 |
+| `x25519-derive` | 46.1 | 83.1 | 270 | 1,058 | 2,538 | 867 | 1,722 |
+| `ed25519-sign` | 8.12 | 17.7 | 76.0 | 301 | 721 | 249 | 501 |
+| `ed25519-verify` | 8.17 | 17.6 | 75.3 | 303 | 729 | 249 | 503 |
+| `pbkdf2-sha256` | 134 | 44.2 | 111 | 394 | 429 | 530 | 712 |
+| `hkdf-sha256` | 65,164 | 21,856 | 80,114 | 182,623 | 206,193 | 247,481 | 338,935 |
+| `argon2id` | 4.91 | 4.21 | 8.38 | 8.38 | 153 | 963 | 1,685 |
+| `scrypt` | 24.7 | 14.6 | 34.9 | 107 | 114 | 184 | 250 |
 
-VB6 and all three builds of VeryBasic pass the test vectors of the repository. Its README says that they do not run yet with the LLVM backend of twinBASIC.
+VB6 and all four builds of VeryBasic pass the test vectors of the repository. Its README says that they do not run yet with the LLVM backend of twinBASIC.

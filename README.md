@@ -129,23 +129,23 @@ A complete build into a single EXE, on an Intel Core i9-12900K with 32 GB. The m
 
 ## Speed
 
-Hashes and ciphers in plain VB6 from [wqweto/SHA256](https://github.com/wqweto/SHA256), compiled by all three from the same files, in MB/s on an Intel Core i9-12900K. More is better. All builds are optimized, without checks of `Long` overflow and array bounds, VeryBasic with `veb build --optimize --unchecked --cc-options -O2`.
+Hashes and ciphers in plain VB6 from [wqweto/SHA256](https://github.com/wqweto/SHA256), compiled by all three from the same files, in MB/s on an Intel Core i9-12900K. More is better. All builds are optimized, without checks of `Long` overflow and array bounds, VeryBasic with `veb build --native llvm --unchecked --cc-options -O2`.
 
-| | VB6 | VeryBasic | twinBASIC x86 | twinBASIC x64 |
-|---|---:|---:|---:|---:|
-| `sha256` | 38.9 | 75.8 | 303 | 339 |
-| `md5` | 232 | 232 | 579 | 716 |
-| `sha1` | 109 | 173 | 420 | 408 |
-| `sha512` | 22.6 | 35.5 | 252 | 524 |
-| `sha3-256` | 59.5 | 39.0 | 128 | 170 |
-| `blake3` | 86.6 | 113 | 247 | 522 |
-| `ascon-hash` | 36.1 | 58.9 | 119 | 158 |
-| `aes-128-cbc` | 327 | 422 | 402 | 438 |
-| `aes-128-gcm` | 227 | 186 | 272 | 165 |
-| `chacha20` | 37.9 | 307 | 230 | 349 |
-| `chacha20-poly1305` | 24.0 | 77.5 | 46.7 | 55.1 |
+| | VB6 | VeryBasic x86 | VeryBasic x64 | twinBASIC x86 | twinBASIC x64 |
+|---|---:|---:|---:|---:|---:|
+| `sha256` | 38.9 | 182 | 159 | 303 | 339 |
+| `md5` | 232 | 347 | 358 | 579 | 716 |
+| `sha1` | 109 | 343 | 334 | 420 | 408 |
+| `sha512` | 22.6 | 36.2 | 39.1 | 252 | 524 |
+| `sha3-256` | 59.5 | 110 | 128 | 128 | 170 |
+| `blake3` | 86.6 | 214 | 300 | 247 | 522 |
+| `ascon-hash` | 36.1 | 60.7 | 62.2 | 119 | 158 |
+| `aes-128-cbc` | 327 | 421 | 475 | 402 | 438 |
+| `aes-128-gcm` | 227 | 292 | 200 | 272 | 165 |
+| `chacha20` | 37.9 | 324 | 388 | 230 | 349 |
+| `chacha20-poly1305` | 24.0 | 78.1 | 61.3 | 46.7 | 55.1 |
 
-For twinBASIC the modules use its operators for shifts and rotations and its numbers of 64 bits. VeryBasic has neither and compiles the code for VB6, so the hashes are slower. The modules need `LongLong` for x64, so VeryBasic is measured only for x86. Where there are two modules for an algorithm, the faster one counts for each compiler. With the checks, as `--optimize` alone makes them, `sha256` has 18.7 MB/s. All algorithms and builds are in [doc/BENCHMARKS.md](doc/BENCHMARKS.md#crypto-modules).
+For twinBASIC the modules use its operators for shifts and rotations. VeryBasic compiles the code for VB6, finds the functions that shift and rotate with `And`, `*` and `\`, and puts the instruction of the processor in their place. Where there are two modules for an algorithm, the faster one counts for each compiler. `aes-128-gcm` has machine code of its own for x86 and none for x64. With the checks, as `--native llvm` alone makes them, `sha256` has 24.6 MB/s. All algorithms and builds are in [doc/BENCHMARKS.md](doc/BENCHMARKS.md#crypto-modules).
 
 ## Compared to VB6
 
