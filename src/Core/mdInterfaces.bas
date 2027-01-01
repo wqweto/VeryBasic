@@ -40,6 +40,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Public Const LNG_MAX_METHODS            As Long = 1024
+Public Const LNG_MAX_SLOTS              As Long = 4096
 Private Const LNG_VIEW_SIZE             As Long = 32
 Private Const STR_IID_IERRORINFO        As String = "{1CF2B120-547D-101B-8E65-08002B2BD119}"
 Private Const STR_IID_ISUPPORTERRORINFO As String = "{DF0B3D60-548F-101B-8E65-08002B2BD119}"
@@ -109,6 +110,9 @@ End Sub
 Public Function IsView(ByVal lpObject As LongPtr) As Boolean
     If lpObject <> 0 Then
         IsView = (g_uMem.Pointers(lpObject \ 4) = m_lpDispatch Or g_uMem.Pointers(lpObject \ 4) = m_lpDirect)
+        If Not IsView Then
+            IsView = IsViewTable(g_uMem.Pointers(lpObject \ 4))
+        End If
     End If
 End Function
 
@@ -179,6 +183,38 @@ Public Function FindView(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEn
     g_uMem.Pointers(FindView \ 4 + ucsVwpNext) = g_uMem.Pointers(lFirst)
     g_uMem.Longs(FindView \ 4 + ucsVwpType) = eType
     g_uMem.Pointers(lFirst) = FindView
+End Function
+
+'--- what the address of an object is for a variable of a class that it implements, without a new reference. In VB6 such a
+'--- variable has a table with the methods of that class
+Public Function GetClassView(ByVal lpObject As LongPtr, ByVal eClass As UcsDataTypeEnum) As LongPtr
+    Dim lFirst          As LongPtr
+
+    GetClassView = lpObject
+    If Not IsOwnObject(lpObject) Or GetViewTable(eClass) = 0 Then
+        Exit Function
+    ElseIf GetObjectType(lpObject) = eClass Or FindClassInterface(GetObjectType(lpObject), eClass) = ucsTypNone Then
+        Exit Function
+    End If
+    lFirst = GetViewsPlace(lpObject)
+    GetClassView = g_uMem.Pointers(lFirst)
+    Do While GetClassView <> 0
+        If g_uMem.Longs(GetClassView \ 4 + ucsVwpType) = eClass Then
+            Exit Function
+        End If
+        GetClassView = g_uMem.Pointers(GetClassView \ 4 + ucsVwpNext)
+    Loop
+    GetClassView = AllocMemory(LNG_VIEW_SIZE)
+    g_uMem.Pointers(GetClassView \ 4) = GetViewTable(eClass)
+    g_uMem.Pointers(GetClassView \ 4 + ucsVwpObject) = lpObject
+    g_uMem.Pointers(GetClassView \ 4 + ucsVwpNext) = g_uMem.Pointers(lFirst)
+    g_uMem.Longs(GetClassView \ 4 + ucsVwpType) = eClass
+    g_uMem.Pointers(lFirst) = GetClassView
+End Function
+
+'--- those that the tables of all views start with
+Public Function GetViewMethod(ByVal lIndex As Long) As LongPtr
+    GetViewMethod = m_aDispatch(lIndex)
 End Function
 
 '--- the same for outside code, lpIid is the address of a GUID

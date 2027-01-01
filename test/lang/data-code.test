@@ -1,0 +1,5 @@
+args: run data-code.veb
+x64: no
+--- output
+42
+57

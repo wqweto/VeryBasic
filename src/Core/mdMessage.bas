@@ -217,6 +217,7 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             AddLong uMessage, .Methods(lIdx).Procedure
             AddLong uMessage, .Methods(lIdx).Target
             AddLong uMessage, .Methods(lIdx).MemberId
+            AddLong uMessage, .Methods(lIdx).Foreign
             AddLong uMessage, ucsMfgPublic * Abs(.Methods(lIdx).IsPublic) + ucsMfgDefault * Abs(.Methods(lIdx).IsDefault) + ucsMfgEnumerator * Abs(.Methods(lIdx).IsEnumerator) + ucsMfgStatus * Abs(.Methods(lIdx).HasStatus)
             If .FirstMethod <> 0 Then
                 AddLong uMessage, .Methods(lIdx).ArgSize
@@ -235,6 +236,11 @@ Public Sub AddTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         AddText uMessage, .InterfaceId
         AddText uMessage, .ProgId
         AddLong uMessage, Abs(.IsDirect)
+        AddLong uMessage, .SlotBase
+        AddLong uMessage, .SlotCount
+        For lIdx = 0 To .SlotCount - 1
+            AddLong uMessage, .Slots(lIdx)
+        Next
     End With
 End Sub
 
@@ -396,6 +402,7 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
             .Methods(lIdx).Procedure = ReadLong(uMessage)
             .Methods(lIdx).Target = ReadLong(uMessage)
             .Methods(lIdx).MemberId = ReadLong(uMessage)
+            .Methods(lIdx).Foreign = ReadLong(uMessage)
             lFlags = ReadLong(uMessage)
             .Methods(lIdx).IsPublic = ((lFlags And ucsMfgPublic) <> 0)
             .Methods(lIdx).IsDefault = ((lFlags And ucsMfgDefault) <> 0)
@@ -419,6 +426,12 @@ Public Sub ReadTypeInfo(uMessage As UcsMessage, uType As UcsTypeInfo)
         .InterfaceId = ReadText(uMessage)
         .ProgId = ReadText(uMessage)
         .IsDirect = (ReadLong(uMessage) <> 0)
+        .SlotBase = ReadLong(uMessage)
+        .SlotCount = ReadLong(uMessage)
+        ReDim .Slots(0 To .SlotCount) As Long
+        For lIdx = 0 To .SlotCount - 1
+            .Slots(lIdx) = ReadLong(uMessage)
+        Next
     End With
 End Sub
 

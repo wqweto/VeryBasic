@@ -43,6 +43,15 @@ Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Crea
 '--- names
 Private Const STR_OBJECT_EVENT          As String = "BaseObject"
 Private Const STR_OWN_EVENT             As String = "BaseOwn"
+Private Const STR_ARGUMENTS             As String = " Arguments"
+Private Const STR_OBJECT_ADDRESS        As String = "ObjPtr"
+Private Const STR_VARIABLE_ADDRESS      As String = "VarPtr"
+Private Const STR_TEXT_ADDRESS          As String = "StrPtr"
+Private Const LNG_MAX_BASES             As Long = 5
+Private Const LNG_FORM_SLOTS            As Long = 439
+Private Const LNG_CONTROL_SLOTS         As Long = 482
+Private Const LNG_PAGE_SLOTS            As Long = 445
+Private Const LNG_INTERFACE_SLOTS       As Long = 3
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 Private Const STR_STATEMENT             As String = "Veb__Statement"
@@ -54,6 +63,8 @@ Private Const STR_PROGRESS              As String = "Compiling"
 '--- options
 Private m_bBuilding                 As Boolean
 Private m_bIsLibrary                As Boolean
+Private m_bNeedsTables              As Boolean
+Private m_bUsesAddresses            As Boolean
 Private m_bTesting                  As Boolean
 Private m_bX64                      As Boolean
 Private m_bIsNative                 As Boolean
@@ -165,6 +176,8 @@ Public Function CompileText(sFile As String, sText As String, Optional ByVal Deb
     InitSymbols
     InitTypeLibs
     Set m_cSettings = New Collection
+    m_bNeedsTables = False
+    m_bUsesAddresses = False
     Set m_cProjects = New Collection
     m_dblLoaded = 0
     m_dblLoadShare = 1
@@ -1214,6 +1227,11 @@ Friend Property Get frIsLibrary() As Boolean
     frIsLibrary = m_bIsLibrary
 End Property
 
+'--- only the code of the program, not that of the standard library
+Friend Property Get frUsesAddresses() As Boolean
+    frUsesAddresses = m_bUsesAddresses
+End Property
+
 '--- after CompileFile with Testing the numbers of the procedures that are tests, in the order of the source
 Friend Function frGetTests() As Collection
     Set frGetTests = m_cTests
@@ -1347,6 +1365,13 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
     g_aUnits(lUnit).PathId = InternName(GetFullPath(sFile))
     g_aUnits(lUnit).IsProject = IsProject
     g_aUnits(lUnit).Project = Project
+    If Not m_bNeedsTables And Not g_aUnits(lUnit).IsLibrary Then
+        m_bNeedsTables = (InStr(1, sText, STR_OBJECT_ADDRESS, vbTextCompare) <> 0)
+    End If
+    If Not g_aUnits(lUnit).IsLibrary Then
+        g_aUnits(lUnit).HasAddresses = (InStr(1, sText, STR_VARIABLE_ADDRESS, vbTextCompare) <> 0)
+        m_bUsesAddresses = m_bUsesAddresses Or g_aUnits(lUnit).HasAddresses Or m_bNeedsTables Or InStr(1, sText, STR_TEXT_ADDRESS, vbTextCompare) <> 0
+    End If
     '--- it and each file that it imports have an equal part of its share
     dblStart = m_dblLoaded
     dblShare = m_dblLoadShare
@@ -1579,6 +1604,7 @@ Private Sub pvCompileProgram()
     Erase m_aEvents
     pvCheckBases
     pvCompleteClasses
+    pvAddTables
     If HasObjectFiles() And Not m_bObjectFailed Then
         If m_bBuilding Then
             m_sObjectDll = STR_LINKED_LIBRARY
@@ -2945,6 +2971,119 @@ Private Sub pvCompleteClasses()
     Next
 End Sub
 
+'--- programs with machine code of their own find the methods of an object by their places, which are those of VB6. Only they
+'--- ask for the address of an object
+Private Sub pvAddTables()
+    Dim lUnit           As Long
+    Dim lNode           As Long
+    Dim eType           As UcsDataTypeEnum
+
+    If Not m_bNeedsTables Or g_bX64 Then
+        Exit Sub
+    End If
+    For lUnit = 1 To g_lUnits
+        If Not g_aUnits(lUnit).IsLibrary Then
+            lNode = g_uTree.Nodes(g_aUnits(lUnit).Root).FirstChild
+            Do While lNode <> 0
+                If g_uTree.Nodes(lNode).Kind = ucsNodClass And (g_uTree.Nodes(lNode).Flags And ucsFlgPartial) = 0 And g_uTree.Nodes(lNode).Symbol <> 0 Then
+                    eType = g_aSymbols(g_uTree.Nodes(lNode).Symbol).DataType
+                    If GetKind(eType) = ucsKndClass And Not (m_bIsLibrary And g_uOutput.Types(eType).IsExposed) Then
+                        pvAddTable lNode, eType
+                    End If
+                End If
+                lNode = g_uTree.Nodes(lNode).NextNode
+            Loop
+        End If
+    Next
+End Sub
+
+'--- public variables, three places for each Implements, public variables with events, public methods, all others. The part of
+'--- the class that veb import writes is not in the code of VB6
+Private Sub pvAddTable(ByVal lClass As Long, ByVal eType As UcsDataTypeEnum)
+    Dim eBase           As UcsDataTypeEnum
+    Dim lLevel          As Long
+    Dim lPass           As Long
+    Dim lNode           As Long
+    Dim lSymbol         As Long
+    Dim lIdx            As Long
+    Dim bEvents         As Boolean
+
+    eBase = eType
+    For lLevel = 1 To LNG_MAX_BASES
+        lSymbol = FindBaseField(eBase)
+        If lSymbol = 0 Then
+            Exit For
+        End If
+        eBase = g_aSymbols(lSymbol).DataType
+        Select Case GetShortName(g_uOutput.Types(eBase).Name)
+        Case "Form", "MDIForm"
+            g_uOutput.Types(eType).SlotBase = LNG_FORM_SLOTS
+        Case "UserControl"
+            g_uOutput.Types(eType).SlotBase = LNG_CONTROL_SLOTS
+        Case "PropertyPage"
+            g_uOutput.Types(eType).SlotBase = LNG_PAGE_SLOTS
+        End Select
+    Next
+    ReDim g_uOutput.Types(eType).Slots(0 To 15) As Long
+    For lPass = 1 To 5
+        lNode = g_uTree.Nodes(lClass).FirstChild
+        Do While lNode <> 0
+            lSymbol = g_uTree.Nodes(lNode).Symbol
+            Select Case g_uTree.Nodes(lNode).Kind
+            Case ucsNodVariable
+                bEvents = ((g_uTree.Nodes(lNode).Flags And ucsFlgWithEvents) <> 0)
+                If lSymbol <> 0 And (lPass = 1 And Not bEvents Or lPass = 3 And bEvents) Then
+                    If g_aSymbols(lSymbol).IsPublic Then
+                        pvAddFieldSlots eType, lSymbol
+                    End If
+                End If
+            Case ucsNodImplements
+                If lPass = 2 Then
+                    For lIdx = 1 To LNG_INTERFACE_SLOTS
+                        pvAddSlot eType, 0
+                    Next
+                End If
+            Case ucsNodProcedure
+                If lPass >= 4 Then
+                    For lIdx = 1 To g_uOutput.Types(eType).MethodCount
+                        If g_uOutput.Types(eType).Methods(lIdx).Procedure = g_uTree.Nodes(lNode).Index And g_uOutput.Types(eType).Methods(lIdx).IsPublic = (lPass = 4) Then
+                            pvAddSlot eType, lIdx
+                        End If
+                    Next
+                End If
+            End Select
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Next
+    If g_uOutput.Types(eType).SlotCount > LNG_MAX_SLOTS Then
+        g_uOutput.Types(eType).SlotCount = 0
+    End If
+End Sub
+
+'--- Get and Let, and Set too when the variable can have an object
+Private Sub pvAddFieldSlots(ByVal eType As UcsDataTypeEnum, ByVal lSymbol As Long)
+    Select Case GetSlot(g_aSymbols(lSymbol).DataType)
+    Case ucsTypArr, ucsTypRec
+        '--- VB6 has none of these
+    Case Else
+        pvAddSlot eType, GetFieldSlot(g_aSymbols(lSymbol).Index, ucsMbrGet)
+        pvAddSlot eType, GetFieldSlot(g_aSymbols(lSymbol).Index, ucsMbrLet)
+        If GetSlot(g_aSymbols(lSymbol).DataType) = ucsTypObj Or GetSlot(g_aSymbols(lSymbol).DataType) = ucsTypVar Then
+            pvAddSlot eType, GetFieldSlot(g_aSymbols(lSymbol).Index, ucsMbrSet)
+        End If
+    End Select
+End Sub
+
+Private Sub pvAddSlot(ByVal eType As UcsDataTypeEnum, ByVal lSlot As Long)
+    With g_uOutput.Types(eType)
+        If .SlotCount > UBound(.Slots) Then
+            ReDim Preserve .Slots(0 To 2 * .SlotCount) As Long
+        End If
+        .Slots(.SlotCount) = lSlot
+        .SlotCount = .SlotCount + 1
+    End With
+End Sub
+
 '--- constants come before procedures, because these need their values
 Private Sub pvEvaluateConstants(ByVal lParent As Long)
     Dim lNode           As Long
@@ -3256,6 +3395,11 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
             StartStatement g_uTree.Nodes(lNode).Token
         End If
     End If
+    If g_aUnits(g_lUnit).HasAddresses And Not g_bX64 And Not g_bFailed Then
+        If pvHasParameterAddress(lNode, g_uTree.Nodes(lNode).FirstChild) Then
+            pvPlaceParameters lNode
+        End If
+    End If
     If g_uTree.Nodes(lNode).NameId = 0 Then
         For lIdx = 2 To g_lUnits
             pvCompileInitialValues lIdx
@@ -3314,6 +3458,85 @@ Private Sub pvCallProjectMains()
             End If
         End If
     Next
+End Sub
+
+'--- True if the code takes the address of a ByVal parameter with others after it. On x86 such code expects them there, as they are
+'--- on the stack
+Private Function pvHasParameterAddress(ByVal lProcedure As Long, ByVal lNode As Long) As Boolean
+    Dim lCallee         As Long
+    Dim lArg            As Long
+    Dim lParam          As Long
+
+    Do While lNode <> 0
+        If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
+            lCallee = g_uTree.Nodes(lNode).FirstChild
+            lArg = g_uTree.Nodes(lCallee).NextNode
+            If lArg <> 0 And g_uTree.Nodes(lCallee).Kind = ucsNodName Then
+                If g_uTree.Nodes(lArg).Kind = ucsNodName And LCase$(GetNodeName(lCallee)) = LCase$(STR_VARIABLE_ADDRESS) Then
+                    lParam = g_uTree.Nodes(lProcedure).FirstChild
+                    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+                        If g_uTree.Nodes(lParam).NameId = g_uTree.Nodes(lArg).NameId Then
+                            pvHasParameterAddress = ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind = ucsNodParameter)
+                        End If
+                        lParam = g_uTree.Nodes(lParam).NextNode
+                    Loop
+                End If
+            End If
+        End If
+        If Not pvHasParameterAddress Then
+            pvHasParameterAddress = pvHasParameterAddress(lProcedure, g_uTree.Nodes(lNode).FirstChild)
+        End If
+        If pvHasParameterAddress Then
+            Exit Do
+        End If
+        lNode = g_uTree.Nodes(lNode).NextNode
+    Loop
+End Function
+
+'--- moves the ByVal parameters to a UDT, where each has at least 4 bytes. The names with a space are for the debugger, see
+'--- cDebugSession.pvFindVersionSlot
+Private Sub pvPlaceParameters(ByVal lNode As Long)
+    Dim eType           As UcsDataTypeEnum
+    Dim lParam          As Long
+    Dim lSlot           As Long
+    Dim lBlock          As Long
+    Dim lSymbol         As Long
+    Dim aFields()       As Long
+    Dim eSlot           As UcsDataTypeEnum
+
+    eType = AddType(ucsKndRecord, pvGetProcedureName(lNode) & STR_ARGUMENTS)
+    ReDim aFields(0 To g_uProc.ParamCount) As Long
+    lSlot = Abs(g_eClass <> ucsTypNone)
+    lParam = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        eSlot = IIf(g_uProc.Locals(lSlot).IsByRef, ucsTypLong, g_uProc.Locals(lSlot).DataType)
+        aFields(lSlot) = AddField(eType, 0, "p" & lSlot, eSlot, True, False)
+        Select Case GetSlot(eSlot)
+        Case ucsTypByte
+            AddField eType, 0, "b" & lSlot, ucsTypByte, True, False
+            AddField eType, 0, "f" & lSlot, ucsTypInt, True, False
+        Case ucsTypBool, ucsTypInt
+            AddField eType, 0, "f" & lSlot, ucsTypInt, True, False
+        End Select
+        lSlot = lSlot + 1
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+    FinishRecord eType
+    lBlock = AddLocal(STR_ARGUMENTS, eType)
+    lSlot = Abs(g_eClass <> ucsTypNone)
+    lParam = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+        lSymbol = FindLocal(g_uTree.Nodes(lParam).NameId)
+        If g_uProc.Locals(lSlot).IsByRef Then
+            EmitArgumentCopy lSlot, lBlock, eType, aFields(lSlot), -1
+        Else
+            g_aSymbols(lSymbol).Index = AddLocal(" " & GetNodeName(lParam), g_uProc.Locals(lSlot).DataType, IsByRef:=True)
+            g_aSymbols(lSymbol).IsByRef = True
+            EmitArgumentCopy lSlot, lBlock, eType, aFields(lSlot), g_aSymbols(lSymbol).Index
+        End If
+        lSlot = lSlot + 1
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
 End Sub
 
 '--- returns the node after the last one

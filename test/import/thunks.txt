@@ -1,8 +1,0 @@
-thunks\main.veb created, source files: 3
-message 1 2
-result 5
-timer True
-fired
-timer False
-result 0
-exit 0

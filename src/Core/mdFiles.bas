@@ -172,7 +172,9 @@ Public Function CombinePath(sBaseFile As String, sPath As String) As String
     If Left$(sPath, 1) = "\" Or Mid$(sPath, 2, 1) = ":" Or IsLibraryFile(sPath) Then
         CombinePath = sPath
     Else
-        sFolder = Left$(sBaseFile, InStrRev(sBaseFile, "\"))
+        '--- Windows takes both, this is how the file of a command can be written
+        sFolder = Replace(sBaseFile, "/", "\")
+        sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
         CombinePath = sPath
         Do While Left$(CombinePath, 3) = "..\" And Len(sFolder) > 1
             sLast = Mid$(sFolder, InStrRev(sFolder, "\", Len(sFolder) - 1) + 1)

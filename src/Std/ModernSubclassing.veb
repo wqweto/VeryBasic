@@ -4,8 +4,8 @@ Attribute VB_Name = "ModernSubclassing"
 ' VeryBasic standard library
 '
 ' What the Modern Subclassing Thunk (MST) of many VB6 projects does, without
-' machine code made at run time. veb import puts these functions behind the
-' ones that such a project has
+' machine code made at run time. Imported projects run their own, this is for
+' new programs, which can be for x64 too
 '
 '=========================================================================
 Option Explicit

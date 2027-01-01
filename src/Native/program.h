@@ -101,6 +101,8 @@ typedef struct {
     vb_i4 is_direct;
     vb_ptr prog_id;
     vb_i4 project;
+    void **table;
+    vb_i4 table_base;
 } vb_class;
 #define C_CLASS 2
 #define C_EXTERNAL 5
@@ -814,7 +816,14 @@ static vb_i4 x_cast(vb_ptr a, vb_i4 t)
             return own_replace(a, other != 0 ? other : own_query_part(o, c));
         }
         if (own_is_instance(o, t)) return 0;
-        if ((other = own_query_whole(o)) == 0) return VB_ERR_TYPE;
+        if ((other = own_query_whole(o)) == 0) {
+#ifdef VB_TABLES
+            /* machine code of the program can make an object that has the table of any class */
+            static const vb_i4 id_any_class[4] = {0x5A1E8B0C, 0x4F2A7D43, 0x3E0C669B, 0x04A2D791};
+            if (c->table != 0) return own_replace(a, own_query(o, id_any_class));
+#endif
+            return VB_ERR_TYPE;
+        }
         own_replace(a, other);
         return x_cast(a, t);
     }
@@ -901,8 +910,10 @@ static void *own_find_default(const vb_u1 sizes[][2], vb_i4 place)
     return (void *)default_8;
 }
 
-static vb_ptr own_find_table(const vb_class *c)
+static vb_ptr own_find_table(const vb_class *start)
 {
+    const vb_class *c = start;
+    vb_ptr found = 0;
     vb_i4 i;
     if (vb_control_table[0] == 0) {
         for (i = 6 + DEFAULT_METHODS; i >= 0; i--) {
@@ -910,10 +921,19 @@ static vb_ptr own_find_table(const vb_class *c)
             vb_control_table[i] = i < 7 ? vb_object_table[i] : own_find_default(default_control, i);
         }
     }
-    for (;; c = CLASS(c->fields[c->base_field - 1].type)) {
-        if (c->class_id != 0 && own_same_id((vb_ptr)c->class_id, id_form)) return (vb_ptr)vb_form_table;
-        if (c->base_field == 0 || KIND(c->fields[c->base_field - 1].type) != K_OBJECT) return (vb_ptr)vb_control_table;
+    for (; found == 0; c = CLASS(c->fields[c->base_field - 1].type)) {
+        if (c->class_id != 0 && own_same_id((vb_ptr)c->class_id, id_form)) found = (vb_ptr)vb_form_table;
+        else if (c->base_field == 0 || KIND(c->fields[c->base_field - 1].type) != K_OBJECT) found = (vb_ptr)vb_control_table;
+        if (found != 0) break;
     }
+#ifdef VB_TABLES
+    if (start->table != 0) {
+        /* the table of a form or a user control has free places for them */
+        for (i = 7; i < 7 + DEFAULT_METHODS && i < 7 + start->table_base; i++) start->table[i] = ((void **)found)[i];
+        return (vb_ptr)start->table;
+    }
+#endif
+    return found;
 }
 #endif
 
@@ -939,6 +959,8 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
     if (o == 0) return VB_ERR_MEMORY;
 #ifdef VB_HOST
     P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : own_find_table(c);
+#elif defined(VB_TABLES)
+    P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : c->table != 0 ? (vb_ptr)c->table : (vb_ptr)vb_object_table;
 #else
     P(o) = c->shared != 0 ? (vb_ptr)c->shared->methods : (vb_ptr)vb_object_table;
 #endif
@@ -2861,6 +2883,57 @@ static vb_ptr own_view(vb_ptr o, vb_ptr id)
     return 0;
 }
 
+#ifdef VB_TABLES
+/* what the address of an object is for a variable of a class that it implements, without a new reference */
+static vb_ptr own_class_view(vb_ptr o, vb_i4 t)
+{
+    vb_view *v;
+    const vb_table *x;
+    if (!own_is_own(o) || O_TYPE(o) == t) return o;
+    for (v = (vb_view *)O_VIEWS(o); v != 0; v = v->next) {
+        if (v->type == t) return (vb_ptr)v;
+    }
+    for (x = vb_tables; x->class_type != 0; x++) {
+        if (x->class_type != O_TYPE(o) || x->type != t) continue;
+        v = (vb_view *)NEW(sizeof(vb_view));
+        v->methods = (vb_ptr)x->methods;
+        v->object = o;
+        v->type = t;
+        v->next = (vb_view *)O_VIEWS(o);
+        O_VIEWS(o) = (vb_ptr)v;
+        return (vb_ptr)v;
+    }
+    return o;
+}
+
+static vb_i4 x_classviewvar(vb_ptr a)
+{
+    vb_ptr o = P(a), v = own_class_view(o, I4(a + VB_SLOT));
+    own_add_reference(v);
+    own_release_reference(o);
+    P(a) = v;
+    return 0;
+}
+
+/* the methods of a class at the places of VB6, which machine code of a program looks for. It recognizes them by the first byte, 81
+   for a variable and E9, which is the second one here, for a method: sub ecx, 0 or jmp to the next instruction / mov eax, function /
+   jmp eax. The linker puts the section into the code */
+#pragma pack(push, 1)
+typedef struct {
+    vb_u1 start[7];
+    void *function;
+    vb_u1 end[2];
+} vb_jump;
+#pragma pack(pop)
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma section(".vbjump", read, execute)
+#define VB_JUMP __declspec(allocate(".vbjump"))
+#else
+#define VB_JUMP __attribute__((section(".vbjump")))
+#endif
+#define JUMP(x) { {0x81, 0xE9, 0, 0, 0, 0, 0xB8}, (void *)(x), {0xFF, 0xE0} }
+#endif
+
 /* calls of the program on other threads are refused and counted */
 #define VB_ERR_THREAD 51
 VB_SHARE volatile vb_i4 vb_refused;
@@ -3008,6 +3081,9 @@ static vb_i4 own_fits(vb_ptr o, vb_i4 t)
     return o == 0 || own_is_kind(o, t);
 }
 
+#endif
+
+#if defined(VB_LIBRARY) || defined(VB_TABLES)
 /* the type library says IDispatch for objects of other libraries. Only an enumerator does not have it */
 static void own_give_object(vb_ptr variable)
 {
@@ -3017,6 +3093,7 @@ static void own_give_object(vb_ptr variable)
     own_release_reference(o);
 }
 
+#ifdef VB_LIBRARY
 /* the variable of the caller gets the object back in the same way */
 static void own_return_object(vb_ptr variable, vb_ptr holder)
 {
@@ -3030,6 +3107,10 @@ static void own_return_object(vb_ptr variable, vb_ptr holder)
     }
     P(holder) = 0;
 }
+#else
+#define own_is_wrong_thread(o) 0
+#define VB_WRONG_THREAD 0
+#endif
 
 static vb_i4 own_get_field(vb_ptr o, vb_i4 f, vb_ptr r)
 {
@@ -3075,6 +3156,9 @@ static vb_i4 own_put_field(vb_ptr o, vb_i4 f, vb_i4 kind, vb_i4 type, vb_ptr val
     return e == 0 ? 0 : own_leave_error(e);
 }
 
+#endif
+
+#ifdef VB_LIBRARY
 static vb_i4 VB_CALL shared_info_count(vb_ptr self, vb_i4 *r)
 {
     *r = 1;

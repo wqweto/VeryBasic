@@ -187,6 +187,7 @@ Private Type UcsLoadedType
     Statements()        As Long
     Skips()             As Long
     StatementCount      As Long
+    Foreign             As Long
     IsBroken            As Boolean
     NewIndex            As Long
     StatementMap()      As Long
@@ -265,6 +266,7 @@ Public Sub LoadProgram(uProgram As UcsProgram)
     InitVm
     g_aTypes = uProgram.Types
     AddDefaultMethods
+    PrepareTables
     g_lTypesSerial = g_lTypesSerial + 1
     For lIdx = 0 To uProgram.GlobalCount - 1
         AddGlobal uProgram.Globals(lIdx).DataType
@@ -272,10 +274,27 @@ Public Sub LoadProgram(uProgram As UcsProgram)
     For lIdx = 1 To uProgram.ProcedureCount
         LoadProcedure lIdx, uProgram.Procedures(lIdx)
     Next
+    LinkForeign
     pvKeepSources uProgram
 #If STUB = 0 Then
     SetResourceFile uProgram.ResourceFile
 #End If
+End Sub
+
+'--- the procedures that call a method when the object is not one of the program
+Public Sub LinkForeign()
+    Dim eType           As UcsDataTypeEnum
+    Dim lIdx            As Long
+
+    For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
+        If g_aTypes(eType).SlotCount > 0 Then
+            For lIdx = 1 To g_aTypes(eType).MethodCount
+                If g_aTypes(eType).Methods(lIdx).Procedure > 0 Then
+                    m_aLoaded(g_aTypes(eType).Methods(lIdx).Procedure).Foreign = g_aTypes(eType).Methods(lIdx).Foreign
+                End If
+            Next
+        End If
+    Next
 End Sub
 
 Public Function RunStart(ByVal lProcedure As Long, uFault As UcsFault, lExitCode As Long) As Boolean
@@ -2962,6 +2981,20 @@ Private Function pvExecuteSpecial(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand
     pvExecuteSpecial = eError
 End Function
 
+Private Function pvIsForeignCall(ByVal lProcedure As Long, ByVal lTop As LongPtr) As Boolean
+    If m_aLoaded(lProcedure).Foreign <> 0 Then
+        pvIsForeignCall = pvIsForeign(lTop - (m_aLoaded(lProcedure).ParamCount - 1) * LNG_SLOT)
+    End If
+End Function
+
+'--- the object in the slot is not one of the program. A view becomes its object
+Private Function pvIsForeign(ByVal lSlot As LongPtr) As Boolean
+    If Not IsOwnObject(g_uMem.Pointers(lSlot)) Then
+        g_uMem.Pointers(lSlot) = GetViewObject(g_uMem.Pointers(lSlot))
+        pvIsForeign = Not IsOwnObject(g_uMem.Pointers(lSlot))
+    End If
+End Function
+
 '--- instructions that can continue in another procedure
 Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As Long, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
     Dim lpObject        As LongPtr
@@ -2972,13 +3005,21 @@ Private Function pvExecuteCall(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand As
         If g_uMem.Pointers(lTop - (m_aLoaded(lOperand).ParamCount - 1) * LNG_SLOT) = 0 Then
             pvExecuteCall = ucsErrObjectNotSet
         Else
+            If m_aLoaded(lOperand).Foreign <> 0 Then
+                If pvIsForeign(lTop - (m_aLoaded(lOperand).ParamCount - 1) * LNG_SLOT) Then
+                    lOperand = m_aLoaded(lOperand).Foreign
+                End If
+            End If
             pvExecuteCall = pvEnterProcedure(lOperand, lPos + 2, lPos, lBase, lTop)
         End If
     Case ucsOpcCallVirtual
         lpObject = g_uMem.Pointers(lTop - (m_aLoaded(lOperand).ParamCount - 1) * LNG_SLOT)
         If lpObject = 0 Then
             pvExecuteCall = ucsErrObjectNotSet
+        ElseIf pvIsForeignCall(lOperand, lTop) Then
+            pvExecuteCall = pvEnterProcedure(m_aLoaded(lOperand).Foreign, lPos + 2, lPos, lBase, lTop)
         Else
+            lpObject = g_uMem.Pointers(lTop - (m_aLoaded(lOperand).ParamCount - 1) * LNG_SLOT)
             lOperand = FindVirtual(GetObjectType(lpObject), lOperand)
             If lOperand = 0 Then
                 pvExecuteCall = ucsErrNoMember
@@ -3289,7 +3330,10 @@ Private Sub pvHandleMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVal l
     If Not IsOwnObject(lpObject) Then
         ReadView lpObject, eInterface
     End If
-    If eInterface = ucsTypNone Then
+    If lSlot >= LNG_DEFAULT_METHODS And (eInterface = ucsTypNone Or GetTypeKind(g_aTypes, eInterface) = ucsKndClass) Then
+        pvHandleSlot lpObject, IIf(eInterface = ucsTypNone, GetObjectType(lpObject), eInterface), lSlot, lpArgs, lpResult
+        Exit Sub
+    ElseIf eInterface = ucsTypNone Then
         g_uMem.Longs(lpResult \ 4) = E_NOTIMPL
         SetMethodSize lSlot, GetDefaultMethodSize(lpObject, lSlot), False
         Exit Sub
@@ -3310,6 +3354,78 @@ Private Sub pvHandleMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVal l
         End If
     End If
     SetMethodSize lSlot, lArgSize, bReal
+End Sub
+
+'--- a method in the table of a class, which machine code calls as VB6 does it. For a view eClass is the one that the class of
+'--- the object implements
+Private Sub pvHandleSlot(ByVal lpObject As LongPtr, ByVal eClass As UcsDataTypeEnum, ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVal lpResult As LongPtr)
+    Dim lItem           As Long
+    Dim lField          As Long
+    Dim eKind           As UcsMemberEnum
+    Dim lProcedure      As Long
+    Dim lArgSize        As Long
+    Dim lIdx            As Long
+    Dim eError          As UcsErrorEnum
+
+    lItem = g_aTypes(eClass).Slots(lSlot - LNG_DEFAULT_METHODS)
+    If lItem = 0 Then
+        '--- an edit has removed the method, the size of its arguments is that of the last call
+        g_uMem.Longs(lpResult \ 4) = LeaveErrorInfo(ucsErrNoMember)
+        Exit Sub
+    End If
+    lArgSize = LenB(lpArgs)
+    If lItem > 0 Then
+        lProcedure = g_aTypes(eClass).Methods(lItem).Procedure
+        If GetObjectType(lpObject) <> eClass Then
+            lProcedure = FindVirtual(GetObjectType(lpObject), lProcedure)
+        End If
+    Else
+        ReadFieldSlot lItem, lField, eKind
+        If GetObjectType(lpObject) <> eClass Then
+            lItem = FindImplementation(GetObjectType(lpObject), g_aTypes(eClass).Name & ".", g_aTypes(eClass).Fields(lField).Name, eKind)
+            If lItem <> 0 Then
+                lProcedure = g_aTypes(GetObjectType(lpObject)).Methods(lItem).Procedure
+            End If
+        End If
+    End If
+    eError = ucsErrNoMember
+    If lProcedure <> 0 Then
+        For lIdx = 1 To m_aLoaded(lProcedure).ParamCount - 1
+            lArgSize = lArgSize + GetArgumentSize(m_aLoaded(lProcedure).Locals(lIdx).DataType, m_aLoaded(lProcedure).Locals(lIdx).IsByRef)
+        Next
+        If m_aLoaded(lProcedure).ResultType <> ucsTypNone Then
+            lArgSize = lArgSize + LenB(lpArgs)
+        End If
+        eError = pvCallFromOutside(lProcedure, lpObject, 1, lpArgs + LenB(lpArgs), True, lpResult)
+    ElseIf lField <> 0 Then
+        With g_aTypes(eClass).Fields(lField)
+            lArgSize = lArgSize + IIf(eKind = ucsMbrGet, LenB(lpArgs), GetArgumentSize(.DataType, False))
+            If GetObjectType(lpObject) = eClass Then
+                pvHandleField eKind, .DataType, GetFieldAddress(lpObject, eClass, lField), lpArgs + LenB(lpArgs)
+                eError = ucsErrNone
+            End If
+        End With
+    End If
+    g_uMem.Longs(lpResult \ 4) = 0
+    If eError <> ucsErrNone Then
+        g_uMem.Longs(lpResult \ 4) = LeaveErrorInfo(eError)
+    End If
+    SetMethodSize lSlot, lArgSize, False
+End Sub
+
+'--- a public variable of a class, whose argument is the new value or the address for the old one
+Private Sub pvHandleField(ByVal eKind As UcsMemberEnum, ByVal eType As UcsDataTypeEnum, ByVal lpField As LongPtr, ByVal lpArg As LongPtr)
+    Dim lSlot           As LongPtr
+
+    lSlot = m_lTop + LNG_SLOT
+    If eKind = ucsMbrGet Then
+        LoadValue GetSlotType(g_aTypes, eType), lpField, lSlot
+        pvStoreResultAt eType, lSlot, g_uMem.Pointers(lpArg \ 4)
+    Else
+        pvLoadCallbackArgument eType, False, lpArg, lSlot, lSlot + LNG_SLOT
+        ReleaseMemory eType, lpField
+        pvStoreResultAt eType, lSlot, lpField
+    End If
 End Sub
 
 '--- lShift is 1 when the caller has the object as its first argument. With bStatus an error is returned and the address

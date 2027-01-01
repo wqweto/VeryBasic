@@ -65,7 +65,6 @@ Module=mdSourceTools; mdSourceTools.bas
 Module=mdProjectImport; mdProjectImport.bas
 Module=mdControlImport; mdControlImport.bas
 Module=mdDesignerImport; mdDesignerImport.bas
-Module=mdThunkImport; mdThunkImport.bas
 Module=mdFormImport; mdFormImport.bas
 Module=mdResourceCompiler; mdResourceCompiler.bas
 Module=mdPlatform; mdPlatform.bas

@@ -89,6 +89,7 @@ Public Type UcsUnitType
     BaseIndex           As Long
     IsTextCompare       As Boolean
     IsAnsi              As Boolean
+    HasAddresses        As Boolean
 End Type
 
 '=========================================================================
@@ -110,6 +111,7 @@ Private Const LNG_HASH_FACTOR           As Long = 37
 '--- names
 Public Const STR_APP_OBJECT             As String = "AppObject"
 Public Const LNG_MAX_RESULT             As Long = 8
+Private Const LNG_DISPATCH_METHODS      As Long = 7
 Public Const STR_RUNTIME_LIBRARIES      As String = " vba vb vbrun "
 Private Const STR_EXTENDER              As String = "VB.VBControlExtender"
 Private Const STR_CONTROL_FILES         As String = " ComctlLib MSComCtl2 MSComDlg RichTextLib "
@@ -1147,6 +1149,49 @@ Public Function GetTypedDeclare(ByVal lDeclare As Long, aTypes() As UcsDataTypeE
     pvAddLibraryMethod GetTypedDeclare
 End Function
 
+'--- the procedure that calls a method through the table of an object that can be one of other code. lNode is its declaration
+Public Sub NeedForeign(ByVal eType As UcsDataTypeEnum, ByVal lMethod As Long, ByVal lNode As Long)
+    Dim lSlot           As Long
+    Dim lForeign        As Long
+    Dim lChild          As Long
+    Dim lParam          As Long
+    Dim lLast           As Long
+
+    With g_uOutput.Types(eType)
+        If .Methods(lMethod).Foreign <> 0 Then
+            Exit Sub
+        End If
+        For lSlot = 0 To .SlotCount - 1
+            If .Slots(lSlot) = lMethod Then
+                Exit For
+            End If
+        Next
+        If lSlot >= .SlotCount Then
+            Exit Sub
+        End If
+        lSlot = .SlotBase + lSlot
+    End With
+    lForeign = AddNode(ucsNodDeclare, 0)
+    g_uTree.Nodes(lForeign).NameId = InternName(g_uOutput.Types(eType).Name & "." & GetNodeName(lNode) & " [Table]")
+    g_uTree.Nodes(lForeign).DataType = g_uTree.Nodes(lNode).DataType
+    g_uTree.Nodes(lForeign).Value = IIf(g_uTree.Nodes(lNode).DataType <> ucsTypNone, "MHR|", "MH|") & (LNG_DISPATCH_METHODS + lSlot) * GetPointerSize()
+    lLast = AddNode(ucsNodParameter, 0)
+    g_uTree.Nodes(lLast).DataType = eType
+    g_uTree.Nodes(lLast).Flags = ucsFlgByVal
+    g_uTree.Nodes(lForeign).FirstChild = lLast
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While g_uTree.Nodes(lChild).Kind = ucsNodParameter
+        lParam = AddNode(ucsNodParameter, 0)
+        g_uTree.Nodes(lParam).DataType = g_uTree.Nodes(lChild).DataType
+        g_uTree.Nodes(lParam).Flags = g_uTree.Nodes(lChild).Flags And ucsFlgByVal
+        g_uTree.Nodes(lLast).NextNode = lParam
+        lLast = lParam
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+    pvAddLibraryMethod lForeign
+    g_uOutput.Types(eType).Methods(lMethod).Foreign = g_uTree.Nodes(lForeign).Index
+End Sub
+
 Private Sub pvAddLibraryMethod(ByVal lNode As Long)
     AllocProcedure lNode
     m_lLibraryMethods = m_lLibraryMethods + 1
@@ -2064,6 +2109,12 @@ Public Sub CompleteRecord(ByVal eType As UcsDataTypeEnum)
     m_aTypeData(eType).State = ucsStaDone
     g_lUnit = lUnit
     g_eClass = eClass
+End Sub
+
+'--- for a UDT of the compiler, which has no declaration
+Public Sub FinishRecord(ByVal eType As UcsDataTypeEnum)
+    CalcLayout g_uOutput.Types, eType
+    m_aTypeData(eType).State = ucsStaDone
 End Sub
 
 Public Sub CompleteTypes()

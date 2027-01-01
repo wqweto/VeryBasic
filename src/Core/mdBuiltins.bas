@@ -109,6 +109,7 @@ Public Enum UcsBuiltinEnum
     ucsBltCallByName
     ucsBltCheckJumpVar
     ucsBltChoose
+    ucsBltClassViewVar
     ucsBltCVErr
     ucsBltFailVar
     ucsBltIIf
@@ -323,6 +324,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "CallByName", ucsTypVar, "Obj,Str,Long,Arr"
     AddBuiltin "CheckJumpVar", ucsTypLong, "Long"
     AddBuiltin "Choose", ucsTypVar, "Dbl,Arr"
+    AddBuiltin "ClassViewVar", ucsTypObj, "Obj,Long"
     AddBuiltin "CVErr", ucsTypVar, "Long"
     AddBuiltin "FailVar", ucsTypVar, "Long"
     AddBuiltin "IIf", ucsTypVar, "Expression:Bool,TruePart:Var,FalsePart:Var"

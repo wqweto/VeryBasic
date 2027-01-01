@@ -110,6 +110,7 @@ CDec            Var     Var
 CallByName      Var     Obj,Str,Long,Arr
 CheckJumpVar    Long    Long
 Choose          Var     Dbl,Arr
+ClassViewVar    Obj     Obj,Long
 CVErr           Var     Long
 FailVar         Var     Long
 IIf             Var     Bool,Var,Var

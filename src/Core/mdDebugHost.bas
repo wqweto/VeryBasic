@@ -446,12 +446,14 @@ Private Sub pvReadTypes(uMessage As UcsMessage)
     Next
     If lCount > 0 Then
         ExtendInstances
+        PrepareTables
     End If
     For lIdx = ReadLong(uMessage) To 1 Step -1
         lProcedure = ReadLong(uMessage)
         ReadProcedure uMessage, uProcedure
         LoadProcedure lProcedure, uProcedure
     Next
+    LinkForeign
 End Sub
 
 Private Sub pvReadMap(uMessage As UcsMessage, aMap() As Long, ByVal lFirst As Long)

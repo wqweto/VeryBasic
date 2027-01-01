@@ -838,6 +838,17 @@ Public Sub SetLargeAddressAware(baImage() As Byte)
     baImage(lPlace) = baImage(lPlace) Or IMAGE_FILE_LARGE_ADDRESS_AWARE
 End Sub
 
+'--- as in VB6, memory with data can be executed. Programs with machine code of their own have it in arrays and strings too
+Public Sub SetExecutableData(baImage() As Byte)
+    Const LNG_HEADER_PLACE As Long = &H3C
+    Const LNG_FLAGS_OFFSET As Long = 94
+    Dim lPlace          As Long
+
+    Call CopyMemory(VarPtr(lPlace), VarPtr(baImage(LNG_HEADER_PLACE)), LenB(lPlace))
+    lPlace = lPlace + LNG_FLAGS_OFFSET + 1
+    baImage(lPlace) = baImage(lPlace) And Not IMAGE_DLL_NX_COMPAT \ &H100
+End Sub
+
 '--- the addresses of the functions of object files, which the C code knows as vb_links
 Public Sub AddFunctionLinks(cFunctions As Collection)
     Dim lPlace          As Long
@@ -967,7 +978,9 @@ Private Sub pvReadSections(ByVal lObject As Long, ByVal lStart As Long, ByVal lC
             End If
             .IsDropped = ((.Flags And (IMAGE_SCN_LNK_INFO Or IMAGE_SCN_LNK_REMOVE Or IMAGE_SCN_MEM_DISCARDABLE)) <> 0)
         End With
-        If Left$(sName, 6) = ".pdata" Then
+        If sName = STR_JUMP_SECTION Then
+            m_aSections(m_lSections).Part = LNG_PART_CODE
+        ElseIf Left$(sName, 6) = ".pdata" Then
             m_aSections(m_lSections).Part = LNG_PART_EXCEPTIONS
         ElseIf sName = STR_CODEVIEW Then
             m_aSections(m_lSections).Lines = ucsLinCodeView
@@ -1410,7 +1423,7 @@ Private Sub pvAddNativeSections(cFunctions As Collection, ByVal lCallbacks As Lo
     lCode = pvAddExtraSection(vbNullString, LNG_PART_CODE, sCode & GetCommonCode(0))
     pvAddFixup m_lHeadSection, LNG_NATIVE_CODE * lPlace, ucsFixAddress, lCode
     For lIdx = 0 To lCount - 1
-        pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 1, ucsFixAddress, lData
+        pvAddFixup m_aSymbols(lCode).Section, lIdx * LNG_ENTRY_SIZE + 7, ucsFixAddress, lData
     Next
     For Each vElem In Array(14, 35, 60)
         pvAddFixup m_aSymbols(lCode).Section, lEntries + vElem, ucsFixAddress, lData

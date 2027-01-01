@@ -80,6 +80,7 @@ Public Const STR_TCC_STACK              As String = "__tccstk"
 Private Const STR_EXCEPTIONS            As String = ".pdata"
 Private Const STR_STABS                 As String = ".stab"
 Public Const STR_LINE_SECTION           As String = ".vblines"
+Public Const STR_JUMP_SECTION           As String = ".vbjump"
 Private Const LNG_STAB_SIZE             As Long = 12
 '--- header
 Private Const LNG_ELF_SIGNATURE         As Long = &H464C457F
@@ -318,7 +319,7 @@ Private Function pvAddSection(ByVal lSection As Long, ByVal lHeader As Long) As 
 
     With m_aSections(lSection)
         lFlags = IMAGE_SCN_MEM_READ
-        If (.Flags And SHF_EXECINSTR) <> 0 Then
+        If (.Flags And SHF_EXECINSTR) <> 0 Or pvIsNamed(m_aSections(lSection), STR_JUMP_SECTION) Then
             lFlags = lFlags Or IMAGE_SCN_CNT_CODE Or IMAGE_SCN_MEM_EXECUTE
         ElseIf .Kind = SHT_NOBITS Then
             lFlags = lFlags Or IMAGE_SCN_CNT_UNINITIALIZED_DATA

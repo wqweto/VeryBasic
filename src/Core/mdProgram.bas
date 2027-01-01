@@ -87,6 +87,7 @@ Public Type UcsMethodType
     HasStatus           As Boolean
     ArgSize             As Long
     ParamNames          As String
+    Foreign             As Long
 End Type
 
 '--- a type of the program. Path is the name with the class where it is declared. Bounds has the lower and upper bound
@@ -96,7 +97,9 @@ End Type
 '--- the one with an object from a type library. In the type of a WithEvents variable BaseField is a type like it, for the
 '--- events of that object. IsExposed and IsNotCreatable are for the classes of a DLL. IsDirect is set for an interface
 '--- without IDispatch, FirstMethod is the place in its table after the methods that all interfaces have, 0 if no class
-'--- implements it
+'--- implements it. Slots has what VB6 puts in the table of a class, from SlotBase on after those of IDispatch: the number of a
+'--- method, or a negative one for a field, see GetFieldSlot. Foreign is the procedure that calls the method through the table
+'--- of an object that is not one of the program
 Public Type UcsTypeInfo
     Kind                As UcsTypeKindEnum
     Name                As String
@@ -129,6 +132,9 @@ Public Type UcsTypeInfo
     Project             As Long
     IsDirect            As Boolean
     FirstMethod         As Long
+    SlotBase            As Long
+    Slots()             As Long
+    SlotCount           As Long
 End Type
 
 '--- slots are numbered from 0: parameters, then the result of a function, then other locals
@@ -197,6 +203,7 @@ End Type
 '--- numbers of types
 Public Const LNG_TYPE_FIRST             As Long = 64
 Public Const LNG_TYPE_FACTOR            As Long = 65536
+Private Const LNG_SLOT_KINDS            As Long = 16
 '--- types of built-in functions
 Public Const LNG_TYPE_SAME              As Long = -2
 Public Const LNG_TYPE_STRINGS           As Long = -3
@@ -274,6 +281,16 @@ Public Sub GetBuiltinStack(ByVal eBuiltin As UcsBuiltinEnum, lPops As Long, ePus
     ElseIf ePush = LNG_TYPE_STRINGS Then
         ePush = ucsTypArr
     End If
+End Sub
+
+'--- in the table of a class: the property that stands for a public variable. Kind is that of UcsMemberEnum
+Public Function GetFieldSlot(ByVal lField As Long, ByVal eKind As UcsMemberEnum) As Long
+    GetFieldSlot = -(lField * LNG_SLOT_KINDS + eKind)
+End Function
+
+Public Sub ReadFieldSlot(ByVal lSlot As Long, lField As Long, eKind As UcsMemberEnum)
+    lField = -lSlot \ LNG_SLOT_KINDS
+    eKind = -lSlot Mod LNG_SLOT_KINDS
 End Sub
 
 Public Function GetBuiltinType(ByVal eBuiltin As UcsBuiltinEnum) As UcsDataTypeEnum

@@ -37,11 +37,16 @@ Private Const CLSCTX_SERVER                 As Long = 5
 '--- for HeapWalk
 Private Const PROCESS_HEAP_ENTRY_BUSY       As Long = &H4
 Private Const HEAP_ZERO_MEMORY              As Long = &H8
+'--- for VirtualAlloc
+Private Const PAGE_READWRITE                As Long = &H4
+Private Const MEM_COMMIT                    As Long = &H1000
+Private Const MEM_RESERVE                   As Long = &H2000
 
 Private Declare Function CoCreateInstance Lib "ole32" (ByVal rclsid As LongPtr, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, ByVal riid As LongPtr, lpObject As LongPtr) As Long
 Private Declare Function StringFromGUID2 Lib "ole32" (ByVal rguid As LongPtr, ByVal lpsz As LongPtr, ByVal cchMax As Long) As Long
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, ByVal pclsid As LongPtr) As Long
 Private Declare Function HeapAlloc Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
+Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As LongPtr, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
 Private Declare Function HeapCreate Lib "kernel32" (ByVal flOptions As Long, ByVal dwInitialSize As LongPtr, ByVal dwMaximumSize As LongPtr) As LongPtr
 Private Declare Function HeapFree Lib "kernel32" (ByVal hHeap As LongPtr, ByVal dwFlags As Long, ByVal lpMem As LongPtr) As Long
 Private Declare Function HeapWalk Lib "kernel32" (ByVal hHeap As LongPtr, lpEntry As PROCESS_HEAP_ENTRY) As Long
@@ -87,6 +92,14 @@ Public Const LNG_DEFAULT_METHODS        As Long = 226
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 '--- VB6 forms
+Private Const LNG_TABLE_SPACE           As Long = &H200000
+Private Const LNG_TABLE_END             As Long = 2
+#If STUB = 0 Then
+Private Const LNG_TABLE_SPARE           As Long = 32
+#Else
+Private Const LNG_TABLE_SPARE           As Long = 0
+#End If
+Private Const STR_IID_ANY_CLASS         As String = "{5A1E8B0C-7D43-4F2A-9B66-0C3E91D7A204}"
 Private Const STR_WHOLE_FIELD           As String = "_Whole"
 Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
 Private Const STR_FORM_SIZES            As String = " 168=4 169=56 170=4 171=20 172=36 173=4 174=4 175=72 176=36 177=4 178=28 179=128 180=16 181=20 182=72 183=44 184=44 185=12 186=12 187=4 188=4 189=4 "
@@ -96,6 +109,11 @@ Private Const STR_CONTROL_SIZES         As String = " 174=12 175=12 206=4 208=4 
 Private m_aMethods()                As LongPtr
 Private m_lpMethods                 As LongPtr
 Private m_hHeap                     As LongPtr
+'--- tables of classes
+Private m_lpTables                  As LongPtr
+Private m_aTables()                 As LongPtr
+Private m_aTableSizes()             As Long
+Private m_lTables                   As Long
 '--- objects to release
 Public g_lPending                   As Long
 Public g_lPendingFloor              As Long
@@ -160,6 +178,9 @@ Public Sub InitObjects()
     g_lPending = 0
     g_lPendingFloor = 0
     m_lSorted = 0
+    m_lTables = 0
+    ReDim m_aTables(LNG_TYPE_FIRST To LNG_TYPE_FIRST) As LongPtr
+    ReDim m_aTableSizes(LNG_TYPE_FIRST To LNG_TYPE_FIRST) As Long
 End Sub
 
 '--- controls that VB6 has compiled call the methods of a form or of a user control by their places in its table. There is
@@ -223,6 +244,11 @@ Public Function CreateInstance(ByVal eType As UcsDataTypeEnum) As LongPtr
 
     CreateInstance = HeapAlloc(m_hHeap, HEAP_ZERO_MEMORY, LNG_OBJECT_HEADER + g_aTypes(eType).Size)
     g_uMem.Pointers(CreateInstance \ 4) = m_lpMethods
+    If m_lpTables <> 0 Then
+        If m_aTables(eType) <> 0 Then
+            g_uMem.Pointers(CreateInstance \ 4) = m_aTables(eType)
+        End If
+    End If
     g_uMem.Longs(CreateInstance \ 4 + ucsObpReferences) = 1
     g_uMem.Longs(CreateInstance \ 4 + ucsObpType) = eType
     For lIdx = 1 To g_aTypes(eType).FieldCount
@@ -358,6 +384,83 @@ End Sub
 Public Function IsOwnObject(ByVal lpObject As LongPtr) As Boolean
     If lpObject <> 0 Then
         IsOwnObject = (g_uMem.Pointers(lpObject \ 4) = m_lpMethods)
+        If Not IsOwnObject And m_lpTables <> 0 Then
+            IsOwnObject = pvIsInTables(g_uMem.Pointers(lpObject \ 4))
+        End If
+    End If
+End Function
+
+'--- the first half has the tables of classes, the second one those of views for classes that others implement
+Private Function pvIsInTables(ByVal lpTable As LongPtr) As Boolean
+    If lpTable >= m_lpTables Then
+        pvIsInTables = (lpTable < m_lpTables + LNG_TABLE_SPACE)
+    End If
+End Function
+
+Public Function IsViewTable(ByVal lpTable As LongPtr) As Boolean
+    If m_lpTables <> 0 Then
+        IsViewTable = pvIsInTables(lpTable - LNG_TABLE_SPACE)
+    End If
+End Function
+
+'--- for the classes of a program with machine code, also after an edit. The tables have the places of VB6
+Public Sub PrepareTables()
+    Dim eType           As UcsDataTypeEnum
+
+    If UBound(g_aTypes) > UBound(m_aTables) Then
+        ReDim Preserve m_aTables(LNG_TYPE_FIRST To UBound(g_aTypes)) As LongPtr
+        ReDim Preserve m_aTableSizes(LNG_TYPE_FIRST To UBound(g_aTypes)) As Long
+    End If
+    For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
+        pvPrepareTable eType
+    Next
+End Sub
+
+'--- the table has some free places for new methods, so that it stays where it is for the objects that exist
+Private Sub pvPrepareTable(ByVal eType As UcsDataTypeEnum)
+    Dim lIdx            As Long
+    Dim lpTable         As LongPtr
+    Dim lSlot           As Long
+
+    If g_aTypes(eType).SlotCount = 0 Then
+        Exit Sub
+    ElseIf m_lpTables = 0 Then
+        m_lpTables = VirtualAlloc(0, 2 * LNG_TABLE_SPACE, MEM_COMMIT Or MEM_RESERVE, PAGE_READWRITE)
+    End If
+    With g_aTypes(eType)
+        lIdx = IDX_INVOKE + 1 + .SlotBase + .SlotCount + LNG_TABLE_END
+        lpTable = m_aTables(eType)
+        If lIdx > m_aTableSizes(eType) Then
+            lIdx = lIdx + LNG_TABLE_SPARE
+            If m_lpTables = 0 Or (m_lTables + lIdx) * 4 > LNG_TABLE_SPACE Then
+                Exit Sub
+            End If
+            lpTable = m_lpTables + m_lTables * 4
+            m_lTables = m_lTables + lIdx
+            m_aTableSizes(eType) = lIdx
+        End If
+        For lIdx = 0 To m_aTableSizes(eType) - 1
+            lSlot = lIdx - IDX_INVOKE - 1 - .SlotBase
+            g_uMem.Pointers(lpTable \ 4 + lIdx) = 0
+            If lIdx <= IDX_INVOKE Or (m_bHasDefaults And lSlot < 0 And lIdx <= IDX_INVOKE + LNG_DEFAULT_METHODS) Then
+                g_uMem.Pointers(lpTable \ 4 + lIdx) = m_aMethods(lIdx)
+            ElseIf lSlot >= 0 And lSlot < .SlotCount Then
+                If .Slots(lSlot) <> 0 Then
+                    g_uMem.Pointers(lpTable \ 4 + lIdx) = AddTableEntry(LNG_DEFAULT_METHODS + lSlot, .Slots(lSlot) < 0)
+                End If
+            End If
+            g_uMem.Pointers((lpTable + LNG_TABLE_SPACE) \ 4 + lIdx) = IIf(lIdx <= IDX_INVOKE, GetViewMethod(lIdx), g_uMem.Pointers(lpTable \ 4 + lIdx))
+        Next
+    End With
+    m_aTables(eType) = lpTable
+End Sub
+
+'--- the table for the views of a class that others implement, 0 if there is none
+Public Function GetViewTable(ByVal eType As UcsDataTypeEnum) As LongPtr
+    If m_lpTables <> 0 Then
+        If m_aTables(eType) <> 0 Then
+            GetViewTable = m_aTables(eType) + LNG_TABLE_SPACE
+        End If
     End If
 End Function
 
@@ -576,6 +679,17 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
             lpFound = lpView
         End If
     End If
+    If lpFound = 0 And GetTypeKind(g_aTypes, eType) = ucsKndClass Then
+        '--- machine code of the program can make an object that has the table of any class
+        If g_aTypes(eType).SlotCount > 0 And Not IsOwnObject(GetViewObject(g_uMem.Pointers(lTop))) Then
+            lpFound = QueryObject(g_uMem.Pointers(lTop), STR_IID_ANY_CLASS)
+            If lpFound <> 0 Then
+                ReleaseReference g_uMem.Pointers(lTop)
+                g_uMem.Pointers(lTop) = lpFound
+                Exit Function
+            End If
+        End If
+    End If
     If lpFound = 0 Then
         CastInstance = ucsErrTypeMismatch
     ElseIf lpFound <> g_uMem.Pointers(lTop) Then
@@ -752,7 +866,7 @@ Public Sub AddReference(ByVal lpObject As LongPtr)
 
     If lpObject = 0 Then
         Exit Sub
-    ElseIf g_uMem.Pointers(lpObject \ 4) = m_lpMethods Then
+    ElseIf IsOwnObject(lpObject) Then
         g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) + 1
     ElseIf IsView(lpObject) Then
         AddReference GetViewObject(lpObject)
@@ -769,7 +883,7 @@ Public Sub ReleaseReference(ByVal lpObject As LongPtr)
 
     If lpObject = 0 Then
         Exit Sub
-    ElseIf g_uMem.Pointers(lpObject \ 4) = m_lpMethods Then
+    ElseIf IsOwnObject(lpObject) Then
         g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = g_uMem.Longs(lpObject \ 4 + ucsObpReferences) - 1
         If g_uMem.Longs(lpObject \ 4 + ucsObpReferences) = 0 Then
             pvAddPending lpObject

@@ -1380,6 +1380,9 @@ End Sub
 
 Private Sub pvEmitCallOpcode(ByVal lNode As Long, ByVal lStackChange As Long)
     If g_uTree.Nodes(lNode).Access = ucsAccMethod Then
+        If pvCanBeForeign(lNode) Then
+            NeedForeign g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR, g_uTree.Nodes(lNode).Index Mod LNG_TYPE_FACTOR, g_uTree.Nodes(lNode).Symbol
+        End If
         With g_uOutput.Types(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR)
             Emit IIf(IsInterface(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR), ucsOpcCallVirtual, ucsOpcCallMethod), .Methods(g_uTree.Nodes(lNode).Index Mod LNG_TYPE_FACTOR).Procedure, lStackChange
         End With
@@ -1387,6 +1390,18 @@ Private Sub pvEmitCallOpcode(ByVal lNode As Long, ByVal lStackChange As Long)
         Emit ucsOpcCall, g_uTree.Nodes(lNode).Index, lStackChange
     End If
 End Sub
+
+'--- a variable of a class can have an object that machine code of the program has made
+Private Function pvCanBeForeign(ByVal lNode As Long) As Boolean
+    Dim lCallee         As Long
+
+    If g_uOutput.Types(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR).SlotCount > 0 And Not g_aUnits(g_lUnit).IsLibrary Then
+        lCallee = g_uTree.Nodes(lNode).FirstChild
+        If g_uTree.Nodes(lCallee).Kind = ucsNodMember Then
+            pvCanBeForeign = (g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).Kind <> ucsNodMe)
+        End If
+    End If
+End Function
 
 '--- returns the number of values on the stack. The first one for a method is its object
 Private Function pvEmitArguments(ByVal lNode As Long) As Long
@@ -1888,6 +1903,10 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long, ByVal bKeepsNull As
             End If
         ElseIf eBuiltin = ucsBltObjPtr Then
             pvEmitObject lArg
+            If pvNeedsView(lArg) Then
+                Emit ucsOpcPushLong, g_uTree.Nodes(lArg).DataType, 1
+                Emit ucsOpcCallBuiltin, ucsBltClassViewVar, -1
+            End If
         ElseIf eBuiltin = ucsBltIIf And lIdx = 0 And MayBeNull(lArg) Then
             EmitExpression lArg, ucsTypVar
             EmitTest ucsTypVar
@@ -1906,6 +1925,15 @@ Private Function pvEmitBuiltinArguments(ByVal lNode As Long, ByVal bKeepsNull As
         pvEmitBuiltinArguments = pvEmitBuiltinArguments + 1
     Next
     pvEmitDelayed lDelayed
+End Function
+
+'--- the address of an object in a variable of a class that it implements is another one than that of the object
+Private Function pvNeedsView(ByVal lArg As Long) As Boolean
+    If GetKind(g_uTree.Nodes(lArg).DataType) = ucsKndClass Then
+        If g_uOutput.Types(g_uTree.Nodes(lArg).DataType).SlotCount > 0 And Not g_aUnits(g_lUnit).IsLibrary Then
+            pvNeedsView = IsInterface(g_uTree.Nodes(lArg).DataType)
+        End If
+    End If
 End Function
 
 '--- the last parameter is the way to compare, which depends on Option Compare
@@ -2060,6 +2088,25 @@ Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long, cLocks As Co
     Else
         EmitExpression lNode, eType
         Emit ucsOpcStoreLocalBool + GetSlot(eType), lSlot, -1
+    End If
+End Sub
+
+'--- a parameter goes to a field of the UDT in lBlock, and its address there to lPointer. For a ByRef one, without lPointer, the
+'--- field gets the address
+Public Sub EmitArgumentCopy(ByVal lSlot As Long, ByVal lBlock As Long, ByVal eBlock As UcsDataTypeEnum, ByVal lField As Long, ByVal lPointer As Long)
+    If lPointer < 0 Then
+        Emit ucsOpcPushParamRef, lSlot, 1
+        Emit ucsOpcCallBuiltin, ucsBltVarPtr
+    Else
+        Emit ucsOpcLoadLocalBool + GetSlot(g_uProc.Locals(lSlot).DataType), lSlot, 1
+    End If
+    Emit ucsOpcPushParamRef, lBlock, 1
+    Emit ucsOpcFieldRef, eBlock * LNG_TYPE_FACTOR + lField
+    Emit ucsOpcStoreIndBool + GetSlot(g_uOutput.Types(eBlock).Fields(lField).DataType), , -2
+    If lPointer >= 0 Then
+        Emit ucsOpcPushParamRef, lBlock, 1
+        Emit ucsOpcFieldRef, eBlock * LNG_TYPE_FACTOR + lField
+        Emit ucsOpcStoreLocalPtr, lPointer, -1
     End If
 End Sub
 

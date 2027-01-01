@@ -230,6 +230,9 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
     If oCompiler.frGetSetting("LargeAddressAware") = CStr(True) Then
         SetLargeAddressAware baImage
     End If
+    If uOptions.IsNative And oCompiler.frUsesAddresses And Not g_bX64 Then
+        SetExecutableData baImage
+    End If
     ReportProgress "Writing " & Mid$(sOutput, InStrRev(sOutput, "\") + 1)
     If Not WriteBinaryFile(sOutput, baImage, UBound(baImage) + 1) Then
         sText = Replace(STR_ERR_WRITE, "%1", sOutput)
@@ -624,6 +627,7 @@ Private Sub pvRemoveUnused(uProgram As UcsProgram)
     For lType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         For lIdx = 1 To uProgram.Types(lType).MethodCount
             pvUseProcedure uProgram.Types(lType).Methods(lIdx).Procedure, baUsed, aWaiting, lWaiting
+            pvUseProcedure uProgram.Types(lType).Methods(lIdx).Foreign, baUsed, aWaiting, lWaiting
         Next
         pvUseProcedure uProgram.Types(lType).Initialize, baUsed, aWaiting, lWaiting
         pvUseProcedure uProgram.Types(lType).Terminate, baUsed, aWaiting, lWaiting
@@ -729,6 +733,10 @@ Private Function pvCountMethods(uProgram As UcsProgram) As Long
         If uProgram.Types(lIdx).ObjectField <> 0 And pvCountMethods < LNG_DEFAULT_METHODS Then
             '--- see AddDefaultMethods
             pvCountMethods = LNG_DEFAULT_METHODS
+        End If
+        If uProgram.Types(lIdx).SlotCount > 0 And pvCountMethods < LNG_DEFAULT_METHODS + uProgram.Types(lIdx).SlotCount Then
+            '--- see PrepareTables
+            pvCountMethods = LNG_DEFAULT_METHODS + uProgram.Types(lIdx).SlotCount
         End If
         If uProgram.Types(lIdx).FirstMethod <> 0 And uProgram.Types(lIdx).MethodCount > pvCountMethods Then
             pvCountMethods = uProgram.Types(lIdx).MethodCount

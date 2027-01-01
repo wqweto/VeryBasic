@@ -1,0 +1,30 @@
+args: debug --inline table.veb
+x64: no
+--- input
+u 43
+i 6 Public Function Extra(ByVal lValue As Long) As Long
+i 7 Extra = 1000
+i 8 End Function
+? GetEntry(oOne, 1) = lpLast
+c
+--- output
+(module), line 40: Set oOne = New cBox
+> u 43
+12
+Breakpoint
+(module), line 43: Console.WriteLine CallEntry(oOne, lpLast, 20)
+> i 6 Public Function Extra(ByVal lValue As Long) As Long
+table.veb(6,8): error 1022: 'End Function' is missing
+(module), line 44: Console.WriteLine CallEntry(oOne, lpLast, 20)
+> i 7 Extra = 1000
+table.veb(6,8): error 1022: 'End Function' is missing
+(module), line 45: Console.WriteLine CallEntry(oOne, lpLast, 20)
+> i 8 End Function
+(module), line 46: Console.WriteLine CallEntry(oOne, lpLast, 20)
+> ? GetEntry(oOne, 1) = lpLast
+True
+> c
+22
+22 1000
+The program has ended with exit code 0
+> 

@@ -50,8 +50,10 @@ Private Const STR_NO_VBA7               As String = "#Const VBA7 = 0" & vbCrLf
 Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
-'--- windows, timers and hooks with methods as callbacks
-Private Const LNG_ADDRESSES             As Long = 8192
+'--- subclassing code
+Private Const STR_CALL_PROC             As String = "CallWindowProc"
+Private Const STR_OBJECT_ADDRESS        As String = "ObjPtr("
+Private Const STR_WINDOW_FUNCTIONS      As String = "GetWindowLong|SetWindowLong"
 '--- messages
 Private Const STR_IMPORTED              As String = "%1 created, source files: %2"
 Private Const STR_DECLARED              As String = "%1: declared variables: %2"
@@ -75,7 +77,6 @@ Private m_lEdits                    As Long
 '--- group of projects
 Private m_aMembers()                As UcsMemberType
 Private m_lMembers                  As Long
-Private m_bHasCallbacks             As Boolean
 
 Private Enum UcsMemberEnum
     ucsMemFound
@@ -169,7 +170,6 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     Set uProject.Files = New Collection
     Set uProject.Texts = New Collection
     m_lMembers = 0
-    m_bHasCallbacks = False
     If LCase$(Right$(sProject, Len(STR_GROUP))) = STR_GROUP Then
         lMember = pvReadGroup(uProject, GetFullPath(sProject), sText)
         If lMember = 0 Then
@@ -799,9 +799,6 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     If uProject.IsLargeAddress Then
         sText = sText & "Attribute App.LargeAddressAware = True" & vbCrLf
     End If
-    If m_bHasCallbacks And Not uProject.IsImported Then
-        sText = sText & "Attribute App.MaxMethodAddresses = " & LNG_ADDRESSES & vbCrLf
-    End If
     sText = sText & vbCrLf
     For Each vElem In uProject.Libraries
         sText = sText & vElem & vbCrLf
@@ -953,9 +950,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         uProject.IsNamed = True
     End If
     pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0, HasDesigner:=LenB(sDesigner) <> 0
-    If ReplaceThunks(sText, sHeader) Then
-        m_bHasCallbacks = True
-    End If
+    pvFixWindowFunctions sText
     If LenB(sClass) <> 0 Then
         If Right$(sText, 2) <> vbCrLf And LenB(sText) <> 0 Then
             sText = sText & vbCrLf
@@ -982,6 +977,18 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     uProject.Imports = uProject.Imports & "Import """ & sName & STR_EXTENSION & """" & vbCrLf
     pvImportSource = pvWriteFile(uProject, sName, sText)
 End Function
+
+'--- older subclassing classes call the previous procedure of the window themselves. The A functions return its address only for
+'--- ANSI windows, and all windows here are Unicode
+Private Sub pvFixWindowFunctions(sText As String)
+    Dim vElem           As Variant
+
+    If InStr(1, sText, STR_CALL_PROC, vbTextCompare) = 0 And InStr(1, sText, STR_OBJECT_ADDRESS, vbTextCompare) <> 0 Then
+        For Each vElem In Split(STR_WINDOW_FUNCTIONS, "|")
+            sText = Replace(sText, """" & vElem & "A""", """" & vElem & "W""")
+        Next
+    End If
+End Sub
 
 '--- the name of the MDI form of the project, empty when the form with this header is not one of its children
 Private Function pvFindMdiForm(uProject As UcsProjectType, sHeader As String) As String

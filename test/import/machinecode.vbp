@@ -1,0 +1,11 @@
+Type=Exe
+Reference=*\G{00020430-0000-0000-C000-000000000046}#2.0#0#..\..\..\..\..\Windows\SysWOW64\stdole2.tlb#OLE Automation
+Form=fThunks.frm
+Module=mdMachineCode; mdMachineCode.bas
+Module=mdModernSubclassing; mdModernSubclassing.bas
+Module=mdLog; mdLog.bas
+Class=cCallback; cCallback.cls
+UserControl=ucThunks.ctl
+Startup="Sub Main"
+ExeName32="machinecode.exe"
+Name="ThunksTest"

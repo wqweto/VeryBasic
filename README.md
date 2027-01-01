@@ -162,6 +162,27 @@ What is missing:
 - editing a document inside of an OLE container, it opens in its own window
 - arrays of UDTs in a `Variant`
 
+## Interpreter hacks
+
+Many VB6 programs depend on how VB6 and its runtime lay things out in memory, or bring machine code of their own. VeryBasic takes the same shape where such code looks. Most of it is for programs of 32 bits, where this code comes from, and what costs time is only in programs that need it.
+
+| What programs do | What VeryBasic does for it |
+|---|---|
+| Read and write strings, arrays and UDTs with `CopyMemory`, `VarPtr` and `StrPtr` | A `String` is a `BSTR`, an array a `SAFEARRAY` and a `Variant` a `VARIANT`, and UDTs have the alignment of VB6. |
+| Put another address in the descriptor of an array, to see foreign memory as its elements | The data of an array is always found through its descriptor, also that of an array with a fixed size. `VarPtr` declared for arrays from `msvbvm60` works for x64 too, where there is no such DLL. |
+| Read the keys of a `Collection` from its memory after `ObjPtr` | The list of items and the tree with their keys have the layout of VB6. |
+| Look for methods in the table of an object, as the Modern Subclassing Thunk (MST), the subclassing code of Paul Caton and `ssc_Subclass` do | In a program with `ObjPtr` the objects have tables with the places of VB6: the methods of `IDispatch`, those of a form, a user control or a property page, public variables, three empty places for each `Implements`, public variables with events, public procedures, then all others in the order of the source. The code of a method starts with the byte `E9` and that of a variable with `81`, by which such code tells them apart. |
+| Take `ObjPtr` of a variable with a class that the object implements | It gives another address than that of the object, whose table has the methods of this class. |
+| Call a method of an object that machine code has made from the table of another one, `InitAddressOfMethod(Me, 5).WndProc(0, 0, 0, 0, 0)` | When the object is not one of the program, the call goes through its table and not straight to the procedure. In native code this check costs about 0.5 ns. |
+| Keep the address of a method while the program is edited in the debugger | Methods stay at their places in the table, and new ones come after them until the next start. |
+| Take the address of the first parameter and find the others after it, as in `CallInterface` | In a procedure with `VarPtr` of a `ByVal` parameter that is not the last one, the parameters are copied to where they follow each other as on the stack of VB6, each with at least 4 bytes. |
+| Run machine code from an array, a string or memory of `GlobalAlloc` | A native EXE lets Windows protect its data from being executed. One for x86 whose own code uses `VarPtr`, `ObjPtr` or `StrPtr` does not ask for this, like all programs of VB6. |
+| Replace the table of an interface with one in an array, or make an object from a table alone, as VBCCR does for `IOleInPlaceActiveObject` | Calls through an interface of a type library look at its table each time, also when it belongs to an object of the program. |
+| Call the previous window procedure directly with what `GetWindowLongA` returns | All windows are Unicode, and for these it is not an address. `veb import` writes `GetWindowLongW` and `SetWindowLongW` in files with `ObjPtr` that do not use `CallWindowProc`. This is the only such change in the source. |
+| Put user controls that VB6 has compiled on a form. They call the methods of the form by their places in its table | With such controls the objects have tables of this size, whose methods return an error. |
+
+What does not work: the machine code itself is for x86, so a program for x64 needs something else, for example `std\ModernSubclassing.veb`, which has the functions of MST without machine code. A form has no window while it creates its controls, so `UserControl.Parent.hWnd` is 0 in `ReadProperties`. Classes that a DLL gives to other programs have only the table of their type library. Built files never make code at run time themselves, only the machine code of a program does.
+
 ## Limits
 
 - Programs of 32 bits with bytecode need the VB6 runtime, which is part of Windows. Native programs and those of 64 bits, made with `--x64`, do not.

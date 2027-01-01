@@ -305,12 +305,14 @@ Private Type UcsChangeType
     Position            As Long
 End Type
 
-'--- IsOld for a UDT that was replaced by a type with other fields. Levels is explained at UcsFieldType
+'--- IsOld for a UDT that was replaced by a type with other fields. Levels is explained at UcsFieldType, Places at pvKeepPlaces
 Private Type UcsTypeStateType
     IsOld               As Boolean
     IsDirty             As Boolean
     IsAddressed         As Boolean
     Levels              As Long
+    PlaceCount          As Long
+    Places()            As Long
 End Type
 
 '--- the fields of a type of the program, 0 for one that was not needed yet
@@ -1004,7 +1006,8 @@ End Function
 Public Function GetLocals(ByVal lDepth As Long) As Collection
     Dim uMessage        As UcsMessage
     Dim lIdx            As Long
-    Dim sValue          As String
+    Dim lCount          As Long
+    Dim aValues()       As String
 
     Set GetLocals = New Collection
     lDepth = pvSkipImmediate(lDepth)
@@ -1014,10 +1017,14 @@ Public Function GetLocals(ByVal lDepth As Long) As Collection
         Exit Function
     End If
     With m_aVersions(m_aFrames(lDepth).Version).Procedure
-        For lIdx = 0 To ReadLong(uMessage) - 1
-            sValue = ReadText(uMessage)
-            If LenB(.Locals(lIdx).Name) <> 0 Then
-                GetLocals.Add .Locals(lIdx).Name & " As " & FormatTypeName(m_aTypes, .Locals(lIdx).DataType) & " = " & sValue
+        lCount = ReadLong(uMessage)
+        ReDim aValues(0 To lCount) As String
+        For lIdx = 0 To lCount - 1
+            aValues(lIdx) = ReadText(uMessage)
+        Next
+        For lIdx = 0 To lCount - 1
+            If LenB(.Locals(lIdx).Name) <> 0 And Left$(.Locals(lIdx).Name, 1) <> " " Then
+                GetLocals.Add .Locals(lIdx).Name & " As " & FormatTypeName(m_aTypes, .Locals(lIdx).DataType) & " = " & aValues(pvFindVersionSlot(m_aFrames(lDepth).Version, .Locals(lIdx).Name))
             End If
         Next
     End With
@@ -2273,6 +2280,7 @@ Private Function pvAddType(uType As UcsTypeInfo) As UcsDataTypeEnum
     m_aTypeStates(pvAddType).IsAddressed = False
     m_aTypeStates(pvAddType).IsDirty = True
     m_aTypeStates(pvAddType).Levels = 0
+    m_aTypeStates(pvAddType).PlaceCount = 0
 End Function
 
 '--- a UDT or a class is found by its name, others by what they are
@@ -2494,6 +2502,8 @@ End Function
 Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
     Dim eType           As UcsDataTypeEnum
     Dim lIdx            As Long
+    Dim lField          As Long
+    Dim eKind           As UcsMemberEnum
 
     For eType = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
         If uProgram.Types(eType).Kind = ucsKndClass Or uProgram.Types(eType).Kind = ucsKndSink Then
@@ -2502,6 +2512,7 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                 .Methods = uProgram.Types(eType).Methods
                 For lIdx = 1 To .MethodCount
                     .Methods(lIdx).Procedure = uMaps.Procedures(.Methods(lIdx).Procedure)
+                    .Methods(lIdx).Foreign = uMaps.Procedures(.Methods(lIdx).Foreign)
                     If LenB(.InterfaceId) = 0 Then
                         .Methods(lIdx).Target = uMaps.Procedures(.Methods(lIdx).Target)
                     End If
@@ -2523,6 +2534,20 @@ Private Sub pvUpdateMethods(uProgram As UcsProgram, uMaps As UcsMapsType)
                 If uProgram.Types(eType).ObjectField <> 0 Then
                     .ObjectField = pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(uProgram.Types(eType).ObjectField).Name)
                 End If
+                If uProgram.Types(eType).SlotCount > 0 Then
+                    .SlotBase = uProgram.Types(eType).SlotBase
+                    .SlotCount = uProgram.Types(eType).SlotCount
+                    .Slots = uProgram.Types(eType).Slots
+                    For lIdx = 0 To .SlotCount - 1
+                        If .Slots(lIdx) < 0 Then
+                            ReadFieldSlot .Slots(lIdx), lField, eKind
+                            .Slots(lIdx) = GetFieldSlot(pvFindField(m_aTypes(uMaps.Types(eType)), uProgram.Types(eType).Fields(lField).Name), eKind)
+                        End If
+                    Next
+                Else
+                    .SlotCount = 0
+                End If
+                pvKeepPlaces m_aTypes(uMaps.Types(eType)), m_aTypeStates(uMaps.Types(eType)), uProgram, eType
                 .Initialize = uMaps.Procedures(uProgram.Types(eType).Initialize)
                 .Terminate = uMaps.Procedures(uProgram.Types(eType).Terminate)
             End With
@@ -2560,6 +2585,105 @@ Private Sub pvAddTypes(uMessage As UcsMessage)
         AddMessage uMessage, m_uMethods
         m_lMethods = 0
     End If
+End Sub
+
+'--- what is at each place of the table of a class: the number of a procedure, a negative one for a variable, 0 for nothing
+Private Sub pvGetPlaces(uType As UcsTypeInfo, aPlaces() As Long)
+    Dim lIdx            As Long
+
+    ReDim aPlaces(0 To uType.SlotCount) As Long
+    For lIdx = 0 To uType.SlotCount - 1
+        aPlaces(lIdx) = uType.Slots(lIdx)
+        If aPlaces(lIdx) > 0 Then
+            aPlaces(lIdx) = uType.Methods(aPlaces(lIdx)).Procedure
+        End If
+    Next
+End Sub
+
+'--- machine code of the program can have the addresses of methods from before an edit. They stay at their places, also when a
+'--- method is missing for a while, and new ones come after them
+Private Sub pvKeepPlaces(uType As UcsTypeInfo, uState As UcsTypeStateType, uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum)
+    Dim aNew()          As Long
+    Dim aSlots()        As Long
+    Dim lCount          As Long
+    Dim lIdx            As Long
+    Dim lJdx            As Long
+    Dim aMoved()        As Long
+
+    pvGetPlaces uType, aNew
+    lCount = uState.PlaceCount
+    If lCount = 0 Then
+        uState.Places = aNew
+        uState.PlaceCount = uType.SlotCount
+        Exit Sub
+    ElseIf lCount = uType.SlotCount Then
+        For lIdx = 0 To lCount - 1
+            If uState.Places(lIdx) <> aNew(lIdx) Then
+                Exit For
+            End If
+        Next
+        If lIdx = lCount Then
+            Exit Sub
+        End If
+    End If
+    ReDim Preserve uState.Places(0 To lCount + uType.SlotCount) As Long
+    ReDim aSlots(0 To lCount + uType.SlotCount) As Long
+    ReDim aMoved(0 To uType.MethodCount) As Long
+    For lIdx = 0 To lCount - 1
+        aSlots(lIdx) = uState.Places(lIdx)
+        If aSlots(lIdx) > 0 Then
+            aSlots(lIdx) = 0
+            For lJdx = 1 To uType.MethodCount
+                If uType.Methods(lJdx).Procedure = uState.Places(lIdx) Then
+                    aSlots(lIdx) = lJdx
+                    aMoved(lJdx) = lIdx
+                    Exit For
+                End If
+            Next
+        End If
+    Next
+    For lIdx = 0 To uType.SlotCount - 1
+        For lJdx = 0 To uState.PlaceCount - 1
+            If uState.Places(lJdx) = aNew(lIdx) Then
+                Exit For
+            End If
+        Next
+        If lJdx = uState.PlaceCount And aNew(lIdx) <> 0 Then
+            uState.Places(lCount) = aNew(lIdx)
+            aSlots(lCount) = uType.Slots(lIdx)
+            If aNew(lIdx) > 0 Then
+                aMoved(uType.Slots(lIdx)) = lCount
+            End If
+            lCount = lCount + 1
+        End If
+    Next
+    For lIdx = 0 To uType.SlotCount - 1
+        If aNew(lIdx) > 0 Then
+            lJdx = uProgram.Types(eType).Methods(uType.Slots(lIdx)).Foreign
+            If lJdx > 0 Then
+                pvMoveForeign uProgram.Procedures(lJdx), aMoved(uType.Slots(lIdx)) - lIdx
+            End If
+        End If
+    Next
+    uState.PlaceCount = lCount
+    uType.Slots = aSlots
+    uType.SlotCount = lCount
+End Sub
+
+'--- the procedure that calls a method through the table has the place in the text of the call, see mdNative.AddNativeCall
+Private Sub pvMoveForeign(uProcedure As UcsProcedure, ByVal lPlaces As Long)
+    Dim lIdx            As Long
+    Dim aParts()        As String
+
+    For lIdx = 0 To uProcedure.ConstantCount - 1
+        If VarType(uProcedure.Constants(lIdx)) = vbString Then
+            aParts = Split(uProcedure.Constants(lIdx), "|")
+            If UBound(aParts) = 3 Then
+                aParts(3) = CLng(aParts(3)) + lPlaces * 4
+                uProcedure.Constants(lIdx) = Join(aParts, "|")
+            End If
+        End If
+    Next
 End Sub
 
 Private Sub pvMapGlobals(uProgram As UcsProgram, uMaps As UcsMapsType)
@@ -2826,7 +2950,7 @@ Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As 
         ReDim aLocals(0 To .LocalCount + 1) As UcsVariable
         For lIdx = 0 To .LocalCount - 1
             '--- in a call of the function itself its name is not the result
-            If LenB(.Locals(lIdx).Name) <> 0 And .Locals(lIdx).Name <> STR_ME And (lIdx <> .ResultSlot Or InStr(1, sText, .Locals(lIdx).Name & "(", vbTextCompare) = 0) Then
+            If LenB(.Locals(lIdx).Name) <> 0 And Left$(.Locals(lIdx).Name, 1) <> " " And .Locals(lIdx).Name <> STR_ME And (lIdx <> .ResultSlot Or InStr(1, sText, .Locals(lIdx).Name & "(", vbTextCompare) = 0) Then
                 If Not pvIsOldType(.Locals(lIdx).DataType) Then
                     aLocals(lCount) = .Locals(lIdx)
                     lCount = lCount + 1
@@ -2852,17 +2976,26 @@ Private Sub pvSetScope(oCompiler As cCompiler, ByVal lVersion As Long, sText As 
     oCompiler.frSetScope m_aTypes, aNames, aLocals, lCount, sWithName
 End Sub
 
+'--- a parameter that has moved has its address in a variable with a space before the name, see cCompiler.pvPlaceParameters
 Private Function pvFindVersionSlot(ByVal lVersion As Long, sName As String) As Long
     Dim lIdx            As Long
 
+    pvFindVersionSlot = -1
     With m_aVersions(lVersion).Procedure
         For lIdx = 0 To .LocalCount - 1
-            If StrComp(.Locals(lIdx).Name, sName, vbTextCompare) = 0 Then
+            If StrComp(.Locals(lIdx).Name, " " & sName, vbTextCompare) = 0 Then
                 pvFindVersionSlot = lIdx
-                Exit For
+                Exit Function
+            ElseIf pvFindVersionSlot < 0 Then
+                If StrComp(.Locals(lIdx).Name, sName, vbTextCompare) = 0 Then
+                    pvFindVersionSlot = lIdx
+                End If
             End If
         Next
     End With
+    If pvFindVersionSlot < 0 Then
+        pvFindVersionSlot = 0
+    End If
 End Function
 
 '--- matching procedures and variables

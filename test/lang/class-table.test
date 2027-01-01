@@ -1,0 +1,24 @@
+args: run class-table.veb
+x64: no
+--- output
+box vvvvvvv000vvvmmmmmmmm0
+plain mmm0
+face vvm0
+- 0 0 7
+- 0 0 8
+- 0 0 text
+13 Add 0 0 5
+14 Last 0 0 5
+15 pvFirst 0 0 10
+16 frMiddle 0 0 0
+19 cFace_Draw 0 0 50
+20 pvWithBoolean 0 0 5 True
+17 cFace_Size get 0 0 5
+18 cFace_Size let 0 0 3
+GetText 0 0 9
+Fail 0 80040009
+pvHide 0 0 10
+True True
+cFace_Draw 0 0 40
+cFace_Size let 0 0
+cFace_Size get 0 0 6

@@ -1,0 +1,14 @@
+' As in VB6, machine code of the program runs from an array, a string or allocated memory
+Option Explicit
+
+Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (ByVal lpPrevWndFunc As LongPtr, ByVal hWnd As LongPtr, ByVal Msg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+
+Private Sub Main()
+    '--- mov eax, [esp+4] / add eax, [esp+8] / ret 16
+    Dim aCode() As Long = Array(&H0424448B, &H08244403, &H000010C2)
+    Dim sCode           As String
+
+    Console.WriteLine CallWindowProc(VarPtr(aCode(0)), 40, 2, 0, 0)
+    sCode = ChrW$(&H448B) & ChrW$(&H424) & ChrW$(&H4403) & ChrW$(&H824) & ChrW$(&H10C2) & ChrW$(0)
+    Console.WriteLine CallWindowProc(StrPtr(sCode), 50, 7, 0, 0)
+End Sub

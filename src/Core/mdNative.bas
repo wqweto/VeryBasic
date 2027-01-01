@@ -86,6 +86,11 @@ Private Const LNG_SIMPLE_ARGUMENTS      As Long = 16
 Public Const LNG_FIRST_BINDING          As Long = &H40000000
 Private Const LNG_WAITING_BINDINGS      As Long = 1024
 Public Const LNG_ENTRY_SIZE             As Long = 16
+#If Win64 Then
+Private Const LNG_ENTRY_START           As Long = 0
+#Else
+Private Const LNG_ENTRY_START           As Long = 6
+#End If
 '--- common code
 Public Const LNG_COMMON_SIZE64          As Long = 116
 Public Const STR_COMMON_UNWIND64        As String = "0118010018A20000"
@@ -121,7 +126,8 @@ Private m_lFirstWaiting             As Long
 Private m_lLastWaiting              As Long
 Private m_lWaiting                  As Long
 #If STUB = 0 Then
-Private m_aMethodEntries(0 To LNG_MAX_METHODS - 1) As Long
+Private m_aMethodEntries(0 To LNG_MAX_SLOTS + LNG_DEFAULT_METHODS - 1) As Long
+Private m_aHasEntry(0 To LNG_MAX_SLOTS + LNG_DEFAULT_METHODS - 1) As Boolean
 #End If
 Private m_cBoundObjects             As Collection
 Private m_cPages                    As Collection
@@ -170,6 +176,9 @@ Public Sub InitNative(ByVal lpEntry As LongPtr)
     ReDim m_aNatives(1 To 16) As UcsNativeType
     m_lCallbacks = 0
     ReDim m_aCallbacks(0 To LNG_PAGE_ENTRIES - 1) As Long
+#If STUB = 0 Then
+    Erase m_aHasEntry
+#End If
     m_lBindings = 0
     m_lFirstWaiting = 0
     m_lLastWaiting = 0
@@ -1017,10 +1026,18 @@ End Function
 '--- the program
 Public Function AddMethodEntry(ByVal lSlot As Long) As LongPtr
 #If STUB = 0 Then
-    m_aMethodEntries(lSlot) = pvAddEntry(-1 - lSlot)
+    If Not m_aHasEntry(lSlot) Then
+        m_aMethodEntries(lSlot) = pvAddEntry(-1 - lSlot)
+        m_aHasEntry(lSlot) = True
+    End If
 #End If
     pvFillEntry pvGetMethodEntry(lSlot), -1 - lSlot, 0, False
     AddMethodEntry = pvGetEntryCode(pvGetMethodEntry(lSlot))
+End Function
+
+'--- the same for the table of a class, see GetEntryCode
+Public Function AddTableEntry(ByVal lSlot As Long, ByVal bField As Boolean) As LongPtr
+    AddTableEntry = AddMethodEntry(lSlot) - LNG_ENTRY_START - Not bField
 End Function
 
 '--- all classes and interfaces use the same entries, so this is set before each return
@@ -1039,7 +1056,7 @@ End Sub
 #If STUB Then
 '--- the linker has made as many of them as the program can need
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
-    pvGetEntryCode = g_uMem.Pointers(m_lNative + LNG_NATIVE_CODE * LNG_PLACE) + lIndex * LNG_ENTRY_SIZE
+    pvGetEntryCode = g_uMem.Pointers(m_lNative + LNG_NATIVE_CODE * LNG_PLACE) + lIndex * LNG_ENTRY_SIZE + LNG_ENTRY_START
 End Function
 
 Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
@@ -1066,11 +1083,11 @@ Private Function pvGetMethodEntry(ByVal lSlot As Long) As Long
 End Function
 
 Private Function pvGetEntryCode(ByVal lIndex As Long) As LongPtr
-    pvGetEntryCode = m_cPages.Item(lIndex \ LNG_PAGE_ENTRIES + 1) + (lIndex Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE
+    pvGetEntryCode = m_cPages.Item(lIndex \ LNG_PAGE_ENTRIES + 1) + (lIndex Mod LNG_PAGE_ENTRIES) * LNG_ENTRY_SIZE + LNG_ENTRY_START
 End Function
 
 Private Function pvGetEntryData(ByVal lIndex As Long) As LongPtr
-    pvGetEntryData = pvGetEntryCode(lIndex) + LNG_PAGE_SIZE + LNG_NATIVE_HEADER * LNG_PLACE * 4
+    pvGetEntryData = pvGetEntryCode(lIndex) - LNG_ENTRY_START + LNG_PAGE_SIZE + LNG_NATIVE_HEADER * LNG_PLACE * 4
 End Function
 
 '--- the code is written once and never changes, so the page is executable but not writable from then on
@@ -1121,10 +1138,11 @@ Private Sub pvAddPage()
     Call FlushInstructionCache(GetCurrentProcess(), lpPage, LNG_PAGE_SIZE)
 End Sub
 
-'--- code as hexadecimal text. An address stands after the first byte
+'--- code as hexadecimal text. An address stands after the first 7 bytes. In the table of a class a variable starts at the first
+'--- byte and a method at the second one, which are 81 and E9 as in VB6. Programs with machine code look for them
 Public Function GetEntryCode(ByVal lpData As LongPtr, ByVal lDistance As Long) As String
-    '--- mov eax, address of the data / jmp common
-    GetEntryCode = "B8" & pvFormatLong(lpData) & "E9" & pvFormatLong(lDistance - 10) & "CCCCCCCCCCCC"
+    '--- sub ecx, 0 or from its second byte jmp to the next instruction / mov eax, address of the data / jmp common
+    GetEntryCode = "81E900000000B8" & pvFormatLong(lpData) & "E9" & pvFormatLong(lDistance - 16)
 End Function
 
 '--- the addresses in the header stand after the bytes 14, 35 and 60

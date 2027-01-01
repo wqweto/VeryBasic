@@ -143,6 +143,7 @@ Private Type UcsNativeInfo
     IsCallback          As Boolean
     IsBound             As Boolean
     IsEvent             As Boolean
+    Foreign             As Long
     CodeStart           As Long
     PoolPlace           As Long
 End Type
@@ -201,6 +202,12 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
     m_bIsLibrary = IsLibrary
     m_bIsApartment = (m_aLibraryTexts(3) = STR_APARTMENT)
     m_bIsThreaded = (m_bIsApartment And Not IsLibrary)
+    For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(lIdx).SlotCount > 0 Then
+            cLines.Add "#define VB_TABLES"
+            Exit For
+        End If
+    Next
     If IsLibrary Then
         cLines.Add "#define VB_LIBRARY"
     Else
@@ -306,6 +313,7 @@ End Sub
 
 Private Sub pvReadProcedures(uProgram As UcsProgram)
     Dim lIdx            As Long
+    Dim lMethod         As Long
     Dim lStart          As Long
     Dim lPos            As Long
 
@@ -328,6 +336,13 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
                 lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
             Loop
         End With
+    Next
+    For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(lIdx).SlotCount > 0 Then
+            For lMethod = 1 To uProgram.Types(lIdx).MethodCount
+                m_aInfo(uProgram.Types(lIdx).Methods(lMethod).Procedure).Foreign = uProgram.Types(lIdx).Methods(lMethod).Foreign
+            Next
+        End If
     Next
 End Sub
 
@@ -3028,6 +3043,7 @@ End Sub
 
 Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCallee As Long, ByVal bMethod As Boolean)
     Dim lFirst          As Long
+    Dim sFunction       As String
 
     lFirst = m_lDepth - uProgram.Procedures(lCallee).ParamCount
     pvOwnShared 0, m_lDepth - 1
@@ -3038,7 +3054,12 @@ Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCa
     If Not m_aInfo(lCallee).HasCode Then
         pvAddMissing uProgram.Procedures(lCallee).Name
     End If
-    pvAddCall uProgram, lPos, "p" & lCallee, lCallee, lFirst
+    sFunction = "p" & lCallee
+    If bMethod And m_aInfo(lCallee).Foreign <> 0 Then
+        '--- the object can be one that machine code has made
+        sFunction = "(own_is_own(" & pvGetStackValue(lFirst) & ") ? p" & lCallee & " : p" & m_aInfo(lCallee).Foreign & ")"
+    End If
+    pvAddCall uProgram, lPos, sFunction, lCallee, lFirst
 End Sub
 
 '--- the class of the object chooses the procedure
@@ -3049,6 +3070,10 @@ Private Sub pvGenerateVirtual(uProgram As UcsProgram, ByVal lPos As Long, ByVal 
     pvOwnShared 0, m_lDepth - 1
     m_bHasFailures = True
     pvAdd "{ vb_ptr f;"
+    If m_aInfo(lCallee).Foreign <> 0 Then
+        pvAdd "f = (vb_ptr)p" & m_aInfo(lCallee).Foreign & ";"
+        pvAdd "if (P(" & pvGetPlace(lFirst) & ") == 0 || own_is_own(P(" & pvGetPlace(lFirst) & ")))"
+    End If
     pvAdd "CHECK(" & lPos & ", own_find_code(P(" & pvGetPlace(lFirst) & "), " & lCallee & ", &f))"
     pvAddCall uProgram, lPos, "((" & pvGetSignature(uProgram, lCallee, "(*)") & ")f)", lCallee, lFirst
     pvAdd "}"
@@ -4139,6 +4164,11 @@ Private Sub pvAddTables(uProgram As UcsProgram, cLines As Collection)
         cShared.Add "&s" & m_aShared(lIdx).DataType
     Next
     For eType = LNG_TYPE_FIRST To UBound(uProgram.Types)
+        If uProgram.Types(eType).SlotCount > 0 Then
+            pvAddSlots uProgram, eType, eType, cBody
+        End If
+    Next
+    For eType = LNG_TYPE_FIRST To UBound(uProgram.Types)
         Select Case uProgram.Types(eType).Kind
         Case ucsKndClass, ucsKndExternal, ucsKndSink
             pvAddClass uProgram, eType, cBody
@@ -4248,6 +4278,9 @@ Private Sub pvAddInterfaces(uProgram As UcsProgram, cLines As Collection)
                     Next
                     cLines.Add "static void *const w" & sName & "[] = { " & ConcatCollection(cMethods, ", ") & " };"
                     cTables.Add "{ " & eClass & ", " & eType & ", w" & sName & " }"
+                ElseIf uProgram.Types(eType).SlotCount > 0 Then
+                    pvAddSlots uProgram, eClass, eType, cLines
+                    cTables.Add "{ " & eClass & ", " & eType & ", (void *const *)T" & eClass & "_" & eType & " }"
                 End If
             Next
         End If
@@ -4255,6 +4288,88 @@ Private Sub pvAddInterfaces(uProgram As UcsProgram, cLines As Collection)
     cTables.Add "{ 0, 0, 0 }"
     cLines.Add "static const vb_table vb_table_list[] = { " & ConcatCollection(cTables, ", ") & " };"
 End Sub
+
+'--- the table of a class with the places of VB6, or what an object of the class has for a variable of another one, which it
+'--- implements
+Private Sub pvAddSlots(uProgram As UcsProgram, ByVal eClass As UcsDataTypeEnum, ByVal eType As UcsDataTypeEnum, cLines As Collection)
+    Dim sName           As String
+    Dim cMethods        As Collection
+    Dim cJumps          As Collection
+    Dim lSlot           As Long
+    Dim lIdx            As Long
+    Dim lProcedure      As Long
+    Dim lField          As Long
+    Dim eKind           As UcsMemberEnum
+
+    sName = eClass & IIf(eClass <> eType, "_" & eType, vbNullString)
+    Set cMethods = New Collection
+    Set cJumps = New Collection
+    If eClass = eType Then
+        cMethods.Add "(void *)object_query, (void *)object_add_reference, (void *)object_release"
+        cMethods.Add "(void *)object_info_count, (void *)object_info, (void *)object_find_names, (void *)object_invoke"
+    Else
+        cMethods.Add "(void *)view_query, (void *)view_add_reference, (void *)view_release"
+        cMethods.Add "(void *)object_info_count, (void *)object_info, (void *)view_find_names, (void *)view_invoke"
+    End If
+    For lSlot = 1 To uProgram.Types(eType).SlotBase
+        cMethods.Add "0"
+    Next
+    For lSlot = 0 To uProgram.Types(eType).SlotCount - 1
+        lIdx = uProgram.Types(eType).Slots(lSlot)
+        lProcedure = 0
+        lField = 0
+        If lIdx > 0 Then
+            lProcedure = uProgram.Types(eType).Methods(lIdx).Procedure
+            If eClass <> eType Then
+                lProcedure = pvFindTarget(uProgram.Types(eClass), lProcedure)
+            End If
+        ElseIf lIdx < 0 Then
+            ReadFieldSlot lIdx, lField, eKind
+            If eClass <> eType Then
+                lProcedure = pvFindAccessor(uProgram.Types(eClass), GetMemberPrefix(uProgram.Types(eType).Name) & uProgram.Types(eType).Fields(lField).Name, eKind)
+                lField = 0
+            End If
+        End If
+        If lProcedure <> 0 Then
+            pvListProcedure uProgram, lProcedure, cLines
+            pvAddOutsideMethod uProgram, "h" & sName & "_" & lSlot, lProcedure, True, 0, cLines
+        ElseIf lField <> 0 Then
+            pvAddOutsideField uProgram, "h" & sName & "_" & lSlot, eClass, lField, eKind, cLines
+        End If
+        If lProcedure <> 0 Or lField <> 0 Then
+            cMethods.Add "(void *)&J" & sName & "[" & cJumps.Count & "].start[" & Abs(lIdx > 0) & "]"
+            cJumps.Add "JUMP(h" & sName & "_" & lSlot & ")"
+        Else
+            cMethods.Add "0"
+        End If
+    Next
+    If cJumps.Count > 0 Then
+        cLines.Add "VB_JUMP static const vb_jump J" & sName & "[] = { " & ConcatCollection(cJumps, ", ") & " };"
+    End If
+    cLines.Add "static void *T" & sName & "[] = { " & ConcatCollection(cMethods, ", ") & ", 0, 0 };"
+End Sub
+
+Private Function pvFindTarget(uClass As UcsTypeInfo, ByVal lProcedure As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To uClass.MethodCount
+        If uClass.Methods(lIdx).Target = lProcedure Then
+            pvFindTarget = uClass.Methods(lIdx).Procedure
+            Exit For
+        End If
+    Next
+End Function
+
+Private Function pvFindAccessor(uClass As UcsTypeInfo, sName As String, ByVal eKind As UcsMemberEnum) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To uClass.MethodCount
+        If uClass.Methods(lIdx).Kind = eKind And StrComp(uClass.Methods(lIdx).Name, sName, vbTextCompare) = 0 Then
+            pvFindAccessor = uClass.Methods(lIdx).Procedure
+            Exit For
+        End If
+    Next
+End Function
 
 '--- the procedure of the class for a method of the interface, 0 if there is none
 Private Function pvFindLink(uClass As UcsTypeInfo, uInterface As UcsTypeInfo, ByVal lMethod As Long) As Long
@@ -4533,7 +4648,7 @@ Private Sub pvAddClass(uProgram As UcsProgram, ByVal eType As UcsDataTypeEnum, c
         cLines.Add "static const vb_class c" & eType & " = { " & pvGetNameText(.Name) & ", " & .Kind & ", " & .Size & ", " & _
             cFields.Count & ", " & IIf(cFields.Count > 0, "f" & eType, "0") & ", " & cMethods.Count & ", " & IIf(cMethods.Count > 0, "m" & eType, "0") & ", " & _
             cInterfaces.Count & ", " & IIf(cInterfaces.Count > 0, "i" & eType, "0") & ", " & .BaseField & ", " & .ObjectField & ", " & .BaseField & ", " & .ElementType & ", " & _
-            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & ", " & IIf(LenB(.ProgId) <> 0, pvGetNameText(.ProgId), "0") & ", " & .Project & " };"
+            IIf(LenB(sStart) <> 0, sStart, "0") & ", " & IIf(LenB(sEnd) <> 0, sEnd, "0") & ", " & IIf(LenB(.ClassId) <> 0, "g" & eType, "0") & ", " & IIf(LenB(.InterfaceId) <> 0, "h" & eType, "0") & ", " & pvGetShared(eType) & ", " & Abs(IsDirectType(uProgram.Types, eType)) & ", " & IIf(LenB(.ProgId) <> 0, pvGetNameText(.ProgId), "0") & ", " & .Project & ", " & IIf(.SlotCount > 0, "T" & eType, "0") & ", " & .SlotBase & " };"
     End With
 End Sub
 

@@ -23,7 +23,9 @@
 - objects of a chain such as `rs.Clone!ID.Value`, kept until the end of the statement - `mdEmitter.pvEmitLateArguments`; test - `test/lang/chain-objects.veb`
 - resources of several projects - `mdResourceFile.ReadProjectResources`, `cCompiler.pvCheckResourceFile`; test - `test/lang/projects-resources.veb`
 - memory as arrays, up to 4 GB - `mdRuntime.pvMapArray`; `App.LargeAddressAware` - `mdLinker.SetLargeAddressAware`; test - `test/lang/large-addresses.veb`
-- Modern Subclassing Thunk (MST) of VB6 projects - `src/Cli/mdThunkImport.bas`, `ReplaceThunks`; what takes its place - `src/Std/ModernSubclassing.veb`; tests - `test/lang/thunks.veb`, `test/import/thunks.vbp`
+- Modern Subclassing Thunk (MST) of VB6 projects - runs with its own machine code, test - `test/import/machinecode.vbp`; the same functions without machine code - `src/Std/ModernSubclassing.veb`, test - `test/lang/thunks.veb`
+- `ByVal` parameters in memory as on the stack of VB6, for `VarPtr` of one of them - `src/Core/cCompiler.cls`, `pvPlaceParameters`; tests - `test/lang/parameter-place.veb`, `test/debug/parameter-place.test`
+- table of a class with the places of VB6, for machine code that looks for methods - `src/Core/cCompiler.cls`, `pvAddTables`; calls through the table of other objects - `src/Core/mdSymbols.bas`, `NeedForeign`; VM - `src/Core/mdObjects.bas`, `PrepareTable` and `src/Core/mdVm.bas`, `pvHandleSlot`; native - `src/Core/mdNativeCode.bas`, `pvAddSlots`; test - `test/lang/class-table.veb`
 - memory of a `Collection` as in VB6, for programs that read its keys after `ObjPtr` - `own_shape_collection` in `src/Native/runtime.h`, test - `test/lang/collection-memory.veb`
 - element of a control array that is not loaded, an object whose members give error 340 - `mdEmitter.pvEmitControl`, `CheckElement` and `ControlBase.Use` in `src/Std/Forms.veb`, test - `test/lang/form-element-missing.veb`
 - methods of forms and user controls that controls made with VB6 call by their places - `mdObjects.AddDefaultMethods`, in native code `own_find_table` in `src/Native/program.h`

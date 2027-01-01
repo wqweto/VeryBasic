@@ -1,0 +1,44 @@
+' An address from the table of an object stays that of the same method when an edit adds others
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Integer, prgpvarg As LongPtr, pvargResult As Variant) As Long
+
+Class cBox
+    Public Function First(ByVal lValue As Long) As Long
+        First = lValue + 1
+    End Function
+
+    Private Function pvLast(ByVal lValue As Long) As Long
+        pvLast = lValue + 2
+    End Function
+End Class
+
+Private Function GetEntry(oBox As cBox, ByVal lPlace As Long) As LongPtr
+    CopyMemory GetEntry, ByVal ObjPtr(oBox), 4
+    CopyMemory GetEntry, ByVal GetEntry + (7 + lPlace) * 4, 4
+End Function
+
+Private Function CallEntry(oBox As cBox, ByVal lpEntry As LongPtr, ByVal lValue As Long) As Long
+    Dim aTypes(0 To 2)  As Integer
+    Dim aPointers(0 To 2) As LongPtr
+    Dim aValues(0 To 2) As Variant
+    Dim vResult         As Variant
+    Dim lIdx            As Long
+
+    aValues(0) = ObjPtr(oBox)
+    aValues(1) = lValue
+    aValues(2) = VarPtr(CallEntry)
+    For lIdx = 0 To 2
+        aTypes(lIdx) = vbLong
+        aPointers(lIdx) = VarPtr(aValues(lIdx))
+    Next
+    DispCallFunc 0, lpEntry, 4, vbLong, 3, aTypes(0), aPointers(0), vResult
+End Function
+
+Dim oOne As cBox
+Dim lpLast As LongPtr
+
+Set oOne = New cBox
+lpLast = GetEntry(oOne, 1)
+Console.WriteLine CallEntry(oOne, lpLast, 10)
+Console.WriteLine CallEntry(oOne, lpLast, 20)
+Console.WriteLine CallEntry(oOne, GetEntry(oOne, 1), 20) & " " & CallEntry(oOne, GetEntry(oOne, 2), 20)

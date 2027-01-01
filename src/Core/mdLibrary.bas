@@ -653,6 +653,9 @@ Private Function pvCallArray(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lon
             uResult.Address = pvGetObject(.Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT))
         Case ucsBltArrayFirstVar, ucsBltArrayLastVar, ucsBltArrayTrimVar
             pvCallArray = pvGetControlBound(eBuiltin, .Pointers(.Pointers(lArg) \ 4), .Longs(lArg + LNG_SLOT), uResult.Whole)
+        Case ucsBltClassViewVar
+            uResult.Address = GetClassView(.Pointers(lArg), .Longs(lArg + LNG_SLOT))
+            AddReference uResult.Address
         Case ucsBltArrayItemVar
             uResult.Address = pvGetFirstObject(.Pointers(.Pointers(lArg) \ 4))
         Case ucsBltCallByName

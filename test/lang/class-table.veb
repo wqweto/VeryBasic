@@ -1,0 +1,176 @@
+' Machine code of a program finds the methods of an object by their places in its table, which are those of VB6: public
+' variables, three empty ones for each Implements, public variables with events, public methods, all others
+Option Explicit
+
+Private Const CC_STDCALL    As Long = 4
+Private Const VT_I4         As Integer = 3
+Private Const VT_I2         As Integer = 2
+Private Const LNG_FIRST     As Long = 7
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Integer, prgpvarg As LongPtr, pvargResult As Variant) As Long
+
+Private m_sCalled           As String
+
+Private Class cFace
+    Public Size             As Long
+
+    Public Function Draw(ByVal lValue As Long) As Long
+        m_sCalled = "cFace.Draw"
+        Draw = lValue
+    End Function
+End Class
+
+Private Class cPlain
+    Public Event Done()
+
+    Private Function pvHide(ByVal lValue As Long) As Long
+        m_sCalled = "pvHide"
+        pvHide = lValue + 1
+    End Function
+
+    Public Function GetText(ByVal lValue As Long) As String
+        m_sCalled = "GetText"
+        GetText = CStr(lValue)
+    End Function
+
+    Public Function Fail(ByVal lValue As Long) As Long
+        m_sCalled = "Fail"
+        Err.Raise vbObjectError + lValue
+    End Function
+End Class
+
+Private Class cBox
+    Implements cFace
+
+    Public Count            As Long
+    Private m_lValue        As Long
+    Public Name             As String
+    Public Link             As Object
+    Public WithEvents Source As cPlain
+
+    Private Function pvFirst(ByVal lValue As Long) As Long
+        m_sCalled = "pvFirst"
+        pvFirst = m_lValue + lValue
+    End Function
+
+    Public Function Add(ByVal lValue As Long) As Long
+        m_sCalled = "Add"
+        m_lValue = m_lValue + lValue
+        Add = m_lValue
+    End Function
+
+    Friend Function frMiddle(ByVal lValue As Long) As Long
+        m_sCalled = "frMiddle"
+        frMiddle = m_lValue - lValue
+    End Function
+
+    Private Property Get cFace_Size() As Long
+        m_sCalled = "cFace_Size get"
+        cFace_Size = m_lValue
+    End Property
+
+    Private Property Let cFace_Size(ByVal lValue As Long)
+        m_sCalled = "cFace_Size let"
+        m_lValue = lValue
+    End Property
+
+    Private Function cFace_Draw(ByVal lValue As Long) As Long
+        m_sCalled = "cFace_Draw"
+        cFace_Draw = 10 * lValue
+    End Function
+
+    Public Function Last(ByVal lValue As Long) As Long
+        m_sCalled = "Last"
+        Last = lValue
+    End Function
+
+    Private Function pvWithBoolean(ByVal lValue As Long, bHandled As Boolean) As Long
+        m_sCalled = "pvWithBoolean"
+        bHandled = True
+        pvWithBoolean = lValue
+    End Function
+End Class
+
+Private Function GetPointer(ByVal lpAddress As LongPtr) As LongPtr
+    CopyMemory GetPointer, ByVal lpAddress, LenB(GetPointer)
+End Function
+
+Private Function GetKinds(ByVal lpObject As LongPtr, ByVal lCount As Long) As String
+    Dim lIdx            As Long
+    Dim lpEntry         As LongPtr
+    Dim bytFirst        As Byte
+
+    For lIdx = 0 To lCount - 1
+        lpEntry = GetPointer(GetPointer(lpObject) + (LNG_FIRST + lIdx) * LenB(lpObject))
+        If lpEntry = 0 Then
+            GetKinds = GetKinds & "0"
+        Else
+            CopyMemory bytFirst, ByVal lpEntry, 1
+            GetKinds = GetKinds & IIf(bytFirst = &HE9, "m", IIf(bytFirst = &H81, "v", "?"))
+        End If
+    Next
+End Function
+
+Private Function CallPlace(ByVal lpObject As LongPtr, ByVal lPlace As Long, ParamArray Args() As Variant) As String
+    Dim aTypes(0 To 3)  As Integer
+    Dim aPointers(0 To 3) As LongPtr
+    Dim aValues(0 To 3) As Variant
+    Dim vResult         As Variant
+    Dim lIdx            As Long
+    Dim hResult         As Long
+
+    For lIdx = 0 To UBound(Args)
+        aValues(lIdx) = Args(lIdx)
+        aTypes(lIdx) = VarType(aValues(lIdx))
+        aPointers(lIdx) = VarPtr(aValues(lIdx))
+    Next
+    m_sCalled = "-"
+    hResult = DispCallFunc(lpObject, (LNG_FIRST + lPlace) * LenB(lpObject), CC_STDCALL, VT_I4, UBound(Args) + 1, aTypes(0), aPointers(0), vResult)
+    CallPlace = m_sCalled & " " & Hex$(hResult) & " " & Hex$(vResult)
+End Function
+
+Private Sub Main()
+    Dim oBox            As cBox
+    Dim oPlain          As cPlain
+    Dim oFace           As cFace
+    Dim lResult         As Long
+    Dim sResult         As String
+    Dim bHandled        As Boolean
+    Dim lIdx            As Long
+
+    Set oBox = New cBox
+    Set oPlain = New cPlain
+    Set oFace = oBox
+    Console.WriteLine "box " & GetKinds(ObjPtr(oBox), 22)
+    Console.WriteLine "plain " & GetKinds(ObjPtr(oPlain), 4)
+    Console.WriteLine "face " & GetKinds(ObjPtr(oFace), 4)
+    '--- variables
+    Console.WriteLine CallPlace(ObjPtr(oBox), 1, 7&) & " " & oBox.Count
+    oBox.Count = 8
+    Console.WriteLine CallPlace(ObjPtr(oBox), 0, VarPtr(lResult)) & " " & lResult
+    oBox.Name = "text"
+    Console.WriteLine CallPlace(ObjPtr(oBox), 2, VarPtr(sResult)) & " " & sResult
+    '--- methods
+    For lIdx = 13 To 20
+        If lIdx <> 17 And lIdx <> 18 Then
+            lResult = -1
+            If lIdx <> 20 Then
+                Console.WriteLine lIdx & " " & CallPlace(ObjPtr(oBox), lIdx, 5&, VarPtr(lResult)) & " " & lResult
+            Else
+                Console.WriteLine lIdx & " " & CallPlace(ObjPtr(oBox), lIdx, 5&, VarPtr(bHandled), VarPtr(lResult)) & " " & lResult & " " & bHandled
+            End If
+        End If
+    Next
+    Console.WriteLine "17 " & CallPlace(ObjPtr(oBox), 17, VarPtr(lResult)) & " " & lResult
+    Console.WriteLine "18 " & CallPlace(ObjPtr(oBox), 18, 3&) & " " & oFace.Size
+    sResult = vbNullString
+    Console.WriteLine CallPlace(ObjPtr(oPlain), 0, 9&, VarPtr(sResult)) & " " & sResult
+    Console.WriteLine CallPlace(ObjPtr(oPlain), 1, 9&, VarPtr(lResult))
+    Console.WriteLine CallPlace(ObjPtr(oPlain), 2, 9&, VarPtr(lResult)) & " " & lResult
+    '--- a variable of the other class has its table
+    Console.WriteLine (ObjPtr(oFace) <> ObjPtr(oBox)) & " " & (oFace Is oBox)
+    Console.WriteLine CallPlace(ObjPtr(oFace), 2, 4&, VarPtr(lResult)) & " " & lResult
+    Console.WriteLine CallPlace(ObjPtr(oFace), 1, 6&)
+    Console.WriteLine CallPlace(ObjPtr(oFace), 0, VarPtr(lResult)) & " " & lResult
+End Sub
