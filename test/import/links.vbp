@@ -1,0 +1,15 @@
+Type=Exe
+Form=fLinks.frm
+Form=fSource.frm
+Module=mdLog; mdLog.bas
+IconForm="fLinks"
+Startup="fLinks"
+ExeName32="links.exe"
+Name="LinkTest"
+Title="Links"
+CompatibleMode="0"
+MajorVer=1
+MinorVer=0
+RevisionVer=0
+CompilationType=0
+StartMode=0

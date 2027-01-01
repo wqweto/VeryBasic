@@ -191,6 +191,7 @@ End Enum
 Public Enum FormBorderStyleConstants
     vbFixedSingle = 1
     vbSizable = 2
+    vbFixedDouble = 3
     vbFixedDialog = 3
     vbFixedToolWindow = 4
     vbSizableToolWindow = 5
@@ -610,6 +611,7 @@ End Enum
 
 Public Enum LinkModeConstants
     vbLinkNone = 0
+    vbLinkSource = 1
     vbLinkAutomatic = 1
     vbLinkManual = 2
     vbLinkNotify = 3
@@ -930,6 +932,26 @@ Private Const BF_RECT                       As Long = 15
 Private Const RGN_OR                        As Long = 2
 '--- flags of DrawIconEx
 Private Const DI_NORMAL                     As Long = 3
+'--- DDE: what DdeInitialize and the callback get, and the answers
+Private Const APPCLASS_STANDARD             As Long = 0
+Private Const DNS_REGISTER                  As Long = 1
+Private Const CP_WINUNICODE                 As Long = 1200
+Private Const CF_TEXT                       As Long = 1
+Private Const DDE_FACK                      As Long = &H8000&
+Private Const XTYPF_NODATA                  As Long = &H4
+Private Const XTYP_CONNECT                  As Long = &H1062
+Private Const XTYP_ADVSTART                 As Long = &H1030
+Private Const XTYP_ADVREQ                   As Long = &H2022
+Private Const XTYP_REQUEST                  As Long = &H20B0
+Private Const XTYP_ADVDATA                  As Long = &H4010
+Private Const XTYP_EXECUTE                  As Long = &H4050
+Private Const XTYP_POKE                     As Long = &H4090
+Private Const XTYP_CONNECT_CONFIRM          As Long = &H8072&
+Private Const XTYP_DISCONNECT               As Long = &H80C2&
+Private Const DMLERR_ADVACKTIMEOUT          As Long = &H4000
+Private Const DMLERR_DATAACKTIMEOUT         As Long = &H4002
+Private Const DMLERR_EXECACKTIMEOUT         As Long = &H4005
+Private Const DMLERR_POKEACKTIMEOUT         As Long = &H400B
 '--- flags of menus
 Private Const MF_GRAYED                     As Long = &H1
 Private Const MF_CHECKED                    As Long = &H8
@@ -1134,6 +1156,20 @@ Private Declare Function CreateSolidBrush Lib "gdi32" (ByVal crColor As Long) As
 Private Declare Function CreateMemoryStream Lib "ole32" Alias "CreateStreamOnHGlobal" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As IUnknown) As Long
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As Object) As Long
 Private Declare Function CreateWindowEx Lib "user32" Alias "CreateWindowExW" (ByVal dwExStyle As Long, ByVal lpClassName As String, ByVal lpWindowName As String, ByVal dwStyle As Long, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hWndParent As LongPtr, ByVal hMenu As LongPtr, ByVal hInstance As LongPtr, ByVal lpParam As LongPtr) As LongPtr
+Private Declare Function DdeClientTransaction Lib "user32" (ByVal pData As LongPtr, ByVal cbData As Long, ByVal hConv As LongPtr, ByVal hszItem As LongPtr, ByVal wFmt As Long, ByVal wType As Long, ByVal dwTimeout As Long, ByVal pdwResult As LongPtr) As LongPtr
+Private Declare Function DdeConnect Lib "user32" (ByVal idInst As Long, ByVal hszService As LongPtr, ByVal hszTopic As LongPtr, ByVal pCC As LongPtr) As LongPtr
+Private Declare Function DdeCreateDataHandle Lib "user32" (ByVal idInst As Long, pSrc As Any, ByVal cb As Long, ByVal cbOff As Long, ByVal hszItem As LongPtr, ByVal wFmt As Long, ByVal afCmd As Long) As LongPtr
+Private Declare Function DdeCreateStringHandle Lib "user32" Alias "DdeCreateStringHandleW" (ByVal idInst As Long, ByVal psz As String, ByVal iCodePage As Long) As LongPtr
+Private Declare Function DdeDisconnect Lib "user32" (ByVal hConv As LongPtr) As Long
+Private Declare Function DdeFreeDataHandle Lib "user32" (ByVal hData As LongPtr) As Long
+Private Declare Function DdeFreeStringHandle Lib "user32" (ByVal idInst As Long, ByVal hsz As LongPtr) As Long
+Private Declare Function DdeGetData Lib "user32" (ByVal hData As LongPtr, ByVal pDst As LongPtr, ByVal cbMax As Long, ByVal cbOff As Long) As Long
+Private Declare Function DdeGetLastError Lib "user32" (ByVal idInst As Long) As Long
+Private Declare Function DdeInitialize Lib "user32" Alias "DdeInitializeA" (pidInst As Long, ByVal pfnCallback As LongPtr, ByVal afCmd As Long, ByVal ulRes As Long) As Long
+Private Declare Function DdeNameService Lib "user32" (ByVal idInst As Long, ByVal hsz1 As LongPtr, ByVal hsz2 As LongPtr, ByVal afCmd As Long) As LongPtr
+Private Declare Function DdePostAdvise Lib "user32" (ByVal idInst As Long, ByVal hszTopic As LongPtr, ByVal hszItem As LongPtr) As Long
+Private Declare Function DdeQueryString Lib "user32" Alias "DdeQueryStringW" (ByVal idInst As Long, ByVal hsz As LongPtr, ByVal psz As LongPtr, ByVal cchMax As Long, ByVal iCodePage As Long) As Long
+Private Declare Function DdeUninitialize Lib "user32" (ByVal idInst As Long) As Long
 Private Declare Function DefFrameProc Lib "user32" Alias "DefFrameProcW" (ByVal hWnd As LongPtr, ByVal hWndMDIClient As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DefMDIChildProc Lib "user32" Alias "DefMDIChildProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 Private Declare Function DefWindowProc Lib "user32" Alias "DefWindowProcW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -1453,6 +1489,11 @@ Private Const ERR_SUBSCRIPT         As Long = 9
 Private Const ERR_SEPARATOR         As Long = 59
 Private Const ERR_NO_DEVICE         As Long = 68
 Private Const ERR_PATH_NOT_FOUND    As Long = 76
+Private Const ERR_NO_DDE_ANSWER     As Long = 282
+Private Const ERR_DDE_REFUSED       As Long = 285
+Private Const ERR_DDE_TIMEOUT       As Long = 286
+Private Const ERR_NO_DDE_CHANNEL    As Long = 293
+Private Const ERR_NO_DDE_TOPIC      As Long = 281
 Private Const ERR_NO_INDEX          As Long = 340
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_NO_UNLOAD         As Long = 361
@@ -1503,6 +1544,11 @@ Private m_lModals                   As Long
 Private m_hMdiClient                As LongPtr
 Private m_lpClientProc              As LongPtr
 Private m_oActiveChild              As Form
+'--- DDE. The conversations have the control or the form for each number
+Private m_lDde                      As Long
+Private m_cConversations            As Collection
+Private m_bIsSource                 As Boolean
+Private m_cNotices                  As Collection
 '--- data
 Private m_cLinks                    As Collection
 Private m_oEngine                   As Object
@@ -1802,10 +1848,172 @@ Private Sub pvHandleMessage(uMsg As MSG)
     Call TranslateMessage(uMsg)
     Call DispatchMessage(uMsg)
     pvTrackHost
+    If Not m_cNotices Is Nothing Then
+        pvRaiseNotices
+    End If
     If Not m_cLinks Is Nothing And uMsg.Message <> WM_MOUSEMOVE Then
         pvSyncLinks
     End If
 End Sub
+
+'--- DDE
+
+'--- with ANSI texts, like VB6. A Unicode program would have its commands converted for the others
+Private Sub pvStartDde()
+    If m_lDde = 0 Then
+        Call DdeInitialize(m_lDde, AddressOf pvDdeCallback, APPCLASS_STANDARD, 0)
+        Set m_cConversations = New Collection
+    End If
+End Sub
+
+'--- other programs find this one by its title, without one by the name of its file
+Private Sub pvRegisterSource()
+    Dim hName           As LongPtr
+
+    pvStartDde
+    If Not m_bIsSource Then
+        m_bIsSource = True
+        hName = DdeCreateStringHandle(m_lDde, IIf(LenB(App.Title) <> 0, App.Title, App.EXEName), CP_WINUNICODE)
+        Call DdeNameService(m_lDde, hName, 0, DNS_REGISTER)
+    End If
+End Sub
+
+Private Function pvGetDdeString(ByVal hText As LongPtr) As String
+    Dim lSize           As Long
+
+    lSize = DdeQueryString(m_lDde, hText, 0, 0, CP_WINUNICODE)
+    If lSize > 0 Then
+        pvGetDdeString = String$(lSize, 0)
+        Call DdeQueryString(m_lDde, hText, StrPtr(pvGetDdeString), lSize + 1, CP_WINUNICODE)
+    End If
+End Function
+
+'--- ANSI text up to its end. A command can come as Unicode too
+Private Function pvGetDdeText(ByVal hData As LongPtr) As String
+    Dim lSize           As Long
+    Dim baData()        As Byte
+
+    lSize = DdeGetData(hData, 0, 0, 0)
+    If lSize > 0 Then
+        ReDim baData(0 To lSize - 1) As Byte
+        Call DdeGetData(hData, VarPtr(baData(0)), lSize, 0)
+        If lSize > 3 And baData(1) = 0 And baData(0) <> 0 Then
+            pvGetDdeText = baData
+        Else
+            pvGetDdeText = StrConv(baData, vbUnicode)
+        End If
+        If InStr(pvGetDdeText, vbNullChar) > 0 Then
+            pvGetDdeText = Left$(pvGetDdeText, InStr(pvGetDdeText, vbNullChar) - 1)
+        End If
+    End If
+End Function
+
+Private Function pvMakeDdeData(sText As String, ByVal hItem As LongPtr, ByVal lFormat As Long) As LongPtr
+    Dim baData()        As Byte
+
+    baData = StrConv(sText & vbNullChar, vbFromUnicode)
+    pvMakeDdeData = DdeCreateDataHandle(m_lDde, baData(0), UBound(baData) + 1, 0, hItem, lFormat, 0)
+End Function
+
+'--- the property that a field or a conversation fills
+Private Function pvGetContentProperty(oOwner As Object) As String
+    If TypeOf oOwner Is Label Then
+        pvGetContentProperty = "Caption"
+    ElseIf TypeOf oOwner Is CheckBox Then
+        pvGetContentProperty = "Value"
+    ElseIf TypeOf oOwner Is PictureBox Or TypeOf oOwner Is Image Then
+        pvGetContentProperty = "Picture"
+    Else
+        pvGetContentProperty = "Text"
+    End If
+End Function
+
+'--- the loaded form that is a source with this topic
+Private Function pvFindSource(sTopic As String) As Form
+    Dim vElem           As Variant
+    Dim oForm           As Form
+
+    For Each vElem In pvGetForms()
+        Set oForm = vElem
+        If oForm.LinkMode = vbLinkSource And StrComp(oForm.LinkTopic, sTopic, vbTextCompare) = 0 Then
+            Set pvFindSource = oForm
+            Exit For
+        End If
+    Next
+End Function
+
+Private Function pvFindConversation(ByVal hConv As LongPtr) As Object
+    Dim vElem           As Variant
+
+    If Not m_cConversations Is Nothing Then
+        For Each vElem In m_cConversations
+            If vElem(0) = hConv Then
+                Set pvFindConversation = vElem(1)
+                Exit For
+            End If
+        Next
+    End If
+End Function
+
+'--- the event LinkNotify can ask for the text, which is not allowed while the other program is answered
+Private Sub pvRaiseNotices()
+    Dim cNotices        As Collection
+    Dim oControl        As ControlBase
+
+    Set cNotices = m_cNotices
+    Set m_cNotices = Nothing
+    For Each oControl In cNotices
+        oControl.frRaiseNotice
+    Next
+End Sub
+
+Private Sub pvRemoveConversation(ByVal hConv As LongPtr)
+    Dim vElem           As Variant
+    Dim lIdx            As Long
+
+    If Not m_cConversations Is Nothing Then
+        For Each vElem In m_cConversations
+            lIdx = lIdx + 1
+            If vElem(0) = hConv Then
+                m_cConversations.Remove lIdx
+                Exit For
+            End If
+        Next
+    End If
+End Sub
+
+Private Function pvDdeCallback(ByVal uType As Long, ByVal uFmt As Long, ByVal hConv As LongPtr, ByVal hszTopic As LongPtr, ByVal hszItem As LongPtr, ByVal hData As LongPtr, ByVal dwData1 As LongPtr, ByVal dwData2 As LongPtr) As LongPtr
+    Dim oTarget         As Object
+    Dim oForm           As Form
+    Dim oControl        As ControlBase
+
+    If uType = XTYP_CONNECT Then
+        Set oForm = pvFindSource(pvGetDdeString(hszTopic))
+        If Not oForm Is Nothing Then
+            pvDdeCallback = Abs(oForm.frOpenLink())
+        End If
+        Exit Function
+    ElseIf uType = XTYP_CONNECT_CONFIRM Then
+        Set oForm = pvFindSource(pvGetDdeString(hszTopic))
+        If Not oForm Is Nothing Then
+            m_cConversations.Add Array(hConv, oForm)
+        End If
+        Exit Function
+    End If
+    Set oTarget = pvFindConversation(hConv)
+    If oTarget Is Nothing Then
+        Exit Function
+    ElseIf TypeOf oTarget Is Form Then
+        Set oForm = oTarget
+        pvDdeCallback = oForm.frAnswerLink(uType, uFmt, hszItem, hData)
+    Else
+        Set oControl = oTarget
+        pvDdeCallback = oControl.frAnswerLink(uType, hData)
+    End If
+    If uType = XTYP_DISCONNECT Then
+        pvRemoveConversation hConv
+    End If
+End Function
 
 '--- the program can have moved to another record
 Private Sub pvSyncLinks()
@@ -2103,6 +2311,12 @@ Private Sub pvRemoveSlot(lSlot As Long)
         m_lSlots = m_lSlots - 1
         If m_lSlots = 0 Then
             pvRemoveTip
+        End If
+        If m_lSlots = 0 And m_lDde <> 0 Then
+            Call DdeUninitialize(m_lDde)
+            m_lDde = 0
+            m_bIsSource = False
+            Set m_cConversations = Nothing
         End If
         If m_lSlots = 0 And m_hParking <> 0 Then
             Call DestroyWindow(m_hParking)
@@ -2613,6 +2827,11 @@ Public Class ControlBase
     Public Event Click()
     Public Event DblClick()
     Public Event GotFocus()
+    '--- of a conversation through DDE
+    Public Event LinkClose()
+    Public Event LinkError(LinkErr As Integer)
+    Public Event LinkNotify()
+    Public Event LinkOpen(Cancel As Integer)
     Public Event KeyDown(KeyCode As Integer, Shift As Integer)
     Public Event KeyPress(KeyAscii As Integer)
     Public Event KeyUp(KeyCode As Integer, Shift As Integer)
@@ -2718,6 +2937,14 @@ Public Class ControlBase
     Private m_dblHeight                 As Double
     Private m_eAlign                    As AlignConstants
     Private m_bAligning                 As Boolean
+    '--- DDE
+    Private m_eLinkMode                 As LinkModeConstants
+    Private m_sLinkTopic                As String
+    Private m_sLinkItem                 As String
+    Private m_lLinkTimeout              As Long
+    Private m_hConversation             As LongPtr
+    Private m_hLinkItem                 As LongPtr
+    Private m_bHasNotice                As Boolean
     '--- data
     Private m_oLink                     As cDataLink
     Private m_bDataChanged              As Boolean
@@ -3235,7 +3462,240 @@ Public Class ControlBase
 
     Public Property Let DataChanged(ByVal bValue As Boolean)
         m_bDataChanged = bValue
+        If bValue And m_bIsSource Then
+            frPostAdvise
+        End If
     End Property
+
+    '--- DDE. A program, its topic and its item give their text to the control
+
+    Public Property Get LinkTopic() As String
+        LinkTopic = m_sLinkTopic
+    End Property
+
+    Public Property Let LinkTopic(ByVal sValue As String)
+        pvCloseLink
+        m_sLinkTopic = sValue
+    End Property
+
+    Public Property Get LinkItem() As String
+        LinkItem = m_sLinkItem
+    End Property
+
+    Public Property Let LinkItem(ByVal sValue As String)
+        m_sLinkItem = sValue
+    End Property
+
+    '--- in tenths of a second
+    Public Property Get LinkTimeout() As Long
+        LinkTimeout = m_lLinkTimeout
+    End Property
+
+    Public Property Let LinkTimeout(ByVal lValue As Long)
+        m_lLinkTimeout = lValue
+    End Property
+
+    Public Property Get LinkMode() As LinkModeConstants
+        LinkMode = m_eLinkMode
+    End Property
+
+    Public Property Let LinkMode(ByVal eValue As LinkModeConstants)
+        pvCheckValue eValue, vbLinkNone, vbLinkNotify
+        pvCloseLink
+        If eValue <> vbLinkNone And m_bReady Then
+            pvOpenLink eValue
+        End If
+        m_eLinkMode = eValue
+    End Property
+
+    Private Sub pvOpenLink(ByVal eMode As LinkModeConstants)
+        Dim aParts()        As String
+        Dim hService        As LongPtr
+        Dim hTopic          As LongPtr
+        Dim nCancel         As Integer
+
+        aParts = Split(m_sLinkTopic, "|")
+        If UBound(aParts) <> 1 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_DDE_TOPIC, , "No More DDE channels"
+        End If
+        RaiseEvent LinkOpen(nCancel)
+        If nCancel <> 0 Then
+            Exit Sub
+        End If
+        pvStartDde
+        hService = DdeCreateStringHandle(m_lDde, aParts(0), CP_WINUNICODE)
+        hTopic = DdeCreateStringHandle(m_lDde, aParts(1), CP_WINUNICODE)
+        m_hConversation = DdeConnect(m_lDde, hService, hTopic, 0)
+        Call DdeFreeStringHandle(m_lDde, hService)
+        Call DdeFreeStringHandle(m_lDde, hTopic)
+        If m_hConversation = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_DDE_ANSWER, , "No foreign application responded to a DDE initiate"
+        End If
+        m_cConversations.Add Array(m_hConversation, Me)
+        If eMode = vbLinkAutomatic Then
+            pvTransact XTYP_ADVSTART
+            LinkRequest
+        ElseIf eMode = vbLinkNotify Then
+            pvTransact XTYP_ADVSTART Or XTYPF_NODATA
+        End If
+    End Sub
+
+    Private Sub pvCloseLink()
+        If m_hConversation <> 0 Then
+            Call DdeDisconnect(m_hConversation)
+            pvRemoveConversation m_hConversation
+            m_hConversation = 0
+            RaiseEvent LinkClose
+        End If
+        If m_hLinkItem <> 0 Then
+            Call DdeFreeStringHandle(m_lDde, m_hLinkItem)
+            m_hLinkItem = 0
+        End If
+    End Sub
+
+    '--- the result is data only for XTYP_REQUEST
+    Private Function pvTransact(ByVal lType As Long, Optional Text As String) As LongPtr
+        Dim lTimeout        As Long
+        Dim baData()        As Byte
+        Dim lSize           As Long
+        Dim lpData          As LongPtr
+
+        If lType = XTYP_POKE Or lType = XTYP_EXECUTE Then
+            baData = StrConv(Text & vbNullChar, vbFromUnicode)
+            lSize = UBound(baData) + 1
+            lpData = VarPtr(baData(0))
+        End If
+        If m_hConversation = 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_DDE_CHANNEL, , "DDE Method invoked with no channel open"
+        End If
+        If m_hLinkItem <> 0 Then
+            Call DdeFreeStringHandle(m_lDde, m_hLinkItem)
+            m_hLinkItem = 0
+        End If
+        If lType <> XTYP_EXECUTE Then
+            m_hLinkItem = DdeCreateStringHandle(m_lDde, m_sLinkItem, CP_WINUNICODE)
+        End If
+        lTimeout = &H7FFFFFFF
+        If m_lLinkTimeout >= 0 Then
+            lTimeout = m_lLinkTimeout * 100
+        End If
+        pvTransact = DdeClientTransaction(lpData, lSize, m_hConversation, m_hLinkItem, IIf(lType = XTYP_EXECUTE, 0, CF_TEXT), lType, lTimeout, 0)
+        If pvTransact = 0 Then
+            On Error GoTo 0
+            Select Case DdeGetLastError(m_lDde)
+            Case DMLERR_ADVACKTIMEOUT, DMLERR_DATAACKTIMEOUT, DMLERR_EXECACKTIMEOUT, DMLERR_POKEACKTIMEOUT
+                Err.Raise ERR_DDE_TIMEOUT, , "Timeout while waiting for DDE response"
+            Case Else
+                Err.Raise ERR_DDE_REFUSED, , "Foreign application won't perform DDE method or operation"
+            End Select
+        End If
+    End Function
+
+    '--- asks for the text
+    Public Sub LinkRequest()
+        Dim hData           As LongPtr
+        Dim sText           As String
+
+        hData = pvTransact(XTYP_REQUEST)
+        sText = pvGetDdeText(hData)
+        Call DdeFreeDataHandle(hData)
+        pvTakeLinkText sText
+    End Sub
+
+    '--- gives its own one
+    Public Sub LinkPoke()
+        pvTransact XTYP_POKE, Text:=frGetContent()
+    End Sub
+
+    Public Sub LinkExecute(ByVal Command As String)
+        pvTransact XTYP_EXECUTE, Text:=Command
+    End Sub
+
+    '--- a picture box of a source tells that it has changed
+    Public Sub LinkSend()
+        frPostAdvise
+    End Sub
+
+    Private Sub pvTakeLinkText(sText As String)
+        If pvGetContentProperty(frGetOwner()) <> "Picture" Then
+            CallByName frGetOwner(), pvGetContentProperty(frGetOwner()), vbLet, sText
+        End If
+    End Sub
+
+    Friend Function frGetContent() As String
+        If pvGetContentProperty(frGetOwner()) <> "Picture" Then
+            frGetContent = CallByName(frGetOwner(), pvGetContentProperty(frGetOwner()), vbGet)
+        End If
+    End Function
+
+    Friend Sub frSetContent(sText As String)
+        pvTakeLinkText sText
+    End Sub
+
+    Friend Sub frRaiseNotice()
+        m_bHasNotice = False
+        If m_hConversation <> 0 Then
+            RaiseEvent LinkNotify
+        End If
+    End Sub
+
+    '--- of a form that other programs ask
+    Friend Function frOpenSource() As Boolean
+        Dim nCancel         As Integer
+
+        RaiseEvent LinkOpen(nCancel)
+        frOpenSource = (nCancel = 0)
+    End Function
+
+    Friend Sub frCloseSource()
+        RaiseEvent LinkClose
+    End Sub
+
+    '--- news from the other program, or its end
+    Friend Function frAnswerLink(ByVal lType As Long, ByVal hData As LongPtr) As LongPtr
+        If lType = XTYP_ADVDATA Then
+            If hData = 0 Then
+                If m_cNotices Is Nothing Then
+                    Set m_cNotices = New Collection
+                End If
+                If Not m_bHasNotice Then
+                    m_bHasNotice = True
+                    m_cNotices.Add Me
+                End If
+            Else
+                pvTakeLinkText pvGetDdeText(hData)
+            End If
+            frAnswerLink = DDE_FACK
+        ElseIf lType = XTYP_DISCONNECT Then
+            m_hConversation = 0
+            m_eLinkMode = vbLinkNone
+            RaiseEvent LinkClose
+        End If
+    End Function
+
+    '--- to those who have asked for the text of this control
+    Friend Sub frPostAdvise()
+        Dim oForm           As Form
+        Dim hTopic          As LongPtr
+        Dim hItem           As LongPtr
+
+        If m_lDde = 0 Or m_oTop Is Nothing Then
+            Exit Sub
+        ElseIf frGetForm().frKind <> ucsCtkForm Then
+            Exit Sub
+        End If
+        Set oForm = frGetForm().frGetOwner()
+        If oForm.LinkMode = vbLinkSource Then
+            hTopic = DdeCreateStringHandle(m_lDde, oForm.LinkTopic, CP_WINUNICODE)
+            hItem = DdeCreateStringHandle(m_lDde, m_sName, CP_WINUNICODE)
+            Call DdePostAdvise(m_lDde, hTopic, hItem)
+            Call DdeFreeStringHandle(m_lDde, hTopic)
+            Call DdeFreeStringHandle(m_lDde, hItem)
+        End If
+    End Sub
 
     Private Function pvGetLink() As cDataLink
         If m_oLink Is Nothing Then
@@ -3837,6 +4297,7 @@ Public Class ControlBase
         Set m_pSite = Nothing
         Set m_oObject = Nothing
         pvRemoveLink
+        pvCloseLink
         m_bReady = False
         m_bStarted = False
         m_bNeedsLoad = False
@@ -4219,11 +4680,23 @@ Public Class ControlBase
         End If
         RaiseEvent BaseReady
         m_bReady = True
+        If m_eLinkMode <> vbLinkNone And m_eKind <> ucsCtkForm Then
+            pvOpenFirstLink
+        End If
         frCreateChildren
         frAlignChildren
         If hParent <> m_hParking Then
             RaiseEvent BaseFilled
         End If
+    End Sub
+
+    '--- from the designer. Nobody can handle an error yet
+    Private Sub pvOpenFirstLink()
+        On Error GoTo EH
+        pvOpenLink m_eLinkMode
+        Exit Sub
+EH:
+        m_eLinkMode = vbLinkNone
     End Sub
 
     Friend Sub frCreateChildren()
@@ -5082,6 +5555,7 @@ Public Class ControlBase
         m_bEnabled = True
         m_bValidates = True
         m_lAppearance = vb3D
+        m_lLinkTimeout = 50
         frScaleMode = vbTwips
     End Sub
 
@@ -5426,18 +5900,7 @@ QH:
     End Function
 
     Private Function pvGetProperty() As String
-        Dim oOwner          As Object
-
-        Set oOwner = m_oBase.frGetOwner()
-        If TypeOf oOwner Is Label Then
-            pvGetProperty = "Caption"
-        ElseIf TypeOf oOwner Is CheckBox Then
-            pvGetProperty = "Value"
-        ElseIf TypeOf oOwner Is PictureBox Or TypeOf oOwner Is Image Then
-            pvGetProperty = "Picture"
-        Else
-            pvGetProperty = "Text"
-        End If
+        pvGetProperty = pvGetContentProperty(m_oBase.frGetOwner())
     End Function
 
     Private Sub pvShow(oRecords As Object)
@@ -6656,6 +7119,8 @@ Public Class Form
     '--- a form with MDIChild asks for the MDI form when none is loaded
     Public Event GetMDIForm(Frame As Object)
     Public Event Initialize()
+    '--- a command from another program. Cancel is True before the event, 0 tells that it is done
+    Public Event LinkExecute(CmdStr As String, Cancel As Integer)
     Public Event Load()
     Public Event QueryUnload(Cancel As Integer, UnloadMode As Integer)
     Public Event Terminate()
@@ -6694,6 +7159,9 @@ Public Class Form
     Private m_dblClientTop              As Double
     Private m_lLastWidth                As Long
     Private m_lLastHeight               As Long
+    '--- DDE
+    Private m_eLinkMode                 As LinkModeConstants
+    Private m_sLinkTopic                As String
     '--- other properties
     Private m_bKeyPreview               As Boolean
     Private m_ePaletteMode              As PaletteModeConstants
@@ -6755,6 +7223,80 @@ Public Class Form
         Surface.Use
         m_bControlBox = bValue
     End Property
+
+    '--- a source gives the texts of its controls to other programs, the name of a control is the item
+    Public Property Get LinkMode() As LinkModeConstants
+        LinkMode = m_eLinkMode
+    End Property
+
+    Public Property Let LinkMode(ByVal eValue As LinkModeConstants)
+        pvCheckValue eValue, vbLinkNone, vbLinkSource
+        m_eLinkMode = eValue
+        If eValue = vbLinkSource Then
+            pvRegisterSource
+        End If
+    End Property
+
+    Public Property Get LinkTopic() As String
+        LinkTopic = m_sLinkTopic
+    End Property
+
+    Public Property Let LinkTopic(ByVal sValue As String)
+        m_sLinkTopic = sValue
+    End Property
+
+    Friend Function frOpenLink() As Boolean
+        frOpenLink = pvBase.frOpenSource()
+    End Function
+
+    Friend Function frAnswerLink(ByVal lType As Long, ByVal lFormat As Long, ByVal hItem As LongPtr, ByVal hData As LongPtr) As LongPtr
+        Dim nCancel         As Integer
+        Dim oControl        As ControlBase
+
+        If lType = XTYP_DISCONNECT Then
+            pvBase.frCloseSource
+            Exit Function
+        ElseIf lType = XTYP_EXECUTE Then
+            nCancel = True
+            RaiseEvent LinkExecute(pvGetDdeText(hData), nCancel)
+            If nCancel = 0 Then
+                frAnswerLink = DDE_FACK
+            End If
+            Exit Function
+        End If
+        Set oControl = pvFindItem(pvGetDdeString(hItem))
+        If oControl Is Nothing Or lFormat <> CF_TEXT Then
+            Exit Function
+        End If
+        Select Case lType
+        Case XTYP_ADVSTART, XTYP_ADVSTART Or XTYPF_NODATA
+            frAnswerLink = 1
+        Case XTYP_REQUEST, XTYP_ADVREQ
+            frAnswerLink = pvMakeDdeData(oControl.frGetContent(), hItem, CF_TEXT)
+        Case XTYP_POKE
+            oControl.frSetContent pvGetDdeText(hData)
+            frAnswerLink = DDE_FACK
+        End Select
+    End Function
+
+    '--- an element of a control array is Text1(0)
+    Private Function pvFindItem(sItem As String) As ControlBase
+        Dim oControl        As ControlBase
+        Dim aParts()        As String
+
+        aParts = Split(Replace(sItem, ")", vbNullString) & "(", "(")
+        For Each oControl In pvBase.Controls
+            If StrComp(oControl.Name, aParts(0), vbTextCompare) = 0 And pvFindItem Is Nothing Then
+                If LenB(aParts(1)) = 0 Then
+                    Set pvFindItem = oControl
+                ElseIf oControl.frIsElement Then
+                    If oControl.Index = Val(aParts(1)) Then
+                        Set pvFindItem = oControl
+                    End If
+                End If
+            End If
+        Next
+    End Function
 
     Public Property Get MDIChild() As Boolean
         Surface.Use
@@ -10468,6 +11010,7 @@ Public Class Label
             m_sCaption = sValue
             pvFit
             Base.frChange
+            Base.DataChanged = True
             If Base.frIsReady Then
                 RaiseEvent Change
             End If

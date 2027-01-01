@@ -23,6 +23,38 @@ Public Enum ComctlConstants
     ccOLEDragAutomatic = 1
     ccOLEDropNone = 0
     ccOLEDropManual = 1
+    ccCFText = 1
+    ccCFBitmap = 2
+    ccCFMetafile = 3
+    ccCFDIB = 8
+    ccCFPalette = 9
+    ccCFEMetafile = 14
+    ccCFFiles = 15
+    ccCFRTF = &HFFFFBF01
+    ccEnter = 0
+    ccLeave = 1
+    ccOver = 2
+    ccDefault = 0
+    ccArrow = 1
+    ccCross = 2
+    ccIBeam = 3
+    ccIcon = 4
+    ccSize = 5
+    ccSizeNESW = 6
+    ccSizeNS = 7
+    ccSizeNWSE = 8
+    ccSizeEW = 9
+    ccUpArrow = 10
+    ccHourglass = 11
+    ccNoDrop = 12
+    ccArrowHourglass = 13
+    ccArrowQuestion = 14
+    ccSizeAll = 15
+    ccCustom = 99
+    ccOLEDropEffectNone = 0
+    ccOLEDropEffectCopy = 1
+    ccOLEDropEffectMove = 2
+    ccOLEDropEffectScroll = &H80000000
 End Enum
 
 Public Enum AppearanceConstants
@@ -42,6 +74,35 @@ Public Enum ErrorConstants
     ccNonUniqueKey = 35602
     ccInvalidKey = 35603
     ccWouldIntroduceCycle = 35614
+    ccInvalidProcedureCall = 5
+    ccOutOfMemory = 7
+    ccTypeMismatch = 13
+    ccObjectVariableNotSet = 91
+    ccSetNotSupportedAtRuntime = 382
+    ccSetNotSupported = 383
+    ccSetNotPermitted = 387
+    ccGetNotSupported = 394
+    ccInvalidObjectUse = 425
+    ccWrongClipboardFormat = 461
+    ccInvalidPicture = 481
+    ccDataObjectLocked = 672
+    ccExpectedAnArgument = 673
+    ccRecursiveOleDrag = 674
+    ccFormatNotByteArray = 675
+    ccDataNotSetForFormat = 676
+    ccInvalidSafeModeProcCall = 680
+    ccCol1MustBeLeftAligned = 35604
+    ccElemNotPartOfCollection = 35605
+    ccCollectionChangedDuringEnum = 35606
+    ccMissingRequiredArg = 35607
+    ccBadObjectReference = 35610
+    ccReadOnlyIfHasImages = 35611
+    ccImageListMustBeInitialized = 35613
+    ccNotSameSize = 35615
+    ccMaxPanelsExceeded = 35616
+    ccImageListLocked = 35617
+    ccMaxButtonsExceeded = 35619
+    ccCircularReference = 35700
 End Enum
 
 Public Enum ImageDrawConstants
@@ -69,6 +130,7 @@ Public Enum ListColumnAlignmentConstants
 End Enum
 
 Public Enum ListFindItemHowConstants
+    lvwWhole = 0
     lvwWholeWord = 0
     lvwPartial = 1
 End Enum
@@ -189,6 +251,19 @@ End Enum
 Public Enum TabStyleConstants
     tabTabs = 0
     tabButtons = 1
+    tabFlatButtons = 2
+End Enum
+
+Public Enum PlacementConstants
+    tabPlacementTop = 0
+    tabPlacementBottom = 1
+    tabPlacementLeft = 2
+    tabPlacementRight = 3
+End Enum
+
+Public Enum TabSelStyleConstants
+    tabTabStandard = 0
+    tabTabOpposite = 1
 End Enum
 
 Public Enum TabWidthStyleConstants
@@ -297,7 +372,14 @@ Private Const SB_SETTEXT                    As Long = &H40B
 Private Const SB_SETICON                    As Long = &H40F
 Private Const SB_SIMPLEID                   As Long = &HFF
 '--- tabs
+Private Const TCS_BOTTOM                    As Long = &H2
+Private Const TCS_MULTISELECT               As Long = &H4
+Private Const TCS_FLATBUTTONS               As Long = &H8
+Private Const TCS_HOTTRACK                  As Long = &H40
+Private Const TCS_VERTICAL                  As Long = &H80
 Private Const TCS_BUTTONS                   As Long = &H100
+Private Const TCS_EX_FLATSEPARATORS         As Long = &H1
+Private Const TCM_SETEXTENDEDSTYLE          As Long = &H1334
 Private Const TCS_MULTILINE                 As Long = &H200
 Private Const TCS_FIXEDWIDTH                As Long = &H400
 Private Const TCS_RAGGEDRIGHT               As Long = &H800
@@ -2111,6 +2193,11 @@ Public Class TabStrip
     Private WithEvents m_oImages        As ImageList
     '--- look
     Private m_eStyle                    As TabStyleConstants
+    Private m_ePlacement                As PlacementConstants
+    Private m_eSelStyle                 As TabSelStyleConstants
+    Private m_bHotTracking              As Boolean
+    Private m_bSeparators               As Boolean
+    Private m_bMultiSelect              As Boolean
     Private m_bMultiRow                 As Boolean
     Private m_bShowTips                 As Boolean
     '--- size in pixels
@@ -2180,6 +2267,59 @@ Public Class TabStrip
         m_eStyle = eValue
         Base.frChangeStyle
     End Property
+
+    Public Property Get Placement() As PlacementConstants
+        Placement = m_ePlacement
+    End Property
+
+    Public Property Let Placement(ByVal eValue As PlacementConstants)
+        m_ePlacement = eValue
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get HotTracking() As Boolean
+        HotTracking = m_bHotTracking
+    End Property
+
+    Public Property Let HotTracking(ByVal bValue As Boolean)
+        m_bHotTracking = bValue
+        Base.frMakeNewWindow
+    End Property
+
+    Public Property Get MultiSelect() As Boolean
+        MultiSelect = m_bMultiSelect
+    End Property
+
+    Public Property Let MultiSelect(ByVal bValue As Boolean)
+        m_bMultiSelect = bValue
+        Base.frMakeNewWindow
+    End Property
+
+    '--- lines between flat buttons
+    Public Property Get Separators() As Boolean
+        Separators = m_bSeparators
+    End Property
+
+    Public Property Let Separators(ByVal bValue As Boolean)
+        m_bSeparators = bValue
+        pvSetSeparators
+    End Property
+
+    '--- only kept, for the rows at the other side
+    Public Property Get TabStyle() As TabSelStyleConstants
+        TabStyle = m_eSelStyle
+    End Property
+
+    Public Property Let TabStyle(ByVal eValue As TabSelStyleConstants)
+        m_eSelStyle = eValue
+        Base.frChange
+    End Property
+
+    Private Sub pvSetSeparators()
+        If Base.frHasWindow() Then
+            Call SendMessage(Base.hWnd, TCM_SETEXTENDEDSTYLE, TCS_EX_FLATSEPARATORS, Abs(m_bSeparators))
+        End If
+    End Sub
 
     Public Property Get TabWidthStyle() As TabWidthStyleConstants
         TabWidthStyle = m_eWidthStyle
@@ -2343,13 +2483,15 @@ Public Class TabStrip
 
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "SysTabControl32"
-        Style = Style Or Choose(m_eWidthStyle + 1, 0, TCS_RAGGEDRIGHT, TCS_FIXEDWIDTH) Or IIf(m_eStyle = tabButtons, TCS_BUTTONS, 0) Or IIf(m_bMultiRow, TCS_MULTILINE, 0)
+        Style = Style Or Choose(m_eWidthStyle + 1, 0, TCS_RAGGEDRIGHT, TCS_FIXEDWIDTH) Or IIf(m_eStyle >= tabButtons, TCS_BUTTONS, 0) Or IIf(m_eStyle = tabFlatButtons, TCS_FLATBUTTONS, 0) Or IIf(m_bMultiRow, TCS_MULTILINE, 0)
+        Style = Style Or IIf(m_bHotTracking, TCS_HOTTRACK, 0) Or IIf(m_bMultiSelect, TCS_MULTISELECT, 0) Or Choose(m_ePlacement + 1, 0, TCS_BOTTOM, TCS_VERTICAL Or TCS_MULTILINE, TCS_VERTICAL Or TCS_MULTILINE Or TCS_BOTTOM)
     End Sub
 
     Private Sub Base_BaseReady()
         Dim oTab            As Tab
 
         m_oImages_ImagesChange
+        pvSetSeparators
         For Each oTab In m_oTabs
             pvInsert oTab
         Next

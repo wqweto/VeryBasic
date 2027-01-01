@@ -16,6 +16,8 @@ DefObj A-Z
 
 '--- libraries
 Private Const STR_LIBRARIES             As String = "|vb=forms|comctllib=comctllib|mscomctllib=comctllib|comctl2=mscomctl2|mscomctl2=mscomctl2|mscomdlg=mscomdlg|richtextlib=richtextlib|"
+Private Const STR_LIBRARY_UNITS         As String = "|forms=VB|comctllib=ComctlLib|mscomctl2=MSComCtl2|mscomdlg=MSComDlg|richtextlib=RichTextLib|"
+Private Const STR_PICTURES              As String = " icon picture mouseicon dragicon maskpicture palette disabledpicture downpicture "
 Private Const STR_LIBRARY_FILES         As String = "forms comctllib mscomctl2 mscomdlg richtextlib"
 Private Const STR_LIBRARY_ENUMS         As String = " alignment appearance arrows format orientation startofweek "
 Private Const STR_BASES                 As String = " Form MDIForm PropertyPage UserControl UserDocument "
@@ -87,6 +89,7 @@ Private m_lProperties               As Long
 Private m_sBase                     As String
 Private m_sBaseName                 As String
 Private m_sFrame                    As String
+Private m_sClassNames               As String
 Private m_sControls                 As String
 Private m_sMembers                  As String
 '--- result
@@ -151,8 +154,9 @@ End Type
 '--- sHeader is the file up to its first Attribute, sControls has the libraries whose controls have classes, as in FindPair, and
 '--- sProjects the other projects with controls. sMembers has the names of the members in the code, between spaces. Returns the
 '--- text of the designer part, empty for other files. cLibraries gets the ones that it needs. Frame is the MDI form of the project
-Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cLibraries As Collection, cNotes As Collection, Optional Frame As String) As String
+Public Function ImportDesigner(sHeader As String, sFile As String, sClass As String, sProject As String, sControls As String, sProjects As String, sMembers As String, cLibraries As Collection, cNotes As Collection, Optional Frame As String, Optional ClassNames As String) As String
     m_sFrame = Frame
+    m_sClassNames = ClassNames
     pvParseHeader sHeader
     If m_lControls = 0 Then
         Exit Function
@@ -529,7 +533,7 @@ Private Function pvGetDesignerText(sClass As String) As String
             If Not .IsMissing Then
                 If InStr(sNames, "|" & LCase$(.Name) & "|") = 0 Then
                     sNames = sNames & LCase$(.Name) & "|"
-                    cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & .ClassName
+                    cLines.Add STR_INDENT & "Public WithEvents " & pvPad(QuoteName(.Name) & IIf(.Index <> LNG_NO_INDEX, "()", vbNullString), 18) & "As " & pvGetTypeName(lIdx)
                 End If
             End If
         End With
@@ -840,6 +844,16 @@ Private Function pvGetVariable(ByVal lControl As Long) As String
     End With
 End Function
 
+'--- the program can have a class with the name of one of the library
+Private Function pvGetTypeName(ByVal lControl As Long) As String
+    With m_aControls(lControl)
+        pvGetTypeName = .ClassName
+        If Not .IsUser And InStr(m_sClassNames, " " & LCase$(.ClassName) & " ") <> 0 Then
+            pvGetTypeName = FindPair(STR_LIBRARY_UNITS, FindPair(STR_LIBRARIES, .Library)) & "." & .ClassName
+        End If
+    End With
+End Function
+
 Private Sub pvWriteNewControl(ByVal lControl As Long)
     Dim lIdx            As Long
     Dim lFirst          As Long
@@ -864,10 +878,10 @@ Private Sub pvWriteNewControl(ByVal lControl As Long)
                 End If
             Next
             If Not bFound Then
-                pvAddCode 0, "ReDim " & QuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & .ClassName
+                pvAddCode 0, "ReDim " & QuoteName(.Name) & "(" & lFirst & " To " & lLast & ") As " & pvGetTypeName(lControl)
             End If
         End If
-        sText = "Set " & pvGetVariable(lControl) & " = " & m_sBaseName & ".AddControl(New " & .ClassName & ", """ & .Name & """"
+        sText = "Set " & pvGetVariable(lControl) & " = " & m_sBaseName & ".AddControl(New " & pvGetTypeName(lControl) & ", """ & .Name & """"
         If .Parent <> 1 Then
             sText = sText & ", " & pvGetVariable(.Parent)
         End If
@@ -1149,6 +1163,10 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteList lProperty
     ElseIf sName = " itemdata " Then
         '--- written after the list
+    ElseIf InStr(STR_PICTURES, sName) <> 0 And m_aProperties(lProperty).Value = "0" Then
+        '--- there is none
+    ElseIf sName = " linktopic " And lControl = 1 And Not pvIsSource() Then
+        '--- every form has one, but only a source needs it
     ElseIf sName = " propertypages " Then
         '--- only a designer opens them
     ElseIf sName = " datasource " And Not m_aControls(lControl).IsHosted Then
@@ -1174,6 +1192,17 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         pvWriteValue lProperty, "." & m_aProperties(lProperty).Name & " = "
     End If
 End Sub
+
+'--- LinkMode of the form
+Private Function pvIsSource() As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lProperties
+        If m_aProperties(lIdx).Control = 1 And LCase$(m_aProperties(lIdx).Name) = "linkmode" Then
+            pvIsSource = (Val(m_aProperties(lIdx).Value) <> 0)
+        End If
+    Next
+End Function
 
 '--- sTarget is the statement up to the value
 Private Sub pvWriteValue(ByVal lProperty As Long, sTarget As String, Optional ByVal Indent As Long = 1)

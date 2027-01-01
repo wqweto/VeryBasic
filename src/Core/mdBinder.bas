@@ -994,6 +994,8 @@ Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataT
     eToSlot = GetSlot(eTo)
     If eFrom = eTo Then
         CanConvert = True
+    ElseIf GetKind(eFrom) = ucsKndRecord And GetKind(eTo) = ucsKndRecord Then
+        CanConvert = pvIsSameRecord(eFrom, eTo)
     ElseIf eFromSlot = ucsTypRec Or eToSlot = ucsTypRec Then
         CanConvert = False
     ElseIf eFromSlot = ucsTypVar Or eToSlot = ucsTypVar Then
@@ -1013,6 +1015,30 @@ Public Function CanConvert(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataT
     Else
         CanConvert = (eFromSlot <> ucsTypObj And eToSlot <> ucsTypObj)
     End If
+End Function
+
+'--- two files can have the same private UDT
+Private Function pvIsSameRecord(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum) As Boolean
+    Dim lIdx            As Long
+    Dim eField          As UcsDataTypeEnum
+    Dim eOther          As UcsDataTypeEnum
+
+    If StrComp(g_uOutput.Types(eFrom).Name, g_uOutput.Types(eTo).Name, vbTextCompare) <> 0 Then
+        Exit Function
+    ElseIf g_uOutput.Types(eFrom).FieldCount <> g_uOutput.Types(eTo).FieldCount Then
+        Exit Function
+    End If
+    pvIsSameRecord = True
+    For lIdx = 1 To g_uOutput.Types(eFrom).FieldCount
+        eField = g_uOutput.Types(eFrom).Fields(lIdx).DataType
+        eOther = g_uOutput.Types(eTo).Fields(lIdx).DataType
+        If eField <> eOther And pvIsSameRecord Then
+            pvIsSameRecord = False
+            If GetKind(eField) = ucsKndRecord And GetKind(eOther) = ucsKndRecord Then
+                pvIsSameRecord = pvIsSameRecord(eField, eOther)
+            End If
+        End If
+    Next
 End Function
 
 '--- arrays of UDTs and of fixed-length strings do not fit in a Variant
@@ -1430,7 +1456,8 @@ Private Function pvBindIndex(ByVal lNode As Long, ByVal lCallee As Long, ByVal e
                 pvWrapObject lCallee
                 pvBindIndex = pvBindIndex(lNode, lCallee, eMode)
             ElseIf lSymbol = 0 Then
-                ReportError ucsErrNoField, lCallee, Param:="Item"
+                ReportWarning ucsWrnFails, lCallee, Param:=GetErrorText(ucsErrNoMember)
+                pvBindIndex = pvBindLate(lNode, lCallee, ucsAccLateIndex)
             Else
                 lCallee = pvWrapDefault(lCallee, lSymbol)
                 pvBindIndex = pvBindClassMember(lNode, g_uTree.Nodes(lNode).FirstChild, lSymbol, eMode)
@@ -2431,7 +2458,7 @@ Private Function pvBindInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
         ElseIf eMode = ucsBndSet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
             '--- VB6 finds only at run time that the property cannot be set
             ReportWarning ucsWrnReadOnly, lNode, Param:=GetNodeName(lCallee)
-            pvBindInvoke = pvBindDefault(lNode, eMode)
+            pvBindInvoke = pvBindLate(lNode, WrapNode(lNode, ucsNodCall), ucsAccLateIndex)
         Else
             ReportError ucsErrReadOnly, lNode, Param:=GetNodeName(lCallee)
             pvBindInvoke = False

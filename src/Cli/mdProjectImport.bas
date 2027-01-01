@@ -23,6 +23,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 
 '--- files
 Private Const STR_START_FILE            As String = "main"
+Private Const STR_OTHER_START           As String = "start"
 Private Const STR_START_PROJECT         As String = "startupproject"
 Private Const STR_GROUP                 As String = ".vbg"
 Private Const STR_EXTENSION             As String = ".veb"
@@ -107,6 +108,9 @@ Private Type UcsProjectType
     StartModule         As String
     StartForm           As String
     MdiForm             As String
+    FirstForm           As String
+    ClassNames          As String
+    HasStartup          As Boolean
     HasForms            As Boolean
     UsesForms           As Boolean
     Controls            As String
@@ -168,7 +172,7 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
     If Not pvImportMember(uProject, lMember) Then
         Exit Function
     End If
-    WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & STR_START_FILE & STR_EXTENSION), "%2", uProject.Files.Count - pvCountImported()) & vbCrLf
+    WriteOutput Replace(Replace(STR_IMPORTED, "%1", uProject.Folder & "\" & uProject.StartFile & STR_EXTENSION), "%2", uProject.Files.Count - pvCountImported()) & vbCrLf
     For lMember = 1 To m_lMembers
         If m_aMembers(lMember).State = ucsMemFound Then
             pvAddNote uProject, Mid$(m_aMembers(lMember).File, InStrRev(m_aMembers(lMember).File, "\") + 1), STR_REASON_UNUSED
@@ -490,7 +494,33 @@ Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
             pvReadSetting uProject, Trim$(Left$(sLine, lPos - 1)), Trim$(Mid$(sLine, lPos + 1))
         End If
     Next
+    pvReadClassNames uProject
     pvFindProjects uProject
+End Sub
+
+'--- of forms, controls and classes, between spaces. A class called Main needs another name for the first file of the program
+Private Sub pvReadClassNames(uProject As UcsProjectType)
+    Dim vElem           As Variant
+    Dim sText           As String
+    Dim lPos            As Long
+
+    uProject.ClassNames = " "
+    For Each vElem In uProject.Sources
+        If LCase$(Right$(vElem, 4)) <> ".bas" Then
+            If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+                lPos = InStr(1, sText, "Attribute VB_Name", vbTextCompare)
+                If lPos <> 0 Then
+                    uProject.ClassNames = uProject.ClassNames & LCase$(Split(Mid$(sText, lPos, LNG_MAX_NAME + Len(vElem)) & """""", """")(1)) & " "
+                End If
+            End If
+        End If
+    Next
+    If uProject.StartFile = STR_START_FILE And InStr(uProject.ClassNames, " " & STR_START_FILE & " ") <> 0 Then
+        uProject.StartFile = STR_OTHER_START
+        Set uProject.Names = New Collection
+        uProject.Files.Remove uProject.Files.Count
+        pvAddName uProject, uProject.StartFile
+    End If
 End Sub
 
 Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As String)
@@ -530,6 +560,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
     Case "reference"
         pvReadReference uProject, sText
     Case "startup"
+        uProject.HasStartup = True
         uProject.HasMain = (LCase$(sText) = "sub main")
         If LCase$(sText) <> "sub main" And Left$(sText, 1) <> "(" And LenB(sText) <> 0 Then
             uProject.StartForm = sText
@@ -669,6 +700,10 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
         sText = sText & "Import """ & STR_FORMS & """" & vbCrLf
     End If
     sText = sText & uProject.Controls & pvGetProjectImports(uProject) & uProject.Imports
+    If Not uProject.HasStartup And LenB(uProject.StartModule) = 0 And Not uProject.IsLibrary And Not uProject.IsImported Then
+        '--- older versions of VB start with the first form and do not write it
+        uProject.StartForm = uProject.FirstForm
+    End If
     If uProject.IsImported Then
         If uProject.HasMain And LenB(uProject.StartModule) <> 0 Then
             sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "    " & QuoteName(uProject.StartModule) & ".Main" & vbCrLf & "End Sub" & vbCrLf
@@ -677,6 +712,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
         sText = sText & vbCrLf & QuoteName(uProject.StartForm) & ".Show" & vbCrLf
     ElseIf LenB(uProject.StartModule) <> 0 Then
         sText = sText & vbCrLf & QuoteName(uProject.StartModule) & ".Main" & vbCrLf
+    ElseIf Not uProject.IsLibrary Then
+        '--- only other programs use it
+        sText = sText & vbCrLf & "Public Sub Main()" & vbCrLf & "End Sub" & vbCrLf
     End If
     If uProject.HasForms And LenB(uProject.StartForm & uProject.StartModule) <> 0 And Not uProject.IsImported Then
         '--- as long as there are forms
@@ -753,15 +791,26 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     uProject.Texts.Add CombinePath(uProject.File, sSource)
     sName = pvGetUniqueName(uProject, pvGetBaseName(sSource))
     sClass = pvRemoveHeader(sText, sStart)
+    If sStart Like "*Begin VB.*Form *" Then
+        If InStr(1, sText, "Attribute VB_PredeclaredId", vbTextCompare) = 0 Then
+            '--- VB4 does not write that the name of a form is a variable too
+            lPos = InStr(sText, vbCrLf) + 1
+            sText = Left$(sText, lPos) & "Attribute VB_PredeclaredId = True" & vbCrLf & Mid$(sText, lPos + 1)
+            lPos = 0
+        End If
+        If LenB(uProject.FirstForm) = 0 Then
+            uProject.FirstForm = sClass
+        End If
+    End If
     ScanSource sText, uTree, uDiags
     If LenB(sStart) <> 0 Then
         Set cLibraries = New Collection
-        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes, Frame:=pvFindMdiForm(uProject, sStart))
+        sDesigner = ImportDesigner(sStart, CombinePath(uProject.File, sSource), sClass, uProject.Name, uProject.ControlLibraries, uProject.Projects, pvGetMembers(uTree), cLibraries, uProject.Notes, Frame:=pvFindMdiForm(uProject, sStart), ClassNames:=uProject.ClassNames)
         For Each vElem In cLibraries
             pvAddLibrary uProject, CStr(vElem(0)), CStr(vElem(1)), CStr(vElem(2))
         Next
     End If
-    pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0
+    pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0, HasDesigner:=LenB(sDesigner) <> 0
     If ReplaceThunks(sText, sHeader) Then
         m_bHasCallbacks = True
     End If
@@ -863,7 +912,8 @@ Private Function pvRemoveHeader(sText As String, sStart As String) As String
 End Function
 
 '--- words that mean something else in VeryBasic. In a class the options move before it
-Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText As String, sHeader As String, ByVal IsClass As Boolean)
+Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText As String, sHeader As String, ByVal IsClass As Boolean, ByVal HasDesigner As Boolean)
+    Dim sReturns        As String
     Dim lIdx            As Long
     Dim bFirst          As Boolean
     Dim bDeclares       As Boolean
@@ -876,6 +926,7 @@ Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText
     lGlobal = InternName("Global")
     lDataObject = InternName("DataObject")
     lProject = InternName(uProject.Name)
+    sReturns = pvFindReturns(uTree)
     m_lEdits = 0
     bFirst = True
     For lIdx = 1 To uTree.TokenCount
@@ -902,6 +953,12 @@ Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText
                 End Select
             ElseIf .NameId = lGlobal And bFirst And Not pvIsField(uTree, lIdx) Then
                 pvAddEdit .Position, .Size, "Public"
+            ElseIf .Kind = ucsTokName And InStr(sReturns, " " & lIdx & " ") <> 0 Then
+                '--- Return without GoSub
+                pvAddEdit .Position, .Size, "Error 3"
+            ElseIf HasDesigner And .Kind = ucsTokName And pvIsClassEvent(uTree, lIdx) Then
+                '--- VB6 never calls it in a form or a control, and the designer part has its own one
+                pvAddEdit .Position, .Size, "Unused_" & Mid$(sText, .Position, .Size)
             ElseIf LenB(sLibrary) <> 0 And pvIsQualified(uTree, lIdx, lDataObject) Then
                 '--- the same type as for the other controls
                 pvAddEdit .Position, uTree.Tokens(lIdx + 2).Position - .Position, vbNullString
@@ -924,6 +981,49 @@ Private Sub pvFixWords(uProject As UcsProjectType, uTree As UcsSyntaxTree, sText
         sHeader = sHeader & "Option Declare Ansi" & vbCrLf
     End If
 End Sub
+
+'--- the numbers of the tokens, between spaces, in procedures without GoSub. VB6 has an error there when it runs
+Private Function pvFindReturns(uTree As UcsSyntaxTree) As String
+    Dim lIdx            As Long
+    Dim sFound          As String
+    Dim bGoSub          As Boolean
+
+    pvFindReturns = " "
+    For lIdx = 2 To uTree.TokenCount - 1
+        With uTree.Tokens(lIdx)
+            If .Kind = ucsTokName Then
+                Select Case LCase$(GetNameText(.NameId))
+                Case "gosub"
+                    bGoSub = True
+                Case "return"
+                    If pvIsStatementStart(uTree, lIdx) And uTree.Tokens(lIdx + 1).Kind <= ucsTokColon Then
+                        sFound = sFound & lIdx & " "
+                    End If
+                End Select
+            ElseIf .Kind = ucsTokKeyword And .NameId = ucsKwdEnd Then
+                Select Case uTree.Tokens(lIdx + 1).NameId
+                Case ucsKwdSub, ucsKwdFunction, ucsKwdProperty
+                    If Not bGoSub Then
+                        pvFindReturns = pvFindReturns & sFound
+                    End If
+                    bGoSub = False
+                    sFound = vbNullString
+                End Select
+            End If
+        End With
+    Next
+End Function
+
+Private Function pvIsClassEvent(uTree As UcsSyntaxTree, ByVal lToken As Long) As Boolean
+    If lToken > 1 Then
+        If pvIsAfter(uTree, lToken, ucsKwdSub) Then
+            Select Case LCase$(GetNameText(uTree.Tokens(lToken).NameId))
+            Case "class_initialize", "class_terminate"
+                pvIsClassEvent = True
+            End Select
+        End If
+    End If
+End Function
 
 '--- True for a name with a dot and another one after it, of any kind when lName is 0
 Private Function pvIsQualified(uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal lName As Long) As Boolean
@@ -1174,11 +1274,12 @@ Private Function pvGetBaseName(sFile As String) As String
     End If
 End Function
 
-'--- all new files are in one folder
-Private Function pvGetUniqueName(uProject As UcsProjectType, sName As String) As String
+'--- all new files are in one folder. Windows can give a short name with ~ to another of them
+Private Function pvGetUniqueName(uProject As UcsProjectType, ByVal sName As String) As String
     Dim lCount          As Long
 
     lCount = 1
+    sName = Replace(sName, "~", "_")
     pvGetUniqueName = sName
     Do While pvHasName(uProject.Names, pvGetUniqueName)
         lCount = lCount + 1
@@ -1421,6 +1522,7 @@ End Function
 '--- not a procedure, an object, a constant of a library or a control that is left out
 Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree, ByVal lToken As Long, ByVal HasObjects As Boolean) As Boolean
     Dim sName           As String
+    Dim bConstant       As Boolean
     Dim lIdx            As Long
     Dim sText           As String
     Dim vElem           As Variant
@@ -1429,8 +1531,9 @@ Private Function pvIsVariable(uProject As UcsProjectType, uTree As UcsSyntaxTree
         Exit Function
     End If
     sName = GetNameText(uTree.Tokens(lToken).NameId)
+    bConstant = uTree.Tokens(lToken + 1).Kind <> ucsTokDot And uTree.Tokens(lToken + 1).Kind <> ucsTokBang And Not pvIsReDim(uTree, lToken)
     For lIdx = 2 To 3
-        If InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 Then
+        If bConstant And InStr(STR_CONSTANTS, "|" & Left$(sName, lIdx) & "|") > 0 Then
             If Mid$(sName, lIdx + 1, 1) Like "[A-Z]" Then
                 Exit Function
             End If

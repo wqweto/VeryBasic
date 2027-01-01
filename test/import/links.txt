@@ -1,0 +1,29 @@
+links\main.veb created, source files: 3
+D open
+S open 0
+D mode 0 2
+D change first
+D request 0 first
+D change poked
+S change poked
+D poke 0
+S open 0
+D notify mode 0
+S execute good -1
+S change after good
+D execute 0
+S execute bad -1
+S change after bad
+D execute 285 Foreign application won't perform DDE method or operation
+D notify
+D label after bad
+D close
+D open
+S open 0
+S close
+S close
+D change after bad
+D automatic 0 after bad
+D wrong item 285
+D close
+exit 0

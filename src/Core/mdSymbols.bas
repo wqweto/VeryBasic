@@ -1445,6 +1445,10 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
         If g_uTree.Nodes(lPath).Kind = ucsNodMember Then
             lPrefix = g_uTree.Nodes(g_uTree.Nodes(lPath).FirstChild).NameId
             lSymbol = FindSymbol(lPrefix, 0)
+            If FindUnit(lPrefix) <> 0 Then
+                '--- a control can have the name of its library
+                lSymbol = FindUnit(lPrefix)
+            End If
             If lSymbol <> 0 Then
                 If g_aSymbols(lSymbol).Kind = ucsSymUnit Then
                     lUnit = g_aSymbols(lSymbol).Index
