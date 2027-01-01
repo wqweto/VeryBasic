@@ -57,7 +57,7 @@ End Function
 
 '--- the options of veb build. Bytecode has no lines that a debugger of Windows could show
 Public Function GetBuildOptions(uBuild As UcsBuild) As String
-    GetBuildOptions = Split("|--native |--optimize --cc clang |--optimize --cc vs ", "|")(uBuild.Kind)
+    GetBuildOptions = Split("|--native |--native llvm |--native vs ", "|")(uBuild.Kind)
     If uBuild.HasPdb And uBuild.Kind <> ucsBldBytecode Then
         GetBuildOptions = GetBuildOptions & "--pdb "
     End If

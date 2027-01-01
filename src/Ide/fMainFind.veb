@@ -311,7 +311,7 @@ Partial Class fMain
             End If
         End If
         If bBuilt Then
-            '--- the file, and the compiler that --optimize has chosen
+            '--- the file and the compiler
             pvShowStatus "Built " & Replace(Left$(sOutput, Len(sOutput) - Len(vbCrLf)), vbCrLf, ". ")
         Else
             pvShowStatus "Not built"

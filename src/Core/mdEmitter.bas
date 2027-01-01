@@ -391,7 +391,7 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Case ucsNodUnary
         If GetSlot(g_uTree.Nodes(lLeft).DataType) = ucsTypArr Then
             EmitAddress lLeft
-            Emit ucsOpcLoadIndPtr
+            pvEmitAddressCode ucsOpcLoadIndPtr
         Else
             EmitExpression lLeft, eType
         End If
@@ -658,6 +658,11 @@ Private Function pvGetConstantType(vValue As Variant) As UcsDataTypeEnum
     End If
 End Function
 
+'--- the address of an object, which has the size of a Long in a program for x86
+Private Sub pvEmitAddressCode(ByVal eOpcode As UcsOpcodeEnum, Optional ByVal Operand As Long, Optional ByVal StackChange As Long)
+    Emit (eOpcode And LNG_OPCODE_FAMILY) + GetPointerType(), Operand, StackChange
+End Sub
+
 Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal eTarget As UcsDataTypeEnum)
     Dim vTyped          As Variant
 
@@ -826,14 +831,15 @@ Private Sub pvEmitElement(ByVal lNode As Long, ByVal lArray As Long)
 
     eArray = g_uTree.Nodes(lArray).DataType
     bInPlace = pvIsInPlace(lArray)
-    If HasAddress(lArray) Or IsConstantArray(lArray) Then
+    Select Case True
+    Case HasAddress(lArray), IsConstantArray(lArray)
         EmitAddress lArray
-    Else
+    Case Else
         lSlot = pvAddTemp(eArray)
         EmitExpression lArray, eArray
         Emit ucsOpcStoreLocalArr, lSlot, -1
         Emit ucsOpcPushLocalRef, lSlot, 1
-    End If
+    End Select
     lIndex = g_uTree.Nodes(lArray).NextNode
     Do While lIndex <> 0
         If g_uTree.Nodes(lIndex).DataType = ucsTypPtr Then
@@ -876,22 +882,22 @@ Private Sub pvEmitPointer(ByVal lNode As Long)
     If g_uTree.Nodes(lNode).Access = ucsAccVariable And (g_uTree.Nodes(lNode).Flags And ucsFlgNew) = 0 Then
         lSymbol = g_uTree.Nodes(lNode).Symbol
         If g_aSymbols(lSymbol).Kind = ucsSymGlobal Then
-            Emit ucsOpcLoadGlobalPtr, g_aSymbols(lSymbol).Index, 1
+            pvEmitAddressCode ucsOpcLoadGlobalPtr, g_aSymbols(lSymbol).Index, 1
         ElseIf g_aSymbols(lSymbol).IsByRef Then
-            Emit ucsOpcLoadRefPtr, g_aSymbols(lSymbol).Index, 1
+            pvEmitAddressCode ucsOpcLoadRefPtr, g_aSymbols(lSymbol).Index, 1
         Else
-            Emit ucsOpcLoadLocalPtr, g_aSymbols(lSymbol).Index, 1
+            pvEmitAddressCode ucsOpcLoadLocalPtr, g_aSymbols(lSymbol).Index, 1
         End If
     ElseIf pvIsControl(lNode) Then
-        Emit ucsOpcLoadLocalPtr, pvEmitControl(lNode), 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, pvEmitControl(lNode), 1
     ElseIf HasAddress(lNode) Then
         EmitAddress lNode
-        Emit ucsOpcLoadIndPtr
+        pvEmitAddressCode ucsOpcLoadIndPtr
     Else
         lSlot = pvAddTemp(g_uTree.Nodes(lNode).DataType)
         EmitExpression lNode, g_uTree.Nodes(lNode).DataType
         Emit ucsOpcStoreLocalObj, lSlot, -1
-        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, lSlot, 1
     End If
 End Sub
 
@@ -1115,15 +1121,15 @@ Private Sub pvEmitSink(ByVal lNode As Long)
 
     Select Case g_uTree.Nodes(lNode).Access
     Case ucsAccOwnField
-        Emit ucsOpcLoadLocalPtr, 0, 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, 0, 1
         EmitAddress lNode
     Case ucsAccMember
         lBase = g_uTree.Nodes(lNode).FirstChild
         lSlot = pvAddTemp(g_uTree.Nodes(lBase).DataType)
         EmitExpression lBase, g_uTree.Nodes(lBase).DataType
         Emit ucsOpcStoreLocalObj, lSlot, -1
-        Emit ucsOpcLoadLocalPtr, lSlot, 1
-        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, lSlot, 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, lSlot, 1
         Emit ucsOpcObjectFieldRef, g_uTree.Nodes(lNode).Index
     Case Else
         Emit ucsOpcPushNothing, , 1
@@ -1723,7 +1729,7 @@ Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
         Emit ucsOpcRecordToAnsi, eType
         lSlot = pvAddTemp(ucsTypStr)
         Emit ucsOpcStoreLocalStr, lSlot, -1
-        Emit ucsOpcLoadLocalPtr, lSlot, 1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, lSlot, 1
         pvAddCopy lSlot, lArg
     ElseIf GetSlot(eType) = ucsTypRec Then
         pvEmitRecord lArg
@@ -1745,7 +1751,7 @@ Private Sub pvEmitAnyArgument(ByVal lArg As Long, ByVal bAnsi As Boolean)
         End If
     End If
     If bByVal Then
-        Emit ucsOpcLoadIndPtr
+        pvEmitAddressCode ucsOpcLoadIndPtr
     End If
 End Sub
 
@@ -2124,7 +2130,7 @@ Public Sub EmitWithTarget(ByVal lNode As Long, ByVal lSlot As Long, cLocks As Co
         pvEmitRecord lNode
         '--- the UDT returned by a function has to stay
         m_lTemps = 0
-        Emit ucsOpcStoreLocalPtr, lSlot, -1
+        pvEmitAddressCode ucsOpcStoreLocalPtr, lSlot, -1
         If HasAddress(lNode) Then
             pvEmitLocks lNode, cLocks
         End If
@@ -2149,7 +2155,7 @@ Public Sub EmitArgumentCopy(ByVal lSlot As Long, ByVal lBlock As Long, ByVal eBl
     If lPointer >= 0 Then
         Emit ucsOpcPushParamRef, lBlock, 1
         Emit ucsOpcFieldRef, eBlock * LNG_TYPE_FACTOR + lField
-        Emit ucsOpcStoreLocalPtr, lPointer, -1
+        pvEmitAddressCode ucsOpcStoreLocalPtr, lPointer, -1
     End If
 End Sub
 

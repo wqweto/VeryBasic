@@ -4864,14 +4864,15 @@ Private Sub pvCompileWith(ByVal lNode As Long)
     lExpr = g_uTree.Nodes(lBody).NextNode
     lOuter = g_lWithSymbol
     lOuterName = g_lWithName
-    If pvIsModuleName(lExpr) Or IsOwnBaseName(lExpr) Then
+    Select Case True
+    Case pvIsModuleName(lExpr), IsOwnBaseName(lExpr)
         '--- there is no object, the name is put before each dot
         g_lWithName = g_uTree.Nodes(lExpr).NameId
         pvCompileBlock lBody
         StartStatement g_uTree.Nodes(lNode).EndToken
         g_lWithName = lOuterName
         Exit Sub
-    End If
+    End Select
     lSymbol = AddSymbol(ucsSymLocal, 0, 0)
     If BindObject(lExpr) Then
         eType = g_uTree.Nodes(lExpr).DataType

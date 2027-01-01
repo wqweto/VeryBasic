@@ -1426,9 +1426,10 @@ Private Sub pvParsePrintArguments(ByVal lCall As Long)
             End If
             m_lToken = m_lToken + 1
             bValue = False
-            If pvIsStatementEnd() Or pvIsKeyword(ucsKwdElse) Then
+            Select Case True
+            Case pvIsStatementEnd(), pvIsKeyword(ucsKwdElse)
                 pvAddChild lCall, pvAddNode(ucsNodOmitted, m_lToken)
-            End If
+            End Select
         ElseIf pvIsToken(ucsTokSemicolon) Then
             lNode = pvAddNode(ucsNodCall, m_lToken)
             m_uTree.Nodes(lNode).DataType = ucsTypNone
@@ -1758,9 +1759,10 @@ Private Sub pvParseInlineBlock(ByVal lBranch As Long)
     lBlock = pvAddNode(ucsNodBlock, m_lToken)
     pvAddChild lBranch, lBlock
     Do While Not m_bFailed
-        If pvIsToken(ucsTokEndOfLine) Or pvIsToken(ucsTokEndOfFile) Or pvIsKeyword(ucsKwdElse) Then
+        Select Case True
+        Case pvIsToken(ucsTokEndOfLine), pvIsToken(ucsTokEndOfFile), pvIsKeyword(ucsKwdElse)
             Exit Do
-        End If
+        End Select
         If pvIsLineNumber() Then
             '--- a line number stands for GoTo
             lNode = pvAddNode(ucsNodGoTo, m_lToken)
@@ -2057,15 +2059,16 @@ Private Function pvParsePath(ByVal ePath As UcsPathEnum) As Long
         Exit Function
     End If
     lStart = m_lToken
-    If pvIsToken(ucsTokDot) Or pvIsToken(ucsTokBang) Then
+    Select Case True
+    Case pvIsToken(ucsTokDot), pvIsToken(ucsTokBang)
         lNode = pvAddNode(ucsNodWithTarget, m_lToken)
         m_uTree.Nodes(lNode).DataType = ucsTypNone
-    Else
+    Case Else
         lNode = pvAddNode(IIf(pvIsKeyword(ucsKwdMe), ucsNodMe, ucsNodName), m_lToken)
         m_uTree.Nodes(lNode).NameId = m_uTree.Tokens(m_lToken).NameId
         m_uTree.Nodes(lNode).DataType = ucsTypNone
         m_lToken = m_lToken + 1
-    End If
+    End Select
     Do While Not m_bFailed
         Select Case m_uTree.Tokens(m_lToken).Kind
         Case ucsTokDot, ucsTokBang
@@ -2311,10 +2314,11 @@ Private Sub pvExpectEnd(ByVal eKeyword As UcsKeywordEnum, ByVal lStart As Long)
 End Sub
 
 Private Function pvSkipSeparator() As Boolean
-    If pvIsToken(ucsTokEndOfLine) Or pvIsToken(ucsTokColon) Then
+    Select Case True
+    Case pvIsToken(ucsTokEndOfLine), pvIsToken(ucsTokColon)
         m_lToken = m_lToken + 1
         pvSkipSeparator = True
-    End If
+    End Select
 End Function
 
 Private Sub pvSkipToEndOfLine()

@@ -15,7 +15,7 @@ DefObj A-Z
 
 '--- Output is empty for a file beside the source. Compiler is a name or a path of a C compiler, empty for the one that
 '--- comes with veb, and Arguments are added to its command line. CodeFile is for the C code, without making a program.
-'--- With IsOptimized the result names the compiler. HasPdb is for a PDB file beside a native program.
+'--- With ShowsCompiler the result names the compiler. HasPdb is for a PDB file beside a native program.
 '--- HasMemory is for a program that uses the arrays of g_uMem with addresses, such as the VM, IsLeakTest for one that looks
 '--- for memory that is left
 Public Type UcsBuildOptions
@@ -24,7 +24,7 @@ Public Type UcsBuildOptions
     IsWindowed          As Boolean
     IsNative            As Boolean
     IsUnchecked         As Boolean
-    IsOptimized         As Boolean
+    ShowsCompiler       As Boolean
     IsLeakTest          As Boolean
     HasMemory           As Boolean
     HasPdb              As Boolean
@@ -239,7 +239,7 @@ Public Function BuildProgram(oCompiler As cCompiler, uOptions As UcsBuildOptions
         Exit Function
     End If
     sText = GetFullPath(sOutput)
-    If uOptions.IsOptimized Then
+    If uOptions.ShowsCompiler Then
         sText = sText & vbCrLf & Replace(STR_COMPILED, "%1", uOptions.Compiler)
     End If
     BuildProgram = True

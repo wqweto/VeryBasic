@@ -84,7 +84,7 @@ Write-Host 'Compile the C compiler'
 
 #--- native code. The one of a release is optimized, and all tests run with it
 Write-Host 'Compile src\Ide\main.veb'
-$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb $(if ($AllTests) { '--optimize' } else { '--native' }) -o `"$(Join-Path $sBin 'veb-ide.exe')`"" $sRoot -Timeout 180
+$oResult = Invoke-Program (Join-Path $sBin 'veb.exe') "build src\Ide\main.veb $(if ($AllTests) { '--native llvm' } else { '--native' }) -o `"$(Join-Path $sBin 'veb-ide.exe')`"" $sRoot -Timeout 180
 if ($oResult.Exit -ne '0') { throw "Compile failed: $($oResult.Error)" }
 $oResult.Output.TrimEnd().Split("`n") | Select-Object -Skip 1 | ForEach-Object { "  $_" } | Write-Host
 

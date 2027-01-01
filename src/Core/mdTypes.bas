@@ -192,9 +192,10 @@ Private Function pvGetArithmeticType(ByVal eOperator As UcsOperatorEnum, ByVal e
     ElseIf eLeft = ucsTypCur Or eRight = ucsTypCur Then
         pvGetArithmeticType = ucsTypCur
         If eOperator = ucsOprMul Then
-            If pvIsFloating(eLeft) Or pvIsFloating(eRight) Then
+            Select Case True
+            Case pvIsFloating(eLeft), pvIsFloating(eRight)
                 pvGetArithmeticType = ucsTypDbl
-            End If
+            End Select
         End If
     ElseIf eLeft = ucsTypDbl Or eRight = ucsTypDbl Or eLeft = ucsTypStr Or eRight = ucsTypStr Then
         pvGetArithmeticType = ucsTypDbl

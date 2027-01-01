@@ -70,7 +70,7 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --windowed       Makes a program without a console" & vbCrLf & _
                                                     "  --x64            Makes a program for 64-bit Windows" & vbCrLf & _
                                                     "  --native         Makes machine code, which is faster than bytecode" & vbCrLf & _
-                                                    "  --optimize       Makes optimized machine code, with Clang or Visual Studio" & vbCrLf & _
+                                                    "  --native vs, --native llvm  The same, optimized by Visual Studio or Clang" & vbCrLf & _
                                                     "  --cc <compiler>  Makes machine code with this C compiler: vs, gcc, clang," & vbCrLf & _
                                                     "                   pelles or a path" & vbCrLf & _
                                                     "  --cc-options <options>  Adds these to the command line of the C compiler," & vbCrLf & _
@@ -357,9 +357,13 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
                 uOptions.IsLibrary = True
             Case "--native"
                 uOptions.IsNative = True
-            Case "--optimize"
-                uOptions.IsNative = True
-                uOptions.IsOptimized = True
+                If lIdx < cArgs.Count Then
+                    Select Case LCase$(cArgs.Item(lIdx + 1))
+                    Case "vs", "llvm"
+                        uOptions.Compiler = LCase$(cArgs.Item(lIdx + 1))
+                        cArgs.Remove lIdx + 1
+                    End Select
+                End If
             Case "--uncompressed"
                 uOptions.IsUncompressed = True
             Case "--x64"
@@ -409,12 +413,10 @@ Private Function pvReadBuildOptions(cArgs As Collection, uOptions As UcsBuildOpt
         WriteErrorOutput Replace(STR_ERR_UNKNOWN_OPTION, "%1", cArgs.Item(2)) & vbCrLf
         Exit Function
     End If
-    If uOptions.IsOptimized And LenB(uOptions.Compiler) = 0 Then
-        uOptions.Compiler = STR_OPTIMIZERS
-    End If
 #If Win64 Then
     uOptions.IsX64 = True
 #End If
+    uOptions.ShowsCompiler = uOptions.IsNative And Not IsBuiltInCompiler(uOptions.Compiler)
     pvReadBuildOptions = True
 End Function
 

@@ -770,13 +770,14 @@ Private Sub pvReadStatement(ByVal lToken As Long, ByVal lEnd As Long, lLevel As 
     If lToken = lEnd Then
         Exit Sub
     End If
-    If pvIsInside(STR_BLOCK_TYPE) Or pvIsInside(STR_BLOCK_ENUM) Then
+    Select Case True
+    Case pvIsInside(STR_BLOCK_TYPE), pvIsInside(STR_BLOCK_ENUM)
         If pvGetKeyword(lToken) <> ucsKwdEnd Or m_uTree.Tokens(lToken + 1).Kind <> ucsTokKeyword Or m_uTree.Tokens(lToken + 1).NameId = ucsKwdAs Then
             pvDeclareName lToken, Role:=ucsRolMember
             pvKeepColumns lToken, lEnd
             Exit Sub
         End If
-    End If
+    End Select
     lStart = lToken
     Do While pvIsModifier(pvGetKeyword(lToken)) And lToken < lEnd
         lToken = lToken + 1

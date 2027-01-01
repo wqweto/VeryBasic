@@ -106,8 +106,7 @@ End Type
 '--- errors
 Private Const STR_ERR_UNKNOWN           As String = "'%1' is not a C compiler that is known: vs, gcc, clang, pelles, tcc or a path"
 Private Const STR_ERR_NOT_INSTALLED     As String = "cannot find the C compiler '%1'. Use --cc with its path"
-Private Const STR_ERR_NO_OPTIMIZER      As String = "cannot find Clang or Visual Studio. Use --cc with the path of a C compiler"
-Private Const STR_ERR_ARGUMENTS         As String = "the C compiler that comes with veb has no options. Use --optimize, or --cc with another one"
+Private Const STR_ERR_ARGUMENTS         As String = "the C compiler that comes with veb has no options. Use --cc with another one"
 Private Const STR_ERR_NO_LIBRARY        As String = "cannot load '%1', it has to be in the folder Runtime beside veb.exe"
 Private Const STR_ERR_NO_LINES          As String = "a PDB file needs TCC, Clang or Visual Studio"
 Private Const STR_ERR_CODE              As String = "the C code has errors:"
@@ -125,8 +124,7 @@ Private Const LNG_TEXT_SIZE             As Long = 8192
 '--- messages of a compiler
 Private Const STR_PROGRESS              As String = "Compiling C code"
 Private Const STR_LOG_EXTENSION         As String = ".log"
-'--- the ones of --optimize, the first that is installed
-Public Const STR_OPTIMIZERS             As String = "clang|vs"
+Private Const STR_LLVM                  As String = "llvm"
 '--- times in milliseconds
 Private Const LNG_TIMEOUT               As Long = 600000
 '--- compilers at the same time
@@ -566,7 +564,6 @@ End Sub
 Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As String, sExe As String, sText As String) As Long
     Dim lIdx            As Long
     Dim sName           As String
-    Dim vElem           As Variant
 
     If InStr(sCompiler, "\") <> 0 Or LCase$(Right$(sCompiler, 4)) = ".exe" Then
         '--- by the name of the file, clang.exe has the letters of cl.exe too
@@ -586,18 +583,9 @@ Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As 
         pvChooseCompiler = lIdx
         Exit Function
     End If
-    If sCompiler = STR_OPTIMIZERS Then
-        For Each vElem In Split(sCompiler, "|")
-            pvChooseCompiler = pvChooseCompiler(aCompilers, CStr(vElem), sExe, sText)
-            If pvChooseCompiler <> 0 Then
-                Exit Function
-            End If
-        Next
-        sText = STR_ERR_NO_OPTIMIZER
-        Exit Function
-    End If
+    sName = IIf(LCase$(sCompiler) = STR_LLVM, "clang", LCase$(sCompiler))
     For lIdx = 1 To UBound(aCompilers)
-        If LCase$(sCompiler) = aCompilers(lIdx).Name Then
+        If sName = aCompilers(lIdx).Name Then
             sExe = pvFindCompiler(aCompilers(lIdx))
             If LenB(sExe) <> 0 Then
                 pvChooseCompiler = lIdx

@@ -606,11 +606,12 @@ Private Function pvCallSystem(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltDoEvents
             uResult.Whole = DoEvents()
         Case ucsBltFileCopy
-            If IsFileOpen(.Strings(lArg)) Or IsFileOpen(.Strings(lArg + LNG_SLOT)) Then
+            Select Case True
+            Case IsFileOpen(.Strings(lArg)), IsFileOpen(.Strings(lArg + LNG_SLOT))
                 pvCallSystem = ucsErrFileOpen
-            Else
+            Case Else
                 FileCopy .Strings(lArg), .Strings(lArg + LNG_SLOT)
-            End If
+            End Select
         Case ucsBltFileDateTime
             uResult.Moment = FileDateTime(.Strings(lArg))
         Case ucsBltFileLen

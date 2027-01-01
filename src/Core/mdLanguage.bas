@@ -444,9 +444,10 @@ Private Function pvGetNamesKind(uTree As UcsSyntaxTree, ByVal lPath As Long) As 
             End If
         Case ucsKwdDim, ucsKwdConst, ucsKwdSub, ucsKwdFunction, ucsKwdType, ucsKwdEnum, ucsKwdClass, ucsKwdEvent, ucsKwdWithEvents, ucsKwdOption, ucsKwdImport
             If lPath > 2 Then
-                If pvIsWord(uTree, lPath - 2, ucsKwdEnd) Or pvIsWord(uTree, lPath - 2, ucsKwdExit) Then
+                Select Case True
+                Case pvIsWord(uTree, lPath - 2, ucsKwdEnd), pvIsWord(uTree, lPath - 2, ucsKwdExit)
                     Exit Function
-                End If
+                End Select
             End If
             pvGetNamesKind = ucsQryNone
         End Select
@@ -1037,13 +1038,14 @@ Private Sub pvListMembers(ByVal eType As UcsDataTypeEnum, ByVal eOuter As UcsDat
 
     For lIdx = 1 To g_lSymbols
         If g_aSymbols(lIdx).Owner = eType Then
-            If IsPublicMember(lIdx) Or pvIsPrivateMember(lIdx) Then
+            Select Case True
+            Case IsPublicMember(lIdx), pvIsPrivateMember(lIdx)
                 If eType = eOuter Then
                     pvAddSymbol lIdx
                 ElseIf IsBaseMember(lIdx, eOuter) Then
                     pvAddSymbol lIdx
                 End If
-            End If
+            End Select
         End If
     Next
 End Sub

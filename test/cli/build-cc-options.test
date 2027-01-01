@@ -1,4 +1,4 @@
 args: build --native --cc-options -O2 ..\build\no-code.veb
 exit: 1
 --- error
-error: the C compiler that comes with veb has no options. Use --optimize, or --cc with another one
+error: the C compiler that comes with veb has no options. Use --cc with another one
