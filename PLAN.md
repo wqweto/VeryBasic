@@ -196,7 +196,8 @@ Variables declared outside procedures are module variables. The code itself is c
 - COM objects, early bound through type libraries or late bound
 - `GoSub`, `On x GoTo` and `On x GoSub` with lists of labels
 - UDTs in a `Variant`, also in a `Collection`. Their fields are found by name, `vItem.Text = "a"`, and a `Variant` with another type is error 13. An array of UDTs cannot be in a `Variant`
-- `Tab` and `Spc` in all kinds of `Print`, and `Width #`- `Line (1, 2)-(3, 4), vbRed, BF`, `PSet (1, 2)`, `Circle (1, 2), 5` and `Print a; b` of a form, which are calls of methods with these names in any class
+- `Tab` and `Spc` in all kinds of `Print`, and `Width #`
+- `Line (1, 2)-(3, 4), vbRed, BF`, `PSet (1, 2)`, `Circle (1, 2), 5` and `Print a; b` of a form, which are calls of methods with these names in any class
 - The VB6 function library: strings, math, dates, `Format`, `Collection`, `MsgBox`, `Command$` and so on
 
 Strings, arrays, variants and UDTs have the same memory layout as in VB6, so existing pointer techniques keep working.
@@ -217,6 +218,7 @@ The reference for all results is VB6 P-code, which is also what the VB6 IDE runs
 **GoSub.** In a procedure with `GoSub` a `Return` without a value goes back to the statement after it. Each call has its own places to return to, in a hidden local variable, so it works with recursion, error handlers and edits while paused. Without `GoSub` a `Return` alone leaves the procedure, where VB6 reports error 3; `veb import` writes `Error 3` for it.
 
 **Errors that VB6 finds only when it runs.** A few statements compile in VB6 and always fail, such as `Text1.Clear`, `oPicture = Nothing` or a `Long` variable for a parameter `ByRef nValue As Integer` of a user control. They compile here too, with the warning 2011, and give the same error.
+
 **Names.** A bare word belongs to the language, the same word in brackets is a name of the program:
 
 - `[...]` can hold any characters except `]` and a line end, for example `[First Name]`, `[_x]` or `[Next]`. `[MyVar]` is the same name as `MyVar`. A type character can follow, as in `[First Name]$`.
@@ -391,6 +393,7 @@ End Class
 - `LinkTopic`, `LinkItem`, `LinkMode` and the events `Link...` are DDE through DDEML. The service has the name in `App.Title`.
 - Property pages and user documents are imported with their code, without a container that shows them.
 - Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`. Between MDI children `LostFocus` comes in another order, and the menu changes later. `Validate` of `Data` does not come for a move by code. A program can have a DDE conversation with itself.
+
 ### 4.9 Standard library
 
 The standard library is a set of `.veb` files inside `veb.exe`. It can be stepped into and read like any other code, and built files contain only the parts that are used.
