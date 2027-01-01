@@ -19,6 +19,7 @@ typedef unsigned __int64 vb_u8;
 #define VB_INLINE static __inline
 #define VB_ALIGN __declspec(align(16))
 #define VB_NORETURN __declspec(noreturn)
+#define VB_RARE __declspec(noinline)
 #define VB_TWICE
 #pragma warning(disable: 4101 4102 4146 4700 4702)
 #else
@@ -36,6 +37,7 @@ typedef unsigned long long vb_u8;
 #define VB_INLINE static inline
 #define VB_ALIGN __attribute__((aligned(16)))
 #define VB_NORETURN __attribute__((noreturn))
+#define VB_RARE __attribute__((noinline))
 #ifdef __TINYC__
 #define VB_TWICE
 #else
@@ -479,7 +481,19 @@ static const vb_plan own_catch_plan = {0, 0, 0, 0, 1};
 #define VB_ENTER(x, q) { x.previous = vb_frames; x.plan = &q; x.position = 0; vb_frames = &x; }
 VB_NORETURN static void own_raise(vb_i4 position, vb_i4 e);
 
+/* p stays in a register when nothing needs its address */
+#if (defined(__clang__) || defined(__GNUC__)) && !defined(__TINYC__)
+#ifdef _WIN64
+register vb_uptr vb_stack __asm__("rsp");
+#else
+register vb_uptr vb_stack __asm__("esp");
+#endif
+#define VB_CHECK_STACK(n) if (vb_stack < (vb_uptr)vb_limit) own_raise(n, VB_ERR_STACK);
+#elif defined(_MSC_VER)
+#define VB_CHECK_STACK(n) { vb_i4 vb_place; if ((vb_uptr)&vb_place < (vb_uptr)vb_limit) own_raise(n, VB_ERR_STACK); }
+#else
 #define VB_CHECK_STACK(n) if ((vb_uptr)&p < (vb_uptr)vb_limit) own_raise(n, VB_ERR_STACK);
+#endif
 
 #define VB_FINITE(x) ((x) - (x) == 0)
 
@@ -490,6 +504,66 @@ __int64 __emul(int, int);
 #else
 #define VB_MUL(x, y) ((vb_i8)(x) * (y))
 #endif
+
+/* functions of the program that shift or rotate, see mdShift.bas. The count is not larger than the number of bits */
+#if defined(_MSC_VER) && !defined(__clang__)
+unsigned int __cdecl _rotl(unsigned int, int);
+unsigned int __cdecl _rotr(unsigned int, int);
+unsigned __int64 __cdecl _rotl64(unsigned __int64, int);
+unsigned __int64 __cdecl _rotr64(unsigned __int64, int);
+unsigned long __cdecl _byteswap_ulong(unsigned long);
+unsigned __int64 __cdecl _byteswap_uint64(unsigned __int64);
+#pragma intrinsic(_rotl, _rotr, _rotl64, _rotr64, _byteswap_ulong, _byteswap_uint64)
+#define VB_ROTL32(x, n) ((vb_i4)_rotl((vb_u4)(x), n))
+#define VB_ROTR32(x, n) ((vb_i4)_rotr((vb_u4)(x), n))
+#define VB_ROTL64(x, n) ((vb_i8)_rotl64((vb_u8)(x), n))
+#define VB_ROTR64(x, n) ((vb_i8)_rotr64((vb_u8)(x), n))
+#define VB_SWAP32(x, n) ((vb_i4)_byteswap_ulong((vb_u4)(x)))
+#define VB_SWAP64(x, n) ((vb_i8)_byteswap_uint64((vb_u8)(x)))
+#else
+#define VB_ROTL32(x, n) ((vb_i4)((vb_u4)(x) << ((n) & 31) | (vb_u4)(x) >> (-(n) & 31)))
+#define VB_ROTR32(x, n) ((vb_i4)((vb_u4)(x) >> ((n) & 31) | (vb_u4)(x) << (-(n) & 31)))
+#define VB_ROTL64(x, n) ((vb_i8)((vb_u8)(x) << ((n) & 63) | (vb_u8)(x) >> (-(n) & 63)))
+#define VB_ROTR64(x, n) ((vb_i8)((vb_u8)(x) >> ((n) & 63) | (vb_u8)(x) << (-(n) & 63)))
+#if (defined(__clang__) || defined(__GNUC__)) && !defined(__TINYC__)
+#define VB_SWAP32(x, n) ((vb_i4)__builtin_bswap32((vb_u4)(x)))
+#define VB_SWAP64(x, n) ((vb_i8)__builtin_bswap64((vb_u8)(x)))
+#else
+#define VB_SWAP32(x, n) own_swap_4(x)
+#define VB_SWAP64(x, n) ((vb_i8)((vb_u8)(vb_u4)own_swap_4((vb_i4)(x)) << 32 | (vb_u4)own_swap_4((vb_i4)((vb_u8)(x) >> 32))))
+VB_INLINE vb_i4 own_swap_4(vb_i4 x)
+{
+    vb_u4 v = (vb_u4)x;
+
+    return (vb_i4)(v << 24 | (v & 0xFF00) << 8 | (v >> 8 & 0xFF00) | v >> 24);
+}
+#endif
+#endif
+#define VB_SHL32(x, n) ((vb_i4)((vb_u4)(x) << (n)))
+#define VB_SHR32(x, n) ((vb_i4)((vb_u4)(x) >> (n)))
+#define VB_SAR32(x, n) ((vb_i4)(x) >> (n))
+#define VB_SHL64(x, n) ((vb_i8)((vb_u8)(x) << (n)))
+#define VB_SHR64(x, n) ((vb_i8)((vb_u8)(x) >> (n)))
+#define VB_SAR64(x, n) ((vb_i8)(x) >> (n))
+
+/* 1 when the numbers are the sign bit (kind 1), powers of two (2) or masks (3). Any store to them makes the state 0 */
+static vb_i4 own_check_table(vb_i4 *state, vb_ptr v, vb_i4 kind, vb_i4 count, vb_i4 size)
+{
+    vb_i8 x, y;
+    vb_i4 i;
+
+    if (*state == 0) {
+        *state = 1;
+        for (i = 0; i < count; i++) {
+            x = (vb_i8)((vb_u8)1 << (kind == 1 ? 8 * size - 1 : i));
+            if (kind == 3) x = (vb_i8)((vb_u8)x * 2 - 1);
+            y = size == 8 ? I8(v + 8 * i) : I4(v + 4 * i);
+            if (size == 4) x = (vb_i4)x;
+            if (x != y) *state = 2;
+        }
+    }
+    return *state == 1;
+}
 
 /* veb build --unchecked: a Long wraps around, and indexes of arrays are not checked */
 #ifdef VB_UNCHECKED
@@ -631,6 +705,31 @@ vb_u8 __udivdi3(vb_u8 x, vb_u8 y) { vb_u8 r; return own_divide_wide(x, y, &r); }
 vb_u8 __umoddi3(vb_u8 x, vb_u8 y) { vb_u8 r; own_divide_wide(x, y, &r); return r; }
 vb_i8 __divdi3(vb_i8 x, vb_i8 y) { vb_u8 r, q = own_divide_wide(x < 0 ? 0 - (vb_u8)x : x, y < 0 ? 0 - (vb_u8)y : y, &r); return (x < 0) != (y < 0) ? 0 - q : q; }
 vb_i8 __moddi3(vb_i8 x, vb_i8 y) { vb_u8 r; own_divide_wide(x < 0 ? 0 - (vb_u8)x : x, y < 0 ? 0 - (vb_u8)y : y, &r); return x < 0 ? 0 - r : r; }
+/* counts from 0 to 63 */
+vb_i8 __ashldi3(vb_i8 x, vb_i4 n)
+{
+    union { vb_i8 w; vb_u4 h[2]; } v;
+
+    v.w = x;
+    if (n & 32) { v.h[1] = v.h[0] << (n & 31); v.h[0] = 0; }
+    else if (n != 0) { v.h[1] = v.h[1] << n | v.h[0] >> (32 - n); v.h[0] <<= n; }
+    return v.w;
+}
+vb_u8 __lshrdi3(vb_u8 x, vb_i4 n)
+{
+    union { vb_u8 w; vb_u4 h[2]; } v;
+
+    v.w = x;
+    if (n & 32) { v.h[0] = v.h[1] >> (n & 31); v.h[1] = 0; }
+    else if (n != 0) { v.h[0] = v.h[0] >> n | v.h[1] << (32 - n); v.h[1] >>= n; }
+    return v.w;
+}
+vb_i8 __ashrdi3(vb_i8 x, vb_i4 n)
+{
+    vb_u8 v = __lshrdi3(x, n);
+
+    return x < 0 && n != 0 ? (vb_i8)(v | ~__lshrdi3(~(vb_u8)0, n)) : (vb_i8)v;
+}
 #endif
 
 /* values in slots. A number in a Variant has nothing to release */
@@ -839,12 +938,64 @@ VB_INLINE vb_i4 vb_var_type(vb_ptr a, vb_i4 *r)
 #define VAR_R8(a, x) { R8((a) + 8) = x; I8(a) = 5; }
 #define VAR_BOOL(a, x) { I8(a) = 11; PUT_I4((a) + 8, x) }
 
+/* a LongLong with a whole number. 0 when the result needs another type. Divisors are often powers of two, and x86 has no fast
+   division for these numbers */
+#define VB_IS_WIDE(t) ((t) == 20 || (t) == 2 || (t) == 3 || (t) == 11 || (t) == 17)
+#define VB_WIDE(a) (VT(a) == 20 ? I8((a) + 8) : VT(a) == 3 ? I4((a) + 8) : VT(a) == 17 ? U1((a) + 8) : I2((a) + 8))
+static VB_RARE vb_i4 own_wide_var(vb_i4 op, vb_ptr r, vb_ptr a, vb_ptr b)
+{
+    vb_u4 t = VT(a), u = VT(b);
+    vb_i8 x, y, z;
+    vb_u8 v, w, m;
+    union { vb_r8 d; vb_u4 h[2]; } q;
+
+    if (!VB_IS_WIDE(t) || !VB_IS_WIDE(u)) return 0;
+    x = VB_WIDE(a);
+    y = VB_WIDE(b);
+    switch (op) {
+    case '&': z = x & y; break;
+    case '|': z = x | y; break;
+    case '^': z = x ^ y; break;
+    case '+':
+        z = (vb_i8)((vb_u8)x + (vb_u8)y);
+        if (((x ^ z) & (y ^ z)) < 0) return 0;
+        break;
+    case '-':
+        z = (vb_i8)((vb_u8)x - (vb_u8)y);
+        if (((x ^ y) & (x ^ z)) < 0) return 0;
+        break;
+    case '*':
+        v = x < 0 ? 0 - (vb_u8)x : (vb_u8)x;
+        w = y < 0 ? 0 - (vb_u8)y : (vb_u8)y;
+        if (v >> 32 != 0 && w >> 32 != 0) return 0;
+        m = (vb_u8)(vb_u4)(v >> 32) * (vb_u4)w + (vb_u8)(vb_u4)(w >> 32) * (vb_u4)v;
+        if (m >> 32 != 0) return 0;
+        m <<= 32;
+        v = (vb_u8)(vb_u4)v * (vb_u4)w;
+        w = m + v;
+        if (w < m || w > ((vb_u8)1 << 63) - ((x < 0) == (y < 0))) return 0;
+        z = (x < 0) == (y < 0) ? (vb_i8)w : (vb_i8)(0 - w);
+        break;
+    default:
+        if (y == 0 || y == -1) return 0;
+        if (x >= 0 && y > 0 && (y & (y - 1)) == 0) {
+            q.d = vb_wide_r8(y);
+            z = op == '%' ? x & (y - 1) : x >> ((q.h[1] >> 20) - 1023);
+        } else {
+            z = op == '%' ? x % y : x / y;
+        }
+    }
+    I8(r) = 20;
+    I8(r + 8) = z;
+    return 1;
+}
+
 /* r gets the result, it can be the place of a */
 VB_INLINE vb_i4 vb_calculate_var(vb_i4 op, vb_ptr r, vb_ptr a, vb_ptr b)
 {
     vb_u4 t = VT(a), u = VT(b);
     vb_r8 z, x, y;
-    if (!(VB_IS_WHOLE(t) || t == 5) || !(VB_IS_WHOLE(u) || u == 5)) return 0;
+    if (!(VB_IS_WHOLE(t) || t == 5) || !(VB_IS_WHOLE(u) || u == 5)) return op != '/' && (t == 20 || u == 20) ? own_wide_var(op, r, a, b) : 0;
     if (op != '/' && t != 5 && u != 5) {
         vb_i4 v = VB_WHOLE(a), w = VB_WHOLE(b);
         vb_i8 s = op == '+' ? (vb_i8)v + w : op == '-' ? (vb_i8)v - w : VB_MUL(v, w);
@@ -878,7 +1029,7 @@ VB_INLINE vb_i4 vb_combine_var(vb_i4 op, vb_ptr r, vb_ptr a, vb_ptr b)
         VAR_BOOL(r, op == '&' ? x & y : op == '|' ? x | y : x ^ y)
         return 1;
     }
-    if (!VB_IS_WHOLE(t) || !VB_IS_WHOLE(u)) return 0;
+    if (!VB_IS_WHOLE(t) || !VB_IS_WHOLE(u)) return t == 20 || u == 20 ? own_wide_var(op, r, a, b) : 0;
     x = VB_WHOLE(a);
     y = VB_WHOLE(b);
     if (op == '\\' || op == '%') {
@@ -907,6 +1058,11 @@ VB_INLINE vb_i4 vb_compare_var(vb_ptr a, vb_ptr b, vb_i4 *r)
     if ((VB_IS_WHOLE(t) || t == 5) && (VB_IS_WHOLE(u) || u == 5)) {
         vb_r8 x = VB_REAL(a), y = VB_REAL(b);
         if (!(x < y || x >= y)) return 0;
+        *r = x < y ? -1 : x > y;
+        return 1;
+    }
+    if ((t == 20 || u == 20) && VB_IS_WIDE(t) && VB_IS_WIDE(u)) {
+        vb_i8 x = VB_WIDE(a), y = VB_WIDE(b);
         *r = x < y ? -1 : x > y;
         return 1;
     }
@@ -1842,7 +1998,22 @@ static vb_i4 own_change_var(vb_ptr a, vb_i4 (VB_CALL *f)(vb_ptr, vb_ptr))
     MOVE(a, (vb_ptr)r)
     return 0;
 }
-static vb_i4 x_neg_var(vb_ptr a) { return own_change_var(a, f_VarNeg); }
+static vb_i4 x_neg_var(vb_ptr a)
+{
+    vb_u4 t = VT(a);
+    vb_i8 x;
+    if (t == 2 || t == 3 || t == 11) {
+        x = t == 3 ? -(vb_i8)I4(a + 8) : -I2(a + 8);
+        if (t == 3 ? x == (vb_i4)x : x == (vb_i2)x) {
+            if (t == 3) VAR_I4(a, (vb_i4)x) else VAR_I2(a, (vb_i4)x)
+            return 0;
+        }
+    } else if (t == 20 && I8(a + 8) != (vb_i8)((vb_u8)1 << 63)) {
+        I8(a + 8) = -I8(a + 8);
+        return 0;
+    }
+    return own_change_var(a, f_VarNeg);
+}
 static vb_i4 x_not_var(vb_ptr a) { return own_change_var(a, f_VarNot); }
 
 /* mask has 1 for less, 2 for equal and 4 for more */

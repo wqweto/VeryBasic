@@ -1,7 +1,7 @@
 # Times the programs in this folder with veb and with VB6, as bytecode or P-code and as native code
 #
-# Native code is made with the compiler that comes with veb and with another one, -Compiler, by default the one that
-# --optimize uses. The time of a program that does nothing is subtracted. Every time is the best of several runs
+# Native code is made with the compiler that comes with veb and with another one, -Compiler, by default the one of
+# --native llvm. The time of a program that does nothing is subtracted. Every time is the best of several runs
 param(
     [string]$Filter = '*',
     [int]$Runs = 3,

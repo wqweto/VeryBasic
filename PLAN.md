@@ -179,7 +179,7 @@ What is new compared to a `.bas` file:
 - **Always declared.** `Option Explicit` is always on. A missing `As` is an error for variables, parameters, return values and fields, unless a variable has an initial value. Module variables get their types in the order in which they get their values, so one can only use those before it.
 - **Variant is a choice.** `Variant` and `Object` work as in VB6 but have to be written out. An initial value of type `Variant` does not infer a type.
 - **Literals are as in VB6.** `Dim n = 5` is an `Integer`, `Dim l = 5&` is a `Long`, and `32767 + 1` overflows.
-- **Available types:** `Boolean`, `Byte`, `Integer`, `Long`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, `String`, `String * N`, `Object`, `Variant`, enums, UDTs, classes, arrays with any lower bound.
+- **Available types:** `Boolean`, `Byte`, `Integer`, `Long`, `LongLong`, `LongPtr`, `Single`, `Double`, `Currency`, `Date`, `String`, `String * N`, `Object`, `Variant`, enums, UDTs, classes, arrays with any lower bound.
 - `DefObj A-Z` and similar are accepted, so that existing modules load.
 
 ### 4.4 Where a program starts
@@ -564,7 +564,7 @@ Without a file name the commands use `main.veb` in the current folder. `run`, `d
 
 Redirected output uses the code page of the console, so that `veb run x.veb | find "..."` works in cmd, and UTF-8 when there is no console.
 
-Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler. Phase 4 adds `veb build --optimize`, which is native code made with Clang, or with Visual Studio when there is no Clang, and `--cc-options` with more options for the C compiler.
+Phase 3 adds `veb build --native`, with `--x64` and with `--cc` to choose the C compiler. Phase 4 adds native code made with Clang or Visual Studio, `veb build --native llvm` and `--native vs`, and `--cc-options` with more options for the C compiler.
 
 Tests are procedures without parameters, public or private, in the file and in what it imports. `Main` and code outside procedures do not run. Each test starts with new module variables that have their initial values. It fails at a run-time error or at a `Debug.Assert` that is False, which no error handler gets.
 
@@ -691,7 +691,7 @@ Not planned for phase 2: a form designer. The designer part of a form is an ordi
 | Pelles C | Small optimizing compiler | Full |
 | TCC | Comes with `veb` and is the default. Almost instant builds, no optimization | Full |
 | GCC | Free optimizing compiler | Basic |
-| Clang | Free optimizing compiler, the first choice of `--optimize` since phase 4 | Full |
+| Clang | Free optimizing compiler, `--native llvm` since phase 4 | Full |
 
 - **Full** means every test runs with it on each change. **Basic** means the tests run before a release.
 - The generated C is plain C99. Differences such as calling conventions and overflow checks are in one header file, and command lines are in one small table, so another compiler can be added without changing the generator.
@@ -720,7 +720,7 @@ N1, N2 and N3 are done:
 - Every language test gives the same output as native code with Visual Studio, GCC and TCC, and so do the DLL test and the tests of the IDE, when the IDE itself is built as native code.
 - No procedure stays bytecode. `Collection` and most `Declare` functions are called directly from C. The first call of a `Declare` goes through the VM, which finds the function and sees a wrong calling convention.
 - The VM still finds the members of late calls and the handlers of events.
-- `veb build --unchecked` leaves out the checks for `Long` overflow and array bounds.
+- `veb build --unchecked` leaves out the checks for overflow of whole numbers and for array bounds.
 
 N6 is reached for x86: `test/check-self.ps1` builds `veb.exe` with VeryBasic as native code. The new compiler writes the same C code for its own source and passes all tests. With `-Exe bin\own\veb.exe` it uses the stubs of N4, so nothing of VB6 is left in it, and it also writes the same C code for these stubs.
 
@@ -795,7 +795,7 @@ Trials with C code changed by hand, with Clang:
 
 **Why not LLVM IR.** The object files of five benchmarks have the same instructions, whether Clang gets the C code or the unoptimized IR of it. So what counts is what the code says, and C can say it for Visual Studio and TCC too. IR would be a second generator and a second version of the runtime. It is looked at again after N10, and only if something measured cannot be expressed in C.
 
-**Result.** All five milestones are done. A native program has no VM, no slots and no bytecode, `--optimize` makes the fast ones, and no benchmark is slower than VB6 native code with `-O2`: `loop` and `calls` need the same time, the others from less than a tenth to two thirds of it (`doc/BENCHMARKS.md`). The language tests pass with TCC, Visual Studio and Clang, x86 and x64, and so do the tests of DLL files and those of the compiler built by itself.
+**Result.** All five milestones are done. A native program has no VM, no slots and no bytecode, `--native llvm` and `--native vs` make the fast ones, and no benchmark is slower than VB6 native code with `-O2`: `loop` and `calls` need the same time, the others from less than a tenth to two thirds of it (`doc/BENCHMARKS.md`). The language tests pass with TCC, Visual Studio and Clang, x86 and x64, and so do the tests of DLL files and those of the compiler built by itself.
 
 **Tried with other programs.** Of 3668 projects from Planet Source Code 2341 import without changes. As native code TCC builds all of them for x86 and x64, and Clang 23 for x86, but 18 DLL files that have no class for others or use types that others cannot. 401 of them, which do nothing dangerous, ran for some seconds in the VM, with TCC and with Clang, and showed the same windows and errors, apart from what depends on the time and from programs that use memory they do not own.
 
@@ -852,7 +852,7 @@ Trials with C code changed by hand, with Clang:
 | **N7** Errors | A trial of the ways to leave a procedure after an error, measured with every compiler | One way is chosen and written down here with its numbers |
 | **N8** No VM | Native programs with their own objects, late calls, events, type libraries, files, forms and DLL files | Every language test gives the same output without the VM, and the built file has no bytecode |
 | **N9** No slots | Strings, Variants, objects, UDTs and arrays in C variables | The generated C has no slots and no stack of its own, and no test leaks |
-| **N10** Speed | Arrays, loops, calls, reference counts, runtime compiled with the program, `veb build --optimize` | No benchmark is slower than VB6 native code with `--optimize` |
+| **N10** Speed | Arrays, loops, calls, reference counts, runtime compiled with the program, `veb build --native llvm` | No benchmark is slower than VB6 native code with `--native llvm` |
 | **N11** One generator | The native code of phase 3 is removed | `--native` uses only the new code, also for the stubs, `veb-x64.exe` and the compiler built by itself |
 
 All of them are done. The steps below are kept as they were planned, with what has turned out differently at the end of each milestone.
@@ -929,7 +929,7 @@ What turned out differently: Variants and UDTs with something to release stay in
 3. **Calls.** No check of the stack in procedures that call nothing. The stack is aligned only where Windows calls the program, not in each procedure. Small procedures and methods in their callers.
 4. **References.** No `AddRef` and `Release` pairs around calls with a local variable that nothing else can change.
 5. **Runtime.** With an optimizing compiler the C code of the runtime is compiled in one file with the program, so that its functions can be put into the callers. The linker needs no link-time code generation for that.
-6. **`veb build --optimize`.** Uses Clang, or Visual Studio when there is no Clang, and says which one. Without both it is an error, and nothing else is taken silently. `--cc` still chooses a compiler by name. `--native` alone stays TCC and a fast build. Clang is not part of `veb`: `clang.exe` alone has 120 MB.
+6. **`veb build --native llvm` and `--native vs`.** The parameter says which compiler makes the code. Without it `--native` is TCC and a fast build. A compiler that is not installed is an error, and nothing else is taken silently. `--cc` still takes any other compiler by name. Clang is not part of `veb`: `clang.exe` alone has 120 MB.
 7. **Clang gets full support.** All language tests, the DLL tests and the compiler built by itself run with it, x86 and x64.
 
 **Size.** Clang and GCC get `-Os`. Visual Studio stays at `/O2`, because `/O1` makes `calls` and `variants` about twice as slow. Compared with `-O2` a procedure with texts, Variants and `On Error` has 2.2 KB of code instead of 3.9, VB6 needs about 1. Three of 14 benchmarks are slower: `sum`, which `-O2` unrolls, `late`, and `calls`, which needs 124 ms instead of 107 and is the only one slower than VB6, 109. The rest of the difference to VB6 are the fast ways for texts, Variants and arrays, which are in the procedure and not in a call of `msvbvm60.dll`, the tables for errors, and the runtime, which is in the file. `--cc-options -O2` gives the last part of the speed back.

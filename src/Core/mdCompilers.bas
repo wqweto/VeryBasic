@@ -515,7 +515,7 @@ Private Function pvRunBuiltIn(baCode() As Byte, ByVal bX64 As Boolean, sObject A
 End Function
 
 Private Sub pvFillCompilers(aCompilers() As UcsCompilerType)
-    Const STR_GNU       As String = "-c -Os -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
+    Const STR_GNU       As String = "-c -Os -falign-functions=16 -msse2 -mfpmath=sse -ffreestanding -fno-strict-aliasing -fwrapv -fno-asynchronous-unwind-tables -fno-stack-protector -w -o ""%2"" ""%1"""
 
     ReDim aCompilers(1 To 5) As UcsCompilerType
     aCompilers(1).Name = "vs"
@@ -544,7 +544,7 @@ End Sub
 
 '--- Windows needs the tables for exceptions there, because no function has a frame of its own
 Private Sub pvFillCompilers64(aCompilers() As UcsCompilerType)
-    Const STR_GNU       As String = "-c -Os -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
+    Const STR_GNU       As String = "-c -Os -falign-functions=16 -ffreestanding -fno-strict-aliasing -fwrapv -fno-stack-protector -w -o ""%2"" ""%1"""
 
     pvFillCompilers aCompilers
     aCompilers(1).Arguments = "/nologo /c /TC /bigobj /O2 /GS- /Gs1000000 /W0 /Zl /fp:precise /Fo""%2"" ""%1"""

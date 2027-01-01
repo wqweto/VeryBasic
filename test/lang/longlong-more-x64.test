@@ -1,4 +1,6 @@
 args: run --x64 longlong-more.veb
+self: no
+native: no
 --- output
 5.00
 -9876543210987

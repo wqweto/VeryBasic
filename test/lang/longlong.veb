@@ -1,4 +1,4 @@
-' LongLong, a whole number of 64 bits, only for x64 as in VBA
+' LongLong, a whole number of 64 bits
 Option Explicit
 
 Private Const LNG_BIG As LongLong = 1234567890123456789^
@@ -79,6 +79,7 @@ Sub Main()
     Dim aItems() As LongLong
     Dim aList() As LongLong = Array(1, 10000000000^, LNG_BIG)
     Dim uPair As UcsPair
+    Dim lpSize As LongPtr
     Dim lIdx As LongLong
     Dim lSum As LongLong
     Dim lCase As Long
@@ -99,7 +100,7 @@ Sub Main()
     ReDim aItems(0 To 3) As LongLong
     aItems(3) = LNG_BIG
     uPair.Value = aItems(3)
-    Console.WriteLine aItems(3) & " " & uPair.Value & " " & LenB(uPair) & " " & aList(1) & " " & aList(2)
+    Console.WriteLine aItems(3) & " " & uPair.Value & " " & (LenB(uPair) = 8 + LenB(lpSize)) & " " & aList(1) & " " & aList(2)
     pvAdd m_lTotal
     pvAdd m_lTotal, 5
     Console.WriteLine m_lTotal

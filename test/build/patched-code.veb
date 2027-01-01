@@ -1,0 +1,67 @@
+' A program writes a jump over its own procedure, as the ones with machine code for VB6 do. Calls from Basic go there too
+Option Explicit
+
+Private Const MEM_COMMIT As Long = &H1000
+Private Const PAGE_EXECUTE_READWRITE As Long = &H40
+
+Private Declare Function VirtualAlloc Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flAllocationType As Long, ByVal flProtect As Long) As LongPtr
+Private Declare Function VirtualProtect Lib "kernel32" (ByVal lpAddress As LongPtr, ByVal dwSize As Long, ByVal flNewProtect As Long, lpflOldProtect As Long) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, lpSource As Any, ByVal cbLength As Long)
+
+Private Function pvAdd(ByVal lpCode As LongPtr, ByVal lFirst As Long, ByVal lSecond As Long) As Long
+    pvAdd = -1
+End Function
+
+Private Sub pvAddTo(ByVal lpCode As LongPtr, lFirst As Long, ByVal lSecond As Long)
+    lFirst = -lSecond
+End Sub
+
+Private Function pvOther(ByVal lpCode As LongPtr, ByVal lFirst As Long, ByVal lSecond As Long) As Long
+    pvOther = lFirst * lSecond
+End Function
+
+' pop eax, pop ecx, push eax, jmp ecx
+Private Sub pvPatch(ByVal lpProcedure As LongPtr)
+    Dim lOld As Long
+    Dim aCode(0 To 1) As Long
+
+    If VirtualProtect(lpProcedure, 8, PAGE_EXECUTE_READWRITE, lOld) = 0 Then
+        Console.WriteLine "VirtualProtect has failed"
+    End If
+    aCode(0) = &HFF505958
+    aCode(1) = &H909090E1
+    CopyMemory lpProcedure, aCode(0), 8
+End Sub
+
+Sub Main()
+    Dim lpCode As LongPtr
+    Dim aAdd(0 To 2) As Long
+    Dim aAddTo(0 To 2) As Long
+    Dim lValue As Long
+    Dim lOther As LongPtr
+
+    lpCode = VirtualAlloc(0, 64, MEM_COMMIT, PAGE_EXECUTE_READWRITE)
+    '--- mov eax, [esp+4], add eax, [esp+8], ret 8
+    aAdd(0) = &H424448B
+    aAdd(1) = &H8244403
+    aAdd(2) = &H8C2&
+    CopyMemory lpCode, aAdd(0), 12
+    '--- mov eax, [esp+4], mov ecx, [esp+8], add [eax], ecx, ret 8
+    aAddTo(0) = &H424448B
+    aAddTo(1) = &H8244C8B
+    aAddTo(2) = &H8C20801
+    CopyMemory lpCode + 16, aAddTo(0), 12
+    lOther = AddressOfProcedure(AddressOf pvOther)
+    lValue = 10
+    pvAddTo lpCode + 16, lValue, 5
+    Console.WriteLine pvAdd(lpCode, 3, 4) & " " & lValue & " " & pvOther(lpCode, 3, 4)
+    pvPatch AddressOf pvAdd
+    pvPatch AddressOf pvAddTo
+    lValue = 10
+    pvAddTo lpCode + 16, lValue, 5
+    Console.WriteLine pvAdd(lpCode, 3, 4) & " " & lValue & " " & pvOther(lpCode, 3, 4) & " " & (lOther <> 0)
+End Sub
+
+Private Function AddressOfProcedure(ByVal lpProcedure As LongPtr) As LongPtr
+    AddressOfProcedure = lpProcedure
+End Function

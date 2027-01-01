@@ -1372,6 +1372,10 @@ Private Sub pvEmitCall(ByVal lNode As Long, Optional ByVal SkipNull As Boolean)
     Case ucsAccConversion
         pvEmitConversion g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, g_uTree.Nodes(lNode).DataType
     Case ucsAccBuiltin
+        If pvFindFixedBound(lNode, lCount) Then
+            Emit ucsOpcPushLong, lCount, 1
+            Exit Sub
+        End If
         lCount = pvEmitBuiltinArguments(lNode, KeepsNull(lNode) And Not SkipNull, lSlot, lOther)
         Emit ucsOpcCallBuiltin, g_uTree.Nodes(lNode).Index, lResult - lCount
         If GetBuiltinType(g_uTree.Nodes(lNode).Index) = LNG_TYPE_SAME Then
@@ -1524,6 +1528,43 @@ Private Function pvDelayArgument(ByVal lArg As Long, ByVal lKind As Long, Option
         .Position = m_lStack
     End With
     pvDelayArgument = True
+End Function
+
+'--- LBound and UBound of a variable or a field that always has the same bounds
+Private Function pvFindFixedBound(ByVal lNode As Long, lResult As Long) As Boolean
+    Dim lArray          As Long
+    Dim lDim            As Long
+    Dim lPath           As Long
+
+    If g_uTree.Nodes(lNode).Index <> ucsBltLBound And g_uTree.Nodes(lNode).Index <> ucsBltUBound Then
+        Exit Function
+    End If
+    lArray = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+    If GetKind(g_uTree.Nodes(lArray).DataType) <> ucsKndArray Or GetSinkType(lArray) <> 0 Then
+        Exit Function
+    End If
+    lDim = g_uTree.Nodes(lArray).NextNode
+    If lDim = 0 Then
+        lDim = 1
+    ElseIf g_uTree.Nodes(lDim).Kind = ucsNodOmitted Then
+        lDim = 1
+    ElseIf (g_uTree.Nodes(lDim).Flags And ucsFlgConstant) <> 0 And IsNumeric(g_uTree.Nodes(lDim).Value) Then
+        lDim = g_uTree.Nodes(lDim).Value
+    Else
+        Exit Function
+    End If
+    lPath = lArray
+    Do While g_uTree.Nodes(lPath).Kind = ucsNodMember And g_uTree.Nodes(lPath).Access = ucsAccField
+        lPath = g_uTree.Nodes(lPath).FirstChild
+    Loop
+    If g_uTree.Nodes(lPath).Kind = ucsNodWithTarget Or g_uTree.Nodes(lPath).Access = ucsAccVariable Or g_uTree.Nodes(lPath).Access = ucsAccOwnField Then
+        With g_uOutput.Types(g_uTree.Nodes(lArray).DataType)
+            If lDim >= 1 And lDim <= .DimCount Then
+                lResult = .Bounds(2 * lDim - 2 - (g_uTree.Nodes(lNode).Index = ucsBltUBound))
+                pvFindFixedBound = True
+            End If
+        End With
+    End If
 End Function
 
 Private Function pvHasCall(ByVal lNode As Long) As Boolean

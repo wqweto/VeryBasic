@@ -1,0 +1,50 @@
+' Calculations with a LongLong in a Variant
+Option Explicit
+
+Function Show(v As Variant) As String
+    Show = TypeName(v) & " " & CStr(v) & "; "
+End Function
+
+Sub Try(a As Variant, b As Variant)
+    Dim s As String, i As Long, v As Variant
+
+    For i = 0 To 13
+        On Error Resume Next
+        v = Empty
+        Select Case i
+        Case 0: v = a + b
+        Case 1: v = a - b
+        Case 2: v = a * b
+        Case 3: v = a \ b
+        Case 4: v = a Mod b
+        Case 5: v = a And b
+        Case 6: v = a Or b
+        Case 7: v = a Xor b
+        Case 8: v = a < b
+        Case 9: v = a = b
+        Case 10: v = a >= b
+        Case 11: v = -a
+        Case 12: v = Not a
+        Case 13: v = a Eqv b
+        End Select
+        If Err.Number <> 0 Then
+            s = s & "E" & Err.Number & "; "
+            Err.Clear
+        Else
+            s = s & Show(v)
+        End If
+        On Error GoTo 0
+    Next
+    Console.WriteLine TypeName(a) & " " & a & ", " & TypeName(b) & " " & b & ": " & s
+End Sub
+
+Sub Main()
+    Dim a As Variant, x As Variant, y As Variant
+
+    a = Array(5, 100000, CByte(200), True, 2.5, "12", Empty, CLngLng(0), CLngLng(-1), CLngLng(16), 5000000000^, -3037000500^, &H100000000^, &H7FFFFFFFFFFFFFFF^, &H8000000000000000^)
+    For Each x In a
+        For Each y In a
+            If TypeName(x) = "LongLong" Or TypeName(y) = "LongLong" Then Try x, y
+        Next
+    Next
+End Sub

@@ -54,6 +54,7 @@ Private Const STR_FIND_FUNCTION         As String = "OwnFindFunction"
 Private Const STR_TO_ANSI               As String = "OwnRecordToAnsi"
 Private Const STR_FROM_ANSI             As String = "OwnAnsiToRecord"
 Private Const STR_ERROR_TEXT            As String = "OwnErrDescription"
+Private Const STR_CHANGE_CODE           As String = "VirtualProtect"
 Private Const STR_CREATE_CLASS          As String = "createclassvar"
 '--- expressions
 Private Const LNG_MAX_EXPRESSION        As Long = 200
@@ -94,6 +95,8 @@ Private m_bIsLibrary                As Boolean
 Private m_bIsApartment              As Boolean
 Private m_bIsThreaded               As Boolean
 Private m_lLocalSize                As Long
+Private m_aShifts()                 As UcsShiftType
+Private m_aTables()                 As UcsTableType
 Private m_aLibraryTexts(0 To 3)     As String
 Private m_aIsListed()               As Boolean
 '--- memory operands
@@ -132,6 +135,10 @@ Private m_lConstants                As Long
 Private m_bUsesSlots                As Boolean
 Private m_bHasFrame                 As Boolean
 Private m_bHasCalls                 As Boolean
+Private m_lBlock                    As Long
+Private m_lBlockStart               As Long
+Private m_lCallBlock                As Long
+Private m_lCallStart                As Long
 Private m_bHasHandler               As Boolean
 Private m_bHasFailures              As Boolean
 Private m_bHasKept                  As Boolean
@@ -146,6 +153,7 @@ Private Type UcsNativeInfo
     IsCallback          As Boolean
     IsBound             As Boolean
     IsEvent             As Boolean
+    CanChange           As Boolean
     Foreign             As Long
     CodeStart           As Long
     PoolPlace           As Long
@@ -163,7 +171,7 @@ End Enum
 '--- a value on the stack. Text is an expression without side effects, empty for a value in a slot. It has variables of
 '--- the procedure and, when HasTemp is set, the temporary variable of the same place. Condition is the text of a Bool
 '--- as C needs it, Owner is only for a String or an object. ArrayType is for the address of a variable with an array, ArrayData for the
-'--- address of its elements if it is always the same
+'--- address of its elements if it is always the same. Table is the number of a variable that functions with a shift use, or 0
 Private Type UcsStackEntry
     DataType            As UcsDataTypeEnum
     Text                As String
@@ -172,6 +180,7 @@ Private Type UcsStackEntry
     Owner               As UcsOwnerEnum
     ArrayType           As UcsDataTypeEnum
     ArrayData           As String
+    Table               As Long
 End Type
 
 '=========================================================================
@@ -244,6 +253,7 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
             pvAddVariable "ga" & lIdx, pvGetArrayHead(pvGetDimensions(uProgram, uProgram.Globals(lIdx).DataType)) + GetTypeSize(uProgram.Types, uProgram.Globals(lIdx).DataType), cLines
         End If
     Next
+    pvAddTableChecks uProgram, Unchecked, cLines
     cLines.Add vbNullString
     For lIdx = 1 To uProgram.ProcedureCount
         If m_aInfo(lIdx).HasCode Then
@@ -251,6 +261,9 @@ Public Function GenerateNativeCode(uProgram As UcsProgram, cLines As Collection,
         End If
         If m_aInfo(lIdx).IsCallback Then
             cLines.Add pvGetCallback(uProgram, lIdx) & ";"
+        End If
+        If m_aInfo(lIdx).CanChange Then
+            pvAddChangedCall uProgram, lIdx, cLines
         End If
         If m_aInfo(lIdx).IsEvent Then
             cLines.Add "VB_KNOWN(const vb_param a" & lIdx & "[" & uProgram.Procedures(lIdx).ParamCount & "])"
@@ -319,6 +332,7 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
     Dim lMethod         As Long
     Dim lStart          As Long
     Dim lPos            As Long
+    Dim bCanChange      As Boolean
 
     lStart = 1
     ReDim m_aInfo(0 To uProgram.ProcedureCount) As UcsNativeInfo
@@ -335,10 +349,15 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
                     pvBindProcedure uProgram, .Code(lPos + 1)
                 ElseIf .Code(lPos) = ucsOpcNextEvent Then
                     m_aInfo(lIdx).IsEvent = (.ParamCount > 0)
+                ElseIf .Code(lPos) = ucsOpcCallNative Then
+                    bCanChange = bCanChange Or InStr(1, .Constants(.Code(lPos + 1)), "|" & STR_CHANGE_CODE & "|", vbTextCompare) > 0
                 End If
                 lPos = lPos + 2 + (GetOpcodeOperand(.Code(lPos)) = ucsOpdNone)
             Loop
         End With
+    Next
+    For lIdx = 1 To uProgram.ProcedureCount
+        m_aInfo(lIdx).CanChange = bCanChange And m_aInfo(lIdx).IsCallback And pvHasPlainValues(uProgram, lIdx)
     Next
     For lIdx = LNG_TYPE_FIRST To UBound(uProgram.Types)
         If uProgram.Types(lIdx).SlotCount > 0 Then
@@ -347,6 +366,41 @@ Private Sub pvReadProcedures(uProgram As UcsProgram)
             Next
         End If
     Next
+End Sub
+
+'--- numbers and addresses are the same for Windows and here
+Private Function pvHasPlainValues(uProgram As UcsProgram, ByVal lProcedure As Long) As Boolean
+    Dim lIdx            As Long
+    Dim eResult         As UcsDataTypeEnum
+
+    eResult = pvGetResultType(uProgram, lProcedure)
+    pvHasPlainValues = (eResult = ucsTypNone Or pvIsNumber(eResult))
+    For lIdx = 0 To uProgram.Procedures(lProcedure).ParamCount - 1
+        pvHasPlainValues = pvHasPlainValues And pvIsNumber(pvGetSlotType(uProgram, lProcedure, lIdx))
+    Next
+End Function
+
+'--- a program can write a jump to other machine code over a procedure, whose address it has from AddressOf. VB6 then jumps for
+'--- each call, here the calls go through this function, which looks if the code is still the same
+Private Sub pvAddChangedCall(uProgram As UcsProgram, ByVal lProcedure As Long, cLines As Collection)
+    Dim lIdx            As Long
+    Dim sArguments      As String
+    Dim sResult         As String
+    Dim eResult         As UcsDataTypeEnum
+    Dim sCall           As String
+
+    For lIdx = 0 To uProgram.Procedures(lProcedure).ParamCount - 1
+        sArguments = sArguments & ", l" & lIdx
+    Next
+    sArguments = "(" & Mid$(sArguments, 3) & ");"
+    eResult = pvGetResultType(uProgram, lProcedure)
+    If eResult <> ucsTypNone Then
+        sResult = "return (" & pvGetOutsideType(eResult) & ")"
+    End If
+    cLines.Add "VB_SHARE vb_i4 y" & lProcedure & ";"
+    sCall = IIf(uProgram.Procedures(lProcedure).IsCDecl, " VB_CDECL ", " VB_CALL ")
+    cLines.Add "VB_SHARE " & Replace(Mid$(pvGetCallback(uProgram, lProcedure), Len("VB_CODE ") + 1), sCall & "w" & lProcedure & "(", " (" & sCall & "* volatile z" & lProcedure & ")(") & ";"
+    cLines.Add "VB_INLINE " & pvGetSignature(uProgram, lProcedure, "o" & lProcedure, WithNames:=True) & " { if (*(volatile vb_i4 *)(vb_ptr)w" & lProcedure & " == y" & lProcedure & ") " & IIf(eResult <> ucsTypNone, "return ", vbNullString) & "p" & lProcedure & sArguments & " else " & sResult & "z" & lProcedure & sArguments & " }"
 End Sub
 
 '--- the class of the object chooses the procedure, when others implement this one
@@ -496,6 +550,7 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     Dim lIdx            As Long
     Dim lStatement      As Long
     Dim bFailures       As Boolean
+    Dim bJump           As Boolean
     Dim cText           As Collection
 
     m_lProcedure = lProcedure
@@ -513,6 +568,8 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     m_bUsesSlots = False
     m_bHasFrame = False
     m_bHasCalls = False
+    m_lBlock = -1
+    m_lCallBlock = 0
     m_bHasHandler = False
     m_bHasFailures = False
     m_bHasKept = False
@@ -533,6 +590,12 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
         Do While lPos < .CodeSize
             If m_aTargets(lPos) Then
                 pvStartLabel lPos
+                bJump = True
+            End If
+            If bJump Then
+                m_lBlock = m_cBody.Count
+                m_lBlockStart = lPos
+                bJump = False
             End If
             If lStatement <= .StatementCount Then
                 If .Statements(lStatement).Position = lPos Then
@@ -553,8 +616,11 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
                 bFailures = m_bHasFailures
                 m_bHasFailures = False
                 pvOwnObjects uProgram, lPos
-                If Not pvGenerateSwitch(uProgram.Procedures(lProcedure), lPos) Then
+                If pvGenerateSwitch(uProgram.Procedures(lProcedure), lPos) Then
+                    bJump = True
+                Else
                     pvGenerateInstruction uProgram, lPos
+                    bJump = (.Code(lPos) = ucsOpcJumpIf Or .Code(lPos) = ucsOpcJumpIfNot)
                 End If
                 If m_bHasFailures Then
                     m_aDrops(lPos) = pvGetOwnedState(m_sState)
@@ -585,7 +651,11 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
         Set cText = New Collection
         pvAddLineMark uProgram.Procedures(lProcedure), uProgram.Procedures(lProcedure).StartLine, cText
     End If
-    cText.Add pvGetPrototype(uProgram, lProcedure)
+    If m_aShifts(lProcedure).Kind <> ucsShfNone Then
+        cText.Add "VB_CODE " & pvGetSignature(uProgram, lProcedure, "pw" & lProcedure, WithNames:=True)
+    Else
+        cText.Add pvGetPrototype(uProgram, lProcedure)
+    End If
     cText.Add "{"
     pvGenerateStart uProgram, lProcedure, cText
     If m_cBody.Count > 0 Then
@@ -596,8 +666,88 @@ Private Sub pvGenerateProcedure(uProgram As UcsProgram, ByVal lProcedure As Long
     End If
     pvGenerateEnd uProgram, lProcedure, cText
     cText.Add "}"
+    If m_aShifts(lProcedure).Kind <> ucsShfNone Then
+        pvAddShift uProgram, lProcedure, cText
+    End If
     If m_bHasLines Then
         pvJoinLines cText, cLines
+    End If
+End Sub
+
+'--- functions that an instruction of the processor can replace, see mdShift
+
+'--- a table is checked at the first use after a change. Its state is 1 when it is right
+Private Sub pvAddTableChecks(uProgram As UcsProgram, ByVal bUnchecked As Boolean, cLines As Collection)
+    Dim lIdx            As Long
+    Dim eType           As UcsDataTypeEnum
+    Dim sData           As String
+
+    FindShifts uProgram, m_aShifts, m_aTables, Unchecked:=bUnchecked, HasTables:=Not m_bIsApartment
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        If m_aTables(lIdx).Kind <> ucsTblNone Then
+            eType = uProgram.Globals(lIdx).DataType
+            sData = "G(" & m_aOffsets(lIdx) & ")"
+            If m_aTables(lIdx).Kind <> ucsTblSign Then
+                eType = uProgram.Types(eType).ElementType
+                sData = "(vb_ptr)ga" & lIdx & " + VB_HEAD(1)"
+            End If
+            cLines.Add "VB_SHARE vb_i4 t" & lIdx & ";"
+            cLines.Add "static VB_RARE vb_i4 tc" & lIdx & "(void) { return own_check_table(&t" & lIdx & ", " & sData & ", " & m_aTables(lIdx).Kind & ", " & m_aTables(lIdx).Used & ", " & GetTypeSize(uProgram.Types, eType) & "); }"
+        End If
+    Next
+End Sub
+
+'--- the function of the program does the work for other counts and while a table has other values
+Private Sub pvAddShift(uProgram As UcsProgram, ByVal lProcedure As Long, cText As Collection)
+    Dim lIdx            As Long
+    Dim sCondition      As String
+    Dim sArguments      As String
+    Dim sValue          As String
+    Dim sCount          As String
+    Dim sMacro          As String
+    Dim eType           As UcsDataTypeEnum
+
+    With m_aShifts(lProcedure)
+        eType = uProgram.Procedures(lProcedure).Locals(.ValueParam).DataType
+        sValue = pvGetShiftArgument(uProgram, lProcedure, .ValueParam)
+        sCount = .First
+        If .CountParam >= 0 Then
+            sCount = pvGetShiftArgument(uProgram, lProcedure, .CountParam)
+            sCondition = " && (vb_u4)(" & sCount & " - " & .First & ") <= " & .Last - .First & "u"
+        End If
+        For lIdx = 0 To .GlobalCount - 1
+            sCondition = sCondition & " && (t" & .Globals(lIdx) & " == 1 || tc" & .Globals(lIdx) & "())"
+        Next
+        For lIdx = 0 To uProgram.Procedures(lProcedure).ParamCount - 1
+            sArguments = sArguments & ", l" & lIdx
+        Next
+        sMacro = Split("VB_ROTL VB_ROTR VB_SHL VB_SHR VB_SAR VB_SWAP")(.Kind - 1)
+    End With
+    cText.Add pvGetPrototype(uProgram, lProcedure)
+    cText.Add "{"
+    cText.Add "    " & IIf(LenB(sCondition) <> 0, "if (" & Mid$(sCondition, 5) & ") ", vbNullString) & "return " & sMacro & IIf(eType = ucsTypPtr, "64", "32") & "(" & sValue & ", " & sCount & ");"
+    cText.Add "    return pw" & lProcedure & "(" & Mid$(sArguments, 3) & ");"
+    cText.Add "}"
+End Sub
+
+Private Function pvGetShiftArgument(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lParam As Long) As String
+    pvGetShiftArgument = "l" & lParam
+    With uProgram.Procedures(lProcedure).Locals(lParam)
+        If .IsByRef Then
+            pvGetShiftArgument = pvGetAccess(.DataType) & "(l" & lParam & ")"
+        End If
+    End With
+End Function
+
+Private Function pvGetTable(ByVal lVariable As Long) As Long
+    If m_aTables(lVariable).Kind <> ucsTblNone Then
+        pvGetTable = lVariable + 1
+    End If
+End Function
+
+Private Sub pvChangeTable(ByVal lTable As Long)
+    If lTable <> 0 Then
+        pvAdd "t" & lTable - 1 & " = 0;"
     End If
 End Sub
 
@@ -902,7 +1052,7 @@ Private Sub pvMarkPosition(uProgram As UcsProgram, ByVal lPos As Long, Optional 
     Dim sState          As String
 
     sState = pvGetOwnedState(pvGetStackState())
-    m_bHasCalls = True
+    pvNoteCall
     If LenB(sState) <> 0 Or (m_bHasHandler And m_lMarked <> m_lStatement) Then
         m_aDrops(lPos) = sState
         If m_lMarked <> lPos Then
@@ -919,6 +1069,16 @@ Private Sub pvMarkPosition(uProgram As UcsProgram, ByVal lPos As Long, Optional 
     End If
     If IsLibrary And Not uProgram.Procedures(m_lProcedure).IsLibrary Then
         pvAdd "vb_site = " & m_lStart + lPos & ";"
+    End If
+End Sub
+
+Private Sub pvNoteCall()
+    m_bHasCalls = True
+    If m_lCallBlock = 0 Or m_lCallBlock = m_lBlock Then
+        m_lCallBlock = m_lBlock
+        m_lCallStart = m_lBlockStart
+    Else
+        m_lCallBlock = -1
     End If
 End Sub
 
@@ -1172,7 +1332,7 @@ Private Sub pvOwnObjects(uProgram As UcsProgram, ByVal lPos As Long)
             Exit Sub
         End If
     End Select
-    pvGetEffect uProgram, m_lProcedure, lPos, lPops, ePush
+    GetStackEffect uProgram, m_lProcedure, lPos, lPops, ePush
     For lIdx = IIf(lPops > m_lDepth, 0, m_lDepth - lPops) To m_lDepth - 1
         If m_aStack(lIdx).DataType = ucsTypObj Or m_aStack(lIdx).DataType = ucsTypVar Then
             pvOwnText lIdx
@@ -1329,11 +1489,11 @@ Private Sub pvExecute(uProgram As UcsProgram, ByVal lPos As Long, Optional ByVal
     Dim eOpcode         As UcsOpcodeEnum
     Dim lCallee         As Long
 
-    pvGetEffect uProgram, m_lProcedure, lPos, lPops, ePush
+    GetStackEffect uProgram, m_lProcedure, lPos, lPops, ePush
     If Not Harmless Then
         pvOwnShared 0, m_lDepth - lPops - 1
     End If
-    m_bHasCalls = True
+    pvNoteCall
     eOpcode = uProgram.Procedures(m_lProcedure).Code(lPos)
     If eOpcode = ucsOpcCallBuiltin Then
         lCallee = FindRuntimeProcedure(uProgram, uProgram.Procedures(m_lProcedure).Code(lPos + 1))
@@ -1354,7 +1514,7 @@ Private Sub pvExecuteElse(uProgram As UcsProgram, ByVal lPos As Long, sCondition
     Dim lIdx            As Long
     Dim lMarked         As Long
 
-    pvGetEffect uProgram, m_lProcedure, lPos, lPops, ePush
+    GetStackEffect uProgram, m_lProcedure, lPos, lPops, ePush
     If Not Harmless Then
         pvOwnShared 0, m_lDepth - lPops - 1
     End If
@@ -1379,7 +1539,7 @@ Private Function pvGetResultTemp(ByVal eType As UcsDataTypeEnum, ByVal lPops As 
 End Function
 
 '--- how many values the instruction takes, and the type of the slot with its result
-Private Sub pvGetEffect(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lPos As Long, lPops As Long, ePush As UcsDataTypeEnum)
+Public Sub GetStackEffect(uProgram As UcsProgram, ByVal lProcedure As Long, ByVal lPos As Long, lPops As Long, ePush As UcsDataTypeEnum)
     Dim eOpcode         As UcsOpcodeEnum
     Dim lOperand        As Long
 
@@ -1471,6 +1631,7 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     Case ucsOpcPushGlobalRef
         pvPush ucsTypRef, "G(" & m_aOffsets(lOperand) & ")"
         pvSetArray uProgram, uProgram.Globals(lOperand).DataType, "((vb_ptr)ga" & lOperand & " + VB_HEAD(" & pvGetDimensions(uProgram, uProgram.Globals(lOperand).DataType) & "))"
+        m_aStack(m_lDepth - 1).Table = pvGetTable(lOperand)
     Case ucsOpcPushParamRef
         sName = vbNullString
         If lOperand >= uProgram.Procedures(m_lProcedure).ParamCount Then
@@ -1734,7 +1895,7 @@ End Sub
 '--- an event is a procedure whose variables are in slots, so the handlers can get its parameters
 Private Sub pvGenerateEvent(uProgram As UcsProgram, ByVal lPos As Long)
     m_bUsesSlots = True
-    m_bHasCalls = True
+    pvNoteCall
     m_bHasFailures = True
     pvAdd "CHECK(" & lPos & ", x_next_event(b, " & m_lProcedure & ", " & IIf(uProgram.Procedures(m_lProcedure).ParamCount > 0, "a" & m_lProcedure, "0") & ", " & uProgram.Procedures(m_lProcedure).ParamCount & "))"
 End Sub
@@ -1870,7 +2031,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         lFirst = Abs(InStr(aParts(0), "M") <> 0)
     End If
     m_bHasFailures = True
-    m_bHasCalls = True
+    pvNoteCall
     Set cBefore = New Collection
     Set cAfter = New Collection
     For lIdx = 0 To Len(aParts(1)) - 2
@@ -2141,6 +2302,7 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     Dim sName           As String
     Dim eArray          As UcsDataTypeEnum
     Dim sSize           As String
+    Dim lTable          As Long
 
     m_bHasFailures = True
     If eOpcode = ucsOpcFixedRef Then
@@ -2151,6 +2313,7 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     lFirst = m_lDepth - lDims
     sBase = m_aStack(lFirst - 1).Text
     eArray = m_aStack(lFirst - 1).ArrayType
+    lTable = m_aStack(lFirst - 1).Table
     sSize = "A_SIZE(v)"
     If eOpcode = ucsOpcElementRef And eArray <> 0 Then
         If uProgram.Types(eArray).DimCount = lDims Then
@@ -2167,6 +2330,7 @@ Private Sub pvGenerateElement(uProgram As UcsProgram, ByVal eOpcode As UcsOpcode
     End If
     m_lDepth = lFirst - 1
     sName = pvPushTemp(ucsTypRef)
+    m_aStack(m_lDepth - 1).Table = lTable
     lCount = pvFindMemory(sBase)
     If lCount > 0 And lDims = 1 Then
         pvAdd sName & " = (vb_ptr)((vb_uptr)" & m_aStack(lFirst).Text & " * " & lCount & ");"
@@ -2746,6 +2910,7 @@ Private Function pvGenerateFamily(uProgram As UcsProgram, ByVal eOpcode As UcsOp
         Case ucsOpcStoreGlobalLong And LNG_OPCODE_FAMILY
             uTop = pvPop()
             pvAdd pvGetSlotAccess(eType) & "(G(" & m_aOffsets(lOperand) & ")) = " & uTop.Text & ";"
+            pvChangeTable pvGetTable(lOperand)
         Case ucsOpcLoadRefLong And LNG_OPCODE_FAMILY
             sName = pvPushTemp(eType)
             pvAdd sName & " = " & pvGetAccess(eType) & "(" & pvGetPointer(lOperand) & ");"
@@ -2760,6 +2925,7 @@ Private Function pvGenerateFamily(uProgram As UcsProgram, ByVal eOpcode As UcsOp
             uTop = pvPop()
             m_lDepth = m_lDepth - 1
             pvAdd pvGetAccess(eType) & "(" & uTop.Text & ") = " & m_aStack(m_lDepth).Text & ";"
+            pvChangeTable uTop.Table
         Case ucsOpcConvLong And LNG_OPCODE_FAMILY
             If lOperand = ucsTypPtr And pvIsMemoryIndex(.Code) Then
                 '--- all bits of an address
@@ -3073,7 +3239,7 @@ Private Sub pvGenerateCall(uProgram As UcsProgram, ByVal lPos As Long, ByVal lCa
     If Not m_aInfo(lCallee).HasCode Then
         pvAddMissing uProgram.Procedures(lCallee).Name
     End If
-    sFunction = "p" & lCallee
+    sFunction = IIf(m_aInfo(lCallee).CanChange, "o", "p") & lCallee
     If bMethod And m_aInfo(lCallee).Foreign <> 0 Then
         '--- the object can be one that machine code has made
         sFunction = "(own_is_own(" & pvGetStackValue(lFirst) & ") ? p" & lCallee & " : p" & m_aInfo(lCallee).Foreign & ")"
@@ -3244,7 +3410,11 @@ Private Sub pvGenerateStart(uProgram As UcsProgram, ByVal lProcedure As Long, cL
             If Not .IsLibrary Then
                 lFirst = m_lStart + pvFindDeepest(uProgram.Procedures(lProcedure), lProcedure)
             End If
-            cLines.Add "    VB_CHECK_STACK(" & lFirst & ")"
+            If pvIsRareCall(uProgram.Procedures(lProcedure)) Then
+                m_cBody.Add "    VB_CHECK_STACK(" & lFirst & ")", After:=m_lCallBlock
+            Else
+                cLines.Add "    VB_CHECK_STACK(" & lFirst & ")"
+            End If
         End If
         For lIdx = 0 To .LocalCount - 1
             If m_aInMemory(lIdx) Then
@@ -3321,6 +3491,25 @@ Private Sub pvAddFarCall(uProgram As UcsProgram, ByVal lProcedure As Long, cLine
     End If
     cLines.Add "    if (l0 != 0 && !own_is_own(l0)) { vb_ptr a[] = { " & sArguments & "0 }; VB_ALIGN vb_i4 w[VB_SLOT / 4]; " & sCall & " }"
 End Sub
+
+'--- all calls are in one row of instructions, which the procedure does not repeat and can leave out. Only there it needs to
+'--- check the stack
+Private Function pvIsRareCall(uProcedure As UcsProcedure) As Boolean
+    Dim lPos            As Long
+
+    If m_lCallBlock <= 0 Or m_bUsesSlots Or m_bHasFrame Then
+        Exit Function
+    End If
+    Do While lPos < uProcedure.CodeSize
+        If GetOpcodeOperand(uProcedure.Code(lPos)) = ucsOpdTarget Then
+            If lPos >= m_lCallStart And uProcedure.Code(lPos + 1) <= m_lCallStart Then
+                Exit Function
+            End If
+        End If
+        lPos = lPos + 2 + (GetOpcodeOperand(uProcedure.Code(lPos)) = ucsOpdNone)
+    Loop
+    pvIsRareCall = True
+End Function
 
 '--- the call that most likely has used the whole stack: of the procedure itself, or the first one
 Private Function pvFindDeepest(uProcedure As UcsProcedure, ByVal lProcedure As Long) As Long
@@ -3936,12 +4125,20 @@ End Function
 
 '--- the tables of the program
 Private Sub pvPrepareStart(uProgram As UcsProgram, cLines As Collection)
+    Dim lIdx            As Long
+
     cLines.Add "    vb_types = vb_type_list;"
     cLines.Add "    vb_places = vb_place_list;"
     cLines.Add "    vb_classes = vb_class_list;"
     cLines.Add "    vb_tables = vb_table_list;"
     cLines.Add "    vb_pools = " & IIf(m_lPools > 0, "&u" & m_lLastPool, "0") & ";"
     cLines.Add "    vb_type_count = " & UBound(uProgram.Types) - LNG_TYPE_FIRST + 1 & ";"
+    For lIdx = 1 To uProgram.ProcedureCount
+        If m_aInfo(lIdx).CanChange Then
+            cLines.Add "    z" & lIdx & " = w" & lIdx & ";"
+            cLines.Add "    y" & lIdx & " = I4((vb_ptr)w" & lIdx & ");"
+        End If
+    Next
     cLines.Add "    own_start();"
 End Sub
 

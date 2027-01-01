@@ -1,0 +1,185 @@
+' Functions that shift, rotate or swap bytes, which are instructions of the processor in machine code, and some that only look so
+Option Explicit
+
+Private m_lOnBits(30) As Long
+Private m_l2Power(30) As Long
+Private LNG_POW2W(0 To 63) As LongLong
+Private LNG_WRONG(0 To 31) As Long
+Private LNG_SIGN As LongLong
+
+Function LShift(ByVal lValue As Long, ByVal iShiftBits As Integer) As Long
+    If iShiftBits = 0 Then
+        LShift = lValue
+        Exit Function
+    ElseIf iShiftBits = 31 Then
+        If lValue And 1 Then
+            LShift = &H80000000
+        Else
+            LShift = 0
+        End If
+        Exit Function
+    ElseIf iShiftBits < 0 Or iShiftBits > 31 Then
+        Err.Raise 6
+    End If
+    If (lValue And m_l2Power(31 - iShiftBits)) Then
+        LShift = ((lValue And m_lOnBits(31 - (iShiftBits + 1))) * m_l2Power(iShiftBits)) Or &H80000000
+    Else
+        LShift = ((lValue And m_lOnBits(31 - iShiftBits)) * m_l2Power(iShiftBits))
+    End If
+End Function
+
+Function RShift(ByVal lValue As Long, ByVal iShiftBits As Integer) As Long
+    If iShiftBits = 0 Then
+        RShift = lValue
+        Exit Function
+    ElseIf iShiftBits = 31 Then
+        If lValue And &H80000000 Then
+            RShift = 1
+        Else
+            RShift = 0
+        End If
+        Exit Function
+    ElseIf iShiftBits < 0 Or iShiftBits > 31 Then
+        Err.Raise 6
+    End If
+    RShift = (lValue And &H7FFFFFFE) \ m_l2Power(iShiftBits)
+    If (lValue And &H80000000) Then
+        RShift = (RShift Or (&H40000000 \ m_l2Power(iShiftBits - 1)))
+    End If
+End Function
+
+Function RotateLeft(ByVal lValue As Long, ByVal iShiftBits As Integer) As Long
+    RotateLeft = LShift(lValue, iShiftBits) Or RShift(lValue, (32 - iShiftBits))
+End Function
+
+Function ShlPow(ByVal x As Long, ByVal n As Long) As Long
+    If n > 0 Then
+        ShlPow = (x And (2 ^ (31 - n) - 1)) * 2 ^ n
+        If x And 2 ^ (31 - n) Then ShlPow = ShlPow Or &H80000000
+    Else
+        ShlPow = x
+    End If
+End Function
+
+Function ShrPow(x As Long, n As Long) As Long
+    ShrPow = (x And &H7FFFFFFF) \ 2 ^ n
+    If x < 0 Then ShrPow = ShrPow Or 2 ^ (31 - n)
+End Function
+
+Function RotW(ByVal lX As LongLong, ByVal lN As Long) As LongLong
+    RotW = ((lX And (LNG_POW2W(63 - lN) - 1)) * LNG_POW2W(lN) Or -((lX And LNG_POW2W(63 - lN)) <> 0) * LNG_SIGN) Or _
+        ((lX And (LNG_SIGN Xor -1)) \ LNG_POW2W(64 - lN) Or -(lX < 0) * LNG_POW2W(lN - 1))
+End Function
+
+Function BSwap32(ByVal lX As Long) As Long
+    BSwap32 = (lX And &H7F) * &H1000000 Or (lX And &HFF00&) * &H100 Or (lX And &HFF0000) \ &H100 Or _
+                  (lX And &HFF000000) \ &H1000000 And &HFF Or -((lX And &H80) <> 0) * &H80000000
+End Function
+
+Function Rot13(ByVal lX As Long) As Long
+    Rot13 = (lX And &H3FFFF) * &H2000
+    If lX And &H40000 Then Rot13 = Rot13 Or &H80000000
+    Rot13 = Rot13 Or (lX And &H7FFFFFFF) \ &H80000
+    If lX < 0 Then Rot13 = Rot13 Or &H1000
+End Function
+
+
+' the count first, the tables of another function and a shift with the sign
+Function ShiftSigned(ByVal lN As Byte, ByVal lX As Long) As Long
+    If lN = 0 Then
+        ShiftSigned = lX
+    ElseIf lX < 0 Then
+        ShiftSigned = (RShift(lX, lN)) Or Not m_lOnBits(31 - lN)
+    Else
+        ShiftSigned = lX \ m_l2Power(lN)
+    End If
+End Function
+
+' rounds to zero, so it is no shift of a negative number
+Function DividePower(ByVal lX As Long, ByVal lN As Long) As Long
+    DividePower = lX \ 2 ^ lN
+End Function
+
+' one count is wrong
+Function AlmostRotate(ByVal lX As Long, ByVal lN As Long) As Long
+    AlmostRotate = RotateLeft(lX, lN)
+    If lN = 5 Then
+        AlmostRotate = AlmostRotate + 1
+    End If
+End Function
+
+' its table has a wrong number
+Function ShiftWrong(ByVal lX As Long, ByVal lN As Long) As Long
+    ShiftWrong = (lX And &H7FFFFFFF) \ LNG_WRONG(lN) Or -(lX < 0) * LNG_WRONG(31 - lN)
+End Function
+
+' overflow for large numbers, when it is checked
+Function Multiply(ByVal lX As Long, ByVal lN As Long) As Long
+    Multiply = lX * 2 ^ lN
+End Function
+
+Function TryMultiply(ByVal lX As Long, ByVal lN As Long) As String
+    On Error GoTo EH
+    TryMultiply = Hex$(Multiply(lX, lN))
+    Exit Function
+EH:
+    TryMultiply = "error " & Err.Number
+End Function
+
+Function TryShift(ByVal lX As Long, ByVal lN As Long) As String
+    On Error GoTo EH
+    TryShift = Hex$(LShift(lX, lN)) & " " & Hex$(RShift(lX, lN))
+    Exit Function
+EH:
+    TryShift = "error " & Err.Number
+End Function
+
+Class CShift
+    Private m_lCalls As Long
+
+    Public Function Shl(ByVal lX As Long, ByVal lN As Long) As Long
+        If lN = 0 Then
+            Shl = lX
+        Else
+            Shl = (lX And (2 ^ (31 - lN) - 1)) * 2 ^ lN Or -((lX And 2 ^ (31 - lN)) <> 0) * &H80000000
+        End If
+    End Function
+
+    Public Function Counted(ByVal lX As Long, ByVal lN As Long) As Long
+        m_lCalls = m_lCalls + 1
+        Counted = Shl(lX, lN) + m_lCalls - m_lCalls
+    End Function
+End Class
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lX As Long
+    Dim oShift As New CShift
+
+    For lIdx = 0 To 30
+        m_lOnBits(lIdx) = 2 ^ (lIdx + 1) - 1
+        m_l2Power(lIdx) = 2 ^ lIdx
+        LNG_WRONG(lIdx) = 2 ^ lIdx
+    Next
+    LNG_WRONG(3) = 7
+    LNG_POW2W(0) = 1
+    For lIdx = 1 To 62
+        LNG_POW2W(lIdx) = LNG_POW2W(lIdx - 1) * 2
+    Next
+    LNG_POW2W(63) = &H8000000000000000^
+    LNG_SIGN = LNG_POW2W(63)
+    lX = &H87654321
+    For lIdx = 1 To 31 Step 2
+        Console.WriteLine lIdx & " " & Hex$(LShift(lX, lIdx)) & " " & Hex$(RShift(lX, lIdx)) & " " & Hex$(RotateLeft(lX, lIdx)) & " " & Hex$(ShlPow(lX, lIdx)) & " " & Hex$(ShrPow(lX, lIdx And 15)) & " " & Hex$(RotW(&H8765432112345678^, lIdx)) & " " & Hex$(RotW(-2^, 64 - lIdx))
+        Console.WriteLine "  " & Hex$(ShiftSigned(lIdx And 15, lX)) & " " & Hex$(ShiftSigned(lIdx And 15, Not lX)) & " " & DividePower(lX, lIdx And 15) & " " & Hex$(AlmostRotate(lX, lIdx)) & " " & Hex$(ShiftWrong(lX, lIdx And 15)) & " " & Hex$(oShift.Shl(lX, lIdx)) & " " & Hex$(oShift.Counted(lX, lIdx))
+    Next
+    Console.WriteLine Hex$(BSwap32(lX)) & " " & Hex$(Rot13(lX)) & " " & Hex$(ShlPow(lX, 0)) & " " & TryMultiply(3, 4) & " " & TryMultiply(lX, 1)
+    Console.WriteLine TryShift(lX, 0) & ", " & TryShift(lX, 32) & ", " & TryShift(lX, -1)
+    '--- other numbers in the table, and the right ones again
+    m_l2Power(4) = 3
+    Console.WriteLine Hex$(LShift(1, 4)) & " " & Hex$(LShift(1, 5)) & " " & Hex$(RShift(lX, 4))
+    m_l2Power(4) = 16
+    Console.WriteLine Hex$(LShift(1, 4)) & " " & Hex$(LShift(1, 5)) & " " & Hex$(RShift(lX, 4))
+    LNG_SIGN = 0
+    Console.WriteLine Hex$(RotW(1^, 63)) & " " & Hex$(RotW(1^, 2))
+End Sub

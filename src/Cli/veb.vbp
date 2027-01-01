@@ -47,6 +47,7 @@ Module=mdMessage; ..\Core\mdMessage.bas
 Module=mdPackage; ..\Core\mdPackage.bas
 Module=mdResources; ..\Core\mdResources.bas
 Module=mdTypeLibWriter; ..\Core\mdTypeLibWriter.bas
+Module=mdShift; ..\Core\mdShift.bas
 Module=mdNativeCode; ..\Core\mdNativeCode.bas
 Module=mdCompilers; ..\Core\mdCompilers.bas
 Module=mdCabinetWriter; ..\Core\mdCabinetWriter.bas

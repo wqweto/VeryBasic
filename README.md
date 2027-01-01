@@ -53,7 +53,7 @@ veb build
 | `veb run [file] [args]` | Runs a program |
 | `veb debug [file] [args]` | Runs it in the console debugger, or in the IDE with `--window` |
 | `veb ide [file or folder]` | Opens a program or a folder in the IDE, `veb-ide.exe`, where it is edited and debugged |
-| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it. `--optimize` makes the fastest one with Clang or Visual Studio, and `--cc` chooses a C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks Clang and GCC for small code (`-Os`), which is nearly always as fast. `--pdb` adds a PDB file with the procedures and lines of the `.veb` files, for debuggers and profilers of Windows. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `Win64` is `True` |
+| `veb build [file]` | Makes an EXE, or an ActiveX DLL with `--dll`. It has the icon of VeryBasic if `Attribute App.Icon` does not name another one. With `--native` as native code, which has no bytecode and no VM in it, made by TCC, a C compiler that comes with `veb`. `--native llvm` and `--native vs` make the fastest code, with Clang or Visual Studio if they are installed. `--cc` names any C compiler: `vs`, `gcc`, `clang`, `pelles` or a path. `--cc-options "-O2 -march=native"` adds to its command line, where veb asks Clang and GCC for small code (`-Os`), which is nearly always as fast. `--pdb` adds a PDB file with the procedures and lines of the `.veb` files, for debuggers and profilers of Windows. With `--x64` for 64-bit Windows, where `LongPtr` has 64 bits and `#If Win64` is true |
 | `veb repl [file]` | Runs statements and declarations while they are entered |
 | `veb test [file] [name]` | Runs the tests, which are procedures like `Sub TestName()` |
 | `veb check [file]` | Reports errors and warnings without running |
@@ -124,8 +124,8 @@ A complete build into a single EXE, on an Intel Core i9-12900K with 32 GB. The m
 | bytecode, compressed | 0:52 | 15.13 MB | 1.60 GB |
 | `--native`, TCC | 0:57 | 303.19 MB | 2.24 GB |
 | `--native --pdb`, TCC with a PDB file of 91.54 MB | 1:13 | 303.19 MB | 2.65 GB |
-| `--optimize`, Clang 18 with `-Os` | 4:58 | 223.39 MB | 2.85 GB |
-| `--optimize --cc vs`, Visual Studio with `/O1` | 5:26 | 204.22 MB | 8.17 GB |
+| `--native llvm`, Clang 18 with `-Os` | 4:58 | 223.39 MB | 2.85 GB |
+| `--native vs`, Visual Studio with `/O1` | 5:26 | 204.22 MB | 8.17 GB |
 
 ## Speed
 
@@ -164,6 +164,7 @@ What is new:
 - 4 GB of memory for a program of 32 bits, `Attribute App.LargeAddressAware = True`
 - `AddressOf` in any expression, `uClass.lpfnWndProc = AddressOf WndProc`, without a function that only returns its argument
 - a UDT read as another type, `ShowFirst ByVal VarPtr(uSecond)`, without `CopyMemory`
+- `LongLong`, a whole number of 64 bits, for x86 too, with `CLngLng`, literals such as `&HFFFFFFFFFF^` and functions of Windows that need one
 - `Return lSize` in a function, which gives the result and leaves it, as in C. `GetSize = lSize` works too
 - names with any characters in brackets, such as `[First Name]`, and class members named with reserved words, such as `Next`
 - `Console` for Unicode input and output
@@ -197,6 +198,7 @@ Many VB6 programs depend on how VB6 and its runtime lay things out in memory, or
 | Keep the address of a method while the program is edited in the debugger | Methods stay at their places in the table, and new ones come after them until the next start. |
 | Take the address of the first parameter and find the others after it, as in `CallInterface` | In a procedure with `VarPtr` of a `ByVal` parameter that is not the last one, the parameters are copied to where they follow each other as on the stack of VB6, each with at least 4 bytes. |
 | Run machine code from an array, a string or memory of `GlobalAlloc` | A native EXE lets Windows protect its data from being executed. One for x86 whose own code uses `VarPtr`, `ObjPtr` or `StrPtr` does not ask for this, like all programs of VB6. |
+| Write a jump to machine code over a procedure, whose address comes from `AddressOf`, and then call the procedure | In a native program with `VirtualProtect` the calls of such a procedure look if its code has changed, and then go there. |
 | Replace the table of an interface with one in an array, or make an object from a table alone, as VBCCR does for `IOleInPlaceActiveObject` | Calls through an interface of a type library look at its table each time, also when it belongs to an object of the program. |
 | Call the previous window procedure directly with what `GetWindowLongA` returns | All windows are Unicode, and for these it is not an address. `veb import` writes `GetWindowLongW` and `SetWindowLongW` in files with `ObjPtr` that do not use `CallWindowProc`. This is the only such change in the source. |
 | Put user controls that VB6 has compiled on a form. They call the methods of the form by their places in its table | With such controls the objects have tables of this size, whose methods return an error. |
@@ -212,7 +214,7 @@ What does not work: the machine code itself is for x86, so a program for x64 nee
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 3668 VB6 projects from Planet Source Code, 2782 (76%) import and compile without changes. Of the other 886, 707 need type libraries or OCX files that are not on the test computer, such as DirectX 7 and 8, 45 have missing files, and 113 do not compile in VB6 either. Of the projects that VB6 compiles on this computer, as far as tried, one does not compile here.
 - A tool clicked through 540 of these projects, those that do nothing dangerous and that VB6 compiles too: each control, some points, the menus, up to 30 steps. It compared the windows, controls and texts after each step with those of the same EXE from VB6. In 349 all of it is equal, and 52 differ between two runs of VB6 itself. 121 look different somewhere, 39 of them by one or two pixels. 8 stop with an error that VB6 does not give, and 10 end earlier or are slower.
-- Without `--native`, most programs of `test/bench` take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Without `--native`, most programs of `test/bench` take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--native llvm` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 

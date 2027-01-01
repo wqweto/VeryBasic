@@ -1,0 +1,6 @@
+args: run patched-code.veb
+build: --native
+x64: no
+--- output
+-1 -5 12
+7 15 12 True
