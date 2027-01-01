@@ -6,7 +6,7 @@
 '
 '=========================================================================
 Attribute App.Title = "VeryBasic"
-Attribute App.Version = "1.4.1"
+Attribute App.Version = "1.4.2"
 Attribute App.Icon = "ide.ico"
 Attribute App.Manifest = "ide.manifest"
 Attribute App.Windowed = True

@@ -1,0 +1,11 @@
+args: run cvar-object.veb
+--- output
+cPlain
+cValue
+cPlain
+cValue
+Nothing
+cValue
+Integer 43
+cPlain cPlain Integer
+error 438

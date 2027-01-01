@@ -191,6 +191,7 @@ What does not work: the machine code itself is for x86, so a program for x64 nee
 - Windows XP is the oldest version.
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 3668 VB6 projects from Planet Source Code, 2782 (76%) import and compile without changes. Of the other 886, 707 need type libraries or OCX files that are not on the test computer, such as DirectX 7 and 8, 45 have missing files, and 113 do not compile in VB6 either. Of the projects that VB6 compiles on this computer, as far as tried, one does not compile here.
+- A tool clicked through 540 of these projects, those that do nothing dangerous and that VB6 compiles too: each control, some points, the menus, up to 30 steps. It compared the windows, controls and texts after each step with those of the same EXE from VB6. In 349 all of it is equal, and 52 differ between two runs of VB6 itself. 121 look different somewhere, 39 of them by one or two pixels. 8 stop with an error that VB6 does not give, and 10 end earlier or are slower.
 - Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic

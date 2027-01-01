@@ -1,0 +1,47 @@
+' CVar keeps an object, only Let takes its value
+Option Explicit
+
+Private Class cValue
+    Public Property Get Value() As Variant
+        Attribute Value.VB_UserMemId = 0
+        Value = 42
+    End Property
+End Class
+
+Private Class cPlain
+    Public Function GetMe() As cPlain
+        Set GetMe = Me
+    End Function
+
+    Public Function GetValue() As cValue
+        Set GetValue = New cValue
+    End Function
+End Class
+
+Sub Main()
+    Dim oPlain          As New cPlain
+    Dim oValue          As New cValue
+    Dim oAny            As Object
+    Dim vAny            As Variant
+    Dim cItems          As New Collection
+
+    On Error GoTo EH
+    cItems.Add CVar(oPlain)
+    cItems.Add CVar(oValue)
+    cItems.Add CVar(oPlain.GetMe())
+    cItems.Add CVar(oPlain.GetValue())
+    cItems.Add CVar(oAny)
+    Set oAny = oValue
+    cItems.Add CVar(oAny)
+    For Each vAny In cItems
+        Console.WriteLine TypeName(vAny)
+    Next
+    vAny = CVar(oValue)
+    Console.WriteLine TypeName(vAny) & " " & CVar(oValue) + 1
+    Set vAny = CVar(oPlain)
+    Console.WriteLine TypeName(vAny) & " " & TypeName(CVar(vAny)) & " " & TypeName(CVar(5))
+    vAny = CVar(oPlain)
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub

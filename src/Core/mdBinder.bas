@@ -1383,10 +1383,19 @@ Private Function pvBindConversion(ByVal lNode As Long, ByVal lCallee As Long, By
         ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
     ElseIf g_uTree.Nodes(lArg).NextNode <> 0 Then
         ReportError ucsErrArgumentCount, lCallee, Param:=GetNodeName(lCallee)
-    ElseIf BindValue(lArg) Then
+    ElseIf pvBindConverted(lArg, g_aSymbols(lSymbol).DataType) Then
         g_uTree.Nodes(lNode).Access = ucsAccConversion
         g_uTree.Nodes(lNode).DataType = g_aSymbols(lSymbol).DataType
         pvBindConversion = CheckConversion(lArg, g_aSymbols(lSymbol).DataType)
+    End If
+End Function
+
+'--- CVar keeps an object, all others take its value
+Private Function pvBindConverted(ByVal lArg As Long, ByVal eType As UcsDataTypeEnum) As Boolean
+    If eType = ucsTypVar Then
+        pvBindConverted = BindExpression(lArg)
+    Else
+        pvBindConverted = BindValue(lArg)
     End If
 End Function
 
