@@ -1,0 +1,50 @@
+// What type libraries of other programs have and Visual Basic can use. Build: build\make-typelib.ps1 -Name test\lang\TestShapes -Align 2
+[uuid(6B0F2B60-3E55-4C0B-8B0B-2C6D5B1E7A01), version(1.0), helpstring("VeryBasic test shapes")]
+library TestShapes
+{
+    importlib("stdole2.tlb");
+
+    typedef enum { shpName = 1, shpSize = 2, shpOnlyFirst = 3 } ShapePart;
+    typedef enum { shpName_ = 10, shpSize_ = 20 } OtherPart;
+    typedef enum { shpColor = 5, shpName = 7 } PaintPart;
+
+    typedef struct Extent {
+        float           Width;
+        float           Height;
+    } Extent;
+
+    typedef struct Packed {
+        short           First;
+        long            Second;
+        short           Third;
+        double          Fourth;
+    } Packed;
+
+    [odl, uuid(6B0F2B61-3E55-4C0B-8B0B-2C6D5B1E7A01)]
+    interface IDrawing : IUnknown {
+        long            Begin([in] void *pFirst, [in] void *pSecond);
+        HRESULT         Measure([in] long lFactor, [out, retval] long *pResult);
+    }
+
+    [odl, uuid(6B0F2B63-3E55-4C0B-8B0B-2C6D5B1E7A01)]
+    interface ISized : IUnknown {
+        Extent          GetExtent();
+    }
+
+    [odl, oleautomation, uuid(6B0F2B62-3E55-4C0B-8B0B-2C6D5B1E7A01)]
+    interface _IWriter : IUnknown {
+        [vararg] HRESULT WriteLine([in, out] SAFEARRAY(VARIANT) *Parts);
+    }
+    typedef [public] _IWriter IWriter;
+
+    [dllname("msvbvm60.dll")]
+    module Memory {
+        [entry("GetMem4"), propget] HRESULT MemLong([in] long Address, [out, retval] long *RetVal);
+        [entry("PutMem4"), propput] HRESULT MemLong([in] long Address, [in] long RetVal);
+    }
+
+    [dllname("kernel32.dll")]
+    module Texts {
+        [entry("MultiByteToWideChar")] long __stdcall ReadAnsi([in] long CodePage, [in] long dwFlags, [in] LPSTR sText, [in] long lSize, [in] LPWSTR sResult, [in] long lResult);
+    }
+}

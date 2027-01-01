@@ -254,7 +254,7 @@ Private Sub pvFillLink(uLink As UcsLinkType)
 
     uLink.Serial = g_lTypesSerial
     ReDim uLink.Methods(0 To g_aTypes(uLink.InterfaceType).MethodCount) As Long
-    sPrefix = GetShortName(g_aTypes(uLink.InterfaceType).Name) & "_"
+    sPrefix = GetMemberPrefix(g_aTypes(uLink.InterfaceType).Name)
     For lIdx = 1 To g_aTypes(uLink.InterfaceType).MethodCount
         With g_aTypes(uLink.ClassType)
             For lJdx = 1 To .MethodCount
@@ -375,7 +375,7 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
         '--- the form, which is a class of the program without this interface
         pvQueryInterface = CallInterface(GetLibraryObject(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     Else
-        pvQueryInterface = CallInterface(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
+        pvQueryInterface = CallInterface(GetOuterObject(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     End If
 End Function
 

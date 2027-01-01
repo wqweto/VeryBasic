@@ -956,6 +956,9 @@ Public Function GetLibraryRecord(sName As String) As UcsDataTypeEnum
     m_aTypeData(GetLibraryRecord).State = ucsStaDone
     lType = FindTypeByName(sName)
     bKnown = (lType <> 0)
+    If bKnown Then
+        g_uOutput.Types(GetLibraryRecord).Pack = GetLibraryPack(lType)
+    End If
     lOffset = -1
     lIdx = 1
     Do While bKnown
@@ -1044,7 +1047,7 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
     Dim eParam          As UcsDataTypeEnum
 
     If eType = ucsTypNone Then
-        lName = InternName(uMember.Owner & "." & uMember.Name)
+        lName = InternName(uMember.Owner & "." & uMember.Name & IIf(uMember.Kind = ucsMbrLet, " [Let]", vbNullString))
     Else
         lName = InternName(g_uOutput.Types(eType).Name & "." & uMember.Name & IIf(uMember.Kind = ucsMbrGet, " [Get]", IIf(uMember.Kind = ucsMbrLet, " [Let]", IIf(uMember.Kind = ucsMbrSet, " [Set]", vbNullString))))
     End If
@@ -1063,9 +1066,9 @@ Public Function GetLibraryMethod(ByVal eType As UcsDataTypeEnum, uMember As UcsL
     g_uTree.Nodes(GetLibraryMethod).DataType = eResult
     If eType = ucsTypNone Then
         g_uTree.Nodes(GetLibraryMethod).Flags = IIf(uMember.IsAnsi, ucsFlgAnsi, 0) Or IIf(uMember.IsCDecl, ucsFlgCDecl, 0)
-        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.IsAnsi, "A", vbNullString) & IIf(uMember.IsCDecl, "C", vbNullString) & IIf(uMember.HasStatus, "H", vbNullString) & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.DllName & "|" & uMember.EntryName
+        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.IsAnsi, "A", vbNullString) & IIf(uMember.IsCDecl, "C", vbNullString) & IIf(uMember.HasStatus, "H", vbNullString) & IIf(uMember.HasResult, IIf(uMember.IsResultFirst, "F", "R"), vbNullString) & "|" & uMember.DllName & "|" & uMember.EntryName
     Else
-        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.HasStatus, "MH", "M") & IIf(uMember.HasResult, "R", vbNullString) & "|" & uMember.Offset
+        g_uTree.Nodes(GetLibraryMethod).Value = IIf(uMember.HasStatus, "MH", "M") & IIf(uMember.HasResult, IIf(uMember.IsResultFirst, "F", "R"), vbNullString) & "|" & uMember.Offset
         lLast = AddNode(ucsNodParameter, 0)
         g_uTree.Nodes(lLast).DataType = eType
         g_uTree.Nodes(lLast).Flags = ucsFlgByVal
@@ -1367,13 +1370,22 @@ Public Function AddLibraryFunction(ByVal lName As Long, ByVal lLibrary As Long, 
     Dim uMember         As UcsLibraryMember
     Dim lNode           As Long
 
-    If FindModuleFunction(lLibrary, sModule, GetNameText(lName), uMember) Then
+    If FindModuleFunction(lLibrary, sModule, GetNameText(lName), uMember, Kind:=ucsMbrMethod Or ucsMbrGet) Then
         lNode = GetLibraryMethod(ucsTypNone, uMember)
         If lNode <> 0 Then
             AddLibraryFunction = AddSymbol(ucsSymProcedure, lName, 0)
             g_aSymbols(AddLibraryFunction).Node = lNode
             g_aSymbols(AddLibraryFunction).Index = g_uTree.Nodes(lNode).Index
             g_aSymbols(AddLibraryFunction).Owner = ucsTypNone
+        End If
+    End If
+    If AddLibraryFunction <> 0 And uMember.Kind = ucsMbrGet Then
+        If FindModuleFunction(lLibrary, sModule, GetNameText(lName), uMember, Kind:=ucsMbrLet) Then
+            lNode = GetLibraryMethod(ucsTypNone, uMember)
+            If lNode <> 0 Then
+                g_aSymbols(AddLibraryFunction).LetNode = lNode
+                g_aSymbols(AddLibraryFunction).LetIndex = g_uTree.Nodes(lNode).Index
+            End If
         End If
     End If
 End Function

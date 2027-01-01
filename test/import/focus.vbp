@@ -1,0 +1,9 @@
+Type=Exe
+Form=fFocus.frm
+Module=mdFocus; mdFocus.bas
+Module=mdLog; mdLog.bas
+UserControl=ucEmpty.ctl
+UserControl=ucFocus.ctl
+Startup="Sub Main"
+ExeName32="focus.exe"
+Name="FocusTest"

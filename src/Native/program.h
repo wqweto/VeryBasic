@@ -188,6 +188,22 @@ static vb_ptr own_unview(vb_ptr o)
     return o != 0 && own_is_view(o) ? ((vb_view *)o)->object : o;
 }
 
+static vb_i4 own_find_field(const vb_class *c, vb_ptr name, vb_i4 length);
+
+/* an interface of the object that is the base of a user control or a form stands for all of it, as in COM */
+static vb_ptr own_outer(vb_ptr o)
+{
+    static const unsigned short name[] = {'_', 'W', 'h', 'o', 'l', 'e'};
+    vb_i4 f = own_is_own(o) ? own_find_field(CLASS(O_TYPE(o)), (vb_ptr)name, 6) : 0;
+    vb_ptr r = f == 0 ? 0 : P(FIELD(o, CLASS(O_TYPE(o)), f));
+    return r == 0 ? o : r;
+}
+
+static vb_ptr own_whole(vb_ptr o)
+{
+    return o != 0 && own_is_view(o) ? own_outer(((vb_view *)o)->object) : o;
+}
+
 /* errors of COM have the numbers of VB6 */
 static vb_i4 own_automation_error(vb_i4 h)
 {
@@ -285,6 +301,11 @@ static vb_i4 own_find_implementation(const vb_class *c, vb_ptr class_name, vb_pt
     vb_i4 i, j, n, k = VB_SIZE(name) >> 1;
     for (i = 0; i < c->interface_count; i++) {
         vb_ptr full = CLASS(c->interfaces[i])->name, part = own_short_name(full, &n);
+        if (n > 0 && VT(part) == '_') {
+            /* VB cannot write the underscore of a hidden interface */
+            part += 2;
+            n--;
+        }
         if (VB_SIZE(class_name) != 0 && !own_same_characters(full, VB_SIZE(full) >> 1, class_name, (VB_SIZE(class_name) >> 1) - 1)) continue;
         for (j = 1; j <= c->method_count; j++) {
             const vb_member *m = &c->methods[j - 1];
@@ -512,9 +533,23 @@ static void own_add_reference(vb_ptr o)
     else (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[1](o);
 }
 
+/* a module variable can have an object whose Release the program has written without its parameter. DispCallFunc takes that
+   too, a direct call leaves the stack wrong for an optimized caller */
+VB_SHARE vb_i4 vb_is_ending;
+
+static void own_release_last(vb_ptr o)
+{
+    vb_i8 result[2];
+    f_DispCallFunc(o, 2 * sizeof(vb_ptr), 4, 3, 0, 0, 0, (vb_ptr)result);
+}
+
 static void own_release_reference(vb_ptr o)
 {
     if (o == 0) return;
+    if (vb_is_ending && !own_is_own(o)) {
+        own_release_last(o);
+        return;
+    }
     if (!own_is_own(o)) (*(vb_i4 (VB_CALL ***)(vb_ptr))o)[2](o);
     else if (--O_REFERENCES(o) == 0) own_destroy(o);
 }
@@ -718,7 +753,7 @@ static vb_ptr own_query_whole(vb_ptr o)
 
 static vb_i4 own_is_kind(vb_ptr o, vb_i4 t)
 {
-    vb_ptr other = own_library_object(o = own_unview(o));
+    vb_ptr other = own_library_object(o = own_whole(o));
     if (t == T_OBJ) return 1;
     if (o != 0 && !own_is_own(o) && !own_is_instance(o, t) && (other = own_query_whole(o)) != 0) {
         vb_i4 r = own_is_kind(other, t);
@@ -764,7 +799,7 @@ static vb_ptr own_query_part(vb_ptr o, const vb_class *c)
 /* the object in the slot becomes one of the class, which can be the one that VB_Base names, or gives its interface */
 static vb_i4 x_cast(vb_ptr a, vb_i4 t)
 {
-    vb_ptr o = own_unview(P(a)), found = o, other;
+    vb_ptr o = own_whole(P(a)), found = o, other;
     const vb_class *c;
     if (o == 0) return 0;
     if (t < VB_FIRST_TYPE) return own_replace(a, own_query(o, id_dispatch));
@@ -2700,7 +2735,7 @@ VB_CODE vb_i4 VB_CALL view_query(vb_ptr self, vb_ptr id, vb_ptr *r)
         *r = self;
         return 0;
     }
-    return object_query(((vb_view *)self)->object, id, r);
+    return object_query(own_outer(((vb_view *)self)->object), id, r);
 }
 #endif
 

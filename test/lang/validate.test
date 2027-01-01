@@ -12,7 +12,6 @@ one validate False
 one lost
 two got
 active txtTwo
-two validate
 one got
 one validate True
 380

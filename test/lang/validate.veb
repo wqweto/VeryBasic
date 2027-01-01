@@ -1,9 +1,11 @@
-' Validate comes before LostFocus, and a control can keep the focus. A tip belongs to the control under the mouse
+' Validate comes before LostFocus when the user moves the focus, and a control can keep the focus. A tip belongs to the control under the mouse
 Option Explicit
 
 Import "std\Forms.veb"
 
 Private Const WM_MOUSEMOVE As Long = &H200
+Private Const WM_LBUTTONDOWN As Long = &H201
+Private Const WM_LBUTTONUP As Long = &H202
 
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
 
@@ -42,16 +44,22 @@ Class fTest
         tmr.Interval = 100
     End Sub
 
+    Private Sub pvClick(ByVal hWnd As LongPtr)
+        Call SendMessage(hWnd, WM_LBUTTONDOWN, 1, &H20002)
+        Call SendMessage(hWnd, WM_LBUTTONUP, 0, &H20002)
+    End Sub
+
     Private Sub tmr_Timer()
         tmr.Interval = 0
-        txtTwo.SetFocus
+        pvClick txtTwo.hWnd
         Console.WriteLine "active " & ActiveControl.Name
-        cmdHelp.SetFocus
+        pvClick cmdHelp.hWnd
         Console.WriteLine "active " & ActiveControl.Name
-        txtOne.SetFocus
+        pvClick txtOne.hWnd
         txtOne.Text = "ok"
-        txtTwo.SetFocus
+        pvClick txtTwo.hWnd
         Console.WriteLine "active " & ActiveControl.Name
+        '--- code does not ask
         txtOne.SetFocus
         txtOne.Text = vbNullString
         On Error Resume Next

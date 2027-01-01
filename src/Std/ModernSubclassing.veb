@@ -183,8 +183,11 @@ End Function
 Private Function pvSubclassProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, ByVal lThunk As LongPtr, ByVal dwRefData As LongPtr) As LongPtr
     Dim bHandled        As Boolean
 
-    If m_aThunks(CLng(lThunk)).Callback <> 0 Then
-        pvSubclassProc = pvCallProc(m_aThunks(CLng(lThunk)).Callback, LNG_MAX_PARAMS, hWnd, wMsg, wParam, lParam, VarPtr(bHandled))
+    If lThunk <= m_lThunks Then
+        '--- when the program ends, a window can still be there after the list
+        If m_aThunks(CLng(lThunk)).Callback <> 0 Then
+            pvSubclassProc = pvCallProc(m_aThunks(CLng(lThunk)).Callback, LNG_MAX_PARAMS, hWnd, wMsg, wParam, lParam, VarPtr(bHandled))
+        End If
     End If
     If Not bHandled Then
         pvSubclassProc = DefSubclassProc(hWnd, wMsg, wParam, lParam)
@@ -270,6 +273,10 @@ Public Class cModernThunk
     End Function
 
     Friend Function frGetData(ByVal lIndex As Long) As LongPtr
+        If m_lThunk > m_lThunks Then
+            '--- the program ends and the list is not there any more
+            Exit Function
+        End If
         With m_aThunks(m_lThunk)
             If lIndex = ucsPlcObject Then
                 frGetData = .Owner
@@ -280,7 +287,7 @@ Public Class cModernThunk
     End Function
 
     Friend Sub frSetData(ByVal lIndex As Long, ByVal lValue As LongPtr)
-        If lIndex = ucsPlcObject Then
+        If lIndex = ucsPlcObject And m_lThunk <= m_lThunks Then
             m_aThunks(m_lThunk).Owner = lValue
             If lValue = 0 Then
                 m_aThunks(m_lThunk).Callback = 0
@@ -291,11 +298,14 @@ Public Class cModernThunk
     Friend Function frHookProc(ByVal nCode As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
         Dim bHandled        As Boolean
 
-        If nCode >= 0 And m_aThunks(m_lThunk).Callback <> 0 Then
-            frHookProc = pvCallProc(m_aThunks(m_lThunk).Callback, LNG_MAX_PARAMS - 1, nCode, wParam, lParam, VarPtr(bHandled), 0)
+        If m_lThunk <= m_lThunks Then
+            If nCode >= 0 And m_aThunks(m_lThunk).Callback <> 0 Then
+                frHookProc = pvCallProc(m_aThunks(m_lThunk).Callback, LNG_MAX_PARAMS - 1, nCode, wParam, lParam, VarPtr(bHandled), 0)
+            End If
         End If
         If Not bHandled Then
-            frHookProc = CallNextHookEx(m_aThunks(m_lThunk).Handle, nCode, wParam, lParam)
+            '--- Windows does not use the first argument
+            frHookProc = CallNextHookEx(0, nCode, wParam, lParam)
         End If
     End Function
 
@@ -307,7 +317,7 @@ Public Class cModernThunk
         Dim uEmpty          As UcsThunkType
         Dim uThunk          As UcsThunkType
 
-        If m_lThunk <> 0 Then
+        If m_lThunk <> 0 And m_lThunk <= m_lThunks Then
             uThunk = m_aThunks(m_lThunk)
             uEmpty.Serial = uThunk.Serial + 1
             m_aThunks(m_lThunk) = uEmpty

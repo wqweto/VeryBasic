@@ -1,0 +1,15 @@
+args: run library-shapes.veb
+x64: no
+--- output
+16 2 8
+5 1.25
+1 7 5
+7 7
+3 abc--
+7 42
+Parts 3
+  text
+  2
+  3.5
+changed
+Parts 0

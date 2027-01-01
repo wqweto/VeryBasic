@@ -1,0 +1,62 @@
+' What type libraries of other programs have: fields that are closer together, one name in two enums,
+' properties that are functions of a DLL, ANSI and Unicode texts in one call, ParamArray and a hidden interface
+Option Explicit
+
+Import Library "TestShapes.tlb"
+
+Private Class cDrawing
+    Implements TestShapes.IDrawing
+
+    Private Function IDrawing_Begin(ByVal pFirst As LongPtr, ByVal pSecond As LongPtr) As Long
+        IDrawing_Begin = pFirst + pSecond
+    End Function
+
+    Private Function IDrawing_Measure(ByVal lFactor As Long) As Long
+        IDrawing_Measure = lFactor * 2
+    End Function
+End Class
+
+Private Class cWriter
+    Implements TestShapes.IWriter
+
+    Private Sub IWriter_WriteLine(ParamArray Parts() As Variant)
+        Dim vElem           As Variant
+
+        Console.WriteLine "Parts " & UBound(Parts) + 1
+        For Each vElem In Parts
+            Console.WriteLine "  " & vElem
+        Next
+        If UBound(Parts) > 0 Then
+            Parts(0) = "changed"
+        End If
+    End Sub
+End Class
+
+Sub Main()
+    Dim uPacked         As TestShapes.Packed
+    Dim pDrawing        As TestShapes.IDrawing
+    Dim pWriter         As TestShapes.IWriter
+    Dim lValue          As Long
+    Dim sText           As String
+
+    On Error GoTo EH
+    Console.WriteLine LenB(uPacked) & " " & (VarPtr(uPacked.Second) - VarPtr(uPacked)) & " " & (VarPtr(uPacked.Fourth) - VarPtr(uPacked))
+    uPacked.Second = 5
+    uPacked.Fourth = 1.25
+    Console.WriteLine uPacked.Second & " " & uPacked.Fourth
+    Console.WriteLine ShapePart.shpName & " " & PaintPart.shpName & " " & PaintPart.shpColor
+    MemLong(VarPtr(lValue)) = 7
+    Console.WriteLine lValue & " " & MemLong(VarPtr(lValue))
+    sText = String$(5, "-")
+    Console.WriteLine ReadAnsi(0, 0, "abc", 3, sText, Len(sText)) & " " & sText
+    Set pDrawing = New cDrawing
+    Console.WriteLine pDrawing.Begin(ByVal 3&, ByVal 4&) & " " & pDrawing.Measure(21)
+    Set pWriter = New cWriter
+    sText = "text"
+    pWriter.WriteLine sText, 2, 3.5
+    Console.WriteLine sText
+    pWriter.WriteLine
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

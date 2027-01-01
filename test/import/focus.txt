@@ -1,0 +1,284 @@
+focus\main.veb created, source files: 5
+  txtOne got
+on txtOne
+code
+  txtOne lost
+  txtTwo got
+on txtTwo
+code, no validation
+  txtTwo lost
+  txtFree got
+on txtFree
+  txtTwo validate
+  txtFree lost
+  cmdGo got
+on cmdGo
+  cmdGo lost
+  txtOne got
+on txtOne
+Tab
+  txtOne validate
+  txtOne lost
+  txtTwo got
+on txtTwo
+  txtTwo lost
+  txtFree got
+on txtFree
+  txtTwo validate
+  txtFree lost
+  cmdGo got
+on cmdGo
+  cmdGo lost
+  chkOne got
+on chkOne
+  chkOne lost
+  cmdGo got
+on cmdGo
+arrow
+  cmdGo lost
+  chkOne got
+on chkOne
+  chkOne validate
+  EnterFocus
+  chkOne lost
+  ucOne got
+  txtLeft got
+on ucOne
+SetFocus of Windows
+  txtLeft lost
+  ExitFocus
+  ucOne lost
+  txtOne got
+on txtOne
+  txtOne lost
+  txtTwo got
+on txtTwo
+  txtTwo lost
+  txtFree got
+on txtFree
+  txtTwo validate
+  txtFree lost
+  cmdGo got
+on cmdGo
+  cmdGo lost
+  txtOne got
+on txtOne
+code in an event
+  txtOne lost
+  txtTwo got
+on txtTwo
+click
+  txtTwo validate
+  txtTwo lost
+  txtOne got
+on txtOne
+click and code
+  txtOne validate
+  txtOne lost
+  cmdGo got
+  cmdGo click
+  cmdGo lost
+  txtOne got
+on txtOne
+letter
+  txtOne validate
+  txtOne lost
+  chkOne got
+  chkOne click
+on chkOne
+  chkOne validate
+  chkOne lost
+  cmdGo got
+  cmdGo click
+  cmdGo lost
+  txtOne got
+on txtOne
+user control
+  EnterFocus
+  txtOne lost
+  ucOne got
+  txtLeft got
+on ucOne
+  txtLeft lost
+  txtRight got
+on ucOne
+  txtRight lost
+  ExitFocus
+  ucOne lost
+  txtOne got
+on txtOne
+  txtOne validate
+  EnterFocus
+  txtOne lost
+  ucOne got
+  txtRight got
+on ucOne
+  txtRight validate
+  ucOne validate
+  txtRight lost
+  ExitFocus
+  ucOne lost
+  optOne got
+  optOne click
+on optOne
+  Enter
+  optOne lost
+  ucTwo got
+  Got
+on ucTwo
+  EnterFocus
+  Lost
+  Exit
+  ucTwo lost
+  ucOne got
+  txtLeft got
+on ucOne
+  ucOne validate
+  txtLeft lost
+  ExitFocus
+  Enter
+  ucOne lost
+  ucTwo got
+  Got
+on ucTwo
+  ucTwo validate
+  EnterFocus
+  Lost
+  Exit
+  ucTwo lost
+  ucOne got
+  txtRight got
+on ucOne
+  ucOne validate
+  txtRight lost
+  ExitFocus
+  Enter
+  ucOne lost
+  ucTwo got
+  Got
+on ucTwo
+  ucTwo validate
+  Lost
+  Exit
+  ucTwo lost
+  txtOne got
+on txtOne
+  Enter
+  txtOne lost
+  ucTwo got
+  Got
+on ucTwo
+  EnterFocus
+  Lost
+  Exit
+  ucTwo lost
+  ucOne got
+  txtLeft got
+on ucOne
+  txtLeft lost
+  txtRight got
+on ucOne
+  txtRight validate
+  ucOne validate
+  txtRight lost
+  ExitFocus
+  ucOne lost
+  chkOne got
+  chkOne click
+on chkOne
+  chkOne lost
+  optOne got
+on optOne
+options
+  optOne validate
+  optOne lost
+  optTwo got
+  optTwo click
+on optTwo
+  optTwo validate
+  Enter
+  optTwo lost
+  ucTwo got
+  Got
+on ucTwo
+  Lost
+  Exit
+  ucTwo lost
+  chkOne got
+on chkOne
+  chkOne validate
+  EnterFocus
+  chkOne lost
+  ucOne got
+  txtLeft got
+on ucOne
+  txtLeft validate
+  txtLeft lost
+  txtRight got
+on ucOne
+  txtRight validate
+  ucOne validate
+  txtRight lost
+  ExitFocus
+  ucOne lost
+  optTwo got
+on optTwo
+Cancel
+  optTwo lost
+  txtOne got
+on txtOne
+  txtOne validate
+on txtOne
+  txtOne validate
+on txtOne
+  txtOne lost
+  txtFree got
+on txtFree
+  txtOne validate
+  txtFree lost
+  txtOne got
+on txtOne
+  txtOne validate
+on txtOne
+  txtOne validate
+on txtOne
+  txtOne validate
+on txtOne
+  txtOne lost
+  txtTwo got
+on txtTwo
+  txtTwo lost
+  txtFree got
+on txtFree
+  txtTwo validate
+  txtFree lost
+  txtTwo got
+on txtTwo
+  txtTwo lost
+  cmdGo got
+on cmdGo
+  cmdGo lost
+  chkOne got
+on chkOne
+  chkOne validate
+on chkOne
+  chkOne lost
+  optOne got
+  optOne click
+on optOne
+  optOne validate
+on optOne
+  optOne validate
+on optOne
+Controls.Add
+ucFocus ucNew
+Unload
+  Enter
+  optOne lost
+  ucTwo got
+  Got
+on ucTwo
+  Lost
+  Exit
+  ucTwo lost
+exit 0

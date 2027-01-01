@@ -45,6 +45,8 @@ Private Const STR_FORM_MEMBERS          As String = " borderstyle clipcontrols c
 '--- source
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
+Private Const STR_TYPE_LIBRARY          As String = ".tlb"
+Private Const STR_NO_VBA7               As String = "#Const VBA7 = 0" & vbCrLf
 Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
@@ -99,6 +101,7 @@ Private Type UcsProjectType
     Settings            As Collection
     Sources             As Collection
     Libraries           As Collection
+    LibraryFiles        As Collection
     Notes               As Collection
     Names               As Collection
     Files               As Collection
@@ -125,6 +128,7 @@ Private Type UcsProjectType
     IsLibrary           As Boolean
     IsImported          As Boolean
     HasMain             As Boolean
+    IsNamed             As Boolean
     IsConsole           As Boolean
     IsLargeAddress      As Boolean
 End Type
@@ -223,6 +227,9 @@ Private Function pvImportMember(uProject As UcsProjectType, ByVal lMember As Lon
         Loop
     End If
     If Not pvImportResources(uProject) Then
+        Exit Function
+    End If
+    If Not pvCopyLibraries(uProject) Then
         Exit Function
     End If
     pvImportMember = pvWriteFile(uProject, uProject.StartFile, pvGetStartText(uProject))
@@ -488,6 +495,7 @@ Private Sub pvReadProject(uProject As UcsProjectType, sText As String)
     Set uProject.Settings = New Collection
     Set uProject.Sources = New Collection
     Set uProject.Libraries = New Collection
+    Set uProject.LibraryFiles = New Collection
     Set uProject.Names = New Collection
     Set uProject.ControlFiles = New Collection
     uProject.ControlLibraries = "|"
@@ -509,6 +517,7 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     Dim vElem           As Variant
     Dim sText           As String
     Dim lPos            As Long
+    Dim bUsesLongLong   As Boolean
 
     uProject.ClassNames = " "
     uProject.TypeNames = " "
@@ -516,9 +525,15 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
         If LCase$(Right$(vElem, 4)) = ".bas" Then
             If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
                 pvReadTypeNames uProject, sText
+                If Not bUsesLongLong Then
+                    bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
+                End If
             End If
         Else
             If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+                If Not bUsesLongLong Then
+                    bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
+                End If
                 lPos = InStr(1, sText, "Attribute VB_Name", vbTextCompare)
                 If lPos <> 0 Then
                     uProject.ClassNames = uProject.ClassNames & LCase$(Split(Mid$(sText, lPos, LNG_MAX_NAME + Len(vElem)) & """""", """")(1)) & " "
@@ -526,6 +541,9 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
             End If
         End If
     Next
+    If bUsesLongLong Then
+        uProject.Conditions = uProject.Conditions & STR_NO_VBA7
+    End If
     If uProject.StartFile = STR_START_FILE And InStr(uProject.ClassNames, " " & STR_START_FILE & " ") <> 0 Then
         uProject.StartFile = STR_OTHER_START
         pvRemoveName uProject.Names, STR_START_FILE
@@ -533,6 +551,29 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
         pvAddName uProject, uProject.StartFile
     End If
 End Sub
+
+'--- what the program compiles for VBA 7 needs LongLong, so it has to be compiled as VB6 does it
+Private Function pvUsesLongLong(sText As String) As Boolean
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+
+    If InStr(1, sText, "VBA7", vbTextCompare) = 0 Then
+        Exit Function
+    ElseIf InStr(1, sText, "LongLong", vbTextCompare) = 0 Then
+        Exit Function
+    End If
+    ScanSource sText, uTree, uDiags
+    ApplyConditions uTree, uDiags, 1
+    For lIdx = 1 To uTree.TokenCount
+        If uTree.Tokens(lIdx).Kind = ucsTokName Then
+            If StrComp(GetNameText(uTree.Tokens(lIdx).NameId), "LongLong", vbTextCompare) = 0 Then
+                pvUsesLongLong = True
+                Exit For
+            End If
+        End If
+    Next
+End Function
 
 '--- public UDTs, one of them can have the name of a control
 Private Sub pvReadTypeNames(uProject As UcsProjectType, sText As String)
@@ -652,21 +693,58 @@ Private Sub pvReadReference(uProject As UcsProjectType, sText As String)
     ElseIf LenB(sLibrary) <> 0 Then
         pvAddControls uProject, sId, aParts(3), sLibrary
     ElseIf UCase$(sId) <> STR_STDOLE Then
-        pvAddLibrary uProject, sId, aParts(1), aParts(4)
+        pvAddLibrary uProject, sId, aParts(1), aParts(4), File:=pvFindLibraryFile(uProject, sId, aParts(1), aParts(3))
     End If
 End Sub
 
-Private Sub pvAddLibrary(uProject As UcsProjectType, sId As String, sVersion As String, sTitle As String)
+'--- the file that the project names, when the library is not registered or its own .tlb file is another one. Empty otherwise
+Private Function pvFindLibraryFile(uProject As UcsProjectType, sId As String, sVersion As String, sPath As String) As String
+    Dim sFile           As String
+    Dim sRegistered     As String
+    Dim baFile()        As Byte
+    Dim baOther()       As Byte
+    Dim sFound          As String
+
+    sFile = GetFullPath(CombinePath(uProject.File, sPath))
+    If Not ReadBinaryFile(sFile, baFile) Then
+        Exit Function
+    End If
+    sRegistered = FindRegisteredFile(sId, sVersion)
+    If LCase$(Right$(sFile, 4)) <> STR_TYPE_LIBRARY Then
+        If LenB(sRegistered) = 0 Then
+            sFound = sFile
+        End If
+    ElseIf StrComp(sFile, sRegistered, vbTextCompare) <> 0 Then
+        sFound = sFile
+        If LenB(sRegistered) <> 0 Then
+            If ReadBinaryFile(sRegistered, baOther) Then
+                If CStr(baFile) = CStr(baOther) Then
+                    sFound = vbNullString
+                End If
+            End If
+        End If
+    End If
+    If LenB(sFound) <> 0 Then
+        If HasLibraryId(sFound, sId) Then
+            pvFindLibraryFile = sFound
+        End If
+    End If
+End Function
+
+Private Sub pvAddLibrary(uProject As UcsProjectType, sId As String, sVersion As String, sTitle As String, Optional File As String)
     Dim sImport         As String
     Dim vElem           As Variant
 
-    sImport = "Import Library """ & sId
+    sImport = "Import Library """ & IIf(LenB(File) <> 0, File, sId)
     For Each vElem In uProject.Libraries
         If InStr(1, vElem, sImport, vbTextCompare) <> 0 Then
             Exit Sub
         End If
     Next
-    uProject.Libraries.Add "'--- " & sTitle & vbCrLf & sImport & IIf(LenB(sVersion) <> 0, "#" & sVersion, vbNullString) & """"
+    uProject.Libraries.Add "'--- " & sTitle & vbCrLf & sImport & IIf(LenB(sVersion) <> 0 And LenB(File) = 0, "#" & sVersion, vbNullString) & """"
+    If LCase$(Right$(File, 4)) = STR_TYPE_LIBRARY Then
+        uProject.LibraryFiles.Add File
+    End If
 End Sub
 
 '--- "DEMO = 1 : LEVEL = 2" becomes a line for each constant
@@ -707,6 +785,9 @@ Private Function pvGetStartText(uProject As UcsProjectType) As String
     pvAddAttribute sText, "LegalTrademarks", pvGetSetting(uProject, "versionlegaltrademarks")
     pvAddAttribute sText, "ProductName", pvGetSetting(uProject, "versionproductname")
     pvAddAttribute sText, "ResFile", uProject.ResourceFile
+    If uProject.IsNamed And Not uProject.IsLibrary And Not uProject.IsImported Then
+        pvAddAttribute sText, "ProjectName", uProject.Name
+    End If
     If uProject.IsLibrary Then
         pvAddAttribute sText, "Type", "DLL"
         If pvGetSetting(uProject, "threadingmodel") = "0" Then
@@ -764,6 +845,31 @@ Private Function pvGetProjectImports(uProject As UcsProjectType) As String
                 IIf(InStr(uProject.Named, " " & Split(vElem, "=")(1) & " ") <> 0, " As " & sName, vbNullString) & vbCrLf
         End If
     Next
+End Function
+
+'--- the program has its own copies of the .tlb files
+Private Function pvCopyLibraries(uProject As UcsProjectType) As Boolean
+    Dim vElem           As Variant
+    Dim vLibrary        As Variant
+    Dim sName           As String
+    Dim baFile()        As Byte
+    Dim cLibraries      As Collection
+
+    For Each vElem In uProject.LibraryFiles
+        sName = Mid$(vElem, InStrRev(vElem, "\") + 1)
+        If Not ReadBinaryFile(CStr(vElem), baFile) Then
+            '--- the compiler says that it is missing
+        ElseIf Not WriteBinaryFile(uProject.Folder & "\" & sName, baFile, UBound(baFile) + 1) Then
+            WriteErrorOutput Replace(STR_ERR_WRITE, "%1", uProject.Folder & "\" & sName) & vbCrLf
+            Exit Function
+        End If
+        Set cLibraries = New Collection
+        For Each vLibrary In uProject.Libraries
+            cLibraries.Add Replace(vLibrary, """" & vElem & """", """" & sName & """")
+        Next
+        Set uProject.Libraries = cLibraries
+    Next
+    pvCopyLibraries = True
 End Function
 
 Private Sub pvAddAttribute(sText As String, sName As String, sValue As String)
@@ -841,6 +947,10 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
         If InStr(sStart, STR_OLE_CONTROL) <> 0 And InStr(uProject.Controls, STR_OLE_FILE) = 0 Then
             uProject.Controls = uProject.Controls & "Import """ & STR_OLE_FILE & """" & vbCrLf
         End If
+    End If
+    If InStr(1, sText, """" & uProject.Name & ".", vbTextCompare) <> 0 Then
+        '--- it can be the name of a class for Controls.Add
+        uProject.IsNamed = True
     End If
     pvFixWords uProject, uTree, sText, sHeader, IsClass:=LenB(sClass) <> 0, HasDesigner:=LenB(sDesigner) <> 0
     If ReplaceThunks(sText, sHeader) Then

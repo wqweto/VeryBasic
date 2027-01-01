@@ -150,6 +150,14 @@ Public Function GetShortName(sName As String) As String
     GetShortName = Mid$(sName, InStrRev(sName, ".") + 1)
 End Function
 
+'--- what the names of the methods that implement a type start with. VB cannot write the underscore of a hidden interface
+Public Function GetMemberPrefix(sName As String) As String
+    GetMemberPrefix = GetShortName(sName) & "_"
+    If Left$(GetMemberPrefix, 1) = "_" Then
+        GetMemberPrefix = Mid$(GetMemberPrefix, 2)
+    End If
+End Function
+
 Public Function CountElements(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum) As Long
     Dim lIdx            As Long
 
@@ -195,6 +203,9 @@ Public Sub CalcLayout(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeEnum)
         If aTypes(eType).Kind = ucsKndClass And GetTypeKind(aTypes, eField) = ucsKndArray Then
             lSize = GetPointerSize()
             lAlign = GetPointerSize()
+        End If
+        If aTypes(eType).Pack <> 0 And lAlign > aTypes(eType).Pack Then
+            lAlign = aTypes(eType).Pack
         End If
         With aTypes(eType)
             .Size = ((.Size + lAlign - 1) \ lAlign) * lAlign

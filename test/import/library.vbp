@@ -1,0 +1,7 @@
+Type=Exe
+Reference=*\G{6B0F2B60-3E55-4C0B-8B0B-2C6D5B1E7A01}#1.0#0#..\lang\TestShapes.tlb#VeryBasic test shapes
+Module=mdLibrary; mdLibrary.bas
+Module=mdLog; mdLog.bas
+Startup="Sub Main"
+ExeName32="library.exe"
+Name="LibraryTest"

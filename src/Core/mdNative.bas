@@ -143,6 +143,7 @@ Private Type UcsNativeType
     Offset              As Long
     HasStatus           As Boolean
     HasResult           As Boolean
+    IsResultFirst       As Boolean
     IsThread            As Boolean
 End Type
 
@@ -241,13 +242,17 @@ Public Function AddNativeCall(sText As String) As Long
             .Offset = CLng(.Library)
         End If
         .HasStatus = (InStr(aParts(0), "H") <> 0)
-        .HasResult = (InStr(aParts(0), "R") <> 0)
+        .IsResultFirst = (InStr(aParts(0), "F") <> 0)
+        .HasResult = (.IsResultFirst Or InStr(aParts(0), "R") <> 0)
         .IsThread = (.Name = STR_CREATE_THREAD And .Count = LNG_THREAD_ARGUMENTS)
         If .HasStatus Then
             .ResultKind = VT_I4
         End If
         If .HasResult Then
-            .IsSimple = (.Count < LNG_SIMPLE_ARGUMENTS And Not Left$(.Kinds, .Count) Like "*[!OBILNTU]*")
+            .IsSimple = (.HasStatus And .Count < LNG_SIMPLE_ARGUMENTS And Not Left$(.Kinds, .Count) Like "*[!OBILNTU]*")
+            If Not .HasStatus Then
+                .ResultKind = VT_EMPTY
+            End If
         End If
     End With
     AddNativeCall = m_lNatives
@@ -264,6 +269,8 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
     Dim lIdx            As Long
     Dim lSlot           As LongPtr
     Dim aItems()        As Variant
+    Dim lpPlace         As LongPtr
+    Dim nKind           As Integer
     Dim hResult         As Long
 
     If m_aNatives(lCall).IsMethod Then
@@ -352,6 +359,17 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
             aPointers(lIdx) = (lBase + lIdx * LNG_SLOT) * 4
         End If
     Next
+    If uCall.IsResultFirst Then
+        '--- as C++ does it with a UDT, only the object is before it
+        For lIdx = lCount - 1 To 1 + Abs(uCall.IsMethod) Step -1
+            lpPlace = aPointers(lIdx)
+            aPointers(lIdx) = aPointers(lIdx - 1)
+            aPointers(lIdx - 1) = lpPlace
+            nKind = aKinds(lIdx)
+            aKinds(lIdx) = aKinds(lIdx - 1)
+            aKinds(lIdx - 1) = nKind
+        Next
+    End If
     hResult = DispCallFunc(0, uCall.Address, IIf(uCall.IsCDecl, CC_CDECL, CC_STDCALL), uCall.ResultKind, lCount, VarPtr(aKinds(0)), VarPtr(aPointers(0)), VarPtr(aValues(lCount * LNG_VALUE_SIZE)))
     If Not uCall.IsMethod Then
         g_uErr.LastDllError = Err.LastDllError
@@ -379,7 +397,12 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
             End Select
         Next
     End If
-    If Right$(uCall.Kinds, 1) <> "-" Then
+    If uCall.HasResult Then
+        CallNative = pvTakeStatus(uCall.Kinds, uCall.Name, True, 0, 0, 0, lResult)
+        If CallNative <> ucsErrNone Then
+            Exit Function
+        End If
+    ElseIf Right$(uCall.Kinds, 1) <> "-" Then
         pvTakeResult Right$(uCall.Kinds, 1), uCall.IsAnsi, aValues, lCount * LNG_VALUE_SIZE, lResult
     End If
     CallNative = TakeCallbackError()

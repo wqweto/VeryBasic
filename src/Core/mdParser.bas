@@ -15,6 +15,7 @@ DefObj A-Z
 
 Private Const LNG_PRIORITY_NOT          As Long = 6
 Private Const LNG_PRIORITY_NEG          As Long = 13
+Private Const STR_POINTER_ENUM          As String = "LongPtr constants"
 
 '--- source
 Private m_uTree                     As UcsSyntaxTree
@@ -509,13 +510,16 @@ Private Sub pvParseMembers(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnu
     Dim lStart          As Long
     Dim lNode           As Long
     Dim lMember         As Long
+    Dim bIsPointer      As Boolean
 
     lStart = m_lToken
     m_lToken = m_lToken + 1
     lNode = pvAddNode(eKind, m_lToken)
     m_uTree.Nodes(lNode).Flags = eFlags
     If eKind = ucsNodEnum And pvIsKeyword(ucsKwdLongPtr) Then
-        '--- programs for VB6 declare the type like this, it is not used here
+        '--- programs for VB6 declare the type like this. Only its constants are used here
+        bIsPointer = True
+        m_uTree.Nodes(lNode).NameId = InternName(STR_POINTER_ENUM)
         m_lToken = m_lToken + 1
     Else
         pvAddChild lParent, lNode
@@ -537,6 +541,10 @@ Private Sub pvParseMembers(ByVal lParent As Long, ByVal eFlags As UcsNodeFlagEnu
             lMember = pvParseTypedName(IIf(eKind = ucsNodType, ucsNodField, ucsNodConstant), eFlags)
             If lMember <> 0 Then
                 pvAddChild lNode, lMember
+                If bIsPointer And Left$(GetNameText(m_uTree.Nodes(lMember).NameId), 1) <> "_" Then
+                    pvAddChild lParent, lNode
+                    bIsPointer = False
+                End If
                 If eKind = ucsNodType Then
                     pvCheckHasType lMember
                 Else

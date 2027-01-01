@@ -38,10 +38,11 @@ Private Const STR_LIBRARY_FILES         As String = "mdOwnLibrary mdRegistration
 Private Const STR_RUNTIME_CONSTANTS     As String = "#Const STUB = 1" & vbCrLf & "#Const OWN = 1" & vbCrLf
 Private Const LNG_MAX_IMPORTS           As Long = 10000
 '--- attributes
-Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright LegalTrademarks Manifest MaxMethodAddresses ProductName ResFile ThreadingModel Title Type Version Windowed "
+Private Const STR_APP_ATTRIBUTES        As String = " Comments CompanyName FileDescription Icon LargeAddressAware LegalCopyright LegalTrademarks Manifest MaxMethodAddresses ProductName ProjectName ResFile ThreadingModel Title Type Version Windowed "
 Private Const STR_ATTRIBUTES            As String = " VB_Base VB_Control VB_Creatable VB_Customizable VB_Description VB_Exposed VB_Ext_KEY VB_GlobalNameSpace VB_HelpID VB_InterfaceId VB_Invoke_Func VB_Invoke_Property VB_Invoke_PropertyPut VB_Invoke_PropertyPutRef VB_MemberFlags VB_Name VB_PredeclaredId VB_ProcData VB_TemplateDerived VB_UserMemId VB_VarDescription VB_VarHelpID VB_VarMemberFlags VB_VarProcData VB_VarUserMemId "
 '--- names
 Private Const STR_OBJECT_EVENT          As String = "BaseObject"
+Private Const STR_OWN_EVENT             As String = "BaseOwn"
 Private Const STR_LOAD_ELEMENT          As String = "LoadElement"
 Private Const STR_UNLOAD_ELEMENT        As String = "UnloadElement"
 Private Const STR_STATEMENT             As String = "Veb__Statement"
@@ -2320,8 +2321,9 @@ Private Sub pvConnectLibrary(ByVal lNode As Long, ByVal eType As UcsDataTypeEnum
             Case Else
                 eAccessor = 0
             End Select
-            sName = GetShortName(g_uOutput.Types(eType).Name) & "_" & uMember.Name
-            If Not pvIsKnownMember(uMember) Then
+            sName = GetMemberPrefix(g_uOutput.Types(eType).Name) & uMember.Name
+            If Not pvIsKnownMember(uMember) Or (uMember.HasResult And Not uMember.HasStatus) Then
+                '--- also a method that returns a UDT as in C++
                 ReportError ucsErrNotSupported, lNode, Param:=sName
             Else
                 lProcedure = pvFindImplementation(lNode, sName, eAccessor)
@@ -2370,7 +2372,7 @@ Private Function pvIsLibrarySignature(ByVal lProcedure As Long, uMember As UcsLi
         bByVal = ((uMember.Params(lIdx).Flags And (ucsFlgByVal Or ucsFlgBuffer)) <> 0)
         If Not pvIsSameType(g_uTree.Nodes(lParam).DataType, GetLibraryParamType(uMember.Params(lIdx))) Then
             Exit Function
-        ElseIf ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0) <> bByVal Or (g_uTree.Nodes(lParam).Flags And ucsFlgParamArray) <> 0 Then
+        ElseIf ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0) <> bByVal Or ((g_uTree.Nodes(lParam).Flags Xor uMember.Params(lIdx).Flags) And ucsFlgParamArray) <> 0 Then
             Exit Function
         End If
         lParam = g_uTree.Nodes(lParam).NextNode
@@ -2563,6 +2565,15 @@ Private Sub pvConnectEvent(ByVal eSink As UcsDataTypeEnum, ByVal lVariable As Lo
         Exit Sub
     End If
     If lEvent <> 0 Then
+        If g_eClass <> ucsTypNone Then
+            If FindBaseField(g_eClass) = g_uTree.Nodes(lVariable).Symbol Then
+                '--- what happens to the object itself has another event than what the form around it hears
+                lCount = pvFindEvent(g_uOutput.Types(eSink).ElementType, STR_OWN_EVENT & sEvent)
+                If lCount <> 0 Then
+                    lTarget = g_uTree.Nodes(lCount).Index
+                End If
+            End If
+        End If
         bFits = pvIsSameSignature(lNode, lEvent, HasIndex:=bElement)
         If Not bFits Then
             '--- a handler for the object in the control gets the parameters that the OCX has
@@ -2912,6 +2923,9 @@ Private Sub pvCompleteClasses()
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount - 1
         If g_uOutput.Types(lIdx).Kind = ucsKndClass Then
             g_uOutput.Types(lIdx).ProgId = GetProgId(lIdx)
+            If GetTypeProject(lIdx) = 1 And LenB(frGetSetting("ProjectName")) <> 0 And Not m_bIsLibrary Then
+                g_uOutput.Types(lIdx).ProgId = frGetSetting("ProjectName") & "." & g_uOutput.Types(lIdx).Name
+            End If
             g_uOutput.Types(lIdx).Project = GetTypeProject(lIdx)
             CalcLayout g_uOutput.Types, lIdx
             lSymbol = FindBaseField(lIdx)
@@ -3396,8 +3410,10 @@ Private Sub pvCompileDeclare(ByVal lNode As Long)
         '--- a type that is not known is already reported
         g_bFailed = g_bFailed Or g_uTree.Nodes(lNode).TypeNode <> 0
     ElseIf GetSlot(eType) = ucsTypRec And GetTypeSize(g_uOutput.Types, eType) > LNG_MAX_RESULT Then
-        '--- the calls are reported
-        sKinds = sKinds & "-"
+        '--- the function gets the address for it
+        sOptions = "F"
+        sKinds = sKinds & "E"
+        g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
     ElseIf GetSlot(eType) = ucsTypRec Then
         sKinds = sKinds & GetTypeSize(g_uOutput.Types, eType)
         g_uProc.ResultSlot = AddLocal(GetNodeName(lNode), eType)
@@ -3451,7 +3467,12 @@ Private Sub pvCompileMethod(ByVal lNode As Long)
     If eType = ucsTypNone Then
         sKinds = sKinds & "-"
     Else
-        sKinds = sKinds & GetNativeKind(GetSlot(eType))
+        If GetSlot(eType) = ucsTypRec And Not Left$(g_uTree.Nodes(lNode).Value, InStr(g_uTree.Nodes(lNode).Value, "|")) Like "*[FR]*" Then
+            '--- in the registers
+            sKinds = sKinds & GetTypeSize(g_uOutput.Types, eType)
+        Else
+            sKinds = sKinds & GetNativeKind(GetSlot(eType))
+        End If
         g_uProc.ResultSlot = AddLocal(vbNullString, eType)
     End If
     StartStatement 1
@@ -3474,7 +3495,7 @@ Private Function pvGetNativeKind(ByVal lParam As Long, ByVal eDeclare As UcsNode
     pvGetNativeKind = GetNativeKind(GetPointerType())
     If eType = ucsTypNone Then
         Exit Function
-    ElseIf (eFlags And ucsFlgParamArray) <> 0 Then
+    ElseIf (eFlags And ucsFlgParamArray) <> 0 And (eDeclare And ucsFlgCDecl) <> 0 Then
         pvGetNativeKind = "P"
     ElseIf (eFlags And ucsFlgBuffer) <> 0 And (eFlags And ucsFlgAny) = 0 Then
         pvGetNativeKind = "T"

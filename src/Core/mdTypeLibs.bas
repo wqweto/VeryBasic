@@ -52,6 +52,7 @@ Public Type UcsLibraryMember
     Offset              As Long
     HasStatus           As Boolean
     HasResult           As Boolean
+    IsResultFirst       As Boolean
     Params()            As UcsLibraryParam
     Info                As ITypeInfo
     Index               As Long
@@ -562,12 +563,47 @@ Public Function FindLibraryConstant(ByVal lLibrary As Long, sEnum As String, sNa
             ElseIf eKind = DESCKIND_FUNCDESC Then
                 pInfo.ReleaseFuncDesc lpDesc
             End If
+            If LenB(sEnum) <> 0 Then
+                '--- the name can be first in another enum of the same library
+                If pvFindEnumConstant(lIdx, sEnum, sName, vValue) Then
+                    FindLibraryConstant = True
+                    Exit Function
+                End If
+            End If
         End If
     Next
 End Function
 
-'--- a function of a DLL. With a name of a module only that one is searched
-Public Function FindModuleFunction(ByVal lLibrary As Long, sModule As String, sName As String, uMember As UcsLibraryMember) As Boolean
+Private Function pvFindEnumConstant(ByVal lLibrary As Long, sEnum As String, sName As String, vValue As Variant) As Boolean
+    Dim pInfo           As ITypeInfo
+    Dim pComp           As ITypeComp
+    Dim uAttr           As TYPEATTR
+    Dim lIdx            As Long
+    Dim lpDesc          As LongPtr
+    Dim uDesc           As VARDESC
+    Dim sFound          As String
+
+    If m_aLibraries(lLibrary).Comp.BindType(sEnum, LHashValOfNameSys(SYS_WIN32, 0, StrPtr(sEnum)), pInfo, pComp) <> 0 Then
+        Exit Function
+    ElseIf pInfo Is Nothing Then
+        Exit Function
+    End If
+    pvGetAttributes pInfo, uAttr
+    For lIdx = 0 To (uAttr.cVars And &HFFFF&) - 1
+        If Not pvFindEnumConstant And pInfo.GetVarDesc(lIdx, lpDesc) = 0 Then
+            Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
+            pInfo.GetNames uDesc.memid, sFound, 1
+            If uDesc.varkind = VAR_CONST And StrComp(sFound, sName, vbTextCompare) = 0 Then
+                Call VariantCopy(VarPtr(vValue), uDesc.lpvarValue)
+                pvFindEnumConstant = True
+            End If
+            pInfo.ReleaseVarDesc lpDesc
+        End If
+    Next
+End Function
+
+'--- a function of a DLL. With a name of a module only that one is searched. Kind is for one that is a property
+Public Function FindModuleFunction(ByVal lLibrary As Long, sModule As String, sName As String, uMember As UcsLibraryMember, Optional ByVal Kind As Long) As Boolean
     Dim lPlace          As Long
     Dim lIdx            As Long
     Dim lHash           As Long
@@ -582,10 +618,10 @@ Public Function FindModuleFunction(ByVal lLibrary As Long, sModule As String, sN
         If lIdx <> 0 Then
             Set pInfo = Nothing
             eKind = DESCKIND_NONE
-            If m_aLibraries(lIdx).Comp.Bind(sName, lHash, 0, pInfo, eKind, lpDesc) = 0 Then
+            If m_aLibraries(lIdx).Comp.Bind(sName, lHash, Kind, pInfo, eKind, lpDesc) = 0 Then
                 If eKind = DESCKIND_FUNCDESC Then
                     Call CopyMemory(VarPtr(uDesc), lpDesc, LenB(uDesc))
-                    If uDesc.funckind = FUNC_STATIC And (LenB(sModule) = 0 Or StrComp(pvGetName(pInfo), sModule, vbTextCompare) = 0) Then
+                    If uDesc.funckind = FUNC_STATIC And (Kind = 0 Or (uDesc.invkind And Kind) <> 0) And (LenB(sModule) = 0 Or StrComp(pvGetName(pInfo), sModule, vbTextCompare) = 0) Then
                         pvReadModuleFunction pInfo, uDesc, uMember
                         uMember.Owner = m_aLibraries(lIdx).Name & "." & pvGetName(pInfo)
                         FindModuleFunction = True
@@ -623,11 +659,11 @@ Private Sub pvReadModuleFunction(ByVal pInfo As ITypeInfo, uDesc As FUNCDESC, uM
     Next
     For lIdx = 0 To uMember.ParamCount - 1
         uParam = pvReadParam(uDesc, lIdx)
-        If lTexts = 0 And pvIsAnsiText(pInfo, uParam.tdesc) Then
-            '--- ANSI is for all texts of a call, with a Unicode one it stays an address
-            uMember.IsAnsi = True
+        If pvIsAnsiText(pInfo, uParam.tdesc) And (lTexts = 0 Or (uParam.wParamFlags And PARAMFLAG_FOUT) = 0) Then
+            '--- ANSI is for all texts of a call. With a Unicode one the compiler converts the others itself, which are only read
+            uMember.IsAnsi = (lTexts = 0)
             uMember.Params(lIdx).DataType = ucsTypStr
-            uMember.Params(lIdx).Flags = (uMember.Params(lIdx).Flags And ucsFlgOptional) Or ucsFlgBuffer
+            uMember.Params(lIdx).Flags = (uMember.Params(lIdx).Flags And ucsFlgOptional) Or ucsFlgBuffer Or IIf(lTexts > 0, ucsFlgAnsi, 0)
         End If
     Next
 End Sub
@@ -813,6 +849,16 @@ Public Function GetLibraryField(ByVal lType As Long, ByVal lIndex As Long, uFiel
     GetLibraryField = True
 End Function
 
+'--- 1 or 2 when the fields of a UDT are closer together than VB puts them, otherwise 0
+Public Function GetLibraryPack(ByVal lType As Long) As Long
+    Dim uAttr           As TYPEATTR
+
+    pvGetAttributes m_aTypes(lType).Info, uAttr
+    If uAttr.cbAlignment < 4 Then
+        GetLibraryPack = uAttr.cbAlignment
+    End If
+End Function
+
 Public Function GetLibrarySize(ByVal lType As Long) As Long
     Dim uAttr           As TYPEATTR
 
@@ -828,6 +874,28 @@ Public Function FindEventType(ByVal lType As Long) As Long
 End Function
 
 '--- finding a library
+
+'--- the file of the one that is registered, empty if there is none
+Public Function FindRegisteredFile(sId As String, sVersion As String) As String
+    FindRegisteredFile = pvFindRegistered(sId, sVersion, vbNullString)
+End Function
+
+'--- the file has the library with this GUID
+Public Function HasLibraryId(sFile As String, sId As String) As Boolean
+    Dim pLibrary        As ITypeLib
+    Dim lpAttr          As LongPtr
+    Dim uLibrary        As TLIBATTR
+    Dim sFound          As String
+
+    If LoadTypeLibEx(StrPtr(sFile), REGKIND_NONE, pLibrary) = 0 Then
+        lpAttr = pLibrary.GetLibAttr
+        Call CopyMemory(VarPtr(uLibrary), lpAttr, LenB(uLibrary))
+        pLibrary.ReleaseTLibAttr lpAttr
+        sFound = String$(LNG_GUID_TEXT, 0)
+        Call StringFromGUID2(VarPtr(uLibrary), StrPtr(sFound), Len(sFound) + 1)
+        HasLibraryId = (StrComp(Left$(sFound, Len(sId)), sId, vbTextCompare) = 0)
+    End If
+End Function
 
 Private Function pvOpenLibrary(sSource As String, sFile As String) As ITypeLib
     Dim pLibrary        As ITypeLib
@@ -1343,8 +1411,13 @@ Private Sub pvReadDirectFunction(ByVal pInfo As ITypeInfo, uDesc As FUNCDESC, uM
     If Not uMember.HasStatus Then
         pvResolveParam pInfo, uDesc.elemdescFunc.tdesc, uResult, lDepth
         pvSetValueType uResult, lDepth
-        uResult.IsKnown = (uResult.IsKnown And uResult.DataType <> ucsTypRec)
-    ElseIf lCount > 0 Then
+        If uResult.IsKnown And uResult.DataType = ucsTypRec Then
+            '--- the caller gives the address for it before the other arguments. A function of a DLL returns a small one
+            uMember.HasResult = (uDesc.funckind <> FUNC_STATIC Or GetLibrarySize(FindTypeByName(uResult.TypeName)) > LNG_MAX_RESULT)
+            uMember.IsResultFirst = uMember.HasResult
+        End If
+    End If
+    If lCount > 0 And (uMember.HasStatus Or uDesc.elemdescFunc.tdesc.vt = VT_VOID) Then
         uParam = pvReadParam(uDesc, lCount - 1)
         If (uParam.wParamFlags And PARAMFLAG_FRETVAL) <> 0 Then
             lCount = lCount - 1
@@ -1369,8 +1442,12 @@ Private Sub pvReadDirectFunction(ByVal pInfo As ITypeInfo, uDesc As FUNCDESC, uM
         End If
         uMember.Params(lIdx).Name = uMember.ParamNames(lIdx)
         pvSetDirectParam pInfo, pvReadParam(uDesc, lIdx), uMember.Params(lIdx)
+        If uDesc.cParamsOpt = LNG_PARAM_ARRAY And lIdx = lCount - 1 Then
+            uMember.Params(lIdx).Flags = uMember.Params(lIdx).Flags Or ucsFlgParamArray
+            uMember.HasParamArray = True
+        End If
         uMember.ParamIsByRef(lIdx) = ((uMember.Params(lIdx).Flags And (ucsFlgByVal Or ucsFlgBuffer)) = 0)
-        If (uMember.Params(lIdx).Flags And ucsFlgOptional) = 0 Then
+        If (uMember.Params(lIdx).Flags And (ucsFlgOptional Or ucsFlgParamArray)) = 0 Then
             uMember.RequiredCount = lIdx + 1
         End If
     Next
@@ -1391,6 +1468,11 @@ Private Sub pvSetDirectParam(ByVal pInfo As ITypeInfo, uDesc As ELEMDESC, uParam
     Dim vValue          As Variant
 
     pvResolveParam pInfo, uDesc.tdesc, uParam, lDepth
+    If lDepth = 0 And uDesc.tdesc.vt = VT_VOID Then
+        '--- the same as its address
+        lDepth = 1
+        uParam.IsKnown = False
+    End If
     If lDepth = 1 And uParam.DataType = ucsTypStr And (uParam.Flags And ucsFlgBuffer) <> 0 Then
         If (uDesc.wParamFlags And PARAMFLAG_FOUT) <> 0 Then
             '--- the memory of the text belongs to nobody that is known here

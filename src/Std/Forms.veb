@@ -894,6 +894,11 @@ Private Const HTCLIENT                      As Long = 1
 Private Const MK_LBUTTON                    As Long = &H1
 Private Const MK_RBUTTON                    As Long = &H2
 Private Const MK_MBUTTON                    As Long = &H10
+'--- keys of a control
+Private Const CTRLINFO_EATS_RETURN          As Long = 1
+Private Const CTRLINFO_EATS_ESCAPE          As Long = 2
+Private Const FVIRTKEY                      As Long = 1
+Private Const FALT                          As Long = 16
 '--- system metrics
 Private Const SM_CXSCREEN                   As Long = 0
 Private Const SM_CYSCREEN                   As Long = 1
@@ -1127,6 +1132,7 @@ Private Declare Function CallWindowProc Lib "user32" Alias "CallWindowProcW" (By
 Private Declare Function ClientToScreen Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function CloseClipboard Lib "user32" () As Long
 Private Declare Function CombineRgn Lib "gdi32" (ByVal hDestRgn As LongPtr, ByVal hSrcRgn1 As LongPtr, ByVal hSrcRgn2 As LongPtr, ByVal nCombineMode As Long) As Long
+Private Declare Function CopyAcceleratorTable Lib "user32" Alias "CopyAcceleratorTableW" (ByVal hAccelSrc As LongPtr, lpAccelDst As ACCEL, ByVal cAccelEntries As Long) As Long
 Private Declare Function CopyImage Lib "user32" (ByVal hImage As LongPtr, ByVal uType As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As LongPtr
 Private Declare Function AbortDocument Lib "gdi32" Alias "AbortDoc" (ByVal hDC As LongPtr) As Long
 Private Declare Function ClosePrinter Lib "winspool.drv" (ByVal hPrinter As LongPtr) As Long
@@ -1306,6 +1312,7 @@ Private Declare Function TranslateMessage Lib "user32" (lpMsg As MSG) As Long
 Private Declare Function TransparentBlt Lib "gdi32" Alias "GdiTransparentBlt" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal hSrcDC As LongPtr, ByVal xSrc As Long, ByVal ySrc As Long, ByVal nSrcWidth As Long, ByVal nSrcHeight As Long, ByVal crTransparent As Long) As Long
 Private Declare Function UnregisterClass Lib "user32" Alias "UnregisterClassW" (ByVal lpClassName As String, ByVal hInstance As LongPtr) As Long
 Private Declare Function UpdateWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
+Private Declare Function VkKeyScan Lib "user32" Alias "VkKeyScanW" (ByVal ch As Integer) As Integer
 Private Declare Function URLDownloadToCacheFile Lib "urlmon" Alias "URLDownloadToCacheFileW" (ByVal lpUnkCaller As LongPtr, ByVal szURL As String, ByVal szFileName As LongPtr, ByVal cchFileName As Long, ByVal dwReserved As Long, ByVal pBSC As LongPtr) As Long
 
 Private Type RECT
@@ -1336,6 +1343,19 @@ Private Type MSG
     Time                As Long
     X                   As Long
     Y                   As Long
+End Type
+
+Private Type CONTROLINFO
+    cb                  As Long
+    hAccel              As LongPtr
+    cAccel              As Integer
+    dwFlags             As Long
+End Type
+
+Private Type ACCEL
+    fVirt               As Byte
+    key                 As Integer
+    cmd                 As Integer
 End Type
 
 Private Type PAINTSTRUCT
@@ -1482,6 +1502,7 @@ Private Const LNG_FIRST_SPACE       As Long = 58000
 '--- results
 Private Const S_OK                  As Long = 0
 Private Const S_FALSE               As Long = 1
+Private Const LNG_ALT_DOWN          As Long = &H20000001
 Private Const E_NOTIMPL             As Long = &H80004001
 Private Const CO_E_CLASSSTRING      As Long = &H800401F3
 Private Const LNG_MAX_BORDER        As Long = 8192
@@ -1565,7 +1586,10 @@ Private m_oInside                   As ControlBase
 Private m_hInside                   As LongPtr
 Private m_hHostFocus                As LongPtr
 Private m_oKeeper                   As ControlBase
+Private m_oLeft                     As ControlBase
 Private m_bKeepsFocus               As Boolean
+Private m_bUserMoves                As Boolean
+Private m_bKeyMoves                 As Boolean
 '--- keys
 Private m_lSkipChar                 As Long
 Private m_lSkipKey                  As Long
@@ -1842,6 +1866,8 @@ Public Function DoEvents() As Integer
 End Function
 
 Private Sub pvHandleMessage(uMsg As MSG)
+    Dim bUserMoves      As Boolean
+
     If uMsg.Message >= WM_KEYDOWN And uMsg.Message <= WM_KEYLAST Then
         If pvTranslateHost(uMsg) Then
             Exit Sub
@@ -1852,8 +1878,11 @@ Private Sub pvHandleMessage(uMsg As MSG)
         End If
     End If
     Call TranslateMessage(uMsg)
+    bUserMoves = m_bUserMoves
+    m_bUserMoves = pvIsPress(uMsg.Message)
     Call DispatchMessage(uMsg)
     pvTrackHost
+    m_bUserMoves = bUserMoves
     If Not m_cNotices Is Nothing Then
         pvRaiseNotices
     End If
@@ -2165,10 +2194,20 @@ Private Sub pvLeaveInside(oOther As ControlBase)
 End Sub
 
 Private Sub pvKeepFocus()
-    m_bKeepsFocus = True
-    Call SetFocusTo(m_oKeeper.hWnd)
-    m_bKeepsFocus = False
+    Dim oKeeper         As ControlBase
+    Dim oLeft           As ControlBase
+
+    Set oKeeper = m_oKeeper
+    Set oLeft = m_oLeft
     Set m_oKeeper = Nothing
+    Set m_oLeft = Nothing
+    m_bKeepsFocus = True
+    Call SetFocusTo(oKeeper.hWnd)
+    m_bKeepsFocus = False
+    If Not oKeeper Is oLeft Then
+        oLeft.frSwitchFocus False, oKeeper.hWnd
+        oKeeper.frSwitchFocus True, oLeft.hWnd
+    End If
 End Sub
 
 '--- windows of ActiveX designers, which Forms does not have
@@ -2220,6 +2259,7 @@ End Function
 Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
     Dim lSlot           As Long
     Dim oControl        As ControlBase
+    Dim bUserMoves      As Boolean
 
     lSlot = CLng(GetProp(hWnd, STR_SLOT))
     If lSlot = 0 And Not m_oCreating Is Nothing Then
@@ -2240,11 +2280,25 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
     If wMsg >= WM_MOUSEMOVE And wMsg <= WM_MBUTTONUP Then
         pvTrackTip oControl, hWnd, wMsg, wParam, lParam
     End If
-    pvWindowProc = oControl.frHandleMessage(hWnd, wMsg, wParam, lParam)
+    If pvIsPress(wMsg) Then
+        bUserMoves = m_bUserMoves
+        m_bUserMoves = True
+        pvWindowProc = oControl.frHandleMessage(hWnd, wMsg, wParam, lParam)
+        m_bUserMoves = bUserMoves
+    Else
+        pvWindowProc = oControl.frHandleMessage(hWnd, wMsg, wParam, lParam)
+    End If
     m_lDepth = m_lDepth - 1
     If m_lDepth = 0 Then
         Set m_cUnloaded = Nothing
     End If
+End Function
+
+Private Function pvIsPress(ByVal wMsg As Long) As Boolean
+    Select Case wMsg
+    Case WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN
+        pvIsPress = True
+    End Select
 End Function
 
 '--- there is one window for the texts of ToolTipText, which knows only the control under the mouse
@@ -2861,6 +2915,7 @@ Public Class ControlBase
     Implements OleTypes.IOleObject
     Implements OleTypes.IOleInPlaceActiveObject
     Implements OleTypes.IOleInPlaceObject
+    Implements OleTypes.IOleControl
 
     '=========================================================================
     ' Public events
@@ -2878,6 +2933,9 @@ Public Class ControlBase
     Public Event KeyPress(KeyAscii As Integer)
     Public Event KeyUp(KeyCode As Integer, Shift As Integer)
     Public Event LostFocus()
+    '--- for UserControl_GotFocus and UserControl_LostFocus: the focus is on the control itself and not on one inside
+    Public Event BaseOwnGotFocus()
+    Public Event BaseOwnLostFocus()
     '--- before the focus goes to a control with CausesValidation, Cancel keeps it
     Public Event Validate(Cancel As Boolean)
     Public Event MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
@@ -2934,9 +2992,11 @@ Public Class ControlBase
     Private m_bStarted                  As Boolean
     Private m_bIsLive                   As Boolean
     Private m_bNeedsLoad                As Boolean
+    Private m_bIsClearing               As Boolean
     Private m_hClient                   As LongPtr
     Private m_bIsMdiChild               As Boolean
-    '--- owner
+    '--- owner. An interface of this object is one of the whole control, which the runtime finds through the first of them
+    Public [_Whole]                     As LongPtr
     Private m_lpOwner                   As LongPtr
     Private m_oContainer                As ControlBase
     Private m_oTop                      As ControlBase
@@ -2948,6 +3008,8 @@ Public Class ControlBase
     Private m_oControls                 As ControlsCollection
     Private m_cChildren                 As Collection
     Private m_oActive                   As ControlBase
+    Private m_oPending                  As ControlBase
+    Private m_bEntered                  As Boolean
     Private m_oCapture                  As ControlBase
     '--- control of another library
     Private m_bIsHost                   As Boolean
@@ -4065,17 +4127,55 @@ Public Class ControlBase
         End If
     End Sub
 
+    '--- a move by code does not ask the control that has the focus
     Public Sub SetFocus()
+        Dim bUserMoves      As Boolean
+
         Use
         If Not frCanFocus() Then
             On Error GoTo 0
             Err.Raise ERR_INVALID_CALL, , "Invalid procedure call or argument"
         End If
-        If m_oInside Is Me And pvHasFocus(GetFocus()) Then
-            Exit Sub
-        End If
-        Call SetFocusTo(m_hWnd)
+        bUserMoves = m_bUserMoves
+        m_bUserMoves = False
+        frTakeFocus
+        m_bUserMoves = bUserMoves
     End Sub
+
+    '--- the user does it with a key, which asks the control that has the focus
+    Friend Function frMoveFocus() As Boolean
+        Dim bUserMoves      As Boolean
+        Dim bKeyMoves       As Boolean
+
+        bUserMoves = m_bUserMoves
+        bKeyMoves = m_bKeyMoves
+        m_bUserMoves = True
+        m_bKeyMoves = True
+        frMoveFocus = frTakeFocus()
+        m_bUserMoves = bUserMoves
+        m_bKeyMoves = bKeyMoves
+    End Function
+
+    '--- a user control gives the focus to the first control inside. False when another control has kept it
+    Friend Function frTakeFocus() As Boolean
+        Dim cStops          As Collection
+        Dim oFirst          As ControlBase
+
+        If m_oInside Is Me And pvHasFocus(GetFocus()) Then
+            frTakeFocus = True
+            Exit Function
+        End If
+        Set oFirst = Me
+        If Not m_oControls Is Nothing Then
+            Set cStops = New Collection
+            frAddStops cStops, False
+            If cStops.Count > 0 Then
+                Set oFirst = cStops.Item(1)
+            End If
+        End If
+        Call SetFocusTo(oFirst.hWnd)
+        frTakeFocus = pvHasFocus(GetFocus())
+    End Function
 
     Public Sub ZOrder(Optional ByVal Position As ZOrderConstants = vbBringToFront)
         Use
@@ -4156,6 +4256,7 @@ Public Class ControlBase
     '--- a form or a user control. Its address is enough, the object itself has this one
     Friend Sub frSetOwner(oOwner As Object)
         m_lpOwner = ObjPtr(oOwner)
+        [_Whole] = m_lpOwner
         m_sName = TypeName(oOwner)
         Set m_oControls = New ControlsCollection
         m_oControls.frInit Me
@@ -4274,11 +4375,11 @@ Public Class ControlBase
     Friend Sub frRaiseHostFocus(ByVal bSet As Boolean)
         If bSet Then
             frMakeActive
-            frRaiseFocus True, 0
+            pvRaiseEnter 0
             RaiseEvent GotFocus
+            RaiseEvent BaseOwnGotFocus
         Else
-            RaiseEvent LostFocus
-            frRaiseFocus False, 0
+            pvRaiseExit 0
         End If
     End Sub
 
@@ -4352,6 +4453,7 @@ Public Class ControlBase
     Friend Sub frClear()
         Dim oChild          As ControlBase
 
+        m_bIsClearing = True
         If m_hWnd <> 0 Then
             Call DestroyWindow(m_hWnd)
         ElseIf m_bIsHost Then
@@ -4365,9 +4467,11 @@ Public Class ControlBase
             m_oControls.frClear
         End If
         pvRemoveSlot m_lSlot
+        m_bIsClearing = False
         Set m_oContainer = Nothing
         Set m_oTop = Nothing
         Set m_oActive = Nothing
+        Set m_oPending = Nothing
         Set m_oCapture = Nothing
         Set m_pKeyObject = Nothing
         Set m_oKeyControl = Nothing
@@ -4867,6 +4971,8 @@ EH:
             bHandled = pvHandleKey(wMsg, wParam)
         Case WM_SETFOCUS, WM_KILLFOCUS
             pvHandleFocus wMsg = WM_SETFOCUS, wParam
+            '--- Windows has already told it that the focus is somewhere else
+            bHandled = (wMsg = WM_SETFOCUS And m_eKind = ucsCtkNative And GetFocus() <> m_hWnd)
             If m_bIsMdiChild And m_bReady Then
                 RaiseEvent BaseMessage(wMsg, wParam, lParam, frHandleMessage, bHandled)
             End If
@@ -5375,12 +5481,90 @@ EH:
         pvHasFocus = (hFocus <> 0 And (hFocus = m_hWnd Or IsChild(m_hWnd, hFocus) <> 0))
     End Function
 
-    '--- hOther is where the focus comes from or goes to
-    Friend Sub frRaiseFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
+    '--- the events of the user controls around a control that gets the focus from hOther
+    Private Sub pvRaiseEnter(ByVal hOther As LongPtr)
+        Dim oLevel          As ControlBase
+
+        frEnter hOther
+        If Not m_oTop Is Nothing Then
+            Set oLevel = m_oTop
+            Do While Not oLevel.frTop Is Nothing
+                oLevel.frRaiseAround True, hOther
+                Set oLevel = oLevel.frTop
+            Loop
+        End If
+    End Sub
+
+    '--- and of one that gives it to hOther, which already hears about it before the program knows that the user controls
+    '--- around this one have lost it
+    Private Sub pvRaiseExit(ByVal hOther As LongPtr)
+        Dim oOther          As ControlBase
+        Dim oLevel          As ControlBase
+        Dim bInner          As Boolean
+
+        Set oOther = pvFindOuter(hOther)
+        If Not oOther Is Nothing Then
+            If Not oOther.frGetForm() Is frGetForm() Then
+                Set oOther = Nothing
+            End If
+        End If
+        If Not m_oTop Is Nothing Then
+            bInner = Not m_oTop.frTop Is Nothing
+        End If
+        If bInner Then
+            RaiseEvent BaseOwnLostFocus
+            RaiseEvent LostFocus
+            frExit hOther
+        End If
+        If Not oOther Is Nothing Then
+            oOther.frEnter m_hWnd
+        End If
+        If Not bInner Then
+            RaiseEvent BaseOwnLostFocus
+            frExit hOther
+            If Not frGetForm().frIsClearing Then
+                '--- a form that is unloaded does not hear it
+                RaiseEvent LostFocus
+            End If
+        Else
+            Set oLevel = m_oTop
+            Do While Not oLevel.frTop Is Nothing
+                oLevel.frRaiseAround False, hOther
+                Set oLevel = oLevel.frTop
+            Loop
+        End If
+    End Sub
+
+    Friend Sub frRaiseAround(ByVal bSet As Boolean, ByVal hOther As LongPtr)
+        If pvHasFocus(hOther) Then
+            Exit Sub
+        ElseIf bSet Then
+            RaiseEvent GotFocus
+        Else
+            RaiseEvent LostFocus
+        End If
+    End Sub
+
+    Friend Sub frEnter(ByVal hOther As LongPtr)
         If Not pvHasFocus(hOther) Then
-            RaiseEvent BaseFocus(bSet)
+            If Not m_bEntered Then
+                m_bEntered = True
+                RaiseEvent BaseFocus(True)
+            End If
             If Not m_oTop Is Nothing Then
-                m_oTop.frRaiseFocus bSet, hOther
+                m_oTop.frEnter hOther
+            End If
+        End If
+    End Sub
+
+    Friend Sub frExit(ByVal hOther As LongPtr)
+        If Not pvHasFocus(hOther) Then
+            If m_bEntered Then
+                m_bEntered = False
+                RaiseEvent BaseFocus(False)
+            End If
+            If Not m_oTop Is Nothing Then
+                m_oTop.frExit hOther
             End If
         End If
     End Sub
@@ -5432,22 +5616,27 @@ EH:
         ElseIf m_oInside Is Me Then
             '--- another control tells about it
             Exit Sub
-        ElseIf Not pvValidate(hOther) Then
-            Set m_oKeeper = Me
+        ElseIf Not pvValidate(hOther, m_oKeeper) Then
+            Set m_oLeft = Me
             Exit Sub
         End If
+        frSwitchFocus bSet, hOther
+    End Sub
+
+    '--- the events of both
+    Friend Sub frSwitchFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
         If bSet Then
             If m_eKind <> ucsCtkForm Then
                 frMakeActive
             End If
-            frRaiseFocus True, hOther
+            pvRaiseEnter hOther
             RaiseEvent GotFocus
+            RaiseEvent BaseOwnGotFocus
         Else
             If Not m_oLink Is Nothing Then
                 m_oLink.frSave
             End If
-            RaiseEvent LostFocus
-            frRaiseFocus False, hOther
+            pvRaiseExit hOther
         End If
     End Sub
 
@@ -5464,39 +5653,123 @@ EH:
 
     '--- the focus was in such a window and is on another control now
     Friend Sub frLeaveInside(oOther As ControlBase)
-        If Not pvValidate(oOther.hWnd) Then
-            Set m_oKeeper = Me
+        If Not pvValidate(oOther.hWnd, m_oKeeper) Then
+            Set m_oLeft = Me
         Else
             Set m_oInside = Nothing
-            RaiseEvent LostFocus
-            frRaiseFocus False, oOther.hWnd
+            pvRaiseExit oOther.hWnd
         End If
     End Sub
 
-    '--- the focus goes to another control of the same form. The user controls around this one are asked too
-    Private Function pvValidate(ByVal hOther As LongPtr) As Boolean
+    '--- a user control can keep Enter and Escape from the buttons of the form, when the program has its own IOleControl for it
+    Friend Function frEatsKey(ByVal nKey As Integer) As Boolean
+        Dim pControl        As OleTypes.IOleControl
+        Dim uInfo           As CONTROLINFO
+
+        Set pControl = Me
+        uInfo.cb = LenB(uInfo)
+        If pControl.GetControlInfo(VarPtr(uInfo)) = S_OK Then
+            frEatsKey = ((uInfo.dwFlags And IIf(nKey = vbKeyReturn, CTRLINFO_EATS_RETURN, CTRLINFO_EATS_ESCAPE)) <> 0)
+        End If
+    End Function
+
+    '--- the key is in the table that it gives for Alt and a letter
+    Friend Function frHasAccelerator(ByVal nKey As Integer) As Boolean
+        Dim pControl        As OleTypes.IOleControl
+        Dim uInfo           As CONTROLINFO
+        Dim aTable()        As ACCEL
+        Dim lIdx            As Long
+
+        Set pControl = Me
+        uInfo.cb = LenB(uInfo)
+        If pControl.GetControlInfo(VarPtr(uInfo)) = S_OK And uInfo.cAccel > 0 And uInfo.hAccel <> 0 Then
+            ReDim aTable(1 To uInfo.cAccel) As ACCEL
+            For lIdx = 1 To CopyAcceleratorTable(uInfo.hAccel, aTable(1), uInfo.cAccel)
+                If aTable(lIdx).key = nKey And (aTable(lIdx).fVirt And (FVIRTKEY Or FALT)) = (FVIRTKEY Or FALT) Then
+                    frHasAccelerator = True
+                End If
+            Next
+        End If
+    End Function
+
+    Friend Sub frPressMnemonic(ByVal nKey As Integer)
+        Dim pControl        As OleTypes.IOleControl
+        Dim uMsg            As MSG
+
+        Set pControl = Me
+        uMsg.hWnd = m_hWnd
+        uMsg.Message = WM_SYSKEYDOWN
+        uMsg.wParam = nKey
+        uMsg.lParam = LNG_ALT_DOWN
+        Call pControl.OnMnemonic(VarPtr(uMsg))
+    End Sub
+
+    '--- the user moves the focus to another control of the same form. The one that is asked is the last one with the focus that
+    '--- has CausesValidation. A key also asks inside of the user controls that it leaves. When False, Keeper gets the focus back
+    Private Function pvValidate(ByVal hOther As LongPtr, Keeper As ControlBase) As Boolean
         Dim oOther          As ControlBase
         Dim oLevel          As ControlBase
+        Dim cAsked          As Collection
 
         pvValidate = True
+        If Not m_bUserMoves Then
+            Exit Function
+        End If
         Set oOther = pvFindOuter(hOther)
         If oOther Is Nothing Then
             Exit Function
-        ElseIf Not oOther.CausesValidation Or Not oOther.frGetForm() Is frGetForm() Then
+        ElseIf Not oOther.frGetForm() Is frGetForm() Then
             Exit Function
         End If
+        Set cAsked = New Collection
         Set oLevel = Me
-        Do While pvValidate And Not oLevel.frTop Is Nothing
-            If oLevel.frHasInside(oOther) Then
+        Do While Not oLevel.frTop Is Nothing
+            If oLevel.frTop.frHasInside(oOther) Then
                 Exit Do
+            ElseIf m_bKeyMoves Then
+                cAsked.Add oLevel.frGetPending()
             End If
-            pvValidate = oLevel.frValidate()
             Set oLevel = oLevel.frTop
         Loop
+        If oLevel.frTop Is Nothing Then
+            Exit Function
+        End If
+        cAsked.Add oLevel.frGetPending()
+        Do While Not oOther.frTop Is oLevel.frTop
+            Set oOther = oOther.frTop
+        Loop
+        If Not oOther.CausesValidation Then
+            Exit Function
+        End If
+        For Each oLevel In cAsked
+            If Not oLevel Is oOther Then
+                If Not oLevel.frValidate() Then
+                    Set Keeper = IIf(oLevel.frHasInside(Me), Me, oLevel)
+                    pvValidate = False
+                    Exit For
+                End If
+            End If
+        Next
     End Function
 
+    '--- the control of the same form or user control that is asked when the user leaves this one
+    Friend Function frGetPending() As ControlBase
+        Set frGetPending = m_oTop.frPending
+        If frGetPending Is Nothing Then
+            Set frGetPending = Me
+        End If
+    End Function
+
+    Friend Property Get frIsClearing() As Boolean
+        frIsClearing = m_bIsClearing
+    End Property
+
+    Friend Property Get frPending() As ControlBase
+        Set frPending = m_oPending
+    End Property
+
     Friend Function frLetGo(ByVal hOther As LongPtr) As Boolean
-        frLetGo = pvValidate(hOther)
+        frLetGo = pvValidate(hOther, Nothing)
     End Function
 
     Friend Function frHasInside(ByVal oControl As ControlBase) As Boolean
@@ -5519,12 +5792,17 @@ EH:
     Friend Function frValidate() As Boolean
         Dim bCancel         As Boolean
 
-        RaiseEvent Validate(bCancel)
+        If Not TypeOf frGetOwner() Is CommandButton Then
+            RaiseEvent Validate(bCancel)
+        End If
         frValidate = Not bCancel
     End Function
 
     Friend Sub frSetActive(oControl As ControlBase)
         Set m_oActive = oControl
+        If oControl.CausesValidation Then
+            Set m_oPending = oControl
+        End If
     End Sub
 
     Friend Function frGetActive() As ControlBase
@@ -5803,6 +6081,20 @@ EH:
     '=========================================================================
     ' Interface IOleInPlaceObject
     '=========================================================================
+
+    Private Function IOleControl_GetControlInfo(ByVal pCI As LongPtr) As Long
+        IOleControl_GetControlInfo = E_NOTIMPL
+    End Function
+
+    Private Function IOleControl_OnMnemonic(ByVal pMsg As LongPtr) As Long
+        IOleControl_OnMnemonic = E_NOTIMPL
+    End Function
+
+    Private Function IOleControl_OnAmbientPropertyChange(ByVal dispID As Long) As Long
+    End Function
+
+    Private Function IOleControl_FreezeEvents(ByVal bFreeze As Long) As Long
+    End Function
 
     Private Function IOleInPlaceObject_GetWindow() As LongPtr
         IOleInPlaceObject_GetWindow = m_hWnd
@@ -7827,6 +8119,7 @@ Public Class Form
     Public Sub Detach()
         RaiseEvent Terminate
         pvBase.frClear
+        pvBase.[_Whole] = 0
         If m_hMenu <> 0 Then
             Call DestroyMenu(m_hMenu)
             m_hMenu = 0
@@ -8131,7 +8424,7 @@ Public Class Form
     End Function
 
     Friend Sub frLeaveControl(oControl As ControlBase)
-        If Not pvFocusNext(oControl, False) Then
+        If Not pvFocusNext(oControl, False, ByCode:=True) Then
             Call SetFocusTo(hWnd)
         End If
     End Sub
@@ -8410,24 +8703,37 @@ Public Class Form
         Dim oOwner          As Object
         Dim bNext           As Boolean
         Dim oUser           As UserControl
+        Dim nKey            As Integer
+        Dim bHasAccelerator As Boolean
+        Dim bPress          As Boolean
 
+        nKey = VkKeyScan(AscW(sLetter)) And &HFF
         Set cStops = New Collection
         pvBase.frAddStops cStops, True
         For Each oControl In cStops
             Set oOwner = oControl.frGetOwner()
             If bNext Then
                 If oControl.frCanFocus() Then
-                    oControl.SetFocus
+                    oControl.frMoveFocus
                     Exit For
                 End If
             ElseIf TypeOf oOwner Is UserControl Then
                 Set oUser = oOwner
-                If InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) > 0 And oControl.Visible And oControl.Enabled Then
+                bHasAccelerator = False
+                If InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) = 0 Then
+                    bHasAccelerator = oControl.frHasAccelerator(nKey)
+                End If
+                If (bHasAccelerator Or InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) > 0) And oControl.Visible And oControl.Enabled Then
                     pvUseMnemonic = True
+                    bPress = True
                     If oControl.frCanFocus() Then
-                        oControl.SetFocus
+                        bPress = oControl.frMoveFocus()
                     End If
-                    oUser.frPressAccessKey Asc(sLetter)
+                    If bPress And bHasAccelerator Then
+                        oControl.frPressMnemonic nKey
+                    ElseIf bPress Then
+                        oUser.frPressAccessKey Asc(sLetter)
+                    End If
                     Exit For
                 End If
             ElseIf TypeOf oOwner Is Label Or TypeOf oOwner Is Frame Or TypeOf oOwner Is CommandButton Or TypeOf oOwner Is CheckBox Or TypeOf oOwner Is OptionButton Then
@@ -8436,8 +8742,8 @@ Public Class Form
                     If Not oControl.frCanFocus() Then
                         bNext = True
                     Else
-                        oControl.SetFocus
-                        If Not TypeOf oOwner Is Frame And Not TypeOf oOwner Is Label Then
+                        bPress = oControl.frMoveFocus()
+                        If bPress And Not TypeOf oOwner Is Frame And Not TypeOf oOwner Is Label Then
                             Call SendMessage(oControl.hWnd, BM_CLICK, 0, 0)
                         End If
                         Exit For
@@ -8484,9 +8790,15 @@ Public Class Form
                 If oOwner.MultiLine Then
                     Exit Function
                 End If
+            ElseIf nKey = vbKeyEscape And TypeOf oOwner Is UserControl Then
+                If oControl.frEatsKey(nKey) Then
+                    Exit Function
+                End If
             ElseIf nKey = vbKeyReturn And TypeOf oOwner Is UserControl Then
                 Set oUser = oOwner
-                If oUser.DefaultCancel Then
+                If oControl.frEatsKey(nKey) Then
+                    Exit Function
+                ElseIf oUser.DefaultCancel Then
                     oUser.frPressAccessKey nKey
                     pvMoveFocus = True
                     Exit Function
@@ -8513,7 +8825,7 @@ Public Class Form
         End Select
     End Function
 
-    Private Function pvFocusNext(oControl As ControlBase, ByVal bBack As Boolean) As Boolean
+    Private Function pvFocusNext(oControl As ControlBase, ByVal bBack As Boolean, Optional ByVal ByCode As Boolean) As Boolean
         Dim cStops          As Collection
         Dim oElem           As ControlBase
         Dim lIdx            As Long
@@ -8542,7 +8854,12 @@ Public Class Form
         ElseIf lIdx > cStops.Count Then
             lIdx = 1
         End If
-        cStops.Item(lIdx).SetFocus
+        Set oElem = cStops.Item(lIdx)
+        If ByCode Then
+            oElem.frTakeFocus
+        Else
+            oElem.frMoveFocus
+        End If
         pvFocusNext = True
     End Function
 
@@ -8577,9 +8894,10 @@ Public Class Form
             Set oElem = IIf(oAfter Is Nothing, oFirst, oAfter)
         End If
         If Not oElem Is oControl Then
-            oElem.SetFocus
-            Set oOption = oElem.frGetOwner()
-            oOption.Value = True
+            If oElem.frMoveFocus() Then
+                Set oOption = oElem.frGetOwner()
+                oOption.Value = True
+            End If
         End If
     End Sub
 
@@ -10755,6 +11073,7 @@ Public Class UserControl
     Public Sub Detach()
         RaiseEvent Terminate
         pvBase.frClear
+        pvBase.[_Whole] = 0
     End Sub
 
     '--- the active control gets the event Validate

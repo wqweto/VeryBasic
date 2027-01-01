@@ -1,0 +1,8 @@
+args: run control-interface.veb
+--- output
+Window 0 True True
+ctxField
+Ok
+Ok
+KeyDown 13
+Ok

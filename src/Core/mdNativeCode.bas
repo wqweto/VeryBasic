@@ -811,7 +811,7 @@ Private Sub pvReadTargets(uProcedure As UcsProcedure)
             aParts = Split(uProcedure.Constants(uProcedure.Code(lPos + 1)), "|")
             If aParts(1) Like "*P?" Then
                 pvKeepInMemory uProcedure
-            ElseIf InStr(aParts(0), "R") <> 0 And uProcedure.ResultSlot >= 0 Then
+            ElseIf aParts(0) Like "*[FR]*" And uProcedure.ResultSlot >= 0 Then
                 pvUseMemory uProcedure.ResultSlot
             End If
         Case ucsOpcJump
@@ -1818,6 +1818,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     Dim bResult         As Boolean
     Dim sResultKind     As String
     Dim lResult         As Long
+    Dim lFirst          As Long
     Dim sResult         As String
     Dim lIdx            As Long
     Dim sKind           As String
@@ -1835,14 +1836,25 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
 
     bAnsi = (InStr(aParts(0), "A") <> 0)
     bStatus = (InStr(aParts(0), "H") <> 0)
-    bResult = (InStr(aParts(0), "R") <> 0)
+    bResult = (aParts(0) Like "*[FR]*")
     sResultKind = Right$(aParts(1), 1)
     lResult = uProgram.Procedures(m_lProcedure).ResultSlot
+    If lResult >= 0 Then
+        sResult = pvGetLocal(lResult)
+    End If
+    lFirst = -1
+    If InStr(aParts(0), "F") <> 0 Then
+        lFirst = Abs(InStr(aParts(0), "M") <> 0)
+    End If
     m_bHasFailures = True
     m_bHasCalls = True
     Set cBefore = New Collection
     Set cAfter = New Collection
     For lIdx = 0 To Len(aParts(1)) - 2
+        If lIdx = lFirst Then
+            sTypes = sTypes & ", vb_ptr"
+            sArguments = sArguments & ", P(" & sResult & ")"
+        End If
         sKind = Mid$(aParts(1), lIdx + 1, 1)
         sValue = pvGetArgument(uProgram, lIdx)
         Select Case sKind
@@ -1875,8 +1887,8 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         End Select
     Next
     If lResult >= 0 Then
-        sResult = pvGetLocal(lResult)
-        If bResult Then
+        If bResult And (lFirst < 0 Or lFirst = lIdx) Then
+            '--- the last argument, or the only one beside the object
             sTypes = sTypes & ", vb_ptr"
             sArguments = sArguments & ", " & IIf(sResultKind = "E", "P(" & sResult & ")", sResult)
         End If
@@ -1886,6 +1898,8 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     End If
     If bStatus Then
         sKind = "vb_i4"
+    ElseIf bResult Then
+        sKind = "void"
     ElseIf sResultKind = "V" Then
         sKind = "vb_variant"
     Else
@@ -1925,7 +1939,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
     If aParts(1) Like "*P?" Then
         pvAdd "CHECK(" & lPos & ", own_call_rest((vb_ptr)" & sFunction & ", " & Abs(InStr(aParts(0), "C") <> 0) & ", """ & aParts(1) & """, " & Abs(bAnsi) & ", b, " & pvGetResultCode(sResultKind) & ", " & IIf(lResult >= 0, sResult, "0") & "))"
     Else
-        bChecked = (sFunction = "f" And GetPointerSize() = 4 And InStr(aParts(1), "V") = 0 And Not sResultKind Like "#" And Len(aParts(1)) <= LNG_MAX_CHECKED)
+        bChecked = (sFunction = "f" And (bStatus Or Not bResult) And GetPointerSize() = 4 And InStr(aParts(1), "V") = 0 And Not sResultKind Like "#" And Len(aParts(1)) <= LNG_MAX_CHECKED)
         If bChecked Then
             pvAdd "if (!g) {"
             pvAddFirstCall uProgram, aParts, sTypes, sArguments, lPos
@@ -1935,7 +1949,7 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
         If bStatus Then
             m_cTemps.Add "vb_i4 y"
             pvAdd "y = " & sFunction & ";"
-        ElseIf lResult < 0 Then
+        ElseIf lResult < 0 Or bResult Then
             pvAdd sFunction & ";"
         ElseIf sResultKind = "V" Then
             pvAdd "RELEASE_VAR(" & sResult & ") *(vb_variant *)(" & sResult & ") = " & sFunction & ";"
@@ -3948,11 +3962,13 @@ Private Sub pvGenerateProgramStart(uProgram As UcsProgram, ByVal bWindowed As Bo
     cLines.Add "#endif"
     pvAddFixedArrays uProgram, cLines
     cLines.Add "    " & IIf(uProgram.Procedures(uProgram.StartProcedure).ResultSlot >= 0, "r = ", vbNullString) & "p" & uProgram.StartProcedure & "();"
+    cLines.Add "    vb_is_ending = 1;"
     For lIdx = 0 To uProgram.GlobalCount - 1
         If HasOwnedValue(uProgram.Globals(lIdx).DataType) Then
             cLines.Add "    own_release_field(" & uProgram.Globals(lIdx).DataType & ", G(" & m_aOffsets(lIdx) & "));"
         End If
     Next
+    cLines.Add "    vb_is_ending = 0;"
     cLines.Add "    return r;"
     cLines.Add "}"
     cLines.Add "void VB_ENTRY " & STR_NATIVE_START & "(void)"
@@ -4245,7 +4261,7 @@ Private Function pvFindLink(uClass As UcsTypeInfo, uInterface As UcsTypeInfo, By
     Dim sName           As String
     Dim lIdx            As Long
 
-    sName = GetShortName(uInterface.Name) & "_" & uInterface.Methods(lMethod).Name
+    sName = GetMemberPrefix(uInterface.Name) & uInterface.Methods(lMethod).Name
     For lIdx = 1 To uClass.MethodCount
         If uClass.Methods(lIdx).Kind = uInterface.Methods(lMethod).Kind Then
             If StrComp(uClass.Methods(lIdx).Name, sName, vbTextCompare) = 0 Then

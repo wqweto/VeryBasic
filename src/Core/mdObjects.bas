@@ -87,6 +87,7 @@ Public Const LNG_DEFAULT_METHODS        As Long = 226
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 '--- VB6 forms
+Private Const STR_WHOLE_FIELD           As String = "_Whole"
 Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
 Private Const STR_FORM_SIZES            As String = " 168=4 169=56 170=4 171=20 172=36 173=4 174=4 175=72 176=36 177=4 178=28 179=128 180=16 181=20 182=72 183=44 184=44 185=12 186=12 187=4 188=4 189=4 "
 Private Const STR_CONTROL_SIZES         As String = " 174=12 175=12 206=4 208=4 213=72 214=36 215=4 216=28 217=128 218=16 219=20 220=72 221=44 222=44 223=12 224=12 226=4 227=4 228=20 229=12 230=12 231=44 232=20 "
@@ -412,7 +413,7 @@ Public Function IsKindOf(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEn
     Dim lpFirst         As LongPtr
     Dim lpOther         As LongPtr
 
-    lpObject = GetViewObject(lpObject)
+    lpObject = GetWholeObject(lpObject)
     lpFirst = lpObject
     lpOther = GetLibraryObject(lpObject)
     IsKindOf = (eType = ucsTypObj)
@@ -437,6 +438,27 @@ Private Function pvQueryWhole(ByVal lpObject As LongPtr) As LongPtr
     If pvQueryWhole <> 0 And Not IsOwnObject(pvQueryWhole) Then
         ReleaseReference pvQueryWhole
         pvQueryWhole = 0
+    End If
+End Function
+
+Public Function GetWholeObject(ByVal lpObject As LongPtr) As LongPtr
+    GetWholeObject = GetViewObject(lpObject)
+    If GetWholeObject <> lpObject Then
+        GetWholeObject = GetOuterObject(GetWholeObject)
+    End If
+End Function
+
+'--- an interface of the object that is the base of a user control or a form stands for all of it, as in COM
+Public Function GetOuterObject(ByVal lpObject As LongPtr) As LongPtr
+    Dim lField          As Long
+
+    GetOuterObject = lpObject
+    lField = FindField(GetObjectType(lpObject), STR_WHOLE_FIELD)
+    If lField <> 0 Then
+        GetOuterObject = g_uMem.Pointers(GetFieldAddress(lpObject, GetObjectType(lpObject), lField) \ 4)
+        If GetOuterObject = 0 Then
+            GetOuterObject = lpObject
+        End If
     End If
 End Function
 
@@ -511,7 +533,7 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
     Dim lpFound         As LongPtr
     Dim lpView          As LongPtr
 
-    lpFound = GetViewObject(g_uMem.Pointers(lTop))
+    lpFound = GetWholeObject(g_uMem.Pointers(lTop))
     If lpFound <> 0 And Not IsOwnObject(lpFound) Then
         lpFound = pvQueryWhole(lpFound)
         If lpFound <> 0 Then
@@ -526,9 +548,9 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
         End If
         lpFound = GetBaseObject(lpFound)
     Loop
-    If lpFound <> GetViewObject(g_uMem.Pointers(lTop)) And GetTypeKind(g_aTypes, eType) = ucsKndExternal And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
+    If lpFound <> GetWholeObject(g_uMem.Pointers(lTop)) And GetTypeKind(g_aTypes, eType) = ucsKndExternal And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
         '--- the object of a library knows it better than the base
-        lpView = GetLibraryObject(GetViewObject(g_uMem.Pointers(lTop)))
+        lpView = GetLibraryObject(GetWholeObject(g_uMem.Pointers(lTop)))
         If lpView <> 0 Then
             lpView = QueryObject(lpView, g_aTypes(eType).InterfaceId)
         End If
@@ -539,7 +561,7 @@ Public Function CastInstance(ByVal eType As UcsDataTypeEnum, ByVal lTop As LongP
         End If
     End If
     If lpFound = 0 And GetTypeKind(g_aTypes, eType) = ucsKndExternal Then
-        lpFound = GetLibraryObject(GetViewObject(g_uMem.Pointers(lTop)))
+        lpFound = GetLibraryObject(GetWholeObject(g_uMem.Pointers(lTop)))
         If lpFound <> 0 And LenB(g_aTypes(eType).InterfaceId) <> 0 Then
             AddReference lpFound
             ReleaseReference g_uMem.Pointers(lTop)
@@ -837,7 +859,7 @@ Public Function FindImplementation(ByVal eType As UcsDataTypeEnum, sInterface As
 
     With g_aTypes(eType)
         For lIdx = 1 To .InterfaceCount
-            sFull = GetShortName(g_aTypes(.Interfaces(lIdx)).Name) & "_" & sName
+            sFull = GetMemberPrefix(g_aTypes(.Interfaces(lIdx)).Name) & sName
             If LenB(sInterface) = 0 Or StrComp(g_aTypes(.Interfaces(lIdx)).Name & ".", sInterface, vbTextCompare) = 0 Then
                 For lJdx = 1 To .MethodCount
                     If (.Methods(lJdx).Kind And lKinds) <> 0 Then

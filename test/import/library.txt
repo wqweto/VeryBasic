@@ -1,0 +1,4 @@
+library\main.veb created, source files: 2
+pointer 0, size 8
+value 7
+exit 0

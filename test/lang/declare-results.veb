@@ -1,0 +1,34 @@
+' A UDT as the result of a function: up to 8 bytes come in the registers, for a larger one the function gets an address
+Option Explicit
+
+Private Type UcsPair
+    First               As Long
+    Second              As Long
+End Type
+
+Private Type UcsQuotient
+    Values(0 To 3)      As Long
+End Type
+
+'--- the C library returns both parts together, and RtlMoveMemory takes the address of the result as its first parameter
+Private Declare Function div CDecl Lib "msvcrt" (ByVal lNumber As Long, ByVal lDivisor As Long) As UcsPair
+Private Declare Function ReadValues Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpSource As LongPtr, ByVal lSize As LongPtr) As UcsQuotient
+
+Sub Main()
+    Dim uPair           As UcsPair
+    Dim uValues         As UcsQuotient
+    Dim aValues(0 To 3) As Long
+    Dim lIdx            As Long
+
+    On Error GoTo EH
+    uPair = div(47, 10)
+    Console.WriteLine uPair.First & " " & uPair.Second & " " & div(9, 4).First
+    For lIdx = 0 To 3
+        aValues(lIdx) = 10 * lIdx + 1
+    Next
+    uValues = ReadValues(VarPtr(aValues(0)), 16)
+    Console.WriteLine uValues.Values(0) & " " & uValues.Values(3) & " " & ReadValues(VarPtr(aValues(1)), 8).Values(1)
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

@@ -514,6 +514,17 @@ Private Function pvBindControlArray(ByVal lNode As Long) As Boolean
     pvBindControlArray = BindExpression(lNode)
 End Function
 
+'--- for a function that takes ANSI and Unicode texts in the same call
+Private Sub pvConvertToAnsi(ByVal lArg As Long)
+    Dim lConstant       As Long
+
+    WrapNode lArg, ucsNodCall
+    lConstant = AddNode(ucsNodName, lArg)
+    g_uTree.Nodes(lConstant).NameId = InternName("vbFromUnicode")
+    g_uTree.Nodes(g_uTree.Nodes(lArg).FirstChild).NextNode = lConstant
+    pvAddFunction lArg, "StrConv"
+End Sub
+
 '--- the name of the function comes before the only argument of a call
 Private Sub pvAddFunction(ByVal lCall As Long, sName As String)
     Dim lFunction       As Long
@@ -2557,12 +2568,6 @@ Private Function pvFinishInvoke(ByVal lNode As Long, ByVal lCallee As Long, ByVa
     pvFinishInvoke = pvBindArguments(lCallee, g_uTree.Nodes(lProcedure).FirstChild, eMode >= ucsBndLet, g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare)
     If pvFinishInvoke And g_uTree.Nodes(lProcedure).Kind = ucsNodDeclare Then
         pvCheckConventions lCallee, lProcedure
-        If GetSlot(g_uTree.Nodes(lProcedure).DataType) = ucsTypRec And g_uTree.Nodes(lProcedure).TypeNode <> 0 Then
-            If GetTypeSize(g_uOutput.Types, g_uTree.Nodes(lProcedure).DataType) > LNG_MAX_RESULT Then
-                ReportError ucsErrWrongType, lCallee, Param:=GetTypeText(ucsTypLong)
-                pvFinishInvoke = False
-            End If
-        End If
         lProcedure = pvFitDeclare(lCallee, lProcedure)
         lIndex = g_uTree.Nodes(lProcedure).Index
     End If
@@ -2728,6 +2733,9 @@ Private Function pvBindArguments(ByVal lCallee As Long, ByVal lParam As Long, By
     g_uTree.Nodes(lLast).NextNode = lArg
     For lIdx = 1 To lParams
         If g_uTree.Nodes(aArgs(lIdx)).Kind <> ucsNodOmitted Then
+            If bDeclare And g_uTree.Nodes(aParams(lIdx)).DataType = ucsTypStr And (g_uTree.Nodes(aParams(lIdx)).Flags And ucsFlgAnsi) <> 0 Then
+                pvConvertToAnsi aArgs(lIdx)
+            End If
             If Not BindArgument(aArgs(lIdx), aParams(lIdx), IsDeclare:=bDeclare, Callee:=lCallee) Then
                 pvBindArguments = False
             End If

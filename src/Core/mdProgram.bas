@@ -104,6 +104,7 @@ Public Type UcsTypeInfo
     File                As Long
     Size                As Long
     Align               As Long
+    Pack                As Long
     IsOwned             As Boolean
     IsAddressed         As Boolean
     IsExposed           As Boolean
