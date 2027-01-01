@@ -1,0 +1,115 @@
+' An array that goes to a parameter As Variant and gets a new value there
+Option Explicit
+
+Private Type UcsHolder
+    Data() As Byte
+End Type
+
+Private Sub pvSet(vTo As Variant, ByVal lCase As Long)
+    Dim baNew() As Byte
+    Dim aLong() As Long
+    Dim aText(0 To 1) As String
+    Dim vOther As Variant
+
+    ReDim baNew(0 To 2) As Byte
+    baNew(0) = 7: baNew(2) = 9
+    Select Case lCase
+    Case 1
+        vTo = baNew
+    Case 2
+        ReDim aLong(0 To 1) As Long
+        aLong(1) = 77
+        vTo = aLong
+    Case 3
+        vTo = 5
+    Case 4
+        vTo = "text"
+    Case 5
+        vTo = Empty
+    Case 6
+        vOther = baNew
+        vTo = vOther
+    Case 7
+        vTo = aText
+    Case 8
+        vTo = Array(1, 2, 3)
+    Case 9
+        vTo(0) = 200
+    Case 10
+        ReDim vTo(0 To 4) As Byte
+    Case 11
+        Erase vTo
+    Case 12
+        Set vTo = Nothing
+    Case 13
+        pvSet vTo, 1
+    Case 14
+        ReDim Preserve vTo(0 To 4)
+    Case 15
+        vTo = StrConv("abcd", vbFromUnicode)
+    Case 16
+        ReDim vTo(0 To 1) As Long
+    Case 17
+        ReDim vTo(0 To 1, 0 To 1) As Byte
+    End Select
+    Console.WriteLine "  inside " & VarType(vTo) & " " & TypeName(vTo)
+End Sub
+
+Private Function pvShow(baData() As Byte) As String
+    Dim lIdx As Long
+
+    On Error GoTo EH
+    For lIdx = LBound(baData) To UBound(baData)
+        pvShow = pvShow & " " & baData(lIdx)
+    Next
+    pvShow = LBound(baData) & ":" & pvShow
+    Exit Function
+EH:
+    pvShow = "error " & Err.Number
+End Function
+
+Private Sub pvTry(ByVal lCase As Long, ByVal lKind As Long)
+    Dim baData() As Byte
+    Dim baFixed(0 To 3) As Byte
+    Dim uHolder As UcsHolder
+    Dim vData As Variant
+
+    On Error GoTo EH
+    Select Case lKind
+    Case 1
+        pvSet baData, lCase
+        Console.WriteLine lCase & " none " & pvShow(baData)
+    Case 2
+        ReDim baData(1 To 2) As Byte
+        baData(1) = 1
+        pvSet baData, lCase
+        Console.WriteLine lCase & " array " & pvShow(baData)
+    Case 3
+        baFixed(1) = 1
+        pvSet baFixed, lCase
+        Console.WriteLine lCase & " fixed " & pvShow(baFixed)
+    Case 4
+        ReDim uHolder.Data(0 To 1) As Byte
+        pvSet uHolder.Data, lCase
+        Console.WriteLine lCase & " field " & pvShow(uHolder.Data)
+    Case 5
+        ReDim baData(1 To 2) As Byte
+        vData = baData
+        pvSet vData, lCase
+        Console.WriteLine lCase & " variant " & VarType(vData)
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine lCase & " kind " & lKind & " error " & Err.Number & " " & pvShow(baData) & " " & pvShow(baFixed)
+End Sub
+
+Sub Main()
+    Dim lCase As Long
+    Dim lKind As Long
+
+    For lCase = 1 To 17
+        For lKind = 1 To 5
+            pvTry lCase, lKind
+        Next
+    Next
+End Sub

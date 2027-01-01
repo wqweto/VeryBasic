@@ -1380,9 +1380,29 @@ static vb_i4 own_is_outside(vb_i4 t)
     return t == 16 || t == 18 || t == 19 || (t == 20 && VB_WORD == 4) || t == 21 || t == 22 || t == 23;
 }
 
+static vb_i4 x_erase(vb_ptr a, vb_i4 t);
+
+/* the array of the variable behind a Variant takes only arrays of the same type. As in VB6 one with a fixed size loses its
+   elements */
+static vb_i4 own_store_array(vb_ptr to, vb_ptr a)
+{
+    VB_ALIGN vb_i4 r[VB_VARIANT / 4];
+    vb_ptr p = P(to + 8), s = (vb_ptr)r;
+    vb_i4 e;
+    if (VT(a) == 9 || VT(a) == 13) return VB_ERR_TYPE;
+    if (VT(a) != (VT(to) & 0xBFFF)) return 458;
+    P(s) = p;
+    if ((e = x_erase(s, 0)) != 0) return e;
+    I4(a) = 0;
+    if (P(p) == 0) P(p) = P(a + 8);
+    else own_release_array(P(a + 8));
+    return 0;
+}
+
 /* the slot at a is empty after that */
 static vb_i4 x_store_var(vb_ptr to, vb_ptr a)
 {
+    if ((VT(to) & 0x6000) == 0x6000) return own_store_array(to, a);
     if (VT(to) & 0x4000 && own_is_outside(VT(to) & 0xBFFF)) I4(to) = 0;
     if (VT(to) & 0x4000) {
         vb_i4 t = own_type(VT(to) & 0xBFFF), e;
@@ -1853,8 +1873,11 @@ static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
     if (dims & 0x100) {
         /* the array in a Variant */
         p = vb_target(p);
-        if (!(VT(p) & 0x2000) || (preserve && dims & 0x200 && own_element(P(p + 8)) != element)) {
-            if (preserve) return VB_ERR_TYPE;
+        v = !(VT(p) & 0x2000) ? 0 : VT(p) & 0x4000 ? P(P(p + 8)) : P(p + 8);
+        i = v != 0 ? own_element(v) : own_type(VT(p) & 0xFFF);
+        if (!(VT(p) & 0x2000) || (dims & 0x200 && i != element)) {
+            if (preserve || (VT(p) & 0x6000) == 0x6000) return VB_ERR_TYPE;
+            if (v != 0 && A_LOCKS(v) != 0) return VB_ERR_LOCKED;
             e = own_new_array(element, bounds, n, &w);
             if (e != 0) return e;
             own_release_var(p);
@@ -1863,9 +1886,7 @@ static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
             P(p + 8) = w;
             return 0;
         }
-        v = VT(p) & 0x4000 ? P(P(p + 8)) : P(p + 8);
-        if (!(dims & 0x200)) element = own_element(v);
-        I4(p) = (VT(p) & 0x4000) | 0x2000 | own_kind(element);
+        element = i;
         p = VT(p) & 0x4000 ? P(p + 8) : p + 8;
     }
     v = P(p);
@@ -1887,7 +1908,7 @@ static vb_i4 own_redim(vb_ptr a, vb_i4 t, vb_i4 dims, vb_i4 preserve)
         /* only the last upper bound can change */
         if (A_DIMS(v) != n) return VB_ERR_SUBSCRIPT;
         for (i = 0; i < n; i++) {
-            if (A_FIRST(v, n - 1 - i) != bounds[2 * i]) return VB_ERR_SUBSCRIPT;
+            if (A_FIRST(v, n - 1 - i) != bounds[2 * i] && !(dims & 0x100 && i == n - 1)) return VB_ERR_SUBSCRIPT;
             if (i < n - 1 && A_COUNT(v, n - 1 - i) != bounds[2 * i + 1] - bounds[2 * i] + 1) return VB_ERR_SUBSCRIPT;
         }
         r[0] = bounds[2 * n - 1] - bounds[2 * n - 2] + 1;
@@ -1911,7 +1932,14 @@ static vb_i4 x_erase(vb_ptr a, vb_i4 t)
         if (VT(p) & 0x2000) {
             v = VT(p) & 0x4000 ? P(P(p + 8)) : P(p + 8);
             if (v != 0 && A_LOCKS(v) != 0) return VB_ERR_LOCKED;
-            own_release_var(p);
+            if (VT(p) & 0x4000) {
+                /* the array of a variable that was passed */
+                P(a) = P(p + 8);
+                return x_erase(a, 0);
+            }
+            /* as in VB6 the Variant keeps its type */
+            P(p + 8) = 0;
+            own_release_array(v);
         }
         return 0;
     }

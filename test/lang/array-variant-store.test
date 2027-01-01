@@ -1,0 +1,135 @@
+args: run array-variant-store.veb
+--- output
+  inside 8209 Byte()
+1 none 0: 7 0 9
+  inside 8209 Byte()
+1 array 0: 7 0 9
+  inside 8209 Byte()
+1 fixed 0: 0 0 0 0
+  inside 8209 Byte()
+1 field 0: 7 0 9
+  inside 8209 Byte()
+1 variant 8209
+2 kind 1 error 458 error 9 0: 0 0 0 0
+2 kind 2 error 458 1: 1 0 0: 0 0 0 0
+2 kind 3 error 458 error 9 0: 0 1 0 0
+2 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 8195 Long()
+2 variant 8195
+3 kind 1 error 458 error 9 0: 0 0 0 0
+3 kind 2 error 458 1: 1 0 0: 0 0 0 0
+3 kind 3 error 458 error 9 0: 0 1 0 0
+3 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 2 Integer
+3 variant 2
+4 kind 1 error 458 error 9 0: 0 0 0 0
+4 kind 2 error 458 1: 1 0 0: 0 0 0 0
+4 kind 3 error 458 error 9 0: 0 1 0 0
+4 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 8 String
+4 variant 8
+5 kind 1 error 458 error 9 0: 0 0 0 0
+5 kind 2 error 458 1: 1 0 0: 0 0 0 0
+5 kind 3 error 458 error 9 0: 0 1 0 0
+5 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 0 Empty
+5 variant 0
+  inside 8209 Byte()
+6 none 0: 7 0 9
+  inside 8209 Byte()
+6 array 0: 7 0 9
+  inside 8209 Byte()
+6 fixed 0: 0 0 0 0
+  inside 8209 Byte()
+6 field 0: 7 0 9
+  inside 8209 Byte()
+6 variant 8209
+7 kind 1 error 458 error 9 0: 0 0 0 0
+7 kind 2 error 458 1: 1 0 0: 0 0 0 0
+7 kind 3 error 458 error 9 0: 0 1 0 0
+7 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 8200 String()
+7 variant 8200
+8 kind 1 error 458 error 9 0: 0 0 0 0
+8 kind 2 error 458 1: 1 0 0: 0 0 0 0
+8 kind 3 error 458 error 9 0: 0 1 0 0
+8 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 8204 Variant()
+8 variant 8204
+9 kind 1 error 9 error 9 0: 0 0 0 0
+9 kind 2 error 9 1: 1 0 0: 0 0 0 0
+  inside 8209 Byte()
+9 fixed 0: 200 1 0 0
+  inside 8209 Byte()
+9 field 0: 200 0
+9 kind 5 error 9 1: 0 0 0: 0 0 0 0
+  inside 8209 Byte()
+10 none 0: 0 0 0 0 0
+  inside 8209 Byte()
+10 array 0: 0 0 0 0 0
+10 kind 3 error 10 error 9 0: 0 1 0 0
+  inside 8209 Byte()
+10 field 0: 0 0 0 0 0
+  inside 8209 Byte()
+10 variant 8209
+  inside 8209 Byte()
+11 none error 9
+  inside 8209 Byte()
+11 array error 9
+  inside 8209 Byte()
+11 fixed 0: 0 0 0 0
+  inside 8209 Byte()
+11 field error 9
+  inside 8209 Byte()
+11 variant 8209
+12 kind 1 error 13 error 9 0: 0 0 0 0
+12 kind 2 error 13 1: 1 0 0: 0 0 0 0
+12 kind 3 error 13 error 9 0: 0 1 0 0
+12 kind 4 error 13 error 9 0: 0 0 0 0
+  inside 9 Nothing
+12 variant 9
+  inside 8209 Byte()
+  inside 8209 Byte()
+13 none 0: 7 0 9
+  inside 8209 Byte()
+  inside 8209 Byte()
+13 array 0: 7 0 9
+  inside 8209 Byte()
+  inside 8209 Byte()
+13 fixed 0: 0 0 0 0
+  inside 8209 Byte()
+  inside 8209 Byte()
+13 field 0: 7 0 9
+  inside 8209 Byte()
+  inside 8209 Byte()
+13 variant 8209
+  inside 8209 Byte()
+14 none 0: 0 0 0 0 0
+  inside 8209 Byte()
+14 array 0: 1 0 0 0 0
+14 kind 3 error 10 error 9 0: 0 1 0 0
+  inside 8209 Byte()
+14 field 0: 0 0 0 0 0
+  inside 8209 Byte()
+14 variant 8209
+15 kind 1 error 458 error 9 0: 0 0 0 0
+15 kind 2 error 458 1: 1 0 0: 0 0 0 0
+15 kind 3 error 458 error 9 0: 0 1 0 0
+15 kind 4 error 458 error 9 0: 0 0 0 0
+  inside 8 String
+15 variant 8
+16 kind 1 error 13 error 9 0: 0 0 0 0
+16 kind 2 error 13 1: 1 0 0: 0 0 0 0
+16 kind 3 error 13 error 9 0: 0 1 0 0
+16 kind 4 error 13 error 9 0: 0 0 0 0
+  inside 8195 Long()
+16 variant 8195
+  inside 8209 Byte()
+17 none error 9
+  inside 8209 Byte()
+17 array error 9
+17 kind 3 error 10 error 9 0: 0 1 0 0
+  inside 8209 Byte()
+17 field error 9
+  inside 8209 Byte()
+17 variant 8209

@@ -219,6 +219,15 @@ Public Function GetElementType(ByVal lpArray As LongPtr) As UcsDataTypeEnum
     End If
 End Function
 
+'--- an array without elements has its type only in the Variant
+Public Function GetVariantElement(ByVal lTop As LongPtr, ByVal lpArray As LongPtr) As UcsDataTypeEnum
+    If lpArray = 0 Then
+        GetVariantElement = GetVariantType(g_uMem.Ints(lTop * 2) And &HFFF)
+    Else
+        GetVariantElement = GetElementType(lpArray)
+    End If
+End Function
+
 Public Function CountArrayElements(ByVal lpArray As LongPtr) As Long
     Dim lIdx            As Long
 
@@ -342,6 +351,8 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
     Dim aBounds()       As Long
     Dim lIdx            As Long
     Dim lpVariable      As LongPtr
+    Dim lpTarget        As LongPtr
+    Dim eFound          As UcsDataTypeEnum
     Dim lpOld           As LongPtr
     Dim lpArray         As LongPtr
     Dim eElement        As UcsDataTypeEnum
@@ -357,22 +368,25 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
     lpVariable = g_uMem.Pointers(lFirst - LNG_SLOT)
     eElement = g_aTypes(eType).ElementType
     If bVariant Then
-        lpVariable = GetVariantTarget(lpVariable)
-        If GetVariantArray(lpVariable \ 4, lpVariable) Then
+        lpTarget = GetVariantTarget(lpVariable)
+        If GetVariantArray(lpTarget \ 4, lpVariable) Then
+            eFound = GetVariantElement(lpTarget \ 4, g_uMem.Pointers(lpVariable \ 4))
             If Not bTyped Then
-                eElement = GetElementType(g_uMem.Pointers(lpVariable \ 4))
+                eElement = eFound
                 bVariant = False
-            ElseIf eElement = GetElementType(g_uMem.Pointers(lpVariable \ 4)) Then
+            ElseIf eElement = eFound Then
                 bVariant = False
-            ElseIf bPreserve Then
+            ElseIf bPreserve Or lpVariable \ 4 <> lpTarget \ 4 + LNG_VARIANT_DATA Then
                 RedimArray = ucsErrTypeMismatch
                 Exit Function
             Else
-                lpVariable = GetVariantTarget(g_uMem.Pointers(lFirst - LNG_SLOT))
+                lpVariable = lpTarget
             End If
         ElseIf bPreserve Then
             RedimArray = ucsErrTypeMismatch
             Exit Function
+        Else
+            lpVariable = lpTarget
         End If
     End If
     If Not bVariant Then
@@ -388,7 +402,7 @@ Public Function RedimArray(ByVal eType As UcsDataTypeEnum, ByVal bPreserve As Bo
         If IsSinkArray(eType) And lDims = 1 Then
             pvExtendDown lpOld, aBounds(0)
         End If
-        RedimArray = pvResize(lpOld, aBounds, lDims)
+        RedimArray = pvResize(lpOld, aBounds, lDims, CanMove:=(g_uMem.Longs(lTop) And LNG_FLAG_VARIANT) <> 0)
         If RedimArray = ucsErrNone And IsSinkArray(eType) Then
             DisconnectElements lpVariable, aBounds(1) + 1
         End If
@@ -437,8 +451,8 @@ Private Sub pvExtendDown(ByVal lpArray As LongPtr, ByVal lFirst As Long)
     End If
 End Sub
 
-'--- only the last upper bound can change
-Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDims As Long) As UcsErrorEnum
+'--- only the last upper bound can change, in a Variant also the last lower one
+Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDims As Long, Optional ByVal CanMove As Boolean) As UcsErrorEnum
     Dim aOld()          As Long
     Dim lIdx            As Long
     Dim aNew(0 To 1)    As Long
@@ -449,7 +463,7 @@ Private Function pvResize(ByVal lpArray As LongPtr, aBounds() As Long, ByVal lDi
         Exit Function
     End If
     GetArrayBounds lpArray, aOld
-    For lIdx = 0 To 2 * lDims - 2
+    For lIdx = 0 To 2 * lDims - IIf(CanMove, 3, 2)
         If aOld(lIdx) <> aBounds(lIdx) Then
             Exit Function
         End If
@@ -481,8 +495,13 @@ Public Function EraseArray(ByVal eType As UcsDataTypeEnum, ByVal lpVariable As L
         If GetVariantArray(lpTarget \ 4, lpVariable) Then
             If IsArrayLocked(g_uMem.Pointers(lpVariable \ 4)) Then
                 EraseArray = ucsErrArrayLocked
+            ElseIf lpVariable \ 4 <> lpTarget \ 4 + LNG_VARIANT_DATA Then
+                '--- the array of a variable that was passed
+                EraseArray = EraseArray(ucsTypNone, lpVariable)
             Else
-                ReleaseVariant lpTarget \ 4
+                '--- as in VB6 the Variant keeps its type
+                ReleaseArray g_uMem.Pointers(lpVariable \ 4)
+                g_uMem.Pointers(lpVariable \ 4) = 0
             End If
         End If
         Exit Function

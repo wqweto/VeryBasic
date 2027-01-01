@@ -123,7 +123,10 @@ Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As
 
     lTarget = lpValue \ 4
     lKind = g_uMem.Ints(lpValue \ 2)
-    If (lKind And VT_BYREF) <> 0 And Not pvIsWholeKind(lKind And Not VT_BYREF) Then
+    If (lKind And (VT_ARRAY Or VT_BYREF)) = (VT_ARRAY Or VT_BYREF) Then
+        StoreVariant = pvStoreArray(lKind And Not VT_BYREF, g_uMem.Pointers(lTarget + LNG_VARIANT_DATA), lTop)
+        Exit Function
+    ElseIf (lKind And VT_BYREF) <> 0 And Not pvIsWholeKind(lKind And Not VT_BYREF) Then
         eType = GetVariantType(lKind And Not VT_BYREF)
         StoreVariant = ConvertFromVariant(eType, lTop)
         If StoreVariant = ucsErrNone Then
@@ -136,6 +139,32 @@ Public Function StoreVariant(ByVal lpValue As LongPtr, ByVal lTop As LongPtr) As
     End If
     ReleaseVariant lTarget
     MoveVariant lTarget, lTop
+End Function
+
+'--- the array of the variable behind a Variant takes only arrays of the same type. As in VB6 one with a fixed size loses its
+'--- elements
+Private Function pvStoreArray(ByVal lKind As Long, ByVal lpVariable As LongPtr, ByVal lTop As LongPtr) As UcsErrorEnum
+    Dim lpArray         As LongPtr
+
+    Select Case g_uMem.Ints(lTop * 2)
+    Case lKind
+    Case VT_DISPATCH, VT_UNKNOWN
+        pvStoreArray = ucsErrTypeMismatch
+        Exit Function
+    Case Else
+        pvStoreArray = ucsErrInvalidVariable
+        Exit Function
+    End Select
+    lpArray = g_uMem.Pointers(lTop + LNG_VARIANT_DATA)
+    pvStoreArray = EraseArray(ucsTypNone, lpVariable)
+    If pvStoreArray = ucsErrNone Then
+        g_uMem.Longs(lTop) = VT_EMPTY
+        If g_uMem.Pointers(lpVariable \ 4) = 0 Then
+            g_uMem.Pointers(lpVariable \ 4) = lpArray
+        Else
+            ReleaseArray lpArray
+        End If
+    End If
 End Function
 
 Public Sub MoveVariant(ByVal lTarget As LongPtr, ByVal lSource As LongPtr)

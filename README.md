@@ -127,6 +127,26 @@ A complete build into a single EXE, on an Intel Core i9-12900K with 32 GB. The m
 | `--optimize`, Clang 18 with `-Os` | 4:58 | 223.39 MB | 2.85 GB |
 | `--optimize --cc vs`, Visual Studio with `/O1` | 5:26 | 204.22 MB | 8.17 GB |
 
+## Speed
+
+Hashes and ciphers in plain VB6 from [wqweto/SHA256](https://github.com/wqweto/SHA256), compiled by all three from the same files, in MB/s on an Intel Core i9-12900K. More is better. All builds are optimized, without checks of `Long` overflow and array bounds, VeryBasic with `veb build --optimize --unchecked --cc-options -O2`.
+
+| | VB6 | VeryBasic | twinBASIC x86 | twinBASIC x64 |
+|---|---:|---:|---:|---:|
+| `sha256` | 38.9 | 75.8 | 303 | 339 |
+| `md5` | 232 | 232 | 579 | 716 |
+| `sha1` | 109 | 173 | 420 | 408 |
+| `sha512` | 22.6 | 35.5 | 252 | 524 |
+| `sha3-256` | 59.5 | 39.0 | 128 | 170 |
+| `blake3` | 86.6 | 113 | 247 | 522 |
+| `ascon-hash` | 36.1 | 58.9 | 119 | 158 |
+| `aes-128-cbc` | 327 | 422 | 402 | 438 |
+| `aes-128-gcm` | 227 | 186 | 272 | 165 |
+| `chacha20` | 37.9 | 307 | 230 | 349 |
+| `chacha20-poly1305` | 24.0 | 77.5 | 46.7 | 55.1 |
+
+For twinBASIC the modules use its operators for shifts and rotations and its numbers of 64 bits. VeryBasic has neither and compiles the code for VB6, so the hashes are slower. The modules need `LongLong` for x64, so VeryBasic is measured only for x86. Where there are two modules for an algorithm, the faster one counts for each compiler. With the checks, as `--optimize` alone makes them, `sha256` has 18.7 MB/s. All algorithms and builds are in [doc/BENCHMARKS.md](doc/BENCHMARKS.md#crypto-modules).
+
 ## Compared to VB6
 
 What works as in VB6: error handling, classes, events and `Implements`, also of interfaces from type libraries, forms, MDI forms, menus, user controls, data binding, DDE, `Printer` and the controls of VB6 itself (`Import "std\Forms.veb"`), the controls of `comctl32.ocx` (`Import "std\ComctlLib.veb"`), `CommonDialog` (`Import "std\MSComDlg.veb"`), `RichTextBox` (`Import "std\RichTextLib.veb"`), `DTPicker`, `MonthView`, `UpDown`, `Animation` and `FlatScrollBar` (`Import "std\MSComCtl2.veb"`), the OLE container (`Import "std\OleContainer.veb"`), controls from other OCX files (`Import "std\ActiveX.veb"`), `Declare`, `AddressOf`, COM objects, `Variant`, also with UDTs, `GoSub`, and the function library. Strings, arrays and UDTs have the same layout in memory. Test programs that are also valid VB6 are compared with the results of VB6.
@@ -192,7 +212,7 @@ What does not work: the machine code itself is for x86, so a program for x64 nee
 - An access violation in an object of another program is an error that `On Error` catches, as in VB6, only in programs of 32 bits. One of 64 bits ends.
 - Of 3668 VB6 projects from Planet Source Code, 2782 (76%) import and compile without changes. Of the other 886, 707 need type libraries or OCX files that are not on the test computer, such as DirectX 7 and 8, 45 have missing files, and 113 do not compile in VB6 either. Of the projects that VB6 compiles on this computer, as far as tried, one does not compile here.
 - A tool clicked through 540 of these projects, those that do nothing dangerous and that VB6 compiles too: each control, some points, the menus, up to 30 steps. It compared the windows, controls and texts after each step with those of the same EXE from VB6. In 349 all of it is equal, and 52 differ between two runs of VB6 itself. 121 look different somewhere, 39 of them by one or two pixels. 8 stop with an error that VB6 does not give, and 10 end earlier or are slower.
-- Without `--native`, most benchmarks take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
+- Without `--native`, most programs of `test/bench` take 1.2 to 6 times as long as VB6 P-code, and `Variant` arithmetic more. As native code all are at least as fast as P-code. With `--optimize` they need between about the same time and less than a tenth of the time of VB6 native code, see [doc/BENCHMARKS.md](doc/BENCHMARKS.md).
 
 ## Working on VeryBasic
 
