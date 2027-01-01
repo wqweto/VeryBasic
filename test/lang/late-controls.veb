@@ -1,0 +1,54 @@
+' Controls and control arrays that are found at run time, as with a form in a variable As Form or As Object
+Option Explicit
+
+Import "std\Forms.veb"
+
+Private Class Form1
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents cmd() As CommandButton
+    Public WithEvents txt() As TextBox
+    Public WithEvents one As CommandButton
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+    Private Sub Form_CreateControls()
+        Set one = Form.AddControl(New CommandButton, "one")
+        ReDim txt(0 To 1) As TextBox
+        Set txt(0) = Form.AddControl(New TextBox, "txt", Index:=0)
+        Set txt(1) = Form.AddControl(New TextBox, "txt", Index:=1)
+        ReDim cmd(0 To 1) As CommandButton
+        Set cmd(0) = Form.AddControl(New CommandButton, "cmd", Index:=0)
+        Set cmd(1) = Form.AddControl(New CommandButton, "cmd", Index:=1)
+    End Sub
+End Class
+Sub T(f As Form)
+    f.one.Enabled = False
+    Console.WriteLine f.cmd(0).Index
+    f.cmd(1).Enabled = False
+    f!cmd(0).Visible = False
+    Console.WriteLine f!cmd(1).Enabled
+End Sub
+Dim o As New Form1
+Load o
+T o
+Sub U(f As Object)
+    Dim i As Integer, v As Variant
+    f.txt(1) = "abc"
+    Console.WriteLine f.txt(1) & " " & f.txt(1).Text & " " & f.txt("1").Index
+    i = 1: v = "x"
+    f.txt(i) = v & "y"
+    Console.WriteLine f("txt")(1).Text & " " & f.Controls("txt")(1).Text
+    For i = 0 To 1
+        f.txt(i).Text = CStr(i * 5)
+        Console.WriteLine f.txt(i)
+    Next
+    On Error Resume Next
+    Console.WriteLine f.txt(7).Text
+    Console.WriteLine Err.Number & " " & Err.Description
+End Sub
+U o

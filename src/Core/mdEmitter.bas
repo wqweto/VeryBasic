@@ -1145,7 +1145,7 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
         Emit ucsOpcCallBuiltin, g_uTree.Nodes(lTarget).Index, -lParams - 1
     Case ucsAccProcedure, ucsAccMethod
         lParams = pvEmitArguments(lTarget)
-        pvEmitArgument lExpr, GetValueParameter(g_uTree.Nodes(lTarget).Symbol)
+        pvEmitValueArgument lExpr, GetValueParameter(g_uTree.Nodes(lTarget).Symbol)
         pvEmitCallOpcode lTarget, -lParams - 1
     End Select
     pvEmitCopies lCopies
@@ -1602,6 +1602,22 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     ElseIf eArg = ucsTypVar And eType <> ucsTypVar And (g_uTree.Nodes(lParam).Flags And ucsFlgBuffer) = 0 And IsPassedByRef(lArg) Then
         pvAddCopy lSlot, lArg
         m_aCopies(m_lCopies).DataType = eType
+    End If
+End Sub
+
+'--- the value of a property is always a copy, also for a ByRef parameter
+Private Sub pvEmitValueArgument(ByVal lArg As Long, ByVal lParam As Long)
+    Dim eType           As UcsDataTypeEnum
+    Dim lSlot           As Long
+
+    eType = g_uTree.Nodes(lParam).DataType
+    If (g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 Or GetSlot(eType) = ucsTypRec Or GetSlot(eType) = ucsTypArr Or Not IsPassedByRef(lArg) Then
+        pvEmitArgument lArg, lParam
+    Else
+        EmitExpression lArg, eType
+        lSlot = pvAddTemp(eType)
+        Emit ucsOpcStoreLocalBool + GetSlot(eType), lSlot, -1
+        Emit ucsOpcPushLocalRef, lSlot, 1
     End If
 End Sub
 

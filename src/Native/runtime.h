@@ -2337,6 +2337,7 @@ X_TEST(iserror, t == 10)
 X_TEST(isobject, t == 9 || t == 13)
 /* also a ParamArray without arguments */
 X_TEST(ismissing, (t == 10 && I4(v + 8) == (vb_i4)0x80020004) || own_is_no_array(v))
+X_TEST(ismissingvar, t == 10 && I4(v + 8) == (vb_i4)0x80020004)
 
 static vb_i4 own_is_collection(vb_ptr o);
 static void own_shape_collection(vb_ptr o);

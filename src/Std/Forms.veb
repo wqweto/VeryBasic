@@ -2459,28 +2459,12 @@ Private Sub pvInitClass()
     '--- a program that has run before in the same process can leave it behind. Another thread can use it now
     Call UnregisterClass(sClass, uClass.hInstance)
     If RegisterClass(uClass) = 0 Then
-        If Err.LastDllError <> ERROR_CLASS_ALREADY_EXISTS Or pvHasWindow(sClass) Then
+        If Err.LastDllError <> ERROR_CLASS_ALREADY_EXISTS Then
             Err.Raise vbObjectError, , "Cannot register the window class"
         End If
     End If
     m_bIsRegistered = True
 End Sub
-
-'--- of this class on the current thread
-Private Function pvHasWindow(sClass As String) As Boolean
-    Dim hWnd            As LongPtr
-    Dim lProcess        As Long
-
-    Do
-        hWnd = FindWindowEx(0, hWnd, sClass, 0)
-        If hWnd <> 0 Then
-            If GetWindowThreadProcessId(hWnd, lProcess) = App.ThreadID Then
-                pvHasWindow = True
-                Exit Function
-            End If
-        End If
-    Loop While hWnd <> 0
-End Function
 
 '--- the names of the files, or of the folders, in a folder
 Private Function pvListFolder(sFolder As String, sPattern As String, ByVal bFolders As Boolean, ByVal lHidden As Long) As Collection
@@ -2898,10 +2882,17 @@ Private Function pvGetMnemonic(sCaption As String) As String
     Loop
 End Function
 
-Private Function pvGetScale(oContainer As ControlBase) As ControlBase
-    If Not oContainer Is Nothing Then
-        Set pvGetScale = oContainer
-    Else
+'--- the container of the control. A user control shows its own controls in its units, and those that the form puts on it in twips
+Private Function pvGetScale(oControl As ControlBase) As ControlBase
+    Set pvGetScale = oControl.frContainer
+    If Not pvGetScale Is Nothing Then
+        If pvGetScale.frParentType = vbExtender Then
+            If Not oControl.frTop Is pvGetScale Then
+                Set pvGetScale = Nothing
+            End If
+        End If
+    End If
+    If pvGetScale Is Nothing Then
         If m_oTwips Is Nothing Then
             Set m_oTwips = New ControlBase
         End If
@@ -3004,6 +2995,7 @@ Public Class ControlBase
     Private m_lIndex                    As Long
     Private m_bIsMissing                As Boolean
     Private m_bIsElement                As Boolean
+    Private m_bHasOwnHeight             As Boolean
     '--- controls inside
     Private m_oControls                 As ControlsCollection
     Private m_cChildren                 As Collection
@@ -3085,6 +3077,15 @@ Public Class ControlBase
     Public Property Get Name() As String
         Use
         Name = m_sName
+    End Property
+
+    '--- Windows makes the height of a list fit its lines
+    Friend Property Let frHasOwnHeight(ByVal bValue As Boolean)
+        m_bHasOwnHeight = bValue
+    End Property
+
+    Friend Property Get frHasIndex() As Boolean
+        frHasIndex = (m_lIndex <> LNG_NO_INDEX)
     End Property
 
     '--- of a control in an array
@@ -3206,7 +3207,7 @@ Public Class ControlBase
 
     Public Property Get Left() As Single
         Use
-        Left = pvGetScale(m_oContainer).frFromPixelsX(m_dblLeft) + pvGetScale(m_oContainer).frGetScaleLeft()
+        Left = pvGetScale(Me).frFromPixelsX(m_dblLeft) + pvGetScale(Me).frGetScaleLeft()
     End Property
 
     Public Property Let Left(ByVal sngValue As Single)
@@ -3216,7 +3217,7 @@ Public Class ControlBase
 
     Public Property Get Top() As Single
         Use
-        Top = pvGetScale(m_oContainer).frFromPixelsY(m_dblTop) + pvGetScale(m_oContainer).frGetScaleTop()
+        Top = pvGetScale(Me).frFromPixelsY(m_dblTop) + pvGetScale(Me).frGetScaleTop()
     End Property
 
     Public Property Let Top(ByVal sngValue As Single)
@@ -3226,7 +3227,7 @@ Public Class ControlBase
 
     Public Property Get Width() As Single
         Use
-        Width = pvGetScale(m_oContainer).frFromPixelsX(m_dblWidth)
+        Width = pvGetScale(Me).frFromPixelsX(m_dblWidth)
     End Property
 
     Public Property Let Width(ByVal sngValue As Single)
@@ -3236,7 +3237,7 @@ Public Class ControlBase
 
     Public Property Get Height() As Single
         Use
-        Height = pvGetScale(m_oContainer).frFromPixelsY(m_dblHeight)
+        Height = pvGetScale(Me).frFromPixelsY(m_dblHeight)
     End Property
 
     Public Property Let Height(ByVal sngValue As Single)
@@ -4091,23 +4092,23 @@ Public Class ControlBase
     Public Sub Move(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
         Use
         pvInvalidatePlace
-        m_dblLeft = pvGetScale(m_oContainer).frToPixelsX(Left - pvGetScale(m_oContainer).frGetScaleLeft())
+        m_dblLeft = pvGetScale(Me).frToPixelsX(Left - pvGetScale(Me).frGetScaleLeft())
         If Not IsMissing(Top) Then
-            m_dblTop = pvGetScale(m_oContainer).frToPixelsY(Top - pvGetScale(m_oContainer).frGetScaleTop())
+            m_dblTop = pvGetScale(Me).frToPixelsY(Top - pvGetScale(Me).frGetScaleTop())
         End If
         If Not IsMissing(Width) Then
             If Width < 0 Then
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblWidth = pvGetScale(m_oContainer).frToPixelsX(Width)
+            m_dblWidth = pvGetScale(Me).frToPixelsX(Width)
         End If
         If Not IsMissing(Height) Then
             If Height < 0 Then
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblHeight = pvGetScale(m_oContainer).frToPixelsY(Height)
+            m_dblHeight = pvGetScale(Me).frToPixelsY(Height)
         End If
         pvPlace
         pvInvalidatePlace
@@ -4332,6 +4333,10 @@ Public Class ControlBase
 
     Friend Property Get frIsHost() As Boolean
         frIsHost = m_bIsHost
+    End Property
+
+    Friend Property Let frIsHost(ByVal bValue As Boolean)
+        m_bIsHost = bValue
     End Property
 
     Friend Sub frRaiseObjectEvent(oInfo As EventInfo)
@@ -4597,8 +4602,16 @@ Public Class ControlBase
     End Sub
 
     Private Sub pvPlace()
+        Dim uRect           As RECT
+
         If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
             Call SetWindowPos(m_hWnd, 0, frLeft, frTopEdge, frWidth, frHeight, SWP_NOZORDER Or SWP_NOACTIVATE)
+            If m_bHasOwnHeight Then
+                Call GetWindowRect(m_hWnd, uRect)
+                If uRect.Bottom - uRect.Top <> frHeight Then
+                    m_dblHeight = uRect.Bottom - uRect.Top
+                End If
+            End If
         End If
         If m_bReady Then
             RaiseEvent BaseChange
@@ -4800,19 +4813,19 @@ Public Class ControlBase
     '--- between pixels and the scale of the container
 
     Friend Function frToUnitsX(ByVal dblValue As Double) As Double
-        frToUnitsX = pvGetScale(m_oContainer).frFromPixelsX(dblValue)
+        frToUnitsX = pvGetScale(Me).frFromPixelsX(dblValue)
     End Function
 
     Friend Function frToUnitsY(ByVal dblValue As Double) As Double
-        frToUnitsY = pvGetScale(m_oContainer).frFromPixelsY(dblValue)
+        frToUnitsY = pvGetScale(Me).frFromPixelsY(dblValue)
     End Function
 
     Friend Function frFromUnitsX(ByVal dblValue As Double) As Double
-        frFromUnitsX = pvGetScale(m_oContainer).frToPixelsX(dblValue)
+        frFromUnitsX = pvGetScale(Me).frToPixelsX(dblValue)
     End Function
 
     Friend Function frFromUnitsY(ByVal dblValue As Double) As Double
-        frFromUnitsY = pvGetScale(m_oContainer).frToPixelsY(dblValue)
+        frFromUnitsY = pvGetScale(Me).frToPixelsY(dblValue)
     End Function
 
     '--- windows
@@ -4856,6 +4869,10 @@ Public Class ControlBase
             Call SetProp(m_hWnd, STR_SLOT, frSlot)
             m_lpOldProc = SetWindowLong(m_hWnd, GWL_WNDPROC, AddressOf pvWindowProc)
             Call SendMessage(m_hWnd, WM_SETFONT, frGetFont(), 0)
+            If m_bHasOwnHeight Then
+                '--- it was for the lines of the first font
+                pvPlace
+            End If
         End If
         If Not m_bEnabled Then
             Call EnableWindow(m_hWnd, 0)
@@ -5736,6 +5753,10 @@ EH:
         End If
         cAsked.Add oLevel.frGetPending()
         Do While Not oOther.frTop Is oLevel.frTop
+            If oOther.frTop Is Nothing Then
+                '--- the user control around this one
+                Exit Function
+            End If
             Set oOther = oOther.frTop
         Loop
         If Not oOther.CausesValidation Then
@@ -6390,7 +6411,7 @@ Public Class ControlsCollection
         Count = m_cItems.Count
     End Property
 
-    '--- numbers start from 0. For a control array it is the first control
+    '--- numbers start from 0. The name of a control array gives the array
     Public Property Get Item(ByVal Index As Variant) As Object
         Attribute Item.VB_UserMemId = 0
         Dim oControl        As ControlBase
@@ -6400,7 +6421,11 @@ Public Class ControlsCollection
             For Each vElem In m_cItems
                 Set oControl = vElem
                 If StrComp(oControl.Name, Index, vbTextCompare) = 0 Then
-                    Set Item = vElem
+                    If oControl.frHasIndex Then
+                        Set Item = pvGetArray(oControl.Name)
+                    Else
+                        Set Item = vElem
+                    End If
                     Exit Property
                 End If
             Next
@@ -6545,6 +6570,14 @@ Public Class ControlsCollection
     Friend Sub frInit(oTop As ControlBase)
         m_lpTop = ObjPtr(oTop)
     End Sub
+
+    Private Function pvGetArray(sName As String) As ControlArray
+        Dim oTop            As ControlBase
+
+        Set oTop = pvGetObject(m_lpTop)
+        Set pvGetArray = New ControlArray
+        pvGetArray.frSetItems CallByName(oTop.frGetOwner(), sName, vbGet)
+    End Function
 
     Friend Sub frAdd(oControl As Object)
         m_cItems.Add oControl
@@ -9228,6 +9261,11 @@ Public Class ControlArray
         Next
     End Function
 
+    '--- what the array has now
+    Friend Sub frSetItems(ByVal vItems As Variant)
+        m_vItems = vItems
+    End Sub
+
     '--- the owner has to live as long as its array is used
     Friend Sub frInit(ByVal lpArray As LongPtr, oOwner As Object)
         Set m_oOwner = oOwner
@@ -9964,9 +10002,10 @@ Public Class ClipboardObject
         If OpenClipboard(pvGetParking()) <> 0 Then
             Call EmptyClipboard
             '--- with the zero at the end
-            hMemory = GlobalAlloc(GMEM_MOVEABLE, LenB(Text) + 2)
+            Text = Text & vbNullChar
+            hMemory = GlobalAlloc(GMEM_MOVEABLE, LenB(Text))
             lpText = GlobalLock(hMemory)
-            Call CopyMemory(ByVal lpText, ByVal StrPtr(Text), LenB(Text) + 2)
+            Call CopyMemory(ByVal lpText, ByVal StrPtr(Text), LenB(Text))
             Call GlobalUnlock(hMemory)
             Call SetClipboardData(CF_UNICODETEXT, hMemory)
             Call CloseClipboard
@@ -11880,22 +11919,22 @@ Public Class Line
 
     Private Function pvToX(ByVal sngValue As Single) As Double
         Base.Use
-        pvToX = pvGetScale(Base.frContainer).frToPixelsX(sngValue - pvGetScale(Base.frContainer).frGetScaleLeft())
+        pvToX = pvGetScale(Base).frToPixelsX(sngValue - pvGetScale(Base).frGetScaleLeft())
     End Function
 
     Private Function pvToY(ByVal sngValue As Single) As Double
         Base.Use
-        pvToY = pvGetScale(Base.frContainer).frToPixelsY(sngValue - pvGetScale(Base.frContainer).frGetScaleTop())
+        pvToY = pvGetScale(Base).frToPixelsY(sngValue - pvGetScale(Base).frGetScaleTop())
     End Function
 
     Private Function pvFromX(ByVal dblValue As Double) As Single
         Base.Use
-        pvFromX = pvGetScale(Base.frContainer).frFromPixelsX(dblValue) + pvGetScale(Base.frContainer).frGetScaleLeft()
+        pvFromX = pvGetScale(Base).frFromPixelsX(dblValue) + pvGetScale(Base).frGetScaleLeft()
     End Function
 
     Private Function pvFromY(ByVal dblValue As Double) As Single
         Base.Use
-        pvFromY = pvGetScale(Base.frContainer).frFromPixelsY(dblValue) + pvGetScale(Base.frContainer).frGetScaleTop()
+        pvFromY = pvGetScale(Base).frFromPixelsY(dblValue) + pvGetScale(Base).frGetScaleTop()
     End Function
 
     '--- the part of the container that has the line
@@ -12329,7 +12368,7 @@ Public Class Menu
         If Not Base.Visible Then
             Exit Sub
         ElseIf m_sCaption = STR_SEPARATOR Then
-            Call AppendMenu(hMenu, MF_SEPARATOR, 0, vbNullString)
+            Call AppendMenu(hMenu, MF_SEPARATOR, Base.frSlot, vbNullString)
             Exit Sub
         End If
         lFlags = IIf(m_bChecked, MF_CHECKED, 0) Or IIf(Base.Enabled, 0, MF_GRAYED)
@@ -13923,6 +13962,7 @@ Public Class ListBox
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True, BorderStyle:=vbBSSolid
         m_bIntegral = True
+        Base.frHasOwnHeight = True
         ReDim m_aChecked(0 To 0) As Boolean
         Set m_oItems = New cItemList
         m_oItems.Init Base, Array(LB_ADDSTRING, LB_INSERTSTRING, LB_DELETESTRING, LB_RESETCONTENT, LB_GETCOUNT, LB_GETTEXT, LB_GETTEXTLEN, LB_GETITEMDATA, LB_SETITEMDATA)
@@ -14443,6 +14483,7 @@ Public Class DirListBox
 
     Private Sub Class_Initialize()
         Set Base = New ListBox
+        Base.IntegralHeight = False
         m_sPath = CurDir$
     End Sub
 End Class
@@ -14635,6 +14676,7 @@ Public Class FileListBox
 
     Private Sub Class_Initialize()
         Set Base = New ListBox
+        Base.IntegralHeight = False
         Base.Sorted = True
         m_sPath = CurDir$
         m_sPattern = "*.*"

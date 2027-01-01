@@ -4433,7 +4433,7 @@ Private Function pvGetLoadSymbol(ByVal lCall As Long) As Long
     Dim lSymbol         As Long
 
     lCallee = g_uTree.Nodes(lCall).FirstChild
-    If g_uTree.Nodes(lCall).Kind <> ucsNodCall Or g_uTree.Nodes(lCallee).Kind <> ucsNodName Then
+    If g_uTree.Nodes(lCall).Kind <> ucsNodCall Or (g_uTree.Nodes(lCallee).Kind <> ucsNodName And Not pvIsRuntimeMember(lCallee)) Then
         Exit Function
     ElseIf InStr("|load|unload|", "|" & LCase$(GetNodeName(lCallee)) & "|") = 0 Then
         Exit Function
@@ -4446,6 +4446,15 @@ Private Function pvGetLoadSymbol(ByVal lCall As Long) As Long
     If lSymbol <> 0 Then
         If g_aSymbols(lSymbol).Kind = ucsSymProcedure And g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary And g_aSymbols(lSymbol).Owner = ucsTypNone Then
             pvGetLoadSymbol = lSymbol
+        End If
+    End If
+End Function
+
+'--- VB.Load shpLine(1)
+Private Function pvIsRuntimeMember(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Kind = ucsNodMember Then
+        If g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).Kind = ucsNodName Then
+            pvIsRuntimeMember = (LCase$(GetNodeName(g_uTree.Nodes(lNode).FirstChild)) = "vb")
         End If
     End If
 End Function

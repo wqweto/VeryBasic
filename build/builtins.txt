@@ -119,6 +119,7 @@ IsDate          Bool    Var
 IsEmpty         Bool    Var
 IsError         Bool    Var
 IsMissing       Bool    Var
+IsMissingVar    Bool    Var
 IsNull          Bool    Var
 IsNumeric       Bool    Var
 IsObject        Bool    Var

@@ -119,6 +119,7 @@ typedef struct {
     vb_i4 named_count;
     const vb_ptr *named;
     vb_i4 *place;
+    vb_i4 is_default;
 } vb_call_name;
 
 /* for a call from outside: the number of a wrong argument, or that the member itself has failed */
@@ -222,7 +223,7 @@ static vb_i4 own_automation_error(vb_i4 h)
     case 0x80030020u: return 75;
     case 0x80030050u: return 58;
     case 0x80030070u: return 61;
-    case 0x80040154u: case 0x800401F3u: case 0x80080005u: return VB_ERR_CREATE;
+    case 0x800401F3u: case 0x80080005u: return VB_ERR_CREATE;
     case 0x8007000Eu: return VB_ERR_MEMORY;
     case 0x80070057u: return VB_ERR_CALL;
     case 0x800706BAu: return 462;
@@ -353,6 +354,17 @@ static vb_ptr own_query(vb_ptr o, const vb_i4 *id)
     return r;
 }
 
+/* IDispatch with the members of the object. One that is a part of an object of the program gives that of the whole object,
+   which asks the part again */
+static vb_ptr own_query_members(vb_ptr o)
+{
+    vb_ptr r = own_query(o, id_dispatch);
+    if (r == 0 || r == o || own_library_object(own_unview(r)) != o) return r;
+    own_release_reference(r);
+    own_add_reference(o);
+    return o;
+}
+
 /* the program ends with a message about the error, and the text of the current error */
 VB_CODE void own_end_program(vb_i4 e);
 VB_CODE void own_error_text(vb_ptr variable);
@@ -379,7 +391,7 @@ static vb_i4 x_err_raise(vb_ptr a)
     vb_i4 i, e, n = I4(a);
     vb_ptr s;
     if (n == 0 || n > VB_MAX_ERROR) return VB_ERR_CALL;
-    if (n < 0) n = own_automation_error(n);
+    if (n < 0) n = (vb_u4)n == 0x80040154u ? VB_ERR_CREATE : own_automation_error(n);
     own_keep_text();
     for (i = 1; i < 5; i++) {
         s = a + i * VB_SLOT;
@@ -644,7 +656,7 @@ static vb_i4 own_has_member(vb_ptr o, vb_ptr name, vb_i4 length)
     vb_i4 id, r = 0;
     vb_ptr d;
     if (length == 0 || own_is_newenum(name, length)) return 1;
-    if ((d = own_query(o, id_dispatch)) != 0) {
+    if ((d = own_query_members(o)) != 0) {
         r = own_find_names(d, &name, 1, &id) == 0;
         own_release_reference(d);
     }
@@ -950,7 +962,7 @@ static vb_i4 own_create(vb_i4 t, vb_ptr *r)
     if (c->kind == C_EXTERNAL) {
         if (c->class_id == 0) return VB_ERR_CREATE;
         h = f_CoCreateInstance((vb_ptr)c->class_id, 0, 5, (vb_ptr)c->interface_id, (vb_ptr)r);
-        return own_automation_error(h);
+        return h == 0 ? 0 : VB_ERR_CREATE;
     }
 #ifdef VB_THREADS
     if (c->project != 0 && !(LOCAL(projects)[c->project >> 5 & 7] >> (c->project & 31) & 1)) own_start_project(c->project);
@@ -1356,7 +1368,7 @@ static vb_i4 own_value(vb_ptr a)
     }
     if (VT(a) != 9 && VT(a) != 13) return 0;
     if ((o = P(a + 8)) == 0) return VB_ERR_NOTHING;
-    if ((d = own_query(own_find_owner(o, 0, 0, M_METHOD | M_GET), id_dispatch)) == 0) return 0;
+    if ((d = own_query_members(own_find_owner(o, 0, 0, M_METHOD | M_GET))) == 0) return 0;
     e = own_dispatch(d, M_METHOD, 0, 0, member, 0, (vb_ptr)r);
     own_release_reference(d);
     if (e != 0) return e;
@@ -1377,6 +1389,8 @@ static vb_i4 own_get_enumerator(vb_ptr o, vb_ptr *r)
     if ((d = own_query(o, id_dispatch)) == 0) return VB_ERR_MEMBER;
     e = own_dispatch(d, M_METHOD, 0, 0, member, 0, (vb_ptr)v);
     own_release_reference(d);
+    /* the controls of a form */
+    if (e == VB_ERR_MEMBER && own_base(o) != 0) return own_get_enumerator(own_base(o), r);
     if (e != 0) return e;
     if ((VT(v) == 9 || VT(v) == 13) && P(v + 2) != 0) *r = own_query(P(v + 2), id_enum);
     own_release_var((vb_ptr)v);
@@ -1408,7 +1422,7 @@ static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
     if (VT(vb_target(b)) & 0x4000) return VB_ERR_OBJECT;
     /* another interface of the same object can have other members */
     if (VT(vb_target(b)) == 9) own_add_reference(o);
-    else o = own_query(o, id_dispatch);
+    else o = own_query_members(o);
     if (o == 0) return VB_ERR_OBJECT;
     names[0] = call->name;
     for (i = 1; i <= call->named_count; i++) names[i] = call->named[i - 1];
@@ -1431,6 +1445,60 @@ static vb_i4 own_invoke_object(const vb_call_name *call, vb_ptr b)
     return e;
 }
 
+static vb_i4 own_fail_element(vb_i4 i)
+{
+    char text[60] = "Control array element '";
+    char digits[12];
+    const char *end = "' doesn't exist";
+    vb_i4 n = 23, k = 0;
+    vb_u4 m = i < 0 ? 0 - (vb_u4)i : (vb_u4)i;
+    if (i < 0) text[n++] = '-';
+    do {
+        digits[k++] = (char)('0' + m % 10);
+        m /= 10;
+    } while (m != 0);
+    while (k > 0) text[n++] = digits[--k];
+    for (k = 0; end[k] != 0; k++) text[n++] = end[k];
+    text[n] = 0;
+    return own_fail_text(340, text);
+}
+
+/* a control of a control array, such as oForm.cmdItem(1) with an oForm As Object. A value to store is for its default member */
+static vb_i4 own_use_control_array(vb_i4 op, const vb_call_name *call, vb_ptr v, vb_ptr b)
+{
+    vb_call_name part = *call;
+    SLOTS(slots, 2);
+    vb_ptr top = (vb_ptr)slots;
+    vb_i4 e, i;
+    MOVE(top, v)
+    if (call->count != (op == 2 ? 2 : 1)) {
+        own_release_var(top);
+        return VB_ERR_ARGUMENTS;
+    }
+    MOVE(top + VB_SLOT, b + VB_SLOT)
+    I4(b + VB_SLOT) = 0;
+    if ((e = own_conv_var(top + VB_SLOT, T_LONG)) == 0) {
+        i = I4(top + VB_SLOT);
+        x_conv(top + VB_SLOT, T_LONG, T_VAR);
+        e = x_late_index(top, 1);
+        if (e == 9 || (e == 0 && (VT(top) == 9 || VT(top) == 13) && P(top + 8) == 0)) e = own_fail_element(i);
+    }
+    own_release_var(top + VB_SLOT);
+    if (e != 0) {
+        own_release_var(top);
+        return e;
+    }
+    own_release_var(b);
+    MOVE(b, top)
+    if (op != 2) return 0;
+    MOVE(b + VB_SLOT, b + 2 * VB_SLOT)
+    I4(b + 2 * VB_SLOT) = 0;
+    part.name = 0;
+    part.interface_name = 0;
+    part.count = 1;
+    return own_late(op, &part, b);
+}
+
 /* the member has no parameters, so the arguments are for the default member of the object that it gives */
 static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr b)
 {
@@ -1438,7 +1506,7 @@ static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr
     SLOTS(slots, 1);
     vb_ptr top = (vb_ptr)slots;
     vb_i4 e;
-    if (VB_SIZE(call->name) == 0 || call->named_count > 0) return VB_ERR_ARGUMENTS;
+    if (VB_SIZE(call->name) == 0 && call->is_default || call->named_count > 0) return VB_ERR_ARGUMENTS;
     part.kind = call->kind == M_GET ? M_GET : M_METHOD | M_GET;
     part.count = 0;
     I4(top) = 9;
@@ -1449,6 +1517,8 @@ static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr
     if (e != 0) {
         own_release_var(top);
         vb_err.raised = vb_err.number == e;
+    } else if (VT(vb_target(top)) == 0x2009 || VT(vb_target(top)) == 0x200D) {
+        return own_use_control_array(op, call, top, b);
     } else if (VT(vb_target(top)) != 9 && VT(vb_target(top)) != 13) {
         own_release_var(top);
         e = VB_ERR_NO_RESULT;
@@ -1460,9 +1530,40 @@ static vb_i4 own_use_result(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_ptr
         part = *call;
         part.name = 0;
         part.interface_name = 0;
+        part.is_default = 1;
         return own_late(op, &part, b);
     }
     return e;
+}
+
+/* oForm.Controls("txtName") = "text" when there is no Property Let: the value is for the default member of the object that the
+   property gives */
+static vb_i4 own_store_in_result(const vb_call_name *call, vb_ptr b)
+{
+    vb_call_name part = *call;
+    SLOTS(slots, MAX_ARGUMENTS + 1);
+    vb_ptr top = (vb_ptr)slots;
+    vb_i4 n = call->count, i, e;
+    for (i = 0; i < n; i++) {
+        MOVE(top + i * VB_SLOT, b + i * VB_SLOT)
+        I4(b + i * VB_SLOT) = 0;
+    }
+    part.kind = M_METHOD | M_GET;
+    part.count = n - 1;
+    e = own_late(0, &part, top);
+    if (e != 0) {
+        for (i = 0; i < n; i++) own_release_var(top + i * VB_SLOT);
+        vb_err.raised = vb_err.number == e;
+        return e;
+    }
+    MOVE(b, top)
+    MOVE(b + VB_SLOT, b + n * VB_SLOT)
+    I4(b + n * VB_SLOT) = 0;
+    part = *call;
+    part.name = 0;
+    part.interface_name = 0;
+    part.count = 1;
+    return own_late(2, &part, b);
 }
 
 /* a member of an object of the program. op is 2 when the last argument is a value to store */
@@ -1486,6 +1587,18 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
         vb_ptr a = FIELD(o, c, f);
         if (own_slot(t) == T_REC) return VB_ERR_ARGUMENTS;
         if (n != (op == 2)) return own_use_result(op, call, o, b);
+        if (op == 2 && call->kind == M_LET && own_slot(t) == T_OBJ && P(a) != 0) {
+            /* a control without the name of its default member */
+            vb_call_name part = *call;
+            own_add_reference(P(a));
+            own_release_var(b);
+            I4(b) = 9;
+            I4(b + 4) = 0;
+            P(b + 8) = P(a);
+            part.name = 0;
+            part.interface_name = 0;
+            return own_late(2, &part, b);
+        }
         if (op == 2) {
             if (call->kind == M_LET && t == T_VAR && (VT(vb_target(last)) == 9 || VT(vb_target(last)) == 13) && P(vb_target(last) + 8) != 0) {
                 /* without Set it is the value of the object */
@@ -1522,6 +1635,11 @@ static vb_i4 own_call_member(vb_i4 op, const vb_call_name *call, vb_ptr o, vb_pt
         own_release_var(b);
         MOVE(b, (vb_ptr)r)
         return 0;
+    }
+    if (i == 0 && op == 2 && n > 1 && call->named_count == 0) {
+        i = own_find_method(c, call->name, length, M_GET);
+        if (i != 0 && c->methods[i - 1].procedure->count == n) return own_store_in_result(call, b);
+        i = 0;
     }
     if (i == 0) return op == 2 && n > 1 ? own_use_result(op, call, o, b) : VB_ERR_MEMBER;
     if (c->methods[i - 1].procedure->count == 1 + (op == 2) && n >= c->methods[i - 1].procedure->count) return own_use_result(op, call, o, b);
@@ -2277,7 +2395,7 @@ static vb_i4 x_callbyname(vb_ptr a)
     if (o == 0) return VB_ERR_NOTHING;
     if (n > MAX_ARGUMENTS) return VB_ERR_ARGUMENTS;
     o = own_find_owner(o, name, VB_SIZE(name) >> 1, M_METHOD | M_GET | M_LET | M_SET);
-    if ((d = own_query(o, id_dispatch)) == 0) return VB_ERR_INTERFACE;
+    if ((d = own_query_members(o)) == 0) return VB_ERR_INTERFACE;
     names[0] = name;
     e = own_automation_error(own_find_names(d, names, 1, &id));
     if (e == 0) {

@@ -1,0 +1,10 @@
+args: run control-site-format.veb
+--- output
+80004002 0
+0 True
+0 14 [1234.50]
+0 6 [007]
+0 20 [2026-12-31]
+0 8 [TEXT]
+0 8 [a lo]
+done

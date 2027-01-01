@@ -3010,6 +3010,12 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
             If Not uBuiltin.Params(lIdx).IsOptional Then
                 Exit For
             End If
+        ElseIf pvTakesValue(eBuiltin) And eParam = ucsTypVar Then
+            If Not BindValue(lArg) Then
+                pvBindBuiltin = False
+            ElseIf Not CheckConversion(lArg, eParam) Then
+                pvBindBuiltin = False
+            End If
         ElseIf Not pvBindBuiltinArgument(lArg, eParam) Then
             pvBindBuiltin = False
         End If
@@ -3044,6 +3050,11 @@ Private Function pvBindBuiltin(ByVal lNode As Long, ByVal lCallee As Long, ByVal
             g_uTree.Nodes(lNode).Value = lSize
         Else
             pvBindBuiltin = CheckConversion(lArg, ucsTypStr)
+        End If
+    Case ucsBltIsMissing
+        If g_uTree.Nodes(lArg).DataType = ucsTypVar Then
+            '--- an argument that is an array without elements is there, a ParamArray without them is not
+            g_uTree.Nodes(lNode).Index = ucsBltIsMissingVar
         End If
     Case ucsBltLBound, ucsBltUBound
         If g_uTree.Nodes(lArg).DataType = ucsTypVar Then
@@ -3184,6 +3195,14 @@ Private Function pvBindCondition(ByVal lArg As Long) As Boolean
             pvBindCondition = CheckConversion(lArg, ucsTypBool)
         End If
     End If
+End Function
+
+'--- the default member of an object, such as Abs(txtPrice), and not the object
+Private Function pvTakesValue(ByVal eBuiltin As UcsBuiltinEnum) As Boolean
+    Select Case eBuiltin
+    Case ucsBltAbs, ucsBltFix, ucsBltInt, ucsBltSgn, ucsBltHex, ucsBltOct, ucsBltRound, ucsBltIsNumeric, ucsBltIsDate, ucsBltFormat
+        pvTakesValue = True
+    End Select
 End Function
 
 Private Function pvBindBuiltinArgument(ByVal lArg As Long, ByVal eParam As UcsDataTypeEnum) As Boolean

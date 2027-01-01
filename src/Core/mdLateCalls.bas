@@ -87,7 +87,6 @@ Private Const STG_E_ACCESSDENIED            As Long = &H80030005
 Private Const STG_E_SHAREVIOLATION          As Long = &H80030020
 Private Const STG_E_FILEALREADYEXISTS       As Long = &H80030050
 Private Const STG_E_MEDIUMFULL              As Long = &H80030070
-Private Const REGDB_E_CLASSNOTREG           As Long = &H80040154
 Private Const CO_E_CLASSSTRING              As Long = &H800401F3
 Private Const E_ACCESSDENIED                As Long = &H80070005
 Private Const E_OUTOFMEMORY                 As Long = &H8007000E
@@ -330,7 +329,7 @@ Private Function pvGetDispatch(ByVal lTop As LongPtr) As Object
     Dim lpFound         As LongPtr
 
     If IsVariantUnknown(lTop) Then
-        lpFound = QueryDispatch(GetVariantObject(lTop))
+        lpFound = QueryMembers(GetVariantObject(lTop))
         Set pvGetDispatch = GetObjectAt(lpFound)
         ReleaseReference lpFound
     Else
@@ -424,7 +423,7 @@ Public Function HasExternalMember(ByVal lpObject As LongPtr, sName As String) As
 
     HasExternalMember = (LenB(sName) = 0 Or sName = STR_NEWENUM)
     If Not HasExternalMember Then
-        lpDispatch = QueryDispatch(lpObject)
+        lpDispatch = QueryMembers(lpObject)
         If lpDispatch <> 0 Then
             aNames(0) = StrPtr(sName)
             HasExternalMember = (pvGetMemberIds(GetObjectAt(lpDispatch), aNames, 1, aIds) = 0)
@@ -577,7 +576,7 @@ Public Function GetAutomationError(ByVal hResult As Long) As Long
         GetAutomationError = ucsErrFileExists
     Case STG_E_MEDIUMFULL
         GetAutomationError = ucsErrDiskFull
-    Case REGDB_E_CLASSNOTREG, CO_E_CLASSSTRING, CO_E_SERVER_EXEC_FAILURE
+    Case CO_E_CLASSSTRING, CO_E_SERVER_EXEC_FAILURE
         GetAutomationError = ucsErrCannotCreate
     Case E_OUTOFMEMORY
         GetAutomationError = ucsErrOutOfMemory
@@ -668,6 +667,7 @@ Private Function pvGetEnumerator(ByVal lTop As LongPtr, ByVal lSlot As LongPtr) 
     Dim aArgs()         As Variant
     Dim aIds(0 To 0)    As Long
     Dim vResult         As Variant
+    Dim lpBase          As LongPtr
 
     aIid(0) = &H20404
     aIid(2) = &HC0&
@@ -682,6 +682,15 @@ Private Function pvGetEnumerator(ByVal lTop As LongPtr, ByVal lSlot As LongPtr) 
         ReDim aArgs(0 To 0) As Variant
         aIds(0) = DISPID_NEWENUM
         pvGetEnumerator = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
+        lpBase = GetBaseObject(GetVariantObject(lTop))
+        Do While pvGetEnumerator = ucsErrNoMember And lpBase <> 0
+            '--- the controls of a form
+            AddReference lpBase
+            Set oObject = Nothing
+            g_uMem.Pointers(VarPtr(oObject) \ 4) = lpBase
+            pvGetEnumerator = pvInvoke(oObject, ucsMbrMethod, aArgs, 0, aIds, 0, vResult)
+            lpBase = GetBaseObject(lpBase)
+        Loop
         If pvGetEnumerator <> ucsErrNone Then
             Exit Function
         End If

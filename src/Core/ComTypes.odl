@@ -312,6 +312,16 @@ library ComTypes
         long EnumControls([in] long dwOleContF, [in] long dwWhich, [in] LONG_PTR ppenumUnk);
     }
 
+    [odl, uuid(91733A60-3F4C-101B-A3F6-00AA0034E4E9)]
+    interface IGetVBAObject : IUnknown {
+        long GetObject([in] UUID *riid, [in] LONG_PTR ppvObj, [in] long dwReserved);
+    }
+
+    [odl, uuid(9849FD60-3768-101B-8D72-AE6164FFE3CF)]
+    interface IVBFormat : IUnknown {
+        long Format([in] LONG_PTR vData, [in] LONG_PTR bstrFormat, [in] LONG_PTR lpBuffer, [in] short cb, [in] long lcid, [in] short sFirstDayOfWeek, [in] short sFirstWeekOfYear, [in] LONG_PTR rcb);
+    }
+
     [odl, uuid(742B0E01-14E6-101B-914E-00AA00300CAB)]
     interface ISimpleFrameSite : IUnknown {
         long PreMessageFilter([in] LONG_PTR hWnd, [in] long msg, [in] LONG_PTR wp, [in] LONG_PTR lp, [in] LONG_PTR plResult, [in] LONG_PTR pdwCookie);

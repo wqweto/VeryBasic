@@ -1,0 +1,9 @@
+args: run late-controls.veb
+--- output
+0
+False
+abc abc 1
+xy xy
+0
+5
+340 Control array element '7' doesn't exist

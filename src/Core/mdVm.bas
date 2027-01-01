@@ -3862,6 +3862,15 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
             Exit Function
         ElseIf GetSlotType(g_aTypes, eType) = ucsTypRec Then
             eError = ucsErrWrongArguments
+        ElseIf eOpcode = ucsOpcLateStore And g_aLateCalls(lCall).Kind = ucsMbrLet And pvHasObject(eType, lpField) Then
+            '--- a control without the name of its default member
+            AddReference g_uMem.Pointers(lpField \ 4)
+            ReleaseVariant lFirst
+            g_uMem.Longs(lFirst) = 0
+            g_uMem.Pointers(lFirst) = g_uMem.Pointers(lpField \ 4)
+            ConvertToVariant ucsTypObj, lFirst
+            pvCallMember = pvStoreInDefault(lCall, lPos, lBase, lTop)
+            Exit Function
         ElseIf eOpcode = ucsOpcLateStore Then
             If g_aLateCalls(lCall).Kind = ucsMbrLet And eType = ucsTypVar And IsVariantObject(lTop) Then
                 '--- without Set it is the value of the object
@@ -3930,6 +3939,12 @@ Private Function pvCallMember(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Lon
     pvCallMember = eError
 End Function
 
+Private Function pvHasObject(ByVal eType As UcsDataTypeEnum, ByVal lpField As LongPtr) As Boolean
+    If GetSlotType(g_aTypes, eType) = ucsTypObj Then
+        pvHasObject = (g_uMem.Pointers(lpField \ 4) <> 0)
+    End If
+End Function
+
 '--- the parameters of the procedure can have other names than those of the interface. The new call has the number 0
 Private Sub pvRenameArguments(ByVal lCall As Long, ByVal eView As UcsDataTypeEnum, ByVal lKinds As Long, ByVal lProcedure As Long)
     Dim uCall           As UcsLateCallType
@@ -3965,7 +3980,8 @@ Private Sub pvFindMember(ByVal lCall As Long, ByVal eType As UcsDataTypeEnum, By
     End With
 End Sub
 
-'--- the member has no parameters, so the arguments are for the default member of the object that it gives
+'--- the member has no parameters, so the arguments are for the default member of the object that it gives. This is done only once
+'--- for a default member, whose call has the number 0 after that
 Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As LongPtr, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
     Dim uCall           As UcsLateCallType
     Dim lKinds          As Long
@@ -3973,6 +3989,7 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
     Dim lMember         As Long
     Dim aParams(0 To 3) As LongPtr
     Dim vResult         As Variant
+    Dim lpVariable      As LongPtr
     Dim eError          As UcsErrorEnum
 
     uCall = g_aLateCalls(lCall)
@@ -3999,7 +4016,10 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
         If lMember = 0 Then
             pvUseResult = ucsErrNoMember
             Exit Function
-        ElseIf LenB(uCall.Name) = 0 Or uCall.NamedCount > 0 Or m_aLoaded(g_aTypes(eType).Methods(lMember).Procedure).ResultType = ucsTypNone Then
+        ElseIf eOpcode = ucsOpcLateStore And uCall.NamedCount = 0 And m_aLoaded(g_aTypes(eType).Methods(lMember).Procedure).ParamCount = uCall.ArgCount Then
+            pvUseResult = pvStoreInResult(lCall, lpObject, lMember, lFirst, lPos, lBase, lTop)
+            Exit Function
+        ElseIf (LenB(uCall.Name) = 0 And lCall = 0) Or uCall.NamedCount > 0 Or m_aLoaded(g_aTypes(eType).Methods(lMember).Procedure).ResultType = ucsTypNone Then
             pvUseResult = ucsErrWrongArguments
             Exit Function
         End If
@@ -4009,6 +4029,9 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
     m_lReserved = 0
     If eError <> ucsErrNone Then
         g_uErr.IsRaised = True
+    ElseIf VarType(vResult) = vbArray + vbObject Or VarType(vResult) = vbArray + vbDataObject Then
+        GetVariantArray VarPtr(vResult) \ 4, lpVariable
+        eError = pvUseControlArray(eOpcode, lCall, lpVariable, lFirst, lPos, lBase, lTop)
     ElseIf Not IsVariantObject(VarPtr(vResult) \ 4) Then
         eError = ucsErrNoObjectResult
     ElseIf GetVariantObject(VarPtr(vResult) \ 4) = 0 Then
@@ -4023,6 +4046,100 @@ Private Function pvUseResult(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long
         eError = pvCallLate(eOpcode, 0, lPos, lBase, lTop)
     End If
     pvUseResult = eError
+End Function
+
+'--- oForm.Controls("txtName") = "text" when there is no Property Let: the value is for the default member of the object that the
+'--- property gives
+Private Function pvStoreInResult(ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lMember As Long, ByVal lFirst As LongPtr, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
+    Dim aArgs()         As Variant
+    Dim aParams(0 To 3) As LongPtr
+    Dim vValue          As Variant
+    Dim vResult         As Variant
+    Dim lIdx            As Long
+    Dim lCount          As Long
+    Dim eError          As UcsErrorEnum
+
+    lCount = g_aLateCalls(lCall).ArgCount - 1
+    MoveVariant VarPtr(vValue) \ 4, lTop
+    g_uMem.Longs(lTop) = 0
+    ReDim aArgs(0 To lCount - 1) As Variant
+    For lIdx = 0 To lCount - 1
+        lTop = lTop - LNG_SLOT
+        MoveVariant VarPtr(aArgs(lIdx)) \ 4, lTop
+        g_uMem.Longs(lTop) = 0
+    Next
+    aParams(0) = VarPtr(aArgs(0))
+    aParams(2) = lCount
+    m_lReserved = lTop
+    eError = InvokeMember(lpObject, lMember, ucsMbrMethod Or ucsMbrGet, VarPtr(aParams(0)), VarPtr(vResult), 0)
+    m_lReserved = 0
+    MoveVariant lTop, VarPtr(vValue) \ 4
+    g_uMem.Longs(VarPtr(vValue) \ 4) = 0
+    If eError <> ucsErrNone Then
+        g_uErr.IsRaised = True
+    ElseIf GetVariantObject(VarPtr(vResult) \ 4) = 0 Then
+        eError = ucsErrNoObjectResult
+    Else
+        ReleaseVariant lFirst
+        MoveVariant lFirst, VarPtr(vResult) \ 4
+        g_uMem.Longs(VarPtr(vResult) \ 4) = 0
+        eError = pvStoreInDefault(lCall, lPos, lBase, lTop)
+    End If
+    pvStoreInResult = eError
+End Function
+
+'--- the object and the value are on the stack
+Private Function pvStoreInDefault(ByVal lCall As Long, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
+    Dim uCall           As UcsLateCallType
+
+    uCall = g_aLateCalls(lCall)
+    uCall.Name = vbNullString
+    uCall.Interface = vbNullString
+    uCall.ArgCount = 1
+    g_aLateCalls(0) = uCall
+    pvStoreInDefault = pvCallLate(ucsOpcLateStore, 0, lPos, lBase, lTop)
+End Function
+
+'--- a control of a control array, such as oForm.cmdItem(1) with an oForm As Object. A value to store is for its default member
+Private Function pvUseControlArray(ByVal eOpcode As UcsOpcodeEnum, ByVal lCall As Long, ByVal lpArray As LongPtr, ByVal lFirst As LongPtr, lPos As Long, lBase As LongPtr, lTop As LongPtr) As UcsErrorEnum
+    Dim vValue          As Variant
+    Dim lIndex          As Long
+    Dim eError          As UcsErrorEnum
+
+    If lTop <> lFirst + IIf(eOpcode = ucsOpcLateStore, 2, 1) * LNG_SLOT Then
+        pvUseControlArray = ucsErrWrongArguments
+        Exit Function
+    End If
+    If eOpcode = ucsOpcLateStore Then
+        MoveVariant VarPtr(vValue) \ 4, lTop
+        g_uMem.Longs(lTop) = 0
+        lTop = lTop - LNG_SLOT
+    End If
+    eError = ConvertFromVariant(ucsTypLong, lTop)
+    If eError = ucsErrNone Then
+        lIndex = g_uMem.Longs(lTop)
+        ConvertToVariant ucsTypLong, lTop
+        eError = pvUseElement(ucsOpcLateIndex, lpArray, lFirst, lTop)
+        If eError = ucsErrSubscript Or (eError = ucsErrNone And GetVariantObject(lFirst) = 0) Then
+            eError = ucsErrNoElement
+            SetError eError, g_uErr.Line
+            g_uErr.Description = Replace(g_uErr.Description, "element", "element '" & lIndex & "'")
+            g_uErr.IsRaised = True
+        End If
+    End If
+    If eOpcode = ucsOpcLateStore Then
+        ReleaseVariant lTop
+        MoveVariant lTop, VarPtr(vValue) \ 4
+        g_uMem.Longs(VarPtr(vValue) \ 4) = 0
+        If eError = ucsErrNone Then
+            eError = pvStoreInDefault(lCall, lPos, lBase, lTop)
+        End If
+    ElseIf eError = ucsErrNone Then
+        ReleaseVariant lTop
+        lTop = lTop - LNG_SLOT
+        lPos = lPos + 2
+    End If
+    pvUseControlArray = eError
 End Function
 
 Private Function pvPushArguments(ByVal lProcedure As Long, ByVal lCall As Long, ByVal lpObject As LongPtr, ByVal lFirst As LongPtr, lTop As LongPtr) As UcsErrorEnum

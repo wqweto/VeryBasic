@@ -23,6 +23,7 @@ Private Const S_OK                          As Long = 0
 Private Const S_FALSE                       As Long = 1
 Private Const E_NOTIMPL                     As Long = &H80004001
 Private Const E_NOINTERFACE                 As Long = &H80004002
+Private Const E_FAIL                        As Long = &H80004005
 Private Const INPLACE_E_NOTOOLSPACE         As Long = &H800401A1
 Private Const E_INVALIDARG                  As Long = &H80070057
 '--- for DispCallFunc
@@ -139,6 +140,7 @@ End Type
 Private Const STR_IID_IDISPATCH         As String = "{00020400-0000-0000-C000-000000000046}"
 Private Const STR_IID_IUNKNOWN          As String = "{00000000-0000-0000-C000-000000000046}"
 Private Const STR_IID_ICLASSFACTORY2    As String = "{B196B28F-BAB4-101A-B69C-00AA00341D07}"
+Private Const STR_IID_IVBFORMAT         As String = "{9849FD60-3768-101B-8D72-AE6164FFE3CF}"
 Private Const STR_CLSID_ARRAY           As String = "{B1E87400-01F9-11D0-B3DE-00A0C90F2731}"
 Private Const LNG_RECORD_HEADER         As Long = 20
 #If Win64 Then
@@ -729,6 +731,8 @@ Public Class ActiveXHost
     Private m_oSite                     As cControlSite
     Private m_oBag                      As cControlBag
     Private m_lpDesigner                As LongPtr
+    Private m_lpOwner                   As LongPtr
+    Private m_lReferences               As Long
     '--- state
     Private m_bHidden                   As Boolean
     Private m_bLoaded                   As Boolean
@@ -932,6 +936,19 @@ Public Class ActiveXHost
         Base.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True
     End Sub
 
+    '--- the object has its window from the start, as in VB6, because the program can use it before the form is loaded. The
+    '--- references that it takes until then do not keep the object of the program
+    Friend Sub frStartDesigner(ByVal lpOwner As LongPtr)
+        Dim hWnd            As LongPtr
+
+        Base.frIsHost = True
+        m_lpOwner = lpOwner
+        m_lReferences = pvCountReferences(lpOwner)
+        hWnd = Base.hWnd
+        m_lReferences = pvCountReferences(lpOwner) - m_lReferences
+        pvChangeReferences lpOwner, -m_lReferences
+    End Sub
+
     Private Sub pvTakeDesigner()
         Dim oObject         As IUnknown
         Dim lpNull          As LongPtr
@@ -1055,8 +1072,17 @@ Public Class ActiveXHost
 
     '--- the control asks for another size
     Friend Sub frResize(uRect As RECT)
-        Base.frSetSize uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
+        If uRect.Right - uRect.Left <> Base.frWidth Or uRect.Bottom - uRect.Top <> Base.frHeight Then
+            '--- the same size in pixels does not change the one in twips
+            Base.frSetSize uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
+        End If
         pvPlaceControl
+    End Sub
+
+    Friend Sub frLoad()
+        If Not m_bLoaded And Not m_bHidden And m_lpDesigner = 0 Then
+            pvLoad
+        End If
     End Sub
 
     Private Sub pvLoad()
@@ -1114,9 +1140,7 @@ Public Class ActiveXHost
 
     '--- a control without a window can need the one of the form as soon as it has its properties
     Private Sub Base_BaseStart()
-        If Not m_bLoaded And Not m_bHidden And m_lpDesigner = 0 Then
-            pvLoad
-        End If
+        frLoad
     End Sub
 
     '--- the window is there, the control makes its own inside
@@ -1181,9 +1205,17 @@ Public Class ActiveXHost
     End Sub
 
     Private Sub Base_BaseRelease()
+        pvCloseControl
+    End Sub
+
+    Private Sub pvCloseControl()
         Dim pInPlace        As OleTypes.IOleInPlaceObject
         Dim pObject         As OleTypes.IOleObject
 
+        If m_lReferences > 0 Then
+            pvChangeReferences m_lpOwner, m_lReferences
+            m_lReferences = 0
+        End If
         Set pInPlace = m_pInPlace
         Set pObject = m_pObject
         Set m_pInPlace = Nothing
@@ -1311,6 +1343,7 @@ Public Class ActiveXDesignerForm
     Private Inner                       As IUnknown
     Attribute VB_Base = "Inner"
     Private m_oControl                  As cDesignerControl
+    Private m_bHasStarted               As Boolean
     Private m_lpOwner                   As LongPtr
     Private m_lReferences               As Long
 
@@ -1362,6 +1395,10 @@ Public Class ActiveXDesignerForm
         Set m_oControl = New cDesignerControl
         m_oControl.frSetDesigner ObjPtr(Inner)
         Form.AddControl m_oControl, "Designer"
+        If Not m_bHasStarted Then
+            m_bHasStarted = True
+            m_oControl.frStartDesigner m_lpOwner
+        End If
     End Sub
 
     Private Sub Form_Resize()
@@ -1396,6 +1433,10 @@ Private Class cDesignerControl
         Set Host = New ActiveXHost
         Host.frSetDesigner lpDesigner
     End Sub
+
+    Friend Sub frStartDesigner(ByVal lpOwner As LongPtr)
+        Host.frStartDesigner lpOwner
+    End Sub
 End Class
 
 '--- what a control sees of the form. The numbers in the attributes are those of the ambient properties of COM
@@ -1405,6 +1446,8 @@ Private Class cControlSite
     Implements OleTypes.IOleControlSite
     Implements OleTypes.ISimpleFrameSite
     Implements OleTypes.IVBGetControl
+    Implements OleTypes.IGetVBAObject
+    Implements OleTypes.IVBFormat
 
     '=========================================================================
     ' Constants and member variables
@@ -1727,6 +1770,45 @@ Private Class cControlSite
     End Function
 
     '=========================================================================
+    ' Interface IGetVBAObject
+    '=========================================================================
+
+    '--- what controls take from Visual Basic, only its Format function
+    Private Function IGetVBAObject_GetObject(riid As OleTypes.UUID, ByVal ppvObj As LongPtr, ByVal dwReserved As Long) As Long
+        Dim pFormat         As OleTypes.IVBFormat
+
+        IGetVBAObject_GetObject = E_NOINTERFACE
+        If pvIsSameId(riid, STR_IID_IVBFORMAT) Then
+            Set pFormat = Me
+            IGetVBAObject_GetObject = S_OK
+        End If
+        pvPutObject ppvObj, ObjPtr(pFormat)
+    End Function
+
+    '=========================================================================
+    ' Interface IVBFormat
+    '=========================================================================
+
+    '--- the size of the buffer is in bytes, as the one that is given back
+    Private Function IVBFormat_Format(ByVal vData As LongPtr, ByVal bstrFormat As LongPtr, ByVal lpBuffer As LongPtr, ByVal cb As Integer, ByVal lcid As Long, ByVal sFirstDayOfWeek As Integer, ByVal sFirstWeekOfYear As Integer, ByVal rcb As LongPtr) As Long
+        Dim vValue          As Variant
+        Dim sText           As String
+        Dim nSize           As Integer
+
+        On Error GoTo EH
+        Call VariantCopyInd(vValue, vData)
+        sText = Left$(Format$(vValue, pvGetTextAt(bstrFormat), sFirstDayOfWeek, sFirstWeekOfYear), (cb And &HFFFF&) \ 2 - 1)
+        nSize = LenB(sText)
+        Call CopyMemory(ByVal lpBuffer, ByVal StrPtr(sText), nSize + 2)
+        If rcb <> 0 Then
+            Call CopyMemory(ByVal rcb, nSize, LenB(nSize))
+        End If
+        Exit Function
+EH:
+        IVBFormat_Format = E_FAIL
+    End Function
+
+    '=========================================================================
     ' Interface ISimpleFrameSite
     '=========================================================================
 
@@ -1801,7 +1883,14 @@ Private Class cControlList
     ' Methods
     '=========================================================================
 
+    '--- the one that asks can look for the site of a control, which has none before it is loaded
     Friend Sub frAdd(oControl As Object)
+        Dim oHost           As ActiveXHost
+
+        If TypeOf oControl Is ActiveXHost Then
+            Set oHost = oControl
+            oHost.frLoad
+        End If
         m_cItems.Add oControl
     End Sub
 

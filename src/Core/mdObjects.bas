@@ -767,6 +767,19 @@ Public Function QueryDispatch(ByVal lpObject As LongPtr) As LongPtr
     QueryDispatch = QueryObject(lpObject, STR_IID_IDISPATCH)
 End Function
 
+'--- IDispatch with the members of the object. One that is a part of an object of the program gives that of the whole object,
+'--- which asks the part again
+Public Function QueryMembers(ByVal lpObject As LongPtr) As LongPtr
+    QueryMembers = QueryDispatch(lpObject)
+    If QueryMembers <> lpObject Then
+        If GetLibraryObject(GetViewObject(QueryMembers)) = lpObject Then
+            ReleaseReference QueryMembers
+            AddReference lpObject
+            QueryMembers = lpObject
+        End If
+    End If
+End Function
+
 '--- the object on the stack has an interface without IDispatch and becomes an Object
 Public Function CastDispatch(ByVal lTop As LongPtr) As UcsErrorEnum
     Dim lpFound         As LongPtr

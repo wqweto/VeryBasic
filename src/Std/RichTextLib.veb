@@ -656,7 +656,7 @@ Public Class RichTextBox
         If LenB(sValue) = 0 Then
             Text = vbNullString
             m_sFileName = vbNullString
-        Else
+        ElseIf Base.frHasWindow() Or LenB(Dir$(sValue)) <> 0 Then
             LoadFile sValue
         End If
     End Property

@@ -498,6 +498,10 @@ Public Function OwnStrConv(sText As String, ByVal lConversion As Long, ByVal lId
     Dim lLocale         As Long
     Dim lFlags          As Long
 
+    If StrPtr(sText) = 0 Then
+        '--- a text without an address keeps none, for API functions
+        Exit Function
+    End If
     lCodePage = pvGetCodePage(lId)
     lLocale = lId
     If lLocale = 0 Then

@@ -157,7 +157,7 @@ Public Function ImportProject(sProject As String, sFolder As String) As Boolean
         WriteErrorOutput STR_ERR_NO_PROJECT & vbCrLf
         Exit Function
     End If
-    If Not ReadSourceFile(GetFullPath(sProject), sText) Then
+    If Not pvReadSource(GetFullPath(sProject), sText) Then
         WriteErrorOutput Replace(STR_ERR_READ, "%1", sProject) & vbCrLf
         Exit Function
     End If
@@ -294,7 +294,7 @@ Private Function pvReadGroup(uProject As UcsProjectType, sFile As String, sText 
         sName = LCase$(Trim$(Split(vElem & "=", "=")(0)))
         If lPos > 0 And (sName = "project" Or sName = STR_START_PROJECT) Then
             sPath = Trim$(Replace(Mid$(vElem, lPos + 1), """", vbNullString))
-            If Not ReadSourceFile(CombinePath(sFile, sPath), sProject) Then
+            If Not pvReadSource(CombinePath(sFile, sPath), sProject) Then
                 pvAddNote uProject, sPath, STR_REASON_PROJECT
             Else
                 lMember = pvAddMember(GetFullPath(CombinePath(sFile, sPath)), sProject)
@@ -355,7 +355,7 @@ Private Function pvAddProject(uProject As UcsProjectType, sFile As String, ByVal
     Dim sName           As String
 
     If IsProject Then
-        If Not ReadSourceFile(CombinePath(uProject.File, sFile), sText) Then
+        If Not pvReadSource(CombinePath(uProject.File, sFile), sText) Then
             pvAddNote uProject, sFile, STR_REASON_PROJECT
             Exit Function
         End If
@@ -404,7 +404,7 @@ Private Sub pvFindProjects(uProject As UcsProjectType)
         End If
     Next
     For Each vElem In uProject.Sources
-        If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+        If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
             sFound = pvFindQualifiers(sText, sNames)
             For lMember = 1 To m_lMembers
                 If InStr(sFound, "|" & LCase$(m_aMembers(lMember).Name) & "|") <> 0 Then
@@ -473,7 +473,7 @@ Private Function pvCreatesByName(uProject As UcsProjectType) As Boolean
     Dim sText           As String
 
     For Each vElem In uProject.Texts
-        If ReadSourceFile(CStr(vElem), sText) Then
+        If pvReadSource(CStr(vElem), sText) Then
             sText = LCase$(sText)
             For Each vWord In Split(LCase$(STR_CREATE_WORDS), " ")
                 If InStr(sText, vWord) <> 0 Then
@@ -523,14 +523,14 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     uProject.TypeNames = " "
     For Each vElem In uProject.Sources
         If LCase$(Right$(vElem, 4)) = ".bas" Then
-            If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+            If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
                 pvReadTypeNames uProject, sText
                 If Not bUsesLongLong Then
                     bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
                 End If
             End If
         Else
-            If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+            If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
                 If Not bUsesLongLong Then
                     bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
                 End If
@@ -611,7 +611,7 @@ Private Sub pvReadSetting(uProject As UcsProjectType, sName As String, sValue As
         uProject.Sources.Add sText
         uProject.HasForms = True
     Case "designer"
-        If Not ReadSourceFile(CombinePath(uProject.File, sText), sId) Then
+        If Not pvReadSource(CombinePath(uProject.File, sText), sId) Then
             pvAddNote uProject, sText, STR_REASON_READ
         Else
             uProject.Sources.Add sText
@@ -915,7 +915,7 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics
 
-    If Not ReadSourceFile(CombinePath(uProject.File, sSource), sText) Then
+    If Not pvReadSource(CombinePath(uProject.File, sSource), sText) Then
         pvAddNote uProject, sSource, STR_REASON_READ
         pvImportSource = True
         Exit Function
@@ -978,6 +978,14 @@ Private Function pvImportSource(uProject As UcsProjectType, sSource As String) A
     pvImportSource = pvWriteFile(uProject, sName, sText)
 End Function
 
+'--- files from repositories can have the line breaks of other systems
+Private Function pvReadSource(sFile As String, sText As String) As Boolean
+    pvReadSource = ReadSourceFile(sFile, sText)
+    If InStr(sText, vbCr) = 0 Then
+        sText = Replace(sText, vbLf, vbCrLf)
+    End If
+End Function
+
 '--- older subclassing classes call the previous procedure of the window themselves. The A functions return its address only for
 '--- ANSI windows, and all windows here are Unicode
 Private Sub pvFixWindowFunctions(sText As String)
@@ -1002,7 +1010,7 @@ Private Function pvFindMdiForm(uProject As UcsProjectType, sHeader As String) As
     If LenB(uProject.MdiForm) = 0 Then
         For Each vElem In uProject.Sources
             If LCase$(Right$(vElem, 4)) = ".frm" Then
-                If ReadSourceFile(CombinePath(uProject.File, CStr(vElem)), sText) Then
+                If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
                     lPos = InStr(sText, STR_MDI_FORM)
                     If lPos <> 0 Then
                         uProject.MdiForm = Split(Replace(Trim$(Mid$(sText, lPos + Len(STR_MDI_FORM), LNG_MAX_NAME)), vbCr, " "), " ")(0)
@@ -1594,7 +1602,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
             End Select
         Next
         If uFound.Count > 0 Then
-            If ReadSourceFile(sFile, sText) Then
+            If pvReadSource(sFile, sText) Then
                 If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared, HasObjects:=Not bMissing) Then
                     pvDeclareVariables = pvWriteFile(uProject, CStr(vElem), sText)
                 End If
@@ -1736,7 +1744,7 @@ Private Sub pvReadMembers(uProject As UcsProjectType)
 
     Set cMembers = New Collection
     For Each vElem In uProject.Files
-        If ReadSourceFile(GetFullPath(uProject.Folder & "\" & vElem & STR_EXTENSION), sText) Then
+        If pvReadSource(GetFullPath(uProject.Folder & "\" & vElem & STR_EXTENSION), sText) Then
             uTree = uEmpty
             ParseSource sText, uTree, uDiags
             cMembers.Add pvGetMembers(uTree)

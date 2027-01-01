@@ -14,6 +14,8 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+Private Const REGDB_E_CLASSNOTREG           As Long = &H80040154
+
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function SetLocalTime Lib "kernel32" (lpSystemTime As SYSTEMTIME) As Long
 Private Declare Function VariantTimeToSystemTime Lib "oleaut32" (ByVal vTime As Double, lpSystemTime As SYSTEMTIME) As Long
@@ -174,7 +176,9 @@ Private Function pvCallString(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Lo
         Case ucsBltStrComp
             uResult.Whole = StrComp(.Strings(lArg), .Strings(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
         Case ucsBltStrConv
-            If .Longs(lArg + 2 * LNG_SLOT) = 0 Then
+            If .Pointers(lArg) = 0 Then
+                '--- a text without an address keeps none, for API functions
+            ElseIf .Longs(lArg + 2 * LNG_SLOT) = 0 Then
                 uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + LNG_SLOT))
             Else
                 uResult.Text = StrConv(.Strings(lArg), .Longs(lArg + LNG_SLOT), .Longs(lArg + 2 * LNG_SLOT))
@@ -413,6 +417,8 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
                 '--- a ParamArray without arguments
                 uResult.Whole = (pvCountItems(lArg * LNG_SLOT) = 0)
             End If
+        Case ucsBltIsMissingVar
+            uResult.Whole = IsMissingVariant(lArg * LNG_SLOT)
         Case ucsBltIsNull
             uResult.Whole = IsNull(.Variants(lArg))
         Case ucsBltIsNumeric
@@ -516,6 +522,9 @@ Private Function pvRaiseError(ByVal lArg As LongPtr) As UcsErrorEnum
     If lNumber = 0 Or lNumber > LNG_MAX_ERROR Then
         pvRaiseError = ucsErrInvalidCall
         Exit Function
+    ElseIf lNumber = REGDB_E_CLASSNOTREG Then
+        '--- only here, a method that returns it keeps the number
+        lNumber = ucsErrCannotCreate
     ElseIf lNumber < 0 Then
         lNumber = GetAutomationError(lNumber)
     End If

@@ -1,0 +1,59 @@
+' What programs of Visual Basic 6.0 do with forms and controls without saying it
+Option Explicit
+
+Import "std\Forms.veb"
+
+Private Class fMain
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents txtOne As TextBox
+    Public WithEvents cmd() As CommandButton
+    Public WithEvents lst As ListBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set txtOne = Form.AddControl(New TextBox, "txtOne")
+        ReDim cmd(0 To 0) As CommandButton
+        Set cmd(0) = Form.AddControl(New CommandButton, "cmd", Index:=0)
+        Set lst = Form.AddControl(New ListBox, "lst")
+    End Sub
+
+    Public Sub Run()
+        Dim oCtl        As Object
+
+        txtOne = -2.5
+        Console.WriteLine Abs(txtOne) & " " & Int(txtOne) & " " & Sgn(txtOne)
+        VB.Load cmd(1)
+        Console.WriteLine cmd.Count
+        For Each oCtl In Me
+            Console.WriteLine oCtl.Name
+        Next
+    End Sub
+End Class
+
+Private Function pvIsMissing(Optional vArg As Variant) As Boolean
+    pvIsMissing = IsMissing(vArg)
+End Function
+
+Sub Main()
+    Dim oForm           As fMain
+    Dim aEmpty()        As String
+
+    On Error GoTo EH
+    Set oForm = New fMain
+    Load oForm
+    oForm.Run
+    Console.WriteLine pvIsMissing(aEmpty) & " " & pvIsMissing()
+    Unload oForm
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

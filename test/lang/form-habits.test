@@ -1,0 +1,9 @@
+args: run form-habits.veb
+--- output
+2.5 -3 -1
+2
+txtOne
+cmd
+lst
+cmd
+False True

@@ -118,6 +118,7 @@ Public Enum UcsBuiltinEnum
     ucsBltIsEmpty
     ucsBltIsError
     ucsBltIsMissing
+    ucsBltIsMissingVar
     ucsBltIsNull
     ucsBltIsNumeric
     ucsBltIsObject
@@ -333,6 +334,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "IsEmpty", ucsTypBool, "Var"
     AddBuiltin "IsError", ucsTypBool, "Var"
     AddBuiltin "IsMissing", ucsTypBool, "Var"
+    AddBuiltin "IsMissingVar", ucsTypBool, "Var"
     AddBuiltin "IsNull", ucsTypBool, "Var"
     AddBuiltin "IsNumeric", ucsTypBool, "Var"
     AddBuiltin "IsObject", ucsTypBool, "Var"

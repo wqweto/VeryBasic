@@ -1,0 +1,96 @@
+' The Format function of Visual Basic that a control takes from the place where it is, as the fields of report controls do
+Option Explicit
+
+Import "std\Forms.veb"
+Import Library "ComTypes" As OleTypes
+
+Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, pclsid As OleTypes.UUID) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
+
+Public Class Browser
+    Private Host        As ActiveXHost
+    Attribute VB_Base = "Host"
+    Public Object       As Object
+    Attribute VB_Base = "Object"
+
+    Private Sub Class_Initialize()
+        Set Host = New ActiveXHost
+        Set Object = Host.CreateControl("{8856F961-340A-11D0-A96B-00C04FD705A2}")
+    End Sub
+End Class
+
+Private Class fTest
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents web As Browser
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set web = Form.AddControl(New Browser, "web")
+    End Sub
+End Class
+
+Private Function pvQuery(oSite As OleTypes.IGetVBAObject, sId As String) As Variant
+    Dim uId             As OleTypes.UUID
+    Dim lpObject        As LongPtr
+    Dim hResult         As Long
+
+    Call CLSIDFromString(StrPtr(sId), uId)
+    lpObject = 1
+    hResult = oSite.GetObject(uId, VarPtr(lpObject), 0)
+    pvQuery = Array(hResult, lpObject)
+End Function
+
+Private Sub pvShow(oFormat As OleTypes.IVBFormat, vValue As Variant, sFormat As String, Optional ByVal Size As Long = 100)
+    Dim sText           As String
+    Dim nSize           As Integer
+    Dim hResult         As Long
+
+    sText = String$(60, "#")
+    hResult = oFormat.Format(VarPtr(vValue), StrPtr(sFormat), StrPtr(sText), Size, 0, 1, 1, VarPtr(nSize))
+    Console.WriteLine hResult & " " & nSize & " [" & Left$(sText, InStr(sText, vbNullChar) - 1) & "]"
+End Sub
+
+Sub Main()
+    Dim oForm           As fTest
+    Dim pObject         As OleTypes.IOleObject
+    Dim pSite           As OleTypes.IGetVBAObject
+    Dim pFormat         As OleTypes.IVBFormat
+    Dim pCopy           As OleTypes.IVBFormat
+    Dim vResult         As Variant
+    Dim lpNull          As LongPtr
+
+    On Error GoTo EH
+    Set oForm = New fTest
+    Load oForm
+    Set pObject = oForm.web.Object
+    Set pSite = pObject.GetClientSite()
+    vResult = pvQuery(pSite, "{00000109-0000-0000-C000-000000000046}")
+    Console.WriteLine Hex$(vResult(0)) & " " & vResult(1)
+    vResult = pvQuery(pSite, "{9849FD60-3768-101B-8D72-AE6164FFE3CF}")
+    Console.WriteLine Hex$(vResult(0)) & " " & (vResult(1) <> 0)
+    '--- the reference that came with the address is released with pFormat
+    lpNull = vResult(1)
+    Call CopyMemory(pFormat, lpNull, LenB(lpNull))
+    Set pCopy = pFormat
+    pvShow pCopy, 1234.5, "0.00"
+    pvShow pCopy, 7, "000"
+    pvShow pCopy, DateSerial(2026, 12, 31), "yyyy\-mm\-dd"
+    pvShow pCopy, "text", ">"
+    pvShow pCopy, "a long text", "", Size:=10
+    Set pCopy = Nothing
+    Set pFormat = Nothing
+    Unload oForm
+    Console.WriteLine "done"
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub
