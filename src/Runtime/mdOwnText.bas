@@ -776,11 +776,10 @@ Public Function OwnOct(vValue As Variant) As String
     OwnOct = pvFormatBits(vValue, 3)
 End Function
 
-#If Win64 Then
-Private Function pvFormatWideBits(ByVal lValue As LongPtr, ByVal lBits As Long) As String
-    Dim lMask           As LongPtr
-    Dim lFactor         As LongPtr
-    Dim lDigit          As LongPtr
+Private Function pvFormatWideBits(ByVal lValue As LongLong, ByVal lBits As Long) As String
+    Dim lMask           As LongLong
+    Dim lFactor         As LongLong
+    Dim lDigit          As LongLong
 
     lFactor = 2 ^ lBits
     lMask = 2 ^ (64 - lBits)
@@ -791,7 +790,6 @@ Private Function pvFormatWideBits(ByVal lValue As LongPtr, ByVal lBits As Long) 
         lValue = ((lValue - lDigit) \ lFactor) And (lMask - 1)
     Loop While lValue <> 0
 End Function
-#End If
 
 Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
     Dim lValue          As Long
@@ -801,12 +799,10 @@ Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
         On Error GoTo 0
         Err.Raise ucsErrTypeMismatch
     End If
-#If Win64 Then
     If VarType(vValue) = VT_I8 Then
         pvFormatBits = pvFormatWideBits(vValue, lBits)
         Exit Function
     End If
-#End If
     lValue = CLng(vValue)
     If VarType(vValue) = vbInteger Or VarType(vValue) = vbBoolean Then
         lValue = lValue And &HFFFF&

@@ -15,6 +15,8 @@ DefObj A-Z
 '=========================================================================
 
 Private Const REGDB_E_CLASSNOTREG           As Long = &H80040154
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function SetLocalTime Lib "kernel32" (lpSystemTime As SYSTEMTIME) As Long
@@ -398,7 +400,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltFix
             uResult.Mixed = Fix(.Variants(lArg))
         Case ucsBltHex
-            uResult.Text = Hex$(.Variants(lArg))
+            uResult.Text = pvFormatBits(.Variants(lArg), 4)
         Case ucsBltIIf
             LoadVariant VarPtr(uResult.Mixed) \ 4, (lArg + IIf(.Ints(lArg * LNG_SLOT * 2) <> 0, 1, 2)) * LNG_SLOT_SIZE
         Case ucsBltInt
@@ -422,7 +424,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
         Case ucsBltIsNull
             uResult.Whole = IsNull(.Variants(lArg))
         Case ucsBltIsNumeric
-            uResult.Whole = IsNumeric(.Variants(lArg))
+            uResult.Whole = IsNumeric(.Variants(lArg)) Or VarType(.Variants(lArg)) = VT_I8
         Case ucsBltIsObject
             uResult.Whole = IsObject(.Variants(lArg))
         Case ucsBltKeepNullVar
@@ -456,7 +458,7 @@ Private Function pvCallVariant(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As L
                 LoadVariant VarPtr(uResult.Mixed) \ 4, lArg * LNG_SLOT_SIZE
             End If
         Case ucsBltOct
-            uResult.Text = Oct$(.Variants(lArg))
+            uResult.Text = pvFormatBits(.Variants(lArg), 3)
         Case ucsBltRandomize
             If IsMissingVariant(lArg * LNG_SLOT) Then
                 Randomize
@@ -514,6 +516,42 @@ Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
 End Function
 
 '--- as in VB6 what is left out keeps its value from the last error, unless Err was cleared
+'--- Hex and Oct, those of VB6 do not take a LongLong
+Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
+    Dim aParts(0 To 1)  As Long
+    Dim lPlace          As Long
+    Dim lDigit          As Long
+    Dim lIdx            As Long
+
+    If VarType(vValue) <> VT_I8 Then
+        pvFormatBits = IIf(lBits = 4, Hex$(vValue), Oct$(vValue))
+        Exit Function
+    End If
+    GetWideParts vValue, aParts(0), aParts(1)
+    For lPlace = 0 To 63
+        If pvHasBit(aParts(lPlace \ 32), lPlace Mod 32) Then
+            lDigit = lDigit + 2 ^ lIdx
+        End If
+        lIdx = lIdx + 1
+        If lIdx = lBits Or lPlace = 63 Then
+            pvFormatBits = Hex$(lDigit) & pvFormatBits
+            lDigit = 0
+            lIdx = 0
+        End If
+    Next
+    Do While Left$(pvFormatBits, 1) = "0" And Len(pvFormatBits) > 1
+        pvFormatBits = Mid$(pvFormatBits, 2)
+    Loop
+End Function
+
+Private Function pvHasBit(ByVal lValue As Long, ByVal lBit As Long) As Boolean
+    If lBit = 31 Then
+        pvHasBit = (lValue < 0)
+    Else
+        pvHasBit = ((lValue And 2 ^ lBit) <> 0)
+    End If
+End Function
+
 Private Function pvRaiseError(ByVal lArg As LongPtr) As UcsErrorEnum
     Dim lNumber         As Long
     Dim uError          As UcsErrorState

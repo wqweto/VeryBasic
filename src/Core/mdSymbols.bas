@@ -1565,11 +1565,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             Case "collection"
                 ResolveType = GetExternalType("Collection")
             Case "longlong"
-                If g_bX64 Then
-                    ResolveType = ucsTypPtr
-                Else
-                    ReportError ucsErrOnlyX64, lNode, Param:="LongLong"
-                End If
+                ResolveType = ucsTypPtr
             Case Else
                 If InStr(STR_RUNTIME_ENUMS, " " & LCase$(GetNodeName(lNode)) & " ") <> 0 Then
                     ResolveType = ucsTypLong

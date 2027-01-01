@@ -95,7 +95,7 @@ Public Function GetTypeSize(aTypes() As UcsTypeInfo, ByVal eType As UcsDataTypeE
         GetTypeSize = 1
     Case ucsTypBool, ucsTypInt
         GetTypeSize = 2
-    Case ucsTypDbl, ucsTypCur, ucsTypDate
+    Case ucsTypPtr, ucsTypDbl, ucsTypCur, ucsTypDate
         GetTypeSize = 8
     Case ucsTypLong, ucsTypSng
         GetTypeSize = 4

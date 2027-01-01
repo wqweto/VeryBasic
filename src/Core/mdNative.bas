@@ -30,13 +30,18 @@ Private Const VT_DISPATCH                   As Long = 9
 Private Const VT_BOOL                       As Long = 11
 Private Const VT_VARIANT                    As Long = 12
 Private Const VT_UI1                        As Long = 17
+Private Const VT_I8                         As Long = 20
 '--- an argument, which is a number or an address, and one that is a real number
 #If Win64 Then
 Private Const VT_ARGUMENT                   As Long = 20
 Private Const VT_REAL                       As Long = VT_R8
+Private Const VT_WIDE                       As Long = 20
+Private Const STR_SIMPLE_KINDS              As String = "OBILNTU"
 #Else
 Private Const VT_ARGUMENT                   As Long = VT_I4
 Private Const VT_REAL                       As Long = VT_CY
+Private Const VT_WIDE                       As Long = VT_CY
+Private Const STR_SIMPLE_KINDS              As String = "OBILTU"
 #End If
 '--- HRESULT
 Private Const DISP_E_BADCALLEE              As Long = &H80020010
@@ -241,7 +246,7 @@ Public Function AddNativeCall(sText As String) As Long
         .Kinds = aParts(1)
         .Count = Len(.Kinds) - 1
         .ResultKind = pvGetResultKind(Right$(.Kinds, 1))
-        .IsSimple = (.Count <= LNG_SIMPLE_ARGUMENTS And Not .IsAnsi And Not .Kinds Like "*[!OBILNTU-]*" And Not .Kinds Like "*T")
+        .IsSimple = (.Count <= LNG_SIMPLE_ARGUMENTS And Not .IsAnsi And Not .Kinds Like "*[!" & STR_SIMPLE_KINDS & "-]*" And Not .Kinds Like "*T")
         .Name = aParts(2)
         .Library = aParts(3)
         .Address = 0
@@ -258,7 +263,7 @@ Public Function AddNativeCall(sText As String) As Long
             .ResultKind = VT_I4
         End If
         If .HasResult Then
-            .IsSimple = (.HasStatus And .Count < LNG_SIMPLE_ARGUMENTS And Not Left$(.Kinds, .Count) Like "*[!OBILNTU]*")
+            .IsSimple = (.HasStatus And .Count < LNG_SIMPLE_ARGUMENTS And Not Left$(.Kinds, .Count) Like "*[!" & STR_SIMPLE_KINDS & "]*")
             If Not .HasStatus Then
                 .ResultKind = VT_EMPTY
             End If
@@ -328,6 +333,11 @@ Public Function CallNative(ByVal lCall As Long, ByVal lBase As LongPtr, aTypes()
             aValues(lIdx * LNG_VALUE_SIZE + LNG_VALUE_DATA) = g_uMem.Longs(lSlot)
         Case "S"
             aKinds(lIdx) = VT_R4
+#If Win64 = 0 Then
+        Case "N"
+            aKinds(lIdx) = VT_WIDE
+            aValues(lIdx * LNG_VALUE_SIZE + LNG_VALUE_DATA + 1) = g_uMem.Longs(lSlot + 1)
+#End If
         Case "R", "C", "D"
             aKinds(lIdx) = IIf(Mid$(uCall.Kinds, lIdx + 1, 1) = "C", VT_CY, VT_REAL)
             aValues(lIdx * LNG_VALUE_SIZE + LNG_VALUE_DATA + 1) = g_uMem.Longs(lSlot + 1)
@@ -583,7 +593,7 @@ Private Function pvGetResultKind(sKind As String) As Integer
     Case "V"
         pvGetResultKind = VT_VARIANT
     Case "N"
-        pvGetResultKind = VT_ARGUMENT
+        pvGetResultKind = VT_WIDE
     Case Else
         pvGetResultKind = VT_I4
     End Select
@@ -640,9 +650,12 @@ Private Sub pvAddVarArgs(ByVal lpArray As LongPtr, ByVal bAnsi As Boolean, aValu
         Case vbCurrency, vbDate
             aKinds(lCount) = IIf(VarType(aItems(lIdx)) = vbDate, VT_REAL, VT_CY)
             Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + LNG_VARIANT_DATA * 4, 8)
+        Case VT_I8
+            aKinds(lCount) = VT_WIDE
+            Call CopyMemory(VarPtr(aValues(lPlace)), VarPtr(aItems(lIdx)) + LNG_VARIANT_DATA * 4, 8)
         Case vbObject, vbDataObject
             aValues(lPlace) = g_uMem.Pointers(VarPtr(aItems(lIdx)) \ 4 + LNG_VARIANT_DATA)
-        Case vbByte, vbInteger, vbBoolean, vbLong, VT_ARGUMENT
+        Case vbByte, vbInteger, vbBoolean, vbLong
             aValues(lPlace) = aItems(lIdx)
         End Select
         lCount = lCount + 1

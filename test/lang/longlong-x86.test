@@ -1,6 +1,0 @@
-args: check longlong-x86.veb
-x64: no
-exit: 1
---- error
-longlong-x86.veb(1,11): error 1056: LongLong needs a program for 64-bit Windows, use --x64
-longlong-x86.veb(2,10): error 1056: LongLong needs a program for 64-bit Windows, use --x64

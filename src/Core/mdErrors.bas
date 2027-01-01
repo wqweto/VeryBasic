@@ -141,7 +141,6 @@ Public Enum UcsErrorEnum
     ucsErrOnlyResources = 1053
     ucsErrNotCompressed = 1054
     ucsErrOtherProject = 1055
-    ucsErrOnlyX64 = 1056
     ucsWrnFirst = 2000
     ucsWrnAnsiFunction = 2001
     ucsWrnConvention = 2002
@@ -304,8 +303,6 @@ Public Function GetErrorText(ByVal eNumber As UcsErrorEnum) As String
         GetErrorText = "'%1' does not have a picture of this type"
     Case ucsErrOtherProject
         GetErrorText = "'%1' is already a file of a project and cannot start another one"
-    Case ucsErrOnlyX64
-        GetErrorText = "%1 needs a program for 64-bit Windows, use --x64"
     Case ucsErrOnlyResources
         GetErrorText = "Only attributes of Res can be in a file with resources"
     Case ucsErrNotCompressed

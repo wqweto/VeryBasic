@@ -46,7 +46,6 @@ Private Const STR_FORM_MEMBERS          As String = " borderstyle clipcontrols c
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_TYPE_LIBRARY          As String = ".tlb"
-Private Const STR_NO_VBA7               As String = "#If Win64 = 0 Then" & vbCrLf & "#Const VBA7 = 0" & vbCrLf & "#End If" & vbCrLf
 Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
@@ -517,7 +516,6 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     Dim vElem           As Variant
     Dim sText           As String
     Dim lPos            As Long
-    Dim bUsesLongLong   As Boolean
 
     uProject.ClassNames = " "
     uProject.TypeNames = " "
@@ -525,15 +523,9 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
         If LCase$(Right$(vElem, 4)) = ".bas" Then
             If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
                 pvReadTypeNames uProject, sText
-                If Not bUsesLongLong Then
-                    bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
-                End If
             End If
         Else
             If pvReadSource(CombinePath(uProject.File, CStr(vElem)), sText) Then
-                If Not bUsesLongLong Then
-                    bUsesLongLong = pvUsesLongLong(uProject.Conditions & sText)
-                End If
                 lPos = InStr(1, sText, "Attribute VB_Name", vbTextCompare)
                 If lPos <> 0 Then
                     uProject.ClassNames = uProject.ClassNames & LCase$(Split(Mid$(sText, lPos, LNG_MAX_NAME + Len(vElem)) & """""", """")(1)) & " "
@@ -541,9 +533,6 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
             End If
         End If
     Next
-    If bUsesLongLong Then
-        uProject.Conditions = uProject.Conditions & STR_NO_VBA7
-    End If
     If uProject.StartFile = STR_START_FILE And InStr(uProject.ClassNames, " " & STR_START_FILE & " ") <> 0 Then
         uProject.StartFile = STR_OTHER_START
         pvRemoveName uProject.Names, STR_START_FILE
@@ -551,29 +540,6 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
         pvAddName uProject, uProject.StartFile
     End If
 End Sub
-
-'--- what the program compiles for VBA 7 needs LongLong, so for x86 it has to be compiled as VB6 does it
-Private Function pvUsesLongLong(sText As String) As Boolean
-    Dim uTree           As UcsSyntaxTree
-    Dim uDiags          As UcsDiagnostics
-    Dim lIdx            As Long
-
-    If InStr(1, sText, "VBA7", vbTextCompare) = 0 Then
-        Exit Function
-    ElseIf InStr(1, sText, "LongLong", vbTextCompare) = 0 Then
-        Exit Function
-    End If
-    ScanSource sText, uTree, uDiags
-    ApplyConditions uTree, uDiags, 1
-    For lIdx = 1 To uTree.TokenCount
-        If uTree.Tokens(lIdx).Kind = ucsTokName Then
-            If StrComp(GetNameText(uTree.Tokens(lIdx).NameId), "LongLong", vbTextCompare) = 0 Then
-                pvUsesLongLong = True
-                Exit For
-            End If
-        End If
-    Next
-End Function
 
 '--- public UDTs, one of them can have the name of a control
 Private Sub pvReadTypeNames(uProject As UcsProjectType, sText As String)

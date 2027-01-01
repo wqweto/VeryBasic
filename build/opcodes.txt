@@ -74,7 +74,7 @@ group Constants and stack
 010  Push{Small}         value    -      T     Pushes the operand itself
 010  Push{Pooled}        const    -      T     Pushes an entry of the constant table
 24C  PushConstRef        const    -      Ref   Address of an array in the constant table
-254  PushWide            const    -      Ptr   Pushes a LongLong that does not fit in the operand; only for x64
+254  PushWide            const    -      Ptr   Pushes a LongLong that does not fit in the operand
 020  Pop{Value}         -        T      -     Discards the top of the stack
 
 group Variables

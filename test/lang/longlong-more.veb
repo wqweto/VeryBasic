@@ -1,0 +1,126 @@
+' LongLong in functions of Windows, callbacks, classes, files and late calls
+Option Explicit
+
+Private Declare Function StrFormatByteSize Lib "shlwapi" Alias "StrFormatByteSizeW" (ByVal qdw As LongLong, ByVal pszBuf As LongPtr, ByVal cchBuf As Long) As LongPtr
+Private Declare Function ToNumber CDecl Lib "msvcrt" Alias "_wcstoi64" (ByVal lpText As LongPtr, ByVal lpEnd As LongPtr, ByVal nBase As Long) As LongLong
+Private Declare Function QueryPerformanceFrequency Lib "kernel32" (lpFrequency As LongLong) As Long
+Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+
+Public Enum SizeEnum
+    sizSmall = 5
+End Enum
+
+Private Class Account
+    Public Total        As LongLong
+    Private m_aItems(1 To 3) As LongLong
+
+    Public Property Get Item(ByVal lIndex As Long) As LongLong
+        Item = m_aItems(lIndex)
+    End Property
+
+    Public Property Let Item(ByVal lIndex As Long, ByVal lValue As LongLong)
+        m_aItems(lIndex) = lValue
+    End Property
+
+    Public Function Add(ByVal lValue As LongLong, Optional ByVal Times As LongLong = 2) As LongLong
+        Total = Total + lValue * Times
+        Add = Total
+    End Function
+
+    Public Sub Change(lValue As LongLong)
+        lValue = lValue + 1
+    End Sub
+End Class
+
+Private Type UcsEntry
+    Id As Integer
+    Value As LongLong
+    Values(0 To 1) As LongLong
+End Type
+
+Private Function pvCallback(ByVal lFirst As Long, ByVal lWide As LongLong, ByVal nLast As Integer) As LongLong
+    pvCallback = lWide * lFirst + nLast
+End Function
+
+Private Sub pvCall()
+    Dim aTypes(0 To 2) As Integer
+    Dim aPlaces(0 To 2) As LongPtr
+    Dim aValues(0 To 2) As Variant
+    Dim vResult As Variant
+    Dim lIdx As Long
+
+    aValues(0) = 3&
+    aValues(1) = 10000000000^
+    aValues(2) = 7
+    For lIdx = 0 To 2
+        aTypes(lIdx) = VarType(aValues(lIdx))
+        aPlaces(lIdx) = VarPtr(aValues(lIdx))
+    Next
+    Console.WriteLine DispCallFunc(0, AddressOf pvCallback, 4, vbLongLong, 3, aTypes(0), aPlaces(0), vResult) & " " & vResult & " " & VarType(vResult)
+End Sub
+
+Sub Main()
+    Dim sText As String
+    Dim sNumber As String
+    Dim lValue As LongLong
+    Dim oAccount As New Account
+    Dim oAny As Object
+    Dim uEntry As UcsEntry
+    Dim uOther As UcsEntry
+    Dim vItem As Variant
+    Dim cItems As New Collection
+    Dim aParts() As LongLong
+    Dim lFirst As LongLong
+    Dim lCount As Long
+
+    On Error GoTo EH
+    sText = String$(50, 0)
+    StrFormatByteSize 5497558138880^, StrPtr(sText), Len(sText)
+    Console.WriteLine Left$(sText, 4)
+    sNumber = "-9876543210987"
+    Console.WriteLine ToNumber(StrPtr(sNumber), 0, 10)
+    Console.WriteLine QueryPerformanceFrequency(lValue) & " " & (lValue > 0)
+    pvCall
+    oAccount.Item(2) = 99999999999^
+    oAccount.Item(2) = oAccount.Item(2) + 1
+    Console.WriteLine oAccount.Item(2) & " " & oAccount.Add(5000000000^) & " " & oAccount.Add(1, 3)
+    Set oAny = oAccount
+    oAny.Item(1) = 12345678901^
+    oAny.Total = 7
+    Console.WriteLine oAny.Item(1) & " " & oAny.Add(10000000000^, Times:=2) & " " & TypeName(oAny.Total) & " " & CallByName(oAny, "Item", VbGet, 1)
+    lValue = 41
+    oAny.Change lValue
+    oAccount.Change lValue
+    Console.WriteLine lValue
+    uEntry.Id = 1: uEntry.Value = -2^: uEntry.Values(1) = 77777777777^
+    Open App.Path & "\longlong-more.tmp" For Binary As #1
+    Put #1, , uEntry
+    Put #1, , lValue
+    Get #1, 1, uOther
+    Get #1, , lValue
+    Close #1
+    Kill App.Path & "\longlong-more.tmp"
+    Console.WriteLine uOther.Id & " " & uOther.Value & " " & uOther.Values(1) & " " & lValue
+    cItems.Add 30000000000^, "a"
+    cItems.Add uOther.Value
+    For Each vItem In cItems
+        Console.WriteLine vItem & " " & VarType(vItem)
+    Next
+    ReDim aParts(0 To 2) As LongLong
+    aParts(1) = 4000000000^
+    vItem = aParts
+    Console.WriteLine VarType(vItem) & " " & TypeName(vItem) & " " & vItem(1) & " " & UBound(vItem)
+    vItem(2) = 6
+    aParts = vItem
+    Console.WriteLine aParts(2) & " " & aParts(1)
+    lFirst = 3
+    Do While lFirst > -3
+        lFirst = lFirst - sizSmall
+        lCount = lCount + 1
+    Loop
+    Console.WriteLine lFirst & " " & lCount & " " & (lFirst Mod 5) & " " & IIf(lFirst < 0, 1^, 2^) & " " & CBool(lFirst) & " " & CCur(lFirst) & " " & CSng(lFirst) & " " & Format$(CDate(36525^), "yyyy\-mm\-dd")
+    Console.WriteLine Str$(-lFirst) & " " & Val("12345678901") & " " & Round(55^) & " " & Int(-7^) & " " & Fix(7^) & " " & IsNumeric(vItem(1)) & " " & Oct$(8^) & " " & Oct$(-1^)
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

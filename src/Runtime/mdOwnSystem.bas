@@ -1237,10 +1237,8 @@ Private Function pvGetKindName(ByVal lKind As Long) As String
         pvGetKindName = "Byte"
     ElseIf lKind <= vbDecimal Then
         pvGetKindName = Split(STR_NAMES)(lKind)
-#If Win64 Then
     ElseIf lKind = VT_I8 Then
         pvGetKindName = "LongLong"
-#End If
     Else
         pvRaise ucsErrInvalidVariable
     End If

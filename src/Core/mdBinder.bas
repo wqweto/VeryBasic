@@ -389,10 +389,6 @@ Public Function BindExpression(ByVal lNode As Long, Optional ByVal Mode As UcsBi
     Case ucsNodLiteral
         g_uTree.Nodes(lNode).Flags = ucsFlgConstant
         BindExpression = CheckDigits(lNode)
-        If g_uTree.Nodes(lNode).DataType = ucsTypPtr And Not g_bX64 Then
-            ReportError ucsErrOnlyX64, lNode, Param:="LongLong"
-            BindExpression = False
-        End If
     Case ucsNodParen
         BindExpression = BindValue(lChild)
         If BindExpression Then

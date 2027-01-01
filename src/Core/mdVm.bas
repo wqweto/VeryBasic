@@ -360,6 +360,8 @@ Public Function EvaluateProcedure(uProcedure As UcsProcedure, vResult As Variant
             vResult = g_uMem.Doubles(m_lTop \ 2)
         Case ucsTypCur
             vResult = g_uMem.Currencies(m_lTop \ 2)
+        Case ucsTypPtr
+            vResult = CreateWide(g_uMem.Longs(m_lTop), g_uMem.Longs(m_lTop + 1))
         Case ucsTypDate
             vResult = g_uMem.Dates(m_lTop \ 2)
         Case ucsTypStr
@@ -2661,12 +2663,11 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
         eError = pvExecuteMemory(eOpcode, CLng(lOperand), lBase, lTop, lPos)
     Case ucsOpcPushSpecial And LNG_OPCODE_FAMILY, ucsOpcConcatVar And LNG_OPCODE_FAMILY, ucsOpcCompareTyped And LNG_OPCODE_FAMILY
         eError = pvExecuteSpecial(eOpcode, CLng(lOperand), lBase, lTop, lPos)
-#If Win64 Then
     Case ucsOpcPushLong And LNG_OPCODE_FAMILY
         lTop = lTop + LNG_SLOT
-        g_uMem.Pointers(lTop) = lOperand
+        g_uMem.Longs(lTop) = CLng(lOperand)
+        g_uMem.Longs(lTop + 1) = lOperand < 0
         lPos = lPos + 2
-#End If
     Case ucsOpcPopLong And LNG_OPCODE_FAMILY
         ReleaseValue eType, lTop
         lTop = lTop - LNG_SLOT
@@ -2722,27 +2723,33 @@ Private Function pvExecuteOther(ByVal eOpcode As UcsOpcodeEnum, ByVal lOperand A
             lPos = lPos + 1
         End If
     Case ucsOpcNotLong And LNG_OPCODE_FAMILY
-        g_uMem.Pointers(lTop) = Not g_uMem.Pointers(lTop)
+        g_uMem.Longs(lTop) = Not g_uMem.Longs(lTop)
+        g_uMem.Longs(lTop + 1) = Not g_uMem.Longs(lTop + 1)
         lPos = lPos + 1
     Case ucsOpcAndLong And LNG_OPCODE_FAMILY
         lTop = lTop - LNG_SLOT
-        g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop) And g_uMem.Pointers(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop) And g_uMem.Longs(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 1) And g_uMem.Longs(lTop + LNG_SLOT + 1)
         lPos = lPos + 1
     Case ucsOpcOrLong And LNG_OPCODE_FAMILY
         lTop = lTop - LNG_SLOT
-        g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop) Or g_uMem.Pointers(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop) Or g_uMem.Longs(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 1) Or g_uMem.Longs(lTop + LNG_SLOT + 1)
         lPos = lPos + 1
     Case ucsOpcXorLong And LNG_OPCODE_FAMILY
         lTop = lTop - LNG_SLOT
-        g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop) Xor g_uMem.Pointers(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop) Xor g_uMem.Longs(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 1) Xor g_uMem.Longs(lTop + LNG_SLOT + 1)
         lPos = lPos + 1
     Case ucsOpcEqvLong And LNG_OPCODE_FAMILY
         lTop = lTop - LNG_SLOT
-        g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop) Eqv g_uMem.Pointers(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop) Eqv g_uMem.Longs(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 1) Eqv g_uMem.Longs(lTop + LNG_SLOT + 1)
         lPos = lPos + 1
     Case ucsOpcImpLong And LNG_OPCODE_FAMILY
         lTop = lTop - LNG_SLOT
-        g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop) Imp g_uMem.Pointers(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop) = g_uMem.Longs(lTop) Imp g_uMem.Longs(lTop + LNG_SLOT)
+        g_uMem.Longs(lTop + 1) = g_uMem.Longs(lTop + 1) Imp g_uMem.Longs(lTop + LNG_SLOT + 1)
         lPos = lPos + 1
     Case ucsOpcEqLong And LNG_OPCODE_FAMILY, ucsOpcNeLong And LNG_OPCODE_FAMILY, ucsOpcLtLong And LNG_OPCODE_FAMILY, ucsOpcLeLong And LNG_OPCODE_FAMILY, ucsOpcGtLong And LNG_OPCODE_FAMILY, ucsOpcGeLong And LNG_OPCODE_FAMILY
         pvCompare eFamily, eType, lTop
@@ -3246,7 +3253,7 @@ Public Function GetArgumentSize(ByVal eType As UcsDataTypeEnum, ByVal bByRef As 
     GetArgumentSize = 4
     If Not bByRef Then
         Select Case eType
-        Case ucsTypDbl, ucsTypCur, ucsTypDate
+        Case ucsTypPtr, ucsTypDbl, ucsTypCur, ucsTypDate
             GetArgumentSize = 8
         Case ucsTypVar
             GetArgumentSize = 16
@@ -3542,7 +3549,7 @@ Private Sub pvLoadCallbackArgument(ByVal eType As UcsDataTypeEnum, ByVal bByRef 
         g_uMem.Longs(lTop) = g_uMem.Ints(lpArg \ 2)
     Case ucsTypByte
         g_uMem.Longs(lTop) = g_uMem.Bytes(lpArg)
-    Case ucsTypDbl, ucsTypCur, ucsTypDate
+    Case ucsTypPtr, ucsTypDbl, ucsTypCur, ucsTypDate
         g_uMem.Longs(lTop) = g_uMem.Longs(lpArg \ 4)
         g_uMem.Longs(lTop + 1) = g_uMem.Longs(lpArg \ 4 + 1)
     Case ucsTypStr, ucsTypObj, ucsTypVar

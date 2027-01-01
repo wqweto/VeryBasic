@@ -259,10 +259,8 @@ Public Function GetVariantType(ByVal lKind As Long) As UcsDataTypeEnum
         GetVariantType = ucsTypInt
     Case VT_I4
         GetVariantType = ucsTypLong
-#If Win64 Then
     Case VT_I8
         GetVariantType = ucsTypPtr
-#End If
     Case VT_R4
         GetVariantType = ucsTypSng
     Case VT_R8
@@ -416,10 +414,6 @@ Private Function pvIsWholeKind(ByVal lKind As Long) As Boolean
     Select Case lKind
     Case VT_I1, VT_UI2, VT_UI4, VT_UI8, VT_INT, VT_UINT
         pvIsWholeKind = True
-#If Win64 = 0 Then
-    Case VT_I8
-        pvIsWholeKind = True
-#End If
     End Select
 End Function
 
@@ -567,7 +561,10 @@ Public Function GetVariantTypeName(ByVal lTop As LongPtr) As String
         GetVariantTypeName = g_aTypes(GetObjectType(lpObject)).Name
     Else
         GetVariantTypeName = GetRecordTypeName(GetVariantTarget(lTop * 4) \ 4)
-        If LenB(GetVariantTypeName) = 0 Then
+        If (g_uMem.Ints(GetVariantTarget(lTop * 4) \ 2) And Not (VT_BYREF Or VT_ARRAY)) = VT_I8 Then
+            '--- VB6 does not know it
+            GetVariantTypeName = IIf((g_uMem.Ints(GetVariantTarget(lTop * 4) \ 2) And VT_ARRAY) <> 0, "LongLong()", "LongLong")
+        ElseIf LenB(GetVariantTypeName) = 0 Then
             GetVariantTypeName = TypeName(g_uMem.Variants(lTop \ LNG_SLOT))
         End If
     End If

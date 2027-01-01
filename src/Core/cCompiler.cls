@@ -1684,9 +1684,7 @@ Private Sub pvAddBuiltins()
     pvAddConversion "CInt", ucsTypInt
     pvAddConversion "CLng", ucsTypLong
     pvAddConversion "CLngPtr", GetPointerType()
-    If g_bX64 Then
-        pvAddConversion "CLngLng", ucsTypPtr
-    End If
+    pvAddConversion "CLngLng", ucsTypPtr
     pvAddConversion "CSng", ucsTypSng
     pvAddConversion "CDbl", ucsTypDbl
     pvAddConversion "CCur", ucsTypCur

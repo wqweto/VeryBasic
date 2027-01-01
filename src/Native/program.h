@@ -2735,7 +2735,7 @@ static vb_i4 own_call_first(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4
     vb_i4 i, h;
     for (i = 0; i < n; i++) {
         char k = kinds[i];
-        types[i] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : 3;
+        types[i] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : k == 78 ? 20 : 3;
         x[i][0] = types[i];
         *(vb_i8 *)&x[i][2] = w[i];
         pointers[i] = (vb_ptr)x[i];
@@ -2760,7 +2760,7 @@ static vb_i4 own_call_rest(vb_ptr f, vb_i4 cdecl_call, const char *kinds, vb_i4 
     for (; kinds[n] != 80; n++) {
         vb_ptr a = top + n * VB_VARIANT;
         char k = kinds[n];
-        types[n] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : VB_WORD == 8 && k != 76 && k != 79 && k != 73 && k != 66 ? 20 : 3;
+        types[n] = k == 82 || k == 68 ? 5 : k == 67 ? 6 : k == 83 ? 4 : k == 78 ? 20 : VB_WORD == 8 && k != 76 && k != 79 && k != 73 && k != 66 ? 20 : 3;
         I4(a) = types[n];
         I8(a + 8) = I8(b + n * VB_SLOT);
         texts[n] = 0;

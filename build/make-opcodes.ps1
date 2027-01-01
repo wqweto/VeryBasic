@@ -81,7 +81,7 @@ foreach ($sText in [IO.File]::ReadAllLines($Table)) {
                 $lPops = 0
                 if ($aParts[3] -eq "*") { $lPops = -1 } elseif ($aParts[3] -ne "-") { $lPops = $aParts[3].Split(",").Count }
                 $sPush = $aParts[4]
-                if ($sPush -ceq "T") { $sPush = $sMember } elseif ($sPush -ceq "Ref") { $sPush = "Ptr" } elseif ($sPush -ceq "*") { $sPush = "" }
+                if ($sPush -ceq "T") { $sPush = $sMember }  elseif ($sPush -ceq "*") { $sPush = "" }
                 $oByCode[$lCode] = [pscustomobject]@{ Code = $lCode; Name = $sFull; Operand = $aParts[2]; Group = $sGroup; Pops = $lPops; Push = $sPush }
                 $oByName[$sFull] = $lCode
             }
@@ -115,6 +115,7 @@ $aOut = @(
     '    ucsTypNone = -1'
 )
 for ($lIdx = 0; $lIdx -lt $aTypes.Count; $lIdx++) { $aOut += "    ucsTyp$($aTypes[$lIdx]) = $lIdx" }
+$aOut += '    ucsTypRef = 15'
 $aOut += 'End Enum', '', 'Public Enum UcsOperandEnum', '    ucsOpdNone = 0'
 for ($lIdx = 0; $lIdx -lt $aOperands.Count; $lIdx++) { $aOut += "    ucsOpd$(Get-Proper $aOperands[$lIdx]) = $($lIdx + 1)" }
 $aOut += 'End Enum', '', 'Public Enum UcsOpcodeEnum'
@@ -157,9 +158,9 @@ $aOut += "'--- number of values taken from the stack, -1 if it depends on the op
 $aOut += 'Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long', '    Select Case eOpcode'
 foreach ($lPops in $aOpcodes.Pops | Where-Object { $_ -ne 0 } | Sort-Object -Unique) { $aOut += Add-Cases ($aOpcodes | Where-Object { $_.Pops -eq $lPops }) "GetOpcodePops = $lPops" }
 $aOut += '    End Select', 'End Function', ''
-$aOut += "'--- type of the value put on the stack, ucsTypPtr for the address of a variable"
+$aOut += "'--- type of the value put on the stack, ucsTypRef for the address of a variable"
 $aOut += 'Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum', '    Select Case eOpcode'
-foreach ($sType in $aTypes) {
+foreach ($sType in $aTypes + 'Ref') {
     $aItems = @($aOpcodes | Where-Object { $_.Push -ceq $sType })
     if ($aItems.Count -gt 0) { $aOut += Add-Cases $aItems "GetOpcodePush = ucsTyp$sType" }
 }

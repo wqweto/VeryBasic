@@ -502,10 +502,10 @@ __int64 __emul(int, int);
 #define NARROW_I4(r, x, n) r = (vb_i4)(x);
 #define NARROW_I2(r, x, n) r = (vb_i2)(x);
 #define NARROW_U1(r, x, n) r = (vb_u1)(x);
-#define ADD_PTR(r, x, y, n) r = (vb_ptr)((vb_uptr)(x) + (vb_uptr)(y));
-#define SUB_PTR(r, x, y, n) r = (vb_ptr)((vb_uptr)(x) - (vb_uptr)(y));
-#define MUL_PTR(r, x, y, n) r = (vb_ptr)((vb_uptr)(x) * (vb_uptr)(y));
-#define IDIV_PTR(r, x, y, n) { vb_ptr v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? (vb_ptr)(0 - (vb_uptr)v) : v / w; }
+#define ADD_PTR(r, x, y, n) r = (vb_i8)((vb_u8)(x) + (vb_u8)(y));
+#define SUB_PTR(r, x, y, n) r = (vb_i8)((vb_u8)(x) - (vb_u8)(y));
+#define MUL_PTR(r, x, y, n) r = (vb_i8)((vb_u8)(x) * (vb_u8)(y));
+#define IDIV_PTR(r, x, y, n) { vb_i8 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? (vb_i8)(0 - (vb_u8)v) : v / w; }
 #else
 #define VB_OUTSIDE(x) (x)
 #define IDIV_I4(r, x, y, n) { vb_i4 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) if (w == -1 && v == (-2147483647 - 1)) FAIL(n, VB_ERR_OVERFLOW) r = v / w; }
@@ -515,8 +515,8 @@ __int64 __emul(int, int);
 #define NARROW_U1(r, x, n) { vb_i4 z = x; if (z != (vb_u1)z) FAIL(n, VB_ERR_OVERFLOW) r = z; }
 #define ADD_PTR(r, x, y, n) ADD_I8(r, x, y, n)
 #define SUB_PTR(r, x, y, n) SUB_I8(r, x, y, n)
-#define MUL_PTR(r, x, y, n) { vb_i8 z; if (vb_multiply(x, y, &z)) FAIL(n, VB_ERR_OVERFLOW) r = (vb_ptr)z; }
-#define IDIV_PTR(r, x, y, n) { vb_ptr v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) if (w == -1) SUB_I8(r, 0, v, n) else r = v / w; }
+#define MUL_PTR(r, x, y, n) { vb_i8 z; if (vb_multiply(x, y, &z)) FAIL(n, VB_ERR_OVERFLOW) r = z; }
+#define IDIV_PTR(r, x, y, n) { vb_i8 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) if (w == -1) SUB_I8(r, 0, v, n) else r = v / w; }
 #if defined(__GNUC__) && __GNUC__ >= 5 || defined(__clang__)
 #define ADD_I4(r, x, y, n) { vb_i4 z; if (__builtin_sadd_overflow(x, y, &z)) FAIL(n, VB_ERR_OVERFLOW) r = z; }
 #define SUB_I4(r, x, y, n) { vb_i4 z; if (__builtin_ssub_overflow(x, y, &z)) FAIL(n, VB_ERR_OVERFLOW) r = z; }
@@ -529,8 +529,8 @@ __int64 __emul(int, int);
 #endif
 #define MOD_I4(r, x, y, n) { vb_i4 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? 0 : v % w; }
 
-/* a LongPtr of x64. A product of two numbers with 32 bits always fits */
-#define MOD_PTR(r, x, y, n) { vb_ptr v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? 0 : v % w; }
+/* a LongLong, or a LongPtr of x64. A product of two numbers with 32 bits always fits */
+#define MOD_PTR(r, x, y, n) { vb_i8 v = x, w = y; if (w == 0) FAIL(n, VB_ERR_ZERO) r = w == -1 ? 0 : v % w; }
 VB_INLINE vb_i4 vb_multiply(vb_i8 x, vb_i8 y, vb_i8 *z)
 {
     *z = (vb_i8)((vb_u8)x * (vb_u8)y);
@@ -553,7 +553,7 @@ VB_INLINE vb_i4 vb_multiply(vb_i8 x, vb_i8 y, vb_i8 *z)
 
 /* from Single and Double, halves go to the even number */
 #define ROUND_I4(r, x, from, to, n) { vb_r8 v = x; if (!(v >= from && v < to)) FAIL(n, VB_ERR_OVERFLOW) r = vb_round(v); }
-#define ROUND_I8(r, x, n) { vb_r8 v = x; if (!(v >= -9223372036854775808.0 && v < 9223372036854775808.0)) FAIL(n, VB_ERR_OVERFLOW) r = (vb_ptr)vb_round_wide(v); }
+#define ROUND_I8(r, x, n) { vb_r8 v = x; if (!(v >= -9223372036854775808.0 && v < 9223372036854775808.0)) FAIL(n, VB_ERR_OVERFLOW) r = vb_round_wide(v); }
 #define NARROW_R4(r, x, n) { vb_r8 v = x; if (!(v < 3.4028235677973299E+38 && v > -3.4028235677973299E+38)) FAIL(n, VB_ERR_OVERFLOW) r = (vb_r4)v; }
 /* other conversions between numbers */
 #define CONVERT(r, x, from, to, n, put, get) { vb_ptr z[4]; put(z) = x; CHECK(n, x_conv((vb_ptr)z, from, to)) r = get(z); }
@@ -577,6 +577,8 @@ VB_INLINE vb_i4 vb_round(vb_r8 x)
     return *(vb_i4 *)&z;
 }
 
+/* between numbers of 64 bits and a Double, halves go to the even number. For x86 the compilers would need their libraries */
+#ifdef _WIN64
 VB_INLINE vb_i8 vb_round_wide(vb_r8 x)
 {
     vb_i8 z = (vb_i8)x;
@@ -585,6 +587,51 @@ VB_INLINE vb_i8 vb_round_wide(vb_r8 x)
     if (rest < -0.5 || (rest == -0.5 && (z & 1))) return z - 1;
     return z;
 }
+VB_INLINE vb_r8 vb_wide_r8(vb_i8 x) { return (vb_r8)x; }
+#elif defined(_MSC_VER) && !defined(__clang__) || defined(__POCC__)
+VB_INLINE vb_i8 vb_round_wide(vb_r8 x) { vb_i8 z; __asm { fld qword ptr x } __asm { fistp qword ptr z } return z; }
+VB_INLINE vb_r8 vb_wide_r8(vb_i8 x) { vb_r8 z; __asm { fild qword ptr x } __asm { fstp qword ptr z } return z; }
+#else
+VB_INLINE vb_i8 vb_round_wide(vb_r8 x) { vb_i8 z; __asm__ __volatile__("fldl %1\n\tfistpll %0" : "=m"(z) : "m"(x)); return z; }
+VB_INLINE vb_r8 vb_wide_r8(vb_i8 x) { vb_r8 z; __asm__ __volatile__("fildll %1\n\tfstpl %0" : "=m"(z) : "m"(x)); return z; }
+#endif
+#if defined(__TINYC__) && !defined(_WIN64) && !defined(VB_PART)
+/* TCC calls these for numbers of 64 bits */
+static vb_u8 own_divide_wide(vb_u8 x, vb_u8 y, vb_u8 *rest)
+{
+    union { vb_u8 w; vb_u4 h[2]; } n, d, q, r, t;
+    n.w = x;
+    d.w = y;
+    q.w = 0;
+    r.w = 0;
+    if (d.h[1] == 0) {
+        q.h[1] = n.h[1] / d.h[0];
+        r.h[0] = n.h[1] % d.h[0];
+        __asm__("divl %4" : "=a"(q.h[0]), "=d"(r.h[0]) : "0"(n.h[0]), "1"(r.h[0]), "r"(d.h[0]));
+    } else {
+        vb_i4 i;
+        /* the quotient has at most 32 bits */
+        r.h[0] = n.h[1];
+        for (i = 31; i >= 0; i--) {
+            vb_u4 over = r.h[1] >> 31;
+            r.h[1] = r.h[1] << 1 | r.h[0] >> 31;
+            r.h[0] = r.h[0] << 1 | (n.h[0] >> i & 1);
+            if (over || r.h[1] > d.h[1] || (r.h[1] == d.h[1] && r.h[0] >= d.h[0])) {
+                t.h[0] = r.h[0] - d.h[0];
+                t.h[1] = r.h[1] - d.h[1] - (r.h[0] < d.h[0]);
+                r.w = t.w;
+                q.h[0] |= 1u << i;
+            }
+        }
+    }
+    *rest = r.w;
+    return q.w;
+}
+vb_u8 __udivdi3(vb_u8 x, vb_u8 y) { vb_u8 r; return own_divide_wide(x, y, &r); }
+vb_u8 __umoddi3(vb_u8 x, vb_u8 y) { vb_u8 r; own_divide_wide(x, y, &r); return r; }
+vb_i8 __divdi3(vb_i8 x, vb_i8 y) { vb_u8 r, q = own_divide_wide(x < 0 ? 0 - (vb_u8)x : x, y < 0 ? 0 - (vb_u8)y : y, &r); return (x < 0) != (y < 0) ? 0 - q : q; }
+vb_i8 __moddi3(vb_i8 x, vb_i8 y) { vb_u8 r; own_divide_wide(x < 0 ? 0 - (vb_u8)x : x, y < 0 ? 0 - (vb_u8)y : y, &r); return x < 0 ? 0 - r : r; }
+#endif
 
 /* values in slots. A number in a Variant has nothing to release */
 #define VT(a) (*(vb_u2 *)(a))
@@ -968,7 +1015,7 @@ static vb_i4 own_error(vb_i4 h)
 /* types */
 static vb_i4 own_size(vb_i4 t)
 {
-    static const vb_u1 sizes[14] = {2, 1, 2, 4, VB_WORD, 4, 8, 8, 8, VB_WORD, VB_WORD, VB_VARIANT, VB_WORD, VB_WORD};
+    static const vb_u1 sizes[14] = {2, 1, 2, 4, 8, 4, 8, 8, 8, VB_WORD, VB_WORD, VB_VARIANT, VB_WORD, VB_WORD};
     return t < VB_FIRST_TYPE ? sizes[t] : TYPE(t).size;
 }
 
@@ -990,7 +1037,7 @@ static vb_i4 own_is_owned(vb_i4 t)
 
 static vb_i4 own_kind(vb_i4 t)
 {
-    static const vb_u1 kinds[14] = {11, 17, 2, 3, VB_WORD == 8 ? 20 : 3, 4, 5, 6, 7, 8, 9, 12, 12, 12};
+    static const vb_u1 kinds[14] = {11, 17, 2, 3, 20, 4, 5, 6, 7, 8, 9, 12, 12, 12};
     return kinds[own_slot(t)];
 }
 
@@ -1007,9 +1054,7 @@ static vb_i4 own_type(vb_i4 vt)
     case 9: case 13: return T_OBJ;
     case 11: return T_BOOL;
     case 17: return T_BYTE;
-#ifdef _WIN64
     case 20: return T_PTR;
-#endif
     }
     return T_VAR;
 }
@@ -1536,7 +1581,7 @@ static vb_i4 own_change(vb_ptr v, vb_i4 to, vb_ptr a)
 {
     VB_ALIGN vb_i4 r[VB_VARIANT / 4];
     vb_i4 h;
-    if (to == T_PTR && VB_WORD == 8 && VT(v) == 5) {
+    if (to == T_PTR && VT(v) == 5) {
         /* Windows refuses the largest ones */
         if (!(R8(v + 8) >= -9223372036854775808.0 && R8(v + 8) < 9223372036854775808.0)) return VB_ERR_OVERFLOW;
         I8(a) = vb_round_wide(R8(v + 8));

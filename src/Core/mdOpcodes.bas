@@ -29,6 +29,7 @@ Public Enum UcsDataTypeEnum
     ucsTypVar = 11
     ucsTypRec = 12
     ucsTypArr = 13
+    ucsTypRef = 15
 End Enum
 
 Public Enum UcsOperandEnum
@@ -1462,7 +1463,7 @@ Public Function GetOpcodePops(ByVal eOpcode As UcsOpcodeEnum) As Long
     End Select
 End Function
 
-'--- type of the value put on the stack, ucsTypPtr for the address of a variable
+'--- type of the value put on the stack, ucsTypRef for the address of a variable
 Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
     Select Case eOpcode
     Case ucsOpcPushBool, ucsOpcLoadLocalBool, ucsOpcLoadGlobalBool, ucsOpcLoadRefBool
@@ -1535,23 +1536,15 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypLong
     Case ucsOpcConvLong, ucsOpcLoadIndLong, ucsOpcCompareText
         GetOpcodePush = ucsTypLong
-    Case ucsOpcPushLocalRef, ucsOpcPushGlobalRef, ucsOpcPushParamRef, ucsOpcPushPtr
+    Case ucsOpcPushPtr, ucsOpcLoadLocalPtr, ucsOpcLoadGlobalPtr, ucsOpcLoadRefPtr
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcLoadLocalPtr, ucsOpcLoadGlobalPtr, ucsOpcLoadRefPtr, ucsOpcAddPtr
+    Case ucsOpcAddPtr, ucsOpcSubPtr, ucsOpcMulPtr, ucsOpcIDivPtr
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcSubPtr, ucsOpcMulPtr, ucsOpcIDivPtr, ucsOpcModPtr
+    Case ucsOpcModPtr, ucsOpcNegPtr, ucsOpcNotPtr, ucsOpcAndPtr
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcNegPtr, ucsOpcNotPtr, ucsOpcAndPtr, ucsOpcOrPtr
+    Case ucsOpcOrPtr, ucsOpcXorPtr, ucsOpcEqvPtr, ucsOpcImpPtr
         GetOpcodePush = ucsTypPtr
-    Case ucsOpcXorPtr, ucsOpcEqvPtr, ucsOpcImpPtr, ucsOpcConvPtr
-        GetOpcodePush = ucsTypPtr
-    Case ucsOpcLoadIndPtr, ucsOpcFieldRef, ucsOpcMeFieldRef, ucsOpcObjectFieldRef
-        GetOpcodePush = ucsTypPtr
-    Case ucsOpcElementRef, ucsOpcFixedRef, ucsOpcCheckRef, ucsOpcMeNewFieldRef
-        GetOpcodePush = ucsTypPtr
-    Case ucsOpcObjectNewFieldRef, ucsOpcEnsureObject, ucsOpcProcAddress, ucsOpcMethodAddress
-        GetOpcodePush = ucsTypPtr
-    Case ucsOpcVarAddress, ucsOpcPushConstRef, ucsOpcVarRecord, ucsOpcPushWide
+    Case ucsOpcConvPtr, ucsOpcLoadIndPtr, ucsOpcPushWide
         GetOpcodePush = ucsTypPtr
     Case ucsOpcPushSng, ucsOpcLoadLocalSng, ucsOpcLoadGlobalSng, ucsOpcLoadRefSng
         GetOpcodePush = ucsTypSng
@@ -1609,6 +1602,16 @@ Public Function GetOpcodePush(ByVal eOpcode As UcsOpcodeEnum) As UcsDataTypeEnum
         GetOpcodePush = ucsTypArr
     Case ucsOpcCastArray
         GetOpcodePush = ucsTypArr
+    Case ucsOpcPushLocalRef, ucsOpcPushGlobalRef, ucsOpcPushParamRef, ucsOpcFieldRef
+        GetOpcodePush = ucsTypRef
+    Case ucsOpcMeFieldRef, ucsOpcObjectFieldRef, ucsOpcElementRef, ucsOpcFixedRef
+        GetOpcodePush = ucsTypRef
+    Case ucsOpcCheckRef, ucsOpcMeNewFieldRef, ucsOpcObjectNewFieldRef, ucsOpcEnsureObject
+        GetOpcodePush = ucsTypRef
+    Case ucsOpcProcAddress, ucsOpcMethodAddress, ucsOpcVarAddress, ucsOpcPushConstRef
+        GetOpcodePush = ucsTypRef
+    Case ucsOpcVarRecord
+        GetOpcodePush = ucsTypRef
     Case Else
         GetOpcodePush = ucsTypNone
     End Select
