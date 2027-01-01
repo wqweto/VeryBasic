@@ -1,0 +1,116 @@
+' A program can put a table with its own methods in an interface of an object, or make an object from a table alone
+Option Explicit
+
+Import Library "ComTypes" As OleTypes
+
+Private Const IDX_RELEASE   As Long = 2
+Private Const IDX_TRANSLATE As Long = 5
+Private Const LNG_METHODS   As Long = 10
+
+Private Type UcsPlainObject
+    Item        As IUnknown
+    Table(0 To 2) As LongPtr
+    Header      As LongPtr
+End Type
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal cbLength As LongPtr)
+
+Private m_aTable(0 To LNG_METHODS - 1) As LongPtr
+Private m_lpOldTable        As LongPtr
+Private m_uObject           As UcsPlainObject
+
+Private Class cActive
+    Implements OleTypes.IOleInPlaceActiveObject
+
+    Private Function IOleInPlaceActiveObject_GetWindow() As LongPtr
+        IOleInPlaceActiveObject_GetWindow = 5
+    End Function
+
+    Private Sub IOleInPlaceActiveObject_ContextSensitiveHelp(ByVal fEnterMode As Long)
+    End Sub
+
+    Private Function IOleInPlaceActiveObject_TranslateAccelerator(ByVal lpmsg As LongPtr) As Long
+        Console.WriteLine "class " & lpmsg
+        IOleInPlaceActiveObject_TranslateAccelerator = 1
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnFrameWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_OnDocWindowActivate(ByVal fActivate As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_ResizeBorder(ByVal prcBorder As LongPtr, ByVal pUIWindow As LongPtr, ByVal fFrameWindow As Long) As Long
+    End Function
+
+    Private Function IOleInPlaceActiveObject_EnableModeless(ByVal fEnable As Long) As Long
+    End Function
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "end of the object"
+    End Sub
+End Class
+
+Private Function pvTranslate(This As LongPtr, ByVal lpMessage As LongPtr) As Long
+    Dim pActive         As OleTypes.IOleInPlaceActiveObject
+    Dim lpThis          As LongPtr
+    Dim lpNull          As LongPtr
+    Dim lpTable         As LongPtr
+
+    Console.WriteLine "own " & lpMessage
+    lpTable = This
+    This = m_lpOldTable
+    lpThis = VarPtr(This)
+    Call CopyMemory(pActive, lpThis, LenB(lpThis))
+    pvTranslate = pActive.TranslateAccelerator(lpMessage + 1)
+    Call CopyMemory(pActive, lpNull, LenB(lpNull))
+    This = lpTable
+End Function
+
+'--- without the parameter that COM passes
+Private Function pvReleaseNothing() As Long
+    Console.WriteLine "released"
+End Function
+
+Private Sub ReplaceTable(ByVal pActive As OleTypes.IOleInPlaceActiveObject)
+    Dim lpTable         As LongPtr
+
+    Call CopyMemory(m_lpOldTable, ByVal ObjPtr(pActive), LenB(m_lpOldTable))
+    Call CopyMemory(m_aTable(0), ByVal m_lpOldTable, LNG_METHODS * LenB(m_lpOldTable))
+    m_aTable(IDX_TRANSLATE) = AddressOf pvTranslate
+    lpTable = VarPtr(m_aTable(0))
+    Call CopyMemory(ByVal ObjPtr(pActive), lpTable, LenB(lpTable))
+End Sub
+
+Private Sub UseObject()
+    Dim oActive         As cActive
+    Dim pActive         As OleTypes.IOleInPlaceActiveObject
+    Dim pOther          As OleTypes.IOleInPlaceActiveObject
+
+    Set oActive = New cActive
+    ReplaceTable oActive
+    Set pActive = oActive
+    Console.WriteLine pActive.TranslateAccelerator(10)
+    Console.WriteLine pActive.GetWindow()
+    Set pOther = pActive
+    Set oActive = Nothing
+    Set pActive = Nothing
+    Console.WriteLine pOther.TranslateAccelerator(20)
+    Set pOther = Nothing
+    Console.WriteLine "after"
+End Sub
+
+Sub Main()
+    Dim lpHeader        As LongPtr
+
+    On Error GoTo EH
+    UseObject
+    m_uObject.Table(IDX_RELEASE) = AddressOf pvReleaseNothing
+    m_uObject.Header = VarPtr(m_uObject.Table(0))
+    lpHeader = VarPtr(m_uObject.Header)
+    Call CopyMemory(m_uObject.Item, lpHeader, LenB(lpHeader))
+    Console.WriteLine "main ends"
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+End Sub

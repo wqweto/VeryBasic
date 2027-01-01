@@ -128,6 +128,12 @@ Public Function GetViewType(ByVal lpView As LongPtr) As UcsDataTypeEnum
     End If
 End Function
 
+'--- the object and the interface of a view, for which the program can have put another table
+Public Sub ReadView(lpObject As LongPtr, eType As UcsDataTypeEnum)
+    eType = g_uMem.Longs(lpObject \ 4 + ucsVwpType)
+    lpObject = g_uMem.Pointers(lpObject \ 4 + ucsVwpObject)
+End Sub
+
 '--- the types of a class and of an interface from the same place in a type library have the same id
 Public Function FindClassInterface(ByVal eClass As UcsDataTypeEnum, ByVal eType As UcsDataTypeEnum) As UcsDataTypeEnum
     Dim lIdx            As Long
@@ -161,7 +167,7 @@ Public Function FindView(ByVal lpObject As LongPtr, ByVal eType As UcsDataTypeEn
     lFirst = GetViewsPlace(lpObject)
     FindView = g_uMem.Pointers(lFirst)
     Do While FindView <> 0
-        If GetViewType(FindView) = eType Then
+        If g_uMem.Longs(FindView \ 4 + ucsVwpType) = eType Then
             Exit Function
         End If
         FindView = g_uMem.Pointers(FindView \ 4 + ucsVwpNext)
@@ -349,7 +355,7 @@ Private Function pvGetAddress(ByVal lpFunction As LongPtr) As LongPtr
     pvGetAddress = lpFunction
 End Function
 
-'--- methods for COM
+'--- methods for COM. A program can put another table in a view, so they do not check what lpThis is
 
 '--- the object answers for all interfaces but this one, so that IUnknown is the same for all views
 Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr, lpObject As LongPtr) As Long
@@ -361,27 +367,27 @@ Private Function pvQueryInterface(ByVal lpThis As LongPtr, ByVal lpIid As LongPt
     lpObject = GetErrorSupport(lpIid)
     If lpObject <> 0 Then
         pvQueryInterface = S_OK
-    ElseIf pvIsSameId(g_aTypes(GetViewType(lpThis)).InterfaceId, lpIid) Then
+    ElseIf pvIsSameId(g_aTypes(g_uMem.Longs(lpThis \ 4 + ucsVwpType)).InterfaceId, lpIid) Then
         AddReference lpThis
         lpObject = lpThis
         pvQueryInterface = S_OK
-    ElseIf g_aTypes(GetViewType(lpThis)).InterfaceId = STR_IID_CONTAINER And GetLibraryObject(GetViewObject(lpThis)) <> 0 Then
+    ElseIf g_aTypes(g_uMem.Longs(lpThis \ 4 + ucsVwpType)).InterfaceId = STR_IID_CONTAINER And GetLibraryObject(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject)) <> 0 Then
         '--- the form, which is a class of the program without this interface
-        pvQueryInterface = CallInterface(GetLibraryObject(GetViewObject(lpThis)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
+        pvQueryInterface = CallInterface(GetLibraryObject(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject)), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     Else
-        pvQueryInterface = CallInterface(GetViewObject(lpThis), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
+        pvQueryInterface = CallInterface(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject), IDX_QUERY_INTERFACE, lpIid, VarPtr(lpObject))
     End If
 End Function
 
 Private Function pvAddRef(ByVal lpThis As LongPtr) As Long
     If g_bMapped Then
-        pvAddRef = CallInterface(GetViewObject(lpThis), IDX_ADD_REF)
+        pvAddRef = CallInterface(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject), IDX_ADD_REF)
     End If
 End Function
 
 Private Function pvRelease(ByVal lpThis As LongPtr) As Long
     If g_bMapped Then
-        pvRelease = CallInterface(GetViewObject(lpThis), IDX_RELEASE)
+        pvRelease = CallInterface(g_uMem.Pointers(lpThis \ 4 + ucsVwpObject), IDX_RELEASE)
     End If
 End Function
 
@@ -410,13 +416,13 @@ Private Function pvGetIDsOfNames(ByVal lpThis As LongPtr, ByVal lpIid As LongPtr
     For lIdx = 0 To lCount - 1
         g_uMem.Longs(lpIds \ 4 + lIdx) = -1
     Next
-    lMethod = FindInterfaceMethod(GetViewType(lpThis), GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
+    lMethod = FindInterfaceMethod(g_uMem.Longs(lpThis \ 4 + ucsVwpType), GetTextAt(g_uMem.Pointers(lpNames \ 4)), ucsMbrMethod Or ucsMbrGet Or ucsMbrLet Or ucsMbrSet)
     If lMethod = 0 Then
         Exit Function
     End If
-    g_uMem.Longs(lpIds \ 4) = g_aTypes(GetViewType(lpThis)).Methods(lMethod).Target
+    g_uMem.Longs(lpIds \ 4) = g_aTypes(g_uMem.Longs(lpThis \ 4 + ucsVwpType)).Methods(lMethod).Target
     For lIdx = 1 To lCount - 1
-        lId = FindInterfaceParameter(GetViewType(lpThis), lMethod, GetTextAt(g_uMem.Pointers(lpNames \ 4 + lIdx * (LenB(lpNames) \ 4))))
+        lId = FindInterfaceParameter(g_uMem.Longs(lpThis \ 4 + ucsVwpType), lMethod, GetTextAt(g_uMem.Pointers(lpNames \ 4 + lIdx * (LenB(lpNames) \ 4))))
         If lId < 0 Then
             Exit Function
         End If

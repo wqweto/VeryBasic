@@ -4079,6 +4079,7 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
                 ReportError ucsErrWrongType, lTarget, Param:=GetTypeText(ucsTypObj)
             ElseIf CheckConversion(lExpr, ucsTypObj) Then
                 If CheckConversion(lExpr, eType) Then
+                    pvCheckCopied lExpr, eType
                     If eType = ucsTypVar And HasAddress(lTarget) Then
                         '--- only an object can be stored
                         EmitObjectVariant lExpr
@@ -4103,6 +4104,18 @@ Private Sub pvAssignValue(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eFla
         End If
     End If
     ClearTemps
+End Sub
+
+'--- a program can copy the address of a control into a variable As UserControl, which is the same object in VB6
+Private Sub pvCheckCopied(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum)
+    If g_uTree.Nodes(lExpr).Kind = ucsNodName And g_uTree.Nodes(lExpr).DataType = eType And Not g_aUnits(g_lUnit).IsLibrary Then
+        If IsLibraryClass(eType, "UserControl") Then
+            WrapNode lExpr, ucsNodParen
+            g_uTree.Nodes(lExpr).DataType = eType
+            g_uTree.Nodes(lExpr).Access = ucsAccMember
+            g_uTree.Nodes(lExpr).Flags = ucsFlgCast
+        End If
+    End If
 End Sub
 
 '--- Property Let can have an object as its value too

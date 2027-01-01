@@ -1,0 +1,8 @@
+Type=Exe
+Form=fKeys.frm
+Module=mdKeys; mdKeys.bas
+Module=mdLog; mdLog.bas
+UserControl=ucKeys.ctl
+Startup="Sub Main"
+ExeName32="keys.exe"
+Name="KeysTest"

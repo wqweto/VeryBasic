@@ -1,0 +1,41 @@
+keys\main.veb created, source files: 4
+ucOne ReadProperties: frozen True, default False
+ucTwo ReadProperties: frozen True, default False
+ucOne Load: frozen True, default False
+ParentControls 5 True
+  fKeys False
+  ucOne True
+  ucTwo True
+  txtLast False
+  cmdCancel False
+  one has the focus
+ucOne Show: frozen False, default True
+ucTwo Show: frozen False, default False
+  form down 113 0
+  form up 113 0
+key 113: ucOne
+ucOne pressed 13
+key 13: ucOne
+  cancel
+key 27: ucOne
+  one has lost it
+  two has the focus
+key 39: ucTwo
+  form down 39 1
+  form up 39 1
+key 39: ucTwo
+  two has lost it
+  one has the focus
+key 37: ucOne
+  one has lost it
+  two has the focus
+key 9: ucTwo
+ucTwo Tab: frozen False, default True
+  two has lost it
+  last has the focus
+key 9: txtLast
+ucTwo Tab: frozen False, default False
+  two has the focus
+key 9: ucTwo
+ucOne 5
+exit 0

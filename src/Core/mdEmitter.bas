@@ -17,6 +17,7 @@ DefObj A-Z
 '--- library
 Private Const STR_CHECK_ELEMENT         As String = "CheckElement"
 Private Const STR_FIND_OWNER            As String = "_FindOwner"
+Private Const STR_IS_CONTROL            As String = "_IsControl"
 '--- delayed arguments
 Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
@@ -406,7 +407,10 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Case ucsNodNew
         Emit ucsOpcNewObject, eType, 1
     Case ucsNodTypeOf
-        If GetValueType(lLeft) = ucsTypVar Then
+        If pvIsExtenderCheck(lNode) Then
+            EmitExpression lLeft, ucsTypObj
+            Emit ucsOpcCall, g_aSymbols(pvFindLibraryProcedure(STR_IS_CONTROL)).Index
+        ElseIf GetValueType(lLeft) = ucsTypVar Then
             EmitExpression lLeft, ucsTypVar
             Emit ucsOpcTypeOfVar, g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType
         Else
@@ -922,6 +926,15 @@ Private Function pvEmitCast(ByVal lNode As Long, ByVal lObject As Long) As Boole
             EmitExpression lObject, g_uTree.Nodes(lObject).DataType
             Emit ucsOpcCall, g_aSymbols(lSymbol).Index
             pvEmitCast = True
+        End If
+    End If
+End Function
+
+'--- VBControlExtender of a program is the class that forms have too, but a form is not one
+Private Function pvIsExtenderCheck(ByVal lNode As Long) As Boolean
+    If Not g_aUnits(g_lUnit).IsLibrary Then
+        If IsLibraryClass(g_uTree.Nodes(g_uTree.Nodes(lNode).TypeNode).DataType, "ControlBase") Then
+            pvIsExtenderCheck = (pvFindLibraryProcedure(STR_IS_CONTROL) <> 0)
         End If
     End If
 End Function

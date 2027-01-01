@@ -1,0 +1,13 @@
+args: run replaced-table.veb
+--- output
+own 10
+class 11
+1
+5
+own 20
+class 21
+1
+end of the object
+after
+main ends
+released

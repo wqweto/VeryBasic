@@ -98,6 +98,7 @@ Private m_hHeap                     As LongPtr
 '--- objects to release
 Public g_lPending                   As Long
 Public g_lPendingFloor              As Long
+Public g_bIsEnding                  As Boolean
 Private m_aPending()                As LongPtr
 Private m_lSorted                   As Long
 '--- interfaces
@@ -740,6 +741,7 @@ Public Sub AddReference(ByVal lpObject As LongPtr)
     End If
 End Sub
 
+'--- a module variable can have an object whose Release the program has written without its parameter. DispCallFunc takes that too
 Public Sub ReleaseReference(ByVal lpObject As LongPtr)
     Dim oObject         As Object
 
@@ -752,6 +754,8 @@ Public Sub ReleaseReference(ByVal lpObject As LongPtr)
         End If
     ElseIf IsView(lpObject) Then
         ReleaseReference GetViewObject(lpObject)
+    ElseIf g_bIsEnding Then
+        CallInterface lpObject, IDX_RELEASE
     Else
         Call CopyMemory(VarPtr(oObject), VarPtr(lpObject), LenB(lpObject))
         Set oObject = Nothing

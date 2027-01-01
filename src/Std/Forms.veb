@@ -1450,6 +1450,7 @@ End Type
 
 '--- windows
 Private Const STR_CLASS             As String = "VeryBasicForm"
+Private Const STR_OWN_CONTROLS      As String = " CheckBox ComboBox CommandButton Data DirListBox DriveListBox FileListBox Frame HScrollBar Image Label Line ListBox Menu OptionButton PictureBox Shape TextBox Timer VScrollBar "
 Private Const STR_SLOT              As String = "VeryBasicSlot"
 Private Const LNG_FIRST_SLOT        As Long = 100
 Private Const LNG_NO_INDEX          As Long = -1
@@ -1525,6 +1526,7 @@ Private Const ERR_NO_CONTROL        As Long = 730
 Private m_aSlots()                  As ControlBase
 Private m_lSlots                    As Long
 Private m_cReady                    As Collection
+Private m_bIsRegistered             As Boolean
 Private m_oCreating                 As ControlBase
 Private m_hParking                  As LongPtr
 Private m_oTwips                    As ControlBase
@@ -1559,6 +1561,8 @@ Private m_oDragOver                 As ControlBase
 Private m_uDragPoint                As POINTAPI
 '--- focus
 Private m_oFocusHost                As ControlBase
+Private m_oInside                   As ControlBase
+Private m_hInside                   As LongPtr
 Private m_hHostFocus                As LongPtr
 Private m_oKeeper                   As ControlBase
 Private m_bKeepsFocus               As Boolean
@@ -1662,6 +1666,7 @@ Public Sub LoadElement(ByVal oFirst As Object, ByVal oControl As Object, ByVal l
     If oFrom.frIsReady Then
         oBase.frShowElement
     End If
+    oBase.frIsLive = True
 End Sub
 
 '--- the compiler calls it for each element that is used. One that is not in the array is a new control without a name
@@ -1671,6 +1676,15 @@ Public Sub CheckElement(ByVal oControl As Object, ByVal lIndex As Long)
     Set oBase = oControl
     oBase.frCheckElement lIndex
 End Sub
+
+'--- the compiler calls it for TypeOf with VBControlExtender, which forms and the controls of VB6 itself do not have
+Public Function [_IsControl](ByVal oObject As Object) As Boolean
+    If TypeOf oObject Is UserControl Then
+        [_IsControl] = True
+    ElseIf TypeOf oObject Is ControlBase And Not TypeOf oObject Is Form Then
+        [_IsControl] = (InStr(1, STR_OWN_CONTROLS, " " & TypeName(oObject) & " ", vbTextCompare) = 0)
+    End If
+End Function
 
 '--- the compiler calls it for a variable As Form that goes to one of a class of the program
 Public Function [_FindOwner](ByVal oForm As Form) As Object
@@ -2046,11 +2060,14 @@ Private Function pvTryObject(sClass As String) As Object
 QH:
 End Function
 
-'--- a key for a control of another library. It can use the key itself, the form gets the others as from its own controls
+'--- a key for a control of another library, or for a window that a user control has made. The control can use the key itself,
+'--- the form gets the others as from its own controls
 Private Function pvTranslateHost(uMsg As MSG) As Boolean
     Dim oHost           As ControlBase
     Dim bAsked          As Boolean
     Dim nKey            As Integer
+    Dim nOld            As Integer
+    Dim bForeign        As Boolean
 
     Set oHost = pvFindOuter(uMsg.hWnd)
     If oHost Is Nothing Then
@@ -2058,15 +2075,36 @@ Private Function pvTranslateHost(uMsg As MSG) As Boolean
     End If
     bAsked = oHost.frGetForm().frTranslateActive(uMsg.hWnd, VarPtr(uMsg), pvTranslateHost)
     If Not oHost.frIsHost Then
-        Exit Function
+        bForeign = pvIsForeign(oHost, uMsg.hWnd)
+        If Not bForeign Then
+            Exit Function
+        End If
     ElseIf Not bAsked Then
         pvTranslateHost = oHost.frTranslate(VarPtr(uMsg))
     End If
-    If Not pvTranslateHost And (uMsg.Message = WM_KEYDOWN Or uMsg.Message = WM_SYSKEYDOWN Or uMsg.Message = WM_KEYUP) Then
+    If pvTranslateHost Then
+        Exit Function
+    End If
+    Select Case uMsg.Message
+    Case WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP
         nKey = CInt(uMsg.wParam)
-        pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, vbNullString, nKey, pvGetShift()) Or nKey = 0
-    ElseIf Not pvTranslateHost And uMsg.Message = WM_SYSCHAR Then
+        pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, vbNullString, nKey, pvGetShift(), IsForeign:=bForeign) Or nKey = 0
+    Case WM_SYSCHAR
         pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, UCase$(ChrW$(CLng(uMsg.wParam))), 0, 0)
+    Case WM_CHAR
+        nKey = Asc(ChrW$(CLng(uMsg.wParam)))
+        nOld = nKey
+        pvTranslateHost = oHost.frGetForm().frHandleKey(oHost, uMsg.Message, vbNullString, nKey, 0) Or nKey = 0
+        If nKey <> nOld Then
+            uMsg.wParam = AscW(Chr$(nKey)) And &HFFFF&
+        End If
+    End Select
+End Function
+
+'--- a window from CreateWindowEx inside of a user control, and not one of a control that Windows has
+Private Function pvIsForeign(oOuter As ControlBase, ByVal hWnd As LongPtr) As Boolean
+    If Not oOuter.frIsWindow(hWnd) And oOuter.frKind = ucsCtkWindow Then
+        pvIsForeign = (TypeOf oOuter.frGetOwner() Is UserControl)
     End If
 End Function
 
@@ -2111,11 +2149,18 @@ Private Sub pvTrackHost()
             oOld.frRaiseHostFocus False
         End If
         If Not oHost Is Nothing Then
+            pvLeaveInside oHost
             oHost.frRaiseHostFocus True
         End If
     End If
     If Not oHost Is Nothing Then
         m_hHostFocus = GetFocus()
+    End If
+End Sub
+
+Private Sub pvLeaveInside(oOther As ControlBase)
+    If Not m_oInside Is Nothing Then
+        m_oInside.frLeaveInside oOther
     End If
 End Sub
 
@@ -2348,6 +2393,10 @@ Private Sub pvInitClass()
     Call ReleaseDC(0, hDC)
     ReDim m_aSlots(LNG_FIRST_SLOT To LNG_FIRST_SLOT + 50) As ControlBase
     Set m_cReady = New Collection
+    If m_bIsRegistered Then
+        '--- the variables are released before the last form
+        Exit Sub
+    End If
     sClass = STR_CLASS
     uClass.Style = CS_DBLCLKS Or CS_OWNDC
     uClass.WndProc = AddressOf pvWindowProc
@@ -2360,6 +2409,7 @@ Private Sub pvInitClass()
             Err.Raise vbObjectError, , "Cannot register the window class"
         End If
     End If
+    m_bIsRegistered = True
 End Sub
 
 '--- of this class on the current thread
@@ -2882,6 +2932,7 @@ Public Class ControlBase
     Private m_lpOldProc                 As LongPtr
     Private m_bReady                    As Boolean
     Private m_bStarted                  As Boolean
+    Private m_bIsLive                   As Boolean
     Private m_bNeedsLoad                As Boolean
     Private m_hClient                   As LongPtr
     Private m_bIsMdiChild               As Boolean
@@ -2902,6 +2953,7 @@ Public Class ControlBase
     Private m_bIsHost                   As Boolean
     Private m_oObject                   As Object
     Private m_pSite                     As OleTypes.IOleClientSite
+    Private m_eParentType               As ParentControlsType
     Private m_pKeyObject                As OleTypes.IOleInPlaceActiveObject
     Private m_oKeyControl               As ControlBase
     '--- focus and keys
@@ -2910,6 +2962,7 @@ Public Class ControlBase
     Private m_bCanGetFocus              As Boolean
     Private m_bIsDefault                As Boolean
     Private m_bIsCancel                 As Boolean
+    Private m_bShowsDefault             As Boolean
     Private m_bValidates                As Boolean
     '--- dragging
     Private m_eDropMode                 As OLEDropConstants
@@ -3892,6 +3945,7 @@ Public Class ControlBase
         If m_bReady Then
             oBase.frShowElement
         End If
+        oBase.frIsLive = True
     End Sub
 
     '--- a new element of a control array, next to oFrom and behind the other controls
@@ -4016,6 +4070,9 @@ Public Class ControlBase
         If Not frCanFocus() Then
             On Error GoTo 0
             Err.Raise ERR_INVALID_CALL, , "Invalid procedure call or argument"
+        End If
+        If m_oInside Is Me And pvHasFocus(GetFocus()) Then
+            Exit Sub
         End If
         Call SetFocusTo(m_hWnd)
     End Sub
@@ -4229,6 +4286,34 @@ Public Class ControlBase
         frIsReady = m_bReady
     End Property
 
+    '--- False until the form around the control is loaded, and after it is unloaded
+    Friend Property Get frIsLive() As Boolean
+        frIsLive = m_bIsLive
+        If m_bIsLive And Not m_oTop Is Nothing Then
+            frIsLive = m_oTop.frIsLive
+        End If
+    End Property
+
+    Friend Property Let frIsLive(ByVal bValue As Boolean)
+        m_bIsLive = bValue
+    End Property
+
+    Friend Property Get frShowsDefault() As Boolean
+        frShowsDefault = m_bShowsDefault
+    End Property
+
+    Friend Property Let frShowsDefault(ByVal bValue As Boolean)
+        m_bShowsDefault = bValue
+    End Property
+
+    Friend Property Get frParentType() As ParentControlsType
+        frParentType = m_eParentType
+    End Property
+
+    Friend Property Let frParentType(ByVal eValue As ParentControlsType)
+        m_eParentType = eValue
+    End Property
+
     Friend Property Let frCanGetFocus(ByVal bValue As Boolean)
         m_bCanGetFocus = bValue
     End Property
@@ -4288,10 +4373,14 @@ Public Class ControlBase
         Set m_oKeyControl = Nothing
         Set m_pSite = Nothing
         Set m_oObject = Nothing
+        If m_oInside Is Me Then
+            Set m_oInside = Nothing
+        End If
         pvRemoveLink
         pvCloseLink
         m_bReady = False
         m_bStarted = False
+        m_bIsLive = False
         m_bNeedsLoad = False
     End Sub
 
@@ -5248,13 +5337,13 @@ EH:
     End Sub
 
     '--- for the form, which has the menus and knows the order of its controls
-    Friend Function frHandleKey(oControl As ControlBase, ByVal wMsg As Long, sLetter As String, nKey As Integer, nShift As Integer) As Boolean
+    Friend Function frHandleKey(oControl As ControlBase, ByVal wMsg As Long, sLetter As String, nKey As Integer, nShift As Integer, Optional ByVal IsForeign As Boolean) As Boolean
         Dim oForm           As Form
 
         If m_eKind = ucsCtkForm Then
             Set oForm = frGetOwner()
             If Not oForm Is Nothing Then
-                frHandleKey = oForm.frHandleKey(oControl, wMsg, sLetter, nKey, nShift)
+                frHandleKey = oForm.frHandleKey(oControl, wMsg, sLetter, nKey, nShift, IsForeign:=IsForeign)
             End If
         End If
     End Function
@@ -5319,12 +5408,30 @@ EH:
             Exit Sub
         ElseIf bSet Then
             pvTrackHost
+            If m_oInside Is Me Then
+                If hOther <> m_hInside And pvHasFocus(m_hInside) Then
+                    '--- the program was behind others
+                    Call SetFocusTo(m_hInside)
+                End If
+                Exit Sub
+            End If
+            If m_eKind <> ucsCtkForm Then
+                '--- a form gives the focus back to its control
+                pvLeaveInside Me
+            End If
             If Not m_oKeeper Is Nothing Then
                 pvKeepFocus
                 Exit Sub
             ElseIf GetFocus() <> m_hWnd Then
                 Exit Sub
             End If
+        ElseIf pvIsInside(hOther) Then
+            Set m_oInside = Me
+            m_hInside = hOther
+            Exit Sub
+        ElseIf m_oInside Is Me Then
+            '--- another control tells about it
+            Exit Sub
         ElseIf Not pvValidate(hOther) Then
             Set m_oKeeper = Me
             Exit Sub
@@ -5341,6 +5448,28 @@ EH:
             End If
             RaiseEvent LostFocus
             frRaiseFocus False, hOther
+        End If
+    End Sub
+
+    '--- a window that the user control has made itself
+    Private Function pvIsInside(ByVal hOther As LongPtr) As Boolean
+        If m_eKind = ucsCtkWindow And hOther <> 0 Then
+            If pvHasFocus(hOther) Then
+                If pvFindOuter(hOther) Is Me Then
+                    pvIsInside = pvIsForeign(Me, hOther)
+                End If
+            End If
+        End If
+    End Function
+
+    '--- the focus was in such a window and is on another control now
+    Friend Sub frLeaveInside(oOther As ControlBase)
+        If Not pvValidate(oOther.hWnd) Then
+            Set m_oKeeper = Me
+        Else
+            Set m_oInside = Nothing
+            RaiseEvent LostFocus
+            frRaiseFocus False, oOther.hWnd
         End If
     End Sub
 
@@ -7862,6 +7991,9 @@ Public Class Form
         m_bActivates = False
         m_lLastWidth = -1
         RaiseEvent Load
+        If m_eState = ucsFrsLoaded Then
+            pvBase.frIsLive = True
+        End If
         If m_bMDIChild And m_eState = ucsFrsLoaded Then
             If oFrame.frAutoShow Then
                 Show
@@ -7943,7 +8075,7 @@ Public Class Form
     End Function
 
     '--- before the control gets it. Keys that move the focus or belong to a menu are not for the control
-    Friend Function frHandleKey(oControl As ControlBase, ByVal wMsg As Long, sLetter As String, nKey As Integer, nShift As Integer) As Boolean
+    Friend Function frHandleKey(oControl As ControlBase, ByVal wMsg As Long, sLetter As String, nKey As Integer, nShift As Integer, Optional ByVal IsForeign As Boolean) As Boolean
         Dim oBase           As ControlBase
 
         Set oBase = pvBase
@@ -7958,7 +8090,20 @@ Public Class Form
                 Exit Function
             End If
         End If
-        If nKey = vbKeyTab Or nKey = vbKeyReturn Or nKey = vbKeyEscape Then
+        If IsForeign And nShift = 0 And nKey >= vbKeyLeft And nKey <= vbKeyDown Then
+            If wMsg = WM_KEYDOWN Then
+                m_lSkipKey = 0
+                If pvFocusNext(oControl, nKey = vbKeyLeft Or nKey = vbKeyUp) Then
+                    m_lSkipKey = nKey
+                    frHandleKey = True
+                    Exit Function
+                End If
+            ElseIf m_lSkipKey = nKey Then
+                m_lSkipKey = 0
+                frHandleKey = True
+                Exit Function
+            End If
+        ElseIf nKey = vbKeyTab Or nKey = vbKeyReturn Or nKey = vbKeyEscape Then
             If wMsg = WM_KEYDOWN Then
                 m_lSkipKey = 0
                 If pvMoveFocus(oControl, nKey, nShift) Then
@@ -8337,6 +8482,13 @@ Public Class Form
                 Exit Function
             ElseIf nKey = vbKeyReturn And TypeOf oOwner Is TextBox Then
                 If oOwner.MultiLine Then
+                    Exit Function
+                End If
+            ElseIf nKey = vbKeyReturn And TypeOf oOwner Is UserControl Then
+                Set oUser = oOwner
+                If oUser.DefaultCancel Then
+                    oUser.frPressAccessKey nKey
+                    pvMoveFocus = True
                     Exit Function
                 End If
             End If
@@ -10240,7 +10392,7 @@ Public Class AmbientProperties
     End Property
 
     Public Property Get DisplayAsDefault() As Boolean
-        DisplayAsDefault = m_oControl.Default
+        DisplayAsDefault = (m_oControl.Default Or m_oControl.frShowsDefault)
     End Property
 
     Public Property Get DisplayName() As String
@@ -10345,6 +10497,7 @@ Public Class UserControl
     '--- keys
     Private m_bCanGetFocus              As Boolean
     Private m_bKeyPreview               As Boolean
+    Private m_bDefaultCancel            As Boolean
     Private m_sAccessKeys               As String
     '--- look
     Private m_eBackStyle                As BackFillStyleConstants
@@ -10436,12 +10589,18 @@ Public Class UserControl
         Set Extender = pvBase.frGetOwner()
     End Property
 
+    '--- while the form is loaded or unloaded
+    Public Property Get EventsFrozen() As Boolean
+        EventsFrozen = Not pvBase.frIsLive
+    End Property
+
     '--- the form and all controls on it
-    Public Property Get ParentControls() As ControlsCollection
+    Public Property Get ParentControls() As ParentControls
         Dim oTop            As ControlBase
         Dim oElem           As Object
 
-        Set ParentControls = New ControlsCollection
+        Set ParentControls = New ParentControls
+        ParentControls.frInit pvBase
         Set oTop = pvBase.frTop
         If Not oTop Is Nothing Then
             ParentControls.frAdd oTop.frGetOwner()
@@ -10452,10 +10611,10 @@ Public Class UserControl
     End Property
 
     '--- what the form has placed on the control
-    Public Property Get ContainedControls() As ControlsCollection
+    Public Property Get ContainedControls() As ContainedControls
         Dim oElem           As ControlBase
 
-        Set ContainedControls = New ControlsCollection
+        Set ContainedControls = New ContainedControls
         For Each oElem In pvBase.frChildren
             If Not oElem.frTop Is pvBase Then
                 ContainedControls.frAdd oElem.frGetOwner()
@@ -10509,6 +10668,15 @@ Public Class UserControl
 
     Public Property Let KeyPreview(ByVal bValue As Boolean)
         m_bKeyPreview = bValue
+    End Property
+
+    '--- a button: Enter is for it while it has the focus
+    Public Property Get DefaultCancel() As Boolean
+        DefaultCancel = m_bDefaultCancel
+    End Property
+
+    Public Property Let DefaultCancel(ByVal bValue As Boolean)
+        m_bDefaultCancel = bValue
     End Property
 
     '--- a transparent control only has the parts of MaskPicture that do not have the color MaskColor
@@ -10775,6 +10943,10 @@ Public Class UserControl
     End Sub
 
     Private Sub Surface_BaseFocus(ByVal IsSet As Boolean)
+        If m_bDefaultCancel Then
+            pvBase.frShowsDefault = IsSet
+            RaiseEvent AmbientChanged("DisplayAsDefault")
+        End If
         If IsSet Then
             RaiseEvent EnterFocus
         Else
@@ -10790,6 +10962,7 @@ Public Class UserControl
         Set Surface = New Surface
         m_bCanGetFocus = True
         m_eBackStyle = vbOpaque
+        pvBase.frParentType = vbExtender
         pvBase.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
         pvBase.frSetSize 3 * pvGetDpi(), 2 * pvGetDpi()
     End Sub
@@ -14582,9 +14755,38 @@ EH:
     End Sub
 End Class
 
-'--- another name for the controls on a control
+'--- the controls that a form has placed on a control
 Public Class ContainedControls
-    Attribute VB_Base = "ControlsCollection"
+    Private Base                        As ControlsCollection
+    Attribute VB_Base = "Base"
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlsCollection
+    End Sub
+End Class
+
+'--- the form of a control and everything on it
+Public Class ParentControls
+    Private Base                        As ControlsCollection
+    Attribute VB_Base = "Base"
+    Private m_oControl                  As ControlBase
+
+    '--- only kept, a control is its own extender
+    Public Property Get ParentControlsType() As ParentControlsType
+        ParentControlsType = m_oControl.frParentType
+    End Property
+
+    Public Property Let ParentControlsType(ByVal eValue As ParentControlsType)
+        m_oControl.frParentType = eValue
+    End Property
+
+    Friend Sub frInit(oControl As ControlBase)
+        Set m_oControl = oControl
+    End Sub
+
+    Private Sub Class_Initialize()
+        Set Base = New ControlsCollection
+    End Sub
 End Class
 
 '--- a page where VB6 shows the properties of a control. A program can use it as a form, SelectedControls is what it adds

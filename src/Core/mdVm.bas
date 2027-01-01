@@ -437,9 +437,11 @@ Private Sub pvReleaseGlobals()
     Dim lIdx            As Long
 
     m_bReleased = True
+    g_bIsEnding = True
     For lIdx = 0 To m_lGlobals - 1
         ReleaseMemory m_aGlobals(lIdx).DataType, m_aGlobals(lIdx).Address * 4
     Next
+    g_bIsEnding = False
 End Sub
 
 Public Sub AddGlobal(ByVal eType As UcsDataTypeEnum)
@@ -3282,8 +3284,11 @@ Private Sub pvHandleMethod(ByVal lSlot As Long, ByVal lpArgs As LongPtr, ByVal l
     Dim lMethod         As Long
     Dim eError          As UcsErrorEnum
 
-    lpObject = GetViewObject(g_uMem.Pointers(lpArgs \ 4))
-    eInterface = GetViewType(g_uMem.Pointers(lpArgs \ 4))
+    lpObject = g_uMem.Pointers(lpArgs \ 4)
+    eInterface = ucsTypNone
+    If Not IsOwnObject(lpObject) Then
+        ReadView lpObject, eInterface
+    End If
     If eInterface = ucsTypNone Then
         g_uMem.Longs(lpResult \ 4) = E_NOTIMPL
         SetMethodSize lSlot, GetDefaultMethodSize(lpObject, lSlot), False

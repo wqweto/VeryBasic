@@ -1485,7 +1485,7 @@ Public Function ResolveType(ByVal lNode As Long) As UcsDataTypeEnum
             End If
             If LCase$(GetNodeName(lNode)) = "iunknown" And lLibrary = 0 Then
                 ResolveType = GetExternalType(STR_IUNKNOWN)
-            ElseIf LCase$(GetNodeName(lNode)) = "idispatch" Then
+            ElseIf LCase$(GetNodeName(lNode)) = "idispatch" And lLibrary = 0 Then
                 ResolveType = ucsTypObj
             ElseIf lPrefix = 0 Or lLibrary <> 0 Then
                 ResolveType = pvResolveLibraryType(lNode, lLibrary, GetNodeName(lNode))
@@ -1900,6 +1900,15 @@ Public Function IsObjectAlias(ByVal eType As UcsDataTypeEnum) As Boolean
     If GetKind(eType) = ucsKndClass Then
         If m_aTypeData(eType).BaseName <> 0 Then
             IsObjectAlias = (LCase$(GetNameText(m_aTypeData(eType).BaseName)) = "object")
+        End If
+    End If
+End Function
+
+'--- a class of the standard library
+Public Function IsLibraryClass(ByVal eType As UcsDataTypeEnum, sName As String) As Boolean
+    If GetKind(eType) = ucsKndClass Then
+        If g_aUnits(g_aSymbols(m_aTypeData(eType).Symbol).Unit).IsLibrary Then
+            IsLibraryClass = (GetNameText(g_aSymbols(m_aTypeData(eType).Symbol).NameId) = sName)
         End If
     End If
 End Function

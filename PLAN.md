@@ -392,7 +392,8 @@ End Class
 - `DataSource`, `DataField`, `DataMember` and `DataFormat` bind controls to a `Recordset`, a `DataEnvironment`, a class with `DataSourceBehavior` or the control `Data`, which needs the DAO of Access on the computer.
 - `LinkTopic`, `LinkItem`, `LinkMode` and the events `Link...` are DDE through DDEML. The service has the name in `App.Title`.
 - Property pages and user documents are imported with their code, without a container that shows them.
-- Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`. Between MDI children `LostFocus` comes in another order, and the menu changes later. `Validate` of `Data` does not come for a move by code. A program can have a DDE conversation with itself.
+- A user control can have windows from `CreateWindowEx` inside. The focus there is the focus of the control, and Tab, the arrows, Enter and Escape go through the form, as in VB6. An object for `SetActiveObject` of the frame sees the keys first, so the controls of VBCCR work without changes. Their `WantReturn` does not, because it needs `IOleControl`: with a default button on the form Enter is for the button.
+- Differences from VB6: the controls exist before `Form_Initialize`, and `GotFocus` comes at once after `SetFocus`. `Validate` also comes when the code calls `SetFocus`. Between MDI children `LostFocus` comes in another order, and the menu changes later. `Validate` of `Data` does not come for a move by code. A program can have a DDE conversation with itself.
 
 ### 4.9 Standard library
 
