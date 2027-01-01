@@ -18,6 +18,7 @@ DefObj A-Z
 Private Const LOCALE_USER_DEFAULT           As Long = &H400
 '--- types of a Variant
 Private Const VT_DECIMAL                    As Long = 14
+Private Const VT_I8                         As Long = 20
 '--- HRESULT
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
 Private Const DISP_E_OVERFLOW               As Long = &H8002000A
@@ -252,7 +253,7 @@ Public Function OwnIsNumeric(vValue As Variant) As Boolean
     Dim dblValue        As Double
 
     Select Case VarType(vValue)
-    Case vbEmpty, vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbBoolean, vbDecimal, vbByte
+    Case vbEmpty, vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbBoolean, vbDecimal, vbByte, VT_I8
         OwnIsNumeric = True
     Case vbString
         On Error GoTo QH

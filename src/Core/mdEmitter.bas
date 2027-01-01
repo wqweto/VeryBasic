@@ -11,6 +11,13 @@ Option Explicit
 DefObj A-Z
 
 '=========================================================================
+' API
+'=========================================================================
+
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -644,6 +651,13 @@ Public Sub EmitConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTy
     End If
 End Sub
 
+Private Function pvGetConstantType(vValue As Variant) As UcsDataTypeEnum
+    pvGetConstantType = ucsTypPtr
+    If VarType(vValue) <> VT_I8 Then
+        pvGetConstantType = GetVariantType(VarType(vValue))
+    End If
+End Function
+
 Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal eTarget As UcsDataTypeEnum)
     Dim vTyped          As Variant
 
@@ -654,8 +668,14 @@ Public Sub EmitConstant(vValue As Variant, ByVal eType As UcsDataTypeEnum, ByVal
         End If
     End If
     Select Case eType
-    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypPtr
+    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong
         Emit ucsOpcPushBool + eType, CLng(vTyped), 1
+    Case ucsTypPtr
+        If VarType(vTyped) = VT_I8 Then
+            Emit ucsOpcPushWide, pvAddConstant(vTyped), 1
+        Else
+            Emit ucsOpcPushPtr, CLng(vTyped), 1
+        End If
     Case ucsTypVar
         Emit ucsOpcPushSpecial, Abs(IsNull(vTyped)), 1
     Case Else
@@ -666,6 +686,8 @@ End Sub
 
 '--- converts whole numbers and floating point literals that fit, the rest is left for run time
 Public Function ConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsDataTypeEnum) As Boolean
+    Dim vWide           As Variant
+
     Select Case eFrom
     Case ucsTypByte, ucsTypInt, ucsTypLong
         ConvertConstant = True
@@ -703,6 +725,11 @@ Public Function ConvertConstant(vValue As Variant, ByVal eFrom As UcsDataTypeEnu
             ConvertConstant = (Abs(vValue) < 900000000000000#)
             If ConvertConstant Then
                 vValue = CCur(vValue)
+            End If
+        ElseIf eTo = ucsTypPtr Then
+            ConvertConstant = (ConvertToWide(vValue, vWide) = 0)
+            If ConvertConstant Then
+                ShrinkWide vWide, vValue
             End If
         End If
     End Select
@@ -1746,7 +1773,7 @@ Private Sub pvEmitDefault(ByVal lParam As Long)
 
     eType = g_uTree.Nodes(lParam).DataType
     If Not IsEmpty(g_uTree.Nodes(lParam).Value) Then
-        EmitConstant g_uTree.Nodes(lParam).Value, GetVariantType(VarType(g_uTree.Nodes(lParam).Value)), eType
+        EmitConstant g_uTree.Nodes(lParam).Value, pvGetConstantType(g_uTree.Nodes(lParam).Value), eType
     Else
         Select Case GetSlot(eType)
         Case ucsTypVar

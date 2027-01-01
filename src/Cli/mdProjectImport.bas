@@ -46,7 +46,7 @@ Private Const STR_FORM_MEMBERS          As String = " borderstyle clipcontrols c
 Private Const STR_RUNTIME               As String = """msvbvm60"""
 Private Const STR_RUNTIME_OLD           As String = """msvbvm50*"""
 Private Const STR_TYPE_LIBRARY          As String = ".tlb"
-Private Const STR_NO_VBA7               As String = "#Const VBA7 = 0" & vbCrLf
+Private Const STR_NO_VBA7               As String = "#If Win64 = 0 Then" & vbCrLf & "#Const VBA7 = 0" & vbCrLf & "#End If" & vbCrLf
 Private Const STR_CREATE_WORDS          As String = "CreateObject( CLSIDFromProgID( Controls.Add( Licenses.Add"
 Private Const STR_DEF_WORDS             As String = "defbool defbyte defint deflng defcur defsng defdbl defdate defstr defobj defvar"
 Private Const STR_DEF_TYPES             As String = "Boolean Byte Integer Long Currency Single Double Date String Object Variant"
@@ -552,7 +552,7 @@ Private Sub pvReadClassNames(uProject As UcsProjectType)
     End If
 End Sub
 
-'--- what the program compiles for VBA 7 needs LongLong, so it has to be compiled as VB6 does it
+'--- what the program compiles for VBA 7 needs LongLong, so for x86 it has to be compiled as VB6 does it
 Private Function pvUsesLongLong(sText As String) As Boolean
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics

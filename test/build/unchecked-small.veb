@@ -1,0 +1,40 @@
+' As in VB6 without integer overflow checks, all whole numbers keep their lowest bits
+Option Explicit
+
+Private Sub pvTry(ByVal lCase As Long)
+    Dim nItem As Integer
+    Dim nOther As Integer
+    Dim bytItem As Byte
+    Dim bytOther As Byte
+    Dim lItem As Long
+
+    On Error GoTo EH
+    nItem = 32767: nOther = 2: bytItem = 255: bytOther = 3: lItem = 70000
+    Select Case lCase
+    Case 1: nItem = nItem + nOther: Console.WriteLine nItem
+    Case 2: nItem = nItem * nOther: Console.WriteLine nItem
+    Case 3: bytItem = bytItem + bytOther: Console.WriteLine bytItem
+    Case 4: bytOther = bytOther - bytItem: Console.WriteLine bytOther
+    Case 5: nItem = lItem: Console.WriteLine nItem
+    Case 6: bytItem = lItem: Console.WriteLine bytItem
+    Case 7: nItem = CInt(lItem): Console.WriteLine nItem
+    Case 8: nItem = -32768: nItem = -nItem: Console.WriteLine nItem
+    Case 9: lItem = nItem * nOther: Console.WriteLine lItem
+    Case 10: lItem = &H7FFFFFFF: lItem = lItem + nOther: Console.WriteLine lItem
+    Case 11: lItem = &H80000000: lItem = -lItem: Console.WriteLine lItem
+    Case 12: lItem = &H80000000: nOther = -1: lItem = lItem \ nOther: Console.WriteLine lItem
+    Case 13: nItem = -32768: nOther = -1: nItem = nItem \ nOther: Console.WriteLine nItem
+    Case 14: nOther = 0: lItem = lItem \ nOther: Console.WriteLine lItem
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub
+
+Sub Main()
+    Dim lIdx As Long
+
+    For lIdx = 1 To 14
+        pvTry lIdx
+    Next
+End Sub

@@ -285,6 +285,7 @@ const vbVariant 12
 const vbDataObject 13
 const vbDecimal 14
 const vbByte 17
+const vbLongLong 20
 const vbUserDefinedType 36
 const vbArray 8192
 

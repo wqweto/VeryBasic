@@ -30,6 +30,9 @@ End Type
 ' API
 '=========================================================================
 
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
+
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As Long)
 
 '=========================================================================
@@ -1422,6 +1425,8 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
     Dim uTop            As UcsStackEntry
     Dim sName           As String
     Dim lSlot           As Long
+    Dim lLow            As Long
+    Dim lHigh           As Long
 
     With uProgram.Procedures(m_lProcedure)
         eOpcode = .Code(lPos)
@@ -1576,6 +1581,9 @@ Private Sub pvGenerateInstruction(uProgram As UcsProgram, ByVal lPos As Long)
         pvGenerateVirtual uProgram, lPos, lOperand
     Case ucsOpcPushSng, ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate
         pvPush eOpcode And LNG_OPCODE_TYPE, pvGetConstant(uProgram.Procedures(m_lProcedure).Constants(lOperand))
+    Case ucsOpcPushWide
+        GetWideParts uProgram.Procedures(m_lProcedure).Constants(lOperand), lLow, lHigh
+        pvPush ucsTypPtr, "((vb_ptr)0x" & Hex$(lHigh) & Right$("0000000" & Hex$(lLow), 8) & "ULL)"
     Case ucsOpcCompareTyped
         If (lOperand And LNG_COMPARE_TEXT) <> 0 Then
             pvExecute uProgram, lPos
@@ -1897,7 +1905,8 @@ Private Sub pvGenerateOutsideCall(uProgram As UcsProgram, aParts() As String, By
             cAfter.Add "p" & pvFindOwnProcedure(uProgram, STR_FROM_ANSI) & "((vb_ptr)&z" & lIdx & ", " & eType & ", " & sValue & ");"
             cAfter.Add "RELEASE_TEXT((vb_ptr)&z" & lIdx & ")"
         Case Else
-            sTypes = sTypes & ", " & pvGetNativeType(sKind)
+            '--- programs declare addresses as Long, so the upper half has to be known, as in VBA
+            sTypes = sTypes & ", " & IIf(g_bX64 And pvGetNativeType(sKind) = "vb_i4", "vb_ptr", pvGetNativeType(sKind))
             sArguments = sArguments & ", " & sValue
         End Select
     Next
@@ -2848,7 +2857,9 @@ Private Sub pvGenerateCalculation(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily 
         m_bHasFailures = True
         If eType = ucsTypLong Then
             pvAdd "NEG_I4(" & sName & ", " & uRight.Text & ", " & lPos & ")"
-        ElseIf eType = ucsTypCur Or eType = ucsTypPtr Then
+        ElseIf eType = ucsTypPtr Then
+            pvAdd "SUB_PTR(" & sName & ", 0, " & uRight.Text & ", " & lPos & ")"
+        ElseIf eType = ucsTypCur Then
             pvAdd "SUB_I8(" & sName & ", 0, " & uRight.Text & ", " & lPos & ")"
         Else
             pvAdd "NARROW_I2(" & sName & ", -" & uRight.Text & ", " & lPos & ")"
@@ -2920,7 +2931,7 @@ Private Function pvGetArithmetic(ByVal eOpcode As UcsOpcodeEnum, ByVal eFamily A
     Case ucsTypLong
         sMacro = Split("ADD SUB MUL - IDIV MOD")(lIdx) & "_I4(%1, %2, %3, %4)"
     Case ucsTypPtr
-        sMacro = Split("ADD_I8 SUB_I8 MUL_PTR - IDIV_PTR MOD_PTR")(lIdx) & "(%1, %2, %3, %4)"
+        sMacro = Split("ADD_PTR SUB_PTR MUL_PTR - IDIV_PTR MOD_PTR")(lIdx) & "(%1, %2, %3, %4)"
     Case ucsTypInt, ucsTypByte
         Select Case eFamily
         Case ucsOpcIDivInt And LNG_OPCODE_FAMILY
@@ -2991,6 +3002,8 @@ Private Sub pvGenerateConversion(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As Uc
     Case ucsTypPtr
         If bWhole Then
             sText = IIf(eFrom = ucsTypPtr, uTop.Text, "((vb_ptr)" & uTop.Text & ")")
+        ElseIf eFrom = ucsTypSng Or eFrom = ucsTypDbl Or eFrom = ucsTypDate Then
+            sMacro = "ROUND_I8(%1, %2, %4)"
         End If
     Case ucsTypLong
         If eFrom = ucsTypPtr Then
@@ -4717,7 +4730,7 @@ Private Function pvGetValueBits(vValue As Variant) As String
         pvGetValueBits = "8, " & pvGetNameText(CStr(vValue)) & ", { 0, 0 }"
     Else
         Select Case VarType(vValue)
-        Case vbDouble, vbCurrency, vbDate
+        Case vbDouble, vbCurrency, vbDate, VT_I8
             Call CopyMemory(VarPtr(aBits(0)), VarPtr(vValue) + 8, 8)
         Case vbSingle, vbLong
             Call CopyMemory(VarPtr(aBits(0)), VarPtr(vValue) + 8, 4)

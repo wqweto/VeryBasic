@@ -198,6 +198,7 @@ Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDes
 '=========================================================================
 
 Private Const LCID_ENGLISH              As Long = &H409
+Private Const STR_OPERATOR_WORDS        As String = " and or xor eqv imp is mod then else to step goto gosub "
 
 '--- source
 Private m_sText                     As String
@@ -622,6 +623,49 @@ Private Function pvScanTypeCharacter() As UcsDataTypeEnum
     End If
 End Function
 
+'--- 5^ is a LongLong when no operand of a power comes after it
+Private Function pvScanNumberCharacter() As UcsDataTypeEnum
+    Dim lNext           As Long
+
+    pvScanNumberCharacter = ucsTypNone
+    If m_aChars(m_lPos) <> ucsChrCaret Then
+        pvScanNumberCharacter = pvScanTypeCharacter()
+        Exit Function
+    End If
+    lNext = m_lPos + 1
+    Do While m_aChars(lNext) = ucsChrSpace
+        lNext = lNext + 1
+    Loop
+    If pvIsNameStart(m_aChars(lNext)) Then
+        If Not pvIsOperatorWord(lNext) Then
+            Exit Function
+        End If
+    ElseIf pvIsDigit(m_aChars(lNext)) Then
+        Exit Function
+    Else
+        Select Case m_aChars(lNext)
+        Case ucsChrOpenParen, ucsChrDot, ucsChrMinus, ucsChrQuote, ucsChrOpenBracket, ucsChrHash, ucsChrUnderscore
+            Exit Function
+        Case ucsChrAmpersand
+            If pvIsNameStart(m_aChars(lNext + 1)) Then
+                Exit Function
+            End If
+        End Select
+    End If
+    m_lPos = m_lPos + 1
+    pvScanNumberCharacter = ucsTypPtr
+End Function
+
+Private Function pvIsOperatorWord(ByVal lPos As Long) As Boolean
+    Dim lEnd            As Long
+
+    lEnd = lPos
+    Do While pvIsNameStart(m_aChars(lEnd))
+        lEnd = lEnd + 1
+    Loop
+    pvIsOperatorWord = (InStr(STR_OPERATOR_WORDS, " " & LCase$(Mid$(m_sText, lPos, lEnd - lPos)) & " ") <> 0)
+End Function
+
 Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim bWhole          As Boolean
     Dim lNext           As Long
@@ -651,7 +695,7 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
         End If
     End Select
     sNumber = Replace(UCase$(Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)), "D", "E")
-    eType = pvScanTypeCharacter()
+    eType = pvScanNumberCharacter()
     bValid = (ParseNumber(sNumber, LCID_ENGLISH, dblValue) = ucsErrNone)
     uToken.Kind = ucsTokLiteral
     If eType = ucsTypNone Then
@@ -686,6 +730,8 @@ Private Sub pvScanNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
             uToken.Value = cyValue
         Case ucsTypDbl
             uToken.Value = dblValue
+        Case ucsTypPtr
+            bValid = bWhole And ParseWide(sNumber, uToken.Value)
         Case Else
             bValid = False
         End Select
@@ -701,6 +747,7 @@ Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
     Dim lDigit          As Long
     Dim dblValue        As Double
     Dim lDigits         As Long
+    Dim sNumber         As String
     Dim eType           As UcsDataTypeEnum
 
     lRadix = 8
@@ -728,10 +775,17 @@ Private Sub pvScanRadixNumber(uToken As UcsToken, uDiags As UcsDiagnostics)
         lDigits = lDigits + 1
         m_lPos = m_lPos + 1
     Loop
-    eType = pvScanTypeCharacter()
+    sNumber = Mid$(m_sText, uToken.Position, m_lPos - uToken.Position)
+    eType = pvScanNumberCharacter()
     uToken.Kind = ucsTokLiteral
     uToken.Value = 0
     uToken.DataType = eType
+    If eType = ucsTypPtr Then
+        If Not ParseWide(sNumber, uToken.Value) Then
+            AddDiagnostic uDiags, ucsErrInvalidNumber, uToken.Line, uToken.Column, Param:=sNumber
+        End If
+        Exit Sub
+    End If
     If lRadix = 16 And eType = ucsTypNone Then
         uToken.Digits = lDigits
         If dblValue > 4294967295# And m_lArrayParens > 0 And m_lArrayParens = m_lParens Then

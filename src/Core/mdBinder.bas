@@ -43,6 +43,36 @@ Public Enum UcsAccessEnum
 End Enum
 
 '=========================================================================
+' API
+'=========================================================================
+
+'--- VARTYPE
+Private Const VT_I8                         As Integer = 20
+'--- for VarCmp
+Private Const LCID_ENGLISH                  As Long = &H409
+Private Const VARCMP_LT                     As Long = 0
+Private Const VARCMP_EQ                     As Long = 1
+Private Const VARCMP_GT                     As Long = 2
+
+Private Declare Function VariantChangeType Lib "oleaut32" (pvargDest As Variant, pvarSrc As Variant, ByVal wFlags As Integer, ByVal vt As Integer) As Long
+Private Declare Function VarCmp Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, ByVal lcid As Long, ByVal dwFlags As Long) As Long
+Private Declare Function VarAdd Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarAnd Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarCat Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarDiv Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarEqv Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarIdiv Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarImp Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarMod Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarMul Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarOr Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarPow Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarSub Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarXor Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VarNeg Lib "oleaut32" (pvarIn As Variant, pvarResult As Variant) As Long
+Private Declare Function VarNot Lib "oleaut32" (pvarIn As Variant, pvarResult As Variant) As Long
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -129,6 +159,11 @@ Public Function EvaluateConstant(ByVal lSymbol As Long) As Boolean
         End If
     End If
     If EvaluateConstant Then
+        If (eType = ucsTypNone Or eType = ucsTypVar) And lExpr <> 0 Then
+            If g_uTree.Nodes(lExpr).DataType = ucsTypPtr Then
+                eType = ucsTypPtr
+            End If
+        End If
         If eType = ucsTypNone Or eType = ucsTypVar Then
             eType = GetVariantType(VarType(vValue))
         End If
@@ -164,6 +199,7 @@ End Function
 '--- the value of a constant expression, with ucsTypNone it keeps its own type
 Public Function EvaluateNode(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum, vValue As Variant) As Boolean
     Dim eError          As UcsErrorEnum
+    Dim vWide           As Variant
 
     If lExpr = 0 Then
         Exit Function
@@ -196,11 +232,126 @@ Public Function EvaluateNode(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum
             Exit Function
         End If
     End If
-    eError = EvaluateExpression(lExpr, eType, vValue)
+    If eType = ucsTypPtr Or pvHasWide(lExpr) Then
+        eError = pvEvaluateWide(lExpr, eType, vValue)
+        If eError = ucsErrNone And VarType(vValue) = VT_I8 Then
+            vWide = vValue
+            ShrinkWide vWide, vValue
+        End If
+    Else
+        eError = EvaluateExpression(lExpr, eType, vValue)
+    End If
     If eError = ucsErrNone Then
         EvaluateNode = True
     Else
         ReportError ucsErrConstantFailed, lExpr, Param:=GetErrorText(eError)
+    End If
+End Function
+
+Private Function pvHasWide(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    pvHasWide = (g_uTree.Nodes(lNode).DataType = ucsTypPtr)
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0 And Not pvHasWide And (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) = 0
+        pvHasWide = pvHasWide(lChild)
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+End Function
+
+'--- the VM of a 32-bit compiler has no numbers of 64 bits, so Windows calculates with them
+Private Function pvEvaluateWide(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum, vValue As Variant) As UcsErrorEnum
+    Dim lChild          As Long
+    Dim eCalc           As UcsDataTypeEnum
+    Dim eResult         As UcsDataTypeEnum
+    Dim vLeft           As Variant
+    Dim vRight          As Variant
+    Dim vResult         As Variant
+
+    lChild = g_uTree.Nodes(lExpr).FirstChild
+    If (g_uTree.Nodes(lExpr).Flags And ucsFlgConstant) <> 0 Then
+        vResult = g_uTree.Nodes(lExpr).Value
+    ElseIf Not pvHasWide(lExpr) Then
+        pvEvaluateWide = EvaluateExpression(lExpr, g_uTree.Nodes(lExpr).DataType, vResult)
+    ElseIf g_uTree.Nodes(lExpr).Kind = ucsNodParen Then
+        pvEvaluateWide = pvEvaluateWide(lChild, g_uTree.Nodes(lChild).DataType, vResult)
+    ElseIf g_uTree.Nodes(lExpr).Kind = ucsNodUnary Then
+        pvEvaluateWide = pvEvaluateWide(lChild, g_uTree.Nodes(lExpr).DataType, vLeft)
+        If pvEvaluateWide = ucsErrNone Then
+            pvEvaluateWide = pvCalculateWide(g_uTree.Nodes(lExpr).Operator, vLeft, vRight, vResult)
+        End If
+    Else
+        GetBinaryTypes g_uTree.Nodes(lExpr).Operator, g_uTree.Nodes(lChild).DataType, g_uTree.Nodes(g_uTree.Nodes(lChild).NextNode).DataType, eCalc, eResult
+        pvEvaluateWide = pvEvaluateWide(lChild, eCalc, vLeft)
+        If pvEvaluateWide = ucsErrNone Then
+            pvEvaluateWide = pvEvaluateWide(g_uTree.Nodes(lChild).NextNode, eCalc, vRight)
+        End If
+        If pvEvaluateWide = ucsErrNone Then
+            pvEvaluateWide = pvCalculateWide(g_uTree.Nodes(lExpr).Operator, vLeft, vRight, vResult)
+        End If
+    End If
+    If pvEvaluateWide = ucsErrNone Then
+        pvEvaluateWide = pvConvertWide(vResult, eType, vValue)
+    End If
+End Function
+
+Private Function pvCalculateWide(ByVal eOperator As UcsOperatorEnum, vLeft As Variant, vRight As Variant, vResult As Variant) As UcsErrorEnum
+    Dim hResult         As Long
+    Dim lOrder          As Long
+
+    Select Case eOperator
+    Case ucsOprAdd
+        hResult = VarAdd(vLeft, vRight, vResult)
+    Case ucsOprSub
+        hResult = VarSub(vLeft, vRight, vResult)
+    Case ucsOprMul
+        hResult = VarMul(vLeft, vRight, vResult)
+    Case ucsOprDiv
+        hResult = VarDiv(vLeft, vRight, vResult)
+    Case ucsOprIDiv
+        hResult = VarIdiv(vLeft, vRight, vResult)
+    Case ucsOprMod
+        hResult = VarMod(vLeft, vRight, vResult)
+    Case ucsOprPow
+        hResult = VarPow(vLeft, vRight, vResult)
+    Case ucsOprConcat
+        hResult = VarCat(vLeft, vRight, vResult)
+    Case ucsOprAnd
+        hResult = VarAnd(vLeft, vRight, vResult)
+    Case ucsOprOr
+        hResult = VarOr(vLeft, vRight, vResult)
+    Case ucsOprXor
+        hResult = VarXor(vLeft, vRight, vResult)
+    Case ucsOprEqv
+        hResult = VarEqv(vLeft, vRight, vResult)
+    Case ucsOprImp
+        hResult = VarImp(vLeft, vRight, vResult)
+    Case ucsOprNot
+        hResult = VarNot(vLeft, vResult)
+    Case ucsOprNeg
+        hResult = VarNeg(vLeft, vResult)
+    Case Else
+        lOrder = VarCmp(vLeft, vRight, LCID_ENGLISH, 0)
+        vResult = Choose(eOperator - ucsOprEq + 1, lOrder = VARCMP_EQ, lOrder <> VARCMP_EQ, lOrder = VARCMP_LT, lOrder <= VARCMP_EQ, lOrder = VARCMP_GT, lOrder >= VARCMP_EQ)
+    End Select
+    If hResult < 0 Then
+        pvCalculateWide = GetAutomationError(hResult)
+    End If
+End Function
+
+'--- operands of 64 bits stay so, only the value of the whole expression can become a Long
+Private Function pvConvertWide(vValue As Variant, ByVal eType As UcsDataTypeEnum, vResult As Variant) As UcsErrorEnum
+    Dim hResult         As Long
+
+    If eType = ucsTypPtr Then
+        hResult = ConvertToWide(vValue, vResult)
+    ElseIf VarType(vValue) = GetVariantKind(eType) Or eType = ucsTypVar Then
+        vResult = vValue
+    Else
+        hResult = VariantChangeType(vResult, vValue, 0, GetVariantKind(eType))
+    End If
+    If hResult < 0 Then
+        pvConvertWide = GetAutomationError(hResult)
     End If
 End Function
 
@@ -238,6 +389,10 @@ Public Function BindExpression(ByVal lNode As Long, Optional ByVal Mode As UcsBi
     Case ucsNodLiteral
         g_uTree.Nodes(lNode).Flags = ucsFlgConstant
         BindExpression = CheckDigits(lNode)
+        If g_uTree.Nodes(lNode).DataType = ucsTypPtr And Not g_bX64 Then
+            ReportError ucsErrOnlyX64, lNode, Param:="LongLong"
+            BindExpression = False
+        End If
     Case ucsNodParen
         BindExpression = BindValue(lChild)
         If BindExpression Then
@@ -769,7 +924,7 @@ Private Function pvBindTypedArray(ByVal lNode As Long, ByVal eElement As UcsData
     g_uTree.Nodes(lNode).Access = ucsAccArray
     g_uTree.Nodes(lNode).Index = lCount
     g_uTree.Nodes(lNode).DataType = GetDynamicArray(eElement)
-    If pvBindTypedArray And bConstant Then
+    If pvBindTypedArray And bConstant And eElement <> ucsTypPtr Then
         pvBindTypedArray = pvEvaluateArray(lNode, eElement, lCount)
     End If
 End Function

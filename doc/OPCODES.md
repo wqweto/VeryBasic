@@ -2,7 +2,7 @@
 
 Generated from `build/opcodes.txt`, do not edit.
 
-Bytecode format: 5. Instructions: 377.
+Bytecode format: 5. Instructions: 378.
 
 Code is a sequence of 32-bit numbers. An instruction is one number, followed by one more if it has an operand.
 For an instruction with several types, the code is the base code plus the number of the type, and the type is added to the name, as in `AddLong`.
@@ -92,6 +92,7 @@ In the stack columns `T` is the type of the instruction, `S` the type given by t
 | 010 | Push | Bool Byte Int Long Ptr | value |  | T | Pushes the operand itself |
 | 010 | Push | Sng Dbl Cur Date Str | const |  | T | Pushes an entry of the constant table |
 | 24C | PushConstRef |  | const |  | Ref | Address of an array in the constant table |
+| 254 | PushWide |  | const |  | Ptr | Pushes a LongLong that does not fit in the operand; only for x64 |
 | 020 | Pop | Bool Byte Int Long Ptr Sng Dbl Cur Date Str Obj Var Arr |  | T |  | Discards the top of the stack |
 
 ## Variables

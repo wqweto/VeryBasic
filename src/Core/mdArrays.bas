@@ -37,6 +37,7 @@ End Enum
 '--- for SafeArray features
 Private Const FADF_AUTO                     As Long = &H1
 Private Const FADF_FIXEDSIZE                As Long = &H10
+Private Const FADF_HAVEIID                  As Long = &H40
 Private Const FADF_BSTR                     As Long = &H100
 Private Const FADF_DISPATCH                 As Long = &H400
 Private Const FADF_VARIANT                  As Long = &H800
@@ -60,6 +61,8 @@ Private Const LNG_SLOT                  As Long = LNG_SLOT_SIZE \ 4
 Private Const LNG_MAX_BYTES             As Double = 2147483647
 Private Const LNG_FLAG_VARIANT          As Long = &H100
 Private Const LNG_FLAG_TYPED            As Long = &H200
+Private Const LNG_MARK_PLACE            As Long = 4
+Private Const LNG_VIEW_MARK             As Long = &H77656956
 
 '=========================================================================
 ' Functions
@@ -143,6 +146,9 @@ Public Function CreateArrayView(ByVal eType As UcsDataTypeEnum, ByVal lpData As 
     If pvAllocDescriptor(g_aTypes(eType).ElementType, g_aTypes(eType).Bounds, g_aTypes(eType).DimCount, CreateArrayView) = 0 Then
         g_uMem.Pointers(CreateArrayView \ 4 + ucsArpData) = lpData
         pvAddFeature CreateArrayView, FADF_AUTO Or FADF_FIXEDSIZE
+        If (g_uMem.Ints(CreateArrayView \ 2 + ucsArpFeatures) And FADF_HAVEIID) = 0 Then
+            g_uMem.Longs(CreateArrayView \ 4 - LNG_MARK_PLACE) = LNG_VIEW_MARK
+        End If
     End If
 End Function
 
@@ -186,7 +192,10 @@ Public Sub ReleaseArray(ByVal lpArray As LongPtr)
         Exit Sub
     End If
     If (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_AUTO) <> 0 Then
-        Call SafeArrayDestroyDescriptor(lpArray)
+        '--- a descriptor that the program has made in a variable stays there
+        If (g_uMem.Ints(lpArray \ 2 + ucsArpFeatures) And FADF_HAVEIID) <> 0 Or g_uMem.Longs(lpArray \ 4 - LNG_MARK_PLACE) = LNG_VIEW_MARK Then
+            Call SafeArrayDestroyDescriptor(lpArray)
+        End If
         Exit Sub
     End If
     pvReleaseElements lpArray, 0

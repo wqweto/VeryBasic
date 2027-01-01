@@ -1,0 +1,54 @@
+' A descriptor that the program makes itself in a variable: it sees the characters of a text, and nothing releases it
+Option Explicit
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
+Private Declare Function ArrPtr Lib "msvbvm60" Alias "VarPtr" (aItems() As Any) As LongPtr
+
+Private Const FADF_AUTO     As Integer = 1
+
+Private Type SAFEARRAY1D
+    cDims As Integer
+    fFeatures As Integer
+    cbElements As Long
+    cLocks As Long
+    pvData As LongPtr
+    cElements As Long
+    lLbound As Long
+End Type
+
+Private Type UcsReader
+    Text() As Integer
+    Descriptor As SAFEARRAY1D
+End Type
+
+Private Function pvSum(sText As String) As Long
+    Dim uReader As UcsReader
+    Dim lpDescriptor As LongPtr
+    Dim lIdx As Long
+
+    With uReader.Descriptor
+        .cDims = 1
+        .fFeatures = FADF_AUTO
+        .cbElements = 2
+        .pvData = StrPtr(sText)
+        .cElements = Len(sText)
+    End With
+    lpDescriptor = VarPtr(uReader.Descriptor)
+    Call CopyMemory(ByVal ArrPtr(uReader.Text), lpDescriptor, LenB(lpDescriptor))
+    For lIdx = 0 To UBound(uReader.Text)
+        pvSum = pvSum + uReader.Text(lIdx)
+    Next
+End Function
+
+Sub Main()
+    Dim lIdx As Long
+    Dim lTotal As Long
+
+    For lIdx = 1 To 2000
+        lTotal = lTotal + pvSum("abc" & lIdx)
+    Next
+    Console.WriteLine pvSum("abc") & " " & lTotal
+#If Win32 = 1 And VBA7 = 1 Then
+    Console.WriteLine "constants"
+#End If
+End Sub

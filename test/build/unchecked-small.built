@@ -1,0 +1,17 @@
+args: run unchecked-small.veb
+build: --native --unchecked
+--- output
+-32767
+-2
+2
+4
+4464
+112
+4464
+-32768
+-2
+-2147483647
+-2147483648
+-2147483648
+-32768
+error 11

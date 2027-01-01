@@ -49,6 +49,9 @@ End Type
 ' API
 '=========================================================================
 
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
+
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 Private Declare Function ReadFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToRead As Long, lpNumberOfBytesRead As Long, ByVal lpOverlapped As LongPtr) As Long
 Private Declare Function WriteFile Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpBuffer As LongPtr, ByVal nNumberOfBytesToWrite As Long, lpNumberOfBytesWritten As Long, ByVal lpOverlapped As LongPtr) As Long
@@ -125,6 +128,8 @@ Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
     Dim baBuffer()      As Byte
     Dim lIdx            As Long
     Dim vItem           As Variant
+    Dim lLow            As Long
+    Dim lHigh           As Long
 
     AddLong uMessage, VarType(vValue)
     Select Case VarType(vValue)
@@ -134,6 +139,10 @@ Public Sub AddValue(uMessage As UcsMessage, vValue As Variant)
         AddBytes uMessage, VarPtr(vValue) + 8, 4
     Case vbDouble, vbCurrency, vbDate
         AddBytes uMessage, VarPtr(vValue) + 8, 8
+    Case VT_I8
+        GetWideParts vValue, lLow, lHigh
+        AddLong uMessage, lLow
+        AddLong uMessage, lHigh
     Case vbString
         AddText uMessage, CStr(vValue)
     Case Is > vbArray
@@ -271,6 +280,7 @@ Public Function ReadValue(uMessage As UcsMessage) As Variant
     Dim dblValue        As Double
     Dim cyValue         As Currency
     Dim dValue          As Date
+    Dim lLow            As Long
     Dim lKind           As Long
 
     lKind = ReadLong(uMessage)
@@ -297,6 +307,9 @@ Public Function ReadValue(uMessage As UcsMessage) As Variant
     Case vbDate
         pvReadBytes uMessage, VarPtr(dValue), 8
         ReadValue = dValue
+    Case VT_I8
+        lLow = ReadLong(uMessage)
+        ReadValue = CreateWide(lLow, ReadLong(uMessage))
     Case vbString
         ReadValue = ReadText(uMessage)
     Case Is > vbArray

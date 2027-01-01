@@ -78,7 +78,7 @@ Private Const STR_USAGE_BUILD           As String = "Options of build:" & vbCrLf
                                                     "  --emit-c <file>  Saves the C code of the machine code and makes no program" & vbCrLf & _
                                                     "  --pdb            Makes machine code and a PDB file for debuggers of Windows," & vbCrLf & _
                                                     "                   with the names and the lines of the .veb files" & vbCrLf & _
-                                                    "  --unchecked      Makes machine code without checks for the range of a Long" & vbCrLf & _
+                                                    "  --unchecked      Makes machine code without checks for the range of whole numbers" & vbCrLf & _
                                                     "                   and for the indexes of arrays" & vbCrLf & _
                                                     "  --uncompressed   Leaves the bytecode in the new file as it is" & vbCrLf & vbCrLf
 Private Const STR_USAGE_OPTIONS         As String = "Options of run, debug, repl and test, before the file:" & vbCrLf & _

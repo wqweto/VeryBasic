@@ -1,0 +1,114 @@
+' LongLong, a whole number of 64 bits, only for x64 as in VBA
+Option Explicit
+
+Private Const LNG_BIG As LongLong = 1234567890123456789^
+Private Const LNG_MASK As LongLong = 2 ^ 32 - 1
+Private Const LNG_TOP As LongLong = 2 ^ 62
+Private Const LNG_MIX = (&HFFFFFFFFFF^ And LNG_BIG) Xor &H1^
+Private Const LNG_SMALL As LongLong = 5
+Private Const BIG_IS_BIG As Boolean = LNG_BIG > LNG_TOP \ 4
+
+Private Type UcsPair
+    Kind As Byte
+    Value As LongLong
+End Type
+
+Private m_lTotal As LongLong
+
+Private Function pvRotate(ByVal lX As LongLong, ByVal lN As Long) As LongLong
+    Dim lHigh As LongLong
+
+    lHigh = lX And CLngLng(2 ^ (63 - lN)) - 1
+    pvRotate = (lX \ CLngLng(2 ^ (64 - lN)) And CLngLng(2 ^ lN) - 1) Or lHigh * CLngLng(2 ^ lN)
+End Function
+
+Private Sub pvAdd(lValue As LongLong, Optional ByVal Step As LongLong = 10000000000^)
+    lValue = lValue + Step
+End Sub
+
+Private Function pvSelect(ByVal lValue As LongLong) As String
+    Select Case lValue
+    Case 1, 2
+        pvSelect = "small"
+    Case 10000000000^ To 20000000000^
+        pvSelect = "range"
+    Case LNG_BIG
+        pvSelect = "big"
+    Case Else
+        pvSelect = "other"
+    End Select
+End Function
+
+Private Sub pvError(ByVal lCase As Long)
+    Dim lA As LongLong
+    Dim lB As Long
+    Dim vAny As Variant
+
+    On Error GoTo EH
+    lA = &H7FFFFFFFFFFFFFFF^
+    Select Case lCase
+    Case 1
+        lA = lA + 1
+    Case 2
+        lA = lA * 2
+    Case 3
+        lB = lA
+    Case 4
+        lA = CLngLng("99999999999999999999")
+    Case 5
+        lA = 1E+19
+    Case 6
+        lA = lA \ 0
+    Case 7
+        lA = -&H8000000000000000^
+    Case 8
+        vAny = lA
+        vAny = vAny - 1
+        lA = vAny
+    End Select
+    Console.WriteLine lCase & " " & lA
+    Exit Sub
+EH:
+    Console.WriteLine lCase & " error " & Err.Number
+End Sub
+
+Sub Main()
+    Dim lA As LongLong
+    Dim lB As LongLong
+    Dim vAny As Variant
+    Dim aItems() As LongLong
+    Dim aList() As LongLong = Array(1, 10000000000^, LNG_BIG)
+    Dim uPair As UcsPair
+    Dim lIdx As LongLong
+    Dim lSum As LongLong
+    Dim lCase As Long
+
+    Console.WriteLine LNG_BIG & " " & LNG_MASK & " " & LNG_TOP & " " & LNG_MIX & " " & LNG_SMALL & " " & BIG_IS_BIG
+    Console.WriteLine &HFFFFFFFFFFFFFFFF^ & " " & &H8000000000000000^ & " " & &HFF^ & " " & 0^ & " " & -5^ & " " & 2 ^ 3 & " " & 2^3
+    lA = 3000000000^
+    lB = lA * lA
+    Console.WriteLine lB & " " & lB \ 7 & " " & lB Mod 1000000007 & " " & (lB - lA) & " " & -lB & " " & lB / lA
+    Console.WriteLine (lB And &HFFFF0000FFFF^) & " " & (lB Or 1) & " " & (lB Xor lA) & " " & Not lB
+    Console.WriteLine (lB > lA) & " " & (lB = 9000000000000000000^) & " " & (lA <= 3000000000#)
+    Console.WriteLine Hex$(lB) & " " & Hex$(-1^) & " " & Abs(-lB) & " " & Sgn(-lB) & " " & Len(lB) & " " & CDbl(lA) & " " & CStr(lA) & " " & Format$(lA, "#,##0")
+    vAny = lB
+    Console.WriteLine VarType(vAny) & " " & (VarType(vAny) = vbLongLong) & " " & TypeName(vAny) & " " & TypeName(lA) & " " & vAny + 1 & " " & (vAny = lB)
+    lA = vAny
+    Console.WriteLine lA & " " & CLngLng("&H123456789ABCDEF") & " " & CLngLng("-42") & " " & CLngLng(2.5) & " " & CLngLng(True) & " " & CLngLng(2 ^ 62)
+    Console.WriteLine pvRotate(1, 40) & " " & pvRotate(LNG_BIG And LNG_TOP - 1, 8)
+    ReDim aItems(0 To 3) As LongLong
+    aItems(3) = LNG_BIG
+    uPair.Value = aItems(3)
+    Console.WriteLine aItems(3) & " " & uPair.Value & " " & LenB(uPair) & " " & aList(1) & " " & aList(2)
+    pvAdd m_lTotal
+    pvAdd m_lTotal, 5
+    Console.WriteLine m_lTotal
+    For lIdx = 10000000000^ To 10000000003^
+        lSum = lSum + lIdx
+    Next
+    Console.WriteLine lSum & " " & lIdx
+    Console.WriteLine pvSelect(2) & " " & pvSelect(15000000000^) & " " & pvSelect(LNG_BIG) & " " & pvSelect(-1)
+    For lCase = 1 To 8
+        pvError lCase
+    Next
+End Sub

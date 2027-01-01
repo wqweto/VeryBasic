@@ -30,7 +30,7 @@ Private Const STR_FILE_WORDS            As String = "Open Close Get Put Seek Pri
 Private Const STR_OPEN_WORDS            As String = "Input Output Append Binary Random Access Read Write Lock Shared Len"
 Private Const STR_STATEMENT_WORDS       As String = "Attribute Erase LSet RSet DefBool DefByte DefCur DefDate DefDbl DefInt DefLng DefObj DefSng DefStr DefVar"
 '--- names
-Private Const STR_KNOWN_NAMES           As String = "Any CBool CByte CCur CDate CDbl CInt CLng CSng CStr CVar Close Collection Debug Empty Err GoSub Load Null Print Reset Spc Tab Unload VBA7 VeryBasic Width Win32 Win64"
+Private Const STR_KNOWN_NAMES           As String = "Any CBool CByte CCur CDate CDbl CInt CLng CLngLng CSng CStr CVar Close Collection Debug Empty Err GoSub Load LongLong Null Print Reset Spc Tab Unload VBA7 VeryBasic Width Win32 Win64"
 Private Const STR_LIBRARY_MODULES       As String = "App Console"
 '--- open blocks
 Private Const STR_BLOCK_PROCEDURE       As String = "P"

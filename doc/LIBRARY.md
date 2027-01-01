@@ -270,6 +270,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `vbDataObject` | 13 |
 | `vbDecimal` | 14 |
 | `vbByte` | 17 |
+| `vbLongLong` | 20 |
 | `vbUserDefinedType` | 36 |
 | `vbArray` | 8192 |
 

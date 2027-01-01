@@ -35,7 +35,7 @@ Options of build:
   --emit-c <file>  Saves the C code of the machine code and makes no program
   --pdb            Makes machine code and a PDB file for debuggers of Windows,
                    with the names and the lines of the .veb files
-  --unchecked      Makes machine code without checks for the range of a Long
+  --unchecked      Makes machine code without checks for the range of whole numbers
                    and for the indexes of arrays
   --uncompressed   Leaves the bytecode in the new file as it is
 

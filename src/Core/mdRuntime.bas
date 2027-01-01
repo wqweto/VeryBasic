@@ -17,6 +17,8 @@ DefObj A-Z
 '--- for SafeArray features
 Private Const FADF_STATIC                   As Long = &H2
 Private Const FADF_FIXEDSIZE                As Long = &H10
+'--- VARTYPE
+Private Const VT_I8                         As Integer = 20
 '--- HRESULT
 Private Const DISP_E_TYPEMISMATCH           As Long = &H80020005
 Private Const DISP_E_OVERFLOW               As Long = &H8002000A
@@ -33,7 +35,6 @@ Private Declare Function VarCySub Lib "oleaut32" (ByVal cyLeft As Currency, ByVa
 Private Declare Function VarDateFromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, pdateOut As Date) As Long
 Private Declare Function VarI4FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, plOut As Long) As Long
 #If Win64 Then
-Private Declare Function VarI8FromR8 Lib "oleaut32" (ByVal dblIn As Double, plOut As LongPtr) As Long
 Private Declare Function VarI8FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, plOut As LongPtr) As Long
 #End If
 Private Declare Function VarR8FromStr Lib "oleaut32" (ByVal strIn As LongPtr, ByVal lcid As Long, ByVal dwFlags As Long, pdblOut As Double) As Long
@@ -41,6 +42,7 @@ Private Declare Function VarR8Pow Lib "oleaut32" (ByVal dblLeft As Double, ByVal
 Private Declare Function VarMul Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
 Private Declare Function VarDiv Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
 Private Declare Function VarAdd Lib "oleaut32" (pvarLeft As Variant, pvarRight As Variant, pvarResult As Variant) As Long
+Private Declare Function VariantChangeType Lib "oleaut32" (pvargDest As Variant, pvarSrc As Variant, ByVal wFlags As Integer, ByVal vt As Integer) As Long
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
 
 Private Type SAFEARRAY1D
@@ -68,6 +70,7 @@ Public Const LNG_VARIANT_HIGH           As Long = 3
 #End If
 '--- values
 Public Const LNG_VARIANT_DATA           As Long = 2
+Private Const DBL_WIDE                  As Double = 9.2233720368547758E+18
 Public Const LNG_MIN_LONG               As Long = &H80000000
 Public Const LNG_MAX_LONG               As Long = &H7FFFFFFF
 Private Const LNG_EXPONENT_MASK         As Long = &H7FF00000
@@ -138,6 +141,66 @@ End Function
 
 Public Function ParseCurrency(sText As String, ByVal lLocale As Long, cyResult As Currency) As UcsErrorEnum
     ParseCurrency = pvGetError(VarCyFromStr(StrPtr(sText), lLocale, 0, cyResult))
+End Function
+
+'--- a number of 64 bits in a Variant, or a Long when it fits in one. The text has only digits, or starts with &H or &O
+Public Function ParseWide(sText As String, vResult As Variant) As Boolean
+    Dim vValue          As Variant
+
+    If VariantChangeType(vValue, sText, 0, VT_I8) = 0 Then
+        ShrinkWide vValue, vResult
+        ParseWide = True
+    End If
+End Function
+
+Public Sub ShrinkWide(vValue As Variant, vResult As Variant)
+    If vValue >= -2147483648# And vValue <= 2147483647# Then
+        vResult = CLng(vValue)
+    Else
+        vResult = vValue
+    End If
+End Sub
+
+'--- the value of another type as a number of 64 bits. Windows refuses a Double over 2 ^ 61, so its halves are converted
+Public Function ConvertToWide(vValue As Variant, vResult As Variant) As Long
+    Dim dblHigh         As Double
+    Dim vHigh           As Variant
+    Dim vLow            As Variant
+    Dim vFactor         As Variant
+
+    If VarType(vValue) = vbDouble Then
+        If Abs(vValue) >= 2 ^ 53 And vValue >= -(2 ^ 63) And vValue < 2 ^ 63 Then
+            dblHigh = Int(vValue / 2 ^ 32)
+            Call VariantChangeType(vHigh, dblHigh, 0, VT_I8)
+            Call VariantChangeType(vFactor, 2 ^ 32, 0, VT_I8)
+            Call VariantChangeType(vLow, vValue - dblHigh * 2 ^ 32, 0, VT_I8)
+            Call VarMul(vHigh, vFactor, vHigh)
+            ConvertToWide = VarAdd(vHigh, vLow, vResult)
+            Exit Function
+        End If
+    End If
+    ConvertToWide = VariantChangeType(vResult, vValue, 0, VT_I8)
+End Function
+
+'--- the halves of the number in a Variant
+Public Sub GetWideParts(vValue As Variant, lLow As Long, lHigh As Long)
+    Dim aParts(0 To 1)  As Long
+
+    Call CopyMemory(VarPtr(aParts(0)), VarPtr(vValue) + 8, 8)
+    lLow = aParts(0)
+    lHigh = aParts(1)
+End Sub
+
+Public Function CreateWide(ByVal lLow As Long, ByVal lHigh As Long) As Variant
+    Dim aParts(0 To 1)  As Long
+    Dim nKind           As Integer
+
+    aParts(0) = lLow
+    aParts(1) = lHigh
+    nKind = VT_I8
+    CreateWide = 0&
+    Call CopyMemory(VarPtr(CreateWide), VarPtr(nKind), 2)
+    Call CopyMemory(VarPtr(CreateWide) + 8, VarPtr(aParts(0)), 8)
 End Function
 
 Public Function ParseDate(sText As String, ByVal lLocale As Long, dResult As Date) As UcsErrorEnum
@@ -804,7 +867,11 @@ Private Function pvConvertPointer(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As U
         Case Else
             pvConvertPointer = pvConvertNumber(eFrom, ucsTypDbl, lTop)
             If pvConvertPointer = ucsErrNone Then
-                pvConvertPointer = pvGetError(VarI8FromR8(g_uMem.Doubles(lTop \ 2), lValue))
+                If g_uMem.Doubles(lTop \ 2) >= -DBL_WIDE And g_uMem.Doubles(lTop \ 2) < DBL_WIDE Then
+                    lValue = g_uMem.Doubles(lTop \ 2)
+                Else
+                    pvConvertPointer = ucsErrOverflow
+                End If
             End If
         End Select
         g_uMem.Pointers(lTop) = lValue

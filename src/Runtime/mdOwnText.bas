@@ -14,6 +14,8 @@ DefObj A-Z
 ' API
 '=========================================================================
 
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
 '--- for LCMapString
 Private Const LCMAP_LOWERCASE               As Long = &H100
 Private Const LCMAP_UPPERCASE               As Long = &H200
@@ -774,6 +776,23 @@ Public Function OwnOct(vValue As Variant) As String
     OwnOct = pvFormatBits(vValue, 3)
 End Function
 
+#If Win64 Then
+Private Function pvFormatWideBits(ByVal lValue As LongPtr, ByVal lBits As Long) As String
+    Dim lMask           As LongPtr
+    Dim lFactor         As LongPtr
+    Dim lDigit          As LongPtr
+
+    lFactor = 2 ^ lBits
+    lMask = 2 ^ (64 - lBits)
+    Do
+        lDigit = lValue And (lFactor - 1)
+        pvFormatWideBits = ChrW$(CLng(lDigit) + IIf(lDigit > 9, ucsChrUpperA - 10, ucsChr0)) & pvFormatWideBits
+        '--- shifts the bits without the sign
+        lValue = ((lValue - lDigit) \ lFactor) And (lMask - 1)
+    Loop While lValue <> 0
+End Function
+#End If
+
 Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
     Dim lValue          As Long
     Dim lDigit          As Long
@@ -782,6 +801,12 @@ Private Function pvFormatBits(vValue As Variant, ByVal lBits As Long) As String
         On Error GoTo 0
         Err.Raise ucsErrTypeMismatch
     End If
+#If Win64 Then
+    If VarType(vValue) = VT_I8 Then
+        pvFormatBits = pvFormatWideBits(vValue, lBits)
+        Exit Function
+    End If
+#End If
     lValue = CLng(vValue)
     If VarType(vValue) = vbInteger Or VarType(vValue) = vbBoolean Then
         lValue = lValue And &HFFFF&

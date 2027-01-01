@@ -489,6 +489,7 @@ Public Sub LoadConstants()
     AddConstant "vbDataObject", ucsTypLong, 13&
     AddConstant "vbDecimal", ucsTypLong, 14&
     AddConstant "vbByte", ucsTypLong, 17&
+    AddConstant "vbLongLong", ucsTypLong, 20&
     AddConstant "vbUserDefinedType", ucsTypLong, 36&
     AddConstant "vbArray", ucsTypLong, 8192&
     AddConstant "vbUseSystem", ucsTypLong, 0&

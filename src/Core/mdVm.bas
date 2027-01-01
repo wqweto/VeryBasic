@@ -48,6 +48,8 @@ Private Const PAGE_READWRITE                As Long = &H4
 Private Const MEM_COMMIT                    As Long = &H1000
 Private Const MEM_RESERVE                   As Long = &H2000
 Private Const MEM_RELEASE                   As Long = &H8000&
+'--- VARTYPE
+Private Const VT_I8                         As Long = 20
 '--- HRESULT
 Private Const E_NOTIMPL                     As Long = &H80004001
 '--- for Variants
@@ -1396,6 +1398,8 @@ Private Sub pvStoreConstant(ByVal lTop As LongPtr, vValue As Variant)
         g_uMem.Currencies(lTop \ 2) = vValue
     Case vbDate
         g_uMem.Dates(lTop \ 2) = vValue
+    Case VT_I8
+        GetWideParts vValue, g_uMem.Longs(lTop), g_uMem.Longs(lTop + 1)
     Case vbString
         g_uMem.Strings(lTop) = vValue
         m_cStrings.Add lTop
@@ -2452,7 +2456,7 @@ Private Function pvRun() As UcsStopEnum
             g_uMem.Longs(lBase + lOperand + 1) = g_uMem.Longs(lTop + 1)
             lTop = lTop - LNG_SLOT
             lPos = lPos + 2
-        Case ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate, ucsOpcLoadGlobalDbl, ucsOpcLoadGlobalCur, ucsOpcLoadGlobalDate
+        Case ucsOpcPushDbl, ucsOpcPushCur, ucsOpcPushDate, ucsOpcPushWide, ucsOpcLoadGlobalDbl, ucsOpcLoadGlobalCur, ucsOpcLoadGlobalDate
             lTop = lTop + LNG_SLOT
             g_uMem.Longs(lTop) = g_uMem.Longs(lOperand)
             g_uMem.Longs(lTop + 1) = g_uMem.Longs(lOperand + 1)

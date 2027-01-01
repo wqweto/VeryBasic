@@ -1230,12 +1230,17 @@ Public Function OwnTypeName(vValue As Variant) As String
 End Function
 
 Private Function pvGetKindName(ByVal lKind As Long) As String
+    Const VT_I8         As Long = 20
     Const STR_NAMES     As String = "Empty Null Integer Long Single Double Currency Date String Object Error Boolean Variant Unknown Decimal"
 
     If lKind = vbByte Then
         pvGetKindName = "Byte"
     ElseIf lKind <= vbDecimal Then
         pvGetKindName = Split(STR_NAMES)(lKind)
+#If Win64 Then
+    ElseIf lKind = VT_I8 Then
+        pvGetKindName = "LongLong"
+#End If
     Else
         pvRaise ucsErrInvalidVariable
     End If
