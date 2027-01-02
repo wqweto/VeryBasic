@@ -1,0 +1,113 @@
+light\main.veb created, source files: 6
+form txtWindow got
+window 0 scale 900x600
+start
+  .........................................................................
+  .rrrrrrrrrrrryyy....................rrrrrrrrrrrr........rrrrrrrrrrrryyy..
+  .rgggggggggggyyy....................rggggggggggg........rgggggggggggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyy....................rggggggggggg........rgggggggggggyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .........................................................................
+drawn outside of Paint
+  .........................................................................
+  .rrrrrrrrrrrryyy....................rrrrrrrrrrrr........rrrrrrrrrrrryyy..
+  .rgggggggggggyyy....................rggggggggggg........rgggggggggggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyyccccclllllllccccccccrgggggggggggccccccccrgllllllllggyyy..
+  .rgmmmmmmmmmmyyy....................rggggggggggg........rgggggggggggyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .........................................................................
+erased
+  .........................................................................
+  .yyyyyyyyyyyyyyy........................................rrrrrrrrrrrryyy..
+  .yyyyyyyyyyyyyyy........................................rgggggggggggyyy..
+  .yyllllllllyyyyyccccclllllllccccccccccccccccccccccccccccrgllllllllggyyy..
+  .yyllllllllyyyyyccccclllllllccccccccccccccccccccccccccccrgllllllllggyyy..
+  .yyllllllllyyyyyccccclllllllccccccccccccccccccccccccccccrgllllllllggyyy..
+  .yymmmmmmmmmmyyyccccclllllllccccccccccccccccccccccccccccrgllllllllggyyy..
+  .yymmmmmmmmmmyyyccccclllllllccccccccccccccccccccccccccccrgllllllllggyyy..
+  .yymmmmmmmmmmyyy........................................rgggggggggggyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .yymmmmmmmmmmyyy........................................yyyyyyyyyyyyyyy..
+  .........................................................................
+ctlSolid hide
+moved and hidden
+  .........................................................................
+  ........................................................rrrrrrrrrrrryyy..
+  .......................................rrrrrrrrrrr......rgggggggggggyyy..
+  ................ccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  ................ccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  ................ccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  ...mmmmmmmmmm...ccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  ...mmmmmmmmmm...ccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  ...mmmmmmmmmm..........................ggggggggggg......rgggggggggggyyy..
+  ...mmmmmmmmmm..........................ggggggggggg......yyyyyyyyyyyyyyy..
+  ...mmmmmmmmmm...........................................yyyyyyyyyyyyyyy..
+  .........................................................................
+in front
+  .........................................................................
+  .rrrrrrrrrrrryyy........................................rrrrrrrrrrrryyy..
+  .rgggggggggggyyy.......................rrrrrrrrrrr......rgggggggggggyyy..
+  .rgllllllllggyyyccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  .rgllllllllggyyyccccclllllllcccccccccccgggggggggggccccccrgllllllllggyyy..
+  .rgggggggggggyyy.......................ggggggggggg......rgggggggggggyyy..
+  .yyyyyyyyyyyyyyy.......................ggggggggggg......yyyyyyyyyyyyyyy..
+  .yyyyyyyyyyyyyyy........................................yyyyyyyyyyyyyyy..
+  .........................................................................
+mouse 100,25
+ctlClip hit test 150,75 0
+form down 1500,375
+ctlClip hit test 150,75 0
+mouse 142,55
+ctlClip hit test 780,525 0
+ctlClip down 1 780,525
+ctlClip hit test 780,525 0
+mouse 174,30
+ctlFree hit test 60,90 3
+ctlFree down 1 60,90
+ctlFree hit test 60,90 3
+mouse 172,62
+ctlFree hit test 30,570 0
+form down 2580,930
+ctlFree hit test 30,570 0
+mouse 250,55
+ctlLast down 1 150,525
+form txtWindow lost
+ctlLast got
+ctlLast lost
+form txtWindow got
+key 9
+form txtWindow lost
+form ctlSolid got
+ctlSolid got
+  active ctlSolid
+key 65
+ctlSolid key 65
+  active ctlSolid
+key 9
+ctlSolid lost
+form ctlSolid lost
+ctlLast got
+  active ctlLast
+key 9
+ctlLast lost
+form txtWindow got
+  active txtWindow
+ctlSolid hide
+ctlClip hide
+ctlFree hide
+ctlLast hide
+exit 0

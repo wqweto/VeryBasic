@@ -1,0 +1,10 @@
+Type=Exe
+Form=fLight.frm
+UserControl=ucLightSolid.ctl
+UserControl=ucLightClip.ctl
+UserControl=ucLightFree.ctl
+Module=mdLight; mdLight.bas
+Module=mdLog; mdLog.bas
+Startup="Sub Main"
+ExeName32="light.exe"
+Name="LightTest"

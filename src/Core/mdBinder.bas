@@ -1867,6 +1867,7 @@ Private Function pvBindLate(ByVal lNode As Long, ByVal lCallee As Long, ByVal eA
     g_uTree.Nodes(lNode).Access = eAccess
     g_uTree.Nodes(lNode).DataType = ucsTypVar
     g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lCallee).NameId
+    g_uTree.Nodes(lNode).Index = ucsTypVar
 End Function
 
 '--- the number of a type from a type library, 0 for any other
@@ -1921,6 +1922,10 @@ Private Function pvBindLibraryMember(ByVal lNode As Long, ByVal lCallee As Long,
         End If
     End If
     pvBindLibraryMember = pvFinishLibraryMember(lNode, lCallee, eAccess, uMember, eChosen)
+    If eChosen = ucsBndLet And Not uMember.IsDirect Then
+        '--- see mdEmitter.EmitAssign
+        g_uTree.Nodes(lNode).Index = uMember.ValueType
+    End If
     If pvBindLibraryMember And eMode >= ucsBndLet And eChosen = ucsBndValue Then
         If eMode = ucsBndLet And GetSlot(g_uTree.Nodes(lNode).DataType) = ucsTypObj Then
             pvBindLibraryMember = pvBindDefault(lNode, eMode)
@@ -1963,6 +1968,10 @@ Private Function pvFinishLibraryMember(ByVal lNode As Long, ByVal lCallee As Lon
             If Not uMember.ParamIsByRef(lIdx) And HasAddress(lArg) And GetSlot(g_uTree.Nodes(lArg).DataType) <> ucsTypObj Then
                 '--- the value is enough, so it can have another type
                 pvWrapValue lArg
+            End If
+            If g_uTree.Nodes(lArg).DataType = ucsTypVar And uMember.ParamTypes(lIdx) <> ucsTypVar And Not uMember.ParamIsByRef(lIdx) Then
+                WrapNode lArg, ucsNodParen
+                g_uTree.Nodes(lArg).DataType = uMember.ParamTypes(lIdx)
             End If
         End If
         lCount = lCount + 1

@@ -45,6 +45,8 @@ Private Const STR_SIMPLE_KINDS              As String = "OBILTU"
 #End If
 '--- HRESULT
 Private Const DISP_E_BADCALLEE              As Long = &H80020010
+'--- windows
+Private Const GWL_WNDPROC                   As Long = -4
 '--- memory
 Private Const PAGE_READWRITE                As Long = 4
 Private Const PAGE_EXECUTE_READ             As Long = &H20
@@ -53,11 +55,19 @@ Private Const MEM_RESERVE                   As Long = &H2000
 Private Const MEM_RELEASE                   As Long = &H8000&
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (ByVal lpDestination As LongPtr, ByVal lpSource As LongPtr, ByVal cbLength As LongPtr)
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, ByVal prgvt As LongPtr, ByVal prgpvarg As LongPtr, ByVal pvargResult As LongPtr) As Long
+Private Declare Function EnumThreadWindows Lib "user32" (ByVal dwThreadId As Long, ByVal lpfn As LongPtr, ByVal lParam As LongPtr) As Long
+Private Declare Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
 Private Declare Function FlushInstructionCache Lib "kernel32" (ByVal hProcess As LongPtr, ByVal lpBaseAddress As LongPtr, ByVal dwSize As LongPtr) As Long
 Private Declare Function GetCurrentProcess Lib "kernel32" () As LongPtr
 Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
 Private Declare Function GetProcAddress Lib "kernel32" (ByVal hModule As LongPtr, ByVal lpProcName As LongPtr) As LongPtr
+#If Win64 Then
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongPtrW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+#Else
+Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
+#End If
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
 #If Win64 And STUB = 0 Then
 Private Declare Function RtlAddFunctionTable Lib "kernel32" (ByVal lpTable As LongPtr, ByVal lCount As Long, ByVal lpBase As LongPtr) As Long
@@ -204,6 +214,9 @@ End Sub
 Public Sub TerminateNative()
     Dim vElem           As Variant
 
+    '--- a window that the program has left would call the memory that is released here
+    StopCallbacks
+    Call EnumThreadWindows(GetCurrentThreadId(), AddressOf pvCloseWindow, 0)
     For Each vElem In m_cPages
 #If Win64 And STUB = 0 Then
         '--- all pages are parts of the first one
@@ -223,6 +236,25 @@ Public Sub TerminateNative()
     Erase m_aCallbacks
     Erase m_aBindings
 End Sub
+
+'--- for EnumThreadWindows. With lParam all windows and not only those of the program
+Private Function pvCloseWindow(ByVal hWnd As LongPtr, ByVal lParam As LongPtr) As Long
+    Dim lpProcedure     As LongPtr
+    Dim vElem           As Variant
+
+    pvCloseWindow = 1
+    If lParam <> 0 Then
+        Call DestroyWindow(hWnd)
+        Exit Function
+    End If
+    lpProcedure = GetWindowLong(hWnd, GWL_WNDPROC)
+    For Each vElem In m_cPages
+        If lpProcedure >= vElem And lpProcedure < vElem + 2 * LNG_PAGE_SIZE Then
+            Call DestroyWindow(hWnd)
+            Exit For
+        End If
+    Next
+End Function
 
 '--- the letter in the description of a call, by the type of the parameter
 Public Function GetNativeKind(ByVal eSlot As UcsDataTypeEnum) As String
@@ -708,6 +740,9 @@ Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
         uCall.Address = GetProcAddress(hModule, Val(Mid$(uCall.Name, 2)))
     Else
         uCall.Address = pvGetFunction(hModule, uCall.Name)
+        If uCall.Name = "ExitProcess" And uCall.Address <> 0 And LCase$(uCall.Library) Like "kernel32*" Then
+            uCall.Address = pvGetAddress(AddressOf pvExitProcess)
+        End If
     End If
     If uCall.Address = 0 Then
         SetError ucsErrNoEntryPoint, g_uErr.Line
@@ -716,6 +751,17 @@ Private Function pvFindFunction(uCall As UcsNativeType) As UcsErrorEnum
         pvFindFunction = ucsErrNoEntryPoint
     End If
 End Function
+
+Private Function pvGetAddress(ByVal lpAddress As LongPtr) As LongPtr
+    pvGetAddress = lpAddress
+End Function
+
+'--- the runtime of VB6 still sends messages to windows when it is unloaded, and by then other libraries can be gone
+Private Sub pvExitProcess(ByVal lExitCode As Long)
+    StopCallbacks
+    Call EnumThreadWindows(GetCurrentThreadId(), AddressOf pvCloseWindow, 1)
+    Call ExitProcess(lExitCode)
+End Sub
 
 #If Win64 Then
 Private Function pvReturnAddress(ByVal lpValue As LongPtr) As LongPtr

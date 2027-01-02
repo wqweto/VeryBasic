@@ -40,6 +40,10 @@
 - variables for `[out]` parameters lose their value before the call, `ucsFlgOutput` - `mdEmitter.pvEmitEmpty`; test - `test/lang/out-variables.veb`
 - values of properties that VB6 refuses, drawing point by point - `pvCheckValue` in `src/Std/Forms.veb`; compared with VB6 through `test/import/values.vbp`
 - start of controls from the designer part: properties first, then the windows - `ControlBase.pvStartControl`, `frStart` in `src/Std/Forms.veb`; test - `test/lang/control-window-early.veb`
+- user controls without a window (`Windowless`): `frIsLight` in `ControlBase` - drawing `pvDrawLight`, mouse `frFindInside`, `BaseHit`, focus `frGetFocusWindow`, drawing outside of Paint `Surface.pvOpenOutside`, masks `UserControl.pvUpdateMask` - `src/Std/Forms.veb`; compared with VB6 through `test/import/light.vbp`
+- controls of an unloaded form end at once and are made again when one of them is used - `mdEmitter.pvEmitWake`, `EmitControlsStart`, `EmitControlsEnd`, `Form.pvReleaseControls`, `[_WakeForm]` in `src/Std/Forms.veb`; test - `test/lang/form-unload-controls.veb`
+- types of parameters and properties of a library, to which a Variant is converted before the call - `mdTypeLibs.pvGetValueType`, `mdBinder.pvFinishLibraryMember`, `mdEmitter.EmitAssign`; test - `test/lang/library-values.veb`
+- end of the process: no callbacks and no windows after it - `mdVm.StopCallbacks`, `mdNative.pvExitProcess`, `pvCloseWindow`; tests - `test/lang/exit-process.veb`, `form-start-error.veb`
 - members that late calls find in forms and user controls, and those that VB6 hides - `mdObjects.FindOwner`, `pvIsHiddenMember`, `own_is_hidden_member` in `src/Native/program.h`; the address of an object in a variable `As UserControl` - `cCompiler.pvCheckCopied`, `mdEmitter.pvEmitAddressCast`; test - `test/lang/late-control-members.veb`
 - places and sizes of controls as in VB6: whole twips `pvRoundToTwips`, smallest sizes `ControlBase.pvGetLimits`, order of controls with `Align` `frAlignChildren`, state of `hDC` `Surface.pvPrepareDC` - `src/Std/Forms.veb`; tests - `test/lang/control-places.veb`
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`

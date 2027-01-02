@@ -1,8 +1,8 @@
 forms\main.veb created, source files: 4
 bar initialize
+bar resize 100 20
 bar read 20 none
 form initialize
-bar resize 100 20
 form load 400 300 3 90 Forms "test"
 icon 3 picture 3 847
 ucLevel ucBar 200 200 100 20 False in fMain tab 11 True error 438

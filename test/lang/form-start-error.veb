@@ -1,0 +1,49 @@
+'--- an error while a form makes its controls ends the program. The window that is left does not call it any more
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class ucPart
+    Private Sub UserControl_Initialize()
+        Console.WriteLine "part " & (UserControl.hWnd <> 0)
+    End Sub
+End Class
+
+Partial Class ucPart
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+End Class
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents ctlPart          As ucPart
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Set ctlPart = AddControl(New ucPart, "ctlPart")
+        Err.Raise 5
+    End Sub
+End Class
+
+fMain.Show

@@ -127,6 +127,7 @@ Private m_bErrorStop                As Boolean
 Private m_bRaising                  As Boolean
 Private m_bMustHandle               As Boolean
 Private m_bFailed                   As Boolean
+Private m_bIsStopped                As Boolean
 '--- debugger
 Private m_bDebugging                As Boolean
 Private m_lFlags                    As LongPtr
@@ -396,6 +397,7 @@ Public Sub InitVm(Optional ByVal Flags As LongPtr)
     m_lFrame = 0
     m_lFloor = 0
     m_bReleased = False
+    m_bIsStopped = False
     m_eError = ucsErrNone
     ReDim g_aTypes(LNG_TYPE_FIRST To LNG_TYPE_FIRST) As UcsTypeInfo
     InitObjects
@@ -3286,7 +3288,7 @@ End Function
 Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr, ByVal lpResult As LongPtr) As Long
     Dim lpObject        As LongPtr
 
-    If m_lpStack = 0 Then
+    If m_lpStack = 0 Or m_bIsStopped Then
         Exit Function
     End If
     If lProcedure < 0 Then
@@ -3315,6 +3317,11 @@ Public Function HandleCallback(ByVal lProcedure As Long, ByVal lpArgs As LongPtr
     End If
     pvCallFromOutside lProcedure, lpObject, 0, lpArgs, False, lpResult
 End Function
+
+'--- no code of the program runs after that
+Public Sub StopCallbacks()
+    m_bIsStopped = True
+End Sub
 
 '--- while the program shows the error that ends it, no code of it runs any more. Its windows still draw themselves
 Private Function pvIgnoreMessage(ByVal lCount As Long, ByVal lArgs As LongPtr) As LongPtr

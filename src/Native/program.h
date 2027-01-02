@@ -1264,7 +1264,8 @@ static vb_i4 own_invoke_procedure(const vb_procedure *q, vb_ptr self, const vb_c
 static vb_i4 own_take_exception(vb_exception *info)
 {
     vb_i4 e = info->code;
-    if (e == 0) e = own_automation_error(info->result);
+    /* as in VB6 only the numbers of Visual Basic become short */
+    if (e == 0) e = ((vb_u4)info->result >> 16) == 0x800A ? info->result & 0xFFFF : info->result;
     own_clear_error();
     vb_err.number = e;
     vb_err.description = info->description;

@@ -1,0 +1,37 @@
+'--- a Variant for a parameter or a property of a library that has another type is converted before the call, as in VB6
+Option Explicit
+Import Library "Microsoft ActiveX Data Objects 6.1 Library"
+
+Private Sub Report(ByVal sText As String)
+    Console.WriteLine sText & " " & Err.Number & " " & Err.Description
+    Err.Clear
+End Sub
+
+Private Sub Main()
+    Dim rsData          As ADODB.Recordset
+    Dim vValue          As Variant
+    Dim oLate           As Object
+
+    On Error Resume Next
+    Set rsData = New ADODB.Recordset
+    rsData.Fields.Append "Name", adVarWChar, 10, adFldIsNullable
+    rsData.Open
+    rsData.AddNew
+    For Each vValue In Array(Null, "abc", Empty, 1E+20, Array(1))
+        Console.WriteLine "value " & TypeName(vValue)
+        rsData.Sort = vValue
+        Report "  sort"
+        rsData.MaxRecords = vValue
+        Report "  records"
+        rsData.Move vValue
+        Report "  move"
+        rsData.Filter = vValue
+        Report "  filter"
+    Next
+    vValue = Null
+    Set oLate = rsData
+    oLate.Sort = vValue
+    Report "late sort"
+    oLate.Move vValue
+    Report "late move"
+End Sub

@@ -1,0 +1,29 @@
+args: run library-values.veb
+--- output
+value Null
+  sort 94 Invalid use of Null
+  records 94 Invalid use of Null
+  move 94 Invalid use of Null
+  filter 3001 Arguments are of the wrong type, are out of acceptable range, or are in conflict with one another.
+value String
+  sort 3265 Item cannot be found in the collection corresponding to the requested name or ordinal.
+  records 13 Type mismatch
+  move 13 Type mismatch
+  filter 3001 Arguments are of the wrong type, are out of acceptable range, or are in conflict with one another.
+value Empty
+  sort 0 
+  records 3705 Operation is not allowed when the object is open.
+  move 0 
+  filter 3001 Arguments are of the wrong type, are out of acceptable range, or are in conflict with one another.
+value Double
+  sort 3265 Item cannot be found in the collection corresponding to the requested name or ordinal.
+  records 6 Overflow
+  move 6 Overflow
+  filter 3001 Arguments are of the wrong type, are out of acceptable range, or are in conflict with one another.
+value Variant()
+  sort 13 Type mismatch
+  records 13 Type mismatch
+  move 13 Type mismatch
+  filter 3001 Arguments are of the wrong type, are out of acceptable range, or are in conflict with one another.
+late sort -2147352571 Type mismatch.
+late move -2147352571 Type mismatch.

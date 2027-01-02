@@ -936,7 +936,13 @@ Private Const EDGE_ETCHED                   As Long = 6
 Private Const EDGE_SUNKEN                   As Long = 10
 Private Const BF_RECT                       As Long = 15
 '--- regions
+Private Const RGN_AND                       As Long = 1
 Private Const RGN_OR                        As Long = 2
+Private Const RGN_COPY                      As Long = 5
+'--- flags of GetDCEx
+Private Const DCX_CACHE                     As Long = 2
+Private Const DCX_CLIPCHILDREN              As Long = 8
+Private Const DCX_CLIPSIBLINGS              As Long = 16
 '--- flags of DrawIconEx
 Private Const DI_NORMAL                     As Long = 3
 '--- DDE: what DdeInitialize and the callback get, and the answers
@@ -1215,7 +1221,9 @@ Private Declare Function GetAncestor Lib "user32" (ByVal hWnd As LongPtr, ByVal 
 Private Declare Function GetClientRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetClipboardData Lib "user32" (ByVal wFormat As Long) As LongPtr
 Private Declare Function GetCursorPos Lib "user32" (lpPoint As POINTAPI) As Long
+Private Declare Function ExtSelectClipRgn Lib "gdi32" (ByVal hDC As LongPtr, ByVal hRgn As LongPtr, ByVal nMode As Long) As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function GetDCEx Lib "user32" (ByVal hWnd As LongPtr, ByVal hRgnClip As LongPtr, ByVal nFlags As Long) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
 Private Declare Function GetDIBits Lib "gdi32" (ByVal hDC As LongPtr, ByVal hBitmap As LongPtr, ByVal nStartScan As Long, ByVal nNumScans As Long, lpBits As Any, lpBI As BITMAPINFOHEADER, ByVal wUsage As Long) As Long
 Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As String) As Long
@@ -1244,6 +1252,7 @@ Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongPtrW" (B
 #Else
 Private Declare Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As LongPtr
 #End If
+Private Declare Function GetViewportOrgEx Lib "gdi32" (ByVal hDC As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function GetWindowRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As RECT) As Long
 Private Declare Function GetWindowText Lib "user32" Alias "GetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As LongPtr, ByVal nMaxCount As Long) As Long
 Private Declare Function GetWindowTextLength Lib "user32" Alias "GetWindowTextLengthW" (ByVal hWnd As LongPtr) As Long
@@ -1255,6 +1264,7 @@ Private Declare Function GlobalAlloc Lib "kernel32" (ByVal wFlags As Long, ByVal
 Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
 Private Declare Sub InitCommonControls Lib "comctl32" ()
+Private Declare Function IntersectClipRect Lib "gdi32" (ByVal hDC As LongPtr, ByVal nLeft As Long, ByVal nTop As Long, ByVal nRight As Long, ByVal nBottom As Long) As Long
 Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, lpRect As Any, ByVal bErase As Long) As Long
 Private Declare Function IsClipboardFormatAvailable Lib "user32" (ByVal wFormat As Long) As Long
 Private Declare Function IsIconic Lib "user32" (ByVal hWnd As LongPtr) As Long
@@ -1270,14 +1280,20 @@ Private Declare Function MoveToEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As 
 Private Declare Function OleLoadPicture Lib "oleaut32" (ByVal lpstream As Object, ByVal lSize As Long, ByVal fRunmode As Long, riid As Any, lplpvObj As Any) As Long
 Private Declare Function OleCreatePictureIndirect Lib "oleaut32" (lpPictDesc As PICTDESC, riid As Any, ByVal fOwn As Long, lplpvObj As Any) As Long
 Private Declare Function OpenClipboard Lib "user32" (ByVal hWndNewOwner As LongPtr) As Long
+Private Declare Function OffsetRgn Lib "gdi32" (ByVal hRgn As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
+Private Declare Function OffsetViewportOrgEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, lpPoint As POINTAPI) As Long
 Private Declare Function Pie Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long, ByVal X4 As Long, ByVal Y4 As Long) As Long
+Private Declare Function PtInRegion Lib "gdi32" (ByVal hRgn As LongPtr, ByVal X As Long, ByVal Y As Long) As Long
+Private Declare Function RectVisible Lib "gdi32" (ByVal hDC As LongPtr, lpRect As RECT) As Long
 Private Declare Function RegisterClass Lib "user32" Alias "RegisterClassW" (lpWndClass As WNDCLASS) As Integer
 Private Declare Function ReleaseCapture Lib "user32" () As Long
 Private Declare Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
 Private Declare Function PrintWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal hdcBlt As LongPtr, ByVal nFlags As Long) As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function RestoreDC Lib "gdi32" (ByVal hDC As LongPtr, ByVal nSavedDC As Long) As Long
 Private Declare Function RemoveProp Lib "user32" Alias "RemovePropW" (ByVal hWnd As LongPtr, ByVal lpString As String) As LongPtr
 Private Declare Function RoundRect Lib "gdi32" (ByVal hDC As LongPtr, ByVal X1 As Long, ByVal Y1 As Long, ByVal X2 As Long, ByVal Y2 As Long, ByVal X3 As Long, ByVal Y3 As Long) As Long
+Private Declare Function SaveDC Lib "gdi32" (ByVal hDC As LongPtr) As Long
 Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
 Private Declare Function ScreenToClient Lib "user32" (ByVal hWnd As LongPtr, lpPoint As POINTAPI) As Long
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -1304,6 +1320,7 @@ Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongPtrW" (B
 #Else
 Private Declare Function SetWindowLong Lib "user32" Alias "SetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long, ByVal dwNewLong As LongPtr) As LongPtr
 #End If
+Private Declare Function SetViewportOrgEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, lpPoint As POINTAPI) As Long
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal nWidth As Long, ByVal nHeight As Long, ByVal wFlags As Long) As Long
 Private Declare Function SetWindowRgn Lib "user32" (ByVal hWnd As LongPtr, ByVal hRgn As LongPtr, ByVal bRedraw As Long) As Long
 Private Declare Function SetWindowText Lib "user32" Alias "SetWindowTextW" (ByVal hWnd As LongPtr, ByVal lpString As String) As Long
@@ -1534,6 +1551,7 @@ Private Const ERR_READ_ONLY         As Long = 383
 Private Const ERR_NO_SET            As Long = 387
 Private Const ERR_NO_MEMBER         As Long = 438
 Private Const ERR_NOT_MOVABLE       As Long = 384
+Private Const ERR_NO_SITE           As Long = 398
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
 Private Const ERR_MODAL_MDI_FORM    As Long = 403
@@ -1567,6 +1585,8 @@ Private m_oClipboard                As ClipboardObject
 Private m_oPrinters                 As PrintersCollection
 '--- forms
 Private m_cForms                    As Collection
+Public [_Sleeping]                  As Long
+Public [_Releasing]                 As Long
 Private m_cDesigners                As Collection
 Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
@@ -1604,6 +1624,7 @@ Private m_lSkipKey                  As Long
 Private m_hTip                      As LongPtr
 Private m_uTip                      As TOOLINFO
 Private m_oTipControl               As ControlBase
+Private m_oUnderMouse               As ControlBase
 Private m_sTipText                  As String
 
 Public Enum UcsControlKindEnum
@@ -1732,6 +1753,18 @@ Public Function [_FindOwner](ByVal oForm As Form) As Object
         Set [_FindOwner] = oForm.[_Owner]
     End If
 End Function
+
+'--- the compiler calls it before a control of a form is used, when one is unloaded. The use loads the form and makes its controls
+Public Function [_WakeForm](ByVal oObject As Object) As Object
+    If [_Sleeping] <> 0 And Not oObject Is Nothing Then
+        pvWakeForm oObject
+    End If
+    Set [_WakeForm] = oObject
+End Function
+
+Private Sub pvWakeForm(ByVal oBase As ControlBase)
+    oBase.Use
+End Sub
 
 Public Sub UnloadElement(ByVal oControl As Object)
     Dim oBase           As ControlBase
@@ -2218,11 +2251,11 @@ Private Sub pvKeepFocus()
     Set m_oKeeper = Nothing
     Set m_oLeft = Nothing
     m_bKeepsFocus = True
-    Call SetFocusTo(oKeeper.hWnd)
+    Call SetFocusTo(oKeeper.frGetFocusWindow())
     m_bKeepsFocus = False
     If Not oKeeper Is oLeft Then
-        oLeft.frSwitchFocus False, oKeeper.hWnd
-        oKeeper.frSwitchFocus True, oLeft.hWnd
+        oLeft.frSwitchFocus False, oKeeper.frGetFocusWindow()
+        oKeeper.frSwitchFocus True, oLeft.frGetFocusWindow()
     End If
 End Sub
 
@@ -2304,6 +2337,7 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
     Else
         pvWindowProc = oControl.frHandleMessage(hWnd, wMsg, wParam, lParam)
     End If
+    Set m_oUnderMouse = Nothing
     m_lDepth = m_lDepth - 1
     If m_lDepth = 0 Then
         Set m_cUnloaded = Nothing
@@ -2323,6 +2357,8 @@ Private Sub pvTrackTip(oControl As ControlBase, ByVal hWnd As LongPtr, ByVal wMs
     Dim uMsg            As MSG
 
     Set oTarget = oControl.frFindAt(pvGetLow(lParam), pvGetHigh(lParam))
+    '--- a user control without a window gets the event HitTest only once for a message
+    Set m_oUnderMouse = oTarget
     If oTarget.ToolTipText <> m_sTipText Or m_uTip.hWnd <> hWnd Or Not oTarget Is m_oTipControl Then
         pvSetTip oTarget, hWnd
     End If
@@ -2752,6 +2788,11 @@ Private Function pvGetClipboard() As ClipboardObject
 End Function
 
 '--- without X and Y the menu is at the mouse
+Private Sub pvRaiseNoMember()
+    On Error GoTo 0
+    Err.Raise ERR_NO_MEMBER, , "Object doesn't support this property or method"
+End Sub
+
 Private Sub pvShowPopup(oBase As ControlBase, oMenu As Menu, ByVal lFlags As Long, X As Variant, Y As Variant)
     Dim uPoint          As POINTAPI
 
@@ -2966,6 +3007,7 @@ Public Class ControlBase
     Public Event BaseFilled()
     '--- it can be seen now
     Public Event BaseShow()
+    Public Event BaseHide()
     '--- the focus comes to it or to a control on it, or leaves them
     Public Event BaseFocus(ByVal IsSet As Boolean)
     '--- all properties from the designer are set
@@ -2990,6 +3032,8 @@ Public Class ControlBase
     '--- the background of a window with bErase, then the rest. For a control without a window Left and Top are its place
     Public Event BaseInput(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
     Public Event BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
+    '--- a user control without a window can let the mouse go to what is behind it
+    Public Event BaseHit(ByVal X As Long, ByVal Y As Long, IsHit As Boolean)
 
     '=========================================================================
     ' Constants and member variables
@@ -3020,6 +3064,11 @@ Public Class ControlBase
     Private m_eLimit                    As UcsControlLimitEnum
     Private m_bFixedHeight              As Boolean
     Private m_bIsWindowless             As Boolean
+    '--- user control without a window
+    Private m_bIsLight                  As Boolean
+    Private m_hFocusWindow              As LongPtr
+    Private m_bHasClip                  As Boolean
+    Private m_hClip                     As LongPtr
     '--- controls inside
     Private m_oControls                 As ControlsCollection
     Private m_cChildren                 As Collection
@@ -3075,6 +3124,7 @@ Public Class ControlBase
     '--- state
     Private m_bVisible                  As Boolean
     Private m_bEnabled                  As Boolean
+    Private m_bIsShown                  As Boolean
     Private m_bClicksOnUp               As Boolean
     Private m_bHitTest                  As Boolean
     '--- look
@@ -3113,6 +3163,56 @@ Public Class ControlBase
     Friend Property Let frIsWindowless(ByVal bValue As Boolean)
         m_bIsWindowless = bValue
     End Property
+
+    '--- a user control that its container draws together with the labels. The focus is on a window without any size that it gets
+    '--- when it needs one. With a control inside that has a window it becomes a window too
+    Friend Property Get frIsLight() As Boolean
+        frIsLight = m_bIsLight
+    End Property
+
+    Friend Property Let frIsLight(ByVal bValue As Boolean)
+        m_bIsLight = bValue
+        m_eKind = IIf(bValue, ucsCtkGraphic, ucsCtkWindow)
+    End Property
+
+    '--- it draws only in this region, 0 is an empty one
+    Friend Sub frSetClip(ByVal bHasClip As Boolean, ByVal hClip As LongPtr)
+        m_bHasClip = bHasClip
+        m_hClip = hClip
+    End Sub
+
+    '--- this control or the nearest one around it that has a window
+    Friend Function frGetHost() As ControlBase
+        Set frGetHost = Me
+        Do While (frGetHost.frKind = ucsCtkGraphic Or frGetHost.frKind = ucsCtkHidden) And Not frGetHost.frContainer Is Nothing
+            Set frGetHost = frGetHost.frContainer
+        Loop
+    End Function
+
+    '--- the place in that window
+    Friend Sub frAddOrigin(lLeft As Long, lTop As Long)
+        If m_eKind = ucsCtkGraphic Then
+            lLeft = lLeft + frLeft
+            lTop = lTop + frTopEdge
+            If Not m_oContainer Is Nothing Then
+                m_oContainer.frAddOrigin lLeft, lTop
+            End If
+        End If
+    End Sub
+
+    '--- the window that gets the focus and the keys
+    Friend Function frGetFocusWindow() As LongPtr
+        If Not m_bIsLight Then
+            frGetFocusWindow = hWnd
+        Else
+            If m_hFocusWindow = 0 And m_bReady Then
+                Set m_oCreating = Me
+                Call CreateWindowEx(0, STR_CLASS, vbNullString, WS_CHILD Or WS_VISIBLE, 0, 0, 0, 0, frGetHost().hWnd, 0, App.hInstance, 0)
+                Set m_oCreating = Nothing
+            End If
+            frGetFocusWindow = m_hFocusWindow
+        End If
+    End Function
 
     '--- only Windows decides how high it is
     Friend Property Let frFixedHeight(ByVal bValue As Boolean)
@@ -3332,6 +3432,12 @@ Public Class ControlBase
                 End If
             Else
                 pvInvalidatePlace
+                If m_bIsLight And bValue And frIsSeen() Then
+                    frRaiseShow
+                End If
+            End If
+            If Not bValue Then
+                frRaiseHide
             End If
             pvAlign
             RaiseEvent BaseChange
@@ -4155,6 +4261,9 @@ Public Class ControlBase
 
     '--- its window is behind the others
     Friend Sub frShowElement()
+        If m_oContainer.frIsLight And (m_eKind = ucsCtkWindow Or m_eKind = ucsCtkNative) Then
+            m_oContainer.frTakeWindow
+        End If
         If m_oContainer.frHasWindow() Then
             frCreateWindow m_oContainer.hWnd
         Else
@@ -4231,8 +4340,8 @@ Public Class ControlBase
             Call UpdateWindow(m_hWnd)
         ElseIf m_eKind = ucsCtkGraphic Then
             pvInvalidatePlace
-            If m_oContainer.frHasWindow() Then
-                Call UpdateWindow(m_oContainer.hWnd)
+            If frGetHost().frHasWindow() Then
+                Call UpdateWindow(frGetHost().hWnd)
             End If
         End If
     End Sub
@@ -4283,7 +4392,7 @@ Public Class ControlBase
                 Set oFirst = cStops.Item(1)
             End If
         End If
-        Call SetFocusTo(oFirst.hWnd)
+        Call SetFocusTo(oFirst.frGetFocusWindow())
         frTakeFocus = pvHasFocus(GetFocus())
     End Function
 
@@ -4541,7 +4650,7 @@ Public Class ControlBase
     End Function
 
     Friend Function frIsWindow(ByVal hWnd As LongPtr) As Boolean
-        frIsWindow = (m_hWnd = hWnd)
+        frIsWindow = (m_hWnd = hWnd Or (m_hFocusWindow = hWnd And hWnd <> 0))
     End Function
 
     '--- the form where the control is, also for one inside a user control
@@ -4583,6 +4692,8 @@ Public Class ControlBase
             Call DestroyWindow(m_hWnd)
         ElseIf m_bIsHost Then
             RaiseEvent BaseRelease
+        ElseIf m_hFocusWindow <> 0 Then
+            Call DestroyWindow(m_hFocusWindow)
         End If
         For Each oChild In m_cChildren
             oChild.frClear
@@ -4667,11 +4778,16 @@ Public Class ControlBase
         Dim lCount          As Long
         Dim lIdx            As Long
 
-        If m_bAligning Or m_hWnd = 0 Then
+        If m_bAligning Or (m_hWnd = 0 And Not m_bIsLight) Then
             Exit Sub
         End If
         m_bAligning = True
-        Call GetClientRect(m_hWnd, uRest)
+        If m_bIsLight Then
+            uRest.Right = frWidth
+            uRest.Bottom = frHeight
+        Else
+            Call GetClientRect(m_hWnd, uRest)
+        End If
         For Each oChild In m_cChildren
             If oChild.Align <> vbAlignNone And oChild.frVisible Then
                 lCount = lCount + 1
@@ -4829,6 +4945,11 @@ Public Class ControlBase
         End If
         If m_bReady Then
             RaiseEvent BaseChange
+            If m_bIsLight Then
+                '--- there is no WM_SIZE
+                RaiseEvent BaseFilled
+                frAlignChildren
+            End If
         End If
     End Sub
 
@@ -4848,6 +4969,8 @@ Public Class ControlBase
             uRect.Right = lLeft + lWidth
             uRect.Bottom = lTop + lHeight
             Call InvalidateRect(m_hWnd, uRect, 1)
+        ElseIf m_bIsLight And m_bVisible And Not m_oContainer Is Nothing Then
+            m_oContainer.frInvalidate frLeft + lLeft, frTopEdge + lTop, lWidth, lHeight
         End If
     End Sub
 
@@ -5053,10 +5176,18 @@ Public Class ControlBase
         Dim lStyle          As Long
         Dim lExStyle        As Long
 
+        If m_bIsLight And frNeedsWindow() Then
+            frIsLight = False
+        End If
         If m_eKind = ucsCtkGraphic Or m_eKind = ucsCtkHidden Then
             If Not m_bReady Then
                 m_bReady = True
                 RaiseEvent BaseReady
+                If m_bIsLight Then
+                    frCreateChildren
+                    frAlignChildren
+                    RaiseEvent BaseFilled
+                End If
             End If
             Exit Sub
         ElseIf m_hWnd <> 0 Then
@@ -5106,6 +5237,40 @@ Public Class ControlBase
         frAlignChildren
         If hParent <> m_hParking Then
             RaiseEvent BaseFilled
+        End If
+    End Sub
+
+    '--- there is a control with a window inside
+    Friend Function frNeedsWindow() As Boolean
+        Dim oChild          As ControlBase
+
+        For Each oChild In m_cChildren
+            If oChild.frKind = ucsCtkWindow Or oChild.frKind = ucsCtkNative Or oChild.frNeedsWindow() Then
+                frNeedsWindow = True
+                Exit For
+            End If
+        Next
+    End Function
+
+    '--- the program adds such a control later
+    Friend Sub frTakeWindow()
+        If m_bReady Then
+            If m_hFocusWindow <> 0 Then
+                Call DestroyWindow(m_hFocusWindow)
+            End If
+            frIsLight = False
+            m_bReady = False
+            pvInvalidateArea
+            If m_oContainer.frIsLight Then
+                m_oContainer.frTakeWindow
+            End If
+            frCreateWindow m_oContainer.hWnd
+        End If
+    End Sub
+
+    Private Sub pvInvalidateArea()
+        If Not m_oContainer Is Nothing Then
+            m_oContainer.frInvalidate frLeft, frTopEdge, frWidth, frHeight
         End If
     End Sub
 
@@ -5159,14 +5324,23 @@ EH:
 
     '--- the first message of a window has come
     Friend Function frAttachWindow(ByVal hWnd As LongPtr) As Long
-        m_hWnd = hWnd
+        If m_bIsLight Then
+            m_hFocusWindow = hWnd
+        Else
+            m_hWnd = hWnd
+        End If
         frAttachWindow = frSlot
         Call SetProp(hWnd, STR_SLOT, frAttachWindow)
     End Function
 
     Friend Function frHandleMessage(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
         Dim bHandled        As Boolean
+        Dim oTarget         As ControlBase
 
+        If m_hFocusWindow = hWnd And hWnd <> 0 Then
+            frHandleMessage = pvHandleFocusWindow(hWnd, wMsg, wParam, lParam)
+            Exit Function
+        End If
         Select Case wMsg
         Case WM_COMMAND, WM_NOTIFY, WM_DRAWITEM, WM_HSCROLL, WM_VSCROLL, WM_TIMER, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORBTN, WM_CTLCOLORSTATIC, WM_CTLCOLORSCROLLBAR
             bHandled = pvReflectMessage(wMsg, wParam, lParam, frHandleMessage)
@@ -5188,10 +5362,18 @@ EH:
                 bHandled = True
             End If
             If m_hWnd <> 0 And m_oDragged Is Nothing And Not (bHandled And m_eKind <> ucsCtkNative) Then
-                If pvStartsDrag(wMsg, lParam) Then
+                Set oTarget = m_oCapture
+                If oTarget Is Nothing Then
+                    Set oTarget = m_oUnderMouse
+                End If
+                Set m_oUnderMouse = Nothing
+                If oTarget Is Nothing Then
+                    Set oTarget = frFindAt(pvGetLow(lParam), pvGetHigh(lParam))
+                End If
+                If pvStartsDrag(wMsg, oTarget) Then
                     bHandled = True
                 ElseIf Not m_bIsWindowless Then
-                    pvHandleMouse wMsg, wParam, lParam
+                    pvHandleMouse wMsg, wParam, lParam, oTarget
                     '--- the event can start to drag
                     bHandled = bHandled Or Not m_oDragged Is Nothing
                 End If
@@ -5268,6 +5450,26 @@ EH:
             m_hWnd = 0
             m_lpOldProc = 0
             m_bReady = False
+        End If
+    End Function
+
+    '--- it has only the focus and the keys
+    Private Function pvHandleFocusWindow(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+        Dim bHandled        As Boolean
+
+        Select Case wMsg
+        Case WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP, WM_CHAR, WM_SYSCHAR
+            bHandled = pvHandleKey(wMsg, wParam)
+        Case WM_SETFOCUS, WM_KILLFOCUS
+            pvHandleFocus wMsg = WM_SETFOCUS, wParam
+        End Select
+        If Not bHandled Then
+            pvHandleFocusWindow = DefWindowProc(hWnd, wMsg, wParam, lParam)
+        End If
+        If wMsg = WM_NCDESTROY Then
+            Call RemoveProp(hWnd, STR_SLOT)
+            pvRemoveSlot m_lSlot
+            m_hFocusWindow = 0
         End If
     End Function
 
@@ -5386,14 +5588,8 @@ EH:
     End Sub
 
     '--- the left button on a control that starts to drag by itself
-    Private Function pvStartsDrag(ByVal wMsg As Long, ByVal lParam As LongPtr) As Boolean
-        Dim oControl        As ControlBase
-
+    Private Function pvStartsDrag(ByVal wMsg As Long, oControl As ControlBase) As Boolean
         If wMsg = WM_LBUTTONDOWN Then
-            Set oControl = Me
-            If m_eKind <> ucsCtkNative Then
-                Set oControl = pvFindAt(pvGetLow(lParam), pvGetHigh(lParam))
-            End If
             If oControl.DragMode = vbAutomatic Then
                 oControl.Drag
                 pvStartsDrag = True
@@ -5483,9 +5679,8 @@ EH:
         Dim uOrigin         As POINTAPI
 
         If m_eKind = ucsCtkGraphic Then
-            Call ClientToScreen(m_oContainer.hWnd, uOrigin)
-            uOrigin.X = uOrigin.X + frLeft
-            uOrigin.Y = uOrigin.Y + frTopEdge
+            frAddOrigin uOrigin.X, uOrigin.Y
+            Call ClientToScreen(frGetHost().hWnd, uOrigin)
         Else
             Call ClientToScreen(m_hWnd, uOrigin)
         End If
@@ -5497,14 +5692,41 @@ EH:
     Private Function pvFindAt(ByVal lX As Long, ByVal lY As Long) As ControlBase
         Dim oChild          As ControlBase
 
-        Set pvFindAt = Me
         For Each oChild In m_cChildren
             If oChild.frIsAt(lX, lY) Then
-                Set pvFindAt = oChild
-                Exit For
+                Set pvFindAt = oChild.frFindInside(lX, lY)
+                If Not pvFindAt Is Nothing Then
+                    Exit Function
+                End If
             End If
         Next
+        Set pvFindAt = Me
     End Function
+
+    '--- Nothing when a user control lets the mouse through at this place of its container
+    Friend Function frFindInside(ByVal lX As Long, ByVal lY As Long) As ControlBase
+        Dim bIsHit          As Boolean
+
+        If Not m_bIsLight Then
+            Set frFindInside = Me
+        Else
+            RaiseEvent BaseHit(lX - frLeft, lY - frTopEdge, bIsHit)
+            If bIsHit Then
+                Set frFindInside = pvFindAt(lX - frLeft, lY - frTopEdge)
+            End If
+        End If
+    End Function
+
+    '--- a click on a label inside is for the user control
+    Friend Sub frClickFocus()
+        If m_bIsLight And m_bCanGetFocus Then
+            If Not pvHasFocus(GetFocus()) Then
+                Call SetFocusTo(frGetFocusWindow())
+            End If
+        ElseIf m_eKind = ucsCtkGraphic And Not m_oContainer Is Nothing Then
+            m_oContainer.frClickFocus
+        End If
+    End Sub
 
     Friend Function frFindAt(ByVal lX As Long, ByVal lY As Long) As ControlBase
         Set frFindAt = Me
@@ -5520,11 +5742,10 @@ EH:
     End Function
 
     '--- the control keeps the mouse as long as a button is down
-    Private Sub pvHandleMouse(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr)
+    Private Sub pvHandleMouse(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, oControl As ControlBase)
         Dim lX              As Long
         Dim lY              As Long
         Dim nButton         As Integer
-        Dim oControl        As ControlBase
 
         lX = pvGetLow(lParam)
         lY = pvGetHigh(lParam)
@@ -5536,13 +5757,6 @@ EH:
         Case WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MBUTTONDBLCLK
             nButton = vbMiddleButton
         End Select
-        Set oControl = m_oCapture
-        If oControl Is Nothing Then
-            Set oControl = Me
-            If m_eKind <> ucsCtkNative Then
-                Set oControl = pvFindAt(lX, lY)
-            End If
-        End If
         Select Case wMsg
         Case WM_MOUSEMOVE
             If (wParam And MK_LBUTTON) <> 0 Then
@@ -5566,6 +5780,9 @@ EH:
                 End If
             End If
             oControl.frRaiseMouse WM_LBUTTONDOWN, nButton, lX, lY
+            If Not oControl Is Me Then
+                oControl.frClickFocus
+            End If
         Case WM_LBUTTONDBLCLK, WM_RBUTTONDBLCLK, WM_MBUTTONDBLCLK
             If wMsg = WM_LBUTTONDBLCLK Then
                 oControl.frRaiseMouse wMsg, nButton, lX, lY
@@ -5584,10 +5801,12 @@ EH:
         Dim uRect           As RECT
         Dim sngX            As Single
         Dim sngY            As Single
+        Dim uOrigin         As POINTAPI
 
         If m_eKind = ucsCtkGraphic Then
-            lX = lX - frLeft
-            lY = lY - frTopEdge
+            frAddOrigin uOrigin.X, uOrigin.Y
+            lX = lX - uOrigin.X
+            lY = lY - uOrigin.Y
             bInside = (lX >= 0 And lX < frWidth And lY >= 0 And lY < frHeight)
         Else
             Call GetClientRect(m_hWnd, uRect)
@@ -5706,7 +5925,7 @@ EH:
     Private Sub pvLeaveFocus()
         Dim oForm           As Form
 
-        If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
+        If (m_hWnd <> 0 Or m_bIsLight) And m_eKind <> ucsCtkForm Then
             If pvHasFocus(GetFocus()) Then
                 Set oForm = frGetForm().frGetOwner()
                 oForm.frLeaveControl Me
@@ -5715,7 +5934,11 @@ EH:
     End Sub
 
     Private Function pvHasFocus(ByVal hFocus As LongPtr) As Boolean
-        pvHasFocus = (hFocus <> 0 And (hFocus = m_hWnd Or IsChild(m_hWnd, hFocus) <> 0))
+        If m_bIsLight And hFocus <> 0 Then
+            pvHasFocus = frHasInside(pvFindControl(hFocus))
+        Else
+            pvHasFocus = (hFocus <> 0 And (hFocus = m_hWnd Or IsChild(m_hWnd, hFocus) <> 0))
+        End If
     End Function
 
     '--- the events of the user controls around a control that gets the focus from hOther
@@ -5754,7 +5977,9 @@ EH:
             frExit hOther
         End If
         If Not oOther Is Nothing Then
-            oOther.frEnter m_hWnd
+            If Not oOther.frIsLight Then
+                oOther.frEnter frGetFocusWindow()
+            End If
         End If
         If Not bInner Then
             RaiseEvent BaseOwnLostFocus
@@ -5810,13 +6035,48 @@ EH:
     Friend Sub frRaiseShow()
         Dim oChild          As ControlBase
 
-        RaiseEvent BaseShow
+        If Not m_bIsShown Or m_eKind = ucsCtkForm Then
+            m_bIsShown = True
+            RaiseEvent BaseShow
+        End If
         For Each oChild In m_cChildren
-            If oChild.frVisible Then
+            '--- as in VB6 one without a window hears it also when it is hidden
+            If oChild.frVisible Or oChild.frIsLight Then
                 oChild.frRaiseShow
             End If
         Next
     End Sub
+
+    Friend Sub frRaiseHide()
+        Dim oChild          As ControlBase
+
+        If m_bIsShown Then
+            m_bIsShown = False
+            RaiseEvent BaseHide
+        End If
+        For Each oChild In m_cChildren
+            oChild.frRaiseHide
+        Next
+    End Sub
+
+    '--- with all containers around it
+    Friend Function frIsSeen() As Boolean
+        If m_eKind <> ucsCtkGraphic Then
+            frIsSeen = (m_hWnd <> 0)
+            If frIsSeen Then
+                frIsSeen = (IsWindowVisible(m_hWnd) <> 0)
+            End If
+        ElseIf m_bVisible And m_bReady And Not m_oContainer Is Nothing Then
+            frIsSeen = m_oContainer.frIsSeen()
+        End If
+    End Function
+
+    Friend Function frIsUsable() As Boolean
+        frIsUsable = m_bEnabled
+        If frIsUsable And m_eKind = ucsCtkGraphic And Not m_oContainer Is Nothing Then
+            frIsUsable = m_oContainer.frIsUsable()
+        End If
+    End Function
 
     Private Sub pvHandleFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
         If m_bKeepsFocus Then
@@ -5843,7 +6103,7 @@ EH:
             If Not m_oKeeper Is Nothing Then
                 pvKeepFocus
                 Exit Sub
-            ElseIf GetFocus() <> m_hWnd Then
+            ElseIf GetFocus() <> frGetFocusWindow() Then
                 Exit Sub
             End If
         ElseIf pvIsInside(hOther) Then
@@ -5866,8 +6126,14 @@ EH:
             If m_eKind <> ucsCtkForm Then
                 frMakeActive
             End If
-            pvRaiseEnter hOther
-            RaiseEvent GotFocus
+            If m_bIsLight Then
+                '--- as in VB6 the form hears it first
+                RaiseEvent GotFocus
+                pvRaiseEnter hOther
+            Else
+                pvRaiseEnter hOther
+                RaiseEvent GotFocus
+            End If
             RaiseEvent BaseOwnGotFocus
         Else
             If Not m_oLink Is Nothing Then
@@ -5890,11 +6156,11 @@ EH:
 
     '--- the focus was in such a window and is on another control now
     Friend Sub frLeaveInside(oOther As ControlBase)
-        If Not pvValidate(oOther.hWnd, m_oKeeper) Then
+        If Not pvValidate(oOther.frGetFocusWindow(), m_oKeeper) Then
             Set m_oLeft = Me
         Else
             Set m_oInside = Nothing
-            pvRaiseExit oOther.hWnd
+            pvRaiseExit oOther.frGetFocusWindow()
         End If
     End Sub
 
@@ -6005,6 +6271,10 @@ EH:
         frIsClearing = m_bIsClearing
     End Property
 
+    Friend Property Let frIsClearing(ByVal bValue As Boolean)
+        m_bIsClearing = bValue
+    End Property
+
     Friend Property Get frPending() As ControlBase
         Set frPending = m_oPending
     End Property
@@ -6051,6 +6321,10 @@ EH:
     End Function
 
     Friend Function frCanFocus() As Boolean
+        If m_bIsLight Then
+            frCanFocus = (m_bCanGetFocus And frIsSeen() And frIsUsable())
+            Exit Function
+        End If
         frCanFocus = (m_bCanGetFocus And m_hWnd <> 0 And m_bEnabled And m_bVisible)
         If frCanFocus Then
             '--- a hidden or disabled container
@@ -6096,7 +6370,7 @@ EH:
         Dim oControl        As ControlBase
 
         For Each oControl In m_oControls
-            If oControl.frKind = ucsCtkWindow Or oControl.frKind = ucsCtkNative Or TypeOf oControl.frGetOwner() Is Label Then
+            If oControl.frKind = ucsCtkWindow Or oControl.frKind = ucsCtkNative Or oControl.frIsLight Or TypeOf oControl.frGetOwner() Is Label Then
                 frCountTabs = frCountTabs + 1
             End If
         Next
@@ -6150,8 +6424,72 @@ EH:
     End Sub
 
     Friend Sub frDraw(ByVal hDC As LongPtr)
-        If m_bVisible Then
+        If m_bVisible And m_bIsLight Then
+            pvDrawLight hDC
+        ElseIf m_bVisible Then
             RaiseEvent BaseDraw(False, hDC, frLeft, frTopEdge, frWidth, frHeight)
+        End If
+    End Sub
+
+    '--- only its own place, whose corner becomes the origin. The controls inside are not cut by the region
+    Private Sub pvDrawLight(ByVal hDC As LongPtr)
+        Dim lState          As Long
+        Dim uRect           As RECT
+
+        uRect.Left = frLeft
+        uRect.Top = frTopEdge
+        uRect.Right = frLeft + frWidth
+        uRect.Bottom = frTopEdge + frHeight
+        If RectVisible(hDC, uRect) = 0 Then
+            Exit Sub
+        End If
+        lState = SaveDC(hDC)
+        frEnterPlace hDC, HasRegion:=True
+        RaiseEvent BaseDraw(True, hDC, 0, 0, frWidth, frHeight)
+        RaiseEvent BaseDraw(False, hDC, 0, 0, frWidth, frHeight)
+        Call RestoreDC(hDC, lState)
+        If m_cChildren.Count > 0 Then
+            lState = SaveDC(hDC)
+            frEnterPlace hDC
+            frDrawChildren hDC
+            Call RestoreDC(hDC, lState)
+        End If
+    End Sub
+
+    '--- in a bitmap with one point
+    Friend Sub frDrawPoint(ByVal hDC As LongPtr, ByVal lX As Long, ByVal lY As Long)
+        Dim uOrigin         As POINTAPI
+
+        Call OffsetViewportOrgEx(hDC, -lX, -lY, uOrigin)
+        RaiseEvent BaseDraw(False, hDC, 0, 0, frWidth, frHeight)
+        Call SetViewportOrgEx(hDC, 0, 0, uOrigin)
+    End Sub
+
+    '--- in a DC of its container
+    Friend Sub frEnterPlace(ByVal hDC As LongPtr, Optional ByVal HasRegion As Boolean)
+        Dim hCopy           As LongPtr
+        Dim uOrigin         As POINTAPI
+
+        Call IntersectClipRect(hDC, frLeft, frTopEdge, frLeft + frWidth, frTopEdge + frHeight)
+        Call OffsetViewportOrgEx(hDC, frLeft, frTopEdge, uOrigin)
+        If HasRegion And m_bHasClip Then
+            '--- a region is in the units of the device
+            Call GetViewportOrgEx(hDC, uOrigin)
+            hCopy = CreateRectRgn(0, 0, 0, 0)
+            If m_hClip <> 0 Then
+                Call CombineRgn(hCopy, m_hClip, 0, RGN_COPY)
+                Call OffsetRgn(hCopy, uOrigin.X, uOrigin.Y)
+            End If
+            Call ExtSelectClipRgn(hDC, hCopy, RGN_AND)
+            Call DeleteObject(hCopy)
+        End If
+    End Sub
+
+    '--- in one of the window, for drawing outside of Paint
+    Friend Sub frEnterWindow(ByVal hDC As LongPtr, Optional ByVal HasRegion As Boolean)
+        If m_bIsLight Then
+            m_oContainer.frEnterWindow hDC
+            frEnterPlace hDC, HasRegion:=HasRegion
         End If
     End Sub
 
@@ -6888,6 +7226,11 @@ Public Class Surface
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
+    '--- control without a window
+    Private m_hOutside                  As LongPtr
+    Private m_lOutsideState             As Long
+    Private m_bSkipsPaint               As Boolean
+    Private m_bIsTransparent            As Boolean
     '--- kept drawing
     Private m_hDC                       As LongPtr
     Private m_hMemory                   As LongPtr
@@ -6939,6 +7282,10 @@ Public Class Surface
         ElseIf m_bAutoRedraw Then
             pvPrepareMemory
             hDC = m_hMemory
+            pvPrepareDC hDC
+        ElseIf Base.frIsLight And m_hDC = 0 Then
+            pvOpenOutside
+            hDC = m_hOutside
             pvPrepareDC hDC
         Else
             If m_hDC = 0 Then
@@ -7007,7 +7354,7 @@ Public Class Surface
         Dim hOld            As LongPtr
 
         Base.Use
-        Call GetClientRect(Base.hWnd, uRect)
+        pvGetSize uRect.Right, uRect.Bottom
         hScreen = GetDC(0)
         hCopy = CreateCompatibleDC(hScreen)
         hBitmap = CreateCompatibleBitmap(hScreen, uRect.Right, uRect.Bottom)
@@ -7244,6 +7591,11 @@ Public Class Surface
         ElseIf Base.frHasWindow() Then
             Call GetClientRect(Base.hWnd, uRect)
             pvDrawBackground hDC, uRect.Right, uRect.Bottom
+        ElseIf Base.frIsLight Then
+            '--- what is behind it has to come back, and only the program draws on it
+            m_bSkipsPaint = True
+            Base.Refresh
+            m_bSkipsPaint = False
         End If
     End Sub
 
@@ -7445,6 +7797,7 @@ Public Class Surface
 
     Public Function Point(ByVal X As Single, ByVal Y As Single) As Long
         Point = GetPixel(hDC, CLng(pvGetX(X)), CLng(pvGetY(Y)))
+        pvCloseOutside
     End Function
 
     Public Function TextWidth(ByVal sText As String) As Single
@@ -7500,10 +7853,45 @@ Public Class Surface
         RaiseEvent Resize
     End Sub
 
+    '--- what the container has drawn stays behind a control without a window
+    Friend Property Let frIsTransparent(ByVal bValue As Boolean)
+        m_bIsTransparent = bValue
+    End Property
+
+    Friend Sub frCheckSize()
+        If Not m_bOnlyChanges Or m_lLastWidth <> Base.frWidth Or m_lLastHeight <> Base.frHeight Then
+            frRaiseResize
+        End If
+    End Sub
+
     '--- a user control gets Resize only for another size
     Friend Property Let frOnlyChanges(ByVal bValue As Boolean)
         m_bOnlyChanges = bValue
     End Property
+
+    '--- outside of Paint a control without a window draws in the one around it. That window has its own DC, this is another one
+    Private Sub pvOpenOutside()
+        If m_hOutside = 0 Then
+            If Not Base.frIsReady Then
+                On Error GoTo 0
+                Err.Raise ERR_NO_SITE, , "Client site not available"
+            End If
+            m_hOutside = GetDCEx(Base.frGetHost().hWnd, 0, DCX_CACHE Or DCX_CLIPCHILDREN Or DCX_CLIPSIBLINGS)
+            m_lOutsideState = SaveDC(m_hOutside)
+            Base.frEnterWindow m_hOutside, HasRegion:=True
+        End If
+    End Sub
+
+    Private Sub pvCloseOutside()
+        If m_hOutside <> 0 Then
+            If m_hTarget = m_hOutside Then
+                pvResetDC
+            End If
+            Call RestoreDC(m_hOutside, m_lOutsideState)
+            Call ReleaseDC(Base.frGetHost().hWnd, m_hOutside)
+            m_hOutside = 0
+        End If
+    End Sub
 
     Private Function pvGetX(ByVal sngX As Single) As Double
         pvGetX = Base.frToPixelsX(sngX - Base.frGetScaleLeft())
@@ -7669,6 +8057,7 @@ Public Class Surface
     End Sub
 
     Private Function pvMeasureText(sText As String) As POINTAPI
+        Dim bIsScreen       As Boolean
         Dim hTarget         As LongPtr
         Dim hFont           As LongPtr
         Dim uSize           As POINTAPI
@@ -7676,7 +8065,12 @@ Public Class Surface
         Dim sLine           As String
         Dim lSize           As Long
 
-        hTarget = hDC
+        bIsScreen = (Base.frIsLight And m_hDC = 0 And Not m_bAutoRedraw)
+        If bIsScreen Then
+            hTarget = GetDC(0)
+        Else
+            hTarget = hDC
+        End If
         hFont = SelectObject(hTarget, Base.frGetFont())
         For Each vLine In Split(Replace(Replace(sText, vbCrLf, vbLf), vbCr, vbLf) & IIf(LenB(sText) = 0, " ", vbNullString), vbLf)
             sLine = vLine
@@ -7691,6 +8085,9 @@ Public Class Surface
             pvMeasureText.Y = pvMeasureText.Y + uSize.Y
         Next
         Call SelectObject(hTarget, hFont)
+        If bIsScreen Then
+            Call ReleaseDC(0, hTarget)
+        End If
     End Function
 
     '--- of the inside in pixels
@@ -7787,7 +8184,10 @@ Public Class Surface
     Private Sub pvEndDrawing()
         If m_bAutoRedraw And Base.frHasWindow() Then
             Call InvalidateRect(Base.hWnd, ByVal 0&, 0)
+        ElseIf m_bAutoRedraw And Base.frIsLight Then
+            Base.frChange
         End If
+        pvCloseOutside
     End Sub
 
     '=========================================================================
@@ -7801,7 +8201,18 @@ Public Class Surface
                 Call BitBlt(hDC, 0, 0, Width, Height, m_hMemory, 0, 0, vbSrcCopy)
             End If
         ElseIf IsBackground Then
-            pvDrawBackground hDC, Width, Height
+            If Not m_bIsTransparent Then
+                pvDrawBackground hDC, Width, Height
+            End If
+        ElseIf Base.frIsLight Then
+            If Not m_bSkipsPaint Then
+                pvCloseOutside
+                m_hDC = hDC
+                RaiseEvent Paint
+                '--- the container uses it after that
+                pvResetDC
+                m_hDC = 0
+            End If
         Else
             m_sngCurrentX = Base.frGetScaleLeft()
             m_sngCurrentY = Base.frGetScaleTop()
@@ -7826,16 +8237,15 @@ Public Class Surface
 
     '--- a form does it when it is shown
     Private Sub Base_BaseFilled()
-        If Base.frKind = ucsCtkForm Then
-            Exit Sub
-        ElseIf Not m_bOnlyChanges Or m_lLastWidth <> Base.frWidth Or m_lLastHeight <> Base.frHeight Then
-            frRaiseResize
+        If Base.frKind <> ucsCtkForm Then
+            frCheckSize
         End If
     End Sub
 
     '--- another color of the background erases what is drawn
     Private Sub Base_BaseChange()
         m_bIsStale = True
+        pvCloseOutside
         If m_hMemory <> 0 And m_clrMemory <> Base.BackColor Then
             pvClearMemory
         End If
@@ -7888,6 +8298,7 @@ Public Class Form
     Attribute VB_Base = "Surface"
     '--- state
     Private m_eState                    As UcsFormStateEnum
+    Private m_bNeedsControls            As Boolean
     Private m_eWindowState              As FormWindowStateConstants
     Private m_bWasShown                 As Boolean
     Private m_bIsDesigner               As Boolean
@@ -8462,6 +8873,11 @@ Public Class Form
 
     '--- called when the form is released
     Public Sub Detach()
+        If m_bNeedsControls Then
+            m_bNeedsControls = False
+            pvBase.frNeedsLoad = False
+            [_Sleeping] = [_Sleeping] - 1
+        End If
         RaiseEvent Terminate
         pvBase.frClear
         pvBase.[_Whole] = 0
@@ -8608,7 +9024,12 @@ Public Class Form
 
         If m_eState <> ucsFrsNone Then
             Exit Sub
-        ElseIf m_bIsFrame And Not pvFindFrame() Is Nothing Then
+        ElseIf m_bNeedsControls Then
+            m_bNeedsControls = False
+            [_Sleeping] = [_Sleeping] - 1
+            pvCreateControls
+        End If
+        If m_bIsFrame And Not pvFindFrame() Is Nothing Then
             On Error GoTo 0
             Err.Raise ERR_ONE_MDI_FORM, , "Only one MDI Form allowed"
         End If
@@ -8685,6 +9106,8 @@ Public Class Form
         If m_oActiveChild Is Me Then
             Set m_oActiveChild = Nothing
         End If
+        pvBase.frRaiseHide
+        pvBase.frIsClearing = True
         If m_bMDIChild Then
             m_bKeepsFocus = True
             Call SendMessage(m_hMdiClient, WM_MDIDESTROY, hWnd, 0)
@@ -8708,9 +9131,27 @@ Public Class Form
         pvBase.frClear
         If pvGetForms().Count + pvGetDesigners().Count > 0 Or Not m_bRunning Then
             '--- the next use loads the form with the properties from the designer
-            pvCreateControls
-            pvBase.frNeedsLoad = Not m_bIsDesigner
+            pvReleaseControls
         End If
+    End Sub
+
+    '--- as in VB6 the controls end now and the form gets new ones only when it is loaded again
+    Private Sub pvReleaseControls()
+        If Not m_bIsDesigner Then
+            [_Releasing] = 1
+            RaiseEvent CreateControls
+            m_bNeedsControls = ([_Releasing] = 0)
+            [_Releasing] = 0
+        End If
+        If m_bNeedsControls Then
+            [_Sleeping] = [_Sleeping] + 1
+        ElseIf m_bIsDesigner Then
+            pvCreateControls
+        Else
+            '--- it has no code from this compiler that takes them away
+            pvBase.frStart
+        End If
+        pvBase.frNeedsLoad = Not m_bIsDesigner
     End Sub
 
     Friend Function frIsLoaded() As Boolean
@@ -11172,6 +11613,7 @@ Public Class UserControl
     Public Event AsyncReadProgress(AsyncProp As AsyncProperty)
     Public Event EnterFocus()
     Public Event ExitFocus()
+    Public Event Hide()
     '--- of a control with a transparent background
     Public Event HitTest(X As Single, Y As Single, HitResult As Integer)
     Public Event Initialize()
@@ -11201,6 +11643,7 @@ Public Class UserControl
     Private m_eBackStyle                As BackFillStyleConstants
     Private m_oMaskPicture              As StdPicture
     Private m_clrMask                   As Long
+    Private m_hRegion                   As LongPtr
     Private m_ePaletteMode              As PaletteModeConstants
     Private m_oPalette                  As StdPicture
     '--- behavior
@@ -11255,14 +11698,23 @@ Public Class UserControl
         Set NewEnum = pvBase.Controls.NewEnum
     End Property
 
-    '--- only kept, what a transparent control has is decided by MaskPicture and the event HitTest
+    '--- for the designer. The container draws the control, which has no window of its own
+    Public Property Let Windowless(ByVal bValue As Boolean)
+        pvBase.frIsLight = bValue
+        pvUpdateMask
+    End Property
+
+    '--- a transparent control without a window draws only in the parts of MaskPicture, or everywhere with 0
     Public Property Get ClipBehavior() As Long
         ClipBehavior = m_lClipBehavior
     End Property
 
     Public Property Let ClipBehavior(ByVal lValue As Long)
         m_lClipBehavior = lValue
+        pvUpdateMask
     End Property
+
+    '--- what the event HitTest gets: 0 is always outside, 1 looks at the parts of MaskPicture and 2 at what Paint draws
 
     Public Property Get HitBehavior() As Long
         HitBehavior = m_lHitBehavior
@@ -11347,7 +11799,7 @@ Public Class UserControl
     End Property
 
     Public Property Get ContainerHwnd() As LongPtr
-        ContainerHwnd = pvBase.frContainer.hWnd
+        ContainerHwnd = pvBase.frContainer.frGetHost().hWnd
     End Property
 
     Public Property Get CanGetFocus() As Boolean
@@ -11513,9 +11965,18 @@ Public Class UserControl
         Dim aPixels()       As Long
         Dim hDC             As LongPtr
 
-        If Not pvBase.frHasWindow() Then
+        If pvBase.frIsLight Then
+            Call DeleteObject(m_hRegion)
+            m_hRegion = 0
+            pvBase.frSetClip m_eBackStyle = vbTransparent And m_lClipBehavior <> 0, 0
+            Surface.frIsTransparent = (m_eBackStyle = vbTransparent And m_lClipBehavior = 0)
+        ElseIf Not pvBase.frHasWindow() Then
             Exit Sub
-        ElseIf m_eBackStyle = vbTransparent And Not m_oMaskPicture Is Nothing Then
+        Else
+            pvBase.frSetClip False, 0
+            Surface.frIsTransparent = False
+        End If
+        If m_eBackStyle = vbTransparent And Not m_oMaskPicture Is Nothing Then
             If GetObjectAPI(m_oMaskPicture.Handle, LenB(uPicture), uPicture) <> 0 Then
                 ReDim aPixels(0 To uPicture.bmWidth - 1, 0 To uPicture.bmHeight - 1) As Long
                 uHeader.biSize = LenB(uHeader)
@@ -11526,11 +11987,21 @@ Public Class UserControl
                 hDC = GetDC(0)
                 Call GetDIBits(hDC, m_oMaskPicture.Handle, 0, uPicture.bmHeight, aPixels(0, 0), uHeader, 0)
                 Call ReleaseDC(0, hDC)
-                Call SetWindowRgn(pvBase.hWnd, pvGetMaskRegion(aPixels), 1)
+                If pvBase.frIsLight Then
+                    m_hRegion = pvGetMaskRegion(aPixels)
+                    pvBase.frSetClip m_lClipBehavior <> 0, m_hRegion
+                    pvBase.frChange
+                Else
+                    Call SetWindowRgn(pvBase.hWnd, pvGetMaskRegion(aPixels), 1)
+                End If
                 Exit Sub
             End If
         End If
-        Call SetWindowRgn(pvBase.hWnd, 0, 1)
+        If pvBase.frIsLight Then
+            pvBase.frChange
+        Else
+            Call SetWindowRgn(pvBase.hWnd, 0, 1)
+        End If
     End Sub
 
     '--- the parts of each line that have another color
@@ -11592,6 +12063,48 @@ Public Class UserControl
         pvUpdateMask
     End Sub
 
+    Private Sub Surface_BaseHit(ByVal X As Long, ByVal Y As Long, IsHit As Boolean)
+        Dim nHit            As Integer
+        Dim sngX            As Single
+        Dim sngY            As Single
+
+        If m_eBackStyle = vbTransparent Then
+            Select Case m_lHitBehavior
+            Case 1
+                nHit = IIf(PtInRegion(m_hRegion, X, Y) <> 0, vbHitResultHit, vbHitResultOutside)
+            Case 2
+                nHit = IIf(pvIsPainted(X, Y), vbHitResultHit, vbHitResultOutside)
+            End Select
+            sngX = pvBase.frFromPixelsX(X) + pvBase.frGetScaleLeft()
+            sngY = pvBase.frFromPixelsY(Y) + pvBase.frGetScaleTop()
+            RaiseEvent HitTest(sngX, sngY, nHit)
+            IsHit = (nHit <> vbHitResultOutside And nHit <> vbHitResultTransparent)
+        Else
+            IsHit = True
+        End If
+    End Sub
+
+    '--- a color that nothing else has shows whether the event Paint has changed the point
+    Private Function pvIsPainted(ByVal lX As Long, ByVal lY As Long) As Boolean
+        Const CLR_MARK      As Long = &H10203
+        Dim hScreen         As LongPtr
+        Dim hDC             As LongPtr
+        Dim hBitmap         As LongPtr
+        Dim hOld            As LongPtr
+
+        hScreen = GetDC(0)
+        hDC = CreateCompatibleDC(hScreen)
+        hBitmap = CreateCompatibleBitmap(hScreen, 1, 1)
+        Call ReleaseDC(0, hScreen)
+        hOld = SelectObject(hDC, hBitmap)
+        Call SetPixel(hDC, 0, 0, CLR_MARK)
+        pvBase.frDrawPoint hDC, lX, lY
+        pvIsPainted = (GetPixel(hDC, 0, 0) <> CLR_MARK)
+        Call SelectObject(hDC, hOld)
+        Call DeleteDC(hDC)
+        Call DeleteObject(hBitmap)
+    End Function
+
     '--- the mouse belongs to what is behind the control when the event does not say that it is hit
     Private Sub Surface_BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
         Dim uPoint          As POINTAPI
@@ -11620,6 +12133,7 @@ Public Class UserControl
             If m_oBag Is Nothing Then
                 Set m_oBag = New PropertyBag
             End If
+            Surface.frCheckSize
             RaiseEvent ReadProperties(m_oBag)
         End If
     End Sub
@@ -11639,6 +12153,10 @@ Public Class UserControl
 
     Private Sub Surface_BaseShow()
         RaiseEvent Show
+    End Sub
+
+    Private Sub Surface_BaseHide()
+        RaiseEvent Hide
     End Sub
 
     Private Sub Surface_BaseFocus(ByVal IsSet As Boolean)
@@ -11661,11 +12179,19 @@ Public Class UserControl
         Set Surface = New Surface
         m_bCanGetFocus = True
         m_eBackStyle = vbOpaque
+        m_lClipBehavior = 1
+        m_lHitBehavior = 1
         pvBase.frParentType = vbExtender
         pvBase.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
         pvBase.frLimit = ucsLimPair
         Surface.frOnlyChanges = True
         pvBase.frSetSize 3 * pvGetDpi(), 2 * pvGetDpi()
+    End Sub
+
+    Private Sub Class_Terminate()
+        If m_hRegion <> 0 Then
+            Call DeleteObject(m_hRegion)
+        End If
     End Sub
 End Class
 
@@ -11870,6 +12396,10 @@ Public Class Label
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    Public Property Get hWnd() As LongPtr
+        pvRaiseNoMember
+    End Property
 
     Public Property Get Caption() As String
         Attribute Caption.VB_UserMemId = 0
@@ -12093,6 +12623,10 @@ Public Class Image
     ' Properties
     '=========================================================================
 
+    Public Property Get hWnd() As LongPtr
+        pvRaiseNoMember
+    End Property
+
     Public Property Get Picture() As StdPicture
         Attribute Picture.VB_UserMemId = 0
         Set Picture = pvUsePicture(m_oPicture)
@@ -12188,6 +12722,10 @@ Public Class Line
     '=========================================================================
     ' Properties
     '=========================================================================
+
+    Public Property Get hWnd() As LongPtr
+        pvRaiseNoMember
+    End Property
 
     Public Property Get Visible() As Boolean
         Attribute Visible.VB_UserMemId = 0
@@ -12408,6 +12946,10 @@ Public Class Shape
     ' Properties
     '=========================================================================
 
+    Public Property Get hWnd() As LongPtr
+        pvRaiseNoMember
+    End Property
+
     Public Property Get Shape() As ShapeConstants
         Attribute Shape.VB_UserMemId = 0
         Shape = m_eShape
@@ -12578,6 +13120,10 @@ Public Class Timer
     ' Properties
     '=========================================================================
 
+    Public Property Get hWnd() As LongPtr
+        pvRaiseNoMember
+    End Property
+
     Public Property Get Enabled() As Boolean
         Attribute Enabled.VB_UserMemId = 0
         Enabled = Base.Enabled
@@ -12618,7 +13164,7 @@ Public Class Timer
             m_hWnd = 0
         End If
         If m_lInterval > 0 And Base.Enabled Then
-            m_hWnd = Base.frContainer.hWnd
+            m_hWnd = Base.frGetHost().hWnd
             Call SetTimer(m_hWnd, Base.frSlot, m_lInterval, 0)
         End If
     End Sub

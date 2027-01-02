@@ -1,0 +1,46 @@
+'--- the program ends the process itself while a form is open. Its windows get no more messages
+Option Explicit
+Import "std\Forms.veb"
+Private Declare PtrSafe Sub ExitProcess Lib "kernel32" (ByVal uExitCode As Long)
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+
+    Private Sub Form_Unload(Cancel As Integer)
+        Console.WriteLine "unload"
+    End Sub
+
+    Private Sub tmrEnd_Timer()
+        tmrEnd.Interval = 0
+        Console.WriteLine "exit"
+        ExitProcess 5
+    End Sub
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents tmrEnd           As Timer
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set tmrEnd = AddControl(New Timer, "tmrEnd")
+        tmrEnd.Interval = 50
+    End Sub
+End Class
+
+Private Sub Main()
+    fMain.Show
+    RunForms
+    Console.WriteLine "not here"
+End Sub

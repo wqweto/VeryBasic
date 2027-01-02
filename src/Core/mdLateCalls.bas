@@ -505,7 +505,11 @@ End Function
 Private Function pvGetExceptionNumber(uInfo As EXCEPINFO) As Long
     pvGetExceptionNumber = uInfo.wCode And &HFFFF&
     If pvGetExceptionNumber = 0 Then
-        pvGetExceptionNumber = GetAutomationError(uInfo.scode)
+        '--- as in VB6 only the numbers of Visual Basic become short
+        pvGetExceptionNumber = uInfo.scode
+        If (pvGetExceptionNumber And LNG_FACILITY_MASK) = LNG_FACILITY_VB Then
+            pvGetExceptionNumber = pvGetExceptionNumber And &HFFFF&
+        End If
     End If
 End Function
 

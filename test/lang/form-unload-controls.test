@@ -1,0 +1,36 @@
+args: run form-unload-controls.veb
+--- output
+  part initialize
+  form load 1
+unload
+  form unload
+  part hide 10
+  part terminate 10
+a variable does not load it 1 1
+a property of the class of a control
+  part initialize
+  form load 1
+  value 7 2
+  form unload
+  part terminate 7
+an array
+  part initialize
+  form load 1
+  text one first
+  form unload
+  part terminate 7
+inside the form
+  part initialize
+  form load 1
+  names 2 one first
+  form unload
+  part terminate 7
+a property of the form
+  part initialize
+  form load 1
+  Main 4
+  form unload
+  part terminate 7
+nothing
+  form terminate
+end

@@ -45,6 +45,8 @@ Public Type UcsLibraryMember
     TypeName            As String
     ParamNames()        As String
     ParamIsByRef()      As Boolean
+    ParamTypes()        As UcsDataTypeEnum
+    ValueType           As UcsDataTypeEnum
     ParamCount          As Long
     RequiredCount       As Long
     HasParamArray       As Boolean
@@ -1318,6 +1320,7 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
         uMember.Name = aNames(0)
         ReDim uMember.ParamNames(0 To uMember.ParamCount) As String
         ReDim uMember.ParamIsByRef(0 To uMember.ParamCount) As Boolean
+        ReDim uMember.ParamTypes(0 To uMember.ParamCount) As UcsDataTypeEnum
         lOptional = uDesc.cParamsOpt
         If lOptional = LNG_PARAM_ARRAY Then
             uMember.HasParamArray = True
@@ -1326,6 +1329,8 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
         If uMember.Kind = ucsMbrLet Or uMember.Kind = ucsMbrSet Then
             '--- the value is not one of the arguments
             uMember.ParamCount = uMember.ParamCount - 1
+            uParam = pvReadParam(uDesc, uMember.ParamCount)
+            uMember.ValueType = pvGetValueType(uType.Info, uParam.tdesc)
         End If
         For lIdx = 0 To uMember.ParamCount - 1
             If lIdx + 1 < lNames Then
@@ -1333,6 +1338,7 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
             End If
             uParam = pvReadParam(uDesc, lIdx)
             uMember.ParamIsByRef(lIdx) = pvIsReference(uType.Info, uParam.tdesc)
+            uMember.ParamTypes(lIdx) = pvGetValueType(uType.Info, uParam.tdesc)
             If (uParam.wParamFlags And PARAMFLAG_FOPT) = 0 And lIdx < uDesc.cParams - lOptional Then
                 uMember.RequiredCount = lIdx + 1
             End If
@@ -1347,6 +1353,22 @@ Private Sub pvAddFunction(uType As UcsLibraryType, ByVal lIndex As Long)
     End If
     uType.Info.ReleaseFuncDesc lpDesc
 End Sub
+
+'--- the type that VB6 gives to a Variant before the call. Variant when the object gets it as it is
+Private Function pvGetValueType(ByVal pInfo As ITypeInfo, uDesc As TYPEDESC) As UcsDataTypeEnum
+    Dim sName           As String
+
+    pvGetValueType = ucsTypVar
+    Select Case uDesc.vt
+    Case vbInteger, vbLong, vbSingle, vbDouble, vbCurrency, vbDate, vbString, vbBoolean, vbByte
+        pvGetValueType = pvGetDataType(pInfo, uDesc, sName)
+    Case VT_USERDEFINED
+        pvGetValueType = pvGetDataType(pInfo, uDesc, sName)
+        If pvGetValueType <> ucsTypLong Then
+            pvGetValueType = ucsTypVar
+        End If
+    End Select
+End Function
 
 Private Function pvReadType(ByVal lpDesc As LongPtr) As TYPEDESC
     Call CopyMemory(VarPtr(pvReadType), lpDesc, LenB(pvReadType))
@@ -1663,6 +1685,7 @@ Private Sub pvAddVariable(uType As UcsLibraryType, ByVal lIndex As Long)
     uMember.Name = sName
     ReDim uMember.ParamNames(0 To 0) As String
     ReDim uMember.ParamIsByRef(0 To 0) As Boolean
+    uMember.ValueType = ucsTypVar
     uMember.DataType = pvGetDataType(uType.Info, uDesc.elemdescVar.tdesc, uMember.TypeName)
     uType.MemberCount = uType.MemberCount + 1
     uType.Members(uType.MemberCount) = uMember

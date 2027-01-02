@@ -1,0 +1,7 @@
+args: run form-start-error.veb
+leaks: no
+exit: 1
+--- output
+part True
+--- error
+form-start-error.veb(45,9): error 5: Invalid procedure call or argument

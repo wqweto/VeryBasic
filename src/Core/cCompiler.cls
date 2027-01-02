@@ -3338,6 +3338,7 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     Dim eType           As UcsDataTypeEnum
     Dim lChild          As Long
     Dim lIdx            As Long
+    Dim bMakesControls  As Boolean
 
     g_bModuleScope = False
     g_bFailed = False
@@ -3414,6 +3415,10 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     If g_uTree.Nodes(lNode).NameId = 0 And m_bTesting Then
         pvCompileInitialValues 1
     Else
+        bMakesControls = pvMakesControls(lNode)
+        If bMakesControls Then
+            EmitControlsStart
+        End If
         '--- the initial values of the main file are among its code outside procedures
         pvCompileBlock lChild
     End If
@@ -3425,6 +3430,9 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
         End If
     End If
     Emit ucsOpcRet
+    If bMakesControls Then
+        EmitControlsEnd
+    End If
     If m_bHasGoSubs Then
         PlaceLabel m_lReturnLabel
         For lIdx = 1 To m_lReturns
@@ -3442,6 +3450,20 @@ Private Sub pvCompileProcedure(ByVal lNode As Long, ByVal lMain As Long)
     RemoveLocals lFirstSymbol
     g_bModuleScope = True
 End Sub
+
+'--- Form_CreateControls, which the designer part of a form has
+Private Function pvMakesControls(ByVal lNode As Long) As Boolean
+    Dim lBase           As Long
+
+    If g_eClass <> ucsTypNone And Not g_aUnits(g_lUnit).IsLibrary Then
+        lBase = FindBaseField(g_eClass)
+        If lBase <> 0 Then
+            If IsLibraryClass(g_aSymbols(lBase).DataType, "Form") Then
+                pvMakesControls = (LCase$(GetNodeName(lNode)) = LCase$(GetNameText(g_aSymbols(lBase).NameId)) & "_createcontrols")
+            End If
+        End If
+    End If
+End Function
 
 '--- a project that another one imports comes before it. Other threads of a native EXE call the procedures later, so their
 '--- numbers are kept for GetTypeProject - 1

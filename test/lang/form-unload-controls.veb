@@ -1,0 +1,145 @@
+'--- as in VB6 the controls of a form end when it is unloaded, and it gets new ones only when one of them is used again
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class ucPart
+    Private m_lValue                    As Long
+
+    Public Property Get Value() As Long
+        Value = m_lValue
+    End Property
+
+    Public Property Let Value(ByVal lValue As Long)
+        m_lValue = lValue
+    End Property
+
+    Private Sub UserControl_Initialize()
+        m_lValue = 7
+        Console.WriteLine "  part initialize"
+    End Sub
+
+    Private Sub UserControl_Hide()
+        Console.WriteLine "  part hide " & m_lValue
+    End Sub
+
+    Private Sub UserControl_Terminate()
+        Console.WriteLine "  part terminate " & m_lValue
+    End Sub
+End Class
+
+Partial Class ucPart
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+End Class
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+    Public Kept                         As Long
+
+    Public Sub ShowNames()
+        Console.WriteLine "  names " & txtName.Count & " " & txtName(1).Text & " " & labText.Caption
+    End Sub
+
+    Private Sub Form_Load()
+        Console.WriteLine "  form load " & Kept
+    End Sub
+
+    Private Sub Form_Unload(Cancel As Integer)
+        Console.WriteLine "  form unload"
+    End Sub
+
+    Private Sub Form_Terminate()
+        Console.WriteLine "  form terminate"
+    End Sub
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents ctlPart           As ucPart
+    Public WithEvents labText           As Label
+    Public WithEvents txtName()         As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Caption = "Main"
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set ctlPart = AddControl(New ucPart, "ctlPart")
+        ctlPart.Move 300, 300, 1500, 600
+        Set labText = AddControl(New Label, "labText")
+        labText.Caption = "first"
+        ReDim txtName(0 To 1) As TextBox
+        Set txtName(0) = AddControl(New TextBox, "txtName", Index:=0)
+        txtName(0).Text = "zero"
+        Set txtName(1) = AddControl(New TextBox, "txtName", Index:=1)
+        txtName(1).Text = "one"
+    End Sub
+End Class
+
+Public Class fOther
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fOther
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
+Private Sub Main()
+    On Error GoTo EH
+    fOther.Show
+    fMain.Kept = 1
+    fMain.Show
+    fMain.ctlPart.Value = 10
+    fMain.labText.Caption = "second"
+    fMain.txtName(1).Text = "two"
+    Console.WriteLine "unload"
+    Unload fMain
+    Console.WriteLine "a variable does not load it " & fMain.Kept & " " & Forms.Count
+    Console.WriteLine "a property of the class of a control"
+    Console.WriteLine "  value " & fMain.ctlPart.Value & " " & Forms.Count
+    Unload fMain
+    Console.WriteLine "an array"
+    Console.WriteLine "  text " & fMain.txtName(1).Text & " " & fMain.labText.Caption
+    Unload fMain
+    Console.WriteLine "inside the form"
+    fMain.ShowNames
+    Unload fMain
+    Console.WriteLine "a property of the form"
+    Console.WriteLine "  " & fMain.Caption & " " & fMain.Controls.Count
+    Unload fMain
+    Console.WriteLine "nothing"
+    Set fMain = Nothing
+    Unload fOther
+    Console.WriteLine "end"
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

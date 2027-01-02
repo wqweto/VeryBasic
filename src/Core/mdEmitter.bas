@@ -25,6 +25,8 @@ Private Const VT_I8                         As Long = 20
 Private Const STR_CHECK_ELEMENT         As String = "CheckElement"
 Private Const STR_FIND_OWNER            As String = "_FindOwner"
 Private Const STR_IS_CONTROL            As String = "_IsControl"
+Private Const STR_WAKE_FORM             As String = "_WakeForm"
+Private Const STR_RELEASING             As String = "_Releasing"
 '--- delayed arguments
 Private Const LNG_DELAYED_VALUE         As Long = 0
 Private Const LNG_DELAYED_PARAM         As Long = 1
@@ -61,6 +63,9 @@ Private m_lDelayed                  As Long
 Private m_aTemps()                  As Long
 Private m_lTemps                    As Long
 Private m_lReceiver                 As Long
+'--- controls of a form
+Private m_cFields                   As Collection
+Private m_lReleaseLabel             As Long
 
 Private Type UcsFixupType
     Position            As Long
@@ -386,8 +391,13 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     End If
     Select Case g_uTree.Nodes(lNode).Kind
     Case ucsNodParen
-        EmitExpression lLeft, eTarget
-        Exit Sub
+        If g_uTree.Nodes(lLeft).DataType = ucsTypVar And eType <> ucsTypVar And eType <> ucsTypNone Then
+            '--- a Variant for a parameter of a library that has another type
+            EmitExpression lLeft, eType
+        Else
+            EmitExpression lLeft, eTarget
+            Exit Sub
+        End If
     Case ucsNodUnary
         If GetSlot(g_uTree.Nodes(lLeft).DataType) = ucsTypArr Then
             EmitAddress lLeft
@@ -802,12 +812,21 @@ Public Sub EmitAddress(ByVal lNode As Long, Optional ByVal Ensure As Boolean = T
             Emit ucsOpcPushLocalRef, g_aSymbols(lSymbol).Index, 1
         End If
     Case ucsAccOwnField
+        If pvHasWake(lNode) Then
+            Emit ucsOpcLoadLocalObj, 0, 1
+            pvEmitWake
+            Emit ucsOpcPopObj, , -1
+        End If
         Emit ucsOpcMeFieldRef, g_uTree.Nodes(lNode).Index, 1
     Case ucsAccField
         pvEmitRecord lBase
         Emit ucsOpcFieldRef, g_uTree.Nodes(lNode).Index
     Case ucsAccMember
-        pvEmitPointer lBase
+        If pvHasWake(lNode) Then
+            pvEmitWakeOwner lBase
+        Else
+            pvEmitPointer lBase
+        End If
         Emit ucsOpcObjectFieldRef, g_uTree.Nodes(lNode).Index
     Case ucsAccElement, ucsAccConstantElement
         pvEmitElement lNode, lBase
@@ -821,6 +840,118 @@ Public Sub EmitAddress(ByVal lNode As Long, Optional ByVal Ensure As Boolean = T
     If Ensure And (g_uTree.Nodes(lNode).Flags And ucsFlgNew) <> 0 And GetSlot(eType) = ucsTypObj Then
         Emit ucsOpcEnsureObject, eType
     End If
+End Sub
+
+'--- a form that is unloaded has no controls until the program uses one of them, which loads it again. A jump cannot be inside an
+'--- expression, so the library checks whether there is such a form
+Private Function pvHasWake(ByVal lNode As Long) As Boolean
+    If m_cFields Is Nothing And Not g_aUnits(g_lUnit).IsLibrary Then
+        If pvIsFormControl(g_uTree.Nodes(lNode).Index) Then
+            pvHasWake = (pvFindLibraryProcedure(STR_WAKE_FORM) <> 0)
+        End If
+    End If
+End Function
+
+'--- the form is on the stack and stays there
+Private Sub pvEmitWake()
+    Emit ucsOpcCall, g_aSymbols(pvFindLibraryProcedure(STR_WAKE_FORM)).Index
+End Sub
+
+'--- the same as pvEmitPointer
+Private Sub pvEmitWakeOwner(ByVal lNode As Long)
+    Dim lSlot           As Long
+
+    If g_uTree.Nodes(lNode).Access = ucsAccVariable Then
+        EmitExpression lNode, g_uTree.Nodes(lNode).DataType
+        pvEmitWake
+        Emit ucsOpcPopObj, , -1
+        pvEmitPointer lNode
+    Else
+        lSlot = pvAddTemp(g_uTree.Nodes(lNode).DataType)
+        EmitExpression lNode, g_uTree.Nodes(lNode).DataType
+        pvEmitWake
+        Emit ucsOpcStoreLocalObj, lSlot, -1
+        pvEmitAddressCode ucsOpcLoadLocalPtr, lSlot, 1
+    End If
+End Sub
+
+Private Function pvIsFormControl(ByVal lField As Long) As Boolean
+    Dim eOwner          As UcsDataTypeEnum
+    Dim eType           As UcsDataTypeEnum
+    Dim lBase           As Long
+
+    eOwner = lField \ LNG_TYPE_FACTOR
+    lBase = FindBaseField(eOwner)
+    If lBase <> 0 Then
+        If g_aSymbols(lBase).Index = lField Mod LNG_TYPE_FACTOR Then
+            Exit Function
+        End If
+        If IsLibraryClass(g_aSymbols(lBase).DataType, "Form") Then
+            eType = g_uOutput.Types(eOwner).Fields(lField Mod LNG_TYPE_FACTOR).DataType
+            If GetKind(eType) = ucsKndArray Then
+                eType = g_uOutput.Types(eType).ElementType
+            End If
+            If GetKind(eType) = ucsKndSink Then
+                pvIsFormControl = (FindBaseField(g_uOutput.Types(eType).ElementType) <> 0)
+            End If
+        End If
+    End If
+End Function
+
+'--- the procedure that makes the controls of a form also takes them away when the form is unloaded
+Public Sub EmitControlsStart()
+    Dim lFlag           As Long
+
+    Set m_cFields = Nothing
+    lFlag = pvFindLibraryProcedure(STR_RELEASING)
+    If lFlag <> 0 Then
+        Set m_cFields = New Collection
+        m_lReleaseLabel = AddLabel()
+        Emit ucsOpcLoadGlobalLong, g_aSymbols(lFlag).Index, 1
+        EmitJump ucsOpcJumpIf, m_lReleaseLabel, -1
+    End If
+End Sub
+
+Public Sub EmitControlsEnd()
+    Dim vElem           As Variant
+    Dim eType           As UcsDataTypeEnum
+
+    If m_cFields Is Nothing Then
+        Exit Sub
+    End If
+    PlaceLabel m_lReleaseLabel
+    Emit ucsOpcPushLong, 0, 1
+    Emit ucsOpcStoreGlobalLong, g_aSymbols(pvFindLibraryProcedure(STR_RELEASING)).Index, -1
+    For Each vElem In m_cFields
+        eType = g_uOutput.Types(vElem \ LNG_TYPE_FACTOR).Fields(vElem Mod LNG_TYPE_FACTOR).DataType
+        If GetKind(eType) = ucsKndArray Then
+            Emit ucsOpcMeFieldRef, CLng(vElem), 1
+            Emit ucsOpcErase, eType, -1
+        Else
+            Emit ucsOpcPushNothing, , 1
+            pvEmitAddressCode ucsOpcLoadLocalPtr, 0, 1
+            Emit ucsOpcMeFieldRef, CLng(vElem), 1
+            Emit ucsOpcStoreSink, eType, -3
+        End If
+    Next
+    Emit ucsOpcRet
+    Set m_cFields = Nothing
+End Sub
+
+Private Sub pvKeepField(ByVal lNode As Long)
+    Dim vElem           As Variant
+
+    If m_cFields Is Nothing Then
+        Exit Sub
+    ElseIf g_uTree.Nodes(lNode).Access <> ucsAccOwnField Then
+        Exit Sub
+    End If
+    For Each vElem In m_cFields
+        If vElem = g_uTree.Nodes(lNode).Index Then
+            Exit Sub
+        End If
+    Next
+    m_cFields.Add g_uTree.Nodes(lNode).Index
 End Sub
 
 Private Sub pvEmitElement(ByVal lNode As Long, ByVal lArray As Long)
@@ -1095,10 +1226,12 @@ Public Sub EmitStore(ByVal lNode As Long)
     lSymbol = g_uTree.Nodes(lNode).Symbol
     eSink = GetSinkType(lNode)
     If eSink <> 0 And g_uTree.Nodes(lNode).Access = ucsAccElement Then
+        pvKeepField g_uTree.Nodes(lNode).FirstChild
         pvEmitSink g_uTree.Nodes(lNode).FirstChild
         EmitExpression g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode, ucsTypLong
         Emit ucsOpcStoreSinkElement, eSink, -4
     ElseIf eSink <> 0 Then
+        pvKeepField lNode
         pvEmitSink lNode
         Emit ucsOpcStoreSink, eSink, -3
     ElseIf GetKind(eType) = ucsKndFixedString Then
@@ -1173,6 +1306,10 @@ Public Sub EmitAssign(ByVal lTarget As Long, ByVal lExpr As Long, ByVal eKind As
         lParams = pvEmitLateArguments(lTarget)
         If eKind = ucsMbrSet Then
             EmitObjectVariant lExpr
+        ElseIf g_uTree.Nodes(lExpr).DataType = ucsTypVar And g_uTree.Nodes(lTarget).Index <> ucsTypVar Then
+            '--- a property of a library that has another type
+            EmitExpression lExpr, g_uTree.Nodes(lTarget).Index
+            EmitConversion g_uTree.Nodes(lTarget).Index, ucsTypVar
         Else
             EmitExpression lExpr, ucsTypVar
         End If
