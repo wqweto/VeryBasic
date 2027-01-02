@@ -153,6 +153,7 @@ Public Enum UcsErrorEnum
     ucsWrnNoDefault = 2009
     ucsWrnSameResource = 2010
     ucsWrnFails = 2011
+    ucsWrnLast = 2099
     '--- not errors of the program: it ends, and objects wait to be released
     ucsErrEnded = 9998
     ucsErrPending = 9999
@@ -573,5 +574,5 @@ Private Function pvIsBefore(uLeft As UcsDiagnostic, uRight As UcsDiagnostic) As 
 End Function
 
 Public Function FormatError(sFile As String, ByVal lLine As Long, ByVal lColumn As Long, ByVal eNumber As UcsErrorEnum, sText As String) As String
-    FormatError = sFile & "(" & lLine & "," & lColumn & "): " & IIf(eNumber > ucsWrnFirst And eNumber < ucsErrPending, "warning ", "error ") & eNumber & ": " & sText
+    FormatError = sFile & "(" & lLine & "," & lColumn & "): " & IIf(eNumber > ucsWrnFirst And eNumber < ucsWrnLast, "warning ", "error ") & eNumber & ": " & sText
 End Function

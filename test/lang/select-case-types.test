@@ -1,0 +1,116 @@
+args: run select-case-types.veb
+--- output
+1
+n
+c1
+a
+f
+n -1
+F
+F
+bool
+G
+in 1
+end 13
+n 0
+F
+F
+bool
+G
+in 1
+end 13
+n 1
+F
+F
+FF
+G
+in 1
+end 13
+n 2
+2.5
+G
+in 1
+end 13
+n 3
+3 to 4.4
+G
+in 1
+end 13
+n 4
+3 to 4.4
+G
+in 1
+end 13
+n 5
+F
+F
+FF
+G
+in 1
+end 13
+n 6
+F
+F
+error 6
+G
+in 1
+end 13
+n 7
+F
+F
+error 6
+G
+in 1
+end 13
+n 8
+F
+F
+error 6
+G
+in 1
+end 13
+n 9
+F
+F
+FF
+G
+in 1
+end 13
+n 10
+F
+F
+error 6
+G
+in 1
+end 13
+n 11
+F
+F
+error 6
+G
+in 1
+end 13
+n 12
+F
+F
+12
+G
+in 1
+end 13
+n 13
+F
+F
+error 6
+G
+in 1
+end 13
+two and a half
+five
+five
+yes
+True is -1
+the same as Single
+not the same as Double
+the text of a number
+in Null 94
+FalseFalseFalseFalse

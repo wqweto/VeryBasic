@@ -1,13 +1,14 @@
 Attribute VB_Name = "mdEnvironment"
 Option Explicit
 
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesA" (ByVal lpFileName As String) As Long
 Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
 
 Private Sub MakeDatabase()
     Dim oCatalog As Object
     Dim oConn As New ADODB.Connection
 
-    If LenB(Dir$("items.mdb")) <> 0 Then
+    If GetFileAttributes("items.mdb") <> -1 Then
         Kill "items.mdb"
     End If
     Set oCatalog = CreateObject("ADOX.Catalog")

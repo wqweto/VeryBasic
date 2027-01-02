@@ -5,13 +5,13 @@ Option Explicit
 Private Const WM_KEYDOWN                    As Long = &H100
 Private Const WM_KEYUP                      As Long = &H101
 Private Const WM_SYSKEYDOWN                 As Long = &H104
-Private Const WM_SYSCHAR                    As Long = &H106
 Private Const WM_SYSKEYUP                   As Long = &H105
 Private Const WM_LBUTTONDOWN                As Long = &H201
 Private Const WM_LBUTTONUP                  As Long = &H202
 
 Private Declare Function PostMessage Lib "user32" Alias "PostMessageA" (ByVal hWnd As Long, ByVal wMsg As Long, ByVal wParam As Long, ByVal lParam As Long) As Long
 Private Declare Function SetFocusTo Lib "user32" Alias "SetFocus" (ByVal hWnd As Long) As Long
+Private Declare Function LoadKeyboardLayout Lib "user32" Alias "LoadKeyboardLayoutA" (ByVal pwszKLID As String, ByVal Flags As Long) As Long
 Private Declare Function GetFocus Lib "user32" () As Long
 
 Public g_bCancel            As Boolean
@@ -32,9 +32,9 @@ Private Sub SendKey(ByVal lKey As Long)
     Wait
 End Sub
 
+'--- Windows makes WM_SYSCHAR from it when the keyboard has latin letters
 Private Sub SendLetter(ByVal lKey As Long)
     PostMessage GetFocus(), WM_SYSKEYDOWN, lKey, &H20000001
-    PostMessage GetFocus(), WM_SYSCHAR, lKey, &H20000001
     PostMessage GetFocus(), WM_SYSKEYUP, lKey, &HE0000001
     Wait
 End Sub
@@ -51,6 +51,7 @@ Sub Main()
     Dim oControl        As Object
 
     On Error GoTo EH
+    LoadKeyboardLayout "00000409", 1
     fFocus.Show
     Wait
     With fFocus

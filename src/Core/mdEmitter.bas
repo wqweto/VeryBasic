@@ -63,9 +63,17 @@ Private m_lDelayed                  As Long
 Private m_aTemps()                  As Long
 Private m_lTemps                    As Long
 Private m_lReceiver                 As Long
+Private m_aEarly()                  As UcsEarlyType
+Private m_lEarly                    As Long
+Private m_bInside                   As Boolean
 '--- controls of a form
 Private m_cFields                   As Collection
 Private m_lReleaseLabel             As Long
+
+Private Enum UcsEarlyEnum
+    ucsErlBefore = 1
+    ucsErlNeeded = 2
+End Enum
 
 Private Type UcsFixupType
     Position            As Long
@@ -79,6 +87,12 @@ Private Type UcsCopyType
     IsAnsi              As Boolean
     DataType            As UcsDataTypeEnum
     SourceType          As UcsDataTypeEnum
+End Type
+
+'--- a call in a calculation that is already in a local variable
+Private Type UcsEarlyType
+    Node                As Long
+    Slot                As Long
 End Type
 
 '--- an argument that is calculated after the others. Position is its place on the stack
@@ -309,14 +323,18 @@ Public Sub EmitTest(ByVal eType As UcsDataTypeEnum)
     End If
 End Sub
 
-'--- compares a variable without a name with an expression
+'--- Select Case compares a variable without a name with an expression, which gets the type of the variable first
 Public Sub EmitSlotCompare(ByVal lSlot As Long, ByVal eType As UcsDataTypeEnum, ByVal eOperator As UcsOperatorEnum, ByVal lExpr As Long)
     Dim eCalc           As UcsDataTypeEnum
     Dim eResult         As UcsDataTypeEnum
 
-    If eType = ucsTypStr And GetSlot(GetValueType(lExpr)) <> ucsTypVar Then
-        '--- Case 1 is the text "1" there
-        eCalc = ucsTypStr
+    If eType = ucsTypByte And GetValueType(lExpr) = ucsTypBool Then
+        '--- True is less than 0 there
+        eCalc = ucsTypInt
+        eResult = ucsTypBool
+    ElseIf eType <> ucsTypVar Then
+        '--- Case 1 is the text "1" after a text and True after a Boolean
+        eCalc = eType
         eResult = ucsTypBool
     Else
         GetBinaryTypes eOperator, eType, GetValueType(lExpr), eCalc, eResult
@@ -358,6 +376,7 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     Dim eType           As UcsDataTypeEnum
     Dim lLeft           As Long
     Dim lSlot           As Long
+    Dim bInside         As Boolean
 
     eType = g_uTree.Nodes(lNode).DataType
     lLeft = g_uTree.Nodes(lNode).FirstChild
@@ -386,6 +405,10 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
     ElseIf (g_uTree.Nodes(lNode).Flags And ucsFlgCast) <> 0 Then
         If pvEmitCast(lNode, lLeft) Then
             EmitConversion eType, eTarget
+            Exit Sub
+        End If
+    ElseIf eType = ucsTypSng Then
+        If pvEmitWide(lNode, eTarget) Then
             Exit Sub
         End If
     End If
@@ -440,7 +463,11 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
         Emit ucsOpcPushSpecial, LNG_SPECIAL_MISSING, 1
         eType = ucsTypVar
     Case Else
-        If HasAddress(lNode) Or IsConstantArray(lNode) Then
+        bInside = m_bInside
+        m_bInside = False
+        If pvIsEarly(lNode, lSlot) Then
+            Emit ucsOpcLoadLocalBool + GetSlot(eType), lSlot, 1
+        ElseIf HasAddress(lNode) Or IsConstantArray(lNode) Then
             EmitLoad lNode
             eType = GetValueType(lNode)
         ElseIf g_uTree.Nodes(lNode).Access = ucsAccArray Then
@@ -455,11 +482,210 @@ Public Sub EmitExpression(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum)
                 pvEmitRecordResult eType
             End If
         End If
+        m_bInside = bInside
     End Select
     If eType = ucsTypPtr Then
         pvCheckPointer lNode, eTarget
     End If
     EmitConversion eType, eTarget
+End Sub
+
+'--- VB6 makes the calls of a calculation with floating point numbers before the calculation itself, all but one that it starts
+'--- with. Nothing is done when the order cannot be seen
+Private Sub pvEmitEarly(ByVal lNode As Long)
+    Dim aCalls()        As Long
+    Dim lCount          As Long
+    Dim eState          As UcsEarlyEnum
+    Dim lIdx            As Long
+    Dim lSlot           As Long
+
+    ReDim aCalls(0 To 7) As Long
+    pvFindEarly lNode, True, aCalls, lCount, eState
+    If (eState And ucsErlNeeded) <> 0 Then
+        For lIdx = 0 To lCount - 1
+            EmitExpression aCalls(lIdx), g_uTree.Nodes(aCalls(lIdx)).DataType
+            lSlot = pvAddTemp(g_uTree.Nodes(aCalls(lIdx)).DataType)
+            Emit ucsOpcStoreLocalBool + GetSlot(g_uTree.Nodes(aCalls(lIdx)).DataType), lSlot, -1
+            If m_lEarly = 0 Then
+                ReDim m_aEarly(1 To 16) As UcsEarlyType
+            ElseIf m_lEarly = UBound(m_aEarly) Then
+                ReDim Preserve m_aEarly(1 To 2 * m_lEarly) As UcsEarlyType
+            End If
+            m_lEarly = m_lEarly + 1
+            m_aEarly(m_lEarly).Node = aCalls(lIdx)
+            m_aEarly(m_lEarly).Slot = lSlot
+        Next
+    End If
+End Sub
+
+Private Function pvIsEarly(ByVal lNode As Long, lSlot As Long) As Boolean
+    Dim lIdx            As Long
+
+    For lIdx = m_lEarly To 1 Step -1
+        If m_aEarly(lIdx).Node = lNode Then
+            lSlot = m_aEarly(lIdx).Slot
+            pvIsEarly = True
+            Exit For
+        End If
+    Next
+End Function
+
+'--- bFirst is for what the calculation starts with
+Private Sub pvFindEarly(ByVal lNode As Long, ByVal bFirst As Boolean, aCalls() As Long, lCount As Long, eState As UcsEarlyEnum)
+    Dim lChild          As Long
+
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
+        Exit Sub
+    End If
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Select Case g_uTree.Nodes(lNode).Kind
+    Case ucsNodParen, ucsNodUnary
+        pvFindEarly lChild, bFirst, aCalls, lCount, eState
+    Case ucsNodBinary
+        pvFindEarly lChild, bFirst, aCalls, lCount, eState
+        pvFindEarly g_uTree.Nodes(lChild).NextNode, False, aCalls, lCount, eState
+    Case Else
+        If pvIsInline(lNode) Then
+            pvFindEarly g_uTree.Nodes(lChild).NextNode, bFirst, aCalls, lCount, eState
+        ElseIf HasAddress(lNode) Or IsConstantArray(lNode) Then
+            If Not pvIsOwnLocal(lNode) Then
+                eState = eState Or ucsErlBefore
+            End If
+        ElseIf pvHasState(lNode) Then
+            If bFirst Then
+                eState = eState Or ucsErlBefore
+            Else
+                If (eState And ucsErlBefore) <> 0 Then
+                    eState = eState Or ucsErlNeeded
+                End If
+                If lCount > UBound(aCalls) Then
+                    ReDim Preserve aCalls(0 To 2 * lCount) As Long
+                End If
+                aCalls(lCount) = lNode
+                lCount = lCount + 1
+            End If
+        End If
+    End Select
+End Sub
+
+'--- a variable that a call cannot change
+Private Function pvIsOwnLocal(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Access = ucsAccVariable Then
+        With g_aSymbols(g_uTree.Nodes(lNode).Symbol)
+            pvIsOwnLocal = (.Kind = ucsSymLocal And Not .IsByRef)
+        End With
+    End If
+End Function
+
+'--- a function of a number that the processor calculates
+Private Function pvIsInline(ByVal lNode As Long) As Boolean
+    If g_uTree.Nodes(lNode).Access = ucsAccConversion Then
+        pvIsInline = (GetSlot(GetValueType(g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode)) < ucsTypStr)
+    ElseIf g_uTree.Nodes(lNode).Access = ucsAccBuiltin Then
+        Select Case g_uTree.Nodes(lNode).Index
+        Case ucsBltAbs, ucsBltAtn, ucsBltCos, ucsBltExp, ucsBltFix, ucsBltInt, ucsBltLog, ucsBltSgn, ucsBltSin, ucsBltSqr, ucsBltTan
+            pvIsInline = True
+        End Select
+    End If
+End Function
+
+'--- what it gives depends on when it is called, or something in its arguments does
+Private Function pvHasState(ByVal lNode As Long) As Boolean
+    Dim lChild          As Long
+
+    If (g_uTree.Nodes(lNode).Flags And ucsFlgConstant) <> 0 Then
+        Exit Function
+    End If
+    Select Case g_uTree.Nodes(lNode).Access
+    Case ucsAccProcedure, ucsAccMethod, ucsAccLate, ucsAccLateIndex
+        pvHasState = True
+    Case ucsAccBuiltin
+        pvHasState = (g_uTree.Nodes(lNode).Index = ucsBltRnd)
+    End Select
+    lChild = g_uTree.Nodes(lNode).FirstChild
+    Do While lChild <> 0 And Not pvHasState
+        pvHasState = pvHasState(lChild)
+        lChild = g_uTree.Nodes(lChild).NextNode
+    Loop
+End Function
+
+'--- as in VB6 only the end of a calculation with Single is rounded, and not even that when another number is needed. False when
+'--- there is nothing between, a single step gives the same as one with Double
+Private Function pvEmitWide(ByVal lNode As Long, ByVal eTarget As UcsDataTypeEnum) As Boolean
+    Dim bIsNumber       As Boolean
+    Dim lLeft           As Long
+    Dim lEarly          As Long
+    Dim bInside         As Boolean
+
+    If Not pvIsWide(lNode) Then
+        Exit Function
+    End If
+    Select Case eTarget
+    Case ucsTypBool, ucsTypByte, ucsTypInt, ucsTypLong, ucsTypPtr, ucsTypDbl, ucsTypCur, ucsTypDate
+        bIsNumber = True
+        pvEmitWide = True
+    Case Else
+        Do While g_uTree.Nodes(lNode).Kind = ucsNodParen
+            lNode = g_uTree.Nodes(lNode).FirstChild
+        Loop
+        lLeft = g_uTree.Nodes(lNode).FirstChild
+        pvEmitWide = pvIsWide(lLeft)
+        If Not pvEmitWide And g_uTree.Nodes(lNode).Kind = ucsNodBinary Then
+            pvEmitWide = pvIsWide(g_uTree.Nodes(lLeft).NextNode)
+        End If
+    End Select
+    If pvEmitWide Then
+        lEarly = m_lEarly
+        bInside = m_bInside
+        If Not m_bInside Then
+            pvEmitEarly lNode
+            m_bInside = True
+        End If
+        pvEmitDouble lNode
+        m_lEarly = lEarly
+        m_bInside = bInside
+        If Not bIsNumber Then
+            EmitConversion ucsTypDbl, ucsTypSng
+        End If
+        EmitConversion IIf(bIsNumber, ucsTypDbl, ucsTypSng), eTarget
+    End If
+End Function
+
+Private Function pvIsWide(ByVal lNode As Long) As Boolean
+    Do While g_uTree.Nodes(lNode).Kind = ucsNodParen
+        lNode = g_uTree.Nodes(lNode).FirstChild
+    Loop
+    If g_uTree.Nodes(lNode).DataType = ucsTypSng And (g_uTree.Nodes(lNode).Flags And (ucsFlgConstant Or ucsFlgCast)) = 0 Then
+        Select Case g_uTree.Nodes(lNode).Kind
+        Case ucsNodUnary
+            pvIsWide = pvIsWide(g_uTree.Nodes(lNode).FirstChild)
+        Case ucsNodBinary
+            Select Case g_uTree.Nodes(lNode).Operator
+            Case ucsOprAdd, ucsOprSub, ucsOprMul, ucsOprDiv
+                pvIsWide = True
+            End Select
+        End Select
+    End If
+End Function
+
+Private Sub pvEmitDouble(ByVal lNode As Long)
+    Dim lLeft           As Long
+
+    If Not pvIsWide(lNode) Then
+        EmitExpression lNode, ucsTypDbl
+        Exit Sub
+    End If
+    Do While g_uTree.Nodes(lNode).Kind = ucsNodParen
+        lNode = g_uTree.Nodes(lNode).FirstChild
+    Loop
+    lLeft = g_uTree.Nodes(lNode).FirstChild
+    pvEmitDouble lLeft
+    If g_uTree.Nodes(lNode).Kind = ucsNodUnary Then
+        Emit ucsOpcNegDbl
+    Else
+        pvEmitDouble g_uTree.Nodes(lLeft).NextNode
+        EmitOperator g_uTree.Nodes(lNode).Operator, ucsTypDbl
+    End If
 End Sub
 
 '--- Array() with elements that are known only when the program runs
@@ -511,6 +737,8 @@ Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight 
     Dim eResult         As UcsDataTypeEnum
     Dim lSlot           As Long
     Dim lOther          As Long
+    Dim lEarly          As Long
+    Dim bInside         As Boolean
 
     eOperator = g_uTree.Nodes(lNode).Operator
     If eOperator = ucsOprIs Then
@@ -526,8 +754,16 @@ Private Sub pvEmitBinary(ByVal lNode As Long, ByVal lLeft As Long, ByVal lRight 
         Exit Sub
     End If
     GetBinaryTypes eOperator, GetValueType(lLeft), GetValueType(lRight), eCalc, eResult
+    lEarly = m_lEarly
+    bInside = m_bInside
+    If Not m_bInside And (eCalc = ucsTypSng Or eCalc = ucsTypDbl) Then
+        pvEmitEarly lNode
+        m_bInside = True
+    End If
     EmitExpression lLeft, eCalc
     EmitExpression lRight, eCalc
+    m_lEarly = lEarly
+    m_bInside = bInside
     If eCalc = ucsTypVar And eOperator >= ucsOprEq And eOperator <= ucsOprGe Then
         pvEmitCompare eOperator, GetValueType(lLeft), GetValueType(lRight)
     Else
@@ -1523,7 +1759,11 @@ Private Sub pvEmitCall(ByVal lNode As Long, Optional ByVal SkipNull As Boolean)
         If GetBuiltinType(g_uTree.Nodes(lNode).Index) = LNG_TYPE_SAME Then
             EmitConversion ucsTypVar, g_uTree.Nodes(lNode).DataType
         End If
-        pvEmitKeepNull GetBuiltinType(g_uTree.Nodes(lNode).Index), lSlot, lOther
+        If lSlot >= 0 Or lOther >= 0 Then
+            pvEmitKeepNull GetBuiltinType(g_uTree.Nodes(lNode).Index), lSlot, lOther
+        ElseIf KeepsNull(lNode) And Not SkipNull Then
+            EmitConversion GetBuiltinType(g_uTree.Nodes(lNode).Index), ucsTypVar
+        End If
     Case ucsAccLate, ucsAccLateIndex
         lCount = pvEmitLateArguments(lNode)
         Emit IIf(g_uTree.Nodes(lNode).Access = ucsAccLate, ucsOpcCallLate, ucsOpcLateIndex), pvAddLateCall(lNode, IIf(g_bOnlyReads, ucsMbrGet, ucsMbrMethod), lCount), -lCount

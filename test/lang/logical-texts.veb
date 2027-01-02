@@ -1,0 +1,53 @@
+'--- And and Or accept the texts True and False in a Variant, and Trim and the like give a Variant
+Option Explicit
+Private Type T
+    s As String * 20
+End Type
+Private Function L(ByVal n As Long) As Long
+    L = n
+End Function
+Sub Main()
+    Dim u As T, v As Variant, b As Boolean, s As String, n As Integer
+    On Error Resume Next
+    b = True
+    s = "False"
+    Console.WriteLine "1 " & (b And Trim(u.s = "x")): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "2 " & (b And s): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "3 " & (L(5) And s): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = s
+    Console.WriteLine "4 " & (b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "5 " & (L(5) And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "True"
+    Console.WriteLine "6 " & (L(5) And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "7 " & (b Or v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "8 " & (v Or "False"): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "9 " & TypeName(b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "10 " & TypeName(v And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "11 " & (Not v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "12 " & TypeName(Not v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "13 " & (v Xor True) & (v Eqv b) & (v Imp False): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "#TRUE#"
+    Console.WriteLine "14 " & (b And v) & TypeName(b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "#FALSE#"
+    Console.WriteLine "15 " & (b And v) & TypeName(b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "true"
+    Console.WriteLine "16 " & (n And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "17 " & (b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "12"
+    Console.WriteLine "18 " & (b And v) & TypeName(b And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "19 " & (L(4) And v) & TypeName(L(4) And v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "20 " & (Not v) & TypeName(Not v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "21 " & (v Or Null): Console.WriteLine "e" & Err.Number: Err.Clear
+    v = "True"
+    Console.WriteLine "22 " & (v Or Null): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "23 " & (v Or Empty): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "24 " & (Empty Or v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "25 " & (v + 1): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "26 " & (v = True) & (b = v) & (L(-1) = v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "27 " & (-v): Console.WriteLine "e" & Err.Number: Err.Clear
+    Console.WriteLine "28 " & (v * 2): Console.WriteLine "e" & Err.Number: Err.Clear
+    If L(5) = 5 And v Then Console.WriteLine "29 yes"
+    Console.WriteLine "e" & Err.Number: Err.Clear
+    If v Then Console.WriteLine "30 yes"
+    Console.WriteLine "e" & Err.Number: Err.Clear
+End Sub

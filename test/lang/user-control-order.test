@@ -1,0 +1,100 @@
+args: run user-control-order.veb
+--- output
+case 1
+  initialize
+  read 900
+  resize 900
+  initialize
+  read 900
+  resize 900
+case 2
+  initialize
+  resize 900
+  read 900
+  initialize
+  resize 900
+  read 900
+case 3
+  initialize
+  resize 900
+  read 900
+  initialize
+  resize 900
+  read 900
+case 4
+  initialize
+  resize 900
+  read 900
+  initialize
+  resize 900
+  read 900
+case 5
+  initialize
+  error 398
+  resize 900
+  read 900
+  initialize
+  error 398
+  resize 900
+  read 900
+case 6
+  initialize
+  error 398
+  resize 900
+  read 900
+  initialize
+  error 398
+  resize 900
+  read 900
+case 7
+  initialize
+  error 398
+  resize 900
+  read 900
+  initialize
+  error 398
+  resize 900
+  read 900
+case 8
+  initialize
+  read 900
+  resize 900
+  initialize
+  read 900
+  resize 900
+a loaded form
+  initialize
+  read 900
+  resize 900
+  initialize
+  read 900
+  resize 900
+place ucHidden ucTool 393 438
+  ucOne ambient BackColor FF 80000012 False Twip
+  ucTwo ambient BackColor FF 80000012 False Twip
+  ucOne ambient ForeColor FF FF0000 False Twip
+  ucTwo ambient ForeColor FF FF0000 False Twip
+  ucOne ambient Font FF FF0000 True Twip
+  ucTwo ambient Font FF FF0000 True Twip
+  ucOne ambient ScaleUnits FF FF0000 True Pixel
+  ucTwo ambient ScaleUnits FF FF0000 True Twip
+  ucOne ambient ScaleUnits FF FF0000 True User
+  ucTwo ambient ScaleUnits FF FF0000 True Twip
+  ucOne show
+  ucTwo show
+a form on the screen
+  ucOne hide
+hidden
+visible
+  ucOne show
+unload
+  ucOne hide
+  ucTwo hide
+no events between Show and Unload
+  initialize
+  read 900
+  resize 900
+  initialize
+  read 900
+  resize 900
+end

@@ -248,6 +248,11 @@ Private Function pvGetTextAt(ByVal lpText As LongPtr) As String
     Call CopyMemory(ByVal StrPtr(pvGetTextAt), ByVal lpText, LenB(pvGetTextAt))
 End Function
 
+'--- a parameter that programs also set to the address of a variable, so the library has it as a number
+Private Function pvGetSite(ByVal pSite As OleTypes.IOleClientSite) As LongPtr
+    pvGetSite = ObjPtr(pSite)
+End Function
+
 Private Function pvGetDpi() As Long
     Dim hDC             As LongPtr
 
@@ -1158,7 +1163,7 @@ Public Class ActiveXHost
     End Sub
 
     Friend Sub frLoad()
-        If Not m_bLoaded And Not m_bHidden And m_lpDesigner = 0 Then
+        If Not m_bLoaded And m_lpDesigner = 0 Then
             pvLoad
         End If
     End Sub
@@ -1248,7 +1253,7 @@ Public Class ActiveXHost
         uRect.Bottom = Base.frHeight
         '--- VB6 makes the controls inside later, so the control cannot change their places yet
         m_oSite.frIsActivating = True
-        Call m_pObject.DoVerb(OLEIVERB_INPLACEACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+        Call m_pObject.DoVerb(OLEIVERB_INPLACEACTIVATE, 0, pvGetSite(m_oSite), 0, Base.hWnd, VarPtr(uRect))
         If TypeOf m_oControl Is OleTypes.IOleInPlaceObject Then
             Set m_pInPlace = m_oControl
         End If
@@ -1301,7 +1306,7 @@ Public Class ActiveXHost
         If Not m_pInPlace Is Nothing Then
             uRect.Right = Base.frWidth
             uRect.Bottom = Base.frHeight
-            Call m_pObject.DoVerb(OLEIVERB_UIACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            Call m_pObject.DoVerb(OLEIVERB_UIACTIVATE, 0, pvGetSite(m_oSite), 0, Base.hWnd, VarPtr(uRect))
             If GetFocus() = Base.hWnd And m_pWindowless Is Nothing Then
                 Call SetFocusTo(m_pInPlace.GetWindow())
             End If

@@ -4,7 +4,6 @@ args: run form-unload-controls.veb
   form load 1
 unload
   form unload
-  part hide 10
   part terminate 10
 a variable does not load it 1 1
 a property of the class of a control

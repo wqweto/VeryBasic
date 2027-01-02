@@ -305,7 +305,7 @@ Private Function pvStartIde(sFile As String, ByVal IsDebug As Boolean) As Boolea
     Dim sArguments      As String
 
     sIde = App.Path & "\" & STR_IDE
-    If LenB(Dir$(sIde)) = 0 Then
+    If Not IsFile(sIde) Then
         WriteErrorOutput Replace(GetErrorText(ucsErrCannotRead), "%1", sIde) & vbCrLf
         Exit Function
     End If

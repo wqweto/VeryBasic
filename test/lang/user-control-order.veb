@@ -1,0 +1,205 @@
+'--- the order of events of user controls, as VB6 raises them
+Option Explicit
+Import "std\Forms.veb"
+
+Public g_lCase                      As Long
+
+Public Class ucPart
+    Private Sub pvTell(sText As String)
+        Console.WriteLine "  " & sText
+    End Sub
+
+    Private Sub UserControl_Initialize()
+        Dim vValue          As Variant
+
+        pvTell "initialize"
+        On Error Resume Next
+        Select Case g_lCase
+        Case 2
+            vValue = ScaleWidth
+        Case 3
+            vValue = labText.Caption
+        Case 4
+            vValue = UserControl.Width
+        Case 5
+            vValue = Extender.Left
+            pvTell "error " & Err.Number
+        Case 6
+            vValue = Ambient.UserMode
+            pvTell "error " & Err.Number
+        Case 7
+            Set vValue = UserControl.Parent
+            pvTell "error " & Err.Number
+        Case 8
+            Set vValue = New Collection
+        End Select
+    End Sub
+
+    Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+        pvTell "read " & ScaleWidth
+    End Sub
+
+    Private Sub UserControl_Resize()
+        pvTell "resize " & ScaleWidth
+    End Sub
+
+    Private Sub UserControl_Show()
+        pvTell Extender.Name & " show"
+    End Sub
+
+    Private Sub UserControl_Hide()
+        pvTell Extender.Name & " hide"
+    End Sub
+
+    Private Sub UserControl_AmbientChanged(PropertyName As String)
+        pvTell Extender.Name & " ambient " & PropertyName & " " & Hex$(Ambient.BackColor) & " " & Hex$(Ambient.ForeColor) & " " & Ambient.Font.Bold & " " & Ambient.ScaleUnits
+    End Sub
+End Class
+
+Partial Class ucPart
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+    Private WithEvents labText          As Label
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        With UserControl
+            .ClientHeight = 1200
+            .ClientWidth = 1200
+        End With
+        Set labText = UserControl.AddControl(New Label, "labText")
+    End Sub
+End Class
+
+'--- a control that the program only reads sizes of when it is there at run time, like a timer
+Public Class ucHidden
+    Public Function GetPlace() As String
+        On Error Resume Next
+        GetPlace = UserControl.Name & " " & Extender.Name & " " & Extender.Left
+        GetPlace = UserControl.Name & " " & Extender.Name & " " & Err.Number
+        Err.Clear
+        Extender.Visible = True
+        GetPlace = GetPlace & " " & Err.Number
+    End Function
+End Class
+
+Partial Class ucHidden
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        With UserControl
+            .InvisibleAtRuntime = True
+            .ClientHeight = 1200
+            .ClientWidth = 1200
+        End With
+    End Sub
+End Class
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents ucOne             As ucPart
+    Public WithEvents picOne            As PictureBox
+    Public WithEvents ucTwo             As ucPart
+    Public WithEvents ucTool            As ucHidden
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        With Form
+            .ClientHeight = 3000
+            .ClientWidth = 6000
+        End With
+        Set ucOne = Form.AddControl(New ucPart, "ucOne")
+        With ucOne
+            .Move 120, 120, 900, 900
+        End With
+        Set picOne = Form.AddControl(New PictureBox, "picOne")
+        With picOne
+            .Move 1200, 120, 1500, 1500
+        End With
+        Set ucTwo = Form.AddControl(New ucPart, "ucTwo", picOne)
+        With ucTwo
+            .Move 120, 120, 900, 900
+        End With
+        Set ucTool = Form.AddControl(New ucHidden, "ucTool")
+    End Sub
+End Class
+
+Private Sub pvTest(ByVal lCase As Long)
+    g_lCase = lCase
+    Console.WriteLine "case " & lCase
+    Load fMain
+    Unload fMain
+    Set fMain = Nothing
+End Sub
+
+Sub Main()
+    Dim lCase           As Long
+
+    On Error GoTo EH
+    For lCase = 1 To 8
+        pvTest lCase
+    Next
+    g_lCase = 0
+    Console.WriteLine "a loaded form"
+    Load fMain
+    Console.WriteLine "place " & fMain.ucTool.GetPlace()
+    fMain.BackColor = vbRed
+    fMain.BackColor = vbRed
+    fMain.ForeColor = vbBlue
+    fMain.Font.Bold = True
+    fMain.ScaleMode = vbPixels
+    fMain.ScaleWidth = 100
+    fMain.picOne.BackColor = vbGreen
+    DoEvents
+    Console.WriteLine "a form on the screen"
+    fMain.Show
+    DoEvents
+    fMain.picOne.Visible = False
+    fMain.picOne.Visible = True
+    fMain.ucOne.Visible = False
+    Console.WriteLine "hidden"
+    fMain.ucOne.Visible = True
+    Console.WriteLine "visible"
+    DoEvents
+    Console.WriteLine "unload"
+    Unload fMain
+    Console.WriteLine "no events between Show and Unload"
+    fMain.Show
+    Unload fMain
+    Console.WriteLine "end"
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+    Unload fMain
+End Sub

@@ -23,6 +23,8 @@ Private Const GENERIC_WRITE                 As Long = &H40000000
 Private Const GENERIC_READ                  As Long = &H80000000
 Private Const INVALID_HANDLE_VALUE          As Long = -1
 Private Const MAX_PATH                      As Long = 260
+'--- for GetFileAttributes
+Private Const FILE_ATTRIBUTE_DIRECTORY      As Long = &H10
 '--- for MultiByteToWideChar
 Private Const CP_ACP                        As Long = 0
 Private Const CP_UTF8                       As Long = 65001
@@ -32,6 +34,7 @@ Private Declare Function CreateDirectory Lib "kernel32" Alias "CreateDirectoryW"
 Private Declare Function CreateFile Lib "kernel32" Alias "CreateFileW" (ByVal lpFileName As LongPtr, ByVal dwDesiredAccess As Long, ByVal dwShareMode As Long, ByVal lpSecurityAttributes As LongPtr, ByVal dwCreationDisposition As Long, ByVal dwFlagsAndAttributes As Long, ByVal hTemplateFile As LongPtr) As LongPtr
 Private Declare Function DeleteFile Lib "kernel32" Alias "DeleteFileW" (ByVal lpFileName As LongPtr) As Long
 Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As LongPtr) As Long
 Private Declare Function GetFileAttributesEx Lib "kernel32" Alias "GetFileAttributesExW" (ByVal lpFileName As LongPtr, ByVal fInfoLevelId As Long, lpFileInformation As Long) As Long
 Private Declare Function GetFullPathName Lib "kernel32" Alias "GetFullPathNameW" (ByVal lpFileName As LongPtr, ByVal nBufferLength As Long, ByVal lpBuffer As LongPtr, ByVal lpFilePart As LongPtr) As Long
 Private Declare Function GetFileSize Lib "kernel32" (ByVal hFile As LongPtr, ByVal lpFileSizeHigh As LongPtr) As Long
@@ -195,6 +198,11 @@ Public Function GetFullPath(sFile As String) As String
     GetFullPath = String$(lSize, 0)
     lSize = GetFullPathName(StrPtr(sFile), lSize, StrPtr(GetFullPath), 0)
     GetFullPath = Left$(GetFullPath, lSize)
+End Function
+
+'--- not a folder. All bits are set when there is nothing with this name
+Public Function IsFile(sFile As String) As Boolean
+    IsFile = ((GetFileAttributes(StrPtr(sFile)) And FILE_ATTRIBUTE_DIRECTORY) = 0)
 End Function
 
 '--- changes when something writes the file, empty without a file

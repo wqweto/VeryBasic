@@ -1,8 +1,8 @@
 args: run controls-add-user.veb
 --- output
 load
-  resize 900 450
   read none
+  resize 900 450
 add
   init
   resize 1500 600

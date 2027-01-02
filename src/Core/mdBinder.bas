@@ -80,8 +80,10 @@ Private Declare Function VarNot Lib "oleaut32" (pvarIn As Variant, pvarResult As
 Private Const STR_RUNTIME_MODULES       As String = " constants conversion datetime filesystem financial information interaction math strings "
 Private Const STR_HIDDEN_METHODS        As String = " additem clear removeitem "
 Private Const STR_EXTENDER_MEMBERS      As String = " Align Cancel CausesValidation Container Default Drag DragIcon DragMode Height HelpContextID Index Left Move Name Object Parent SetFocus ShowWhatsThis TabIndex TabStop Tag ToolTipText Top Visible WhatsThisHelpID Width ZOrder "
+Private Const STR_NOT_IN_FORMS          As String = " Align Cancel CausesValidation Container Default Drag DragIcon DragMode Index Object Parent ShowWhatsThis TabIndex TabStop ToolTipText WhatsThisHelpID "
 Private Const STR_OWNER                 As String = "_Owner"
 Private Const STR_USER_CONTROL          As String = "UserControl"
+Private Const STR_FORM                  As String = "Form"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_CONTROL_ARRAY         As String = "GetControlArray"
 Private Const STR_ADDRESS               As String = "VarPtr"
@@ -773,12 +775,34 @@ Private Function pvBindBinary(ByVal lNode As Long, ByVal lLeft As Long) As Boole
         If eOperator = ucsOprLike Then
             g_uTree.Nodes(lNode).DataType = IIf(MayBeNull(lLeft) Or MayBeNull(lRight), ucsTypVar, ucsTypBool)
         ElseIf bResult Then
+            If eOperator = ucsOprAnd Or eOperator = ucsOprOr Then
+                pvKeepVariant lLeft
+                pvKeepVariant lRight
+            End If
             GetBinaryTypes eOperator, GetValueType(lLeft), GetValueType(lRight), eCalc, eResult
             g_uTree.Nodes(lNode).DataType = eResult
         End If
     End If
     pvBindBinary = bResult
 End Function
+
+'--- And and Or accept the text "True" in a Variant only, and Trim gives a Variant where Trim$ gives a String
+Private Sub pvKeepVariant(ByVal lNode As Long)
+    Dim lCallee         As Long
+    Dim uBuiltin        As UcsBuiltinType
+
+    lCallee = g_uTree.Nodes(lNode).FirstChild
+    If g_uTree.Nodes(lNode).Access = ucsAccBuiltin And g_uTree.Nodes(lNode).DataType = ucsTypStr And lCallee <> 0 Then
+        If g_uTree.Tokens(g_uTree.Nodes(lCallee).Token).DataType <> ucsTypStr Then
+            GetBuiltin g_uTree.Nodes(lNode).Index, uBuiltin
+            If uBuiltin.ParamCount > 0 Then
+                If uBuiltin.Params(0).KeepsNull Then
+                    g_uTree.Nodes(lNode).DataType = ucsTypVar
+                End If
+            End If
+        End If
+    End If
+End Sub
 
 Private Function pvBindObject(ByVal lNode As Long) As Boolean
     If BindExpression(lNode) Then
@@ -1132,6 +1156,13 @@ Private Function pvIsBaseMember(ByVal lNode As Long) As Boolean
         Exit Function
     ElseIf lSymbol <> 0 Then
         If Not g_aSymbols(lSymbol).IsEvent Then
+            Exit Function
+        End If
+    End If
+    lSymbol = FindBaseField(g_eClass)
+    If lSymbol <> 0 And InStr(1, STR_NOT_IN_FORMS, " " & GetNameText(lName) & " ", vbTextCompare) <> 0 Then
+        If g_uOutput.Types(g_aSymbols(lSymbol).DataType).Name = STR_FORM Then
+            '--- only controls have it, so a program can have a variable with this name
             Exit Function
         End If
     End If
@@ -2493,16 +2524,21 @@ Private Function pvIsRuntimeObject(ByVal lBase As Long, ByVal lName As Long) As 
     End If
 End Function
 
-'--- a name of VB6, built in or from the libraries
+'--- a name of VB6, built in or from the libraries. One of a library is first, as DoEvents of the forms
 Private Function pvFindRuntimeName(ByVal lName As Long) As Long
-    pvFindRuntimeName = FindDeclared(lName, 0, ucsTypNone)
-    If pvFindRuntimeName = 0 Then
-        pvFindRuntimeName = FindSymbol(lName, 0)
-        If pvFindRuntimeName <> 0 Then
-            If Not g_aUnits(g_aSymbols(pvFindRuntimeName).Unit).IsLibrary Then
-                pvFindRuntimeName = 0
+    Dim lSymbol         As Long
+
+    lSymbol = FindSymbol(lName, 0)
+    If lSymbol <> 0 Then
+        '--- what is built in has no file
+        If g_aSymbols(lSymbol).Unit <> 0 And g_aSymbols(lSymbol).Owner = ucsTypNone Then
+            If g_aUnits(g_aSymbols(lSymbol).Unit).IsLibrary Then
+                pvFindRuntimeName = lSymbol
             End If
         End If
+    End If
+    If pvFindRuntimeName = 0 Then
+        pvFindRuntimeName = FindDeclared(lName, 0, ucsTypNone)
     End If
 End Function
 

@@ -43,11 +43,13 @@ Attribute VB_PredeclaredId = True
 Attribute VB_Exposed = False
 Option Explicit
 
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesA" (ByVal lpFileName As String) As Long
+
 Private m_sFolder       As String
 
 Private Sub Form_Load()
     m_sFolder = App.Path & "\files"
-    If Len(Dir$(m_sFolder, vbDirectory)) = 0 Then
+    If GetFileAttributes(m_sFolder) = -1 Then
         MkDir m_sFolder
     End If
     MakeFile "one.tst"

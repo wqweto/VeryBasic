@@ -1,0 +1,3 @@
+args: run timer-busy.veb
+--- output
+returned True True

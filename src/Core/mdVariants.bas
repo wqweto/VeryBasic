@@ -458,7 +458,7 @@ Public Function ConvertOperand(ByVal eFrom As UcsDataTypeEnum, ByVal eTo As UcsD
         If Not IsVariantObject(lTop) Then
             ReleaseVariant lTop
             g_uMem.Longs(lTop) = VT_EMPTY
-            ConvertOperand = ucsErrObjectRequired
+            ConvertOperand = IIf(eTo = ucsTypVar, ucsErrTypeMismatch, ucsErrObjectRequired)
         ElseIf eTo = ucsTypObj Then
             g_uMem.Pointers(lTop) = g_uMem.Pointers(lTop + LNG_VARIANT_DATA)
         End If

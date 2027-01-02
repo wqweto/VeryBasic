@@ -41,6 +41,12 @@
 - values of properties that VB6 refuses, drawing point by point - `pvCheckValue` in `src/Std/Forms.veb`; compared with VB6 through `test/import/values.vbp`
 - start of controls from the designer part: properties first, then the windows - `ControlBase.pvStartControl`, `frStart` in `src/Std/Forms.veb`; test - `test/lang/control-window-early.veb`
 - the width of a label with `WordWrap` and `AutoSize` as in VB6: `Label.pvFit`, `pvGetTextWidth`; `InitProperties` or `ReadProperties` of a user control: `Surface_BaseStart`, `frIsNew` - `src/Std/Forms.veb`
+- the order of events of user controls: size before or after the properties `m_bIsUsed`, one control after the other `pvStartWaiting`, `Show` from the queue `frShowControls`, `AmbientChanged` `frTellAmbient` - `src/Std/Forms.veb`; test - `test/lang/user-control-order.veb`
+- user controls with `InvisibleAtRuntime`: `frHide`, `pvCheckShown`, `pvCheckPlaced` in `src/Std/Forms.veb`; the library uses `frAlign`, `frTabIndex` and the like for them
+- what erases a drawing without an event `Paint`: `BaseErase`, `Surface.pvErase`; properties from the designer after a second load: `frReset`, `frResetDrawing`, `pvSetDefaults` - `src/Std/Forms.veb`; test - `test/lang/form-erase.veb`
+- calculations with Singles that are rounded only at the end `mdEmitter.pvEmitWide`, calls that VB6 makes before a calculation with Double `pvEmitEarly`; tests - `test/lang/single-exact.veb`, `evaluation-order.veb`
+- values after `Case` get the type of the selector - `mdEmitter.EmitSlotCompare`; test - `test/lang/select-case-types.veb`
+- does a file exist - `mdFiles.IsFile`, never `Dir$`
 - a member that both a user control and its container have: early `mdBinder.pvIsFromExtender`, `IsFormControl`, late `mdObjects.pvIsFromExtender`, native `own_find_owner` in `src/Native/program.h`; test - `test/lang/late-control-members`
 - user controls without a window (`Windowless`): `frIsLight` in `ControlBase` - drawing `pvDrawLight`, mouse `frFindInside`, `BaseHit`, focus `frGetFocusWindow`, drawing outside of Paint `Surface.pvOpenOutside`, masks `UserControl.pvUpdateMask` - `src/Std/Forms.veb`; compared with VB6 through `test/import/light.vbp`
 - controls of an unloaded form end at once and are made again when one of them is used - `mdEmitter.pvEmitWake`, `EmitControlsStart`, `EmitControlsEnd`, `Form.pvReleaseControls`, `[_WakeForm]` in `src/Std/Forms.veb`; test - `test/lang/form-unload-controls.veb`

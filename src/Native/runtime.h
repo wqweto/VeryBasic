@@ -1898,7 +1898,7 @@ static vb_i4 x_need_object(vb_ptr a)
     if (VT(a) == 9 || VT(a) == 13) return 0;
     own_release_var(a);
     I4(a) = 0;
-    return VB_ERR_OBJECT;
+    return VB_ERR_TYPE;
 }
 
 /* a Null in a condition is False */

@@ -1,0 +1,60 @@
+'--- a timer whose event takes longer than its interval does not keep the program inside of DoEvents
+Option Explicit
+Import "std\Forms.veb"
+
+Private Declare Sub Sleep Lib "kernel32" (ByVal dwMilliseconds As Long)
+
+Public Class fMain
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
+Private WithEvents m_oBusy          As Timer
+Private WithEvents m_oOther         As Timer
+Private m_lBusy                     As Long
+Private m_lOther                    As Long
+
+Private Sub m_oBusy_Timer()
+    m_lBusy = m_lBusy + 1
+    Sleep 40
+    If m_lBusy > 100 Then
+        Console.WriteLine "DoEvents does not return"
+        End
+    End If
+End Sub
+
+Private Sub m_oOther_Timer()
+    m_lOther = m_lOther + 1
+End Sub
+
+Sub Main()
+    Dim oForm           As fMain
+    Dim lIdx            As Long
+
+    Set oForm = New fMain
+    oForm.Caption = "timers"
+    Set m_oBusy = oForm.Controls.Add("VB.Timer", "tmrBusy")
+    Set m_oOther = oForm.Controls.Add("VB.Timer", "tmrOther")
+    m_oBusy.Interval = 1
+    m_oOther.Interval = 1
+    For lIdx = 1 To 5
+        Sleep 40
+        DoEvents
+        Sleep 40
+        VBA.DoEvents
+    Next
+    Console.WriteLine "returned " & (m_lBusy >= 10) & " " & (m_lOther >= 10)
+    Unload oForm
+End Sub

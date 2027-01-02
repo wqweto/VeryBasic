@@ -1,0 +1,37 @@
+'--- small functions with Singles, the numbers are from VB6
+Option Explicit
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+Const pi = 3.14159265358979
+
+Private Function H(ByVal s As Single) As String
+    Dim l As Long
+    CopyMemory l, s, 4
+    H = Hex$(l)
+End Function
+Private Sub SizeVector(ByVal L As Single, x As Single, y As Single, z As Single)
+    L = L / Sqr(x * x + y * y + z * z)
+    Console.WriteLine "L " & H(L)
+    x = x * L
+    y = y * L
+    z = z * L
+End Sub
+Private Function cHyp(X1 As Single, Y1 As Single) As Single
+    cHyp = Sqr((X1 * X1) + (Y1 * Y1))
+End Function
+Private Function RotX(X1 As Single, Y1 As Single, Angle As Single) As Single
+    RotX = cHyp(X1, Y1) * Cos(Atn(Y1 / X1) + Angle)
+End Function
+Private Function zA(ByVal zy As Single, ByVal zx As Single) As Single
+    zA = Atn(zy / zx)
+End Function
+Sub Main()
+    Dim x As Single, y As Single, z As Single, p As Single, q As Single
+    x = 2.675: y = 0.25: z = 1
+    SizeVector 1, x, y, z
+    Console.WriteLine H(x) & " " & H(y) & " " & H(z) & " " & x & " " & y & " " & z
+    x = -1.5: y = 100: z = 2.675
+    Console.WriteLine H(RotX(x, y, z)) & " " & H(cHyp(x, y)) & " " & RotX(x, y, z)
+    Console.WriteLine H(zA(-1.5, 100)) & " " & zA(-1.5, 100)
+    x = 2.675 * y: y = x / 3: p = Sin(x) * Cos(y): q = x * y - p
+    Console.WriteLine H(x) & H(y) & H(p) & H(q)
+End Sub

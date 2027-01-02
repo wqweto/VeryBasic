@@ -1,7 +1,7 @@
 forms\main.veb created, source files: 4
 bar initialize
-bar resize 100 20
 bar read 20 none
+bar resize 100 20
 form initialize
 form load 400 300 3 90 Forms "test"
 icon 3 picture 3 847
@@ -182,6 +182,6 @@ form activate hsbSize
 === step 8
 form query unload 1
 form unload
-form terminate
 bar terminate
+form terminate
 exit 0

@@ -1,0 +1,122 @@
+'--- what erases a drawing and what paints again, as in VB6
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+    Public Paints                       As Long
+
+    Private Sub picOne_Paint()
+        Paints = Paints + 1
+    End Sub
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents picOne            As PictureBox
+    Public WithEvents picTwo            As PictureBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        With Form
+            .Caption = "Main"
+            .ClientHeight = 3000
+            .ClientWidth = 6000
+        End With
+        Set picOne = Form.AddControl(New PictureBox, "picOne")
+        With picOne
+            .Move 120, 120, 900, 900
+        End With
+        Set picTwo = Form.AddControl(New PictureBox, "picTwo")
+        With picTwo
+            .AutoRedraw = True
+            .Move 1200, 120, 900, 900
+        End With
+    End Sub
+End Class
+
+Private Sub pvStart()
+    fMain.picOne.Refresh
+    DoEvents
+    fMain.picOne.PSet (150, 150), vbGreen
+    fMain.picTwo.PSet (150, 150), vbGreen
+    fMain.Paints = 0
+End Sub
+
+Private Sub pvShow(sName As String)
+    Dim sText           As String
+
+    sText = sName & ": " & Hex$(fMain.picOne.Point(150, 150)) & " " & Hex$(fMain.picTwo.Point(150, 150))
+    DoEvents
+    Console.WriteLine sText & " paints " & fMain.Paints
+End Sub
+
+Sub Main()
+    Dim oEmpty          As StdPicture
+
+    On Error GoTo EH
+    fMain.Show
+    pvStart
+    pvShow "nothing"
+    fMain.picOne.BackColor = vbRed
+    fMain.picTwo.BackColor = vbRed
+    pvShow "another color"
+    pvStart
+    fMain.picOne.BackColor = vbRed
+    fMain.picTwo.BackColor = vbRed
+    pvShow "the same color"
+    pvStart
+    fMain.picOne.CurrentX = 100
+    fMain.picOne.BackColor = vbBlue
+    Console.WriteLine "place " & fMain.picOne.CurrentX
+    pvStart
+    fMain.picOne.BorderStyle = fMain.picOne.BorderStyle
+    fMain.picOne.ForeColor = vbYellow
+    fMain.picOne.Enabled = True
+    fMain.picOne.Font.Bold = True
+    pvShow "nothing to paint"
+    pvStart
+    fMain.picOne.BorderStyle = vbBSNone
+    DoEvents
+    Console.WriteLine "another border " & fMain.Paints
+    fMain.picOne.Appearance = 0
+    Console.WriteLine "flat " & Hex$(fMain.picOne.BackColor) & " " & Hex$(fMain.picOne.ForeColor)
+    fMain.picOne.Appearance = 1
+    Console.WriteLine "3D " & Hex$(fMain.picOne.BackColor) & " " & Hex$(fMain.picOne.ForeColor)
+    On Error Resume Next
+    fMain.picOne.PaintPicture fMain.picOne.Picture, 0, 0
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
+    fMain.picOne.PaintPicture oEmpty, 0, 0
+    Console.WriteLine Err.Number
+    Err.Clear
+    fMain.Caption = "one" & Chr$(0) & "two"
+    Console.WriteLine "[" & fMain.Caption & "]"
+    fMain.Tag = "kept"
+    fMain.BackColor = vbRed
+    fMain.ScaleMode = vbPixels
+    fMain.DrawWidth = 3
+    fMain.KeyPreview = True
+    fMain.Font.Bold = True
+    fMain.AutoRedraw = True
+    fMain.Enabled = False
+    fMain.Move 0, 0, 3000, 2000
+    Unload fMain
+    Load fMain
+    Console.WriteLine "loaded again [" & fMain.Tag & "] " & Hex$(fMain.BackColor) & " " & fMain.ScaleMode & " " & fMain.ScaleWidth & " " & fMain.DrawWidth & " " & fMain.KeyPreview & " " & fMain.Font.Bold & " " & fMain.AutoRedraw & " " & fMain.Enabled & " " & fMain.Caption
+    Console.WriteLine "its own variable " & (fMain.Paints > 0) & ", icon " & (fMain.Icon.Handle <> 0)
+    Unload fMain
+    Exit Sub
+EH:
+    Console.WriteLine "Error " & Err.Number & " " & Err.Description
+    Unload fMain
+End Sub

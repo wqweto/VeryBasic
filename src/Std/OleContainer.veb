@@ -164,6 +164,11 @@ End Enum
 ' Functions
 '=========================================================================
 
+'--- a parameter that programs also set to the address of a variable, so the library has it as a number
+Private Function pvGetSite(ByVal pSite As OleTypes.IOleClientSite) As LongPtr
+    pvGetSite = ObjPtr(pSite)
+End Function
+
 Private Function pvGetDpi() As Long
     Dim hDC             As LongPtr
 
@@ -710,11 +715,11 @@ Public Class OLE
         uRect.Bottom = Base.frHeight
         If Verb > 0 Then
             '--- the first one of the list is the verb 0
-            lResult = m_pObject.DoVerb(Verb - 1, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            lResult = m_pObject.DoVerb(Verb - 1, 0, pvGetSite(m_oSite), 0, Base.hWnd, VarPtr(uRect))
         Else
-            lResult = m_pObject.DoVerb(Verb, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+            lResult = m_pObject.DoVerb(Verb, 0, pvGetSite(m_oSite), 0, Base.hWnd, VarPtr(uRect))
             If lResult < 0 And Verb < vbOLEHide Then
-                lResult = m_pObject.DoVerb(vbOLEPrimary, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
+                lResult = m_pObject.DoVerb(vbOLEPrimary, 0, pvGetSite(m_oSite), 0, Base.hWnd, VarPtr(uRect))
             End If
         End If
         If lResult < 0 Then

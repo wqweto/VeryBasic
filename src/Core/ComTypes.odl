@@ -186,7 +186,7 @@ library ComTypes
         HRESULT GetMoniker([in] long dwAssign, [in] long dwWhichMoniker, [out, retval] LONG_PTR *ppmk);
         HRESULT InitFromData([in] LONG_PTR pDataObject, [in] long fCreation, [in] long dwReserved);
         HRESULT GetClipboardData([in] long dwReserved, [out, retval] LONG_PTR *ppDataObject);
-        long DoVerb([in] long iVerb, [in] LONG_PTR lpmsg, [in] IOleClientSite *pActiveSite, [in] long lindex, [in] LONG_PTR hwndParent, [in] LONG_PTR lprcPosRect);
+        long DoVerb([in] long iVerb, [in] LONG_PTR lpmsg, [in] LONG_PTR pActiveSite, [in] long lindex, [in] LONG_PTR hwndParent, [in] LONG_PTR lprcPosRect);
         HRESULT EnumVerbs([out, retval] LONG_PTR *ppEnumOleVerb);
         HRESULT Update();
         long IsUpToDate();

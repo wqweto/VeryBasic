@@ -1522,6 +1522,11 @@ Private Const LNG_LABEL_SIZE        As Long = 64
 Private Const LNG_NEXT_ZONE         As Long = 50000
 Private Const LNG_FIRST_COLUMN      As Long = 52000
 Private Const LNG_FIRST_SPACE       As Long = 58000
+'--- verbs of an object
+Private Const OLEIVERB_INPLACEACTIVATE As Long = -5
+Private Const OLEIVERB_UIACTIVATE   As Long = -4
+Private Const OLEIVERB_SHOW         As Long = -1
+Private Const OLEIVERB_PRIMARY      As Long = 0
 '--- results
 Private Const S_OK                  As Long = 0
 Private Const S_FALSE               As Long = 1
@@ -1541,6 +1546,7 @@ Private Const ERR_DDE_TIMEOUT       As Long = 286
 Private Const ERR_NO_DDE_CHANNEL    As Long = 293
 Private Const ERR_NO_DDE_TOPIC      As Long = 281
 Private Const ERR_NO_INDEX          As Long = 340
+Private Const ERR_BAD_INDEX         As Long = 341
 Private Const ERR_NOT_AN_ARRAY      As Long = 343
 Private Const ERR_NO_UNLOAD         As Long = 361
 Private Const ERR_DESIGN_TIME       As Long = 362
@@ -1549,7 +1555,10 @@ Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_INVALID_INDEX     As Long = 381
 Private Const ERR_READ_ONLY         As Long = 383
+Private Const ERR_UNLOADED          As Long = 364
 Private Const ERR_NO_SET            As Long = 387
+Private Const ERR_NOT_AT_RUN_TIME   As Long = 382
+Private Const ERR_NO_GET            As Long = 393
 Private Const ERR_NO_MEMBER         As Long = 438
 Private Const ERR_NOT_MOVABLE       As Long = 384
 Private Const ERR_NO_SITE           As Long = 398
@@ -1591,6 +1600,7 @@ Public [_Releasing]                 As Long
 Private m_cDesigners                As Collection
 Private m_cUnloaded                 As Collection
 Private m_lDepth                    As Long
+Private m_bHasLoaded                As Boolean
 Private m_bRunning                  As Boolean
 Private m_lModals                   As Long
 Private m_hMdiClient                As LongPtr
@@ -1621,6 +1631,7 @@ Private m_bKeyMoves                 As Boolean
 Private m_oFocused                  As ControlBase
 Private m_oActiveForm               As Form
 Private m_cFocusEvents              As Collection
+Private m_oWaiting                  As ControlBase
 '--- keys
 Private m_lSkipChar                 As Long
 Private m_lSkipKey                  As Long
@@ -1659,6 +1670,7 @@ Private Enum UcsFocusEventEnum
     ucsFocClick
     ucsFocActivate
     ucsFocDeactivate
+    ucsFocShow
 End Enum
 
 Private Enum UcsFormStateEnum
@@ -1918,16 +1930,36 @@ End Sub
 '--- instead of the one of the language, so that the controls get their keys as in the loop of the forms
 Public Function DoEvents() As Integer
     Dim uMsg            As MSG
+    Dim bHasTimers      As Boolean
+    Dim sTimer          As String
+    Dim sTimers         As String
 
-    Do While PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) <> 0
+    bHasTimers = True
+    Do While pvTakeMessage(uMsg, bHasTimers)
         If uMsg.Message = WM_QUIT Then
             Call PostQuitMessage(CLng(uMsg.wParam))
             Exit Do
+        ElseIf uMsg.Message = WM_TIMER Then
+            '--- one whose event takes longer than its interval is always there, so each of them gets one turn
+            sTimer = "|" & uMsg.hWnd & " " & uMsg.wParam & "|"
+            bHasTimers = (InStr(sTimers, sTimer) = 0)
+            sTimers = sTimers & sTimer
         End If
         pvHandleMessage uMsg
     Loop
     Call Sleep(0)
     DoEvents = pvGetForms().Count
+End Function
+
+Private Function pvTakeMessage(uMsg As MSG, ByVal bHasTimers As Boolean) As Boolean
+    If bHasTimers Then
+        pvTakeMessage = (PeekMessage(uMsg, 0, 0, 0, PM_REMOVE) <> 0)
+    Else
+        pvTakeMessage = (PeekMessage(uMsg, 0, 0, WM_TIMER - 1, PM_REMOVE) <> 0)
+        If Not pvTakeMessage Then
+            pvTakeMessage = (PeekMessage(uMsg, 0, WM_TIMER + 1, &HFFFF&, PM_REMOVE) <> 0)
+        End If
+    End If
 End Function
 
 Private Sub pvHandleMessage(uMsg As MSG)
@@ -2256,6 +2288,19 @@ End Sub
 Private Sub pvLeaveInside(oOther As ControlBase)
     If Not m_oInside Is Nothing Then
         m_oInside.frLeaveInside oOther
+    End If
+End Sub
+
+'--- as in VB6 a user control has its properties and its size before the next one is made
+Private Sub pvStartWaiting()
+    Dim oWaiting        As ControlBase
+
+    If Not m_oWaiting Is Nothing Then
+        Set oWaiting = m_oWaiting
+        Set m_oWaiting = Nothing
+        If Not oWaiting.frTop Is Nothing Then
+            oWaiting.frRaiseStart
+        End If
     End If
 End Sub
 
@@ -2691,6 +2736,14 @@ Private Function pvGetParking() As LongPtr
     pvGetParking = m_hParking
 End Function
 
+'--- what Windows shows of a text with a null character
+Private Function pvCutText(sText As String) As String
+    pvCutText = sText
+    If InStr(sText, vbNullChar) > 0 Then
+        pvCutText = Left$(sText, InStr(sText, vbNullChar) - 1)
+    End If
+End Function
+
 Private Function pvRoundToTwips(ByVal dblPixels As Double) As Double
     pvRoundToTwips = Round(dblPixels * LNG_TWIPS_PER_INCH / pvGetDpi()) * pvGetDpi() / LNG_TWIPS_PER_INCH
 End Function
@@ -2941,6 +2994,11 @@ Private Sub pvDrawPicture(ByVal hDC As LongPtr, oPicture As StdPicture, ByVal lL
 End Sub
 
 Private Function pvCreateBitmapPicture(ByVal hBitmap As LongPtr) As StdPicture
+    Set pvCreateBitmapPicture = pvCreatePicture(hBitmap, vbPicTypeBitmap, IsOwner:=True)
+End Function
+
+'--- an owner deletes the handle at the end
+Private Function pvCreatePicture(ByVal hPicture As LongPtr, ByVal eType As PictureTypeConstants, Optional ByVal IsOwner As Boolean) As StdPicture
     Dim uPicture        As PICTDESC
     Dim aPictureId(0 To 3) As Long
 
@@ -2950,9 +3008,9 @@ Private Function pvCreateBitmapPicture(ByVal hBitmap As LongPtr) As StdPicture
     aPictureId(2) = &HAA00BB8B
     aPictureId(3) = &HAB0C3000
     uPicture.cbSizeofstruct = LenB(uPicture)
-    uPicture.picType = vbPicTypeBitmap
-    uPicture.hPicture = hBitmap
-    Call OleCreatePictureIndirect(uPicture, aPictureId(0), 1, pvCreateBitmapPicture)
+    uPicture.picType = eType
+    uPicture.hPicture = hPicture
+    Call OleCreatePictureIndirect(uPicture, aPictureId(0), Abs(IsOwner), pvCreatePicture)
 End Function
 
 '--- the window draws itself, so it can be behind others or hidden
@@ -3080,14 +3138,19 @@ Public Class ControlBase
     '--- it can be seen now
     Public Event BaseShow()
     Public Event BaseHide()
+    '--- something of the form that AmbientProperties has is different
+    Public Event BaseAmbient(Name As String)
     '--- the focus comes to it or to a control on it, or leaves them
     Public Event BaseFocus(ByVal IsSet As Boolean)
     '--- all properties from the designer are set
     Public Event BaseStart()
+    Public Event BaseEnd()
     '--- the form has to be loaded before the control can be used
     Public Event BaseUse()
     '--- a font, a color or the size is different
     Public Event BaseChange()
+    '--- another background, what is drawn goes away without an event Paint
+    Public Event BaseErase(Handled As Boolean)
     '--- what a control tells its container
     Public Event BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
     Public Event BaseMessage(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
@@ -3163,6 +3226,7 @@ Public Class ControlBase
     Private m_bIsRefused                As Boolean
     Private m_bTakesFocus               As Boolean
     Private m_bIsPressed                As Boolean
+    Private m_bStaysHidden              As Boolean
     Private m_bIsDefault                As Boolean
     Private m_bIsCancel                 As Boolean
     Private m_bShowsDefault             As Boolean
@@ -3201,6 +3265,7 @@ Public Class ControlBase
     Private m_bVisible                  As Boolean
     Private m_bEnabled                  As Boolean
     Private m_bIsShown                  As Boolean
+    Private m_bHearsLater               As Boolean
     Private m_bClicksOnUp               As Boolean
     Private m_bHitTest                  As Boolean
     '--- look
@@ -3296,6 +3361,27 @@ Public Class ControlBase
     End Property
 
     '--- a control that was added later comes before the others until they get their places
+    '--- also for a control that does not have these members
+    Friend Property Get frAlign() As AlignConstants
+        frAlign = m_eAlign
+    End Property
+
+    Friend Property Get frTabIndex() As Long
+        frTabIndex = m_lTabIndex
+    End Property
+
+    Friend Property Get frTabStop() As Boolean
+        frTabStop = m_bTabStop
+    End Property
+
+    Friend Property Get frIsDefault() As Boolean
+        frIsDefault = m_bIsDefault
+    End Property
+
+    Friend Property Get frIsCancel() As Boolean
+        frIsCancel = m_bIsCancel
+    End Property
+
     Friend Property Get frAlignOrder() As Long
         frAlignOrder = m_lAlignOrder
     End Property
@@ -3334,11 +3420,13 @@ Public Class ControlBase
 
     Public Property Get ToolTipText() As String
         Use
+        pvCheckShown
         ToolTipText = m_sToolTip
     End Property
 
     Public Property Let ToolTipText(ByVal sValue As String)
         Use
+        pvCheckShown
         m_sToolTip = sValue
     End Property
 
@@ -3371,6 +3459,7 @@ Public Class ControlBase
 
     Public Property Get Container() As Object
         Use
+        pvCheckShown
         If Not m_oContainer Is Nothing Then
             Set Container = m_oContainer.frGetOwner()
         End If
@@ -3380,6 +3469,7 @@ Public Class ControlBase
         Dim oBase           As ControlBase
 
         Use
+        pvCheckShown
         If Not oValue Is Nothing Then
             Set oBase = oValue
         End If
@@ -3431,44 +3521,52 @@ Public Class ControlBase
 
     Public Property Get Left() As Single
         Use
+        pvCheckPlace "Left"
         Left = pvGetScale(Me).frFromPixelsX(m_dblLeft) + pvGetScale(Me).frGetScaleLeft()
     End Property
 
     Public Property Let Left(ByVal sngValue As Single)
         Use
+        pvCheckPlaced "Left"
         pvCheckSide "Left", vbAlignTop, vbAlignBottom
         Move sngValue
     End Property
 
     Public Property Get Top() As Single
         Use
+        pvCheckPlace "Top"
         Top = pvGetScale(Me).frFromPixelsY(m_dblTop) + pvGetScale(Me).frGetScaleTop()
     End Property
 
     Public Property Let Top(ByVal sngValue As Single)
         Use
+        pvCheckPlaced "Top"
         pvCheckSide "Top", vbAlignLeft, vbAlignRight
         Move Left, sngValue
     End Property
 
     Public Property Get Width() As Single
         Use
-        Width = pvGetScale(Me).frFromPixelsX(m_dblWidth)
+        pvCheckPlace "Width"
+        Width = Abs(pvGetScale(Me).frFromPixelsX(m_dblWidth))
     End Property
 
     Public Property Let Width(ByVal sngValue As Single)
         Use
+        pvCheckShown
         pvCheckSide "Width", vbAlignTop, vbAlignBottom
         Move Left, Top, sngValue
     End Property
 
     Public Property Get Height() As Single
         Use
-        Height = pvGetScale(Me).frFromPixelsY(m_dblHeight)
+        pvCheckPlace "Height"
+        Height = Abs(pvGetScale(Me).frFromPixelsY(m_dblHeight))
     End Property
 
     Public Property Let Height(ByVal sngValue As Single)
         Use
+        pvCheckShown
         pvCheckSide "Height", vbAlignLeft, vbAlignRight
         If m_bReady And m_bFixedHeight Then
             pvFailHeight
@@ -3480,6 +3578,7 @@ Public Class ControlBase
     '--- the program has set is the style WS_VISIBLE of the window. A label or a shape has the value that was set
     Public Property Get Visible() As Boolean
         Use
+        pvCheckShown
         Visible = m_bVisible
         If m_bIsLight Then
             Visible = frIsSeen()
@@ -3498,7 +3597,8 @@ Public Class ControlBase
 
     Public Property Let Visible(ByVal bValue As Boolean)
         Use
-        If m_bVisible <> bValue Then
+        pvCheckShown
+        If m_bVisible <> bValue And Not m_bStaysHidden Then
             If Not bValue Then
                 pvLeaveFocus
             End If
@@ -3508,10 +3608,13 @@ Public Class ControlBase
                 If bValue And IsWindowVisible(m_hWnd) <> 0 Then
                     frRaiseShow
                 End If
+                If bValue And m_bHearsLater And m_bReady Then
+                    pvPostFocusEvent frGetForm(), ucsFocShow
+                End If
             Else
                 pvInvalidatePlace
-                If m_bIsLight And bValue And frIsSeen() Then
-                    frRaiseShow
+                If m_bIsLight And bValue And m_bReady Then
+                    pvPostFocusEvent frGetForm(), ucsFocShow
                 End If
             End If
             If Not bValue Then
@@ -3543,12 +3646,14 @@ Public Class ControlBase
 
     Public Property Get TabIndex() As Integer
         Use
+        pvCheckShown
         TabIndex = m_lTabIndex
     End Property
 
     '--- the controls from this place on move
     Public Property Let TabIndex(ByVal nValue As Integer)
         Use
+        pvCheckShown
         pvCheckValue nValue, 0, 32767
         If m_oTop.frIsStarted Then
             If nValue >= m_oTop.frCountTabs() Then
@@ -3561,17 +3666,20 @@ Public Class ControlBase
 
     Public Property Get TabStop() As Boolean
         Use
+        pvCheckShown
         TabStop = m_bTabStop
     End Property
 
     Public Property Let TabStop(ByVal bValue As Boolean)
         Use
+        pvCheckShown
         m_bTabStop = bValue
     End Property
 
     '--- Enter and Escape use it from other controls
     Public Property Get Default() As Boolean
         Use
+        pvCheckShown
         Default = m_bIsDefault
     End Property
 
@@ -3579,12 +3687,13 @@ Public Class ControlBase
         Dim oControl        As ControlBase
 
         Use
+        pvCheckShown
         If m_bIsDefault = bValue Then
             Exit Property
         ElseIf bValue And Not m_oTop Is Nothing Then
             '--- a form has only one
             For Each oControl In m_oTop.Controls
-                If Not oControl Is Me Then
+                If oControl.frIsDefault Then
                     oControl.Default = False
                 End If
             Next
@@ -3598,22 +3707,26 @@ Public Class ControlBase
 
     Public Property Get Cancel() As Boolean
         Use
+        pvCheckShown
         Cancel = m_bIsCancel
     End Property
 
     Public Property Let Cancel(ByVal bValue As Boolean)
         Use
+        pvCheckShown
         m_bIsCancel = bValue
     End Property
 
     '--- the control that loses the focus to this one gets the event Validate
     Public Property Get CausesValidation() As Boolean
         Use
+        pvCheckShown
         CausesValidation = m_bValidates
     End Property
 
     Public Property Let CausesValidation(ByVal bValue As Boolean)
         Use
+        pvCheckShown
         m_bValidates = bValue
     End Property
 
@@ -3631,14 +3744,24 @@ Public Class ControlBase
     End Property
 
     Public Property Let BackColor(ByVal clrValue As Long)
+        Dim bHandled        As Boolean
+        Dim bIsOther        As Boolean
+
         Use
         pvCheckColor clrValue
-        If m_eKind = ucsCtkGraphic And m_clrBack = clrValue Then
+        bIsOther = (m_clrBack <> clrValue)
+        If m_eKind = ucsCtkGraphic And Not bIsOther Then
             Exit Property
         End If
         m_clrBack = clrValue
-        frChange
         RaiseEvent BaseChange
+        RaiseEvent BaseErase(bHandled)
+        If Not bHandled Then
+            frChange
+        End If
+        If bIsOther Then
+            frTellAmbient "BackColor"
+        End If
     End Property
 
     Public Property Get ForeColor() As Long
@@ -3647,12 +3770,18 @@ Public Class ControlBase
     End Property
 
     Public Property Let ForeColor(ByVal clrValue As Long)
+        Dim bIsOther        As Boolean
+
         Use
         pvCheckColor clrValue
-        If m_eKind = ucsCtkGraphic And m_clrFore = clrValue Then
+        bIsOther = (m_clrFore <> clrValue)
+        If m_eKind = ucsCtkGraphic And Not bIsOther Then
             Exit Property
         End If
         m_clrFore = clrValue
+        If bIsOther Then
+            frTellAmbient "ForeColor"
+        End If
         '--- what is drawn already keeps its color
         If m_eKind = ucsCtkNative Or m_eKind = ucsCtkGraphic Then
             frChange
@@ -3680,6 +3809,12 @@ Public Class ControlBase
         Use
         pvCheckValue nValue, 0, 1
         m_lAppearance = nValue
+        If m_bReady And (m_eKind = ucsCtkForm Or m_eKind = ucsCtkWindow) Then
+            m_clrBack = IIf(nValue = 0, vbWindowBackground, vbButtonFace)
+            m_clrFore = IIf(nValue = 0, vbWindowText, vbButtonText)
+            RaiseEvent BaseChange
+            frChange
+        End If
         pvChangeFrame
     End Property
 
@@ -3735,11 +3870,13 @@ Public Class ControlBase
     '--- vbAutomatic starts to drag with the left button, then the control has no events of the mouse
     Public Property Get DragMode() As DragModeConstants
         Use
+        pvCheckShown
         DragMode = m_eDragStart
     End Property
 
     Public Property Let DragMode(ByVal eValue As DragModeConstants)
         Use
+        pvCheckShown
         m_eDragStart = eValue
     End Property
 
@@ -4098,21 +4235,25 @@ Public Class ControlBase
 
     Public Property Get HelpContextID() As Long
         Use
+        pvCheckShown
         HelpContextID = m_lHelpId
     End Property
 
     Public Property Let HelpContextID(ByVal lValue As Long)
         Use
+        pvCheckShown
         m_lHelpId = lValue
     End Property
 
     Public Property Get WhatsThisHelpID() As Long
         Use
+        pvCheckShown
         WhatsThisHelpID = m_lWhatsThisId
     End Property
 
     Public Property Let WhatsThisHelpID(ByVal lValue As Long)
         Use
+        pvCheckShown
         m_lWhatsThisId = lValue
     End Property
 
@@ -4130,11 +4271,13 @@ Public Class ControlBase
     '--- the side of the container where the control is
     Public Property Get Align() As AlignConstants
         Use
+        pvCheckShown
         Align = m_eAlign
     End Property
 
     Public Property Let Align(ByVal eValue As AlignConstants)
         Use
+        pvCheckShown
         pvCheckValue eValue, vbAlignNone, vbAlignRight
         If m_bReady And m_eAlign <> vbAlignNone And eValue = vbAlignNone Then
             '--- the others take its place
@@ -4258,6 +4401,9 @@ Public Class ControlBase
         oBase.frAttach oControl, sName, lIndex, Me, oParent, IIf(m_bStarted, frCountTabs(), m_oControls.Count)
         oParent.frAddChild oBase
         m_oControls.frAdd oControl
+        If Not m_bStarted And oBase.frHearsLater Then
+            Set m_oWaiting = oBase
+        End If
     End Sub
 
     '--- those from the designer start all at once and get their windows together with the form, also when one of them has asked
@@ -4370,10 +4516,32 @@ Public Class ControlBase
     '--- in the scale of the container
     Public Sub Move(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
         Use
+        pvCheckShown
         If m_bReady And m_eLimit = ucsLimCombo And Not IsMissing(Height) Then
             pvFailHeight
         End If
         pvMove Left, Top, Width, Height
+    End Sub
+
+    Private Sub pvCheckPlace(sName As String)
+        If m_bStaysHidden Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_GET, , "'" & sName & "' property cannot be read at run time"
+        End If
+    End Sub
+
+    Private Sub pvCheckPlaced(sName As String)
+        If m_bStaysHidden And m_bReady Then
+            On Error GoTo 0
+            Err.Raise ERR_NOT_AT_RUN_TIME, , "'" & sName & "' property cannot be set at run time"
+        End If
+    End Sub
+
+    '--- a user control with InvisibleAtRuntime has only Name, Index, Tag, Parent, Object and what it has itself
+    Private Sub pvCheckShown()
+        If m_bStaysHidden And m_bReady Then
+            pvRaiseNoMember
+        End If
     End Sub
 
     '--- what comes from Align cannot be set
@@ -4411,7 +4579,8 @@ Public Class ControlBase
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblWidth = pvRoundToTwips(pvGetScale(Me).frToPixelsX(Width))
+            '--- the scale can go the other way
+            m_dblWidth = Abs(pvRoundToTwips(pvGetScale(Me).frToPixelsX(Width)))
             If CLng(m_dblWidth) < lMinWidth Then
                 m_dblWidth = lMinWidth
             End If
@@ -4421,7 +4590,7 @@ Public Class ControlBase
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblHeight = pvRoundToTwips(pvGetScale(Me).frToPixelsY(Height))
+            m_dblHeight = Abs(pvRoundToTwips(pvGetScale(Me).frToPixelsY(Height)))
             If CLng(m_dblHeight) < lMinHeight Then
                 m_dblHeight = lMinHeight
             End If
@@ -4457,6 +4626,7 @@ Public Class ControlBase
         Dim bUserMoves      As Boolean
 
         Use
+        pvCheckShown
         If Not frCanFocus() Then
             On Error GoTo 0
             Err.Raise ERR_INVALID_CALL, , "Invalid procedure call or argument"
@@ -4528,6 +4698,7 @@ Public Class ControlBase
 
     Public Sub ZOrder(Optional ByVal Position As ZOrderConstants = vbBringToFront)
         Use
+        pvCheckShown
         If m_hWnd <> 0 Then
             Call SetWindowPos(m_hWnd, IIf(Position = vbSendToBack, HWND_BOTTOM, HWND_TOP), 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE)
         End If
@@ -4566,7 +4737,10 @@ Public Class ControlBase
     End Sub
 
     Public Sub Use()
-        If m_bIsMissing Then
+        If m_bIsMissing And m_lIndex < 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_BAD_INDEX, , "Invalid control array index"
+        ElseIf m_bIsMissing Then
             On Error GoTo 0
             Err.Raise ERR_NO_INDEX, , "Control array element '" & m_lIndex & "' doesn't exist"
         ElseIf m_bNeedsLoad Then
@@ -4601,6 +4775,32 @@ Public Class ControlBase
         m_bHitTest = HasMouse
         m_lBorderStyle = BorderStyle
         m_eLimit = IIf(eKind = ucsCtkNative, ucsLimPair, ucsLimNone)
+    End Sub
+
+    '--- what the designer finds, also when a form is loaded again. A form has the colors already
+    Friend Sub frReset()
+        If m_eKind = ucsCtkForm Then
+            m_clrBack = vbButtonFace
+            m_clrFore = vbButtonText
+            m_lBorderStyle = vbSizable
+        End If
+        m_bEnabled = True
+        m_lAppearance = vb3D
+        Set m_oFont = Nothing
+        m_ePointer = vbDefault
+        Set m_oMouseIcon = Nothing
+        m_eDropMode = vbOLEDropNone
+        m_lHelpId = 0
+        m_lWhatsThisId = 0
+        m_sTag = vbNullString
+        m_bRightToLeft = False
+        m_eLinkMode = vbLinkNone
+        m_sLinkTopic = vbNullString
+        m_sLinkItem = vbNullString
+        m_lLinkTimeout = 50
+        m_dblScaleLeft = 0
+        m_dblScaleTop = 0
+        frScaleMode = vbTwips
     End Sub
 
     '--- a form or a user control. Its address is enough, the object itself has this one
@@ -4743,6 +4943,8 @@ Public Class ControlBase
             RaiseEvent Click
         Case ucsFocEnter, ucsFocExit
             RaiseEvent BaseFocus(eEvent = ucsFocEnter)
+        Case ucsFocShow
+            frShowControls
         Case Else
             Set oForm = frGetOwner()
             oForm.frRaiseActive eEvent = ucsFocActivate
@@ -4794,6 +4996,14 @@ Public Class ControlBase
         m_eParentType = eValue
     End Property
 
+    '--- a user control with InvisibleAtRuntime
+    Friend Sub frHide()
+        m_bStaysHidden = True
+        m_bVisible = False
+        m_bCanGetFocus = False
+        m_bTabStop = False
+    End Sub
+
     Friend Property Let frCanGetFocus(ByVal bValue As Boolean)
         m_bCanGetFocus = bValue
     End Property
@@ -4820,6 +5030,9 @@ Public Class ControlBase
 
         m_bStarted = True
         For Each oControl In m_oControls
+            oControl.frKeepFont
+        Next
+        For Each oControl In m_oControls
             oControl.frRaiseStart
         Next
         If m_bReady Then
@@ -4836,10 +5049,23 @@ Public Class ControlBase
         RaiseEvent BaseStart
     End Sub
 
+    '--- without one from the designer it has the font that its container has now, not a later one
+    Friend Sub frKeepFont()
+        If m_oFont Is Nothing And m_eKind <> ucsCtkHidden And Not m_bIsHost Then
+            Set m_oFont = pvCopyFont(m_oContainer.Font)
+        End If
+    End Sub
+
     '--- breaks the references between a form and its controls
     Friend Sub frClear()
         Dim oChild          As ControlBase
 
+        '--- the object that sees the keys first can belong to the control that ends now
+        Set m_pKeyObject = Nothing
+        If Not m_oContainer Is Nothing Then
+            frGetForm().frSetActiveObject Me, Nothing
+        End If
+        RaiseEvent BaseEnd
         m_bIsClearing = True
         If m_hWnd <> 0 Then
             Call DestroyWindow(m_hWnd)
@@ -4938,7 +5164,7 @@ Public Class ControlBase
         m_bAligning = True
         frGetInside uRest
         For Each oChild In m_cChildren
-            If oChild.Align <> vbAlignNone And oChild.frVisible Then
+            If oChild.frAlign <> vbAlignNone And oChild.frVisible Then
                 lCount = lCount + 1
                 ReDim Preserve aSorted(0 To lCount) As ControlBase
                 For lIdx = lCount - 1 To 1 Step -1
@@ -4973,8 +5199,8 @@ Public Class ControlBase
         Dim dblFirst        As Double
         Dim dblSecond       As Double
 
-        If oFirst.Align <> oSecond.Align Then
-            pvIsNearer = (oFirst.Align < oSecond.Align)
+        If oFirst.frAlign <> oSecond.frAlign Then
+            pvIsNearer = (oFirst.frAlign < oSecond.frAlign)
             Exit Function
         End If
         dblFirst = oFirst.frGetAlignPlace(Not oMoved Is Nothing And Not oFirst Is oMoved)
@@ -4982,7 +5208,7 @@ Public Class ControlBase
         If dblFirst = dblSecond Then
             pvIsNearer = (oFirst.frAlignOrder < oSecond.frAlignOrder)
         Else
-            pvIsNearer = ((dblFirst < dblSecond) = (oFirst.Align = vbAlignTop Or oFirst.Align = vbAlignLeft))
+            pvIsNearer = ((dblFirst < dblSecond) = (oFirst.frAlign = vbAlignTop Or oFirst.frAlign = vbAlignLeft))
         End If
     End Function
 
@@ -5168,6 +5394,7 @@ Public Class ControlBase
             frChange
         End If
         RaiseEvent BaseChange
+        frTellAmbient "Font"
     End Sub
 
     Friend Function frGetFont() As LongPtr
@@ -5195,9 +5422,14 @@ Public Class ControlBase
 
         If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
             frAddBorder lStyle, lExStyle
-            Call SetWindowLong(m_hWnd, GWL_STYLE, (GetWindowLong(m_hWnd, GWL_STYLE) And Not WS_BORDER) Or lStyle)
-            Call SetWindowLong(m_hWnd, GWL_EXSTYLE, (GetWindowLong(m_hWnd, GWL_EXSTYLE) And Not WS_EX_CLIENTEDGE) Or lExStyle)
-            Call SetWindowPos(m_hWnd, 0, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_FRAMECHANGED)
+            lStyle = (CLng(GetWindowLong(m_hWnd, GWL_STYLE)) And Not WS_BORDER) Or lStyle
+            lExStyle = (CLng(GetWindowLong(m_hWnd, GWL_EXSTYLE)) And Not WS_EX_CLIENTEDGE) Or lExStyle
+            If lStyle <> GetWindowLong(m_hWnd, GWL_STYLE) Or lExStyle <> GetWindowLong(m_hWnd, GWL_EXSTYLE) Then
+                Call SetWindowLong(m_hWnd, GWL_STYLE, lStyle)
+                Call SetWindowLong(m_hWnd, GWL_EXSTYLE, lExStyle)
+                Call SetWindowPos(m_hWnd, 0, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOZORDER Or SWP_NOACTIVATE Or SWP_FRAMECHANGED)
+                frChange
+            End If
         Else
             RaiseEvent BaseChange
             frChange
@@ -5298,6 +5530,7 @@ Public Class ControlBase
         m_dblFactorY = dblFactorY
         m_dblScaleLeft = dblLeft
         m_dblScaleTop = dblTop
+        frTellAmbient "ScaleUnits"
     End Sub
 
     Friend Function frGetScaleLeft() As Double
@@ -5961,7 +6194,7 @@ EH:
                 m_bIsPressed = True
                 Call SetFocusTo(m_hWnd)
                 m_bIsPressed = False
-                m_bIsRefused = (hFocus <> 0 And GetFocus() = hFocus)
+                m_bIsRefused = (hFocus <> 0 And GetFocus() <> 0 And Not pvHasFocus(GetFocus()))
                 If m_bIsRefused Then
                     Exit Sub
                 End If
@@ -6240,19 +6473,44 @@ EH:
     Friend Sub frRaiseShow()
         Dim oChild          As ControlBase
 
-        If Not m_bIsShown Or m_eKind = ucsCtkForm Then
+        If Not m_bHearsLater And (Not m_bIsShown Or m_eKind = ucsCtkForm) Then
             m_bIsShown = True
             RaiseEvent BaseShow
         End If
         For Each oChild In m_cChildren
-            '--- as in VB6 one without a window hears it also when it is hidden
-            If oChild.frVisible Or oChild.frIsLight Then
+            If oChild.frVisible Then
                 oChild.frRaiseShow
             End If
         Next
     End Sub
 
-    Friend Sub frRaiseHide()
+    '--- user controls hear Show when the program takes messages, also before the form is seen, and Hide only for themselves
+    Friend Property Let frHearsLater(ByVal bValue As Boolean)
+        m_bHearsLater = bValue
+    End Property
+
+    Friend Property Get frHearsLater() As Boolean
+        frHearsLater = m_bHearsLater
+    End Property
+
+    Friend Sub frQueueShow()
+        pvPostFocusEvent Me, ucsFocShow
+    End Sub
+
+    '--- one without a window hears Show also when it is hidden
+    Friend Sub frShowControls()
+        Dim oChild          As ControlBase
+
+        If m_bHearsLater And Not m_bIsShown And (m_bVisible Or m_bIsLight) Then
+            m_bIsShown = True
+            RaiseEvent BaseShow
+        End If
+        For Each oChild In m_cChildren
+            oChild.frShowControls
+        Next
+    End Sub
+
+    Friend Sub frRaiseHide(Optional ByVal IsUnloaded As Boolean)
         Dim oChild          As ControlBase
 
         If m_bIsShown Then
@@ -6260,8 +6518,27 @@ EH:
             RaiseEvent BaseHide
         End If
         For Each oChild In m_cChildren
-            oChild.frRaiseHide
+            If IsUnloaded Or Not oChild.frHearsLater Then
+                oChild.frRaiseHide IsUnloaded
+            End If
         Next
+    End Sub
+
+    '--- the form or the user control around tells all user controls on it
+    Friend Sub frTellAmbient(sName As String)
+        Dim oControl        As ControlBase
+
+        If m_bReady And Not m_oControls Is Nothing Then
+            For Each oControl In m_oControls
+                If oControl.frHearsLater Then
+                    oControl.frRaiseAmbient sName
+                End If
+            Next
+        End If
+    End Sub
+
+    Friend Sub frRaiseAmbient(sName As String)
+        RaiseEvent BaseAmbient(sName)
     End Sub
 
     '--- with all containers around it
@@ -6572,8 +6849,10 @@ EH:
 
     Friend Sub frSetActive(oControl As ControlBase)
         Set m_oActive = oControl
-        If oControl.CausesValidation Then
-            Set m_oPending = oControl
+        If Not oControl Is Nothing Then
+            If oControl.CausesValidation Then
+                Set m_oPending = oControl
+            End If
         End If
     End Sub
 
@@ -6597,13 +6876,15 @@ EH:
     Friend Sub frAddStops(cStops As Collection, ByVal bAll As Boolean, Optional ByVal Options As Boolean)
         Dim cSorted         As Collection
         Dim oControl        As ControlBase
+        Dim oOther          As ControlBase
         Dim lIdx            As Long
         Dim lCount          As Long
 
         Set cSorted = New Collection
         For Each oControl In m_oControls
             For lIdx = 1 To cSorted.Count
-                If cSorted.Item(lIdx).TabIndex > oControl.TabIndex Then
+                Set oOther = cSorted.Item(lIdx)
+                If oOther.frTabIndex > oControl.frTabIndex Then
                     Exit For
                 End If
             Next
@@ -6619,7 +6900,7 @@ EH:
                 oControl.frAddStops cStops, bAll, Options:=Options
             End If
             If cStops.Count = lCount Then
-                If bAll Or (oControl.frCanFocus() And (oControl.TabStop Or (Options And TypeOf oControl.frGetOwner() Is OptionButton))) Then
+                If bAll Or (oControl.frCanFocus() And (oControl.frTabStop Or (Options And TypeOf oControl.frGetOwner() Is OptionButton))) Then
                     cStops.Add oControl
                 End If
             End If
@@ -6791,11 +7072,8 @@ EH:
         Set m_cChildren = New Collection
         m_lIndex = LNG_NO_INDEX
         m_bVisible = True
-        m_bEnabled = True
         m_bValidates = True
-        m_lAppearance = vb3D
-        m_lLinkTimeout = 50
-        frScaleMode = vbTwips
+        frReset
     End Sub
 
     '=========================================================================
@@ -6836,8 +7114,17 @@ EH:
         pvRaiseNoMethod
     End Function
 
-    Private Function IOleObject_DoVerb(ByVal iVerb As Long, ByVal lpmsg As LongPtr, ByVal pActiveSite As OleTypes.IOleClientSite, ByVal lindex As Long, ByVal hwndParent As LongPtr, ByVal lprcPosRect As LongPtr) As Long
-        IOleObject_DoVerb = E_NOTIMPL
+    Private Function IOleObject_DoVerb(ByVal iVerb As Long, ByVal lpmsg As LongPtr, ByVal pActiveSite As LongPtr, ByVal lindex As Long, ByVal hwndParent As LongPtr, ByVal lprcPosRect As LongPtr) As Long
+        Select Case iVerb
+        Case OLEIVERB_UIACTIVATE
+            If frCanFocus() And Not pvHasFocus(GetFocus()) Then
+                frTakeFocus
+            End If
+        Case OLEIVERB_PRIMARY, OLEIVERB_SHOW, OLEIVERB_INPLACEACTIVATE
+            '--- it is there already
+        Case Else
+            IOleObject_DoVerb = E_NOTIMPL
+        End Select
     End Function
 
     Private Function IOleObject_EnumVerbs() As LongPtr
@@ -7738,6 +8025,7 @@ Public Class Surface
         dblX = pvGetX(m_sngCurrentX)
         dblY = pvGetY(m_sngCurrentY)
         Base.frScaleMode = eValue
+        Base.frTellAmbient "ScaleUnits"
         m_bUserScale = False
         m_sngCurrentX = Base.frFromPixelsX(dblX)
         m_sngCurrentY = Base.frFromPixelsY(dblY)
@@ -7840,18 +8128,11 @@ Public Class Surface
     End Sub
 
     Public Sub Cls()
-        Dim uRect           As RECT
-
         Base.Use
         m_sngCurrentX = Base.frGetScaleLeft()
         m_sngCurrentY = Base.frGetScaleTop()
-        If m_bAutoRedraw Then
-            pvPrepareMemory
-            pvClearMemory
-            Base.frChange
-        ElseIf Base.frHasWindow() Then
-            Call GetClientRect(Base.hWnd, uRect)
-            pvDrawBackground hDC, uRect.Right, uRect.Bottom
+        If m_bAutoRedraw Or Base.frHasWindow() Then
+            pvErase
         ElseIf Base.frIsLight Then
             '--- what is behind it has to come back, and only the program draws on it
             m_bSkipsPaint = True
@@ -8084,6 +8365,10 @@ Public Class Surface
         Dim lSourceHeight   As Long
         Dim hTarget         As LongPtr
 
+        If Picture.Type = vbPicTypeNone Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_PICTURE, , "Invalid picture"
+        End If
         hTarget = pvStartDrawing()
         lSourceWidth = CLng(Picture.Width * Base.frGetFactor(vbHimetric, False))
         lSourceHeight = CLng(Picture.Height * Base.frGetFactor(vbHimetric, True))
@@ -8410,6 +8695,23 @@ Public Class Surface
         m_lBitmapHeight = lHeight
     End Sub
 
+    Friend Sub frResetDrawing()
+        pvReleaseMemory
+        m_bAutoRedraw = False
+        Set m_oPicture = Nothing
+        Set m_oImage = Nothing
+        m_sngCurrentX = 0
+        m_sngCurrentY = 0
+        m_bUserScale = False
+        m_lDrawWidth = 1
+        m_eDrawMode = vbCopyPen
+        m_eDrawStyle = vbSolid
+        m_clrFill = 0
+        m_eFillStyle = vbFSTransparent
+        m_bFontTransparent = True
+        m_bIsStale = True
+    End Sub
+
     Private Sub pvReleaseMemory()
         If m_hMemory <> 0 Then
             If m_hTarget = m_hMemory Then
@@ -8428,6 +8730,21 @@ Public Class Surface
         m_clrMemory = Base.BackColor
         If m_hMemory <> 0 Then
             pvDrawBackground m_hMemory, m_lBitmapWidth, m_lBitmapHeight
+        End If
+    End Sub
+
+    '--- the controls without a window stay
+    Private Sub pvErase()
+        Dim uRect           As RECT
+
+        If m_bAutoRedraw Then
+            pvPrepareMemory
+            pvClearMemory
+            Base.frChange
+        Else
+            Call GetClientRect(Base.hWnd, uRect)
+            pvDrawBackground hDC, uRect.Right, uRect.Bottom
+            Base.frDrawChildren hDC
         End If
     End Sub
 
@@ -8512,16 +8829,20 @@ Public Class Surface
         End If
     End Sub
 
+    Private Sub Base_BaseErase(Handled As Boolean)
+        If Base.frIsReady And Base.frHasWindow() And Not m_bIsTransparent Then
+            pvErase
+            Handled = True
+        End If
+    End Sub
+
     '=========================================================================
     ' Base class events
     '=========================================================================
 
     Private Sub Class_Initialize()
         Set Base = New ControlBase
-        m_lDrawWidth = 1
-        m_eDrawMode = vbCopyPen
-        m_eFillStyle = vbFSTransparent
-        m_bFontTransparent = True
+        frResetDrawing
     End Sub
 
     Private Sub Class_Terminate()
@@ -8608,7 +8929,7 @@ Public Class Form
 
     Public Property Let Caption(ByVal sValue As String)
         Surface.Use
-        m_sCaption = sValue
+        m_sCaption = pvCutText(sValue)
         pvBase.frSetText sValue
         pvChangeFrame
     End Property
@@ -8817,7 +9138,11 @@ Public Class Form
 
     Public Property Get Icon() As StdPicture
         Surface.Use
-        Set Icon = pvUsePicture(m_oIcon)
+        If pvHasPicture(m_oIcon) Then
+            Set Icon = m_oIcon
+        Else
+            Set Icon = pvCreatePicture(pvGetProgramIcon(GetSystemMetrics(SM_CXICON)), vbPicTypeIcon)
+        End If
     End Property
 
     Public Property Set Icon(ByVal oValue As StdPicture)
@@ -8839,7 +9164,8 @@ Public Class Form
                 WindowState = vbMinimized
             ElseIf IsZoomed(hWnd) <> 0 Then
                 WindowState = vbMaximized
-            ElseIf IsWindowVisible(hWnd) <> 0 Then
+            Else
+                '--- also when another one waits for the form to be shown
                 WindowState = vbNormal
             End If
         End If
@@ -9291,6 +9617,7 @@ Public Class Form
     Friend Sub frLoad()
         Dim oFrame          As Form
         Dim hParent         As LongPtr
+        Dim bIsFirst        As Boolean
 
         If m_eState <> ucsFrsNone Then
             Exit Sub
@@ -9324,8 +9651,17 @@ Public Class Form
         m_bWasShown = False
         m_bActivates = False
         m_lLastWidth = -1
+        pvBase.frQueueShow
+        bIsFirst = Not m_bHasLoaded
+        m_bHasLoaded = True
         RaiseEvent Load
-        If m_eState = ucsFrsLoaded Then
+        If m_eState = ucsFrsNone And bIsFirst Then
+            '--- the start form of a program can do its work in Load and end there
+            Exit Sub
+        ElseIf m_eState = ucsFrsNone Then
+            On Error GoTo 0
+            Err.Raise ERR_UNLOADED, , "Object was unloaded"
+        ElseIf m_eState = ucsFrsLoaded Then
             pvBase.frIsLive = True
         End If
         If m_bMDIChild And m_eState = ucsFrsLoaded Then
@@ -9392,7 +9728,7 @@ Public Class Form
                 End If
             End If
         End If
-        pvBase.frRaiseHide
+        pvBase.frRaiseHide IsUnloaded:=True
         If m_bMDIChild Then
             m_bKeepsFocus = True
             Call SendMessage(m_hMdiClient, WM_MDIDESTROY, hWnd, 0)
@@ -9430,6 +9766,10 @@ Public Class Form
         End If
         If m_bNeedsControls Then
             [_Sleeping] = [_Sleeping] + 1
+            '--- what the program has set is gone too, CreateControls sets only what is not the default
+            pvBase.frReset
+            Surface.frResetDrawing
+            pvSetDefaults
         ElseIf m_bIsDesigner Then
             pvCreateControls
         Else
@@ -9437,6 +9777,27 @@ Public Class Form
             pvBase.frStart
         End If
         pvBase.frNeedsLoad = Not m_bIsDesigner
+    End Sub
+
+    Private Sub pvSetDefaults()
+        m_dblClientLeft = 0
+        m_dblClientTop = 0
+        m_dblClientWidth = 4 * pvGetDpi()
+        m_dblClientHeight = 3 * pvGetDpi()
+        pvBase.frSetSize m_dblClientWidth, m_dblClientHeight
+        m_eWindowState = vbNormal
+        m_sCaption = vbNullString
+        Set m_oIcon = Nothing
+        m_bMaxButton = True
+        m_bMinButton = True
+        m_bControlBox = True
+        m_lInTaskbar = vbUseDefault
+        m_eStartUp = vbStartUpWindowsDefault
+        m_eLinkMode = vbLinkNone
+        m_sLinkTopic = vbNullString
+        m_bKeyPreview = False
+        m_ePaletteMode = 0
+        Set m_oPalette = Nothing
     End Sub
 
     Friend Function frIsLoaded() As Boolean
@@ -9530,6 +9891,7 @@ Public Class Form
 
     Friend Sub frLeaveControl(oControl As ControlBase)
         If Not pvFocusNext(oControl, False, ByCode:=True) Then
+            pvBase.frSetActive Nothing
             Call SetFocusTo(hWnd)
         End If
     End Sub
@@ -9856,7 +10218,7 @@ Public Class Form
                 If InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) = 0 Then
                     bHasAccelerator = oControl.frHasAccelerator(nKey)
                 End If
-                If (bHasAccelerator Or InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) > 0) And oControl.Visible And oControl.Enabled Then
+                If (bHasAccelerator Or InStr(1, oUser.AccessKeys, sLetter, vbTextCompare) > 0) And oControl.frIsSeen() And oControl.Enabled Then
                     pvUseMnemonic = True
                     bPress = True
                     If oControl.frCanFocus() Then
@@ -9870,7 +10232,7 @@ Public Class Form
                     Exit For
                 End If
             ElseIf TypeOf oOwner Is Label Or TypeOf oOwner Is Frame Or TypeOf oOwner Is CommandButton Or TypeOf oOwner Is CheckBox Or TypeOf oOwner Is OptionButton Then
-                If oControl.Visible And oControl.Enabled And pvGetMnemonic(oOwner.Caption) = sLetter Then
+                If oControl.frIsSeen() And oControl.Enabled And pvGetMnemonic(oOwner.Caption) = sLetter Then
                     pvUseMnemonic = True
                     If Not oControl.frCanFocus() Then
                         bNext = True
@@ -9937,7 +10299,7 @@ Public Class Form
             For Each vElem In Controls
                 If TypeOf vElem Is CommandButton Then
                     Set oButton = vElem
-                    If oButton.Enabled And oButton.Visible And IIf(nKey = vbKeyReturn, oButton.Default, oButton.Cancel) Then
+                    If oButton.Enabled And oButton.frIsSeen() And IIf(nKey = vbKeyReturn, oButton.frIsDefault, oButton.frIsCancel) Then
                         oButton.frClick
                         pvMoveFocus = True
                         Exit For
@@ -9945,7 +10307,7 @@ Public Class Form
                 ElseIf TypeOf vElem Is UserControl Then
                     Set oUser = vElem
                     Set oElem = vElem
-                    If oElem.Enabled And oElem.Visible And IIf(nKey = vbKeyReturn, oElem.Default, oElem.Cancel) Then
+                    If oElem.Enabled And oElem.frIsSeen() And IIf(nKey = vbKeyReturn, oElem.frIsDefault, oElem.frIsCancel) Then
                         oUser.frPressAccessKey nKey
                         pvMoveFocus = True
                         Exit For
@@ -9972,7 +10334,7 @@ Public Class Form
             lIdx = lIdx + 1
             If oElem Is oControl Then
                 Exit For
-            ElseIf oElem.TabIndex > oControl.TabIndex And oElem.frTop Is oControl.frTop Then
+            ElseIf oElem.frTabIndex > oControl.frTabIndex And oElem.frTop Is oControl.frTop Then
                 '--- the control itself is not one that Tab goes to
                 lIdx = lIdx - 1
                 Exit For
@@ -10229,14 +10591,7 @@ Public Class Form
     Private Sub Class_Initialize()
         Set Surface = New Surface
         pvBase.frInit ucsCtkForm, vbButtonFace, vbButtonText, ClicksOnUp:=True, BorderStyle:=vbSizable
-        m_dblClientWidth = 4 * pvGetDpi()
-        m_dblClientHeight = 3 * pvGetDpi()
-        pvBase.frSetSize m_dblClientWidth, m_dblClientHeight
-        m_bMaxButton = True
-        m_bMinButton = True
-        m_bControlBox = True
-        m_lInTaskbar = vbUseDefault
-        m_eStartUp = vbStartUpWindowsDefault
+        pvSetDefaults
     End Sub
 End Class
 
@@ -11815,7 +12170,7 @@ Public Class AmbientProperties
     End Property
 
     Public Property Get DisplayAsDefault() As Boolean
-        DisplayAsDefault = (m_oControl.Default Or m_oControl.frShowsDefault)
+        DisplayAsDefault = (m_oControl.frIsDefault Or m_oControl.frShowsDefault)
     End Property
 
     Public Property Get DisplayName() As String
@@ -11824,23 +12179,23 @@ Public Class AmbientProperties
 
     Public Property Get BackColor() As Long
         BackColor = vbButtonFace
-        If Not m_oControl.frContainer Is Nothing Then
-            BackColor = m_oControl.frContainer.BackColor
+        If Not m_oControl.frTop Is Nothing Then
+            BackColor = m_oControl.frTop.BackColor
         End If
     End Property
 
     Public Property Get ForeColor() As Long
         ForeColor = vbButtonText
-        If Not m_oControl.frContainer Is Nothing Then
-            ForeColor = m_oControl.frContainer.ForeColor
+        If Not m_oControl.frTop Is Nothing Then
+            ForeColor = m_oControl.frTop.ForeColor
         End If
     End Property
 
     Public Property Get Font() As StdFont
-        If m_oControl.frContainer Is Nothing Then
+        If m_oControl.frTop Is Nothing Then
             Set Font = pvCopyFont(Nothing)
         Else
-            Set Font = m_oControl.frContainer.Font
+            Set Font = m_oControl.frTop.Font
         End If
     End Property
 
@@ -11855,6 +12210,9 @@ Public Class AmbientProperties
 
     Public Property Get ScaleUnits() As String
         ScaleUnits = "Twip"
+        If Not m_oControl.frContainer Is Nothing Then
+            ScaleUnits = Choose(m_oControl.frContainer.frScaleMode + 1, "User", "Twip", "Point", "Pixel", "Character", "Inch", "Millimeter", "Centimeter")
+        End If
     End Property
 
     Public Property Get ShowGrabHandles() As Boolean
@@ -11916,6 +12274,9 @@ Public Class UserControl
     '--- state
     Private m_oBag                      As PropertyBag
     Private m_bStarted                  As Boolean
+    Private m_bIsUsed                   As Boolean
+    Private m_bEnded                    As Boolean
+    Private m_bInvisible                As Boolean
     Private WithEvents m_oTimer         As Timer
     Private m_cReads                    As Collection
     '--- keys
@@ -12014,12 +12375,25 @@ Public Class UserControl
     End Property
 
     Public Property Get Ambient() As AmbientProperties
+        pvCheckSite
         Set Ambient = New AmbientProperties
         Ambient.frInit pvBase
     End Property
 
+    '--- only inside, the one of its class. Extender has the one on the form
+    Friend Property Get Name() As String
+        Surface.Use
+        Name = TypeName(pvBase.frGetOwner())
+    End Property
+
+    Public Property Get Parent() As Object
+        pvCheckSite
+        Set Parent = pvBase.Parent
+    End Property
+
     '--- the control as the form sees it
     Public Property Get Extender() As VBControlExtender
+        pvCheckSite
         Set Extender = pvBase.frGetOwner()
     End Property
 
@@ -12086,11 +12460,23 @@ Public Class UserControl
         ContainerHwnd = pvBase.frContainer.frGetHost().hWnd
     End Property
 
+    Public Property Get InvisibleAtRuntime() As Boolean
+        InvisibleAtRuntime = m_bInvisible
+    End Property
+
+    Public Property Let InvisibleAtRuntime(ByVal bValue As Boolean)
+        m_bInvisible = bValue
+        If bValue Then
+            pvBase.frHide
+        End If
+    End Property
+
     Public Property Get CanGetFocus() As Boolean
         CanGetFocus = m_bCanGetFocus
     End Property
 
     Public Property Let CanGetFocus(ByVal bValue As Boolean)
+        bValue = bValue And Not m_bInvisible
         m_bCanGetFocus = bValue
         pvBase.frCanGetFocus = bValue
         pvBase.TabStop = bValue
@@ -12148,19 +12534,23 @@ Public Class UserControl
     '--- in twips and only for the control itself, a form uses those of ControlBase in its own scale
 
     Friend Property Get Width() As Single
+        Surface.Use
         Width = pvBase.frWidth * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Friend Property Let Width(ByVal sngValue As Single)
-        ClientWidth = sngValue
+        Surface.Use
+        Size sngValue, Height
     End Property
 
     Friend Property Get Height() As Single
+        Surface.Use
         Height = pvBase.frHeight * LNG_TWIPS_PER_INCH / pvGetDpi()
     End Property
 
     Friend Property Let Height(ByVal sngValue As Single)
-        ClientHeight = sngValue
+        Surface.Use
+        Size Width, sngValue
     End Property
 
     '--- these are for the designer, as in the file of a control in VB6
@@ -12179,17 +12569,37 @@ Public Class UserControl
 
     '--- called by the designer part for a new control
     Public Sub Attach(ByVal oControl As Object)
+        pvStartWaiting
         pvBase.frSetOwner oControl
         RaiseEvent CreateControls
         pvBase.frStart
+        pvBase.frNeedsLoad = True
         RaiseEvent Initialize
+        pvBase.frNeedsLoad = False
     End Sub
 
     '--- called when the control is released
     Public Sub Detach()
-        RaiseEvent Terminate
+        pvEnd
         pvBase.frClear
         pvBase.[_Whole] = 0
+    End Sub
+
+    '--- in Initialize it is not on a form yet
+    Private Sub pvCheckSite()
+        If pvBase.frContainer Is Nothing Then
+            m_bIsUsed = True
+            On Error GoTo 0
+            Err.Raise ERR_NO_SITE, , "Client Site not available"
+        End If
+    End Sub
+
+    '--- as in VB6 the event can still use the controls on this one
+    Private Sub pvEnd()
+        If Not m_bEnded Then
+            m_bEnded = True
+            RaiseEvent Terminate
+        End If
     End Sub
 
     '--- the active control gets the event Validate
@@ -12328,7 +12738,9 @@ Public Class UserControl
 
     '--- in twips
     Public Sub Size(ByVal Width As Single, ByVal Height As Single)
-        pvBase.frSetSize Width * pvGetDpi() / LNG_TWIPS_PER_INCH, Height * pvGetDpi() / LNG_TWIPS_PER_INCH
+        Surface.Use
+        '--- from inside it gets whole pixels
+        pvBase.frSetSize CLng(Width * pvGetDpi() / LNG_TWIPS_PER_INCH), CLng(Height * pvGetDpi() / LNG_TWIPS_PER_INCH)
     End Sub
 
     Private Function pvBase() As ControlBase
@@ -12411,21 +12823,36 @@ Public Class UserControl
         End If
     End Sub
 
+    Private Sub Surface_BaseEnd()
+        pvEnd
+    End Sub
+
+    '--- it gets its size before the properties only when its Initialize has used a member of it or a control on it
     Private Sub Surface_BaseStart()
         If Not m_bStarted Then
             m_bStarted = True
             If m_oBag Is Nothing Then
                 Set m_oBag = New PropertyBag
             End If
-            '--- one that the program adds gets the other event before it has a size
             If pvBase.frIsNew Then
                 RaiseEvent InitProperties
-            End If
-            Surface.frCheckSize
-            If Not pvBase.frIsNew Then
+            ElseIf m_bIsUsed Then
+                Surface.frCheckSize
+                RaiseEvent ReadProperties(m_oBag)
+                Exit Sub
+            Else
                 RaiseEvent ReadProperties(m_oBag)
             End If
+            Surface.frCheckSize
         End If
+    End Sub
+
+    Private Sub Surface_BaseUse()
+        m_bIsUsed = True
+    End Sub
+
+    Private Sub Surface_BaseAmbient(Name As String)
+        RaiseEvent AmbientChanged(Name)
     End Sub
 
     Private Sub m_oTimer_Timer()
@@ -12474,6 +12901,7 @@ Public Class UserControl
         pvBase.frParentType = vbExtender
         pvBase.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
         pvBase.frLimit = ucsLimPair
+        pvBase.frHearsLater = True
         Surface.frOnlyChanges = True
         pvBase.frSetSize 3 * pvGetDpi(), 2 * pvGetDpi()
     End Sub
@@ -12600,8 +13028,8 @@ Public Class Frame
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        If m_sCaption <> sValue Then
-            m_sCaption = sValue
+        If m_sCaption <> pvCutText(sValue) Then
+            m_sCaption = pvCutText(sValue)
             Base.frChange
         End If
     End Property
@@ -12700,8 +13128,8 @@ Public Class Label
     '--- setting the same text again would only make it blink
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        If m_sCaption <> sValue Then
-            m_sCaption = sValue
+        If m_sCaption <> pvCutText(sValue) Then
+            m_sCaption = pvCutText(sValue)
             pvFit
             Base.frChange
             Base.DataChanged = True
@@ -12981,11 +13409,17 @@ Public Class Image
     '--- without Stretch it has the size of the picture
     Private Sub pvFit()
         Dim lBorder         As Long
+        Dim lWidth          As Long
+        Dim lHeight         As Long
 
         If Not m_bStretch And pvHasPicture(m_oPicture) Then
             lBorder = IIf(Base.BorderStyle <> vbBSNone, 2, 0)
-            '--- at whole pixels, as in VB6
-            Base.frSetPlace Base.frLeft, Base.frTopEdge, pvGetPictureSize(m_oPicture.Width) + 2 * lBorder, pvGetPictureSize(m_oPicture.Height) + 2 * lBorder
+            lWidth = pvGetPictureSize(m_oPicture.Width) + 2 * lBorder
+            lHeight = pvGetPictureSize(m_oPicture.Height) + 2 * lBorder
+            '--- as in VB6 another size also brings it to whole pixels
+            If lWidth <> Base.frWidth Or lHeight <> Base.frHeight Then
+                Base.frSetPlace Base.frLeft, Base.frTopEdge, lWidth, lHeight
+            End If
         End If
     End Sub
 
@@ -13565,7 +13999,7 @@ Public Class Menu
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        m_sCaption = sValue
+        m_sCaption = pvCutText(sValue)
         pvUpdate
     End Property
 
@@ -14017,7 +14451,7 @@ Public Class CommandButton
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        m_sCaption = sValue
+        m_sCaption = pvCutText(sValue)
         Base.frSetText sValue
     End Property
 
@@ -14110,7 +14544,7 @@ Public Class CheckBox
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        m_sCaption = sValue
+        m_sCaption = pvCutText(sValue)
         Base.frSetText sValue
     End Property
 
@@ -14219,7 +14653,7 @@ Public Class OptionButton
 
     Public Property Let Caption(ByVal sValue As String)
         Base.Use
-        m_sCaption = sValue
+        m_sCaption = pvCutText(sValue)
         Base.frSetText sValue
     End Property
 

@@ -213,8 +213,11 @@ Private Const HORZRES                   As Long = 8
 Private Const VERTRES                   As Long = 10
 Private Const LOGPIXELSX                As Long = 88
 Private Const LOGPIXELSY                As Long = 90
+'--- GetFileAttributes
+Private Const INVALID_ATTRIBUTES            As Long = -1
 
 Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As Long)
+Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As String) As Long
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As String) As LongPtr
 Private Declare Function OleTranslateColor Lib "oleaut32" (ByVal clr As Long, ByVal hPal As LongPtr, lpcolorref As Long) As Long
 Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
@@ -656,7 +659,7 @@ Public Class RichTextBox
         If LenB(sValue) = 0 Then
             Text = vbNullString
             m_sFileName = vbNullString
-        ElseIf Base.frHasWindow() Or LenB(Dir$(sValue)) <> 0 Then
+        ElseIf Base.frHasWindow() Or GetFileAttributes(sValue) <> INVALID_ATTRIBUTES Then
             LoadFile sValue
         End If
     End Property

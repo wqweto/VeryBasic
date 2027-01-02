@@ -1,0 +1,150 @@
+'--- as in VB6 the values after Case get the type of the selector first, so Case 1 is True for a Boolean
+Option Explicit
+Private Enum E
+    E0
+    E1
+    E2
+End Enum
+Private Function L(ByVal n As Long) As Long
+    L = n
+End Function
+Private Function F() As Long
+    Console.WriteLine "F"
+    F = 1
+End Function
+Private Function G() As Variant
+    Console.WriteLine "G"
+    G = "x"
+End Function
+Private Sub T(ByVal n As Integer)
+    On Error GoTo EH
+    Select Case n
+    Case 2.5
+        Console.WriteLine "2.5"
+    Case 3 To 4.4
+        Console.WriteLine "3 to 4.4"
+    Case F() To F() + 4, 9
+        Console.WriteLine "FF"
+    Case "12"
+        Console.WriteLine "12"
+    Case True, False
+        Console.WriteLine "bool"
+    Case 70000
+        Console.WriteLine "never"
+    Case Else
+        Console.WriteLine "else"
+    End Select
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number
+End Sub
+Private Sub U(ByVal n As Integer)
+    On Error Resume Next
+    Select Case n
+    Case G()
+        Console.WriteLine "in 1"
+    Case 5
+        Console.WriteLine "in 5"
+    Case 70000, 6
+        Console.WriteLine "in 6"
+    Case 7
+        Console.WriteLine "in 7"
+    End Select
+    Console.WriteLine "end " & Err.Number
+End Sub
+Private Sub Show()
+    Dim n As Long, d As Double, s As String
+    For n = -1 To 13
+        Console.WriteLine "n " & n
+        T n
+        U n
+    Next
+    d = 2.5
+    Select Case d
+    Case 2: Console.WriteLine "two"
+    Case 2.5: Console.WriteLine "two and a half"
+    End Select
+    s = "5"
+    Select Case s
+    Case 5: Console.WriteLine "five"
+    End Select
+    Select Case Left(s, 1)
+    Case 5: Console.WriteLine "five"
+    End Select
+    Select Case Len(s) = 1
+    Case 1: Console.WriteLine "yes"
+    Case 0: Console.WriteLine "no"
+    End Select
+End Sub
+
+Private Sub Limits()
+    Dim bytValue As Byte, sngValue As Single, dblValue As Double, sText As String, vNull As Variant
+    bytValue = 255
+    Select Case bytValue
+    Case True
+        Console.WriteLine "255 is True"
+    Case Is >= True
+        Console.WriteLine "True is -1"
+    End Select
+    sngValue = 0.1
+    dblValue = 0.1
+    Select Case sngValue
+    Case dblValue
+        Console.WriteLine "the same as Single"
+    End Select
+    Select Case dblValue
+    Case sngValue
+        Console.WriteLine "the same as Double"
+    Case Else
+        Console.WriteLine "not the same as Double"
+    End Select
+    vNull = Null
+    sText = "0.1"
+    Select Case sText
+    Case 0.1
+        Console.WriteLine "the text of a number"
+    End Select
+    On Error Resume Next
+    Select Case sText
+    Case vNull
+        Console.WriteLine "in Null " & Err.Number
+    End Select
+End Sub
+
+Sub Main()
+    Dim b As Boolean, n As Long, i As Integer, v As Variant, by1 As Byte, e9 As E, d As Double
+    b = True
+    Select Case True
+    Case E0: Console.WriteLine "0"
+    Case E1: Console.WriteLine "1"
+    Case -1: Console.WriteLine "-1"
+    End Select
+    n = 1: i = 2: v = 3: by1 = 1: e9 = E1: d = 1
+    Select Case b
+    Case n: Console.WriteLine "n"
+    Case i: Console.WriteLine "i"
+    Case v: Console.WriteLine "v"
+    Case by1: Console.WriteLine "b"
+    Case e9: Console.WriteLine "e"
+    Case d: Console.WriteLine "d"
+    Case Else: Console.WriteLine "x"
+    End Select
+    Select Case L(1) = 1
+    Case 1: Console.WriteLine "c1"
+    Case 5 To 7: Console.WriteLine "57"
+    Case Is > 0: Console.WriteLine "gt"
+    Case -1: Console.WriteLine "-1"
+    End Select
+    Select Case True
+    Case L(1) And L(1): Console.WriteLine "a"
+    Case L(3): Console.WriteLine "b"
+    Case "1": Console.WriteLine "s"
+    Case Else: Console.WriteLine "x"
+    End Select
+    Select Case False
+    Case L(0): Console.WriteLine "f"
+    End Select
+    Show
+    Limits
+    Console.WriteLine (b = L(1)) & (True = 1) & (b = E1) & (b = d)
+End Sub

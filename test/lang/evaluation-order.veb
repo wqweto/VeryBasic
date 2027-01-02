@@ -1,0 +1,79 @@
+'--- as in VB6 the calls in a calculation with Double come before the calculation, all but the one it starts with
+Option Explicit
+Private m_s As String
+Private Function D(ByVal n As Long) As Double
+    m_s = m_s & "D" & n & " ": D = n
+End Function
+Private Function S(ByVal n As Long) As Single
+    m_s = m_s & "S" & n & " ": S = n
+End Function
+Private Function L(ByVal n As Long) As Long
+    m_s = m_s & "L" & n & " ": L = n
+End Function
+Private Function T(ByVal n As Long) As String
+    m_s = m_s & "T" & n & " ": T = CStr(n)
+End Function
+Private Function V(ByVal n As Long) As Variant
+    m_s = m_s & "V" & n & " ": V = n
+End Function
+Private Function C(ByVal n As Long) As Currency
+    m_s = m_s & "C" & n & " ": C = n
+End Function
+Private Sub Show(ByVal sName As String, ByVal x As Variant)
+    Console.WriteLine sName & ": " & m_s: m_s = ""
+End Sub
+Private Sub Take(ByVal a As Variant, ByVal b As Variant)
+    Show "args", 0
+End Sub
+Sub Main()
+    Dim a(0 To 3, 0 To 3) As Long, x As Double, z As Long, w As Variant, y As Single
+    x = D(1) * D(2): Show "D*D", x
+    x = D(1) + D(2) * D(3): Show "D+D*D", x
+    x = D(1) ^ 2 * 3 * Asc(T(4)): Show "D^2*3*Asc(T)", x
+    x = D(1) ^ 2 * 3 * Len(T(4)): Show "D^2*3*Len(T)", x
+    x = D(1) * 3 * Asc(T(4)): Show "D*3*Asc(T)", x
+    x = D(1) ^ 2 * D(4): Show "D^2*D", x
+    x = D(1) ^ 2 * L(4): Show "D^2*L", x
+    x = D(1) ^ 2 + L(4): Show "D^2+L", x
+    x = D(1) ^ 2 + 1 + D(4): Show "D^2+1+D", x
+    x = S(1) ^ 2 * 3 * Asc(T(4)): Show "S^2*3*Asc(T)", x
+    x = S(1) * L(4): Show "S*L", x
+    x = L(1) * S(4): Show "L*S", x
+    x = L(1) * D(4): Show "L*D", x
+    x = D(1) * L(4): Show "D*L", x
+    x = D(1) * V(4): Show "D*V", x
+    x = V(1) * D(4): Show "V*D", x
+    x = V(1) * V(4): Show "V*V", x
+    x = D(1) * C(4): Show "D*C", x
+    z = D(1) < D(2): Show "D<D", z
+    z = L(1) < D(2): Show "L<D", z
+    z = (D(1) * D(2)) > (D(3) * D(4)): Show "D*D>D*D", z
+    z = T(1) < T(2): Show "T<T", z
+    w = T(1) & T(2) & T(3): Show "T&T&T", w
+    w = T(1) & L(2) & D(3): Show "T&L&D", w
+    z = a(L(1), L(2)) + L(3): Show "a(L,L)+L", 0
+    x = Sqr(D(1)) * Sqr(D(2)): Show "Sqr*Sqr", x
+    x = D(1) ^ D(2): Show "D^D", x
+    x = D(1) ^ D(2) * D(3) ^ D(4): Show "D^D*D^D", x
+    x = D(1) / D(2): Show "D/D", x
+    x = D(1) / (D(2) + D(3)): Show "D/(D+D)", x
+    x = 3 * D(1) * Asc(T(4)): Show "3*D*Asc", x
+    x = D(1) * Asc(T(4)) + D(2) ^ 2: Show "D*Asc+D^2", x
+    x = D(1) * D(1) + Asc(T(4)): Show "D*D+Asc(T)", x
+    x = D(1) + Asc(T(4)): Show "D+Asc(T)", x
+    x = D(1) ^ 2 + Asc(T(4)): Show "D^2+Asc(T)", x
+    x = D(1) ^ 2 + Val(T(4)): Show "D^2+Val(T)", x
+    x = D(1) ^ 2 * Int(D(2)): Show "D^2*Int(D)", x
+    x = D(1) ^ 2 * Int(D(2) * D(3) + 1): Show "D^2*Int(D*D+1)", x
+    x = Int(D(1)) * Int(D(2)): Show "Int*Int", x
+    Take D(1) ^ 2, D(2)
+    Take T(1), D(2)
+    x = Rnd(-1): x = Rnd ^ 11 * 473 * Int(Rnd * 7 + 1): Console.WriteLine x
+    x = Rnd(-1): x = Rnd * 2 - Rnd: Console.WriteLine x
+    x = Rnd(-1): x = Rnd ^ 2 - Rnd: Console.WriteLine x
+    x = Rnd(-1): x = Rnd ^ 2 * Rnd ^ 3: Console.WriteLine x
+    x = Rnd(-1): x = Int(Rnd * 10) * 100 + Int(Rnd * 10): Console.WriteLine x
+    x = Rnd(-1): x = Int(Rnd * 10) * 100 + Asc(Mid$("abcdefghijkl", Int(Rnd * 10) + 1, 1)): Console.WriteLine x
+    x = Rnd(-1): x = Rnd * 100 + Asc(Mid$("abcdefghijkl", Int(Rnd * 10) + 1, 1)): Console.WriteLine x
+    x = Rnd(-1): x = Rnd ^ 11 * 473 * Asc(Mid$("abcdefghijkl", Int(Rnd * 7 + 1), 1)): Console.WriteLine x
+End Sub

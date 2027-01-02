@@ -1,0 +1,15 @@
+args: run form-erase.veb
+--- output
+nothing: FF00 FF00 paints 0
+another color: FF FF paints 0
+the same color: FF FF paints 0
+place 100
+nothing to paint: FF00 FF00 paints 0
+another border 1
+flat 80000005 80000008
+3D 8000000F 80000012
+481 Invalid picture
+91
+[one]
+loaded again [] 8000000F 1 6000 1 False False False True Main
+its own variable True, icon True

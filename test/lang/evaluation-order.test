@@ -1,0 +1,51 @@
+args: run evaluation-order.veb
+--- output
+D*D: D2 D1 
+D+D*D: D2 D3 D1 
+D^2*3*Asc(T): T4 D1 
+D^2*3*Len(T): T4 D1 
+D*3*Asc(T): T4 D1 
+D^2*D: D4 D1 
+D^2*L: L4 D1 
+D^2+L: L4 D1 
+D^2+1+D: D4 D1 
+S^2*3*Asc(T): T4 S1 
+S*L: L4 S1 
+L*S: S4 L1 
+L*D: D4 L1 
+D*L: L4 D1 
+D*V: D1 V4 
+V*D: V1 D4 
+V*V: V1 V4 
+D*C: C4 D1 
+D<D: D2 D1 
+L<D: D2 L1 
+D*D>D*D: D2 D3 D4 D1 
+T<T: T1 T2 
+T&T&T: T1 T2 T3 
+T&L&D: T1 L2 D3 
+a(L,L)+L: L1 L2 L3 
+Sqr*Sqr: D2 D1 
+D^D: D2 D1 
+D^D*D^D: D2 D3 D4 D1 
+D/D: D2 D1 
+D/(D+D): D2 D3 D1 
+3*D*Asc: D1 T4 
+D*Asc+D^2: T4 D2 D1 
+D*D+Asc(T): D1 T4 D1 
+D+Asc(T): T4 D1 
+D^2+Asc(T): T4 D1 
+D^2+Val(T): T4 D1 
+D^2*Int(D): D2 D1 
+D^2*Int(D*D+1): D2 D3 D1 
+Int*Int: D2 D1 
+args: D1 D2 
+args: T1 D2 
+9.41622482042003E-10
+0.136858880519867
+-0.028389088073709
+3.43450160476113E-07
+0
+97
+105.635234832764
+9.13373807580743E-08

@@ -116,6 +116,11 @@ Sub Main()
     lValue = oForm.Number
     pvShow oForm, "its own variable"
     Set oClosed = New fClosed
+    '--- it unloads itself in Load
+    On Error Resume Next
     oClosed.Show
+    Console.WriteLine Err.Number & " " & Err.Description
+    Err.Clear
     oClosed.Show vbModal
+    Console.WriteLine Err.Number
 End Sub

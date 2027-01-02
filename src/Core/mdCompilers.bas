@@ -42,7 +42,6 @@ Private Declare Function FindClose Lib "kernel32" (ByVal hFindFile As LongPtr) A
 Private Declare Function FindFirstFile Lib "kernel32" Alias "FindFirstFileW" (ByVal lpFileName As LongPtr, ByVal lpFindFileData As LongPtr) As LongPtr
 Private Declare Function FindNextFile Lib "kernel32" Alias "FindNextFileW" (ByVal hFindFile As LongPtr, ByVal lpFindFileData As LongPtr) As Long
 Private Declare Function GetExitCodeProcess Lib "kernel32" (ByVal hProcess As LongPtr, lpExitCode As Long) As Long
-Private Declare Function GetFileAttributes Lib "kernel32" Alias "GetFileAttributesW" (ByVal lpFileName As LongPtr) As Long
 Private Declare Function GetModuleFileName Lib "kernel32" Alias "GetModuleFileNameW" (ByVal hModule As LongPtr, ByVal lpFilename As LongPtr, ByVal nSize As Long) As Long
 Private Declare Function GlobalMemoryStatusEx Lib "kernel32" (lpBuffer As MEMORYSTATUSEX) As Long
 Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryW" (ByVal lpLibFileName As LongPtr) As LongPtr
@@ -291,7 +290,7 @@ Public Function FindRuntimeFile(sName As String) As String
     sFolder = pvGetProgramPath()
     sFolder = Left$(sFolder, InStrRev(sFolder, "\"))
     For Each vElem In Array(sFolder, App.Path & "\", App.Path & "\..\", App.Path & "\..\..\bin\")
-        If pvIsFile(vElem & STR_RUNTIME_FOLDER & sName) Then
+        If IsFile(vElem & STR_RUNTIME_FOLDER & sName) Then
             FindRuntimeFile = vElem & STR_RUNTIME_FOLDER & sName
             Exit Function
         End If
@@ -438,7 +437,7 @@ Private Function pvEndTool(uTool As UcsToolType, sText As String) As Boolean
     End If
     Call CloseHandle(uTool.LogHandle)
     sLog = uTool.Result & STR_LOG_EXTENSION
-    pvEndTool = (lExitCode = 0 And pvIsFile(uTool.Result))
+    pvEndTool = (lExitCode = 0 And IsFile(uTool.Result))
     If Not pvEndTool Then
         sText = Replace(STR_ERR_FAILED, "%1", uTool.Exe)
         If ReadBinaryFile(sLog, baLog) Then
@@ -576,7 +575,7 @@ Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As 
         Next
         If lIdx = 0 Then
             sText = Replace(STR_ERR_UNKNOWN, "%1", sCompiler)
-        ElseIf Not pvIsFile(sExe) Then
+        ElseIf Not IsFile(sExe) Then
             sText = Replace(STR_ERR_NOT_INSTALLED, "%1", sCompiler)
             lIdx = 0
         End If
@@ -596,11 +595,6 @@ Private Function pvChooseCompiler(aCompilers() As UcsCompilerType, sCompiler As 
         End If
     Next
     sText = Replace(STR_ERR_UNKNOWN, "%1", sCompiler)
-End Function
-
-Private Function pvIsFile(sFile As String) As Boolean
-    '--- all bits are set when there is nothing with this name
-    pvIsFile = ((GetFileAttributes(StrPtr(sFile)) And FILE_ATTRIBUTE_DIRECTORY) = 0)
 End Function
 
 Private Function pvFindCompiler(uCompiler As UcsCompilerType) As String
@@ -625,7 +619,7 @@ Private Function pvFindCompiler(uCompiler As UcsCompilerType) As String
         For Each vFolder In cFolders
             For Each vName In Split(uCompiler.Files, "|")
                 sPath = vFolder & IIf(Right$(vFolder, 1) = "\", vbNullString, "\") & vName
-                If pvIsFile(sPath) Then
+                If IsFile(sPath) Then
                     '--- the highest version when there are several
                     If pvGetVersion(sPath) > pvGetVersion(pvFindCompiler) Or LenB(pvFindCompiler) = 0 Then
                         pvFindCompiler = sPath
