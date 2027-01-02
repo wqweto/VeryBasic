@@ -1469,9 +1469,11 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
     Dim uDiags          As UcsDiagnostics
     Dim lPass           As Long
     Dim cDeclared       As Collection
+    Dim cPlaces         As Collection
     Dim vElem           As Variant
 
     Set cDeclared = New Collection
+    Set cPlaces = New Collection
     For lPass = 1 To LNG_MAX_PASSES
         Set oCompiler = New cCompiler
         pvCheckResult = oCompiler.CompileFile(uProject.Folder & "\" & uProject.StartFile & STR_EXTENSION)
@@ -1485,7 +1487,7 @@ Private Function pvCheckResult(uProject As UcsProjectType) As Boolean
                 Exit For
             End If
         End If
-        If Not pvDeclareVariables(uProject, oCompiler, uDiags, cDeclared) Then
+        If Not pvDeclareVariables(uProject, oCompiler, uDiags, cDeclared, cPlaces) Then
             Exit For
         End If
     Next
@@ -1538,7 +1540,7 @@ Private Sub pvPrintDeclared(sName As String, cDeclared As Collection)
 End Sub
 
 '--- in all files with such errors, True if something is declared
-Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCompiler, uDiags As UcsDiagnostics, cDeclared As Collection) As Boolean
+Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCompiler, uDiags As UcsDiagnostics, cDeclared As Collection, cPlaces As Collection) As Boolean
     Dim uProgram        As UcsProgram
     Dim uFound          As UcsDiagnostics
     Dim uEmpty          As UcsDiagnostics
@@ -1569,7 +1571,7 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
         Next
         If uFound.Count > 0 Then
             If pvReadSource(sFile, sText) Then
-                If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared, HasObjects:=Not bMissing) Then
+                If pvDeclareInFile(uProject, sText, CStr(vElem), uFound, cDeclared, cPlaces, HasObjects:=Not bMissing) Then
                     pvDeclareVariables = pvWriteFile(uProject, CStr(vElem), sText)
                 End If
             End If
@@ -1577,7 +1579,8 @@ Private Function pvDeclareVariables(uProject As UcsProjectType, oCompiler As cCo
     Next
 End Function
 
-Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sFile As String, uFound As UcsDiagnostics, cDeclared As Collection, ByVal HasObjects As Boolean) As Boolean
+'--- cPlaces has the number of each name in cDeclared, the first one when there are several
+Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sFile As String, uFound As UcsDiagnostics, cDeclared As Collection, cPlaces As Collection, ByVal HasObjects As Boolean) As Boolean
     Dim uTree           As UcsSyntaxTree
     Dim uDiags          As UcsDiagnostics
     Dim aTypes()        As String
@@ -1590,7 +1593,7 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
     Dim bExplicit       As Boolean
     Dim bDeclare        As Boolean
     Dim lBefore         As Long
-    Dim lName           As Long
+    Dim vPlace          As Variant
 
     lBefore = cDeclared.Count
     ParseSource sText, uTree, uDiags
@@ -1624,12 +1627,12 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
                 '--- a name of a class or a file where a value is needed
                 bDeclare = True
             End If
-            For lName = 1 To lBefore
-                '--- the declaration did not help
-                If cDeclared.Item(lName) = sFile & "/" & GetNameText(uTree.Tokens(lToken).NameId) Then
+            If SearchCollection(cPlaces, sFile & "/" & GetNameText(uTree.Tokens(lToken).NameId), vPlace) Then
+                If vPlace <= lBefore Then
+                    '--- the declaration did not help
                     bDeclare = False
                 End If
-            Next
+            End If
         End If
         If bDeclare Then
             bDeclare = pvIsVariable(uProject, uTree, lToken, HasObjects:=HasObjects) And (Not bExplicit Or pvIsReDim(uTree, lToken))
@@ -1643,6 +1646,9 @@ Private Function pvDeclareInFile(uProject As UcsProjectType, sText As String, sF
             If Not pvHasName(cNames, sName) Then
                 cNames.Add sName
                 cDeclared.Add sFile & "/" & sName
+                If Not SearchCollection(cPlaces, sFile & "/" & sName) Then
+                    cPlaces.Add cDeclared.Count, sFile & "/" & sName
+                End If
                 With uTree.Tokens(pvFindEndOfLine(uTree, uTree.Nodes(lNode).Token))
                     pvAddEdit .Position, 0, vbCrLf & pvGetDeclaration(uTree, lToken, aTypes)
                 End With
