@@ -1,0 +1,208 @@
+args: serve declarations.veb
+self: no
+--- input
+1	start		inline
+2	breaks	declarations.veb	1	12	0		
+3	go	0
+0	wait
+4	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Long\r\nPrivate m_sText As String\r\nPublic g_lTotal As Long\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As Long\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+5	go	0
+0	wait
+6	globals
+7	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Long\r\nPrivate m_sText As String\r\nPublic g_lTotal As Long\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As Long\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+8	go	0
+0	wait
+9	globals
+10	describe	declarations-part.veb	10	5
+11	uses	declarations-part.veb	10	5
+12	describe	declarations-part.veb	9	5
+13	uses	declarations-part.veb	9	5
+14	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Long\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As Long\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+15	go	0
+0	wait
+16	globals
+17	describe	declarations-part.veb	9	5
+18	uses	declarations-part.veb	9	5
+19	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As Long\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+20	go	0
+0	wait
+21	globals
+22	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As Long\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+23	go	0
+0	wait
+24	globals
+25	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+26	go	0
+0	wait
+27	globals
+28	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+29	go	0
+0	wait
+30	globals
+31	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+32	go	0
+0	wait
+33	globals
+34	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+35	go	0
+0	wait
+36	globals
+37	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String, m_aItems(1 To 3) As Long, m_oAny As Nonsense\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+38	go	0
+0	wait
+39	globals
+40	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String, m_aItems(1 To 3) As Long, m_oAny As cItem\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+41	go	0
+0	wait
+42	globals
+43	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String, m_aItems(1 To 3) As Long, m_oAny As cItem\r\nPublic g_sBoth As String\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+44	go	0
+0	wait
+45	globals
+46	text	declarations.veb	'--- variables of a module and of a class that come, go and get another type while the program is paused\r\nOption Explicit\r\nImport "declarations-part.veb"\r\n\r\nSub Main()\r\n    Dim lIdx As Long\r\n    Dim oItem As New cItem\r\n\r\n    For lIdx = 1 To 40\r\n        Add\r\n        g_sBoth = g_sBoth & "b"\r\n        Debug.Print g_sBoth\r\n        oItem.Bump\r\n        Debug.Print "total " & g_lTotal & " " & TypeName(g_lTotal) & " " & Other\r\n    Next\r\nEnd Sub\r\n
+47	breaks	declarations.veb	1	14	0		
+48	go	0
+0	wait
+49	globals
+50	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Double\r\nPrivate m_sText As String, m_aItems(1 To 3) As Long, m_oAny As cItem\r\nPublic g_sBoth As Variant\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+51	go	0
+0	wait
+52	globals
+53	text	declarations.veb	'--- variables of a module and of a class that come, go and get another type while the program is paused\r\nOption Explicit\r\nPrivate m_lMain As Long\r\nImport "declarations-part.veb"\r\n\r\nSub Main()\r\n    Dim lIdx As Long\r\n    Dim oItem As New cItem\r\n\r\n    For lIdx = 1 To 40\r\n        Add\r\n        g_sBoth = g_sBoth & "b"\r\n        Debug.Print g_sBoth\r\n        oItem.Bump\r\n        Debug.Print "total " & g_lTotal & " " & TypeName(g_lTotal) & " " & Other\r\n    Next\r\nEnd Sub\r\n
+54	breaks	declarations.veb	1	15	0		
+55	go	0
+0	wait
+56	globals
+57	end
+58	start		inline
+59	breaks	declarations.veb	1	15	0		
+60	go	0
+0	wait
+61	text	declarations-part.veb	'--- imported by declarations.veb, whose test changes the variables\r\nOption Explicit\r\nPrivate m_lCount As Single\r\nPrivate m_sText As String, m_aItems(1 To 3) As Long, m_oAny As cItem\r\nPublic g_sBoth As Variant\r\nPublic g_lTotal As Currency\r\nPrivate Const LNG_STEP As Long = 2\r\n\r\nPublic Sub Add()\r\n    m_lCount = m_lCount + LNG_STEP\r\n    m_sText = m_sText & "x"\r\n    Debug.Print m_sText\r\n    g_lTotal = g_lTotal + m_lCount\r\n    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)\r\nEnd Sub\r\n\r\n\r\n'--- a comment\r\n\r\nPublic Function Other() As String\r\n    Other = "other"\r\nEnd Function\r\n\r\nPublic Class cItem\r\n    Private m_dblLast As Double\r\n    Private m_lValue As String\r\n\r\n    Friend Sub Bump()\r\n        m_lValue = m_lValue + 1\r\n        m_dblLast = 1.5\r\n        Debug.Print m_dblLast; "value " & m_lValue & " " & TypeName(m_lValue)\r\n    End Sub\r\nEnd Class\r\n
+62	go	0
+0	wait
+63	globals
+64	check
+65	quit
+--- output
+1	ok
+0	stopped	step	0		0	1	Main	declarations.veb	5	0
+2	ok	0
+3	ok
+0	running
+0	printed	count 2 Long\r\nvalue 1 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+4	ok	0
+5	ok
+0	running
+0	printed	total 2 Long other\r\ncount 4 Long\r\nvalue 2 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+6	ok	3	3	declarations-part.m_lCount	Long	4	0	declarations-part.m_sText	String	""	0	declarations-part.g_lTotal	Long	6	0
+7	ok	0
+8	ok
+0	running
+0	printed	total 6 Long other\r\nx\r\ncount 6 Long\r\nvalue 3 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+9	ok	3	3	declarations-part.m_lCount	Long	6	0	declarations-part.m_sText	String	"x"	0	declarations-part.g_lTotal	Long	12	0
+10	ok	m_sText As String	declarations-part.veb	4	9	7
+11	ok	m_sText As String	4	declarations-part.veb	4	9	7	declarations-part.veb	10	5	7	declarations-part.veb	10	15	7	declarations-part.veb	11	17	7
+12	ok	m_lCount As Long	declarations-part.veb	3	9	8
+13	ok	m_lCount As Long	6	declarations-part.veb	3	9	8	declarations-part.veb	9	5	8	declarations-part.veb	9	16	8	declarations-part.veb	12	27	8	declarations-part.veb	13	28	8	declarations-part.veb	13	54	8
+14	ok	0
+15	ok
+0	running
+0	printed	total 12 Long other\r\nxx\r\ncount 8 Double\r\nvalue 4 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+16	ok	3	3	declarations-part.m_lCount	Double	8	0	declarations-part.m_sText	String	"xx"	0	declarations-part.g_lTotal	Long	20	0
+17	ok	m_lCount As Double	declarations-part.veb	3	9	8
+18	ok	m_lCount As Double	6	declarations-part.veb	3	9	8	declarations-part.veb	9	5	8	declarations-part.veb	9	16	8	declarations-part.veb	12	27	8	declarations-part.veb	13	28	8	declarations-part.veb	13	54	8
+19	ok	0
+20	ok
+0	running
+0	printed	total 20 Currency other\r\nxxx\r\ncount 10 Double\r\nvalue 5 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+21	ok	3	3	declarations-part.m_lCount	Double	10	0	declarations-part.m_sText	String	"xxx"	0	declarations-part.g_lTotal	Currency	30	0
+22	ok	0
+23	ok
+0	running
+0	printed	total 30 Currency other\r\nxxxx\r\ncount 12 Double\r\nvalue 6 Long\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+24	ok	3	3	declarations-part.m_lCount	Double	12	0	declarations-part.m_sText	String	"xxxx"	0	declarations-part.g_lTotal	Currency	42	0
+25	ok	0
+26	ok
+0	running
+0	printed	total 42 Currency other\r\nxxxxx\r\ncount 14 Double\r\nvalue 7 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+27	ok	3	3	declarations-part.m_lCount	Double	14	0	declarations-part.m_sText	String	"xxxxx"	0	declarations-part.g_lTotal	Currency	56	0
+28	ok	0
+29	ok
+0	running
+0	printed	total 56 Currency other\r\nxxxxxx\r\ncount 16 Double\r\n 1.5 value 8 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+30	ok	3	3	declarations-part.m_lCount	Double	16	0	declarations-part.m_sText	String	"xxxxxx"	0	declarations-part.g_lTotal	Currency	72	0
+31	ok	3	error	declarations-part.veb	9	5	'm_sText' is not declared	error	declarations-part.veb	9	15	'm_sText' is not declared	error	declarations-part.veb	10	17	'm_sText' is not declared
+32	ok
+0	running
+0	printed	total 72 Currency other\r\n
+0	stopped	broken	0		0	2	Add	declarations-part.veb	7	Main	declarations.veb	10	0
+33	ok	3	3	declarations-part.m_lCount	Double	16	0	declarations-part.m_sText	String	"xxxxxx"	0	declarations-part.g_lTotal	Currency	72	0
+34	ok	0
+35	ok
+0	running
+0	printed	xxxxxxx\r\ncount 18 Double\r\n 1.5 value 9 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+36	ok	3	3	declarations-part.m_lCount	Double	18	0	declarations-part.m_sText	String	"xxxxxxx"	0	declarations-part.g_lTotal	Currency	90	0
+37	ok	1	error	declarations-part.veb	4	64	Unknown type 'Nonsense'
+38	ok
+0	running
+0	printed	total 90 Currency other\r\nxxxxxxxx\r\ncount 20 Double\r\n 1.5 value 10 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+39	ok	4	4	declarations-part.m_lCount	Double	20	0	declarations-part.m_sText	String	"xxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.g_lTotal	Currency	110	0
+40	ok	0
+41	ok
+0	running
+0	printed	total 110 Currency other\r\nxxxxxxxxx\r\ncount 22 Double\r\n 1.5 value 11 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+42	ok	5	5	declarations-part.m_lCount	Double	22	0	declarations-part.m_sText	String	"xxxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_lTotal	Currency	132	0
+43	ok	0
+44	ok
+0	running
+0	printed	total 132 Currency other\r\nxxxxxxxxxx\r\ncount 24 Double\r\n 1.5 value 12 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	12	0
+45	ok	6	6	declarations-part.m_lCount	Double	24	0	declarations-part.m_sText	String	"xxxxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_sBoth	String	""	0	declarations-part.g_lTotal	Currency	156	0
+46	ok	0
+47	ok	0
+48	ok
+0	running
+0	printed	total 156 Currency other\r\nxxxxxxxxxxx\r\ncount 26 Double\r\nb\r\n 1.5 value 13 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	14	0
+49	ok	6	6	declarations-part.m_lCount	Double	26	0	declarations-part.m_sText	String	"xxxxxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_sBoth	String	"b"	0	declarations-part.g_lTotal	Currency	182	0
+50	ok	0
+51	ok
+0	running
+0	printed	total 182 Currency other\r\nxxxxxxxxxxxx\r\ncount 28 Double\r\nbb\r\n 1.5 value 14 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	14	0
+52	ok	6	6	declarations-part.m_lCount	Double	28	0	declarations-part.m_sText	String	"xxxxxxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_sBoth	Variant	"bb"	0	declarations-part.g_lTotal	Currency	210	0
+53	ok	0
+54	ok	0
+55	ok
+0	running
+0	printed	total 210 Currency other\r\nxxxxxxxxxxxxx\r\ncount 30 Double\r\nbbb\r\n 1.5 value 15 String\r\n
+0	stopped	breakpoint	0		0	1	Main	declarations.veb	15	0
+56	ok	7	7	m_lMain	Long	0	0	declarations-part.m_lCount	Double	30	0	declarations-part.m_sText	String	"xxxxxxxxxxxxx"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_sBoth	Variant	"bbb"	0	declarations-part.g_lTotal	Currency	240	0
+57	ok
+0	ended	1
+58	ok
+0	stopped	step	0		0	1	Main	declarations.veb	6	0
+59	ok	0
+60	ok
+0	running
+0	printed	x\r\ncount 2 Double\r\nb\r\n
+0	stopped	error	13	Type mismatch	0	2	cItem.Bump	declarations-part.veb	29	Main	declarations.veb	14	0
+61	ok	0
+62	ok
+0	running
+0	stopped	error	13	Type mismatch	0	2	cItem.Bump	declarations-part.veb	29	Main	declarations.veb	14	0
+63	ok	7	7	declarations-part.m_lCount	Single	2	0	declarations-part.g_lTotal	Currency	2	0	declarations-part.m_sText	String	"x"	0	declarations-part.m_aItems	Long()	(1 To 3) 0 0 0	1	declarations-part.m_oAny	cItem	Nothing	0	declarations-part.g_sBoth	Variant	"b"	0	m_lMain	Long	0	0
+64	ok	0
+65	ok

@@ -134,6 +134,9 @@ Public g_lState                     As Long
 '--- symbols
 Public g_aSymbols()                 As UcsSymbolType
 Public g_lSymbols                   As Long
+'--- tokens of variables that came later
+Private m_aAdded()                  As UcsAddedType
+Private m_lAdded                    As Long
 '--- current place
 Public g_lUnit                      As Long
 Public g_eClass                     As UcsDataTypeEnum
@@ -162,6 +165,12 @@ Private Type UcsGlobalType
     Symbol              As Long
     Project             As Long
     Variable            As Long
+End Type
+
+Private Type UcsAddedType
+    Unit                As Long
+    First               As Long
+    Last                As Long
 End Type
 
 Private Type UcsTypeDataType
@@ -214,6 +223,8 @@ Public Sub InitSymbols()
     Dim uProgram        As UcsProgram
 
     g_lState = g_lState + 1
+    m_lAdded = 0
+    ReDim m_aAdded(1 To 4) As UcsAddedType
     g_uTree = uTree
     ReDim g_uTree.Tokens(1 To 1) As UcsToken
     ReDim g_uTree.Nodes(0 To 0) As UcsNode
@@ -243,6 +254,8 @@ Public Sub TerminateSymbols()
     Dim uProgram        As UcsProgram
 
     g_lState = g_lState + 1
+    m_lAdded = 0
+    ReDim m_aAdded(1 To 4) As UcsAddedType
     g_uTree = uTree
     g_uOutput = uProgram
     Erase g_aSymbols
@@ -321,7 +334,55 @@ Private Sub pvMoveLink(lLink As Long, ByVal lOffset As Long)
     End If
 End Sub
 
+'--- tokens that come after those of all files, for what is added to one of them later
+Public Sub AddTokens(ByVal lUnit As Long, ByVal lFirst As Long, ByVal lLast As Long)
+    m_lAdded = m_lAdded + 1
+    If m_lAdded > UBound(m_aAdded) Then
+        ReDim Preserve m_aAdded(1 To 2 * m_lAdded) As UcsAddedType
+    End If
+    m_aAdded(m_lAdded).Unit = lUnit
+    m_aAdded(m_lAdded).First = lFirst
+    m_aAdded(m_lAdded).Last = lLast
+End Sub
+
+'--- the next tokens of a file after lLast, the first ones for 0. False when there are no more
+Public Function GetUnitTokens(ByVal lUnit As Long, lFirst As Long, lLast As Long) As Boolean
+    Dim lIdx            As Long
+
+    If lLast = 0 Then
+        lFirst = 1
+        If lUnit > 1 Then
+            lFirst = g_aUnits(lUnit - 1).LastToken + 1
+        End If
+        lLast = g_aUnits(lUnit).LastToken
+        If m_lAdded > 0 Then
+            If lLast > m_aAdded(m_lAdded).Last Then
+                '--- a text that is compiled for a moment comes after them
+                lFirst = m_aAdded(m_lAdded).Last + 1
+            End If
+        End If
+        GetUnitTokens = True
+    Else
+        For lIdx = 1 To m_lAdded
+            If m_aAdded(lIdx).Unit = lUnit And m_aAdded(lIdx).First > lFirst And m_aAdded(lIdx).First > lLast Then
+                lFirst = m_aAdded(lIdx).First
+                lLast = m_aAdded(lIdx).Last
+                GetUnitTokens = True
+                Exit For
+            End If
+        Next
+    End If
+End Function
+
 Public Function GetTokenUnit(ByVal lToken As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To m_lAdded
+        If lToken >= m_aAdded(lIdx).First And lToken <= m_aAdded(lIdx).Last Then
+            GetTokenUnit = m_aAdded(lIdx).Unit
+            Exit Function
+        End If
+    Next
     GetTokenUnit = 1
     Do While GetTokenUnit < g_lUnits
         If lToken <= g_aUnits(GetTokenUnit).LastToken Then
@@ -435,6 +496,47 @@ Public Sub LinkSymbol(ByVal lSymbol As Long)
     lPlace = pvGetPlace(lName, g_aSymbols(lSymbol).Unit, g_aSymbols(lSymbol).Owner)
     g_aSymbols(lSymbol).NextHash = m_aHash(lPlace)
     m_aHash(lPlace) = lSymbol
+End Sub
+
+'--- a variable of a module or a class that is not declared any more. Its number stays, without a name and a type
+Public Sub RemoveVariable(ByVal lSymbol As Long)
+    Dim lName           As Long
+    Dim uField          As UcsFieldType
+    Dim lPlace          As Long
+    Dim lOther          As Long
+
+    lName = g_aSymbols(lSymbol).NameId
+    If g_aSymbols(lSymbol).Owner = ucsTypNone Then
+        lOther = m_aModuleNames(lName)
+        If lOther = lSymbol Then
+            m_aModuleNames(lName) = g_aSymbols(lSymbol).NextSame
+        Else
+            Do While g_aSymbols(lOther).NextSame <> lSymbol
+                lOther = g_aSymbols(lOther).NextSame
+            Loop
+            g_aSymbols(lOther).NextSame = g_aSymbols(lSymbol).NextSame
+        End If
+        g_uOutput.Globals(g_aSymbols(lSymbol).Index).Name = vbNullString
+        g_uOutput.Globals(g_aSymbols(lSymbol).Index).DataType = ucsTypNone
+    Else
+        uField.DataType = ucsTypNone
+        g_uOutput.Types(g_aSymbols(lSymbol).Owner).Fields(g_aSymbols(lSymbol).Index) = uField
+    End If
+    lPlace = pvGetPlace(lName, g_aSymbols(lSymbol).Unit, g_aSymbols(lSymbol).Owner)
+    lOther = m_aHash(lPlace)
+    If lOther = lSymbol Then
+        m_aHash(lPlace) = g_aSymbols(lSymbol).NextHash
+    Else
+        Do While g_aSymbols(lOther).NextHash <> lSymbol
+            lOther = g_aSymbols(lOther).NextHash
+        Loop
+        g_aSymbols(lOther).NextHash = g_aSymbols(lSymbol).NextHash
+    End If
+    g_aSymbols(lSymbol).Kind = ucsSymLocal
+    g_aSymbols(lSymbol).NameId = 0
+    g_aSymbols(lSymbol).Unit = 0
+    g_aSymbols(lSymbol).Owner = ucsTypNone
+    g_aSymbols(lSymbol).IsPublic = False
 End Sub
 
 '--- the unit counts only for a name outside classes

@@ -878,6 +878,299 @@ Private Function pvHasSameNames(ByVal lUnit As Long, aLines() As String) As Bool
     pvHasSameNames = True
 End Function
 
+'--- variables that are new, gone or have another type, comments and empty lines outside of the procedures. The kept program gets
+'--- them, and the procedures with these names count as changed. False if there is something else, then it has to be compiled again
+Friend Function frTakeDeclarations(ByVal lUnit As Long, aNew() As String, aAffected() As Boolean, aClasses() As Long, lClasses As Long) As Boolean
+    Dim aOld()          As String
+    Dim aResult()       As String
+    Dim aMap()          As Long
+    Dim aItems()        As UcsDeclarationType
+    Dim lItems          As Long
+    Dim lIdx            As Long
+    Dim lDiags          As Long
+    Dim lTokens         As Long
+    Dim cNames          As Collection
+
+    SplitLines m_aUnitTexts(lUnit), aOld
+    ReDim aAffected(1 To g_lUnits) As Boolean
+    ReDim aClasses(1 To 1) As Long
+    lClasses = 0
+    If Not frHasState Or g_aUnits(lUnit).IsLibrary Or pvIsBroken(m_uDiags, 1, File:=lUnit) Then
+        Exit Function
+    ElseIf Not MapDeclarations(aOld, aNew, aResult, aMap, aItems, lItems) Then
+        Exit Function
+    End If
+    lDiags = g_uDiags.Count
+    lTokens = g_uTree.TokenCount
+    Set cNames = New Collection
+    For lIdx = 1 To lItems
+        g_lUnit = lUnit
+        g_eClass = pvFindClassType(lUnit, aItems(lIdx).ClassName)
+        If g_eClass = ucsTypNone And LenB(aItems(lIdx).ClassName) <> 0 Then
+            Exit For
+        ElseIf Not pvTakeVariables(aItems(lIdx), cNames, pvGetLineStart(aResult, IIf(aItems(lIdx).IsGone, 1, aItems(lIdx).Line))) Then
+            Exit For
+        ElseIf g_eClass <> ucsTypNone Then
+            CalcLayout g_uOutput.Types, g_eClass
+            lClasses = lClasses + 1
+            ReDim Preserve aClasses(1 To lClasses) As Long
+            aClasses(lClasses) = g_eClass
+        End If
+    Next
+    g_lUnit = 1
+    g_eClass = ucsTypNone
+    If lIdx <= lItems Or g_uDiags.Count <> lDiags Then
+        '--- the kept program is not good any more
+        m_lState = 0
+        Exit Function
+    ElseIf Not pvTouchUnits(lUnit, cNames, lTokens, aResult, aMap, aAffected) Then
+        m_lState = 0
+        Exit Function
+    End If
+    pvReplaceUnit lUnit, aOld, aResult, aMap, lTokens
+    aAffected(lUnit) = True
+    frTakeDeclarations = True
+End Function
+
+'--- cNames gets the number of each name that is used somewhere already, if it is public, and its class
+Private Function pvTakeVariables(uItem As UcsDeclarationType, cNames As Collection, ByVal lStart As Long) As Boolean
+    Dim lNames          As Long
+    Dim uTree           As UcsSyntaxTree
+    Dim uDiags          As UcsDiagnostics
+    Dim lIdx            As Long
+    Dim lNode           As Long
+    Dim lSymbol         As Long
+    Dim lUnits          As Long
+    Dim lTokens         As Long
+
+    lNames = GetNameCount()
+    ParseSource uItem.Text, uTree, uDiags
+    '--- after the one for the code of the module
+    lNode = uTree.Nodes(uTree.Nodes(uTree.Root).FirstChild).NextNode
+    If uDiags.Count > 0 Or lNode = 0 Then
+        Exit Function
+    End If
+    Do While lNode <> 0
+        If uTree.Nodes(lNode).Kind <> ucsNodVariable Or uTree.Nodes(lNode).NameId = 0 Then
+            Exit Function
+        ElseIf g_eClass <> ucsTypNone And pvIsPublicFlag(uTree.Nodes(lNode).Flags) Then
+            '--- a member of the class, also for other programs
+            Exit Function
+        End If
+        If uTree.Nodes(lNode).NameId <= lNames Then
+            cNames.Add Array(uTree.Nodes(lNode).NameId, pvIsPublicFlag(uTree.Nodes(lNode).Flags), g_eClass)
+        End If
+        If uItem.IsGone Then
+            lSymbol = FindDeclared(uTree.Nodes(lNode).NameId, g_lUnit, g_eClass)
+            If lSymbol = 0 Then
+                Exit Function
+            ElseIf g_aSymbols(lSymbol).SinkType <> 0 Or (g_aSymbols(lSymbol).Kind <> ucsSymGlobal And g_aSymbols(lSymbol).Kind <> ucsSymField) Then
+                Exit Function
+            End If
+            RemoveVariable lSymbol
+        End If
+        lNode = uTree.Nodes(lNode).NextNode
+    Loop
+    If Not uItem.IsGone Then
+        lUnits = g_lUnits
+        lTokens = g_uTree.TokenCount
+        AddUnit uTree, CStr(g_aUnits(g_lUnit).FileName)
+        lNode = g_aUnits(g_lUnits).Root
+        g_lUnits = lUnits
+        AddTokens g_lUnit, lTokens + 1, g_uTree.TokenCount
+        For lIdx = lTokens + 1 To g_uTree.TokenCount
+            g_uTree.Tokens(lIdx).Line = uItem.Line
+            g_uTree.Tokens(lIdx).Position = g_uTree.Tokens(lIdx).Position + lStart
+        Next
+        g_bFailed = False
+        pvDeclareItems lNode
+        pvResolveItems lNode
+        pvTakeVariables = Not g_bFailed
+        g_bFailed = False
+        lNode = g_uTree.Nodes(g_uTree.Nodes(lNode).FirstChild).NextNode
+        Do While lNode <> 0 And pvTakeVariables
+            KeepVariable lNode
+            lNode = g_uTree.Nodes(lNode).NextNode
+        Loop
+    Else
+        pvTakeVariables = True
+    End If
+End Function
+
+'--- what is compiled again because of these names, in all files that can use them. Other tokens than the first ones are new
+Private Function pvTouchUnits(ByVal lUnit As Long, cNames As Collection, ByVal lTokens As Long, aResult() As String, aMap() As Long, aAffected() As Boolean) As Boolean
+    Dim vElem           As Variant
+    Dim lOther          As Long
+    Dim eClass          As UcsDataTypeEnum
+    Dim sClass          As String
+    Dim aHits()         As Boolean
+    Dim lHits           As Long
+    Dim aOld()          As String
+    Dim aLines()        As String
+    Dim aSame()         As Long
+    Dim lIdx            As Long
+    Dim sText           As String
+
+    For Each vElem In cNames
+        eClass = vElem(2)
+        sClass = vbNullString
+        If eClass <> ucsTypNone Then
+            sClass = g_uOutput.Types(eClass).Name
+        End If
+        For lOther = 1 To g_lUnits
+            lHits = 0
+            If lOther = lUnit Or (Not g_aUnits(lOther).IsLibrary And (vElem(1) Or eClass <> ucsTypNone)) Then
+                lHits = pvFindHits(lOther, CLng(vElem(0)), lTokens, aHits)
+            End If
+            If lOther = lUnit And lHits > 0 Then
+                If Not TouchProcedures(aResult, pvMapHits(aHits, aMap, UBound(aResult)), sClass, IsOther:=False) Then
+                    Exit Function
+                End If
+            ElseIf lHits > 0 And (eClass = ucsTypNone Or InStr(1, m_aUnitTexts(lOther), "class " & sClass, vbTextCompare) > 0) Then
+                SplitLines m_aUnitTexts(lOther), aOld
+                aLines = aOld
+                If Not TouchProcedures(aLines, aHits, sClass, IsOther:=True) Then
+                    Exit Function
+                End If
+                ReDim aSame(0 To UBound(aOld)) As Long
+                For lIdx = 1 To UBound(aOld)
+                    aSame(lIdx) = lIdx
+                Next
+                pvReplaceUnit lOther, aOld, aLines, aSame, lTokens
+                aAffected(lOther) = True
+            End If
+            If vElem(1) And lOther <> lUnit Then
+                If pvGetNewText(lOther, sText) Then
+                    '--- a procedure that was changed earlier can have the name too
+                    aAffected(lOther) = True
+                End If
+            End If
+        Next
+    Next
+    pvTouchUnits = True
+End Function
+
+'--- the lines with the name in the text that was compiled
+Private Function pvFindHits(ByVal lUnit As Long, ByVal lName As Long, ByVal lTokens As Long, aHits() As Boolean) As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+    Dim lIdx            As Long
+
+    Do While GetUnitTokens(lUnit, lFirst, lLast)
+        If lFirst <= lTokens Then
+            For lIdx = lFirst To lLast
+                If g_uTree.Tokens(lIdx).NameId = lName Then
+                    If pvFindHits = 0 Then
+                        ReDim aHits(0 To CountLines(m_aUnitTexts(lUnit)) + 1) As Boolean
+                    End If
+                    aHits(g_uTree.Tokens(lIdx).Line) = True
+                    pvFindHits = pvFindHits + 1
+                End If
+            Next
+        End If
+    Loop
+End Function
+
+Private Function pvMapHits(aHits() As Boolean, aMap() As Long, ByVal lLines As Long) As Boolean()
+    Dim aNew()          As Boolean
+    Dim lIdx            As Long
+
+    ReDim aNew(0 To lLines) As Boolean
+    For lIdx = 1 To UBound(aMap)
+        If aHits(lIdx) Then
+            aNew(aMap(lIdx)) = True
+        End If
+    Next
+    pvMapHits = aNew
+End Function
+
+'--- another text for a compiled file, in which only the lines are at other places. What the compiler has kept about them moves too
+Private Sub pvReplaceUnit(ByVal lUnit As Long, aOld() As String, aNew() As String, aMap() As Long, ByVal lTokens As Long)
+    Dim aStarts()       As Long
+    Dim aMoves()        As Long
+    Dim lPos            As Long
+    Dim lIdx            As Long
+    Dim lLine           As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
+
+    '--- how far each line goes, the old text can have other line breaks
+    ReDim aStarts(0 To UBound(aNew)) As Long
+    For lIdx = 1 To UBound(aNew)
+        aStarts(lIdx) = lPos
+        lPos = lPos + Len(aNew(lIdx)) + 2
+    Next
+    ReDim aMoves(0 To UBound(aOld)) As Long
+    lPos = 0
+    For lIdx = 1 To UBound(aOld)
+        aMoves(lIdx) = aStarts(aMap(lIdx)) - lPos
+        lPos = lPos + Len(aOld(lIdx)) + IIf(Mid$(m_aUnitTexts(lUnit), lPos + Len(aOld(lIdx)) + 1, 2) = vbCrLf, 2, 1)
+    Next
+    Do While GetUnitTokens(lUnit, lFirst, lLast)
+        If lFirst <= lTokens Then
+            For lIdx = lFirst To lLast
+                lLine = g_uTree.Tokens(lIdx).Line
+                If lLine <= UBound(aMap) Then
+                    g_uTree.Tokens(lIdx).Position = g_uTree.Tokens(lIdx).Position + aMoves(lLine)
+                    g_uTree.Tokens(lIdx).Line = aMap(lLine)
+                End If
+            Next
+        End If
+    Loop
+    pvMoveItems m_uDiags, lUnit, aMap
+    pvMoveItems m_uWarnings, lUnit, aMap
+    For lIdx = 1 To g_uOutput.ProcedureCount
+        If g_uOutput.Procedures(lIdx).File = lUnit Then
+            pvMoveProcedureLines g_uOutput.Procedures(lIdx), aMap
+        End If
+    Next
+    m_aUnitTexts(lUnit) = Join(aNew, vbCrLf)
+    '--- it is not the text of the file
+    m_aStamps(lUnit) = vbNullString
+End Sub
+
+Private Sub pvMoveItems(uDiags As UcsDiagnostics, ByVal lUnit As Long, aMap() As Long)
+    Dim lIdx            As Long
+
+    For lIdx = 1 To uDiags.Count
+        If uDiags.Items(lIdx).File = lUnit And uDiags.Items(lIdx).Line <= UBound(aMap) Then
+            uDiags.Items(lIdx).Line = aMap(uDiags.Items(lIdx).Line)
+        End If
+    Next
+End Sub
+
+Private Sub pvMoveProcedureLines(uProcedure As UcsProcedure, aMap() As Long)
+    Dim lIdx            As Long
+
+    With uProcedure
+        If .StartLine > 0 And .EndLine <= UBound(aMap) Then
+            .StartLine = aMap(.StartLine)
+            .EndLine = aMap(.EndLine)
+            For lIdx = 1 To .StatementCount
+                If .Statements(lIdx).Line <= UBound(aMap) Then
+                    .Statements(lIdx).Line = aMap(.Statements(lIdx).Line)
+                End If
+                If .Statements(lIdx).SkipLine > 0 And .Statements(lIdx).SkipLine <= UBound(aMap) Then
+                    .Statements(lIdx).SkipLine = aMap(.Statements(lIdx).SkipLine)
+                End If
+            Next
+        End If
+    End With
+End Sub
+
+Private Function pvIsPublicFlag(ByVal eFlags As UcsNodeFlagEnum) As Boolean
+    pvIsPublicFlag = ((eFlags And ucsFlgPublic) <> 0)
+End Function
+
+'--- where a line starts in the text, as the positions of tokens count
+Private Function pvGetLineStart(aLines() As String, ByVal lLine As Long) As Long
+    Dim lIdx            As Long
+
+    For lIdx = 1 To lLine - 1
+        pvGetLineStart = pvGetLineStart + Len(aLines(lIdx)) + 2
+    Next
+End Function
+
 '--- the errors and warnings with the newer texts of frAddText. Only the procedures that have changed are compiled. False
 '--- if something else has changed too
 Friend Function frCheckChanges(uDiags As UcsDiagnostics, uWarnings As UcsDiagnostics) As Boolean
@@ -1133,12 +1426,21 @@ Private Sub pvMoveDiagnostics(uSource As UcsDiagnostics, aChanges() As UcsEdited
     Next
 End Sub
 
+Friend Sub frGetType(ByVal eType As UcsDataTypeEnum, uType As UcsTypeInfo)
+    uType = g_uOutput.Types(eType)
+End Sub
+
 '--- adds to a program from frGetProgram the types, variables and procedures that expressions have needed since then
 Friend Sub frGetAdded(uProgram As UcsProgram)
     Dim lIdx            As Long
 
     For lIdx = LNG_TYPE_FIRST To LNG_TYPE_FIRST + uProgram.TypeCount - 1
         uProgram.Types(lIdx).IsAddressed = g_uOutput.Types(lIdx).IsAddressed
+    Next
+    For lIdx = 0 To uProgram.GlobalCount - 1
+        If g_uOutput.Globals(lIdx).DataType = ucsTypNone Then
+            uProgram.Globals(lIdx) = g_uOutput.Globals(lIdx)
+        End If
     Next
     If g_uOutput.TypeCount > uProgram.TypeCount Then
         ReDim Preserve uProgram.Types(LNG_TYPE_FIRST To LNG_TYPE_FIRST + g_uOutput.TypeCount) As UcsTypeInfo

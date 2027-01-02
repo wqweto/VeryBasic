@@ -25,11 +25,21 @@ Public Type UcsEditedType
     IsSame              As Boolean
 End Type
 
+'--- a line with variables of a module or a class. The line of one that is gone is in the old text, of a new one in the new text
+Public Type UcsDeclarationType
+    Line                As Long
+    Text                As String
+    ClassName           As String
+    IsGone              As Boolean
+End Type
+
 '=========================================================================
 ' Constants and member variables
 '=========================================================================
 
 Private Const LNG_EQUAL_SCORE           As Long = 1000
+Private Const LNG_MAX_FREE              As Long = 200
+Private Const STR_OTHER_DECLARATIONS    As String = " const class declare enum event friend function partial property static sub type withevents "
 Private Const LNG_BLANK_SCORE           As Long = 100
 Private Const LNG_MAX_CELLS             As Long = 4000000
 
@@ -50,6 +60,13 @@ Public Sub SplitLines(sText As String, aLines() As String)
         ReDim Preserve aLines(1 To UBound(aSplit) + 1) As String
     End If
 End Sub
+
+Public Function CountLines(sText As String) As Long
+    Dim aLines()        As String
+
+    SplitLines sText, aLines
+    CountLines = UBound(aLines)
+End Function
 
 '--- aMap gives the new number of every old line in the range, 0 if it was deleted. When there are several
 '--- equally good answers, the lines with a higher weight are kept
@@ -230,6 +247,235 @@ Public Function AddChanges(ByVal lFile As Long, aOld() As String, aNew() As Stri
     AddChanges = (lOld > UBound(aOld) And lNew > UBound(aNew))
 End Function
 
+'--- the old text with what is different outside of its procedures. False if that is more than variables, comments and empty lines
+Public Function MapDeclarations(aOld() As String, aNew() As String, aResult() As String, aMap() As Long, aItems() As UcsDeclarationType, lCount As Long) As Boolean
+    Dim lOld            As Long
+    Dim lNew            As Long
+    Dim lLine           As Long
+    Dim lDepth          As Long
+    Dim lEnd            As Long
+    Dim lGone           As Long
+    Dim lAdded          As Long
+    Dim lIdx            As Long
+
+    lCount = 0
+    ReDim aItems(1 To 16) As UcsDeclarationType
+    ReDim aResult(1 To UBound(aOld) + UBound(aNew)) As String
+    ReDim aMap(0 To UBound(aOld)) As Long
+    lOld = 1
+    lNew = 1
+    Do While lOld <= UBound(aOld) Or lNew <= UBound(aNew)
+        If pvIsSameAt(aOld, lOld, aNew, lNew) And lOld <= UBound(aOld) Then
+            If LenB(pvGetProcedureWord(aOld(lOld))) <> 0 Then
+                lEnd = pvFindEnd(aOld, lOld)
+                If lEnd = 0 Or pvFindEnd(aNew, lNew) = 0 Then
+                    Exit Function
+                End If
+                lNew = pvFindEnd(aNew, lNew)
+            Else
+                lEnd = lOld
+                If LCase$(LTrim$(aOld(lOld))) Like "[#]if *" Then
+                    lDepth = lDepth + 1
+                ElseIf LCase$(LTrim$(aOld(lOld))) Like "[#]end if*" Then
+                    lDepth = lDepth - 1
+                End If
+            End If
+            For lOld = lOld To lEnd
+                lLine = lLine + 1
+                aResult(lLine) = aOld(lOld)
+                aMap(lOld) = lLine
+            Next
+            lNew = lNew + 1
+        Else
+            If lDepth <> 0 Or pvIsContinued(aOld, lOld - 1) Or pvIsContinued(aNew, lNew - 1) Then
+                Exit Function
+            ElseIf Not pvFindSame(aOld, lOld, aNew, lNew, lGone, lAdded) Then
+                Exit Function
+            End If
+            For lIdx = lOld To lOld + lGone - 1
+                pvAddDeclaration aOld, lIdx, lIdx, True, aItems, lCount
+            Next
+            lOld = lOld + lGone
+            For lIdx = lNew To lNew + lAdded - 1
+                lLine = lLine + 1
+                aResult(lLine) = aNew(lIdx)
+                pvAddDeclaration aNew, lIdx, lLine, False, aItems, lCount
+            Next
+            lNew = lNew + lAdded
+        End If
+    Loop
+    If lLine > 0 Then
+        ReDim Preserve aResult(1 To lLine) As String
+        MapDeclarations = True
+    End If
+End Function
+
+'--- also when both texts end there
+Private Function pvIsSameAt(aOld() As String, ByVal lOld As Long, aNew() As String, ByVal lNew As Long) As Boolean
+    If lOld <= UBound(aOld) And lNew <= UBound(aNew) Then
+        pvIsSameAt = pvIsSameLine(aOld(lOld), aNew(lNew))
+    Else
+        pvIsSameAt = (lOld > UBound(aOld) And lNew > UBound(aNew))
+    End If
+End Function
+
+'--- the fewest lines to leave out in both texts, after which they are the same again
+Private Function pvFindSame(aOld() As String, ByVal lOld As Long, aNew() As String, ByVal lNew As Long, lGone As Long, lAdded As Long) As Boolean
+    Dim lMaxGone        As Long
+    Dim lMaxAdded       As Long
+    Dim lSum            As Long
+
+    lMaxGone = pvCountFree(aOld, lOld)
+    lMaxAdded = pvCountFree(aNew, lNew)
+    For lSum = 1 To lMaxGone + lMaxAdded
+        For lGone = IIf(lSum > lMaxAdded, lSum - lMaxAdded, 0) To IIf(lSum < lMaxGone, lSum, lMaxGone)
+            lAdded = lSum - lGone
+            If pvIsSameAt(aOld, lOld + lGone, aNew, lNew + lAdded) Then
+                pvFindSame = True
+                Exit Function
+            End If
+        Next
+    Next
+End Function
+
+Private Function pvCountFree(aLines() As String, ByVal lFirst As Long) As Long
+    Do While lFirst + pvCountFree <= UBound(aLines) And pvCountFree < LNG_MAX_FREE
+        If Not pvIsFreeLine(aLines(lFirst + pvCountFree)) Then
+            Exit Do
+        End If
+        pvCountFree = pvCountFree + 1
+    Loop
+End Function
+
+Private Function pvIsFreeLine(sLine As String) As Boolean
+    Dim sText           As String
+
+    sText = LTrim$(sLine)
+    If Right$(RTrim$(sText), 2) <> " _" Then
+        pvIsFreeLine = (LenB(sText) = 0 Or Left$(sText, 1) = "'" Or pvIsVariableLine(sLine))
+    End If
+End Function
+
+'--- variables with a type, all in one line and without a value
+Private Function pvIsVariableLine(sLine As String) As Boolean
+    Dim sText           As String
+    Dim sWord           As String
+
+    sText = LCase$(LTrim$(sLine))
+    If InStr(sText, "'") > 0 Then
+        sText = Left$(sText, InStr(sText, "'") - 1)
+    End If
+    If InStr(sText, " as ") > 0 And InStr(sText, "=") = 0 And InStr(sText, ":") = 0 And InStr(sText, """") = 0 Then
+        Select Case pvTakeWord(sText)
+        Case "private", "public", "global", "dim"
+            sWord = pvTakeWord(sText)
+            pvIsVariableLine = (InStr(STR_OTHER_DECLARATIONS, " " & sWord & " ") = 0)
+        End Select
+    End If
+End Function
+
+'--- the names of the variables of the module in their order, without those of classes
+Public Sub ListVariables(aLines() As String, aNames() As String, lCount As Long)
+    Dim lIdx            As Long
+    Dim lEnd            As Long
+    Dim sText           As String
+    Dim vElem           As Variant
+
+    lCount = 0
+    ReDim aNames(1 To 16) As String
+    lIdx = 1
+    Do While lIdx <= UBound(aLines)
+        If LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+            lEnd = pvFindEnd(aLines, lIdx)
+            If lEnd > 0 Then
+                lIdx = lEnd
+            End If
+        ElseIf pvIsVariableLine(aLines(lIdx)) Then
+            If LenB(FindClassName(aLines, lIdx)) = 0 Then
+                sText = LTrim$(aLines(lIdx))
+                pvTakeWord sText
+                For Each vElem In Split(sText, ",")
+                    lCount = lCount + 1
+                    If lCount > UBound(aNames) Then
+                        ReDim Preserve aNames(1 To 2 * lCount) As String
+                    End If
+                    aNames(lCount) = pvGetFirstName(LTrim$(vElem))
+                Next
+            End If
+        End If
+        lIdx = lIdx + 1
+    Loop
+End Sub
+
+Private Function pvGetFirstName(sText As String) As String
+    pvGetFirstName = Split(Replace(sText, "(", " ") & " ", " ")(0)
+End Function
+
+'--- the first word, and leaves the rest
+Private Function pvTakeWord(sText As String) As String
+    Dim lPos            As Long
+
+    lPos = InStr(sText & " ", " ")
+    pvTakeWord = Left$(sText, lPos - 1)
+    sText = LTrim$(Mid$(sText, lPos + 1))
+End Function
+
+Private Function pvIsContinued(aLines() As String, ByVal lLine As Long) As Boolean
+    If lLine >= 1 Then
+        pvIsContinued = (Right$(RTrim$(aLines(lLine)), 2) = " _")
+    End If
+End Function
+
+Private Sub pvAddDeclaration(aLines() As String, ByVal lLine As Long, ByVal lPlace As Long, ByVal bGone As Boolean, aItems() As UcsDeclarationType, lCount As Long)
+    If pvIsVariableLine(aLines(lLine)) Then
+        lCount = lCount + 1
+        If lCount > UBound(aItems) Then
+            ReDim Preserve aItems(1 To 2 * lCount) As UcsDeclarationType
+        End If
+        aItems(lCount).Line = lPlace
+        aItems(lCount).Text = aLines(lLine)
+        aItems(lCount).ClassName = FindClassName(aLines, lLine)
+        aItems(lCount).IsGone = bGone
+    End If
+End Sub
+
+'--- makes the procedures with one of these lines different from those that were compiled, by a space after their last line, so
+'--- that they are compiled again. False if something outside of them in the class has such a line, for other files no matter which
+Public Function TouchProcedures(aLines() As String, aHits() As Boolean, sClass As String, ByVal IsOther As Boolean) As Boolean
+    Dim lIdx            As Long
+    Dim lEnd            As Long
+    Dim lLine           As Long
+    Dim bHit            As Boolean
+
+    lIdx = 1
+    Do While lIdx <= UBound(aLines)
+        If LenB(pvGetProcedureWord(aLines(lIdx))) <> 0 Then
+            lEnd = pvFindEnd(aLines, lIdx)
+            If lEnd = 0 Then
+                Exit Function
+            End If
+            bHit = False
+            For lLine = lIdx To lEnd
+                bHit = bHit Or aHits(lLine)
+            Next
+            If bHit Then
+                aLines(lEnd) = aLines(lEnd) & " "
+            End If
+            lIdx = lEnd
+        ElseIf aHits(lIdx) Then
+            If IsOther Then
+                If Not pvIsVariableLine(aLines(lIdx)) Then
+                    Exit Function
+                End If
+            ElseIf StrComp(FindClassName(aLines, lIdx), sClass, vbTextCompare) = 0 Then
+                Exit Function
+            End If
+        End If
+        lIdx = lIdx + 1
+    Loop
+    TouchProcedures = True
+End Function
+
 '--- as MapLines, but after AddChanges it is known where each procedure is
 Public Sub MapChanges(aOld() As String, aNew() As String, aChanges() As UcsEditedType, ByVal lCount As Long, aWeights() As Long, aMap() As Long)
     Dim lOld            As Long
@@ -358,7 +604,8 @@ End Function
 Private Function pvFindEnd(aLines() As String, ByVal lFirst As Long) As Long
     Dim lIdx            As Long
 
-    If InStr(1, aLines(lFirst), "End " & pvGetProcedureWord(aLines(lFirst)), vbTextCompare) > 0 Then
+    '--- not the one in Friend Sub
+    If InStr(1, Replace(aLines(lFirst), ":", " "), " End " & pvGetProcedureWord(aLines(lFirst)), vbTextCompare) > 0 Then
         pvFindEnd = lFirst
         Exit Function
     End If

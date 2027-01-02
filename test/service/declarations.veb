@@ -1,0 +1,14 @@
+'--- variables of a module and of a class that come, go and get another type while the program is paused
+Option Explicit
+Import "declarations-part.veb"
+
+Sub Main()
+    Dim lIdx As Long
+    Dim oItem As New cItem
+
+    For lIdx = 1 To 40
+        Add
+        oItem.Bump
+        Debug.Print "total " & g_lTotal & " " & TypeName(g_lTotal) & " " & Other
+    Next
+End Sub

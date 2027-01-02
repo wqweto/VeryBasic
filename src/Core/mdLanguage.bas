@@ -624,6 +624,20 @@ Public Sub InitQuery()
     ReDim m_aNotes(1 To 16) As UcsNoteType
 End Sub
 
+'--- the kept program has this variable from now on, after all of its other tokens
+Public Sub KeepVariable(ByVal lNode As Long)
+    Dim lIdx            As Long
+
+    If m_lTokens > 0 Then
+        ReDim Preserve m_aKeys(0 To g_uTree.TokenCount) As Long
+        For lIdx = m_lTokens + 1 To g_uTree.TokenCount
+            m_aKeys(lIdx) = 0
+        Next
+        m_lTokens = g_uTree.TokenCount
+        m_aKeys(g_uTree.Nodes(lNode).Token) = pvGetKey(g_uTree.Nodes(lNode).Symbol)
+    End If
+End Sub
+
 '--- after a procedure was added to a program that is kept, as a file of its own. Skipped is GetProcedureText's
 Public Sub ExtendQuery(ByVal lUnit As Long, ByVal lSkipped As Long)
     Dim lIdx            As Long
@@ -1374,23 +1388,23 @@ End Sub
 
 '--- the name where the cursor is, or right before it
 Private Function pvFindTokenAt(ByVal lUnit As Long) As Long
+    Dim lFirst          As Long
+    Dim lLast           As Long
     Dim lIdx            As Long
 
-    lIdx = 1
-    If lUnit > 1 Then
-        lIdx = g_aUnits(lUnit - 1).LastToken + 1
-    End If
-    For lIdx = lIdx To g_aUnits(lUnit).LastToken
-        With g_uTree.Tokens(lIdx)
-            If .Line > m_lLine Then
-                Exit For
-            ElseIf .Line = m_lLine And (.Kind = ucsTokName Or .Kind = ucsTokKeyword) Then
-                If .Column <= m_lColumn And .Column + .Size >= m_lColumn Then
-                    pvFindTokenAt = lIdx
+    Do While GetUnitTokens(lUnit, lFirst, lLast)
+        For lIdx = lFirst To lLast
+            With g_uTree.Tokens(lIdx)
+                If .Line > m_lLine Then
+                    Exit For
+                ElseIf .Line = m_lLine And (.Kind = ucsTokName Or .Kind = ucsTokKeyword) Then
+                    If .Column <= m_lColumn And .Column + .Size >= m_lColumn Then
+                        pvFindTokenAt = lIdx
+                    End If
                 End If
-            End If
-        End With
-    Next
+            End With
+        Next
+    Loop
 End Function
 
 '--- the declaration with its name in this token

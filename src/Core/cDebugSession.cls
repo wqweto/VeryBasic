@@ -1415,7 +1415,9 @@ Private Sub pvApplyText(ByVal lFile As Long, sText As String)
 
     SplitLines sText, aNew
     If Not pvUpdateProcedures(lFile, aNew) Then
-        pvUpdateText lFile, sText
+        If Not pvUpdateDeclarations(lFile, aNew) Then
+            pvUpdateText lFile, sText
+        End If
     End If
 End Sub
 
@@ -1947,8 +1949,9 @@ End Function
 
 '--- live editing
 
-'--- compiles and replaces only the procedures that have changed. False if there is something else
-Private Function pvUpdateProcedures(ByVal lFile As Long, aNew() As String) As Boolean
+'--- compiles and replaces only the procedures that have changed. False if there is something else. WithOlder also takes those that
+'--- are not as in the kept program since an earlier edit, or because they use a variable that has changed
+Private Function pvUpdateProcedures(ByVal lFile As Long, aNew() As String, Optional ByVal WithOlder As Boolean) As Boolean
     Dim aEdited()       As UcsEditedType
     Dim lEdited         As Long
     Dim lIdx            As Long
@@ -1987,7 +1990,7 @@ Private Function pvUpdateProcedures(ByVal lFile As Long, aNew() As String) As Bo
     End If
     ReDim aRoutines(0 To lChanges) As Long
     For lIdx = 1 To lChanges
-        If pvIsEdited(aEdited, lEdited, aChanges(lIdx).NewFirst) And LenB(aProcedures(lIdx).Name) <> 0 Then
+        If (WithOlder Or pvIsEdited(aEdited, lEdited, aChanges(lIdx).NewFirst)) And LenB(aProcedures(lIdx).Name) <> 0 Then
             aProcedures(lIdx).File = lFile
             pvRenumberLocals aProcedures(lIdx), m_uMaps
             aRoutines(lIdx) = pvFindEditedRoutine(aProcedures(lIdx))
@@ -2024,6 +2027,165 @@ Private Function pvUpdateProcedures(ByVal lFile As Long, aNew() As String) As Bo
     pvSendPatch
     pvUpdateProcedures = True
 End Function
+
+'--- variables of a module or private ones of a class that are new, gone or have another type, with the procedures that use them
+Private Function pvUpdateDeclarations(ByVal lFile As Long, aNew() As String) As Boolean
+    Dim aResult()       As String
+    Dim aMap()          As Long
+    Dim aItems()        As UcsDeclarationType
+    Dim lItems          As Long
+    Dim lIdx            As Long
+    Dim lUnit           As Long
+    Dim aAffected()     As Boolean
+    Dim aClasses()      As Long
+    Dim lClasses        As Long
+    Dim lGlobals        As Long
+    Dim lOld            As Long
+    Dim lOrder          As Long
+
+    If m_oCompiler Is Nothing Then
+        Exit Function
+    ElseIf Not m_oCompiler.frHasState Then
+        Exit Function
+    ElseIf Not MapDeclarations(m_aFiles(lFile).Lines, aNew, aResult, aMap, aItems, lItems) Then
+        Exit Function
+    End If
+    pvKeepProgram
+    For lIdx = 1 To UBound(m_uKept.Files)
+        If m_uMaps.Files(lIdx) = lFile Then
+            lUnit = lIdx
+        End If
+    Next
+    If lUnit = 0 Then
+        Exit Function
+    End If
+    lGlobals = m_uKept.GlobalCount
+    If Not m_oCompiler.frTakeDeclarations(lUnit, aNew, aAffected, aClasses, lClasses) Then
+        Exit Function
+    End If
+    '--- the same file with other lines between its procedures
+    m_lEdited = lFile
+    pvClearPatch
+    For lIdx = 1 To m_lRoutines
+        If m_aRoutines(lIdx).File = lFile And Not m_aRoutines(lIdx).IsDeleted Then
+            m_aRoutines(lIdx).StartLine = aMap(m_aRoutines(lIdx).StartLine)
+            m_aRoutines(lIdx).EndLine = aMap(m_aRoutines(lIdx).EndLine)
+        End If
+    Next
+    m_aFiles(lFile).Lines = aResult
+    pvMoveLines aMap
+    pvMapAdded
+    For lIdx = lGlobals To m_uKept.GlobalCount - 1
+        '--- with another type it gets the value of the old one
+        lOld = pvFindGlobal(m_uKept.Globals(lIdx).Name, m_uMaps.Files(m_uKept.Globals(lIdx).File))
+        m_uKept.Globals(lIdx).DataType = pvMapType(m_uKept, m_uMaps, m_uKept.Globals(lIdx).DataType)
+        If pvHasGlobalType(lOld, m_uKept.Globals(lIdx).DataType) Then
+            '--- it was missing while the text had an error
+            m_uMaps.Globals(lIdx) = lOld
+        Else
+            lOrder = pvFindOrder(lFile, aResult, m_uKept.Globals(lIdx).Name, lOld)
+            If lOld >= 0 Then
+                pvDeleteGlobal lOld
+            End If
+            m_uMaps.Globals(lIdx) = m_lGlobals
+            pvAddGlobal m_uKept.Globals(lIdx).Name, m_uMaps.Files(m_uKept.Globals(lIdx).File), m_uKept.Globals(lIdx).DataType, lOld
+            m_aGlobals(m_lGlobals - 1).Order = lOrder
+        End If
+    Next
+    For lIdx = 0 To lGlobals - 1
+        If m_uKept.Globals(lIdx).DataType = ucsTypNone Then
+            m_uMaps.Globals(lIdx) = -1
+        End If
+    Next
+    For lIdx = 1 To lClasses
+        m_oCompiler.frGetType aClasses(lIdx), m_uKept.Types(aClasses(lIdx))
+        m_uMaps.Fields(aClasses(lIdx)).Count = 0
+        pvUpdateClass m_uKept, m_uMaps, aClasses(lIdx)
+        m_aTypeStates(m_uMaps.Types(aClasses(lIdx))).IsDirty = True
+    Next
+    m_bHasOldCode = True
+    m_bEdited = True
+    pvSendPatch
+    For lIdx = 1 To UBound(aAffected)
+        If aAffected(lIdx) And lIdx <> lUnit Then
+            If Not pvUpdateProcedures(m_uMaps.Files(lIdx), m_aFiles(m_uMaps.Files(lIdx)).Lines, WithOlder:=True) Then
+                Exit Function
+            End If
+        End If
+    Next
+    If pvUpdateProcedures(lFile, aNew, WithOlder:=True) Then
+        pvDropGlobals
+        pvUpdateDeclarations = True
+    End If
+End Function
+
+Private Function pvHasGlobalType(ByVal lGlobal As Long, ByVal eType As UcsDataTypeEnum) As Boolean
+    If lGlobal >= 0 Then
+        pvHasGlobalType = (m_aGlobals(lGlobal).DataType = eType)
+    End If
+End Function
+
+'--- a new variable is listed after the one before it in the file, and those that come after it move
+Private Function pvFindOrder(ByVal lFile As Long, aLines() As String, sName As String, ByVal lOld As Long) As Long
+    Dim aNames()        As String
+    Dim lNames          As Long
+    Dim lName           As Long
+    Dim lIdx            As Long
+    Dim lOther          As Long
+
+    If lOld >= 0 Then
+        pvFindOrder = m_aGlobals(lOld).Order
+        Exit Function
+    End If
+    ListVariables aLines, aNames, lNames
+    For lName = 1 To lNames
+        If StrComp(aNames(lName), sName, vbTextCompare) = 0 Then
+            Exit For
+        End If
+    Next
+    pvFindOrder = -1
+    For lIdx = lName - 1 To 1 Step -1
+        lOther = pvFindGlobal(aNames(lIdx), lFile)
+        If lOther >= 0 Then
+            pvFindOrder = m_aGlobals(lOther).Order + 1
+            Exit For
+        End If
+    Next
+    If pvFindOrder < 0 Then
+        '--- the first one, before the others of this file and of the next ones
+        pvFindOrder = m_lGlobals
+        For lOther = 0 To m_lGlobals - 1
+            If m_aGlobals(lOther).File >= lFile And m_aGlobals(lOther).Order < pvFindOrder Then
+                pvFindOrder = m_aGlobals(lOther).Order
+            End If
+        Next
+    End If
+    For lOther = 0 To m_lGlobals - 1
+        If m_aGlobals(lOther).Order >= pvFindOrder Then
+            m_aGlobals(lOther).Order = m_aGlobals(lOther).Order + 1
+        End If
+    Next
+End Function
+
+'--- variables that are not in the kept program any more. With an error in the text a declaration may only seem to be missing
+Private Sub pvDropGlobals()
+    Dim aKeep()         As Boolean
+    Dim lIdx            As Long
+
+    If m_uDiags.Count = 0 Then
+        ReDim aKeep(0 To m_lGlobals) As Boolean
+        For lIdx = 0 To m_uKept.GlobalCount - 1
+            If m_uMaps.Globals(lIdx) >= 0 Then
+                aKeep(m_uMaps.Globals(lIdx)) = True
+            End If
+        Next
+        For lIdx = 0 To m_lGlobals - 1
+            If Not aKeep(lIdx) And Not m_aGlobals(lIdx).IsDeleted Then
+                pvDeleteGlobal lIdx
+            End If
+        Next
+    End If
+End Sub
 
 Private Function pvIsEdited(aEdited() As UcsEditedType, ByVal lEdited As Long, ByVal lLine As Long) As Boolean
     Dim lIdx            As Long
@@ -3306,18 +3468,8 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
             End If
         End If
         If uProgram.Globals(lFresh).DataType <> ucsTypNone And Not aKeep(IIf(lOld < 0, m_lGlobals, lOld)) Then
-            If m_lGlobals > UBound(m_aGlobals) Then
-                ReDim Preserve m_aGlobals(0 To 2 * m_lGlobals - 1) As UcsGlobalType
-            End If
-            m_aGlobals(m_lGlobals).Name = uProgram.Globals(lFresh).Name
-            m_aGlobals(m_lGlobals).File = uProgram.Globals(lFresh).File
-            m_aGlobals(m_lGlobals).DataType = uProgram.Globals(lFresh).DataType
-            m_cGlobals.Add m_lGlobals, pvGetGlobalKey(m_lGlobals)
             aKeep(m_lGlobals) = True
-            m_lGlobals = m_lGlobals + 1
-            AddLong m_uPatch.Globals, uProgram.Globals(lFresh).DataType
-            AddLong m_uPatch.Globals, lOld
-            m_uPatch.GlobalCount = m_uPatch.GlobalCount + 1
+            pvAddGlobal uProgram.Globals(lFresh).Name, uProgram.Globals(lFresh).File, uProgram.Globals(lFresh).DataType, lOld
         End If
         lOld = pvFindGlobal(uProgram.Globals(lFresh).Name, uProgram.Globals(lFresh).File)
         If lOld >= 0 Then
@@ -3332,6 +3484,20 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
             End If
         Next
     End If
+End Sub
+
+Private Sub pvAddGlobal(sName As String, ByVal lFile As Long, ByVal eType As UcsDataTypeEnum, ByVal lOld As Long)
+    If m_lGlobals > UBound(m_aGlobals) Then
+        ReDim Preserve m_aGlobals(0 To 2 * m_lGlobals - 1) As UcsGlobalType
+    End If
+    m_aGlobals(m_lGlobals).Name = sName
+    m_aGlobals(m_lGlobals).File = lFile
+    m_aGlobals(m_lGlobals).DataType = eType
+    m_cGlobals.Add m_lGlobals, pvGetGlobalKey(m_lGlobals)
+    m_lGlobals = m_lGlobals + 1
+    AddLong m_uPatch.Globals, eType
+    AddLong m_uPatch.Globals, lOld
+    m_uPatch.GlobalCount = m_uPatch.GlobalCount + 1
 End Sub
 
 '--- m_cGlobals has only those that are still there, so each of its keys is a name that a file has once

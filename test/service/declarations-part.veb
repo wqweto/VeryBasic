@@ -1,0 +1,24 @@
+'--- imported by declarations.veb, whose test changes the variables
+Option Explicit
+Private m_lCount As Long
+Public g_lTotal As Long
+Private Const LNG_STEP As Long = 2
+
+Public Sub Add()
+    m_lCount = m_lCount + LNG_STEP
+    g_lTotal = g_lTotal + m_lCount
+    Debug.Print "count " & m_lCount & " " & TypeName(m_lCount)
+End Sub
+
+Public Function Other() As String
+    Other = "other"
+End Function
+
+Public Class cItem
+    Private m_lValue As Long
+
+    Friend Sub Bump()
+        m_lValue = m_lValue + 1
+        Debug.Print "value " & m_lValue & " " & TypeName(m_lValue)
+    End Sub
+End Class
