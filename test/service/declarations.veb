@@ -2,6 +2,17 @@
 Option Explicit
 Import "declarations-part.veb"
 
+Private m_sNotes As String
+
+Public Sub Note(ByVal sText As String)
+    m_sNotes = m_sNotes & sText & ", "
+End Sub
+
+Private Function TakeNotes() As String
+    TakeNotes = m_sNotes
+    m_sNotes = vbNullString
+End Function
+
 Sub Main()
     Dim lIdx As Long
     Dim oItem As New cItem
@@ -9,6 +20,6 @@ Sub Main()
     For lIdx = 1 To 40
         Add
         oItem.Bump
-        Debug.Print "total " & g_lTotal & " " & TypeName(g_lTotal) & " " & Other
+        Debug.Print TakeNotes() & "total " & g_lTotal & " " & TypeName(g_lTotal) & " " & Other
     Next
 End Sub

@@ -1130,11 +1130,19 @@ Private Sub pvReplaceUnit(ByVal lUnit As Long, aOld() As String, aNew() As Strin
 End Sub
 
 Private Sub pvMoveItems(uDiags As UcsDiagnostics, ByVal lUnit As Long, aMap() As Long)
+    Dim uOld            As UcsDiagnostics
+    Dim uEmpty          As UcsDiagnostics
     Dim lIdx            As Long
 
-    For lIdx = 1 To uDiags.Count
-        If uDiags.Items(lIdx).File = lUnit And uDiags.Items(lIdx).Line <= UBound(aMap) Then
-            uDiags.Items(lIdx).Line = aMap(uDiags.Items(lIdx).Line)
+    uOld = uDiags
+    uDiags = uEmpty
+    For lIdx = 1 To uOld.Count
+        If uOld.Items(lIdx).File = lUnit And uOld.Items(lIdx).Line <= UBound(aMap) Then
+            uOld.Items(lIdx).Line = aMap(uOld.Items(lIdx).Line)
+        End If
+        '--- what was wrong with a line that is gone is gone too
+        If uOld.Items(lIdx).Line <> 0 Then
+            pvAddDiagnostic uDiags, uOld.Items(lIdx)
         End If
     Next
 End Sub

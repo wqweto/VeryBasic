@@ -530,9 +530,10 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
         Exit Function
     End If
     If m_oStart Is Nothing Then
-        lStart = pvUpdateText(1, sText)
+        lStart = pvFindStart(pvUpdateText(1, sText))
     Else
-        lStart = pvUpdateText(1, m_oStart.frGetText(1))
+        '--- its number in the program can be another one after the newer texts
+        lStart = pvFindStart(pvUpdateText(1, m_oStart.frGetText(1)))
         Set oStart = m_oStart
         Set m_oStart = Nothing
         For lIdx = 1 To m_lFiles
@@ -545,19 +546,29 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
         Set m_cNotes = New Collection
     End If
     If lStart <> 0 And m_eState = ucsSesStopped Then
-        For lIdx = 1 To m_lRoutines
-            If m_aRoutines(lIdx).Fresh = lStart Then
-                StartMessage uMessage, ucsMsgStart
-                AddLong uMessage, m_aRoutines(lIdx).Index
-                AddText uMessage, m_sTitle
-                pvSendCommand uMessage
-                StartSession = True
-                Exit Function
-            End If
-        Next
+        StartMessage uMessage, ucsMsgStart
+        AddLong uMessage, m_aRoutines(lStart).Index
+        AddText uMessage, m_sTitle
+        pvSendCommand uMessage
+        StartSession = True
+        Exit Function
     End If
     If m_eState = ucsSesStopped Then
         EndSession
+    End If
+End Function
+
+'--- the routine with this number in the program that was just compiled, 0 if there is none
+Private Function pvFindStart(ByVal lProcedure As Long) As Long
+    Dim lIdx            As Long
+
+    If lProcedure <> 0 Then
+        For lIdx = 1 To m_lRoutines
+            If m_aRoutines(lIdx).Fresh = lProcedure Then
+                pvFindStart = lIdx
+                Exit For
+            End If
+        Next
     End If
 End Function
 
