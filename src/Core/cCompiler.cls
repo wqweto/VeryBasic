@@ -1257,10 +1257,12 @@ End Function
 '--- files
 
 Private Function pvReadText(sFile As String, sText As String) As Boolean
+    Dim sPath           As String
     Dim lIdx            As Long
 
+    sPath = GetFullPath(sFile)
     For lIdx = 1 To m_lTexts
-        If StrComp(m_aTexts(lIdx).File, GetFullPath(sFile), vbTextCompare) = 0 Then
+        If StrComp(m_aTexts(lIdx).File, sPath, vbTextCompare) = 0 Then
             sText = m_aTexts(lIdx).Text
             pvReadText = True
             Exit Function
@@ -1275,10 +1277,12 @@ Private Function pvReadText(sFile As String, sText As String) As Boolean
 End Function
 
 Private Function pvGetStamp(sFile As String) As String
+    Dim sPath           As String
     Dim lIdx            As Long
 
+    sPath = GetFullPath(sFile)
     For lIdx = 1 To m_lTexts
-        If StrComp(m_aTexts(lIdx).File, GetFullPath(sFile), vbTextCompare) = 0 Then
+        If StrComp(m_aTexts(lIdx).File, sPath, vbTextCompare) = 0 Then
             Exit Function
         End If
     Next

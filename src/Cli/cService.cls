@@ -446,10 +446,12 @@ Private Sub pvApplyText(sFile As String, sText As String)
 End Sub
 
 Private Function pvFindSessionFile(sFile As String) As Long
+    Dim sPath           As String
     Dim lIdx            As Long
 
+    sPath = GetFullPath(sFile)
     For lIdx = 1 To m_oSession.FileCount
-        If StrComp(GetFullPath(m_oSession.FileName(lIdx)), GetFullPath(sFile), vbTextCompare) = 0 Then
+        If StrComp(GetFullPath(m_oSession.FileName(lIdx)), sPath, vbTextCompare) = 0 Then
             pvFindSessionFile = lIdx
             Exit Function
         End If
@@ -843,6 +845,7 @@ End Sub
 Private Function pvAskChanged(ByVal eQuery As UcsQueryEnum, sText As String, ByVal lColumn As Long, ByVal bStatement As Boolean) As Boolean
     Dim oCompiler       As cCompiler
     Dim aFiles()        As String
+    Dim sPath           As String
     Dim sFile           As String
     Dim lIdx            As Long
 
@@ -864,8 +867,9 @@ Private Function pvAskChanged(ByVal eQuery As UcsQueryEnum, sText As String, ByV
         Else
             aFiles = m_aDiagFiles
         End If
+        sPath = GetFullPath(sFile)
         For lIdx = 1 To UBound(aFiles)
-            If StrComp(GetFullPath(aFiles(lIdx)), GetFullPath(sFile), vbTextCompare) = 0 Then
+            If StrComp(GetFullPath(aFiles(lIdx)), sPath, vbTextCompare) = 0 Then
                 sFile = m_sFile
                 Exit For
             End If

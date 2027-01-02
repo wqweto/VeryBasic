@@ -1105,6 +1105,7 @@ End Function
 Public Function GetTypedDeclare(ByVal lDeclare As Long, aTypes() As UcsDataTypeEnum) As Long
     Dim sName           As String
     Dim lIdx            As Long
+    Dim lName           As Long
     Dim aParts()        As String
     Dim lFrom           As Long
     Dim lParam          As Long
@@ -1114,15 +1115,16 @@ Public Function GetTypedDeclare(ByVal lDeclare As Long, aTypes() As UcsDataTypeE
     For lIdx = 0 To UBound(aTypes)
         sName = sName & "," & aTypes(lIdx)
     Next
+    lName = InternName(sName)
     For lIdx = 1 To m_lLibraryMethods
-        If g_uTree.Nodes(m_aLibraryMethods(lIdx)).NameId = InternName(sName) Then
+        If g_uTree.Nodes(m_aLibraryMethods(lIdx)).NameId = lName Then
             GetTypedDeclare = m_aLibraryMethods(lIdx)
             Exit Function
         End If
     Next
     aParts = Split(g_uTree.Nodes(lDeclare).Value, "|")
     GetTypedDeclare = AddNode(ucsNodDeclare, 0)
-    g_uTree.Nodes(GetTypedDeclare).NameId = InternName(sName)
+    g_uTree.Nodes(GetTypedDeclare).NameId = lName
     g_uTree.Nodes(GetTypedDeclare).DataType = g_uTree.Nodes(lDeclare).DataType
     g_uTree.Nodes(GetTypedDeclare).Flags = g_uTree.Nodes(lDeclare).Flags
     If UBound(aParts) = 1 Then
