@@ -1,0 +1,162 @@
+'--- the control that gets the focus first: in the order of Tab, without TabStop only when there is no other, and inside of a user
+'--- control directly the one in it
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class ucPart
+    Public Property Get ActiveName() As String
+        ActiveName = UserControl.ActiveControl.Name
+    End Property
+
+    Public Sub Choose()
+        txtSecond.SetFocus
+    End Sub
+
+    Private Sub UserControl_EnterFocus()
+        Console.WriteLine "  enter"
+    End Sub
+
+    Private Sub UserControl_GotFocus()
+        Console.WriteLine "  own focus"
+    End Sub
+End Class
+
+Partial Class ucPart
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+    Private WithEvents txtFirst         As TextBox
+    Private WithEvents txtSecond        As TextBox
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        Set txtFirst = UserControl.AddControl(New TextBox, "txtFirst")
+        txtFirst.Move 0, 0, 500, 300
+        Set txtSecond = UserControl.AddControl(New TextBox, "txtSecond")
+        txtSecond.Move 600, 0, 500, 300
+    End Sub
+End Class
+
+Public Class fStop
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fStop
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents txtOne           As TextBox
+    Private WithEvents txtTwo           As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set txtOne = AddControl(New TextBox, "txtOne")
+        txtOne.Move 300, 100, 1500, 345
+        txtOne.TabIndex = 0
+        txtOne.TabStop = False
+        Set txtTwo = AddControl(New TextBox, "txtTwo")
+        txtTwo.Move 300, 500, 1500, 345
+        txtTwo.TabIndex = 1
+    End Sub
+End Class
+
+Public Class fNoStop
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fNoStop
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents txtOne           As TextBox
+    Private WithEvents picTwo           As PictureBox
+    Private WithEvents txtHidden        As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set txtOne = AddControl(New TextBox, "txtOne")
+        txtOne.Move 300, 900, 1500, 345
+        txtOne.TabIndex = 2
+        txtOne.TabStop = False
+        Set picTwo = AddControl(New PictureBox, "picTwo")
+        picTwo.Move 300, 500, 1500, 345
+        picTwo.TabIndex = 1
+        picTwo.TabStop = False
+        Set txtHidden = AddControl(New TextBox, "txtHidden")
+        txtHidden.Move 300, 100, 1500, 345
+        txtHidden.TabIndex = 0
+        txtHidden.Visible = False
+    End Sub
+End Class
+
+Public Class fPart
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fPart
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents ctlPart           As ucPart
+    Private WithEvents txtTwo           As TextBox
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set ctlPart = AddControl(New ucPart, "ctlPart")
+        ctlPart.Move 300, 100, 1500, 345
+        ctlPart.TabIndex = 0
+        Set txtTwo = AddControl(New TextBox, "txtTwo")
+        txtTwo.Move 300, 500, 1500, 345
+        txtTwo.TabIndex = 1
+    End Sub
+End Class
+
+Private Sub Main()
+    fStop.Show
+    Console.WriteLine "stop " & fStop.ActiveControl.Name
+    fNoStop.Show
+    Console.WriteLine "no stop " & fNoStop.ActiveControl.Name
+    fPart.Show
+    Console.WriteLine "part " & fPart.ActiveControl.Name & " " & fPart.ctlPart.ActiveName
+    fPart.ctlPart.Choose
+    fStop.Show
+    fPart.Show
+    Console.WriteLine "again " & fPart.ActiveControl.Name & " " & fPart.ctlPart.ActiveName
+    Unload fPart
+    Unload fNoStop
+    Unload fStop
+End Sub

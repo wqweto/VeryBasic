@@ -1,0 +1,90 @@
+'--- errors of another object: an HRESULT, an exception without a text, with an empty one, and with one that it makes when it is
+'--- asked for it
+Option Explicit
+Private Declare PtrSafe Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As LongPtr)
+Private Declare PtrSafe Function SysAllocString Lib "oleaut32" (ByVal lpText As LongPtr) As LongPtr
+Private Const E_FAIL                    As Long = &H80004005
+Private Const DISP_E_EXCEPTION          As Long = &H80020009
+#If Win64 Then
+Private Const LNG_TEXT_PLACE            As Long = 16
+Private Const LNG_CODE_PLACE            As Long = 56
+#Else
+Private Const LNG_TEXT_PLACE            As Long = 8
+Private Const LNG_CODE_PLACE            As Long = 28
+#End If
+
+Private Type ObjectType
+    Table               As LongPtr
+    Methods(0 To 6)     As LongPtr
+End Type
+
+Private m_uObject                       As ObjectType
+Private m_lMode                         As Long
+
+Private Function pvGetAddress(ByVal lpAddress As LongPtr) As LongPtr
+    pvGetAddress = lpAddress
+End Function
+
+Private Function pvQuery(ByVal lpThis As LongPtr, ByVal lpId As LongPtr, lpResult As LongPtr) As Long
+    lpResult = lpThis
+End Function
+
+Private Function pvCount(ByVal lpThis As LongPtr) As Long
+    pvCount = 1
+End Function
+
+Private Function pvNotThere(ByVal lpThis As LongPtr, ByVal lFirst As Long, ByVal lSecond As Long, ByVal lpResult As LongPtr) As Long
+    pvNotThere = E_FAIL
+End Function
+
+Private Function pvGetIds(ByVal lpThis As LongPtr, ByVal lpId As LongPtr, ByVal lpNames As LongPtr, ByVal lCount As Long, ByVal lLocale As Long, lId As Long) As Long
+    lId = 1
+End Function
+
+Private Function pvInvoke(ByVal lpThis As LongPtr, ByVal lMember As Long, ByVal lpId As LongPtr, ByVal lLocale As Long, ByVal nFlags As Integer, ByVal lpParams As LongPtr, ByVal lpResult As LongPtr, ByVal lpInfo As LongPtr, ByVal lpArgument As LongPtr) As Long
+    Dim lpText          As LongPtr
+
+    If m_lMode > 0 Then
+        '--- EXCEPINFO.scode is the last member
+        Call CopyMemory(ByVal lpInfo + LNG_CODE_PLACE, E_FAIL, 4)
+        If m_lMode = 2 Then
+            lpText = SysAllocString(StrPtr(""))
+            Call CopyMemory(ByVal lpInfo + LNG_TEXT_PLACE, lpText, LenB(lpText))
+        ElseIf m_lMode = 3 Then
+            lpText = pvGetAddress(AddressOf pvFill)
+            Call CopyMemory(ByVal lpInfo + LNG_CODE_PLACE - LenB(lpText), lpText, LenB(lpText))
+        End If
+        pvInvoke = DISP_E_EXCEPTION
+    Else
+        pvInvoke = E_FAIL
+    End If
+End Function
+
+Private Function pvFill(ByVal lpInfo As LongPtr) As Long
+    Dim lpText          As LongPtr
+
+    lpText = SysAllocString(StrPtr("made later"))
+    Call CopyMemory(ByVal lpInfo + LNG_TEXT_PLACE, lpText, LenB(lpText))
+End Function
+
+Private Sub Main()
+    Dim oObject         As Object
+    Dim lpObject        As LongPtr
+
+    m_uObject.Table = VarPtr(m_uObject.Methods(0))
+    m_uObject.Methods(0) = pvGetAddress(AddressOf pvQuery)
+    m_uObject.Methods(1) = pvGetAddress(AddressOf pvCount)
+    m_uObject.Methods(2) = pvGetAddress(AddressOf pvCount)
+    m_uObject.Methods(4) = pvGetAddress(AddressOf pvNotThere)
+    m_uObject.Methods(5) = pvGetAddress(AddressOf pvGetIds)
+    m_uObject.Methods(6) = pvGetAddress(AddressOf pvInvoke)
+    lpObject = VarPtr(m_uObject)
+    Call CopyMemory(oObject, lpObject, LenB(lpObject))
+    On Error Resume Next
+    For m_lMode = 0 To 3
+        oObject.Something = 5
+        Console.WriteLine m_lMode & " " & Hex$(Err.Number) & " [" & Err.Description & "]"
+        Err.Clear
+    Next
+    Set oObject = Nothing
+End Sub

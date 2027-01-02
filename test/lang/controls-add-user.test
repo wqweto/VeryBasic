@@ -1,0 +1,16 @@
+args: run controls-add-user.veb
+--- output
+load
+  resize 900 450
+  read none
+add
+  init
+  resize 1500 600
+  resize 6000 600
+0 0 6000 600 2
+  resize 6000 900
+0 195 6000 900 2
+0 2100 6000 900 2
+0 0 1200 3000 3
+0 0 1200 2100 3
+387 'Height' property can't be set on this control

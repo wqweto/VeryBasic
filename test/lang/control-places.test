@@ -18,7 +18,7 @@ combo ComboBox 100 200 1200 315
 height 383 315
 move 383 100
 font 480
-left 387 Set not permitted
+left 387 'Left' property can't be set on this control
 height 0 15
 last True False
 start 13 0 1

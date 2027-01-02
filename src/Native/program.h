@@ -689,7 +689,7 @@ static vb_i4 own_is_hidden_member(const vb_class *base, vb_ptr name, vb_i4 lengt
    those of the object itself and of its base. What VB6 does not show outside of a form or a control is not found */
 static vb_ptr own_find_owner(vb_ptr o, vb_ptr name, vb_i4 length, vb_i4 kinds)
 {
-    vb_ptr other = own_library_object(o), found = own_is_own(o) ? o : 0;
+    vb_ptr other = own_library_object(o), found = own_is_own(o) ? o : 0, base;
     vb_i4 level = 0;
     while (found != 0) {
         const vb_class *c;
@@ -697,8 +697,14 @@ static vb_ptr own_find_owner(vb_ptr o, vb_ptr name, vb_i4 length, vb_i4 kinds)
         if (!own_is_own(found)) break;
         c = CLASS(O_TYPE(found));
         if (level > 1 && own_is_hidden_member(c, name, length)) break;
-        if (own_find_field(c, name, length) != 0 || own_find_method(c, name, length, kinds) != 0) return found;
-        found = own_base(found);
+        base = own_base(found);
+        if (own_find_field(c, name, length) != 0 || own_find_method(c, name, length, kinds) != 0) {
+            /* what the extender has is not asked from the control, except for those that only some controls have */
+            if (level > 1 || base == 0 || !own_is_own(base) || !own_same_name(CLASS(O_TYPE(base))->name, "UserControl")
+                || own_same_name(name, "align") || own_same_name(name, "cancel") || own_same_name(name, "default")
+                || own_is_hidden_member(CLASS(O_TYPE(base)), name, length)) return found;
+        }
+        found = base;
     }
     return level < 3 && other != 0 && own_has_member(other, name, length) ? other : o;
 }
@@ -1266,6 +1272,11 @@ static vb_i4 own_take_exception(vb_exception *info)
     vb_i4 e = info->code;
     /* as in VB6 only the numbers of Visual Basic become short */
     if (e == 0) e = ((vb_u4)info->result >> 16) == 0x800A ? info->result & 0xFFFF : info->result;
+    if (info->fill != 0) {
+        /* the object makes its texts only when somebody needs them */
+        ((vb_i4 (VB_CALL *)(vb_exception *))info->fill)(info);
+        if (info->description == 0) info->description = f_SysAllocStringByteLen(0, 0);
+    }
     own_clear_error();
     vb_err.number = e;
     vb_err.description = info->description;

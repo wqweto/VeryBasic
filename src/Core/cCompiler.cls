@@ -4954,6 +4954,7 @@ Private Sub pvCompileWith(ByVal lNode As Long)
         Else
             g_aSymbols(lSymbol).DataType = eType
             g_aSymbols(lSymbol).IsByRef = bRecord
+            g_aSymbols(lSymbol).IsControl = IsFormControl(lExpr)
             g_aSymbols(lSymbol).Index = AddLocal(vbNullString, eType, IsByRef:=bRecord, Role:=LNG_ROLE_WITH)
             EmitWithTarget lExpr, g_aSymbols(lSymbol).Index, cLocks
             ClearTemps

@@ -415,6 +415,19 @@ Public Function CallInterface(ByVal lpObject As LongPtr, ByVal lIndex As Long, P
     End If
 End Function
 
+'--- a function with one argument
+Private Function pvCallAddress(ByVal lpFunction As LongPtr, ByVal lpArgument As LongPtr) As Long
+    Dim vArgument       As Variant
+    Dim nType           As Integer
+    Dim lpValue         As LongPtr
+    Dim vResult         As Variant
+
+    vArgument = lpArgument
+    nType = VT_ARGUMENT
+    lpValue = VarPtr(vArgument)
+    pvCallAddress = DispCallFunc(0, lpFunction, CC_STDCALL, VT_I4, 1, VarPtr(nType), VarPtr(lpValue), vResult)
+End Function
+
 '--- an object from outside knows the name, or it has a default member
 Public Function HasExternalMember(ByVal lpObject As LongPtr, sName As String) As Boolean
     Dim lpDispatch      As LongPtr
@@ -481,9 +494,14 @@ Private Function pvInvoke(oObject As Object, ByVal eKind As UcsMemberEnum, aArgs
     End If
     hResult = InvokeOutside(ObjPtr(oObject), aIds(0), eKind, VarPtr(uParams), VarPtr(vResult), VarPtr(uInfo))
     If hResult = DISP_E_EXCEPTION Then
+        If uInfo.pfnDeferredFillIn <> 0 Then
+            '--- the object makes its texts only when somebody needs them
+            pvCallAddress uInfo.pfnDeferredFillIn, VarPtr(uInfo)
+        End If
         g_uErr.IsRaised = False
         SetError pvGetExceptionNumber(uInfo), g_uErr.Line
-        If LenB(uInfo.bstrDescription) <> 0 Then
+        If StrPtr(uInfo.bstrDescription) <> 0 Or uInfo.pfnDeferredFillIn <> 0 Then
+            '--- also an empty one
             g_uErr.Description = uInfo.bstrDescription
         End If
         g_uErr.Source = uInfo.bstrSource

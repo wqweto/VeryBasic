@@ -7,4 +7,5 @@ outer init 840 1200
 lines True 8
 inside box True
 order True True
+tab 3 0 1
 aligned True

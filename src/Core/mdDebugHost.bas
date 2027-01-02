@@ -417,6 +417,8 @@ Private Sub pvApplyPatch(uMessage As UcsMessage)
         ReadProcedure uMessage, uProcedure
         LoadProcedure lTo, uProcedure
     Next
+    '--- the changed procedures are new ones
+    LinkForeign
     For lIdx = ReadLong(uMessage) To 1 Step -1
         lFrom = ReadLong(uMessage)
         lTo = ReadLong(uMessage)

@@ -81,6 +81,7 @@ Private Const STR_RUNTIME_MODULES       As String = " constants conversion datet
 Private Const STR_HIDDEN_METHODS        As String = " additem clear removeitem "
 Private Const STR_EXTENDER_MEMBERS      As String = " Align Cancel CausesValidation Container Default Drag DragIcon DragMode Height HelpContextID Index Left Move Name Object Parent SetFocus ShowWhatsThis TabIndex TabStop Tag ToolTipText Top Visible WhatsThisHelpID Width ZOrder "
 Private Const STR_OWNER                 As String = "_Owner"
+Private Const STR_USER_CONTROL          As String = "UserControl"
 Private Const STR_ERR_OBJECT            As String = "ErrObject"
 Private Const STR_CONTROL_ARRAY         As String = "GetControlArray"
 Private Const STR_ADDRESS               As String = "VarPtr"
@@ -1078,6 +1079,38 @@ Private Function pvHidesMethod(ByVal eType As UcsDataTypeEnum, ByVal lName As Lo
             If FindBaseMember(eType, lName) <> 0 Then
                 pvHidesMethod = (g_aSymbols(FindBaseMember(eType, lName)).Kind = ucsSymProcedure)
             End If
+        End If
+    End If
+End Function
+
+'--- a control of a form shows the members of its container first. A variable with the same control shows its own
+Private Function pvIsFromExtender(ByVal lBase As Long, ByVal lName As Long) As Boolean
+    Select Case LCase$(GetNameText(lName))
+    Case "align", "cancel", "default"
+        '--- only some controls have these
+    Case Else
+        If InStr(1, STR_EXTENDER_MEMBERS, " " & GetNameText(lName) & " ", vbTextCompare) <> 0 Then
+            pvIsFromExtender = IsFormControl(lBase)
+        End If
+    End Select
+End Function
+
+Public Function IsFormControl(ByVal lNode As Long) As Boolean
+    Dim lBase           As Long
+
+    lBase = FindBaseField(g_uTree.Nodes(lNode).DataType)
+    If lBase = 0 Then
+        Exit Function
+    ElseIf g_uOutput.Types(g_aSymbols(lBase).DataType).Name <> STR_USER_CONTROL Then
+        Exit Function
+    ElseIf g_uTree.Nodes(lNode).Kind = ucsNodWithTarget Then
+        IsFormControl = g_aSymbols(g_lWithSymbol).IsControl
+    ElseIf GetSinkType(lNode) <> 0 Then
+        If g_uTree.Nodes(lNode).Access = ucsAccElement Then
+            lNode = g_uTree.Nodes(lNode).FirstChild
+        End If
+        If g_uTree.Nodes(lNode).Access <> ucsAccVariable Then
+            IsFormControl = (FindBaseField(g_uTree.Nodes(lNode).Index \ LNG_TYPE_FACTOR) <> 0)
         End If
     End If
 End Function
@@ -2148,7 +2181,7 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
     eType = g_uTree.Nodes(lBase).DataType
     If HasObjectMember(eType, lName) Then
         pvWrapObject lBase
-    ElseIf (Not IsPublicMember(FindDeclared(lName, 0, eType)) Or pvHidesMethod(eType, lName, eMode)) And FindBaseMember(eType, lName) <> 0 Then
+    ElseIf (Not IsPublicMember(FindDeclared(lName, 0, eType)) Or pvHidesMethod(eType, lName, eMode) Or pvIsFromExtender(lBase, lName)) And FindBaseMember(eType, lName) <> 0 Then
         Do
             pvWrapBase lBase
         Loop Until IsBaseMember(FindDeclared(lName, 0, g_uTree.Nodes(lBase).DataType), eType)

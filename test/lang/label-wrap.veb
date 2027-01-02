@@ -1,0 +1,44 @@
+'--- a label with WordWrap and AutoSize grows when a word with the space after it does not fit, as in VB6
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents labText           As Label
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ScaleMode = vbPixels
+        Set labText = AddControl(New Label, "labText")
+        labText.Font.Name = "MS Sans Serif"
+        labText.AutoSize = True
+        labText.WordWrap = True
+        labText.Caption = "Invoice document for delivery:"
+    End Sub
+End Class
+
+Private Sub Main()
+    Dim vWidth          As Variant
+
+    Load fMain
+    For Each vWidth In Array(30, 51, 72, 86, 100, 128)
+        fMain.labText.Width = vWidth
+        Console.WriteLine vWidth & " " & fMain.labText.Width & " " & fMain.labText.Height
+    Next
+    fMain.labText.Caption = "one" & vbCrLf & vbCrLf & "two"
+    Console.WriteLine fMain.labText.Width & " " & fMain.labText.Height
+    Unload fMain
+End Sub

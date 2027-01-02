@@ -410,7 +410,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "GetObject", ucsTypObj, "PathName:Var=missing,Class:Var=missing"
     AddBuiltin "GetAllSettings", ucsTypVar, "AppName:Str,Section:Str"
     AddBuiltin "GetSetting", ucsTypStr, "AppName:Str,Section:Str,Key:Str,Default:Str="
-    AddBuiltin "InputBox", ucsTypStr, "Prompt:Str,Title:Str=,Default:Str=,XPos:Var=missing,YPos:Var=missing"
+    AddBuiltin "InputBox", ucsTypStr, "Prompt:Str,Title:Str=,Default:Str=,XPos:Var=missing,YPos:Var=missing,HelpFile:Var=missing,Context:Var=missing"
     AddBuiltin "LoadPicture", ucsTypObj, "FileName:Var=missing,Size:Var=missing,ColorDepth:Var=missing,X:Var=missing,Y:Var=missing"
     AddBuiltin "LoadResData", ucsTypVar, "Var,Var"
     AddBuiltin "LoadResPicture", ucsTypObj, "Var,Int"

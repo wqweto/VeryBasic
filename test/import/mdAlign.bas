@@ -20,7 +20,7 @@ Private Sub SetPlace(ByVal sName As String, ByVal sProperty As String, ByVal sng
     sText = sName & "." & sProperty & "=" & sngValue
     CallByName fAlign.Controls(sName), sProperty, VbLet, sngValue
     If Err.Number <> 0 Then
-        sText = sText & " error " & Err.Number & " " & Err.Description
+        sText = sText & " error " & Err.Number
         Err.Clear
     End If
     Log sText & " -> " & CallByName(fAlign.Controls(sName), sProperty, VbGet)

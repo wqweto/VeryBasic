@@ -1,0 +1,7 @@
+args: run form-first-focus.veb
+--- output
+stop txtTwo
+no stop picTwo
+  enter
+part ctlPart txtFirst
+again ctlPart txtSecond

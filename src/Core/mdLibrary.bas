@@ -506,7 +506,7 @@ Private Function pvCallText(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltFormatPercent
             uResult.Text = FormatPercent(.Variants(lArg), .Longs((lArg + 1) * LNG_SLOT), .Longs((lArg + 2) * LNG_SLOT), .Longs((lArg + 3) * LNG_SLOT), .Longs((lArg + 4) * LNG_SLOT))
         Case ucsBltInputBox
-            uResult.Text = InputBox(.Strings(lArg * LNG_SLOT), .Strings((lArg + 1) * LNG_SLOT), .Strings((lArg + 2) * LNG_SLOT), .Variants(lArg + 3), .Variants(lArg + 4))
+            uResult.Text = InputBox(.Strings(lArg * LNG_SLOT), .Strings((lArg + 1) * LNG_SLOT), .Strings((lArg + 2) * LNG_SLOT), .Variants(lArg + 3), .Variants(lArg + 4), .Variants(lArg + 5), .Variants(lArg + 6))
         Case ucsBltMsgBox
             uResult.Whole = MsgBox(.Strings(lArg * LNG_SLOT), .Longs((lArg + 1) * LNG_SLOT), .Variants(lArg + 2), .Variants(lArg + 3), .Variants(lArg + 4))
         Case Else

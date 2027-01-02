@@ -9,38 +9,38 @@ show form 9255x6585 9015x6000
   pic6 3 0,2190,742,2340
   pic7 4 7545,2190,728,2340
   pic8 4 8280,2190,738,2340
-pic0.Left=500.4 error 387 Set not permitted -> 0
-pic0.Left=1.5 error 387 Set not permitted -> 0
+pic0.Left=500.4 error 387 -> 0
+pic0.Left=1.5 error 387 -> 0
 pic0.Top=500.4 -> 0
 pic0.Top=1.5 -> 0
-pic0.Width=500.4 error 387 Set not permitted -> 9015
-pic0.Width=1.5 error 387 Set not permitted -> 9015
+pic0.Width=500.4 error 387 -> 9015
+pic0.Width=1.5 error 387 -> 9015
 pic0.Height=500.4 -> 500
 pic0.Height=1.5 -> 15
-pic3.Left=500.4 error 387 Set not permitted -> 0
-pic3.Left=1.5 error 387 Set not permitted -> 0
+pic3.Left=500.4 error 387 -> 0
+pic3.Left=1.5 error 387 -> 0
 pic3.Top=500.4 -> 4530
 pic3.Top=1.5 -> 4530
-pic3.Width=500.4 error 387 Set not permitted -> 9015
-pic3.Width=1.5 error 387 Set not permitted -> 9015
+pic3.Width=500.4 error 387 -> 9015
+pic3.Width=1.5 error 387 -> 9015
 pic3.Height=500.4 -> 500
 pic3.Height=1.5 -> 15
 pic5.Left=500.4 -> 735
 pic5.Left=1.5 -> 0
-pic5.Top=500.4 error 387 Set not permitted -> 2070
-pic5.Top=1.5 error 387 Set not permitted -> 2070
+pic5.Top=500.4 error 387 -> 2070
+pic5.Top=1.5 error 387 -> 2070
 pic5.Width=500.4 -> 500
 pic5.Width=1.5 -> 15
-pic5.Height=500.4 error 387 Set not permitted -> 2580
-pic5.Height=1.5 error 387 Set not permitted -> 2580
+pic5.Height=500.4 error 387 -> 2580
+pic5.Height=1.5 error 387 -> 2580
 pic7.Left=500.4 -> 7545
 pic7.Left=1.5 -> 7545
-pic7.Top=500.4 error 387 Set not permitted -> 2070
-pic7.Top=1.5 error 387 Set not permitted -> 2070
+pic7.Top=500.4 error 387 -> 2070
+pic7.Top=1.5 error 387 -> 2070
 pic7.Width=500.4 -> 500
 pic7.Width=1.5 -> 15
-pic7.Height=500.4 error 387 Set not permitted -> 2580
-pic7.Height=1.5 error 387 Set not permitted -> 2580
+pic7.Height=500.4 error 387 -> 2580
+pic7.Height=1.5 error 387 -> 2580
 moved form 9255x6585 9015x6000
   pic0 1 0,0,9015,610
   pic1 1 0,615,9015,725

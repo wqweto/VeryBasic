@@ -5,6 +5,9 @@ form has not Ambient Extender ToolTipText TabIndex Parent Container Value
 control has Visible Left Name Tag ToolTipText TabIndex Parent Container HelpContextID Value
 control has not BackColor Font Enabled ScaleWidth hWnd Controls Count Ambient Extender MousePointer
 own 438 FF00FF 0 FF00FF
+tag set, set
+with set
+variable of the control
 after own 438 FF00FF 0 FF00FF 450
 copy Collection 1 UserControl fMain
 copy Collection 1 UserControl fMain

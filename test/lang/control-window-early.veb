@@ -39,6 +39,7 @@ Public Class ucOuter
         Console.WriteLine "lines " & ((GetWindowLong(txtText.hWnd, GWL_STYLE) And ES_MULTILINE) <> 0) & " " & Len(txtText.Text)
         Console.WriteLine "inside " & txtInside.Text & " " & (txtInside.Container Is fraBox)
         Console.WriteLine "order " & (GetWindow(ctlFirst.hWnd, GW_HWNDNEXT) = txtText.hWnd) & " " & (GetWindow(txtText.hWnd, GW_HWNDNEXT) = fraBox.hWnd)
+        Console.WriteLine "tab " & ctlFirst.TabIndex & " " & txtText.TabIndex & " " & txtInside.TabIndex
         Console.WriteLine "aligned " & (picTop.Width = UserControl.ScaleWidth)
     End Sub
 
@@ -72,8 +73,10 @@ Partial Class ucOuter
         End With
         Set ctlFirst = UserControl.AddControl(New ucFirst, "ctlFirst")
         ctlFirst.Move 120, 1200, 600, 240
+        ctlFirst.TabIndex = 3
         Set txtText = UserControl.AddControl(New TextBox, "txtText")
         With txtText
+            .TabIndex = 0
             .MultiLine = True
             .Text = "one" & vbCrLf & "two"
             .Move 840, 1200, 1200, 600
@@ -82,6 +85,7 @@ Partial Class ucOuter
         fraBox.Move 2400, 1200, 2400, 1200
         Set txtInside = UserControl.AddControl(New TextBox, "txtInside", fraBox)
         With txtInside
+            .TabIndex = 1
             .Text = "box"
             .Move 120, 240, 600, 300
         End With

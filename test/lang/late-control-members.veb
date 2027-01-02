@@ -9,6 +9,11 @@ Public Class ucPart
         Value = 5
     End Property
 
+    '--- the one of the extender hides it
+    Public Property Get Tag() As String
+        Tag = "of the control"
+    End Property
+
     Public Function ReadInside() As String
         Dim oMe             As Object
         Dim oBase           As Object
@@ -104,8 +109,9 @@ Private Function CopyControl(oObject As Object) As UserControl
 End Function
 
 Private Sub Main()
-    Dim cItems          As Collection
     Dim oControl        As Object
+    Dim oPart           As ucPart
+    Dim cItems          As Collection
     Dim lIdx            As Long
 
     On Error GoTo EH
@@ -113,6 +119,15 @@ Private Sub Main()
     Report "form", fMain
     Report "control", fMain.ctlPart
     Console.WriteLine fMain.ctlPart.ReadInside()
+    Set oControl = fMain.ctlPart
+    oControl.Tag = "set"
+    Console.WriteLine "tag " & oControl.Tag & ", " & fMain.ctlPart.Tag
+    With fMain.ctlPart
+        Console.WriteLine "with " & .Tag
+    End With
+    '--- a variable of the class shows its own one
+    Set oPart = fMain.ctlPart
+    Console.WriteLine "variable " & oPart.Tag
     On Error Resume Next
     For Each oControl In fMain.Controls
         oControl.BackColor = vbGreen

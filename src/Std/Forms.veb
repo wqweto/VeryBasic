@@ -3060,6 +3060,7 @@ Public Class ControlBase
     Private m_lIndex                    As Long
     Private m_bIsMissing                As Boolean
     Private m_bIsElement                As Boolean
+    Private m_bIsNew                    As Boolean
     Private m_bHasOwnHeight             As Boolean
     Private m_eLimit                    As UcsControlLimitEnum
     Private m_bFixedHeight              As Boolean
@@ -3360,7 +3361,7 @@ Public Class ControlBase
 
     Public Property Let Left(ByVal sngValue As Single)
         Use
-        pvCheckSide vbAlignTop, vbAlignBottom
+        pvCheckSide "Left", vbAlignTop, vbAlignBottom
         Move sngValue
     End Property
 
@@ -3371,7 +3372,7 @@ Public Class ControlBase
 
     Public Property Let Top(ByVal sngValue As Single)
         Use
-        pvCheckSide vbAlignLeft, vbAlignRight
+        pvCheckSide "Top", vbAlignLeft, vbAlignRight
         Move Left, sngValue
     End Property
 
@@ -3382,7 +3383,7 @@ Public Class ControlBase
 
     Public Property Let Width(ByVal sngValue As Single)
         Use
-        pvCheckSide vbAlignTop, vbAlignBottom
+        pvCheckSide "Width", vbAlignTop, vbAlignBottom
         Move Left, Top, sngValue
     End Property
 
@@ -3393,7 +3394,7 @@ Public Class ControlBase
 
     Public Property Let Height(ByVal sngValue As Single)
         Use
-        pvCheckSide vbAlignLeft, vbAlignRight
+        pvCheckSide "Height", vbAlignLeft, vbAlignRight
         If m_bReady And m_bFixedHeight Then
             pvFailHeight
         End If
@@ -3401,11 +3402,13 @@ Public Class ControlBase
     End Property
 
     '--- as in VB6 a control with a window can be seen only together with its container, so in Form_Load it is False. What
-    '--- the program has set is the style WS_VISIBLE of the window. One without a window has the value that was set
+    '--- the program has set is the style WS_VISIBLE of the window. A label or a shape has the value that was set
     Public Property Get Visible() As Boolean
         Use
         Visible = m_bVisible
-        If m_eKind = ucsCtkWindow Or m_eKind = ucsCtkNative Then
+        If m_bIsLight Then
+            Visible = frIsSeen()
+        ElseIf m_eKind = ucsCtkWindow Or m_eKind = ucsCtkNative Then
             Visible = False
             If m_hWnd <> 0 Then
                 Visible = (IsWindowVisible(m_hWnd) <> 0)
@@ -3472,7 +3475,7 @@ Public Class ControlBase
     Public Property Let TabIndex(ByVal nValue As Integer)
         Use
         pvCheckValue nValue, 0, 32767
-        If m_bReady Then
+        If m_oTop.frIsStarted Then
             If nValue >= m_oTop.frCountTabs() Then
                 nValue = m_oTop.frCountTabs() - 1
             End If
@@ -4221,20 +4224,35 @@ Public Class ControlBase
         Set oBase = oControl
         oBase.frSetNew sngWidth, sngHeight
         pvStartControl oBase
+        oBase.frAlignNew
     End Sub
 
     '--- the size is in twips
     Friend Sub frSetNew(ByVal sngWidth As Single, ByVal sngHeight As Single)
         m_bIsElement = True
+        m_bIsNew = True
         m_bVisible = False
         If m_eKind <> ucsCtkHidden And m_dblWidth = 0 And m_dblHeight = 0 Then
             m_dblWidth = sngWidth * frGetFactor(vbTwips, False)
             m_dblHeight = sngHeight * frGetFactor(vbTwips, True)
+        Else
+            m_dblWidth = frWidth
+            m_dblHeight = frHeight
         End If
+    End Sub
+
+    '--- a user control can set Align in InitProperties
+    Friend Sub frAlignNew()
+        pvAlign
     End Sub
 
     Friend Property Get frIsElement() As Boolean
         frIsElement = m_bIsElement
+    End Property
+
+    '--- added by the program with Controls.Add, not an element of an array
+    Friend Property Get frIsNew() As Boolean
+        frIsNew = m_bIsNew
     End Property
 
     Friend Sub frCopyFrom(oFrom As ControlBase)
@@ -4284,10 +4302,10 @@ Public Class ControlBase
     End Sub
 
     '--- what comes from Align cannot be set
-    Private Sub pvCheckSide(ByVal eFirst As AlignConstants, ByVal eSecond As AlignConstants)
+    Private Sub pvCheckSide(sName As String, ByVal eFirst As AlignConstants, ByVal eSecond As AlignConstants)
         If m_bReady And (m_eAlign = eFirst Or m_eAlign = eSecond) Then
             On Error GoTo 0
-            Err.Raise ERR_NO_SET, , "Set not permitted"
+            Err.Raise ERR_NO_SET, , "'" & sName & "' property can't be set on this control"
         End If
     End Sub
 
@@ -4299,8 +4317,13 @@ Public Class ControlBase
     Private Sub pvMove(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
         Dim lMinWidth       As Long
         Dim lMinHeight      As Long
+        Dim uPrevious       As RECT
 
         pvInvalidatePlace
+        uPrevious.Left = m_dblLeft
+        uPrevious.Top = m_dblTop
+        uPrevious.Right = m_dblWidth
+        uPrevious.Bottom = m_dblHeight
         m_dblLeft = pvRoundToTwips(pvGetScale(Me).frToPixelsX(Left - pvGetScale(Me).frGetScaleLeft()))
         If Not IsMissing(Top) Then
             m_dblTop = pvRoundToTwips(pvGetScale(Me).frToPixelsY(Top - pvGetScale(Me).frGetScaleTop()))
@@ -4327,6 +4350,14 @@ Public Class ControlBase
             If CLng(m_dblHeight) < lMinHeight Then
                 m_dblHeight = lMinHeight
             End If
+        End If
+        '--- along its side only the container gives it a place
+        If m_bReady And (m_eAlign = vbAlignTop Or m_eAlign = vbAlignBottom) Then
+            m_dblLeft = uPrevious.Left
+            m_dblWidth = uPrevious.Right
+        ElseIf m_bReady And m_eAlign <> vbAlignNone Then
+            m_dblTop = uPrevious.Top
+            m_dblHeight = uPrevious.Bottom
         End If
         pvPlace
         pvInvalidatePlace
@@ -4395,6 +4426,22 @@ Public Class ControlBase
         Call SetFocusTo(oFirst.frGetFocusWindow())
         frTakeFocus = pvHasFocus(GetFocus())
     End Function
+
+    '--- the control inside that had it, when a form becomes active again
+    Friend Sub frRestoreFocus()
+        Dim oInner          As ControlBase
+
+        If Not m_oControls Is Nothing And Not m_oActive Is Nothing Then
+            If m_oActive.frCanFocus() Then
+                Set oInner = m_oActive
+            End If
+        End If
+        If oInner Is Nothing Then
+            frTakeFocus
+        Else
+            oInner.frRestoreFocus
+        End If
+    End Sub
 
     Public Sub ZOrder(Optional ByVal Position As ZOrderConstants = vbBringToFront)
         Use
@@ -4613,6 +4660,11 @@ Public Class ControlBase
         frIsReady = m_bReady
     End Property
 
+    '--- the designer part has made all controls
+    Friend Property Get frIsStarted() As Boolean
+        frIsStarted = m_bStarted
+    End Property
+
     '--- False until the form around the control is loaded, and after it is unloaded
     Friend Property Get frIsLive() As Boolean
         frIsLive = m_bIsLive
@@ -4782,12 +4834,7 @@ Public Class ControlBase
             Exit Sub
         End If
         m_bAligning = True
-        If m_bIsLight Then
-            uRest.Right = frWidth
-            uRest.Bottom = frHeight
-        Else
-            Call GetClientRect(m_hWnd, uRest)
-        End If
+        frGetInside uRest
         For Each oChild In m_cChildren
             If oChild.Align <> vbAlignNone And oChild.frVisible Then
                 lCount = lCount + 1
@@ -4809,6 +4856,15 @@ Public Class ControlBase
             Call SetWindowPos(m_hClient, HWND_BOTTOM, uRest.Left, uRest.Top, pvGetPositive(uRest.Right - uRest.Left), pvGetPositive(uRest.Bottom - uRest.Top), SWP_NOACTIVATE)
         End If
         m_bAligning = False
+    End Sub
+
+    Friend Sub frGetInside(uRect As RECT)
+        If m_bIsLight Then
+            uRect.Right = frWidth
+            uRect.Bottom = frHeight
+        Else
+            Call GetClientRect(m_hWnd, uRect)
+        End If
     End Sub
 
     Private Function pvIsNearer(oFirst As ControlBase, oSecond As ControlBase, oMoved As ControlBase) As Boolean
@@ -4924,8 +4980,24 @@ Public Class ControlBase
         End Select
     End Sub
 
+    '--- a hidden control takes no place from the others, it only gets the length of its side
     Private Sub pvAlign()
+        Dim uRect           As RECT
+
         If m_bReady And m_eAlign <> vbAlignNone Then
+            m_oContainer.frGetInside uRect
+            If Not m_bVisible And uRect.Right > 0 And uRect.Bottom > 0 Then
+                If m_eAlign <= vbAlignBottom Then
+                    m_dblLeft = 0
+                    m_dblTop = frTopEdge
+                    m_dblWidth = uRect.Right
+                Else
+                    m_dblLeft = frLeft
+                    m_dblTop = 0
+                    m_dblHeight = uRect.Bottom
+                End If
+                pvPlace
+            End If
             m_oContainer.frAlignChildren Me
         End If
     End Sub
@@ -9832,6 +9904,7 @@ Public Class Form
     '--- the control that had the focus, or the first one
     Private Function pvFindActive() As ControlBase
         Dim cStops          As Collection
+        Dim oControl        As ControlBase
 
         Set pvFindActive = pvBase.frGetActive()
         If Not pvFindActive Is Nothing Then
@@ -9844,6 +9917,15 @@ Public Class Form
             pvBase.frAddStops cStops, False
             If cStops.Count > 0 Then
                 Set pvFindActive = cStops.Item(1)
+            Else
+                '--- as in VB6 the first one that can have it, also without TabStop
+                pvBase.frAddStops cStops, True
+                For Each oControl In cStops
+                    If oControl.frCanFocus() Then
+                        Set pvFindActive = oControl
+                        Exit For
+                    End If
+                Next
             End If
         End If
     End Function
@@ -9857,7 +9939,7 @@ Public Class Form
         ElseIf oControl Is Nothing Then
             Call SetFocusTo(hWnd)
         Else
-            Call SetFocusTo(oControl.hWnd)
+            oControl.frRestoreFocus
         End If
     End Sub
 
@@ -12133,8 +12215,14 @@ Public Class UserControl
             If m_oBag Is Nothing Then
                 Set m_oBag = New PropertyBag
             End If
+            '--- one that the program adds gets the other event before it has a size
+            If pvBase.frIsNew Then
+                RaiseEvent InitProperties
+            End If
             Surface.frCheckSize
-            RaiseEvent ReadProperties(m_oBag)
+            If Not pvBase.frIsNew Then
+                RaiseEvent ReadProperties(m_oBag)
+            End If
         End If
     End Sub
 
@@ -12504,16 +12592,25 @@ Public Class Label
         hDC = GetDC(0)
         hFont = SelectObject(hDC, Base.frGetFont())
         uRect.Right = Base.frWidth - 2 * lBorder
+        '--- a wider label can have more words on a line
+        Do While m_bWordWrap And InStr(m_sCaption, vbTab) = 0
+            lWidth = pvGetTextWidth(hDC, pvGetLarger(uRect.Right, 1))
+            If lWidth <= uRect.Right Then
+                Exit Do
+            End If
+            uRect.Right = lWidth
+        Loop
+        lWidth = uRect.Right
         Call DrawText(hDC, IIf(LenB(m_sCaption) = 0, " ", m_sCaption), -1, uRect, pvGetFlags() Or DT_CALCRECT)
-        If Not m_bWordWrap And InStr(m_sCaption, vbTab) = 0 Then
-            uRect.Right = pvGetTextWidth(hDC)
+        If Not m_bWordWrap Then
+            lWidth = uRect.Right
+            If InStr(m_sCaption, vbTab) = 0 Then
+                lWidth = pvGetTextWidth(hDC, 0)
+            End If
         End If
         Call SelectObject(hDC, hFont)
         Call ReleaseDC(0, hDC)
-        lWidth = uRect.Right + 2 * lBorder
-        If m_bWordWrap Then
-            lWidth = Base.frWidth
-        End If
+        lWidth = lWidth + 2 * lBorder
         lLeft = Base.frLeft
         lRight = lLeft + Base.frWidth
         If m_eAlignment = vbRightJustify Then
@@ -12527,12 +12624,13 @@ Public Class Label
         Base.frSetPlace lLeft, Base.frTopEdge, lWidth, uRect.Bottom + 2 * lBorder
     End Sub
 
-    '--- of the longest line. DrawText moves some letters closer together, VB6 takes the sum of their widths
-    Private Function pvGetTextWidth(ByVal hDC As LongPtr) As Long
+    '--- of the longest line. DrawText moves some letters closer together, VB6 takes the sum of their widths. With
+    '--- a limit the text is broken at the spaces, and those at the end of a line count too
+    Private Function pvGetTextWidth(ByVal hDC As LongPtr, ByVal lLimit As Long) As Long
         Dim sText           As String
         Dim vLine           As Variant
         Dim sLine           As String
-        Dim uSize           As POINTAPI
+        Dim vWord           As Variant
         Dim aMetrics(0 To 14) As Long
 
         sText = IIf(LenB(m_sCaption) = 0, " ", Replace(Replace(m_sCaption, vbCrLf, vbCr), vbLf, vbCr))
@@ -12541,14 +12639,36 @@ Public Class Label
         End If
         For Each vLine In Split(sText, vbCr)
             sLine = vLine
-            Call GetTextExtentPoint32(hDC, sLine, Len(sLine), uSize)
-            If uSize.X > pvGetTextWidth Then
-                pvGetTextWidth = uSize.X
+            If lLimit > 0 And LenB(sLine) <> 0 Then
+                sLine = vbNullString
+                For Each vWord In Split(vLine, " ")
+                    If LenB(sLine) <> 0 And LenB(vWord) <> 0 Then
+                        If pvGetExtent(hDC, sLine & vWord) > lLimit Then
+                            pvGetTextWidth = pvGetLarger(pvGetTextWidth, pvGetExtent(hDC, sLine))
+                            sLine = vbNullString
+                        End If
+                    End If
+                    sLine = sLine & vWord & " "
+                Next
+                '--- after the last word there is none
+                sLine = Left$(sLine, Len(sLine) - 1)
             End If
+            pvGetTextWidth = pvGetLarger(pvGetTextWidth, pvGetExtent(hDC, sLine))
         Next
         '--- what Windows adds when it makes the letters of a bitmap font bold or italic
         Call GetTextMetrics(hDC, aMetrics(0))
         pvGetTextWidth = pvGetTextWidth + aMetrics(LNG_OVERHANG)
+    End Function
+
+    Private Function pvGetExtent(ByVal hDC As LongPtr, sText As String) As Long
+        Dim uSize           As POINTAPI
+
+        Call GetTextExtentPoint32(hDC, sText, Len(sText), uSize)
+        pvGetExtent = uSize.X
+    End Function
+
+    Private Function pvGetLarger(ByVal lFirst As Long, ByVal lSecond As Long) As Long
+        pvGetLarger = IIf(lFirst > lSecond, lFirst, lSecond)
     End Function
 
     Private Function pvGetBorder() As Long

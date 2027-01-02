@@ -1,0 +1,8 @@
+args: run invoke-failed.veb
+--- output
+0 80004005 [Automation error
+Unspecified error ]
+1 80004005 [Automation error
+Unspecified error ]
+2 80004005 []
+3 80004005 [made later]

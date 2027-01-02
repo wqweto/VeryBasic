@@ -292,7 +292,8 @@ Public Sub LinkForeign()
     For eType = LNG_TYPE_FIRST To UBound(g_aTypes)
         If g_aTypes(eType).SlotCount > 0 Then
             For lIdx = 1 To g_aTypes(eType).MethodCount
-                If g_aTypes(eType).Methods(lIdx).Procedure > 0 Then
+                '--- the debugger sends a type before some of its procedures
+                If g_aTypes(eType).Methods(lIdx).Procedure > 0 And g_aTypes(eType).Methods(lIdx).Procedure <= UBound(m_aLoaded) Then
                     m_aLoaded(g_aTypes(eType).Methods(lIdx).Procedure).Foreign = g_aTypes(eType).Methods(lIdx).Foreign
                 End If
             Next

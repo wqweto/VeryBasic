@@ -1,0 +1,95 @@
+'--- a user control that the program adds gets the event InitProperties, one of the designer gets ReadProperties. With Align the
+'--- container gives it the length of its side, also while it is hidden
+Attribute App.ProjectName = "Bars"
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class ucBar
+    Private Sub UserControl_InitProperties()
+        Console.WriteLine "  init"
+        Extender.Align = vbAlignBottom
+    End Sub
+
+    Private Sub UserControl_ReadProperties(PropBag As PropertyBag)
+        Console.WriteLine "  read " & PropBag.ReadProperty("Text", "none")
+    End Sub
+
+    Private Sub UserControl_Resize()
+        Console.WriteLine "  resize " & UserControl.ScaleWidth & " " & UserControl.ScaleHeight
+    End Sub
+End Class
+
+Partial Class ucBar
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        With UserControl
+            .ClientHeight = 600
+            .ClientWidth = 1500
+        End With
+    End Sub
+End Class
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents ctlOld           As ucBar
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 6000
+        ClientHeight = 3000
+        Set ctlOld = AddControl(New ucBar, "ctlOld")
+        ctlOld.Move 300, 300, 900, 450
+    End Sub
+End Class
+
+Private Sub Main()
+    Dim oAdded          As Object
+    Dim oPicture        As PictureBox
+
+    Console.WriteLine "load"
+    Load fMain
+    Console.WriteLine "add"
+    Set oAdded = fMain.Controls.Add("Bars.ucBar", "ctlNew")
+    PrintPlace oAdded
+    oAdded.Move 100, 200, 3000, 900
+    PrintPlace oAdded
+    oAdded.Visible = True
+    PrintPlace oAdded
+    Set oPicture = fMain.Controls.Add("VB.PictureBox", "picNew")
+    oPicture.Align = vbAlignLeft
+    PrintPlace oPicture
+    oPicture.Visible = True
+    PrintPlace oPicture
+    On Error Resume Next
+    oPicture.Height = 300
+    Console.WriteLine Err.Number & " " & Err.Description
+    Unload fMain
+End Sub
+
+Private Sub PrintPlace(oControl As Object)
+    Console.WriteLine oControl.Left & " " & oControl.Top & " " & oControl.Width & " " & oControl.Height & " " & oControl.Align
+End Sub

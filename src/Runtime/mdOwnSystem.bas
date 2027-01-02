@@ -925,7 +925,7 @@ Public Function OwnMsgBox(sPrompt As String, ByVal lButtons As Long, vTitle As V
 End Function
 
 '--- X and Y are in twips
-Public Function OwnInputBox(sPrompt As String, sTitle As String, sDefault As String, vX As Variant, vY As Variant) As String
+Public Function OwnInputBox(sPrompt As String, sTitle As String, sDefault As String, vX As Variant, vY As Variant, vHelpFile As Variant, vContext As Variant) As String
     Dim aTemplate(0 To 1023) As Integer
     Dim lSize           As Long
     Dim aPlace(0 To 1)  As Long
@@ -1197,9 +1197,9 @@ End Function
 '--- Err is part of runtime.h, which has no texts
 Public Function OwnErrDescription() As String
     Call CopyErrorText(VarPtr(OwnErrDescription))
-    If LenB(OwnErrDescription) = 0 And GetErrorNumber() < 0 Then
+    If StrPtr(OwnErrDescription) = 0 And GetErrorNumber() < 0 Then
         OwnErrDescription = GetErrorText(GetErrorNumber())
-    ElseIf LenB(OwnErrDescription) = 0 And GetErrorNumber() <> 0 Then
+    ElseIf LenB(OwnErrDescription) = 0 And GetErrorNumber() > 0 Then
         OwnErrDescription = OwnError(GetErrorNumber())
     End If
 End Function

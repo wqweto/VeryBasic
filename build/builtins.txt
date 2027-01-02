@@ -201,7 +201,7 @@ Environ         Str     Var
 GetObject       Obj     Var=missing,Var=missing
 GetAllSettings  Var     Str,Str
 GetSetting      Str     Str,Str,Str,Str=""
-InputBox        Str     Str,Str="",Str="",Var=missing,Var=missing
+InputBox        Str     Str,Str="",Str="",Var=missing,Var=missing,Var=missing,Var=missing
 LoadPicture     Obj     Var=missing,Var=missing,Var=missing,Var=missing,Var=missing
 LoadResData     Var     Var,Var
 LoadResPicture  Obj     Var,Int
@@ -418,7 +418,7 @@ const vbLogEventTypeInformation 4
 
 names Err.Raise Number Source Description HelpFile HelpContext
 names MsgBox Prompt Buttons Title HelpFile Context
-names InputBox Prompt Title Default XPos YPos
+names InputBox Prompt Title Default XPos YPos HelpFile Context
 names Replace Expression Find Replace Start Count Compare
 names Split Expression Delimiter Limit Compare
 names Join SourceArray Delimiter

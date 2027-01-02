@@ -64,6 +64,7 @@ Public Type UcsSymbolType
     IsNew               As Boolean
     IsEvent             As Boolean
     IsAmbiguous         As Boolean
+    IsControl           As Boolean
     EnumNode            As Long
     State               As UcsStateEnum
     Value               As Variant

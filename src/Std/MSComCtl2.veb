@@ -1037,6 +1037,7 @@ EH:
     Private Sub Class_Initialize()
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbButtonFace, vbButtonText
+        Base.TabStop = True
         m_lMax = 10
         m_lIncrement = 1
         m_eAlignment = cc2AlignmentRight

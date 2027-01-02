@@ -106,6 +106,7 @@ Private Const STR_WHOLE_FIELD           As String = "_Whole"
 Private Const STR_USER_CONTROL          As String = "UserControl"
 Private Const STR_FORM                  As String = "Form"
 Private Const STR_EXTENDER_MEMBERS      As String = " Name Index Object Parent Container Left Top Width Height Visible Tag ToolTipText TabIndex TabStop CausesValidation HelpContextID WhatsThisHelpID ShowWhatsThis DragIcon DragMode Drag Move SetFocus ZOrder Align Cancel Default DataBindings DataChanged DataField DataFormat DataMember DataSource "
+Private Const STR_ONLY_SOME             As String = " Align Cancel Default "
 Private Const STR_NOT_IN_FORMS          As String = " Index Object Parent Container ToolTipText TabIndex TabStop CausesValidation WhatsThisHelpID ShowWhatsThis DragIcon DragMode Drag Align Cancel Default "
 '--- interfaces of forms
 Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
@@ -641,6 +642,7 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
     Dim lpOther         As LongPtr
     Dim lLevel          As Long
     Dim eType           As UcsDataTypeEnum
+    Dim bFound          As Boolean
 
     FindOwner = lpObject
     If IsOwnObject(lpObject) Then
@@ -661,13 +663,18 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
                 Exit Do
             End If
         End If
+        bFound = False
         If LenB(sName) <> 0 Then
-            If FindField(eType, sName) <> 0 Then
-                FindOwner = lpFound
-                Exit Do
-            End If
+            bFound = (FindField(eType, sName) <> 0)
         End If
-        If FindMethod(eType, sName, lKinds) <> 0 Then
+        If Not bFound Then
+            bFound = (FindMethod(eType, sName, lKinds) <> 0)
+        End If
+        If bFound And lLevel = 1 Then
+            '--- what the extender has is not asked from the control
+            bFound = Not pvIsFromExtender(lpFound, sName)
+        End If
+        If bFound Then
             FindOwner = lpFound
             Exit Do
         End If
@@ -688,6 +695,19 @@ Private Function pvIsHiddenMember(ByVal eBase As UcsDataTypeEnum, sName As Strin
     Case STR_FORM
         pvIsHiddenMember = (InStr(1, STR_NOT_IN_FORMS, " " & sName & " ", vbTextCompare) <> 0)
     End Select
+End Function
+
+Private Function pvIsFromExtender(ByVal lpObject As LongPtr, sName As String) As Boolean
+    Dim lpBase          As LongPtr
+    Dim eBase           As UcsDataTypeEnum
+
+    lpBase = GetBaseObject(lpObject)
+    If lpBase <> 0 Then
+        eBase = GetObjectType(lpBase)
+        If g_aTypes(eBase).Name = STR_USER_CONTROL And InStr(1, STR_ONLY_SOME, " " & sName & " ", vbTextCompare) = 0 Then
+            pvIsFromExtender = Not pvIsHiddenMember(eBase, sName)
+        End If
+    End If
 End Function
 
 '--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names, or its

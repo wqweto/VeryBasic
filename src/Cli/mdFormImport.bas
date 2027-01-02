@@ -1143,6 +1143,20 @@ Private Function pvGetComment(ByVal lProperty As Long) As String
     End If
 End Function
 
+'--- what the control has written comes after the size. Such a property can have the name of one of the container, which VB6 then
+'--- does not have for this control
+Private Function pvIsOwn(ByVal lProperty As Long) As Boolean
+    Dim lIdx            As Long
+
+    pvIsOwn = m_aProperties(lProperty).IsOwn
+    For lIdx = lProperty - 1 To 1 Step -1
+        If pvIsOwn Or m_aProperties(lIdx).Control <> m_aProperties(lProperty).Control Then
+            Exit For
+        End If
+        pvIsOwn = (LenB(m_aProperties(lIdx).Group) = 0 And LCase$(m_aProperties(lIdx).Name) = "_extentx")
+    Next
+End Function
+
 Private Sub pvWriteProperty(ByVal lProperty As Long)
     Dim lControl        As Long
     Dim sName           As String
@@ -1158,7 +1172,7 @@ Private Sub pvWriteProperty(ByVal lProperty As Long)
         '--- written with the control
     ElseIf m_aControls(lControl).IsHosted And (sName = " _extentx " Or sName = " _extenty ") Then
         '--- the size that the control wrote, it gets the one of the form anyway
-    ElseIf m_aControls(lControl).IsHosted And (InStr(STR_EXTENDER, sName) = 0 Or m_aProperties(lProperty).IsOwn) Then
+    ElseIf m_aControls(lControl).IsHosted And (InStr(STR_EXTENDER, sName) = 0 Or pvIsOwn(lProperty)) Then
         pvWriteValue lProperty, ".StoreProperty """ & m_aProperties(lProperty).Name & """, "
     ElseIf InStr(STR_SCALE, sName) <> 0 And (lControl = 1 Or sClass = "picturebox") Then
         '--- written after the controls on it

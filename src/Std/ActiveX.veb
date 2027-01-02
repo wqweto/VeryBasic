@@ -2107,11 +2107,13 @@ Private Class cControlContainer
 
     Private Function IOleContainer_EnumObjects(ByVal grfFlags As Long, ByVal ppenum As LongPtr) As Long
         Dim oList           As cControlList
+        Dim oBase           As ControlBase
         Dim oControl        As Object
         Dim pEnum           As OleTypes.IEnumUnknown
 
         Set oList = New cControlList
-        For Each oControl In Whole.Controls
+        Set oBase = Whole
+        For Each oControl In oBase.Controls
             oList.frAdd oControl
         Next
         Set pEnum = oList
