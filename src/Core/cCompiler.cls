@@ -1121,6 +1121,13 @@ Private Sub pvReplaceUnit(ByVal lUnit As Long, aOld() As String, aNew() As Strin
     pvMoveItems m_uWarnings, lUnit, aMap
     For lIdx = 1 To g_uOutput.ProcedureCount
         If g_uOutput.Procedures(lIdx).File = lUnit Then
+            lLine = g_uOutput.Procedures(lIdx).EndLine
+            If lLine > 0 And lLine <= UBound(aMap) Then
+                If aNew(aMap(lLine)) <> aOld(lLine) Then
+                    '--- the code has the numbers of variables that are gone, a start must not use it
+                    g_uOutput.Procedures(lIdx).HasErrors = True
+                End If
+            End If
             pvMoveProcedureLines g_uOutput.Procedures(lIdx), aMap
         End If
     Next
