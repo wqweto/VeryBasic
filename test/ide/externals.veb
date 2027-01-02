@@ -1,0 +1,2 @@
+Public Function GetFive() As Long
+End Function

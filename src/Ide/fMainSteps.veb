@@ -75,6 +75,12 @@ Partial Class fMain
         Case "corner"
             '--- the caret goes to a corner of the screen
             pvMoveToCorner InStr(sRest, "right") > 0, InStr(sRest, "bottom") > 0
+        Case "write"
+            '--- as another program does it, with | between the lines
+            pvCheckProgram
+            pvWriteFile aWords(0), Replace(Mid$(sRest, Len(aWords(0)) + 2), "|", vbCrLf)
+            pvCheckFiles True
+            pvCheckProgram
         Case "tab"
             Set tabFiles.SelectedItem = tabFiles.Tabs(CLng(sRest))
         Case "margin"
@@ -140,6 +146,15 @@ Partial Class fMain
             DoStep = "Unknown step " & sCommand
         End Select
     End Function
+
+    Private Sub pvWriteFile(sFile As String, sText As String)
+        Dim nFile           As Integer
+
+        nFile = FreeFile
+        Open sFile For Output As #nFile
+        Print #nFile, sText
+        Close #nFile
+    End Sub
 
     '--- as in the menus
     Public Sub DoKey(sKey As String)

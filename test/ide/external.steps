@@ -1,0 +1,65 @@
+> open external.veb
+> margin 5
+> goto 5 9
+> write external.veb '--- new|Sub Main()|    Dim lValue          As Long||    lValue = 2|    Debug.Print lValue|End Sub
+> show tabs
+  > external.veb
+> show text
+  '--- new
+  Sub Main()
+      Dim lValue          As Long
+  
+      lValue = 2
+      Debug.Print lValue
+  End Sub
+  
+> show marks
+  6 break
+> show place
+  external.veb, Ln 6, Col 9
+> do undo
+> show tabs
+  > external.veb *
+> do redo
+> line 5 lValue = 3
+> answer no
+> write external.veb Sub Main()|    Debug.Print 4|End Sub
+  asks: external.veb was changed by another program and has changes here that are not saved.  Load it again and lose the changes here?
+> show tabs
+  > external.veb *
+> show text
+  '--- new
+  Sub Main()
+      Dim lValue          As Long
+  
+  lValue = 3
+      Debug.Print lValue
+  End Sub
+  
+> answer yes
+> write external.veb Sub Main()|    Debug.Print 5|End Sub
+  asks: external.veb was changed by another program and has changes here that are not saved.  Load it again and lose the changes here?
+> show tabs
+  > external.veb
+> show text
+  Sub Main()
+      Debug.Print 5
+  End Sub
+  
+> show errors
+  nothing
+> write external.veb Sub Main()|    Debug.Print lNone|End Sub
+> show errors
+     'lNone' is not declared | external.veb | 2
+> write external.veb Import "externals.veb"|Debug.Print GetFive()
+> show errors
+  nothing
+> write externals.veb Public Function GetSix() As Long|End Function
+> show errors
+     'GetFive' is not declared | external.veb | 2
+> write externals.veb Public Function GetFive() As Long|    GetFive = 5|End Function
+> show errors
+  nothing
+> do start
+> show immediate
+  nothing

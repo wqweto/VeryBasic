@@ -25,7 +25,7 @@ While the program runs, `pause`, `end`, `quit` and the commands about names (`co
 | `close` | File, its text is read from the disk again | |
 | `check` | | List of (`error` or `warning`, file, line, column, text) |
 | `files` | | List of files, those imported too |
-| `read` | File, also one of the library | Its text |
+| `read` | File, also one of the library; `disk` for the file itself when it has another text in the editor | Its text |
 | `save` | File, text | |
 | `outline` | File | List of (level, kind, name, line, last line). Kinds are `class`, `type`, `enum`, `procedure`, `get`, `let` and `set`. Members of a class have level 1 |
 | `complete` | Place | Column where the unfinished word starts, list of (kind, name) with all names that fit there, sorted. Kinds are `variable`, `constant`, `procedure`, `property`, `event`, `class`, `type`, `enum`, `module` and `keyword` |

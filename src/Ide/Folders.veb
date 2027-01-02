@@ -96,6 +96,18 @@ Public Function IsOnDisk(sPath As String) As Boolean
     IsOnDisk = (GetFileAttributes(sPath) <> INVALID_ATTRIBUTES)
 End Function
 
+'--- another one after each change of the file, empty when it is not there
+Public Function GetStamp(sFile As String) As String
+    Dim hFind           As LongPtr
+    Dim uData           As WIN32_FIND_DATA
+
+    hFind = FindFirstFile(sFile, uData)
+    If hFind <> INVALID_HANDLE Then
+        Call FindClose(hFind)
+        GetStamp = Hex$(uData.ftTimes(5)) & "." & Hex$(uData.ftTimes(4)) & "." & uData.nFileSizeLow
+    End If
+End Function
+
 '--- a zero means that it is something else, unless it starts as a Unicode text
 Public Function IsTextFile(sFile As String) As Boolean
     Dim hFile           As LongPtr

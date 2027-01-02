@@ -162,6 +162,7 @@ Class fMain
     Private m_uSettings                 As UcsSettings
     Private m_bLoaded                   As Boolean
     Private m_bTest                     As Boolean
+    Private m_bChecking                 As Boolean
 
     '=========================================================================
     ' Properties
@@ -452,6 +453,8 @@ Class fMain
             End If
             Set oDoc = m_oDocs.Add(sFile)
             pvStartEditor oDoc, aAnswer(1)
+            oDoc.DiskText = aAnswer(1)
+            oDoc.Stamp = GetStamp(sFile)
             oDoc.Edit.IsReadOnly = IsLibraryName(sFile)
             pvRestoreBreaks oDoc
             pvMarkErrors oDoc
@@ -524,6 +527,8 @@ Class fMain
         End If
         oDoc.Edit.IsChanged = False
         oDoc.IsNew = False
+        oDoc.DiskText = oDoc.Edit.Text
+        oDoc.Stamp = GetStamp(sFile)
         pvSaveDocument = True
         pvShowTools
         If sFile <> sOld Then
@@ -537,6 +542,57 @@ Class fMain
         End If
         pvFillTabs
     End Function
+
+    '--- files that another program has changed. Without changes in the editor they get the new text at once, otherwise the user is
+    '--- asked, but only in front of the IDE
+    Private Sub pvCheckFiles(ByVal bCanAsk As Boolean)
+        Dim oDoc            As Document
+        Dim sStamp          As String
+        Dim aAnswer()       As String
+
+        If m_bChecking Then
+            Exit Sub
+        End If
+        m_bChecking = True
+        For Each oDoc In m_oDocs.Items
+            sStamp = oDoc.Stamp
+            If Not oDoc.IsNew And Not oDoc.Edit.IsReadOnly Then
+                sStamp = GetStamp(oDoc.File)
+            End If
+            If LenB(sStamp) <> 0 And sStamp <> oDoc.Stamp And (bCanAsk Or Not oDoc.Edit.IsChanged) Then
+                aAnswer = m_oService.Ask("read", oDoc.File, "disk")
+                '--- the other program can still be writing it
+                If aAnswer(0) = "ok" Then
+                    oDoc.Stamp = sStamp
+                    pvTakeDiskText oDoc, aAnswer(1)
+                End If
+            End If
+        Next
+        m_bChecking = False
+    End Sub
+
+    Private Sub pvTakeDiskText(ByVal oDoc As Document, ByVal sText As String)
+        Dim bReload         As Boolean
+
+        If sText = oDoc.DiskText Then
+            Exit Sub
+        End If
+        oDoc.DiskText = sText
+        bReload = Not oDoc.Edit.IsChanged
+        If Not bReload Then
+            bReload = (AskUser(oDoc.Title & " was changed by another program and has changes here that are not saved." & vbCrLf & vbCrLf & "Load it again and lose the changes here?", vbYesNo Or vbExclamation) = vbYes)
+        End If
+        If bReload Then
+            oDoc.Reload sText
+            oDoc.Edit.IsChanged = False
+            pvSendText oDoc
+        Else
+            '--- also when everything is undone
+            oDoc.Edit.IsChanged = True
+        End If
+        pvFillTabs
+        pvShowTools
+    End Sub
 
     Private Function pvSaveAll() As Boolean
         Dim oDoc            As Document
@@ -1075,6 +1131,7 @@ Class fMain
         pvShowTools
         pvShowTitle
         If Not m_bTest Then
+            tmrWatch.Enabled = True
             pvShowStatus "Ready"
         End If
     End Sub

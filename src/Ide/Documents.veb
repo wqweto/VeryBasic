@@ -46,6 +46,9 @@ Public Class Document
     '=========================================================================
 
     Public File                         As String
+    '--- the file as it was when it was read or saved the last time
+    Public Stamp                        As String
+    Public DiskText                     As String
     '--- it has never been saved
     Public IsNew                        As Boolean
     '--- the compiler has an older text
@@ -105,6 +108,59 @@ Public Class Document
         Edit.Rule(lLine) = IIf(bSet, Rule, vbNullString)
         Edit.Mark(lLine) = lMark
     End Sub
+
+    '--- the breakpoints stay at their statements, one whose line is gone too
+    Public Sub Reload(sText As String)
+        Dim cBreaks         As Collection
+        Dim vBreak          As Variant
+        Dim aParts()        As String
+        Dim aTexts()        As String
+        Dim lIdx            As Long
+        Dim lLine           As Long
+        Dim lFirst          As Long
+        Dim lOldLast        As Long
+        Dim lNewLast        As Long
+
+        Set cBreaks = GetBreaks()
+        ReDim aTexts(0 To cBreaks.Count) As String
+        For Each vBreak In cBreaks
+            lIdx = lIdx + 1
+            aTexts(lIdx) = Edit.LineText(Val(vBreak))
+        Next
+        Edit.MergeText sText, lFirst, lOldLast, lNewLast
+        For lLine = 1 To Edit.LineCount
+            If (Edit.Mark(lLine) And (ucsMrkBreak Or ucsMrkRule)) <> 0 Then
+                SetBreak lLine, False
+            End If
+        Next
+        lIdx = 0
+        For Each vBreak In cBreaks
+            lIdx = lIdx + 1
+            aParts = Split(vBreak, vbTab, Limit:=2)
+            lLine = CLng(aParts(0))
+            If lLine > lOldLast Then
+                lLine = lLine + lNewLast - lOldLast
+            ElseIf lLine >= lFirst Then
+                lLine = pvFindNear(aTexts(lIdx), lLine, lFirst, lNewLast)
+            End If
+            If lLine > 0 Then
+                SetBreak lLine, True, Rule:=aParts(1)
+            End If
+        Next
+    End Sub
+
+    '--- the nearest line with this text, 0 if there is none
+    Private Function pvFindNear(sText As String, ByVal lLine As Long, ByVal lFirst As Long, ByVal lLast As Long) As Long
+        Dim lIdx            As Long
+
+        For lIdx = lFirst To lLast
+            If Trim$(Edit.LineText(lIdx)) = Trim$(sText) Then
+                If pvFindNear = 0 Or Abs(lIdx - lLine) < Abs(pvFindNear - lLine) Then
+                    pvFindNear = lIdx
+                End If
+            End If
+        Next
+    End Function
 
     '=========================================================================
     ' Control events

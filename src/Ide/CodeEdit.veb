@@ -862,6 +862,71 @@ Public Class CodeEdit
         ReplaceRange uFrom.Y, uFrom.X, uTo.Y, uTo.X, sText, Typed:=Typed
     End Sub
 
+    '--- the text of the file after another program has changed it. Only the lines that are not the same are replaced, these are
+    '--- lFirst to lOldLast, now up to lNewLast. The caret stays at its line
+    Public Sub MergeText(sValue As String, lFirst As Long, lOldLast As Long, lNewLast As Long)
+        Dim aNew()          As String
+        Dim aMiddle()       As String
+        Dim lIdx            As Long
+        Dim sMiddle         As String
+        Dim uCaret          As POINTAPI
+        Dim lTop            As Long
+
+        aNew = Split(vbLf & Replace(Replace(sValue, vbCrLf, vbLf), vbCr, vbLf), vbLf)
+        lOldLast = m_lLines
+        lNewLast = UBound(aNew)
+        lFirst = 1
+        Do While lFirst <= lOldLast And lFirst <= lNewLast
+            If m_aLines(lFirst).Text <> aNew(lFirst) Then
+                Exit Do
+            End If
+            lFirst = lFirst + 1
+        Loop
+        Do While lOldLast >= lFirst And lNewLast >= lFirst
+            If m_aLines(lOldLast).Text <> aNew(lNewLast) Then
+                Exit Do
+            End If
+            lOldLast = lOldLast - 1
+            lNewLast = lNewLast - 1
+        Loop
+        If lFirst > lOldLast And lFirst > lNewLast Then
+            Exit Sub
+        End If
+        If lNewLast >= lFirst Then
+            ReDim aMiddle(lFirst To lNewLast) As String
+            For lIdx = lFirst To lNewLast
+                aMiddle(lIdx) = aNew(lIdx)
+            Next
+            sMiddle = Join(aMiddle, vbCrLf)
+        End If
+        uCaret.X = m_lColumn
+        uCaret.Y = pvMapLine(m_lLine, lFirst, lOldLast, lNewLast)
+        lTop = pvMapLine(m_lTop, lFirst, lOldLast, lNewLast)
+        If lOldLast < m_lLines Then
+            ReplaceRange lFirst, 1, lOldLast + 1, 1, sMiddle & IIf(lNewLast >= lFirst, vbCrLf, vbNullString)
+        ElseIf lFirst > 1 Then
+            ReplaceRange lFirst - 1, Len(m_aLines(lFirst - 1).Text) + 1, m_lLines, Len(m_aLines(m_lLines).Text) + 1, IIf(lNewLast >= lFirst, vbCrLf, vbNullString) & sMiddle
+        Else
+            ReplaceRange 1, 1, m_lLines, Len(m_aLines(m_lLines).Text) + 1, sMiddle
+        End If
+        '--- nobody has typed them
+        m_lChanged = 0
+        m_lTop = lTop
+        uCaret.Y = pvGetMin(uCaret.Y, m_lLines)
+        pvSetCaret uCaret.Y, pvGetMin(uCaret.X, Len(m_aLines(uCaret.Y).Text) + 1), False
+        pvUpdateScroll
+        Redraw
+    End Sub
+
+    Private Function pvMapLine(ByVal lLine As Long, ByVal lFirst As Long, ByVal lOldLast As Long, ByVal lNewLast As Long) As Long
+        pvMapLine = lLine
+        If lLine > lOldLast Then
+            pvMapLine = lLine + lNewLast - lOldLast
+        ElseIf lLine > lNewLast And lLine > lFirst Then
+            pvMapLine = IIf(lNewLast > lFirst, lNewLast, lFirst)
+        End If
+    End Function
+
     '--- another text of a line, for undo too. The caret and the selection stay where they are
     Public Sub ReplaceLine(ByVal lLine As Long, sText As String)
         Dim sOld            As String

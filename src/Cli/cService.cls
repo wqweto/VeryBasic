@@ -236,7 +236,7 @@ Private Sub pvHandleFiles()
     Case "files"
         pvAnswerFiles
     Case "read"
-        If pvReadText(m_aFields(2), sText) Then
+        If pvReadText(m_aFields(2), sText, FromDisk:=(m_aFields(3) = "disk")) Then
             m_cAnswer.Add sText
             pvSendLine
         Else
@@ -256,10 +256,12 @@ Private Sub pvHandleFiles()
 End Sub
 
 '--- the text in the editor, or that of the file
-Private Function pvReadText(sFile As String, sText As String) As Boolean
+Private Function pvReadText(sFile As String, sText As String, Optional ByVal FromDisk As Boolean) As Boolean
     Dim lIdx            As Long
 
-    lIdx = pvFindText(sFile)
+    If Not FromDisk Then
+        lIdx = pvFindText(sFile)
+    End If
     If lIdx > 0 Then
         sText = m_aTexts(lIdx).Text
         pvReadText = True

@@ -19,6 +19,12 @@ Import "Service.veb"
 Import "fMainDebug.veb"
 
 '=========================================================================
+' API
+'=========================================================================
+
+Private Declare Function GetActiveWindow Lib "user32" () As LongPtr
+
+'=========================================================================
 ' Constants and member variables
 '=========================================================================
 
@@ -46,6 +52,9 @@ Partial Class fMain
     Private m_sFolder                   As String
     Private m_cProgram                  As Collection
     Private m_bChosenStart              As Boolean
+    '--- files that are not open
+    Private m_cStamps                   As Collection
+    Private m_bWasActive                As Boolean
 
     '=========================================================================
     ' Methods
@@ -84,7 +93,6 @@ Partial Class fMain
             End If
         End If
         WatchFolder sFolder
-        tmrWatch.Enabled = Not m_bTest
         pvAddRecent sFolder
         pvFillExplorer
         If m_oDoc Is Nothing Then
@@ -96,7 +104,6 @@ Partial Class fMain
     Private Sub pvCloseFolder()
         m_sFolder = vbNullString
         WatchFolder vbNullString
-        tmrWatch.Enabled = False
         pvFillExplorer
     End Sub
 
@@ -182,6 +189,34 @@ Partial Class fMain
             Next
         End If
         pvFillExplorer
+    End Sub
+
+    '--- the files of the program without an editor are compared only when the user comes back to the IDE, there can be many
+    Private Sub pvCheckProgram()
+        Dim cStamps         As Collection
+        Dim vFile           As Variant
+        Dim sStamp          As String
+        Dim bHasChanged     As Boolean
+
+        If m_cProgram Is Nothing Or m_eState <> ucsSteEdit Then
+            Exit Sub
+        End If
+        Set cStamps = New Collection
+        For Each vFile In m_cProgram
+            If Not IsLibraryName(CStr(vFile)) And m_oDocs.Find(CStr(vFile)) Is Nothing Then
+                sStamp = GetStamp(CStr(vFile))
+                cStamps.Add sStamp, LCase$(vFile)
+                If Not m_cStamps Is Nothing Then
+                    If ContainsKey(m_cStamps, LCase$(vFile)) Then
+                        bHasChanged = bHasChanged Or m_cStamps.Item(LCase$(vFile)) <> sStamp
+                    End If
+                End If
+            End If
+        Next
+        Set m_cStamps = cStamps
+        If bHasChanged Then
+            m_oService.Post "check", "check"
+        End If
     End Sub
 
     Private Function pvIsProgramFile(sFile As String) As Boolean
@@ -563,9 +598,17 @@ Partial Class fMain
     '=========================================================================
 
     Private Sub tmrWatch_Timer()
+        Dim bIsActive       As Boolean
+
         If HasFolderChanged() Then
             pvFillExplorer
         End If
+        bIsActive = (GetActiveWindow() = hWnd)
+        pvCheckFiles bIsActive
+        If bIsActive And Not m_bWasActive Then
+            pvCheckProgram
+        End If
+        m_bWasActive = bIsActive
     End Sub
 
     Private Sub grdFiles_Opening(ByVal Row As Long)

@@ -103,6 +103,7 @@ The debugger also has:
 - names, parameters and declarations while typing, all uses of a name, and renaming
 - each line written as VB6 does it when the caret leaves it, with the case of names as they are declared
 - find and replace, also in all files of the program
+- files that another program changes are loaded again at once, with a question first when they have changes that are not saved
 - build, tests, formatting and import of VB6 projects from the menus, with their progress in the toolbar
 
 ## Build times
