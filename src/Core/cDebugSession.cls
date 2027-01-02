@@ -153,6 +153,7 @@ Private m_aRoutines()               As UcsRoutineType
 Private m_lRoutines                 As Long
 Private m_aGlobals()                As UcsGlobalType
 Private m_lGlobals                  As Long
+Private m_cGlobals                  As Collection
 '--- breakpoints and watches
 Private m_aBreaks()                 As UcsBreakType
 Private m_lBreaks                   As Long
@@ -521,6 +522,7 @@ Public Function StartSession(sFile As String, sText As String, Optional ByVal In
     ReDim m_aVersions(1 To 64) As UcsVersionType
     ReDim m_aRoutines(1 To 64) As UcsRoutineType
     ReDim m_aGlobals(0 To 63) As UcsGlobalType
+    Set m_cGlobals = New Collection
     ReDim m_aFrames(0 To 0) As UcsFrameType
     ReDim m_aIgnored(0 To 0) As Long
     If Not pvStartHost() Then
@@ -3300,7 +3302,7 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
             If uProgram.Globals(lFresh).DataType = m_aGlobals(lOld).DataType Or uProgram.Globals(lFresh).DataType = ucsTypNone Then
                 aKeep(lOld) = True
             Else
-                m_aGlobals(lOld).IsDeleted = True
+                pvDeleteGlobal lOld
             End If
         End If
         If uProgram.Globals(lFresh).DataType <> ucsTypNone And Not aKeep(IIf(lOld < 0, m_lGlobals, lOld)) Then
@@ -3310,6 +3312,7 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
             m_aGlobals(m_lGlobals).Name = uProgram.Globals(lFresh).Name
             m_aGlobals(m_lGlobals).File = uProgram.Globals(lFresh).File
             m_aGlobals(m_lGlobals).DataType = uProgram.Globals(lFresh).DataType
+            m_cGlobals.Add m_lGlobals, pvGetGlobalKey(m_lGlobals)
             aKeep(m_lGlobals) = True
             m_lGlobals = m_lGlobals + 1
             AddLong m_uPatch.Globals, uProgram.Globals(lFresh).DataType
@@ -3324,12 +3327,22 @@ Private Sub pvUpdateGlobals(uProgram As UcsProgram)
     '--- with an error in the text a declaration may only seem to be missing
     If m_uDiags.Count = 0 Then
         For lOld = 0 To m_lGlobals - 1
-            If Not aKeep(lOld) Then
-                m_aGlobals(lOld).IsDeleted = True
+            If Not aKeep(lOld) And Not m_aGlobals(lOld).IsDeleted Then
+                pvDeleteGlobal lOld
             End If
         Next
     End If
 End Sub
+
+'--- m_cGlobals has only those that are still there, so each of its keys is a name that a file has once
+Private Sub pvDeleteGlobal(ByVal lGlobal As Long)
+    m_aGlobals(lGlobal).IsDeleted = True
+    m_cGlobals.Remove pvGetGlobalKey(lGlobal)
+End Sub
+
+Private Function pvGetGlobalKey(ByVal lGlobal As Long) As String
+    pvGetGlobalKey = m_aGlobals(lGlobal).File & "|" & m_aGlobals(lGlobal).Name
+End Function
 
 '--- most names have another length, which is much faster to see
 Private Function pvIsSameName(sFirst As String, sSecond As String) As Boolean
@@ -3339,17 +3352,12 @@ Private Function pvIsSameName(sFirst As String, sSecond As String) As Boolean
 End Function
 
 Private Function pvFindGlobal(sName As String, ByVal lFile As Long) As Long
-    Dim lIdx            As Long
+    Dim vGlobal         As Variant
 
     pvFindGlobal = -1
-    For lIdx = 0 To m_lGlobals - 1
-        If Not m_aGlobals(lIdx).IsDeleted And m_aGlobals(lIdx).File = lFile Then
-            If pvIsSameName(m_aGlobals(lIdx).Name, sName) Then
-                pvFindGlobal = lIdx
-                Exit Function
-            End If
-        End If
-    Next
+    If SearchCollection(m_cGlobals, lFile & "|" & sName, vGlobal) Then
+        pvFindGlobal = vGlobal
+    End If
 End Function
 
 Private Function pvAddVersion() As Long
