@@ -30,6 +30,7 @@ Private m_uDiags                    As UcsDiagnostics
 Private m_lLanguage                 As Long
 Private m_aTexts()                  As UcsTextType
 Private m_lTexts                    As Long
+Private m_cTexts                    As Collection
 
 Private Type UcsTextType
     Id                  As Long
@@ -57,6 +58,7 @@ Public Function CompileResources(sFile As String, sOutput As String) As Boolean
     m_uDiags.Count = 0
     m_lLanguage = LNG_LANGUAGE
     m_lTexts = 0
+    Set m_cTexts = New Collection
     ReDim m_aTexts(1 To 64) As UcsTextType
     InitResources
     If Not ReadSourceFile(m_sFile, sText) Then
@@ -225,18 +227,18 @@ End Sub
 '--- strings
 
 Private Sub pvAddText(ByVal lNode As Long, ByVal lId As Long, sText As String)
-    Dim lIdx            As Long
+    Dim sKey            As String
 
     If Len(sText) > LNG_MAX_STRING Then
         pvReport ucsErrConstantFailed, lNode, Param:=GetErrorText(ucsErrOverflow)
         Exit Sub
     End If
-    For lIdx = 1 To m_lTexts
-        If m_aTexts(lIdx).Id = lId And m_aTexts(lIdx).Language = m_lLanguage Then
-            pvReport ucsErrAlreadyDeclared, lNode, Param:=CStr(lId)
-            Exit Sub
-        End If
-    Next
+    sKey = "#" & lId & "|" & m_lLanguage
+    If SearchCollection(m_cTexts, sKey) Then
+        pvReport ucsErrAlreadyDeclared, lNode, Param:=CStr(lId)
+        Exit Sub
+    End If
+    m_cTexts.Add True, sKey
     m_lTexts = m_lTexts + 1
     If m_lTexts > UBound(m_aTexts) Then
         ReDim Preserve m_aTexts(1 To 2 * m_lTexts) As UcsTextType
