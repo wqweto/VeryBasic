@@ -13,20 +13,20 @@ two: active Doc 2, forms 3, menu [&Document][&Windows]
 text hello True fChild fChild True
 Doc 1 activate
 Doc 1 text got focus
+Doc 1 text lost focus
 Doc 1 deactivate
 Doc 2 activate
-Doc 1 text lost focus
 Doc 2 text got focus
 --- step 2
 place 0 0
 Doc 1 resize 0
 place 300 450 3000 2400
-Doc 2 text lost focus
 focus: active Doc 1, forms 3, menu [&Document][&Windows]
 Doc 1 resize 2
 max: active Doc 1, forms 3, menu [][&Document][&Windows][][][]
 states 2 0
 Doc 1 resize 0
+Doc 2 text lost focus
 Doc 2 deactivate
 Doc 1 activate
 Doc 1 text got focus
@@ -42,11 +42,11 @@ Doc 2 text got focus
 --- step 4
 Document load False
 Document resize 0
-Doc 2 text lost focus
 default: active Document, forms 3, menu [&Document][&Windows]
 Document resize 0
 Doc 2 resize 0
 error 404 MDI child forms cannot be shown modally
+Doc 2 text lost focus
 Doc 2 deactivate
 Document activate
 Document text got focus

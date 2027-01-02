@@ -1,0 +1,36 @@
+args: run focus-events.veb
+--- output
+> shown
+  first activate
+  first text got
+> twice
+  first text lost
+  first option two got
+  first option two click
+  first text got
+> other form
+  first text lost
+  first deactivate
+  second activate
+  second text got
+> back
+  second text lost
+  second deactivate
+  first activate
+  first text got
+> option
+  first text lost
+  first option one got
+  first option one click
+  first option two got
+  first option two click
+> down True
+  first text got
+> next txtOne
+  first text validate
+> hidden optTwo
+  first text lost
+  first option two got
+> unloaded at once
+  second activate
+  second text got

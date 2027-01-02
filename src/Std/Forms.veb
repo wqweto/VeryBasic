@@ -886,6 +886,7 @@ Private Const WM_MDIICONARRANGE             As Long = &H228
 Private Const WM_MDIGETACTIVE               As Long = &H229
 Private Const WM_MDISETMENU                 As Long = &H230
 Private Const WM_CHILD_ACTIVATED            As Long = &H8001&
+Private Const WM_FOCUS_EVENT                As Long = &H8002&
 Private Const WM_DROPFILES                  As Long = &H233
 '--- parts of a window
 Private Const HTTRANSPARENT                 As Long = -1
@@ -1617,6 +1618,9 @@ Private m_oLeft                     As ControlBase
 Private m_bKeepsFocus               As Boolean
 Private m_bUserMoves                As Boolean
 Private m_bKeyMoves                 As Boolean
+Private m_oFocused                  As ControlBase
+Private m_oActiveForm               As Form
+Private m_cFocusEvents              As Collection
 '--- keys
 Private m_lSkipChar                 As Long
 Private m_lSkipKey                  As Long
@@ -1643,6 +1647,18 @@ Public Enum UcsControlLimitEnum
     ucsLimButton
     ucsLimList
     ucsLimCombo
+End Enum
+
+Private Enum UcsFocusEventEnum
+    ucsFocGot
+    ucsFocLost
+    ucsFocOwnGot
+    ucsFocOwnLost
+    ucsFocEnter
+    ucsFocExit
+    ucsFocClick
+    ucsFocActivate
+    ucsFocDeactivate
 End Enum
 
 Private Enum UcsFormStateEnum
@@ -2207,10 +2223,11 @@ Private Sub pvTrackHost()
     Dim oOld            As ControlBase
 
     Set oHost = pvFindOuter(GetFocus())
-    If Not oHost Is Nothing Then
-        If Not oHost.frIsHost Then
-            Set oHost = Nothing
-        End If
+    If oHost Is Nothing Then
+        '--- a message box or another program
+        Exit Sub
+    ElseIf Not oHost.frIsHost Then
+        Set oHost = Nothing
     End If
     If Not oHost Is m_oFocusHost Then
         Set oOld = m_oFocusHost
@@ -2224,11 +2241,11 @@ Private Sub pvTrackHost()
         End If
         Set m_oFocusHost = oHost
         If Not oOld Is Nothing Then
-            oOld.frRaiseHostFocus False
+            oOld.frSwitchFocus False, 0
         End If
         If Not oHost Is Nothing Then
             pvLeaveInside oHost
-            oHost.frRaiseHostFocus True
+            oHost.frSwitchFocus True, 0
         End If
     End If
     If Not oHost Is Nothing Then
@@ -2239,6 +2256,58 @@ End Sub
 Private Sub pvLeaveInside(oOther As ControlBase)
     If Not m_oInside Is Nothing Then
         m_oInside.frLeaveInside oOther
+    End If
+End Sub
+
+'--- as in VB6 the program hears about the focus when it takes messages, not inside of SetFocus or Show
+Private Sub pvPostFocusEvent(oBase As ControlBase, ByVal eEvent As UcsFocusEventEnum)
+    If m_cFocusEvents Is Nothing Then
+        Set m_cFocusEvents = New Collection
+    End If
+    m_cFocusEvents.Add Array(oBase, eEvent)
+    Call PostMessage(pvGetParking(), WM_FOCUS_EVENT, 0, 0)
+End Sub
+
+Private Sub pvRaiseFocusEvent()
+    Dim vEvent          As Variant
+    Dim oBase           As ControlBase
+
+    If m_cFocusEvents.Count > 0 Then
+        vEvent = m_cFocusEvents.Item(1)
+        m_cFocusEvents.Remove 1
+        Set oBase = vEvent(0)
+        oBase.frRaiseFocusEvent vEvent(1)
+    End If
+End Sub
+
+Private Sub pvFlushFocusEvents()
+    Dim lCount          As Long
+
+    If Not m_cFocusEvents Is Nothing Then
+        For lCount = m_cFocusEvents.Count To 1 Step -1
+            pvRaiseFocusEvent
+        Next
+    End If
+End Sub
+
+'--- a control that is gone hears nothing more
+Private Sub pvForgetFocus(oBase As ControlBase, Optional ByVal WithControls As Boolean)
+    Dim lIdx            As Long
+    Dim oOther          As ControlBase
+
+    If m_oFocused Is oBase And Not WithControls Then
+        Set m_oFocused = Nothing
+    End If
+    If Not m_cFocusEvents Is Nothing Then
+        For lIdx = m_cFocusEvents.Count To 1 Step -1
+            Set oOther = m_cFocusEvents.Item(lIdx)(0)
+            If WithControls Then
+                Set oOther = oOther.frGetForm()
+            End If
+            If oOther Is oBase Then
+                m_cFocusEvents.Remove lIdx
+            End If
+        Next
     End If
 End Sub
 
@@ -2321,6 +2390,9 @@ Private Function pvWindowProc(ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal w
             If pvHandleParked(lParam, pvWindowProc) Then
                 Exit Function
             End If
+        ElseIf wMsg = WM_FOCUS_EVENT Then
+            pvRaiseFocusEvent
+            Exit Function
         End If
         pvWindowProc = DefWindowProc(hWnd, wMsg, wParam, lParam)
         Exit Function
@@ -3088,6 +3160,9 @@ Public Class ControlBase
     Private m_lTabIndex                 As Long
     Private m_bTabStop                  As Boolean
     Private m_bCanGetFocus              As Boolean
+    Private m_bIsRefused                As Boolean
+    Private m_bTakesFocus               As Boolean
+    Private m_bIsPressed                As Boolean
     Private m_bIsDefault                As Boolean
     Private m_bIsCancel                 As Boolean
     Private m_bShowsDefault             As Boolean
@@ -4408,10 +4483,18 @@ Public Class ControlBase
 
     '--- a user control gives the focus to the first control inside. False when another control has kept it
     Friend Function frTakeFocus() As Boolean
-        Dim cStops          As Collection
+        Dim oForm           As Form
         Dim oFirst          As ControlBase
+        Dim cStops          As Collection
 
         If m_oInside Is Me And pvHasFocus(GetFocus()) Then
+            frTakeFocus = True
+            Exit Function
+        End If
+        If m_eKind = ucsCtkForm Then
+            '--- one of its controls has it
+            Set oForm = frGetOwner()
+            oForm.frTakeActive
             frTakeFocus = True
             Exit Function
         End If
@@ -4644,17 +4727,35 @@ Public Class ControlBase
         frIsAround = pvHasFocus(hWnd)
     End Function
 
-    '--- the focus is on a window inside
-    Friend Sub frRaiseHostFocus(ByVal bSet As Boolean)
-        If bSet Then
-            frMakeActive
-            pvRaiseEnter 0
+    Friend Sub frRaiseFocusEvent(ByVal eEvent As UcsFocusEventEnum)
+        Dim oForm           As Form
+
+        Select Case eEvent
+        Case ucsFocGot
             RaiseEvent GotFocus
+        Case ucsFocLost
+            RaiseEvent LostFocus
+        Case ucsFocOwnGot
             RaiseEvent BaseOwnGotFocus
-        Else
-            pvRaiseExit 0
-        End If
+        Case ucsFocOwnLost
+            RaiseEvent BaseOwnLostFocus
+        Case ucsFocClick
+            RaiseEvent Click
+        Case ucsFocEnter, ucsFocExit
+            RaiseEvent BaseFocus(eEvent = ucsFocEnter)
+        Case Else
+            Set oForm = frGetOwner()
+            oForm.frRaiseActive eEvent = ucsFocActivate
+        End Select
     End Sub
+
+    Friend Property Get frIsPressed() As Boolean
+        frIsPressed = m_bIsPressed
+    End Property
+
+    Friend Property Get frTakesFocus() As Boolean
+        frTakesFocus = m_bTakesFocus
+    End Property
 
     Friend Property Get frIsReady() As Boolean
         frIsReady = m_bReady
@@ -4754,6 +4855,7 @@ Public Class ControlBase
         If Not m_oControls Is Nothing Then
             m_oControls.frClear
         End If
+        pvForgetFocus Me
         pvRemoveSlot m_lSlot
         m_bIsClearing = False
         Set m_oContainer = Nothing
@@ -5428,6 +5530,10 @@ EH:
                 Call ClientToScreen(m_hWnd, m_uDragPoint)
                 pvTrackDrag wMsg
                 bHandled = True
+            ElseIf m_bIsRefused And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then
+                '--- of a press that the control did not get
+                m_bIsRefused = False
+                Exit Function
             ElseIf m_eKind = ucsCtkNative And (wMsg = WM_LBUTTONUP Or wMsg = WM_RBUTTONUP Or wMsg = WM_MBUTTONUP) Then
                 '--- the click of a button comes before MouseUp
                 frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
@@ -5447,7 +5553,7 @@ EH:
                 ElseIf Not m_bIsWindowless Then
                     pvHandleMouse wMsg, wParam, lParam, oTarget
                     '--- the event can start to drag
-                    bHandled = bHandled Or Not m_oDragged Is Nothing
+                    bHandled = bHandled Or m_bIsRefused Or Not m_oDragged Is Nothing
                 End If
             End If
         Case WM_CAPTURECHANGED
@@ -5501,7 +5607,13 @@ EH:
         '--- the window can be closed by now
         If Not bHandled And (m_hWnd <> 0 Or wMsg = WM_NCDESTROY) Then
             If m_lpOldProc <> 0 Then
+                If wMsg = WM_SETFOCUS Then
+                    m_bTakesFocus = True
+                End If
                 frHandleMessage = CallWindowProc(m_lpOldProc, hWnd, wMsg, wParam, lParam)
+                If wMsg = WM_SETFOCUS Then
+                    m_bTakesFocus = False
+                End If
             ElseIf m_hClient <> 0 And wMsg <> WM_SIZE Then
                 '--- it would give the whole window to the children
                 frHandleMessage = DefFrameProc(hWnd, m_hClient, wMsg, wParam, lParam)
@@ -5818,6 +5930,7 @@ EH:
         Dim lX              As Long
         Dim lY              As Long
         Dim nButton         As Integer
+        Dim hFocus          As LongPtr
 
         lX = pvGetLow(lParam)
         lY = pvGetHigh(lParam)
@@ -5842,10 +5955,18 @@ EH:
             End If
             oControl.frRaiseMouse wMsg, nButton, lX, lY
         Case WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN
-            If m_eKind <> ucsCtkNative Then
-                If oControl Is Me And m_eKind <> ucsCtkForm And m_bCanGetFocus And GetFocus() <> m_hWnd Then
-                    Call SetFocusTo(m_hWnd)
+            If m_eKind <> ucsCtkForm And m_bCanGetFocus And Not pvHasFocus(GetFocus()) And IIf(m_eKind = ucsCtkNative, wMsg = WM_LBUTTONDOWN, oControl Is Me) Then
+                '--- the other control hears Validate before MouseDown, and can keep the focus
+                hFocus = GetFocus()
+                m_bIsPressed = True
+                Call SetFocusTo(m_hWnd)
+                m_bIsPressed = False
+                m_bIsRefused = (hFocus <> 0 And GetFocus() = hFocus)
+                If m_bIsRefused Then
+                    Exit Sub
                 End If
+            End If
+            If m_eKind <> ucsCtkNative Then
                 If m_hWnd <> 0 Then
                     Call SetCapture(m_hWnd)
                     Set m_oCapture = oControl
@@ -5906,6 +6027,10 @@ EH:
 
     Friend Sub frRaiseClick()
         RaiseEvent Click
+    End Sub
+
+    Friend Sub frPostClick()
+        pvPostFocusEvent Me, ucsFocClick
     End Sub
 
     Friend Sub frRaiseDblClick()
@@ -5999,6 +6124,8 @@ EH:
 
         If (m_hWnd <> 0 Or m_bIsLight) And m_eKind <> ucsCtkForm Then
             If pvHasFocus(GetFocus()) Then
+                '--- it is asked, but cannot keep the focus
+                frGetPending().frValidate
                 Set oForm = frGetForm().frGetOwner()
                 oForm.frLeaveControl Me
             End If
@@ -6043,9 +6170,15 @@ EH:
         If Not m_oTop Is Nothing Then
             bInner = Not m_oTop.frTop Is Nothing
         End If
+        If bInner And Not m_bUserMoves And Not oOther Is Nothing Then
+            '--- after SetFocus the other one is first
+            If Not oOther.frIsLight Then
+                oOther.frEnter frGetFocusWindow()
+            End If
+        End If
         If bInner Then
-            RaiseEvent BaseOwnLostFocus
-            RaiseEvent LostFocus
+            pvPostFocusEvent Me, ucsFocOwnLost
+            pvPostFocusEvent Me, ucsFocLost
             frExit hOther
         End If
         If Not oOther Is Nothing Then
@@ -6054,11 +6187,11 @@ EH:
             End If
         End If
         If Not bInner Then
-            RaiseEvent BaseOwnLostFocus
+            pvPostFocusEvent Me, ucsFocOwnLost
             frExit hOther
             If Not frGetForm().frIsClearing Then
                 '--- a form that is unloaded does not hear it
-                RaiseEvent LostFocus
+                pvPostFocusEvent Me, ucsFocLost
             End If
         Else
             Set oLevel = m_oTop
@@ -6073,9 +6206,9 @@ EH:
         If pvHasFocus(hOther) Then
             Exit Sub
         ElseIf bSet Then
-            RaiseEvent GotFocus
+            pvPostFocusEvent Me, ucsFocGot
         Else
-            RaiseEvent LostFocus
+            pvPostFocusEvent Me, ucsFocLost
         End If
     End Sub
 
@@ -6083,7 +6216,7 @@ EH:
         If Not pvHasFocus(hOther) Then
             If Not m_bEntered Then
                 m_bEntered = True
-                RaiseEvent BaseFocus(True)
+                pvPostFocusEvent Me, ucsFocEnter
             End If
             If Not m_oTop Is Nothing Then
                 m_oTop.frEnter hOther
@@ -6095,7 +6228,7 @@ EH:
         If Not pvHasFocus(hOther) Then
             If m_bEntered Then
                 m_bEntered = False
-                RaiseEvent BaseFocus(False)
+                pvPostFocusEvent Me, ucsFocExit
             End If
             If Not m_oTop Is Nothing Then
                 m_oTop.frExit hOther
@@ -6151,6 +6284,8 @@ EH:
     End Function
 
     Private Sub pvHandleFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
+        Dim oForm           As Form
+
         If m_bKeepsFocus Then
             '--- it goes back to the control that has refused to lose it
             Exit Sub
@@ -6168,14 +6303,21 @@ EH:
                 End If
                 Exit Sub
             End If
-            If m_eKind <> ucsCtkForm Then
-                '--- a form gives the focus back to its control
+            If m_eKind = ucsCtkForm Then
+                '--- Windows gives it to the form after a message box
+                Set oForm = frGetOwner()
+                If oForm.frPassFocus() Then
+                    Exit Sub
+                End If
+            Else
                 pvLeaveInside Me
             End If
             If Not m_oKeeper Is Nothing Then
                 pvKeepFocus
                 Exit Sub
             ElseIf GetFocus() <> frGetFocusWindow() Then
+                Exit Sub
+            ElseIf pvIsRefused() Then
                 Exit Sub
             End If
         ElseIf pvIsInside(hOther) Then
@@ -6188,26 +6330,73 @@ EH:
         ElseIf Not pvValidate(hOther, m_oKeeper) Then
             Set m_oLeft = Me
             Exit Sub
+        ElseIf Not pvIsSameForm(hOther) Then
+            '--- the events come when another form becomes active
+            Exit Sub
         End If
         frSwitchFocus bSet, hOther
     End Sub
 
-    '--- the events of both
+    '--- a combo box does not hear when its text loses the focus, so it is asked now
+    Private Function pvIsRefused() As Boolean
+        If Not m_oFocused Is Nothing And Not m_oFocused Is Me Then
+            If m_oFocused.frGetForm() Is frGetForm() Then
+                pvIsRefused = Not m_oFocused.frLetGo(frGetFocusWindow())
+                If pvIsRefused Then
+                    m_bKeepsFocus = True
+                    Call SetFocusTo(m_oFocused.frGetFocusWindow())
+                    m_bKeepsFocus = False
+                End If
+            End If
+        End If
+    End Function
+
+    Private Function pvIsSameForm(ByVal hOther As LongPtr) As Boolean
+        Dim oOther          As ControlBase
+        Dim oForm           As Form
+
+        Set oOther = pvFindOuter(hOther)
+        If Not oOther Is Nothing And Not oOther Is Me Then
+            pvIsSameForm = (oOther.frGetForm() Is frGetForm())
+            If pvIsSameForm And oOther.frKind = ucsCtkForm Then
+                '--- the form gives it back
+                Set oForm = oOther.frGetOwner()
+                pvIsSameForm = Not oForm.frHasActive()
+            End If
+        End If
+    End Function
+
+    '--- the events of both. A control that has lost it to another program or to a message box does not hear about it, and also
+    '--- not when it has it again
     Friend Sub frSwitchFocus(ByVal bSet As Boolean, ByVal hOther As LongPtr)
-        If bSet Then
+        Dim oForm           As Form
+
+        If bSet = (m_oFocused Is Me) Then
+            Exit Sub
+        ElseIf bSet Then
             If m_eKind <> ucsCtkForm Then
                 frMakeActive
             End If
+            '--- an MDI child that was not active is now, and its event is first
+            Set oForm = frGetForm().frGetOwner()
+            oForm.frAnnounceChild
+            If m_oFocused Is Me Then
+                Exit Sub
+            ElseIf Not m_oFocused Is Nothing Then
+                m_oFocused.frSwitchFocus False, frGetFocusWindow()
+            End If
+            Set m_oFocused = Me
             If m_bIsLight Then
                 '--- as in VB6 the form hears it first
-                RaiseEvent GotFocus
+                pvPostFocusEvent Me, ucsFocGot
                 pvRaiseEnter hOther
             Else
                 pvRaiseEnter hOther
-                RaiseEvent GotFocus
+                pvPostFocusEvent Me, ucsFocGot
             End If
-            RaiseEvent BaseOwnGotFocus
+            pvPostFocusEvent Me, ucsFocOwnGot
         Else
+            Set m_oFocused = Nothing
             If Not m_oLink Is Nothing Then
                 m_oLink.frSave
             End If
@@ -6232,7 +6421,7 @@ EH:
             Set m_oLeft = Me
         Else
             Set m_oInside = Nothing
-            pvRaiseExit oOther.frGetFocusWindow()
+            frSwitchFocus False, oOther.frGetFocusWindow()
         End If
     End Sub
 
@@ -6405,7 +6594,7 @@ EH:
     End Function
 
     '--- the controls that Tab goes to, in their order. A user control with controls stands for them
-    Friend Sub frAddStops(cStops As Collection, ByVal bAll As Boolean)
+    Friend Sub frAddStops(cStops As Collection, ByVal bAll As Boolean, Optional ByVal Options As Boolean)
         Dim cSorted         As Collection
         Dim oControl        As ControlBase
         Dim lIdx            As Long
@@ -6427,10 +6616,10 @@ EH:
         For Each oControl In cSorted
             lCount = cStops.Count
             If Not oControl.Controls Is Nothing Then
-                oControl.frAddStops cStops, bAll
+                oControl.frAddStops cStops, bAll, Options:=Options
             End If
             If cStops.Count = lCount Then
-                If bAll Or (oControl.frCanFocus() And oControl.TabStop) Then
+                If bAll Or (oControl.frCanFocus() And (oControl.TabStop Or (Options And TypeOf oControl.frGetOwner() Is OptionButton))) Then
                     cStops.Add oControl
                 End If
             End If
@@ -8916,22 +9105,31 @@ Public Class Form
         pvUnloadChildren = True
     End Function
 
-    Friend Sub frDeactivate()
-        RaiseEvent Deactivate
+    Friend Sub frRaiseActive(ByVal bActive As Boolean)
+        If bActive Then
+            RaiseEvent Activate
+        Else
+            RaiseEvent Deactivate
+        End If
     End Sub
 
-    Private Sub pvAnnounceChild()
-        If m_oActiveChild Is Me Or m_eState <> ucsFrsLoaded Then
+    '--- the events of the form that was active
+    Private Sub pvLeaveForm(oForm As Form)
+        If Not oForm Is Nothing Then
+            If Not m_oFocused Is Nothing Then
+                m_oFocused.frSwitchFocus False, 0
+            End If
+            pvPostFocusEvent pvBase(oForm), ucsFocDeactivate
+        End If
+    End Sub
+
+    Friend Sub frAnnounceChild()
+        If Not m_bMDIChild Or m_oActiveChild Is Me Or m_eState <> ucsFrsLoaded Then
             Exit Sub
         End If
-        If Not m_oActiveChild Is Nothing Then
-            m_oActiveChild.frDeactivate
-        End If
-        '--- the event can have unloaded it
-        If pvBase.frHasWindow() Then
-            Set m_oActiveChild = Me
-            pvActivate
-        End If
+        pvLeaveForm m_oActiveChild
+        Set m_oActiveChild = Me
+        pvActivate
     End Sub
 
     Private Sub pvActivateChild()
@@ -9178,8 +9376,23 @@ Public Class Form
         If m_oActiveChild Is Me Then
             Set m_oActiveChild = Nothing
         End If
-        pvBase.frRaiseHide
+        If m_oActiveForm Is Me Then
+            Set m_oActiveForm = Nothing
+        End If
         pvBase.frIsClearing = True
+        pvForgetFocus pvBase.frGetForm(), WithControls:=True
+        If Not m_oFocused Is Nothing Then
+            If m_oFocused.frGetForm() Is pvBase.frGetForm() Then
+                If m_oFocused.frKind = ucsCtkForm Then
+                    Set m_oFocused = Nothing
+                Else
+                    '--- only the user controls on it hear about it
+                    m_oFocused.frSwitchFocus False, 0
+                    pvFlushFocusEvents
+                End If
+            End If
+        End If
+        pvBase.frRaiseHide
         If m_bMDIChild Then
             m_bKeepsFocus = True
             Call SendMessage(m_hMdiClient, WM_MDIDESTROY, hWnd, 0)
@@ -9274,6 +9487,11 @@ Public Class Form
                 Exit Function
             End If
         End If
+        If wMsg = WM_KEYUP And nKey >= vbKeyLeft And nKey <= vbKeyDown And nKey = m_lSkipKey Then
+            m_lSkipKey = 0
+            frHandleKey = True
+            Exit Function
+        End If
         If m_bKeyPreview And Not oControl Is oBase Then
             oBase.frRaiseKey wMsg, nKey, nShift
             If nKey = 0 Then
@@ -9282,9 +9500,33 @@ Public Class Form
             End If
         End If
         If wMsg = WM_KEYDOWN And nKey >= vbKeyLeft And nKey <= vbKeyDown Then
-            frHandleKey = pvMoveFocus(oControl, nKey, nShift)
+            m_lSkipKey = 0
+            If pvMoveFocus(oControl, nKey, nShift) Then
+                m_lSkipKey = nKey
+                frHandleKey = True
+            End If
         End If
     End Function
+
+    '--- to the control that had it or to the first one, False when there is none
+    Friend Function frPassFocus() As Boolean
+        frPassFocus = frHasActive()
+        If frPassFocus Then
+            pvRestoreFocus
+        End If
+    End Function
+
+    Friend Function frHasActive() As Boolean
+        frHasActive = Not pvFindActive() Is Nothing
+    End Function
+
+    Friend Sub frTakeActive()
+        If m_bMDIChild Then
+            pvActivateChild
+        ElseIf GetActiveWindow() <> hWnd Then
+            Call SetActiveWindow(hWnd)
+        End If
+    End Sub
 
     Friend Sub frLeaveControl(oControl As ControlBase)
         If Not pvFocusNext(oControl, False, ByCode:=True) Then
@@ -9480,7 +9722,6 @@ Public Class Form
             Else
                 Call SetForegroundWindow(hWnd)
             End If
-            Call UpdateWindow(hWnd)
         End If
     End Sub
 
@@ -9493,10 +9734,17 @@ Public Class Form
         If Not oControl Is Nothing Then
             oControl.frMakeActive
         End If
-        RaiseEvent Activate
-        If pvBase.frHasWindow() Then
-            pvRestoreFocus
+        If Not m_oActiveForm Is Me Then
+            If Not m_bMDIChild Then
+                pvLeaveForm m_oActiveForm
+                Set m_oActiveForm = Me
+            End If
+            If Not oControl Is Nothing Then
+                oControl.frEnter 0
+            End If
+            pvPostFocusEvent pvBase, ucsFocActivate
         End If
+        pvRestoreFocus
     End Sub
 
     '--- Windows tells about the size once more when it shows the form. For VB6 the form is visible then, so it gets the
@@ -9658,11 +9906,8 @@ Public Class Form
                 pvMoveFocus = pvFocusNext(oControl, (nShift And vbShiftMask) <> 0)
             End If
         Case vbKeyLeft, vbKeyUp, vbKeyRight, vbKeyDown
-            If TypeOf oOwner Is OptionButton Then
-                pvFocusOption oControl, nKey = vbKeyLeft Or nKey = vbKeyUp
-                pvMoveFocus = True
-            ElseIf TypeOf oOwner Is CommandButton Or TypeOf oOwner Is CheckBox Then
-                pvMoveFocus = pvFocusNext(oControl, nKey = vbKeyLeft Or nKey = vbKeyUp)
+            If TypeOf oOwner Is OptionButton Or TypeOf oOwner Is CommandButton Or TypeOf oOwner Is CheckBox Then
+                pvMoveFocus = pvFocusNext(oControl, nKey = vbKeyLeft Or nKey = vbKeyUp, AlsoOptions:=True)
             End If
         Case vbKeyReturn, vbKeyEscape
             If nShift <> 0 Then
@@ -9710,13 +9955,13 @@ Public Class Form
         End Select
     End Function
 
-    Private Function pvFocusNext(oControl As ControlBase, ByVal bBack As Boolean, Optional ByVal ByCode As Boolean) As Boolean
+    Private Function pvFocusNext(oControl As ControlBase, ByVal bBack As Boolean, Optional ByVal ByCode As Boolean, Optional ByVal AlsoOptions As Boolean) As Boolean
         Dim cStops          As Collection
         Dim oElem           As ControlBase
         Dim lIdx            As Long
 
         Set cStops = New Collection
-        pvBase.frAddStops cStops, False
+        pvBase.frAddStops cStops, False, Options:=AlsoOptions
         If cStops.Count = 0 Then
             Exit Function
         ElseIf cStops.Count = 1 And cStops.Item(1) Is oControl Then
@@ -9747,44 +9992,6 @@ Public Class Form
         End If
         pvFocusNext = True
     End Function
-
-    '--- the next one in the same container
-    Private Sub pvFocusOption(oControl As ControlBase, ByVal bBack As Boolean)
-        Dim cStops          As Collection
-        Dim oElem           As ControlBase
-        Dim oFirst          As ControlBase
-        Dim oBefore         As ControlBase
-        Dim oAfter          As ControlBase
-        Dim oLast           As ControlBase
-        Dim oOption         As OptionButton
-
-        Set cStops = New Collection
-        oControl.frTop.frAddStops cStops, True
-        For Each oElem In cStops
-            If TypeOf oElem.frGetOwner() Is OptionButton And oElem.frContainer Is oControl.frContainer And oElem.frCanFocus() Then
-                If oElem.TabIndex < oControl.TabIndex Then
-                    Set oBefore = oElem
-                ElseIf oElem.TabIndex > oControl.TabIndex And oAfter Is Nothing Then
-                    Set oAfter = oElem
-                End If
-                If oFirst Is Nothing Then
-                    Set oFirst = oElem
-                End If
-                Set oLast = oElem
-            End If
-        Next
-        If bBack Then
-            Set oElem = IIf(oBefore Is Nothing, oLast, oBefore)
-        Else
-            Set oElem = IIf(oAfter Is Nothing, oFirst, oAfter)
-        End If
-        If Not oElem Is oControl Then
-            If oElem.frMoveFocus() Then
-                Set oOption = oElem.frGetOwner()
-                oOption.Value = True
-            End If
-        End If
-    End Sub
 
     '--- menus
 
@@ -9992,10 +10199,6 @@ Public Class Form
             If Not pvFindFrame().frGetActiveChild() Is Me Then
                 pvActivateChild
             End If
-        Case WM_SETFOCUS
-            If m_oActiveChild Is Me And Not pvFindActive() Is Nothing Then
-                pvRestoreFocus
-            End If
         Case WM_MDIACTIVATE
             If lParam = hWnd Then
                 frUpdateMenu
@@ -10003,13 +10206,12 @@ Public Class Form
                 Call PostMessage(hWnd, WM_CHILD_ACTIVATED, 0, 0)
             End If
         Case WM_CHILD_ACTIVATED
-            pvAnnounceChild
+            '--- another one can be active by now
+            If pvFindFrame().frGetActiveChild() Is Me Then
+                frAnnounceChild
+            End If
         Case WM_ACTIVATE
-            If (wParam And &HFFFF&) = 0 Then
-                If m_eState <> ucsFrsUnloading And m_bWasShown Then
-                    RaiseEvent Deactivate
-                End If
-            ElseIf pvGetHigh(wParam) = 0 Then
+            If (wParam And &HFFFF&) <> 0 And pvGetHigh(wParam) = 0 Then
                 If m_bWasShown Then
                     pvActivate
                 Else
@@ -12615,7 +12817,7 @@ Public Class Label
         lRight = lLeft + Base.frWidth
         If m_eAlignment = vbRightJustify Then
             lLeft = lRight - lWidth
-        ElseIf m_eAlignment = vbCenter And Not m_bWordWrap Then
+        ElseIf m_eAlignment = vbCenter And (Not m_bWordWrap Or lWidth > Base.frWidth) Then
             '--- grows to both sides, one pixel more than it needs
             lWidth = lRight + lLeft - lWidth - 1
             lLeft = Int(lWidth / 2)
@@ -12625,7 +12827,7 @@ Public Class Label
     End Sub
 
     '--- of the longest line. DrawText moves some letters closer together, VB6 takes the sum of their widths. With
-    '--- a limit the text is broken at the spaces, and those at the end of a line count too
+    '--- a limit the text is broken at the spaces, and those at the end of a line count too when they are on the right
     Private Function pvGetTextWidth(ByVal hDC As LongPtr, ByVal lLimit As Long) As Long
         Dim sText           As String
         Dim vLine           As Variant
@@ -12644,7 +12846,7 @@ Public Class Label
                 For Each vWord In Split(vLine, " ")
                     If LenB(sLine) <> 0 And LenB(vWord) <> 0 Then
                         If pvGetExtent(hDC, sLine & vWord) > lLimit Then
-                            pvGetTextWidth = pvGetLarger(pvGetTextWidth, pvGetExtent(hDC, sLine))
+                            pvGetTextWidth = pvGetLarger(pvGetTextWidth, pvGetExtent(hDC, IIf(m_eAlignment = vbLeftJustify, sLine, RTrim$(sLine))))
                             sLine = vbNullString
                         End If
                     End If
@@ -14000,7 +14202,12 @@ Public Class OptionButton
                 Next
             End If
             If bValue And Base.frHasWindow() Then
-                Base.frRaiseClick
+                If Base.frTakesFocus Then
+                    '--- after GotFocus
+                    Base.frPostClick
+                Else
+                    Base.frRaiseClick
+                End If
             End If
         End If
     End Property
@@ -14064,7 +14271,8 @@ Public Class OptionButton
     End Sub
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
-        If Message = WM_COMMAND And Code = BN_CLICKED Then
+        '--- Windows also selects one that gets the focus. With the mouse the click comes when the button is up
+        If Message = WM_COMMAND And Code = BN_CLICKED And Not Base.frIsPressed Then
             Value = True
         End If
     End Sub

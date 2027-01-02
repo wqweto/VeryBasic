@@ -4,4 +4,5 @@ stop txtTwo
 no stop picTwo
   enter
 part ctlPart txtFirst
+  enter
 again ctlPart txtSecond

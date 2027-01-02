@@ -6,9 +6,9 @@ Items "of" today
   Detail txtName RptTextBox
   Detail txtPrice RptTextBox
   Footer fncTotal RptLine
-activate
 shown True Items forms 0
 late A title 3 Changed 438
+activate
 | Changed
 | Bread                                   5
 | Milk                                    4

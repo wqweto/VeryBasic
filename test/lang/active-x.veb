@@ -68,9 +68,11 @@ Class fTest
         Set oExt = web
         Console.WriteLine oAny.Document.body.innerText & " " & oAny.Left & " " & oExt.Name & " " & TypeName(oExt.Object) & " " & (oExt.Object Is web.Object)
         web.SetFocus
+        DoEvents
         web.Width = 2505
         Console.WriteLine web.Width & " " & (ActiveControl Is web)
         txt.SetFocus
+        DoEvents
         Set m_oExt = Controls.Add("Shell.Explorer.2", "webNew")
         Console.WriteLine m_oExt.Name & " " & m_oExt.Visible & " " & TypeName(m_oExt.Object)
         m_oExt.Move 0, 2500, 1500, 1500

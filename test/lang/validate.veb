@@ -47,6 +47,7 @@ Class fTest
     Private Sub pvClick(ByVal hWnd As LongPtr)
         Call SendMessage(hWnd, WM_LBUTTONDOWN, 1, &H20002)
         Call SendMessage(hWnd, WM_LBUTTONUP, 0, &H20002)
+        DoEvents
     End Sub
 
     Private Sub tmr_Timer()

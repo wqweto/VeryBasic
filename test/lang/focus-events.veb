@@ -1,0 +1,118 @@
+'--- the events of the focus come when the program takes messages, not inside of Show or SetFocus. Arrows go to the next
+'--- control, and an option button that has the focus is the selected one
+Option Explicit
+Import "std\Forms.veb"
+Private Declare PtrSafe Function PostMessage Lib "user32" Alias "PostMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As Long
+
+Public Class fMain
+    Private Sub Form_Activate()
+        Console.WriteLine "  " & Caption & " activate"
+    End Sub
+
+    Private Sub Form_Deactivate()
+        Console.WriteLine "  " & Caption & " deactivate"
+    End Sub
+
+    Private Sub txtOne_GotFocus()
+        Console.WriteLine "  " & Caption & " text got"
+    End Sub
+
+    Private Sub txtOne_LostFocus()
+        Console.WriteLine "  " & Caption & " text lost"
+    End Sub
+
+    Private Sub txtOne_Validate(Cancel As Boolean)
+        Console.WriteLine "  " & Caption & " text validate"
+    End Sub
+
+    Private Sub optOne_GotFocus()
+        Console.WriteLine "  " & Caption & " option one got"
+    End Sub
+
+    Private Sub optOne_Click()
+        Console.WriteLine "  " & Caption & " option one click"
+    End Sub
+
+    Private Sub optTwo_GotFocus()
+        Console.WriteLine "  " & Caption & " option two got"
+    End Sub
+
+    Private Sub optTwo_Click()
+        Console.WriteLine "  " & Caption & " option two click"
+    End Sub
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents txtOne            As TextBox
+    Public WithEvents optOne            As OptionButton
+    Public WithEvents optTwo            As OptionButton
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set txtOne = AddControl(New TextBox, "txtOne")
+        txtOne.Move 300, 100, 1500, 345
+        txtOne.TabIndex = 0
+        Set optOne = AddControl(New OptionButton, "optOne")
+        optOne.Move 300, 500, 1500, 345
+        optOne.TabIndex = 1
+        Set optTwo = AddControl(New OptionButton, "optTwo")
+        optTwo.Move 300, 900, 1500, 345
+        optTwo.TabIndex = 2
+    End Sub
+End Class
+
+Private Sub Step(sText As String)
+    Console.WriteLine "> " & sText
+    DoEvents
+End Sub
+
+Private Sub PressKey(ByVal hWnd As LongPtr, ByVal lKey As Long)
+    Call PostMessage(hWnd, &H100, lKey, 1)
+    Call PostMessage(hWnd, &H101, lKey, &HC0000001)
+End Sub
+
+Private Sub Main()
+    Dim oFirst          As fMain
+    Dim oSecond         As fMain
+
+    Set oFirst = New fMain
+    oFirst.Caption = "first"
+    Set oSecond = New fMain
+    oSecond.Caption = "second"
+    oFirst.Show
+    Step "shown"
+    oFirst.optTwo.SetFocus
+    oFirst.txtOne.SetFocus
+    Step "twice"
+    oSecond.Show
+    Step "other form"
+    oFirst.SetFocus
+    oFirst.SetFocus
+    Step "back"
+    oFirst.optOne.SetFocus
+    Step "option"
+    PressKey oFirst.optOne.hWnd, vbKeyDown
+    DoEvents
+    Step "down " & oFirst.optTwo.Value
+    PressKey oFirst.optTwo.hWnd, vbKeyDown
+    DoEvents
+    Step "next " & oFirst.ActiveControl.Name
+    oFirst.txtOne.Visible = False
+    Step "hidden " & oFirst.ActiveControl.Name
+    oFirst.optTwo.SetFocus
+    Unload oFirst
+    Step "unloaded at once"
+    Unload oSecond
+End Sub

@@ -147,14 +147,18 @@ End Class
 
 Private Sub Main()
     fStop.Show
+    DoEvents
     Console.WriteLine "stop " & fStop.ActiveControl.Name
     fNoStop.Show
+    DoEvents
     Console.WriteLine "no stop " & fNoStop.ActiveControl.Name
     fPart.Show
+    DoEvents
     Console.WriteLine "part " & fPart.ActiveControl.Name & " " & fPart.ctlPart.ActiveName
     fPart.ctlPart.Choose
-    fStop.Show
-    fPart.Show
+    fStop.SetFocus
+    fPart.SetFocus
+    DoEvents
     Console.WriteLine "again " & fPart.ActiveControl.Name & " " & fPart.ctlPart.ActiveName
     Unload fPart
     Unload fNoStop

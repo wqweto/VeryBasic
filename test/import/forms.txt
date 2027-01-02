@@ -68,8 +68,8 @@ form key up 32 0
 form key press 32
 active picDraw
 === step 2
-name got focus
 --- key 65
+name got focus
 form key down 65 0
 name key down 65
 form key up 65 0
@@ -98,13 +98,13 @@ First line|Second line
 === step 3
 --- mouse 5 5
 OK mouse down 75 75
-name lost focus
-OK got focus
 OK click
 OK mouse up
+name lost focus
+OK got focus
 --- mouse 5 5
-OK lost focus
 check click 0
+OK lost focus
 --- mouse 5 5
 option click 0 True
 --- mouse 50 30
@@ -121,9 +121,9 @@ form mouse down 1 390 290
 form mouse up 1 390 290
 form click
 --- mouse 50 10
+level changed 10
 bar enter focus
 bar got focus
-level changed 10
 === step 4
 scroll change 30
 option click 2 True
@@ -170,7 +170,6 @@ ask load Ask 90
 form deactivate
 ask activate
 ask fAsk txtAnswer
-form activate hsbSize
 answer maybe
 forms 2
 ask unload
@@ -179,6 +178,7 @@ ask load Ask 90
 again yes 2
 ask unload
 ask terminate
+form activate hsbSize
 === step 8
 form query unload 1
 form unload

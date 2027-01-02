@@ -82,14 +82,14 @@ click and code
 on txtOne
 letter
   txtOne validate
+  chkOne click
   txtOne lost
   chkOne got
-  chkOne click
 on chkOne
   chkOne validate
+  cmdGo click
   chkOne lost
   cmdGo got
-  cmdGo click
   cmdGo lost
   txtOne got
 on txtOne
@@ -180,11 +180,11 @@ on ucOne
 on ucOne
   txtRight validate
   ucOne validate
+  chkOne click
   txtRight lost
   ExitFocus
   ucOne lost
   chkOne got
-  chkOne click
 on chkOne
   chkOne lost
   optOne got
@@ -280,5 +280,4 @@ Unload
 on ucTwo
   Lost
   Exit
-  ucTwo lost
 exit 0
