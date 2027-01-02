@@ -1,0 +1,26 @@
+args: run search-collection.veb
+--- output
+nothing: missing, kept, error 0
+empty: missing, kept, error 0
+String #1: found Integer 5, error 0
+String name: found String text, error 0
+String NAME: found String text, error 0
+String object: found Collection, error 0
+String array: found Variant(), error 0
+String none: found Nothing, error 0
+String other: missing, kept, error 0
+String : missing, kept, error 0
+Integer 1: found Integer 5, error 0
+Integer 2: found String text, error 0
+Integer 5: found Integer 7, error 0
+Integer 6: found Nothing, error 0
+Integer 0: missing, kept, error 0
+Integer 7: missing, kept, error 0
+Integer -1: missing, kept, error 0
+Double 2.4: found String text, error 0
+a String variable True False
+a Long variable True 5
+removed: missing, kept, error 0
+0 5 True
+True
+700 700 699

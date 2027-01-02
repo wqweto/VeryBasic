@@ -167,6 +167,26 @@ Public Function ConcatCollection(oCol As Collection, Optional Separator As Strin
     End If
 End Function
 
+#If STUB = 0 Then
+'--- False when there is no such key or number, without an error. A number is a place, so the keys of numbers start with a letter
+Public Function SearchCollection(ByVal oCol As Collection, Index As Variant, Optional RetVal As Variant) As Boolean
+    Dim pVbCol          As IVbCollection
+    Dim vItem           As Variant
+
+    If Not oCol Is Nothing Then
+        Set pVbCol = oCol
+        If pVbCol.Item(Index, vItem) >= 0 Then
+            If IsObject(vItem) Then
+                Set RetVal = vItem
+            Else
+                RetVal = vItem
+            End If
+            SearchCollection = True
+        End If
+    End If
+End Function
+#End If
+
 '--- a path that is relative to the folder of another file
 Public Function CombinePath(sBaseFile As String, sPath As String) As String
     Dim sFolder         As String

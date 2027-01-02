@@ -1,0 +1,74 @@
+'--- looks for a key through the interface of Collection, where a missing one is a result and not an error
+Option Explicit
+Import Library "ComTypes"
+
+Private Function SearchCollection(ByVal oCol As Collection, Index As Variant, Optional RetVal As Variant) As Boolean
+    Dim pVbCol          As IVbCollection
+    Dim vItem           As Variant
+
+    If Not oCol Is Nothing Then
+        Set pVbCol = oCol
+        If pVbCol.Item(Index, vItem) >= 0 Then
+            If IsObject(vItem) Then
+                Set RetVal = vItem
+            Else
+                RetVal = vItem
+            End If
+            SearchCollection = True
+        End If
+    End If
+End Function
+
+Private Function Describe(cItems As Collection, Index As Variant) As String
+    Dim vItem           As Variant
+
+    vItem = "kept"
+    If SearchCollection(cItems, Index, vItem) Then
+        Describe = "found " & TypeName(vItem)
+        If Not IsObject(vItem) And Not IsArray(vItem) Then
+            Describe = Describe & " " & vItem
+        End If
+    Else
+        Describe = "missing, " & vItem
+    End If
+    Describe = Describe & ", error " & Err.Number
+End Function
+
+Sub Main()
+    Dim cItems          As Collection
+    Dim pVbCol          As IVbCollection
+    Dim lCount          As Long
+    Dim lValue          As Long
+    Dim sKey            As String
+    Dim vKey            As Variant
+    Dim lIdx            As Long
+
+    Console.WriteLine "nothing: " & Describe(Nothing, "a")
+    Set cItems = New Collection
+    Console.WriteLine "empty: " & Describe(cItems, "a")
+    cItems.Add 5, "#1"
+    cItems.Add "text", "Name"
+    cItems.Add New Collection, "object"
+    cItems.Add Array(1, 2), "array"
+    cItems.Add 7
+    cItems.Add Nothing, "none"
+    For Each vKey In Array("#1", "name", "NAME", "object", "array", "none", "other", "", 1, 2, 5, 6, 0, 7, -1, 2.4)
+        Console.WriteLine TypeName(vKey) & " " & vKey & ": " & Describe(cItems, vKey)
+    Next
+    sKey = "#1"
+    Console.WriteLine "a String variable " & SearchCollection(cItems, sKey) & " " & SearchCollection(cItems, "#" & 2)
+    lValue = 3
+    Console.WriteLine "a Long variable " & SearchCollection(cItems, sKey, lValue) & " " & lValue
+    cItems.Remove "name"
+    Console.WriteLine "removed: " & Describe(cItems, "name")
+    Set pVbCol = cItems
+    Console.WriteLine pVbCol.Count(lCount) & " " & lCount & " " & (pVbCol Is cItems)
+    Console.WriteLine pVbCol.Remove("no key") < 0
+    Set cItems = New Collection
+    For lIdx = 1 To 5000
+        If Not SearchCollection(cItems, "#" & (lIdx Mod 700)) Then
+            cItems.Add lIdx, "#" & (lIdx Mod 700)
+        End If
+    Next
+    Console.WriteLine cItems.Count & " " & cItems("#0") & " " & cItems("#699")
+End Sub

@@ -47,6 +47,7 @@
 - calculations with Singles that are rounded only at the end `mdEmitter.pvEmitWide`, calls that VB6 makes before a calculation with Double `pvEmitEarly`; tests - `test/lang/single-exact.veb`, `evaluation-order.veb`
 - values after `Case` get the type of the selector - `mdEmitter.EmitSlotCompare`; test - `test/lang/select-case-types.veb`
 - does a file exist - `mdFiles.IsFile`, never `Dir$`
+- a key of a Collection without an error when it is missing - `mdFiles.SearchCollection`, `IVbCollection` in `src/Core/ComTypes.odl`, in the IDE `ContainsKey` in `src/Ide/Commands.veb`; test - `test/lang/search-collection.veb`
 - a member that both a user control and its container have: early `mdBinder.pvIsFromExtender`, `IsFormControl`, late `mdObjects.pvIsFromExtender`, native `own_find_owner` in `src/Native/program.h`; test - `test/lang/late-control-members`
 - user controls without a window (`Windowless`): `frIsLight` in `ControlBase` - drawing `pvDrawLight`, mouse `frFindInside`, `BaseHit`, focus `frGetFocusWindow`, drawing outside of Paint `Surface.pvOpenOutside`, masks `UserControl.pvUpdateMask` - `src/Std/Forms.veb`; compared with VB6 through `test/import/light.vbp`
 - controls of an unloaded form end at once and are made again when one of them is used - `mdEmitter.pvEmitWake`, `EmitControlsStart`, `EmitControlsEnd`, `Form.pvReleaseControls`, `[_WakeForm]` in `src/Std/Forms.veb`; test - `test/lang/form-unload-controls.veb`

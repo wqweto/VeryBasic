@@ -30,6 +30,21 @@ library ComTypes
         unsigned char Data4[8];
     } UUID;
 
+    /* Collection as VB6 makes it. A missing key is a result here and not an error, the optional Variants are missing ones */
+
+    [odl, uuid(A4C46780-499F-101B-BB78-00AA00383CBB)]
+    interface IVbCollection : IUnknown {
+        long GetTypeInfoCount([out] long *pctinfo);
+        long GetTypeInfo([in] long iTInfo, [in] long lcid, [out] LONG_PTR *ppTInfo);
+        long GetIDsOfNames([in] UUID *riid, [in] LONG_PTR rgszNames, [in] long cNames, [in] long lcid, [in] LONG_PTR rgDispId);
+        long Invoke([in] long dispIdMember, [in] UUID *riid, [in] long lcid, [in] short wFlags, [in] LONG_PTR pDispParams, [in] LONG_PTR pVarResult, [in] LONG_PTR pExcepInfo, [in] LONG_PTR puArgErr);
+        long Item([in] VARIANT *Index, [in, out] VARIANT *pvarRet);
+        long Add([in] VARIANT *Item, [in] VARIANT *Key, [in] VARIANT *Before, [in] VARIANT *After);
+        long Count([in, out] long *pcRet);
+        long Remove([in] VARIANT *Index);
+        long NewEnum([in, out] IUnknown **ppunk);
+    }
+
     /* the dialog that opens a folder */
 
     typedef struct FORMATETC {
