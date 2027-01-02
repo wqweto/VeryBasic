@@ -1,6 +1,7 @@
 ' LongLong in functions of Windows, callbacks, classes, files and late calls
 Option Explicit
 
+Private Declare Function GetCurrentProcessId Lib "kernel32" () As Long
 Private Declare Function StrFormatByteSize Lib "shlwapi" Alias "StrFormatByteSizeW" (ByVal qdw As LongLong, ByVal pszBuf As LongPtr, ByVal cchBuf As Long) As LongPtr
 Private Declare Function ToNumber CDecl Lib "msvcrt" Alias "_wcstoi64" (ByVal lpText As LongPtr, ByVal lpEnd As LongPtr, ByVal nBase As Long) As LongLong
 Private Declare Function QueryPerformanceFrequency Lib "kernel32" (lpFrequency As LongLong) As Long
@@ -93,13 +94,13 @@ Sub Main()
     oAccount.Change lValue
     Console.WriteLine lValue
     uEntry.Id = 1: uEntry.Value = -2^: uEntry.Values(1) = 77777777777^
-    Open App.Path & "\longlong-more.tmp" For Binary As #1
+    Open App.Path & "\longlong-more-" & GetCurrentProcessId() & ".tmp" For Binary As #1
     Put #1, , uEntry
     Put #1, , lValue
     Get #1, 1, uOther
     Get #1, , lValue
     Close #1
-    Kill App.Path & "\longlong-more.tmp"
+    Kill App.Path & "\longlong-more-" & GetCurrentProcessId() & ".tmp"
     Console.WriteLine uOther.Id & " " & uOther.Value & " " & uOther.Values(1) & " " & lValue
     cItems.Add 30000000000^, "a"
     cItems.Add uOther.Value
