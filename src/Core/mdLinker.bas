@@ -788,18 +788,16 @@ End Function
 
 '--- the number of the .veb file, 0 for the C code of the runtime. Place has the offset of its name
 Private Function pvGetCodeViewFile(ByVal lObject As Long, ByVal lTexts As Long, ByVal lPlace As Long, cFiles As Collection) As Long
-    Dim vElem           As Variant
+    Dim vFile           As Variant
     Dim lName           As Long
 
-    For Each vElem In cFiles
-        If vElem(0) = lPlace Then
-            pvGetCodeViewFile = vElem(1)
-            Exit Function
-        End If
-    Next
+    If SearchCollection(cFiles, "#" & lPlace, vFile) Then
+        pvGetCodeViewFile = vFile
+        Exit Function
+    End If
     lName = lTexts + pvGetLong(m_aObjects(lObject).Buffer, lPlace)
     pvGetCodeViewFile = GetLineFile(pvGetText(m_aObjects(lObject).Buffer, lName, m_aObjects(lObject).Buffer.Size - lName))
-    cFiles.Add Array(lPlace, pvGetCodeViewFile)
+    cFiles.Add pvGetCodeViewFile, "#" & lPlace
 End Function
 
 '--- the headers of the sections are in the image that was just written
