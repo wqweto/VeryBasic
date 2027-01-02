@@ -2800,10 +2800,11 @@ Private Function pvGetColor(ByVal lColor As Long) As Long
     End If
 End Function
 
-'--- fonts are shared and kept until the end of the program
+'--- fonts are shared and kept until the end of the program. A missing key is a result of the interface and not an error
 Private Function pvGetFontHandle(oFont As StdFont, ByVal lDpi As Long) As LongPtr
     Dim sKey            As String
-    Dim vElem           As Variant
+    Dim pFonts          As OleTypes.IVbCollection
+    Dim vFont           As Variant
     Dim sName           As String
     Dim lWeight         As Long
 
@@ -2811,16 +2812,15 @@ Private Function pvGetFontHandle(oFont As StdFont, ByVal lDpi As Long) As LongPt
     If m_cFonts Is Nothing Then
         Set m_cFonts = New Collection
     End If
-    For Each vElem In m_cFonts
-        If vElem(0) = sKey Then
-            pvGetFontHandle = vElem(1)
-            Exit Function
-        End If
-    Next
+    Set pFonts = m_cFonts
+    If pFonts.Item(sKey, vFont) >= 0 Then
+        pvGetFontHandle = vFont
+        Exit Function
+    End If
     sName = oFont.Name
     lWeight = oFont.Weight
     pvGetFontHandle = CreateFont(-CLng(oFont.Size * lDpi / LNG_POINTS_PER_INCH), 0, 0, 0, lWeight, Abs(oFont.Italic), Abs(oFont.Underline), Abs(oFont.Strikethrough), oFont.Charset, 0, 0, 0, 0, sName)
-    m_cFonts.Add Array(sKey, pvGetFontHandle)
+    m_cFonts.Add pvGetFontHandle, sKey
 End Function
 
 Private Function pvCopyFont(ByVal oFont As StdFont) As StdFont
