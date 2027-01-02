@@ -946,7 +946,12 @@ End Function
 Private Function pvEmitCast(ByVal lNode As Long, ByVal lObject As Long) As Boolean
     Dim lSymbol         As Long
 
-    If g_uTree.Nodes(lNode).Access = ucsAccMember Then
+    If g_uTree.Nodes(lNode).Access = ucsAccMember And g_uTree.Nodes(lNode).DataType = g_uTree.Nodes(lObject).DataType And HasAddress(lObject) Then
+        '--- see cCompiler.pvCheckCopied
+        pvEmitAddressCast lObject
+        EmitLoad lObject
+        pvEmitCast = True
+    ElseIf g_uTree.Nodes(lNode).Access = ucsAccMember Then
         EmitExpression lObject, g_uTree.Nodes(lObject).DataType
         Emit ucsOpcCastObject, g_uTree.Nodes(lNode).DataType
         pvEmitCast = True
@@ -1607,6 +1612,21 @@ Private Sub pvEmitDelayed(ByVal lFirst As Long)
     m_lDelayed = lFirst
 End Sub
 
+'--- a method writes over an [out] parameter without a look at its value, so VB6 releases the value of the variable before
+Private Sub pvEmitEmpty(ByVal lNode As Long)
+    Select Case GetSlot(g_uTree.Nodes(lNode).DataType)
+    Case ucsTypVar
+        Emit ucsOpcPushSpecial, 0, 1
+    Case ucsTypObj
+        Emit ucsOpcPushNothing, , 1
+    Case ucsTypStr
+        EmitConstant vbNullString, ucsTypStr, ucsTypStr
+    Case Else
+        Exit Sub
+    End Select
+    EmitStore lNode
+End Sub
+
 Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
     Dim eType           As UcsDataTypeEnum
     Dim eArg            As UcsDataTypeEnum
@@ -1653,6 +1673,9 @@ Private Sub pvEmitArgument(ByVal lArg As Long, ByVal lParam As Long)
         pvEmitElementRef lArg
         Exit Sub
     ElseIf IsPassedByRef(lArg) And (eArg = eType Or GetSlot(eArg) = ucsTypArr) And Not pvIsInPlace(lArg) Then
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgOutput) <> 0 And g_uTree.Nodes(lArg).Kind = ucsNodName Then
+            pvEmitEmpty lArg
+        End If
         EmitAddress lArg
         pvLockArgument lArg
         Exit Sub
@@ -1881,10 +1904,19 @@ Private Function pvIsLibraryClass(ByVal eType As UcsDataTypeEnum) As Boolean
 End Function
 
 '--- the address of a user control in a variable for UserControl, without a reference. The one of the part that it stands for
-'--- comes in its place
+'--- comes in its place, another object stays as it is without an error, because the program still has to take its address back
 Private Sub pvEmitAddressCast(ByVal lArg As Long)
+    Dim lLabel          As Long
     Dim lSlot           As Long
 
+    lLabel = AddLabel()
+    EmitLoad lArg
+    Emit ucsOpcPushNothing, , 1
+    Emit ucsOpcIsSame, , -1
+    EmitJump ucsOpcJumpIf, lLabel, -1
+    EmitLoad lArg
+    Emit ucsOpcTypeOf, g_uTree.Nodes(lArg).DataType
+    EmitJump ucsOpcJumpIfNot, lLabel, -1
     EmitLoad lArg
     EmitConversion ucsTypObj, g_uTree.Nodes(lArg).DataType
     lSlot = pvAddTemp(ucsTypObj)
@@ -1893,6 +1925,7 @@ Private Sub pvEmitAddressCast(ByVal lArg As Long)
     Emit ucsOpcPushLocalRef, lSlot, 1
     EmitConstant GetPointerSize(), ucsTypLong, ucsTypLong
     Emit ucsOpcCallBuiltin, ucsBltLetBytes, -3
+    PlaceLabel lLabel
 End Sub
 
 '--- a Variant that refers to the variable can get any object

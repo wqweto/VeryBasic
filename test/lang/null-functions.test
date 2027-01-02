@@ -1,5 +1,6 @@
 args: run null-functions.veb
 --- output
+[] []
 [] [] []
 Null Null Null Null Null
 Null Null Null Null

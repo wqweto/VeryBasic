@@ -508,6 +508,9 @@ Public Function FindAppObject(sName As String, Optional ByVal IsMember As Boolea
                 ElseIf StrComp(m_aTypes(vElem).Name, m_aLibraries(lIdx).Name & "." & sName, vbTextCompare) = 0 Then
                     FindAppObject = vElem
                     Exit Function
+                ElseIf StrComp(m_aTypes(vElem).Name, sName, vbTextCompare) = 0 Then
+                    FindAppObject = vElem
+                    Exit Function
                 End If
             Next
         End If
@@ -1490,6 +1493,9 @@ Private Sub pvSetDirectParam(ByVal pInfo As ITypeInfo, uDesc As ELEMDESC, uParam
     ElseIf lDepth = 0 Then
         uParam.Flags = ucsFlgByVal
         uParam.IsKnown = (uParam.IsKnown And uParam.DataType <> ucsTypRec)
+    End If
+    If (uDesc.wParamFlags And (PARAMFLAG_FIN Or PARAMFLAG_FOUT)) = PARAMFLAG_FOUT And uParam.Flags = 0 Then
+        uParam.Flags = ucsFlgOutput
     End If
     If (uDesc.wParamFlags And (PARAMFLAG_FOPT Or PARAMFLAG_FHASDEFAULT)) <> 0 Then
         uParam.Flags = uParam.Flags Or ucsFlgOptional

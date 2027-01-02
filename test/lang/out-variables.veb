@@ -1,0 +1,34 @@
+Option Explicit
+
+Import Library "ComTypes"
+
+Private Declare Function LoadTypeLib Lib "oleaut32" (ByVal szFile As LongPtr, pptlib As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As LongPtr)
+
+'--- a method that fails leaves nothing of the old value in the variable of an [out] parameter
+Private Sub pvTry(pInfo As ITypeInfo, pSame As ITypeInfo, sName As String)
+    Console.WriteLine "interface " & (pInfo.GetRefTypeInfo(&H7000, pSame) <> 0) & " " & (pSame Is Nothing)
+    On Error Resume Next
+    pInfo.GetDocumentation &H7000, sName, 0, 0, 0
+    Console.WriteLine "text " & (Err.Number <> 0) & " [" & sName & "]"
+    Err.Clear
+    sName = "old"
+    pInfo.GetDocumentation -1, sName, 0, 0, 0
+    Console.WriteLine "found " & Err.Number & " [" & sName & "]"
+End Sub
+
+Sub Main()
+    Dim lpLibrary       As LongPtr
+    Dim pLibrary        As ITypeLib
+    Dim pInfo           As ITypeInfo
+    Dim pSame           As ITypeInfo
+    Dim sName           As String
+
+    LoadTypeLib StrPtr("stdole2.tlb"), lpLibrary
+    CopyMemory pLibrary, lpLibrary, LenB(lpLibrary)
+    Set pInfo = pLibrary.GetTypeInfo(0)
+    Set pSame = pInfo
+    sName = "old"
+    pvTry pInfo, pSame, sName
+    Console.WriteLine (pSame Is Nothing) & " " & sName
+End Sub

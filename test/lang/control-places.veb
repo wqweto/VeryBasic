@@ -1,0 +1,126 @@
+Option Explicit
+
+Import "std\Forms.veb"
+
+Private Declare Function GetTextMetrics Lib "gdi32" Alias "GetTextMetricsW" (ByVal hDC As LongPtr, lptm As Any) As Long
+Private Declare Function GetTextColor Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function GetBkMode Lib "gdi32" (ByVal hDC As LongPtr) As Long
+Private Declare Function GetCurrentObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal nType As Long) As LongPtr
+Private Declare Function SelectObject Lib "gdi32" (ByVal hDC As LongPtr, ByVal hObject As LongPtr) As LongPtr
+Private Declare Function GetStockObject Lib "gdi32" (ByVal nObject As Long) As LongPtr
+
+Private m_oForm         As frmPlaces
+
+Public Class frmPlaces
+    Private WithEvents Form As Form
+    Attribute VB_Base = "Form"
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+End Class
+
+'--- places and sizes of controls and the state of hDC, all numbers are those of VB6
+Private Sub pvShow(sText As String, oControl As Object)
+    Console.WriteLine sText & " " & TypeName(oControl) & " " & oControl.Left & " " & oControl.Top & " " & oControl.Width & " " & oControl.Height
+End Sub
+
+Private Function pvAdd(ByVal oControl As Object, sName As String) As Object
+    Set pvAdd = m_oForm.AddControl(oControl, sName)
+    pvAdd.Font.Name = "MS Sans Serif"
+    pvAdd.Visible = True
+End Function
+
+Private Sub pvCheckSizes()
+    Dim vElem           As Variant
+    Dim oControl        As Object
+
+    For Each vElem In Array(New TextBox, New CheckBox, New CommandButton, New ListBox, New Frame, New Label, New HScrollBar)
+        Set oControl = vElem
+        Set oControl = pvAdd(oControl, "ctl" & TypeName(oControl))
+        oControl.Move 10.5, 11.25, 1.5, 0.4
+        pvShow "small", oControl
+        oControl.Move 22.5, -3.5, 1000.5, 1200.75
+        pvShow "large", oControl
+    Next
+End Sub
+
+Private Sub pvCheckCombo()
+    Dim oCombo          As ComboBox
+
+    Set oCombo = pvAdd(New ComboBox, "cboOne")
+    oCombo.Move 100, 200, 1200
+    pvShow "combo", oCombo
+    On Error Resume Next
+    oCombo.Height = 900
+    Console.WriteLine "height " & Err.Number & " " & oCombo.Height
+    Err.Clear
+    oCombo.Move 1, 2, 300, 400
+    Console.WriteLine "move " & Err.Number & " " & oCombo.Left
+    Err.Clear
+    oCombo.Font.Size = 14
+    Console.WriteLine "font " & oCombo.Height
+End Sub
+
+Private Sub pvCheckAlign()
+    Dim aBoxes(1 To 3)  As PictureBox
+    Dim lIdx            As Long
+
+    For lIdx = 1 To 3
+        Set aBoxes(lIdx) = New PictureBox
+        m_oForm.AddControl aBoxes(lIdx), "pic" & lIdx
+        aBoxes(lIdx).Move 0, Choose(lIdx, 3000, 1000, 2000), 500, 300
+        aBoxes(lIdx).Align = vbAlignBottom
+    Next
+    On Error Resume Next
+    aBoxes(1).Left = 50
+    Console.WriteLine "left " & Err.Number & " " & Err.Description
+    Err.Clear
+    aBoxes(1).Height = 1.5
+    Console.WriteLine "height " & Err.Number & " " & aBoxes(1).Height
+    aBoxes(1).Align = vbAlignNone
+    Console.WriteLine "last " & (aBoxes(2).Top + aBoxes(2).Height = m_oForm.ScaleHeight) & " " & (aBoxes(3).Top + aBoxes(3).Height = m_oForm.ScaleHeight)
+End Sub
+
+Private Sub pvShowState(sText As String, oBox As PictureBox)
+    Dim aMetrics(0 To 19) As Long
+
+    GetTextMetrics oBox.hDC, aMetrics(0)
+    Console.WriteLine sText & " " & aMetrics(0) & " " & Hex$(GetTextColor(oBox.hDC)) & " " & GetBkMode(oBox.hDC)
+End Sub
+
+Private Sub pvCheckState()
+    Dim oBox            As PictureBox
+    Dim hPen            As LongPtr
+
+    Set oBox = pvAdd(New PictureBox, "picState")
+    pvShowState "start", oBox
+    oBox.Font.Size = 14
+    oBox.ForeColor = vbRed
+    pvShowState "changed", oBox
+    '--- what the program selects stays there
+    hPen = SelectObject(oBox.hDC, GetStockObject(6))
+    Console.WriteLine "pen " & (GetCurrentObject(oBox.hDC, 1) = GetStockObject(6))
+    SelectObject oBox.hDC, hPen
+    oBox.AutoRedraw = True
+    pvShowState "memory", oBox
+End Sub
+
+Sub Main()
+    On Error GoTo EH
+    Set m_oForm = New frmPlaces
+    m_oForm.Show
+    pvCheckSizes
+    pvCheckCombo
+    pvCheckAlign
+    pvCheckState
+    Unload m_oForm
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

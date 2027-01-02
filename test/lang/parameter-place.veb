@@ -35,10 +35,21 @@ Private Function Sum(ByVal n As Long, Optional ByVal p1 As Long, Optional ByVal 
         Sum = Sum * 10 + l
     Next
 End Function
+'--- copies a parameter and those after it without VarPtr
+Private Function Join4(ByVal a As Long, ByVal b As Long, ByVal c As Integer, ByVal d As Long) As String
+    Dim aItems(0 To 3) As Long, i As Long
+    Call CopyMemory(aItems(0), a, 4 * 4)
+    For i = 0 To 3
+        Join4 = Join4 & " " & aItems(i)
+    Next
+    CopyMemory b, aItems(3), 4
+    Join4 = Join4 & " " & b
+End Function
 Private Sub Main()
     Dim o As New cA, r As Long, x As String
     r = 5: x = "abc"
     Console.WriteLine o.F(1, x, -2, 200, 2.5, r, True, 17&, o)
     Console.WriteLine r & " " & x
+    Console.WriteLine Join4(10, 20, 30, 40)
     Console.WriteLine Sum(3, 1, 2, 3) & " " & Sum(3) & " " & Sum(2, 4)
 End Sub

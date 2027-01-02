@@ -1,0 +1,11 @@
+args: run late-control-members.veb
+--- output
+form has BackColor Font Enabled ScaleWidth hWnd Controls Count MousePointer Visible Left Name Tag HelpContextID
+form has not Ambient Extender ToolTipText TabIndex Parent Container Value
+control has Visible Left Name Tag ToolTipText TabIndex Parent Container HelpContextID Value
+control has not BackColor Font Enabled ScaleWidth hWnd Controls Count Ambient Extender MousePointer
+own 438 FF00FF 0 FF00FF
+after own 438 FF00FF 0 FF00FF 450
+copy Collection 1 UserControl fMain
+copy Collection 1 UserControl fMain
+copy Collection 1 UserControl fMain

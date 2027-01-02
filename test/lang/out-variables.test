@@ -1,0 +1,6 @@
+args: run out-variables.veb
+--- output
+interface True True
+text True []
+found 0 [GUID]
+True GUID

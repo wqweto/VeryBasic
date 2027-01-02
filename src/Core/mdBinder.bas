@@ -1398,7 +1398,8 @@ Private Function pvWrapAppObject(ByVal lNode As Long) As Boolean
         GetLibraryType lType, uType
         lBase = WrapNode(lNode, ucsNodMember)
         g_uTree.Nodes(lNode).NameId = g_uTree.Nodes(lBase).NameId
-        g_uTree.Nodes(lBase).NameId = InternName(GetShortName(uType.Name))
+        '--- with its library, because the program can have a class with the same name
+        g_uTree.Nodes(lBase).NameId = InternName(uType.Name)
         pvWrapAppObject = True
     End If
 End Function
@@ -2072,7 +2073,10 @@ Private Function pvBindMember(ByVal lNode As Long, ByVal lCallee As Long, ByVal 
             lLibrary = FindTypeLibrary(GetNodeName(g_uTree.Nodes(lBase).FirstChild))
         End If
         If lLibrary <> 0 Then
-            If pvIsOnlyLibrary(g_uTree.Nodes(lBase).FirstChild, g_uTree.Nodes(lBase).NameId) Then
+            If pvIsLibraryValue(lBase) Then
+                '--- DAO.Workspaces.Count, the property of an object that needs no variable comes first
+                lLibrary = 0
+            ElseIf pvIsOnlyLibrary(g_uTree.Nodes(lBase).FirstChild, g_uTree.Nodes(lBase).NameId) Then
                 pvBindMember = pvBindLibraryName(lNode, lCallee, lLibrary, GetNodeName(lBase), eMode)
                 Exit Function
             End If
@@ -2558,18 +2562,29 @@ Private Function pvBindLibraryName(ByVal lNode As Long, ByVal lCallee As Long, B
     ElseIf LenB(sEnum) = 0 And FindAppObject(GetNodeName(lCallee), IsMember:=True) <> 0 Then
         '--- DAO.OpenDatabase is DBEngine.OpenDatabase
         GetLibraryType FindAppObject(GetNodeName(lCallee), IsMember:=True), uType
-        g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId = InternName(GetShortName(uType.Name))
+        g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId = InternName(uType.Name)
         pvBindLibraryName = pvBindPath(lNode, eMode)
     ElseIf LenB(sEnum) = 0 And FindAppObject(GetNodeName(lCallee)) <> 0 Then
+        GetLibraryType FindAppObject(GetNodeName(lCallee)), uType
+        g_uTree.Nodes(lCallee).NameId = InternName(uType.Name)
         g_uTree.Nodes(lCallee).Kind = ucsNodName
         g_uTree.Nodes(lCallee).FirstChild = 0
         pvBindLibraryName = pvBindPath(lNode, eMode)
     ElseIf LenB(sEnum) <> 0 And FindAppObject(sEnum) <> 0 Then
+        GetLibraryType FindAppObject(sEnum), uType
+        g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).NameId = InternName(uType.Name)
         g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).Kind = ucsNodName
         g_uTree.Nodes(g_uTree.Nodes(lCallee).FirstChild).FirstChild = 0
         pvBindLibraryName = pvBindPath(lNode, eMode)
     Else
         ReportError ucsErrNoField, lCallee, Param:=GetNodeName(lCallee)
+    End If
+End Function
+
+'--- DAO.Workspaces, a member of an object that needs no variable and not the name of a type
+Private Function pvIsLibraryValue(ByVal lNode As Long) As Boolean
+    If FindAppObject(GetNodeName(lNode), IsMember:=True) <> 0 Then
+        pvIsLibraryValue = (FindTypeByName(GetNodeName(g_uTree.Nodes(lNode).FirstChild) & "." & GetNodeName(lNode)) = 0)
     End If
 End Function
 

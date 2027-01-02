@@ -1,0 +1,81 @@
+Option Explicit
+
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As LongPtr)
+
+'--- the child has only the address of its parent and uses it while both end, as many programs for VB6 do
+Class cParent
+    Public Name         As String
+    Private m_oChild    As cChild
+    Private m_cOthers   As Collection
+
+    Public Sub Init(ByVal sName As String, ByVal lCount As Long)
+        Dim lIdx            As Long
+        Dim oChild          As cChild
+
+        Name = sName
+        Set m_cOthers = New Collection
+        For lIdx = 1 To lCount
+            Set oChild = New cChild
+            oChild.Init Me, "other" & lIdx
+            m_cOthers.Add oChild
+        Next
+        Set m_oChild = New cChild
+        m_oChild.Init Me, "child"
+    End Sub
+
+    Public Sub Notify(ByVal sText As String)
+        Console.WriteLine "notify [" & Name & "] " & sText
+    End Sub
+
+    Private Sub Class_Terminate()
+        Console.WriteLine "parent ends " & Name
+    End Sub
+End Class
+
+Class cChild
+    Private m_sName     As String
+    Private m_lpParent  As LongPtr
+    Private m_aFill(0 To 9) As Long
+
+    Public Sub Init(oParent As cParent, ByVal sName As String)
+        m_sName = sName
+        m_lpParent = ObjPtr(oParent)
+    End Sub
+
+    Private Function pvParent() As cParent
+        Dim oTemp           As cParent
+        Dim lpNull          As LongPtr
+
+        CopyMemory oTemp, m_lpParent, LenB(m_lpParent)
+        Set pvParent = oTemp
+        CopyMemory oTemp, lpNull, LenB(lpNull)
+    End Function
+
+    Private Sub Class_Terminate()
+        Dim oNew            As cParent
+
+        Console.WriteLine m_sName & " ends"
+        '--- a new object does not get the memory of the parent
+        Set oNew = New cParent
+        oNew.Name = "new"
+        pvParent.Notify "from " & m_sName
+        Set oNew = Nothing
+        Console.WriteLine m_sName & " done"
+    End Sub
+End Class
+
+Sub Main()
+    Dim oParent         As cParent
+    Dim lIdx            As Long
+
+    On Error GoTo EH
+    For lIdx = 0 To 2
+        Set oParent = New cParent
+        oParent.Init "p" & lIdx, lIdx
+        Set oParent = Nothing
+        Console.WriteLine "released"
+    Next
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

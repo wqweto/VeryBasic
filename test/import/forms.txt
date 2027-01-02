@@ -5,7 +5,7 @@ form initialize
 bar resize 100 20
 form load 400 300 3 90 Forms "test"
 icon 3 picture 3 847
-ucLevel ucBar 200 200 100 20 False in fMain tab 11 True Tahoma 9 True
+ucLevel ucBar 200 200 100 20 False in fMain tab 11 True error 438
 picDraw PictureBox 200 130 100 60 False in fMain tab 10 True Tahoma 9 True
 lblInside Label -45.83333 -42.85714 26.04167 30.35714 True in picDraw tab 12 False Tahoma 9 True
 cboKind ComboBox 200 8 105 21 False in fMain tab 9 True Tahoma 8.25 False
@@ -21,7 +21,7 @@ hsbSize HScrollBar 8 200 177 17 False in fMain tab 13 True Tahoma 9 True
 tmrRun Timer 0 0 0 0 True in fMain tab 13 False Tahoma 9 True
 imgIcon Image 344 8 32 32 True in fMain tab 14 False Tahoma 9 True
 shpBox Shape 344 48 33 33 True in fMain tab 15 False Tahoma 9 True
-linBottom Line 6 238 389 5 True in fMain tab 16 False Tahoma 9 True
+linBottom Line error 438
 lblName Label 8 12 32 13 True in fMain tab 0 False Tahoma 9 True
 mnuFile Menu 0 0 0 0 True in fMain tab 18 False Tahoma 9 True
 mnuOpen Menu 0 0 0 0 True in mnuFile tab 19 False Tahoma 9 True

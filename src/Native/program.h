@@ -663,8 +663,30 @@ static vb_i4 own_has_member(vb_ptr o, vb_ptr name, vb_i4 length)
     return r;
 }
 
+/* of a user control others see what its class has and the members of its extender, a form has none of those that only
+   controls have */
+static vb_i4 own_is_hidden_member(const vb_class *base, vb_ptr name, vb_i4 length)
+{
+    static const char extender[] = " name index object parent container left top width height visible tag tooltiptext tabindex tabstop causesvalidation"
+    " helpcontextid whatsthishelpid showwhatsthis dragicon dragmode drag move setfocus zorder align cancel default"
+    " databindings datachanged datafield dataformat datamember datasource ";
+    static const char not_in_forms[] = " index object parent container tooltiptext tabindex tabstop causesvalidation whatsthishelpid showwhatsthis"
+    " dragicon dragmode drag align cancel default ";
+    const char *list;
+    vb_i4 i, found = 0, is_form;
+    if (length < 0) length = 0;
+    is_form = own_same_name(base->name, "Form");
+    if (!is_form && !own_same_name(base->name, "UserControl")) return 0;
+    for (list = is_form ? not_in_forms : extender; *list != 0 && !found; list++) {
+        if (*list != ' ') continue;
+        for (i = 0; i < length && list[i + 1] != 0 && list[i + 1] == (VT(name + i * 2) | 32); i++);
+        found = length > 0 && i == length && list[i + 1] == ' ';
+    }
+    return is_form ? found : !found;
+}
+
 /* the object that has the member, this one or one that VB_Base names. The members of one from a type library come after
-   those of the object itself and of its base */
+   those of the object itself and of its base. What VB6 does not show outside of a form or a control is not found */
 static vb_ptr own_find_owner(vb_ptr o, vb_ptr name, vb_i4 length, vb_i4 kinds)
 {
     vb_ptr other = own_library_object(o), found = own_is_own(o) ? o : 0;
@@ -674,6 +696,7 @@ static vb_ptr own_find_owner(vb_ptr o, vb_ptr name, vb_i4 length, vb_i4 kinds)
         if (++level == 3 && other != 0 && own_has_member(other, name, length)) return other;
         if (!own_is_own(found)) break;
         c = CLASS(O_TYPE(found));
+        if (level > 1 && own_is_hidden_member(c, name, length)) break;
         if (own_find_field(c, name, length) != 0 || own_find_method(c, name, length, kinds) != 0) return found;
         found = own_base(found);
     }

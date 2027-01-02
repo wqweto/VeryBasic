@@ -580,10 +580,7 @@ Public Function OwnFormatPercent(vValue As Variant, ByVal lDigits As Long, ByVal
     CheckAutomation VarFormatPercent(vValue, lDigits, lLeading, lParens, lGroup, 0, OwnFormatPercent)
 End Function
 
-Public Function OwnFormatDateTime(ByVal dValue As Date, ByVal lFormat As Long) As String
-    Dim vValue          As Variant
-
-    vValue = dValue
+Public Function OwnFormatDateTime(vValue As Variant, ByVal lFormat As Long) As String
     CheckAutomation VarFormatDateTime(vValue, lFormat, 0, OwnFormatDateTime)
 End Function
 

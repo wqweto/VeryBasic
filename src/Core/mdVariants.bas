@@ -476,10 +476,15 @@ Public Sub ConvertErrorVariant(ByVal lTop As LongPtr, ByVal bText As Boolean)
 
     If g_uMem.Ints(lTop * 2) <> VT_ERROR Then
         Exit Sub
-    ElseIf (g_uMem.Longs(lTop + LNG_VARIANT_DATA) And LNG_FACILITY_MASK) <> LNG_FACILITY_VB Then
+    End If
+    lNumber = g_uMem.Longs(lTop + LNG_VARIANT_DATA)
+    If lNumber = DISP_E_PARAMNOTFOUND Then
+        lNumber = ucsErrNoSuchNamed
+    ElseIf (lNumber And LNG_FACILITY_MASK) = LNG_FACILITY_VB Then
+        lNumber = lNumber And &HFFFF&
+    Else
         Exit Sub
     End If
-    lNumber = g_uMem.Longs(lTop + LNG_VARIANT_DATA) And &HFFFF&
     g_uMem.Longs(lTop) = VT_EMPTY
     If bText Then
         sText = "Error " & lNumber

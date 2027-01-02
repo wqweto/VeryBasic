@@ -1379,14 +1379,26 @@ End Function
 Private Function pvAddAppObject(ByVal lName As Long) As Long
     Dim lType           As Long
     Dim uType           As UcsLibraryType
+    Dim lFull           As Long
 
     lType = FindAppObject(GetNameText(lName))
     If lType <> 0 Then
         GetLibraryType lType, uType
+        lFull = InternName(uType.Name)
+        If lFull <> lName Then
+            '--- one variable for the class alone and with its library
+            lFull = FindSymbol(lFull, 0)
+        Else
+            lFull = 0
+        End If
         pvAddAppObject = AddSymbol(ucsSymGlobal, lName, 0)
         g_aSymbols(pvAddAppObject).DataType = GetExternalType(uType.Name)
         g_aSymbols(pvAddAppObject).IsNew = True
-        g_aSymbols(pvAddAppObject).Index = AddProgramVariable(uType.Name, g_aSymbols(pvAddAppObject).DataType)
+        If lFull <> 0 Then
+            g_aSymbols(pvAddAppObject).Index = g_aSymbols(lFull).Index
+        Else
+            g_aSymbols(pvAddAppObject).Index = AddProgramVariable(uType.Name, g_aSymbols(pvAddAppObject).DataType)
+        End If
     End If
 End Function
 

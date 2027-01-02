@@ -914,6 +914,8 @@ Private Const PHYSICALWIDTH                 As Long = 110
 Private Const PHYSICALHEIGHT                As Long = 111
 '--- stock objects
 Private Const NULL_BRUSH                    As Long = 5
+Private Const BLACK_PEN                     As Long = 7
+Private Const SYSTEM_FONT                   As Long = 13
 Private Const NULL_PEN                      As Long = 8
 Private Const DC_BRUSH                      As Long = 18
 '--- background of text
@@ -1021,6 +1023,7 @@ Private Const CB_RESETCONTENT               As Long = &H14B
 Private Const CB_SETCURSEL                  As Long = &H14E
 Private Const CB_GETITEMDATA                As Long = &H150
 Private Const CB_SETITEMDATA                As Long = &H151
+Private Const CB_GETITEMHEIGHT              As Long = &H154
 Private Const CB_GETTOPINDEX                As Long = &H15B
 Private Const CB_SETTOPINDEX                As Long = &H15C
 '--- styles and messages of list boxes
@@ -1051,6 +1054,8 @@ Private Const LB_SETCOLUMNWIDTH             As Long = &H195
 Private Const LB_SETTOPINDEX                As Long = &H197
 Private Const LB_GETITEMDATA                As Long = &H199
 Private Const LB_SETITEMDATA                As Long = &H19A
+Private Const LB_SETITEMHEIGHT              As Long = &H1A0
+Private Const LB_GETITEMHEIGHT              As Long = &H1A1
 Private Const LB_ITEMFROMPOINT              As Long = &H1A9
 '--- scroll bars
 Private Const SBS_VERT                      As Long = 1
@@ -1526,6 +1531,8 @@ Private Const ERR_NO_FORM           As Long = 373
 Private Const ERR_INVALID_VALUE     As Long = 380
 Private Const ERR_INVALID_INDEX     As Long = 381
 Private Const ERR_READ_ONLY         As Long = 383
+Private Const ERR_NO_SET            As Long = 387
+Private Const ERR_NO_MEMBER         As Long = 438
 Private Const ERR_NOT_MOVABLE       As Long = 384
 Private Const ERR_MODAL_SHOWN       As Long = 400
 Private Const ERR_MODAL_ACTIVE      As Long = 401
@@ -1606,6 +1613,15 @@ Public Enum UcsControlKindEnum
     ucsCtkGraphic
     ucsCtkHidden
     ucsCtkPrinter
+End Enum
+
+Public Enum UcsControlLimitEnum
+    ucsLimNone
+    ucsLimPair
+    ucsLimText
+    ucsLimButton
+    ucsLimList
+    ucsLimCombo
 End Enum
 
 Private Enum UcsFormStateEnum
@@ -2567,6 +2583,10 @@ Private Function pvGetParking() As LongPtr
     pvGetParking = m_hParking
 End Function
 
+Private Function pvRoundToTwips(ByVal dblPixels As Double) As Double
+    pvRoundToTwips = Round(dblPixels * LNG_TWIPS_PER_INCH / pvGetDpi()) * pvGetDpi() / LNG_TWIPS_PER_INCH
+End Function
+
 Private Function pvGetDpi() As Long
     If m_lDpi = 0 Then
         pvInitClass
@@ -2968,6 +2988,7 @@ Public Class ControlBase
     Public Event BaseObjectMouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Long, ByVal Y As Long)
     Public Event BaseObjectMouseUp(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Long, ByVal Y As Long)
     '--- the background of a window with bErase, then the rest. For a control without a window Left and Top are its place
+    Public Event BaseInput(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
     Public Event BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
 
     '=========================================================================
@@ -2996,6 +3017,9 @@ Public Class ControlBase
     Private m_bIsMissing                As Boolean
     Private m_bIsElement                As Boolean
     Private m_bHasOwnHeight             As Boolean
+    Private m_eLimit                    As UcsControlLimitEnum
+    Private m_bFixedHeight              As Boolean
+    Private m_bIsWindowless             As Boolean
     '--- controls inside
     Private m_oControls                 As ControlsCollection
     Private m_cChildren                 As Collection
@@ -3036,6 +3060,7 @@ Public Class ControlBase
     Private m_dblHeight                 As Double
     Private m_eAlign                    As AlignConstants
     Private m_bAligning                 As Boolean
+    Private m_lAlignOrder               As Long
     '--- DDE
     Private m_eLinkMode                 As LinkModeConstants
     Private m_sLinkTopic                As String
@@ -3082,6 +3107,29 @@ Public Class ControlBase
     '--- Windows makes the height of a list fit its lines
     Friend Property Let frHasOwnHeight(ByVal bValue As Boolean)
         m_bHasOwnHeight = bValue
+    End Property
+
+    '--- an ActiveX control that uses the window of its host for everything
+    Friend Property Let frIsWindowless(ByVal bValue As Boolean)
+        m_bIsWindowless = bValue
+    End Property
+
+    '--- only Windows decides how high it is
+    Friend Property Let frFixedHeight(ByVal bValue As Boolean)
+        m_bFixedHeight = bValue
+    End Property
+
+    '--- a control that was added later comes before the others until they get their places
+    Friend Property Get frAlignOrder() As Long
+        frAlignOrder = m_lAlignOrder
+    End Property
+
+    Friend Property Let frAlignOrder(ByVal lValue As Long)
+        m_lAlignOrder = lValue
+    End Property
+
+    Friend Property Let frLimit(ByVal eValue As UcsControlLimitEnum)
+        m_eLimit = eValue
     End Property
 
     Friend Property Get frHasIndex() As Boolean
@@ -3212,6 +3260,7 @@ Public Class ControlBase
 
     Public Property Let Left(ByVal sngValue As Single)
         Use
+        pvCheckSide vbAlignTop, vbAlignBottom
         Move sngValue
     End Property
 
@@ -3222,6 +3271,7 @@ Public Class ControlBase
 
     Public Property Let Top(ByVal sngValue As Single)
         Use
+        pvCheckSide vbAlignLeft, vbAlignRight
         Move Left, sngValue
     End Property
 
@@ -3232,6 +3282,7 @@ Public Class ControlBase
 
     Public Property Let Width(ByVal sngValue As Single)
         Use
+        pvCheckSide vbAlignTop, vbAlignBottom
         Move Left, Top, sngValue
     End Property
 
@@ -3242,7 +3293,11 @@ Public Class ControlBase
 
     Public Property Let Height(ByVal sngValue As Single)
         Use
-        Move Left, Top, Width, sngValue
+        pvCheckSide vbAlignLeft, vbAlignRight
+        If m_bReady And m_bFixedHeight Then
+            pvFailHeight
+        End If
+        pvMove Left, Top, Width, sngValue
     End Property
 
     '--- as in VB6 a control with a window can be seen only together with its container, so in Form_Load it is False. What
@@ -3337,8 +3392,24 @@ Public Class ControlBase
     End Property
 
     Public Property Let Default(ByVal bValue As Boolean)
+        Dim oControl        As ControlBase
+
         Use
+        If m_bIsDefault = bValue Then
+            Exit Property
+        ElseIf bValue And Not m_oTop Is Nothing Then
+            '--- a form has only one
+            For Each oControl In m_oTop.Controls
+                If Not oControl Is Me Then
+                    oControl.Default = False
+                End If
+            Next
+        End If
         m_bIsDefault = bValue
+        If m_eKind = ucsCtkNative And m_bReady Then
+            '--- its border is another one
+            frChangeStyle
+        End If
     End Property
 
     Public Property Get Cancel() As Boolean
@@ -3881,6 +3952,11 @@ Public Class ControlBase
     Public Property Let Align(ByVal eValue As AlignConstants)
         Use
         pvCheckValue eValue, vbAlignNone, vbAlignRight
+        If m_bReady And m_eAlign <> vbAlignNone And eValue = vbAlignNone Then
+            '--- the others take its place
+            m_eAlign = eValue
+            m_oContainer.frAlignChildren
+        End If
         m_eAlign = eValue
         pvAlign
     End Property
@@ -4000,13 +4076,14 @@ Public Class ControlBase
         m_oControls.frAdd oControl
     End Sub
 
-    '--- those from the designer start all at once and get their windows together with the form
+    '--- those from the designer start all at once and get their windows together with the form, also when one of them has asked
+    '--- for its window before that
     Private Sub pvStartControl(ByVal oBase As ControlBase)
         If m_bStarted Then
             oBase.frRaiseStart
-        End If
-        If m_bReady Then
-            oBase.frShowElement
+            If m_bReady Then
+                oBase.frShowElement
+            End If
         End If
         oBase.frIsLive = True
     End Sub
@@ -4091,24 +4168,56 @@ Public Class ControlBase
     '--- in the scale of the container
     Public Sub Move(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
         Use
+        If m_bReady And m_eLimit = ucsLimCombo And Not IsMissing(Height) Then
+            pvFailHeight
+        End If
+        pvMove Left, Top, Width, Height
+    End Sub
+
+    '--- what comes from Align cannot be set
+    Private Sub pvCheckSide(ByVal eFirst As AlignConstants, ByVal eSecond As AlignConstants)
+        If m_bReady And (m_eAlign = eFirst Or m_eAlign = eSecond) Then
+            On Error GoTo 0
+            Err.Raise ERR_NO_SET, , "Set not permitted"
+        End If
+    End Sub
+
+    Private Sub pvFailHeight()
+        On Error GoTo 0
+        Err.Raise ERR_READ_ONLY, , "'Height' property is read-only"
+    End Sub
+
+    Private Sub pvMove(ByVal Left As Single, Optional ByVal Top As Variant, Optional ByVal Width As Variant, Optional ByVal Height As Variant)
+        Dim lMinWidth       As Long
+        Dim lMinHeight      As Long
+
         pvInvalidatePlace
-        m_dblLeft = pvGetScale(Me).frToPixelsX(Left - pvGetScale(Me).frGetScaleLeft())
+        m_dblLeft = pvRoundToTwips(pvGetScale(Me).frToPixelsX(Left - pvGetScale(Me).frGetScaleLeft()))
         If Not IsMissing(Top) Then
-            m_dblTop = pvGetScale(Me).frToPixelsY(Top - pvGetScale(Me).frGetScaleTop())
+            m_dblTop = pvRoundToTwips(pvGetScale(Me).frToPixelsY(Top - pvGetScale(Me).frGetScaleTop()))
+        End If
+        If Not IsMissing(Width) Then
+            pvGetLimits lMinWidth, lMinHeight
         End If
         If Not IsMissing(Width) Then
             If Width < 0 Then
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblWidth = pvGetScale(Me).frToPixelsX(Width)
+            m_dblWidth = pvRoundToTwips(pvGetScale(Me).frToPixelsX(Width))
+            If CLng(m_dblWidth) < lMinWidth Then
+                m_dblWidth = lMinWidth
+            End If
         End If
         If Not IsMissing(Height) Then
             If Height < 0 Then
                 On Error GoTo 0
                 Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
             End If
-            m_dblHeight = pvGetScale(Me).frToPixelsY(Height)
+            m_dblHeight = pvRoundToTwips(pvGetScale(Me).frToPixelsY(Height))
+            If CLng(m_dblHeight) < lMinHeight Then
+                m_dblHeight = lMinHeight
+            End If
         End If
         pvPlace
         pvInvalidatePlace
@@ -4252,6 +4361,7 @@ Public Class ControlBase
         m_bClicksOnUp = ClicksOnUp
         m_bHitTest = HasMouse
         m_lBorderStyle = BorderStyle
+        m_eLimit = IIf(eKind = ucsCtkNative, ucsLimPair, ucsLimNone)
     End Sub
 
     '--- a form or a user control. Its address is enough, the object itself has this one
@@ -4287,6 +4397,7 @@ Public Class ControlBase
         Else
             m_cChildren.Add oChild
         End If
+        oChild.frAlignOrder = -m_cChildren.Count
     End Sub
 
     Friend Sub frRemoveChild(oChild As ControlBase)
@@ -4328,6 +4439,7 @@ Public Class ControlBase
     '--- a control of another library is in the window of this one
     Friend Sub frSetHost(oObject As Object)
         m_bIsHost = True
+        m_eLimit = ucsLimPair
         Set m_oObject = oObject
     End Sub
 
@@ -4448,6 +4560,14 @@ Public Class ControlBase
         For Each oControl In m_oControls
             oControl.frRaiseStart
         Next
+        If m_bReady Then
+            For Each oControl In m_oControls
+                If Not oControl.frIsReady Then
+                    oControl.frShowElement
+                End If
+            Next
+            frAlignChildren
+        End If
     End Sub
 
     Friend Sub frRaiseStart()
@@ -4513,6 +4633,8 @@ Public Class ControlBase
 
     '--- for a control that knows its size better
     Friend Sub frSetSize(ByVal dblWidth As Double, ByVal dblHeight As Double)
+        dblWidth = pvRoundToTwips(dblWidth)
+        dblHeight = pvRoundToTwips(dblHeight)
         If dblWidth <> m_dblWidth Or dblHeight <> m_dblHeight Then
             pvInvalidatePlace
             m_dblWidth = dblWidth
@@ -4520,6 +4642,11 @@ Public Class ControlBase
             pvPlace
             pvInvalidatePlace
         End If
+    End Sub
+
+    '--- the lines of a list have another height
+    Friend Sub frPlaceAgain()
+        pvPlace
     End Sub
 
     Friend Sub frSetPlace(ByVal dblLeft As Double, ByVal dblTop As Double, ByVal dblWidth As Double, ByVal dblHeight As Double)
@@ -4531,31 +4658,72 @@ Public Class ControlBase
         pvInvalidatePlace
     End Sub
 
-    '--- the controls with Align share the sides, those at the top and at the bottom are first
-    Friend Sub frAlignChildren()
+    '--- the controls with Align share the sides, those at the top and at the bottom are first. On each side their places tell
+    '--- which one is nearer to the edge, for the one that the program has just moved the middle of the others counts
+    Friend Sub frAlignChildren(Optional ByVal Moved As ControlBase)
         Dim uRest           As RECT
-        Dim lRound          As Long
         Dim oChild          As ControlBase
+        Dim aSorted()       As ControlBase
+        Dim lCount          As Long
+        Dim lIdx            As Long
 
         If m_bAligning Or m_hWnd = 0 Then
             Exit Sub
         End If
         m_bAligning = True
         Call GetClientRect(m_hWnd, uRest)
-        For lRound = 0 To 1
-            For Each oChild In m_cChildren
-                If oChild.Align <> vbAlignNone And oChild.frVisible Then
-                    If (oChild.Align >= vbAlignLeft) = (lRound = 1) Then
-                        oChild.frPutAside uRest.Left, uRest.Top, uRest.Right, uRest.Bottom
+        For Each oChild In m_cChildren
+            If oChild.Align <> vbAlignNone And oChild.frVisible Then
+                lCount = lCount + 1
+                ReDim Preserve aSorted(0 To lCount) As ControlBase
+                For lIdx = lCount - 1 To 1 Step -1
+                    If Not pvIsNearer(oChild, aSorted(lIdx), Moved) Then
+                        Exit For
                     End If
-                End If
-            Next
+                    Set aSorted(lIdx + 1) = aSorted(lIdx)
+                Next
+                Set aSorted(lIdx + 1) = oChild
+            End If
+        Next
+        For lIdx = 1 To lCount
+            aSorted(lIdx).frAlignOrder = lIdx
+            aSorted(lIdx).frPutAside uRest.Left, uRest.Top, uRest.Right, uRest.Bottom
         Next
         If m_hClient <> 0 Then
             Call SetWindowPos(m_hClient, HWND_BOTTOM, uRest.Left, uRest.Top, pvGetPositive(uRest.Right - uRest.Left), pvGetPositive(uRest.Bottom - uRest.Top), SWP_NOACTIVATE)
         End If
         m_bAligning = False
     End Sub
+
+    Private Function pvIsNearer(oFirst As ControlBase, oSecond As ControlBase, oMoved As ControlBase) As Boolean
+        Dim dblFirst        As Double
+        Dim dblSecond       As Double
+
+        If oFirst.Align <> oSecond.Align Then
+            pvIsNearer = (oFirst.Align < oSecond.Align)
+            Exit Function
+        End If
+        dblFirst = oFirst.frGetAlignPlace(Not oMoved Is Nothing And Not oFirst Is oMoved)
+        dblSecond = oSecond.frGetAlignPlace(Not oMoved Is Nothing And Not oSecond Is oMoved)
+        If dblFirst = dblSecond Then
+            pvIsNearer = (oFirst.frAlignOrder < oSecond.frAlignOrder)
+        Else
+            pvIsNearer = ((dblFirst < dblSecond) = (oFirst.Align = vbAlignTop Or oFirst.Align = vbAlignLeft))
+        End If
+    End Function
+
+    Friend Function frGetAlignPlace(ByVal bMiddle As Boolean) As Double
+        Select Case m_eAlign
+        Case vbAlignTop
+            frGetAlignPlace = m_dblTop + IIf(bMiddle, m_dblHeight / 2, 0)
+        Case vbAlignBottom
+            frGetAlignPlace = m_dblTop + m_dblHeight
+        Case vbAlignLeft
+            frGetAlignPlace = m_dblLeft + IIf(bMiddle, m_dblWidth / 2, 0)
+        Case Else
+            frGetAlignPlace = m_dblLeft + m_dblWidth
+        End Select
+    End Function
 
     Private Function pvGetPositive(ByVal lValue As Long) As Long
         If lValue > 0 Then
@@ -4565,6 +4733,10 @@ Public Class ControlBase
 
     '--- takes its part of the place that is left
     Friend Sub frPutAside(lLeft As Long, lTop As Long, lRight As Long, lBottom As Long)
+        If m_eLimit = ucsLimPair Then
+            m_dblWidth = frWidth
+            m_dblHeight = frHeight
+        End If
         If m_eAlign <= vbAlignBottom Then
             m_dblLeft = lLeft
             m_dblWidth = lRight - lLeft
@@ -4595,9 +4767,50 @@ Public Class ControlBase
         pvPlace
     End Sub
 
+    '--- the smallest size in pixels that VB6 gives a control. While a form loads the font can still be another one
+    Private Sub pvGetLimits(lWidth As Long, lHeight As Long)
+        Const LNG_HEIGHT    As Long = 0
+        Const LNG_AVERAGE   As Long = 5
+        Const LNG_EXTRA     As Long = 8
+        Const LNG_COMBO     As Long = 26
+        Dim aMetrics(0 To 14) As Long
+        Dim hDC             As LongPtr
+        Dim hPrevious       As LongPtr
+        Dim lBorder         As Long
+
+        If Not m_bReady Or m_eKind = ucsCtkForm Then
+            Exit Sub
+        End If
+        lWidth = IIf(m_eLimit = ucsLimNone, 1, 2)
+        lHeight = lWidth
+        If m_eLimit <= ucsLimPair Then
+            Exit Sub
+        End If
+        hDC = GetDC(0)
+        hPrevious = SelectObject(hDC, frGetFont())
+        Call GetTextMetrics(hDC, aMetrics(0))
+        Call SelectObject(hDC, hPrevious)
+        Call ReleaseDC(0, hDC)
+        lWidth = aMetrics(LNG_AVERAGE)
+        lHeight = aMetrics(LNG_HEIGHT)
+        Select Case m_eLimit
+        Case ucsLimText
+            If m_lBorderStyle <> vbBSNone Then
+                lWidth = lWidth + IIf(lWidth < LNG_EXTRA, lWidth, LNG_EXTRA)
+                lHeight = lHeight + IIf(lHeight \ 2 < LNG_EXTRA, lHeight \ 2, LNG_EXTRA)
+            End If
+        Case ucsLimList
+            lBorder = IIf(m_lAppearance = 0, 2, 4)
+            lWidth = lWidth + lBorder
+            lHeight = lHeight + lBorder
+        Case ucsLimCombo
+            lWidth = LNG_COMBO
+        End Select
+    End Sub
+
     Private Sub pvAlign()
         If m_bReady And m_eAlign <> vbAlignNone Then
-            m_oContainer.frAlignChildren
+            m_oContainer.frAlignChildren Me
         End If
     End Sub
 
@@ -4605,7 +4818,8 @@ Public Class ControlBase
         Dim uRect           As RECT
 
         If m_hWnd <> 0 And m_eKind <> ucsCtkForm Then
-            Call SetWindowPos(m_hWnd, 0, frLeft, frTopEdge, frWidth, frHeight, SWP_NOZORDER Or SWP_NOACTIVATE)
+            '--- a combo box without any height gets none from Windows
+            Call SetWindowPos(m_hWnd, 0, frLeft, frTopEdge, frWidth, IIf(m_eLimit = ucsLimCombo And frHeight = 0, 1, frHeight), SWP_NOZORDER Or SWP_NOACTIVATE)
             If m_bHasOwnHeight Then
                 Call GetWindowRect(m_hWnd, uRect)
                 If uRect.Bottom - uRect.Top <> frHeight Then
@@ -4649,6 +4863,9 @@ Public Class ControlBase
     Private Sub pvChangeFont()
         If m_hWnd <> 0 And m_eKind = ucsCtkNative Then
             Call SendMessage(m_hWnd, WM_SETFONT, frGetFont(), 1)
+            If m_bHasOwnHeight Then
+                pvPlace
+            End If
         End If
         If m_eKind = ucsCtkNative Or m_eKind = ucsCtkGraphic Then
             frChange
@@ -4973,7 +5190,7 @@ EH:
             If m_hWnd <> 0 And m_oDragged Is Nothing And Not (bHandled And m_eKind <> ucsCtkNative) Then
                 If pvStartsDrag(wMsg, lParam) Then
                     bHandled = True
-                Else
+                ElseIf Not m_bIsWindowless Then
                     pvHandleMouse wMsg, wParam, lParam
                     '--- the event can start to drag
                     bHandled = bHandled Or Not m_oDragged Is Nothing
@@ -5024,6 +5241,9 @@ EH:
                 End If
             End If
         End Select
+        If m_bIsWindowless And Not bHandled Then
+            RaiseEvent BaseInput(wMsg, wParam, lParam, frHandleMessage, bHandled)
+        End If
         '--- the window can be closed by now
         If Not bHandled And (m_hWnd <> 0 Or wMsg = WM_NCDESTROY) Then
             If m_lpOldProc <> 0 Then
@@ -6678,6 +6898,14 @@ Public Class Surface
     Private m_clrMemory                 As Long
     Private m_bAutoRedraw               As Boolean
     Private m_bHasNoDC                  As Boolean
+    '--- what is selected in it
+    Private m_hTarget                   As LongPtr
+    Private m_hFont                     As LongPtr
+    Private m_hPen                      As LongPtr
+    Private m_hBrush                    As LongPtr
+    Private m_clrText                   As Long
+    Private m_sState                    As String
+    Private m_bIsStale                  As Boolean
     '--- pictures
     Private m_oPicture                  As StdPicture
     Private m_oImage                    As StdPicture
@@ -6685,6 +6913,9 @@ Public Class Surface
     Private m_sngCurrentX               As Single
     Private m_sngCurrentY               As Single
     Private m_bUserScale                As Boolean
+    Private m_lLastWidth                As Long
+    Private m_lLastHeight               As Long
+    Private m_bOnlyChanges              As Boolean
     '--- pen and brush
     Private m_lDrawWidth                As Long
     Private m_eDrawMode                 As DrawModeConstants
@@ -6708,11 +6939,13 @@ Public Class Surface
         ElseIf m_bAutoRedraw Then
             pvPrepareMemory
             hDC = m_hMemory
+            pvPrepareDC hDC
         Else
             If m_hDC = 0 Then
                 m_hDC = GetDC(Base.hWnd)
             End If
             hDC = m_hDC
+            pvPrepareDC hDC
         End If
     End Property
 
@@ -6820,6 +7053,7 @@ Public Class Surface
             Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
         End If
         m_lDrawWidth = nValue
+        m_bIsStale = True
     End Property
 
     Public Property Get DrawMode() As DrawModeConstants
@@ -6831,6 +7065,7 @@ Public Class Surface
         Base.Use
         pvCheckValue eValue, vbBlackness, vbWhiteness
         m_eDrawMode = eValue
+        m_bIsStale = True
     End Property
 
     Public Property Get DrawStyle() As DrawStyleConstants
@@ -6842,6 +7077,7 @@ Public Class Surface
         Base.Use
         pvCheckValue eValue, vbSolid, vbInsideSolid
         m_eDrawStyle = eValue
+        m_bIsStale = True
     End Property
 
     Public Property Get FillColor() As Long
@@ -6853,6 +7089,7 @@ Public Class Surface
         Base.Use
         pvCheckColor clrValue
         m_clrFill = clrValue
+        m_bIsStale = True
     End Property
 
     Public Property Get FillStyle() As FillStyleConstants
@@ -6864,6 +7101,7 @@ Public Class Surface
         Base.Use
         pvCheckValue eValue, vbFSSolid, vbDiagonalCross
         m_eFillStyle = eValue
+        m_bIsStale = True
     End Property
 
     Public Property Get FontTransparent() As Boolean
@@ -6874,6 +7112,7 @@ Public Class Surface
     Public Property Let FontTransparent(ByVal bValue As Boolean)
         Base.Use
         m_bFontTransparent = bValue
+        m_bIsStale = True
     End Property
 
     Public Property Get ScaleMode() As ScaleModeConstants
@@ -7256,8 +7495,15 @@ Public Class Surface
         If m_hMemory <> 0 Then
             pvPrepareMemory
         End If
+        m_lLastWidth = Base.frWidth
+        m_lLastHeight = Base.frHeight
         RaiseEvent Resize
     End Sub
+
+    '--- a user control gets Resize only for another size
+    Friend Property Let frOnlyChanges(ByVal bValue As Boolean)
+        m_bOnlyChanges = bValue
+    End Property
 
     Private Function pvGetX(ByVal sngX As Single) As Double
         pvGetX = Base.frToPixelsX(sngX - Base.frGetScaleLeft())
@@ -7287,6 +7533,57 @@ Public Class Surface
             lTemp = lFirst
             lFirst = lSecond
             lSecond = lTemp
+        End If
+    End Sub
+
+    '--- the DC has the font, the colors, the pen and the brush of the properties, for programs that draw with the functions of
+    '--- Windows. What such a program selects stays until one of the properties changes
+    Private Sub pvPrepareDC(ByVal hTarget As LongPtr)
+        Dim hOld            As LongPtr
+        Dim sState          As String
+
+        If hTarget = m_hTarget And Not m_bIsStale And m_clrText = Base.ForeColor Then
+            Exit Sub
+        ElseIf hTarget <> m_hTarget Then
+            pvResetDC
+            m_hTarget = hTarget
+        End If
+        m_bIsStale = False
+        If m_hFont <> Base.frGetFont() Then
+            m_hFont = Base.frGetFont()
+            Call SelectObject(hTarget, m_hFont)
+        End If
+        sState = Base.ForeColor & "|" & Base.BackColor & "|" & m_bFontTransparent & "|" & m_eDrawMode & "|" & m_eDrawStyle & "|" & m_lDrawWidth & "|" & m_eFillStyle & "|" & m_clrFill
+        If sState <> m_sState Then
+            m_sState = sState
+            m_clrText = Base.ForeColor
+            Call SetTextColor(hTarget, pvGetColor(Base.ForeColor))
+            Call SetBkColor(hTarget, pvGetColor(Base.BackColor))
+            Call SetBkMode(hTarget, IIf(m_bFontTransparent, TRANSPARENT, OPAQUE))
+            Call SetROP2(hTarget, m_eDrawMode)
+            hOld = m_hPen
+            m_hPen = pvCreatePen(Base.ForeColor)
+            Call SelectObject(hTarget, m_hPen)
+            Call DeleteObject(hOld)
+            hOld = m_hBrush
+            m_hBrush = pvCreateBrush(m_eFillStyle, m_clrFill)
+            Call SelectObject(hTarget, m_hBrush)
+            Call DeleteObject(hOld)
+        End If
+    End Sub
+
+    Private Sub pvResetDC()
+        If m_hTarget <> 0 Then
+            Call SelectObject(m_hTarget, GetStockObject(BLACK_PEN))
+            Call SelectObject(m_hTarget, GetStockObject(NULL_BRUSH))
+            Call SelectObject(m_hTarget, GetStockObject(SYSTEM_FONT))
+            Call DeleteObject(m_hPen)
+            Call DeleteObject(m_hBrush)
+            m_hTarget = 0
+            m_hFont = 0
+            m_hPen = 0
+            m_hBrush = 0
+            m_sState = vbNullString
         End If
     End Sub
 
@@ -7457,6 +7754,9 @@ Public Class Surface
 
     Private Sub pvReleaseMemory()
         If m_hMemory <> 0 Then
+            If m_hTarget = m_hMemory Then
+                pvResetDC
+            End If
             Call SelectObject(m_hMemory, m_hOldBitmap)
             Call DeleteDC(m_hMemory)
             Call DeleteObject(m_hBitmap)
@@ -7516,6 +7816,9 @@ Public Class Surface
                 frRaiseResize
             End If
         Case WM_NCDESTROY
+            If m_hTarget = m_hDC Then
+                pvResetDC
+            End If
             m_hDC = 0
             pvReleaseMemory
         End Select
@@ -7523,13 +7826,16 @@ Public Class Surface
 
     '--- a form does it when it is shown
     Private Sub Base_BaseFilled()
-        If Base.frKind <> ucsCtkForm Then
+        If Base.frKind = ucsCtkForm Then
+            Exit Sub
+        ElseIf Not m_bOnlyChanges Or m_lLastWidth <> Base.frWidth Or m_lLastHeight <> Base.frHeight Then
             frRaiseResize
         End If
     End Sub
 
     '--- another color of the background erases what is drawn
     Private Sub Base_BaseChange()
+        m_bIsStale = True
         If m_hMemory <> 0 And m_clrMemory <> Base.BackColor Then
             pvClearMemory
         End If
@@ -7603,8 +7909,12 @@ Public Class Form
     Private m_hMenu                     As LongPtr
     '--- place
     Private m_eStartUp                  As StartUpPositionConstants
+    Private m_uGiven                    As RECT
+    Private m_aGiven(0 To 3)            As Single
     Private m_dblClientLeft             As Double
     Private m_dblClientTop              As Double
+    Private m_dblClientWidth            As Double
+    Private m_dblClientHeight           As Double
     Private m_lLastWidth                As Long
     Private m_lLastHeight               As Long
     '--- DDE
@@ -7912,7 +8222,7 @@ Public Class Form
 
     Public Property Get Left() As Single
         Surface.Use
-        Left = pvGetPlace().Left * LNG_TWIPS_PER_INCH / pvGetDpi()
+        Left = pvGetTwips(0)
     End Property
 
     Public Property Let Left(ByVal sngValue As Single)
@@ -7922,7 +8232,7 @@ Public Class Form
 
     Public Property Get Top() As Single
         Surface.Use
-        Top = pvGetPlace().Top * LNG_TWIPS_PER_INCH / pvGetDpi()
+        Top = pvGetTwips(1)
     End Property
 
     Public Property Let Top(ByVal sngValue As Single)
@@ -7932,7 +8242,7 @@ Public Class Form
 
     Public Property Get Width() As Single
         Surface.Use
-        Width = (pvGetPlace().Right - pvGetPlace().Left) * LNG_TWIPS_PER_INCH / pvGetDpi()
+        Width = pvGetTwips(2)
     End Property
 
     Public Property Let Width(ByVal sngValue As Single)
@@ -7942,7 +8252,7 @@ Public Class Form
 
     Public Property Get Height() As Single
         Surface.Use
-        Height = (pvGetPlace().Bottom - pvGetPlace().Top) * LNG_TWIPS_PER_INCH / pvGetDpi()
+        Height = pvGetTwips(3)
     End Property
 
     Public Property Let Height(ByVal sngValue As Single)
@@ -7961,11 +8271,13 @@ Public Class Form
     End Property
 
     Public Property Let ClientWidth(ByVal sngValue As Single)
-        pvBase.frSetSize pvToPixels(sngValue), pvBase.frHeight
+        m_dblClientWidth = pvToPixels(sngValue)
+        pvBase.frSetSize m_dblClientWidth, pvBase.frHeight
     End Property
 
     Public Property Let ClientHeight(ByVal sngValue As Single)
-        pvBase.frSetSize pvBase.frWidth, pvToPixels(sngValue)
+        m_dblClientHeight = pvToPixels(sngValue)
+        pvBase.frSetSize pvBase.frWidth, m_dblClientHeight
     End Property
 
     '=========================================================================
@@ -8273,6 +8585,11 @@ Public Class Form
         Else
             pvBase.frSetPlace pvToPixels(Left), uPlace.Top, lWidth, lHeight
         End If
+        m_uGiven = pvGetPlace()
+        pvSetTwips 0, Left, m_uGiven.Left
+        pvSetTwips 1, Top, m_uGiven.Top
+        pvSetTwips 2, Width, m_uGiven.Right - m_uGiven.Left
+        pvSetTwips 3, Height, m_uGiven.Bottom - m_uGiven.Top
     End Sub
 
     Public Sub PopupMenu(ByVal Menu As Menu, Optional ByVal Flags As Long, Optional ByVal X As Variant, Optional ByVal Y As Variant, Optional ByVal DefaultMenu As Menu)
@@ -8484,6 +8801,27 @@ Public Class Form
         pvBase.frStart
     End Sub
 
+    '--- what the program has set, as long as the form is there
+    Private Function pvGetTwips(ByVal lIndex As Long) As Double
+        Dim uPlace          As RECT
+
+        uPlace = pvGetPlace()
+        If uPlace.Left = m_uGiven.Left And uPlace.Top = m_uGiven.Top And uPlace.Right = m_uGiven.Right And uPlace.Bottom = m_uGiven.Bottom Then
+            pvGetTwips = m_aGiven(lIndex)
+        Else
+            pvGetTwips = Choose(lIndex + 1, uPlace.Left, uPlace.Top, uPlace.Right - uPlace.Left, uPlace.Bottom - uPlace.Top) * LNG_TWIPS_PER_INCH / pvGetDpi()
+        End If
+    End Function
+
+    Private Sub pvSetTwips(ByVal lIndex As Long, vValue As Variant, ByVal lPixels As Long)
+        m_aGiven(lIndex) = lPixels * LNG_TWIPS_PER_INCH / pvGetDpi()
+        If Not IsMissing(vValue) Then
+            If CLng(pvToPixels(vValue)) = lPixels Then
+                m_aGiven(lIndex) = Round(vValue)
+            End If
+        End If
+    End Sub
+
     Private Function pvGetPlace() As RECT
         Dim uCorner         As POINTAPI
 
@@ -8575,8 +8913,9 @@ Public Class Form
             pvBase.frSetPlace CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT
             Exit Sub
         End If
-        uRect.Right = pvBase.frWidth
-        uRect.Bottom = pvBase.frHeight
+        '--- each side has a pixel of its own, so the place also decides if the size gets one more
+        uRect.Right = Int(m_dblClientLeft + m_dblClientWidth + 0.5) - Int(m_dblClientLeft + 0.5)
+        uRect.Bottom = Int(m_dblClientTop + m_dblClientHeight + 0.5) - Int(m_dblClientTop + 0.5)
         Call AdjustWindowRectEx(uRect, lStyle, Abs(pvHasMenuBar() And Not m_bMDIChild), lExStyle)
         dblLeft = m_dblClientLeft + uRect.Left
         dblTop = m_dblClientTop + uRect.Top
@@ -9165,7 +9504,9 @@ Public Class Form
     Private Sub Class_Initialize()
         Set Surface = New Surface
         pvBase.frInit ucsCtkForm, vbButtonFace, vbButtonText, ClicksOnUp:=True, BorderStyle:=vbSizable
-        pvBase.frSetSize 4 * pvGetDpi(), 3 * pvGetDpi()
+        m_dblClientWidth = 4 * pvGetDpi()
+        m_dblClientHeight = 3 * pvGetDpi()
+        pvBase.frSetSize m_dblClientWidth, m_dblClientHeight
         m_bMaxButton = True
         m_bMinButton = True
         m_bControlBox = True
@@ -11322,6 +11663,8 @@ Public Class UserControl
         m_eBackStyle = vbOpaque
         pvBase.frParentType = vbExtender
         pvBase.frInit ucsCtkWindow, vbButtonFace, vbButtonText, CanGetFocus:=True, ClicksOnUp:=True
+        pvBase.frLimit = ucsLimPair
+        Surface.frOnlyChanges = True
         pvBase.frSetSize 3 * pvGetDpi(), 2 * pvGetDpi()
     End Sub
 End Class
@@ -11509,6 +11852,8 @@ Public Class Label
     ' Constants and member variables
     '=========================================================================
 
+    Private Const LNG_OVERHANG          As Long = 8
+
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
     '--- text
@@ -11616,7 +11961,9 @@ Public Class Label
         Dim hDC             As LongPtr
         Dim hFont           As LongPtr
         Dim lBorder         As Long
-        Dim dblWidth        As Double
+        Dim lWidth          As Long
+        Dim lLeft           As Long
+        Dim lRight          As Long
 
         If Not m_bAutoSize Then
             Exit Sub
@@ -11628,22 +11975,51 @@ Public Class Label
         hFont = SelectObject(hDC, Base.frGetFont())
         uRect.Right = Base.frWidth - 2 * lBorder
         Call DrawText(hDC, IIf(LenB(m_sCaption) = 0, " ", m_sCaption), -1, uRect, pvGetFlags() Or DT_CALCRECT)
+        If Not m_bWordWrap And InStr(m_sCaption, vbTab) = 0 Then
+            uRect.Right = pvGetTextWidth(hDC)
+        End If
         Call SelectObject(hDC, hFont)
         Call ReleaseDC(0, hDC)
-        dblWidth = uRect.Right + 2 * lBorder
-        If LenB(m_sCaption) = 0 Then
-            dblWidth = 2 * lBorder
-        End If
+        lWidth = uRect.Right + 2 * lBorder
         If m_bWordWrap Then
-            dblWidth = Base.frWidth
+            lWidth = Base.frWidth
         End If
-        If m_eAlignment <> vbLeftJustify And Not m_bWordWrap Then
-            '--- grows to the other side
-            Base.frSetPlace Base.frLeft + (Base.frWidth - dblWidth) / IIf(m_eAlignment = vbCenter, 2, 1), Base.frTopEdge, dblWidth, uRect.Bottom + 2 * lBorder
-        Else
-            Base.frSetSize dblWidth, uRect.Bottom + 2 * lBorder
+        lLeft = Base.frLeft
+        lRight = lLeft + Base.frWidth
+        If m_eAlignment = vbRightJustify Then
+            lLeft = lRight - lWidth
+        ElseIf m_eAlignment = vbCenter And Not m_bWordWrap Then
+            '--- grows to both sides, one pixel more than it needs
+            lWidth = lRight + lLeft - lWidth - 1
+            lLeft = Int(lWidth / 2)
+            lWidth = lRight + Base.frLeft - 2 * lLeft
         End If
+        Base.frSetPlace lLeft, Base.frTopEdge, lWidth, uRect.Bottom + 2 * lBorder
     End Sub
+
+    '--- of the longest line. DrawText moves some letters closer together, VB6 takes the sum of their widths
+    Private Function pvGetTextWidth(ByVal hDC As LongPtr) As Long
+        Dim sText           As String
+        Dim vLine           As Variant
+        Dim sLine           As String
+        Dim uSize           As POINTAPI
+        Dim aMetrics(0 To 14) As Long
+
+        sText = IIf(LenB(m_sCaption) = 0, " ", Replace(Replace(m_sCaption, vbCrLf, vbCr), vbLf, vbCr))
+        If m_bUseMnemonic Then
+            sText = Replace(Replace(Replace(sText, "&&", vbNullChar), "&", vbNullString), vbNullChar, "&")
+        End If
+        For Each vLine In Split(sText, vbCr)
+            sLine = vLine
+            Call GetTextExtentPoint32(hDC, sLine, Len(sLine), uSize)
+            If uSize.X > pvGetTextWidth Then
+                pvGetTextWidth = uSize.X
+            End If
+        Next
+        '--- what Windows adds when it makes the letters of a bitmap font bold or italic
+        Call GetTextMetrics(hDC, aMetrics(0))
+        pvGetTextWidth = pvGetTextWidth + aMetrics(LNG_OVERHANG)
+    End Function
 
     Private Function pvGetBorder() As Long
         If Base.BorderStyle <> vbBSNone Then
@@ -11752,7 +12128,8 @@ Public Class Image
 
         If Not m_bStretch And pvHasPicture(m_oPicture) Then
             lBorder = IIf(Base.BorderStyle <> vbBSNone, 2, 0)
-            Base.frSetSize pvGetPictureSize(m_oPicture.Width) + 2 * lBorder, pvGetPictureSize(m_oPicture.Height) + 2 * lBorder
+            '--- at whole pixels, as in VB6
+            Base.frSetPlace Base.frLeft, Base.frTopEdge, pvGetPictureSize(m_oPicture.Width) + 2 * lBorder, pvGetPictureSize(m_oPicture.Height) + 2 * lBorder
         End If
     End Sub
 
@@ -11819,6 +12196,39 @@ Public Class Line
 
     Public Property Let Visible(ByVal bValue As Boolean)
         Base.Visible = bValue
+    End Property
+
+    '--- late calls find these in ControlBase, but in VB6 a line has only its two ends
+    Public Property Get Left() As Single
+        pvFail
+    End Property
+
+    Public Property Let Left(ByVal sngValue As Single)
+        pvFail
+    End Property
+
+    Public Property Get Top() As Single
+        pvFail
+    End Property
+
+    Public Property Let Top(ByVal sngValue As Single)
+        pvFail
+    End Property
+
+    Public Property Get Width() As Single
+        pvFail
+    End Property
+
+    Public Property Let Width(ByVal sngValue As Single)
+        pvFail
+    End Property
+
+    Public Property Get Height() As Single
+        pvFail
+    End Property
+
+    Public Property Let Height(ByVal sngValue As Single)
+        pvFail
     End Property
 
     Public Property Get X1() As Single
@@ -11919,12 +12329,12 @@ Public Class Line
 
     Private Function pvToX(ByVal sngValue As Single) As Double
         Base.Use
-        pvToX = pvGetScale(Base).frToPixelsX(sngValue - pvGetScale(Base).frGetScaleLeft())
+        pvToX = pvRoundToTwips(pvGetScale(Base).frToPixelsX(sngValue - pvGetScale(Base).frGetScaleLeft()))
     End Function
 
     Private Function pvToY(ByVal sngValue As Single) As Double
         Base.Use
-        pvToY = pvGetScale(Base).frToPixelsY(sngValue - pvGetScale(Base).frGetScaleTop())
+        pvToY = pvRoundToTwips(pvGetScale(Base).frToPixelsY(sngValue - pvGetScale(Base).frGetScaleTop()))
     End Function
 
     Private Function pvFromX(ByVal dblValue As Double) As Single
@@ -11938,6 +12348,11 @@ Public Class Line
     End Function
 
     '--- the part of the container that has the line
+    Private Sub pvFail()
+        On Error GoTo 0
+        Err.Raise ERR_NO_MEMBER, , "Object doesn't support this property or method"
+    End Sub
+
     Private Sub pvPlace()
         Base.frSetPlace IIf(m_dblX1 < m_dblX2, m_dblX1, m_dblX2) - m_lBorderWidth, IIf(m_dblY1 < m_dblY2, m_dblY1, m_dblY2) - m_lBorderWidth, Abs(m_dblX1 - m_dblX2) + 2 * m_lBorderWidth + 1, Abs(m_dblY1 - m_dblY2) + 2 * m_lBorderWidth + 1
     End Sub
@@ -12709,6 +13124,7 @@ Private Class ButtonBase
     Private Sub Class_Initialize()
         Set Inner = New ControlBase
         Inner.frInit ucsCtkNative, vbButtonFace, vbButtonText, CanGetFocus:=True
+        Inner.frLimit = ucsLimButton
         m_clrMask = CLR_MASK
     End Sub
 End Class
@@ -12907,7 +13323,7 @@ Public Class OptionButton
         Base.Use
         If m_bValue <> bValue Then
             frSetValue bValue
-            Base.TabStop = Base.TabStop Or bValue
+            Base.TabStop = bValue
             If bValue And Not Base.frContainer Is Nothing Then
                 For Each oChild In Base.frContainer.frChildren
                     If TypeOf oChild.frGetOwner() Is OptionButton And Not oChild.frGetOwner() Is Me Then
@@ -12964,8 +13380,21 @@ Public Class OptionButton
     End Sub
 
     Private Sub Base_BaseReady()
+        Dim oChild          As ControlBase
+        Dim oOption         As OptionButton
+
         Base.frSetText m_sCaption
         frSetValue m_bValue
+        If Not m_bValue And Not Base.frContainer Is Nothing Then
+            For Each oChild In Base.frContainer.frChildren
+                If TypeOf oChild.frGetOwner() Is OptionButton Then
+                    Set oOption = oChild.frGetOwner()
+                    If oOption.Value Then
+                        Base.TabStop = False
+                    End If
+                End If
+            Next
+        End If
     End Sub
 
     Private Sub Base_BaseNotify(ByVal Message As Long, ByVal Code As Long, ByVal lParam As LongPtr, Result As LongPtr)
@@ -13217,6 +13646,7 @@ Public Class TextBox
     Private Sub Class_Initialize()
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True, ClicksOnUp:=True, BorderStyle:=vbBSSolid
+        Base.frLimit = ucsLimText
         m_bHideSelection = True
     End Sub
 End Class
@@ -13386,7 +13816,7 @@ Public Class ComboBox
     ' Constants and member variables
     '=========================================================================
 
-    Private Const LNG_LIST_HEIGHT       As Long = 160
+    Private Const LNG_LIST_COUNT        As Long = 8
 
     Private WithEvents Base             As ControlBase
     Attribute VB_Base = "Base"
@@ -13587,32 +14017,38 @@ Public Class ComboBox
         Call SendMessage(Base.hWnd, CB_SETEDITSEL, 0, (lFirst And &H7FFF&) Or ((lFirst + lCount) And &H7FFF&) * &H10000)
     End Sub
 
+    '--- as high as its lines, up to 8 of them. Windows takes the height of the open list from the one of the window
+    Private Sub pvSizeList()
+        Dim lCount          As Long
+
+        If m_eStyle <> vbComboSimple Then
+            lCount = m_oItems.Count
+            If lCount < 1 Then
+                lCount = 1
+            ElseIf lCount > LNG_LIST_COUNT Then
+                lCount = LNG_LIST_COUNT
+            End If
+            Call SetWindowPos(Base.hWnd, 0, 0, 0, Base.frWidth, Base.frHeight + lCount * CLng(SendMessage(Base.hWnd, CB_GETITEMHEIGHT, 0, 0)) + 2, SWP_NOMOVE Or SWP_NOZORDER Or SWP_NOACTIVATE)
+        End If
+    End Sub
+
     '=========================================================================
     ' Control events
     '=========================================================================
 
-    '--- the height is that of the control with its open list
     Private Sub Base_BaseCreate(ClassName As String, Style As Long, ExStyle As Long)
         ClassName = "COMBOBOX"
         Style = Style Or WS_VSCROLL Or Choose(m_eStyle + 1, CBS_DROPDOWN, CBS_SIMPLE, CBS_DROPDOWNLIST) Or CBS_AUTOHSCROLL Or IIf(m_bSorted, CBS_SORT, 0)
-        If m_eStyle <> vbComboSimple And Base.frHeight < LNG_LIST_HEIGHT Then
-            Base.frSetSize Base.frWidth, Base.frHeight + LNG_LIST_HEIGHT
-        End If
+        Base.frFixedHeight = (m_eStyle <> vbComboSimple)
     End Sub
 
     Private Sub Base_BaseReady()
-        Dim uRect           As RECT
-
         m_oItems.Fill
         If m_eStyle <> vbComboDropdownList Then
             Base.frSetText m_sText
         End If
         If m_bLocked Then
             pvLockText
-        End If
-        If m_eStyle <> vbComboSimple Then
-            Call GetWindowRect(Base.hWnd, uRect)
-            Base.frSetSize uRect.Right - uRect.Left, uRect.Bottom - uRect.Top
         End If
     End Sub
 
@@ -13628,7 +14064,9 @@ Public Class ComboBox
         Case CBN_EDITCHANGE
             RaiseEvent Change
         Case CBN_DROPDOWN
+            '--- the event can fill the list
             RaiseEvent DropDown
+            pvSizeList
         End Select
     End Sub
 
@@ -13639,6 +14077,8 @@ Public Class ComboBox
     Private Sub Class_Initialize()
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True
+        Base.frLimit = ucsLimCombo
+        Base.frHasOwnHeight = True
         Set m_oItems = New cItemList
         m_oItems.Init Base, Array(CB_ADDSTRING, CB_INSERTSTRING, CB_DELETESTRING, CB_RESETCONTENT, CB_GETCOUNT, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_GETITEMDATA, CB_SETITEMDATA)
     End Sub
@@ -13828,6 +14268,10 @@ Public Class ListBox
     End Property
 
     Public Property Let TopIndex(ByVal nValue As Integer)
+        If nValue < 0 Or nValue >= m_oItems.Count And nValue <> 0 Then
+            On Error GoTo 0
+            Err.Raise ERR_INVALID_VALUE, , "Invalid property value"
+        End If
         Call SendMessage(Base.hWnd, LB_SETTOPINDEX, nValue, 0)
     End Property
 
@@ -13875,6 +14319,30 @@ Public Class ListBox
         RaiseEvent ItemCheck(CInt(lIndex))
     End Sub
 
+    '--- the check boxes are drawn by the program, for Windows the height of such a line does not come from the font
+    Private Sub pvSetItemHeight()
+        Const LNG_SPACE     As Long = 2
+        Dim hDC             As LongPtr
+        Dim hPrevious       As LongPtr
+        Dim aMetrics(0 To 14) As Long
+
+        If m_eStyle = vbListBoxCheckbox And Base.frHasWindow() Then
+            hDC = GetDC(0)
+            hPrevious = SelectObject(hDC, Base.frGetFont())
+            Call GetTextMetrics(hDC, aMetrics(0))
+            Call SelectObject(hDC, hPrevious)
+            Call ReleaseDC(0, hDC)
+            aMetrics(0) = aMetrics(0) + LNG_SPACE
+            If aMetrics(0) < pvGetBoxSize() Then
+                aMetrics(0) = pvGetBoxSize()
+            End If
+            If SendMessage(Base.hWnd, LB_GETITEMHEIGHT, 0, 0) <> aMetrics(0) Then
+                Call SendMessage(Base.hWnd, LB_SETITEMHEIGHT, 0, aMetrics(0))
+                Base.frPlaceAgain
+            End If
+        End If
+    End Sub
+
     Private Function pvGetBoxSize() As Long
         pvGetBoxSize = LNG_BOX_SIZE * pvGetDpi() \ LNG_NORMAL_DPI
     End Function
@@ -13920,7 +14388,12 @@ Public Class ListBox
         Base.frAddBorder Style, ExStyle
     End Sub
 
+    Private Sub Base_BaseChange()
+        pvSetItemHeight
+    End Sub
+
     Private Sub Base_BaseReady()
+        pvSetItemHeight
         If m_lColumns > 0 Then
             Call SendMessage(Base.hWnd, LB_SETCOLUMNWIDTH, Base.frWidth \ m_lColumns, 0)
         End If
@@ -13961,6 +14434,7 @@ Public Class ListBox
     Private Sub Class_Initialize()
         Set Base = New ControlBase
         Base.frInit ucsCtkNative, vbWindowBackground, vbWindowText, CanGetFocus:=True, BorderStyle:=vbBSSolid
+        Base.frLimit = ucsLimList
         m_bIntegral = True
         Base.frHasOwnHeight = True
         ReDim m_aChecked(0 To 0) As Boolean

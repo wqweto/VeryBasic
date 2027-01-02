@@ -1,0 +1,23 @@
+'--- conversions of CVErr and of a missing argument. Not in the check for leaks, Join of VB6 itself loses memory after an error
+Option Explicit
+Private Function Miss(Optional v As Variant) As Variant
+    Miss = v
+End Function
+Private Sub Try(s As String, v As Variant)
+    Dim t As String
+    On Error Resume Next
+    t = CStr(v): Console.WriteLine s & " cstr " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = "x" & v: Console.WriteLine s & " & " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = v: Console.WriteLine s & " let " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = CLng(v): Console.WriteLine s & " clng " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = TypeName(v) & VarType(v) & IsError(v) & IsMissing(v) & IsEmpty(v): Console.WriteLine s & " " & t
+    t = "": t = Format$(v): Console.WriteLine s & " format " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = (v = v): Console.WriteLine s & " = " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = Len(v): Console.WriteLine s & " len " & Err.Number & " [" & t & "]": Err.Clear
+    t = "": t = Join(Array("a", v), ","): Console.WriteLine s & " join " & Err.Number & " [" & t & "]": Err.Clear
+End Sub
+Sub Main()
+    Try "missing", Miss()
+    Try "cverr", CVErr(2007)
+    Try "cverr448", CVErr(448)
+End Sub

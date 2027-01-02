@@ -1,0 +1,7 @@
+Type=Exe
+Form=fAlign.frm
+Module=mdAlign; mdAlign.bas
+Module=mdLog; mdLog.bas
+Startup="Sub Main"
+ExeName32="align.exe"
+Name="AlignTest"

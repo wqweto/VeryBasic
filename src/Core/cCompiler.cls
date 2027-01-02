@@ -46,6 +46,8 @@ Private Const STR_OWN_EVENT             As String = "BaseOwn"
 Private Const STR_ARGUMENTS             As String = " Arguments"
 Private Const STR_OBJECT_ADDRESS        As String = "ObjPtr"
 Private Const STR_VARIABLE_ADDRESS      As String = "VarPtr"
+Private Const STR_ANY_TYPE              As String = "As Any"
+Private Const LNG_PARAMETER_SIZE        As Long = 8
 Private Const STR_TEXT_ADDRESS          As String = "StrPtr"
 Private Const LNG_MAX_BASES             As Long = 5
 Private Const LNG_FORM_SLOTS            As Long = 439
@@ -1369,7 +1371,7 @@ Private Function pvLoadUnit(sFile As String, sText As String, Optional ByVal Pro
         m_bNeedsTables = (InStr(1, sText, STR_OBJECT_ADDRESS, vbTextCompare) <> 0)
     End If
     If Not g_aUnits(lUnit).IsLibrary Then
-        g_aUnits(lUnit).HasAddresses = (InStr(1, sText, STR_VARIABLE_ADDRESS, vbTextCompare) <> 0)
+        g_aUnits(lUnit).HasAddresses = (InStr(1, sText, STR_VARIABLE_ADDRESS, vbTextCompare) <> 0 Or InStr(1, sText, STR_ANY_TYPE, vbTextCompare) <> 0)
         m_bUsesAddresses = m_bUsesAddresses Or g_aUnits(lUnit).HasAddresses Or m_bNeedsTables Or InStr(1, sText, STR_TEXT_ADDRESS, vbTextCompare) <> 0
     End If
     '--- it and each file that it imports have an equal part of its share
@@ -3466,21 +3468,16 @@ End Sub
 Private Function pvHasParameterAddress(ByVal lProcedure As Long, ByVal lNode As Long) As Boolean
     Dim lCallee         As Long
     Dim lArg            As Long
-    Dim lParam          As Long
 
     Do While lNode <> 0
         If g_uTree.Nodes(lNode).Kind = ucsNodCall Then
             lCallee = g_uTree.Nodes(lNode).FirstChild
             lArg = g_uTree.Nodes(lCallee).NextNode
             If lArg <> 0 And g_uTree.Nodes(lCallee).Kind = ucsNodName Then
-                If g_uTree.Nodes(lArg).Kind = ucsNodName And LCase$(GetNodeName(lCallee)) = LCase$(STR_VARIABLE_ADDRESS) Then
-                    lParam = g_uTree.Nodes(lProcedure).FirstChild
-                    Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
-                        If g_uTree.Nodes(lParam).NameId = g_uTree.Nodes(lArg).NameId Then
-                            pvHasParameterAddress = ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind = ucsNodParameter)
-                        End If
-                        lParam = g_uTree.Nodes(lParam).NextNode
-                    Loop
+                If LCase$(GetNodeName(lCallee)) = LCase$(STR_VARIABLE_ADDRESS) Then
+                    pvHasParameterAddress = pvIsFollowedParameter(lProcedure, lArg)
+                Else
+                    pvHasParameterAddress = pvCopiesParameters(lProcedure, lCallee)
                 End If
             End If
         End If
@@ -3492,6 +3489,59 @@ Private Function pvHasParameterAddress(ByVal lProcedure As Long, ByVal lNode As 
         End If
         lNode = g_uTree.Nodes(lNode).NextNode
     Loop
+End Function
+
+'--- CopyMemory Target, First, 4 * 8 copies the parameter First and those after it
+Private Function pvCopiesParameters(ByVal lProcedure As Long, ByVal lCallee As Long) As Boolean
+    Dim lSymbol         As Long
+    Dim lArg            As Long
+    Dim lParam          As Long
+    Dim lLast           As Long
+
+    lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, g_lUnit, g_eClass)
+    If lSymbol = 0 Then
+        lSymbol = FindDeclared(g_uTree.Nodes(lCallee).NameId, 0, ucsTypNone)
+    End If
+    If lSymbol = 0 Then
+        Exit Function
+    ElseIf g_aSymbols(lSymbol).Kind <> ucsSymProcedure Then
+        Exit Function
+    ElseIf g_uTree.Nodes(g_aSymbols(lSymbol).Node).Kind <> ucsNodDeclare Then
+        Exit Function
+    End If
+    lArg = g_uTree.Nodes(lCallee).NextNode
+    lLast = lArg
+    Do While g_uTree.Nodes(lLast).NextNode <> 0
+        lLast = g_uTree.Nodes(lLast).NextNode
+    Loop
+    If g_uTree.Nodes(lLast).Kind = ucsNodLiteral And IsNumeric(g_uTree.Nodes(lLast).Value) Then
+        If g_uTree.Nodes(lLast).Value <= LNG_PARAMETER_SIZE Then
+            '--- a single one
+            Exit Function
+        End If
+    End If
+    lParam = g_uTree.Nodes(g_aSymbols(lSymbol).Node).FirstChild
+    Do While lArg <> 0 And g_uTree.Nodes(lParam).Kind = ucsNodParameter And Not pvCopiesParameters
+        If (g_uTree.Nodes(lParam).Flags And ucsFlgAny) <> 0 Then
+            pvCopiesParameters = pvIsFollowedParameter(lProcedure, lArg)
+        End If
+        lArg = g_uTree.Nodes(lArg).NextNode
+        lParam = g_uTree.Nodes(lParam).NextNode
+    Loop
+End Function
+
+Private Function pvIsFollowedParameter(ByVal lProcedure As Long, ByVal lArg As Long) As Boolean
+    Dim lParam          As Long
+
+    If g_uTree.Nodes(lArg).Kind = ucsNodName Then
+        lParam = g_uTree.Nodes(lProcedure).FirstChild
+        Do While g_uTree.Nodes(lParam).Kind = ucsNodParameter
+            If g_uTree.Nodes(lParam).NameId = g_uTree.Nodes(lArg).NameId Then
+                pvIsFollowedParameter = ((g_uTree.Nodes(lParam).Flags And ucsFlgByVal) <> 0 And g_uTree.Nodes(g_uTree.Nodes(lParam).NextNode).Kind = ucsNodParameter)
+            End If
+            lParam = g_uTree.Nodes(lParam).NextNode
+        Loop
+    End If
 End Function
 
 '--- moves the ByVal parameters to a UDT, where each has at least 4 bytes. The names with a space are for the debugger, see

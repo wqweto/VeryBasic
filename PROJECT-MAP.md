@@ -21,10 +21,11 @@
 - classes of projects for `CreateObject` - `mdSymbols.GetProgId`, `mdLibrary.pvFindClass`, `own_find_class` in `src/Native/program.h`
 - lookup of names - `mdNames.InternName` (hash without regard to case), for a part of a source without a string `InternWord`, `mdSymbols.LinkSymbol`, `FindDeclared`, `pvGetPlace`; types of libraries by name - `mdSymbols.GetExternalType`, `mdTypeLibs.FindTypeByName`
 - objects of a chain such as `rs.Clone!ID.Value`, kept until the end of the statement - `mdEmitter.pvEmitLateArguments`; test - `test/lang/chain-objects.veb`
+- objects that wait for `Class_Terminate` and memory that stays until their children have ended - `mdObjects.ReleaseReference`, `DestroyInstance`, `FreeDeadInstances`; test - `test/lang/weak-parent.veb`
 - resources of several projects - `mdResourceFile.ReadProjectResources`, `cCompiler.pvCheckResourceFile`; test - `test/lang/projects-resources.veb`
 - memory as arrays, up to 4 GB - `mdRuntime.pvMapArray`; `App.LargeAddressAware` - `mdLinker.SetLargeAddressAware`; test - `test/lang/large-addresses.veb`
 - Modern Subclassing Thunk (MST) of VB6 projects - runs with its own machine code, test - `test/import/machinecode.vbp`; the same functions without machine code - `src/Std/ModernSubclassing.veb`, test - `test/lang/thunks.veb`
-- `ByVal` parameters in memory as on the stack of VB6, for `VarPtr` of one of them - `src/Core/cCompiler.cls`, `pvPlaceParameters`; tests - `test/lang/parameter-place.veb`, `test/debug/parameter-place.test`
+- `ByVal` parameters in memory as on the stack of VB6, for `VarPtr` of one of them or a copy of several - `src/Core/cCompiler.cls`, `pvPlaceParameters`, `pvCopiesParameters`; tests - `test/lang/parameter-place.veb`, `test/debug/parameter-place.test`
 - table of a class with the places of VB6, for machine code that looks for methods - `src/Core/cCompiler.cls`, `pvAddTables`; calls through the table of other objects - `src/Core/mdSymbols.bas`, `NeedForeign`; VM - `src/Core/mdObjects.bas`, `PrepareTable` and `src/Core/mdVm.bas`, `pvHandleSlot`; native - `src/Core/mdNativeCode.bas`, `pvAddSlots`; test - `test/lang/class-table.veb`
 - memory of a `Collection` as in VB6, for programs that read its keys after `ObjPtr` - `own_shape_collection` in `src/Native/runtime.h`, test - `test/lang/collection-memory.veb`
 - element of a control array that is not loaded, an object whose members give error 340 - `mdEmitter.pvEmitControl`, `CheckElement` and `ControlBase.Use` in `src/Std/Forms.veb`, test - `test/lang/form-element-missing.veb`
@@ -36,7 +37,11 @@
 - a Variant compared with a value that has a type, `Option Compare Text` for Variants - `mdEmitter.pvEmitCompare`, instruction `CompareTyped`, `mdVariants.CompareVariants`, `x_compare_typed` in `src/Native/program.h`; tests - `test/lang/compare-types`, `compare-texts`
 - functions that give Null for Null - `*` in `build/builtins.txt`, `mdBinder.KeepsNull`, `mdEmitter.pvEmitKeepNull`; test - `test/lang/null-functions`
 - results of `IDispatch.Invoke` for wrong arguments - `mdObjects.CallMember`, `own_give_status` in `src/Native/program.h`; tests - `test/lang/invoke-results`, `out-arguments`
+- variables for `[out]` parameters lose their value before the call, `ucsFlgOutput` - `mdEmitter.pvEmitEmpty`; test - `test/lang/out-variables.veb`
 - values of properties that VB6 refuses, drawing point by point - `pvCheckValue` in `src/Std/Forms.veb`; compared with VB6 through `test/import/values.vbp`
+- start of controls from the designer part: properties first, then the windows - `ControlBase.pvStartControl`, `frStart` in `src/Std/Forms.veb`; test - `test/lang/control-window-early.veb`
+- members that late calls find in forms and user controls, and those that VB6 hides - `mdObjects.FindOwner`, `pvIsHiddenMember`, `own_is_hidden_member` in `src/Native/program.h`; the address of an object in a variable `As UserControl` - `cCompiler.pvCheckCopied`, `mdEmitter.pvEmitAddressCast`; test - `test/lang/late-control-members.veb`
+- places and sizes of controls as in VB6: whole twips `pvRoundToTwips`, smallest sizes `ControlBase.pvGetLimits`, order of controls with `Align` `frAlignChildren`, state of `hDC` `Surface.pvPrepareDC` - `src/Std/Forms.veb`; tests - `test/lang/control-places.veb`
 - tokens, syntax tree types and scanner - `src/Core/mdScanner.bas`
 - `GoSub`, `On x GoTo` and `Return` - `mdParser.pvParseOnJump`, `cCompiler.pvFindJumps`, `pvEmitGoSub`, `pvAddReturn`, builtins `PushReturnVar`, `PopReturnVar`, `CheckJumpVar`; test - `test/lang/gosub`
 - statements that VB6 compiles although they always fail, warning 2011 - `mdBinder.BindFailure`, builtin `FailVar`; tests - `test/lang/late-errors`, `test/import/names.vbp`
@@ -55,7 +60,7 @@
 - `CommonDialog` of comdlg32.ocx - `src/Std/MSComDlg.veb`; compared with VB6 through `test/import/dialogs.vbp`, `mdDialogs.bas` answers the dialogs
 - `RichTextBox` of richtx32.ocx - `src/Std/RichTextLib.veb`; compared with VB6 through `test/import/richtext.vbp`
 - Controls of comct232.ocx and mscomct2.ocx - `src/Std/MSComCtl2.veb`; compared with VB6 through `test/import/dates.vbp`
-- ActiveX controls on forms - `src/Std/ActiveX.veb`, `ActiveXHost`, `cControlSite`; what `ControlBase` in `src/Std/Forms.veb` does for them - `frSetHost`, `pvTrackHost`, `pvTranslateHost`; the second `VB_Base` - `mdSymbols.FindObjectField`, `mdObjects.GetLibraryObject`, `FindOwner`; tables for controls that VB6 has compiled - `mdObjects.AddDefaultMethods`; files that `veb import` writes for them - `src/Cli/mdControlImport.bas`; what they take from Visual Basic, `IGetVBAObject` and `IVBFormat` - `cControlSite`; tests - `test/lang/active-x.veb`, `test/lang/control-site-format.veb`
+- ActiveX controls on forms - `src/Std/ActiveX.veb`, `ActiveXHost`, `cControlSite`; what `ControlBase` in `src/Std/Forms.veb` does for them - `frSetHost`, `pvTrackHost`, `pvTranslateHost`; the second `VB_Base` - `mdSymbols.FindObjectField`, `mdObjects.GetLibraryObject`, `FindOwner`; tables for controls that VB6 has compiled - `mdObjects.AddDefaultMethods`; controls without a window - `frSetWindowless`, `IOleInPlaceSiteWindowless` in `cControlSite`; files that `veb import` writes for them - `src/Cli/mdControlImport.bas`; what they take from Visual Basic, `IGetVBAObject` and `IVBFormat` - `cControlSite`; tests - `test/lang/active-x.veb`, `test/lang/control-site-format.veb`
 - which file of the standard library stands for an OCX - `STR_CONTROL_FILES` in `src/Cli/mdProjectImport.bas`, `STR_LIBRARIES` in `src/Cli/mdFormImport.bas`, `src/Core/library.veb`
 - Core source as one `.veb` program, checked with veb - `build\convert-core.ps1`, result in `bin\core`, start file `mdMain.veb`
 - names, types and bytecode of a program - `src/Core/cCompiler.cls`, `CompileFile`

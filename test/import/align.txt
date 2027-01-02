@@ -1,0 +1,95 @@
+align\main.veb created, source files: 3
+show form 9255x6585 9015x6000
+  pic0 1 0,0,9015,732
+  pic1 1 0,735,9015,725
+  pic2 1 0,1455,9015,742
+  pic3 2 0,4530,9015,732
+  pic4 2 0,5265,9015,737
+  pic5 3 735,2190,732,2340
+  pic6 3 0,2190,742,2340
+  pic7 4 7545,2190,728,2340
+  pic8 4 8280,2190,738,2340
+pic0.Left=500.4 error 387 Set not permitted -> 0
+pic0.Left=1.5 error 387 Set not permitted -> 0
+pic0.Top=500.4 -> 0
+pic0.Top=1.5 -> 0
+pic0.Width=500.4 error 387 Set not permitted -> 9015
+pic0.Width=1.5 error 387 Set not permitted -> 9015
+pic0.Height=500.4 -> 500
+pic0.Height=1.5 -> 15
+pic3.Left=500.4 error 387 Set not permitted -> 0
+pic3.Left=1.5 error 387 Set not permitted -> 0
+pic3.Top=500.4 -> 4530
+pic3.Top=1.5 -> 4530
+pic3.Width=500.4 error 387 Set not permitted -> 9015
+pic3.Width=1.5 error 387 Set not permitted -> 9015
+pic3.Height=500.4 -> 500
+pic3.Height=1.5 -> 15
+pic5.Left=500.4 -> 735
+pic5.Left=1.5 -> 0
+pic5.Top=500.4 error 387 Set not permitted -> 2070
+pic5.Top=1.5 error 387 Set not permitted -> 2070
+pic5.Width=500.4 -> 500
+pic5.Width=1.5 -> 15
+pic5.Height=500.4 error 387 Set not permitted -> 2580
+pic5.Height=1.5 error 387 Set not permitted -> 2580
+pic7.Left=500.4 -> 7545
+pic7.Left=1.5 -> 7545
+pic7.Top=500.4 error 387 Set not permitted -> 2070
+pic7.Top=1.5 error 387 Set not permitted -> 2070
+pic7.Width=500.4 -> 500
+pic7.Width=1.5 -> 15
+pic7.Height=500.4 error 387 Set not permitted -> 2580
+pic7.Height=1.5 error 387 Set not permitted -> 2580
+moved form 9255x6585 9015x6000
+  pic0 1 0,0,9015,610
+  pic1 1 0,615,9015,725
+  pic2 1 0,1335,9015,742
+  pic3 2 0,4650,9015,610
+  pic4 2 0,5265,9015,737
+  pic5 3 0,2070,600,2580
+  pic6 3 600,2070,742,2580
+  pic7 4 7680,2070,600,2580
+  pic8 4 8280,2070,738,2580
+pic3 height 20: 5250,20 5265,737
+pic3 height 450: 4815,450 5265,737
+pic3 height 1000: 4995,1000 4260,737
+pic4 height 20: 4995,1000 4980,20
+pic4 height 450: 4995,1000 4545,450
+pic4 height 1000: 4995,1000 3990,1000
+sized form 7777x6666 7530x6075
+  pic0 1 0,0,7530,610
+  pic1 1 0,615,7530,725
+  pic2 1 0,1335,7530,742
+  pic3 2 0,5070,7530,1000
+  pic4 2 0,4065,7530,1000
+  pic5 3 0,2070,600,1995
+  pic6 3 600,2070,742,1995
+  pic7 4 6195,2070,600,1995
+  pic8 4 6795,2070,738,1995
+none form 7777x6666 7530x6075
+  pic0 0 0,0,7530,610
+  pic1 1 0,0,7530,725
+  pic2 1 0,720,7530,742
+  pic3 2 0,5070,7530,1000
+  pic4 2 0,4065,7530,1000
+  pic5 3 0,1455,600,2610
+  pic6 3 600,1455,742,2610
+  pic7 4 6195,1455,600,2610
+  pic8 4 6795,1455,738,2610
+labLeft 1 3030,2445,90,195
+labLeft 11 3030,2445,780,195
+labLeft 10 3030,2445,315,390
+labLeft 0 3030,2445,45,195
+labLeft 1 3030,2445,165,195
+labCenter 1 3225,2850,105,195
+labCenter 11 2880,2850,795,195
+labCenter 10 3105,2850,345,390
+labCenter 0 3240,2850,75,195
+labCenter 1 3180,2850,195,195
+labRight 1 3435,3240,90,195
+labRight 11 2745,3240,780,195
+labRight 10 3210,3240,315,390
+labRight 0 3480,3240,45,195
+labRight 1 3360,3240,165,195
+exit 0

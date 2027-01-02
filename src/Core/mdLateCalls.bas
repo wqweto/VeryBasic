@@ -632,7 +632,7 @@ Public Function StartEach(ByVal lSlot As LongPtr, ByVal lTop As LongPtr) As UcsE
     lpObject = GetVariantObject(lTop)
     If IsVariantObject(lTop) Then
         If lpObject = 0 Then
-            StartEach = ucsErrObjectNotSet
+            StartEach = ucsErrObjectRequired
         Else
             StartEach = pvGetEnumerator(lTop, lSlot)
         End If

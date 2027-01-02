@@ -15,7 +15,7 @@ Generated from `build/builtins.txt`, do not edit. They work as in VB6. Values in
 | `Filter` | String() | Variant, String, Boolean [True], Long [0] |
 | `Format` | String | Variant, String [""], Long [1], Long [1] |
 | `FormatCurrency` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
-| `FormatDateTime` | String | Date, Long [0] |
+| `FormatDateTime` | String | Variant, Long [0] |
 | `FormatNumber` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
 | `FormatPercent` | String | Variant, Long [-1], Long [-2], Long [-2], Long [-2] |
 | `InStr` | Long | Long, String, String, Long [0] |

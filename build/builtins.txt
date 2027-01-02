@@ -19,7 +19,7 @@ ChrW            Str     Long
 Filter          StrArr  Var,Str,Bool=True,Long=0
 Format          Str     Var,Str="",Long=1,Long=1
 FormatCurrency  Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
-FormatDateTime  Str     Date,Long=0
+FormatDateTime  Str     Var,Long=0
 FormatNumber    Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
 FormatPercent   Str     Var,Long=-1,Long=-2,Long=-2,Long=-2
 InStr           Long    Long,Str*,Str*,Long=0

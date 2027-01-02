@@ -1,0 +1,27 @@
+args: run control-places.veb
+--- output
+small TextBox 10 11 150 285
+large TextBox 22 -4 1000 1201
+small CheckBox 10 11 75 195
+large CheckBox 22 -4 1000 1201
+small CommandButton 10 11 75 195
+large CommandButton 22 -4 1000 1201
+small ListBox 10 11 135 255
+large ListBox 22 -4 1000 1035
+small Frame 10 11 15 15
+large Frame 22 -4 1000 1201
+small Label 10 11 15 15
+large Label 22 -4 1000 1201
+small HScrollBar 10 11 30 30
+large HScrollBar 22 -4 1000 1201
+combo ComboBox 100 200 1200 315
+height 383 315
+move 383 100
+font 480
+left 387 Set not permitted
+height 0 15
+last True False
+start 13 0 1
+changed 24 FF 1
+pen True
+memory 24 FF 1

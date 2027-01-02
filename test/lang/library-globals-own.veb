@@ -1,0 +1,22 @@
+Option Explicit
+
+Import Library "TestGlobals.tlb"
+
+'--- the program has a class with the name of the one in the library
+Class TestFont
+    Public Kind         As String
+End Class
+
+Sub Main()
+    Dim oFont           As TestFont
+
+    Name = "Arial"
+    Bold = True
+    TestGlobals.Italic = True
+    Console.WriteLine Name & " " & Bold & " " & TestGlobals.TestFont.Bold & " " & Italic & " " & TestGlobals.TestFont.Name
+    '--- an object from a member behind the name of the library
+    Console.WriteLine (TestGlobals.Drives.Count > 0) & " " & (TestGlobals.TestFiles.Drives.Count = Drives.Count)
+    Set oFont = New TestFont
+    oFont.Kind = "own"
+    Console.WriteLine oFont.Kind
+End Sub

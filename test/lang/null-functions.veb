@@ -16,6 +16,7 @@ Sub Main()
 
     vNull = Null
     vText = "  Text "
+    Console.WriteLine "[" & FormatDateTime(vNull) & "] [" & FormatNumber(vNull) & "]"
     Console.WriteLine "[" & Trim(vNull) & "] [" & Left(vNull, 3) & "] [" & UCase(vNull) & Mid(vNull, 2) & Right(vNull, 1) & "]"
     Console.WriteLine TypeName(LTrim(vNull)) & " " & TypeName(LCase(vNull)) & " " & TypeName(Len(vNull)) & " " & TypeName(InStr(vNull, "a")) & " " & TypeName(InStr(1, "a", vNull))
     Console.WriteLine TypeName(Year(vNull)) & " " & TypeName(DateAdd("d", 1, vNull)) & " " & TypeName(DateDiff("d", vNull, Date)) & " " & TypeName(Weekday(vNull))

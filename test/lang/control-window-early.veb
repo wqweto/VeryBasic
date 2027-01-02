@@ -1,0 +1,134 @@
+'--- a control inside a user control asks for the window of its container while the designer part still adds the next ones.
+'--- They get their own windows only after they have all their properties
+Option Explicit
+Import "std\Forms.veb"
+
+Public Class ucFirst
+    Private Sub UserControl_Initialize()
+        Console.WriteLine "first init " & (UserControl.hWnd <> 0)
+    End Sub
+
+    Private Sub UserControl_Resize()
+        Console.WriteLine "first resize " & (UserControl.ContainerHwnd <> 0)
+    End Sub
+End Class
+
+Partial Class ucFirst
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+End Class
+
+Public Class ucOuter
+    Private Declare PtrSafe Function GetWindowLong Lib "user32" Alias "GetWindowLongW" (ByVal hWnd As LongPtr, ByVal nIndex As Long) As Long
+    Private Declare PtrSafe Function GetWindow Lib "user32" (ByVal hWnd As LongPtr, ByVal wCmd As Long) As LongPtr
+
+    Public Sub Report()
+        Const GWL_STYLE     As Long = -16
+        Const ES_MULTILINE  As Long = 4
+        Const GW_HWNDNEXT   As Long = 2
+
+        Console.WriteLine "lines " & ((GetWindowLong(txtText.hWnd, GWL_STYLE) And ES_MULTILINE) <> 0) & " " & Len(txtText.Text)
+        Console.WriteLine "inside " & txtInside.Text & " " & (txtInside.Container Is fraBox)
+        Console.WriteLine "order " & (GetWindow(ctlFirst.hWnd, GW_HWNDNEXT) = txtText.hWnd) & " " & (GetWindow(txtText.hWnd, GW_HWNDNEXT) = fraBox.hWnd)
+        Console.WriteLine "aligned " & (picTop.Width = UserControl.ScaleWidth)
+    End Sub
+
+    Private Sub UserControl_Initialize()
+        Console.WriteLine "outer init " & txtText.Left & " " & txtText.Width
+    End Sub
+End Class
+
+Partial Class ucOuter
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+    Private WithEvents ctlFirst         As ucFirst
+    Private WithEvents txtText          As TextBox
+    Private WithEvents fraBox           As Frame
+    Private WithEvents txtInside        As TextBox
+    Private WithEvents picTop           As PictureBox
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        With UserControl
+            .ClientHeight = 3000
+            .ClientWidth = 6000
+        End With
+        Set ctlFirst = UserControl.AddControl(New ucFirst, "ctlFirst")
+        ctlFirst.Move 120, 1200, 600, 240
+        Set txtText = UserControl.AddControl(New TextBox, "txtText")
+        With txtText
+            .MultiLine = True
+            .Text = "one" & vbCrLf & "two"
+            .Move 840, 1200, 1200, 600
+        End With
+        Set fraBox = UserControl.AddControl(New Frame, "fraBox")
+        fraBox.Move 2400, 1200, 2400, 1200
+        Set txtInside = UserControl.AddControl(New TextBox, "txtInside", fraBox)
+        With txtInside
+            .Text = "box"
+            .Move 120, 240, 600, 300
+        End With
+        Set picTop = UserControl.AddControl(New PictureBox, "picTop")
+        With picTop
+            .Align = vbAlignTop
+            .Move 0, 0, 6000, 300
+        End With
+    End Sub
+End Class
+
+Public Class frmMain
+    Attribute VB_PredeclaredId = True
+
+    Private Sub Form_Load()
+        ctlOuter.Report
+    End Sub
+End Class
+
+Partial Class frmMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Private WithEvents ctlOuter         As ucOuter
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        Caption = "Early"
+        ClientHeight = 3600
+        ClientWidth = 6600
+        Set ctlOuter = AddControl(New ucOuter, "ctlOuter")
+        ctlOuter.Move 120, 120, 6000, 3000
+    End Sub
+End Class
+
+Private Sub Main()
+    On Error GoTo EH
+    Load frmMain
+    Unload frmMain
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

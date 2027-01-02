@@ -240,7 +240,7 @@ Public Sub LoadBuiltins()
     AddBuiltin "Filter", LNG_TYPE_STRINGS, "SourceArray:Var,Match:Str,Include:Bool=True,Compare:Long=0"
     AddBuiltin "Format", ucsTypStr, "Expression:Var,Format:Str=,FirstDayOfWeek:Long=1,FirstWeekOfYear:Long=1"
     AddBuiltin "FormatCurrency", ucsTypStr, "Expression:Var,NumDigitsAfterDecimal:Long=-1,IncludeLeadingDigit:Long=-2,UseParensForNegativeNumbers:Long=-2,GroupDigits:Long=-2"
-    AddBuiltin "FormatDateTime", ucsTypStr, "Expression:Date,NamedFormat:Long=0"
+    AddBuiltin "FormatDateTime", ucsTypStr, "Expression:Var,NamedFormat:Long=0"
     AddBuiltin "FormatNumber", ucsTypStr, "Expression:Var,NumDigitsAfterDecimal:Long=-1,IncludeLeadingDigit:Long=-2,UseParensForNegativeNumbers:Long=-2,GroupDigits:Long=-2"
     AddBuiltin "FormatPercent", ucsTypStr, "Expression:Var,NumDigitsAfterDecimal:Long=-1,IncludeLeadingDigit:Long=-2,UseParensForNegativeNumbers:Long=-2,GroupDigits:Long=-2"
     AddBuiltin "InStr", ucsTypLong, "Long,Str*,Str*,Long=0"

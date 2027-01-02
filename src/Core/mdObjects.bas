@@ -76,9 +76,10 @@ Public Const LNG_OBJECT_HEADER          As Long = 24
 #End If
 '--- objects
 Private Const LNG_EXTENSION_HEADER      As Long = 8
-Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFFC
+Private Const LNG_EXTENSION_MASK        As Long = &HFFFFFFF8
 Private Const LNG_TERMINATED            As Long = 1
 Private Const LNG_BOUND                 As Long = 2
+Private Const LNG_PENDING               As Long = 4
 '--- numbers of names
 Private Const DISPID_UNKNOWN            As Long = -1
 Private Const LNG_LEVEL_ID              As Long = &H1000000
@@ -101,6 +102,12 @@ Private Const LNG_TABLE_SPARE           As Long = 0
 #End If
 Private Const STR_IID_ANY_CLASS         As String = "{5A1E8B0C-7D43-4F2A-9B66-0C3E91D7A204}"
 Private Const STR_WHOLE_FIELD           As String = "_Whole"
+'--- members for late calls
+Private Const STR_USER_CONTROL          As String = "UserControl"
+Private Const STR_FORM                  As String = "Form"
+Private Const STR_EXTENDER_MEMBERS      As String = " Name Index Object Parent Container Left Top Width Height Visible Tag ToolTipText TabIndex TabStop CausesValidation HelpContextID WhatsThisHelpID ShowWhatsThis DragIcon DragMode Drag Move SetFocus ZOrder Align Cancel Default DataBindings DataChanged DataField DataFormat DataMember DataSource "
+Private Const STR_NOT_IN_FORMS          As String = " Index Object Parent Container ToolTipText TabIndex TabStop CausesValidation WhatsThisHelpID ShowWhatsThis DragIcon DragMode Drag Align Cancel Default "
+'--- interfaces of forms
 Private Const STR_IID_FORM              As String = "{33AD4F39-6699-11CF-B70C-00AA0060D393}"
 Private Const STR_FORM_SIZES            As String = " 168=4 169=56 170=4 171=20 172=36 173=4 174=4 175=72 176=36 177=4 178=28 179=128 180=16 181=20 182=72 183=44 184=44 185=12 186=12 187=4 188=4 189=4 "
 Private Const STR_CONTROL_SIZES         As String = " 174=12 175=12 206=4 208=4 213=72 214=36 215=4 216=28 217=128 218=16 219=20 220=72 221=44 222=44 223=12 224=12 226=4 227=4 228=20 229=12 230=12 231=44 232=20 "
@@ -120,6 +127,9 @@ Public g_lPendingFloor              As Long
 Public g_bIsEnding                  As Boolean
 Private m_aPending()                As LongPtr
 Private m_lSorted                   As Long
+Private m_aDead()                   As LongPtr
+Private m_lDead                     As Long
+Private m_lEnding                   As Long
 '--- interfaces
 Private m_sInterface                As String
 Private m_aInterface(0 To 3)        As Long
@@ -175,6 +185,9 @@ Public Sub InitObjects()
         m_hHeap = HeapCreate(0, 0, 0)
     End If
     ReDim m_aPending(1 To 16) As LongPtr
+    ReDim m_aDead(1 To 16) As LongPtr
+    m_lDead = 0
+    m_lEnding = 0
     g_lPending = 0
     g_lPendingFloor = 0
     m_lSorted = 0
@@ -357,12 +370,13 @@ Public Function GetFieldAddress(ByVal lpObject As LongPtr, ByVal eType As UcsDat
     End With
 End Function
 
+'--- the objects in its fields can still use the address of this one in Class_Terminate, so its memory stays until they have ended
 Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     Dim eType           As UcsDataTypeEnum
     Dim lIdx            As Long
-    Dim lpExtension     As LongPtr
-    Dim lpNext          As LongPtr
+    Dim lPending        As Long
 
+    lPending = g_lPending
     If IsBoundObject(lpObject) Then
         ReleaseMethodAddresses lpObject
     End If
@@ -371,6 +385,37 @@ Public Sub DestroyInstance(ByVal lpObject As LongPtr)
     For lIdx = 1 To g_aTypes(eType).FieldCount
         ReleaseMemory g_aTypes(eType).Fields(lIdx).DataType, GetFieldAddress(lpObject, eType, lIdx)
     Next
+    If (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_TERMINATED) <> 0 Then
+        m_lEnding = m_lEnding - 1
+    End If
+    If g_lPending > lPending Then
+        If m_lDead = UBound(m_aDead) Then
+            ReDim Preserve m_aDead(1 To 2 * m_lDead) As LongPtr
+        End If
+        m_lDead = m_lDead + 1
+        m_aDead(m_lDead) = lpObject
+    Else
+        pvFreeInstance lpObject
+    End If
+End Sub
+
+'--- Force is for the end of the program, when a Class_Terminate can have stopped in the middle
+Public Sub FreeDeadInstances(Optional ByVal Force As Boolean)
+    Dim lIdx            As Long
+
+    If m_lDead > 0 And g_lPending = 0 And (m_lEnding <= 0 Or Force) Then
+        For lIdx = 1 To m_lDead
+            pvFreeInstance m_aDead(lIdx)
+        Next
+        m_lDead = 0
+        m_lEnding = 0
+    End If
+End Sub
+
+Private Sub pvFreeInstance(ByVal lpObject As LongPtr)
+    Dim lpExtension     As LongPtr
+    Dim lpNext          As LongPtr
+
     lpExtension = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_EXTENSION_MASK
     Do While lpExtension <> 0
         lpNext = g_uMem.Pointers(lpExtension \ 4)
@@ -590,7 +635,7 @@ Public Function GetLibraryObject(ByVal lpObject As LongPtr) As LongPtr
 End Function
 
 '--- the object that has the member, this one or one that VB_Base names. The members of one from a type library come after
-'--- those of the object itself and of its base
+'--- those of the object itself and of its base. What VB6 does not show outside of a form or a control is not found
 Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKinds As Long) As LongPtr
     Dim lpFound         As LongPtr
     Dim lpOther         As LongPtr
@@ -611,6 +656,11 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
             End If
         End If
         eType = GetObjectType(lpFound)
+        If lLevel > 1 Then
+            If pvIsHiddenMember(eType, sName) Then
+                Exit Do
+            End If
+        End If
         If LenB(sName) <> 0 Then
             If FindField(eType, sName) <> 0 Then
                 FindOwner = lpFound
@@ -628,6 +678,16 @@ Public Function FindOwner(ByVal lpObject As LongPtr, sName As String, ByVal lKin
             FindOwner = lpOther
         End If
     End If
+End Function
+
+'--- of a user control others see what its class has and the members of its extender, everything else is error 438
+Private Function pvIsHiddenMember(ByVal eBase As UcsDataTypeEnum, sName As String) As Boolean
+    Select Case g_aTypes(eBase).Name
+    Case STR_USER_CONTROL
+        pvIsHiddenMember = (InStr(1, STR_EXTENDER_MEMBERS, " " & sName & " ", vbTextCompare) = 0)
+    Case STR_FORM
+        pvIsHiddenMember = (InStr(1, STR_NOT_IN_FORMS, " " & sName & " ", vbTextCompare) <> 0)
+    End Select
 End Function
 
 '--- an object of the program on the stack becomes one of the class, which can be the one that VB_Base names, or its
@@ -926,7 +986,12 @@ Public Function GetObjectAt(ByVal lpObject As LongPtr) As Object
     End If
 End Function
 
+'--- a program can take a new reference from an address that it has kept, while the object waits for its end or has reached it
 Private Sub pvAddPending(ByVal lpObject As LongPtr)
+    If (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_PENDING) <> 0 Then
+        Exit Sub
+    End If
+    g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) Or LNG_PENDING
     If g_lPending = UBound(m_aPending) Then
         ReDim Preserve m_aPending(1 To 2 * g_lPending) As LongPtr
     End If
@@ -959,7 +1024,9 @@ End Function
 '--- calls Class_Terminate only once
 Public Function StartTerminate(ByVal lpObject As LongPtr) As Boolean
     If (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And LNG_TERMINATED) = 0 Then
-        g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) = g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) Or LNG_TERMINATED
+        '--- its last reference is the one of Class_Terminate
+        g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) = (g_uMem.Pointers(lpObject \ 4 + ucsObpExtension) And Not LNG_PENDING) Or LNG_TERMINATED
+        m_lEnding = m_lEnding + 1
         StartTerminate = True
     End If
 End Function

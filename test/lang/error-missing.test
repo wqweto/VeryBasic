@@ -1,0 +1,30 @@
+args: run error-missing.veb
+leaks: no
+--- output
+missing cstr 0 [Error 448]
+missing & 13 []
+missing let 13 []
+missing clng 0 [448]
+missing Error10TrueTrueFalse
+missing format 13 []
+missing = 0 [True]
+missing len 13 []
+missing join 13 []
+cverr cstr 0 [Error 2007]
+cverr & 13 []
+cverr let 13 []
+cverr clng 0 [2007]
+cverr Error10TrueFalseFalse
+cverr format 13 []
+cverr = 0 [True]
+cverr len 13 []
+cverr join 13 []
+cverr448 cstr 0 [Error 448]
+cverr448 & 13 []
+cverr448 let 13 []
+cverr448 clng 0 [448]
+cverr448 Error10TrueFalseFalse
+cverr448 format 13 []
+cverr448 = 0 [True]
+cverr448 len 13 []
+cverr448 join 13 []

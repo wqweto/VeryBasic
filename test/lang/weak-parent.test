@@ -1,0 +1,32 @@
+args: run weak-parent.veb
+--- output
+parent ends p0
+child ends
+notify [] from child
+parent ends new
+child done
+released
+parent ends p1
+child ends
+notify [] from child
+parent ends new
+child done
+other1 ends
+notify [] from other1
+parent ends new
+other1 done
+released
+parent ends p2
+child ends
+notify [] from child
+parent ends new
+child done
+other1 ends
+notify [] from other1
+parent ends new
+other1 done
+other2 ends
+notify [] from other2
+parent ends new
+other2 done
+released

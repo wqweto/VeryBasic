@@ -144,6 +144,7 @@ Public Enum UcsNodeFlagEnum
     ucsFlgAny = &H8000000
     ucsFlgPartial = &H10000000
     ucsFlgCast = &H20000000
+    ucsFlgOutput = &H40000000
 End Enum
 
 Public Type UcsToken

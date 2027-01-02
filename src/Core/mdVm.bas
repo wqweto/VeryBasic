@@ -432,6 +432,7 @@ Public Sub TerminateVm()
     Do While g_lPending > 0
         DestroyInstance TakePendingObject()
     Loop
+    FreeDeadInstances Force:=True
     For Each vElem In m_cStrings
         lTop = vElem
         g_uMem.Strings(lTop) = vbNullString
@@ -1521,6 +1522,7 @@ Private Function pvReleasePending(lPos As Long, lBase As LongPtr, lTop As LongPt
             End If
         End If
     Loop
+    FreeDeadInstances
 End Function
 
 '--- the last call has ended. Module variables are released before the program ends

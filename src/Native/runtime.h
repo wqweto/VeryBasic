@@ -1917,8 +1917,11 @@ static vb_i4 x_error_value(vb_ptr a, vb_i4 text)
     static const vb_u2 name[] = {'E', 'r', 'r', 'o', 'r', ' '};
     vb_short t;
     vb_i4 n;
-    if (VT(a) != 10 || ((vb_u4)I4(a + 8) >> 16) != 0x800A) return 0;
-    n = I4(a + 8) & 0xFFFF;
+    if (VT(a) != 10) return 0;
+    /* a missing argument has the number of VB6 for it */
+    if (I4(a + 8) == (vb_i4)0x80020004) n = 448;
+    else if (((vb_u4)I4(a + 8) >> 16) != 0x800A) return 0;
+    else n = I4(a + 8) & 0xFFFF;
     VAR_I4(a, n)
     if (text) {
         vb_format_i4(&t, n);
@@ -2304,7 +2307,7 @@ static vb_i4 x_each_start(vb_ptr s, vb_ptr a)
     }
     if ((VT(p) & 0xBFFF) != 9 && (VT(p) & 0xBFFF) != 13) return VB_ERR_TYPE;
     o = VT(p) & 0x4000 ? P(P(p + 8)) : P(p + 8);
-    if (o == 0) return VB_ERR_NOTHING;
+    if (o == 0) return VB_ERR_OBJECT;
     if (P(o) != (vb_ptr)list_methods) {
         vb_i4 e = own_get_enumerator(o, &r);
         if (e != 0) return e;

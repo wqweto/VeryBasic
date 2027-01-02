@@ -52,8 +52,23 @@ Private Const OLECLOSE_NOSAVE               As Long = 1
 Private Const CLSCTX_SERVER                 As Long = 5
 Private Const XFORMCOORDS_SIZE              As Long = 2
 Private Const XFORMCOORDS_TOCONTAINER       As Long = 4
+Private Const ACTIVATE_WINDOWLESS           As Long = 1
+Private Const OLEDC_PAINTBKGND              As Long = 2
+'--- messages
+Private Const WM_SETFOCUS                   As Long = 7
+Private Const WM_KILLFOCUS                  As Long = 8
 Private Const WM_PAINT                      As Long = &HF
+Private Const WM_ERASEBKGND                 As Long = &H14
+Private Const WM_CANCELMODE                 As Long = &H1F
+Private Const WM_SETCURSOR                  As Long = &H20
+Private Const WM_CONTEXTMENU                As Long = &H7B
 Private Const WM_KEYDOWN                    As Long = &H100
+Private Const WM_KEYLAST                    As Long = &H108
+Private Const WM_MOUSEFIRST                 As Long = &H200
+Private Const WM_MOUSELAST                  As Long = &H20E
+Private Const WM_CAPTURECHANGED             As Long = &H215
+Private Const WM_MOUSELEAVE                 As Long = &H2A3
+'--- windows and memory
 Private Const HWND_BOTTOM                   As Long = 1
 Private Const SWP_NOSIZE                    As Long = 1
 Private Const SWP_NOMOVE                    As Long = 2
@@ -65,28 +80,45 @@ Private Const VT_UI1                        As Long = 17
 Private Const VT_BYREF                      As Long = &H4000
 Private Const IMPLTYPEFLAG_EVENTS           As Long = 3
 
-Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
 Private Declare Function CLSIDFromProgID Lib "ole32" (ByVal lpszProgID As LongPtr, pclsid As OleTypes.UUID) As Long
 Private Declare Function CLSIDFromString Lib "ole32" (ByVal lpsz As LongPtr, pclsid As OleTypes.UUID) As Long
 Private Declare Function CoCreateInstance Lib "ole32" (rclsid As OleTypes.UUID, ByVal pUnkOuter As LongPtr, ByVal dwClsContext As Long, riid As OleTypes.UUID, ppv As LongPtr) As Long
 Private Declare Function CoGetClassObject Lib "ole32" (rclsid As OleTypes.UUID, ByVal dwClsContext As Long, ByVal pvReserved As LongPtr, riid As OleTypes.UUID, ppv As LongPtr) As Long
+Private Declare Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (lpDst As Any, lpSrc As Any, ByVal Length As LongPtr)
 Private Declare Function CreateStreamOnHGlobal Lib "ole32" (ByVal hGlobal As LongPtr, ByVal fDeleteOnRelease As Long, ppstm As LongPtr) As Long
+Private Declare Function DestroyWindow Lib "user32" (ByVal hWnd As LongPtr) As Long
 Private Declare Function DispCallFunc Lib "oleaut32" (ByVal pvInstance As LongPtr, ByVal oVft As LongPtr, ByVal cc As Long, ByVal vtReturn As Integer, ByVal cActuals As Long, prgvt As Any, prgpvarg As Any, pvargResult As Variant) As Long
+Private Declare Function FindWindowEx Lib "user32" Alias "FindWindowExW" (ByVal hWndParent As LongPtr, ByVal hWndChildAfter As LongPtr, ByVal lpszClass As LongPtr, ByVal lpszWindow As LongPtr) As LongPtr
+Private Declare Function GetCapture Lib "user32" () As LongPtr
+Private Declare Function GetCurrentThreadId Lib "kernel32" () As Long
 Private Declare Function GetDC Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function GetDeviceCaps Lib "gdi32" (ByVal hDC As LongPtr, ByVal nIndex As Long) As Long
 Private Declare Function GetFocus Lib "user32" () As LongPtr
 Private Declare Function GetUserDefaultLCID Lib "kernel32" () As Long
+Private Declare Function GetWindowThreadProcessId Lib "user32" (ByVal hWnd As LongPtr, ByVal lpdwProcessId As LongPtr) As Long
 Private Declare Function GlobalAlloc Lib "kernel32" (ByVal uFlags As Long, ByVal dwBytes As LongPtr) As LongPtr
 Private Declare Function GlobalFree Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalLock Lib "kernel32" (ByVal hMem As LongPtr) As LongPtr
 Private Declare Function GlobalUnlock Lib "kernel32" (ByVal hMem As LongPtr) As Long
+Private Declare Function InvalidateRect Lib "user32" (ByVal hWnd As LongPtr, ByVal lpRect As LongPtr, ByVal bErase As Long) As Long
+Private Declare Function InvalidateRgn Lib "user32" (ByVal hWnd As LongPtr, ByVal hRgn As LongPtr, ByVal bErase As Long) As Long
 Private Declare Function lstrlen Lib "kernel32" Alias "lstrlenW" (ByVal lpString As LongPtr) As Long
+Private Declare Function OffsetViewportOrgEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, lpPoint As POINTAPI) As Long
+Private Declare Function ReleaseCapture Lib "user32" () As Long
 Private Declare Function ReleaseDC Lib "user32" (ByVal hWnd As LongPtr, ByVal hDC As LongPtr) As Long
+Private Declare Function SendMessage Lib "user32" Alias "SendMessageW" (ByVal hWnd As LongPtr, ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr) As LongPtr
+Private Declare Function SetCapture Lib "user32" (ByVal hWnd As LongPtr) As LongPtr
 Private Declare Function SetFocusTo Lib "user32" Alias "SetFocus" (ByVal hWnd As LongPtr) As LongPtr
+Private Declare Function SetViewportOrgEx Lib "gdi32" (ByVal hDC As LongPtr, ByVal X As Long, ByVal Y As Long, lpPoint As POINTAPI) As Long
 Private Declare Function SetWindowPos Lib "user32" (ByVal hWnd As LongPtr, ByVal hWndInsertAfter As LongPtr, ByVal X As Long, ByVal Y As Long, ByVal cx As Long, ByVal cy As Long, ByVal uFlags As Long) As Long
-Private Declare Function VariantCopyInd Lib "oleaut32" (vDst As Variant, ByVal lpSrc As LongPtr) As Long
 Private Declare Function VariantChangeType Lib "oleaut32" (ByVal lpDst As LongPtr, vSrc As Variant, ByVal wFlags As Integer, ByVal vt As Integer) As Long
 Private Declare Function VariantCopy Lib "oleaut32" (ByVal lpDst As LongPtr, vSrc As Variant) As Long
+Private Declare Function VariantCopyInd Lib "oleaut32" (vDst As Variant, ByVal lpSrc As LongPtr) As Long
+
+Private Type POINTAPI
+    X                   As Long
+    Y                   As Long
+End Type
 
 Private Type RECT
     Left                As Long
@@ -155,6 +187,7 @@ Private Const ERR_CANNOT_CREATE         As Long = 429
 Private Const ERR_NO_CLASS              As Long = &H800401F3
 
 Private m_oLicenses                     As LicensesCollection
+Private m_oParked                       As cParkedWindows
 Private m_aSinkTable(0 To ucsSnkInvoke) As LongPtr
 
 '--- a sink is an object of COM that gets all events of a control. Host is the address of its ActiveXHost, 0 at the end
@@ -614,6 +647,35 @@ Public Class LicensesCollection
     End Sub
 End Class
 
+'--- at the end of the program. The runtime of VB6 keeps the windows of user controls without a form in a window of the class
+'--- Static, and a control that the program still has would get their last messages after its memory is released
+Private Class cParkedWindows
+    '=========================================================================
+    ' Base class events
+    '=========================================================================
+
+    Private Sub Class_Terminate()
+        Dim hParent         As LongPtr
+        Dim hChild          As LongPtr
+
+        Do
+            hParent = FindWindowEx(0, hParent, StrPtr("Static"), 0)
+            If hParent = 0 Then
+                Exit Do
+            End If
+            If GetWindowThreadProcessId(hParent, 0) = GetCurrentThreadId() Then
+                hChild = FindWindowEx(hParent, 0, 0, 0)
+                Do While hChild <> 0
+                    If DestroyWindow(hChild) = 0 Then
+                        Exit Do
+                    End If
+                    hChild = FindWindowEx(hParent, 0, 0, 0)
+                Loop
+            End If
+        Loop
+    End Sub
+End Class
+
 '--- what the event ObjectEvent gets
 Public Class EventInfo
     Public Name         As String
@@ -728,6 +790,7 @@ Public Class ActiveXHost
     Private m_oControl                  As IUnknown
     Private m_pObject                   As OleTypes.IOleObject
     Private m_pInPlace                  As OleTypes.IOleInPlaceObject
+    Private m_pWindowless               As OleTypes.IOleInPlaceObjectWindowless
     Private m_oSite                     As cControlSite
     Private m_oBag                      As cControlBag
     Private m_lpDesigner                As LongPtr
@@ -914,6 +977,9 @@ Public Class ActiveXHost
         Dim lStatus         As Long
         Dim aSize(0 To 1)   As Long
 
+        If m_oParked Is Nothing Then
+            Set m_oParked = New cParkedWindows
+        End If
         Set CreateControl = pvCreateControl(ClassName, LicenseKey)
         Set m_oControl = CreateControl
         m_bHidden = True
@@ -1057,7 +1123,7 @@ Public Class ActiveXHost
     '--- the parent for the window that the control makes. After that, and for a control without a window, it is the one of the
     '--- container, as in VB6
     Friend Function frGetWindow() As LongPtr
-        If Not m_bHidden And m_pInPlace Is Nothing Then
+        If Not m_bHidden And (m_pInPlace Is Nothing Or Not m_pWindowless Is Nothing) Then
             frGetWindow = Base.hWnd
         ElseIf Not Base.frContainer Is Nothing Then
             frGetWindow = Base.frContainer.hWnd
@@ -1065,10 +1131,22 @@ Public Class ActiveXHost
     End Function
 
     Friend Function frIsControlWindow(ByVal hWnd As LongPtr) As Boolean
-        If Not m_pInPlace Is Nothing Then
+        If Not m_pWindowless Is Nothing Then
+            frIsControlWindow = (Base.hWnd = hWnd)
+        ElseIf Not m_pInPlace Is Nothing Then
             frIsControlWindow = (m_pInPlace.GetWindow() = hWnd)
         End If
     End Function
+
+    '--- the control has no window of its own, it draws in the one of the host and gets its messages
+    Friend Sub frSetWindowless(ByVal bValue As Boolean)
+        If bValue And TypeOf m_oControl Is OleTypes.IOleInPlaceObjectWindowless Then
+            Set m_pWindowless = m_oControl
+        Else
+            Set m_pWindowless = Nothing
+        End If
+        Base.frIsWindowless = Not m_pWindowless Is Nothing
+    End Sub
 
     '--- the control asks for another size
     Friend Sub frResize(uRect As RECT)
@@ -1098,7 +1176,10 @@ Public Class ActiveXHost
         m_pObject.SetClientSite m_oSite
         If m_lpDesigner <> 0 Then
             Exit Sub
-        ElseIf TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
+        End If
+        '--- as in VB6 the size is there before the properties, so a control does not see it as a change that comes later
+        pvSetExtent
+        If TypeOf m_oControl Is OleTypes.IPersistPropertyBag Then
             Set pBag = m_oControl
             If Base.frIsElement And m_oBag Is Nothing Then
                 Call pBag.InitNew()
@@ -1114,20 +1195,25 @@ Public Class ActiveXHost
         End If
     End Sub
 
+    Private Sub pvSetExtent()
+        Dim aSize(0 To 1)   As Long
+
+        m_lWidth = Base.frWidth
+        m_lHeight = Base.frHeight
+        aSize(0) = CLng(m_lWidth * LNG_HIMETRIC_PER_INCH / pvGetDpi())
+        aSize(1) = CLng(m_lHeight * LNG_HIMETRIC_PER_INCH / pvGetDpi())
+        Call m_pObject.SetExtent(DVASPECT_CONTENT, VarPtr(aSize(0)))
+    End Sub
+
     Private Sub pvPlaceControl()
         Dim uRect           As RECT
-        Dim aSize(0 To 1)   As Long
 
         If m_pInPlace Is Nothing Then
             Exit Sub
         ElseIf Base.frWidth <> m_lWidth Or Base.frHeight <> m_lHeight Then
-            m_lWidth = Base.frWidth
-            m_lHeight = Base.frHeight
+            pvSetExtent
             uRect.Right = m_lWidth
             uRect.Bottom = m_lHeight
-            aSize(0) = CLng(m_lWidth * LNG_HIMETRIC_PER_INCH / pvGetDpi())
-            aSize(1) = CLng(m_lHeight * LNG_HIMETRIC_PER_INCH / pvGetDpi())
-            Call m_pObject.SetExtent(DVASPECT_CONTENT, VarPtr(aSize(0)))
             If Not m_pInPlace Is Nothing Then
                 Call m_pInPlace.SetObjectRects(VarPtr(uRect), VarPtr(uRect))
             End If
@@ -1160,23 +1246,53 @@ Public Class ActiveXHost
         End If
         uRect.Right = Base.frWidth
         uRect.Bottom = Base.frHeight
+        '--- VB6 makes the controls inside later, so the control cannot change their places yet
+        m_oSite.frIsActivating = True
         Call m_pObject.DoVerb(OLEIVERB_INPLACEACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
         If TypeOf m_oControl Is OleTypes.IOleInPlaceObject Then
             Set m_pInPlace = m_oControl
         End If
-        m_lWidth = -1
         pvPlaceControl
+        m_oSite.frIsActivating = False
     End Sub
 
     '--- the controls of the form that are inside this one are in front of it
     Private Sub Base_BaseFilled()
-        If Not m_pInPlace Is Nothing Then
+        If Not m_pInPlace Is Nothing And m_pWindowless Is Nothing Then
             Call SetWindowPos(m_pInPlace.GetWindow(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOSIZE Or SWP_NOMOVE Or SWP_NOACTIVATE)
         End If
     End Sub
 
     Private Sub Base_BaseChange()
         pvPlaceControl
+    End Sub
+
+    '--- what the container has behind the control comes first, the control can be transparent
+    Private Sub Base_BaseDraw(ByVal IsBackground As Boolean, ByVal hDC As LongPtr, ByVal Left As Long, ByVal Top As Long, ByVal Width As Long, ByVal Height As Long)
+        Dim pView           As OleTypes.IViewObject
+        Dim uOrigin         As POINTAPI
+
+        If m_pWindowless Is Nothing Then
+            Exit Sub
+        ElseIf IsBackground Then
+            If Not Base.frContainer Is Nothing Then
+                Call OffsetViewportOrgEx(hDC, -Base.frLeft, -Base.frTopEdge, uOrigin)
+                Call SendMessage(Base.frContainer.hWnd, WM_ERASEBKGND, hDC, 0)
+                Call SetViewportOrgEx(hDC, uOrigin.X, uOrigin.Y, uOrigin)
+            End If
+        ElseIf TypeOf m_oControl Is OleTypes.IViewObject Then
+            Set pView = m_oControl
+            Call pView.Draw(DVASPECT_CONTENT, -1, 0, 0, 0, hDC, 0, 0, 0, 0)
+        End If
+    End Sub
+
+    Private Sub Base_BaseInput(ByVal Message As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, Result As LongPtr, Handled As Boolean)
+        If Not m_pWindowless Is Nothing Then
+            Select Case Message
+            Case WM_SETFOCUS, WM_KILLFOCUS, WM_SETCURSOR, WM_CONTEXTMENU, WM_CANCELMODE, WM_CAPTURECHANGED, WM_MOUSELEAVE, WM_KEYDOWN To WM_KEYLAST, WM_MOUSEFIRST To WM_MOUSELAST
+                Handled = (m_pWindowless.OnWindowMessage(Message, wParam, lParam, VarPtr(Result)) = S_OK)
+            End Select
+        End If
     End Sub
 
     Private Sub Base_BaseActivate()
@@ -1186,7 +1302,7 @@ Public Class ActiveXHost
             uRect.Right = Base.frWidth
             uRect.Bottom = Base.frHeight
             Call m_pObject.DoVerb(OLEIVERB_UIACTIVATE, 0, m_oSite, 0, Base.hWnd, VarPtr(uRect))
-            If GetFocus() = Base.hWnd Then
+            If GetFocus() = Base.hWnd And m_pWindowless Is Nothing Then
                 Call SetFocusTo(m_pInPlace.GetWindow())
             End If
             TrackHostFocus
@@ -1219,6 +1335,7 @@ Public Class ActiveXHost
         Set pInPlace = m_pInPlace
         Set pObject = m_pObject
         Set m_pInPlace = Nothing
+        Set m_pWindowless = Nothing
         Set m_pObject = Nothing
         If m_lpSink <> 0 Then
             Call m_pPoint.Unadvise(m_lCookie)
@@ -1443,6 +1560,7 @@ End Class
 Private Class cControlSite
     Implements OleTypes.IOleClientSite
     Implements OleTypes.IOleInPlaceSite
+    Implements OleTypes.IOleInPlaceSiteWindowless
     Implements OleTypes.IOleControlSite
     Implements OleTypes.ISimpleFrameSite
     Implements OleTypes.IVBGetControl
@@ -1455,6 +1573,7 @@ Private Class cControlSite
 
     Private m_lpBase                    As LongPtr
     Private m_lpHost                    As LongPtr
+    Private m_bIsActivating             As Boolean
     Private m_oFrame                    As cControlFrame
 
     '=========================================================================
@@ -1534,6 +1653,10 @@ Private Class cControlSite
     '=========================================================================
     ' Methods
     '=========================================================================
+
+    Friend Property Let frIsActivating(ByVal bValue As Boolean)
+        m_bIsActivating = bValue
+    End Property
 
     '--- the control has this object, so neither the control nor the host is kept by it. A control of the program has no host
     Friend Sub frInit(oBase As ControlBase, Optional Host As ActiveXHost)
@@ -1681,6 +1804,135 @@ Private Class cControlSite
     End Function
 
     '=========================================================================
+    ' Interface IOleInPlaceSiteWindowless
+    '=========================================================================
+
+    '--- the first methods are those of IOleInPlaceSite
+    Private Function IOleInPlaceSiteWindowless_GetWindow(ByVal phwnd As LongPtr) As Long
+        IOleInPlaceSiteWindowless_GetWindow = IOleInPlaceSite_GetWindow(phwnd)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_ContextSensitiveHelp(ByVal fEnterMode As Long) As Long
+        IOleInPlaceSiteWindowless_ContextSensitiveHelp = IOleInPlaceSite_ContextSensitiveHelp(fEnterMode)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_CanInPlaceActivate() As Long
+        IOleInPlaceSiteWindowless_CanInPlaceActivate = IOleInPlaceSite_CanInPlaceActivate()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnInPlaceActivate() As Long
+        IOleInPlaceSiteWindowless_OnInPlaceActivate = IOleInPlaceSite_OnInPlaceActivate()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnUIActivate() As Long
+        IOleInPlaceSiteWindowless_OnUIActivate = IOleInPlaceSite_OnUIActivate()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_GetWindowContext(ByVal ppFrame As LongPtr, ByVal ppDoc As LongPtr, ByVal lprcPosRect As LongPtr, ByVal lprcClipRect As LongPtr, ByVal lpFrameInfo As LongPtr) As Long
+        IOleInPlaceSiteWindowless_GetWindowContext = IOleInPlaceSite_GetWindowContext(ppFrame, ppDoc, lprcPosRect, lprcClipRect, lpFrameInfo)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_Scroll(ByVal scrollExtant As Currency) As Long
+        IOleInPlaceSiteWindowless_Scroll = IOleInPlaceSite_Scroll(scrollExtant)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnUIDeactivate(ByVal fUndoable As Long) As Long
+        IOleInPlaceSiteWindowless_OnUIDeactivate = IOleInPlaceSite_OnUIDeactivate(fUndoable)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnInPlaceDeactivate() As Long
+        IOleInPlaceSiteWindowless_OnInPlaceDeactivate = IOleInPlaceSite_OnInPlaceDeactivate()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_DiscardUndoState() As Long
+        IOleInPlaceSiteWindowless_DiscardUndoState = IOleInPlaceSite_DiscardUndoState()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_DeactivateAndUndo() As Long
+        IOleInPlaceSiteWindowless_DeactivateAndUndo = IOleInPlaceSite_DeactivateAndUndo()
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnPosRectChange(ByVal lprcPosRect As LongPtr) As Long
+        IOleInPlaceSiteWindowless_OnPosRectChange = IOleInPlaceSite_OnPosRectChange(lprcPosRect)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnInPlaceActivateEx(ByVal pfNoRedraw As LongPtr, ByVal dwFlags As Long) As Long
+        If m_lpHost <> 0 Then
+            pvHost.frSetWindowless (dwFlags And ACTIVATE_WINDOWLESS) <> 0
+        End If
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnInPlaceDeactivateEx(ByVal fNoRedraw As Long) As Long
+        If m_lpHost <> 0 Then
+            pvHost.frSetWindowless False
+        End If
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_RequestUIActivate() As Long
+    End Function
+
+    '--- a control of the program has no host window
+    Private Function IOleInPlaceSiteWindowless_CanWindowlessActivate() As Long
+        IOleInPlaceSiteWindowless_CanWindowlessActivate = IIf(m_lpHost <> 0, S_OK, S_FALSE)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_GetCapture() As Long
+        IOleInPlaceSiteWindowless_GetCapture = IIf(GetCapture() = pvBase.hWnd, S_OK, S_FALSE)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_SetCapture(ByVal fCapture As Long) As Long
+        If fCapture <> 0 Then
+            Call SetCapture(pvBase.hWnd)
+        ElseIf GetCapture() = pvBase.hWnd Then
+            Call ReleaseCapture
+        End If
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_GetFocus() As Long
+        IOleInPlaceSiteWindowless_GetFocus = IIf(GetFocus() = pvBase.hWnd, S_OK, S_FALSE)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_SetFocus(ByVal fFocus As Long) As Long
+        If fFocus <> 0 And GetFocus() <> pvBase.hWnd Then
+            Call SetFocusTo(pvBase.hWnd)
+        End If
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_GetDC(ByVal pRect As LongPtr, ByVal grfFlags As Long, ByVal phDC As LongPtr) As Long
+        Dim hDC             As LongPtr
+
+        hDC = GetDC(pvBase.hWnd)
+        If (grfFlags And OLEDC_PAINTBKGND) <> 0 Then
+            Call SendMessage(pvBase.hWnd, WM_ERASEBKGND, hDC, 0)
+        End If
+        Call CopyMemory(ByVal phDC, hDC, LenB(hDC))
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_ReleaseDC(ByVal hDC As LongPtr) As Long
+        Call ReleaseDC(pvBase.hWnd, hDC)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_InvalidateRect(ByVal pRect As LongPtr, ByVal fErase As Long) As Long
+        Call InvalidateRect(pvBase.hWnd, pRect, fErase)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_InvalidateRgn(ByVal hRGN As LongPtr, ByVal fErase As Long) As Long
+        Call InvalidateRgn(pvBase.hWnd, hRGN, fErase)
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_ScrollRect(ByVal dx As Long, ByVal dy As Long, ByVal pRectScroll As LongPtr, ByVal pRectClip As LongPtr) As Long
+        Call InvalidateRect(pvBase.hWnd, 0, 1)
+    End Function
+
+    '--- nothing is in front of the control in its own window
+    Private Function IOleInPlaceSiteWindowless_AdjustRect(ByVal prc As LongPtr) As Long
+    End Function
+
+    Private Function IOleInPlaceSiteWindowless_OnDefWindowMessage(ByVal wMsg As Long, ByVal wParam As LongPtr, ByVal lParam As LongPtr, ByVal plResult As LongPtr) As Long
+        IOleInPlaceSiteWindowless_OnDefWindowMessage = S_FALSE
+    End Function
+
+    '=========================================================================
     ' Interface IOleControlSite
     '=========================================================================
 
@@ -1757,9 +2009,11 @@ Private Class cControlSite
         Case GC_WCH_CONTAINER
             oList.frAdd oControl.frContainer.frGetOwner()
         Case GC_WCH_CONTAINED
-            For Each oElem In oControl.frChildren
-                oList.frAdd oElem.frGetOwner()
-            Next
+            If Not m_bIsActivating Then
+                For Each oElem In oControl.frChildren
+                    oList.frAdd oElem.frGetOwner()
+                Next
+            End If
         Case GC_WCH_ALL
             For Each oElem In oControl.frTop.Controls
                 oList.frAdd oElem.frGetOwner()

@@ -336,7 +336,7 @@ Private Function pvCallDate(ByVal eBuiltin As UcsBuiltinEnum, ByVal lArg As Long
         Case ucsBltYear
             uResult.Whole = Year(.Dates(lArg \ 2))
         Case ucsBltFormatDateTime
-            uResult.Text = FormatDateTime(.Dates(lArg \ 2), .Longs(lArg + LNG_SLOT))
+            uResult.Text = FormatDateTime(.Variants(lArg \ LNG_SLOT), .Longs(lArg + LNG_SLOT))
         Case Else
             pvCallDate = pvCallObject(eBuiltin, lArg, uResult)
         End Select

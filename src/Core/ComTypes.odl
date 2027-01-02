@@ -286,6 +286,29 @@ library ComTypes
         long OnPosRectChange([in] LONG_PTR lprcPosRect);
     }
 
+    [odl, uuid(9C2CAD80-3424-11CF-B670-00AA004CD6D8)]
+    interface IOleInPlaceSiteEx : IOleInPlaceSite {
+        long OnInPlaceActivateEx([in] LONG_PTR pfNoRedraw, [in] long dwFlags);
+        long OnInPlaceDeactivateEx([in] long fNoRedraw);
+        long RequestUIActivate();
+    }
+
+    [odl, uuid(922EADA0-3424-11CF-B670-00AA004CD6D8)]
+    interface IOleInPlaceSiteWindowless : IOleInPlaceSiteEx {
+        long CanWindowlessActivate();
+        long GetCapture();
+        long SetCapture([in] long fCapture);
+        long GetFocus();
+        long SetFocus([in] long fFocus);
+        long GetDC([in] LONG_PTR pRect, [in] long grfFlags, [in] LONG_PTR phDC);
+        long ReleaseDC([in] LONG_PTR hDC);
+        long InvalidateRect([in] LONG_PTR pRect, [in] long fErase);
+        long InvalidateRgn([in] LONG_PTR hRGN, [in] long fErase);
+        long ScrollRect([in] long dx, [in] long dy, [in] LONG_PTR pRectScroll, [in] LONG_PTR pRectClip);
+        long AdjustRect([in] LONG_PTR prc);
+        long OnDefWindowMessage([in] long wMsg, [in] LONG_PTR wParam, [in] LONG_PTR lParam, [in] LONG_PTR plResult);
+    }
+
     [odl, uuid(B196B289-BAB4-101A-B69C-00AA00341D07)]
     interface IOleControlSite : IUnknown {
         long OnControlInfoChanged();
@@ -363,6 +386,17 @@ library ComTypes
         long UIDeactivate();
         long SetObjectRects([in] LONG_PTR lprcPosRect, [in] LONG_PTR lprcClipRect);
         long ReactivateAndUndo();
+    }
+
+    [odl, uuid(1C2056CC-5EF4-101B-8BC8-00AA003E3B29)]
+    interface IOleInPlaceObjectWindowless : IOleInPlaceObject {
+        long OnWindowMessage([in] long wMsg, [in] LONG_PTR wParam, [in] LONG_PTR lParam, [in] LONG_PTR plResult);
+        long GetDropTarget([in] LONG_PTR ppDropTarget);
+    }
+
+    [odl, uuid(0000010D-0000-0000-C000-000000000046)]
+    interface IViewObject : IUnknown {
+        long Draw([in] long dwDrawAspect, [in] long lindex, [in] LONG_PTR pvAspect, [in] LONG_PTR ptd, [in] LONG_PTR hdcTargetDev, [in] LONG_PTR hdcDraw, [in] LONG_PTR lprcBounds, [in] LONG_PTR lprcWBounds, [in] LONG_PTR pfnContinue, [in] LONG_PTR dwContinue);
     }
 
     [odl, uuid(B196B288-BAB4-101A-B69C-00AA00341D07)]

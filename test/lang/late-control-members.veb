@@ -1,0 +1,134 @@
+'--- what a late call finds in a form and in a user control: of the control only the members of its class and those of the
+'--- extender, of the form none that only controls have. Then the address of another object in a variable As UserControl
+Option Explicit
+Import "std\Forms.veb"
+Private Declare PtrSafe Sub CopyMemory Lib "kernel32" Alias "RtlMoveMemory" (Destination As Any, Source As Any, ByVal Length As LongPtr)
+
+Public Class ucPart
+    Public Property Get Value() As Long
+        Value = 5
+    End Property
+
+    Public Function ReadInside() As String
+        Dim oMe             As Object
+        Dim oBase           As Object
+
+        Set oMe = Me
+        Set oBase = UserControl
+        On Error Resume Next
+        ReadInside = "own"
+        ReadInside = ReadInside & " " & Hex$(oMe.BackColor)
+        ReadInside = ReadInside & " " & Err.Number
+        Err.Clear
+        ReadInside = ReadInside & " " & Hex$(oBase.BackColor)
+        ReadInside = ReadInside & " " & Err.Number & " " & Hex$(BackColor)
+    End Function
+End Class
+
+Partial Class ucPart
+    Private WithEvents UserControl      As UserControl
+    Attribute VB_Base = "UserControl"
+
+    Private Sub Class_Initialize()
+        Set UserControl = New UserControl
+        UserControl.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        UserControl.Detach
+    End Sub
+
+    Private Sub UserControl_CreateControls()
+        BackColor = vbMagenta
+        ClientWidth = 1500
+        ClientHeight = 600
+    End Sub
+End Class
+
+Public Class fMain
+    Attribute VB_PredeclaredId = True
+End Class
+
+Partial Class fMain
+    Private WithEvents Form             As Form
+    Attribute VB_Base = "Form"
+    Public WithEvents ctlPart           As ucPart
+
+    Private Sub Class_Initialize()
+        Set Form = New Form
+        Form.Attach Me
+    End Sub
+
+    Private Sub Class_Terminate()
+        Form.Detach
+    End Sub
+
+    Private Sub Form_CreateControls()
+        ClientWidth = 4500
+        ClientHeight = 3000
+        Set ctlPart = AddControl(New ucPart, "ctlPart")
+        ctlPart.Move 300, 300, 1500, 600
+    End Sub
+End Class
+
+Private Sub Report(sName As String, oObject As Object)
+    Dim vName           As Variant
+    Dim sFound          As String
+    Dim sMissing        As String
+
+    For Each vName In Array("BackColor", "Font", "Enabled", "ScaleWidth", "hWnd", "Controls", "Count", "Ambient", "Extender", "MousePointer", "Visible", "Left", "Name", "Tag", "ToolTipText", "TabIndex", "Parent", "Container", "HelpContextID", "Value")
+        On Error Resume Next
+        Err.Clear
+        CallByName oObject, CStr(vName), vbGet
+        If Err.Number = 438 Then
+            sMissing = sMissing & " " & vName
+        ElseIf Err.Number = 0 Then
+            sFound = sFound & " " & vName
+        Else
+            sFound = sFound & " " & vName & ":" & Err.Number
+        End If
+    Next
+    Console.WriteLine sName & " has" & sFound
+    Console.WriteLine sName & " has not" & sMissing
+End Sub
+
+Private Function CopyControl(oObject As Object) As UserControl
+    Dim oCopy           As UserControl
+    Dim lpObject        As LongPtr
+
+    lpObject = ObjPtr(oObject)
+    Call CopyMemory(oCopy, lpObject, LenB(lpObject))
+    Set CopyControl = oCopy
+    lpObject = 0
+    Call CopyMemory(oCopy, lpObject, LenB(lpObject))
+End Function
+
+Private Sub Main()
+    Dim cItems          As Collection
+    Dim oControl        As Object
+    Dim lIdx            As Long
+
+    On Error GoTo EH
+    Load fMain
+    Report "form", fMain
+    Report "control", fMain.ctlPart
+    Console.WriteLine fMain.ctlPart.ReadInside()
+    On Error Resume Next
+    For Each oControl In fMain.Controls
+        oControl.BackColor = vbGreen
+        oControl.Enabled = False
+        oControl.Left = 450
+    Next
+    On Error GoTo EH
+    Console.WriteLine "after " & fMain.ctlPart.ReadInside() & " " & fMain.ctlPart.Left
+    Set oControl = Nothing
+    Set cItems = New Collection
+    cItems.Add "item"
+    For lIdx = 1 To 3
+        Console.WriteLine "copy " & TypeName(CopyControl(cItems)) & " " & cItems.Count & " " & TypeName(CopyControl(fMain.ctlPart)) & " " & TypeName(CopyControl(fMain))
+    Next
+    Unload fMain
+    Exit Sub
+EH:
+    Console.WriteLine "error " & Err.Number & " " & Err.Description
+End Sub

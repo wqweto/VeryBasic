@@ -1,0 +1,13 @@
+args: run control-window-early.veb
+self: no
+--- output
+first init True
+first resize True
+outer init 840 1200
+lines True 8
+inside box True
+order True True
+aligned True
+first init True
+first resize True
+outer init 840 1200
