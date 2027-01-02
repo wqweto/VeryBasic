@@ -204,7 +204,7 @@ Many VB6 programs depend on how VB6 and its runtime lay things out in memory, or
 | Call the previous window procedure directly with what `GetWindowLongA` returns | All windows are Unicode, and for these it is not an address. `veb import` writes `GetWindowLongW` and `SetWindowLongW` in files with `ObjPtr` that do not use `CallWindowProc`. This is the only such change in the source. |
 | Put user controls that VB6 has compiled on a form. They call the methods of the form by their places in its table | With such controls the objects have tables of this size, whose methods return an error. |
 
-What does not work: the machine code itself is for x86, so a program for x64 needs something else, for example `std\ModernSubclassing.veb`, which has the functions of MST without machine code. A form has no window while it creates its controls, so `UserControl.Parent.hWnd` is 0 in `ReadProperties`. Classes that a DLL gives to other programs have only the table of their type library. Built files never make code at run time themselves, only the machine code of a program does.
+What does not work: the machine code itself is for x86, so a program for x64 needs something else, for example `std\ModernSubclassing.veb`, which has the functions of MST without machine code. A form has no window while it creates its controls, so `UserControl.Parent.hWnd` is 0 in `ReadProperties`. The controls of a form are made before its `Form_Initialize`, in VB6 they come after it. Classes that a DLL gives to other programs have only the table of their type library. Built files never make code at run time themselves, only the machine code of a program does.
 
 ## Limits
 
