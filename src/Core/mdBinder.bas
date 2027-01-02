@@ -215,6 +215,11 @@ Public Function EvaluateNode(ByVal lExpr As Long, ByVal eType As UcsDataTypeEnum
     If eType = ucsTypNone Then
         eType = g_uTree.Nodes(lExpr).DataType
     End If
+    If eType >= LNG_TYPE_FIRST Then
+        '--- the VM has no types of the program now
+        ReportError ucsErrNotConstant, lExpr
+        Exit Function
+    End If
     If (g_uTree.Nodes(lExpr).Flags And ucsFlgConstant) <> 0 Then
         '--- a number or a text needs no program
         vValue = g_uTree.Nodes(lExpr).Value

@@ -1,0 +1,7 @@
+args: check optional-objects-errors.veb
+exit: 1
+--- error
+optional-objects-errors.veb(6,31): error 1031: Type mismatch, 'Variant' expected
+optional-objects-errors.veb(8,32): error 1031: Type mismatch, 'Variant' expected
+optional-objects-errors.veb(10,32): error 1031: Type mismatch, 'String' expected
+optional-objects-errors.veb(12,49): error 1019: Constant expression required

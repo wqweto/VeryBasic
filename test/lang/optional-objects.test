@@ -1,0 +1,5 @@
+args: run optional-objects.veb
+--- output
+class True True True True
+other True True True True
+given 7 3

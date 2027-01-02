@@ -1,0 +1,28 @@
+' The default value of an optional object can be any constant, and the object is Nothing anyway, as in VB6
+Option Explicit
+Import "std\Forms.veb"
+Enum EnLevel
+    enHigh = 3
+End Enum
+Class cA
+    Public X As Long
+End Class
+Private Sub TestClass(Optional a As cA = 0, Optional b As cA = 5, Optional c As cA = "text", Optional d As cA = Nothing)
+    Console.WriteLine "class " & (a Is Nothing) & " " & (b Is Nothing) & " " & (c Is Nothing) & " " & (d Is Nothing)
+End Sub
+Private Sub TestOther(Optional a As Object = 1 - 1, Optional b As Collection = False, Optional c As StdPicture = 0, Optional d As IUnknown = enHigh)
+    Console.WriteLine "other " & (a Is Nothing) & " " & (b Is Nothing) & " " & (c Is Nothing) & " " & (d Is Nothing)
+End Sub
+Private Sub TestGiven(Optional a As cA = vbNullString, Optional ByVal n As EnLevel = enHigh)
+    If Not a Is Nothing Then
+        Console.WriteLine "given " & a.X & " " & n
+    End If
+End Sub
+Sub Main()
+    Dim o As cA
+    TestClass
+    TestOther
+    Set o = New cA
+    o.X = 7
+    TestGiven o
+End Sub

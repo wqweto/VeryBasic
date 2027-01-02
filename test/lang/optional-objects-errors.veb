@@ -1,0 +1,15 @@
+Option Explicit
+Private Type UcsPoint
+    X As Long
+End Type
+Private m_lValue As Long
+Private Sub TestType(Optional u As UcsPoint = 5)
+End Sub
+Private Sub TestArray(Optional a() As Long = 5)
+End Sub
+Private Sub TestFixed(Optional s As String * 5 = "a")
+End Sub
+Private Sub TestVariable(Optional o As Object = m_lValue)
+End Sub
+Sub Main()
+End Sub

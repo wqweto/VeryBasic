@@ -3075,6 +3075,13 @@ Private Sub pvResolveSignature(ByVal lNode As Long)
         End If
         If g_uTree.Nodes(g_uTree.Nodes(lParam).FirstChild).Kind = ucsNodNothing And (GetSlot(eType) = ucsTypObj Or eType = ucsTypVar) Then
             '--- the value it has anyway
+        ElseIf g_uTree.Nodes(lParam).FirstChild <> 0 And GetSlot(eType) = ucsTypObj Then
+            '--- any constant is accepted and the object is still Nothing, as in VB6
+            EvaluateNode g_uTree.Nodes(lParam).FirstChild, ucsTypNone, vValue
+        ElseIf g_uTree.Nodes(lParam).FirstChild <> 0 And eType >= LNG_TYPE_FIRST Then
+            If GetKind(eType) <> ucsKndFixedString Then
+                ReportError ucsErrWrongType, lParam, Param:=GetTypeText(ucsTypVar)
+            End If
         ElseIf g_uTree.Nodes(lParam).FirstChild <> 0 And eType <> ucsTypNone Then
             If EvaluateNode(g_uTree.Nodes(lParam).FirstChild, eType, vValue) Then
                 g_uTree.Nodes(lParam).Value = vValue
